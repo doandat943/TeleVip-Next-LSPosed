@@ -277,19 +277,37 @@ public final class SettingsBackupSheet {
                         .setTitle(Translator.get(Keys.FactoryResetConfirmTitle))
                         .setMessage(Translator.get(Keys.FactoryResetConfirmMessage))
                         .setPositiveButton(Translator.get(Keys.FactoryResetConfirmAction), () -> {
-                            if (ioBusy.get()) return;
-                            if (SettingsBackupManager.factoryResetAllSettings()) {
+                            if (!ioBusy.compareAndSet(false, true)) return;
+                            syncBusy.run();
+                            ModuleStorage.getStorage().post(() -> {
+                                boolean ok = false;
                                 try {
-                                    sheet.dialog.dismiss();
-                                } catch (Throwable ignored) {}
-                                if (onFactoryReset != null) {
-                                    try {
-                                        onFactoryReset.run();
-                                    } catch (Throwable t) {
-                                        Logger.e(t);
-                                    }
+                                    ok = SettingsBackupManager.factoryResetAllSettings();
+                                } catch (Throwable t) {
+                                    Logger.e(t);
                                 }
-                            }
+                                final boolean resetOk = ok;
+                                MainThread.post(() -> {
+                                    try {
+                                        if (resetOk) {
+                                            try {
+                                                sheet.dialog.dismiss();
+                                            } catch (Throwable ignored) {}
+                                            if (onFactoryReset != null
+                                                    && !activity.isFinishing() && !activity.isDestroyed()) {
+                                                try {
+                                                    onFactoryReset.run();
+                                                } catch (Throwable t) {
+                                                    Logger.e(t);
+                                                }
+                                            }
+                                        }
+                                    } finally {
+                                        ioBusy.set(false);
+                                        syncBusy.run();
+                                    }
+                                });
+                            });
                         })
                         .setNegativeButton(Translator.get(Keys.Cancel), null)
                         .show();
@@ -390,7 +408,7 @@ public final class SettingsBackupSheet {
                             if (quick.validFormat) {
                                 showImportPreviewDialog(
                                         activity, sheet, p, mediumTf, rtl, quick,
-                                        dismissed, onSettingsRestored);
+                                        ioBusy, syncBusy, dismissed, onSettingsRestored);
                                 return;
                             }
                             if (quick.isVaultBackup) {
@@ -455,7 +473,7 @@ public final class SettingsBackupSheet {
                 if (dismissed.get() || activity.isFinishing()) return;
                 handleParseResultForPreview(
                         activity, sheet, p, mediumTf, rtl, parsed,
-                        dismissed, onSettingsRestored);
+                        ioBusy, syncBusy, dismissed, onSettingsRestored);
             });
         });
     }
@@ -500,7 +518,7 @@ public final class SettingsBackupSheet {
                             if (dismissed.get() || activity.isFinishing()) return;
                             handleParseResultForPreview(
                                     activity, sheet, p, mediumTf, rtl, parsed,
-                                    dismissed, onSettingsRestored);
+                                    ioBusy, syncBusy, dismissed, onSettingsRestored);
                         });
                     });
                 })
@@ -515,6 +533,8 @@ public final class SettingsBackupSheet {
             Typeface mediumTf,
             boolean rtl,
             SettingsBackupCodec.ParseResult parsed,
+            AtomicBoolean ioBusy,
+            Runnable syncBusy,
             AtomicBoolean dismissed,
             Runnable onSettingsRestored) {
         if (parsed == null || !parsed.validFormat) {
@@ -531,7 +551,7 @@ public final class SettingsBackupSheet {
         }
         showImportPreviewDialog(
                 activity, sheet, p, mediumTf, rtl, parsed,
-                dismissed, onSettingsRestored);
+                ioBusy, syncBusy, dismissed, onSettingsRestored);
     }
 
     private static void showImportPreviewDialog(
@@ -541,6 +561,8 @@ public final class SettingsBackupSheet {
             final Typeface mediumTf,
             final boolean rtl,
             final SettingsBackupCodec.ParseResult parsed,
+            final AtomicBoolean ioBusy,
+            final Runnable syncBusy,
             final AtomicBoolean dismissed,
             final Runnable onSettingsRestored) {
         ScrollView scroll = new ScrollView(activity);
@@ -700,34 +722,54 @@ public final class SettingsBackupSheet {
                 .setTitle(Translator.get(Keys.SettingsBackupPreviewTitle))
                 .setScrollableView(scroll)
                 .setPositiveButton(Translator.get(Keys.SettingsBackupApplyBtn), () -> {
-                    SettingsBackupManager.RestoreResult res =
-                            SettingsBackupManager.applyParsedSettings(parsed, resetFirst[0]);
-                    if (!res.success) {
-                        if (!dismissed.get()) {
-                            sheet.showToast(Translator.get(Keys.SettingsBackupInvalidFile));
-                        }
-                        return;
-                    }
-                    if (onSettingsRestored != null) {
+                    if (!ioBusy.compareAndSet(false, true)) return;
+                    syncBusy.run();
+                    final boolean shouldResetFirst = resetFirst[0];
+                    ModuleStorage.getStorage().post(() -> {
+                        SettingsBackupManager.RestoreResult res;
                         try {
-                            onSettingsRestored.run();
+                            res = SettingsBackupManager.applyParsedSettings(parsed, shouldResetFirst);
                         } catch (Throwable t) {
                             Logger.e(t);
+                            res = new SettingsBackupManager.RestoreResult(false, 0);
                         }
-                    }
-                    try {
-                        sheet.dialog.dismiss();
-                    } catch (Throwable ignored) {}
+                        final SettingsBackupManager.RestoreResult finalRes = res;
+                        MainThread.post(() -> {
+                            try {
+                                if (!finalRes.success) {
+                                    if (!dismissed.get()) {
+                                        sheet.showToast(Translator.get(Keys.SettingsBackupInvalidFile));
+                                    }
+                                    return;
+                                }
+                                if (onSettingsRestored != null
+                                        && !activity.isFinishing() && !activity.isDestroyed()) {
+                                    try {
+                                        onSettingsRestored.run();
+                                    } catch (Throwable t) {
+                                        Logger.e(t);
+                                    }
+                                }
+                                try {
+                                    sheet.dialog.dismiss();
+                                } catch (Throwable ignored) {}
 
-                    if (!activity.isFinishing()) {
-                        new UiDialog.Builder(activity)
-                                .setTitle(Translator.get(Keys.SettingsBackupAppliedTitle))
-                                .setMessage(Translator.get(Keys.SettingsBackupAppliedMsg, res.appliedSettingCount))
-                                .setPositiveButton(Translator.get(Keys.RestartApp),
-                                        () -> RestartTrampolineActivity.restartHost(activity))
-                                .setNegativeButton(Translator.get(Keys.RestartLater), null)
-                                .show();
-                    }
+                                if (!activity.isFinishing() && !activity.isDestroyed()) {
+                                    new UiDialog.Builder(activity)
+                                            .setTitle(Translator.get(Keys.SettingsBackupAppliedTitle))
+                                            .setMessage(Translator.get(
+                                                    Keys.SettingsBackupAppliedMsg, finalRes.appliedSettingCount))
+                                            .setPositiveButton(Translator.get(Keys.RestartApp),
+                                                    () -> RestartTrampolineActivity.restartHost(activity))
+                                            .setNegativeButton(Translator.get(Keys.RestartLater), null)
+                                            .show();
+                                }
+                            } finally {
+                                ioBusy.set(false);
+                                syncBusy.run();
+                            }
+                        });
+                    });
                 })
                 .setNegativeButton(Translator.get(Keys.Cancel), null)
                 .show();
@@ -749,6 +791,11 @@ public final class SettingsBackupSheet {
         if (parsed.translator != null) {
             parts.add(Translator.get(Keys.TranslatorProvider) + " ("
                     + TranslatorConfig.getProviderShortName(parsed.translator.provider) + ")");
+        }
+        if (parsed.aiPlatform != null) {
+            int providerCount = parsed.aiPlatform.providers != null ? parsed.aiPlatform.providers.size() : 0;
+            parts.add(Translator.get(Keys.AiPlatform)
+                    + (providerCount > 0 ? " (" + providerCount + ")" : ""));
         }
         return TextUtils.join(" \u00B7 ", parts);
     }

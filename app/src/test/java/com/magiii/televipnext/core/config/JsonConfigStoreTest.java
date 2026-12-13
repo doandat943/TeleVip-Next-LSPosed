@@ -149,4 +149,48 @@ public class JsonConfigStoreTest {
         assertFalse("Listener must NOT be invoked while holding store monitor",
                 heldMonitorInListener.get());
     }
+
+    @Test
+    public void updateIfChangedSkipsSaveOnNoOpAndPreservesConcurrentUpdates() throws Exception {
+        JsonConfigStore.InMemoryStorage mem = new JsonConfigStore.InMemoryStorage();
+        JsonConfigStore<SampleState> store = JsonConfigStore
+                .builder(SampleState.class, mem, SampleState::new)
+                .copy(SampleState::copy)
+                .build();
+        AtomicInteger notifications = new AtomicInteger(0);
+        store.addListener(notifications::incrementAndGet);
+        store.update(s -> s.limit = 0);
+        int baseVersion = store.getVersion();
+        int baseNotifs = notifications.get();
+
+        // No-op mutator returns false -> version and listeners do not advance
+        assertFalse(store.updateIfChanged(s -> false));
+        assertEquals(baseVersion, store.getVersion());
+        assertEquals(baseNotifs, notifications.get());
+
+        int threadCount = 6;
+        int incrementsPerThread = 25;
+        CountDownLatch start = new CountDownLatch(1);
+        CountDownLatch done = new CountDownLatch(threadCount);
+        for (int t = 0; t < threadCount; t++) {
+            new Thread(() -> {
+                try {
+                    start.await(2, TimeUnit.SECONDS);
+                    for (int i = 0; i < incrementsPerThread; i++) {
+                        store.updateIfChanged(s -> {
+                            s.limit += 1;
+                            return true;
+                        });
+                    }
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                } finally {
+                    done.countDown();
+                }
+            }).start();
+        }
+        start.countDown();
+        assertTrue(done.await(5, TimeUnit.SECONDS));
+        assertEquals(threadCount * incrementsPerThread, store.get().limit);
+    }
 }

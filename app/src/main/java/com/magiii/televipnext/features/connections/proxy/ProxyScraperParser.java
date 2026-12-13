@@ -1,5 +1,6 @@
 package com.magiii.televipnext.features.connections.proxy;
 
+import java.io.ByteArrayOutputStream;
 import java.lang.reflect.Array;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
@@ -117,15 +118,17 @@ final class ProxyScraperParser {
             rawUrls.clear();
             collectProxyUrlsFromObject(msg, 0, visited, rawUrls);
             for (String url : rawUrls) {
-                ProxyScraper.ScrapedProxy parsed = parseProxyUrl(url);
-                if (parsed == null) continue;
-                String key = parsed.dedupKey();
-                if (!unique.containsKey(key)) {
-                    unique.put(key, parsed);
-                    if (unique.size() >= maxCount) {
-                        return new ArrayList<>(unique.values());
+                try {
+                    ProxyScraper.ScrapedProxy parsed = parseProxyUrl(url);
+                    if (parsed == null) continue;
+                    String key = parsed.dedupKey();
+                    if (!unique.containsKey(key)) {
+                        unique.put(key, parsed);
+                        if (unique.size() >= maxCount) {
+                            return new ArrayList<>(unique.values());
+                        }
                     }
-                }
+                } catch (Throwable ignored) {}
             }
         }
         return new ArrayList<>(unique.values());
@@ -251,29 +254,30 @@ final class ProxyScraperParser {
      */
     static String percentDecode(String s) {
         if (s == null || s.indexOf('%') < 0) return s != null ? s : "";
-        byte[] buf = new byte[s.length()];
-        int len = 0;
-        for (int i = 0; i < s.length(); i++) {
+        ByteArrayOutputStream out = new ByteArrayOutputStream(s.length());
+        int n = s.length();
+        for (int i = 0; i < n; ) {
             char c = s.charAt(i);
-            if (c == '%' && i + 2 < s.length()) {
+            if (c == '%' && i + 2 < n) {
                 int hi = Character.digit(s.charAt(i + 1), 16);
                 int lo = Character.digit(s.charAt(i + 2), 16);
                 if (hi >= 0 && lo >= 0) {
-                    buf[len++] = (byte) ((hi << 4) | lo);
-                    i += 2;
+                    out.write((hi << 4) | lo);
+                    i += 3;
                     continue;
                 }
             }
-            byte[] utf8 = String.valueOf(c).getBytes(StandardCharsets.UTF_8);
-            if (len + utf8.length > buf.length) {
-                byte[] grown = new byte[Math.max(buf.length * 2, len + utf8.length)];
-                System.arraycopy(buf, 0, grown, 0, len);
-                buf = grown;
+            int cp = Character.codePointAt(s, i);
+            int charCount = Character.charCount(cp);
+            if (cp < 0x80) {
+                out.write(cp);
+            } else {
+                byte[] utf8 = new String(s.substring(i, i + charCount)).getBytes(StandardCharsets.UTF_8);
+                out.write(utf8, 0, utf8.length);
             }
-            System.arraycopy(utf8, 0, buf, len, utf8.length);
-            len += utf8.length;
+            i += charCount;
         }
-        return new String(buf, 0, len, StandardCharsets.UTF_8);
+        return new String(out.toByteArray(), StandardCharsets.UTF_8);
     }
 
     static String percentEncode(String s) {

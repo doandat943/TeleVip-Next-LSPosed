@@ -99,7 +99,7 @@ public final class MessageFilterHooks {
         }
     }
 
-    private static final ThreadLocal<DialogMaskBackup> ACTIVE_DIALOG_MASK = new ThreadLocal<>();
+    private static final String EXTRA_DIALOG_MASK_BACKUP = "tv_dialog_mask_backup";
 
     private MessageFilterHooks() {}
 
@@ -281,7 +281,7 @@ public final class MessageFilterHooks {
                     masked.setSpan(new StyleSpan(Typeface.ITALIC), 0, masked.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
 
                     DialogMaskBackup backup = new DialogMaskBackup(msgObj);
-                    ACTIVE_DIALOG_MASK.set(backup);
+                    param.setObjectExtra(EXTRA_DIALOG_MASK_BACKUP, backup);
                     for (Field f : MessageSnapshotExtractor.getCharSequenceFields(msgObj.getClass())) {
                         Object val = f.get(msgObj);
                         if (val instanceof CharSequence && ((CharSequence) val).length() > 0) {
@@ -317,10 +317,10 @@ public final class MessageFilterHooks {
 
             @Override
             protected void afterMethod(MethodHookParam param) {
-                DialogMaskBackup backup = ACTIVE_DIALOG_MASK.get();
-                if (backup != null) {
-                    ACTIVE_DIALOG_MASK.remove();
-                    backup.restore();
+                Object extra = param.getObjectExtra(EXTRA_DIALOG_MASK_BACKUP);
+                if (extra instanceof DialogMaskBackup) {
+                    param.setObjectExtra(EXTRA_DIALOG_MASK_BACKUP, null);
+                    ((DialogMaskBackup) extra).restore();
                 }
             }
         });

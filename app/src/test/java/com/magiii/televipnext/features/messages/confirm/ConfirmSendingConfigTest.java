@@ -2,6 +2,9 @@ package com.magiii.televipnext.features.messages.confirm;
 
 import org.junit.Test;
 
+import java.util.Arrays;
+import java.util.List;
+
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
@@ -204,5 +207,90 @@ public class ConfirmSendingConfigTest {
         assertFalse(ConfirmSendingConfig.isSafeCacheTempFile(intCache + "/../files/secret.ogg", intCache, extCache));
         assertFalse(ConfirmSendingConfig.isSafeCacheTempFile("", intCache, extCache));
         assertFalse(ConfirmSendingConfig.isSafeCacheTempFile(null, intCache, extCache));
+    }
+
+    @SuppressWarnings("unused")
+    private static final class FakeVisibleReaction {
+        String emojicon;
+        long documentId;
+
+        FakeVisibleReaction(String emojicon, long documentId) {
+            this.emojicon = emojicon;
+            this.documentId = documentId;
+        }
+    }
+
+    @SuppressWarnings("unused")
+    private static final class FakeReactionEmoji {
+        final String emoticon;
+        FakeReactionEmoji(String emoticon) { this.emoticon = emoticon; }
+    }
+
+    @SuppressWarnings("unused")
+    private static final class FakeReactionCustomEmoji {
+        final long document_id;
+        FakeReactionCustomEmoji(long documentId) { this.document_id = documentId; }
+    }
+
+    @SuppressWarnings("unused")
+    private static final class FakeReactionCount {
+        int flags;
+        boolean chosen;
+        Object reaction;
+
+        FakeReactionCount(boolean chosen, int flags, Object reaction) {
+            this.chosen = chosen;
+            this.flags = flags;
+            this.reaction = reaction;
+        }
+    }
+
+    @SuppressWarnings("unused")
+    private static final class FakeMessageReactions {
+        final List<Object> results;
+        FakeMessageReactions(List<Object> results) { this.results = results; }
+    }
+
+    @SuppressWarnings("unused")
+    private static final class FakeMessageOwner {
+        FakeMessageReactions reactions;
+    }
+
+    @SuppressWarnings("unused")
+    private static final class FakeStoryItem {
+        Object sent_reaction;
+    }
+
+    @Test
+    public void consumeBypassIsOneShotAndReactionChosenDetectionHandlesEmojiAndCustomEmoji() {
+        Object token = new Object();
+        ConfirmSendingHooks.markBypass(token);
+        assertTrue(ConfirmSendingHooks.consumeBypass(token));
+        assertFalse(ConfirmSendingHooks.consumeBypass(token));
+        assertFalse(ConfirmSendingHooks.consumeBypass(null));
+
+        FakeMessageOwner owner = new FakeMessageOwner();
+        owner.reactions = new FakeMessageReactions(Arrays.asList(
+                new FakeReactionCount(true, 1, new FakeReactionEmoji("👍")),
+                new FakeReactionCount(false, 0, new FakeReactionEmoji("🔥")),
+                new FakeReactionCount(false, 1, new FakeReactionCustomEmoji(987654321L))));
+
+        assertTrue(ConfirmSendingHooks.isReactionAlreadyChosenOnMessage(
+                owner, new FakeVisibleReaction("👍", 0L)));
+        assertFalse(ConfirmSendingHooks.isReactionAlreadyChosenOnMessage(
+                owner, new FakeVisibleReaction("🔥", 0L)));
+        assertFalse(ConfirmSendingHooks.isReactionAlreadyChosenOnMessage(
+                owner, new FakeVisibleReaction("❤️", 0L)));
+        assertTrue(ConfirmSendingHooks.isReactionAlreadyChosenOnMessage(
+                owner, new FakeVisibleReaction("", 987654321L)));
+        assertFalse(ConfirmSendingHooks.isReactionAlreadyChosenOnMessage(
+                owner, new FakeVisibleReaction("", 111111111L)));
+
+        FakeStoryItem story = new FakeStoryItem();
+        story.sent_reaction = new FakeReactionEmoji("😍");
+        assertTrue(ConfirmSendingHooks.isStoryReactionAlreadySent(
+                story, new FakeVisibleReaction("😍", 0L)));
+        assertFalse(ConfirmSendingHooks.isStoryReactionAlreadySent(
+                story, new FakeVisibleReaction("👍", 0L)));
     }
 }

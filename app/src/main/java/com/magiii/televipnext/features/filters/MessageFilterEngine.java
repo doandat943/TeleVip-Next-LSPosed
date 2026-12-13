@@ -573,36 +573,32 @@ public final class MessageFilterEngine {
      * Linear-time non-backtracking substring glob matcher supporting {@code *} (0+ any chars) and
      * {@code ?} (1 any char). Immune to ReDoS regardless of consecutive wildcards.
      */
-    private static boolean matchesGlobSubstring(String text, String pattern) {
+    static boolean matchesGlobSubstring(String text, String pattern) {
         int n = text.length();
         int m = pattern.length();
         if (m == 0) return true;
-        for (int start = 0; start <= n; start++) {
-            int ti = start;
-            int pi = 0;
-            int starIdx = -1;
-            int matchIdx = start;
-            while (pi < m) {
-                char pc = pattern.charAt(pi);
-                if (pc == '*') {
-                    starIdx = pi++;
-                    matchIdx = ti;
-                } else if (ti < n && (pc == '?' || text.charAt(ti) == pc)) {
-                    ti++;
-                    pi++;
-                } else if (starIdx >= 0 && matchIdx < n) {
-                    pi = starIdx + 1;
-                    ti = ++matchIdx;
-                } else {
-                    break;
-                }
-            }
-            while (pi < m && pattern.charAt(pi) == '*') {
+        int ti = 0;
+        int pi = 0;
+        int starIdx = -1;
+        int matchIdx = 0;
+        while (pi < m) {
+            char pc = pattern.charAt(pi);
+            if (pc == '*') {
+                starIdx = pi;
+                matchIdx = ti;
                 pi++;
+            } else if (ti < n && (pc == '?' || pc == text.charAt(ti))) {
+                ti++;
+                pi++;
+            } else if (ti < n) {
+                matchIdx++;
+                ti = matchIdx;
+                pi = starIdx + 1;
+            } else {
+                return false;
             }
-            if (pi == m) return true;
         }
-        return false;
+        return true;
     }
 
     private static boolean matchesTypeMask(int typeMask, MessageSnapshot snap) {

@@ -200,8 +200,14 @@ final class ProxyScraperMtproto {
     static void cancelMtprotoRequest(Object connMgr, int reqId) {
         if (connMgr == null || reqId <= 0) return;
         try {
-            Method cancel = ReflectHelper.findMethodExactIfExists(
-                    connMgr.getClass(), "cancelRequest", int.class, boolean.class);
+            String mapped = Obfuscate.getMethodName("ConnectionsManager", "cancelRequest");
+            Method cancel = (mapped != null && !mapped.isEmpty())
+                    ? ReflectHelper.findMethodExactIfExists(connMgr.getClass(), mapped, int.class, boolean.class)
+                    : null;
+            if (cancel == null && !"cancelRequest".equals(mapped)) {
+                cancel = ReflectHelper.findMethodExactIfExists(
+                        connMgr.getClass(), "cancelRequest", int.class, boolean.class);
+            }
             if (cancel != null) {
                 cancel.setAccessible(true);
                 cancel.invoke(connMgr, reqId, true);
@@ -212,12 +218,8 @@ final class ProxyScraperMtproto {
     static String extractTlErrorText(Object error) {
         if (error == null) return "";
         try {
-            Field textF = ReflectHelper.findFieldIfExists(error.getClass(), "text");
-            if (textF != null) {
-                textF.setAccessible(true);
-                Object v = textF.get(error);
-                if (v != null) return v.toString();
-            }
+            String text = MappedReflect.getString(error, "TL_error", "text");
+            if (text != null) return text;
         } catch (Throwable ignored) {}
         return error.toString();
     }
@@ -225,11 +227,9 @@ final class ProxyScraperMtproto {
     static String formatTlError(Object error) {
         if (error == null) return "null";
         try {
-            Field codeF = ReflectHelper.findFieldIfExists(error.getClass(), "code");
-            Field textF = ReflectHelper.findFieldIfExists(error.getClass(), "text");
+            Field codeF = MappedReflect.resolveField(error.getClass(), "TL_error", "code");
+            Field textF = MappedReflect.resolveField(error.getClass(), "TL_error", "text");
             if (codeF != null && textF != null) {
-                codeF.setAccessible(true);
-                textF.setAccessible(true);
                 return codeF.get(error) + " " + textF.get(error);
             }
         } catch (Throwable ignored) {}
@@ -238,15 +238,17 @@ final class ProxyScraperMtproto {
 
     static int resolveAccountIndex(Object activity) {
         if (activity != null) {
-            for (Class<?> c = activity.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
-                try {
-                    Field f = c.getDeclaredField("currentAccount");
-                    if (f.getType() == int.class && !Modifier.isStatic(f.getModifiers())) {
+            String mapped = Obfuscate.getFieldName("BaseFragment", "currentAccount");
+            for (String fieldName : new String[]{mapped, "currentAccount"}) {
+                if (fieldName == null || fieldName.isEmpty()) continue;
+                Field f = ReflectHelper.findFieldIfExists(activity.getClass(), fieldName);
+                if (f != null && f.getType() == int.class && !Modifier.isStatic(f.getModifiers())) {
+                    try {
                         f.setAccessible(true);
                         int acct = f.getInt(activity);
                         if (acct >= 0) return acct;
-                    }
-                } catch (Throwable ignored) {}
+                    } catch (Throwable ignored) {}
+                }
             }
         }
         try {

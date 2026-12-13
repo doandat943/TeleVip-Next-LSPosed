@@ -531,10 +531,11 @@ public final class MessageFilterConfig {
     }
 
     public static void setEnabled(boolean enabled) {
-        State s = getMutableCopy();
-        if (s.enabled == enabled) return;
-        s.enabled = enabled;
-        saveState(s);
+        STORE.updateIfChanged(s -> {
+            if (s.enabled == enabled) return false;
+            s.enabled = enabled;
+            return true;
+        });
     }
 
     public static boolean addOrUpdateRule(FilterRule rule) {
@@ -543,116 +544,153 @@ public final class MessageFilterConfig {
         copy.ensureDefaults();
         if (!copy.isStructurallyValid()) return false;
 
-        State s = getMutableCopy();
-        int existingIdx = -1;
-        for (int i = 0; i < s.rules.size(); i++) {
-            if (copy.id.equals(s.rules.get(i).id)) {
-                existingIdx = i;
-                break;
+        return STORE.updateIfChanged(s -> {
+            int existingIdx = -1;
+            for (int i = 0; i < s.rules.size(); i++) {
+                if (copy.id.equals(s.rules.get(i).id)) {
+                    existingIdx = i;
+                    break;
+                }
             }
-        }
-        String dKey = copy.dedupKey();
-        for (int i = 0; i < s.rules.size(); i++) {
-            if (i == existingIdx) continue;
-            FilterRule existing = s.rules.get(i);
-            if (existing != null && dKey.equals(existing.dedupKey())) {
-                return false;
+            String dKey = copy.dedupKey();
+            for (int i = 0; i < s.rules.size(); i++) {
+                if (i == existingIdx) continue;
+                FilterRule existing = s.rules.get(i);
+                if (existing != null && dKey.equals(existing.dedupKey())) {
+                    return false;
+                }
             }
-        }
-        if (existingIdx >= 0) {
-            s.rules.set(existingIdx, copy);
-        } else {
-            if (s.rules.size() >= MAX_RULES) return false;
-            s.rules.add(0, copy);
-        }
-        saveState(s);
-        return true;
+            if (existingIdx >= 0) {
+                s.rules.set(existingIdx, copy);
+            } else {
+                if (s.rules.size() >= MAX_RULES) return false;
+                s.rules.add(0, copy);
+            }
+            return true;
+        });
+    }
+
+    public static int addImportedRules(List<FilterRule> candidates) {
+        if (candidates == null || candidates.isEmpty()) return 0;
+        int[] added = {0};
+        STORE.updateIfChanged(s -> {
+            Set<String> existingKeys = new LinkedHashSet<>();
+            for (FilterRule r : s.rules) {
+                if (r != null) existingKeys.add(r.dedupKey());
+            }
+            for (FilterRule r : candidates) {
+                if (r == null) continue;
+                FilterRule copy = r.copy();
+                copy.ensureDefaults();
+                if (!copy.isStructurallyValid()) continue;
+                if (s.rules.size() >= MAX_RULES) break;
+                if (existingKeys.add(copy.dedupKey())) {
+                    s.rules.add(copy);
+                    added[0]++;
+                }
+            }
+            return added[0] > 0;
+        });
+        return added[0];
     }
 
     public static void removeRule(String ruleId) {
         if (ruleId == null) return;
-        State s = getMutableCopy();
-        if (s.rules.removeIf(r -> r != null && ruleId.equals(r.id))) {
-            saveState(s);
-        }
+        STORE.updateIfChanged(s -> s.rules.removeIf(r -> r != null && ruleId.equals(r.id)));
     }
 
     public static void setRuleEnabled(String ruleId, boolean enabled) {
         if (ruleId == null) return;
-        State s = getMutableCopy();
-        boolean changed = false;
-        for (FilterRule r : s.rules) {
-            if (r != null && ruleId.equals(r.id)) {
-                r.enabled = enabled;
-                changed = true;
-                break;
+        STORE.updateIfChanged(s -> {
+            for (FilterRule r : s.rules) {
+                if (r != null && ruleId.equals(r.id)) {
+                    if (r.enabled == enabled) return false;
+                    r.enabled = enabled;
+                    return true;
+                }
             }
-        }
-        if (changed) saveState(s);
+            return false;
+        });
     }
 
     public static boolean addShadowBan(long peerId, String username, String displayName) {
         long pid = normalizePeerId(peerId);
         if (pid <= 0L) return false;
-        State s = getMutableCopy();
-        for (ShadowBanEntry b : s.shadowBans) {
-            if (b != null && b.peerId == pid) {
-                if (displayName != null && !displayName.trim().isEmpty()) b.displayName = displayName.trim();
-                if (username != null && !username.trim().isEmpty()) b.username = username.trim();
-                saveState(s);
-                return false;
+        boolean[] added = {false};
+        STORE.updateIfChanged(s -> {
+            for (ShadowBanEntry b : s.shadowBans) {
+                if (b != null && b.peerId == pid) {
+                    boolean changed = false;
+                    if (displayName != null && !displayName.trim().isEmpty()) {
+                        String dn = displayName.trim();
+                        if (!dn.equals(b.displayName)) {
+                            b.displayName = dn;
+                            changed = true;
+                        }
+                    }
+                    if (username != null && !username.trim().isEmpty()) {
+                        String un = username.trim();
+                        if (!un.equals(b.username)) {
+                            b.username = un;
+                            changed = true;
+                        }
+                    }
+                    return changed;
+                }
             }
-        }
-        if (s.shadowBans.size() >= MAX_SHADOW_BANS) return false;
-        s.shadowBans.add(0, new ShadowBanEntry(pid, username, displayName));
-        saveState(s);
-        return true;
+            if (s.shadowBans.size() >= MAX_SHADOW_BANS) return false;
+            s.shadowBans.add(0, new ShadowBanEntry(pid, username, displayName));
+            added[0] = true;
+            return true;
+        });
+        return added[0];
     }
 
     public static void removeShadowBan(long peerId) {
         long pid = normalizePeerId(peerId);
         if (pid <= 0L) return;
-        State s = getMutableCopy();
-        if (s.shadowBans.removeIf(b -> b != null && b.peerId == pid)) {
-            saveState(s);
-        }
+        STORE.updateIfChanged(s -> s.shadowBans.removeIf(b -> b != null && b.peerId == pid));
     }
 
     public static void setChatWhitelisted(long dialogId, String dialogTitle, boolean whitelisted) {
         if (dialogId == 0L) return;
-        State s = getMutableCopy();
-        if (whitelisted) {
-            upsertChatRef(s.whitelistedChats, dialogId, dialogTitle);
-        } else {
-            s.whitelistedChats.removeIf(c -> c != null && c.id == dialogId);
-        }
-        saveState(s);
+        STORE.updateIfChanged(s -> {
+            if (whitelisted) {
+                upsertChatRef(s.whitelistedChats, dialogId, dialogTitle);
+                return true;
+            }
+            return s.whitelistedChats.removeIf(c -> c != null && c.id == dialogId);
+        });
     }
 
     public static void setRuleExcludedInChat(String ruleId, long dialogId, String dialogTitle, boolean excluded) {
         if (dialogId == 0L || ruleId == null) return;
-        State s = getMutableCopy();
-        boolean changed = false;
-        for (FilterRule r : s.rules) {
-            if (r != null && ruleId.equals(r.id)) {
-                if (excluded) {
-                    r.addExcludedChat(dialogId, dialogTitle);
-                } else {
+        STORE.updateIfChanged(s -> {
+            for (FilterRule r : s.rules) {
+                if (r != null && ruleId.equals(r.id)) {
+                    if (excluded) {
+                        r.addExcludedChat(dialogId, dialogTitle);
+                        return true;
+                    }
+                    boolean wasExcluded = r.excludesChat(dialogId);
                     r.removeExcludedChat(dialogId);
+                    return wasExcluded;
                 }
-                changed = true;
-                break;
             }
-        }
-        if (changed) saveState(s);
+            return false;
+        });
     }
 
     public static void clearAllRulesAndBans() {
-        State s = getMutableCopy();
-        s.rules.clear();
-        s.shadowBans.clear();
-        s.whitelistedChats.clear();
-        saveState(s);
+        STORE.updateIfChanged(s -> {
+            if (s.rules.isEmpty() && s.shadowBans.isEmpty() && s.whitelistedChats.isEmpty()) {
+                return false;
+            }
+            s.rules.clear();
+            s.shadowBans.clear();
+            s.whitelistedChats.clear();
+            return true;
+        });
     }
 
     // -------------------------------------------------------------------------
@@ -793,13 +831,33 @@ public final class MessageFilterConfig {
         return new ImportResult(0, 0, 0, 0, 1);
     }
 
-    public static ImportResult importFromJson(String rawJson) {
-        State s = getMutableCopy();
-        ImportResult res = importIntoState(s, rawJson);
-        if (res.totalAdded() > 0) {
-            saveState(s);
+    static boolean isTeleVipFilterJson(String rawJson) {
+        if (rawJson == null) return false;
+        String trimmed = rawJson.trim();
+        if (trimmed.startsWith("\uFEFF")) {
+            trimmed = trimmed.substring(1).trim();
         }
-        return res;
+        if (!trimmed.startsWith("{")) return false;
+        try {
+            JsonElement root = JsonParser.parseString(trimmed);
+            if (!root.isJsonObject()) return false;
+            JsonObject obj = root.getAsJsonObject();
+            return (obj.has("rules") && obj.get("rules").isJsonArray())
+                    || (obj.has("shadowBans") && obj.get("shadowBans").isJsonArray())
+                    || (obj.has("whitelistedChats") && obj.get("whitelistedChats").isJsonArray());
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    public static ImportResult importFromJson(String rawJson) {
+        final ImportResult[] resHolder = {new ImportResult(0, 0, 0, 0, 0)};
+        STORE.updateIfChanged(s -> {
+            ImportResult res = importIntoState(s, rawJson);
+            resHolder[0] = res;
+            return res.totalAdded() > 0;
+        });
+        return resHolder[0];
     }
 
     // -------------------------------------------------------------------------

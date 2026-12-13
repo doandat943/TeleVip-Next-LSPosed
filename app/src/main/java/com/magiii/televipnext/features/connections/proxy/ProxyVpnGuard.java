@@ -8,12 +8,14 @@ import android.net.NetworkCapabilities;
 import android.net.NetworkRequest;
 
 import com.magiii.televipnext.core.utils.HostApplicationContext;
+import com.magiii.televipnext.core.utils.MainThread;
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.config.ConfigManager;
 import com.magiii.televipnext.core.logging.Logger;
 import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
 import com.magiii.televipnext.core.utils.Utils;
+import com.magiii.televipnext.telegram.virtuals.messenger.UserConfig;
 import com.magiii.televipnext.xposed.ReflectHelper;
 
 import java.lang.reflect.Field;
@@ -122,17 +124,23 @@ public final class ProxyVpnGuard {
     }
 
     private static void reconcileVpnState(boolean vpnActive) {
+        MainThread.runOrPost(() -> reconcileVpnStateOnMain(vpnActive));
+    }
+
+    private static void reconcileVpnStateOnMain(boolean vpnActive) {
         try {
             boolean curProxy = readProxyEnabled();
             Transition tr = computeTransition(isEnabled(), vpnActive, curProxy, pausedByVpn);
             if (tr == Transition.PAUSE_PROXY) {
-                pausedByVpn = true;
-                writePersistedPausedByVpn(true);
-                applyProxyEnabled(false);
+                if (applyProxyEnabled(false)) {
+                    pausedByVpn = true;
+                    writePersistedPausedByVpn(true);
+                }
             } else if (tr == Transition.RESTORE_PROXY) {
-                pausedByVpn = false;
-                writePersistedPausedByVpn(false);
-                applyProxyEnabled(true);
+                if (applyProxyEnabled(true)) {
+                    pausedByVpn = false;
+                    writePersistedPausedByVpn(false);
+                }
             }
         } catch (Throwable t) {
             Logger.e(t);
@@ -218,8 +226,9 @@ public final class ProxyVpnGuard {
         return false;
     }
 
-    private static void applyProxyEnabled(boolean enabled) {
+    private static boolean applyProxyEnabled(boolean enabled) {
         try {
+            boolean wroteState = false;
             // 1. Update SharedConfig.proxyEnabled + mainconfig SharedPreferences so UI & reconnect state stay in sync
             Class<?> scCls = ClassLoad.getClass(ClassNames.SHARED_CONFIG, Utils.classLoader, false);
             if (scCls != null) {
@@ -229,6 +238,7 @@ public final class ProxyVpnGuard {
                 if (f != null && f.getType() == boolean.class) {
                     f.setAccessible(true);
                     f.setBoolean(null, enabled);
+                    wroteState = true;
                 }
             }
             Context ctx = HostApplicationContext.getApplicationContext();
@@ -240,6 +250,7 @@ public final class ProxyVpnGuard {
             if (ctx != null) {
                 SharedPreferences sp = ctx.getSharedPreferences("mainconfig", Context.MODE_PRIVATE);
                 sp.edit().putBoolean("proxy_enabled", enabled).apply();
+                wroteState = true;
                 if (enabled) {
                     addr = sp.getString("proxy_ip", "");
                     port = sp.getInt("proxy_port", 1080);
@@ -250,7 +261,7 @@ public final class ProxyVpnGuard {
             }
 
             // 2. Apply live to native MTProto sockets via ConnectionsManager.setProxySettings / native_setProxySettings
-            applyNativeProxySettings(scCls, enabled, addr, port, user, pass, secret);
+            boolean nativeApplied = applyNativeProxySettings(scCls, enabled, addr, port, user, pass, secret);
 
             if (scCls != null) {
                 String saveName = Obfuscate.getMethodName("SharedConfig", "saveConfig");
@@ -261,8 +272,10 @@ public final class ProxyVpnGuard {
                     saveM.invoke(null);
                 }
             }
+            return nativeApplied || wroteState;
         } catch (Throwable t) {
             Logger.e(t);
+            return false;
         }
     }
 
@@ -278,8 +291,14 @@ public final class ProxyVpnGuard {
 
         // Path A: Telegram 13.4+ static ConnectionsManager.setProxySettings(boolean, ProxyInfo)
         try {
+            String mappedSetProxy = Obfuscate.getMethodName("ConnectionsManager", "setProxySettings");
             for (Method m : cmCls.getDeclaredMethods()) {
-                if (!Modifier.isStatic(m.getModifiers()) || !"setProxySettings".equals(m.getName())) continue;
+                if (!Modifier.isStatic(m.getModifiers())) continue;
+                String name = m.getName();
+                if (!"setProxySettings".equals(name)
+                        && (mappedSetProxy == null || !mappedSetProxy.equals(name))) {
+                    continue;
+                }
                 Class<?>[] pt = m.getParameterTypes();
                 if (pt.length == 2 && pt[0] == boolean.class && !pt[1].isPrimitive()) {
                     Object currentProxy = enabled ? resolveSharedConfigCurrentProxy(scCls, pt[1]) : null;
@@ -305,7 +324,8 @@ public final class ProxyVpnGuard {
                     int.class, String.class, int.class, String.class, String.class, String.class);
             if (nativeM != null && Modifier.isStatic(nativeM.getModifiers())) {
                 nativeM.setAccessible(true);
-                for (int account = 0; account < 4; account++) {
+                int maxAccounts = Math.max(4, Math.min(16, UserConfig.getMaxAccountCount()));
+                for (int account = 0; account < maxAccounts; account++) {
                     nativeM.invoke(null, account, safeAddr, safePort, safeUser, safePass, safeSecret);
                 }
                 return true;

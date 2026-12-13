@@ -145,7 +145,7 @@ public final class CleanLinksHooks {
                                 final Member targetMember = param.method;
                                 proceedToOriginal = false;
                                 param.setResult(null);
-                                launchSafePreview(act, urlStr, cfg.cleanIncomingOpen, resolvedUrl -> {
+                                launchSafePreview(act, urlStr, cfg.cleanIncomingOpen, cfg.unwrapRedirects, resolvedUrl -> {
                                     savedArgs[1] = Uri.parse(resolvedUrl);
                                     reinvokeStaticWithBypass(targetMember, savedArgs, resolvedUrl);
                                 });
@@ -248,7 +248,7 @@ public final class CleanLinksHooks {
                     final Object[] savedArgs = param.args.clone();
                     final Member targetMember = param.method;
                     param.setResult(cancelReturnVal);
-                    launchSafePreview(act, urlStr, cfg.cleanIncomingOpen, resolvedUrl -> {
+                    launchSafePreview(act, urlStr, cfg.cleanIncomingOpen, cfg.unwrapRedirects, resolvedUrl -> {
                         savedArgs[urlArgIdx] = resolvedUrl;
                         reinvokeStaticWithBypass(targetMember, savedArgs, resolvedUrl);
                     });
@@ -287,7 +287,11 @@ public final class CleanLinksHooks {
     // -------------------------------------------------------------------------
 
     private static void launchSafePreview(
-            Activity activity, String shortUrl, boolean cleanTrackers, UrlAction onOpen) {
+            Activity activity,
+            String shortUrl,
+            boolean cleanTrackers,
+            boolean unwrapRedirects,
+            UrlAction onOpen) {
         final AtomicBoolean cancelled = new AtomicBoolean(false);
         final Dialog[] loadingRef = new Dialog[1];
 
@@ -330,7 +334,8 @@ public final class CleanLinksHooks {
         }
 
         RESOLVE_EXECUTOR.execute(() -> {
-            ShortLinkResolver.ResolveResult res = ShortLinkResolver.resolve(shortUrl, cleanTrackers, cancelled);
+            ShortLinkResolver.ResolveResult res =
+                    ShortLinkResolver.resolve(shortUrl, cleanTrackers, unwrapRedirects, cancelled);
             MainThread.post(() -> {
                 if (loadingRef[0] != null) {
                     try {
@@ -515,14 +520,16 @@ public final class CleanLinksHooks {
 
             if (message != null && !message.isEmpty()) {
                 List<UrlCleaner.EntityRange> ranges = extractEntityRanges(entities);
-                UrlCleaner.TextCleanResult res = UrlCleaner.cleanTextAndRemapEntities(message, ranges);
+                UrlCleaner.TextCleanResult res =
+                        UrlCleaner.cleanTextAndRemapEntities(message, ranges, cfg.unwrapRedirects);
                 if (res.changed) {
                     MappedReflect.setObject(paramsObj, "SendMessageParams", "message", res.text);
                     applyRemappedRanges(entities, ranges);
                 }
             } else if (caption != null && !caption.isEmpty()) {
                 List<UrlCleaner.EntityRange> ranges = extractEntityRanges(entities);
-                UrlCleaner.TextCleanResult res = UrlCleaner.cleanTextAndRemapEntities(caption, ranges);
+                UrlCleaner.TextCleanResult res =
+                        UrlCleaner.cleanTextAndRemapEntities(caption, ranges, cfg.unwrapRedirects);
                 if (res.changed) {
                     MappedReflect.setObject(paramsObj, "SendMessageParams", "caption", res.text);
                     applyRemappedRanges(entities, ranges);
@@ -603,7 +610,7 @@ public final class CleanLinksHooks {
                         if (clip == null || clip.getItemCount() == 0) return;
                         CharSequence raw = clip.getItemAt(0).coerceToText(tv.getContext());
                         if (raw == null) return;
-                        String cleaned = UrlCleaner.cleanStandaloneUrl(raw);
+                        String cleaned = UrlCleaner.cleanStandaloneUrl(raw, cfg.unwrapRedirects);
                         if (cleaned != null && !cleaned.equals(raw.toString())) {
                             cm.setPrimaryClip(ClipData.newPlainText("url", cleaned));
                         }
@@ -765,7 +772,7 @@ public final class CleanLinksHooks {
                     return;
                 }
                 CharSequence raw = (CharSequence) param.args[0];
-                String cleaned = UrlCleaner.cleanStandaloneUrl(raw);
+                String cleaned = UrlCleaner.cleanStandaloneUrl(raw, cfg.unwrapRedirects);
                 if (cleaned != null && !cleaned.equals(raw.toString())) {
                     param.args[0] = cleaned;
                 }

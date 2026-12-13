@@ -11,12 +11,12 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.SystemClock;
 
+import com.magiii.televipnext.BuildConfig;
 import com.magiii.televipnext.telegram.clients.ClientManager;
 import com.magiii.televipnext.core.classes.ClassNames;
+import com.magiii.televipnext.core.utils.MainThread;
 
 import java.util.Locale;
-
-import com.magiii.televipnext.core.utils.MainThread;
 /**
  * Cross-process restart trampoline hosted in the module APK.
  * Holds foreground focus briefly while the host Telegram client exits, then cold-starts it.
@@ -27,15 +27,16 @@ public class RestartTrampolineActivity extends Activity {
 
     public static final String EXTRA_TARGET_PACKAGE = "target_package";
     public static final String EXTRA_TARGET_COMPONENT = "target_component";
-    public static final String EXTRA_BACKUP_ALARM_REQ = "backup_alarm_req";
 
     private static final int BACKUP_ALARM_REQUEST_CODE = 0x54565254;
     private static final long RELAUNCH_DELAY_MS = 500L;
     private static final long KILL_DELAY_STANDARD_MS = 220L;
     private static final long KILL_DELAY_HYPEROS_MS = 380L;
     private static final long BACKUP_ALARM_DELAY_MS = 1400L;
+    private static final long FALLBACK_ALARM_DELAY_MS = 450L;
 
     private boolean scheduled = false;
+    private Runnable relaunchRunnable;
 
     public static boolean isHyperOsOrMiui(String manufacturer, String brand) {
         String m = manufacturer != null ? manufacturer.toLowerCase(Locale.ROOT) : "";
@@ -51,19 +52,15 @@ public class RestartTrampolineActivity extends Activity {
     public static void restartHost(Activity act) {
         if (act == null) return;
         String hostPkg = act.getPackageName();
-        Intent hostLaunch = act.getPackageManager().getLaunchIntentForPackage(hostPkg);
+        Intent hostLaunch = buildTargetLaunchIntent(act, hostPkg, null);
         ComponentName hostComp = hostLaunch != null ? hostLaunch.getComponent() : null;
-
-        // Arm a cancellable backup PendingIntent alarm first so HyperOS/MIUI BAL drops never leave the app closed.
-        boolean backupArmed = scheduleBackupAlarm(act, hostLaunch, BACKUP_ALARM_DELAY_MS);
         long killDelayMs = resolveKillDelayMs(Build.MANUFACTURER, Build.BRAND);
 
         try {
             Intent trampoline = new Intent()
-                    .setClassName("com.magiii.televipnext", RestartTrampolineActivity.class.getName())
+                    .setClassName(BuildConfig.APPLICATION_ID, RestartTrampolineActivity.class.getName())
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION)
-                    .putExtra(EXTRA_TARGET_PACKAGE, hostPkg)
-                    .putExtra(EXTRA_BACKUP_ALARM_REQ, backupArmed ? BACKUP_ALARM_REQUEST_CODE : 0);
+                    .putExtra(EXTRA_TARGET_PACKAGE, hostPkg);
             if (hostComp != null) {
                 trampoline.putExtra(EXTRA_TARGET_COMPONENT, hostComp);
             }
@@ -77,9 +74,9 @@ public class RestartTrampolineActivity extends Activity {
             return;
         } catch (Throwable ignored) {}
 
-        // Fallback if module trampoline could not be launched: shorten alarm delay and exit cleanly.
+        // Fallback when module trampoline could not be launched: schedule alarm under host UID and exit.
         if (hostLaunch != null) {
-            scheduleBackupAlarm(act, hostLaunch, 450L);
+            scheduleBackupAlarm(act.getApplicationContext(), hostPkg, hostComp, FALLBACK_ALARM_DELAY_MS);
             MainThread.postDelayed(() -> {
                 try { act.finishAffinity(); } catch (Throwable ignored) {}
                 android.os.Process.killProcess(android.os.Process.myPid());
@@ -88,18 +85,33 @@ public class RestartTrampolineActivity extends Activity {
         }
     }
 
-    private static boolean scheduleBackupAlarm(Context ctx, Intent hostLaunch, long delayMs) {
-        if (ctx == null || hostLaunch == null) return false;
-        try {
-            Intent launchCopy = new Intent(hostLaunch);
-            launchCopy.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
+    private static Intent buildTargetLaunchIntent(Context ctx, String targetPkg, ComponentName fallbackComp) {
+        if (ctx == null || targetPkg == null || targetPkg.isEmpty()) return null;
+        Intent launchIntent = ctx.getPackageManager().getLaunchIntentForPackage(targetPkg);
+        if (launchIntent == null && fallbackComp != null && targetPkg.equals(fallbackComp.getPackageName())) {
+            launchIntent = new Intent(Intent.ACTION_MAIN)
+                    .addCategory(Intent.CATEGORY_LAUNCHER)
+                    .setComponent(fallbackComp);
+        }
+        if (launchIntent != null) {
+            launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
                     | Intent.FLAG_ACTIVITY_CLEAR_TASK
                     | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
-            PendingIntent pi = buildLaunchPendingIntent(ctx, launchCopy);
+        }
+        return launchIntent;
+    }
+
+    private static boolean scheduleBackupAlarm(
+            Context ctx, String targetPkg, ComponentName fallbackComp, long delayMs) {
+        Intent launchIntent = buildTargetLaunchIntent(ctx, targetPkg, fallbackComp);
+        if (ctx == null || launchIntent == null) return false;
+        try {
+            PendingIntent pi = buildLaunchPendingIntent(ctx, launchIntent);
             AlarmManager am = (AlarmManager) ctx.getSystemService(Context.ALARM_SERVICE);
             if (am == null || pi == null) return false;
             long triggerAt = SystemClock.elapsedRealtime() + delayMs;
-            if (am.canScheduleExactAlarms()) {
+            boolean canExact = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || am.canScheduleExactAlarms();
+            if (canExact) {
                 am.setExactAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, triggerAt, pi);
             } else {
                 am.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, triggerAt, pi);
@@ -127,13 +139,14 @@ public class RestartTrampolineActivity extends Activity {
         return PendingIntent.getActivity(ctx, BACKUP_ALARM_REQUEST_CODE, intent, flags);
     }
 
-    private void cancelBackupAlarmIfNeeded(Intent launchIntent) {
+    private static void cancelBackupAlarm(Context ctx, String targetPkg, ComponentName fallbackComp) {
+        Intent launchIntent = buildTargetLaunchIntent(ctx, targetPkg, fallbackComp);
+        if (ctx == null || launchIntent == null) return;
         try {
-            int req = getIntent() != null ? getIntent().getIntExtra(EXTRA_BACKUP_ALARM_REQ, 0) : 0;
-            if (req == 0 || launchIntent == null) return;
             PendingIntent pi = PendingIntent.getActivity(
-                    this, req, launchIntent, PendingIntent.FLAG_NO_CREATE | PendingIntent.FLAG_IMMUTABLE);
-            AlarmManager am = (AlarmManager) getSystemService(Context.ALARM_SERVICE);
+                    ctx, BACKUP_ALARM_REQUEST_CODE, launchIntent,
+                    PendingIntent.FLAG_NO_CREATE | PendingIntent.FLAG_IMMUTABLE);
+            AlarmManager am = (AlarmManager) ctx.getSystemService(Context.ALARM_SERVICE);
             if (am != null && pi != null) {
                 am.cancel(pi);
                 pi.cancel();
@@ -164,21 +177,18 @@ public class RestartTrampolineActivity extends Activity {
         }
         @SuppressWarnings("deprecation")
         ComponentName fallbackComp = incoming != null ? incoming.getParcelableExtra(EXTRA_TARGET_COMPONENT) : null;
+        final Context appCtx = getApplicationContext();
 
-        MainThread.postDelayed(() -> {
-            Intent launchIntent = null;
+        // Cancel any stale module alarm, then arm a backup alarm under this module's UID so BAL drops recover.
+        cancelBackupAlarm(appCtx, targetPkg, fallbackComp);
+        scheduleBackupAlarm(appCtx, targetPkg, fallbackComp, BACKUP_ALARM_DELAY_MS);
+
+        relaunchRunnable = () -> {
+            relaunchRunnable = null;
             try {
-                launchIntent = getPackageManager().getLaunchIntentForPackage(targetPkg);
-                if (launchIntent == null && fallbackComp != null && targetPkg.equals(fallbackComp.getPackageName())) {
-                    launchIntent = new Intent(Intent.ACTION_MAIN)
-                            .addCategory(Intent.CATEGORY_LAUNCHER)
-                            .setComponent(fallbackComp);
-                }
+                Intent launchIntent = buildTargetLaunchIntent(this, targetPkg, fallbackComp);
                 if (launchIntent != null) {
-                    launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
-                            | Intent.FLAG_ACTIVITY_CLEAR_TASK
-                            | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
-                    cancelBackupAlarmIfNeeded(launchIntent);
+                    cancelBackupAlarm(appCtx, targetPkg, fallbackComp);
                     startActivity(launchIntent);
                 }
             } catch (Throwable ignored) {
@@ -186,7 +196,17 @@ public class RestartTrampolineActivity extends Activity {
                 finish();
                 overridePendingTransition(0, 0);
             }
-        }, RELAUNCH_DELAY_MS);
+        };
+        MainThread.postDelayed(relaunchRunnable, RELAUNCH_DELAY_MS);
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (relaunchRunnable != null) {
+            MainThread.removeCallbacks(relaunchRunnable);
+            relaunchRunnable = null;
+        }
+        super.onDestroy();
     }
 
     private boolean isAllowedPackage(String pkg) {

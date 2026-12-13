@@ -413,4 +413,10 @@ public class ProxyScraperTest {
             ProxyScraperConfig.resetSoftMissesForTest();
         }
     }
+
+    @Test
+    public void percentDecodeHandlesMultiByteUtf8SurrogateEmojiAndPercentEscapes() {
+        String input = "\uD83D\uDE80%2F%C4%91\u0103ng%20nh%E1%BA%ADp+\uD83D\uDD11";
+        assertEquals("\uD83D\uDE80/đăng nhập+\uD83D\uDD11", ProxyScraperParser.percentDecode(input));
+    }
 }

@@ -674,24 +674,30 @@ public final class SettingsBackupCodec {
         int applied = 0;
         for (Map.Entry<String, Object> e : parsed.flatSettings.entrySet()) {
             Object value = e.getValue();
-            if (!resetFirst && Keys.PrivacyShieldData.equals(e.getKey()) && value instanceof String) {
-                Object existingRaw = cur.get(Keys.PrivacyShieldData);
-                if (existingRaw instanceof String && !((String) existingRaw).trim().isEmpty()) {
-                    PrivacyShieldConfig.State curPs = PrivacyShieldConfig.deserialize((String) existingRaw);
-                    PrivacyShieldConfig.State incPs = PrivacyShieldConfig.deserialize((String) value);
-                    if ((incPs.duressPinHash == null || incPs.duressPinHash.isEmpty())
-                            && curPs.duressPinHash != null && !curPs.duressPinHash.isEmpty()) {
-                        incPs.duressPinHash = curPs.duressPinHash;
-                    }
-                    if ((incPs.pausedAccountMask & 0x0F) == 0 && (curPs.pausedAccountMask & 0x0F) != 0) {
-                        incPs.pausedAccountMask = curPs.pausedAccountMask;
-                    }
-                    value = PrivacyShieldConfig.serialize(incPs);
+            if (value instanceof String) {
+                if (Keys.PrivacyShieldData.equals(e.getKey())) {
+                    value = mergePrivacyShieldDeviceState((String) value, cur);
+                } else if (Keys.AutoReplyData.equals(e.getKey())) {
+                    value = mergeAutoReplyDeviceState((String) value, cur);
+                } else if (Keys.AutoForwardData.equals(e.getKey())) {
+                    value = mergeAutoForwardDeviceState((String) value, cur);
                 }
             }
             writes.put(e.getKey(), value);
             removals.remove(e.getKey());
             applied++;
+        }
+
+        if (resetFirst) {
+            if (!parsed.flatSettings.containsKey(Keys.PrivacyShieldData)) {
+                preserveResetPrivacyShield(cur, writes, removals, !parsed.flatSettings.containsKey(Keys.PrivacyShield));
+            }
+            if (!parsed.flatSettings.containsKey(Keys.AutoReplyData)) {
+                preserveResetAutoReply(cur, writes, removals, !parsed.flatSettings.containsKey(Keys.AutoReply));
+            }
+            if (!parsed.flatSettings.containsKey(Keys.AutoForwardData)) {
+                preserveResetAutoForward(cur, writes, removals, !parsed.flatSettings.containsKey(Keys.AutoForward));
+            }
         }
 
         // Message Filters: ALWAYS preserve account-scoped shadowBans & whitelistedChats!
@@ -823,23 +829,128 @@ public final class SettingsBackupCodec {
             removals.remove(Keys.MessageFiltersData);
         }
 
-        Object rawPs = cur.get(Keys.PrivacyShieldData);
-        if (rawPs instanceof String && !((String) rawPs).trim().isEmpty()) {
-            PrivacyShieldConfig.State curPs = PrivacyShieldConfig.deserialize((String) rawPs);
-            boolean hasPin = curPs.duressPinHash != null && !curPs.duressPinHash.isEmpty();
-            int pausedMask = curPs.pausedAccountMask & 0x0F;
-            if (hasPin || pausedMask != 0) {
-                PrivacyShieldConfig.State kept = new PrivacyShieldConfig.State();
-                kept.enabled = false;
-                kept.duressPinHash = hasPin ? curPs.duressPinHash : "";
-                kept.pausedAccountMask = pausedMask;
-                writes.put(Keys.PrivacyShield, false);
-                writes.put(Keys.PrivacyShieldData, PrivacyShieldConfig.serialize(kept));
-                removals.remove(Keys.PrivacyShield);
-                removals.remove(Keys.PrivacyShieldData);
-            }
-        }
+        preserveResetPrivacyShield(cur, writes, removals, true);
+        preserveResetAutoReply(cur, writes, removals, true);
+        preserveResetAutoForward(cur, writes, removals, true);
         return new ApplyPlan(writes, removals, writes.size());
+    }
+
+    private static String mergePrivacyShieldDeviceState(String incomingJson, Map<String, Object> cur) {
+        Object existingRaw = cur.get(Keys.PrivacyShieldData);
+        if (!(existingRaw instanceof String) || ((String) existingRaw).trim().isEmpty()) {
+            return incomingJson;
+        }
+        PrivacyShieldConfig.State curPs = PrivacyShieldConfig.deserialize((String) existingRaw);
+        PrivacyShieldConfig.State incPs = PrivacyShieldConfig.deserialize(incomingJson);
+        boolean changed = false;
+        if ((incPs.duressPinHash == null || incPs.duressPinHash.isEmpty())
+                && curPs.duressPinHash != null && !curPs.duressPinHash.isEmpty()) {
+            incPs.duressPinHash = curPs.duressPinHash;
+            changed = true;
+        }
+        if ((incPs.pausedAccountMask & 0x0F) == 0 && (curPs.pausedAccountMask & 0x0F) != 0) {
+            incPs.pausedAccountMask = curPs.pausedAccountMask;
+            changed = true;
+        }
+        return changed ? PrivacyShieldConfig.serialize(incPs) : incomingJson;
+    }
+
+    private static String mergeAutoReplyDeviceState(String incomingJson, Map<String, Object> cur) {
+        Object existingRaw = cur.get(Keys.AutoReplyData);
+        if (!(existingRaw instanceof String) || ((String) existingRaw).trim().isEmpty()) {
+            return incomingJson;
+        }
+        AutoReplyConfig.State curAr = AutoReplyConfig.deserialize((String) existingRaw);
+        AutoReplyConfig.State incAr = AutoReplyConfig.deserialize(incomingJson);
+        if (incAr.excludedChats.isEmpty() && !curAr.excludedChats.isEmpty()) {
+            incAr.excludedChats.putAll(curAr.excludedChats);
+            return AutoReplyConfig.serialize(incAr);
+        }
+        return incomingJson;
+    }
+
+    private static String mergeAutoForwardDeviceState(String incomingJson, Map<String, Object> cur) {
+        Object existingRaw = cur.get(Keys.AutoForwardData);
+        if (!(existingRaw instanceof String) || ((String) existingRaw).trim().isEmpty()) {
+            return incomingJson;
+        }
+        AutoForwardConfig.State curAf = AutoForwardConfig.deserialize((String) existingRaw);
+        AutoForwardConfig.State incAf = AutoForwardConfig.deserialize(incomingJson);
+        if (incAf.rules.isEmpty() && !curAf.rules.isEmpty()) {
+            for (AutoForwardConfig.Rule r : curAf.rules) {
+                if (r != null) incAf.rules.add(r.copy());
+            }
+            return AutoForwardConfig.serialize(incAf);
+        }
+        return incomingJson;
+    }
+
+    private static void preserveResetPrivacyShield(
+            Map<String, Object> cur,
+            Map<String, Object> writes,
+            Set<String> removals,
+            boolean writeMasterFalse) {
+        Object rawPs = cur.get(Keys.PrivacyShieldData);
+        if (!(rawPs instanceof String) || ((String) rawPs).trim().isEmpty()) return;
+        PrivacyShieldConfig.State curPs = PrivacyShieldConfig.deserialize((String) rawPs);
+        boolean hasPin = curPs.duressPinHash != null && !curPs.duressPinHash.isEmpty();
+        int pausedMask = curPs.pausedAccountMask & 0x0F;
+        if (!hasPin && pausedMask == 0) return;
+
+        PrivacyShieldConfig.State kept = new PrivacyShieldConfig.State();
+        kept.enabled = false;
+        kept.duressPinHash = hasPin ? curPs.duressPinHash : "";
+        kept.pausedAccountMask = pausedMask;
+        if (writeMasterFalse) {
+            writes.put(Keys.PrivacyShield, false);
+        }
+        writes.put(Keys.PrivacyShieldData, PrivacyShieldConfig.serialize(kept));
+        removals.remove(Keys.PrivacyShield);
+        removals.remove(Keys.PrivacyShieldData);
+    }
+
+    private static void preserveResetAutoReply(
+            Map<String, Object> cur,
+            Map<String, Object> writes,
+            Set<String> removals,
+            boolean writeMasterFalse) {
+        Object rawAr = cur.get(Keys.AutoReplyData);
+        if (!(rawAr instanceof String) || ((String) rawAr).trim().isEmpty()) return;
+        AutoReplyConfig.State curAr = AutoReplyConfig.deserialize((String) rawAr);
+        if (curAr.excludedChats.isEmpty()) return;
+
+        AutoReplyConfig.State kept = new AutoReplyConfig.State();
+        kept.enabled = false;
+        kept.excludedChats.putAll(curAr.excludedChats);
+        if (writeMasterFalse) {
+            writes.put(Keys.AutoReply, false);
+        }
+        writes.put(Keys.AutoReplyData, AutoReplyConfig.serialize(kept));
+        removals.remove(Keys.AutoReply);
+        removals.remove(Keys.AutoReplyData);
+    }
+
+    private static void preserveResetAutoForward(
+            Map<String, Object> cur,
+            Map<String, Object> writes,
+            Set<String> removals,
+            boolean writeMasterFalse) {
+        Object rawAf = cur.get(Keys.AutoForwardData);
+        if (!(rawAf instanceof String) || ((String) rawAf).trim().isEmpty()) return;
+        AutoForwardConfig.State curAf = AutoForwardConfig.deserialize((String) rawAf);
+        if (curAf.rules.isEmpty()) return;
+
+        AutoForwardConfig.State kept = new AutoForwardConfig.State();
+        kept.enabled = false;
+        for (AutoForwardConfig.Rule r : curAf.rules) {
+            if (r != null) kept.rules.add(r.copy());
+        }
+        if (writeMasterFalse) {
+            writes.put(Keys.AutoForward, false);
+        }
+        writes.put(Keys.AutoForwardData, AutoForwardConfig.serialize(kept));
+        removals.remove(Keys.AutoForward);
+        removals.remove(Keys.AutoForwardData);
     }
 
     // =========================================================================

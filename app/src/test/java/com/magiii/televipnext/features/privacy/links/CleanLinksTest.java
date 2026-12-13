@@ -251,4 +251,27 @@ public class CleanLinksTest {
         CleanLinksHooks.popOpenUrlCoreDepth();
         assertEquals(0, CleanLinksHooks.getOpenUrlCoreDepth());
     }
+
+    @Test
+    public void ipv6UlaCheckDoesNotFlagPublicFdFcDomainsAndUnwrapRedirectsToggleRespected() {
+        assertFalse(ShortLinkResolver.isPrivateOrLoopbackHost("fdroid.org"));
+        assertFalse(ShortLinkResolver.isPrivateOrLoopbackHost("fda.gov"));
+        assertFalse(ShortLinkResolver.isPrivateOrLoopbackHost("fc2.com"));
+        assertTrue(ShortLinkResolver.isPrivateOrLoopbackHost("[fc00::1]"));
+        assertTrue(ShortLinkResolver.isPrivateOrLoopbackHost("[fd12:3456::1]"));
+        assertTrue(ShortLinkResolver.isPrivateOrLoopbackHost("[fe80::1]"));
+
+        String bounce = "https://www.google.com/url?q=https%3A%2F%2Fexample.org%2Fpost&utm_source=tg";
+        assertEquals("https://www.google.com/url?q=https%3A%2F%2Fexample.org%2Fpost",
+                UrlCleaner.cleanStandaloneUrl(bounce, false));
+        assertEquals("https://example.org/post",
+                UrlCleaner.cleanStandaloneUrl(bounce, true));
+
+        String msg = "Link " + bounce + " tail";
+        UrlCleaner.EntityRange tail = new UrlCleaner.EntityRange(0, msg.indexOf("tail"), 4, false);
+        UrlCleaner.TextCleanResult noUnwrap =
+                UrlCleaner.cleanTextAndRemapEntities(msg, Collections.singletonList(tail), false);
+        assertTrue(noUnwrap.text.startsWith("Link https://www.google.com/url?q="));
+        assertEquals("tail", noUnwrap.text.substring(tail.offset, tail.offset + tail.length));
+    }
 }

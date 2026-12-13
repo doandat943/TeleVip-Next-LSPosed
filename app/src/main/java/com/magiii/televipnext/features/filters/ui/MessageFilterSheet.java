@@ -27,12 +27,14 @@ import com.magiii.televipnext.features.filters.MessageFilterEngine.MatchResult;
 import com.magiii.televipnext.features.filters.MessageFilterEngine.MessageSnapshot;
 import com.magiii.televipnext.features.filters.MessageFilterHooks;
 import com.magiii.televipnext.features.filters.MessageSnapshotExtractor;
+import com.magiii.televipnext.features.hiddenchats.HiddenChatsSession;
 import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.i18n.Translator;
 import com.magiii.televipnext.core.logging.Logger;
 import com.magiii.televipnext.design.uikit.UiWrapFlowLayout;
 import com.magiii.televipnext.core.utils.Utils;
 import com.magiii.televipnext.telegram.virtuals.actionbar.Theme;
+import com.magiii.televipnext.telegram.virtuals.messenger.UserConfig;
 import com.magiii.televipnext.telegram.virtuals.tgnet.TelegramChannelClient;
 
 import java.util.ArrayList;
@@ -622,26 +624,45 @@ public final class MessageFilterSheet {
                 banStatusTv.setVisibility(View.VISIBLE);
                 banAddBtn.setEnabled(false);
                 if (activeResolve[0] != null) activeResolve[0].cancel();
-                activeResolve[0] = TelegramChannelClient.resolveChannel(normUn, false, info -> {
-                    activeResolve[0] = null;
-                    if (dismissed.get() || activity.isFinishing()) return;
-                    banAddBtn.setEnabled(MessageFilterConfig.isEnabled());
-                    if (info != null && info.channelId > 0L) {
-                        if (!MessageFilterConfig.isEnabled()) {
-                            MessageFilterConfig.setEnabled(true);
-                            MessageFilterHooks.init();
-                        }
-                        String localName = MessageSnapshotExtractor.resolveLocalPeerTitle(-info.channelId);
-                        MessageFilterConfig.addShadowBan(info.channelId, info.username, localName);
-                        banInputEt.setText("");
-                        banStatusTv.setVisibility(View.GONE);
-                        notifyChanged.run();
-                        sheet.showToast(Translator.get(Keys.FilterShadowBanAdded));
-                    } else {
+                final int account = UserConfig.getSelectedAccount();
+                final java.util.function.BiConsumer<Long, String> acceptResolvedPeer = (dialogId, resolvedUsername) -> {
+                    if (HiddenChatsSession.shouldConcealDialog(account, dialogId)) {
                         banStatusTv.setTextColor(errorColor);
                         banStatusTv.setText(Translator.get(Keys.FilterShadowBanNotFound));
                         banStatusTv.setVisibility(View.VISIBLE);
+                        return;
                     }
+                    if (!MessageFilterConfig.isEnabled()) {
+                        MessageFilterConfig.setEnabled(true);
+                        MessageFilterHooks.init();
+                    }
+                    String localName = MessageSnapshotExtractor.resolveLocalPeerTitle(dialogId);
+                    MessageFilterConfig.addShadowBan(dialogId, resolvedUsername, localName);
+                    banInputEt.setText("");
+                    banStatusTv.setVisibility(View.GONE);
+                    notifyChanged.run();
+                    sheet.showToast(Translator.get(Keys.FilterShadowBanAdded));
+                };
+                activeResolve[0] = TelegramChannelClient.resolveChannel(account, normUn, false, info -> {
+                    activeResolve[0] = null;
+                    if (dismissed.get() || activity.isFinishing()) return;
+                    if (info != null && info.channelId > 0L) {
+                        banAddBtn.setEnabled(true);
+                        acceptResolvedPeer.accept(-info.channelId, info.username);
+                        return;
+                    }
+                    activeResolve[0] = TelegramChannelClient.resolveUser(account, normUn, false, userInfo -> {
+                        activeResolve[0] = null;
+                        if (dismissed.get() || activity.isFinishing()) return;
+                        banAddBtn.setEnabled(true);
+                        if (userInfo != null && userInfo.userId > 0L) {
+                            acceptResolvedPeer.accept(userInfo.userId, userInfo.username);
+                        } else {
+                            banStatusTv.setTextColor(errorColor);
+                            banStatusTv.setText(Translator.get(Keys.FilterShadowBanNotFound));
+                            banStatusTv.setVisibility(View.VISIBLE);
+                        }
+                    });
                 });
             };
             banAddBtn.setOnClickListener(v -> submitBan.run());

@@ -1,6 +1,8 @@
 package com.magiii.televipnext.core.config;
 
 import com.google.gson.Gson;
+import com.magiii.televipnext.features.chats.automation.AutoForwardConfig;
+import com.magiii.televipnext.features.chats.automation.AutoReplyConfig;
 import com.magiii.televipnext.features.filters.MessageFilterConfig;
 import com.magiii.televipnext.features.privacy.PrivacyShieldConfig;
 import com.magiii.televipnext.features.translator.TranslatorConfig;
@@ -468,5 +470,85 @@ public class SettingsBackupCodecTest {
         assertTrue(resetKeys.contains(Keys.HideStoryCameraFab));
         assertTrue(resetKeys.contains(Keys.BottomTabsChatsFirst));
         assertFalse(resetKeys.contains(Keys.MessageBookmarksData));
+    }
+
+    @Test
+    public void resetAndApplyAndFactoryResetAlwaysPreserveDuressPinAndAutoChatRules() {
+        PrivacyShieldConfig.State curPs = new PrivacyShieldConfig.State();
+        curPs.enabled = true;
+        curPs.duressPinHash = "kept_duress_hash";
+        curPs.pausedAccountMask = 0x06;
+
+        AutoReplyConfig.State curAr = new AutoReplyConfig.State();
+        curAr.enabled = true;
+        curAr.replyText = "Away custom";
+        curAr.excludedChats.put(-100777L, "VIP Group");
+
+        AutoForwardConfig.State curAf = new AutoForwardConfig.State();
+        curAf.enabled = true;
+        AutoForwardConfig.Rule rule = new AutoForwardConfig.Rule();
+        rule.sourceDialogId = -100111L;
+        rule.targetDialogId = -100222L;
+        rule.sourceTitle = "Src";
+        rule.targetTitle = "Dst";
+        curAf.rules.add(rule);
+
+        Map<String, Object> existingPrefs = new LinkedHashMap<>();
+        existingPrefs.put(Keys.PrivacyShield, true);
+        existingPrefs.put(Keys.PrivacyShieldData, PrivacyShieldConfig.serialize(curPs));
+        existingPrefs.put(Keys.AutoReply, true);
+        existingPrefs.put(Keys.AutoReplyData, AutoReplyConfig.serialize(curAr));
+        existingPrefs.put(Keys.AutoForward, true);
+        existingPrefs.put(Keys.AutoForwardData, AutoForwardConfig.serialize(curAf));
+
+        // Case 1: Reset & Apply with backup containing sanitized empty device-scoped fields
+        String sanitizedFullJson = SettingsBackupCodec.exportToJson(existingPrefs, "2.0.0", false).json;
+        SettingsBackupCodec.ParseResult parsedFull = SettingsBackupCodec.parseFromJson(sanitizedFullJson);
+        SettingsBackupCodec.ApplyPlan resetWithPresent =
+                SettingsBackupCodec.buildApplyPlan(parsedFull, existingPrefs, true);
+
+        PrivacyShieldConfig.State psAfterFull = PrivacyShieldConfig.deserialize(
+                (String) resetWithPresent.valuesToWrite.get(Keys.PrivacyShieldData));
+        assertEquals("kept_duress_hash", psAfterFull.duressPinHash);
+        assertEquals(0x06, psAfterFull.pausedAccountMask);
+
+        AutoReplyConfig.State arAfterFull = AutoReplyConfig.deserialize(
+                (String) resetWithPresent.valuesToWrite.get(Keys.AutoReplyData));
+        assertEquals("VIP Group", arAfterFull.excludedChats.get(-100777L));
+
+        AutoForwardConfig.State afAfterFull = AutoForwardConfig.deserialize(
+                (String) resetWithPresent.valuesToWrite.get(Keys.AutoForwardData));
+        assertEquals(1, afAfterFull.rules.size());
+        assertEquals(-100222L, afAfterFull.rules.get(0).targetDialogId);
+
+        // Case 2: Reset & Apply with minimal backup omitting those keys completely
+        SettingsBackupCodec.ParseResult minimal = SettingsBackupCodec.parseFromJson(
+                "{\"format\":\"televipnext_settings\",\"version\":1,\"settings\":{\"HideTyping\":true}}");
+        SettingsBackupCodec.ApplyPlan resetWithOmitted =
+                SettingsBackupCodec.buildApplyPlan(minimal, existingPrefs, true);
+
+        assertFalse(resetWithOmitted.keysToRemove.contains(Keys.PrivacyShieldData));
+        assertFalse(resetWithOmitted.keysToRemove.contains(Keys.AutoReplyData));
+        assertFalse(resetWithOmitted.keysToRemove.contains(Keys.AutoForwardData));
+        assertEquals(Boolean.FALSE, resetWithOmitted.valuesToWrite.get(Keys.PrivacyShield));
+        assertEquals("kept_duress_hash", PrivacyShieldConfig.deserialize(
+                (String) resetWithOmitted.valuesToWrite.get(Keys.PrivacyShieldData)).duressPinHash);
+        assertEquals("VIP Group", AutoReplyConfig.deserialize(
+                (String) resetWithOmitted.valuesToWrite.get(Keys.AutoReplyData)).excludedChats.get(-100777L));
+        assertEquals(1, AutoForwardConfig.deserialize(
+                (String) resetWithOmitted.valuesToWrite.get(Keys.AutoForwardData)).rules.size());
+
+        // Case 3: Factory reset keeps AutoReply.excludedChats and AutoForward.rules while disabling toggles
+        SettingsBackupCodec.ApplyPlan factoryReset = SettingsBackupCodec.buildFactoryResetPlan(existingPrefs);
+        AutoReplyConfig.State arFactory = AutoReplyConfig.deserialize(
+                (String) factoryReset.valuesToWrite.get(Keys.AutoReplyData));
+        assertFalse(arFactory.enabled);
+        assertEquals("VIP Group", arFactory.excludedChats.get(-100777L));
+
+        AutoForwardConfig.State afFactory = AutoForwardConfig.deserialize(
+                (String) factoryReset.valuesToWrite.get(Keys.AutoForwardData));
+        assertFalse(afFactory.enabled);
+        assertEquals(1, afFactory.rules.size());
+        assertEquals(-100111L, afFactory.rules.get(0).sourceDialogId);
     }
 }

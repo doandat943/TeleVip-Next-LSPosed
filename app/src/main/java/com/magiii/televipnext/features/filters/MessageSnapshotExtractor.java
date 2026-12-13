@@ -570,7 +570,7 @@ public final class MessageSnapshotExtractor {
         List<Field> list = new ArrayList<>();
         for (Class<?> c = cls; c != null && c != Object.class; c = c.getSuperclass()) {
             for (Field f : c.getDeclaredFields()) {
-                if (!Modifier.isStatic(f.getModifiers()) && CharSequence.class.isAssignableFrom(f.getType())) {
+                if (!Modifier.isStatic(f.getModifiers()) && f.getType() == CharSequence.class) {
                     f.setAccessible(true);
                     list.add(f);
                 }

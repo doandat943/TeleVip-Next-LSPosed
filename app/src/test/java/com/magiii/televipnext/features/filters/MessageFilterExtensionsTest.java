@@ -406,4 +406,17 @@ public class MessageFilterExtensionsTest {
         assertEquals(1, resp.messages.size());
         assertEquals("Regular news update", resp.messages.get(0).message);
     }
+
+    @Test
+    public void getCharSequenceFieldsExcludesStringFields() {
+        List<Field> fields = MessageSnapshotExtractor.getCharSequenceFields(ObfMessageObject.class);
+        List<String> names = new ArrayList<>();
+        for (Field f : fields) {
+            names.add(f.getName());
+            assertEquals(CharSequence.class, f.getType());
+        }
+        assertTrue(names.contains("txt"));
+        assertTrue(names.contains("cap"));
+        assertFalse(names.contains("attachPath"));
+    }
 }

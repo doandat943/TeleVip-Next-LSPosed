@@ -158,6 +158,21 @@ public final class JsonConfigStore<T> {
         return result;
     }
 
+    public boolean updateIfChanged(Predicate<T> mutator) {
+        if (mutator == null) return false;
+        boolean saved = false;
+        synchronized (this) {
+            T copy = getCopy();
+            if (mutator.test(copy)) {
+                saved = saveLocked(copy);
+            }
+        }
+        if (saved) {
+            notifyListeners();
+        }
+        return saved;
+    }
+
     private boolean saveLocked(T state) {
         T working = state != null ? cloneState(state) : createDefault();
         if (normalizer != null) {

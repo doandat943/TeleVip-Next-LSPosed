@@ -10,7 +10,6 @@ import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.media.AudioAttributes;
 import android.media.MediaPlayer;
-import android.os.SystemClock;
 import android.provider.Settings;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -168,6 +167,10 @@ public final class ConfirmSendingHooks {
         }
     }
 
+    private static long monotonicMs() {
+        return System.nanoTime() / 1_000_000L;
+    }
+
     /**
      * Marks a {@code SendMessageParams} or {@code TLRPC$Document} instance as already approved so
      * {@code SendMessagesHelper#sendMessage(SendMessageParams)} lets it pass through without
@@ -176,7 +179,7 @@ public final class ConfirmSendingHooks {
      */
     public static void markBypass(Object obj) {
         if (obj == null) return;
-        long now = SystemClock.uptimeMillis();
+        long now = monotonicMs();
         long expires = now + BYPASS_TTL_MS;
         synchronized (BYPASSED_OBJECTS) {
             pruneBypassLocked(now);
@@ -193,13 +196,16 @@ public final class ConfirmSendingHooks {
         }
     }
 
-    private static boolean isObjectBypassed(Object obj) {
+    static boolean consumeBypass(Object obj) {
         if (obj == null) return false;
-        long now = SystemClock.uptimeMillis();
+        long now = monotonicMs();
         synchronized (BYPASSED_OBJECTS) {
             pruneBypassLocked(now);
-            for (BypassEntry entry : BYPASSED_OBJECTS) {
+            Iterator<BypassEntry> it = BYPASSED_OBJECTS.iterator();
+            while (it.hasNext()) {
+                BypassEntry entry = it.next();
                 if (entry.ref.get() == obj) {
+                    it.remove();
                     return true;
                 }
             }
@@ -211,7 +217,7 @@ public final class ConfirmSendingHooks {
         Iterator<BypassEntry> it = BYPASSED_OBJECTS.iterator();
         while (it.hasNext()) {
             BypassEntry entry = it.next();
-            if (entry.expiresAt <= now || entry.ref.get() == null) {
+            if ((entry.expiresAt - now) <= 0L || entry.ref.get() == null) {
                 it.remove();
             }
         }
@@ -219,14 +225,14 @@ public final class ConfirmSendingHooks {
 
     private static void markUiConfirmedKind(long peerId, int kind) {
         pendingUiConfirmedSlot = new UiConfirmedSendSlot(
-                peerId, kind, SystemClock.uptimeMillis() + UI_CONFIRM_KIND_TTL_MS);
+                peerId, kind, monotonicMs() + UI_CONFIRM_KIND_TTL_MS);
     }
 
     private static boolean consumeUiConfirmedKind(long peerId, int kind) {
         UiConfirmedSendSlot slot = pendingUiConfirmedSlot;
         if (slot == null) return false;
-        long now = SystemClock.uptimeMillis();
-        if (slot.expiresAt <= now) {
+        long now = monotonicMs();
+        if ((slot.expiresAt - now) <= 0L) {
             pendingUiConfirmedSlot = null;
             return false;
         }
@@ -400,11 +406,8 @@ public final class ConfirmSendingHooks {
                             dialogId,
                             "",
                             () -> {
-                                markBypass(gifObj);
                                 Object innerDoc = readBotResultDocument(gifObj);
-                                if (innerDoc != null) {
-                                    markBypass(innerDoc);
-                                }
+                                markBypass(innerDoc != null ? innerDoc : gifObj);
                                 markUiConfirmedKind(dialogId, ConfirmSendingConfig.KIND_GIF);
                                 UI_GIF_BYPASS.set(Boolean.TRUE);
                                 try {
@@ -456,7 +459,7 @@ public final class ConfirmSendingHooks {
                 ConfirmSendingConfig.Config cfg = ConfirmSendingConfig.load();
                 if (!cfg.enabled) return;
                 Object sendParams = ctx.sendParams;
-                if (isObjectBypassed(sendParams)) return;
+                if (consumeBypass(sendParams)) return;
 
                 // Skip failed-message retries so retrying an already-queued message never re-prompts.
                 if (MappedReflect.getObject(sendParams, "SendMessageParams", "retryMessageObject") != null) {
@@ -465,14 +468,17 @@ public final class ConfirmSendingHooks {
 
                 Object document = MappedReflect.getObject(sendParams, "SendMessageParams", "document");
                 if (document == null) return;
-                if (isObjectBypassed(document)) return;
 
                 boolean hasVideoEditedInfo =
                         MappedReflect.getObject(sendParams, "SendMessageParams", "videoEditedInfo") != null;
                 int kind = classifyDocument(document, hasVideoEditedInfo);
+                long peerId = MappedReflect.getLong(sendParams, "SendMessageParams", "peer");
+                if (consumeBypass(document)) {
+                    consumeUiConfirmedKind(peerId, kind);
+                    return;
+                }
                 if (!cfg.isKindEnabled(kind)) return;
 
-                long peerId = MappedReflect.getLong(sendParams, "SendMessageParams", "peer");
                 if ((kind == ConfirmSendingConfig.KIND_STICKER || kind == ConfirmSendingConfig.KIND_GIF)
                         && consumeUiConfirmedKind(peerId, kind)) {
                     return;
@@ -614,8 +620,10 @@ public final class ConfirmSendingHooks {
             trackActiveDialog(dialog, dismissHook);
         } else {
             releaseVoice.run();
-            if (onConfirm != null) {
-                // Fail-open if dialog construction failed so the user's message is not silently dropped.
+            if (kind == ConfirmSendingConfig.KIND_PAID_REACTION) {
+                runCancelOnce.run();
+            } else if (onConfirm != null) {
+                // Fail-open if dialog construction failed on non-paid sends so the user's message is not dropped.
                 onConfirm.run();
             }
         }
@@ -1122,7 +1130,6 @@ public final class ConfirmSendingHooks {
                 ? preferredActivity
                 : Utils.getCurrentActivity();
         if (activity == null || activity.isFinishing() || activity.isDestroyed()) {
-            replayStartCall(startCallMethod, argsCopy);
             return;
         }
         if (isConfirmDialogShowing()) {
@@ -1146,7 +1153,7 @@ public final class ConfirmSendingHooks {
                         if (isMissingCallPermission(activity, videoCall)
                                 || !isAccountConnected(accountInstance)) {
                             pendingCallGrace = new CallGraceToken(
-                                    userKey, videoCall, SystemClock.uptimeMillis() + CALL_GRACE_TTL_MS);
+                                    userKey, videoCall, monotonicMs() + CALL_GRACE_TTL_MS);
                         }
                         replayStartCall(startCallMethod, argsCopy);
                     }
@@ -1155,8 +1162,6 @@ public final class ConfirmSendingHooks {
 
         if (dialog != null) {
             trackActiveDialog(dialog, null);
-        } else {
-            replayStartCall(startCallMethod, argsCopy);
         }
     }
 
@@ -1297,8 +1302,8 @@ public final class ConfirmSendingHooks {
     private static boolean consumeCallGrace(long userKey, boolean videoCall) {
         CallGraceToken grace = pendingCallGrace;
         if (grace == null) return false;
-        long now = SystemClock.uptimeMillis();
-        if (grace.expiresAt <= now) {
+        long now = monotonicMs();
+        if ((grace.expiresAt - now) <= 0L) {
             pendingCallGrace = null;
             return false;
         }
@@ -1393,6 +1398,15 @@ public final class ConfirmSendingHooks {
                     if (!cfg.isKindEnabled(ConfirmSendingConfig.KIND_REACTION)) return;
                     if (param.thisObject == null || param.args == null || param.args.length < 5) return;
 
+                    Object msgObj = param.args[0];
+                    Object owner = msgObj != null ? MappedReflect.getObject(msgObj, "MessageObject", "messageOwner") : null;
+                    Object visibleReaction = param.args[2];
+                    if (visibleReaction == null) return;
+                    boolean fromDoubleTap = Boolean.TRUE.equals(param.args[3]);
+                    if (!fromDoubleTap && isReactionAlreadyChosenOnMessage(owner, visibleReaction)) {
+                        return;
+                    }
+
                     if (isConfirmDialogShowing()) {
                         param.setResult(null);
                         return;
@@ -1403,10 +1417,8 @@ public final class ConfirmSendingHooks {
                         return;
                     }
 
-                    Object msgObj = param.args[0];
-                    Object owner = msgObj != null ? MappedReflect.getObject(msgObj, "MessageObject", "messageOwner") : null;
                     long dialogId = MessageObject.resolveDialogId(msgObj, owner);
-                    String emoji = extractReactionEmoji(param.args[2]);
+                    String emoji = extractReactionEmoji(visibleReaction);
                     Object helper = param.thisObject;
                     Object[] argsCopy = param.args.clone();
                     Method hookedMethod = param.method instanceof Method ? (Method) param.method : target;
@@ -1450,6 +1462,12 @@ public final class ConfirmSendingHooks {
                     if (param.thisObject == null || param.args == null || param.args.length < 3) return;
                     if (!(param.args[0] instanceof Number)) return;
 
+                    Object storyItem = param.args[1];
+                    Object visibleReaction = param.args[2];
+                    if (visibleReaction == null || isStoryReactionAlreadySent(storyItem, visibleReaction)) {
+                        return;
+                    }
+
                     if (isConfirmDialogShowing()) {
                         param.setResult(null);
                         return;
@@ -1461,7 +1479,7 @@ public final class ConfirmSendingHooks {
                     }
 
                     long dialogId = ((Number) param.args[0]).longValue();
-                    String emoji = extractReactionEmoji(param.args[2]);
+                    String emoji = extractReactionEmoji(visibleReaction);
                     Object controller = param.thisObject;
                     Object[] argsCopy = param.args.clone();
                     Method hookedMethod = param.method instanceof Method ? (Method) param.method : target;
@@ -1518,6 +1536,49 @@ public final class ConfirmSendingHooks {
         return null;
     }
 
+    static boolean isReactionAlreadyChosenOnMessage(Object messageOwner, Object visibleReaction) {
+        if (messageOwner == null || visibleReaction == null) return false;
+        Object reactions = MappedReflect.getObject(messageOwner, "TLRPC$Message", "reactions");
+        if (reactions == null) return false;
+        Object resultsObj = MappedReflect.getObject(reactions, "TLRPC$MessageReactions", "results");
+        if (!(resultsObj instanceof List<?>)) return false;
+        for (Object rc : (List<?>) resultsObj) {
+            if (rc == null) continue;
+            boolean chosen = MappedReflect.getBoolean(rc, "TLRPC$ReactionCount", "chosen", false);
+            if (!chosen) {
+                int flags = MappedReflect.getInt(rc, "TLRPC$ReactionCount", "flags", 0);
+                chosen = (flags & 1) != 0;
+            }
+            if (!chosen) continue;
+            Object tlReaction = MappedReflect.getObject(rc, "TLRPC$ReactionCount", "reaction");
+            if (matchesReaction(tlReaction, visibleReaction)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    static boolean isStoryReactionAlreadySent(Object storyItem, Object visibleReaction) {
+        if (storyItem == null || visibleReaction == null) return false;
+        Object sentReaction = MappedReflect.getObject(storyItem, "TL_stories$StoryItem", "sent_reaction");
+        return sentReaction != null && matchesReaction(sentReaction, visibleReaction);
+    }
+
+    private static boolean matchesReaction(Object tlReaction, Object visibleReaction) {
+        if (tlReaction == null || visibleReaction == null) return false;
+        String vrEmoji = MappedReflect.getString(visibleReaction, "VisibleReaction", "emojicon");
+        if (vrEmoji != null && !vrEmoji.trim().isEmpty()) {
+            String emoticon = MappedReflect.getString(tlReaction, "TLRPC$TL_reactionEmoji", "emoticon");
+            return emoticon != null && emoticon.equals(vrEmoji.trim());
+        }
+        long vrDocId = MappedReflect.getLong(visibleReaction, "VisibleReaction", "documentId");
+        if (vrDocId != 0L) {
+            long docId = MappedReflect.getLong(tlReaction, "TLRPC$TL_reactionCustomEmoji", "document_id");
+            return docId != 0L && docId == vrDocId;
+        }
+        return false;
+    }
+
     private static String extractReactionEmoji(Object visibleReaction) {
         if (visibleReaction == null) return "";
         String emoji = MappedReflect.getString(visibleReaction, "VisibleReaction", "emojicon");
@@ -1548,7 +1609,7 @@ public final class ConfirmSendingHooks {
                             "TL_messages_sendPaidReaction")) {
                         return;
                     }
-                    if (isObjectBypassed(ctx.request)) return;
+                    if (consumeBypass(ctx.request)) return;
                     if (ctx.connectionsManager == null || ctx.targetMethod == null || ctx.args == null) return;
 
                     ctx.cancelWithSyntheticId();
@@ -1687,12 +1748,12 @@ public final class ConfirmSendingHooks {
 
     private static void ensureAttrClassesLoaded() {
         if (attrClassesLoaded) return;
-        attrClassesLoaded = true;
         customEmojiAttrClass = ClassLoad.getClass(ClassNames.TLRPC_TL_DOCUMENT_ATTRIBUTE_CUSTOM_EMOJI, Utils.classLoader, false);
         stickerAttrClass = ClassLoad.getClass(ClassNames.TLRPC_TL_DOCUMENT_ATTRIBUTE_STICKER, Utils.classLoader, false);
         animatedAttrClass = ClassLoad.getClass(ClassNames.TLRPC_TL_DOCUMENT_ATTRIBUTE_ANIMATED, Utils.classLoader, false);
         audioAttrClass = ClassLoad.getClass(ClassNames.TLRPC_TL_DOCUMENT_ATTRIBUTE_AUDIO, Utils.classLoader, false);
         videoAttrClass = ClassLoad.getClass(ClassNames.TLRPC_TL_DOCUMENT_ATTRIBUTE_VIDEO, Utils.classLoader, false);
+        attrClassesLoaded = true;
     }
 
     private static String extractCalleeName(Object user) {

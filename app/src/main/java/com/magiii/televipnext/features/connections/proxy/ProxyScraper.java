@@ -245,12 +245,15 @@ public final class ProxyScraper {
 
         void trackRequest(int reqId) {
             if (reqId <= 0) return;
+            boolean shouldCancel;
             synchronized (lock) {
-                if (completed.get()) {
-                    ProxyScraperMtproto.cancelMtprotoRequest(connMgr, reqId);
-                } else {
+                shouldCancel = completed.get();
+                if (!shouldCancel) {
                     activeReqIds.add(reqId);
                 }
+            }
+            if (shouldCancel) {
+                ProxyScraperMtproto.cancelMtprotoRequest(connMgr, reqId);
             }
         }
 
@@ -436,11 +439,20 @@ public final class ProxyScraper {
         }
 
         void setActiveRequest(int reqId) {
+            if (reqId <= 0) return;
+            if (done.get()) {
+                ProxyScraperMtproto.cancelMtprotoRequest(session.connMgr, reqId);
+                return;
+            }
             int prev = currentReqId.getAndSet(reqId);
             if (prev > 0 && prev != reqId) {
                 session.untrackRequest(prev);
             }
             session.trackRequest(reqId);
+            if (done.get() && currentReqId.compareAndSet(reqId, 0)) {
+                session.untrackRequest(reqId);
+                ProxyScraperMtproto.cancelMtprotoRequest(session.connMgr, reqId);
+            }
         }
 
         void settle(List<ScrapedProxy> scraped, boolean succeeded, boolean markDead) {

@@ -605,4 +605,42 @@ public class MessageFilterTest {
         assertTrue(MessageFilterEngine.evaluate(sensitiveState, groupMessage(-1002L, 11L, "VIP flash Drop")).isMatched());
         assertFalse(MessageFilterEngine.evaluate(sensitiveState, groupMessage(-1002L, 11L, "vip flash drop")).isMatched());
     }
+
+    @Test
+    public void importerJoinsPlainTextWithPipeDoesNotFallThroughDuplicateJsonAndGlobsScaleLinearly() {
+        MessageFilterConfig.resetForTests(new State());
+        ImportResult plainRes = FilterListImporter.importFromTextOrJson(
+                "casino\nhitclub\nfree_bonus\n", "Plain");
+        assertEquals(1, plainRes.rulesAdded);
+
+        State st = MessageFilterConfig.getMutableCopy();
+        st.enabled = true;
+        st.rules.get(0).enabled = true;
+        assertEquals("casino|hitclub|free_bonus", st.rules.get(0).pattern);
+        assertTrue(MessageFilterEngine.evaluate(st, groupMessage(-1001L, 10L, "Play HITCLUB now")).isMatched());
+
+        // Duplicate TeleVip JSON must NOT fall through into plain-text keyword parsing
+        String jsonExport = MessageFilterConfig.exportJson(st);
+        int ruleCountBefore = MessageFilterConfig.getState().rules.size();
+        ImportResult dupJson = FilterListImporter.importFromTextOrJson(jsonExport, "Dup");
+        assertEquals(0, dupJson.totalAdded());
+        assertEquals(1, dupJson.duplicatesSkipped);
+        assertEquals(ruleCountBefore, MessageFilterConfig.getState().rules.size());
+
+        // Single-pass glob edge cases + linear-time scaling
+        assertTrue(MessageFilterEngine.matchesGlobSubstring("abc", ""));
+        assertTrue(MessageFilterEngine.matchesGlobSubstring("abc", "*"));
+        assertTrue(MessageFilterEngine.matchesGlobSubstring("axxb", "a*b"));
+        assertTrue(MessageFilterEngine.matchesGlobSubstring("axc", "a?c"));
+        assertTrue(MessageFilterEngine.matchesGlobSubstring("xxayybyycz", "a*b*c"));
+        assertTrue(MessageFilterEngine.matchesGlobSubstring("aab", "ab"));
+        assertTrue(MessageFilterEngine.matchesGlobSubstring("abac", "ac"));
+        assertFalse(MessageFilterEngine.matchesGlobSubstring("ab", "a?b"));
+
+        String longA = "a".repeat(20_000);
+        long t0 = System.nanoTime();
+        assertFalse(MessageFilterEngine.matchesGlobSubstring(longA, "a*b"));
+        long elapsedMs = (System.nanoTime() - t0) / 1_000_000L;
+        assertTrue("Expected linear glob scan under 250ms, took " + elapsedMs + "ms", elapsedMs < 250L);
+    }
 }

@@ -122,6 +122,14 @@ public final class ShortLinkResolver {
     }
 
     public static ResolveResult resolve(String startUrl, boolean cleanTrackers, AtomicBoolean cancelled) {
+        return resolve(startUrl, cleanTrackers, true, cancelled);
+    }
+
+    public static ResolveResult resolve(
+            String startUrl,
+            boolean cleanTrackers,
+            boolean unwrapRedirects,
+            AtomicBoolean cancelled) {
         List<String> chain = new ArrayList<>();
         chain.add(startUrl);
         String current = startUrl;
@@ -130,7 +138,7 @@ public final class ShortLinkResolver {
         try {
             for (int hop = 0; hop < MAX_HOPS; hop++) {
                 if (cancelled != null && cancelled.get()) {
-                    return buildResult(startUrl, current, chain, cleanTrackers, false, false, "cancelled");
+                    return buildResult(startUrl, current, chain, cleanTrackers, unwrapRedirects, false, false, false, "cancelled");
                 }
 
                 String next = probeSingleHop(current, cancelled);
@@ -143,7 +151,7 @@ public final class ShortLinkResolver {
                 if (resolvedNext == null || !isHttpOrHttps(resolvedNext)) {
                     blockedScheme = true;
                     chain.add(next);
-                    return buildResult(startUrl, current, chain, cleanTrackers, false, true, "blocked_scheme");
+                    return buildResult(startUrl, current, chain, cleanTrackers, unwrapRedirects, false, true, false, "blocked_scheme");
                 }
 
                 // Loop guard
@@ -153,11 +161,11 @@ public final class ShortLinkResolver {
                 chain.add(resolvedNext);
                 current = resolvedNext;
             }
-            return buildResult(startUrl, current, chain, cleanTrackers, true, blockedScheme, null);
+            return buildResult(startUrl, current, chain, cleanTrackers, unwrapRedirects, true, blockedScheme, false, null);
         } catch (BlockedPrivateHostException blocked) {
-            return buildResult(startUrl, current, chain, cleanTrackers, false, blockedScheme, "blocked_private_host");
+            return buildResult(startUrl, current, chain, cleanTrackers, unwrapRedirects, false, blockedScheme, true, "blocked_private_host");
         } catch (Throwable t) {
-            return buildResult(startUrl, current, chain, cleanTrackers, false, blockedScheme,
+            return buildResult(startUrl, current, chain, cleanTrackers, unwrapRedirects, false, blockedScheme, false,
                     t.getClass().getSimpleName());
         }
     }
@@ -171,19 +179,21 @@ public final class ShortLinkResolver {
             String finalUrl,
             List<String> chain,
             boolean cleanTrackers,
+            boolean unwrapRedirects,
             boolean success,
             boolean blockedScheme,
+            boolean blockedPrivateHost,
             String errorReason) {
         String cleaned = finalUrl;
         int stripped = 0;
         if (cleanTrackers) {
-            UrlCleaner.CleanResult cr = UrlCleaner.cleanUrlDetailed(finalUrl);
+            UrlCleaner.CleanResult cr = UrlCleaner.cleanUrlDetailed(finalUrl, unwrapRedirects);
             cleaned = cr.url;
             stripped = cr.removedCount;
         }
         String host = extractHostSafe(cleaned);
         boolean puny = isPunycodeHost(host);
-        boolean priv = isPrivateOrLoopbackHost(host);
+        boolean priv = blockedPrivateHost || isPrivateOrLoopbackHost(host);
         return new ResolveResult(
                 originalUrl, finalUrl, cleaned, chain, stripped,
                 success, blockedScheme, puny, priv, errorReason);
@@ -349,7 +359,7 @@ public final class ShortLinkResolver {
         if ("localhost".equals(h) || h.endsWith(".localhost") || h.endsWith(".local")
                 || h.endsWith(".internal") || "metadata.google.internal".equals(h)
                 || "::1".equals(h) || "0:0:0:0:0:0:0:1".equals(h)
-                || h.startsWith("fe80:") || h.startsWith("fc") || h.startsWith("fd")) {
+                || (h.contains(":") && (h.startsWith("fe80:") || h.startsWith("fc") || h.startsWith("fd")))) {
             return true;
         }
         String[] octets = h.split("\\.");

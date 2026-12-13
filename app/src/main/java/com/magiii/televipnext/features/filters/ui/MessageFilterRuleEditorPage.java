@@ -583,7 +583,7 @@ final class MessageFilterRuleEditorPage {
             rule.label = rawLbl.isEmpty() ? null : rawLbl;
             rule.caseSensitive = caseSensitive[0];
             rule.typeMask = typeMask[0] & MessageFilterConfig.TYPE_MASK_ALL_KNOWN;
-            rule.enabled = true;
+            rule.enabled = !isEditing || existingRule.enabled;
             scopePicker.applyToRule(rule);
             if (!MessageFilterConfig.isEnabled()) {
                 MessageFilterConfig.setEnabled(true);

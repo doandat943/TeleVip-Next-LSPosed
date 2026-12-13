@@ -266,6 +266,10 @@ public final class UrlCleaner {
      * whitespace (never modifies multi-word prose, code snippets, or logs).
      */
     public static String cleanStandaloneUrl(CharSequence raw) {
+        return cleanStandaloneUrl(raw, true);
+    }
+
+    public static String cleanStandaloneUrl(CharSequence raw, boolean unwrapRedirects) {
         if (raw == null) return null;
         String s = raw.toString();
         String trimmed = s.trim();
@@ -275,7 +279,7 @@ public final class UrlCleaner {
                 return s;
             }
         }
-        CleanResult res = cleanUrlDetailed(trimmed);
+        CleanResult res = cleanUrlDetailed(trimmed, unwrapRedirects);
         if (!res.changed()) return s;
         // Preserve leading/trailing whitespace if any
         int lead = s.indexOf(trimmed);
@@ -289,6 +293,11 @@ public final class UrlCleaner {
      * rich formatting span stays aligned.
      */
     public static TextCleanResult cleanTextAndRemapEntities(String text, List<EntityRange> entities) {
+        return cleanTextAndRemapEntities(text, entities, true);
+    }
+
+    public static TextCleanResult cleanTextAndRemapEntities(
+            String text, List<EntityRange> entities, boolean unwrapRedirects) {
         if (text == null || text.isEmpty()) {
             return new TextCleanResult(text, false, 0);
         }
@@ -309,7 +318,7 @@ public final class UrlCleaner {
             if (overlapsCodeEntity(start, end, safeEntities)) continue;
 
             String rawUrl = text.substring(start, end);
-            CleanResult res = cleanUrlDetailed(rawUrl);
+            CleanResult res = cleanUrlDetailed(rawUrl, unwrapRedirects);
             if (res.changed()) {
                 replacements.add(new int[]{start, end});
                 replacementStrings.add(res.url);

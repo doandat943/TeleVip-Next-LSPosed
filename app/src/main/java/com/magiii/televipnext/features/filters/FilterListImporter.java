@@ -4,10 +4,12 @@ import com.magiii.televipnext.BuildConfig;
 
 import com.magiii.televipnext.features.filters.MessageFilterConfig.FilterRule;
 import com.magiii.televipnext.features.filters.MessageFilterConfig.ImportResult;
-import com.magiii.televipnext.features.filters.MessageFilterConfig.State;
 import com.magiii.televipnext.core.logging.Logger;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -77,26 +79,21 @@ public final class FilterListImporter {
         String trimmed = rawText.trim();
         if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
             ImportResult jsonRes = MessageFilterConfig.importFromJson(trimmed);
-            if (jsonRes.totalAdded() > 0) return jsonRes;
+            if (jsonRes.totalAdded() > 0 || jsonRes.duplicatesSkipped > 0
+                    || MessageFilterConfig.isTeleVipFilterJson(trimmed)) {
+                return jsonRes;
+            }
         }
         List<String> tokens = parsePlainTextWordlist(trimmed);
         if (tokens.isEmpty()) {
             return new ImportResult(0, 0, 0, 0, 0);
         }
-        State state = MessageFilterConfig.getMutableCopy();
-        Set<String> existingKeys = new LinkedHashSet<>();
-        for (FilterRule r : state.rules) {
-            if (r != null) existingKeys.add(r.dedupKey());
-        }
-        int addedRules = 0;
+        List<FilterRule> candidateRules = new ArrayList<>();
         for (int i = 0; i < tokens.size(); i += TOKENS_PER_BATCH_RULE) {
             int end = Math.min(tokens.size(), i + TOKENS_PER_BATCH_RULE);
-            StringBuilder pat = new StringBuilder();
-            for (int j = i; j < end; j++) {
-                if (pat.length() > 0) pat.append(", ");
-                pat.append(tokens.get(j));
-            }
-            FilterRule rule = new FilterRule(pat.toString());
+            String pat = MessageFilterConfig.joinKeywordTokens(tokens.subList(i, end));
+            if (pat.isEmpty()) continue;
+            FilterRule rule = new FilterRule(pat);
             if (optionalLabel != null && !optionalLabel.trim().isEmpty()) {
                 int batchNum = (i / TOKENS_PER_BATCH_RULE) + 1;
                 rule.label = tokens.size() > TOKENS_PER_BATCH_RULE
@@ -104,14 +101,9 @@ public final class FilterListImporter {
                         : optionalLabel.trim();
             }
             rule.ensureDefaults();
-            if (state.rules.size() < MessageFilterConfig.MAX_RULES && existingKeys.add(rule.dedupKey())) {
-                state.rules.add(rule);
-                addedRules++;
-            }
+            candidateRules.add(rule);
         }
-        if (addedRules > 0) {
-            MessageFilterConfig.saveState(state);
-        }
+        int addedRules = MessageFilterConfig.addImportedRules(candidateRules);
         return new ImportResult(addedRules, 0, 0, 0, 0);
     }
 
@@ -133,11 +125,19 @@ public final class FilterListImporter {
                     }
                     ResponseBody body = resp.body();
                     if (body == null) throw new IOException("Empty response");
-                    byte[] bytes = body.bytes();
-                    if (bytes.length > MAX_REMOTE_BYTES) {
-                        bytes = java.util.Arrays.copyOf(bytes, MAX_REMOTE_BYTES);
+                    byte[] bytes;
+                    try (InputStream in = body.byteStream();
+                         ByteArrayOutputStream bos = new ByteArrayOutputStream()) {
+                        byte[] buf = new byte[8192];
+                        int remaining = MAX_REMOTE_BYTES;
+                        int read;
+                        while (remaining > 0 && (read = in.read(buf, 0, Math.min(buf.length, remaining))) != -1) {
+                            bos.write(buf, 0, read);
+                            remaining -= read;
+                        }
+                        bytes = bos.toByteArray();
                     }
-                    String text = new String(bytes, java.nio.charset.StandardCharsets.UTF_8);
+                    String text = new String(bytes, StandardCharsets.UTF_8);
                     ImportResult res = importFromTextOrJson(text, "URL Sync");
                     if (onComplete != null) MainThread.post(() -> onComplete.accept(res));
                 }
