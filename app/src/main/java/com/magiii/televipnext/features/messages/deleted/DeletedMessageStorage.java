@@ -32,7 +32,7 @@ import java.util.Map;
 import java.util.Set;
 
 import com.magiii.televipnext.core.utils.MainThread;
-import com.magiii.televipnext.features.messages.MessageTimeModifier;
+import com.magiii.televipnext.features.messages.time.MessageTimeModifier;
 
 public class DeletedMessageStorage {
 

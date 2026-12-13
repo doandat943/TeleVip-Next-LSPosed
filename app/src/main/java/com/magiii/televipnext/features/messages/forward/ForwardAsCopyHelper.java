@@ -34,8 +34,8 @@ import java.util.concurrent.TimeUnit;
 
 import com.magiii.televipnext.core.utils.MainThread;
 import com.magiii.televipnext.core.utils.AndroidHelpers;
-import com.magiii.televipnext.features.messages.CopyAttributionConfig;
-import com.magiii.televipnext.features.messages.CopyAttributionFormatter;
+import com.magiii.televipnext.features.messages.forward.CopyAttributionConfig;
+import com.magiii.televipnext.features.messages.forward.CopyAttributionFormatter;
 /**
  * Intercepts forwarding in {@code SendMessagesHelper} to bypass restricted-chat copy
  * restrictions when Removes Content-Saving is enabled and present the interactive

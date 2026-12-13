@@ -6,7 +6,7 @@ import android.widget.EditText;
 
 import com.magiii.televipnext.telegram.clients.ClientManager;
 import com.magiii.televipnext.core.reflect.MappedReflect;
-import com.magiii.televipnext.features.ui.ChatListUxHooks;
+import com.magiii.televipnext.features.ui.chatlist.ChatListUxHooks;
 import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.i18n.Translator;
 import com.magiii.televipnext.design.uikit.UiDialog;

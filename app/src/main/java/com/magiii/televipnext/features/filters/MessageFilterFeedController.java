@@ -6,7 +6,7 @@ import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.features.filters.ChatFeedPruner.FeedViewState;
 import com.magiii.televipnext.features.filters.MessageFilterConfig.State;
 import com.magiii.televipnext.features.filters.MessageFilterEngine.MessageSnapshot;
-import com.magiii.televipnext.features.messages.LocalHiddenMessagesStore;
+import com.magiii.televipnext.features.messages.menu.LocalHiddenMessagesStore;
 import com.magiii.televipnext.xposed.HMethod;
 import com.magiii.televipnext.core.logging.Logger;
 import com.magiii.televipnext.telegram.obfuscate.Obfuscate;

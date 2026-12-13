@@ -5,10 +5,10 @@ import android.content.Context;
 import com.magiii.televipnext.telegram.clients.ClientManager;
 import com.magiii.televipnext.features.filters.MessageFilterConfig;
 import com.magiii.televipnext.features.messages.autosplit.AutoSplitConfig;
-import com.magiii.televipnext.features.messages.ConfirmSendingConfig;
-import com.magiii.televipnext.features.privacy.CleanLinksConfig;
+import com.magiii.televipnext.features.messages.confirm.ConfirmSendingConfig;
+import com.magiii.televipnext.features.privacy.links.CleanLinksConfig;
 import com.magiii.televipnext.features.translator.TranslatorConfig;
-import com.magiii.televipnext.features.ui.BottomBarTabsConfig;
+import com.magiii.televipnext.features.ui.chatlist.BottomBarTabsConfig;
 import com.magiii.televipnext.core.i18n.Keys;
 
 import java.util.ArrayList;

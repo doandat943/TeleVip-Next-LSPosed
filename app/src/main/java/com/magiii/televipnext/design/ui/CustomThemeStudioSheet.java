@@ -38,7 +38,7 @@ import com.magiii.televipnext.design.tokens.ColorTokens;
 import com.magiii.televipnext.design.tokens.ContrastGuard;
 import com.magiii.televipnext.design.tokens.PaletteEngine;
 import com.magiii.televipnext.design.tokens.PaletteSource;
-import com.magiii.televipnext.features.ui.TelegramThemeEngine;
+import com.magiii.televipnext.features.ui.theming.TelegramThemeEngine;
 import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.i18n.Translator;
 import com.magiii.televipnext.core.logging.Logger;

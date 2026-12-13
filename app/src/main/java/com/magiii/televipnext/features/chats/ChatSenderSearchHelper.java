@@ -18,7 +18,7 @@ import android.widget.Toast;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.features.ai.context.ChatContextCollector;
-import com.magiii.televipnext.features.messages.MessageTimeConfig;
+import com.magiii.televipnext.features.messages.time.MessageTimeConfig;
 import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.i18n.Translator;
 import com.magiii.televipnext.core.logging.Logger;
@@ -47,6 +47,7 @@ import java.util.Locale;
 import com.magiii.televipnext.core.utils.MainThread;
 import com.magiii.televipnext.core.utils.AndroidHelpers;
 import com.magiii.televipnext.core.utils.ModuleStorage;
+import com.magiii.televipnext.features.chats.export.ChatHistoryExporter;
 /**
  * Enables searching chat messages AND browsing Shared Media filtered by ANY sender in a chat.
  * <p>

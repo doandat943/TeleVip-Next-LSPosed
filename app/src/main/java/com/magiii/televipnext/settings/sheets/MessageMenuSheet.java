@@ -11,9 +11,9 @@ import android.widget.TextView;
 
 import com.magiii.televipnext.features.filters.MessageFilterHooks;
 import com.magiii.televipnext.features.menus.MenuHubConfig;
-import com.magiii.televipnext.features.messages.LocalHiddenMessagesStore;
-import com.magiii.televipnext.features.messages.MessageBookmarksStore;
-import com.magiii.televipnext.features.messages.MessageMenuConfig;
+import com.magiii.televipnext.features.messages.menu.LocalHiddenMessagesStore;
+import com.magiii.televipnext.features.messages.menu.MessageBookmarksStore;
+import com.magiii.televipnext.features.messages.menu.MessageMenuConfig;
 import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.i18n.Translator;
 import com.magiii.televipnext.core.logging.Logger;
@@ -21,7 +21,7 @@ import com.magiii.televipnext.core.utils.Utils;
 import com.magiii.televipnext.telegram.virtuals.messenger.UserConfig;
 
 import com.magiii.televipnext.core.utils.AndroidHelpers;
-import com.magiii.televipnext.features.messages.MessageBookmarksSheet;
+import com.magiii.televipnext.features.messages.menu.MessageBookmarksSheet;
 import com.magiii.televipnext.design.uikit.UiBottomSheet;
 import com.magiii.televipnext.design.uikit.UiDesign;
 import com.magiii.televipnext.design.uikit.UiDialog;

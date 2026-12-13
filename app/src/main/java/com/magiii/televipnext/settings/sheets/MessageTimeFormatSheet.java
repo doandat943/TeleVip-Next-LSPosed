@@ -17,8 +17,8 @@ import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
-import com.magiii.televipnext.features.messages.MessageTimeConfig;
-import com.magiii.televipnext.features.messages.MessageTimeModifier;
+import com.magiii.televipnext.features.messages.time.MessageTimeConfig;
+import com.magiii.televipnext.features.messages.time.MessageTimeModifier;
 import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.i18n.Translator;
 import com.magiii.televipnext.core.logging.Logger;

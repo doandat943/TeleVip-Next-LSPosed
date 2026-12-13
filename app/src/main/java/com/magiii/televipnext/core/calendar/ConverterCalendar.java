@@ -1,8 +1,8 @@
 package com.magiii.televipnext.core.calendar;
 
 import com.magiii.televipnext.core.config.ConfigManager;
-import com.magiii.televipnext.features.messages.MessageTimeConfig;
-import com.magiii.televipnext.features.messages.MessageTimeModifier;
+import com.magiii.televipnext.features.messages.time.MessageTimeConfig;
+import com.magiii.televipnext.features.messages.time.MessageTimeModifier;
 import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.i18n.Translator;
 

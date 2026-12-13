@@ -1,7 +1,7 @@
 package com.magiii.televipnext.features.vault;
 
-import com.magiii.televipnext.features.messages.EditHistorySheet;
-import com.magiii.televipnext.features.messages.SaveEditsHistory;
+import com.magiii.televipnext.features.messages.edits.EditHistorySheet;
+import com.magiii.televipnext.features.messages.edits.SaveEditsHistory;
 import com.magiii.televipnext.features.vault.VaultModels.AccountState;
 import com.magiii.televipnext.features.vault.VaultModels.ChatRefItem;
 import com.magiii.televipnext.features.vault.VaultModels.DeletedEntry;

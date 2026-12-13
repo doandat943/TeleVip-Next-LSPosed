@@ -30,7 +30,7 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 import com.magiii.televipnext.core.utils.MainThread;
-import com.magiii.televipnext.features.messages.ConfirmSendingHooks;
+import com.magiii.televipnext.features.messages.confirm.ConfirmSendingHooks;
 /**
  * Two-layer Auto-Split Long Messages hook across all 21 Telegram clients:
  * <ol>

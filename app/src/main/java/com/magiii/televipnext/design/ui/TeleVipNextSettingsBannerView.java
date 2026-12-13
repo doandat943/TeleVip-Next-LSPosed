@@ -29,7 +29,7 @@ import com.magiii.televipnext.design.custom.CustomThemeCodec;
 import com.magiii.televipnext.design.custom.DesignConfig;
 import com.magiii.televipnext.design.components.GhostDrawable;
 import com.magiii.televipnext.design.tokens.ContrastGuard;
-import com.magiii.televipnext.features.ui.TelegramThemeEngine;
+import com.magiii.televipnext.features.ui.theming.TelegramThemeEngine;
 import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.i18n.Translator;
 import com.magiii.televipnext.design.uikit.UiDesign;

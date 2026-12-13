@@ -1,6 +1,6 @@
 package com.magiii.televipnext.features.privacy;
 
-import com.magiii.televipnext.features.ui.HideSponsoredAds;
+import com.magiii.televipnext.features.ui.declutter.HideSponsoredAds;
 import com.magiii.televipnext.settings.about.DiagnosticReportBuilder;
 
 import org.junit.Test;

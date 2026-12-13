@@ -15,8 +15,8 @@ import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
-import com.magiii.televipnext.features.ui.BottomBarTabsConfig;
-import com.magiii.televipnext.features.ui.EnableNewsFeed;
+import com.magiii.televipnext.features.ui.chatlist.BottomBarTabsConfig;
+import com.magiii.televipnext.features.ui.chatlist.EnableNewsFeed;
 import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.i18n.Translator;
 import com.magiii.televipnext.core.logging.Logger;

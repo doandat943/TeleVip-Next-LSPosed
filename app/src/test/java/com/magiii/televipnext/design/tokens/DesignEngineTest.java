@@ -10,7 +10,7 @@ import com.magiii.televipnext.design.custom.DesignConfig;
 import com.magiii.televipnext.design.material.MaterialRenderer;
 import com.magiii.televipnext.design.material.MaterialSpec;
 import com.magiii.televipnext.design.material.SurfaceMaterial;
-import com.magiii.televipnext.features.ui.TelegramAtmosphereHook;
+import com.magiii.televipnext.features.ui.theming.TelegramAtmosphereHook;
 
 import org.junit.After;
 import org.junit.Before;

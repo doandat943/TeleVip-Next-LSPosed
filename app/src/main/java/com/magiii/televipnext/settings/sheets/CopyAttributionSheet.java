@@ -22,8 +22,8 @@ import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
-import com.magiii.televipnext.features.messages.CopyAttributionConfig;
-import com.magiii.televipnext.features.messages.CopyAttributionFormatter;
+import com.magiii.televipnext.features.messages.forward.CopyAttributionConfig;
+import com.magiii.televipnext.features.messages.forward.CopyAttributionFormatter;
 import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.i18n.Translator;
 import com.magiii.televipnext.core.logging.Logger;

@@ -12,9 +12,9 @@ import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
-import com.magiii.televipnext.features.privacy.CleanLinksConfig;
-import com.magiii.televipnext.features.privacy.ClearUrlsRuleEngine;
-import com.magiii.televipnext.features.privacy.LinkPreviewFixer;
+import com.magiii.televipnext.features.privacy.links.CleanLinksConfig;
+import com.magiii.televipnext.features.privacy.links.ClearUrlsRuleEngine;
+import com.magiii.televipnext.features.privacy.links.LinkPreviewFixer;
 import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.i18n.Translator;
 import com.magiii.televipnext.core.logging.Logger;

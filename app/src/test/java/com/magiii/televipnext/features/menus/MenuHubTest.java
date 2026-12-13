@@ -1,7 +1,7 @@
 package com.magiii.televipnext.features.menus;
 
 import com.magiii.televipnext.core.config.SettingsBackupCodec;
-import com.magiii.televipnext.features.messages.MessageMenuConfig;
+import com.magiii.televipnext.features.messages.menu.MessageMenuConfig;
 import com.magiii.televipnext.core.i18n.Keys;
 
 import org.junit.After;

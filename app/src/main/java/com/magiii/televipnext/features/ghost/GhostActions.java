@@ -237,7 +237,7 @@ public final class GhostActions {
             if (req == null) return;
             GhostPeerResolver.setMappedBoolean(req, "TL_account$updateStatus", "offline", true);
             GhostRpcClassifier.allowRequest(req);
-            com.magiii.televipnext.features.ui.EditOnlineTextView.recordOfflineTimestamp(
+            com.magiii.televipnext.features.ui.profile.EditOnlineTextView.recordOfflineTimestamp(
                     account, (int) (System.currentTimeMillis() / 1000L));
             ConnectionsManager.getInstance(account).sendRequest(req, RequestDelegate.run((res, err) -> {}));
         } catch (Throwable t) {

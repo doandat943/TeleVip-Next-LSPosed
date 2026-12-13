@@ -17,7 +17,7 @@ import android.widget.TextView;
 import com.magiii.televipnext.core.config.ConfigItem;
 import com.magiii.televipnext.core.config.ConfigManager;
 import com.magiii.televipnext.core.config.NativeFeatureTarget;
-import com.magiii.televipnext.features.ghost.HidePhone;
+import com.magiii.televipnext.features.privacy.hidephone.HidePhone;
 import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.i18n.Translator;
 import com.magiii.televipnext.ui.RestartTrampolineActivity;

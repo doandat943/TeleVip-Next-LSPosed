@@ -39,7 +39,7 @@ import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.xposed.XposedCompat;
 import com.magiii.televipnext.xposed.ReflectHelper;
 import com.magiii.televipnext.core.utils.ModuleStorage;
-import com.magiii.televipnext.features.messages.MessageTimeModifier;
+import com.magiii.televipnext.features.messages.time.MessageTimeModifier;
 
 public class ShowDeletedMessages {
 

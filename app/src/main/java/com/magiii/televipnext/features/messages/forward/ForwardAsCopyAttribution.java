@@ -19,7 +19,7 @@ import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.TimeZone;
-import com.magiii.televipnext.features.messages.CopyAttributionFormatter;
+import com.magiii.televipnext.features.messages.forward.CopyAttributionFormatter;
 
 /**
  * Builds copy-forward attribution headers, resolves forwarded senders, and clones/shifts Telegram MessageEntity lists.

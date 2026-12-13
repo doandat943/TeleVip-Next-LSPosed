@@ -23,7 +23,7 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import com.magiii.televipnext.design.tokens.ContrastGuard;
-import com.magiii.televipnext.features.ui.LiquidGlass;
+import com.magiii.televipnext.features.ui.theming.LiquidGlass;
 import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.i18n.Translator;
 import com.magiii.televipnext.core.logging.Logger;

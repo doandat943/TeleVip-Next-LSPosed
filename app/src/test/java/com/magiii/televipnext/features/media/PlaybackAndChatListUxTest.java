@@ -3,9 +3,9 @@ package com.magiii.televipnext.features.media;
 import android.media.AudioManager;
 import android.view.KeyEvent;
 
-import com.magiii.televipnext.features.ui.BottomBarTabsConfig;
-import com.magiii.televipnext.features.ui.ChatListUxConfig;
-import com.magiii.televipnext.features.ui.StyledTextNormalizer;
+import com.magiii.televipnext.features.ui.chatlist.BottomBarTabsConfig;
+import com.magiii.televipnext.features.ui.chatlist.ChatListUxConfig;
+import com.magiii.televipnext.features.ui.chatlist.StyledTextNormalizer;
 
 import org.junit.Test;
 

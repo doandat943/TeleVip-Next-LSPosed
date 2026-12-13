@@ -3,8 +3,8 @@ package com.magiii.televipnext.features.messages;
 import com.magiii.televipnext.core.calendar.CalendarDate;
 import com.magiii.televipnext.core.calendar.ConverterCalendar;
 import com.magiii.televipnext.core.config.SettingsBackupCodec;
-import com.magiii.televipnext.features.ui.ShowProfileIdDc;
-import com.magiii.televipnext.features.ui.BottomBarTabsConfig;
+import com.magiii.televipnext.features.ui.profile.ShowProfileIdDc;
+import com.magiii.televipnext.features.ui.chatlist.BottomBarTabsConfig;
 import com.magiii.televipnext.core.i18n.Keys;
 
 import org.junit.Test;
@@ -19,6 +19,8 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
+import com.magiii.televipnext.features.messages.time.MessageTimeConfig;
+import com.magiii.televipnext.features.messages.time.MessageTimeModifier;
 
 public class Wave5UiCalendarTimeTest {
 

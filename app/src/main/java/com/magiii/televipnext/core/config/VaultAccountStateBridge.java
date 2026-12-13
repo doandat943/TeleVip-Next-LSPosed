@@ -1,13 +1,13 @@
 package com.magiii.televipnext.core.config;
 
 import com.magiii.televipnext.core.reflect.MappedReflect;
-import com.magiii.televipnext.features.chats.SpecialContactsStore;
+import com.magiii.televipnext.features.chats.automation.SpecialContactsStore;
 import com.magiii.televipnext.features.filters.MessageFilterConfig;
 import com.magiii.televipnext.features.messages.deleted.DeletedMessagesConfig;
-import com.magiii.televipnext.features.messages.LocalHiddenMessagesStore;
-import com.magiii.televipnext.features.messages.MessageBookmarksStore;
+import com.magiii.televipnext.features.messages.menu.LocalHiddenMessagesStore;
+import com.magiii.televipnext.features.messages.menu.MessageBookmarksStore;
 import com.magiii.televipnext.features.chats.LocalFolderOrder;
-import com.magiii.televipnext.features.chats.LocalPinnedChats;
+import com.magiii.televipnext.features.chats.pinned.LocalPinnedChats;
 import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.logging.Logger;
 import com.magiii.televipnext.features.vault.VaultModels;

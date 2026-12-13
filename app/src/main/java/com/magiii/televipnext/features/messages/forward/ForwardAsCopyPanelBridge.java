@@ -16,8 +16,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 import com.magiii.televipnext.core.utils.MainThread;
-import com.magiii.televipnext.features.messages.CopyAttributionConfig;
-import com.magiii.televipnext.features.messages.CopyAttributionFormatter;
+import com.magiii.televipnext.features.messages.forward.CopyAttributionConfig;
+import com.magiii.televipnext.features.messages.forward.CopyAttributionFormatter;
 /**
  * Bridges {@code ChatActivity}'s forward preview panel state with the interactive
  * {@link ForwardModePickerSheet} batch lifecycle for {@link ForwardAsCopyHelper}.

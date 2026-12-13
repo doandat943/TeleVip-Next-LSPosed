@@ -29,8 +29,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Random;
 import java.util.Set;
-import com.magiii.televipnext.features.messages.ConfirmSendingHooks;
-import com.magiii.televipnext.features.messages.CopyAttributionFormatter;
+import com.magiii.televipnext.features.messages.confirm.ConfirmSendingHooks;
+import com.magiii.televipnext.features.messages.forward.CopyAttributionFormatter;
 
 /**
  * Single-message and album copy-forward sending pipelines, {@code SendMessageParams} builders,

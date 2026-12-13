@@ -22,7 +22,7 @@ import com.magiii.televipnext.core.config.SettingsBackupCodec;
 import com.magiii.televipnext.core.config.SettingsBackupManager;
 import com.magiii.televipnext.design.tokens.ContrastGuard;
 import com.magiii.televipnext.design.uikit.UiSheetComponents;
-import com.magiii.televipnext.features.chats.FullAccountHistoryExporter;
+import com.magiii.televipnext.features.chats.export.FullAccountHistoryExporter;
 import com.magiii.televipnext.features.translator.TranslatorConfig;
 import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.i18n.Translator;

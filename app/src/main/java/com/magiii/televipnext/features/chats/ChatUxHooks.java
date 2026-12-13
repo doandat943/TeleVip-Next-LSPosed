@@ -45,6 +45,7 @@ import java.util.Map;
 import java.util.Set;
 
 import com.magiii.televipnext.core.utils.MainThread;
+import com.magiii.televipnext.features.chats.automation.SpecialContactsStore;
 /**
  * Runtime hooks for Chat &amp; Composer UX enhancements:
  * <ul>

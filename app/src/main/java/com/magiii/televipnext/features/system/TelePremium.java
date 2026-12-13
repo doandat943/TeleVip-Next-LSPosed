@@ -8,7 +8,7 @@ import com.magiii.televipnext.telegram.clients.ClientManager;
 import com.magiii.televipnext.core.config.ConfigManager;
 import com.magiii.televipnext.xposed.BaseMethodHook;
 import com.magiii.televipnext.features.stories.EnableSavingStories;
-import com.magiii.televipnext.features.ui.EnableNewsFeed;
+import com.magiii.televipnext.features.ui.chatlist.EnableNewsFeed;
 import com.magiii.televipnext.xposed.HMethod;
 import com.magiii.televipnext.core.logging.Logger;
 import com.magiii.televipnext.telegram.obfuscate.Obfuscate;

@@ -22,7 +22,7 @@ import com.magiii.televipnext.design.tokens.ContrastGuard;
 import com.magiii.televipnext.design.ui.DesignStudioSheet;
 import com.magiii.televipnext.features.ai.core.AiConfig;
 import com.magiii.televipnext.features.hiddenchats.HiddenChatsSession;
-import com.magiii.televipnext.features.ui.LiquidGlass;
+import com.magiii.televipnext.features.ui.theming.LiquidGlass;
 import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.i18n.Translator;
 import com.magiii.televipnext.ui.RestartTrampolineActivity;

@@ -18,7 +18,7 @@ import android.widget.TextView;
 import com.magiii.televipnext.design.tokens.ContrastGuard;
 import com.magiii.televipnext.features.messages.deleted.DeletedMessageDetailsSheet;
 import com.magiii.televipnext.features.messages.deleted.DeletedMessagesConfig;
-import com.magiii.televipnext.features.messages.SaveEditsHistory;
+import com.magiii.televipnext.features.messages.edits.SaveEditsHistory;
 import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.i18n.Translator;
 import com.magiii.televipnext.design.uikit.UiWrapFlowLayout;

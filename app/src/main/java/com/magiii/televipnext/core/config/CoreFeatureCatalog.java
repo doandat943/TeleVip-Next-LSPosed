@@ -3,17 +3,17 @@ package com.magiii.televipnext.core.config;
 import android.content.Context;
 
 import com.magiii.televipnext.features.filters.MessageFilterHooks;
-import com.magiii.televipnext.features.ghost.HidePhone;
-import com.magiii.televipnext.features.messages.MessageTimeModifier;
-import com.magiii.televipnext.features.ui.AlwaysShowDownloads;
-import com.magiii.televipnext.features.ui.AlwaysShowProxy;
-import com.magiii.televipnext.features.ui.ChatListUxHooks;
+import com.magiii.televipnext.features.privacy.hidephone.HidePhone;
+import com.magiii.televipnext.features.messages.time.MessageTimeModifier;
+import com.magiii.televipnext.features.ui.declutter.AlwaysShowDownloads;
+import com.magiii.televipnext.features.ui.declutter.AlwaysShowProxy;
+import com.magiii.televipnext.features.ui.chatlist.ChatListUxHooks;
 import com.magiii.televipnext.features.ui.font.CustomFont;
-import com.magiii.televipnext.features.ui.HideBottomBarTabs;
-import com.magiii.televipnext.features.ui.HideNewChatButton;
-import com.magiii.televipnext.features.ui.LiquidGlass;
+import com.magiii.televipnext.features.ui.chatlist.HideBottomBarTabs;
+import com.magiii.televipnext.features.ui.declutter.HideNewChatButton;
+import com.magiii.televipnext.features.ui.theming.LiquidGlass;
 import com.magiii.televipnext.features.ui.peerbadges.PeerBadges;
-import com.magiii.televipnext.features.ui.TelegramAtmosphereHook;
+import com.magiii.televipnext.features.ui.theming.TelegramAtmosphereHook;
 import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.utils.Utils;
 

@@ -1,0 +1,235 @@
+package com.magiii.televipnext.features.messages.time;
+
+import com.google.gson.JsonObject;
+import com.magiii.televipnext.core.config.JsonConfigStore;
+import com.magiii.televipnext.core.i18n.Keys;
+
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.Locale;
+import java.util.TimeZone;
+
+/**
+ * Pure-Java configuration and formatter for custom message timestamps (FR-054)
+ * and independent timezone overrides (FR-055).
+ */
+public final class MessageTimeConfig {
+
+    public static final int MAX_PATTERN_LENGTH = 40;
+    public static final int MAX_TIMEZONE_LENGTH = 48;
+
+    public static final String[] PRESET_PATTERNS = {
+            "",
+            "HH:mm",
+            "HH:mm:ss",
+            "hh:mm a",
+            "dd/MM HH:mm",
+            "yyyy-MM-dd HH:mm"
+    };
+
+    public static final String[] PRESET_TIMEZONES = {
+            "",
+            "UTC",
+            "Asia/Ho_Chi_Minh",
+            "Asia/Shanghai",
+            "Asia/Tokyo",
+            "Europe/London",
+            "Europe/Moscow",
+            "America/New_York",
+            "America/Los_Angeles"
+    };
+
+    public static final class State {
+        public boolean enabled = false;
+        public String pattern = "";
+        public String timezoneId = "";
+
+        public State copy() {
+            State c = new State();
+            c.enabled = enabled;
+            c.pattern = pattern != null ? pattern : "";
+            c.timezoneId = timezoneId != null ? timezoneId : "";
+            return c;
+        }
+
+        public boolean hasCustomPattern() {
+            return enabled && pattern != null && !pattern.trim().isEmpty();
+        }
+
+        public boolean hasCustomTimezone() {
+            return enabled && timezoneId != null && !timezoneId.trim().isEmpty();
+        }
+
+        public boolean isEffective() {
+            return hasCustomPattern() || hasCustomTimezone();
+        }
+    }
+
+    private static final JsonConfigStore<State> STORE = JsonConfigStore.builder(
+                    State.class,
+                    JsonConfigStore.configPrefsStorage(Keys.MessageTimeFormatData, Keys.CustomMessageTimeFormat),
+                    State::new)
+            .copy(State::copy)
+            .customParser(MessageTimeConfig::parseState)
+            .customSerializer(MessageTimeConfig::serialize)
+            .mirrorEnabled(State::isEffective)
+            .build();
+
+    private MessageTimeConfig() {}
+
+    public static State load() {
+        return STORE.get();
+    }
+
+    public static State getCopy() {
+        return STORE.getCopy();
+    }
+
+    public static void save(State state) {
+        if (state == null) return;
+        State clean = state.copy();
+        clean.pattern = sanitizePattern(clean.pattern);
+        clean.timezoneId = sanitizeTimezoneId(clean.timezoneId);
+        STORE.save(clean);
+    }
+
+    public static void invalidateCache() {
+        STORE.invalidateCache();
+    }
+
+    public static boolean isEnabled() {
+        return load().isEffective();
+    }
+
+    public static TimeZone resolveTimeZone() {
+        return resolveTimeZone(load());
+    }
+
+    public static TimeZone resolveTimeZone(State state) {
+        if (state == null || !state.hasCustomTimezone()) {
+            return TimeZone.getDefault();
+        }
+        TimeZone parsed = parseTimeZoneId(state.timezoneId);
+        return parsed != null ? parsed : TimeZone.getDefault();
+    }
+
+    /**
+     * Parses an IANA zone ID (e.g. {@code "Asia/Ho_Chi_Minh"}) or {@code UTC+7}/{@code GMT-5} offset.
+     * Returns {@code null} when the input does not match a known timezone.
+     */
+    public static TimeZone parseTimeZoneId(String raw) {
+        if (raw == null) return null;
+        String trimmed = raw.trim();
+        if (trimmed.isEmpty() || trimmed.length() > MAX_TIMEZONE_LENGTH) {
+            return null;
+        }
+        String normalized = trimmed;
+        if (normalized.regionMatches(true, 0, "UTC+", 0, 4)) {
+            normalized = "GMT+" + normalized.substring(4);
+        } else if (normalized.regionMatches(true, 0, "UTC-", 0, 4)) {
+            normalized = "GMT-" + normalized.substring(4);
+        } else if ("UTC".equalsIgnoreCase(normalized)) {
+            return TimeZone.getTimeZone("UTC");
+        }
+        if (normalized.startsWith("GMT+") || normalized.startsWith("GMT-")) {
+            TimeZone tz = TimeZone.getTimeZone(normalized);
+            if (!"GMT".equals(tz.getID()) || normalized.equals("GMT+0") || normalized.equals("GMT-0")
+                    || normalized.equals("GMT+00:00") || normalized.equals("GMT-00:00")) {
+                return tz;
+            }
+            return null;
+        }
+        for (String avail : TimeZone.getAvailableIDs()) {
+            if (avail.equalsIgnoreCase(normalized)) {
+                return TimeZone.getTimeZone(avail);
+            }
+        }
+        return null;
+    }
+
+    public static boolean isValidPattern(String pattern) {
+        if (pattern == null) return true;
+        String trimmed = pattern.trim();
+        if (trimmed.isEmpty()) return true;
+        if (trimmed.length() > MAX_PATTERN_LENGTH) return false;
+        try {
+            new SimpleDateFormat(trimmed, Locale.US).format(new Date(0L));
+            return true;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    public static String sanitizePattern(String raw) {
+        if (raw == null) return "";
+        String trimmed = raw.trim();
+        if (trimmed.isEmpty() || !isValidPattern(trimmed)) return "";
+        return trimmed;
+    }
+
+    public static String sanitizeTimezoneId(String raw) {
+        if (raw == null) return "";
+        String trimmed = raw.trim();
+        if (trimmed.isEmpty()) return "";
+        TimeZone tz = parseTimeZoneId(trimmed);
+        return tz != null ? tz.getID() : "";
+    }
+
+    /**
+     * Formats an epoch timestamp (in seconds) according to {@code state}, respecting custom
+     * pattern, seconds toggle fallback, and timezone override.
+     */
+    public static String formatEpochSeconds(
+            State state, long epochSeconds, boolean showSecondsFallback, Locale locale) {
+        if (state == null || !state.isEffective()) return null;
+        if (epochSeconds <= 0L || epochSeconds >= 0x7ffffff0L) return null;
+        String pat = state.hasCustomPattern()
+                ? state.pattern.trim()
+                : (showSecondsFallback ? "HH:mm:ss" : "HH:mm");
+        Locale safeLocale = locale != null ? locale : Locale.getDefault();
+        TimeZone tz = resolveTimeZone(state);
+        try {
+            SimpleDateFormat sdf = new SimpleDateFormat(pat, safeLocale);
+            sdf.setTimeZone(tz);
+            return sdf.format(new Date(epochSeconds * 1000L));
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    public static String formatSummaryLabel(State state, String offLabel, String systemTzLabel) {
+        if (state == null || !state.isEffective()) {
+            return offLabel;
+        }
+        StringBuilder sb = new StringBuilder();
+        if (state.hasCustomPattern()) {
+            sb.append(state.pattern.trim());
+        }
+        if (state.hasCustomTimezone()) {
+            if (sb.length() > 0) sb.append(" · ");
+            String tz = state.timezoneId.trim();
+            int slash = tz.lastIndexOf('/');
+            sb.append(slash >= 0 ? tz.substring(slash + 1).replace('_', ' ') : tz);
+        }
+        return sb.length() > 0 ? sb.toString() : systemTzLabel;
+    }
+
+    public static String serialize(State state) {
+        State s = state != null ? state : new State();
+        JsonObject obj = new JsonObject();
+        obj.addProperty("enabled", s.enabled);
+        obj.addProperty("pattern", sanitizePattern(s.pattern));
+        obj.addProperty("timezoneId", sanitizeTimezoneId(s.timezoneId));
+        return obj.toString();
+    }
+
+    private static State parseState(String raw) {
+        State s = new State();
+        JsonObject obj = JsonConfigStore.parseObject(raw);
+        if (obj == null) return s;
+        s.enabled = JsonConfigStore.optBool(obj, "enabled", false);
+        s.pattern = sanitizePattern(JsonConfigStore.optString(obj, "pattern", ""));
+        s.timezoneId = sanitizeTimezoneId(JsonConfigStore.optString(obj, "timezoneId", ""));
+        return s;
+    }
+}

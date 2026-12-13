@@ -23,8 +23,8 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import com.magiii.televipnext.design.tokens.ContrastGuard;
-import com.magiii.televipnext.features.connections.ProxyScraper;
-import com.magiii.televipnext.features.connections.ProxyScraperConfig;
+import com.magiii.televipnext.features.connections.proxy.ProxyScraper;
+import com.magiii.televipnext.features.connections.proxy.ProxyScraperConfig;
 import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.i18n.Translator;
 import com.magiii.televipnext.core.logging.Logger;

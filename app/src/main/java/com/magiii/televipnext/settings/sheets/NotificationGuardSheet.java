@@ -6,8 +6,8 @@ import android.graphics.Color;
 import android.graphics.Typeface;
 import android.widget.LinearLayout;
 
-import com.magiii.televipnext.features.chats.NotificationGuardConfig;
-import com.magiii.televipnext.features.chats.NotificationGuardHooks;
+import com.magiii.televipnext.features.chats.automation.NotificationGuardConfig;
+import com.magiii.televipnext.features.chats.automation.NotificationGuardHooks;
 import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.i18n.Translator;
 import com.magiii.televipnext.core.logging.Logger;

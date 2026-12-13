@@ -29,7 +29,7 @@ import com.magiii.televipnext.design.tokens.ContrastGuard;
 import com.magiii.televipnext.features.hiddenchats.HiddenChatsSession;
 import com.magiii.televipnext.features.messages.deleted.DeletedBadgeRenderer;
 import com.magiii.televipnext.features.messages.deleted.DeletedMessagesConfig;
-import com.magiii.televipnext.features.messages.MessageTimeModifier;
+import com.magiii.televipnext.features.messages.time.MessageTimeModifier;
 import com.magiii.televipnext.features.messages.deleted.ShowDeletedMessages;
 import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.i18n.Translator;
