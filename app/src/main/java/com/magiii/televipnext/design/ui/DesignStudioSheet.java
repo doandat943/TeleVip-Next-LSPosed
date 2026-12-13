@@ -26,15 +26,16 @@ import com.magiii.televipnext.features.ui.ChatWallpaperEngine;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.logging.Logger;
-import com.magiii.televipnext.messages.MessageStorage;
-import com.magiii.televipnext.settings.ui.UiBottomSheet;
-import com.magiii.televipnext.settings.ui.UiDesign;
-import com.magiii.televipnext.settings.ui.UiFilePicker;
-import com.magiii.televipnext.settings.ui.UiSheetComponents;
+import com.magiii.televipnext.uikit.UiBottomSheet;
+import com.magiii.televipnext.uikit.UiDesign;
+import com.magiii.televipnext.uikit.UiFilePicker;
+import com.magiii.televipnext.uikit.UiSheetComponents;
+import com.magiii.televipnext.uikit.UiWrapFlowLayout;
 import com.magiii.televipnext.utils.Utils;
 import com.magiii.televipnext.virtuals.actionbar.Theme;
 
 import com.magiii.televipnext.utils.AndroidHelpers;
+import com.magiii.televipnext.utils.ModuleStorage;
 /**
  * Dedicated 2-tab bottom sheet for TeleVip Next's 3-Axis Design &amp; Atmosphere Studio:
  * <ul>
@@ -311,8 +312,7 @@ public final class DesignStudioSheet {
         // Named Preset Swatches when Preset is active
         if (currentSource == PaletteSource.PRESET) {
             palCard.addView(UiSheetComponents.createDivider(activity, p));
-            DesignStudioWidgets.WrapFlowLayout presetFlow = new DesignStudioWidgets.WrapFlowLayout(
-                    activity, AndroidHelpers.dp(activity, 8), AndroidHelpers.dp(activity, 8), rtl);
+            UiWrapFlowLayout presetFlow = new UiWrapFlowLayout(activity, 8f, 8f, rtl);
             presetFlow.setPadding(AndroidHelpers.dp(activity, 14), AndroidHelpers.dp(activity, 12), AndroidHelpers.dp(activity, 14), AndroidHelpers.dp(activity, 12));
             for (final PaletteEngine.PalettePreset preset : PaletteEngine.PRESETS) {
                 boolean sel = preset.id.equals(cfg.palettePreset);
@@ -328,8 +328,7 @@ public final class DesignStudioSheet {
             palCard.addView(presetFlow, UiSheetComponents.matchWrap());
         } else if (currentSource == PaletteSource.CUSTOM && !cfg.customThemes.isEmpty()) {
             palCard.addView(UiSheetComponents.createDivider(activity, p));
-            DesignStudioWidgets.WrapFlowLayout customFlow = new DesignStudioWidgets.WrapFlowLayout(
-                    activity, AndroidHelpers.dp(activity, 8), AndroidHelpers.dp(activity, 8), rtl);
+            UiWrapFlowLayout customFlow = new UiWrapFlowLayout(activity, 8f, 8f, rtl);
             customFlow.setPadding(AndroidHelpers.dp(activity, 14), AndroidHelpers.dp(activity, 12), AndroidHelpers.dp(activity, 14), AndroidHelpers.dp(activity, 12));
             for (final CustomThemeSpec ct : cfg.customThemes) {
                 boolean sel = ct.id.equals(cfg.activeCustomThemeId);
@@ -465,7 +464,7 @@ public final class DesignStudioSheet {
 
         final Runnable pickCustomChatPhoto = () -> UiFilePicker.openDocument(activity, "image/*", null, uri -> {
             if (uri == null) return;
-            MessageStorage.getStorage().post(() -> {
+            ModuleStorage.getStorage().post(() -> {
                 boolean saved = ChatWallpaperEngine.saveCustomWallpaperFromUri(activity, uri);
                 activity.runOnUiThread(() -> {
                     if (activity.isFinishing()) return;

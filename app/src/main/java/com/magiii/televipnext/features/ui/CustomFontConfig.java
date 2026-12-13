@@ -4,7 +4,7 @@ import android.content.Context;
 import android.content.SharedPreferences;
 
 import com.google.gson.Gson;
-import com.magiii.televipnext.application.ApplicationLoaderHook;
+import com.magiii.televipnext.utils.HostApplicationContext;
 import com.magiii.televipnext.core.config.ConfigManager;
 import com.magiii.televipnext.utils.Utils;
 
@@ -100,7 +100,7 @@ public final class CustomFontConfig {
         if (c != null) return c;
         Context useCtx = ctx != null ? ctx : Utils.getCurrentActivity();
         if (useCtx == null) {
-            useCtx = ApplicationLoaderHook.peekApplicationContext();
+            useCtx = HostApplicationContext.peekApplicationContext();
         }
         State parsed = new State();
         if (useCtx != null) {
@@ -129,7 +129,7 @@ public final class CustomFontConfig {
         cached = norm;
         Context useCtx = ctx != null ? ctx : Utils.getCurrentActivity();
         if (useCtx == null) {
-            useCtx = ApplicationLoaderHook.peekApplicationContext();
+            useCtx = HostApplicationContext.peekApplicationContext();
         }
         if (useCtx != null) {
             try {
@@ -145,7 +145,7 @@ public final class CustomFontConfig {
     public static void clearAll(Context ctx) {
         Context useCtx = ctx != null ? ctx : Utils.getCurrentActivity();
         if (useCtx == null) {
-            useCtx = ApplicationLoaderHook.peekApplicationContext();
+            useCtx = HostApplicationContext.peekApplicationContext();
         }
         save(useCtx, new State());
         if (useCtx != null) {

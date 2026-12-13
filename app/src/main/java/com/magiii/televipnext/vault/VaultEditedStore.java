@@ -5,7 +5,6 @@ import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
 
 import com.magiii.televipnext.logging.Logger;
-import com.magiii.televipnext.messages.MessageStorage;
 import com.magiii.televipnext.vault.VaultModels.DialogSummary;
 import com.magiii.televipnext.vault.VaultModels.EditedMessageSummary;
 import com.magiii.televipnext.vault.VaultModels.EditedRecord;
@@ -13,6 +12,7 @@ import com.magiii.televipnext.vault.VaultModels.EditedRecord;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import com.magiii.televipnext.utils.ModuleStorage;
 
 /**
  * Persistence operations for archived message edit history in {@link VaultDatabase}.
@@ -35,7 +35,7 @@ final class VaultEditedStore {
         if (dialogId == 0L || msgId <= 0 || oldText == null || oldText.isEmpty()) return;
         final long nowMs = System.currentTimeMillis();
         try {
-            MessageStorage.getStorage().post(() -> recordEditSync(
+            ModuleStorage.getStorage().post(() -> recordEditSync(
                     owner, account, dialogId, msgId, senderId, senderName, dialogTitle,
                     oldText, currentText, nowMs, isChannel));
         } catch (Throwable t) {

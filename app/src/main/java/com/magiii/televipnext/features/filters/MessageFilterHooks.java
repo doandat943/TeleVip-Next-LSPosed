@@ -9,7 +9,7 @@ import android.text.Spanned;
 import android.text.style.StyleSpan;
 import android.view.View;
 
-import com.magiii.televipnext.base.BaseMethodHook;
+import com.magiii.televipnext.xposed.BaseMethodHook;
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.features.filters.MessageFilterConfig.State;
@@ -22,7 +22,7 @@ import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.obfuscate.Obfuscate;
-import com.magiii.televipnext.settings.ui.MessageFilterSheet;
+import com.magiii.televipnext.features.filters.ui.MessageFilterSheet;
 import com.magiii.televipnext.utils.Utils;
 import com.magiii.televipnext.virtuals.ui.ChatActivity;
 import com.magiii.televipnext.xposed.ReflectHelper;

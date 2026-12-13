@@ -1,6 +1,5 @@
 package com.magiii.televipnext.calendar;
 
-import com.magiii.televipnext.design.atmosphere.LunarCalendar;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
 

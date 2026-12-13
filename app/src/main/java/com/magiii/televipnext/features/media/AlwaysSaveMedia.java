@@ -4,7 +4,7 @@ import android.view.View;
 
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
-import com.magiii.televipnext.base.BaseMethodHook;
+import com.magiii.televipnext.xposed.BaseMethodHook;
 import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.obfuscate.Obfuscate;
 import com.magiii.televipnext.virtuals.ui.PhotoViewer;

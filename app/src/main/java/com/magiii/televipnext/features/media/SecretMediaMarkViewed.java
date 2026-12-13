@@ -9,13 +9,13 @@ import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.config.ConfigManager;
 import com.magiii.televipnext.core.reflect.MappedReflect;
-import com.magiii.televipnext.application.ApplicationLoaderHook;
+import com.magiii.televipnext.utils.HostApplicationContext;
 import com.magiii.televipnext.features.ghost.HideSeen;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.obfuscate.Obfuscate;
-import com.magiii.televipnext.settings.ui.UiDialog;
+import com.magiii.televipnext.uikit.UiDialog;
 import com.magiii.televipnext.utils.Utils;
 import com.magiii.televipnext.virtuals.messenger.MessageObject;
 import com.magiii.televipnext.virtuals.messenger.MessagesController;
@@ -397,7 +397,7 @@ public class SecretMediaMarkViewed {
         synchronized (STATE_LOCK) {
             if (stateLoaded) return;
             try {
-                Context ctx = ApplicationLoaderHook.getApplicationContext();
+                Context ctx = HostApplicationContext.getApplicationContext();
                 if (ctx == null) return;
                 stateLoaded = true;
                 SharedPreferences prefs = ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
@@ -425,7 +425,7 @@ public class SecretMediaMarkViewed {
 
     private static void saveKeySetAsync(String prefKey, LinkedHashSet<String> set) {
         try {
-            Context ctx = ApplicationLoaderHook.getApplicationContext();
+            Context ctx = HostApplicationContext.getApplicationContext();
             if (ctx == null) return;
             StringBuilder sb = new StringBuilder();
             for (String s : set) {

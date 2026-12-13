@@ -3,8 +3,8 @@ package com.magiii.televipnext.features.system;
 import android.content.Context;
 import android.content.SharedPreferences;
 
-import com.magiii.televipnext.application.ApplicationLoaderHook;
-import com.magiii.televipnext.base.BaseMethodHook;
+import com.magiii.televipnext.utils.HostApplicationContext;
+import com.magiii.televipnext.xposed.BaseMethodHook;
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.config.ConfigManager;
@@ -139,7 +139,7 @@ public final class SuppressLanguagePopup {
 
     private static void clearPersistedSuggestedLanguage() {
         try {
-            Context ctx = ApplicationLoaderHook.getApplicationContext();
+            Context ctx = HostApplicationContext.getApplicationContext();
             if (ctx == null) return;
             SharedPreferences sp = ctx.getSharedPreferences(PREF_MAINCONFIG, Context.MODE_PRIVATE);
             if (sp != null && sp.contains(KEY_SUGGESTED_LANG)) {

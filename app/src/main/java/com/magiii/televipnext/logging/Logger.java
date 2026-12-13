@@ -8,7 +8,7 @@ import android.content.pm.PackageManager;
 import android.os.Build;
 import android.util.Log;
 
-import com.magiii.televipnext.application.ApplicationLoaderHook;
+import com.magiii.televipnext.utils.HostApplicationContext;
 import com.magiii.televipnext.clients.ClientManager;
 import com.magiii.televipnext.xposed.XposedCompat;
 
@@ -41,7 +41,7 @@ public class Logger {
             log.append("appName = ").append(client != null ? client.getDisplayName() : pkgName).append("\n");
 
             try {
-                Context ctx = ApplicationLoaderHook.peekApplicationContext();
+                Context ctx = HostApplicationContext.peekApplicationContext();
                 if (ctx != null) {
                     PackageManager pm = ctx.getPackageManager();
                     PackageInfo info = pm.getPackageInfo(ctx.getPackageName(), 0);

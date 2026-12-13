@@ -1,6 +1,6 @@
 package com.magiii.televipnext.obfuscate;
 
-import com.magiii.televipnext.base.BaseMethodHook;
+import com.magiii.televipnext.xposed.BaseMethodHook;
 import com.magiii.televipnext.obfuscate.struct.ResolverRegistry;
 
 public class ArgsResolver {

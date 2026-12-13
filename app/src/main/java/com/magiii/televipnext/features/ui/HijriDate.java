@@ -3,7 +3,7 @@ package com.magiii.televipnext.features.ui;
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.config.ConfigManager;
-import com.magiii.televipnext.base.BaseMethodHook;
+import com.magiii.televipnext.xposed.BaseMethodHook;
 import com.magiii.televipnext.calendar.CalendarDate;
 import com.magiii.televipnext.calendar.ConverterCalendar;
 import com.magiii.televipnext.features.messages.MessageTimeConfig;

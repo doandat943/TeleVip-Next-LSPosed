@@ -6,8 +6,8 @@ import android.content.Context;
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.config.ConfigManager;
-import com.magiii.televipnext.application.ApplicationLoaderHook;
-import com.magiii.televipnext.base.BaseMethodHook;
+import com.magiii.televipnext.utils.HostApplicationContext;
+import com.magiii.televipnext.xposed.BaseMethodHook;
 import com.magiii.televipnext.hooks.HMethod;
 import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.obfuscate.ArgsResolver;
@@ -59,7 +59,7 @@ public class HideUpdateApp {
     }
 
     private static void clearCachedUpdates() {
-        Context ctx = ApplicationLoaderHook.getApplicationContext();
+        Context ctx = HostApplicationContext.getApplicationContext();
         if (ctx != null) {
             ctx.getSharedPreferences("mainconfig", Activity.MODE_PRIVATE).edit()
                     .remove("appUpdate")

@@ -19,19 +19,19 @@ import android.widget.TextView;
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.reflect.MappedReflect;
-import com.magiii.televipnext.base.BaseMethodHook;
+import com.magiii.televipnext.xposed.BaseMethodHook;
 import com.magiii.televipnext.features.menus.PopupMenuStyler;
 import com.magiii.televipnext.hooks.HMethod;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.obfuscate.Obfuscate;
-import com.magiii.televipnext.settings.ui.UiDesign;
-import com.magiii.televipnext.settings.ui.UiDialog;
+import com.magiii.televipnext.uikit.UiDesign;
+import com.magiii.televipnext.uikit.UiDialog;
 import com.magiii.televipnext.utils.Utils;
 import com.magiii.televipnext.virtuals.actionbar.ActionBarMenuItem;
 import com.magiii.televipnext.virtuals.actionbar.Theme;
-import com.magiii.televipnext.virtuals.SettingsIconResolver;
+import com.magiii.televipnext.virtuals.actionbar.TelegramDrawableResolver;
 import com.magiii.televipnext.virtuals.messenger.UserConfig;
 import com.magiii.televipnext.xposed.ReflectHelper;
 import com.magiii.televipnext.xposed.XposedCompat;
@@ -455,9 +455,9 @@ public final class GhostQuickToggle {
                     if (otherItem != null && !Boolean.TRUE.equals(otherItem.getTag(TAG_ACTION_MODE_INJECTED))) {
                         otherItem.setTag(TAG_ACTION_MODE_INJECTED, Boolean.TRUE);
                         ActionBarMenuItem menuItem = new ActionBarMenuItem(otherItem);
-                        int readIcon = SettingsIconResolver.resolveDrawableId(
+                        int readIcon = TelegramDrawableResolver.resolveDrawableId(
                                 "msg_markread", "msg_seen", "msg_select");
-                        int ghostIcon = SettingsIconResolver.resolveDrawableId(
+                        int ghostIcon = TelegramDrawableResolver.resolveDrawableId(
                                 "msg_stories_stealth", "msg_stories_stealth2", "msg_mask", "msg_secret", "msg_info");
                         menuItem.addSubItem(ID_DIALOGS_MARK_READ, readIcon, Translator.get(Keys.GhostMarkAsRead));
                         menuItem.addSubItem(ID_DIALOGS_GHOST_MODE, ghostIcon, Translator.get(Keys.GhostModeSettings));

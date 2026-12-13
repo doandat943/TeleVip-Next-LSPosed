@@ -8,7 +8,7 @@ import android.view.View;
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.config.ConfigManager;
-import com.magiii.televipnext.base.BaseMethodHook;
+import com.magiii.televipnext.xposed.BaseMethodHook;
 import com.magiii.televipnext.hooks.HMethod;
 import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.obfuscate.Obfuscate;
@@ -19,7 +19,6 @@ import com.magiii.televipnext.virtuals.messenger.UserConfig;
 import com.magiii.televipnext.virtuals.tgnet.TLRPC;
 import com.magiii.televipnext.virtuals.ui.cells.ChatMessageCell;
 import com.magiii.televipnext.virtuals.ui.PhotoViewer;
-import com.magiii.televipnext.virtuals.ui.SecretMediaViewer;
 import com.magiii.televipnext.xposed.ReflectHelper;
 import com.magiii.televipnext.xposed.XposedCompat;
 
@@ -118,7 +117,7 @@ public class SecretMediaSave {
                 hookFileLoaderPathMethods();
 
                 // Always install SecretMediaViewer.openMedia hook so live toggle works without restarting.
-                SecretMediaViewer.openMedia();
+                SecretMediaViewerHooks.openMedia();
                 SecretMediaMarkViewed.init();
             }
         } catch (Throwable e) {

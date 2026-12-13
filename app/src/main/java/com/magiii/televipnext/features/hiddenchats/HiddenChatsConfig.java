@@ -364,7 +364,7 @@ public final class HiddenChatsConfig {
         if (ctx != null) return ctx.getApplicationContext();
         Context act = Utils.getCurrentActivity();
         if (act != null) return act.getApplicationContext();
-        return com.magiii.televipnext.application.ApplicationLoaderHook.getApplicationContext();
+        return com.magiii.televipnext.utils.HostApplicationContext.getApplicationContext();
     }
 
     private static String safe(String s) {

@@ -6,12 +6,12 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.TextView;
 
-import com.magiii.televipnext.base.BaseMethodHook;
+import com.magiii.televipnext.xposed.BaseMethodHook;
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.features.ai.hooks.AiChatCatchupHooks;
 import com.magiii.televipnext.features.chats.ChatHistoryExporter;
-import com.magiii.televipnext.features.chats.ChatHook;
+import com.magiii.televipnext.features.chats.ChatNavigationHelper;
 import com.magiii.televipnext.features.chats.ChatSenderSearchHelper;
 import com.magiii.televipnext.features.chats.ChatUxHooks;
 import com.magiii.televipnext.features.filters.MessageFilterHooks;
@@ -32,7 +32,7 @@ import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.obfuscate.Obfuscate;
 import com.magiii.televipnext.design.components.UiVectorIcons;
 import com.magiii.televipnext.utils.Utils;
-import com.magiii.televipnext.virtuals.SettingsIconResolver;
+import com.magiii.televipnext.virtuals.actionbar.TelegramDrawableResolver;
 import com.magiii.televipnext.virtuals.actionbar.ActionBarMenuItem;
 import com.magiii.televipnext.virtuals.ui.ChatActivity;
 import com.magiii.televipnext.xposed.ReflectHelper;
@@ -200,17 +200,17 @@ public final class ChatMenuHubHooks {
                 MenuHubConfig.CHAT_TO_BEGINNING, -117, MenuHubConfig.GROUP_CHAT_NAVIGATION, Keys.ToTheBeginning,
                 new String[]{"msg_go_up"},
                 null, UiVectorIcons.ICON_MESSAGES, 0xFF3B82F6,
-                ctx -> ChatHook.isToBeginningSupported(),
+                ctx -> ChatNavigationHelper.isToBeginningSupported(),
                 null, null,
-                ctx -> ChatHook.jumpToBeginning(ctx.chatActivityObj)));
+                ctx -> ChatNavigationHelper.jumpToBeginning(ctx.chatActivityObj)));
 
         list.add(new ChatMenuAction(
                 MenuHubConfig.CHAT_TO_MESSAGE, -118, MenuHubConfig.GROUP_CHAT_NAVIGATION, Keys.ToTheMessage,
                 new String[]{"player_new_order", "msg_go_up", "msg_search"},
                 null, UiVectorIcons.ICON_MESSAGES, 0xFF3B82F6,
-                ctx -> ChatHook.isNavigationSupported(),
+                ctx -> ChatNavigationHelper.isNavigationSupported(),
                 null, null,
-                ctx -> ChatHook.promptJumpToMessage(ctx.chatActivityObj)));
+                ctx -> ChatNavigationHelper.promptJumpToMessage(ctx.chatActivityObj)));
 
         list.add(new ChatMenuAction(
                 MenuHubConfig.CHAT_MY_MESSAGES, -109, MenuHubConfig.GROUP_CHAT_NAVIGATION, Keys.ChatUxMyMessages,
@@ -232,10 +232,10 @@ public final class ChatMenuHubHooks {
                 MenuHubConfig.CHAT_LINKED_CHANNEL, -112, MenuHubConfig.GROUP_CHAT_NAVIGATION, Keys.GoToLinkedChannel,
                 new String[]{"msg_channel", "msg_link2", "msg_go_up"},
                 null, UiVectorIcons.ICON_TELEGRAM, 0xFF3B82F6,
-                ctx -> ChatHook.isNavigationSupported()
-                        && ChatHook.resolveLinkedChatId(ctx.chatActivityObj, ctx.account, ctx.dialogId) != 0L,
+                ctx -> ChatNavigationHelper.isNavigationSupported()
+                        && ChatNavigationHelper.resolveLinkedChatId(ctx.chatActivityObj, ctx.account, ctx.dialogId) != 0L,
                 null, null,
-                ctx -> ChatHook.openLinkedChannel(ctx.chatActivityObj)));
+                ctx -> ChatNavigationHelper.openLinkedChannel(ctx.chatActivityObj)));
 
         // 3. Tools & Data
         list.add(new ChatMenuAction(
@@ -796,8 +796,8 @@ public final class ChatMenuHubHooks {
     }
 
     private static int resolveActionIcon(String[] names) {
-        int res = names != null ? SettingsIconResolver.resolveDrawableId(names) : 0;
-        return res != 0 ? res : SettingsIconResolver.getIconSettings();
+        int res = names != null ? TelegramDrawableResolver.resolveDrawableId(names) : 0;
+        return res != 0 ? res : TelegramDrawableResolver.getIconSettings();
     }
 
     private static Object resolveOuterChatActivity(Object listener) {

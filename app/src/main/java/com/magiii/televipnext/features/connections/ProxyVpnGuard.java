@@ -7,7 +7,7 @@ import android.net.Network;
 import android.net.NetworkCapabilities;
 import android.net.NetworkRequest;
 
-import com.magiii.televipnext.application.ApplicationLoaderHook;
+import com.magiii.televipnext.utils.HostApplicationContext;
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.config.ConfigManager;
@@ -72,7 +72,7 @@ public final class ProxyVpnGuard {
         }
         initialized = true;
         try {
-            Context ctx = ApplicationLoaderHook.getApplicationContext();
+            Context ctx = HostApplicationContext.getApplicationContext();
             if (ctx == null) {
                 initialized = false;
                 return;
@@ -113,7 +113,7 @@ public final class ProxyVpnGuard {
     /** Reconciles proxy state immediately (e.g. when the user toggles the guard OFF while paused). */
     public static void reconcileNow() {
         try {
-            Context ctx = ApplicationLoaderHook.getApplicationContext();
+            Context ctx = HostApplicationContext.getApplicationContext();
             if (ctx == null) return;
             ConnectivityManager cm = (ConnectivityManager) ctx.getSystemService(Context.CONNECTIVITY_SERVICE);
             if (cm == null) return;
@@ -151,7 +151,7 @@ public final class ProxyVpnGuard {
 
     private static void writePersistedPausedByVpn(boolean paused) {
         try {
-            Context ctx = ApplicationLoaderHook.getApplicationContext();
+            Context ctx = HostApplicationContext.getApplicationContext();
             if (ctx != null) {
                 ctx.getSharedPreferences(RUNTIME_PREFS, Context.MODE_PRIVATE)
                         .edit()
@@ -209,7 +209,7 @@ public final class ProxyVpnGuard {
         } catch (Throwable ignored) {}
         // R8-proof fallback: Telegram persists proxy_enabled in global mainconfig SharedPreferences
         try {
-            Context ctx = ApplicationLoaderHook.getApplicationContext();
+            Context ctx = HostApplicationContext.getApplicationContext();
             if (ctx != null) {
                 return ctx.getSharedPreferences("mainconfig", Context.MODE_PRIVATE)
                         .getBoolean("proxy_enabled", false);
@@ -231,7 +231,7 @@ public final class ProxyVpnGuard {
                     f.setBoolean(null, enabled);
                 }
             }
-            Context ctx = ApplicationLoaderHook.getApplicationContext();
+            Context ctx = HostApplicationContext.getApplicationContext();
             String addr = "";
             int port = 0;
             String user = "";

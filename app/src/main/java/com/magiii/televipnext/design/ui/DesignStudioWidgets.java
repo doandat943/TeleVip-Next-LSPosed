@@ -27,8 +27,8 @@ import com.magiii.televipnext.design.tokens.ColorTokens;
 import com.magiii.televipnext.design.tokens.ContrastGuard;
 import com.magiii.televipnext.design.tokens.PaletteEngine;
 import com.magiii.televipnext.language.Translator;
-import com.magiii.televipnext.settings.ui.UiDesign;
-import com.magiii.televipnext.settings.ui.UiSheetComponents;
+import com.magiii.televipnext.uikit.UiDesign;
+import com.magiii.televipnext.uikit.UiSheetComponents;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -507,114 +507,6 @@ final class DesignStudioWidgets {
 
             paint.setColor(t.switchThumb);
             canvas.drawCircle(w - pad - 9f * d, cy, 2.6f * d, paint);
-        }
-    }
-
-    /** Multi-row flow layout wrapping chips naturally across LTR and RTL with consistent spacing. */
-    static final class WrapFlowLayout extends ViewGroup {
-        private final int hGapPx;
-        private final int vGapPx;
-        private final boolean rtl;
-
-        WrapFlowLayout(Context ctx, int hGapPx, int vGapPx, boolean rtl) {
-            super(ctx);
-            this.hGapPx = hGapPx;
-            this.vGapPx = vGapPx;
-            this.rtl = rtl;
-        }
-
-        @Override
-        protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-            int maxW = MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.UNSPECIFIED
-                    ? Integer.MAX_VALUE
-                    : MeasureSpec.getSize(widthMeasureSpec);
-            int availW = Math.max(0, maxW - getPaddingLeft() - getPaddingRight());
-            int childWSpec = MeasureSpec.makeMeasureSpec(availW, MeasureSpec.AT_MOST);
-            int childHSpec = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED);
-
-            int curX = 0;
-            int totalH = getPaddingTop() + getPaddingBottom();
-            int rowH = 0;
-            int maxRowW = 0;
-
-            for (int i = 0; i < getChildCount(); i++) {
-                View c = getChildAt(i);
-                if (c.getVisibility() == GONE) continue;
-                c.measure(childWSpec, childHSpec);
-                int cw = c.getMeasuredWidth();
-                int ch = c.getMeasuredHeight();
-                if (curX > 0 && curX + hGapPx + cw > availW) {
-                    maxRowW = Math.max(maxRowW, curX);
-                    totalH += rowH + vGapPx;
-                    curX = cw;
-                    rowH = ch;
-                } else {
-                    curX = curX == 0 ? cw : curX + hGapPx + cw;
-                    rowH = Math.max(rowH, ch);
-                }
-            }
-            if (rowH > 0) {
-                maxRowW = Math.max(maxRowW, curX);
-                totalH += rowH;
-            }
-
-            int measuredW = resolveSize(maxRowW + getPaddingLeft() + getPaddingRight(), widthMeasureSpec);
-            int measuredH = resolveSize(totalH, heightMeasureSpec);
-            setMeasuredDimension(measuredW, measuredH);
-        }
-
-        @Override
-        protected void onLayout(boolean changed, int l, int t, int r, int b) {
-            int padL = getPaddingLeft();
-            int padR = getPaddingRight();
-            int innerW = Math.max(0, (r - l) - padL - padR);
-            int y = getPaddingTop();
-
-            List<View> rowViews = new ArrayList<>();
-            int rowW = 0;
-            int rowH = 0;
-
-            for (int i = 0; i < getChildCount(); i++) {
-                View c = getChildAt(i);
-                if (c.getVisibility() == GONE) continue;
-                int cw = c.getMeasuredWidth();
-                int ch = c.getMeasuredHeight();
-                if (!rowViews.isEmpty() && rowW + hGapPx + cw > innerW) {
-                    layoutRow(rowViews, padL, (r - l) - padR, y, rowH);
-                    y += rowH + vGapPx;
-                    rowViews.clear();
-                    rowW = 0;
-                    rowH = 0;
-                }
-                rowViews.add(c);
-                rowW = rowViews.size() == 1 ? cw : rowW + hGapPx + cw;
-                rowH = Math.max(rowH, ch);
-            }
-            if (!rowViews.isEmpty()) {
-                layoutRow(rowViews, padL, (r - l) - padR, y, rowH);
-            }
-        }
-
-        private void layoutRow(List<View> views, int leftEdge, int rightEdge, int top, int rowH) {
-            if (rtl) {
-                int x = rightEdge;
-                for (View c : views) {
-                    int cw = c.getMeasuredWidth();
-                    int ch = c.getMeasuredHeight();
-                    int cy = top + (rowH - ch) / 2;
-                    c.layout(x - cw, cy, x, cy + ch);
-                    x -= cw + hGapPx;
-                }
-            } else {
-                int x = leftEdge;
-                for (View c : views) {
-                    int cw = c.getMeasuredWidth();
-                    int ch = c.getMeasuredHeight();
-                    int cy = top + (rowH - ch) / 2;
-                    c.layout(x, cy, x + cw, cy + ch);
-                    x += cw + hGapPx;
-                }
-            }
         }
     }
 }

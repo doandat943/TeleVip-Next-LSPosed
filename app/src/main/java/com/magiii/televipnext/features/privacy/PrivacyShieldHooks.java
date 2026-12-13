@@ -11,8 +11,8 @@ import android.webkit.WebChromeClient;
 import android.widget.EditText;
 import android.widget.Toast;
 
-import com.magiii.televipnext.application.ApplicationLoaderHook;
-import com.magiii.televipnext.base.BaseMethodHook;
+import com.magiii.televipnext.utils.HostApplicationContext;
+import com.magiii.televipnext.xposed.BaseMethodHook;
 import com.magiii.televipnext.clients.ClientManager;
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
@@ -250,7 +250,7 @@ public final class PrivacyShieldHooks {
         MainThread.post(() -> {
             try {
                 Context ctx = Utils.getCurrentActivity();
-                if (ctx == null) ctx = ApplicationLoaderHook.getApplicationContext();
+                if (ctx == null) ctx = HostApplicationContext.getApplicationContext();
                 if (ctx != null) {
                     Toast.makeText(ctx, Translator.get(Keys.PrivacyShieldReceiveOnlyToast), Toast.LENGTH_SHORT).show();
                 }
@@ -370,7 +370,7 @@ public final class PrivacyShieldHooks {
 
     private static void registerInstantLockLifecycle() {
         if (lifecycleRegistered) return;
-        Context appCtx = ApplicationLoaderHook.getApplicationContext();
+        Context appCtx = HostApplicationContext.getApplicationContext();
         if (!(appCtx instanceof Application)) return;
         lifecycleRegistered = true;
 
@@ -523,7 +523,7 @@ public final class PrivacyShieldHooks {
 
     private static void enforceRearCameraPreference() {
         try {
-            Context ctx = ApplicationLoaderHook.getApplicationContext();
+            Context ctx = HostApplicationContext.getApplicationContext();
             if (ctx != null) {
                 ctx.getSharedPreferences("mainconfig", Context.MODE_PRIVATE)
                         .edit()

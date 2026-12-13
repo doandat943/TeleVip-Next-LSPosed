@@ -27,7 +27,7 @@ import com.magiii.televipnext.features.ghost.HidePhone;
 import com.magiii.televipnext.features.ghost.OutgoingReadTimeHook;
 import com.magiii.televipnext.features.hiddenchats.HiddenChatsConfig;
 import com.magiii.televipnext.features.hiddenchats.HiddenChatsHooks;
-import com.magiii.televipnext.features.media.EnableSavingStories;
+import com.magiii.televipnext.features.stories.EnableSavingStories;
 import com.magiii.televipnext.features.media.MediaFileSizeConfig;
 import com.magiii.televipnext.features.media.PlaybackConfig;
 import com.magiii.televipnext.features.media.PlaybackHooks;
@@ -54,7 +54,7 @@ import com.magiii.televipnext.features.system.HideUpdateApp;
 import com.magiii.televipnext.features.system.LocalPremiumServerGuard;
 import com.magiii.televipnext.features.chats.LocalFolderOrder;
 import com.magiii.televipnext.features.chats.LocalPinnedChats;
-import com.magiii.televipnext.features.media.RemovesContentSaving;
+import com.magiii.televipnext.features.media.RemoveContentSaving;
 import com.magiii.televipnext.features.ui.ShowProfileIdDc;
 import com.magiii.televipnext.features.system.SuppressLanguagePopup;
 import com.magiii.televipnext.features.system.TelePremium;
@@ -381,7 +381,7 @@ public class ConfigManager {
         // =====================================================================
         built.add(new ConfigItem(ConfigItem.HEADER, Keys.MediaSettings));
 
-        removesContentSaving = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.RemovesContentSaving, ConfigPreferences.getBoolean(Keys.RemovesContentSaving), RemovesContentSaving::init));
+        removesContentSaving = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.RemovesContentSaving, ConfigPreferences.getBoolean(Keys.RemovesContentSaving), RemoveContentSaving::init));
         built.add(removesContentSaving);
 
         List<ConfigItem> childrenSecretMedia = new ArrayList<>();

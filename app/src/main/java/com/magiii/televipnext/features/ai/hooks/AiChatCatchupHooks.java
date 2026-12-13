@@ -16,7 +16,7 @@ import android.widget.Toast;
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.privacy.PrivacyContext;
-import com.magiii.televipnext.base.BaseMethodHook;
+import com.magiii.televipnext.xposed.BaseMethodHook;
 import com.magiii.televipnext.features.ai.context.ChatContextCollector;
 import com.magiii.televipnext.features.ai.core.AiConfig;
 import com.magiii.televipnext.features.ai.core.AiMessage;
@@ -27,11 +27,11 @@ import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.obfuscate.MappingKeys;
 import com.magiii.televipnext.obfuscate.Obfuscate;
-import com.magiii.televipnext.settings.ui.AiResponseSheet;
-import com.magiii.televipnext.settings.ui.FilterKeywordChips.WrapChipGroup;
-import com.magiii.televipnext.settings.ui.UiBottomSheet;
-import com.magiii.televipnext.settings.ui.UiDesign;
-import com.magiii.televipnext.settings.ui.UiSheetComponents;
+import com.magiii.televipnext.features.ai.ui.AiResponseSheet;
+import com.magiii.televipnext.uikit.UiWrapFlowLayout;
+import com.magiii.televipnext.uikit.UiBottomSheet;
+import com.magiii.televipnext.uikit.UiDesign;
+import com.magiii.televipnext.uikit.UiSheetComponents;
 import com.magiii.televipnext.utils.Utils;
 import com.magiii.televipnext.virtuals.actionbar.Theme;
 import com.magiii.televipnext.virtuals.ui.ChatActivity;
@@ -240,7 +240,7 @@ public final class AiChatCatchupHooks {
                 "50", "100", "200", "500"
         };
 
-        WrapChipGroup rangeGroup = new WrapChipGroup(activity, 8f, 8f, rtl);
+        UiWrapFlowLayout rangeGroup = new UiWrapFlowLayout(activity, 8f, 8f, rtl);
         TextView[] rangeChips = new TextView[rangeVals.length];
         final TextView[] customRangeChipRef = new TextView[1];
         Runnable refreshRangeChips = () -> {
@@ -295,7 +295,7 @@ public final class AiChatCatchupHooks {
             sdlp.setMargins(padH, AndroidHelpers.dp(activity, 10), padH, AndroidHelpers.dp(activity, 6));
             card.addView(senderLbl, sdlp);
 
-            WrapChipGroup senderGroup = new WrapChipGroup(activity, 8f, 8f, rtl);
+            UiWrapFlowLayout senderGroup = new UiWrapFlowLayout(activity, 8f, 8f, rtl);
             final List<Long> senderIds = new ArrayList<>(recentSenders.size() + 1);
             final List<TextView> senderChips = new ArrayList<>(recentSenders.size() + 1);
             Runnable refreshSenderChips = () -> {
@@ -353,7 +353,7 @@ public final class AiChatCatchupHooks {
                 Translator.get(Keys.AiCatchupStyleDetailed)
         };
 
-        WrapChipGroup styleGroup = new WrapChipGroup(activity, 8f, 8f, rtl);
+        UiWrapFlowLayout styleGroup = new UiWrapFlowLayout(activity, 8f, 8f, rtl);
         TextView[] styleChips = new TextView[styleVals.length];
         for (int i = 0; i < styleVals.length; i++) {
             final String val = styleVals[i];

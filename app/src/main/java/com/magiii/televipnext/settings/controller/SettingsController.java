@@ -9,7 +9,7 @@ import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.settings.NativeFeatureNavigator;
 import com.magiii.televipnext.settings.host.TeleVipNextFragmentFactory;
 import com.magiii.televipnext.settings.ui.SettingsActivity;
-import com.magiii.televipnext.settings.ui.UpdateBanner;
+import com.magiii.televipnext.updater.ui.UpdateBanner;
 import com.magiii.televipnext.updater.UpdateManager;
 import com.magiii.televipnext.utils.Utils;
 

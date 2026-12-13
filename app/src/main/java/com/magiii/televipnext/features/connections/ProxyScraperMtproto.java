@@ -2,7 +2,6 @@ package com.magiii.televipnext.features.connections;
 
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.reflect.MappedReflect;
-import com.magiii.televipnext.features.connections.ProxyScraperMtproto;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.obfuscate.Obfuscate;

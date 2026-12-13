@@ -6,7 +6,6 @@ import android.database.sqlite.SQLiteDatabase;
 import android.database.sqlite.SQLiteOpenHelper;
 
 import com.magiii.televipnext.logging.Logger;
-import com.magiii.televipnext.messages.MessageStorage;
 import com.magiii.televipnext.vault.VaultModels.DeletedEntry;
 import com.magiii.televipnext.vault.VaultModels.DialogSummary;
 import com.magiii.televipnext.vault.VaultModels.EditedMessageSummary;
@@ -18,6 +17,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import com.magiii.televipnext.utils.MainThread;
+import com.magiii.televipnext.utils.ModuleStorage;
 
 /**
  * Unified WAL-enabled SQLite database for TeleVip Next's Centralized Vault
@@ -121,7 +121,7 @@ public final class VaultDatabase extends SQLiteOpenHelper {
     public static void warmCacheAsync() {
         if (cacheWarmed) return;
         try {
-            MessageStorage.getStorage().post(() -> {
+            ModuleStorage.getStorage().post(() -> {
                 if (cacheWarmed) return;
                 VaultDatabase db = getInstance();
                 if (db == null) return;

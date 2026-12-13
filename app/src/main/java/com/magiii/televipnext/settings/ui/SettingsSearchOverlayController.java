@@ -36,6 +36,7 @@ import android.widget.TextView;
 import com.magiii.televipnext.core.config.ConfigItem;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
+import com.magiii.televipnext.uikit.UiWrapFlowLayout;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -43,6 +44,7 @@ import java.util.List;
 import java.util.Map;
 
 import com.magiii.televipnext.utils.AndroidHelpers;
+import com.magiii.televipnext.uikit.UiDesign;
 /**
  * Manages Pull-to-Search gestures, the fullscreen cross-tab search overlay, IME-aware
  * search result scrolling, layout-safe jump/highlight navigation, and virtual search actions
@@ -668,7 +670,7 @@ final class SettingsSearchOverlayController {
             capLp.bottomMargin = dp(10);
             box.addView(capTv, capLp);
 
-            FilterKeywordChips.WrapChipGroup chipGroup = new FilterKeywordChips.WrapChipGroup(ctx, 8f, 8f, isRtl);
+            UiWrapFlowLayout chipGroup = new UiWrapFlowLayout(ctx, 8f, 8f, isRtl);
             String[] popularKeys = {
                     Keys.GhostModeSettings,
                     Keys.ShowDeletedMessages,

@@ -3,7 +3,7 @@ package com.magiii.televipnext.design.tokens;
 import android.content.Context;
 import android.os.Build;
 
-import com.magiii.televipnext.application.ApplicationLoaderHook;
+import com.magiii.televipnext.utils.HostApplicationContext;
 import com.magiii.televipnext.design.atmosphere.AtmosphereEngine;
 import com.magiii.televipnext.design.atmosphere.AtmospherePack;
 import com.magiii.televipnext.design.custom.CustomThemeSpec;
@@ -96,7 +96,7 @@ public final class PaletteEngine {
     public static ColorTokens resolve(boolean light) {
         Context ctx = null;
         try {
-            ctx = ApplicationLoaderHook.peekApplicationContext();
+            ctx = HostApplicationContext.peekApplicationContext();
         } catch (Throwable ignored) {}
         return resolve(ctx, light, DesignConfig.getState(), null);
     }
@@ -104,7 +104,7 @@ public final class PaletteEngine {
     public static ColorTokens resolve(boolean light, SurfaceMaterial overrideMaterial) {
         Context ctx = null;
         try {
-            ctx = ApplicationLoaderHook.peekApplicationContext();
+            ctx = HostApplicationContext.peekApplicationContext();
         } catch (Throwable ignored) {}
         return resolve(ctx, light, DesignConfig.getState(), overrideMaterial);
     }

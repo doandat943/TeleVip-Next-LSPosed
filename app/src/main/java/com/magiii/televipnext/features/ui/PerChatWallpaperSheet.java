@@ -13,15 +13,15 @@ import com.magiii.televipnext.design.custom.DesignConfig;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.logging.Logger;
-import com.magiii.televipnext.messages.MessageStorage;
-import com.magiii.televipnext.settings.ui.UiBottomSheet;
-import com.magiii.televipnext.settings.ui.UiDesign;
-import com.magiii.televipnext.settings.ui.UiFilePicker;
-import com.magiii.televipnext.settings.ui.UiSheetComponents;
+import com.magiii.televipnext.uikit.UiBottomSheet;
+import com.magiii.televipnext.uikit.UiDesign;
+import com.magiii.televipnext.uikit.UiFilePicker;
+import com.magiii.televipnext.uikit.UiSheetComponents;
 import com.magiii.televipnext.utils.Utils;
 import com.magiii.televipnext.virtuals.actionbar.Theme;
 
 import com.magiii.televipnext.utils.AndroidHelpers;
+import com.magiii.televipnext.utils.ModuleStorage;
 /**
  * Per-chat wallpaper selector sheet launched from {@code ChatActivity}'s overflow menu.
  * Lets users override any individual chat or dark-themed group with an ambient mesh gradient,
@@ -65,7 +65,7 @@ public final class PerChatWallpaperSheet {
 
                 final Runnable pickPhoto = () -> UiFilePicker.openDocument(activity, "image/*", null, uri -> {
                     if (uri == null) return;
-                    MessageStorage.getStorage().post(() -> {
+                    ModuleStorage.getStorage().post(() -> {
                         boolean saved = ChatWallpaperEngine.savePerChatWallpaperFromUri(
                                 activity, account, dialogId, uri);
                         activity.runOnUiThread(() -> {

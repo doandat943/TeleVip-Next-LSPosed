@@ -24,8 +24,8 @@ import com.magiii.televipnext.design.custom.DesignConfig;
 import com.magiii.televipnext.design.tokens.ContrastGuard;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
-import com.magiii.televipnext.settings.ui.UiDesign;
-import com.magiii.televipnext.settings.ui.UiSheetComponents;
+import com.magiii.televipnext.uikit.UiDesign;
+import com.magiii.televipnext.uikit.UiSheetComponents;
 
 import java.util.List;
 

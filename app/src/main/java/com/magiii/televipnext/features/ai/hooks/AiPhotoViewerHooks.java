@@ -21,7 +21,7 @@ import android.widget.Toast;
 
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
-import com.magiii.televipnext.base.BaseMethodHook;
+import com.magiii.televipnext.xposed.BaseMethodHook;
 import com.magiii.televipnext.features.ai.actions.AiAction;
 import com.magiii.televipnext.features.ai.actions.AiActionRegistry;
 import com.magiii.televipnext.features.ai.core.AiConfig;
@@ -34,10 +34,10 @@ import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.obfuscate.Obfuscate;
-import com.magiii.televipnext.settings.ui.AiResponseSheet;
-import com.magiii.televipnext.settings.ui.UiDesign;
+import com.magiii.televipnext.features.ai.ui.AiResponseSheet;
+import com.magiii.televipnext.uikit.UiDesign;
 import com.magiii.televipnext.utils.Utils;
-import com.magiii.televipnext.virtuals.SettingsIconResolver;
+import com.magiii.televipnext.virtuals.actionbar.TelegramDrawableResolver;
 import com.magiii.televipnext.virtuals.messenger.MessageObject;
 import com.magiii.televipnext.virtuals.messenger.UserConfig;
 import com.magiii.televipnext.virtuals.ui.ChatActivity;
@@ -396,7 +396,7 @@ public final class AiPhotoViewerHooks {
 
     private static Drawable resolveNativeMenuIcon(Context ctx, int tintColor) {
         try {
-            int resId = SettingsIconResolver.resolveDrawableId("msg_stars", "msg_bot", "msg_translate");
+            int resId = TelegramDrawableResolver.resolveDrawableId("msg_stars", "msg_bot", "msg_translate");
             if (resId != 0) {
                 Drawable d = ctx.getDrawable(resId);
                 if (d != null) {

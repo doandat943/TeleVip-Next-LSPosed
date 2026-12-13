@@ -54,6 +54,31 @@ import com.magiii.televipnext.features.ui.PeerBadgesConfig;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.virtuals.messenger.UserConfig;
+import com.magiii.televipnext.features.filters.ui.MessageFilterSheet;
+import com.magiii.televipnext.settings.sheets.AutoForwardSheet;
+import com.magiii.televipnext.settings.sheets.AutoReplySheet;
+import com.magiii.televipnext.settings.sheets.AutoSplitSheet;
+import com.magiii.televipnext.settings.sheets.BottomBarTabsSheet;
+import com.magiii.televipnext.settings.sheets.ChatListUxSheet;
+import com.magiii.televipnext.settings.sheets.ChatUxSheet;
+import com.magiii.televipnext.settings.sheets.CleanLinksSheet;
+import com.magiii.televipnext.settings.sheets.ConfirmSendingSheet;
+import com.magiii.televipnext.settings.sheets.CopyAttributionSheet;
+import com.magiii.televipnext.settings.sheets.CustomFontSheet;
+import com.magiii.televipnext.settings.sheets.DeletedMessagesSheet;
+import com.magiii.televipnext.settings.sheets.GhostModeSheet;
+import com.magiii.televipnext.settings.sheets.HiddenChatsSheet;
+import com.magiii.televipnext.settings.sheets.MediaFileSizeSheet;
+import com.magiii.televipnext.settings.sheets.MessageMenuSheet;
+import com.magiii.televipnext.settings.sheets.MessageTimeFormatSheet;
+import com.magiii.televipnext.settings.sheets.NotificationGuardSheet;
+import com.magiii.televipnext.settings.sheets.PeerBadgesSheet;
+import com.magiii.televipnext.settings.sheets.PlaybackSheet;
+import com.magiii.televipnext.settings.sheets.PrivacyShieldSheet;
+import com.magiii.televipnext.settings.sheets.ProxyScraperSheet;
+import com.magiii.televipnext.settings.sheets.StoragePathSheet;
+import com.magiii.televipnext.settings.sheets.TranslatorSheet;
+import com.magiii.televipnext.uikit.UiDesign;
 
 /**
  * Single dispatch table for Settings sheet rows: summary pill labels, sheet launchers,

@@ -14,7 +14,7 @@ import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
 import android.view.WindowInsets;
 
-import com.magiii.televipnext.application.ApplicationLoaderHook;
+import com.magiii.televipnext.utils.HostApplicationContext;
 import com.magiii.televipnext.features.ui.PeerBadgeKind.Glyph;
 import com.magiii.televipnext.features.ui.PeerBadgeResolver.ResolvedBadge;
 import com.magiii.televipnext.language.Translator;
@@ -948,7 +948,7 @@ public final class PeerBadgeRenderer {
             float d = v.getResources().getDisplayMetrics().density;
             if (d > 0f) return d;
         }
-        Context ctx = ApplicationLoaderHook.getApplicationContext();
+        Context ctx = HostApplicationContext.getApplicationContext();
         if (ctx != null && ctx.getResources() != null) {
             float d = ctx.getResources().getDisplayMetrics().density;
             if (d > 0f) return d;

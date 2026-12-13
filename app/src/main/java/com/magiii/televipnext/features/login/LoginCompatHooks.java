@@ -22,8 +22,8 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
-import com.magiii.televipnext.application.ApplicationLoaderHook;
-import com.magiii.televipnext.base.BaseMethodHook;
+import com.magiii.televipnext.utils.HostApplicationContext;
+import com.magiii.televipnext.xposed.BaseMethodHook;
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.reflect.MappedReflect;
@@ -33,8 +33,8 @@ import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.obfuscate.Obfuscate;
 import com.magiii.televipnext.settings.NativeFeatureNavigator;
-import com.magiii.televipnext.settings.ui.UiDesign;
-import com.magiii.televipnext.settings.ui.UiDialog;
+import com.magiii.televipnext.uikit.UiDesign;
+import com.magiii.televipnext.uikit.UiDialog;
 import com.magiii.televipnext.ui.RestartTrampolineActivity;
 import com.magiii.televipnext.utils.Utils;
 import com.magiii.televipnext.virtuals.actionbar.Theme;
@@ -247,7 +247,7 @@ public final class LoginCompatHooks {
         QrLoginSheet.onHostPausedOrDestroyed();
 
         Activity act = resolveParentActivity(loginActivity);
-        Context ctx = act != null ? act : ApplicationLoaderHook.peekApplicationContext();
+        Context ctx = act != null ? act : HostApplicationContext.peekApplicationContext();
         if (!LoginCompatStore.isV12CompatEnabled(ctx)) return;
 
         // Immediately clear Web v12 mode so subsequent sessions/restarts run native Web v13.

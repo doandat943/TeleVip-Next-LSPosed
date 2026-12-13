@@ -27,6 +27,7 @@ import java.util.List;
 import java.util.Set;
 
 import com.magiii.televipnext.utils.AndroidHelpers;
+import com.magiii.televipnext.uikit.UiDesign;
 /**
  * Manages native-feature hint chips, live state synchronization, quick-toggle /
  * long-press navigation, and 1-of-2 mutual exclusion (or simultaneous coexistence

@@ -22,11 +22,10 @@ import com.magiii.televipnext.features.messages.MessageTimeConfig;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.logging.Logger;
-import com.magiii.televipnext.messages.MessageStorage;
 import com.magiii.televipnext.obfuscate.Obfuscate;
-import com.magiii.televipnext.settings.ui.UiBottomSheet;
-import com.magiii.televipnext.settings.ui.UiDesign;
-import com.magiii.televipnext.settings.ui.UiSheetComponents;
+import com.magiii.televipnext.uikit.UiBottomSheet;
+import com.magiii.televipnext.uikit.UiDesign;
+import com.magiii.televipnext.uikit.UiSheetComponents;
 import com.magiii.televipnext.utils.Utils;
 import com.magiii.televipnext.virtuals.actionbar.Theme;
 import com.magiii.televipnext.virtuals.messenger.MessagesController;
@@ -47,6 +46,7 @@ import java.util.Locale;
 
 import com.magiii.televipnext.utils.MainThread;
 import com.magiii.televipnext.utils.AndroidHelpers;
+import com.magiii.televipnext.utils.ModuleStorage;
 /**
  * Enables searching chat messages AND browsing Shared Media filtered by ANY sender in a chat.
  * <p>
@@ -305,7 +305,7 @@ public final class ChatSenderSearchHelper {
 
             sheet.present(p.light);
 
-            MessageStorage.getStorage().post(() -> {
+            ModuleStorage.getStorage().post(() -> {
                 List<ChatContextCollector.SenderSummary> loaded = buildSenderChoices(account, dialogId);
                 MainThread.post(() -> {
                     if (activity.isFinishing()) return;

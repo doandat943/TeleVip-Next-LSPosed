@@ -16,10 +16,9 @@ import com.magiii.televipnext.features.messages.ShowDeletedMessages;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.logging.Logger;
-import com.magiii.televipnext.messages.MessageStorage;
-import com.magiii.televipnext.settings.ui.UiBottomSheet;
-import com.magiii.televipnext.settings.ui.UiDesign;
-import com.magiii.televipnext.settings.ui.UiSheetComponents;
+import com.magiii.televipnext.uikit.UiBottomSheet;
+import com.magiii.televipnext.uikit.UiDesign;
+import com.magiii.televipnext.uikit.UiSheetComponents;
 import com.magiii.televipnext.utils.DownloadsFileWriter;
 import com.magiii.televipnext.utils.Utils;
 import com.magiii.televipnext.virtuals.actionbar.Theme;
@@ -57,6 +56,7 @@ import java.util.zip.ZipOutputStream;
 
 import com.magiii.televipnext.utils.MainThread;
 import com.magiii.televipnext.utils.AndroidHelpers;
+import com.magiii.televipnext.utils.ModuleStorage;
 /**
  * Exports cached chat history directly from Telegram's local {@code MessagesStorage} SQLite
  * database into a self-contained responsive HTML viewer + structured JSON bundle inside a
@@ -198,7 +198,7 @@ public final class ChatHistoryExporter {
 
         Toast.makeText(activity, Translator.get(Keys.ExportChatHistoryWorking), Toast.LENGTH_SHORT).show();
 
-        MessageStorage.getStorage().post(() -> {
+        ModuleStorage.getStorage().post(() -> {
             try {
                 List<ExportedMessage> messages = readLocalDialogMessages(account, dialogId, topicId, maxMessages);
                 if (messages.isEmpty()) {

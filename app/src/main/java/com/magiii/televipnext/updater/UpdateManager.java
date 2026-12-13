@@ -20,13 +20,13 @@ import androidx.core.content.FileProvider;
 
 import com.magiii.televipnext.BuildConfig;
 import com.magiii.televipnext.core.config.ConfigPreferences;
-import com.magiii.televipnext.application.ApplicationLoaderHook;
+import com.magiii.televipnext.utils.HostApplicationContext;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.design.custom.DesignConfig;
-import com.magiii.televipnext.settings.ui.UpdateBanner;
-import com.magiii.televipnext.settings.ui.UpdateReleaseDialog;
+import com.magiii.televipnext.updater.ui.UpdateBanner;
+import com.magiii.televipnext.updater.ui.UpdateReleaseDialog;
 import com.magiii.televipnext.ui.RestartTrampolineActivity;
 import com.magiii.televipnext.ui.UpdateInstallerActivity;
 import com.magiii.televipnext.utils.Utils;
@@ -969,7 +969,7 @@ public final class UpdateManager {
     }
 
     private static Context resolveAppContext(Activity activity) {
-        Context ctx = ApplicationLoaderHook.getApplicationContext();
+        Context ctx = HostApplicationContext.getApplicationContext();
         if (ctx != null) return ctx;
         return activity != null ? activity.getApplicationContext() : null;
     }

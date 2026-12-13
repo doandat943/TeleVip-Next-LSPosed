@@ -15,9 +15,7 @@ import android.view.View;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.Toast;
 
-import com.magiii.televipnext.application.ApplicationLoaderHook;
 
-import com.magiii.televipnext.utils.MainThread;
 /**
  * Shared Android context, UI metrics, typography, clipboard, IME, and toast helpers
  * consolidated from per-feature and per-sheet copies across the codebase.
@@ -169,7 +167,7 @@ public final class AndroidHelpers {
             try {
                 Context target = ctx != null ? ctx : Utils.getCurrentActivity();
                 if (target == null) {
-                    target = ApplicationLoaderHook.getApplicationContext();
+                    target = HostApplicationContext.getApplicationContext();
                 }
                 if (target != null) {
                     Toast.makeText(target, text, longDuration ? Toast.LENGTH_LONG : Toast.LENGTH_SHORT).show();

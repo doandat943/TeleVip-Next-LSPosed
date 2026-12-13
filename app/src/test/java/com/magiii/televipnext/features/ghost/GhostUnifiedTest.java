@@ -332,7 +332,7 @@ public class GhostUnifiedTest {
     @Test
     public void chatAndDialogsMenuIds_fitSignedByteRangeAndDoNotCollideWithExistingChatMenus() {
         // Existing ChatActivity overflow sub-item IDs:
-        // ChatHook (-117, -118), MessageFilterHooks (-119), ShowDeletedMessages Vault (-120).
+        // ChatNavigationHelper (-117, -118), MessageFilterHooks (-119), ShowDeletedMessages Vault (-120).
         int[] reserved = {-117, -118, -119, -120};
         int[] ghostIds = {
                 GhostQuickToggle.ID_DIALOGS_MARK_READ,

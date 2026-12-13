@@ -7,7 +7,7 @@ import android.view.View;
 
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
-import com.magiii.televipnext.application.ApplicationLoaderHook;
+import com.magiii.televipnext.utils.HostApplicationContext;
 import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.obfuscate.Obfuscate;
 import com.magiii.televipnext.utils.Utils;
@@ -54,7 +54,7 @@ public class Theme {
             Method getThemeMethod = findGetThemeMethod(themeCls);
             if (getThemeMethod == null) return false;
 
-            Context ctx = ApplicationLoaderHook.getApplicationContext();
+            Context ctx = HostApplicationContext.getApplicationContext();
             if (ctx == null) ctx = Utils.getCurrentActivity();
             SharedPreferences prefs = ctx != null ? ctx.getSharedPreferences("themeconfig", Context.MODE_PRIVATE) : null;
             String dayName = prefs != null ? prefs.getString("lastDayTheme", prefs.getString("lastDayCustomTheme", "Blue")) : "Blue";

@@ -1,6 +1,5 @@
 package com.magiii.televipnext.xposed;
 
-import com.magiii.televipnext.base.BaseMethodHook;
 
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Executable;

@@ -2,7 +2,6 @@ package com.magiii.televipnext.xposed;
 
 import android.util.Log;
 
-import com.magiii.televipnext.base.BaseMethodHook;
 
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;

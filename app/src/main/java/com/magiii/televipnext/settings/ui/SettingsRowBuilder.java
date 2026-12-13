@@ -27,6 +27,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 import com.magiii.televipnext.utils.AndroidHelpers;
+import com.magiii.televipnext.uikit.UiDesign;
+import com.magiii.televipnext.uikit.UiDialog;
 /**
  * Package-internal builders for switch rows, expandable group rows, picker/action rows,
  * and section footnotes rendered by {@link SettingsActivity}.

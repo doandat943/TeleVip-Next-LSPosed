@@ -10,8 +10,8 @@ import android.widget.LinearLayout;
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.config.ConfigPreferences;
-import com.magiii.televipnext.design.drawable.GhostDrawable;
-import com.magiii.televipnext.base.BaseMethodHook;
+import com.magiii.televipnext.design.components.GhostDrawable;
+import com.magiii.televipnext.xposed.BaseMethodHook;
 import com.magiii.televipnext.hooks.HMethod;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
@@ -24,7 +24,7 @@ import com.magiii.televipnext.design.atmosphere.AtmospherePack;
 import com.magiii.televipnext.design.ui.TeleVipNextSettingsBannerView;
 import com.magiii.televipnext.utils.Utils;
 import com.magiii.televipnext.virtuals.adapters.DrawerLayoutAdapter;
-import com.magiii.televipnext.virtuals.SettingsIconResolver;
+import com.magiii.televipnext.virtuals.actionbar.TelegramDrawableResolver;
 import com.magiii.televipnext.virtuals.messenger.LocaleController;
 import com.magiii.televipnext.virtuals.ui.components.UItem;
 
@@ -819,7 +819,7 @@ public class SettingsHook {
                             Object newItem = itemConstructor.newInstance(
                                     8353847,
                                     formatEntryTitle(drawerLabel, LocaleController.isRTL()),
-                                    SettingsIconResolver.getIconSettings());
+                                    TelegramDrawableResolver.getIconSettings());
 
                             if (items instanceof ArrayList<?>) {
                                 ArrayList<Object> typedItems = (ArrayList<Object>) items;

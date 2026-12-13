@@ -9,6 +9,7 @@ import android.view.ViewConfiguration;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
 import android.widget.ScrollView;
+import com.magiii.televipnext.uikit.UiDesign;
 
 /**
  * Spring-driven 4-tab horizontal pager extracted from {@link SettingsActivity}, with full

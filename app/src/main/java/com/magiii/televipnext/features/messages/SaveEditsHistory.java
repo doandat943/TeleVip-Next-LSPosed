@@ -6,14 +6,13 @@ import android.text.TextUtils;
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.config.ConfigManager;
-import com.magiii.televipnext.base.BaseMethodHook;
+import com.magiii.televipnext.xposed.BaseMethodHook;
 import com.magiii.televipnext.calendar.ConverterCalendar;
 import com.magiii.televipnext.hooks.OutgoingRpcPipeline;
 import com.magiii.televipnext.hooks.SendMessagePipeline;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.logging.Logger;
-import com.magiii.televipnext.messages.MessageStorage;
 import com.magiii.televipnext.obfuscate.MappingKeys;
 import com.magiii.televipnext.obfuscate.Obfuscate;
 import com.magiii.televipnext.utils.Utils;
@@ -39,6 +38,7 @@ import java.util.Locale;
 import java.util.concurrent.ConcurrentHashMap;
 
 import com.magiii.televipnext.utils.MainThread;
+import com.magiii.televipnext.utils.ModuleStorage;
 public class SaveEditsHistory {
 
     public static final int OPTION_EDIT_HISTORY = 8353847;
@@ -392,7 +392,7 @@ public class SaveEditsHistory {
             final long liveCurrentDateMillis,
             final Runnable onJump) {
         if (activity == null || activity.isFinishing() || dialogId == 0L || msgId <= 0) return;
-        MessageStorage.getStorage().post(() -> {
+        ModuleStorage.getStorage().post(() -> {
             VaultDatabase db = VaultDatabase.getInstance();
             if (db == null) return;
             List<VaultModels.EditedRecord> records = db.getEditVersions(account, dialogId, msgId);
@@ -481,8 +481,8 @@ public class SaveEditsHistory {
             boolean isChannel) {
         VaultDatabase db = VaultDatabase.getInstance();
         if (db == null) return;
-        String senderName = MessageStorage.resolvePeerTitleForAccount(account, senderId);
-        String dialogTitle = MessageStorage.resolvePeerTitleForAccount(account, dialogId);
+        String senderName = DeletedMessageStorage.resolvePeerTitleForAccount(account, senderId);
+        String dialogTitle = DeletedMessageStorage.resolvePeerTitleForAccount(account, dialogId);
         db.recordEditAsync(account, dialogId, msgId, senderId, senderName, dialogTitle,
                 oldText, currentText, isChannel);
     }
@@ -532,7 +532,7 @@ public class SaveEditsHistory {
             }
         } catch (Throwable ignored) {}
 
-        MessageStorage.getStorage().post(task);
+        ModuleStorage.getStorage().post(task);
     }
 
     private static String readPreviousMessageText(SQLiteDatabase sqLiteDatabase, long dialogId, int msgId, boolean isChannel) {

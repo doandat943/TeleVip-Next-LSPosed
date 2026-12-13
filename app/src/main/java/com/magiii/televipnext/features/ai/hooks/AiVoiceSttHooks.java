@@ -18,7 +18,7 @@ import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.obfuscate.MappingKeys;
-import com.magiii.televipnext.settings.ui.AiResponseSheet;
+import com.magiii.televipnext.features.ai.ui.AiResponseSheet;
 import com.magiii.televipnext.utils.Utils;
 import com.magiii.televipnext.virtuals.sqlite.SQLiteCursor;
 import com.magiii.televipnext.virtuals.sqlite.SQLiteDatabase;

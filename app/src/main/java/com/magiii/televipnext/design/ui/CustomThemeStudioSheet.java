@@ -42,12 +42,11 @@ import com.magiii.televipnext.features.ui.TelegramThemeEngine;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.logging.Logger;
-import com.magiii.televipnext.messages.MessageStorage;
-import com.magiii.televipnext.settings.ui.UiBottomSheet;
-import com.magiii.televipnext.settings.ui.UiDesign;
-import com.magiii.televipnext.settings.ui.UiDialog;
-import com.magiii.televipnext.settings.ui.UiFilePicker;
-import com.magiii.televipnext.settings.ui.UiSheetComponents;
+import com.magiii.televipnext.uikit.UiBottomSheet;
+import com.magiii.televipnext.uikit.UiDesign;
+import com.magiii.televipnext.uikit.UiDialog;
+import com.magiii.televipnext.uikit.UiFilePicker;
+import com.magiii.televipnext.uikit.UiSheetComponents;
 import com.magiii.televipnext.virtuals.actionbar.Theme;
 
 import java.io.ByteArrayOutputStream;
@@ -59,6 +58,7 @@ import java.util.Locale;
 
 import com.magiii.televipnext.utils.AndroidHelpers;
 import com.magiii.televipnext.utils.MainThread;
+import com.magiii.televipnext.utils.ModuleStorage;
 /**
  * Interactive in-app Custom Theme Studio allowing users to design, preview live, attach custom
  * WebP badge/header artwork (<= 96 KB), and import/export portable {@code .tvtheme.json} themes.
@@ -226,7 +226,7 @@ public final class CustomThemeStudioSheet {
                     }
                     UiFilePicker.openDocument(activity, "*/*", null, uri -> {
                         if (uri == null) return;
-                        MessageStorage.getStorage().post(() -> {
+                        ModuleStorage.getStorage().post(() -> {
                             String raw = readTextFromUri(activity, uri, CustomThemeCodec.MAX_JSON_BYTES);
                             CustomThemeCodec.ParseResult parsed = CustomThemeCodec.parseFromJson(raw);
                             MainThread.post(() -> {
@@ -835,7 +835,7 @@ public final class CustomThemeStudioSheet {
             java.util.function.Consumer<String> showSheetToast) {
         UiFilePicker.openDocument(activity, "image/*", null, uri -> {
             if (uri == null) return;
-            MessageStorage.getStorage().post(() -> {
+            ModuleStorage.getStorage().post(() -> {
                 String encoded = "";
                 try (InputStream is = activity.getContentResolver().openInputStream(uri)) {
                     if (is != null) {

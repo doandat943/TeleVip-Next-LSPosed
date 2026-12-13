@@ -2,8 +2,7 @@ package com.magiii.televipnext.logging;
 
 import android.os.Handler;
 
-import com.magiii.televipnext.application.ApplicationLoaderHook;
-import com.magiii.televipnext.messages.MessageStorage;
+import com.magiii.televipnext.utils.HostApplicationContext;
 
 import java.io.BufferedReader;
 import java.io.File;
@@ -21,6 +20,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import com.magiii.televipnext.utils.MainThread;
+import com.magiii.televipnext.utils.ModuleStorage;
 
 /**
  * Bounded, privacy-sanitized ring buffer for recent TeleVip Next warnings and errors.
@@ -462,8 +462,8 @@ public final class DiagnosticLogBuffer {
         boolean alreadyGuarded = Boolean.TRUE.equals(REENTRANT_GUARD.get());
         if (!alreadyGuarded) REENTRANT_GUARD.set(Boolean.TRUE);
         try {
-            if (ApplicationLoaderHook.peekApplicationContext() == null) return null;
-            File dir = MessageStorage.getStorageFile();
+            if (HostApplicationContext.peekApplicationContext() == null) return null;
+            File dir = ModuleStorage.getStorageFile();
             if (dir == null) return null;
             File resolved = new File(dir, LOG_FILE_NAME);
             cachedResolvedFile = resolved;
@@ -477,7 +477,7 @@ public final class DiagnosticLogBuffer {
 
     private static Handler tryGetStorageHandler() {
         try {
-            return MessageStorage.getStorage();
+            return ModuleStorage.getStorage();
         } catch (Throwable ignored) {
             return null;
         }

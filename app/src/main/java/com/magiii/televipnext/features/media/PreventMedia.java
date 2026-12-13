@@ -3,10 +3,9 @@ package com.magiii.televipnext.features.media;
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.config.ConfigManager;
-import com.magiii.televipnext.base.BaseMethodHook;
+import com.magiii.televipnext.xposed.BaseMethodHook;
 import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.obfuscate.Obfuscate;
-import com.magiii.televipnext.virtuals.ui.SecretMediaViewer;
 import com.magiii.televipnext.xposed.ReflectHelper;
 import com.magiii.televipnext.xposed.XposedCompat;
 
@@ -50,7 +49,7 @@ public class PreventMedia {
 
                 Class<?> secretViewerClass = ClassLoad.getClass(ClassNames.SECRET_MEDIA_VIEWER);
                 if (secretViewerClass != null) {
-                    SecretMediaViewer.openMedia();
+                    SecretMediaViewerHooks.openMedia();
                     String closeMethod = Obfuscate.getMethodName("SecretMediaViewer", "closePhoto");
                     XposedCompat.hookAllMethods(secretViewerClass, closeMethod, new BaseMethodHook() {
                         @Override

@@ -26,7 +26,7 @@ import com.google.gson.JsonParser;
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.config.ConfigPreferences;
-import com.magiii.televipnext.base.BaseMethodHook;
+import com.magiii.televipnext.xposed.BaseMethodHook;
 import com.magiii.televipnext.features.translator.TranslatorConfig.State;
 import com.magiii.televipnext.features.translator.TranslatorEngine.TranslationResponse;
 import com.magiii.televipnext.hooks.HMethod;
@@ -36,10 +36,10 @@ import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.obfuscate.Obfuscate;
-import com.magiii.televipnext.settings.ui.FilterKeywordChips.WrapChipGroup;
-import com.magiii.televipnext.settings.ui.UiBottomSheet;
-import com.magiii.televipnext.settings.ui.UiDesign;
-import com.magiii.televipnext.settings.ui.UiSheetComponents;
+import com.magiii.televipnext.uikit.UiWrapFlowLayout;
+import com.magiii.televipnext.uikit.UiBottomSheet;
+import com.magiii.televipnext.uikit.UiDesign;
+import com.magiii.televipnext.uikit.UiSheetComponents;
 import com.magiii.televipnext.utils.Utils;
 import com.magiii.televipnext.virtuals.actionbar.Theme;
 import com.magiii.televipnext.virtuals.ui.ChatActivity;
@@ -522,7 +522,7 @@ public final class ComposeTranslateHooks {
             final Runnable[] rebuildLangs = new Runnable[1];
             rebuildLangs[0] = () -> {
                 chipsContainer.removeAllViews();
-                WrapChipGroup group = new WrapChipGroup(activity, 8f, 8f, rtl);
+                UiWrapFlowLayout group = new UiWrapFlowLayout(activity, 8f, 8f, rtl);
                 for (String[] opt : TranslatorConfig.TARGET_LANG_OPTIONS) {
                     if (opt[0].isEmpty()) continue; // skip Auto for outgoing target
                     String code = opt[0];

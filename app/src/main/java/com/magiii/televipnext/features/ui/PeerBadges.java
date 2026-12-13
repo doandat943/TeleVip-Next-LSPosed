@@ -9,8 +9,8 @@ import android.view.ViewGroup;
 import android.view.ViewParent;
 import android.widget.FrameLayout;
 
-import com.magiii.televipnext.application.ApplicationLoaderHook;
-import com.magiii.televipnext.base.BaseMethodHook;
+import com.magiii.televipnext.utils.HostApplicationContext;
+import com.magiii.televipnext.xposed.BaseMethodHook;
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.reflect.MappedReflect;
@@ -645,7 +645,7 @@ public final class PeerBadges {
                 if (dw > 0) return dw;
             }
         } catch (Throwable ignored) {}
-        Context ctx = ApplicationLoaderHook.getApplicationContext();
+        Context ctx = HostApplicationContext.getApplicationContext();
         if (ctx != null && ctx.getResources() != null) {
             int dw = ctx.getResources().getDisplayMetrics().widthPixels;
             if (dw > 0) return dw;

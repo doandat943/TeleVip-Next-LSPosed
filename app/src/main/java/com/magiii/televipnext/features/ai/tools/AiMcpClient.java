@@ -13,8 +13,8 @@ import com.magiii.televipnext.features.ai.core.AiRequest;
 import com.magiii.televipnext.features.ai.core.AiStreamListener;
 import com.magiii.televipnext.features.ai.core.AiToolConnector;
 import com.magiii.televipnext.features.ai.core.AiToolDefinition;
-import com.magiii.televipnext.settings.ui.AiPlatformSheet;
-import com.magiii.televipnext.settings.ui.AiResponseSheet;
+import com.magiii.televipnext.features.ai.ui.AiPlatformSheet;
+import com.magiii.televipnext.features.ai.ui.AiResponseSheet;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;

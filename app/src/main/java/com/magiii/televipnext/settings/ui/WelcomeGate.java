@@ -40,6 +40,7 @@ import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.virtuals.tgnet.TelegramChannelClient;
 
 import com.magiii.televipnext.utils.AndroidHelpers;
+import com.magiii.televipnext.uikit.UiDesign;
 /**
  * Full-screen first-run Welcome & notice screen inside TeleVip Next Settings.
  * Displays concise privacy, disclaimer, and quick-tip notices alongside an optional,

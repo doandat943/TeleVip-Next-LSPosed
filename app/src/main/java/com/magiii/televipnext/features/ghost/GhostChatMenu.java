@@ -20,15 +20,15 @@ import android.widget.TextView;
 
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
-import com.magiii.televipnext.base.BaseMethodHook;
+import com.magiii.televipnext.xposed.BaseMethodHook;
 import com.magiii.televipnext.hooks.HMethod;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.obfuscate.Obfuscate;
-import com.magiii.televipnext.settings.ui.UiChatPickerPage;
-import com.magiii.televipnext.settings.ui.UiDesign;
-import com.magiii.televipnext.settings.ui.UiDialog;
+import com.magiii.televipnext.uikit.UiChatPickerPage;
+import com.magiii.televipnext.uikit.UiDesign;
+import com.magiii.televipnext.uikit.UiDialog;
 import com.magiii.televipnext.utils.Utils;
 import com.magiii.televipnext.virtuals.actionbar.Theme;
 import com.magiii.televipnext.virtuals.ui.ChatActivity;
@@ -63,7 +63,7 @@ import com.magiii.televipnext.utils.AndroidHelpers;
 public final class GhostChatMenu {
 
     // Signed byte range (-128..-2) for R8 byte-narrowed ActionBarMenuItem$Item.id compatibility.
-    // Distinct from ChatHook (-117/-118), MessageFilterHooks (-119), ShowDeletedMessages (-120),
+    // Distinct from ChatNavigationHelper (-117/-118), MessageFilterHooks (-119), ShowDeletedMessages (-120),
     // and GhostQuickToggle (-121/-122).
     private static final int GHOST_CHAT_HEADER_ITEM_ID = -94311;
     private static final int TAG_CHAT_HEADER_BADGE = 0x54564742;

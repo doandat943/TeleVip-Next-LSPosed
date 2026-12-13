@@ -17,8 +17,8 @@ import android.media.ExifInterface;
 import android.net.Uri;
 import android.os.Build;
 
-import com.magiii.televipnext.application.ApplicationLoaderHook;
-import com.magiii.televipnext.base.BaseMethodHook;
+import com.magiii.televipnext.utils.HostApplicationContext;
+import com.magiii.televipnext.xposed.BaseMethodHook;
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.design.atmosphere.AtmosphereEngine;
@@ -1165,7 +1165,7 @@ public final class ChatWallpaperEngine {
             Context app = provided.getApplicationContext();
             return app != null ? app : provided;
         }
-        Context app = ApplicationLoaderHook.getApplicationContext();
+        Context app = HostApplicationContext.getApplicationContext();
         if (app != null) return app;
         return Utils.getCurrentActivity();
     }

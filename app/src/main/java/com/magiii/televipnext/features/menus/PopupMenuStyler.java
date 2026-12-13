@@ -11,7 +11,7 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
-import com.magiii.televipnext.base.BaseMethodHook;
+import com.magiii.televipnext.xposed.BaseMethodHook;
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.design.components.UiVectorIcons;
@@ -19,9 +19,9 @@ import com.magiii.televipnext.hooks.HMethod;
 import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.obfuscate.Obfuscate;
-import com.magiii.televipnext.settings.ui.UiSheetComponents;
+import com.magiii.televipnext.uikit.UiSheetComponents;
 import com.magiii.televipnext.utils.Utils;
-import com.magiii.televipnext.virtuals.SettingsIconResolver;
+import com.magiii.televipnext.virtuals.actionbar.TelegramDrawableResolver;
 import com.magiii.televipnext.virtuals.actionbar.ActionBarMenuItem;
 import com.magiii.televipnext.xposed.ReflectHelper;
 
@@ -422,7 +422,7 @@ public final class PopupMenuStyler {
                     subItemSetIconMethod.invoke(subItem, grid);
                 }
                 if (subItemSetRightIconMethod != null) {
-                    int rightRes = SettingsIconResolver.resolveDrawableId(
+                    int rightRes = TelegramDrawableResolver.resolveDrawableId(
                             "msg_arrowright", "arrow_more", "msg_settings");
                     if (rightRes != 0) {
                         subItemSetRightIconMethod.invoke(subItem, rightRes);

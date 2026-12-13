@@ -8,13 +8,12 @@ import android.util.SparseArray;
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.config.ConfigManager;
-import com.magiii.televipnext.settings.ui.VaultSheet;
+import com.magiii.televipnext.vault.ui.VaultSheet;
 import com.magiii.televipnext.vault.VaultDatabase;
-import com.magiii.televipnext.application.ApplicationLoaderHook;
-import com.magiii.televipnext.base.BaseMethodHook;
+import com.magiii.televipnext.utils.HostApplicationContext;
+import com.magiii.televipnext.xposed.BaseMethodHook;
 import com.magiii.televipnext.hooks.HMethod;
 import com.magiii.televipnext.logging.Logger;
-import com.magiii.televipnext.messages.MessageStorage;
 import com.magiii.televipnext.obfuscate.ArgsResolver;
 import com.magiii.televipnext.obfuscate.Obfuscate;
 import com.magiii.televipnext.utils.Utils;
@@ -38,6 +37,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 import com.magiii.televipnext.xposed.XposedCompat;
 import com.magiii.televipnext.xposed.ReflectHelper;
+import com.magiii.televipnext.utils.ModuleStorage;
 
 public class ShowDeletedMessages {
 
@@ -296,7 +296,7 @@ public class ShowDeletedMessages {
                     MessageTimeModifier.refreshVisibleDeletedMessages(account, -channelId, ids);
                 }
             }
-            MessageStorage.markMessagesDeleted(ms, -channelId, ids);
+            DeletedMessageStorage.markMessagesDeleted(ms, -channelId, ids);
             return true;
         }
 
@@ -365,7 +365,7 @@ public class ShowDeletedMessages {
                 if (!immediateRefreshIds.isEmpty()) {
                     MessageTimeModifier.refreshVisibleDeletedMessages(account, 0L, immediateRefreshIds);
                 }
-                MessageStorage.markMessagesDeleted(ms, 0, keepIds, privOn, grpOn);
+                DeletedMessageStorage.markMessagesDeleted(ms, 0, keepIds, privOn, grpOn);
             }
             if (passIds.isEmpty()) {
                 return true;
@@ -455,7 +455,7 @@ public class ShowDeletedMessages {
             try {
                 final int ttlDays = DeletedMessagesConfig.getTtlDays();
                 if (ttlDays > 0) {
-                    MessageStorage.getStorage().post(() -> {
+                    ModuleStorage.getStorage().post(() -> {
                         VaultDatabase db = VaultDatabase.getInstance();
                         if (db != null) db.pruneExpired(ttlDays);
                     });
@@ -508,13 +508,13 @@ public class ShowDeletedMessages {
                                         if (!cfg.ignoreBots && !cfg.ignoreOwnMessages) {
                                             markInMemoryChannelMessages(mc, channelId, intIds);
                                         }
-                                        MessageStorage.markMessagesDeleted(ms, -channelId, intIds);
+                                        DeletedMessageStorage.markMessagesDeleted(ms, -channelId, intIds);
                                     } else {
                                         if (!shouldKeepDialogByScope(mc, classifiedDialogId)) {
                                             return;
                                         }
                                         setBlockedStorageDeleteResult(param);
-                                        MessageStorage.markMessagesDeleted(ms, classifiedDialogId, intIds);
+                                        DeletedMessageStorage.markMessagesDeleted(ms, classifiedDialogId, intIds);
                                     }
                                     return;
                                 }
@@ -525,7 +525,7 @@ public class ShowDeletedMessages {
                                     return;
                                 }
                                 setBlockedStorageDeleteResult(param);
-                                MessageStorage.markMessagesDeleted(ms, 0L, intIds, privOn, grpOn);
+                                DeletedMessageStorage.markMessagesDeleted(ms, 0L, intIds, privOn, grpOn);
                             }
                         }
                 );
@@ -688,11 +688,11 @@ public class ShowDeletedMessages {
         long channelId = resolveChannelId(message.get_Message());
         long senderId = resolveSenderId(message.get_Message(), dialogId);
         String text = message.getMessage() != null ? message.getMessage() : "";
-        String media = MessageStorage.describeMessageMedia(message.get_Message());
+        String media = DeletedMessageStorage.describeMessageMedia(message.get_Message());
         long sentAtSec = message.getDate();
 
         Context ctx = Utils.getCurrentActivity();
-        if (ctx == null) ctx = ApplicationLoaderHook.getApplicationContext();
+        if (ctx == null) ctx = HostApplicationContext.getApplicationContext();
         if (ctx != null) {
             DeletedMessageDetailsSheet.show(
                     ctx, account, dialogId, channelId, message.getId(),
@@ -707,7 +707,7 @@ public class ShowDeletedMessages {
         if (message == null || message.get_Message() == null || message.getId() <= 0) return;
         long dialogId = resolveDialogId(messageObject, message.get_Message());
         long channelId = resolveChannelId(message.get_Message());
-        MessageStorage.deleteLocalMessage(
+        DeletedMessageStorage.deleteLocalMessage(
                 MessagesStorage.getInstance(account), dialogId, channelId, message.getId(), null);
     }
 
@@ -715,7 +715,7 @@ public class ShowDeletedMessages {
         if (chatFrag == null) return;
         long dialogId = extractChatActivityDialogId(chatFrag);
         int account = UserConfig.getSelectedAccount();
-        String title = dialogId != 0L ? MessageStorage.resolvePeerTitleForAccount(account, dialogId) : "";
+        String title = dialogId != 0L ? DeletedMessageStorage.resolvePeerTitleForAccount(account, dialogId) : "";
         Activity act = Utils.getCurrentActivity();
         if (act != null && !act.isFinishing()) {
             VaultSheet.showForChat(act, dialogId, title, chatFrag);
@@ -760,7 +760,7 @@ public class ShowDeletedMessages {
                     return;
                 }
                 param.setResult(null);
-                MessageStorage.markDialogMessagesDeletedUpTo(mc.getMessagesStorage(), dialogId, maxId);
+                DeletedMessageStorage.markDialogMessagesDeletedUpTo(mc.getMessagesStorage(), dialogId, maxId);
             }
         });
     }
@@ -828,7 +828,7 @@ public class ShowDeletedMessages {
                 if (!shouldKeepChannelUpdate(mc, channelId)) return;
 
                 param.setResult(returnsVoid ? null : new ArrayList<>());
-                MessageStorage.markDialogMessagesDeletedUpTo(ms, -channelId, maxId);
+                DeletedMessageStorage.markDialogMessagesDeletedUpTo(ms, -channelId, maxId);
             }
         });
     }

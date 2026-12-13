@@ -5,7 +5,7 @@ import android.graphics.Bitmap;
 import android.media.MediaMetadataRetriever;
 import android.net.Uri;
 
-import com.magiii.televipnext.application.ApplicationLoaderHook;
+import com.magiii.televipnext.utils.HostApplicationContext;
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.reflect.MappedReflect;
@@ -1484,7 +1484,7 @@ final class ForwardAsCopySender {
      */
     static File ensureVideoThumbnail(File videoFile) {
         if (videoFile == null || !videoFile.isFile()) return null;
-        Context appCtx = ApplicationLoaderHook.getApplicationContext();
+        Context appCtx = HostApplicationContext.getApplicationContext();
         File dir = appCtx != null && appCtx.getCacheDir() != null
                 ? appCtx.getCacheDir()
                 : videoFile.getParentFile();

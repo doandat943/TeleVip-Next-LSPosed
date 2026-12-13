@@ -9,7 +9,7 @@ import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.clients.ClientManager;
 import com.magiii.televipnext.utils.AndroidHelpers;
 import com.magiii.televipnext.utils.MainThread;
-import com.magiii.televipnext.base.BaseMethodHook;
+import com.magiii.televipnext.xposed.BaseMethodHook;
 import com.magiii.televipnext.features.menus.MainMenuHubHooks;
 import com.magiii.televipnext.hooks.HMethod;
 import com.magiii.televipnext.logging.Logger;

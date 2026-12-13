@@ -3,7 +3,7 @@ package com.magiii.televipnext.features.ui;
 import android.util.SparseArray;
 import android.util.SparseIntArray;
 
-import com.magiii.televipnext.base.BaseMethodHook;
+import com.magiii.televipnext.xposed.BaseMethodHook;
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.design.custom.CustomThemeSpec;

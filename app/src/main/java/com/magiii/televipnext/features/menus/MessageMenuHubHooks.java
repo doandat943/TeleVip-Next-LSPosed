@@ -6,7 +6,7 @@ import android.text.Spanned;
 import android.text.TextUtils;
 import android.text.style.ForegroundColorSpan;
 
-import com.magiii.televipnext.base.BaseMethodHook;
+import com.magiii.televipnext.xposed.BaseMethodHook;
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.reflect.MappedReflect;
@@ -28,7 +28,7 @@ import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.obfuscate.Obfuscate;
 import com.magiii.televipnext.design.components.UiVectorIcons;
 import com.magiii.televipnext.utils.Utils;
-import com.magiii.televipnext.virtuals.SettingsIconResolver;
+import com.magiii.televipnext.virtuals.actionbar.TelegramDrawableResolver;
 import com.magiii.televipnext.virtuals.messenger.MessageObject;
 import com.magiii.televipnext.virtuals.ui.ChatActivity;
 import com.magiii.televipnext.xposed.ReflectHelper;
@@ -550,7 +550,7 @@ public final class MessageMenuHubHooks {
                             items.add(hubLabel);
                             options.add(OPTION_MESSAGE_MENU_HUB);
                             if (icons != null && icons.size() == items.size() - 1) {
-                                int hubIcon = SettingsIconResolver.resolveDrawableId(
+                                int hubIcon = TelegramDrawableResolver.resolveDrawableId(
                                         "msg_list", "msg_settings", "msg_info");
                                 if (hubIcon == 0) hubIcon = fallbackIconFromList(icons);
                                 icons.add(hubIcon);
@@ -738,7 +738,7 @@ public final class MessageMenuHubHooks {
         options.add(action.optionId);
         if (icons != null && icons.size() == items.size() - 1) {
             int iconRes = action.iconNames != null
-                    ? SettingsIconResolver.resolveDrawableId(action.iconNames)
+                    ? TelegramDrawableResolver.resolveDrawableId(action.iconNames)
                     : 0;
             if (iconRes == 0) {
                 iconRes = fallbackIconFromList(icons);
@@ -784,6 +784,6 @@ public final class MessageMenuHubHooks {
                 if (v != null && v != 0) return v;
             }
         }
-        return SettingsIconResolver.getIconSettings();
+        return TelegramDrawableResolver.getIconSettings();
     }
 }

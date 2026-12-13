@@ -3,7 +3,7 @@ package com.magiii.televipnext.core.config;
 import android.content.Context;
 
 import com.magiii.televipnext.BuildConfig;
-import com.magiii.televipnext.application.ApplicationLoaderHook;
+import com.magiii.televipnext.utils.HostApplicationContext;
 import com.magiii.televipnext.design.custom.DesignConfig;
 import com.magiii.televipnext.features.ai.actions.AiActionRegistry;
 import com.magiii.televipnext.features.ai.core.AiConfig;
@@ -95,7 +95,7 @@ public final class SettingsBackupManager {
         safeRun(() -> {
             Context ctx = Utils.getCurrentActivity();
             if (ctx == null) {
-                ctx = ApplicationLoaderHook.peekApplicationContext();
+                ctx = HostApplicationContext.peekApplicationContext();
             }
             if (ctx != null) {
                 CustomFontConfig.clearAll(ctx);

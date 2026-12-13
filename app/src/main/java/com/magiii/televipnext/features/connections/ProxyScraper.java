@@ -8,13 +8,13 @@ import android.widget.TextView;
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.config.ConfigManager;
-import com.magiii.televipnext.application.ApplicationLoaderHook;
-import com.magiii.televipnext.base.BaseMethodHook;
+import com.magiii.televipnext.utils.HostApplicationContext;
+import com.magiii.televipnext.xposed.BaseMethodHook;
 import com.magiii.televipnext.hooks.HMethod;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.logging.Logger;
-import com.magiii.televipnext.settings.ui.ProxyScraperSheet;
+import com.magiii.televipnext.settings.sheets.ProxyScraperSheet;
 import com.magiii.televipnext.utils.Utils;
 import com.magiii.televipnext.virtuals.actionbar.Theme;
 import com.magiii.televipnext.virtuals.tgnet.RequestDelegate;
@@ -1421,7 +1421,7 @@ public final class ProxyScraper {
             }
         }
         Context act = Utils.getCurrentActivity();
-        return act != null ? act : ApplicationLoaderHook.getApplicationContext();
+        return act != null ? act : HostApplicationContext.getApplicationContext();
     }
 
     private static ActivityState getOrCreateState(Object activity) {

@@ -1,6 +1,5 @@
 package com.magiii.televipnext.features.messages;
 
-import com.magiii.televipnext.messages.MessageStorage;
 import com.magiii.televipnext.obfuscate.ObfuscationManager;
 import com.magiii.televipnext.obfuscate.struct.ClientObfuscationData;
 import com.magiii.televipnext.vault.VaultBackupCodec;
@@ -399,64 +398,64 @@ public class ShowDeletedMessagesTest {
 
             ObfMsg msg = new ObfMsg();
             msg.i = new ObfEmptyMedia();
-            assertEquals("", MessageStorage.describeMessageMedia(msg));
+            assertEquals("", DeletedMessageStorage.describeMessageMedia(msg));
 
             msg.i = new ObfPollMedia();
-            assertEquals("[Poll]", MessageStorage.describeMessageMedia(msg));
+            assertEquals("[Poll]", DeletedMessageStorage.describeMessageMedia(msg));
 
             msg.i = new ObfDiceMedia();
-            assertEquals("[Dice]", MessageStorage.describeMessageMedia(msg));
+            assertEquals("[Dice]", DeletedMessageStorage.describeMessageMedia(msg));
 
             ObfMedia photo = new ObfMedia();
             photo.e = new Object();
             msg.i = photo;
-            assertEquals("[Photo]", MessageStorage.describeMessageMedia(msg));
+            assertEquals("[Photo]", DeletedMessageStorage.describeMessageMedia(msg));
 
             ObfMedia geo = new ObfMedia();
             geo.f = new Object();
             msg.i = geo;
-            assertEquals("[Location]", MessageStorage.describeMessageMedia(msg));
+            assertEquals("[Location]", DeletedMessageStorage.describeMessageMedia(msg));
 
             ObfMedia contact = new ObfMedia();
             contact.x = "+15550001234";
             msg.i = contact;
-            assertEquals("[Contact]", MessageStorage.describeMessageMedia(msg));
+            assertEquals("[Contact]", DeletedMessageStorage.describeMessageMedia(msg));
 
             ObfMedia link = new ObfMedia();
             link.C = new Object();
             msg.i = link;
-            assertEquals("[Link]", MessageStorage.describeMessageMedia(msg));
+            assertEquals("[Link]", DeletedMessageStorage.describeMessageMedia(msg));
 
             ObfMedia story = new ObfMedia();
             story.L = new Object();
             msg.i = story;
-            assertEquals("[Story]", MessageStorage.describeMessageMedia(msg));
+            assertEquals("[Story]", DeletedMessageStorage.describeMessageMedia(msg));
 
             ObfMedia voice = new ObfMedia();
             voice.r = new ObfDoc();
             voice.U = true;
             msg.i = voice;
-            assertEquals("[Voice]", MessageStorage.describeMessageMedia(msg));
+            assertEquals("[Voice]", DeletedMessageStorage.describeMessageMedia(msg));
 
             ObfMedia round = new ObfMedia();
             round.r = new ObfDoc();
             round.T = true;
             msg.i = round;
-            assertEquals("[Video Note]", MessageStorage.describeMessageMedia(msg));
+            assertEquals("[Video Note]", DeletedMessageStorage.describeMessageMedia(msg));
 
             ObfDoc stickerDoc = new ObfDoc();
             stickerDoc.h = "application/x-tgsticker";
             ObfMedia sticker = new ObfMedia();
             sticker.r = stickerDoc;
             msg.i = sticker;
-            assertEquals("[Sticker]", MessageStorage.describeMessageMedia(msg));
+            assertEquals("[Sticker]", DeletedMessageStorage.describeMessageMedia(msg));
 
             ObfDoc gifDoc = new ObfDoc();
             gifDoc.h = "image/gif";
             ObfMedia gif = new ObfMedia();
             gif.r = gifDoc;
             msg.i = gif;
-            assertEquals("[GIF]", MessageStorage.describeMessageMedia(msg));
+            assertEquals("[GIF]", DeletedMessageStorage.describeMessageMedia(msg));
         } finally {
             curField.set(null, prev);
         }

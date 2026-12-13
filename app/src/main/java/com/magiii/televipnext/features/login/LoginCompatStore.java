@@ -3,7 +3,7 @@ package com.magiii.televipnext.features.login;
 import android.content.Context;
 import android.content.SharedPreferences;
 
-import com.magiii.televipnext.application.ApplicationLoaderHook;
+import com.magiii.televipnext.utils.HostApplicationContext;
 import com.magiii.televipnext.core.config.ConfigPreferences;
 import com.magiii.televipnext.utils.Utils;
 
@@ -53,13 +53,13 @@ public final class LoginCompatStore {
     private static SharedPreferences resolvePrefs(Context ctx) {
         Context target = ctx;
         if (target == null) {
-            target = ApplicationLoaderHook.peekApplicationContext();
+            target = HostApplicationContext.peekApplicationContext();
         }
         if (target == null) {
             target = Utils.getCurrentActivity();
         }
         if (target == null) {
-            target = ApplicationLoaderHook.getApplicationContext();
+            target = HostApplicationContext.getApplicationContext();
         }
         if (target == null) return null;
         try {

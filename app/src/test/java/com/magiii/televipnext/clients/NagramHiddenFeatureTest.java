@@ -1,6 +1,6 @@
 package com.magiii.televipnext.clients;
 
-import com.magiii.televipnext.base.BaseMethodHook;
+import com.magiii.televipnext.xposed.BaseMethodHook;
 import com.magiii.televipnext.xposed.XposedCompat;
 
 import org.junit.After;

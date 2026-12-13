@@ -6,8 +6,8 @@ import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.config.ConfigManager;
 import com.magiii.televipnext.core.config.ConfigPreferences;
-import com.magiii.televipnext.application.ApplicationLoaderHook;
-import com.magiii.televipnext.base.BaseMethodHook;
+import com.magiii.televipnext.utils.HostApplicationContext;
+import com.magiii.televipnext.xposed.BaseMethodHook;
 import com.magiii.televipnext.hooks.HMethod;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.logging.Logger;
@@ -55,7 +55,7 @@ public class DisableAppLogging {
 
     public static void init() {
         try {
-            Context ctx = ApplicationLoaderHook.getApplicationContext();
+            Context ctx = HostApplicationContext.getApplicationContext();
             if (!isDisableLoggingEnabled(ctx)) {
                 return;
             }
@@ -68,7 +68,7 @@ public class DisableAppLogging {
     private static void installAndApply(
             Context appContext, boolean applyLoadedClassesNow, boolean fromEarlyInit) {
         clearSystemConfigPref(appContext);
-        if (applyLoadedClassesNow || ApplicationLoaderHook.getApplicationContext() != null) {
+        if (applyLoadedClassesNow || HostApplicationContext.getApplicationContext() != null) {
             applyBuildVarsDisabled();
             closeActiveFileLogWriters();
         }
@@ -103,7 +103,7 @@ public class DisableAppLogging {
     private static Context resolveContext(Context appContext) {
         if (appContext != null) return appContext;
         if (cachedAppContext != null) return cachedAppContext;
-        return ApplicationLoaderHook.getApplicationContext();
+        return HostApplicationContext.getApplicationContext();
     }
 
     private static boolean isDisableLoggingEnabled(Context appContext) {

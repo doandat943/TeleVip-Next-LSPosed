@@ -2,7 +2,7 @@ package com.magiii.televipnext.vault;
 
 import android.content.Context;
 
-import com.magiii.televipnext.application.ApplicationLoaderHook;
+import com.magiii.televipnext.utils.HostApplicationContext;
 import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.utils.Utils;
 
@@ -74,14 +74,14 @@ public final class VaultPaths {
     }
 
     static Context resolveContextSafe() {
-        Context ctx = ApplicationLoaderHook.peekApplicationContext();
+        Context ctx = HostApplicationContext.peekApplicationContext();
         if (ctx != null) return ctx;
         try {
             ctx = Utils.getCurrentActivity();
             if (ctx != null) return ctx.getApplicationContext();
         } catch (Throwable ignored) {}
         try {
-            return ApplicationLoaderHook.getApplicationContext();
+            return HostApplicationContext.getApplicationContext();
         } catch (Throwable ignored) {
             return null;
         }

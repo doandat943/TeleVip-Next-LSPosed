@@ -24,10 +24,10 @@ import com.magiii.televipnext.design.tokens.ContrastGuard;
 import com.magiii.televipnext.features.messages.MessageMenuConfig;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
-import com.magiii.televipnext.settings.ui.UiBottomSheet;
-import com.magiii.televipnext.settings.ui.UiDesign;
-import com.magiii.televipnext.settings.ui.UiSheetComponents;
-import com.magiii.televipnext.virtuals.SettingsIconResolver;
+import com.magiii.televipnext.uikit.UiBottomSheet;
+import com.magiii.televipnext.uikit.UiDesign;
+import com.magiii.televipnext.uikit.UiSheetComponents;
+import com.magiii.televipnext.virtuals.actionbar.TelegramDrawableResolver;
 import com.magiii.televipnext.virtuals.messenger.LocaleController;
 
 import java.util.List;
@@ -933,7 +933,7 @@ final class MenuHubSheetUi {
             Activity activity, HubActionItem item, int tintColor) {
         int resId = item.directIconRes;
         if (resId == 0 && item.iconNames != null && item.iconNames.length > 0) {
-            resId = SettingsIconResolver.resolveDrawableId(activity, item.iconNames);
+            resId = TelegramDrawableResolver.resolveDrawableId(activity, item.iconNames);
         }
         if (resId != 0 && activity != null) {
             try {

@@ -12,11 +12,10 @@ import android.util.SparseArray;
 
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
-import com.magiii.televipnext.base.BaseMethodHook;
+import com.magiii.televipnext.xposed.BaseMethodHook;
 import com.magiii.televipnext.features.ghost.GhostChatMenu;
 import com.magiii.televipnext.hooks.HMethod;
 import com.magiii.televipnext.logging.Logger;
-import com.magiii.televipnext.messages.MessageStorage;
 import com.magiii.televipnext.obfuscate.Obfuscate;
 import com.magiii.televipnext.utils.Utils;
 import com.magiii.televipnext.virtuals.messenger.LocalDialogCatalog;
@@ -35,6 +34,7 @@ import java.util.List;
 import java.util.Map;
 
 import com.magiii.televipnext.utils.MainThread;
+import com.magiii.televipnext.utils.ModuleStorage;
 /**
  * Dual-mode storage hooks across all 21 Telegram clients:
  * <ol>
@@ -148,7 +148,7 @@ public final class StoragePathHooks {
     }
 
     public static void applyLiveMediaPathsRefresh(Context ctx) {
-        MessageStorage.getStorage().post(() -> {
+        ModuleStorage.getStorage().post(() -> {
             try {
                 Class<?> ilCls = ClassLoad.getClass(ClassNames.IMAGE_LOADER, Utils.classLoader, false);
                 Class<?> flCls = ClassLoad.getClass(ClassNames.FILE_LOADER, Utils.classLoader, false);
@@ -544,6 +544,6 @@ public final class StoragePathHooks {
     private static Context resolveAppContext() {
         Context act = Utils.getCurrentActivity();
         if (act != null) return act.getApplicationContext();
-        return com.magiii.televipnext.application.ApplicationLoaderHook.getApplicationContext();
+        return com.magiii.televipnext.utils.HostApplicationContext.getApplicationContext();
     }
 }

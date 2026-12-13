@@ -32,12 +32,12 @@ import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.obfuscate.Obfuscate;
-import com.magiii.televipnext.settings.ui.AiResponseSheet;
-import com.magiii.televipnext.settings.ui.FilterKeywordChips.WrapChipGroup;
-import com.magiii.televipnext.settings.ui.UiBottomSheet;
-import com.magiii.televipnext.settings.ui.UiDesign;
-import com.magiii.televipnext.settings.ui.UiDialog;
-import com.magiii.televipnext.settings.ui.UiSheetComponents;
+import com.magiii.televipnext.features.ai.ui.AiResponseSheet;
+import com.magiii.televipnext.uikit.UiWrapFlowLayout;
+import com.magiii.televipnext.uikit.UiBottomSheet;
+import com.magiii.televipnext.uikit.UiDesign;
+import com.magiii.televipnext.uikit.UiDialog;
+import com.magiii.televipnext.uikit.UiSheetComponents;
 import com.magiii.televipnext.utils.Utils;
 import com.magiii.televipnext.virtuals.actionbar.Theme;
 import com.magiii.televipnext.virtuals.messenger.MessageObject;
@@ -242,7 +242,7 @@ public final class AiMessageMenuHooks {
         final long msgSenderId = extractRawMessageSenderId(rawMsgObj, dialogId);
         if (recentContextProvider != null && dialogId != 0L) {
             previewCard.addView(UiSheetComponents.createDivider(activity, p));
-            WrapChipGroup ctxChips = new WrapChipGroup(activity, 6f, 6f, rtl);
+            UiWrapFlowLayout ctxChips = new UiWrapFlowLayout(activity, 6f, 6f, rtl);
             final Runnable[] syncCtxUi = new Runnable[1];
             View ctxToggleRow = UiSheetComponents.addToggleRow(activity, p, null, rtl, previewCard,
                     Translator.get(Keys.AiIncludeRecentContext),

@@ -3,8 +3,8 @@ package com.magiii.televipnext.features.chats;
 import android.content.Context;
 import android.widget.Toast;
 
-import com.magiii.televipnext.application.ApplicationLoaderHook;
-import com.magiii.televipnext.base.BaseMethodHook;
+import com.magiii.televipnext.utils.HostApplicationContext;
+import com.magiii.televipnext.xposed.BaseMethodHook;
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.reflect.MappedReflect;
@@ -45,7 +45,7 @@ public final class NotificationGuardHooks {
         MainThread.post(() -> {
             try {
                 Context ctx = Utils.getCurrentActivity();
-                if (ctx == null) ctx = ApplicationLoaderHook.getApplicationContext();
+                if (ctx == null) ctx = HostApplicationContext.getApplicationContext();
                 if (ctx != null) {
                     Toast.makeText(ctx,
                             Translator.get(nowOn
@@ -179,7 +179,7 @@ public final class NotificationGuardHooks {
             } catch (Throwable ignored) {}
         }
         try {
-            Context ctx = ApplicationLoaderHook.getApplicationContext();
+            Context ctx = HostApplicationContext.getApplicationContext();
             if (ctx != null) {
                 int acc = rawMc != null
                         ? MappedReflect.getInt(rawMc, "BaseController", "currentAccount", UserConfig.getSelectedAccount())

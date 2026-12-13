@@ -26,14 +26,13 @@ import com.magiii.televipnext.features.storage.StoragePathConfig;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.logging.Logger;
-import com.magiii.televipnext.messages.MessageStorage;
-import com.magiii.televipnext.settings.ui.AiResponseSheet;
-import com.magiii.televipnext.settings.ui.UiBottomSheet;
-import com.magiii.televipnext.settings.ui.UiDesign;
-import com.magiii.televipnext.settings.ui.UiDialog;
+import com.magiii.televipnext.features.ai.ui.AiResponseSheet;
+import com.magiii.televipnext.uikit.UiBottomSheet;
+import com.magiii.televipnext.uikit.UiDesign;
+import com.magiii.televipnext.uikit.UiDialog;
 import com.magiii.televipnext.utils.AndroidHelpers;
 import com.magiii.televipnext.utils.MainThread;
-import com.magiii.televipnext.settings.ui.UiSheetComponents;
+import com.magiii.televipnext.uikit.UiSheetComponents;
 import com.magiii.televipnext.utils.Utils;
 import com.magiii.televipnext.vault.VaultDatabase;
 import com.magiii.televipnext.vault.VaultMediaStore;
@@ -46,6 +45,7 @@ import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
 import java.util.concurrent.atomic.AtomicBoolean;
+import com.magiii.televipnext.utils.ModuleStorage;
 /**
  * In-chat modal bottom sheet displaying complete deletion metadata (chat, sender, ID, sent time,
  * exact deletion time, elapsed delta, media tag, inline saved image/audio preview, and full archived
@@ -70,7 +70,7 @@ public final class DeletedMessageDetailsSheet {
         final Activity activity = ctx instanceof Activity ? (Activity) ctx : Utils.getCurrentActivity();
         if (activity == null || activity.isFinishing()) return;
 
-        MessageStorage.getStorage().post(() -> {
+        ModuleStorage.getStorage().post(() -> {
             VaultModels.DeletedEntry dbEntry = null;
             try {
                 VaultDatabase db = VaultDatabase.getInstance();
@@ -121,10 +121,10 @@ public final class DeletedMessageDetailsSheet {
         long effSenderId = (dbEntry != null && dbEntry.senderId != 0L) ? dbEntry.senderId : fallbackSenderId;
         String dialogTitle = (dbEntry != null && !dbEntry.dialogTitle.isEmpty())
                 ? dbEntry.dialogTitle
-                : MessageStorage.resolvePeerTitleForAccount(account, effDialogId);
+                : DeletedMessageStorage.resolvePeerTitleForAccount(account, effDialogId);
         String senderName = (dbEntry != null && !dbEntry.senderName.isEmpty())
                 ? dbEntry.senderName
-                : MessageStorage.resolvePeerTitleForAccount(account, effSenderId);
+                : DeletedMessageStorage.resolvePeerTitleForAccount(account, effSenderId);
         String text = (dbEntry != null && !dbEntry.messageText.isEmpty())
                 ? dbEntry.messageText
                 : (fallbackText != null ? fallbackText.trim() : "");
@@ -306,7 +306,7 @@ public final class DeletedMessageDetailsSheet {
                         .setTitle(Translator.get(Keys.DeleteLocally))
                         .setMessage(confirmMsg)
                         .setPositiveButton(Translator.get(Keys.DeleteLocally), () -> {
-                            MessageStorage.deleteLocalMessage(
+                            DeletedMessageStorage.deleteLocalMessage(
                                     MessagesStorage.getInstance(entry.account),
                                     entry.dialogId,
                                     channelId,
@@ -454,7 +454,7 @@ public final class DeletedMessageDetailsSheet {
             imgLp.bottomMargin = UiSheetComponents.dp(activity, 10);
             card.addView(iv, imgLp);
 
-            MessageStorage.getStorage().post(() -> {
+            ModuleStorage.getStorage().post(() -> {
                 final Bitmap bmp = VaultMediaStore.decodeSampledBitmap(mediaPath, MAX_PREVIEW_DIM_PX);
                 if (bmp == null) return;
                 MainThread.post(() -> {
@@ -674,7 +674,7 @@ public final class DeletedMessageDetailsSheet {
             if (!exportInFlight.compareAndSet(false, true)) return;
             openBtn.setEnabled(false);
             openBtn.setAlpha(0.55f);
-            MessageStorage.getStorage().post(() -> {
+            ModuleStorage.getStorage().post(() -> {
                 String relPath = SmartSavePathBuilder.buildVaultExportRelativePath(StoragePathConfig.load());
                 final VaultMediaStore.ExportResult res = VaultMediaStore.exportToDownloads(activity, mediaFile, relPath);
                 MainThread.post(() -> {

@@ -14,8 +14,8 @@ import android.widget.Toast;
 
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
-import com.magiii.televipnext.application.ApplicationLoaderHook;
-import com.magiii.televipnext.base.BaseMethodHook;
+import com.magiii.televipnext.utils.HostApplicationContext;
+import com.magiii.televipnext.xposed.BaseMethodHook;
 import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.features.ghost.GhostPeerResolver;
 import com.magiii.televipnext.features.menus.PopupMenuStyler;
@@ -26,10 +26,10 @@ import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.obfuscate.MappingKeys;
 import com.magiii.televipnext.obfuscate.Obfuscate;
-import com.magiii.televipnext.settings.ui.HiddenChatsSheet;
+import com.magiii.televipnext.settings.sheets.HiddenChatsSheet;
 import com.magiii.televipnext.utils.Utils;
 import com.magiii.televipnext.virtuals.actionbar.ActionBarMenuItem;
-import com.magiii.televipnext.virtuals.SettingsIconResolver;
+import com.magiii.televipnext.virtuals.actionbar.TelegramDrawableResolver;
 import com.magiii.televipnext.virtuals.messenger.MessageObject;
 import com.magiii.televipnext.virtuals.messenger.MessagesStorage;
 import com.magiii.televipnext.virtuals.messenger.UserConfig;
@@ -115,7 +115,7 @@ public final class HiddenChatsHooks {
     }
 
     public static void cancelMaskedNotifications(Context ctx) {
-        Context c = ctx != null ? ctx : ApplicationLoaderHook.getApplicationContext();
+        Context c = ctx != null ? ctx : HostApplicationContext.getApplicationContext();
         if (c == null) return;
         try {
             NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
@@ -488,7 +488,7 @@ public final class HiddenChatsHooks {
     }
 
     private static void postMaskedNotification() {
-        Context ctx = ApplicationLoaderHook.getApplicationContext();
+        Context ctx = HostApplicationContext.getApplicationContext();
         if (ctx == null) return;
         try {
             NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
@@ -662,7 +662,7 @@ public final class HiddenChatsHooks {
             if (overflowItem == null) return;
 
             amGroup.setTag(TAG_ACTION_MODE_HIDE_INJECTED, Boolean.TRUE);
-            int icon = SettingsIconResolver.resolveDrawableId("msg_secret", "msg_archive", "msg_info");
+            int icon = TelegramDrawableResolver.resolveDrawableId("msg_secret", "msg_archive", "msg_info");
             new ActionBarMenuItem(overflowItem).addSubItem(
                     ID_DIALOGS_HIDE_CHAT, icon, Translator.get(Keys.HiddenChatsHideAction));
             PopupMenuStyler.registerActionBarMenu(

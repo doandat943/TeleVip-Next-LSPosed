@@ -24,14 +24,14 @@ import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.settings.SettingsManager;
 import com.magiii.televipnext.settings.controller.SettingsController;
-import com.magiii.televipnext.settings.ui.MessageBookmarksSheet;
-import com.magiii.televipnext.settings.ui.ProxyScraperSheet;
-import com.magiii.televipnext.settings.ui.UiBottomSheet;
-import com.magiii.televipnext.settings.ui.UiDesign;
-import com.magiii.televipnext.settings.ui.UiSheetComponents;
-import com.magiii.televipnext.settings.ui.VaultSheet;
+import com.magiii.televipnext.features.messages.MessageBookmarksSheet;
+import com.magiii.televipnext.settings.sheets.ProxyScraperSheet;
+import com.magiii.televipnext.uikit.UiBottomSheet;
+import com.magiii.televipnext.uikit.UiDesign;
+import com.magiii.televipnext.uikit.UiSheetComponents;
+import com.magiii.televipnext.vault.ui.VaultSheet;
 import com.magiii.televipnext.utils.Utils;
-import com.magiii.televipnext.virtuals.SettingsIconResolver;
+import com.magiii.televipnext.virtuals.actionbar.TelegramDrawableResolver;
 import com.magiii.televipnext.virtuals.actionbar.Theme;
 import com.magiii.televipnext.virtuals.messenger.UserConfig;
 import com.magiii.televipnext.xposed.ReflectHelper;
@@ -544,7 +544,7 @@ public final class MainMenuHubHooks {
     }
 
     private static int resolveActionIcon(String[] names) {
-        int res = names != null ? SettingsIconResolver.resolveDrawableId(names) : 0;
-        return res != 0 ? res : SettingsIconResolver.getIconSettings();
+        int res = names != null ? TelegramDrawableResolver.resolveDrawableId(names) : 0;
+        return res != 0 ? res : TelegramDrawableResolver.getIconSettings();
     }
 }

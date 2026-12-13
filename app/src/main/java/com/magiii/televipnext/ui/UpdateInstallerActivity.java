@@ -30,7 +30,7 @@ import androidx.core.content.FileProvider;
 
 import com.magiii.televipnext.BuildConfig;
 import com.magiii.televipnext.design.material.SurfaceMaterial;
-import com.magiii.televipnext.settings.ui.UiDesign;
+import com.magiii.televipnext.uikit.UiDesign;
 import com.magiii.televipnext.updater.UpdateVersion;
 
 import java.io.File;

@@ -25,7 +25,6 @@ import com.magiii.televipnext.features.hiddenchats.HiddenChatsSession;
 import com.magiii.televipnext.features.ui.LiquidGlass;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
-import com.magiii.televipnext.messages.MessageStorage;
 import com.magiii.televipnext.ui.RestartTrampolineActivity;
 import com.magiii.televipnext.utils.Utils;
 import com.magiii.televipnext.vault.VaultDatabase;
@@ -36,6 +35,11 @@ import java.util.Locale;
 
 import com.magiii.televipnext.utils.AndroidHelpers;
 import com.magiii.televipnext.utils.MainThread;
+import com.magiii.televipnext.utils.ModuleStorage;
+import com.magiii.televipnext.features.ai.ui.AiPlatformSheet;
+import com.magiii.televipnext.settings.sheets.LiquidGlassSheet;
+import com.magiii.televipnext.uikit.UiDesign;
+import com.magiii.televipnext.vault.ui.VaultSheet;
 /**
  * Package-internal builders for top-level entry cards and safe-mode banners
  * rendered by {@link SettingsActivity}.
@@ -239,7 +243,7 @@ final class SettingsEntryCardBuilder {
 
         final Runnable refreshSummary = () -> {
             final int account = UserConfig.getSelectedAccount();
-            MessageStorage.getStorage().post(() -> {
+            ModuleStorage.getStorage().post(() -> {
                 VaultDatabase db = VaultDatabase.getInstance();
                 if (db == null) return;
                 final VaultModels.VaultStats st = db.getStats(account, HiddenChatsSession.getConcealedDialogs(account));

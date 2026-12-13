@@ -49,6 +49,9 @@ import java.util.Set;
 
 import com.magiii.televipnext.utils.AndroidHelpers;
 import com.magiii.televipnext.utils.MainThread;
+import com.magiii.televipnext.settings.about.CreditsSheet;
+import com.magiii.televipnext.settings.sheets.SettingsBackupSheet;
+import com.magiii.televipnext.uikit.UiDesign;
 public class SettingsActivity {
 
     private static final int TAB_PRIVACY = 0;

@@ -3,7 +3,7 @@ package com.magiii.televipnext.core.config;
 import android.app.Activity;
 import android.content.SharedPreferences;
 
-import com.magiii.televipnext.application.ApplicationLoaderHook;
+import com.magiii.televipnext.utils.HostApplicationContext;
 import com.magiii.televipnext.logging.Logger;
 
 import java.util.Collections;
@@ -19,7 +19,7 @@ public class ConfigPreferences {
     private static volatile SharedPreferences sharedPreferences;
 
     public static void init() {
-        sharedPreferences = ApplicationLoaderHook.getApplicationContext().getSharedPreferences(PREFS_NAME, Activity.MODE_PRIVATE);
+        sharedPreferences = HostApplicationContext.getApplicationContext().getSharedPreferences(PREFS_NAME, Activity.MODE_PRIVATE);
     }
 
     public static boolean isInitialized() {
