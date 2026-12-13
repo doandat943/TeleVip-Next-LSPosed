@@ -7,6 +7,8 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.os.Bundle;
+import android.os.Looper;
+import android.os.SystemClock;
 import android.view.WindowManager;
 
 import com.magiii.televipnext.core.logging.Logger;
@@ -21,6 +23,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.WeakHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 import com.magiii.televipnext.core.utils.MainThread;
 /**
@@ -29,17 +32,26 @@ import com.magiii.televipnext.core.utils.MainThread;
  */
 public final class HiddenChatsSession {
 
+    private enum SessionState {
+        LOCKED,
+        UNLOCKED_REAL,
+        UNLOCKED_DECOY
+    }
+
     private static final Object LOCK = new Object();
     private static volatile boolean lifecycleRegistered = false;
 
-    private static volatile boolean unlocked = false;
-    private static volatile boolean decoySession = false;
+    private static final AtomicReference<SessionState> SESSION_STATE =
+            new AtomicReference<>(SessionState.LOCKED);
     private static volatile long backgroundSinceMs = 0L;
     private static volatile long suppressBackgroundLockUntilMs = 0L;
+    private static volatile Long testMonotonicNowMs = null;
 
     private static final AtomicInteger STARTED_ACTIVITIES = new AtomicInteger(0);
     private static final AtomicInteger PROTECTED_DIALOGS = new AtomicInteger(0);
     private static final Map<Object, Boolean> OPEN_HIDDEN_CHATS =
+            Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Map<Object, Runnable> PROTECTED_SHEETS =
             Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<Activity, Boolean> SECURED_ACTIVITIES =
             Collections.synchronizedMap(new WeakHashMap<>());
@@ -106,11 +118,11 @@ public final class HiddenChatsSession {
     }
 
     public static boolean isUnlocked() {
-        return unlocked;
+        return SESSION_STATE.get() != SessionState.LOCKED;
     }
 
     public static boolean isDecoySession() {
-        return unlocked && decoySession;
+        return SESSION_STATE.get() == SessionState.UNLOCKED_DECOY;
     }
 
     /**
@@ -118,7 +130,7 @@ public final class HiddenChatsSession {
      * (never when locked or inside a Decoy PIN session).
      */
     public static boolean isRealUnlocked() {
-        return unlocked && !decoySession;
+        return SESSION_STATE.get() == SessionState.UNLOCKED_REAL;
     }
 
     /**
@@ -155,14 +167,15 @@ public final class HiddenChatsSession {
     }
 
     public static void markUnlocked(boolean decoy) {
-        unlocked = true;
-        decoySession = decoy;
+        SESSION_STATE.set(decoy ? SessionState.UNLOCKED_DECOY : SessionState.UNLOCKED_REAL);
         backgroundSinceMs = 0L;
-        MainThread.removeCallbacks(DELAYED_LOCK_TASK);
+        removeDelayedLockCallbacks();
     }
 
     public static boolean hasActiveProtectedUi() {
-        return !OPEN_HIDDEN_CHATS.isEmpty() || PROTECTED_DIALOGS.get() > 0;
+        return !OPEN_HIDDEN_CHATS.isEmpty()
+                || PROTECTED_DIALOGS.get() > 0
+                || !PROTECTED_SHEETS.isEmpty();
     }
 
     public static void registerProtectedDialog() {
@@ -173,9 +186,21 @@ public final class HiddenChatsSession {
         PROTECTED_DIALOGS.updateAndGet(v -> Math.max(0, v - 1));
     }
 
+    public static void registerProtectedSheet(Object token, Runnable onLockDismiss) {
+        if (token != null && onLockDismiss != null) {
+            PROTECTED_SHEETS.put(token, onLockDismiss);
+        }
+    }
+
+    public static void unregisterProtectedSheet(Object token) {
+        if (token != null) {
+            PROTECTED_SHEETS.remove(token);
+        }
+    }
+
     public static void suppressNextBackgroundLock(long durationMs) {
         suppressBackgroundLockUntilMs = durationMs > 0L
-                ? System.currentTimeMillis() + durationMs
+                ? monotonicNowMs() + durationMs
                 : 0L;
     }
 
@@ -212,14 +237,15 @@ public final class HiddenChatsSession {
     }
 
     public static void lockNow() {
-        boolean wasOpen = unlocked || !OPEN_HIDDEN_CHATS.isEmpty();
-        unlocked = false;
-        decoySession = false;
+        SessionState prev = SESSION_STATE.getAndSet(SessionState.LOCKED);
+        boolean wasOpen = prev != SessionState.LOCKED
+                || !OPEN_HIDDEN_CHATS.isEmpty()
+                || !PROTECTED_SHEETS.isEmpty();
         backgroundSinceMs = 0L;
-        MainThread.removeCallbacks(DELAYED_LOCK_TASK);
+        removeDelayedLockCallbacks();
         if (!wasOpen) return;
 
-        MainThread.post(() -> {
+        runCleanupNowOrPost(() -> {
             List<Object> chats;
             synchronized (OPEN_HIDDEN_CHATS) {
                 chats = new ArrayList<>(OPEN_HIDDEN_CHATS.keySet());
@@ -227,6 +253,16 @@ public final class HiddenChatsSession {
             }
             for (Object chatObj : chats) {
                 finishFragmentImmediate(chatObj);
+            }
+            List<Runnable> sheets;
+            synchronized (PROTECTED_SHEETS) {
+                sheets = new ArrayList<>(PROTECTED_SHEETS.values());
+                PROTECTED_SHEETS.clear();
+            }
+            for (Runnable dismissTask : sheets) {
+                try {
+                    if (dismissTask != null) dismissTask.run();
+                } catch (Throwable ignored) {}
             }
             List<Activity> acts;
             synchronized (SECURED_ACTIVITIES) {
@@ -243,33 +279,84 @@ public final class HiddenChatsSession {
         });
     }
 
-    private static void onAppEnteredBackground() {
+    static void onAppEnteredBackground() {
         long suppressUntil = suppressBackgroundLockUntilMs;
         if (suppressUntil > 0L) {
             suppressBackgroundLockUntilMs = 0L;
-            if (System.currentTimeMillis() < suppressUntil) {
+            if (monotonicNowMs() < suppressUntil) {
                 return;
             }
         }
-        if (!unlocked && OPEN_HIDDEN_CHATS.isEmpty()) return;
+        if (!isUnlocked() && OPEN_HIDDEN_CHATS.isEmpty() && PROTECTED_SHEETS.isEmpty()) return;
         HiddenChatsConfig.State cfg = HiddenChatsConfig.load();
         if (cfg.autoLockSeconds <= 0) {
             lockNow();
         } else {
-            backgroundSinceMs = System.currentTimeMillis();
-            MainThread.removeCallbacks(DELAYED_LOCK_TASK);
-            MainThread.postDelayed(DELAYED_LOCK_TASK, cfg.autoLockSeconds * 1000L);
+            backgroundSinceMs = monotonicNowMs();
+            if (hasMainLooper()) {
+                MainThread.removeCallbacks(DELAYED_LOCK_TASK);
+                MainThread.postDelayed(DELAYED_LOCK_TASK, cfg.autoLockSeconds * 1000L);
+            }
         }
     }
 
-    private static void checkElapsedBackgroundLock() {
-        if (!unlocked) return;
+    static void checkElapsedBackgroundLock() {
+        if (!isUnlocked()) return;
         long bg = backgroundSinceMs;
         if (bg <= 0L) return;
         HiddenChatsConfig.State cfg = HiddenChatsConfig.load();
-        if (cfg.autoLockSeconds <= 0
-                || (System.currentTimeMillis() - bg) >= cfg.autoLockSeconds * 1000L) {
+        long elapsed = monotonicNowMs() - bg;
+        if (cfg.autoLockSeconds <= 0 || elapsed < 0L || elapsed >= cfg.autoLockSeconds * 1000L) {
             lockNow();
+        }
+    }
+
+    static long monotonicNowMs() {
+        Long testNow = testMonotonicNowMs;
+        if (testNow != null) return testNow;
+        try {
+            long rt = SystemClock.elapsedRealtime();
+            if (rt > 0L) return rt;
+        } catch (Throwable ignored) {}
+        return System.nanoTime() / 1_000_000L;
+    }
+
+    static void setMonotonicNowMsForTest(Long ms) {
+        testMonotonicNowMs = ms;
+    }
+
+    static void resetForTest() {
+        testMonotonicNowMs = null;
+        SESSION_STATE.set(SessionState.LOCKED);
+        backgroundSinceMs = 0L;
+        suppressBackgroundLockUntilMs = 0L;
+        STARTED_ACTIVITIES.set(0);
+        PROTECTED_DIALOGS.set(0);
+        OPEN_HIDDEN_CHATS.clear();
+        PROTECTED_SHEETS.clear();
+        SECURED_ACTIVITIES.clear();
+    }
+
+    private static boolean hasMainLooper() {
+        try {
+            return Looper.getMainLooper() != null;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    private static void removeDelayedLockCallbacks() {
+        if (hasMainLooper()) {
+            MainThread.removeCallbacks(DELAYED_LOCK_TASK);
+        }
+    }
+
+    private static void runCleanupNowOrPost(Runnable r) {
+        if (r == null) return;
+        if (MainThread.isMainThread() || !hasMainLooper()) {
+            r.run();
+        } else {
+            MainThread.post(r);
         }
     }
 

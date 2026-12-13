@@ -17,6 +17,7 @@ import android.widget.Toast;
 import com.magiii.televipnext.xposed.BaseMethodHook;
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
+import com.magiii.televipnext.core.privacy.PrivacyContext;
 import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.features.ghost.GhostActions;
 import com.magiii.televipnext.xposed.HMethod;
@@ -28,6 +29,7 @@ import com.magiii.televipnext.core.logging.Logger;
 import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
 import com.magiii.televipnext.core.utils.Utils;
 import com.magiii.televipnext.telegram.virtuals.messenger.MessagesController;
+import com.magiii.televipnext.telegram.virtuals.messenger.MessagesStorage;
 import com.magiii.televipnext.telegram.virtuals.messenger.UserConfig;
 import com.magiii.televipnext.xposed.ReflectHelper;
 
@@ -1193,8 +1195,9 @@ public final class ChatUxHooks {
                         Object user = param.args[0];
                         long uid = MappedReflect.getLong(user, "TLRPC$User", "id", 0L);
                         if (uid <= 0L || !SpecialContactsStore.isTracked(uid)) return;
-                        if (com.magiii.televipnext.core.privacy.PrivacyContext.isConcealedDialog(
-                                UserConfig.getSelectedAccount(), uid)) {
+                        int acc = MessagesStorage.resolveAccountFromController(param.thisObject);
+                        if (acc < 0) acc = UserConfig.getSelectedAccount();
+                        if (PrivacyContext.isHiddenDialog(acc, uid)) {
                             return;
                         }
                         String first = MappedReflect.getString(user, "TLRPC$User", "first_name");

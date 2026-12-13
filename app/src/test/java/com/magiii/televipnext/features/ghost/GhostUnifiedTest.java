@@ -92,6 +92,47 @@ public class GhostUnifiedTest {
         TL_messages_sendPaidReaction(FakeInputPeer peer) { this.peer = peer; }
     }
 
+    @SuppressWarnings("unused")
+    private static class TL_messages_forwardMessages {
+        FakeInputPeer to_peer;
+        TL_messages_forwardMessages(FakeInputPeer toPeer) { this.to_peer = toPeer; }
+    }
+
+    @SuppressWarnings("unused")
+    private static class TL_messages_sendInlineBotResult {
+        FakeInputPeer peer;
+        TL_messages_sendInlineBotResult(FakeInputPeer peer) { this.peer = peer; }
+    }
+
+    @SuppressWarnings("unused")
+    private static class TL_messages_editMessage {
+        FakeInputPeer peer;
+        TL_messages_editMessage(FakeInputPeer peer) { this.peer = peer; }
+    }
+
+    @SuppressWarnings("unused")
+    private static class TL_messages_sendVote {
+        FakeInputPeer peer;
+        TL_messages_sendVote(FakeInputPeer peer) { this.peer = peer; }
+    }
+
+    @SuppressWarnings("unused")
+    private static class TL_messages_sendScheduledMessages {
+        FakeInputPeer peer;
+        TL_messages_sendScheduledMessages(FakeInputPeer peer) { this.peer = peer; }
+    }
+
+    @SuppressWarnings("unused")
+    private static class TL_messages_sendQuickReplyMessages {
+        FakeInputPeer peer;
+        TL_messages_sendQuickReplyMessages(FakeInputPeer peer) { this.peer = peer; }
+    }
+
+    @SuppressWarnings("unused")
+    private static class TL_messages_readMessageContents {
+        java.util.List<Integer> id = Collections.singletonList(42);
+    }
+
     @Before
     public void setUp() {
         GhostConfig.resetForTest();
@@ -523,5 +564,48 @@ public class GhostUnifiedTest {
         assertEquals(0, GhostChatMenu.clampAvatarContainerWidth(0, 1080, 130, 215, 35, 275));
         assertEquals(820, GhostChatMenu.clampAvatarContainerWidth(820, 0, 130, 215, 35, 275));
         assertEquals(820, GhostChatMenu.clampAvatarContainerWidth(820, 1080, 130, 0, 35, 275));
+    }
+
+    @Test
+    public void unknownChatScopeFailsClosedAndExtendedOutgoingRpcsAreClassified() {
+        GhostConfig.Snapshot channelsOnly = new GhostConfig.Snapshot(
+                false, false, false, true, false, false, false, false, false, false);
+        GhostConfig.Snapshot privateOnly = new GhostConfig.Snapshot(
+                false, true, false, false, false, false, false, false, false, false);
+        GhostConfig.Snapshot allReadOff = new GhostConfig.Snapshot(
+                false, false, false, false, false, false, false, false, false, false);
+
+        assertTrue(GhostPolicy.shouldHide(
+                channelsOnly, GhostConfig.OVERRIDE_DEFAULT, GhostPolicy.ChatScope.UNKNOWN, GhostPolicy.Capability.READ_RECEIPT));
+        assertTrue(GhostPolicy.shouldHide(
+                channelsOnly, GhostConfig.OVERRIDE_DEFAULT, GhostPolicy.ChatScope.GROUP_OR_CHANNEL, GhostPolicy.Capability.READ_RECEIPT));
+        assertFalse(GhostPolicy.shouldHide(
+                privateOnly, GhostConfig.OVERRIDE_DEFAULT, GhostPolicy.ChatScope.GROUP_OR_CHANNEL, GhostPolicy.Capability.READ_RECEIPT));
+        assertFalse(GhostPolicy.shouldHide(
+                allReadOff, GhostConfig.OVERRIDE_DEFAULT, GhostPolicy.ChatScope.UNKNOWN, GhostPolicy.Capability.READ_RECEIPT));
+
+        assertEquals(GhostPolicy.ChatScope.GROUP_OR_CHANNEL, GhostPeerResolver.resolveChatScope(0, -100123456L));
+
+        GhostRpcClassifier.RpcInfo fwd = GhostRpcClassifier.classify(
+                new TL_messages_forwardMessages(FakeInputPeer.channel(555L)), 0);
+        assertEquals(GhostRpcClassifier.Kind.OUTGOING_MESSAGE, fwd.kind);
+        assertEquals(-555L, fwd.dialogId);
+
+        assertEquals(GhostRpcClassifier.Kind.OUTGOING_MESSAGE,
+                GhostRpcClassifier.classify(new TL_messages_sendInlineBotResult(FakeInputPeer.user(11L)), 0).kind);
+        assertEquals(GhostRpcClassifier.Kind.OUTGOING_MESSAGE,
+                GhostRpcClassifier.classify(new TL_messages_editMessage(FakeInputPeer.chat(22L)), 0).kind);
+        assertEquals(GhostRpcClassifier.Kind.OUTGOING_MESSAGE,
+                GhostRpcClassifier.classify(new TL_messages_sendVote(FakeInputPeer.channel(33L)), 0).kind);
+        assertEquals(GhostRpcClassifier.Kind.OUTGOING_MESSAGE,
+                GhostRpcClassifier.classify(new TL_messages_sendScheduledMessages(FakeInputPeer.user(44L)), 0).kind);
+        assertEquals(GhostRpcClassifier.Kind.OUTGOING_MESSAGE,
+                GhostRpcClassifier.classify(new TL_messages_sendQuickReplyMessages(FakeInputPeer.user(55L)), 0).kind);
+
+        GhostRpcClassifier.RpcInfo unresolvedContents = GhostRpcClassifier.classify(
+                new TL_messages_readMessageContents(), 0);
+        assertEquals(GhostRpcClassifier.Kind.READ_CONTENTS, unresolvedContents.kind);
+        assertEquals(0L, unresolvedContents.dialogId);
+        assertEquals(GhostPolicy.ChatScope.UNKNOWN, unresolvedContents.scopeHint);
     }
 }

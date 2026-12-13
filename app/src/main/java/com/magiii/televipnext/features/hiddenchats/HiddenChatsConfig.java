@@ -50,6 +50,7 @@ public final class HiddenChatsConfig {
     public static final int AUTH_REAL = 1;
     public static final int AUTH_DECOY = 2;
     public static final int AUTH_LOCKED_OUT = 3;
+    public static final long MAX_LOCKOUT_MS = 5 * 60_000L;
 
     private static final Gson GSON = new Gson();
     private static final SecureRandom RNG = new SecureRandom();
@@ -293,7 +294,7 @@ public final class HiddenChatsConfig {
 
     public static long getRemainingLockoutMs(State st, long nowMs) {
         if (st == null) return 0L;
-        return Math.max(0L, st.lockoutUntilMs - nowMs);
+        return Math.min(MAX_LOCKOUT_MS, Math.max(0L, st.lockoutUntilMs - nowMs));
     }
 
     /**

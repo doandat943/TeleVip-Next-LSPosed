@@ -161,9 +161,7 @@ public final class GhostRpcClassifier {
         if (ClassLoad.isTlInstance(req, ClassNames.TL_MESSAGES_READ_MESSAGE_CONTENTS, "TL_messages_readMessageContents")) {
             Object ids = MappedReflect.getObject(req, "TLRPC$TL_messages_readMessageContents", "id");
             long did = GhostPeerResolver.dialogIdFromMessageContentsIds(account, ids);
-            // TL_messages_readMessageContents is only used for private chats and basic groups (never channels)
-            GhostPolicy.ChatScope hint = did == 0L ? GhostPolicy.ChatScope.PRIVATE : GhostPolicy.ChatScope.UNKNOWN;
-            return new RpcInfo(Kind.READ_CONTENTS, did, hint, null, false, false, 0, 0, false);
+            return new RpcInfo(Kind.READ_CONTENTS, did, GhostPolicy.ChatScope.UNKNOWN, null, false, false, 0, 0, false);
         }
         if (ClassLoad.isTlInstance(req, ClassNames.TL_CHANNELS_READ_MESSAGE_CONTENTS, "TL_channels_readMessageContents")) {
             Object ch = MappedReflect.getObject(req, "TLRPC$TL_channels_readMessageContents", "channel");
@@ -228,7 +226,8 @@ public final class GhostRpcClassifier {
         // 5. Outgoing user messages & reactions (triggers MarkReadAfterSend / MarkReadOnReaction + SendOffline)
         String sendKey = matchCloudMessageSendKey(req);
         if (sendKey != null) {
-            Object peer = MappedReflect.getObject(req, sendKey, "peer");
+            String peerField = "TLRPC$TL_messages_forwardMessages".equals(sendKey) ? "to_peer" : "peer";
+            Object peer = MappedReflect.getObject(req, sendKey, peerField);
             long did = GhostPeerResolver.dialogIdFromInputPeer(peer, account);
             return new RpcInfo(Kind.OUTGOING_MESSAGE, did, GhostPolicy.ChatScope.UNKNOWN, peer, false, false, 0, 0, false);
         }
@@ -289,6 +288,24 @@ public final class GhostRpcClassifier {
         }
         if (ClassLoad.isTlInstance(req, ClassNames.TL_MESSAGES_SEND_MULTI_MEDIA, "TL_messages_sendMultiMedia")) {
             return "TLRPC$TL_messages_sendMultiMedia";
+        }
+        if (ClassLoad.isTlInstance(req, ClassNames.TL_MESSAGES_FORWARD_MESSAGES, "TL_messages_forwardMessages")) {
+            return "TLRPC$TL_messages_forwardMessages";
+        }
+        if (ClassLoad.isTlInstance(req, ClassNames.TL_MESSAGES_SEND_INLINE_BOT_RESULT, "TL_messages_sendInlineBotResult")) {
+            return "TLRPC$TL_messages_sendInlineBotResult";
+        }
+        if (ClassLoad.isTlInstance(req, ClassNames.TL_MESSAGES_EDIT_MESSAGE, "TL_messages_editMessage")) {
+            return "TLRPC$TL_messages_editMessage";
+        }
+        if (ClassLoad.isTlInstance(req, ClassNames.TL_MESSAGES_SEND_VOTE, "TL_messages_sendVote")) {
+            return "TLRPC$TL_messages_sendVote";
+        }
+        if (ClassLoad.isTlInstance(req, ClassNames.TL_MESSAGES_SEND_SCHEDULED_MESSAGES, "TL_messages_sendScheduledMessages")) {
+            return "TLRPC$TL_messages_sendScheduledMessages";
+        }
+        if (ClassLoad.isTlInstance(req, ClassNames.TL_MESSAGES_SEND_QUICK_REPLY_MESSAGES, "TL_messages_sendQuickReplyMessages")) {
+            return "TLRPC$TL_messages_sendQuickReplyMessages";
         }
         return null;
     }

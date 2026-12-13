@@ -288,9 +288,7 @@ public final class GhostConfig {
             ConfigPreferences.putLong(PREF_MASTER_PAUSE_UNTIL_MS, 0L);
         }
         if (!paused && isItemEnabled(ConfigManager.hideOnline)) {
-            try {
-                GhostActions.sendOfflineNow(UserConfig.getSelectedAccount());
-            } catch (Throwable ignored) {}
+            sendOfflineAllActiveAccounts();
         }
         notifyUiStateChanged();
     }
@@ -302,11 +300,28 @@ public final class GhostConfig {
             ConfigPreferences.putLong(PREF_MASTER_PAUSE_UNTIL_MS, 0L);
         }
         if (isItemEnabled(ConfigManager.hideOnline)) {
+            sendOfflineAllActiveAccounts();
+        }
+        notifyUiStateChanged();
+    }
+
+    private static void sendOfflineAllActiveAccounts() {
+        boolean sentAny = false;
+        try {
+            int max = UserConfig.getMaxAccountCount();
+            for (int i = 0; i < max; i++) {
+                UserConfig uc = UserConfig.getInstance(i);
+                if (uc != null && uc.get_UserConfig() != null && uc.getClientUserId() > 0L) {
+                    GhostActions.sendOfflineNow(i);
+                    sentAny = true;
+                }
+            }
+        } catch (Throwable ignored) {}
+        if (!sentAny) {
             try {
                 GhostActions.sendOfflineNow(UserConfig.getSelectedAccount());
             } catch (Throwable ignored) {}
         }
-        notifyUiStateChanged();
     }
 
     private static void scheduleMasterAutoResume(long untilMs, long delayMs) {

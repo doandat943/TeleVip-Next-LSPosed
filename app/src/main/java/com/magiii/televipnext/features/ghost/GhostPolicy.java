@@ -22,6 +22,7 @@ public final class GhostPolicy {
         PRIVATE,
         GROUP,
         CHANNEL,
+        GROUP_OR_CHANNEL,
         SECRET,
         UNKNOWN
     }
@@ -120,9 +121,11 @@ public final class GhostPolicy {
                 return cfg.hideSeenGroups;
             case CHANNEL:
                 return cfg.hideSeenChannels;
+            case GROUP_OR_CHANNEL:
+                return cfg.hideSeenGroups || cfg.hideSeenChannels;
             case UNKNOWN:
             default:
-                return cfg.hideSeenPrivate && cfg.hideSeenGroups && cfg.hideSeenChannels;
+                return cfg.hideSeenPrivate || cfg.hideSeenGroups || cfg.hideSeenChannels;
         }
     }
 
@@ -139,9 +142,9 @@ public final class GhostPolicy {
         GhostConfig.Snapshot cfg = GhostConfig.loadSnapshot();
         if (cfg.masterPaused) return false;
         GhostConfig.OverrideEntry override = GhostConfig.getOverrideEntry(dialogId);
-        ChatScope scope = (knownScope != null && knownScope != ChatScope.UNKNOWN)
-                ? knownScope
-                : GhostPeerResolver.resolveChatScope(account, dialogId);
+        ChatScope scope = dialogId != 0L
+                ? GhostPeerResolver.resolveChatScope(account, dialogId, knownScope)
+                : (knownScope != null ? knownScope : ChatScope.UNKNOWN);
         return shouldHide(cfg, override, scope, capability);
     }
 

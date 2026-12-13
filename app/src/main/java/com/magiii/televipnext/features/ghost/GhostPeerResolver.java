@@ -115,7 +115,13 @@ public final class GhostPeerResolver {
      * supergroups ({@code megagroup == true}) from broadcast channels ({@code broadcast && !megagroup}).
      */
     public static GhostPolicy.ChatScope resolveChatScope(int account, long dialogId) {
-        if (dialogId == 0L) return GhostPolicy.ChatScope.UNKNOWN;
+        return resolveChatScope(account, dialogId, GhostPolicy.ChatScope.UNKNOWN);
+    }
+
+    public static GhostPolicy.ChatScope resolveChatScope(
+            int account, long dialogId, GhostPolicy.ChatScope fallbackScope) {
+        GhostPolicy.ChatScope safeFallback = fallbackScope != null ? fallbackScope : GhostPolicy.ChatScope.UNKNOWN;
+        if (dialogId == 0L) return safeFallback;
         if (isEncryptedDialog(dialogId)) return GhostPolicy.ChatScope.SECRET;
         if (dialogId > 0L) return GhostPolicy.ChatScope.PRIVATE;
         try {
@@ -129,7 +135,7 @@ public final class GhostPeerResolver {
                         : GhostPolicy.ChatScope.GROUP;
             }
         } catch (Throwable ignored) {}
-        return GhostPolicy.ChatScope.GROUP;
+        return safeFallback != GhostPolicy.ChatScope.UNKNOWN ? safeFallback : GhostPolicy.ChatScope.GROUP_OR_CHANNEL;
     }
 
     public static boolean isInputPeerChannel(Object rawPeer) {

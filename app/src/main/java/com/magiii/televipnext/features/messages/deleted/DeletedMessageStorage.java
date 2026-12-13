@@ -3,6 +3,7 @@ package com.magiii.televipnext.features.messages.deleted;
 import android.text.TextUtils;
 import android.util.SparseArray;
 
+import com.magiii.televipnext.features.hiddenchats.HiddenChatsSession;
 import com.magiii.televipnext.features.vault.VaultDatabase;
 import com.magiii.televipnext.features.vault.VaultMediaStore;
 import com.magiii.televipnext.features.vault.VaultModels;
@@ -588,6 +589,7 @@ public class DeletedMessageStorage {
         }
 
         final int account = messagesStorage.getCurrentAccount();
+        final Set<Long> concealed = HiddenChatsSession.getConcealedDialogs(account);
         postToStorage(messagesStorage, () -> {
             Set<String> uniqueKeys = new HashSet<>();
             Map<Long, ArrayList<Integer>> notifyByChannel = new HashMap<>();
@@ -622,6 +624,9 @@ public class DeletedMessageStorage {
                                     if ((flags & ShowDeletedMessages.FLAG_DELETED) != 0) {
                                         int mid = cursor.intValue(1);
                                         long uid = cursor.longValue(2);
+                                        if (!concealed.isEmpty() && concealed.contains(uid)) {
+                                            continue;
+                                        }
                                         long channelId = (!isTopics && cursor.intValue(3) != 0 && uid < 0) ? -uid : 0L;
                                         rowsToDelete.add(new long[]{uid, mid});
                                         if (channelId != 0L) {
@@ -672,7 +677,7 @@ public class DeletedMessageStorage {
             try {
                 VaultDatabase vaultDb = VaultDatabase.getInstance();
                 if (vaultDb != null) {
-                    archiveCleared = vaultDb.clearDeletedForAccount(account);
+                    archiveCleared = vaultDb.clearDeletedForAccount(account, concealed);
                 }
             } catch (Throwable ignored) {}
 
@@ -707,10 +712,15 @@ public class DeletedMessageStorage {
             return;
         }
         final int account = messagesStorage.getCurrentAccount();
+        final Set<Long> concealed = HiddenChatsSession.getConcealedDialogs(account);
+        if (filterDialogId != 0L && concealed.contains(filterDialogId)) {
+            if (callback != null) MainThread.post(() -> callback.onComplete(0));
+            return;
+        }
         ModuleStorage.getStorage().post(() -> {
             VaultDatabase vaultDb = VaultDatabase.getInstance();
             final List<VaultModels.DeletedEntry> entries = vaultDb != null
-                    ? vaultDb.listDeletedEntriesWithRawData(account, filterDialogId, 2000)
+                    ? vaultDb.listDeletedEntriesWithRawData(account, filterDialogId, 2000, concealed)
                     : null;
             if (entries == null || entries.isEmpty()) {
                 if (callback != null) MainThread.post(() -> callback.onComplete(0));

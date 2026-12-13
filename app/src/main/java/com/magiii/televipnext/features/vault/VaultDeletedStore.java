@@ -8,7 +8,9 @@ import com.magiii.televipnext.core.logging.Logger;
 import com.magiii.televipnext.features.vault.VaultModels.DeletedEntry;
 import com.magiii.televipnext.features.vault.VaultModels.DialogSummary;
 
+import java.io.File;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
@@ -276,21 +278,53 @@ final class VaultDeletedStore {
         }
     }
 
-    static int clearDeletedForAccount(VaultDatabase owner, int account) {
+    static int clearDeletedForAccount(VaultDatabase owner, int account, Set<Long> excludedDialogIds) {
+        boolean hasExcluded = excludedDialogIds != null && !excludedDialogIds.isEmpty();
         try {
             SQLiteDatabase db = owner.getWritableDatabase();
-            String where = "account = ?";
-            String[] args = new String[]{String.valueOf(account)};
+            StringBuilder whereSb = new StringBuilder("account = ?");
+            List<String> argsList = new ArrayList<>();
+            argsList.add(String.valueOf(account));
+            VaultDatabase.appendExcludedDialogsClause(whereSb, argsList, excludedDialogIds);
+            String where = whereSb.toString();
+            String[] args = argsList.toArray(new String[0]);
+
+            List<long[]> affectedKeys = hasExcluded ? queryDeletedCacheKeys(db, where, args) : null;
             List<String> mediaPaths = queryDeletedMediaPaths(db, where, args);
             int removed = db.delete(VaultDatabase.TABLE_DELETED, where, args);
-            String prefix = account + ":";
-            VaultDatabase.DELETED_AT_CACHE.keySet().removeIf(k -> k.startsWith(prefix));
+            if (!hasExcluded) {
+                String prefix = account + ":";
+                VaultDatabase.DELETED_AT_CACHE.keySet().removeIf(k -> k.startsWith(prefix));
+            } else if (affectedKeys != null) {
+                for (long[] k : affectedKeys) {
+                    VaultDatabase.removeTimestampCache(account, k[0], (int) k[1], k[2] != 0L);
+                }
+            }
             VaultMediaStore.deleteFilesSafe(mediaPaths);
             return removed;
         } catch (Throwable t) {
             Logger.e(t);
             return 0;
         }
+    }
+
+    static long computeVisibleMediaBytes(SQLiteDatabase db, int account, Set<Long> excludedDialogIds) {
+        StringBuilder whereSb = new StringBuilder("account = ?");
+        List<String> argsList = new ArrayList<>();
+        argsList.add(String.valueOf(account));
+        VaultDatabase.appendExcludedDialogsClause(whereSb, argsList, excludedDialogIds);
+        List<String> paths = queryDeletedMediaPaths(db, whereSb.toString(), argsList.toArray(new String[0]));
+        if (paths.isEmpty()) return 0L;
+        Set<String> seen = new HashSet<>();
+        long total = 0L;
+        for (String path : paths) {
+            if (path == null || path.isEmpty() || !seen.add(path)) continue;
+            try {
+                File f = new File(path);
+                if (f.isFile()) total += f.length();
+            } catch (Throwable ignored) {}
+        }
+        return total;
     }
 
     static List<String> queryDeletedMediaPaths(SQLiteDatabase db, String where, String[] args) {

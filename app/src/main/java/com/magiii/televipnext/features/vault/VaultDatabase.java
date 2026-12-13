@@ -246,10 +246,6 @@ public final class VaultDatabase extends SQLiteOpenHelper {
         return VaultDeletedStore.listDeletedEntries(this, account, filterDialogId, searchQuery, limit, offset, excludedDialogIds);
     }
 
-    public List<DeletedEntry> listDeletedEntriesWithRawData(int account, long filterDialogId, int limit) {
-        return listDeletedEntriesWithRawData(account, filterDialogId, limit, null);
-    }
-
     public List<DeletedEntry> listDeletedEntriesWithRawData(
             int account, long filterDialogId, int limit, Set<Long> excludedDialogIds) {
         return VaultDeletedStore.listDeletedEntriesWithRawData(this, account, filterDialogId, limit, excludedDialogIds);
@@ -267,8 +263,8 @@ public final class VaultDatabase extends SQLiteOpenHelper {
         return VaultDeletedStore.deleteDeletedDialogEntries(this, account, dialogId);
     }
 
-    public int clearDeletedForAccount(int account) {
-        return VaultDeletedStore.clearDeletedForAccount(this, account);
+    public int clearDeletedForAccount(int account, Set<Long> excludedDialogIds) {
+        return VaultDeletedStore.clearDeletedForAccount(this, account, excludedDialogIds);
     }
 
     // =========================================================================
@@ -348,8 +344,8 @@ public final class VaultDatabase extends SQLiteOpenHelper {
         return VaultEditedStore.deleteEditedDialogEntries(this, account, dialogId);
     }
 
-    public int clearEditedForAccount(int account) {
-        return VaultEditedStore.clearEditedForAccount(this, account);
+    public int clearEditedForAccount(int account, Set<Long> excludedDialogIds) {
+        return VaultEditedStore.clearEditedForAccount(this, account, excludedDialogIds);
     }
 
     // =========================================================================
@@ -362,6 +358,9 @@ public final class VaultDatabase extends SQLiteOpenHelper {
         int editMsgs = 0;
         int editVers = 0;
         int editDialogs = 0;
+        boolean hasExcluded = excludedDialogIds != null && !excludedDialogIds.isEmpty();
+        long dbBytes = 0L;
+        long mediaBytes = 0L;
         Cursor c = null;
         try {
             SQLiteDatabase db = getReadableDatabase();
@@ -398,15 +397,63 @@ public final class VaultDatabase extends SQLiteOpenHelper {
             if (c.moveToFirst()) {
                 editMsgs = c.getInt(0);
             }
+            closeQuietly(c);
+            c = null;
+
+            if (hasExcluded) {
+                mediaBytes = VaultDeletedStore.computeVisibleMediaBytes(db, account, excludedDialogIds);
+                if (delCount > 0 || editVers > 0) {
+                    dbBytes = computeVisibleDbFootprintBytes(db, account, excludedDialogIds);
+                }
+            }
         } catch (Throwable t) {
             Logger.e(t);
         } finally {
             closeQuietly(c);
         }
 
-        long dbBytes = VaultPaths.getDatabaseFootprintBytes();
-        long mediaBytes = VaultMediaStore.getTotalMediaBytes();
+        if (!hasExcluded) {
+            dbBytes = VaultPaths.getDatabaseFootprintBytes();
+            mediaBytes = VaultMediaStore.getTotalMediaBytes();
+        }
         return new VaultStats(delCount, delDialogs, editMsgs, editVers, editDialogs, dbBytes, mediaBytes);
+    }
+
+    private long computeVisibleDbFootprintBytes(SQLiteDatabase db, int account, Set<Long> excludedDialogIds) {
+        long total = 0L;
+        Cursor c = null;
+        try {
+            StringBuilder qDel = new StringBuilder(
+                    "SELECT COALESCE(SUM(COALESCE(LENGTH(raw_data), 0) + LENGTH(COALESCE(message_text, '')) "
+                            + "+ LENGTH(COALESCE(media_summary, '')) + LENGTH(COALESCE(sender_name, '')) "
+                            + "+ LENGTH(COALESCE(dialog_title, ''))), 0) FROM " + TABLE_DELETED + " WHERE account = ?");
+            List<String> aDel = new ArrayList<>();
+            aDel.add(String.valueOf(account));
+            appendExcludedDialogsClause(qDel, aDel, excludedDialogIds);
+            c = db.rawQuery(qDel.toString(), aDel.toArray(new String[0]));
+            if (c.moveToFirst()) {
+                total += c.getLong(0);
+            }
+            closeQuietly(c);
+            c = null;
+
+            StringBuilder qEdit = new StringBuilder(
+                    "SELECT COALESCE(SUM(LENGTH(COALESCE(old_text, '')) + LENGTH(COALESCE(current_text, '')) "
+                            + "+ LENGTH(COALESCE(sender_name, '')) + LENGTH(COALESCE(dialog_title, ''))), 0) FROM "
+                            + TABLE_EDITED + " WHERE account = ?");
+            List<String> aEdit = new ArrayList<>();
+            aEdit.add(String.valueOf(account));
+            appendExcludedDialogsClause(qEdit, aEdit, excludedDialogIds);
+            c = db.rawQuery(qEdit.toString(), aEdit.toArray(new String[0]));
+            if (c.moveToFirst()) {
+                total += c.getLong(0);
+            }
+        } catch (Throwable t) {
+            Logger.e(t);
+        } finally {
+            closeQuietly(c);
+        }
+        return total;
     }
 
     static void appendExcludedDialogsClause(StringBuilder sql, List<String> args, Set<Long> excludedDialogIds) {
@@ -465,9 +512,9 @@ public final class VaultDatabase extends SQLiteOpenHelper {
         return totalRemoved;
     }
 
-    public int clearAllForAccount(int account) {
-        int del = clearDeletedForAccount(account);
-        int edit = clearEditedForAccount(account);
+    public int clearAllForAccount(int account, Set<Long> excludedDialogIds) {
+        int del = clearDeletedForAccount(account, excludedDialogIds);
+        int edit = clearEditedForAccount(account, excludedDialogIds);
         return del + edit;
     }
 

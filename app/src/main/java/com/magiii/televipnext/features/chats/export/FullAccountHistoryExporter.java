@@ -529,6 +529,12 @@ public final class FullAccountHistoryExporter {
         }
     }
 
+    static boolean shouldSkipDialogInExport(int account, long dialogId, boolean allowHidden) {
+        if (dialogId == 0L) return true;
+        if (PrivacyContext.isEncryptedDialog(dialogId)) return true;
+        return !allowHidden && PrivacyContext.isHiddenDialog(account, dialogId);
+    }
+
     private static boolean hasAnyHiddenChats(List<AccountMeta> accounts) {
         if (!HiddenChatsConfig.isEnabled() || accounts == null) return false;
         for (AccountMeta a : accounts) {
@@ -562,7 +568,7 @@ public final class FullAccountHistoryExporter {
 
                 for (int ci = 0; ci < dialogIds.size() && !cancelled.get(); ci++) {
                     long did = dialogIds.get(ci);
-                    if (!allowConcealed && PrivacyContext.isConcealedDialog(meta.accountIndex, did)) {
+                    if (shouldSkipDialogInExport(meta.accountIndex, did, allowConcealed)) {
                         continue;
                     }
                     final int accPos = ai + 1;

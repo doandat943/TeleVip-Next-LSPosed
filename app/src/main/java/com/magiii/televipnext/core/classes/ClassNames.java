@@ -306,4 +306,13 @@ public class ClassNames {
     public static final String TL_AUTH_SENT_CODE_PAYMENT_REQUIRED = "org.telegram.tgnet.TLRPC$TL_auth_sentCodePaymentRequired";
     public static final String TL_ACCOUNT_GET_PASSWORD = "org.telegram.tgnet.tl.TL_account$getPassword";
     public static final String TL_UPDATE_LOGIN_TOKEN = "org.telegram.tgnet.tl.TL_update$TL_updateLoginToken";
+    public static final String TL_ACCOUNT_RESET_AUTHORIZATION = "org.telegram.tgnet.tl.TL_account$resetAuthorization";
+    public static final String TL_AUTH_LOG_OUT = "org.telegram.tgnet.TLRPC$TL_auth_logOut";
+    public static final String TL_ACCOUNT_DELETE_ACCOUNT = "org.telegram.tgnet.tl.TL_account$deleteAccount";
+    public static final String TL_AUTH_ACCEPT_LOGIN_TOKEN = "org.telegram.tgnet.TLRPC$TL_auth_acceptLoginToken";
+    public static final String TL_MESSAGES_SEND_VOTE = "org.telegram.tgnet.TLRPC$TL_messages_sendVote";
+    public static final String TL_MESSAGES_SEND_SCHEDULED_MESSAGES = "org.telegram.tgnet.TLRPC$TL_messages_sendScheduledMessages";
+    public static final String TL_MESSAGES_SEND_QUICK_REPLY_MESSAGES = "org.telegram.tgnet.TLRPC$TL_messages_sendQuickReplyMessages";
+    public static final String TL_PHONE_REQUEST_CALL = "org.telegram.tgnet.tl.TL_phone$requestCall";
+    public static final String TL_MESSAGES_SEND_ENCRYPTED_SERVICE = "org.telegram.tgnet.TLRPC$TL_messages_sendEncryptedService";
 }

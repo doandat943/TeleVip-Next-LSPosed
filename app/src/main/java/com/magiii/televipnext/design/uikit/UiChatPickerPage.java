@@ -308,7 +308,21 @@ public final class UiChatPickerPage {
 
     private void syncDoneLabel() {
         String base = Translator.get(Keys.Done);
-        int count = adapter.getSelectedCount();
+        Set<Long> concealed = HiddenChatsSession.getConcealedDialogs(UserConfig.getSelectedAccount());
+        int count;
+        if (concealed.isEmpty()) {
+            count = adapter.getSelectedCount();
+        } else {
+            Map<Long, String> snap = adapter.getSelectedSnapshot();
+            count = 0;
+            if (snap != null) {
+                for (Long did : snap.keySet()) {
+                    if (did != null && !concealed.contains(did)) {
+                        count++;
+                    }
+                }
+            }
+        }
         doneBtn.setText(count > 0 ? (base + " (" + count + ")") : base);
     }
 
@@ -445,6 +459,12 @@ public final class UiChatPickerPage {
             if (ch != null && ch.channelId > 0L) {
                 row.setEnabled(true);
                 long did = -ch.channelId;
+                if (HiddenChatsSession.shouldConcealDialog(account, did)) {
+                    statusTv.setTextColor(p.tokens.dangerRed);
+                    statusTv.setText(Translator.get(Keys.FilterShadowBanNotFound));
+                    statusTv.setVisibility(View.VISIBLE);
+                    return;
+                }
                 commitDirectSelection(new DialogInfo(
                         did,
                         resolveChatDisplayName(did, "@" + ch.username),
@@ -453,13 +473,19 @@ public final class UiChatPickerPage {
                 return;
             }
             activeResolve = TelegramChannelClient.resolveUser(
-                    com.magiii.televipnext.telegram.virtuals.messenger.UserConfig.getSelectedAccount(),
+                    account,
                     normUn, false, user -> {
                         activeResolve = null;
                         if (closed || !sheet.dialog.isShowing()) return;
                         row.setEnabled(true);
                         if (user != null && user.userId > 0L) {
                             long did = user.userId;
+                            if (HiddenChatsSession.shouldConcealDialog(account, did)) {
+                                statusTv.setTextColor(p.tokens.dangerRed);
+                                statusTv.setText(Translator.get(Keys.FilterShadowBanNotFound));
+                                statusTv.setVisibility(View.VISIBLE);
+                                return;
+                            }
                             commitDirectSelection(new DialogInfo(
                                     did,
                                     resolveChatDisplayName(did, "@" + user.username),

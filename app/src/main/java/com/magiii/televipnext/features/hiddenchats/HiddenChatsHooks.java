@@ -43,7 +43,6 @@ import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -327,6 +326,14 @@ public final class HiddenChatsHooks {
         hookShareAdapterScrub(ClassNames.SHARE_SEARCH_ADAPTER, "ShareSearchAdapter");
     }
 
+    private static int resolveShareAdapterAccount(Object adapterObj) {
+        int acc = resolveAccountFieldOrNegOne(adapterObj);
+        if (acc >= 0) return acc;
+        Object shareAlert = resolveEnclosingInstance(adapterObj, ClassNames.SHARE_ALERT);
+        acc = resolveAccountFieldOrNegOne(shareAlert);
+        return acc >= 0 ? acc : UserConfig.getSelectedAccount();
+    }
+
     private static void hookShareAdapterScrub(String className, String key) {
         Class<?> cls = ClassLoad.getClass(className, Utils.classLoader, false);
         if (cls == null) return;
@@ -337,7 +344,7 @@ public final class HiddenChatsHooks {
             @Override
             protected void beforeMethod(MethodHookParam param) {
                 if (!HiddenChatsConfig.isEnabled() || param.thisObject == null) return;
-                int acc = UserConfig.getSelectedAccount();
+                int acc = resolveShareAdapterAccount(param.thisObject);
                 if (!HiddenChatsConfig.hasAnyHiddenInAccount(acc)) return;
                 scrubAllArrayListsOfObject(param.thisObject, acc);
             }
@@ -445,7 +452,7 @@ public final class HiddenChatsHooks {
         Class<?> ncCls = ClassLoad.getClass(ClassNames.NOTIFICATIONS_CONTROLLER, Utils.classLoader, false);
         if (ncCls == null) return;
 
-        // 3b. showOrUpdateNotification: scrub pushMessages on cold boot / FCM wake
+        // 3b. showOrUpdateNotification: scrub pending notification queues/dicts on cold boot / FCM wake
         String showName = Obfuscate.getMethodName("NotificationsController", "showOrUpdateNotification");
         if (showName != null && !showName.isEmpty()) {
             XposedCompat.hookAllMethods(ncCls, showName, new BaseMethodHook() {
@@ -461,29 +468,80 @@ public final class HiddenChatsHooks {
                     if (acc < 0) acc = UserConfig.getSelectedAccount();
                     if (!HiddenChatsConfig.hasAnyHiddenInAccount(acc)) return;
 
-                    String pushFieldName = Obfuscate.getFieldName("NotificationsController", "pushMessages");
-                    Field pf = ReflectHelper.findFieldIfExists(param.thisObject.getClass(), pushFieldName);
-                    if (pf == null && !"pushMessages".equals(pushFieldName)) {
-                        pf = ReflectHelper.findFieldIfExists(param.thisObject.getClass(), "pushMessages");
-                    }
-                    List<?> pushList = pf != null ? safeReadList(param.thisObject, pf) : null;
-                    if (pushList != null && !pushList.isEmpty()) {
-                        int before = pushList.size();
-                        Iterator<?> it = pushList.iterator();
-                        while (it.hasNext()) {
-                            Object mo = it.next();
-                            long did = mo != null ? new MessageObject(mo).getDialogId() : 0L;
-                            if (did != 0L && HiddenChatsConfig.isHidden(acc, did)) {
-                                it.remove();
-                            }
-                        }
-                        if (pushList.size() < before && cfg.notificationMode == HiddenChatsConfig.NOTIF_MASKED) {
-                            postMaskedNotification();
-                        }
+                    Class<?> moCls = ClassLoad.getClass(ClassNames.MESSAGE_OBJECT, Utils.classLoader, false);
+                    int removed = scrubNotificationQueues(param.thisObject, acc, moCls);
+                    if (removed > 0 && cfg.notificationMode == HiddenChatsConfig.NOTIF_MASKED) {
+                        postMaskedNotification();
                     }
                 }
             });
         }
+    }
+
+    static int scrubNotificationQueues(Object notifCtrl, int acc, Class<?> moCls) {
+        if (notifCtrl == null || moCls == null) return 0;
+        int removed = 0;
+        for (Class<?> c = notifCtrl.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+            for (Field f : c.getDeclaredFields()) {
+                if (Modifier.isStatic(f.getModifiers())) continue;
+                try {
+                    f.setAccessible(true);
+                    Object val = f.get(notifCtrl);
+                    if (val == null) continue;
+                    if (val instanceof List<?>) {
+                        removed += scrubMessageObjectList((List<?>) val, acc, moCls);
+                    } else if (val.getClass().getName().endsWith("LongSparseArray")) {
+                        removed += scrubLongSparseArray(val, acc, moCls);
+                    }
+                } catch (Throwable ignored) {}
+            }
+        }
+        return removed;
+    }
+
+    private static int scrubMessageObjectList(List<?> list, int acc, Class<?> moCls) {
+        if (list == null || list.isEmpty()) return 0;
+        int removed = 0;
+        for (int i = list.size() - 1; i >= 0; i--) {
+            Object mo = list.get(i);
+            if (mo == null || !moCls.isInstance(mo)) continue;
+            long did = new MessageObject(mo).getDialogId();
+            if (did != 0L && HiddenChatsConfig.isHidden(acc, did)) {
+                list.remove(i);
+                removed++;
+            }
+        }
+        return removed;
+    }
+
+    private static int scrubLongSparseArray(Object lsa, int acc, Class<?> moCls) {
+        int removed = 0;
+        try {
+            Method sizeM = ReflectHelper.findMethodInHierarchy(lsa.getClass(), "size");
+            Method valAtM = ReflectHelper.findMethodInHierarchy(lsa.getClass(), "valueAt", int.class);
+            Method rmAtM = ReflectHelper.findMethodInHierarchy(lsa.getClass(), "removeAt", int.class);
+            if (sizeM == null || valAtM == null || rmAtM == null) return 0;
+            sizeM.setAccessible(true);
+            valAtM.setAccessible(true);
+            rmAtM.setAccessible(true);
+            Object szObj = sizeM.invoke(lsa);
+            if (!(szObj instanceof Integer)) return 0;
+            int size = (Integer) szObj;
+            for (int i = size - 1; i >= 0; i--) {
+                Object elem = valAtM.invoke(lsa, i);
+                if (elem == null) continue;
+                if (moCls.isInstance(elem)) {
+                    long did = new MessageObject(elem).getDialogId();
+                    if (did != 0L && HiddenChatsConfig.isHidden(acc, did)) {
+                        rmAtM.invoke(lsa, i);
+                        removed++;
+                    }
+                } else if (elem instanceof List<?>) {
+                    removed += scrubMessageObjectList((List<?>) elem, acc, moCls);
+                }
+            }
+        } catch (Throwable ignored) {}
+        return removed;
     }
 
     private static void postMaskedNotification() {
@@ -546,13 +604,50 @@ public final class HiddenChatsHooks {
             }
         }
 
-        // 4c. ChatActivity 3-dot (-126 Hide/Unhide) + FLAG_SECURE tracking on open hidden chats
+        // 4c. ChatActivity early gate (onFragmentCreate / createView) + 3-dot (-126) + FLAG_SECURE
         Class<?> chatCls = ClassLoad.getClass(ClassNames.CHAT_ACTIVITY, Utils.classLoader, false);
         if (chatCls != null) {
+            Method onCreateM = ReflectHelper.findMethodInHierarchy(chatCls, "onFragmentCreate");
+            if (onCreateM != null && onCreateM.getParameterCount() == 0 && onCreateM.getReturnType() == boolean.class) {
+                HMethod.hookMethod(onCreateM, new BaseMethodHook() {
+                    @Override
+                    protected void afterMethod(MethodHookParam param) {
+                        try {
+                            if (!Boolean.TRUE.equals(param.getResult())) return;
+                            ChatActivity chat = new ChatActivity(param.thisObject);
+                            long did = chat.getDialogId();
+                            int acc = chat.getCurrentAccount();
+                            if (did != 0L && HiddenChatsConfig.isHidden(acc, did)
+                                    && HiddenChatsConfig.load().hasPinConfigured()
+                                    && !HiddenChatsSession.isRealUnlocked()) {
+                                param.setResult(Boolean.FALSE);
+                            }
+                        } catch (Throwable ignored) {}
+                    }
+                });
+            }
+
             String chatCreateName = Obfuscate.getMethodName("ChatActivity", "createView");
             Method chatCreate = ReflectHelper.findMethodInHierarchy(chatCls, chatCreateName, Context.class);
             if (chatCreate != null) {
                 HMethod.hookMethod(chatCreate, new BaseMethodHook() {
+                    @Override
+                    protected void beforeMethod(MethodHookParam param) {
+                        try {
+                            ChatActivity chat = new ChatActivity(param.thisObject);
+                            long did = chat.getDialogId();
+                            int acc = chat.getCurrentAccount();
+                            if (did != 0L && HiddenChatsConfig.isHidden(acc, did)
+                                    && HiddenChatsConfig.load().hasPinConfigured()
+                                    && !HiddenChatsSession.isRealUnlocked()) {
+                                HiddenChatsSession.closeFragmentImmediate(param.thisObject);
+                                if (param.args != null && param.args.length > 0 && param.args[0] instanceof Context) {
+                                    param.setResult(new View((Context) param.args[0]));
+                                }
+                            }
+                        } catch (Throwable ignored) {}
+                    }
+
                     @Override
                     protected void afterMethod(MethodHookParam param) {
                         try {
@@ -842,27 +937,33 @@ public final class HiddenChatsHooks {
 
     private static long extractDialogIdFromObject(Object item) {
         if (item == null) return 0L;
+        Class<?> dialogCls = ClassLoad.getClass(ClassNames.TLRPC_DIALOG, Utils.classLoader, false);
+        Class<?> userCls = ClassLoad.getClass(ClassNames.TLRPC_USER, Utils.classLoader, false);
+        Class<?> chatCls = ClassLoad.getClass(ClassNames.TLRPC_CHAT, Utils.classLoader, false);
+        Class<?> moCls = ClassLoad.getClass(ClassNames.MESSAGE_OBJECT, Utils.classLoader, false);
+        return extractDialogIdFromObject(item, dialogCls, userCls, chatCls, moCls);
+    }
+
+    static long extractDialogIdFromObject(
+            Object item, Class<?> dialogCls, Class<?> userCls, Class<?> chatCls, Class<?> moCls) {
+        if (item == null) return 0L;
         if (item instanceof Long) return (Long) item;
         Class<?> cls = item.getClass();
 
         // 1. TLRPC$Dialog -> id (long) or peer
-        Class<?> dialogCls = ClassLoad.getClass(ClassNames.TLRPC_DIALOG, Utils.classLoader, false);
         if (dialogCls != null && dialogCls.isInstance(item)) {
             return extractDialogIdFromDialogObj(item);
         }
         // 2. TLRPC$User -> id (positive long)
-        Class<?> userCls = ClassLoad.getClass(ClassNames.TLRPC_USER, Utils.classLoader, false);
         if (userCls != null && userCls.isInstance(item)) {
             return MappedReflect.getLong(item, "TLRPC$User", "id");
         }
         // 3. TLRPC$Chat -> -abs(id)
-        Class<?> chatCls = ClassLoad.getClass(ClassNames.TLRPC_CHAT, Utils.classLoader, false);
         if (chatCls != null && chatCls.isInstance(item)) {
             long cid = MappedReflect.getLong(item, "TLRPC$Chat", "id");
             return cid != 0L ? -Math.abs(cid) : 0L;
         }
         // 4. MessageObject -> getDialogId()
-        Class<?> moCls = ClassLoad.getClass(ClassNames.MESSAGE_OBJECT, Utils.classLoader, false);
         if (moCls != null && moCls.isInstance(item)) {
             return new MessageObject(item).getDialogId();
         }
@@ -875,20 +976,21 @@ public final class HiddenChatsHooks {
                     long v = f.getLong(item);
                     if (v != 0L) return v;
                 }
-                if (dialogCls != null && dialogCls.isAssignableFrom(f.getType())) {
-                    Object d = f.get(item);
-                    if (d != null) return extractDialogIdFromDialogObj(d);
-                }
-                if (userCls != null && userCls.isAssignableFrom(f.getType())) {
-                    Object u = f.get(item);
-                    if (u != null) return MappedReflect.getLong(u, "TLRPC$User", "id");
-                }
-                if (chatCls != null && chatCls.isAssignableFrom(f.getType())) {
-                    Object ch = f.get(item);
-                    if (ch != null) {
-                        long cid = MappedReflect.getLong(ch, "TLRPC$Chat", "id");
-                        if (cid != 0L) return -Math.abs(cid);
-                    }
+                if (f.getType().isPrimitive()) continue;
+                Object val = f.get(item);
+                if (val == null) continue;
+                if (dialogCls != null && dialogCls.isInstance(val)) {
+                    long d = extractDialogIdFromDialogObj(val);
+                    if (d != 0L) return d;
+                } else if (userCls != null && userCls.isInstance(val)) {
+                    long uid = MappedReflect.getLong(val, "TLRPC$User", "id");
+                    if (uid != 0L) return uid;
+                } else if (chatCls != null && chatCls.isInstance(val)) {
+                    long cid = MappedReflect.getLong(val, "TLRPC$Chat", "id");
+                    if (cid != 0L) return -Math.abs(cid);
+                } else if (moCls != null && moCls.isInstance(val)) {
+                    long d = new MessageObject(val).getDialogId();
+                    if (d != 0L) return d;
                 }
             } catch (Throwable ignored) {}
         }
@@ -914,6 +1016,11 @@ public final class HiddenChatsHooks {
     }
 
     private static int resolveAccountFromObj(Object obj) {
+        int acc = resolveAccountFieldOrNegOne(obj);
+        return acc >= 0 ? acc : UserConfig.getSelectedAccount();
+    }
+
+    private static int resolveAccountFieldOrNegOne(Object obj) {
         if (obj != null) {
             try {
                 String fld = Obfuscate.getFieldName("BaseFragment", "currentAccount");
@@ -927,7 +1034,7 @@ public final class HiddenChatsHooks {
                 }
             } catch (Throwable ignored) {}
         }
-        return UserConfig.getSelectedAccount();
+        return -1;
     }
 
     private static Object resolveEnclosingInstance(Object obj, String targetClassName) {

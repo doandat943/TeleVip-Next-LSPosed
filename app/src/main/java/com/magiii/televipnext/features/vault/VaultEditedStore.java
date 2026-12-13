@@ -436,12 +436,34 @@ final class VaultEditedStore {
         }
     }
 
-    static int clearEditedForAccount(VaultDatabase owner, int account) {
-        String prefix = account + ":";
-        VaultDatabase.EDITED_KEYS_CACHE.removeIf(k -> k.startsWith(prefix));
+    static int clearEditedForAccount(VaultDatabase owner, int account, Set<Long> excludedDialogIds) {
+        boolean hasExcluded = excludedDialogIds != null && !excludedDialogIds.isEmpty();
         try {
             SQLiteDatabase db = owner.getWritableDatabase();
-            return db.delete(VaultDatabase.TABLE_EDITED, "account = ?", new String[]{String.valueOf(account)});
+            StringBuilder whereSb = new StringBuilder("account = ?");
+            List<String> argsList = new ArrayList<>();
+            argsList.add(String.valueOf(account));
+            VaultDatabase.appendExcludedDialogsClause(whereSb, argsList, excludedDialogIds);
+            String where = whereSb.toString();
+            String[] args = argsList.toArray(new String[0]);
+
+            if (!hasExcluded) {
+                String prefix = account + ":";
+                VaultDatabase.EDITED_KEYS_CACHE.removeIf(k -> k.startsWith(prefix));
+            } else {
+                Cursor c = null;
+                try {
+                    c = db.rawQuery("SELECT DISTINCT dialog_id, msg_id FROM "
+                            + VaultDatabase.TABLE_EDITED + " WHERE " + where, args);
+                    while (c.moveToNext()) {
+                        VaultDatabase.EDITED_KEYS_CACHE.remove(
+                                VaultDatabase.cacheKey(account, c.getLong(0), c.getInt(1)));
+                    }
+                } finally {
+                    VaultDatabase.closeQuietly(c);
+                }
+            }
+            return db.delete(VaultDatabase.TABLE_EDITED, where, args);
         } catch (Throwable t) {
             Logger.e(t);
             return 0;

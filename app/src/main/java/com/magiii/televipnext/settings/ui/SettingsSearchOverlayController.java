@@ -37,6 +37,8 @@ import com.magiii.televipnext.core.config.ConfigItem;
 import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.i18n.Translator;
 import com.magiii.televipnext.design.uikit.UiWrapFlowLayout;
+import com.magiii.televipnext.features.hiddenchats.HiddenChatsConfig;
+import com.magiii.televipnext.features.ui.theming.LiquidGlass;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -684,6 +686,12 @@ final class SettingsSearchOverlayController {
             };
             float chipRadius = dp(14);
             for (String key : popularKeys) {
+                if (Keys.HiddenChatsVault.equals(key) && HiddenChatsConfig.isStealthHiddenInSettings()) {
+                    continue;
+                }
+                if (Keys.LiquidGlassSettings.equals(key) && !LiquidGlass.isSupported()) {
+                    continue;
+                }
                 final String label = Translator.get(key);
                 if (label.isEmpty()) continue;
                 TextView chip = new TextView(ctx);

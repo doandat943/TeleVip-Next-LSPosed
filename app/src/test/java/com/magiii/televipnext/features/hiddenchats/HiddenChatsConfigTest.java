@@ -2,6 +2,8 @@ package com.magiii.televipnext.features.hiddenchats;
 
 import org.junit.Test;
 
+import java.util.concurrent.atomic.AtomicBoolean;
+
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotEquals;
@@ -110,5 +112,112 @@ public class HiddenChatsConfigTest {
         // Disabled state: conceals nothing
         st.enabled = false;
         assertTrue(HiddenChatsSession.resolveConcealedDialogs(false, st, 0).isEmpty());
+    }
+
+    @SuppressWarnings("unused")
+    private static final class FakeDialog {
+        long id;
+        FakeDialog(long id) { this.id = id; }
+    }
+
+    @SuppressWarnings("unused")
+    private static final class FakeUser {
+        long id;
+        FakeUser(long id) { this.id = id; }
+    }
+
+    @SuppressWarnings("unused")
+    private static final class FakeChat {
+        long id;
+        FakeChat(long id) { this.id = id; }
+    }
+
+    @SuppressWarnings("unused")
+    private static final class FakeRecentSearchWrapper {
+        Object object;
+        FakeRecentSearchWrapper(Object object) { this.object = object; }
+    }
+
+    @Test
+    public void extractDialogIdFromObjectMatchesRuntimeWrapperFieldTypes() {
+        assertEquals(777L, HiddenChatsHooks.extractDialogIdFromObject(
+                new FakeRecentSearchWrapper(new FakeUser(777L)),
+                FakeDialog.class, FakeUser.class, FakeChat.class, null));
+        assertEquals(-100888L, HiddenChatsHooks.extractDialogIdFromObject(
+                new FakeRecentSearchWrapper(new FakeChat(100888L)),
+                FakeDialog.class, FakeUser.class, FakeChat.class, null));
+        assertEquals(-999L, HiddenChatsHooks.extractDialogIdFromObject(
+                new FakeRecentSearchWrapper(new FakeDialog(-999L)),
+                FakeDialog.class, FakeUser.class, FakeChat.class, null));
+        assertEquals(0L, HiddenChatsHooks.extractDialogIdFromObject(
+                new FakeRecentSearchWrapper("unrelated"),
+                FakeDialog.class, FakeUser.class, FakeChat.class, null));
+    }
+
+    @Test
+    public void sessionStateIsAtomicDismissesProtectedSheetsAndUsesMonotonicClock() {
+        HiddenChatsSession.resetForTest();
+        try {
+            // 1. Atomic session transitions: decoy vs real vs locked
+            assertFalse(HiddenChatsSession.isUnlocked());
+            HiddenChatsSession.markUnlocked(true);
+            assertTrue(HiddenChatsSession.isUnlocked());
+            assertTrue(HiddenChatsSession.isDecoySession());
+            assertFalse(HiddenChatsSession.isRealUnlocked());
+
+            HiddenChatsSession.markUnlocked(false);
+            assertTrue(HiddenChatsSession.isUnlocked());
+            assertFalse(HiddenChatsSession.isDecoySession());
+            assertTrue(HiddenChatsSession.isRealUnlocked());
+
+            // 2. Protected sheet dismissal on lockNow() + FLAG_SECURE tracking cleanup
+            AtomicBoolean sheetDismissed = new AtomicBoolean(false);
+            Object token = new Object();
+            HiddenChatsSession.registerProtectedSheet(token, () -> sheetDismissed.set(true));
+            assertTrue(HiddenChatsSession.hasActiveProtectedUi());
+            HiddenChatsSession.lockNow();
+            assertTrue("lockNow must immediately dismiss registered protected sheets", sheetDismissed.get());
+            assertFalse(HiddenChatsSession.isUnlocked());
+            assertFalse(HiddenChatsSession.hasActiveProtectedUi());
+
+            // 3. Monotonic auto-lock triggers on elapsed duration AND negative delta (clock skew)
+            HiddenChatsConfig.State cfg = new HiddenChatsConfig.State();
+            String[] real = HiddenChatsConfig.hashPin("1357");
+            cfg.pinHash = real[0];
+            cfg.pinSalt = real[1];
+            cfg.enabled = true;
+            cfg.autoLockSeconds = 30;
+            HiddenChatsConfig.save(cfg);
+
+            HiddenChatsSession.setMonotonicNowMsForTest(10_000L);
+            HiddenChatsSession.markUnlocked(false);
+            HiddenChatsSession.onAppEnteredBackground();
+            assertTrue(HiddenChatsSession.isUnlocked());
+
+            HiddenChatsSession.setMonotonicNowMsForTest(39_999L);
+            HiddenChatsSession.checkElapsedBackgroundLock();
+            assertTrue(HiddenChatsSession.isUnlocked());
+
+            HiddenChatsSession.setMonotonicNowMsForTest(40_000L);
+            HiddenChatsSession.checkElapsedBackgroundLock();
+            assertFalse(HiddenChatsSession.isUnlocked());
+
+            // Re-unlock and simulate negative elapsed clock skew -> fails closed and locks
+            HiddenChatsSession.setMonotonicNowMsForTest(50_000L);
+            HiddenChatsSession.markUnlocked(false);
+            HiddenChatsSession.onAppEnteredBackground();
+            HiddenChatsSession.setMonotonicNowMsForTest(49_000L);
+            HiddenChatsSession.checkElapsedBackgroundLock();
+            assertFalse(HiddenChatsSession.isUnlocked());
+
+            // 4. Backwards wall-clock lockout cap
+            HiddenChatsConfig.State lockoutState = new HiddenChatsConfig.State();
+            lockoutState.lockoutUntilMs = 10_000_000_000L;
+            assertEquals(HiddenChatsConfig.MAX_LOCKOUT_MS,
+                    HiddenChatsConfig.getRemainingLockoutMs(lockoutState, 1_000_000L));
+        } finally {
+            HiddenChatsSession.resetForTest();
+            HiddenChatsConfig.save(new HiddenChatsConfig.State());
+        }
     }
 }

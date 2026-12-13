@@ -288,7 +288,8 @@ final class VaultManageTabPage {
                                 if (ioBusy.get()) return;
                                 ModuleStorage.getStorage().post(() -> {
                                     VaultDatabase db = VaultDatabase.getInstance();
-                                    int removed = db != null ? db.clearEditedForAccount(account) : 0;
+                                    Set<Long> concealed = HiddenChatsSession.getConcealedDialogs(account);
+                                    int removed = db != null ? db.clearEditedForAccount(account, concealed) : 0;
                                     MainThread.post(() -> {
                                         if (dismissed.get()) return;
                                         sheet.showToast(String.format(Locale.getDefault(),
@@ -313,7 +314,8 @@ final class VaultManageTabPage {
                                 if (ioBusy.get()) return;
                                 ModuleStorage.getStorage().post(() -> {
                                     VaultDatabase db = VaultDatabase.getInstance();
-                                    int removed = db != null ? db.clearAllForAccount(account) : 0;
+                                    Set<Long> concealed = HiddenChatsSession.getConcealedDialogs(account);
+                                    int removed = db != null ? db.clearAllForAccount(account, concealed) : 0;
                                     MainThread.post(() -> {
                                         if (dismissed.get()) return;
                                         sheet.showToast(String.format(Locale.getDefault(),

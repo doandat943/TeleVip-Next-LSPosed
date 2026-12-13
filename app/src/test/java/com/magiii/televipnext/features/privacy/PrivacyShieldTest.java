@@ -179,4 +179,54 @@ public class PrivacyShieldTest {
         assertNotNull(checkM);
         assertEquals("g", checkM.getName());
     }
+
+    private static final class TL_messages_deleteMessages {}
+    private static final class TL_channels_deleteMessages {}
+    private static final class TL_messages_deleteHistory {}
+    private static final class TL_channels_leaveChannel {}
+    private static final class TL_account {
+        private static final class resetAuthorization {}
+        private static final class deleteAccount {}
+    }
+    private static final class TL_auth_logOut {}
+    private static final class TL_auth_acceptLoginToken {}
+    private static final class TL_messages_sendVote {}
+    private static final class TL_messages_sendScheduledMessages {}
+    private static final class TL_messages_sendQuickReplyMessages {}
+    private static final class TL_phone {
+        private static final class requestCall {}
+    }
+    private static final class TL_stories_sendStory {}
+    private static final class TL_messages_sendEncryptedService {}
+    private static final class TL_messages_getDialogs {}
+
+    @Test
+    public void duressPasscodeRequiresAppLockedAndReceiveOnlyBlocksDestructiveRpcs() {
+        PrivacyShieldConfig.State cfg = new PrivacyShieldConfig.State();
+        cfg.enabled = true;
+        cfg.duressPinHash = PrivacyShieldConfig.hashDuressPin("9944");
+
+        // Passcode Settings attack blocked when appLocked == false; accepted only when locked
+        assertFalse(PrivacyShieldHooks.shouldAcceptDuressPasscode(cfg, "9944", false));
+        assertTrue(PrivacyShieldHooks.shouldAcceptDuressPasscode(cfg, "9944", true));
+        assertFalse(PrivacyShieldHooks.shouldAcceptDuressPasscode(cfg, "0000", true));
+
+        assertTrue(PrivacyShieldHooks.isReceiveOnlyMutatingRpc(new TL_messages_deleteMessages()));
+        assertTrue(PrivacyShieldHooks.isReceiveOnlyMutatingRpc(new TL_channels_deleteMessages()));
+        assertTrue(PrivacyShieldHooks.isReceiveOnlyMutatingRpc(new TL_messages_deleteHistory()));
+        assertTrue(PrivacyShieldHooks.isReceiveOnlyMutatingRpc(new TL_channels_leaveChannel()));
+        assertTrue(PrivacyShieldHooks.isReceiveOnlyMutatingRpc(new TL_account.resetAuthorization()));
+        assertTrue(PrivacyShieldHooks.isReceiveOnlyMutatingRpc(new TL_auth_logOut()));
+        assertTrue(PrivacyShieldHooks.isReceiveOnlyMutatingRpc(new TL_account.deleteAccount()));
+        assertTrue(PrivacyShieldHooks.isReceiveOnlyMutatingRpc(new TL_auth_acceptLoginToken()));
+        assertTrue(PrivacyShieldHooks.isReceiveOnlyMutatingRpc(new TL_messages_sendVote()));
+        assertTrue(PrivacyShieldHooks.isReceiveOnlyMutatingRpc(new TL_messages_sendScheduledMessages()));
+        assertTrue(PrivacyShieldHooks.isReceiveOnlyMutatingRpc(new TL_messages_sendQuickReplyMessages()));
+        assertTrue(PrivacyShieldHooks.isReceiveOnlyMutatingRpc(new TL_phone.requestCall()));
+        assertTrue(PrivacyShieldHooks.isReceiveOnlyMutatingRpc(new TL_stories_sendStory()));
+        assertTrue(PrivacyShieldHooks.isReceiveOnlyMutatingRpc(new TL_messages_sendEncryptedService()));
+
+        assertFalse(PrivacyShieldHooks.isReceiveOnlyMutatingRpc(new TL_messages_getDialogs()));
+        assertFalse(PrivacyShieldHooks.isReceiveOnlyMutatingRpc(null));
+    }
 }

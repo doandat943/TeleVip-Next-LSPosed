@@ -45,6 +45,7 @@ import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import com.magiii.televipnext.core.utils.AndroidHelpers;
@@ -555,21 +556,25 @@ public final class DeletedMessagesSheet {
             renderExcluded[0] = () -> {
                 excludedChips.removeAllViews();
                 Map<Long, String> map = DeletedMessagesConfig.getExcludedDialogs();
-                if (map.isEmpty()) {
+                Set<Long> concealed = HiddenChatsSession.getConcealedDialogs(UserConfig.getSelectedAccount());
+                int visibleCount = 0;
+                for (Map.Entry<Long, String> e : map.entrySet()) {
+                    final long did = e.getKey();
+                    if (concealed.contains(did)) continue;
+                    visibleCount++;
+                    View chip = buildExcludedChatChip(activity, p, mediumTf, rtl, e.getValue(), () -> {
+                        DeletedMessagesConfig.removeExcludedDialog(did);
+                        renderExcluded[0].run();
+                    });
+                    excludedChips.addView(chip, UiSheetComponents.wrapWrap());
+                }
+                if (visibleCount == 0) {
                     TextView none = new TextView(activity);
                     none.setText(Translator.get(Keys.DeletedNoExcludedChats));
                     none.setTextColor(p.textMuted);
                     none.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
                     excludedChips.addView(none, UiSheetComponents.wrapWrap());
                     return;
-                }
-                for (Map.Entry<Long, String> e : map.entrySet()) {
-                    final long did = e.getKey();
-                    View chip = buildExcludedChatChip(activity, p, mediumTf, rtl, e.getValue(), () -> {
-                        DeletedMessagesConfig.removeExcludedDialog(did);
-                        renderExcluded[0].run();
-                    });
-                    excludedChips.addView(chip, UiSheetComponents.wrapWrap());
                 }
                 UiSheetComponents.setGroupInteractive(excludedChips, ConfigManager.isShowDeletedAnyEnabled());
             };

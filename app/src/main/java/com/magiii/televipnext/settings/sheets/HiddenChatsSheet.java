@@ -90,8 +90,8 @@ public final class HiddenChatsSheet {
                     activity, p, mediumTf, Translator.get(Keys.HiddenChatsVault), 0.90f, 680);
             sheet.enableKeyboardInsets();
             if (sheet.dialog != null) {
-                HiddenChatsSession.registerProtectedDialog();
-                sheet.dialog.setOnDismissListener(d -> HiddenChatsSession.unregisterProtectedDialog());
+                HiddenChatsSession.registerProtectedSheet(sheet.dialog, sheet::dismiss);
+                sheet.dialog.setOnDismissListener(d -> HiddenChatsSession.unregisterProtectedSheet(sheet.dialog));
                 if (sheet.dialog.getWindow() != null && HiddenChatsConfig.load(activity).flagSecureEnabled) {
                     sheet.dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
                 }
@@ -235,6 +235,11 @@ public final class HiddenChatsSheet {
             addActionRow(activity, p, mediumTf, rtl, secCard, Translator.get(Keys.HiddenChatsChangePin), p.tokens.accentText, () ->
                     HiddenChatsAuth.promptCreatePin(activity, Translator.get(Keys.HiddenChatsChangePin), null, newPin -> {
                         HiddenChatsConfig.State latest = HiddenChatsConfig.load(activity).copy();
+                        if (latest.hasDecoyConfigured()
+                                && HiddenChatsConfig.verifyPinHash(newPin, latest.decoyPinHash, latest.decoyPinSalt)) {
+                            sheet.showToast(Translator.get(Keys.HiddenChatsDecoySameError));
+                            return;
+                        }
                         String[] hs = HiddenChatsConfig.hashPin(newPin);
                         latest.pinHash = hs[0];
                         latest.pinSalt = hs[1];

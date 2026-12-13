@@ -13,13 +13,18 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import com.magiii.televipnext.features.chats.automation.AutoForwardConfig;
+import com.magiii.televipnext.features.hiddenchats.HiddenChatsSession;
 import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.i18n.Translator;
 import com.magiii.televipnext.core.logging.Logger;
 import com.magiii.televipnext.core.utils.Utils;
+import com.magiii.televipnext.telegram.virtuals.messenger.UserConfig;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import com.magiii.televipnext.core.utils.AndroidHelpers;
 import com.magiii.televipnext.design.uikit.UiBottomSheet;
@@ -94,7 +99,17 @@ public final class AutoForwardSheet {
 
             rebuildRef[0] = () -> {
                 rulesList.removeAllViews();
-                if (state.rules.isEmpty()) {
+                Set<Long> concealed = HiddenChatsSession.getConcealedDialogs(UserConfig.getSelectedAccount());
+                List<AutoForwardConfig.Rule> visibleRules = new ArrayList<>();
+                for (AutoForwardConfig.Rule r : state.rules) {
+                    if (r == null) continue;
+                    if (!concealed.isEmpty()
+                            && (concealed.contains(r.sourceDialogId) || concealed.contains(r.targetDialogId))) {
+                        continue;
+                    }
+                    visibleRules.add(r);
+                }
+                if (visibleRules.isEmpty()) {
                     TextView empty = new TextView(activity);
                     empty.setText(Translator.get(Keys.AutoForwardEmpty));
                     empty.setTextColor(p.textSecondary);
@@ -104,9 +119,8 @@ public final class AutoForwardSheet {
                     rulesList.addView(empty, UiSheetComponents.matchWrap());
                     return;
                 }
-                for (int i = 0; i < state.rules.size(); i++) {
-                    final int idx = i;
-                    final AutoForwardConfig.Rule rule = state.rules.get(i);
+                for (int i = 0; i < visibleRules.size(); i++) {
+                    final AutoForwardConfig.Rule rule = visibleRules.get(i);
                     rulesList.addView(UiSheetComponents.createDivider(activity, p));
 
                     LinearLayout row = new LinearLayout(activity);
@@ -161,7 +175,7 @@ public final class AutoForwardSheet {
                             .setTitle(Translator.get(Keys.AutoForwardDeleteRule))
                             .setMessage(rulePairLabel)
                             .setPositiveButton(Translator.get(Keys.AutoForwardDeleteRule), () -> {
-                                if (state.rules.remove(rule) || (idx >= 0 && idx < state.rules.size() && state.rules.remove(idx) != null)) {
+                                if (state.rules.remove(rule)) {
                                     persist.run();
                                     rebuildRef[0].run();
                                 }

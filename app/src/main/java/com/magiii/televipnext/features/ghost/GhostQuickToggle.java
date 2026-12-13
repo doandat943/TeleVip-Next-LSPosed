@@ -19,6 +19,7 @@ import android.widget.TextView;
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.reflect.MappedReflect;
+import com.magiii.televipnext.features.hiddenchats.HiddenChatsSession;
 import com.magiii.televipnext.xposed.BaseMethodHook;
 import com.magiii.televipnext.features.menus.PopupMenuStyler;
 import com.magiii.televipnext.xposed.HMethod;
@@ -301,7 +302,8 @@ public final class GhostQuickToggle {
         if (paused && !remLabel.isEmpty()) {
             status = status + " (" + remLabel + ")";
         }
-        int exceptions = GhostConfig.getTotalOverrideCount();
+        int exceptions = GhostConfig.getVisibleOverrideCount(
+                HiddenChatsSession.getConcealedDialogs(UserConfig.getSelectedAccount()));
         String msg = status + (exceptions > 0
                 ? (" · " + Translator.get(Keys.GhostChatExceptions) + ": " + exceptions)
                 : "");

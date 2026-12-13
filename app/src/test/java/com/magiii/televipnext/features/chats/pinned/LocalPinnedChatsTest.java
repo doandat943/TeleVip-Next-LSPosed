@@ -5,8 +5,10 @@ import org.junit.Test;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -228,5 +230,35 @@ public class LocalPinnedChatsTest {
         assertEquals(2, found.size());
         assertTrue(LocalPinnedChats.findApplyAppConfigMethods(FakeMessagesController.class, "missing").isEmpty());
         assertTrue(LocalPinnedChats.findApplyAppConfigMethods(null, "r").isEmpty());
+    }
+
+    @Test
+    public void planUnpinAndReorderNeverPromoteHiddenDialogsToCloudPins() {
+        List<Long> cloudFive = Arrays.asList(1L, 2L, 3L, 4L, 5L);
+        Set<Long> hidden = new HashSet<>(Collections.singletonList(6L));
+
+        // 1. Unpinning cloud #3 when local=[6(hidden), 7(visible)] must skip #6 and promote #7
+        LocalPinnedChats.UnpinActionPlan promoteVisible = LocalPinnedChats.planUnpin(
+                cloudFive, Arrays.asList(6L, 7L), 3L, 5, hidden);
+        assertEquals(LocalPinnedChats.RpcAction.REORDER_CLOUD_RPC, promoteVisible.action);
+        assertEquals(Arrays.asList(1L, 2L, 4L, 5L, 7L), promoteVisible.cloudIds);
+        assertEquals(Collections.singletonList(6L), promoteVisible.localIds);
+
+        // 2. Unpinning cloud #3 when only hidden #6 is local must NOT promote #6 -> NORMAL_RPC
+        LocalPinnedChats.UnpinActionPlan onlyHiddenLocal = LocalPinnedChats.planUnpin(
+                cloudFive, Collections.singletonList(6L), 3L, 5, hidden);
+        assertEquals(LocalPinnedChats.RpcAction.NORMAL_RPC, onlyHiddenLocal.action);
+        assertEquals(Arrays.asList(1L, 2L, 4L, 5L), onlyHiddenLocal.cloudIds);
+        assertEquals(Collections.singletonList(6L), onlyHiddenLocal.localIds);
+
+        // 3. Reordering with hidden #6 dragged into top 5 keeps #6 local and puts first 5 visible in cloud
+        LocalPinnedChats.ReorderPlan reorder = LocalPinnedChats.planReorder(
+                Arrays.asList(6L, 1L, 2L, 3L, 4L, 5L, 7L),
+                cloudFive,
+                5,
+                hidden);
+        assertFalse(reorder.shouldSendCloudRpc);
+        assertEquals(cloudFive, reorder.newCloud);
+        assertEquals(Arrays.asList(6L, 7L), reorder.newLocal);
     }
 }

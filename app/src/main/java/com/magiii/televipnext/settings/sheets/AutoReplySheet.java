@@ -10,10 +10,15 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import com.magiii.televipnext.features.chats.automation.AutoReplyConfig;
+import com.magiii.televipnext.features.hiddenchats.HiddenChatsSession;
 import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.i18n.Translator;
 import com.magiii.televipnext.core.logging.Logger;
 import com.magiii.televipnext.core.utils.Utils;
+import com.magiii.televipnext.telegram.virtuals.messenger.UserConfig;
+
+import java.util.Map;
+import java.util.Set;
 
 import com.magiii.televipnext.core.utils.AndroidHelpers;
 import com.magiii.televipnext.design.uikit.UiBottomSheet;
@@ -175,7 +180,7 @@ public final class AutoReplySheet {
             // Excluded chats card
             final TextView[] exRowRef = new TextView[1];
             exRowRef[0] = UiSheetComponents.addActionRow(activity, p, mediumTf, rtl, exCard,
-                    Translator.get(Keys.AutoReplyExcludedChats) + " (" + state.excludedChats.size() + ")",
+                    Translator.get(Keys.AutoReplyExcludedChats) + " (" + countVisibleExcluded(state.excludedChats) + ")",
                     p.tokens.accentText,
                     false,
                     () -> UiChatPickerPage.open(
@@ -189,7 +194,7 @@ public final class AutoReplySheet {
                                 persist.run();
                                 if (exRowRef[0] != null) {
                                     exRowRef[0].setText(Translator.get(Keys.AutoReplyExcludedChats)
-                                            + " (" + state.excludedChats.size() + ")");
+                                            + " (" + countVisibleExcluded(state.excludedChats) + ")");
                                 }
                             }));
             UiSheetComponents.addCardHint(activity, p, rtl, exCard, Translator.get(Keys.AutoReplyExcludedChatsDesc));
@@ -212,5 +217,18 @@ public final class AutoReplySheet {
         } catch (Throwable t) {
             Logger.e(t);
         }
+    }
+
+    private static int countVisibleExcluded(Map<Long, String> excludedChats) {
+        if (excludedChats == null || excludedChats.isEmpty()) return 0;
+        Set<Long> concealed = HiddenChatsSession.getConcealedDialogs(UserConfig.getSelectedAccount());
+        if (concealed.isEmpty()) return excludedChats.size();
+        int visible = 0;
+        for (Long did : excludedChats.keySet()) {
+            if (did != null && !concealed.contains(did)) {
+                visible++;
+            }
+        }
+        return visible;
     }
 }

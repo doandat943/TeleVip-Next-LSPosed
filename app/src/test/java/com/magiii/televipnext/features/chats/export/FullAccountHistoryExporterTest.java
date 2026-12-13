@@ -3,6 +3,9 @@ package com.magiii.televipnext.features.chats.export;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.magiii.televipnext.features.ghost.GhostPeerResolver;
+import com.magiii.televipnext.features.hiddenchats.HiddenChatsConfig;
+import com.magiii.televipnext.features.hiddenchats.HiddenChatsSession;
 
 import org.junit.Test;
 
@@ -103,5 +106,31 @@ public class FullAccountHistoryExporterTest {
         assertFalse(s1.equals(s2));
         assertFalse(s1.equals(s3));
         assertFalse(s2.equals(s3));
+    }
+
+    @Test
+    public void shouldSkipDialogInExportRespectsSecretChatsAndAllowHiddenFlagEvenWhenUnlocked() {
+        try {
+            HiddenChatsConfig.State st = new HiddenChatsConfig.State();
+            String[] pin = HiddenChatsConfig.hashPin("1357");
+            st.pinHash = pin[0];
+            st.pinSalt = pin[1];
+            st.enabled = true;
+            st.hiddenDialogs.put("0", Collections.singletonList(-100555L));
+            HiddenChatsConfig.save(st);
+
+            // Unlock Vault with real PIN: Hidden chat must still be skipped unless allowHidden=true!
+            HiddenChatsSession.markUnlocked(false);
+
+            long secretDid = GhostPeerResolver.makeEncryptedDialogId(42);
+            assertTrue(FullAccountHistoryExporter.shouldSkipDialogInExport(0, 0L, true));
+            assertTrue(FullAccountHistoryExporter.shouldSkipDialogInExport(0, secretDid, true));
+            assertTrue(FullAccountHistoryExporter.shouldSkipDialogInExport(0, -100555L, false));
+            assertFalse(FullAccountHistoryExporter.shouldSkipDialogInExport(0, -100555L, true));
+            assertFalse(FullAccountHistoryExporter.shouldSkipDialogInExport(0, 12345L, false));
+        } finally {
+            HiddenChatsSession.lockNow();
+            HiddenChatsConfig.save(new HiddenChatsConfig.State());
+        }
     }
 }

@@ -83,6 +83,9 @@ public class GhostMode {
                                 return;
                             }
                             markAllowedTyping(account, info.dialogId);
+                            if (GhostPolicy.shouldHideOnline()) {
+                                sendOfflineDebounced(account);
+                            }
                             break;
 
                         case TYPING_MEDIA:
@@ -92,6 +95,9 @@ public class GhostMode {
                                 return;
                             }
                             markAllowedTyping(account, info.dialogId);
+                            if (GhostPolicy.shouldHideOnline()) {
+                                sendOfflineDebounced(account);
+                            }
                             break;
 
                         case TYPING_CANCEL:

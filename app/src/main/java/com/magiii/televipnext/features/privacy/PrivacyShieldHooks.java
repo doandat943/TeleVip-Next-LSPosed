@@ -11,7 +11,9 @@ import android.webkit.WebChromeClient;
 import android.widget.EditText;
 import android.widget.Toast;
 
+import com.magiii.televipnext.core.privacy.PrivacyContext;
 import com.magiii.televipnext.core.utils.HostApplicationContext;
+import com.magiii.televipnext.features.ghost.HideSeen;
 import com.magiii.televipnext.xposed.BaseMethodHook;
 import com.magiii.televipnext.telegram.clients.ClientManager;
 import com.magiii.televipnext.core.classes.ClassLoad;
@@ -165,6 +167,20 @@ public final class PrivacyShieldHooks {
                 }
             }
 
+            if (duressActive) {
+                if (matches(req, ClassNames.TL_MESSAGES_READ_HISTORY, "TL_messages_readHistory")
+                        || matches(req, ClassNames.TL_CHANNELS_READ_HISTORY, "TL_channels_readHistory")) {
+                    HideSeen.sendFakeReadResponse(req, ctx.getDelegate());
+                    ctx.cancelVoid();
+                    return;
+                }
+                if (matches(req, ClassNames.TL_MESSAGES_READ_ENCRYPTED_HISTORY, "TL_messages_readEncryptedHistory")) {
+                    deliverSyntheticBoolTrue(ctx.getDelegate());
+                    ctx.cancelVoid();
+                    return;
+                }
+            }
+
             boolean isAnalytics = matches(req, ClassNames.TL_HELP_SAVE_APP_LOG, "TL_help_saveAppLog");
             boolean isCallDebug = matches(req, ClassNames.TL_PHONE_SAVE_CALL_DEBUG, "saveCallDebug")
                     || matches(req, ClassNames.TL_PHONE_SAVE_CALL_LOG, "saveCallLog");
@@ -191,14 +207,15 @@ public final class PrivacyShieldHooks {
 
             if (verdict == RpcVerdict.DROP_WITH_BOOL_TRUE) {
                 deliverSyntheticBoolTrue(ctx.getDelegate());
-            } else if (verdict == RpcVerdict.DROP_RECEIVE_ONLY) {
+            } else if (verdict == RpcVerdict.DROP_RECEIVE_ONLY && !duressActive) {
                 notifyReceiveOnlyBlocked();
             }
             ctx.cancelVoid();
         });
     }
 
-    private static boolean isReceiveOnlyMutatingRpc(Object req) {
+    static boolean isReceiveOnlyMutatingRpc(Object req) {
+        if (req == null) return false;
         return matches(req, ClassNames.TL_MESSAGES_SEND_MESSAGE, "TL_messages_sendMessage")
                 || matches(req, ClassNames.TL_MESSAGES_SEND_MEDIA, "TL_messages_sendMedia")
                 || matches(req, ClassNames.TL_MESSAGES_SEND_MULTI_MEDIA, "TL_messages_sendMultiMedia")
@@ -210,7 +227,21 @@ public final class PrivacyShieldHooks {
                 || matches(req, ClassNames.TL_MESSAGES_SET_TYPING, "TL_messages_setTyping")
                 || matches(req, ClassNames.TL_MESSAGES_SET_ENCRYPTED_TYPING, "TL_messages_setEncryptedTyping")
                 || matches(req, ClassNames.TL_MESSAGES_SEND_ENCRYPTED, "TL_messages_sendEncrypted")
-                || matches(req, ClassNames.TL_MESSAGES_SEND_ENCRYPTED_FILE, "TL_messages_sendEncryptedFile");
+                || matches(req, ClassNames.TL_MESSAGES_SEND_ENCRYPTED_FILE, "TL_messages_sendEncryptedFile")
+                || matches(req, ClassNames.TL_MESSAGES_DELETE_MESSAGES, "TL_messages_deleteMessages")
+                || matches(req, ClassNames.TL_CHANNELS_DELETE_MESSAGES, "TL_channels_deleteMessages")
+                || matches(req, ClassNames.TL_MESSAGES_DELETE_HISTORY, "TL_messages_deleteHistory")
+                || matches(req, ClassNames.TL_CHANNELS_LEAVE_CHANNEL, "TL_channels_leaveChannel")
+                || matches(req, ClassNames.TL_ACCOUNT_RESET_AUTHORIZATION, "resetAuthorization")
+                || matches(req, ClassNames.TL_AUTH_LOG_OUT, "TL_auth_logOut")
+                || matches(req, ClassNames.TL_ACCOUNT_DELETE_ACCOUNT, "deleteAccount")
+                || matches(req, ClassNames.TL_AUTH_ACCEPT_LOGIN_TOKEN, "TL_auth_acceptLoginToken")
+                || matches(req, ClassNames.TL_MESSAGES_SEND_VOTE, "TL_messages_sendVote")
+                || matches(req, ClassNames.TL_MESSAGES_SEND_SCHEDULED_MESSAGES, "TL_messages_sendScheduledMessages")
+                || matches(req, ClassNames.TL_MESSAGES_SEND_QUICK_REPLY_MESSAGES, "TL_messages_sendQuickReplyMessages")
+                || matches(req, ClassNames.TL_PHONE_REQUEST_CALL, "requestCall")
+                || matches(req, ClassNames.TL_STORIES_SEND_STORY, "TL_stories_sendStory")
+                || matches(req, ClassNames.TL_MESSAGES_SEND_ENCRYPTED_SERVICE, "TL_messages_sendEncryptedService");
     }
 
     private static boolean matches(Object req, String classNameKey, String unobfuscatedNeedle) {
@@ -414,8 +445,24 @@ public final class PrivacyShieldHooks {
             if (lockedF != null && lockedF.getType() == boolean.class) {
                 lockedF.setAccessible(true);
                 lockedF.setBoolean(null, true);
+                saveSharedConfig(scCls);
             }
         } catch (Throwable ignored) {}
+    }
+
+    private static void saveSharedConfig(Class<?> scCls) {
+        String saveName = Obfuscate.getMethodName("SharedConfig", "saveConfig");
+        for (String name : new String[]{saveName, "saveConfig"}) {
+            if (name == null || name.isEmpty()) continue;
+            Method saveM = ReflectHelper.findMethodExactIfExists(scCls, name);
+            if (saveM != null && Modifier.isStatic(saveM.getModifiers()) && saveM.getParameterCount() == 0) {
+                try {
+                    saveM.setAccessible(true);
+                    saveM.invoke(null);
+                    return;
+                } catch (Throwable ignored) {}
+            }
+        }
     }
 
     private static void hookCameraPrivacy() {
@@ -630,8 +677,7 @@ public final class PrivacyShieldHooks {
                         String entered = (String) param.args[0];
                         if (entered.isEmpty()) return;
                         PrivacyShieldConfig.State cfg = PrivacyShieldConfig.load();
-                        if (!cfg.enabled || cfg.duressPinHash == null || cfg.duressPinHash.isEmpty()) return;
-                        if (PrivacyShieldConfig.matchesDuressPin(cfg, entered)) {
+                        if (shouldAcceptDuressPasscode(cfg, entered, PrivacyContext.isTelegramPasscodeLocked())) {
                             activateDuressSession();
                             DURESS_TRIGGERED_THIS_UNLOCK.set(Boolean.TRUE);
                             param.setResult(Boolean.TRUE);
@@ -670,7 +716,7 @@ public final class PrivacyShieldHooks {
                 if (!(param.thisObject instanceof View)) return;
                 String entered = extractEnteredPasscode((View) param.thisObject);
                 if (entered == null || entered.isEmpty()) return;
-                if (PrivacyShieldConfig.matchesDuressPin(cfg, entered)) {
+                if (shouldAcceptDuressPasscode(cfg, entered, PrivacyContext.isTelegramPasscodeLocked())) {
                     if (checkPasscodeHooked) {
                         // Let processDone proceed into our hooked SharedConfig.checkPasscode(entered)
                         // so Telegram runs its full native delegate & dismiss animation cleanly.
@@ -693,6 +739,17 @@ public final class PrivacyShieldHooks {
                 }
             }
         });
+    }
+
+    static boolean shouldAcceptDuressPasscode(
+            PrivacyShieldConfig.State cfg, String entered, boolean appLocked) {
+        if (!appLocked || cfg == null || !cfg.enabled || entered == null || entered.isEmpty()) {
+            return false;
+        }
+        if (cfg.duressPinHash == null || cfg.duressPinHash.isEmpty()) {
+            return false;
+        }
+        return PrivacyShieldConfig.matchesDuressPin(cfg, entered);
     }
 
     private static void activateDuressSession() {

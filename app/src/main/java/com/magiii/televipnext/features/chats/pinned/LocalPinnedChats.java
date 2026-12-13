@@ -4,6 +4,7 @@ import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.config.ConfigManager;
 import com.magiii.televipnext.core.config.ConfigPreferences;
+import com.magiii.televipnext.features.hiddenchats.HiddenChatsConfig;
 import com.magiii.televipnext.xposed.BaseMethodHook;
 import com.magiii.televipnext.xposed.HMethod;
 import com.magiii.televipnext.core.logging.Logger;
@@ -217,15 +218,30 @@ public final class LocalPinnedChats {
 
     static UnpinActionPlan planUnpin(
             List<Long> currentCloudIds, List<Long> currentLocalExtraIds, long did, int serverLimit) {
+        return planUnpin(currentCloudIds, currentLocalExtraIds, did, serverLimit, Collections.emptySet());
+    }
+
+    static UnpinActionPlan planUnpin(
+            List<Long> currentCloudIds,
+            List<Long> currentLocalExtraIds,
+            long did,
+            int serverLimit,
+            Set<Long> hiddenDialogIds) {
         List<Long> cloud = copyDeduplicated(currentCloudIds);
         List<Long> local = copyDeduplicated(currentLocalExtraIds);
         if (local.remove(did)) {
             return new UnpinActionPlan(RpcAction.SUPPRESS_RPC, cloud, local);
         }
         cloud.remove(did);
+        Set<Long> hidden = hiddenDialogIds != null ? hiddenDialogIds : Collections.emptySet();
         boolean promoted = false;
-        while (cloud.size() < serverLimit && !local.isEmpty()) {
-            long nextLocal = local.remove(0);
+        java.util.Iterator<Long> it = local.iterator();
+        while (cloud.size() < serverLimit && it.hasNext()) {
+            long nextLocal = it.next();
+            if (hidden.contains(nextLocal)) {
+                continue;
+            }
+            it.remove();
             if (!cloud.contains(nextLocal)) {
                 cloud.add(nextLocal);
                 promoted = true;
@@ -237,10 +253,25 @@ public final class LocalPinnedChats {
 
     static ReorderPlan planReorder(
             List<Long> visualPinnedIds, List<Long> lastKnownCloudIds, int serverLimit) {
+        return planReorder(visualPinnedIds, lastKnownCloudIds, serverLimit, Collections.emptySet());
+    }
+
+    static ReorderPlan planReorder(
+            List<Long> visualPinnedIds,
+            List<Long> lastKnownCloudIds,
+            int serverLimit,
+            Set<Long> hiddenDialogIds) {
         List<Long> deduped = copyDeduplicated(visualPinnedIds);
-        int cap = Math.max(0, Math.min(deduped.size(), serverLimit));
-        List<Long> newCloud = new ArrayList<>(deduped.subList(0, cap));
-        List<Long> newLocal = new ArrayList<>(deduped.subList(cap, deduped.size()));
+        Set<Long> hidden = hiddenDialogIds != null ? hiddenDialogIds : Collections.emptySet();
+        List<Long> newCloud = new ArrayList<>();
+        List<Long> newLocal = new ArrayList<>();
+        for (Long id : deduped) {
+            if (hidden.contains(id) || newCloud.size() >= Math.max(0, serverLimit)) {
+                newLocal.add(id);
+            } else {
+                newCloud.add(id);
+            }
+        }
         boolean sendRpc = lastKnownCloudIds == null || !newCloud.equals(lastKnownCloudIds);
         return new ReorderPlan(newCloud, newLocal, sendRpc);
     }
@@ -567,7 +598,8 @@ public final class LocalPinnedChats {
                             SUPPRESS_TOGGLE_PIN_RPC.set(Boolean.TRUE);
                         }
                     } else {
-                        UnpinActionPlan plan = planUnpin(cloudIds, localIds, did, serverLimit);
+                        UnpinActionPlan plan = planUnpin(
+                                cloudIds, localIds, did, serverLimit, HiddenChatsConfig.getHiddenSet(account));
                         saveLocalExtraPinsLocked(account, plan.localIds);
                         param.setObjectExtra(EXTRA_PIN_PLAN, plan);
                         if (plan.action != RpcAction.NORMAL_RPC) {
@@ -693,7 +725,7 @@ public final class LocalPinnedChats {
                 synchronized (LOCK) {
                     boolean dirty = CLOUD_DIRTY_ACCOUNTS.remove(account);
                     List<Long> lastCloud = dirty ? null : LAST_CLOUD_ORDER.get(account);
-                    plan = planReorder(visualPinnedIds, lastCloud, serverLimit);
+                    plan = planReorder(visualPinnedIds, lastCloud, serverLimit, HiddenChatsConfig.getHiddenSet(account));
                     saveLocalExtraPinsLocked(account, plan.newLocal);
                     if (plan.shouldSendCloudRpc || LAST_CLOUD_ORDER.get(account) == null) {
                         LAST_CLOUD_ORDER.put(account, new ArrayList<>(plan.newCloud));
