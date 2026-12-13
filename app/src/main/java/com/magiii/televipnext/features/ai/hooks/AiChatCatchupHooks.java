@@ -17,14 +17,13 @@ import android.widget.Toast;
 
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
+import com.magiii.televipnext.core.privacy.PrivacyContext;
 import com.magiii.televipnext.base.BaseMethodHook;
 import com.magiii.televipnext.features.ai.context.ChatContextCollector;
 import com.magiii.televipnext.features.ai.core.AiConfig;
 import com.magiii.televipnext.features.ai.core.AiMessage;
 import com.magiii.televipnext.features.ai.core.AiModelUtil;
-import com.magiii.televipnext.features.ai.core.AiPrivacyGuard;
 import com.magiii.televipnext.features.ai.core.AiTaskSlot;
-import com.magiii.televipnext.hooks.HMethod;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.logging.Logger;
@@ -80,7 +79,7 @@ public final class AiChatCatchupHooks {
     }
 
     public static boolean isCatchupAvailable(int account, long dialogId) {
-        return dialogId != 0L && AiConfig.isConfigured() && !AiPrivacyGuard.isDialogBlocked(account, dialogId);
+        return dialogId != 0L && AiConfig.isConfigured() && !PrivacyContext.isExternalAiBlocked(account, dialogId);
     }
 
     public static void openCatchupForChat(Object chatFrag, int account, long dialogId) {
@@ -173,7 +172,7 @@ public final class AiChatCatchupHooks {
                             ChatActivity chat = new ChatActivity(chatFrag);
                             int acc = chat.getCurrentAccount();
                             long did = chat.getDialogId();
-                            if (did == 0L || AiPrivacyGuard.isDialogBlocked(acc, did)) return;
+                            if (did == 0L || PrivacyContext.isExternalAiBlocked(acc, did)) return;
                             openCatchupSheet(Utils.getCurrentActivity(), chatFrag, acc, did, true);
                         });
                     } catch (Throwable ignored) {}
@@ -188,7 +187,7 @@ public final class AiChatCatchupHooks {
     public static void openCatchupSheet(
             Activity activity, Object chatFrag, int account, long dialogId, boolean preferUnread) {
         if (activity == null || activity.isFinishing() || dialogId == 0L) return;
-        if (AiPrivacyGuard.isDialogBlocked(account, dialogId)) {
+        if (PrivacyContext.isExternalAiBlocked(account, dialogId)) {
             Toast.makeText(activity, Translator.get(Keys.AiCatchupPrivacyBlocked), Toast.LENGTH_SHORT).show();
             return;
         }

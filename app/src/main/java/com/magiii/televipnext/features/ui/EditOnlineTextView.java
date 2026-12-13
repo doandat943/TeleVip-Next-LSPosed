@@ -121,7 +121,7 @@ public class EditOnlineTextView {
             if (primaryView == null) return;
 
             long uid = profileActivity.getUserId();
-            UserConfig userConfig = profileActivity.getBaseFragment().getUserConfig();
+            UserConfig userConfig = profileActivity.getUserConfig();
             if (uid == 0 || uid != userConfig.getClientUserId()) {
                 return;
             }

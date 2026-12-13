@@ -230,17 +230,6 @@ public final class TelegramChannelClient {
     }
 
     /**
-     * Resolves a Telegram user or bot by {@code @username}, checking {@code MessagesController}'s
-     * RAM cache first and falling back to MTProto {@code contacts.resolveUsername}. When resolved
-     * remotely, registers the returned {@code TLRPC$User} into {@code MessagesController} and
-     * {@code MessagesStorage} so subsequent document sending and {@code ChatActivity} navigation
-     * work even on first contact.
-     */
-    public static Handle resolveUser(int account, String username, UserCallback callback) {
-        return resolveUser(account, username, false, callback);
-    }
-
-    /**
      * Resolves a public Telegram user or bot by {@code @username}. When {@code preferNetwork} is
      * {@code true}, queries MTProto {@code contacts.resolveUsername} first (avoiding stale cached
      * IDs when a bot/username is recreated) and falls back to Telegram's local RAM cache only if

@@ -6,7 +6,6 @@ import android.animation.Keyframe;
 import android.animation.PropertyValuesHolder;
 import android.animation.ValueAnimator;
 import android.app.Activity;
-import android.content.Context;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.os.SystemClock;
@@ -99,9 +98,6 @@ final class NativeFeatureRowLocator {
             int itemCount = getRecyclerViewItemCount(rv);
             int targetPos = -1;
             Set<Integer> uItemIdCandidates = new HashSet<>();
-            for (int id : target.uItemIds) {
-                uItemIdCandidates.add(id);
-            }
 
             // 1. Check rowFieldNames on fragment (instance int = row index, static int = UItem ID)
             if (target.rowFieldNames.length > 0) {

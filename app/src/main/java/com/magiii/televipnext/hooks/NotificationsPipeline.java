@@ -13,7 +13,6 @@ import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicLong;
@@ -270,14 +269,6 @@ public final class NotificationsPipeline {
                 Logger.e(t);
             }
         }
-    }
-
-    public static List<FilterEntry> snapshotFiltersForTest() {
-        return Collections.unmodifiableList(new ArrayList<>(Arrays.asList(filterEntries)));
-    }
-
-    public static List<ObserverEntry> snapshotObserversForTest() {
-        return Collections.unmodifiableList(new ArrayList<>(Arrays.asList(observerEntries)));
     }
 
     public static void resetForTest() {

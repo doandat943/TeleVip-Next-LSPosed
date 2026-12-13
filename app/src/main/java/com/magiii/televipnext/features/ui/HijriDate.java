@@ -24,7 +24,7 @@ public class HijriDate {
     public static boolean isEnable = false;
 
     public static void init() {
-        if (ConfigManager.customCalendar.getCustomCalendar() == 0) return;
+        if (ConfigManager.customCalendar.getIntValue() == 0) return;
         try {
             if (!isEnable) {
                 isEnable = true;
@@ -34,7 +34,7 @@ public class HijriDate {
                         ArgsResolver.merge("formatYearMont", new Class[]{long.class, boolean.class}, new BaseMethodHook() {
                             @Override
                             protected void afterMethod(MethodHookParam param) {
-                                if (ConfigManager.customCalendar.getCustomCalendar() == 0) {
+                                if (ConfigManager.customCalendar.getIntValue() == 0) {
                                     return;
                                 }
                                 long date = (long) param.args[0];
@@ -54,7 +54,7 @@ public class HijriDate {
                         ArgsResolver.merge("format", new Class[]{long.class}, new BaseMethodHook() {
                             @Override
                             protected void afterMethod(MethodHookParam param) {
-                                if (ConfigManager.customCalendar.getCustomCalendar() == 0) {
+                                if (ConfigManager.customCalendar.getIntValue() == 0) {
                                     return;
                                 }
                                 String org = (String) param.getResult();
@@ -75,7 +75,7 @@ public class HijriDate {
                         ArgsResolver.merge("format", new Class[]{Calendar.class}, new BaseMethodHook() {
                             @Override
                             protected void afterMethod(MethodHookParam param) {
-                                if (ConfigManager.customCalendar.getCustomCalendar() == 0) {
+                                if (ConfigManager.customCalendar.getIntValue() == 0) {
                                     return;
                                 }
                                 String org = (String) param.getResult();
@@ -93,7 +93,7 @@ public class HijriDate {
                         ArgsResolver.merge("format", new Class[]{Date.class}, new BaseMethodHook() {
                             @Override
                             protected void afterMethod(MethodHookParam param) {
-                                if (ConfigManager.customCalendar.getCustomCalendar() == 0) {
+                                if (ConfigManager.customCalendar.getIntValue() == 0) {
                                     return;
                                 }
                                 String org = (String) param.getResult();

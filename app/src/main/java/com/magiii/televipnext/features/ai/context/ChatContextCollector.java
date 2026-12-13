@@ -1,8 +1,8 @@
 package com.magiii.televipnext.features.ai.context;
 
+import com.magiii.televipnext.core.privacy.PrivacyContext;
 import com.magiii.televipnext.features.ai.actions.AiActionRegistry;
 import com.magiii.televipnext.features.ai.core.AiModelUtil;
-import com.magiii.televipnext.features.ai.core.AiPrivacyGuard;
 import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.obfuscate.Obfuscate;
 import com.magiii.televipnext.virtuals.sqlite.SQLiteCursor;
@@ -20,7 +20,6 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -195,7 +194,7 @@ public final class ChatContextCollector {
     // =========================================================================
 
     public static UnreadInfo queryUnreadInfo(int account, long dialogId) {
-        if (dialogId == 0L || AiPrivacyGuard.isDialogBlocked(account, dialogId)) {
+        if (dialogId == 0L || PrivacyContext.isExternalAiBlocked(account, dialogId)) {
             return new UnreadInfo(0, 0);
         }
         final UnreadInfo[] holder = {new UnreadInfo(0, 0)};
@@ -226,7 +225,7 @@ public final class ChatContextCollector {
      */
     public static CollectedBatch collectLastMessagesFiltered(
             int account, long dialogId, int limit, int maxChars, long filterSenderId) {
-        if (dialogId == 0L || limit <= 0 || AiPrivacyGuard.isDialogBlocked(account, dialogId)) {
+        if (dialogId == 0L || limit <= 0 || PrivacyContext.isExternalAiBlocked(account, dialogId)) {
             return new CollectedBatch(Collections.emptyList(), false, "");
         }
         int safeLimit = Math.min(limit, 500);
@@ -293,7 +292,8 @@ public final class ChatContextCollector {
 
     public static List<SenderSummary> collectRecentSenders(
             int account, long dialogId, int scanLimit, int maxSenders) {
-        if (dialogId == 0L || scanLimit <= 0 || maxSenders <= 0 || AiPrivacyGuard.isDialogBlocked(account, dialogId)) {
+        if (dialogId == 0L || scanLimit <= 0 || maxSenders <= 0
+                || PrivacyContext.isExternalAiBlocked(account, dialogId)) {
             return Collections.emptyList();
         }
         int safeScan = Math.min(Math.max(10, scanLimit), 500);
@@ -314,13 +314,9 @@ public final class ChatContextCollector {
         }
     }
 
-    public static CollectedBatch collectUnreadMessages(int account, long dialogId, int maxCap, int maxChars) {
-        return collectUnreadMessagesFiltered(account, dialogId, maxCap, maxChars, 0L);
-    }
-
     public static CollectedBatch collectUnreadMessagesFiltered(
             int account, long dialogId, int maxCap, int maxChars, long filterSenderId) {
-        if (dialogId == 0L || AiPrivacyGuard.isDialogBlocked(account, dialogId)) {
+        if (dialogId == 0L || PrivacyContext.isExternalAiBlocked(account, dialogId)) {
             return new CollectedBatch(Collections.emptyList(), false, "");
         }
         UnreadInfo info = queryUnreadInfo(account, dialogId);

@@ -54,8 +54,6 @@ import com.magiii.televipnext.features.storage.StoragePathHooks;
 import com.magiii.televipnext.features.translator.TranslatorHooks;
 import com.magiii.televipnext.features.ui.AlwaysShowDownloads;
 import com.magiii.televipnext.features.ui.AlwaysShowProxy;
-import com.magiii.televipnext.features.ui.BottomBarTabsConfig;
-import com.magiii.televipnext.features.ui.ChatListUxConfig;
 import com.magiii.televipnext.features.ui.ChatListUxHooks;
 import com.magiii.televipnext.features.ui.CustomFont;
 import com.magiii.televipnext.features.ui.CustomFontConfig;

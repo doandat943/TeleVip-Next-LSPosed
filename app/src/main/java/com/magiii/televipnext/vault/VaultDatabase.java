@@ -252,10 +252,6 @@ public final class VaultDatabase extends SQLiteOpenHelper {
         return VaultDeletedStore.getDeletedEntry(this, account, dialogId, msgId, isChannel);
     }
 
-    public List<DeletedEntry> listDeletedEntries(int account, long filterDialogId, String searchQuery, int limit, int offset) {
-        return listDeletedEntries(account, filterDialogId, searchQuery, limit, offset, null);
-    }
-
     public List<DeletedEntry> listDeletedEntries(
             int account, long filterDialogId, String searchQuery, int limit, int offset, Set<Long> excludedDialogIds) {
         return VaultDeletedStore.listDeletedEntries(this, account, filterDialogId, searchQuery, limit, offset, excludedDialogIds);
@@ -268,10 +264,6 @@ public final class VaultDatabase extends SQLiteOpenHelper {
     public List<DeletedEntry> listDeletedEntriesWithRawData(
             int account, long filterDialogId, int limit, Set<Long> excludedDialogIds) {
         return VaultDeletedStore.listDeletedEntriesWithRawData(this, account, filterDialogId, limit, excludedDialogIds);
-    }
-
-    public List<DialogSummary> listDeletedDialogs(int account) {
-        return listDeletedDialogs(account, null);
     }
 
     public List<DialogSummary> listDeletedDialogs(int account, Set<Long> excludedDialogIds) {
@@ -340,10 +332,6 @@ public final class VaultDatabase extends SQLiteOpenHelper {
         return VaultEditedStore.getEditVersions(this, account, dialogId, msgId);
     }
 
-    public List<EditedRecord> listAllEditRecords(int account, long filterDialogId, int limit) {
-        return listAllEditRecords(account, filterDialogId, limit, null);
-    }
-
     public List<EditedRecord> listAllEditRecords(
             int account, long filterDialogId, int limit, Set<Long> excludedDialogIds) {
         return VaultEditedStore.listAllEditRecords(this, account, filterDialogId, limit, excludedDialogIds);
@@ -354,18 +342,9 @@ public final class VaultDatabase extends SQLiteOpenHelper {
      * with search across old/current text, sender name, and chat title.
      */
     public List<EditedMessageSummary> listEditedMessages(
-            int account, long filterDialogId, String searchQuery, int limit, int offset) {
-        return listEditedMessages(account, filterDialogId, searchQuery, limit, offset, null);
-    }
-
-    public List<EditedMessageSummary> listEditedMessages(
             int account, long filterDialogId, String searchQuery, int limit, int offset, Set<Long> excludedDialogIds) {
         return VaultEditedStore.listEditedMessages(
                 this, account, filterDialogId, searchQuery, limit, offset, excludedDialogIds);
-    }
-
-    public List<DialogSummary> listEditedDialogs(int account) {
-        return listEditedDialogs(account, null);
     }
 
     public List<DialogSummary> listEditedDialogs(int account, Set<Long> excludedDialogIds) {
@@ -387,10 +366,6 @@ public final class VaultDatabase extends SQLiteOpenHelper {
     // =========================================================================
     // UNIFIED VAULT STATS, TTL CLEANUP & CLEAR ALL
     // =========================================================================
-
-    public VaultStats getStats(int account) {
-        return getStats(account, null);
-    }
 
     public VaultStats getStats(int account, Set<Long> excludedDialogIds) {
         int delCount = 0;

@@ -163,8 +163,6 @@ public class ConfigItem {
         ConfigPreferences.putInt(key + "Int", value);
     }
 
-    public int getCustomCalendar() { return getIntValue(); }
-
     public void run() {
         if (ConfigManager.isTeleVipPaused()) return;
         if (runnable != null) runnable.run();

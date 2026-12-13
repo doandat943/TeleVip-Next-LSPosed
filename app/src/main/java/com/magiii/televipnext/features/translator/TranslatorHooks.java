@@ -4,10 +4,9 @@ import android.text.TextUtils;
 
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
-import com.magiii.televipnext.core.config.ConfigManager;
+import com.magiii.televipnext.core.privacy.PrivacyContext;
 import com.magiii.televipnext.base.BaseMethodHook;
 import com.magiii.televipnext.features.ai.core.AiConfig;
-import com.magiii.televipnext.features.ai.core.AiPrivacyGuard;
 import com.magiii.televipnext.features.ai.core.AiResolvedModel;
 import com.magiii.televipnext.features.chats.ChatUxConfig;
 import com.magiii.televipnext.features.ghost.GhostPeerResolver;
@@ -266,7 +265,7 @@ public final class TranslatorHooks {
             if (isChatBatch
                     && TranslatorConfig.PROVIDER_OPENAI.equals(effectiveState.provider)
                     && effectiveState.contextWindow > 0
-                    && !AiPrivacyGuard.isDialogBlocked(account, dialogId)) {
+                    && !PrivacyContext.isExternalAiBlocked(account, dialogId)) {
                 int minId = Integer.MAX_VALUE;
                 if (msgIds != null) {
                     for (int mid : msgIds) {
@@ -309,7 +308,7 @@ public final class TranslatorHooks {
     }
 
     /**
-     * Enforces {@link AiPrivacyGuard} for translation requests (fail-closed):
+     * Enforces {@link PrivacyContext} for translation requests (fail-closed):
      * <ul>
      *     <li>If the dialog is NOT privacy-restricted, returns {@code st} unchanged.</li>
      *     <li>If the dialog IS privacy-restricted (Secret / Hidden chat), allows ONLY a local
@@ -328,7 +327,7 @@ public final class TranslatorHooks {
                 return st;
             }
             effectiveDid = com.magiii.televipnext.features.ai.hooks.AiChatCatchupHooks.getActiveChatDialogId();
-            if (effectiveDid != 0L && !AiPrivacyGuard.isDialogBlocked(account, effectiveDid)) {
+            if (effectiveDid != 0L && !PrivacyContext.isExternalAiBlocked(account, effectiveDid)) {
                 return st;
             }
             // Fail closed when indeterminate (effectiveDid == 0L) or blocked: permit ONLY local AI endpoints
@@ -342,7 +341,7 @@ public final class TranslatorHooks {
             }
             return null;
         }
-        if (!AiPrivacyGuard.isDialogBlocked(account, effectiveDid)) {
+        if (!PrivacyContext.isExternalAiBlocked(account, effectiveDid)) {
             return st;
         }
         if (TranslatorConfig.PROVIDER_OPENAI.equals(st.provider)) {
@@ -537,7 +536,7 @@ public final class TranslatorHooks {
 
         if (!safeText.trim().isEmpty()
                 && !GhostPeerResolver.isEncryptedDialog(dialogId)
-                && !AiPrivacyGuard.isDialogBlocked(account, dialogId)) {
+                && !PrivacyContext.isExternalAiBlocked(account, dialogId)) {
             recordDialogContext(account, dialogId, msgId, safeText);
         }
 

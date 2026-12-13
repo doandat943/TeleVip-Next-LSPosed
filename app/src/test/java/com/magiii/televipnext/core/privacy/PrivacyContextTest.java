@@ -3,7 +3,6 @@ package com.magiii.televipnext.core.privacy;
 import com.magiii.televipnext.features.ai.core.AiConfig;
 import com.magiii.televipnext.features.ai.core.AiModelEntry;
 import com.magiii.televipnext.features.ai.core.AiModelRef;
-import com.magiii.televipnext.features.ai.core.AiPrivacyGuard;
 import com.magiii.televipnext.features.ai.core.AiProtocol;
 import com.magiii.televipnext.features.ai.core.AiProvider;
 import com.magiii.televipnext.features.ai.core.AiTaskSlot;
@@ -98,25 +97,25 @@ public class PrivacyContextTest {
         assertTrue(PrivacyContext.isExternalAiBlocked(0, SECRET_DIALOG_ID));
         assertTrue(PrivacyContext.isExternalAiBlocked(0, HIDDEN_DIALOG_ID));
         assertFalse(PrivacyContext.isExternalAiBlocked(0, NORMAL_USER_ID));
-        assertTrue(AiPrivacyGuard.isDialogBlocked(0, SECRET_DIALOG_ID));
+        assertTrue(PrivacyContext.isExternalAiBlocked(0, SECRET_DIALOG_ID));
 
-        assertTrue(AiPrivacyGuard.isDialogBlockedFailClosed(0, SECRET_DIALOG_ID, AiTaskSlot.DEFAULT_CHAT));
-        assertTrue(AiPrivacyGuard.isDialogBlockedFailClosed(0, HIDDEN_DIALOG_ID, AiTaskSlot.DEFAULT_CHAT));
-        assertTrue(AiPrivacyGuard.isDialogBlockedFailClosed(0, 0L, AiTaskSlot.DEFAULT_CHAT));
+        assertTrue(PrivacyContext.isExternalAiBlockedForModel(0, SECRET_DIALOG_ID, AiTaskSlot.DEFAULT_CHAT, true));
+        assertTrue(PrivacyContext.isExternalAiBlockedForModel(0, HIDDEN_DIALOG_ID, AiTaskSlot.DEFAULT_CHAT, true));
+        assertTrue(PrivacyContext.isExternalAiBlockedForModel(0, 0L, AiTaskSlot.DEFAULT_CHAT, true));
         assertFalse(PrivacyContext.isExternalAiBlockedForModel(0, 0L, AiTaskSlot.DEFAULT_CHAT, false));
-        assertFalse(AiPrivacyGuard.isDialogBlockedFailClosed(0, NORMAL_USER_ID, AiTaskSlot.DEFAULT_CHAT));
+        assertFalse(PrivacyContext.isExternalAiBlockedForModel(0, NORMAL_USER_ID, AiTaskSlot.DEFAULT_CHAT, true));
 
         // Local 127.0.0.1 model -> permitted even on secret, hidden, and unknown dialogs
         AiConfig.resetForTests(makeAiState(true, true, true));
-        assertFalse(AiPrivacyGuard.isDialogBlockedFailClosed(0, SECRET_DIALOG_ID, AiTaskSlot.DEFAULT_CHAT));
-        assertFalse(AiPrivacyGuard.isDialogBlockedFailClosed(0, HIDDEN_DIALOG_ID, AiTaskSlot.DEFAULT_CHAT));
-        assertFalse(AiPrivacyGuard.isDialogBlockedFailClosed(0, 0L, AiTaskSlot.DEFAULT_CHAT));
+        assertFalse(PrivacyContext.isExternalAiBlockedForModel(0, SECRET_DIALOG_ID, AiTaskSlot.DEFAULT_CHAT, true));
+        assertFalse(PrivacyContext.isExternalAiBlockedForModel(0, HIDDEN_DIALOG_ID, AiTaskSlot.DEFAULT_CHAT, true));
+        assertFalse(PrivacyContext.isExternalAiBlockedForModel(0, 0L, AiTaskSlot.DEFAULT_CHAT, true));
 
         // Cloud model with both privacy toggles disabled -> unknown dialog allowed
         AiConfig.resetForTests(makeAiState(false, false, false));
-        assertFalse(AiPrivacyGuard.isDialogBlockedFailClosed(0, SECRET_DIALOG_ID, AiTaskSlot.DEFAULT_CHAT));
-        assertFalse(AiPrivacyGuard.isDialogBlockedFailClosed(0, HIDDEN_DIALOG_ID, AiTaskSlot.DEFAULT_CHAT));
-        assertFalse(AiPrivacyGuard.isDialogBlockedFailClosed(0, 0L, AiTaskSlot.DEFAULT_CHAT));
+        assertFalse(PrivacyContext.isExternalAiBlockedForModel(0, SECRET_DIALOG_ID, AiTaskSlot.DEFAULT_CHAT, true));
+        assertFalse(PrivacyContext.isExternalAiBlockedForModel(0, HIDDEN_DIALOG_ID, AiTaskSlot.DEFAULT_CHAT, true));
+        assertFalse(PrivacyContext.isExternalAiBlockedForModel(0, 0L, AiTaskSlot.DEFAULT_CHAT, true));
     }
 
     @Test

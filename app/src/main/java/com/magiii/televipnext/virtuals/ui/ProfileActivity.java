@@ -1,8 +1,7 @@
 package com.magiii.televipnext.virtuals.ui;
 
 import com.magiii.televipnext.obfuscate.Obfuscate;
-import com.magiii.televipnext.virtuals.actionbar.ActionBarMenuItem;
-
+import com.magiii.televipnext.virtuals.messenger.UserConfig;
 import com.magiii.televipnext.xposed.ReflectHelper;
 
 public class ProfileActivity {
@@ -47,7 +46,8 @@ public class ProfileActivity {
         }
     }
 
-    public BaseFragment getBaseFragment(){
-        return new BaseFragment(profileActivity);
+    public UserConfig getUserConfig() {
+        Object uc = ReflectHelper.callMethod(profileActivity, Obfuscate.getMethodName("BaseFragment", "getUserConfig"));
+        return uc != null ? new UserConfig(uc) : null;
     }
 }

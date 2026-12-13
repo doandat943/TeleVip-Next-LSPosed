@@ -3,7 +3,6 @@ package com.magiii.televipnext.virtuals.tgnet;
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.obfuscate.Obfuscate;
-import com.magiii.televipnext.virtuals.messenger.UserConfig;
 
 import com.magiii.televipnext.xposed.ReflectHelper;
 

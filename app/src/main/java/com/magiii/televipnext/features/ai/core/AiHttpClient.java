@@ -7,7 +7,6 @@ import com.google.gson.JsonParser;
 import com.magiii.televipnext.BuildConfig;
 
 import java.io.IOException;
-import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
@@ -393,7 +392,6 @@ public final class AiHttpClient {
         return AiToolLoopExecutor.streamWithTools(request, tools, executor, listener);
     }
 
-
     /**
      * Fetches available models from {@code provider}'s {@code /models} endpoint, preserving
      * standard API-declared metadata (display name and explicit modality/parameter capabilities).
@@ -620,7 +618,6 @@ public final class AiHttpClient {
             }
         } catch (Throwable ignored) {}
     }
-
 
     static boolean sleepCancellable(long totalMs, AiCallHandle handle) {
         long deadline = System.nanoTime() + totalMs * 1_000_000L;

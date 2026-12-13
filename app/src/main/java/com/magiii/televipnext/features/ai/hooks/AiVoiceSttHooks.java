@@ -8,11 +8,11 @@ import android.widget.Toast;
 
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
+import com.magiii.televipnext.core.privacy.PrivacyContext;
 import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.features.ai.actions.AiActionRegistry;
 import com.magiii.televipnext.features.ai.core.AiConfig;
 import com.magiii.televipnext.features.ai.core.AiMessage;
-import com.magiii.televipnext.features.ai.core.AiPrivacyGuard;
 import com.magiii.televipnext.features.ai.core.AiTaskSlot;
 import com.magiii.televipnext.features.ai.media.AiSttEngine;
 import com.magiii.televipnext.hooks.OutgoingRpcPipeline;
@@ -20,28 +20,22 @@ import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.obfuscate.MappingKeys;
-import com.magiii.televipnext.obfuscate.Obfuscate;
 import com.magiii.televipnext.settings.ui.AiResponseSheet;
 import com.magiii.televipnext.utils.Utils;
 import com.magiii.televipnext.virtuals.sqlite.SQLiteCursor;
 import com.magiii.televipnext.virtuals.sqlite.SQLiteDatabase;
-import com.magiii.televipnext.virtuals.SettingsIconResolver;
 import com.magiii.televipnext.virtuals.messenger.DispatchQueue;
 import com.magiii.televipnext.virtuals.messenger.FileLoader;
 import com.magiii.televipnext.virtuals.messenger.MessageObject;
 import com.magiii.televipnext.virtuals.messenger.MessagesStorage;
-import com.magiii.televipnext.virtuals.messenger.UserConfig;
 import com.magiii.televipnext.virtuals.tgnet.NativeByteBuffer;
 import com.magiii.televipnext.virtuals.tgnet.TLRPC;
-import com.magiii.televipnext.virtuals.ui.ChatActivity;
 import com.magiii.televipnext.xposed.ReflectHelper;
-import com.magiii.televipnext.xposed.XposedCompat;
 
 import java.io.File;
 import java.lang.ref.WeakReference;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
@@ -52,7 +46,6 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * Voice &amp; Round Video Note AI Transcription hooks:
@@ -180,7 +173,7 @@ public final class AiVoiceSttHooks {
         MessageObject msgObj = new MessageObject(rawMsgObj);
         if (!isVoiceOrRoundVideo(msgObj)) return false;
         long did = dialogId != 0L ? dialogId : msgObj.getDialogId();
-        return !AiPrivacyGuard.isDialogBlocked(account, did);
+        return !PrivacyContext.isExternalAiBlocked(account, did);
     }
 
     public static void openVoiceSttForMessage(

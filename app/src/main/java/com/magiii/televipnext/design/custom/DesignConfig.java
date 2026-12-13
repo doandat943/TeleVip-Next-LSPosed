@@ -204,10 +204,6 @@ public final class DesignConfig {
         return STORE.getCopy();
     }
 
-    public static boolean saveState(State state) {
-        return STORE.save(state);
-    }
-
     public static State update(Consumer<State> mutator) {
         return STORE.update(mutator);
     }

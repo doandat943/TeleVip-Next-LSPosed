@@ -124,24 +124,6 @@ public final class MessageBookmarksStore {
         return out;
     }
 
-    public static List<BookmarkEntry> getForAccount(int account) {
-        List<BookmarkEntry> out = new ArrayList<>();
-        for (BookmarkEntry e : load().entries) {
-            if (e.account == account) {
-                out.add(e);
-            }
-        }
-        return out;
-    }
-
-    public static int countForAccount(int account) {
-        int n = 0;
-        for (BookmarkEntry e : load().entries) {
-            if (e.account == account) n++;
-        }
-        return n;
-    }
-
     public static List<BookmarkEntry> getVisibleForAccount(int account) {
         List<BookmarkEntry> out = new ArrayList<>();
         for (BookmarkEntry e : load().entries) {

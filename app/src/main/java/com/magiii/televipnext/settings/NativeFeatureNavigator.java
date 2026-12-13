@@ -1,15 +1,8 @@
 package com.magiii.televipnext.settings;
 
-import android.animation.Animator;
-import android.animation.AnimatorListenerAdapter;
-import android.animation.Keyframe;
-import android.animation.PropertyValuesHolder;
-import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
-import android.graphics.Color;
-import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
@@ -17,11 +10,6 @@ import android.os.Looper;
 import android.os.SystemClock;
 import android.view.View;
 import android.view.ViewGroup;
-import android.view.animation.DecelerateInterpolator;
-import android.widget.ImageView;
-import android.widget.ListView;
-import android.widget.ScrollView;
-import android.widget.TextView;
 import android.widget.Toast;
 
 import com.magiii.televipnext.core.classes.ClassLoad;
@@ -37,9 +25,6 @@ import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.obfuscate.Obfuscate;
 import com.magiii.televipnext.settings.ui.UiDialog;
 import com.magiii.televipnext.utils.Utils;
-import com.magiii.televipnext.virtuals.actionbar.Theme;
-import com.magiii.televipnext.virtuals.messenger.LocaleController;
-import com.magiii.televipnext.virtuals.ui.components.UItem;
 import com.magiii.televipnext.xposed.ReflectHelper;
 import com.magiii.televipnext.xposed.XposedCompat;
 
@@ -47,15 +32,6 @@ import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
-import java.util.ArrayDeque;
-import java.util.ArrayList;
-import java.util.HashSet;
-import java.util.LinkedHashSet;
-import java.util.List;
-import java.util.Locale;
-import java.util.Optional;
-import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Navigates from TeleVip Next settings directly into a client's native settings screen,
@@ -140,14 +116,6 @@ public final class NativeFeatureNavigator {
 
             if (target.launchMode == LaunchMode.ENTINY_REGISTRY) {
                 if (tryEntinyRegistryLaunch(activity, target)) {
-                    return;
-                }
-                handleFailure(activity, target, clientName, depth);
-                return;
-            }
-
-            if (target.launchMode == LaunchMode.ANDROID_ACTIVITY) {
-                if (tryActivityLaunch(activity, target)) {
                     return;
                 }
                 handleFailure(activity, target, clientName, depth);
@@ -257,35 +225,13 @@ public final class NativeFeatureNavigator {
         }
     }
 
-    private static boolean tryActivityLaunch(Activity activity, NativeFeatureTarget target) {
-        try {
-            Class<?> actCls = resolveClass(target.targetClassName, target.fallbackClassNames);
-            Intent intent = actCls != null
-                    ? new Intent(activity, actCls)
-                    : new Intent().setClassName(activity.getPackageName(), target.targetClassName);
-            if (target.activityExtras != null) {
-                intent.putExtras(target.activityExtras);
-            }
-            activity.startActivity(intent);
-            return true;
-        } catch (Throwable t) {
-            Logger.e(t);
-            return false;
-        }
-    }
-
     private static Object instantiateFragment(NativeFeatureTarget target) {
         try {
             Object fragment = null;
             if (target.launchMode == LaunchMode.FRAGMENT) {
                 Class<?> fragCls = resolveClass(target.targetClassName, target.fallbackClassNames);
                 if (fragCls != null) {
-                    fragment = invokeBestConstructor(fragCls, target.ctorArgs);
-                }
-            } else if (target.launchMode == LaunchMode.STATIC_FACTORY) {
-                Class<?> ownerCls = resolveClass(target.targetClassName, target.fallbackClassNames);
-                if (ownerCls != null && target.factoryMethodName != null) {
-                    fragment = ReflectHelper.callStaticMethod(ownerCls, target.factoryMethodName, target.ctorArgs);
+                    fragment = invokeNoArgConstructor(fragCls);
                 }
             }
 
@@ -442,8 +388,7 @@ public final class NativeFeatureNavigator {
                 || target.nativeScrollMode == NativeScrollMode.NEKOGRAM_SCROLL_TO_ROW);
         boolean hasUniversalHints = target.rowStringResKeys.length > 0
                 || target.rowFallbackTexts.length > 0
-                || target.rowFieldNames.length > 0
-                || target.uItemIds.length > 0;
+                || target.rowFieldNames.length > 0;
         if (!hasNativePostScroll && !hasUniversalHints) return;
 
         pollForLayout(activity, fragment, target, clientName, navStartMs, allowNagramHiddenPrompt, 0);
@@ -612,7 +557,6 @@ public final class NativeFeatureNavigator {
         return null;
     }
 
-
     // =========================================================================
     // Reflection Utilities
     // =========================================================================
@@ -644,21 +588,18 @@ public final class NativeFeatureNavigator {
         return ReflectHelper.findClassIfExists(name, Utils.classLoader);
     }
 
-    private static Object invokeBestConstructor(Class<?> cls, Object[] args) {
-        Object[] safeArgs = args != null ? args : new Object[0];
+    private static Object invokeNoArgConstructor(Class<?> cls) {
         try {
-            if (safeArgs.length == 0) {
-                Constructor<?> zeroArg = cls.getDeclaredConstructor();
-                zeroArg.setAccessible(true);
-                return zeroArg.newInstance();
-            }
+            Constructor<?> zeroArg = cls.getDeclaredConstructor();
+            zeroArg.setAccessible(true);
+            return zeroArg.newInstance();
         } catch (Throwable ignored) {}
 
         try {
-            return ReflectHelper.newInstance(cls, safeArgs);
+            return ReflectHelper.newInstance(cls);
         } catch (Throwable directError) {
             if (directError instanceof NoSuchMethodError || cls.getDeclaredConstructors().length == 0) {
-                Object viaSuper = instantiateViaSuperConstructor(cls, safeArgs);
+                Object viaSuper = instantiateViaSuperConstructor(cls, new Object[0]);
                 if (viaSuper != null) {
                     return viaSuper;
                 }

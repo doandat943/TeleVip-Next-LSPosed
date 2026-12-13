@@ -11,7 +11,6 @@ import com.magiii.televipnext.hooks.OutgoingRpcPipeline;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.logging.Logger;
-import com.magiii.televipnext.obfuscate.Obfuscate;
 import com.magiii.televipnext.utils.Utils;
 
 import java.lang.reflect.Field;

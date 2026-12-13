@@ -18,7 +18,6 @@ import com.magiii.televipnext.base.BaseMethodHook;
 import com.magiii.televipnext.clients.ClientManager;
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
-import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.features.hiddenchats.HiddenChatsSession;
 import com.magiii.televipnext.hooks.HMethod;
 import com.magiii.televipnext.hooks.OutgoingRpcPipeline;
@@ -422,14 +421,6 @@ public final class PrivacyShieldHooks {
                 lockedF.setBoolean(null, true);
             }
         } catch (Throwable ignored) {}
-    }
-
-    public static boolean isDuressActive() {
-        return duressSessionActive;
-    }
-
-    static void setDuressActive(boolean active) {
-        duressSessionActive = active;
     }
 
     private static void hookCameraPrivacy() {

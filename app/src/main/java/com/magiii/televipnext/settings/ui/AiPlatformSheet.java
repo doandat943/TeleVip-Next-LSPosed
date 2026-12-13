@@ -55,7 +55,6 @@ import java.util.function.BiConsumer;
 public final class AiPlatformSheet {
 
     public static final int TAB_PROVIDERS = 0;
-    public static final int TAB_TOOLS = 3;
 
     static final ExecutorService IO_EXECUTOR = Executors.newCachedThreadPool(r -> {
         Thread t = new Thread(r, "tv-ai-ui");
@@ -87,16 +86,8 @@ public final class AiPlatformSheet {
 
     private AiPlatformSheet() {}
 
-    public static void show(Context ctx, Runnable onChanged) {
-        show(ctx, UiDesign.Palette.of(Theme.isLight()), TAB_PROVIDERS, null, onChanged);
-    }
-
     public static void show(Context ctx, UiDesign.Palette p, Runnable onChanged) {
         show(ctx, p, TAB_PROVIDERS, null, onChanged);
-    }
-
-    public static void show(Context ctx, UiDesign.Palette p, int initialTab, Runnable onChanged) {
-        show(ctx, p, initialTab, null, onChanged);
     }
 
     public static void openProviderDirect(Context ctx, UiDesign.Palette p, String providerId, Runnable onChanged) {

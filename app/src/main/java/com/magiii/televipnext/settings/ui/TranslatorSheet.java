@@ -33,7 +33,6 @@ import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.utils.Utils;
-import com.magiii.televipnext.virtuals.actionbar.Theme;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -82,10 +81,6 @@ public final class TranslatorSheet {
     }
 
     private TranslatorSheet() {}
-
-    public static void show(Context ctx, Runnable onChanged) {
-        show(ctx, UiDesign.Palette.of(Theme.isLight()), onChanged);
-    }
 
     public static void show(Context ctx, UiDesign.Palette p, Runnable onChanged) {
         Activity activity = ctx instanceof Activity ? (Activity) ctx : Utils.getCurrentActivity();

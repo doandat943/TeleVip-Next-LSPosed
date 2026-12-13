@@ -46,10 +46,6 @@ public class ClassLoad {
         }
     }
 
-    public static void clearRuntimeMissesForTest() {
-        RUNTIME_CLASS_MISSES.clear();
-    }
-
     public static Class<?> getClass(String name) {
         return getClass(name, Utils.classLoader, true);
     }

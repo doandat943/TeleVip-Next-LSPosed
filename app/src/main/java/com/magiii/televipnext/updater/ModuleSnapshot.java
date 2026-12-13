@@ -3,7 +3,6 @@ package com.magiii.televipnext.updater;
 import android.content.Context;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
-import android.os.Build;
 
 import com.magiii.televipnext.BuildConfig;
 

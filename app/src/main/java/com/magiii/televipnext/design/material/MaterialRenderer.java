@@ -1,6 +1,5 @@
 package com.magiii.televipnext.design.material;
 
-import android.content.res.ColorStateList;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.ColorFilter;
@@ -14,7 +13,6 @@ import android.graphics.Shader;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
-import android.graphics.drawable.RippleDrawable;
 
 import com.magiii.televipnext.design.atmosphere.AtmospherePack;
 import com.magiii.televipnext.design.tokens.ColorTokens;
@@ -100,18 +98,6 @@ public final class MaterialRenderer {
                 t.spec.cardRadiusDp * density, t.spec.borderStrokeDp * density);
     }
 
-    public static Drawable createDialogDrawable(ColorTokens t, float density) {
-        return createSurfaceDrawable(
-                t, t.dialogFillTop, t.dialogFillBottom, t.dialogBorderTop, t.dialogBorderBottom,
-                t.spec.dialogRadiusDp * density, t.spec.borderStrokeDp * density);
-    }
-
-    public static Drawable createPillDrawable(ColorTokens t, float radiusPx, float density) {
-        return createSurfaceDrawable(
-                t, t.pillFillTop, t.pillFillBottom, t.pillBorderTop, t.pillBorderBottom,
-                radiusPx, t.spec.borderStrokeDp * density);
-    }
-
     public static Drawable createPrimaryButtonDrawable(ColorTokens t, float radiusPx, float density) {
         if (t.spec.gradientControls) {
             return new SpecularGlassDrawable(
@@ -163,30 +149,6 @@ public final class MaterialRenderer {
      */
     public static int resolveFloatingToastTextColor(ColorTokens t) {
         return 0xFFF8FAFC;
-    }
-
-    public static Drawable createInsetSurfaceDrawable(ColorTokens t, float radiusPx, float density) {
-        GradientDrawable bg = new GradientDrawable();
-        bg.setShape(GradientDrawable.RECTANGLE);
-        bg.setCornerRadius(radiusPx);
-        bg.setColor(t.tabTrackFill);
-        if (t.tabTrackBorder != 0) {
-            bg.setStroke(Math.max(1, Math.round(density * 0.75f)), t.tabTrackBorder);
-        }
-        return bg;
-    }
-
-    public static Drawable createPillRippleOverlay(ColorTokens t, float radiusPx) {
-        GradientDrawable mask = new GradientDrawable();
-        mask.setShape(GradientDrawable.RECTANGLE);
-        mask.setCornerRadius(radiusPx);
-        mask.setColor(Color.WHITE);
-        return new RippleDrawable(ColorStateList.valueOf(t.ripple), null, mask);
-    }
-
-    public static Drawable createRowRipple(ColorTokens t) {
-        return new RippleDrawable(
-                ColorStateList.valueOf(t.ripple), null, new ColorDrawable(Color.WHITE));
     }
 
     private static Drawable createSurfaceDrawable(

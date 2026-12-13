@@ -1,8 +1,5 @@
 package com.magiii.televipnext.core.config;
 
-import android.os.Bundle;
-
-import java.util.Arrays;
 import java.util.Objects;
 
 /**
@@ -14,14 +11,10 @@ public final class NativeFeatureTarget {
     public enum LaunchMode {
         /** Direct BaseFragment subclass instantiated via constructor. */
         FRAGMENT,
-        /** Static factory method returning a BaseFragment. */
-        STATIC_FACTORY,
         /** ExteraGram SettingsRegistry.getInstance().handleLink(alias, null). */
         EXTERA_REGISTRY,
         /** entinyGram SearchRegistry.tryHandleDeepLink(LaunchActivity, Intent). */
         ENTINY_REGISTRY,
-        /** Standalone android.app.Activity launched via Intent. */
-        ANDROID_ACTIVITY,
         /** Feature is built-in with no navigable settings screen. */
         INFO_ONLY
     }
@@ -39,21 +32,15 @@ public final class NativeFeatureTarget {
     private static final String ENTINY_SEARCH_REGISTRY =
             "desu.inugram.SearchRegistry";
     private static final String[] EMPTY_STRINGS = new String[0];
-    private static final Object[] EMPTY_OBJECTS = new Object[0];
-    private static final int[] EMPTY_INTS = new int[0];
 
     public final LaunchMode launchMode;
     public final String targetClassName;
     public final String[] fallbackClassNames;
-    public final String factoryMethodName;
-    public final Object[] ctorArgs;
-    public final Bundle activityExtras;
     public final NativeScrollMode nativeScrollMode;
     public final String nativeScrollKey;
     public final String[] rowStringResKeys;
     public final String[] rowFallbackTexts;
     public final String[] rowFieldNames;
-    public final int[] uItemIds;
     public final String sectionHint;
     public final NativeFeatureTarget fallbackTarget;
     public final NativeConfigBinding nativeConfigBinding;
@@ -62,15 +49,11 @@ public final class NativeFeatureTarget {
         this.launchMode = b.launchMode != null ? b.launchMode : LaunchMode.INFO_ONLY;
         this.targetClassName = b.targetClassName;
         this.fallbackClassNames = b.fallbackClassNames != null ? b.fallbackClassNames.clone() : EMPTY_STRINGS;
-        this.factoryMethodName = b.factoryMethodName;
-        this.ctorArgs = b.ctorArgs != null ? b.ctorArgs.clone() : EMPTY_OBJECTS;
-        this.activityExtras = b.activityExtras != null ? new Bundle(b.activityExtras) : null;
         this.nativeScrollMode = b.nativeScrollMode != null ? b.nativeScrollMode : NativeScrollMode.NONE;
         this.nativeScrollKey = b.nativeScrollKey;
         this.rowStringResKeys = b.rowStringResKeys != null ? b.rowStringResKeys.clone() : EMPTY_STRINGS;
         this.rowFallbackTexts = b.rowFallbackTexts != null ? b.rowFallbackTexts.clone() : EMPTY_STRINGS;
         this.rowFieldNames = b.rowFieldNames != null ? b.rowFieldNames.clone() : EMPTY_STRINGS;
-        this.uItemIds = b.uItemIds != null ? b.uItemIds.clone() : EMPTY_INTS;
         this.sectionHint = b.sectionHint;
         this.fallbackTarget = b.fallbackTarget;
         this.nativeConfigBinding = b.nativeConfigBinding;
@@ -90,13 +73,11 @@ public final class NativeFeatureTarget {
         if (other == null) return false;
         return launchMode == other.launchMode
                 && Objects.equals(targetClassName, other.targetClassName)
-                && Objects.equals(factoryMethodName, other.factoryMethodName)
                 && nativeScrollMode == other.nativeScrollMode
                 && Objects.equals(nativeScrollKey, other.nativeScrollKey)
                 && Objects.equals(firstOrNull(rowStringResKeys), firstOrNull(other.rowStringResKeys))
                 && Objects.equals(firstOrNull(rowFallbackTexts), firstOrNull(other.rowFallbackTexts))
-                && Objects.equals(firstOrNull(rowFieldNames), firstOrNull(other.rowFieldNames))
-                && Arrays.equals(uItemIds, other.uItemIds);
+                && Objects.equals(firstOrNull(rowFieldNames), firstOrNull(other.rowFieldNames));
     }
 
     private static String firstOrNull(String[] arr) {
@@ -105,15 +86,6 @@ public final class NativeFeatureTarget {
 
     public static Builder fragment(String className) {
         return new Builder(LaunchMode.FRAGMENT, className);
-    }
-
-    public static Builder factory(String ownerClassName, String methodName, Object... args) {
-        Builder b = new Builder(LaunchMode.STATIC_FACTORY, ownerClassName);
-        b.factoryMethodName = methodName;
-        if (args != null && args.length > 0) {
-            b.ctorArgs = args;
-        }
-        return b;
     }
 
     public static Builder exteraRegistry(String alias) {
@@ -128,10 +100,6 @@ public final class NativeFeatureTarget {
         return b;
     }
 
-    public static Builder activity(String activityClassName) {
-        return new Builder(LaunchMode.ANDROID_ACTIVITY, activityClassName);
-    }
-
     public static NativeFeatureTarget infoOnly(String sectionHint) {
         return new Builder(LaunchMode.INFO_ONLY, null)
                 .hint(sectionHint)
@@ -142,15 +110,11 @@ public final class NativeFeatureTarget {
         private final LaunchMode launchMode;
         private final String targetClassName;
         private String[] fallbackClassNames;
-        private String factoryMethodName;
-        private Object[] ctorArgs;
-        private Bundle activityExtras;
         private NativeScrollMode nativeScrollMode = NativeScrollMode.NONE;
         private String nativeScrollKey;
         private String[] rowStringResKeys;
         private String[] rowFallbackTexts;
         private String[] rowFieldNames;
-        private int[] uItemIds;
         private String sectionHint;
         private NativeFeatureTarget fallbackTarget;
         private NativeConfigBinding nativeConfigBinding;
@@ -158,16 +122,6 @@ public final class NativeFeatureTarget {
         private Builder(LaunchMode launchMode, String targetClassName) {
             this.launchMode = launchMode;
             this.targetClassName = targetClassName;
-        }
-
-        public Builder args(Object... ctorArgs) {
-            this.ctorArgs = ctorArgs;
-            return this;
-        }
-
-        public Builder extras(Bundle activityExtras) {
-            this.activityExtras = activityExtras;
-            return this;
         }
 
         public Builder fallbackClasses(String... classes) {
@@ -193,11 +147,6 @@ public final class NativeFeatureTarget {
 
         public Builder rowFields(String... fieldNames) {
             this.rowFieldNames = fieldNames;
-            return this;
-        }
-
-        public Builder uItemIds(int... ids) {
-            this.uItemIds = ids;
             return this;
         }
 

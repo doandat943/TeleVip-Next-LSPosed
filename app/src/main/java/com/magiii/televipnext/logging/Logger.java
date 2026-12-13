@@ -30,12 +30,6 @@ public class Logger {
         XposedCompat.log(Log.INFO, TAG, "pkgName: " + pkgName + " " + sanitize(text));
     }
 
-    public static void e(String text) {
-        String safe = sanitize(text);
-        DiagnosticLogBuffer.recordDefault("E", safe, null);
-        XposedCompat.log(Log.ERROR, TAG, "[Error] TeleVipNext: " + safe);
-    }
-
     public static void e(Throwable throwable) {
         String safeMsg = throwable != null ? sanitize(throwable.toString()) : null;
         DiagnosticLogBuffer.recordDefault("E", safeMsg, throwable);

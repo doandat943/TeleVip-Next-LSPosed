@@ -29,8 +29,6 @@ import com.magiii.televipnext.features.ai.actions.AiActionRegistry;
 import com.magiii.televipnext.features.ai.core.AiConfig;
 import com.magiii.televipnext.features.ai.core.AiMessage;
 import com.magiii.televipnext.features.ai.core.AiModelUtil;
-import com.magiii.televipnext.features.ai.core.AiPrivacyGuard;
-import com.magiii.televipnext.features.ai.core.AiResolvedModel;
 import com.magiii.televipnext.features.ai.core.AiTaskSlot;
 import com.magiii.televipnext.features.ai.media.AiImagePreprocessor;
 import com.magiii.televipnext.features.menus.PopupMenuStyler;
@@ -53,7 +51,6 @@ import java.lang.ref.WeakReference;
 import java.lang.reflect.Field;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -239,7 +236,7 @@ public final class AiPhotoViewerHooks {
     }
 
     /**
-     * Enforces {@link AiPrivacyGuard} cleanly for PhotoViewer, failing CLOSED for cloud vision
+     * Enforces {@link com.magiii.televipnext.core.privacy.PrivacyContext} cleanly for PhotoViewer, failing CLOSED for cloud vision
      * models when {@code dialogId == 0L} (unresolvable chat context) while Secret/Hidden chat
      * privacy guards are enabled.
      */

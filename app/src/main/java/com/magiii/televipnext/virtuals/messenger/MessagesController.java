@@ -44,10 +44,6 @@ public class MessagesController {
         return false;
     }
 
-    public void processNewDifferenceParams(int pts, int date, int pts_count) {
-        processNewDifferenceParams(-1, pts, date, pts_count);
-    }
-
     public void removePromoDialog() {
         if (messagesController == null) return;
         String methodName = Obfuscate.getMethodName("MessagesController", "removePromoDialog");
@@ -72,10 +68,6 @@ public class MessagesController {
 
     public static SharedPreferences getGlobalMainSettings() {
         return (SharedPreferences) ReflectHelper.callStaticMethod(ClassLoad.getClass(ClassNames.MESSAGES_CONTROLLER), Obfuscate.getMethodName("MessagesController", "getGlobalMainSettings"));
-    }
-
-    public static Object getInputChannel(long id) {
-        return ReflectHelper.callStaticMethod(ClassLoad.getClass(ClassNames.MESSAGES_CONTROLLER), Obfuscate.getMethodName("MessagesController", "getInputChannel"), id);
     }
 
     /**

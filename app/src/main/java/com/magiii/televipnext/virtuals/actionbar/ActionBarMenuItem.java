@@ -14,10 +14,6 @@ public class ActionBarMenuItem {
         actionBarMenuItem = obj;
     }
 
-    public void lazilyAddSubItem(int id, int resId, String name){
-        lazilyAddSubItemWithResult(id, resId, name);
-    }
-
     public Object lazilyAddSubItemWithResult(int id, int resId, String name){
         return ReflectHelper.callMethod(actionBarMenuItem, Obfuscate.getMethodName("ActionBarMenuItem", "lazilyAddSubItem"), id, resId, name);
     }
@@ -33,10 +29,6 @@ public class ActionBarMenuItem {
     public View addColoredGap(int id){
         Object res = ReflectHelper.callMethod(actionBarMenuItem, Obfuscate.getMethodName("ActionBarMenuItem", "addColoredGap"), id);
         return res instanceof View ? (View) res : null;
-    }
-
-    public Object getPopupLayout(){
-        return ReflectHelper.callMethod(actionBarMenuItem, "getPopupLayout");
     }
 
     public Object getActionBarMenuItem(){

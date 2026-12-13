@@ -49,7 +49,7 @@ final class AccountPhoneMatcher {
             long userId = new ProfileActivity(profileObj).getUserId();
             if (userId == 0L) return false;
             try {
-                UserConfig ownUc = new ProfileActivity(profileObj).getBaseFragment().getUserConfig();
+                UserConfig ownUc = new ProfileActivity(profileObj).getUserConfig();
                 if (ownUc != null && ownUc.get_UserConfig() != null) {
                     long clientId = ownUc.getClientUserId();
                     if (clientId != 0L) {

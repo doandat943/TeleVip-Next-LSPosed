@@ -117,24 +117,6 @@ public class LocaleController {
     }
 
     /**
-     * Resolves a Telegram localized string by resource ID using {@code LocaleController.getString(int)}.
-     */
-    public static String getString(int resId) {
-        if (resId <= 0) return null;
-        Class<?> localeCls = ClassLoad.getClass(ClassNames.LOCALE_CONTROLLER, Utils.classLoader, false);
-        return getStringByRes(localeCls, Obfuscate.getMethodName("LocaleController", "getString"), resId);
-    }
-
-    /**
-     * Resolves a Telegram localized string by string key (e.g. {@code "Settings"}) directly through
-     * Telegram's {@code LocaleController}, independent of Android {@code R$string} or
-     * {@code resources.arsc} entry names.
-     */
-    public static String getString(String key) {
-        return getString((Context) null, key);
-    }
-
-    /**
      * Resolves a Telegram localized string by string key, falling back to resource ID lookup
      * ({@code Resources.getIdentifier}, {@code R$string}, and {@code assets/string_resource_ids.bin})
      * and Android resources when needed. Never caches the localized text itself so live language

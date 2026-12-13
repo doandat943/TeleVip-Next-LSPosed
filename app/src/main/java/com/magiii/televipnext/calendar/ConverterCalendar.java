@@ -48,14 +48,6 @@ public class ConverterCalendar {
         return HijrahDate.from(zdt);
     }
 
-    public static HijrahDate toHijri(Date date) {
-        ZonedDateTime zdt = Instant
-                .ofEpochMilli(date.getTime())
-                .atZone(activeZoneId());
-
-        return HijrahDate.from(zdt);
-    }
-
     public static JalaliCalendar toJalali(long date) {
         Calendar calendar = Calendar.getInstance(MessageTimeConfig.resolveTimeZone());
         calendar.setTimeInMillis(date);
@@ -66,10 +58,6 @@ public class ConverterCalendar {
 
     public static JalaliCalendar toJalali(Calendar calendar) {
         return new JalaliCalendar(calendar.getTime());
-    }
-
-    public static JalaliCalendar toJalali(Date date) {
-        return new JalaliCalendar(date);
     }
 
     public static LunarCalendar.LunarDate toLunar(long dateMs) {
@@ -88,13 +76,9 @@ public class ConverterCalendar {
         return toLunar(calendar.getTimeInMillis());
     }
 
-    public static LunarCalendar.LunarDate toLunar(Date date) {
-        return toLunar(date.getTime());
-    }
-
     public static CalendarDate toCalendar(long date) {
         return toCalendar(date, ConfigManager.customCalendar != null
-                ? ConfigManager.customCalendar.getCustomCalendar() : CALENDAR_GREGORIAN);
+                ? ConfigManager.customCalendar.getIntValue() : CALENDAR_GREGORIAN);
     }
 
     public static CalendarDate toCalendar(long date, int calendarType) {
@@ -118,7 +102,7 @@ public class ConverterCalendar {
     public static CalendarDate toCalendar(Calendar calendar) {
         if (calendar == null) return null;
         int mode = ConfigManager.customCalendar != null
-                ? ConfigManager.customCalendar.getCustomCalendar() : CALENDAR_GREGORIAN;
+                ? ConfigManager.customCalendar.getIntValue() : CALENDAR_GREGORIAN;
         if (mode == CALENDAR_HIJRI) {
             return new CalendarDate(toHijri(calendar));
         } else if (mode == CALENDAR_PERSIAN) {

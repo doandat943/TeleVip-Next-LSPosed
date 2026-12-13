@@ -18,7 +18,6 @@ import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.features.filters.MessageFilterConfig;
 import com.magiii.televipnext.features.stories.DisableStories;
-import com.magiii.televipnext.features.ui.PeerBadgeKind.Glyph;
 import com.magiii.televipnext.features.ui.PeerBadgeRenderer.PeerBadgeStripView;
 import com.magiii.televipnext.features.ui.PeerBadgeResolver.AvatarContext;
 import com.magiii.televipnext.features.ui.PeerBadgeResolver.PeerSnapshot;
@@ -34,7 +33,6 @@ import com.magiii.televipnext.virtuals.ui.ProfileActivity;
 import com.magiii.televipnext.xposed.ReflectHelper;
 
 import java.lang.ref.WeakReference;
-import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;

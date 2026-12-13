@@ -6,7 +6,6 @@ import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.features.ai.actions.AiActionRegistry;
 import com.magiii.televipnext.features.ai.core.AiConfig;
 import com.magiii.televipnext.features.ai.core.AiHttpClient;
-import com.magiii.televipnext.features.ai.core.AiPrivacyGuard;
 import com.magiii.televipnext.features.ai.core.AiRequest;
 import com.magiii.televipnext.features.ai.core.AiResponse;
 import com.magiii.televipnext.features.ai.core.AiTaskSlot;
@@ -18,7 +17,6 @@ import com.magiii.televipnext.virtuals.sqlite.SQLiteCursor;
 import com.magiii.televipnext.virtuals.sqlite.SQLiteDatabase;
 import com.magiii.televipnext.virtuals.messenger.DispatchQueue;
 import com.magiii.televipnext.virtuals.messenger.MessagesStorage;
-import com.magiii.televipnext.virtuals.messenger.UserConfig;
 import com.magiii.televipnext.virtuals.tgnet.NativeByteBuffer;
 import com.magiii.televipnext.virtuals.tgnet.RequestDelegate;
 import com.magiii.televipnext.virtuals.tgnet.TLRPC;
@@ -37,7 +35,6 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * Opt-in hijack for Official Telegram Layer 225 Native AI RPCs:

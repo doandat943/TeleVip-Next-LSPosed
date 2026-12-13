@@ -57,10 +57,6 @@ public final class CreditsSheet {
 
     private CreditsSheet() {}
 
-    public static void show(Context ctx) {
-        show(ctx, null);
-    }
-
     public static void show(Context ctx, Runnable onSettingsChanged) {
         show(ctx, onSettingsChanged, null);
     }

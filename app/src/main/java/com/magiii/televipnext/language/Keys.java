@@ -119,7 +119,6 @@ public class Keys {
     public static final String EditsHistory = "EditsHistory";
     public static final String SaveEditsHistory = "SaveEditsHistory";
     public static final String FilterZalgoText = "FilterZalgoText";
-    public static final String FilterZalgoTextDesc = "FilterZalgoTextDesc";
     public static final String RevealSpoilers = "RevealSpoilers";
     public static final String StoriesSettings = "StoriesSettings";
     public static final String MessagesSettings = "MessagesSettings";
@@ -140,7 +139,6 @@ public class Keys {
     public static final String HidePinnedMessages = "HidePinnedMessages";
     public static final String DisableNextChannel = "DisableNextChannel";
     public static final String DisablePredictiveBack = "DisablePredictiveBack";
-    public static final String DisablePredictiveBackDesc = "DisablePredictiveBackDesc";
     public static final String SecretMediaSave = "SecretMediaSave";
     public static final String MarkAsViewed = "MarkAsViewed";
     public static final String MarkedAsViewed = "MarkedAsViewed";
@@ -1866,8 +1864,6 @@ public class Keys {
     public static final String MenuHubInlinePinHint = "MenuHubInlinePinHint";
     public static final String MenuHubResetPins = "MenuHubResetPins";
     public static final String MenuHubSectionTeleVip = "MenuHubSectionTeleVip";
-    public static final String MenuHubSourceTeleVip = "MenuHubSourceTeleVip";
-    public static final String MenuHubSourceTelegram = "MenuHubSourceTelegram";
     public static final String MenuHubShowAction = "MenuHubShowAction";
     public static final String AiQuickPresetsLabel = "AiQuickPresetsLabel";
     public static final String AiStopped = "AiStopped";
@@ -1923,7 +1919,6 @@ public class Keys {
     public static final String SearchMediaFilterGifs = "SearchMediaFilterGifs";
     public static final String SearchBySenderNotResolvedToast = "SearchBySenderNotResolvedToast";
     public static final String LocalPremiumServerGuard = "LocalPremiumServerGuard";
-    public static final String LocalPremiumServerGuardDesc = "LocalPremiumServerGuardDesc";
     public static final String LocalPremiumServerOnlyToast = "LocalPremiumServerOnlyToast";
     public static final String LocalPremiumServerErrorToast = "LocalPremiumServerErrorToast";
     public static final String FullExportTitle = "FullExportTitle";

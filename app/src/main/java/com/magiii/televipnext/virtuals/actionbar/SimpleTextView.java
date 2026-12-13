@@ -1,6 +1,5 @@
 package com.magiii.televipnext.virtuals.actionbar;
 
-import android.text.Layout;
 import android.text.TextPaint;
 import android.view.View;
 
@@ -22,22 +21,6 @@ public class SimpleTextView {
 
     public void setText(CharSequence text){
         ReflectHelper.callMethod(simpleTextView, Obfuscate.getMethodName("SimpleTextView", "setText"), text);
-    }
-
-    public void setText(CharSequence text, boolean force){
-        String method = Obfuscate.getMethodName("SimpleTextView", "setTextForce");
-        if ("setTextForce".equals(method)) {
-            method = Obfuscate.getMethodName("SimpleTextView", "setText");
-        }
-        ReflectHelper.callMethod(simpleTextView, method, text, force);
-    }
-
-    public void setAlignment(Layout.Alignment alignment){
-        ReflectHelper.callMethod(simpleTextView, Obfuscate.getMethodName("SimpleTextView", "setAlignment"), alignment);
-    }
-
-    public void setMaxLines(int value){
-        ReflectHelper.callMethod(simpleTextView, Obfuscate.getMethodName("SimpleTextView", "setMaxLines"), value);
     }
 
     public TextPaint getTextPaint(){

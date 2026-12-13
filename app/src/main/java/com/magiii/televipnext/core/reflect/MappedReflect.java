@@ -38,10 +38,6 @@ public final class MappedReflect {
         }
     }
 
-    public static void clearRuntimeMissesForTest() {
-        RUNTIME_MEMBER_MISSES.clear();
-    }
-
     private static void recordRuntimeMiss(String prefix, String classKey, String memberName) {
         if (classKey == null || classKey.isEmpty() || memberName == null || memberName.isEmpty()) return;
         synchronized (RUNTIME_MEMBER_MISSES) {
@@ -49,11 +45,6 @@ public final class MappedReflect {
                 RUNTIME_MEMBER_MISSES.add(prefix + classKey + "#" + memberName);
             }
         }
-    }
-
-    public static void clearCaches() {
-        FIELD_CACHE.clear();
-        cachedMappingRef = ObfuscationManager.peekCurrent();
     }
 
     private static void syncMappingEpoch() {

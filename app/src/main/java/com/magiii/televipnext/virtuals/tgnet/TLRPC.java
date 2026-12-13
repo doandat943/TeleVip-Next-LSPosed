@@ -107,15 +107,6 @@ public class TLRPC {
         }
 
         //set
-        public void setId(int id){
-            ReflectHelper.setIntField(message, Obfuscate.getFieldName("TLRPC$Message", "id"), id);
-            this.id = id;
-        }
-
-        public void setMessage(String msg){
-            ReflectHelper.setObjectField(message, Obfuscate.getFieldName("TLRPC$Message", "message"), msg);
-        }
-
         public void setFlags(int flags){
             ReflectHelper.setIntField(message, Obfuscate.getFieldName("TLRPC$Message", "flags"), flags);
         }

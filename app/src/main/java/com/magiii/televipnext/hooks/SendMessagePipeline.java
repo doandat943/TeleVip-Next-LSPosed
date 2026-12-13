@@ -12,9 +12,7 @@ import com.magiii.televipnext.xposed.ReflectHelper;
 
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
-import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicLong;
 
@@ -165,10 +163,6 @@ public final class SendMessagePipeline {
             if (ctx.isCancelled()) return true;
         }
         return false;
-    }
-
-    public static List<Entry> snapshotEntriesForTest() {
-        return Collections.unmodifiableList(new ArrayList<>(Arrays.asList(entries)));
     }
 
     public static void resetForTest() {
