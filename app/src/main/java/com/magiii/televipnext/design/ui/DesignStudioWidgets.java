@@ -30,10 +30,9 @@ import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.uikit.UiDesign;
 import com.magiii.televipnext.uikit.UiSheetComponents;
 
-import java.util.ArrayList;
-import java.util.List;
 
 import com.magiii.televipnext.utils.AndroidHelpers;
+import com.magiii.televipnext.design.components.UiVectorIcons;
 /**
  * Reusable visual widgets and helpers extracted from {@link DesignStudioSheet}:
  * card headers, material thumbnails, swatch chips, mode pills, pack tiles, launcher rows,
@@ -82,7 +81,7 @@ final class DesignStudioWidgets {
         header.setPadding(AndroidHelpers.dp(ctx, 16), AndroidHelpers.dp(ctx, 13), AndroidHelpers.dp(ctx, 16), AndroidHelpers.dp(ctx, 11));
 
         ImageView badge = new ImageView(ctx);
-        badge.setImageDrawable(UiDesign.UiIcons.badgeDrawable(
+        badge.setImageDrawable(UiDesign.badgeDrawable(
                 p, badgeColor, AndroidHelpers.dp(ctx, 8), iconType, ContrastGuard.bestOnColor(badgeColor)));
         LinearLayout.LayoutParams badgeLp = new LinearLayout.LayoutParams(AndroidHelpers.dp(ctx, 26), AndroidHelpers.dp(ctx, 26));
 
@@ -155,7 +154,7 @@ final class DesignStudioWidgets {
             cBg.setColor(p.accentBlue);
             checkCircle.setBackground(cBg);
             ImageView checkIv = new ImageView(ctx);
-            checkIv.setImageDrawable(UiDesign.UiIcons.checkIcon(p.tokens.onAccentText));
+            checkIv.setImageDrawable(UiVectorIcons.checkIcon(p.tokens.onAccentText));
             checkCircle.addView(checkIv, new FrameLayout.LayoutParams(AndroidHelpers.dp(ctx, 12), AndroidHelpers.dp(ctx, 12), Gravity.CENTER));
             FrameLayout.LayoutParams cLp = new FrameLayout.LayoutParams(
                     AndroidHelpers.dp(ctx, 18), AndroidHelpers.dp(ctx, 18), Gravity.TOP | (rtl ? Gravity.LEFT : Gravity.RIGHT));
@@ -387,7 +386,7 @@ final class DesignStudioWidgets {
 
         TextView pill = createCompactPill(ctx, p, mediumTf, badgeText);
         ImageView chev = new ImageView(ctx);
-        chev.setImageDrawable(UiDesign.UiIcons.chevronRight(p.textMuted, rtl));
+        chev.setImageDrawable(UiVectorIcons.chevronRight(p.textMuted, rtl));
         LinearLayout.LayoutParams chevLp = new LinearLayout.LayoutParams(AndroidHelpers.dp(ctx, 15), AndroidHelpers.dp(ctx, 15));
         LinearLayout.LayoutParams pillLp = UiSheetComponents.wrapWrap();
         LinearLayout.LayoutParams textLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);

@@ -41,6 +41,7 @@ import com.magiii.televipnext.virtuals.tgnet.TelegramChannelClient;
 
 import com.magiii.televipnext.utils.AndroidHelpers;
 import com.magiii.televipnext.uikit.UiDesign;
+import com.magiii.televipnext.design.components.UiVectorIcons;
 /**
  * Full-screen first-run Welcome & notice screen inside TeleVip Next Settings.
  * Displays concise privacy, disclaimer, and quick-tip notices alongside an optional,
@@ -158,7 +159,7 @@ public final class WelcomeGate {
         contentWrap.setPadding(dp(20), dp(4), dp(20), dp(16));
 
         ImageView emblem = new ImageView(context);
-        emblem.setImageDrawable(UiDesign.UiIcons.brandEmblemDrawable(p, dp(16)));
+        emblem.setImageDrawable(UiDesign.brandEmblemDrawable(p, dp(16)));
         emblem.setElevation(dp(6));
         LinearLayout.LayoutParams emblemLp = new LinearLayout.LayoutParams(dp(58), dp(58));
         emblemLp.gravity = Gravity.CENTER_HORIZONTAL;
@@ -232,14 +233,14 @@ public final class WelcomeGate {
 
         noticeCard.addView(buildNoticeRow(
                 createCustomBadgeDrawable(p, disclaimerColor, badgeRadius,
-                        UiDesign.UiIcons.infoIcon(p.usesSolidBadges ? ContrastGuard.bestOnColor(disclaimerColor) : disclaimerColor)),
+                        UiVectorIcons.infoIcon(p.usesSolidBadges ? ContrastGuard.bestOnColor(disclaimerColor) : disclaimerColor)),
                 Translator.get(Keys.WelcomeNoticeDisclaimerTitle),
                 Translator.get(Keys.WelcomeNoticeDisclaimerDesc)));
 
         noticeCard.addView(createInsetDivider(p));
 
         noticeCard.addView(buildNoticeRow(
-                UiDesign.UiIcons.badgeDrawable(p, tipsColor, badgeRadius, UiDesign.ICON_SPARKLES, ContrastGuard.bestOnColor(tipsColor)),
+                UiDesign.badgeDrawable(p, tipsColor, badgeRadius, UiVectorIcons.ICON_SPARKLES, ContrastGuard.bestOnColor(tipsColor)),
                 Translator.get(Keys.WelcomeNoticeTipsTitle),
                 Translator.get(Keys.WelcomeNoticeTipsDesc)));
 
@@ -285,8 +286,8 @@ public final class WelcomeGate {
         this.optInCard.setOnClickListener(v -> onOptInToggled());
 
         ImageView tgBadge = new ImageView(context);
-        tgBadge.setImageDrawable(UiDesign.UiIcons.badgeDrawable(
-                p, p.accentBlue, dp(11), UiDesign.ICON_TELEGRAM, p.tokens.onAccentText));
+        tgBadge.setImageDrawable(UiDesign.badgeDrawable(
+                p, p.accentBlue, dp(11), UiVectorIcons.ICON_TELEGRAM, p.tokens.onAccentText));
         LinearLayout.LayoutParams tgBadgeLp = new LinearLayout.LayoutParams(dp(38), dp(38));
 
         LinearLayout optTextCol = new LinearLayout(context);

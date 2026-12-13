@@ -17,6 +17,7 @@ import com.magiii.televipnext.utils.AndroidHelpers;
 import com.magiii.televipnext.uikit.UiBottomSheet;
 import com.magiii.televipnext.uikit.UiDesign;
 import com.magiii.televipnext.uikit.UiSheetComponents;
+import com.magiii.televipnext.design.components.UiVectorIcons;
 /**
  * Bottom sheet for Smart Notification Controls (Silence Non-Contacts, Ignore Mentions in Muted Chats,
  * and Quick Do Not Disturb).
@@ -63,7 +64,7 @@ public final class NotificationGuardSheet {
 
             optionsCard.addView(UiSheetComponents.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.NotificationGuardRulesSection),
-                    Color.rgb(90, 145, 255), UiDesign.ICON_MESSAGES));
+                    Color.rgb(90, 145, 255), UiVectorIcons.ICON_MESSAGES));
             UiSheetComponents.addToggleRow(activity, p, null, rtl, optionsCard,
                     Translator.get(Keys.NotificationGuardSilenceNonContacts),
                     Translator.get(Keys.NotificationGuardSilenceNonContactsDesc),
@@ -79,7 +80,7 @@ public final class NotificationGuardSheet {
             // Quick session-only Do Not Disturb toggle right inside the sheet too!
             dndCard.addView(UiSheetComponents.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.NotificationGuardDndSection),
-                    Color.rgb(235, 110, 90), UiDesign.ICON_VAULT));
+                    Color.rgb(235, 110, 90), UiVectorIcons.ICON_VAULT));
             UiSheetComponents.addToggleRow(activity, p, mediumTf, rtl, dndCard,
                     Translator.get(Keys.NotificationGuardDndNow),
                     Translator.get(Keys.NotificationGuardDndNowDesc),

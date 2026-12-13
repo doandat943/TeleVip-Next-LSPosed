@@ -46,6 +46,7 @@ import com.magiii.televipnext.utils.AndroidHelpers;
 import com.magiii.televipnext.uikit.UiBottomSheet;
 import com.magiii.televipnext.uikit.UiDesign;
 import com.magiii.televipnext.uikit.UiSheetComponents;
+import com.magiii.televipnext.design.components.UiVectorIcons;
 /**
  * Providers tab and provider/model editor sub-pages extracted from {@link AiPlatformSheet}.
  */
@@ -73,7 +74,7 @@ final class AiProvidersTabPage {
         LinearLayout listCard = UiSheetComponents.createCard(activity, p);
         listCard.addView(UiSheetComponents.createSectionHeaderRow(
                 activity, p, mediumTf, Translator.get(Keys.AiTabProviders),
-                Color.rgb(124, 77, 255), UiDesign.ICON_SPARKLES));
+                Color.rgb(124, 77, 255), UiVectorIcons.ICON_SPARKLES));
 
         if (state.providers.isEmpty()) {
             TextView empty = new TextView(activity);
@@ -340,7 +341,7 @@ final class AiProvidersTabPage {
         LinearLayout modelsCard = UiSheetComponents.createCard(activity, p);
         modelsCard.addView(UiSheetComponents.createSectionHeaderRow(
                 activity, p, mediumTf, Translator.get(Keys.AiModelsSection),
-                Color.rgb(14, 165, 233), UiDesign.ICON_SPARKLES));
+                Color.rgb(14, 165, 233), UiVectorIcons.ICON_SPARKLES));
 
         // Sync /models button + Quick Add Model ID row
         LinearLayout addRow = new LinearLayout(activity);

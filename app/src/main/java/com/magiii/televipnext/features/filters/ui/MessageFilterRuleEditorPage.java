@@ -37,12 +37,12 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
-import com.magiii.televipnext.utils.AndroidHelpers;
 import com.magiii.televipnext.uikit.UiBottomSheet;
 import com.magiii.televipnext.uikit.UiChatPickerPage;
 import com.magiii.televipnext.uikit.UiDesign;
 import com.magiii.televipnext.uikit.UiDialog;
 import com.magiii.televipnext.uikit.UiSheetComponents;
+import com.magiii.televipnext.design.components.UiVectorIcons;
 /**
  * Unified Rule Editor sub-page &amp; inline form shared by {@link MessageFilterSheet#show},
  * {@link MessageFilterSheet#showForChat}, and {@link MessageFilterSheet#showForMessage}.
@@ -424,7 +424,7 @@ final class MessageFilterRuleEditorPage {
         advSummaryTv.setMaxWidth(UiSheetComponents.dp(activity, 145));
 
         ImageView advChevron = new ImageView(activity);
-        advChevron.setImageDrawable(UiDesign.UiIcons.chevronDown(p.textSecondary));
+        advChevron.setImageDrawable(UiVectorIcons.chevronDown(p.textSecondary));
         advChevron.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
 
         LinearLayout.LayoutParams atLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);

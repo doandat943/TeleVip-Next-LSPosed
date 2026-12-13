@@ -42,6 +42,7 @@ import com.magiii.televipnext.uikit.UiDesign;
 import com.magiii.televipnext.uikit.UiDialog;
 import com.magiii.televipnext.uikit.UiFilePicker;
 import com.magiii.televipnext.uikit.UiSheetComponents;
+import com.magiii.televipnext.design.components.UiVectorIcons;
 /**
  * Bottom sheet for importing, previewing, and managing Custom App Fonts ({@code .ttf} / {@code .otf})
  * across 4 slots (Regular, Bold/Medium, Italic, Monospace) with a real-time multi-weight preview card.
@@ -135,7 +136,7 @@ public final class CustomFontSheet {
             slotsCard.setClipToOutline(true);
             slotsCard.addView(UiSheetComponents.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.CustomFontSlotsSection),
-                    Color.rgb(42, 196, 155), UiDesign.ICON_UI));
+                    Color.rgb(42, 196, 155), UiVectorIcons.ICON_UI));
 
             final TextView[] slotVals = new TextView[4];
             final View[] slotClears = new View[4];

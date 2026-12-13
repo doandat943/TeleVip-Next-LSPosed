@@ -43,6 +43,7 @@ import com.magiii.televipnext.uikit.UiBottomSheet;
 import com.magiii.televipnext.uikit.UiDesign;
 import com.magiii.televipnext.uikit.UiDialog;
 import com.magiii.televipnext.uikit.UiSheetComponents;
+import com.magiii.televipnext.design.components.UiVectorIcons;
 /**
  * Configuration bottom sheet for Proxy Scraper: toggles the feature live and provides
  * an inline channel composer with one-tap clipboard paste, live MTProto channel/proxy
@@ -92,7 +93,7 @@ public final class ProxyScraperSheet {
             LinearLayout optionsCard = UiSheetComponents.createCard(activity, p);
             optionsCard.addView(UiSheetComponents.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.ProxyScraperOptionsTitle),
-                    Color.rgb(175, 82, 222), UiDesign.ICON_SPARKLES));
+                    Color.rgb(175, 82, 222), UiVectorIcons.ICON_SPARKLES));
 
             // 3. Source Channels Card
             LinearLayout sourcesCard = UiSheetComponents.createCard(activity, p);
@@ -100,7 +101,7 @@ public final class ProxyScraperSheet {
             // Section header with live count indicator (e.g. 1/10)
             LinearLayout headerRow = UiSheetComponents.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.ProxyScraperSourcesTitle),
-                    Color.rgb(14, 165, 233), UiDesign.ICON_CONNECTIONS);
+                    Color.rgb(14, 165, 233), UiVectorIcons.ICON_CONNECTIONS);
             TextView countTv = new TextView(activity);
             countTv.setTextColor(p.textMuted);
             countTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
@@ -151,7 +152,7 @@ public final class ProxyScraperSheet {
                     UiSheetComponents.dp(activity, 2), UiSheetComponents.dp(activity, 8));
 
             ImageView clearBtn = new ImageView(activity);
-            clearBtn.setImageDrawable(UiDesign.UiIcons.closeIcon(p.textSecondary));
+            clearBtn.setImageDrawable(UiVectorIcons.closeIcon(p.textSecondary));
             clearBtn.setScaleType(ImageView.ScaleType.FIT_CENTER);
             int clearPad = UiSheetComponents.dp(activity, 12);
             clearBtn.setPadding(clearPad, clearPad, clearPad, clearPad);
@@ -741,7 +742,7 @@ public final class ProxyScraperSheet {
         }
 
         ImageView removeBtn = new ImageView(activity);
-        removeBtn.setImageDrawable(UiDesign.UiIcons.closeIcon(p.textSecondary));
+        removeBtn.setImageDrawable(UiVectorIcons.closeIcon(p.textSecondary));
         removeBtn.setScaleType(ImageView.ScaleType.FIT_CENTER);
         int iconPad = UiSheetComponents.dp(activity, 11);
         removeBtn.setPadding(iconPad, iconPad, iconPad, iconPad);

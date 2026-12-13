@@ -52,6 +52,7 @@ import com.magiii.televipnext.utils.MainThread;
 import com.magiii.televipnext.settings.about.CreditsSheet;
 import com.magiii.televipnext.settings.sheets.SettingsBackupSheet;
 import com.magiii.televipnext.uikit.UiDesign;
+import com.magiii.televipnext.design.components.UiVectorIcons;
 public class SettingsActivity {
 
     private static final int TAB_PRIVACY = 0;
@@ -519,8 +520,8 @@ public class SettingsActivity {
         UpdateManager.addListener(updateListener);
 
         Drawable themeIcon = p.light
-                ? UiDesign.UiIcons.moonIcon(p.usesFloatingChrome ? p.textPrimary : p.textSecondary)
-                : UiDesign.UiIcons.sunIcon(p.usesFloatingChrome ? p.textPrimary : p.textSecondary);
+                ? UiVectorIcons.moonIcon(p.usesFloatingChrome ? p.textPrimary : p.textSecondary)
+                : UiVectorIcons.sunIcon(p.usesFloatingChrome ? p.textPrimary : p.textSecondary);
 
         String[] tabTitles = new String[]{
                 Translator.get(Keys.TabPrivacy),
@@ -540,7 +541,7 @@ public class SettingsActivity {
             topBar.setGravity(Gravity.CENTER_VERTICAL);
             topBar.setPadding(dp(14), 0, dp(14), 0);
 
-            ImageView backBtn = createCircleIconButton(p, UiDesign.UiIcons.backArrow(p.textPrimary));
+            ImageView backBtn = createCircleIconButton(p, UiVectorIcons.backArrow(p.textPrimary));
             backBtn.setContentDescription("Back");
             backBtn.setOnClickListener(v -> {
                 if (onBackClick != null) onBackClick.run();
@@ -564,7 +565,7 @@ public class SettingsActivity {
             brandPill.setOnClickListener(v -> CreditsSheet.show(context, this::rebuildUi));
 
             ImageView emblemIv = new ImageView(context);
-            emblemIv.setImageDrawable(UiDesign.UiIcons.brandEmblemDrawable(p, dp(8)));
+            emblemIv.setImageDrawable(UiDesign.brandEmblemDrawable(p, dp(8)));
             LinearLayout.LayoutParams emblemLp = new LinearLayout.LayoutParams(dp(24), dp(24));
 
             TextView titleTv = new TextView(context);
@@ -579,7 +580,7 @@ public class SettingsActivity {
 
             LinearLayout.LayoutParams dotLp = new LinearLayout.LayoutParams(dp(7), dp(7));
             ImageView chevronIv = new ImageView(context);
-            chevronIv.setImageDrawable(UiDesign.UiIcons.chevronRight(p.textMuted, isRtl));
+            chevronIv.setImageDrawable(UiVectorIcons.chevronRight(p.textMuted, isRtl));
             LinearLayout.LayoutParams chevLp = new LinearLayout.LayoutParams(dp(14), dp(14));
 
             TextView devBadge = BuildIdentity.isDevBuild() ? createHeaderDevBadge(p) : null;
@@ -637,7 +638,7 @@ public class SettingsActivity {
             actionPill.setBackground(UiDesign.createPillDrawable(p, dp(21)));
 
             ImageView searchBtn = new ImageView(context);
-            searchBtn.setImageDrawable(UiDesign.UiIcons.searchIcon(p.textPrimary));
+            searchBtn.setImageDrawable(UiVectorIcons.searchIcon(p.textPrimary));
             searchBtn.setContentDescription(Translator.get(Keys.SearchSettingsHint));
             searchBtn.setScaleType(ImageView.ScaleType.CENTER);
             searchBtn.setPadding(dp(9), dp(10), dp(9), dp(10));
@@ -711,7 +712,7 @@ public class SettingsActivity {
             topBar.setGravity(Gravity.CENTER_VERTICAL);
             topBar.setPadding(dp(6), 0, dp(6), 0);
 
-            ImageView backBtn = createBorderlessIconButton(p, UiDesign.UiIcons.backArrow(p.textPrimary));
+            ImageView backBtn = createBorderlessIconButton(p, UiVectorIcons.backArrow(p.textPrimary));
             backBtn.setContentDescription("Back");
             backBtn.setOnClickListener(v -> {
                 if (onBackClick != null) onBackClick.run();
@@ -776,7 +777,7 @@ public class SettingsActivity {
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
                     Gravity.CENTER_VERTICAL | (isRtl ? Gravity.RIGHT : Gravity.LEFT)));
 
-            ImageView searchBtn = createBorderlessIconButton(p, UiDesign.UiIcons.searchIcon(p.textSecondary));
+            ImageView searchBtn = createBorderlessIconButton(p, UiVectorIcons.searchIcon(p.textSecondary));
             searchBtn.setContentDescription(Translator.get(Keys.SearchSettingsHint));
             searchBtn.setOnClickListener(v -> searchController.openSearch());
 
@@ -791,7 +792,7 @@ public class SettingsActivity {
             restartBtn.setOnClickListener(v -> restartHostApp(v));
 
             FrameLayout infoSlot = new FrameLayout(context);
-            ImageView infoBtn = createBorderlessIconButton(p, UiDesign.UiIcons.infoIcon(p.textSecondary));
+            ImageView infoBtn = createBorderlessIconButton(p, UiVectorIcons.infoIcon(p.textSecondary));
             infoBtn.setContentDescription(Translator.get(Keys.CreditsTitle));
             infoBtn.setOnClickListener(v -> CreditsSheet.show(context, this::rebuildUi));
             infoSlot.addView(infoBtn, new FrameLayout.LayoutParams(dp(40), dp(40)));
@@ -868,7 +869,7 @@ public class SettingsActivity {
         restartBanner.setOnClickListener(v -> restartHostApp(v));
 
         ImageView bannerIcon = new ImageView(context);
-        bannerIcon.setImageDrawable(UiDesign.UiIcons.restartIcon(p.restartBadgeText));
+        bannerIcon.setImageDrawable(UiVectorIcons.restartIcon(p.restartBadgeText));
         LinearLayout.LayoutParams biLp = new LinearLayout.LayoutParams(dp(15), dp(15));
 
         TextView bannerText = new TextView(context);
@@ -1297,7 +1298,7 @@ public class SettingsActivity {
         int iconColor = needsRestart
                 ? currentPalette.restartBadgeText
                 : currentPalette.textSecondary;
-        headerRestartBtn.setImageDrawable(UiDesign.UiIcons.restartIcon(iconColor));
+        headerRestartBtn.setImageDrawable(UiVectorIcons.restartIcon(iconColor));
         if (headerRestartBanner != null && headerRestartBannerText != null) {
             if (needsRestart) {
                 headerRestartBannerText.setText(pending > 0

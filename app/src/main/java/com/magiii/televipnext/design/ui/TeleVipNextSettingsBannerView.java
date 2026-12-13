@@ -42,6 +42,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 import com.magiii.televipnext.utils.AndroidHelpers;
+import com.magiii.televipnext.design.components.UiVectorIcons;
 /**
  * Refined, normal-proportioned entry row injected into Telegram's Settings screen for opening
  * TeleVip Next.
@@ -244,7 +245,7 @@ public final class TeleVipNextSettingsBannerView extends FrameLayout {
         titleTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
 
         ImageView chevIv = new ImageView(ctx);
-        chevIv.setImageDrawable(UiDesign.UiIcons.chevronRight(p.textSecondary, rtl));
+        chevIv.setImageDrawable(UiVectorIcons.chevronRight(p.textSecondary, rtl));
         chevIv.setAlpha(0.38f);
 
         TextView safePill = null;

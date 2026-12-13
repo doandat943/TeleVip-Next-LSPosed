@@ -39,6 +39,7 @@ import com.magiii.televipnext.uikit.UiBottomSheet;
 import com.magiii.televipnext.uikit.UiDesign;
 import com.magiii.televipnext.uikit.UiDialog;
 import com.magiii.televipnext.uikit.UiSheetComponents;
+import com.magiii.televipnext.design.components.UiVectorIcons;
 /**
  * In-sheet Bug Report sub-page pushed from {@link CreditsSheet}.
  * Prepares privacy-safe environment diagnostics and recent error logs automatically without
@@ -157,8 +158,8 @@ public final class BugReportSheet {
         box.setBackground(bg);
 
         ImageView icon = new ImageView(activity);
-        icon.setImageDrawable(UiDesign.UiIcons.badgeDrawable(
-                p, p.accentBlue, dp(8), UiDesign.ICON_TELEGRAM, p.tokens.onAccentText));
+        icon.setImageDrawable(UiDesign.badgeDrawable(
+                p, p.accentBlue, dp(8), UiVectorIcons.ICON_TELEGRAM, p.tokens.onAccentText));
         LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(dp(30), dp(30));
 
         TextView tv = new TextView(activity);
@@ -184,7 +185,7 @@ public final class BugReportSheet {
 
     private View buildDiagnosticsCard() {
         LinearLayout card = CreditsItemRenderer.createOptionsCard(
-                activity, p, mediumTf, BUG_BADGE_COLOR, UiDesign.ICON_BUG, Keys.BugReportSectionDiagnostics);
+                activity, p, mediumTf, BUG_BADGE_COLOR, UiVectorIcons.ICON_BUG, Keys.BugReportSectionDiagnostics);
 
         String modValue = snapshot.xposedBackend.isEmpty()
                 ? snapshot.moduleVersion
@@ -223,7 +224,7 @@ public final class BugReportSheet {
         previewToggleTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
 
         previewChevronIv = new ImageView(activity);
-        previewChevronIv.setImageDrawable(UiDesign.UiIcons.chevronDown(p.tokens.accentText));
+        previewChevronIv.setImageDrawable(UiVectorIcons.chevronDown(p.tokens.accentText));
         LinearLayout.LayoutParams chevLp = new LinearLayout.LayoutParams(dp(14), dp(14));
         LinearLayout.LayoutParams togTvLp = new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
@@ -310,7 +311,7 @@ public final class BugReportSheet {
 
     private View buildPrivacyCard() {
         LinearLayout card = CreditsItemRenderer.createOptionsCard(
-                activity, p, mediumTf, Color.rgb(52, 199, 89), UiDesign.ICON_VAULT, Keys.BugReportSectionPrivacy);
+                activity, p, mediumTf, Color.rgb(52, 199, 89), UiVectorIcons.ICON_VAULT, Keys.BugReportSectionPrivacy);
 
         card.addView(UiSheetComponents.createDivider(activity, p));
         card.addView(CreditsItemRenderer.createSwitchRow(

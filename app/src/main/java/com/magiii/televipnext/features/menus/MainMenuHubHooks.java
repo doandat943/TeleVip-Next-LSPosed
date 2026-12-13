@@ -449,54 +449,50 @@ public final class MainMenuHubHooks {
             List<MenuHubSheetUi.HubActionItem> actionItems = new ArrayList<>(active.size());
             for (int i = 0; i < active.size(); i++) {
                 final MainMenuAction action = active.get(i);
-                actionItems.add(new MenuHubSheetUi.HubActionItem(
-                        action.resolveLabel(ctx),
-                        action.resolveBadge(ctx),
-                        0,
-                        action.resolveIconNames(ctx),
-                        action.vectorIcon,
-                        action.accentColor,
-                        false,
-                        false,
-                        i > 0,
-                        i + 1 < active.size(),
-                        () -> MenuHubConfig.isMainPinned(hubHolder[0], action.id),
-                        () -> {
-                            boolean nowPinned = MenuHubConfig.toggleMainPin(hubHolder[0], action.id);
-                            MenuHubConfig.save(hubHolder[0]);
-                            return nowPinned;
-                        },
-                        editMode[0] ? () -> {
+                actionItems.add(MenuHubSheetUi.HubActionItem.builder(action.resolveLabel(ctx), action.accentColor)
+                        .badge(action.resolveBadge(ctx))
+                        .icons(action.resolveIconNames(ctx), action.vectorIcon)
+                        .pinning(
+                                () -> MenuHubConfig.isMainPinned(hubHolder[0], action.id),
+                                () -> {
+                                    boolean nowPinned = MenuHubConfig.toggleMainPin(hubHolder[0], action.id);
+                                    MenuHubConfig.save(hubHolder[0]);
+                                    return nowPinned;
+                                })
+                        .onHide(editMode[0] ? () -> {
                             MenuHubConfig.setMainHidden(hubHolder[0], action.id, true);
                             MenuHubConfig.save(hubHolder[0]);
                             rerender.run();
-                        } : null,
-                        null,
-                        editMode[0] ? () -> {
-                            if (MenuHubConfig.moveMainItem(hubHolder[0], visibleIds, action.id, -1)) {
-                                MenuHubConfig.save(hubHolder[0]);
-                                rerender.run();
-                            }
-                        } : null,
-                        editMode[0] ? () -> {
-                            if (MenuHubConfig.moveMainItem(hubHolder[0], visibleIds, action.id, 1)) {
-                                MenuHubConfig.save(hubHolder[0]);
-                                rerender.run();
-                            }
-                        } : null,
-                        editMode[0] ? () -> {
-                            if (MenuHubConfig.moveMainItem(hubHolder[0], visibleIds, action.id, Integer.MIN_VALUE)) {
-                                MenuHubConfig.save(hubHolder[0]);
-                                rerender.run();
-                            }
-                        } : null,
-                        editMode[0] ? () -> {
-                            if (MenuHubConfig.moveMainItem(hubHolder[0], visibleIds, action.id, Integer.MAX_VALUE)) {
-                                MenuHubConfig.save(hubHolder[0]);
-                                rerender.run();
-                            }
-                        } : null,
-                        () -> action.executor.accept(ctx)));
+                        } : null)
+                        .reorder(
+                                i > 0,
+                                i + 1 < active.size(),
+                                editMode[0] ? () -> {
+                                    if (MenuHubConfig.moveMainItem(hubHolder[0], visibleIds, action.id, -1)) {
+                                        MenuHubConfig.save(hubHolder[0]);
+                                        rerender.run();
+                                    }
+                                } : null,
+                                editMode[0] ? () -> {
+                                    if (MenuHubConfig.moveMainItem(hubHolder[0], visibleIds, action.id, 1)) {
+                                        MenuHubConfig.save(hubHolder[0]);
+                                        rerender.run();
+                                    }
+                                } : null,
+                                editMode[0] ? () -> {
+                                    if (MenuHubConfig.moveMainItem(hubHolder[0], visibleIds, action.id, Integer.MIN_VALUE)) {
+                                        MenuHubConfig.save(hubHolder[0]);
+                                        rerender.run();
+                                    }
+                                } : null,
+                                editMode[0] ? () -> {
+                                    if (MenuHubConfig.moveMainItem(hubHolder[0], visibleIds, action.id, Integer.MAX_VALUE)) {
+                                        MenuHubConfig.save(hubHolder[0]);
+                                        rerender.run();
+                                    }
+                                } : null)
+                        .onClick(() -> action.executor.accept(ctx))
+                        .build());
             }
             MenuHubSheetUi.addActionList(activity, sheet, p, mediumTf, rtl, card, actionItems, editMode[0], false);
         } else {
@@ -506,25 +502,16 @@ public final class MainMenuHubHooks {
         if (!hidden.isEmpty()) {
             List<MenuHubSheetUi.HubActionItem> hiddenItems = new ArrayList<>(hidden.size());
             for (MainMenuAction action : hidden) {
-                hiddenItems.add(new MenuHubSheetUi.HubActionItem(
-                        action.resolveLabel(ctx),
-                        action.resolveBadge(ctx),
-                        0,
-                        action.resolveIconNames(ctx),
-                        action.vectorIcon,
-                        action.accentColor,
-                        false,
-                        false,
-                        false,
-                        false,
-                        null, null, null,
-                        editMode[0] ? () -> {
+                hiddenItems.add(MenuHubSheetUi.HubActionItem.builder(action.resolveLabel(ctx), action.accentColor)
+                        .badge(action.resolveBadge(ctx))
+                        .icons(action.resolveIconNames(ctx), action.vectorIcon)
+                        .onRestore(editMode[0] ? () -> {
                             MenuHubConfig.setMainHidden(hubHolder[0], action.id, false);
                             MenuHubConfig.save(hubHolder[0]);
                             rerender.run();
-                        } : null,
-                        null, null, null, null,
-                        () -> action.executor.accept(ctx)));
+                        } : null)
+                        .onClick(() -> action.executor.accept(ctx))
+                        .build());
             }
             MenuHubSheetUi.addInlineDisabledSection(
                     activity, sheet, p, mediumTf, rtl, card,

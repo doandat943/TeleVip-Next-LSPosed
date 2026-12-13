@@ -51,27 +51,6 @@ import com.magiii.televipnext.utils.AndroidHelpers;
  */
 public final class UiDesign {
 
-    public static final int ICON_GHOST = UiVectorIcons.ICON_GHOST;
-    public static final int ICON_MESSAGES = UiVectorIcons.ICON_MESSAGES;
-    public static final int ICON_MEDIA = UiVectorIcons.ICON_MEDIA;
-    public static final int ICON_CONNECTIONS = UiVectorIcons.ICON_CONNECTIONS;
-    public static final int ICON_UI = UiVectorIcons.ICON_UI;
-    public static final int ICON_STORIES = UiVectorIcons.ICON_STORIES;
-    public static final int ICON_SPARKLES = UiVectorIcons.ICON_SPARKLES;
-    public static final int ICON_TELEGRAM = UiVectorIcons.ICON_TELEGRAM;
-    public static final int ICON_RESTART = UiVectorIcons.ICON_RESTART;
-    public static final int ICON_CODE = UiVectorIcons.ICON_CODE;
-    public static final int ICON_UPDATE = UiVectorIcons.ICON_UPDATE;
-    public static final int ICON_LANGUAGE = UiVectorIcons.ICON_LANGUAGE;
-    public static final int ICON_GLASS = UiVectorIcons.ICON_GLASS;
-    public static final int ICON_EXPERIMENTAL = UiVectorIcons.ICON_EXPERIMENTAL;
-    public static final int ICON_PREMIUM = UiVectorIcons.ICON_PREMIUM;
-    public static final int ICON_DEVICES = UiVectorIcons.ICON_DEVICES;
-    public static final int ICON_BUG = UiVectorIcons.ICON_BUG;
-    public static final int ICON_VAULT = UiVectorIcons.ICON_VAULT;
-    public static final int ICON_BACKUP = UiVectorIcons.ICON_BACKUP;
-    public static final int ICON_PALETTE = UiVectorIcons.ICON_PALETTE;
-
     private UiDesign() {}
 
     public static final class Palette {
@@ -234,44 +213,41 @@ public final class UiDesign {
     }
 
     public static Drawable createCardDrawable(Palette p, float radiusPx) {
-        if (p.tokens.spec.specularRim) {
-            return new MaterialRenderer.SpecularGlassDrawable(
-                    p.cardFillTop, p.cardFillBottom,
-                    p.cardBorderTop, p.cardBorderBottom,
-                    radiusPx, Math.max(1.5f, radiusPx * 0.048f));
-        }
-        GradientDrawable d = new GradientDrawable();
-        d.setColor(p.cardFillTop);
-        d.setCornerRadius(radiusPx);
-        d.setStroke(Math.max(1, Math.min(2, Math.round(radiusPx * 0.04f))), p.cardBorderTop);
-        return d;
+        return createSurfaceDrawable(
+                p, p.cardFillTop, p.cardFillBottom, p.cardBorderTop, p.cardBorderBottom,
+                radiusPx, 0.048f, 0.04f);
     }
 
     public static Drawable createDialogDrawable(Palette p, float radiusPx) {
-        if (p.tokens.spec.specularRim) {
-            return new MaterialRenderer.SpecularGlassDrawable(
-                    p.dialogFillTop, p.dialogFillBottom,
-                    p.cardBorderTop, p.cardBorderBottom,
-                    radiusPx, Math.max(1.5f, radiusPx * 0.048f));
-        }
-        GradientDrawable d = new GradientDrawable();
-        d.setColor(p.dialogFillTop);
-        d.setCornerRadius(radiusPx);
-        d.setStroke(Math.max(1, Math.min(2, Math.round(radiusPx * 0.04f))), p.cardBorderTop);
-        return d;
+        return createSurfaceDrawable(
+                p, p.dialogFillTop, p.dialogFillBottom, p.cardBorderTop, p.cardBorderBottom,
+                radiusPx, 0.048f, 0.04f);
     }
 
     public static Drawable createPillDrawable(Palette p, float radiusPx) {
+        return createSurfaceDrawable(
+                p, p.pillFillTop, p.pillFillBottom, p.pillBorderTop, p.pillBorderBottom,
+                radiusPx, 0.055f, 0.05f);
+    }
+
+    private static Drawable createSurfaceDrawable(
+            Palette p,
+            int fillTop,
+            int fillBottom,
+            int borderTop,
+            int borderBottom,
+            float radiusPx,
+            float specStrokeFactor,
+            float flatStrokeFactor) {
         if (p.tokens.spec.specularRim) {
             return new MaterialRenderer.SpecularGlassDrawable(
-                    p.pillFillTop, p.pillFillBottom,
-                    p.pillBorderTop, p.pillBorderBottom,
-                    radiusPx, Math.max(1.5f, radiusPx * 0.055f));
+                    fillTop, fillBottom, borderTop, borderBottom,
+                    radiusPx, Math.max(1.5f, radiusPx * specStrokeFactor));
         }
         GradientDrawable d = new GradientDrawable();
-        d.setColor(p.pillFillTop);
+        d.setColor(fillTop);
         d.setCornerRadius(radiusPx);
-        d.setStroke(Math.max(1, Math.min(2, Math.round(radiusPx * 0.05f))), p.pillBorderTop);
+        d.setStroke(Math.max(1, Math.min(2, Math.round(radiusPx * flatStrokeFactor))), borderTop);
         return d;
     }
 
@@ -356,14 +332,14 @@ public final class UiDesign {
      * specular floating glass pill in Liquid Glass / Neon Aurora modes.
      */
     public static ImageView createCloseCircleButton(Context context, Palette p, Runnable onClick) {
-        return createHeaderCircleButton(context, p, UiIcons.closeIcon(p.textSecondary), onClick);
+        return createHeaderCircleButton(context, p, UiVectorIcons.closeIcon(p.textSecondary), onClick);
     }
 
     /**
      * Creates a circular back button styled identically to {@link #createCloseCircleButton}.
      */
     public static ImageView createBackCircleButton(Context context, Palette p, Runnable onClick) {
-        return createHeaderCircleButton(context, p, UiIcons.backArrow(p.textSecondary), onClick);
+        return createHeaderCircleButton(context, p, UiVectorIcons.backArrow(p.textSecondary), onClick);
     }
 
     public static void styleHeaderCircleButton(
@@ -430,7 +406,7 @@ public final class UiDesign {
         labelTv.setSingleLine(true);
 
         ImageView chevIv = new ImageView(context);
-        chevIv.setImageDrawable(UiIcons.chevronDown(accentFg));
+        chevIv.setImageDrawable(UiVectorIcons.chevronDown(accentFg));
         LinearLayout.LayoutParams chevLp = new LinearLayout.LayoutParams(dp(context, 13), dp(context, 13));
 
         if (rtl) {
@@ -473,7 +449,7 @@ public final class UiDesign {
         labelTv.setIncludeFontPadding(false);
 
         ImageView chevIv = new ImageView(context);
-        chevIv.setImageDrawable(UiIcons.chevronDown(accentFg));
+        chevIv.setImageDrawable(UiVectorIcons.chevronDown(accentFg));
         LinearLayout.LayoutParams chevLp = new LinearLayout.LayoutParams(dp(context, 11), dp(context, 11));
 
         if (rtl) {
@@ -1533,53 +1509,14 @@ public final class UiDesign {
         }
     }
 
-    /**
-     * Facade forwarding programmatic 24x24 vector icon calls to {@link UiVectorIcons}.
-     */
-    public static final class UiIcons {
+    /** Palette-aware brand emblem helper forwarding to {@link UiVectorIcons}. */
+    public static Drawable brandEmblemDrawable(Palette p, int cornerRadiusPx) {
+        return UiVectorIcons.brandEmblemDrawable(
+                p != null ? p.style : DesignConfig.getCurrentMaterial(), cornerRadiusPx);
+    }
 
-        public static Drawable backArrow(int color) { return UiVectorIcons.backArrow(color); }
-        public static Drawable moonIcon(int color) { return UiVectorIcons.moonIcon(color); }
-        public static Drawable sunIcon(int color) { return UiVectorIcons.sunIcon(color); }
-        public static Drawable restartIcon(int color) { return UiVectorIcons.restartIcon(color); }
-        public static Drawable closeIcon(int color) { return UiVectorIcons.closeIcon(color); }
-        public static Drawable checkIcon(int color) { return UiVectorIcons.checkIcon(color); }
-        public static Drawable slidersIcon(int color) { return UiVectorIcons.slidersIcon(color); }
-        public static Drawable chevronRight(int color) { return UiVectorIcons.chevronRight(color); }
-        public static Drawable chevronRight(int color, boolean rtl) { return UiVectorIcons.chevronRight(color, rtl); }
-        public static Drawable chevronDown(int color) { return UiVectorIcons.chevronDown(color); }
-        public static Drawable chevronUp(int color) { return UiVectorIcons.chevronUp(color); }
-        public static Drawable pinIcon(int color, boolean filled) { return UiVectorIcons.pinIcon(color, filled); }
-        public static Drawable eyeOffIcon(int color) { return UiVectorIcons.eyeOffIcon(color); }
-        public static Drawable plusIcon(int color) { return UiVectorIcons.plusIcon(color); }
-        public static Drawable infoIcon(int color) { return UiVectorIcons.infoIcon(color); }
-        public static Drawable searchIcon(int color) { return UiVectorIcons.searchIcon(color); }
-        public static Drawable translateIcon(int color) { return UiVectorIcons.translateIcon(color); }
-        public static Drawable openInClientIcon(int color, boolean rtl) { return UiVectorIcons.openInClientIcon(color, rtl); }
-
-        public static Drawable brandEmblemDrawable(int cornerRadiusPx) {
-            return UiVectorIcons.brandEmblemDrawable(DesignConfig.getCurrentMaterial(), cornerRadiusPx);
-        }
-
-        public static Drawable brandEmblemDrawable(Palette p, int cornerRadiusPx) {
-            return UiVectorIcons.brandEmblemDrawable(
-                    p != null ? p.style : DesignConfig.getCurrentMaterial(), cornerRadiusPx);
-        }
-
-        public static Drawable brandEmblemDrawable(SurfaceMaterial material, int cornerRadiusPx) {
-            return UiVectorIcons.brandEmblemDrawable(material, cornerRadiusPx);
-        }
-
-        public static Drawable badgeDrawable(int bgColor, int cornerRadiusPx, int iconType, int fgColor) {
-            return UiVectorIcons.badgeDrawable(bgColor, cornerRadiusPx, iconType, fgColor);
-        }
-
-        public static Drawable badgeDrawable(Palette p, int bgColor, int cornerRadiusPx, int iconType, int fgColor) {
-            return UiVectorIcons.badgeDrawable(p != null && p.usesSolidBadges, bgColor, cornerRadiusPx, iconType, fgColor);
-        }
-
-        public static Drawable iconDrawable(int iconType, int iconColor) {
-            return UiVectorIcons.iconDrawable(iconType, iconColor);
-        }
+    /** Palette-aware section badge helper forwarding to {@link UiVectorIcons}. */
+    public static Drawable badgeDrawable(Palette p, int bgColor, int cornerRadiusPx, int iconType, int fgColor) {
+        return UiVectorIcons.badgeDrawable(p != null && p.usesSolidBadges, bgColor, cornerRadiusPx, iconType, fgColor);
     }
 }

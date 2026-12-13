@@ -36,6 +36,7 @@ import com.magiii.televipnext.uikit.UiBottomSheet;
 import com.magiii.televipnext.uikit.UiDesign;
 import com.magiii.televipnext.uikit.UiDialog;
 import com.magiii.televipnext.uikit.UiSheetComponents;
+import com.magiii.televipnext.design.components.UiVectorIcons;
 
 /**
  * Reusable row builders, chip stylers, input helpers, and clipboard utilities
@@ -304,7 +305,7 @@ final class MessageFilterSheetWidgets {
         if (!allowPerChatMute) {
             swLp.setMarginEnd(UiSheetComponents.dp(activity, 12));
             ImageView delBtn = new ImageView(activity);
-            delBtn.setImageDrawable(UiDesign.UiIcons.closeIcon(p.textSecondary));
+            delBtn.setImageDrawable(UiVectorIcons.closeIcon(p.textSecondary));
             delBtn.setScaleType(ImageView.ScaleType.FIT_CENTER);
             int iconPad = UiSheetComponents.dp(activity, 11);
             delBtn.setPadding(iconPad, iconPad, iconPad, iconPad);
@@ -370,7 +371,7 @@ final class MessageFilterSheetWidgets {
         }
 
         ImageView remBtn = new ImageView(activity);
-        remBtn.setImageDrawable(UiDesign.UiIcons.closeIcon(p.textSecondary));
+        remBtn.setImageDrawable(UiVectorIcons.closeIcon(p.textSecondary));
         remBtn.setScaleType(ImageView.ScaleType.FIT_CENTER);
         int iconPad = UiSheetComponents.dp(activity, 11);
         remBtn.setPadding(iconPad, iconPad, iconPad, iconPad);
@@ -466,7 +467,7 @@ final class MessageFilterSheetWidgets {
                 p, UiSheetComponents.dp(ctx, p.usesFloatingChrome ? 14f : 10f)));
 
         ImageView clear = new ImageView(ctx);
-        clear.setImageDrawable(UiDesign.UiIcons.closeIcon(p.textSecondary));
+        clear.setImageDrawable(UiVectorIcons.closeIcon(p.textSecondary));
         clear.setScaleType(ImageView.ScaleType.FIT_CENTER);
         int clearPad = UiSheetComponents.dp(ctx, 12);
         clear.setPadding(clearPad, clearPad, clearPad, clearPad);

@@ -16,6 +16,7 @@ import com.magiii.televipnext.utils.AndroidHelpers;
 import com.magiii.televipnext.uikit.UiBottomSheet;
 import com.magiii.televipnext.uikit.UiDesign;
 import com.magiii.televipnext.uikit.UiSheetComponents;
+import com.magiii.televipnext.design.components.UiVectorIcons;
 /**
  * Bottom sheet for toggling Confirm Before Sending overall
  * and choosing which outgoing actions require confirmation.
@@ -65,7 +66,7 @@ public final class ConfirmSendingSheet {
             LinearLayout actionsCard = UiSheetComponents.createCard(activity, p);
             actionsCard.addView(UiSheetComponents.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.ConfirmSendTypes),
-                    Color.rgb(52, 199, 89), UiDesign.ICON_MESSAGES));
+                    Color.rgb(52, 199, 89), UiVectorIcons.ICON_MESSAGES));
 
             final UiDesign.PillSwitchView[] masterSwRef = new UiDesign.PillSwitchView[1];
             Runnable updateDimming = () -> {

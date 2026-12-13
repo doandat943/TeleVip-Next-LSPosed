@@ -28,6 +28,7 @@ import java.util.Set;
 
 import com.magiii.televipnext.utils.AndroidHelpers;
 import com.magiii.televipnext.uikit.UiDesign;
+import com.magiii.televipnext.design.components.UiVectorIcons;
 /**
  * Manages native-feature hint chips, live state synchronization, quick-toggle /
  * long-press navigation, and 1-of-2 mutual exclusion (or simultaneous coexistence
@@ -99,7 +100,7 @@ final class NativeFeatureChipController {
         ImageView chipIcon = null;
         if (jumpable) {
             chipIcon = new ImageView(context);
-            chipIcon.setImageDrawable(UiDesign.UiIcons.openInClientIcon(p.nativeChipText, isRtl));
+            chipIcon.setImageDrawable(UiVectorIcons.openInClientIcon(p.nativeChipText, isRtl));
             LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(dp(12), dp(12));
             if (isRtl) {
                 iconLp.leftMargin = dp(5);

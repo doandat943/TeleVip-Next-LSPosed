@@ -37,6 +37,7 @@ import com.magiii.televipnext.utils.AndroidHelpers;
 import com.magiii.televipnext.uikit.UiBottomSheet;
 import com.magiii.televipnext.uikit.UiDesign;
 import com.magiii.televipnext.uikit.UiSheetComponents;
+import com.magiii.televipnext.design.components.UiVectorIcons;
 /**
  * Customization bottom sheet for "Say where a copy came from"
  * featuring a live message-bubble preview, a master enable switch, per-field
@@ -92,7 +93,7 @@ public final class CopyAttributionSheet {
             previewCard.setClipToOutline(true);
             previewCard.addView(UiSheetComponents.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.CopyAttrPreview),
-                    Color.rgb(52, 199, 89), UiDesign.ICON_MESSAGES));
+                    Color.rgb(52, 199, 89), UiVectorIcons.ICON_MESSAGES));
             previewCard.addView(UiSheetComponents.createDivider(activity, p));
 
             LinearLayout bubble = new LinearLayout(activity);
@@ -200,7 +201,7 @@ public final class CopyAttributionSheet {
             contentCard.setClipToOutline(true);
             contentCard.addView(UiSheetComponents.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.CopyAttrContent),
-                    Color.rgb(42, 133, 255), UiDesign.ICON_MESSAGES));
+                    Color.rgb(42, 133, 255), UiVectorIcons.ICON_MESSAGES));
 
             addToggleRow(activity, p, rtl, contentCard, Keys.CopyAttrSender,
                     CopyAttributionConfig::getShowSender, v -> { if (v) ensureMasterEnabled.run(); CopyAttributionConfig.setShowSender(v); }, refreshAll);
@@ -226,7 +227,7 @@ public final class CopyAttributionSheet {
             styleCard.setClipToOutline(true);
             styleCard.addView(UiSheetComponents.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.CopyAttrStyleLayout),
-                    Color.rgb(175, 82, 222), UiDesign.ICON_UI));
+                    Color.rgb(175, 82, 222), UiVectorIcons.ICON_UI));
 
             styleCard.addView(UiSheetComponents.createDivider(activity, p));
             syncTasks.add(buildChipRow(

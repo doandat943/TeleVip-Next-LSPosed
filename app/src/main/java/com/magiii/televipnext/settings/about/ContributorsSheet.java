@@ -33,6 +33,7 @@ import java.util.Map;
 import com.magiii.televipnext.uikit.UiBottomSheet;
 import com.magiii.televipnext.uikit.UiDesign;
 import com.magiii.televipnext.uikit.UiSheetComponents;
+import com.magiii.televipnext.design.components.UiVectorIcons;
 
 /**
  * Pushes an in-sheet Contributors page displaying live GitHub contributors in a 2-column Bento
@@ -183,7 +184,7 @@ public final class ContributorsSheet {
                     activity, p, mediumTf,
                     Translator.get(Keys.CreditsContributors),
                     CreditsItemRenderer.parseColorSafe("#2A85FF", p.accentBlue),
-                    UiDesign.ICON_CODE);
+                    UiVectorIcons.ICON_CODE);
             if (!ghContributors.isEmpty()) {
                 TextView countPill = new TextView(activity);
                 countPill.setText(String.valueOf(ghContributors.size()));
@@ -258,7 +259,7 @@ public final class ContributorsSheet {
                     activity, p, mediumTf,
                     Translator.get(Keys.CreditsSpecialThanks),
                     CreditsItemRenderer.parseColorSafe("#FF9F0A", p.accentBlue),
-                    UiDesign.ICON_SPARKLES));
+                    UiVectorIcons.ICON_SPARKLES));
             for (JSONObject item : specialThanks) {
                 specialCard.addView(UiSheetComponents.createDivider(activity, p));
                 specialCard.addView(CreditsItemRenderer.buildItemRow(

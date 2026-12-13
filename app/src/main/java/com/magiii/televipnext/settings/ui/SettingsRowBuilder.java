@@ -29,6 +29,7 @@ import java.util.List;
 import com.magiii.televipnext.utils.AndroidHelpers;
 import com.magiii.televipnext.uikit.UiDesign;
 import com.magiii.televipnext.uikit.UiDialog;
+import com.magiii.televipnext.design.components.UiVectorIcons;
 /**
  * Package-internal builders for switch rows, expandable group rows, picker/action rows,
  * and section footnotes rendered by {@link SettingsActivity}.
@@ -763,7 +764,7 @@ final class SettingsRowBuilder {
         badgeBox.setBackground(badgeBg);
 
         ImageView iconIv = new ImageView(host.context);
-        iconIv.setImageDrawable(UiDesign.UiIcons.restartIcon(p.restartBadgeText));
+        iconIv.setImageDrawable(UiVectorIcons.restartIcon(p.restartBadgeText));
         LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(host.dp(11), host.dp(11));
 
         TextView labelTv = new TextView(host.context);

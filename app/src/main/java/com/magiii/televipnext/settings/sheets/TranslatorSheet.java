@@ -46,6 +46,7 @@ import com.magiii.televipnext.features.ai.ui.AiPlatformSheet;
 import com.magiii.televipnext.uikit.UiBottomSheet;
 import com.magiii.televipnext.uikit.UiDesign;
 import com.magiii.televipnext.uikit.UiSheetComponents;
+import com.magiii.televipnext.design.components.UiVectorIcons;
 /**
  * Configuration bottom sheet for TeleVip Next's Third-Party Translator Provider:
  * provider picker (Google, Bing, Yandex, DeepL/DeepLX, OpenAI-compatible LLM),
@@ -182,7 +183,7 @@ public final class TranslatorSheet {
             // Build Live Test Card
             testCard.addView(UiSheetComponents.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.TranslatorSectionTest),
-                    Color.rgb(16, 185, 129), UiDesign.ICON_MESSAGES));
+                    Color.rgb(16, 185, 129), UiVectorIcons.ICON_MESSAGES));
             testCard.addView(UiSheetComponents.createDivider(activity, p));
 
             LinearLayout testBody = new LinearLayout(activity);
@@ -299,7 +300,7 @@ public final class TranslatorSheet {
                 providerCard.removeAllViews();
                 providerCard.addView(UiSheetComponents.createSectionHeaderRow(
                         activity, p, mediumTf, Translator.get(Keys.TranslatorSectionProvider),
-                        Color.rgb(59, 130, 246), UiDesign.ICON_LANGUAGE));
+                        Color.rgb(59, 130, 246), UiVectorIcons.ICON_LANGUAGE));
                 for (String prov : TranslatorConfig.ALL_PROVIDERS) {
                     providerCard.addView(UiSheetComponents.createDivider(activity, p));
                     boolean selected = prov.equals(st.provider);
@@ -328,7 +329,7 @@ public final class TranslatorSheet {
                     credsCard.setVisibility(View.VISIBLE);
                     credsCard.addView(UiSheetComponents.createSectionHeaderRow(
                             activity, p, mediumTf, Translator.get(Keys.TranslatorSectionCredentials),
-                            Color.rgb(245, 158, 11), UiDesign.ICON_CODE));
+                            Color.rgb(245, 158, 11), UiVectorIcons.ICON_CODE));
                     credsCard.addView(UiSheetComponents.createDivider(activity, p));
 
                     LinearLayout body = new LinearLayout(activity);
@@ -366,7 +367,7 @@ public final class TranslatorSheet {
                     credsCard.setVisibility(View.VISIBLE);
                     credsCard.addView(UiSheetComponents.createSectionHeaderRow(
                             activity, p, mediumTf, Translator.get(Keys.TranslatorAiCoreTitle),
-                            Color.rgb(124, 77, 255), UiDesign.ICON_SPARKLES));
+                            Color.rgb(124, 77, 255), UiVectorIcons.ICON_SPARKLES));
                     credsCard.addView(UiSheetComponents.createDivider(activity, p));
 
                     LinearLayout body = new LinearLayout(activity);
@@ -481,7 +482,7 @@ public final class TranslatorSheet {
             // 4. Build Options Card once (in-place switch animations + never wipes unsaved credentials)
             optionsCard.addView(UiSheetComponents.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.TranslatorSectionOptions),
-                    Color.rgb(139, 92, 246), UiDesign.ICON_SPARKLES));
+                    Color.rgb(139, 92, 246), UiVectorIcons.ICON_SPARKLES));
 
             optionsCard.addView(UiSheetComponents.createDivider(activity, p));
             optionsCard.addView(buildSwitchRow(

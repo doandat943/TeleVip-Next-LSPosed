@@ -49,6 +49,7 @@ import com.magiii.televipnext.uikit.UiDesign;
 import com.magiii.televipnext.uikit.UiDialog;
 import com.magiii.televipnext.uikit.UiFilePicker;
 import com.magiii.televipnext.uikit.UiSheetComponents;
+import com.magiii.televipnext.design.components.UiVectorIcons;
 /**
  * Unified configuration bottom sheet for Message Filters, providing three entry points:
  * {@link #show} (Global Settings), {@link #showForChat} (in-chat manager), and
@@ -394,7 +395,7 @@ public final class MessageFilterSheet {
             sandboxCard.setVisibility(View.GONE);
             sandboxCard.addView(UiSheetComponents.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.FilterTestTitle),
-                    Color.rgb(16, 185, 129), UiDesign.ICON_SPARKLES));
+                    Color.rgb(16, 185, 129), UiVectorIcons.ICON_SPARKLES));
             sandboxCard.addView(UiSheetComponents.createDivider(activity, p));
 
             LinearLayout sandboxBody = new LinearLayout(activity);
@@ -527,7 +528,7 @@ public final class MessageFilterSheet {
             LinearLayout banCard = UiSheetComponents.createCard(activity, p);
             banCard.addView(UiSheetComponents.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.FilterTabShadowBan),
-                    Color.rgb(229, 72, 77), UiDesign.ICON_GHOST));
+                    Color.rgb(229, 72, 77), UiVectorIcons.ICON_GHOST));
             banCard.addView(UiSheetComponents.createDivider(activity, p));
 
             LinearLayout banComposer = new LinearLayout(activity);
@@ -746,7 +747,7 @@ public final class MessageFilterSheet {
                         chatCard.addView(UiSheetComponents.createSectionHeaderRow(
                                 activity, p, mediumTf,
                                 Translator.get(Keys.FilterSectionChatRules) + " (" + chatRules.size() + ")",
-                                Color.rgb(59, 130, 246), UiDesign.ICON_MESSAGES));
+                                Color.rgb(59, 130, 246), UiVectorIcons.ICON_MESSAGES));
                         for (FilterRule r : chatRules) {
                             chatCard.addView(UiSheetComponents.createDivider(activity, p));
                             chatCard.addView(MessageFilterSheetWidgets.buildRuleRow(
@@ -765,7 +766,7 @@ public final class MessageFilterSheet {
                         gCard.addView(UiSheetComponents.createSectionHeaderRow(
                                 activity, p, mediumTf,
                                 Translator.get(rulesHdrKey) + " (" + globalRules.size() + ")",
-                                Color.rgb(139, 92, 246), UiDesign.ICON_MESSAGES));
+                                Color.rgb(139, 92, 246), UiVectorIcons.ICON_MESSAGES));
                         for (FilterRule r : globalRules) {
                             gCard.addView(UiSheetComponents.createDivider(activity, p));
                             boolean allowPerChatMute = chatDialogId != 0L

@@ -30,6 +30,7 @@ import com.magiii.televipnext.utils.AndroidHelpers;
 import com.magiii.televipnext.uikit.UiBottomSheet;
 import com.magiii.televipnext.uikit.UiDesign;
 import com.magiii.televipnext.uikit.UiSheetComponents;
+import com.magiii.televipnext.design.components.UiVectorIcons;
 /**
  * Bottom sheet for configuring custom message timestamp formats (FR-054) and independent
  * timezone overrides (FR-055) with live preview and quick preset chips.
@@ -56,7 +57,7 @@ public final class MessageTimeFormatSheet {
             LinearLayout previewCard = UiSheetComponents.createCard(activity, p);
             previewCard.addView(UiSheetComponents.createSectionHeaderRow(
                     activity, p, mediumTf,
-                    Translator.get(Keys.MessageTimePreviewLabel), Color.rgb(42, 133, 255), UiDesign.ICON_UI));
+                    Translator.get(Keys.MessageTimePreviewLabel), Color.rgb(42, 133, 255), UiVectorIcons.ICON_UI));
             final TextView previewTv = new TextView(activity);
             previewTv.setTextColor(p.tokens.accentText);
             previewTv.setTypeface(mediumTf);

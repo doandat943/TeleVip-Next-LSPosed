@@ -46,7 +46,6 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-import com.magiii.televipnext.utils.AndroidHelpers;
 /**
  * Edits History bottom sheet styled to match TeleVip Next Settings
  * using shared {@link UiDesign} surfaces, segmented tabs, icon badges, and line+word diff.

@@ -1,7 +1,6 @@
-package com.magiii.televipnext.obfuscate;
+package com.magiii.televipnext.obfuscate.struct;
 
 import com.magiii.televipnext.core.classes.ClassLoad;
-import com.magiii.televipnext.obfuscate.struct.ClientObfuscationData;
 
 import org.junit.Test;
 

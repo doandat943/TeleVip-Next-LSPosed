@@ -55,6 +55,7 @@ import com.magiii.televipnext.uikit.UiChatPickerPage;
 import com.magiii.televipnext.uikit.UiDesign;
 import com.magiii.televipnext.uikit.UiSheetComponents;
 import com.magiii.televipnext.vault.ui.VaultSheet;
+import com.magiii.televipnext.design.components.UiVectorIcons;
 /**
  * Focused settings bottom sheet for the Show Deleted Messages suite:
  * master &amp; scope switches (Private/Groups/Channels), live bubble preview with composable
@@ -592,8 +593,8 @@ public final class DeletedMessagesSheet {
                     p.ripple, UiSheetComponents.dp(activity, p.cardRadiusDp)));
 
             ImageView vIcon = new ImageView(activity);
-            vIcon.setImageDrawable(UiDesign.UiIcons.badgeDrawable(
-                    p, VAULT_BADGE_COLOR, UiSheetComponents.dp(activity, 9), UiDesign.ICON_VAULT, Color.WHITE));
+            vIcon.setImageDrawable(UiDesign.badgeDrawable(
+                    p, VAULT_BADGE_COLOR, UiSheetComponents.dp(activity, 9), UiVectorIcons.ICON_VAULT, Color.WHITE));
             LinearLayout.LayoutParams vIconLp = new LinearLayout.LayoutParams(
                     UiSheetComponents.dp(activity, 34), UiSheetComponents.dp(activity, 34));
             vIconLp.setMarginEnd(UiSheetComponents.dp(activity, 12));

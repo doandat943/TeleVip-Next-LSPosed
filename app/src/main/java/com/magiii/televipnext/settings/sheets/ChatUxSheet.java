@@ -31,6 +31,7 @@ import com.magiii.televipnext.uikit.UiChatPickerPage;
 import com.magiii.televipnext.uikit.UiDesign;
 import com.magiii.televipnext.uikit.UiDialog;
 import com.magiii.televipnext.uikit.UiSheetComponents;
+import com.magiii.televipnext.design.components.UiVectorIcons;
 /**
  * Bottom sheet for Chat &amp; Composer UX enhancements (Composer, Reactions &amp; Stickers,
  * Chat Declutter, Default Hide Sender Forward, RTL/LTR menu, Crop Guard &amp; Special Contacts).
@@ -88,7 +89,7 @@ public final class ChatUxSheet {
             LinearLayout composerCard = UiSheetComponents.createCard(activity, p);
             composerCard.addView(UiSheetComponents.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.ChatUxComposerSection),
-                    Color.rgb(14, 165, 233), UiDesign.ICON_TELEGRAM));
+                    Color.rgb(14, 165, 233), UiVectorIcons.ICON_TELEGRAM));
             UiSheetComponents.addToggleRow(activity, p, null, rtl, composerCard,
                     Translator.get(Keys.ChatUxMentionById), Translator.get(Keys.ChatUxMentionByIdDesc),
                     () -> state.mentionById, v -> { if (v) ensureMasterEnabled.run(); state.mentionById = v; }, persist, true);
@@ -116,7 +117,7 @@ public final class ChatUxSheet {
             LinearLayout reactCard = UiSheetComponents.createCard(activity, p);
             reactCard.addView(UiSheetComponents.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.ChatUxTabReactions),
-                    Color.rgb(255, 138, 52), UiDesign.ICON_SPARKLES));
+                    Color.rgb(255, 138, 52), UiVectorIcons.ICON_SPARKLES));
             UiSheetComponents.addToggleRow(activity, p, null, rtl, reactCard,
                     Translator.get(Keys.ChatUxDisableDoubleTapReaction), Translator.get(Keys.ChatUxDisableDoubleTapReactionDesc),
                     () -> state.disableDoubleTapReaction, v -> { if (v) ensureMasterEnabled.run(); state.disableDoubleTapReaction = v; }, persist, true);
@@ -131,7 +132,7 @@ public final class ChatUxSheet {
             LinearLayout stickersCard = UiSheetComponents.createCard(activity, p);
             stickersCard.addView(UiSheetComponents.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.ChatUxStickersSection),
-                    Color.rgb(255, 138, 52), UiDesign.ICON_SPARKLES));
+                    Color.rgb(255, 138, 52), UiVectorIcons.ICON_SPARKLES));
             UiSheetComponents.addToggleRow(activity, p, null, rtl, stickersCard,
                     Translator.get(Keys.ChatUxHideTimeOnStickers), Translator.get(Keys.ChatUxHideTimeOnStickersDesc),
                     () -> state.hideTimeOnStickers, v -> { if (v) ensureMasterEnabled.run(); state.hideTimeOnStickers = v; }, persist, true);
@@ -168,7 +169,7 @@ public final class ChatUxSheet {
             LinearLayout declutterCard = UiSheetComponents.createCard(activity, p);
             declutterCard.addView(UiSheetComponents.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.ChatUxTabDeclutter),
-                    Color.rgb(139, 107, 255), UiDesign.ICON_MESSAGES));
+                    Color.rgb(139, 107, 255), UiVectorIcons.ICON_MESSAGES));
             UiSheetComponents.addToggleRow(activity, p, null, rtl, declutterCard,
                     Translator.get(Keys.ChatUxHideGreetingStickers), Translator.get(Keys.ChatUxHideGreetingStickersDesc),
                     () -> state.hideGreetingStickers, v -> { if (v) ensureMasterEnabled.run(); state.hideGreetingStickers = v; }, persist, true);
@@ -189,7 +190,7 @@ public final class ChatUxSheet {
             LinearLayout toolsCard = UiSheetComponents.createCard(activity, p);
             toolsCard.addView(UiSheetComponents.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.ChatUxToolsSection),
-                    Color.rgb(139, 107, 255), UiDesign.ICON_MESSAGES));
+                    Color.rgb(139, 107, 255), UiVectorIcons.ICON_MESSAGES));
 
             final TextView[] specialValRef = new TextView[1];
             specialValRef[0] = UiSheetComponents.addValueRow(

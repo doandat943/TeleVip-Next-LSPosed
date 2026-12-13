@@ -54,6 +54,7 @@ import java.util.concurrent.Executors;
 
 import com.magiii.televipnext.utils.MainThread;
 import com.magiii.televipnext.utils.AndroidHelpers;
+import com.magiii.televipnext.design.components.UiVectorIcons;
 /**
  * Vision &amp; OCR integration across both chat message menus and full-screen {@code PhotoViewer}:
  * <ul>
@@ -406,7 +407,7 @@ public final class AiPhotoViewerHooks {
                 }
             }
         } catch (Throwable ignored) {}
-        return UiDesign.UiIcons.iconDrawable(UiDesign.ICON_SPARKLES, tintColor);
+        return UiVectorIcons.iconDrawable(UiVectorIcons.ICON_SPARKLES, tintColor);
     }
 
     private static int resolveRowHeight(Context ctx, View templateRow) {

@@ -38,6 +38,7 @@ import java.util.Map;
 import com.magiii.televipnext.uikit.UiBottomSheet;
 import com.magiii.televipnext.uikit.UiDesign;
 import com.magiii.televipnext.uikit.UiSheetComponents;
+import com.magiii.televipnext.design.components.UiVectorIcons;
 
 /**
  * Shared card/row renderers, monogram orb drawables, URL opener, and metadata resolvers
@@ -82,7 +83,7 @@ final class CreditsItemRenderer {
                 UiSheetComponents.dp(activity, 10));
 
         ImageView badge = new ImageView(activity);
-        badge.setImageDrawable(UiDesign.UiIcons.badgeDrawable(
+        badge.setImageDrawable(UiDesign.badgeDrawable(
                 p, badgeColor, UiSheetComponents.dp(activity, 7), iconType, ContrastGuard.bestOnColor(badgeColor)));
         LinearLayout.LayoutParams badgeLp = new LinearLayout.LayoutParams(
                 UiSheetComponents.dp(activity, 24), UiSheetComponents.dp(activity, 24));
@@ -330,7 +331,7 @@ final class CreditsItemRenderer {
         countPill.setBackground(countBg);
 
         ImageView chev = new ImageView(activity);
-        chev.setImageDrawable(UiDesign.UiIcons.chevronRight(p.textMuted, rtl));
+        chev.setImageDrawable(UiVectorIcons.chevronRight(p.textMuted, rtl));
         LinearLayout.LayoutParams chevLp = new LinearLayout.LayoutParams(
                 UiSheetComponents.dp(activity, 16), UiSheetComponents.dp(activity, 16));
 
@@ -452,7 +453,7 @@ final class CreditsItemRenderer {
         View avatarView;
         if (!iconName.isEmpty()) {
             ImageView iv = new ImageView(activity);
-            iv.setImageDrawable(UiDesign.UiIcons.badgeDrawable(
+            iv.setImageDrawable(UiDesign.badgeDrawable(
                     p, avatarBg, UiSheetComponents.dp(activity, 10), resolveIconType(iconName), ContrastGuard.bestOnColor(avatarBg)));
             avatarView = iv;
         } else {
@@ -546,7 +547,7 @@ final class CreditsItemRenderer {
         ImageView chev = null;
         if (clickable) {
             chev = new ImageView(activity);
-            chev.setImageDrawable(UiDesign.UiIcons.chevronRight(p.textMuted, rtl));
+            chev.setImageDrawable(UiVectorIcons.chevronRight(p.textMuted, rtl));
             row.setOnClickListener(v -> openUrl(activity, url, dialog));
         }
 
@@ -666,11 +667,11 @@ final class CreditsItemRenderer {
     }
 
     private static int resolveIconType(String iconName) {
-        if ("telegram".equalsIgnoreCase(iconName)) return UiDesign.ICON_TELEGRAM;
-        if ("code".equalsIgnoreCase(iconName)) return UiDesign.ICON_CODE;
-        if ("ghost".equalsIgnoreCase(iconName)) return UiDesign.ICON_GHOST;
-        if ("language".equalsIgnoreCase(iconName)) return UiDesign.ICON_LANGUAGE;
-        return UiDesign.ICON_SPARKLES;
+        if ("telegram".equalsIgnoreCase(iconName)) return UiVectorIcons.ICON_TELEGRAM;
+        if ("code".equalsIgnoreCase(iconName)) return UiVectorIcons.ICON_CODE;
+        if ("ghost".equalsIgnoreCase(iconName)) return UiVectorIcons.ICON_GHOST;
+        if ("language".equalsIgnoreCase(iconName)) return UiVectorIcons.ICON_LANGUAGE;
+        return UiVectorIcons.ICON_SPARKLES;
     }
 
     static int parseColorSafe(String hex, int fallback) {

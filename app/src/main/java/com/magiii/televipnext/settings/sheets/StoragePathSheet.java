@@ -35,6 +35,7 @@ import com.magiii.televipnext.utils.ModuleStorage;
 import com.magiii.televipnext.uikit.UiBottomSheet;
 import com.magiii.televipnext.uikit.UiDesign;
 import com.magiii.televipnext.uikit.UiSheetComponents;
+import com.magiii.televipnext.design.components.UiVectorIcons;
 /**
  * Bottom sheet for configuring Custom Storage Path (FR-128) and Smart Save Folders.
  */
@@ -69,13 +70,13 @@ public final class StoragePathSheet {
             LinearLayout modeACard = createCard(activity, p);
             modeACard.addView(UiSheetComponents.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.StorageModeASection),
-                    Color.rgb(255, 77, 126), UiDesign.ICON_MEDIA));
+                    Color.rgb(255, 77, 126), UiVectorIcons.ICON_MEDIA));
 
             // 3. Mode B — Smart Save Folders Card
             LinearLayout modeBCard = createCard(activity, p);
             modeBCard.addView(UiSheetComponents.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.StorageModeBSection),
-                    Color.rgb(0, 122, 255), UiDesign.ICON_CONNECTIONS));
+                    Color.rgb(0, 122, 255), UiVectorIcons.ICON_CONNECTIONS));
 
             final Runnable[] refreshChips = new Runnable[1];
             final Runnable[] refreshPreview = new Runnable[1];

@@ -46,6 +46,7 @@ import com.magiii.televipnext.uikit.UiBottomSheet;
 import com.magiii.televipnext.uikit.UiDesign;
 import com.magiii.televipnext.uikit.UiDialog;
 import com.magiii.televipnext.uikit.UiSheetComponents;
+import com.magiii.televipnext.design.components.UiVectorIcons;
 /**
  * Modern 4-tab AI Settings Sheet coordinator:
  * <ul>
@@ -210,7 +211,7 @@ public final class AiPlatformSheet {
         LinearLayout card = UiSheetComponents.createCard(activity, p);
         card.addView(UiSheetComponents.createSectionHeaderRow(
                 activity, p, mediumTf, Translator.get(Keys.AiTabRouting),
-                Color.rgb(14, 165, 233), UiDesign.ICON_CONNECTIONS));
+                Color.rgb(14, 165, 233), UiVectorIcons.ICON_CONNECTIONS));
 
         Object[][] slots = new Object[][]{
                 {AiTaskSlot.DEFAULT_CHAT, Keys.AiSlotDefault, Keys.AiSlotDefaultDesc},
@@ -263,7 +264,7 @@ public final class AiPlatformSheet {
         LinearLayout fbCard = UiSheetComponents.createCard(activity, p);
         fbCard.addView(UiSheetComponents.createSectionHeaderRow(
                 activity, p, mediumTf, Translator.get(Keys.AiFallbackSection),
-                Color.rgb(245, 158, 11), UiDesign.ICON_CONNECTIONS));
+                Color.rgb(245, 158, 11), UiVectorIcons.ICON_CONNECTIONS));
         fbCard.addView(UiSheetComponents.createDivider(activity, p));
 
         AiResolvedModel fbResolved = state.resolveRef(state.fallbackModel);

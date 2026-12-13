@@ -32,12 +32,12 @@ import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-import com.magiii.televipnext.utils.AndroidHelpers;
 import com.magiii.televipnext.uikit.UiBottomSheet;
 import com.magiii.televipnext.uikit.UiDesign;
 import com.magiii.televipnext.uikit.UiDialog;
 import com.magiii.televipnext.uikit.UiFilePicker;
 import com.magiii.televipnext.uikit.UiSheetComponents;
+import com.magiii.televipnext.design.components.UiVectorIcons;
 /**
  * Builds and renders Tab 2 (display mode, behavior switches, whitelisted chats,
  * and import/export/clear actions) inside {@link MessageFilterSheet}.
@@ -111,7 +111,7 @@ final class MessageFilterOptionsTab {
         LinearLayout displayCard = UiSheetComponents.createCard(activity, p);
         displayCard.addView(UiSheetComponents.createSectionHeaderRow(
                 activity, p, mediumTf, Translator.get(Keys.FilterDisplayModeTitle),
-                Color.rgb(175, 82, 222), UiDesign.ICON_UI));
+                Color.rgb(175, 82, 222), UiVectorIcons.ICON_UI));
         displayCard.addView(UiSheetComponents.createDivider(activity, p));
 
         final int[] displayModeVals = {
@@ -198,7 +198,7 @@ final class MessageFilterOptionsTab {
         LinearLayout whitelistChatsCard = UiSheetComponents.createCard(activity, p);
         whitelistChatsCard.addView(UiSheetComponents.createSectionHeaderRow(
                 activity, p, mediumTf, Translator.get(Keys.FilterWhitelistedChatsTitle),
-                Color.rgb(16, 185, 129), UiDesign.ICON_MESSAGES));
+                Color.rgb(16, 185, 129), UiVectorIcons.ICON_MESSAGES));
         LinearLayout whitelistChatsList = new LinearLayout(activity);
         whitelistChatsList.setOrientation(LinearLayout.VERTICAL);
         whitelistChatsCard.addView(whitelistChatsList, UiSheetComponents.matchWrap());
@@ -207,7 +207,7 @@ final class MessageFilterOptionsTab {
         LinearLayout ioCard = UiSheetComponents.createCard(activity, p);
         ioCard.addView(UiSheetComponents.createSectionHeaderRow(
                 activity, p, mediumTf, Translator.get(Keys.FilterImportExportTitle),
-                Color.rgb(14, 165, 233), UiDesign.ICON_CONNECTIONS));
+                Color.rgb(14, 165, 233), UiVectorIcons.ICON_CONNECTIONS));
         ioCard.addView(UiSheetComponents.createDivider(activity, p));
 
         LinearLayout ioBody = new LinearLayout(activity);

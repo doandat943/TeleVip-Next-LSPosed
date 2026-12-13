@@ -33,6 +33,7 @@ import com.magiii.televipnext.uikit.UiDesign;
 import com.magiii.televipnext.uikit.UiDialog;
 import com.magiii.televipnext.uikit.UiFilePicker;
 import com.magiii.televipnext.uikit.UiSheetComponents;
+import com.magiii.televipnext.design.components.UiVectorIcons;
 /**
  * Bottom sheet for configuring Clean Tracking Links, Redirect Unwrapping, ClearURLs rules file,
  * External Browser, No Auto Sign-In, Safe Link Preview, and Social Link Preview Fixer.
@@ -93,7 +94,7 @@ public final class CleanLinksSheet {
             // 1. Link Cleaning & Redirects Card
             cleaningCard.addView(UiSheetComponents.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.CleanLinksOptionsSection),
-                    Color.rgb(139, 107, 255), UiDesign.ICON_CONNECTIONS));
+                    Color.rgb(139, 107, 255), UiVectorIcons.ICON_CONNECTIONS));
 
             UiSheetComponents.addToggleRow(activity, p, null, rtl, cleaningCard,
                     Translator.get(Keys.CleanLinksIncoming), Translator.get(Keys.CleanLinksIncomingDesc),
@@ -120,7 +121,7 @@ public final class CleanLinksSheet {
             // 2. External Browser & Link Previews Card
             previewsCard.addView(UiSheetComponents.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.CleanLinksPreviewsSection),
-                    Color.rgb(14, 165, 233), UiDesign.ICON_CONNECTIONS));
+                    Color.rgb(14, 165, 233), UiVectorIcons.ICON_CONNECTIONS));
 
             UiSheetComponents.addToggleRow(activity, p, null, rtl, previewsCard,
                     Translator.get(Keys.CleanLinksOpenExternal), Translator.get(Keys.CleanLinksOpenExternalDesc),
@@ -151,7 +152,7 @@ public final class CleanLinksSheet {
             int pad = UiSheetComponents.dp(activity, 14);
             clearUrlsCard.addView(UiSheetComponents.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.CleanLinksClearUrlsSection),
-                    Color.rgb(42, 196, 155), UiDesign.ICON_VAULT));
+                    Color.rgb(42, 196, 155), UiVectorIcons.ICON_VAULT));
 
             TextView statusTv = new TextView(activity);
             statusTv.setTextColor(p.textSecondary);

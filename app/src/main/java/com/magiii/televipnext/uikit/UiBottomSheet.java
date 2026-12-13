@@ -40,8 +40,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 import com.magiii.televipnext.utils.MainThread;
-import com.magiii.televipnext.utils.MainThread;
 import com.magiii.televipnext.utils.AndroidHelpers;
+import com.magiii.televipnext.design.components.UiVectorIcons;
 /**
  * Shared bottom sheet scaffold featuring:
  * <ul>
@@ -486,8 +486,8 @@ public final class UiBottomSheet {
         if (subTv != null) {
             subTv.setTextColor(newPalette.textMuted);
         }
-        UiDesign.styleHeaderCircleButton(backBtn, activity, newPalette, UiDesign.UiIcons.backArrow(newPalette.textSecondary));
-        UiDesign.styleHeaderCircleButton(closeBtn, activity, newPalette, UiDesign.UiIcons.closeIcon(newPalette.textSecondary));
+        UiDesign.styleHeaderCircleButton(backBtn, activity, newPalette, UiVectorIcons.backArrow(newPalette.textSecondary));
+        UiDesign.styleHeaderCircleButton(closeBtn, activity, newPalette, UiVectorIcons.closeIcon(newPalette.textSecondary));
 
         for (PageEntry entry : pageStack) {
             if (entry.scrollHairline != null) entry.scrollHairline.setBackgroundColor(newPalette.divider);

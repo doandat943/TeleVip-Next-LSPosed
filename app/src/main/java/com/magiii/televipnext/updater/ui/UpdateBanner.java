@@ -32,6 +32,7 @@ import java.util.WeakHashMap;
 
 import com.magiii.televipnext.utils.AndroidHelpers;
 import com.magiii.televipnext.uikit.UiDesign;
+import com.magiii.televipnext.design.components.UiVectorIcons;
 /**
  * Floating notification banner anchored at the top of the foreground Activity.
  * Designed for 1-tap update installation and 1-tap post-update host restart.
@@ -137,9 +138,9 @@ public final class UpdateBanner {
             int restartFill = ContrastGuard.ensureContrast(p.tokens.successGreen, Color.WHITE, ContrastGuard.MIN_TEXT_CONTRAST);
             int badgeColor = isRestartMode ? restartFill : p.accentBlue;
             int badgeIconFg = isRestartMode ? ContrastGuard.bestOnColor(restartFill) : p.tokens.onAccentText;
-            int iconType = isRestartMode ? UiDesign.ICON_RESTART : UiDesign.ICON_UPDATE;
+            int iconType = isRestartMode ? UiVectorIcons.ICON_RESTART : UiVectorIcons.ICON_UPDATE;
             ImageView iconIv = new ImageView(activity);
-            iconIv.setImageDrawable(UiDesign.UiIcons.badgeDrawable(p, badgeColor, AndroidHelpers.dp(activity, 10), iconType, badgeIconFg));
+            iconIv.setImageDrawable(UiDesign.badgeDrawable(p, badgeColor, AndroidHelpers.dp(activity, 10), iconType, badgeIconFg));
             LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(AndroidHelpers.dp(activity, 34), AndroidHelpers.dp(activity, 34));
             if (rtl) {
                 iconLp.leftMargin = AndroidHelpers.dp(activity, 10);

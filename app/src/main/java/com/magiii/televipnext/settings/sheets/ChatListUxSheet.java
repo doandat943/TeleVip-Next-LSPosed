@@ -21,6 +21,7 @@ import com.magiii.televipnext.uikit.UiBottomSheet;
 import com.magiii.televipnext.uikit.UiDesign;
 import com.magiii.televipnext.uikit.UiDialog;
 import com.magiii.televipnext.uikit.UiSheetComponents;
+import com.magiii.televipnext.design.components.UiVectorIcons;
 /**
  * Bottom sheet for Chat List &amp; Navigation UX controls and custom top-bar header title/emoji.
  */
@@ -75,7 +76,7 @@ public final class ChatListUxSheet {
             // 1. Gestures & Haptics
             gesturesCard.addView(UiSheetComponents.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.ChatListUxGesturesSection),
-                    Color.rgb(175, 82, 222), UiDesign.ICON_UI));
+                    Color.rgb(175, 82, 222), UiVectorIcons.ICON_UI));
             UiSheetComponents.addToggleRow(activity, p, null, rtl, gesturesCard,
                     Translator.get(Keys.ChatListUxDisableSwipe), Translator.get(Keys.ChatListUxDisableSwipeDesc),
                     () -> state.disableChatSwipeActions, v -> { if (v) ensureMasterEnabled.run(); state.disableChatSwipeActions = v; }, persist, true);
@@ -90,7 +91,7 @@ public final class ChatListUxSheet {
             // 2. Folders & Pinning
             foldersCard.addView(UiSheetComponents.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.ChatListUxFoldersSection),
-                    Color.rgb(14, 165, 233), UiDesign.ICON_UI));
+                    Color.rgb(14, 165, 233), UiVectorIcons.ICON_UI));
             UiSheetComponents.addToggleRow(activity, p, null, rtl, foldersCard,
                     Translator.get(Keys.ChatListUxPinUnreadTop), Translator.get(Keys.ChatListUxPinUnreadTopDesc),
                     () -> state.pinUnreadChatsOnTop, v -> { if (v) ensureMasterEnabled.run(); state.pinUnreadChatsOnTop = v; }, persist, true);
@@ -105,7 +106,7 @@ public final class ChatListUxSheet {
             // 3. Header & Display
             displayCard.addView(UiSheetComponents.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.ChatListUxDisplaySection),
-                    Color.rgb(139, 107, 255), UiDesign.ICON_SPARKLES));
+                    Color.rgb(139, 107, 255), UiVectorIcons.ICON_SPARKLES));
             titleValueRef[0] = UiSheetComponents.addValueRow(
                     activity, p, null, rtl, displayCard,
                     Translator.get(Keys.ChatListUxCustomTitleBtn),

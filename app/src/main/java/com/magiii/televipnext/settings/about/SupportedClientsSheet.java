@@ -24,6 +24,7 @@ import java.util.List;
 import com.magiii.televipnext.uikit.UiBottomSheet;
 import com.magiii.televipnext.uikit.UiDesign;
 import com.magiii.televipnext.uikit.UiSheetComponents;
+import com.magiii.televipnext.design.components.UiVectorIcons;
 
 /**
  * Pushes an in-sheet Supported Clients page displaying all supported official and third-party
@@ -88,7 +89,7 @@ public final class SupportedClientsSheet {
         card.setClipToOutline(true);
 
         LinearLayout headerRow = UiSheetComponents.createSectionHeaderRow(
-                activity, p, mediumTf, title, badgeColor, UiDesign.ICON_DEVICES);
+                activity, p, mediumTf, title, badgeColor, UiVectorIcons.ICON_DEVICES);
         TextView countPill = createPill(
                 activity, mediumTf, String.valueOf(clients.size()), 12f,
                 p.tokens.accentText, p.accentSoft, 0, 9, 3, 10);
@@ -261,7 +262,7 @@ public final class SupportedClientsSheet {
         iv.setBackground(bg);
         int pad = UiSheetComponents.dp(activity, 3);
         iv.setPadding(pad, pad, pad, pad);
-        iv.setImageDrawable(UiDesign.UiIcons.checkIcon(p.tokens.onAccentText));
+        iv.setImageDrawable(UiVectorIcons.checkIcon(p.tokens.onAccentText));
         return iv;
     }
 

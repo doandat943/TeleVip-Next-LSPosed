@@ -44,6 +44,7 @@ import java.util.concurrent.Executors;
 
 import com.magiii.televipnext.utils.MainThread;
 import com.magiii.televipnext.utils.AndroidHelpers;
+import com.magiii.televipnext.design.components.UiVectorIcons;
 /**
  * Runtime hooks for Media Playback &amp; Data Saver enhancements and On-Demand Song Lyrics.
  */
@@ -326,7 +327,7 @@ public final class PlaybackHooks {
         LinearLayout card = UiSheetComponents.createCard(activity, p);
         card.addView(UiSheetComponents.createSectionHeaderRow(
                 activity, p, mediumTf, "lrclib.net",
-                Color.rgb(255, 77, 126), UiDesign.ICON_MEDIA));
+                Color.rgb(255, 77, 126), UiVectorIcons.ICON_MEDIA));
 
         int pad = UiSheetComponents.dp(activity, 14);
         TextView bodyTv = new TextView(activity);

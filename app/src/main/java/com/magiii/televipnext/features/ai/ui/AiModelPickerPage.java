@@ -34,6 +34,7 @@ import com.magiii.televipnext.utils.MainThread;
 import com.magiii.televipnext.uikit.UiBottomSheet;
 import com.magiii.televipnext.uikit.UiDesign;
 import com.magiii.televipnext.uikit.UiSheetComponents;
+import com.magiii.televipnext.design.components.UiVectorIcons;
 /**
  * Reusable Grouped Searchable Model Picker sub-page pushed onto any {@link UiBottomSheet}.
  * Displays:
@@ -95,7 +96,7 @@ public final class AiModelPickerPage {
                 AndroidHelpers.dp(activity, rtl ? 14 : 4), AndroidHelpers.dp(activity, 10));
 
         ImageView clearBtn = new ImageView(activity);
-        clearBtn.setImageDrawable(UiDesign.UiIcons.closeIcon(p.textSecondary));
+        clearBtn.setImageDrawable(UiVectorIcons.closeIcon(p.textSecondary));
         clearBtn.setScaleType(ImageView.ScaleType.FIT_CENTER);
         int clearPad = AndroidHelpers.dp(activity, 11);
         clearBtn.setPadding(clearPad, clearPad, clearPad, clearPad);

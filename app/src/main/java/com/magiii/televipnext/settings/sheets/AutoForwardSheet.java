@@ -27,6 +27,7 @@ import com.magiii.televipnext.uikit.UiChatPickerPage;
 import com.magiii.televipnext.uikit.UiDesign;
 import com.magiii.televipnext.uikit.UiDialog;
 import com.magiii.televipnext.uikit.UiSheetComponents;
+import com.magiii.televipnext.design.components.UiVectorIcons;
 /**
  * Bottom sheet for managing Auto-Forwarding Rules (source chat -> target chat, media-only,
  * keywords, without sender name, without caption).
@@ -76,7 +77,7 @@ public final class AutoForwardSheet {
 
             rulesCard.addView(UiSheetComponents.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.AutoForwardRulesSection),
-                    Color.rgb(14, 165, 233), UiDesign.ICON_TELEGRAM));
+                    Color.rgb(14, 165, 233), UiVectorIcons.ICON_TELEGRAM));
 
             int pad = UiSheetComponents.dp(activity, 14);
             TextView addBtn = UiSheetComponents.createActionButton(

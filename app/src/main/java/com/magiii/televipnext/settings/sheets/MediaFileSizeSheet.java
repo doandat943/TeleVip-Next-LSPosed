@@ -24,6 +24,7 @@ import com.magiii.televipnext.utils.AndroidHelpers;
 import com.magiii.televipnext.uikit.UiBottomSheet;
 import com.magiii.televipnext.uikit.UiDesign;
 import com.magiii.televipnext.uikit.UiSheetComponents;
+import com.magiii.televipnext.design.components.UiVectorIcons;
 /**
  * Bottom sheet for toggling media file size display overall
  * and choosing which media categories show sizes (corner badge vs inline duration).
@@ -75,7 +76,7 @@ public final class MediaFileSizeSheet {
             previewCard.setClipToOutline(true);
             previewCard.addView(UiSheetComponents.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.MediaFileSizePreview),
-                    Color.rgb(255, 77, 126), UiDesign.ICON_MEDIA));
+                    Color.rgb(255, 77, 126), UiVectorIcons.ICON_MEDIA));
 
             LinearLayout previewBox = new LinearLayout(activity);
             previewBox.setOrientation(LinearLayout.VERTICAL);
@@ -146,7 +147,7 @@ public final class MediaFileSizeSheet {
             typesCard.setClipToOutline(true);
             typesCard.addView(UiSheetComponents.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.MediaFileSizeTypes),
-                    Color.rgb(42, 133, 255), UiDesign.ICON_MEDIA));
+                    Color.rgb(42, 133, 255), UiVectorIcons.ICON_MEDIA));
 
             Runnable renderUi = () -> {
                 MediaFileSizeConfig.Config cfg = MediaFileSizeConfig.load();

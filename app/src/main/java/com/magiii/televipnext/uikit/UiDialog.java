@@ -169,7 +169,7 @@ public final class UiDialog {
 
                 if (showBrandEmblem) {
                     ImageView emblem = new ImageView(activity);
-                    emblem.setImageDrawable(UiDesign.UiIcons.brandEmblemDrawable(p, AndroidHelpers.dp(activity, 13)));
+                    emblem.setImageDrawable(UiDesign.brandEmblemDrawable(p, AndroidHelpers.dp(activity, 13)));
                     emblem.setElevation(AndroidHelpers.dp(activity, 4));
                     LinearLayout.LayoutParams emLp = new LinearLayout.LayoutParams(AndroidHelpers.dp(activity, 44), AndroidHelpers.dp(activity, 44));
                     emLp.gravity = Gravity.CENTER_HORIZONTAL;

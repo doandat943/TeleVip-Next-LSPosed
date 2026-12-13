@@ -16,6 +16,7 @@ import com.magiii.televipnext.utils.AndroidHelpers;
 import com.magiii.televipnext.uikit.UiBottomSheet;
 import com.magiii.televipnext.uikit.UiDesign;
 import com.magiii.televipnext.uikit.UiSheetComponents;
+import com.magiii.televipnext.design.components.UiVectorIcons;
 /**
  * Bottom sheet for Media Playback, Video Double-Tap Skip, Data Saver Guard, and On-Demand Lyrics.
  */
@@ -63,7 +64,7 @@ public final class PlaybackSheet {
             // 1. Voice & Audio
             audioCard.addView(UiSheetComponents.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.PlaybackAudioSection),
-                    Color.rgb(255, 77, 126), UiDesign.ICON_MEDIA));
+                    Color.rgb(255, 77, 126), UiVectorIcons.ICON_MEDIA));
             UiSheetComponents.addToggleRow(activity, p, null, rtl, audioCard,
                     Translator.get(Keys.PlaybackVoiceOneAtATime), Translator.get(Keys.PlaybackVoiceOneAtATimeDesc),
                     () -> state.voicePlayOneAtATime, v -> { if (v) ensureMasterEnabled.run(); state.voicePlayOneAtATime = v; }, persist, true);
@@ -78,7 +79,7 @@ public final class PlaybackSheet {
             // 2. Video & Double-Tap Skip
             videoCard.addView(UiSheetComponents.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.PlaybackVideoSection),
-                    Color.rgb(14, 165, 233), UiDesign.ICON_MEDIA));
+                    Color.rgb(14, 165, 233), UiVectorIcons.ICON_MEDIA));
             UiSheetComponents.addToggleRow(activity, p, null, rtl, videoCard,
                     Translator.get(Keys.PlaybackStartVideosMuted), Translator.get(Keys.PlaybackStartVideosMutedDesc),
                     () -> state.startVideosMuted, v -> { if (v) ensureMasterEnabled.run(); state.startVideosMuted = v; }, persist, true);
@@ -115,7 +116,7 @@ public final class PlaybackSheet {
             // 3. Media & Downloads
             downloadsCard.addView(UiSheetComponents.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.PlaybackDownloadsSection),
-                    Color.rgb(52, 199, 89), UiDesign.ICON_MEDIA));
+                    Color.rgb(52, 199, 89), UiVectorIcons.ICON_MEDIA));
             UiSheetComponents.addToggleRow(activity, p, null, rtl, downloadsCard,
                     Translator.get(Keys.PlaybackBestQualityMedia), Translator.get(Keys.PlaybackBestQualityMediaDesc),
                     () -> state.sendBestQualityMedia, v -> { if (v) ensureMasterEnabled.run(); state.sendBestQualityMedia = v; }, persist, true);

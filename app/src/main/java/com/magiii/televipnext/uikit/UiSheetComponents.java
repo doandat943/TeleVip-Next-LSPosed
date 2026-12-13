@@ -17,6 +17,7 @@ import android.widget.TextView;
 import com.magiii.televipnext.design.tokens.ContrastGuard;
 import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.utils.AndroidHelpers;
+import com.magiii.televipnext.design.components.UiVectorIcons;
 
 /**
  * Shared, cohesive building blocks for all TeleVip bottom sheets so spacing, typography,
@@ -154,7 +155,7 @@ public final class UiSheetComponents {
         headerRow.setPadding(dp(ctx, 16), dp(ctx, 12), dp(ctx, 16), dp(ctx, 10));
 
         ImageView badge = new ImageView(ctx);
-        badge.setImageDrawable(UiDesign.UiIcons.badgeDrawable(
+        badge.setImageDrawable(UiDesign.badgeDrawable(
                 p, badgeColor, dp(ctx, 6), iconType, ContrastGuard.bestOnColor(badgeColor)));
         LinearLayout.LayoutParams badgeLp = new LinearLayout.LayoutParams(dp(ctx, 22), dp(ctx, 22));
 
@@ -471,7 +472,7 @@ public final class UiSheetComponents {
         valueTv.setBackground(pillBg);
 
         ImageView chev = new ImageView(ctx);
-        chev.setImageDrawable(UiDesign.UiIcons.chevronRight(p.textMuted, rtl));
+        chev.setImageDrawable(UiVectorIcons.chevronRight(p.textMuted, rtl));
         LinearLayout.LayoutParams chevLp = new LinearLayout.LayoutParams(dp(ctx, 14), dp(ctx, 14));
 
         LinearLayout.LayoutParams textLp = new LinearLayout.LayoutParams(

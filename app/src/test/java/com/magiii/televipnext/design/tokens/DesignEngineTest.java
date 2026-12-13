@@ -1,4 +1,4 @@
-package com.magiii.televipnext.design;
+package com.magiii.televipnext.design.tokens;
 
 import com.magiii.televipnext.core.config.JsonConfigStore;
 import com.magiii.televipnext.design.atmosphere.AtmosphereEngine;
@@ -10,10 +10,6 @@ import com.magiii.televipnext.design.custom.DesignConfig;
 import com.magiii.televipnext.design.material.MaterialRenderer;
 import com.magiii.televipnext.design.material.MaterialSpec;
 import com.magiii.televipnext.design.material.SurfaceMaterial;
-import com.magiii.televipnext.design.tokens.ColorTokens;
-import com.magiii.televipnext.design.tokens.ContrastGuard;
-import com.magiii.televipnext.design.tokens.PaletteEngine;
-import com.magiii.televipnext.design.tokens.PaletteSource;
 import com.magiii.televipnext.features.ui.TelegramAtmosphereHook;
 
 import org.junit.After;

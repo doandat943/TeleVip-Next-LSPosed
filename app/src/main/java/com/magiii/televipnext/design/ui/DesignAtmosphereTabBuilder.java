@@ -30,6 +30,7 @@ import com.magiii.televipnext.uikit.UiSheetComponents;
 import java.util.List;
 
 import com.magiii.televipnext.utils.AndroidHelpers;
+import com.magiii.televipnext.design.components.UiVectorIcons;
 /**
  * Tab 2 ("Atmosphere & Holidays") builder extracted from {@link DesignStudioSheet}.
  */
@@ -64,7 +65,7 @@ final class DesignAtmosphereTabBuilder {
                 : p.accentBlue;
         packsCard.addView(DesignStudioWidgets.buildCardHeaderWithPill(
                 activity, p, mediumTf, rtl,
-                packAccent, UiDesign.ICON_SPARKLES,
+                packAccent, UiVectorIcons.ICON_SPARKLES,
                 Translator.get(Keys.DesignAtmosphere),
                 DesignStudioSheet.resolveAtmosphereLabel(cfg, activePack)));
         packsCard.addView(UiSheetComponents.createDivider(activity, p));
@@ -240,7 +241,7 @@ final class DesignAtmosphereTabBuilder {
         tgCard.addView(UiSheetComponents.createSectionHeaderRow(
                 activity, p, mediumTf,
                 Translator.get(Keys.DesignSectionTelegram),
-                Color.rgb(14, 165, 233), UiDesign.ICON_TELEGRAM));
+                Color.rgb(14, 165, 233), UiVectorIcons.ICON_TELEGRAM));
 
         final LinearLayout tgSubGroup = new LinearLayout(activity);
         tgSubGroup.setOrientation(LinearLayout.VERTICAL);
@@ -370,7 +371,7 @@ final class DesignAtmosphereTabBuilder {
         ImageView emblemIv = new ImageView(ctx);
         emblemIv.setImageDrawable(activePack.isActive()
                 ? AtmosphereArtwork.createPackIconDrawable(activePack, rawAccent)
-                : UiDesign.UiIcons.iconDrawable(UiDesign.ICON_SPARKLES, rawAccent));
+                : UiVectorIcons.iconDrawable(UiVectorIcons.ICON_SPARKLES, rawAccent));
         emblemBadge.addView(emblemIv, new FrameLayout.LayoutParams(
                 AndroidHelpers.dp(ctx, 20), AndroidHelpers.dp(ctx, 20), Gravity.CENTER));
 

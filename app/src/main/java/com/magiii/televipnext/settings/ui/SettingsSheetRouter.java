@@ -79,6 +79,7 @@ import com.magiii.televipnext.settings.sheets.ProxyScraperSheet;
 import com.magiii.televipnext.settings.sheets.StoragePathSheet;
 import com.magiii.televipnext.settings.sheets.TranslatorSheet;
 import com.magiii.televipnext.uikit.UiDesign;
+import com.magiii.televipnext.design.components.UiVectorIcons;
 
 /**
  * Single dispatch table for Settings sheet rows: summary pill labels, sheet launchers,
@@ -477,48 +478,48 @@ final class SettingsSheetRouter {
         int iconType;
         if (Keys.GhostModeSettings.equals(headerKey)) {
             bgColor = Color.rgb(139, 107, 255);
-            iconType = UiDesign.ICON_GHOST;
+            iconType = UiVectorIcons.ICON_GHOST;
         } else if (Keys.PrivacyProtectionSettings.equals(headerKey)) {
             bgColor = Color.rgb(88, 86, 214);
-            iconType = UiDesign.ICON_VAULT;
+            iconType = UiVectorIcons.ICON_VAULT;
         } else if (Keys.AdsRestrictionsSettings.equals(headerKey)) {
             bgColor = Color.rgb(244, 63, 94);
-            iconType = UiDesign.ICON_SPARKLES;
+            iconType = UiVectorIcons.ICON_SPARKLES;
         } else if (Keys.MessagesSettings.equals(headerKey)) {
             bgColor = Color.rgb(52, 199, 89);
-            iconType = UiDesign.ICON_MESSAGES;
+            iconType = UiVectorIcons.ICON_MESSAGES;
         } else if (Keys.MediaSettings.equals(headerKey)) {
             bgColor = Color.rgb(255, 77, 126);
-            iconType = UiDesign.ICON_MEDIA;
+            iconType = UiVectorIcons.ICON_MEDIA;
         } else if (Keys.SendingInteractionSettings.equals(headerKey)) {
             bgColor = Color.rgb(14, 165, 233);
-            iconType = UiDesign.ICON_TELEGRAM;
+            iconType = UiVectorIcons.ICON_TELEGRAM;
         } else if (Keys.FiltersAutomationSettings.equals(headerKey)) {
             bgColor = Color.rgb(168, 85, 247);
-            iconType = UiDesign.ICON_SPARKLES;
+            iconType = UiVectorIcons.ICON_SPARKLES;
         } else if (Keys.NotificationsMuteSettings.equals(headerKey)) {
             bgColor = Color.rgb(245, 158, 11);
-            iconType = UiDesign.ICON_UI;
+            iconType = UiVectorIcons.ICON_UI;
         } else if (Keys.InterfaceLayoutSettings.equals(headerKey)) {
             bgColor = Color.rgb(175, 82, 222);
-            iconType = UiDesign.ICON_UI;
+            iconType = UiVectorIcons.ICON_UI;
         } else if (Keys.DisplayFormattingSettings.equals(headerKey)) {
             bgColor = Color.rgb(42, 196, 155);
-            iconType = UiDesign.ICON_PALETTE;
+            iconType = UiVectorIcons.ICON_PALETTE;
         } else if (Keys.NavigationShortcutsSettings.equals(headerKey)) {
             bgColor = Color.rgb(59, 130, 246);
-            iconType = UiDesign.ICON_STORIES;
+            iconType = UiVectorIcons.ICON_STORIES;
         } else if (Keys.ConnectionsSettings.equals(headerKey)) {
             bgColor = Color.rgb(14, 165, 233);
-            iconType = UiDesign.ICON_CONNECTIONS;
+            iconType = UiVectorIcons.ICON_CONNECTIONS;
         } else if (Keys.PremiumSettings.equals(headerKey)) {
             bgColor = Color.rgb(120, 92, 246);
-            iconType = UiDesign.ICON_PREMIUM;
+            iconType = UiVectorIcons.ICON_PREMIUM;
         } else {
             bgColor = Color.rgb(255, 138, 52);
-            iconType = UiDesign.ICON_BUG;
+            iconType = UiVectorIcons.ICON_BUG;
         }
-        return UiDesign.UiIcons.badgeDrawable(p, bgColor, r, iconType, ContrastGuard.bestOnColor(bgColor));
+        return UiDesign.badgeDrawable(p, bgColor, r, iconType, ContrastGuard.bestOnColor(bgColor));
     }
 
     static String resolveExtraSearchTerms(String key) {

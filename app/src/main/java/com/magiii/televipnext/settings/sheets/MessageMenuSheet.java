@@ -26,6 +26,7 @@ import com.magiii.televipnext.uikit.UiBottomSheet;
 import com.magiii.televipnext.uikit.UiDesign;
 import com.magiii.televipnext.uikit.UiDialog;
 import com.magiii.televipnext.uikit.UiSheetComponents;
+import com.magiii.televipnext.design.components.UiVectorIcons;
 /**
  * Compact Settings sheet for {@link Keys#MessageContextMenu}:
  * menu display style recovery (Compact Hub vs Direct List), reset customizations,
@@ -55,7 +56,7 @@ public final class MessageMenuSheet {
             LinearLayout layoutCard = UiSheetComponents.createCard(activity, p);
             layoutCard.addView(UiSheetComponents.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.MenuHubLayoutMode),
-                    Color.rgb(59, 130, 246), UiDesign.ICON_UI));
+                    Color.rgb(59, 130, 246), UiVectorIcons.ICON_UI));
 
             LinearLayout resetWrap = new LinearLayout(activity);
             Runnable persistAll = () -> {
@@ -139,7 +140,7 @@ public final class MessageMenuSheet {
                 savedCard.removeAllViews();
                 savedCard.addView(UiSheetComponents.createSectionHeaderRow(
                         activity, p, mediumTf, Translator.get(Keys.BookmarksTitle),
-                        Color.rgb(236, 72, 153), UiDesign.ICON_MESSAGES));
+                        Color.rgb(236, 72, 153), UiVectorIcons.ICON_MESSAGES));
 
                 int acc = UserConfig.getSelectedAccount();
                 int count = MessageBookmarksStore.countVisibleForAccount(acc);

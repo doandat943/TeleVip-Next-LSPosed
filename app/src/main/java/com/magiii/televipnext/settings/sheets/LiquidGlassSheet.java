@@ -36,6 +36,7 @@ import com.magiii.televipnext.uikit.UiBottomSheet;
 import com.magiii.televipnext.uikit.UiDesign;
 import com.magiii.televipnext.uikit.UiDialog;
 import com.magiii.televipnext.uikit.UiSheetComponents;
+import com.magiii.televipnext.design.components.UiVectorIcons;
 /**
  * Dedicated bottom sheet for configuring Telegram's Liquid Glass engine (Android 13+):
  * <ul>
@@ -281,7 +282,7 @@ public final class LiquidGlassSheet {
             translucencyCard.addView(UiSheetComponents.createSectionHeaderRow(
                     activity, p, mediumTf,
                     Translator.get(Keys.LiquidGlassSectionTranslucency),
-                    Color.rgb(14, 165, 233), UiDesign.ICON_GLASS));
+                    Color.rgb(14, 165, 233), UiVectorIcons.ICON_GLASS));
 
             sliderBindings[0] = addSliderRow(
                     translucencyCard, activity, p, mediumTf, rtl,
@@ -319,7 +320,7 @@ public final class LiquidGlassSheet {
             opticsCard.addView(UiSheetComponents.createSectionHeaderRow(
                     activity, p, mediumTf,
                     Translator.get(Keys.LiquidGlassSectionOptics),
-                    Color.rgb(124, 77, 255), UiDesign.ICON_SPARKLES));
+                    Color.rgb(124, 77, 255), UiVectorIcons.ICON_SPARKLES));
 
             sliderBindings[2] = addSliderRow(
                     opticsCard, activity, p, mediumTf, rtl,
@@ -387,7 +388,7 @@ public final class LiquidGlassSheet {
             coverageCard.addView(UiSheetComponents.createSectionHeaderRow(
                     activity, p, mediumTf,
                     Translator.get(Keys.LiquidGlassSectionCoverage),
-                    Color.rgb(42, 196, 155), UiDesign.ICON_UI));
+                    Color.rgb(42, 196, 155), UiVectorIcons.ICON_UI));
 
             final LinearLayout expandWrap = new LinearLayout(activity);
             expandWrap.setOrientation(LinearLayout.VERTICAL);

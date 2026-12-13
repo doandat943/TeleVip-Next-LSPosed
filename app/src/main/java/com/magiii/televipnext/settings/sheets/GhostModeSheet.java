@@ -32,6 +32,7 @@ import com.magiii.televipnext.uikit.UiChatPickerPage;
 import com.magiii.televipnext.uikit.UiDesign;
 import com.magiii.televipnext.uikit.UiDialog;
 import com.magiii.televipnext.uikit.UiSheetComponents;
+import com.magiii.televipnext.design.components.UiVectorIcons;
 /**
  * Unified 2-tab bottom sheet for Ghost Mode Options &amp; Per-Chat Exceptions:
  * <ul>
@@ -78,7 +79,7 @@ public final class GhostModeSheet {
             LinearLayout autoReadCard = UiSheetComponents.createCard(activity, p);
             autoReadCard.addView(UiSheetComponents.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.GhostAutoReadSection),
-                    Color.rgb(52, 199, 89), UiDesign.ICON_MESSAGES));
+                    Color.rgb(52, 199, 89), UiVectorIcons.ICON_MESSAGES));
 
             addConfigToggleRow(activity, p, rtl, autoReadCard, ConfigManager.markReadAfterSend,
                     Keys.MarkReadAfterSend, notifyAll);
@@ -89,7 +90,7 @@ public final class GhostModeSheet {
             LinearLayout shortcutsCard = UiSheetComponents.createCard(activity, p);
             shortcutsCard.addView(UiSheetComponents.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.GhostShortcutsSection),
-                    Color.rgb(139, 107, 255), UiDesign.ICON_GHOST));
+                    Color.rgb(139, 107, 255), UiVectorIcons.ICON_GHOST));
 
             addConfigToggleRow(activity, p, rtl, shortcutsCard, ConfigManager.ghostQuickToggle,
                     Keys.GhostQuickToggle, notifyAll);
@@ -103,13 +104,13 @@ public final class GhostModeSheet {
             LinearLayout forceCard = buildModeCard(
                     activity, sheet, p, mediumTf, rtl,
                     Keys.GhostAlwaysHide, Keys.GhostAlwaysHideDesc,
-                    Color.rgb(139, 107, 255), UiDesign.ICON_GHOST,
+                    Color.rgb(139, 107, 255), UiVectorIcons.ICON_GHOST,
                     GhostConfig.OVERRIDE_FORCE_GHOST, notifyAll);
 
             LinearLayout visibleCard = buildModeCard(
                     activity, sheet, p, mediumTf, rtl,
                     Keys.GhostAlwaysVisible, Keys.GhostAlwaysVisibleDesc,
-                    Color.rgb(52, 199, 89), UiDesign.ICON_MESSAGES,
+                    Color.rgb(52, 199, 89), UiVectorIcons.ICON_MESSAGES,
                     GhostConfig.OVERRIDE_ALWAYS_VISIBLE, notifyAll);
 
             LinearLayout customCard = buildCustomCard(activity, p, mediumTf, rtl);
@@ -203,7 +204,7 @@ public final class GhostModeSheet {
 
         card.addView(UiSheetComponents.createSectionHeaderRow(
                 activity, p, mediumTf, Translator.get(Keys.GhostCustomRules),
-                Color.rgb(14, 165, 233), UiDesign.ICON_SPARKLES));
+                Color.rgb(14, 165, 233), UiVectorIcons.ICON_SPARKLES));
 
         TextView descTv = new TextView(activity);
         descTv.setText(Translator.get(Keys.GhostCustomRulesDesc));

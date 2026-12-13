@@ -45,6 +45,7 @@ import java.util.Map;
 
 import com.magiii.televipnext.utils.AndroidHelpers;
 import com.magiii.televipnext.uikit.UiDesign;
+import com.magiii.televipnext.design.components.UiVectorIcons;
 /**
  * Manages Pull-to-Search gestures, the fullscreen cross-tab search overlay, IME-aware
  * search result scrolling, layout-safe jump/highlight navigation, and virtual search actions
@@ -213,7 +214,7 @@ final class SettingsSearchOverlayController {
         pill.setElevation(dp(4));
 
         pullHintIcon = new ImageView(ctx);
-        pullHintIcon.setImageDrawable(UiDesign.UiIcons.searchIcon(p.textSecondary));
+        pullHintIcon.setImageDrawable(UiVectorIcons.searchIcon(p.textSecondary));
         LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(dp(16), dp(16));
 
         pullHintText = new TextView(ctx);
@@ -325,7 +326,7 @@ final class SettingsSearchOverlayController {
         int tint = ready ? p.tokens.accentText : p.textSecondary;
         if (lastPullHintReady == null || lastPullHintReady != ready) {
             lastPullHintReady = ready;
-            pullHintIcon.setImageDrawable(UiDesign.UiIcons.searchIcon(tint));
+            pullHintIcon.setImageDrawable(UiVectorIcons.searchIcon(tint));
             pullHintText.setTextColor(tint);
             pullHintText.setText(Translator.get(ready ? Keys.ReleaseToSearch : Keys.PullToSearch));
         }
@@ -355,8 +356,8 @@ final class SettingsSearchOverlayController {
         bar.setPadding(dp(12), 0, dp(14), 0);
 
         ImageView backBtn = p.usesFloatingChrome
-                ? host.createCircleIconButton(p, UiDesign.UiIcons.backArrow(p.textPrimary))
-                : host.createBorderlessIconButton(p, UiDesign.UiIcons.backArrow(p.textPrimary));
+                ? host.createCircleIconButton(p, UiVectorIcons.backArrow(p.textPrimary))
+                : host.createBorderlessIconButton(p, UiVectorIcons.backArrow(p.textPrimary));
         backBtn.setContentDescription("Back");
         backBtn.setOnClickListener(v -> closeSearch());
 
@@ -369,7 +370,7 @@ final class SettingsSearchOverlayController {
         fieldPill.setBackground(UiDesign.createPillDrawable(p, dp(22)));
 
         ImageView iconIv = new ImageView(ctx);
-        iconIv.setImageDrawable(UiDesign.UiIcons.searchIcon(p.textMuted));
+        iconIv.setImageDrawable(UiVectorIcons.searchIcon(p.textMuted));
         LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(dp(18), dp(18));
 
         searchInput = new EditText(ctx);
@@ -386,7 +387,7 @@ final class SettingsSearchOverlayController {
         searchInput.setPadding(dp(4), dp(8), dp(4), dp(8));
 
         searchClearBtn = new ImageView(ctx);
-        searchClearBtn.setImageDrawable(UiDesign.UiIcons.closeIcon(p.textSecondary));
+        searchClearBtn.setImageDrawable(UiVectorIcons.closeIcon(p.textSecondary));
         searchClearBtn.setContentDescription(Translator.get(Keys.Cancel));
         searchClearBtn.setScaleType(ImageView.ScaleType.CENTER);
         searchClearBtn.setPadding(dp(10), dp(10), dp(10), dp(10));
@@ -642,7 +643,7 @@ final class SettingsSearchOverlayController {
         box.setPadding(dp(24), showQuickChips ? dp(36) : dp(52), dp(24), dp(24));
 
         ImageView iv = new ImageView(ctx);
-        iv.setImageDrawable(UiDesign.UiIcons.searchIcon(p.textMuted));
+        iv.setImageDrawable(UiVectorIcons.searchIcon(p.textMuted));
         iv.setAlpha(0.65f);
         LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(dp(36), dp(36));
         iconLp.bottomMargin = dp(10);

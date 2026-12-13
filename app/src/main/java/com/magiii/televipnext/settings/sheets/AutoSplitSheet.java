@@ -16,6 +16,7 @@ import com.magiii.televipnext.utils.AndroidHelpers;
 import com.magiii.televipnext.uikit.UiBottomSheet;
 import com.magiii.televipnext.uikit.UiDesign;
 import com.magiii.televipnext.uikit.UiSheetComponents;
+import com.magiii.televipnext.design.components.UiVectorIcons;
 /**
  * Bottom sheet for configuring Auto-Split Long Messages: master switch, chunk size preset,
  * sequential delivery delay, reply-on-first-chunk, and silent follow-up chunks.
@@ -43,7 +44,7 @@ public final class AutoSplitSheet {
             LinearLayout optionsCard = UiSheetComponents.createCard(activity, p);
             optionsCard.addView(UiSheetComponents.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.AutoSplitOptionsSection),
-                    Color.rgb(0, 122, 255), UiDesign.ICON_MESSAGES));
+                    Color.rgb(0, 122, 255), UiVectorIcons.ICON_MESSAGES));
 
             final UiDesign.PillSwitchView[] masterSwRef = new UiDesign.PillSwitchView[1];
             final Runnable[] refreshChips = new Runnable[2];

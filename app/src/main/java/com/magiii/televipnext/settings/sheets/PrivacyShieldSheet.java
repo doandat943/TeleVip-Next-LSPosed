@@ -27,6 +27,7 @@ import com.magiii.televipnext.uikit.UiBottomSheet;
 import com.magiii.televipnext.uikit.UiDesign;
 import com.magiii.televipnext.uikit.UiDialog;
 import com.magiii.televipnext.uikit.UiSheetComponents;
+import com.magiii.televipnext.design.components.UiVectorIcons;
 /**
  * Bottom sheet for configuring TeleVip Next's Privacy Shield &amp; Anti-Telemetry suite.
  */
@@ -87,7 +88,7 @@ public final class PrivacyShieldSheet {
             LinearLayout telemetryCard = UiSheetComponents.createCard(activity, p);
             telemetryCard.addView(UiSheetComponents.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.PrivacyShieldTelemetrySection),
-                    Color.rgb(90, 145, 255), UiDesign.ICON_VAULT));
+                    Color.rgb(90, 145, 255), UiVectorIcons.ICON_VAULT));
             UiSheetComponents.addToggleRow(activity, p, null, rtl, telemetryCard,
                     Translator.get(Keys.PrivacyShieldDisableAnalytics),
                     Translator.get(Keys.PrivacyShieldDisableAnalyticsDesc),
@@ -113,7 +114,7 @@ public final class PrivacyShieldSheet {
             LinearLayout cameraCard = UiSheetComponents.createCard(activity, p);
             cameraCard.addView(UiSheetComponents.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.PrivacyShieldCameraSection),
-                    Color.rgb(52, 199, 89), UiDesign.ICON_MEDIA));
+                    Color.rgb(52, 199, 89), UiVectorIcons.ICON_MEDIA));
             UiSheetComponents.addToggleRow(activity, p, null, rtl, cameraCard,
                     Translator.get(Keys.PrivacyShieldGalleryCameraOnTap),
                     Translator.get(Keys.PrivacyShieldGalleryCameraOnTapDesc),
@@ -140,7 +141,7 @@ public final class PrivacyShieldSheet {
             LinearLayout draftsCard = UiSheetComponents.createCard(activity, p);
             draftsCard.addView(UiSheetComponents.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.PrivacyShieldDraftsSection),
-                    Color.rgb(139, 107, 255), UiDesign.ICON_MESSAGES));
+                    Color.rgb(139, 107, 255), UiVectorIcons.ICON_MESSAGES));
             UiSheetComponents.addToggleRow(activity, p, null, rtl, draftsCard,
                     Translator.get(Keys.PrivacyShieldDisableDraftPreviews),
                     Translator.get(Keys.PrivacyShieldDisableDraftPreviewsDesc),
@@ -163,7 +164,7 @@ public final class PrivacyShieldSheet {
             LinearLayout safetyCard = UiSheetComponents.createCard(activity, p);
             safetyCard.addView(UiSheetComponents.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.PrivacyShieldSafetySection),
-                    Color.rgb(235, 110, 90), UiDesign.ICON_DEVICES));
+                    Color.rgb(235, 110, 90), UiVectorIcons.ICON_DEVICES));
             UiSheetComponents.addToggleRow(activity, p, null, rtl, safetyCard,
                     Translator.get(Keys.PrivacyShieldInstantLock),
                     Translator.get(Keys.PrivacyShieldInstantLockDesc),
@@ -191,7 +192,7 @@ public final class PrivacyShieldSheet {
             LinearLayout accountsCard = UiSheetComponents.createCard(activity, p);
             accountsCard.addView(UiSheetComponents.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.PrivacyShieldPowerOffAccounts),
-                    Color.rgb(235, 110, 90), UiDesign.ICON_DEVICES));
+                    Color.rgb(235, 110, 90), UiVectorIcons.ICON_DEVICES));
             accountsCard.addView(UiSheetComponents.createDivider(activity, p));
             TextView powerHint = UiSheetComponents.addCardHint(activity, p, rtl, accountsCard,
                     Translator.get(Keys.PrivacyShieldPowerOffAccountsDesc));

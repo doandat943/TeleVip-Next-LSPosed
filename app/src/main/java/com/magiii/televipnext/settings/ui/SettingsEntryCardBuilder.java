@@ -40,6 +40,7 @@ import com.magiii.televipnext.features.ai.ui.AiPlatformSheet;
 import com.magiii.televipnext.settings.sheets.LiquidGlassSheet;
 import com.magiii.televipnext.uikit.UiDesign;
 import com.magiii.televipnext.vault.ui.VaultSheet;
+import com.magiii.televipnext.design.components.UiVectorIcons;
 /**
  * Package-internal builders for top-level entry cards and safe-mode banners
  * rendered by {@link SettingsActivity}.
@@ -134,8 +135,8 @@ final class SettingsEntryCardBuilder {
         LinearLayout row = createEntryRow(host, p);
 
         ImageView iconBadge = new ImageView(host.context);
-        iconBadge.setImageDrawable(UiDesign.UiIcons.badgeDrawable(
-                p, p.accentBlue, host.dp(9), UiDesign.ICON_PALETTE, p.tokens.onAccentText));
+        iconBadge.setImageDrawable(UiDesign.badgeDrawable(
+                p, p.accentBlue, host.dp(9), UiVectorIcons.ICON_PALETTE, p.tokens.onAccentText));
         LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(host.dp(34), host.dp(34));
 
         LinearLayout textCol = createEntryTextColumn(host);
@@ -183,8 +184,8 @@ final class SettingsEntryCardBuilder {
 
         int glassBadgeBg = Color.rgb(14, 165, 233);
         ImageView iconBadge = new ImageView(host.context);
-        iconBadge.setImageDrawable(UiDesign.UiIcons.badgeDrawable(
-                p, glassBadgeBg, host.dp(9), UiDesign.ICON_GLASS, ContrastGuard.bestOnColor(glassBadgeBg)));
+        iconBadge.setImageDrawable(UiDesign.badgeDrawable(
+                p, glassBadgeBg, host.dp(9), UiVectorIcons.ICON_GLASS, ContrastGuard.bestOnColor(glassBadgeBg)));
         LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(host.dp(34), host.dp(34));
 
         LinearLayout textCol = createEntryTextColumn(host);
@@ -228,8 +229,8 @@ final class SettingsEntryCardBuilder {
 
         int vaultBadgeBg = Color.rgb(124, 77, 255);
         ImageView iconBadge = new ImageView(host.context);
-        iconBadge.setImageDrawable(UiDesign.UiIcons.badgeDrawable(
-                p, vaultBadgeBg, host.dp(9), UiDesign.ICON_VAULT, ContrastGuard.bestOnColor(vaultBadgeBg)));
+        iconBadge.setImageDrawable(UiDesign.badgeDrawable(
+                p, vaultBadgeBg, host.dp(9), UiVectorIcons.ICON_VAULT, ContrastGuard.bestOnColor(vaultBadgeBg)));
         LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(host.dp(34), host.dp(34));
 
         LinearLayout textCol = createEntryTextColumn(host);
@@ -272,8 +273,8 @@ final class SettingsEntryCardBuilder {
 
         int backupBadgeBg = Color.rgb(14, 165, 233);
         ImageView iconBadge = new ImageView(host.context);
-        iconBadge.setImageDrawable(UiDesign.UiIcons.badgeDrawable(
-                p, backupBadgeBg, host.dp(9), UiDesign.ICON_BACKUP, ContrastGuard.bestOnColor(backupBadgeBg)));
+        iconBadge.setImageDrawable(UiDesign.badgeDrawable(
+                p, backupBadgeBg, host.dp(9), UiVectorIcons.ICON_BACKUP, ContrastGuard.bestOnColor(backupBadgeBg)));
         LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(host.dp(34), host.dp(34));
 
         LinearLayout textCol = createEntryTextColumn(host);
@@ -294,8 +295,8 @@ final class SettingsEntryCardBuilder {
 
         int aiBadgeBg = Color.rgb(124, 77, 255);
         ImageView iconBadge = new ImageView(host.context);
-        iconBadge.setImageDrawable(UiDesign.UiIcons.badgeDrawable(
-                p, aiBadgeBg, host.dp(9), UiDesign.ICON_SPARKLES, ContrastGuard.bestOnColor(aiBadgeBg)));
+        iconBadge.setImageDrawable(UiDesign.badgeDrawable(
+                p, aiBadgeBg, host.dp(9), UiVectorIcons.ICON_SPARKLES, ContrastGuard.bestOnColor(aiBadgeBg)));
         LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(host.dp(34), host.dp(34));
 
         LinearLayout textCol = createEntryTextColumn(host);

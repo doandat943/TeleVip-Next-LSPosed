@@ -34,6 +34,7 @@ import com.magiii.televipnext.utils.AndroidHelpers;
 import com.magiii.televipnext.uikit.UiBottomSheet;
 import com.magiii.televipnext.uikit.UiDesign;
 import com.magiii.televipnext.uikit.UiSheetComponents;
+import com.magiii.televipnext.design.components.UiVectorIcons;
 /**
  * Bottom sheet for configuring Peer Badges across Relationship, Intrinsic, and Supplemental layers.
  */
@@ -57,7 +58,7 @@ public final class PeerBadgesSheet {
             LinearLayout previewCard = UiSheetComponents.createCard(activity, p);
             previewCard.addView(UiSheetComponents.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.PeerBadgesPreview),
-                    0xFF2AABEE, UiDesign.ICON_SPARKLES));
+                    0xFF2AABEE, UiVectorIcons.ICON_SPARKLES));
 
             LinearLayout previewBox = new LinearLayout(activity);
             previewBox.setOrientation(LinearLayout.VERTICAL);
@@ -111,28 +112,28 @@ public final class PeerBadgesSheet {
             LinearLayout surfacesCard = UiSheetComponents.createCard(activity, p);
             surfacesCard.addView(UiSheetComponents.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.PeerBadgesSurfacesTitle),
-                    0xFF0EA5E9, UiDesign.ICON_UI));
+                    0xFF0EA5E9, UiVectorIcons.ICON_UI));
 
             // 3. Four Focused Badge Type Cards
             LinearLayout relationshipCard = UiSheetComponents.createCard(activity, p);
             relationshipCard.addView(UiSheetComponents.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.PeerBadgesSectionRelationship),
-                    0xFF2AABEE, UiDesign.ICON_PREMIUM));
+                    0xFF2AABEE, UiVectorIcons.ICON_PREMIUM));
 
             LinearLayout intrinsicCard = UiSheetComponents.createCard(activity, p);
             intrinsicCard.addView(UiSheetComponents.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.PeerBadgesSectionIntrinsic),
-                    0xFF0891B2, UiDesign.ICON_MESSAGES));
+                    0xFF0891B2, UiVectorIcons.ICON_MESSAGES));
 
             LinearLayout supplementalCard = UiSheetComponents.createCard(activity, p);
             supplementalCard.addView(UiSheetComponents.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.PeerBadgesSectionSupplemental),
-                    0xFF7C4DFF, UiDesign.ICON_SPARKLES));
+                    0xFF7C4DFF, UiVectorIcons.ICON_SPARKLES));
 
             LinearLayout profileOnlyCard = UiSheetComponents.createCard(activity, p);
             profileOnlyCard.addView(UiSheetComponents.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.PeerBadgesSectionProfileOnly),
-                    0xFFF59E0B, UiDesign.ICON_UI));
+                    0xFFF59E0B, UiVectorIcons.ICON_UI));
 
             final UiDesign.PillSwitchView[] masterSwRef = new UiDesign.PillSwitchView[1];
             final LinearLayout[][] pagesRef = new LinearLayout[1][];

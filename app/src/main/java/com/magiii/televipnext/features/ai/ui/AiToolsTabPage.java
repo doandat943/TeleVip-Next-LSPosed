@@ -36,6 +36,7 @@ import com.magiii.televipnext.utils.AndroidHelpers;
 import com.magiii.televipnext.uikit.UiBottomSheet;
 import com.magiii.televipnext.uikit.UiDesign;
 import com.magiii.televipnext.uikit.UiSheetComponents;
+import com.magiii.televipnext.design.components.UiVectorIcons;
 /**
  * Tools &amp; MCP connectors, Telegram AI integrations, and Privacy &amp; Guardrails tab
  * extracted from {@link AiPlatformSheet}.
@@ -63,7 +64,7 @@ final class AiToolsTabPage {
         LinearLayout toolsCard = UiSheetComponents.createCard(activity, p);
         toolsCard.addView(UiSheetComponents.createSectionHeaderRow(
                 activity, p, mediumTf, Translator.get(Keys.AiToolsMcpSection),
-                Color.rgb(245, 158, 11), UiDesign.ICON_CONNECTIONS));
+                Color.rgb(245, 158, 11), UiVectorIcons.ICON_CONNECTIONS));
 
         if (state.toolConnectors.isEmpty()) {
             TextView empty = new TextView(activity);
@@ -111,7 +112,7 @@ final class AiToolsTabPage {
         LinearLayout intCard = UiSheetComponents.createCard(activity, p);
         intCard.addView(UiSheetComponents.createSectionHeaderRow(
                 activity, p, mediumTf, Translator.get(Keys.AiIntegrationsSection),
-                Color.rgb(99, 102, 241), UiDesign.ICON_SPARKLES));
+                Color.rgb(99, 102, 241), UiVectorIcons.ICON_SPARKLES));
 
         UiSheetComponents.addToggleRow(activity, p, null, rtl, intCard,
                 Translator.get(Keys.AiReplaceNativeTelegram), Translator.get(Keys.AiReplaceNativeTelegramDesc),
@@ -165,7 +166,7 @@ final class AiToolsTabPage {
         LinearLayout privCard = UiSheetComponents.createCard(activity, p);
         privCard.addView(UiSheetComponents.createSectionHeaderRow(
                 activity, p, mediumTf, Translator.get(Keys.AiTabPrivacy),
-                Color.rgb(52, 199, 89), UiDesign.ICON_VAULT));
+                Color.rgb(52, 199, 89), UiVectorIcons.ICON_VAULT));
 
         UiSheetComponents.addToggleRow(activity, p, null, rtl, privCard,
                 Translator.get(Keys.AiPrivacySecretChats), Translator.get(Keys.AiPrivacySecretChatsDesc),

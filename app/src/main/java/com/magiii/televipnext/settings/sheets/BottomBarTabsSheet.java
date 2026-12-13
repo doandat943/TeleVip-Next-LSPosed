@@ -29,6 +29,7 @@ import com.magiii.televipnext.utils.AndroidHelpers;
 import com.magiii.televipnext.uikit.UiBottomSheet;
 import com.magiii.televipnext.uikit.UiDesign;
 import com.magiii.televipnext.uikit.UiSheetComponents;
+import com.magiii.televipnext.design.components.UiVectorIcons;
 /**
  * Bottom sheet for managing each bottom navigation bar slot (Contacts/News, Settings/Calls,
  * Profile) with a live visual bar preview and instant updates on Telegram 13.4+.
@@ -68,7 +69,7 @@ public final class BottomBarTabsSheet {
             previewCard.setClipToOutline(true);
             previewCard.addView(UiSheetComponents.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.BottomTabsPreview),
-                    Color.rgb(42, 196, 155), UiDesign.ICON_UI));
+                    Color.rgb(42, 196, 155), UiVectorIcons.ICON_UI));
 
             LinearLayout previewShell = new LinearLayout(activity);
             previewShell.setOrientation(LinearLayout.VERTICAL);
@@ -127,7 +128,7 @@ public final class BottomBarTabsSheet {
             slotsCard.setClipToOutline(true);
             slotsCard.addView(UiSheetComponents.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.BottomTabsSlots),
-                    Color.rgb(42, 133, 255), UiDesign.ICON_UI));
+                    Color.rgb(42, 133, 255), UiVectorIcons.ICON_UI));
 
             final List<Runnable> syncTasks = new ArrayList<>();
             final TextView resetTv = new TextView(activity);

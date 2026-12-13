@@ -40,6 +40,7 @@ import java.util.Locale;
 import java.util.Map;
 
 import com.magiii.televipnext.utils.AndroidHelpers;
+import com.magiii.televipnext.design.components.UiVectorIcons;
 /**
  * Inspects any Telegram message to present structured metadata (IDs, timestamps, file name,
  * MIME type, media resolution, duration, calculated average bitrate, size) and a sanitized
@@ -265,7 +266,7 @@ public final class MessageInspector {
             LinearLayout detailsCard = UiSheetComponents.createCard(activity, p);
             detailsCard.addView(UiSheetComponents.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.MsgMenuDetailsSummary),
-                    Color.rgb(90, 145, 255), UiDesign.ICON_MESSAGES));
+                    Color.rgb(90, 145, 255), UiVectorIcons.ICON_MESSAGES));
 
             StringBuilder summary = new StringBuilder();
             summary.append("Message ID: ").append(d.messageId);
@@ -300,7 +301,7 @@ public final class MessageInspector {
             LinearLayout jsonCard = UiSheetComponents.createCard(activity, p);
             jsonCard.addView(UiSheetComponents.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.MsgMenuDetailsRawJson),
-                    Color.rgb(42, 196, 155), UiDesign.ICON_CODE));
+                    Color.rgb(42, 196, 155), UiVectorIcons.ICON_CODE));
 
             final String[] fullJson = {serializeObjectToJson(jsonTarget, false)};
 

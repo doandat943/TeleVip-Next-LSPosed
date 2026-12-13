@@ -36,6 +36,7 @@ import com.magiii.televipnext.virtuals.actionbar.Theme;
 
 import com.magiii.televipnext.utils.AndroidHelpers;
 import com.magiii.televipnext.utils.ModuleStorage;
+import com.magiii.televipnext.design.components.UiVectorIcons;
 /**
  * Dedicated 2-tab bottom sheet for TeleVip Next's 3-Axis Design &amp; Atmosphere Studio:
  * <ul>
@@ -202,7 +203,7 @@ public final class DesignStudioSheet {
         LinearLayout matCard = UiSheetComponents.createCard(activity, p);
         matCard.addView(DesignStudioWidgets.buildCardHeaderWithPill(
                 activity, p, mediumTf, rtl,
-                p.accentBlue, UiDesign.ICON_PALETTE,
+                p.accentBlue, UiVectorIcons.ICON_PALETTE,
                 Translator.get(Keys.DesignSurfaceMaterial),
                 Translator.get(activeMaterial.labelKey)));
         matCard.addView(UiSheetComponents.createDivider(activity, p));
@@ -250,7 +251,7 @@ public final class DesignStudioSheet {
         LinearLayout palCard = UiSheetComponents.createCard(activity, p);
         palCard.addView(DesignStudioWidgets.buildCardHeaderWithPill(
                 activity, p, mediumTf, rtl,
-                Color.rgb(124, 77, 255), UiDesign.ICON_SPARKLES,
+                Color.rgb(124, 77, 255), UiVectorIcons.ICON_SPARKLES,
                 Translator.get(Keys.DesignPaletteSource),
                 resolvePaletteLabel(cfg)));
         palCard.addView(UiSheetComponents.createDivider(activity, p));
@@ -350,7 +351,7 @@ public final class DesignStudioSheet {
         tgThemeCard.addView(UiSheetComponents.createSectionHeaderRow(
                 activity, p, mediumTf,
                 Translator.get(Keys.DesignTelegramThemeSection),
-                Color.rgb(14, 165, 233), UiDesign.ICON_TELEGRAM));
+                Color.rgb(14, 165, 233), UiVectorIcons.ICON_TELEGRAM));
 
         final LinearLayout themeSubGroup = new LinearLayout(activity);
         themeSubGroup.setOrientation(LinearLayout.VERTICAL);

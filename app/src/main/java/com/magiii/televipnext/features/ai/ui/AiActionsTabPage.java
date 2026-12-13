@@ -39,6 +39,7 @@ import com.magiii.televipnext.utils.AndroidHelpers;
 import com.magiii.televipnext.uikit.UiBottomSheet;
 import com.magiii.televipnext.uikit.UiDesign;
 import com.magiii.televipnext.uikit.UiSheetComponents;
+import com.magiii.televipnext.design.components.UiVectorIcons;
 /**
  * Quick Actions tab and custom/built-in action detail/editor/generator sub-pages
  * extracted from {@link AiPlatformSheet}.
@@ -95,7 +96,7 @@ final class AiActionsTabPage {
                 : (Translator.get(Keys.AiActionsCustomSection) + " (" + customList.size() + ")");
         customCard.addView(UiSheetComponents.createSectionHeaderRow(
                 activity, p, mediumTf, customHeader,
-                Color.rgb(124, 77, 255), UiDesign.ICON_SPARKLES));
+                Color.rgb(124, 77, 255), UiVectorIcons.ICON_SPARKLES));
 
         // Primary creation row (+ New Action | AI Generate)
         LinearLayout primaryRow = new LinearLayout(activity);
@@ -214,7 +215,7 @@ final class AiActionsTabPage {
                 activity, sheet, p, mediumTf, rtl,
                 Translator.get(Keys.AiActionsMessageSection),
                 Translator.get(Keys.AiActionsMessageSectionHint),
-                Color.rgb(59, 130, 246), UiDesign.ICON_MESSAGES,
+                Color.rgb(59, 130, 246), UiVectorIcons.ICON_MESSAGES,
                 messageBuiltins, showToast, callbacks);
         LinearLayout.LayoutParams c2Lp = UiSheetComponents.matchWrap();
         c2Lp.bottomMargin = AndroidHelpers.dp(activity, 10);
@@ -225,7 +226,7 @@ final class AiActionsTabPage {
                 activity, sheet, p, mediumTf, rtl,
                 Translator.get(Keys.AiActionsMediaSection),
                 Translator.get(Keys.AiActionsMediaSectionHint),
-                Color.rgb(16, 185, 129), UiDesign.ICON_MEDIA,
+                Color.rgb(16, 185, 129), UiVectorIcons.ICON_MEDIA,
                 mediaBuiltins, showToast, callbacks);
         page.addView(mediaCard, UiSheetComponents.matchWrap());
     }

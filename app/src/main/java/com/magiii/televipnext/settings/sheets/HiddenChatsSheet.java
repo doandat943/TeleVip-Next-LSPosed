@@ -39,6 +39,7 @@ import com.magiii.televipnext.uikit.UiChatPickerPage;
 import com.magiii.televipnext.uikit.UiDesign;
 import com.magiii.televipnext.uikit.UiDialog;
 import com.magiii.televipnext.uikit.UiSheetComponents;
+import com.magiii.televipnext.design.components.UiVectorIcons;
 /**
  * Hidden Chats Vault bottom sheet ({@code FLAG_SECURE} protected):
  * <ul>
@@ -536,7 +537,7 @@ public final class HiddenChatsSheet {
             Runnable[] refreshLockChips) {
         secCard.addView(UiSheetComponents.createSectionHeaderRow(
                 activity, p, mediumTf, Translator.get(Keys.HiddenChatsSecuritySection),
-                Color.rgb(139, 107, 255), UiDesign.ICON_GHOST));
+                Color.rgb(139, 107, 255), UiVectorIcons.ICON_GHOST));
 
         addToggleRow(activity, p, rtl, secCard,
                 Keys.HiddenChatsBiometric, Keys.HiddenChatsBiometricDesc,

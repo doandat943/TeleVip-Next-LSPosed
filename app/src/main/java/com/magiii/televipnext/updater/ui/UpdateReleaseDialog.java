@@ -38,6 +38,7 @@ import com.magiii.televipnext.utils.MainThread;
 import com.magiii.televipnext.utils.AndroidHelpers;
 import com.magiii.televipnext.uikit.UiDesign;
 import com.magiii.televipnext.uikit.UiDialog;
+import com.magiii.televipnext.design.components.UiVectorIcons;
 /**
  * "What's New" dialog presented before launching an update installation.
  * Formats GitHub Release Markdown into readable sections, bullets, and inline styling,
@@ -319,7 +320,7 @@ public final class UpdateReleaseDialog {
         views.root.setBackground(bg);
         views.root.setEnabled(enabled);
         views.root.setAlpha(alpha);
-        views.icon.setImageDrawable(UiDesign.UiIcons.translateIcon(fgColor));
+        views.icon.setImageDrawable(UiVectorIcons.translateIcon(fgColor));
         views.label.setText(text);
         views.label.setTextColor(fgColor);
     }

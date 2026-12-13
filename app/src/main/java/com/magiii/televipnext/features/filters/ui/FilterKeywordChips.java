@@ -30,6 +30,7 @@ import java.util.List;
 import java.util.Locale;
 import com.magiii.televipnext.uikit.UiDesign;
 import com.magiii.televipnext.uikit.UiSheetComponents;
+import com.magiii.televipnext.design.components.UiVectorIcons;
 
 /**
  * Reusable mobile-first dual-color keyword tag editor (red Blocked chips stacked directly above
@@ -115,7 +116,7 @@ public final class FilterKeywordChips {
             inputEt.setPadding(dp(2), dp(8), dp(2), dp(8));
 
             clearBtn = new ImageView(ctx);
-            clearBtn.setImageDrawable(UiDesign.UiIcons.closeIcon(p.textSecondary));
+            clearBtn.setImageDrawable(UiVectorIcons.closeIcon(p.textSecondary));
             clearBtn.setScaleType(ImageView.ScaleType.FIT_CENTER);
             int clearPad = dp(12);
             clearBtn.setPadding(clearPad, clearPad, clearPad, clearPad);

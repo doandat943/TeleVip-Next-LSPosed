@@ -61,6 +61,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 import com.magiii.televipnext.utils.MainThread;
 import com.magiii.televipnext.utils.AndroidHelpers;
+import com.magiii.televipnext.design.components.UiVectorIcons;
 /**
  * Translate Before Send (composer draft translation + per-chat outgoing auto-translate):
  * <ul>
@@ -449,7 +450,7 @@ public final class ComposeTranslateHooks {
             LinearLayout draftCard = UiSheetComponents.createCard(activity, p);
             draftCard.addView(UiSheetComponents.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.TranslatorBeforeSendDraft),
-                    Color.rgb(14, 165, 233), UiDesign.ICON_MESSAGES));
+                    Color.rgb(14, 165, 233), UiVectorIcons.ICON_MESSAGES));
 
             EditText initialEt = findComposerEditTextForFragment(chatFrag);
             if (initialEt == null) initialEt = findComposerEditText(dialogId);
@@ -510,7 +511,7 @@ public final class ComposeTranslateHooks {
             LinearLayout langCard = UiSheetComponents.createCard(activity, p);
             langCard.addView(UiSheetComponents.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.TranslatorBeforeSendLang),
-                    Color.rgb(120, 92, 246), UiDesign.ICON_LANGUAGE));
+                    Color.rgb(120, 92, 246), UiVectorIcons.ICON_LANGUAGE));
 
             LinearLayout chipsContainer = new LinearLayout(activity);
             chipsContainer.setOrientation(LinearLayout.VERTICAL);

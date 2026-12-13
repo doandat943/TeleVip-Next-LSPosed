@@ -11,7 +11,7 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
-public class ChatUxWave2Test {
+public class ChatUxTest {
 
     @Test
     public void chatUxConfigWave2RoundTripAndStickerScaleNormalization() {

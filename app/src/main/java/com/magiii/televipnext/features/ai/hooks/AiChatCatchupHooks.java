@@ -47,6 +47,7 @@ import java.util.concurrent.Executors;
 
 import com.magiii.televipnext.utils.MainThread;
 import com.magiii.televipnext.utils.AndroidHelpers;
+import com.magiii.televipnext.design.components.UiVectorIcons;
 /**
  * Chat &amp; Unread Catch-up Summarizer hooks:
  * <ul>
@@ -225,7 +226,7 @@ public final class AiChatCatchupHooks {
         LinearLayout card = UiSheetComponents.createCard(activity, p);
         card.addView(UiSheetComponents.createSectionHeaderRow(
                 activity, p, mediumTf, Translator.get(Keys.AiCatchupScopeHeader),
-                Color.rgb(59, 130, 246), UiDesign.ICON_MESSAGES));
+                Color.rgb(59, 130, 246), UiVectorIcons.ICON_MESSAGES));
 
         int padH = AndroidHelpers.dp(activity, 16);
 

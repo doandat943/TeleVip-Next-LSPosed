@@ -46,11 +46,11 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
-import com.magiii.televipnext.utils.AndroidHelpers;
 import com.magiii.televipnext.uikit.UiBottomSheet;
 import com.magiii.televipnext.uikit.UiDesign;
 import com.magiii.televipnext.uikit.UiSheetComponents;
 import com.magiii.televipnext.updater.ui.UpdateReleaseDialog;
+import com.magiii.televipnext.design.components.UiVectorIcons;
 /**
  * Credits & About bottom sheet with module/client versions,
  * update controls, language selector, and data-driven sections from {@code assets/credits.json}.
@@ -241,7 +241,7 @@ public final class CreditsSheet {
         topRow.setGravity(Gravity.CENTER_VERTICAL);
 
         ImageView emblem = new ImageView(activity);
-        emblem.setImageDrawable(UiDesign.UiIcons.brandEmblemDrawable(p, UiSheetComponents.dp(activity, 10)));
+        emblem.setImageDrawable(UiDesign.brandEmblemDrawable(p, UiSheetComponents.dp(activity, 10)));
         LinearLayout.LayoutParams emblemLp = new LinearLayout.LayoutParams(UiSheetComponents.dp(activity, 40), UiSheetComponents.dp(activity, 40));
 
         LinearLayout infoCol = new LinearLayout(activity);
@@ -453,7 +453,7 @@ public final class CreditsSheet {
 
         final boolean rtl = Translator.isRtl();
         LinearLayout card = CreditsItemRenderer.createOptionsCard(
-                activity, p, mediumTf, Color.rgb(48, 209, 88), UiDesign.ICON_UPDATE, Keys.UpdatesSettings);
+                activity, p, mediumTf, Color.rgb(48, 209, 88), UiVectorIcons.ICON_UPDATE, Keys.UpdatesSettings);
 
         // Row 1: Check for Updates
         card.addView(UiSheetComponents.createDivider(activity, p));
@@ -633,7 +633,7 @@ public final class CreditsSheet {
             Runnable onRebuildRoot) {
         return buildEntryNavigationCard(
                 activity, p, mediumTf,
-                Color.rgb(88, 86, 214), UiDesign.ICON_LANGUAGE,
+                Color.rgb(88, 86, 214), UiVectorIcons.ICON_LANGUAGE,
                 Translator.get(Keys.Language),
                 Translator.get(Keys.Language + "Desc"),
                 Translator.getLanguageDisplayName(Translator.getSelectedLanguage()),
@@ -648,7 +648,7 @@ public final class CreditsSheet {
             Typeface boldTf) {
         return buildEntryNavigationCard(
                 activity, p, mediumTf,
-                Color.rgb(14, 165, 233), UiDesign.ICON_DEVICES,
+                Color.rgb(14, 165, 233), UiVectorIcons.ICON_DEVICES,
                 Translator.get(Keys.SupportedClientsTitle),
                 Translator.get(Keys.SupportedClientsSubtitle),
                 String.valueOf(ClientManager.Client.values().length),
@@ -664,7 +664,7 @@ public final class CreditsSheet {
         String handle = DiagnosticReportBuilder.formatDisplayHandle(supportBot);
         return buildEntryNavigationCard(
                 activity, p, mediumTf,
-                Color.rgb(249, 115, 22), UiDesign.ICON_BUG,
+                Color.rgb(249, 115, 22), UiVectorIcons.ICON_BUG,
                 Translator.get(Keys.BugReportTitle),
                 Translator.get(Keys.BugReportSubtitle),
                 handle,
@@ -695,7 +695,7 @@ public final class CreditsSheet {
         card.setClipToOutline(true);
 
         ImageView badge = new ImageView(activity);
-        badge.setImageDrawable(UiDesign.UiIcons.badgeDrawable(
+        badge.setImageDrawable(UiDesign.badgeDrawable(
                 p, badgeColor, UiSheetComponents.dp(activity, 10), iconType, ContrastGuard.bestOnColor(badgeColor)));
         LinearLayout.LayoutParams badgeLp = new LinearLayout.LayoutParams(UiSheetComponents.dp(activity, 34), UiSheetComponents.dp(activity, 34));
 
@@ -738,7 +738,7 @@ public final class CreditsSheet {
         endPill.setBackground(pillBg);
 
         ImageView chev = new ImageView(activity);
-        chev.setImageDrawable(UiDesign.UiIcons.chevronRight(p.textMuted, rtl));
+        chev.setImageDrawable(UiVectorIcons.chevronRight(p.textMuted, rtl));
         LinearLayout.LayoutParams chevLp = new LinearLayout.LayoutParams(UiSheetComponents.dp(activity, 16), UiSheetComponents.dp(activity, 16));
 
         LinearLayout endGroup = new LinearLayout(activity);
@@ -783,7 +783,7 @@ public final class CreditsSheet {
             Typeface mediumTf,
             Runnable onSettingsChanged) {
         LinearLayout card = CreditsItemRenderer.createOptionsCard(
-                activity, p, mediumTf, Color.rgb(255, 149, 0), UiDesign.ICON_EXPERIMENTAL, Keys.ExperimentalSettings);
+                activity, p, mediumTf, Color.rgb(255, 149, 0), UiVectorIcons.ICON_EXPERIMENTAL, Keys.ExperimentalSettings);
         card.addView(UiSheetComponents.createDivider(activity, p));
         card.addView(CreditsItemRenderer.createSwitchRow(
                 activity, p, Keys.AllowNativeClientFeatures, Keys.AllowNativeClientFeaturesDesc,
@@ -860,7 +860,7 @@ public final class CreditsSheet {
                 checkBadge.setBackground(UiDesign.createPrimaryButtonDrawable(p, UiSheetComponents.dp(activity, 11)));
                 int pad = UiSheetComponents.dp(activity, 4);
                 checkBadge.setPadding(pad, pad, pad, pad);
-                checkBadge.setImageDrawable(UiDesign.UiIcons.checkIcon(p.tokens.onAccentText));
+                checkBadge.setImageDrawable(UiVectorIcons.checkIcon(p.tokens.onAccentText));
                 LinearLayout.LayoutParams checkLp = new LinearLayout.LayoutParams(UiSheetComponents.dp(activity, 22), UiSheetComponents.dp(activity, 22));
                 if (rtl) {
                     checkLp.rightMargin = UiSheetComponents.dp(activity, 10);
