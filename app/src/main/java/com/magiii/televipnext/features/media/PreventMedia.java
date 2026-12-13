@@ -10,6 +10,7 @@ import com.magiii.televipnext.xposed.ReflectHelper;
 import com.magiii.televipnext.xposed.XposedCompat;
 
 import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 
 public class PreventMedia {
 
@@ -132,9 +133,10 @@ public class PreventMedia {
                     });
                 }
 
-                String emptyLambda = Obfuscate.getMethodName("MessagesStorage", "emptyMessagesMediaLambda");
-                if (emptyLambda != null && !"emptyMessagesMediaLambda".equals(emptyLambda)) {
-                    XposedCompat.hookAllMethods(msClass, emptyLambda, new BaseMethodHook() {
+                String emptyTarget = resolveEmptyMessagesMediaMethod(
+                        msClass, Obfuscate.getMethodName("MessagesStorage", "emptyMessagesMediaLambda"));
+                if (emptyTarget != null) {
+                    XposedCompat.hookAllMethods(msClass, emptyTarget, new BaseMethodHook() {
                         @Override
                         protected void beforeMethod(MethodHookParam param) {
                             if (shouldBlockLocalDestruction(isPreventMediaEnabled(), isReportViewedKeepLocalEnabled())
@@ -167,6 +169,29 @@ public class PreventMedia {
         } catch (Throwable t) {
             Logger.e(t);
         }
+    }
+
+    static String resolveEmptyMessagesMediaMethod(Class<?> msClass, String mappedLambda) {
+        if (msClass == null) return null;
+        if (mappedLambda != null && !mappedLambda.isEmpty()
+                && !"emptyMessagesMediaLambda".equals(mappedLambda)
+                && hasNonStaticMethodNamed(msClass, mappedLambda)) {
+            return mappedLambda;
+        }
+        if (hasNonStaticMethodNamed(msClass, "emptyMessagesMedia")) {
+            return "emptyMessagesMedia";
+        }
+        return null;
+    }
+
+    private static boolean hasNonStaticMethodNamed(Class<?> cls, String name) {
+        if (cls == null || name == null || name.isEmpty()) return false;
+        for (Method m : cls.getDeclaredMethods()) {
+            if (!Modifier.isStatic(m.getModifiers()) && name.equals(m.getName())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     static boolean matchesDiscriminator(Object obj, String disc) {

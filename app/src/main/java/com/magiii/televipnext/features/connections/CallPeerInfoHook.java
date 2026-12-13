@@ -21,6 +21,9 @@ import com.magiii.televipnext.xposed.ReflectHelper;
 
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
+import java.net.Inet4Address;
+import java.net.Inet6Address;
+import java.net.InetAddress;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -154,7 +157,7 @@ public final class CallPeerInfoHook {
         while (m6.find()) {
             String host = m6.group(1);
             String port = m6.group(2);
-            if (host != null && !host.startsWith("::1") && !host.toLowerCase(Locale.ROOT).startsWith("fe80")) {
+            if (host != null && !isIgnorableLocalIp(host)) {
                 seen.add(port != null ? ("[" + host + "]:" + port) : host);
             }
         }
@@ -195,8 +198,84 @@ public final class CallPeerInfoHook {
         return sb.toString();
     }
 
-    private static boolean isIgnorableLocalIp(String ipPort) {
-        return ipPort.startsWith("0.0.0.0") || ipPort.startsWith("127.") || ipPort.startsWith("255.");
+    static boolean isIgnorableLocalIp(String ipPort) {
+        if (ipPort == null) return true;
+        String host = ipPort.trim();
+        if (host.isEmpty()) return true;
+        if (host.startsWith("[")) {
+            int closeBracket = host.indexOf(']');
+            if (closeBracket <= 1) return true;
+            host = host.substring(1, closeBracket);
+        } else {
+            int firstColon = host.indexOf(':');
+            int lastColon = host.lastIndexOf(':');
+            if (firstColon > 0 && firstColon == lastColon) {
+                host = host.substring(0, firstColon);
+            }
+        }
+        int zoneIdx = host.indexOf('%');
+        if (zoneIdx >= 0) {
+            host = host.substring(0, zoneIdx);
+        }
+        if (host.isEmpty()) return true;
+        if (host.contains(":")) {
+            return isIgnorableLocalIpv6(host);
+        }
+        return isIgnorableLocalIpv4(host);
+    }
+
+    private static boolean isIgnorableLocalIpv4(String ipv4) {
+        String[] parts = ipv4.split("\\.", -1);
+        if (parts.length != 4) return false;
+        int[] o = new int[4];
+        for (int i = 0; i < 4; i++) {
+            try {
+                int v = Integer.parseInt(parts[i]);
+                if (v < 0 || v > 255) return false;
+                o[i] = v;
+            } catch (NumberFormatException e) {
+                return false;
+            }
+        }
+        return isIgnorableIpv4Bytes(o[0], o[1]);
+    }
+
+    private static boolean isIgnorableIpv4Bytes(int o0, int o1) {
+        if (o0 == 0 || o0 == 10 || o0 == 127 || o0 >= 224) return true;
+        if (o0 == 100 && o1 >= 64 && o1 <= 127) return true;
+        if (o0 == 169 && o1 == 254) return true;
+        if (o0 == 172 && o1 >= 16 && o1 <= 31) return true;
+        return o0 == 192 && o1 == 168;
+    }
+
+    private static boolean isIgnorableLocalIpv6(String ipv6) {
+        String lower = ipv6.toLowerCase(Locale.ROOT);
+        for (int i = 0; i < lower.length(); i++) {
+            char c = lower.charAt(i);
+            boolean ok = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || c == ':' || c == '.';
+            if (!ok) return false;
+        }
+        try {
+            InetAddress addr = InetAddress.getByName(lower);
+            if (addr instanceof Inet4Address) {
+                byte[] b = addr.getAddress();
+                return b.length == 4 && isIgnorableIpv4Bytes(b[0] & 0xFF, b[1] & 0xFF);
+            }
+            if (addr instanceof Inet6Address) {
+                if (addr.isAnyLocalAddress() || addr.isLoopbackAddress() || addr.isLinkLocalAddress()
+                        || addr.isSiteLocalAddress() || addr.isMulticastAddress()) {
+                    return true;
+                }
+                byte[] b = addr.getAddress();
+                if (b.length == 16) {
+                    int b0 = b[0] & 0xFF;
+                    int b1 = b[1] & 0xFF;
+                    if ((b0 & 0xFE) == 0xFC) return true; // ULA fc00::/7
+                    if (b0 == 0xFE && (b1 & 0xC0) == 0x80) return true; // link-local fe80::/10
+                }
+            }
+        } catch (Throwable ignored) {}
+        return false;
     }
 
     private static Method findGetDebugStringMethod(Class<?> voipCls) {
@@ -238,7 +317,7 @@ public final class CallPeerInfoHook {
         MainThread.post(() -> {
             try {
                 Activity activity = Utils.getCurrentActivity();
-                if (activity == null || activity.isFinishing()) return;
+                if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
                 new UiDialog.Builder(activity)
                         .setTitle(Translator.get(Keys.CallPeerInfoTitle))
                         .setMessage(summary)

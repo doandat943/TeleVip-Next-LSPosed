@@ -38,7 +38,10 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -53,10 +56,20 @@ public final class PlaybackHooks {
     public static final int OPTION_VIEW_LYRICS = 8353922;
 
     private static final String PREF_ORIG_COMPRESS_VIDEO2 = "televipnext_orig_compress_video2";
+    private static final String EXTRA_SEQUENTIAL_FRAME = "televip_seq_frame";
 
     private static volatile boolean initialized = false;
-    private static final ThreadLocal<List<Object>> SEQUENTIAL_DEFERRED_TAIL = new ThreadLocal<>();
+    private static final ThreadLocal<Set<Object>> ACTIVE_SEQUENTIAL_QUEUES =
+            ThreadLocal.withInitial(() -> Collections.newSetFromMap(new IdentityHashMap<>()));
     private static final ThreadLocal<int[]> IN_LAUNCH_ON_PAUSE = ThreadLocal.withInitial(() -> new int[]{0});
+
+    private static final class SequentialFrame {
+        final List<Object> deferred;
+
+        SequentialFrame(List<Object> deferred) {
+            this.deferred = deferred;
+        }
+    }
 
     private static final ExecutorService LYRICS_EXECUTOR = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "TeleVipNext-Lyrics");
@@ -671,36 +684,68 @@ public final class PlaybackHooks {
         Method checkInternal = findCheckLoadingInternalMethod(queueCls);
         if (allOpsField == null || checkInternal == null) return;
         allOpsField.setAccessible(true);
+        checkInternal.setAccessible(true);
 
         HMethod.hookMethod(checkInternal, new BaseMethodHook() {
             @Override
             @SuppressWarnings("unchecked")
             protected void beforeMethod(MethodHookParam param) {
                 PlaybackConfig.State cfg = PlaybackConfig.load();
-                if (!cfg.enabled || !cfg.sequentialDownloadQueue || param.thisObject == null) return;
+                Object queue = param.thisObject;
+                if (!cfg.enabled || !cfg.sequentialDownloadQueue || queue == null) return;
+                Set<Object> active = ACTIVE_SEQUENTIAL_QUEUES.get();
+                if (active.contains(queue)) return;
+                active.add(queue);
                 try {
-                    Object raw = allOpsField.get(param.thisObject);
+                    Object raw = allOpsField.get(queue);
                     if (raw instanceof List<?>) {
                         List<Object> deferred = trimQueueToSingleHead((List<Object>) raw);
                         if (deferred != null) {
-                            SEQUENTIAL_DEFERRED_TAIL.set(deferred);
+                            pauseDisplacedOperations(deferred);
                         }
+                        param.setObjectExtra(EXTRA_SEQUENTIAL_FRAME, new SequentialFrame(deferred));
+                    } else {
+                        active.remove(queue);
                     }
-                } catch (Throwable ignored) {}
+                } catch (Throwable ignored) {
+                    active.remove(queue);
+                }
             }
 
             @Override
             @SuppressWarnings("unchecked")
             protected void afterMethod(MethodHookParam param) {
-                List<Object> deferred = SEQUENTIAL_DEFERRED_TAIL.get();
-                if (deferred == null) return;
-                SEQUENTIAL_DEFERRED_TAIL.remove();
-                try {
-                    Object raw = allOpsField.get(param.thisObject);
-                    if (raw instanceof List<?>) {
-                        restoreQueueTail((List<Object>) raw, deferred);
+                Object queue = param.thisObject;
+                Object extra = param.getObjectExtra(EXTRA_SEQUENTIAL_FRAME);
+                if (!(extra instanceof SequentialFrame)) {
+                    if (queue != null) {
+                        ACTIVE_SEQUENTIAL_QUEUES.get().remove(queue);
                     }
-                } catch (Throwable ignored) {}
+                    return;
+                }
+                SequentialFrame frame = (SequentialFrame) extra;
+                boolean needRecheck = false;
+                try {
+                    List<Object> deferred = frame.deferred;
+                    if (deferred != null && !deferred.isEmpty() && queue != null) {
+                        Object raw = allOpsField.get(queue);
+                        if (raw instanceof List<?>) {
+                            List<Object> allOps = (List<Object>) raw;
+                            needRecheck = allOps.isEmpty();
+                            restoreQueueTail(allOps, deferred);
+                        }
+                    }
+                } catch (Throwable ignored) {
+                } finally {
+                    if (queue != null) {
+                        ACTIVE_SEQUENTIAL_QUEUES.get().remove(queue);
+                    }
+                }
+                if (needRecheck && queue != null) {
+                    try {
+                        checkInternal.invoke(queue);
+                    } catch (Throwable ignored) {}
+                }
             }
         });
     }
@@ -712,9 +757,52 @@ public final class PlaybackHooks {
         return deferred;
     }
 
+    static void pauseDisplacedOperations(List<Object> deferred) {
+        if (deferred == null || deferred.isEmpty()) return;
+        String mappedPause = null;
+        try {
+            mappedPause = Obfuscate.getMethodName("FileLoadOperation", "pause");
+        } catch (Throwable ignored) {}
+        for (Object op : deferred) {
+            if (op == null) continue;
+            Method pauseMethod = findZeroArgPauseMethod(op.getClass(), mappedPause);
+            if (pauseMethod != null) {
+                try {
+                    pauseMethod.setAccessible(true);
+                    pauseMethod.invoke(op);
+                } catch (Throwable ignored) {}
+            }
+        }
+    }
+
+    private static Method findZeroArgPauseMethod(Class<?> cls, String mappedPause) {
+        if (cls == null) return null;
+        if (mappedPause != null && !mappedPause.isEmpty()) {
+            Method m = ReflectHelper.findMethodExactIfExists(cls, mappedPause);
+            if (m != null && !Modifier.isStatic(m.getModifiers())) return m;
+        }
+        if (!"pause".equals(mappedPause)) {
+            Method raw = ReflectHelper.findMethodExactIfExists(cls, "pause");
+            if (raw != null && !Modifier.isStatic(raw.getModifiers())) return raw;
+        }
+        return null;
+    }
+
     static void restoreQueueTail(List<Object> allOps, List<Object> deferred) {
         if (allOps == null || deferred == null || deferred.isEmpty()) return;
-        allOps.addAll(deferred);
+        for (Object op : deferred) {
+            if (op == null) continue;
+            boolean alreadyPresent = false;
+            for (int i = 0, n = allOps.size(); i < n; i++) {
+                if (allOps.get(i) == op) {
+                    alreadyPresent = true;
+                    break;
+                }
+            }
+            if (!alreadyPresent) {
+                allOps.add(op);
+            }
+        }
     }
 
     private static Class<?> resolvePriorityQueueClass() {

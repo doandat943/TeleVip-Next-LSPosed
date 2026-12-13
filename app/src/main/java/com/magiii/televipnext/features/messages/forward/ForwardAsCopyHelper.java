@@ -12,6 +12,7 @@ import com.magiii.televipnext.telegram.obfuscate.MappingKeys;
 import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
 import com.magiii.televipnext.core.utils.Utils;
 import com.magiii.televipnext.telegram.virtuals.messenger.MessagesController;
+import com.magiii.televipnext.telegram.virtuals.messenger.NotificationCenter;
 import com.magiii.televipnext.telegram.virtuals.messenger.UserConfig;
 import com.magiii.televipnext.xposed.ReflectHelper;
 import com.magiii.televipnext.xposed.XposedCompat;
@@ -22,7 +23,7 @@ import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.LinkedHashMap;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -136,22 +137,21 @@ public class ForwardAsCopyHelper {
 
                     ArrayList<Object> restrictedMsgs = new ArrayList<>();
                     ArrayList<Object> normalMsgs = new ArrayList<>();
-                    ArrayList<Object> restrictedCopy = new ArrayList<>();
-                    ArrayList<Object> normalCopy = new ArrayList<>();
+                    ArrayList<Object> copyBatch = new ArrayList<>();
                     ArrayList<Object> passthrough = new ArrayList<>();
                     for (Object msgObj : messages) {
                         if (msgObj == null) continue;
                         if (isRestrictedMessage(msgObj, account)) {
                             restrictedMsgs.add(msgObj);
                             if (removeSaving) {
-                                restrictedCopy.add(msgObj);
+                                copyBatch.add(msgObj);
                             } else {
                                 passthrough.add(msgObj);
                             }
                         } else {
                             normalMsgs.add(msgObj);
                             if (copyNormalFallback) {
-                                normalCopy.add(msgObj);
+                                copyBatch.add(msgObj);
                             } else {
                                 passthrough.add(msgObj);
                             }
@@ -163,7 +163,7 @@ public class ForwardAsCopyHelper {
                         boolean hasAnyHandled = allowNative || (!restrictedMsgs.isEmpty() && removeSaving);
                         Method hookedMethod = param.method instanceof Method ? (Method) param.method : null;
                         if (hasAnyHandled && hookedMethod != null && ForwardAsCopyPanelBridge.showInteractiveForwardPicker(
-                                param.thisObject, hookedMethod, param.args, restrictedMsgs, normalMsgs,
+                                param.thisObject, hookedMethod, param.args, messages, restrictedMsgs, normalMsgs,
                                 removeSaving, allowNative, peer, hideCaption, notify,
                                 scheduleDate, scheduleRepeat, replyToTopMsg, monoForumPeer, attrConfig)) {
                             param.setResult(0);
@@ -171,16 +171,11 @@ public class ForwardAsCopyHelper {
                         }
                     }
 
-                    if (restrictedCopy.isEmpty() && normalCopy.isEmpty()) return;
+                    if (copyBatch.isEmpty()) return;
 
-                    if (!restrictedCopy.isEmpty()) {
-                        sendCopies(param.thisObject, restrictedCopy, peer, forwardFromMyName, hideCaption,
-                                notify, scheduleDate, scheduleRepeat, replyToTopMsg, monoForumPeer, false, attrConfig);
-                    }
-                    if (!normalCopy.isEmpty()) {
-                        sendCopies(param.thisObject, normalCopy, peer, forwardFromMyName, hideCaption,
-                                notify, scheduleDate, scheduleRepeat, replyToTopMsg, monoForumPeer, true, attrConfig);
-                    }
+                    sendCopies(param.thisObject, copyBatch, peer, forwardFromMyName, hideCaption,
+                            notify, scheduleDate, scheduleRepeat, replyToTopMsg, monoForumPeer,
+                            copyNormalFallback, attrConfig);
 
                     if (passthrough.isEmpty()) {
                         param.setResult(0);
@@ -198,16 +193,38 @@ public class ForwardAsCopyHelper {
         }
     }
 
+    private static int readNotificationEventId(Class<?> ncCls, String rawFieldName) {
+        try {
+            String mapped = Obfuscate.getFieldName("NotificationCenter", rawFieldName);
+            for (String candidate : new String[]{mapped, rawFieldName}) {
+                if (ForwardAsCopyAttribution.isEmptyStr(candidate)) continue;
+                Field f = ReflectHelper.findFieldIfExists(ncCls, candidate);
+                if (f != null && Modifier.isStatic(f.getModifiers()) && f.getType() == int.class) {
+                    f.setAccessible(true);
+                    return f.getInt(null);
+                }
+            }
+        } catch (Throwable ignored) {}
+        return -1;
+    }
+
     private static void initFileLoadNotificationHook() {
         try {
             Class<?> ncCls = ClassLoad.getClass(ClassNames.NOTIFICATION_CENTER, Utils.classLoader, false);
             if (ncCls == null) return;
+            final int fileLoadedId = readNotificationEventId(ncCls, "fileLoaded");
+            final int fileLoadFailedId = readNotificationEventId(ncCls, "fileLoadFailed");
             String postName = Obfuscate.getMethodName("NotificationCenter", "postNotificationName");
             if (ForwardAsCopyAttribution.isEmptyStr(postName)) postName = "postNotificationName";
             XposedCompat.hookAllMethods(ncCls, postName, new BaseMethodHook() {
                 @Override
                 protected void afterMethod(MethodHookParam param) {
                     if (ACTIVE_PENDING_TASKS.isEmpty() || param.args == null || param.args.length < 2) {
+                        return;
+                    }
+                    int notifId = (param.args[0] instanceof Integer) ? (Integer) param.args[0] : -1;
+                    if (fileLoadedId >= 0 && fileLoadFailedId >= 0 && notifId >= 0
+                            && notifId != fileLoadedId && notifId != fileLoadFailedId) {
                         return;
                     }
                     Object[] payload = null;
@@ -220,13 +237,18 @@ public class ForwardAsCopyHelper {
                         return;
                     }
                     String fileName = (String) payload[0];
-                    if (payload[1] instanceof File) {
+                    int notifAccount = NotificationCenter.resolveAccountFromObject(param.thisObject);
+                    if (payload[1] instanceof File
+                            && (notifId < 0 || fileLoadedId < 0 || notifId == fileLoadedId)) {
                         for (PendingForwardTask task : ACTIVE_PENDING_TASKS) {
+                            if (notifAccount >= 0 && task.account != notifAccount) continue;
                             task.onFileLoaded(fileName);
                         }
-                    } else if (payload[1] instanceof Integer) {
+                    } else if (payload[1] instanceof Integer
+                            && (notifId < 0 || fileLoadFailedId < 0 || notifId == fileLoadFailedId)) {
                         int state = (Integer) payload[1];
                         for (PendingForwardTask task : ACTIVE_PENDING_TASKS) {
+                            if (notifAccount >= 0 && task.account != notifAccount) continue;
                             task.onFileLoadFailed(fileName, state);
                         }
                     }
@@ -677,8 +699,7 @@ public class ForwardAsCopyHelper {
             boolean allowServerRef = !restricted;
             CopyAttributionFormatter.Config attrCfg = removeQuote
                     ? new CopyAttributionFormatter.Config(false, false, false, false, false, false, false, 0, 0, 0, 0)
-                    : new CopyAttributionFormatter.Config(true, true, false, false, false, false, true,
-                    CopyAttributionFormatter.POS_TOP, CopyAttributionFormatter.STYLE_QUOTE, 0, 0);
+                    : CopyAttributionConfig.load();
             List<Object> single = Collections.singletonList(rawMsgObj);
             sendCopies(smh, single, targetPeer, removeQuote, hideCaption, notify, 0, 0,
                     null, 0L, allowServerRef, attrCfg);
@@ -693,7 +714,9 @@ public class ForwardAsCopyHelper {
             Object smh, Class<?> smhClass, Object rawMsgObj, long targetPeer, boolean hideCaption, boolean notify) {
         try {
             String fwdName = Obfuscate.getMethodName("SendMessagesHelper", "sendMessageForward");
-            if (ForwardAsCopyAttribution.isEmptyStr(fwdName)) fwdName = "sendMessage";
+            if (ForwardAsCopyAttribution.isEmptyStr(fwdName) || "sendMessageForward".equals(fwdName)) {
+                fwdName = "sendMessage";
+            }
             Method best = null;
             for (Method m : smhClass.getDeclaredMethods()) {
                 if (Modifier.isStatic(m.getModifiers()) || !fwdName.equals(m.getName())) continue;
@@ -739,28 +762,62 @@ public class ForwardAsCopyHelper {
         return ForwardAsCopyMediaResolver.resolveLocalMediaFile(account, rawMsgObj);
     }
 
+    static List<List<Object>> buildAlbumBuckets(List<Object> messages) {
+        if (messages == null || messages.isEmpty()) return Collections.emptyList();
+        List<List<Object>> orderedBuckets = new ArrayList<>(messages.size());
+        Map<Long, List<Object>> groupedBuckets = new HashMap<>();
+        for (Object msgObj : messages) {
+            if (msgObj == null) continue;
+            Object owner = getOwner(msgObj);
+            long groupedId = owner != null ? MappedReflect.getLong(owner, "TLRPC$Message", "grouped_id", 0L) : 0L;
+            if (groupedId != 0L) {
+                List<Object> bucket = groupedBuckets.get(groupedId);
+                if (bucket == null) {
+                    bucket = new ArrayList<>();
+                    groupedBuckets.put(groupedId, bucket);
+                    orderedBuckets.add(bucket);
+                }
+                bucket.add(msgObj);
+            } else {
+                List<Object> single = new ArrayList<>(1);
+                single.add(msgObj);
+                orderedBuckets.add(single);
+            }
+        }
+        for (List<Object> bucket : orderedBuckets) {
+            if (bucket.size() > 1) {
+                bucket.sort((a, b) -> Integer.compare(extractMessageId(a), extractMessageId(b)));
+            }
+        }
+        return orderedBuckets;
+    }
+
+    private static int extractMessageId(Object msgObj) {
+        Object owner = getOwner(msgObj);
+        return owner != null ? MappedReflect.getInt(owner, "TLRPC$Message", "id", 0) : 0;
+    }
+
+    private static boolean isRestrictedBucket(List<Object> bucket, int account) {
+        if (bucket == null) return false;
+        for (Object msgObj : bucket) {
+            if (isRestrictedMessage(msgObj, account)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean resolveBucketAllowServerRef(
+            List<Object> bucket, int account, boolean allowServerMediaRef) {
+        return allowServerMediaRef && !isRestrictedBucket(bucket, account);
+    }
+
     static void sendCopies(Object smh, List<Object> messages, long peer,
                            boolean forwardFromMyName, boolean hideCaption,
                            boolean notify, int scheduleDate, int scheduleRepeat,
                            Object replyToTopMsg, long monoForumPeer, boolean allowServerMediaRef,
                            CopyAttributionFormatter.Config attrConfig) {
-        // Group consecutive album items sharing non-zero grouped_id
-        Map<Long, List<Object>> albumBuckets = new LinkedHashMap<>();
-        long syntheticKey = -1L;
-
-        for (Object msgObj : messages) {
-            Object owner = getOwner(msgObj);
-            long groupedId = owner != null ? MappedReflect.getLong(owner, "TLRPC$Message", "grouped_id", 0L) : 0L;
-            long key = groupedId != 0L ? groupedId : (syntheticKey--);
-            List<Object> bucket = albumBuckets.get(key);
-            if (bucket == null) {
-                bucket = new ArrayList<>();
-                albumBuckets.put(key, bucket);
-            }
-            bucket.add(msgObj);
-        }
-
-        List<List<Object>> orderedBuckets = new ArrayList<>(albumBuckets.values());
+        List<List<Object>> orderedBuckets = buildAlbumBuckets(messages);
         if (orderedBuckets.isEmpty()) return;
 
         int account = resolveAccount(smh);
@@ -768,9 +825,17 @@ public class ForwardAsCopyHelper {
         int idx = 0;
         boolean missingMediaNotified = false;
         boolean sendFailedNotified = false;
-        while (idx < orderedBuckets.size() && ForwardAsCopySender.isBucketReady(orderedBuckets.get(idx), account, allowServerMediaRef, false)) {
-            int r = ForwardAsCopySender.sendBucket(smh, account, orderedBuckets.get(idx), peer, forwardFromMyName, hideCaption,
-                    notify, scheduleDate, scheduleRepeat, replyToTopMsg, monoForumPeer, allowServerMediaRef, false, attrConfig);
+        while (idx < orderedBuckets.size()) {
+            List<Object> bucket = orderedBuckets.get(idx);
+            boolean bucketAllowRef = resolveBucketAllowServerRef(bucket, account, allowServerMediaRef);
+            if (!ForwardAsCopySender.isBucketReady(bucket, account, bucketAllowRef, false)) {
+                break;
+            }
+            if (ForwardAsCopySender.hasUncachedVideoThumbnail(bucket, account, bucketAllowRef, false)) {
+                break;
+            }
+            int r = ForwardAsCopySender.sendBucket(smh, account, bucket, peer, forwardFromMyName, hideCaption,
+                    notify, scheduleDate, scheduleRepeat, replyToTopMsg, monoForumPeer, bucketAllowRef, false, attrConfig);
             if (r == RESULT_MISSING_MEDIA) missingMediaNotified = true;
             else if (r == RESULT_SEND_FAILED) sendFailedNotified = true;
             idx++;
@@ -782,24 +847,29 @@ public class ForwardAsCopyHelper {
         }
 
         boolean startedAny = false;
+        boolean hasUncachedThumb = false;
         for (int i = idx; i < orderedBuckets.size(); i++) {
             List<Object> b = orderedBuckets.get(i);
-            if (!ForwardAsCopySender.isBucketReady(b, account, allowServerMediaRef, false)) {
+            boolean bucketAllowRef = resolveBucketAllowServerRef(b, account, allowServerMediaRef);
+            if (!ForwardAsCopySender.isBucketReady(b, account, bucketAllowRef, false)) {
                 if (ForwardAsCopySender.triggerDownloadsForBucket(b, account)) {
                     startedAny = true;
                 }
+            } else if (ForwardAsCopySender.hasUncachedVideoThumbnail(b, account, bucketAllowRef, false)) {
+                hasUncachedThumb = true;
             }
         }
 
-        if (!startedAny) {
+        if (!startedAny && !hasUncachedThumb) {
             for (int i = idx; i < orderedBuckets.size(); i++) {
                 List<Object> b = orderedBuckets.get(i);
+                boolean bucketAllowRef = resolveBucketAllowServerRef(b, account, allowServerMediaRef);
                 List<Object> readyItems = new ArrayList<>();
                 List<Object> unreadyItems = new ArrayList<>();
-                ForwardAsCopySender.partitionBucketReadiness(b, account, allowServerMediaRef, true, readyItems, unreadyItems);
+                ForwardAsCopySender.partitionBucketReadiness(b, account, bucketAllowRef, true, readyItems, unreadyItems);
                 if (!readyItems.isEmpty()) {
                     int r = ForwardAsCopySender.sendBucket(smh, account, readyItems, peer, forwardFromMyName, hideCaption,
-                            notify, scheduleDate, scheduleRepeat, replyToTopMsg, monoForumPeer, allowServerMediaRef, true, attrConfig);
+                            notify, scheduleDate, scheduleRepeat, replyToTopMsg, monoForumPeer, bucketAllowRef, true, attrConfig);
                     if (r == RESULT_MISSING_MEDIA) missingMediaNotified = true;
                     else if (r == RESULT_SEND_FAILED) sendFailedNotified = true;
                 }
@@ -811,11 +881,13 @@ public class ForwardAsCopyHelper {
             return;
         }
 
-        AndroidHelpers.showToast(null, Translator.get(Keys.DownloadingMediaToForward));
+        if (startedAny) {
+            AndroidHelpers.showToast(null, Translator.get(Keys.DownloadingMediaToForward));
+        }
         PendingForwardTask task = new PendingForwardTask(
                 smh, account, orderedBuckets, idx, peer, forwardFromMyName, hideCaption,
                 notify, scheduleDate, scheduleRepeat, replyToTopMsg, monoForumPeer, allowServerMediaRef, attrConfig);
-        task.start();
+        task.start(hasUncachedThumb && !startedAny);
     }
 
     private static final class PendingForwardTask {
@@ -866,10 +938,13 @@ public class ForwardAsCopyHelper {
                     startIdx < buckets.size() ? buckets.get(startIdx) : null, account);
         }
 
-        void start() {
+        void start(boolean immediateTick) {
             ACTIVE_PENDING_TASKS.add(this);
             future = DOWNLOAD_POLL_EXECUTOR.scheduleAtFixedRate(
                     this::pollTick, POLL_INTERVAL_MS, POLL_INTERVAL_MS, TimeUnit.MILLISECONDS);
+            if (immediateTick) {
+                DOWNLOAD_POLL_EXECUTOR.execute(this::pollTick);
+            }
         }
 
         void onFileLoaded(String fileName) {
@@ -891,7 +966,8 @@ public class ForwardAsCopyHelper {
                     return;
                 }
                 List<Object> head = buckets.get(nextIdx);
-                if (ForwardAsCopySender.isBucketReady(head, account, allowServerMediaRef, false)) {
+                boolean bucketAllowRef = resolveBucketAllowServerRef(head, account, allowServerMediaRef);
+                if (ForwardAsCopySender.isBucketReady(head, account, bucketAllowRef, false)) {
                     pollTick();
                     return;
                 }
@@ -902,7 +978,7 @@ public class ForwardAsCopyHelper {
                     return;
                 }
                 if (state == 1 || headFailCount >= 2) {
-                    dispatchReadyOnlyAndAdvance(head);
+                    dispatchReadyOnlyAndAdvance(head, bucketAllowRef);
                     pollTick();
                 }
             });
@@ -913,8 +989,9 @@ public class ForwardAsCopyHelper {
             try {
                 while (nextIdx < buckets.size()) {
                     List<Object> head = buckets.get(nextIdx);
-                    if (ForwardAsCopySender.isBucketReady(head, account, allowServerMediaRef, false)) {
-                        dispatchBucket(head, false);
+                    boolean bucketAllowRef = resolveBucketAllowServerRef(head, account, allowServerMediaRef);
+                    if (ForwardAsCopySender.isBucketReady(head, account, bucketAllowRef, false)) {
+                        dispatchBucket(head, bucketAllowRef, false);
                         advance();
                         continue;
                     }
@@ -926,7 +1003,7 @@ public class ForwardAsCopyHelper {
                         MainThread.post(() -> ForwardAsCopySender.triggerDownloadsForBucket(head, account));
                     }
                     if (elapsed >= timeoutMs) {
-                        dispatchReadyOnlyAndAdvance(head);
+                        dispatchReadyOnlyAndAdvance(head, bucketAllowRef);
                         continue;
                     }
                     break;
@@ -940,12 +1017,12 @@ public class ForwardAsCopyHelper {
             }
         }
 
-        private void dispatchReadyOnlyAndAdvance(List<Object> head) {
+        private void dispatchReadyOnlyAndAdvance(List<Object> head, boolean bucketAllowRef) {
             List<Object> readyItems = new ArrayList<>();
             List<Object> unreadyItems = new ArrayList<>();
-            ForwardAsCopySender.partitionBucketReadiness(head, account, allowServerMediaRef, true, readyItems, unreadyItems);
+            ForwardAsCopySender.partitionBucketReadiness(head, account, bucketAllowRef, true, readyItems, unreadyItems);
             if (!readyItems.isEmpty()) {
-                dispatchBucket(readyItems, true);
+                dispatchBucket(readyItems, bucketAllowRef, true);
             }
             if (!unreadyItems.isEmpty()) {
                 MainThread.post(() -> {
@@ -958,11 +1035,12 @@ public class ForwardAsCopyHelper {
             advance();
         }
 
-        private void dispatchBucket(List<Object> items, boolean allowFallbackPhotoSize) {
+        private void dispatchBucket(List<Object> items, boolean bucketAllowRef, boolean allowFallbackPhotoSize) {
+            ForwardAsCopySender.prewarmVideoThumbnailsForBucket(items, account, bucketAllowRef, allowFallbackPhotoSize);
             MainThread.post(() -> {
                 int r = ForwardAsCopySender.sendBucket(smh, account, items, peer, forwardFromMyName, hideCaption,
                         notify, scheduleDate, scheduleRepeat, replyToTopMsg, monoForumPeer,
-                        allowServerMediaRef, allowFallbackPhotoSize, attrConfig);
+                        bucketAllowRef, allowFallbackPhotoSize, attrConfig);
                 if (r == RESULT_MISSING_MEDIA && !missingToastShown) {
                     missingToastShown = true;
                     AndroidHelpers.showToast(null, Translator.get(Keys.DownloadMediaForForwardFailed));

@@ -157,4 +157,19 @@ public class SecretMediaSaveTest {
         assertFalse(PreventMedia.matchesDiscriminator(rInt, "tag:1"));
         assertFalse(PreventMedia.matchesDiscriminator(rInt, "missing:7"));
     }
+
+    @Test
+    public void negativeSecretChatMessageIdsAreCachedAndViewOnceTtlClearsOnlyOnSave() {
+        SecretMediaSave.clearCachedSecretPathsForTest();
+        File secretFile = new File("/tmp/secret_neg.jpg");
+        SecretMediaSave.putCachedSecretPath(0, -42, secretFile);
+        assertEquals(secretFile, SecretMediaSave.getCachedSecretPath(0, -42));
+        assertNull(SecretMediaSave.getCachedSecretPath(0, 0));
+        SecretMediaSave.clearCachedSecretPathsForTest();
+
+        assertFalse(SecretMediaSave.shouldClearViewOnceTtlBeforeOpen(false, true));
+        assertTrue(SecretMediaSave.shouldClearViewOnceTtlBeforeOpen(true, true));
+        assertTrue(SecretMediaSave.shouldClearViewOnceTtlBeforeOpen(true, false));
+        assertFalse(SecretMediaSave.shouldClearViewOnceTtlBeforeOpen(false, false));
+    }
 }

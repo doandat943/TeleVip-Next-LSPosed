@@ -1088,11 +1088,11 @@ public final class LocalPinnedChats {
                     }
                 }
             };
-            if (q != null) {
-                q.postRunnable(task);
-            } else {
-                task.run();
+            if (q == null) {
+                Logger.w("LocalPinnedChats: storageQueue unavailable");
+                return;
             }
+            q.postRunnable(task);
         } catch (Throwable t) {
             Logger.e(t);
         }

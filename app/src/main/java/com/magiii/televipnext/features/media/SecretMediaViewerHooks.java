@@ -34,17 +34,19 @@ public class SecretMediaViewerHooks {
                         if (param.args == null || param.args.length < 2 || param.args[0] == null) return;
 
                         boolean secretMediaSave = ConfigManager.secretMediaSave != null && ConfigManager.secretMediaSave.isEnable();
-                        boolean preventMedia = ConfigManager.preventMedia != null && ConfigManager.preventMedia.isEnable();
+                        boolean preventMedia = PreventMedia.shouldBlockLocalDestruction(
+                                PreventMedia.isPreventMediaEnabled(),
+                                PreventMedia.isReportViewedKeepLocalEnabled());
                         if (preventMedia && !secretMediaSave) {
                             if (param.args.length >= 3) param.args[2] = null;
                             if (param.args.length >= 4) param.args[3] = null;
 
-                            prepareSecretMediaForViewing(new MessageObject(param.args[0]));
+                            prepareSecretMediaForViewing(new MessageObject(param.args[0]), false);
                         }
 
                         if (secretMediaSave && param.args[1] != null) {
                             MessageObject messageObject = new MessageObject(param.args[0]);
-                            prepareSecretMediaForViewing(messageObject);
+                            prepareSecretMediaForViewing(messageObject, true);
 
                             PhotoViewer.PhotoViewerProvider provider = new PhotoViewer.PhotoViewerProvider(param.args[1]);
                             PhotoViewer pv = PhotoViewer.getInstance();
@@ -65,7 +67,7 @@ public class SecretMediaViewerHooks {
         }
     }
 
-    private static void prepareSecretMediaForViewing(MessageObject messageObject) {
+    private static void prepareSecretMediaForViewing(MessageObject messageObject, boolean clearTtlNow) {
         if (messageObject == null || messageObject.getMessageObject() == null) return;
         TLRPC.Message messageOwner = messageObject.getMessageOwner();
         if (messageOwner == null || messageOwner.get_Message() == null) return;
@@ -75,7 +77,9 @@ public class SecretMediaViewerHooks {
         if (SecretMediaSave.hasSecretTtl(rawMsg)) {
             SecretMediaMarkViewed.trackSecretMedia(account, messageObject.getDialogId(), messageOwner.getId());
         }
-        SecretMediaSave.clearSecretTtl(rawMsg, true, true);
+        if (clearTtlNow) {
+            SecretMediaSave.clearSecretTtl(rawMsg, true, true);
+        }
     }
 
 }

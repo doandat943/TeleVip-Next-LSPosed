@@ -1,7 +1,12 @@
 package com.magiii.televipnext.features.media;
 
+import com.magiii.televipnext.telegram.obfuscate.ObfuscationManager;
+import com.magiii.televipnext.telegram.obfuscate.struct.ClientObfuscationData;
+
 import org.junit.After;
 import org.junit.Test;
+
+import java.lang.reflect.Field;
 
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
@@ -118,6 +123,68 @@ public class VoiceToMusicHookTest {
             assertFalse(VoiceToMusicHook.shouldSuppressVoice(false, voiceMsg, voiceMsg));
         } finally {
             VoiceToMusicHook.endSuppression(token);
+        }
+    }
+
+    @SuppressWarnings("unused")
+    private static final class FakeObfVoiceMedia {
+        int b; // obfuscated ttl_seconds
+    }
+
+    @SuppressWarnings("unused")
+    private static final class FakeObfVoiceOwner {
+        Object m; // obfuscated media
+    }
+
+    @SuppressWarnings("unused")
+    private static final class FakeObfVoiceMsgObj {
+        Object messageOwner;
+        private final boolean voiceOnce;
+
+        FakeObfVoiceMsgObj(Object owner, boolean voiceOnce) {
+            this.messageOwner = owner;
+            this.voiceOnce = voiceOnce;
+        }
+
+        public boolean isVoiceOnce() {
+            return voiceOnce;
+        }
+    }
+
+    @Test
+    public void isViewOnceOrSecretVoiceSupportsObfuscatedTtlAndRawIsVoiceOnceFallback() throws Exception {
+        String json = "{"
+                + "\"classes\":[],"
+                + "\"fields\":["
+                + "{\"c\":\"TLRPC$Message\",\"o\":\"media\",\"r\":\"m\"},"
+                + "{\"c\":\"TLRPC$MessageMedia\",\"o\":\"ttl_seconds\",\"r\":\"b\"}"
+                + "],"
+                + "\"methods\":["
+                + "{\"c\":\"MessageObject\",\"o\":\"isVoiceOnce\",\"r\":\"x99\"}"
+                + "]"
+                + "}";
+        Field curField = ObfuscationManager.class.getDeclaredField("currentClientData");
+        curField.setAccessible(true);
+        Object prev = curField.get(null);
+        try {
+            curField.set(null, ClientObfuscationData.parse(json));
+
+            FakeObfVoiceMedia secretMedia = new FakeObfVoiceMedia();
+            secretMedia.b = Integer.MAX_VALUE;
+            FakeObfVoiceOwner owner = new FakeObfVoiceOwner();
+            owner.m = secretMedia;
+            assertTrue(VoiceToMusicHook.isViewOnceOrSecretVoice(new FakeObfVoiceMsgObj(owner, false)));
+
+            FakeObfVoiceMedia normalMedia = new FakeObfVoiceMedia();
+            normalMedia.b = 0;
+            FakeObfVoiceOwner normalOwner = new FakeObfVoiceOwner();
+            normalOwner.m = normalMedia;
+            assertFalse(VoiceToMusicHook.isViewOnceOrSecretVoice(new FakeObfVoiceMsgObj(normalOwner, false)));
+
+            // Mapped method x99 absent on FakeObfVoiceMsgObj -> raw isVoiceOnce() fallback detects view-once
+            assertTrue(VoiceToMusicHook.isViewOnceOrSecretVoice(new FakeObfVoiceMsgObj(normalOwner, true)));
+        } finally {
+            curField.set(null, prev);
         }
     }
 }

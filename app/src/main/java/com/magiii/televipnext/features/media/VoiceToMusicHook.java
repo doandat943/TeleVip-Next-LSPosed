@@ -121,7 +121,7 @@ public class VoiceToMusicHook {
         SUPPRESS_VOICE_FOR.remove();
     }
 
-    private static boolean isViewOnceOrSecretVoice(Object msgObj) {
+    static boolean isViewOnceOrSecretVoice(Object msgObj) {
         boolean isVoiceOnce = false;
         Object savedTarget = SUPPRESS_VOICE_FOR.get();
         if (savedTarget != null) {
@@ -129,7 +129,12 @@ public class VoiceToMusicHook {
         }
         try {
             String isVoiceOnceName = Obfuscate.getMethodName("MessageObject", "isVoiceOnce");
-            Method isVoiceOnceMethod = ReflectHelper.findMethodExactIfExists(msgObj.getClass(), isVoiceOnceName);
+            Method isVoiceOnceMethod = isVoiceOnceName != null && !isVoiceOnceName.isEmpty()
+                    ? ReflectHelper.findMethodExactIfExists(msgObj.getClass(), isVoiceOnceName)
+                    : null;
+            if (isVoiceOnceMethod == null && !"isVoiceOnce".equals(isVoiceOnceName)) {
+                isVoiceOnceMethod = ReflectHelper.findMethodExactIfExists(msgObj.getClass(), "isVoiceOnce");
+            }
             if (isVoiceOnceMethod != null) {
                 Object res = isVoiceOnceMethod.invoke(msgObj);
                 if (res instanceof Boolean && (Boolean) res) {
@@ -159,7 +164,7 @@ public class VoiceToMusicHook {
                 Field mediaField = findFieldWithFallback(owner.getClass(), "TLRPC$Message", "media", "media");
                 Object media = mediaField != null ? mediaField.get(owner) : null;
                 if (media != null) {
-                    Field ttlSecField = ReflectHelper.findFieldIfExists(media.getClass(), "ttl_seconds");
+                    Field ttlSecField = findFieldWithFallback(media.getClass(), "TLRPC$MessageMedia", "ttl_seconds", "ttl_seconds");
                     if (ttlSecField != null && ttlSecField.getType() == int.class) {
                         mediaTtlSeconds = ttlSecField.getInt(media);
                     }

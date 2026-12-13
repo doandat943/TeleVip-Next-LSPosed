@@ -12,18 +12,29 @@ public class DispatchQueue {
         dispatchQueue = obj;
     }
 
-    public void postRunnable(Runnable runnable) {
-        if (dispatchQueue == null || runnable == null) return;
+    public boolean postRunnable(Runnable runnable) {
+        if (dispatchQueue == null || runnable == null) return false;
         Class<?> cls = dispatchQueue.getClass();
         String mapped = Obfuscate.getMethodName("DispatchQueue", "postRunnable");
-        if (ReflectHelper.findMethodInHierarchy(cls, mapped, false, Runnable.class) != null) {
-            ReflectHelper.callMethod(dispatchQueue, mapped, runnable);
-            return;
+        if (mapped != null && !mapped.isEmpty()
+                && ReflectHelper.findMethodInHierarchy(cls, mapped, false, Runnable.class) != null) {
+            try {
+                ReflectHelper.callMethod(dispatchQueue, mapped, runnable);
+                return true;
+            } catch (Throwable ignored) {
+                return false;
+            }
         }
         if (!"postRunnable".equals(mapped)
                 && ReflectHelper.findMethodInHierarchy(cls, "postRunnable", false, Runnable.class) != null) {
-            ReflectHelper.callMethod(dispatchQueue, "postRunnable", runnable);
+            try {
+                ReflectHelper.callMethod(dispatchQueue, "postRunnable", runnable);
+                return true;
+            } catch (Throwable ignored) {
+                return false;
+            }
         }
+        return false;
     }
 
 }

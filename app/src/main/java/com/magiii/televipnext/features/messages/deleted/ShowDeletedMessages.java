@@ -47,57 +47,153 @@ public class ShowDeletedMessages {
     public static final int OPTION_LOCAL_DELETE = 99989;
     public static final int OPTION_DELETED_INFO = 99990;
 
-    private static volatile long allowDeleteUntilMs = 0L;
-    private static final ConcurrentHashMap<Integer, Long> allowedLocalDeleteIds = new ConcurrentHashMap<>();
+    private static final ConcurrentHashMap<ScopedMsgKey, Long> allowedScopedDeleteIds = new ConcurrentHashMap<>();
+    private static final ConcurrentHashMap<ScopedDialogKey, Long> allowedScopedDialogWipes = new ConcurrentHashMap<>();
     private static volatile Field cachedFragmentArgsBundleField;
     private static volatile boolean fragmentArgsScanned;
     private static boolean hooksInstalled = false;
     private static boolean ttlPrunedOnStartup = false;
 
-    public static void allowLocalDeleteFor(long durationMs) {
-        long target = System.currentTimeMillis() + Math.max(0L, durationMs);
-        if (target > allowDeleteUntilMs) {
-            allowDeleteUntilMs = target;
+    private static final class ScopedMsgKey {
+        final int account;
+        final long scopeId;
+        final int msgId;
+
+        ScopedMsgKey(int account, long scopeId, int msgId) {
+            this.account = account;
+            this.scopeId = scopeId;
+            this.msgId = msgId;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) return true;
+            if (!(o instanceof ScopedMsgKey)) return false;
+            ScopedMsgKey that = (ScopedMsgKey) o;
+            return account == that.account && scopeId == that.scopeId && msgId == that.msgId;
+        }
+
+        @Override
+        public int hashCode() {
+            int h = account;
+            h = 31 * h + Long.hashCode(scopeId);
+            h = 31 * h + msgId;
+            return h;
         }
     }
 
-    public static void allowLocalDeleteIds(Collection<?> ids, long durationMs) {
-        if (ids == null || ids.isEmpty()) return;
-        long now = System.currentTimeMillis();
-        long expiry = now + Math.max(0L, durationMs);
-        if (allowedLocalDeleteIds.size() > 256) {
-            Iterator<Map.Entry<Integer, Long>> it = allowedLocalDeleteIds.entrySet().iterator();
-            while (it.hasNext()) {
-                if (it.next().getValue() < now) {
-                    it.remove();
-                }
+    private static final class ScopedDialogKey {
+        final int account;
+        final long dialogId;
+
+        ScopedDialogKey(int account, long dialogId) {
+            this.account = account;
+            this.dialogId = dialogId;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) return true;
+            if (!(o instanceof ScopedDialogKey)) return false;
+            ScopedDialogKey that = (ScopedDialogKey) o;
+            return account == that.account && dialogId == that.dialogId;
+        }
+
+        @Override
+        public int hashCode() {
+            return 31 * account + Long.hashCode(dialogId);
+        }
+    }
+
+    private static long monotonicMs() {
+        return System.nanoTime() / 1_000_000L;
+    }
+
+    private static <K> void pruneExpired(Map<K, Long> map, long now) {
+        Iterator<Map.Entry<K, Long>> it = map.entrySet().iterator();
+        while (it.hasNext()) {
+            if (it.next().getValue() < now) {
+                it.remove();
             }
         }
+    }
+
+    public static void allowLocalDeleteIds(int account, long scopeId, Collection<?> ids, long durationMs) {
+        if (account < 0 || ids == null || ids.isEmpty() || durationMs <= 0L) return;
+        long now = monotonicMs();
+        long expiry = now + durationMs;
+        if (allowedScopedDeleteIds.size() > 256) {
+            pruneExpired(allowedScopedDeleteIds, now);
+        }
+        long normalizedScope = Math.abs(scopeId);
         for (Object item : ids) {
             if (item instanceof Integer) {
                 int id = (Integer) item;
                 if (id > 0) {
-                    allowedLocalDeleteIds.merge(id, expiry, Math::max);
+                    allowedScopedDeleteIds.merge(new ScopedMsgKey(account, normalizedScope, id), expiry, Math::max);
                 }
             }
         }
     }
 
-    private static boolean isDeleteAllowedNow() {
-        return System.currentTimeMillis() <= allowDeleteUntilMs;
+    public static void allowLocalDialogWipe(int account, long dialogId, long durationMs) {
+        if (account < 0 || dialogId == 0L || durationMs <= 0L) return;
+        long now = monotonicMs();
+        long expiry = now + durationMs;
+        if (allowedScopedDialogWipes.size() > 256) {
+            pruneExpired(allowedScopedDialogWipes, now);
+        }
+        allowedScopedDialogWipes.merge(new ScopedDialogKey(account, dialogId), expiry, Math::max);
     }
 
-    private static boolean areAllIdsAllowed(List<?> ids) {
-        if (ids == null || ids.isEmpty()) return false;
-        long now = System.currentTimeMillis();
+    static boolean areAllIdsAllowed(int account, long scopeId, List<?> ids) {
+        if (account < 0 || ids == null || ids.isEmpty()) return false;
+        long now = monotonicMs();
+        long normalizedScope = Math.abs(scopeId);
         boolean sawInt = false;
         for (Object item : ids) {
             if (!(item instanceof Integer)) continue;
             sawInt = true;
-            Long exp = allowedLocalDeleteIds.get(item);
+            Long exp = allowedScopedDeleteIds.get(new ScopedMsgKey(account, normalizedScope, (Integer) item));
             if (exp == null || exp < now) return false;
         }
         return sawInt;
+    }
+
+    static boolean isDialogWipeAllowed(int account, long dialogId) {
+        if (account < 0 || dialogId == 0L) return false;
+        Long exp = allowedScopedDialogWipes.get(new ScopedDialogKey(account, dialogId));
+        return exp != null && exp >= monotonicMs();
+    }
+
+    static boolean isNotificationDeleteAllowed(int account, LongSparseArray map) {
+        if (account < 0 || map == null) return false;
+        int size = map.size();
+        if (size < 0) return false;
+        if (size == 0) return true;
+        for (int i = 0; i < size; i++) {
+            long did = map.keyAt(i);
+            if (did == 0L) return false;
+            if (isDialogWipeAllowed(account, did)) continue;
+            Object val = map.valueAt(i);
+            if (!(val instanceof List<?>)) return false;
+            List<?> ids = (List<?>) val;
+            long channelScope = did < 0L ? Math.abs(did) : 0L;
+            boolean allowed = areAllIdsAllowed(account, channelScope, ids)
+                    || (did < 0L && areAllIdsAllowed(account, 0L, ids));
+            if (!allowed) return false;
+        }
+        return true;
+    }
+
+    static void clearLocalDeleteAllowsForTests() {
+        allowedScopedDeleteIds.clear();
+        allowedScopedDialogWipes.clear();
+    }
+
+    private static int resolveControllerAccountFromObj(Object controllerObj) {
+        int acc = MessagesStorage.resolveAccountFromController(controllerObj);
+        return acc >= 0 ? acc : UserConfig.getSelectedAccount();
     }
 
     public static boolean isAnyScopeEnabled() {
@@ -278,7 +374,7 @@ public class ShowDeletedMessages {
             long channelId = channelMessages.getChannelID();
             ArrayList<Integer> ids = channelMessages.getMessages();
             if (!shouldKeepChannelUpdate(messagesController, channelId)) {
-                allowLocalDeleteIds(ids, 3000L);
+                allowLocalDeleteIds(resolveControllerAccountFromObj(messagesController.getMessagesControllerObject()), channelId, ids, 3000L);
                 return false;
             }
 
@@ -307,7 +403,7 @@ public class ShowDeletedMessages {
             boolean grpOn = isGroupsScopeEnabled();
             ArrayList<Integer> messages = new TLRPC.TL_updateDeleteMessages(item).getMessages();
             if (!privOn && !grpOn) {
-                allowLocalDeleteIds(messages, 3000L);
+                allowLocalDeleteIds(resolveControllerAccountFromObj(messagesController.getMessagesControllerObject()), 0L, messages, 3000L);
                 return false;
             }
 
@@ -372,7 +468,7 @@ public class ShowDeletedMessages {
             if (passIds.isEmpty()) {
                 return true;
             }
-            allowLocalDeleteIds(passIds, 3000L);
+            allowLocalDeleteIds(account, 0L, passIds, 3000L);
             messages.clear();
             messages.addAll(passIds);
             return false;
@@ -483,7 +579,7 @@ public class ShowDeletedMessages {
                                     return;
                                 }
                                 ArrayList<?> ids = (ArrayList<?>) param.args[1];
-                                if (ids.isEmpty() || isDeleteAllowedNow() || areAllIdsAllowed(ids)) return;
+                                if (ids.isEmpty()) return;
                                 ArrayList<Integer> intIds = extractPositiveIds(ids);
                                 if (intIds.isEmpty()) return;
                                 int mode = (param.args[4] instanceof Integer) ? (Integer) param.args[4] : 0;
@@ -492,7 +588,6 @@ public class ShowDeletedMessages {
                                 if (isSendQueueInternalCleanup(param.args)) {
                                     return;
                                 }
-                                DeletedMessagesConfig.Snapshot cfg = DeletedMessagesConfig.load();
 
                                 MessagesStorage ms = new MessagesStorage(param.thisObject);
                                 int account = ms.getCurrentAccount();
@@ -503,15 +598,24 @@ public class ShowDeletedMessages {
                                     long classifiedDialogId = classifyStorageDialogId(mc, channelIdOrZero);
                                     if (classifiedDialogId < 0L) {
                                         long channelId = -classifiedDialogId;
+                                        if (isDialogWipeAllowed(account, -channelId) || areAllIdsAllowed(account, channelId, intIds)) {
+                                            return;
+                                        }
                                         if (!shouldKeepChannelUpdate(mc, channelId)) {
                                             return;
                                         }
+                                        DeletedMessagesConfig.Snapshot cfg = DeletedMessagesConfig.load();
                                         setBlockedStorageDeleteResult(param);
                                         if (!cfg.ignoreBots && !cfg.ignoreOwnMessages) {
                                             markInMemoryChannelMessages(mc, channelId, intIds);
                                         }
                                         DeletedMessageStorage.markMessagesDeleted(ms, -channelId, intIds);
                                     } else {
+                                        if (isDialogWipeAllowed(account, classifiedDialogId)
+                                                || (classifiedDialogId > 0L && isDialogWipeAllowed(account, -classifiedDialogId))
+                                                || areAllIdsAllowed(account, 0L, intIds)) {
+                                            return;
+                                        }
                                         if (!shouldKeepDialogByScope(mc, classifiedDialogId)) {
                                             return;
                                         }
@@ -521,6 +625,9 @@ public class ShowDeletedMessages {
                                     return;
                                 }
 
+                                if (areAllIdsAllowed(account, 0L, intIds)) {
+                                    return;
+                                }
                                 boolean privOn = isPrivateScopeEnabled();
                                 boolean grpOn = isGroupsScopeEnabled();
                                 if (!privOn && !grpOn) {
@@ -541,9 +648,17 @@ public class ShowDeletedMessages {
                             new BaseMethodHook() {
                                 @Override
                                 protected void beforeMethod(MethodHookParam param) {
-                                    if (isAnyScopeEnabled() && !isDeleteAllowedNow()) {
+                                    if (!isAnyScopeEnabled()) return;
+                                    Object mapObj = (param.args != null && param.args.length > 0) ? param.args[0] : null;
+                                    if (mapObj == null) {
                                         param.setResult(null);
+                                        return;
                                     }
+                                    int account = resolveControllerAccountFromObj(param.thisObject);
+                                    if (isNotificationDeleteAllowed(account, new LongSparseArray(mapObj))) {
+                                        return;
+                                    }
+                                    param.setResult(null);
                                 }
                             }));
 
@@ -559,11 +674,10 @@ public class ShowDeletedMessages {
                                     return;
                                 }
                                 ArrayList<?> ids = (ArrayList<?>) param.args[0];
-                                if (!ids.isEmpty()) {
-                                    allowLocalDeleteIds(ids, 5000L);
-                                } else {
-                                    allowLocalDeleteFor(1500L);
-                                }
+                                if (ids.isEmpty()) return;
+                                int account = resolveControllerAccountFromObj(param.thisObject);
+                                long channelId = (param.args[3] instanceof Long) ? (Long) param.args[3] : 0L;
+                                allowLocalDeleteIds(account, channelId, ids, 5000L);
                             }
                         }
                 );
@@ -612,14 +726,18 @@ public class ShowDeletedMessages {
                         return;
                     }
                     if (id == NotificationCenter.getMessagesDeleted()) {
-                        if (isDeleteAllowedNow()) return;
                         Object[] notifArgs = (rawArgs instanceof Object[]) ? (Object[]) rawArgs : null;
+                        int account = NotificationCenter.resolveAccount(param.thisObject);
+                        long scopeChannelId = (notifArgs != null && notifArgs.length >= 2 && notifArgs[1] instanceof Long)
+                                ? (Long) notifArgs[1] : 0L;
                         if (notifArgs != null && notifArgs.length >= 1
                                 && notifArgs[0] instanceof ArrayList
-                                && areAllIdsAllowed((ArrayList<?>) notifArgs[0])) {
+                                && areAllIdsAllowed(account, scopeChannelId, (ArrayList<?>) notifArgs[0])) {
                             return;
                         }
-                        int account = NotificationCenter.resolveAccount(param.thisObject);
+                        if (scopeChannelId != 0L && isDialogWipeAllowed(account, -Math.abs(scopeChannelId))) {
+                            return;
+                        }
                         MessagesController mc = MessagesController.getInstance(account);
                         if (notifArgs != null && notifArgs.length >= 2 && notifArgs[1] instanceof Long) {
                             long channelId = (Long) notifArgs[1];
@@ -746,19 +864,20 @@ public class ShowDeletedMessages {
                 int isOnlyHistory = (Integer) param.args[1];
                 int maxId = (Integer) param.args[2];
 
+                int account = resolveControllerAccountFromObj(param.thisObject);
                 if (isLocalDialogWipeMode(isOnlyHistory)) {
-                    allowLocalDeleteFor(4000L);
+                    allowLocalDialogWipe(account, dialogId, 4000L);
                     return;
                 }
                 if (!isRemoteDialogWipeMode(isOnlyHistory)) {
                     return;
                 }
-                if (!isAnyScopeEnabled() || isDeleteAllowedNow()) {
+                if (!isAnyScopeEnabled() || isDialogWipeAllowed(account, dialogId)) {
                     return;
                 }
                 MessagesController mc = new MessagesController(param.thisObject);
                 if (!shouldKeepDialogByScope(mc, dialogId)) {
-                    allowLocalDeleteFor(3000L);
+                    allowLocalDialogWipe(account, dialogId, 3000L);
                     return;
                 }
                 param.setResult(null);
@@ -811,7 +930,7 @@ public class ShowDeletedMessages {
         HMethod.hookMethod(target, new BaseMethodHook() {
             @Override
             protected void beforeMethod(MethodHookParam param) {
-                if (!isAnyScopeEnabled() || isDeleteAllowedNow()) return;
+                if (!isAnyScopeEnabled()) return;
                 if (param.args == null || param.args.length < 4
                         || !(param.args[0] instanceof Long)
                         || !(param.args[1] instanceof Integer)) {
@@ -826,7 +945,9 @@ public class ShowDeletedMessages {
                 if (channelId == 0L || maxId <= 0) return;
 
                 MessagesStorage ms = new MessagesStorage(param.thisObject);
-                MessagesController mc = MessagesController.getInstance(ms.getCurrentAccount());
+                int account = ms.getCurrentAccount();
+                if (isDialogWipeAllowed(account, -channelId)) return;
+                MessagesController mc = MessagesController.getInstance(account);
                 if (!shouldKeepChannelUpdate(mc, channelId)) return;
 
                 param.setResult(returnsVoid ? null : new ArrayList<>());

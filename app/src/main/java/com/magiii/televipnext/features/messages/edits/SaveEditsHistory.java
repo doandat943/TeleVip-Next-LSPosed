@@ -132,7 +132,7 @@ public class SaveEditsHistory {
                                 long dialogId = resolveDialogId(rawNewMsg);
                                 String newText = getMsgText(rawNewMsg);
                                 long senderId = resolveSenderId(account, rawNewMsg, dialogId);
-                                if (msgId > 0 && dialogId != 0L) {
+                                if (msgId > 0 && dialogId != 0L && newText != null) {
                                     capturePreviousMessageVersion(
                                             account, dialogId, msgId, senderId, newText,
                                             isChannelMessage(rawNewMsg), false);
@@ -180,10 +180,11 @@ public class SaveEditsHistory {
                                 if (rawMsg == null) continue;
                                 int msgId = getMsgId(rawMsg);
                                 long dialogId = resolveDialogId(rawMsg);
-                                if (msgId <= 0 || dialogId == 0L) continue;
+                                String newText = getMsgText(rawMsg);
+                                if (msgId <= 0 || dialogId == 0L || newText == null) continue;
                                 snapshots.add(new PendingEditSnapshot(
                                         dialogId, msgId, resolveSenderId(account, rawMsg, dialogId),
-                                        getMsgText(rawMsg), isChannelMessage(rawMsg)));
+                                        newText, isChannelMessage(rawMsg)));
                             }
                             if (snapshots.isEmpty()) return;
 
@@ -194,7 +195,7 @@ public class SaveEditsHistory {
                                     for (PendingEditSnapshot s : snapshots) {
                                         String oldText = readPreviousMessageText(
                                                 sqLiteDatabase, s.dialogId, s.msgId, s.isChannel);
-                                        if (oldText != null && !oldText.isEmpty() && !oldText.equals(s.newText)) {
+                                        if (shouldRecordEdit(oldText, s.newText)) {
                                             persistEditToVault(account, s.dialogId, s.msgId, s.senderId,
                                                     oldText, s.newText, s.isChannel);
                                         }
@@ -231,7 +232,7 @@ public class SaveEditsHistory {
                         newText = MappedReflect.getString(params, "SendMessageParams", "caption");
                     }
 
-                    if (msgId > 0 && dialogId != 0L && oldText != null && !oldText.isEmpty() && !oldText.equals(newText)) {
+                    if (msgId > 0 && dialogId != 0L && shouldRecordEdit(oldText, newText)) {
                         long senderId = resolveSenderId(ctx.account, rawOwner, dialogId);
                         persistEditToVault(ctx.account, dialogId, msgId, senderId,
                                 oldText, newText, isChannelMessage(rawOwner));
@@ -337,7 +338,7 @@ public class SaveEditsHistory {
                             Runnable commitTask = () -> {
                                 String captured = pendingSelfEdits.get(key);
                                 String oldText = !TextUtils.isEmpty(captured) ? captured : preOwnerText;
-                                if (!TextUtils.isEmpty(oldText) && ownerTextAfter != null && !oldText.equals(ownerTextAfter)) {
+                                if (shouldRecordEdit(oldText, ownerTextAfter)) {
                                     pendingSelfEdits.remove(key);
                                     persistEditToVault(account, dialogId, msgId, senderId,
                                             oldText, ownerTextAfter, isChannel);
@@ -367,7 +368,7 @@ public class SaveEditsHistory {
                         Object peer = MappedReflect.getObject(req, "TLRPC$TL_messages_editMessage", "peer");
                         long dialogId = resolveInputPeerDialogId(peer);
                         boolean isChannel = peer != null && MappedReflect.getLong(peer, "TLRPC$InputPeer", "channel_id") != 0L;
-                        if (msgId > 0 && dialogId != 0L) {
+                        if (msgId > 0 && dialogId != 0L && newText != null) {
                             long selfId = resolveClientUserId(ctx.account);
                             capturePreviousMessageVersion(ctx.account, dialogId, msgId, selfId, newText, isChannel, true);
                         }
@@ -489,6 +490,10 @@ public class SaveEditsHistory {
                 oldText, currentText, isChannel);
     }
 
+    public static boolean shouldRecordEdit(String oldText, String newText) {
+        return oldText != null && !oldText.isEmpty() && newText != null && !oldText.equals(newText);
+    }
+
     private static void capturePreviousMessageVersion(
             int account,
             long dialogId,
@@ -497,6 +502,7 @@ public class SaveEditsHistory {
             String newText,
             boolean isChannel,
             boolean checkPendingFirst) {
+        if (newText == null) return;
         final MessagesStorage messagesStorage;
         try {
             messagesStorage = MessagesStorage.getInstance(account);
@@ -514,7 +520,7 @@ public class SaveEditsHistory {
                     if (sqLiteDatabase == null) return;
                     oldText = readPreviousMessageText(sqLiteDatabase, dialogId, msgId, isChannel);
                 }
-                if (oldText != null && !oldText.isEmpty() && !oldText.equals(newText)) {
+                if (shouldRecordEdit(oldText, newText)) {
                     persistEditToVault(account, dialogId, msgId, senderId, oldText, newText, isChannel);
                 }
             } catch (Throwable t) {
@@ -526,15 +532,14 @@ public class SaveEditsHistory {
     }
 
     private static void postStorageTask(MessagesStorage messagesStorage, Runnable task) {
+        if (messagesStorage == null || task == null) return;
         try {
             DispatchQueue queue = messagesStorage.getStorageQueue();
-            if (queue != null) {
-                queue.postRunnable(task);
+            if (queue != null && queue.postRunnable(task)) {
                 return;
             }
         } catch (Throwable ignored) {}
-
-        ModuleStorage.getStorage().post(task);
+        Logger.w("SaveEditsHistory: storageQueue unavailable, skipping SQLite task");
     }
 
     private static String readPreviousMessageText(SQLiteDatabase sqLiteDatabase, long dialogId, int msgId, boolean isChannel) {

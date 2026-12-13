@@ -100,7 +100,7 @@ public class SecretMediaSave {
                                                 rememberCachedFile(account, rawMsg);
                                                 SecretMediaMarkViewed.trackSecretMedia(account, messageObject.getDialogId(), message.getId());
                                             }
-                                            clearSecretTtl(rawMsg, saveOn, preventOn);
+                                            clearSecretTtl(rawMsg, saveOn, shouldClearViewOnceTtlBeforeOpen(saveOn, preventOn));
                                         }
                                     }
                                     if (saveOn) {
@@ -146,7 +146,7 @@ public class SecretMediaSave {
                     if (result instanceof File && ((File) result).exists()) return;
 
                     int msgId = new TLRPC.Message(param.args[0]).getId();
-                    if (msgId <= 0) return;
+                    if (msgId == 0) return;
 
                     int account = MessagesStorage.resolveAccountFromController(param.thisObject);
                     if (account < 0) account = UserConfig.getSelectedAccount();
@@ -192,7 +192,7 @@ public class SecretMediaSave {
         if (rawMessageOwner == null) return null;
         try {
             int msgId = new TLRPC.Message(rawMessageOwner).getId();
-            if (msgId <= 0) return null;
+            if (msgId == 0) return null;
 
             File existing = getCachedSecretPath(account, msgId);
             if (existing != null && existing.exists() && existing.length() > 0) {
@@ -217,7 +217,7 @@ public class SecretMediaSave {
         if (rawMessageOwner == null) return null;
         try {
             int msgId = new TLRPC.Message(rawMessageOwner).getId();
-            if (msgId > 0) {
+            if (msgId != 0) {
                 File remembered = getCachedSecretPath(account, msgId);
                 if (remembered != null && remembered.exists() && remembered.length() > 0) {
                     return remembered;
@@ -269,13 +269,17 @@ public class SecretMediaSave {
     }
 
     static void putCachedSecretPath(int account, int msgId, File file) {
-        if (msgId <= 0 || file == null) return;
+        if (msgId == 0 || file == null) return;
         cachedSecretPaths.put(account + ":" + msgId, file);
     }
 
     static File getCachedSecretPath(int account, int msgId) {
-        if (msgId <= 0) return null;
+        if (msgId == 0) return null;
         return cachedSecretPaths.get(account + ":" + msgId);
+    }
+
+    static boolean shouldClearViewOnceTtlBeforeOpen(boolean saveOn, boolean preventOn) {
+        return saveOn;
     }
 
     static void clearCachedSecretPathsForTest() {

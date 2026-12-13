@@ -31,4 +31,30 @@ public class CallPeerInfoHookTest {
         CallPeerInfoHook.CallInfo mixed = CallPeerInfoHook.parseDebugInfo(mixedP2p);
         assertTrue(mixed.isP2p);
     }
+
+    @Test
+    public void isIgnorableLocalIpFiltersPrivateAndRetainsPublicEndpoints() {
+        assertTrue(CallPeerInfoHook.isIgnorableLocalIp("10.0.0.1:443"));
+        assertTrue(CallPeerInfoHook.isIgnorableLocalIp("172.16.5.1:3478"));
+        assertTrue(CallPeerInfoHook.isIgnorableLocalIp("172.31.255.254"));
+        assertTrue(CallPeerInfoHook.isIgnorableLocalIp("192.168.1.2:5000"));
+        assertTrue(CallPeerInfoHook.isIgnorableLocalIp("100.64.1.1"));
+        assertTrue(CallPeerInfoHook.isIgnorableLocalIp("100.127.255.1"));
+        assertTrue(CallPeerInfoHook.isIgnorableLocalIp("169.254.1.1"));
+        assertTrue(CallPeerInfoHook.isIgnorableLocalIp("127.0.0.1"));
+        assertTrue(CallPeerInfoHook.isIgnorableLocalIp("0.0.0.0"));
+        assertTrue(CallPeerInfoHook.isIgnorableLocalIp("224.0.0.1"));
+
+        assertTrue(CallPeerInfoHook.isIgnorableLocalIp("fd12::1"));
+        assertTrue(CallPeerInfoHook.isIgnorableLocalIp("fc00::1"));
+        assertTrue(CallPeerInfoHook.isIgnorableLocalIp("fe80::1%wlan0"));
+        assertTrue(CallPeerInfoHook.isIgnorableLocalIp("::1"));
+        assertTrue(CallPeerInfoHook.isIgnorableLocalIp("::ffff:192.168.1.1"));
+
+        assertFalse(CallPeerInfoHook.isIgnorableLocalIp("8.8.8.8:443"));
+        assertFalse(CallPeerInfoHook.isIgnorableLocalIp("172.32.0.1"));
+        assertFalse(CallPeerInfoHook.isIgnorableLocalIp("100.128.0.1"));
+        assertFalse(CallPeerInfoHook.isIgnorableLocalIp("[2606:4700::1]:599"));
+        assertFalse(CallPeerInfoHook.isIgnorableLocalIp("2001:4860:4860::8888"));
+    }
 }

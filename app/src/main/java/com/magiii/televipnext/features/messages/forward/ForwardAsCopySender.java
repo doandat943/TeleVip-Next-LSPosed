@@ -6,6 +6,7 @@ import android.media.MediaMetadataRetriever;
 import android.net.Uri;
 
 import com.magiii.televipnext.core.utils.HostApplicationContext;
+import com.magiii.televipnext.core.utils.MainThread;
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.reflect.MappedReflect;
@@ -29,6 +30,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Random;
 import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import com.magiii.televipnext.features.messages.confirm.ConfirmSendingHooks;
 import com.magiii.televipnext.features.messages.forward.CopyAttributionFormatter;
 
@@ -39,6 +42,12 @@ import com.magiii.televipnext.features.messages.forward.CopyAttributionFormatter
 final class ForwardAsCopySender {
 
     static final long LARGE_MEDIA_THRESHOLD_BYTES = 20_000_000L;
+
+    private static final ExecutorService THUMB_EXEC = Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "TeleVipNext-FwdThumb");
+        t.setDaemon(true);
+        return t;
+    });
 
     private static volatile Method cachedLoadDocMethod = null;
     private static volatile Method cachedLoadImageMethod = null;
@@ -281,9 +290,51 @@ final class ForwardAsCopySender {
         Class<?> paramsCls = ClassLoad.getClass(ClassNames.SEND_MESSAGE_PARAMS, Utils.classLoader, false);
         if (resolveAlbumGroupingBinding(paramsCls) == null) return false;
         for (Object msgObj : bucket) {
-            if (!canUseServerMediaRef(msgObj)) return false;
+            if (!canUseServerAlbumItemRef(msgObj)) return false;
         }
         return true;
+    }
+
+    static boolean canUseServerAlbumItemRef(Object msgObj) {
+        Object owner = ForwardAsCopyHelper.getOwner(msgObj);
+        if (owner == null) return false;
+        Object media = MappedReflect.getObject(owner, "TLRPC$Message", "media");
+        if (media == null) return false;
+        Object photo = MappedReflect.getObject(media, "TLRPC$MessageMedia", "photo");
+        if (!ForwardAsCopyMediaResolver.isEmptyPhoto(photo)) {
+            return hasServerRef(photo, "TLRPC$Photo");
+        }
+        Object doc = MappedReflect.getObject(media, "TLRPC$MessageMedia", "document");
+        if (!ForwardAsCopyMediaResolver.isEmptyDocument(doc)) {
+            return !ForwardAsCopyMediaResolver.isStickerMessage(msgObj, doc)
+                    && hasServerRef(doc, "TLRPC$Document");
+        }
+        return false;
+    }
+
+    static int chooseAlbumAttributionIndex(List<String> rawCaptions, boolean hideCaption) {
+        if (hideCaption || rawCaptions == null || rawCaptions.isEmpty()) return 0;
+        int matchIdx = -1;
+        for (int i = 0; i < rawCaptions.size(); i++) {
+            if (!ForwardAsCopyAttribution.isEmptyStr(rawCaptions.get(i))) {
+                if (matchIdx >= 0) {
+                    return 0;
+                }
+                matchIdx = i;
+            }
+        }
+        return matchIdx >= 0 ? matchIdx : 0;
+    }
+
+    private static int chooseAlbumAttributionForBucket(List<Object> bucket, boolean hideCaption) {
+        if (hideCaption || bucket == null || bucket.isEmpty()) return 0;
+        List<String> captions = new ArrayList<>(bucket.size());
+        for (Object msgObj : bucket) {
+            Object owner = ForwardAsCopyHelper.getOwner(msgObj);
+            String cap = owner != null ? MappedReflect.getString(owner, "TLRPC$Message", "message") : null;
+            captions.add(cap);
+        }
+        return chooseAlbumAttributionIndex(captions, false);
     }
 
     /**
@@ -306,6 +357,7 @@ final class ForwardAsCopySender {
             AlbumGroupingBinding groupingBinding = resolveAlbumGroupingBinding(paramsCls);
             if (groupingBinding == null) return false;
 
+            int attrIdx = chooseAlbumAttributionForBucket(bucket, hideCaption);
             ArrayList<Object> builtParams = new ArrayList<>(bucket.size());
             for (int i = 0; i < bucket.size(); i++) {
                 Object msgObj = bucket.get(i);
@@ -314,7 +366,7 @@ final class ForwardAsCopySender {
                 Object media = MappedReflect.getObject(owner, "TLRPC$Message", "media");
                 if (media == null) return false;
 
-                ForwardAsCopyAttribution.ResolvedHeader resolved = (i == 0)
+                ForwardAsCopyAttribution.ResolvedHeader resolved = (i == attrIdx)
                         ? ForwardAsCopyAttribution.buildAttribution(account, msgObj, owner, forwardFromMyName, attrConfig)
                         : null;
                 CopyAttributionFormatter.FormattedHeader header = resolved != null ? resolved.header : null;
@@ -343,14 +395,21 @@ final class ForwardAsCopySender {
             long groupId = new Random().nextLong() & Long.MAX_VALUE;
             if (groupId == 0L) groupId = Math.max(1L, System.nanoTime() & Long.MAX_VALUE);
             for (int i = 0; i < builtParams.size(); i++) {
-                Object params = builtParams.get(i);
                 boolean isFinal = (i == builtParams.size() - 1);
-                if (!applyAlbumGrouping(groupingBinding, params, groupId, isFinal)) {
+                if (!applyAlbumGrouping(groupingBinding, builtParams.get(i), groupId, isFinal)) {
                     return false;
                 }
-                if (!invokeSendMessageParams(smh, params, monoForumPeer)) {
+            }
+            boolean anySent = false;
+            for (int i = 0; i < builtParams.size(); i++) {
+                if (!invokeSendMessageParams(smh, builtParams.get(i), monoForumPeer)) {
+                    if (anySent) {
+                        Logger.w("ForwardAsCopy: partial server-ref album failure at index " + i);
+                        return true;
+                    }
                     return false;
                 }
+                anySent = true;
             }
             return true;
         } catch (Throwable t) {
@@ -687,9 +746,8 @@ final class ForwardAsCopySender {
                     return ForwardAsCopyHelper.RESULT_MISSING_MEDIA;
                 }
                 boolean isVideo = ForwardAsCopyMediaResolver.isVideoDocument(document);
-                boolean isGif = ForwardAsCopyMediaResolver.isAnimatedGifDocument(document);
-                if (isVideo || isGif) {
-                    if (sendSingleFileAsMedia(account, f, isVideo, false, peer, replyToTopMsg, monoForumPeer,
+                if (isVideo) {
+                    if (sendSingleFileAsMedia(account, f, true, false, peer, replyToTopMsg, monoForumPeer,
                             composed.text, entities, notify, scheduleDate, scheduleRepeat)) {
                         return ForwardAsCopyHelper.RESULT_OK;
                     }
@@ -774,8 +832,12 @@ final class ForwardAsCopySender {
             Class<?> smiClass = ClassLoad.getClass(ClassNames.SENDING_MEDIA_INFO, Utils.classLoader, false);
             if (smiClass == null) return false;
 
+            int attrIdx = chooseAlbumAttributionForBucket(bucket, hideCaption);
+            boolean hasAnyVisual = false;
+            boolean hasAnyNonVideoDoc = false;
             ArrayList<Object> mediaList = new ArrayList<>();
-            for (Object msgObj : bucket) {
+            for (int i = 0; i < bucket.size(); i++) {
+                Object msgObj = bucket.get(i);
                 Object owner = ForwardAsCopyHelper.getOwner(msgObj);
                 if (owner == null) continue;
                 Object media = MappedReflect.getObject(owner, "TLRPC$Message", "media");
@@ -788,15 +850,18 @@ final class ForwardAsCopySender {
                 if (!ForwardAsCopyMediaResolver.isEmptyPhoto(photo)) {
                     f = ForwardAsCopyMediaResolver.resolvePhotoFile(account, owner, photo, allowFallbackPhotoSize);
                     if (!ForwardAsCopyMediaResolver.isCompletePhotoFile(f, 0L)) return false;
+                    hasAnyVisual = true;
                 } else if (!ForwardAsCopyMediaResolver.isEmptyDocument(doc)) {
                     f = ForwardAsCopyMediaResolver.resolveDocumentFile(account, owner, doc);
                     long expectedSize = MappedReflect.getLong(doc, "TLRPC$Document", "size", 0L);
                     if (!ForwardAsCopyMediaResolver.isCompleteDocumentFile(f, expectedSize)) return false;
                     isVideo = ForwardAsCopyMediaResolver.isVideoDocument(doc);
+                    if (isVideo) hasAnyVisual = true;
+                    else hasAnyNonVideoDoc = true;
                 }
                 if (f == null || !f.exists()) return false;
 
-                ForwardAsCopyAttribution.ResolvedHeader resolved = mediaList.isEmpty()
+                ForwardAsCopyAttribution.ResolvedHeader resolved = (i == attrIdx)
                         ? ForwardAsCopyAttribution.buildAttribution(account, msgObj, owner, forwardFromMyName, attrConfig)
                         : null;
                 CopyAttributionFormatter.FormattedHeader header = resolved != null ? resolved.header : null;
@@ -811,7 +876,8 @@ final class ForwardAsCopySender {
             }
 
             if (mediaList.isEmpty()) return false;
-            return invokePrepareSendingMedia(account, mediaList, peer, replyToTopMsg, monoForumPeer, false, true, notify, scheduleDate, scheduleRepeat);
+            boolean forceDocument = !hasAnyVisual && hasAnyNonVideoDoc;
+            return invokePrepareSendingMedia(account, mediaList, peer, replyToTopMsg, monoForumPeer, forceDocument, true, notify, scheduleDate, scheduleRepeat);
         } catch (Throwable t) {
             Logger.e(t);
             return false;
@@ -869,8 +935,10 @@ final class ForwardAsCopySender {
                 else args[i] = Boolean.FALSE;
                 boolIdx++;
             } else if (t == int.class) {
-                args[i] = (intIdx == 0) ? scheduleDate : scheduleRepeat;
+                args[i] = (intIdx == 0) ? scheduleDate : (intIdx == 1 ? scheduleRepeat : 0);
                 intIdx++;
+            } else if (t == long.class) {
+                args[i] = 0L;
             } else if (t == ArrayList.class) {
                 args[i] = entities;
             } else if (webPage != null && t.isInstance(webPage)) {
@@ -903,13 +971,18 @@ final class ForwardAsCopySender {
         Object[] args = new Object[pt.length];
         args[0] = media;
         args[1] = peer;
+        int boolIdx = 0;
         int intIdx = 0;
         int msgObjIdx = 0;
         for (int i = 2; i < pt.length; i++) {
-            if (pt[i] == boolean.class) args[i] = notify;
-            else if (pt[i] == int.class) {
+            if (pt[i] == boolean.class) {
+                args[i] = (boolIdx == 0) ? notify : Boolean.FALSE;
+                boolIdx++;
+            } else if (pt[i] == int.class) {
                 args[i] = (intIdx == 0) ? scheduleDate : 0;
                 intIdx++;
+            } else if (pt[i] == long.class) {
+                args[i] = 0L;
             } else if (isMessageObjectParam(pt[i], replyToTopMsg)) {
                 if (shouldAssignTopicReply(msgObjIdx)) args[i] = replyToTopMsg;
                 msgObjIdx++;
@@ -952,13 +1025,18 @@ final class ForwardAsCopySender {
             Object[] args = new Object[pt.length];
             args[0] = contactUser;
             args[1] = peer;
+            int boolIdx = 0;
             int intIdx = 0;
             int msgObjIdx = 0;
             for (int i = 2; i < pt.length; i++) {
-                if (pt[i] == boolean.class) args[i] = notify;
-                else if (pt[i] == int.class) {
-                    args[i] = (intIdx == 0) ? scheduleDate : scheduleRepeat;
+                if (pt[i] == boolean.class) {
+                    args[i] = (boolIdx == 0) ? notify : Boolean.FALSE;
+                    boolIdx++;
+                } else if (pt[i] == int.class) {
+                    args[i] = (intIdx == 0) ? scheduleDate : (intIdx == 1 ? scheduleRepeat : 0);
                     intIdx++;
+                } else if (pt[i] == long.class) {
+                    args[i] = 0L;
                 } else if (isMessageObjectParam(pt[i], replyToTopMsg)) {
                     if (shouldAssignTopicReply(msgObjIdx)) args[i] = replyToTopMsg;
                     msgObjIdx++;
@@ -996,38 +1074,9 @@ final class ForwardAsCopySender {
         }
         if (best == null) return null;
 
-        Class<?>[] pt = best.getParameterTypes();
-        Object[] args = new Object[pt.length];
         String localPath = (localFile != null && localFile.exists()) ? localFile.getAbsolutePath() : null;
-        int strIdx = 0;
-        int boolIdx = 0;
-        int intIdx = 0;
-        int msgObjIdx = 0;
-        for (int i = 0; i < pt.length; i++) {
-            Class<?> t = pt[i];
-            if (t == String.class) {
-                if (strIdx == 1) args[i] = caption;
-                else if (strIdx == 2) args[i] = localPath;
-                strIdx++;
-            } else if (t.isInstance(photo) && args[i] == null && i > 1 && i < 10) {
-                args[i] = photo;
-            } else if (t == long.class) {
-                args[i] = peer;
-            } else if (t == boolean.class) {
-                args[i] = (boolIdx == 1) ? notify : Boolean.FALSE;
-                boolIdx++;
-            } else if (t == int.class) {
-                args[i] = (intIdx == 0) ? scheduleDate : (intIdx == 1 ? scheduleRepeat : 0);
-                intIdx++;
-            } else if (t == ArrayList.class) {
-                args[i] = entities;
-            } else if (t == Object.class) {
-                args[i] = parentObj;
-            } else if (isMessageObjectParam(t, replyToTopMsg)) {
-                if (shouldAssignTopicReply(msgObjIdx)) args[i] = replyToTopMsg;
-                msgObjIdx++;
-            }
-        }
+        Object[] args = buildExistingPhotoArgs(best.getParameterTypes(), photo, peer, replyToTopMsg,
+                caption, localPath, entities, parentObj, notify, scheduleDate, scheduleRepeat);
         try {
             best.setAccessible(true);
             return best.invoke(null, args);
@@ -1035,6 +1084,53 @@ final class ForwardAsCopySender {
             Logger.e(t);
             return null;
         }
+    }
+
+    static Object[] buildExistingPhotoArgs(
+            Class<?>[] pt, Object photo, long peer, Object replyToTopMsg,
+            String caption, String localPath, ArrayList<Object> entities,
+            Object parentObj, boolean notify, int scheduleDate, int scheduleRepeat) {
+        Object[] args = new Object[pt.length];
+        int totalBools = 0;
+        for (Class<?> t : pt) {
+            if (t == boolean.class) totalBools++;
+        }
+        int notifyBoolIdx = (totalBools > 4) ? (totalBools - 3) : 1;
+
+        int strIdx = 0;
+        int boolIdx = 0;
+        int intIdx = 0;
+        int longIdx = 0;
+        int listIdx = 0;
+        int msgObjIdx = 0;
+        for (int i = 0; i < pt.length; i++) {
+            Class<?> t = pt[i];
+            if (t == String.class) {
+                if (strIdx == 1) args[i] = caption;
+                else if (strIdx == 2) args[i] = localPath;
+                strIdx++;
+            } else if (photo != null && t != Object.class && t.isInstance(photo) && args[i] == null && i > 1 && i < 10) {
+                args[i] = photo;
+            } else if (t == long.class) {
+                args[i] = (longIdx == 0) ? peer : 0L;
+                longIdx++;
+            } else if (t == boolean.class) {
+                args[i] = (boolIdx == notifyBoolIdx) ? notify : Boolean.FALSE;
+                boolIdx++;
+            } else if (t == int.class) {
+                args[i] = (intIdx == 0) ? scheduleDate : (intIdx == 1 ? scheduleRepeat : 0);
+                intIdx++;
+            } else if (t == ArrayList.class) {
+                args[i] = (listIdx == 0) ? entities : null;
+                listIdx++;
+            } else if (t == Object.class) {
+                args[i] = parentObj;
+            } else if (isMessageObjectParam(t, replyToTopMsg)) {
+                if (shouldAssignTopicReply(msgObjIdx)) args[i] = replyToTopMsg;
+                msgObjIdx++;
+            }
+        }
+        return args;
     }
 
     private static boolean sendExistingPhotoParams(
@@ -1059,23 +1155,41 @@ final class ForwardAsCopySender {
                 pt.length >= 15 && pt[0].isInstance(document));
         if (best == null) return null;
 
-        Class<?>[] pt = best.getParameterTypes();
         String localPath = (localFile != null && localFile.exists()) ? localFile.getAbsolutePath() : null;
+        Object[] args = buildExistingDocumentArgs(best.getParameterTypes(), document, peer, replyToTopMsg,
+                caption, localPath, entities, parentObj, notify, scheduleDate, scheduleRepeat);
+        try {
+            best.setAccessible(true);
+            return best.invoke(null, args);
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    static Object[] buildExistingDocumentArgs(
+            Class<?>[] pt, Object document, long peer, Object replyToTopMsg,
+            String caption, String localPath, ArrayList<Object> entities,
+            Object parentObj, boolean notify, int scheduleDate, int scheduleRepeat) {
         Object[] args = new Object[pt.length];
         args[0] = document;
         int strIdx = 0;
         int intIdx = 0;
         int boolIdx = 0;
+        int longIdx = 0;
+        int listIdx = 0;
         int msgObjIdx = 0;
         for (int i = 1; i < pt.length; i++) {
             Class<?> t = pt[i];
             if (t == long.class) {
-                args[i] = peer;
+                args[i] = (longIdx == 0) ? peer : 0L;
+                longIdx++;
             } else if (t == String.class) {
-                args[i] = (strIdx == 0) ? localPath : caption;
+                if (strIdx == 0) args[i] = localPath;
+                else if (strIdx == 1) args[i] = caption;
                 strIdx++;
             } else if (t == ArrayList.class) {
-                args[i] = entities;
+                args[i] = (listIdx == 0) ? entities : null;
+                listIdx++;
             } else if (t == boolean.class) {
                 args[i] = (boolIdx == 0) ? notify : Boolean.FALSE;
                 boolIdx++;
@@ -1089,12 +1203,7 @@ final class ForwardAsCopySender {
                 msgObjIdx++;
             }
         }
-        try {
-            best.setAccessible(true);
-            return best.invoke(null, args);
-        } catch (Throwable ignored) {
-            return null;
-        }
+        return args;
     }
 
     private static boolean sendExistingDocumentParams(
@@ -1122,10 +1231,13 @@ final class ForwardAsCopySender {
         args[0] = document;
         int intIdx = 0;
         int boolIdx = 0;
+        int longIdx = 0;
         int msgObjIdx = 0;
         for (int i = 1; i < pt.length; i++) {
-            if (pt[i] == long.class) args[i] = peer;
-            else if (pt[i] == boolean.class) {
+            if (pt[i] == long.class) {
+                args[i] = (longIdx == 0) ? peer : 0L;
+                longIdx++;
+            } else if (pt[i] == boolean.class) {
                 args[i] = (boolIdx == 0) ? notify : Boolean.FALSE;
                 boolIdx++;
             } else if (pt[i] == int.class) {
@@ -1337,6 +1449,8 @@ final class ForwardAsCopySender {
                 boolIdx++;
             } else if (t == int.class) {
                 args[i] = 0;
+            } else if (t == long.class) {
+                args[i] = 0L;
             } else if (isMessageObjectParam(t, replyToTopMsg)) {
                 if (shouldAssignTopicReply(msgObjIdx)) args[i] = replyToTopMsg;
                 msgObjIdx++;
@@ -1460,7 +1574,9 @@ final class ForwardAsCopySender {
         MappedReflect.setObject(smi, "SendingMediaInfo", "originalPath", absPath);
         MappedReflect.setBoolean(smi, "SendingMediaInfo", "isVideo", isVideo);
         if (isVideo) {
-            File thumb = ensureVideoThumbnail(file);
+            File thumb = MainThread.isMainThread()
+                    ? getCachedVideoThumbnail(file)
+                    : ensureVideoThumbnail(file);
             if (thumb != null) {
                 MappedReflect.setObject(smi, "SendingMediaInfo", "thumbPath", thumb.getAbsolutePath());
             }
@@ -1474,11 +1590,7 @@ final class ForwardAsCopySender {
         return smi;
     }
 
-    /**
-     * Generates or reuses a cached JPEG thumbnail for restricted video forwarding so
-     * {@code SendMessagesHelper.prepareSendingMedia} keeps a playable video entry instead of falling back to a file.
-     */
-    static File ensureVideoThumbnail(File videoFile) {
+    static File getCachedVideoThumbnail(File videoFile) {
         if (videoFile == null || !videoFile.isFile()) return null;
         Context appCtx = HostApplicationContext.getApplicationContext();
         File dir = appCtx != null && appCtx.getCacheDir() != null
@@ -1487,9 +1599,75 @@ final class ForwardAsCopySender {
         if (dir == null) return null;
         String key = Integer.toHexString(videoFile.getAbsolutePath().hashCode()) + "_" + videoFile.lastModified();
         File outFile = new File(dir, "tv_vid_thumb_" + key + ".jpg");
-        if (outFile.isFile() && outFile.length() > 0L) {
-            return outFile;
+        return (outFile.isFile() && outFile.length() > 0L) ? outFile : null;
+    }
+
+    static boolean hasUncachedVideoThumbnail(
+            List<Object> bucket, int account, boolean allowServerMediaRef, boolean allowFallbackPhotoSize) {
+        if (bucket == null || bucket.isEmpty()) return false;
+        if (allowServerMediaRef && bucket.size() == 1 && canUseServerMediaRef(bucket.get(0))) return false;
+        if (allowServerMediaRef && bucket.size() > 1 && canUseServerRefAlbum(bucket)) return false;
+        for (Object msgObj : bucket) {
+            File vid = resolveLocalVideoFileForThumb(msgObj, account, allowFallbackPhotoSize);
+            if (vid != null && getCachedVideoThumbnail(vid) == null) {
+                return true;
+            }
         }
+        return false;
+    }
+
+    static void prewarmVideoThumbnailsForBucket(
+            List<Object> bucket, int account, boolean allowServerMediaRef, boolean allowFallbackPhotoSize) {
+        if (bucket == null || bucket.isEmpty()) return;
+        for (Object msgObj : bucket) {
+            File vid = resolveLocalVideoFileForThumb(msgObj, account, allowFallbackPhotoSize);
+            if (vid != null && getCachedVideoThumbnail(vid) == null) {
+                ensureVideoThumbnail(vid);
+            }
+        }
+    }
+
+    static void prewarmAndPost(Runnable task) {
+        THUMB_EXEC.execute(() -> {
+            try {
+                task.run();
+            } catch (Throwable t) {
+                Logger.e(t);
+            }
+        });
+    }
+
+    private static File resolveLocalVideoFileForThumb(Object msgObj, int account, boolean allowFallbackPhotoSize) {
+        Object owner = ForwardAsCopyHelper.getOwner(msgObj);
+        if (owner == null) return null;
+        Object media = MappedReflect.getObject(owner, "TLRPC$Message", "media");
+        if (media == null) return null;
+        Object photo = MappedReflect.getObject(media, "TLRPC$MessageMedia", "photo");
+        if (!ForwardAsCopyMediaResolver.isEmptyPhoto(photo)) return null;
+        Object doc = MappedReflect.getObject(media, "TLRPC$MessageMedia", "document");
+        if (ForwardAsCopyMediaResolver.isEmptyDocument(doc) || !ForwardAsCopyMediaResolver.isVideoDocument(doc)) {
+            return null;
+        }
+        File f = ForwardAsCopyMediaResolver.resolveDocumentFile(account, owner, doc);
+        long expectedSize = MappedReflect.getLong(doc, "TLRPC$Document", "size", 0L);
+        return ForwardAsCopyMediaResolver.isCompleteDocumentFile(f, expectedSize) ? f : null;
+    }
+
+    /**
+     * Generates or reuses a cached JPEG thumbnail for restricted video forwarding so
+     * {@code SendMessagesHelper.prepareSendingMedia} keeps a playable video entry instead of falling back to a file.
+     */
+    static File ensureVideoThumbnail(File videoFile) {
+        File cached = getCachedVideoThumbnail(videoFile);
+        if (cached != null) return cached;
+        if (videoFile == null || !videoFile.isFile()) return null;
+        Context appCtx = HostApplicationContext.getApplicationContext();
+        File dir = appCtx != null && appCtx.getCacheDir() != null
+                ? appCtx.getCacheDir()
+                : videoFile.getParentFile();
+        if (dir == null) return null;
+        String key = Integer.toHexString(videoFile.getAbsolutePath().hashCode()) + "_" + videoFile.lastModified();
+        File outFile = new File(dir, "tv_vid_thumb_" + key + ".jpg");
         MediaMetadataRetriever retriever = new MediaMetadataRetriever();
         Bitmap frame = null;
         Bitmap scaled = null;

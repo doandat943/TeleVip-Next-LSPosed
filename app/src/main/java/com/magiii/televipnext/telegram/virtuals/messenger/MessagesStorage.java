@@ -131,7 +131,7 @@ public class MessagesStorage {
     }
 
     public DispatchQueue getStorageQueue() {
-        if (messagesStorage == null) return Utilities.getStageQueue();
+        if (messagesStorage == null) return null;
         try {
             String mName = Obfuscate.getMethodName("MessagesStorage", "getStorageQueue");
             if (mName != null && ReflectHelper.findMethodExactIfExists(messagesStorage.getClass(), mName) != null) {
@@ -169,7 +169,7 @@ public class MessagesStorage {
                 }
             }
         } catch (Throwable ignored) {}
-        return Utilities.getStageQueue();
+        return null;
     }
 
     public static MessagesStorage getInstance(int num) {

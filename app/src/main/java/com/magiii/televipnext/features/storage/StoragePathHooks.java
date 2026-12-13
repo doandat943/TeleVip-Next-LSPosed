@@ -28,10 +28,15 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 import com.magiii.televipnext.core.utils.MainThread;
 import com.magiii.televipnext.core.utils.ModuleStorage;
@@ -53,6 +58,26 @@ import com.magiii.televipnext.core.utils.ModuleStorage;
 public final class StoragePathHooks {
 
     private static final int PATH_CACHE_SIZE = 128;
+    private static final int PENDING_HINT_CACHE_SIZE = 64;
+    private static final long PENDING_FILE_TTL_MS = 15_000L;
+    private static final long PENDING_UI_TTL_MS = 10_000L;
+    private static final String EXTRA_CR_GUARD = "televip_cr_guard";
+
+    private static final Set<String> DOWNLOADS_ALLOWED_COLUMNS = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
+            "display_name", "_display_name", "mime_type", "relative_path", "is_pending",
+            "date_added", "date_modified", "date_expires", "title", "_size",
+            "download_uri", "referer_uri", "owner_package_name", "volume_name"
+    )));
+
+    private static final class PendingSaveEntry {
+        final String chatName;
+        final long expiryMs;
+
+        PendingSaveEntry(String chatName, long expiryMs) {
+            this.chatName = chatName != null ? chatName : "";
+            this.expiryMs = expiryMs;
+        }
+    }
 
     private static final Object INIT_LOCK = new Object();
     private static volatile boolean initialized = false;
@@ -64,6 +89,15 @@ public final class StoragePathHooks {
                     return size() > PATH_CACHE_SIZE;
                 }
             });
+
+    private static final Map<String, PendingSaveEntry> PENDING_SAVE_CHAT_NAMES = Collections.synchronizedMap(
+            new LinkedHashMap<String, PendingSaveEntry>(PENDING_HINT_CACHE_SIZE, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(Map.Entry<String, PendingSaveEntry> eldest) {
+                    return size() > PENDING_HINT_CACHE_SIZE;
+                }
+            });
+    private static volatile PendingSaveEntry lastUiSaveHint = null;
 
     private static final ThreadLocal<Integer> IN_MEDIA_SAVE = new ThreadLocal<>();
     private static final ThreadLocal<String> SAVE_CHAT_NAME = new ThreadLocal<>();
@@ -332,13 +366,15 @@ public final class StoragePathHooks {
                 @Override
                 protected void beforeMethod(MethodHookParam param) {
                     pushSaveDepth();
+                    long did = 0L;
                     if (param.args != null && param.args.length >= 3 && param.args[2] instanceof List<?>) {
                         List<?> list = (List<?>) param.args[2];
                         if (!list.isEmpty() && list.get(0) != null) {
-                            long did = new MessageObject(list.get(0)).getDialogId();
-                            setSaveChatNameIfUnset(did);
+                            did = new MessageObject(list.get(0)).getDialogId();
                         }
                     }
+                    setSaveChatNameIfUnset(did);
+                    recordPendingSaveHint(null, SAVE_CHAT_NAME.get());
                 }
 
                 @Override
@@ -354,10 +390,12 @@ public final class StoragePathHooks {
                 @Override
                 protected void beforeMethod(MethodHookParam param) {
                     pushSaveDepth();
-                    if (param.args != null && param.args.length >= 1 && param.args[0] instanceof String) {
-                        Long did = PATH_DIALOG_CACHE.get((String) param.args[0]);
-                        setSaveChatNameIfUnset(did != null ? did : 0L);
-                    }
+                    String path = (param.args != null && param.args.length >= 1 && param.args[0] instanceof String)
+                            ? (String) param.args[0]
+                            : null;
+                    Long did = path != null ? PATH_DIALOG_CACHE.get(path) : null;
+                    setSaveChatNameIfUnset(did != null ? did : 0L);
+                    recordPendingSaveHint(path, SAVE_CHAT_NAME.get());
                 }
 
                 @Override
@@ -374,19 +412,27 @@ public final class StoragePathHooks {
                 protected void beforeMethod(MethodHookParam param) {
                     pushSaveDepth();
                     long did = 0L;
+                    String hintPath = null;
                     if (param.args != null) {
+                        Class<?> msgObjCls = ClassLoad.getClass(ClassNames.MESSAGE_OBJECT, Utils.classLoader, false);
                         for (Object arg : param.args) {
                             if (arg instanceof File) {
-                                Long cached = PATH_DIALOG_CACHE.get(((File) arg).getAbsolutePath());
+                                String abs = ((File) arg).getAbsolutePath();
+                                if (hintPath == null) hintPath = abs;
+                                Long cached = PATH_DIALOG_CACHE.get(abs);
                                 if (cached != null) did = cached;
-                            } else if (arg != null && ClassLoad.getClass(ClassNames.MESSAGE_OBJECT, Utils.classLoader, false) != null
-                                    && ClassLoad.getClass(ClassNames.MESSAGE_OBJECT, Utils.classLoader, false).isInstance(arg)) {
+                            } else if (arg instanceof String && hintPath == null) {
+                                hintPath = (String) arg;
+                                Long cached = PATH_DIALOG_CACHE.get(hintPath);
+                                if (cached != null) did = cached;
+                            } else if (arg != null && msgObjCls != null && msgObjCls.isInstance(arg)) {
                                 did = new MessageObject(arg).getDialogId();
                                 break;
                             }
                         }
                     }
                     setSaveChatNameIfUnset(did);
+                    recordPendingSaveHint(hintPath, SAVE_CHAT_NAME.get());
                 }
 
                 @Override
@@ -401,7 +447,7 @@ public final class StoragePathHooks {
         BaseMethodHook insertHook = new BaseMethodHook() {
             @Override
             protected void beforeMethod(MethodHookParam param) {
-                if (getSaveDepth() <= 0 || Boolean.TRUE.equals(IN_CR_INSERT.get())) return;
+                if (Boolean.TRUE.equals(IN_CR_INSERT.get())) return;
                 StoragePathConfig.State cfg = StoragePathConfig.load();
                 if (!cfg.enabled || !cfg.smartSaveEnabled) return;
                 if (param.args == null || param.args.length < 2
@@ -414,9 +460,21 @@ public final class StoragePathHooks {
                 String uriStr = uri.toString();
                 if (!uriStr.startsWith("content://media/")) return;
 
+                boolean inDepth = getSaveDepth() > 0;
+                String crossThreadChat = null;
+                if (!inDepth) {
+                    String dispName = cv.getAsString(MediaStore.MediaColumns.DISPLAY_NAME);
+                    String dataCol = cv.getAsString(MediaStore.MediaColumns.DATA);
+                    crossThreadChat = consumePendingSaveHint(dispName, dataCol);
+                    if (crossThreadChat == null) {
+                        return;
+                    }
+                }
+
                 IN_CR_INSERT.set(Boolean.TRUE);
+                param.setObjectExtra(EXTRA_CR_GUARD, Boolean.TRUE);
                 try {
-                    String chatName = SAVE_CHAT_NAME.get();
+                    String chatName = inDepth ? SAVE_CHAT_NAME.get() : crossThreadChat;
                     if ((chatName == null || chatName.isEmpty()) && cfg.organizeByChat) {
                         int acc = UserConfig.getSelectedAccount();
                         long activeDid = GhostChatMenu.getActiveDialogId(acc);
@@ -432,14 +490,12 @@ public final class StoragePathHooks {
 
                     ContentValues patched = new ContentValues(cv);
                     if (cfg.saveAllToDownloads && !uriStr.contains("/downloads")) {
-                        // Redirect safely to MediaStore.Downloads & strip image/video/audio-only columns
                         param.args[0] = MediaStore.Downloads.EXTERNAL_CONTENT_URI;
-                        patched.remove("datetaken");
-                        patched.remove("orientation");
-                        patched.remove("mini_thumb_magic");
-                        patched.remove("is_music");
-                        patched.remove("artist");
-                        patched.remove("album");
+                        for (String col : new ArrayList<>(patched.keySet())) {
+                            if (!isDownloadsAllowedColumn(col)) {
+                                patched.remove(col);
+                            }
+                        }
                     }
                     patched.put(MediaStore.MediaColumns.RELATIVE_PATH, newRel);
                     param.args[1] = patched;
@@ -450,7 +506,9 @@ public final class StoragePathHooks {
 
             @Override
             protected void afterMethod(MethodHookParam param) {
-                IN_CR_INSERT.remove();
+                if (Boolean.TRUE.equals(param.getObjectExtra(EXTRA_CR_GUARD))) {
+                    IN_CR_INSERT.remove();
+                }
             }
         };
 
@@ -505,6 +563,82 @@ public final class StoragePathHooks {
         } catch (Throwable ignored) {
             return 0L;
         }
+    }
+
+    private static long monotonicMs() {
+        return System.nanoTime() / 1_000_000L;
+    }
+
+    static void recordPendingSaveHint(String filePathOrName, String chatName) {
+        recordPendingSaveHint(filePathOrName, chatName, monotonicMs());
+    }
+
+    static void recordPendingSaveHint(String filePathOrName, String chatName, long nowMs) {
+        String cleanChat = chatName != null ? chatName.trim() : "";
+        PendingSaveEntry fileEntry = new PendingSaveEntry(cleanChat, nowMs + PENDING_FILE_TTL_MS);
+        lastUiSaveHint = new PendingSaveEntry(cleanChat, nowMs + PENDING_UI_TTL_MS);
+        if (filePathOrName == null || filePathOrName.trim().isEmpty()) {
+            return;
+        }
+        String trimmed = filePathOrName.trim();
+        PENDING_SAVE_CHAT_NAMES.put(trimmed, fileEntry);
+        String base = extractBasenameLower(trimmed);
+        if (!base.isEmpty()) {
+            PENDING_SAVE_CHAT_NAMES.put("name:" + base, fileEntry);
+        }
+    }
+
+    static String consumePendingSaveHint(String displayName, String dataPath) {
+        return consumePendingSaveHint(displayName, dataPath, monotonicMs());
+    }
+
+    static String consumePendingSaveHint(String displayName, String dataPath, long nowMs) {
+        if (dataPath != null && !dataPath.trim().isEmpty()) {
+            PendingSaveEntry byPath = PENDING_SAVE_CHAT_NAMES.remove(dataPath.trim());
+            if (byPath != null && byPath.expiryMs >= nowMs) {
+                return byPath.chatName;
+            }
+            String base = extractBasenameLower(dataPath);
+            if (!base.isEmpty()) {
+                PendingSaveEntry byDataBase = PENDING_SAVE_CHAT_NAMES.remove("name:" + base);
+                if (byDataBase != null && byDataBase.expiryMs >= nowMs) {
+                    return byDataBase.chatName;
+                }
+            }
+        }
+        if (displayName != null && !displayName.trim().isEmpty()) {
+            String base = extractBasenameLower(displayName);
+            if (!base.isEmpty()) {
+                PendingSaveEntry byName = PENDING_SAVE_CHAT_NAMES.remove("name:" + base);
+                if (byName != null && byName.expiryMs >= nowMs) {
+                    return byName.chatName;
+                }
+            }
+        }
+        PendingSaveEntry uiHint = lastUiSaveHint;
+        if (uiHint != null && uiHint.expiryMs >= nowMs) {
+            return uiHint.chatName;
+        }
+        return null;
+    }
+
+    static void clearPendingSaveHintsForTest() {
+        PENDING_SAVE_CHAT_NAMES.clear();
+        lastUiSaveHint = null;
+    }
+
+    static boolean isDownloadsAllowedColumn(String key) {
+        return key != null && DOWNLOADS_ALLOWED_COLUMNS.contains(key);
+    }
+
+    private static String extractBasenameLower(String pathOrName) {
+        if (pathOrName == null) return "";
+        String s = pathOrName.trim();
+        int slash = Math.max(s.lastIndexOf('/'), s.lastIndexOf('\\'));
+        if (slash >= 0 && slash + 1 < s.length()) {
+            s = s.substring(slash + 1);
+        }
+        return s.toLowerCase(Locale.ROOT);
     }
 
     private static void setSaveChatNameIfUnset(long dialogId) {

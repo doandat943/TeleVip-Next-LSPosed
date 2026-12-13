@@ -178,7 +178,7 @@ public class NotificationCenter {
         if (notifId < 0) return;
 
         MainThread.post(() -> {
-            ShowDeletedMessages.allowLocalDeleteIds(msgIds, 3000L);
+            ShowDeletedMessages.allowLocalDeleteIds(account, channelId, msgIds, 3000L);
             postNotificationOnCurrentThread(account, notifId,
                     new Object[]{msgIds, channelId, Boolean.FALSE, Boolean.FALSE, Boolean.FALSE, 0});
         });

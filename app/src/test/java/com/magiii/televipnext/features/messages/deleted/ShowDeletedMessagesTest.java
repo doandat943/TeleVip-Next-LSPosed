@@ -2,10 +2,12 @@ package com.magiii.televipnext.features.messages.deleted;
 
 import com.magiii.televipnext.telegram.obfuscate.ObfuscationManager;
 import com.magiii.televipnext.telegram.obfuscate.struct.ClientObfuscationData;
+import com.magiii.televipnext.features.messages.edits.SaveEditsHistory;
 import com.magiii.televipnext.features.vault.VaultBackupCodec;
 import com.magiii.televipnext.features.vault.VaultDatabase;
 import com.magiii.televipnext.features.vault.VaultMediaStore;
 import com.magiii.televipnext.features.vault.VaultModels;
+import com.magiii.televipnext.telegram.virtuals.androidx.LongSparseArray;
 import com.magiii.televipnext.telegram.virtuals.messenger.MessagesStorage;
 import com.magiii.televipnext.telegram.virtuals.messenger.NotificationCenter;
 import com.magiii.televipnext.telegram.virtuals.tgnet.NativeByteBuffer;
@@ -605,5 +607,69 @@ public class ShowDeletedMessagesTest {
         assertEquals(0L, ShowDeletedMessages.classifyStorageDialogId(null, 0L));
         assertEquals(-100123L, ShowDeletedMessages.classifyStorageDialogId(null, -100123L));
         assertEquals(-12345L, ShowDeletedMessages.classifyStorageDialogId(null, 12345L));
+    }
+
+    @SuppressWarnings("unused")
+    private static final class FakeLongSparseArray {
+        private final long[] keys;
+        private final Object[] values;
+
+        FakeLongSparseArray(long[] keys, Object[] values) {
+            this.keys = keys;
+            this.values = values;
+        }
+
+        public int size() {
+            return keys.length;
+        }
+
+        public long keyAt(int idx) {
+            return keys[idx];
+        }
+
+        public Object valueAt(int idx) {
+            return values[idx];
+        }
+    }
+
+    @Test
+    public void scopedLocalDeleteAllowsIsolateAccountsAndScopesAndGuardEdits() {
+        ShowDeletedMessages.clearLocalDeleteAllowsForTests();
+        try {
+            ShowDeletedMessages.allowLocalDeleteIds(0, 1001L, Arrays.asList(10, 11), 5_000L);
+            assertTrue(ShowDeletedMessages.areAllIdsAllowed(0, 1001L, Arrays.asList(10, 11)));
+            // Negative dialog/channel id normalizes to same scope within account 0
+            assertTrue(ShowDeletedMessages.areAllIdsAllowed(0, -1001L, Collections.singletonList(10)));
+            // Different account or different channel MUST NOT be allowed
+            assertFalse(ShowDeletedMessages.areAllIdsAllowed(1, 1001L, Arrays.asList(10, 11)));
+            assertFalse(ShowDeletedMessages.areAllIdsAllowed(0, 2002L, Arrays.asList(10, 11)));
+            assertFalse(ShowDeletedMessages.areAllIdsAllowed(0, 0L, Collections.singletonList(10)));
+
+            ShowDeletedMessages.allowLocalDialogWipe(0, 555L, 5_000L);
+            assertTrue(ShowDeletedMessages.isDialogWipeAllowed(0, 555L));
+            assertFalse(ShowDeletedMessages.isDialogWipeAllowed(1, 555L));
+            assertFalse(ShowDeletedMessages.isDialogWipeAllowed(0, 556L));
+
+            FakeLongSparseArray allowedNotif = new FakeLongSparseArray(
+                    new long[]{555L, -1001L},
+                    new Object[]{new ArrayList<>(Collections.singletonList(99)), new ArrayList<>(Arrays.asList(10, 11))});
+            assertTrue(ShowDeletedMessages.isNotificationDeleteAllowed(0, new LongSparseArray(allowedNotif)));
+            assertFalse(ShowDeletedMessages.isNotificationDeleteAllowed(1, new LongSparseArray(allowedNotif)));
+
+            FakeLongSparseArray mixedNotif = new FakeLongSparseArray(
+                    new long[]{-1001L, -2002L},
+                    new Object[]{new ArrayList<>(Collections.singletonList(10)), new ArrayList<>(Collections.singletonList(10))});
+            assertFalse(ShowDeletedMessages.isNotificationDeleteAllowed(0, new LongSparseArray(mixedNotif)));
+        } finally {
+            ShowDeletedMessages.clearLocalDeleteAllowsForTests();
+        }
+
+        // SaveEditsHistory null-text guard vs caption-removal allowance
+        assertFalse(SaveEditsHistory.shouldRecordEdit("before", null));
+        assertFalse(SaveEditsHistory.shouldRecordEdit("before", "before"));
+        assertFalse(SaveEditsHistory.shouldRecordEdit("", "after"));
+        assertFalse(SaveEditsHistory.shouldRecordEdit(null, "after"));
+        assertTrue(SaveEditsHistory.shouldRecordEdit("before", ""));
+        assertTrue(SaveEditsHistory.shouldRecordEdit("before", "after"));
     }
 }

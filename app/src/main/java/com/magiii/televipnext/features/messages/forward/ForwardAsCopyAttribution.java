@@ -13,7 +13,6 @@ import com.magiii.televipnext.telegram.virtuals.messenger.MessagesController;
 import com.magiii.televipnext.telegram.virtuals.messenger.UserConfig;
 import com.magiii.televipnext.xposed.ReflectHelper;
 
-import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
@@ -430,12 +429,11 @@ final class ForwardAsCopyAttribution {
                 int clampedLen = Math.min(origLen, bodyLimit - origOff);
                 if (clampedLen <= 0) continue;
 
-                Constructor<?> ctor = ent.getClass().getDeclaredConstructor();
-                ctor.setAccessible(true);
-                Object copy = ctor.newInstance();
+                Object copy = ReflectHelper.allocateInstance(ent.getClass());
+                if (copy == null) continue;
                 for (Class<?> c = ent.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
                     for (Field f : c.getDeclaredFields()) {
-                        if (Modifier.isStatic(f.getModifiers()) || Modifier.isFinal(f.getModifiers())) continue;
+                        if (Modifier.isStatic(f.getModifiers())) continue;
                         f.setAccessible(true);
                         f.set(copy, f.get(ent));
                     }

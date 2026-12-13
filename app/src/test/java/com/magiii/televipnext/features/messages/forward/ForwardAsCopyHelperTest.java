@@ -12,6 +12,7 @@ import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.List;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -709,5 +710,141 @@ public class ForwardAsCopyHelperTest {
         assertNotNull(allocated);
         assertTrue(allocated instanceof NoDefaultCtor);
         assertNull(ForwardAsCopySender.newNoArgInstance(null));
+    }
+
+    @SuppressWarnings("unused")
+    private static final class FakeBucketMessage {
+        int id;
+        long grouped_id;
+        Object media;
+
+        FakeBucketMessage(int id, long groupedId) {
+            this.id = id;
+            this.grouped_id = groupedId;
+        }
+    }
+
+    @SuppressWarnings("unused")
+    private static final class FakeBucketMessageObject {
+        Object messageOwner;
+
+        FakeBucketMessageObject(Object owner) {
+            this.messageOwner = owner;
+        }
+    }
+
+    @SuppressWarnings("unused")
+    private static final class FakeServerPhoto {
+        long id;
+        long access_hash;
+    }
+
+    @SuppressWarnings("unused")
+    private static final class FakeServerDocument {
+        long id;
+        long access_hash;
+    }
+
+    @SuppressWarnings("unused")
+    private static final class FakeServerMedia {
+        FakeServerPhoto photo;
+        FakeServerDocument document;
+    }
+
+    @SuppressWarnings("unused")
+    private static final class FakeEntityWithFinalDisc {
+        private final int r8Disc;
+        int offset;
+        int length;
+
+        private FakeEntityWithFinalDisc(int r8Disc, int offset, int length) {
+            this.r8Disc = r8Disc;
+            this.offset = offset;
+            this.length = length;
+        }
+    }
+
+    @Test
+    public void albumSortingAttributionArgsBuildingAndEntityCloningWorkEndToEnd() {
+        // 1. Multi-item album bucket sorting by message id ascending
+        FakeBucketMessageObject m3 = new FakeBucketMessageObject(new FakeBucketMessage(30, 777L));
+        FakeBucketMessageObject m1 = new FakeBucketMessageObject(new FakeBucketMessage(10, 777L));
+        FakeBucketMessageObject m2 = new FakeBucketMessageObject(new FakeBucketMessage(20, 777L));
+        FakeBucketMessageObject solo = new FakeBucketMessageObject(new FakeBucketMessage(15, 0L));
+
+        List<List<Object>> buckets = ForwardAsCopyHelper.buildAlbumBuckets(Arrays.asList(m3, solo, m1, m2));
+        assertEquals(2, buckets.size());
+        assertEquals(3, buckets.get(0).size());
+        assertSame(m1, buckets.get(0).get(0));
+        assertSame(m2, buckets.get(0).get(1));
+        assertSame(m3, buckets.get(0).get(2));
+        assertEquals(1, buckets.get(1).size());
+        assertSame(solo, buckets.get(1).get(0));
+
+        // 2. Single-captioned album attribution index
+        assertEquals(1, ForwardAsCopySender.chooseAlbumAttributionIndex(Arrays.asList("", "Caption on 2", ""), false));
+        assertEquals(0, ForwardAsCopySender.chooseAlbumAttributionIndex(Arrays.asList("First", "Second"), false));
+        assertEquals(0, ForwardAsCopySender.chooseAlbumAttributionIndex(Arrays.asList("", "Caption on 2"), true));
+
+        // 3. Server-ref item gating (photo / doc id+access_hash vs empty)
+        FakeServerMedia validPhotoMedia = new FakeServerMedia();
+        validPhotoMedia.photo = new FakeServerPhoto();
+        validPhotoMedia.photo.id = 123L;
+        validPhotoMedia.photo.access_hash = 456L;
+        FakeBucketMessage photoMsg = new FakeBucketMessage(1, 0L);
+        photoMsg.media = validPhotoMedia;
+        assertTrue(ForwardAsCopySender.canUseServerAlbumItemRef(new FakeBucketMessageObject(photoMsg)));
+
+        validPhotoMedia.photo.id = 0L;
+        assertFalse(ForwardAsCopySender.canUseServerAlbumItemRef(new FakeBucketMessageObject(photoMsg)));
+
+        // 4. Existing photo/doc SendMessageParams arg builders
+        Class<?>[] photoPt = new Class<?>[]{
+                String.class, String.class, FakeServerPhoto.class, long.class, Object.class, String.class,
+                ArrayList.class, boolean.class, boolean.class, boolean.class, boolean.class,
+                boolean.class, int.class, int.class
+        };
+        FakeServerPhoto photoObj = new FakeServerPhoto();
+        ArrayList<Object> entities = new ArrayList<>();
+        Object[] photoArgs = ForwardAsCopySender.buildExistingPhotoArgs(
+                photoPt, photoObj, -1001L, null, "cap", "/tmp/p.jpg", entities, "parent", true, 55, 2);
+        assertNull(photoArgs[0]);
+        assertEquals("cap", photoArgs[1]);
+        assertSame(photoObj, photoArgs[2]);
+        assertEquals(-1001L, photoArgs[3]);
+        assertEquals("parent", photoArgs[4]);
+        assertEquals("/tmp/p.jpg", photoArgs[5]);
+        assertSame(entities, photoArgs[6]);
+        assertEquals(Boolean.TRUE, photoArgs[9]); // notifyBoolIdx = totalBools(5)-3 = 2 -> boolIdx 2 is index 9
+        assertEquals(55, photoArgs[12]);
+        assertEquals(2, photoArgs[13]);
+
+        Class<?>[] docPt = new Class<?>[]{
+                FakeServerDocument.class, long.class, String.class, String.class, ArrayList.class,
+                boolean.class, boolean.class, int.class, int.class, Object.class
+        };
+        FakeServerDocument docObj = new FakeServerDocument();
+        Object[] docArgs = ForwardAsCopySender.buildExistingDocumentArgs(
+                docPt, docObj, -1002L, null, "docCap", "/tmp/d.pdf", entities, "docParent", true, 77, 3);
+        assertSame(docObj, docArgs[0]);
+        assertEquals(-1002L, docArgs[1]);
+        assertEquals("/tmp/d.pdf", docArgs[2]);
+        assertEquals("docCap", docArgs[3]);
+        assertSame(entities, docArgs[4]);
+        assertEquals(Boolean.TRUE, docArgs[5]);
+        assertEquals(77, docArgs[7]);
+        assertEquals(3, docArgs[8]);
+        assertEquals("docParent", docArgs[9]);
+
+        // 5. Entity cloning preserves non-static final R8 discriminator field and clamps shifted span
+        FakeEntityWithFinalDisc ent = new FakeEntityWithFinalDisc(99, 2, 10);
+        ArrayList<Object> shifted = ForwardAsCopyAttribution.cloneAndShiftEntities(
+                new ArrayList<>(Arrays.asList(ent)), 10, 5);
+        assertNotNull(shifted);
+        assertEquals(1, shifted.size());
+        FakeEntityWithFinalDisc cloned = (FakeEntityWithFinalDisc) shifted.get(0);
+        assertEquals(99, cloned.r8Disc);
+        assertEquals(12, cloned.offset);
+        assertEquals(3, cloned.length);
     }
 }

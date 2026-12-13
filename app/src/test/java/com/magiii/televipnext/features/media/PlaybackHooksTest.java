@@ -94,4 +94,35 @@ public class PlaybackHooksTest {
         PlaybackHooks.restoreQueueTail(ops, deferred);
         assertEquals(Arrays.asList("fileA", "fileB", "fileC"), ops);
     }
+
+    @SuppressWarnings("unused")
+    private static final class FakeFileLoadOp {
+        int pauseCount = 0;
+
+        public void pause() {
+            pauseCount++;
+        }
+    }
+
+    @Test
+    public void pauseDisplacedOperationsAndRestoreDeduplicatesByIdentity() {
+        FakeFileLoadOp head = new FakeFileLoadOp();
+        FakeFileLoadOp displaced1 = new FakeFileLoadOp();
+        FakeFileLoadOp displaced2 = new FakeFileLoadOp();
+
+        List<Object> ops = new ArrayList<>(Arrays.asList(head, displaced1, displaced2));
+        List<Object> deferred = PlaybackHooks.trimQueueToSingleHead(ops);
+        assertNotNull(deferred);
+        PlaybackHooks.pauseDisplacedOperations(deferred);
+
+        assertEquals(0, head.pauseCount);
+        assertEquals(1, displaced1.pauseCount);
+        assertEquals(1, displaced2.pauseCount);
+
+        // Simulate one displaced item re-queued before afterMethod restores the deferred tail.
+        ops.add(displaced1);
+        PlaybackHooks.restoreQueueTail(ops, deferred);
+        assertEquals(3, ops.size());
+        assertTrue(ops.get(0) == head && ops.get(1) == displaced1 && ops.get(2) == displaced2);
+    }
 }

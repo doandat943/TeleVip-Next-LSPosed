@@ -87,15 +87,26 @@ public final class SmartSavePathBuilder {
      */
     public static String mediaSubdirForKey(int key) {
         switch (key) {
-            case 0: return "Images";
-            case 1: return "Audio";
-            case 2: return "Video";
-            case 3: return "Documents";
-            case 4: return null; // MEDIA_DIR_CACHE: keep untouched for stability!
-            case 5: return "Stories";
-            case 6: return "Files";
-            case 7: return "Downloads";
-            default: return "Media_" + key;
+            case 0:
+            case 100:
+                return "Images";
+            case 1:
+                return "Audio";
+            case 2:
+            case 101:
+                return "Video";
+            case 3:
+                return "Documents";
+            case 4:
+                return null; // MEDIA_DIR_CACHE: keep untouched for stability!
+            case 5:
+                return "Stories";
+            case 6:
+                return "Files";
+            case 7:
+                return "Downloads";
+            default:
+                return null;
         }
     }
 

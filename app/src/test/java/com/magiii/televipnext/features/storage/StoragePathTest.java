@@ -3,6 +3,7 @@ package com.magiii.televipnext.features.storage;
 import org.junit.Test;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
@@ -62,8 +63,11 @@ public class StoragePathTest {
         // Cache key 4 MUST NEVER be redirected!
         assertNull(SmartSavePathBuilder.mediaSubdirForKey(4));
         assertEquals("Images", SmartSavePathBuilder.mediaSubdirForKey(0));
+        assertEquals("Images", SmartSavePathBuilder.mediaSubdirForKey(100));
+        assertEquals("Video", SmartSavePathBuilder.mediaSubdirForKey(101));
         assertEquals("Documents", SmartSavePathBuilder.mediaSubdirForKey(3));
         assertEquals("Downloads", SmartSavePathBuilder.mediaSubdirForKey(7));
+        assertNull(SmartSavePathBuilder.mediaSubdirForKey(999));
     }
 
     @Test
@@ -86,5 +90,36 @@ public class StoragePathTest {
         StoragePathConfig.State rt = StoragePathConfig.parse(StoragePathConfig.serialize(norm));
         assertTrue(rt.enabled);
         assertEquals(StoragePathConfig.MEDIA_MODE_ACCESSIBLE, rt.mediaMode);
+    }
+
+    @Test
+    public void downloadsColumnAllowlistAndCrossThreadPendingHintsBehaveAccurately() {
+        assertTrue(StoragePathHooks.isDownloadsAllowedColumn("_display_name"));
+        assertTrue(StoragePathHooks.isDownloadsAllowedColumn("display_name"));
+        assertTrue(StoragePathHooks.isDownloadsAllowedColumn("mime_type"));
+        assertTrue(StoragePathHooks.isDownloadsAllowedColumn("relative_path"));
+        assertTrue(StoragePathHooks.isDownloadsAllowedColumn("is_pending"));
+        assertTrue(StoragePathHooks.isDownloadsAllowedColumn("_size"));
+        assertFalse(StoragePathHooks.isDownloadsAllowedColumn("width"));
+        assertFalse(StoragePathHooks.isDownloadsAllowedColumn("height"));
+        assertFalse(StoragePathHooks.isDownloadsAllowedColumn("duration"));
+        assertFalse(StoragePathHooks.isDownloadsAllowedColumn("datetaken"));
+        assertFalse(StoragePathHooks.isDownloadsAllowedColumn("orientation"));
+        assertFalse(StoragePathHooks.isDownloadsAllowedColumn("is_music"));
+        assertFalse(StoragePathHooks.isDownloadsAllowedColumn("artist"));
+        assertFalse(StoragePathHooks.isDownloadsAllowedColumn("album"));
+        assertFalse(StoragePathHooks.isDownloadsAllowedColumn(null));
+
+        StoragePathHooks.clearPendingSaveHintsForTest();
+        try {
+            StoragePathHooks.recordPendingSaveHint("/cache/photo_42.jpg", "Design Chat", 1_000L);
+            assertEquals("Design Chat",
+                    StoragePathHooks.consumePendingSaveHint("PHOTO_42.JPG", null, 2_000L));
+
+            StoragePathHooks.recordPendingSaveHint("/cache/expired.jpg", "Expired Chat", 1_000L);
+            assertNull(StoragePathHooks.consumePendingSaveHint("expired.jpg", "/cache/expired.jpg", 20_000L));
+        } finally {
+            StoragePathHooks.clearPendingSaveHintsForTest();
+        }
     }
 }

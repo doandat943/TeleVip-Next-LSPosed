@@ -16,8 +16,14 @@ public class DownloadSpeed {
     public static final int MODE_OFF = 0;
     public static final int MODE_FAST = 1;
     public static final int MODE_ULTRA = 2;
+    static final long MAX_FILE_SIZE_BYTES = 1024L * 1024L * 4000L;
 
     public static boolean isEnable = false;
+
+    static int computeMaxCdnParts(int downloadChunkSizeBig) {
+        if (downloadChunkSizeBig <= 0) return 0;
+        return (int) (MAX_FILE_SIZE_BYTES / downloadChunkSizeBig);
+    }
 
     /**
      * Returns the selected download boost mode (0=Off, 1=Fast, 2=Ultra).
@@ -48,9 +54,7 @@ public class DownloadSpeed {
 
                             int downloadChunkSizeBig = (mode == MODE_ULTRA) ? (1024 * 1024) : (1024 * 512);
                             int maxDownloadRequests = (mode == MODE_ULTRA) ? 12 : 8;
-
-                            long defaultMaxFileSize = 1024L * 1024L * 2000L;
-                            int maxCdnParts = (int) (defaultMaxFileSize / downloadChunkSizeBig);
+                            int maxCdnParts = computeMaxCdnParts(downloadChunkSizeBig);
 
                             fileLoadOperation.setDownloadChunkSizeBig(downloadChunkSizeBig);
                             fileLoadOperation.setMaxDownloadRequests(maxDownloadRequests);

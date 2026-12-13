@@ -13,7 +13,10 @@ import com.magiii.televipnext.xposed.XposedCompat;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Set;
 
 import com.magiii.televipnext.core.utils.MainThread;
 import com.magiii.televipnext.features.messages.forward.CopyAttributionConfig;
@@ -192,8 +195,10 @@ final class ForwardAsCopyPanelBridge {
         final Object smhRef;
         final Method hookedMethod;
         final Object[] savedArgs;
+        final ArrayList<Object> orderedMsgs;
         final ArrayList<Object> restrictedMsgs;
         final ArrayList<Object> normalMsgs;
+        final Set<Object> restrictedSet;
         final boolean removeSaving;
         final long peer;
         final boolean hideCaption;
@@ -208,6 +213,7 @@ final class ForwardAsCopyPanelBridge {
                 Object smhRef,
                 Method hookedMethod,
                 Object[] rawArgs,
+                ArrayList<Object> orderedMsgs,
                 ArrayList<Object> restrictedMsgs,
                 ArrayList<Object> normalMsgs,
                 boolean removeSaving,
@@ -222,8 +228,11 @@ final class ForwardAsCopyPanelBridge {
             this.smhRef = smhRef;
             this.hookedMethod = hookedMethod;
             this.savedArgs = rawArgs.clone();
+            this.orderedMsgs = new ArrayList<>(orderedMsgs);
             this.restrictedMsgs = new ArrayList<>(restrictedMsgs);
             this.normalMsgs = new ArrayList<>(normalMsgs);
+            this.restrictedSet = Collections.newSetFromMap(new IdentityHashMap<>());
+            this.restrictedSet.addAll(restrictedMsgs);
             this.removeSaving = removeSaving;
             this.peer = peer;
             this.hideCaption = hideCaption;
@@ -245,6 +254,7 @@ final class ForwardAsCopyPanelBridge {
             Object smhRef,
             Method hookedMethod,
             Object[] rawArgs,
+            ArrayList<Object> orderedMsgs,
             ArrayList<Object> restrictedMsgs,
             ArrayList<Object> normalMsgs,
             boolean removeSaving,
@@ -258,7 +268,7 @@ final class ForwardAsCopyPanelBridge {
             long monoForumPeer,
             CopyAttributionFormatter.Config attrConfig) {
         PendingForwardTarget target = new PendingForwardTarget(
-                smhRef, hookedMethod, rawArgs, restrictedMsgs, normalMsgs, removeSaving,
+                smhRef, hookedMethod, rawArgs, orderedMsgs, restrictedMsgs, normalMsgs, removeSaving,
                 peer, hideCaption, notify, scheduleDate, scheduleRepeat, replyToTopMsg, monoForumPeer, attrConfig);
 
         int autoChoice = CopyAttributionFormatter.resolveAutoForwardChoice(
@@ -325,20 +335,32 @@ final class ForwardAsCopyPanelBridge {
         ArrayList<Object> restrictedCopy = t.removeSaving ? t.restrictedMsgs : new ArrayList<>();
         ArrayList<Object> unbypassableRestricted = t.removeSaving ? new ArrayList<>() : t.restrictedMsgs;
 
+        if (choice == ForwardModePickerSheet.CHOICE_SOURCE) {
+            ArrayList<Object> orderedCopy = new ArrayList<>(t.orderedMsgs.size());
+            ArrayList<Object> sourceUnbypassable = new ArrayList<>();
+            for (Object msgObj : t.orderedMsgs) {
+                if (msgObj == null) continue;
+                if (t.restrictedSet.contains(msgObj)) {
+                    if (t.removeSaving) orderedCopy.add(msgObj);
+                    else sourceUnbypassable.add(msgObj);
+                } else {
+                    orderedCopy.add(msgObj);
+                }
+            }
+            if (!orderedCopy.isEmpty()) {
+                ForwardAsCopyHelper.sendCopies(t.smhRef, orderedCopy, t.peer, false, t.hideCaption,
+                        t.notify, t.scheduleDate, t.scheduleRepeat, t.replyToTopMsg, t.monoForumPeer,
+                        true, t.attrConfig);
+            }
+            if (!sourceUnbypassable.isEmpty()) {
+                invokeOriginalForward(t.smhRef, t.hookedMethod, t.savedArgs, sourceUnbypassable, false);
+            }
+            return;
+        }
+
         if (!restrictedCopy.isEmpty()) {
             ForwardAsCopyHelper.sendCopies(t.smhRef, restrictedCopy, t.peer, hideSender, t.hideCaption,
                     t.notify, t.scheduleDate, t.scheduleRepeat, t.replyToTopMsg, t.monoForumPeer, false, t.attrConfig);
-        }
-
-        if (choice == ForwardModePickerSheet.CHOICE_SOURCE) {
-            if (!t.normalMsgs.isEmpty()) {
-                ForwardAsCopyHelper.sendCopies(t.smhRef, t.normalMsgs, t.peer, false, t.hideCaption,
-                        t.notify, t.scheduleDate, t.scheduleRepeat, t.replyToTopMsg, t.monoForumPeer, true, t.attrConfig);
-            }
-            if (!unbypassableRestricted.isEmpty()) {
-                invokeOriginalForward(t.smhRef, t.hookedMethod, t.savedArgs, unbypassableRestricted, false);
-            }
-            return;
         }
 
         ArrayList<Object> passthrough = new ArrayList<>(t.normalMsgs);
