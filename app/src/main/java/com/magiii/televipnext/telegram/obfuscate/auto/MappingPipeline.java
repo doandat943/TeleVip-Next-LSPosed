@@ -19,6 +19,7 @@ import com.magiii.televipnext.telegram.obfuscate.auto.ui.UiCoreResolver;
 import com.magiii.televipnext.telegram.obfuscate.auto.ui.UiDialogsResolver;
 import com.magiii.televipnext.telegram.obfuscate.auto.ui.UiMainTabsResolver;
 import com.magiii.televipnext.telegram.obfuscate.auto.features.ClientNativeSettingsResolver;
+import com.magiii.televipnext.telegram.obfuscate.auto.features.HidePhoneResolver;
 import com.magiii.televipnext.telegram.obfuscate.auto.features.LoginAuthResolver;
 import com.magiii.televipnext.telegram.obfuscate.auto.features.ProfileResolver;
 import com.magiii.televipnext.telegram.obfuscate.auto.features.StoriesResolver;
@@ -81,7 +82,7 @@ public final class MappingPipeline {
 
         // 8. RecyclerView, HidePhone, Spoiler, AutoSplit, Privacy/UX extras & Client Native Settings
         UiCoreResolver.resolveRecyclerView(ctx, scanner);
-        UiCoreResolver.resolveHidePhoneTargets(ctx, scanner);
+        HidePhoneResolver.resolveHidePhoneTargets(ctx, scanner);
         UiChatResolver.resolveSpoilerTargets(ctx, scanner);
         UiChatResolver.resolveAutoSplitTargets(ctx, scanner, ctrl.msgCtrlDesc);
         PrivacyExtrasResolver.resolvePrivacyExtras(
