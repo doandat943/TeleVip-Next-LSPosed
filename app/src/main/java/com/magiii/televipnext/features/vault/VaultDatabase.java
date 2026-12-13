@@ -118,6 +118,11 @@ public final class VaultDatabase extends SQLiteOpenHelper {
     // LOCK-FREE DELETED TIMESTAMP CACHE (UI THREAD BADGE RENDERING)
     // =========================================================================
 
+    public static void clearCachesForTest() {
+        DELETED_AT_CACHE.clear();
+        EDITED_KEYS_CACHE.clear();
+    }
+
     public static void warmCacheAsync() {
         if (cacheWarmed) return;
         try {

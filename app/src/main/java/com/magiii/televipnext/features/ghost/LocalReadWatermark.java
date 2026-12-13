@@ -132,11 +132,6 @@ public final class LocalReadWatermark {
     // Pure logic helpers (JVM unit-tested)
     // -------------------------------------------------------------------------
 
-    static boolean isScopeHidden(long dialogId, boolean privateHide, boolean channelHide) {
-        if (dialogId == 0L || GhostPeerResolver.isEncryptedDialog(dialogId)) return false;
-        return HideSeen.shouldHidePeerScopedRead(privateHide, channelHide, dialogId < 0L);
-    }
-
     static boolean isDialogScopeHidden(int account, long dialogId) {
         if (dialogId == 0L || GhostPeerResolver.isEncryptedDialog(dialogId)) return false;
         return GhostPolicy.shouldHideRead(account, dialogId);

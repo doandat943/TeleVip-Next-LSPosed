@@ -12,6 +12,7 @@ import com.magiii.televipnext.telegram.virtuals.messenger.MessagesStorage;
 import com.magiii.televipnext.telegram.virtuals.messenger.NotificationCenter;
 import com.magiii.televipnext.telegram.virtuals.tgnet.NativeByteBuffer;
 
+import org.junit.After;
 import org.junit.Test;
 
 import java.io.ByteArrayInputStream;
@@ -36,6 +37,11 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 public class ShowDeletedMessagesTest {
+
+    @After
+    public void clearVaultCaches() {
+        VaultDatabase.clearCachesForTest();
+    }
 
     private static class FakeBaseControllerNamed {
         protected final int currentAccount;
@@ -392,11 +398,9 @@ public class ShowDeletedMessagesTest {
                 + "\"methods\":[]"
                 + "}";
 
-        Field curField = ObfuscationManager.class.getDeclaredField("currentClientData");
-        curField.setAccessible(true);
-        Object prev = curField.get(null);
+        ClientObfuscationData prev = ObfuscationManager.peekCurrent();
         try {
-            curField.set(null, ClientObfuscationData.parse(json));
+            ObfuscationManager.setCurrentForTest(ClientObfuscationData.parse(json));
 
             ObfMsg msg = new ObfMsg();
             msg.i = new ObfEmptyMedia();
@@ -459,7 +463,7 @@ public class ShowDeletedMessagesTest {
             msg.i = gif;
             assertEquals("[GIF]", DeletedMessageStorage.describeMessageMedia(msg));
         } finally {
-            curField.set(null, prev);
+            ObfuscationManager.setCurrentForTest(prev);
         }
     }
 

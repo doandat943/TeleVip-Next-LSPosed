@@ -5,7 +5,6 @@ import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.logging.Logger;
 import com.magiii.televipnext.telegram.virtuals.messenger.DispatchQueue;
 import com.magiii.televipnext.telegram.virtuals.messenger.MessagesStorage;
-import com.magiii.televipnext.telegram.virtuals.messenger.UserConfig;
 import com.magiii.televipnext.telegram.virtuals.messenger.Utilities;
 import com.magiii.televipnext.telegram.virtuals.tgnet.RequestDelegate;
 import com.magiii.televipnext.telegram.virtuals.tgnet.TLRPC;
@@ -93,33 +92,5 @@ public class HideSeen {
             Logger.e(e);
             return null;
         }
-    }
-
-    public static boolean isReadMessageRequest(Object object) {
-        if (object == null) return false;
-        int account = 0;
-        try {
-            account = UserConfig.getSelectedAccount();
-        } catch (Throwable ignored) {}
-        GhostRpcClassifier.RpcInfo info = GhostRpcClassifier.classify(object, account);
-        if (!GhostRpcClassifier.isReadKind(info.kind)) return false;
-        GhostPolicy.ChatScope scope = info.scopeHint;
-        if (scope == GhostPolicy.ChatScope.UNKNOWN) {
-            if (info.dialogId == 0L) {
-                scope = GhostPolicy.ChatScope.PRIVATE;
-            } else if (info.dialogId > 0L) {
-                scope = GhostPolicy.ChatScope.PRIVATE;
-            } else {
-                scope = GhostPeerResolver.resolveChatScope(account, info.dialogId);
-            }
-        }
-        return GhostPolicy.shouldHideWithScope(account, info.dialogId, scope, GhostPolicy.Capability.READ_RECEIPT);
-    }
-
-    static boolean shouldHidePeerScopedRead(boolean privateHide, boolean channelHide, boolean isChannelOrGroup) {
-        if (privateHide && channelHide) return true;
-        if (privateHide) return !isChannelOrGroup;
-        if (channelHide) return isChannelOrGroup;
-        return false;
     }
 }

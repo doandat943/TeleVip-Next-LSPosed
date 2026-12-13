@@ -204,20 +204,6 @@ public class ForwardedMessageDate {
     }
 
     /**
-     * Pure-Java idempotent spacer transform: converts a single unstyled {@code " · "} into
-     * {@code "  ·  "} exactly once without ever growing spaces on repeated calls.
-     */
-    static String formatStyledHeaderOnce(CharSequence text) {
-        if (text == null) return null;
-        String str = text.toString();
-        if (isHeaderAlreadyStyled(str)) return str;
-        int sepIdx = findTrailingSeparatorIndex(str);
-        if (sepIdx <= 0) return null;
-        int sepEnd = sepIdx + ForwardedMessageDateFormatter.HEADER_SEPARATOR.length();
-        return str.substring(0, sepIdx) + STYLED_SEPARATOR + str.substring(sepEnd);
-    }
-
-    /**
      * Styles the appended forwarded-date suffix inside {@code ChatMessageCell.forwardedNameLayout[0]}
      * with smaller muted typography and breathing room (FR-050), strictly idempotent across rebinds.
      */

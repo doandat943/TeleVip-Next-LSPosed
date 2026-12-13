@@ -10,16 +10,17 @@ import java.util.HashMap;
 import java.util.Map;
 
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertTrue;
 
 public class Telegram1346MappingIntegrationTest {
 
-    private static final String TG_1346_APK =
-            "/home/doandat943/.gemini/antigravity/brain/91a4a84d-dba7-4c56-9d7f-ce525b14e653/scratch/tg_1346/tg_web_1346.apk";
-
     @Test
     public void resolvesTranslateControllerChatInfoAndMainTabsOnTg1346() throws Exception {
-        File apk = new File(TG_1346_APK);
-        Assume.assumeTrue("TG 13.4.6 APK fixture not present", apk.isFile());
+        String path = System.getenv("TELEVIP_TG_1346_APK");
+        Assume.assumeTrue("Set TELEVIP_TG_1346_APK to run integration test",
+                path != null && !path.trim().isEmpty());
+        File apk = new File(path.trim());
+        assertTrue("APK not found: " + apk.getPath(), apk.isFile());
 
         Map<String, String> classMap = new HashMap<>();
         Map<String, String> fieldMap = new HashMap<>();

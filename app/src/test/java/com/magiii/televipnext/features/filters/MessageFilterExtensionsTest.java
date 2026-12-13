@@ -243,11 +243,9 @@ public class MessageFilterExtensionsTest {
                 + "\"methods\":[]"
                 + "}";
 
-        Field curField = ObfuscationManager.class.getDeclaredField("currentClientData");
-        curField.setAccessible(true);
-        Object prev = curField.get(null);
+        ClientObfuscationData prev = ObfuscationManager.peekCurrent();
         try {
-            curField.set(null, ClientObfuscationData.parse(json));
+            ObfuscationManager.setCurrentForTest(ClientObfuscationData.parse(json));
             MessageFilterExtensions.clearReflectionCachesForTests();
 
             MessageFilterConfig.State st = new MessageFilterConfig.State();
@@ -302,7 +300,7 @@ public class MessageFilterExtensionsTest {
             assertEquals("/storage/emulated/0/keep_me.jpg", replyMo.attachPath);
             assertEquals("R8 shared model message", replyOwner.m);
         } finally {
-            curField.set(null, prev);
+            ObfuscationManager.setCurrentForTest(prev);
             MessageFilterExtensions.clearReflectionCachesForTests();
         }
     }
@@ -366,16 +364,14 @@ public class MessageFilterExtensionsTest {
                 + "]"
                 + "}";
 
-        Field curField = ObfuscationManager.class.getDeclaredField("currentClientData");
-        curField.setAccessible(true);
-        Object prev = curField.get(null);
+        ClientObfuscationData prev = ObfuscationManager.peekCurrent();
         try {
-            curField.set(null, ClientObfuscationData.parse(json));
+            ObfuscationManager.setCurrentForTest(ClientObfuscationData.parse(json));
             assertTrue(MessageFilterExtensions.isPublicSearchRequest(new ObfMergedSearchReq((byte) 1)));
             assertTrue(MessageFilterExtensions.isPublicSearchRequest(new ObfMergedSearchReq((byte) 2)));
             assertFalse(MessageFilterExtensions.isPublicSearchRequest(new ObfMergedSearchReq((byte) 3)));
         } finally {
-            curField.set(null, prev);
+            ObfuscationManager.setCurrentForTest(prev);
         }
     }
 

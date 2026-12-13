@@ -220,4 +220,43 @@ public class HiddenChatsConfigTest {
             HiddenChatsConfig.save(new HiddenChatsConfig.State());
         }
     }
+
+    @Test
+    public void suppressNextBackgroundLockSkipsOneBackgroundEventAndExpiresAfterWindow() {
+        HiddenChatsSession.resetForTest();
+        try {
+            HiddenChatsConfig.State cfg = new HiddenChatsConfig.State();
+            String[] real = HiddenChatsConfig.hashPin("1357");
+            cfg.pinHash = real[0];
+            cfg.pinSalt = real[1];
+            cfg.enabled = true;
+            cfg.autoLockSeconds = 0; // Immediate lock when unsuppressed
+            HiddenChatsConfig.save(cfg);
+
+            HiddenChatsSession.setMonotonicNowMsForTest(10_000L);
+            HiddenChatsSession.markUnlocked(false);
+            HiddenChatsSession.suppressNextBackgroundLock(5_000L);
+
+            // First background inside window stays unlocked and consumes suppression
+            HiddenChatsSession.setMonotonicNowMsForTest(12_000L);
+            HiddenChatsSession.onAppEnteredBackground();
+            assertTrue(HiddenChatsSession.isUnlocked());
+
+            // Subsequent background inside window locks immediately because suppression is one-shot
+            HiddenChatsSession.setMonotonicNowMsForTest(13_000L);
+            HiddenChatsSession.onAppEnteredBackground();
+            assertFalse(HiddenChatsSession.isUnlocked());
+
+            // Expired suppression window locks immediately even on first background
+            HiddenChatsSession.setMonotonicNowMsForTest(10_000L);
+            HiddenChatsSession.markUnlocked(false);
+            HiddenChatsSession.suppressNextBackgroundLock(5_000L);
+            HiddenChatsSession.setMonotonicNowMsForTest(16_000L);
+            HiddenChatsSession.onAppEnteredBackground();
+            assertFalse(HiddenChatsSession.isUnlocked());
+        } finally {
+            HiddenChatsSession.resetForTest();
+            HiddenChatsConfig.save(new HiddenChatsConfig.State());
+        }
+    }
 }

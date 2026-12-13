@@ -44,21 +44,26 @@ public class EnableSavingStoriesTest {
     public void menuScopeIsActiveDuringMenuAndPausedDuringStealthItem() {
         assertFalse(EnableSavingStories.isScopeActiveForTesting());
 
-        EnableSavingStories.enterSaveMenuScope();
-        assertTrue(EnableSavingStories.isScopeActiveForTesting());
+        try {
+            EnableSavingStories.enterSaveMenuScope();
+            assertTrue(EnableSavingStories.isScopeActiveForTesting());
 
-        EnableSavingStories.enterStealthItemScope();
-        assertFalse(EnableSavingStories.isScopeActiveForTesting());
+            EnableSavingStories.enterStealthItemScope();
+            assertFalse(EnableSavingStories.isScopeActiveForTesting());
 
-        EnableSavingStories.exitStealthItemScope();
-        assertTrue(EnableSavingStories.isScopeActiveForTesting());
+            EnableSavingStories.exitStealthItemScope();
+            assertTrue(EnableSavingStories.isScopeActiveForTesting());
 
-        EnableSavingStories.exitSaveMenuScope();
-        assertFalse(EnableSavingStories.isScopeActiveForTesting());
+            EnableSavingStories.exitSaveMenuScope();
+            assertFalse(EnableSavingStories.isScopeActiveForTesting());
 
-        // Extra exits never underflow
-        EnableSavingStories.exitSaveMenuScope();
-        EnableSavingStories.exitStealthItemScope();
-        assertFalse(EnableSavingStories.isScopeActiveForTesting());
+            // Extra exits never underflow
+            EnableSavingStories.exitSaveMenuScope();
+            EnableSavingStories.exitStealthItemScope();
+            assertFalse(EnableSavingStories.isScopeActiveForTesting());
+        } finally {
+            EnableSavingStories.exitStealthItemScope();
+            EnableSavingStories.exitSaveMenuScope();
+        }
     }
 }

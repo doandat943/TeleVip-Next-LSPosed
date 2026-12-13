@@ -13,13 +13,6 @@ import static org.junit.Assert.assertTrue;
 public class SuppressLanguagePopupTest {
 
     @Test
-    public void suppressLanguagePopupDetectsSuggestedCode() {
-        assertTrue(SuppressLanguagePopup.shouldSuppressSuggestedLanguage(true, "de"));
-        assertFalse(SuppressLanguagePopup.shouldSuppressSuggestedLanguage(false, "de"));
-        assertFalse(SuppressLanguagePopup.shouldSuppressSuggestedLanguage(true, "  "));
-    }
-
-    @Test
     public void buildsMainConfigPrefNamesAcrossClampedAccountBounds() {
         assertEquals(Collections.singletonList("mainconfig"),
                 SuppressLanguagePopup.buildMainConfigPrefNames(0));

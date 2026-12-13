@@ -34,8 +34,10 @@ import com.magiii.televipnext.ui.UpdateInstallerActivity;
 import com.magiii.televipnext.core.utils.Utils;
 import com.magiii.televipnext.telegram.virtuals.actionbar.Theme;
 
-import org.json.JSONArray;
-import org.json.JSONObject;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 
 import java.io.File;
 import java.io.FileInputStream;
@@ -710,40 +712,44 @@ public final class UpdateManager {
         return mem;
     }
 
-    private static ReleaseInfo parseReleaseJson(String raw) {
-        if (TextUtils.isEmpty(raw)) return null;
+    static ReleaseInfo parseReleaseJson(String raw) {
+        if (raw == null || raw.trim().isEmpty()) return null;
         try {
-            JSONObject obj = new JSONObject(raw);
-            if (obj.optBoolean("draft", false) || obj.optBoolean("prerelease", false)) {
+            JsonElement root = JsonParser.parseString(raw);
+            if (!root.isJsonObject()) return null;
+            JsonObject obj = root.getAsJsonObject();
+            if (optBoolean(obj, "draft") || optBoolean(obj, "prerelease")) {
                 return null;
             }
-            String tag = obj.optString("tag_name", "").trim();
+            String tag = optString(obj, "tag_name").trim();
             if (tag.isEmpty()) return null;
             String version = UpdateVersion.normalize(tag);
-            String changelog = obj.optString("body", "").trim();
-            String htmlUrl = obj.optString("html_url", "");
+            String changelog = optString(obj, "body").trim();
+            String htmlUrl = optString(obj, "html_url");
 
             String apkUrl = null;
             String apkName = null;
             long apkSize = 0L;
             String apkSha256 = null;
 
-            JSONArray assets = obj.optJSONArray("assets");
-            if (assets != null) {
-                for (int i = 0; i < assets.length(); i++) {
-                    JSONObject asset = assets.optJSONObject(i);
-                    if (asset == null) continue;
-                    String name = asset.optString("name", "");
+            JsonElement assetsEl = obj.get("assets");
+            if (assetsEl != null && assetsEl.isJsonArray()) {
+                JsonArray assets = assetsEl.getAsJsonArray();
+                for (int i = 0; i < assets.size(); i++) {
+                    JsonElement itemEl = assets.get(i);
+                    if (itemEl == null || !itemEl.isJsonObject()) continue;
+                    JsonObject asset = itemEl.getAsJsonObject();
+                    String name = optString(asset, "name");
                     if (!name.toLowerCase(Locale.ROOT).endsWith(".apk")) continue;
-                    String url = asset.optString("browser_download_url", "");
+                    String url = optString(asset, "browser_download_url");
                     if (!UpdateVersion.isAllowedDownloadUrl(url)) continue;
 
                     boolean preferred = name.contains("TeleVip-Next");
                     if (apkUrl == null || preferred) {
                         apkUrl = url;
                         apkName = name;
-                        apkSize = asset.optLong("size", 0L);
-                        apkSha256 = extractSha256Digest(asset.optString("digest", ""));
+                        apkSize = optLong(asset, "size");
+                        apkSha256 = extractSha256Digest(optString(asset, "digest"));
                         if (preferred) break;
                     }
                 }
@@ -756,8 +762,27 @@ public final class UpdateManager {
         }
     }
 
-    private static String extractSha256Digest(String digest) {
-        if (TextUtils.isEmpty(digest)) return null;
+    private static boolean optBoolean(JsonObject obj, String key) {
+        JsonElement el = obj.get(key);
+        return el != null && el.isJsonPrimitive() && el.getAsBoolean();
+    }
+
+    private static String optString(JsonObject obj, String key) {
+        JsonElement el = obj.get(key);
+        return (el != null && el.isJsonPrimitive()) ? el.getAsString() : "";
+    }
+
+    private static long optLong(JsonObject obj, String key) {
+        JsonElement el = obj.get(key);
+        try {
+            return (el != null && el.isJsonPrimitive()) ? el.getAsLong() : 0L;
+        } catch (Throwable ignored) {
+            return 0L;
+        }
+    }
+
+    static String extractSha256Digest(String digest) {
+        if (digest == null || digest.isEmpty()) return null;
         String d = digest.trim();
         if (d.toLowerCase(Locale.ROOT).startsWith("sha256:")) {
             d = d.substring("sha256:".length()).trim();
@@ -1161,7 +1186,7 @@ public final class UpdateManager {
         }
     }
 
-    private static void pruneOtherFiles(File dir, File keep) {
+    static void pruneOtherFiles(File dir, File keep) {
         if (dir == null || !dir.isDirectory()) return;
         File[] files = dir.listFiles();
         if (files == null) return;
@@ -1179,7 +1204,7 @@ public final class UpdateManager {
         }
     }
 
-    private static String computeSha256(File file) {
+    static String computeSha256(File file) {
         try (InputStream in = new FileInputStream(file)) {
             MessageDigest md = MessageDigest.getInstance("SHA-256");
             byte[] buf = new byte[16 * 1024];

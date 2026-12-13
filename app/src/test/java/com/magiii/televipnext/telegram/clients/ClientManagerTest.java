@@ -7,6 +7,7 @@ import org.junit.Test;
 
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 
 import static org.junit.Assert.assertEquals;
@@ -40,8 +41,8 @@ public class ClientManagerTest {
 
         // Verify third-party list is sorted case-insensitively by display name
         for (int i = 1; i < thirdParty.size(); i++) {
-            String prev = thirdParty.get(i - 1).getDisplayName().toLowerCase();
-            String curr = thirdParty.get(i).getDisplayName().toLowerCase();
+            String prev = thirdParty.get(i - 1).getDisplayName().toLowerCase(Locale.ROOT);
+            String curr = thirdParty.get(i).getDisplayName().toLowerCase(Locale.ROOT);
             assertTrue("Expected alphabetical order: " + prev + " <= " + curr, prev.compareTo(curr) <= 0);
         }
     }

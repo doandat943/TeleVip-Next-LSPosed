@@ -102,14 +102,6 @@ public class LiquidGlassTest {
     }
 
     @Test
-    public void bubbleOpacityScalesAlphaAndClampsSafely() {
-        assertEquals(255, LiquidGlass.computeBubbleAlpha(255, 100));
-        assertEquals(204, LiquidGlass.computeBubbleAlpha(255, 80));
-        assertEquals(102, LiquidGlass.computeBubbleAlpha(255, 10)); // clamped to 40%
-        assertEquals(96, LiquidGlass.computeBubbleAlpha(128, 75));
-    }
-
-    @Test
     public void opticalComputationsScaleAndClampSafely() {
         assertEquals(30f, LiquidGlass.computeThickness(30f, 300f, 120f, 100), 0.001f);
         assertEquals(45f, LiquidGlass.computeThickness(30f, 300f, 120f, 150), 0.001f);

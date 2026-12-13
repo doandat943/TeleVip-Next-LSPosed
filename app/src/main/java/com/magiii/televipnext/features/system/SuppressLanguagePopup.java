@@ -185,13 +185,6 @@ public final class SuppressLanguagePopup {
         return names;
     }
 
-    /**
-     * Pure-Java helper deciding whether a suggested language code should be suppressed.
-     */
-    public static boolean shouldSuppressSuggestedLanguage(boolean enabled, String suggestedLangCode) {
-        return enabled && suggestedLangCode != null && !suggestedLangCode.trim().isEmpty();
-    }
-
     private static void clearPersistedSuggestedLanguage() {
         try {
             Context ctx = HostApplicationContext.getApplicationContext();

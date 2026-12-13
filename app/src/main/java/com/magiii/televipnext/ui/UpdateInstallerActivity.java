@@ -770,14 +770,14 @@ public class UpdateInstallerActivity extends Activity {
         }
     }
 
-    private static boolean moveIntoPlace(File part, File target) {
+    public static boolean moveIntoPlace(File part, File target) {
         if (target.exists() && !target.delete()) {
             return false;
         }
         return part.renameTo(target);
     }
 
-    private static void pruneOtherApks(File dir, File keep) {
+    public static void pruneOtherApks(File dir, File keep) {
         File[] files = dir.listFiles();
         if (files == null) return;
         for (File f : files) {
@@ -794,7 +794,7 @@ public class UpdateInstallerActivity extends Activity {
         }
     }
 
-    private static String computeFileSha256(File file) {
+    public static String computeFileSha256(File file) {
         try (InputStream in = new FileInputStream(file)) {
             MessageDigest md = MessageDigest.getInstance("SHA-256");
             byte[] buf = new byte[16 * 1024];

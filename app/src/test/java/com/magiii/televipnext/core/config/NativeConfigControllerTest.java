@@ -33,7 +33,6 @@ import static org.junit.Assert.fail;
 public class NativeConfigControllerTest {
 
     private ClientObfuscationData savedClientData;
-    private boolean savedAttemptedLoad;
     private Map<String, String> testClassMap;
     private Map<String, String> testMethodMap;
     private Map<String, String> testFieldMap;
@@ -41,18 +40,10 @@ public class NativeConfigControllerTest {
     @Before
     public void saveObfuscateMaps() throws Exception {
         NativeConfigController.clearCaches();
-
-        Field curField = ObfuscationManager.class.getDeclaredField("currentClientData");
-        curField.setAccessible(true);
-        savedClientData = (ClientObfuscationData) curField.get(null);
-
-        Field attField = ObfuscationManager.class.getDeclaredField("attemptedLoad");
-        attField.setAccessible(true);
-        savedAttemptedLoad = attField.getBoolean(null);
+        savedClientData = ObfuscationManager.peekCurrent();
 
         ClientObfuscationData fakeData = new ClientObfuscationData();
-        curField.set(null, fakeData);
-        attField.setBoolean(null, true);
+        ObfuscationManager.setCurrentForTest(fakeData);
 
         testClassMap = getObfMap(fakeData, "classMap");
         testMethodMap = getObfMap(fakeData, "methodMap");
@@ -60,16 +51,9 @@ public class NativeConfigControllerTest {
     }
 
     @After
-    public void restoreObfuscateMaps() throws Exception {
+    public void restoreObfuscateMaps() {
         NativeConfigController.clearCaches();
-
-        Field curField = ObfuscationManager.class.getDeclaredField("currentClientData");
-        curField.setAccessible(true);
-        curField.set(null, savedClientData);
-
-        Field attField = ObfuscationManager.class.getDeclaredField("attemptedLoad");
-        attField.setAccessible(true);
-        attField.setBoolean(null, savedAttemptedLoad);
+        ObfuscationManager.setCurrentForTest(savedClientData);
     }
 
     @SuppressWarnings("unchecked")

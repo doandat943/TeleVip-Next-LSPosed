@@ -448,6 +448,7 @@ public final class ReflectHelper {
         }
         if (!paramType.isAssignableFrom(argType)) return -1;
         if (paramType.isInterface()) return 5;
+        if (paramType == Object.class) return 10;
         int distance = 0;
         Class<?> cur = argType;
         while (cur != null && !cur.equals(paramType)) {

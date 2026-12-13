@@ -1,5 +1,8 @@
 package com.magiii.televipnext.features.ghost;
 
+import com.magiii.televipnext.core.config.ConfigItem;
+import com.magiii.televipnext.core.config.ConfigManager;
+
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
@@ -15,10 +18,32 @@ import static org.junit.Assert.assertTrue;
 
 public class LocalReadWatermarkTest {
 
+    private ConfigItem savedPrivate;
+    private ConfigItem savedGroups;
+    private ConfigItem savedChannel;
+
     @Before
+    public void saveState() {
+        savedPrivate = ConfigManager.hideSeenPrivateChat;
+        savedGroups = ConfigManager.hideSeenGroups;
+        savedChannel = ConfigManager.hideSeenChannel;
+        LocalReadWatermark.clearCacheForTest();
+        GhostConfig.invalidateCache();
+    }
+
     @After
     public void resetState() {
+        ConfigManager.hideSeenPrivateChat = savedPrivate;
+        ConfigManager.hideSeenGroups = savedGroups;
+        ConfigManager.hideSeenChannel = savedChannel;
         LocalReadWatermark.clearCacheForTest();
+        GhostConfig.invalidateCache();
+    }
+
+    private static void setHideSeenFlags(boolean priv, boolean groups, boolean channels) {
+        ConfigManager.hideSeenPrivateChat = new ConfigItem(ConfigItem.SWITCH, "p", priv, null);
+        ConfigManager.hideSeenGroups = new ConfigItem(ConfigItem.SWITCH, "g", groups, null);
+        ConfigManager.hideSeenChannel = new ConfigItem(ConfigItem.SWITCH, "c", channels, null);
     }
 
     @Test
@@ -27,19 +52,25 @@ public class LocalReadWatermarkTest {
         long groupOrChannel = -1001234567890L;
         long encrypted = (1L << 62) | 42L;
 
-        assertTrue(LocalReadWatermark.isScopeHidden(privateUser, true, false));
-        assertFalse(LocalReadWatermark.isScopeHidden(groupOrChannel, true, false));
+        setHideSeenFlags(true, false, false);
+        assertTrue(LocalReadWatermark.isDialogScopeHidden(0, privateUser));
+        assertFalse(LocalReadWatermark.isDialogScopeHidden(0, groupOrChannel));
 
-        assertFalse(LocalReadWatermark.isScopeHidden(privateUser, false, true));
-        assertTrue(LocalReadWatermark.isScopeHidden(groupOrChannel, false, true));
+        setHideSeenFlags(false, false, true);
+        assertFalse(LocalReadWatermark.isDialogScopeHidden(0, privateUser));
+        assertTrue(LocalReadWatermark.isDialogScopeHidden(0, groupOrChannel));
 
-        assertTrue(LocalReadWatermark.isScopeHidden(privateUser, true, true));
-        assertTrue(LocalReadWatermark.isScopeHidden(groupOrChannel, true, true));
+        setHideSeenFlags(true, true, true);
+        assertTrue(LocalReadWatermark.isDialogScopeHidden(0, privateUser));
+        assertTrue(LocalReadWatermark.isDialogScopeHidden(0, groupOrChannel));
 
-        assertFalse(LocalReadWatermark.isScopeHidden(privateUser, false, false));
-        assertFalse(LocalReadWatermark.isScopeHidden(groupOrChannel, false, false));
-        assertFalse(LocalReadWatermark.isScopeHidden(encrypted, true, true));
-        assertFalse(LocalReadWatermark.isScopeHidden(0L, true, true));
+        setHideSeenFlags(false, false, false);
+        assertFalse(LocalReadWatermark.isDialogScopeHidden(0, privateUser));
+        assertFalse(LocalReadWatermark.isDialogScopeHidden(0, groupOrChannel));
+
+        setHideSeenFlags(true, true, true);
+        assertFalse(LocalReadWatermark.isDialogScopeHidden(0, encrypted));
+        assertFalse(LocalReadWatermark.isDialogScopeHidden(0, 0L));
     }
 
     @Test

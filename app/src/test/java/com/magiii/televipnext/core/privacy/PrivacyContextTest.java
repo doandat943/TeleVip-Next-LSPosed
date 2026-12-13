@@ -31,6 +31,7 @@ public class PrivacyContextTest {
     @After
     public void resetPrivacyState() {
         AiConfig.resetForTests(null);
+        HiddenChatsSession.lockNow();
         HiddenChatsConfig.save(new HiddenChatsConfig.State());
         for (int i = 0; i < 5; i++) {
             HiddenChatsSession.unregisterProtectedDialog();
@@ -83,10 +84,16 @@ public class PrivacyContextTest {
         assertFalse(PrivacyContext.isConcealedDialog(0, 0L));
 
         // Real unlock state reveals hidden dialogs whereas disabled config reveals none as hidden
+        HiddenChatsSession.markUnlocked(false);
+        assertTrue(PrivacyContext.isHiddenSessionRealUnlocked());
+        assertFalse(PrivacyContext.isConcealedDialog(0, HIDDEN_DIALOG_ID));
+
+        HiddenChatsSession.lockNow();
         HiddenChatsConfig.State st = HiddenChatsConfig.load();
-        assertFalse(HiddenChatsConfig.isHidden(0, NORMAL_USER_ID));
-        assertFalse(st.hiddenDialogs.isEmpty());
-        assertTrue(HiddenChatsSession.isDecoySession() == false);
+        st.enabled = false;
+        HiddenChatsConfig.save(st);
+        assertFalse(PrivacyContext.isHiddenDialog(0, HIDDEN_DIALOG_ID));
+        assertFalse(PrivacyContext.isConcealedDialog(0, HIDDEN_DIALOG_ID));
     }
 
     @Test
@@ -98,7 +105,6 @@ public class PrivacyContextTest {
         assertTrue(PrivacyContext.isExternalAiBlocked(0, SECRET_DIALOG_ID));
         assertTrue(PrivacyContext.isExternalAiBlocked(0, HIDDEN_DIALOG_ID));
         assertFalse(PrivacyContext.isExternalAiBlocked(0, NORMAL_USER_ID));
-        assertTrue(PrivacyContext.isExternalAiBlocked(0, SECRET_DIALOG_ID));
 
         assertTrue(PrivacyContext.isExternalAiBlockedForModel(0, SECRET_DIALOG_ID, AiTaskSlot.DEFAULT_CHAT, true));
         assertTrue(PrivacyContext.isExternalAiBlockedForModel(0, HIDDEN_DIALOG_ID, AiTaskSlot.DEFAULT_CHAT, true));

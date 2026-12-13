@@ -47,6 +47,36 @@ public class ReflectHelperTest {
         }
 
         @SuppressWarnings("unused")
+        public static String widen(long v) {
+            return "long:" + v;
+        }
+
+        @SuppressWarnings("unused")
+        public static String widen(Object v) {
+            return "obj:" + v;
+        }
+
+        @SuppressWarnings("unused")
+        public static String ifaceOrObj(CharSequence cs) {
+            return "charseq:" + cs;
+        }
+
+        @SuppressWarnings("unused")
+        public static String ifaceOrObj(Object o) {
+            return "obj:" + o;
+        }
+
+        @SuppressWarnings("unused")
+        public static String nullRejectPrim(int x) {
+            return "prim:" + x;
+        }
+
+        @SuppressWarnings("unused")
+        public static String nullRejectPrim(String s) {
+            return "str:" + s;
+        }
+
+        @SuppressWarnings("unused")
         public void throwsChecked() throws Exception {
             throw new Exception("checked-boom");
         }
@@ -54,6 +84,11 @@ public class ReflectHelperTest {
         @SuppressWarnings("unused")
         public void throwsRuntime() {
             throw new IllegalStateException("runtime-boom");
+        }
+
+        @SuppressWarnings("unused")
+        public void throwsError() {
+            throw new AssertionError("error-boom");
         }
     }
 
@@ -109,5 +144,19 @@ public class ReflectHelperTest {
             assertTrue(expected.getCause() instanceof Exception);
             assertEquals("checked-boom", expected.getCause().getMessage());
         }
+
+        try {
+            ReflectHelper.callMethod(inst, "throwsError");
+            fail("Expected AssertionError to propagate unwrapped");
+        } catch (AssertionError expected) {
+            assertEquals("error-boom", expected.getMessage());
+        }
+    }
+
+    @Test
+    public void primitiveWideningInterfaceMatchAndNullHandlingSelectCorrectOverload() {
+        assertEquals("long:5", ReflectHelper.callStaticMethod(ChildSample.class, "widen", (byte) 5));
+        assertEquals("charseq:hi", ReflectHelper.callStaticMethod(ChildSample.class, "ifaceOrObj", "hi"));
+        assertEquals("str:null", ReflectHelper.callStaticMethod(ChildSample.class, "nullRejectPrim", (Object) null));
     }
 }

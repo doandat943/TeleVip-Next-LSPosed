@@ -1059,9 +1059,7 @@ public class PeerBadgesTest {
         assertEquals(1f, PeerBadgeSnapshotExtractor.readFloat(r8Params, null, null, 1f), 0.001f);
 
         // 4. When AutoMapping supplies R8 field mappings, MappedReflect resolves both fields directly
-        Field dataField = ObfuscationManager.class.getDeclaredField("currentClientData");
-        dataField.setAccessible(true);
-        Object prevData = dataField.get(null);
+        ClientObfuscationData prevData = ObfuscationManager.peekCurrent();
         try {
             ClientObfuscationData mapped = ClientObfuscationData.parse(
                     "{\"fields\":["
@@ -1069,7 +1067,7 @@ public class PeerBadgesTest {
                             + "{\"c\":\"AvatarStoryParams\",\"o\":\"alpha\",\"r\":\"u\"}"
                             + "]}");
             assertNotNull(mapped);
-            dataField.set(null, mapped);
+            ObfuscationManager.setCurrentForTest(mapped);
 
             Field mappedIrAlpha = PeerBadgeSnapshotExtractor.resolveImageReceiverAlphaField(R8ImageReceiver.class);
             assertNotNull(mappedIrAlpha);
@@ -1081,7 +1079,7 @@ public class PeerBadgesTest {
             assertEquals("u", mappedParamsAlpha.getName());
             assertEquals(0.55f, PeerBadgeSnapshotExtractor.readFloat(r8Params, mappedParamsAlpha, null, 1f), 0.001f);
         } finally {
-            dataField.set(null, prevData);
+            ObfuscationManager.setCurrentForTest(prevData);
         }
     }
 }

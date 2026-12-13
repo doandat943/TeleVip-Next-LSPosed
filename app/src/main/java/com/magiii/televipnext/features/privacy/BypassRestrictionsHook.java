@@ -71,18 +71,7 @@ public final class BypassRestrictionsHook {
         }
     }
 
-    /**
-     * Pure-Java helper evaluating whether a client-side restriction platform token should be bypassed.
-     */
-    public static boolean shouldBypassRestrictionPlatform(boolean enabled, String platform) {
-        if (!enabled) return false;
-        if (platform == null || platform.trim().isEmpty()) return true;
-        String lower = platform.trim().toLowerCase(java.util.Locale.ROOT);
-        return "all".equals(lower) || "android".equals(lower) || "googleplay".equals(lower)
-                || "play".equals(lower) || "ios".equals(lower);
-    }
-
-    private static Method findGetRestrictionReasonMethod(Class<?> mcCls) {
+    static Method findGetRestrictionReasonMethod(Class<?> mcCls) {
         String mapped = Obfuscate.getMethodName("MessagesController", "getRestrictionReason");
         for (String name : new String[]{mapped, "getRestrictionReason"}) {
             if (name == null || name.isEmpty()) continue;

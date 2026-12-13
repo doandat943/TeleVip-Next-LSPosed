@@ -10,6 +10,8 @@ import org.junit.Test;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.InputStreamReader;
+import java.lang.reflect.Field;
+import java.lang.reflect.Modifier;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -18,6 +20,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -66,13 +69,22 @@ public class LocalizationTest {
     }
 
     private static List<String> extractPlaceholders(String value) {
-        List<String> list = new ArrayList<>();
+        List<String> nonPositional = new ArrayList<>();
+        List<String> positional = new ArrayList<>();
         Matcher m = FORMAT_PLACEHOLDER.matcher(value);
         while (m.find()) {
-            list.add(m.group());
+            String ph = m.group();
+            if (ph.indexOf('$') >= 0) {
+                positional.add(ph);
+            } else {
+                nonPositional.add(ph);
+            }
         }
-        Collections.sort(list);
-        return list;
+        Collections.sort(positional);
+        List<String> ordered = new ArrayList<>(nonPositional.size() + positional.size());
+        ordered.addAll(nonPositional);
+        ordered.addAll(positional);
+        return ordered;
     }
 
     @Test
@@ -228,23 +240,55 @@ public class LocalizationTest {
         assertReferencedKeysExist(credits, enJson);
     }
 
-    private static void assertReferencedKeysExist(JsonElement el, JsonObject enJson) {
+    @Test
+    public void allEnglishKeysAreReachableFromKeysOrCredits() throws Exception {
+        JsonObject enJson = readJson(new File(resolveLangDir(), "en.json"));
+        JsonObject credits = readJson(resolveCreditsFile());
+
+        Set<String> allowed = new HashSet<>();
+        for (Field f : Keys.class.getDeclaredFields()) {
+            int mod = f.getModifiers();
+            if (Modifier.isPublic(mod) && Modifier.isStatic(mod) && Modifier.isFinal(mod)
+                    && f.getType() == String.class) {
+                String val = (String) f.get(null);
+                if (val != null) {
+                    allowed.add(val);
+                    allowed.add(val + "Desc");
+                }
+            }
+        }
+        collectReferencedCreditKeys(credits, allowed);
+
+        Set<String> orphaned = new TreeSet<>(enJson.keySet());
+        orphaned.removeAll(allowed);
+        assertTrue("Orphaned keys in en.json not reachable via Keys.java, <Key>Desc, or credits.json: " + orphaned,
+                orphaned.isEmpty());
+    }
+
+    private static void collectReferencedCreditKeys(JsonElement el, Set<String> out) {
         if (el == null) return;
         if (el.isJsonObject()) {
             for (Map.Entry<String, JsonElement> entry : el.getAsJsonObject().entrySet()) {
                 String k = entry.getKey();
                 if (("taglineKey".equals(k) || "titleKey".equals(k) || "nameKey".equals(k) || "roleKey".equals(k))
                         && entry.getValue().isJsonPrimitive()) {
-                    String refKey = entry.getValue().getAsString();
-                    assertTrue("credits.json references missing key in en.json: " + refKey, enJson.has(refKey));
+                    out.add(entry.getValue().getAsString());
                 } else {
-                    assertReferencedKeysExist(entry.getValue(), enJson);
+                    collectReferencedCreditKeys(entry.getValue(), out);
                 }
             }
         } else if (el.isJsonArray()) {
             for (JsonElement child : el.getAsJsonArray()) {
-                assertReferencedKeysExist(child, enJson);
+                collectReferencedCreditKeys(child, out);
             }
+        }
+    }
+
+    private static void assertReferencedKeysExist(JsonElement el, JsonObject enJson) {
+        Set<String> refs = new TreeSet<>();
+        collectReferencedCreditKeys(el, refs);
+        for (String refKey : refs) {
+            assertTrue("credits.json references missing key in en.json: " + refKey, enJson.has(refKey));
         }
     }
 }

@@ -430,21 +430,6 @@ public final class TelegramThemeEngine {
         return null;
     }
 
-    /**
-     * Pure-Java AMOLED-only surface override helper (for Pure Black dark themes and unit tests).
-     */
-    public static Integer resolveAmoledOnlyOverride(String keyName, int originalColor) {
-        if (keyName == null || keyName.isEmpty()) return null;
-        if (keyName.startsWith("chat_inBubble") || keyName.startsWith("chat_outBubble")
-                || keyName.contains("Text") || keyName.contains("Icon")
-                || keyName.contains("Submenu") || keyName.contains("Popup")) {
-            return null;
-        }
-        int alpha = (originalColor >>> 24) & 0xFF;
-        if (alpha == 0) return null;
-        return resolveAmoledSurface(keyName, alpha, false);
-    }
-
     private static Integer resolveAmoledSurface(String keyName, int alpha, boolean preserveAccents) {
         if (PRIMARY_SURFACE_KEYS.contains(keyName)
                 || AMOLED_EXTRA_PURE_BLACK_KEYS.contains(keyName)

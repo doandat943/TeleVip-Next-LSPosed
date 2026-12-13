@@ -698,6 +698,10 @@ public class ConfigManager {
         return items;
     }
 
+    static void setItemsForTests(List<ConfigItem> testItems) {
+        items = testItems != null ? testItems : Collections.emptyList();
+    }
+
     public static boolean isTeleVipPaused() {
         return FeatureHookBootstrapper.isTeleVipPaused();
     }

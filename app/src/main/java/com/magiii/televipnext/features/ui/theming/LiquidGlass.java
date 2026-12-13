@@ -231,15 +231,6 @@ public class LiquidGlass {
         return (scaledAlpha << 24) | (argbColor & 0x00FFFFFF);
     }
 
-    public static int computeBubbleAlpha(int originalAlpha, int bubbleOpacityPercent) {
-        int clamped = clamp(bubbleOpacityPercent, BUBBLE_OPACITY_MIN, BUBBLE_OPACITY_MAX);
-        int safeOrig = clamp(originalAlpha, 0, 255);
-        if (clamped == DEFAULT_BUBBLE_OPACITY) {
-            return safeOrig;
-        }
-        return clamp(Math.round(safeOrig * (clamped / 100f)), 0, 255);
-    }
-
     public static float computeThickness(float originalThickness, float width, float height, int thicknessPercent) {
         int clamped = clamp(thicknessPercent, THICKNESS_MIN, THICKNESS_MAX);
         if (clamped == DEFAULT_THICKNESS) {

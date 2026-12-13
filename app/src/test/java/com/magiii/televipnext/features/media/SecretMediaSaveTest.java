@@ -1,5 +1,6 @@
 package com.magiii.televipnext.features.media;
 
+import org.junit.After;
 import org.junit.Test;
 
 import java.io.File;
@@ -12,6 +13,11 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 public class SecretMediaSaveTest {
+
+    @After
+    public void tearDown() {
+        SecretMediaSave.clearCachedSecretPathsForTest();
+    }
 
     @SuppressWarnings("unused")
     private static class FakeMedia {

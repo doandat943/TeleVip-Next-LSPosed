@@ -16,11 +16,14 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
@@ -479,6 +482,43 @@ public class VaultTest {
         } finally {
             deleteRecursively(tmpRoot);
         }
+    }
+
+    @Test
+    public void appendExcludedDialogsClauseHandlesEmptyNullOnlyBoundAndInlineBatches() {
+        StringBuilder emptySql = new StringBuilder("WHERE account = ?");
+        List<String> emptyArgs = new ArrayList<>(Collections.singletonList("0"));
+        VaultDatabase.appendExcludedDialogsClause(emptySql, emptyArgs, Collections.emptySet());
+        VaultDatabase.appendExcludedDialogsClause(emptySql, emptyArgs, null);
+        assertEquals("WHERE account = ?", emptySql.toString());
+        assertEquals(1, emptyArgs.size());
+
+        StringBuilder nullOnlySql = new StringBuilder("WHERE account = ?");
+        List<String> nullOnlyArgs = new ArrayList<>(Collections.singletonList("0"));
+        Set<Long> nullSet = new LinkedHashSet<>();
+        nullSet.add(null);
+        VaultDatabase.appendExcludedDialogsClause(nullOnlySql, nullOnlyArgs, nullSet);
+        assertEquals("WHERE account = ? AND dialog_id NOT IN (0)", nullOnlySql.toString());
+        assertEquals(1, nullOnlyArgs.size());
+
+        StringBuilder boundSql = new StringBuilder("WHERE account = ?");
+        List<String> boundArgs = new ArrayList<>(Collections.singletonList("0"));
+        Set<Long> smallSet = new LinkedHashSet<>(Arrays.asList(-1001L, 2002L));
+        VaultDatabase.appendExcludedDialogsClause(boundSql, boundArgs, smallSet);
+        assertEquals("WHERE account = ? AND dialog_id NOT IN (?,?)", boundSql.toString());
+        assertEquals(Arrays.asList("0", "-1001", "2002"), boundArgs);
+
+        StringBuilder inlineSql = new StringBuilder("WHERE account = ?");
+        List<String> inlineArgs = new ArrayList<>(Collections.singletonList("0"));
+        Set<Long> largeSet = new LinkedHashSet<>();
+        for (long i = 1; i <= 505; i++) {
+            largeSet.add(i);
+        }
+        VaultDatabase.appendExcludedDialogsClause(inlineSql, inlineArgs, largeSet);
+        assertTrue(inlineSql.toString().startsWith("WHERE account = ? AND dialog_id NOT IN (1,2,"));
+        assertTrue(inlineSql.toString().endsWith(",505)"));
+        assertFalse(inlineSql.toString().substring("WHERE account = ?".length()).contains("?"));
+        assertEquals(1, inlineArgs.size());
     }
 
     private static void deleteRecursively(File f) {

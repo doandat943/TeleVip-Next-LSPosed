@@ -6,8 +6,6 @@ import com.magiii.televipnext.telegram.obfuscate.struct.ClientObfuscationData;
 import org.junit.After;
 import org.junit.Test;
 
-import java.lang.reflect.Field;
-
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertSame;
@@ -163,11 +161,9 @@ public class VoiceToMusicHookTest {
                 + "{\"c\":\"MessageObject\",\"o\":\"isVoiceOnce\",\"r\":\"x99\"}"
                 + "]"
                 + "}";
-        Field curField = ObfuscationManager.class.getDeclaredField("currentClientData");
-        curField.setAccessible(true);
-        Object prev = curField.get(null);
+        ClientObfuscationData prev = ObfuscationManager.peekCurrent();
         try {
-            curField.set(null, ClientObfuscationData.parse(json));
+            ObfuscationManager.setCurrentForTest(ClientObfuscationData.parse(json));
 
             FakeObfVoiceMedia secretMedia = new FakeObfVoiceMedia();
             secretMedia.b = Integer.MAX_VALUE;
@@ -184,7 +180,7 @@ public class VoiceToMusicHookTest {
             // Mapped method x99 absent on FakeObfVoiceMsgObj -> raw isVoiceOnce() fallback detects view-once
             assertTrue(VoiceToMusicHook.isViewOnceOrSecretVoice(new FakeObfVoiceMsgObj(normalOwner, true)));
         } finally {
-            curField.set(null, prev);
+            ObfuscationManager.setCurrentForTest(prev);
         }
     }
 }
