@@ -2,19 +2,24 @@ package com.magiii.televipnext.telegram.virtuals.messenger;
 
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
+import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
+import com.magiii.televipnext.telegram.obfuscate.ObfuscationManager;
 import com.magiii.televipnext.core.utils.Utils;
 import com.magiii.televipnext.telegram.virtuals.sqlite.SQLiteDatabase;
 
 import com.magiii.televipnext.xposed.ReflectHelper;
 
 import java.lang.reflect.Field;
+import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
+import java.util.concurrent.ConcurrentHashMap;
 
 public class MessagesStorage {
 
-    private static volatile Field cachedCurrentAccountField;
-    private static volatile Class<?> cachedCurrentAccountClass;
+    private static final Object MISSING_FIELD = new Object();
+    private static final ConcurrentHashMap<Class<?>, Object> ACCOUNT_FIELD_CACHE = new ConcurrentHashMap<>();
+    private static volatile Object cachedMappingEpoch;
 
     Object messagesStorage;
 
@@ -37,21 +42,20 @@ public class MessagesStorage {
 
     public static int resolveAccountFromController(Object controllerObj) {
         if (controllerObj == null) return -1;
-        Class<?> cls = controllerObj.getClass();
-        Field f;
-        if (cachedCurrentAccountClass == cls) {
-            f = cachedCurrentAccountField;
-        } else {
-            synchronized (MessagesStorage.class) {
-                if (cachedCurrentAccountClass != cls) {
-                    f = findCurrentAccountField(cls);
-                    cachedCurrentAccountField = f;
-                    cachedCurrentAccountClass = cls;
-                } else {
-                    f = cachedCurrentAccountField;
-                }
-            }
+        Object curEpoch = ObfuscationManager.peekCurrent();
+        if (curEpoch != cachedMappingEpoch) {
+            ACCOUNT_FIELD_CACHE.clear();
+            cachedMappingEpoch = curEpoch;
         }
+        Class<?> cls = controllerObj.getClass();
+        Object cached = ACCOUNT_FIELD_CACHE.get(cls);
+        if (cached == null) {
+            Field resolved = findCurrentAccountField(cls);
+            Object val = resolved != null ? resolved : MISSING_FIELD;
+            Object prev = ACCOUNT_FIELD_CACHE.putIfAbsent(cls, val);
+            cached = prev != null ? prev : val;
+        }
+        Field f = cached == MISSING_FIELD ? null : (Field) cached;
         if (f != null && f.getDeclaringClass().isInstance(controllerObj)) {
             try {
                 int acc = f.getInt(controllerObj);
@@ -64,13 +68,19 @@ public class MessagesStorage {
 
     static Field findCurrentAccountField(Class<?> cls) {
         if (cls == null) return null;
-        Field named = ReflectHelper.findFieldIfExists(cls, "currentAccount");
-        if (named != null && !Modifier.isStatic(named.getModifiers()) && named.getType() == int.class) {
-            named.setAccessible(true);
-            return named;
+        String bcAcc = Obfuscate.getFieldName("BaseController", "currentAccount");
+        String bfAcc = Obfuscate.getFieldName("BaseFragment", "currentAccount");
+        for (String name : new String[]{bcAcc, bfAcc, "currentAccount"}) {
+            if (name == null || name.isEmpty()) continue;
+            Field f = ReflectHelper.findFieldIfExists(cls, name);
+            if (f != null && !Modifier.isStatic(f.getModifiers()) && f.getType() == int.class) {
+                f.setAccessible(true);
+                return f;
+            }
         }
-        Class<?> superCls = cls.getSuperclass();
-        if (superCls != null && superCls != Object.class) {
+        for (Class<?> superCls = cls.getSuperclass();
+             superCls != null && superCls != Object.class;
+             superCls = superCls.getSuperclass()) {
             Field unique = null;
             int count = 0;
             for (Field f : superCls.getDeclaredFields()) {
@@ -173,7 +183,16 @@ public class MessagesStorage {
     }
 
     public static MessagesStorage getInstance(int num) {
-        return new MessagesStorage(ReflectHelper.callStaticMethod(ClassLoad.getClass(ClassNames.MESSAGES_STORAGE), Obfuscate.getMethodName("MessagesStorage", "getInstance"), num));
+        Class<?> cls = ClassLoad.getClass(ClassNames.MESSAGES_STORAGE);
+        if (cls == null) return new MessagesStorage(null);
+        Method m = MappedReflect.resolveMethod(cls, "MessagesStorage", "getInstance", int.class);
+        if (m != null && Modifier.isStatic(m.getModifiers())) {
+            try {
+                m.setAccessible(true);
+                return new MessagesStorage(m.invoke(null, num));
+            } catch (Throwable ignored) {}
+        }
+        return new MessagesStorage(null);
     }
 
     public static MessagesStorage getMessagesStorage() {

@@ -4,6 +4,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.magiii.televipnext.core.logging.Logger;
 import com.magiii.televipnext.telegram.obfuscate.MappingKeys;
 
 import java.util.ArrayList;
@@ -77,7 +78,7 @@ public class ClientObfuscationData {
             data.parseStringArray(optArray(root, "misses"), data.mappingMisses);
             return data;
         } catch (Throwable t) {
-            t.printStackTrace();
+            Logger.e(t);
             return null;
         }
     }
@@ -164,6 +165,10 @@ public class ClientObfuscationData {
 
     public int getTlDiscriminatorCount() {
         return tlDiscriminatorMap.size();
+    }
+
+    public boolean isEmpty() {
+        return classMap.isEmpty() && methodMap.isEmpty() && fieldMap.isEmpty();
     }
 
     public List<String> getMappingMisses() {

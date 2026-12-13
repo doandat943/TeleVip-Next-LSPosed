@@ -41,19 +41,75 @@ public final class TgnetCoreResolver {
             ctx.addMethod(MappingKeys.OWNER_CONNECTIONS_MANAGER, MappingKeys.METHOD_GET_INSTANCE, cmGetInst);
         }
         ctx.addMethod("ConnectionsManager", "sendRequestInternal", bestSendReq.name);
-        ctx.addClass(ClassNames.TL_OBJECT, bestSendReq.paramDescs[0]);
-        ctx.addClass(ClassNames.REQUEST_DELEGATE, bestSendReq.paramDescs[1]);
+        String tlObjDesc = bestSendReq.paramDescs[0];
+        String reqDelDesc = bestSendReq.paramDescs[1];
+        ctx.addClass(ClassNames.TL_OBJECT, tlObjDesc);
+        ctx.addClass(ClassNames.REQUEST_DELEGATE, reqDelDesc);
         ctx.addClass(ClassNames.REQUEST_DELEGATE_TIMESTAMP, bestSendReq.paramDescs[2]);
         ctx.addClass(ClassNames.QUICK_ACK_DELEGATE, bestSendReq.paramDescs[3]);
         ctx.addClass(ClassNames.WRITE_TO_SOCKET_DELEGATE, bestSendReq.paramDescs[4]);
-        for (DexScanner.MethodInfo rm : scanner.getMethods(bestSendReq.paramDescs[1])) {
+        for (DexScanner.MethodInfo rm : scanner.getMethods(reqDelDesc)) {
             if (!rm.isStatic && "V".equals(rm.returnDesc) && rm.paramDescs.length == 2
-                    && bestSendReq.paramDescs[0].equals(rm.paramDescs[0])) {
+                    && tlObjDesc.equals(rm.paramDescs[0])) {
                 ctx.addMethod("RequestDelegate", "run", rm.name);
                 break;
             }
         }
-        return bestSendReq.paramDescs[0];
+        String sendReq2 = null;
+        for (DexScanner.MethodInfo m : scanner.getMethods(cmDesc)) {
+            if (!m.isStatic && "I".equals(m.returnDesc) && m.paramDescs.length == 2
+                    && tlObjDesc.equals(m.paramDescs[0]) && reqDelDesc.equals(m.paramDescs[1])) {
+                if ("sendRequest".equals(m.name)) {
+                    sendReq2 = "sendRequest";
+                    break;
+                }
+                if (sendReq2 == null) {
+                    sendReq2 = m.name;
+                }
+            }
+        }
+        if (sendReq2 != null) {
+            ctx.addMethod("ConnectionsManager", "sendRequest", sendReq2);
+        }
+        String getCurTimeM = MappingContext.hasZeroArgMethodNamed(scanner, cmDesc, "getCurrentTime")
+                ? "getCurrentTime" : null;
+        if (getCurTimeM == null) {
+            for (DexScanner.MethodInfo m : scanner.getMethods(cmDesc)) {
+                if (!m.isStatic && "I".equals(m.returnDesc) && m.paramDescs.length == 0) {
+                    for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(cmDesc, m.name, m.paramDescs, cmDesc)) {
+                        if ("native_getCurrentTime".equals(ref.name)) {
+                            getCurTimeM = m.name;
+                            break;
+                        }
+                    }
+                    if (getCurTimeM != null) break;
+                }
+            }
+        }
+        if (getCurTimeM != null) {
+            ctx.addMethod("ConnectionsManager", "getCurrentTime", getCurTimeM);
+        }
+        String cancelReqM = null;
+        for (DexScanner.MethodInfo m : scanner.getMethods(cmDesc)) {
+            if (!m.isStatic && "V".equals(m.returnDesc) && m.paramDescs.length == 2
+                    && "I".equals(m.paramDescs[0]) && "Z".equals(m.paramDescs[1])) {
+                if ("cancelRequest".equals(m.name)) {
+                    cancelReqM = "cancelRequest";
+                    break;
+                }
+                for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(cmDesc, m.name, m.paramDescs, cmDesc)) {
+                    if ("native_cancelRequest".equals(ref.name)) {
+                        cancelReqM = m.name;
+                        break;
+                    }
+                }
+                if (cancelReqM != null) break;
+            }
+        }
+        if (cancelReqM != null) {
+            ctx.addMethod("ConnectionsManager", "cancelRequest", cancelReqM);
+        }
+        return tlObjDesc;
     }
 
     public static void resolveUserStringFields(MappingContext ctx, DexScanner scanner, String userDesc) {
@@ -503,18 +559,19 @@ public final class TgnetCoreResolver {
                 if (bestDeserName != null) {
                     ctx.addMethod("TLRPC$Message", "TLdeserialize", bestDeserName);
                 }
-                if (!ctx.methodMap.containsKey("MessageObject#getDialogId")) {
+                if (!ctx.methodMap.containsKey("MessageObject#getDialogIdStatic")
+                        || !ctx.fieldMap.containsKey("TLRPC$Message#dialog_id")) {
                     for (DexScanner.MethodInfo mm : scanner.getMethods(msgObjDesc)) {
                         if (mm.isStatic && "J".equals(mm.returnDesc) && mm.paramDescs.length == 1
                                 && bestMsgDesc.equals(mm.paramDescs[0])) {
                             for (DexScanner.FieldInfo wf : scanner.getWrittenFieldsInMethod(msgObjDesc, mm.name, mm.paramDescs, bestMsgDesc)) {
                                 if ("J".equals(wf.typeDesc)) {
-                                    ctx.addMethod("MessageObject", "getDialogId", mm.name);
+                                    ctx.addMethod("MessageObject", "getDialogIdStatic", mm.name);
                                     ctx.addField("TLRPC$Message", "dialog_id", wf.name);
                                     break;
                                 }
                             }
-                            if (ctx.methodMap.containsKey("MessageObject#getDialogId")) break;
+                            if (ctx.fieldMap.containsKey("TLRPC$Message#dialog_id")) break;
                         }
                     }
                 }

@@ -157,8 +157,66 @@ public final class ChatActivityResolver {
         UiChatResolver.resolveChatForwardPanelTargets(ctx, scanner, chatActDesc);
         UiChatResolver.resolveChatPullUpTargets(ctx, scanner, chatActDesc, baseFragmentDesc);
         ChatCellResolver.resolveChatActivityFeedAdapter(ctx, scanner, chatActDesc);
-        resolveChatActivityThemeDelegate(ctx, scanner, chatActDesc);
-        resolveChatActivitySearchMethods(ctx, scanner, chatActDesc);
+    }
+
+    public static void resolveChatActivityTopicMembers(
+            MappingContext ctx,
+            DexScanner scanner,
+            String chatActDesc,
+            String msgObjDesc) {
+        if (chatActDesc == null) return;
+        String dialogIdFld = ctx.fieldMap.get("ChatActivity#dialog_id");
+        String selectedObjFld = ctx.fieldMap.get("ChatActivity#selectedObject");
+
+        String getTopicIdM = MappingContext.hasZeroArgMethodNamed(scanner, chatActDesc, "getTopicId")
+                ? "getTopicId" : null;
+        String topicIdFld = MappingContext.hasFieldNamed(scanner, chatActDesc, "topic_id") ? "topic_id" : null;
+        String threadMsgFld = MappingContext.hasFieldNamed(scanner, chatActDesc, "threadMessageObject")
+                ? "threadMessageObject" : null;
+
+        if (getTopicIdM == null) {
+            DexScanner.MethodInfo bestTopicMeth = null;
+            for (DexScanner.MethodInfo m : scanner.getMethods(chatActDesc)) {
+                if (m.isStatic || !"J".equals(m.returnDesc) || m.paramDescs.length != 0) continue;
+                boolean readsTopicLong = false;
+                boolean readsThreadObj = false;
+                for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(chatActDesc, m.name, m.paramDescs, chatActDesc)) {
+                    if ("J".equals(rf.typeDesc) && !rf.name.equals(dialogIdFld)) {
+                        readsTopicLong = true;
+                    } else if (msgObjDesc != null && msgObjDesc.equals(rf.typeDesc) && !rf.name.equals(selectedObjFld)) {
+                        readsThreadObj = true;
+                    }
+                }
+                if (readsTopicLong && (msgObjDesc == null || readsThreadObj)) {
+                    if (bestTopicMeth == null || m.getInsnsSize() < bestTopicMeth.getInsnsSize()) {
+                        bestTopicMeth = m;
+                    }
+                }
+            }
+            if (bestTopicMeth != null) {
+                getTopicIdM = bestTopicMeth.name;
+            }
+        }
+        if (getTopicIdM != null) {
+            ctx.addMethod("ChatActivity", "getTopicId", getTopicIdM);
+            if (topicIdFld == null || threadMsgFld == null) {
+                for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(
+                        chatActDesc, getTopicIdM, new String[0], chatActDesc)) {
+                    if (topicIdFld == null && "J".equals(rf.typeDesc) && !rf.name.equals(dialogIdFld)) {
+                        topicIdFld = rf.name;
+                    } else if (threadMsgFld == null && msgObjDesc != null
+                            && msgObjDesc.equals(rf.typeDesc) && !rf.name.equals(selectedObjFld)) {
+                        threadMsgFld = rf.name;
+                    }
+                }
+            }
+        }
+        if (topicIdFld != null) {
+            ctx.addField("ChatActivity", "topic_id", topicIdFld);
+        }
+        if (threadMsgFld != null) {
+            ctx.addField("ChatActivity", "threadMessageObject", threadMsgFld);
+        }
     }
 
     public static void resolveChatActivitySearchMethods(
@@ -254,7 +312,7 @@ public final class ChatActivityResolver {
             }
         }
 
-        String themeDesc = DexScanner.javaToDesc(ClassNames.THEME);
+        String themeDesc = ctx.resolvedDescOrRaw(ClassNames.THEME);
         String cachedWpM = ctx.methodMap.get("Theme#getCachedWallpaper");
         String reloadM = null;
         if (MappingContext.hasZeroArgMethodNamed(scanner, tdDesc, "reloadWallpaper")) {

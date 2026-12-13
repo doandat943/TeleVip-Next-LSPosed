@@ -228,6 +228,13 @@ public final class TgnetConstructorResolver {
         ctorTargets.put(0x6319d612, ClassNames.TLRPC_TL_DOCUMENT_ATTRIBUTE_STICKER);
         ctorTargets.put(0xfd149899, ClassNames.TLRPC_TL_DOCUMENT_ATTRIBUTE_CUSTOM_EMOJI);
 
+        final String TL_UPDATES_KEY = "_TL_updates";
+        final String TL_UPDATES_COMBINED_KEY = "_TL_updatesCombined";
+        final String TL_UPDATE_SHORT_KEY = "_TL_updateShort";
+        ctorTargets.put(0x74ae4240, TL_UPDATES_KEY);
+        ctorTargets.put(0x725b04c3, TL_UPDATES_COMBINED_KEY);
+        ctorTargets.put(0x78d4dec1, TL_UPDATE_SHORT_KEY);
+
         Map<String, String> found = new HashMap<>();
         Map<String, Integer> targetMatchedCtor = new HashMap<>();
         Map<String, List<String>> descToTargets = new HashMap<>();
@@ -294,6 +301,22 @@ public final class TgnetConstructorResolver {
             }
         }
 
+        // Resolve TLRPC$Updates base class
+        String rawUpdatesDesc = DexScanner.javaToDesc(ClassNames.TLRPC_UPDATES);
+        if (MappingContext.hasClass(scanner, rawUpdatesDesc)) {
+            ctx.addClass(ClassNames.TLRPC_UPDATES, rawUpdatesDesc);
+        } else {
+            String updatesSub = found.get(TL_UPDATES_KEY);
+            if (updatesSub == null) updatesSub = found.get(TL_UPDATES_COMBINED_KEY);
+            if (updatesSub == null) updatesSub = found.get(TL_UPDATE_SHORT_KEY);
+            if (updatesSub != null) {
+                String updatesBase = findTlBaseClass(scanner, updatesSub, tlObjectDesc);
+                if (updatesBase != null) {
+                    ctx.addClass(ClassNames.TLRPC_UPDATES, updatesBase);
+                }
+            }
+        }
+
         // Resolve TLRPC$Peer (user_id, chat_id, channel_id) via serializeToStream on TL_peer* subclasses
         String peerDesc = ctx.classMap.containsKey("org.telegram.tgnet.TLRPC$Peer")
                 ? DexScanner.javaToDesc(ctx.classMap.get("org.telegram.tgnet.TLRPC$Peer"))
@@ -346,11 +369,19 @@ public final class TgnetConstructorResolver {
         String resolvedPeerDesc = ctx.classMap.containsKey(ClassNames.TL_CONTACTS_RESOLVED_PEER)
                 ? found.get(ClassNames.TL_CONTACTS_RESOLVED_PEER) : null;
         if (resolvedPeerDesc != null) {
+            List<String> lists = collectDistinctReadFieldsInSerialize(
+                    scanner, resolvedPeerDesc, resolvedPeerDesc, "Ljava/util/ArrayList;");
             String chatsField = MappingContext.hasFieldNamed(scanner, resolvedPeerDesc, "chats")
                     ? "chats"
-                    : findNthReadFieldInSerialize(scanner, resolvedPeerDesc, resolvedPeerDesc, "Ljava/util/ArrayList;", 0);
+                    : (!lists.isEmpty() ? lists.get(0) : null);
             if (chatsField != null) {
                 ctx.addField("TL_contacts_resolvedPeer", "chats", chatsField);
+            }
+            String usersField = MappingContext.hasFieldNamed(scanner, resolvedPeerDesc, "users")
+                    ? "users"
+                    : (lists.size() >= 2 ? lists.get(1) : null);
+            if (usersField != null) {
+                ctx.addField("TL_contacts_resolvedPeer", "users", usersField);
             }
         }
         String getHistoryDesc = ctx.classMap.containsKey(ClassNames.TL_MESSAGES_GET_HISTORY)

@@ -132,4 +132,37 @@ public class ClientManagerTest {
         assertNotNull(NativeFeatureRegistry.resolve(ClientManager.Client.NagramXTurbo, Keys.HideSeenPrivateChat));
         assertNotNull(NativeFeatureRegistry.resolve(ClientManager.Client.NXGram, Keys.HideSeenPrivateChat));
     }
+
+    @Test
+    public void findClientPass3UsesLongestMatchForWrappedPackages() {
+        assertEquals(ClientManager.Client.TelegramWeb,
+                ClientManager.findClient("com.dual.org.telegram.messenger.web"));
+        assertEquals(ClientManager.Client.NagramXTurbo,
+                ClientManager.findClient("com.dual.xyz.nextalone.nagram.turbo"));
+        assertEquals(ClientManager.Client.NagramXTurboAlt,
+                ClientManager.findClient("com.dual.nu.gpu.nagram.turbo"));
+        assertEquals(ClientManager.Client.iMeWeb,
+                ClientManager.findClient("com.dual.com.iMe.android.web"));
+    }
+
+    @Test
+    public void nagramFamilyHelpersClassifyCorrectly() {
+        assertTrue(ClientManager.isNagramXFamily(ClientManager.Client.NagramXF));
+        assertTrue(ClientManager.isNagramXFamily(ClientManager.Client.NagramX));
+        assertTrue(ClientManager.isNagramXFamily(ClientManager.Client.NagramXTurbo));
+        assertTrue(ClientManager.isNagramXFamily(ClientManager.Client.NagramXTurboAlt));
+        assertTrue(ClientManager.isNagramXFamily(ClientManager.Client.NXGram));
+        assertFalse(ClientManager.isNagramXFamily(ClientManager.Client.Nagram));
+        assertFalse(ClientManager.isNagramXFamily(ClientManager.Client.Telegram));
+        assertFalse(ClientManager.isNagramXFamily(null));
+
+        assertTrue(ClientManager.isNagramFamily(ClientManager.Client.Nagram));
+        assertTrue(ClientManager.isNagramFamily(ClientManager.Client.NagramXF));
+        assertTrue(ClientManager.isNagramFamily(ClientManager.Client.NagramX));
+        assertTrue(ClientManager.isNagramFamily(ClientManager.Client.NagramXTurbo));
+        assertTrue(ClientManager.isNagramFamily(ClientManager.Client.NagramXTurboAlt));
+        assertTrue(ClientManager.isNagramFamily(ClientManager.Client.NXGram));
+        assertFalse(ClientManager.isNagramFamily(ClientManager.Client.Telegram));
+        assertFalse(ClientManager.isNagramFamily(null));
+    }
 }

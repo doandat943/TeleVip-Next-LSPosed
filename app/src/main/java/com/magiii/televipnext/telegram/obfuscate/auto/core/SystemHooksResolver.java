@@ -232,13 +232,4 @@ public final class SystemHooksResolver {
             }
         }
     }
-
-
-    /**
-     * Resolves {@code SecretChatHelper} ({@code sendScreenshotMessage}, {@code processUpdateEncryption},
-     * {@code performSendEncryptedRequest}), {@code SharedConfig} privacy/UX symbols
-     * ({@code getChatSwipeAction}, {@code appLocked}, {@code passcodeHash},
-     * {@code saveConfig}), {@code NotificationsController#playInChatSound}, {@code MediaController}
-     * playback symbols, {@code ChatMessageCell} declutter hooks, and {@code PhotoViewer#seekVideoOrWebTo}.
-     */
 }

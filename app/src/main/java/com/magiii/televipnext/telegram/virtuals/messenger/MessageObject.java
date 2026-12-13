@@ -19,39 +19,83 @@ public class MessageObject {
         messageObject = obj;
     }
 
-    public TLRPC.Message getMessageOwner(){
-        return new TLRPC.Message(ReflectHelper.getObjectField(messageObject, Obfuscate.getFieldName("MessageObject","messageOwner")));
+    public TLRPC.Message getMessageOwner() {
+        Object raw = MappedReflect.getObject(messageObject, "MessageObject", "messageOwner");
+        return raw != null ? new TLRPC.Message(raw) : null;
     }
 
     public long getDialogId() {
-        String method = Obfuscate.getMethodName("MessageObject", "getDialogId");
-        if (messageObject != null && ReflectHelper.findMethodExactIfExists(messageObject.getClass(), method) != null) {
-            return (long) ReflectHelper.callMethod(messageObject, method);
+        if (messageObject != null) {
+            try {
+                String method = Obfuscate.getMethodName("MessageObject", "getDialogId");
+                for (String candidate : new String[]{method, "getDialogId"}) {
+                    if (candidate == null || candidate.isEmpty()) continue;
+                    Method m = ReflectHelper.findMethodExactIfExists(messageObject.getClass(), candidate);
+                    if (m != null && !Modifier.isStatic(m.getModifiers())
+                            && m.getReturnType() == long.class) {
+                        m.setAccessible(true);
+                        Object r = m.invoke(messageObject);
+                        if (r instanceof Number) {
+                            return ((Number) r).longValue();
+                        }
+                    }
+                }
+            } catch (Throwable ignored) {}
         }
         TLRPC.Message owner = getMessageOwner();
         if (owner != null && owner.get_Message() != null) {
-            try {
-                return getDialogId(owner);
-            } catch (Throwable ignored) {
-                String dialogField = Obfuscate.getFieldName("TLRPC$Message", "dialog_id");
-                if (ReflectHelper.findFieldIfExists(owner.get_Message().getClass(), dialogField) != null) {
-                    return ReflectHelper.getLongField(owner.get_Message(), dialogField);
-                }
-                if (!"dialog_id".equals(dialogField)
-                        && ReflectHelper.findFieldIfExists(owner.get_Message().getClass(), "dialog_id") != null) {
-                    return ReflectHelper.getLongField(owner.get_Message(), "dialog_id");
-                }
-            }
+            long d = getDialogId(owner);
+            if (d != 0L) return d;
+            return MappedReflect.getLong(owner.get_Message(), "TLRPC$Message", "dialog_id", 0L);
         }
         return 0L;
     }
 
     public boolean isVoice() {
-        return (boolean) ReflectHelper.callMethod(messageObject, Obfuscate.getMethodName("MessageObject", "isVoice"));
+        if (messageObject == null) return false;
+        try {
+            String mapped = Obfuscate.getMethodName("MessageObject", "isVoice");
+            for (String candidate : new String[]{mapped, "isVoice"}) {
+                if (candidate == null || candidate.isEmpty()) continue;
+                Method m = ReflectHelper.findMethodInHierarchy(messageObject.getClass(), candidate);
+                if (m != null && !Modifier.isStatic(m.getModifiers())
+                        && m.getReturnType() == boolean.class) {
+                    m.setAccessible(true);
+                    Object r = m.invoke(messageObject);
+                    return r instanceof Boolean && (Boolean) r;
+                }
+            }
+        } catch (Throwable ignored) {}
+        return false;
     }
 
     public static long getDialogId(TLRPC.Message message) {
-        return (long) ReflectHelper.callStaticMethod(ClassLoad.getClass(ClassNames.MESSAGE_OBJECT), Obfuscate.getMethodName("MessageObject", "getDialogId"), message.get_Message());
+        if (message == null || message.get_Message() == null) return 0L;
+        Object rawMsg = message.get_Message();
+        Class<?> cls = ClassLoad.getClass(ClassNames.MESSAGE_OBJECT);
+        if (cls != null) {
+            String mStatic = Obfuscate.getMethodName("MessageObject", "getDialogIdStatic");
+            String mCompat = Obfuscate.getMethodName("MessageObject", "getDialogId");
+            for (String candidate : new String[]{mStatic, mCompat, "getDialogId"}) {
+                if (candidate == null || candidate.isEmpty()) continue;
+                for (Class<?> c = cls; c != null && c != Object.class; c = c.getSuperclass()) {
+                    for (Method m : c.getDeclaredMethods()) {
+                        if (Modifier.isStatic(m.getModifiers()) && candidate.equals(m.getName())
+                                && m.getParameterCount() == 1 && m.getReturnType() == long.class
+                                && m.getParameterTypes()[0].isInstance(rawMsg)) {
+                            try {
+                                m.setAccessible(true);
+                                Object r = m.invoke(null, rawMsg);
+                                return r instanceof Number ? ((Number) r).longValue() : 0L;
+                            } catch (Throwable ignored) {
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return resolveDialogId(null, rawMsg);
     }
 
     /**
@@ -62,6 +106,7 @@ public class MessageObject {
         if (rawMsgObj != null) {
             try {
                 String mName = Obfuscate.getMethodName("MessageObject", "getDialogId");
+                String mStatic = Obfuscate.getMethodName("MessageObject", "getDialogIdStatic");
                 for (String candidate : new String[]{mName, "getDialogId"}) {
                     if (candidate == null || candidate.isEmpty()) continue;
                     Method m0 = ReflectHelper.findMethodExactIfExists(rawMsgObj.getClass(), candidate);
@@ -69,14 +114,19 @@ public class MessageObject {
                         Object r = m0.invoke(rawMsgObj);
                         if (r instanceof Long && (Long) r != 0L) return (Long) r;
                     }
-                    if (owner != null) {
-                        for (Method m1 : rawMsgObj.getClass().getDeclaredMethods()) {
-                            if (Modifier.isStatic(m1.getModifiers()) && candidate.equals(m1.getName())
-                                    && m1.getParameterCount() == 1 && m1.getReturnType() == long.class
-                                    && m1.getParameterTypes()[0].isInstance(owner)) {
-                                m1.setAccessible(true);
-                                Object r = m1.invoke(null, owner);
-                                if (r instanceof Long && (Long) r != 0L) return (Long) r;
+                }
+                if (owner != null) {
+                    for (String candidate : new String[]{mStatic, mName, "getDialogId"}) {
+                        if (candidate == null || candidate.isEmpty()) continue;
+                        for (Class<?> c = rawMsgObj.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+                            for (Method m1 : c.getDeclaredMethods()) {
+                                if (Modifier.isStatic(m1.getModifiers()) && candidate.equals(m1.getName())
+                                        && m1.getParameterCount() == 1 && m1.getReturnType() == long.class
+                                        && m1.getParameterTypes()[0].isInstance(owner)) {
+                                    m1.setAccessible(true);
+                                    Object r = m1.invoke(null, owner);
+                                    if (r instanceof Long && (Long) r != 0L) return (Long) r;
+                                }
                             }
                         }
                     }

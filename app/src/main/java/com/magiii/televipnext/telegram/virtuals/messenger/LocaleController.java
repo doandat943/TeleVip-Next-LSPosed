@@ -4,7 +4,9 @@ import android.content.Context;
 
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
+import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
+import com.magiii.televipnext.telegram.obfuscate.ObfuscationManager;
 import com.magiii.televipnext.core.utils.Utils;
 
 import java.io.BufferedInputStream;
@@ -33,9 +35,10 @@ public class LocaleController {
         try {
             Class<?> cls = ClassLoad.getClass(ClassNames.LOCALE_CONTROLLER, Utils.classLoader, false);
             if (cls != null) {
-                String method = Obfuscate.getMethodName("LocaleController", "getInstance");
-                if (ReflectHelper.findMethodExactIfExists(cls, method) != null) {
-                    localeController = ReflectHelper.callStaticMethod(cls, method);
+                Method m = MappedReflect.resolveMethod(cls, "LocaleController", "getInstance");
+                if (m != null && Modifier.isStatic(m.getModifiers())) {
+                    m.setAccessible(true);
+                    localeController = m.invoke(null);
                 }
             }
         } catch (Throwable ignored) {}
@@ -73,11 +76,8 @@ public class LocaleController {
                 }
             } catch (Throwable ignored) {}
 
-            try {
-                String mappedField = Obfuscate.getFieldName("LocaleController", "currentLocale");
-                Object val = ReflectHelper.getObjectField(localeController, mappedField);
-                if (val instanceof Locale) return (Locale) val;
-            } catch (Throwable ignored) {}
+            Object byField = MappedReflect.getObject(localeController, "LocaleController", "currentLocale");
+            if (byField instanceof Locale) return (Locale) byField;
 
             try {
                 for (Field f : cls.getDeclaredFields()) {
@@ -93,13 +93,11 @@ public class LocaleController {
     }
 
     public static boolean isRTL() {
-        try {
-            return ReflectHelper.getStaticBooleanField(ClassLoad.getClass(ClassNames.LOCALE_CONTROLLER), Obfuscate.getFieldName("LocaleController", "isRTL"));
-        } catch (Throwable ignored) {
-            return false;
-        }
+        Class<?> cls = ClassLoad.getClass(ClassNames.LOCALE_CONTROLLER, Utils.classLoader, false);
+        return MappedReflect.getStaticBoolean(cls, "LocaleController", "isRTL", false);
     }
 
+    private static volatile Object cachedMappingEpoch;
     private static volatile boolean statusFormattersResolved;
     private static Method formatDateOnlineMethod;
     private static Method formatUserStatus4Method;
@@ -109,8 +107,54 @@ public class LocaleController {
     private static final String STRING_RESOURCE_IDS_ASSET = "string_resource_ids.bin";
     private static final int MAX_BINARY_STRING_ENTRIES = 200_000;
     private static final ConcurrentHashMap<String, Integer> KEY_RES_ID_CACHE = new ConcurrentHashMap<>();
+    private static final Object MISSING_METHOD = new Object();
+    private static final ConcurrentHashMap<Class<?>, ConcurrentHashMap<String, Object>> GET_STRING_METHOD_CACHE =
+            new ConcurrentHashMap<>();
     private static volatile boolean binaryResIdsLoaded;
     private static volatile Map<Integer, Integer> binaryHashToResId;
+
+    private static void syncMappingEpoch() {
+        Object cur = ObfuscationManager.peekCurrent();
+        if (cur != cachedMappingEpoch) {
+            synchronized (LocaleController.class) {
+                if (cur != cachedMappingEpoch) {
+                    statusFormattersResolved = false;
+                    formatDateOnlineMethod = null;
+                    formatUserStatus4Method = null;
+                    formatUserStatus3Method = null;
+                    formatUserStatus2Method = null;
+                    binaryResIdsLoaded = false;
+                    binaryHashToResId = null;
+                    GET_STRING_METHOD_CACHE.clear();
+                    cachedMappingEpoch = cur;
+                }
+            }
+        }
+    }
+
+    private static Method findCachedStaticStringMethod(
+            Class<?> localeCls, String cacheKey, String methodName, Class<?>... paramTypes) {
+        if (localeCls == null || methodName == null || methodName.isEmpty()) return null;
+        syncMappingEpoch();
+        String fullKey = cacheKey + "#" + methodName;
+        ConcurrentHashMap<String, Object> perClass = GET_STRING_METHOD_CACHE.get(localeCls);
+        if (perClass == null) {
+            ConcurrentHashMap<String, Object> created = new ConcurrentHashMap<>();
+            ConcurrentHashMap<String, Object> prev = GET_STRING_METHOD_CACHE.putIfAbsent(localeCls, created);
+            perClass = prev != null ? prev : created;
+        }
+        Object hit = perClass.get(fullKey);
+        if (hit != null) {
+            return hit == MISSING_METHOD ? null : (Method) hit;
+        }
+        Method m = ReflectHelper.findMethodInHierarchy(localeCls, methodName, true, paramTypes);
+        Method valid = (m != null && m.getReturnType() == String.class) ? m : null;
+        if (valid != null) {
+            valid.setAccessible(true);
+        }
+        perClass.putIfAbsent(fullKey, valid != null ? valid : MISSING_METHOD);
+        return valid;
+    }
 
     static boolean isValidLocalizedString(String value) {
         return value != null && !value.isEmpty() && !value.startsWith("LOC_ERR");
@@ -178,9 +222,9 @@ public class LocaleController {
     private static String invokeTwoArgGetString(Class<?> localeCls, String methodName, String key, int resId) {
         if (methodName == null || methodName.isEmpty()) return null;
         try {
-            Method strInt = ReflectHelper.findMethodInHierarchy(
-                    localeCls, methodName, true, String.class, int.class);
-            if (strInt != null && strInt.getReturnType() == String.class) {
+            Method strInt = findCachedStaticStringMethod(
+                    localeCls, "si", methodName, String.class, int.class);
+            if (strInt != null) {
                 Object res = strInt.invoke(null, key, resId);
                 if (res instanceof String && isValidLocalizedString((String) res)) {
                     return (String) res;
@@ -189,9 +233,9 @@ public class LocaleController {
         } catch (Throwable ignored) {
         }
         try {
-            Method intStr = ReflectHelper.findMethodInHierarchy(
-                    localeCls, methodName, true, int.class, String.class);
-            if (intStr != null && intStr.getReturnType() == String.class) {
+            Method intStr = findCachedStaticStringMethod(
+                    localeCls, "is", methodName, int.class, String.class);
+            if (intStr != null) {
                 Object res = intStr.invoke(null, resId, key);
                 if (res instanceof String && isValidLocalizedString((String) res)) {
                     return (String) res;
@@ -205,8 +249,8 @@ public class LocaleController {
     private static String invokeOneArgStringGetString(Class<?> localeCls, String methodName, String key) {
         if (methodName == null || methodName.isEmpty()) return null;
         try {
-            Method m = ReflectHelper.findMethodInHierarchy(localeCls, methodName, true, String.class);
-            if (m != null && m.getReturnType() == String.class) {
+            Method m = findCachedStaticStringMethod(localeCls, "s", methodName, String.class);
+            if (m != null) {
                 Object res = m.invoke(null, key);
                 if (res instanceof String && isValidLocalizedString((String) res)) {
                     return (String) res;
@@ -221,12 +265,12 @@ public class LocaleController {
         if (localeCls == null || resId <= 0) return null;
         try {
             Method m = mappedByInt != null
-                    ? ReflectHelper.findMethodInHierarchy(localeCls, mappedByInt, true, int.class)
+                    ? findCachedStaticStringMethod(localeCls, "i", mappedByInt, int.class)
                     : null;
             if (m == null && !"getString".equals(mappedByInt)) {
-                m = ReflectHelper.findMethodInHierarchy(localeCls, "getString", true, int.class);
+                m = findCachedStaticStringMethod(localeCls, "i", "getString", int.class);
             }
-            if (m != null && m.getReturnType() == String.class) {
+            if (m != null) {
                 Object res = m.invoke(null, resId);
                 if (res instanceof String && isValidLocalizedString((String) res)) {
                     return (String) res;
@@ -273,15 +317,13 @@ public class LocaleController {
     }
 
     private static Map<Integer, Integer> loadBinaryStringResourceIds(Context ctx) {
+        syncMappingEpoch();
         if (binaryResIdsLoaded) return binaryHashToResId;
+        if (ctx == null || ctx.getAssets() == null) return null;
         synchronized (LocaleController.class) {
             if (binaryResIdsLoaded) return binaryHashToResId;
-            try {
-                if (ctx != null && ctx.getAssets() != null) {
-                    try (InputStream in = ctx.getAssets().open(STRING_RESOURCE_IDS_ASSET)) {
-                        binaryHashToResId = parseStringResourceIdTable(in);
-                    }
-                }
+            try (InputStream in = ctx.getAssets().open(STRING_RESOURCE_IDS_ASSET)) {
+                binaryHashToResId = parseStringResourceIdTable(in);
             } catch (Throwable ignored) {
             }
             binaryResIdsLoaded = true;
@@ -312,27 +354,25 @@ public class LocaleController {
     }
 
     private static void ensureStatusFormatters() {
+        syncMappingEpoch();
         if (statusFormattersResolved) return;
         synchronized (LocaleController.class) {
             if (statusFormattersResolved) return;
+            Class<?> lcCls = ClassLoad.getClass(ClassNames.LOCALE_CONTROLLER, Utils.classLoader, false);
+            Class<?> userCls = ClassLoad.getClass(ClassNames.TLRPC_USER, Utils.classLoader, false);
+            if (lcCls == null || userCls == null) return;
             try {
-                Class<?> lcCls = ClassLoad.getClass(ClassNames.LOCALE_CONTROLLER, Utils.classLoader, false);
-                Class<?> userCls = ClassLoad.getClass(ClassNames.TLRPC_USER, Utils.classLoader, false);
-                if (lcCls != null) {
-                    formatDateOnlineMethod = findUniqueStaticMethod(
-                            lcCls, "formatDateOnline", String.class, long.class, boolean[].class);
-                    if (userCls != null) {
-                        formatUserStatus4Method = findUniqueStaticMethod(
-                                lcCls, "formatUserStatus", String.class,
-                                int.class, userCls, boolean[].class, boolean[].class);
-                        formatUserStatus3Method = findUniqueStaticMethod(
-                                lcCls, "formatUserStatus", String.class,
-                                int.class, userCls, boolean[].class);
-                        formatUserStatus2Method = findUniqueStaticMethod(
-                                lcCls, "formatUserStatus", String.class,
-                                int.class, userCls);
-                    }
-                }
+                formatDateOnlineMethod = findUniqueStaticMethod(
+                        lcCls, "formatDateOnline", String.class, long.class, boolean[].class);
+                formatUserStatus4Method = findUniqueStaticMethod(
+                        lcCls, "formatUserStatus", String.class,
+                        int.class, userCls, boolean[].class, boolean[].class);
+                formatUserStatus3Method = findUniqueStaticMethod(
+                        lcCls, "formatUserStatus", String.class,
+                        int.class, userCls, boolean[].class);
+                formatUserStatus2Method = findUniqueStaticMethod(
+                        lcCls, "formatUserStatus", String.class,
+                        int.class, userCls);
             } catch (Throwable ignored) {
             }
             statusFormattersResolved = true;

@@ -16,6 +16,10 @@ public final class CoreUtilitiesResolver {
     private CoreUtilitiesResolver() {}
 
     public static void resolveCoreUtilities(MappingContext ctx, DexScanner scanner) {
+        resolveCoreUtilities(ctx, scanner, null);
+    }
+
+    public static void resolveCoreUtilities(MappingContext ctx, DexScanner scanner, String[] deleteParamDescs) {
         String notifCenterDesc = findNotificationCenter(scanner);
         if (notifCenterDesc != null) {
             ctx.addClass(ClassNames.NOTIFICATION_CENTER, notifCenterDesc);
@@ -53,7 +57,7 @@ public final class CoreUtilitiesResolver {
                 String delMeth = ctx.methodMap.get("MessagesController#deleteMessages");
                 if (mcDesc != null && delMeth != null) {
                     String lastNotifInt = null;
-                    for (DexScanner.FieldInfo rf : scanner.getReadStaticFieldsInMethod(mcDesc, delMeth, null, notifCenterDesc)) {
+                    for (DexScanner.FieldInfo rf : scanner.getReadStaticFieldsInMethod(mcDesc, delMeth, deleteParamDescs, notifCenterDesc)) {
                         if ("I".equals(rf.typeDesc)) {
                             lastNotifInt = rf.name;
                         }

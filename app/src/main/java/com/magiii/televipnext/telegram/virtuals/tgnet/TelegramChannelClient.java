@@ -296,7 +296,7 @@ public final class TelegramChannelClient {
             if (reqId < 0) {
                 complete.onResult(localFallback);
             } else {
-                activeReqId.set(reqId);
+                trackActiveRequest(connMgr, done, activeReqId, reqId);
             }
         } catch (Throwable t) {
             Logger.e(t);
@@ -468,7 +468,8 @@ public final class TelegramChannelClient {
         }
 
         final AtomicBoolean cancelled = new AtomicBoolean(false);
-        final Handle[] nestedHandle = new Handle[1];
+        final java.util.concurrent.atomic.AtomicReference<Handle> nestedHandle =
+                new java.util.concurrent.atomic.AtomicReference<>();
         Handle resolveHandle = resolveChannelViaMtproto(account, clean, JOIN_TIMEOUT_MS, (info, failureOutcome) -> {
             if (cancelled.get()) return;
             if (info == null || info.channelId == 0L || info.accessHash == 0L) {
@@ -480,14 +481,19 @@ public final class TelegramChannelClient {
                 if (callback != null) callback.onResult(JoinOutcome.JOINED);
                 return;
             }
-            nestedHandle[0] = sendJoinChannelRequest(account, connMgr, info.channelId, info.accessHash, callback);
+            Handle created = sendJoinChannelRequest(account, connMgr, info.channelId, info.accessHash, callback);
+            nestedHandle.set(created);
+            if (cancelled.get() && created != null) {
+                created.cancel();
+            }
         });
 
         return () -> {
             if (cancelled.compareAndSet(false, true)) {
                 resolveHandle.cancel();
-                if (nestedHandle[0] != null) {
-                    nestedHandle[0].cancel();
+                Handle nested = nestedHandle.get();
+                if (nested != null) {
+                    nested.cancel();
                 }
             }
         };
@@ -859,7 +865,7 @@ public final class TelegramChannelClient {
             if (reqId < 0) {
                 complete.onResult(null, JoinOutcome.FAILED_PERMANENT);
             } else {
-                activeReqId.set(reqId);
+                trackActiveRequest(connMgr, done, activeReqId, reqId);
             }
         } catch (Throwable t) {
             Logger.e(t);
@@ -915,7 +921,7 @@ public final class TelegramChannelClient {
             if (reqId < 0) {
                 complete.onResult(JoinOutcome.FAILED_PERMANENT);
             } else {
-                activeReqId.set(reqId);
+                trackActiveRequest(connMgr, done, activeReqId, reqId);
             }
         } catch (Throwable t) {
             Logger.e(t);
@@ -1033,7 +1039,7 @@ public final class TelegramChannelClient {
                     Object v = f.get(resolvedPeer);
                     if (v instanceof List && !((List<?>) v).isEmpty()) {
                         Object first = ((List<?>) v).get(0);
-                        if (chatCls == null || chatCls.isInstance(first)) {
+                        if (chatCls != null && chatCls.isInstance(first)) {
                             chats = (List<?>) v;
                             break;
                         }
@@ -1169,11 +1175,23 @@ public final class TelegramChannelClient {
         }
     }
 
+    private static void trackActiveRequest(
+            Object connMgr, AtomicBoolean done, AtomicInteger activeReqId, int reqId) {
+        if (done.get()) {
+            cancelMtprotoRequest(connMgr, reqId);
+            return;
+        }
+        activeReqId.set(reqId);
+        if (done.get()) {
+            cancelMtprotoRequest(connMgr, reqId);
+        }
+    }
+
     private static void cancelMtprotoRequest(Object connMgr, int reqId) {
         if (connMgr == null || reqId <= 0) return;
         try {
-            Method cancel = ReflectHelper.findMethodExactIfExists(
-                    connMgr.getClass(), "cancelRequest", int.class, boolean.class);
+            Method cancel = MappedReflect.resolveMethod(
+                    connMgr.getClass(), "ConnectionsManager", "cancelRequest", int.class, boolean.class);
             if (cancel != null) {
                 cancel.setAccessible(true);
                 cancel.invoke(connMgr, reqId, true);
@@ -1184,7 +1202,7 @@ public final class TelegramChannelClient {
     private static String extractTlErrorText(Object error) {
         if (error == null) return "";
         try {
-            Field textF = MappedReflect.resolveField(error.getClass(), "TLRPC$TL_error", "text");
+            Field textF = MappedReflect.resolveField(error.getClass(), "TL_error", "text");
             if (textF == null) {
                 Field singleStr = null;
                 for (Field f : error.getClass().getDeclaredFields()) {

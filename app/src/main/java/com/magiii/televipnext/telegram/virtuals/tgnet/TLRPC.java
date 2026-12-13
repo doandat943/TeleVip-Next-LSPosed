@@ -5,9 +5,9 @@ import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
 
+import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import java.util.ArrayList;
-
-import com.magiii.televipnext.xposed.ReflectHelper;
 
 public class TLRPC {
     public static class Peer {
@@ -17,14 +17,16 @@ public class TLRPC {
             this.peer = peer;
         }
 
-        public long getUser_id(){
-            return ReflectHelper.getLongField(peer, Obfuscate.getFieldName("TLRPC$Peer", "user_id"));
+        public long getUser_id() {
+            return MappedReflect.getLong(peer, "TLRPC$Peer", "user_id");
         }
-        public long getChat_id(){
-            return ReflectHelper.getLongField(peer, Obfuscate.getFieldName("TLRPC$Peer", "chat_id"));
+
+        public long getChat_id() {
+            return MappedReflect.getLong(peer, "TLRPC$Peer", "chat_id");
         }
-        public long getChannel_id(){
-            return ReflectHelper.getLongField(peer, Obfuscate.getFieldName("TLRPC$Peer", "channel_id"));
+
+        public long getChannel_id() {
+            return MappedReflect.getLong(peer, "TLRPC$Peer", "channel_id");
         }
 
         public static long toDialogId(Object peer) {
@@ -47,7 +49,7 @@ public class TLRPC {
         }
 
         public String getPhone() {
-            return (String) ReflectHelper.getObjectField(user, Obfuscate.getFieldName("TLRPC$User", "phone"));
+            return MappedReflect.getString(user, "TLRPC$User", "phone");
         }
 
         public Object getUser(){
@@ -74,24 +76,20 @@ public class TLRPC {
             this.message = message;
         }
 
-        public Message() {
-            this.message = ReflectHelper.newInstance(ClassLoad.getClass(ClassNames.MESSAGE));
-        }
-
-        //get
-        public int getId(){
-            if (id == 0){
-                id = ReflectHelper.getIntField(message, Obfuscate.getFieldName("TLRPC$Message", "id"));
+        public int getId() {
+            if (id == 0) {
+                id = MappedReflect.getInt(message, "TLRPC$Message", "id", 0);
             }
             return id;
         }
 
-        public String getMessage(){
-            return (String) ReflectHelper.getObjectField(message, Obfuscate.getFieldName("TLRPC$Message", "message"));
+        public String getMessage() {
+            return MappedReflect.getString(message, "TLRPC$Message", "message");
         }
 
-        public Peer getFrom_id(){
-            return new TLRPC.Peer(ReflectHelper.getObjectField(message, Obfuscate.getFieldName("TLRPC$Message", "from_id")));
+        public Peer getFrom_id() {
+            Object raw = MappedReflect.getObject(message, "TLRPC$Message", "from_id");
+            return raw != null ? new TLRPC.Peer(raw) : null;
         }
 
         public MessageFwdHeader getFwd_from() {
@@ -99,25 +97,46 @@ public class TLRPC {
             return raw != null ? new MessageFwdHeader(raw) : null;
         }
 
-        public int getFlags(){
-            return ReflectHelper.getIntField(message, Obfuscate.getFieldName("TLRPC$Message", "flags"));
+        public int getFlags() {
+            return MappedReflect.getInt(message, "TLRPC$Message", "flags", 0);
         }
 
         public int getDate() {
             return MappedReflect.getInt(message, "TLRPC$Message", "date", 0);
         }
 
-        public Object get_Message(){
+        public Object get_Message() {
             return message;
         }
 
-        //set
-        public void setFlags(int flags){
-            ReflectHelper.setIntField(message, Obfuscate.getFieldName("TLRPC$Message", "flags"), flags);
+        public void setFlags(int flags) {
+            MappedReflect.setInt(message, "TLRPC$Message", "flags", flags);
         }
 
-        public static Message TLdeserialize(NativeByteBuffer stream, int constructor, boolean exception){
-            return new Message(ReflectHelper.callStaticMethod(ClassLoad.getClass(ClassNames.MESSAGE), Obfuscate.getMethodName("TLRPC$Message", "TLdeserialize"), stream.nativeByteBuffer, constructor, exception));
+        public static Message TLdeserialize(NativeByteBuffer stream, int constructor, boolean exception) {
+            if (stream == null || stream.nativeByteBuffer == null) return null;
+            Class<?> msgCls = ClassLoad.getClass(ClassNames.MESSAGE);
+            if (msgCls == null) return null;
+            Object rawStream = stream.nativeByteBuffer;
+            String mapped = Obfuscate.getMethodName("TLRPC$Message", "TLdeserialize");
+            for (String candidate : new String[]{mapped, "TLdeserialize"}) {
+                if (candidate == null || candidate.isEmpty()) continue;
+                for (Method m : msgCls.getDeclaredMethods()) {
+                    if (!Modifier.isStatic(m.getModifiers()) || !candidate.equals(m.getName())) continue;
+                    Class<?>[] pt = m.getParameterTypes();
+                    if (pt.length == 3 && pt[0].isInstance(rawStream)
+                            && pt[1] == int.class && pt[2] == boolean.class) {
+                        try {
+                            m.setAccessible(true);
+                            Object raw = m.invoke(null, rawStream, constructor, exception);
+                            return raw != null ? new Message(raw) : null;
+                        } catch (Throwable ignored) {
+                            return null;
+                        }
+                    }
+                }
+            }
+            return null;
         }
     }
 
@@ -127,15 +146,6 @@ public class TLRPC {
 
         public InputPeer(Object message) {
             this.inputPeer = message;
-        }
-        public long getUser_id(){
-            return ReflectHelper.getLongField(inputPeer, Obfuscate.getFieldName("TLRPC$InputPeer", "user_id"));
-        }
-        public long getChat_id(){
-            return ReflectHelper.getLongField(inputPeer, Obfuscate.getFieldName("TLRPC$InputPeer", "chat_id"));
-        }
-        public long getChannel_id(){
-            return ReflectHelper.getLongField(inputPeer, Obfuscate.getFieldName("TLRPC$InputPeer", "channel_id"));
         }
 
         public Object getInputPeer() {
@@ -150,26 +160,27 @@ public class TLRPC {
         public messages_Messages(Object messages) {
             messages_Messages = messages;
         }
-        public ArrayList<Object> getMessages(){
-            return (ArrayList<Object>) ReflectHelper.getObjectField(messages_Messages, Obfuscate.getFieldName("TLRPC$messages_Messages", "messages"));
+
+        public ArrayList<Object> getMessages() {
+            return MappedReflect.getList(messages_Messages, "TLRPC$messages_Messages", "messages");
         }
     }
 
     public static class TL_updateDeleteChannelMessages {
         private final Object tl_updateDeleteChannelMessages;
 
-        public TL_updateDeleteChannelMessages(Object instance)
-        {
+        public TL_updateDeleteChannelMessages(Object instance) {
             this.tl_updateDeleteChannelMessages = instance;
         }
 
-        public long getChannelID()
-        {
-            return ReflectHelper.getLongField(tl_updateDeleteChannelMessages,  Obfuscate.getFieldName("TL_update$TL_updateDeleteChannelMessages", "channel_id"));
+        public long getChannelID() {
+            return MappedReflect.getLong(tl_updateDeleteChannelMessages, "TL_update$TL_updateDeleteChannelMessages", "channel_id", 0L);
         }
 
+        @SuppressWarnings("unchecked")
         public ArrayList<Integer> getMessages() {
-            return (ArrayList<Integer>) ReflectHelper.getObjectField(tl_updateDeleteChannelMessages, Obfuscate.getFieldName("TL_update$TL_updateDeleteChannelMessages", "messages"));
+            return (ArrayList<Integer>) (ArrayList<?>) MappedReflect.getList(
+                    tl_updateDeleteChannelMessages, "TL_update$TL_updateDeleteChannelMessages", "messages");
         }
     }
 
@@ -180,8 +191,10 @@ public class TLRPC {
             this.tl_updateDeleteMessages = instance;
         }
 
+        @SuppressWarnings("unchecked")
         public ArrayList<Integer> getMessages() {
-            return (ArrayList<Integer>) ReflectHelper.getObjectField(tl_updateDeleteMessages, Obfuscate.getFieldName("TL_update$TL_updateDeleteMessages", "messages"));
+            return (ArrayList<Integer>) (ArrayList<?>) MappedReflect.getList(
+                    tl_updateDeleteMessages, "TL_update$TL_updateDeleteMessages", "messages");
         }
     }
 
@@ -189,34 +202,27 @@ public class TLRPC {
         final Object instance;
 
         public TL_messages_affectedMessages() {
-            Object created = null;
-            try {
-                Class<?> cls = ClassLoad.getClass(ClassNames.TL_MESSAGES_AFFECTED);
-                if (cls != null) created = ReflectHelper.newInstance(cls);
-            } catch (Throwable ignored) {}
-            this.instance = created;
+            this.instance = ClassLoad.newTlInstance(ClassNames.TL_MESSAGES_AFFECTED);
         }
+
         public TL_messages_affectedMessages(Object instance) {
             this.instance = instance;
         }
 
-        public int getPts(){
-            if (instance == null) return 0;
-            return ReflectHelper.getIntField(instance, Obfuscate.getFieldName("TLRPC$TL_messages_affectedMessages", "pts"));
+        public int getPts() {
+            return MappedReflect.getInt(instance, "TLRPC$TL_messages_affectedMessages", "pts", 0);
         }
 
-        public int getPtsCount(){
-            if (instance == null) return 0;
-            return ReflectHelper.getIntField(instance, Obfuscate.getFieldName("TLRPC$TL_messages_affectedMessages", "pts_count"));
-        }
-        public void setPts(int pts){
-            if (instance == null) return;
-            ReflectHelper.setIntField(instance, Obfuscate.getFieldName("TLRPC$TL_messages_affectedMessages", "pts"), pts);
+        public int getPtsCount() {
+            return MappedReflect.getInt(instance, "TLRPC$TL_messages_affectedMessages", "pts_count", 0);
         }
 
-        public void setPtsCount(int pts_count){
-            if (instance == null) return;
-            ReflectHelper.setIntField(instance, Obfuscate.getFieldName("TLRPC$TL_messages_affectedMessages", "pts_count"), pts_count);
+        public void setPts(int pts) {
+            MappedReflect.setInt(instance, "TLRPC$TL_messages_affectedMessages", "pts", pts);
+        }
+
+        public void setPtsCount(int pts_count) {
+            MappedReflect.setInt(instance, "TLRPC$TL_messages_affectedMessages", "pts_count", pts_count);
         }
 
         public Object getTL_messages_affectedMessages(){

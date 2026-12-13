@@ -17,12 +17,9 @@ public class ObfuscationManager {
         initRuntimeResolver(null);
     }
 
-    public static void initRuntimeResolver(Context appContext) {
+    public static synchronized void initRuntimeResolver(Context appContext) {
         if (currentClientData != null) return;
-        synchronized (ObfuscationManager.class) {
-            if (currentClientData != null) return;
-            attemptedLoad = false;
-        }
+        attemptedLoad = false;
         resolveCurrent(appContext);
     }
 
@@ -46,25 +43,32 @@ public class ObfuscationManager {
             if (ctx == null) {
                 ctx = appContext;
             }
-            // Defer runtime auto-resolution until a Context (Application or LaunchActivity) is available
-            if (ctx == null || Utils.sourceDir == null) {
+            // Defer runtime auto-resolution until Context, sourceDir, and ClassLoader are available
+            if (ctx == null || Utils.sourceDir == null || Utils.classLoader == null) {
                 return null;
             }
 
-            attemptedLoad = true;
-            // Scan DEX if the client is fully or partially obfuscated
-            if (needsAutoMapping(Utils.classLoader)) {
-                currentClientData = AutoMappingResolver.resolveOrLoadCache(
-                        ctx,
-                        Utils.sourceDir,
-                        Utils.classLoader
-                );
+            if (!needsAutoMapping(Utils.classLoader)) {
+                attemptedLoad = true;
+                return null;
+            }
+
+            ClientObfuscationData resolved = AutoMappingResolver.resolveOrLoadCache(
+                    ctx,
+                    Utils.sourceDir,
+                    Utils.classLoader
+            );
+            if (resolved != null) {
+                currentClientData = resolved;
+                attemptedLoad = true;
             }
             return currentClientData;
         }
     }
 
     private static boolean needsAutoMapping(ClassLoader cl) {
+        if (cl == null) return false;
+        if (ReflectHelper.findClassIfExists(ClassNames.MESSAGE, cl) == null) return true;
         if (ReflectHelper.findClassIfExists(ClassNames.MESSAGES_CONTROLLER, cl) == null) return true;
         if (ReflectHelper.findClassIfExists(ClassNames.CHAT_ACTIVITY, cl) == null) return true;
         if (ReflectHelper.findClassIfExists(ClassNames.CHAT_MESSAGE_CELL, cl) == null) return true;

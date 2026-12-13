@@ -22,7 +22,11 @@ public final class TgnetStorageResolver {
 
     public static void resolveObfuscatedChatFlags(MappingContext ctx, DexScanner scanner) {
         String chatDesc = ctx.resolvedDescOrRaw(ClassNames.TLRPC_CHAT);
-        if (chatDesc == null || MappingContext.hasFieldNamed(scanner, chatDesc, "broadcast")
+        if (chatDesc == null) return;
+        if (MappingContext.hasFieldNamed(scanner, chatDesc, "kicked")) {
+            ctx.addField("TLRPC$Chat", "kicked", "kicked");
+        }
+        if (MappingContext.hasFieldNamed(scanner, chatDesc, "broadcast")
                 || ctx.fieldMap.containsKey("TLRPC$Chat#noforwards")) {
             return;
         }
@@ -30,12 +34,13 @@ public final class TgnetStorageResolver {
         final AtomicReference<List<String>> bestLongs = new AtomicReference<>();
         final AtomicReference<List<String>> bestStrings = new AtomicReference<>();
         final AtomicReference<List<String>> bestLists = new AtomicReference<>();
+        final List<List<String>> shortBoolLists = new ArrayList<>();
         scanner.findClassByPredicate(null, (desc, fields, methods) -> {
             if (!chatDesc.equals(desc) && !scanner.isSubclassOf(desc, chatDesc)) return false;
             for (DexScanner.MethodInfo m : methods) {
                 if (!m.isStatic && "V".equals(m.returnDesc)
                         && m.paramDescs.length == 2 && "Z".equals(m.paramDescs[1])
-                        && m.getInsnsSize() > 200) {
+                        && m.getInsnsSize() > 50) {
                     List<String> bools = new ArrayList<>();
                     List<String> longs = new ArrayList<>();
                     List<String> strings = new ArrayList<>();
@@ -51,12 +56,17 @@ public final class TgnetStorageResolver {
                             lists.add(wf.name);
                         }
                     }
-                    List<String> cur = bestBools.get();
-                    if (bools.size() >= 20 && (cur == null || bools.size() > cur.size())) {
-                        bestBools.set(bools);
-                        bestLongs.set(longs);
-                        bestStrings.set(strings);
-                        bestLists.set(lists);
+                    if (m.getInsnsSize() > 200) {
+                        List<String> cur = bestBools.get();
+                        if (bools.size() >= 20 && (cur == null || bools.size() > cur.size())) {
+                            bestBools.set(bools);
+                            bestLongs.set(longs);
+                            bestStrings.set(strings);
+                            bestLists.set(lists);
+                        }
+                    }
+                    if (bools.size() >= 3 && bools.size() < 20) {
+                        shortBoolLists.add(bools);
                     }
                 }
             }
@@ -64,8 +74,10 @@ public final class TgnetStorageResolver {
         });
         List<String> bools = bestBools.get();
         if (bools != null && bools.size() > 4) {
-            ctx.addField("TLRPC$Chat", "creator", bools.get(0));
-            ctx.addField("TLRPC$Chat", "left", bools.get(1));
+            String creatorFld = bools.get(0);
+            String leftFld = bools.get(1);
+            ctx.addField("TLRPC$Chat", "creator", creatorFld);
+            ctx.addField("TLRPC$Chat", "left", leftFld);
             ctx.addField("TLRPC$Chat", "broadcast", bools.get(2));
             ctx.addField("TLRPC$Chat", "megagroup", bools.get(4));
             if (bools.size() > 5) ctx.addField("TLRPC$Chat", "restricted", bools.get(5));
@@ -76,6 +88,14 @@ public final class TgnetStorageResolver {
             if (bools.size() > 18) ctx.addField("TLRPC$Chat", "join_request", bools.get(18));
             if (bools.size() > 19) ctx.addField("TLRPC$Chat", "forum", bools.get(19));
             if (bools.size() > 26) ctx.addField("TLRPC$Chat", "monoforum", bools.get(26));
+            if (!ctx.fieldMap.containsKey("TLRPC$Chat#kicked")) {
+                for (List<String> sb : shortBoolLists) {
+                    if (creatorFld.equals(sb.get(0)) && !leftFld.equals(sb.get(1)) && sb.contains(leftFld)) {
+                        ctx.addField("TLRPC$Chat", "kicked", sb.get(1));
+                        break;
+                    }
+                }
+            }
         }
         List<String> longs = bestLongs.get();
         if (longs != null && !longs.isEmpty()) {
@@ -225,6 +245,11 @@ public final class TgnetStorageResolver {
     }
 
     public static void resolveDialogMessageField(MappingContext ctx, DexScanner scanner, String msgCtrlDesc, String deleteMeth) {
+        resolveDialogMessageField(ctx, scanner, msgCtrlDesc, deleteMeth, null);
+    }
+
+    public static void resolveDialogMessageField(
+            MappingContext ctx, DexScanner scanner, String msgCtrlDesc, String deleteMeth, String[] deleteParamDescs) {
         // 1. Mixed-mode raw field preservation
         for (DexScanner.FieldInfo f : scanner.getFields(msgCtrlDesc)) {
             if (!f.isStatic && "dialogMessage".equals(f.name)) {
@@ -259,7 +284,7 @@ public final class TgnetStorageResolver {
         // 3. Find dialogMessage via 2-arg helper (J, ArrayList) or (ArrayList, J)
         Set<String> delCalledNames = new HashSet<>();
         if (deleteMeth != null) {
-            for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(msgCtrlDesc, deleteMeth, null, msgCtrlDesc)) {
+            for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(msgCtrlDesc, deleteMeth, deleteParamDescs, msgCtrlDesc)) {
                 if (ref.paramDescs.length == 2
                         && (("J".equals(ref.paramDescs[0]) && "Ljava/util/ArrayList;".equals(ref.paramDescs[1]))
                         || ("Ljava/util/ArrayList;".equals(ref.paramDescs[0]) && "J".equals(ref.paramDescs[1])))) {
@@ -593,7 +618,7 @@ public final class TgnetStorageResolver {
             if (MappingContext.hasMethodNamed(scanner, msgStorageDesc, "unpinAllDialogsExceptNew")) {
                 ctx.addMethod("MessagesStorage", "unpinAllDialogsExceptNew", "unpinAllDialogsExceptNew");
             } else {
-                String unpinMethod = findUnpinAllExceptNewMethod(scanner, msgStorageDesc, msgStorageDesc);
+                String unpinMethod = findUnpinAllExceptNewMethod(scanner, msgStorageDesc);
                 if (unpinMethod != null) {
                     ctx.addMethod("MessagesStorage", "unpinAllDialogsExceptNew", unpinMethod);
                 } else {
@@ -665,72 +690,35 @@ public final class TgnetStorageResolver {
     }
 
     private static String findUnpinAllExceptNewMethod(
-            DexScanner scanner, String msgStorageDesc, String runnableOrOwnerDesc) {
-        if (msgStorageDesc == null || runnableOrOwnerDesc == null) return null;
-        if (msgStorageDesc.equals(runnableOrOwnerDesc)) {
-            Set<String> helperLambdas = new HashSet<>();
-            for (DexScanner.MethodInfo m : scanner.getMethods(msgStorageDesc)) {
-                if (usesUnpinDialogsSql(m)) {
-                    if (!m.isStatic && "V".equals(m.returnDesc) && m.paramDescs.length == 2) {
-                        boolean isSig = ("I".equals(m.paramDescs[0]) && "Ljava/util/ArrayList;".equals(m.paramDescs[1]))
-                                || ("Ljava/util/ArrayList;".equals(m.paramDescs[0]) && "I".equals(m.paramDescs[1]));
-                        if (isSig) {
-                            return m.name;
-                        }
-                    }
-                    helperLambdas.add(m.name);
-                }
-            }
-            if (helperLambdas.isEmpty()) return null;
-            for (DexScanner.MethodInfo m : scanner.getMethods(msgStorageDesc)) {
-                if (m.isStatic || !"V".equals(m.returnDesc) || m.paramDescs.length != 2) continue;
-                boolean isSig = ("I".equals(m.paramDescs[0]) && "Ljava/util/ArrayList;".equals(m.paramDescs[1]))
-                        || ("Ljava/util/ArrayList;".equals(m.paramDescs[0]) && "I".equals(m.paramDescs[1]));
-                if (!isSig || helperLambdas.contains(m.name)) continue;
-                for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
-                        msgStorageDesc, m.name, m.paramDescs, msgStorageDesc)) {
-                    if (helperLambdas.contains(ref.name)) {
+            DexScanner scanner, String msgStorageDesc) {
+        if (msgStorageDesc == null) return null;
+        Set<String> helperLambdas = new HashSet<>();
+        for (DexScanner.MethodInfo m : scanner.getMethods(msgStorageDesc)) {
+            if (usesUnpinDialogsSql(m)) {
+                if (!m.isStatic && "V".equals(m.returnDesc) && m.paramDescs.length == 2) {
+                    boolean isSig = ("I".equals(m.paramDescs[0]) && "Ljava/util/ArrayList;".equals(m.paramDescs[1]))
+                            || ("Ljava/util/ArrayList;".equals(m.paramDescs[0]) && "I".equals(m.paramDescs[1]));
+                    if (isSig) {
                         return m.name;
                     }
                 }
+                helperLambdas.add(m.name);
             }
-            return null;
         }
-        // R8 often merges unrelated Runnables into a single synthetic class with a byte switch tag
-        // and multiple <init> overloads. Mapping a caller on MessagesStorage in that case can mis-map
-        // an unrelated method (e.g. putWallpapers); hook UNPIN_DIALOGS_RUNNABLE's constructor instead.
-        if (isMergedRunnable(scanner, runnableOrOwnerDesc)) {
-            return null;
-        }
+        if (helperLambdas.isEmpty()) return null;
         for (DexScanner.MethodInfo m : scanner.getMethods(msgStorageDesc)) {
             if (m.isStatic || !"V".equals(m.returnDesc) || m.paramDescs.length != 2) continue;
             boolean isSig = ("I".equals(m.paramDescs[0]) && "Ljava/util/ArrayList;".equals(m.paramDescs[1]))
                     || ("Ljava/util/ArrayList;".equals(m.paramDescs[0]) && "I".equals(m.paramDescs[1]));
-            if (!isSig) continue;
+            if (!isSig || helperLambdas.contains(m.name)) continue;
             for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
-                    msgStorageDesc, m.name, m.paramDescs, runnableOrOwnerDesc)) {
-                if ("<init>".equals(ref.name)) {
+                    msgStorageDesc, m.name, m.paramDescs, msgStorageDesc)) {
+                if (helperLambdas.contains(ref.name)) {
                     return m.name;
                 }
             }
         }
         return null;
-    }
-
-    private static boolean isMergedRunnable(DexScanner scanner, String runnableDesc) {
-        for (DexScanner.FieldInfo f : scanner.getFields(runnableDesc)) {
-            if (!f.isStatic && "B".equals(f.typeDesc)) {
-                return true;
-            }
-        }
-        int initCount = 0;
-        for (DexScanner.MethodInfo m : scanner.getMethods(runnableDesc)) {
-            if ("<init>".equals(m.name)) {
-                initCount++;
-                if (initCount > 1) return true;
-            }
-        }
-        return false;
     }
 
     private static boolean usesUnpinDialogsSql(DexScanner.MethodInfo m) {

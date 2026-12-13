@@ -1,5 +1,7 @@
 package com.magiii.televipnext.telegram.obfuscate.auto;
 
+import com.magiii.televipnext.core.logging.Logger;
+
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -244,7 +246,7 @@ public class DexScanner {
          * Locates the first {@code const-string} loading {@code target} in this method and,
          * if enclosed in an R8-merged {@code packed-switch}, {@code sparse-switch}, or
          * {@code if-eqz}/{@code if-nez} on an instance {@code int}/{@code byte} discriminator field,
-         * returns {@code "<fieldName>=<caseKey>"}. Returns {@code ""} if the string is present
+         * returns {@code "<fieldName>:<caseKey>"}. Returns {@code ""} if the string is present
          * without a discriminator switch, or {@code null} if the string is absent.
          */
         public String findSwitchCaseForString(String target) {
@@ -277,6 +279,10 @@ public class DexScanner {
             if (strPos < 0) return null;
 
             Map<Integer, String> regToField = new HashMap<>();
+            int bestSwitchStart = -1;
+            String bestSwitchResult = null;
+            int bestBranchStart = -1;
+            String bestBranchResult = null;
             k = 0;
             while (k < strPos) {
                 int unit = dex.buf.getShort(insnsOff + k * 2) & 0xFFFF;
@@ -294,44 +300,56 @@ public class DexScanner {
                     int dst = (unit >> 8) & 0xF;
                     if (fName != null) regToField.put(dst, fName);
                     else regToField.remove(dst);
-                } else if ((op >= 0x0a && op <= 0x0c) || (op >= 0x13 && op <= 0x19)) {
+                } else if ((op >= 0x0a && op <= 0x0c)
+                        || (op >= 0x13 && op <= 0x1b)
+                        || op == 0x22
+                        || (op >= 0x44 && op <= 0x4a)
+                        || (op >= 0x60 && op <= 0x66)) {
                     regToField.remove((unit >> 8) & 0xFF);
                 } else if (op == 0x12 || (op >= 0x53 && op <= 0x58 && op != 0x56)) {
                     regToField.remove((unit >> 8) & 0xF);
                 } else if (op == 0x2b && k + 2 < insnsSize) { // packed-switch
                     String disc = regToField.get((unit >> 8) & 0xFF);
                     if (disc != null) {
-                        Integer key = matchPackedSwitchCaseForPos(dex, insnsOff, insnsSize, k, strPos);
-                        if (key != null) return disc + ":" + key;
+                        int[] match = matchPackedSwitchCaseForPos(dex, insnsOff, insnsSize, k, strPos);
+                        if (match != null && match[0] >= bestSwitchStart) {
+                            bestSwitchStart = match[0];
+                            bestSwitchResult = disc + ":" + match[1];
+                        }
                     }
                 } else if (op == 0x2c && k + 2 < insnsSize) { // sparse-switch
                     String disc = regToField.get((unit >> 8) & 0xFF);
                     if (disc != null) {
-                        Integer key = matchSparseSwitchCaseForPos(dex, insnsOff, insnsSize, k, strPos);
-                        if (key != null) return disc + ":" + key;
+                        int[] match = matchSparseSwitchCaseForPos(dex, insnsOff, insnsSize, k, strPos);
+                        if (match != null && match[0] >= bestSwitchStart) {
+                            bestSwitchStart = match[0];
+                            bestSwitchResult = disc + ":" + match[1];
+                        }
                     }
                 } else if ((op == 0x38 || op == 0x39) && k + 1 < insnsSize) { // if-eqz / if-nez
                     String disc = regToField.get((unit >> 8) & 0xFF);
                     if (disc != null) {
                         int branchTarget = resolveGotoStart(dex, insnsOff, insnsSize, k + dex.buf.getShort(insnsOff + (k + 1) * 2));
-                        int fallthrough = resolveGotoStart(dex, insnsOff, insnsSize, k + 2);
-                        int zeroPos = (op == 0x38) ? branchTarget : fallthrough;
-                        int nonZeroPos = (op == 0x38) ? fallthrough : branchTarget;
-                        int bestPos = -1;
-                        int bestKey = -1;
-                        if (zeroPos <= strPos && zeroPos > bestPos) {
-                            bestPos = zeroPos;
-                            bestKey = 0;
+                        if (branchTarget > strPos) {
+                            int start = k + 2;
+                            int key = (op == 0x38) ? 1 : 0;
+                            if (start >= bestBranchStart) {
+                                bestBranchStart = start;
+                                bestBranchResult = disc + ":" + key;
+                            }
+                        } else if (branchTarget == strPos) {
+                            int key = (op == 0x38) ? 0 : 1;
+                            if (branchTarget >= bestBranchStart) {
+                                bestBranchStart = branchTarget;
+                                bestBranchResult = disc + ":" + key;
+                            }
                         }
-                        if (nonZeroPos <= strPos && nonZeroPos > bestPos) {
-                            bestPos = nonZeroPos;
-                            bestKey = 1;
-                        }
-                        if (bestKey >= 0) return disc + ":" + bestKey;
                     }
                 }
                 k += insnWidth(dex.buf, insnsOff, k, insnsSize);
             }
+            if (bestSwitchResult != null) return bestSwitchResult;
+            if (bestBranchResult != null) return bestBranchResult;
             return "";
         }
     }
@@ -360,7 +378,7 @@ public class DexScanner {
         return cur;
     }
 
-    private static Integer matchPackedSwitchCaseForPos(
+    private static int[] matchPackedSwitchCaseForPos(
             DexPart dex, int insnsOff, int insnsSize, int switchPos, int targetStrPos) {
         int payPos = switchPos + dex.buf.getInt(insnsOff + (switchPos + 1) * 2);
         if (payPos < 0 || payPos + 3 >= insnsSize
@@ -381,17 +399,19 @@ public class DexScanner {
         }
         if (firstKey == 0 && switchPos + 3 < insnsSize) {
             int ftUnit = dex.buf.getShort(insnsOff + (switchPos + 3) * 2) & 0xFFFF;
-            if ((ftUnit & 0xFF) != 0x0e) {
+            int ftOp = ftUnit & 0xFF;
+            if (ftOp != 0x0e && ftOp != 0x0f && ftOp != 0x10 && ftOp != 0x11 && ftOp != 0x27) {
                 int ftStart = resolveGotoStart(dex, insnsOff, insnsSize, switchPos + 3);
                 if (ftStart <= targetStrPos && ftStart > bestStart) {
+                    bestStart = ftStart;
                     bestKey = size;
                 }
             }
         }
-        return bestKey;
+        return bestKey != null ? new int[]{bestStart, bestKey} : null;
     }
 
-    private static Integer matchSparseSwitchCaseForPos(
+    private static int[] matchSparseSwitchCaseForPos(
             DexPart dex, int insnsOff, int insnsSize, int switchPos, int targetStrPos) {
         int payPos = switchPos + dex.buf.getInt(insnsOff + (switchPos + 1) * 2);
         if (payPos < 0 || payPos + 1 >= insnsSize
@@ -410,7 +430,7 @@ public class DexScanner {
                 bestKey = key;
             }
         }
-        return bestKey;
+        return bestKey != null ? new int[]{bestStart, bestKey} : null;
     }
 
     private static TlSwitchInfo parsePackedSwitch(
@@ -528,8 +548,18 @@ public class DexScanner {
         final Object[] methodsCache;
 
         DexPart(byte[] data) {
+            if (data == null || data.length < 112) {
+                throw new IllegalArgumentException("Invalid DEX header length");
+            }
+            if (data[0] != 'd' || data[1] != 'e' || data[2] != 'x' || data[3] != '\n') {
+                throw new IllegalArgumentException("Invalid DEX magic");
+            }
             this.data = data;
             this.buf = ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN);
+            int endian = buf.getInt(40);
+            if (endian != 0x12345678) {
+                throw new IllegalArgumentException("Unsupported DEX endianness: 0x" + Integer.toHexString(endian));
+            }
             this.strSz = buf.getInt(56);
             this.strOff = buf.getInt(60);
             this.typeSz = buf.getInt(64);
@@ -542,16 +572,23 @@ public class DexScanner {
             this.methOff = buf.getInt(92);
             this.clsSz = buf.getInt(96);
             this.clsOff = buf.getInt(100);
-            this.strCache = new String[Math.max(strSz, 0)];
-            this.typeCache = new String[Math.max(typeSz, 0)];
-            this.protoRetCache = new String[Math.max(protoSz, 0)];
-            this.protoParamsCache = new String[Math.max(protoSz, 0)][];
-            this.clsDescs = new String[Math.max(clsSz, 0)];
-            this.fieldsCache = new Object[Math.max(clsSz, 0)];
-            this.methodsCache = new Object[Math.max(clsSz, 0)];
+            validateTableRange(data.length, strOff, strSz, 4L, "string_ids");
+            validateTableRange(data.length, typeOff, typeSz, 4L, "type_ids");
+            validateTableRange(data.length, protoOff, protoSz, 12L, "proto_ids");
+            validateTableRange(data.length, fieldOff, fieldSz, 8L, "field_ids");
+            validateTableRange(data.length, methOff, methSz, 8L, "method_ids");
+            validateTableRange(data.length, clsOff, clsSz, 32L, "class_defs");
 
-            int[] tmpPriority = new int[Math.max(clsSz, 0)];
-            int[] tmpSdk = new int[Math.max(clsSz, 0)];
+            this.strCache = new String[strSz];
+            this.typeCache = new String[typeSz];
+            this.protoRetCache = new String[protoSz];
+            this.protoParamsCache = new String[protoSz][];
+            this.clsDescs = new String[clsSz];
+            this.fieldsCache = new Object[clsSz];
+            this.methodsCache = new Object[clsSz];
+
+            int[] tmpPriority = new int[clsSz];
+            int[] tmpSdk = new int[clsSz];
             int pCount = 0;
             int sCount = 0;
             for (int i = 0; i < clsSz; i++) {
@@ -568,11 +605,21 @@ public class DexScanner {
             this.sdkClsIdxs = Arrays.copyOf(tmpSdk, sCount);
         }
 
+        private static void validateTableRange(int len, int off, int sz, long entryBytes, String name) {
+            if (sz < 0) {
+                throw new IllegalArgumentException("Negative DEX " + name + " size: " + sz);
+            }
+            if (sz > 0 && (off < 0 || (long) off + (long) sz * entryBytes > len)) {
+                throw new IllegalArgumentException("Out-of-bounds DEX " + name + " table");
+            }
+        }
+
         public String getString(int idx) {
             if (idx < 0 || idx >= strSz) return null;
             String cached = strCache[idx];
             if (cached != null) return cached;
             int off = buf.getInt(strOff + idx * 4);
+            if (off < 0 || off >= data.length) return null;
             int[] pos = new int[]{off};
             int utf16Len = readUleb128(data, pos);
             int start = pos[0];
@@ -635,6 +682,7 @@ public class DexScanner {
             while (lo <= hi) {
                 int mid = (lo + hi) >>> 1;
                 String s = getString(mid);
+                if (s == null) break;
                 int cmp = s.compareTo(target);
                 if (cmp == 0) {
                     result = mid;
@@ -684,7 +732,7 @@ public class DexScanner {
 
         boolean classUsesAllStrings(int clsDefIdx, int[] strIndices) {
             int classDataOff = buf.getInt(clsOff + clsDefIdx * 32 + 24);
-            if (classDataOff == 0) return false;
+            if (classDataOff <= 0 || classDataOff >= data.length) return false;
             int[] pos = new int[]{classDataOff};
             int sf = readUleb128(data, pos);
             int inf = readUleb128(data, pos);
@@ -728,7 +776,7 @@ public class DexScanner {
             Object cached = fieldsCache[clsDefIdx];
             if (cached != null) return (List<FieldInfo>) cached;
             int classDataOff = buf.getInt(clsOff + clsDefIdx * 32 + 24);
-            if (classDataOff == 0) {
+            if (classDataOff <= 0 || classDataOff >= data.length) {
                 fieldsCache[clsDefIdx] = Collections.emptyList();
                 return Collections.emptyList();
             }
@@ -744,6 +792,7 @@ public class DexScanner {
             for (int i = 0; i < sf; i++) {
                 idx += readUleb128(data, pos);
                 readUleb128(data, pos);
+                if (idx < 0 || idx >= fieldSz) break;
                 int tIdx = buf.getShort(fieldOff + idx * 8 + 2) & 0xFFFF;
                 int nIdx = buf.getInt(fieldOff + idx * 8 + 4);
                 out.add(new FieldInfo(true, getString(nIdx), getType(tIdx), ownerDesc));
@@ -752,6 +801,7 @@ public class DexScanner {
             for (int i = 0; i < inf; i++) {
                 idx += readUleb128(data, pos);
                 readUleb128(data, pos);
+                if (idx < 0 || idx >= fieldSz) break;
                 int tIdx = buf.getShort(fieldOff + idx * 8 + 2) & 0xFFFF;
                 int nIdx = buf.getInt(fieldOff + idx * 8 + 4);
                 out.add(new FieldInfo(false, getString(nIdx), getType(tIdx), ownerDesc));
@@ -767,7 +817,7 @@ public class DexScanner {
             Object cached = methodsCache[clsDefIdx];
             if (cached != null) return (List<MethodInfo>) cached;
             int classDataOff = buf.getInt(clsOff + clsDefIdx * 32 + 24);
-            if (classDataOff == 0) {
+            if (classDataOff <= 0 || classDataOff >= data.length) {
                 methodsCache[clsDefIdx] = Collections.emptyList();
                 return Collections.emptyList();
             }
@@ -788,6 +838,7 @@ public class DexScanner {
                     idx += readUleb128(data, pos);
                     int acc = readUleb128(data, pos);
                     int codeOff = readUleb128(data, pos);
+                    if (idx < 0 || idx >= methSz) break;
                     boolean isStatic = (acc & 0x0008) != 0;
                     int pIdx = buf.getShort(methOff + idx * 8 + 2) & 0xFFFF;
                     int nIdx = buf.getInt(methOff + idx * 8 + 4);
@@ -815,11 +866,15 @@ public class DexScanner {
             String[] cached = protoParamsCache[pIdx];
             if (cached != null) return cached;
             int paramsOff = buf.getInt(protoOff + pIdx * 12 + 8);
-            if (paramsOff == 0) {
+            if (paramsOff <= 0 || paramsOff + 4 > data.length) {
                 protoParamsCache[pIdx] = EMPTY_STRINGS;
                 return EMPTY_STRINGS;
             }
             int pCnt = buf.getInt(paramsOff);
+            if (pCnt < 0 || (long) paramsOff + 4L + (long) pCnt * 2L > data.length) {
+                protoParamsCache[pIdx] = EMPTY_STRINGS;
+                return EMPTY_STRINGS;
+            }
             String[] params = new String[pCnt];
             for (int k = 0; k < pCnt; k++) {
                 params[k] = getType(buf.getShort(paramsOff + 4 + k * 2) & 0xFFFF);
@@ -947,6 +1002,8 @@ public class DexScanner {
                     if (name.startsWith("classes") && name.endsWith(".dex") && !name.contains("/")) {
                         try (InputStream is = zf.getInputStream(e)) {
                             parts.add(new DexPart(readEntryBytes(is, e.getSize())));
+                        } catch (IllegalArgumentException badDex) {
+                            Logger.w("DexScanner: skipping malformed " + name + " in " + path + ": " + badDex.getMessage());
                         }
                     }
                 }
@@ -1034,7 +1091,7 @@ public class DexScanner {
 
             for (int cidx : part.priorityClsIdxs) {
                 String desc = part.clsDescs[cidx];
-                if (pkgPrefix != null && !desc.startsWith(pkgPrefix)) continue;
+                if (desc == null || (pkgPrefix != null && !desc.startsWith(pkgPrefix))) continue;
                 if (part.classUsesAllStrings(cidx, sIdx)) {
                     return desc;
                 }
@@ -1047,7 +1104,7 @@ public class DexScanner {
             DexPart part = parts.get(p);
             for (int cidx : part.sdkClsIdxs) {
                 String desc = part.clsDescs[cidx];
-                if (pkgPrefix != null && !desc.startsWith(pkgPrefix)) continue;
+                if (desc == null || (pkgPrefix != null && !desc.startsWith(pkgPrefix))) continue;
                 if (part.classUsesAllStrings(cidx, sIdx)) {
                     return desc;
                 }
@@ -1068,7 +1125,7 @@ public class DexScanner {
             int cidx = list.clsIdxs[i];
             DexPart part = parts.get(p);
             String desc = part.clsDescs[cidx];
-            if (pkgPrefix != null && !desc.startsWith(pkgPrefix)) continue;
+            if (desc == null || (pkgPrefix != null && !desc.startsWith(pkgPrefix))) continue;
             if (!partChecked[p]) {
                 partChecked[p] = true;
                 cachedIndices[p] = resolveRequiredStrings(part, requiredStrings);
@@ -1153,6 +1210,7 @@ public class DexScanner {
     }
 
     public String findSingleField(String classDesc, Boolean isStatic, String typeDesc) {
+        if (typeDesc == null) return null;
         String found = null;
         for (FieldInfo f : getFields(classDesc)) {
             if (isStatic != null && f.isStatic != isStatic) continue;
@@ -1225,7 +1283,7 @@ public class DexScanner {
                 }
                 k += insnWidth(part.buf, insnsOff, k, insnsSize);
             }
-            break;
+            if (paramDescs != null) break;
         }
         return out;
     }
@@ -1312,7 +1370,7 @@ public class DexScanner {
                 }
                 k += insnWidth(part.buf, insnsOff, k, insnsSize);
             }
-            break;
+            if (paramDescs != null) break;
         }
         return out;
     }
@@ -1342,7 +1400,7 @@ public class DexScanner {
                 }
                 k += insnWidth(part.buf, insnsOff, k, insnsSize);
             }
-            break;
+            if (paramDescs != null) break;
         }
         return out;
     }
@@ -1376,27 +1434,31 @@ public class DexScanner {
 
     public List<MethodRef> getCalledMethodsInMethod(String classDesc, String methodName, String[] paramDescs, String targetOwnerDesc) {
         List<MethodRef> out = new ArrayList<>();
-        MethodInfo m = findCodeMethod(classDesc, methodName, paramDescs);
-        if (m == null) return out;
-        DexPart part = m.dex;
-        int insnsSize = validInsnsSize(part, m.codeOff);
-        int insnsOff = m.codeOff + 16;
-        int k = 0;
-        while (k < insnsSize) {
-            int op = part.buf.getShort(insnsOff + k * 2) & 0xFF;
-            if (((op >= 0x6e && op <= 0x72) || (op >= 0x74 && op <= 0x78)) && k + 1 < insnsSize) {
-                int mIdx = part.buf.getShort(insnsOff + (k + 1) * 2) & 0xFFFF;
-                if (mIdx < part.methSz) {
-                    int cIdx = part.buf.getShort(part.methOff + mIdx * 8) & 0xFFFF;
-                    int pIdx = part.buf.getShort(part.methOff + mIdx * 8 + 2) & 0xFFFF;
-                    int nIdx = part.buf.getInt(part.methOff + mIdx * 8 + 4);
-                    String owner = part.getType(cIdx);
-                    if (targetOwnerDesc == null || targetOwnerDesc.equals(owner)) {
-                        out.add(new MethodRef(owner, part.getString(nIdx), part.getProtoParams(pIdx), part.getProtoReturn(pIdx)));
+        if (classDesc == null || methodName == null) return out;
+        for (MethodInfo m : getMethods(classDesc)) {
+            if (!m.name.equals(methodName) || m.codeOff == 0) continue;
+            if (paramDescs != null && !java.util.Arrays.equals(m.paramDescs, paramDescs)) continue;
+            DexPart part = m.dex;
+            int insnsSize = validInsnsSize(part, m.codeOff);
+            int insnsOff = m.codeOff + 16;
+            int k = 0;
+            while (k < insnsSize) {
+                int op = part.buf.getShort(insnsOff + k * 2) & 0xFF;
+                if (((op >= 0x6e && op <= 0x72) || (op >= 0x74 && op <= 0x78)) && k + 1 < insnsSize) {
+                    int mIdx = part.buf.getShort(insnsOff + (k + 1) * 2) & 0xFFFF;
+                    if (mIdx < part.methSz) {
+                        int cIdx = part.buf.getShort(part.methOff + mIdx * 8) & 0xFFFF;
+                        int pIdx = part.buf.getShort(part.methOff + mIdx * 8 + 2) & 0xFFFF;
+                        int nIdx = part.buf.getInt(part.methOff + mIdx * 8 + 4);
+                        String owner = part.getType(cIdx);
+                        if (targetOwnerDesc == null || targetOwnerDesc.equals(owner)) {
+                            out.add(new MethodRef(owner, part.getString(nIdx), part.getProtoParams(pIdx), part.getProtoReturn(pIdx)));
+                        }
                     }
                 }
+                k += insnWidth(part.buf, insnsOff, k, insnsSize);
             }
-            k += insnWidth(part.buf, insnsOff, k, insnsSize);
+            if (paramDescs != null) break;
         }
         return out;
     }
@@ -1803,9 +1865,11 @@ public class DexScanner {
         int result = 0;
         int shift = 0;
         int p = pos[0];
-        while (true) {
+        int count = 0;
+        while (p >= 0 && p < data.length && count < 5) {
             int b = data[p++] & 0xFF;
             result |= (b & 0x7F) << shift;
+            count++;
             if ((b & 0x80) == 0) break;
             shift += 7;
         }

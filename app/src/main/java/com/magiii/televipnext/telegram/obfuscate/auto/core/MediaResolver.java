@@ -23,7 +23,7 @@ public final class MediaResolver {
     public static void resolveMessageObjectAudio(MappingContext ctx, DexScanner scanner, String msgObjDesc) {
         String docDesc = ctx.resolvedDescOrRaw("org.telegram.tgnet.TLRPC$Document");
         String msgDesc = ctx.resolvedDescOrRaw(ClassNames.MESSAGE);
-        String audioAttrDesc = "Lorg/telegram/tgnet/TLRPC$TL_documentAttributeAudio;";
+        String audioAttrDesc = ctx.resolvedDescOrRaw(ClassNames.TLRPC_TL_DOCUMENT_ATTRIBUTE_AUDIO);
         List<DexScanner.MethodInfo> methods = scanner.getMethods(msgObjDesc);
 
         DexScanner.MethodInfo musicDoc = null;
@@ -66,7 +66,7 @@ public final class MediaResolver {
             Set<String> musicZKeys = new HashSet<>();
             for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(
                     msgObjDesc, musicDoc.name, musicDoc.paramDescs, null)) {
-                if ("Z".equals(rf.typeDesc) && !docDesc.equals(rf.name)) {
+                if ("Z".equals(rf.typeDesc) && !docDesc.equals(rf.ownerDesc) && !msgObjDesc.equals(rf.ownerDesc)) {
                     // Track Z fields read on attribute types; we'll check matching field name+type on attribute class
                     musicZKeys.add(rf.name);
                 }
@@ -90,7 +90,7 @@ public final class MediaResolver {
             }
         }
 
-        String musicMsg = findSmallestBoolCaller(ctx, scanner, msgObjDesc, methods, true, msgDesc,
+        String musicMsg = findSmallestBoolCaller(scanner, msgObjDesc, methods, true, msgDesc,
                 musicDoc != null ? musicDoc.name : null);
         if (musicMsg == null && musicDoc != null) {
             DexScanner.MethodInfo bestMusicMsg = null;
@@ -118,14 +118,14 @@ public final class MediaResolver {
                 msgDesc = bestMusicMsg.paramDescs[0];
             }
         }
-        String voiceMsg = findSmallestBoolCaller(ctx, scanner, msgObjDesc, methods, true, msgDesc,
+        String voiceMsg = findSmallestBoolCaller(scanner, msgObjDesc, methods, true, msgDesc,
                 voiceDoc != null ? voiceDoc.name : null);
 
-        String isMusicName = findSmallestBoolCaller(ctx, scanner, msgObjDesc, methods, false, null, musicMsg);
+        String isMusicName = findSmallestBoolCaller(scanner, msgObjDesc, methods, false, null, musicMsg);
         if (isMusicName != null) {
             ctx.addMethod("MessageObject", "isMusic", isMusicName);
         }
-        String isVoiceName = findSmallestBoolCaller(ctx, scanner, msgObjDesc, methods, false, null, voiceMsg);
+        String isVoiceName = findSmallestBoolCaller(scanner, msgObjDesc, methods, false, null, voiceMsg);
         if (isVoiceName != null) {
             ctx.addMethod("MessageObject", "isVoice", isVoiceName);
         }
@@ -155,7 +155,7 @@ public final class MediaResolver {
         }
     }
 
-    public static String findSmallestBoolCaller(MappingContext ctx, DexScanner scanner, String classDesc, List<DexScanner.MethodInfo> methods,
+    public static String findSmallestBoolCaller(DexScanner scanner, String classDesc, List<DexScanner.MethodInfo> methods,
                                           boolean isStatic, String singleParamDesc, String targetMethodName) {
         if (targetMethodName == null) return null;
         String[] sig = singleParamDesc != null ? new String[]{singleParamDesc} : new String[0];

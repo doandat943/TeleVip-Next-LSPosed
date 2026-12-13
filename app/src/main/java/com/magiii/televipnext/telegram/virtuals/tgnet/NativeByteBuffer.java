@@ -2,45 +2,73 @@ package com.magiii.televipnext.telegram.virtuals.tgnet;
 
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
-import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
+import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.xposed.ReflectHelper;
 
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
+import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.nio.ByteBuffer;
+import java.util.concurrent.ConcurrentHashMap;
 
 public class NativeByteBuffer {
 
     private static final int MAX_READ_BYTES = 4 * 1024 * 1024;
-    private static volatile Field cachedBufferField;
-    private static volatile boolean bufferFieldScanned;
-    private static volatile Constructor<?> cachedSizeCtor;
-    private static volatile boolean sizeCtorScanned;
+    private static final Object MISSING_SENTINEL = new Object();
+    private static final ConcurrentHashMap<Class<?>, Object> BUFFER_FIELD_CACHE = new ConcurrentHashMap<>();
+    private static final ConcurrentHashMap<Class<?>, Object> SIZE_CTOR_CACHE = new ConcurrentHashMap<>();
 
     public final Object nativeByteBuffer;
 
-    public NativeByteBuffer(Object obj){
+    public NativeByteBuffer(Object obj) {
         nativeByteBuffer = obj;
     }
-    public NativeByteBuffer(boolean calculate){
-        nativeByteBuffer = ReflectHelper.newInstance(ClassLoad.getClass(ClassNames.NATIVE_BYTE_BUFFER), calculate);
-    }
 
-    public void reuse(){
-        ReflectHelper.callMethod(nativeByteBuffer, Obfuscate.getMethodName("NativeByteBuffer", "reuse"));
+    public void reuse() {
+        if (nativeByteBuffer == null) return;
+        Method m = MappedReflect.resolveMethod(nativeByteBuffer.getClass(), "NativeByteBuffer", "reuse");
+        if (m != null && !Modifier.isStatic(m.getModifiers())) {
+            try {
+                m.setAccessible(true);
+                m.invoke(nativeByteBuffer);
+            } catch (Throwable ignored) {}
+        }
     }
 
     public int readInt32(boolean exception) {
-        return (int) ReflectHelper.callMethod(nativeByteBuffer, Obfuscate.getMethodName("NativeByteBuffer","readInt32"), exception);
+        if (nativeByteBuffer == null) return 0;
+        Method m = MappedReflect.resolveMethod(nativeByteBuffer.getClass(), "NativeByteBuffer", "readInt32", boolean.class);
+        if (m != null && !Modifier.isStatic(m.getModifiers())) {
+            try {
+                m.setAccessible(true);
+                Object r = m.invoke(nativeByteBuffer, exception);
+                if (r instanceof Number) return ((Number) r).intValue();
+            } catch (Throwable ignored) {}
+        }
+        return 0;
     }
 
     public void position(int i) {
-        ReflectHelper.callMethod(nativeByteBuffer, Obfuscate.getMethodName("NativeByteBuffer","position"), i);
+        if (nativeByteBuffer == null) return;
+        Method m = MappedReflect.resolveMethod(nativeByteBuffer.getClass(), "NativeByteBuffer", "position", int.class);
+        if (m != null && !Modifier.isStatic(m.getModifiers())) {
+            try {
+                m.setAccessible(true);
+                m.invoke(nativeByteBuffer, i);
+            } catch (Throwable ignored) {}
+        }
     }
 
     public void writeInt32(int i) {
-        ReflectHelper.callMethod(nativeByteBuffer, Obfuscate.getMethodName("NativeByteBuffer","writeInt32"), i);
+        if (nativeByteBuffer == null) return;
+        Method m = MappedReflect.resolveMethod(nativeByteBuffer.getClass(), "NativeByteBuffer", "writeInt32", int.class);
+        if (m != null && !Modifier.isStatic(m.getModifiers())) {
+            try {
+                m.setAccessible(true);
+                m.invoke(nativeByteBuffer, i);
+            } catch (Throwable ignored) {}
+        }
     }
 
     /**
@@ -72,11 +100,15 @@ public class NativeByteBuffer {
 
     public ByteBuffer getByteBuffer() {
         if (nativeByteBuffer == null) return null;
-        if (!bufferFieldScanned) {
-            cachedBufferField = findByteBufferField(nativeByteBuffer.getClass());
-            bufferFieldScanned = true;
+        Class<?> cls = nativeByteBuffer.getClass();
+        Object cached = BUFFER_FIELD_CACHE.get(cls);
+        if (cached == null) {
+            Field resolved = findByteBufferField(cls);
+            Object val = resolved != null ? resolved : MISSING_SENTINEL;
+            Object prev = BUFFER_FIELD_CACHE.putIfAbsent(cls, val);
+            cached = prev != null ? prev : val;
         }
-        Field f = cachedBufferField;
+        Field f = cached == MISSING_SENTINEL ? null : (Field) cached;
         if (f == null) return null;
         try {
             Object val = f.get(nativeByteBuffer);
@@ -115,16 +147,18 @@ public class NativeByteBuffer {
         try {
             Class<?> cls = ClassLoad.getClass(ClassNames.NATIVE_BYTE_BUFFER);
             if (cls == null) return null;
-            if (!sizeCtorScanned) {
-                Constructor<?> ctor = null;
+            Object cachedCtor = SIZE_CTOR_CACHE.get(cls);
+            if (cachedCtor == null) {
+                Constructor<?> resolved = null;
                 try {
-                    ctor = cls.getDeclaredConstructor(int.class);
-                    ctor.setAccessible(true);
+                    resolved = cls.getDeclaredConstructor(int.class);
+                    resolved.setAccessible(true);
                 } catch (Throwable ignored) {}
-                cachedSizeCtor = ctor;
-                sizeCtorScanned = true;
+                Object val = resolved != null ? resolved : MISSING_SENTINEL;
+                Object prev = SIZE_CTOR_CACHE.putIfAbsent(cls, val);
+                cachedCtor = prev != null ? prev : val;
             }
-            Constructor<?> ctor = cachedSizeCtor;
+            Constructor<?> ctor = cachedCtor == MISSING_SENTINEL ? null : (Constructor<?>) cachedCtor;
             if (ctor == null) return null;
             Object raw = ctor.newInstance(bytes.length);
             if (raw == null) return null;

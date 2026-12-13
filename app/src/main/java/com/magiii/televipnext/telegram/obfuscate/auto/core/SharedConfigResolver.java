@@ -211,13 +211,18 @@ public final class SharedConfigResolver {
         if (MappingContext.hasMethodNamed(scanner, sharedConfigDesc, "isAppUpdateAvailable")) {
             ctx.addMethod("SharedConfig", "isAppUpdateAvailable", "isAppUpdateAvailable");
         } else if (appUpdateField != null) {
+            String isAvail = null;
             for (DexScanner.MethodInfo m : scanner.getMethods(sharedConfigDesc)) {
                 if (!m.isStatic || !"Z".equals(m.returnDesc) || m.paramDescs.length != 0) continue;
                 for (DexScanner.FieldInfo rf : scanner.getReadStaticFieldsInMethod(sharedConfigDesc, m.name, new String[0], sharedConfigDesc)) {
                     if (appUpdateField.equals(rf.name)) {
-                        ctx.addMethod("SharedConfig", "isAppUpdateAvailable", m.name);
+                        isAvail = m.name;
                         break;
                     }
+                }
+                if (isAvail != null) {
+                    ctx.addMethod("SharedConfig", "isAppUpdateAvailable", isAvail);
+                    break;
                 }
             }
         }

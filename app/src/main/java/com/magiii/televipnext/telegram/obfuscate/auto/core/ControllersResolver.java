@@ -29,6 +29,7 @@ public final class ControllersResolver {
         public final String tlObjectDesc;
         public final String sponsoredReqDescHint;
         final boolean tgnetObfuscated;
+        public final String[] deleteMessagesParamDescs;
 
         public ControllerTargets(
                 String userConfigDesc,
@@ -37,12 +38,24 @@ public final class ControllersResolver {
                 String tlObjectDesc,
                 String sponsoredReqDescHint,
                 boolean tgnetObfuscated) {
+            this(userConfigDesc, msgStorageDesc, msgCtrlDesc, tlObjectDesc, sponsoredReqDescHint, tgnetObfuscated, null);
+        }
+
+        public ControllerTargets(
+                String userConfigDesc,
+                String msgStorageDesc,
+                String msgCtrlDesc,
+                String tlObjectDesc,
+                String sponsoredReqDescHint,
+                boolean tgnetObfuscated,
+                String[] deleteMessagesParamDescs) {
             this.userConfigDesc = userConfigDesc;
             this.msgStorageDesc = msgStorageDesc;
             this.msgCtrlDesc = msgCtrlDesc;
             this.tlObjectDesc = tlObjectDesc;
             this.sponsoredReqDescHint = sponsoredReqDescHint;
             this.tgnetObfuscated = tgnetObfuscated;
+            this.deleteMessagesParamDescs = deleteMessagesParamDescs;
         }
     }
 
@@ -86,9 +99,10 @@ public final class ControllersResolver {
 
             userConfigDesc = resolveUserConfig(ctx, scanner, baseControllerDesc, baseFragmentDesc, tlObjectDesc, tgnetObfuscated);
             msgStorageDesc = resolveMessagesStorage(ctx, scanner, baseControllerDesc, tlObjectDesc);
+            String[][] deleteParamsHolder = new String[1][];
             msgCtrlDesc = resolveMessagesController(
                     ctx, scanner, baseControllerDesc, msgStorageDesc, chatActDesc,
-                    tlObjectDesc, tlEncChatDesc, tgnetObfuscated);
+                    tlObjectDesc, tlEncChatDesc, tgnetObfuscated, deleteParamsHolder);
             resolveFileLoader(ctx, scanner, baseControllerDesc, tlMessageDesc, tlObjectDesc);
 
             MediaResolver.resolveSendMessagesHelper(ctx, scanner, baseControllerDesc);
@@ -98,10 +112,13 @@ public final class ControllersResolver {
             resolveDownloadController(ctx, scanner, baseControllerDesc, msgObjDesc, tlMessageDesc);
             TranslateResolver.resolveTranslateController(
                     ctx, scanner, baseControllerDesc, msgObjDesc, userConfigDesc);
+            return new ControllerTargets(
+                    userConfigDesc, msgStorageDesc, msgCtrlDesc, tlObjectDesc,
+                    sponsoredReqDescHint, tgnetObfuscated, deleteParamsHolder[0]);
         }
 
         return new ControllerTargets(
-                userConfigDesc, msgStorageDesc, msgCtrlDesc, tlObjectDesc, sponsoredReqDescHint, tgnetObfuscated);
+                userConfigDesc, msgStorageDesc, msgCtrlDesc, tlObjectDesc, sponsoredReqDescHint, tgnetObfuscated, null);
     }
 
     private static String resolveUserConfig(
@@ -325,7 +342,8 @@ public final class ControllersResolver {
             String chatActDesc,
             String tlObjectDesc,
             String tlEncChatDesc,
-            boolean tgnetObfuscated) {
+            boolean tgnetObfuscated,
+            String[][] deleteParamsOut) {
         String msgCtrlDesc = MappingContext.findClassByStringsWithFallback(
                 scanner, "Lorg/telegram/messenger/", baseControllerDesc, "telegramAntispamUserId");
         if (msgCtrlDesc == null) return null;
@@ -509,12 +527,29 @@ public final class ControllersResolver {
                         : scanner.findSingleMethod(msgCtrlDesc, false, "Z",
                         "Ljava/util/ArrayList;", "Ljava/util/ArrayList;", "Ljava/util/ArrayList;", "Z", "I"));
 
-        String deleteMeth = MappingContext.hasMethodNamed(scanner, msgCtrlDesc, "deleteMessages")
-                ? "deleteMessages"
-                : scanner.findSingleMethod(msgCtrlDesc, false, "V",
-                "Ljava/util/ArrayList;", "Ljava/util/ArrayList;",
-                tlEncChatDesc,
-                "J", "Z", "I", "Z", "J", tlObjectDesc, "I", "Z", "I");
+        DexScanner.MethodInfo deleteMethInfo = null;
+        if (MappingContext.hasMethodNamed(scanner, msgCtrlDesc, "deleteMessages")) {
+            for (DexScanner.MethodInfo m : scanner.getMethods(msgCtrlDesc)) {
+                if (!m.isStatic && "V".equals(m.returnDesc) && "deleteMessages".equals(m.name)
+                        && (deleteMethInfo == null || m.paramDescs.length > deleteMethInfo.paramDescs.length)) {
+                    deleteMethInfo = m;
+                }
+            }
+        }
+        String deleteMeth = deleteMethInfo != null ? deleteMethInfo.name : null;
+        String[] deleteParamDescs = deleteMethInfo != null ? deleteMethInfo.paramDescs : null;
+        if (deleteMeth == null) {
+            String[] exactDeleteParams = new String[]{
+                    "Ljava/util/ArrayList;", "Ljava/util/ArrayList;",
+                    tlEncChatDesc,
+                    "J", "Z", "I", "Z", "J", tlObjectDesc, "I", "Z", "I"
+            };
+            String exactDel = scanner.findSingleMethod(msgCtrlDesc, false, "V", exactDeleteParams);
+            if (exactDel != null) {
+                deleteMeth = exactDel;
+                deleteParamDescs = exactDeleteParams;
+            }
+        }
         if (deleteMeth == null) {
             DexScanner.MethodInfo bestDel = null;
             for (DexScanner.MethodInfo m : scanner.getMethods(msgCtrlDesc)) {
@@ -534,12 +569,16 @@ public final class ControllersResolver {
             }
             if (bestDel != null) {
                 deleteMeth = bestDel.name;
+                deleteParamDescs = bestDel.paramDescs;
                 if (tgnetObfuscated && !ctx.classMap.containsKey(ClassNames.TLRPC_ENCRYPTED_CHAT)) {
                     ctx.addClass(ClassNames.TLRPC_ENCRYPTED_CHAT, bestDel.paramDescs[2]);
                 }
             }
         }
         ctx.addMethod("MessagesController", "deleteMessages", deleteMeth);
+        if (deleteParamsOut != null && deleteParamsOut.length > 0) {
+            deleteParamsOut[0] = deleteParamDescs;
+        }
 
         String inputPeerDesc = ctx.resolvedDescOrRaw("org.telegram.tgnet.TLRPC$InputPeer");
         String deleteDialog7 = scanner.findSingleMethod(msgCtrlDesc, false, "V",
@@ -566,6 +605,12 @@ public final class ControllersResolver {
             ctx.addMethod("MessagesController", "getInputChannel",
                     scanner.findSingleMethod(msgCtrlDesc, true, inputChanDesc, "J"));
         }
+        if (inputPeerDesc != null) {
+            String inputChanPeer = scanner.findSingleMethod(msgCtrlDesc, true, inputChanDesc, inputPeerDesc);
+            if (inputChanPeer != null) {
+                ctx.addMethod("MessagesController", "getInputChannelFromPeer", inputChanPeer);
+            }
+        }
 
         String resolvedIpDesc = ctx.resolvedDescOrRaw("org.telegram.tgnet.TLRPC$InputPeer");
         String getIpMeth = MappingContext.hasMethodNamed(scanner, msgCtrlDesc, "getInputPeer")
@@ -590,7 +635,7 @@ public final class ControllersResolver {
                 ? "dialogMessagesByIds"
                 : scanner.findSingleField(msgCtrlDesc, false, "Landroid/util/SparseArray;");
         if (dialogMsgsByIds == null && deleteMeth != null) {
-            for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(msgCtrlDesc, deleteMeth, null, msgCtrlDesc)) {
+            for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(msgCtrlDesc, deleteMeth, deleteParamDescs, msgCtrlDesc)) {
                 if ("Landroid/util/SparseArray;".equals(rf.typeDesc)) {
                     dialogMsgsByIds = rf.name;
                     break;
@@ -599,7 +644,7 @@ public final class ControllersResolver {
         }
         ctx.addField("MessagesController", "dialogMessagesByIds", dialogMsgsByIds);
 
-        TgnetStorageResolver.resolveDialogMessageField(ctx, scanner, msgCtrlDesc, deleteMeth);
+        TgnetStorageResolver.resolveDialogMessageField(ctx, scanner, msgCtrlDesc, deleteMeth, deleteParamDescs);
         TgnetStorageResolver.resolveMessagesControllerExtras(ctx, scanner, msgCtrlDesc);
         TgnetStorageResolver.resolvePinnedDialogsMappings(ctx, scanner, msgCtrlDesc, msgStorageDesc);
         resolveBlockedPeersField(ctx, scanner, msgCtrlDesc);
@@ -645,6 +690,7 @@ public final class ControllersResolver {
         ctx.addMethod("FileLoader", "getInstance",
                 scanner.findSingleMethod(fileLoaderDesc, true, fileLoaderDesc, "I"));
         DexScanner.MethodInfo bestGetDir = null;
+        String fileLoaderDocDesc = ctx.resolvedDescOrRaw("org.telegram.tgnet.TLRPC$Document");
         String imgLocDesc = null;
         for (DexScanner.MethodInfo m : scanner.getMethods(fileLoaderDesc)) {
             if ("Ljava/io/File;".equals(m.returnDesc) && m.paramDescs.length == 1
@@ -659,8 +705,7 @@ public final class ControllersResolver {
                     bestGetDir = m;
                 }
             } else if (!m.isStatic && "V".equals(m.returnDesc) && m.paramDescs.length == 4
-                    && (ctx.resolvedDescOrRaw("org.telegram.tgnet.TLRPC$Document").equals(m.paramDescs[0])
-                        || "Lorg/telegram/tgnet/TLRPC$Document;".equals(m.paramDescs[0]))
+                    && fileLoaderDocDesc.equals(m.paramDescs[0])
                     && "Ljava/lang/Object;".equals(m.paramDescs[1])
                     && "I".equals(m.paramDescs[2]) && "I".equals(m.paramDescs[3])) {
                 ctx.addMethod("FileLoader", "loadFileDocument", m.name);
@@ -702,11 +747,6 @@ public final class ControllersResolver {
             String photoSizeDesc = ctx.resolvedDescOrRaw(ClassNames.TLRPC_PHOTO_SIZE);
             String photoDesc = ctx.resolvedDescOrRaw(ClassNames.TLRPC_PHOTO);
             String getForPhoto = scanner.findSingleMethod(imgLocDesc, true, imgLocDesc, photoSizeDesc, photoDesc);
-            if (getForPhoto == null && (!"Lorg/telegram/tgnet/TLRPC$PhotoSize;".equals(photoSizeDesc)
-                    || !"Lorg/telegram/tgnet/TLRPC$Photo;".equals(photoDesc))) {
-                getForPhoto = scanner.findSingleMethod(imgLocDesc, true, imgLocDesc,
-                        "Lorg/telegram/tgnet/TLRPC$PhotoSize;", "Lorg/telegram/tgnet/TLRPC$Photo;");
-            }
             if (getForPhoto == null) {
                 for (DexScanner.MethodInfo im : scanner.getMethods(imgLocDesc)) {
                     if (im.isStatic && imgLocDesc.equals(im.returnDesc) && im.paramDescs.length == 2
@@ -974,7 +1014,7 @@ public final class ControllersResolver {
             }
             if (lsiaCount != 1 || lsiaField == null) continue;
             List<DexScanner.MethodRef> blockCalls = scanner.getCalledMethodsInMethod(
-                    msgCtrlDesc, m.name, m.paramDescs, "Lorg/telegram/tgnet/TLRPC$TL_contacts_block;");
+                    msgCtrlDesc, m.name, m.paramDescs, ctx.resolvedDescOrRaw("org.telegram.tgnet.TLRPC$TL_contacts_block"));
             if (!blockCalls.isEmpty()) {
                 ctx.addField("MessagesController", "blockePeers", lsiaField);
                 return;
@@ -1010,15 +1050,11 @@ public final class ControllersResolver {
         }
 
         Set<String> excludedMaxFields = new HashSet<>();
-        String firstInstRead = null;
         if (getInstName != null) {
             for (DexScanner.FieldInfo rf : scanner.getReadStaticFieldsInMethod(
                     userConfigDesc, getInstName, new String[]{"I"}, userConfigDesc)) {
                 if ("I".equals(rf.typeDesc)) {
                     excludedMaxFields.add(rf.name);
-                    if (firstInstRead == null) {
-                        firstInstRead = rf.name;
-                    }
                 }
             }
         }
@@ -1054,7 +1090,7 @@ public final class ControllersResolver {
             }
         }
 
-        return firstInstRead;
+        return null;
     }
 
 }

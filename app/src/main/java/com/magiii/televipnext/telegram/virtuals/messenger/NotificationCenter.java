@@ -2,9 +2,11 @@ package com.magiii.televipnext.telegram.virtuals.messenger;
 
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.classes.ClassLoad;
+import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.features.messages.deleted.ShowDeletedMessages;
 import com.magiii.televipnext.core.logging.Logger;
 import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
+import com.magiii.televipnext.telegram.obfuscate.ObfuscationManager;
 import com.magiii.televipnext.core.utils.Utils;
 
 import java.lang.reflect.Array;
@@ -18,12 +20,30 @@ import com.magiii.televipnext.xposed.ReflectHelper;
 import com.magiii.televipnext.core.utils.MainThread;
 public class NotificationCenter {
 
-    private static int messagesDeleted = -1;
-    private static int tlSchemeParseException = -1;
-    private static int dialogsNeedReload = -1;
+    private static volatile int messagesDeleted = -1;
+    private static volatile int tlSchemeParseException = -1;
+    private static volatile int dialogsNeedReload = -1;
+    private static volatile Object cachedMappingEpoch;
     private static volatile Class<?> cachedAccountLookupClass;
     private static volatile Field cachedCurrentAccountField;
     private static volatile Field cachedInstanceArrayField;
+
+    private static void syncMappingEpoch() {
+        Object cur = ObfuscationManager.peekCurrent();
+        if (cur != cachedMappingEpoch) {
+            synchronized (NotificationCenter.class) {
+                if (cur != cachedMappingEpoch) {
+                    messagesDeleted = -1;
+                    tlSchemeParseException = -1;
+                    dialogsNeedReload = -1;
+                    cachedAccountLookupClass = null;
+                    cachedCurrentAccountField = null;
+                    cachedInstanceArrayField = null;
+                    cachedMappingEpoch = cur;
+                }
+            }
+        }
+    }
 
     /**
      * Resolves the Telegram account index owning a {@code NotificationCenter} instance without
@@ -36,6 +56,7 @@ public class NotificationCenter {
 
     public static int resolveAccountFromObject(Object ncInstance) {
         if (ncInstance == null) return -1;
+        syncMappingEpoch();
         Class<?> cls = ncInstance.getClass();
         Field accField;
         Field arrField;
@@ -109,50 +130,41 @@ public class NotificationCenter {
     }
 
     public static int getMessagesDeleted() {
+        syncMappingEpoch();
         if (messagesDeleted == -1) {
-            try {
-                Class<?> cls = ClassLoad.getClass(ClassNames.NOTIFICATION_CENTER, com.magiii.televipnext.core.utils.Utils.classLoader, false);
-                if (cls != null) {
-                    messagesDeleted = ReflectHelper.getStaticIntField(cls, Obfuscate.getFieldName("NotificationCenter", "messagesDeleted"));
-                }
-            } catch (Throwable ignored) {
-                messagesDeleted = -2;
-            }
+            messagesDeleted = resolveStaticIntConstant("messagesDeleted");
         }
         return messagesDeleted;
     }
 
     public static int getTlSchemeParseException() {
+        syncMappingEpoch();
         if (tlSchemeParseException == -1) {
-            try {
-                Class<?> cls = ClassLoad.getClass(ClassNames.NOTIFICATION_CENTER, com.magiii.televipnext.core.utils.Utils.classLoader, false);
-                if (cls != null) {
-                    tlSchemeParseException = ReflectHelper.getStaticIntField(cls, Obfuscate.getFieldName("NotificationCenter", "tlSchemeParseException"));
-                }
-            } catch (Throwable ignored) {
-                tlSchemeParseException = -2;
-            }
+            tlSchemeParseException = resolveStaticIntConstant("tlSchemeParseException");
         }
         return tlSchemeParseException;
     }
 
     public static int getDialogsNeedReload() {
+        syncMappingEpoch();
         if (dialogsNeedReload == -1) {
-            try {
-                Class<?> cls = ClassLoad.getClass(ClassNames.NOTIFICATION_CENTER, com.magiii.televipnext.core.utils.Utils.classLoader, false);
-                if (cls != null) {
-                    String mapped = Obfuscate.getFieldName("NotificationCenter", "dialogsNeedReload");
-                    String fieldName = (mapped != null && !mapped.isEmpty() && ReflectHelper.findFieldIfExists(cls, mapped) != null)
-                            ? mapped : "dialogsNeedReload";
-                    dialogsNeedReload = ReflectHelper.findFieldIfExists(cls, fieldName) != null
-                            ? ReflectHelper.getStaticIntField(cls, fieldName)
-                            : -2;
-                }
-            } catch (Throwable ignored) {
-                dialogsNeedReload = -2;
-            }
+            dialogsNeedReload = resolveStaticIntConstant("dialogsNeedReload");
         }
         return dialogsNeedReload;
+    }
+
+    private static int resolveStaticIntConstant(String rawFieldName) {
+        try {
+            Class<?> cls = ClassLoad.getClass(ClassNames.NOTIFICATION_CENTER, Utils.classLoader, false);
+            if (cls == null) return -1;
+            Field f = MappedReflect.resolveField(cls, "NotificationCenter", rawFieldName);
+            if (f != null && Modifier.isStatic(f.getModifiers()) && f.getType() == int.class) {
+                return f.getInt(null);
+            }
+            return -2;
+        } catch (Throwable ignored) {
+            return -2;
+        }
     }
 
     /**

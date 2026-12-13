@@ -3,9 +3,12 @@ package com.magiii.televipnext.telegram.virtuals.ui;
 import android.view.View;
 
 import com.magiii.televipnext.core.logging.Logger;
+import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
 import com.magiii.televipnext.telegram.virtuals.actionbar.ActionBarMenuItem;
 import com.magiii.televipnext.telegram.virtuals.messenger.MessageObject;
+import com.magiii.televipnext.telegram.virtuals.messenger.UserConfig;
+import com.magiii.televipnext.telegram.virtuals.tgnet.TLRPC;
 import com.magiii.televipnext.xposed.ReflectHelper;
 
 import java.lang.reflect.Method;
@@ -19,44 +22,32 @@ public class ChatActivity {
     }
 
     public MessageObject getSelectedObject() {
-        return new MessageObject(ReflectHelper.getObjectField(chatActivity, Obfuscate.getFieldName("ChatActivity", "selectedObject")));
+        return new MessageObject(MappedReflect.getObject(chatActivity, "ChatActivity", "selectedObject"));
     }
 
     public Object getActionBar() {
-        if (chatActivity == null) return null;
-        return ReflectHelper.getObjectField(chatActivity, Obfuscate.getFieldName("BaseFragment", "actionBar"));
+        return MappedReflect.getObject(chatActivity, "BaseFragment", "actionBar");
     }
 
     public ActionBarMenuItem getHeaderItem() {
-        return new ActionBarMenuItem(ReflectHelper.getObjectField(chatActivity, Obfuscate.getFieldName("ChatActivity", "headerItem")));
+        return new ActionBarMenuItem(MappedReflect.getObject(chatActivity, "ChatActivity", "headerItem"));
     }
 
     public long getDialogId() {
-        if (chatActivity == null) return 0L;
-        try {
-            String fld = Obfuscate.getFieldName("ChatActivity", "dialog_id");
-            if (ReflectHelper.findFieldIfExists(chatActivity.getClass(), fld) != null) {
-                return ReflectHelper.getLongField(chatActivity, fld);
-            }
-            if (!"dialog_id".equals(fld) && ReflectHelper.findFieldIfExists(chatActivity.getClass(), "dialog_id") != null) {
-                return ReflectHelper.getLongField(chatActivity, "dialog_id");
-            }
-        } catch (Throwable ignored) {}
-        return 0L;
+        return MappedReflect.getLong(chatActivity, "ChatActivity", "dialog_id", 0L);
     }
 
     public int getCurrentAccount() {
-        if (chatActivity == null) return 0;
+        if (chatActivity != null) {
+            if (MappedReflect.hasField(chatActivity, "BaseFragment", "currentAccount")) {
+                return MappedReflect.getInt(chatActivity, "BaseFragment", "currentAccount", 0);
+            }
+        }
         try {
-            String fld = Obfuscate.getFieldName("BaseFragment", "currentAccount");
-            if (ReflectHelper.findFieldIfExists(chatActivity.getClass(), fld) != null) {
-                return ReflectHelper.getIntField(chatActivity, fld);
-            }
-            if (!"currentAccount".equals(fld) && ReflectHelper.findFieldIfExists(chatActivity.getClass(), "currentAccount") != null) {
-                return ReflectHelper.getIntField(chatActivity, "currentAccount");
-            }
-        } catch (Throwable ignored) {}
-        return com.magiii.televipnext.telegram.virtuals.messenger.UserConfig.getSelectedAccount();
+            return UserConfig.getSelectedAccount();
+        } catch (Throwable ignored) {
+            return 0;
+        }
     }
 
     public long getTopicId() {
@@ -75,23 +66,14 @@ public class ChatActivity {
                     }
                 }
             }
-            String topicFld = Obfuscate.getFieldName("ChatActivity", "topic_id");
-            for (String fName : new String[]{topicFld, "topic_id"}) {
-                if (fName == null || fName.isEmpty()) continue;
-                if (ReflectHelper.findFieldIfExists(chatActivity.getClass(), fName) != null) {
-                    long v = ReflectHelper.getLongField(chatActivity, fName);
-                    if (v > 0L) return v;
-                }
-            }
-            String threadFld = Obfuscate.getFieldName("ChatActivity", "threadMessageObject");
-            for (String fName : new String[]{threadFld, "threadMessageObject"}) {
-                if (fName == null || fName.isEmpty()) continue;
-                if (ReflectHelper.findFieldIfExists(chatActivity.getClass(), fName) != null) {
-                    Object mo = ReflectHelper.getObjectField(chatActivity, fName);
-                    if (mo != null) {
-                        int tid = new MessageObject(mo).getMessageOwner().getId();
-                        if (tid > 0) return tid;
-                    }
+            long topicVal = MappedReflect.getLong(chatActivity, "ChatActivity", "topic_id", 0L);
+            if (topicVal > 0L) return topicVal;
+            Object mo = MappedReflect.getObject(chatActivity, "ChatActivity", "threadMessageObject");
+            if (mo != null) {
+                TLRPC.Message owner = new MessageObject(mo).getMessageOwner();
+                if (owner != null && owner.get_Message() != null) {
+                    int tid = owner.getId();
+                    if (tid > 0) return tid;
                 }
             }
         } catch (Throwable ignored) {}
@@ -99,7 +81,8 @@ public class ChatActivity {
     }
 
     public View getPinnedMessageView() {
-        return (View) ReflectHelper.getObjectField(chatActivity, Obfuscate.getFieldName("ChatActivity", "pinnedMessageView"));
+        Object val = MappedReflect.getObject(chatActivity, "ChatActivity", "pinnedMessageView");
+        return val instanceof View ? (View) val : null;
     }
 
     public void scrollToMessageId(int id, int fromMessageId, boolean select, int loadIndex, boolean forceScroll, int forcePinnedMessageId) {
@@ -167,6 +150,7 @@ public class ChatActivity {
             int loadIndex,
             boolean forceScroll,
             int forcePinnedMessageId) {
+        if (pt == null) return null;
         if (isStandardSixArg(pt)) {
             return new Object[]{id, fromMessageId, select, loadIndex, forceScroll, forcePinnedMessageId};
         }

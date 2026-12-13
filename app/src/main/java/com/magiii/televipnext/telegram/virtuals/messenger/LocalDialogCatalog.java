@@ -4,6 +4,7 @@ import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
+import com.magiii.televipnext.telegram.obfuscate.ObfuscationManager;
 import com.magiii.televipnext.core.utils.Utils;
 import com.magiii.televipnext.telegram.virtuals.tgnet.TLRPC;
 import com.magiii.televipnext.telegram.virtuals.tgnet.TelegramChannelClient;
@@ -44,6 +45,7 @@ public final class LocalDialogCatalog {
         }
     }
 
+    private static volatile Object cachedMappingEpoch;
     private static volatile Field cachedDialogsDictField;
     private static volatile boolean dialogsDictScanned;
     private static volatile Method cachedGetDialogsMethod;
@@ -53,6 +55,26 @@ public final class LocalDialogCatalog {
     private static volatile Method cachedLsaGetMethod;
     private static volatile Class<?> cachedDialogFolderClass;
     private static volatile boolean dialogFolderClassScanned;
+
+    private static void syncMappingEpoch() {
+        Object cur = ObfuscationManager.peekCurrent();
+        if (cur != cachedMappingEpoch) {
+            synchronized (LocalDialogCatalog.class) {
+                if (cur != cachedMappingEpoch) {
+                    cachedDialogsDictField = null;
+                    dialogsDictScanned = false;
+                    cachedGetDialogsMethod = null;
+                    getDialogsScanned = false;
+                    cachedLsaSizeMethod = null;
+                    cachedLsaValueAtMethod = null;
+                    cachedLsaGetMethod = null;
+                    cachedDialogFolderClass = null;
+                    dialogFolderClassScanned = false;
+                    cachedMappingEpoch = cur;
+                }
+            }
+        }
+    }
 
     private LocalDialogCatalog() {}
 
@@ -100,10 +122,12 @@ public final class LocalDialogCatalog {
     }
 
     private static Method resolveLsaGetMethod(Class<?> lsaCls) {
+        syncMappingEpoch();
         Method cached = cachedLsaGetMethod;
         if (cached != null && cached.getDeclaringClass().isAssignableFrom(lsaCls)) return cached;
         Method named = ReflectHelper.findMethodInHierarchy(lsaCls, "get", false, long.class);
         if (named != null && named.getReturnType() == Object.class) {
+            named.setAccessible(true);
             cachedLsaGetMethod = named;
             return named;
         }
@@ -111,12 +135,15 @@ public final class LocalDialogCatalog {
         if (mapped != null && !mapped.isEmpty()) {
             Method m = ReflectHelper.findMethodInHierarchy(lsaCls, mapped, false, long.class);
             if (m != null && m.getReturnType() == Object.class) {
+                m.setAccessible(true);
                 cachedLsaGetMethod = m;
                 return m;
             }
         }
         for (Class<?> cur = lsaCls; cur != null && cur != Object.class; cur = cur.getSuperclass()) {
             for (Method m : cur.getDeclaredMethods()) {
+                String mName = m.getName();
+                if (mName.startsWith("remove") || mName.startsWith("delete")) continue;
                 if (!Modifier.isStatic(m.getModifiers())
                         && m.getParameterTypes().length == 1
                         && m.getParameterTypes()[0] == long.class
@@ -167,8 +194,8 @@ public final class LocalDialogCatalog {
                             if (d != null) extra.add(d);
                         }
                         extra.sort((a, b) -> Integer.compare(
-                                MappedReflect.getInt(b, "last_message_date", 0),
-                                MappedReflect.getInt(a, "last_message_date", 0)));
+                                MappedReflect.getInt(b, "TLRPC$Dialog", "last_message_date", 0),
+                                MappedReflect.getInt(a, "TLRPC$Dialog", "last_message_date", 0)));
                         collectDialogsFromIterable(extra, out);
                     }
                 }
@@ -346,7 +373,7 @@ public final class LocalDialogCatalog {
         if (dialogs == null) return;
         for (Object d : dialogs) {
             if (d == null || isFolderDialogObject(d)) continue;
-            long did = MappedReflect.getLong(d, "id", 0L);
+            long did = MappedReflect.getLong(d, "TLRPC$Dialog", "id", 0L);
             if (did == 0L) {
                 did = TLRPC.Peer.toDialogId(MappedReflect.getObject(d, "TLRPC$Dialog", "peer"));
             }
@@ -363,7 +390,9 @@ public final class LocalDialogCatalog {
     }
 
     private static boolean isFolderDialogObject(Object d) {
+        syncMappingEpoch();
         if (!dialogFolderClassScanned) {
+            if (Utils.classLoader == null) return false;
             cachedDialogFolderClass = ClassLoad.getClass(ClassNames.TLRPC_TL_DIALOG_FOLDER, Utils.classLoader, false);
             dialogFolderClassScanned = true;
         }
@@ -371,6 +400,7 @@ public final class LocalDialogCatalog {
     }
 
     private static Method resolveGetDialogsMethod(Class<?> mcCls) {
+        syncMappingEpoch();
         if (getDialogsScanned) return cachedGetDialogsMethod;
         getDialogsScanned = true;
         String mapped = Obfuscate.getMethodName("MessagesController", "getDialogs");
@@ -386,6 +416,7 @@ public final class LocalDialogCatalog {
     }
 
     private static Field resolveDialogsDictField(Class<?> mcCls) {
+        syncMappingEpoch();
         if (dialogsDictScanned) return cachedDialogsDictField;
         dialogsDictScanned = true;
         String mapped = Obfuscate.getFieldName("MessagesController", "dialogs_dict");
@@ -401,7 +432,9 @@ public final class LocalDialogCatalog {
     }
 
     private static Method resolveLsaSizeMethod(Class<?> lsaCls) {
-        if (cachedLsaSizeMethod != null) return cachedLsaSizeMethod;
+        syncMappingEpoch();
+        Method cached = cachedLsaSizeMethod;
+        if (cached != null && cached.getDeclaringClass().isAssignableFrom(lsaCls)) return cached;
         Method exact = ReflectHelper.findMethodExactIfExists(lsaCls, "size");
         if (exact != null && exact.getReturnType() == int.class) {
             exact.setAccessible(true);
@@ -420,7 +453,9 @@ public final class LocalDialogCatalog {
     }
 
     private static Method resolveLsaValueAtMethod(Class<?> lsaCls) {
-        if (cachedLsaValueAtMethod != null) return cachedLsaValueAtMethod;
+        syncMappingEpoch();
+        Method cached = cachedLsaValueAtMethod;
+        if (cached != null && cached.getDeclaringClass().isAssignableFrom(lsaCls)) return cached;
         Method exact = ReflectHelper.findMethodExactIfExists(lsaCls, "valueAt", int.class);
         if (exact != null && exact.getReturnType() == Object.class) {
             exact.setAccessible(true);

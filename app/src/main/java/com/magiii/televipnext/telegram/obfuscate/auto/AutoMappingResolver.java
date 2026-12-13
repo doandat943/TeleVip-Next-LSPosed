@@ -1,16 +1,20 @@
 package com.magiii.televipnext.telegram.obfuscate.auto;
 
+import android.app.Application;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageInfo;
+import android.os.Build;
 
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
 import com.magiii.televipnext.core.logging.Logger;
 import com.magiii.televipnext.telegram.obfuscate.struct.ClientObfuscationData;
 
-import org.json.JSONArray;
-import org.json.JSONObject;
-
+import java.io.File;
+import java.io.FileInputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
@@ -23,8 +27,9 @@ public class AutoMappingResolver {
     private static final String PREFS_NAME = "TeleVipNext_AutoMap";
     private static final String KEY_VERSION_CODE = "versionCode";
     private static final String KEY_SCHEMA_VER = "schemaVersion";
+    private static final String KEY_APK_FINGERPRINT = "apkFingerprint";
     private static final String KEY_MAPPING_JSON = "mappingJson";
-    private static final int SCHEMA_VERSION = 186;
+    private static final int SCHEMA_VERSION = 187;
 
     private final Map<String, String> classMap = new HashMap<>();
     private final Map<String, String> fieldMap = new HashMap<>();
@@ -36,19 +41,27 @@ public class AutoMappingResolver {
         if (context == null || sourceDir == null) return null;
 
         long versionCode = getVersionCode(context);
+        String fingerprint = buildApkFingerprint(context, sourceDir);
         SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
 
         if (versionCode > 0
+                && !fingerprint.isEmpty()
                 && prefs.getInt(KEY_SCHEMA_VER, 0) == SCHEMA_VERSION
-                && prefs.getLong(KEY_VERSION_CODE, -1L) == versionCode) {
+                && prefs.getLong(KEY_VERSION_CODE, -1L) == versionCode
+                && fingerprint.equals(prefs.getString(KEY_APK_FINGERPRINT, null))) {
             String cached = prefs.getString(KEY_MAPPING_JSON, null);
             if (cached != null && !cached.isEmpty()) {
                 ClientObfuscationData data = ClientObfuscationData.parse(cached);
-                if (data != null) {
+                if (data != null && !data.isEmpty()) {
                     Logger.w("AutoMappingResolver: loaded cached mapping for versionCode=" + versionCode);
                     return data;
                 }
             }
+        }
+
+        if (isSecondaryProcess()) {
+            Logger.w("AutoMappingResolver: secondary process skipping DEX scan");
+            return null;
         }
 
         long t0 = System.currentTimeMillis();
@@ -56,11 +69,16 @@ public class AutoMappingResolver {
             AutoMappingResolver resolver = new AutoMappingResolver();
             String[] apkPaths = collectApkPaths(context, sourceDir);
             ClientObfuscationData data = resolver.resolveData(apkPaths, classLoader);
+            if (data == null || data.isEmpty()) {
+                Logger.w("AutoMappingResolver: DEX scan yielded empty mappings; skipping cache write");
+                return null;
+            }
             String json = resolver.serializeToJson();
-            if (json != null) {
+            if (versionCode > 0 && !fingerprint.isEmpty() && json != null) {
                 prefs.edit()
                         .putLong(KEY_VERSION_CODE, versionCode)
                         .putInt(KEY_SCHEMA_VER, SCHEMA_VERSION)
+                        .putString(KEY_APK_FINGERPRINT, fingerprint)
                         .putString(KEY_MAPPING_JSON, json)
                         .apply();
                 Logger.w("AutoMappingResolver: resolved " + resolver.classMap.size() + " classes, "
@@ -73,6 +91,48 @@ public class AutoMappingResolver {
             Logger.e(t);
         }
         return null;
+    }
+
+    private static boolean isSecondaryProcess() {
+        try {
+            if (Build.VERSION.SDK_INT >= 28) {
+                String proc = Application.getProcessName();
+                if (proc != null && !proc.isEmpty()) {
+                    return proc.indexOf(':') >= 0;
+                }
+            }
+        } catch (Throwable ignored) {}
+        try (FileInputStream fis = new FileInputStream("/proc/self/cmdline")) {
+            byte[] buf = new byte[256];
+            int n = fis.read(buf);
+            if (n > 0) {
+                int end = 0;
+                while (end < n && buf[end] != 0) end++;
+                String proc = new String(buf, 0, end, StandardCharsets.UTF_8).trim();
+                return proc.indexOf(':') >= 0;
+            }
+        } catch (Throwable ignored) {}
+        return false;
+    }
+
+    private static String buildApkFingerprint(Context context, String sourceDir) {
+        StringBuilder sb = new StringBuilder();
+        try {
+            PackageInfo pi = context.getPackageManager().getPackageInfo(context.getPackageName(), 0);
+            sb.append(pi.lastUpdateTime);
+        } catch (Throwable ignored) {
+            sb.append('0');
+        }
+        String[] paths = collectApkPaths(context, sourceDir);
+        for (String path : paths) {
+            try {
+                File f = new File(path);
+                if (f.exists()) {
+                    sb.append('|').append(f.length()).append(':').append(f.lastModified());
+                }
+            } catch (Throwable ignored) {}
+        }
+        return sb.toString();
     }
 
     private static String[] collectApkPaths(Context context, String sourceDir) {
@@ -112,52 +172,72 @@ public class AutoMappingResolver {
         return ClientObfuscationData.fromMaps(classMap, fieldMap, methodMap, tlDiscriminatorMap, mappingMisses);
     }
 
-    private String serializeToJson() throws Exception {
-        JSONObject root = new JSONObject();
-        JSONArray clsArr = new JSONArray();
-        for (Map.Entry<String, String> e : classMap.entrySet()) {
-            JSONObject o = new JSONObject();
-            o.put("o", e.getKey());
-            o.put("r", e.getValue());
-            clsArr.put(o);
-        }
-        JSONArray fldArr = new JSONArray();
-        for (Map.Entry<String, String> e : fieldMap.entrySet()) {
-            String[] parts = e.getKey().split("#", 2);
-            JSONObject o = new JSONObject();
-            o.put("c", parts[0]);
-            o.put("o", parts[1]);
-            o.put("r", e.getValue());
-            fldArr.put(o);
-        }
-        JSONArray mthArr = new JSONArray();
-        for (Map.Entry<String, String> e : methodMap.entrySet()) {
-            String[] parts = e.getKey().split("#", 2);
-            JSONObject o = new JSONObject();
-            o.put("c", parts[0]);
-            o.put("o", parts[1]);
-            o.put("r", e.getValue());
-            mthArr.put(o);
-        }
-        JSONArray discArr = new JSONArray();
-        for (Map.Entry<String, String> e : tlDiscriminatorMap.entrySet()) {
-            JSONObject o = new JSONObject();
-            o.put("o", e.getKey());
-            o.put("d", e.getValue());
-            discArr.put(o);
+    private String serializeToJson() {
+        return serializeMapsToJson(classMap, fieldMap, methodMap, tlDiscriminatorMap, mappingMisses);
+    }
+
+    static String serializeMapsToJson(
+            Map<String, String> classMap,
+            Map<String, String> fieldMap,
+            Map<String, String> methodMap,
+            Map<String, String> tlDiscriminatorMap,
+            Set<String> mappingMisses) {
+        JsonObject root = new JsonObject();
+
+        JsonArray clsArr = new JsonArray();
+        if (classMap != null) {
+            for (Map.Entry<String, String> e : classMap.entrySet()) {
+                if (e.getKey() == null || e.getValue() == null) continue;
+                JsonObject o = new JsonObject();
+                o.addProperty("o", e.getKey());
+                o.addProperty("r", e.getValue());
+                clsArr.add(o);
+            }
         }
 
-        root.put("classes", clsArr);
-        root.put("fields", fldArr);
-        root.put("methods", mthArr);
-        root.put("tlDiscriminators", discArr);
-        if (!mappingMisses.isEmpty()) {
-            JSONArray missArr = new JSONArray();
-            for (String m : mappingMisses) {
-                missArr.put(m);
+        JsonArray fldArr = buildMemberArray(fieldMap);
+        JsonArray mthArr = buildMemberArray(methodMap);
+
+        JsonArray discArr = new JsonArray();
+        if (tlDiscriminatorMap != null) {
+            for (Map.Entry<String, String> e : tlDiscriminatorMap.entrySet()) {
+                if (e.getKey() == null || e.getValue() == null) continue;
+                JsonObject o = new JsonObject();
+                o.addProperty("o", e.getKey());
+                o.addProperty("d", e.getValue());
+                discArr.add(o);
             }
-            root.put("misses", missArr);
+        }
+
+        root.add("classes", clsArr);
+        root.add("fields", fldArr);
+        root.add("methods", mthArr);
+        root.add("tlDiscriminators", discArr);
+        if (mappingMisses != null && !mappingMisses.isEmpty()) {
+            JsonArray missArr = new JsonArray();
+            for (String m : mappingMisses) {
+                if (m != null && !m.isEmpty()) {
+                    missArr.add(m);
+                }
+            }
+            root.add("misses", missArr);
         }
         return root.toString();
+    }
+
+    private static JsonArray buildMemberArray(Map<String, String> map) {
+        JsonArray arr = new JsonArray();
+        if (map == null) return arr;
+        for (Map.Entry<String, String> e : map.entrySet()) {
+            if (e.getKey() == null || e.getValue() == null) continue;
+            String[] parts = e.getKey().split("#", 2);
+            if (parts.length < 2 || parts[0].isEmpty() || parts[1].isEmpty()) continue;
+            JsonObject o = new JsonObject();
+            o.addProperty("c", parts[0]);
+            o.addProperty("o", parts[1]);
+            o.addProperty("r", e.getValue());
+            arr.add(o);
+        }
+        return arr;
     }
 }

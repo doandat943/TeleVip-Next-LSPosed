@@ -65,6 +65,12 @@ final class TgnetFieldResolver {
                     ctx.addField("TLRPC$PhotoSize", "size", ints.get(2));
                 }
             }
+            String bytesField = MappingContext.hasFieldNamed(scanner, photoSizeBase, "bytes")
+                    ? "bytes"
+                    : scanner.findSingleField(photoSizeBase, false, "[B");
+            if (bytesField != null) {
+                ctx.addField("TLRPC$PhotoSize", "bytes", bytesField);
+            }
         }
         String progDesc = found.get(ClassNames.TLRPC_TL_PHOTO_SIZE_PROGRESSIVE);
         if (progDesc != null && !MappingContext.hasFieldNamed(scanner, progDesc, "sizes")) {
@@ -768,7 +774,7 @@ final class TgnetFieldResolver {
                 continue;
             }
             if (seenAbout) {
-                if ("I".equals(f.typeDesc) && !f.name.equals(flagsField)) {
+                if ("I".equals(f.typeDesc) && !f.name.equals(flagsField) && !consecutiveInts.contains(f.name)) {
                     consecutiveInts.add(f.name);
                 } else {
                     if (consecutiveInts.size() >= 3) {
@@ -802,41 +808,53 @@ final class TgnetFieldResolver {
         String peerCls = ctx.classMap.get("org.telegram.tgnet.TLRPC$Peer");
         String peerDesc = peerCls != null ? DexScanner.javaToDesc(peerCls) : null;
 
-        // 1. TLRPC$Document#mime_type (unique String write in readParams) and #attributes (last ArrayList in serializeToStream)
-        if (docDesc != null && !MappingContext.hasFieldNamed(scanner, docDesc, "mime_type")) {
-            final String docDescFinal = docDesc;
-            scanner.findClassByPredicate(null, docDescFinal, (desc, fields, methods) -> {
-                boolean gotMime = ctx.fieldMap.containsKey("TLRPC$Document#mime_type");
-                boolean gotAttrs = ctx.fieldMap.containsKey("TLRPC$Document#attributes");
-                for (DexScanner.MethodInfo m : methods) {
-                    if (!gotMime && !m.isStatic && "V".equals(m.returnDesc) && m.paramDescs.length == 2
-                            && "Z".equals(m.paramDescs[1]) && m.getInsnsSize() > 50) {
-                        List<String> strs = new ArrayList<>();
-                        for (DexScanner.FieldInfo wf : scanner.getWrittenFieldsInMethod(desc, m.name, m.paramDescs, docDescFinal)) {
-                            if ("Ljava/lang/String;".equals(wf.typeDesc) && !strs.contains(wf.name)) {
-                                strs.add(wf.name);
+        // 1. TLRPC$Document#mime_type (unique String write in readParams), #thumbs & #attributes (first/last ArrayList in serializeToStream)
+        if (docDesc != null) {
+            if (MappingContext.hasFieldNamed(scanner, docDesc, "thumbs")) {
+                ctx.addField("TLRPC$Document", "thumbs", "thumbs");
+            }
+            if (!MappingContext.hasFieldNamed(scanner, docDesc, "mime_type")) {
+                final String docDescFinal = docDesc;
+                scanner.findClassByPredicate(null, docDescFinal, (desc, fields, methods) -> {
+                    boolean gotMime = ctx.fieldMap.containsKey("TLRPC$Document#mime_type");
+                    boolean gotAttrs = ctx.fieldMap.containsKey("TLRPC$Document#attributes");
+                    boolean gotThumbs = ctx.fieldMap.containsKey("TLRPC$Document#thumbs");
+                    for (DexScanner.MethodInfo m : methods) {
+                        if (!gotMime && !m.isStatic && "V".equals(m.returnDesc) && m.paramDescs.length == 2
+                                && "Z".equals(m.paramDescs[1]) && m.getInsnsSize() > 50) {
+                            List<String> strs = new ArrayList<>();
+                            for (DexScanner.FieldInfo wf : scanner.getWrittenFieldsInMethod(desc, m.name, m.paramDescs, docDescFinal)) {
+                                if ("Ljava/lang/String;".equals(wf.typeDesc) && !strs.contains(wf.name)) {
+                                    strs.add(wf.name);
+                                }
                             }
-                        }
-                        if (strs.size() == 1) {
-                            ctx.addField("TLRPC$Document", "mime_type", strs.get(0));
-                            gotMime = true;
-                        }
-                    } else if (!gotAttrs && !m.isStatic && "V".equals(m.returnDesc) && m.paramDescs.length == 1
-                            && m.getInsnsSize() > 50) {
-                        List<String> lists = new ArrayList<>();
-                        for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(desc, m.name, m.paramDescs, docDescFinal)) {
-                            if ("Ljava/util/ArrayList;".equals(rf.typeDesc) && !lists.contains(rf.name)) {
-                                lists.add(rf.name);
+                            if (strs.size() == 1) {
+                                ctx.addField("TLRPC$Document", "mime_type", strs.get(0));
+                                gotMime = true;
                             }
-                        }
-                        if (lists.size() >= 2) {
-                            ctx.addField("TLRPC$Document", "attributes", lists.get(lists.size() - 1));
-                            gotAttrs = true;
+                        } else if ((!gotAttrs || !gotThumbs) && !m.isStatic && "V".equals(m.returnDesc) && m.paramDescs.length == 1
+                                && m.getInsnsSize() > 50) {
+                            List<String> lists = new ArrayList<>();
+                            for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(desc, m.name, m.paramDescs, docDescFinal)) {
+                                if ("Ljava/util/ArrayList;".equals(rf.typeDesc) && !lists.contains(rf.name)) {
+                                    lists.add(rf.name);
+                                }
+                            }
+                            if (lists.size() >= 2) {
+                                if (!gotThumbs) {
+                                    ctx.addField("TLRPC$Document", "thumbs", lists.get(0));
+                                    gotThumbs = true;
+                                }
+                                if (!gotAttrs) {
+                                    ctx.addField("TLRPC$Document", "attributes", lists.get(lists.size() - 1));
+                                    gotAttrs = true;
+                                }
+                            }
                         }
                     }
-                }
-                return gotMime && gotAttrs;
-            });
+                    return gotMime && gotAttrs && gotThumbs;
+                });
+            }
         }
 
         if (mediaDesc == null || MappingContext.hasFieldNamed(scanner, mediaDesc, "document")) {

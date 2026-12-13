@@ -161,10 +161,4 @@ public final class NoForwardsResolver {
         }
         return best != null ? best.name : null;
     }
-
-    /**
-     * Resolves {@code UserConfig.selectedAccount} while avoiding {@code MAX_ACCOUNT_COUNT} on forks
-     * such as Plus Messenger where {@code MAX_ACCOUNT_COUNT} is a non-final static int read by
-     * {@code getInstance(int)}.
-     */
 }

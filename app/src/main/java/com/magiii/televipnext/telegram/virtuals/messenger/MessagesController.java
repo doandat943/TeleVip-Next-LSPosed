@@ -5,11 +5,15 @@ import android.util.SparseArray;
 
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
+import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
 import com.magiii.televipnext.telegram.virtuals.androidx.LongSparseArray;
 import com.magiii.televipnext.telegram.virtuals.tgnet.TLRPC;
 
 import com.magiii.televipnext.xposed.ReflectHelper;
+
+import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 
 public class MessagesController {
     final Object messagesController;
@@ -46,28 +50,62 @@ public class MessagesController {
 
     public void removePromoDialog() {
         if (messagesController == null) return;
-        String methodName = Obfuscate.getMethodName("MessagesController", "removePromoDialog");
-        if (ReflectHelper.findMethodExactIfExists(messagesController.getClass(), methodName) != null) {
-            ReflectHelper.callMethod(messagesController, methodName);
+        Method m = MappedReflect.resolveMethod(messagesController.getClass(), "MessagesController", "removePromoDialog");
+        if (m != null && !Modifier.isStatic(m.getModifiers())) {
+            try {
+                m.setAccessible(true);
+                m.invoke(messagesController);
+            } catch (Throwable ignored) {}
         }
     }
 
     public static Object getInputChannel(TLRPC.InputPeer peer) {
-        return ReflectHelper.callStaticMethod(ClassLoad.getClass(ClassNames.MESSAGES_CONTROLLER), Obfuscate.getMethodName("MessagesController", "getInputChannel"), peer.getInputPeer());
+        if (peer == null || peer.getInputPeer() == null) return null;
+        Object rawPeer = peer.getInputPeer();
+        Class<?> mcCls = ClassLoad.getClass(ClassNames.MESSAGES_CONTROLLER);
+        if (mcCls == null) return null;
+        String mPeer = Obfuscate.getMethodName("MessagesController", "getInputChannelFromPeer");
+        String mCompat = Obfuscate.getMethodName("MessagesController", "getInputChannel");
+        for (String name : new String[]{mPeer, mCompat, "getInputChannel"}) {
+            if (name == null || name.isEmpty()) continue;
+            for (Method m : mcCls.getDeclaredMethods()) {
+                if (Modifier.isStatic(m.getModifiers()) && name.equals(m.getName())
+                        && m.getParameterCount() == 1 && m.getParameterTypes()[0].isInstance(rawPeer)) {
+                    try {
+                        m.setAccessible(true);
+                        return m.invoke(null, rawPeer);
+                    } catch (Throwable ignored) {
+                        return null;
+                    }
+                }
+            }
+        }
+        return null;
     }
 
+    @SuppressWarnings("unchecked")
     public SparseArray<Object> getDialogMessagesByIds() {
-        return (SparseArray<Object>) ReflectHelper.getObjectField(messagesController, Obfuscate.getFieldName("MessagesController", "dialogMessagesByIds"));
+        Object val = MappedReflect.getObject(messagesController, "MessagesController", "dialogMessagesByIds");
+        return val instanceof SparseArray ? (SparseArray<Object>) val : null;
     }
 
     public LongSparseArray getDialogMessage() {
-        if (messagesController == null) return null;
-        Object val = ReflectHelper.getObjectField(messagesController, Obfuscate.getFieldName("MessagesController", "dialogMessage"));
+        Object val = MappedReflect.getObject(messagesController, "MessagesController", "dialogMessage");
         return val != null ? new LongSparseArray(val) : null;
     }
 
     public static SharedPreferences getGlobalMainSettings() {
-        return (SharedPreferences) ReflectHelper.callStaticMethod(ClassLoad.getClass(ClassNames.MESSAGES_CONTROLLER), Obfuscate.getMethodName("MessagesController", "getGlobalMainSettings"));
+        Class<?> mcCls = ClassLoad.getClass(ClassNames.MESSAGES_CONTROLLER);
+        if (mcCls == null) return null;
+        Method m = MappedReflect.resolveMethod(mcCls, "MessagesController", "getGlobalMainSettings");
+        if (m != null && Modifier.isStatic(m.getModifiers())) {
+            try {
+                m.setAccessible(true);
+                Object res = m.invoke(null);
+                return res instanceof SharedPreferences ? (SharedPreferences) res : null;
+            } catch (Throwable ignored) {}
+        }
+        return null;
     }
 
     /**
@@ -181,8 +219,17 @@ public class MessagesController {
         return MessagesStorage.getMessagesStorage();
     }
 
-    public static MessagesController getInstance(int num){
-        return new MessagesController(ReflectHelper.callStaticMethod(ClassLoad.getClass(ClassNames.MESSAGES_CONTROLLER), Obfuscate.getMethodName("MessagesController", "getInstance"), num));
+    public static MessagesController getInstance(int num) {
+        Class<?> mcCls = ClassLoad.getClass(ClassNames.MESSAGES_CONTROLLER);
+        if (mcCls == null) return new MessagesController(null);
+        Method m = MappedReflect.resolveMethod(mcCls, "MessagesController", "getInstance", int.class);
+        if (m != null && Modifier.isStatic(m.getModifiers())) {
+            try {
+                m.setAccessible(true);
+                return new MessagesController(m.invoke(null, num));
+            } catch (Throwable ignored) {}
+        }
+        return new MessagesController(null);
     }
 
     public static MessagesController getMessagesController() {

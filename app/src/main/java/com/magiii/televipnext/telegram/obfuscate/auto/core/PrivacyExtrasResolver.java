@@ -548,6 +548,9 @@ public final class PrivacyExtrasResolver {
                 }
                 if ("setChecked".equals(bestCheckBoxSetChecked[0])) break;
             }
+            if (bestCheckBoxCell[0] != null) {
+                ctx.addClass("org.telegram.ui.Cells.CheckBoxCell", bestCheckBoxCell[0]);
+            }
             if (bestCheckBoxSetChecked[0] != null) {
                 ctx.addMethod("CheckBoxCell", "setChecked", bestCheckBoxSetChecked[0]);
             }

@@ -156,9 +156,20 @@ public class ClientManager {
                 || client == Client.ForkgramClassic;
     }
 
+    public static boolean isNagramXFamily(Client client) {
+        return client == Client.NagramXF
+                || client == Client.NagramX
+                || client == Client.NagramXTurbo
+                || client == Client.NagramXTurboAlt
+                || client == Client.NXGram;
+    }
+
+    public static boolean isNagramFamily(Client client) {
+        return client == Client.Nagram || isNagramXFamily(client);
+    }
+
     public static boolean is(Client client) {
-        if (client == null) return false;
-        return client.hasPackage(Utils.pkgName) || findClient(Utils.pkgName) == client;
+        return client != null && findClient(Utils.pkgName) == client;
     }
 
     public static boolean is(Client client, String pkg) {
@@ -204,13 +215,17 @@ public class ClientManager {
             return bestPrefixMatch;
         }
 
+        Client bestSuffixMatch = null;
+        int bestSuffixLen = -1;
         for (Client client : Client.values()) {
             String base = client.pkg.toLowerCase(Locale.ROOT);
-            if (lower.endsWith("." + base) || lower.contains("." + base + ".")) {
-                return client;
+            if ((lower.endsWith("." + base) || lower.contains("." + base + "."))
+                    && base.length() > bestSuffixLen) {
+                bestSuffixLen = base.length();
+                bestSuffixMatch = client;
             }
         }
-        return null;
+        return bestSuffixMatch;
     }
 
     private static boolean isNumericCloneSuffix(String lower, int start) {
@@ -226,14 +241,21 @@ public class ClientManager {
         return i == len || lower.charAt(i) == '.' || lower.charAt(i) == '_';
     }
 
+    private static volatile ClassLoader cachedTgnetProbeLoader;
+    private static volatile boolean cachedTgnetObfuscated;
+
     public static boolean isTgnetObfuscated() {
-
-        Client client = getCurrent();
-
-        return (client == null || client.isTgnetObfuscated())
-                && Utils.classLoader != null
-                && ReflectHelper.findClassIfExists(ClassNames.MESSAGE, Utils.classLoader) == null;
-
+        ClassLoader cl = Utils.classLoader;
+        if (cl == null) {
+            return false;
+        }
+        if (cachedTgnetProbeLoader == cl) {
+            return cachedTgnetObfuscated;
+        }
+        boolean obfuscated = ReflectHelper.findClassIfExists(ClassNames.MESSAGE, cl) == null;
+        cachedTgnetObfuscated = obfuscated;
+        cachedTgnetProbeLoader = cl;
+        return obfuscated;
     }
 
     public static boolean containsPackage(String pkg, ClassLoader classLoader) {

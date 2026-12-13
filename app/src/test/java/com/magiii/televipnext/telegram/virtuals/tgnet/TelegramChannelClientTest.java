@@ -4,8 +4,12 @@ import com.magiii.televipnext.telegram.virtuals.tgnet.TelegramChannelClient.Join
 
 import org.junit.Test;
 
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
+
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
@@ -67,5 +71,36 @@ public class TelegramChannelClientTest {
         assertEquals(JoinOutcome.FAILED_TRANSIENT, TelegramChannelClient.classifyJoinError("503 Service Unavailable"));
         assertEquals(JoinOutcome.FAILED_TRANSIENT, TelegramChannelClient.classifyJoinError(""));
         assertEquals(JoinOutcome.FAILED_TRANSIENT, TelegramChannelClient.classifyJoinError(null));
+    }
+
+    private interface FakeRequestDelegate {
+        void run(Object response, Object error);
+    }
+
+    @Test
+    public void requestDelegateProxyHandlesObjectMethodsWithoutNpe() {
+        AtomicBoolean called = new AtomicBoolean(false);
+        AtomicReference<Object> gotResp = new AtomicReference<>();
+        Object proxy = RequestDelegate.createProxy(
+                FakeRequestDelegate.class,
+                Object.class,
+                (resp, err) -> {
+                    called.set(true);
+                    gotResp.set(resp);
+                });
+        assertNotNull(proxy);
+
+        // Object.class methods must never unbox null from InvocationHandler
+        assertTrue(proxy.equals(proxy));
+        assertFalse(proxy.equals(null));
+        assertFalse(proxy.equals("other"));
+        int hc = proxy.hashCode();
+        assertEquals(System.identityHashCode(proxy), hc);
+        assertNotNull(proxy.toString());
+        assertFalse(called.get());
+
+        ((FakeRequestDelegate) proxy).run("hello", null);
+        assertTrue(called.get());
+        assertEquals("hello", gotResp.get());
     }
 }

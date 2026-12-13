@@ -26,11 +26,17 @@ import java.util.zip.ZipOutputStream;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
 import com.magiii.televipnext.telegram.obfuscate.auto.core.ControllersResolver;
 import com.magiii.televipnext.telegram.obfuscate.auto.core.ChatActivityResolver;
+import com.magiii.televipnext.telegram.obfuscate.auto.core.MessageObjectResolver;
 import com.magiii.televipnext.telegram.obfuscate.auto.tgnet.TgnetConstructorResolver;
+import com.magiii.televipnext.telegram.obfuscate.auto.tgnet.TgnetCoreResolver;
 import com.magiii.televipnext.telegram.obfuscate.auto.ui.ChatCellResolver;
+import com.magiii.televipnext.telegram.obfuscate.struct.ClientObfuscationData;
+import java.util.LinkedHashMap;
 
 public class AutoResolverBugRegressionTest {
 
@@ -121,6 +127,18 @@ public class AutoResolverBugRegressionTest {
         final List<Runnable> delayedCode = new ArrayList<>();
 
         DexScanner buildAndOpen(List<MethodSpec> concreteMethods, List<short[]> resolvedInsns) throws Exception {
+            byte[] dex = buildDex(concreteMethods, resolvedInsns);
+            File tmp = File.createTempFile("televip_regression_", ".zip");
+            tmp.deleteOnExit();
+            try (ZipOutputStream zos = new ZipOutputStream(new FileOutputStream(tmp))) {
+                zos.putNextEntry(new ZipEntry("classes.dex"));
+                zos.write(dex);
+                zos.closeEntry();
+            }
+            return new DexScanner(tmp.getAbsolutePath());
+        }
+
+        byte[] buildDex(List<MethodSpec> concreteMethods, List<short[]> resolvedInsns) throws Exception {
             Set<String> allStrings = new LinkedHashSet<>(extraStrings);
             Set<String> allTypes = new LinkedHashSet<>(extraTypes);
             List<ProtoSpec> allProtos = new ArrayList<>();
@@ -401,15 +419,7 @@ public class AutoResolverBugRegressionTest {
             Adler32 adler = new Adler32();
             adler.update(dex, 12, totalSize - 12);
             out.putInt(8, (int) adler.getValue());
-
-            File tmp = File.createTempFile("televip_regression_", ".zip");
-            tmp.deleteOnExit();
-            try (ZipOutputStream zos = new ZipOutputStream(new FileOutputStream(tmp))) {
-                zos.putNextEntry(new ZipEntry("classes.dex"));
-                zos.write(dex);
-                zos.closeEntry();
-            }
-            return new DexScanner(tmp.getAbsolutePath());
+            return dex;
         }
 
         private static String protoKey(ProtoSpec p) {
@@ -770,5 +780,129 @@ public class AutoResolverBugRegressionTest {
 
         assertEquals("Ca", ctx.methodMap.get("ChatActivity#openSearchWithUser"));
         assertEquals("Aa", ctx.methodMap.get("ChatActivity#openSearchWithChat"));
+    }
+
+    @Test
+    public void dexScannerSkipsCorruptAndTruncatedDexEntries() throws Exception {
+        TinyDexFixture validFix = new TinyDexFixture();
+        ClassSpec sample = validFix.addClass("Lorg/valid/Sample;", "Ljava/lang/Object;", 0x0001);
+        sample.fields.add(new FieldSpec("Lorg/valid/Sample;", "ok", "I", 0x0001));
+        byte[] validDex = validFix.buildDex(new ArrayList<>(), new ArrayList<>());
+
+        // Truncated header + forged oversized string table
+        byte[] truncatedDex = new byte[40];
+        byte[] forgedTableDex = new byte[120];
+        System.arraycopy("dex\n035\0".getBytes(StandardCharsets.US_ASCII), 0, forgedTableDex, 0, 8);
+        ByteBuffer.wrap(forgedTableDex).order(ByteOrder.LITTLE_ENDIAN)
+                .putInt(40, 0x12345678)
+                .putInt(56, 0x7FFFFFFF) // stringIdsSize overflow
+                .putInt(60, 112);
+
+        File apk = File.createTempFile("corrupt_dex_test", ".apk");
+        apk.deleteOnExit();
+        try (ZipOutputStream zos = new ZipOutputStream(new FileOutputStream(apk))) {
+            zos.putNextEntry(new ZipEntry("classes.dex"));
+            zos.write(truncatedDex);
+            zos.closeEntry();
+
+            zos.putNextEntry(new ZipEntry("classes2.dex"));
+            zos.write(forgedTableDex);
+            zos.closeEntry();
+
+            zos.putNextEntry(new ZipEntry("classes3.dex"));
+            zos.write(validDex);
+            zos.closeEntry();
+        }
+
+        DexScanner scanner = new DexScanner(apk.getAbsolutePath());
+        assertTrue("Valid classes3.dex should still be indexed after skipping corrupt DEX entries",
+                MappingContext.hasClass(scanner, "Lorg/valid/Sample;"));
+    }
+
+    @Test
+    public void serializeMapsToJsonRoundTripsWithClientObfuscationDataAndDetectsEmpty() {
+        ClientObfuscationData empty = ClientObfuscationData.parse("{}");
+        assertNotNull(empty);
+        assertTrue(empty.isEmpty());
+
+        Map<String, String> classMap = new LinkedHashMap<>();
+        classMap.put(ClassNames.MESSAGE_OBJECT, "a.b");
+        Map<String, String> fieldMap = new LinkedHashMap<>();
+        fieldMap.put("TLRPC$Message#dialog_id", "x1");
+        Map<String, String> methodMap = new LinkedHashMap<>();
+        methodMap.put("MessageObject#getDialogId", "m1");
+        methodMap.put("MessageObject#getDialogIdStatic", "m2");
+        Map<String, String> tlDiscMap = new LinkedHashMap<>();
+        tlDiscMap.put(ClassNames.TL_MESSAGES_SEND_MESSAGE, "f:123");
+
+        String json = AutoMappingResolver.serializeMapsToJson(
+                classMap, fieldMap, methodMap, tlDiscMap, new LinkedHashSet<>());
+        ClientObfuscationData parsed = ClientObfuscationData.parse(json);
+        assertNotNull(parsed);
+        assertFalse(parsed.isEmpty());
+        assertEquals("a.b", parsed.resolveClass(ClassNames.MESSAGE_OBJECT));
+        assertEquals("x1", parsed.resolveField("TLRPC$Message", "dialog_id"));
+        assertEquals("m1", parsed.resolveMethod("MessageObject", "getDialogId"));
+        assertEquals("m2", parsed.resolveMethod("MessageObject", "getDialogIdStatic"));
+    }
+
+    @Test
+    public void messageObjectAndTgnetCoreKeepInstanceAndStaticGetDialogIdDistinct() throws Exception {
+        TinyDexFixture fix = new TinyDexFixture();
+        String tlObjDesc = "Ltl0;";
+        String msgDesc = "Lmsg0;";
+        String moDesc = "Lmo0;";
+        String nbbDesc = "Lnbb0;";
+
+        fix.addClass(tlObjDesc, "Ljava/lang/Object;", 0x0001);
+        fix.addClass(nbbDesc, "Ljava/lang/Object;", 0x0001);
+
+        ClassSpec msgCls = fix.addClass(msgDesc, tlObjDesc, 0x0001);
+        msgCls.fields.add(new FieldSpec(msgDesc, "d", "J", 0x0001));
+        for (int i = 0; i < 52; i++) {
+            msgCls.fields.add(new FieldSpec(msgDesc, "f" + i, "I", 0x0001));
+        }
+        MethodSpec deser = new MethodSpec(msgDesc, "c", new ProtoSpec(msgDesc, nbbDesc, "I", "Z"), 0x0009, null, 4, 3);
+        msgCls.methods.add(deser);
+
+        ClassSpec moCls = fix.addClass(moDesc, "Ljava/lang/Object;", 0x0001);
+        moCls.fields.add(new FieldSpec(moDesc, "own", msgDesc, 0x0001));
+        MethodSpec instGetDialogId = new MethodSpec(moDesc, "a", new ProtoSpec("J"), 0x0001, null, 2, 1);
+        MethodSpec staticGetDialogId = new MethodSpec(moDesc, "b", new ProtoSpec("J", msgDesc), 0x0009, null, 4, 1);
+        moCls.methods.add(instGetDialogId);
+        moCls.methods.add(staticGetDialogId);
+
+        List<MethodSpec> mList = new ArrayList<>();
+        List<short[]> cList = new ArrayList<>();
+        fix.delayedCode.add(() -> {
+            int fDialogId = fix.fieldIdx.get(msgDesc + "#d:J");
+            mList.add(deser);
+            cList.add(new short[]{0x0012, 0x0011});
+            mList.add(instGetDialogId);
+            cList.add(new short[]{0x0012, 0x0011});
+            // Static b(Lmsg0;)J writes msg.d and returns 0L
+            mList.add(staticGetDialogId);
+            cList.add(new short[]{
+                    0x0012,
+                    0x205c, (short) fDialogId, // iput-wide v0, v2, fDialogId
+                    0x0016, 0x0000,            // const-wide/16 v0, 0
+                    0x0010                     // return-wide v0
+            });
+        });
+
+        DexScanner scanner = fix.buildAndOpen(mList, cList);
+        MappingContext ctx = new MappingContext(new HashMap<>(), new HashMap<>(), new HashMap<>(), new HashMap<>());
+        ctx.addClass(ClassNames.TL_OBJECT, tlObjDesc);
+
+        MessageObjectResolver.resolveMessageObject(ctx, scanner, moDesc);
+        assertEquals("a", ctx.methodMap.get("MessageObject#getDialogId"));
+
+        // Must resolve TLRPC$Message#dialog_id and MessageObject#getDialogIdStatic WITHOUT overwriting MessageObject#getDialogId
+        TgnetCoreResolver.resolveObfuscatedTgnetBase(ctx, scanner, moDesc, null);
+        MessageObjectResolver.resolveTgnetDependentMembers(ctx, scanner, moDesc);
+
+        assertEquals("a", ctx.methodMap.get("MessageObject#getDialogId"));
+        assertEquals("b", ctx.methodMap.get("MessageObject#getDialogIdStatic"));
+        assertEquals("d", ctx.fieldMap.get("TLRPC$Message#dialog_id"));
     }
 }
