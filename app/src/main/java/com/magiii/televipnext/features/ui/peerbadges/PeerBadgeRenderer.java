@@ -18,12 +18,16 @@ import com.magiii.televipnext.core.utils.HostApplicationContext;
 import com.magiii.televipnext.features.ui.peerbadges.PeerBadgeKind.Glyph;
 import com.magiii.televipnext.features.ui.peerbadges.PeerBadgeResolver.ResolvedBadge;
 import com.magiii.televipnext.core.i18n.Translator;
-import com.magiii.televipnext.telegram.virtuals.actionbar.SimpleTextView;
+import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
 import com.magiii.televipnext.telegram.virtuals.actionbar.Theme;
+import com.magiii.televipnext.xposed.ReflectHelper;
 
 import java.lang.ref.WeakReference;
+import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.ConcurrentHashMap;
 
 import com.magiii.televipnext.core.utils.AndroidHelpers;
 /**
@@ -467,11 +471,15 @@ public final class PeerBadgeRenderer {
         private final float[] topBoundsTmp = new float[4];
         private final float[] anchorBoundsTmp = new float[4];
 
+        private static final Object MISSING_GET_TEXT_METHOD = new Object();
+        private static final ConcurrentHashMap<Class<?>, Object> SIMPLE_TV_GET_TEXT_CACHE =
+                new ConcurrentHashMap<>();
+
         private WeakReference<ViewGroup> parentRef;
         private WeakReference<View> nameRef;
         private WeakReference<View> onlineRef;
-        private SimpleTextView onlineTextWrapper;
         private boolean preDrawRegistered = false;
+        private int cachedStatusBarFallbackPx = -1;
 
         private List<ResolvedBadge> pills = Collections.emptyList();
         private String[] labels = new String[0];
@@ -503,10 +511,6 @@ public final class PeerBadgeRenderer {
             ViewGroup prevParent = parentRef != null ? parentRef.get() : null;
             if (prevParent != parent && preDrawRegistered) {
                 unregisterPreDraw(prevParent);
-            }
-            View prevOnline = onlineRef != null ? onlineRef.get() : null;
-            if (prevOnline != onlineView) {
-                onlineTextWrapper = onlineView != null ? new SimpleTextView(onlineView) : null;
             }
             parentRef = parent != null ? new WeakReference<>(parent) : null;
             nameRef = nameView != null ? new WeakReference<>(nameView) : null;
@@ -666,15 +670,35 @@ public final class PeerBadgeRenderer {
             if (getScaleY() != scale) setScaleY(scale);
         }
 
+        private static Method resolveSimpleTvGetTextMethod(Class<?> cls) {
+            Object hit = SIMPLE_TV_GET_TEXT_CACHE.get(cls);
+            if (hit != null) {
+                return hit == MISSING_GET_TEXT_METHOD ? null : (Method) hit;
+            }
+            String mapped = Obfuscate.getMethodName("SimpleTextView", "getText");
+            Method m = ReflectHelper.findMethodInHierarchy(cls, mapped);
+            if (m == null && !"getText".equals(mapped)) {
+                m = ReflectHelper.findMethodInHierarchy(cls, "getText");
+            }
+            if (m != null && Modifier.isStatic(m.getModifiers())) {
+                m = null;
+            }
+            if (m != null) {
+                m.setAccessible(true);
+            }
+            SIMPLE_TV_GET_TEXT_CACHE.putIfAbsent(cls, m != null ? m : MISSING_GET_TEXT_METHOD);
+            return m;
+        }
+
         private boolean isUsableOnlineAnchor(View onlineView) {
             if (onlineView == null || onlineView.getVisibility() != VISIBLE || onlineView.getHeight() <= 0) {
                 return false;
             }
-            SimpleTextView wrapper = onlineTextWrapper;
-            if (wrapper == null) return true;
             try {
-                CharSequence txt = wrapper.getText();
-                return !TextUtils.isEmpty(txt);
+                Method m = resolveSimpleTvGetTextMethod(onlineView.getClass());
+                if (m == null) return true;
+                Object txt = m.invoke(onlineView);
+                return txt instanceof CharSequence && !TextUtils.isEmpty((CharSequence) txt);
             } catch (Throwable ignored) {
                 return true;
             }
@@ -688,9 +712,12 @@ public final class PeerBadgeRenderer {
                     sb = wi.getSystemWindowInsetTop();
                 }
                 if (sb <= 0f) {
-                    Resources res = parent.getResources();
-                    int resId = res != null ? res.getIdentifier("status_bar_height", "dimen", "android") : 0;
-                    if (resId > 0) sb = res.getDimensionPixelSize(resId);
+                    if (cachedStatusBarFallbackPx < 0) {
+                        Resources res = parent.getResources();
+                        int resId = res != null ? res.getIdentifier("status_bar_height", "dimen", "android") : 0;
+                        cachedStatusBarFallbackPx = resId > 0 ? res.getDimensionPixelSize(resId) : 0;
+                    }
+                    sb = cachedStatusBarFallbackPx;
                 }
                 parent.getLocationOnScreen(locTmp);
                 return Math.max(0f, sb - locTmp[1]);

@@ -202,4 +202,30 @@ public class ShowProfileIdDcTest {
         assertEquals(5, ShowProfileIdDc.resolveInsertPosition(false, 2, 4, 6, 7));
         assertEquals(7, ShowProfileIdDc.resolveInsertPosition(false, -1, -1, 6, 7));
     }
+
+    static class FakeR8Chat {
+        boolean broadcast;
+        boolean megagroup;
+        boolean gigagroup;
+        boolean monoforum;
+        long access_hash;
+    }
+
+    @Test
+    public void isBasicLegacyChatDetectsObfuscatedBasicGroupsAndExcludesChannels() {
+        FakeR8Chat basic = new FakeR8Chat();
+        assertTrue(ShowProfileIdDc.isBasicLegacyChat(basic));
+
+        FakeR8Chat supergroup = new FakeR8Chat();
+        supergroup.megagroup = true;
+        assertFalse(ShowProfileIdDc.isBasicLegacyChat(supergroup));
+
+        FakeR8Chat channel = new FakeR8Chat();
+        channel.broadcast = true;
+        assertFalse(ShowProfileIdDc.isBasicLegacyChat(channel));
+
+        FakeR8Chat withHash = new FakeR8Chat();
+        withHash.access_hash = 987654L;
+        assertFalse(ShowProfileIdDc.isBasicLegacyChat(withHash));
+    }
 }

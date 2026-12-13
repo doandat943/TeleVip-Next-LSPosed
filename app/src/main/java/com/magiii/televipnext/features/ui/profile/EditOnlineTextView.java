@@ -12,6 +12,7 @@ import com.magiii.televipnext.xposed.HMethod;
 import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.i18n.Translator;
 import com.magiii.televipnext.core.logging.Logger;
+import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.telegram.obfuscate.ArgsResolver;
 import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
 import com.magiii.televipnext.telegram.virtuals.actionbar.SimpleTextView;
@@ -232,10 +233,23 @@ public class EditOnlineTextView {
 
     private static String resolveOwnOfflineStatusText(Object profileObj, UserConfig userConfig, long uid) {
         long nowSec = System.currentTimeMillis() / 1000L;
-        int currentAccount = UserConfig.getSelectedAccount();
+        MessagesController mc = resolveMessagesController(profileObj);
+        int currentAccount = profileObj != null
+                ? MappedReflect.getInt(profileObj, "BaseFragment", "currentAccount", -1)
+                : -1;
+        if (currentAccount < 0 && mc != null && mc.getMessagesControllerObject() != null) {
+            currentAccount = MappedReflect.getInt(
+                    mc.getMessagesControllerObject(), "BaseController", "currentAccount", -1);
+        }
+        if (currentAccount < 0 && userConfig != null && userConfig.get_UserConfig() != null) {
+            currentAccount = MappedReflect.getInt(
+                    userConfig.get_UserConfig(), "BaseController", "currentAccount", -1);
+        }
+        if (currentAccount < 0) {
+            currentAccount = UserConfig.getSelectedAccount();
+        }
 
         Object mcUser = null;
-        MessagesController mc = resolveMessagesController(profileObj);
         if (mc != null) {
             try {
                 mcUser = mc.getUser(uid);

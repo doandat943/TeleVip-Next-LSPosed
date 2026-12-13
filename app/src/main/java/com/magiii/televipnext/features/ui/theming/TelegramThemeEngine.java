@@ -288,6 +288,7 @@ public final class TelegramThemeEngine {
     private static final Object PRISTINE_LOCK = new Object();
     private static SparseIntArray pristineColorsTarget;
     private static SparseIntArray pristineOriginalValues;
+    private static SparseIntArray pristineAppliedValues;
     private static Set<Integer> pristineInsertedKeys;
 
     private TelegramThemeEngine() {}
@@ -450,16 +451,7 @@ public final class TelegramThemeEngine {
                 || "windowBackgroundGray".equals(keyName)
                 || "windowBackgroundUnchecked".equals(keyName)
                 || "chat_emojiSearchBackground".equals(keyName)
-                || "chats_actionBackground".equals(keyName)
-                || "profile_actionBackground".equals(keyName)
-                || "windowBackgroundWhiteGrayLine".equals(keyName)
-                || "featuredStickers_addButtonPressed".equals(keyName)) {
-            // In combined mode (applyThemeToTelegram + accents), let accent keys keep their accent color!
-            if (preserveAccents && ("chats_actionBackground".equals(keyName)
-                    || "profile_actionBackground".equals(keyName)
-                    || "featuredStickers_addButtonPressed".equals(keyName))) {
-                return null;
-            }
+                || "windowBackgroundWhiteGrayLine".equals(keyName)) {
             return preserveAlpha(COLOR_PURE_BLACK, alpha);
         }
         if (ELEVATED_SURFACE_KEYS.contains(keyName)
@@ -467,11 +459,7 @@ public final class TelegramThemeEngine {
                 || "chats_pinnedOverlay".equals(keyName)
                 || "actionBarActionModeDefault".equals(keyName)
                 || "actionBarActionModeDefaultTop".equals(keyName)
-                || "chat_topPanelBackground".equals(keyName)
-                || "chat_replyPanelLine".equals(keyName)) {
-            if (preserveAccents && "chat_replyPanelLine".equals(keyName)) {
-                return null;
-            }
+                || "chat_topPanelBackground".equals(keyName)) {
             return preserveAlpha(COLOR_AMOLED_ELEVATED, alpha);
         }
         if (DIVIDER_KEYS.contains(keyName)) {
@@ -796,11 +784,11 @@ public final class TelegramThemeEngine {
                 Object tableArg = param.args[0];
                 if (!(tableArg instanceof SparseIntArray)) return;
                 SparseIntArray cur = cachedCurrentColorsRef;
-                if (cur == null || tableArg != cur) {
-                    SparseIntArray live = resolveCurrentColorsArray(themeCls);
-                    cachedCurrentColorsRef = live;
-                    if (live == null || tableArg != live) return;
+                if (cur == null) {
+                    cur = resolveCurrentColorsArray(themeCls);
+                    cachedCurrentColorsRef = cur;
                 }
+                if (cur == null || tableArg != cur) return;
                 int keyId = (Integer) param.args[1];
                 int idx = map.indexOfKey(keyId);
                 if (idx < 0) return;
@@ -988,7 +976,11 @@ public final class TelegramThemeEngine {
             }
 
             Map<Integer, String> idToName = getOrBuildKeyMap(themeCls);
-            if (idToName.isEmpty() || curColors == null) return;
+            if (idToName.isEmpty() || curColors == null) {
+                activeOverrideMap = null;
+                activeOverrideIsDark = isDark;
+                return;
+            }
 
             ColorTokens tokens = st.applyThemeToTelegram ? PaletteEngine.resolve(!isDark) : null;
             boolean amoledActive = st.amoledBlackTelegram && isDark;
@@ -996,6 +988,7 @@ public final class TelegramThemeEngine {
             SurfacePalette sp = themeActive ? computeSurfacePalette(tokens, isDark, amoledActive) : null;
             SparseIntArray newMap = new SparseIntArray(idToName.size());
             SparseIntArray backupVals = new SparseIntArray(idToName.size());
+            SparseIntArray appliedVals = new SparseIntArray(idToName.size());
             Set<Integer> inserted = new HashSet<>();
 
             for (Map.Entry<Integer, String> entry : idToName.entrySet()) {
@@ -1023,6 +1016,7 @@ public final class TelegramThemeEngine {
                     } else {
                         inserted.add(keyId);
                     }
+                    appliedVals.put(keyId, target);
                     curColors.put(keyId, target);
                     newMap.put(keyId, target);
                 }
@@ -1030,6 +1024,7 @@ public final class TelegramThemeEngine {
             synchronized (PRISTINE_LOCK) {
                 pristineColorsTarget = curColors;
                 pristineOriginalValues = backupVals;
+                pristineAppliedValues = appliedVals;
                 pristineInsertedKeys = inserted;
             }
             activeOverrideIsDark = isDark;
@@ -1045,21 +1040,32 @@ public final class TelegramThemeEngine {
             if (pristineColorsTarget != curColors) {
                 pristineColorsTarget = null;
                 pristineOriginalValues = null;
+                pristineAppliedValues = null;
                 pristineInsertedKeys = null;
                 return;
             }
             if (pristineOriginalValues != null) {
                 for (int i = 0; i < pristineOriginalValues.size(); i++) {
-                    curColors.put(pristineOriginalValues.keyAt(i), pristineOriginalValues.valueAt(i));
+                    int keyId = pristineOriginalValues.keyAt(i);
+                    int cIdx = curColors.indexOfKey(keyId);
+                    int aIdx = pristineAppliedValues != null ? pristineAppliedValues.indexOfKey(keyId) : -1;
+                    if (aIdx < 0 || (cIdx >= 0 && curColors.valueAt(cIdx) == pristineAppliedValues.valueAt(aIdx))) {
+                        curColors.put(keyId, pristineOriginalValues.valueAt(i));
+                    }
                 }
             }
             if (pristineInsertedKeys != null) {
                 for (Integer keyId : pristineInsertedKeys) {
-                    curColors.delete(keyId);
+                    int cIdx = curColors.indexOfKey(keyId);
+                    int aIdx = pristineAppliedValues != null ? pristineAppliedValues.indexOfKey(keyId) : -1;
+                    if (cIdx >= 0 && (aIdx < 0 || curColors.valueAt(cIdx) == pristineAppliedValues.valueAt(aIdx))) {
+                        curColors.delete(keyId);
+                    }
                 }
             }
             pristineColorsTarget = null;
             pristineOriginalValues = null;
+            pristineAppliedValues = null;
             pristineInsertedKeys = null;
         }
     }

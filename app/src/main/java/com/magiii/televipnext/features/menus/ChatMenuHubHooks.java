@@ -326,10 +326,12 @@ public final class ChatMenuHubHooks {
     private static final class LiveSubItemEntry {
         final Object subItem;
         String lastLabel;
+        int lastIconRes;
 
-        LiveSubItemEntry(Object subItem, String lastLabel) {
+        LiveSubItemEntry(Object subItem, String lastLabel, int lastIconRes) {
             this.subItem = subItem;
             this.lastLabel = lastLabel;
+            this.lastIconRes = lastIconRes;
         }
     }
 
@@ -343,9 +345,12 @@ public final class ChatMenuHubHooks {
     private static final Map<Object, Map<Integer, LiveSubItemEntry>> CHAT_LIVE_SUBITEMS =
             Collections.synchronizedMap(new WeakHashMap<>());
     private static final ConcurrentHashMap<Class<?>, Field> SUBITEM_TEXT_FIELDS = new ConcurrentHashMap<>();
+    private static final ConcurrentHashMap<Class<?>, Field> SUBITEM_ICON_FIELDS = new ConcurrentHashMap<>();
     private static final ConcurrentHashMap<Class<?>, Field> SUBITEM_VIEW_FIELDS = new ConcurrentHashMap<>();
     private static final ConcurrentHashMap<Class<?>, Method> VIEW_SETTEXT_METHODS = new ConcurrentHashMap<>();
     private static final Set<Class<?>> VIEW_SETTEXT_SCANNED = ConcurrentHashMap.newKeySet();
+    private static final ConcurrentHashMap<Class<?>, Method> VIEW_SETICON_METHODS = new ConcurrentHashMap<>();
+    private static final Set<Class<?>> VIEW_SETICON_SCANNED = ConcurrentHashMap.newKeySet();
 
     private ChatMenuHubHooks() {}
 
@@ -399,9 +404,9 @@ public final class ChatMenuHubHooks {
                             String label = action.resolveLabel(ctx);
                             Object sub = headerItem.lazilyAddSubItemWithResult(
                                     action.menuId, iconRes, label);
-                            injectedIds.add(action.menuId);
                             if (sub != null) {
-                                liveEntries.put(action.menuId, new LiveSubItemEntry(sub, label));
+                                injectedIds.add(action.menuId);
+                                liveEntries.put(action.menuId, new LiveSubItemEntry(sub, label, iconRes));
                             }
                         }
 
@@ -411,7 +416,7 @@ public final class ChatMenuHubHooks {
                             Object hubSub = headerItem.lazilyAddSubItemWithResult(
                                     ID_CHAT_MENU_HUB, hubIcon, hubLabel);
                             if (hubSub != null) {
-                                liveEntries.put(ID_CHAT_MENU_HUB, new LiveSubItemEntry(hubSub, hubLabel));
+                                liveEntries.put(ID_CHAT_MENU_HUB, new LiveSubItemEntry(hubSub, hubLabel, hubIcon));
                             }
                         }
 
@@ -479,10 +484,17 @@ public final class ChatMenuHubHooks {
     }
 
     static void syncLiveChatMenu(ChatMenuContext ctx) {
-        if (ctx == null || ctx.chat == null) return;
+        ActionBarMenuItem headerItem = syncLiveChatMenuEntries(ctx);
+        if (headerItem != null) {
+            PopupMenuStyler.syncActionBarMenuPopup(headerItem.getActionBarMenuItem());
+        }
+    }
+
+    private static ActionBarMenuItem syncLiveChatMenuEntries(ChatMenuContext ctx) {
+        if (ctx == null || ctx.chat == null || ctx.chatActivityObj == null) return null;
         try {
             ActionBarMenuItem headerItem = ctx.chat.getHeaderItem();
-            if (headerItem == null || headerItem.getActionBarMenuItem() == null) return;
+            if (headerItem == null || headerItem.getActionBarMenuItem() == null) return null;
 
             MenuHubConfig.RoutingResult routing = resolveRoutingForContext(ctx);
             Set<Integer> desiredDirectMenuIds = new HashSet<>();
@@ -510,15 +522,16 @@ public final class ChatMenuHubHooks {
                 if (existing != null) {
                     if (show) {
                         updateSubItemLabel(existing, action.resolveLabel(ctx));
+                        updateSubItemIcon(existing, resolveActionIcon(action.resolveIconNames(ctx)));
                     }
                     setSubItemVisibility(headerItem, action.menuId, existing.subItem, show);
                 } else if (show && !injectedIds.contains(action.menuId)) {
                     int iconRes = resolveActionIcon(action.resolveIconNames(ctx));
                     String label = action.resolveLabel(ctx);
                     Object added = headerItem.addSubItemWithResult(action.menuId, iconRes, label);
-                    injectedIds.add(action.menuId);
                     if (added != null) {
-                        liveEntries.put(action.menuId, new LiveSubItemEntry(added, label));
+                        injectedIds.add(action.menuId);
+                        liveEntries.put(action.menuId, new LiveSubItemEntry(added, label, iconRes));
                     }
                 }
             }
@@ -531,13 +544,14 @@ public final class ChatMenuHubHooks {
                 Object addedHub = headerItem.addSubItemWithResult(
                         ID_CHAT_MENU_HUB, hubIcon, PopupMenuStyler.HUB_BRAND_TITLE);
                 if (addedHub != null) {
-                    liveEntries.put(ID_CHAT_MENU_HUB, new LiveSubItemEntry(addedHub, PopupMenuStyler.HUB_BRAND_TITLE));
+                    liveEntries.put(ID_CHAT_MENU_HUB, new LiveSubItemEntry(
+                            addedHub, PopupMenuStyler.HUB_BRAND_TITLE, hubIcon));
                 }
             }
-
-            PopupMenuStyler.syncActionBarMenuPopup(headerItem.getActionBarMenuItem());
+            return headerItem;
         } catch (Throwable t) {
             Logger.e(t);
+            return null;
         }
     }
 
@@ -568,17 +582,74 @@ public final class ChatMenuHubHooks {
     }
 
     private static void refreshLiveSubItems(ChatMenuContext ctx) {
-        if (ctx == null || ctx.chatActivityObj == null) return;
-        Map<Integer, LiveSubItemEntry> liveEntries = CHAT_LIVE_SUBITEMS.get(ctx.chatActivityObj);
-        if (liveEntries == null || liveEntries.isEmpty()) return;
-        for (Map.Entry<Integer, LiveSubItemEntry> e : liveEntries.entrySet()) {
-            int menuId = e.getKey();
-            if (menuId == ID_CHAT_MENU_HUB) continue;
-            ChatMenuAction action = ACTION_BY_MENU_ID.get(menuId);
-            if (action != null) {
-                updateSubItemLabel(e.getValue(), action.resolveLabel(ctx));
+        syncLiveChatMenuEntries(ctx);
+    }
+
+    private static void updateSubItemIcon(LiveSubItemEntry entry, int newIconRes) {
+        if (entry == null || entry.subItem == null || newIconRes == 0 || newIconRes == entry.lastIconRes) {
+            return;
+        }
+        try {
+            Object sub = entry.subItem;
+            if (sub instanceof View) {
+                applyIconToSubItemView((View) sub, newIconRes);
+            } else {
+                Field iconField = findSubItemIconField(sub.getClass(), sub, entry.lastIconRes);
+                if (iconField != null) {
+                    iconField.setInt(sub, newIconRes);
+                }
+                View materialized = getMaterializedSubItemView(sub);
+                if (materialized != null) {
+                    applyIconToSubItemView(materialized, newIconRes);
+                }
+            }
+            entry.lastIconRes = newIconRes;
+        } catch (Throwable ignored) {}
+    }
+
+    private static void applyIconToSubItemView(View view, int iconRes) {
+        if (view == null || iconRes == 0) return;
+        Class<?> cls = view.getClass();
+        Method setIconM = VIEW_SETICON_METHODS.get(cls);
+        if (setIconM == null && VIEW_SETICON_SCANNED.add(cls)) {
+            Method found = ReflectHelper.findMethodInHierarchy(cls, "setIcon", int.class);
+            if (found != null) {
+                found.setAccessible(true);
+                VIEW_SETICON_METHODS.put(cls, found);
+                setIconM = found;
             }
         }
+        if (setIconM != null) {
+            try {
+                setIconM.invoke(view, iconRes);
+            } catch (Throwable ignored) {}
+        }
+    }
+
+    private static Field findSubItemIconField(Class<?> cls, Object instance, int previousIconRes) {
+        Field cached = SUBITEM_ICON_FIELDS.get(cls);
+        if (cached != null) return cached;
+        Field exact = ReflectHelper.findFieldIfExists(cls, "icon");
+        if (exact != null && !Modifier.isStatic(exact.getModifiers()) && exact.getType() == int.class) {
+            exact.setAccessible(true);
+            SUBITEM_ICON_FIELDS.put(cls, exact);
+            return exact;
+        }
+        if (previousIconRes != 0) {
+            for (Class<?> c = cls; c != null && c != Object.class; c = c.getSuperclass()) {
+                for (Field f : c.getDeclaredFields()) {
+                    if (Modifier.isStatic(f.getModifiers()) || f.getType() != int.class) continue;
+                    f.setAccessible(true);
+                    try {
+                        if (f.getInt(instance) == previousIconRes) {
+                            SUBITEM_ICON_FIELDS.put(cls, f);
+                            return f;
+                        }
+                    } catch (Throwable ignored) {}
+                }
+            }
+        }
+        return null;
     }
 
     private static void updateSubItemLabel(LiveSubItemEntry entry, String newLabel) {

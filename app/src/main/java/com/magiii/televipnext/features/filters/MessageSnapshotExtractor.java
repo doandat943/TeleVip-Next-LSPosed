@@ -9,6 +9,7 @@ import com.magiii.televipnext.core.utils.Utils;
 import com.magiii.televipnext.telegram.virtuals.messenger.LocalDialogCatalog;
 import com.magiii.televipnext.telegram.virtuals.messenger.MessageObject;
 import com.magiii.televipnext.telegram.virtuals.messenger.MessagesController;
+import com.magiii.televipnext.telegram.virtuals.messenger.UserConfig;
 import com.magiii.televipnext.telegram.virtuals.tgnet.TLRPC;
 import com.magiii.televipnext.xposed.ReflectHelper;
 
@@ -139,9 +140,15 @@ public final class MessageSnapshotExtractor {
      * Checks whether {@code peerId} is present in Telegram's native {@code MessagesController.blockePeers}.
      */
     public static boolean isPeerBlockedInTelegram(long peerId) {
+        return isPeerBlockedInTelegram(UserConfig.getSelectedAccount(), peerId);
+    }
+
+    public static boolean isPeerBlockedInTelegram(int account, long peerId) {
         if (peerId == 0L) return false;
         try {
-            MessagesController mcWrap = MessagesController.getMessagesController();
+            MessagesController mcWrap = account >= 0
+                    ? MessagesController.getInstance(account)
+                    : MessagesController.getMessagesController();
             Object mc = mcWrap != null ? mcWrap.getMessagesControllerObject() : null;
             if (mc == null) return false;
             Field f = resolveBlockePeersField(mc.getClass());

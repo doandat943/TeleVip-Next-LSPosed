@@ -135,6 +135,9 @@ public class AlwaysShowDownloads {
                     if (isEnabled()) {
                         try {
                             downloadsVisibleField.setBoolean(param.thisObject, true);
+                            if (downloadProgressIconField != null) {
+                                ensureIdleIcon(downloadProgressIconField.get(param.thisObject), true);
+                            }
                         } catch (Throwable ignored) {
                         }
                     }
@@ -203,17 +206,17 @@ public class AlwaysShowDownloads {
                         ensureIdleIcon(param.thisObject, true);
                     }
                 });
-            }
-
-            Method onDrawMethod = ReflectHelper.findMethodExactIfExists(dpiCls, "onDraw", Canvas.class);
-            if (onDrawMethod != null) {
-                onDrawMethod.setAccessible(true);
-                HMethod.hookMethod(onDrawMethod, new BaseMethodHook() {
-                    @Override
-                    protected void beforeMethod(MethodHookParam param) {
-                        ensureIdleIcon(param.thisObject, false);
-                    }
-                });
+            } else {
+                Method onDrawMethod = ReflectHelper.findMethodExactIfExists(dpiCls, "onDraw", Canvas.class);
+                if (onDrawMethod != null) {
+                    onDrawMethod.setAccessible(true);
+                    HMethod.hookMethod(onDrawMethod, new BaseMethodHook() {
+                        @Override
+                        protected void beforeMethod(MethodHookParam param) {
+                            ensureIdleIcon(param.thisObject, false);
+                        }
+                    });
+                }
             }
         } catch (Throwable t) {
             Logger.e(t);

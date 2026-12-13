@@ -27,6 +27,7 @@ import com.magiii.televipnext.telegram.obfuscate.ArgsResolver;
 import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
 import com.magiii.televipnext.core.utils.Utils;
 import com.magiii.televipnext.telegram.virtuals.messenger.MessagesController;
+import com.magiii.televipnext.telegram.virtuals.messenger.UserConfig;
 import com.magiii.televipnext.telegram.virtuals.ui.ProfileActivity;
 import com.magiii.televipnext.xposed.ReflectHelper;
 
@@ -35,6 +36,7 @@ import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.WeakHashMap;
@@ -64,7 +66,11 @@ public final class PeerBadges {
     static final int BIND_UPDATE = 1;
     static final int BIND_REMOVE = -1;
 
+    private static final long AVATAR_BADGE_CACHE_TTL_MS = 1500L;
+    private static final int MAX_AVATAR_BADGE_CACHE = 128;
+
     private static volatile boolean initialized = false;
+    private static volatile int badgeCacheGen = 1;
     private static final ThreadLocal<Integer> STORY_DRAW_DEPTH = new ThreadLocal<>();
     private static final ThreadLocal<Integer> SET_USER_OR_CHAT_DEPTH = new ThreadLocal<>();
     private static final ThreadLocal<Boolean> IN_PROFILE_APPLY = new ThreadLocal<>();
@@ -75,17 +81,42 @@ public final class PeerBadges {
     /** Weakly tracks recently badged avatar views for instant invalidation on Settings toggles. */
     private static final Map<View, Boolean> LIVE_AVATAR_VIEWS =
             Collections.synchronizedMap(new WeakHashMap<>());
+    /** Main-thread fast-path generation tracker avoiding repeat LIVE_AVATAR_VIEWS lock acquisition per draw. */
+    private static final WeakHashMap<View, Integer> RECENT_AVATAR_VIEW_GEN = new WeakHashMap<>();
     private static final Map<Object, ProfileStripHost> LIVE_PROFILES =
             Collections.synchronizedMap(new WeakHashMap<>());
     /** Tracks ProfileActivity header root containers so R8-flattened header avatars are excluded cleanly. */
     private static final Map<ViewGroup, Boolean> PROFILE_HEADER_CONTAINERS =
             Collections.synchronizedMap(new WeakHashMap<>());
 
+    private static final class CachedAvatarBadge {
+        final ResolvedBadge badge;
+        final int configGen;
+        final long expiresAtMs;
+
+        CachedAvatarBadge(ResolvedBadge badge, int configGen, long expiresAtMs) {
+            this.badge = badge;
+            this.configGen = configGen;
+            this.expiresAtMs = expiresAtMs;
+        }
+    }
+
+    /** UI-thread bounded cache mapping account:dialogId:groupChatId -> resolved badge (including null). */
+    private static final Map<String, CachedAvatarBadge> AVATAR_BADGE_CACHE =
+            new LinkedHashMap<String, CachedAvatarBadge>(64, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(Map.Entry<String, CachedAvatarBadge> eldest) {
+                    return size() > MAX_AVATAR_BADGE_CACHE;
+                }
+            };
+
     private static volatile Class<?> cachedAvatarDrawableClass;
 
     private static final class ProfileStripHost {
         WeakReference<PeerBadgeStripView> stripRef;
-        int lastExtraPx;
+        int lastAppliedExtraPx = -1;
+        int cachedHeaderExtraPx = -1;
+        int cachedHeaderGen = -1;
     }
 
     private PeerBadges() {}
@@ -105,8 +136,12 @@ public final class PeerBadges {
     }
 
     public static void refreshLiveViews() {
+        badgeCacheGen++;
+        PeerBadgeSnapshotExtractor.clearParticipantRoleCache();
         try {
             MainThread.post(() -> {
+                AVATAR_BADGE_CACHE.clear();
+                RECENT_AVATAR_VIEW_GEN.clear();
                 List<Object> profiles;
                 synchronized (LIVE_PROFILES) {
                     profiles = new ArrayList<>(LIVE_PROFILES.keySet());
@@ -324,6 +359,9 @@ public final class PeerBadges {
                 if (param.hasThrowable() || Boolean.FALSE.equals(param.getResult())) return;
                 // Skip off-UI-thread draws (BackgroundThreadDrawHolder != null)
                 if (param.args != null && param.args.length >= 2 && param.args[1] != null) return;
+                Config cfg = PeerBadgesConfig.getCached();
+                if (!cfg.hasAnyActiveWork() || !cfg.isSurfaceEnabled(PeerBadgesConfig.SURFACE_AVATAR)) return;
+
                 Integer storyDepth = STORY_DRAW_DEPTH.get();
                 if (storyDepth != null && storyDepth > 0) return;
 
@@ -333,9 +371,6 @@ public final class PeerBadges {
                 if (dialogIdObj == null) return;
                 long dialogId = dialogIdObj;
                 if (dialogId == 0L) return;
-
-                Config cfg = PeerBadgesConfig.getCached();
-                if (!cfg.hasAnyActiveWork() || !cfg.isSurfaceEnabled(PeerBadgesConfig.SURFACE_AVATAR)) return;
 
                 Canvas canvas = (param.args != null && param.args.length >= 1 && param.args[0] instanceof Canvas)
                         ? (Canvas) param.args[0] : null;
@@ -374,26 +409,54 @@ public final class PeerBadges {
     }
 
     private static ResolvedBadge resolveAvatarBadgeForHost(long dialogId, View parentView, Config cfg) {
-        MessagesController mc = MessagesController.getMessagesController();
+        PeerBadgeSnapshotExtractor.ActiveGroupContext grp =
+                PeerBadgeSnapshotExtractor.resolveActiveGroupContext(parentView);
+        long groupChatId = grp != null ? grp.chatId : 0L;
+        if (groupChatId > 0L && (dialogId <= 0L || !cfg.isBadgeEnabled(PeerBadgeKind.GROUP_MEMBER_ROLE))) {
+            return null;
+        }
+        int account = (grp != null && grp.account >= 0) ? grp.account : UserConfig.getSelectedAccount();
+        boolean onMain = MainThread.isMainThread();
+        int gen = badgeCacheGen;
+        String cacheKey = onMain ? (account + ":" + dialogId + ":" + groupChatId) : null;
+        long now = onMain ? System.currentTimeMillis() : 0L;
+        if (onMain) {
+            CachedAvatarBadge hit = AVATAR_BADGE_CACHE.get(cacheKey);
+            if (hit != null && hit.configGen == gen && now < hit.expiresAtMs) {
+                return hit.badge;
+            }
+        }
+        MessagesController mc = MessagesController.getInstance(account);
         if (mc == null) return null;
-        long groupChatId = PeerBadgeSnapshotExtractor.resolveActiveGroupChatId(parentView);
+        ResolvedBadge resolved;
         if (groupChatId > 0L) {
             // In group chat history, render strictly the sender's role inside this group.
-            if (dialogId <= 0L || !cfg.isBadgeEnabled(PeerBadgeKind.GROUP_MEMBER_ROLE)) {
-                return null;
-            }
             int role = PeerBadgeSnapshotExtractor.lookupGroupMemberRole(mc, groupChatId, dialogId);
-            return PeerBadgeResolver.resolveGroupMemberRoleBadge(cfg, role);
+            resolved = PeerBadgeResolver.resolveGroupMemberRoleBadge(cfg, role);
+        } else {
+            PeerSnapshot snap = PeerBadgeSnapshotExtractor.extractSnapshotByDialogId(mc, dialogId, cfg, false);
+            resolved = PeerBadgeResolver.resolveAvatarBadge(cfg, snap, AvatarContext.STANDARD);
         }
-        PeerSnapshot snap = PeerBadgeSnapshotExtractor.extractSnapshotByDialogId(mc, dialogId, cfg, false);
-        return PeerBadgeResolver.resolveAvatarBadge(cfg, snap, AvatarContext.STANDARD);
+        if (onMain) {
+            AVATAR_BADGE_CACHE.put(cacheKey, new CachedAvatarBadge(resolved, gen, now + AVATAR_BADGE_CACHE_TTL_MS));
+        }
+        return resolved;
     }
 
     private static void drawAvatarCornerBadge(
             Canvas canvas, View parentView, ResolvedBadge badge,
             float x, float y, float w, float density, float alpha) {
         if (parentView != null) {
-            LIVE_AVATAR_VIEWS.put(parentView, Boolean.TRUE);
+            int curGen = badgeCacheGen;
+            if (!MainThread.isMainThread()) {
+                LIVE_AVATAR_VIEWS.put(parentView, Boolean.TRUE);
+            } else {
+                Integer trackedGen = RECENT_AVATAR_VIEW_GEN.get(parentView);
+                if (trackedGen == null || trackedGen.intValue() != curGen) {
+                    RECENT_AVATAR_VIEW_GEN.put(parentView, curGen);
+                    LIVE_AVATAR_VIEWS.put(parentView, Boolean.TRUE);
+                }
+            }
         }
         float boundsW = (parentView != null && parentView.getWidth() > 0)
                 ? parentView.getWidth() : canvas.getWidth();
@@ -539,13 +602,26 @@ public final class PeerBadges {
                     if (!cfg.hasAnyActiveWork() || !cfg.isSurfaceEnabled(PeerBadgesConfig.SURFACE_PROFILE)) {
                         return;
                     }
-                    List<ResolvedBadge> pills = resolveProfilePillsForProfile(param.thisObject, cfg);
-                    if (pills.isEmpty()) return;
-
-                    float density = resolveProfileDensity(param.thisObject);
-                    float availW = resolveProfileWidthPx(param.thisObject, density);
-                    int rows = PeerBadgeRenderer.measureProfileStripRowCount(pills, availW, density);
-                    int extraPx = Math.round(PeerBadgeRenderer.computeProfileStripExtraHeightDp(rows) * density);
+                    ProfileStripHost host = getOrCreateProfileHost(param.thisObject);
+                    int gen = badgeCacheGen;
+                    int extraPx;
+                    if (host.cachedHeaderExtraPx >= 0 && host.cachedHeaderGen == gen) {
+                        extraPx = host.cachedHeaderExtraPx;
+                    } else {
+                        List<ResolvedBadge> pills = resolveProfilePillsForProfile(param.thisObject, cfg);
+                        if (pills.isEmpty()) {
+                            host.cachedHeaderExtraPx = 0;
+                            host.cachedHeaderGen = gen;
+                            return;
+                        }
+                        float density = resolveProfileDensity(param.thisObject);
+                        float availW = resolveProfileWidthPx(param.thisObject, density);
+                        int rows = PeerBadgeRenderer.measureProfileStripRowCount(pills, availW, density);
+                        extraPx = Math.round(PeerBadgeRenderer.computeProfileStripExtraHeightDp(rows) * density);
+                        host.cachedHeaderExtraPx = extraPx;
+                        host.cachedHeaderGen = gen;
+                    }
+                    if (extraPx <= 0) return;
                     int orig = (Integer) param.getResult();
                     param.setResult(orig + extraPx);
                 }
@@ -616,13 +692,14 @@ public final class PeerBadges {
         }
         try {
             ProfileActivity pa = new ProfileActivity(profileObj);
+            int acc = pa.getCurrentAccount();
             long userId = pa.getUserId();
             long chatId = pa.getChatId();
             PeerSnapshot snap = null;
             if (userId > 0L) {
-                snap = PeerBadgeSnapshotExtractor.extractSnapshotByDialogId(userId, cfg, true);
+                snap = PeerBadgeSnapshotExtractor.extractSnapshotByDialogId(acc, userId, cfg, true);
             } else if (chatId > 0L) {
-                snap = PeerBadgeSnapshotExtractor.extractSnapshotByDialogId(-chatId, cfg, true);
+                snap = PeerBadgeSnapshotExtractor.extractSnapshotByDialogId(acc, -chatId, cfg, true);
             }
             if (snap != null) {
                 return PeerBadgeResolver.resolveProfilePills(cfg, snap);
@@ -695,8 +772,10 @@ public final class PeerBadges {
             int rows = PeerBadgeRenderer.measureProfileStripRowCount(pills, availW, density);
             int extraPx = Math.round(PeerBadgeRenderer.computeProfileStripExtraHeightDp(rows) * density);
             int stripHeightPx = Math.round(PeerBadgeRenderer.computeProfileStripHeightDp(rows) * density);
-            boolean extraChanged = (host.lastExtraPx != extraPx);
-            host.lastExtraPx = extraPx;
+            boolean extraChanged = (host.lastAppliedExtraPx != extraPx);
+            host.lastAppliedExtraPx = extraPx;
+            host.cachedHeaderExtraPx = extraPx;
+            host.cachedHeaderGen = badgeCacheGen;
 
             PeerBadgeStripView strip = host.stripRef != null ? host.stripRef.get() : null;
             if (strip != null && strip.getParent() != contentView) {

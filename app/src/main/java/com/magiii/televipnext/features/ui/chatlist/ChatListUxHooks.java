@@ -335,43 +335,65 @@ public final class ChatListUxHooks {
                 if (!(res instanceof ArrayList<?>)) return;
                 @SuppressWarnings("unchecked")
                 ArrayList<Object> orig = (ArrayList<Object>) res;
-                if (orig.size() <= 1) return;
+                final int n = orig.size();
+                if (n <= 1) return;
 
                 int acc = (param.args != null && param.args.length > 0 && param.args[0] instanceof Integer)
                         ? (Integer) param.args[0] : UserConfig.getSelectedAccount();
-                final MessagesController mc = MessagesController.getInstance(acc);
-                ArrayList<Object> partitioned = partitionDialogsUnreadOnTop(orig, dialog -> {
-                    if (dialog == null || ClassLoad.isTlInstance(dialog, ClassNames.TLRPC_TL_DIALOG_FOLDER, "TL_dialogFolder")) {
-                        return 0;
+                int[] buckets = new int[n];
+                int maxBucket = 0;
+                boolean outOfOrder = false;
+                boolean hasNull = false;
+                MessagesController mc = null;
+                boolean mcLoaded = false;
+                for (int i = 0; i < n; i++) {
+                    Object dialog = orig.get(i);
+                    if (dialog == null) {
+                        hasNull = true;
+                        continue;
                     }
-                    if (MappedReflect.getBoolean(dialog, "TLRPC$Dialog", "pinned", false)) {
-                        return 0;
+                    int b;
+                    if (ClassLoad.isTlInstance(dialog, ClassNames.TLRPC_TL_DIALOG_FOLDER, "TL_dialogFolder")
+                            || MappedReflect.getBoolean(dialog, "TLRPC$Dialog", "pinned", false)) {
+                        b = 0;
+                    } else {
+                        boolean hasUnread = MappedReflect.getInt(dialog, "TLRPC$Dialog", "unread_count", 0) > 0
+                                || MappedReflect.getBoolean(dialog, "TLRPC$Dialog", "unread_mark", false);
+                        if (!hasUnread) {
+                            b = 2;
+                        } else {
+                            if (!mcLoaded) {
+                                mc = MessagesController.getInstance(acc);
+                                mcLoaded = true;
+                            }
+                            long did = MappedReflect.getLong(dialog, MappingKeys.OWNER_TLRPC_DIALOG, MappingKeys.FIELD_ID, 0L);
+                            if (did == 0L) {
+                                did = GhostPeerResolver.dialogIdFromPeer(
+                                        MappedReflect.getObject(dialog, MappingKeys.OWNER_TLRPC_DIALOG, MappingKeys.FIELD_PEER));
+                            }
+                            b = (did != 0L && NotificationGuardHooks.isDialogMuted(mc, did)) ? 2 : 1;
+                        }
                     }
-                    boolean hasUnread = MappedReflect.getInt(dialog, "TLRPC$Dialog", "unread_count", 0) > 0
-                            || MappedReflect.getBoolean(dialog, "TLRPC$Dialog", "unread_mark", false);
-                    if (!hasUnread) return 2;
-                    long did = MappedReflect.getLong(dialog, MappingKeys.OWNER_TLRPC_DIALOG, MappingKeys.FIELD_ID, 0L);
-                    if (did == 0L) {
-                        did = GhostPeerResolver.dialogIdFromPeer(
-                                MappedReflect.getObject(dialog, MappingKeys.OWNER_TLRPC_DIALOG, MappingKeys.FIELD_PEER));
+                    buckets[i] = b;
+                    if (b < maxBucket) {
+                        outOfOrder = true;
+                    } else {
+                        maxBucket = b;
                     }
-                    if (did != 0L && NotificationGuardHooks.isDialogMuted(mc, did)) {
-                        return 2;
-                    }
-                    return 1;
-                });
-                boolean changed = partitioned.size() != orig.size();
-                if (!changed) {
-                    for (int i = 0; i < orig.size(); i++) {
-                        if (partitioned.get(i) != orig.get(i)) {
-                            changed = true;
-                            break;
+                }
+                if (!outOfOrder && !hasNull) {
+                    return;
+                }
+                ArrayList<Object> partitioned = new ArrayList<>(n);
+                for (int targetBucket = 0; targetBucket <= 2; targetBucket++) {
+                    for (int i = 0; i < n; i++) {
+                        Object d = orig.get(i);
+                        if (d != null && buckets[i] == targetBucket) {
+                            partitioned.add(d);
                         }
                     }
                 }
-                if (changed) {
-                    param.setResult(partitioned);
-                }
+                param.setResult(partitioned);
             }
         });
     }
@@ -468,7 +490,7 @@ public final class ChatListUxHooks {
                 ChatListUxConfig.State cfg = ChatListUxConfig.load();
                 if (!cfg.enabled || !cfg.hideFolderTabCounters || param.thisObject == null) return;
                 try {
-                    Object tabsList = ReflectHelper.getObjectField(param.thisObject, "tabs");
+                    Object tabsList = MappedReflect.getObject(param.thisObject, "FilterTabsView", "tabs");
                     if (tabsList instanceof List<?>) {
                         for (Object tab : (List<?>) tabsList) {
                             if (tab == null) continue;

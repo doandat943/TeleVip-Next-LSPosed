@@ -20,33 +20,62 @@ public final class StyledTextNormalizer {
     public static String foldStyledLetters(String input) {
         if (input == null || input.isEmpty()) return input;
 
-        StringBuilder sb = new StringBuilder(input.length());
+        StringBuilder out = new StringBuilder(input.length());
         int len = input.length();
+        boolean inLatinMarkSequence = false;
         for (int i = 0; i < len; ) {
             int cp = input.codePointAt(i);
             i += Character.charCount(cp);
 
             char mapped = mapStyledCodePoint(cp);
             if (mapped != 0) {
-                sb.append(mapped);
-            } else {
-                sb.appendCodePoint(cp);
-            }
-        }
-        String folded = sb.toString();
-        // NFKD handles compatibility forms (fullwidth, superscript/subscript, ligatures, math variants)
-        String nfkd = Normalizer.normalize(folded, Normalizer.Form.NFKD);
-        StringBuilder out = new StringBuilder(nfkd.length());
-        for (int i = 0; i < nfkd.length(); i++) {
-            char c = nfkd.charAt(i);
-            int type = Character.getType(c);
-            // Strip combining marks only when decomposing decorative styled Latin
-            if (type == Character.NON_SPACING_MARK || type == Character.ENCLOSING_MARK) {
+                out.append(mapped);
+                inLatinMarkSequence = Character.isLetter(mapped);
                 continue;
             }
-            out.append(c);
+
+            int type = Character.getType(cp);
+            if (inLatinMarkSequence
+                    && (type == Character.NON_SPACING_MARK || type == Character.ENCLOSING_MARK)) {
+                continue;
+            }
+
+            if (isLatinOrCompatFoldCandidate(cp)) {
+                String single = new String(Character.toChars(cp));
+                String nfkd = Normalizer.normalize(single, Normalizer.Form.NFKD);
+                boolean emittedLatin = false;
+                for (int j = 0; j < nfkd.length(); ) {
+                    int ncp = nfkd.codePointAt(j);
+                    j += Character.charCount(ncp);
+                    int nType = Character.getType(ncp);
+                    if (nType == Character.NON_SPACING_MARK || nType == Character.ENCLOSING_MARK) {
+                        continue;
+                    }
+                    out.appendCodePoint(ncp);
+                    if (Character.UnicodeScript.of(ncp) == Character.UnicodeScript.LATIN
+                            && Character.isLetter(ncp)) {
+                        emittedLatin = true;
+                    }
+                }
+                inLatinMarkSequence = emittedLatin;
+            } else {
+                out.appendCodePoint(cp);
+                inLatinMarkSequence = false;
+            }
         }
         return out.toString();
+    }
+
+    private static boolean isLatinOrCompatFoldCandidate(int cp) {
+        if (Character.UnicodeScript.of(cp) == Character.UnicodeScript.LATIN) {
+            return true;
+        }
+        return (cp >= 0xFF01 && cp <= 0xFF5E)
+                || (cp >= 0x2460 && cp <= 0x24FF)
+                || (cp >= 0x2100 && cp <= 0x218F)
+                || (cp >= 0x2070 && cp <= 0x209F)
+                || (cp >= 0xFB00 && cp <= 0xFB06)
+                || cp == 0x00B2 || cp == 0x00B3 || cp == 0x00B9;
     }
 
     private static char mapStyledCodePoint(int cp) {

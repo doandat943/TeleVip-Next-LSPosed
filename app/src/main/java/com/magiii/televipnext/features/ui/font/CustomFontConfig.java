@@ -107,12 +107,7 @@ public final class CustomFontConfig {
             try {
                 SharedPreferences sp = useCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
                 String raw = sp.getString(KEY_STATE_JSON, null);
-                if (raw != null && !raw.trim().isEmpty()) {
-                    State fromJson = GSON.fromJson(raw, State.class);
-                    if (fromJson != null) {
-                        parsed = fromJson.copy();
-                    }
-                }
+                parsed = parse(raw);
             } catch (Throwable ignored) {}
         }
         cached = parsed;
@@ -134,7 +129,7 @@ public final class CustomFontConfig {
         if (useCtx != null) {
             try {
                 SharedPreferences sp = useCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
-                sp.edit().putString(KEY_STATE_JSON, GSON.toJson(norm)).apply();
+                sp.edit().putString(KEY_STATE_JSON, serialize(norm)).apply();
             } catch (Throwable ignored) {}
         }
         if (ConfigManager.customAppFont != null) {

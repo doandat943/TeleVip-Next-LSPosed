@@ -64,4 +64,14 @@ public class ChatListUxTest {
         assertTrue(compact.compactBottomBar);
         assertTrue(compact.swipeSideMenu);
     }
+
+    @Test
+    public void styledTextNormalizerPreservesNonLatinAndEmojiWhileFoldingLatin() {
+        assertEquals("\u0439\u0451 \u0419\u0401", StyledTextNormalizer.foldStyledLetters("\u0439\u0451 \u0419\u0401"));
+        assertEquals("\u304c\u30d1", StyledTextNormalizer.foldStyledLetters("\u304c\u30d1"));
+        assertEquals("\ud55c\uae00", StyledTextNormalizer.foldStyledLetters("\ud55c\uae00"));
+        assertEquals("\u0e2a\u0e27\u0e31\u0e2a\u0e14\u0e35", StyledTextNormalizer.foldStyledLetters("\u0e2a\u0e27\u0e31\u0e2a\u0e14\u0e35"));
+        assertEquals("\u2764\uFE0F 1\uFE0F\u20E3", StyledTextNormalizer.foldStyledLetters("\u2764\uFE0F 1\uFE0F\u20E3"));
+        assertEquals("Tieng Viet cafe", StyledTextNormalizer.foldStyledLetters("Ti\u1ebfng Vi\u1ec7t cafe\u0301"));
+    }
 }

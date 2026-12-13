@@ -14,6 +14,7 @@ import com.magiii.televipnext.xposed.ReflectHelper;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 
 import com.magiii.televipnext.core.utils.MainThread;
 /**
@@ -120,14 +121,21 @@ public class HideSponsoredAds {
             if (action == BlockAction.ALLOW) return;
 
             Object delegate = ctx.getDelegate();
-            if (action == BlockAction.EMPTY_PROMO_DATA) {
+            if (action == BlockAction.DROP_SPONSORED) {
+                boolean isPeers = ClassLoad.isTlInstance(
+                        req, ClassNames.TL_CONTACTS_GET_SPONSORED_PEERS, "TL_contacts_getSponsoredPeers");
+                String respName = isPeers
+                        ? "org.telegram.tgnet.TLRPC$TL_contacts_sponsoredPeersEmpty"
+                        : "org.telegram.tgnet.TLRPC$TL_messages_sponsoredMessagesEmpty";
+                deliverSyntheticEmpty(delegate, respName, false);
+            } else if (action == BlockAction.EMPTY_PROMO_DATA) {
                 deliverSyntheticEmpty(delegate, ClassNames.TL_HELP_PROMO_DATA_EMPTY, true);
             } else if (action == BlockAction.EMPTY_CHATS) {
                 deliverSyntheticEmpty(delegate, ClassNames.TL_MESSAGES_CHATS, false);
             } else if (action == BlockAction.EMPTY_POPULAR_BOTS) {
                 deliverSyntheticEmpty(delegate, ClassNames.TL_BOTS_POPULAR_APP_BOTS, false);
             }
-            ctx.cancelVoid();
+            ctx.cancelWithSyntheticId();
         });
     }
 
@@ -167,16 +175,23 @@ public class HideSponsoredAds {
     }
 
     private static void deliverSyntheticEmpty(Object requestDelegate, String responseClassKey, boolean setExpires) {
-        if (requestDelegate == null) return;
+        if (requestDelegate == null || responseClassKey == null) return;
         try {
-            Class<?> respCls = ClassLoad.getClass(responseClassKey, Utils.classLoader, false);
-            if (respCls == null) return;
-            Object resp = respCls.getDeclaredConstructor().newInstance();
-            if (setExpires) {
+            Object respObj = ClassLoad.newTlInstance(responseClassKey);
+            Class<?> respCls = respObj != null
+                    ? respObj.getClass()
+                    : ClassLoad.getClass(responseClassKey, Utils.classLoader, false);
+            if (respObj == null && respCls != null) {
+                respObj = respCls.getDeclaredConstructor().newInstance();
+            }
+            if (respObj == null) return;
+            final Object resp = respObj;
+            if (setExpires && respCls != null) {
                 int exp = (int) (System.currentTimeMillis() / 1000L) + 3600;
-                for (Field f : respCls.getFields()) {
-                    if (f.getType() == int.class && !java.lang.reflect.Modifier.isStatic(f.getModifiers())) {
+                for (Field f : respCls.getDeclaredFields()) {
+                    if (f.getType() == int.class && !Modifier.isStatic(f.getModifiers())) {
                         try {
+                            f.setAccessible(true);
                             f.setInt(resp, exp);
                             break;
                         } catch (Throwable ignored) {}

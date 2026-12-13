@@ -47,6 +47,7 @@ import com.magiii.televipnext.features.translator.TranslatorHooks;
 import com.magiii.televipnext.features.ui.chatlist.BottomBarTabsConfig;
 import com.magiii.televipnext.features.ui.chatlist.ChatListUxConfig;
 import com.magiii.televipnext.features.ui.chatlist.ChatListUxHooks;
+import com.magiii.televipnext.features.ui.chatlist.DisableNextChannel;
 import com.magiii.televipnext.features.ui.font.CustomFontConfig;
 import com.magiii.televipnext.features.ui.chatlist.HideBottomBarTabs;
 import com.magiii.televipnext.features.ui.peerbadges.PeerBadges;
@@ -398,6 +399,7 @@ final class SettingsSheetRouter {
                 item.setEnable(enabled);
                 cb.onLabelChanged(resolveSummaryLabel(context, key));
                 if (enabled) ChatUxHooks.init();
+                if (ChatUxConfig.isDisablePullToNextTopic()) DisableNextChannel.init();
             });
         } else if (Keys.CustomMessageTimeFormat.equals(key)) {
             MessageTimeFormatSheet.show(context, p, () -> {

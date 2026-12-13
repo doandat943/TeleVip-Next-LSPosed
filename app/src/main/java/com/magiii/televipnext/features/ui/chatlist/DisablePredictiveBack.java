@@ -16,6 +16,7 @@ import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.logging.Logger;
 import com.magiii.televipnext.xposed.ReflectHelper;
 
+import java.lang.ref.WeakReference;
 import java.lang.reflect.Method;
 import java.util.Collections;
 import java.util.HashSet;
@@ -31,7 +32,7 @@ public final class DisablePredictiveBack {
 
     private static final Set<Class<?>> HOOKED_DISPATCHER_CLASSES =
             Collections.synchronizedSet(new HashSet<>());
-    private static final Map<Object, Object> WRAPPED_CALLBACKS =
+    private static final Map<Object, WeakReference<Object>> WRAPPED_CALLBACKS =
             Collections.synchronizedMap(new WeakHashMap<>());
 
     private DisablePredictiveBack() {}
@@ -86,9 +87,15 @@ public final class DisablePredictiveBack {
                         if (!shouldWrapCallback(Build.VERSION.SDK_INT, true, cb instanceof OnBackAnimationCallback)) {
                             return;
                         }
-                        final OnBackInvokedCallback orig = (OnBackInvokedCallback) cb;
-                        OnBackInvokedCallback plain = orig::onBackInvoked;
-                        WRAPPED_CALLBACKS.put(orig, plain);
+                        final WeakReference<OnBackInvokedCallback> origRef =
+                                new WeakReference<>((OnBackInvokedCallback) cb);
+                        OnBackInvokedCallback plain = () -> {
+                            OnBackInvokedCallback target = origRef.get();
+                            if (target != null) {
+                                target.onBackInvoked();
+                            }
+                        };
+                        WRAPPED_CALLBACKS.put(cb, new WeakReference<>(plain));
                         param.args[1] = plain;
                     }
                 });
@@ -101,7 +108,8 @@ public final class DisablePredictiveBack {
                     @Override
                     protected void beforeMethod(MethodHookParam param) {
                         if (param.args == null || param.args.length < 1 || param.args[0] == null) return;
-                        Object wrapped = WRAPPED_CALLBACKS.remove(param.args[0]);
+                        WeakReference<Object> wrappedRef = WRAPPED_CALLBACKS.remove(param.args[0]);
+                        Object wrapped = wrappedRef != null ? wrappedRef.get() : null;
                         if (wrapped != null) {
                             param.args[0] = wrapped;
                         }

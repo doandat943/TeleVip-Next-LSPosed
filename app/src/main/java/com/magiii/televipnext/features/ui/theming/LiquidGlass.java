@@ -22,6 +22,7 @@ import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
 import com.magiii.televipnext.core.utils.Utils;
 import com.magiii.televipnext.xposed.ReflectHelper;
 
+import java.lang.ref.WeakReference;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
@@ -109,6 +110,13 @@ public class LiquidGlass {
     private static volatile int startupRefreshedGen = 0;
     private static volatile int lastResumedActivityGen = 0;
     private static final AtomicBoolean refreshScheduled = new AtomicBoolean(false);
+    private static final Object REFRESH_STATE_LOCK = new Object();
+    private static WeakReference<Activity> pendingTargetActivityRef;
+    private static WeakReference<View> pendingDelayedDecorRef;
+    private static Runnable pendingDelayedRunnable;
+    private static volatile boolean glassEngineSymbolsChecked;
+    private static Method cachedGlassEngineGetSettings;
+    private static Field cachedGlassEngineGenField;
 
     private static final Map<Object, Boolean> PATCHED_SHADERS =
             Collections.synchronizedMap(new WeakHashMap<>());
@@ -565,7 +573,6 @@ public class LiquidGlass {
             loaded = true;
             installHooks();
         }
-        syncGlassEngineSettings();
         refreshAll();
     }
 
@@ -655,7 +662,7 @@ public class LiquidGlass {
             }
             FRAGMENT_APPLIED_GEN.put(fragment, gen);
             lastResumedActivityGen = gen;
-            refreshAll();
+            refreshAll(Utils.getCurrentActivity());
         } catch (Throwable t) {
             Logger.e(t);
         }
@@ -1009,28 +1016,39 @@ public class LiquidGlass {
         return (m != null && !Modifier.isStatic(m.getModifiers())) ? m : null;
     }
 
+    private static void ensureGlassEngineSymbols() {
+        if (glassEngineSymbolsChecked) return;
+        Class<?> glassEngineCls = ClassLoad.getClass(ClassNames.GLASS_ENGINE, Utils.classLoader, false);
+        if (glassEngineCls != null) {
+            cachedGlassEngineGetSettings = findStaticMethod(
+                    glassEngineCls,
+                    Obfuscate.getMethodName("GlassEngine", "getCurrentGlassSettings"),
+                    "getCurrentGlassSettings");
+            if (cachedGlassEngineGetSettings != null) {
+                cachedGlassEngineGetSettings.setAccessible(true);
+            }
+            String genFieldName = Obfuscate.getFieldName("GlassEngine", "glassSettingsGenerationId");
+            Field genField = ReflectHelper.findFieldIfExists(glassEngineCls, genFieldName);
+            if (genField == null && !"glassSettingsGenerationId".equals(genFieldName)) {
+                genField = ReflectHelper.findFieldIfExists(glassEngineCls, "glassSettingsGenerationId");
+            }
+            if (genField != null && Modifier.isStatic(genField.getModifiers()) && genField.getType() == int.class) {
+                genField.setAccessible(true);
+                cachedGlassEngineGenField = genField;
+            }
+        }
+        glassEngineSymbolsChecked = true;
+    }
+
     private static void syncGlassEngineSettings() {
         try {
-            Class<?> glassEngineCls = ClassLoad.getClass(ClassNames.GLASS_ENGINE, Utils.classLoader, false);
-            if (glassEngineCls != null) {
-                Method getSettings = findStaticMethod(
-                        glassEngineCls,
-                        Obfuscate.getMethodName("GlassEngine", "getCurrentGlassSettings"),
-                        "getCurrentGlassSettings");
-                if (getSettings != null) {
-                    getSettings.setAccessible(true);
-                    getSettings.invoke(null);
-                }
-                // Bump glassSettingsGenerationId so BlurredBackgroundDrawable & GlassEngine re-record uniforms immediately.
-                String genFieldName = Obfuscate.getFieldName("GlassEngine", "glassSettingsGenerationId");
-                Field genField = ReflectHelper.findFieldIfExists(glassEngineCls, genFieldName);
-                if (genField == null && !"glassSettingsGenerationId".equals(genFieldName)) {
-                    genField = ReflectHelper.findFieldIfExists(glassEngineCls, "glassSettingsGenerationId");
-                }
-                if (genField != null && Modifier.isStatic(genField.getModifiers()) && genField.getType() == int.class) {
-                    genField.setAccessible(true);
-                    genField.setInt(null, genField.getInt(null) + 1);
-                }
+            ensureGlassEngineSymbols();
+            if (cachedGlassEngineGetSettings != null) {
+                cachedGlassEngineGetSettings.invoke(null);
+            }
+            // Bump glassSettingsGenerationId so BlurredBackgroundDrawable & GlassEngine re-record uniforms immediately.
+            if (cachedGlassEngineGenField != null) {
+                cachedGlassEngineGenField.setInt(null, cachedGlassEngineGenField.getInt(null) + 1);
             }
         } catch (Throwable t) {
             Logger.e(t);
@@ -1043,29 +1061,50 @@ public class LiquidGlass {
     }
 
     private static void refreshAll(Activity targetActivity) {
-        if (!refreshScheduled.compareAndSet(false, true)) {
-            return;
+        synchronized (REFRESH_STATE_LOCK) {
+            if (targetActivity != null) {
+                pendingTargetActivityRef = new WeakReference<>(targetActivity);
+            }
+            if (!refreshScheduled.compareAndSet(false, true)) {
+                return;
+            }
         }
         MainThread.post(() -> {
-            refreshScheduled.set(false);
+            Activity target;
+            synchronized (REFRESH_STATE_LOCK) {
+                refreshScheduled.set(false);
+                target = pendingTargetActivityRef != null ? pendingTargetActivityRef.get() : null;
+                pendingTargetActivityRef = null;
+            }
             syncGlassEngineSettings();
 
             try {
-                Activity act = targetActivity != null ? targetActivity : Utils.getCurrentActivity();
+                Activity act = target != null ? target : Utils.getCurrentActivity();
                 if (act != null && act.getWindow() != null) {
                     View decor = act.getWindow().getDecorView();
+                    if (pendingDelayedRunnable != null && pendingDelayedDecorRef != null) {
+                        View prevDecor = pendingDelayedDecorRef.get();
+                        if (prevDecor != null) {
+                            prevDecor.removeCallbacks(pendingDelayedRunnable);
+                        }
+                    }
                     invalidateTree(decor);
                     decor.post(() -> {
                         if (decor.isAttachedToWindow()) {
                             invalidateTree(decor);
                         }
                     });
-                    decor.postDelayed(() -> {
+                    Runnable delayed = () -> {
+                        pendingDelayedDecorRef = null;
+                        pendingDelayedRunnable = null;
                         if (decor.isAttachedToWindow()) {
                             syncGlassEngineSettings();
                             invalidateTree(decor);
                         }
-                    }, 160L);
+                    };
+                    pendingDelayedDecorRef = new WeakReference<>(decor);
+                    pendingDelayedRunnable = delayed;
+                    decor.postDelayed(delayed, 160L);
                 }
             } catch (Throwable t) {
                 Logger.e(t);
@@ -1074,7 +1113,7 @@ public class LiquidGlass {
     }
 
     private static void invalidateTree(View view) {
-        if (view == null) return;
+        if (view == null || view.getVisibility() != View.VISIBLE) return;
         view.invalidate();
         if (view instanceof ViewGroup) {
             ViewGroup group = (ViewGroup) view;

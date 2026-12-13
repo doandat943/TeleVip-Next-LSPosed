@@ -53,8 +53,20 @@ public class HideBottomBarTabs {
     private static final int PILL_MAX_WIDTH_3_TABS_DP = 312;
     private static final int PILL_MAX_WIDTH_2_TABS_DP = 224;
 
-    private static boolean loaded;
+    private static volatile boolean loaded;
+    private static volatile boolean overflowMenuHooked;
+    private static final Object OVERFLOW_LOCK = new Object();
     private static volatile boolean hasAppliedHiddenState;
+
+    private static final class CachedTabMeta {
+        final TabLayout layout;
+        final boolean hasContactsOrFeed;
+
+        CachedTabMeta(TabLayout layout, boolean hasContactsOrFeed) {
+            this.layout = layout;
+            this.hasContactsOrFeed = hasContactsOrFeed;
+        }
+    }
 
     static final class TabLayout {
         final int idxSettingsSlide;
@@ -108,6 +120,11 @@ public class HideBottomBarTabs {
             Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<Object, WeakReference<Object>> VIEWPAGER_TO_MAIN_TABS =
             Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Map<Object, CachedTabMeta> TAB_META_CACHE =
+            Collections.synchronizedMap(new WeakHashMap<>());
+    private static final java.util.concurrent.ConcurrentHashMap<Class<?>, java.util.concurrent.ConcurrentHashMap<String, Object>> NO_ARG_METHOD_CACHE =
+            new java.util.concurrent.ConcurrentHashMap<>();
+    private static final Object MISSING_METHOD = new Object();
 
     private static final ThreadLocal<Boolean> IN_APPLY = new ThreadLocal<>();
     private static final ThreadLocal<Object> TEMP_SHOW_CALLS_UC = new ThreadLocal<>();
@@ -149,6 +166,7 @@ public class HideBottomBarTabs {
     private static Class<?> settingsActivityCls;
 
     private static boolean symbolsResolved;
+    private static boolean overflowSymbolsResolved;
 
     private static Method setViewVisibleMethodObj;
     private static boolean setViewVisibleChecked;
@@ -315,13 +333,21 @@ public class HideBottomBarTabs {
         return ReflectHelper.findMethodInHierarchy(mainTabs.getClass(), optionalTabsMethodName) != null;
     }
 
-    private static boolean isPositionHidden(Object mainTabs, int pos) {
-        return isPositionHidden(mainTabs, resolveTabLayout(mainTabs), pos);
+    private static CachedTabMeta getCachedTabMeta(Object mainTabs) {
+        if (mainTabs == null) return null;
+        CachedTabMeta cached = TAB_META_CACHE.get(mainTabs);
+        if (cached != null) return cached;
+        TabLayout layout = resolveTabLayout(mainTabs);
+        boolean hasContacts = hasContactsOrFeedTab(mainTabs);
+        CachedTabMeta created = new CachedTabMeta(layout, hasContacts);
+        TAB_META_CACHE.put(mainTabs, created);
+        return created;
     }
 
-    private static boolean isPositionHidden(Object mainTabs, TabLayout layout, int pos) {
-        if (layout == null) return false;
-        if (hasContactsOrFeedTab(mainTabs) && pos == layout.posContacts) {
+    private static boolean isPositionHidden(CachedTabMeta meta, int pos) {
+        if (meta == null || meta.layout == null) return false;
+        TabLayout layout = meta.layout;
+        if (meta.hasContactsOrFeed && pos == layout.posContacts) {
             return isHideContacts();
         }
         if (pos == layout.posCallsOrSettings) {
@@ -484,8 +510,9 @@ public class HideBottomBarTabs {
                             WeakReference<Object> ref = VIEWPAGER_TO_MAIN_TABS.get(param.thisObject);
                             Object mainTabs = ref != null ? ref.get() : null;
                             if (!isAnyTabHidden() || mainTabs == null) return;
+                            CachedTabMeta meta = getCachedTabMeta(mainTabs);
                             int cur = getCurrentPosition(param.thisObject);
-                            if (cur >= 0 && (cur - 1 < 0 || isPositionHidden(mainTabs, cur - 1))) {
+                            if (cur >= 0 && meta != null && (cur - 1 < 0 || isPositionHidden(meta, cur - 1))) {
                                 param.setResult(false);
                             }
                         }
@@ -499,8 +526,10 @@ public class HideBottomBarTabs {
                             WeakReference<Object> ref = VIEWPAGER_TO_MAIN_TABS.get(param.thisObject);
                             Object mainTabs = ref != null ? ref.get() : null;
                             if (!isAnyTabHidden() || mainTabs == null) return;
+                            CachedTabMeta meta = getCachedTabMeta(mainTabs);
                             int cur = getCurrentPosition(param.thisObject);
-                            if (cur >= 0 && (cur + 1 >= resolveTabLayout(mainTabs).tabsCount || isPositionHidden(mainTabs, cur + 1))) {
+                            if (cur >= 0 && meta != null && meta.layout != null
+                                    && (cur + 1 >= meta.layout.tabsCount || isPositionHidden(meta, cur + 1))) {
                                 param.setResult(false);
                             }
                         }
@@ -508,18 +537,36 @@ public class HideBottomBarTabs {
                 }
             }
 
-            Class<?> dialogsCls = ClassLoad.getClass(ClassNames.DIALOGS_ACTIVITY, Utils.classLoader, false);
-            if (dialogsCls != null) {
-                installOverflowSafetyNet(dialogsCls);
-            }
+            initOverflowMenuHook();
         } catch (Throwable t) {
             Logger.e(t);
         }
     }
 
-    private static void installOverflowSafetyNet(Class<?> dialogsCls) {
+    /**
+     * Installs DialogsActivity 3-dot ItemOptions overflow menu hooks independently of MainTabsActivity,
+     * allowing Main Menu Hub and Settings safety-net injection across all Telegram clients.
+     */
+    public static void initOverflowMenuHook() {
+        if (overflowMenuHooked) return;
+        synchronized (OVERFLOW_LOCK) {
+            if (overflowMenuHooked) return;
+            try {
+                Class<?> dialogsCls = ClassLoad.getClass(ClassNames.DIALOGS_ACTIVITY, Utils.classLoader, false);
+                if (dialogsCls == null) return;
+                resolveOverflowSymbols(dialogsCls);
+                if (installOverflowSafetyNet(dialogsCls)) {
+                    overflowMenuHooked = true;
+                }
+            } catch (Throwable t) {
+                Logger.e(t);
+            }
+        }
+    }
+
+    private static boolean installOverflowSafetyNet(Class<?> dialogsCls) {
         if (showOverflowMenuMethod == null || !hasNoArgMethod(dialogsCls, showOverflowMenuMethod)) {
-            return;
+            return false;
         }
 
         boolean canHookShow = itemOptionsCls != null
@@ -529,7 +576,7 @@ public class HideBottomBarTabs {
 
         addIconItemMethodObj = canHookShow ? findAddIconItemMethod() : null;
         if (addIconItemMethodObj == null && showCallsTabField == null) {
-            return;
+            return false;
         }
 
         HMethod.hookMethod(dialogsCls, showOverflowMenuMethod, new BaseMethodHook() {
@@ -570,7 +617,7 @@ public class HideBottomBarTabs {
         });
 
         if (addIconItemMethodObj == null) {
-            return;
+            return true;
         }
 
         BaseMethodHook unconditionalTracker = createSettingsTracker(-1, 0, 1);
@@ -628,6 +675,7 @@ public class HideBottomBarTabs {
                 }
             }
         });
+        return true;
     }
 
     private static BaseMethodHook createSettingsTracker(int condArgIdx, int iconArgIdx, int labelArgIdx) {
@@ -700,7 +748,7 @@ public class HideBottomBarTabs {
                     }
                 }
             }
-            return mapped;
+            return null;
         }
         return mapped;
     }
@@ -718,39 +766,9 @@ public class HideBottomBarTabs {
         return null;
     }
 
-    private static void resolveSymbols() {
-        if (symbolsResolved) return;
-        symbolsResolved = true;
-
-        Class<?> mainTabsCls = ClassLoad.getClass(ClassNames.MAIN_TABS_ACTIVITY, Utils.classLoader, false);
-        Class<?> dialogsCls = ClassLoad.getClass(ClassNames.DIALOGS_ACTIVITY, Utils.classLoader, false);
-
-        tabsField = Obfuscate.getFieldName("MainTabsActivity", "tabs");
-        tabsViewField = Obfuscate.getFieldName("MainTabsActivity", "tabsView");
-        tabsViewWrapperField = Obfuscate.getFieldName("MainTabsActivity", "tabsViewWrapper");
-        fadeViewField = Obfuscate.getFieldName("MainTabsActivity", "fadeView");
-        mainTabsShowFeedTabField = resolveExistingFieldName(
-                mainTabsCls, Obfuscate.getFieldName("MainTabsActivity", "showFeedTab"),
-                "newsTabShown", "showFeedTab");
-        mainTabsShowCallsTabField = resolveExistingFieldName(
-                mainTabsCls, Obfuscate.getFieldName("MainTabsActivity", "showCallsTab"),
-                "callsTabShown", "showCallsTab");
-        checkOptionalTabsMethod = resolveExistingNoArgMethodName(
-                mainTabsCls, Obfuscate.getMethodName("MainTabsActivity", "checkOptionalTabs"),
-                "checkOptionalTabs");
-
-        checkUiCallTabVisibleMethod = Obfuscate.getMethodName("MainTabsActivity", "checkUi_callTabVisible");
-        selectTabMethod = Obfuscate.getMethodName("MainTabsActivity", "selectTab");
-        indexToPositionMethod = Obfuscate.getMethodName("MainTabsActivity", "indexToPosition");
-        checkUiTabsPositionMethod = Obfuscate.getMethodName("MainTabsActivity", "checkUi_tabsPosition");
-        checkUiFadeViewMethod = Obfuscate.getMethodName("MainTabsActivity", "checkUi_fadeView");
-        setViewVisibleMethod = Obfuscate.getMethodName("AnimatedLinearLayout", "setViewVisible");
-
-        viewPagerField = Obfuscate.getFieldName("ViewPagerActivity", "viewPager");
-        canScrollBackwardMethod = Obfuscate.getMethodName("ViewPagerActivityPagerLayout", "canScrollBackward");
-        canScrollForwardMethod = Obfuscate.getMethodName("ViewPagerActivityPagerLayout", "canScrollForward");
-        getCurrentPositionMethod = Obfuscate.getMethodName("ViewPagerFixed", "getCurrentPosition");
-        scrollToPositionMethod = Obfuscate.getMethodName("ViewPagerFixed", "scrollToPosition");
+    private static void resolveOverflowSymbols(Class<?> dialogsCls) {
+        if (overflowSymbolsResolved) return;
+        overflowSymbolsResolved = true;
 
         getUserConfigMethod = Obfuscate.getMethodName("BaseFragment", "getUserConfig");
         showCallsTabField = Obfuscate.getFieldName("UserConfig", "showCallsTab");
@@ -766,6 +784,44 @@ public class HideBottomBarTabs {
         presentFragmentMethod = Obfuscate.getMethodName("BaseFragment", "presentFragment");
         settingsActivityCls = ReflectHelper.findClassIfExists(
                 Obfuscate.getClassName("org.telegram.ui.SettingsActivity"), Utils.classLoader);
+    }
+
+    private static void resolveSymbols() {
+        if (symbolsResolved) return;
+        symbolsResolved = true;
+
+        Class<?> mainTabsCls = ClassLoad.getClass(ClassNames.MAIN_TABS_ACTIVITY, Utils.classLoader, false);
+        Class<?> dialogsCls = ClassLoad.getClass(ClassNames.DIALOGS_ACTIVITY, Utils.classLoader, false);
+        resolveOverflowSymbols(dialogsCls);
+
+        tabsField = Obfuscate.getFieldName("MainTabsActivity", "tabs");
+        tabsViewField = Obfuscate.getFieldName("MainTabsActivity", "tabsView");
+        tabsViewWrapperField = Obfuscate.getFieldName("MainTabsActivity", "tabsViewWrapper");
+        fadeViewField = Obfuscate.getFieldName("MainTabsActivity", "fadeView");
+        mainTabsShowFeedTabField = resolveExistingFieldName(
+                mainTabsCls, Obfuscate.getFieldName("MainTabsActivity", "showFeedTab"),
+                "newsTabShown", "showFeedTab");
+        mainTabsShowCallsTabField = resolveExistingFieldName(
+                mainTabsCls, Obfuscate.getFieldName("MainTabsActivity", "showCallsTab"),
+                "callsTabShown", "showCallsTab");
+        checkOptionalTabsMethod = mainTabsCls != null
+                ? resolveExistingNoArgMethodName(
+                        mainTabsCls, Obfuscate.getMethodName("MainTabsActivity", "checkOptionalTabs"),
+                        "checkOptionalTabs")
+                : null;
+
+        checkUiCallTabVisibleMethod = Obfuscate.getMethodName("MainTabsActivity", "checkUi_callTabVisible");
+        selectTabMethod = Obfuscate.getMethodName("MainTabsActivity", "selectTab");
+        indexToPositionMethod = Obfuscate.getMethodName("MainTabsActivity", "indexToPosition");
+        checkUiTabsPositionMethod = Obfuscate.getMethodName("MainTabsActivity", "checkUi_tabsPosition");
+        checkUiFadeViewMethod = Obfuscate.getMethodName("MainTabsActivity", "checkUi_fadeView");
+        setViewVisibleMethod = Obfuscate.getMethodName("AnimatedLinearLayout", "setViewVisible");
+
+        viewPagerField = Obfuscate.getFieldName("ViewPagerActivity", "viewPager");
+        canScrollBackwardMethod = Obfuscate.getMethodName("ViewPagerActivityPagerLayout", "canScrollBackward");
+        canScrollForwardMethod = Obfuscate.getMethodName("ViewPagerActivityPagerLayout", "canScrollForward");
+        getCurrentPositionMethod = Obfuscate.getMethodName("ViewPagerFixed", "getCurrentPosition");
+        scrollToPositionMethod = Obfuscate.getMethodName("ViewPagerFixed", "scrollToPosition");
     }
 
     private static void openSettings(Object dialogsActivity) {
@@ -928,6 +984,8 @@ public class HideBottomBarTabs {
             }
 
             boolean hasContactsOrFeed = hasContactsOrFeedTab(mainTabs);
+            CachedTabMeta tabMeta = new CachedTabMeta(layout, hasContactsOrFeed);
+            TAB_META_CACHE.put(mainTabs, tabMeta);
             boolean feedTabEnabled;
             int slot2Mode = BottomBarTabsConfig.getSlot2Mode();
             if (layout.idxFeed < 0) {
@@ -936,7 +994,8 @@ public class HideBottomBarTabs {
                 feedTabEnabled = false;
             } else if (slot2Mode == BottomBarTabsConfig.SLOT2_NEWS && tabs.length > layout.idxFeed) {
                 feedTabEnabled = true;
-            } else if (layout.feedFirstLayout) {
+            } else if (layout.feedFirstLayout && mainTabsShowFeedTabField != null
+                    && ReflectHelper.findFieldIfExists(mainTabs.getClass(), mainTabsShowFeedTabField) != null) {
                 boolean enabled = false;
                 try {
                     enabled = ReflectHelper.getBooleanField(mainTabs, mainTabsShowFeedTabField);
@@ -1051,7 +1110,7 @@ public class HideBottomBarTabs {
             Object vp = getFieldSafe(mainTabs, viewPagerField);
             if (vp != null) {
                 int curPos = getCurrentPosition(vp);
-                if (curPos >= 0 && isPositionHidden(mainTabs, layout, curPos)) {
+                if (curPos >= 0 && isPositionHidden(tabMeta, curPos)) {
                     if (!selectTabChecked) {
                         selectTabChecked = true;
                         selectTabMethodObj = ReflectHelper.findMethodInHierarchy(
@@ -1205,9 +1264,26 @@ public class HideBottomBarTabs {
         return invokeIntMethodOrDefault(mainTabs, "getPositionProfile", POSITION_PROFILE);
     }
 
+    private static Method resolveCachedNoArgMethod(Class<?> cls, String name) {
+        if (cls == null || name == null) return null;
+        java.util.concurrent.ConcurrentHashMap<String, Object> perCls = NO_ARG_METHOD_CACHE.get(cls);
+        if (perCls == null) {
+            java.util.concurrent.ConcurrentHashMap<String, Object> created = new java.util.concurrent.ConcurrentHashMap<>();
+            java.util.concurrent.ConcurrentHashMap<String, Object> prev = NO_ARG_METHOD_CACHE.putIfAbsent(cls, created);
+            perCls = prev != null ? prev : created;
+        }
+        Object hit = perCls.get(name);
+        if (hit != null) {
+            return hit == MISSING_METHOD ? null : (Method) hit;
+        }
+        Method m = ReflectHelper.findMethodInHierarchy(cls, name);
+        perCls.putIfAbsent(name, m != null ? m : MISSING_METHOD);
+        return m;
+    }
+
     private static boolean invokeBoolMethodOrDefault(Object target, String name, boolean fallback) {
         if (target == null || name == null) return fallback;
-        Method m = ReflectHelper.findMethodInHierarchy(target.getClass(), name);
+        Method m = resolveCachedNoArgMethod(target.getClass(), name);
         if (m == null) return fallback;
         try {
             Object res = m.invoke(target);
@@ -1219,7 +1295,7 @@ public class HideBottomBarTabs {
 
     private static int invokeIntMethodOrDefault(Object target, String name, int fallback) {
         if (target == null || name == null) return fallback;
-        Method m = ReflectHelper.findMethodInHierarchy(target.getClass(), name);
+        Method m = resolveCachedNoArgMethod(target.getClass(), name);
         if (m == null) return fallback;
         try {
             Object res = m.invoke(target);

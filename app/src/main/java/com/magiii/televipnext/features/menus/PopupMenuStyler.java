@@ -105,14 +105,36 @@ public final class PopupMenuStyler {
     private static volatile Class<?> cachedGapViewClass;
     private static volatile Constructor<?> cachedGapViewCtor;
     private static volatile Class<?> cachedPopupLayoutClass;
-    private static volatile Method subItemSetTextMethod;
-    private static volatile Method subItemSetIconMethod;
-    private static volatile Method subItemSetRightIconMethod;
-    private static volatile Method subItemGetRightIconMethod;
-    private static volatile Method subItemSetSubtextMethod;
-    private static volatile Method subItemGetSubtextViewMethod;
-    private static volatile Method subItemSetItemHeightMethod;
-    private static volatile boolean subItemMethodsScanned = false;
+
+    static final class SubItemMethods {
+        final Method setText;
+        final Method setIcon;
+        final Method setRightIcon;
+        final Method getRightIcon;
+        final Method setSubtext;
+        final Method getSubtextView;
+        final Method setItemHeight;
+
+        SubItemMethods(
+                Method setText,
+                Method setIcon,
+                Method setRightIcon,
+                Method getRightIcon,
+                Method setSubtext,
+                Method getSubtextView,
+                Method setItemHeight) {
+            this.setText = setText;
+            this.setIcon = setIcon;
+            this.setRightIcon = setRightIcon;
+            this.getRightIcon = getRightIcon;
+            this.setSubtext = setSubtext;
+            this.getSubtextView = getSubtextView;
+            this.setItemHeight = setItemHeight;
+        }
+    }
+
+    private static final ConcurrentHashMap<Class<?>, SubItemMethods> SUB_ITEM_METHODS =
+            new ConcurrentHashMap<>();
 
     private PopupMenuStyler() {}
 
@@ -410,24 +432,25 @@ public final class PopupMenuStyler {
         if (subItem == null) return;
         Context ctx = subItem.getContext();
         if (ctx == null) return;
-        ensureSubItemMethods(subItem.getClass());
+        SubItemMethods m = resolveSubItemMethods(subItem.getClass());
+        if (m == null) return;
         try {
-            if (subItemSetTextMethod != null && title != null) {
-                subItemSetTextMethod.invoke(subItem, title);
+            if (m.setText != null && title != null) {
+                m.setText.invoke(subItem, title);
             }
 
             if (DECORATED_HUB_VIEWS.add(subItem)) {
-                if (subItemSetIconMethod != null) {
+                if (m.setIcon != null) {
                     Drawable grid = UiVectorIcons.hubGridIcon(Color.WHITE, UiSheetComponents.dp(ctx, 24));
-                    subItemSetIconMethod.invoke(subItem, grid);
+                    m.setIcon.invoke(subItem, grid);
                 }
-                if (subItemSetRightIconMethod != null) {
+                if (m.setRightIcon != null) {
                     int rightRes = TelegramDrawableResolver.resolveDrawableId(
                             "msg_arrowright", "arrow_more", "msg_settings");
                     if (rightRes != 0) {
-                        subItemSetRightIconMethod.invoke(subItem, rightRes);
-                        if (subItemGetRightIconMethod != null) {
-                            Object rightObj = subItemGetRightIconMethod.invoke(subItem);
+                        m.setRightIcon.invoke(subItem, rightRes);
+                        if (m.getRightIcon != null) {
+                            Object rightObj = m.getRightIcon.invoke(subItem);
                             if (rightObj instanceof ImageView) {
                                 Drawable chevron = UiVectorIcons.menuChevronRight(
                                         Color.WHITE, UiSheetComponents.dp(ctx, 20));
@@ -438,10 +461,10 @@ public final class PopupMenuStyler {
                 }
             }
 
-            if (subItemSetSubtextMethod != null && subtext != null && !subtext.trim().isEmpty()) {
-                subItemSetSubtextMethod.invoke(subItem, subtext);
-                if (subItemGetSubtextViewMethod != null) {
-                    Object subObj = subItemGetSubtextViewMethod.invoke(subItem);
+            if (m.setSubtext != null && subtext != null && !subtext.trim().isEmpty()) {
+                m.setSubtext.invoke(subItem, subtext);
+                if (m.getSubtextView != null) {
+                    Object subObj = m.getSubtextView.invoke(subItem);
                     if (subObj instanceof TextView) {
                         TextView subTv = (TextView) subObj;
                         ViewGroup.LayoutParams subLp = subTv.getLayoutParams();
@@ -464,8 +487,8 @@ public final class PopupMenuStyler {
                         }
                     }
                 }
-                if (subItemSetItemHeightMethod != null) {
-                    subItemSetItemHeightMethod.invoke(subItem, HUB_ITEM_HEIGHT_DP);
+                if (m.setItemHeight != null) {
+                    m.setItemHeight.invoke(subItem, HUB_ITEM_HEIGHT_DP);
                 }
                 ViewGroup.LayoutParams itemLp = subItem.getLayoutParams();
                 int targetH = UiSheetComponents.dp(ctx, HUB_ITEM_HEIGHT_DP);
@@ -482,16 +505,17 @@ public final class PopupMenuStyler {
         }
     }
 
-    private static void ensureSubItemMethods(Class<?> subItemCls) {
-        if (subItemMethodsScanned || subItemCls == null) return;
-        subItemMethodsScanned = true;
-        subItemSetTextMethod = findMethod(subItemCls, "setText", CharSequence.class);
-        subItemSetIconMethod = findMethod(subItemCls, "setIcon", Drawable.class);
-        subItemSetRightIconMethod = findMethod(subItemCls, "setRightIcon", int.class);
-        subItemGetRightIconMethod = findMethod(subItemCls, "getRightIcon");
-        subItemSetSubtextMethod = findMethod(subItemCls, "setSubtext", CharSequence.class);
-        subItemGetSubtextViewMethod = findMethod(subItemCls, "getSubtextView");
-        subItemSetItemHeightMethod = findMethod(subItemCls, "setItemHeight", int.class);
+    static SubItemMethods resolveSubItemMethods(Class<?> subItemCls) {
+        if (subItemCls == null) return null;
+        return SUB_ITEM_METHODS.computeIfAbsent(subItemCls, cls -> new SubItemMethods(
+                findMethod(cls, "setText", CharSequence.class),
+                findMethod(cls, "setIcon", Drawable.class),
+                findMethod(cls, "setRightIcon", int.class),
+                findMethod(cls, "getRightIcon"),
+                findMethod(cls, "setSubtext", CharSequence.class),
+                findMethod(cls, "getSubtextView"),
+                findMethod(cls, "setItemHeight", int.class)
+        ));
     }
 
     private static Method findMethod(Class<?> cls, String name, Class<?>... params) {
@@ -596,14 +620,15 @@ public final class PopupMenuStyler {
         return extractFieldByType(rawMenuItem, popupCls, MENUITEM_POPUP_FIELDS);
     }
 
-    private static Object extractFieldByType(
+    static Object extractFieldByType(
             Object owner, Class<?> expectedType, ConcurrentHashMap<Class<?>, Field> cache) {
         if (owner == null || expectedType == null) return null;
         Class<?> cls = owner.getClass();
         Field cached = cache.get(cls);
         if (cached != null) {
             try {
-                return cached.get(owner);
+                Object val = cached.get(owner);
+                if (val != null) return val;
             } catch (Throwable ignored) {}
         }
         for (Class<?> c = cls; c != null && c != Object.class; c = c.getSuperclass()) {
@@ -613,8 +638,10 @@ public final class PopupMenuStyler {
                 try {
                     f.setAccessible(true);
                     Object val = f.get(owner);
-                    cache.putIfAbsent(cls, f);
-                    return val;
+                    if (val != null) {
+                        cache.put(cls, f);
+                        return val;
+                    }
                 } catch (Throwable ignored) {}
             }
         }

@@ -22,6 +22,7 @@ import android.view.ViewTreeObserver;
 import com.magiii.televipnext.design.custom.CustomThemeCodec;
 import com.magiii.televipnext.design.tokens.ContrastGuard;
 
+import java.lang.ref.WeakReference;
 import java.util.function.Supplier;
 
 /**
@@ -932,6 +933,7 @@ public final class AtmosphereArtwork {
 
         private AtmospherePack pack = AtmospherePacks.NONE;
         private Supplier<View> anchorResolver;
+        private WeakReference<View> cachedAnchorRef;
         private boolean lightTheme = true;
 
         private int lastLeft = Integer.MIN_VALUE;
@@ -944,6 +946,7 @@ public final class AtmosphereArtwork {
         private final ViewTreeObserver.OnPreDrawListener preDrawTracker = () -> {
             if (getVisibility() != VISIBLE || pack == null || !pack.isActive()) return true;
             View anchor = resolveLiveAnchor();
+            cachedAnchorRef = anchor != null ? new WeakReference<>(anchor) : null;
             if (anchor == null || anchor.getVisibility() != VISIBLE || anchor.getWidth() <= 0 || anchor.getHeight() <= 0) {
                 if (lastW != 0) {
                     lastW = 0;
@@ -977,6 +980,7 @@ public final class AtmosphereArtwork {
 
         public void configureWithResolver(AtmospherePack pack, Supplier<View> resolver, boolean lightTheme) {
             this.anchorResolver = resolver;
+            this.cachedAnchorRef = null;
             applyCommonConfig(pack, lightTheme);
         }
 
@@ -984,10 +988,20 @@ public final class AtmosphereArtwork {
             this.pack = pack != null ? pack : AtmospherePacks.NONE;
             this.lightTheme = lightTheme;
             this.lastLeft = Integer.MIN_VALUE;
+            this.cachedAnchorRef = null;
             boolean visible = this.pack.isActive()
                     && this.pack.emblemHatStyle != AtmospherePack.EmblemHatStyle.NONE;
             setVisibility(visible ? VISIBLE : GONE);
             invalidate();
+        }
+
+        @Override
+        public void setVisibility(int visibility) {
+            super.setVisibility(visibility);
+            if (visibility != VISIBLE) {
+                cachedAnchorRef = null;
+            }
+            syncPreDrawRegistration();
         }
 
         @Override
@@ -998,17 +1012,34 @@ public final class AtmosphereArtwork {
         @Override
         protected void onAttachedToWindow() {
             super.onAttachedToWindow();
-            if (!preDrawRegistered) {
+            syncPreDrawRegistration();
+        }
+
+        @Override
+        protected void onDetachedFromWindow() {
+            unregisterPreDraw();
+            cachedAnchorRef = null;
+            super.onDetachedFromWindow();
+        }
+
+        private void syncPreDrawRegistration() {
+            boolean want = isAttachedToWindow()
+                    && getVisibility() == VISIBLE
+                    && pack != null
+                    && pack.isActive()
+                    && pack.emblemHatStyle != AtmospherePack.EmblemHatStyle.NONE;
+            if (want && !preDrawRegistered) {
                 ViewTreeObserver vto = getViewTreeObserver();
                 if (vto != null && vto.isAlive()) {
                     vto.addOnPreDrawListener(preDrawTracker);
                     preDrawRegistered = true;
                 }
+            } else if (!want && preDrawRegistered) {
+                unregisterPreDraw();
             }
         }
 
-        @Override
-        protected void onDetachedFromWindow() {
+        private void unregisterPreDraw() {
             if (preDrawRegistered) {
                 ViewTreeObserver vto = getViewTreeObserver();
                 if (vto != null && vto.isAlive()) {
@@ -1016,7 +1047,6 @@ public final class AtmosphereArtwork {
                 }
                 preDrawRegistered = false;
             }
-            super.onDetachedFromWindow();
         }
 
         private View resolveLiveAnchor() {
@@ -1048,7 +1078,11 @@ public final class AtmosphereArtwork {
                     || pack.emblemHatStyle == AtmospherePack.EmblemHatStyle.NONE) {
                 return;
             }
-            View anchor = resolveLiveAnchor();
+            View anchor = cachedAnchorRef != null ? cachedAnchorRef.get() : null;
+            if (anchor == null || !anchor.isAttachedToWindow()) {
+                anchor = resolveLiveAnchor();
+                cachedAnchorRef = anchor != null ? new WeakReference<>(anchor) : null;
+            }
             if (anchor == null || anchor.getVisibility() != VISIBLE
                     || anchor.getWidth() <= 0 || anchor.getHeight() <= 0) {
                 return;

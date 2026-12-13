@@ -119,9 +119,6 @@ public final class CustomFont {
      */
     public static void init() {
         Context ctx = Utils.getCurrentActivity();
-        if (ctx != null) {
-            CustomFontConfig.markBootSucceeded(ctx);
-        }
         CustomFontConfig.State state = CustomFontConfig.load(ctx);
         if (!state.enabled || !state.hasAnyFont()) {
             active = false;

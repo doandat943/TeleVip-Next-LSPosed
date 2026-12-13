@@ -32,8 +32,10 @@ import com.magiii.televipnext.design.tokens.PaletteEngine;
 import com.magiii.televipnext.xposed.HMethod;
 import com.magiii.televipnext.core.logging.Logger;
 import com.magiii.televipnext.telegram.obfuscate.MappingKeys;
+import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
 import com.magiii.televipnext.core.utils.Utils;
 import com.magiii.televipnext.telegram.virtuals.actionbar.Theme;
+import com.magiii.televipnext.xposed.ReflectHelper;
 
 import java.lang.ref.WeakReference;
 import java.lang.reflect.Field;
@@ -83,6 +85,19 @@ public final class TelegramAtmosphereHook {
     private static volatile boolean hooksInstalled = false;
     private static Class<?> cachedRecyclerViewClass;
     private static boolean recyclerViewClassResolved = false;
+    private static Class<?> cachedSimpleTextViewClass;
+    private static boolean simpleTextViewClassResolved = false;
+    private static final Object MISSING_METHOD = new Object();
+    private static final java.util.concurrent.ConcurrentHashMap<Class<?>, Object> ACTION_MODE_METHOD_CACHE =
+            new java.util.concurrent.ConcurrentHashMap<>();
+
+    private static Class<?> getSimpleTextViewClass() {
+        if (!simpleTextViewClassResolved) {
+            cachedSimpleTextViewClass = ClassLoad.getClass(ClassNames.SIMPLE_TEXT_VIEW, Utils.classLoader, false);
+            simpleTextViewClassResolved = true;
+        }
+        return cachedSimpleTextViewClass;
+    }
 
     private TelegramAtmosphereHook() {}
 
@@ -711,7 +726,7 @@ public final class TelegramAtmosphereHook {
 
     private static View findStoriesTitleView(ViewGroup storiesCell) {
         float d = storiesCell.getResources().getDisplayMetrics().density;
-        Class<?> simpleTvCls = ClassLoad.getClass(ClassNames.SIMPLE_TEXT_VIEW, Utils.classLoader, false);
+        Class<?> simpleTvCls = getSimpleTextViewClass();
         View bestByDesc = null;
         View bestFallback = null;
 
@@ -748,7 +763,20 @@ public final class TelegramAtmosphereHook {
 
     private static boolean isActionBarInOverlayMode(ViewGroup actionBar) {
         try {
-            Object actionMode = MappedReflect.invoke(actionBar, "ActionBar", "getActionMode");
+            Class<?> abCls = actionBar.getClass();
+            Object cached = ACTION_MODE_METHOD_CACHE.get(abCls);
+            Method m;
+            if (cached != null) {
+                m = cached == MISSING_METHOD ? null : (Method) cached;
+            } else {
+                String name = Obfuscate.getMethodName("ActionBar", "getActionMode");
+                m = ReflectHelper.findMethodInHierarchy(abCls, name);
+                if (m == null && !"getActionMode".equals(name)) {
+                    m = ReflectHelper.findMethodInHierarchy(abCls, "getActionMode");
+                }
+                ACTION_MODE_METHOD_CACHE.putIfAbsent(abCls, m != null ? m : MISSING_METHOD);
+            }
+            Object actionMode = m != null ? m.invoke(actionBar) : null;
             if (actionMode instanceof View && ((View) actionMode).getVisibility() == View.VISIBLE
                     && ((View) actionMode).getAlpha() > 0.1f) {
                 return true;
@@ -770,7 +798,7 @@ public final class TelegramAtmosphereHook {
             if (v.getVisibility() == View.VISIBLE && v.getAlpha() > 0.2f) return v;
         }
         // 2. Scan direct children for SimpleTextView or TextView displaying the title
-        Class<?> simpleTvCls = ClassLoad.getClass(ClassNames.SIMPLE_TEXT_VIEW, Utils.classLoader, false);
+        Class<?> simpleTvCls = getSimpleTextViewClass();
         View fallback = null;
         for (int i = 0; i < actionBar.getChildCount(); i++) {
             View child = actionBar.getChildAt(i);

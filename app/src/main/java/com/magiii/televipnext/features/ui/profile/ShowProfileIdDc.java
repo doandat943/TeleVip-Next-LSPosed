@@ -39,6 +39,7 @@ import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
 import com.magiii.televipnext.core.utils.Utils;
 import com.magiii.televipnext.telegram.virtuals.messenger.MessagesController;
+import com.magiii.televipnext.telegram.virtuals.messenger.UserConfig;
 import com.magiii.televipnext.telegram.virtuals.ui.ProfileActivity;
 import com.magiii.televipnext.xposed.ReflectHelper;
 
@@ -114,8 +115,6 @@ public class ShowProfileIdDc {
     private static boolean getUserConfigSearched = false;
     private static volatile Method cachedGetCurrentDatacenterIdMethod;
     private static boolean getCurrentDatacenterIdSearched = false;
-    private static volatile Method cachedGetClientUserIdMethod;
-    private static boolean getClientUserIdSearched = false;
 
     private static Method getItemViewTypeMethod;
     private static Method setTextAndValueMethod;
@@ -758,24 +757,7 @@ public class ShowProfileIdDc {
             }
             Object uc = getUc != null && profileObj != null ? getUc.invoke(profileObj) : null;
             if (uc == null) return 0L;
-
-            Method getUid = cachedGetClientUserIdMethod;
-            if (getUid == null && !getClientUserIdSearched) {
-                getClientUserIdSearched = true;
-                String mapped = Obfuscate.getMethodName("UserConfig", "getClientUserId");
-                getUid = ReflectHelper.findMethodExactIfExists(uc.getClass(), mapped);
-                if (getUid == null) {
-                    getUid = findZeroArgMethodReturning(uc.getClass(), long.class);
-                }
-                if (getUid != null) {
-                    getUid.setAccessible(true);
-                    cachedGetClientUserIdMethod = getUid;
-                }
-            }
-            if (getUid != null) {
-                Object res = getUid.invoke(uc);
-                if (res instanceof Long) return (Long) res;
-            }
+            return new UserConfig(uc).getClientUserId();
         } catch (Throwable ignored) {
         }
         return 0L;
@@ -798,7 +780,11 @@ public class ShowProfileIdDc {
             Method getDc = cachedGetCurrentDatacenterIdMethod;
             if (getDc == null && !getCurrentDatacenterIdSearched) {
                 getCurrentDatacenterIdSearched = true;
-                getDc = ReflectHelper.findMethodExactIfExists(cm.getClass(), "getCurrentDatacenterId");
+                String mappedDc = Obfuscate.getMethodName("ConnectionsManager", "getCurrentDatacenterId");
+                getDc = ReflectHelper.findMethodExactIfExists(cm.getClass(), mappedDc);
+                if (getDc == null && !"getCurrentDatacenterId".equals(mappedDc)) {
+                    getDc = ReflectHelper.findMethodExactIfExists(cm.getClass(), "getCurrentDatacenterId");
+                }
                 if (getDc != null) {
                     getDc.setAccessible(true);
                     cachedGetCurrentDatacenterIdMethod = getDc;
@@ -843,12 +829,20 @@ public class ShowProfileIdDc {
         return MappedReflect.getInt(photo, "TLRPC$Photo", "dc_id");
     }
 
-    private static boolean isBasicLegacyChat(Object chat) {
+    static boolean isBasicLegacyChat(Object chat) {
         if (chat == null) return false;
         String name = chat.getClass().getName();
         int dollar = name.lastIndexOf('$');
         String simple = dollar >= 0 ? name.substring(dollar + 1) : name;
-        return simple.startsWith("TL_chat");
+        if (simple.startsWith("TL_chat")) {
+            return true;
+        }
+        boolean broadcast = MappedReflect.getBoolean(chat, "TLRPC$Chat", "broadcast", false);
+        boolean megagroup = MappedReflect.getBoolean(chat, "TLRPC$Chat", "megagroup", false);
+        boolean gigagroup = MappedReflect.getBoolean(chat, "TLRPC$Chat", "gigagroup", false);
+        boolean monoforum = MappedReflect.getBoolean(chat, "TLRPC$Chat", "monoforum", false);
+        long accessHash = MappedReflect.getLong(chat, "TLRPC$Chat", "access_hash", 0L);
+        return !broadcast && !megagroup && !gigagroup && !monoforum && accessHash == 0L;
     }
 
     /** Formats the primary Profile card title in Nagram XF style (plain positive ID without -100; copy keeps -100). */
@@ -981,24 +975,48 @@ public class ShowProfileIdDc {
 
         tv.setBackground(new TooltipBackgroundDrawable(d, caretX, caretH));
 
+        if (!anchor.isAttachedToWindow()) return;
+
         final PopupWindow popup = new PopupWindow(tv, bubbleW, bubbleH, false);
         popup.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
         popup.setOutsideTouchable(true);
         popup.setElevation(6f * d);
         tv.setOnClickListener(v -> popup.dismiss());
 
-        activeHintPopup = new WeakReference<>(popup);
-        try {
-            popup.showAtLocation(anchor, Gravity.NO_GRAVITY, popupX, popupY);
-            anchor.postDelayed(() -> {
+        final Runnable autoDismiss = () -> {
+            if (popup.isShowing()) {
+                try {
+                    popup.dismiss();
+                } catch (Throwable ignored) {
+                }
+            }
+        };
+        final View.OnAttachStateChangeListener detachListener = new View.OnAttachStateChangeListener() {
+            @Override
+            public void onViewAttachedToWindow(View v) {}
+
+            @Override
+            public void onViewDetachedFromWindow(View v) {
                 if (popup.isShowing()) {
                     try {
                         popup.dismiss();
                     } catch (Throwable ignored) {
                     }
                 }
-            }, 3500L);
+            }
+        };
+        popup.setOnDismissListener(() -> {
+            anchor.removeCallbacks(autoDismiss);
+            anchor.removeOnAttachStateChangeListener(detachListener);
+        });
+        anchor.addOnAttachStateChangeListener(detachListener);
+
+        activeHintPopup = new WeakReference<>(popup);
+        try {
+            popup.showAtLocation(anchor, Gravity.NO_GRAVITY, popupX, popupY);
+            anchor.postDelayed(autoDismiss, 3500L);
         } catch (Throwable ignored) {
+            anchor.removeOnAttachStateChangeListener(detachListener);
         }
     }
 
@@ -1321,13 +1339,14 @@ public class ShowProfileIdDc {
         }
 
         @Override
-        public void draw(Canvas canvas) {
-            android.graphics.Rect b = getBounds();
+        protected void onBoundsChange(android.graphics.Rect b) {
+            super.onBoundsChange(b);
+            combinedPath.reset();
+            if (b == null || b.isEmpty()) return;
             float r = 10f * density;
             float halfW = 7f * density;
             rect.set(b.left, b.top + caretH, b.right, b.bottom);
 
-            combinedPath.reset();
             combinedPath.addRoundRect(rect, r, r, Path.Direction.CW);
 
             triPath.reset();
@@ -1337,7 +1356,13 @@ public class ShowProfileIdDc {
             triPath.close();
 
             combinedPath.op(triPath, Path.Op.UNION);
-            canvas.drawPath(combinedPath, paint);
+        }
+
+        @Override
+        public void draw(Canvas canvas) {
+            if (!combinedPath.isEmpty()) {
+                canvas.drawPath(combinedPath, paint);
+            }
         }
 
         @Override

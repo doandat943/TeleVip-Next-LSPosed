@@ -285,5 +285,8 @@ public class HideBottomBarTabsTest {
                 sixTabWithOptional, 6, false, "checkOptionalTabs", true));
         assertTrue(HideBottomBarTabs.computeHasFeedFirstSignal(
                 sixTabNoOptional, 6, true, null, true));
+
+        assertNull(HideBottomBarTabs.resolveExistingNoArgMethodName(
+                FakeMainTabsWithOptional.class, "missingMappedMethod", "missingFallback"));
     }
 }

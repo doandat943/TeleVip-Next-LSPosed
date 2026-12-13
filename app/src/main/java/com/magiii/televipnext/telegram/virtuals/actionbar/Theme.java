@@ -14,10 +14,16 @@ import com.magiii.televipnext.core.utils.Utils;
 
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
+import java.util.concurrent.ConcurrentHashMap;
 
 import com.magiii.televipnext.xposed.ReflectHelper;
 
 public class Theme {
+
+    private static final Object MISSING_METHOD = new Object();
+    private static final ConcurrentHashMap<Class<?>, Object> RP_IS_DARK_CACHE = new ConcurrentHashMap<>();
+    private static volatile boolean themeDarkWithProviderChecked;
+    private static volatile Method themeDarkWithProviderMethod;
 
     public static TextPaint getTextPaint() {
         try {
@@ -181,6 +187,62 @@ public class Theme {
         return fallback;
     }
 
+    private static Method resolveRpIsDarkMethod(Class<?> rpCls) {
+        Object cached = RP_IS_DARK_CACHE.get(rpCls);
+        if (cached != null) {
+            return cached == MISSING_METHOD ? null : (Method) cached;
+        }
+        String mapped = Obfuscate.getMethodName("ResourcesProvider", "isDark");
+        Method m = findPublicOrHierarchyBooleanZeroArg(rpCls, mapped);
+        if (m == null && !"isDark".equals(mapped)) {
+            m = findPublicOrHierarchyBooleanZeroArg(rpCls, "isDark");
+        }
+        RP_IS_DARK_CACHE.putIfAbsent(rpCls, m != null ? m : MISSING_METHOD);
+        return m;
+    }
+
+    private static Method findPublicOrHierarchyBooleanZeroArg(Class<?> cls, String name) {
+        if (cls == null || name == null || name.isEmpty()) return null;
+        try {
+            Method pub = cls.getMethod(name);
+            if (!Modifier.isStatic(pub.getModifiers()) && pub.getReturnType() == boolean.class) {
+                pub.setAccessible(true);
+                return pub;
+            }
+        } catch (Throwable ignored) {}
+        Method declared = ReflectHelper.findMethodInHierarchy(cls, name);
+        if (declared != null && !Modifier.isStatic(declared.getModifiers())
+                && declared.getReturnType() == boolean.class) {
+            declared.setAccessible(true);
+            return declared;
+        }
+        return null;
+    }
+
+    private static Method resolveThemeDarkWithProviderMethod() {
+        if (themeDarkWithProviderChecked) {
+            return themeDarkWithProviderMethod;
+        }
+        Class<?> themeCls = ClassLoad.getClass(ClassNames.THEME, Utils.classLoader, false);
+        if (themeCls != null) {
+            String mappedThemeDark = Obfuscate.getMethodName("Theme", "isCurrentThemeDarkWithProvider");
+            for (Method tm : themeCls.getDeclaredMethods()) {
+                if (!Modifier.isStatic(tm.getModifiers()) || tm.getParameterCount() != 1
+                        || tm.getReturnType() != boolean.class || tm.getParameterTypes()[0].isPrimitive()) {
+                    continue;
+                }
+                String n = tm.getName();
+                if ((mappedThemeDark != null && mappedThemeDark.equals(n)) || "isCurrentThemeDark".equals(n)) {
+                    tm.setAccessible(true);
+                    themeDarkWithProviderMethod = tm;
+                    break;
+                }
+            }
+        }
+        themeDarkWithProviderChecked = true;
+        return themeDarkWithProviderMethod;
+    }
+
     /**
      * Determines whether a Telegram {@code Theme.ResourcesProvider} instance represents a dark
      * palette (e.g. {@code PhotoViewer} or {@code Stories} forced-dark overlay). Returns
@@ -189,37 +251,18 @@ public class Theme {
     public static Boolean isResourcesProviderDark(Object resourcesProvider) {
         if (resourcesProvider == null) return null;
         try {
-            Class<?> rpCls = resourcesProvider.getClass();
-            String mapped = Obfuscate.getMethodName("ResourcesProvider", "isDark");
-            Method m = null;
-            if (mapped != null && !mapped.isEmpty()) {
-                m = ReflectHelper.findMethodExactIfExists(rpCls, mapped);
-            }
-            if (m == null) {
-                m = ReflectHelper.findMethodExactIfExists(rpCls, "isDark");
-            }
-            if (m != null && !Modifier.isStatic(m.getModifiers()) && m.getReturnType() == boolean.class) {
-                m.setAccessible(true);
+            Method m = resolveRpIsDarkMethod(resourcesProvider.getClass());
+            if (m != null) {
                 Object res = m.invoke(resourcesProvider);
                 if (res instanceof Boolean) {
                     return (Boolean) res;
                 }
             }
-            Class<?> themeCls = ClassLoad.getClass(ClassNames.THEME, Utils.classLoader, false);
-            if (themeCls != null) {
-                String mappedThemeDark = Obfuscate.getMethodName("Theme", "isCurrentThemeDarkWithProvider");
-                if (mappedThemeDark != null && !mappedThemeDark.isEmpty()) {
-                    for (Method tm : themeCls.getDeclaredMethods()) {
-                        if (Modifier.isStatic(tm.getModifiers()) && mappedThemeDark.equals(tm.getName())
-                                && tm.getParameterCount() == 1 && tm.getReturnType() == boolean.class
-                                && tm.getParameterTypes()[0].isInstance(resourcesProvider)) {
-                            tm.setAccessible(true);
-                            Object res = tm.invoke(null, resourcesProvider);
-                            if (res instanceof Boolean) {
-                                return (Boolean) res;
-                            }
-                        }
-                    }
+            Method tm = resolveThemeDarkWithProviderMethod();
+            if (tm != null && tm.getParameterTypes()[0].isInstance(resourcesProvider)) {
+                Object res = tm.invoke(null, resourcesProvider);
+                if (res instanceof Boolean) {
+                    return (Boolean) res;
                 }
             }
         } catch (Throwable ignored) {}

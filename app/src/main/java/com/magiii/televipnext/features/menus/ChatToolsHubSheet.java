@@ -90,8 +90,9 @@ public final class ChatToolsHubSheet {
                 });
 
         boolean hasContentAbove = false;
+        final Runnable[] syncReset = new Runnable[1];
         if (editMode[0]) {
-            MenuHubSheetUi.addCustomizeControlCard(
+            syncReset[0] = MenuHubSheetUi.addCustomizeControlCard(
                     activity, sheet, p, mediumTf, rtl,
                     () -> hubHolder[0].chatMenuMode,
                     idx -> {
@@ -99,7 +100,7 @@ public final class ChatToolsHubSheet {
                         MenuHubConfig.save(hubHolder[0]);
                         ChatMenuHubHooks.syncLiveChatMenu(ctx);
                     },
-                    MenuHubConfig.countChatCustomizations(hubHolder[0]) > 0,
+                    () -> MenuHubConfig.countChatCustomizations(hubHolder[0]) > 0,
                     () -> {
                         MenuHubConfig.resetChatCustomizations(hubHolder[0]);
                         MenuHubConfig.save(hubHolder[0]);
@@ -143,6 +144,7 @@ public final class ChatToolsHubSheet {
                                     boolean nowPinned = MenuHubConfig.toggleChatPin(hubHolder[0], action.id);
                                     MenuHubConfig.save(hubHolder[0]);
                                     ChatMenuHubHooks.syncLiveChatMenu(ctx);
+                                    if (syncReset[0] != null) syncReset[0].run();
                                     return nowPinned;
                                 })
                         .onHide(editMode[0] ? () -> {

@@ -18,6 +18,7 @@ import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
 import com.magiii.televipnext.settings.NativeFeatureNavigator;
 import com.magiii.televipnext.core.utils.Utils;
 
+import java.lang.ref.WeakReference;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
@@ -44,7 +45,7 @@ public class AlwaysShowProxy {
             Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<Object, ProxyEntry> ENTRIES =
             Collections.synchronizedMap(new WeakHashMap<>());
-    private static final Map<Object, Object> NATIVE_TO_TOPBAR_DRAWABLE =
+    private static final Map<Object, WeakReference<Object>> NATIVE_TO_TOPBAR_DRAWABLE =
             Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<Object, boolean[]> LAST_DRAWABLE_STATE =
             Collections.synchronizedMap(new WeakHashMap<>());
@@ -63,13 +64,13 @@ public class AlwaysShowProxy {
     private static String proxySubItemField;
 
     private static final class ProxyEntry {
-        final View proxyItem;
-        final Object topBarDrawable;
+        final WeakReference<View> proxyItemRef;
+        final WeakReference<Object> topBarDrawableRef;
         final boolean isNative;
 
         ProxyEntry(View proxyItem, Object topBarDrawable, boolean isNative) {
-            this.proxyItem = proxyItem;
-            this.topBarDrawable = topBarDrawable;
+            this.proxyItemRef = proxyItem != null ? new WeakReference<>(proxyItem) : null;
+            this.topBarDrawableRef = topBarDrawable != null ? new WeakReference<>(topBarDrawable) : null;
             this.isNative = isNative;
         }
     }
@@ -111,7 +112,8 @@ public class AlwaysShowProxy {
                                 boolean animated = Boolean.TRUE.equals(param.args[2]);
                                 LAST_DRAWABLE_STATE.put(param.thisObject, new boolean[]{enabled, connected});
 
-                                Object topBar = NATIVE_TO_TOPBAR_DRAWABLE.get(param.thisObject);
+                                WeakReference<Object> topBarRef = NATIVE_TO_TOPBAR_DRAWABLE.get(param.thisObject);
+                                Object topBar = topBarRef != null ? topBarRef.get() : null;
                                 if (topBar != null) {
                                     ReflectHelper.callMethod(topBar, setConnectedMethod, enabled, connected, animated);
                                 }
@@ -156,10 +158,11 @@ public class AlwaysShowProxy {
                         }
                         ProxyEntry entry = ENTRIES.get(param.thisObject);
                         if (entry != null) {
-                            if (setConnectedMethod == null && entry.topBarDrawable != null) {
+                            Object topBarDrawable = entry.topBarDrawableRef != null ? entry.topBarDrawableRef.get() : null;
+                            if (setConnectedMethod == null && topBarDrawable != null) {
                                 Object nativeDrawable = ReflectHelper.getObjectField(param.thisObject, proxyDrawableField);
                                 if (nativeDrawable != null) {
-                                    syncDrawableStateByFields(nativeDrawable, entry.topBarDrawable);
+                                    syncDrawableStateByFields(nativeDrawable, topBarDrawable);
                                 }
                             }
                             syncVisibility(param.thisObject);
@@ -387,7 +390,8 @@ public class AlwaysShowProxy {
 
         ProxyEntry existing = ENTRIES.get(dialogsActivity);
         if (existing != null) {
-            if (existing.proxyItem != null && existing.proxyItem.getParent() == actionBarMenu) {
+            View existingItem = existing.proxyItemRef != null ? existing.proxyItemRef.get() : null;
+            if (existingItem != null && existingItem.getParent() == actionBarMenu) {
                 return;
             }
             ENTRIES.remove(dialogsActivity);
@@ -411,7 +415,7 @@ public class AlwaysShowProxy {
             Drawable recovered = iv != null ? iv.getDrawable() : null;
             Object recoveredDrawable = (recovered != null && proxyDrawableCls.isInstance(recovered)) ? recovered : null;
             if (recoveredDrawable != null) {
-                NATIVE_TO_TOPBAR_DRAWABLE.put(nativeDrawable, recoveredDrawable);
+                NATIVE_TO_TOPBAR_DRAWABLE.put(nativeDrawable, new WeakReference<>(recoveredDrawable));
             }
             ENTRIES.put(dialogsActivity, new ProxyEntry(taggedView, recoveredDrawable, false));
             return;
@@ -443,10 +447,11 @@ public class AlwaysShowProxy {
             proxyItem.setTag(Integer.valueOf(PROXY_MENU_ITEM_ID));
 
             reorderBeforeSearchOrOverflow(dialogsActivity, actionBarMenu, proxyItem);
-            proxyItem.setOnClickListener(v -> openProxyList(dialogsActivity));
+            final WeakReference<Object> dialogsRef = new WeakReference<>(dialogsActivity);
+            proxyItem.setOnClickListener(v -> openProxyList(dialogsRef.get()));
 
             ProxyEntry entry = new ProxyEntry(proxyItem, topBarDrawable, false);
-            NATIVE_TO_TOPBAR_DRAWABLE.put(nativeDrawable, topBarDrawable);
+            NATIVE_TO_TOPBAR_DRAWABLE.put(nativeDrawable, new WeakReference<>(topBarDrawable));
             ENTRIES.put(dialogsActivity, entry);
             syncIconColorFilter(dialogsActivity, actionBarMenu, proxyItem, topBarDrawable);
             syncVisibility(dialogsActivity);
@@ -663,47 +668,49 @@ public class AlwaysShowProxy {
     private static void syncVisibility(Object dialogsActivity) {
         if (dialogsActivity == null) return;
         ProxyEntry entry = ENTRIES.get(dialogsActivity);
-        if (entry == null || entry.proxyItem == null) return;
+        View proxyItem = entry != null && entry.proxyItemRef != null ? entry.proxyItemRef.get() : null;
+        if (entry == null || proxyItem == null) return;
 
-        int oldVis = entry.proxyItem.getVisibility();
+        int oldVis = proxyItem.getVisibility();
         boolean enabled = isEnabled();
         if (entry.isNative) {
             if (enabled && !isSearchFieldVisible(dialogsActivity)) {
-                entry.proxyItem.setVisibility(View.VISIBLE);
+                proxyItem.setVisibility(View.VISIBLE);
             }
-            if (entry.proxyItem.getVisibility() != oldVis && entry.proxyItem.getParent() instanceof ViewGroup) {
-                requestMenuAndParentLayout((ViewGroup) entry.proxyItem.getParent());
+            if (proxyItem.getVisibility() != oldVis && proxyItem.getParent() instanceof ViewGroup) {
+                requestMenuAndParentLayout((ViewGroup) proxyItem.getParent());
             }
             return;
         }
 
-        ViewGroup menu = entry.proxyItem.getParent() instanceof ViewGroup
-                ? (ViewGroup) entry.proxyItem.getParent()
+        ViewGroup menu = proxyItem.getParent() instanceof ViewGroup
+                ? (ViewGroup) proxyItem.getParent()
                 : null;
 
         if (!enabled) {
-            entry.proxyItem.setVisibility(View.GONE);
+            proxyItem.setVisibility(View.GONE);
             if (oldVis != View.GONE && menu != null) {
                 requestMenuAndParentLayout(menu);
             }
             return;
         }
 
-        syncIconColorFilter(dialogsActivity, menu, entry.proxyItem, entry.topBarDrawable);
+        Object topBarDrawable = entry.topBarDrawableRef != null ? entry.topBarDrawableRef.get() : null;
+        syncIconColorFilter(dialogsActivity, menu, proxyItem, topBarDrawable);
 
         View overflow = getOverflowItem(dialogsActivity);
         if (overflow != null) {
-            entry.proxyItem.setAlpha(overflow.getAlpha());
-            entry.proxyItem.setScaleX(overflow.getScaleX());
-            entry.proxyItem.setScaleY(overflow.getScaleY());
-            entry.proxyItem.setVisibility(overflow.getVisibility());
+            proxyItem.setAlpha(overflow.getAlpha());
+            proxyItem.setScaleX(overflow.getScaleX());
+            proxyItem.setScaleY(overflow.getScaleY());
+            proxyItem.setVisibility(overflow.getVisibility());
         } else {
-            entry.proxyItem.setAlpha(1f);
-            entry.proxyItem.setScaleX(1f);
-            entry.proxyItem.setScaleY(1f);
-            entry.proxyItem.setVisibility(View.VISIBLE);
+            proxyItem.setAlpha(1f);
+            proxyItem.setScaleX(1f);
+            proxyItem.setScaleY(1f);
+            proxyItem.setVisibility(View.VISIBLE);
         }
-        if (entry.proxyItem.getVisibility() != oldVis && menu != null) {
+        if (proxyItem.getVisibility() != oldVis && menu != null) {
             requestMenuAndParentLayout(menu);
         }
     }

@@ -43,9 +43,11 @@ import java.io.InputStream;
 import java.lang.ref.WeakReference;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -77,6 +79,7 @@ public final class ChatWallpaperEngine {
         return t;
     });
     private static final int MAX_PER_CHAT_CACHE = 6;
+    private static final String EXTRA_BEFORE_HIT = "tv_cwe_before_hit";
     private static volatile boolean initialized = false;
     private static String cachedKey = "";
     private static boolean cachedIsDark = false;
@@ -85,7 +88,7 @@ public final class ChatWallpaperEngine {
     private static String inFlightKey = "";
     private static final Map<String, BitmapDrawable> perChatDrawableCache =
             new LinkedHashMap<>(8, 0.75f, true);
-    private static String inFlightPerChatKey = "";
+    private static final Set<String> inFlightPerChatKeys = new HashSet<>();
 
     private ChatWallpaperEngine() {}
 
@@ -120,12 +123,14 @@ public final class ChatWallpaperEngine {
                     protected void beforeMethod(MethodHookParam param) {
                         BitmapDrawable hit = resolveEffectiveChatDrawable(param.thisObject, false);
                         if (hit != null) {
+                            param.setObjectExtra(EXTRA_BEFORE_HIT, Boolean.TRUE);
                             param.setResult(hit);
                         }
                     }
 
                     @Override
                     protected void afterMethod(MethodHookParam param) {
+                        if (Boolean.TRUE.equals(param.getObjectExtra(EXTRA_BEFORE_HIT))) return;
                         BitmapDrawable hit = resolveEffectiveChatDrawable(param.thisObject, false);
                         if (hit != null && param.getResult() != hit) {
                             param.setResult(hit);
@@ -257,8 +262,8 @@ public final class ChatWallpaperEngine {
                 return hit;
             }
             if (!allowBlockingBuild) {
-                if (!cacheKey.equals(inFlightPerChatKey)) {
-                    inFlightPerChatKey = cacheKey;
+                if (!inFlightPerChatKeys.contains(cacheKey)) {
+                    inFlightPerChatKeys.add(cacheKey);
                     final WeakReference<Object> tdRef = new WeakReference<>(themeDelegate);
                     final File customFile = ChatWallpaperConfig.getPerChatWallpaperFile(ctx, account, dialogId);
                     RENDER_EXECUTOR.execute(() -> buildPerChatAsync(
@@ -272,7 +277,7 @@ public final class ChatWallpaperEngine {
         Bitmap bmp = buildWallpaperBitmapForSource(mode, customFile, tokens, pack, isDark, amoled);
         if (bmp == null) return null;
         BitmapDrawable drawable = new BitmapDrawable(res, bmp);
-        putPerChatCache(cacheKey, drawable, true);
+        putPerChatCache(cacheKey, drawable);
         return drawable;
     }
 
@@ -290,12 +295,12 @@ public final class ChatWallpaperEngine {
             Bitmap bmp = buildWallpaperBitmapForSource(mode, customFile, tokens, pack, isDark, amoled);
             if (bmp == null) {
                 synchronized (CACHE_LOCK) {
-                    if (cacheKey.equals(inFlightPerChatKey)) inFlightPerChatKey = "";
+                    inFlightPerChatKeys.remove(cacheKey);
                 }
                 return;
             }
             BitmapDrawable drawable = new BitmapDrawable(res, bmp);
-            putPerChatCache(cacheKey, drawable, false);
+            putPerChatCache(cacheKey, drawable);
             MainThread.post(() -> {
                 Object td = tdRef != null ? tdRef.get() : null;
                 if (td != null) {
@@ -306,13 +311,13 @@ public final class ChatWallpaperEngine {
             });
         } catch (Throwable t) {
             synchronized (CACHE_LOCK) {
-                if (cacheKey.equals(inFlightPerChatKey)) inFlightPerChatKey = "";
+                inFlightPerChatKeys.remove(cacheKey);
             }
             Logger.e(t);
         }
     }
 
-    private static void putPerChatCache(String cacheKey, BitmapDrawable drawable, boolean clearMatching) {
+    private static void putPerChatCache(String cacheKey, BitmapDrawable drawable) {
         synchronized (CACHE_LOCK) {
             perChatDrawableCache.put(cacheKey, drawable);
             while (perChatDrawableCache.size() > MAX_PER_CHAT_CACHE) {
@@ -324,9 +329,7 @@ public final class ChatWallpaperEngine {
                     break;
                 }
             }
-            if (clearMatching || cacheKey.equals(inFlightPerChatKey)) {
-                inFlightPerChatKey = "";
-            }
+            inFlightPerChatKeys.remove(cacheKey);
         }
     }
 
@@ -411,6 +414,7 @@ public final class ChatWallpaperEngine {
                 try {
                     BitmapDrawable hit = peekWarmDrawable(st, !Theme.isLight());
                     if (hit != null) {
+                        param.setObjectExtra(EXTRA_BEFORE_HIT, Boolean.TRUE);
                         param.setResult(hit);
                     }
                 } catch (Throwable ignored) {}
@@ -418,6 +422,7 @@ public final class ChatWallpaperEngine {
 
             @Override
             protected void afterMethod(MethodHookParam param) {
+                if (Boolean.TRUE.equals(param.getObjectExtra(EXTRA_BEFORE_HIT))) return;
                 DesignConfig.State st = DesignConfig.getState();
                 if (!isCustomWallpaperModeActive(st)) return;
                 try {
@@ -531,7 +536,7 @@ public final class ChatWallpaperEngine {
             cachedDrawable = null;
             inFlightKey = "";
             perChatDrawableCache.clear();
-            inFlightPerChatKey = "";
+            inFlightPerChatKeys.clear();
         }
     }
 
@@ -544,8 +549,11 @@ public final class ChatWallpaperEngine {
                     it.remove();
                 }
             }
-            if (inFlightPerChatKey.startsWith(prefix)) {
-                inFlightPerChatKey = "";
+            Iterator<String> flightIt = inFlightPerChatKeys.iterator();
+            while (flightIt.hasNext()) {
+                if (flightIt.next().startsWith(prefix)) {
+                    flightIt.remove();
+                }
             }
         }
     }
@@ -851,11 +859,11 @@ public final class ChatWallpaperEngine {
                 }
                 return;
             }
-            BitmapDrawable drawable = new BitmapDrawable(res, bmp);
             boolean updated;
             synchronized (CACHE_LOCK) {
                 updated = key.equals(inFlightKey);
                 if (updated) {
+                    BitmapDrawable drawable = new BitmapDrawable(res, bmp);
                     cachedKey = key;
                     cachedIsDark = isDark;
                     cachedBitmap = bmp;
@@ -865,6 +873,8 @@ public final class ChatWallpaperEngine {
             }
             if (updated) {
                 MainThread.post(Theme::reloadWallpaper);
+            } else {
+                bmp.recycle();
             }
         } catch (Throwable t) {
             synchronized (CACHE_LOCK) {

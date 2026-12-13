@@ -2,6 +2,9 @@ package com.magiii.televipnext.features.ui.profile;
 
 import org.junit.Test;
 
+import java.lang.reflect.Field;
+import java.util.Map;
+
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 
@@ -56,5 +59,28 @@ public class IdDateEstimatorTest {
         assertTrue(q1.timestampMs < mid.timestampMs);
         assertTrue(mid.timestampMs < q3.timestampMs);
         assertTrue(q3.timestampMs < highTs);
+    }
+
+    @SuppressWarnings("unchecked")
+    @Test
+    public void anchorTableIsStrictlyMonotonicInIdsAndTimestamps() throws Exception {
+        Field agesF = IdDateEstimator.class.getDeclaredField("AGES");
+        agesF.setAccessible(true);
+        Map<Long, Long> ages = (Map<Long, Long>) agesF.get(null);
+        long prevId = Long.MIN_VALUE;
+        long prevTs = Long.MIN_VALUE;
+        for (Map.Entry<Long, Long> entry : ages.entrySet()) {
+            assertTrue("Non-monotonic ID " + entry.getKey() + " <= " + prevId, entry.getKey() > prevId);
+            assertTrue("Non-monotonic timestamp " + entry.getValue() + " <= " + prevTs, entry.getValue() > prevTs);
+            prevId = entry.getKey();
+            prevTs = entry.getValue();
+        }
+
+        long prevEst = 0L;
+        for (long id = 100_000_000L; id <= 160_000_000L; id += 2_000_000L) {
+            IdDateEstimator.AgeResult res = IdDateEstimator.getDate(id);
+            assertTrue("Estimate went backwards at id=" + id, res.timestampMs >= prevEst);
+            prevEst = res.timestampMs;
+        }
     }
 }

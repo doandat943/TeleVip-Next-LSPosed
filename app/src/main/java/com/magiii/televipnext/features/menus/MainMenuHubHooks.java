@@ -257,9 +257,7 @@ public final class MainMenuHubHooks {
     }
 
     public static void init() {
-        if (HideBottomBarTabs.isSupported()) {
-            HideBottomBarTabs.init();
-        }
+        HideBottomBarTabs.initOverflowMenuHook();
     }
 
     public static void injectIntoItemOptions(
@@ -407,15 +405,16 @@ public final class MainMenuHubHooks {
                 });
 
         boolean hasContentAbove = false;
+        final Runnable[] syncReset = new Runnable[1];
         if (editMode[0]) {
-            MenuHubSheetUi.addCustomizeControlCard(
+            syncReset[0] = MenuHubSheetUi.addCustomizeControlCard(
                     activity, sheet, p, mediumTf, rtl,
                     () -> hubHolder[0].mainMenuMode,
                     idx -> {
                         hubHolder[0].mainMenuMode = idx;
                         MenuHubConfig.save(hubHolder[0]);
                     },
-                    MenuHubConfig.countMainCustomizations(hubHolder[0]) > 0,
+                    () -> MenuHubConfig.countMainCustomizations(hubHolder[0]) > 0,
                     () -> {
                         MenuHubConfig.resetMainCustomizations(hubHolder[0]);
                         MenuHubConfig.save(hubHolder[0]);
@@ -457,6 +456,7 @@ public final class MainMenuHubHooks {
                                 () -> {
                                     boolean nowPinned = MenuHubConfig.toggleMainPin(hubHolder[0], action.id);
                                     MenuHubConfig.save(hubHolder[0]);
+                                    if (syncReset[0] != null) syncReset[0].run();
                                     return nowPinned;
                                 })
                         .onHide(editMode[0] ? () -> {

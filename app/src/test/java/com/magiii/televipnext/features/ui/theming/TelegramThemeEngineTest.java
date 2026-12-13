@@ -345,4 +345,21 @@ public class TelegramThemeEngineTest {
         assertTrue("Themed dark banner card must stay a dark tonal surface",
                 ContrastGuard.relativeLuminance(themedCard) < 0.15);
     }
+
+    @Test
+    public void amoledOnlyModePreservesFabAndReplyAccentContrast() {
+        ColorTokens darkTokens = makeTokens(SurfaceMaterial.CLEAN, false, 0xFF38BDF8, 0xFF818CF8);
+        DesignConfig.State amoledOnly = new DesignConfig.State();
+        amoledOnly.applyThemeToTelegram = false;
+        amoledOnly.amoledBlackTelegram = true;
+
+        assertNull(TelegramThemeEngine.resolveColorOverride(
+                "chats_actionBackground", 0xFF3390EC, darkTokens, amoledOnly, true));
+        assertNull(TelegramThemeEngine.resolveColorOverride(
+                "profile_actionBackground", 0xFF3390EC, darkTokens, amoledOnly, true));
+        assertNull(TelegramThemeEngine.resolveColorOverride(
+                "featuredStickers_addButtonPressed", 0xFF3390EC, darkTokens, amoledOnly, true));
+        assertNull(TelegramThemeEngine.resolveColorOverride(
+                "chat_replyPanelLine", 0xFF3390EC, darkTokens, amoledOnly, true));
+    }
 }

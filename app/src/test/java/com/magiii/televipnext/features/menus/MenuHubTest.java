@@ -7,15 +7,19 @@ import com.magiii.televipnext.core.i18n.Keys;
 import org.junit.After;
 import org.junit.Test;
 
+import java.lang.reflect.Field;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 public class MenuHubTest {
@@ -586,5 +590,47 @@ public class MenuHubTest {
         assertEquals("9 actions", PopupMenuOrdering.formatHubSubtext(null, 9, "actions"));
         assertEquals("9 actions", PopupMenuOrdering.formatHubSubtext("%s invalid %d", 9, "actions"));
         assertEquals("", PopupMenuOrdering.formatHubSubtext("%d tools", 0, "tools"));
+    }
+
+    @SuppressWarnings("unused")
+    static final class DummySiblingContainer {
+        CharSequence firstNull = null;
+        CharSequence secondPopulated;
+
+        DummySiblingContainer(CharSequence val) {
+            this.secondPopulated = val;
+        }
+    }
+
+    @SuppressWarnings("unused")
+    static final class DummySubItemA {
+        public void setText(CharSequence text) {}
+        public void setSubtext(CharSequence subtext) {}
+    }
+
+    @SuppressWarnings("unused")
+    static final class DummySubItemB {
+        public void setText(CharSequence text) {}
+        public void setRightIcon(int resId) {}
+    }
+
+    @Test
+    public void popupMenuStyler_extractsNonNullFieldAndCachesMethodsPerClass() {
+        ConcurrentHashMap<Class<?>, Field> fieldCache = new ConcurrentHashMap<>();
+        DummySiblingContainer withFirstNull = new DummySiblingContainer("targetLayout");
+        Object extracted = PopupMenuStyler.extractFieldByType(withFirstNull, CharSequence.class, fieldCache);
+        assertEquals("targetLayout", extracted);
+        assertEquals("secondPopulated", fieldCache.get(DummySiblingContainer.class).getName());
+
+        PopupMenuStyler.SubItemMethods mA = PopupMenuStyler.resolveSubItemMethods(DummySubItemA.class);
+        PopupMenuStyler.SubItemMethods mB = PopupMenuStyler.resolveSubItemMethods(DummySubItemB.class);
+        assertNotNull(mA);
+        assertNotNull(mB);
+        assertEquals(DummySubItemA.class, mA.setText.getDeclaringClass());
+        assertNotNull(mA.setSubtext);
+        assertNull(mA.setRightIcon);
+        assertEquals(DummySubItemB.class, mB.setText.getDeclaringClass());
+        assertNull(mB.setSubtext);
+        assertNotNull(mB.setRightIcon);
     }
 }

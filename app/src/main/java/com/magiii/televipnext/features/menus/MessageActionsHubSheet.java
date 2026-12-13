@@ -150,16 +150,17 @@ public final class MessageActionsHubSheet {
                 });
 
         boolean hasContentAbove = false;
+        final Runnable[] syncReset = new Runnable[1];
 
         if (editMode[0]) {
-            MenuHubSheetUi.addCustomizeControlCard(
+            syncReset[0] = MenuHubSheetUi.addCustomizeControlCard(
                     activity, sheet, p, mediumTf, rtl,
                     () -> hubHolder[0].messageMenuMode,
                     idx -> {
                         hubHolder[0].messageMenuMode = idx;
                         MenuHubConfig.save(hubHolder[0]);
                     },
-                    MenuHubConfig.countMessageCustomizations(hubHolder[0], msgHolder[0]) > 0,
+                    () -> MenuHubConfig.countMessageCustomizations(hubHolder[0], msgHolder[0]) > 0,
                     () -> {
                         MenuHubConfig.resetMessageCustomizations(hubHolder[0], msgHolder[0]);
                         MenuHubConfig.save(hubHolder[0]);
@@ -193,7 +194,7 @@ public final class MessageActionsHubSheet {
                         true, 0, 0, tvCountLabel, null);
                 if (!activeEdit.isEmpty()) {
                     List<MenuHubSheetUi.HubActionItem> tvItems = buildTeleVipHubItems(
-                            ctx, hubHolder, activeEdit, visibleMsgIds, true, rerender);
+                            ctx, hubHolder, activeEdit, visibleMsgIds, true, rerender, syncReset[0]);
                     MenuHubSheetUi.addActionList(
                             activity, sheet, p, mediumTf, rtl, tvCard, tvItems, true, false);
                 } else {
@@ -271,6 +272,7 @@ public final class MessageActionsHubSheet {
                                         () -> {
                                             boolean nowPinned = MessageMenuConfig.toggleNativePin(msgHolder[0], optId);
                                             MessageMenuConfig.save(msgHolder[0]);
+                                            if (syncReset[0] != null) syncReset[0].run();
                                             return nowPinned;
                                         })
                                 .onHide(() -> {
@@ -392,7 +394,7 @@ public final class MessageActionsHubSheet {
                         true, 0, 0, tvCountLabel, null);
                 if (!active.isEmpty()) {
                     List<MenuHubSheetUi.HubActionItem> actionItems = buildTeleVipHubItems(
-                            ctx, hubHolder, active, visibleIds, false, rerender);
+                            ctx, hubHolder, active, visibleIds, false, rerender, null);
                     MenuHubSheetUi.addActionList(
                             activity, sheet, p, mediumTf, rtl, tvCard, actionItems, false, false);
                 } else {
@@ -522,7 +524,8 @@ public final class MessageActionsHubSheet {
             List<MessageMenuHubHooks.MessageMenuAction> actions,
             List<String> visibleIds,
             boolean editMode,
-            Runnable rerender) {
+            Runnable rerender,
+            Runnable syncReset) {
         List<MenuHubSheetUi.HubActionItem> out = new ArrayList<>(actions.size());
         for (int i = 0; i < actions.size(); i++) {
             final MessageMenuHubHooks.MessageMenuAction action = actions.get(i);
@@ -535,6 +538,7 @@ public final class MessageActionsHubSheet {
                             () -> {
                                 boolean nowPinned = MenuHubConfig.toggleMessagePin(hubHolder[0], action.id);
                                 MenuHubConfig.save(hubHolder[0]);
+                                if (syncReset != null) syncReset.run();
                                 return nowPinned;
                             })
                     .onHide(editMode ? () -> {

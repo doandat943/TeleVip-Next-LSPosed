@@ -57,6 +57,7 @@ import com.magiii.televipnext.features.ui.declutter.AlwaysShowProxy;
 import com.magiii.televipnext.features.ui.chatlist.ChatListUxHooks;
 import com.magiii.televipnext.features.ui.font.CustomFont;
 import com.magiii.televipnext.features.ui.font.CustomFontConfig;
+import com.magiii.televipnext.features.ui.chatlist.DisableNextChannel;
 import com.magiii.televipnext.features.ui.chatlist.EnableNewsFeed;
 import com.magiii.televipnext.features.ui.chatlist.HideBottomBarTabs;
 import com.magiii.televipnext.features.ui.declutter.HideNewChatButton;
@@ -185,6 +186,9 @@ public final class FeatureHookBootstrapper {
         if (NotificationGuardConfig.isEnabled()) ensureHooked("NotificationGuardHooks", NotificationGuardHooks::init);
         if (AutoForwardConfig.isEnabled()) ensureHooked("AutoForwardHooks", AutoForwardHooks::init);
         if (ChatUxConfig.isEnabled()) ensureHooked("ChatUxHooks", ChatUxHooks::init);
+        if (ChatUxConfig.isDisablePullToNextTopic()) {
+            ensureHooked(Keys.DisableNextChannel, DisableNextChannel::init);
+        }
         if (PlaybackConfig.isEnabled()) ensureHooked("PlaybackHooks", PlaybackHooks::init);
         ensureHooked("ChatListUxHooks", ChatListUxHooks::init);
         if (ProxyVpnGuard.isEnabled()) ensureHooked("ProxyVpnGuard", ProxyVpnGuard::init);

@@ -20,8 +20,11 @@ import com.magiii.televipnext.xposed.ReflectHelper;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
@@ -190,13 +193,55 @@ final class PeerBadgeSnapshotExtractor {
     // Snapshot extraction (User / UserFull / Chat / TeleVip local state)
     // -------------------------------------------------------------------------
 
+    private static final long PARTICIPANTS_CACHE_TTL_MS = 2000L;
+
+    static final class ActiveGroupContext {
+        final long chatId;
+        final int account;
+
+        ActiveGroupContext(long chatId, int account) {
+            this.chatId = chatId;
+            this.account = account;
+        }
+    }
+
+    private static final class CachedParticipantRoles {
+        final int size;
+        final long builtAtMs;
+        final Map<Long, Integer> rolesByUserId;
+
+        CachedParticipantRoles(int size, long builtAtMs, Map<Long, Integer> rolesByUserId) {
+            this.size = size;
+            this.builtAtMs = builtAtMs;
+            this.rolesByUserId = rolesByUserId;
+        }
+    }
+
+    private static final Map<Object, CachedParticipantRoles> GROUP_ROLES_CACHE =
+            Collections.synchronizedMap(new WeakHashMap<>());
+
+    static void clearParticipantRoleCache() {
+        GROUP_ROLES_CACHE.clear();
+    }
+
     static PeerSnapshot extractSnapshotByDialogId(long dialogId, Config cfg, boolean forProfile) {
-        MessagesController mc = MessagesController.getMessagesController();
-        return extractSnapshotByDialogId(mc, dialogId, cfg, forProfile);
+        return extractSnapshotByDialogId(UserConfig.getSelectedAccount(), dialogId, cfg, forProfile);
+    }
+
+    static PeerSnapshot extractSnapshotByDialogId(
+            int account, long dialogId, Config cfg, boolean forProfile) {
+        int resolvedAccount = account >= 0 ? account : UserConfig.getSelectedAccount();
+        MessagesController mc = MessagesController.getInstance(resolvedAccount);
+        return extractSnapshotByDialogId(mc, resolvedAccount, dialogId, cfg, forProfile);
     }
 
     static PeerSnapshot extractSnapshotByDialogId(
             MessagesController mc, long dialogId, Config cfg, boolean forProfile) {
+        return extractSnapshotByDialogId(mc, resolveControllerAccount(mc), dialogId, cfg, forProfile);
+    }
+
+    private static PeerSnapshot extractSnapshotByDialogId(
+            MessagesController mc, int account, long dialogId, Config cfg, boolean forProfile) {
         if (mc == null || dialogId == 0L) return null;
         // Skip encrypted secret chats (1L << 61) and other high-bit synthetic dialog IDs
         if (dialogId > 0L && !isPlainUserDialogId(dialogId)) {
@@ -204,12 +249,18 @@ final class PeerBadgeSnapshotExtractor {
         }
         if (dialogId > 0L) {
             Object user = mc.getUser(dialogId);
-            return user != null ? extractUserSnapshot(mc, user, dialogId, cfg, forProfile) : null;
+            return user != null ? extractUserSnapshot(mc, account, user, dialogId, cfg, forProfile) : null;
         } else {
             long chatId = Math.abs(dialogId);
             Object chat = mc.getChat(chatId);
             return chat != null ? extractChatSnapshot(chat, chatId, dialogId, cfg, forProfile) : null;
         }
+    }
+
+    private static int resolveControllerAccount(MessagesController mc) {
+        Object raw = mc != null ? mc.getMessagesControllerObject() : null;
+        int acc = raw != null ? MappedReflect.getInt(raw, "BaseController", "currentAccount", -1) : -1;
+        return acc >= 0 ? acc : UserConfig.getSelectedAccount();
     }
 
     static long extractDialogIdFromEntity(Object entity) {
@@ -232,7 +283,7 @@ final class PeerBadgeSnapshotExtractor {
     }
 
     private static PeerSnapshot extractUserSnapshot(
-            MessagesController mc, Object user, long userId, Config cfg, boolean forProfile) {
+            MessagesController mc, int account, Object user, long userId, Config cfg, boolean forProfile) {
         UserFieldSet fs = getUserFields(user.getClass());
         PeerSnapshot s = new PeerSnapshot();
         s.isChat = false;
@@ -263,7 +314,7 @@ final class PeerBadgeSnapshotExtractor {
         // so contacts show accurate Mutual badges even right after a cold start.
         if (normalHuman && s.peerId > 0L && !s.mutualContact
                 && cfg.isBadgeEnabled(PeerBadgeKind.MUTUAL_CONTACT)) {
-            Object tlContact = lookupContactEntry(s.peerId);
+            Object tlContact = lookupContactEntry(account, s.peerId);
             if (tlContact != null && readTlContactMutual(tlContact)) {
                 s.mutualContact = true;
             }
@@ -275,7 +326,7 @@ final class PeerBadgeSnapshotExtractor {
         }
 
         if (s.peerId > 0L && cfg.isBadgeEnabled(PeerBadgeKind.BLOCKED)) {
-            s.blocked = MessageSnapshotExtractor.isPeerBlockedInTelegram(s.peerId);
+            s.blocked = MessageSnapshotExtractor.isPeerBlockedInTelegram(account, s.peerId);
         }
 
         boolean needUserFull = s.peerId > 0L && ((!s.blocked && cfg.isBadgeEnabled(PeerBadgeKind.BLOCKED))
@@ -349,14 +400,14 @@ final class PeerBadgeSnapshotExtractor {
     // Group admin & contact lookups
     // -------------------------------------------------------------------------
 
-    static long resolveActiveGroupChatId(View parentView) {
-        if (parentView == null) return 0L;
+    static ActiveGroupContext resolveActiveGroupContext(View parentView) {
+        if (parentView == null) return null;
         Class<?> rvCls = getRecyclerViewClass();
-        if (rvCls == null || !rvCls.isInstance(parentView)) return 0L;
+        if (rvCls == null || !rvCls.isInstance(parentView)) return null;
         ensureGroupAdminReflection();
         Class<?> caCls = cachedChatActivityClass;
         Field curChatF = chatActivityCurrentChatField;
-        if (caCls == null || curChatF == null) return 0L;
+        if (caCls == null || curChatF == null) return null;
         try {
             Class<?> pvCls = parentView.getClass();
             Field caField = RV_CHAT_ACTIVITY_FIELD_CACHE.get(pvCls);
@@ -367,16 +418,23 @@ final class PeerBadgeSnapshotExtractor {
                 caField = found != null ? found : NO_FIELD_SENTINEL;
                 RV_CHAT_ACTIVITY_FIELD_CACHE.putIfAbsent(pvCls, caField);
             }
-            if (caField == NO_FIELD_SENTINEL) return 0L;
+            if (caField == NO_FIELD_SENTINEL) return null;
             Object chatActivity = caField.get(parentView);
-            if (chatActivity == null) return 0L;
+            if (chatActivity == null) return null;
             Object currentChat = curChatF.get(chatActivity);
-            if (currentChat == null || !isChatInstance(currentChat)) return 0L;
+            if (currentChat == null || !isChatInstance(currentChat)) return null;
             long chatId = readLongField(currentChat, getChatFields(currentChat.getClass()).id);
-            return chatId > 0L ? chatId : 0L;
+            if (chatId <= 0L) return null;
+            int acc = MappedReflect.getInt(chatActivity, "BaseFragment", "currentAccount", -1);
+            return new ActiveGroupContext(chatId, acc);
         } catch (Throwable ignored) {
-            return 0L;
+            return null;
         }
+    }
+
+    static long resolveActiveGroupChatId(View parentView) {
+        ActiveGroupContext ctx = resolveActiveGroupContext(parentView);
+        return ctx != null ? ctx.chatId : 0L;
     }
 
     static int lookupGroupMemberRole(MessagesController mc, long chatId, long userId) {
@@ -434,34 +492,49 @@ final class PeerBadgeSnapshotExtractor {
             Object listObj = readObjField(cps, listF);
             if (!(listObj instanceof List)) return PeerBadgeResolver.GROUP_ROLE_NONE;
             List<?> parts = (List<?>) listObj;
-            for (int i = 0, n = parts.size(); i < n; i++) {
-                Object p = parts.get(i);
-                if (p == null) continue;
-                Field uidF = chatParticipantUserIdField;
-                if (uidF == null) {
-                    uidF = findTypedField(p.getClass(), "TLRPC$ChatParticipant", "user_id", long.class);
-                    if (uidF != null) chatParticipantUserIdField = uidF;
-                }
-                if (uidF != null && readLongField(p, uidF) == userId) {
+            int size = parts.size();
+            long now = System.currentTimeMillis();
+            CachedParticipantRoles cachedRoles = GROUP_ROLES_CACHE.get(parts);
+            if (cachedRoles == null
+                    || cachedRoles.size != size
+                    || (now - cachedRoles.builtAtMs) >= PARTICIPANTS_CACHE_TTL_MS) {
+                Map<Long, Integer> rolesByUser = new HashMap<>(Math.max(4, size));
+                for (int i = 0; i < size; i++) {
+                    Object p = parts.get(i);
+                    if (p == null) continue;
+                    Field uidF = chatParticipantUserIdField;
+                    if (uidF == null) {
+                        uidF = findTypedField(p.getClass(), "TLRPC$ChatParticipant", "user_id", long.class);
+                        if (uidF != null) chatParticipantUserIdField = uidF;
+                    }
+                    if (uidF == null) continue;
+                    long uid = readLongField(p, uidF);
+                    if (uid <= 0L) continue;
+                    int role = PeerBadgeResolver.GROUP_ROLE_NONE;
                     if (cachedGrCreatorClass != null && cachedGrCreatorClass.isInstance(p)) {
-                        return PeerBadgeResolver.GROUP_ROLE_OWNER;
-                    }
-                    if (cachedGrAdminClass != null && cachedGrAdminClass.isInstance(p)) {
-                        return PeerBadgeResolver.GROUP_ROLE_ADMIN;
-                    }
-                    // Supergroup ChatFull wraps ChannelParticipant inside TL_chatChannelParticipant
-                    Object wrapped = unwrapChannelParticipant(p, cachedChPartBaseClass);
-                    if (wrapped != null) {
-                        if (cachedChCreatorClass != null && cachedChCreatorClass.isInstance(wrapped)) {
-                            return PeerBadgeResolver.GROUP_ROLE_OWNER;
+                        role = PeerBadgeResolver.GROUP_ROLE_OWNER;
+                    } else if (cachedGrAdminClass != null && cachedGrAdminClass.isInstance(p)) {
+                        role = PeerBadgeResolver.GROUP_ROLE_ADMIN;
+                    } else {
+                        // Supergroup ChatFull wraps ChannelParticipant inside TL_chatChannelParticipant
+                        Object wrapped = unwrapChannelParticipant(p, cachedChPartBaseClass);
+                        if (wrapped != null) {
+                            if (cachedChCreatorClass != null && cachedChCreatorClass.isInstance(wrapped)) {
+                                role = PeerBadgeResolver.GROUP_ROLE_OWNER;
+                            } else if (cachedChAdminClass != null && cachedChAdminClass.isInstance(wrapped)) {
+                                role = PeerBadgeResolver.GROUP_ROLE_ADMIN;
+                            }
                         }
-                        if (cachedChAdminClass != null && cachedChAdminClass.isInstance(wrapped)) {
-                            return PeerBadgeResolver.GROUP_ROLE_ADMIN;
-                        }
                     }
-                    return PeerBadgeResolver.GROUP_ROLE_NONE;
+                    if (role != PeerBadgeResolver.GROUP_ROLE_NONE) {
+                        rolesByUser.put(uid, role);
+                    }
                 }
+                cachedRoles = new CachedParticipantRoles(size, now, rolesByUser);
+                GROUP_ROLES_CACHE.put(parts, cachedRoles);
             }
+            Integer hitRole = cachedRoles.rolesByUserId.get(userId);
+            return hitRole != null ? hitRole : PeerBadgeResolver.GROUP_ROLE_NONE;
         } catch (Throwable ignored) {}
         return PeerBadgeResolver.GROUP_ROLE_NONE;
     }
@@ -533,14 +606,15 @@ final class PeerBadgeSnapshotExtractor {
         }
     }
 
-    private static Object lookupContactEntry(long userId) {
+    private static Object lookupContactEntry(int account, long userId) {
         if (userId <= 0L) return null;
         ensureContactsControllerReflection();
         Method getInst = contactsGetInstanceMethod;
         Field dictF = contactsDictField;
         if (getInst == null || dictF == null) return null;
         try {
-            Object cc = getInst.invoke(null, UserConfig.getSelectedAccount());
+            int useAcc = account >= 0 ? account : UserConfig.getSelectedAccount();
+            Object cc = getInst.invoke(null, useAcc);
             if (cc == null) return null;
             Object dict = dictF.get(cc);
             if (dict instanceof Map) {

@@ -236,7 +236,7 @@ final class MenuHubSheetUi {
                 onToggleEditMode);
     }
 
-    static void addCustomizeControlCard(
+    static Runnable addCustomizeControlCard(
             Activity activity,
             UiBottomSheet sheet,
             UiDesign.Palette p,
@@ -244,7 +244,7 @@ final class MenuHubSheetUi {
             boolean rtl,
             UiSheetComponents.IntGetter modeGetter,
             UiSheetComponents.IntSetter modeSetter,
-            boolean hasCustomizations,
+            java.util.function.BooleanSupplier hasCustomizations,
             Runnable onReset) {
         LinearLayout card = UiSheetComponents.createCard(activity, p);
         card.setPadding(
@@ -270,10 +270,15 @@ final class MenuHubSheetUi {
         LinearLayout.LayoutParams labelLp = new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
 
-        View resetPill = null;
-        if (hasCustomizations && onReset != null) {
-            resetPill = buildResetPill(activity, sheet, p, mediumTf, rtl, onReset);
-        }
+        final View resetPill = onReset != null
+                ? buildResetPill(activity, sheet, p, mediumTf, rtl, onReset)
+                : null;
+        final Runnable syncResetPill = () -> {
+            if (resetPill != null) {
+                boolean show = hasCustomizations != null && hasCustomizations.getAsBoolean();
+                resetPill.setVisibility(show ? View.VISIBLE : View.GONE);
+            }
+        };
 
         if (rtl) {
             if (resetPill != null) {
@@ -290,6 +295,7 @@ final class MenuHubSheetUi {
                 topRow.addView(resetPill, rLp);
             }
         }
+        syncResetPill.run();
         card.addView(topRow, UiSheetComponents.matchWrap());
 
         // Sleek 2-segment iOS-style mode selector track
@@ -346,6 +352,7 @@ final class MenuHubSheetUi {
                 }
                 modeSetter.set(idx);
                 sync.run();
+                syncResetPill.run();
                 if (idx == MenuHubConfig.MODE_FLAT && prev != MenuHubConfig.MODE_FLAT) {
                     sheet.showToast(Translator.get(Keys.MenuHubFlatModeToast));
                 }
@@ -363,6 +370,7 @@ final class MenuHubSheetUi {
         card.addView(track, trackLp);
 
         sheet.content.addView(card, UiSheetComponents.matchWrap());
+        return syncResetPill;
     }
 
     private static View buildResetPill(

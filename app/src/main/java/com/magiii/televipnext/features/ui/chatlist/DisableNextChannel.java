@@ -6,6 +6,7 @@ import android.view.View;
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.config.ConfigManager;
+import com.magiii.televipnext.features.chats.ChatUxConfig;
 import com.magiii.televipnext.xposed.BaseMethodHook;
 import com.magiii.televipnext.xposed.HMethod;
 import com.magiii.televipnext.core.logging.Logger;
@@ -27,15 +28,17 @@ import java.util.concurrent.atomic.AtomicBoolean;
  */
 public class DisableNextChannel {
 
-    public static boolean isEnable = false;
+    public static volatile boolean isEnable = false;
+    private static final Object INIT_LOCK = new Object();
 
     private static volatile Method cachedVisAnimSetMethod;
     private static final AtomicBoolean scrollHookInstalled = new AtomicBoolean(false);
 
     public static void init() {
-        try {
+        if (isEnable) return;
+        synchronized (INIT_LOCK) {
             if (isEnable) return;
-            isEnable = true;
+            try {
 
             Class<?> chatActClass = ClassLoad.getClass(ClassNames.CHAT_ACTIVITY);
             if (chatActClass == null) {
@@ -80,15 +83,17 @@ public class DisableNextChannel {
                 HMethod.hookMethod(animateMethod, new BaseMethodHook() {
                     @Override
                     protected void beforeMethod(MethodHookParam param) {
-                        if (ConfigManager.disableNextChannel == null
-                                || !ConfigManager.disableNextChannel.isEnable()) {
+                        boolean channelOff = ConfigManager.disableNextChannel != null
+                                && ConfigManager.disableNextChannel.isEnable();
+                        boolean topicOff = ChatUxConfig.isDisablePullToNextTopic();
+                        if (!channelOff && !topicOff) {
                             return;
                         }
                         Object chatActivity = param.thisObject;
                         if (chatActivity == null) return;
                         try {
                             boolean isTopic = isTopicField != null && isTopicField.getBoolean(chatActivity);
-                            if (shouldBlockPullUp(true, isTopic)) {
+                            if (shouldBlockPullUp(channelOff, isTopic)) {
                                 param.setResult(null);
                             }
                         } catch (Throwable t) {
@@ -99,11 +104,14 @@ public class DisableNextChannel {
                 hookedSecondary = true;
             }
 
-            if (!hookedPrimary && !hookedSecondary) {
+            if (hookedPrimary || hookedSecondary) {
+                isEnable = true;
+            } else {
                 Logger.w("DisableNextChannel: failed to resolve scrollVerticallyBy or animateToNextChat");
             }
         } catch (Throwable e) {
             Logger.e(e);
+        }
         }
     }
 
@@ -131,8 +139,10 @@ public class DisableNextChannel {
         HMethod.hookMethod(scrollMethod, new BaseMethodHook() {
             @Override
             protected void afterMethod(MethodHookParam param) {
-                if (ConfigManager.disableNextChannel == null
-                        || !ConfigManager.disableNextChannel.isEnable()) {
+                boolean channelOff = ConfigManager.disableNextChannel != null
+                        && ConfigManager.disableNextChannel.isEnable();
+                boolean topicOff = ChatUxConfig.isDisablePullToNextTopic();
+                if (!channelOff && !topicOff) {
                     return;
                 }
                 Object layoutManager = param.thisObject;
@@ -141,7 +151,7 @@ public class DisableNextChannel {
                     Object chatActivity = outerField.get(layoutManager);
                     if (chatActivity == null) return;
                     boolean isTopic = isTopicField != null && isTopicField.getBoolean(chatActivity);
-                    if (!shouldBlockPullUp(true, isTopic)) return;
+                    if (!shouldBlockPullUp(channelOff, isTopic)) return;
 
                     float offset = pullingDownOffsetField.getFloat(chatActivity);
                     if (!shouldResetOffset(offset)) return;
@@ -219,7 +229,7 @@ public class DisableNextChannel {
 
     static boolean shouldBlockPullUp(boolean enabled, boolean isTopic) {
         if (isTopic) {
-            return com.magiii.televipnext.features.chats.ChatUxConfig.isDisablePullToNextTopic();
+            return ChatUxConfig.isDisablePullToNextTopic();
         }
         return enabled;
     }
