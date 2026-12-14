@@ -2,8 +2,6 @@ package com.magiii.televipnext.features.ui.wallpaper;
 
 import android.content.Context;
 
-import com.google.gson.Gson;
-import com.google.gson.GsonBuilder;
 import com.magiii.televipnext.core.config.JsonConfigStore;
 import com.magiii.televipnext.design.custom.DesignConfig;
 import com.magiii.televipnext.core.i18n.Keys;
@@ -25,10 +23,8 @@ public final class ChatWallpaperConfig {
     public static final int SCHEMA_VERSION = 1;
     private static final String WALLPAPER_SUBDIR = "televip_wallpapers";
 
-    private static final Gson GSON = new GsonBuilder().disableHtmlEscaping().create();
     private static final JsonConfigStore<State> STORE = JsonConfigStore
             .builder(State.class, JsonConfigStore.configPrefsStorage(Keys.PerChatWallpapersData, null), State::new)
-            .gson(GSON)
             .copy(State::copy)
             .normalizer(State::normalize)
             .build();

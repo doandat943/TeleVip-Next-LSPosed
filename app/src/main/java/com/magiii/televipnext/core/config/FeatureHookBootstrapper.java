@@ -67,6 +67,9 @@ import com.magiii.televipnext.features.ui.theming.LiquidGlass;
 import com.magiii.televipnext.features.ui.peerbadges.PeerBadges;
 import com.magiii.televipnext.features.ui.peerbadges.PeerBadgesConfig;
 import com.magiii.televipnext.features.ui.theming.TelegramAtmosphereHook;
+import com.magiii.televipnext.features.ui.theming.TelegramThemeEngine;
+import com.magiii.televipnext.features.ui.wallpaper.ChatWallpaperEngine;
+import com.magiii.televipnext.features.ui.wallpaper.MainWallpaperEngine;
 import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.logging.Logger;
 
@@ -129,6 +132,7 @@ public final class FeatureHookBootstrapper {
             return;
         }
         boolean hidePhoneInited = false;
+        boolean liquidGlassInited = false;
         for (ConfigItem item : ConfigManager.getItems()) {
             if (item == null) continue;
             if (item.getType() == ConfigItem.EXPANDABLE_SWITCH) {
@@ -143,6 +147,10 @@ public final class FeatureHookBootstrapper {
             }
             if (item.getType() != ConfigItem.SWITCH && item.getIntValue() == 0) continue;
             if (item.isEnable() || (item.getType() == ConfigItem.TEXT && item.getIntValue() > 0)) {
+                if (item == ConfigManager.liquidGlass) {
+                    // Defer LiquidGlass#init until after DialogsActivity hooks register below.
+                    continue;
+                }
                 ensureHooked(item.getKey(), item::run);
                 if (item == ConfigManager.hidePhone) {
                     hidePhoneInited = true;
@@ -156,7 +164,6 @@ public final class FeatureHookBootstrapper {
         if (ConfigManager.unlimitedPinnedChats != null) ensureHooked("LocalPinnedChats", LocalPinnedChats::init);
         // Register HidePhone hooks unconditionally (no-op in MODE_OFF) so live mode toggles work without restart.
         if (ConfigManager.hidePhone != null && !hidePhoneInited) ensureHooked("HidePhone", HidePhone::init);
-        if (ConfigManager.liquidGlass != null && LiquidGlass.isSupported()) ensureHooked("LiquidGlass", LiquidGlass::init);
         if (ConfigManager.showUserID != null || ConfigManager.showProfilePeerInfo != null) {
             ensureHooked("ShowProfileIdDc", ShowProfileIdDc::init);
         }
@@ -210,7 +217,14 @@ public final class FeatureHookBootstrapper {
         if (ConfigManager.callRecording != null) ensureHooked("CallRecordingHooks", CallRecordingHooks::init);
         if (PreventMedia.isReportViewedKeepLocalEnabled()) ensureHooked("PreventMedia", PreventMedia::init);
         ensureHooked("AiFeatureBootstrap", AiFeatureBootstrap::init);
+        ensureHooked("TelegramThemeEngine", TelegramThemeEngine::init);
+        ensureHooked("ChatWallpaperEngine", ChatWallpaperEngine::init);
+        ensureHooked("MainWallpaperEngine", MainWallpaperEngine::init);
         ensureHooked("TelegramAtmosphereHook", TelegramAtmosphereHook::init);
+        if (ConfigManager.liquidGlass != null && LiquidGlass.isSupported() && !liquidGlassInited) {
+            liquidGlassInited = true;
+            ensureHooked("LiquidGlass", LiquidGlass::init);
+        }
     }
 
     public static void refreshLiveUiForKey(String key) {

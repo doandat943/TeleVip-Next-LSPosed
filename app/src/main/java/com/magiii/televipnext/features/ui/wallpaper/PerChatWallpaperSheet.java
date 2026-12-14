@@ -1,7 +1,6 @@
 package com.magiii.televipnext.features.ui.wallpaper;
 
 import android.app.Activity;
-import android.content.Context;
 import android.graphics.Typeface;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -52,7 +51,10 @@ public final class PerChatWallpaperSheet {
                     520);
             final AtomicBoolean dismissed = new AtomicBoolean(false);
             if (sheet.dialog != null) {
-                sheet.dialog.setOnDismissListener(d -> dismissed.set(true));
+                sheet.dialog.setOnDismissListener(d -> {
+                    dismissed.set(true);
+                    UiFilePicker.clearPendingCallback();
+                });
             }
             final LinearLayout content = sheet.content;
 
@@ -71,58 +73,60 @@ public final class PerChatWallpaperSheet {
                 };
 
                 final Runnable pickPhoto = () -> UiFilePicker.openDocument(activity, "image/*", null, uri -> {
-                    if (uri == null || dismissed.get() || activity.isFinishing() || activity.isDestroyed()) return;
+                    if (uri == null || activity.isFinishing() || activity.isDestroyed()) return;
                     ModuleStorage.getStorage().post(() -> {
-                        boolean saved = ChatWallpaperEngine.savePerChatWallpaperFromUri(
+                        boolean saved = WallpaperStorage.savePerChatWallpaperFromUri(
                                 activity, account, dialogId, uri);
                         activity.runOnUiThread(() -> {
-                            if (dismissed.get() || activity.isFinishing() || activity.isDestroyed()) return;
+                            if (activity.isFinishing() || activity.isDestroyed()) return;
+                            if (saved) {
+                                ChatWallpaperConfig.setImageOverride(account, dialogId);
+                                ChatWallpaperEngine.applyLiveToChatActivity(chatActivityObj);
+                            }
+                            if (dismissed.get()) return;
                             if (!saved) {
                                 sheet.showToast(Translator.get(Keys.DesignChatWallpaperFailedToast));
                                 rebind[0].run();
                                 return;
                             }
-                            ChatWallpaperConfig.setImageOverride(account, dialogId);
-                            ChatWallpaperEngine.applyLiveToChatActivity(chatActivityObj);
                             sheet.showToast(Translator.get(Keys.DesignChatWallpaperSavedToast));
                             rebind[0].run();
                         });
                     });
                 });
 
+                final Runnable resetPerChat = () -> {
+                    ChatWallpaperConfig.clearOverride(account, dialogId);
+                    WallpaperStorage.clearPerChatWallpaper(activity, account, dialogId);
+                    ChatWallpaperEngine.applyLiveToChatActivity(chatActivityObj);
+                    rebind[0].run();
+                };
+
                 UiSheetComponents.addChipSelectorRow(
                         activity, p, mediumTf, rtl, modeCard,
-                        Translator.get(Keys.DesignChatWallpaperMode),
+                        null,
                         modeLabels,
                         () -> selectedIdx[0],
                         idx -> {
-                            if (idx == 3 && !ChatWallpaperEngine.hasPerChatWallpaper(activity, account, dialogId)) {
+                            if (idx == 3 && !WallpaperStorage.hasPerChatWallpaper(activity, account, dialogId)) {
                                 pickPhoto.run();
-                                rebind[0].run();
                                 return;
                             }
                             selectedIdx[0] = idx;
                             if (idx == 0) {
                                 ChatWallpaperConfig.clearOverride(account, dialogId);
-                                ChatWallpaperEngine.clearPerChatWallpaper(activity, account, dialogId);
-                                ChatWallpaperEngine.applyLiveToChatActivity(chatActivityObj);
-                                rebind[0].run();
                             } else if (idx == 1) {
                                 ChatWallpaperConfig.setOverride(
                                         account, dialogId, DesignConfig.WALLPAPER_MODE_GRADIENT);
-                                ChatWallpaperEngine.applyLiveToChatActivity(chatActivityObj);
-                                rebind[0].run();
                             } else if (idx == 2) {
                                 ChatWallpaperConfig.setOverride(
                                         account, dialogId, DesignConfig.WALLPAPER_MODE_PATTERN);
-                                ChatWallpaperEngine.applyLiveToChatActivity(chatActivityObj);
-                                rebind[0].run();
                             } else if (idx == 3) {
                                 ChatWallpaperConfig.setOverride(
                                         account, dialogId, DesignConfig.WALLPAPER_MODE_IMAGE);
-                                ChatWallpaperEngine.applyLiveToChatActivity(chatActivityObj);
-                                rebind[0].run();
                             }
+                            ChatWallpaperEngine.applyLiveToChatActivity(chatActivityObj);
+                            rebind[0].run();
                         },
                         false);
 
@@ -141,12 +145,7 @@ public final class PerChatWallpaperSheet {
                             Translator.get(Keys.PerChatWallpaperReset),
                             0xFFEF4444,
                             true,
-                            () -> {
-                                ChatWallpaperConfig.clearOverride(account, dialogId);
-                                ChatWallpaperEngine.clearPerChatWallpaper(activity, account, dialogId);
-                                ChatWallpaperEngine.applyLiveToChatActivity(chatActivityObj);
-                                rebind[0].run();
-                            });
+                            resetPerChat);
                 }
 
                 TextView statusTv = new TextView(activity);
@@ -181,7 +180,7 @@ public final class PerChatWallpaperSheet {
         return 0;
     }
 
-    public static String badgeLabelForChat(Context ctx, int account, long dialogId) {
+    public static String badgeLabelForChat(int account, long dialogId) {
         return ChatWallpaperConfig.getOverride(account, dialogId) != null
                 ? Translator.get(Keys.PerChatWallpaperActiveBadge)
                 : null;

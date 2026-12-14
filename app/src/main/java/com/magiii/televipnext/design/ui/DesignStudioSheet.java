@@ -23,6 +23,7 @@ import com.magiii.televipnext.design.tokens.PaletteEngine;
 import com.magiii.televipnext.design.tokens.PaletteSource;
 import com.magiii.televipnext.features.ui.wallpaper.ChatWallpaperConfig;
 import com.magiii.televipnext.features.ui.wallpaper.ChatWallpaperEngine;
+import com.magiii.televipnext.features.ui.wallpaper.WallpaperStorage;
 import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.i18n.Translator;
 import com.magiii.televipnext.core.logging.Logger;
@@ -112,11 +113,317 @@ public final class DesignStudioSheet {
             DesignAtmosphereTabBuilder.populateAtmosphereTab(activity, tabs.pages[TAB_ATMOSPHERE],
                     initialPalette, mediumTf, rtl, onDesignChanged, notifyAndRebind);
 
-            sheet.dialog.setOnDismissListener(d -> UiFilePicker.clearPendingCallback());
-            sheet.present(initialPalette.light);
+        sheet.dialog.setOnDismissListener(d -> UiFilePicker.clearPendingCallback());
+        sheet.present(initialPalette.light);
         } catch (Throwable t) {
             Logger.e(t);
         }
+    }
+
+    private static void addWallpaperSliderRow(
+            Activity activity,
+            UiDesign.Palette p,
+            Typeface mediumTf,
+            boolean rtl,
+            LinearLayout parent,
+            String labelText,
+            String unitSuffix,
+            int min,
+            int max,
+            int step,
+            int initialVal,
+            java.util.function.IntConsumer onCommit) {
+        LinearLayout wrap = new LinearLayout(activity);
+        wrap.setOrientation(LinearLayout.VERTICAL);
+        wrap.setPadding(AndroidHelpers.dp(activity, 16), AndroidHelpers.dp(activity, 13), AndroidHelpers.dp(activity, 16), AndroidHelpers.dp(activity, 10));
+
+        LinearLayout top = new LinearLayout(activity);
+        top.setOrientation(LinearLayout.HORIZONTAL);
+        top.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+
+        TextView label = new TextView(activity);
+        label.setText(labelText);
+        label.setTextColor(p.textPrimary);
+        label.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f);
+        label.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
+        label.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+
+        final TextView pill = DesignStudioWidgets.createCompactPill(
+                activity, p, mediumTf, initialVal + unitSuffix);
+        LinearLayout.LayoutParams lblLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        if (rtl) {
+            LinearLayout.LayoutParams valLp = UiSheetComponents.wrapWrap();
+            valLp.rightMargin = AndroidHelpers.dp(activity, 12);
+            top.addView(pill, valLp);
+            top.addView(label, lblLp);
+        } else {
+            lblLp.rightMargin = AndroidHelpers.dp(activity, 12);
+            top.addView(label, lblLp);
+            top.addView(pill);
+        }
+        wrap.addView(top);
+
+        UiDesign.UiSliderView slider = new UiDesign.UiSliderView(
+                activity, p, min, max, step, initialVal, rtl);
+        slider.setOnValueChangeListener((v, fromUser, finished) -> {
+            pill.setText(v + unitSuffix);
+            if (finished && onCommit != null) {
+                onCommit.accept(v);
+            }
+        });
+        LinearLayout.LayoutParams slLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, AndroidHelpers.dp(activity, 42));
+        slLp.topMargin = AndroidHelpers.dp(activity, 4);
+        wrap.addView(slider, slLp);
+        parent.addView(wrap);
+    }
+
+    private static void appendMainWallpaperControls(
+            Activity activity,
+            UiDesign.Palette p,
+            Typeface mediumTf,
+            boolean rtl,
+            float chipRadius,
+            DesignConfig.State cfg,
+            LinearLayout wallpaperCard,
+            Runnable onDesignChanged,
+            Runnable notifyAndRebind,
+            java.util.function.Consumer<String> showSheetToast) {
+        wallpaperCard.addView(UiSheetComponents.createDivider(activity, p));
+        LinearLayout mwWrap = new LinearLayout(activity);
+        mwWrap.setOrientation(LinearLayout.VERTICAL);
+        mwWrap.setPadding(AndroidHelpers.dp(activity, 14), AndroidHelpers.dp(activity, 12), AndroidHelpers.dp(activity, 14), AndroidHelpers.dp(activity, 12));
+
+        String currentMode = DesignConfig.normalizeMainWallpaperMode(cfg.telegramMainWallpaperMode);
+        String[] mwModes = {
+                DesignConfig.MAIN_WALLPAPER_OFF,
+                DesignConfig.MAIN_WALLPAPER_SAME_AS_CHAT,
+                DesignConfig.MAIN_WALLPAPER_GRADIENT,
+                DesignConfig.MAIN_WALLPAPER_PATTERN,
+                DesignConfig.MAIN_WALLPAPER_IMAGE
+        };
+        String[] mwLabels = {
+                Translator.get(Keys.DesignMainWallpaperOff),
+                Translator.get(Keys.DesignMainWallpaperSameAsChat),
+                Translator.get(Keys.DesignMainWallpaperGradient),
+                Translator.get(Keys.DesignMainWallpaperPattern),
+                Translator.get(Keys.DesignMainWallpaperImage)
+        };
+        addModeHeaderRow(activity, p, mediumTf, rtl, mwWrap,
+                Translator.get(Keys.DesignMainWallpaperMode),
+                resolveActiveModeLabel(mwModes, mwLabels, currentMode));
+
+        final Runnable pickCustomMainPhoto = () -> UiFilePicker.openDocument(activity, "image/*", null, uri -> {
+            if (uri == null) return;
+            ModuleStorage.getStorage().post(() -> {
+                boolean saved = WallpaperStorage.saveMainWallpaperFromUri(activity, uri);
+                activity.runOnUiThread(() -> {
+                    if (activity.isFinishing()) return;
+                    if (!saved) {
+                        showSheetToast.accept(Translator.get(Keys.DesignMainWallpaperFailedToast));
+                        return;
+                    }
+                    DesignConfig.update(s -> {
+                        s.telegramMainWallpaperImageVer = System.currentTimeMillis();
+                        s.telegramMainWallpaperMode = DesignConfig.MAIN_WALLPAPER_IMAGE;
+                    });
+                    showSheetToast.accept(Translator.get(Keys.DesignMainWallpaperSavedToast));
+                    notifyAndRebind.run();
+                });
+            });
+        });
+
+        addModeChipGrid(activity, p, mediumTf, chipRadius, mwWrap,
+                mwModes, mwLabels, new int[]{2, 3}, currentMode, modeVal -> {
+                    if (DesignConfig.MAIN_WALLPAPER_IMAGE.equals(modeVal)
+                            && !WallpaperStorage.hasMainWallpaper(activity)) {
+                        pickCustomMainPhoto.run();
+                        return;
+                    }
+                    if (!modeVal.equals(DesignConfig.getState().telegramMainWallpaperMode)) {
+                        DesignConfig.setTelegramMainWallpaperMode(modeVal);
+                        notifyAndRebind.run();
+                    }
+                });
+
+        if (DesignConfig.MAIN_WALLPAPER_IMAGE.equals(currentMode)) {
+            addPhotoActionRow(activity, p, mediumTf, mwWrap,
+                    Translator.get(Keys.DesignMainWallpaperPickImage),
+                    Translator.get(Keys.DesignMainWallpaperClearImage),
+                    WallpaperStorage.hasMainWallpaper(activity),
+                    pickCustomMainPhoto,
+                    () -> {
+                        WallpaperStorage.clearMainWallpaper(activity);
+                        DesignConfig.update(s -> {
+                            s.telegramMainWallpaperImageVer = System.currentTimeMillis();
+                            s.telegramMainWallpaperMode = DesignConfig.MAIN_WALLPAPER_OFF;
+                        });
+                        notifyAndRebind.run();
+                    });
+        }
+        wallpaperCard.addView(mwWrap);
+
+        if (!DesignConfig.MAIN_WALLPAPER_OFF.equals(currentMode)) {
+            UiSheetComponents.addToggleRow(
+                    activity, p, null, rtl, wallpaperCard,
+                    Translator.get(Keys.DesignMainWallpaperTint),
+                    Translator.get(Keys.DesignMainWallpaperTintDesc),
+                    () -> DesignConfig.getState().telegramMainWallpaperTint,
+                    DesignConfig::setTelegramMainWallpaperTint,
+                    onDesignChanged,
+                    true);
+
+            wallpaperCard.addView(UiSheetComponents.createDivider(activity, p));
+            addWallpaperSliderRow(
+                    activity, p, mediumTf, rtl, wallpaperCard,
+                    Translator.get(Keys.DesignMainWallpaperDim), "%",
+                    0, 85, 5, cfg.telegramMainWallpaperDim,
+                    v -> {
+                        DesignConfig.setTelegramMainWallpaperDim(v);
+                        if (onDesignChanged != null) onDesignChanged.run();
+                    });
+
+            wallpaperCard.addView(UiSheetComponents.createDivider(activity, p));
+            addWallpaperSliderRow(
+                    activity, p, mediumTf, rtl, wallpaperCard,
+                    Translator.get(Keys.DesignMainWallpaperBlur), "",
+                    0, 25, 1, cfg.telegramMainWallpaperBlur,
+                    v -> {
+                        DesignConfig.setTelegramMainWallpaperBlur(v);
+                        if (onDesignChanged != null) onDesignChanged.run();
+                    });
+        }
+    }
+
+    private static String resolveActiveModeLabel(String[] modes, String[] labels, String currentMode) {
+        for (int i = 0; i < modes.length && i < labels.length; i++) {
+            if (modes[i].equals(currentMode)) {
+                return labels[i];
+            }
+        }
+        return labels.length > 0 ? labels[0] : "";
+    }
+
+    private static void addModeHeaderRow(
+            Activity activity,
+            UiDesign.Palette p,
+            Typeface mediumTf,
+            boolean rtl,
+            LinearLayout container,
+            String title,
+            String activeLabel) {
+        LinearLayout top = new LinearLayout(activity);
+        top.setOrientation(LinearLayout.HORIZONTAL);
+        top.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        top.setPadding(AndroidHelpers.dp(activity, 2), 0, AndroidHelpers.dp(activity, 2), AndroidHelpers.dp(activity, 10));
+
+        TextView labelTv = new TextView(activity);
+        labelTv.setText(title);
+        labelTv.setTextColor(p.textPrimary);
+        labelTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f);
+        labelTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
+        labelTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+
+        TextView pillTv = DesignStudioWidgets.createCompactPill(activity, p, mediumTf, activeLabel);
+        LinearLayout.LayoutParams lblLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        if (rtl) {
+            LinearLayout.LayoutParams valLp = UiSheetComponents.wrapWrap();
+            valLp.rightMargin = AndroidHelpers.dp(activity, 10);
+            top.addView(pillTv, valLp);
+            top.addView(labelTv, lblLp);
+        } else {
+            lblLp.rightMargin = AndroidHelpers.dp(activity, 10);
+            top.addView(labelTv, lblLp);
+            top.addView(pillTv);
+        }
+        container.addView(top);
+    }
+
+    private static void addModeChipGrid(
+            Activity activity,
+            UiDesign.Palette p,
+            Typeface mediumTf,
+            float chipRadius,
+            LinearLayout container,
+            String[] modes,
+            String[] labels,
+            int[] rowCounts,
+            String currentMode,
+            java.util.function.Consumer<String> onSelectMode) {
+        int offset = 0;
+        for (int r = 0; r < rowCounts.length && offset < modes.length; r++) {
+            int count = Math.min(rowCounts[r], modes.length - offset);
+            LinearLayout row = new LinearLayout(activity);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            LinearLayout.LayoutParams rLp = UiSheetComponents.matchWrap();
+            if (r > 0) rLp.topMargin = AndroidHelpers.dp(activity, 8);
+            row.setLayoutParams(rLp);
+
+            for (int col = 0; col < count; col++) {
+                int idx = offset + col;
+                final String modeVal = modes[idx];
+                boolean active = modeVal.equals(currentMode);
+                TextView chip = new TextView(activity);
+                chip.setText(labels[idx]);
+                chip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
+                chip.setTypeface(mediumTf);
+                chip.setGravity(Gravity.CENTER);
+                chip.setSingleLine(true);
+                chip.setEllipsize(TextUtils.TruncateAt.END);
+                chip.setMinimumHeight(AndroidHelpers.dp(activity, 40));
+                chip.setPadding(AndroidHelpers.dp(activity, 8), AndroidHelpers.dp(activity, 8), AndroidHelpers.dp(activity, 8), AndroidHelpers.dp(activity, 8));
+                DesignStudioWidgets.styleSelectableChip(activity, p, chip, active, chipRadius);
+                UiDesign.attachPressScale(chip);
+                chip.setOnClickListener(v -> {
+                    v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+                    onSelectMode.accept(modeVal);
+                });
+                LinearLayout.LayoutParams cLp = new LinearLayout.LayoutParams(
+                        0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+                if (col > 0) cLp.setMarginStart(AndroidHelpers.dp(activity, 4));
+                if (col + 1 < count) cLp.setMarginEnd(AndroidHelpers.dp(activity, 4));
+                row.addView(chip, cLp);
+            }
+            offset += count;
+            container.addView(row);
+        }
+    }
+
+    private static void addPhotoActionRow(
+            Activity activity,
+            UiDesign.Palette p,
+            Typeface mediumTf,
+            LinearLayout container,
+            String pickLabel,
+            String clearLabel,
+            boolean hasPhoto,
+            Runnable onPick,
+            Runnable onClear) {
+        LinearLayout photoActions = new LinearLayout(activity);
+        photoActions.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams paLp = UiSheetComponents.matchWrap();
+        paLp.topMargin = AndroidHelpers.dp(activity, 10);
+
+        TextView pickBtn = UiSheetComponents.createActionButton(
+                activity, p, mediumTf, pickLabel, UiSheetComponents.BUTTON_SECONDARY);
+        pickBtn.setOnClickListener(v -> onPick.run());
+
+        if (hasPhoto) {
+            LinearLayout.LayoutParams p1 = new LinearLayout.LayoutParams(0, AndroidHelpers.dp(activity, 42), 1f);
+            p1.setMarginEnd(AndroidHelpers.dp(activity, 8));
+            photoActions.addView(pickBtn, p1);
+
+            TextView clearBtn = UiSheetComponents.createActionButton(
+                    activity, p, mediumTf, clearLabel, UiSheetComponents.BUTTON_DANGER);
+            clearBtn.setOnClickListener(v -> onClear.run());
+            photoActions.addView(clearBtn, new LinearLayout.LayoutParams(0, AndroidHelpers.dp(activity, 42), 1f));
+        } else {
+            photoActions.addView(pickBtn, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, AndroidHelpers.dp(activity, 42)));
+        }
+        container.addView(photoActions, paLp);
     }
 
     /**
@@ -397,24 +704,30 @@ public final class DesignStudioSheet {
                 onDesignChanged,
                 true);
 
-        UiSheetComponents.addToggleRow(
-                activity, p, null, rtl, themeSubGroup,
-                Translator.get(Keys.DesignChatWallpaperTint),
-                Translator.get(Keys.DesignChatWallpaperTintDesc),
-                () -> DesignConfig.getState().telegramChatWallpaperTint,
-                DesignConfig::setTelegramChatWallpaperTint,
-                onDesignChanged,
-                true);
-
         themeSubGroup.setAlpha(cfg.applyThemeToTelegram ? 1f : 0.45f);
         UiSheetComponents.setGroupInteractive(themeSubGroup, cfg.applyThemeToTelegram);
         tgThemeCard.addView(themeSubGroup, UiSheetComponents.matchWrap());
 
-        // Chat Background Replacement Selector (Telegram / Gradient / Pattern / Custom Photo)
-        tgThemeCard.addView(UiSheetComponents.createDivider(activity, p));
+        UiSheetComponents.addToggleRow(
+                activity, p, null, rtl, tgThemeCard,
+                Translator.get(Keys.DesignAmoledBlack),
+                Translator.get(Keys.DesignAmoledBlackDesc),
+                () -> DesignConfig.getState().amoledBlackTelegram,
+                DesignConfig::setAmoledBlackTelegram,
+                onDesignChanged,
+                true);
+        page.addView(tgThemeCard, UiSheetComponents.topMarginLp(activity, 12));
+
+        // 4. Dedicated Wallpapers Card (Chat Background, Per-Chat Override & Main Screen Wallpaper)
+        LinearLayout wallpaperCard = UiSheetComponents.createCard(activity, p);
+        wallpaperCard.addView(UiSheetComponents.createSectionHeaderRow(
+                activity, p, mediumTf,
+                Translator.get(Keys.DesignWallpaperSection),
+                Color.rgb(99, 102, 241), UiVectorIcons.ICON_MEDIA));
+
         LinearLayout wpWrap = new LinearLayout(activity);
         wpWrap.setOrientation(LinearLayout.VERTICAL);
-        wpWrap.setPadding(AndroidHelpers.dp(activity, 14), AndroidHelpers.dp(activity, 13), AndroidHelpers.dp(activity, 14), AndroidHelpers.dp(activity, 12));
+        wpWrap.setPadding(AndroidHelpers.dp(activity, 14), AndroidHelpers.dp(activity, 10), AndroidHelpers.dp(activity, 14), AndroidHelpers.dp(activity, 12));
 
         String currentWpMode = DesignConfig.normalizeWallpaperMode(cfg.telegramChatWallpaperMode);
         String[] wpModes = {
@@ -429,86 +742,34 @@ public final class DesignStudioSheet {
                 Translator.get(Keys.DesignChatWallpaperPattern),
                 Translator.get(Keys.DesignChatWallpaperImage)
         };
-        String activeWpLabel = wpLabels[0];
-        for (int i = 0; i < wpModes.length; i++) {
-            if (wpModes[i].equals(currentWpMode)) {
-                activeWpLabel = wpLabels[i];
-                break;
-            }
-        }
-
-        LinearLayout wpTop = new LinearLayout(activity);
-        wpTop.setOrientation(LinearLayout.HORIZONTAL);
-        wpTop.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
-        wpTop.setGravity(Gravity.CENTER_VERTICAL);
-        wpTop.setPadding(AndroidHelpers.dp(activity, 2), 0, AndroidHelpers.dp(activity, 2), AndroidHelpers.dp(activity, 10));
-
-        TextView wpLabel = new TextView(activity);
-        wpLabel.setText(Translator.get(Keys.DesignChatWallpaperMode));
-        wpLabel.setTextColor(p.textPrimary);
-        wpLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f);
-        wpLabel.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
-        wpLabel.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-
-        TextView wpPill = DesignStudioWidgets.createCompactPill(activity, p, mediumTf, activeWpLabel);
-        LinearLayout.LayoutParams wpLblLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        if (rtl) {
-            LinearLayout.LayoutParams wpValLp = UiSheetComponents.wrapWrap();
-            wpValLp.rightMargin = AndroidHelpers.dp(activity, 10);
-            wpTop.addView(wpPill, wpValLp);
-            wpTop.addView(wpLabel, wpLblLp);
-        } else {
-            wpLblLp.rightMargin = AndroidHelpers.dp(activity, 10);
-            wpTop.addView(wpLabel, wpLblLp);
-            wpTop.addView(wpPill);
-        }
-        wpWrap.addView(wpTop);
+        addModeHeaderRow(activity, p, mediumTf, rtl, wpWrap,
+                Translator.get(Keys.DesignChatWallpaperMode),
+                resolveActiveModeLabel(wpModes, wpLabels, currentWpMode));
 
         final Runnable pickCustomChatPhoto = () -> UiFilePicker.openDocument(activity, "image/*", null, uri -> {
             if (uri == null) return;
             ModuleStorage.getStorage().post(() -> {
-                boolean saved = ChatWallpaperEngine.saveCustomWallpaperFromUri(activity, uri);
+                boolean saved = WallpaperStorage.saveChatWallpaperFromUri(activity, uri);
                 activity.runOnUiThread(() -> {
                     if (activity.isFinishing()) return;
                     if (!saved) {
                         showSheetToast.accept(Translator.get(Keys.DesignChatWallpaperFailedToast));
                         return;
                     }
-                    DesignConfig.bumpTelegramChatWallpaperImageVersion();
-                    DesignConfig.setTelegramChatWallpaperMode(DesignConfig.WALLPAPER_MODE_IMAGE);
+                    DesignConfig.update(s -> {
+                        s.telegramChatWallpaperImageVer = System.currentTimeMillis();
+                        s.telegramChatWallpaperMode = DesignConfig.WALLPAPER_MODE_IMAGE;
+                    });
                     showSheetToast.accept(Translator.get(Keys.DesignChatWallpaperSavedToast));
                     notifyAndRebind.run();
                 });
             });
         });
 
-        for (int rowIdx = 0; rowIdx < wpModes.length; rowIdx += 2) {
-            LinearLayout wpRow = new LinearLayout(activity);
-            wpRow.setOrientation(LinearLayout.HORIZONTAL);
-            LinearLayout.LayoutParams rLp = UiSheetComponents.matchWrap();
-            if (rowIdx > 0) rLp.topMargin = AndroidHelpers.dp(activity, 8);
-            wpRow.setLayoutParams(rLp);
-
-            for (int col = 0; col < 2; col++) {
-                int idx = rowIdx + col;
-                if (idx >= wpModes.length) break;
-                final String modeVal = wpModes[idx];
-                boolean active = modeVal.equals(currentWpMode);
-                TextView chip = new TextView(activity);
-                chip.setText(wpLabels[idx]);
-                chip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
-                chip.setTypeface(mediumTf);
-                chip.setGravity(Gravity.CENTER);
-                chip.setSingleLine(true);
-                chip.setEllipsize(TextUtils.TruncateAt.END);
-                chip.setMinimumHeight(AndroidHelpers.dp(activity, 40));
-                chip.setPadding(AndroidHelpers.dp(activity, 10), AndroidHelpers.dp(activity, 8), AndroidHelpers.dp(activity, 10), AndroidHelpers.dp(activity, 8));
-                DesignStudioWidgets.styleSelectableChip(activity, p, chip, active, chipRadius);
-                UiDesign.attachPressScale(chip);
-                chip.setOnClickListener(v -> {
-                    v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+        addModeChipGrid(activity, p, mediumTf, chipRadius, wpWrap,
+                wpModes, wpLabels, new int[]{2, 2}, currentWpMode, modeVal -> {
                     if (DesignConfig.WALLPAPER_MODE_IMAGE.equals(modeVal)
-                            && !ChatWallpaperEngine.hasCustomWallpaper(activity)) {
+                            && !WallpaperStorage.hasChatWallpaper(activity)) {
                         pickCustomChatPhoto.run();
                         return;
                     }
@@ -517,60 +778,52 @@ public final class DesignStudioSheet {
                         notifyAndRebind.run();
                     }
                 });
-                LinearLayout.LayoutParams cLp = new LinearLayout.LayoutParams(
-                        0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-                if (col == 0) cLp.setMarginEnd(AndroidHelpers.dp(activity, 4));
-                else cLp.setMarginStart(AndroidHelpers.dp(activity, 4));
-                wpRow.addView(chip, cLp);
-            }
-            wpWrap.addView(wpRow);
-        }
 
         if (DesignConfig.WALLPAPER_MODE_IMAGE.equals(currentWpMode)) {
-            boolean hasPhoto = ChatWallpaperEngine.hasCustomWallpaper(activity);
-            LinearLayout photoActions = new LinearLayout(activity);
-            photoActions.setOrientation(LinearLayout.HORIZONTAL);
-            LinearLayout.LayoutParams paLp = UiSheetComponents.matchWrap();
-            paLp.topMargin = AndroidHelpers.dp(activity, 10);
-
-            TextView pickBtn = UiSheetComponents.createActionButton(
-                    activity, p, mediumTf,
+            addPhotoActionRow(activity, p, mediumTf, wpWrap,
                     Translator.get(Keys.DesignChatWallpaperPickImage),
-                    UiSheetComponents.BUTTON_SECONDARY);
-            pickBtn.setOnClickListener(v -> pickCustomChatPhoto.run());
-
-            if (hasPhoto) {
-                LinearLayout.LayoutParams p1 = new LinearLayout.LayoutParams(0, AndroidHelpers.dp(activity, 42), 1f);
-                p1.setMarginEnd(AndroidHelpers.dp(activity, 8));
-                photoActions.addView(pickBtn, p1);
-
-                TextView clearBtn = UiSheetComponents.createActionButton(
-                        activity, p, mediumTf,
-                        Translator.get(Keys.DesignChatWallpaperClearImage),
-                        UiSheetComponents.BUTTON_DANGER);
-                clearBtn.setOnClickListener(v -> {
-                    ChatWallpaperEngine.clearCustomWallpaper(activity);
-                    DesignConfig.bumpTelegramChatWallpaperImageVersion();
-                    DesignConfig.setTelegramChatWallpaperMode(DesignConfig.WALLPAPER_MODE_TELEGRAM);
-                    notifyAndRebind.run();
-                });
-                photoActions.addView(clearBtn, new LinearLayout.LayoutParams(0, AndroidHelpers.dp(activity, 42), 1f));
-            } else {
-                photoActions.addView(pickBtn, new LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT, AndroidHelpers.dp(activity, 42)));
-            }
-            wpWrap.addView(photoActions, paLp);
+                    Translator.get(Keys.DesignChatWallpaperClearImage),
+                    WallpaperStorage.hasChatWallpaper(activity),
+                    pickCustomChatPhoto,
+                    () -> {
+                        WallpaperStorage.clearChatWallpaper(activity);
+                        DesignConfig.update(s -> {
+                            s.telegramChatWallpaperImageVer = System.currentTimeMillis();
+                            s.telegramChatWallpaperMode = DesignConfig.WALLPAPER_MODE_TELEGRAM;
+                        });
+                        notifyAndRebind.run();
+                    });
         }
-        tgThemeCard.addView(wpWrap);
+        wallpaperCard.addView(wpWrap);
 
         UiSheetComponents.addToggleRow(
-                activity, p, null, rtl, tgThemeCard,
+                activity, p, null, rtl, wallpaperCard,
+                Translator.get(Keys.DesignChatWallpaperTint),
+                Translator.get(Keys.DesignChatWallpaperTintDesc),
+                () -> DesignConfig.getState().telegramChatWallpaperTint,
+                DesignConfig::setTelegramChatWallpaperTint,
+                onDesignChanged,
+                true);
+
+        wallpaperCard.addView(UiSheetComponents.createDivider(activity, p));
+        addWallpaperSliderRow(
+                activity, p, mediumTf, rtl, wallpaperCard,
+                Translator.get(Keys.DesignChatWallpaperDim), "%",
+                0, 75, 5, cfg.telegramChatWallpaperDim,
+                v -> {
+                    DesignConfig.setTelegramChatWallpaperDim(v);
+                    if (onDesignChanged != null) onDesignChanged.run();
+                });
+
+        UiSheetComponents.addToggleRow(
+                activity, p, null, rtl, wallpaperCard,
                 Translator.get(Keys.DesignWallpaperOverrideGroupThemes),
                 Translator.get(Keys.DesignWallpaperOverrideGroupThemesDesc),
                 ChatWallpaperConfig::isOverrideGroupThemeWallpapers,
                 v -> {
                     ChatWallpaperConfig.setOverrideGroupThemeWallpapers(v);
                     ChatWallpaperEngine.invalidateCache();
+                    Theme.reloadWallpaper();
                 },
                 notifyAndRebind,
                 true);
@@ -578,77 +831,25 @@ public final class DesignStudioSheet {
         int perChatCount = ChatWallpaperConfig.countOverrides();
         if (perChatCount > 0) {
             UiSheetComponents.addActionRow(
-                    activity, p, mediumTf, rtl, tgThemeCard,
+                    activity, p, mediumTf, rtl, wallpaperCard,
                     Translator.get(Keys.DesignPerChatWallpapersClearAll, perChatCount),
                     0xFFEF4444,
                     true,
                     () -> {
                         ChatWallpaperConfig.clearAllOverrides();
-                        ChatWallpaperEngine.clearAllPerChatWallpapers(activity);
+                        WallpaperStorage.clearAllPerChatWallpapers(activity);
+                        Theme.reloadWallpaper();
                         showSheetToast.accept(Translator.get(Keys.DesignPerChatWallpapersClearedToast));
                         notifyAndRebind.run();
                     });
         }
 
-        // Chat Wallpaper Dimming slider (always active, independent of theme colors)
-        tgThemeCard.addView(UiSheetComponents.createDivider(activity, p));
-        LinearLayout dimWrap = new LinearLayout(activity);
-        dimWrap.setOrientation(LinearLayout.VERTICAL);
-        dimWrap.setPadding(AndroidHelpers.dp(activity, 16), AndroidHelpers.dp(activity, 13), AndroidHelpers.dp(activity, 16), AndroidHelpers.dp(activity, 10));
+        appendMainWallpaperControls(
+                activity, p, mediumTf, rtl, chipRadius, cfg, wallpaperCard,
+                onDesignChanged, notifyAndRebind, showSheetToast);
+        page.addView(wallpaperCard, UiSheetComponents.topMarginLp(activity, 12));
 
-        LinearLayout dimTop = new LinearLayout(activity);
-        dimTop.setOrientation(LinearLayout.HORIZONTAL);
-        dimTop.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
-        dimTop.setGravity(Gravity.CENTER_VERTICAL);
-
-        TextView dimLabel = new TextView(activity);
-        dimLabel.setText(Translator.get(Keys.DesignChatWallpaperDim));
-        dimLabel.setTextColor(p.textPrimary);
-        dimLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f);
-        dimLabel.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
-        dimLabel.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-
-        final TextView dimPill = DesignStudioWidgets.createCompactPill(
-                activity, p, mediumTf, cfg.telegramChatWallpaperDim + "%");
-        LinearLayout.LayoutParams dimLblLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        if (rtl) {
-            LinearLayout.LayoutParams dimValLp = UiSheetComponents.wrapWrap();
-            dimValLp.rightMargin = AndroidHelpers.dp(activity, 12);
-            dimTop.addView(dimPill, dimValLp);
-            dimTop.addView(dimLabel, dimLblLp);
-        } else {
-            dimLblLp.rightMargin = AndroidHelpers.dp(activity, 12);
-            dimTop.addView(dimLabel, dimLblLp);
-            dimTop.addView(dimPill);
-        }
-        dimWrap.addView(dimTop);
-
-        UiDesign.UiSliderView dimSlider = new UiDesign.UiSliderView(
-                activity, p, 0, 75, 5, cfg.telegramChatWallpaperDim, rtl);
-        dimSlider.setOnValueChangeListener((v, fromUser, finished) -> {
-            dimPill.setText(v + "%");
-            if (finished) {
-                DesignConfig.setTelegramChatWallpaperDim(v);
-                if (onDesignChanged != null) onDesignChanged.run();
-            }
-        });
-        LinearLayout.LayoutParams dimSlLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, AndroidHelpers.dp(activity, 42));
-        dimSlLp.topMargin = AndroidHelpers.dp(activity, 4);
-        dimWrap.addView(dimSlider, dimSlLp);
-        tgThemeCard.addView(dimWrap);
-
-        UiSheetComponents.addToggleRow(
-                activity, p, null, rtl, tgThemeCard,
-                Translator.get(Keys.DesignAmoledBlack),
-                Translator.get(Keys.DesignAmoledBlackDesc),
-                () -> DesignConfig.getState().amoledBlackTelegram,
-                DesignConfig::setAmoledBlackTelegram,
-                onDesignChanged,
-                true);
-        page.addView(tgThemeCard, UiSheetComponents.topMarginLp(activity, 12));
-
-        // 4. Custom Theme Studio Card
+        // 5. Custom Theme Studio Card
         LinearLayout studioCard = UiSheetComponents.createCard(activity, p);
         String studioBadgeText = cfg.customThemes.isEmpty()
                 ? Translator.get(Keys.DesignCustomNewFromPreset)

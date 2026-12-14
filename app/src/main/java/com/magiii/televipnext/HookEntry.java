@@ -20,6 +20,7 @@ import com.magiii.televipnext.features.system.DisableAppLogging;
 import com.magiii.televipnext.features.ui.font.CustomFont;
 import com.magiii.televipnext.features.ui.chatlist.DisablePredictiveBack;
 import com.magiii.televipnext.features.ui.theming.LiquidGlass;
+import com.magiii.televipnext.features.ui.theming.TelegramAtmosphereHook;
 import com.magiii.televipnext.xposed.HMethod;
 import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.i18n.Translator;
@@ -123,6 +124,7 @@ public final class HookEntry {
                         if (isStart) {
                             if (!ConfigManager.isTeleVipPaused()) {
                                 LiquidGlass.onLaunchActivityResumed(act);
+                                TelegramAtmosphereHook.onLaunchActivityResumed(act);
                                 LoginCompatHooks.onLaunchActivityResumed(act);
                             }
                             UpdateManager.onTelegramResumed(act);

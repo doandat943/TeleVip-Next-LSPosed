@@ -1063,7 +1063,7 @@ public final class UiBottomSheet {
     private int computeToastBottomMargin(int navBottom, int imeBottom) {
         return (keyboardInsetsEnabled && imeBottom > 0)
                 ? AndroidHelpers.dp(activity, 14)
-                : (navBottom + AndroidHelpers.dp(activity, 20));
+                : (navBottom + AndroidHelpers.dp(activity, 32));
     }
 
     private void clearToastOverlay() {

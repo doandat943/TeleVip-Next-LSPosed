@@ -297,7 +297,7 @@ public final class ChatMenuHubHooks {
                 null, UiVectorIcons.ICON_UI, 0xFF8B5CF6,
                 ctx -> ctx.dialogId != 0L,
                 null,
-                ctx -> PerChatWallpaperSheet.badgeLabelForChat(null, ctx.account, ctx.dialogId),
+                ctx -> PerChatWallpaperSheet.badgeLabelForChat(ctx.account, ctx.dialogId),
                 ctx -> PerChatWallpaperSheet.show(ctx.chatActivityObj, ctx.account, ctx.dialogId)));
 
         ACTIONS = Collections.unmodifiableList(list);

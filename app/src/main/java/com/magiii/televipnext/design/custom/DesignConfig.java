@@ -27,11 +27,29 @@ public final class DesignConfig {
     public static final String WALLPAPER_MODE_PATTERN = "pattern";
     public static final String WALLPAPER_MODE_IMAGE = "image";
 
+    public static final String MAIN_WALLPAPER_OFF = "off";
+    public static final String MAIN_WALLPAPER_SAME_AS_CHAT = "same_as_chat";
+    public static final String MAIN_WALLPAPER_GRADIENT = WALLPAPER_MODE_GRADIENT;
+    public static final String MAIN_WALLPAPER_PATTERN = WALLPAPER_MODE_PATTERN;
+    public static final String MAIN_WALLPAPER_IMAGE = WALLPAPER_MODE_IMAGE;
+
     public static String normalizeWallpaperMode(String mode) {
         if (WALLPAPER_MODE_GRADIENT.equals(mode)) return WALLPAPER_MODE_GRADIENT;
         if (WALLPAPER_MODE_PATTERN.equals(mode)) return WALLPAPER_MODE_PATTERN;
         if (WALLPAPER_MODE_IMAGE.equals(mode)) return WALLPAPER_MODE_IMAGE;
         return WALLPAPER_MODE_TELEGRAM;
+    }
+
+    public static String normalizeMainWallpaperMode(String mode) {
+        if (MAIN_WALLPAPER_SAME_AS_CHAT.equals(mode)) return MAIN_WALLPAPER_SAME_AS_CHAT;
+        if (MAIN_WALLPAPER_GRADIENT.equals(mode)) return MAIN_WALLPAPER_GRADIENT;
+        if (MAIN_WALLPAPER_PATTERN.equals(mode)) return MAIN_WALLPAPER_PATTERN;
+        if (MAIN_WALLPAPER_IMAGE.equals(mode)) return MAIN_WALLPAPER_IMAGE;
+        return MAIN_WALLPAPER_OFF;
+    }
+
+    public static boolean isMainWallpaperEnabled() {
+        return !MAIN_WALLPAPER_OFF.equals(getState().telegramMainWallpaperMode);
     }
 
     public static final class State {
@@ -78,6 +96,16 @@ public final class DesignConfig {
         public String telegramChatWallpaperMode = WALLPAPER_MODE_TELEGRAM;
         /** Monotonic version counter bumped whenever user picks or clears a custom chat wallpaper photo. */
         public long telegramChatWallpaperImageVer = 0L;
+        /** Main screen ({@code DialogsActivity}) wallpaper mode ({@code off}, {@code same_as_chat}, {@code gradient}, {@code pattern}, {@code image}). */
+        public String telegramMainWallpaperMode = MAIN_WALLPAPER_OFF;
+        /** Monotonic version counter bumped whenever user picks or clears a custom main-screen wallpaper photo. */
+        public long telegramMainWallpaperImageVer = 0L;
+        /** Apply active Material/Palette tint overlay to main-screen wallpaper. */
+        public boolean telegramMainWallpaperTint = true;
+        /** Scrim/dim percentage ({@code 0..85}%) on main-screen wallpaper for chat row readability. */
+        public int telegramMainWallpaperDim = 20;
+        /** Pre-blur radius ({@code 0..25}) applied to main-screen wallpaper bitmap. */
+        public int telegramMainWallpaperBlur = 0;
         /** Active custom theme ID when {@code paletteSource == "custom"}. */
         public String activeCustomThemeId = "";
         /** Saved custom themes created in Custom Theme Studio or imported via {@code .tvtheme.json}. */
@@ -107,6 +135,11 @@ public final class DesignConfig {
             c.telegramChatWallpaperDim = telegramChatWallpaperDim;
             c.telegramChatWallpaperMode = telegramChatWallpaperMode;
             c.telegramChatWallpaperImageVer = telegramChatWallpaperImageVer;
+            c.telegramMainWallpaperMode = telegramMainWallpaperMode;
+            c.telegramMainWallpaperImageVer = telegramMainWallpaperImageVer;
+            c.telegramMainWallpaperTint = telegramMainWallpaperTint;
+            c.telegramMainWallpaperDim = telegramMainWallpaperDim;
+            c.telegramMainWallpaperBlur = telegramMainWallpaperBlur;
             c.activeCustomThemeId = activeCustomThemeId;
             c.customThemes = new ArrayList<>();
             if (customThemes != null) {
@@ -131,6 +164,10 @@ public final class DesignConfig {
             telegramChatWallpaperDim = Math.max(0, Math.min(75, telegramChatWallpaperDim));
             telegramChatWallpaperMode = normalizeWallpaperMode(telegramChatWallpaperMode);
             if (telegramChatWallpaperImageVer < 0L) telegramChatWallpaperImageVer = 0L;
+            telegramMainWallpaperMode = normalizeMainWallpaperMode(telegramMainWallpaperMode);
+            if (telegramMainWallpaperImageVer < 0L) telegramMainWallpaperImageVer = 0L;
+            telegramMainWallpaperDim = Math.max(0, Math.min(85, telegramMainWallpaperDim));
+            telegramMainWallpaperBlur = Math.max(0, Math.min(25, telegramMainWallpaperBlur));
             if (customThemes == null) {
                 customThemes = new ArrayList<>();
             }
@@ -343,6 +380,27 @@ public final class DesignConfig {
 
     public static void bumpTelegramChatWallpaperImageVersion() {
         update(s -> s.telegramChatWallpaperImageVer = System.currentTimeMillis());
+    }
+
+    public static void setTelegramMainWallpaperMode(String mode) {
+        String normalized = normalizeMainWallpaperMode(mode);
+        update(s -> s.telegramMainWallpaperMode = normalized);
+    }
+
+    public static void bumpTelegramMainWallpaperImageVersion() {
+        update(s -> s.telegramMainWallpaperImageVer = System.currentTimeMillis());
+    }
+
+    public static void setTelegramMainWallpaperTint(boolean enabled) {
+        update(s -> s.telegramMainWallpaperTint = enabled);
+    }
+
+    public static void setTelegramMainWallpaperDim(int dimPercent) {
+        update(s -> s.telegramMainWallpaperDim = Math.max(0, Math.min(85, dimPercent)));
+    }
+
+    public static void setTelegramMainWallpaperBlur(int blurRadius) {
+        update(s -> s.telegramMainWallpaperBlur = Math.max(0, Math.min(25, blurRadius)));
     }
 
     public static CustomThemeSpec upsertCustomTheme(CustomThemeSpec theme, boolean activate) {

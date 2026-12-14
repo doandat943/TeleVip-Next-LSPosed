@@ -154,7 +154,6 @@ public final class SettingsBackupManager {
         safeRun(ConfigManager::load);
 
         if (!ConfigManager.isTeleVipPaused()) {
-            safeRun(LiquidGlass::reloadFromPrefs);
             safeRun(FeatureHookBootstrapper::refreshAllLiveUi);
         }
     }

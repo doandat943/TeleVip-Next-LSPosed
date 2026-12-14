@@ -14,6 +14,7 @@ import com.magiii.televipnext.features.ui.declutter.HideNewChatButton;
 import com.magiii.televipnext.features.ui.theming.LiquidGlass;
 import com.magiii.televipnext.features.ui.peerbadges.PeerBadges;
 import com.magiii.televipnext.features.ui.theming.TelegramAtmosphereHook;
+import com.magiii.televipnext.features.ui.theming.TelegramThemeEngine;
 import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.utils.Utils;
 
@@ -80,12 +81,15 @@ public final class CoreFeatureCatalog {
 
             reg.register(FeatureSpec.liveRefresh(
                     Keys.DesignStudioTitle, FeatureSpec.Tab.APPEARANCE, Keys.DesignStudioTitle,
-                    TelegramAtmosphereHook::refreshAll));
+                    () -> {
+                        TelegramAtmosphereHook.refreshAll();
+                        TelegramThemeEngine.refreshLive();
+                    }));
 
             reg.register(FeatureSpec.liveRefresh(
                     Keys.LiquidGlass, FeatureSpec.Tab.APPEARANCE, Keys.LiquidGlassSettings,
                     () -> {
-                        if (LiquidGlass.isSupported()) LiquidGlass.refreshAll();
+                        if (LiquidGlass.isSupported()) LiquidGlass.reloadFromPrefs();
                     }));
 
             reg.register(FeatureSpec.liveRefresh(

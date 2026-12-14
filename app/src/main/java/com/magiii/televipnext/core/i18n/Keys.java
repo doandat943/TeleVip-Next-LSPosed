@@ -1835,6 +1835,7 @@ public class Keys {
 
     // Telegram Live Theme & Surface Engine
     public static final String DesignTelegramThemeSection = "DesignTelegramThemeSection";
+    public static final String DesignWallpaperSection = "DesignWallpaperSection";
     public static final String DesignApplyThemeToTelegram = "DesignApplyThemeToTelegram";
     public static final String DesignApplyThemeToTelegramDesc = "DesignApplyThemeToTelegramDesc";
     public static final String DesignTelegramAccents = "DesignTelegramAccents";
@@ -2026,4 +2027,18 @@ public class Keys {
     public static final String ProfileFragmentNumber = "ProfileFragmentNumber";
     public static final String ProfileSatelliteNumber = "ProfileSatelliteNumber";
     public static final String ProfileGlobalNumber = "ProfileGlobalNumber";
+    public static final String DesignMainWallpaperMode = "DesignMainWallpaperMode";
+    public static final String DesignMainWallpaperOff = "DesignMainWallpaperOff";
+    public static final String DesignMainWallpaperSameAsChat = "DesignMainWallpaperSameAsChat";
+    public static final String DesignMainWallpaperGradient = "DesignMainWallpaperGradient";
+    public static final String DesignMainWallpaperPattern = "DesignMainWallpaperPattern";
+    public static final String DesignMainWallpaperImage = "DesignMainWallpaperImage";
+    public static final String DesignMainWallpaperPickImage = "DesignMainWallpaperPickImage";
+    public static final String DesignMainWallpaperClearImage = "DesignMainWallpaperClearImage";
+    public static final String DesignMainWallpaperSavedToast = "DesignMainWallpaperSavedToast";
+    public static final String DesignMainWallpaperFailedToast = "DesignMainWallpaperFailedToast";
+    public static final String DesignMainWallpaperTint = "DesignMainWallpaperTint";
+    public static final String DesignMainWallpaperTintDesc = "DesignMainWallpaperTintDesc";
+    public static final String DesignMainWallpaperDim = "DesignMainWallpaperDim";
+    public static final String DesignMainWallpaperBlur = "DesignMainWallpaperBlur";
 }

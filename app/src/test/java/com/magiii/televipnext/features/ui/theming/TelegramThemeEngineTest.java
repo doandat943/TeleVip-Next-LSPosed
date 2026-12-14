@@ -20,7 +20,7 @@ import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
-import com.magiii.televipnext.features.ui.wallpaper.ChatWallpaperEngine;
+import com.magiii.televipnext.features.ui.wallpaper.WallpaperRenderer;
 
 public class TelegramThemeEngineTest {
 
@@ -222,17 +222,17 @@ public class TelegramThemeEngineTest {
                 "chat_outBubbleGradient", 0xFFE3F5D4, lightTokens, st, false);
         assertNotNull(outGrad);
 
-        // ChatWallpaperEngine resolves 4 distinct-feel stops for Light, Dark, and AMOLED
-        int[] lightWp = ChatWallpaperEngine.resolveGradientColors(lightTokens, false, false);
+        // WallpaperRenderer resolves 4 distinct-feel stops for Light, Dark, and AMOLED
+        int[] lightWp = WallpaperRenderer.resolveGradientColors(lightTokens, false, false);
         assertEquals(4, lightWp.length);
         assertTrue(ContrastGuard.relativeLuminance(lightWp[0]) > 0.55);
 
         ColorTokens darkTokens = makeTokens(SurfaceMaterial.NEON_AURORA, false, 0xFFA855F7, 0xFFEC4899);
-        int[] darkWp = ChatWallpaperEngine.resolveGradientColors(darkTokens, true, false);
+        int[] darkWp = WallpaperRenderer.resolveGradientColors(darkTokens, true, false);
         assertEquals(4, darkWp.length);
         assertTrue(ContrastGuard.relativeLuminance(darkWp[0]) < 0.15);
 
-        int[] amoledWp = ChatWallpaperEngine.resolveGradientColors(darkTokens, true, true);
+        int[] amoledWp = WallpaperRenderer.resolveGradientColors(darkTokens, true, true);
         assertEquals(4, amoledWp.length);
         assertTrue(ContrastGuard.relativeLuminance(amoledWp[1]) < 0.01);
     }
@@ -361,5 +361,30 @@ public class TelegramThemeEngineTest {
                 "featuredStickers_addButtonPressed", 0xFF3390EC, darkTokens, amoledOnly, true));
         assertNull(TelegramThemeEngine.resolveColorOverride(
                 "chat_replyPanelLine", 0xFF3390EC, darkTokens, amoledOnly, true));
+        assertEquals(Integer.valueOf(TelegramThemeEngine.COLOR_PURE_BLACK),
+                TelegramThemeEngine.resolveColorOverride("dialogSearchBackground", 0xFF1F2A36, darkTokens, amoledOnly, true));
+    }
+
+    @Test
+    public void buildAtThemeAndSignaturesMatchActiveFlags() {
+        DesignConfig.State st = activeThemeState();
+        ColorTokens darkTokens = makeTokens(SurfaceMaterial.CLEAN, false, 0xFF38BDF8, 0xFF818CF8);
+        String doc = TelegramThemeEngine.buildAtThemeContent("Test", darkTokens, st, true);
+        assertTrue(doc.contains("chat_outBubbleGradient1="));
+
+        DesignConfig.State off = new DesignConfig.State();
+        off.applyThemeToTelegram = false;
+        off.amoledBlackTelegram = false;
+        off.material = "clean";
+        String offSig1 = TelegramThemeEngine.buildColorThemeSignature(off);
+        assertEquals("off", offSig1);
+        off.material = "neon_aurora";
+        off.palettePreset = "emerald";
+        off.atmosphereMode = "manual";
+        assertEquals(offSig1, TelegramThemeEngine.buildColorThemeSignature(off));
+
+        assertEquals(DesignConfig.WALLPAPER_MODE_TELEGRAM, TelegramThemeEngine.buildChatWallpaperSignature(off));
+        off.telegramChatWallpaperMode = DesignConfig.WALLPAPER_MODE_GRADIENT;
+        assertNotEquals(DesignConfig.WALLPAPER_MODE_TELEGRAM, TelegramThemeEngine.buildChatWallpaperSignature(off));
     }
 }

@@ -23,6 +23,7 @@ import com.magiii.televipnext.design.custom.CustomMediaCache;
 import com.magiii.televipnext.design.tokens.ContrastGuard;
 
 import java.lang.ref.WeakReference;
+import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 
 /**
@@ -961,6 +962,7 @@ public final class AtmosphereArtwork {
 
         private AtmospherePack pack = AtmospherePacks.NONE;
         private Supplier<View> anchorResolver;
+        private BooleanSupplier overlayActiveCheck;
         private WeakReference<View> cachedAnchorRef;
         private boolean lightTheme = true;
 
@@ -973,8 +975,25 @@ public final class AtmosphereArtwork {
 
         private final ViewTreeObserver.OnPreDrawListener preDrawTracker = () -> {
             if (getVisibility() != VISIBLE || pack == null || !pack.isActive()) return true;
-            View anchor = resolveLiveAnchor();
-            cachedAnchorRef = anchor != null ? new WeakReference<>(anchor) : null;
+            if (overlayActiveCheck != null && overlayActiveCheck.getAsBoolean()) {
+                cachedAnchorRef = null;
+                if (lastW != 0) {
+                    lastW = 0;
+                    invalidate();
+                }
+                return true;
+            }
+            View prevAnchor = cachedAnchorRef != null ? cachedAnchorRef.get() : null;
+            View anchor = prevAnchor;
+            if (anchor == null || !anchor.isAttachedToWindow()
+                    || anchor.getVisibility() != VISIBLE
+                    || anchor.getWidth() <= 0 || anchor.getHeight() <= 0
+                    || computeEffectiveAlpha(anchor) <= 0.2f) {
+                anchor = resolveLiveAnchor();
+                if (anchor != prevAnchor) {
+                    cachedAnchorRef = anchor != null ? new WeakReference<>(anchor) : null;
+                }
+            }
             if (anchor == null || anchor.getVisibility() != VISIBLE || anchor.getWidth() <= 0 || anchor.getHeight() <= 0) {
                 if (lastW != 0) {
                     lastW = 0;
@@ -1006,8 +1025,10 @@ public final class AtmosphereArtwork {
             shadowPaint.setStyle(Paint.Style.FILL);
         }
 
-        public void configureWithResolver(AtmospherePack pack, Supplier<View> resolver, boolean lightTheme) {
+        public void configureWithResolver(
+                AtmospherePack pack, Supplier<View> resolver, BooleanSupplier overlayActiveCheck, boolean lightTheme) {
             this.anchorResolver = resolver;
+            this.overlayActiveCheck = overlayActiveCheck;
             this.cachedAnchorRef = null;
             applyCommonConfig(pack, lightTheme);
         }
@@ -1104,6 +1125,9 @@ public final class AtmosphereArtwork {
         protected void onDraw(Canvas canvas) {
             if (pack == null || !pack.isActive()
                     || pack.emblemHatStyle == AtmospherePack.EmblemHatStyle.NONE) {
+                return;
+            }
+            if (overlayActiveCheck != null && overlayActiveCheck.getAsBoolean()) {
                 return;
             }
             View anchor = cachedAnchorRef != null ? cachedAnchorRef.get() : null;

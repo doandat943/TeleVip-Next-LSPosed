@@ -197,9 +197,11 @@ public class LiquidGlassTest {
         // Resume after live settings change (including reverting back to default): refresh once
         assertTrue(LiquidGlass.shouldRefreshOnResume(true, 2, 3));
         assertTrue(LiquidGlass.shouldRefreshOnResume(false, 2, 3));
-        // Unseen fragment resuming after a live toggle from default -> custom: refresh once
+        // Unseen fragment when already running without cold-start override triggers nothing extra;
+        // existing fragments seeing a newer generation refresh once
         assertTrue(LiquidGlass.shouldRefreshOnResume(true, null, 2));
-        assertTrue(LiquidGlass.shouldRefreshOnResume(false, null, 2));
+        assertFalse(LiquidGlass.shouldRefreshOnResume(false, null, 2));
+        assertTrue(LiquidGlass.shouldRefreshOnResume(false, 1, 2));
         // Invalid generation
         assertFalse(LiquidGlass.shouldRefreshOnResume(true, null, 0));
     }
@@ -233,5 +235,42 @@ public class LiquidGlassTest {
         assertEquals("Disable Blur", LiquidGlass.formatSummaryLabel(
                 LiquidGlass.MODE_NO_BLUR, LiquidGlass.PRESET_CRYSTAL, false,
                 "Default", "On", "Off", "Disable Blur", "iOS 26", "Crystal", "Subtle", "Custom"));
+    }
+
+    @Test
+    public void noiseSuppressorDrawInlineRedirectMatchesClearAndFrostedModesOnly() {
+        assertTrue(LiquidGlass.shouldRedirectNoiseSuppressorMode(-2));
+        assertTrue(LiquidGlass.shouldRedirectNoiseSuppressorMode(-3));
+        assertFalse(LiquidGlass.shouldRedirectNoiseSuppressorMode(-4));
+        assertFalse(LiquidGlass.shouldRedirectNoiseSuppressorMode(-1));
+        assertFalse(LiquidGlass.shouldRedirectNoiseSuppressorMode(0));
+        assertFalse(LiquidGlass.shouldRedirectNoiseSuppressorMode(1));
+    }
+
+    @Test
+    public void blurSetterReentrancyGuardPreventsNestedDoubleScaling() {
+        assertFalse(LiquidGlass.isInBlurSetter());
+        try {
+            assertTrue(LiquidGlass.enterBlurSetter());
+            assertTrue(LiquidGlass.isInBlurSetter());
+
+            // Nested setter call (e.g. m1 -> m2 delegation) must NOT re-enter scaling
+            assertFalse(LiquidGlass.enterBlurSetter());
+            assertTrue(LiquidGlass.isInBlurSetter());
+
+            LiquidGlass.exitBlurSetter();
+            assertTrue(LiquidGlass.isInBlurSetter());
+
+            LiquidGlass.exitBlurSetter();
+            assertFalse(LiquidGlass.isInBlurSetter());
+
+            // Subsequent top-level call succeeds again
+            assertTrue(LiquidGlass.enterBlurSetter());
+            assertTrue(LiquidGlass.isInBlurSetter());
+        } finally {
+            while (LiquidGlass.isInBlurSetter()) {
+                LiquidGlass.exitBlurSetter();
+            }
+        }
     }
 }
