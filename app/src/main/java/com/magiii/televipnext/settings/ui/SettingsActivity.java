@@ -665,18 +665,6 @@ public class SettingsActivity {
             actionPill.setGravity(Gravity.CENTER_VERTICAL);
             actionPill.setBackground(UiDesign.createPillDrawable(p, dp(21)));
 
-            ImageView searchBtn = new ImageView(context);
-            searchBtn.setImageDrawable(UiVectorIcons.searchIcon(p.textPrimary));
-            searchBtn.setContentDescription(Translator.get(Keys.SearchSettingsHint));
-            searchBtn.setScaleType(ImageView.ScaleType.CENTER);
-            searchBtn.setPadding(dp(9), dp(10), dp(9), dp(10));
-            searchBtn.setBackground(UiDesign.createPillRippleOverlay(p.ripple, dp(21)));
-            UiDesign.attachPressScale(searchBtn);
-            searchBtn.setOnClickListener(v -> searchController.openSearch());
-
-            View searchThemeDivider = new View(context);
-            searchThemeDivider.setBackgroundColor(p.divider);
-
             ImageView themeBtn = new ImageView(context);
             themeBtn.setImageDrawable(themeIcon);
             themeBtn.setContentDescription(p.light ? "Dark mode" : "Light mode");
@@ -703,15 +691,11 @@ public class SettingsActivity {
                 actionPill.addView(restartBtn, new LinearLayout.LayoutParams(dp(38), dp(42)));
                 actionPill.addView(actionDivider, new LinearLayout.LayoutParams(Math.max(1, dp(0.75f)), dp(18)));
                 actionPill.addView(themeBtn, new LinearLayout.LayoutParams(dp(38), dp(42)));
-                actionPill.addView(searchThemeDivider, new LinearLayout.LayoutParams(Math.max(1, dp(0.75f)), dp(18)));
-                actionPill.addView(searchBtn, new LinearLayout.LayoutParams(dp(38), dp(42)));
 
                 topBar.addView(actionPill);
                 topBar.addView(brandSlot, brandSlotLp);
                 topBar.addView(backBtn, new LinearLayout.LayoutParams(dp(42), dp(42)));
             } else {
-                actionPill.addView(searchBtn, new LinearLayout.LayoutParams(dp(38), dp(42)));
-                actionPill.addView(searchThemeDivider, new LinearLayout.LayoutParams(Math.max(1, dp(0.75f)), dp(18)));
                 actionPill.addView(themeBtn, new LinearLayout.LayoutParams(dp(38), dp(42)));
                 actionPill.addView(actionDivider, new LinearLayout.LayoutParams(Math.max(1, dp(0.75f)), dp(18)));
                 actionPill.addView(restartBtn, new LinearLayout.LayoutParams(dp(38), dp(42)));
@@ -805,10 +789,6 @@ public class SettingsActivity {
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
                     Gravity.CENTER_VERTICAL | (isRtl ? Gravity.RIGHT : Gravity.LEFT)));
 
-            ImageView searchBtn = createBorderlessIconButton(p, UiVectorIcons.searchIcon(p.textSecondary));
-            searchBtn.setContentDescription(Translator.get(Keys.SearchSettingsHint));
-            searchBtn.setOnClickListener(v -> searchController.openSearch());
-
             ImageView themeBtn = createBorderlessIconButton(p, themeIcon);
             themeBtn.setContentDescription(p.light ? "Dark mode" : "Light mode");
             themeBtn.setOnClickListener(v -> toggleTheme(v));
@@ -837,14 +817,12 @@ public class SettingsActivity {
                 topBar.addView(infoSlot, iconLp);
                 topBar.addView(restartBtn, iconLp);
                 topBar.addView(themeBtn, iconLp);
-                topBar.addView(searchBtn, iconLp);
                 topBar.addView(titleSlot, titleLp);
                 topBar.addView(backBtn, iconLp);
             } else {
                 titleLp.leftMargin = dp(4);
                 topBar.addView(backBtn, iconLp);
                 topBar.addView(titleSlot, titleLp);
-                topBar.addView(searchBtn, iconLp);
                 topBar.addView(themeBtn, iconLp);
                 topBar.addView(restartBtn, iconLp);
                 topBar.addView(infoSlot, iconLp);
