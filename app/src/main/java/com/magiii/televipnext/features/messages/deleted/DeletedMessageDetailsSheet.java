@@ -35,8 +35,10 @@ import com.magiii.televipnext.core.utils.MainThread;
 import com.magiii.televipnext.design.uikit.UiSheetComponents;
 import com.magiii.televipnext.core.utils.Utils;
 import com.magiii.televipnext.features.vault.VaultDatabase;
+import com.magiii.televipnext.features.vault.VaultLockConfig;
 import com.magiii.televipnext.features.vault.VaultMediaStore;
 import com.magiii.televipnext.features.vault.VaultModels;
+import com.magiii.televipnext.features.vault.ui.VaultForwardHelper;
 import com.magiii.televipnext.telegram.virtuals.actionbar.Theme;
 import com.magiii.televipnext.telegram.virtuals.messenger.MessagesStorage;
 
@@ -258,10 +260,12 @@ public final class DeletedMessageDetailsSheet {
             textCard.addView(msgTv, UiSheetComponents.matchWrap());
             content.addView(textCard, UiSheetComponents.topMarginLp(activity, 12));
 
-            // 4. Action Buttons (Jump + Copy + Confirmed Delete Locally)
+            // 4. Action Buttons (Jump + Copy + Forward + Confirmed Delete Locally)
             final String copyPayload = !entry.messageText.isEmpty() ? entry.messageText : entry.mediaSummary;
+            final boolean hasMediaSaved = VaultMediaStore.hasSavedFile(entry.mediaPath);
             boolean hasJump = (onJump != null);
             boolean hasCopy = !copyPayload.isEmpty();
+            boolean hasForward = hasMediaSaved || !entry.messageText.isEmpty();
 
             int dangerBg = ContrastGuard.withAlpha(p.tokens.dangerRed, p.light ? 26 : 38);
             int dangerFg = ContrastGuard.ensureContrast(
@@ -297,6 +301,15 @@ public final class DeletedMessageDetailsSheet {
                 });
             }
 
+            TextView forwardBtn = null;
+            if (hasForward) {
+                forwardBtn = createActionPill(activity, p, mediumTf, Translator.get(Keys.VaultForwardAction),
+                        accentPillFg, p.accentSoft);
+                forwardBtn.setOnClickListener(v -> VaultForwardHelper.openForwardPicker(
+                        activity, sheet, p, mediumTf, rtl, entry.account,
+                        entry.mediaPath, entry.messageText, entry.mediaSummary, dismissed));
+            }
+
             TextView deleteBtn = createActionPill(activity, p, mediumTf, Translator.get(Keys.DeleteLocally),
                     dangerFg, dangerBg);
             deleteBtn.setOnClickListener(v -> {
@@ -320,38 +333,50 @@ public final class DeletedMessageDetailsSheet {
                         .show();
             });
 
-            if (hasJump && hasCopy) {
+            java.util.List<TextView> primaryActions = new java.util.ArrayList<>(3);
+            if (jumpBtn != null) primaryActions.add(jumpBtn);
+            if (copyBtn != null) primaryActions.add(copyBtn);
+            if (forwardBtn != null) primaryActions.add(forwardBtn);
+
+            if (primaryActions.isEmpty()) {
+                LinearLayout.LayoutParams delLp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, UiSheetComponents.dp(activity, 44));
+                delLp.topMargin = UiSheetComponents.dp(activity, 14);
+                content.addView(deleteBtn, delLp);
+            } else if (primaryActions.size() == 1) {
+                LinearLayout row = new LinearLayout(activity);
+                row.setOrientation(LinearLayout.HORIZONTAL);
+                row.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
+                LinearLayout.LayoutParams aLp = new LinearLayout.LayoutParams(0, UiSheetComponents.dp(activity, 44), 1f);
+                aLp.setMarginEnd(UiSheetComponents.dp(activity, 8));
+                row.addView(primaryActions.get(0), aLp);
+                row.addView(deleteBtn, new LinearLayout.LayoutParams(0, UiSheetComponents.dp(activity, 44), 1f));
+                content.addView(row, UiSheetComponents.topMarginLp(activity, 14));
+            } else {
                 LinearLayout topActions = new LinearLayout(activity);
                 topActions.setOrientation(LinearLayout.HORIZONTAL);
                 topActions.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
-
-                LinearLayout.LayoutParams jLp = new LinearLayout.LayoutParams(
-                        0, UiSheetComponents.dp(activity, 44), 1f);
-                jLp.setMarginEnd(UiSheetComponents.dp(activity, 8));
-                topActions.addView(jumpBtn, jLp);
-                topActions.addView(copyBtn, new LinearLayout.LayoutParams(
-                        0, UiSheetComponents.dp(activity, 44), 1f));
+                LinearLayout.LayoutParams a1Lp = new LinearLayout.LayoutParams(0, UiSheetComponents.dp(activity, 44), 1f);
+                a1Lp.setMarginEnd(UiSheetComponents.dp(activity, 8));
+                topActions.addView(primaryActions.get(0), a1Lp);
+                topActions.addView(primaryActions.get(1), new LinearLayout.LayoutParams(0, UiSheetComponents.dp(activity, 44), 1f));
                 content.addView(topActions, UiSheetComponents.topMarginLp(activity, 14));
 
-                LinearLayout.LayoutParams delLp = new LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT, UiSheetComponents.dp(activity, 44));
-                delLp.topMargin = UiSheetComponents.dp(activity, 8);
-                content.addView(deleteBtn, delLp);
-            } else {
-                LinearLayout actionsRow = new LinearLayout(activity);
-                actionsRow.setOrientation(LinearLayout.HORIZONTAL);
-                actionsRow.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
-
-                TextView primaryBtn = hasJump ? jumpBtn : copyBtn;
-                if (primaryBtn != null) {
-                    LinearLayout.LayoutParams pLp = new LinearLayout.LayoutParams(
-                            0, UiSheetComponents.dp(activity, 44), 1f);
-                    pLp.setMarginEnd(UiSheetComponents.dp(activity, 8));
-                    actionsRow.addView(primaryBtn, pLp);
+                if (primaryActions.size() >= 3) {
+                    LinearLayout bottomActions = new LinearLayout(activity);
+                    bottomActions.setOrientation(LinearLayout.HORIZONTAL);
+                    bottomActions.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
+                    LinearLayout.LayoutParams a3Lp = new LinearLayout.LayoutParams(0, UiSheetComponents.dp(activity, 44), 1f);
+                    a3Lp.setMarginEnd(UiSheetComponents.dp(activity, 8));
+                    bottomActions.addView(primaryActions.get(2), a3Lp);
+                    bottomActions.addView(deleteBtn, new LinearLayout.LayoutParams(0, UiSheetComponents.dp(activity, 44), 1f));
+                    content.addView(bottomActions, UiSheetComponents.topMarginLp(activity, 8));
+                } else {
+                    LinearLayout.LayoutParams delLp = new LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT, UiSheetComponents.dp(activity, 44));
+                    delLp.topMargin = UiSheetComponents.dp(activity, 8);
+                    content.addView(deleteBtn, delLp);
                 }
-                actionsRow.addView(deleteBtn, new LinearLayout.LayoutParams(
-                        0, UiSheetComponents.dp(activity, 44), 1f));
-                content.addView(actionsRow, UiSheetComponents.topMarginLp(activity, 14));
             }
 
             // 5. Vault AI Actions (Translate & Summarize deleted message text)
@@ -408,6 +433,12 @@ public final class DeletedMessageDetailsSheet {
                 }
                 releasePlayerSafe(activePlayer);
             });
+            if (sheet.dialog != null && sheet.dialog.getWindow() != null) {
+                VaultLockConfig.State lockSt = VaultLockConfig.load(activity);
+                if (lockSt.enabled && lockSt.hasPinConfigured() && lockSt.flagSecureEnabled) {
+                    sheet.dialog.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
+                }
+            }
             sheet.present(p.light);
         } catch (Throwable t) {
             Logger.e(t);

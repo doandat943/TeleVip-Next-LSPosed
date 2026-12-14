@@ -10,10 +10,15 @@ import com.magiii.televipnext.features.vault.VaultModels.DeletedEntry;
 import com.magiii.televipnext.features.vault.VaultModels.DialogSummary;
 import com.magiii.televipnext.features.vault.VaultModels.EditedMessageSummary;
 import com.magiii.televipnext.features.vault.VaultModels.EditedRecord;
+import com.magiii.televipnext.features.vault.VaultModels.SecretMediaEntry;
 import com.magiii.televipnext.features.vault.VaultModels.VaultStats;
 
+import java.io.File;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import com.magiii.televipnext.core.utils.MainThread;
@@ -26,14 +31,16 @@ import com.magiii.televipnext.core.utils.ModuleStorage;
  * Stores all private/sensitive archived data cleanly in normalized tables:
  * <ul>
  *     <li>{@code deleted_messages} — deleted message snapshots, timestamps, raw TL payloads, and media paths</li>
- *     <li>{@code edited_messages} — ordered edit transitions with sender/chat metadata and timestamps</li>
+ *     <li>{@code edited_messages} — ordered edit transitions, media snapshots, sender/chat metadata, and timestamps</li>
+ *     <li>{@code secret_media} — auto-archived view-once and self-destructing media metadata and paths</li>
  * </ul>
  */
 public final class VaultDatabase extends SQLiteOpenHelper {
 
-    public static final int DB_VERSION = 2;
+    public static final int DB_VERSION = 3;
     static final String TABLE_DELETED = "deleted_messages";
     static final String TABLE_EDITED = "edited_messages";
+    static final String TABLE_SECRET_MEDIA = "secret_media";
     private static final int MAX_CACHE_ENTRIES = 8192;
     private static final int MAX_SQL_BIND_ARGS = 500;
     static final Object EDIT_WRITE_LOCK = new Object();
@@ -45,6 +52,8 @@ public final class VaultDatabase extends SQLiteOpenHelper {
     static final ConcurrentHashMap<String, Long> DELETED_AT_CACHE = new ConcurrentHashMap<>();
     // Lock-free UI-thread lookup: "account:dialogId:msgId" -> message has recorded edit history
     static final Set<String> EDITED_KEYS_CACHE = ConcurrentHashMap.newKeySet();
+    // Lock-free lookup for backed-up Vault media paths: "account:dialogId:msgId" and "account:0:msgId" -> mediaPath
+    static final ConcurrentHashMap<String, String> MEDIA_PATH_CACHE = new ConcurrentHashMap<>();
 
     public VaultDatabase(Context context) {
         super(context, VaultPaths.getDatabasePath(), null, DB_VERSION);
@@ -102,16 +111,65 @@ public final class VaultDatabase extends SQLiteOpenHelper {
                 + "current_text TEXT NOT NULL DEFAULT '', "
                 + "edited_at INTEGER NOT NULL, "
                 + "is_channel INTEGER DEFAULT 0, "
+                + "old_media_summary TEXT DEFAULT '', "
+                + "new_media_summary TEXT DEFAULT '', "
+                + "old_media_path TEXT DEFAULT '', "
                 + "PRIMARY KEY (account, dialog_id, msg_id, version)"
                 + ");");
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_vault_edit_acc_at ON " + TABLE_EDITED + " (account, edited_at DESC);");
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_vault_edit_acc_dialog ON " + TABLE_EDITED + " (account, dialog_id, edited_at DESC);");
+
+        db.execSQL("CREATE TABLE IF NOT EXISTS " + TABLE_SECRET_MEDIA + " ("
+                + "account INTEGER NOT NULL, "
+                + "dialog_id INTEGER NOT NULL, "
+                + "msg_id INTEGER NOT NULL, "
+                + "sender_id INTEGER DEFAULT 0, "
+                + "sender_name TEXT DEFAULT '', "
+                + "dialog_title TEXT DEFAULT '', "
+                + "caption TEXT DEFAULT '', "
+                + "media_summary TEXT DEFAULT '', "
+                + "ttl_seconds INTEGER DEFAULT 0, "
+                + "sent_at INTEGER DEFAULT 0, "
+                + "saved_at INTEGER NOT NULL, "
+                + "media_path TEXT DEFAULT '', "
+                + "PRIMARY KEY (account, dialog_id, msg_id)"
+                + ");");
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_vault_secret_acc_at ON " + TABLE_SECRET_MEDIA + " (account, saved_at DESC);");
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_vault_secret_acc_dialog ON " + TABLE_SECRET_MEDIA + " (account, dialog_id, saved_at DESC);");
     }
 
     @Override
     public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
         db.execSQL("DROP TABLE IF EXISTS chat_notes;");
+        if (oldVersion < 3) {
+            ensureColumn(db, TABLE_EDITED, "old_media_summary", "TEXT DEFAULT ''");
+            ensureColumn(db, TABLE_EDITED, "new_media_summary", "TEXT DEFAULT ''");
+            ensureColumn(db, TABLE_EDITED, "old_media_path", "TEXT DEFAULT ''");
+        }
         onCreate(db);
+    }
+
+    private static void ensureColumn(SQLiteDatabase db, String table, String column, String definition) {
+        Cursor c = null;
+        boolean exists = false;
+        try {
+            c = db.rawQuery("PRAGMA table_info(" + table + ")", null);
+            int nameIdx = c.getColumnIndex("name");
+            while (c.moveToNext()) {
+                if (nameIdx >= 0 && column.equalsIgnoreCase(c.getString(nameIdx))) {
+                    exists = true;
+                    break;
+                }
+            }
+        } catch (Throwable ignored) {
+        } finally {
+            closeQuietly(c);
+        }
+        if (!exists) {
+            try {
+                db.execSQL("ALTER TABLE " + table + " ADD COLUMN " + column + " " + definition + ";");
+            } catch (Throwable ignored) {}
+        }
     }
 
     // =========================================================================
@@ -121,6 +179,8 @@ public final class VaultDatabase extends SQLiteOpenHelper {
     public static void clearCachesForTest() {
         DELETED_AT_CACHE.clear();
         EDITED_KEYS_CACHE.clear();
+        MEDIA_PATH_CACHE.clear();
+        cacheWarmed = false;
     }
 
     public static void warmCacheAsync() {
@@ -132,6 +192,7 @@ public final class VaultDatabase extends SQLiteOpenHelper {
                 if (db == null) return;
                 if (db.loadRecentTimestampsIntoCache()) {
                     db.loadEditedKeysIntoCache();
+                    db.loadMediaPathsIntoCache();
                     cacheWarmed = true;
                 }
             });
@@ -166,6 +227,30 @@ public final class VaultDatabase extends SQLiteOpenHelper {
             }
         } catch (Throwable t) {
             Logger.w("VaultDatabase.loadEditedKeysIntoCache failed", t);
+        } finally {
+            closeQuietly(c);
+        }
+    }
+
+    private void loadMediaPathsIntoCache() {
+        Cursor c = null;
+        try {
+            SQLiteDatabase db = getReadableDatabase();
+            c = db.rawQuery("SELECT account, dialog_id, msg_id, is_channel, media_path FROM " + TABLE_DELETED
+                    + " WHERE media_path IS NOT NULL AND media_path != ''"
+                    + " ORDER BY deleted_at DESC LIMIT " + MAX_CACHE_ENTRIES, null);
+            while (c.moveToNext()) {
+                putMediaPathCache(c.getInt(0), c.getLong(1), c.getInt(2), c.getInt(3) != 0, c.getString(4));
+            }
+            closeQuietly(c);
+            c = db.rawQuery("SELECT account, dialog_id, msg_id, media_path FROM " + TABLE_SECRET_MEDIA
+                    + " WHERE media_path IS NOT NULL AND media_path != ''"
+                    + " ORDER BY saved_at DESC LIMIT " + MAX_CACHE_ENTRIES, null);
+            while (c.moveToNext()) {
+                putMediaPathCache(c.getInt(0), c.getLong(1), c.getInt(2), false, c.getString(3));
+            }
+        } catch (Throwable t) {
+            Logger.w("VaultDatabase.loadMediaPathsIntoCache failed", t);
         } finally {
             closeQuietly(c);
         }
@@ -230,6 +315,42 @@ public final class VaultDatabase extends SQLiteOpenHelper {
         }
     }
 
+    public static String getCachedMediaPath(int account, long dialogId, int msgId, boolean isChannel) {
+        if (msgId <= 0) return "";
+        if (dialogId != 0L) {
+            String exact = MEDIA_PATH_CACHE.get(cacheKey(account, dialogId, msgId));
+            if (exact != null && !exact.isEmpty()) return exact;
+        }
+        if (!isChannel) {
+            String byMsg = MEDIA_PATH_CACHE.get(cacheKey(account, 0L, msgId));
+            if (byMsg != null && !byMsg.isEmpty()) return byMsg;
+        }
+        return "";
+    }
+
+    public static void putMediaPathCache(int account, long dialogId, int msgId, boolean isChannel, String mediaPath) {
+        if (msgId <= 0 || mediaPath == null || mediaPath.isEmpty()) return;
+        if (MEDIA_PATH_CACHE.size() > MAX_CACHE_ENTRIES * 2) {
+            MEDIA_PATH_CACHE.clear();
+            cacheWarmed = false;
+        }
+        if (dialogId != 0L) {
+            MEDIA_PATH_CACHE.put(cacheKey(account, dialogId, msgId), mediaPath);
+        }
+        if (!isChannel) {
+            MEDIA_PATH_CACHE.put(cacheKey(account, 0L, msgId), mediaPath);
+        }
+    }
+
+    static void removeMediaPathCache(int account, long dialogId, int msgId, boolean isChannel) {
+        if (dialogId != 0L) {
+            MEDIA_PATH_CACHE.remove(cacheKey(account, dialogId, msgId));
+        }
+        if (!isChannel) {
+            MEDIA_PATH_CACHE.remove(cacheKey(account, 0L, msgId));
+        }
+    }
+
     static String cacheKey(int account, long dialogId, int msgId) {
         return account + ":" + dialogId + ":" + msgId;
     }
@@ -237,6 +358,13 @@ public final class VaultDatabase extends SQLiteOpenHelper {
     // =========================================================================
     // MODULE 1: DELETED MESSAGES
     // =========================================================================
+
+    public static final int MEDIA_FILTER_ALL = VaultDeletedStore.MEDIA_FILTER_ALL;
+    public static final int MEDIA_FILTER_TEXT = VaultDeletedStore.MEDIA_FILTER_TEXT;
+    public static final int MEDIA_FILTER_PHOTO = VaultDeletedStore.MEDIA_FILTER_PHOTO;
+    public static final int MEDIA_FILTER_VIDEO = VaultDeletedStore.MEDIA_FILTER_VIDEO;
+    public static final int MEDIA_FILTER_VOICE = VaultDeletedStore.MEDIA_FILTER_VOICE;
+    public static final int MEDIA_FILTER_FILE = VaultDeletedStore.MEDIA_FILTER_FILE;
 
     public int saveDeletedEntriesBatchSync(List<DeletedEntry> entries) {
         return VaultDeletedStore.saveDeletedEntriesBatchSync(this, entries);
@@ -249,6 +377,13 @@ public final class VaultDatabase extends SQLiteOpenHelper {
     public List<DeletedEntry> listDeletedEntries(
             int account, long filterDialogId, String searchQuery, int limit, int offset, Set<Long> excludedDialogIds) {
         return VaultDeletedStore.listDeletedEntries(this, account, filterDialogId, searchQuery, limit, offset, excludedDialogIds);
+    }
+
+    public List<DeletedEntry> listDeletedEntries(
+            int account, long filterDialogId, String searchQuery, int mediaFilter,
+            int limit, int offset, Set<Long> excludedDialogIds) {
+        return VaultDeletedStore.listDeletedEntries(
+                this, account, filterDialogId, searchQuery, mediaFilter, limit, offset, excludedDialogIds);
     }
 
     public List<DeletedEntry> listDeletedEntriesWithRawData(
@@ -291,8 +426,26 @@ public final class VaultDatabase extends SQLiteOpenHelper {
             final String oldText,
             final String currentText,
             final boolean isChannel) {
+        recordEditAsync(account, dialogId, msgId, senderId, senderName, dialogTitle,
+                oldText, currentText, isChannel, "", "", "");
+    }
+
+    public void recordEditAsync(
+            final int account,
+            final long dialogId,
+            final int msgId,
+            final long senderId,
+            final String senderName,
+            final String dialogTitle,
+            final String oldText,
+            final String currentText,
+            final boolean isChannel,
+            final String oldMediaSummary,
+            final String newMediaSummary,
+            final String oldMediaPath) {
         VaultEditedStore.recordEditAsync(
-                this, account, dialogId, msgId, senderId, senderName, dialogTitle, oldText, currentText, isChannel);
+                this, account, dialogId, msgId, senderId, senderName, dialogTitle,
+                oldText, currentText, isChannel, oldMediaSummary, newMediaSummary, oldMediaPath);
     }
 
     public void recordEditSync(
@@ -306,8 +459,28 @@ public final class VaultDatabase extends SQLiteOpenHelper {
             String currentText,
             long editedAtMs,
             boolean isChannel) {
+        recordEditSync(account, dialogId, msgId, senderId, senderName, dialogTitle,
+                oldText, currentText, editedAtMs, isChannel, "", "", "");
+    }
+
+    public void recordEditSync(
+            int account,
+            long dialogId,
+            int msgId,
+            long senderId,
+            String senderName,
+            String dialogTitle,
+            String oldText,
+            String currentText,
+            long editedAtMs,
+            boolean isChannel,
+            String oldMediaSummary,
+            String newMediaSummary,
+            String oldMediaPath) {
         VaultEditedStore.recordEditSync(
-                this, account, dialogId, msgId, senderId, senderName, dialogTitle, oldText, currentText, editedAtMs, isChannel);
+                this, account, dialogId, msgId, senderId, senderName, dialogTitle,
+                oldText, currentText, editedAtMs, isChannel,
+                oldMediaSummary, newMediaSummary, oldMediaPath);
     }
 
     public int saveImportedEditRecordsBatchSync(List<EditedRecord> records) {
@@ -354,6 +527,45 @@ public final class VaultDatabase extends SQLiteOpenHelper {
     }
 
     // =========================================================================
+    // MODULE 3: SECRET / VIEW-ONCE MEDIA
+    // =========================================================================
+
+    public boolean saveSecretMediaSync(SecretMediaEntry entry) {
+        return VaultSecretMediaStore.saveSecretMediaSync(this, entry);
+    }
+
+    public int saveSecretMediaBatchSync(List<SecretMediaEntry> entries) {
+        return VaultSecretMediaStore.saveSecretMediaBatchSync(this, entries);
+    }
+
+    public List<SecretMediaEntry> listSecretMedia(
+            int account, long filterDialogId, String searchQuery, int limit, int offset, Set<Long> excludedDialogIds) {
+        return VaultSecretMediaStore.listSecretMedia(
+                this, account, filterDialogId, searchQuery, limit, offset, excludedDialogIds);
+    }
+
+    public List<SecretMediaEntry> listAllSecretMedia(
+            int account, long filterDialogId, int limit, Set<Long> excludedDialogIds) {
+        return VaultSecretMediaStore.listAllSecretMedia(this, account, filterDialogId, limit, excludedDialogIds);
+    }
+
+    public List<DialogSummary> listSecretMediaDialogs(int account, Set<Long> excludedDialogIds) {
+        return VaultSecretMediaStore.listSecretMediaDialogs(this, account, excludedDialogIds);
+    }
+
+    public int deleteSecretMediaEntry(int account, long dialogId, int msgId) {
+        return VaultSecretMediaStore.deleteSecretMediaEntry(this, account, dialogId, msgId);
+    }
+
+    public int deleteSecretMediaDialogEntries(int account, long dialogId) {
+        return VaultSecretMediaStore.deleteSecretMediaDialogEntries(this, account, dialogId);
+    }
+
+    public int clearSecretMediaForAccount(int account, Set<Long> excludedDialogIds) {
+        return VaultSecretMediaStore.clearSecretMediaForAccount(this, account, excludedDialogIds);
+    }
+
+    // =========================================================================
     // UNIFIED VAULT STATS, TTL CLEANUP & CLEAR ALL
     // =========================================================================
 
@@ -363,6 +575,8 @@ public final class VaultDatabase extends SQLiteOpenHelper {
         int editMsgs = 0;
         int editVers = 0;
         int editDialogs = 0;
+        int secretCount = 0;
+        int secretDialogs = 0;
         boolean hasExcluded = excludedDialogIds != null && !excludedDialogIds.isEmpty();
         long dbBytes = 0L;
         long mediaBytes = 0L;
@@ -405,10 +619,28 @@ public final class VaultDatabase extends SQLiteOpenHelper {
             closeQuietly(c);
             c = null;
 
-            if (hasExcluded) {
-                mediaBytes = VaultDeletedStore.computeVisibleMediaBytes(db, account, excludedDialogIds);
-                if (delCount > 0 || editVers > 0) {
+            StringBuilder q4 = new StringBuilder("SELECT COUNT(*), COUNT(DISTINCT dialog_id) FROM " + TABLE_SECRET_MEDIA + " WHERE account = ?");
+            List<String> a4 = new ArrayList<>();
+            a4.add(String.valueOf(account));
+            appendExcludedDialogsClause(q4, a4, excludedDialogIds);
+            c = db.rawQuery(q4.toString(), a4.toArray(new String[0]));
+            if (c.moveToFirst()) {
+                secretCount = c.getInt(0);
+                secretDialogs = c.getInt(1);
+            }
+            closeQuietly(c);
+            c = null;
+
+            mediaBytes = VaultDeletedStore.computeVisibleMediaBytes(db, account, excludedDialogIds)
+                    + VaultEditedStore.computeVisibleEditedMediaBytes(db, account, excludedDialogIds)
+                    + VaultSecretMediaStore.computeVisibleSecretMediaBytes(db, account, excludedDialogIds);
+            if (delCount > 0 || editVers > 0 || secretCount > 0) {
+                boolean otherAccounts = hasRowsForOtherAccounts(db, account);
+                if (hasExcluded || otherAccounts) {
                     dbBytes = computeVisibleDbFootprintBytes(db, account, excludedDialogIds);
+                } else {
+                    long fp = VaultPaths.getDatabaseFootprintBytes();
+                    dbBytes = fp > 0L ? fp : computeVisibleDbFootprintBytes(db, account, excludedDialogIds);
                 }
             }
         } catch (Throwable t) {
@@ -416,12 +648,28 @@ public final class VaultDatabase extends SQLiteOpenHelper {
         } finally {
             closeQuietly(c);
         }
+        return new VaultStats(delCount, delDialogs, editMsgs, editVers, editDialogs, secretCount, secretDialogs, dbBytes, mediaBytes);
+    }
 
-        if (!hasExcluded) {
-            dbBytes = VaultPaths.getDatabaseFootprintBytes();
-            mediaBytes = VaultMediaStore.getTotalMediaBytes();
+    private boolean hasRowsForOtherAccounts(SQLiteDatabase db, int account) {
+        Cursor c = null;
+        try {
+            c = db.rawQuery("SELECT 1 FROM " + TABLE_DELETED + " WHERE account != ? LIMIT 1",
+                    new String[]{String.valueOf(account)});
+            if (c.moveToFirst()) return true;
+            closeQuietly(c);
+            c = db.rawQuery("SELECT 1 FROM " + TABLE_EDITED + " WHERE account != ? LIMIT 1",
+                    new String[]{String.valueOf(account)});
+            if (c.moveToFirst()) return true;
+            closeQuietly(c);
+            c = db.rawQuery("SELECT 1 FROM " + TABLE_SECRET_MEDIA + " WHERE account != ? LIMIT 1",
+                    new String[]{String.valueOf(account)});
+            if (c.moveToFirst()) return true;
+        } catch (Throwable ignored) {
+        } finally {
+            closeQuietly(c);
         }
-        return new VaultStats(delCount, delDialogs, editMsgs, editVers, editDialogs, dbBytes, mediaBytes);
+        return false;
     }
 
     private long computeVisibleDbFootprintBytes(SQLiteDatabase db, int account, Set<Long> excludedDialogIds) {
@@ -444,12 +692,27 @@ public final class VaultDatabase extends SQLiteOpenHelper {
 
             StringBuilder qEdit = new StringBuilder(
                     "SELECT COALESCE(SUM(LENGTH(COALESCE(old_text, '')) + LENGTH(COALESCE(current_text, '')) "
+                            + "+ LENGTH(COALESCE(old_media_summary, '')) + LENGTH(COALESCE(new_media_summary, '')) "
                             + "+ LENGTH(COALESCE(sender_name, '')) + LENGTH(COALESCE(dialog_title, ''))), 0) FROM "
                             + TABLE_EDITED + " WHERE account = ?");
             List<String> aEdit = new ArrayList<>();
             aEdit.add(String.valueOf(account));
             appendExcludedDialogsClause(qEdit, aEdit, excludedDialogIds);
             c = db.rawQuery(qEdit.toString(), aEdit.toArray(new String[0]));
+            if (c.moveToFirst()) {
+                total += c.getLong(0);
+            }
+            closeQuietly(c);
+            c = null;
+
+            StringBuilder qSec = new StringBuilder(
+                    "SELECT COALESCE(SUM(LENGTH(COALESCE(caption, '')) + LENGTH(COALESCE(media_summary, '')) "
+                            + "+ LENGTH(COALESCE(sender_name, '')) + LENGTH(COALESCE(dialog_title, ''))), 0) FROM "
+                            + TABLE_SECRET_MEDIA + " WHERE account = ?");
+            List<String> aSec = new ArrayList<>();
+            aSec.add(String.valueOf(account));
+            appendExcludedDialogsClause(qSec, aSec, excludedDialogIds);
+            c = db.rawQuery(qSec.toString(), aSec.toArray(new String[0]));
             if (c.moveToFirst()) {
                 total += c.getLong(0);
             }
@@ -485,42 +748,165 @@ public final class VaultDatabase extends SQLiteOpenHelper {
         sql.append(')');
     }
 
+    public static final class PrunedDeletedKey {
+        public final int account;
+        public final long dialogId;
+        public final int msgId;
+        public final boolean isChannel;
+
+        public PrunedDeletedKey(int account, long dialogId, int msgId, boolean isChannel) {
+            this.account = account;
+            this.dialogId = dialogId;
+            this.msgId = msgId;
+            this.isChannel = isChannel;
+        }
+    }
+
+    public static final class PruneResult {
+        public final int totalRemoved;
+        public final List<PrunedDeletedKey> prunedDeletedKeys;
+
+        public PruneResult(int totalRemoved, List<PrunedDeletedKey> prunedDeletedKeys) {
+            this.totalRemoved = totalRemoved;
+            this.prunedDeletedKeys = prunedDeletedKeys != null
+                    ? prunedDeletedKeys : Collections.emptyList();
+        }
+    }
+
     /**
      * Prunes entries older than {@code ttlDays} across both Deleted Messages (with their media)
      * and Edited Messages.
      */
     public int pruneExpired(int ttlDays) {
-        if (ttlDays <= 0) return 0;
+        return pruneExpiredWithDetails(ttlDays, null).totalRemoved;
+    }
+
+    /**
+     * Prunes entries older than {@code ttlDays} while honoring per-account excluded dialogs
+     * (such as concealed Hidden Chats) and returns the pruned deleted-message identifiers so callers
+     * can synchronize cleanup in Telegram's local message storage.
+     */
+    public PruneResult pruneExpiredWithDetails(int ttlDays, Map<Integer, Set<Long>> excludedByAccount) {
+        if (ttlDays <= 0) return new PruneResult(0, Collections.emptyList());
         long cutoff = System.currentTimeMillis() - ttlDays * 24L * 60L * 60L * 1000L;
         int totalRemoved = 0;
+        List<PrunedDeletedKey> prunedKeys = new ArrayList<>();
         try {
             SQLiteDatabase db = getWritableDatabase();
-            String delWhere = "deleted_at < ?";
-            String[] delArgs = new String[]{String.valueOf(cutoff)};
-            List<String> mediaPaths = VaultDeletedStore.queryDeletedMediaPaths(db, delWhere, delArgs);
+            StringBuilder delWhereSb = new StringBuilder("deleted_at < ?");
+            List<String> delArgsList = new ArrayList<>();
+            delArgsList.add(String.valueOf(cutoff));
+            appendPerAccountExcludedClause(delWhereSb, delArgsList, excludedByAccount);
+            String delWhere = delWhereSb.toString();
+            String[] delArgs = delArgsList.toArray(new String[0]);
+
+            List<String> mediaPaths = new ArrayList<>();
+            Cursor c = null;
+            try {
+                c = db.rawQuery("SELECT account, dialog_id, msg_id, is_channel, media_path FROM "
+                        + TABLE_DELETED + " WHERE " + delWhere, delArgs);
+                while (c.moveToNext()) {
+                    prunedKeys.add(new PrunedDeletedKey(
+                            c.getInt(0), c.getLong(1), c.getInt(2), c.getInt(3) != 0));
+                    String mp = c.getString(4);
+                    if (mp != null && !mp.isEmpty()) mediaPaths.add(mp);
+                }
+            } finally {
+                closeQuietly(c);
+            }
+
             int delRemoved = db.delete(TABLE_DELETED, delWhere, delArgs);
             if (delRemoved > 0) {
-                DELETED_AT_CACHE.entrySet().removeIf(e -> e.getValue() < cutoff);
+                for (PrunedDeletedKey k : prunedKeys) {
+                    removeTimestampCache(k.account, k.dialogId, k.msgId, k.isChannel);
+                    removeMediaPathCache(k.account, k.dialogId, k.msgId, k.isChannel);
+                }
             }
             VaultMediaStore.deleteFilesSafe(mediaPaths);
             totalRemoved += delRemoved;
 
-            int editRemoved = db.delete(TABLE_EDITED, "edited_at < ?", new String[]{String.valueOf(cutoff)});
+            StringBuilder editWhereSb = new StringBuilder("edited_at < ?");
+            List<String> editArgsList = new ArrayList<>();
+            editArgsList.add(String.valueOf(cutoff));
+            appendPerAccountExcludedClause(editWhereSb, editArgsList, excludedByAccount);
+            String editWhere = editWhereSb.toString();
+            String[] editArgs = editArgsList.toArray(new String[0]);
+            List<String> editMediaPaths = VaultEditedStore.queryEditedMediaPaths(db, editWhere, editArgs);
+            int editRemoved = db.delete(TABLE_EDITED, editWhere, editArgs);
             if (editRemoved > 0) {
                 EDITED_KEYS_CACHE.clear();
                 loadEditedKeysIntoCache();
             }
+            VaultMediaStore.deleteFilesSafe(editMediaPaths);
             totalRemoved += editRemoved;
+
+            StringBuilder secWhereSb = new StringBuilder("saved_at < ?");
+            List<String> secArgsList = new ArrayList<>();
+            secArgsList.add(String.valueOf(cutoff));
+            appendPerAccountExcludedClause(secWhereSb, secArgsList, excludedByAccount);
+            String secWhere = secWhereSb.toString();
+            String[] secArgs = secArgsList.toArray(new String[0]);
+            List<long[]> secKeys = new ArrayList<>();
+            List<String> secMediaPaths = new ArrayList<>();
+            Cursor sc = null;
+            try {
+                sc = db.rawQuery("SELECT account, dialog_id, msg_id, media_path FROM "
+                        + TABLE_SECRET_MEDIA + " WHERE " + secWhere, secArgs);
+                while (sc.moveToNext()) {
+                    secKeys.add(new long[]{sc.getInt(0), sc.getLong(1), sc.getInt(2)});
+                    String mp = sc.getString(3);
+                    if (mp != null && !mp.isEmpty()) secMediaPaths.add(mp);
+                }
+            } finally {
+                closeQuietly(sc);
+            }
+            int secRemoved = db.delete(TABLE_SECRET_MEDIA, secWhere, secArgs);
+            if (secRemoved > 0) {
+                for (long[] k : secKeys) {
+                    removeMediaPathCache((int) k[0], k[1], (int) k[2], false);
+                }
+            }
+            VaultMediaStore.deleteFilesSafe(secMediaPaths);
+            totalRemoved += secRemoved;
         } catch (Throwable t) {
             Logger.e(t);
         }
-        return totalRemoved;
+        return new PruneResult(totalRemoved, prunedKeys);
+    }
+
+    private static void appendPerAccountExcludedClause(
+            StringBuilder sql, List<String> args, Map<Integer, Set<Long>> excludedByAccount) {
+        if (excludedByAccount == null || excludedByAccount.isEmpty()) return;
+        for (Map.Entry<Integer, Set<Long>> entry : excludedByAccount.entrySet()) {
+            Integer acc = entry.getKey();
+            Set<Long> excluded = entry.getValue();
+            if (acc == null || excluded == null || excluded.isEmpty()) continue;
+            sql.append(" AND NOT (account = ? AND ");
+            args.add(String.valueOf(acc));
+            sql.append("dialog_id IN (");
+            boolean useBind = excluded.size() <= MAX_SQL_BIND_ARGS;
+            boolean first = true;
+            for (Long id : excluded) {
+                if (id == null) continue;
+                if (!first) sql.append(',');
+                if (useBind) {
+                    sql.append('?');
+                    args.add(String.valueOf(id));
+                } else {
+                    sql.append(id.longValue());
+                }
+                first = false;
+            }
+            if (first) sql.append("0");
+            sql.append("))");
+        }
     }
 
     public int clearAllForAccount(int account, Set<Long> excludedDialogIds) {
         int del = clearDeletedForAccount(account, excludedDialogIds);
         int edit = clearEditedForAccount(account, excludedDialogIds);
-        return del + edit;
+        int sec = clearSecretMediaForAccount(account, excludedDialogIds);
+        return del + edit + sec;
     }
 
     static void closeQuietly(Cursor c) {

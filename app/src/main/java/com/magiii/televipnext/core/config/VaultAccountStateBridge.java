@@ -3,6 +3,7 @@ package com.magiii.televipnext.core.config;
 import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.features.chats.automation.SpecialContactsStore;
 import com.magiii.televipnext.features.filters.MessageFilterConfig;
+import com.magiii.televipnext.features.ghost.GhostConfig;
 import com.magiii.televipnext.features.messages.deleted.DeletedMessagesConfig;
 import com.magiii.televipnext.features.messages.menu.LocalHiddenMessagesStore;
 import com.magiii.televipnext.features.messages.menu.MessageBookmarksStore;
@@ -62,7 +63,44 @@ public final class VaultAccountStateBridge {
         }
     }
 
+    public static final class AccountOption {
+        public final int account;
+        public final long userId;
+        public final String displayLabel;
+
+        public AccountOption(int account, long userId, String displayLabel) {
+            this.account = account;
+            this.userId = Math.max(0L, userId);
+            this.displayLabel = displayLabel != null ? displayLabel.trim() : "";
+        }
+
+        public String chipLabel() {
+            if (!displayLabel.isEmpty()) return displayLabel;
+            return "Acc " + (account + 1);
+        }
+    }
+
     private VaultAccountStateBridge() {}
+
+    /**
+     * Enumerates all logged-in Telegram accounts in the current host process for the Vault
+     * multi-account switcher.
+     */
+    public static List<AccountOption> listLoggedInAccounts() {
+        List<AccountOption> out = new ArrayList<>();
+        try {
+            int max = Math.max(1, UserConfig.getMaxAccountCount());
+            for (int i = 0; i < max; i++) {
+                OwnerInfo info = resolveOwnerInfo(i);
+                if (info.userId > 0L) {
+                    out.add(new AccountOption(i, info.userId, info.displayLabel));
+                }
+            }
+        } catch (Throwable t) {
+            Logger.e(t);
+        }
+        return out;
+    }
 
     /**
      * Resolves the Telegram user ID and human-readable display label (name / {@code @username})
@@ -212,9 +250,16 @@ public final class VaultAccountStateBridge {
             Logger.e(t);
         }
 
+        String ghostOverridesData = "";
+        try {
+            ghostOverridesData = GhostConfig.exportVisibleOverridesSerialized(concealed);
+        } catch (Throwable t) {
+            Logger.e(t);
+        }
+
         return new VaultModels.AccountState(
                 pins, allIdx > 0 ? allIdx : -1, excluded, bans, whitelist,
-                bookmarksJson, specialContactsJson, hiddenMessagesJson);
+                bookmarksJson, specialContactsJson, hiddenMessagesJson, ghostOverridesData);
     }
 
     /**
@@ -366,6 +411,14 @@ public final class VaultAccountStateBridge {
                         }
                     } catch (NumberFormatException ignored) {}
                 }
+            } catch (Throwable t) {
+                Logger.e(t);
+            }
+        }
+
+        if (!state.ghostOverridesData.isEmpty()) {
+            try {
+                applied += GhostConfig.mergeImportedOverridesSerialized(state.ghostOverridesData);
             } catch (Throwable t) {
                 Logger.e(t);
             }

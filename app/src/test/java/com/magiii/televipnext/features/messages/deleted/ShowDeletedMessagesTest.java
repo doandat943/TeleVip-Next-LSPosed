@@ -372,6 +372,14 @@ public class ShowDeletedMessagesTest {
         String h; // mime_type
         List<Object> o; // attributes
     }
+    private static class ObfDocAttr {
+        boolean v; // voice
+        boolean rm; // round_message
+        String fn; // file_name
+    }
+    private static final class ObfAttrAudio extends ObfDocAttr {}
+    private static final class ObfAttrVideo extends ObfDocAttr {}
+    private static final class ObfAttrFilename extends ObfDocAttr {}
 
     @Test
     public void describeMessageMediaSupportsR8ObfuscatedClassesAndFields() throws Exception {
@@ -379,7 +387,10 @@ public class ShowDeletedMessagesTest {
                 + "\"classes\":["
                 + "{\"o\":\"org.telegram.tgnet.TLRPC$TL_messageMediaEmpty\",\"r\":\"" + ObfEmptyMedia.class.getName() + "\"},"
                 + "{\"o\":\"org.telegram.tgnet.TLRPC$TL_messageMediaPoll\",\"r\":\"" + ObfPollMedia.class.getName() + "\"},"
-                + "{\"o\":\"org.telegram.tgnet.TLRPC$TL_messageMediaDice\",\"r\":\"" + ObfDiceMedia.class.getName() + "\"}"
+                + "{\"o\":\"org.telegram.tgnet.TLRPC$TL_messageMediaDice\",\"r\":\"" + ObfDiceMedia.class.getName() + "\"},"
+                + "{\"o\":\"org.telegram.tgnet.TLRPC$TL_documentAttributeAudio\",\"r\":\"" + ObfAttrAudio.class.getName() + "\"},"
+                + "{\"o\":\"org.telegram.tgnet.TLRPC$TL_documentAttributeVideo\",\"r\":\"" + ObfAttrVideo.class.getName() + "\"},"
+                + "{\"o\":\"org.telegram.tgnet.TLRPC$TL_documentAttributeFilename\",\"r\":\"" + ObfAttrFilename.class.getName() + "\"}"
                 + "],"
                 + "\"fields\":["
                 + "{\"c\":\"TLRPC$Message\",\"o\":\"media\",\"r\":\"i\"},"
@@ -393,7 +404,10 @@ public class ShowDeletedMessagesTest {
                 + "{\"c\":\"TLRPC$MessageMedia\",\"o\":\"round\",\"r\":\"T\"},"
                 + "{\"c\":\"TLRPC$MessageMedia\",\"o\":\"voice\",\"r\":\"U\"},"
                 + "{\"c\":\"TLRPC$Document\",\"o\":\"mime_type\",\"r\":\"h\"},"
-                + "{\"c\":\"TLRPC$Document\",\"o\":\"attributes\",\"r\":\"o\"}"
+                + "{\"c\":\"TLRPC$Document\",\"o\":\"attributes\",\"r\":\"o\"},"
+                + "{\"c\":\"TLRPC$DocumentAttribute\",\"o\":\"voice\",\"r\":\"v\"},"
+                + "{\"c\":\"TLRPC$DocumentAttribute\",\"o\":\"round_message\",\"r\":\"rm\"},"
+                + "{\"c\":\"TLRPC$DocumentAttribute\",\"o\":\"file_name\",\"r\":\"fn\"}"
                 + "],"
                 + "\"methods\":[]"
                 + "}";
@@ -462,6 +476,34 @@ public class ShowDeletedMessagesTest {
             gif.r = gifDoc;
             msg.i = gif;
             assertEquals("[GIF]", DeletedMessageStorage.describeMessageMedia(msg));
+
+            ObfAttrAudio attrAudioVoice = new ObfAttrAudio();
+            attrAudioVoice.v = true;
+            ObfDoc attrVoiceDoc = new ObfDoc();
+            attrVoiceDoc.o = Collections.singletonList(attrAudioVoice);
+            ObfMedia attrVoiceMsg = new ObfMedia();
+            attrVoiceMsg.r = attrVoiceDoc;
+            msg.i = attrVoiceMsg;
+            assertEquals("[Voice]", DeletedMessageStorage.describeMessageMedia(msg));
+
+            ObfAttrVideo attrVideoRound = new ObfAttrVideo();
+            attrVideoRound.rm = true;
+            ObfDoc attrRoundDoc = new ObfDoc();
+            attrRoundDoc.o = Collections.singletonList(attrVideoRound);
+            ObfMedia attrRoundMsg = new ObfMedia();
+            attrRoundMsg.r = attrRoundDoc;
+            msg.i = attrRoundMsg;
+            assertEquals("[Video Note]", DeletedMessageStorage.describeMessageMedia(msg));
+
+            ObfAttrFilename attrFile = new ObfAttrFilename();
+            attrFile.fn = "secret_plan.pdf";
+            ObfDoc attrFileDoc = new ObfDoc();
+            attrFileDoc.h = "application/pdf";
+            attrFileDoc.o = Collections.singletonList(attrFile);
+            ObfMedia attrFileMsg = new ObfMedia();
+            attrFileMsg.r = attrFileDoc;
+            msg.i = attrFileMsg;
+            assertEquals("[File: secret_plan.pdf]", DeletedMessageStorage.describeMessageMedia(msg));
         } finally {
             ObfuscationManager.setCurrentForTest(prev);
         }
@@ -493,16 +535,12 @@ public class ShowDeletedMessagesTest {
                 true,
                 true,
                 true,
-                true,
-                true,
                 DeletedMessagesConfig.DEFAULT_BADGE_PARTS,
                 DeletedMessagesConfig.COLOR_RED,
                 30,
                 Collections.singletonMap(-100555L, "Muted Chat"));
-        assertTrue(snap.archiveEnabled);
         assertTrue(snap.ignoreBots);
         assertTrue(snap.ignoreOwnMessages);
-        assertTrue(snap.saveMediaFiles);
         assertTrue(snap.highlightBubble);
         assertEquals(DeletedMessagesConfig.DEFAULT_BADGE_PARTS, snap.badgeParts);
         assertEquals(DeletedMessagesConfig.COLOR_RED, snap.colorPreset);
@@ -512,7 +550,7 @@ public class ShowDeletedMessagesTest {
     }
 
     @Test
-    public void vaultMediaStoreEnforcesCapsSanitizesExtensionsAndDetectsTypes() throws Exception {
+    public void vaultMediaStoreCopiesAtomicallyDeduplicatesSanitizesAndDetectsTypes() throws Exception {
         // Extension sanitization & type classification
         assertEquals(".jpg", VaultMediaStore.extractSafeExtension("photo_123.JPG"));
         assertEquals(".ogg", VaultMediaStore.extractSafeExtension("/cache/voice.ogg"));
@@ -534,7 +572,7 @@ public class ShowDeletedMessagesTest {
         assertEquals("application/pdf", VaultMediaStore.guessMimeType("doc.pdf"));
         assertEquals("application/octet-stream", VaultMediaStore.guessMimeType("bin.unknown"));
 
-        // Bounded copy + dedup + per-file cap + total vault cap
+        // Uncapped atomic copy + dedup
         File tmpRoot = Files.createTempDirectory("televip_media_vault_test").toFile();
         File vaultDir = new File(tmpRoot, "media");
         try {
@@ -545,8 +583,7 @@ public class ShowDeletedMessagesTest {
                 fos.write(payload1);
             }
 
-            // Copy succeeds within limits
-            String saved1 = VaultMediaStore.backupFileToDir(vaultDir, 0, -1001L, 10, srcSmall, 200L, 300L);
+            String saved1 = VaultMediaStore.backupFileToDir(vaultDir, 0, -1001L, 10, srcSmall);
             assertFalse(saved1.isEmpty());
             File savedFile1 = new File(saved1);
             assertTrue(savedFile1.isFile());
@@ -554,24 +591,20 @@ public class ShowDeletedMessagesTest {
             assertEquals("acc0_-1001_10.jpg", savedFile1.getName());
 
             // Deduplication reuses identical existing file
-            String savedDup = VaultMediaStore.backupFileToDir(vaultDir, 0, -1001L, 10, srcSmall, 200L, 300L);
+            String savedDup = VaultMediaStore.backupFileToDir(vaultDir, 0, -1001L, 10, srcSmall);
             assertEquals(saved1, savedDup);
 
-            // Second file fits inside 300B total cap (120 + 120 = 240 <= 300)
-            String saved2 = VaultMediaStore.backupFileToDir(vaultDir, 0, -1001L, 11, srcSmall, 200L, 300L);
+            String saved2 = VaultMediaStore.backupFileToDir(vaultDir, 0, -1001L, 11, srcSmall);
             assertFalse(saved2.isEmpty());
 
-            // Third file exceeds 300B total cap (240 + 120 = 360 > 300) -> rejected cleanly
-            String rejectedTotal = VaultMediaStore.backupFileToDir(vaultDir, 0, -1001L, 12, srcSmall, 200L, 300L);
-            assertEquals("", rejectedTotal);
-
-            // File exceeding per-file cap (250 > 200) -> rejected cleanly
-            File srcTooBig = new File(tmpRoot, "big.mp4");
-            try (FileOutputStream fos = new FileOutputStream(srcTooBig)) {
-                fos.write(new byte[250]);
+            // Larger files copy cleanly without artificial 15MB/200MB caps
+            File srcLarge = new File(tmpRoot, "big.mp4");
+            try (FileOutputStream fos = new FileOutputStream(srcLarge)) {
+                fos.write(new byte[2500]);
             }
-            String rejectedPerFile = VaultMediaStore.backupFileToDir(vaultDir, 0, -1001L, 13, srcTooBig, 200L, 1000L);
-            assertEquals("", rejectedPerFile);
+            String savedLarge = VaultMediaStore.backupFileToDir(vaultDir, 0, -1001L, 13, srcLarge);
+            assertFalse(savedLarge.isEmpty());
+            assertTrue(new File(savedLarge).isFile());
         } finally {
             File[] children = vaultDir.listFiles();
             if (children != null) {
@@ -675,5 +708,43 @@ public class ShowDeletedMessagesTest {
         assertFalse(SaveEditsHistory.shouldRecordEdit(null, "after"));
         assertTrue(SaveEditsHistory.shouldRecordEdit("before", ""));
         assertTrue(SaveEditsHistory.shouldRecordEdit("before", "after"));
+    }
+
+    @Test
+    public void buildNativeReplayArgsAndDialogLastMidRepairHandleAllSignaturesAndTopDeletes() {
+        ArrayList<Integer> ids = new ArrayList<>(Arrays.asList(101, 102));
+
+        // 5-arg, 6-arg, 7-arg valid signatures
+        Object[] args5 = ShowDeletedMessages.buildNativeReplayArgs(
+                new Class<?>[]{long.class, ArrayList.class, boolean.class, boolean.class, int.class},
+                777L, ids);
+        assertNotNull(args5);
+        assertArrayEquals(new Object[]{777L, ids, Boolean.FALSE, Boolean.TRUE, 0}, args5);
+
+        Object[] args6 = ShowDeletedMessages.buildNativeReplayArgs(
+                new Class<?>[]{long.class, ArrayList.class, boolean.class, boolean.class, int.class, int.class},
+                0L, ids);
+        assertNotNull(args6);
+        assertArrayEquals(new Object[]{0L, ids, Boolean.FALSE, Boolean.TRUE, 0, 0}, args6);
+
+        Object[] args7 = ShowDeletedMessages.buildNativeReplayArgs(
+                new Class<?>[]{long.class, ArrayList.class, boolean.class, boolean.class, int.class, int.class, ArrayList.class},
+                99L, ids);
+        assertNotNull(args7);
+        assertArrayEquals(new Object[]{99L, ids, Boolean.FALSE, Boolean.TRUE, 0, 0, null}, args7);
+
+        // Invalid signatures / empty inputs return null
+        assertNull(ShowDeletedMessages.buildNativeReplayArgs(
+                new Class<?>[]{long.class, int.class, boolean.class, boolean.class}, 0L, ids));
+        assertNull(ShowDeletedMessages.buildNativeReplayArgs(
+                new Class<?>[]{long.class, ArrayList.class, boolean.class, boolean.class, int.class},
+                0L, new ArrayList<>()));
+
+        // Deleted top message or missing last_mid triggers dialog last_mid repair; surviving older deletes do not
+        java.util.Set<Integer> deletedSet = new java.util.HashSet<>(Arrays.asList(500, 501));
+        assertTrue(DeletedMessageStorage.shouldRepairDialogLastMid(501, deletedSet, true));
+        assertTrue(DeletedMessageStorage.shouldRepairDialogLastMid(600, deletedSet, false));
+        assertFalse(DeletedMessageStorage.shouldRepairDialogLastMid(600, deletedSet, true));
+        assertFalse(DeletedMessageStorage.shouldRepairDialogLastMid(0, deletedSet, false));
     }
 }

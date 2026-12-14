@@ -118,4 +118,80 @@ public class VaultBackupJsonCodecTest {
     public void sanitizesNullAccountState() {
         assertTrue(VaultBackupJsonCodec.sanitizeAccountState(null).isEmpty());
     }
+
+    @Test
+    public void roundTripsSecretMediaEditMediaAndGhostOverrides() throws Exception {
+        java.io.File tmpDir = java.nio.file.Files.createTempDirectory("vault_json_w2").toFile();
+        try {
+            java.io.File secFile = new java.io.File(tmpDir, "sec.mp4");
+            try (java.io.FileOutputStream fos = new java.io.FileOutputStream(secFile)) {
+                fos.write(new byte[]{1, 2, 3, 4});
+            }
+            java.io.File editFile = new java.io.File(tmpDir, "edit_old.jpg");
+            try (java.io.FileOutputStream fos = new java.io.FileOutputStream(editFile)) {
+                fos.write(new byte[]{5, 6, 7, 8});
+            }
+
+            VaultModels.SecretMediaEntry secret = new VaultModels.SecretMediaEntry(
+                    0, -100555L, 42, 9001L, "Bob", "SecretRoom",
+                    "Secret cap", "Video (TTL 3s)", 3, 1700000100L, 1700000200000L,
+                    secFile.getAbsolutePath());
+            VaultModels.EditedRecord edit = new VaultModels.EditedRecord(
+                    0, -100555L, 43, 1, 9001L, "Bob", "Room",
+                    "Initial caption", "", 1700000300000L, false,
+                    "Photo (800x600)", "Document (report.pdf)", editFile.getAbsolutePath());
+            VaultModels.AccountState state = new VaultModels.AccountState(
+                    null, -1, null, null, null, "", "", "", "-100555\t1\t0\t0\tRoom");
+
+            String json = VaultBackupJsonCodec.serializeToJson(
+                    java.util.Collections.emptyList(),
+                    java.util.Collections.singletonList(edit),
+                    java.util.Collections.singletonList(secret),
+                    true,
+                    state,
+                    12345L,
+                    "@bob");
+
+            assertTrue(json.contains("\"media_file\": \"sec.mp4\""));
+            assertTrue(json.contains("\"old_media_file\": \"edit_old.jpg\""));
+
+            VaultBackupCodec.BackupSummary summary = VaultBackupJsonCodec.inspectManifestJson(json);
+            assertTrue(summary.validFormat);
+            assertEquals(1, summary.editedCount);
+            assertEquals(1, summary.secretMediaCount);
+            assertEquals(1, summary.accountStateCount);
+            assertEquals(3, summary.totalEntries());
+
+            java.util.Map<String, java.io.File> mediaMap = new java.util.HashMap<>();
+            mediaMap.put("sec.mp4", secFile);
+            mediaMap.put("edit_old.jpg", editFile);
+
+            VaultBackupCodec.ImportBundle parsed = VaultBackupJsonCodec.parseFromJson(json, 0, mediaMap);
+            assertTrue(parsed.validFormat);
+            assertEquals(1, parsed.secretMediaEntries.size());
+            VaultModels.SecretMediaEntry outSecret = parsed.secretMediaEntries.get(0);
+            assertEquals(-100555L, outSecret.dialogId);
+            assertEquals(42, outSecret.msgId);
+            assertEquals("Video (TTL 3s)", outSecret.mediaSummary);
+            assertEquals(3, outSecret.ttlSeconds);
+            assertEquals(secFile.getAbsolutePath(), outSecret.mediaPath);
+
+            assertEquals(1, parsed.editedRecords.size());
+            VaultModels.EditedRecord outEdit = parsed.editedRecords.get(0);
+            assertEquals("Initial caption", outEdit.oldText);
+            assertEquals("", outEdit.currentText);
+            assertEquals("Photo (800x600)", outEdit.oldMediaSummary);
+            assertEquals("Document (report.pdf)", outEdit.newMediaSummary);
+            assertEquals(editFile.getAbsolutePath(), outEdit.oldMediaPath);
+
+            assertEquals("-100555\t1\t0\t0\tRoom", parsed.accountState.ghostOverridesData);
+        } finally {
+            //noinspection ResultOfMethodCallIgnored
+            new java.io.File(tmpDir, "sec.mp4").delete();
+            //noinspection ResultOfMethodCallIgnored
+            new java.io.File(tmpDir, "edit_old.jpg").delete();
+            //noinspection ResultOfMethodCallIgnored
+            tmpDir.delete();
+        }
+    }
 }

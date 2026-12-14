@@ -56,8 +56,6 @@ public class Keys {
     public static final String DeletedPartIcon = "DeletedPartIcon";
     public static final String DeletedPartText = "DeletedPartText";
     public static final String DeletedPartTime = "DeletedPartTime";
-    public static final String DeletedArchiveToggle = "DeletedArchiveToggle";
-    public static final String DeletedArchiveToggleDesc = "DeletedArchiveToggleDesc";
     public static final String DeletedIgnoreBots = "DeletedIgnoreBots";
     public static final String DeletedIgnoreBotsDesc = "DeletedIgnoreBotsDesc";
     public static final String DeletedAutoCleanup = "DeletedAutoCleanup";
@@ -69,8 +67,6 @@ public class Keys {
     public static final String DeletedNoExcludedChats = "DeletedNoExcludedChats";
     public static final String DeletedClearThisChat = "DeletedClearThisChat";
     public static final String DeletedLoadMore = "DeletedLoadMore";
-    public static final String DeletedSaveMedia = "DeletedSaveMedia";
-    public static final String DeletedSaveMediaDesc = "DeletedSaveMediaDesc";
     public static final String DeletedIgnoreOwn = "DeletedIgnoreOwn";
     public static final String DeletedIgnoreOwnDesc = "DeletedIgnoreOwnDesc";
     public static final String DeletedHighlightBubble = "DeletedHighlightBubble";
@@ -670,8 +666,6 @@ public class Keys {
 
     // Centralized Vault
     public static final String VaultTitle = "VaultTitle";
-    public static final String VaultUnlimitedStorage = "VaultUnlimitedStorage";
-    public static final String VaultUnlimitedStorageDesc = "VaultUnlimitedStorageDesc";
     public static final String VaultSubtitle = "VaultSubtitle";
     public static final String VaultOpenBtn = "VaultOpenBtn";
     public static final String VaultCardSummaryFormat = "VaultCardSummaryFormat";

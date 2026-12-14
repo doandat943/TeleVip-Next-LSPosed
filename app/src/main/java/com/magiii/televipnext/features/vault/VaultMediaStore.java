@@ -5,50 +5,47 @@ import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.net.Uri;
 
-import com.magiii.televipnext.core.config.ConfigPreferences;
+import com.magiii.televipnext.core.classes.ClassLoad;
+import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.reflect.MappedReflect;
-import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.logging.Logger;
 import com.magiii.televipnext.core.utils.DownloadsFileWriter;
+import com.magiii.televipnext.core.utils.Utils;
+import com.magiii.televipnext.telegram.clients.ClientManager;
+import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
 import com.magiii.televipnext.telegram.virtuals.messenger.FileLoader;
+import com.magiii.televipnext.xposed.ReflectHelper;
 
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
+import java.util.List;
 import java.util.Locale;
 
 /**
- * Local Vault media backup store ({@code TeleVipNext/vault/media/}) with strict per-file (15 MB)
- * and total vault (200 MB) size caps, atomic copies, safe cleanup scoped strictly to the Vault
- * media directory, and MediaStore export for viewing/saving backed-up media.
+ * Local Vault media backup store ({@code TeleVipNext/vault/media/}) with unlimited media capacity,
+ * atomic file swaps, safe cleanup scoped strictly to the Vault media directory, multi-path Telegram
+ * cache resolution, and MediaStore export for viewing/saving backed-up media.
  */
 public final class VaultMediaStore {
 
-    public static final long MAX_FILE_BYTES = 15L * 1024L * 1024L;
-    public static final long MAX_TOTAL_MEDIA_BYTES = 200L * 1024L * 1024L;
-    public static final long UNLIMITED_BYTES = Long.MAX_VALUE;
     public static final String IMPORT_STAGING_PREFIX = ".vault_import_";
     private static final int COPY_BUF_BYTES = 16 * 1024;
+    private static final int[] MEDIA_DIRS = {4, 5, 2, 3, 0, 1, 6, 100, 101};
 
-    public static boolean isUnlimitedStorageEnabled() {
-        return ConfigPreferences.isInitialized()
-                && ConfigPreferences.getBoolean(Keys.VaultUnlimitedStorage);
-    }
+    private static final ThreadLocal<Boolean> RESOLVING_MEDIA_PATH = new ThreadLocal<>();
+    private static volatile Method cachedGetDirMethod = null;
+    private static volatile boolean getDirMethodScanned = false;
 
-    public static void setUnlimitedStorageEnabled(boolean enabled) {
-        if (!ConfigPreferences.isInitialized()) return;
-        ConfigPreferences.putBoolean(Keys.VaultUnlimitedStorage, enabled);
-    }
-
-    public static long getEffectiveMaxFileBytes() {
-        return isUnlimitedStorageEnabled() ? UNLIMITED_BYTES : MAX_FILE_BYTES;
-    }
-
-    public static long getEffectiveMaxTotalMediaBytes() {
-        return isUnlimitedStorageEnabled() ? UNLIMITED_BYTES : MAX_TOTAL_MEDIA_BYTES;
+    public static boolean isResolvingMediaPath() {
+        return Boolean.TRUE.equals(RESOLVING_MEDIA_PATH.get());
     }
 
     public static final class ExportResult {
@@ -67,77 +64,347 @@ public final class VaultMediaStore {
 
     /**
      * Resolves any locally cached Telegram media file for {@code rawTlMsg} and copies it into
-     * {@code TeleVipNext/vault/media/} if within size limits. Returns the backup absolute path or {@code ""}.
+     * {@code TeleVipNext/vault/media/}. Returns the backup absolute path or {@code ""}.
      */
     public static String backupMediaForMessage(int account, long dialogId, int msgId, Object rawTlMsg) {
         if (rawTlMsg == null || msgId <= 0) return "";
         try {
             File src = resolveLocalMediaFile(account, rawTlMsg);
             if (src == null) return "";
-            return backupFileToDir(
-                    VaultPaths.getMediaDir(), account, dialogId, msgId, src,
-                    getEffectiveMaxFileBytes(), getEffectiveMaxTotalMediaBytes());
+            return backupFileToDir(VaultPaths.getMediaDir(), account, dialogId, msgId, src);
         } catch (Throwable t) {
             Logger.w("VaultMediaStore.backupMediaForMessage failed", t);
             return "";
         }
     }
 
-    private static File resolveLocalMediaFile(int account, Object rawTlMsg) {
-        try {
-            String attachPath = MappedReflect.getString(rawTlMsg, "TLRPC$Message", "attachPath");
-            if (attachPath != null && !attachPath.isEmpty()) {
-                File f = new File(attachPath);
-                if (f.isFile() && f.length() > 0L) return f;
-            }
-        } catch (Throwable t) {
-            Logger.w("VaultMediaStore.resolveLocalMediaFile attachPath lookup failed", t);
-        }
+    /**
+     * Copies a secret / view-once media file into Vault using the collision-free {@code acc<account>_secret_<dialogId>_<msgId><ext>}
+     * naming convention.
+     */
+    public static String backupSecretMediaFile(int account, long dialogId, int msgId, File src) {
+        if (msgId <= 0 || src == null) return "";
+        return backupNamedFileToDir(
+                VaultPaths.getMediaDir(),
+                "acc" + account + "_secret_" + dialogId + "_" + msgId,
+                src);
+    }
 
+    /**
+     * Resolves any locally cached media file for an edited message prior to replacement and saves
+     * a snapshot copy into Vault using {@code acc<account>_edit_<dialogId>_<msgId>_<ts><ext>}.
+     */
+    public static String backupEditMediaForMessage(int account, long dialogId, int msgId, Object rawTlMsg) {
+        if (rawTlMsg == null || msgId <= 0) return "";
         try {
+            File src = resolveLocalMediaFile(account, rawTlMsg);
+            if (src == null) return "";
+            return backupNamedFileToDir(
+                    VaultPaths.getMediaDir(),
+                    "acc" + account + "_edit_" + dialogId + "_" + msgId + "_" + System.currentTimeMillis(),
+                    src);
+        } catch (Throwable t) {
+            Logger.w("VaultMediaStore.backupEditMediaForMessage failed", t);
+            return "";
+        }
+    }
+
+    /**
+     * Resolves a locally cached Telegram media file for {@code rawTlMsg} across {@code attachPath},
+     * {@code FileLoader#getPathToMessage} overloads, {@code Photo.sizes} ({@code getPathToAttach}),
+     * {@code Document} ({@code getPathToAttach}), and Telegram's media directories.
+     */
+    public static File resolveLocalMediaFile(int account, Object rawTlMsg) {
+        if (rawTlMsg == null) return null;
+        if (Boolean.TRUE.equals(RESOLVING_MEDIA_PATH.get())) return null;
+        RESOLVING_MEDIA_PATH.set(Boolean.TRUE);
+        try {
+            try {
+                String attachPath = MappedReflect.getString(rawTlMsg, "TLRPC$Message", "attachPath");
+                if (attachPath != null && !attachPath.isEmpty()) {
+                    File f = new File(attachPath);
+                    if (existsNonEmpty(f)) return f;
+                }
+            } catch (Throwable t) {
+                Logger.w("VaultMediaStore.resolveLocalMediaFile attachPath lookup failed", t);
+            }
+
             FileLoader fl = FileLoader.getInstance(account);
             if (fl != null) {
-                File f = fl.getPathToMessage(rawTlMsg);
-                if (f != null && f.isFile() && f.length() > 0L) {
-                    return f;
-                }
+                File msgFile = resolveExistingFile(callGetPathToMessageAllOverloads(fl, rawTlMsg));
+                if (msgFile != null) return msgFile;
+            }
+
+            Object media = MappedReflect.getObject(rawTlMsg, "TLRPC$Message", "media");
+            if (media == null) return null;
+
+            Object photo = MappedReflect.getObject(media, "TLRPC$MessageMedia", "photo");
+            if (photo != null && !isEmptyPhoto(photo)) {
+                File pf = resolvePhotoFile(fl, photo);
+                if (pf != null) return pf;
+            }
+
+            Object doc = MappedReflect.getObject(media, "TLRPC$MessageMedia", "document");
+            if (doc != null && !isEmptyDocument(doc)) {
+                File df = resolveExistingFile(callGetPathToAttachAllOverloads(fl, doc));
+                if (df != null) return df;
             }
         } catch (Throwable t) {
-            Logger.w("VaultMediaStore.resolveLocalMediaFile FileLoader lookup failed", t);
+            Logger.w("VaultMediaStore.resolveLocalMediaFile lookup failed", t);
+        } finally {
+            RESOLVING_MEDIA_PATH.remove();
         }
         return null;
     }
 
+    private static File resolvePhotoFile(FileLoader fl, Object photo) {
+        if (fl == null || photo == null) return null;
+        ArrayList<Object> rawSizes = MappedReflect.getList(photo, "TLRPC$Photo", "sizes");
+        if (rawSizes != null && !rawSizes.isEmpty()) {
+            List<Object> candidates = new ArrayList<>();
+            for (Object ps : rawSizes) {
+                if (isDownloadablePhotoSize(ps)) {
+                    candidates.add(ps);
+                }
+            }
+            candidates.sort((a, b) -> Long.compare(photoArea(b), photoArea(a)));
+            for (Object ps : candidates) {
+                File f = resolveExistingFile(callGetPathToAttachAllOverloads(fl, ps));
+                if (f != null) return f;
+            }
+        }
+        return resolveExistingFile(callGetPathToAttachAllOverloads(fl, photo));
+    }
+
+    private static boolean isDownloadablePhotoSize(Object ps) {
+        if (ps == null) return false;
+        if (ClassLoad.isTlInstance(ps, ClassNames.TLRPC_TL_PHOTO_SIZE, "TL_photoSize")
+                || ClassLoad.isTlInstance(ps, ClassNames.TLRPC_TL_PHOTO_SIZE_PROGRESSIVE, "TL_photoSizeProgressive")) {
+            return true;
+        }
+        if (ClientManager.isTgnetObfuscated()) {
+            return false;
+        }
+        String sn = ps.getClass().getSimpleName();
+        return !sn.contains("Empty") && !sn.contains("Stripped")
+                && !sn.contains("Path") && !sn.contains("Cached");
+    }
+
+    private static long photoArea(Object ps) {
+        int w = MappedReflect.getInt(ps, "TLRPC$PhotoSize", "w", 0);
+        int h = MappedReflect.getInt(ps, "TLRPC$PhotoSize", "h", 0);
+        return (long) w * h;
+    }
+
+    private static boolean isEmptyPhoto(Object photo) {
+        if (photo == null) return true;
+        if (!ClientManager.isTgnetObfuscated() && photo.getClass().getSimpleName().contains("Empty")) {
+            return true;
+        }
+        ArrayList<Object> sizes = MappedReflect.getList(photo, "TLRPC$Photo", "sizes");
+        long id = MappedReflect.getLong(photo, "TLRPC$Photo", "id", 0L);
+        return id == 0L && (sizes == null || sizes.isEmpty());
+    }
+
+    private static boolean isEmptyDocument(Object document) {
+        if (document == null) return true;
+        if (!ClientManager.isTgnetObfuscated() && document.getClass().getSimpleName().contains("Empty")) {
+            return true;
+        }
+        long id = MappedReflect.getLong(document, "TLRPC$Document", "id", 0L);
+        long size = MappedReflect.getLong(document, "TLRPC$Document", "size", 0L);
+        ArrayList<Object> attrs = MappedReflect.getList(document, "TLRPC$Document", "attributes");
+        return id == 0L && size == 0L && (attrs == null || attrs.isEmpty());
+    }
+
+    private static File callGetPathToMessageAllOverloads(FileLoader fl, Object owner) {
+        if (fl == null || owner == null) return null;
+        Object flObj = fl.getFileLoaderObject();
+        Class<?> flClass = flObj != null
+                ? flObj.getClass()
+                : ClassLoad.getClass(ClassNames.FILE_LOADER, Utils.classLoader, false);
+        if (flClass == null) return null;
+        String mName = Obfuscate.getMethodName("FileLoader", "getPathToMessage");
+        if (mName == null || mName.isEmpty()) mName = "getPathToMessage";
+        File firstNonNull = null;
+        for (int pass = 0; pass < 2; pass++) {
+            boolean wantMapped = (pass == 0);
+            boolean matched = false;
+            for (Method m : flClass.getDeclaredMethods()) {
+                if (m.getReturnType() != File.class || m.getName().equals(mName) != wantMapped) continue;
+                Class<?>[] pt = m.getParameterTypes();
+                Object target = Modifier.isStatic(m.getModifiers()) ? null : flObj;
+                if (target == null && !Modifier.isStatic(m.getModifiers())) continue;
+                if (pt.length == 1 && pt[0].isInstance(owner)) {
+                    matched = true;
+                    File f = invokeFileMethod(m, target, owner);
+                    if (existsNonEmpty(f)) return f;
+                    if (firstNonNull == null && f != null) firstNonNull = f;
+                } else if (pt.length == 2 && pt[0].isInstance(owner) && pt[1] == boolean.class) {
+                    matched = true;
+                    for (boolean flag : new boolean[]{false, true}) {
+                        File f = invokeFileMethod(m, target, owner, flag);
+                        if (existsNonEmpty(f)) return f;
+                        if (firstNonNull == null && f != null) firstNonNull = f;
+                    }
+                } else if (pt.length == 3 && pt[0].isInstance(owner)
+                        && pt[1] == boolean.class && pt[2] == boolean.class) {
+                    matched = true;
+                    for (boolean b2 : new boolean[]{true, false}) {
+                        File f = invokeFileMethod(m, target, owner, Boolean.TRUE, b2);
+                        if (existsNonEmpty(f)) return f;
+                        if (firstNonNull == null && f != null) firstNonNull = f;
+                    }
+                }
+            }
+            if (wantMapped && matched) break;
+        }
+        return firstNonNull;
+    }
+
+    private static File callGetPathToAttachAllOverloads(FileLoader fl, Object tlObj) {
+        if (fl == null || tlObj == null) return null;
+        Object flObj = fl.getFileLoaderObject();
+        Class<?> flClass = flObj != null
+                ? flObj.getClass()
+                : ClassLoad.getClass(ClassNames.FILE_LOADER, Utils.classLoader, false);
+        if (flClass == null) return null;
+        String mName = Obfuscate.getMethodName("FileLoader", "getPathToAttach");
+        if (mName == null || mName.isEmpty()) mName = "getPathToAttach";
+        File firstNonNull = null;
+        for (int pass = 0; pass < 2; pass++) {
+            boolean wantMapped = (pass == 0);
+            boolean matched = false;
+            for (Method m : flClass.getDeclaredMethods()) {
+                if (m.getReturnType() != File.class || m.getName().equals(mName) != wantMapped) continue;
+                Class<?>[] pt = m.getParameterTypes();
+                if (pt.length < 1 || !pt[0].isInstance(tlObj)) continue;
+                Object target = Modifier.isStatic(m.getModifiers()) ? null : flObj;
+                if (target == null && !Modifier.isStatic(m.getModifiers())) continue;
+                if (pt.length == 1) {
+                    matched = true;
+                    File f = invokeFileMethod(m, target, tlObj);
+                    if (existsNonEmpty(f)) return f;
+                    if (firstNonNull == null && f != null) firstNonNull = f;
+                } else if (pt.length == 2 && pt[1] == boolean.class) {
+                    matched = true;
+                    for (boolean forceCache : new boolean[]{false, true}) {
+                        File f = invokeFileMethod(m, target, tlObj, forceCache);
+                        if (existsNonEmpty(f)) return f;
+                        if (firstNonNull == null && f != null) firstNonNull = f;
+                    }
+                } else if (pt.length == 3 && pt[1] == String.class && pt[2] == boolean.class) {
+                    matched = true;
+                    for (boolean forceCache : new boolean[]{false, true}) {
+                        File f = invokeFileMethod(m, target, tlObj, null, forceCache);
+                        if (existsNonEmpty(f)) return f;
+                        if (firstNonNull == null && f != null) firstNonNull = f;
+                    }
+                }
+            }
+            if (wantMapped && matched) break;
+        }
+        return firstNonNull;
+    }
+
+    private static File invokeFileMethod(Method m, Object target, Object... args) {
+        try {
+            m.setAccessible(true);
+            Object res = m.invoke(target, args);
+            return res instanceof File ? (File) res : null;
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    private static File resolveExistingFile(File candidate) {
+        if (existsNonEmpty(candidate)) return candidate;
+        return findInTelegramMediaDirs(candidate);
+    }
+
+    private static File findInTelegramMediaDirs(File orig) {
+        if (orig == null) return null;
+        String fileName = orig.getName();
+        if (fileName == null || fileName.isEmpty()) return null;
+        Method dirMethod = cachedGetDirMethod;
+        if (dirMethod == null && !getDirMethodScanned) {
+            synchronized (VaultMediaStore.class) {
+                if (!getDirMethodScanned) {
+                    Class<?> flClass = ClassLoad.getClass(ClassNames.FILE_LOADER, Utils.classLoader, false);
+                    if (flClass != null) {
+                        String name = Obfuscate.getMethodName("FileLoader", "getDirectory");
+                        if (name == null || name.isEmpty()) name = "getDirectory";
+                        Method mapped = ReflectHelper.findMethodExactIfExists(flClass, name, int.class);
+                        if (mapped != null && mapped.getReturnType() == File.class) {
+                            cachedGetDirMethod = mapped;
+                        } else {
+                            for (Method m : flClass.getDeclaredMethods()) {
+                                Class<?>[] pt = m.getParameterTypes();
+                                if (Modifier.isStatic(m.getModifiers()) && m.getReturnType() == File.class
+                                        && pt.length == 1 && pt[0] == int.class) {
+                                    cachedGetDirMethod = m;
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                    getDirMethodScanned = true;
+                    dirMethod = cachedGetDirMethod;
+                }
+            }
+        }
+        if (dirMethod == null) return null;
+        for (int dirId : MEDIA_DIRS) {
+            File dir = invokeFileMethod(dirMethod, null, dirId);
+            if (dir != null) {
+                File candidate = new File(dir, fileName);
+                if (existsNonEmpty(candidate)) return candidate;
+            }
+        }
+        return null;
+    }
+
+    private static boolean existsNonEmpty(File f) {
+        if (f == null || !f.isFile() || f.length() <= 0L) return false;
+        String name = f.getName();
+        return !name.endsWith(".temp") && !name.endsWith(".preload");
+    }
+
     /**
-     * Copies {@code src} into {@code mediaDir} using an atomic temp-file swap while enforcing
-     * {@code maxFileBytes} and {@code maxTotalBytes}. Pure Java helper for unit testing.
+     * Copies {@code src} into {@code mediaDir} using an atomic temp-file swap without artificial size caps.
      */
     public static String backupFileToDir(
             File mediaDir,
             int account,
             long dialogId,
             int msgId,
-            File src,
-            long maxFileBytes,
-            long maxTotalBytes) {
-        if (mediaDir == null || src == null || msgId <= 0 || !src.isFile()) return "";
+            File src) {
+        if (msgId <= 0) return "";
+        return backupNamedFileToDir(mediaDir, "acc" + account + "_" + dialogId + "_" + msgId, src);
+    }
+
+    /**
+     * Copies {@code src} into {@code mediaDir} under {@code baseNameWithoutExt + safeExt}
+     * using an atomic temp-file swap without artificial size caps.
+     */
+    public static String backupNamedFileToDir(
+            File mediaDir,
+            String baseNameWithoutExt,
+            File src) {
+        if (mediaDir == null || baseNameWithoutExt == null || baseNameWithoutExt.isEmpty()
+                || src == null || !src.isFile()) {
+            return "";
+        }
         long len = src.length();
         if (len <= 0L) return "";
-        if (maxFileBytes > 0L && maxFileBytes < Long.MAX_VALUE && len > maxFileBytes) return "";
         if (!mediaDir.exists() && !mediaDir.mkdirs()) return "";
 
         String ext = extractSafeExtension(src.getName());
-        String baseName = "acc" + account + "_" + dialogId + "_" + msgId + ext;
+        String baseName = sanitizeMediaBasename(baseNameWithoutExt + ext);
+        if (baseName == null) return "";
         File dst = new File(mediaDir, baseName);
         if (dst.isFile() && dst.length() == len) {
             return dst.getAbsolutePath();
-        }
-        if (maxTotalBytes > 0L && maxTotalBytes < Long.MAX_VALUE) {
-            long currentTotal = computeDirBytes(mediaDir);
-            long existingDst = dst.isFile() ? dst.length() : 0L;
-            if (currentTotal - existingDst + len > maxTotalBytes) {
-                return "";
-            }
         }
 
         File tmp = new File(mediaDir, baseName + ".tmp");
@@ -150,7 +417,7 @@ public final class VaultMediaStore {
             }
             out.flush();
         } catch (Throwable t) {
-            Logger.w("VaultMediaStore.backupFileToDir copy failed for " + baseName, t);
+            Logger.w("VaultMediaStore.backupNamedFileToDir copy failed for " + baseName, t);
             //noinspection ResultOfMethodCallIgnored
             tmp.delete();
             return "";
@@ -171,34 +438,18 @@ public final class VaultMediaStore {
     }
 
     /**
-     * Restores a single media stream into {@code mediaDir} using a caller-tracked remaining total
-     * byte budget, avoiding repeated {@code O(N)} directory scans when staging large backups.
-     * Pass {@link #UNLIMITED_BYTES} ({@code Long.MAX_VALUE}) for no total cap.
+     * Restores a single media stream into {@code mediaDir} using an atomic temp-file swap.
      */
-    public static File restoreStreamToDirWithBudget(
+    public static File restoreStreamToDir(
             File mediaDir,
             String rawFileName,
-            InputStream in,
-            long maxFileBytes,
-            long remainingTotalBytes) {
+            InputStream in) {
         if (mediaDir == null || in == null) return null;
         String safeName = sanitizeMediaBasename(rawFileName);
         if (safeName == null) return null;
         if (!mediaDir.exists() && !mediaDir.mkdirs()) return null;
 
-        long effectiveCap;
-        if (remainingTotalBytes == Long.MAX_VALUE) {
-            effectiveCap = (maxFileBytes <= 0L) ? Long.MAX_VALUE : maxFileBytes;
-        } else {
-            if (remainingTotalBytes <= 0L) return null;
-            effectiveCap = (maxFileBytes <= 0L) ? remainingTotalBytes : Math.min(maxFileBytes, remainingTotalBytes);
-        }
-
-        return restoreStreamWithCap(mediaDir, safeName, new File(mediaDir, safeName), in, effectiveCap);
-    }
-
-    private static File restoreStreamWithCap(
-            File mediaDir, String safeName, File dst, InputStream in, long effectiveCap) {
+        File dst = new File(mediaDir, safeName);
         File tmp = new File(mediaDir, safeName + ".restore.tmp");
         long written = 0L;
         try (OutputStream out = new FileOutputStream(tmp)) {
@@ -206,16 +457,11 @@ public final class VaultMediaStore {
             int n;
             while ((n = in.read(buf)) != -1) {
                 written += n;
-                if (written > effectiveCap) {
-                    //noinspection ResultOfMethodCallIgnored
-                    tmp.delete();
-                    return null;
-                }
                 out.write(buf, 0, n);
             }
             out.flush();
         } catch (Throwable t) {
-            Logger.w("VaultMediaStore.restoreStreamWithCap failed for " + safeName, t);
+            Logger.w("VaultMediaStore.restoreStreamToDir failed for " + safeName, t);
             //noinspection ResultOfMethodCallIgnored
             tmp.delete();
             return null;

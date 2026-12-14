@@ -89,30 +89,16 @@ public final class DeletedMessagesSheet {
                 if (onChanged != null) onChanged.run();
             };
 
-            // Forward references for master-OFF and archive-OFF dimming
+            // Forward references for master-OFF dimming
             final LinearLayout[] styleCardHolder = new LinearLayout[1];
             final LinearLayout[] behaviorCardHolder = new LinearLayout[1];
             final LinearLayout[] excludedCardHolder = new LinearLayout[1];
-            final UiDesign.PillSwitchView[] saveMediaSwHolder = new UiDesign.PillSwitchView[1];
 
             final Runnable syncDependencyDimming = () -> {
                 boolean anyScopeOn = ConfigManager.isShowDeletedAnyEnabled();
                 applyCardEnabledState(styleCardHolder[0], anyScopeOn);
                 applyCardEnabledState(behaviorCardHolder[0], anyScopeOn);
                 applyCardEnabledState(excludedCardHolder[0], anyScopeOn);
-
-                UiDesign.PillSwitchView saveMediaSw = saveMediaSwHolder[0];
-                if (saveMediaSw != null) {
-                    boolean saveMediaActive = anyScopeOn && DeletedMessagesConfig.isArchiveEnabled();
-                    saveMediaSw.setEnabled(saveMediaActive);
-                    saveMediaSw.setClickable(saveMediaActive);
-                    if (saveMediaSw.getParent() instanceof View) {
-                        View row = (View) saveMediaSw.getParent();
-                        row.setEnabled(saveMediaActive);
-                        row.setClickable(saveMediaActive);
-                        row.setAlpha((!anyScopeOn || DeletedMessagesConfig.isArchiveEnabled()) ? 1f : 0.45f);
-                    }
-                }
             };
 
             // 0. Master & Scope Controls Card (Private Chats / Groups / Channels)
@@ -465,34 +451,12 @@ public final class DeletedMessagesSheet {
 
             UiSheetComponents.addToggleRow(
                     activity, p, mediumTf, rtl, behaviorCard,
-                    Translator.get(Keys.DeletedArchiveToggle),
-                    Translator.get(Keys.DeletedArchiveToggleDesc),
-                    DeletedMessagesConfig::isArchiveEnabled,
-                    DeletedMessagesConfig::setArchiveEnabled,
-                    syncDependencyDimming,
-                    false);
-
-            saveMediaSwHolder[0] = UiSheetComponents.addToggleRow(
-                    activity, p, mediumTf, rtl, behaviorCard,
-                    Translator.get(Keys.DeletedSaveMedia),
-                    Translator.get(Keys.DeletedSaveMediaDesc),
-                    DeletedMessagesConfig::isSaveMediaFiles,
-                    v -> {
-                        if (DeletedMessagesConfig.isArchiveEnabled()) {
-                            DeletedMessagesConfig.setSaveMediaFiles(v);
-                        }
-                    },
-                    null,
-                    true);
-
-            UiSheetComponents.addToggleRow(
-                    activity, p, mediumTf, rtl, behaviorCard,
                     Translator.get(Keys.DeletedIgnoreBots),
                     Translator.get(Keys.DeletedIgnoreBotsDesc),
                     DeletedMessagesConfig::isIgnoreBots,
                     DeletedMessagesConfig::setIgnoreBots,
                     null,
-                    true);
+                    false);
 
             UiSheetComponents.addToggleRow(
                     activity, p, mediumTf, rtl, behaviorCard,

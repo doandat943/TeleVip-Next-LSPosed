@@ -116,7 +116,31 @@ public final class UiChatPickerPage {
             SelectionAdapter adapter,
             Runnable onChanged) {
         if (activity == null || sheet == null || palette == null || adapter == null) return;
-        new UiChatPickerPage(activity, sheet, palette, mediumTf, rtl, titleOverride, adapter, onChanged).show();
+        new UiChatPickerPage(
+                activity, sheet, palette, mediumTf, rtl, UserConfig.getSelectedAccount(),
+                titleOverride, false, null, adapter, onChanged, null).show();
+    }
+
+    /**
+     * Pushes a searchable chat multi-select page for forwarding content inside Telegram, pinning
+     * Saved Messages at the top for {@code account} and labeling the primary button {@code confirmLabel}.
+     */
+    public static void openForForward(
+            Activity activity,
+            UiBottomSheet sheet,
+            UiDesign.Palette palette,
+            Typeface mediumTf,
+            boolean rtl,
+            int account,
+            String titleOverride,
+            String confirmLabel,
+            SelectionAdapter adapter,
+            Runnable onConfirm) {
+        if (activity == null || sheet == null || palette == null || adapter == null) return;
+        int resolvedAccount = account >= 0 ? account : UserConfig.getSelectedAccount();
+        new UiChatPickerPage(
+                activity, sheet, palette, mediumTf, rtl, resolvedAccount,
+                titleOverride, true, confirmLabel, adapter, null, onConfirm).show();
     }
 
     private final Activity activity;
@@ -124,9 +148,13 @@ public final class UiChatPickerPage {
     private final UiDesign.Palette p;
     private final Typeface mediumTf;
     private final boolean rtl;
+    private final int account;
     private final String title;
+    private final boolean pinSavedMessages;
+    private final String confirmLabel;
     private final SelectionAdapter adapter;
     private final Runnable onChanged;
+    private final Runnable onConfirm;
     private final List<DialogInfo> allDialogs = new ArrayList<>();
     private final List<Runnable> visibleRowCheckSyncs = new ArrayList<>();
 
@@ -148,17 +176,25 @@ public final class UiChatPickerPage {
             UiDesign.Palette palette,
             Typeface mediumTf,
             boolean rtl,
+            int account,
             String titleOverride,
+            boolean pinSavedMessages,
+            String confirmLabel,
             SelectionAdapter adapter,
-            Runnable onChanged) {
+            Runnable onChanged,
+            Runnable onConfirm) {
         this.activity = activity;
         this.sheet = sheet;
         this.p = palette;
         this.mediumTf = mediumTf;
         this.rtl = rtl;
+        this.account = account;
         this.title = !TextUtils.isEmpty(titleOverride) ? titleOverride : Translator.get(Keys.FilterPickChatsTitle);
+        this.pinSavedMessages = pinSavedMessages;
+        this.confirmLabel = confirmLabel;
         this.adapter = adapter;
         this.onChanged = onChanged;
+        this.onConfirm = onConfirm;
     }
 
     private void show() {
@@ -195,11 +231,25 @@ public final class UiChatPickerPage {
     }
 
     private void loadInitialDialogs() {
-        Set<Long> concealed = HiddenChatsSession.getConcealedDialogs(UserConfig.getSelectedAccount());
+        Set<Long> concealed = HiddenChatsSession.getConcealedDialogs(account);
         LinkedHashMap<Long, DialogInfo> catalog = new LinkedHashMap<>();
-        for (DialogInfo d : LocalDialogCatalog.listDialogs()) {
+        for (DialogInfo d : LocalDialogCatalog.listDialogs(account)) {
             if (d != null && d.dialogId != 0L && !concealed.contains(d.dialogId)) {
                 catalog.put(d.dialogId, d);
+            }
+        }
+        if (pinSavedMessages) {
+            long selfId = 0L;
+            try {
+                selfId = UserConfig.getInstance(account).getClientUserId();
+            } catch (Throwable ignored) {}
+            if (selfId > 0L && !concealed.contains(selfId)) {
+                catalog.remove(selfId);
+                allDialogs.add(new DialogInfo(
+                        selfId,
+                        Translator.get(Keys.ConfirmSendSavedMessages),
+                        "",
+                        ChatType.PRIVATE));
             }
         }
         Map<Long, String> initialSelected = adapter.getSelectedSnapshot();
@@ -214,9 +264,9 @@ public final class UiChatPickerPage {
                 } else {
                     allDialogs.add(new DialogInfo(
                             did,
-                            resolveChatDisplayName(did, sel.getValue()),
-                            LocalDialogCatalog.resolvePeerUsername(did),
-                            LocalDialogCatalog.inferChatType(did)));
+                            resolveChatDisplayName(account, did, sel.getValue()),
+                            LocalDialogCatalog.resolvePeerUsername(account, did),
+                            LocalDialogCatalog.inferChatType(account, did)));
                 }
             }
         }
@@ -315,27 +365,43 @@ public final class UiChatPickerPage {
         btn.setBackground(UiDesign.createPrimaryButtonDrawable(p, btnRadius));
         btn.setForeground(UiDesign.createPillRippleOverlay(ContrastGuard.withAlpha(onAccent, 46), btnRadius));
         UiDesign.attachPressScale(btn);
-        btn.setOnClickListener(v -> sheet.popPage());
+        btn.setOnClickListener(v -> {
+            int count = countVisibleSelected();
+            sheet.popPage();
+            if (onConfirm != null && count > 0) {
+                onConfirm.run();
+            }
+        });
         return btn;
     }
 
-    private void syncDoneLabel() {
-        String base = Translator.get(Keys.Done);
-        Set<Long> concealed = HiddenChatsSession.getConcealedDialogs(UserConfig.getSelectedAccount());
-        int count;
+    private int countVisibleSelected() {
+        Set<Long> concealed = HiddenChatsSession.getConcealedDialogs(account);
         if (concealed.isEmpty()) {
-            count = adapter.getSelectedCount();
-        } else {
-            Map<Long, String> snap = adapter.getSelectedSnapshot();
-            count = 0;
-            if (snap != null) {
-                for (Long did : snap.keySet()) {
-                    if (did != null && !concealed.contains(did)) {
-                        count++;
-                    }
+            return adapter.getSelectedCount();
+        }
+        Map<Long, String> snap = adapter.getSelectedSnapshot();
+        int count = 0;
+        if (snap != null) {
+            for (Long did : snap.keySet()) {
+                if (did != null && !concealed.contains(did)) {
+                    count++;
                 }
             }
         }
+        return count;
+    }
+
+    private void syncDoneLabel() {
+        int count = countVisibleSelected();
+        if (onConfirm != null) {
+            String action = !TextUtils.isEmpty(confirmLabel)
+                    ? confirmLabel
+                    : Translator.get(Keys.VaultForwardAction);
+            doneBtn.setText(count > 0 ? (action + " (" + count + ")") : Translator.get(Keys.Cancel));
+            return;
+        }
+        String base = Translator.get(Keys.Done);
         doneBtn.setText(count > 0 ? (base + " (" + count + ")") : base);
     }
 
@@ -433,7 +499,6 @@ public final class UiChatPickerPage {
 
     private void handleDirectAdd(Long parsedId, String normUn, LinearLayout row, TextView statusTv) {
         AndroidHelpers.hideKeyboard(activity, searchEt);
-        int account = UserConfig.getSelectedAccount();
         if (parsedId != null) {
             if (HiddenChatsSession.shouldConcealDialog(account, parsedId)) {
                 statusTv.setTextColor(p.tokens.dangerRed);
@@ -443,9 +508,9 @@ public final class UiChatPickerPage {
             }
             commitDirectSelection(new DialogInfo(
                     parsedId,
-                    resolveChatDisplayName(parsedId, null),
-                    LocalDialogCatalog.resolvePeerUsername(parsedId),
-                    LocalDialogCatalog.inferChatType(parsedId)));
+                    resolveChatDisplayName(account, parsedId, null),
+                    LocalDialogCatalog.resolvePeerUsername(account, parsedId),
+                    LocalDialogCatalog.inferChatType(account, parsedId)));
             return;
         }
         DialogInfo local = LocalDialogCatalog.resolveDialogByUsername(normUn);
@@ -480,9 +545,9 @@ public final class UiChatPickerPage {
                 }
                 commitDirectSelection(new DialogInfo(
                         did,
-                        resolveChatDisplayName(did, "@" + ch.username),
+                        resolveChatDisplayName(account, did, "@" + ch.username),
                         ch.username,
-                        LocalDialogCatalog.inferChatType(did)));
+                        LocalDialogCatalog.inferChatType(account, did)));
                 return;
             }
             activeResolve = TelegramChannelClient.resolveUser(
@@ -501,7 +566,7 @@ public final class UiChatPickerPage {
                             }
                             commitDirectSelection(new DialogInfo(
                                     did,
-                                    resolveChatDisplayName(did, "@" + user.username),
+                                    resolveChatDisplayName(account, did, "@" + user.username),
                                     user.username,
                                     LocalDialogCatalog.ChatType.PRIVATE));
                         } else {
@@ -637,10 +702,14 @@ public final class UiChatPickerPage {
     // -------------------------------------------------------------------------
 
     public static String resolveChatDisplayName(long dialogId, String fallbackTitle) {
+        return resolveChatDisplayName(UserConfig.getSelectedAccount(), dialogId, fallbackTitle);
+    }
+
+    public static String resolveChatDisplayName(int account, long dialogId, String fallbackTitle) {
         if (fallbackTitle != null && !fallbackTitle.trim().isEmpty()) {
             return fallbackTitle.trim();
         }
-        String live = LocalDialogCatalog.resolvePeerTitle(dialogId);
+        String live = LocalDialogCatalog.resolvePeerTitle(account, dialogId);
         if (live != null && !live.trim().isEmpty()) {
             return live.trim();
         }

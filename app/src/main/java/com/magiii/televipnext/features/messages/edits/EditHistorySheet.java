@@ -2,6 +2,8 @@ package com.magiii.televipnext.features.messages.edits;
 
 import android.app.Activity;
 import android.content.Context;
+import android.content.Intent;
+import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.ColorFilter;
@@ -16,6 +18,12 @@ import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.LayerDrawable;
 import com.magiii.televipnext.core.utils.AndroidHelpers;
 import com.magiii.televipnext.core.utils.MainThread;
+import com.magiii.televipnext.core.utils.ModuleStorage;
+import com.magiii.televipnext.features.storage.SmartSavePathBuilder;
+import com.magiii.televipnext.features.storage.StoragePathConfig;
+import com.magiii.televipnext.features.vault.VaultMediaStore;
+import java.io.File;
+import java.util.Locale;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
 import android.text.TextUtils;
@@ -57,12 +65,26 @@ public final class EditHistorySheet {
         public final String text;
         public final String formattedDate;
         public final boolean isCurrent;
+        public final String mediaSummary;
+        public final String mediaPath;
 
         public VersionEntry(int versionNumber, String text, String formattedDate, boolean isCurrent) {
+            this(versionNumber, text, formattedDate, isCurrent, "", "");
+        }
+
+        public VersionEntry(
+                int versionNumber,
+                String text,
+                String formattedDate,
+                boolean isCurrent,
+                String mediaSummary,
+                String mediaPath) {
             this.versionNumber = versionNumber;
             this.text = text != null ? text : "";
             this.formattedDate = formattedDate != null ? formattedDate : "";
             this.isCurrent = isCurrent;
+            this.mediaSummary = mediaSummary != null ? mediaSummary : "";
+            this.mediaPath = mediaPath != null ? mediaPath : "";
         }
     }
 
@@ -375,6 +397,8 @@ public final class EditHistorySheet {
             ccBody.addView(dateTv, dLp);
         }
 
+        renderVersionMediaAttachment(activity, bottomSheet, ccBody, p, dc, rtl, currentEntry, dismissed);
+
         TextView currentTextTv = new TextView(activity);
         currentTextTv.setTextColor(p.textPrimary);
         currentTextTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
@@ -386,10 +410,19 @@ public final class EditHistorySheet {
             CharSequence diff = buildLineWordDiff(prevToCurrent.text, currentEntry.text, dc, p, showUnchangedDiff[0]);
             if (TextUtils.isEmpty(diff)) {
                 currentTextTv.setTextColor(p.textMuted);
-                currentTextTv.setText(Translator.get(Keys.NoTextChangesPrev));
+                if (!prevToCurrent.mediaSummary.equals(currentEntry.mediaSummary)) {
+                    currentTextTv.setText(Translator.get(Keys.VaultMediaChanged));
+                } else {
+                    currentTextTv.setText(currentEntry.text.isEmpty()
+                            ? Translator.get(Keys.VaultCaptionEmpty) : Translator.get(Keys.NoTextChangesPrev));
+                }
             } else {
                 currentTextTv.setText(diff);
             }
+        } else if (currentEntry.text.isEmpty()) {
+            currentTextTv.setTextColor(p.textMuted);
+            currentTextTv.setTypeface(null, Typeface.ITALIC);
+            currentTextTv.setText(Translator.get(Keys.VaultCaptionEmpty));
         } else {
             currentTextTv.setText(currentEntry.text);
         }
@@ -509,6 +542,8 @@ public final class EditHistorySheet {
                 });
                 metaRow.addView(rowCopy);
 
+                renderVersionMediaAttachment(activity, bottomSheet, row, p, dc, rtl, entry, dismissed);
+
                 TextView bodyTv = new TextView(activity);
                 bodyTv.setTextColor(p.textPrimary);
                 bodyTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
@@ -520,10 +555,19 @@ public final class EditHistorySheet {
                     CharSequence diff = buildLineWordDiff(prevEntry.text, entry.text, dc, p, showUnchangedDiff[0]);
                     if (TextUtils.isEmpty(diff)) {
                         bodyTv.setTextColor(p.textMuted);
-                        bodyTv.setText(Translator.get(Keys.NoTextChanges));
+                        if (!prevEntry.mediaSummary.equals(entry.mediaSummary)) {
+                            bodyTv.setText(Translator.get(Keys.VaultMediaChanged));
+                        } else {
+                            bodyTv.setText(entry.text.isEmpty()
+                                    ? Translator.get(Keys.VaultCaptionEmpty) : Translator.get(Keys.NoTextChanges));
+                        }
                     } else {
                         bodyTv.setText(diff);
                     }
+                } else if (entry.text.isEmpty()) {
+                    bodyTv.setTextColor(p.textMuted);
+                    bodyTv.setTypeface(null, Typeface.ITALIC);
+                    bodyTv.setText(Translator.get(Keys.VaultCaptionEmpty));
                 } else {
                     bodyTv.setText(entry.text);
                 }
@@ -568,6 +612,104 @@ public final class EditHistorySheet {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         noteLp.setMargins(AndroidHelpers.dp(activity, 8), AndroidHelpers.dp(activity, 12), AndroidHelpers.dp(activity, 8), 0);
         stack.addView(noteTv, noteLp);
+    }
+
+    private static void renderVersionMediaAttachment(
+            final Activity activity,
+            final UiBottomSheet bottomSheet,
+            final LinearLayout container,
+            final UiDesign.Palette p,
+            final DiffColors dc,
+            final boolean rtl,
+            final VersionEntry entry,
+            final AtomicBoolean dismissed) {
+        if (entry == null) return;
+        boolean hasSaved = VaultMediaStore.hasSavedFile(entry.mediaPath);
+        if (entry.mediaSummary.isEmpty() && !hasSaved) return;
+
+        LinearLayout mediaWrap = new LinearLayout(activity);
+        mediaWrap.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams mwLp = UiSheetComponents.matchWrap();
+        mwLp.bottomMargin = AndroidHelpers.dp(activity, 6);
+
+        if (hasSaved && VaultMediaStore.isImageFile(entry.mediaPath)) {
+            final ImageView iv = new ImageView(activity);
+            iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            iv.setAdjustViewBounds(true);
+            iv.setMaxHeight(AndroidHelpers.dp(activity, 160));
+            iv.setBackground(createSolidPillBg(p.nativeMutedPillBg, AndroidHelpers.dp(activity, 10)));
+            iv.setClipToOutline(true);
+            iv.setVisibility(View.GONE);
+            LinearLayout.LayoutParams ivLp = UiSheetComponents.matchWrap();
+            ivLp.bottomMargin = AndroidHelpers.dp(activity, 6);
+            mediaWrap.addView(iv, ivLp);
+            final String path = entry.mediaPath;
+            ModuleStorage.getStorage().post(() -> {
+                Bitmap bmp = VaultMediaStore.decodeSampledBitmap(path, 512);
+                if (bmp == null) return;
+                MainThread.post(() -> {
+                    if (dismissed.get() || activity.isFinishing()) {
+                        bmp.recycle();
+                        return;
+                    }
+                    iv.setImageBitmap(bmp);
+                    iv.setVisibility(View.VISIBLE);
+                });
+            });
+        }
+
+        LinearLayout infoBar = new LinearLayout(activity);
+        infoBar.setOrientation(LinearLayout.HORIZONTAL);
+        infoBar.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
+        infoBar.setGravity(Gravity.CENTER_VERTICAL);
+
+        if (!entry.mediaSummary.isEmpty()) {
+            TextView pill = new TextView(activity);
+            pill.setText(entry.mediaSummary);
+            pill.setTextColor(dc.copyText);
+            pill.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
+            pill.setTypeface(Typeface.DEFAULT_BOLD);
+            pill.setPadding(AndroidHelpers.dp(activity, 8), AndroidHelpers.dp(activity, 3),
+                    AndroidHelpers.dp(activity, 8), AndroidHelpers.dp(activity, 3));
+            pill.setBackground(createSolidPillBg(dc.copyBg, AndroidHelpers.dp(activity, 10)));
+            LinearLayout.LayoutParams pLp = UiSheetComponents.wrapWrap();
+            pLp.setMarginEnd(AndroidHelpers.dp(activity, 8));
+            infoBar.addView(pill, pLp);
+        }
+
+        if (hasSaved) {
+            final File mediaFile = new File(entry.mediaPath);
+            View openPill = buildCopyPillButton(
+                    activity, dc, p.ripple, rtl, Translator.get(Keys.DeletedOpenMedia), null, v ->
+                            ModuleStorage.getStorage().post(() -> {
+                                String relPath = SmartSavePathBuilder.buildVaultExportRelativePath(StoragePathConfig.load());
+                                VaultMediaStore.ExportResult res = VaultMediaStore.exportToDownloads(activity, mediaFile, relPath);
+                                MainThread.post(() -> {
+                                    if (dismissed.get() || activity.isFinishing()) return;
+                                    if (res == null) {
+                                        bottomSheet.showToast(Translator.get(Keys.DeletedExportFailed));
+                                        return;
+                                    }
+                                    if (res.contentUri != null) {
+                                        try {
+                                            Intent viewIntent = new Intent(Intent.ACTION_VIEW);
+                                            viewIntent.setDataAndType(res.contentUri, res.mimeType);
+                                            viewIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+                                            activity.startActivity(viewIntent);
+                                            return;
+                                        } catch (Throwable ignored) {}
+                                    }
+                                    bottomSheet.showToast(String.format(Locale.getDefault(),
+                                            Translator.get(Keys.DeletedMediaSavedTo), res.displayTarget));
+                                });
+                            }));
+            infoBar.addView(openPill);
+        }
+
+        if (infoBar.getChildCount() > 0) {
+            mediaWrap.addView(infoBar, UiSheetComponents.matchWrap());
+        }
+        container.addView(mediaWrap, mwLp);
     }
 
     private static String formatVersionLabel(VersionEntry entry, int chronologicalIndex) {

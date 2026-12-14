@@ -10,6 +10,7 @@ import com.magiii.televipnext.features.vault.VaultModels.AccountState;
 import com.magiii.televipnext.features.vault.VaultModels.ChatRefItem;
 import com.magiii.televipnext.features.vault.VaultModels.DeletedEntry;
 import com.magiii.televipnext.features.vault.VaultModels.EditedRecord;
+import com.magiii.televipnext.features.vault.VaultModels.SecretMediaEntry;
 import com.magiii.televipnext.features.vault.VaultModels.ShadowBanItem;
 
 import java.io.File;
@@ -39,17 +40,30 @@ final class VaultBackupJsonCodec {
             AccountState accountState,
             long ownerUserId,
             String ownerLabel) {
+        return serializeToJson(
+                deletedEntries, editedRecords, Collections.emptyList(),
+                includeMediaRefs, accountState, ownerUserId, ownerLabel);
+    }
+
+    static String serializeToJson(
+            List<DeletedEntry> deletedEntries,
+            List<EditedRecord> editedRecords,
+            List<SecretMediaEntry> secretMediaEntries,
+            boolean includeMediaRefs,
+            AccountState accountState,
+            long ownerUserId,
+            String ownerLabel) {
         StringWriter sw = new StringWriter();
         try {
             writeManifestJson(
                     sw,
                     deletedEntries,
                     editedRecords,
+                    secretMediaEntries,
                     includeMediaRefs,
                     accountState,
                     ownerUserId,
-                    ownerLabel,
-                    VaultMediaStore.getEffectiveMaxFileBytes());
+                    ownerLabel);
             sw.write('\n');
         } catch (IOException ignored) {}
         return sw.toString();
@@ -62,8 +76,21 @@ final class VaultBackupJsonCodec {
             boolean includeMediaRefs,
             AccountState accountState,
             long ownerUserId,
-            String ownerLabel,
-            long maxMediaFileBytes) throws IOException {
+            String ownerLabel) throws IOException {
+        writeManifestJson(
+                out, deletedEntries, editedRecords, Collections.emptyList(),
+                includeMediaRefs, accountState, ownerUserId, ownerLabel);
+    }
+
+    static void writeManifestJson(
+            Writer out,
+            List<DeletedEntry> deletedEntries,
+            List<EditedRecord> editedRecords,
+            List<SecretMediaEntry> secretMediaEntries,
+            boolean includeMediaRefs,
+            AccountState accountState,
+            long ownerUserId,
+            String ownerLabel) throws IOException {
         JsonWriter jw = new JsonWriter(out);
         jw.setIndent("  ");
         jw.setHtmlSafe(false);
@@ -102,7 +129,7 @@ final class VaultBackupJsonCodec {
                 }
                 if (includeMediaRefs && !e.mediaPath.isEmpty()) {
                     File mf = new File(e.mediaPath);
-                    if (mf.isFile() && mf.length() > 0L && mf.length() <= maxMediaFileBytes) {
+                    if (mf.isFile() && mf.length() > 0L) {
                         String safeName = VaultMediaStore.sanitizeMediaBasename(mf.getName());
                         if (safeName != null) {
                             jw.name("media_file").value(safeName);
@@ -117,7 +144,11 @@ final class VaultBackupJsonCodec {
         jw.name("edited_messages").beginArray();
         if (editedRecords != null) {
             for (EditedRecord r : editedRecords) {
-                if (r == null || r.dialogId == 0L || r.msgId <= 0 || r.oldText.isEmpty()) continue;
+                if (r == null || r.dialogId == 0L || r.msgId <= 0) continue;
+                if (r.oldText.isEmpty() && r.currentText.isEmpty()
+                        && r.oldMediaSummary.isEmpty() && r.newMediaSummary.isEmpty() && r.oldMediaPath.isEmpty()) {
+                    continue;
+                }
                 jw.beginObject();
                 jw.name("account").value(r.account);
                 jw.name("dialog_id").value(r.dialogId);
@@ -130,10 +161,51 @@ final class VaultBackupJsonCodec {
                 jw.name("current_text").value(r.currentText);
                 jw.name("edited_at").value(r.editedAtMs);
                 jw.name("is_channel").value(r.isChannel);
+                if (!r.oldMediaSummary.isEmpty()) jw.name("old_media_summary").value(r.oldMediaSummary);
+                if (!r.newMediaSummary.isEmpty()) jw.name("new_media_summary").value(r.newMediaSummary);
+                if (includeMediaRefs && !r.oldMediaPath.isEmpty()) {
+                    File mf = new File(r.oldMediaPath);
+                    if (mf.isFile() && mf.length() > 0L) {
+                        String safeName = VaultMediaStore.sanitizeMediaBasename(mf.getName());
+                        if (safeName != null) {
+                            jw.name("old_media_file").value(safeName);
+                        }
+                    }
+                }
                 jw.endObject();
             }
         }
         jw.endArray();
+
+        if (secretMediaEntries != null && !secretMediaEntries.isEmpty()) {
+            jw.name("secret_media").beginArray();
+            for (SecretMediaEntry s : secretMediaEntries) {
+                if (s == null || s.dialogId == 0L || s.msgId <= 0) continue;
+                jw.beginObject();
+                jw.name("account").value(s.account);
+                jw.name("dialog_id").value(s.dialogId);
+                jw.name("msg_id").value(s.msgId);
+                jw.name("sender_id").value(s.senderId);
+                jw.name("sender_name").value(s.senderName);
+                jw.name("dialog_title").value(s.dialogTitle);
+                jw.name("caption").value(s.caption);
+                jw.name("media_summary").value(s.mediaSummary);
+                jw.name("ttl_seconds").value(s.ttlSeconds);
+                jw.name("sent_at").value(s.sentAtSec);
+                jw.name("saved_at").value(s.savedAtMs);
+                if (includeMediaRefs && !s.mediaPath.isEmpty()) {
+                    File mf = new File(s.mediaPath);
+                    if (mf.isFile() && mf.length() > 0L) {
+                        String safeName = VaultMediaStore.sanitizeMediaBasename(mf.getName());
+                        if (safeName != null) {
+                            jw.name("media_file").value(safeName);
+                        }
+                    }
+                }
+                jw.endObject();
+            }
+            jw.endArray();
+        }
 
         AccountState cleanState = sanitizeAccountState(accountState);
         if (!cleanState.isEmpty()) {
@@ -182,6 +254,7 @@ final class VaultBackupJsonCodec {
                 exportedAt,
                 parsed.deletedEntries.size(),
                 parsed.editedRecords.size(),
+                parsed.secretMediaEntries.size(),
                 parsed.accountState.totalItemCount());
     }
 
@@ -273,7 +346,23 @@ final class VaultBackupJsonCodec {
                 long dialogId = getLong(obj, "dialog_id", 0L);
                 int msgId = getInt(obj, "msg_id", 0);
                 String oldText = getString(obj, "old_text", "");
-                if (dialogId == 0L || msgId <= 0 || oldText.isEmpty()) continue;
+                String currentText = getString(obj, "current_text", "");
+                String oldMediaSummary = getString(obj, "old_media_summary", "");
+                String newMediaSummary = getString(obj, "new_media_summary", "");
+                if (dialogId == 0L || msgId <= 0) continue;
+                if (oldText.isEmpty() && currentText.isEmpty()
+                        && oldMediaSummary.isEmpty() && newMediaSummary.isEmpty()) {
+                    continue;
+                }
+
+                String oldMediaPath = "";
+                String oldMediaFile = VaultMediaStore.sanitizeMediaBasename(getString(obj, "old_media_file", ""));
+                if (oldMediaFile != null) {
+                    File restored = mediaMap.get(oldMediaFile);
+                    if (restored != null && restored.isFile()) {
+                        oldMediaPath = restored.getAbsolutePath();
+                    }
+                }
 
                 editedOut.add(new EditedRecord(
                         targetAccount,
@@ -284,9 +373,47 @@ final class VaultBackupJsonCodec {
                         getString(obj, "sender_name", ""),
                         getString(obj, "dialog_title", ""),
                         oldText,
-                        getString(obj, "current_text", ""),
+                        currentText,
                         getLong(obj, "edited_at", System.currentTimeMillis()),
-                        getBoolean(obj, "is_channel", false)));
+                        getBoolean(obj, "is_channel", false),
+                        oldMediaSummary,
+                        newMediaSummary,
+                        oldMediaPath));
+            }
+        }
+
+        List<SecretMediaEntry> secretOut = new ArrayList<>();
+        JsonElement secEl = modules.get("secret_media");
+        if (secEl != null && secEl.isJsonArray()) {
+            for (JsonElement item : secEl.getAsJsonArray()) {
+                if (!item.isJsonObject()) continue;
+                JsonObject obj = item.getAsJsonObject();
+                long dialogId = getLong(obj, "dialog_id", 0L);
+                int msgId = getInt(obj, "msg_id", 0);
+                if (dialogId == 0L || msgId <= 0) continue;
+
+                String mediaPath = "";
+                String mediaFile = VaultMediaStore.sanitizeMediaBasename(getString(obj, "media_file", ""));
+                if (mediaFile != null) {
+                    File restored = mediaMap.get(mediaFile);
+                    if (restored != null && restored.isFile()) {
+                        mediaPath = restored.getAbsolutePath();
+                    }
+                }
+
+                secretOut.add(new SecretMediaEntry(
+                        targetAccount,
+                        dialogId,
+                        msgId,
+                        getLong(obj, "sender_id", 0L),
+                        getString(obj, "sender_name", ""),
+                        getString(obj, "dialog_title", ""),
+                        getString(obj, "caption", ""),
+                        getString(obj, "media_summary", ""),
+                        getInt(obj, "ttl_seconds", 0),
+                        getLong(obj, "sent_at", 0L),
+                        getLong(obj, "saved_at", System.currentTimeMillis()),
+                        mediaPath));
             }
         }
 
@@ -294,7 +421,7 @@ final class VaultBackupJsonCodec {
         String ownerLabel = getString(root, "owner_label", "");
         AccountState accountState = parseAccountState(modules.get("account_state"));
 
-        return new ImportBundle(true, deletedOut, editedOut, 0, ownerUserId, ownerLabel, accountState);
+        return new ImportBundle(true, deletedOut, editedOut, secretOut, 0, ownerUserId, ownerLabel, accountState);
     }
 
     static AccountState sanitizeAccountState(AccountState state) {
@@ -348,7 +475,14 @@ final class VaultBackupJsonCodec {
                 new ArrayList<>(cleanWhitelist.values()),
                 sanitizeJsonBlob(state.messageBookmarksJson),
                 sanitizeJsonBlob(state.specialContactsJson),
-                sanitizeJsonBlob(state.localHiddenMessagesJson));
+                sanitizeJsonBlob(state.localHiddenMessagesJson),
+                sanitizeLineBlob(state.ghostOverridesData));
+    }
+
+    private static String sanitizeLineBlob(String raw) {
+        if (raw == null) return "";
+        String t = raw.trim();
+        return t.isEmpty() ? "" : t;
     }
 
     private static String sanitizeJsonBlob(String raw) {
@@ -409,6 +543,9 @@ final class VaultBackupJsonCodec {
         }
         if (!state.localHiddenMessagesJson.isEmpty()) {
             jw.name("local_hidden_messages_json").value(state.localHiddenMessagesJson);
+        }
+        if (!state.ghostOverridesData.isEmpty()) {
+            jw.name("ghost_overrides_data").value(state.ghostOverridesData);
         }
         jw.endObject();
     }
@@ -475,10 +612,11 @@ final class VaultBackupJsonCodec {
         String messageBookmarksJson = getString(obj, "message_bookmarks_json", "");
         String specialContactsJson = getString(obj, "special_contacts_json", "");
         String localHiddenMessagesJson = getString(obj, "local_hidden_messages_json", "");
+        String ghostOverridesData = getString(obj, "ghost_overrides_data", "");
 
         return sanitizeAccountState(new AccountState(
                 pins, allIdx, excluded, bans, whitelist,
-                messageBookmarksJson, specialContactsJson, localHiddenMessagesJson));
+                messageBookmarksJson, specialContactsJson, localHiddenMessagesJson, ghostOverridesData));
     }
 
     private static String stripUtf8Bom(String s) {

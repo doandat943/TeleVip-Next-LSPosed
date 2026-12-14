@@ -15,6 +15,8 @@ import com.magiii.televipnext.telegram.virtuals.tgnet.TLRPC;
 import com.magiii.televipnext.xposed.XposedCompat;
 import com.magiii.televipnext.telegram.virtuals.ui.PhotoViewer;
 
+import java.io.File;
+
 public class SecretMediaViewerHooks {
 
     private static volatile boolean isEnable = false;
@@ -76,9 +78,12 @@ public class SecretMediaViewerHooks {
         if (messageOwner == null || messageOwner.get_Message() == null) return;
         Object rawMsg = messageOwner.get_Message();
         int account = UserConfig.getSelectedAccount();
-        SecretMediaSave.rememberCachedFile(account, rawMsg);
+        File known = SecretMediaSave.rememberCachedFile(account, rawMsg);
         if (SecretMediaSave.hasSecretTtl(rawMsg)) {
-            SecretMediaMarkViewed.trackSecretMedia(account, messageObject.getDialogId(), messageOwner.getId());
+            long dialogId = messageObject.getDialogId();
+            int ttlSec = SecretMediaSave.extractSecretTtlSeconds(rawMsg);
+            SecretMediaMarkViewed.trackSecretMedia(account, dialogId, messageOwner.getId());
+            SecretMediaSave.archiveSecretMediaToVaultAsync(account, dialogId, rawMsg, known, ttlSec);
         }
         if (clearTtlNow) {
             SecretMediaSave.clearSecretTtl(rawMsg, true, true);

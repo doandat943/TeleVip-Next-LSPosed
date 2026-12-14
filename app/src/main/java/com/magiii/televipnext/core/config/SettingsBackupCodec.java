@@ -122,8 +122,6 @@ public final class SettingsBackupCodec {
         allow(Keys.RevealSpoilers, ValueType.BOOLEAN, CAT_MESSAGES);
         allow("showDeletedIgnoreBots", ValueType.BOOLEAN, CAT_MESSAGES);
         allow("showDeletedIgnoreOwn", ValueType.BOOLEAN, CAT_MESSAGES);
-        allow("showDeletedArchiveEnabled", ValueType.BOOLEAN, CAT_MESSAGES);
-        allow("showDeletedSaveMedia", ValueType.BOOLEAN, CAT_MESSAGES);
         allow("showDeletedHighlightBubble", ValueType.BOOLEAN, CAT_MESSAGES);
         allow("showDeletedBadgePartsMask", ValueType.INT, CAT_MESSAGES);
         allow("showDeletedColorPresetInt", ValueType.INT, CAT_MESSAGES);
@@ -151,7 +149,6 @@ public final class SettingsBackupCodec {
         allow(Keys.LockMuteToggle, ValueType.BOOLEAN, CAT_MESSAGES);
         allow(Keys.CustomMessageTimeFormat, ValueType.BOOLEAN, CAT_MESSAGES);
         allow(Keys.MessageTimeFormatData, ValueType.STRING, CAT_MESSAGES);
-        allow(Keys.VaultUnlimitedStorage, ValueType.BOOLEAN, CAT_MESSAGES);
 
         // Media & File Size
         allow(Keys.SecretMediaSave, ValueType.BOOLEAN, CAT_MEDIA);

@@ -53,6 +53,11 @@ public class VaultAccountStateBridgeTest {
         MessageBookmarksStore.invalidateCache();
         SpecialContactsStore.invalidateCache();
         LocalHiddenMessagesStore.resetForTests();
+        if (com.magiii.televipnext.core.config.ConfigPreferences.isInitialized()) {
+            com.magiii.televipnext.core.config.ConfigPreferences.putString(
+                    com.magiii.televipnext.features.ghost.GhostConfig.PREF_PER_CHAT_OVERRIDES, "");
+        }
+        com.magiii.televipnext.features.ghost.GhostConfig.invalidateCache();
     }
 
     @Test
@@ -200,5 +205,43 @@ public class VaultAccountStateBridgeTest {
         assertTrue(SpecialContactsStore.isTracked(9001L));
         assertTrue(LocalHiddenMessagesStore.isHidden(1, existingAcc1Pin, 7));
         assertTrue(LocalHiddenMessagesStore.isHidden(1, importedPin, 19));
+    }
+
+    @Test
+    public void captureAndApplyRespectGhostOverridesAndHiddenChatPrivacy() {
+        HiddenChatsConfig.State hc = new HiddenChatsConfig.State();
+        hc.enabled = true;
+        String[] h = HiddenChatsConfig.hashPin("1234");
+        hc.pinHash = h[0];
+        hc.pinSalt = h[1];
+        HiddenChatsConfig.save(hc);
+        HiddenChatsConfig.setDialogHidden(0, -100777L, true);
+
+        com.magiii.televipnext.features.ghost.GhostConfig.setChatOverride(
+                -100777L, com.magiii.televipnext.features.ghost.GhostConfig.OVERRIDE_FORCE_GHOST, "Hidden Room");
+        com.magiii.televipnext.features.ghost.GhostConfig.setChatOverride(
+                -100888L, com.magiii.televipnext.features.ghost.GhostConfig.OVERRIDE_ALWAYS_VISIBLE, "Visible Room");
+
+        HiddenChatsSession.lockNow();
+        VaultModels.AccountState lockedCapture = VaultAccountStateBridge.captureForAccount(0);
+        assertTrue(lockedCapture.ghostOverridesData.contains("-100888"));
+        org.junit.Assert.assertFalse(lockedCapture.ghostOverridesData.contains("-100777"));
+
+        HiddenChatsSession.markUnlocked(false);
+        VaultModels.AccountState unlockedCapture = VaultAccountStateBridge.captureForAccount(0);
+        assertTrue(unlockedCapture.ghostOverridesData.contains("-100888"));
+        assertTrue(unlockedCapture.ghostOverridesData.contains("-100777"));
+
+        VaultModels.AccountState importedState = new VaultModels.AccountState(
+                null, -1, null, null, null, "", "", "",
+                "-100999\t" + com.magiii.televipnext.features.ghost.GhostConfig.OVERRIDE_FORCE_GHOST + "\t0\t0\tImported Ghost");
+        VaultAccountStateBridge.ApplyOutcome outcome = VaultAccountStateBridge.applyForAccount(1, importedState);
+        assertTrue(outcome.itemsApplied >= 1);
+        assertEquals(
+                com.magiii.televipnext.features.ghost.GhostConfig.OVERRIDE_FORCE_GHOST,
+                com.magiii.televipnext.features.ghost.GhostConfig.getChatOverride(-100999L));
+        assertEquals(
+                com.magiii.televipnext.features.ghost.GhostConfig.OVERRIDE_ALWAYS_VISIBLE,
+                com.magiii.televipnext.features.ghost.GhostConfig.getChatOverride(-100888L));
     }
 }

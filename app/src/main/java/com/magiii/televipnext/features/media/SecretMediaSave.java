@@ -8,6 +8,14 @@ import android.view.View;
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.config.ConfigManager;
+import com.magiii.televipnext.core.reflect.MappedReflect;
+import com.magiii.televipnext.core.utils.MainThread;
+import com.magiii.televipnext.core.utils.ModuleStorage;
+import com.magiii.televipnext.features.messages.deleted.DeletedMessageStorage;
+import com.magiii.televipnext.features.vault.VaultDatabase;
+import com.magiii.televipnext.features.vault.VaultMediaHooks;
+import com.magiii.televipnext.features.vault.VaultMediaStore;
+import com.magiii.televipnext.features.vault.VaultModels;
 import com.magiii.televipnext.xposed.BaseMethodHook;
 import com.magiii.televipnext.xposed.HMethod;
 import com.magiii.televipnext.core.logging.Logger;
@@ -104,8 +112,11 @@ public class SecretMediaSave {
                                                         Object rawMsg = message.get_Message();
                                                         if (hasSecretTtl(rawMsg)) {
                                                             int account = UserConfig.getSelectedAccount();
-                                                            rememberCachedFile(account, rawMsg);
-                                                            SecretMediaMarkViewed.trackSecretMedia(account, messageObject.getDialogId(), message.getId());
+                                                            int ttlSec = extractSecretTtlSeconds(rawMsg);
+                                                            File known = rememberCachedFile(account, rawMsg);
+                                                            long dialogId = messageObject.getDialogId();
+                                                            SecretMediaMarkViewed.trackSecretMedia(account, dialogId, message.getId());
+                                                            archiveSecretMediaToVaultAsync(account, dialogId, rawMsg, known, ttlSec);
                                                         }
                                                         clearSecretTtl(rawMsg, saveOn, shouldClearViewOnceTtlBeforeOpen(saveOn, preventOn));
                                                     }
@@ -133,6 +144,7 @@ public class SecretMediaSave {
                 AlwaysSaveMedia.init();
                 SecretMediaViewerHooks.openMedia();
                 SecretMediaMarkViewed.init();
+                VaultMediaHooks.init();
             }
         } catch (Throwable e) {
             Logger.e(e);
@@ -298,6 +310,124 @@ public class SecretMediaSave {
 
     static void clearCachedSecretPathsForTest() {
         cachedSecretPaths.clear();
+    }
+
+    /**
+     * Reads the secret/self-destruct TTL seconds from {@code TLRPC$Message.ttl} or
+     * {@code TLRPC$MessageMedia.ttl_seconds} before it is cleared locally.
+     */
+    public static int extractSecretTtlSeconds(Object rawMessageOwner) {
+        if (rawMessageOwner == null) return 0;
+        String ttlField = resolveFieldName("TLRPC$Message", "ttl");
+        String mediaField = resolveFieldName("TLRPC$Message", "media");
+        String ttlSecField = resolveFieldName("TLRPC$MessageMedia", "ttl_seconds");
+        try {
+            Field mediaF = findObjectField(rawMessageOwner.getClass(), mediaField, "media");
+            if (mediaF != null) {
+                Object media = mediaF.get(rawMessageOwner);
+                if (media != null) {
+                    Field ttlSecF = findIntField(media.getClass(), ttlSecField, "ttl_seconds");
+                    if (ttlSecF != null) {
+                        int sec = ttlSecF.getInt(media);
+                        if (sec > 0) return sec;
+                    }
+                }
+            }
+            Field ttlF = findIntField(rawMessageOwner.getClass(), ttlField, "ttl");
+            if (ttlF != null) {
+                int ttl = ttlF.getInt(rawMessageOwner);
+                if (ttl > 0) return ttl;
+            }
+        } catch (Throwable ignored) {}
+        return 0;
+    }
+
+    /**
+     * Automatically archives secret / view-once media metadata and file bytes into Vault
+     * (with delayed retry if the file is still downloading when tapped).
+     */
+    public static void archiveSecretMediaToVaultAsync(
+            final int account,
+            final long dialogId,
+            final Object rawMsg,
+            final File knownFile,
+            final int ttlSeconds) {
+        if (rawMsg == null || dialogId == 0L) return;
+        try {
+            final TLRPC.Message wrap = new TLRPC.Message(rawMsg);
+            final int msgId = wrap.getId();
+            if (msgId <= 0) return;
+
+            long resolvedSenderId = TLRPC.Peer.toDialogId(MappedReflect.getObject(rawMsg, "TLRPC$Message", "from_id"));
+            if (resolvedSenderId == 0L) {
+                int flags = wrap.getFlags();
+                resolvedSenderId = (flags & 2) != 0
+                        ? UserConfig.getInstance(account).getClientUserId()
+                        : (dialogId > 0L ? dialogId : 0L);
+            }
+            final long senderId = resolvedSenderId;
+            final String senderName = DeletedMessageStorage.resolvePeerTitleForAccount(account, senderId);
+            final String dialogTitle = DeletedMessageStorage.resolvePeerTitleForAccount(account, dialogId);
+            String rawText = wrap.getMessage();
+            final String caption = rawText != null ? rawText.trim() : "";
+            final String mediaSummary = DeletedMessageStorage.describeMessageMedia(rawMsg);
+            final int sentSec = wrap.getDate();
+            final long savedAtMs = System.currentTimeMillis();
+
+            archiveSecretAttempt(
+                    account, dialogId, msgId, senderId, senderName, dialogTitle,
+                    caption, mediaSummary, Math.max(0, ttlSeconds), sentSec, savedAtMs,
+                    rawMsg, knownFile, 0);
+        } catch (Throwable t) {
+            Logger.e(t);
+        }
+    }
+
+    private static void archiveSecretAttempt(
+            final int account,
+            final long dialogId,
+            final int msgId,
+            final long senderId,
+            final String senderName,
+            final String dialogTitle,
+            final String caption,
+            final String mediaSummary,
+            final int ttlSeconds,
+            final long sentAtSec,
+            final long savedAtMs,
+            final Object rawMsg,
+            final File knownFile,
+            final int attempt) {
+        ModuleStorage.getStorage().post(() -> {
+            try {
+                File src = (knownFile != null && knownFile.isFile() && knownFile.length() > 0L)
+                        ? knownFile : resolveSecretMediaFile(account, rawMsg);
+                if (src == null || !src.isFile() || src.length() <= 0L) {
+                    src = VaultMediaStore.resolveLocalMediaFile(account, rawMsg);
+                }
+                String savedPath = (src != null && src.isFile() && src.length() > 0L)
+                        ? VaultMediaStore.backupSecretMediaFile(account, dialogId, msgId, src)
+                        : "";
+                if (!savedPath.isEmpty()) {
+                    putCachedSecretPath(account, msgId, new File(savedPath));
+                }
+                VaultDatabase vaultDb = VaultDatabase.getInstance();
+                if (vaultDb != null && (attempt == 0 || !savedPath.isEmpty())) {
+                    vaultDb.saveSecretMediaSync(new VaultModels.SecretMediaEntry(
+                            account, dialogId, msgId, senderId, senderName, dialogTitle,
+                            caption, mediaSummary, ttlSeconds, sentAtSec, savedAtMs, savedPath));
+                }
+                if (savedPath.isEmpty() && attempt < 2) {
+                    long delayMs = (attempt == 0) ? 1800L : 2700L;
+                    MainThread.postDelayed(() -> archiveSecretAttempt(
+                            account, dialogId, msgId, senderId, senderName, dialogTitle,
+                            caption, mediaSummary, ttlSeconds, sentAtSec, savedAtMs,
+                            rawMsg, null, attempt + 1), delayMs);
+                }
+            } catch (Throwable t) {
+                Logger.e(t);
+            }
+        });
     }
 
     public static boolean hasSecretTtl(Object rawMessageOwner) {

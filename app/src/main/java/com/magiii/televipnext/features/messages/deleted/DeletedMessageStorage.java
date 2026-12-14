@@ -3,6 +3,8 @@ package com.magiii.televipnext.features.messages.deleted;
 import android.text.TextUtils;
 import android.util.SparseArray;
 
+import com.magiii.televipnext.core.classes.ClassLoad;
+import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.features.hiddenchats.HiddenChatsSession;
 import com.magiii.televipnext.features.vault.VaultDatabase;
 import com.magiii.televipnext.features.vault.VaultMediaStore;
@@ -10,6 +12,7 @@ import com.magiii.televipnext.features.vault.VaultModels;
 import com.magiii.televipnext.core.logging.Logger;
 import com.magiii.televipnext.core.utils.ModuleStorage;
 import com.magiii.televipnext.core.reflect.MappedReflect;
+import com.magiii.televipnext.telegram.obfuscate.MappingKeys;
 import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
 import com.magiii.televipnext.telegram.virtuals.sqlite.SQLiteCursor;
 import com.magiii.televipnext.telegram.virtuals.sqlite.SQLiteDatabase;
@@ -31,6 +34,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import com.magiii.televipnext.core.utils.MainThread;
 import com.magiii.televipnext.features.messages.time.MessageTimeModifier;
@@ -123,6 +127,89 @@ public class DeletedMessageStorage {
         }
     }
 
+    static boolean shouldRepairDialogLastMid(
+            int dialogLastMid, Set<Integer> deletedIds, boolean lastMidStillExistsInMessages) {
+        if (dialogLastMid <= 0) return false;
+        return (deletedIds != null && deletedIds.contains(dialogLastMid)) || !lastMidStillExistsInMessages;
+    }
+
+    private static void repairDialogsLastMidAfterDelete(
+            SQLiteDatabase db, int account, Map<Long, ArrayList<Integer>> deletedByDialog) {
+        if (db == null || deletedByDialog == null || deletedByDialog.isEmpty()) return;
+        boolean anyRepaired = false;
+        for (Map.Entry<Long, ArrayList<Integer>> entry : deletedByDialog.entrySet()) {
+            long did = entry.getKey() != null ? entry.getKey() : 0L;
+            ArrayList<Integer> delList = entry.getValue();
+            if (did == 0L || delList == null || delList.isEmpty()) continue;
+
+            int currentLastMid = 0;
+            SQLiteCursor dlgCur = null;
+            try {
+                dlgCur = db.queryFinalized("SELECT last_mid FROM dialogs WHERE did = " + did + " LIMIT 1", new Object[]{});
+                if (dlgCur != null && dlgCur.next()) {
+                    currentLastMid = dlgCur.intValue(0);
+                }
+            } catch (Throwable ignored) {
+            } finally {
+                if (dlgCur != null) try { dlgCur.dispose(); } catch (Throwable ignored) {}
+            }
+            if (currentLastMid <= 0) continue;
+
+            Set<Integer> delSet = new HashSet<>(delList);
+            boolean lastStillExists = rowExistsInTable(db, "messages_v2", did, currentLastMid);
+            if (!shouldRepairDialogLastMid(currentLastMid, delSet, lastStillExists)) {
+                continue;
+            }
+
+            int prevMid = 0;
+            int prevDate = 0;
+            SQLiteCursor prevCur = null;
+            try {
+                prevCur = db.queryFinalized(
+                        "SELECT mid, date FROM messages_v2 WHERE uid = " + did
+                                + " AND mid > 0 ORDER BY date DESC, mid DESC LIMIT 1",
+                        new Object[]{});
+                if (prevCur != null && prevCur.next()) {
+                    prevMid = prevCur.intValue(0);
+                    prevDate = prevCur.intValue(1);
+                }
+            } catch (Throwable ignored) {
+            } finally {
+                if (prevCur != null) try { prevCur.dispose(); } catch (Throwable ignored) {}
+            }
+
+            SQLitePreparedStatement upd = null;
+            try {
+                if (prevMid > 0 && prevDate > 0) {
+                    upd = db.executeFast("UPDATE dialogs SET last_mid = ?, date = ? WHERE did = ?");
+                    if (upd != null) {
+                        upd.requery();
+                        upd.bindInteger(1, prevMid);
+                        upd.bindInteger(2, prevDate);
+                        upd.bindLong(3, did);
+                        upd.step();
+                        anyRepaired = true;
+                    }
+                } else {
+                    upd = db.executeFast("UPDATE dialogs SET last_mid = ? WHERE did = ?");
+                    if (upd != null) {
+                        upd.requery();
+                        upd.bindInteger(1, Math.max(0, prevMid));
+                        upd.bindLong(2, did);
+                        upd.step();
+                        anyRepaired = true;
+                    }
+                }
+            } catch (Throwable ignored) {
+            } finally {
+                if (upd != null) try { upd.dispose(); } catch (Throwable ignored) {}
+            }
+        }
+        if (anyRepaired) {
+            MainThread.post(() -> NotificationCenter.postDialogsNeedReload(account));
+        }
+    }
+
     public static void markMessagesDeleted(MessagesStorage messagesStorage, final long dialogId, ArrayList<Integer> delMsg) {
         markMessagesDeleted(messagesStorage, dialogId, delMsg, true, true);
     }
@@ -141,12 +228,14 @@ public class DeletedMessageStorage {
             Map<Long, ArrayList<Integer>> disallowedByDialog = null;
             Set<Long> disallowedChannels = null;
             Map<Long, ArrayList<Integer>> markedByDialog = new HashMap<>();
-            List<PendingArchive> entriesToArchive = cfg.archiveEnabled ? new ArrayList<>() : null;
-            Set<String> archivedKeys = cfg.archiveEnabled ? new HashSet<>() : null;
-            final boolean needDeserialize = cfg.archiveEnabled || cfg.ignoreBots;
+            List<PendingArchive> entriesToArchive = new ArrayList<>();
+            Set<String> archivedKeys = new HashSet<>();
+            List<long[]> deferredDisallowedV2 = null;
+            List<long[]> deferredDisallowedTopics = null;
+            SQLiteDatabase db = null;
 
             try {
-                SQLiteDatabase db = messagesStorage.getDatabase();
+                db = messagesStorage.getDatabase();
                 if (db == null) return;
                 String joinedIds = TextUtils.join(",", idsCopy);
                 for (int i = 0; i < 2; ++i) {
@@ -196,7 +285,7 @@ public class DeletedMessageStorage {
                                 }
 
                                 Object rawTlMsg = null;
-                                if (!disallowed && needDeserialize) {
+                                if (!disallowed) {
                                     rawTlMsg = tryDeserializeMessage(data);
                                     if (cfg.ignoreBots && isBotMessage(account, lastDialogId, flags, rawTlMsg)) {
                                         disallowed = true;
@@ -233,11 +322,11 @@ public class DeletedMessageStorage {
                                         .computeIfAbsent(lastDialogId, k -> new ArrayList<>());
                                 if (!mkList.contains(mid)) mkList.add(mid);
 
-                                if (entriesToArchive != null && archivedKeys.add(lastDialogId + "#" + mid)) {
+                                if (archivedKeys.add(lastDialogId + "#" + mid)) {
                                     VaultModels.DeletedEntry entry = buildArchiveEntry(
                                             account, lastDialogId, mid, flags, isChannelRow, nowMs, rawTlMsg, patchedBytes);
                                     if (entry != null) {
-                                        entriesToArchive.add(new PendingArchive(entry, cfg.saveMediaFiles ? rawTlMsg : null));
+                                        entriesToArchive.add(new PendingArchive(entry, rawTlMsg));
                                     }
                                 }
                             } finally {
@@ -252,7 +341,14 @@ public class DeletedMessageStorage {
                         }
                     }
 
-                    commitTableWritesInTransaction(db, table, patchedRows, disallowedRows, !isTopics);
+                    if (disallowedRows != null && !disallowedRows.isEmpty()) {
+                        if (isTopics) {
+                            deferredDisallowedTopics = disallowedRows;
+                        } else {
+                            deferredDisallowedV2 = disallowedRows;
+                        }
+                    }
+                    commitTableWritesInTransaction(db, table, patchedRows, null, !isTopics);
                 }
             } catch (Throwable e) {
                 Logger.e(e);
@@ -272,29 +368,80 @@ public class DeletedMessageStorage {
             }
 
             if (disallowedByDialog != null && !disallowedByDialog.isEmpty()) {
-                final Map<Long, ArrayList<Integer>> finalDisallowed = disallowedByDialog;
                 final Set<Long> finalChans = disallowedChannels;
-                Map<Long, ArrayList<Integer>> notifyByChannel = new HashMap<>();
-                for (Map.Entry<Long, ArrayList<Integer>> e : finalDisallowed.entrySet()) {
+                Map<Long, ArrayList<Integer>> byChannel = new HashMap<>();
+                for (Map.Entry<Long, ArrayList<Integer>> e : disallowedByDialog.entrySet()) {
                     long uid = e.getKey();
                     long chId = (dialogId < 0L || (finalChans != null && finalChans.contains(uid)))
                             ? Math.abs(uid) : 0L;
-                    ShowDeletedMessages.allowLocalDeleteIds(account, chId, e.getValue(), 3000L);
-                    notifyByChannel.computeIfAbsent(chId, k -> new ArrayList<>()).addAll(e.getValue());
+                    ArrayList<Integer> list = byChannel.computeIfAbsent(chId, k -> new ArrayList<>());
+                    for (Integer mid : e.getValue()) {
+                        if (mid != null && !list.contains(mid)) {
+                            list.add(mid);
+                        }
+                    }
                 }
-                MainThread.post(() -> {
-                    for (Map.Entry<Long, ArrayList<Integer>> e : finalDisallowed.entrySet()) {
-                        long uid = e.getKey();
-                        long chId = (dialogId < 0L || (finalChans != null && finalChans.contains(uid)))
+
+                Set<String> failedKeys = new HashSet<>();
+                Map<Long, ArrayList<Integer>> failedByDialog = new HashMap<>();
+                Map<Long, ArrayList<Integer>> failedNotifyByChannel = new HashMap<>();
+                for (Map.Entry<Long, ArrayList<Integer>> e : byChannel.entrySet()) {
+                    long chId = e.getKey();
+                    ArrayList<Integer> chIds = e.getValue();
+                    if (ShowDeletedMessages.replayNativeMarkMessagesAsDeleted(messagesStorage, chId, chIds)) {
+                        continue;
+                    }
+                    ShowDeletedMessages.allowLocalDeleteIds(account, chId, chIds, 3000L);
+                    failedNotifyByChannel.put(chId, chIds);
+                    for (Map.Entry<Long, ArrayList<Integer>> dEntry : disallowedByDialog.entrySet()) {
+                        long uid = dEntry.getKey();
+                        long dChId = (dialogId < 0L || (finalChans != null && finalChans.contains(uid)))
                                 ? Math.abs(uid) : 0L;
-                        pruneInMemoryMessages(account, uid, chId, e.getValue());
+                        if (dChId == chId) {
+                            failedByDialog.put(uid, dEntry.getValue());
+                            for (Integer mid : dEntry.getValue()) {
+                                if (mid != null) {
+                                    failedKeys.add(uid + "#" + mid);
+                                }
+                            }
+                        }
                     }
-                    for (Map.Entry<Long, ArrayList<Integer>> e : notifyByChannel.entrySet()) {
-                        NotificationCenter.postMessagesDeleted(account, e.getValue(), e.getKey());
+                }
+
+                if (!failedByDialog.isEmpty()) {
+                    if (db != null) {
+                        commitTableWritesInTransaction(db, "messages_v2", null, filterRowsByKeys(deferredDisallowedV2, failedKeys), true);
+                        commitTableWritesInTransaction(db, "messages_topics", null, filterRowsByKeys(deferredDisallowedTopics, failedKeys), false);
+                        repairDialogsLastMidAfterDelete(db, account, failedByDialog);
                     }
-                });
+                    MainThread.post(() -> {
+                        for (Map.Entry<Long, ArrayList<Integer>> e : failedByDialog.entrySet()) {
+                            long uid = e.getKey();
+                            long chId = (dialogId < 0L || (finalChans != null && finalChans.contains(uid)))
+                                    ? Math.abs(uid) : 0L;
+                            pruneInMemoryMessages(account, uid, chId, e.getValue());
+                        }
+                        for (Map.Entry<Long, ArrayList<Integer>> e : failedNotifyByChannel.entrySet()) {
+                            NotificationCenter.postMessagesDeleted(account, e.getValue(), e.getKey());
+                        }
+                        NotificationCenter.postDialogsNeedReload(account);
+                    });
+                }
             }
         });
+    }
+
+    private static List<long[]> filterRowsByKeys(List<long[]> rows, Set<String> allowedKeys) {
+        if (rows == null || rows.isEmpty() || allowedKeys == null || allowedKeys.isEmpty()) {
+            return null;
+        }
+        List<long[]> filtered = new ArrayList<>();
+        for (long[] row : rows) {
+            if (row != null && row.length >= 2 && allowedKeys.contains(row[0] + "#" + (int) row[1])) {
+                filtered.add(row);
+            }
+        }
+        return filtered.isEmpty() ? null : filtered;
     }
 
     private static final int MAX_REMOTE_WIPE_MARK_LIMIT = 500;
@@ -316,13 +463,15 @@ public class DeletedMessageStorage {
             ArrayList<Integer> markedIds = new ArrayList<>();
             ArrayList<Integer> disallowedIds = null;
             boolean sawChannelRow = false;
-            List<PendingArchive> entriesToArchive = cfg.archiveEnabled ? new ArrayList<>() : null;
-            Set<Integer> archivedMids = cfg.archiveEnabled ? new HashSet<>() : null;
-            final boolean needDeserialize = cfg.archiveEnabled || cfg.ignoreBots;
+            List<PendingArchive> entriesToArchive = new ArrayList<>();
+            Set<Integer> archivedMids = new HashSet<>();
             final String maxClause = maxId > 0 ? (" AND mid <= " + maxId) : "";
+            List<long[]> deferredDisallowedV2 = null;
+            List<long[]> deferredDisallowedTopics = null;
+            SQLiteDatabase db = null;
 
             try {
-                SQLiteDatabase db = messagesStorage.getDatabase();
+                db = messagesStorage.getDatabase();
                 if (db == null) return;
 
                 for (int i = 0; i < 2; ++i) {
@@ -357,7 +506,7 @@ public class DeletedMessageStorage {
 
                                 boolean disallowed = cfg.ignoreOwnMessages && ShowDeletedMessages.isOutgoingFlags(flags);
                                 Object rawTlMsg = null;
-                                if (!disallowed && needDeserialize) {
+                                if (!disallowed) {
                                     rawTlMsg = tryDeserializeMessage(data);
                                     if (cfg.ignoreBots && isBotMessage(account, dialogId, flags, rawTlMsg)) {
                                         disallowed = true;
@@ -386,11 +535,11 @@ public class DeletedMessageStorage {
                                 VaultDatabase.putTimestampCache(account, dialogId, mid, nowMs, isChannelRow);
                                 if (!markedIds.contains(mid)) markedIds.add(mid);
 
-                                if (entriesToArchive != null && archivedMids.add(mid)) {
+                                if (archivedMids.add(mid)) {
                                     VaultModels.DeletedEntry entry = buildArchiveEntry(
                                             account, dialogId, mid, flags, isChannelRow, nowMs, rawTlMsg, patchedBytes);
                                     if (entry != null) {
-                                        entriesToArchive.add(new PendingArchive(entry, cfg.saveMediaFiles ? rawTlMsg : null));
+                                        entriesToArchive.add(new PendingArchive(entry, rawTlMsg));
                                     }
                                 }
                             } finally {
@@ -405,7 +554,14 @@ public class DeletedMessageStorage {
                         }
                     }
 
-                    commitTableWritesInTransaction(db, table, patchedRows, disallowedRowsInTable, !isTopics);
+                    if (disallowedRowsInTable != null && !disallowedRowsInTable.isEmpty()) {
+                        if (isTopics) {
+                            deferredDisallowedTopics = disallowedRowsInTable;
+                        } else {
+                            deferredDisallowedV2 = disallowedRowsInTable;
+                        }
+                    }
+                    commitTableWritesInTransaction(db, table, patchedRows, null, !isTopics);
                 }
             } catch (Throwable e) {
                 Logger.e(e);
@@ -426,11 +582,22 @@ public class DeletedMessageStorage {
 
             if (disallowedIds != null && !disallowedIds.isEmpty()) {
                 final ArrayList<Integer> finalDisallowed = disallowedIds;
-                ShowDeletedMessages.allowLocalDeleteIds(account, resolvedChannelId, finalDisallowed, 3000L);
-                MainThread.post(() -> {
-                    pruneInMemoryMessages(account, dialogId, resolvedChannelId, finalDisallowed);
-                    NotificationCenter.postMessagesDeleted(account, finalDisallowed, resolvedChannelId);
-                });
+                if (!ShowDeletedMessages.replayNativeMarkMessagesAsDeleted(
+                        messagesStorage, resolvedChannelId, finalDisallowed)) {
+                    Map<Long, ArrayList<Integer>> failedByDialog = new HashMap<>();
+                    failedByDialog.put(dialogId, finalDisallowed);
+                    if (db != null) {
+                        commitTableWritesInTransaction(db, "messages_v2", null, deferredDisallowedV2, true);
+                        commitTableWritesInTransaction(db, "messages_topics", null, deferredDisallowedTopics, false);
+                        repairDialogsLastMidAfterDelete(db, account, failedByDialog);
+                    }
+                    ShowDeletedMessages.allowLocalDeleteIds(account, resolvedChannelId, finalDisallowed, 3000L);
+                    MainThread.post(() -> {
+                        pruneInMemoryMessages(account, dialogId, resolvedChannelId, finalDisallowed);
+                        NotificationCenter.postMessagesDeleted(account, finalDisallowed, resolvedChannelId);
+                        NotificationCenter.postDialogsNeedReload(account);
+                    });
+                }
             }
         });
     }
@@ -482,6 +649,13 @@ public class DeletedMessageStorage {
                                 try { state.dispose(); } catch (Throwable ignored) {}
                             }
                         }
+                    }
+                    if (dialogId != 0L) {
+                        ArrayList<Integer> singleIds = new ArrayList<>(1);
+                        singleIds.add(msgId);
+                        Map<Long, ArrayList<Integer>> delMap = new HashMap<>(1);
+                        delMap.put(dialogId, singleIds);
+                        repairDialogsLastMidAfterDelete(db, account, delMap);
                     }
                 }
             } catch (Throwable e) {
@@ -552,6 +726,11 @@ public class DeletedMessageStorage {
                             if (cursor != null) try { cursor.dispose(); } catch (Throwable ignored) {}
                         }
                         commitTableWritesInTransaction(db, table, null, rowsToDelete, true);
+                    }
+                    if (!clearedMids.isEmpty()) {
+                        Map<Long, ArrayList<Integer>> delMap = new HashMap<>(1);
+                        delMap.put(dialogId, new ArrayList<>(clearedMids));
+                        repairDialogsLastMidAfterDelete(db, account, delMap);
                     }
                 }
             } catch (Throwable e) {
@@ -655,6 +834,9 @@ public class DeletedMessageStorage {
 
                         commitTableWritesInTransaction(db, table, null, rowsToDelete, true);
                     }
+                    if (!pruneByDialog.isEmpty()) {
+                        repairDialogsLastMidAfterDelete(db, account, pruneByDialog);
+                    }
                 }
             } catch (Throwable e) {
                 Logger.e(e);
@@ -695,10 +877,151 @@ public class DeletedMessageStorage {
         });
     }
 
+    private static final AtomicBoolean STARTUP_TTL_PRUNED = new AtomicBoolean(false);
+
+    /**
+     * Runs automatic Vault + Telegram deleted-row TTL pruning once per process startup from whichever
+     * Vault-backed feature initializes first ({@link ShowDeletedMessages} or {@code SaveEditsHistory}).
+     */
+    public static void scheduleStartupVaultTtlPruneIfNeeded() {
+        if (!STARTUP_TTL_PRUNED.compareAndSet(false, true)) return;
+        try {
+            int ttlDays = DeletedMessagesConfig.getTtlDays();
+            if (ttlDays <= 0) return;
+            pruneVaultAndTelegramForTtl(ttlDays, null);
+        } catch (Throwable ignored) {}
+    }
+
+    /**
+     * Prunes expired Vault rows while preserving concealed Hidden Chats dialogs and synchronizes
+     * expiration cleanup for expired {@code FLAG_DELETED} rows in Telegram's local database.
+     */
+    public static void pruneVaultAndTelegramForTtl(final int ttlDays, final Runnable onComplete) {
+        if (ttlDays <= 0) {
+            if (onComplete != null) MainThread.post(onComplete);
+            return;
+        }
+        final Map<Integer, Set<Long>> concealedByAccount = new HashMap<>();
+        int maxAccounts = UserConfig.getMaxAccountCount();
+        for (int acc = 0; acc < maxAccounts; acc++) {
+            Set<Long> hidden = HiddenChatsSession.getConcealedDialogs(acc);
+            if (hidden != null && !hidden.isEmpty()) {
+                concealedByAccount.put(acc, hidden);
+            }
+        }
+        ModuleStorage.getStorage().post(() -> {
+            VaultDatabase.PruneResult res = null;
+            try {
+                VaultDatabase vaultDb = VaultDatabase.getInstance();
+                if (vaultDb != null) {
+                    res = vaultDb.pruneExpiredWithDetails(ttlDays, concealedByAccount);
+                }
+            } catch (Throwable t) {
+                Logger.e(t);
+            }
+            if (res != null && !res.prunedDeletedKeys.isEmpty()) {
+                pruneExpiredDeletedFromTelegramStorage(res.prunedDeletedKeys);
+            }
+            if (onComplete != null) {
+                MainThread.post(onComplete);
+            }
+        });
+    }
+
+    private static void pruneExpiredDeletedFromTelegramStorage(List<VaultDatabase.PrunedDeletedKey> keys) {
+        if (keys == null || keys.isEmpty()) return;
+        Map<Integer, List<VaultDatabase.PrunedDeletedKey>> byAccount = new HashMap<>();
+        for (VaultDatabase.PrunedDeletedKey k : keys) {
+            if (k == null || k.dialogId == 0L || k.msgId <= 0) continue;
+            byAccount.computeIfAbsent(k.account, a -> new ArrayList<>()).add(k);
+        }
+        for (Map.Entry<Integer, List<VaultDatabase.PrunedDeletedKey>> accEntry : byAccount.entrySet()) {
+            final int account = accEntry.getKey();
+            final List<VaultDatabase.PrunedDeletedKey> accKeys = accEntry.getValue();
+            final MessagesStorage ms;
+            try {
+                ms = MessagesStorage.getInstance(account);
+            } catch (Throwable ignored) {
+                continue;
+            }
+            if (ms == null) continue;
+            postToStorage(ms, () -> {
+                Map<Long, ArrayList<Integer>> deletedByDialog = new HashMap<>();
+                Map<Long, Long> dialogToChannel = new HashMap<>();
+                Map<Long, ArrayList<Integer>> notifyByChannel = new HashMap<>();
+                try {
+                    SQLiteDatabase db = ms.getDatabase();
+                    if (db == null) return;
+                    for (int t = 0; t < 2; t++) {
+                        final String table = (t == 0) ? "messages_v2" : "messages_topics";
+                        final boolean isTopics = (t == 1);
+                        List<long[]> rowsToDelete = new ArrayList<>();
+                        for (VaultDatabase.PrunedDeletedKey k : accKeys) {
+                            SQLiteCursor cursor = null;
+                            try {
+                                String q = isTopics
+                                        ? ("SELECT data FROM messages_topics WHERE uid = " + k.dialogId + " AND mid = " + k.msgId + " LIMIT 1")
+                                        : ("SELECT data, is_channel FROM messages_v2 WHERE uid = " + k.dialogId + " AND mid = " + k.msgId + " LIMIT 1");
+                                cursor = db.queryFinalized(q, new Object[]{});
+                                if (cursor != null && cursor.next()) {
+                                    NativeByteBuffer data = cursor.byteBufferValue(0);
+                                    if (data == null || data.nativeByteBuffer == null) continue;
+                                    int flags = 0;
+                                    try {
+                                        data.position(4);
+                                        flags = data.readInt32(true);
+                                    } finally {
+                                        data.reuse();
+                                    }
+                                    if ((flags & ShowDeletedMessages.FLAG_DELETED) != 0) {
+                                        rowsToDelete.add(new long[]{k.dialogId, k.msgId});
+                                        long chId = (!isTopics && cursor.intValue(1) != 0 && k.dialogId < 0L)
+                                                ? -k.dialogId : 0L;
+                                        if (chId != 0L) dialogToChannel.put(k.dialogId, chId);
+                                        ArrayList<Integer> dList = deletedByDialog.computeIfAbsent(k.dialogId, x -> new ArrayList<>());
+                                        if (!dList.contains(k.msgId)) {
+                                            dList.add(k.msgId);
+                                            notifyByChannel.computeIfAbsent(chId, x -> new ArrayList<>()).add(k.msgId);
+                                        }
+                                    }
+                                }
+                            } catch (Throwable ignored) {
+                            } finally {
+                                if (cursor != null) try { cursor.dispose(); } catch (Throwable ignored) {}
+                            }
+                        }
+                        commitTableWritesInTransaction(db, table, null, rowsToDelete, !isTopics);
+                    }
+                    if (!deletedByDialog.isEmpty()) {
+                        repairDialogsLastMidAfterDelete(db, account, deletedByDialog);
+                    }
+                } catch (Throwable e) {
+                    Logger.e(e);
+                }
+
+                if (!deletedByDialog.isEmpty()) {
+                    for (Map.Entry<Long, ArrayList<Integer>> n : notifyByChannel.entrySet()) {
+                        ShowDeletedMessages.allowLocalDeleteIds(account, n.getKey(), n.getValue(), 3000L);
+                    }
+                    MainThread.post(() -> {
+                        for (Map.Entry<Long, ArrayList<Integer>> d : deletedByDialog.entrySet()) {
+                            long uid = d.getKey();
+                            long chId = dialogToChannel.getOrDefault(uid, 0L);
+                            pruneInMemoryMessages(account, uid, chId, d.getValue());
+                        }
+                        for (Map.Entry<Long, ArrayList<Integer>> n : notifyByChannel.entrySet()) {
+                            NotificationCenter.postMessagesDeleted(account, n.getValue(), n.getKey());
+                        }
+                    });
+                }
+            });
+        }
+    }
+
     /**
      * Re-inserts archived deleted messages (that have raw serialized {@code TLRPC$Message} blobs)
-     * back into Telegram's {@code messages_v2} table when they are missing (e.g. after cache clear
-     * or JSON backup import).
+     * back into Telegram's {@code messages_v2} (and {@code messages_topics} for Forum topics) when they
+     * are missing (e.g. after cache clear or backup import).
      */
     public static void restoreArchivedMessagesToStorage(MessagesStorage messagesStorage, final long filterDialogId, final ClearCallback callback) {
         if (messagesStorage == null) {
@@ -714,7 +1037,7 @@ public class DeletedMessageStorage {
         ModuleStorage.getStorage().post(() -> {
             VaultDatabase vaultDb = VaultDatabase.getInstance();
             final List<VaultModels.DeletedEntry> entries = vaultDb != null
-                    ? vaultDb.listDeletedEntriesWithRawData(account, filterDialogId, 2000, concealed)
+                    ? vaultDb.listDeletedEntriesWithRawData(account, filterDialogId, Integer.MAX_VALUE, concealed)
                     : null;
             if (entries == null || entries.isEmpty()) {
                 if (callback != null) MainThread.post(() -> callback.onComplete(0));
@@ -723,6 +1046,8 @@ public class DeletedMessageStorage {
             postToStorage(messagesStorage, () -> {
                 int restored = 0;
                 SQLitePreparedStatement insertStmt = null;
+                SQLitePreparedStatement topicInsertStmt = null;
+                boolean topicTableUnavailable = false;
                 boolean inTx = false;
                 try {
                     SQLiteDatabase db = messagesStorage.getDatabase();
@@ -745,9 +1070,11 @@ public class DeletedMessageStorage {
                                     || entry.dialogId == 0L || entry.msgId <= 0) {
                                 continue;
                             }
-                            if (rowExistsInMessagesV2(db, entry.dialogId, entry.msgId)) {
-                                continue;
+                            if (!entry.mediaPath.isEmpty()) {
+                                VaultDatabase.putMediaPathCache(
+                                        entry.account, entry.dialogId, entry.msgId, entry.isChannel, entry.mediaPath);
                             }
+
                             byte[] copy = entry.rawData.clone();
                             int flags = readLittleEndianInt(copy, 4) | ShowDeletedMessages.FLAG_DELETED;
                             writeLittleEndianInt(copy, 4, flags);
@@ -755,33 +1082,105 @@ public class DeletedMessageStorage {
                             int dateSec = entry.sentAtSec > 0L
                                     ? (int) entry.sentAtSec
                                     : (int) (entry.deletedAtMs / 1000L);
+                            int mediaFlag = (!entry.mediaSummary.isEmpty() || !entry.mediaPath.isEmpty()) ? 1 : 0;
 
-                            NativeByteBuffer nbb = NativeByteBuffer.fromBytes(copy);
-                            if (nbb == null) continue;
-                            try {
-                                insertStmt.requery();
-                                insertStmt.bindInteger(1, entry.msgId);
-                                insertStmt.bindLong(2, entry.dialogId);
-                                insertStmt.bindInteger(3, 3);
-                                insertStmt.bindInteger(4, 0);
-                                insertStmt.bindInteger(5, dateSec);
-                                insertStmt.bindByteBuffer(6, nbb);
-                                insertStmt.bindInteger(7, out);
-                                insertStmt.bindInteger(8, 0);
-                                insertStmt.bindInteger(9, 0);
-                                insertStmt.bindInteger(10, 0);
-                                insertStmt.bindInteger(11, 0);
-                                insertStmt.bindInteger(12, 0);
-                                insertStmt.bindInteger(13, entry.isChannel ? 1 : 0);
-                                insertStmt.step();
+                            long topicId = 0L;
+                            Object deserialized = deserializeRawMessageBytes(copy);
+                            if (deserialized != null) {
+                                if (mediaFlag == 0) {
+                                    Object rawMedia = MappedReflect.getObject(deserialized, "TLRPC$Message", "media");
+                                    if (rawMedia != null
+                                            && !ClassLoad.isTlInstance(rawMedia, ClassNames.TLRPC_MESSAGE_MEDIA_EMPTY, "TL_messageMediaEmpty")) {
+                                        mediaFlag = 1;
+                                    }
+                                }
+                                Object replyTo = MappedReflect.getObject(deserialized, "TLRPC$Message", "reply_to");
+                                if (replyTo != null && MappedReflect.getBoolean(replyTo, "TLRPC$MessageReplyHeader", "forum_topic", false)) {
+                                    topicId = MappedReflect.getInt(replyTo, "TLRPC$MessageReplyHeader", "reply_to_top_id", 0);
+                                    if (topicId <= 0L) {
+                                        topicId = MappedReflect.getInt(replyTo, "TLRPC$MessageReplyHeader", "reply_to_msg_id", 0);
+                                    }
+                                }
+                            }
+
+                            boolean insertedRow = false;
+                            if (!rowExistsInTable(db, "messages_v2", entry.dialogId, entry.msgId)) {
+                                NativeByteBuffer nbb = NativeByteBuffer.fromBytes(copy);
+                                if (nbb != null) {
+                                    try {
+                                        insertStmt.requery();
+                                        insertStmt.bindInteger(1, entry.msgId);
+                                        insertStmt.bindLong(2, entry.dialogId);
+                                        insertStmt.bindInteger(3, 3);
+                                        insertStmt.bindInteger(4, 0);
+                                        insertStmt.bindInteger(5, dateSec);
+                                        insertStmt.bindByteBuffer(6, nbb);
+                                        insertStmt.bindInteger(7, out);
+                                        insertStmt.bindInteger(8, 0);
+                                        insertStmt.bindInteger(9, mediaFlag);
+                                        insertStmt.bindInteger(10, 0);
+                                        insertStmt.bindInteger(11, 0);
+                                        insertStmt.bindInteger(12, 0);
+                                        insertStmt.bindInteger(13, entry.isChannel ? 1 : 0);
+                                        insertStmt.step();
+                                        insertedRow = true;
+                                    } catch (Throwable e) {
+                                        Logger.e(e);
+                                    } finally {
+                                        try { nbb.reuse(); } catch (Throwable ignored) {}
+                                    }
+                                }
+                            }
+
+                            if (topicId > 0L && !topicTableUnavailable
+                                    && !rowExistsInTable(db, "messages_topics", entry.dialogId, entry.msgId)) {
+                                NativeByteBuffer tnbb = NativeByteBuffer.fromBytes(copy);
+                                if (tnbb != null) {
+                                    try {
+                                        if (topicInsertStmt == null) {
+                                            topicInsertStmt = db.executeFast(
+                                                    "INSERT OR IGNORE INTO messages_topics "
+                                                            + "(mid, uid, topic_id, read_state, send_state, date, data, out, ttl, media, imp, mention, forwards, is_channel) "
+                                                            + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+                                        }
+                                        if (topicInsertStmt != null) {
+                                            topicInsertStmt.requery();
+                                            topicInsertStmt.bindInteger(1, entry.msgId);
+                                            topicInsertStmt.bindLong(2, entry.dialogId);
+                                            topicInsertStmt.bindLong(3, topicId);
+                                            topicInsertStmt.bindInteger(4, 3);
+                                            topicInsertStmt.bindInteger(5, 0);
+                                            topicInsertStmt.bindInteger(6, dateSec);
+                                            topicInsertStmt.bindByteBuffer(7, tnbb);
+                                            topicInsertStmt.bindInteger(8, out);
+                                            topicInsertStmt.bindInteger(9, 0);
+                                            topicInsertStmt.bindInteger(10, mediaFlag);
+                                            topicInsertStmt.bindInteger(11, 0);
+                                            topicInsertStmt.bindInteger(12, 0);
+                                            topicInsertStmt.bindInteger(13, 0);
+                                            topicInsertStmt.bindInteger(14, entry.isChannel ? 1 : 0);
+                                            topicInsertStmt.step();
+                                            insertedRow = true;
+                                        } else {
+                                            topicTableUnavailable = true;
+                                        }
+                                    } catch (Throwable ignored) {
+                                        topicTableUnavailable = true;
+                                    } finally {
+                                        try { tnbb.reuse(); } catch (Throwable ignored) {}
+                                    }
+                                }
+                            }
+
+                            if (insertedRow) {
                                 restored++;
-                            } catch (Throwable e) {
-                                Logger.e(e);
-                            } finally {
-                                try { nbb.reuse(); } catch (Throwable ignored) {}
                             }
                         }
                     } finally {
+                        if (topicInsertStmt != null) {
+                            try { topicInsertStmt.dispose(); } catch (Throwable ignored) {}
+                            topicInsertStmt = null;
+                        }
                         if (insertStmt != null) {
                             try { insertStmt.dispose(); } catch (Throwable ignored) {}
                             insertStmt = null;
@@ -791,18 +1190,40 @@ public class DeletedMessageStorage {
                 } catch (Throwable e) {
                     Logger.e(e);
                 } finally {
+                    if (topicInsertStmt != null) try { topicInsertStmt.dispose(); } catch (Throwable ignored) {}
                     if (insertStmt != null) try { insertStmt.dispose(); } catch (Throwable ignored) {}
                 }
                 final int count = restored;
-                if (callback != null) MainThread.post(() -> callback.onComplete(count));
+                MainThread.post(() -> {
+                    if (count > 0) {
+                        NotificationCenter.postDialogsNeedReload(account);
+                    }
+                    if (callback != null) callback.onComplete(count);
+                });
             });
         });
     }
 
-    private static boolean rowExistsInMessagesV2(SQLiteDatabase db, long uid, int mid) {
+    private static Object deserializeRawMessageBytes(byte[] rawBytes) {
+        if (rawBytes == null || rawBytes.length < 8) return null;
+        NativeByteBuffer nbb = null;
+        try {
+            nbb = NativeByteBuffer.fromBytes(rawBytes);
+            if (nbb == null) return null;
+            return tryDeserializeMessage(nbb);
+        } catch (Throwable ignored) {
+            return null;
+        } finally {
+            if (nbb != null) {
+                try { nbb.reuse(); } catch (Throwable ignored) {}
+            }
+        }
+    }
+
+    private static boolean rowExistsInTable(SQLiteDatabase db, String table, long uid, int mid) {
         SQLiteCursor c = null;
         try {
-            c = db.queryFinalized("SELECT 1 FROM messages_v2 WHERE uid = " + uid + " AND mid = " + mid + " LIMIT 1", new Object[]{});
+            c = db.queryFinalized("SELECT 1 FROM " + table + " WHERE uid = " + uid + " AND mid = " + mid + " LIMIT 1", new Object[]{});
             return c != null && c.next();
         } catch (Throwable ignored) {
             return false;
@@ -1033,17 +1454,25 @@ public class DeletedMessageStorage {
                 if (attrs instanceof List) {
                     for (Object attr : (List<?>) attrs) {
                         if (attr == null) continue;
-                        String an = attr.getClass().getSimpleName().toLowerCase(Locale.US);
-                        if (an.contains("sticker")) isSticker = true;
-                        else if (an.contains("animated")) isGif = true;
-                        else if (an.contains("audio")) {
-                            if (MappedReflect.getBoolean(attr, "voice", false)) isVoice = true;
-                            else isAudio = true;
-                        } else if (an.contains("video")) {
-                            if (MappedReflect.getBoolean(attr, "round_message", false)) isRound = true;
-                            else isVideo = true;
-                        } else if (an.contains("filename")) {
-                            String fn = MappedReflect.getString(attr, "file_name");
+                        if (ClassLoad.isTlInstance(attr, ClassNames.TLRPC_TL_DOCUMENT_ATTRIBUTE_STICKER, "sticker")
+                                || ClassLoad.isTlInstance(attr, ClassNames.TLRPC_TL_DOCUMENT_ATTRIBUTE_CUSTOM_EMOJI, "customemoji")) {
+                            isSticker = true;
+                        } else if (ClassLoad.isTlInstance(attr, ClassNames.TLRPC_TL_DOCUMENT_ATTRIBUTE_ANIMATED, "animated")) {
+                            isGif = true;
+                        } else if (ClassLoad.isTlInstance(attr, ClassNames.TLRPC_TL_DOCUMENT_ATTRIBUTE_AUDIO, "audio")) {
+                            if (MappedReflect.getBoolean(attr, MappingKeys.OWNER_TLRPC_DOCUMENT_ATTRIBUTE, MappingKeys.FIELD_VOICE, false)) {
+                                isVoice = true;
+                            } else {
+                                isAudio = true;
+                            }
+                        } else if (ClassLoad.isTlInstance(attr, ClassNames.TLRPC_TL_DOCUMENT_ATTRIBUTE_VIDEO, "video")) {
+                            if (MappedReflect.getBoolean(attr, MappingKeys.OWNER_TLRPC_DOCUMENT_ATTRIBUTE, MappingKeys.FIELD_ROUND_MESSAGE, false)) {
+                                isRound = true;
+                            } else {
+                                isVideo = true;
+                            }
+                        } else if (ClassLoad.isTlInstance(attr, ClassNames.TLRPC_TL_DOCUMENT_ATTRIBUTE_FILENAME, "filename")) {
+                            String fn = MappedReflect.getString(attr, MappingKeys.OWNER_TLRPC_DOCUMENT_ATTRIBUTE, MappingKeys.FIELD_FILE_NAME);
                             if (fn != null && !fn.trim().isEmpty()) fileName = fn.trim();
                         }
                     }

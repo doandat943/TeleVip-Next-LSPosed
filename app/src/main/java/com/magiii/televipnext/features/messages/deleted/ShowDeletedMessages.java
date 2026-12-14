@@ -10,6 +10,7 @@ import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.config.ConfigManager;
 import com.magiii.televipnext.features.vault.ui.VaultSheet;
 import com.magiii.televipnext.features.vault.VaultDatabase;
+import com.magiii.televipnext.features.vault.VaultMediaHooks;
 import com.magiii.televipnext.core.utils.HostApplicationContext;
 import com.magiii.televipnext.xposed.BaseMethodHook;
 import com.magiii.televipnext.xposed.HMethod;
@@ -48,10 +49,11 @@ public class ShowDeletedMessages {
 
     private static final ConcurrentHashMap<ScopedMsgKey, Long> allowedScopedDeleteIds = new ConcurrentHashMap<>();
     private static final ConcurrentHashMap<ScopedDialogKey, Long> allowedScopedDialogWipes = new ConcurrentHashMap<>();
+    private static final ThreadLocal<Boolean> IN_NATIVE_REPLAY = new ThreadLocal<>();
+    private static volatile Method hookedMarkMessagesAsDeletedMethod;
     private static volatile Field cachedFragmentArgsBundleField;
     private static volatile boolean fragmentArgsScanned;
     private static boolean hooksInstalled = false;
-    private static boolean ttlPrunedOnStartup = false;
 
     private static final class ScopedMsgKey {
         final int account;
@@ -197,6 +199,71 @@ public class ShowDeletedMessages {
 
     public static boolean isAnyScopeEnabled() {
         return ConfigManager.isShowDeletedAnyEnabled();
+    }
+
+    static Object[] buildNativeReplayArgs(Class<?>[] paramTypes, long channelId, ArrayList<Integer> ids) {
+        if (paramTypes == null || paramTypes.length < 5 || ids == null || ids.isEmpty()) {
+            return null;
+        }
+        if (paramTypes[0] != long.class
+                || !ArrayList.class.isAssignableFrom(paramTypes[1])
+                || paramTypes[2] != boolean.class
+                || paramTypes[3] != boolean.class
+                || paramTypes[4] != int.class) {
+            return null;
+        }
+        if (paramTypes.length == 5) {
+            return new Object[]{channelId, ids, Boolean.FALSE, Boolean.TRUE, 0};
+        }
+        if (paramTypes.length == 6 && paramTypes[5] == int.class) {
+            return new Object[]{channelId, ids, Boolean.FALSE, Boolean.TRUE, 0, 0};
+        }
+        if (paramTypes.length == 7
+                && paramTypes[5] == int.class
+                && ArrayList.class.isAssignableFrom(paramTypes[6])) {
+            return new Object[]{channelId, ids, Boolean.FALSE, Boolean.TRUE, 0, 0, null};
+        }
+        return null;
+    }
+
+    static boolean replayNativeMarkMessagesAsDeleted(MessagesStorage ms, long channelId, ArrayList<Integer> ids) {
+        if (ms == null || ids == null || ids.isEmpty()) return false;
+        Object msObj = ms.getMessagesStorage();
+        if (msObj == null) return false;
+
+        Method target = hookedMarkMessagesAsDeletedMethod;
+        Object[] args = target != null ? buildNativeReplayArgs(target.getParameterTypes(), channelId, ids) : null;
+        if (args == null) {
+            String mappedName = Obfuscate.getMethodName("MessagesStorage", "markMessagesAsDeleted");
+            for (Method m : msObj.getClass().getDeclaredMethods()) {
+                if (Modifier.isStatic(m.getModifiers())) continue;
+                String name = m.getName();
+                if (!"markMessagesAsDeleted".equals(name)
+                        && (mappedName == null || !mappedName.equals(name))) {
+                    continue;
+                }
+                Object[] candidate = buildNativeReplayArgs(m.getParameterTypes(), channelId, ids);
+                if (candidate != null) {
+                    target = m;
+                    args = candidate;
+                    break;
+                }
+            }
+        }
+        if (target == null || args == null) return false;
+
+        allowLocalDeleteIds(ms.getCurrentAccount(), channelId, ids, 5000L);
+        IN_NATIVE_REPLAY.set(Boolean.TRUE);
+        try {
+            target.setAccessible(true);
+            target.invoke(msObj, args);
+            return true;
+        } catch (Throwable t) {
+            Logger.e(t);
+            return false;
+        } finally {
+            IN_NATIVE_REPLAY.remove();
+        }
     }
 
     static boolean shouldSkipStorageDeleteMode(int mode) {
@@ -546,19 +613,9 @@ public class ShowDeletedMessages {
         if (!MessageTimeModifier.loaded) {
             MessageTimeModifier.init();
         }
+        VaultMediaHooks.init();
         VaultDatabase.warmCacheAsync();
-        if (!ttlPrunedOnStartup) {
-            ttlPrunedOnStartup = true;
-            try {
-                final int ttlDays = DeletedMessagesConfig.getTtlDays();
-                if (ttlDays > 0) {
-                    ModuleStorage.getStorage().post(() -> {
-                        VaultDatabase db = VaultDatabase.getInstance();
-                        if (db != null) db.pruneExpired(ttlDays);
-                    });
-                }
-            } catch (Throwable ignored) {}
-        }
+        DeletedMessageStorage.scheduleStartupVaultTtlPruneIfNeeded();
         if (hooksInstalled) return;
         hooksInstalled = true;
 
@@ -571,11 +628,15 @@ public class ShowDeletedMessages {
                         new BaseMethodHook() {
                             @Override
                             protected void beforeMethod(MethodHookParam param) {
+                                if (Boolean.TRUE.equals(IN_NATIVE_REPLAY.get())) return;
                                 if (!isAnyScopeEnabled()) return;
                                 if (param.args == null || param.args.length < 5
                                         || !(param.args[0] instanceof Long)
                                         || !(param.args[1] instanceof ArrayList)) {
                                     return;
+                                }
+                                if (param.method instanceof Method) {
+                                    hookedMarkMessagesAsDeletedMethod = (Method) param.method;
                                 }
                                 ArrayList<?> ids = (ArrayList<?>) param.args[1];
                                 if (ids.isEmpty()) return;

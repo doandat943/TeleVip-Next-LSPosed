@@ -53,6 +53,9 @@ final class VaultDeletedStore {
         if (!committed) return 0;
         for (DeletedEntry entry : applied) {
             VaultDatabase.putTimestampCache(entry.account, entry.dialogId, entry.msgId, entry.deletedAtMs, entry.isChannel);
+            if (!entry.mediaPath.isEmpty()) {
+                VaultDatabase.putMediaPathCache(entry.account, entry.dialogId, entry.msgId, entry.isChannel, entry.mediaPath);
+            }
         }
         return applied.size();
     }
@@ -121,8 +124,22 @@ final class VaultDeletedStore {
         return null;
     }
 
+    public static final int MEDIA_FILTER_ALL = 0;
+    public static final int MEDIA_FILTER_TEXT = 1;
+    public static final int MEDIA_FILTER_PHOTO = 2;
+    public static final int MEDIA_FILTER_VIDEO = 3;
+    public static final int MEDIA_FILTER_VOICE = 4;
+    public static final int MEDIA_FILTER_FILE = 5;
+
     static List<DeletedEntry> listDeletedEntries(
             VaultDatabase owner, int account, long filterDialogId, String searchQuery, int limit, int offset, Set<Long> excludedDialogIds) {
+        return listDeletedEntries(
+                owner, account, filterDialogId, searchQuery, MEDIA_FILTER_ALL, limit, offset, excludedDialogIds);
+    }
+
+    static List<DeletedEntry> listDeletedEntries(
+            VaultDatabase owner, int account, long filterDialogId, String searchQuery, int mediaFilter,
+            int limit, int offset, Set<Long> excludedDialogIds) {
         List<DeletedEntry> out = new ArrayList<>();
         if (filterDialogId != 0L && excludedDialogIds != null && excludedDialogIds.contains(filterDialogId)) {
             return out;
@@ -141,6 +158,7 @@ final class VaultDeletedStore {
                 args.add(String.valueOf(filterDialogId));
             }
             VaultDatabase.appendExcludedDialogsClause(sql, args, excludedDialogIds);
+            appendMediaFilterClause(sql, args, mediaFilter);
             String q = searchQuery != null ? searchQuery.trim() : "";
             if (!q.isEmpty()) {
                 sql.append(" AND (message_text LIKE ? OR sender_name LIKE ? OR dialog_title LIKE ? OR media_summary LIKE ?)");
@@ -166,6 +184,58 @@ final class VaultDeletedStore {
         return out;
     }
 
+    static void appendMediaFilterClause(StringBuilder sql, List<String> args, int mediaFilter) {
+        if (sql == null || args == null) return;
+        switch (mediaFilter) {
+            case MEDIA_FILTER_TEXT:
+                sql.append(" AND COALESCE(media_summary, '') = '' AND COALESCE(media_path, '') = ''");
+                break;
+            case MEDIA_FILTER_PHOTO:
+                sql.append(" AND (LOWER(COALESCE(media_summary, '')) LIKE ? OR LOWER(COALESCE(media_summary, '')) LIKE ?"
+                        + " OR LOWER(COALESCE(media_path, '')) LIKE ? OR LOWER(COALESCE(media_path, '')) LIKE ?"
+                        + " OR LOWER(COALESCE(media_path, '')) LIKE ? OR LOWER(COALESCE(media_path, '')) LIKE ?)");
+                args.add("%photo%");
+                args.add("%sticker%");
+                args.add("%.jpg");
+                args.add("%.jpeg");
+                args.add("%.png");
+                args.add("%.webp");
+                break;
+            case MEDIA_FILTER_VIDEO:
+                sql.append(" AND (LOWER(COALESCE(media_summary, '')) LIKE ? OR LOWER(COALESCE(media_summary, '')) LIKE ?"
+                        + " OR LOWER(COALESCE(media_path, '')) LIKE ? OR LOWER(COALESCE(media_path, '')) LIKE ?"
+                        + " OR LOWER(COALESCE(media_path, '')) LIKE ?)");
+                args.add("%video%");
+                args.add("%gif%");
+                args.add("%.mp4");
+                args.add("%.webm");
+                args.add("%.mkv");
+                break;
+            case MEDIA_FILTER_VOICE:
+                sql.append(" AND (LOWER(COALESCE(media_summary, '')) LIKE ? OR LOWER(COALESCE(media_summary, '')) LIKE ?"
+                        + " OR LOWER(COALESCE(media_path, '')) LIKE ? OR LOWER(COALESCE(media_path, '')) LIKE ?"
+                        + " OR LOWER(COALESCE(media_path, '')) LIKE ? OR LOWER(COALESCE(media_path, '')) LIKE ?)");
+                args.add("%voice%");
+                args.add("%audio%");
+                args.add("%.ogg");
+                args.add("%.opus");
+                args.add("%.mp3");
+                args.add("%.m4a");
+                break;
+            case MEDIA_FILTER_FILE:
+                sql.append(" AND (LOWER(COALESCE(media_summary, '')) LIKE ? OR LOWER(COALESCE(media_summary, '')) LIKE ?"
+                        + " OR LOWER(COALESCE(media_path, '')) LIKE ? OR LOWER(COALESCE(media_path, '')) LIKE ?)");
+                args.add("%file%");
+                args.add("%document%");
+                args.add("%.pdf");
+                args.add("%.zip");
+                break;
+            case MEDIA_FILTER_ALL:
+            default:
+                break;
+        }
+    }
+
     static List<DeletedEntry> listDeletedEntriesWithRawData(
             VaultDatabase owner, int account, long filterDialogId, int limit, Set<Long> excludedDialogIds) {
         List<DeletedEntry> out = new ArrayList<>();
@@ -186,8 +256,11 @@ final class VaultDeletedStore {
                 args.add(String.valueOf(filterDialogId));
             }
             VaultDatabase.appendExcludedDialogsClause(sql, args, excludedDialogIds);
-            sql.append(" ORDER BY deleted_at DESC LIMIT ?");
-            args.add(String.valueOf(Math.max(1, limit)));
+            sql.append(" ORDER BY deleted_at DESC");
+            if (limit > 0 && limit < Integer.MAX_VALUE) {
+                sql.append(" LIMIT ?");
+                args.add(String.valueOf(limit));
+            }
             c = db.rawQuery(sql.toString(), args.toArray(new String[0]));
             while (c.moveToNext()) {
                 out.add(readDeletedEntry(c, true));
@@ -226,6 +299,7 @@ final class VaultDeletedStore {
 
     static int deleteDeletedEntry(VaultDatabase owner, int account, long dialogId, int msgId, boolean isChannel) {
         VaultDatabase.removeTimestampCache(account, dialogId, msgId, isChannel);
+        VaultDatabase.removeMediaPathCache(account, dialogId, msgId, isChannel);
         try {
             SQLiteDatabase db = owner.getWritableDatabase();
             String where;
@@ -243,7 +317,9 @@ final class VaultDeletedStore {
             List<String> mediaPaths = queryDeletedMediaPaths(db, where, args);
             int removed = db.delete(VaultDatabase.TABLE_DELETED, where, args);
             for (long[] k : affectedKeys) {
-                VaultDatabase.removeTimestampCache(account, k[0], (int) k[1], k[2] != 0L);
+                boolean ch = k[2] != 0L;
+                VaultDatabase.removeTimestampCache(account, k[0], (int) k[1], ch);
+                VaultDatabase.removeMediaPathCache(account, k[0], (int) k[1], ch);
             }
             VaultMediaStore.deleteFilesSafe(mediaPaths);
             return removed;
@@ -264,9 +340,12 @@ final class VaultDeletedStore {
             if (removed > 0) {
                 String prefix = account + ":" + dialogId + ":";
                 VaultDatabase.DELETED_AT_CACHE.keySet().removeIf(k -> k.startsWith(prefix));
+                VaultDatabase.MEDIA_PATH_CACHE.keySet().removeIf(k -> k.startsWith(prefix));
                 for (long[] k : affectedKeys) {
                     if (k[2] == 0L) {
-                        VaultDatabase.DELETED_AT_CACHE.remove(VaultDatabase.cacheKey(account, 0L, (int) k[1]));
+                        String key0 = VaultDatabase.cacheKey(account, 0L, (int) k[1]);
+                        VaultDatabase.DELETED_AT_CACHE.remove(key0);
+                        VaultDatabase.MEDIA_PATH_CACHE.remove(key0);
                     }
                 }
             }
@@ -295,9 +374,12 @@ final class VaultDeletedStore {
             if (!hasExcluded) {
                 String prefix = account + ":";
                 VaultDatabase.DELETED_AT_CACHE.keySet().removeIf(k -> k.startsWith(prefix));
+                VaultDatabase.MEDIA_PATH_CACHE.keySet().removeIf(k -> k.startsWith(prefix));
             } else if (affectedKeys != null) {
                 for (long[] k : affectedKeys) {
-                    VaultDatabase.removeTimestampCache(account, k[0], (int) k[1], k[2] != 0L);
+                    boolean ch = k[2] != 0L;
+                    VaultDatabase.removeTimestampCache(account, k[0], (int) k[1], ch);
+                    VaultDatabase.removeMediaPathCache(account, k[0], (int) k[1], ch);
                 }
             }
             VaultMediaStore.deleteFilesSafe(mediaPaths);

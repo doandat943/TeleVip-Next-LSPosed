@@ -17,6 +17,7 @@ import com.magiii.televipnext.telegram.obfuscate.MappingKeys;
 import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
 import com.magiii.televipnext.core.utils.Utils;
 import com.magiii.televipnext.features.vault.VaultDatabase;
+import com.magiii.televipnext.features.vault.VaultMediaStore;
 import com.magiii.televipnext.features.vault.VaultModels;
 import com.magiii.televipnext.telegram.virtuals.sqlite.SQLiteCursor;
 import com.magiii.televipnext.telegram.virtuals.sqlite.SQLiteDatabase;
@@ -50,18 +51,43 @@ public class SaveEditsHistory {
         final int msgId;
         final long senderId;
         final String newText;
+        final String newMediaSummary;
+        final String newMediaFingerprint;
         final boolean isChannel;
 
-        PendingEditSnapshot(long dialogId, int msgId, long senderId, String newText, boolean isChannel) {
+        PendingEditSnapshot(
+                long dialogId,
+                int msgId,
+                long senderId,
+                String newText,
+                String newMediaSummary,
+                String newMediaFingerprint,
+                boolean isChannel) {
             this.dialogId = dialogId;
             this.msgId = msgId;
             this.senderId = senderId;
-            this.newText = newText;
+            this.newText = newText != null ? newText : "";
+            this.newMediaSummary = newMediaSummary != null ? newMediaSummary : "";
+            this.newMediaFingerprint = newMediaFingerprint != null ? newMediaFingerprint : "";
             this.isChannel = isChannel;
         }
     }
 
-    private static final ConcurrentHashMap<String, String> pendingSelfEdits = new ConcurrentHashMap<>();
+    private static final class PreviousMessageSnapshot {
+        final String text;
+        final String mediaSummary;
+        final String mediaFingerprint;
+        final Object rawMsg;
+
+        PreviousMessageSnapshot(String text, String mediaSummary, String mediaFingerprint, Object rawMsg) {
+            this.text = text != null ? text : "";
+            this.mediaSummary = mediaSummary != null ? mediaSummary : "";
+            this.mediaFingerprint = mediaFingerprint != null ? mediaFingerprint : "";
+            this.rawMsg = rawMsg;
+        }
+    }
+
+    private static final ConcurrentHashMap<String, PreviousMessageSnapshot> pendingSelfEdits = new ConcurrentHashMap<>();
 
     public static boolean isEnable = false;
 
@@ -99,6 +125,8 @@ public class SaveEditsHistory {
     }
 
     public static void init() {
+        VaultDatabase.warmCacheAsync();
+        DeletedMessageStorage.scheduleStartupVaultTtlPruneIfNeeded();
         try {
             if (isEnable) return;
             isEnable = true;
@@ -131,10 +159,14 @@ public class SaveEditsHistory {
                                 int msgId = getMsgId(rawNewMsg);
                                 long dialogId = resolveDialogId(rawNewMsg);
                                 String newText = getMsgText(rawNewMsg);
+                                String newMediaSummary = DeletedMessageStorage.describeMessageMedia(rawNewMsg);
+                                String newMediaFp = computeMediaFingerprint(rawNewMsg, newMediaSummary);
                                 long senderId = resolveSenderId(account, rawNewMsg, dialogId);
-                                if (msgId > 0 && dialogId != 0L && newText != null) {
+                                if (msgId > 0 && dialogId != 0L && (newText != null || !newMediaFp.isEmpty())) {
                                     capturePreviousMessageVersion(
-                                            account, dialogId, msgId, senderId, newText,
+                                            account, dialogId, msgId, senderId,
+                                            newText != null ? newText : "",
+                                            newMediaSummary, newMediaFp,
                                             isChannelMessage(rawNewMsg), false);
                                 }
                             }
@@ -181,10 +213,14 @@ public class SaveEditsHistory {
                                 int msgId = getMsgId(rawMsg);
                                 long dialogId = resolveDialogId(rawMsg);
                                 String newText = getMsgText(rawMsg);
-                                if (msgId <= 0 || dialogId == 0L || newText == null) continue;
+                                String newMediaSummary = DeletedMessageStorage.describeMessageMedia(rawMsg);
+                                String newMediaFp = computeMediaFingerprint(rawMsg, newMediaSummary);
+                                if (msgId <= 0 || dialogId == 0L || (newText == null && newMediaFp.isEmpty())) continue;
                                 snapshots.add(new PendingEditSnapshot(
                                         dialogId, msgId, resolveSenderId(account, rawMsg, dialogId),
-                                        newText, isChannelMessage(rawMsg)));
+                                        newText != null ? newText : "",
+                                        newMediaSummary, newMediaFp,
+                                        isChannelMessage(rawMsg)));
                             }
                             if (snapshots.isEmpty()) return;
 
@@ -193,11 +229,18 @@ public class SaveEditsHistory {
                                     SQLiteDatabase sqLiteDatabase = messagesStorage.getDatabase();
                                     if (sqLiteDatabase == null) return;
                                     for (PendingEditSnapshot s : snapshots) {
-                                        String oldText = readPreviousMessageText(
+                                        PreviousMessageSnapshot oldSnap = readPreviousMessageSnapshot(
                                                 sqLiteDatabase, s.dialogId, s.msgId, s.isChannel);
-                                        if (shouldRecordEdit(oldText, s.newText)) {
+                                        if (oldSnap != null && shouldRecordEdit(
+                                                oldSnap.text, s.newText, oldSnap.mediaFingerprint, s.newMediaFingerprint)) {
+                                            String oldMediaPath = "";
+                                            if (!oldSnap.mediaFingerprint.equals(s.newMediaFingerprint) && oldSnap.rawMsg != null) {
+                                                oldMediaPath = VaultMediaStore.backupEditMediaForMessage(
+                                                        account, s.dialogId, s.msgId, oldSnap.rawMsg);
+                                            }
                                             persistEditToVault(account, s.dialogId, s.msgId, s.senderId,
-                                                    oldText, s.newText, s.isChannel);
+                                                    oldSnap.text, s.newText, s.isChannel,
+                                                    oldSnap.mediaSummary, s.newMediaSummary, oldMediaPath);
                                         }
                                     }
                                 } catch (Throwable t) {
@@ -226,16 +269,20 @@ public class SaveEditsHistory {
                     Object rawOwner = owner.get_Message();
                     int msgId = owner.getId();
                     long dialogId = resolveDialogId(rawOwner);
-                    String oldText = getMsgText(rawOwner);
+                    String oldText = safeString(getMsgText(rawOwner));
+                    String oldMediaSummary = DeletedMessageStorage.describeMessageMedia(rawOwner);
+                    String oldMediaFp = computeMediaFingerprint(rawOwner, oldMediaSummary);
                     String newText = MappedReflect.getString(params, "SendMessageParams", "message");
                     if (newText == null) {
                         newText = MappedReflect.getString(params, "SendMessageParams", "caption");
                     }
+                    String safeNewText = newText != null ? newText : "";
 
-                    if (msgId > 0 && dialogId != 0L && shouldRecordEdit(oldText, newText)) {
+                    if (msgId > 0 && dialogId != 0L && shouldRecordEdit(oldText, safeNewText, oldMediaFp, oldMediaFp)) {
                         long senderId = resolveSenderId(ctx.account, rawOwner, dialogId);
                         persistEditToVault(ctx.account, dialogId, msgId, senderId,
-                                oldText, newText, isChannelMessage(rawOwner));
+                                oldText, safeNewText, isChannelMessage(rawOwner),
+                                oldMediaSummary, oldMediaSummary, "");
                     }
                 } catch (Throwable t) {
                     Logger.e(t);
@@ -274,23 +321,30 @@ public class SaveEditsHistory {
                             int resolvedAcc = MessagesStorage.resolveAccountFromController(param.thisObject);
                             int account = resolvedAcc >= 0 ? resolvedAcc : UserConfig.getSelectedAccount();
                             boolean isChannel = isChannelMessage(rawOwner);
-                            String ownerTextBefore = getMsgText(rawOwner);
+                            String ownerTextBefore = safeString(getMsgText(rawOwner));
+                            String ownerMediaBefore = DeletedMessageStorage.describeMessageMedia(rawOwner);
+                            String ownerFpBefore = computeMediaFingerprint(rawOwner, ownerMediaBefore);
+                            PreviousMessageSnapshot preOwnerSnap = new PreviousMessageSnapshot(
+                                    ownerTextBefore, ownerMediaBefore, ownerFpBefore, rawOwner);
 
                             param.setObjectExtra("editAccount", account);
                             param.setObjectExtra("editDialogId", dialogId);
                             param.setObjectExtra("editMsgId", msgId);
                             param.setObjectExtra("editRawOwner", rawOwner);
                             param.setObjectExtra("editIsChannel", isChannel);
-                            param.setObjectExtra("editPreOwnerText", ownerTextBefore);
+                            param.setObjectExtra("editPreOwnerSnap", preOwnerSnap);
 
                             final MessagesStorage ms = MessagesStorage.getInstance(account);
                             if (ms != null) {
                                 postStorageTask(ms, () -> {
                                     try {
                                         SQLiteDatabase db = ms.getDatabase();
-                                        String preDb = db != null ? readPreviousMessageText(db, dialogId, msgId, isChannel) : null;
-                                        String best = !TextUtils.isEmpty(preDb) ? preDb : ownerTextBefore;
-                                        if (!TextUtils.isEmpty(best)) {
+                                        PreviousMessageSnapshot preDb = db != null
+                                                ? readPreviousMessageSnapshot(db, dialogId, msgId, isChannel) : null;
+                                        PreviousMessageSnapshot best = (preDb != null
+                                                && (!preDb.text.isEmpty() || !preDb.mediaFingerprint.isEmpty()))
+                                                ? preDb : preOwnerSnap;
+                                        if (!best.text.isEmpty() || !best.mediaFingerprint.isEmpty()) {
                                             if (pendingSelfEdits.size() > 64) {
                                                 pendingSelfEdits.clear();
                                             }
@@ -300,11 +354,11 @@ public class SaveEditsHistory {
                                         Logger.e(t);
                                     }
                                 });
-                            } else if (!TextUtils.isEmpty(ownerTextBefore)) {
+                            } else if (!preOwnerSnap.text.isEmpty() || !preOwnerSnap.mediaFingerprint.isEmpty()) {
                                 if (pendingSelfEdits.size() > 64) {
                                     pendingSelfEdits.clear();
                                 }
-                                pendingSelfEdits.put(account + ":" + dialogId + ":" + msgId, ownerTextBefore);
+                                pendingSelfEdits.put(account + ":" + dialogId + ":" + msgId, preOwnerSnap);
                             }
                         } catch (Throwable t) {
                             Logger.e(t);
@@ -328,20 +382,30 @@ public class SaveEditsHistory {
                             long dialogId = (Long) didObj;
                             int msgId = (Integer) midObj;
                             boolean isChannel = Boolean.TRUE.equals(param.getObjectExtra("editIsChannel"));
-                            String preOwnerText = param.getObjectExtra("editPreOwnerText") instanceof String
-                                    ? (String) param.getObjectExtra("editPreOwnerText") : null;
-                            String ownerTextAfter = getMsgText(rawOwner);
+                            Object preObj = param.getObjectExtra("editPreOwnerSnap");
+                            PreviousMessageSnapshot preOwnerSnap = preObj instanceof PreviousMessageSnapshot
+                                    ? (PreviousMessageSnapshot) preObj : null;
+                            String ownerTextAfter = safeString(getMsgText(rawOwner));
+                            String ownerMediaAfter = DeletedMessageStorage.describeMessageMedia(rawOwner);
+                            String ownerFpAfter = computeMediaFingerprint(rawOwner, ownerMediaAfter);
                             long senderId = resolveSenderId(account, rawOwner, dialogId);
                             String key = account + ":" + dialogId + ":" + msgId;
 
                             MessagesStorage ms = MessagesStorage.getInstance(account);
                             Runnable commitTask = () -> {
-                                String captured = pendingSelfEdits.get(key);
-                                String oldText = !TextUtils.isEmpty(captured) ? captured : preOwnerText;
-                                if (shouldRecordEdit(oldText, ownerTextAfter)) {
+                                PreviousMessageSnapshot captured = pendingSelfEdits.get(key);
+                                PreviousMessageSnapshot oldSnap = captured != null ? captured : preOwnerSnap;
+                                if (oldSnap != null && shouldRecordEdit(
+                                        oldSnap.text, ownerTextAfter, oldSnap.mediaFingerprint, ownerFpAfter)) {
                                     pendingSelfEdits.remove(key);
+                                    String oldMediaPath = "";
+                                    if (!oldSnap.mediaFingerprint.equals(ownerFpAfter) && oldSnap.rawMsg != null) {
+                                        oldMediaPath = VaultMediaStore.backupEditMediaForMessage(
+                                                account, dialogId, msgId, oldSnap.rawMsg);
+                                    }
                                     persistEditToVault(account, dialogId, msgId, senderId,
-                                            oldText, ownerTextAfter, isChannel);
+                                            oldSnap.text, ownerTextAfter, isChannel,
+                                            oldSnap.mediaSummary, ownerMediaAfter, oldMediaPath);
                                 }
                             };
                             if (ms != null) {
@@ -370,7 +434,8 @@ public class SaveEditsHistory {
                         boolean isChannel = peer != null && MappedReflect.getLong(peer, "TLRPC$InputPeer", "channel_id") != 0L;
                         if (msgId > 0 && dialogId != 0L && newText != null) {
                             long selfId = resolveClientUserId(ctx.account);
-                            capturePreviousMessageVersion(ctx.account, dialogId, msgId, selfId, newText, isChannel, true);
+                            capturePreviousMessageVersion(
+                                    ctx.account, dialogId, msgId, selfId, newText, null, null, isChannel, true);
                         }
                     }
                 } catch (Throwable t) {
@@ -437,23 +502,38 @@ public class SaveEditsHistory {
 
         for (int i = 0; i < records.size(); i++) {
             VaultModels.EditedRecord r = records.get(i);
-            if (r == null || r.oldText.isEmpty()) continue;
+            if (r == null) continue;
+            if (r.oldText.isEmpty() && r.oldMediaSummary.isEmpty() && r.newMediaSummary.isEmpty() && r.oldMediaPath.isEmpty()) {
+                continue;
+            }
             entries.add(new EditHistorySheet.VersionEntry(
-                    entries.size() + 1, r.oldText, formatHistoryDate(r.editedAtMs), false));
+                    entries.size() + 1, r.oldText, formatHistoryDate(r.editedAtMs), false,
+                    r.oldMediaSummary, r.oldMediaPath));
         }
 
         VaultModels.EditedRecord last = records.get(records.size() - 1);
         String resolvedCurrent = (liveCurrentText != null && !liveCurrentText.isEmpty())
                 ? liveCurrentText
                 : (last != null ? last.currentText : "");
+        String resolvedMedia = (last != null && !last.newMediaSummary.isEmpty())
+                ? last.newMediaSummary
+                : (last != null ? last.oldMediaSummary : "");
         long resolvedDate = (liveCurrentText != null && !liveCurrentText.isEmpty() && liveCurrentDateMillis > 0L)
                 ? liveCurrentDateMillis
                 : (last != null ? last.editedAtMs : 0L);
 
-        if (resolvedCurrent != null && !resolvedCurrent.isEmpty()
-                && (entries.isEmpty() || !resolvedCurrent.equals(entries.get(entries.size() - 1).text))) {
-            entries.add(new EditHistorySheet.VersionEntry(
-                    entries.size() + 1, resolvedCurrent, formatHistoryDate(resolvedDate), true));
+        boolean hasCurrentContent = (resolvedCurrent != null && !resolvedCurrent.isEmpty()) || !resolvedMedia.isEmpty();
+        if (hasCurrentContent) {
+            EditHistorySheet.VersionEntry tail = entries.isEmpty() ? null : entries.get(entries.size() - 1);
+            String safeResolved = resolvedCurrent != null ? resolvedCurrent : "";
+            boolean matchesTail = tail != null
+                    && safeResolved.equals(tail.text)
+                    && resolvedMedia.equals(tail.mediaSummary);
+            if (!matchesTail) {
+                entries.add(new EditHistorySheet.VersionEntry(
+                        entries.size() + 1, safeResolved, formatHistoryDate(resolvedDate), true,
+                        resolvedMedia, ""));
+            }
         }
         return entries;
     }
@@ -481,17 +561,59 @@ public class SaveEditsHistory {
             long senderId,
             String oldText,
             String currentText,
-            boolean isChannel) {
+            boolean isChannel,
+            String oldMediaSummary,
+            String newMediaSummary,
+            String oldMediaPath) {
         VaultDatabase db = VaultDatabase.getInstance();
         if (db == null) return;
         String senderName = DeletedMessageStorage.resolvePeerTitleForAccount(account, senderId);
         String dialogTitle = DeletedMessageStorage.resolvePeerTitleForAccount(account, dialogId);
         db.recordEditAsync(account, dialogId, msgId, senderId, senderName, dialogTitle,
-                oldText, currentText, isChannel);
+                oldText, currentText, isChannel, oldMediaSummary, newMediaSummary, oldMediaPath);
     }
 
     public static boolean shouldRecordEdit(String oldText, String newText) {
         return oldText != null && !oldText.isEmpty() && newText != null && !oldText.equals(newText);
+    }
+
+    /**
+     * Checks whether a message edit transition should be recorded, including caption clearing on
+     * media messages ({@code "caption" -> ""}) and media replacement without text changes.
+     */
+    public static boolean shouldRecordEdit(
+            String oldText, String newText, String oldMediaKey, String newMediaKey) {
+        String o = oldText != null ? oldText : "";
+        String c = newText != null ? newText : "";
+        String om = oldMediaKey != null ? oldMediaKey : "";
+        String nm = newMediaKey != null ? newMediaKey : "";
+        boolean hasMedia = !om.isEmpty() || !nm.isEmpty();
+        if (hasMedia) {
+            return !o.equals(c) || !om.equals(nm);
+        }
+        return !o.isEmpty() && !o.equals(c);
+    }
+
+    private static String computeMediaFingerprint(Object rawMsg, String mediaSummary) {
+        if (rawMsg == null) return "";
+        Object media = MappedReflect.getObject(rawMsg, "TLRPC$Message", "media");
+        if (media == null || ClassLoad.isTlInstance(media, ClassNames.TLRPC_MESSAGE_MEDIA_EMPTY, "TL_messageMediaEmpty")) {
+            return "";
+        }
+        String summary = (mediaSummary != null && !mediaSummary.isEmpty())
+                ? mediaSummary : DeletedMessageStorage.describeMessageMedia(rawMsg);
+        if (summary.isEmpty()) return "";
+        long id = 0L;
+        Object photo = MappedReflect.getObject(media, "TLRPC$MessageMedia", "photo");
+        if (photo != null) {
+            id = MappedReflect.getLong(photo, "TLRPC$Photo", "id", 0L);
+        } else {
+            Object doc = MappedReflect.getObject(media, "TLRPC$MessageMedia", "document");
+            if (doc != null) {
+                id = MappedReflect.getLong(doc, "TLRPC$Document", "id", 0L);
+            }
+        }
+        return summary + "#" + id;
     }
 
     private static void capturePreviousMessageVersion(
@@ -500,6 +622,8 @@ public class SaveEditsHistory {
             int msgId,
             long senderId,
             String newText,
+            String newMediaSummary,
+            String newMediaFp,
             boolean isChannel,
             boolean checkPendingFirst) {
         if (newText == null) return;
@@ -514,14 +638,25 @@ public class SaveEditsHistory {
 
         Runnable task = () -> {
             try {
-                String oldText = checkPendingFirst ? pendingSelfEdits.remove(account + ":" + dialogId + ":" + msgId) : null;
-                if (TextUtils.isEmpty(oldText)) {
+                PreviousMessageSnapshot oldSnap = checkPendingFirst
+                        ? pendingSelfEdits.remove(account + ":" + dialogId + ":" + msgId) : null;
+                if (oldSnap == null || (oldSnap.text.isEmpty() && oldSnap.mediaFingerprint.isEmpty())) {
                     SQLiteDatabase sqLiteDatabase = messagesStorage.getDatabase();
                     if (sqLiteDatabase == null) return;
-                    oldText = readPreviousMessageText(sqLiteDatabase, dialogId, msgId, isChannel);
+                    oldSnap = readPreviousMessageSnapshot(sqLiteDatabase, dialogId, msgId, isChannel);
                 }
-                if (shouldRecordEdit(oldText, newText)) {
-                    persistEditToVault(account, dialogId, msgId, senderId, oldText, newText, isChannel);
+                if (oldSnap == null) return;
+                String targetNewMedia = newMediaSummary != null ? newMediaSummary : oldSnap.mediaSummary;
+                String targetNewFp = newMediaFp != null ? newMediaFp : oldSnap.mediaFingerprint;
+                if (shouldRecordEdit(oldSnap.text, newText, oldSnap.mediaFingerprint, targetNewFp)) {
+                    String oldMediaPath = "";
+                    if (!oldSnap.mediaFingerprint.equals(targetNewFp) && oldSnap.rawMsg != null) {
+                        oldMediaPath = VaultMediaStore.backupEditMediaForMessage(
+                                account, dialogId, msgId, oldSnap.rawMsg);
+                    }
+                    persistEditToVault(account, dialogId, msgId, senderId,
+                            oldSnap.text, newText, isChannel,
+                            oldSnap.mediaSummary, targetNewMedia, oldMediaPath);
                 }
             } catch (Throwable t) {
                 Logger.e(t);
@@ -542,23 +677,24 @@ public class SaveEditsHistory {
         Logger.w("SaveEditsHistory: storageQueue unavailable, skipping SQLite task");
     }
 
-    private static String readPreviousMessageText(SQLiteDatabase sqLiteDatabase, long dialogId, int msgId, boolean isChannel) {
-        String text = queryMessageText(sqLiteDatabase,
+    private static PreviousMessageSnapshot readPreviousMessageSnapshot(
+            SQLiteDatabase sqLiteDatabase, long dialogId, int msgId, boolean isChannel) {
+        PreviousMessageSnapshot snap = queryMessageSnapshot(sqLiteDatabase,
                 String.format(Locale.US, "SELECT data FROM messages_v2 WHERE mid = %d AND uid = %d", msgId, dialogId));
-        if (text != null) return text;
+        if (snap != null) return snap;
 
-        text = queryMessageText(sqLiteDatabase,
+        snap = queryMessageSnapshot(sqLiteDatabase,
                 String.format(Locale.US, "SELECT data FROM messages_topics WHERE mid = %d AND uid = %d", msgId, dialogId));
-        if (text != null) return text;
+        if (snap != null) return snap;
 
         if (!isChannel) {
-            text = queryMessageText(sqLiteDatabase,
+            snap = queryMessageSnapshot(sqLiteDatabase,
                     String.format(Locale.US, "SELECT data FROM messages_v2 WHERE mid = %d AND is_channel = 0 LIMIT 1", msgId));
         }
-        return text;
+        return snap;
     }
 
-    private static String queryMessageText(SQLiteDatabase sqLiteDatabase, String sql) {
+    private static PreviousMessageSnapshot queryMessageSnapshot(SQLiteDatabase sqLiteDatabase, String sql) {
         SQLiteCursor cursor = null;
         try {
             cursor = sqLiteDatabase.queryFinalized(sql, new Object[]{});
@@ -568,7 +704,11 @@ public class SaveEditsHistory {
                     try {
                         TLRPC.Message oldMessage = TLRPC.Message.TLdeserialize(data, data.readInt32(false), false);
                         if (oldMessage != null && oldMessage.get_Message() != null) {
-                            return getMsgText(oldMessage.get_Message());
+                            Object raw = oldMessage.get_Message();
+                            String text = safeString(getMsgText(raw));
+                            String mediaSummary = DeletedMessageStorage.describeMessageMedia(raw);
+                            String fp = computeMediaFingerprint(raw, mediaSummary);
+                            return new PreviousMessageSnapshot(text, mediaSummary, fp, raw);
                         }
                     } finally {
                         try {
@@ -587,6 +727,10 @@ public class SaveEditsHistory {
             }
         }
         return null;
+    }
+
+    private static String safeString(String s) {
+        return s != null ? s : "";
     }
 
     private static boolean isChannelMessage(Object rawMsg) {

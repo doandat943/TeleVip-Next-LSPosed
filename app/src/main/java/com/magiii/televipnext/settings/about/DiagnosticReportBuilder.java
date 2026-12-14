@@ -826,10 +826,7 @@ public final class DiagnosticReportBuilder {
                     if (ConfigManager.showDeletedPrivate != null && ConfigManager.showDeletedPrivate.isEnable()) scopes.add("P");
                     if (ConfigManager.showDeletedGroups != null && ConfigManager.showDeletedGroups.isEnable()) scopes.add("G");
                     if (ConfigManager.showDeletedChannels != null && ConfigManager.showDeletedChannels.isEnable()) scopes.add("C");
-                    DeletedMessagesConfig.Snapshot snap = DeletedMessagesConfig.load();
-                    String suffix = String.join("+", scopes);
-                    if (snap.archiveEnabled) suffix += ",Vault";
-                    if (snap.saveMediaFiles) suffix += ",Media";
+                    String suffix = String.join("+", scopes) + ",Vault";
                     active.add(key + " (" + suffix + ")");
                 }
             } else if (Keys.HidePhone.equals(key)) {

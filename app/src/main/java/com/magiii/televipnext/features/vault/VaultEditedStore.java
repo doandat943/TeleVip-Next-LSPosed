@@ -9,7 +9,9 @@ import com.magiii.televipnext.features.vault.VaultModels.DialogSummary;
 import com.magiii.televipnext.features.vault.VaultModels.EditedMessageSummary;
 import com.magiii.televipnext.features.vault.VaultModels.EditedRecord;
 
+import java.io.File;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import com.magiii.televipnext.core.utils.ModuleStorage;
@@ -32,12 +34,34 @@ final class VaultEditedStore {
             final String oldText,
             final String currentText,
             final boolean isChannel) {
-        if (dialogId == 0L || msgId <= 0 || oldText == null || oldText.isEmpty()) return;
+        recordEditAsync(owner, account, dialogId, msgId, senderId, senderName, dialogTitle,
+                oldText, currentText, isChannel, "", "", "");
+    }
+
+    static void recordEditAsync(
+            final VaultDatabase owner,
+            final int account,
+            final long dialogId,
+            final int msgId,
+            final long senderId,
+            final String senderName,
+            final String dialogTitle,
+            final String oldText,
+            final String currentText,
+            final boolean isChannel,
+            final String oldMediaSummary,
+            final String newMediaSummary,
+            final String oldMediaPath) {
+        if (dialogId == 0L || msgId <= 0 || !hasMeaningfulTransition(
+                oldText, currentText, oldMediaSummary, newMediaSummary, oldMediaPath)) {
+            return;
+        }
         final long nowMs = System.currentTimeMillis();
         try {
             ModuleStorage.getStorage().post(() -> recordEditSync(
                     owner, account, dialogId, msgId, senderId, senderName, dialogTitle,
-                    oldText, currentText, nowMs, isChannel));
+                    oldText, currentText, nowMs, isChannel,
+                    oldMediaSummary, newMediaSummary, oldMediaPath));
         } catch (Throwable t) {
             Logger.e(t);
         }
@@ -55,8 +79,34 @@ final class VaultEditedStore {
             String currentText,
             long editedAtMs,
             boolean isChannel) {
-        if (dialogId == 0L || msgId <= 0 || oldText == null || oldText.isEmpty()) return;
+        recordEditSync(owner, account, dialogId, msgId, senderId, senderName, dialogTitle,
+                oldText, currentText, editedAtMs, isChannel, "", "", "");
+    }
+
+    static void recordEditSync(
+            VaultDatabase owner,
+            int account,
+            long dialogId,
+            int msgId,
+            long senderId,
+            String senderName,
+            String dialogTitle,
+            String oldText,
+            String currentText,
+            long editedAtMs,
+            boolean isChannel,
+            String oldMediaSummary,
+            String newMediaSummary,
+            String oldMediaPath) {
+        if (dialogId == 0L || msgId <= 0 || !hasMeaningfulTransition(
+                oldText, currentText, oldMediaSummary, newMediaSummary, oldMediaPath)) {
+            return;
+        }
+        String safeOld = oldText != null ? oldText : "";
         String safeCurr = currentText != null ? currentText : "";
+        String safeOldMedia = oldMediaSummary != null ? oldMediaSummary : "";
+        String safeNewMedia = newMediaSummary != null ? newMediaSummary : "";
+        String safeOldMediaPath = oldMediaPath != null ? oldMediaPath : "";
         String safeSender = senderName != null ? senderName : "";
         String safeDialog = dialogTitle != null ? dialogTitle : "";
         long ts = editedAtMs > 0L ? editedAtMs : System.currentTimeMillis();
@@ -75,7 +125,10 @@ final class VaultEditedStore {
                 int latestVersion = 0;
                 String latestOld = null;
                 String latestCurr = null;
-                c = db.rawQuery("SELECT version, old_text, current_text FROM " + VaultDatabase.TABLE_EDITED
+                String latestOldMedia = "";
+                String latestNewMedia = "";
+                c = db.rawQuery("SELECT version, old_text, current_text, old_media_summary, new_media_summary FROM "
+                                + VaultDatabase.TABLE_EDITED
                                 + " WHERE account = ? AND dialog_id = ? AND msg_id = ?"
                                 + " ORDER BY version DESC LIMIT 1",
                         new String[]{String.valueOf(account), String.valueOf(dialogId), String.valueOf(msgId)});
@@ -83,24 +136,30 @@ final class VaultEditedStore {
                     latestVersion = c.getInt(0);
                     latestOld = c.getString(1);
                     latestCurr = c.getString(2);
+                    latestOldMedia = safe(c.getString(3));
+                    latestNewMedia = safe(c.getString(4));
                 }
                 VaultDatabase.closeQuietly(c);
                 c = null;
 
-                if (latestVersion > 0 && oldText.equals(latestOld)) {
-                    boolean sameCurr = safeCurr.equals(latestCurr != null ? latestCurr : "");
-                    if (sameCurr || safeCurr.isEmpty()) {
-                        // Duplicate observation from another hook; only enrich missing metadata if any
+                if (latestVersion > 0 && safeOld.equals(latestOld != null ? latestOld : "")
+                        && safeOldMedia.equals(latestOldMedia)) {
+                    String safeLatestCurr = latestCurr != null ? latestCurr : "";
+                    boolean sameCurr = safeCurr.equals(safeLatestCurr)
+                            && safeNewMedia.equals(latestNewMedia);
+                    if (sameCurr || (safeCurr.isEmpty() && safeNewMedia.isEmpty() && !safeLatestCurr.isEmpty())) {
                         ContentValues patch = buildMetadataPatch(safeSender, safeDialog, senderId);
+                        if (!safeOldMediaPath.isEmpty()) patch.put("old_media_path", safeOldMediaPath);
                         if (patch.size() > 0) {
                             updateEditedVersion(db, account, dialogId, msgId, latestVersion, patch);
                         }
                         db.setTransactionSuccessful();
                         committed = true;
                         shouldCacheKey = true;
-                    } else if (latestCurr == null || latestCurr.isEmpty()) {
+                    } else if (safeLatestCurr.isEmpty() && !safeCurr.isEmpty() && latestNewMedia.equals(safeNewMedia)) {
                         ContentValues patch = buildMetadataPatch(safeSender, safeDialog, senderId);
                         patch.put("current_text", safeCurr);
+                        if (!safeOldMediaPath.isEmpty()) patch.put("old_media_path", safeOldMediaPath);
                         updateEditedVersion(db, account, dialogId, msgId, latestVersion, patch);
                         db.setTransactionSuccessful();
                         committed = true;
@@ -117,10 +176,13 @@ final class VaultEditedStore {
                     cv.put("sender_id", senderId);
                     cv.put("sender_name", safeSender);
                     cv.put("dialog_title", safeDialog);
-                    cv.put("old_text", oldText);
+                    cv.put("old_text", safeOld);
                     cv.put("current_text", safeCurr);
                     cv.put("edited_at", ts);
                     cv.put("is_channel", isChannel ? 1 : 0);
+                    cv.put("old_media_summary", safeOldMedia);
+                    cv.put("new_media_summary", safeNewMedia);
+                    cv.put("old_media_path", safeOldMediaPath);
                     db.insertWithOnConflict(VaultDatabase.TABLE_EDITED, null, cv, SQLiteDatabase.CONFLICT_IGNORE);
                     db.setTransactionSuccessful();
                     committed = true;
@@ -145,6 +207,20 @@ final class VaultEditedStore {
         }
     }
 
+    private static boolean hasMeaningfulTransition(
+            String oldText, String currentText,
+            String oldMediaSummary, String newMediaSummary, String oldMediaPath) {
+        String o = safe(oldText);
+        String c = safe(currentText);
+        String om = safe(oldMediaSummary);
+        String nm = safe(newMediaSummary);
+        String mp = safe(oldMediaPath);
+        if (!om.isEmpty() || !nm.isEmpty() || !mp.isEmpty()) {
+            return !o.equals(c) || !om.equals(nm) || !mp.isEmpty();
+        }
+        return !o.isEmpty() && !o.equals(c);
+    }
+
     static int saveImportedEditRecordsBatchSync(VaultDatabase owner, List<EditedRecord> records) {
         if (records == null || records.isEmpty()) return 0;
         synchronized (VaultDatabase.EDIT_WRITE_LOCK) {
@@ -158,7 +234,10 @@ final class VaultEditedStore {
                 db.beginTransaction();
                 inTx = true;
                 for (EditedRecord rec : records) {
-                    if (rec == null || rec.dialogId == 0L || rec.msgId <= 0 || rec.oldText.isEmpty()) continue;
+                    if (rec == null || rec.dialogId == 0L || rec.msgId <= 0 || !hasMeaningfulTransition(
+                            rec.oldText, rec.currentText, rec.oldMediaSummary, rec.newMediaSummary, rec.oldMediaPath)) {
+                        continue;
+                    }
                     upsertImportedEditRecord(db, rec);
                     keysToCache.add(VaultDatabase.cacheKey(rec.account, rec.dialogId, rec.msgId));
                     saved++;
@@ -187,26 +266,31 @@ final class VaultEditedStore {
         int maxVersion = 0;
         boolean targetVersionTaken = false;
         int targetVersion = Math.max(1, rec.version);
-        String safeCurr = rec.currentText != null ? rec.currentText : "";
+        String safeCurr = safe(rec.currentText);
         Cursor c = null;
         try {
-            c = db.rawQuery("SELECT version, old_text, current_text FROM " + VaultDatabase.TABLE_EDITED
+            c = db.rawQuery("SELECT version, old_text, current_text, old_media_summary, new_media_summary FROM "
+                            + VaultDatabase.TABLE_EDITED
                             + " WHERE account = ? AND dialog_id = ? AND msg_id = ? ORDER BY version ASC",
                     new String[]{String.valueOf(rec.account), String.valueOf(rec.dialogId), String.valueOf(rec.msgId)});
             while (c.moveToNext()) {
                 int v = c.getInt(0);
-                String existingOld = c.getString(1);
-                String existingCurr = c.getString(2);
+                String existingOld = safe(c.getString(1));
+                String existingCurr = safe(c.getString(2));
+                String existingOldMedia = safe(c.getString(3));
+                String existingNewMedia = safe(c.getString(4));
                 if (v > maxVersion) maxVersion = v;
                 if (v == targetVersion) targetVersionTaken = true;
-                if (rec.oldText.equals(existingOld)) {
-                    String safeExistingCurr = existingCurr != null ? existingCurr : "";
-                    boolean exactMatch = safeCurr.equals(safeExistingCurr)
-                            || safeCurr.isEmpty()
-                            || safeExistingCurr.isEmpty();
+                if (rec.oldText.equals(existingOld)
+                        && rec.oldMediaSummary.equals(existingOldMedia)
+                        && rec.newMediaSummary.equals(existingNewMedia)) {
+                    boolean exactMatch = safeCurr.equals(existingCurr)
+                            || (safeCurr.isEmpty() && !existingCurr.isEmpty())
+                            || existingCurr.isEmpty();
                     if (exactMatch) {
                         ContentValues patch = buildMetadataPatch(rec.senderName, rec.dialogTitle, rec.senderId);
-                        if (safeExistingCurr.isEmpty() && !safeCurr.isEmpty()) patch.put("current_text", safeCurr);
+                        if (existingCurr.isEmpty() && !safeCurr.isEmpty()) patch.put("current_text", safeCurr);
+                        if (!rec.oldMediaPath.isEmpty()) patch.put("old_media_path", rec.oldMediaPath);
                         if (patch.size() > 0) {
                             updateEditedVersion(db, rec.account, rec.dialogId, rec.msgId, v, patch);
                         }
@@ -231,6 +315,9 @@ final class VaultEditedStore {
         cv.put("current_text", safeCurr);
         cv.put("edited_at", rec.editedAtMs > 0L ? rec.editedAtMs : System.currentTimeMillis());
         cv.put("is_channel", rec.isChannel ? 1 : 0);
+        cv.put("old_media_summary", rec.oldMediaSummary);
+        cv.put("new_media_summary", rec.newMediaSummary);
+        cv.put("old_media_path", rec.oldMediaPath);
         db.insertWithOnConflict(VaultDatabase.TABLE_EDITED, null, cv, SQLiteDatabase.CONFLICT_IGNORE);
     }
 
@@ -274,7 +361,8 @@ final class VaultEditedStore {
         try {
             SQLiteDatabase db = owner.getReadableDatabase();
             c = db.rawQuery("SELECT account, dialog_id, msg_id, version, sender_id, sender_name, "
-                            + "dialog_title, old_text, current_text, edited_at, is_channel FROM "
+                            + "dialog_title, old_text, current_text, edited_at, is_channel, "
+                            + "old_media_summary, new_media_summary, old_media_path FROM "
                             + VaultDatabase.TABLE_EDITED + " WHERE account = ? AND dialog_id = ? AND msg_id = ? ORDER BY version ASC",
                     new String[]{String.valueOf(account), String.valueOf(dialogId), String.valueOf(msgId)});
             while (c.moveToNext()) {
@@ -299,7 +387,8 @@ final class VaultEditedStore {
             SQLiteDatabase db = owner.getReadableDatabase();
             StringBuilder sql = new StringBuilder(
                     "SELECT account, dialog_id, msg_id, version, sender_id, sender_name, "
-                            + "dialog_title, old_text, current_text, edited_at, is_channel FROM "
+                            + "dialog_title, old_text, current_text, edited_at, is_channel, "
+                            + "old_media_summary, new_media_summary, old_media_path FROM "
                             + VaultDatabase.TABLE_EDITED + " WHERE account = ?");
             List<String> args = new ArrayList<>();
             args.add(String.valueOf(account));
@@ -308,8 +397,11 @@ final class VaultEditedStore {
                 args.add(String.valueOf(filterDialogId));
             }
             VaultDatabase.appendExcludedDialogsClause(sql, args, excludedDialogIds);
-            sql.append(" ORDER BY edited_at DESC, version ASC LIMIT ?");
-            args.add(String.valueOf(Math.max(1, limit)));
+            sql.append(" ORDER BY edited_at DESC, version ASC");
+            if (limit > 0 && limit < Integer.MAX_VALUE) {
+                sql.append(" LIMIT ?");
+                args.add(String.valueOf(limit));
+            }
             c = db.rawQuery(sql.toString(), args.toArray(new String[0]));
             while (c.moveToNext()) {
                 out.add(readEditedRecord(c));
@@ -335,8 +427,10 @@ final class VaultEditedStore {
             List<String> args = new ArrayList<>();
 
             sql.append("SELECT g.dialog_id, g.msg_id, g.edit_count, g.latest_at, "
-                    + "e.sender_id, e.sender_name, e.dialog_title, e.old_text, e.current_text, e.is_channel "
-                    + "FROM (SELECT dialog_id, msg_id, COUNT(*) AS edit_count, MAX(version) AS max_ver, MAX(edited_at) AS latest_at "
+                    + "e.sender_id, e.sender_name, e.dialog_title, e.old_text, e.current_text, e.is_channel, "
+                    + "COALESCE(NULLIF(e.new_media_summary, ''), e.old_media_summary), g.has_media "
+                    + "FROM (SELECT dialog_id, msg_id, COUNT(*) AS edit_count, MAX(version) AS max_ver, MAX(edited_at) AS latest_at, "
+                    + "MAX(CASE WHEN old_media_path IS NOT NULL AND old_media_path != '' THEN 1 ELSE 0 END) AS has_media "
                     + "FROM ").append(VaultDatabase.TABLE_EDITED).append(" WHERE account = ?");
             args.add(String.valueOf(account));
             if (filterDialogId != 0L) {
@@ -347,8 +441,10 @@ final class VaultEditedStore {
             sql.append(" GROUP BY dialog_id, msg_id");
             String q = searchQuery != null ? searchQuery.trim() : "";
             if (!q.isEmpty()) {
-                sql.append(" HAVING MAX(CASE WHEN old_text LIKE ? OR current_text LIKE ? OR sender_name LIKE ? OR dialog_title LIKE ? THEN 1 ELSE 0 END) = 1");
+                sql.append(" HAVING MAX(CASE WHEN old_text LIKE ? OR current_text LIKE ? OR sender_name LIKE ? OR dialog_title LIKE ? OR old_media_summary LIKE ? OR new_media_summary LIKE ? THEN 1 ELSE 0 END) = 1");
                 String like = "%" + q + "%";
+                args.add(like);
+                args.add(like);
                 args.add(like);
                 args.add(like);
                 args.add(like);
@@ -375,7 +471,9 @@ final class VaultEditedStore {
                         c.getString(8),
                         c.getInt(2),
                         c.getLong(3),
-                        c.getInt(9) != 0));
+                        c.getInt(9) != 0,
+                        c.getString(10),
+                        c.getInt(11) != 0));
             }
         } catch (Throwable t) {
             Logger.e(t);
@@ -414,8 +512,12 @@ final class VaultEditedStore {
         VaultDatabase.EDITED_KEYS_CACHE.remove(VaultDatabase.cacheKey(account, dialogId, msgId));
         try {
             SQLiteDatabase db = owner.getWritableDatabase();
-            return db.delete(VaultDatabase.TABLE_EDITED, "account = ? AND dialog_id = ? AND msg_id = ?",
-                    new String[]{String.valueOf(account), String.valueOf(dialogId), String.valueOf(msgId)});
+            String where = "account = ? AND dialog_id = ? AND msg_id = ?";
+            String[] args = {String.valueOf(account), String.valueOf(dialogId), String.valueOf(msgId)};
+            List<String> paths = queryEditedMediaPaths(db, where, args);
+            int removed = db.delete(VaultDatabase.TABLE_EDITED, where, args);
+            VaultMediaStore.deleteFilesSafe(paths);
+            return removed;
         } catch (Throwable t) {
             Logger.e(t);
             return 0;
@@ -428,8 +530,12 @@ final class VaultEditedStore {
         VaultDatabase.EDITED_KEYS_CACHE.removeIf(k -> k.startsWith(prefix));
         try {
             SQLiteDatabase db = owner.getWritableDatabase();
-            return db.delete(VaultDatabase.TABLE_EDITED, "account = ? AND dialog_id = ?",
-                    new String[]{String.valueOf(account), String.valueOf(dialogId)});
+            String where = "account = ? AND dialog_id = ?";
+            String[] args = {String.valueOf(account), String.valueOf(dialogId)};
+            List<String> paths = queryEditedMediaPaths(db, where, args);
+            int removed = db.delete(VaultDatabase.TABLE_EDITED, where, args);
+            VaultMediaStore.deleteFilesSafe(paths);
+            return removed;
         } catch (Throwable t) {
             Logger.e(t);
             return 0;
@@ -463,11 +569,54 @@ final class VaultEditedStore {
                     VaultDatabase.closeQuietly(c);
                 }
             }
-            return db.delete(VaultDatabase.TABLE_EDITED, where, args);
+            List<String> paths = queryEditedMediaPaths(db, where, args);
+            int removed = db.delete(VaultDatabase.TABLE_EDITED, where, args);
+            VaultMediaStore.deleteFilesSafe(paths);
+            return removed;
         } catch (Throwable t) {
             Logger.e(t);
             return 0;
         }
+    }
+
+    static long computeVisibleEditedMediaBytes(SQLiteDatabase db, int account, Set<Long> excludedDialogIds) {
+        StringBuilder whereSb = new StringBuilder("account = ?");
+        List<String> argsList = new ArrayList<>();
+        argsList.add(String.valueOf(account));
+        VaultDatabase.appendExcludedDialogsClause(whereSb, argsList, excludedDialogIds);
+        List<String> paths = queryEditedMediaPaths(db, whereSb.toString(), argsList.toArray(new String[0]));
+        if (paths.isEmpty()) return 0L;
+        Set<String> seen = new HashSet<>();
+        long total = 0L;
+        for (String path : paths) {
+            if (path == null || path.isEmpty() || !seen.add(path)) continue;
+            try {
+                File f = new File(path);
+                if (f.isFile()) total += f.length();
+            } catch (Throwable ignored) {}
+        }
+        return total;
+    }
+
+    static List<String> queryEditedMediaPaths(SQLiteDatabase db, String where, String[] args) {
+        List<String> out = new ArrayList<>();
+        Cursor c = null;
+        try {
+            c = db.rawQuery("SELECT old_media_path FROM " + VaultDatabase.TABLE_EDITED + " WHERE " + where
+                    + " AND old_media_path IS NOT NULL AND old_media_path != ''", args);
+            while (c.moveToNext()) {
+                String p = c.getString(0);
+                if (p != null && !p.isEmpty()) out.add(p);
+            }
+        } catch (Throwable ignored) {
+        } finally {
+            VaultDatabase.closeQuietly(c);
+        }
+        return out;
+    }
+
+    private static String safe(String s) {
+        return s != null ? s : "";
     }
 
     private static EditedRecord readEditedRecord(Cursor c) {
@@ -482,6 +631,9 @@ final class VaultEditedStore {
                 c.getString(7),
                 c.getString(8),
                 c.getLong(9),
-                c.getInt(10) != 0);
+                c.getInt(10) != 0,
+                c.getString(11),
+                c.getString(12),
+                c.getString(13));
     }
 }

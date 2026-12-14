@@ -615,7 +615,6 @@ final class SettingsSheetRouter {
                     + Translator.get(Keys.DeletedExcludedChats) + " "
                     + Translator.get(Keys.DeletedIgnoreBots) + " "
                     + Translator.get(Keys.DeletedIgnoreOwn) + " "
-                    + Translator.get(Keys.DeletedSaveMedia) + " "
                     + Translator.get(Keys.DeletedHighlightBubble)
                     + " anti-delete deleted vault archive backup json restore media highlight bubble clear history";
         }

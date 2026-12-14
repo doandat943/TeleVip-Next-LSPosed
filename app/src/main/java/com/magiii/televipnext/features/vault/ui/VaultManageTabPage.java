@@ -1,14 +1,18 @@
 package com.magiii.televipnext.features.vault.ui;
 
 import android.app.Activity;
+import android.app.Dialog;
 import android.content.Context;
 import android.graphics.Typeface;
 import android.net.Uri;
+import android.text.InputType;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.WindowManager;
+import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -24,6 +28,8 @@ import com.magiii.televipnext.core.utils.DownloadsFileWriter;
 import com.magiii.televipnext.core.utils.MainThread;
 import com.magiii.televipnext.features.vault.VaultBackupCodec;
 import com.magiii.televipnext.features.vault.VaultDatabase;
+import com.magiii.televipnext.features.vault.VaultLockConfig;
+import com.magiii.televipnext.features.vault.VaultLockSession;
 import com.magiii.televipnext.features.vault.VaultMediaStore;
 import com.magiii.televipnext.features.vault.VaultModels;
 import com.magiii.televipnext.features.vault.VaultPaths;
@@ -31,6 +37,7 @@ import com.magiii.televipnext.telegram.virtuals.messenger.MessagesStorage;
 
 import java.io.InputStream;
 import java.text.SimpleDateFormat;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.Date;
 import java.util.List;
@@ -51,8 +58,6 @@ import com.magiii.televipnext.design.uikit.UiSheetComponents;
  */
 final class VaultManageTabPage {
 
-    private static final int MAX_EXPORT_RECORDS = 10000;
-
     private VaultManageTabPage() {}
 
     static void build(
@@ -61,7 +66,7 @@ final class VaultManageTabPage {
             final UiDesign.Palette p,
             final Typeface mediumTf,
             final boolean rtl,
-            final int account,
+            final int[] activeAccount,
             final AtomicBoolean dismissed,
             final LinearLayout parent,
             final Runnable[] reloadHolder,
@@ -69,8 +74,10 @@ final class VaultManageTabPage {
 
         final boolean[] includeDeleted = {true};
         final boolean[] includeEdited = {true};
+        final boolean[] includeSecret = {true};
         final boolean[] includeMedia = {true};
         final boolean[] includeAccountState = {true};
+        final boolean[] encryptBackup = {false};
         final AtomicBoolean ioBusy = new AtomicBoolean(false);
 
         // 1. Storage Overview Card
@@ -88,23 +95,16 @@ final class VaultManageTabPage {
 
         final TextView delStatVal = addStatRow(activity, statsWrap, p, mediumTf, rtl, Translator.get(Keys.VaultTabDeleted), "0");
         final TextView editStatVal = addStatRow(activity, statsWrap, p, mediumTf, rtl, Translator.get(Keys.VaultTabEdited), "0");
+        final TextView secretStatVal = addStatRow(activity, statsWrap, p, mediumTf, rtl, Translator.get(Keys.VaultTabSecret), "0");
         final TextView accStateStatVal = addStatRow(activity, statsWrap, p, mediumTf, rtl, Translator.get(Keys.VaultAccountState), "0");
         final TextView dbSizeVal = addStatRow(activity, statsWrap, p, mediumTf, rtl, Translator.get(Keys.VaultStorageDb), "0 KB");
         final TextView mediaSizeVal = addStatRow(activity, statsWrap, p, mediumTf, rtl, Translator.get(Keys.VaultStorageMedia), "0 KB");
         final TextView totalSizeVal = addStatRow(activity, statsWrap, p, mediumTf, rtl, Translator.get(Keys.VaultStorageTotal), "0 KB");
         totalSizeVal.setTextColor(p.tokens.accentText);
         storageCard.addView(statsWrap, UiSheetComponents.matchWrap());
-        UiSheetComponents.addToggleRow(
-                activity, p, mediumTf, rtl, storageCard,
-                Translator.get(Keys.VaultUnlimitedStorage),
-                Translator.get(Keys.VaultUnlimitedStorageDesc),
-                VaultMediaStore::isUnlimitedStorageEnabled,
-                VaultMediaStore::setUnlimitedStorageEnabled,
-                null,
-                true);
         parent.addView(storageCard, UiSheetComponents.matchWrap());
 
-        // 2. Backup & Restore Card (.zip + .json)
+        // 2. Backup & Restore Card (.zip / .zip.enc + .json)
         LinearLayout backupCard = UiSheetComponents.createCard(activity, p);
 
         TextView backupHeader = VaultSheet.createSectionCaption(
@@ -120,7 +120,7 @@ final class VaultManageTabPage {
         final Runnable syncMediaRow = () -> {
             UiDesign.PillSwitchView mediaSw = mediaSwitchHolder[0];
             if (mediaSw == null) return;
-            boolean enabled = includeDeleted[0];
+            boolean enabled = includeDeleted[0] || includeEdited[0] || includeSecret[0];
             mediaSw.setEnabled(enabled);
             mediaSw.setClickable(enabled);
             if (mediaSw.getParent() instanceof View) {
@@ -143,7 +143,14 @@ final class VaultManageTabPage {
                 Translator.get(Keys.VaultIncludeEdited), null,
                 () -> includeEdited[0],
                 v -> includeEdited[0] = v,
-                null,
+                syncMediaRow,
+                true);
+        UiSheetComponents.addToggleRow(
+                activity, p, mediumTf, rtl, backupCard,
+                Translator.get(Keys.VaultIncludeSecret), null,
+                () -> includeSecret[0],
+                v -> includeSecret[0] = v,
+                syncMediaRow,
                 true);
         mediaSwitchHolder[0] = UiSheetComponents.addToggleRow(
                 activity, p, mediumTf, rtl, backupCard,
@@ -151,7 +158,7 @@ final class VaultManageTabPage {
                 Translator.get(Keys.VaultIncludeMediaDesc),
                 () -> includeMedia[0],
                 v -> {
-                    if (includeDeleted[0]) includeMedia[0] = v;
+                    if (includeDeleted[0] || includeEdited[0] || includeSecret[0]) includeMedia[0] = v;
                 },
                 null,
                 true);
@@ -161,6 +168,14 @@ final class VaultManageTabPage {
                 Translator.get(Keys.VaultIncludeAccountStateDesc),
                 () -> includeAccountState[0],
                 v -> includeAccountState[0] = v,
+                null,
+                true);
+        UiSheetComponents.addToggleRow(
+                activity, p, mediumTf, rtl, backupCard,
+                Translator.get(Keys.VaultEncryptBackup),
+                Translator.get(Keys.VaultEncryptBackupDesc),
+                () -> encryptBackup[0],
+                v -> encryptBackup[0] = v,
                 null,
                 true);
         syncMediaRow.run();
@@ -187,7 +202,152 @@ final class VaultManageTabPage {
         backupCard.addView(btnRow, UiSheetComponents.matchWrap());
         parent.addView(backupCard, UiSheetComponents.topMarginLp(activity, 12));
 
-        // 3. Auto-Cleanup TTL Card
+        // 3. Security / Vault Lock Card
+        LinearLayout securityCard = UiSheetComponents.createCard(activity, p);
+        TextView secHeader = VaultSheet.createSectionCaption(
+                activity, p, mediumTf, rtl, Translator.get(Keys.VaultSectionSecurity));
+        secHeader.setPadding(
+                UiSheetComponents.dp(activity, 16),
+                UiSheetComponents.dp(activity, 14),
+                UiSheetComponents.dp(activity, 16),
+                UiSheetComponents.dp(activity, 6));
+        securityCard.addView(secHeader, UiSheetComponents.matchWrap());
+
+        final LinearLayout lockDetailsWrap = new LinearLayout(activity);
+        lockDetailsWrap.setOrientation(LinearLayout.VERTICAL);
+
+        final UiDesign.PillSwitchView[] lockSwHolder = new UiDesign.PillSwitchView[1];
+        final UiDesign.PillSwitchView[] bioSwHolder = new UiDesign.PillSwitchView[1];
+        final UiDesign.PillSwitchView[] secureSwHolder = new UiDesign.PillSwitchView[1];
+        final UiWrapFlowLayout autoLockGroup = new UiWrapFlowLayout(activity, 8f, 8f, rtl);
+
+        final Runnable[] renderSecurityControls = new Runnable[1];
+        renderSecurityControls[0] = () -> {
+            VaultLockConfig.State st = VaultLockConfig.load(activity);
+            boolean enabled = st.enabled && st.hasPinConfigured();
+            if (lockSwHolder[0] != null) lockSwHolder[0].setChecked(enabled, false);
+            if (bioSwHolder[0] != null) bioSwHolder[0].setChecked(st.biometricEnabled, false);
+            if (secureSwHolder[0] != null) secureSwHolder[0].setChecked(st.flagSecureEnabled, false);
+            lockDetailsWrap.setVisibility(enabled ? View.VISIBLE : View.GONE);
+
+            autoLockGroup.removeAllViews();
+            if (enabled) {
+                for (final int sec : VaultLockConfig.AUTO_LOCK_PRESETS) {
+                    String lbl = sec <= 0
+                            ? Translator.get(Keys.VaultLockAutoLockImmediate)
+                            : ((sec >= 60 && sec % 60 == 0) ? ((sec / 60) + "m") : (sec + "s"));
+                    TextView chip = VaultSheet.createSelectableChip(
+                            activity, p, mediumTf, lbl, st.autoLockSeconds == sec);
+                    chip.setOnClickListener(v -> {
+                        v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+                        VaultLockConfig.State updated = VaultLockConfig.load(activity).copy();
+                        updated.autoLockSeconds = sec;
+                        VaultLockConfig.save(activity, updated);
+                        renderSecurityControls[0].run();
+                    });
+                    autoLockGroup.addView(chip, UiSheetComponents.wrapWrap());
+                }
+            }
+        };
+
+        lockSwHolder[0] = UiSheetComponents.addToggleRow(
+                activity, p, mediumTf, rtl, securityCard,
+                Translator.get(Keys.VaultLockToggle),
+                Translator.get(Keys.VaultLockToggleDesc),
+                () -> VaultLockConfig.isEnabled(activity),
+                desired -> {
+                    if (desired) {
+                        if (lockSwHolder[0] != null) lockSwHolder[0].setChecked(false, false);
+                        VaultLockAuth.promptCreatePin(activity, Translator.get(Keys.VaultLockCreatePin), pin -> {
+                            String[] h = VaultLockConfig.hashPin(pin);
+                            VaultLockConfig.State updated = VaultLockConfig.load(activity).copy();
+                            updated.enabled = true;
+                            updated.pinHash = h[0];
+                            updated.pinSalt = h[1];
+                            updated.failedAttempts = 0;
+                            updated.lockoutUntilMs = 0L;
+                            VaultLockConfig.save(activity, updated);
+                            VaultLockSession.markUnlocked();
+                            applySheetFlagSecure(sheet, updated.flagSecureEnabled);
+                            renderSecurityControls[0].run();
+                            sheet.showToast(Translator.get(Keys.VaultLockPinUpdated));
+                        });
+                    } else {
+                        if (lockSwHolder[0] != null) lockSwHolder[0].setChecked(true, false);
+                        VaultLockAuth.promptVerifyCurrentPin(activity, () -> {
+                            VaultLockConfig.State updated = VaultLockConfig.load(activity).copy();
+                            updated.enabled = false;
+                            VaultLockConfig.save(activity, updated);
+                            VaultLockSession.lockNow();
+                            applySheetFlagSecure(sheet, false);
+                            renderSecurityControls[0].run();
+                        });
+                    }
+                },
+                null,
+                false);
+
+        bioSwHolder[0] = UiSheetComponents.addToggleRow(
+                activity, p, mediumTf, rtl, lockDetailsWrap,
+                Translator.get(Keys.VaultLockBiometric), null,
+                () -> VaultLockConfig.load(activity).biometricEnabled,
+                val -> {
+                    VaultLockConfig.State updated = VaultLockConfig.load(activity).copy();
+                    updated.biometricEnabled = val;
+                    VaultLockConfig.save(activity, updated);
+                },
+                null,
+                true);
+        secureSwHolder[0] = UiSheetComponents.addToggleRow(
+                activity, p, mediumTf, rtl, lockDetailsWrap,
+                Translator.get(Keys.VaultLockFlagSecure), null,
+                () -> VaultLockConfig.load(activity).flagSecureEnabled,
+                val -> {
+                    VaultLockConfig.State updated = VaultLockConfig.load(activity).copy();
+                    updated.flagSecureEnabled = val;
+                    VaultLockConfig.save(activity, updated);
+                    applySheetFlagSecure(sheet, updated.enabled && val);
+                },
+                null,
+                true);
+
+        lockDetailsWrap.addView(UiSheetComponents.createDivider(activity, p));
+        LinearLayout autoLockBox = new LinearLayout(activity);
+        autoLockBox.setOrientation(LinearLayout.VERTICAL);
+        autoLockBox.setPadding(
+                UiSheetComponents.dp(activity, 16),
+                UiSheetComponents.dp(activity, 12),
+                UiSheetComponents.dp(activity, 16),
+                UiSheetComponents.dp(activity, 12));
+        autoLockBox.addView(
+                VaultSheet.createSectionCaption(activity, p, mediumTf, rtl, Translator.get(Keys.VaultLockAutoLock)),
+                UiSheetComponents.matchWrap());
+        LinearLayout.LayoutParams agLp = UiSheetComponents.matchWrap();
+        agLp.topMargin = UiSheetComponents.dp(activity, 8);
+        autoLockBox.addView(autoLockGroup, agLp);
+        lockDetailsWrap.addView(autoLockBox, UiSheetComponents.matchWrap());
+
+        TextView changePinRow = UiSheetComponents.addActionRow(
+                activity, p, mediumTf, rtl, lockDetailsWrap,
+                Translator.get(Keys.VaultLockChangePin), p.tokens.accentText, true, () ->
+                        VaultLockAuth.promptVerifyCurrentPin(activity, () ->
+                                VaultLockAuth.promptCreatePin(activity, Translator.get(Keys.VaultLockCreatePin), pin -> {
+                                    String[] h = VaultLockConfig.hashPin(pin);
+                                    VaultLockConfig.State updated = VaultLockConfig.load(activity).copy();
+                                    updated.pinHash = h[0];
+                                    updated.pinSalt = h[1];
+                                    updated.failedAttempts = 0;
+                                    updated.lockoutUntilMs = 0L;
+                                    VaultLockConfig.save(activity, updated);
+                                    sheet.showToast(Translator.get(Keys.VaultLockPinUpdated));
+                                })));
+        changePinRow.setMinimumHeight(UiSheetComponents.dp(activity, 48));
+
+        securityCard.addView(lockDetailsWrap, UiSheetComponents.matchWrap());
+        renderSecurityControls[0].run();
+        parent.addView(securityCard, UiSheetComponents.topMarginLp(activity, 12));
+
+        // 4. Auto-Cleanup TTL Card
         LinearLayout ttlCard = UiSheetComponents.createCard(activity, p);
         ttlCard.setPadding(
                 UiSheetComponents.dp(activity, 16),
@@ -215,22 +375,18 @@ final class VaultManageTabPage {
                 chip.setOnClickListener(v -> {
                     if (curTtl == days) return;
                     v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+                    boolean shortensWindow = days > 0 && (curTtl <= 0 || days < curTtl);
                     Runnable commitTtl = () -> {
                         DeletedMessagesConfig.setTtlDays(days);
                         renderTtl[0].run();
                         if (days > 0) {
-                            ModuleStorage.getStorage().post(() -> {
-                                VaultDatabase db = VaultDatabase.getInstance();
-                                if (db != null) db.pruneExpired(days);
-                                MainThread.post(() -> {
-                                    if (!dismissed.get() && !activity.isFinishing()) {
-                                        onVaultMutated.run();
-                                    }
-                                });
+                            DeletedMessageStorage.pruneVaultAndTelegramForTtl(days, () -> {
+                                if (!dismissed.get() && !activity.isFinishing()) {
+                                    onVaultMutated.run();
+                                }
                             });
                         }
                     };
-                    boolean shortensWindow = days > 0 && (curTtl <= 0 || days < curTtl);
                     if (shortensWindow) {
                         new UiDialog.Builder(activity)
                                 .setTitle(Translator.get(Keys.DeletedAutoCleanup))
@@ -248,7 +404,7 @@ final class VaultManageTabPage {
         renderTtl[0].run();
         parent.addView(ttlCard, UiSheetComponents.topMarginLp(activity, 12));
 
-        // 4. Danger Zone Card
+        // 5. Danger Zone Card
         LinearLayout dangerCard = UiSheetComponents.createCard(activity, p);
         int dangerFg = p.tokens.dangerRed;
 
@@ -256,13 +412,14 @@ final class VaultManageTabPage {
                 activity, p, mediumTf, rtl, dangerCard,
                 Translator.get(Keys.ClearDeletedMessages), p.textPrimary, false, () -> {
                     if (ioBusy.get()) return;
+                    final int acc = activeAccount[0];
                     new UiDialog.Builder(activity)
                             .setTitle(Translator.get(Keys.ClearDeletedMessages))
                             .setMessage(Translator.get(Keys.ClearDeletedConfirm))
                             .setPositiveButton(Translator.get(Keys.ClearAction), () -> {
                                 if (ioBusy.get()) return;
                                 DeletedMessageStorage.clearAllDeletedMessages(
-                                        MessagesStorage.getInstance(account), count -> {
+                                        MessagesStorage.getInstance(acc), count -> {
                                             if (dismissed.get()) return;
                                             String msg = count > 0
                                                     ? String.format(Locale.getDefault(),
@@ -281,6 +438,7 @@ final class VaultManageTabPage {
                 activity, p, mediumTf, rtl, dangerCard,
                 Translator.get(Keys.VaultClearEdited), p.textPrimary, true, () -> {
                     if (ioBusy.get()) return;
+                    final int acc = activeAccount[0];
                     new UiDialog.Builder(activity)
                             .setTitle(Translator.get(Keys.VaultClearEdited))
                             .setMessage(Translator.get(Keys.VaultClearEditedConfirm))
@@ -288,8 +446,8 @@ final class VaultManageTabPage {
                                 if (ioBusy.get()) return;
                                 ModuleStorage.getStorage().post(() -> {
                                     VaultDatabase db = VaultDatabase.getInstance();
-                                    Set<Long> concealed = HiddenChatsSession.getConcealedDialogs(account);
-                                    int removed = db != null ? db.clearEditedForAccount(account, concealed) : 0;
+                                    Set<Long> concealed = HiddenChatsSession.getConcealedDialogs(acc);
+                                    int removed = db != null ? db.clearEditedForAccount(acc, concealed) : 0;
                                     MainThread.post(() -> {
                                         if (dismissed.get()) return;
                                         sheet.showToast(String.format(Locale.getDefault(),
@@ -303,19 +461,20 @@ final class VaultManageTabPage {
                 });
         clearEditedRow.setMinimumHeight(UiSheetComponents.dp(activity, 48));
 
-        TextView clearAllRow = UiSheetComponents.addActionRow(
+        TextView clearSecretRow = UiSheetComponents.addActionRow(
                 activity, p, mediumTf, rtl, dangerCard,
-                Translator.get(Keys.VaultClearAll), dangerFg, true, () -> {
+                Translator.get(Keys.VaultClearSecret), p.textPrimary, true, () -> {
                     if (ioBusy.get()) return;
+                    final int acc = activeAccount[0];
                     new UiDialog.Builder(activity)
-                            .setTitle(Translator.get(Keys.VaultClearAll))
-                            .setMessage(Translator.get(Keys.VaultClearAllConfirm))
+                            .setTitle(Translator.get(Keys.VaultClearSecret))
+                            .setMessage(Translator.get(Keys.VaultClearSecretConfirm))
                             .setPositiveButton(Translator.get(Keys.ClearAction), () -> {
                                 if (ioBusy.get()) return;
                                 ModuleStorage.getStorage().post(() -> {
                                     VaultDatabase db = VaultDatabase.getInstance();
-                                    Set<Long> concealed = HiddenChatsSession.getConcealedDialogs(account);
-                                    int removed = db != null ? db.clearAllForAccount(account, concealed) : 0;
+                                    Set<Long> concealed = HiddenChatsSession.getConcealedDialogs(acc);
+                                    int removed = db != null ? db.clearSecretMediaForAccount(acc, concealed) : 0;
                                     MainThread.post(() -> {
                                         if (dismissed.get()) return;
                                         sheet.showToast(String.format(Locale.getDefault(),
@@ -327,32 +486,70 @@ final class VaultManageTabPage {
                             .setNegativeButton(Translator.get(Keys.Cancel), null)
                             .show();
                 });
+        clearSecretRow.setMinimumHeight(UiSheetComponents.dp(activity, 48));
+
+        TextView clearAllRow = UiSheetComponents.addActionRow(
+                activity, p, mediumTf, rtl, dangerCard,
+                Translator.get(Keys.VaultClearAll), dangerFg, true, () -> {
+                    if (ioBusy.get()) return;
+                    final int acc = activeAccount[0];
+                    new UiDialog.Builder(activity)
+                            .setTitle(Translator.get(Keys.VaultClearAll))
+                            .setMessage(Translator.get(Keys.VaultClearAllConfirm))
+                            .setPositiveButton(Translator.get(Keys.ClearAction), () -> {
+                                if (ioBusy.get()) return;
+                                DeletedMessageStorage.clearAllDeletedMessages(
+                                        MessagesStorage.getInstance(acc), delRemoved ->
+                                                ModuleStorage.getStorage().post(() -> {
+                                                    VaultDatabase db = VaultDatabase.getInstance();
+                                                    Set<Long> concealed = HiddenChatsSession.getConcealedDialogs(acc);
+                                                    int editRemoved = db != null
+                                                            ? db.clearEditedForAccount(acc, concealed) : 0;
+                                                    int secRemoved = db != null
+                                                            ? db.clearSecretMediaForAccount(acc, concealed) : 0;
+                                                    int totalRemoved = delRemoved + editRemoved + secRemoved;
+                                                    MainThread.post(() -> {
+                                                        if (dismissed.get()) return;
+                                                        sheet.showToast(String.format(Locale.getDefault(),
+                                                                Translator.get(Keys.VaultClearedCount), totalRemoved));
+                                                        onVaultMutated.run();
+                                                    });
+                                                }));
+                            })
+                            .setNegativeButton(Translator.get(Keys.Cancel), null)
+                            .show();
+                });
         clearAllRow.setMinimumHeight(UiSheetComponents.dp(activity, 48));
         parent.addView(dangerCard, UiSheetComponents.topMarginLp(activity, 12));
 
         // Reload stats helper
-        final Runnable reload = () -> ModuleStorage.getStorage().post(() -> {
-            VaultDatabase db = VaultDatabase.getInstance();
-            final Set<Long> concealed = HiddenChatsSession.getConcealedDialogs(account);
-            final VaultModels.VaultStats st = db != null
-                    ? db.getStats(account, concealed)
-                    : new VaultModels.VaultStats(0, 0, 0, 0, 0, 0L, 0L);
-            final VaultModels.AccountState accState = VaultAccountStateBridge.captureForAccount(account);
-            MainThread.post(() -> {
-                if (dismissed.get() || activity.isFinishing()) return;
-                delStatVal.setText(String.valueOf(st.deletedCount));
-                String editSummary = st.editedVersionCount > 0
-                        ? (st.editedMessageCount + " ("
-                        + String.format(Locale.getDefault(), Translator.get(Keys.VaultEditCountBadge), st.editedVersionCount)
-                        + ")")
-                        : String.valueOf(st.editedMessageCount);
-                editStatVal.setText(editSummary);
-                accStateStatVal.setText(String.valueOf(accState.totalItemCount()));
-                dbSizeVal.setText(VaultSheet.formatSize(st.dbBytes));
-                mediaSizeVal.setText(VaultSheet.formatSize(st.mediaBytes));
-                totalSizeVal.setText(VaultSheet.formatSize(st.totalBytes()));
+        final Runnable reload = () -> {
+            final int acc = activeAccount[0];
+            ModuleStorage.getStorage().post(() -> {
+                VaultDatabase db = VaultDatabase.getInstance();
+                final Set<Long> concealed = HiddenChatsSession.getConcealedDialogs(acc);
+                final VaultModels.VaultStats st = db != null
+                        ? db.getStats(acc, concealed)
+                        : new VaultModels.VaultStats(0, 0, 0, 0, 0, 0L, 0L);
+                final VaultModels.AccountState accState = VaultAccountStateBridge.captureForAccount(acc);
+                MainThread.post(() -> {
+                    if (dismissed.get() || activity.isFinishing()) return;
+                    delStatVal.setText(String.valueOf(st.deletedCount));
+                    String editSummary = st.editedVersionCount > 0
+                            ? (st.editedMessageCount + " ("
+                            + String.format(Locale.getDefault(), Translator.get(Keys.VaultEditCountBadge), st.editedVersionCount)
+                            + ")")
+                            : String.valueOf(st.editedMessageCount);
+                    editStatVal.setText(editSummary);
+                    secretStatVal.setText(String.valueOf(st.secretMediaCount));
+                    accStateStatVal.setText(String.valueOf(accState.totalItemCount()));
+                    dbSizeVal.setText(VaultSheet.formatSize(st.dbBytes));
+                    mediaSizeVal.setText(VaultSheet.formatSize(st.mediaBytes));
+                    totalSizeVal.setText(VaultSheet.formatSize(st.totalBytes()));
+                    renderSecurityControls[0].run();
+                });
             });
-        });
+        };
         reloadHolder[0] = reload;
 
         final Runnable syncIoButtons = () -> {
@@ -363,89 +560,34 @@ final class VaultManageTabPage {
             importBtn.setAlpha(busy ? 0.55f : 1f);
         };
 
-        // Wire Export Vault (.zip)
+        // Wire Export Vault (.zip / .zip.enc)
         exportBtn.setOnClickListener(v -> {
             final boolean incDel = includeDeleted[0];
             final boolean incEdit = includeEdited[0];
-            final boolean incMedia = includeMedia[0] && incDel;
+            final boolean incSec = includeSecret[0];
+            final boolean incMedia = includeMedia[0] && (incDel || incEdit || incSec);
             final boolean incAccState = includeAccountState[0];
-            if (!incDel && !incEdit && !incAccState) {
+            if (!incDel && !incEdit && !incSec && !incAccState) {
                 sheet.showToast(Translator.get(Keys.VaultExportEmpty));
                 return;
             }
-            if (!ioBusy.compareAndSet(false, true)) return;
-            syncIoButtons.run();
-            ModuleStorage.getStorage().post(() -> {
-                try {
-                    VaultDatabase db = VaultDatabase.getInstance();
-                    Set<Long> concealed = HiddenChatsSession.getConcealedDialogs(account);
-                    int exportLimit = VaultMediaStore.isUnlimitedStorageEnabled()
-                            ? Integer.MAX_VALUE : MAX_EXPORT_RECORDS;
-                    List<VaultModels.DeletedEntry> deletedList = (db != null && incDel)
-                            ? db.listDeletedEntriesWithRawData(account, 0L, exportLimit, concealed)
-                            : Collections.emptyList();
-                    List<VaultModels.EditedRecord> editedList = (db != null && incEdit)
-                            ? db.listAllEditRecords(account, 0L, exportLimit, concealed)
-                            : Collections.emptyList();
-                    VaultModels.AccountState accState = incAccState
-                            ? VaultAccountStateBridge.captureForAccount(account)
-                            : VaultModels.AccountState.empty();
-
-                    if (deletedList.isEmpty() && editedList.isEmpty() && accState.isEmpty()) {
-                        MainThread.post(() -> {
-                            ioBusy.set(false);
-                            syncIoButtons.run();
-                            if (!dismissed.get()) {
-                                sheet.showToast(Translator.get(Keys.VaultExportEmpty));
-                            }
-                        });
-                        return;
-                    }
-
-                    VaultAccountStateBridge.OwnerInfo owner = VaultAccountStateBridge.resolveOwnerInfo(account);
-                    String fileName = "TeleVipNext_Vault_"
-                            + new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(new Date()) + ".zip";
-                    ExportWriteOutcome outcome = writeVaultZipToDownloads(
-                            activity, fileName, deletedList, editedList, incMedia,
-                            accState, owner.userId, owner.displayLabel);
-
-                    MainThread.post(() -> {
-                        ioBusy.set(false);
-                        syncIoButtons.run();
-                        if (dismissed.get()) return;
-                        if (outcome != null && outcome.savedTarget != null) {
-                            StringBuilder sb = new StringBuilder();
-                            sb.append(String.format(Locale.getDefault(),
-                                    Translator.get(Keys.VaultExportSuccess),
-                                    outcome.result.deletedCount,
-                                    outcome.result.editedCount,
-                                    outcome.savedTarget));
-                            if (outcome.result.accountStateCount > 0) {
-                                sb.append(" \u00B7 ").append(String.format(Locale.getDefault(),
-                                        Translator.get(Keys.VaultAccountStateCount),
-                                        outcome.result.accountStateCount));
-                            }
-                            sheet.showToast(sb.toString());
-                        } else {
-                            sheet.showToast(Translator.get(Keys.DeletedExportFailed));
-                        }
-                    });
-                } catch (Throwable t) {
-                    Logger.e(t);
-                    MainThread.post(() -> {
-                        ioBusy.set(false);
-                        syncIoButtons.run();
-                        if (!dismissed.get()) {
-                            sheet.showToast(Translator.get(Keys.DeletedExportFailed));
-                        }
-                    });
-                }
-            });
+            final int acc = activeAccount[0];
+            final boolean useEnc = encryptBackup[0];
+            if (useEnc) {
+                promptSetBackupPassword(activity, sheet, pwChars -> runVaultExport(
+                        activity, sheet, dismissed, ioBusy, syncIoButtons, acc,
+                        incDel, incEdit, incSec, incMedia, incAccState, pwChars));
+            } else {
+                runVaultExport(
+                        activity, sheet, dismissed, ioBusy, syncIoButtons, acc,
+                        incDel, incEdit, incSec, incMedia, incAccState, null);
+            }
         });
 
-        // Wire Import Vault (.zip or .json via shared UiFilePicker)
+        // Wire Import Vault (.zip / .zip.enc / .json via shared UiFilePicker)
         importBtn.setOnClickListener(v -> {
             if (ioBusy.get()) return;
+            final int acc = activeAccount[0];
             UiFilePicker.openDocument(
                     activity,
                     "*/*",
@@ -454,7 +596,7 @@ final class VaultManageTabPage {
                         if (!ioBusy.compareAndSet(false, true)) return;
                         syncIoButtons.run();
                         importVaultFromUri(
-                                activity, sheet, uri, account, dismissed, () -> {
+                                activity, sheet, uri, acc, dismissed, () -> {
                                     ioBusy.set(false);
                                     syncIoButtons.run();
                                 }, onVaultMutated);
@@ -462,6 +604,191 @@ final class VaultManageTabPage {
         });
 
         reload.run();
+    }
+
+    private static void applySheetFlagSecure(UiBottomSheet sheet, boolean secure) {
+        if (sheet == null || sheet.dialog == null || sheet.dialog.getWindow() == null) return;
+        if (secure) {
+            sheet.dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        } else {
+            sheet.dialog.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        }
+    }
+
+    private interface PasswordCallback {
+        void onPasswordEntered(char[] password);
+    }
+
+    private static void promptSetBackupPassword(
+            final Activity activity,
+            final UiBottomSheet sheet,
+            final PasswordCallback callback) {
+        LinearLayout box = new LinearLayout(activity);
+        box.setOrientation(LinearLayout.VERTICAL);
+
+        final EditText pwEt = UiDialog.createEditText(
+                activity, Translator.get(Keys.VaultPasswordHint),
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        box.addView(pwEt, UiSheetComponents.matchWrap());
+
+        final EditText confirmEt = UiDialog.createEditText(
+                activity, Translator.get(Keys.VaultPasswordConfirmHint),
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        box.addView(confirmEt, UiSheetComponents.topMarginLp(activity, 10));
+
+        Dialog dlg = new UiDialog.Builder(activity)
+                .setTitle(Translator.get(Keys.VaultSetBackupPasswordTitle))
+                .setView(box)
+                .setPositiveButton(Translator.get(Keys.VaultExportBtn), () -> {
+                    String p1 = pwEt.getText() != null ? pwEt.getText().toString() : "";
+                    String p2 = confirmEt.getText() != null ? confirmEt.getText().toString() : "";
+                    if (p1.length() < 4) {
+                        sheet.showToast(Translator.get(Keys.VaultPasswordTooShort));
+                        promptSetBackupPassword(activity, sheet, callback);
+                        return;
+                    }
+                    if (!p1.equals(p2)) {
+                        sheet.showToast(Translator.get(Keys.VaultPasswordMismatch));
+                        promptSetBackupPassword(activity, sheet, callback);
+                        return;
+                    }
+                    callback.onPasswordEntered(p1.toCharArray());
+                })
+                .setNegativeButton(Translator.get(Keys.Cancel), null)
+                .show();
+        if (dlg != null && dlg.getWindow() != null) {
+            dlg.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        }
+    }
+
+    private static void promptEnterBackupPassword(
+            final Activity activity,
+            final PasswordCallback callback,
+            final Runnable onCancel) {
+        final EditText pwEt = UiDialog.createEditText(
+                activity, Translator.get(Keys.VaultPasswordHint),
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        final AtomicBoolean confirmed = new AtomicBoolean(false);
+        Dialog dlg = new UiDialog.Builder(activity)
+                .setTitle(Translator.get(Keys.VaultEnterBackupPasswordTitle))
+                .setView(pwEt)
+                .setPositiveButton(Translator.get(Keys.VaultDecryptBtn), () -> {
+                    confirmed.set(true);
+                    String raw = pwEt.getText() != null ? pwEt.getText().toString() : "";
+                    callback.onPasswordEntered(raw.toCharArray());
+                })
+                .setNegativeButton(Translator.get(Keys.Cancel), null)
+                .show();
+        if (dlg != null) {
+            if (dlg.getWindow() != null) {
+                dlg.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+            }
+            dlg.setOnDismissListener(d -> MainThread.post(() -> {
+                if (!confirmed.get() && onCancel != null) {
+                    onCancel.run();
+                }
+            }));
+        } else if (onCancel != null) {
+            onCancel.run();
+        }
+    }
+
+    private static void runVaultExport(
+            final Activity activity,
+            final UiBottomSheet sheet,
+            final AtomicBoolean dismissed,
+            final AtomicBoolean ioBusy,
+            final Runnable syncIoButtons,
+            final int acc,
+            final boolean incDel,
+            final boolean incEdit,
+            final boolean incSec,
+            final boolean incMedia,
+            final boolean incAccState,
+            final char[] password) {
+        if (!ioBusy.compareAndSet(false, true)) {
+            if (password != null) Arrays.fill(password, '\0');
+            return;
+        }
+        syncIoButtons.run();
+        ModuleStorage.getStorage().post(() -> {
+            try {
+                VaultDatabase db = VaultDatabase.getInstance();
+                Set<Long> concealed = HiddenChatsSession.getConcealedDialogs(acc);
+                List<VaultModels.DeletedEntry> deletedList = (db != null && incDel)
+                        ? db.listDeletedEntriesWithRawData(acc, 0L, Integer.MAX_VALUE, concealed)
+                        : Collections.emptyList();
+                List<VaultModels.EditedRecord> editedList = (db != null && incEdit)
+                        ? db.listAllEditRecords(acc, 0L, Integer.MAX_VALUE, concealed)
+                        : Collections.emptyList();
+                List<VaultModels.SecretMediaEntry> secretList = (db != null && incSec)
+                        ? db.listAllSecretMedia(acc, 0L, Integer.MAX_VALUE, concealed)
+                        : Collections.emptyList();
+                VaultModels.AccountState accState = incAccState
+                        ? VaultAccountStateBridge.captureForAccount(acc)
+                        : VaultModels.AccountState.empty();
+
+                if (deletedList.isEmpty() && editedList.isEmpty()
+                        && secretList.isEmpty() && accState.isEmpty()) {
+                    MainThread.post(() -> {
+                        ioBusy.set(false);
+                        syncIoButtons.run();
+                        if (!dismissed.get()) {
+                            sheet.showToast(Translator.get(Keys.VaultExportEmpty));
+                        }
+                    });
+                    return;
+                }
+
+                VaultAccountStateBridge.OwnerInfo owner = VaultAccountStateBridge.resolveOwnerInfo(acc);
+                boolean encrypted = password != null && password.length > 0;
+                String fileName = "TeleVipNext_Vault_"
+                        + new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(new Date())
+                        + (encrypted ? ".zip.enc" : ".zip");
+                ExportWriteOutcome outcome = writeVaultZipToDownloads(
+                        activity, fileName, deletedList, editedList, secretList, incMedia,
+                        accState, owner.userId, owner.displayLabel, password);
+
+                MainThread.post(() -> {
+                    ioBusy.set(false);
+                    syncIoButtons.run();
+                    if (dismissed.get()) return;
+                    if (outcome != null && outcome.savedTarget != null) {
+                        StringBuilder sb = new StringBuilder();
+                        sb.append(String.format(Locale.getDefault(),
+                                Translator.get(Keys.VaultExportSuccess),
+                                outcome.result.deletedCount,
+                                outcome.result.editedCount,
+                                outcome.savedTarget));
+                        if (outcome.result.secretMediaCount > 0) {
+                            sb.append(" \u00B7 ").append(outcome.result.secretMediaCount)
+                                    .append(' ').append(Translator.get(Keys.VaultTabSecret));
+                        }
+                        if (outcome.result.accountStateCount > 0) {
+                            sb.append(" \u00B7 ").append(String.format(Locale.getDefault(),
+                                    Translator.get(Keys.VaultAccountStateCount),
+                                    outcome.result.accountStateCount));
+                        }
+                        sheet.showToast(sb.toString());
+                    } else {
+                        sheet.showToast(Translator.get(Keys.DeletedExportFailed));
+                    }
+                });
+            } catch (Throwable t) {
+                Logger.e(t);
+                MainThread.post(() -> {
+                    ioBusy.set(false);
+                    syncIoButtons.run();
+                    if (!dismissed.get()) {
+                        sheet.showToast(Translator.get(Keys.DeletedExportFailed));
+                    }
+                });
+            } finally {
+                if (password != null) {
+                    Arrays.fill(password, '\0');
+                }
+            }
+        });
     }
 
     private static TextView addStatRow(
@@ -515,15 +842,19 @@ final class VaultManageTabPage {
             String fileName,
             List<VaultModels.DeletedEntry> deletedList,
             List<VaultModels.EditedRecord> editedList,
+            List<VaultModels.SecretMediaEntry> secretList,
             boolean includeMedia,
             VaultModels.AccountState accountState,
             long ownerUserId,
-            String ownerLabel) {
+            String ownerLabel,
+            char[] password) {
+        boolean encrypted = password != null && password.length > 0;
+        String mime = encrypted ? "application/octet-stream" : "application/zip";
         DownloadsFileWriter.WriteResult<VaultBackupCodec.ExportResult> wr = DownloadsFileWriter.writeStream(
-                ctx, fileName, "application/zip",
-                os -> VaultBackupCodec.exportToZip(
-                        os, deletedList, editedList, includeMedia,
-                        accountState, ownerUserId, ownerLabel));
+                ctx, fileName, mime,
+                os -> VaultBackupCodec.exportToEncryptedZip(
+                        os, deletedList, editedList, secretList, includeMedia,
+                        accountState, ownerUserId, ownerLabel, password));
         if (wr == null || wr.payload == null) return null;
         return new ExportWriteOutcome(wr.displayPath, wr.payload);
     }
@@ -546,64 +877,46 @@ final class VaultManageTabPage {
                 VaultBackupCodec.BackupSummary summary = null;
                 try (InputStream is = activity.getContentResolver().openInputStream(uri)) {
                     if (is != null) {
-                        summary = VaultBackupCodec.inspectFromStream(is);
+                        summary = VaultBackupCodec.inspectFromStream(is, null, activity.getCacheDir());
                     }
                 } catch (Throwable t) {
                     Logger.e(t);
                 }
 
-                if (summary == null || !summary.validFormat || summary.totalEntries() == 0) {
-                    String errMsg = (summary != null && summary.isSettingsBackup)
-                            ? Translator.get(Keys.VaultImportWrongSettingsFile)
-                            : Translator.get(Keys.DeletedImportFailed);
-                    handedOff = true;
-                    postFeedback(sheet, dismissed, errMsg, onDone, null);
-                    return;
-                }
-
-                VaultAccountStateBridge.OwnerInfo currentOwner = VaultAccountStateBridge.resolveOwnerInfo(account);
-                if (summary.ownerUserId > 0L
-                        && currentOwner.userId > 0L
-                        && summary.ownerUserId != currentOwner.userId) {
-                    final String backupOwnerStr = !summary.ownerLabel.isEmpty()
-                            ? (summary.ownerLabel + " (ID " + summary.ownerUserId + ")")
-                            : ("ID " + summary.ownerUserId);
-                    final String currentOwnerStr = currentOwner.formattedSummary();
+                if (summary != null && summary.encrypted) {
                     handedOff = true;
                     MainThread.post(() -> {
                         if (dismissed.get() || activity.isFinishing()) {
                             if (onDone != null) onDone.run();
                             return;
                         }
-                        final AtomicBoolean confirmed = new AtomicBoolean(false);
-                        android.app.Dialog dlg = new UiDialog.Builder(activity)
-                                .setTitle(Translator.get(Keys.VaultAccountMismatchTitle))
-                                .setMessage(String.format(Locale.getDefault(),
-                                        Translator.get(Keys.VaultAccountMismatchMsg),
-                                        backupOwnerStr, currentOwnerStr))
-                                .setPositiveButton(Translator.get(Keys.VaultImportAnyway), () -> {
-                                    confirmed.set(true);
-                                    ModuleStorage.getStorage().post(() -> executeVaultImport(
-                                            activity, sheet, uri, account, dismissed,
-                                            onDone, onImported));
-                                })
-                                .setNegativeButton(Translator.get(Keys.Cancel), null)
-                                .show();
-                        if (dlg != null) {
-                            dlg.setOnDismissListener(d -> MainThread.post(() -> {
-                                if (!confirmed.get() && onDone != null) onDone.run();
-                            }));
-                        } else if (onDone != null) {
-                            onDone.run();
-                        }
+                        promptEnterBackupPassword(activity, enteredPw -> ModuleStorage.getStorage().post(() -> {
+                            VaultBackupCodec.BackupSummary decSummary = null;
+                            try (InputStream is = activity.getContentResolver().openInputStream(uri)) {
+                                if (is != null) {
+                                    decSummary = VaultBackupCodec.inspectFromStream(is, enteredPw, activity.getCacheDir());
+                                }
+                            } catch (Throwable t) {
+                                Logger.e(t);
+                            }
+                            if (decSummary == null || decSummary.wrongPassword) {
+                                Arrays.fill(enteredPw, '\0');
+                                postFeedback(sheet, dismissed,
+                                        Translator.get(Keys.VaultWrongBackupPassword), onDone, null);
+                                return;
+                            }
+                            continueImportWithSummary(
+                                    activity, sheet, uri, account, decSummary, enteredPw,
+                                    dismissed, onDone, onImported);
+                        }), onDone);
                     });
                     return;
                 }
 
                 handedOff = true;
-                executeVaultImport(
-                        activity, sheet, uri, account, dismissed,
-                        onDone, onImported);
+                continueImportWithSummary(
+                        activity, sheet, uri, account, summary, null,
+                        dismissed, onDone, onImported);
             } catch (Throwable t) {
                 Logger.e(t);
                 if (!handedOff) {
@@ -614,29 +927,98 @@ final class VaultManageTabPage {
         });
     }
 
+    private static void continueImportWithSummary(
+            final Activity activity,
+            final UiBottomSheet sheet,
+            final Uri uri,
+            final int account,
+            final VaultBackupCodec.BackupSummary summary,
+            final char[] password,
+            final AtomicBoolean dismissed,
+            final Runnable onDone,
+            final Runnable onImported) {
+        if (summary == null || !summary.validFormat || summary.totalEntries() == 0) {
+            if (password != null) Arrays.fill(password, '\0');
+            String errMsg = (summary != null && summary.isSettingsBackup)
+                    ? Translator.get(Keys.VaultImportWrongSettingsFile)
+                    : Translator.get(Keys.DeletedImportFailed);
+            postFeedback(sheet, dismissed, errMsg, onDone, null);
+            return;
+        }
+
+        VaultAccountStateBridge.OwnerInfo currentOwner = VaultAccountStateBridge.resolveOwnerInfo(account);
+        if (summary.ownerUserId > 0L
+                && currentOwner.userId > 0L
+                && summary.ownerUserId != currentOwner.userId) {
+            final String backupOwnerStr = !summary.ownerLabel.isEmpty()
+                    ? (summary.ownerLabel + " (ID " + summary.ownerUserId + ")")
+                    : ("ID " + summary.ownerUserId);
+            final String currentOwnerStr = currentOwner.formattedSummary();
+            MainThread.post(() -> {
+                if (dismissed.get() || activity.isFinishing()) {
+                    if (password != null) Arrays.fill(password, '\0');
+                    if (onDone != null) onDone.run();
+                    return;
+                }
+                final AtomicBoolean confirmed = new AtomicBoolean(false);
+                android.app.Dialog dlg = new UiDialog.Builder(activity)
+                        .setTitle(Translator.get(Keys.VaultAccountMismatchTitle))
+                        .setMessage(String.format(Locale.getDefault(),
+                                Translator.get(Keys.VaultAccountMismatchMsg),
+                                backupOwnerStr, currentOwnerStr))
+                        .setPositiveButton(Translator.get(Keys.VaultImportAnyway), () -> {
+                            confirmed.set(true);
+                            ModuleStorage.getStorage().post(() -> executeVaultImport(
+                                    activity, sheet, uri, account, password, dismissed,
+                                    onDone, onImported));
+                        })
+                        .setNegativeButton(Translator.get(Keys.Cancel), null)
+                        .show();
+                if (dlg != null) {
+                    dlg.setOnDismissListener(d -> MainThread.post(() -> {
+                        if (!confirmed.get()) {
+                            if (password != null) Arrays.fill(password, '\0');
+                            if (onDone != null) onDone.run();
+                        }
+                    }));
+                } else {
+                    if (password != null) Arrays.fill(password, '\0');
+                    if (onDone != null) onDone.run();
+                }
+            });
+            return;
+        }
+
+        executeVaultImport(
+                activity, sheet, uri, account, password, dismissed,
+                onDone, onImported);
+    }
+
     private static void executeVaultImport(
             final Activity activity,
             final UiBottomSheet sheet,
             final Uri uri,
             final int account,
+            final char[] password,
             final AtomicBoolean dismissed,
             final Runnable onDone,
             final Runnable onImported) {
         boolean notified = false;
         try {
             final VaultDatabase db = VaultDatabase.getInstance();
-            final int[] counts = new int[2]; // delSaved, editSaved
+            final int[] counts = new int[3]; // delSaved, editSaved, secretSaved
             VaultBackupCodec.ImportBundle bundle = null;
             try (InputStream is = activity.getContentResolver().openInputStream(uri)) {
                 if (is != null) {
                     bundle = VaultBackupCodec.importFromStreamWithCommit(
-                            is, account, VaultPaths.getMediaDir(), stagedBundle -> {
+                            is, account, VaultPaths.getMediaDir(), password, stagedBundle -> {
                                 if (stagedBundle == null || !stagedBundle.validFormat || stagedBundle.totalEntries() == 0) {
                                     return false;
                                 }
                                 if (db != null) {
                                     counts[0] = db.saveDeletedEntriesBatchSync(stagedBundle.deletedEntries);
                                     counts[1] = db.saveImportedEditRecordsBatchSync(stagedBundle.editedRecords);
+                                    counts[2] = db.saveSecretMediaBatchSync(stagedBundle.secretMediaEntries);
                                 }
                                 return true;
                             });
@@ -647,13 +1029,16 @@ final class VaultManageTabPage {
 
             if (bundle == null || !bundle.validFormat || bundle.totalEntries() == 0) {
                 notified = true;
-                postFeedback(sheet, dismissed,
-                        Translator.get(Keys.DeletedImportFailed), onDone, null);
+                String err = (bundle != null && bundle.wrongPassword)
+                        ? Translator.get(Keys.VaultWrongBackupPassword)
+                        : Translator.get(Keys.DeletedImportFailed);
+                postFeedback(sheet, dismissed, err, onDone, null);
                 return;
             }
 
             int delSaved = counts[0];
             int editSaved = counts[1];
+            int secretSaved = counts[2];
 
             VaultAccountStateBridge.ApplyOutcome accOutcome =
                     VaultAccountStateBridge.applyForAccount(account, bundle.accountState);
@@ -662,6 +1047,10 @@ final class VaultManageTabPage {
             msgSb.append(String.format(Locale.getDefault(),
                     Translator.get(Keys.VaultImportSuccess),
                     delSaved, editSaved, bundle.mediaRestoredCount));
+            if (secretSaved > 0) {
+                msgSb.append(" \u00B7 ").append(secretSaved)
+                        .append(' ').append(Translator.get(Keys.VaultTabSecret));
+            }
             if (accOutcome.itemsApplied > 0) {
                 msgSb.append(" \u00B7 ").append(String.format(Locale.getDefault(),
                         Translator.get(Keys.VaultAccountStateCount), accOutcome.itemsApplied));
@@ -691,6 +1080,10 @@ final class VaultManageTabPage {
             if (!notified) {
                 postFeedback(sheet, dismissed,
                         Translator.get(Keys.DeletedImportFailed), onDone, null);
+            }
+        } finally {
+            if (password != null) {
+                Arrays.fill(password, '\0');
             }
         }
     }

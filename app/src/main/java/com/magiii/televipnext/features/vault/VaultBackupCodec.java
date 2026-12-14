@@ -3,6 +3,7 @@ package com.magiii.televipnext.features.vault;
 import com.magiii.televipnext.features.vault.VaultModels.AccountState;
 import com.magiii.televipnext.features.vault.VaultModels.DeletedEntry;
 import com.magiii.televipnext.features.vault.VaultModels.EditedRecord;
+import com.magiii.televipnext.features.vault.VaultModels.SecretMediaEntry;
 
 import java.io.BufferedInputStream;
 import java.io.BufferedWriter;
@@ -44,31 +45,14 @@ public final class VaultBackupCodec {
     public static final String ZIP_MANIFEST_ENTRY = "vault.json";
     public static final String ZIP_MEDIA_PREFIX = "media/";
 
-    public static final int MAX_JSON_BYTES = 16 * 1024 * 1024;
-    public static final int MAX_UNLIMITED_JSON_BYTES = 128 * 1024 * 1024;
+    public static final int MAX_JSON_BYTES = 128 * 1024 * 1024;
     public static final int MAX_EXPORT_RAW_BYTES = 64 * 1024;
-    public static final int MAX_ZIP_ENTRIES = 5000;
     private static final int COPY_BUF_BYTES = 16 * 1024;
-
-    private static int effectiveMaxZipEntries(boolean unlimitedStorage) {
-        return unlimitedStorage ? Integer.MAX_VALUE : MAX_ZIP_ENTRIES;
-    }
-
-    private static int effectiveMaxJsonBytes(boolean unlimitedStorage) {
-        return unlimitedStorage ? MAX_UNLIMITED_JSON_BYTES : MAX_JSON_BYTES;
-    }
-
-    private static long effectiveMaxFileBytes(boolean unlimitedStorage) {
-        return unlimitedStorage ? VaultMediaStore.UNLIMITED_BYTES : VaultMediaStore.MAX_FILE_BYTES;
-    }
-
-    private static long effectiveMaxTotalMediaBytes(boolean unlimitedStorage) {
-        return unlimitedStorage ? VaultMediaStore.UNLIMITED_BYTES : VaultMediaStore.MAX_TOTAL_MEDIA_BYTES;
-    }
 
     public static final class ExportResult {
         public final int deletedCount;
         public final int editedCount;
+        public final int secretMediaCount;
         public final int mediaFilesPacked;
         public final int accountStateCount;
 
@@ -77,8 +61,18 @@ public final class VaultBackupCodec {
                 int editedCount,
                 int mediaFilesPacked,
                 int accountStateCount) {
+            this(deletedCount, editedCount, 0, mediaFilesPacked, accountStateCount);
+        }
+
+        public ExportResult(
+                int deletedCount,
+                int editedCount,
+                int secretMediaCount,
+                int mediaFilesPacked,
+                int accountStateCount) {
             this.deletedCount = deletedCount;
             this.editedCount = editedCount;
+            this.secretMediaCount = secretMediaCount;
             this.mediaFilesPacked = mediaFilesPacked;
             this.accountStateCount = accountStateCount;
         }
@@ -91,11 +85,14 @@ public final class VaultBackupCodec {
     public static final class BackupSummary {
         public final boolean validFormat;
         public final boolean isSettingsBackup;
+        public final boolean encrypted;
+        public final boolean wrongPassword;
         public final long ownerUserId;
         public final String ownerLabel;
         public final long exportedAtMs;
         public final int deletedCount;
         public final int editedCount;
+        public final int secretMediaCount;
         public final int accountStateCount;
 
         public BackupSummary(
@@ -107,29 +104,78 @@ public final class VaultBackupCodec {
                 int deletedCount,
                 int editedCount,
                 int accountStateCount) {
+            this(validFormat, isSettingsBackup, false, false, ownerUserId, ownerLabel, exportedAtMs,
+                    deletedCount, editedCount, 0, accountStateCount);
+        }
+
+        public BackupSummary(
+                boolean validFormat,
+                boolean isSettingsBackup,
+                long ownerUserId,
+                String ownerLabel,
+                long exportedAtMs,
+                int deletedCount,
+                int editedCount,
+                int secretMediaCount,
+                int accountStateCount) {
+            this(validFormat, isSettingsBackup, false, false, ownerUserId, ownerLabel, exportedAtMs,
+                    deletedCount, editedCount, secretMediaCount, accountStateCount);
+        }
+
+        public BackupSummary(
+                boolean validFormat,
+                boolean isSettingsBackup,
+                boolean encrypted,
+                boolean wrongPassword,
+                long ownerUserId,
+                String ownerLabel,
+                long exportedAtMs,
+                int deletedCount,
+                int editedCount,
+                int secretMediaCount,
+                int accountStateCount) {
             this.validFormat = validFormat;
             this.isSettingsBackup = isSettingsBackup;
+            this.encrypted = encrypted;
+            this.wrongPassword = wrongPassword;
             this.ownerUserId = Math.max(0L, ownerUserId);
             this.ownerLabel = ownerLabel != null ? ownerLabel : "";
             this.exportedAtMs = Math.max(0L, exportedAtMs);
             this.deletedCount = deletedCount;
             this.editedCount = editedCount;
+            this.secretMediaCount = secretMediaCount;
             this.accountStateCount = accountStateCount;
         }
 
         public static BackupSummary invalid(boolean isSettingsBackup) {
-            return new BackupSummary(false, isSettingsBackup, 0L, "", 0L, 0, 0, 0);
+            return new BackupSummary(false, isSettingsBackup, false, false, 0L, "", 0L, 0, 0, 0, 0);
+        }
+
+        public static BackupSummary encryptedLocked() {
+            return new BackupSummary(false, false, true, false, 0L, "", 0L, 0, 0, 0, 0);
+        }
+
+        public static BackupSummary wrongPassword() {
+            return new BackupSummary(false, false, true, true, 0L, "", 0L, 0, 0, 0, 0);
+        }
+
+        public BackupSummary withEncrypted(boolean enc) {
+            if (this.encrypted == enc) return this;
+            return new BackupSummary(validFormat, isSettingsBackup, enc, wrongPassword, ownerUserId, ownerLabel,
+                    exportedAtMs, deletedCount, editedCount, secretMediaCount, accountStateCount);
         }
 
         public int totalEntries() {
-            return deletedCount + editedCount + accountStateCount;
+            return deletedCount + editedCount + secretMediaCount + accountStateCount;
         }
     }
 
     public static final class ImportBundle {
         public final boolean validFormat;
+        public final boolean wrongPassword;
         public final List<DeletedEntry> deletedEntries;
         public final List<EditedRecord> editedRecords;
+        public final List<SecretMediaEntry> secretMediaEntries;
         public final int mediaRestoredCount;
         public final long ownerUserId;
         public final String ownerLabel;
@@ -143,9 +189,38 @@ public final class VaultBackupCodec {
                 long ownerUserId,
                 String ownerLabel,
                 AccountState accountState) {
+            this(validFormat, false, deletedEntries, editedRecords, Collections.emptyList(),
+                    mediaRestoredCount, ownerUserId, ownerLabel, accountState);
+        }
+
+        public ImportBundle(
+                boolean validFormat,
+                List<DeletedEntry> deletedEntries,
+                List<EditedRecord> editedRecords,
+                List<SecretMediaEntry> secretMediaEntries,
+                int mediaRestoredCount,
+                long ownerUserId,
+                String ownerLabel,
+                AccountState accountState) {
+            this(validFormat, false, deletedEntries, editedRecords, secretMediaEntries,
+                    mediaRestoredCount, ownerUserId, ownerLabel, accountState);
+        }
+
+        public ImportBundle(
+                boolean validFormat,
+                boolean wrongPassword,
+                List<DeletedEntry> deletedEntries,
+                List<EditedRecord> editedRecords,
+                List<SecretMediaEntry> secretMediaEntries,
+                int mediaRestoredCount,
+                long ownerUserId,
+                String ownerLabel,
+                AccountState accountState) {
             this.validFormat = validFormat;
+            this.wrongPassword = wrongPassword;
             this.deletedEntries = deletedEntries != null ? deletedEntries : Collections.emptyList();
             this.editedRecords = editedRecords != null ? editedRecords : Collections.emptyList();
+            this.secretMediaEntries = secretMediaEntries != null ? secretMediaEntries : Collections.emptyList();
             this.mediaRestoredCount = mediaRestoredCount;
             this.ownerUserId = Math.max(0L, ownerUserId);
             this.ownerLabel = ownerLabel != null ? ownerLabel : "";
@@ -153,12 +228,17 @@ public final class VaultBackupCodec {
         }
 
         public static ImportBundle invalid() {
-            return new ImportBundle(false, Collections.emptyList(), Collections.emptyList(), 0,
-                    0L, "", AccountState.empty());
+            return new ImportBundle(false, false, Collections.emptyList(), Collections.emptyList(),
+                    Collections.emptyList(), 0, 0L, "", AccountState.empty());
+        }
+
+        public static ImportBundle wrongPassword() {
+            return new ImportBundle(false, true, Collections.emptyList(), Collections.emptyList(),
+                    Collections.emptyList(), 0, 0L, "", AccountState.empty());
         }
 
         public int totalEntries() {
-            return deletedEntries.size() + editedRecords.size() + accountState.totalItemCount();
+            return deletedEntries.size() + editedRecords.size() + secretMediaEntries.size() + accountState.totalItemCount();
         }
     }
 
@@ -171,13 +251,19 @@ public final class VaultBackupCodec {
         boolean commit(ImportBundle bundle) throws Exception;
     }
 
+    private static final int MOVE_KIND_DELETED = 0;
+    private static final int MOVE_KIND_SECRET = 1;
+    private static final int MOVE_KIND_EDITED = 2;
+
     private static final class PlannedMediaMove {
+        final int kind;
         final int entryIndex;
         final String stagedKey;
         final File stagedFile;
         final File finalDst;
 
-        PlannedMediaMove(int entryIndex, String stagedKey, File stagedFile, File finalDst) {
+        PlannedMediaMove(int kind, int entryIndex, String stagedKey, File stagedFile, File finalDst) {
+            this.kind = kind;
             this.entryIndex = entryIndex;
             this.stagedKey = stagedKey;
             this.stagedFile = stagedFile;
@@ -193,20 +279,31 @@ public final class VaultBackupCodec {
      */
     public static final class StagedImport implements AutoCloseable {
         public final ImportBundle bundle;
+        final boolean wrongPassword;
         private final File stagingDir;
         private final List<PlannedMediaMove> plannedMoves;
         private boolean finalized;
         private boolean closed;
 
         StagedImport(ImportBundle bundle, File stagingDir, List<PlannedMediaMove> plannedMoves) {
+            this(bundle, stagingDir, plannedMoves, false);
+        }
+
+        StagedImport(ImportBundle bundle, File stagingDir, List<PlannedMediaMove> plannedMoves, boolean wrongPassword) {
             this.bundle = bundle != null ? bundle : ImportBundle.invalid();
+            this.wrongPassword = wrongPassword || this.bundle.wrongPassword;
             this.stagingDir = stagingDir;
             this.plannedMoves = plannedMoves != null ? plannedMoves : Collections.emptyList();
         }
 
         static StagedImport invalid(File stagingDir) {
             if (stagingDir != null) deleteDirRecursively(stagingDir);
-            return new StagedImport(ImportBundle.invalid(), null, Collections.emptyList());
+            return new StagedImport(ImportBundle.invalid(), null, Collections.emptyList(), false);
+        }
+
+        static StagedImport wrongPassword(File stagingDir) {
+            if (stagingDir != null) deleteDirRecursively(stagingDir);
+            return new StagedImport(ImportBundle.wrongPassword(), null, Collections.emptyList(), true);
         }
 
         public boolean isValid() {
@@ -216,7 +313,7 @@ public final class VaultBackupCodec {
         public ImportBundle finalizeAndReturnBundle() {
             if (!bundle.validFormat) {
                 close();
-                return ImportBundle.invalid();
+                return wrongPassword ? ImportBundle.wrongPassword() : ImportBundle.invalid();
             }
             if (finalized) return bundle;
             finalized = true;
@@ -225,6 +322,8 @@ public final class VaultBackupCodec {
                     return bundle;
                 }
                 List<DeletedEntry> updatedDeleted = new ArrayList<>(bundle.deletedEntries);
+                List<SecretMediaEntry> updatedSecret = new ArrayList<>(bundle.secretMediaEntries);
+                List<EditedRecord> updatedEdited = new ArrayList<>(bundle.editedRecords);
                 Map<String, File> committedSourceByStagedPath = new HashMap<>();
                 int committedCount = 0;
                 for (PlannedMediaMove move : plannedMoves) {
@@ -245,14 +344,22 @@ public final class VaultBackupCodec {
                     }
                     if (placed) {
                         committedCount++;
-                    } else if (move.entryIndex >= 0 && move.entryIndex < updatedDeleted.size()) {
+                    } else if (move.kind == MOVE_KIND_DELETED
+                            && move.entryIndex >= 0 && move.entryIndex < updatedDeleted.size()) {
                         updatedDeleted.set(move.entryIndex, updatedDeleted.get(move.entryIndex).withMediaPath(""));
+                    } else if (move.kind == MOVE_KIND_SECRET
+                            && move.entryIndex >= 0 && move.entryIndex < updatedSecret.size()) {
+                        updatedSecret.set(move.entryIndex, updatedSecret.get(move.entryIndex).withMediaPath(""));
+                    } else if (move.kind == MOVE_KIND_EDITED
+                            && move.entryIndex >= 0 && move.entryIndex < updatedEdited.size()) {
+                        updatedEdited.set(move.entryIndex, updatedEdited.get(move.entryIndex).withOldMediaPath(""));
                     }
                 }
                 return new ImportBundle(
                         true,
                         updatedDeleted,
-                        bundle.editedRecords,
+                        updatedEdited,
+                        updatedSecret,
                         committedCount,
                         bundle.ownerUserId,
                         bundle.ownerLabel,
@@ -328,20 +435,46 @@ public final class VaultBackupCodec {
             AccountState accountState,
             long ownerUserId,
             String ownerLabel) throws IOException {
-        return exportToZip(out, deletedEntries, editedRecords, includeMedia,
-                accountState, ownerUserId, ownerLabel,
-                VaultMediaStore.isUnlimitedStorageEnabled());
+        return exportToZip(out, deletedEntries, editedRecords, Collections.emptyList(),
+                includeMedia, accountState, ownerUserId, ownerLabel);
+    }
+
+    /**
+     * Exports a password-encrypted Vault backup ({@code TVNV1\0} AES-256-GCM envelope wrapping a
+     * standard Vault {@code .zip} bundle). Falls back to unencrypted {@link #exportToZip} when
+     * {@code password} is null or empty.
+     */
+    public static ExportResult exportToEncryptedZip(
+            OutputStream out,
+            List<DeletedEntry> deletedEntries,
+            List<EditedRecord> editedRecords,
+            List<SecretMediaEntry> secretMediaEntries,
+            boolean includeMedia,
+            AccountState accountState,
+            long ownerUserId,
+            String ownerLabel,
+            char[] password) throws IOException {
+        if (password == null || password.length == 0) {
+            return exportToZip(
+                    out, deletedEntries, editedRecords, secretMediaEntries,
+                    includeMedia, accountState, ownerUserId, ownerLabel);
+        }
+        try (OutputStream encOut = VaultBackupCrypto.wrapEncryptingStream(out, password)) {
+            return exportToZip(
+                    encOut, deletedEntries, editedRecords, secretMediaEntries,
+                    includeMedia, accountState, ownerUserId, ownerLabel);
+        }
     }
 
     public static ExportResult exportToZip(
             OutputStream out,
             List<DeletedEntry> deletedEntries,
             List<EditedRecord> editedRecords,
+            List<SecretMediaEntry> secretMediaEntries,
             boolean includeMedia,
             AccountState accountState,
             long ownerUserId,
-            String ownerLabel,
-            boolean unlimitedStorage) throws IOException {
+            String ownerLabel) throws IOException {
         if (out == null) throw new IOException("Output stream is null");
 
         List<DeletedEntry> safeDel = new ArrayList<>();
@@ -353,14 +486,21 @@ public final class VaultBackupCodec {
         List<EditedRecord> safeEdit = new ArrayList<>();
         if (editedRecords != null) {
             for (EditedRecord r : editedRecords) {
-                if (r != null && r.dialogId != 0L && r.msgId > 0 && !r.oldText.isEmpty()) safeEdit.add(r);
+                if (r == null || r.dialogId == 0L || r.msgId <= 0) continue;
+                if (r.oldText.isEmpty() && r.currentText.isEmpty()
+                        && r.oldMediaSummary.isEmpty() && r.newMediaSummary.isEmpty() && r.oldMediaPath.isEmpty()) {
+                    continue;
+                }
+                safeEdit.add(r);
+            }
+        }
+        List<SecretMediaEntry> safeSecret = new ArrayList<>();
+        if (secretMediaEntries != null) {
+            for (SecretMediaEntry s : secretMediaEntries) {
+                if (s != null && s.dialogId != 0L && s.msgId > 0) safeSecret.add(s);
             }
         }
         AccountState safeState = VaultBackupJsonCodec.sanitizeAccountState(accountState);
-
-        long maxFile = effectiveMaxFileBytes(unlimitedStorage);
-        long maxTotal = effectiveMaxTotalMediaBytes(unlimitedStorage);
-        int maxEntries = effectiveMaxZipEntries(unlimitedStorage);
 
         int packedMedia = 0;
         try (ZipOutputStream zos = new ZipOutputStream(out)) {
@@ -370,45 +510,58 @@ public final class VaultBackupCodec {
             BufferedWriter bw = new BufferedWriter(
                     new OutputStreamWriter(zos, StandardCharsets.UTF_8), COPY_BUF_BYTES);
             VaultBackupJsonCodec.writeManifestJson(
-                    bw, safeDel, safeEdit, includeMedia, safeState, ownerUserId, ownerLabel, maxFile);
+                    bw, safeDel, safeEdit, safeSecret, includeMedia, safeState, ownerUserId, ownerLabel);
             bw.write('\n');
             bw.flush();
             zos.closeEntry();
 
             if (includeMedia) {
                 Set<String> packedNames = new HashSet<>();
-                long totalPackedBytes = 0L;
                 byte[] buf = new byte[COPY_BUF_BYTES];
 
                 for (DeletedEntry e : safeDel) {
-                    if (packedMedia + 1 >= maxEntries) break;
-                    if (e == null || e.mediaPath.isEmpty()) continue;
-                    File mf = new File(e.mediaPath);
-                    if (!mf.isFile()) continue;
-                    long len = mf.length();
-                    if (len <= 0L || len > maxFile) continue;
-                    if (maxTotal < Long.MAX_VALUE && totalPackedBytes + len > maxTotal) continue;
-
-                    String safeName = VaultMediaStore.sanitizeMediaBasename(mf.getName());
-                    if (safeName == null || !packedNames.add(safeName)) continue;
-
-                    ZipEntry mediaEntry = new ZipEntry(ZIP_MEDIA_PREFIX + safeName);
-                    zos.putNextEntry(mediaEntry);
-                    try (InputStream fis = new FileInputStream(mf)) {
-                        int n;
-                        while ((n = fis.read(buf)) != -1) {
-                            zos.write(buf, 0, n);
-                        }
+                    if (e != null && packMediaFileEntry(zos, e.mediaPath, packedNames, buf)) {
+                        packedMedia++;
                     }
-                    zos.closeEntry();
-                    totalPackedBytes += len;
-                    packedMedia++;
+                }
+                for (EditedRecord r : safeEdit) {
+                    if (r != null && packMediaFileEntry(zos, r.oldMediaPath, packedNames, buf)) {
+                        packedMedia++;
+                    }
+                }
+                for (SecretMediaEntry s : safeSecret) {
+                    if (s != null && packMediaFileEntry(zos, s.mediaPath, packedNames, buf)) {
+                        packedMedia++;
+                    }
                 }
             }
             zos.finish();
         }
 
-        return new ExportResult(safeDel.size(), safeEdit.size(), packedMedia, safeState.totalItemCount());
+        return new ExportResult(safeDel.size(), safeEdit.size(), safeSecret.size(), packedMedia, safeState.totalItemCount());
+    }
+
+    private static boolean packMediaFileEntry(
+            ZipOutputStream zos,
+            String path,
+            Set<String> packedNames,
+            byte[] buf) throws IOException {
+        if (path == null || path.isEmpty()) return false;
+        File mf = new File(path);
+        if (!mf.isFile() || mf.length() <= 0L) return false;
+        String safeName = VaultMediaStore.sanitizeMediaBasename(mf.getName());
+        if (safeName == null || !packedNames.add(safeName)) return false;
+
+        ZipEntry mediaEntry = new ZipEntry(ZIP_MEDIA_PREFIX + safeName);
+        zos.putNextEntry(mediaEntry);
+        try (InputStream fis = new FileInputStream(mf)) {
+            int n;
+            while ((n = fis.read(buf)) != -1) {
+                zos.write(buf, 0, n);
+            }
+        }
+        zos.closeEntry();
+        return true;
     }
 
     // =========================================================================
@@ -420,20 +573,45 @@ public final class VaultBackupCodec {
      * allowing UI layers to validate format and warn on Telegram account mismatch before importing.
      */
     public static BackupSummary inspectFromStream(InputStream in) throws IOException {
-        return inspectFromStream(in, VaultMediaStore.isUnlimitedStorageEnabled());
+        return inspectFromStream(in, null, null);
     }
 
-    public static BackupSummary inspectFromStream(InputStream in, boolean unlimitedStorage) throws IOException {
+    public static BackupSummary inspectFromStream(InputStream in, char[] password) throws IOException {
+        return inspectFromStream(in, password, null);
+    }
+
+    public static BackupSummary inspectFromStream(InputStream in, char[] password, File tempDir) throws IOException {
         if (in == null) return BackupSummary.invalid(false);
         BufferedInputStream bis = new BufferedInputStream(in, 8192);
+        bis.mark(16);
+        byte[] magicProbe = new byte[VaultBackupCrypto.MAGIC.length];
+        int magicRead = readFully(bis, magicProbe);
+        bis.reset();
+
+        if (VaultBackupCrypto.hasEncryptedMagic(magicProbe, magicRead)) {
+            if (password == null || password.length == 0) {
+                return BackupSummary.encryptedLocked();
+            }
+            File decFile = null;
+            try {
+                decFile = VaultBackupCrypto.decryptToTempFile(bis, password, tempDir);
+                try (BufferedInputStream decBis = new BufferedInputStream(new FileInputStream(decFile), 8192)) {
+                    return inspectPlaintextStream(decBis).withEncrypted(true);
+                }
+            } catch (VaultBackupCrypto.DecryptionFailedException e) {
+                return BackupSummary.wrongPassword();
+            } finally {
+                deleteTempFileQuietly(decFile);
+            }
+        }
+        return inspectPlaintextStream(bis);
+    }
+
+    private static BackupSummary inspectPlaintextStream(BufferedInputStream bis) throws IOException {
         bis.mark(8);
         byte[] header = new byte[4];
         int read = readFully(bis, header);
         bis.reset();
-
-        int maxEntries = effectiveMaxZipEntries(unlimitedStorage);
-        int maxJsonBytes = effectiveMaxJsonBytes(unlimitedStorage);
-        long maxSkipBytes = effectiveMaxFileBytes(unlimitedStorage);
 
         String manifestJson = null;
         if (read >= 4
@@ -441,60 +619,53 @@ public final class VaultBackupCodec {
                 && (header[1] & 0xFF) == 0x4B
                 && (header[2] & 0xFF) == 0x03
                 && (header[3] & 0xFF) == 0x04) {
-            int entryCount = 0;
             try (ZipInputStream zis = new ZipInputStream(bis)) {
                 ZipEntry entry;
                 while ((entry = zis.getNextEntry()) != null) {
-                    entryCount++;
-                    if (entryCount > maxEntries) {
-                        return BackupSummary.invalid(false);
-                    }
                     if (!entry.isDirectory()
                             && isSafeZipEntryPath(entry.getName())
                             && ZIP_MANIFEST_ENTRY.equals(entry.getName())) {
-                        manifestJson = readUtf8StreamBounded(zis, maxJsonBytes);
+                        manifestJson = readUtf8StreamBounded(zis, MAX_JSON_BYTES);
                         if (manifestJson == null) {
-                            // Exceeded maxJsonBytes: abort immediately without closeEntry() draining the stream
                             return BackupSummary.invalid(false);
                         }
                         break;
                     }
-                    // Honor effective per-file budget so Unlimited exports with >15 MB entries before vault.json pass
-                    if (!skipEntryBounded(zis, maxSkipBytes)) {
-                        return BackupSummary.invalid(false);
-                    }
+                    drainZipEntry(zis);
                     zis.closeEntry();
                 }
             } catch (Throwable ignored) {
                 return BackupSummary.invalid(false);
             }
         } else {
-            manifestJson = readUtf8StreamBounded(bis, maxJsonBytes);
+            manifestJson = readUtf8StreamBounded(bis, MAX_JSON_BYTES);
         }
 
         return VaultBackupJsonCodec.inspectManifestJson(manifestJson);
     }
 
     /**
-     * Imports a Vault backup from {@code in}, automatically detecting whether the stream is a
-     * {@code .zip} bundle ({@code PK\x03\x04}) or plain UTF-8 {@code .json}.
+     * Imports a Vault backup from {@code in}, automatically detecting encrypted envelopes ({@code TVNV1\0}),
+     * {@code .zip} bundles ({@code PK\x03\x04}), or plain UTF-8 {@code .json}.
      * When {@code mediaDir} is non-null, any referenced {@code media/<file>} entries in a ZIP bundle
-     * are safely restored inside {@code mediaDir} and linked onto the imported {@link DeletedEntry} rows.
+     * are safely restored inside {@code mediaDir} and linked onto the imported rows.
      */
     public static ImportBundle importFromStream(
             InputStream in,
             int targetAccount,
             File mediaDir) throws IOException {
-        return importFromStream(in, targetAccount, mediaDir, VaultMediaStore.isUnlimitedStorageEnabled());
+        return importFromStream(in, targetAccount, mediaDir, null);
     }
 
     public static ImportBundle importFromStream(
             InputStream in,
             int targetAccount,
             File mediaDir,
-            boolean unlimitedStorage) throws IOException {
-        try (StagedImport staged = stageFromStream(in, targetAccount, mediaDir, unlimitedStorage)) {
-            if (!staged.isValid()) return ImportBundle.invalid();
+            char[] password) throws IOException {
+        try (StagedImport staged = stageFromStream(in, targetAccount, mediaDir, password)) {
+            if (!staged.isValid()) {
+                return staged.wrongPassword ? ImportBundle.wrongPassword() : ImportBundle.invalid();
+            }
             return staged.finalizeAndReturnBundle();
         }
     }
@@ -510,18 +681,19 @@ public final class VaultBackupCodec {
             int targetAccount,
             File mediaDir,
             ImportCommitter committer) throws IOException {
-        return importFromStreamWithCommit(
-                in, targetAccount, mediaDir, VaultMediaStore.isUnlimitedStorageEnabled(), committer);
+        return importFromStreamWithCommit(in, targetAccount, mediaDir, null, committer);
     }
 
     public static ImportBundle importFromStreamWithCommit(
             InputStream in,
             int targetAccount,
             File mediaDir,
-            boolean unlimitedStorage,
+            char[] password,
             ImportCommitter committer) throws IOException {
-        try (StagedImport staged = stageFromStream(in, targetAccount, mediaDir, unlimitedStorage)) {
-            if (!staged.isValid()) return ImportBundle.invalid();
+        try (StagedImport staged = stageFromStream(in, targetAccount, mediaDir, password)) {
+            if (!staged.isValid()) {
+                return staged.wrongPassword ? ImportBundle.wrongPassword() : ImportBundle.invalid();
+            }
             if (committer != null) {
                 boolean committed;
                 try {
@@ -545,10 +717,46 @@ public final class VaultBackupCodec {
     public static StagedImport stageFromStream(
             InputStream in,
             int targetAccount,
+            File mediaDir) throws IOException {
+        return stageFromStream(in, targetAccount, mediaDir, null);
+    }
+
+    public static StagedImport stageFromStream(
+            InputStream in,
+            int targetAccount,
             File mediaDir,
-            boolean unlimitedStorage) throws IOException {
+            char[] password) throws IOException {
         if (in == null) return StagedImport.invalid(null);
         BufferedInputStream bis = new BufferedInputStream(in, 8192);
+        bis.mark(16);
+        byte[] magicProbe = new byte[VaultBackupCrypto.MAGIC.length];
+        int magicRead = readFully(bis, magicProbe);
+        bis.reset();
+
+        if (VaultBackupCrypto.hasEncryptedMagic(magicProbe, magicRead)) {
+            if (password == null || password.length == 0) {
+                return StagedImport.wrongPassword(null);
+            }
+            File decFile = null;
+            try {
+                decFile = VaultBackupCrypto.decryptToTempFile(bis, password, mediaDir);
+                try (BufferedInputStream decBis = new BufferedInputStream(new FileInputStream(decFile), 8192)) {
+                    return stagePlaintextStream(decBis, targetAccount, mediaDir);
+                }
+            } catch (VaultBackupCrypto.DecryptionFailedException e) {
+                return StagedImport.wrongPassword(null);
+            } finally {
+                deleteTempFileQuietly(decFile);
+            }
+        }
+
+        return stagePlaintextStream(bis, targetAccount, mediaDir);
+    }
+
+    private static StagedImport stagePlaintextStream(
+            BufferedInputStream bis,
+            int targetAccount,
+            File mediaDir) throws IOException {
         bis.mark(8);
         byte[] header = new byte[4];
         int read = readFully(bis, header);
@@ -559,10 +767,10 @@ public final class VaultBackupCodec {
                 && (header[1] & 0xFF) == 0x4B
                 && (header[2] & 0xFF) == 0x03
                 && (header[3] & 0xFF) == 0x04) {
-            return stageFromZipStream(bis, targetAccount, mediaDir, unlimitedStorage);
+            return stageFromZipStream(bis, targetAccount, mediaDir);
         }
 
-        String json = readUtf8StreamBounded(bis, effectiveMaxJsonBytes(unlimitedStorage));
+        String json = readUtf8StreamBounded(bis, MAX_JSON_BYTES);
         if (json == null || json.trim().isEmpty()) {
             return StagedImport.invalid(null);
         }
@@ -576,8 +784,7 @@ public final class VaultBackupCodec {
     private static StagedImport stageFromZipStream(
             InputStream in,
             int targetAccount,
-            File mediaDir,
-            boolean unlimitedStorage) {
+            File mediaDir) {
         String manifestJson = null;
         Map<String, File> stagedMedia = new HashMap<>();
         File stagingDir = null;
@@ -594,20 +801,9 @@ public final class VaultBackupCodec {
             VaultMediaStore.cleanupStaleImportDirs(mediaDir, stagingDir);
         }
 
-        int entryCount = 0;
-        int maxEntries = effectiveMaxZipEntries(unlimitedStorage);
-        int maxJsonBytes = effectiveMaxJsonBytes(unlimitedStorage);
-        long maxFile = effectiveMaxFileBytes(unlimitedStorage);
-        long maxTotal = effectiveMaxTotalMediaBytes(unlimitedStorage);
-        long stagedBytes = 0L;
-
         try (ZipInputStream zis = new ZipInputStream(in)) {
             ZipEntry entry;
             while ((entry = zis.getNextEntry()) != null) {
-                entryCount++;
-                if (entryCount > maxEntries) {
-                    return StagedImport.invalid(stagingDir);
-                }
                 if (entry.isDirectory()) {
                     zis.closeEntry();
                     continue;
@@ -617,31 +813,24 @@ public final class VaultBackupCodec {
                     return StagedImport.invalid(stagingDir);
                 }
                 if (ZIP_MANIFEST_ENTRY.equals(name)) {
-                    manifestJson = readUtf8StreamBounded(zis, maxJsonBytes);
+                    manifestJson = readUtf8StreamBounded(zis, MAX_JSON_BYTES);
                     if (manifestJson == null) {
-                        // Abort without closeEntry() so an oversized manifest is never drained
                         return StagedImport.invalid(stagingDir);
                     }
                 } else if (stagingDir != null && name.startsWith(ZIP_MEDIA_PREFIX)) {
                     String baseName = name.substring(ZIP_MEDIA_PREFIX.length());
                     String safeName = VaultMediaStore.sanitizeMediaBasename(baseName);
                     if (safeName != null && !stagedMedia.containsKey(safeName)) {
-                        long remainingBudget = (maxTotal == Long.MAX_VALUE)
-                                ? Long.MAX_VALUE
-                                : (maxTotal - stagedBytes);
-                        File staged = VaultMediaStore.restoreStreamToDirWithBudget(
-                                stagingDir, safeName, zis, maxFile, remainingBudget);
+                        File staged = VaultMediaStore.restoreStreamToDir(stagingDir, safeName, zis);
                         if (staged == null) {
-                            // Cap exceeded or invalid media entry: abort without draining zip-bomb stream
                             return StagedImport.invalid(stagingDir);
                         }
-                        stagedBytes += staged.length();
                         stagedMedia.put(safeName, staged);
-                    } else if (!skipEntryBounded(zis, maxFile)) {
-                        return StagedImport.invalid(stagingDir);
+                    } else {
+                        drainZipEntry(zis);
                     }
-                } else if (!skipEntryBounded(zis, maxFile)) {
-                    return StagedImport.invalid(stagingDir);
+                } else {
+                    drainZipEntry(zis);
                 }
                 zis.closeEntry();
             }
@@ -661,10 +850,23 @@ public final class VaultBackupCodec {
 
         if (mediaDir == null || stagedMedia.isEmpty()) {
             if (stagingDir != null) deleteDirRecursively(stagingDir);
+            List<DeletedEntry> strippedDel = new ArrayList<>(parsed.deletedEntries.size());
+            for (DeletedEntry e : parsed.deletedEntries) {
+                strippedDel.add(e.mediaPath.isEmpty() ? e : e.withMediaPath(""));
+            }
+            List<EditedRecord> strippedEdit = new ArrayList<>(parsed.editedRecords.size());
+            for (EditedRecord r : parsed.editedRecords) {
+                strippedEdit.add(r.oldMediaPath.isEmpty() ? r : r.withOldMediaPath(""));
+            }
+            List<SecretMediaEntry> strippedSec = new ArrayList<>(parsed.secretMediaEntries.size());
+            for (SecretMediaEntry s : parsed.secretMediaEntries) {
+                strippedSec.add(s.mediaPath.isEmpty() ? s : s.withMediaPath(""));
+            }
             ImportBundle noMedia = new ImportBundle(
                     true,
-                    parsed.deletedEntries,
-                    parsed.editedRecords,
+                    strippedDel,
+                    strippedEdit,
+                    strippedSec,
                     0,
                     parsed.ownerUserId,
                     parsed.ownerLabel,
@@ -674,9 +876,9 @@ public final class VaultBackupCodec {
 
         // Plan final media paths namespaced strictly to targetAccount without touching mediaDir yet
         List<DeletedEntry> plannedDeleted = new ArrayList<>(parsed.deletedEntries.size());
+        List<SecretMediaEntry> plannedSecret = new ArrayList<>(parsed.secretMediaEntries.size());
+        List<EditedRecord> plannedEdited = new ArrayList<>(parsed.editedRecords.size());
         List<PlannedMediaMove> plannedMoves = new ArrayList<>();
-        Set<File> accountedExistingDsts = new HashSet<>();
-        long currentMediaBytes = VaultMediaStore.computeDirBytes(mediaDir);
         int plannedCount = 0;
 
         for (DeletedEntry e : parsed.deletedEntries) {
@@ -685,38 +887,63 @@ public final class VaultBackupCodec {
                 continue;
             }
             File stagedFile = new File(e.mediaPath);
-            if (!stagedFile.isFile()) {
-                plannedDeleted.add(e.withMediaPath(""));
-                continue;
-            }
-
-            String targetName = buildTargetMediaBasename(
-                    targetAccount, e.dialogId, e.msgId, stagedFile.getName());
+            String targetName = stagedFile.isFile()
+                    ? buildTargetMediaBasename(targetAccount, e.dialogId, e.msgId, stagedFile.getName()) : null;
             if (targetName == null) {
                 plannedDeleted.add(e.withMediaPath(""));
                 continue;
             }
             File finalDst = new File(mediaDir, targetName);
-            long existingDstBytes = (finalDst.isFile() && accountedExistingDsts.add(finalDst))
-                    ? finalDst.length() : 0L;
-            long incomingBytes = stagedFile.length();
-            if (maxTotal < Long.MAX_VALUE
-                    && currentMediaBytes - existingDstBytes + incomingBytes > maxTotal) {
-                plannedDeleted.add(e.withMediaPath(""));
-                continue;
-            }
-
-            currentMediaBytes = currentMediaBytes - existingDstBytes + incomingBytes;
             int idx = plannedDeleted.size();
             plannedDeleted.add(e.withMediaPath(finalDst.getAbsolutePath()));
-            plannedMoves.add(new PlannedMediaMove(idx, e.mediaPath, stagedFile, finalDst));
+            plannedMoves.add(new PlannedMediaMove(MOVE_KIND_DELETED, idx, e.mediaPath, stagedFile, finalDst));
+            plannedCount++;
+        }
+
+        for (SecretMediaEntry s : parsed.secretMediaEntries) {
+            if (s.mediaPath.isEmpty()) {
+                plannedSecret.add(s);
+                continue;
+            }
+            File stagedFile = new File(s.mediaPath);
+            String targetName = stagedFile.isFile()
+                    ? buildTargetSecretMediaBasename(targetAccount, s.dialogId, s.msgId, stagedFile.getName()) : null;
+            if (targetName == null) {
+                plannedSecret.add(s.withMediaPath(""));
+                continue;
+            }
+            File finalDst = new File(mediaDir, targetName);
+            int idx = plannedSecret.size();
+            plannedSecret.add(s.withMediaPath(finalDst.getAbsolutePath()));
+            plannedMoves.add(new PlannedMediaMove(MOVE_KIND_SECRET, idx, s.mediaPath, stagedFile, finalDst));
+            plannedCount++;
+        }
+
+        for (EditedRecord r : parsed.editedRecords) {
+            if (r.oldMediaPath.isEmpty()) {
+                plannedEdited.add(r);
+                continue;
+            }
+            File stagedFile = new File(r.oldMediaPath);
+            String targetName = stagedFile.isFile()
+                    ? buildTargetEditMediaBasename(targetAccount, r.dialogId, r.msgId, r.version, stagedFile.getName())
+                    : null;
+            if (targetName == null) {
+                plannedEdited.add(r.withOldMediaPath(""));
+                continue;
+            }
+            File finalDst = new File(mediaDir, targetName);
+            int idx = plannedEdited.size();
+            plannedEdited.add(r.withOldMediaPath(finalDst.getAbsolutePath()));
+            plannedMoves.add(new PlannedMediaMove(MOVE_KIND_EDITED, idx, r.oldMediaPath, stagedFile, finalDst));
             plannedCount++;
         }
 
         ImportBundle plannedBundle = new ImportBundle(
                 true,
                 plannedDeleted,
-                parsed.editedRecords,
+                plannedEdited,
+                plannedSecret,
                 plannedCount,
                 parsed.ownerUserId,
                 parsed.ownerLabel,
@@ -772,6 +999,18 @@ public final class VaultBackupCodec {
         return VaultMediaStore.sanitizeMediaBasename("acc" + targetAccount + "_" + stripped);
     }
 
+    static String buildTargetSecretMediaBasename(int targetAccount, long dialogId, int msgId, String sourceName) {
+        String ext = VaultMediaStore.extractSafeExtension(sourceName);
+        return VaultMediaStore.sanitizeMediaBasename("acc" + targetAccount + "_secret_" + dialogId + "_" + msgId + ext);
+    }
+
+    static String buildTargetEditMediaBasename(
+            int targetAccount, long dialogId, int msgId, int version, String sourceName) {
+        String ext = VaultMediaStore.extractSafeExtension(sourceName);
+        return VaultMediaStore.sanitizeMediaBasename(
+                "acc" + targetAccount + "_edit_" + dialogId + "_" + msgId + "_v" + Math.max(1, version) + ext);
+    }
+
     private static boolean moveAtomically(File src, File dst) {
         if (src.renameTo(dst)) return true;
         if (dst.exists()) {
@@ -802,17 +1041,11 @@ public final class VaultBackupCodec {
         return false;
     }
 
-    private static boolean skipEntryBounded(InputStream in, long maxBytes) throws IOException {
+    private static void drainZipEntry(InputStream in) throws IOException {
         byte[] buf = new byte[8192];
-        long skipped = 0L;
-        int n;
-        while ((n = in.read(buf)) != -1) {
-            skipped += n;
-            if (skipped > maxBytes) {
-                return false;
-            }
+        while (in.read(buf) != -1) {
+            // consume entry stream cleanly
         }
-        return true;
     }
 
     private static int readFully(InputStream in, byte[] dst) throws IOException {
@@ -823,6 +1056,15 @@ public final class VaultBackupCodec {
             off += n;
         }
         return off;
+    }
+
+    private static void deleteTempFileQuietly(File file) {
+        if (file == null) return;
+        try {
+            if (file.exists() && !file.delete()) {
+                file.deleteOnExit();
+            }
+        } catch (Throwable ignored) {}
     }
 
     private static void deleteDirRecursively(File dir) {

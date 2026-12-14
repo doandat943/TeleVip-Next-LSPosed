@@ -424,12 +424,12 @@ public class VaultTest {
             ByteArrayOutputStream zipOut = new ByteArrayOutputStream();
             VaultBackupCodec.exportToZip(
                     zipOut, Collections.singletonList(entry), Collections.emptyList(),
-                    true, null, 0L, null, true);
+                    true, null, 0L, null);
             byte[] zipBytes = zipOut.toByteArray();
 
             // 1. If DB commit returns false, live mediaDir MUST NOT be mutated and stale staging dir is swept
             VaultBackupCodec.ImportBundle failedCommit = VaultBackupCodec.importFromStreamWithCommit(
-                    new ByteArrayInputStream(zipBytes), 0, mediaDir, true, bundle -> {
+                    new ByteArrayInputStream(zipBytes), 0, mediaDir, bundle -> {
                         assertEquals(1, bundle.deletedEntries.size());
                         File plannedTarget = new File(bundle.deletedEntries.get(0).mediaPath);
                         assertFalse("Live media file must not exist before DB commit succeeds", plannedTarget.exists());
@@ -441,7 +441,7 @@ public class VaultTest {
 
             // 2. When DB commit returns true, media is finalized AFTER commit into exact planned path
             VaultBackupCodec.ImportBundle committed = VaultBackupCodec.importFromStreamWithCommit(
-                    new ByteArrayInputStream(zipBytes), 0, mediaDir, true, bundle -> {
+                    new ByteArrayInputStream(zipBytes), 0, mediaDir, bundle -> {
                         File plannedTarget = new File(bundle.deletedEntries.get(0).mediaPath);
                         assertFalse("Media must be finalized only after commit returns true", plannedTarget.exists());
                         return true;
@@ -462,25 +462,24 @@ public class VaultTest {
     }
 
     @Test
-    public void vaultMediaStoreSupportsUnlimitedCaps() throws Exception {
-        File tmpRoot = Files.createTempDirectory("vault_unlimited_test").toFile();
+    public void vaultMediaPathCacheScopesAccountsDialogsAndChannelsSafely() {
+        VaultDatabase.clearCachesForTest();
         try {
-            File mediaDir = new File(tmpRoot, "vault_media");
-            assertTrue(mediaDir.mkdirs());
-            File src = new File(tmpRoot, "sample.bin");
-            try (FileOutputStream out = new FileOutputStream(src)) {
-                out.write(new byte[2048]);
-            }
+            VaultDatabase.putMediaPathCache(0, -100555L, 42, true, "/tmp/ch_42.jpg");
+            VaultDatabase.putMediaPathCache(0, 999L, 77, false, "/tmp/dm_77.ogg");
+            VaultDatabase.putMediaPathCache(1, 999L, 77, false, "/tmp/acc1_dm_77.ogg");
 
-            String blocked = VaultMediaStore.backupFileToDir(mediaDir, 0, 100L, 1, src, 1024L, 4096L);
-            assertTrue(blocked.isEmpty());
+            assertEquals("/tmp/ch_42.jpg", VaultDatabase.getCachedMediaPath(0, -100555L, 42, true));
+            assertEquals("", VaultDatabase.getCachedMediaPath(0, 0L, 42, true));
+            assertEquals("/tmp/dm_77.ogg", VaultDatabase.getCachedMediaPath(0, 999L, 77, false));
+            assertEquals("/tmp/dm_77.ogg", VaultDatabase.getCachedMediaPath(0, 0L, 77, false));
+            assertEquals("/tmp/acc1_dm_77.ogg", VaultDatabase.getCachedMediaPath(1, 999L, 77, false));
 
-            String saved = VaultMediaStore.backupFileToDir(
-                    mediaDir, 0, 100L, 1, src, VaultMediaStore.UNLIMITED_BYTES, VaultMediaStore.UNLIMITED_BYTES);
-            assertFalse(saved.isEmpty());
-            assertTrue(new File(saved).isFile());
+            VaultDatabase.removeMediaPathCache(0, 999L, 77, false);
+            assertEquals("", VaultDatabase.getCachedMediaPath(0, 999L, 77, false));
+            assertEquals("/tmp/acc1_dm_77.ogg", VaultDatabase.getCachedMediaPath(1, 999L, 77, false));
         } finally {
-            deleteRecursively(tmpRoot);
+            VaultDatabase.clearCachesForTest();
         }
     }
 
@@ -519,6 +518,131 @@ public class VaultTest {
         assertTrue(inlineSql.toString().endsWith(",505)"));
         assertFalse(inlineSql.toString().substring("WHERE account = ?".length()).contains("?"));
         assertEquals(1, inlineArgs.size());
+    }
+
+    @Test
+    public void exportImportSecretMediaAndEditMediaRoundTrip() throws Exception {
+        File tmpRoot = java.nio.file.Files.createTempDirectory("vault_w2_test").toFile();
+        try {
+            File srcMediaDir = new File(tmpRoot, "src_media");
+            File importMediaDir = new File(tmpRoot, "import_media");
+            assertTrue(srcMediaDir.mkdirs());
+            assertTrue(importMediaDir.mkdirs());
+
+            File secretFile = new File(srcMediaDir, "secret_orig.jpg");
+            try (java.io.FileOutputStream fos = new java.io.FileOutputStream(secretFile)) {
+                fos.write("secret-photo-bytes".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            }
+            File editOldFile = new File(srcMediaDir, "edit_old_orig.jpg");
+            try (java.io.FileOutputStream fos = new java.io.FileOutputStream(editOldFile)) {
+                fos.write("edit-prev-photo-bytes".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            }
+
+            VaultModels.SecretMediaEntry secretEntry = new VaultModels.SecretMediaEntry(
+                    0, -100333L, 88, 777L, "Alice", "SecretChat",
+                    "Burn after viewing", "Photo (TTL 5s)", 5, 1700001000L, 1700001005000L,
+                    secretFile.getAbsolutePath());
+            VaultModels.EditedRecord editEntry = new VaultModels.EditedRecord(
+                    0, -100333L, 99, 1, 777L, "Alice", "EditChat",
+                    "Old caption", "", 1700002000000L, false,
+                    "Photo (1080x1080)", "Video (0:05)", editOldFile.getAbsolutePath());
+
+            java.io.ByteArrayOutputStream baos = new java.io.ByteArrayOutputStream();
+            VaultBackupCodec.ExportResult exp = VaultBackupCodec.exportToZip(
+                    baos,
+                    Collections.emptyList(),
+                    Collections.singletonList(editEntry),
+                    Collections.singletonList(secretEntry),
+                    true,
+                    null,
+                    111L,
+                    "@tester");
+            assertEquals(0, exp.deletedCount);
+            assertEquals(1, exp.editedCount);
+            assertEquals(1, exp.secretMediaCount);
+            assertEquals(2, exp.mediaFilesPacked);
+
+            byte[] zipBytes = baos.toByteArray();
+            VaultBackupCodec.BackupSummary summary = VaultBackupCodec.inspectFromStream(
+                    new java.io.ByteArrayInputStream(zipBytes));
+            assertTrue(summary.validFormat);
+            assertEquals(1, summary.editedCount);
+            assertEquals(1, summary.secretMediaCount);
+            assertEquals(2, summary.totalEntries());
+
+            VaultBackupCodec.ImportBundle bundle = VaultBackupCodec.importFromStream(
+                    new java.io.ByteArrayInputStream(zipBytes), 1, importMediaDir);
+            assertTrue(bundle.validFormat);
+            assertEquals(1, bundle.secretMediaEntries.size());
+            assertEquals(1, bundle.editedRecords.size());
+            assertEquals(2, bundle.mediaRestoredCount);
+
+            VaultModels.SecretMediaEntry restoredSecret = bundle.secretMediaEntries.get(0);
+            assertEquals(1, restoredSecret.account);
+            assertEquals("Photo (TTL 5s)", restoredSecret.mediaSummary);
+            assertEquals(5, restoredSecret.ttlSeconds);
+            File restoredSecretFile = new File(restoredSecret.mediaPath);
+            assertTrue(restoredSecretFile.exists());
+            assertTrue(restoredSecretFile.getName().startsWith("acc1_secret_-100333_88"));
+
+            VaultModels.EditedRecord restoredEdit = bundle.editedRecords.get(0);
+            assertEquals(1, restoredEdit.account);
+            assertEquals("Old caption", restoredEdit.oldText);
+            assertEquals("", restoredEdit.currentText);
+            assertEquals("Photo (1080x1080)", restoredEdit.oldMediaSummary);
+            assertEquals("Video (0:05)", restoredEdit.newMediaSummary);
+            File restoredEditFile = new File(restoredEdit.oldMediaPath);
+            assertTrue(restoredEditFile.exists());
+            assertTrue(restoredEditFile.getName().startsWith("acc1_edit_-100333_99_v1"));
+        } finally {
+            deleteRecursively(tmpRoot);
+        }
+    }
+
+    @Test
+    public void saveEditsHistoryShouldRecordMediaAndEmptyCaptionTransitions() {
+        assertFalse(com.magiii.televipnext.features.messages.edits.SaveEditsHistory.shouldRecordEdit(
+                "", "new", "", ""));
+        assertFalse(com.magiii.televipnext.features.messages.edits.SaveEditsHistory.shouldRecordEdit(
+                "same", "same", "", ""));
+        assertTrue(com.magiii.televipnext.features.messages.edits.SaveEditsHistory.shouldRecordEdit(
+                "hi", "", "", ""));
+        assertTrue(com.magiii.televipnext.features.messages.edits.SaveEditsHistory.shouldRecordEdit(
+                "cap", "", "photo_1", "photo_1"));
+        assertTrue(com.magiii.televipnext.features.messages.edits.SaveEditsHistory.shouldRecordEdit(
+                "", "added", "photo_1", "photo_1"));
+        assertTrue(com.magiii.televipnext.features.messages.edits.SaveEditsHistory.shouldRecordEdit(
+                "", "", "photo_1", "video_2"));
+        assertFalse(com.magiii.televipnext.features.messages.edits.SaveEditsHistory.shouldRecordEdit(
+                "cap", "cap", "photo_1", "photo_1"));
+    }
+
+    @Test
+    public void appendMediaFilterClauseBuildsExpectedPredicates() {
+        StringBuilder allSql = new StringBuilder("WHERE account = ?");
+        List<String> allArgs = new ArrayList<>(Collections.singletonList("0"));
+        VaultDeletedStore.appendMediaFilterClause(allSql, allArgs, VaultDeletedStore.MEDIA_FILTER_ALL);
+        assertEquals("WHERE account = ?", allSql.toString());
+        assertEquals(1, allArgs.size());
+
+        StringBuilder txtSql = new StringBuilder("WHERE account = ?");
+        List<String> txtArgs = new ArrayList<>(Collections.singletonList("0"));
+        VaultDeletedStore.appendMediaFilterClause(txtSql, txtArgs, VaultDeletedStore.MEDIA_FILTER_TEXT);
+        assertTrue(txtSql.toString().contains("COALESCE(media_summary, '') = ''"));
+        assertEquals(1, txtArgs.size());
+
+        StringBuilder photoSql = new StringBuilder("WHERE account = ?");
+        List<String> photoArgs = new ArrayList<>(Collections.singletonList("0"));
+        VaultDeletedStore.appendMediaFilterClause(photoSql, photoArgs, VaultDeletedStore.MEDIA_FILTER_PHOTO);
+        assertTrue(photoSql.toString().contains("LOWER(COALESCE(media_summary, '')) LIKE ?"));
+        assertTrue(photoArgs.contains("%photo%"));
+        assertTrue(photoArgs.contains("%.jpg"));
+
+        StringBuilder voiceSql = new StringBuilder("WHERE account = ?");
+        List<String> voiceArgs = new ArrayList<>(Collections.singletonList("0"));
+        VaultDeletedStore.appendMediaFilterClause(voiceSql, voiceArgs, VaultDeletedStore.MEDIA_FILTER_VOICE);
+        assertTrue(voiceArgs.contains("%voice%"));
+        assertTrue(voiceArgs.contains("%.ogg"));
     }
 
     private static void deleteRecursively(File f) {

@@ -111,6 +111,29 @@ public final class VaultModels {
                 String currentText,
                 long editedAtMs,
                 boolean isChannel) {
+            this(account, dialogId, msgId, version, senderId, senderName, dialogTitle,
+                    oldText, currentText, editedAtMs, isChannel, "", "", "");
+        }
+
+        public final String oldMediaSummary;
+        public final String newMediaSummary;
+        public final String oldMediaPath;
+
+        public EditedRecord(
+                int account,
+                long dialogId,
+                int msgId,
+                int version,
+                long senderId,
+                String senderName,
+                String dialogTitle,
+                String oldText,
+                String currentText,
+                long editedAtMs,
+                boolean isChannel,
+                String oldMediaSummary,
+                String newMediaSummary,
+                String oldMediaPath) {
             this.account = account;
             this.dialogId = dialogId;
             this.msgId = msgId;
@@ -122,6 +145,67 @@ public final class VaultModels {
             this.currentText = safe(currentText);
             this.editedAtMs = editedAtMs;
             this.isChannel = isChannel;
+            this.oldMediaSummary = safe(oldMediaSummary);
+            this.newMediaSummary = safe(newMediaSummary);
+            this.oldMediaPath = safe(oldMediaPath);
+        }
+
+        public EditedRecord withOldMediaPath(String newOldMediaPath) {
+            return new EditedRecord(
+                    account, dialogId, msgId, version, senderId, senderName, dialogTitle,
+                    oldText, currentText, editedAtMs, isChannel,
+                    oldMediaSummary, newMediaSummary, newOldMediaPath);
+        }
+    }
+
+    /**
+     * Archived secret / view-once media entry saved into Vault when opened or viewed.
+     */
+    public static final class SecretMediaEntry {
+        public final int account;
+        public final long dialogId;
+        public final int msgId;
+        public final long senderId;
+        public final String senderName;
+        public final String dialogTitle;
+        public final String caption;
+        public final String mediaSummary;
+        public final int ttlSeconds;
+        public final long sentAtSec;
+        public final long savedAtMs;
+        public final String mediaPath;
+
+        public SecretMediaEntry(
+                int account,
+                long dialogId,
+                int msgId,
+                long senderId,
+                String senderName,
+                String dialogTitle,
+                String caption,
+                String mediaSummary,
+                int ttlSeconds,
+                long sentAtSec,
+                long savedAtMs,
+                String mediaPath) {
+            this.account = account;
+            this.dialogId = dialogId;
+            this.msgId = msgId;
+            this.senderId = senderId;
+            this.senderName = safe(senderName);
+            this.dialogTitle = safe(dialogTitle);
+            this.caption = safe(caption);
+            this.mediaSummary = safe(mediaSummary);
+            this.ttlSeconds = Math.max(0, ttlSeconds);
+            this.sentAtSec = sentAtSec;
+            this.savedAtMs = savedAtMs;
+            this.mediaPath = safe(mediaPath);
+        }
+
+        public SecretMediaEntry withMediaPath(String newMediaPath) {
+            return new SecretMediaEntry(
+                    account, dialogId, msgId, senderId, senderName, dialogTitle,
+                    caption, mediaSummary, ttlSeconds, sentAtSec, savedAtMs, newMediaPath);
         }
     }
 
@@ -140,6 +224,8 @@ public final class VaultModels {
         public final int editCount;
         public final long latestEditedAtMs;
         public final boolean isChannel;
+        public final String latestMediaSummary;
+        public final boolean hasSavedMedia;
 
         public EditedMessageSummary(
                 int account,
@@ -153,6 +239,24 @@ public final class VaultModels {
                 int editCount,
                 long latestEditedAtMs,
                 boolean isChannel) {
+            this(account, dialogId, msgId, senderId, senderName, dialogTitle,
+                    previousText, latestText, editCount, latestEditedAtMs, isChannel, "", false);
+        }
+
+        public EditedMessageSummary(
+                int account,
+                long dialogId,
+                int msgId,
+                long senderId,
+                String senderName,
+                String dialogTitle,
+                String previousText,
+                String latestText,
+                int editCount,
+                long latestEditedAtMs,
+                boolean isChannel,
+                String latestMediaSummary,
+                boolean hasSavedMedia) {
             this.account = account;
             this.dialogId = dialogId;
             this.msgId = msgId;
@@ -164,6 +268,8 @@ public final class VaultModels {
             this.editCount = editCount;
             this.latestEditedAtMs = latestEditedAtMs;
             this.isChannel = isChannel;
+            this.latestMediaSummary = safe(latestMediaSummary);
+            this.hasSavedMedia = hasSavedMedia;
         }
     }
 
@@ -187,6 +293,8 @@ public final class VaultModels {
         public final int editedMessageCount;
         public final int editedVersionCount;
         public final int editedDialogs;
+        public final int secretMediaCount;
+        public final int secretMediaDialogs;
         public final long dbBytes;
         public final long mediaBytes;
 
@@ -198,11 +306,27 @@ public final class VaultModels {
                 int editedDialogs,
                 long dbBytes,
                 long mediaBytes) {
+            this(deletedCount, deletedDialogs, editedMessageCount, editedVersionCount, editedDialogs,
+                    0, 0, dbBytes, mediaBytes);
+        }
+
+        public VaultStats(
+                int deletedCount,
+                int deletedDialogs,
+                int editedMessageCount,
+                int editedVersionCount,
+                int editedDialogs,
+                int secretMediaCount,
+                int secretMediaDialogs,
+                long dbBytes,
+                long mediaBytes) {
             this.deletedCount = deletedCount;
             this.deletedDialogs = deletedDialogs;
             this.editedMessageCount = editedMessageCount;
             this.editedVersionCount = editedVersionCount;
             this.editedDialogs = editedDialogs;
+            this.secretMediaCount = secretMediaCount;
+            this.secretMediaDialogs = secretMediaDialogs;
             this.dbBytes = Math.max(0L, dbBytes);
             this.mediaBytes = Math.max(0L, mediaBytes);
         }
@@ -212,7 +336,7 @@ public final class VaultModels {
         }
 
         public int totalItems() {
-            return deletedCount + editedMessageCount;
+            return deletedCount + editedMessageCount + secretMediaCount;
         }
     }
 
@@ -259,6 +383,7 @@ public final class VaultModels {
         public final String messageBookmarksJson;
         public final String specialContactsJson;
         public final String localHiddenMessagesJson;
+        public final String ghostOverridesData;
 
         public AccountState(
                 List<Long> localPinnedDialogs,
@@ -267,7 +392,7 @@ public final class VaultModels {
                 List<ShadowBanItem> filterShadowBans,
                 List<ChatRefItem> filterWhitelistedChats) {
             this(localPinnedDialogs, localAllChatsIndex, deletedExcludedChats,
-                    filterShadowBans, filterWhitelistedChats, "", "", "");
+                    filterShadowBans, filterWhitelistedChats, "", "", "", "");
         }
 
         public AccountState(
@@ -279,6 +404,21 @@ public final class VaultModels {
                 String messageBookmarksJson,
                 String specialContactsJson,
                 String localHiddenMessagesJson) {
+            this(localPinnedDialogs, localAllChatsIndex, deletedExcludedChats,
+                    filterShadowBans, filterWhitelistedChats,
+                    messageBookmarksJson, specialContactsJson, localHiddenMessagesJson, "");
+        }
+
+        public AccountState(
+                List<Long> localPinnedDialogs,
+                int localAllChatsIndex,
+                Map<Long, String> deletedExcludedChats,
+                List<ShadowBanItem> filterShadowBans,
+                List<ChatRefItem> filterWhitelistedChats,
+                String messageBookmarksJson,
+                String specialContactsJson,
+                String localHiddenMessagesJson,
+                String ghostOverridesData) {
             this.localPinnedDialogs = localPinnedDialogs != null
                     ? Collections.unmodifiableList(new ArrayList<>(localPinnedDialogs))
                     : Collections.emptyList();
@@ -295,6 +435,7 @@ public final class VaultModels {
             this.messageBookmarksJson = safe(messageBookmarksJson);
             this.specialContactsJson = safe(specialContactsJson);
             this.localHiddenMessagesJson = safe(localHiddenMessagesJson);
+            this.ghostOverridesData = safe(ghostOverridesData);
         }
 
         public static AccountState empty() {
@@ -313,7 +454,19 @@ public final class VaultModels {
                     + filterWhitelistedChats.size()
                     + (!messageBookmarksJson.isEmpty() ? 1 : 0)
                     + (!specialContactsJson.isEmpty() ? 1 : 0)
-                    + (!localHiddenMessagesJson.isEmpty() ? 1 : 0);
+                    + (!localHiddenMessagesJson.isEmpty() ? 1 : 0)
+                    + countSerializedLines(ghostOverridesData);
+        }
+
+        private static int countSerializedLines(String raw) {
+            if (raw == null || raw.isEmpty()) return 0;
+            int count = 0;
+            for (String line : raw.split("\n")) {
+                if (line != null && !line.trim().isEmpty()) {
+                    count++;
+                }
+            }
+            return count;
         }
     }
 

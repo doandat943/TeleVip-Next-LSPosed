@@ -9,6 +9,7 @@ import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
 import com.magiii.televipnext.xposed.ReflectHelper;
 import com.magiii.televipnext.xposed.XposedCompat;
 
+import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 
@@ -67,7 +68,15 @@ public class PreventMedia {
                                                 && param.args.length == 2
                                                 && param.args[0] instanceof Boolean && param.args[1] instanceof Boolean) {
                                             Object thisObject = param.thisObject;
-                                            ReflectHelper.setObjectField(thisObject, Obfuscate.getFieldName("SecretMediaViewer", "onClose"), null);
+                                            String onCloseField = Obfuscate.getFieldName("SecretMediaViewer", "onClose");
+                                            if (onCloseField != null && !onCloseField.isEmpty()) {
+                                                try {
+                                                    Field f = ReflectHelper.findFieldIfExists(thisObject.getClass(), onCloseField);
+                                                    if (f != null) {
+                                                        f.set(thisObject, null);
+                                                    }
+                                                } catch (Throwable ignored) {}
+                                            }
                                         }
                                     }
                                 });
