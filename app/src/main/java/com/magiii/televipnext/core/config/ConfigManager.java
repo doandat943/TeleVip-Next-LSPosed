@@ -175,6 +175,7 @@ public class ConfigManager {
     public static volatile ConfigItem customAppFont;
     public static volatile ConfigItem showUserID;
     public static volatile ConfigItem profileIdAtTop;
+    public static volatile ConfigItem showProfilePeerInfo;
     public static volatile ConfigItem disableNumberRounding;
     public static volatile ConfigItem customCalendar;
 
@@ -522,6 +523,10 @@ public class ConfigManager {
                 !ConfigPreferences.contains(Keys.ProfileIdAtTop) || ConfigPreferences.getBoolean(Keys.ProfileIdAtTop),
                 ShowProfileIdDc::init);
         built.add(profileIdAtTop);
+
+        showProfilePeerInfo = new ConfigItem(ConfigItem.SWITCH, Keys.ShowProfilePeerInfo,
+                ConfigPreferences.getBoolean(Keys.ShowProfilePeerInfo), ShowProfileIdDc::init);
+        built.add(showProfilePeerInfo);
 
         built.add(new ConfigItem(ConfigItem.TEXT, Keys.PeerBadges, PeerBadgesConfig.isEnabled(), PeerBadges::init));
 

@@ -91,7 +91,29 @@ public class ShowProfileIdDc {
 
     private static volatile boolean initialized = false;
 
-    private static final Map<Object, Integer> ID_DC_ROWS = Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Map<Object, InjectedRows> INJECTED_ROWS = Collections.synchronizedMap(new WeakHashMap<>());
+
+    public static final class InjectedRows {
+        public int idDcRow = -1;
+        public int countryRow = -1;
+        public int regDateRow = -1;
+        String countryDisplay;
+        String regDateDisplay;
+
+        public boolean contains(int pos) {
+            return pos >= 0 && (pos == idDcRow || pos == countryRow || pos == regDateRow);
+        }
+
+        public boolean hasAny() {
+            return idDcRow >= 0 || countryRow >= 0 || regDateRow >= 0;
+        }
+
+        public void onRowRemoved(int removedPos) {
+            idDcRow = adjustIndexAfterRemoval(idDcRow, removedPos);
+            countryRow = adjustIndexAfterRemoval(countryRow, removedPos);
+            regDateRow = adjustIndexAfterRemoval(regDateRow, removedPos);
+        }
+    }
     private static final ConcurrentHashMap<Class<?>, Method[]> CHAR_SEQ_ACCESSOR_CACHE = new ConcurrentHashMap<>();
     private static final ThreadLocal<Boolean> IN_SCAN = new ThreadLocal<>();
     private static WeakReference<PopupWindow> activeHintPopup = new WeakReference<>(null);
@@ -236,10 +258,10 @@ public class ShowProfileIdDc {
             HMethod.hookMethod(getItemViewTypeMethod, new BaseMethodHook() {
                 @Override
                 protected void beforeMethod(MethodHookParam param) {
-                    if (Boolean.TRUE.equals(IN_SCAN.get()) || !isFeatureEnabled()) return;
+                    if (Boolean.TRUE.equals(IN_SCAN.get()) || !isAnyFeatureEnabled()) return;
                     Object profileObj = resolveProfileObj(param.thisObject);
-                    Integer idRow = getIdDcRow(profileObj);
-                    if (idRow != null && param.args[0] instanceof Integer && ((Integer) param.args[0]) == idRow.intValue()) {
+                    InjectedRows rows = getInjectedRows(profileObj);
+                    if (rows != null && param.args[0] instanceof Integer && rows.contains((Integer) param.args[0])) {
                         param.setResult(VIEW_TYPE_TEXT_DETAIL);
                     }
                 }
@@ -249,14 +271,14 @@ public class ShowProfileIdDc {
                 HMethod.hookMethod(isEnabledMethod, new BaseMethodHook() {
                     @Override
                     protected void beforeMethod(MethodHookParam param) {
-                        if (!isFeatureEnabled()) return;
+                        if (!isAnyFeatureEnabled()) return;
                         Object profileObj = resolveProfileObj(param.thisObject);
-                        Integer idRow = getIdDcRow(profileObj);
-                        if (idRow == null) return;
+                        InjectedRows rows = getInjectedRows(profileObj);
+                        if (rows == null || !rows.hasAny()) return;
                         View itemView = extractHolderItemView(param.args[0]);
                         if (itemView != null && Boolean.TRUE.equals(itemView.getTag(TAG_ID_DC_BOUND))
                                 && itemView.getTag() instanceof Integer
-                                && ((Integer) itemView.getTag()) == idRow.intValue()) {
+                                && rows.contains((Integer) itemView.getTag())) {
                             param.setResult(Boolean.TRUE);
                         }
                     }
@@ -271,9 +293,9 @@ public class ShowProfileIdDc {
 
                     View itemView = extractHolderItemView(param.args[0]);
                     int pos = (int) param.args[1];
-                    Integer idRow = isFeatureEnabled() ? getIdDcRow(profileObj) : null;
+                    InjectedRows rows = isAnyFeatureEnabled() ? getInjectedRows(profileObj) : null;
 
-                    if (idRow == null || pos != idRow) {
+                    if (rows == null || !rows.contains(pos)) {
                         cleanupRecycledCell(itemView);
                         return;
                     }
@@ -281,7 +303,13 @@ public class ShowProfileIdDc {
                         return;
                     }
 
-                    bindIdDcCell(profileObj, itemView, pos);
+                    if (pos == rows.idDcRow) {
+                        bindIdDcCell(profileObj, itemView, pos);
+                    } else if (pos == rows.countryRow) {
+                        bindPeerInfoCell(itemView, pos, rows.countryDisplay, Translator.get(Keys.ProfilePhoneCountryLabel));
+                    } else if (pos == rows.regDateRow) {
+                        bindPeerInfoCell(itemView, pos, rows.regDateDisplay, Translator.get(Keys.ProfileRegDateLabel));
+                    }
                     param.setResult(null);
                 }
             });
@@ -329,7 +357,7 @@ public class ShowProfileIdDc {
             HMethod.hookMethod(updMethod, new BaseMethodHook() {
                 @Override
                 protected void afterMethod(MethodHookParam param) {
-                    if (!isFeatureEnabled() || param.thisObject == null) return;
+                    if (!isShowIdDcEnabled() || param.thisObject == null) return;
                     try {
                         Object val = dcViewField.get(param.thisObject);
                         if (val instanceof View) {
@@ -424,14 +452,24 @@ public class ShowProfileIdDc {
         return null;
     }
 
-    private static boolean isFeatureEnabled() {
+    private static boolean isShowIdDcEnabled() {
         return ConfigManager.showUserID != null && ConfigManager.showUserID.isEnable();
+    }
+
+    private static boolean isShowPeerInfoEnabled() {
+        return ConfigManager.showProfilePeerInfo != null && ConfigManager.showProfilePeerInfo.isEnable();
+    }
+
+    private static boolean isAnyFeatureEnabled() {
+        return isShowIdDcEnabled() || isShowPeerInfoEnabled();
     }
 
     private static void onAfterUpdateRowsIds(Object profileObj) {
         if (profileObj == null) return;
-        setIdDcRow(profileObj, null);
-        if (!isFeatureEnabled()) return;
+        setInjectedRows(profileObj, null);
+        boolean showIdDc = isShowIdDcEnabled();
+        boolean showPeerInfo = isShowPeerInfoEnabled();
+        if (!showIdDc && !showPeerInfo) return;
 
         try {
             ProfileActivity pa = new ProfileActivity(profileObj);
@@ -448,13 +486,14 @@ public class ShowProfileIdDc {
             int usernamePos = -1;
             int lastInfoPos = -1;
             int firstShadowAfterInfo = -1;
+            InjectedRows rows = new InjectedRows();
 
             IN_SCAN.set(Boolean.TRUE);
             try {
                 for (int i = 0; i < rc; i++) {
                     int vt = (int) getItemViewTypeMethod.invoke(adapter, i);
                     if (vt == VIEW_TYPE_VERSION) {
-                        // Settings screen opened via ProfileActivity: never inject ID/DC here.
+                        // Settings screen opened via ProfileActivity: never inject rows here.
                         return;
                     }
                     if (infoSectionPos < 0) {
@@ -481,57 +520,120 @@ public class ShowProfileIdDc {
                 if (infoSectionPos < 0) {
                     infoSectionPos = firstShadowAfterInfo;
                 }
-                int nativeRowBefore = nativeIdRowField != null ? nativeIdRowField.getInt(profileObj) : -1;
-                boolean hasActiveNativeId = nativeRowBefore >= 0 && nativeRowBefore < rc;
-                if (!hasActiveNativeId && infoSectionPos < 0) return;
 
-                int removedDcRow = removeRowField(profileObj, nativeDcRowField, rowFields, rowCountField, rc);
-                if (removedDcRow >= 0) {
-                    rc--;
-                    infoSectionPos = adjustIndexAfterRemoval(infoSectionPos, removedDcRow);
-                    firstInfoPos = adjustIndexAfterRemoval(firstInfoPos, removedDcRow);
-                    usernamePos = adjustIndexAfterRemoval(usernamePos, removedDcRow);
-                    lastInfoPos = adjustIndexAfterRemoval(lastInfoPos, removedDcRow);
-                }
-                boolean placeAtTop = isProfileIdAtTopEnabled();
-                if (hasActiveNativeId) {
-                    if (placeAtTop && firstInfoPos >= 0) {
-                        int removedNativeId = removeRowField(profileObj, nativeIdRowField, rowFields, rowCountField, rc);
-                        if (removedNativeId >= 0) {
+                if (showIdDc) {
+                    int nativeRowBefore = nativeIdRowField != null ? nativeIdRowField.getInt(profileObj) : -1;
+                    boolean hasActiveNativeId = nativeRowBefore >= 0 && nativeRowBefore < rc;
+                    if (hasActiveNativeId || infoSectionPos >= 0) {
+                        int removedDcRow = removeRowField(profileObj, nativeDcRowField, rowFields, rowCountField, rc);
+                        if (removedDcRow >= 0) {
                             rc--;
-                            infoSectionPos = adjustIndexAfterRemoval(infoSectionPos, removedNativeId);
-                            firstInfoPos = adjustIndexAfterRemoval(firstInfoPos, removedNativeId);
-                            usernamePos = adjustIndexAfterRemoval(usernamePos, removedNativeId);
-                            lastInfoPos = adjustIndexAfterRemoval(lastInfoPos, removedNativeId);
+                            infoSectionPos = adjustIndexAfterRemoval(infoSectionPos, removedDcRow);
+                            firstInfoPos = adjustIndexAfterRemoval(firstInfoPos, removedDcRow);
+                            usernamePos = adjustIndexAfterRemoval(usernamePos, removedDcRow);
+                            lastInfoPos = adjustIndexAfterRemoval(lastInfoPos, removedDcRow);
                         }
-                    } else {
-                        int nativeRow = nativeIdRowField.getInt(profileObj);
-                        if (nativeRow >= 0 && nativeRow < rc) {
-                            nativeIdRowField.setInt(profileObj, -1);
-                            setIdDcRow(profileObj, nativeRow);
-                            return;
+                        boolean placeAtTop = isProfileIdAtTopEnabled();
+                        if (hasActiveNativeId) {
+                            if (placeAtTop && firstInfoPos >= 0) {
+                                int removedNativeId = removeRowField(profileObj, nativeIdRowField, rowFields, rowCountField, rc);
+                                if (removedNativeId >= 0) {
+                                    rc--;
+                                    infoSectionPos = adjustIndexAfterRemoval(infoSectionPos, removedNativeId);
+                                    firstInfoPos = adjustIndexAfterRemoval(firstInfoPos, removedNativeId);
+                                    usernamePos = adjustIndexAfterRemoval(usernamePos, removedNativeId);
+                                    lastInfoPos = adjustIndexAfterRemoval(lastInfoPos, removedNativeId);
+                                }
+                            } else if (nativeIdRowField != null) {
+                                int nativeRow = nativeIdRowField.getInt(profileObj);
+                                if (nativeRow >= 0 && nativeRow < rc) {
+                                    nativeIdRowField.setInt(profileObj, -1);
+                                    rows.idDcRow = nativeRow;
+                                    if (nativeRow > lastInfoPos) {
+                                        lastInfoPos = nativeRow;
+                                    }
+                                }
+                            }
                         }
                     }
                 }
-                if (infoSectionPos < 0 && firstInfoPos < 0) return;
             } finally {
                 IN_SCAN.remove();
             }
 
-            int insertPos = resolveInsertPosition(isProfileIdAtTopEnabled(), firstInfoPos, usernamePos, lastInfoPos, infoSectionPos);
-            if (insertPos < 0) return;
-
-            for (Field f : rowFields) {
-                int val = f.getInt(profileObj);
-                if (val >= insertPos) {
-                    f.setInt(profileObj, val + 1);
+            if (showIdDc && rows.idDcRow < 0 && (infoSectionPos >= 0 || firstInfoPos >= 0)) {
+                int insertPos = resolveInsertPosition(
+                        isProfileIdAtTopEnabled(), firstInfoPos, usernamePos, lastInfoPos, infoSectionPos);
+                if (insertPos >= 0) {
+                    shiftRowFields(profileObj, insertPos, 1);
+                    rc++;
+                    rowCountField.setInt(profileObj, rc);
+                    rows.idDcRow = insertPos;
+                    infoSectionPos = adjustIndexAfterInsertion(infoSectionPos, insertPos, 1);
+                    firstInfoPos = adjustIndexAfterInsertion(firstInfoPos, insertPos, 1);
+                    usernamePos = adjustIndexAfterInsertion(usernamePos, insertPos, 1);
+                    lastInfoPos = adjustIndexAfterInsertion(lastInfoPos, insertPos, 1);
+                    if (lastInfoPos < insertPos && (infoSectionPos < 0 || insertPos <= infoSectionPos)) {
+                        lastInfoPos = insertPos;
+                    }
                 }
             }
-            rowCountField.setInt(profileObj, rc + 1);
-            setIdDcRow(profileObj, insertPos);
+
+            if (showPeerInfo && userId > 0L && (infoSectionPos >= 0 || firstInfoPos >= 0)) {
+                ProfilePeerInfoHelper.PeerInfoData peerInfo =
+                        ProfilePeerInfoHelper.extractPeerInfo(profileObj, userId, pa.getCurrentAccount());
+                if (peerInfo != null && peerInfo.hasVisibleMetadata()) {
+                    Locale tgLocale = ProfilePeerInfoHelper.resolveTelegramLocale();
+                    String countryDisp = peerInfo.hasPhoneCountry()
+                            ? ProfilePeerInfoHelper.formatCountryDisplay(peerInfo.phoneCountryCode, tgLocale)
+                            : null;
+                    String regDisp = peerInfo.hasRegistrationMonth()
+                            ? ProfilePeerInfoHelper.formatRegistrationMonth(peerInfo.registrationMonth, tgLocale)
+                            : null;
+                    if (countryDisp != null && countryDisp.isEmpty()) countryDisp = null;
+                    if (regDisp != null && regDisp.isEmpty()) regDisp = null;
+
+                    int peerCount = (countryDisp != null ? 1 : 0) + (regDisp != null ? 1 : 0);
+                    int peerInsertPos = lastInfoPos >= 0 ? lastInfoPos + 1 : infoSectionPos;
+                    if (peerCount > 0 && peerInsertPos >= 0 && peerInsertPos <= rc) {
+                        shiftRowFields(profileObj, peerInsertPos, peerCount);
+                        if (rows.idDcRow >= peerInsertPos) {
+                            rows.idDcRow += peerCount;
+                        }
+                        rc += peerCount;
+                        rowCountField.setInt(profileObj, rc);
+                        int cursor = peerInsertPos;
+                        if (countryDisp != null) {
+                            rows.countryRow = cursor++;
+                            rows.countryDisplay = countryDisp;
+                        }
+                        if (regDisp != null) {
+                            rows.regDateRow = cursor;
+                            rows.regDateDisplay = regDisp;
+                        }
+                    }
+                }
+            }
+
+            if (rows.hasAny()) {
+                setInjectedRows(profileObj, rows);
+            }
         } catch (Throwable t) {
             Logger.e(t);
         }
+    }
+
+    private static void shiftRowFields(Object profileObj, int insertPos, int delta) throws IllegalAccessException {
+        for (Field f : rowFields) {
+            int val = f.getInt(profileObj);
+            if (val >= insertPos) {
+                f.setInt(profileObj, val + delta);
+            }
+        }
+    }
+
+    private static int adjustIndexAfterInsertion(int index, int insertPos, int delta) {
+        return index >= insertPos && index >= 0 ? index + delta : index;
     }
 
     /**
@@ -634,30 +736,51 @@ public class ShowProfileIdDc {
                         showFloatingHint(v, hint);
                     });
                 } else {
-                    if (setImageTakesDesc) {
-                        setImageMethod.invoke(itemView, null, null);
-                    } else {
-                        setImageMethod.invoke(itemView, (Object) null);
-                    }
-                    applyImageClickListener(itemView, null);
+                    clearCellImage(itemView);
                 }
             }
 
-            itemView.setTag(pos);
-            itemView.setTag(TAG_ID_DC_BOUND, Boolean.TRUE);
-            applySelectableBackground(itemView);
-
-            itemView.setOnClickListener(v -> copyWithFeedback(v, rawCopyId, false));
-            itemView.setOnLongClickListener(v -> {
-                String longVal = userId > 0
-                        ? "tg://openmessage?user_id=" + userId
-                        : ("ID: " + rawCopyId + " | " + dcLine);
-                copyWithFeedback(v, longVal, true);
-                return true;
-            });
+            String longVal = userId > 0
+                    ? "tg://openmessage?user_id=" + userId
+                    : ("ID: " + rawCopyId + " | " + dcLine);
+            finalizeCellInteraction(itemView, pos, rawCopyId, longVal);
         } catch (Throwable t) {
             Logger.e(t);
         }
+    }
+
+    private static void bindPeerInfoCell(View itemView, int pos, String titleValue, String subtitleLabel) {
+        try {
+            String safeTitle = titleValue != null ? titleValue : "";
+            String safeSubtitle = subtitleLabel != null ? subtitleLabel : "";
+            setTextAndValueMethod.invoke(itemView, safeTitle, safeSubtitle, false);
+            clearCellImage(itemView);
+            finalizeCellInteraction(itemView, pos, safeTitle, safeTitle);
+        } catch (Throwable t) {
+            Logger.e(t);
+        }
+    }
+
+    private static void finalizeCellInteraction(View itemView, int pos, String clickCopyVal, String longCopyVal) {
+        itemView.setTag(pos);
+        itemView.setTag(TAG_ID_DC_BOUND, Boolean.TRUE);
+        applySelectableBackground(itemView);
+        itemView.setOnClickListener(v -> copyWithFeedback(v, clickCopyVal, false));
+        itemView.setOnLongClickListener(v -> {
+            copyWithFeedback(v, longCopyVal, true);
+            return true;
+        });
+    }
+
+    private static void clearCellImage(View itemView) throws Exception {
+        if (setImageMethod != null) {
+            if (setImageTakesDesc) {
+                setImageMethod.invoke(itemView, null, null);
+            } else {
+                setImageMethod.invoke(itemView, (Object) null);
+            }
+        }
+        applyImageClickListener(itemView, null);
     }
 
     private static void applyImageClickListener(View itemView, View.OnClickListener listener) throws Exception {
@@ -1203,34 +1326,37 @@ public class ShowProfileIdDc {
         return null;
     }
 
-    private static Integer getIdDcRow(Object profileObj) {
+    private static InjectedRows getInjectedRows(Object profileObj) {
         if (profileObj == null) return null;
-        synchronized (ID_DC_ROWS) {
-            return ID_DC_ROWS.get(profileObj);
+        synchronized (INJECTED_ROWS) {
+            return INJECTED_ROWS.get(profileObj);
         }
     }
 
-    private static void setIdDcRow(Object profileObj, Integer row) {
+    private static void setInjectedRows(Object profileObj, InjectedRows rows) {
         if (profileObj == null) return;
-        synchronized (ID_DC_ROWS) {
-            if (row == null) {
-                ID_DC_ROWS.remove(profileObj);
+        synchronized (INJECTED_ROWS) {
+            if (rows == null || !rows.hasAny()) {
+                INJECTED_ROWS.remove(profileObj);
             } else {
-                ID_DC_ROWS.put(profileObj, row);
+                INJECTED_ROWS.put(profileObj, rows);
             }
         }
     }
 
     /**
-     * Adjusts the injected ID/DC row position when another feature (such as HidePhone)
-     * removes a row before it in ProfileActivity#updateRowsIds.
+     * Adjusts injected row positions when another feature (such as HidePhone)
+     * removes a row before them in ProfileActivity#updateRowsIds.
      */
     public static void onRowRemoved(Object profileObj, int removedPos) {
         if (profileObj == null || removedPos < 0) return;
-        synchronized (ID_DC_ROWS) {
-            Integer idRow = ID_DC_ROWS.get(profileObj);
-            if (idRow != null && idRow > removedPos) {
-                ID_DC_ROWS.put(profileObj, idRow - 1);
+        synchronized (INJECTED_ROWS) {
+            InjectedRows rows = INJECTED_ROWS.get(profileObj);
+            if (rows != null) {
+                rows.onRowRemoved(removedPos);
+                if (!rows.hasAny()) {
+                    INJECTED_ROWS.remove(profileObj);
+                }
             }
         }
     }

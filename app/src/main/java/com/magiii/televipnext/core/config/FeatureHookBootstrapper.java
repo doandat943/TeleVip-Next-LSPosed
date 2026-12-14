@@ -156,7 +156,9 @@ public final class FeatureHookBootstrapper {
         // Register HidePhone hooks unconditionally (no-op in MODE_OFF) so live mode toggles work without restart.
         if (ConfigManager.hidePhone != null && !hidePhoneInited) ensureHooked("HidePhone", HidePhone::init);
         if (ConfigManager.liquidGlass != null && LiquidGlass.isSupported()) ensureHooked("LiquidGlass", LiquidGlass::init);
-        if (ConfigManager.showUserID != null) ensureHooked("ShowProfileIdDc", ShowProfileIdDc::init);
+        if (ConfigManager.showUserID != null || ConfigManager.showProfilePeerInfo != null) {
+            ensureHooked("ShowProfileIdDc", ShowProfileIdDc::init);
+        }
         if (EnableNewsFeed.isSupported()) ensureHooked("EnableNewsFeed", EnableNewsFeed::init);
         if (HideBottomBarTabs.isSupported()) {
             ensureHooked("HideBottomBarTabs", HideBottomBarTabs::init);
