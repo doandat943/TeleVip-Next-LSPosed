@@ -34,6 +34,8 @@ public final class ClientNativeSettingsResolver {
             case ForkgramClassic:
             case Mercurygram:
             case TelegramPlus:
+            case iMe:
+            case iMeWeb:
                 return true;
             default:
                 return false;
@@ -52,7 +54,7 @@ public final class ClientNativeSettingsResolver {
             String nekoPkg = "Ltw/nekomimi/nekogram/settings/";
             String baseNekoXDesc = "Ltw/nekomimi/nekogram/settings/BaseNekoXSettingsActivity;";
             if (!MappingContext.hasClass(scanner, baseNekoXDesc)) {
-                baseNekoXDesc = scanner.findClassByPredicate(nekoPkg, baseFragmentDesc, (desc, fields, methods) -> {
+                DexScanner.ClassPredicate baseNekoPred = (desc, fields, methods) -> {
                     boolean hasHashMap = false;
                     for (DexScanner.FieldInfo f : fields) {
                         if (!f.isStatic && "Ljava/util/HashMap;".equals(f.typeDesc)) {
@@ -61,7 +63,11 @@ public final class ClientNativeSettingsResolver {
                         }
                     }
                     return hasHashMap && findNekoScrollToRowMethod(scanner, desc, methods) != null;
-                });
+                };
+                baseNekoXDesc = scanner.findClassByPredicate(nekoPkg, baseFragmentDesc, baseNekoPred);
+                if (baseNekoXDesc == null) {
+                    baseNekoXDesc = scanner.findClassByPredicate(null, baseFragmentDesc, baseNekoPred);
+                }
             }
             if (baseNekoXDesc != null) {
                 List<DexScanner.MethodInfo> baseMethods = scanner.getMethods(baseNekoXDesc);
@@ -87,7 +93,8 @@ public final class ClientNativeSettingsResolver {
 
                 String nekoGeneral = "Ltw/nekomimi/nekogram/settings/NekoGeneralSettingsActivity;";
                 if (!MappingContext.hasClass(scanner, nekoGeneral)) {
-                    nekoGeneral = scanner.findClassByStrings(nekoPkg, baseNekoXDesc, "4.8K -> 4777", "DialogsSettings");
+                    nekoGeneral = MappingContext.findClassByStringsWithFallback(
+                            scanner, nekoPkg, baseNekoXDesc, "4.8K -> 4777", "DialogsSettings");
                 }
                 if (nekoGeneral != null) {
                     ctx.addClass("tw.nekomimi.nekogram.settings.NekoGeneralSettingsActivity", nekoGeneral);
@@ -95,7 +102,8 @@ public final class ClientNativeSettingsResolver {
 
                 String nekoChat = "Ltw/nekomimi/nekogram/settings/NekoChatSettingsActivity;";
                 if (!MappingContext.hasClass(scanner, nekoChat)) {
-                    nekoChat = scanner.findClassByStrings(nekoPkg, baseNekoXDesc, "StickerSize", "DoubleTapAction", "MessageMenu");
+                    nekoChat = MappingContext.findClassByStringsWithFallback(
+                            scanner, nekoPkg, baseNekoXDesc, "StickerSize", "DoubleTapAction", "MessageMenu");
                 }
                 if (nekoChat != null) {
                     ctx.addClass("tw.nekomimi.nekogram.settings.NekoChatSettingsActivity", nekoChat);
@@ -103,7 +111,8 @@ public final class ClientNativeSettingsResolver {
 
                 String nekoExp = "Ltw/nekomimi/nekogram/settings/NekoExperimentalSettingsActivity;";
                 if (!MappingContext.hasClass(scanner, nekoExp)) {
-                    nekoExp = scanner.findClassByStrings(nekoPkg, baseNekoXDesc, "Experiment", "GhostMode", "SensitiveDisableFiltering");
+                    nekoExp = MappingContext.findClassByStringsWithFallback(
+                            scanner, nekoPkg, baseNekoXDesc, "Experiment", "GhostMode", "SensitiveDisableFiltering");
                 }
                 if (nekoExp != null) {
                     ctx.addClass("tw.nekomimi.nekogram.settings.NekoExperimentalSettingsActivity", nekoExp);
@@ -111,7 +120,8 @@ public final class ClientNativeSettingsResolver {
 
                 String ghostAct = "Ltw/nekomimi/nekogram/settings/GhostModeActivity;";
                 if (!MappingContext.hasClass(scanner, ghostAct)) {
-                    String cand = scanner.findClassByStrings(nekoPkg, null,
+                    String cand = MappingContext.findClassByStringsWithFallback(
+                            scanner, nekoPkg, null,
                             "sendReadMessagePackets", "sendOnlinePackets", "sendUploadProgress");
                     if (cand != null && scanner.isSubclassOf(cand, baseFragmentDesc)) {
                         ghostAct = cand;
@@ -122,17 +132,17 @@ public final class ClientNativeSettingsResolver {
                 if (ghostAct != null) {
                     ctx.addClass("tw.nekomimi.nekogram.settings.GhostModeActivity", ghostAct);
                 }
-
-                String naConfigDesc = "Lxyz/nextalone/nagram/NaConfig;";
-                if (!MappingContext.hasClass(scanner, naConfigDesc)) {
-                    naConfigDesc = scanner.findClassByStrings(null, null, "ShowHiddenFeature", "DisableStories");
-                }
-                if (naConfigDesc != null) {
-                    ctx.addClass("xyz.nextalone.nagram.NaConfig", naConfigDesc);
-                }
-
-                resolveNekoConfigItem(ctx, scanner);
             }
+
+            String naConfigDesc = "Lxyz/nextalone/nagram/NaConfig;";
+            if (!MappingContext.hasClass(scanner, naConfigDesc)) {
+                naConfigDesc = scanner.findClassByStrings(null, null, "ShowHiddenFeature", "DisableStories");
+            }
+            if (naConfigDesc != null) {
+                ctx.addClass("xyz.nextalone.nagram.NaConfig", naConfigDesc);
+            }
+
+            resolveNekoConfigItem(ctx, scanner);
         }
 
         if (current == null || current == ClientManager.Client.Momogram) {
@@ -163,6 +173,9 @@ public final class ClientNativeSettingsResolver {
         }
         if (current == null || current == ClientManager.Client.TelegramPlus) {
             resolvePlusNativeConfigs(ctx, scanner, baseFragmentDesc);
+        }
+        if (current == null || current == ClientManager.Client.iMe || current == ClientManager.Client.iMeWeb) {
+            resolveIMeNativeConfigs(ctx, scanner);
         }
     }
 
@@ -322,23 +335,65 @@ public final class ClientNativeSettingsResolver {
     }
 
     private static void resolveTelegraphNativeConfigs(MappingContext ctx, DexScanner scanner) {
-        String tgCfgDesc = scanner.findClassByStrings(
-                "Lorg/telegram/messenger/", null, "scratch_number", "telegraph");
+        String tgCfgDesc = MappingContext.findClassByStringsWithFallback(
+                scanner, "Lorg/telegram/messenger/", null, "scratch_number", "time_with_seconds");
         if (tgCfgDesc == null) return;
-        resolveStaticBoolCache(ctx, scanner, NativeMappingKeys.TG_SCRATCH_NUMBER,
+        resolveStaticBoolCacheOrWrapper(ctx, scanner, NativeMappingKeys.TG_SCRATCH_NUMBER,
                 tgCfgDesc, "scratch_number");
-        resolveStaticBoolCache(ctx, scanner, NativeMappingKeys.TG_TIME_WITH_SECONDS,
+        resolveStaticBoolCacheOrWrapper(ctx, scanner, NativeMappingKeys.TG_TIME_WITH_SECONDS,
                 tgCfgDesc, "time_with_seconds");
-        resolveStaticBoolCache(ctx, scanner, NativeMappingKeys.TG_BOOST_UPLOAD_SPEED,
+        resolveStaticBoolCacheOrWrapper(ctx, scanner, NativeMappingKeys.TG_BOOST_UPLOAD_SPEED,
                 tgCfgDesc, "boost_upload_speed");
-        resolveStaticBoolCache(ctx, scanner, NativeMappingKeys.TG_MAIN_PAGE_SHOW_DOWNLOADS,
+        resolveStaticBoolCacheOrWrapper(ctx, scanner, NativeMappingKeys.TG_MAIN_PAGE_SHOW_DOWNLOADS,
                 tgCfgDesc, "main_page_show_downloads");
-        resolveStaticBoolCache(ctx, scanner, NativeMappingKeys.TG_MAIN_PAGE_SHOW_STORIES,
+        resolveStaticBoolCacheOrWrapper(ctx, scanner, NativeMappingKeys.TG_MAIN_PAGE_SHOW_STORIES,
                 tgCfgDesc, "main_page_show_stories");
-        resolveStaticBoolCache(ctx, scanner, NativeMappingKeys.TG_SHOW_SHORT_MEMBER,
+        resolveStaticBoolCacheOrWrapper(ctx, scanner, NativeMappingKeys.TG_SHOW_SHORT_MEMBER,
                 tgCfgDesc, "show_short_member");
-        resolveStaticBoolCache(ctx, scanner, NativeMappingKeys.TG_JUMP_NEXT_CHANNEL,
+        resolveStaticBoolCacheOrWrapper(ctx, scanner, NativeMappingKeys.TG_JUMP_NEXT_CHANNEL,
                 tgCfgDesc, "chat_jump_next_channel");
+    }
+
+    private static void resolveStaticBoolCacheOrWrapper(
+            MappingContext ctx,
+            DexScanner scanner,
+            String mappingKey,
+            String cfgDesc,
+            String prefKey) {
+        resolveStaticBoolCache(ctx, scanner, mappingKey, cfgDesc, prefKey);
+        if (ctx.classMap.containsKey(mappingKey)) {
+            return;
+        }
+        for (DexScanner.MethodInfo m : scanner.getMethods(cfgDesc)) {
+            if (!m.usesString(prefKey)) continue;
+            DexScanner.FieldInfo fi = scanner.findStaticFieldWrittenAfterString(
+                    cfgDesc, m.name, m.paramDescs, prefKey, cfgDesc, null, 12);
+            if (fi == null || fi.typeDesc == null || !fi.typeDesc.startsWith("L")) continue;
+
+            String getter = null;
+            boolean multiGetter = false;
+            String setter = null;
+            boolean multiSetter = false;
+            for (DexScanner.MethodInfo wm : scanner.getMethods(fi.typeDesc)) {
+                if (wm.isStatic) continue;
+                if ("Z".equals(wm.returnDesc) && wm.paramDescs.length == 0) {
+                    if (getter == null) getter = wm.name;
+                    else if (!getter.equals(wm.name)) multiGetter = true;
+                } else if ("V".equals(wm.returnDesc) && wm.paramDescs.length == 1
+                        && "Z".equals(wm.paramDescs[0])) {
+                    if (setter == null) setter = wm.name;
+                    else if (!setter.equals(wm.name)) multiSetter = true;
+                }
+            }
+            if (!multiGetter && getter != null && !multiSetter && setter != null) {
+                ctx.addClass(mappingKey, cfgDesc);
+                ctx.addField(mappingKey, "field", fi.name);
+                ctx.addClass(NativeMappingKeys.TG_BOOL_WRAPPER, fi.typeDesc);
+                ctx.addMethod(NativeMappingKeys.TG_BOOL_WRAPPER, "get", getter);
+                ctx.addMethod(NativeMappingKeys.TG_BOOL_WRAPPER, "set", setter);
+                return;
+            }
+        }
     }
 
     private static void resolveNekogramNativeConfigs(MappingContext ctx, DexScanner scanner) {
@@ -419,6 +474,113 @@ public final class ClientNativeSettingsResolver {
             resolveStaticBoolCache(ctx, scanner, NativeMappingKeys.MG_REMOVE_ADS_AND_PROXY_SPONSOR,
                     mgCfgDesc, "mg_removeAdsAndProxySponsor");
         }
+    }
+
+    private static void resolveIMeNativeConfigs(MappingContext ctx, DexScanner scanner) {
+        String accDesc = "Lorg/telegram/messenger/AccountInstance;";
+        if (!MappingContext.hasClass(scanner, accDesc)) {
+            return;
+        }
+        if (MappingContext.hasMethodNamed(scanner, accDesc, "getProfileManager")
+                && MappingContext.hasMethodNamed(scanner, accDesc, "getProfileSettings")) {
+            return;
+        }
+        String enumDesc = scanner.findClassByStrings("Lcom/iMe/", null, "DISABLED", "TELEGRAM_API");
+        if (enumDesc == null) {
+            enumDesc = scanner.findClassByStrings("Lcom/iMe/", null, "DISABLED", "BOT_API");
+        }
+        if (enumDesc == null) return;
+
+        final String idTypeDesc = enumDesc;
+        String psDesc = scanner.findClassByPredicate("Lcom/iMe/", (d, fs, ms) -> {
+            for (DexScanner.FieldInfo f : fs) {
+                if (!f.isStatic && idTypeDesc.equals(f.typeDesc)) {
+                    return true;
+                }
+            }
+            return false;
+        });
+        if (psDesc == null) return;
+
+        final String profileSettingsDesc = psDesc;
+        String pmDesc = scanner.findClassByPredicate("Lcom/iMe/fork/manager/", (d, fs, ms) -> {
+            for (DexScanner.MethodInfo m : ms) {
+                if (profileSettingsDesc.equals(m.returnDesc)) return true;
+                for (String p : m.paramDescs) {
+                    if (profileSettingsDesc.equals(p)) return true;
+                }
+            }
+            for (DexScanner.MethodInfo m : ms) {
+                if (m.codeOff != 0 && !scanner.getCalledMethodsInMethod(d, m.name, m.paramDescs, profileSettingsDesc).isEmpty()) {
+                    return true;
+                }
+            }
+            return false;
+        });
+        if (pmDesc == null) return;
+
+        String fcDesc = null;
+        String accFcMethod = null;
+        String fcPmMethod = null;
+        for (DexScanner.MethodInfo m : scanner.getMethods(accDesc)) {
+            if (m.isStatic || m.paramDescs.length != 0 || m.returnDesc == null
+                    || !m.returnDesc.startsWith("Lcom/iMe/fork/controller/")) {
+                continue;
+            }
+            String uniquePm = null;
+            boolean ambiguous = false;
+            for (DexScanner.MethodInfo fm : scanner.getMethods(m.returnDesc)) {
+                if (!fm.isStatic && fm.paramDescs.length == 0 && pmDesc.equals(fm.returnDesc)) {
+                    if (uniquePm != null) {
+                        ambiguous = true;
+                        break;
+                    }
+                    uniquePm = fm.name;
+                }
+            }
+            if (!ambiguous && uniquePm != null) {
+                fcDesc = m.returnDesc;
+                accFcMethod = m.name;
+                fcPmMethod = uniquePm;
+                break;
+            }
+        }
+        if (fcDesc == null) return;
+
+        String pmGetSettingsMethod = null;
+        for (String cur = pmDesc; cur != null && cur.startsWith("Lcom/iMe/") && pmGetSettingsMethod == null;
+                cur = scanner.getSuperClass(cur)) {
+            for (DexScanner.MethodInfo m : scanner.getMethods(cur)) {
+                if (m.isStatic || m.paramDescs.length != 0 || m.returnDesc == null) continue;
+                if (!psDesc.equals(m.returnDesc)
+                        && !m.returnDesc.startsWith("Lcom/iMe/fork/model/settings/")
+                        && !scanner.isSubclassOf(psDesc, m.returnDesc)) {
+                    continue;
+                }
+                boolean readsField = false;
+                for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(cur, m.name, m.paramDescs, cur)) {
+                    if (m.returnDesc.equals(rf.typeDesc)) {
+                        readsField = true;
+                        break;
+                    }
+                }
+                if (!readsField) continue;
+                for (DexScanner.FieldInfo wf : scanner.getWrittenFieldsInMethod(cur, m.name, m.paramDescs, cur)) {
+                    if (m.returnDesc.equals(wf.typeDesc)) {
+                        pmGetSettingsMethod = m.name;
+                        break;
+                    }
+                }
+                if (pmGetSettingsMethod != null) break;
+            }
+        }
+        if (pmGetSettingsMethod == null) return;
+
+        ctx.addClass(NativeMappingKeys.IME_FORK_CONTROLLER, fcDesc);
+        ctx.addMethod(NativeMappingKeys.IME_FORK_CONTROLLER, "fromAccount", accFcMethod);
+        ctx.addMethod(NativeMappingKeys.IME_FORK_CONTROLLER, "profileManager", fcPmMethod);
+        ctx.addClass(NativeMappingKeys.IME_PROFILE_MANAGER, pmDesc);
+        ctx.addMethod(NativeMappingKeys.IME_PROFILE_MANAGER, "getSettings", pmGetSettingsMethod);
     }
 
     private static void resolvePlusNativeConfigs(

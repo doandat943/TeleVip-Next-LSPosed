@@ -429,6 +429,31 @@ public class LocaleController {
     }
 
     /**
+     * Formats unix seconds into localized "Month Year" using Telegram's mapped
+     * {@code LocaleController.formatYearMont(long, boolean)} (honoring Hijri/custom calendar hooks).
+     */
+    public static String formatYearMont(long unixSeconds, boolean alwaysShowYear) {
+        if (unixSeconds <= 0L) return null;
+        Class<?> lcCls = ClassLoad.getClass(ClassNames.LOCALE_CONTROLLER, Utils.classLoader, false);
+        if (lcCls == null) return null;
+        try {
+            String mapped = Obfuscate.getMethodName("LocaleController", "formatYearMont");
+            Method m = mapped != null
+                    ? findCachedStaticStringMethod(lcCls, "ym", mapped, long.class, boolean.class)
+                    : null;
+            if (m == null && !"formatYearMont".equals(mapped)) {
+                m = findCachedStaticStringMethod(lcCls, "ym", "formatYearMont", long.class, boolean.class);
+            }
+            if (m != null) {
+                Object res = m.invoke(null, unixSeconds, alwaysShowYear);
+                return res instanceof String ? (String) res : null;
+            }
+        } catch (Throwable ignored) {
+        }
+        return null;
+    }
+
+    /**
      * Formats a {@code TLRPC$User}'s status into Telegram's localized status label.
      * When {@code isOnlineOut} is provided (length >= 1), it receives Telegram's online flag.
      */

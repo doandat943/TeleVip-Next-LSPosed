@@ -41,7 +41,7 @@ public final class NativeFeatureRegistry {
         registerEntinyGram();
         registerPlusMessenger();
         registerAyuGram();
-        registerNagramXTurboAndNxGram();
+        registerNagramXTurbo();
         // Official Telegram, Nicegram (legacy HidePhoneNumber toggle does not affect Telegram 13.x SettingsActivity#setInfo),
         // Turrit, XPlus, and unlisted forks have 0 native entries.
         for (Map.Entry<ClientManager.Client, Map<String, NativeFeatureTarget>> entry : REGISTRY.entrySet()) {
@@ -375,7 +375,7 @@ public final class NativeFeatureRegistry {
                 .nativeScroll(NativeScrollMode.NEKO_SCROLL_TO_ROW, scrollKey)
                 .resKeys(resKeys)
                 .texts(texts)
-                .hint("Nagram X Fork > Ghost Mode")
+                .hint("Nagram XF > Ghost Mode")
                 .nativeConfig(binding)
                 .build();
     }
@@ -414,74 +414,74 @@ public final class NativeFeatureRegistry {
                 "Don't Send Online", "Go Offline Automatically"));
 
         put(c, Keys.HidePhone, nagramNeko(general, "HidePhone",
-                "Hide Phone Number", "Nagram X Fork > General"));
+                "Hide Phone Number", "Nagram XF > General"));
 
         putAll(c, nagramNa(experimental, "DisableStories",
-                "Disable Stories", "Nagram X Fork > Experimental"),
+                "Disable Stories", "Nagram XF > Experimental"),
                 Keys.HideStoriesChatList,
                 Keys.HideStoriesRings,
                 Keys.HideStoriesProfile,
                 Keys.DisableStoriesPosting);
 
         putAll(c, nagramNa(ayuSpy, "EnableSaveDeletedMessages",
-                "Save Deleted Messages", "Nagram X Fork > AyuSpy"),
+                "Save Deleted Messages", "Nagram XF > AyuSpy"),
                 Keys.ShowDeletedMessages,
                 Keys.ShowDeletedPrivate,
                 Keys.ShowDeletedGroups,
                 Keys.ShowDeletedChannels);
 
         put(c, Keys.SaveEditsHistory, nagramNa(ayuSpy, "EnableSaveEditsHistory",
-                "Save Edits History", "Nagram X Fork > AyuSpy"));
+                "Save Edits History", "Nagram XF > AyuSpy"));
 
         put(c, Keys.MessageFilters, NativeFeatureTarget.fragment("tw.nekomimi.nekogram.filters.RegexFiltersSettingActivity")
                 .fallbackClasses(ayuMoments)
                 .nativeScroll(NativeScrollMode.NEKO_SCROLL_TO_ROW, "RegexFilters")
                 .resKeys("RegexFilters", "RegexFiltersEnabled")
                 .texts("Regex Filters", "Message Filters")
-                .hint("Nagram X Fork > AyuMoments > Regex Filters")
+                .hint("Nagram XF > AyuMoments > Regex Filters")
                 .nativeConfig(NativeConfigBinding.nekoConfigItem(NA_CONFIG, "RegexFilters"))
                 .build());
 
         put(c, Keys.ShowMessageID, nagramNa(chat, "ShowMessageID",
-                "Show Message ID", "Nagram X Fork > Chats"));
+                "Show Message ID", "Nagram XF > Chats"));
 
         put(c, Keys.DownloadSpeed, nagramNeko(experimental, "enhancedFileLoader",
-                "Download Speed Boost", "Nagram X Fork > Experimental"));
+                "Download Speed Boost", "Nagram XF > Experimental"));
 
         put(c, Keys.UploadSpeed, nagramNeko(experimental, "uploadBoost",
-                "Upload Speed Boost", "Nagram X Fork > Experimental"));
+                "Upload Speed Boost", "Nagram XF > Experimental"));
 
         NativeFeatureTarget nxfTabs = NativeFeatureTarget.fragment(mainTabs)
                 .nativeScroll(NativeScrollMode.NEKO_SCROLL_TO_ROW, "MainTabsDisplayMode")
                 .resKeys("MainTabsDisplayMode", "MainTabsCustomize")
                 .texts("Bottom Bar Display Mode", "Customize Bottom Tabs")
-                .hint("Nagram X Fork > Customize Bottom Tabs")
+                .hint("Nagram XF > Customize Bottom Tabs")
                 .build();
         put(c, Keys.HideBottomBarTabs, nxfTabs);
 
         put(c, Keys.HideNewChatButton, nagramNa(appearance, "DisableDialogsFloatingButton",
-                "Hide Floating Button", "Nagram X Fork > Appearance"));
+                "Hide Floating Button", "Nagram XF > Appearance"));
 
         put(c, Keys.HideSponsoredAds, nagramNeko(ayuMoments, "DisableAds",
-                "Disable ads", "Nagram X Fork > AyuMoments"));
+                "Disable ads", "Nagram XF > AyuMoments"));
 
         put(c, Keys.ShowUserID, nagramNeko(general, "ShowIdAndDc",
-                "Show ID / DC in Profile", "Nagram X Fork > General"));
+                "Show ID / DC in Profile", "Nagram XF > General"));
 
         put(c, Keys.ShowTimeSeconds, nagramNeko(chat, "showSeconds",
-                "Show Timestamp in Seconds", "Nagram X Fork > Chats"));
+                "Show Timestamp in Seconds", "Nagram XF > Chats"));
 
         put(c, Keys.DisableNumberRounding, nagramNeko(general, "DisableNumberRounding",
-                "Disable Number Rounding", "Nagram X Fork > General"));
+                "Disable Number Rounding", "Nagram XF > General"));
 
         put(c, Keys.AlwaysShowDownloads, nagramNa(appearance, "AlwaysShowDownloadIcon",
-                "Always Show Download Icon", "Nagram X Fork > Appearance"));
+                "Always Show Download Icon", "Nagram XF > Appearance"));
 
         put(c, Keys.LocalPremiumStatus, nagramNeko(ayuMoments, "localPremium",
-                "Local Premium", "Nagram X Fork > AyuMoments"));
+                "Local Premium", "Nagram XF > AyuMoments"));
 
         put(c, Keys.DisableNextChannel, nagramNeko(chat, "disableSwipeToNextChannel",
-                "Disable Swipe to Next Channel", "Nagram X Fork > Chats"));
+                "Disable Swipe to Next Channel", "Nagram XF > Chats"));
     }
 
     // =========================================================================
@@ -1018,10 +1018,10 @@ public final class NativeFeatureRegistry {
     // =========================================================================
     private static void registerAyuGram() {
         final ClientManager.Client c = ClientManager.Client.AyuGram;
-        final String ayuGhost = "com.radolyn.ayugram.ui.preferences.GhostModePreferencesActivity";
-        final String ayuSpy = "com.radolyn.ayugram.ui.preferences.SpyPreferencesActivity";
-        final String ayuFilters = "com.radolyn.ayugram.ui.preferences.FiltersPreferencesActivity";
-        final String ayuGeneral = "com.radolyn.ayugram.ui.preferences.GeneralPreferencesActivity";
+        final String ayuGhost = "com.radolyn.ayugram.preferences.GhostModePreferencesActivity";
+        final String ayuSpy = "com.radolyn.ayugram.preferences.SpyPreferencesActivity";
+        final String ayuFilters = "com.radolyn.ayugram.preferences.FiltersPreferencesActivity";
+        final String ayuCustomization = "com.radolyn.ayugram.preferences.CustomizationPreferencesActivity";
 
         putAll(c, NativeFeatureTarget.fragment(ayuGhost)
                         .texts("Ghost Mode", "Don't read messages")
@@ -1043,23 +1043,116 @@ public final class NativeFeatureRegistry {
                 .hint("AyuGram > Filters")
                 .build());
 
-        putAll(c, NativeFeatureTarget.fragment(ayuGeneral)
+        putAll(c, NativeFeatureTarget.fragment(ayuCustomization)
                         .texts("Local Telegram Premium", "Allow Saving Restricted Content")
-                        .hint("AyuGram > General")
+                        .hint("AyuGram > Customization")
                         .build(),
                 Keys.LocalPremiumStatus, Keys.RemovesContentSaving);
     }
 
     // =========================================================================
-    // 14. Nagram X Turbo & NXGram (Nagram X fork family)
+    // 14. Nagram X Turbo (nu.gpu.nagramxturbo)
     // =========================================================================
-    private static void registerNagramXTurboAndNxGram() {
-        Map<String, NativeFeatureTarget> nxfMap = REGISTRY.get(ClientManager.Client.NagramXF);
-        if (nxfMap == null || nxfMap.isEmpty()) return;
-        registerShared(new java.util.LinkedHashMap<>(nxfMap),
-                ClientManager.Client.NagramX,
-                ClientManager.Client.NagramXTurbo,
-                ClientManager.Client.NagramXTurboAlt,
-                ClientManager.Client.NXGram);
+    private static NativeFeatureTarget nxtGhost(
+            String prefKey, boolean inverted, String[] resKeys, String... texts) {
+        NativeConfigBinding binding = NativeConfigBinding.nekoConfigItem(NEKO_CONFIG, prefKey);
+        if (inverted) {
+            binding = binding.inverted();
+        }
+        return NativeFeatureTarget.fragment("tw.nekomimi.nekogram.settings.GhostModeActivity")
+                .optionalInFlavor()
+                .nativeScroll(NativeScrollMode.NEKO_SCROLL_TO_ROW, prefKey)
+                .resKeys(resKeys)
+                .texts(texts)
+                .hint("Nagram X Turbo > Ghost Mode")
+                .nativeConfig(binding)
+                .build();
+    }
+
+    private static void registerNagramXTurbo() {
+        final ClientManager.Client c = ClientManager.Client.NagramXTurbo;
+        final String general = "tw.nekomimi.nekogram.settings.NekoGeneralSettingsActivity";
+        final String chat = "tw.nekomimi.nekogram.settings.NekoChatSettingsActivity";
+        final String experimental = "tw.nekomimi.nekogram.settings.NekoExperimentalSettingsActivity";
+        final String turbo = "tw.nekomimi.nekogram.settings.TurboSettingsActivity";
+
+        putAll(c, nxtGhost("sendReadMessagePackets", true,
+                new String[]{"DontSendReadMessagePackets", "DontReadMessages"}, "Don't Read Messages"),
+                Keys.HideSeenPrivateChat, Keys.HideSeenGroups, Keys.HideSeenChannel);
+
+        put(c, Keys.MarkReadAfterSend, nxtGhost("markReadAfterSend", false,
+                new String[]{"MarkReadAfterSend", "MarkReadAfterAction"}, "Read on Interact", "Mark Read After Send"));
+
+        putAll(c, nxtGhost("sendUploadProgress", true,
+                new String[]{"DontSendUploadProgress"}, "Don't Send Typing"),
+                Keys.HideTyping, Keys.HideTypingText, Keys.HideTypingMedia);
+
+        put(c, Keys.HideStoryView, nxtGhost("sendReadStoriesPackets", true,
+                new String[]{"DontReadStoriesPackets", "DontReadStories"}, "Don't Read Stories"));
+
+        put(c, Keys.HideOnline, nxtGhost("sendOnlinePackets", true,
+                new String[]{"DontSendOnlinePackets"}, "Don't Send Online"));
+
+        put(c, Keys.HidePhone, nagramNeko(general, "HidePhone",
+                "Hide Phone Number", "Nagram X Turbo > General"));
+
+        put(c, Keys.ShowUserID, nagramNeko(general, "ShowIdAndDc",
+                "Show ID / DC in Profile", "Nagram X Turbo > General"));
+
+        put(c, Keys.DisableNumberRounding, nagramNeko(general, "DisableNumberRounding",
+                "Disable Number Rounding", "Nagram X Turbo > General"));
+
+        put(c, Keys.HideNewChatButton, nagramNa(general, "DisableDialogsFloatingButton",
+                "Hide Floating Button", "Nagram X Turbo > General"));
+
+        put(c, Keys.AlwaysShowDownloads, nagramNa(general, "AlwaysShowDownloadIcon",
+                "Always Show Download Icon", "Nagram X Turbo > General"));
+
+        put(c, Keys.HideBottomBarTabs, nagramNa(general, "HideBottomNavigationBar",
+                "Hide Bottom Navigation Bar", "Nagram X Turbo > General"));
+
+        put(c, Keys.ShowMessageID, nagramNa(chat, "ShowMessageID",
+                "Show Message ID", "Nagram X Turbo > Chats"));
+
+        put(c, Keys.ShowTimeSeconds, nagramNeko(chat, "showSeconds",
+                "Show Timestamp in Seconds", "Nagram X Turbo > Chats"));
+
+        put(c, Keys.DisableNextChannel, nagramNeko(chat, "disableSwipeToNextChannel",
+                "Disable Swipe to Next Channel", "Nagram X Turbo > Chats"));
+
+        putAll(c, nagramNa(experimental, "DisableStories",
+                "Disable Stories", "Nagram X Turbo > Experimental"),
+                Keys.HideStoriesChatList,
+                Keys.HideStoriesRings,
+                Keys.HideStoriesProfile,
+                Keys.DisableStoriesPosting);
+
+        put(c, Keys.LocalPremiumStatus, nagramNeko(experimental, "localPremium",
+                "Local Premium", "Nagram X Turbo > Experimental"));
+
+        put(c, Keys.DownloadSpeed, nagramNa(turbo, "DownloadSpeedBoost",
+                "Download Speed Boost", "Nagram X Turbo > Turbo"));
+
+        put(c, Keys.UploadSpeed, nagramNeko(turbo, "uploadBoost",
+                "Upload Speed Boost", "Nagram X Turbo > Turbo"));
+
+        putAll(c, nagramNa(turbo, "EnableSaveDeletedMessages",
+                "Save Deleted Messages", "Nagram X Turbo > Turbo"),
+                Keys.ShowDeletedMessages,
+                Keys.ShowDeletedPrivate,
+                Keys.ShowDeletedGroups,
+                Keys.ShowDeletedChannels);
+
+        put(c, Keys.SaveEditsHistory, nagramNa(turbo, "EnableSaveEditsHistory",
+                "Save Edits History", "Nagram X Turbo > Turbo"));
+
+        put(c, Keys.MessageFilters, NativeFeatureTarget.fragment("tw.nekomimi.nekogram.filters.RegexFiltersSettingActivity")
+                .optionalInFlavor()
+                .nativeScroll(NativeScrollMode.NEKO_SCROLL_TO_ROW, "RegexFilters")
+                .resKeys("RegexFilters", "RegexFiltersEnabled")
+                .texts("Regex Filters", "Message Filters")
+                .hint("Nagram X Turbo > Regex Filters")
+                .nativeConfig(NativeConfigBinding.nekoConfigItem(NA_CONFIG, "RegexFilters"))
+                .build());
     }
 }

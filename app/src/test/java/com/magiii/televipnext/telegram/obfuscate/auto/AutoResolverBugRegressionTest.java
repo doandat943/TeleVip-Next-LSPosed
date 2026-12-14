@@ -1187,10 +1187,10 @@ public class AutoResolverBugRegressionTest {
 
     @Test
     public void clientNativeSettingsResolverSupportsNagramXFamily() {
-        assertTrue(ClientNativeSettingsResolver.hasNativeSettingsMappings(ClientManager.Client.NagramX));
+        assertTrue(ClientNativeSettingsResolver.hasNativeSettingsMappings(ClientManager.Client.NagramXF));
         assertTrue(ClientNativeSettingsResolver.hasNativeSettingsMappings(ClientManager.Client.NagramXTurbo));
-        assertTrue(ClientNativeSettingsResolver.hasNativeSettingsMappings(ClientManager.Client.NagramXTurboAlt));
-        assertTrue(ClientNativeSettingsResolver.hasNativeSettingsMappings(ClientManager.Client.NXGram));
+        assertTrue(ClientNativeSettingsResolver.hasNativeSettingsMappings(ClientManager.Client.iMe));
+        assertTrue(ClientNativeSettingsResolver.hasNativeSettingsMappings(ClientManager.Client.iMeWeb));
         assertFalse(ClientNativeSettingsResolver.hasNativeSettingsMappings(null));
         assertFalse(ClientNativeSettingsResolver.hasNativeSettingsMappings(ClientManager.Client.Telegram));
     }

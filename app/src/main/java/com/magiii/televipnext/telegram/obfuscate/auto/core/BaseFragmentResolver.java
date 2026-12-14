@@ -76,6 +76,7 @@ public final class BaseFragmentResolver {
             // LaunchActivity#presentFragment3: (BaseFragment, Z, Z) -> Z
             String presentFrag3 = scanner.findSingleMethod(launchActDesc, false, "Z", baseFragmentDesc, "Z", "Z");
             ctx.addMethod("LaunchActivity", "presentFragment3", presentFrag3);
+            resolveLaunchLanguageAlertMethods(ctx, scanner, launchActDesc);
 
             resolveBaseFragmentMethods(ctx, scanner, baseFragmentDesc);
             actionBarDesc = resolveActionBar(ctx, scanner, baseFragmentDesc);
@@ -168,6 +169,13 @@ public final class BaseFragmentResolver {
         }
         if (fragViewField != null) {
             ctx.addField("BaseFragment", "fragmentView", fragViewField);
+        }
+
+        String argsField = MappingContext.hasFieldNamed(scanner, baseFragmentDesc, "arguments")
+                ? "arguments"
+                : scanner.findSingleField(baseFragmentDesc, false, "Landroid/os/Bundle;");
+        if (argsField != null) {
+            ctx.addField("BaseFragment", "arguments", argsField);
         }
 
         // BaseFragment#getParentActivity: () -> Activity
@@ -395,6 +403,88 @@ public final class BaseFragmentResolver {
                     }
                 }
             }
+        }
+
+        // BaseFragment#onPause()V
+        if (MappingContext.hasZeroArgMethodNamed(scanner, baseFragmentDesc, "onPause")) {
+            ctx.addMethod("BaseFragment", "onPause", "onPause");
+        } else {
+            String onResumeName = ctx.methodMap.get("BaseFragment#onResume");
+            if (onResumeName != null) {
+                Set<String> pausedZFields = new HashSet<>();
+                for (DexScanner.FieldInfo wf : scanner.getWrittenFieldsInMethod(
+                        baseFragmentDesc, onResumeName, new String[0], baseFragmentDesc)) {
+                    if (!wf.isStatic && "Z".equals(wf.typeDesc)) {
+                        pausedZFields.add(wf.name);
+                    }
+                }
+                if (!pausedZFields.isEmpty()) {
+                    String pauseMatch = null;
+                    int pauseCount = 0;
+                    for (DexScanner.MethodInfo m : scanner.getMethods(baseFragmentDesc)) {
+                        if (m.isStatic || !"V".equals(m.returnDesc) || m.paramDescs.length != 0
+                                || m.name.equals(onResumeName) || m.name.startsWith("<")) {
+                            continue;
+                        }
+                        boolean writesSameZ = false;
+                        for (DexScanner.FieldInfo wf : scanner.getWrittenFieldsInMethod(
+                                baseFragmentDesc, m.name, new String[0], baseFragmentDesc)) {
+                            if (!wf.isStatic && "Z".equals(wf.typeDesc) && pausedZFields.contains(wf.name)) {
+                                writesSameZ = true;
+                                break;
+                            }
+                        }
+                        if (writesSameZ) {
+                            pauseMatch = m.name;
+                            pauseCount++;
+                        }
+                    }
+                    if (pauseCount == 1 && pauseMatch != null) {
+                        ctx.addMethod("BaseFragment", "onPause", pauseMatch);
+                    }
+                }
+            }
+        }
+    }
+
+    private static void resolveLaunchLanguageAlertMethods(
+            MappingContext ctx, DexScanner scanner, String launchActDesc) {
+        if (scanner == null || launchActDesc == null) return;
+        String exactMain = null;
+        String structuralMain = null;
+        String exactInternal = null;
+        String structuralInternal = null;
+        for (DexScanner.MethodInfo m : scanner.getMethods(launchActDesc)) {
+            if (m.isStatic || !"V".equals(m.returnDesc) || m.codeOff == 0) continue;
+            if (m.paramDescs.length == 3
+                    && m.paramDescs[0].equals(m.paramDescs[1])
+                    && !m.paramDescs[0].isEmpty()
+                    && "Ljava/lang/String;".equals(m.paramDescs[2])) {
+                if ("showLanguageAlertInternal".equals(m.name)) {
+                    exactInternal = m.name;
+                } else if (structuralInternal == null
+                        && (m.usesString("ChooseYourLanguage") || m.usesString("ChangeLanguageLater"))) {
+                    structuralInternal = m.name;
+                }
+            } else if (m.paramDescs.length == 0
+                    || (m.paramDescs.length == 1 && "Z".equals(m.paramDescs[0]))) {
+                if ("showLanguageAlert".equals(m.name)) {
+                    exactMain = m.name;
+                } else if (structuralMain == null
+                        && m.getInsnsSize() < 700
+                        && m.usesString("ChooseYourLanguage")
+                        && m.usesString("ChangeLanguageLater")) {
+                    structuralMain = m.name;
+                }
+            }
+        }
+        String resolvedInternal = exactInternal != null ? exactInternal : structuralInternal;
+        if (resolvedInternal != null) {
+            ctx.addMethod("LaunchActivity", "showLanguageAlertInternal", resolvedInternal);
+        }
+        String resolvedMain = exactMain != null ? exactMain : structuralMain;
+        if (resolvedMain != null) {
+            ctx.addMethod("LaunchActivity", "showLanguageAlert", resolvedMain);
         }
     }
 

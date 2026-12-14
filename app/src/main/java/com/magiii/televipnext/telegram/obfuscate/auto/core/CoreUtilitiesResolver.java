@@ -173,10 +173,18 @@ public final class CoreUtilitiesResolver {
                 if (f.isStatic && "I".equals(f.typeDesc)) staticInts++;
             }
             if (staticInts < 100) return false;
+            boolean hasPost = false;
+            boolean hasGetInstance = false;
             for (DexScanner.MethodInfo m : methods) {
-                if (!m.isStatic && "V".equals(m.returnDesc) && m.paramDescs.length == 2
+                if (!hasPost && !m.isStatic && "V".equals(m.returnDesc) && m.paramDescs.length == 2
                         && (("I".equals(m.paramDescs[0]) && "[Ljava/lang/Object;".equals(m.paramDescs[1]))
                             || ("[Ljava/lang/Object;".equals(m.paramDescs[0]) && "I".equals(m.paramDescs[1])))) {
+                    hasPost = true;
+                } else if (!hasGetInstance && m.isStatic && desc.equals(m.returnDesc)
+                        && m.paramDescs.length == 1 && "I".equals(m.paramDescs[0])) {
+                    hasGetInstance = true;
+                }
+                if (hasPost && hasGetInstance) {
                     return true;
                 }
             }

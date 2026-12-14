@@ -142,11 +142,17 @@ public class ClassNames {
     public static final String TEXT_DETAIL_CELL = "org.telegram.ui.Cells.TextDetailCell";
     public static final String TLRPC_USER_PROFILE_PHOTO = "org.telegram.tgnet.TLRPC$UserProfilePhoto";
     public static final String TLRPC_CHAT_PHOTO = "org.telegram.tgnet.TLRPC$ChatPhoto";
+    public static final String TLRPC_PEER_SETTINGS = "org.telegram.tgnet.TLRPC$PeerSettings";
     public static final String LITE_MODE = "org.telegram.messenger.LiteMode";
     public static final String GLASS_ENGINE = "org.telegram.utils.glass.GlassEngine";
     public static final String LIQUID_GLASS_EFFECT = "org.telegram.ui.Components.blur3.LiquidGlassEffect";
     public static final String BLURRED_BACKGROUND_DRAWABLE = "org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable";
     public static final String BLURRED_BACKGROUND_DRAWABLE_IMPL = "org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable$ImplRenderNode";
+    public static final String BLURRED_BACKGROUND_PROVIDER_IMPL = "org.telegram.ui.Components.blur3.drawable.color.impl.BlurredBackgroundProviderImpl";
+    public static final String DOWNSCALED_RENDER_NODE = "org.telegram.ui.Components.blur3.DownscaleScrollableNoiseSuppressor$DownscaledRenderNode";
+    public static final String GLASS_SOURCE_RENDER_NODE = "org.telegram.utils.glass.source.GlassSourceRenderNode";
+    public static final String GLASS_CAPTURE_POSITION = "org.telegram.utils.glass.GlassCaptureSourceCanvas$Position";
+    public static final String DIALOGS_CONTENT_VIEW = "org.telegram.ui.DialogsActivity$ContentView";
     public static final String MESSAGE_DRAWABLE = "org.telegram.ui.ActionBar.MessageDrawable";
     public static final String BASE_FRAGMENT = "org.telegram.ui.ActionBar.BaseFragment";
     public static final String FILTERS_SETUP_ACTIVITY = "org.telegram.ui.FiltersSetupActivity";
@@ -191,6 +197,7 @@ public class ClassNames {
     public static final String DIALOG_CELL = "org.telegram.ui.Cells.DialogCell";
     public static final String DOWNLOAD_CONTROLLER = "org.telegram.messenger.DownloadController";
     public static final String TRANSLATE_CONTROLLER = "org.telegram.messenger.TranslateController";
+    public static final String RESTRICTED_LANGUAGES_SELECT_ACTIVITY = "org.telegram.ui.RestrictedLanguagesSelectActivity";
     public static final String TL_MESSAGES_TRANSLATE_TEXT = "org.telegram.tgnet.TLRPC$TL_messages_translateText";
     public static final String TL_MESSAGES_TRANSLATE_RESULT = "org.telegram.tgnet.TLRPC$TL_messages_translateResult";
     public static final String TL_MESSAGES_TRANSLATE_RICH_MESSAGE = "org.telegram.tgnet.TLRPC$TL_messages_translateRichMessage";
@@ -232,6 +239,7 @@ public class ClassNames {
     public static final String TLRPC_TL_DOCUMENT_ATTRIBUTE_ANIMATED = "org.telegram.tgnet.TLRPC$TL_documentAttributeAnimated";
     public static final String TLRPC_TL_DOCUMENT_ATTRIBUTE_STICKER = "org.telegram.tgnet.TLRPC$TL_documentAttributeSticker";
     public static final String TLRPC_TL_DOCUMENT_ATTRIBUTE_CUSTOM_EMOJI = "org.telegram.tgnet.TLRPC$TL_documentAttributeCustomEmoji";
+    public static final String TLRPC_TL_DOCUMENT_ATTRIBUTE_FILENAME = "org.telegram.tgnet.TLRPC$TL_documentAttributeFilename";
     public static final String VOIP_HELPER = "org.telegram.ui.Components.voip.VoIPHelper";
     public static final String VOIP_SERVICE = "org.telegram.messenger.voip.VoIPService";
     public static final String CHAT_ACTIVITY_ENTER_VIEW_EMOJI_DELEGATE = "org.telegram.ui.Components.ChatActivityEnterView$EmojiViewDelegate";
@@ -317,4 +325,6 @@ public class ClassNames {
     public static final String TL_MESSAGES_SEND_QUICK_REPLY_MESSAGES = "org.telegram.tgnet.TLRPC$TL_messages_sendQuickReplyMessages";
     public static final String TL_PHONE_REQUEST_CALL = "org.telegram.tgnet.tl.TL_phone$requestCall";
     public static final String TL_MESSAGES_SEND_ENCRYPTED_SERVICE = "org.telegram.tgnet.TLRPC$TL_messages_sendEncryptedService";
+    public static final String NEKOGRAM_UPDATE_HELPER = "tw.nekomimi.nekogram.helpers.remote.UpdateHelper";
+    public static final String TL_UPDATE_DIALOG_FILTER_ORDER = "org.telegram.tgnet.tl.TL_update$TL_updateDialogFilterOrder";
 }

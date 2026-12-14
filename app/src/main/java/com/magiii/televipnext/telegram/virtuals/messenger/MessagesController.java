@@ -130,6 +130,13 @@ public class MessagesController {
     }
 
     /**
+     * Looks up cached TLRPC.PeerSettings by dialog ID (0ms RAM lookup, returns {@code null} if not loaded).
+     */
+    public Object getPeerSettings(long dialogId) {
+        return lookupById("getPeerSettings", dialogId);
+    }
+
+    /**
      * Looks up a cached TLRPC.ChatFull by positive chat/channel ID (0ms RAM lookup, returns {@code null} if not loaded).
      */
     public Object getChatFull(long chatId) {

@@ -608,9 +608,8 @@ public final class NativeConfigController {
             NativeConfigBinding b, ClassLoader loader, int accountOverride) throws Throwable {
         Object accountInstance = resolveIMeAccountInstance(b, loader, accountOverride);
         if (accountInstance == null || isEmpty(b.getterMethod) || isEmpty(b.prefKey)) return null;
-        Method getSettings = findInstanceMethodInHierarchy(accountInstance.getClass(), b.getterMethod);
-        if (getSettings == null) return null;
-        Object settings = getSettings.invoke(accountInstance);
+        Object manager = resolveIMeProfileManager(accountInstance, b);
+        Object settings = resolveIMeProfileSettings(accountInstance, manager, b);
         if (settings == null) return null;
         Field enumField = findUniqueMatchingEnumField(settings.getClass(), b.prefKey);
         if (enumField == null) return null;
@@ -625,12 +624,10 @@ public final class NativeConfigController {
         if (accountInstance == null || isEmpty(b.getterMethod) || isEmpty(b.setterMethod) || isEmpty(b.prefKey)) {
             return false;
         }
-        Method getSettings = findInstanceMethodInHierarchy(accountInstance.getClass(), b.getterMethod);
-        Method getManager = findInstanceMethodInHierarchy(accountInstance.getClass(), b.setterMethod);
-        if (getSettings == null || getManager == null) return false;
-        Object settings = getSettings.invoke(accountInstance);
-        Object manager = getManager.invoke(accountInstance);
-        if (settings == null || manager == null) return false;
+        Object manager = resolveIMeProfileManager(accountInstance, b);
+        if (manager == null) return false;
+        Object settings = resolveIMeProfileSettings(accountInstance, manager, b);
+        if (settings == null) return false;
 
         Field enumField = findUniqueMatchingEnumField(settings.getClass(), b.prefKey);
         if (enumField == null) return false;
@@ -644,6 +641,40 @@ public final class NativeConfigController {
         Object updatedSettings = copyKotlinDataWithEnum(settings, enumField.getType(), offEnum);
         if (updatedSettings == null) return false;
         return invokeIMeSetSettings(manager, updatedSettings);
+    }
+
+    private static Object resolveIMeProfileManager(
+            Object accountInstance, NativeConfigBinding b) throws Throwable {
+        Method direct = findInstanceMethodInHierarchy(accountInstance.getClass(), b.setterMethod);
+        if (direct != null) {
+            return direct.invoke(accountInstance);
+        }
+        String fcMethodName = Obfuscate.getMethodName(NativeMappingKeys.IME_FORK_CONTROLLER, "fromAccount");
+        String pmMethodName = Obfuscate.getMethodName(NativeMappingKeys.IME_FORK_CONTROLLER, "profileManager");
+        if ("fromAccount".equals(fcMethodName) || "profileManager".equals(pmMethodName)) {
+            return null;
+        }
+        Method getFc = findInstanceMethodInHierarchy(accountInstance.getClass(), fcMethodName);
+        if (getFc == null) return null;
+        Object fc = getFc.invoke(accountInstance);
+        if (fc == null) return null;
+        Method getPm = findInstanceMethodInHierarchy(fc.getClass(), pmMethodName);
+        return getPm != null ? getPm.invoke(fc) : null;
+    }
+
+    private static Object resolveIMeProfileSettings(
+            Object accountInstance, Object manager, NativeConfigBinding b) throws Throwable {
+        Method direct = findInstanceMethodInHierarchy(accountInstance.getClass(), b.getterMethod);
+        if (direct != null) {
+            return direct.invoke(accountInstance);
+        }
+        if (manager == null) return null;
+        String gsMethodName = Obfuscate.getMethodName(NativeMappingKeys.IME_PROFILE_MANAGER, "getSettings");
+        if ("getSettings".equals(gsMethodName)) {
+            return null;
+        }
+        Method getSettings = findInstanceMethodInHierarchy(manager.getClass(), gsMethodName);
+        return getSettings != null ? getSettings.invoke(manager) : null;
     }
 
     private static Object resolveIMeAccountInstance(
@@ -853,6 +884,12 @@ public final class NativeConfigController {
         if (b == null || isEmpty(b.prefKey)) {
             return null;
         }
+        if (b.gateKey == null && !isEmpty(b.cacheMappingKey)) {
+            Boolean wrapped = readStaticBooleanWrapper(b.cacheMappingKey, loader);
+            if (wrapped != null) {
+                return wrapped;
+            }
+        }
         if (prefs != null) {
             if (b.gateKey != null && !prefs.getBoolean(b.gateKey, b.gateDefault)) {
                 return Boolean.FALSE;
@@ -872,7 +909,14 @@ public final class NativeConfigController {
 
     static boolean writeSharedPrefsBool(
             SharedPreferences prefs, NativeConfigBinding b, boolean value, ClassLoader loader) {
-        if (prefs == null || b == null || isEmpty(b.prefKey)) {
+        if (b == null || isEmpty(b.prefKey)) {
+            return false;
+        }
+        if (b.gateKey == null && !isEmpty(b.cacheMappingKey)
+                && writeStaticBooleanWrapper(b.cacheMappingKey, value, loader)) {
+            return true;
+        }
+        if (prefs == null) {
             return false;
         }
         SharedPreferences.Editor editor = prefs.edit().putBoolean(b.prefKey, value);
@@ -989,6 +1033,62 @@ public final class NativeConfigController {
             return f;
         }
         return null;
+    }
+
+    private static Field resolveStaticObjectCacheField(String cacheSpec, ClassLoader loader) {
+        if (isEmpty(cacheSpec) || cacheSpec.indexOf('#') > 0) return null;
+        Class<?> cls = resolveMappedOnlyClass(cacheSpec, loader);
+        String fieldName = Obfuscate.getFieldName(cacheSpec, "field");
+        if (cls == null || isEmpty(fieldName) || "field".equals(fieldName)) {
+            return null;
+        }
+        Field f = ReflectHelper.findFieldIfExists(cls, fieldName);
+        if (f != null && Modifier.isStatic(f.getModifiers()) && !f.getType().isPrimitive()) {
+            f.setAccessible(true);
+            return f;
+        }
+        return null;
+    }
+
+    private static Boolean readStaticBooleanWrapper(String cacheSpec, ClassLoader loader) {
+        if (isEmpty(cacheSpec) || cacheSpec.indexOf('#') > 0) return null;
+        String getterName = Obfuscate.getMethodName(NativeMappingKeys.TG_BOOL_WRAPPER, "get");
+        if (isEmpty(getterName) || "get".equals(getterName)) return null;
+        try {
+            Field f = resolveStaticObjectCacheField(cacheSpec, loader);
+            if (f == null) return null;
+            Object wrapper = f.get(null);
+            if (wrapper == null) return null;
+            Method getter = findInstanceMethodInHierarchy(wrapper.getClass(), getterName);
+            if (getter == null || (getter.getReturnType() != boolean.class
+                    && getter.getReturnType() != Boolean.class)) {
+                return null;
+            }
+            Object res = getter.invoke(wrapper);
+            return (res instanceof Boolean) ? (Boolean) res : null;
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    private static boolean writeStaticBooleanWrapper(
+            String cacheSpec, boolean value, ClassLoader loader) {
+        if (isEmpty(cacheSpec) || cacheSpec.indexOf('#') > 0) return false;
+        String setterName = Obfuscate.getMethodName(NativeMappingKeys.TG_BOOL_WRAPPER, "set");
+        if (isEmpty(setterName) || "set".equals(setterName)) return false;
+        try {
+            Field f = resolveStaticObjectCacheField(cacheSpec, loader);
+            if (f == null) return false;
+            Object wrapper = f.get(null);
+            if (wrapper == null) return false;
+            Method setter = findInstanceMethodInHierarchy(wrapper.getClass(), setterName, boolean.class);
+            if (setter == null) return false;
+            setter.invoke(wrapper, value);
+            return true;
+        } catch (Throwable t) {
+            Logger.e(t);
+            return false;
+        }
     }
 
     private static Method findInstanceMethodInHierarchy(

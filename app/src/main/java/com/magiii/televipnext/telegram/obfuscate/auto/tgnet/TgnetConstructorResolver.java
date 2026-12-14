@@ -165,8 +165,23 @@ public final class TgnetConstructorResolver {
         ctorTargets.put(0x71bd134c, ClassNames.TLRPC_TL_DIALOG_FOLDER);
         ctorTargets.put(0xefd48c89, ClassNames.TL_MESSAGES_GET_DIALOG_FILTERS);
         ctorTargets.put(0xc563c1e4, ClassNames.TL_MESSAGES_UPDATE_DIALOG_FILTERS_ORDER);
+        ctorTargets.put(0xa5d72105, ClassNames.TL_UPDATE_DIALOG_FILTER_ORDER);
         ctorTargets.put(0x2ad93719, ClassNames.TL_MESSAGES_DIALOG_FILTERS);
         ctorTargets.put(0x363293ae, ClassNames.TL_DIALOG_FILTER_DEFAULT);
+
+        // Personal server-only Premium RPCs (LocalPremiumServerGuard)
+        ctorTargets.put(0xfbd3de6b, "org.telegram.tgnet.tl.TL_account$updateEmojiStatus");
+        ctorTargets.put(0x684d214e, "org.telegram.tgnet.tl.TL_account$updateColor");
+        ctorTargets.put(0x7cefa15d, "org.telegram.tgnet.tl.TL_account$updateColor");
+        ctorTargets.put(0xd94305e0, "org.telegram.tgnet.tl.TL_account$updatePersonalChannel");
+        ctorTargets.put(0xfd2dda49, "org.telegram.tgnet.TLRPC$TL_messages_toggleDialogFilterTags");
+        ctorTargets.put(0x4b00e066, "org.telegram.tgnet.tl.TL_account$updateBusinessWorkHours");
+        ctorTargets.put(0x9e6b131a, "org.telegram.tgnet.tl.TL_account$updateBusinessLocation");
+        ctorTargets.put(0x66cdafc4, "org.telegram.tgnet.tl.TL_account$updateBusinessGreetingMessage");
+        ctorTargets.put(0xa26a7fa5, "org.telegram.tgnet.tl.TL_account$updateBusinessAwayMessage");
+        ctorTargets.put(0xa614d034, "org.telegram.tgnet.tl.TL_account$updateBusinessIntro");
+        ctorTargets.put(0x646e1097, "org.telegram.tgnet.tl.TL_account$toggleConnectedBotPaused");
+        ctorTargets.put(0x66a08c7e, "org.telegram.tgnet.tl.TL_account$updateConnectedBot");
 
         // Peer, InputPeer, Dialog, Document, UserFull, Photo, ReplyHeader, InputUser & Entity concrete subtypes
         final String PEER_USER_KEY = "_TL_peerUser";
@@ -184,6 +199,10 @@ public final class TgnetConstructorResolver {
         final String TL_REPLY_HEADER_NEW_KEY = "_TL_messageReplyHeader_new";
         final String TL_REPLY_HEADER_OLD_KEY = "_TL_messageReplyHeader_old";
         final String TL_INPUT_USER_KEY = "_TL_inputUser";
+        final String TL_PEER_SETTINGS_NEW_KEY = "_TL_peerSettings_new";
+        final String TL_PEER_SETTINGS_200_KEY = "_TL_peerSettings_200";
+        ctorTargets.put(0x2441c84b, TL_PEER_SETTINGS_NEW_KEY);
+        ctorTargets.put(0xf47741f7, TL_PEER_SETTINGS_200_KEY);
         ctorTargets.put(0x59511722, PEER_USER_KEY);
         ctorTargets.put(0x36c6019a, PEER_CHAT_KEY);
         ctorTargets.put(0xa2a5371e, PEER_CHANNEL_KEY);
@@ -227,6 +246,7 @@ public final class TgnetConstructorResolver {
         ctorTargets.put(0x11b58939, ClassNames.TLRPC_TL_DOCUMENT_ATTRIBUTE_ANIMATED);
         ctorTargets.put(0x6319d612, ClassNames.TLRPC_TL_DOCUMENT_ATTRIBUTE_STICKER);
         ctorTargets.put(0xfd149899, ClassNames.TLRPC_TL_DOCUMENT_ATTRIBUTE_CUSTOM_EMOJI);
+        ctorTargets.put(0x15590068, ClassNames.TLRPC_TL_DOCUMENT_ATTRIBUTE_FILENAME);
 
         final String TL_UPDATES_KEY = "_TL_updates";
         final String TL_UPDATES_COMBINED_KEY = "_TL_updatesCombined";
@@ -491,7 +511,9 @@ public final class TgnetConstructorResolver {
             }
         }
         if (ctx.classMap.containsKey(ClassNames.TL_MESSAGES_READ_DISCUSSION)) {
-            resolveReadPeerField(ctx, scanner, found.get(ClassNames.TL_MESSAGES_READ_DISCUSSION), "TLRPC$TL_messages_readDiscussion");
+            String readDiscDesc = found.get(ClassNames.TL_MESSAGES_READ_DISCUSSION);
+            resolveReadPeerField(ctx, scanner, readDiscDesc, "TLRPC$TL_messages_readDiscussion");
+            resolveReadDiscussionIntFields(ctx, scanner, readDiscDesc, 0xf731a9f4);
         }
         if (ctx.classMap.containsKey(ClassNames.TL_MESSAGES_READ_MENTIONS)) {
             resolveReadPeerField(ctx, scanner, found.get(ClassNames.TL_MESSAGES_READ_MENTIONS), "TLRPC$TL_messages_readMentions");
@@ -712,6 +734,7 @@ public final class TgnetConstructorResolver {
         }
         String[][] folderListTargets = {
                 {ClassNames.TL_MESSAGES_UPDATE_DIALOG_FILTERS_ORDER, "TLRPC$TL_messages_updateDialogFiltersOrder", "order"},
+                {ClassNames.TL_UPDATE_DIALOG_FILTER_ORDER, "TLRPC$TL_updateDialogFilterOrder", "order"},
                 {ClassNames.TL_MESSAGES_DIALOG_FILTERS, "TLRPC$TL_messages_dialogFilters", "filters"}
         };
         for (String[] pair : folderListTargets) {
@@ -761,10 +784,12 @@ public final class TgnetConstructorResolver {
         if (userFullSubDesc == null) userFullSubDesc = found.get(TL_USER_FULL_OLD_KEY);
         String replyHeaderSubDesc = found.get(TL_REPLY_HEADER_NEW_KEY);
         if (replyHeaderSubDesc == null) replyHeaderSubDesc = found.get(TL_REPLY_HEADER_OLD_KEY);
+        String peerSettingsSubDesc = found.get(TL_PEER_SETTINGS_NEW_KEY);
+        if (peerSettingsSubDesc == null) peerSettingsSubDesc = found.get(TL_PEER_SETTINGS_200_KEY);
         TgnetFieldResolver.resolveCopyForwardTlFields(
                 ctx, scanner, tlObjectDesc, found,
                 userFullSubDesc, found.get(TL_PHOTO_KEY), tlDocSubDesc, docBase,
-                replyHeaderSubDesc, found.get(TL_INPUT_USER_KEY));
+                replyHeaderSubDesc, found.get(TL_INPUT_USER_KEY), peerSettingsSubDesc);
 
         TgnetFieldResolver.resolveObfuscatedMediaFields(ctx, scanner, tlObjectDesc);
 
@@ -1022,6 +1047,26 @@ public final class TgnetConstructorResolver {
             }
         }
         return scanner.findSingleField(classDesc, false, targetTypeDesc);
+    }
+
+    private static void resolveReadDiscussionIntFields(
+            MappingContext ctx, DexScanner scanner, String desc, int ctorId) {
+        if (desc == null) return;
+        if (MappingContext.hasFieldNamed(scanner, desc, "msg_id")
+                && MappingContext.hasFieldNamed(scanner, desc, "read_max_id")) {
+            return;
+        }
+        DexScanner.MethodInfo ser = findSerializeToStreamMethod(scanner, desc, ctorId);
+        if (ser == null) return;
+        List<String> ints = scanner.getReadIntFieldsAfterConstInt(
+                desc, ser.name, ser.paramDescs, desc, ctorId, 4);
+        if (ints.size() < 2) {
+            ints = collectDistinctReadFieldsInSerialize(scanner, desc, desc, "I");
+        }
+        if (ints.size() >= 2) {
+            ctx.addField("TLRPC$TL_messages_readDiscussion", "msg_id", ints.get(0));
+            ctx.addField("TLRPC$TL_messages_readDiscussion", "read_max_id", ints.get(1));
+        }
     }
 
     private static DexScanner.MethodInfo findSerializeToStreamMethod(

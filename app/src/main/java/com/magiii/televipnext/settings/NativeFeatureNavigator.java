@@ -257,6 +257,69 @@ public final class NativeFeatureNavigator {
     // Presenting on LaunchActivity
     // =========================================================================
 
+    static boolean evaluatePresentResult(Object invokeResult, boolean attachedAfterInvoke) {
+        if (attachedAfterInvoke) return true;
+        return !(invokeResult instanceof Boolean) || (Boolean) invokeResult;
+    }
+
+    static boolean isFragmentAttachedOrCreated(Object fragment) {
+        if (fragment == null) return false;
+        try {
+            String fvField = Obfuscate.getFieldName("BaseFragment", "fragmentView");
+            Field f = ReflectHelper.findFieldIfExists(fragment.getClass(), fvField);
+            if (f == null && !"fragmentView".equals(fvField)) {
+                f = ReflectHelper.findFieldIfExists(fragment.getClass(), "fragmentView");
+            }
+            if (f != null) {
+                f.setAccessible(true);
+                if (f.get(fragment) != null) return true;
+            }
+        } catch (Throwable ignored) {}
+        try {
+            String getFv = Obfuscate.getMethodName("BaseFragment", "getFragmentView");
+            Method m = ReflectHelper.findMethodInHierarchy(fragment.getClass(), getFv, false);
+            if (m == null && !"getFragmentView".equals(getFv)) {
+                m = ReflectHelper.findMethodInHierarchy(fragment.getClass(), "getFragmentView", false);
+            }
+            if (m != null && m.invoke(fragment) != null) return true;
+        } catch (Throwable ignored) {}
+        try {
+            Field pl = ReflectHelper.findFieldIfExists(fragment.getClass(), "parentLayout");
+            if (pl != null) {
+                pl.setAccessible(true);
+                if (pl.get(fragment) != null) return true;
+            }
+        } catch (Throwable ignored) {}
+        return false;
+    }
+
+    private static Method findUniqueThreeArgPresentMethod(Class<?> targetCls, Class<?> baseFragCls) {
+        if (targetCls == null || baseFragCls == null) return null;
+        Method unique = null;
+        int hits = 0;
+        for (Class<?> cur = targetCls; cur != null && cur != Object.class; cur = cur.getSuperclass()) {
+            for (Method m : cur.getDeclaredMethods()) {
+                if (Modifier.isStatic(m.getModifiers()) || m.getReturnType() != boolean.class) {
+                    continue;
+                }
+                Class<?>[] p = m.getParameterTypes();
+                if (p.length == 3
+                        && p[0] == baseFragCls
+                        && p[1] == boolean.class
+                        && p[2] == boolean.class) {
+                    unique = m;
+                    hits++;
+                }
+            }
+            if (hits > 0) break;
+        }
+        if (hits == 1 && unique != null) {
+            unique.setAccessible(true);
+            return unique;
+        }
+        return null;
+    }
+
     public static boolean presentFragment(
             Activity activity, Object fragment, boolean removeLast, boolean forceWithoutAnimation) {
         Class<?> baseFragCls = resolveBaseFragmentClass();
@@ -270,7 +333,9 @@ public final class NativeFeatureNavigator {
                         actCls, mapped, false, baseFragCls, boolean.class, boolean.class);
                 if (m != null) {
                     Object res = m.invoke(activity, fragment, removeLast, forceWithoutAnimation);
-                    return !(res instanceof Boolean) || (Boolean) res;
+                    if (evaluatePresentResult(res, isFragmentAttachedOrCreated(fragment))) {
+                        return true;
+                    }
                 }
             }
         } catch (Throwable t) {
@@ -280,27 +345,12 @@ public final class NativeFeatureNavigator {
         // Fallback 1: unique non-static (BaseFragment, boolean, boolean) -> boolean on LaunchActivity
         if (baseFragCls != null) {
             try {
-                Method unique = null;
-                int hits = 0;
-                for (Class<?> cur = actCls; cur != null && cur != Object.class; cur = cur.getSuperclass()) {
-                    for (Method m : cur.getDeclaredMethods()) {
-                        if (Modifier.isStatic(m.getModifiers())) continue;
-                        if (m.getReturnType() != boolean.class) continue;
-                        Class<?>[] p = m.getParameterTypes();
-                        if (p.length == 3
-                                && p[0] == baseFragCls
-                                && p[1] == boolean.class
-                                && p[2] == boolean.class) {
-                            unique = m;
-                            hits++;
-                        }
-                    }
-                    if (hits > 0) break;
-                }
-                if (hits == 1 && unique != null) {
-                    unique.setAccessible(true);
+                Method unique = findUniqueThreeArgPresentMethod(actCls, baseFragCls);
+                if (unique != null) {
                     Object res = unique.invoke(activity, fragment, removeLast, forceWithoutAnimation);
-                    return !(res instanceof Boolean) || (Boolean) res;
+                    if (evaluatePresentResult(res, isFragmentAttachedOrCreated(fragment))) {
+                        return true;
+                    }
                 }
             } catch (Throwable t) {
                 Logger.e(t);
@@ -314,19 +364,23 @@ public final class NativeFeatureNavigator {
                         actCls, "presentFragment", false, baseFragCls, boolean.class, boolean.class);
                 if (m3 != null) {
                     Object res = m3.invoke(activity, fragment, removeLast, forceWithoutAnimation);
-                    return !(res instanceof Boolean) || (Boolean) res;
+                    if (evaluatePresentResult(res, isFragmentAttachedOrCreated(fragment))) {
+                        return true;
+                    }
                 }
                 Method m1 = ReflectHelper.findMethodInHierarchy(actCls, "presentFragment", false, baseFragCls);
                 if (m1 != null) {
                     Object res = m1.invoke(activity, fragment);
-                    return !(res instanceof Boolean) || (Boolean) res;
+                    if (evaluatePresentResult(res, isFragmentAttachedOrCreated(fragment))) {
+                        return true;
+                    }
                 }
             } catch (Throwable t) {
                 Logger.e(t);
             }
         }
 
-        // Fallback 3: actionBarLayout / INavigationLayout field -> presentFragment(fragment)
+        // Fallback 3: actionBarLayout / INavigationLayout field -> presentFragment
         if (baseFragCls != null) {
             try {
                 for (Class<?> cur = actCls; cur != null && cur != Object.class; cur = cur.getSuperclass()) {
@@ -339,19 +393,24 @@ public final class NativeFeatureNavigator {
                         f.setAccessible(true);
                         Object nav = f.get(activity);
                         if (nav == null) continue;
-                        if (removeLast) {
-                            Method pm3 = ReflectHelper.findMethodInHierarchy(
-                                    nav.getClass(), "presentFragment", false,
-                                    baseFragCls, boolean.class, boolean.class);
-                            if (pm3 != null) {
-                                Object res = pm3.invoke(nav, fragment, true, forceWithoutAnimation);
-                                return !(res instanceof Boolean) || (Boolean) res;
+                        Method pm3 = ReflectHelper.findMethodInHierarchy(
+                                nav.getClass(), "presentFragment", false,
+                                baseFragCls, boolean.class, boolean.class);
+                        if (pm3 == null) {
+                            pm3 = findUniqueThreeArgPresentMethod(nav.getClass(), baseFragCls);
+                        }
+                        if (pm3 != null) {
+                            Object res = pm3.invoke(nav, fragment, removeLast, forceWithoutAnimation);
+                            if (evaluatePresentResult(res, isFragmentAttachedOrCreated(fragment))) {
+                                return true;
                             }
                         }
                         Method pm = ReflectHelper.findMethodInHierarchy(nav.getClass(), "presentFragment", false, baseFragCls);
                         if (pm != null) {
                             Object res = pm.invoke(nav, fragment);
-                            return !(res instanceof Boolean) || (Boolean) res;
+                            if (evaluatePresentResult(res, isFragmentAttachedOrCreated(fragment))) {
+                                return true;
+                            }
                         }
                     }
                 }

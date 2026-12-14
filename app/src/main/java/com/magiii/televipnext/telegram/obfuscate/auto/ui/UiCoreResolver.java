@@ -405,7 +405,7 @@ public final class UiCoreResolver {
                     ctx.addClass(ClassNames.SETTINGS_ACTIVITY, realSettingsDesc);
                 }
                 ctx.addClass("org.telegram.ui.SettingsActivity$FillItemsLambda", lambdaClass[0]);
-                ctx.addMethod("SettingsActivity", "fillItems", lambdaMethod[0]);
+                ctx.addMethod("SettingsActivity$FillItemsLambda", "fillItems", lambdaMethod[0]);
 
                 if (realSettingsDesc != null) {
                     Set<String> clickCandidates = new HashSet<>();
@@ -434,7 +434,7 @@ public final class UiCoreResolver {
                     }
                     if (bestClickCls != null && bestClickMeth != null) {
                         ctx.addClass("org.telegram.ui.SettingsActivity$OnClickLambda", bestClickCls);
-                        ctx.addMethod("SettingsActivity", "onClick", bestClickMeth.name);
+                        ctx.addMethod("SettingsActivity$OnClickLambda", "onClick", bestClickMeth.name);
                     }
                 }
                 return;

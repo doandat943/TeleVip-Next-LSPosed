@@ -35,7 +35,8 @@ public final class NativeMappingKeys {
     public static final String NEKO_IGNORE_CONTENT_RESTRICTION = "native.neko.IgnoreContentRestriction";
     public static final String NEKO_DISABLE_JUMP_TO_NEXT_CHANNEL = "native.neko.DisableJumpToNextChannel";
 
-    // Telegraph static boolean caches
+    // Telegraph static boolean caches & wrapper
+    public static final String TG_BOOL_WRAPPER = "native.tg.BoolWrapper";
     public static final String TG_SCRATCH_NUMBER = "native.tg.TelegraphScratchNumber";
     public static final String TG_TIME_WITH_SECONDS = "native.tg.TelegraphTimeWithSeconds";
     public static final String TG_BOOST_UPLOAD_SPEED = "native.tg.TelegraphBoostUploadSpeed";
@@ -50,4 +51,8 @@ public final class NativeMappingKeys {
 
     // Plus Messenger static boolean caches
     public static final String PLUS_SHOW_ID_IN_PROFILE = "native.plus.ShowIdInProfile";
+
+    // iMe R8-obfuscated ForkController -> ProfileManager -> getSettings() chain
+    public static final String IME_FORK_CONTROLLER = "native.ime.ForkController";
+    public static final String IME_PROFILE_MANAGER = "native.ime.ProfileManager";
 }

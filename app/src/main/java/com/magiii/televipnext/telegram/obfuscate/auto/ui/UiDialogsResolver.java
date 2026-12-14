@@ -175,23 +175,19 @@ public final class UiDialogsResolver {
             filterTabsDesc = scanner.findClassByPredicate(null, ftPred);
         }
         if (filterTabsDesc != null && MappingContext.hasClass(scanner, filterTabsDesc)) {
-            ctx.addClass(ClassNames.FILTER_TABS_VIEW, filterTabsDesc);
-            String ftvTabsField = MappingContext.hasFieldNamed(scanner, filterTabsDesc, "tabs")
-                    ? "tabs"
-                    : scanner.findSingleField(filterTabsDesc, false, "Ljava/util/ArrayList;");
-            if (ftvTabsField != null) {
-                ctx.addField("FilterTabsView", "tabs", ftvTabsField);
-            }
-            ftvAddTab = MappingContext.hasMethodNamed(scanner, filterTabsDesc, "addTab")
-                    ? "addTab"
-                    : scanner.findSingleMethod(filterTabsDesc, false, "V",
-                    "I", "I", "Ljava/lang/String;", "Ljava/util/ArrayList;", "Z", "Z", "Z");
-            String ftvHasTab = MappingContext.hasMethodNamed(scanner, filterTabsDesc, "hasTab")
-                    ? "hasTab"
-                    : scanner.findSingleMethod(filterTabsDesc, false, "Z", "I");
-            if (ftvHasTab != null) {
-                ctx.addMethod("FilterTabsView", "hasTab", ftvHasTab);
-            }
+            ftvAddTab = registerFilterTabsViewMembers(ctx, scanner, filterTabsDesc);
+        }
+
+        String filtersSetupDesc = MappingContext.hasClass(scanner, "Lorg/telegram/ui/FiltersSetupActivity;")
+                ? "Lorg/telegram/ui/FiltersSetupActivity;" : null;
+        if (filtersSetupDesc == null && baseFragmentDesc != null) {
+            filtersSetupDesc = scanner.findClassByStrings(null, baseFragmentDesc, "LimitReachedReorderFolder");
+        }
+        if (filtersSetupDesc == null) {
+            filtersSetupDesc = scanner.findClassByStrings(null, null, "LimitReachedReorderFolder");
+        }
+        if (filtersSetupDesc != null) {
+            ctx.addClass(ClassNames.FILTERS_SETUP_ACTIVITY, filtersSetupDesc);
         }
 
         String dialogsActDesc = MappingContext.hasClass(scanner, "Lorg/telegram/ui/DialogsActivity;")
@@ -211,6 +207,36 @@ public final class UiDialogsResolver {
         }
         if (dialogsActDesc == null || dialogsActDesc.equals(chatActDesc)) return;
         ctx.addClass(ClassNames.DIALOGS_ACTIVITY, dialogsActDesc);
+
+        if (filterTabsDesc == null) {
+            String uniqueFtvCand = null;
+            boolean ambiguousFtv = false;
+            for (DexScanner.FieldInfo f : scanner.getFields(dialogsActDesc)) {
+                if (f.isStatic || f.typeDesc == null || !f.typeDesc.startsWith("L")
+                        || f.typeDesc.startsWith("Landroid/") || f.typeDesc.startsWith("Ljava/")
+                        || !scanner.isSubclassOf(f.typeDesc, "Landroid/widget/FrameLayout;")) {
+                    continue;
+                }
+                int sparseCount = 0;
+                int arrListCount = 0;
+                for (DexScanner.FieldInfo ff : scanner.getFields(f.typeDesc)) {
+                    if (ff.isStatic) continue;
+                    if ("Landroid/util/SparseIntArray;".equals(ff.typeDesc)) sparseCount++;
+                    else if ("Ljava/util/ArrayList;".equals(ff.typeDesc)) arrListCount++;
+                }
+                if (sparseCount >= 3 && arrListCount == 1) {
+                    if (uniqueFtvCand != null && !uniqueFtvCand.equals(f.typeDesc)) {
+                        ambiguousFtv = true;
+                        break;
+                    }
+                    uniqueFtvCand = f.typeDesc;
+                }
+            }
+            if (!ambiguousFtv && uniqueFtvCand != null) {
+                filterTabsDesc = uniqueFtvCand;
+                ftvAddTab = registerFilterTabsViewMembers(ctx, scanner, filterTabsDesc);
+            }
+        }
 
         // DialogsActivity#dialogsType (used by TelegramAtmosphereHook to exclude Share/Archive/non-main dialogs)
         String dialogsTypeField = MappingContext.hasFieldNamed(scanner, dialogsActDesc, "dialogsType")
@@ -557,6 +583,51 @@ public final class UiDialogsResolver {
             }
             if (amField != null) {
                 ctx.addField("ActionBar", "actionMode", amField);
+            }
+            String abHideActionMode = MappingContext.hasZeroArgMethodNamed(scanner, actionBarDesc, "hideActionMode")
+                    ? "hideActionMode" : null;
+            if (abHideActionMode == null && amField != null) {
+                String uniqueHide = null;
+                boolean multiHide = false;
+                for (DexScanner.MethodInfo abm : scanner.getMethods(actionBarDesc)) {
+                    if (!abm.isStatic && "V".equals(abm.returnDesc) && abm.paramDescs.length == 0
+                            && abm.getInsnsSize() >= 150 && abm.readsFieldNamed(amField)) {
+                        if (uniqueHide == null) uniqueHide = abm.name;
+                        else if (!uniqueHide.equals(abm.name)) multiHide = true;
+                    }
+                }
+                if (!multiHide && uniqueHide != null) {
+                    abHideActionMode = uniqueHide;
+                }
+            }
+            if (abHideActionMode != null) {
+                ctx.addMethod("ActionBar", "hideActionMode", abHideActionMode);
+            }
+
+            String abSearchVisField = MappingContext.hasFieldNamed(scanner, actionBarDesc, "isSearchFieldVisible")
+                    ? "isSearchFieldVisible" : null;
+            if (abSearchVisField == null) {
+                DexScanner.MethodInfo searchVisMethod = null;
+                boolean multiVis = false;
+                for (DexScanner.MethodInfo abm : scanner.getMethods(actionBarDesc)) {
+                    if (!abm.isStatic && "V".equals(abm.returnDesc) && abm.paramDescs.length == 1
+                            && "Z".equals(abm.paramDescs[0]) && abm.getInsnsSize() >= 180) {
+                        if (searchVisMethod == null) searchVisMethod = abm;
+                        else multiVis = true;
+                    }
+                }
+                if (!multiVis && searchVisMethod != null) {
+                    for (DexScanner.FieldInfo wf : scanner.getWrittenFieldsInMethod(
+                            actionBarDesc, searchVisMethod.name, searchVisMethod.paramDescs, actionBarDesc)) {
+                        if ("Z".equals(wf.typeDesc)) {
+                            abSearchVisField = wf.name;
+                            break;
+                        }
+                    }
+                }
+            }
+            if (abSearchVisField != null) {
+                ctx.addField("ActionBar", "isSearchFieldVisible", abSearchVisField);
             }
             if (dialogsActDesc != null) {
                 String daCreateAM = MappingContext.hasMethodNamed(scanner, dialogsActDesc, "createActionMode")
@@ -1097,5 +1168,33 @@ public final class UiDialogsResolver {
         if (listAdapterField != null) {
             ctx.addField("ProxyListActivity", "listAdapter", listAdapterField);
         }
+    }
+
+    private static String registerFilterTabsViewMembers(
+            MappingContext ctx, DexScanner scanner, String filterTabsDesc) {
+        ctx.addClass(ClassNames.FILTER_TABS_VIEW, filterTabsDesc);
+        String ftvTabsField = MappingContext.hasFieldNamed(scanner, filterTabsDesc, "tabs")
+                ? "tabs"
+                : scanner.findSingleField(filterTabsDesc, false, "Ljava/util/ArrayList;");
+        if (ftvTabsField != null) {
+            ctx.addField("FilterTabsView", "tabs", ftvTabsField);
+        }
+        String ftvAddTab = MappingContext.hasMethodNamed(scanner, filterTabsDesc, "addTab")
+                ? "addTab"
+                : scanner.findSingleMethod(filterTabsDesc, false, "V",
+                "I", "I", "Ljava/lang/String;", "Ljava/util/ArrayList;", "Z", "Z", "Z");
+        String ftvHasTab = MappingContext.hasMethodNamed(scanner, filterTabsDesc, "hasTab")
+                ? "hasTab"
+                : scanner.findSingleMethod(filterTabsDesc, false, "Z", "I");
+        if (ftvHasTab != null) {
+            ctx.addMethod("FilterTabsView", "hasTab", ftvHasTab);
+        }
+        String ftvSetEditing = MappingContext.hasMethodNamed(scanner, filterTabsDesc, "setIsEditing")
+                ? "setIsEditing"
+                : scanner.findSingleMethod(filterTabsDesc, false, "V", "Z");
+        if (ftvSetEditing != null) {
+            ctx.addMethod("FilterTabsView", "setIsEditing", ftvSetEditing);
+        }
+        return ftvAddTab;
     }
 }

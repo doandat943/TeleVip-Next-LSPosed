@@ -288,15 +288,51 @@ public final class ChatActivityResolver {
         String userDesc = ctx.resolvedDescOrRaw("org.telegram.tgnet.TLRPC$User");
         String chatDesc = ctx.resolvedDescOrRaw("org.telegram.tgnet.TLRPC$Chat");
 
-        String openUserM = MappingContext.hasMethodNamed(scanner, chatActDesc, "openSearchWithUser")
-                ? "openSearchWithUser"
-                : scanner.findSingleMethod(chatActDesc, false, "V", userDesc);
+        String openUserM = findOpenSearchMethod(scanner, chatActDesc, userDesc, "openSearchWithUser");
         ctx.addMethod("ChatActivity", "openSearchWithUser", openUserM);
 
-        String openChatM = MappingContext.hasMethodNamed(scanner, chatActDesc, "openSearchWithChat")
-                ? "openSearchWithChat"
-                : scanner.findSingleMethod(chatActDesc, false, "V", chatDesc);
+        String openChatM = findOpenSearchMethod(scanner, chatActDesc, chatDesc, "openSearchWithChat");
         ctx.addMethod("ChatActivity", "openSearchWithChat", openChatM);
+    }
+
+    private static String findOpenSearchMethod(
+            DexScanner scanner,
+            String chatActDesc,
+            String paramDesc,
+            String rawName) {
+        if (MappingContext.hasMethodNamed(scanner, chatActDesc, rawName)) {
+            return rawName;
+        }
+        String single = scanner.findSingleMethod(chatActDesc, false, "V", paramDesc);
+        if (single != null) {
+            return single;
+        }
+        String bestName = null;
+        int bestBoolWrites = 0;
+        boolean tie = false;
+        for (DexScanner.MethodInfo m : scanner.getMethods(chatActDesc)) {
+            if (m.isStatic || !"V".equals(m.returnDesc)
+                    || m.paramDescs.length != 1 || !paramDesc.equals(m.paramDescs[0])
+                    || m.getInsnsSize() < 100) {
+                continue;
+            }
+            Set<String> boolFields = new HashSet<>();
+            for (DexScanner.FieldInfo wf : scanner.getWrittenFieldsInMethod(
+                    chatActDesc, m.name, m.paramDescs, chatActDesc)) {
+                if ("Z".equals(wf.typeDesc)) {
+                    boolFields.add(wf.name);
+                }
+            }
+            int count = boolFields.size();
+            if (count > bestBoolWrites) {
+                bestBoolWrites = count;
+                bestName = m.name;
+                tie = false;
+            } else if (count == bestBoolWrites && count > 0) {
+                tie = true;
+            }
+        }
+        return (!tie && bestBoolWrites >= 2) ? bestName : null;
     }
 
     public static void resolveChatActivityThemeDelegate(
@@ -313,10 +349,17 @@ public final class ChatActivityResolver {
             candidateFields.computeIfAbsent(f.typeDesc, k -> new ArrayList<>()).add(f.name);
         }
 
+        String tlObjectDesc = ctx.resolvedDescOrRaw(ClassNames.TL_OBJECT);
+        boolean hasTlObject = tlObjectDesc != null && scanner.getSuperClass(tlObjectDesc) != null;
+        String knownWpDesc = ctx.resolvedDescOrRaw("org.telegram.tgnet.TLRPC$WallPaper");
+        boolean hasKnownWp = scanner.getSuperClass(knownWpDesc) != null
+                || MappingContext.hasClass(scanner, knownWpDesc);
+
         String tdDesc = null;
         String thisFld = null;
         String curWpFld = null;
         String wpFld = null;
+        String resolvedWpDesc = null;
         String getDrawableM = null;
         String setBgM = null;
         String loadWpM = null;
@@ -325,8 +368,7 @@ public final class ChatActivityResolver {
         for (String cand : candidateFields.keySet()) {
             String fThis = scanner.findSingleField(cand, false, chatActDesc);
             String fCurWp = scanner.findSingleField(cand, false, "Landroid/graphics/drawable/Drawable;");
-            String fWp = scanner.findSingleField(cand, false, "Lorg/telegram/tgnet/TLRPC$WallPaper;");
-            if (fThis == null || fCurWp == null || fWp == null) continue;
+            if (fThis == null || fCurWp == null) continue;
 
             String mGet = MappingContext.hasZeroArgMethodNamed(scanner, cand, "getWallpaperDrawable")
                     ? "getWallpaperDrawable"
@@ -334,31 +376,65 @@ public final class ChatActivityResolver {
             String mSet = scanner.findSingleMethod(cand, false, "V", "Landroid/graphics/drawable/Drawable;");
             if (mGet == null || mSet == null) continue;
 
-            DexScanner.MethodInfo loadM = null;
-            int loadCount = 0;
+            DexScanner.MethodInfo exactNamed = null;
+            DexScanner.MethodInfo bestLoad = null;
+            int matchCount = 0;
             for (DexScanner.MethodInfo m : scanner.getMethods(cand)) {
-                if (!m.isStatic && "V".equals(m.returnDesc) && m.paramDescs.length == 3
-                        && "Lorg/telegram/tgnet/TLRPC$WallPaper;".equals(m.paramDescs[1])
-                        && "Z".equals(m.paramDescs[2])) {
-                    loadM = m;
-                    loadCount++;
+                if (m.isStatic || !"V".equals(m.returnDesc) || m.paramDescs.length != 3
+                        || !"Z".equals(m.paramDescs[2])) {
+                    continue;
+                }
+                String themeCand = m.paramDescs[0];
+                String wpCand = m.paramDescs[1];
+                if (hasKnownWp) {
+                    if (!knownWpDesc.equals(wpCand)) continue;
+                } else {
+                    if (wpCand == null || !wpCand.startsWith("L")
+                            || wpCand.startsWith("Ljava/") || wpCand.startsWith("Landroid/")) {
+                        continue;
+                    }
+                    if (hasTlObject && !scanner.isSubclassOf(wpCand, tlObjectDesc)) continue;
+                    if (scanner.findSingleField(cand, false, wpCand) == null) continue;
+                    if (themeCand == null || !themeCand.startsWith("L")
+                            || scanner.findSingleField(cand, false, themeCand) == null) {
+                        continue;
+                    }
+                }
+                matchCount++;
+                if ("loadWallpaper".equals(m.name)) {
+                    exactNamed = m;
+                    break;
+                }
+                if (bestLoad == null || m.getInsnsSize() > bestLoad.getInsnsSize()) {
+                    bestLoad = m;
                 }
             }
-            if (loadCount != 1 || loadM == null) continue;
+            DexScanner.MethodInfo chosenLoad = exactNamed != null ? exactNamed : bestLoad;
+            if (chosenLoad == null) continue;
+            if (exactNamed == null && matchCount > 1 && chosenLoad.getInsnsSize() < 100) {
+                continue;
+            }
+            String wpCand = chosenLoad.paramDescs[1];
+            String fWp = scanner.findSingleField(cand, false, wpCand);
+            if (fWp == null) continue;
 
             tdDesc = cand;
             thisFld = fThis;
             curWpFld = fCurWp;
             wpFld = fWp;
+            resolvedWpDesc = wpCand;
             getDrawableM = mGet;
             setBgM = mSet;
-            loadWpM = loadM.name;
-            themeFldType = loadM.paramDescs[0];
+            loadWpM = chosenLoad.name;
+            themeFldType = chosenLoad.paramDescs[0];
             break;
         }
 
         if (tdDesc == null) return;
 
+        if (!hasKnownWp && resolvedWpDesc != null) {
+            ctx.addClass("org.telegram.tgnet.TLRPC$WallPaper", resolvedWpDesc);
+        }
         ctx.addClass(ClassNames.CHAT_ACTIVITY_THEME_DELEGATE, tdDesc);
         ctx.addField("ChatActivity$ThemeDelegate", "this$0", thisFld);
         ctx.addField("ChatActivity$ThemeDelegate", "currentWallpaper", curWpFld);

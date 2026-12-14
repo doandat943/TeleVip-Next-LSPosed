@@ -4,8 +4,12 @@ import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.telegram.obfuscate.auto.DexScanner;
 import com.magiii.televipnext.telegram.obfuscate.auto.MappingContext;
 
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Resolves {@code SecretChatHelper}, {@code SharedConfig} privacy/UX hooks, {@code NotificationsController}, {@code MediaController}, {@code ChatMessageCell}, and {@code PhotoViewer} extras.
@@ -197,6 +201,100 @@ public final class PrivacyExtrasResolver {
             if (MappingContext.hasFieldNamed(scanner, sharedConfigDesc, "passcodeHash")) {
                 ctx.addField("SharedConfig", "passcodeHash", "passcodeHash");
             }
+
+            // SharedConfig#archiveHidden & DialogsActivity#hasHiddenArchive
+            String archiveHiddenField = MappingContext.hasFieldNamed(scanner, sharedConfigDesc, "archiveHidden")
+                    ? "archiveHidden" : null;
+            if (archiveHiddenField == null && loadConfigM != null) {
+                DexScanner.FieldInfo ahF = scanner.findStaticFieldWrittenAfterString(
+                        sharedConfigDesc, loadConfigM.name, loadConfigM.paramDescs,
+                        "archiveHidden", sharedConfigDesc, "Z", 24);
+                if (ahF != null) {
+                    archiveHiddenField = ahF.name;
+                }
+            }
+            if (archiveHiddenField == null) {
+                for (DexScanner.MethodInfo m : scanner.getMethods(sharedConfigDesc)) {
+                    if (m.isStatic && m.usesString("archiveHidden")) {
+                        DexScanner.FieldInfo ahF = scanner.findStaticFieldWrittenAfterString(
+                                sharedConfigDesc, m.name, m.paramDescs,
+                                "archiveHidden", sharedConfigDesc, "Z", 24);
+                        if (ahF != null) {
+                            archiveHiddenField = ahF.name;
+                            break;
+                        }
+                    }
+                }
+            }
+            if (archiveHiddenField != null) {
+                ctx.addField("SharedConfig", "archiveHidden", archiveHiddenField);
+            }
+
+            String dialogsActDesc = ctx.resolvedDescOrRaw(ClassNames.DIALOGS_ACTIVITY);
+            String msgCtrlDesc = ctx.resolvedDescOrRaw(ClassNames.MESSAGES_CONTROLLER);
+            if (dialogsActDesc != null) {
+                String daHasArchive = MappingContext.hasZeroArgMethodNamed(
+                        scanner, dialogsActDesc, "hasHiddenArchive")
+                        ? "hasHiddenArchive" : null;
+                if (daHasArchive == null) {
+                    Set<String> mcHasArchiveCands = new LinkedHashSet<>();
+                    if (msgCtrlDesc != null) {
+                        for (DexScanner.MethodInfo m : scanner.getMethods(msgCtrlDesc)) {
+                            if (m.isStatic || !"Z".equals(m.returnDesc) || m.paramDescs.length != 0) continue;
+                            if ("hasHiddenArchive".equals(m.name)) {
+                                mcHasArchiveCands.add(m.name);
+                            } else if (archiveHiddenField != null && m.getInsnsSize() <= 50) {
+                                for (DexScanner.FieldInfo rf : scanner.getReadStaticFieldsInMethod(
+                                        msgCtrlDesc, m.name, m.paramDescs, sharedConfigDesc)) {
+                                    if (archiveHiddenField.equals(rf.name)) {
+                                        mcHasArchiveCands.add(m.name);
+                                        break;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    List<String> mcCallers = new ArrayList<>();
+                    List<String> directReaders = new ArrayList<>();
+                    for (DexScanner.MethodInfo m : scanner.getMethods(dialogsActDesc)) {
+                        if (m.isStatic || !"Z".equals(m.returnDesc) || m.paramDescs.length != 0) continue;
+                        int insns = m.getInsnsSize();
+                        if (insns < 8 || insns > 95) continue;
+                        boolean callsMc = false;
+                        if (msgCtrlDesc != null && !mcHasArchiveCands.isEmpty()) {
+                            for (DexScanner.MethodRef r : scanner.getCalledMethodsInMethod(
+                                    dialogsActDesc, m.name, m.paramDescs, msgCtrlDesc)) {
+                                if ("Z".equals(r.returnDesc) && r.paramDescs.length == 0
+                                        && mcHasArchiveCands.contains(r.name)) {
+                                    callsMc = true;
+                                    break;
+                                }
+                            }
+                        }
+                        if (callsMc) {
+                            mcCallers.add(m.name);
+                            continue;
+                        }
+                        if (archiveHiddenField != null) {
+                            for (DexScanner.FieldInfo rf : scanner.getReadStaticFieldsInMethod(
+                                    dialogsActDesc, m.name, m.paramDescs, sharedConfigDesc)) {
+                                if (archiveHiddenField.equals(rf.name)) {
+                                    directReaders.add(m.name);
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                    if (mcCallers.size() == 1) {
+                        daHasArchive = mcCallers.get(0);
+                    } else if (mcCallers.isEmpty() && directReaders.size() == 1) {
+                        daHasArchive = directReaders.get(0);
+                    }
+                }
+                if (daHasArchive != null) {
+                    ctx.addMethod("DialogsActivity", "hasHiddenArchive", daHasArchive);
+                }
+            }
         }
 
         // 3. NotificationsController#playInChatSound
@@ -333,8 +431,9 @@ public final class PrivacyExtrasResolver {
             }
         }
 
-        // 6. PhotoViewer video seek, videoPlayer & mute (seekVideoOrWebTo is the shorter (J)->V method: ~20-50 insns)
+        // 6. PhotoViewer video seek, videoPlayer, parentActivity, currentMessageObject & mute
         if (photoViewerDesc != null) {
+            String resolvedVpDesc = null;
             String seekMethod = null;
             if (MappingContext.hasMethodNamed(scanner, photoViewerDesc, "seekVideoOrWebTo")) {
                 seekMethod = "seekVideoOrWebTo";
@@ -367,7 +466,9 @@ public final class PrivacyExtrasResolver {
                     // seekVideoOrWebTo reads videoPlayer and calls seekTo(J)V on it
                     for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(
                             photoViewerDesc, seekMethod, new String[]{"J"}, photoViewerDesc)) {
-                        if (rf.typeDesc.startsWith("L") && !rf.typeDesc.startsWith("Ljava/") && !rf.typeDesc.startsWith("Landroid/")) {
+                        if (rf.typeDesc.startsWith("L") && !rf.typeDesc.startsWith("Ljava/")
+                                && !rf.typeDesc.startsWith("Landroid/")
+                                && !MappingContext.isViewSubclass(scanner, rf.typeDesc)) {
                             boolean hasSeekTo = false;
                             for (DexScanner.MethodInfo vm : scanner.getMethods(rf.typeDesc)) {
                                 if (!vm.isStatic && "V".equals(vm.returnDesc) && vm.paramDescs.length == 1 && "J".equals(vm.paramDescs[0])) {
@@ -387,6 +488,7 @@ public final class PrivacyExtrasResolver {
                     ctx.addField("PhotoViewer", "videoPlayer", videoPlayerField);
                 }
                 if (videoPlayerDesc != null) {
+                    resolvedVpDesc = videoPlayerDesc;
                     ctx.addClass(ClassNames.VIDEO_PLAYER, videoPlayerDesc);
                     String setPlayWhenReadyName = MappingContext.hasMethodNamed(scanner, videoPlayerDesc, "setPlayWhenReady")
                             ? "setPlayWhenReady" : null;
@@ -426,12 +528,41 @@ public final class PrivacyExtrasResolver {
             if (pvOnStopName != null) {
                 ctx.addMethod("PhotoViewer", "onStop", pvOnStopName);
             }
-            if (MappingContext.hasFieldNamed(scanner, photoViewerDesc, "muteVideo")) {
-                ctx.addField("PhotoViewer", "muteVideo", "muteVideo");
+            if (resolvedVpDesc == null && ctx.classMap.containsKey(ClassNames.VIDEO_PLAYER)) {
+                resolvedVpDesc = DexScanner.javaToDesc(ctx.classMap.get(ClassNames.VIDEO_PLAYER));
             }
-            if (MappingContext.hasMethodNamed(scanner, photoViewerDesc, "updateMuteButton")) {
-                ctx.addMethod("PhotoViewer", "updateMuteButton", "updateMuteButton");
+            String pvParentAct = MappingContext.hasFieldNamed(scanner, photoViewerDesc, "parentActivity")
+                    ? "parentActivity"
+                    : scanner.findSingleField(photoViewerDesc, false, "Landroid/app/Activity;");
+            if (pvParentAct != null) {
+                ctx.addField("PhotoViewer", "parentActivity", pvParentAct);
             }
+            String pvCurMsg = MappingContext.hasFieldNamed(scanner, photoViewerDesc, "currentMessageObject")
+                    ? "currentMessageObject" : null;
+            if (pvCurMsg == null) {
+                String moDesc = ctx.resolvedDescOrRaw(ClassNames.MESSAGE_OBJECT);
+                String switchIdxM = ctx.methodMap.get("PhotoViewer#setIsAboutToSwitchToIndex");
+                if (moDesc != null && switchIdxM != null) {
+                    Set<String> moReads = new LinkedHashSet<>();
+                    for (DexScanner.MethodInfo pm : scanner.getMethods(photoViewerDesc)) {
+                        if (!pm.isStatic && switchIdxM.equals(pm.name) && pm.paramDescs.length == 4) {
+                            for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(
+                                    photoViewerDesc, pm.name, pm.paramDescs, photoViewerDesc)) {
+                                if (moDesc.equals(rf.typeDesc)) {
+                                    moReads.add(rf.name);
+                                }
+                            }
+                        }
+                    }
+                    if (moReads.size() == 1) {
+                        pvCurMsg = moReads.iterator().next();
+                    }
+                }
+            }
+            if (pvCurMsg != null) {
+                ctx.addField("PhotoViewer", "currentMessageObject", pvCurMsg);
+            }
+            resolvePhotoViewerMute(ctx, scanner, photoViewerDesc, resolvedVpDesc);
         }
 
         // 7. ThemeColors (AMOLED key mapper), EmulatorDetector, ReactionsEffectOverlay,
@@ -592,25 +723,23 @@ public final class PrivacyExtrasResolver {
             }
         }
 
+        final String bfDesc = ctx.resolvedDescOrRaw(ClassNames.BASE_FRAGMENT);
         final String[] reoShow = new String[1];
         String reoCls = MappingContext.hasClass(scanner, "Lorg/telegram/ui/Components/Reactions/ReactionsEffectOverlay;")
                 ? "Lorg/telegram/ui/Components/Reactions/ReactionsEffectOverlay;" : null;
         if (reoCls == null) {
             reoCls = scanner.findClassByPredicate(null, null, (d, fs, ms) -> {
-                for (DexScanner.MethodInfo m : ms) {
-                    if (m.isStatic && "V".equals(m.returnDesc) && m.paramDescs.length == 9
-                            && "Landroid/view/View;".equals(m.paramDescs[2])
-                            && "Landroid/view/View;".equals(m.paramDescs[3])
-                            && "F".equals(m.paramDescs[4]) && "F".equals(m.paramDescs[5])
-                            && "I".equals(m.paramDescs[7]) && "I".equals(m.paramDescs[8])) {
-                        reoShow[0] = m.name;
-                        return true;
-                    }
+                String foundShow = findReactionsOverlayShowMethod(scanner, ms, bfDesc);
+                if (foundShow != null) {
+                    reoShow[0] = foundShow;
+                    return true;
                 }
                 return false;
             });
         } else if (MappingContext.hasMethodNamed(scanner, reoCls, "show")) {
             reoShow[0] = "show";
+        } else {
+            reoShow[0] = findReactionsOverlayShowMethod(scanner, scanner.getMethods(reoCls), bfDesc);
         }
         if (reoCls != null) {
             ctx.addClass(ClassNames.REACTIONS_EFFECT_OVERLAY, reoCls);
@@ -663,11 +792,41 @@ public final class PrivacyExtrasResolver {
             }
         }
 
-        // ChatActivityEnterView#updateSendAsButton(Z, Z)
+        // ChatActivityEnterView#senderSelectView & #updateSendAsButton(Z, Z)
         String enterDesc = ctx.resolvedDescOrRaw(ClassNames.CHAT_ACTIVITY_ENTER_VIEW);
         if (enterDesc != null) {
-            if (MappingContext.hasMethodNamed(scanner, enterDesc, "updateSendAsButton")) {
-                ctx.addMethod("ChatActivityEnterView", "updateSendAsButton", "updateSendAsButton");
+            String senderSelectField = MappingContext.hasFieldNamed(scanner, enterDesc, "senderSelectView")
+                    ? "senderSelectView" : null;
+            if (senderSelectField == null) {
+                String ssvDesc = MappingContext.hasClass(scanner, "Lorg/telegram/ui/Components/SenderSelectView;")
+                        ? "Lorg/telegram/ui/Components/SenderSelectView;"
+                        : scanner.findClassByStrings(null, "Landroid/view/View;", "AccDescrSendAsPeer");
+                if (ssvDesc != null) {
+                    senderSelectField = scanner.findSingleField(enterDesc, false, ssvDesc);
+                }
+            }
+            if (senderSelectField != null) {
+                ctx.addField("ChatActivityEnterView", "senderSelectView", senderSelectField);
+            }
+            String updSendAs = MappingContext.hasMethodNamed(scanner, enterDesc, "updateSendAsButton")
+                    ? "updateSendAsButton" : null;
+            if (updSendAs == null && senderSelectField != null) {
+                String uniqueUpd = null;
+                boolean multi = false;
+                for (DexScanner.MethodInfo em : scanner.getMethods(enterDesc)) {
+                    if (!em.isStatic && "V".equals(em.returnDesc) && em.paramDescs.length == 2
+                            && "Z".equals(em.paramDescs[0]) && "Z".equals(em.paramDescs[1])
+                            && em.getInsnsSize() >= 250 && em.readsFieldNamed(senderSelectField)) {
+                        if (uniqueUpd == null) uniqueUpd = em.name;
+                        else if (!uniqueUpd.equals(em.name)) multi = true;
+                    }
+                }
+                if (!multi && uniqueUpd != null) {
+                    updSendAs = uniqueUpd;
+                }
+            }
+            if (updSendAs != null) {
+                ctx.addMethod("ChatActivityEnterView", "updateSendAsButton", updSendAs);
             }
         }
 
@@ -727,5 +886,101 @@ public final class PrivacyExtrasResolver {
                 ctx.addMethod("ChatAttachAlertPhotoLayout", "showCamera", "showCamera");
             }
         }
+    }
+
+    private static void resolvePhotoViewerMute(
+            MappingContext ctx,
+            DexScanner scanner,
+            String photoViewerDesc,
+            String resolvedVpDesc) {
+        String muteField = MappingContext.hasFieldNamed(scanner, photoViewerDesc, "muteVideo")
+                ? "muteVideo" : null;
+        String updMuteMethod = MappingContext.hasZeroArgMethodNamed(scanner, photoViewerDesc, "updateMuteButton")
+                ? "updateMuteButton" : null;
+
+        if ((muteField == null || updMuteMethod == null) && resolvedVpDesc != null) {
+            Map<String, List<DexScanner.MethodInfo>> byVpCall = new HashMap<>();
+            for (DexScanner.MethodInfo pm : scanner.getMethods(photoViewerDesc)) {
+                if (pm.isStatic || !"V".equals(pm.returnDesc) || pm.paramDescs.length != 0) continue;
+                int sz = pm.getInsnsSize();
+                if (sz < 120 || sz > 350) continue;
+                Set<String> vpBoolMethods = new LinkedHashSet<>();
+                for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
+                        photoViewerDesc, pm.name, pm.paramDescs, resolvedVpDesc)) {
+                    if ("V".equals(ref.returnDesc) && ref.paramDescs.length == 1
+                            && "Z".equals(ref.paramDescs[0])) {
+                        vpBoolMethods.add(ref.name);
+                    }
+                }
+                for (String vpM : vpBoolMethods) {
+                    byVpCall.computeIfAbsent(vpM, k -> new ArrayList<>()).add(pm);
+                }
+            }
+
+            String matchedMute = null;
+            String matchedUpd = null;
+            boolean ambiguous = false;
+            for (List<DexScanner.MethodInfo> group : byVpCall.values()) {
+                if (group.size() < 2) continue;
+                List<Set<String>> methodBoolReads = new ArrayList<>(group.size());
+                for (DexScanner.MethodInfo pm : group) {
+                    Set<String> boolReads = new LinkedHashSet<>();
+                    for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(
+                            photoViewerDesc, pm.name, pm.paramDescs, photoViewerDesc)) {
+                        if ("Z".equals(rf.typeDesc)) {
+                            boolReads.add(rf.name);
+                        }
+                    }
+                    methodBoolReads.add(boolReads);
+                }
+                for (int i = 0; i < group.size() && !ambiguous; i++) {
+                    Set<String> syncReads = methodBoolReads.get(i);
+                    if (syncReads.size() != 1) continue;
+                    String candMute = syncReads.iterator().next();
+                    for (int j = 0; j < group.size(); j++) {
+                        if (i == j) continue;
+                        Set<String> updReads = methodBoolReads.get(j);
+                        if (updReads.size() >= 2 && updReads.contains(candMute)) {
+                            String candUpd = group.get(j).name;
+                            if (matchedMute == null) {
+                                matchedMute = candMute;
+                                matchedUpd = candUpd;
+                            } else if (!matchedMute.equals(candMute) || !matchedUpd.equals(candUpd)) {
+                                ambiguous = true;
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+            if (!ambiguous && matchedMute != null && matchedUpd != null) {
+                if (muteField == null) muteField = matchedMute;
+                if (updMuteMethod == null) updMuteMethod = matchedUpd;
+            }
+        }
+
+        if (muteField != null) {
+            ctx.addField("PhotoViewer", "muteVideo", muteField);
+        }
+        if (updMuteMethod != null) {
+            ctx.addMethod("PhotoViewer", "updateMuteButton", updMuteMethod);
+        }
+    }
+
+    private static String findReactionsOverlayShowMethod(
+            DexScanner scanner, List<DexScanner.MethodInfo> methods, String bfDesc) {
+        for (DexScanner.MethodInfo m : methods) {
+            if (m.isStatic && "V".equals(m.returnDesc) && m.paramDescs.length == 9
+                    && (bfDesc == null || bfDesc.equals(m.paramDescs[0]))
+                    && ("Landroid/view/View;".equals(m.paramDescs[2])
+                            || MappingContext.isViewSubclass(scanner, m.paramDescs[2]))
+                    && ("Landroid/view/View;".equals(m.paramDescs[3])
+                            || MappingContext.isViewSubclass(scanner, m.paramDescs[3]))
+                    && "F".equals(m.paramDescs[4]) && "F".equals(m.paramDescs[5])
+                    && "I".equals(m.paramDescs[7]) && "I".equals(m.paramDescs[8])) {
+                return m.name;
+            }
+        }
+        return null;
     }
 }

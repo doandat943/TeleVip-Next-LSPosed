@@ -228,6 +228,51 @@ public final class SharedConfigResolver {
         }
 
         resolveAppUpdateHooks(ctx, scanner, launchActDesc, tlAppUpdateDesc);
+        resolveNekogramUpdateHelper(ctx, scanner);
+    }
+
+    private static void resolveNekogramUpdateHelper(MappingContext ctx, DexScanner scanner) {
+        String nekoUpdDesc = scanner.findClassByPredicate(null, (desc, fields, methods) -> {
+            boolean hasCheckStr = false;
+            boolean hasInfoStr = false;
+            for (DexScanner.MethodInfo m : methods) {
+                if (m.codeOff == 0) continue;
+                if (m.usesString("check_for_updates")) hasCheckStr = true;
+                if (m.usesString("update_info")) hasInfoStr = true;
+                if (hasCheckStr && hasInfoStr) return true;
+            }
+            return false;
+        });
+        if (nekoUpdDesc == null) return;
+
+        ctx.addClass(ClassNames.NEKOGRAM_UPDATE_HELPER, nekoUpdDesc);
+        String exactCheck = null;
+        String uniqueCheck = null;
+        int checkCands = 0;
+        String checkInternal = null;
+        for (DexScanner.MethodInfo m : scanner.getMethods(nekoUpdDesc)) {
+            if (m.isStatic || !"V".equals(m.returnDesc)) continue;
+            if (m.paramDescs.length == 1) {
+                String p0 = m.paramDescs[0];
+                if ("checkUpdate".equals(m.name)) {
+                    exactCheck = m.name;
+                } else if (p0.startsWith("L") && !p0.startsWith("Ljava/") && !p0.startsWith("Landroid/")) {
+                    uniqueCheck = m.name;
+                    checkCands++;
+                }
+            } else if (m.paramDescs.length == 2
+                    && "Ljava/util/ArrayList;".equals(m.paramDescs[0])
+                    && m.codeOff != 0 && m.usesString("update_info")) {
+                checkInternal = m.name;
+            }
+        }
+        String checkMethod = exactCheck != null ? exactCheck : (checkCands == 1 ? uniqueCheck : null);
+        if (checkMethod != null) {
+            ctx.addMethod("NekogramUpdateHelper", "checkUpdate", checkMethod);
+        }
+        if (checkInternal != null) {
+            ctx.addMethod("NekogramUpdateHelper", "checkUpdateInternal", checkInternal);
+        }
     }
 
     private static void resolveSharedConfigProxy(

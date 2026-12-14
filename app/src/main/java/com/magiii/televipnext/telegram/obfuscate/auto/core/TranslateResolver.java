@@ -46,6 +46,7 @@ public final class TranslateResolver {
         }
 
         String isPremiumMethod = ctx.methodMap.get("UserConfig#isPremium");
+        String getClientUidMethod = ctx.methodMap.get("UserConfig#getClientUserId");
         String feat0 = null;
         String feat1 = null;
         for (DexScanner.MethodInfo m : scanner.getMethods(tcDesc)) {
@@ -64,15 +65,14 @@ public final class TranslateResolver {
                     feat1 = m.name;
                 } else if (feat1 == null && isChatEnabled != null
                         && callsMethodNamed(scanner, tcDesc, m, tcDesc, isChatEnabled)
+                        && !(userConfigDesc != null && getClientUidMethod != null
+                                && callsMethodNamed(scanner, tcDesc, m, userConfigDesc, getClientUidMethod))
                         && (m.readsFieldNamed("autotranslation")
                         || (userConfigDesc != null && isPremiumMethod != null
                         && callsMethodNamed(scanner, tcDesc, m, userConfigDesc, isPremiumMethod)))) {
                     feat1 = m.name;
                 }
             }
-        }
-        if (feat0 != null) {
-            ctx.addMethod("TranslateController", "isFeatureAvailable0", feat0);
         }
         if (feat1 != null) {
             ctx.addMethod("TranslateController", "isFeatureAvailable1", feat1);
@@ -92,20 +92,6 @@ public final class TranslateResolver {
             if (!pushMethods.isEmpty()) {
                 ctx.addMethod("TranslateController", "pushToTranslateMethods", String.join(",", pushMethods));
             }
-        }
-
-        // getRestrictedLanguages() -> Set<String> (references "do_not_translate" pref key on older clients)
-        String restrictedLangsM = null;
-        for (DexScanner.MethodInfo m : scanner.getMethods(tcDesc)) {
-            if (m.paramDescs.length == 0
-                    && ("Ljava/util/HashSet;".equals(m.returnDesc) || "Ljava/util/Set;".equals(m.returnDesc))
-                    && ("getRestrictedLanguages".equals(m.name) || m.usesString("do_not_translate"))) {
-                restrictedLangsM = m.name;
-                break;
-            }
-        }
-        if (restrictedLangsM != null) {
-            ctx.addMethod("TranslateController", "getRestrictedLanguages", restrictedLangsM);
         }
 
         // isLanguageRestricted(String) -> Z (TG 13.4+ replacement for per-message translate gate)
@@ -155,7 +141,6 @@ public final class TranslateResolver {
         String isDialogHidden = MappingContext.hasMethodNamed(scanner, tcDesc, "isTranslateDialogHidden")
                 ? "isTranslateDialogHidden"
                 : null;
-        String getClientUidMethod = ctx.methodMap.get("UserConfig#getClientUserId");
         String chatFullDesc = ctx.resolvedDescOrRaw(ClassNames.TLRPC_CHAT_FULL);
         String msgCtrlDesc = ctx.resolvedDescOrRaw(ClassNames.MESSAGES_CONTROLLER);
         String getChatFullMethod = ctx.methodMap.get("MessagesController#getChatFull");
@@ -210,6 +195,107 @@ public final class TranslateResolver {
         }
         if (isDialogHidden != null) {
             ctx.addMethod("TranslateController", "isTranslateDialogHidden", isDialogHidden);
+        }
+
+        // Fallback for Telegraph / Nekogram where UserConfig#isPremium check inside isFeatureAvailable() is stubbed or static
+        if (feat0 == null) {
+            if (isDialogTranslatable != null) {
+                for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
+                        tcDesc, isDialogTranslatable, new String[]{"J"}, tcDesc)) {
+                    if ("Z".equals(ref.returnDesc) && ref.paramDescs.length == 0
+                            && !ref.name.equals(isChatEnabled) && !ref.name.equals(isContextEnabled)) {
+                        feat0 = ref.name;
+                        break;
+                    }
+                }
+            }
+            if (feat0 == null && isChatEnabled != null) {
+                for (DexScanner.MethodInfo m : scanner.getMethods(tcDesc)) {
+                    if (!m.isStatic && "Z".equals(m.returnDesc) && m.paramDescs.length == 0
+                            && !m.name.equals(isChatEnabled) && !m.name.equals(isContextEnabled)
+                            && m.getInsnsSize() <= 45
+                            && callsMethodNamed(scanner, tcDesc, m, tcDesc, isChatEnabled)) {
+                        feat0 = m.name;
+                        break;
+                    }
+                }
+            }
+        }
+        if (feat0 != null) {
+            ctx.addMethod("TranslateController", "isFeatureAvailable0", feat0);
+        }
+
+        resolveRestrictedLanguagesSelectActivity(ctx, scanner, tcDesc, isLangRestricted);
+    }
+
+    private static void resolveRestrictedLanguagesSelectActivity(
+            MappingContext ctx,
+            DexScanner scanner,
+            String tcDesc,
+            String isLangRestricted) {
+        String rlsaDesc = null;
+        String rlsaMethod = null;
+        String rawRlsaDesc = "Lorg/telegram/ui/RestrictedLanguagesSelectActivity;";
+        if (MappingContext.hasClass(scanner, rawRlsaDesc)) {
+            for (DexScanner.MethodInfo m : scanner.getMethods(rawRlsaDesc)) {
+                if (m.isStatic && "getRestrictedLanguages".equals(m.name) && m.paramDescs.length == 0
+                        && ("Ljava/util/HashSet;".equals(m.returnDesc) || "Ljava/util/Set;".equals(m.returnDesc))) {
+                    rlsaDesc = rawRlsaDesc;
+                    rlsaMethod = m.name;
+                    break;
+                }
+            }
+        }
+        if (rlsaDesc == null && isLangRestricted != null && tcDesc != null) {
+            for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
+                    tcDesc, isLangRestricted, new String[]{"Ljava/lang/String;"}, null)) {
+                if (ref.paramDescs.length == 0
+                        && ("Ljava/util/HashSet;".equals(ref.returnDesc) || "Ljava/util/Set;".equals(ref.returnDesc))
+                        && !ref.ownerDesc.startsWith("Ljava/") && !ref.ownerDesc.startsWith("Landroid/")) {
+                    rlsaDesc = ref.ownerDesc;
+                    rlsaMethod = ref.name;
+                    break;
+                }
+            }
+        }
+        if (rlsaDesc == null) {
+            final String[] uniqueHit = new String[2];
+            final boolean[] multiHit = new boolean[]{false};
+            scanner.findClassByPredicate(null, (desc, fields, methods) -> {
+                if (desc.startsWith("Landroidx/") || desc.startsWith("Lcom/google/")) return false;
+                for (DexScanner.MethodInfo m : methods) {
+                    if (!m.isStatic || m.paramDescs.length != 0) continue;
+                    if (!"Ljava/util/HashSet;".equals(m.returnDesc) && !"Ljava/util/Set;".equals(m.returnDesc)) continue;
+                    int insns = m.getInsnsSize();
+                    if (insns < 25 || insns > 95) continue;
+                    boolean callsGetStringSet = false;
+                    for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
+                            desc, m.name, m.paramDescs, "Landroid/content/SharedPreferences;")) {
+                        if ("getStringSet".equals(ref.name)) {
+                            callsGetStringSet = true;
+                            break;
+                        }
+                    }
+                    if (callsGetStringSet) {
+                        if (uniqueHit[0] == null) {
+                            uniqueHit[0] = desc;
+                            uniqueHit[1] = m.name;
+                        } else {
+                            multiHit[0] = true;
+                            return true;
+                        }
+                    }
+                }
+                return false;
+            });
+            if (!multiHit[0] && uniqueHit[0] != null) {
+                rlsaDesc = uniqueHit[0];
+                rlsaMethod = uniqueHit[1];
+            }
+        }
+        if (rlsaDesc != null && rlsaMethod != null) {
+            ctx.addClass(ClassNames.RESTRICTED_LANGUAGES_SELECT_ACTIVITY, rlsaDesc);
+            ctx.addMethod("RestrictedLanguagesSelectActivity", "getRestrictedLanguages", rlsaMethod);
         }
     }
 

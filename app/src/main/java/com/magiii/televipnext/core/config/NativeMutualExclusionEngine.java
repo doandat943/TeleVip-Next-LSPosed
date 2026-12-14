@@ -3,6 +3,9 @@ package com.magiii.televipnext.core.config;
 import android.content.Context;
 
 import com.magiii.televipnext.telegram.clients.ClientManager;
+import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
+import com.magiii.televipnext.core.utils.Utils;
+import com.magiii.televipnext.xposed.ReflectHelper;
 import com.magiii.televipnext.features.filters.MessageFilterConfig;
 import com.magiii.televipnext.features.translator.TranslatorConfig;
 import com.magiii.televipnext.features.ui.chatlist.BottomBarTabsConfig;
@@ -27,11 +30,42 @@ public final class NativeMutualExclusionEngine {
 
     static ConfigItem bindNative(ConfigItem item) {
         if (item == null || item.getKey() == null) return item;
-        NativeFeatureTarget target = NativeFeatureRegistry.resolve(ClientManager.getCurrent(), item.getKey());
+        NativeFeatureTarget target = resolveAvailableTarget(
+                NativeFeatureRegistry.resolve(ClientManager.getCurrent(), item.getKey()),
+                Utils.classLoader);
         if (target != null) {
             item.setNativeTarget(target);
         }
         return item;
+    }
+
+    public static NativeFeatureTarget resolveAvailableTarget(NativeFeatureTarget target, ClassLoader loader) {
+        if (target == null) return null;
+        if (loader == null || target.launchMode != NativeFeatureTarget.LaunchMode.FRAGMENT) {
+            return target;
+        }
+        if (hasTargetClass(target.targetClassName, loader)) {
+            return target;
+        }
+        for (String fb : target.fallbackClassNames) {
+            if (hasTargetClass(fb, loader)) {
+                return target;
+            }
+        }
+        if (target.fallbackTarget != null) {
+            return resolveAvailableTarget(target.fallbackTarget, loader);
+        }
+        return null;
+    }
+
+    private static boolean hasTargetClass(String className, ClassLoader loader) {
+        if (className == null || className.isEmpty()) return false;
+        String mapped = Obfuscate.getClassName(className);
+        if (mapped != null && !mapped.equals(className)
+                && ReflectHelper.findClassIfExists(mapped, loader) != null) {
+            return true;
+        }
+        return ReflectHelper.findClassIfExists(className, loader) != null;
     }
 
     static void refreshAllowNativeFlagFromPrefs() {

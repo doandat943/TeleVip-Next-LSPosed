@@ -37,7 +37,8 @@ public final class PhotoViewerResolver {
         String chatOpenPhoto = null;
         for (int pass = 0; pass < 2 && msgObjDesc == null; pass++) {
             for (DexScanner.MethodInfo m : scanner.getMethods(photoViewerDesc)) {
-                if (!m.isStatic && "Z".equals(m.returnDesc) && m.paramDescs.length == 6
+                boolean validReturn = "Z".equals(m.returnDesc) || "V".equals(m.returnDesc);
+                if (!m.isStatic && validReturn && m.paramDescs.length == 6
                         && "J".equals(m.paramDescs[2]) && "J".equals(m.paramDescs[3]) && "J".equals(m.paramDescs[4])
                         && (pass == 0
                                 ? m.paramDescs[0].startsWith("Lorg/telegram/messenger/")
@@ -50,11 +51,15 @@ public final class PhotoViewerResolver {
                         && m.paramDescs[5].startsWith("L")
                         && !m.paramDescs[5].startsWith("Ljava/")
                         && !m.paramDescs[5].startsWith("Landroid/")) {
-                    msgObjDesc = m.paramDescs[0];
-                    chatActDesc = m.paramDescs[1];
-                    pvProviderDesc = m.paramDescs[5];
-                    chatOpenPhoto = m.name;
-                    break;
+                    if (msgObjDesc == null || "Z".equals(m.returnDesc)) {
+                        msgObjDesc = m.paramDescs[0];
+                        chatActDesc = m.paramDescs[1];
+                        pvProviderDesc = m.paramDescs[5];
+                        chatOpenPhoto = m.name;
+                    }
+                    if ("Z".equals(m.returnDesc)) {
+                        break;
+                    }
                 }
             }
         }

@@ -69,6 +69,10 @@ public final class HiddenChatsResolver {
             if (titleFld != null) {
                 ctx.addField("ActionBar", "titleTextView", titleFld);
             }
+            String createTitleMeth = resolveActionBarCreateTitleTextView(scanner, actionBarDesc, titleFld);
+            if (createTitleMeth != null) {
+                ctx.addMethod("ActionBar", "createTitleTextView", createTitleMeth);
+            }
             String setTitleMeth = null;
             for (DexScanner.MethodInfo m : scanner.getMethods(actionBarDesc)) {
                 if (!m.isStatic && "setTitle".equals(m.name) && "V".equals(m.returnDesc)
@@ -359,5 +363,55 @@ public final class HiddenChatsResolver {
             }
         }
         return best != null ? best.name : null;
+    }
+
+    private static String resolveActionBarCreateTitleTextView(
+            DexScanner scanner, String actionBarDesc, String titleFld) {
+        if (MappingContext.hasMethodNamed(scanner, actionBarDesc, "createTitleTextView")) {
+            return "createTitleTextView";
+        }
+        if (titleFld == null) return null;
+        String uniqueOneArg = findUniqueTitleViewCreator(scanner, actionBarDesc, titleFld, new String[]{"I"}, 75);
+        if (uniqueOneArg != null) return uniqueOneArg;
+        return findUniqueTitleViewCreator(scanner, actionBarDesc, titleFld, new String[]{"I", "Z"}, 100);
+    }
+
+    private static String findUniqueTitleViewCreator(
+            DexScanner scanner, String actionBarDesc, String titleFld, String[] params, int minInsns) {
+        String match = null;
+        for (DexScanner.MethodInfo m : scanner.getMethods(actionBarDesc)) {
+            if (m.isStatic || !"V".equals(m.returnDesc) || m.paramDescs.length != params.length) continue;
+            boolean sigOk = true;
+            for (int i = 0; i < params.length; i++) {
+                if (!params[i].equals(m.paramDescs[i])) {
+                    sigOk = false;
+                    break;
+                }
+            }
+            if (!sigOk || m.getInsnsSize() < minInsns) continue;
+            boolean usesTitle = false;
+            for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(
+                    actionBarDesc, m.name, m.paramDescs, actionBarDesc)) {
+                if (titleFld.equals(rf.name)) {
+                    usesTitle = true;
+                    break;
+                }
+            }
+            if (!usesTitle) {
+                for (DexScanner.FieldInfo wf : scanner.getWrittenFieldsInMethod(
+                        actionBarDesc, m.name, m.paramDescs, actionBarDesc)) {
+                    if (titleFld.equals(wf.name)) {
+                        usesTitle = true;
+                        break;
+                    }
+                }
+            }
+            if (!usesTitle) continue;
+            if (match != null && !match.equals(m.name)) {
+                return null;
+            }
+            match = m.name;
+        }
+        return match;
     }
 }

@@ -178,6 +178,28 @@ public final class UiMainTabsResolver {
                 if (checkCallTabMethod != null) break;
             }
         }
+        if (checkCallTabMethod == null && setViewVisibleMethod != null) {
+            String mappedOnResume = ctx.methodMap.get("MainTabsActivity#onResume");
+            for (DexScanner.MethodInfo m : scanner.getMethods(mainTabsDesc)) {
+                if (m.isStatic || !"V".equals(m.returnDesc) || m.paramDescs.length != 0) continue;
+                if ("<init>".equals(m.name) || "<clinit>".equals(m.name)
+                        || "onResume".equals(m.name)
+                        || (mappedOnResume != null && mappedOnResume.equals(m.name))
+                        || (tabsPosMethod != null && tabsPosMethod.equals(m.name))
+                        || (fadeViewMethod != null && fadeViewMethod.equals(m.name))) {
+                    continue;
+                }
+                for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(mainTabsDesc, m.name, m.paramDescs, null)) {
+                    if (setViewVisibleMethod.equals(ref.name) && ref.paramDescs.length == 3
+                            && isAnimatedLinearOwner(scanner, ref.ownerDesc, animLinearDesc)) {
+                        checkCallTabMethod = m.name;
+                        checkCallTabParams = m.paramDescs;
+                        break;
+                    }
+                }
+                if (checkCallTabMethod != null) break;
+            }
+        }
         if (checkCallTabMethod != null && checkCallTabParams != null && setViewVisibleMethod != null) {
             int setVisCalls = 0;
             for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(mainTabsDesc, checkCallTabMethod, checkCallTabParams, null)) {
@@ -218,6 +240,56 @@ public final class UiMainTabsResolver {
         if (fadeViewMethod != null) ctx.addMethod("MainTabsActivity", "checkUi_fadeView", fadeViewMethod);
 
         resolveNewsFeedGates(ctx, scanner, mainTabsDesc);
+        if (setViewVisibleMethod != null && checkCallTabMethod != null) {
+            String mappedOptTabs = ctx.methodMap.get("MainTabsActivity#checkOptionalTabs");
+            String mappedOnResume = ctx.methodMap.get("MainTabsActivity#onResume");
+            String exactContactsFeed = null;
+            String oneBoolCand = null;
+            String twoBoolCand = null;
+            String zeroArgCand = null;
+            for (DexScanner.MethodInfo m : scanner.getMethods(mainTabsDesc)) {
+                if (m.isStatic || !"V".equals(m.returnDesc) || m.name.equals(checkCallTabMethod)) continue;
+                if ("<init>".equals(m.name) || "<clinit>".equals(m.name)
+                        || "onResume".equals(m.name)
+                        || "prepareFragmentToSlide".equals(m.name)
+                        || (mappedOnResume != null && mappedOnResume.equals(m.name))
+                        || (mappedOptTabs != null && mappedOptTabs.equals(m.name))
+                        || (tabsPosMethod != null && tabsPosMethod.equals(m.name))
+                        || (fadeViewMethod != null && fadeViewMethod.equals(m.name))) {
+                    continue;
+                }
+                boolean isZero = m.paramDescs.length == 0;
+                boolean isOneBool = m.paramDescs.length == 1 && "Z".equals(m.paramDescs[0]);
+                boolean isTwoBool = m.paramDescs.length == 2 && "Z".equals(m.paramDescs[0]) && "Z".equals(m.paramDescs[1]);
+                if (!isZero && !isOneBool && !isTwoBool) continue;
+
+                boolean callsSetVis = false;
+                for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(mainTabsDesc, m.name, m.paramDescs, null)) {
+                    if (setViewVisibleMethod.equals(ref.name) && ref.paramDescs.length == 3
+                            && isAnimatedLinearOwner(scanner, ref.ownerDesc, animLinearDesc)) {
+                        callsSetVis = true;
+                        break;
+                    }
+                }
+                if (!callsSetVis) continue;
+                if ("checkUi_contactsOrFeedTabVisible".equals(m.name) || "checkUi_contactTabVisible".equals(m.name)) {
+                    exactContactsFeed = m.name;
+                    break;
+                } else if (isOneBool && oneBoolCand == null) {
+                    oneBoolCand = m.name;
+                } else if (isTwoBool && twoBoolCand == null) {
+                    twoBoolCand = m.name;
+                } else if (isZero && zeroArgCand == null) {
+                    zeroArgCand = m.name;
+                }
+            }
+            String chosenContactsFeed = exactContactsFeed != null ? exactContactsFeed
+                    : (oneBoolCand != null ? oneBoolCand
+                    : (twoBoolCand != null ? twoBoolCand : zeroArgCand));
+            if (chosenContactsFeed != null) {
+                ctx.addMethod("MainTabsActivity", "checkUi_contactsOrFeedTabVisible", chosenContactsFeed);
+            }
+        }
 
         String vpaDesc = scanner.getSuperClass(mainTabsDesc);
         if (vpaDesc != null && !"Ljava/lang/Object;".equals(vpaDesc)) {

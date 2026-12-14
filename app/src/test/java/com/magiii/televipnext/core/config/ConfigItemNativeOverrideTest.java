@@ -366,4 +366,23 @@ public class ConfigItemNativeOverrideTest {
                     NativeFeatureRegistry.resolve(client, Keys.ShowUserID));
         }
     }
+
+    @Test
+    public void resolveAvailableTargetFiltersMissingFlavorFragmentClasses() {
+        ClassLoader cl = ConfigItemNativeOverrideTest.class.getClassLoader();
+        NativeFeatureTarget missingOnly = NativeFeatureTarget.fragment("com.example.DoesNotExist")
+                .optionalInFlavor()
+                .build();
+        assertNull(NativeMutualExclusionEngine.resolveAvailableTarget(missingOnly, cl));
+
+        NativeFeatureTarget present = NativeFeatureTarget.fragment(ConfigItemNativeOverrideTest.class.getName())
+                .build();
+        assertEquals(present, NativeMutualExclusionEngine.resolveAvailableTarget(present, cl));
+
+        NativeFeatureTarget fallbackToPresent = NativeFeatureTarget.fragment("com.example.DoesNotExist")
+                .optionalInFlavor()
+                .fallback(present)
+                .build();
+        assertEquals(present, NativeMutualExclusionEngine.resolveAvailableTarget(fallbackToPresent, cl));
+    }
 }

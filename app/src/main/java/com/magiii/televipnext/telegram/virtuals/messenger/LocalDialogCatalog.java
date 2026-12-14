@@ -159,12 +159,21 @@ public final class LocalDialogCatalog {
 
     /**
      * Lists locally cached Telegram dialogs (channels, groups, and private chats) from
-     * {@code MessagesController} in recency order without network calls.
+     * {@code MessagesController} for the active account in recency order without network calls.
      */
     public static List<DialogInfo> listDialogs() {
+        return listDialogs(UserConfig.getSelectedAccount());
+    }
+
+    /**
+     * Lists locally cached Telegram dialogs for {@code account} in recency order without network calls.
+     */
+    public static List<DialogInfo> listDialogs(int account) {
         Map<Long, DialogInfo> out = new LinkedHashMap<>();
         try {
-            MessagesController mcWrap = MessagesController.getMessagesController();
+            MessagesController mcWrap = account >= 0
+                    ? MessagesController.getInstance(account)
+                    : MessagesController.getMessagesController();
             Object mc = mcWrap != null ? mcWrap.getMessagesControllerObject() : null;
             if (mc == null) return Collections.emptyList();
 
@@ -174,7 +183,7 @@ public final class LocalDialogCatalog {
                     try {
                         Object listObj = getDialogsM.invoke(mc, folder);
                         if (listObj instanceof List) {
-                            collectDialogsFromIterable((List<?>) listObj, out);
+                            collectDialogsFromIterable(account, (List<?>) listObj, out);
                         }
                     } catch (Throwable ignored) {}
                 }
@@ -196,7 +205,7 @@ public final class LocalDialogCatalog {
                         extra.sort((a, b) -> Integer.compare(
                                 MappedReflect.getInt(b, "TLRPC$Dialog", "last_message_date", 0),
                                 MappedReflect.getInt(a, "TLRPC$Dialog", "last_message_date", 0)));
-                        collectDialogsFromIterable(extra, out);
+                        collectDialogsFromIterable(account, extra, out);
                     }
                 }
             }
@@ -333,8 +342,12 @@ public final class LocalDialogCatalog {
     }
 
     public static ChatType inferChatType(long dialogId) {
+        return inferChatType(UserConfig.getSelectedAccount(), dialogId);
+    }
+
+    public static ChatType inferChatType(int account, long dialogId) {
         if (dialogId > 0L) return ChatType.PRIVATE;
-        return isBroadcastChannel(dialogId) ? ChatType.CHANNEL : ChatType.GROUP;
+        return isBroadcastChannel(account, dialogId) ? ChatType.CHANNEL : ChatType.GROUP;
     }
 
     /**
@@ -369,7 +382,7 @@ public final class LocalDialogCatalog {
         }
     }
 
-    private static void collectDialogsFromIterable(List<?> dialogs, Map<Long, DialogInfo> out) {
+    private static void collectDialogsFromIterable(int account, List<?> dialogs, Map<Long, DialogInfo> out) {
         if (dialogs == null) return;
         for (Object d : dialogs) {
             if (d == null || isFolderDialogObject(d)) continue;
@@ -378,10 +391,10 @@ public final class LocalDialogCatalog {
                 did = TLRPC.Peer.toDialogId(MappedReflect.getObject(d, "TLRPC$Dialog", "peer"));
             }
             if (did == 0L || isEncryptedDialogId(did) || out.containsKey(did)) continue;
-            String title = resolvePeerTitle(did);
+            String title = resolvePeerTitle(account, did);
             if (title == null || title.trim().isEmpty()) continue;
-            String username = resolvePeerUsername(did);
-            out.put(did, new DialogInfo(did, title.trim(), username, inferChatType(did)));
+            String username = resolvePeerUsername(account, did);
+            out.put(did, new DialogInfo(did, title.trim(), username, inferChatType(account, did)));
         }
     }
 

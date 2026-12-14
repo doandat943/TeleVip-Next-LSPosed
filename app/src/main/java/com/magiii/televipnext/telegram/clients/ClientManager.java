@@ -17,30 +17,27 @@ public class ClientManager {
     public enum Client {
         Telegram("org.telegram.messenger", "Telegram", false, true, "", "13.4.6"),
         TelegramWeb("org.telegram.messenger.web", "Telegram", false, true, "Web", "13.4.6"),
-        TelegramBeta("org.telegram.messenger.beta", "Telegram", false, true, "Beta", "13.4.5"),
-        TelegramPlus("org.telegram.plus", "Plus Messenger", false, false, "", "13.4.3.0"),
-        Nagram("xyz.nextalone.nagram", "Nagram", false, false, "", "13.2.2"),
+        TelegramBeta("org.telegram.messenger.beta", "Telegram", false, true, "Beta", "13.4.7"),
+        TelegramPlus("org.telegram.plus", "Plus Messenger", false, false, "", "13.4.6.0"),
+        Nagram("xyz.nextalone.nagram", "Nagram", false, false, "", "13.4.6"),
         Nicegram("app.nicegram", "Nicegram", false, false, "", "1.66.1"),
         XPlus("com.xplus.messenger", "XPlus", false, false, "", "13.3.2"),
-        iMe("com.iMe.android", "iMe", false, false, "", "13.2.2"),
-        iMeWeb("com.iMe.android.web", "iMe", false, false, "Web", "13.2.2"),
-        forkgram("org.forkgram.messenger", "Forkgram", false, false, "", "13.2.3.0"),
+        iMe("com.iMe.android", "iMe", true, false, "", "13.4.4"),
+        iMeWeb("com.iMe.android.web", "iMe", true, false, "Web", "13.4.6"),
+        forkgram("org.forkgram.messenger", "Forkgram", false, false, "", "13.4.5.0"),
         forkgramBeta("org.forkclient.messenger.beta", "Forkgram", false, false, "Beta", "13.4.7.0"),
-        ForkgramClassic("org.forkgram.classic", "Forkgram Classic", false, false, "", "13.3.1.0"),
-        Telegraph("ir.ilmili.telegraph", "Telegraph", false, false, "", "13.4.6.0"),
-        Momogram("momo.gram", "Momogram", false, false, "", "13.2.2-2"),
+        ForkgramClassic("org.forkgram.classic", "Forkgram Classic", false, false, "", "13.3.10.0"),
+        Telegraph("ir.ilmili.telegraph", "Telegraph", false, false, "", "13.4.6.1"),
+        Momogram("momo.gram", "Momogram", false, false, "", "13.4.6"),
         Nekogram("tw.nekomimi.nekogram", "Nekogram", true, false, "", "13.4.6"),
-        Cherrygram("uz.unnarsx.cherrygram", "Cherrygram", true, false, "", "13.2.2"),
-        Turrit("org.telegram.group", "Turrit", false, false, "", "1.9.0.5.0"),
-        NagramXF("fork.risin42.nagramx", "Nagram X Fork", false, false, "", "13.4.4"),
-        NagramX("nu.gpu.nagram", "Nagram X", false, false, "", "13.4.4"),
+        Cherrygram("uz.unnarsx.cherrygram", "Cherrygram", false, false, "", "13.4.6"),
+        Turrit("org.telegram.group", "Turrit", false, false, "", "1.9.0.5.1"),
+        NagramXF("fork.risin42.nagramx", "Nagram XF", false, false, "", "13.4.6"),
         Mercurygram("it.belloworld.mercurygram", "Mercurygram", false, false, "", "13.4.3.0.2"),
         ExteraGram("com.exteragram.messenger", "exteraGram", false, false, "", "13.2.2"),
-        EntinyGram("ua.entaytion.entinygram", "entinyGram", false, false, "", "13.4.0"),
-        AyuGram("com.radolyn.ayugram", "AyuGram", false, false, "", "13.2.2"),
-        NagramXTurbo("xyz.nextalone.nagram.turbo", "Nagram X Turbo", false, false, "", "13.2.2"),
-        NagramXTurboAlt("nu.gpu.nagram.turbo", "Nagram X Turbo", false, false, "Alt", "13.2.2"),
-        NXGram("org.nxgram.messenger", "NXGram", false, false, "", "13.2.2");
+        EntinyGram("ua.entaytion.entinygram", "entinyGram", false, false, "", "13.4.6"),
+        AyuGram("com.radolyn.ayugram", "AyuGram", false, false, "", "13.1.1"),
+        NagramXTurbo("nu.gpu.nagramxturbo", "Nagram X Turbo", false, false, "", "13.2.2");
 
         private final boolean tgnetObfuscated;
         private final String pkg;
@@ -89,7 +86,6 @@ public class ClientManager {
         }
 
         public boolean hasPackage(String pkg) {
-
             return this.pkg.equals(pkg);
         }
     }
@@ -151,10 +147,7 @@ public class ClientManager {
 
     public static boolean isNagramXFamily(Client client) {
         return client == Client.NagramXF
-                || client == Client.NagramX
-                || client == Client.NagramXTurbo
-                || client == Client.NagramXTurboAlt
-                || client == Client.NXGram;
+                || client == Client.NagramXTurbo;
     }
 
     public static boolean isNagramFamily(Client client) {
@@ -176,7 +169,8 @@ public class ClientManager {
 
     /**
      * Resolves a {@link Client} by exact package name first, then by clone-package family prefix/marker
-     * (e.g. {@code org.telegram.messenger.web.clone}, {@code xyz.nextalone.nagram.clone}).
+     * (e.g. {@code org.telegram.messenger.web.clone}, {@code xyz.nextalone.nagram.clone},
+     * {@code nu.gpu.nagramxturbo1}).
      */
     public static Client findClient(String pkg) {
         if (pkg == null) return null;
@@ -190,35 +184,43 @@ public class ClientManager {
         }
 
         String lower = trimmed.toLowerCase(Locale.ROOT);
-        Client bestPrefixMatch = null;
-        int bestPrefixLen = -1;
-        for (Client client : Client.values()) {
-            String base = client.pkg.toLowerCase(Locale.ROOT);
-            if (lower.startsWith(base)
-                    && lower.length() > base.length()
-                    && (lower.charAt(base.length()) == '.'
-                        || lower.charAt(base.length()) == '_'
-                        || isNumericCloneSuffix(lower, base.length()))
-                    && base.length() > bestPrefixLen) {
-                bestPrefixLen = base.length();
-                bestPrefixMatch = client;
-            }
-        }
-        if (bestPrefixMatch != null) {
-            return bestPrefixMatch;
-        }
+        Client prefixMatch = matchBestClient(lower, false);
+        return prefixMatch != null ? prefixMatch : matchBestClient(lower, true);
+    }
 
-        Client bestSuffixMatch = null;
-        int bestSuffixLen = -1;
+    private static Client matchBestClient(String lower, boolean wrapped) {
+        Client bestMatch = null;
+        int bestLen = -1;
         for (Client client : Client.values()) {
             String base = client.pkg.toLowerCase(Locale.ROOT);
-            if ((lower.endsWith("." + base) || lower.contains("." + base + "."))
-                    && base.length() > bestSuffixLen) {
-                bestSuffixLen = base.length();
-                bestSuffixMatch = client;
+            if (base.length() > bestLen && matchesClientBase(lower, base, wrapped)) {
+                bestLen = base.length();
+                bestMatch = client;
             }
         }
-        return bestSuffixMatch;
+        return bestMatch;
+    }
+
+    private static boolean matchesClientBase(String lower, String base, boolean wrapped) {
+        if (!wrapped) {
+            return lower.startsWith(base) && matchesCloneBoundary(lower, base.length());
+        }
+        String needle = "." + base;
+        int from = 0;
+        while (true) {
+            int pos = lower.indexOf(needle, from);
+            if (pos < 0) return false;
+            if (matchesCloneBoundary(lower, pos + needle.length())) {
+                return true;
+            }
+            from = pos + 1;
+        }
+    }
+
+    private static boolean matchesCloneBoundary(String lower, int idx) {
+        if (idx == lower.length()) return true;
+        char ch = lower.charAt(idx);
+        return ch == '.' || ch == '_' || isNumericCloneSuffix(lower, idx);
     }
 
     private static boolean isNumericCloneSuffix(String lower, int start) {
@@ -245,7 +247,8 @@ public class ClientManager {
         if (cachedTgnetProbeLoader == cl) {
             return cachedTgnetObfuscated;
         }
-        boolean obfuscated = ReflectHelper.findClassIfExists(ClassNames.MESSAGE, cl) == null;
+        Class<?> msgCls = ReflectHelper.findClassIfExists(ClassNames.MESSAGE, cl);
+        boolean obfuscated = msgCls == null || ReflectHelper.findFieldIfExists(msgCls, "id") == null;
         cachedTgnetObfuscated = obfuscated;
         cachedTgnetProbeLoader = cl;
         return obfuscated;

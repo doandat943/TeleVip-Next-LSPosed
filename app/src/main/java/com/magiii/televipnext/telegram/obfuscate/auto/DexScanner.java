@@ -1527,6 +1527,20 @@ public class DexScanner {
     public List<String> getReadObjectFieldsAfterConstInt(
             String classDesc, String methodName, String[] paramDescs,
             String ownerDesc, int targetConst, int maxFields) {
+        return getReadFieldsAfterConstIntByOpcode(
+                classDesc, methodName, paramDescs, ownerDesc, targetConst, maxFields, 0x54, false);
+    }
+
+    public List<String> getReadIntFieldsAfterConstInt(
+            String classDesc, String methodName, String[] paramDescs,
+            String ownerDesc, int targetConst, int maxFields) {
+        return getReadFieldsAfterConstIntByOpcode(
+                classDesc, methodName, paramDescs, ownerDesc, targetConst, maxFields, 0x52, true);
+    }
+
+    private List<String> getReadFieldsAfterConstIntByOpcode(
+            String classDesc, String methodName, String[] paramDescs,
+            String ownerDesc, int targetConst, int maxFields, int targetOpcode, boolean distinctOnly) {
         List<String> out = new ArrayList<>();
         if (maxFields <= 0) return out;
         MethodInfo m = findCodeMethod(classDesc, methodName, paramDescs);
@@ -1550,14 +1564,16 @@ public class DexScanner {
                 if (op == 0x14 && k + 2 < insnsSize) {
                     int val = part.buf.getInt(insnsOff + (k + 1) * 2);
                     if (isLikelyTlConstructorConst(val)) break;
-                } else if (op == 0x54 && k + 1 < insnsSize) { // iget-object
+                } else if (op == targetOpcode && k + 1 < insnsSize) {
                     int fIdx = part.buf.getShort(insnsOff + (k + 1) * 2) & 0xFFFF;
                     if (fIdx < part.fieldSz) {
                         int cIdx = part.buf.getShort(part.fieldOff + fIdx * 8) & 0xFFFF;
                         int nIdx = part.buf.getInt(part.fieldOff + fIdx * 8 + 4);
                         if (ownerDesc == null || ownerDesc.equals(part.getType(cIdx))) {
                             String name = part.getString(nIdx);
-                            if (name != null) out.add(name);
+                            if (name != null && (!distinctOnly || !out.contains(name))) {
+                                out.add(name);
+                            }
                         }
                     }
                 }

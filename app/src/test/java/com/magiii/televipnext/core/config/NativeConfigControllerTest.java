@@ -200,6 +200,30 @@ public class NativeConfigControllerTest {
     }
 
     @SuppressWarnings("unused")
+    public static final class FakeBoolWrapper {
+        public boolean value;
+        public final boolean getCallsUnsupported() { return false; }
+
+        public FakeBoolWrapper(boolean initial) {
+            this.value = initial;
+        }
+
+        public boolean readVal() {
+            return value;
+        }
+
+        public void writeVal(boolean v) {
+            this.value = v;
+        }
+    }
+
+    @SuppressWarnings("unused")
+    public static final class FakeTelegraphWrapperHolder {
+        public static final FakeBoolWrapper wrapperNormal = new FakeBoolWrapper(false);
+        public static final FakeBoolWrapper wrapperInverted = new FakeBoolWrapper(false);
+    }
+
+    @SuppressWarnings("unused")
     public static final class FakeAccountGhostConfig {
         static final boolean[] sendReadPackets = new boolean[]{true, true, true};
 
@@ -294,10 +318,44 @@ public class NativeConfigControllerTest {
             setCalls++;
             this.e = newSettings;
         }
+
+        public FakeIMeBaseSettings p() {
+            return e;
+        }
     }
 
     @SuppressWarnings("unused")
     public static final class FakeIMeProfileManager extends FakeIMeBaseManager {}
+
+    @SuppressWarnings("unused")
+    public static final class FakeObfIMeForkController {
+        private final int account;
+
+        FakeObfIMeForkController(int account) {
+            this.account = account;
+        }
+
+        public FakeIMeProfileManager p() {
+            return FakeIMeAccountInstance.MANAGERS[account];
+        }
+    }
+
+    @SuppressWarnings("unused")
+    public static final class FakeObfIMeAccountInstance {
+        private final int account;
+
+        private FakeObfIMeAccountInstance(int account) {
+            this.account = account;
+        }
+
+        public static FakeObfIMeAccountInstance getInstance(int account) {
+            return new FakeObfIMeAccountInstance(account);
+        }
+
+        public FakeObfIMeForkController c() {
+            return new FakeObfIMeForkController(account);
+        }
+    }
 
     @SuppressWarnings("unused")
     public static final class FakeIMeAccountInstance {
@@ -669,6 +727,44 @@ public class NativeConfigControllerTest {
     }
 
     @Test
+    public void sharedPrefsBoolWrapperReadsWritesAndRespectsInversion() {
+        ClassLoader cl = NativeConfigControllerTest.class.getClassLoader();
+        FakeTelegraphWrapperHolder.wrapperNormal.value = false;
+        FakeTelegraphWrapperHolder.wrapperInverted.value = false;
+
+        testClassMap.put(NativeMappingKeys.TG_BOOL_WRAPPER, FakeBoolWrapper.class.getName());
+        testMethodMap.put(NativeMappingKeys.TG_BOOL_WRAPPER + "#get", "readVal");
+        testMethodMap.put(NativeMappingKeys.TG_BOOL_WRAPPER + "#set", "writeVal");
+
+        String normalKey = "native.tg.TestWrapperNormal";
+        testClassMap.put(normalKey, FakeTelegraphWrapperHolder.class.getName());
+        testFieldMap.put(normalKey + "#field", "wrapperNormal");
+
+        NativeConfigBinding normal = NativeConfigBinding.sharedPrefsBool("telegraph", "scratch_number", false)
+                .withStaticCache(normalKey);
+        assertEquals(Boolean.FALSE, NativeConfigController.readBinding((NativeConfigController.PrefsLookup) null, normal, cl));
+        assertTrue(NativeConfigController.writeBinding((NativeConfigController.PrefsLookup) null, normal, true, cl));
+        assertTrue(FakeTelegraphWrapperHolder.wrapperNormal.value);
+        assertEquals(Boolean.TRUE, NativeConfigController.readBinding((NativeConfigController.PrefsLookup) null, normal, cl));
+        assertTrue(NativeConfigController.writeBinding((NativeConfigController.PrefsLookup) null, normal, false, cl));
+        assertFalse(FakeTelegraphWrapperHolder.wrapperNormal.value);
+
+        String invKey = "native.tg.TestWrapperInverted";
+        testClassMap.put(invKey, FakeTelegraphWrapperHolder.class.getName());
+        testFieldMap.put(invKey + "#field", "wrapperInverted");
+
+        NativeConfigBinding inverted = NativeConfigBinding.sharedPrefsBool("telegraph", "show_short_member", false)
+                .withStaticCache(invKey)
+                .inverted();
+        assertEquals(Boolean.TRUE, NativeConfigController.readBinding((NativeConfigController.PrefsLookup) null, inverted, cl));
+        assertTrue(NativeConfigController.writeBinding((NativeConfigController.PrefsLookup) null, inverted, false, cl));
+        assertTrue(FakeTelegraphWrapperHolder.wrapperInverted.value);
+        assertEquals(Boolean.FALSE, NativeConfigController.readBinding((NativeConfigController.PrefsLookup) null, inverted, cl));
+        assertTrue(NativeConfigController.writeBinding((NativeConfigController.PrefsLookup) null, inverted, true, cl));
+        assertFalse(FakeTelegraphWrapperHolder.wrapperInverted.value);
+    }
+
+    @Test
     public void sharedPrefsUpdatesStaticBooleanCacheImmediately() {
         Map<String, Object> telegraphPrefs = new HashMap<>();
         telegraphPrefs.put("scratch_number", true);
@@ -982,6 +1078,37 @@ public class NativeConfigControllerTest {
         assertTrue(updated.flag);
         assertEquals(FakeIMeProfileIdType.DISABLED, updated.idType);
         assertEquals(Boolean.FALSE, NativeConfigController.readBinding((android.content.Context) null, b, cl, 0));
+    }
+
+    @Test
+    public void imeAccountEnumDisableSupportsObfuscatedForkControllerChain() {
+        ClassLoader cl = NativeConfigControllerTest.class.getClassLoader();
+        Set<String> hiddenData = new HashSet<>(Collections.singletonList("BIRTHDAY"));
+        Set<String> hiddenFeatures = new HashSet<>(Collections.singletonList("GIFTS"));
+        FakeIMeAccountInstance.MANAGERS[1].e = new FakeIMeProfileSettings(
+                FakeIMeProfileIdType.BOT_API, true, hiddenData, hiddenFeatures);
+        FakeIMeAccountInstance.MANAGERS[1].setCalls = 0;
+
+        testMethodMap.put(NativeMappingKeys.IME_FORK_CONTROLLER + "#fromAccount", "c");
+        testMethodMap.put(NativeMappingKeys.IME_FORK_CONTROLLER + "#profileManager", "p");
+        testMethodMap.put(NativeMappingKeys.IME_PROFILE_MANAGER + "#getSettings", "p");
+
+        NativeConfigBinding b = NativeConfigBinding.imeAccountEnumDisable(
+                FakeObfIMeAccountInstance.class.getName(),
+                "getProfileSettings",
+                "getProfileManager",
+                "DISABLED");
+
+        assertEquals(Boolean.TRUE, NativeConfigController.readBinding((android.content.Context) null, b, cl, 1));
+        assertTrue(NativeConfigController.writeBinding((android.content.Context) null, b, false, cl, 1));
+        assertEquals(1, FakeIMeAccountInstance.MANAGERS[1].setCalls);
+
+        FakeIMeProfileSettings updated = (FakeIMeProfileSettings) FakeIMeAccountInstance.MANAGERS[1].e;
+        assertEquals(FakeIMeProfileIdType.DISABLED, updated.a);
+        assertTrue(updated.b);
+        assertSame(hiddenData, updated.c);
+        assertSame(hiddenFeatures, updated.d);
+        assertEquals(Boolean.FALSE, NativeConfigController.readBinding((android.content.Context) null, b, cl, 1));
     }
 
     @Test

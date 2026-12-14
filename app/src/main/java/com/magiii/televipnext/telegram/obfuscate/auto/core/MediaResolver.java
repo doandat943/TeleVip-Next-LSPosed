@@ -265,6 +265,39 @@ public final class MediaResolver {
             }
         }
 
+        if (fwdMethod != null) {
+            DexScanner.MethodInfo ayuWrapper = null;
+            for (DexScanner.MethodInfo m : scanner.getMethods(smhDesc)) {
+                if (m.isStatic || !"I".equals(m.returnDesc) || m.paramDescs.length < 6
+                        || !"Ljava/util/ArrayList;".equals(m.paramDescs[0]) || !"J".equals(m.paramDescs[1])
+                        || !"Z".equals(m.paramDescs[2]) || !"Z".equals(m.paramDescs[3])
+                        || m.name.equals(fwdMethod.name)) {
+                    continue;
+                }
+                boolean callsBaseFwd = false;
+                boolean callsAyuForward = false;
+                for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(smhDesc, m.name, m.paramDescs, null)) {
+                    if (smhDesc.equals(ref.ownerDesc) && fwdMethod.name.equals(ref.name)) {
+                        callsBaseFwd = true;
+                    }
+                    if ((ref.ownerDesc != null && ref.ownerDesc.contains("AyuForward"))
+                            || (ref.name != null && ref.name.contains("AyuForward"))) {
+                        callsAyuForward = true;
+                    }
+                    if (callsBaseFwd && callsAyuForward) {
+                        break;
+                    }
+                }
+                if (callsBaseFwd && callsAyuForward
+                        && (ayuWrapper == null || m.paramDescs.length > ayuWrapper.paramDescs.length)) {
+                    ayuWrapper = m;
+                }
+            }
+            if (ayuWrapper != null) {
+                fwdMethod = ayuWrapper;
+            }
+        }
+
         if (fwdMethod != null) ctx.addMethod("SendMessagesHelper", "sendMessageForward", fwdMethod.name);
         if (fwdNoQuoteMethod != null) ctx.addMethod("SendMessagesHelper", "processForwardFromMyName", fwdNoQuoteMethod.name);
         if (prepPhoto != null) ctx.addMethod("SendMessagesHelper", "prepareSendingPhoto", prepPhoto.name);

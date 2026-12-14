@@ -111,12 +111,13 @@ public class SettingsHook {
             if (UItemClass == null) return;
 
             final String ofName = Obfuscate.getMethodName("SettingsActivity$SettingCell$Factory", "of");
-            Class<?> fillTargetClass = ReflectHelper.findClassIfExists(
+            Class<?> fillLambdaClass = ReflectHelper.findClassIfExists(
                     Obfuscate.getClassName("org.telegram.ui.SettingsActivity$FillItemsLambda"), Utils.classLoader);
-            if (fillTargetClass == null) {
-                fillTargetClass = SettingsActivityClass;
-            }
-            XposedCompat.hookAllMethods(fillTargetClass, Obfuscate.getMethodName("SettingsActivity", "fillItems"),
+            Class<?> fillTargetClass = fillLambdaClass != null ? fillLambdaClass : SettingsActivityClass;
+            String fillMethodName = fillLambdaClass != null
+                    ? Obfuscate.getMethodName("SettingsActivity$FillItemsLambda", "fillItems")
+                    : Obfuscate.getMethodName("SettingsActivity", "fillItems");
+            XposedCompat.hookAllMethods(fillTargetClass, fillMethodName,
                     new BaseMethodHook() {
                         @Override
                         @SuppressWarnings("unchecked")
@@ -210,12 +211,12 @@ public class SettingsHook {
                         }
                     });
 
-            String onClickName = Obfuscate.getMethodName("SettingsActivity", "onClick");
-            Class<?> clickTargetClass = ReflectHelper.findClassIfExists(
+            Class<?> clickLambdaClass = ReflectHelper.findClassIfExists(
                     Obfuscate.getClassName("org.telegram.ui.SettingsActivity$OnClickLambda"), Utils.classLoader);
-            if (clickTargetClass == null) {
-                clickTargetClass = SettingsActivityClass;
-            }
+            Class<?> clickTargetClass = clickLambdaClass != null ? clickLambdaClass : SettingsActivityClass;
+            String onClickName = clickLambdaClass != null
+                    ? Obfuscate.getMethodName("SettingsActivity$OnClickLambda", "onClick")
+                    : Obfuscate.getMethodName("SettingsActivity", "onClick");
             XposedCompat.hookAllMethods(
                     clickTargetClass,
                     onClickName, new BaseMethodHook() {

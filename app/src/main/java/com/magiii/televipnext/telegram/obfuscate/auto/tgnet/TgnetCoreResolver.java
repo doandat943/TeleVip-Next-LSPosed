@@ -45,9 +45,15 @@ public final class TgnetCoreResolver {
         String reqDelDesc = bestSendReq.paramDescs[1];
         ctx.addClass(ClassNames.TL_OBJECT, tlObjDesc);
         ctx.addClass(ClassNames.REQUEST_DELEGATE, reqDelDesc);
-        ctx.addClass(ClassNames.REQUEST_DELEGATE_TIMESTAMP, bestSendReq.paramDescs[2]);
-        ctx.addClass(ClassNames.QUICK_ACK_DELEGATE, bestSendReq.paramDescs[3]);
-        ctx.addClass(ClassNames.WRITE_TO_SOCKET_DELEGATE, bestSendReq.paramDescs[4]);
+        if (MappingContext.hasClass(scanner, bestSendReq.paramDescs[2])) {
+            ctx.addClass(ClassNames.REQUEST_DELEGATE_TIMESTAMP, bestSendReq.paramDescs[2]);
+        }
+        if (MappingContext.hasClass(scanner, bestSendReq.paramDescs[3])) {
+            ctx.addClass(ClassNames.QUICK_ACK_DELEGATE, bestSendReq.paramDescs[3]);
+        }
+        if (MappingContext.hasClass(scanner, bestSendReq.paramDescs[4])) {
+            ctx.addClass(ClassNames.WRITE_TO_SOCKET_DELEGATE, bestSendReq.paramDescs[4]);
+        }
         for (DexScanner.MethodInfo rm : scanner.getMethods(reqDelDesc)) {
             if (!rm.isStatic && "V".equals(rm.returnDesc) && rm.paramDescs.length == 2
                     && tlObjDesc.equals(rm.paramDescs[0])) {
@@ -241,6 +247,7 @@ public final class TgnetCoreResolver {
             if (bools.size() > 8) ctx.addField("TLRPC$User", "restricted", bools.get(8));
             if (bools.size() > 10) ctx.addField("TLRPC$User", "bot_inline_geo", bools.get(10));
             if (bools.size() > 11) ctx.addField("TLRPC$User", "support", bools.get(11));
+            if (bools.size() > 16) ctx.addField("TLRPC$User", "premium", bools.get(16));
             if (bools.size() > 18) ctx.addField("TLRPC$User", "bot_can_edit", bools.get(18));
             if (bools.size() > 19) ctx.addField("TLRPC$User", "close_friend", bools.get(19));
             if (bools.size() > 22) ctx.addField("TLRPC$User", "contact_require_premium", bools.get(22));

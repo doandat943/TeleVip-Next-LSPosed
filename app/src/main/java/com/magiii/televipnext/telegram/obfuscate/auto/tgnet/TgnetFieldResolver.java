@@ -5,6 +5,7 @@ import com.magiii.televipnext.telegram.obfuscate.auto.DexScanner;
 import com.magiii.televipnext.telegram.obfuscate.auto.MappingContext;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -25,13 +26,44 @@ final class TgnetFieldResolver {
             String tlDocSubDesc,
             String docBase,
             String replyHeaderSubDesc,
-            String inputUserSubDesc) {
-        // 1. TLRPC$UserFull + noforwards_my_enabled / noforwards_peer_enabled
+            String inputUserSubDesc,
+            String peerSettingsSubDesc) {
+        // 0. TLRPC$PeerSettings (flags, registration_month, phone_country, name_change_date, photo_change_date)
+        String peerSettingsBase = TgnetConstructorResolver.findTlBaseClass(scanner, peerSettingsSubDesc, tlObjectDesc);
+        if (peerSettingsBase == null && peerSettingsSubDesc != null) {
+            peerSettingsBase = peerSettingsSubDesc;
+        }
+        if (peerSettingsBase != null) {
+            ctx.addClass(ClassNames.TLRPC_PEER_SETTINGS, peerSettingsBase);
+            if (!MappingContext.hasFieldNamed(scanner, peerSettingsBase, "phone_country")) {
+                List<String> strs = TgnetConstructorResolver.collectDistinctReadFieldsInSerialize(
+                        scanner, peerSettingsSubDesc, peerSettingsBase, "Ljava/lang/String;");
+                if (strs.size() >= 4) {
+                    ctx.addField("TLRPC$PeerSettings", "registration_month", strs.get(2));
+                    ctx.addField("TLRPC$PeerSettings", "phone_country", strs.get(3));
+                }
+                List<String> ints = TgnetConstructorResolver.collectDistinctReadFieldsInSerialize(
+                        scanner, peerSettingsSubDesc, peerSettingsBase, "I");
+                if (ints.size() >= 5) {
+                    ctx.addField("TLRPC$PeerSettings", "flags", ints.get(0));
+                    ctx.addField("TLRPC$PeerSettings", "name_change_date", ints.get(3));
+                    ctx.addField("TLRPC$PeerSettings", "photo_change_date", ints.get(4));
+                }
+            }
+        }
+
+        // 1. TLRPC$UserFull + noforwards_my_enabled / noforwards_peer_enabled + settings
         String userFullBase = TgnetConstructorResolver.findTlBaseClass(scanner, userFullSubDesc, tlObjectDesc);
         if (userFullBase != null) {
             ctx.addClass(ClassNames.TLRPC_USER_FULL, userFullBase);
             if (!MappingContext.hasFieldNamed(scanner, userFullBase, "noforwards_peer_enabled")) {
                 resolveUserFullNoForwardsFields(ctx, scanner, userFullSubDesc, userFullBase);
+            }
+            if (peerSettingsBase != null && !MappingContext.hasFieldNamed(scanner, userFullBase, "settings")) {
+                String settingsField = scanner.findSingleField(userFullBase, false, peerSettingsBase);
+                if (settingsField != null) {
+                    ctx.addField("TLRPC$UserFull", "settings", settingsField);
+                }
             }
         }
 
@@ -80,13 +112,22 @@ final class TgnetFieldResolver {
             }
         }
 
-        // 4. TLRPC$Document (id, access_hash, size)
+        // 4. TLRPC$Document (id, access_hash, file_reference, date, size, dc_id)
         if (docBase != null && tlDocSubDesc != null && !MappingContext.hasFieldNamed(scanner, docBase, "size")) {
             List<String> longs = TgnetConstructorResolver.collectDistinctReadFieldsInSerialize(scanner, tlDocSubDesc, docBase, "J");
             if (longs.size() >= 3) {
                 ctx.addField("TLRPC$Document", "id", longs.get(0));
                 ctx.addField("TLRPC$Document", "access_hash", longs.get(1));
                 ctx.addField("TLRPC$Document", "size", longs.get(2));
+            }
+            List<String> bytesList = TgnetConstructorResolver.collectDistinctReadFieldsInSerialize(scanner, tlDocSubDesc, docBase, "[B");
+            if (!bytesList.isEmpty()) {
+                ctx.addField("TLRPC$Document", "file_reference", bytesList.get(0));
+            }
+            List<String> ints = TgnetConstructorResolver.collectDistinctReadFieldsInSerialize(scanner, tlDocSubDesc, docBase, "I");
+            if (ints.size() >= 3) {
+                ctx.addField("TLRPC$Document", "date", ints.get(1));
+                ctx.addField("TLRPC$Document", "dc_id", ints.get(ints.size() - 1));
             }
         }
 
@@ -193,12 +234,18 @@ final class TgnetFieldResolver {
             }
         }
 
-        // 9. TLRPC$DocumentAttribute (round_message, voice)
+        // 9. TLRPC$DocumentAttribute (flags, round_message, voice, duration, waveform)
         String attrVideoDesc = found.get(ClassNames.TLRPC_TL_DOCUMENT_ATTRIBUTE_VIDEO);
         String attrAudioDesc = found.get(ClassNames.TLRPC_TL_DOCUMENT_ATTRIBUTE_AUDIO);
         String attrBase = TgnetConstructorResolver.findTlBaseClass(scanner, attrVideoDesc, tlObjectDesc);
         if (attrBase == null) attrBase = TgnetConstructorResolver.findTlBaseClass(scanner, attrAudioDesc, tlObjectDesc);
         if (attrBase != null) {
+            if (!MappingContext.hasFieldNamed(scanner, attrBase, "flags") && attrAudioDesc != null) {
+                List<String> aInts = TgnetConstructorResolver.collectDistinctReadFieldsInSerialize(scanner, attrAudioDesc, attrBase, "I");
+                if (!aInts.isEmpty()) {
+                    ctx.addField("TLRPC$DocumentAttribute", "flags", aInts.get(0));
+                }
+            }
             if (!MappingContext.hasFieldNamed(scanner, attrBase, "round_message") && attrVideoDesc != null) {
                 List<String> vBools = TgnetConstructorResolver.collectDistinctReadFieldsInSerialize(scanner, attrVideoDesc, attrBase, "Z");
                 if (!vBools.isEmpty()) {
@@ -211,10 +258,29 @@ final class TgnetFieldResolver {
                     ctx.addField("TLRPC$DocumentAttribute", "voice", aBools.get(0));
                 }
             }
-            if (!MappingContext.hasFieldNamed(scanner, attrBase, "duration") && attrVideoDesc != null) {
-                List<String> durs = TgnetConstructorResolver.collectDistinctReadFieldsInSerialize(scanner, attrVideoDesc, attrBase, "D");
-                if (!durs.isEmpty()) {
-                    ctx.addField("TLRPC$DocumentAttribute", "duration", durs.get(0));
+            if (!MappingContext.hasFieldNamed(scanner, attrBase, "duration")) {
+                String durProbe = attrVideoDesc != null ? attrVideoDesc : attrAudioDesc;
+                if (durProbe != null) {
+                    List<String> durs = TgnetConstructorResolver.collectDistinctReadFieldsInSerialize(scanner, durProbe, attrBase, "D");
+                    if (durs.isEmpty() && attrAudioDesc != null && !attrAudioDesc.equals(durProbe)) {
+                        durs = TgnetConstructorResolver.collectDistinctReadFieldsInSerialize(scanner, attrAudioDesc, attrBase, "D");
+                    }
+                    if (!durs.isEmpty()) {
+                        ctx.addField("TLRPC$DocumentAttribute", "duration", durs.get(0));
+                    }
+                }
+            }
+            if (!MappingContext.hasFieldNamed(scanner, attrBase, "waveform") && attrAudioDesc != null) {
+                List<String> waves = TgnetConstructorResolver.collectDistinctReadFieldsInSerialize(scanner, attrAudioDesc, attrBase, "[B");
+                if (!waves.isEmpty()) {
+                    ctx.addField("TLRPC$DocumentAttribute", "waveform", waves.get(0));
+                }
+            }
+            String attrFilenameDesc = found.get(ClassNames.TLRPC_TL_DOCUMENT_ATTRIBUTE_FILENAME);
+            if (!MappingContext.hasFieldNamed(scanner, attrBase, "file_name") && attrFilenameDesc != null) {
+                List<String> fNames = TgnetConstructorResolver.collectDistinctReadFieldsInSerialize(scanner, attrFilenameDesc, attrBase, "Ljava/lang/String;");
+                if (!fNames.isEmpty()) {
+                    ctx.addField("TLRPC$DocumentAttribute", "file_name", fNames.get(0));
                 }
             }
         }
@@ -474,17 +540,49 @@ final class TgnetFieldResolver {
                 ctx.addField("TLRPC$Dialog", "unread_mark", bools.get(1));
             }
         }
+        if (!MappingContext.hasFieldNamed(scanner, dialogBase, "id")) {
+            String msgCtrlDesc = ctx.resolvedDescOrRaw(ClassNames.MESSAGES_CONTROLLER);
+            if (msgCtrlDesc != null && MappingContext.hasClass(scanner, msgCtrlDesc)) {
+                Map<String, Integer> idReadCounts = new HashMap<>();
+                for (DexScanner.MethodInfo m : scanner.getMethods(msgCtrlDesc)) {
+                    if (m.codeOff == 0) continue;
+                    for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(
+                            msgCtrlDesc, m.name, m.paramDescs, dialogBase)) {
+                        if ("J".equals(rf.typeDesc)) {
+                            idReadCounts.merge(rf.name, 1, Integer::sum);
+                        }
+                    }
+                }
+                String bestIdFld = null;
+                int bestCount = 0;
+                int secondBestCount = 0;
+                for (Map.Entry<String, Integer> e : idReadCounts.entrySet()) {
+                    int c = e.getValue();
+                    if (c > bestCount) {
+                        secondBestCount = bestCount;
+                        bestCount = c;
+                        bestIdFld = e.getKey();
+                    } else if (c > secondBestCount) {
+                        secondBestCount = c;
+                    }
+                }
+                if (bestIdFld != null && bestCount >= 5 && bestCount >= secondBestCount * 3) {
+                    ctx.addField("TLRPC$Dialog", "id", bestIdFld);
+                }
+            }
+        }
         if (MappingContext.hasFieldNamed(scanner, dialogBase, "read_inbox_max_id")
                 && MappingContext.hasFieldNamed(scanner, dialogBase, "read_outbox_max_id")
                 && MappingContext.hasFieldNamed(scanner, dialogBase, "unread_count")
-                && MappingContext.hasFieldNamed(scanner, dialogBase, "top_message")) {
+                && MappingContext.hasFieldNamed(scanner, dialogBase, "top_message")
+                && MappingContext.hasFieldNamed(scanner, dialogBase, "folder_id")) {
             return;
         }
         List<String> ints = TgnetConstructorResolver.collectDistinctReadFieldsInSerialize(scanner, dialogSubDesc, dialogBase, "I");
         // MTProto TL_dialog wire order:
         // [0]=flags, [1]=top_message, [2]=read_inbox_max_id, [3]=read_outbox_max_id,
         // [4]=unread_count, [5]=unread_mentions_count, [6]=unread_reactions_count,
-        // [7]=unread_poll_votes_count (layer 223+, ctor 0xfc89f7f3)
+        // [7]=unread_poll_votes_count (layer 223+, ctor 0xfc89f7f3), ..., [n-2]=folder_id, [n-1]=ttl_period
         if (ints.size() >= 7) {
             ctx.addField("TLRPC$Dialog", "top_message", ints.get(1));
             ctx.addField("TLRPC$Dialog", "read_inbox_max_id", ints.get(2));
@@ -495,6 +593,9 @@ final class TgnetFieldResolver {
             if (matchedCtor != null && matchedCtor == 0xfc89f7f3 && ints.size() >= 8) {
                 ctx.addField("TLRPC$Dialog", "unread_poll_votes_count", ints.get(7));
             }
+        }
+        if (ints.size() >= 10 && !MappingContext.hasFieldNamed(scanner, dialogBase, "folder_id")) {
+            ctx.addField("TLRPC$Dialog", "folder_id", ints.get(ints.size() - 2));
         }
     }
 

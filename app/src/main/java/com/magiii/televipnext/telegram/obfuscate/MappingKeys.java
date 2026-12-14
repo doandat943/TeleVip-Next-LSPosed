@@ -25,6 +25,7 @@ public final class MappingKeys {
     public static final String FIELD_PEER = "peer";
     public static final String FIELD_VOICE = "voice";
     public static final String FIELD_ROUND_MESSAGE = "round_message";
+    public static final String FIELD_FILE_NAME = "file_name";
 
     private MappingKeys() {}
 

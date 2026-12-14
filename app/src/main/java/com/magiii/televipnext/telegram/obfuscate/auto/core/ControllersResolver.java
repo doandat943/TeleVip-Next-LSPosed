@@ -66,7 +66,9 @@ public final class ControllersResolver {
             String baseFragmentDesc,
             String msgObjDesc,
             String chatActDesc) {
-        boolean tgnetObfuscated = !MappingContext.hasClass(scanner, DexScanner.javaToDesc(ClassNames.MESSAGE))
+        String tlMsgRawDesc = DexScanner.javaToDesc(ClassNames.MESSAGE);
+        boolean tgnetObfuscated = !MappingContext.hasClass(scanner, tlMsgRawDesc)
+                || !MappingContext.hasFieldNamed(scanner, tlMsgRawDesc, "id")
                 || !MappingContext.hasClass(scanner, DexScanner.javaToDesc(ClassNames.TL_OBJECT))
                 || !MappingContext.hasClass(scanner, DexScanner.javaToDesc(ClassNames.TL_UPDATE_DELETE_MESSAGES));
         String tlObjectDescEarly = TgnetCoreResolver.extractConnectionsManagerTypes(ctx, scanner);
@@ -81,6 +83,20 @@ public final class ControllersResolver {
         String sponsoredReqDescHint = null;
         if (tgnetObfuscated) {
             sponsoredReqDescHint = TgnetConstructorResolver.resolveObfuscatedTgnetConstructors(ctx, scanner, tlObjectDesc);
+        }
+        if (!ctx.fieldMap.containsKey("TLRPC$TL_updateDialogFilterOrder#order")) {
+            String updOrdDesc = ctx.resolvedDescOrRaw(ClassNames.TL_UPDATE_DIALOG_FILTER_ORDER);
+            if (updOrdDesc != null && MappingContext.hasClass(scanner, updOrdDesc)) {
+                if (!ctx.classMap.containsKey(ClassNames.TL_UPDATE_DIALOG_FILTER_ORDER)) {
+                    ctx.addClass(ClassNames.TL_UPDATE_DIALOG_FILTER_ORDER, updOrdDesc);
+                }
+                String ordField = MappingContext.hasFieldNamed(scanner, updOrdDesc, "order")
+                        ? "order"
+                        : scanner.findSingleField(updOrdDesc, false, "Ljava/util/ArrayList;");
+                if (ordField != null) {
+                    ctx.addField("TLRPC$TL_updateDialogFilterOrder", "order", ordField);
+                }
+            }
         }
 
         String userConfigDesc = null;
@@ -226,19 +242,25 @@ public final class ControllersResolver {
                 MappingContext.hasMethodNamed(scanner, msgStorageDesc, "getInstance")
                         ? "getInstance"
                         : scanner.findSingleMethod(msgStorageDesc, true, msgStorageDesc, "I"));
-        ctx.addMethod("MessagesStorage", "getDatabase",
-                MappingContext.hasMethodNamed(scanner, msgStorageDesc, "getDatabase")
-                        ? "getDatabase"
-                        : scanner.findSingleMethod(msgStorageDesc, false, "Lorg/telegram/SQLite/SQLiteDatabase;"));
         String dbField = MessagesStorageResolver.resolveMessagesStorageDatabaseField(scanner, msgStorageDesc);
         if (dbField != null) {
             ctx.addField("MessagesStorage", "database", dbField);
         }
-        ctx.addMethod("MessagesStorage", "markMessagesAsDeleted",
-                MappingContext.hasMethodNamed(scanner, msgStorageDesc, "markMessagesAsDeleted")
-                        ? "markMessagesAsDeleted"
-                        : scanner.findSingleMethod(msgStorageDesc, false, "Ljava/util/ArrayList;",
-                        "J", "Ljava/util/ArrayList;", "Z", "Z", "I", "I"));
+        String getDbMethod = MappingContext.hasMethodNamed(scanner, msgStorageDesc, "getDatabase")
+                ? "getDatabase"
+                : scanner.findSingleMethod(msgStorageDesc, false, "Lorg/telegram/SQLite/SQLiteDatabase;");
+        if (getDbMethod != null || dbField == null) {
+            ctx.addMethod("MessagesStorage", "getDatabase", getDbMethod);
+        }
+        String markDel = MappingContext.hasMethodNamed(scanner, msgStorageDesc, "markMessagesAsDeleted")
+                ? "markMessagesAsDeleted"
+                : scanner.findSingleMethod(msgStorageDesc, false, "Ljava/util/ArrayList;",
+                        "J", "Ljava/util/ArrayList;", "Z", "Z", "I", "I");
+        if (markDel == null) {
+            markDel = scanner.findSingleMethod(msgStorageDesc, false, "Ljava/util/ArrayList;",
+                    "J", "Ljava/util/ArrayList;", "Z", "Z", "I", "I", "Ljava/util/ArrayList;");
+        }
+        ctx.addMethod("MessagesStorage", "markMessagesAsDeleted", markDel);
         String markMaxId = resolveMarkMessagesAsDeletedMaxId(scanner, msgStorageDesc);
         if (markMaxId != null) {
             ctx.addMethod("MessagesStorage", "markMessagesAsDeletedMaxId", markMaxId);
@@ -465,6 +487,17 @@ public final class ControllersResolver {
                     ctx, scanner, msgCtrlDesc, userFullDesc);
             if (isUserNoForwardsM != null) {
                 ctx.addMethod("MessagesController", "isUserNoForwards", isUserNoForwardsM);
+            }
+        }
+
+        // MessagesController#getPeerSettings(J) -> TLRPC$PeerSettings
+        String psDesc = ctx.resolvedDescOrRaw(ClassNames.TLRPC_PEER_SETTINGS);
+        if (MappingContext.hasClass(scanner, psDesc)) {
+            String getPeerSettingsM = MappingContext.hasMethodNamed(scanner, msgCtrlDesc, "getPeerSettings")
+                    ? "getPeerSettings"
+                    : scanner.findSingleMethod(msgCtrlDesc, false, psDesc, "J");
+            if (getPeerSettingsM != null) {
+                ctx.addMethod("MessagesController", "getPeerSettings", getPeerSettingsM);
             }
         }
 

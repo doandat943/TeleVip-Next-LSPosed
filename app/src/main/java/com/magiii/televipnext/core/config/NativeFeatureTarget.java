@@ -44,6 +44,7 @@ public final class NativeFeatureTarget {
     public final String sectionHint;
     public final NativeFeatureTarget fallbackTarget;
     public final NativeConfigBinding nativeConfigBinding;
+    public final boolean optionalInFlavor;
 
     private NativeFeatureTarget(Builder b) {
         this.launchMode = b.launchMode != null ? b.launchMode : LaunchMode.INFO_ONLY;
@@ -57,6 +58,7 @@ public final class NativeFeatureTarget {
         this.sectionHint = b.sectionHint;
         this.fallbackTarget = b.fallbackTarget;
         this.nativeConfigBinding = b.nativeConfigBinding;
+        this.optionalInFlavor = b.optionalInFlavor;
     }
 
     public boolean isJumpable() {
@@ -112,6 +114,7 @@ public final class NativeFeatureTarget {
         private String sectionHint;
         private NativeFeatureTarget fallbackTarget;
         private NativeConfigBinding nativeConfigBinding;
+        private boolean optionalInFlavor;
 
         private Builder(LaunchMode launchMode, String targetClassName) {
             this.launchMode = launchMode;
@@ -156,6 +159,11 @@ public final class NativeFeatureTarget {
 
         public Builder nativeConfig(NativeConfigBinding binding) {
             this.nativeConfigBinding = binding;
+            return this;
+        }
+
+        public Builder optionalInFlavor() {
+            this.optionalInFlavor = true;
             return this;
         }
 
