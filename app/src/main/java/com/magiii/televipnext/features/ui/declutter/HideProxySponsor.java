@@ -18,8 +18,9 @@ public class HideProxySponsor {
         try {
             if (!isEnable) {
                 isEnable = true;
-                if (ClassLoad.getClass(ClassNames.MESSAGES_CONTROLLER) != null) {
-                    HMethod.hookMethod(ClassLoad.getClass(ClassNames.MESSAGES_CONTROLLER),
+                Class<?> mcCls = ClassLoad.getClass(ClassNames.MESSAGES_CONTROLLER);
+                if (mcCls != null) {
+                    HMethod.hookMethod(mcCls,
                             Obfuscate.getMethodName("MessagesController", "checkPromoInfoInternal"),
                             boolean.class, new BaseMethodHook() {
                                 @Override

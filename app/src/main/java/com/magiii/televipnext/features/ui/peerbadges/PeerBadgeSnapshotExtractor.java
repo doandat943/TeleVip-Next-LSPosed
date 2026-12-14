@@ -26,47 +26,26 @@ import java.util.List;
 import java.util.Map;
 import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Function;
 
 /**
- * Telegram entity reflection cache, peer snapshot extractor, contact/admin role lookups,
- * and R8-safe {@code ImageReceiver} / {@code AvatarStoryParams} accessors for {@link PeerBadges}.
+ * Peer snapshot extractor, contact/admin role lookups, and R8-safe
+ * {@code ImageReceiver} / {@code AvatarStoryParams} accessors for {@link PeerBadges}.
  */
 final class PeerBadgeSnapshotExtractor {
 
     @SuppressWarnings("unused")
     private static final Object SENTINEL_HOLDER = null;
 
-    // Entity & view reflection caches
-    private static final ConcurrentHashMap<Class<?>, UserFieldSet> USER_FIELDS_CACHE = new ConcurrentHashMap<>();
-    private static final ConcurrentHashMap<Class<?>, ChatFieldSet> CHAT_FIELDS_CACHE = new ConcurrentHashMap<>();
-    private static final ConcurrentHashMap<Class<?>, UserFullFieldSet> USER_FULL_FIELDS_CACHE = new ConcurrentHashMap<>();
+    // Structural reflection caches for classes/fields not in AutoMap (e.g. R8 synthetic outer pointers)
     private static final ConcurrentHashMap<Class<?>, Field> ADMIN_RIGHTS_FLAGS_CACHE = new ConcurrentHashMap<>();
     private static final ConcurrentHashMap<Class<?>, Field> TL_CONTACT_MUTUAL_CACHE = new ConcurrentHashMap<>();
     private static final ConcurrentHashMap<Class<?>, Field> CHAT_CHANNEL_PARTICIPANT_CACHE = new ConcurrentHashMap<>();
     private static final ConcurrentHashMap<Class<?>, Field> RV_CHAT_ACTIVITY_FIELD_CACHE = new ConcurrentHashMap<>();
     private static final ConcurrentHashMap<Class<?>, Boolean> STORY_BAR_CLASS_CACHE = new ConcurrentHashMap<>();
     private static final Field NO_FIELD_SENTINEL = resolveNoFieldSentinel();
-    private static final Class<?> CLASS_NOT_FOUND = void.class;
 
-    private static volatile boolean contactsControllerScanned = false;
-    private static volatile Method contactsGetInstanceMethod;
-    private static volatile Field contactsDictField;
-
-    private static volatile boolean groupAdminReflectionScanned = false;
-    private static volatile Class<?> cachedChatActivityClass;
-    private static volatile Field chatActivityCurrentChatField;
-    private static volatile Field mcChannelAdminsField;
-    private static volatile Method lsaGetMethod;
-    private static volatile Class<?> cachedChCreatorClass;
-    private static volatile Class<?> cachedChAdminClass;
-    private static volatile Class<?> cachedChPartBaseClass;
-    private static volatile Class<?> cachedGrCreatorClass;
-    private static volatile Class<?> cachedGrAdminClass;
-    private static volatile Field chatFullParticipantsField;
-    private static volatile Field chatParticipantsListField;
-    private static volatile Field chatParticipantUserIdField;
-
-    // ImageReceiver & AvatarStoryParams reflection caches
+    // Hot-path ImageReceiver & AvatarStoryParams draw() field caches
     private static volatile boolean imageReceiverScanned = false;
     private static volatile Field imgXField;
     private static volatile Field imgYField;
@@ -75,12 +54,6 @@ final class PeerBadgeSnapshotExtractor {
     private static volatile Field imgParentViewField;
     private static volatile Field imgVisibleField;
     private static volatile Field imgAlphaField;
-    private static volatile Method imgGetXMethod;
-    private static volatile Method imgGetYMethod;
-    private static volatile Method imgGetWMethod;
-    private static volatile Method imgGetHMethod;
-    private static volatile Method imgGetParentViewMethod;
-    private static volatile Method imgGetVisibleMethod;
     private static volatile Method imgGetAlphaMethod;
 
     private static volatile boolean paramsReflectionScanned = false;
@@ -88,104 +61,6 @@ final class PeerBadgeSnapshotExtractor {
     private static volatile Field paramsIsDialogStoriesCellField;
     private static volatile Field paramsAlphaField;
     private static volatile Method paramsGetAlphaMethod;
-
-    private static volatile Class<?> cachedUserClass;
-    private static volatile Class<?> cachedChatClass;
-    private static volatile Class<?> cachedChatMessageCellClass;
-    private static volatile Class<?> cachedRecyclerViewClass;
-    private static volatile Class<?> cachedProfileActivityClass;
-    private static volatile Class<?> cachedDialogStoriesCellClass;
-    private static volatile Class<?> cachedProfileStoriesViewClass;
-
-    private static final class UserFieldSet {
-        final Field id;
-        final Field mutualContact;
-        final Field closeFriend;
-        final Field bot;
-        final Field botChatHistory;
-        final Field botCanEdit;
-        final Field botNoChats;
-        final Field botBusiness;
-        final Field botInlineGeo;
-        final Field botInlinePlaceholder;
-        final Field botForumView;
-        final Field deleted;
-        final Field support;
-        final Field contactRequirePremium;
-        final Field restricted;
-        final Field paidStars;
-
-        UserFieldSet(Class<?> cls) {
-            id = findTypedField(cls, "TLRPC$User", "id", long.class);
-            mutualContact = findTypedField(cls, "TLRPC$User", "mutual_contact", boolean.class);
-            closeFriend = findTypedField(cls, "TLRPC$User", "close_friend", boolean.class);
-            bot = findTypedField(cls, "TLRPC$User", "bot", boolean.class);
-            botChatHistory = findTypedField(cls, "TLRPC$User", "bot_chat_history", boolean.class);
-            botCanEdit = findTypedField(cls, "TLRPC$User", "bot_can_edit", boolean.class);
-            botNoChats = findTypedField(cls, "TLRPC$User", "bot_nochats", boolean.class);
-            botBusiness = findTypedField(cls, "TLRPC$User", "bot_business", boolean.class);
-            botInlineGeo = findTypedField(cls, "TLRPC$User", "bot_inline_geo", boolean.class);
-            botInlinePlaceholder = findTypedField(cls, "TLRPC$User", "bot_inline_placeholder", String.class);
-            botForumView = findTypedField(cls, "TLRPC$User", "bot_forum_view", boolean.class);
-            deleted = findTypedField(cls, "TLRPC$User", "deleted", boolean.class);
-            support = findTypedField(cls, "TLRPC$User", "support", boolean.class);
-            contactRequirePremium = findTypedField(cls, "TLRPC$User", "contact_require_premium", boolean.class);
-            restricted = findTypedField(cls, "TLRPC$User", "restricted", boolean.class);
-            paidStars = findTypedField(cls, "TLRPC$User", "send_paid_messages_stars", long.class);
-        }
-    }
-
-    private static final class ChatFieldSet {
-        final Field id;
-        final Field creator;
-        final Field adminRights;
-        final Field moderator;
-        final Field broadcast;
-        final Field megagroup;
-        final Field forum;
-        final Field gigagroup;
-        final Field monoforum;
-        final Field noForwards;
-        final Field slowmodeEnabled;
-        final Field restricted;
-        final Field joinToSend;
-        final Field joinRequest;
-        final Field paidStars;
-
-        ChatFieldSet(Class<?> cls) {
-            id = findTypedField(cls, "TLRPC$Chat", "id", long.class);
-            creator = findTypedField(cls, "TLRPC$Chat", "creator", boolean.class);
-            adminRights = findAnyField(cls, "TLRPC$Chat", "admin_rights");
-            moderator = findTypedField(cls, "TLRPC$Chat", "moderator", boolean.class);
-            broadcast = findTypedField(cls, "TLRPC$Chat", "broadcast", boolean.class);
-            megagroup = findTypedField(cls, "TLRPC$Chat", "megagroup", boolean.class);
-            forum = findTypedField(cls, "TLRPC$Chat", "forum", boolean.class);
-            gigagroup = findTypedField(cls, "TLRPC$Chat", "gigagroup", boolean.class);
-            monoforum = findTypedField(cls, "TLRPC$Chat", "monoforum", boolean.class);
-            noForwards = findTypedField(cls, "TLRPC$Chat", "noforwards", boolean.class);
-            slowmodeEnabled = findTypedField(cls, "TLRPC$Chat", "slowmode_enabled", boolean.class);
-            restricted = findTypedField(cls, "TLRPC$Chat", "restricted", boolean.class);
-            joinToSend = findTypedField(cls, "TLRPC$Chat", "join_to_send", boolean.class);
-            joinRequest = findTypedField(cls, "TLRPC$Chat", "join_request", boolean.class);
-            paidStars = findTypedField(cls, "TLRPC$Chat", "send_paid_messages_stars", long.class);
-        }
-    }
-
-    private static final class UserFullFieldSet {
-        final Field blocked;
-        final Field contactRequirePremium;
-        final Field noForwardsPeer;
-        final Field voiceForbidden;
-        final Field readDatesPrivate;
-
-        UserFullFieldSet(Class<?> cls) {
-            blocked = findTypedField(cls, "TLRPC$UserFull", "blocked", boolean.class);
-            contactRequirePremium = findTypedField(cls, "TLRPC$UserFull", "contact_require_premium", boolean.class);
-            noForwardsPeer = findTypedField(cls, "TLRPC$UserFull", "noforwards_peer_enabled", boolean.class);
-            voiceForbidden = findTypedField(cls, "TLRPC$UserFull", "voice_messages_forbidden", boolean.class);
-            readDatesPrivate = findTypedField(cls, "TLRPC$UserFull", "read_dates_private", boolean.class);
-        }
-    }
 
     private PeerBadgeSnapshotExtractor() {}
 
@@ -196,13 +71,8 @@ final class PeerBadgeSnapshotExtractor {
     private static final long PARTICIPANTS_CACHE_TTL_MS = 2000L;
 
     static final class ActiveGroupContext {
-        final long chatId;
-        final int account;
-
-        ActiveGroupContext(long chatId, int account) {
-            this.chatId = chatId;
-            this.account = account;
-        }
+        long chatId;
+        int account;
     }
 
     private static final class CachedParticipantRoles {
@@ -266,13 +136,11 @@ final class PeerBadgeSnapshotExtractor {
     static long extractDialogIdFromEntity(Object entity) {
         if (entity == null) return 0L;
         if (isUserInstance(entity)) {
-            UserFieldSet fs = getUserFields(entity.getClass());
-            long uid = readLongField(entity, fs.id);
+            long uid = MappedReflect.getLong(entity, "TLRPC$User", "id", 0L);
             return uid > 0L ? uid : 0L;
         }
         if (isChatInstance(entity)) {
-            ChatFieldSet fs = getChatFields(entity.getClass());
-            long cid = readLongField(entity, fs.id);
+            long cid = MappedReflect.getLong(entity, "TLRPC$Chat", "id", 0L);
             return cid > 0L ? -cid : 0L;
         }
         return 0L;
@@ -284,28 +152,27 @@ final class PeerBadgeSnapshotExtractor {
 
     private static PeerSnapshot extractUserSnapshot(
             MessagesController mc, int account, Object user, long userId, Config cfg, boolean forProfile) {
-        UserFieldSet fs = getUserFields(user.getClass());
         PeerSnapshot s = new PeerSnapshot();
         s.isChat = false;
-        s.peerId = userId > 0L ? userId : readLongField(user, fs.id);
+        s.peerId = userId > 0L ? userId : MappedReflect.getLong(user, "TLRPC$User", "id", 0L);
         s.dialogId = s.peerId;
 
-        s.mutualContact = readBoolField(user, fs.mutualContact);
-        s.closeFriend = readBoolField(user, fs.closeFriend);
-        s.bot = readBoolField(user, fs.bot);
+        s.mutualContact = MappedReflect.getBoolean(user, "TLRPC$User", "mutual_contact", false);
+        s.closeFriend = MappedReflect.getBoolean(user, "TLRPC$User", "close_friend", false);
+        s.bot = MappedReflect.getBoolean(user, "TLRPC$User", "bot", false);
         if (s.bot) {
-            s.botCanEdit = readBoolField(user, fs.botCanEdit);
+            s.botCanEdit = MappedReflect.getBoolean(user, "TLRPC$User", "bot_can_edit", false);
             if (forProfile) {
-                s.botChatHistory = readBoolField(user, fs.botChatHistory);
-                s.botNoChats = readBoolField(user, fs.botNoChats);
-                s.botBusiness = readBoolField(user, fs.botBusiness);
-                s.botInlineGeo = readBoolField(user, fs.botInlineGeo);
-                s.botInline = readObjField(user, fs.botInlinePlaceholder) instanceof String;
-                s.botForumView = readBoolField(user, fs.botForumView);
+                s.botChatHistory = MappedReflect.getBoolean(user, "TLRPC$User", "bot_chat_history", false);
+                s.botNoChats = MappedReflect.getBoolean(user, "TLRPC$User", "bot_nochats", false);
+                s.botBusiness = MappedReflect.getBoolean(user, "TLRPC$User", "bot_business", false);
+                s.botInlineGeo = MappedReflect.getBoolean(user, "TLRPC$User", "bot_inline_geo", false);
+                s.botInline = MappedReflect.getString(user, "TLRPC$User", "bot_inline_placeholder") != null;
+                s.botForumView = MappedReflect.getBoolean(user, "TLRPC$User", "bot_forum_view", false);
             }
         }
-        s.deleted = readBoolField(user, fs.deleted);
-        s.support = readBoolField(user, fs.support);
+        s.deleted = MappedReflect.getBoolean(user, "TLRPC$User", "deleted", false);
+        s.support = MappedReflect.getBoolean(user, "TLRPC$User", "support", false);
 
         boolean normalHuman = !s.bot && !s.deleted && !s.support;
 
@@ -320,9 +187,9 @@ final class PeerBadgeSnapshotExtractor {
             }
         }
         if (forProfile) {
-            s.restricted = readBoolField(user, fs.restricted);
-            s.contactRequirePremium = readBoolField(user, fs.contactRequirePremium);
-            s.paidStars = readLongField(user, fs.paidStars);
+            s.restricted = MappedReflect.getBoolean(user, "TLRPC$User", "restricted", false);
+            s.contactRequirePremium = MappedReflect.getBoolean(user, "TLRPC$User", "contact_require_premium", false);
+            s.paidStars = MappedReflect.getLong(user, "TLRPC$User", "send_paid_messages_stars", 0L);
         }
 
         if (s.peerId > 0L && cfg.isBadgeEnabled(PeerBadgeKind.BLOCKED)) {
@@ -336,13 +203,14 @@ final class PeerBadgeSnapshotExtractor {
             try {
                 Object uf = mc.getUserFull(s.peerId);
                 if (uf != null) {
-                    UserFullFieldSet ufs = getUserFullFields(uf.getClass());
-                    if (readBoolField(uf, ufs.blocked)) s.blocked = true;
+                    if (MappedReflect.getBoolean(uf, "TLRPC$UserFull", "blocked", false)) s.blocked = true;
                     if (forProfile) {
-                        if (readBoolField(uf, ufs.contactRequirePremium)) s.contactRequirePremium = true;
-                        s.noForwardsPeer = readBoolField(uf, ufs.noForwardsPeer);
-                        s.voiceForbidden = readBoolField(uf, ufs.voiceForbidden);
-                        s.readDatesPrivate = readBoolField(uf, ufs.readDatesPrivate);
+                        if (MappedReflect.getBoolean(uf, "TLRPC$UserFull", "contact_require_premium", false)) {
+                            s.contactRequirePremium = true;
+                        }
+                        s.noForwardsPeer = MappedReflect.getBoolean(uf, "TLRPC$UserFull", "noforwards_peer_enabled", false);
+                        s.voiceForbidden = MappedReflect.getBoolean(uf, "TLRPC$UserFull", "voice_messages_forbidden", false);
+                        s.readDatesPrivate = MappedReflect.getBoolean(uf, "TLRPC$UserFull", "read_dates_private", false);
                     }
                 }
             } catch (Throwable ignored) {}
@@ -354,26 +222,26 @@ final class PeerBadgeSnapshotExtractor {
 
     private static PeerSnapshot extractChatSnapshot(
             Object chat, long chatId, long dialogId, Config cfg, boolean forProfile) {
-        ChatFieldSet fs = getChatFields(chat.getClass());
         PeerSnapshot s = new PeerSnapshot();
         s.isChat = true;
-        s.peerId = chatId > 0L ? chatId : readLongField(chat, fs.id);
+        s.peerId = chatId > 0L ? chatId : MappedReflect.getLong(chat, "TLRPC$Chat", "id", 0L);
         s.dialogId = dialogId != 0L ? dialogId : (s.peerId > 0L ? -s.peerId : 0L);
 
-        s.creator = readBoolField(chat, fs.creator);
-        s.admin = !s.creator && (hasActiveAdminRights(readObjField(chat, fs.adminRights)) || readBoolField(chat, fs.moderator));
-        s.broadcast = readBoolField(chat, fs.broadcast);
-        s.megagroup = readBoolField(chat, fs.megagroup);
-        s.forum = readBoolField(chat, fs.forum);
-        s.gigagroup = readBoolField(chat, fs.gigagroup);
-        s.monoforum = readBoolField(chat, fs.monoforum);
+        s.creator = MappedReflect.getBoolean(chat, "TLRPC$Chat", "creator", false);
+        s.admin = !s.creator && (hasActiveAdminRights(MappedReflect.getObject(chat, "TLRPC$Chat", "admin_rights"))
+                || MappedReflect.getBoolean(chat, "TLRPC$Chat", "moderator", false));
+        s.broadcast = MappedReflect.getBoolean(chat, "TLRPC$Chat", "broadcast", false);
+        s.megagroup = MappedReflect.getBoolean(chat, "TLRPC$Chat", "megagroup", false);
+        s.forum = MappedReflect.getBoolean(chat, "TLRPC$Chat", "forum", false);
+        s.gigagroup = MappedReflect.getBoolean(chat, "TLRPC$Chat", "gigagroup", false);
+        s.monoforum = MappedReflect.getBoolean(chat, "TLRPC$Chat", "monoforum", false);
         if (forProfile) {
-            s.restricted = readBoolField(chat, fs.restricted);
-            s.noForwards = readBoolField(chat, fs.noForwards);
-            s.slowmodeEnabled = readBoolField(chat, fs.slowmodeEnabled);
-            s.joinToSend = readBoolField(chat, fs.joinToSend);
-            s.joinRequest = readBoolField(chat, fs.joinRequest);
-            s.paidStars = readLongField(chat, fs.paidStars);
+            s.restricted = MappedReflect.getBoolean(chat, "TLRPC$Chat", "restricted", false);
+            s.noForwards = MappedReflect.getBoolean(chat, "TLRPC$Chat", "noforwards", false);
+            s.slowmodeEnabled = MappedReflect.getBoolean(chat, "TLRPC$Chat", "slowmode_enabled", false);
+            s.joinToSend = MappedReflect.getBoolean(chat, "TLRPC$Chat", "join_to_send", false);
+            s.joinRequest = MappedReflect.getBoolean(chat, "TLRPC$Chat", "join_request", false);
+            s.paidStars = MappedReflect.getLong(chat, "TLRPC$Chat", "send_paid_messages_stars", 0L);
         }
 
         populateTeleVipLocalFlags(s, cfg, forProfile);
@@ -400,74 +268,67 @@ final class PeerBadgeSnapshotExtractor {
     // Group admin & contact lookups
     // -------------------------------------------------------------------------
 
-    static ActiveGroupContext resolveActiveGroupContext(View parentView) {
-        if (parentView == null) return null;
+    static boolean resolveActiveGroupContext(View parentView, ActiveGroupContext out) {
+        if (parentView == null || out == null) return false;
         Class<?> rvCls = getRecyclerViewClass();
-        if (rvCls == null || !rvCls.isInstance(parentView)) return null;
-        ensureGroupAdminReflection();
-        Class<?> caCls = cachedChatActivityClass;
-        Field curChatF = chatActivityCurrentChatField;
-        if (caCls == null || curChatF == null) return null;
+        if (rvCls == null || !rvCls.isInstance(parentView)) return false;
+        Class<?> caCls = ClassLoad.getClass(ClassNames.CHAT_ACTIVITY, Utils.classLoader, false);
+        if (caCls == null) return false;
         try {
-            Class<?> pvCls = parentView.getClass();
-            Field caField = RV_CHAT_ACTIVITY_FIELD_CACHE.get(pvCls);
-            if (caField == null) {
-                // ChatActivity's anonymous chatListView extends ChatActivityListView; both carry
-                // synthetic this$0 fields of type ChatActivity pointing to the same outer instance.
-                Field found = findFirstFieldOfType(pvCls, caCls);
-                caField = found != null ? found : NO_FIELD_SENTINEL;
-                RV_CHAT_ACTIVITY_FIELD_CACHE.putIfAbsent(pvCls, caField);
-            }
-            if (caField == NO_FIELD_SENTINEL) return null;
+            // ChatActivity's anonymous chatListView extends ChatActivityListView; both carry
+            // synthetic this$0 fields of type ChatActivity pointing to the same outer instance.
+            Field caField = resolveCachedField(
+                    RV_CHAT_ACTIVITY_FIELD_CACHE,
+                    parentView.getClass(),
+                    cls -> findFirstFieldOfType(cls, caCls));
+            if (caField == null) return false;
             Object chatActivity = caField.get(parentView);
-            if (chatActivity == null) return null;
-            Object currentChat = curChatF.get(chatActivity);
-            if (currentChat == null || !isChatInstance(currentChat)) return null;
-            long chatId = readLongField(currentChat, getChatFields(currentChat.getClass()).id);
-            if (chatId <= 0L) return null;
-            int acc = MappedReflect.getInt(chatActivity, "BaseFragment", "currentAccount", -1);
-            return new ActiveGroupContext(chatId, acc);
+            if (chatActivity == null) return false;
+            Object currentChat = MappedReflect.getObject(chatActivity, "ChatActivity", "currentChat");
+            if (currentChat == null || !isChatInstance(currentChat)) return false;
+            long chatId = MappedReflect.getLong(currentChat, "TLRPC$Chat", "id", 0L);
+            if (chatId <= 0L) return false;
+            out.chatId = chatId;
+            out.account = MappedReflect.getInt(chatActivity, "BaseFragment", "currentAccount", -1);
+            return true;
         } catch (Throwable ignored) {
-            return null;
+            return false;
         }
-    }
-
-    static long resolveActiveGroupChatId(View parentView) {
-        ActiveGroupContext ctx = resolveActiveGroupContext(parentView);
-        return ctx != null ? ctx.chatId : 0L;
     }
 
     static int lookupGroupMemberRole(MessagesController mc, long chatId, long userId) {
         if (mc == null || chatId <= 0L || userId <= 0L) return PeerBadgeResolver.GROUP_ROLE_NONE;
-        ensureGroupAdminReflection();
         Object mcObj = mc.getMessagesControllerObject();
         if (mcObj == null) return PeerBadgeResolver.GROUP_ROLE_NONE;
 
+        Class<?> chCreatorCls = ClassLoad.getClass(ClassNames.TL_CHANNEL_PARTICIPANT_CREATOR, Utils.classLoader, false);
+        Class<?> chAdminCls = ClassLoad.getClass(ClassNames.TL_CHANNEL_PARTICIPANT_ADMIN, Utils.classLoader, false);
+
         // 1. Supergroup admin cache: MessagesController.channelAdmins (LongSparseArray<LongSparseArray<ChannelParticipant>>)
-        Field adminsF = mcChannelAdminsField;
-        if (adminsF != null) {
+        Object outerLsa = MappedReflect.getObject(mcObj, "MessagesController", "channelAdmins");
+        if (outerLsa != null) {
             try {
-                Object outerLsa = adminsF.get(mcObj);
-                if (outerLsa != null) {
-                    Method getM = resolveLongSparseArrayGet(outerLsa.getClass());
-                    if (getM != null) {
-                        Object innerLsa = getM.invoke(outerLsa, chatId);
-                        if (innerLsa != null) {
-                            Method innerGet = innerLsa.getClass() == outerLsa.getClass()
-                                    ? getM : resolveLongSparseArrayGet(innerLsa.getClass());
-                            if (innerGet != null) {
-                                Object part = innerGet.invoke(innerLsa, userId);
-                                if (part != null) {
-                                    if (cachedChCreatorClass != null && cachedChCreatorClass.isInstance(part)) {
-                                        return PeerBadgeResolver.GROUP_ROLE_OWNER;
-                                    }
-                                    if (cachedChAdminClass != null && cachedChAdminClass.isInstance(part)) {
-                                        return PeerBadgeResolver.GROUP_ROLE_ADMIN;
-                                    }
+                Method getM = MappedReflect.resolveMethodInHierarchy(
+                        outerLsa.getClass(), "LongSparseArray", "get", long.class);
+                if (getM != null) {
+                    Object innerLsa = getM.invoke(outerLsa, chatId);
+                    if (innerLsa != null) {
+                        Method innerGet = innerLsa.getClass() == outerLsa.getClass()
+                                ? getM
+                                : MappedReflect.resolveMethodInHierarchy(
+                                        innerLsa.getClass(), "LongSparseArray", "get", long.class);
+                        if (innerGet != null) {
+                            Object part = innerGet.invoke(innerLsa, userId);
+                            if (part != null) {
+                                if (chCreatorCls != null && chCreatorCls.isInstance(part)) {
+                                    return PeerBadgeResolver.GROUP_ROLE_OWNER;
+                                }
+                                if (chAdminCls != null && chAdminCls.isInstance(part)) {
+                                    return PeerBadgeResolver.GROUP_ROLE_ADMIN;
                                 }
                             }
-                            return PeerBadgeResolver.GROUP_ROLE_NONE;
                         }
+                        return PeerBadgeResolver.GROUP_ROLE_NONE;
                     }
                 }
             } catch (Throwable ignored) {}
@@ -476,20 +337,8 @@ final class PeerBadgeSnapshotExtractor {
         // 2. Basic group fallback: MessagesController.getChatFull(chatId).participants.participants
         try {
             Object chatFull = mc.getChatFull(chatId);
-            if (chatFull == null) return PeerBadgeResolver.GROUP_ROLE_NONE;
-            Field cfPartF = chatFullParticipantsField;
-            if (cfPartF == null) {
-                cfPartF = findAnyField(chatFull.getClass(), "TLRPC$ChatFull", "participants");
-                if (cfPartF != null) chatFullParticipantsField = cfPartF;
-            }
-            Object cps = readObjField(chatFull, cfPartF);
-            if (cps == null) return PeerBadgeResolver.GROUP_ROLE_NONE;
-            Field listF = chatParticipantsListField;
-            if (listF == null) {
-                listF = findAnyField(cps.getClass(), "TLRPC$ChatParticipants", "participants");
-                if (listF != null) chatParticipantsListField = listF;
-            }
-            Object listObj = readObjField(cps, listF);
+            Object cps = MappedReflect.getObject(chatFull, "TLRPC$ChatFull", "participants");
+            Object listObj = MappedReflect.getObject(cps, "TLRPC$ChatParticipants", "participants");
             if (!(listObj instanceof List)) return PeerBadgeResolver.GROUP_ROLE_NONE;
             List<?> parts = (List<?>) listObj;
             int size = parts.size();
@@ -498,30 +347,30 @@ final class PeerBadgeSnapshotExtractor {
             if (cachedRoles == null
                     || cachedRoles.size != size
                     || (now - cachedRoles.builtAtMs) >= PARTICIPANTS_CACHE_TTL_MS) {
+                Class<?> grCreatorCls = ClassLoad.getClass(ClassNames.TL_CHAT_PARTICIPANT_CREATOR, Utils.classLoader, false);
+                Class<?> grAdminCls = ClassLoad.getClass(ClassNames.TL_CHAT_PARTICIPANT_ADMIN, Utils.classLoader, false);
+                Class<?> chPartBaseCls = (chCreatorCls != null && chCreatorCls.getSuperclass() != Object.class)
+                        ? chCreatorCls.getSuperclass()
+                        : ((chAdminCls != null && chAdminCls.getSuperclass() != Object.class)
+                                ? chAdminCls.getSuperclass() : null);
                 Map<Long, Integer> rolesByUser = new HashMap<>(Math.max(4, size));
                 for (int i = 0; i < size; i++) {
                     Object p = parts.get(i);
                     if (p == null) continue;
-                    Field uidF = chatParticipantUserIdField;
-                    if (uidF == null) {
-                        uidF = findTypedField(p.getClass(), "TLRPC$ChatParticipant", "user_id", long.class);
-                        if (uidF != null) chatParticipantUserIdField = uidF;
-                    }
-                    if (uidF == null) continue;
-                    long uid = readLongField(p, uidF);
+                    long uid = MappedReflect.getLong(p, "TLRPC$ChatParticipant", "user_id", 0L);
                     if (uid <= 0L) continue;
                     int role = PeerBadgeResolver.GROUP_ROLE_NONE;
-                    if (cachedGrCreatorClass != null && cachedGrCreatorClass.isInstance(p)) {
+                    if (grCreatorCls != null && grCreatorCls.isInstance(p)) {
                         role = PeerBadgeResolver.GROUP_ROLE_OWNER;
-                    } else if (cachedGrAdminClass != null && cachedGrAdminClass.isInstance(p)) {
+                    } else if (grAdminCls != null && grAdminCls.isInstance(p)) {
                         role = PeerBadgeResolver.GROUP_ROLE_ADMIN;
                     } else {
                         // Supergroup ChatFull wraps ChannelParticipant inside TL_chatChannelParticipant
-                        Object wrapped = unwrapChannelParticipant(p, cachedChPartBaseClass);
+                        Object wrapped = unwrapChannelParticipant(p, chPartBaseCls);
                         if (wrapped != null) {
-                            if (cachedChCreatorClass != null && cachedChCreatorClass.isInstance(wrapped)) {
+                            if (chCreatorCls != null && chCreatorCls.isInstance(wrapped)) {
                                 role = PeerBadgeResolver.GROUP_ROLE_OWNER;
-                            } else if (cachedChAdminClass != null && cachedChAdminClass.isInstance(wrapped)) {
+                            } else if (chAdminCls != null && chAdminCls.isInstance(wrapped)) {
                                 role = PeerBadgeResolver.GROUP_ROLE_ADMIN;
                             }
                         }
@@ -541,82 +390,34 @@ final class PeerBadgeSnapshotExtractor {
 
     static Object unwrapChannelParticipant(Object chatParticipant, Class<?> chPartBaseClass) {
         if (chatParticipant == null) return null;
-        Class<?> cls = chatParticipant.getClass();
-        Field f = CHAT_CHANNEL_PARTICIPANT_CACHE.get(cls);
-        if (f == null) {
-            Field found = chPartBaseClass != null
-                    ? findUniqueDeclaredFieldOfType(cls, "channelParticipant", chPartBaseClass)
-                    : null;
-            if (found == null) {
-                Field named = ReflectHelper.findFieldIfExists(cls, "channelParticipant");
-                if (named != null && !Modifier.isStatic(named.getModifiers())) {
-                    named.setAccessible(true);
-                    found = named;
-                }
-            }
-            f = found != null ? found : NO_FIELD_SENTINEL;
-            CHAT_CHANNEL_PARTICIPANT_CACHE.putIfAbsent(cls, f);
-        }
-        return f == NO_FIELD_SENTINEL ? null : readObjField(chatParticipant, f);
-    }
-
-    private static Method resolveLongSparseArrayGet(Class<?> lsaCls) {
-        Method m = lsaGetMethod;
-        if (m != null && m.getDeclaringClass().isAssignableFrom(lsaCls)) return m;
-        Method found = MappedReflect.resolveMethod(lsaCls, "LongSparseArray", "get", long.class);
-        if (found == null) {
-            String mapped = Obfuscate.getMethodName("LongSparseArray", "get");
-            found = ReflectHelper.findMethodInHierarchy(lsaCls, mapped, false, long.class);
-            if (found == null && !"get".equals(mapped)) {
-                found = ReflectHelper.findMethodInHierarchy(lsaCls, "get", false, long.class);
-            }
-        }
-        if (found != null) {
-            found.setAccessible(true);
-            lsaGetMethod = found;
-        }
-        return found;
-    }
-
-    private static void ensureGroupAdminReflection() {
-        if (groupAdminReflectionScanned) return;
-        synchronized (PeerBadgeSnapshotExtractor.class) {
-            if (groupAdminReflectionScanned) return;
-            try {
-                Class<?> caCls = ClassLoad.getClass(ClassNames.CHAT_ACTIVITY, Utils.classLoader, false);
-                cachedChatActivityClass = caCls;
-                if (caCls != null) {
-                    chatActivityCurrentChatField = findAnyField(caCls, "ChatActivity", "currentChat");
-                }
-                Class<?> mcCls = ClassLoad.getClass(ClassNames.MESSAGES_CONTROLLER, Utils.classLoader, false);
-                if (mcCls != null) {
-                    mcChannelAdminsField = findAnyField(mcCls, "MessagesController", "channelAdmins");
-                }
-                cachedChCreatorClass = ClassLoad.getClass(ClassNames.TL_CHANNEL_PARTICIPANT_CREATOR, Utils.classLoader, false);
-                cachedChAdminClass = ClassLoad.getClass(ClassNames.TL_CHANNEL_PARTICIPANT_ADMIN, Utils.classLoader, false);
-                if (cachedChCreatorClass != null && cachedChCreatorClass.getSuperclass() != Object.class) {
-                    cachedChPartBaseClass = cachedChCreatorClass.getSuperclass();
-                } else if (cachedChAdminClass != null && cachedChAdminClass.getSuperclass() != Object.class) {
-                    cachedChPartBaseClass = cachedChAdminClass.getSuperclass();
-                }
-                cachedGrCreatorClass = ClassLoad.getClass(ClassNames.TL_CHAT_PARTICIPANT_CREATOR, Utils.classLoader, false);
-                cachedGrAdminClass = ClassLoad.getClass(ClassNames.TL_CHAT_PARTICIPANT_ADMIN, Utils.classLoader, false);
-            } catch (Throwable ignored) {}
-            groupAdminReflectionScanned = true;
-        }
+        Field f = resolveCachedField(
+                CHAT_CHANNEL_PARTICIPANT_CACHE,
+                chatParticipant.getClass(),
+                cls -> {
+                    Field found = chPartBaseClass != null
+                            ? findUniqueDeclaredFieldOfType(cls, "channelParticipant", chPartBaseClass)
+                            : null;
+                    if (found == null) {
+                        Field named = ReflectHelper.findFieldIfExists(cls, "channelParticipant");
+                        if (named != null && !Modifier.isStatic(named.getModifiers())) {
+                            named.setAccessible(true);
+                            found = named;
+                        }
+                    }
+                    return found;
+                });
+        return readObjField(chatParticipant, f);
     }
 
     private static Object lookupContactEntry(int account, long userId) {
         if (userId <= 0L) return null;
-        ensureContactsControllerReflection();
-        Method getInst = contactsGetInstanceMethod;
-        Field dictF = contactsDictField;
-        if (getInst == null || dictF == null) return null;
+        Class<?> ccCls = ClassLoad.getClass(ClassNames.CONTACTS_CONTROLLER, Utils.classLoader, false);
+        Method getInst = MappedReflect.resolveStaticMethod(ccCls, "ContactsController", "getInstance", int.class);
+        if (getInst == null) return null;
         try {
             int useAcc = account >= 0 ? account : UserConfig.getSelectedAccount();
             Object cc = getInst.invoke(null, useAcc);
-            if (cc == null) return null;
-            Object dict = dictF.get(cc);
+            Object dict = MappedReflect.getObject(cc, "ContactsController", "contactsDict");
             if (dict instanceof Map) {
                 return ((Map<?, ?>) dict).get(Long.valueOf(userId));
             }
@@ -624,35 +425,13 @@ final class PeerBadgeSnapshotExtractor {
         return null;
     }
 
-    private static void ensureContactsControllerReflection() {
-        if (contactsControllerScanned) return;
-        synchronized (PeerBadgeSnapshotExtractor.class) {
-            if (contactsControllerScanned) return;
-            try {
-                Class<?> ccCls = ClassLoad.getClass(ClassNames.CONTACTS_CONTROLLER, Utils.classLoader, false);
-                if (ccCls != null) {
-                    Method m = MappedReflect.resolveMethod(ccCls, "ContactsController", "getInstance", int.class);
-                    if (m != null && Modifier.isStatic(m.getModifiers())) {
-                        m.setAccessible(true);
-                        contactsGetInstanceMethod = m;
-                    }
-                    contactsDictField = findAnyField(ccCls, "ContactsController", "contactsDict");
-                }
-            } catch (Throwable ignored) {}
-            contactsControllerScanned = true;
-        }
-    }
-
     static boolean readTlContactMutual(Object tlContact) {
         if (tlContact == null) return false;
-        Class<?> cls = tlContact.getClass();
-        Field f = TL_CONTACT_MUTUAL_CACHE.get(cls);
-        if (f == null) {
-            Field found = findUniqueDeclaredFieldOfType(cls, "mutual", boolean.class);
-            f = found != null ? found : NO_FIELD_SENTINEL;
-            TL_CONTACT_MUTUAL_CACHE.putIfAbsent(cls, f);
-        }
-        if (f == NO_FIELD_SENTINEL) return false;
+        Field f = resolveCachedField(
+                TL_CONTACT_MUTUAL_CACHE,
+                tlContact.getClass(),
+                cls -> findUniqueDeclaredFieldOfType(cls, "mutual", boolean.class));
+        if (f == null) return false;
         try {
             return f.getBoolean(tlContact);
         } catch (Throwable ignored) {
@@ -662,14 +441,11 @@ final class PeerBadgeSnapshotExtractor {
 
     static boolean hasActiveAdminRights(Object adminRights) {
         if (adminRights == null) return false;
-        Class<?> cls = adminRights.getClass();
-        Field flagsField = ADMIN_RIGHTS_FLAGS_CACHE.get(cls);
+        Field flagsField = resolveCachedField(
+                ADMIN_RIGHTS_FLAGS_CACHE,
+                adminRights.getClass(),
+                cls -> findUniqueDeclaredFieldOfType(cls, "flags", int.class));
         if (flagsField == null) {
-            Field found = findUniqueDeclaredFieldOfType(cls, "flags", int.class);
-            flagsField = found != null ? found : NO_FIELD_SENTINEL;
-            ADMIN_RIGHTS_FLAGS_CACHE.putIfAbsent(cls, flagsField);
-        }
-        if (flagsField == NO_FIELD_SENTINEL) {
             return true;
         }
         try {
@@ -677,6 +453,21 @@ final class PeerBadgeSnapshotExtractor {
         } catch (Throwable ignored) {
             return false;
         }
+    }
+
+    private static Field resolveCachedField(
+            ConcurrentHashMap<Class<?>, Field> cache,
+            Class<?> cls,
+            Function<Class<?>, Field> finder) {
+        Field hit = cache.get(cls);
+        if (hit != null) {
+            return hit == NO_FIELD_SENTINEL ? null : hit;
+        }
+        Field found = finder.apply(cls);
+        Field stored = found != null ? found : NO_FIELD_SENTINEL;
+        Field prev = cache.putIfAbsent(cls, stored);
+        Field resolved = prev != null ? prev : stored;
+        return resolved == NO_FIELD_SENTINEL ? null : resolved;
     }
 
     // -------------------------------------------------------------------------
@@ -732,66 +523,31 @@ final class PeerBadgeSnapshotExtractor {
     }
 
     static Class<?> getChatMessageCellClass() {
-        Class<?> c = cachedChatMessageCellClass;
-        if (c == null) {
-            c = ClassLoad.getClass(ClassNames.CHAT_MESSAGE_CELL, Utils.classLoader, false);
-            cachedChatMessageCellClass = c != null ? c : CLASS_NOT_FOUND;
-        }
-        return c == CLASS_NOT_FOUND ? null : c;
+        return ClassLoad.getClass(ClassNames.CHAT_MESSAGE_CELL, Utils.classLoader, false);
     }
 
     static Class<?> getRecyclerViewClass() {
-        Class<?> c = cachedRecyclerViewClass;
-        if (c == null) {
-            c = ClassLoad.getClass(ClassNames.RECYCLER_VIEW, Utils.classLoader, false);
-            cachedRecyclerViewClass = c != null ? c : CLASS_NOT_FOUND;
-        }
-        return c == CLASS_NOT_FOUND ? null : c;
+        return ClassLoad.getClass(ClassNames.RECYCLER_VIEW, Utils.classLoader, false);
     }
 
     static Class<?> getProfileActivityClass() {
-        Class<?> c = cachedProfileActivityClass;
-        if (c == null) {
-            c = ClassLoad.getClass(ClassNames.PROFILE_ACTIVITY, Utils.classLoader, false);
-            cachedProfileActivityClass = c != null ? c : CLASS_NOT_FOUND;
-        }
-        return c == CLASS_NOT_FOUND ? null : c;
+        return ClassLoad.getClass(ClassNames.PROFILE_ACTIVITY, Utils.classLoader, false);
     }
 
     private static Class<?> getDialogStoriesCellClass() {
-        Class<?> c = cachedDialogStoriesCellClass;
-        if (c == null) {
-            c = ClassLoad.getClass(ClassNames.DIALOG_STORIES_CELL, Utils.classLoader, false);
-            cachedDialogStoriesCellClass = c != null ? c : CLASS_NOT_FOUND;
-        }
-        return c == CLASS_NOT_FOUND ? null : c;
+        return ClassLoad.getClass(ClassNames.DIALOG_STORIES_CELL, Utils.classLoader, false);
     }
 
     private static Class<?> getProfileStoriesViewClass() {
-        Class<?> c = cachedProfileStoriesViewClass;
-        if (c == null) {
-            c = ClassLoad.getClass(ClassNames.PROFILE_STORIES_VIEW, Utils.classLoader, false);
-            cachedProfileStoriesViewClass = c != null ? c : CLASS_NOT_FOUND;
-        }
-        return c == CLASS_NOT_FOUND ? null : c;
+        return ClassLoad.getClass(ClassNames.PROFILE_STORIES_VIEW, Utils.classLoader, false);
     }
 
     static Class<?> getUserClass() {
-        Class<?> uc = cachedUserClass;
-        if (uc == null) {
-            uc = ClassLoad.getClass(ClassNames.TLRPC_USER, Utils.classLoader, false);
-            cachedUserClass = uc != null ? uc : CLASS_NOT_FOUND;
-        }
-        return uc == CLASS_NOT_FOUND ? null : uc;
+        return ClassLoad.getClass(ClassNames.TLRPC_USER, Utils.classLoader, false);
     }
 
     private static Class<?> getChatClass() {
-        Class<?> cc = cachedChatClass;
-        if (cc == null) {
-            cc = ClassLoad.getClass(ClassNames.TLRPC_CHAT, Utils.classLoader, false);
-            cachedChatClass = cc != null ? cc : CLASS_NOT_FOUND;
-        }
-        return cc == CLASS_NOT_FOUND ? null : cc;
+        return ClassLoad.getClass(ClassNames.TLRPC_CHAT, Utils.classLoader, false);
     }
 
     private static boolean isUserInstance(Object obj) {
@@ -802,30 +558,6 @@ final class PeerBadgeSnapshotExtractor {
     private static boolean isChatInstance(Object obj) {
         Class<?> cc = getChatClass();
         return obj != null && cc != null && cc.isInstance(obj);
-    }
-
-    private static UserFieldSet getUserFields(Class<?> cls) {
-        UserFieldSet fs = USER_FIELDS_CACHE.get(cls);
-        if (fs != null) return fs;
-        UserFieldSet created = new UserFieldSet(cls);
-        USER_FIELDS_CACHE.putIfAbsent(cls, created);
-        return created;
-    }
-
-    private static ChatFieldSet getChatFields(Class<?> cls) {
-        ChatFieldSet fs = CHAT_FIELDS_CACHE.get(cls);
-        if (fs != null) return fs;
-        ChatFieldSet created = new ChatFieldSet(cls);
-        CHAT_FIELDS_CACHE.putIfAbsent(cls, created);
-        return created;
-    }
-
-    private static UserFullFieldSet getUserFullFields(Class<?> cls) {
-        UserFullFieldSet fs = USER_FULL_FIELDS_CACHE.get(cls);
-        if (fs != null) return fs;
-        UserFullFieldSet created = new UserFullFieldSet(cls);
-        USER_FULL_FIELDS_CACHE.putIfAbsent(cls, created);
-        return created;
     }
 
     // -------------------------------------------------------------------------
@@ -846,13 +578,6 @@ final class PeerBadgeSnapshotExtractor {
             imgParentViewField = findMappedOrUniqueField(irCls, "ImageReceiver", "parentView", View.class);
             imgVisibleField = findTypedField(irCls, "ImageReceiver", "isVisible", boolean.class);
             imgAlphaField = resolveImageReceiverAlphaField(irCls);
-
-            imgGetXMethod = findZeroArgMethod(irCls, "ImageReceiver", "getImageX", float.class);
-            imgGetYMethod = findZeroArgMethod(irCls, "ImageReceiver", "getImageY", float.class);
-            imgGetWMethod = findZeroArgMethod(irCls, "ImageReceiver", "getImageWidth", float.class);
-            imgGetHMethod = findZeroArgMethod(irCls, "ImageReceiver", "getImageHeight", float.class);
-            imgGetParentViewMethod = findZeroArgAssignableMethod(irCls, "ImageReceiver", "getParentView", View.class);
-            imgGetVisibleMethod = findZeroArgMethod(irCls, "ImageReceiver", "getVisible", boolean.class);
             imgGetAlphaMethod = resolveImageReceiverAlphaGetter(irCls);
             imageReceiverScanned = true;
         }
@@ -887,30 +612,12 @@ final class PeerBadgeSnapshotExtractor {
     }
 
     static View readImageReceiverParentView(Object ir) {
-        if (ir == null) return null;
-        try {
-            if (imgParentViewField != null) {
-                Object v = imgParentViewField.get(ir);
-                if (v instanceof View) return (View) v;
-            }
-            if (imgGetParentViewMethod != null) {
-                Object v = imgGetParentViewMethod.invoke(ir);
-                if (v instanceof View) return (View) v;
-            }
-        } catch (Throwable ignored) {}
-        return null;
+        Object v = readObjField(ir, imgParentViewField);
+        return v instanceof View ? (View) v : null;
     }
 
     static boolean isImageReceiverVisible(Object ir) {
-        if (ir == null) return true;
-        try {
-            if (imgVisibleField != null) return imgVisibleField.getBoolean(ir);
-            if (imgGetVisibleMethod != null) {
-                Object v = imgGetVisibleMethod.invoke(ir);
-                if (v instanceof Boolean) return (Boolean) v;
-            }
-        } catch (Throwable ignored) {}
-        return true;
+        return imgVisibleField == null || ir == null || readBoolField(ir, imgVisibleField);
     }
 
     static float readImageReceiverAlpha(Object ir) {
@@ -918,19 +625,19 @@ final class PeerBadgeSnapshotExtractor {
     }
 
     static float readImageReceiverX(Object ir) {
-        return readFloat(ir, imgXField, imgGetXMethod, 0f);
+        return readFloat(ir, imgXField, null, 0f);
     }
 
     static float readImageReceiverY(Object ir) {
-        return readFloat(ir, imgYField, imgGetYMethod, 0f);
+        return readFloat(ir, imgYField, null, 0f);
     }
 
     static float readImageReceiverW(Object ir) {
-        return readFloat(ir, imgWField, imgGetWMethod, 0f);
+        return readFloat(ir, imgWField, null, 0f);
     }
 
     static float readImageReceiverH(Object ir) {
-        return readFloat(ir, imgHField, imgGetHMethod, 0f);
+        return readFloat(ir, imgHField, null, 0f);
     }
 
     static RectF readParamsOriginalRect(Object params) {
@@ -988,43 +695,24 @@ final class PeerBadgeSnapshotExtractor {
         return null;
     }
 
-    static Field findAnyField(Class<?> cls, String owner, String key) {
-        if (cls == null || key == null) return null;
-        Field f = MappedReflect.resolveField(cls, owner, key);
-        if (f != null && !Modifier.isStatic(f.getModifiers())) {
-            f.setAccessible(true);
-            return f;
-        }
-        return null;
-    }
-
     static Method findZeroArgMethod(Class<?> cls, String owner, String key, Class<?> exactReturnType) {
-        return findZeroArgMethodInternal(cls, owner, key, exactReturnType, true);
-    }
-
-    static Method findZeroArgAssignableMethod(Class<?> cls, String owner, String key, Class<?> returnBaseType) {
-        return findZeroArgMethodInternal(cls, owner, key, returnBaseType, false);
-    }
-
-    private static Method findZeroArgMethodInternal(
-            Class<?> cls, String owner, String key, Class<?> returnType, boolean exactMatch) {
-        if (cls == null || key == null || returnType == null) return null;
+        if (cls == null || key == null || exactReturnType == null) return null;
         Method m = MappedReflect.resolveMethod(cls, owner, key);
-        if (isMatchingZeroArgMethod(m, returnType, exactMatch)) {
+        if (isMatchingZeroArgMethod(m, exactReturnType)) {
             m.setAccessible(true);
             return m;
         }
         String mapped = owner != null ? Obfuscate.getMethodName(owner, key) : key;
         if (mapped != null && !mapped.isEmpty()) {
             Method hm = ReflectHelper.findMethodInHierarchy(cls, mapped);
-            if (isMatchingZeroArgMethod(hm, returnType, exactMatch)) {
+            if (isMatchingZeroArgMethod(hm, exactReturnType)) {
                 hm.setAccessible(true);
                 return hm;
             }
         }
         if (!key.equals(mapped)) {
             Method raw = ReflectHelper.findMethodInHierarchy(cls, key);
-            if (isMatchingZeroArgMethod(raw, returnType, exactMatch)) {
+            if (isMatchingZeroArgMethod(raw, exactReturnType)) {
                 raw.setAccessible(true);
                 return raw;
             }
@@ -1032,13 +720,11 @@ final class PeerBadgeSnapshotExtractor {
         return null;
     }
 
-    private static boolean isMatchingZeroArgMethod(Method m, Class<?> returnType, boolean exactMatch) {
-        if (m == null || Modifier.isStatic(m.getModifiers()) || m.getParameterCount() != 0) {
-            return false;
-        }
-        return exactMatch
-                ? m.getReturnType() == returnType
-                : returnType.isAssignableFrom(m.getReturnType());
+    private static boolean isMatchingZeroArgMethod(Method m, Class<?> returnType) {
+        return m != null
+                && !Modifier.isStatic(m.getModifiers())
+                && m.getParameterCount() == 0
+                && m.getReturnType() == returnType;
     }
 
     static Field findFirstFieldOfType(Class<?> cls, Class<?> exactType) {
@@ -1125,15 +811,6 @@ final class PeerBadgeSnapshotExtractor {
             return f.getBoolean(obj);
         } catch (Throwable ignored) {
             return false;
-        }
-    }
-
-    private static long readLongField(Object obj, Field f) {
-        if (obj == null || f == null) return 0L;
-        try {
-            return f.getLong(obj);
-        } catch (Throwable ignored) {
-            return 0L;
         }
     }
 

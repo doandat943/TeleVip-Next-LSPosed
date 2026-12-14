@@ -129,14 +129,6 @@ public class ShowProfileIdDc {
     private static Field[] rowFields;
     private static Field[] outerThisFields;
     private static volatile Field cachedViewHolderItemViewField;
-    private static volatile Method cachedGetMessagesControllerMethod;
-    private static boolean getMessagesControllerSearched = false;
-    private static volatile Method cachedGetConnectionsManagerMethod;
-    private static boolean getConnectionsManagerSearched = false;
-    private static volatile Method cachedGetUserConfigMethod;
-    private static boolean getUserConfigSearched = false;
-    private static volatile Method cachedGetCurrentDatacenterIdMethod;
-    private static boolean getCurrentDatacenterIdSearched = false;
 
     private static Method getItemViewTypeMethod;
     private static Method setTextAndValueMethod;
@@ -698,7 +690,7 @@ public class ShowProfileIdDc {
             final long userId = pa.getUserId();
             final long chatId = pa.getChatId();
 
-            MessagesController mc = resolveMessagesController(profileObj);
+            MessagesController mc = pa.getMessagesController();
             Object user = userId != 0 && mc != null ? mc.getUser(userId) : null;
             Object chat = userId == 0 && chatId != 0 && mc != null ? mc.getChat(chatId) : null;
             boolean basicGroup = userId == 0 && isBasicLegacyChat(chat);
@@ -707,7 +699,7 @@ public class ShowProfileIdDc {
             final String rawCopyId = formatRawCopyId(userId, chatId, basicGroup);
             int dcId = 0;
             try {
-                dcId = resolveEntityDcId(profileObj, user, chat, userId);
+                dcId = resolveEntityDcId(pa, profileObj, user, chat, userId);
             } catch (Throwable ignored) {
             }
             final String dcLine = formatDcLine(dcId);
@@ -728,7 +720,7 @@ public class ShowProfileIdDc {
                     } else {
                         setImageMethod.invoke(itemView, calDrawable);
                     }
-                    final boolean isSelf = userId > 0 && userId == resolveClientUserId(profileObj);
+                    final boolean isSelf = userId > 0 && userId == resolveClientUserId(pa);
                     applyImageClickListener(itemView, v -> {
                         CharSequence hint = userId > 1
                                 ? buildUserCreationHint(userId, isSelf)
@@ -846,7 +838,7 @@ public class ShowProfileIdDc {
         view.performHapticFeedback(longPress ? HapticFeedbackConstants.LONG_PRESS : HapticFeedbackConstants.KEYBOARD_TAP);
     }
 
-    private static int resolveEntityDcId(Object profileObj, Object user, Object chat, long userId) {
+    private static int resolveEntityDcId(ProfileActivity pa, Object profileObj, Object user, Object chat, long userId) {
         if (userId != 0) {
             int dc = user != null ? readPhotoDcId(user, "TLRPC$User", "TLRPC$UserProfilePhoto") : 0;
             if (dc > 0) return dc;
@@ -854,8 +846,8 @@ public class ShowProfileIdDc {
             if (dc > 0) return dc;
             dc = readFullPhotoDcId(profileObj, "userInfo", "fallback_photo");
             if (dc > 0) return dc;
-            if (userId > 0 && userId == resolveClientUserId(profileObj)) {
-                return resolveCurrentDatacenterId(profileObj);
+            if (userId > 0 && userId == resolveClientUserId(pa)) {
+                return pa.getConnectionsManager().getCurrentDatacenterId();
             }
             return 0;
         }
@@ -867,75 +859,13 @@ public class ShowProfileIdDc {
         return 0;
     }
 
-    private static long resolveClientUserId(Object profileObj) {
+    private static long resolveClientUserId(ProfileActivity pa) {
         try {
-            Method getUc = cachedGetUserConfigMethod;
-            if (getUc == null && !getUserConfigSearched && profileObj != null) {
-                getUserConfigSearched = true;
-                Class<?> ucClass = ClassLoad.getClass(ClassNames.USER_CONFIG);
-                if (ucClass != null) {
-                    getUc = findZeroArgMethodReturning(profileObj.getClass(), ucClass);
-                    if (getUc != null) cachedGetUserConfigMethod = getUc;
-                }
-            }
-            Object uc = getUc != null && profileObj != null ? getUc.invoke(profileObj) : null;
-            if (uc == null) return 0L;
-            return new UserConfig(uc).getClientUserId();
+            UserConfig uc = pa != null ? pa.getUserConfig() : null;
+            return uc != null ? uc.getClientUserId() : 0L;
         } catch (Throwable ignored) {
+            return 0L;
         }
-        return 0L;
-    }
-
-    private static int resolveCurrentDatacenterId(Object profileObj) {
-        try {
-            Method getCm = cachedGetConnectionsManagerMethod;
-            if (getCm == null && !getConnectionsManagerSearched && profileObj != null) {
-                getConnectionsManagerSearched = true;
-                Class<?> cmClass = ClassLoad.getClass(ClassNames.CONNECTIONS_MANAGER);
-                if (cmClass != null) {
-                    getCm = findZeroArgMethodReturning(profileObj.getClass(), cmClass);
-                    if (getCm != null) cachedGetConnectionsManagerMethod = getCm;
-                }
-            }
-            Object cm = getCm != null && profileObj != null ? getCm.invoke(profileObj) : null;
-            if (cm == null) return 0;
-
-            Method getDc = cachedGetCurrentDatacenterIdMethod;
-            if (getDc == null && !getCurrentDatacenterIdSearched) {
-                getCurrentDatacenterIdSearched = true;
-                String mappedDc = Obfuscate.getMethodName("ConnectionsManager", "getCurrentDatacenterId");
-                getDc = ReflectHelper.findMethodExactIfExists(cm.getClass(), mappedDc);
-                if (getDc == null && !"getCurrentDatacenterId".equals(mappedDc)) {
-                    getDc = ReflectHelper.findMethodExactIfExists(cm.getClass(), "getCurrentDatacenterId");
-                }
-                if (getDc != null) {
-                    getDc.setAccessible(true);
-                    cachedGetCurrentDatacenterIdMethod = getDc;
-                }
-            }
-            if (getDc != null) {
-                Object res = getDc.invoke(cm);
-                if (res instanceof Integer) return (Integer) res;
-            }
-        } catch (Throwable ignored) {
-        }
-        return 0;
-    }
-
-    private static Method findZeroArgMethodReturning(Class<?> startClass, Class<?> returnType) {
-        Class<?> cur = startClass;
-        while (cur != null && cur != Object.class) {
-            for (Method cand : cur.getDeclaredMethods()) {
-                if (!java.lang.reflect.Modifier.isStatic(cand.getModifiers())
-                        && cand.getParameterTypes().length == 0
-                        && cand.getReturnType() == returnType) {
-                    cand.setAccessible(true);
-                    return cand;
-                }
-            }
-            cur = cur.getSuperclass();
-        }
-        return null;
     }
 
     private static int readPhotoDcId(Object entity, String entityKey, String photoKey) {
@@ -1190,30 +1120,6 @@ public class ShowProfileIdDc {
                 }
             } catch (Throwable ignored) {
             }
-        }
-        return null;
-    }
-
-    private static MessagesController resolveMessagesController(Object profileObj) {
-        try {
-            Method m = cachedGetMessagesControllerMethod;
-            if (m == null && !getMessagesControllerSearched && profileObj != null) {
-                getMessagesControllerSearched = true;
-                Class<?> mcClass = ClassLoad.getClass(ClassNames.MESSAGES_CONTROLLER);
-                if (mcClass != null) {
-                    m = findZeroArgMethodReturning(profileObj.getClass(), mcClass);
-                    if (m != null) {
-                        cachedGetMessagesControllerMethod = m;
-                    }
-                }
-            }
-            if (m != null && profileObj != null) {
-                Object mcObj = m.invoke(profileObj);
-                if (mcObj != null) {
-                    return new MessagesController(mcObj);
-                }
-            }
-        } catch (Throwable ignored) {
         }
         return null;
     }

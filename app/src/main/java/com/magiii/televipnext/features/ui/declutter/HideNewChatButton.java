@@ -6,6 +6,7 @@ import android.view.View;
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.config.ConfigManager;
+import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.xposed.BaseMethodHook;
 import com.magiii.televipnext.xposed.HMethod;
 import com.magiii.televipnext.core.logging.Logger;
@@ -133,28 +134,12 @@ public class HideNewChatButton {
                 }
             };
 
-            String daCreateView = Obfuscate.getMethodName("DialogsActivity", "createView");
-            if (daCreateView == null || "createView".equals(daCreateView)) {
-                String bfCreate = Obfuscate.getMethodName("BaseFragment", "createView");
-                if (bfCreate != null && !"createView".equals(bfCreate)) daCreateView = bfCreate;
-            }
-            Method createViewM = ReflectHelper.findMethodInHierarchy(dialogsCls, daCreateView, Context.class);
-            if (createViewM == null && !"createView".equals(daCreateView)) {
-                createViewM = ReflectHelper.findMethodInHierarchy(dialogsCls, "createView", Context.class);
-            }
+            Method createViewM = resolveDialogsOrBaseMethod(dialogsCls, "createView", Context.class);
             if (createViewM != null) {
                 HMethod.hookMethod(createViewM, syncHook);
             }
 
-            String daOnResume = Obfuscate.getMethodName("DialogsActivity", "onResume");
-            if (daOnResume == null || "onResume".equals(daOnResume)) {
-                String bfResume = Obfuscate.getMethodName("BaseFragment", "onResume");
-                if (bfResume != null && !"onResume".equals(bfResume)) daOnResume = bfResume;
-            }
-            Method onResumeM = ReflectHelper.findMethodInHierarchy(dialogsCls, daOnResume);
-            if (onResumeM == null && !"onResume".equals(daOnResume)) {
-                onResumeM = ReflectHelper.findMethodInHierarchy(dialogsCls, "onResume");
-            }
+            Method onResumeM = resolveDialogsOrBaseMethod(dialogsCls, "onResume");
             if (onResumeM != null) {
                 HMethod.hookMethod(onResumeM, syncHook);
             }
@@ -168,6 +153,22 @@ public class HideNewChatButton {
         } catch (Throwable t) {
             Logger.e(t);
         }
+    }
+
+    private static Method resolveDialogsOrBaseMethod(
+            Class<?> dialogsCls, String rawName, Class<?>... params) {
+        String name = Obfuscate.getMethodName("DialogsActivity", rawName);
+        if (name == null || rawName.equals(name)) {
+            String bfName = Obfuscate.getMethodName("BaseFragment", rawName);
+            if (bfName != null && !rawName.equals(bfName)) {
+                name = bfName;
+            }
+        }
+        Method m = ReflectHelper.findMethodInHierarchy(dialogsCls, name, params);
+        if (m == null && !rawName.equals(name)) {
+            m = ReflectHelper.findMethodInHierarchy(dialogsCls, rawName, params);
+        }
+        return m;
     }
 
     private static void hideFabField(Object dialogs, String fieldName) {

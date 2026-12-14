@@ -58,8 +58,6 @@ public class AlwaysShowProxy {
     private static String updateProxyMethod;
     private static String updateHeaderVisMethod;
     private static String overflowItemField;
-    private static String createMenuMethod;
-    private static String addItemDrawableMethod;
     private static String showOverflowMenuMethod;
     private static String proxySubItemField;
 
@@ -252,8 +250,6 @@ public class AlwaysShowProxy {
         updateProxyMethod = Obfuscate.getMethodName("DialogsActivity", "updateProxyButton");
         updateHeaderVisMethod = Obfuscate.getMethodName("DialogsActivity", "updateHeaderVisibility");
         overflowItemField = Obfuscate.getFieldName("DialogsActivity", "overflowItem");
-        createMenuMethod = Obfuscate.getMethodName("ActionBar", "createMenu");
-        addItemDrawableMethod = Obfuscate.getMethodName("ActionBarMenu", "addItemDrawable");
 
         showOverflowMenuMethod = Obfuscate.getMethodName("DialogsActivity", "showOverflowMenu");
         proxySubItemField = Obfuscate.getFieldName("DialogsActivity", "proxySubItem");
@@ -345,42 +341,13 @@ public class AlwaysShowProxy {
         return ReflectHelper.findMethodExactIfExists(cls, name) != null;
     }
 
-    private static Object getActionBar(Object fragment) {
-        if (fragment == null) return null;
-        String mapped = Obfuscate.getFieldName("BaseFragment", "actionBar");
-        for (String name : new String[]{mapped, "actionBar"}) {
-            if (name != null && ReflectHelper.findFieldIfExists(fragment.getClass(), name) != null) {
-                Object ab = ReflectHelper.getObjectField(fragment, name);
-                if (ab != null) return ab;
-            }
-        }
-        Class<?> abCls = ClassLoad.getClass("org.telegram.ui.ActionBar.ActionBar", Utils.classLoader, false);
-        for (Class<?> c = fragment.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
-            for (Field f : c.getDeclaredFields()) {
-                if (Modifier.isStatic(f.getModifiers())) continue;
-                boolean match = abCls != null
-                        ? abCls.isAssignableFrom(f.getType())
-                        : (ViewGroup.class.isAssignableFrom(f.getType())
-                           && f.getType().getSimpleName().toLowerCase().contains("actionbar"));
-                if (match) {
-                    try {
-                        f.setAccessible(true);
-                        Object ab = f.get(fragment);
-                        if (ab != null) return ab;
-                    } catch (Throwable ignored) {}
-                }
-            }
-        }
-        return null;
-    }
-
     private static void ensureProxyButton(Object dialogsActivity, Context context) {
         if (dialogsActivity == null) return;
 
         Object nativeDrawable = ReflectHelper.getObjectField(dialogsActivity, proxyDrawableField);
         if (nativeDrawable == null) return;
 
-        Object actionBar = getActionBar(dialogsActivity);
+        Object actionBar = MappedReflect.getObject(dialogsActivity, "BaseFragment", "actionBar");
         if (actionBar == null) return;
 
         ViewGroup actionBarMenu = obtainActionBarMenu(actionBar);
@@ -462,14 +429,12 @@ public class AlwaysShowProxy {
     }
 
     private static ViewGroup obtainActionBarMenu(Object actionBar) {
-        if (createMenuMethod != null
-                && ReflectHelper.findMethodExactIfExists(actionBar.getClass(), createMenuMethod) != null) {
-            Object res = ReflectHelper.callMethod(actionBar, createMenuMethod);
-            if (res instanceof ViewGroup) return (ViewGroup) res;
-        }
-        if (ReflectHelper.findMethodExactIfExists(actionBar.getClass(), "createMenu") != null) {
-            Object res = ReflectHelper.callMethod(actionBar, "createMenu");
-            if (res instanceof ViewGroup) return (ViewGroup) res;
+        Method m = MappedReflect.resolveMethodInHierarchy(actionBar.getClass(), "ActionBar", "createMenu");
+        if (m != null) {
+            try {
+                Object res = m.invoke(actionBar);
+                if (res instanceof ViewGroup) return (ViewGroup) res;
+            } catch (Throwable ignored) {}
         }
         for (Class<?> c = actionBar.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
             for (Field f : c.getDeclaredFields()) {
@@ -488,20 +453,20 @@ public class AlwaysShowProxy {
     }
 
     private static Method resolveAddItemDrawableMethod(Class<?> menuCls) {
-        if (addItemDrawableMethod != null) {
-            Method m = ReflectHelper.findMethodExactIfExists(menuCls, addItemDrawableMethod, int.class, Drawable.class);
-            if (m != null) return m;
-        }
-        Method fallback = ReflectHelper.findMethodExactIfExists(menuCls, "addItem", int.class, Drawable.class);
+        Method m = MappedReflect.probeInstanceMethod(
+                menuCls, "ActionBarMenu", "addItemDrawable", int.class, Drawable.class);
+        if (m != null) return m;
+
+        Method fallback = MappedReflect.probeInstanceMethod(menuCls, null, "addItem", int.class, Drawable.class);
         if (fallback != null) return fallback;
 
-        for (Method m : menuCls.getDeclaredMethods()) {
-            if (Modifier.isStatic(m.getModifiers())) continue;
-            if (!View.class.isAssignableFrom(m.getReturnType())) continue;
-            Class<?>[] p = m.getParameterTypes();
+        for (Method cand : menuCls.getDeclaredMethods()) {
+            if (Modifier.isStatic(cand.getModifiers())) continue;
+            if (!View.class.isAssignableFrom(cand.getReturnType())) continue;
+            Class<?>[] p = cand.getParameterTypes();
             if (p.length == 2 && p[0] == int.class && p[1] == Drawable.class) {
-                m.setAccessible(true);
-                return m;
+                cand.setAccessible(true);
+                return cand;
             }
         }
         return null;
@@ -716,7 +681,7 @@ public class AlwaysShowProxy {
     }
 
     private static boolean isSearchFieldVisible(Object dialogsActivity) {
-        Object actionBar = getActionBar(dialogsActivity);
+        Object actionBar = MappedReflect.getObject(dialogsActivity, "BaseFragment", "actionBar");
         return actionBar != null && MappedReflect.getBoolean(actionBar, "ActionBar", "isSearchFieldVisible", false);
     }
 }

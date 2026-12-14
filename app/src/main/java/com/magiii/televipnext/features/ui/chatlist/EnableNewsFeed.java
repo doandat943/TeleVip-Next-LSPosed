@@ -2,6 +2,7 @@ package com.magiii.televipnext.features.ui.chatlist;
 
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
+import com.magiii.televipnext.features.system.TelePremium;
 import com.magiii.televipnext.xposed.BaseMethodHook;
 import com.magiii.televipnext.xposed.HMethod;
 import com.magiii.televipnext.core.logging.Logger;
@@ -21,13 +22,7 @@ public class EnableNewsFeed {
     private static final String KEY_NEWS_FEED_AVAILABLE = "isNewsFeedAvailable";
     private static final String KEY_CALLS_TAB_SHOWN = "callsTabShown";
 
-    private static final ThreadLocal<Boolean> IN_NEWS_FEED_CHECK = new ThreadLocal<>();
-
     private static volatile boolean loaded = false;
-
-    public static boolean isInNewsFeedCheck() {
-        return Boolean.TRUE.equals(IN_NEWS_FEED_CHECK.get());
-    }
 
     public static boolean isSupported() {
         Class<?> mcCls = ClassLoad.getClass(ClassNames.MESSAGES_CONTROLLER, Utils.classLoader, false);
@@ -65,12 +60,15 @@ public class EnableNewsFeed {
                             param.setResult(false);
                             return;
                         }
-                        IN_NEWS_FEED_CHECK.set(Boolean.TRUE);
+                        TelePremium.enterRealPremiumScope();
+                        param.setObjectExtra("tv_enf_scope", Boolean.TRUE);
                     }
 
                     @Override
                     protected void afterMethod(MethodHookParam param) {
-                        IN_NEWS_FEED_CHECK.remove();
+                        if (Boolean.TRUE.equals(param.getObjectExtra("tv_enf_scope"))) {
+                            TelePremium.exitRealPremiumScope();
+                        }
                     }
                 });
             }

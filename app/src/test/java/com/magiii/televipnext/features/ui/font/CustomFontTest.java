@@ -94,4 +94,31 @@ public class CustomFontTest {
         assertTrue(roundTrip.regular.variableFont);
         assertEquals("Inter-Variable", roundTrip.regular.displayName);
     }
+
+    @Test
+    public void nullContextLoadDoesNotPoisonConfigCache() {
+        CustomFontConfig.resetForTests();
+        CustomFontConfig.State first = CustomFontConfig.load(null);
+        assertFalse(first.enabled);
+        // Mutating caller-returned empty state when Context was unavailable must not poison later load(null)
+        first.enabled = true;
+        CustomFontConfig.State second = CustomFontConfig.load(null);
+        assertFalse(second.enabled);
+    }
+
+    @Test
+    public void targetSlotResolutionHandlesNullStockAndFallbackStyles() {
+        assertEquals(CustomFontValidator.SLOT_REGULAR,
+                CustomFont.resolveTargetSlotForTypeface(true, null, false, false));
+        assertEquals(CustomFontValidator.SLOT_MONO,
+                CustomFont.resolveTargetSlotForTypeface(false, CustomFontValidator.SLOT_MONO, false, false));
+        assertEquals(CustomFontValidator.SLOT_BOLD,
+                CustomFont.resolveTargetSlotForTypeface(false, null, true, false));
+        assertEquals(CustomFontValidator.SLOT_ITALIC,
+                CustomFont.resolveTargetSlotForTypeface(false, null, false, true));
+        assertEquals(CustomFontValidator.SLOT_BOLD_ITALIC,
+                CustomFont.resolveTargetSlotForTypeface(false, null, true, true));
+        assertEquals(CustomFontValidator.SLOT_NONE,
+                CustomFont.resolveTargetSlotForTypeface(false, null, false, false));
+    }
 }

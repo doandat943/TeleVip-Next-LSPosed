@@ -77,4 +77,16 @@ public class BottomBarTabsConfigTest {
         BottomBarTabsConfig.Config chatsFirst = new BottomBarTabsConfig.Config(0, 0, false, true, false, false);
         assertTrue(chatsFirst.isCustomized());
     }
+
+    @Test
+    public void affectsBottomBarExcludesSwipeSideMenuOnly() {
+        assertFalse(new BottomBarTabsConfig.Config(0, 0, false, false, false, false).affectsBottomBar());
+        assertFalse(new BottomBarTabsConfig.Config(0, 0, false, false, false, true).affectsBottomBar());
+
+        assertTrue(new BottomBarTabsConfig.Config(BottomBarTabsConfig.SLOT2_NEWS, 0, false, false, false, false).affectsBottomBar());
+        assertTrue(new BottomBarTabsConfig.Config(0, BottomBarTabsConfig.SLOT3_CALLS, false, false, false, false).affectsBottomBar());
+        assertTrue(new BottomBarTabsConfig.Config(0, 0, true, false, false, false).affectsBottomBar());
+        assertTrue(new BottomBarTabsConfig.Config(0, 0, false, true, false, false).affectsBottomBar());
+        assertTrue(new BottomBarTabsConfig.Config(0, 0, false, false, true, false).affectsBottomBar());
+    }
 }

@@ -8,11 +8,11 @@ import com.magiii.televipnext.xposed.BaseMethodHook;
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.config.ConfigManager;
+import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.xposed.HMethod;
 import com.magiii.televipnext.core.logging.Logger;
 import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
 import com.magiii.televipnext.core.utils.Utils;
-import com.magiii.televipnext.xposed.ReflectHelper;
 
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
@@ -130,11 +130,8 @@ public final class HidePremiumClutter {
     private static void hookSettingsActivityRows() {
         Class<?> profileCls = ClassLoad.getClass(ClassNames.PROFILE_ACTIVITY, Utils.classLoader, false);
         if (profileCls != null) {
-            Method createView = ReflectHelper.findMethodInHierarchy(
-                    profileCls, Obfuscate.getMethodName("ProfileActivity", "createView"), android.content.Context.class);
-            if (createView == null) {
-                createView = ReflectHelper.findMethodInHierarchy(profileCls, "createView", android.content.Context.class);
-            }
+            Method createView = MappedReflect.resolveMethodInHierarchy(
+                    profileCls, "ProfileActivity", "createView", android.content.Context.class);
             if (createView != null) {
                 HMethod.hookMethod(createView, new BaseMethodHook() {
                     @Override

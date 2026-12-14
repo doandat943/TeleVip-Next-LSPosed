@@ -39,6 +39,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.WeakHashMap;
+import java.util.function.Predicate;
 
 import com.magiii.televipnext.core.utils.MainThread;
 /**
@@ -100,16 +101,48 @@ public final class PeerBadges {
         }
     }
 
-    /** UI-thread bounded cache mapping account:dialogId:groupChatId -> resolved badge (including null). */
-    private static final Map<String, CachedAvatarBadge> AVATAR_BADGE_CACHE =
-            new LinkedHashMap<String, CachedAvatarBadge>(64, 0.75f, true) {
+    private static final class AvatarCacheKey {
+        int account;
+        long dialogId;
+        long groupChatId;
+
+        AvatarCacheKey(int account, long dialogId, long groupChatId) {
+            this.account = account;
+            this.dialogId = dialogId;
+            this.groupChatId = groupChatId;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) return true;
+            if (!(o instanceof AvatarCacheKey)) return false;
+            AvatarCacheKey other = (AvatarCacheKey) o;
+            return account == other.account
+                    && dialogId == other.dialogId
+                    && groupChatId == other.groupChatId;
+        }
+
+        @Override
+        public int hashCode() {
+            int h = account;
+            h = 31 * h + Long.hashCode(dialogId);
+            h = 31 * h + Long.hashCode(groupChatId);
+            return h;
+        }
+    }
+
+    /** UI-thread bounded cache mapping (account, dialogId, groupChatId) -> resolved badge (including null). */
+    private static final Map<AvatarCacheKey, CachedAvatarBadge> AVATAR_BADGE_CACHE =
+            new LinkedHashMap<AvatarCacheKey, CachedAvatarBadge>(64, 0.75f, true) {
                 @Override
-                protected boolean removeEldestEntry(Map.Entry<String, CachedAvatarBadge> eldest) {
+                protected boolean removeEldestEntry(Map.Entry<AvatarCacheKey, CachedAvatarBadge> eldest) {
                     return size() > MAX_AVATAR_BADGE_CACHE;
                 }
             };
 
-    private static volatile Class<?> cachedAvatarDrawableClass;
+    private static final AvatarCacheKey AVATAR_LOOKUP_KEY = new AvatarCacheKey(0, 0L, 0L);
+    private static final PeerBadgeSnapshotExtractor.ActiveGroupContext MAIN_GROUP_CTX =
+            new PeerBadgeSnapshotExtractor.ActiveGroupContext();
 
     private static final class ProfileStripHost {
         WeakReference<PeerBadgeStripView> stripRef;
@@ -282,12 +315,27 @@ public final class PeerBadges {
         if (irCls == null) return;
 
         Class<?> userCls = PeerBadgeSnapshotExtractor.getUserClass();
-        Class<?> tlObjCls = userCls != null ? userCls.getSuperclass() : null;
-        if (tlObjCls == Object.class) tlObjCls = null;
+        Class<?> tlObj = userCls != null ? userCls.getSuperclass() : null;
+        final Class<?> tlObjCls = (tlObj == Object.class) ? null : tlObj;
 
-        Method setForUserOrChat = findSetForUserOrChatMethod(irCls, tlObjCls);
-        Method masterSetImage = findMasterSetImageMethod(irCls);
-        Method drawCanvas = findDrawCanvasMethod(irCls);
+        Method setForUserOrChat = resolveImageReceiverMethod(
+                irCls, "setForUserOrChat", m -> isSetForUserOrChatSignature(m, tlObjCls));
+        if (setForUserOrChat == null) {
+            setForUserOrChat = findSetForUserOrChatMethod(irCls, tlObjCls);
+        }
+        Method masterSetImage = resolveImageReceiverMethod(
+                irCls, "setImage", PeerBadges::isMasterSetImageSignature);
+        if (masterSetImage == null) {
+            masterSetImage = findMasterSetImageMethod(irCls);
+        }
+        Method drawCanvas = resolveImageReceiverMethod(
+                irCls, "draw", m -> m.getReturnType() == boolean.class
+                        && m.getParameterCount() >= 2
+                        && m.getParameterTypes()[0] == Canvas.class
+                        && !m.getParameterTypes()[1].isPrimitive());
+        if (drawCanvas == null) {
+            drawCanvas = findDrawCanvasMethod(irCls);
+        }
         if (setForUserOrChat == null || drawCanvas == null) return;
 
         HMethod.hookMethod(setForUserOrChat, new BaseMethodHook() {
@@ -296,9 +344,6 @@ public final class PeerBadges {
                 Integer prev = SET_USER_OR_CHAT_DEPTH.get();
                 SET_USER_OR_CHAT_DEPTH.set((prev != null ? prev : 0) + 1);
                 if (param.thisObject == null || param.args == null || param.args.length < 2) return;
-                if (param.args[1] instanceof Drawable && cachedAvatarDrawableClass == null) {
-                    cachedAvatarDrawableClass = param.args[1].getClass();
-                }
                 long dialogId = PeerBadgeSnapshotExtractor.extractDialogIdFromEntity(param.args[0]);
                 if (dialogId != 0L) {
                     IMAGE_RECEIVER_PEER_ID.put(param.thisObject, dialogId);
@@ -408,19 +453,23 @@ public final class PeerBadges {
     }
 
     private static ResolvedBadge resolveAvatarBadgeForHost(long dialogId, View parentView, Config cfg) {
-        PeerBadgeSnapshotExtractor.ActiveGroupContext grp =
-                PeerBadgeSnapshotExtractor.resolveActiveGroupContext(parentView);
-        long groupChatId = grp != null ? grp.chatId : 0L;
+        boolean onMain = MainThread.isMainThread();
+        PeerBadgeSnapshotExtractor.ActiveGroupContext grp = onMain
+                ? MAIN_GROUP_CTX
+                : new PeerBadgeSnapshotExtractor.ActiveGroupContext();
+        boolean inGroup = PeerBadgeSnapshotExtractor.resolveActiveGroupContext(parentView, grp);
+        long groupChatId = inGroup ? grp.chatId : 0L;
         if (groupChatId > 0L && (dialogId <= 0L || !cfg.isBadgeEnabled(PeerBadgeKind.GROUP_MEMBER_ROLE))) {
             return null;
         }
-        int account = (grp != null && grp.account >= 0) ? grp.account : UserConfig.getSelectedAccount();
-        boolean onMain = MainThread.isMainThread();
+        int account = (inGroup && grp.account >= 0) ? grp.account : UserConfig.getSelectedAccount();
         int gen = badgeCacheGen;
-        String cacheKey = onMain ? (account + ":" + dialogId + ":" + groupChatId) : null;
         long now = onMain ? System.currentTimeMillis() : 0L;
         if (onMain) {
-            CachedAvatarBadge hit = AVATAR_BADGE_CACHE.get(cacheKey);
+            AVATAR_LOOKUP_KEY.account = account;
+            AVATAR_LOOKUP_KEY.dialogId = dialogId;
+            AVATAR_LOOKUP_KEY.groupChatId = groupChatId;
+            CachedAvatarBadge hit = AVATAR_BADGE_CACHE.get(AVATAR_LOOKUP_KEY);
             if (hit != null && hit.configGen == gen && now < hit.expiresAtMs) {
                 return hit.badge;
             }
@@ -437,7 +486,8 @@ public final class PeerBadges {
             resolved = PeerBadgeResolver.resolveAvatarBadge(cfg, snap, AvatarContext.STANDARD);
         }
         if (onMain) {
-            AVATAR_BADGE_CACHE.put(cacheKey, new CachedAvatarBadge(resolved, gen, now + AVATAR_BADGE_CACHE_TTL_MS));
+            AVATAR_BADGE_CACHE.put(new AvatarCacheKey(account, dialogId, groupChatId),
+                    new CachedAvatarBadge(resolved, gen, now + AVATAR_BADGE_CACHE_TTL_MS));
         }
         return resolved;
     }
@@ -500,22 +550,49 @@ public final class PeerBadges {
         return PeerBadgeSnapshotExtractor.isStoryBarHost(parentView);
     }
 
+    private static Method resolveImageReceiverMethod(
+            Class<?> irCls, String methodKey, Predicate<Method> signatureMatch) {
+        String mapped = Obfuscate.getMethodName("ImageReceiver", methodKey);
+        if (mapped == null || mapped.isEmpty()) return null;
+        Method best = null;
+        for (Method m : irCls.getDeclaredMethods()) {
+            if (Modifier.isStatic(m.getModifiers()) || !mapped.equals(m.getName())) continue;
+            if (!signatureMatch.test(m)) continue;
+            if (best == null || m.getParameterCount() > best.getParameterCount()) {
+                best = m;
+            }
+        }
+        return best;
+    }
+
+    private static boolean isSetForUserOrChatSignature(Method m, Class<?> tlObjCls) {
+        if (m.getReturnType() != void.class || m.getParameterCount() != 6) return false;
+        Class<?>[] p = m.getParameterTypes();
+        boolean p0Ok = tlObjCls != null
+                ? p[0] == tlObjCls
+                : (!p[0].isPrimitive() && p[0] != Object.class && p[0] != String.class);
+        return p0Ok && p[1] == Drawable.class && p[2] == Object.class
+                && p[3] == boolean.class && p[4] == int.class && p[5] == boolean.class;
+    }
+
+    private static boolean isMasterSetImageSignature(Method m) {
+        if (m.getReturnType() != void.class || m.getParameterCount() < 11) return false;
+        Class<?>[] p = m.getParameterTypes();
+        return !p[0].isPrimitive() && p[1] == String.class
+                && p[2] == p[0] && p[3] == String.class
+                && p[4] == p[0] && p[5] == String.class
+                && p[6] == Drawable.class && p[7] == long.class
+                && p[8] == String.class && p[9] == Object.class && p[10] == int.class;
+    }
+
     static Method findSetForUserOrChatMethod(Class<?> irCls, Class<?> tlObjCls) {
         if (irCls == null) return null;
         Method match = null;
         int count = 0;
         for (Method m : irCls.getDeclaredMethods()) {
-            if (Modifier.isStatic(m.getModifiers()) || m.getReturnType() != void.class) continue;
-            Class<?>[] p = m.getParameterTypes();
-            if (p.length != 6) continue;
-            boolean p0Ok = tlObjCls != null
-                    ? p[0] == tlObjCls
-                    : (!p[0].isPrimitive() && p[0] != Object.class && p[0] != String.class);
-            if (p0Ok && p[1] == Drawable.class && p[2] == Object.class
-                    && p[3] == boolean.class && p[4] == int.class && p[5] == boolean.class) {
-                match = m;
-                count++;
-            }
+            if (Modifier.isStatic(m.getModifiers()) || !isSetForUserOrChatSignature(m, tlObjCls)) continue;
+            match = m;
+            count++;
         }
         return count == 1 ? match : null;
     }
@@ -525,17 +602,12 @@ public final class PeerBadges {
         Method match = null;
         int count = 0;
         for (Method m : irCls.getDeclaredMethods()) {
-            if (Modifier.isStatic(m.getModifiers()) || m.getReturnType() != void.class) continue;
-            Class<?>[] p = m.getParameterTypes();
-            if (p.length != 11) continue;
-            if (!p[0].isPrimitive() && p[1] == String.class
-                    && p[2] == p[0] && p[3] == String.class
-                    && p[4] == p[0] && p[5] == String.class
-                    && p[6] == Drawable.class && p[7] == long.class
-                    && p[8] == String.class && p[9] == Object.class && p[10] == int.class) {
-                match = m;
-                count++;
+            if (Modifier.isStatic(m.getModifiers()) || m.getParameterCount() != 11
+                    || !isMasterSetImageSignature(m)) {
+                continue;
             }
+            match = m;
+            count++;
         }
         return count == 1 ? match : null;
     }
@@ -572,13 +644,11 @@ public final class PeerBadges {
 
     private static boolean isAvatarDrawable(Object obj) {
         if (!(obj instanceof Drawable)) return false;
-        Class<?> adCls = cachedAvatarDrawableClass;
-        if (adCls != null && adCls.isInstance(obj)) return true;
-        if (obj.getClass().getName().endsWith("AvatarDrawable")) {
-            cachedAvatarDrawableClass = obj.getClass();
-            return true;
+        Class<?> adCls = ClassLoad.getClass(ClassNames.AVATAR_DRAWABLE, Utils.classLoader, false);
+        if (adCls != null) {
+            return adCls.isInstance(obj);
         }
-        return false;
+        return obj.getClass().getName().endsWith("AvatarDrawable");
     }
 
     // -------------------------------------------------------------------------
@@ -639,14 +709,7 @@ public final class PeerBadges {
         );
 
         String updateOnline = Obfuscate.getMethodName("ProfileActivity", "updateOnlineTextView");
-        if (!hookProfileOnlineMethod(profileCls, updateOnline)) {
-            if (!"updateOnlineText".equals(updateOnline) && hookProfileOnlineMethod(profileCls, "updateOnlineText")) {
-                return;
-            }
-            if (!"updateOnlineTextView".equals(updateOnline)) {
-                hookProfileOnlineMethod(profileCls, "updateOnlineTextView");
-            }
-        }
+        hookProfileOnlineMethod(profileCls, updateOnline);
     }
 
     private static boolean hookProfileOnlineMethod(Class<?> profileCls, String methodName) {
@@ -797,7 +860,14 @@ public final class PeerBadges {
             }
 
             if (strip == null) {
-                strip = new PeerBadgeStripView(contentView.getContext(), density, PeerBadges::refreshLiveViews);
+                final WeakReference<Object> profileRef = new WeakReference<>(profileObj);
+                strip = new PeerBadgeStripView(contentView.getContext(), density,
+                        () -> MainThread.post(() -> {
+                            Object target = profileRef.get();
+                            if (target != null) {
+                                applyToProfile(target);
+                            }
+                        }));
                 strip.setAnchorViews(contentView, nameView, onlineView);
                 FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, stripHeightPx);

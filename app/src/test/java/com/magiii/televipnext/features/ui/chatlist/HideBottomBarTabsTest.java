@@ -249,9 +249,11 @@ public class HideBottomBarTabsTest {
 
     @Test
     public void compactBottomBarGateAndSafeEdgeSwipeBandWorkCorrectly() {
-        // Compact bottom bar MUST trigger applyToInstance even when 0 tabs are hidden
-        assertFalse(HideBottomBarTabs.shouldApplyBarChanges(false, false, false));
-        assertTrue(HideBottomBarTabs.shouldApplyBarChanges(false, false, true));
+        // Compact bottom bar MUST trigger bar updates even when 0 tabs are hidden,
+        // while swipeSideMenu alone must NOT mutate the bottom bar.
+        assertFalse(new BottomBarTabsConfig.Config(0, 0, false, false, false, false).affectsBottomBar());
+        assertFalse(new BottomBarTabsConfig.Config(0, 0, false, false, false, true).affectsBottomBar());
+        assertTrue(new BottomBarTabsConfig.Config(0, 0, false, false, true, false).affectsBottomBar());
 
         // Edge swipe side menu MUST stay clear of Android's <= 28dp system back edge
         float density = 3.0f;

@@ -8,15 +8,17 @@ import java.util.Collections;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 public class ChatListUxUnreadPinTest {
 
     @Test
-    public void partitionDialogsUnreadOnTopPreservesBucketsAndRelativeOrder() {
+    public void partitionDialogsUnreadOnTopPreservesBucketsAndDropsNulls() {
         // Prefix determines bucket: "0:" = folder/pinned, "1:" = unmuted unread, "2:" = muted/read
         ArrayList<String> input = new ArrayList<>(Arrays.asList(
                 "0:FolderA",
+                null,
                 "0:Pinned1",
                 "2:Read1",
                 "1:Unread1",
@@ -44,14 +46,19 @@ public class ChatListUxUnreadPinTest {
     }
 
     @Test
-    public void partitionDialogsUnreadOnTopHandlesNullEmptyAndSingleElementLists() {
-        assertEquals(Collections.emptyList(), ChatListUxHooks.partitionDialogsUnreadOnTop(null, d -> 0));
-        assertEquals(Collections.emptyList(),
-                ChatListUxHooks.partitionDialogsUnreadOnTop(Collections.emptyList(), d -> 0));
-        assertEquals(Collections.singletonList("only"),
-                ChatListUxHooks.partitionDialogsUnreadOnTop(Collections.singletonList("only"), d -> 2));
-        assertEquals(Arrays.asList("a", "b"),
-                ChatListUxHooks.partitionDialogsUnreadOnTop(Arrays.asList("a", "b"), null));
+    public void partitionDialogsUnreadOnTopReturnsNullWhenAlreadyOrderedOrTrivial() {
+        assertNull(ChatListUxHooks.partitionDialogsUnreadOnTop(null, d -> 0));
+        assertNull(ChatListUxHooks.partitionDialogsUnreadOnTop(Collections.emptyList(), d -> 0));
+        assertNull(ChatListUxHooks.partitionDialogsUnreadOnTop(Collections.singletonList("only"), d -> 2));
+        assertNull(ChatListUxHooks.partitionDialogsUnreadOnTop(Arrays.asList("a", "b"), null));
+
+        ArrayList<String> ordered = new ArrayList<>(Arrays.asList("0:Folder", "1:Unread", "2:Read"));
+        assertNull(ChatListUxHooks.partitionDialogsUnreadOnTop(ordered, d -> {
+            String s = (String) d;
+            if (s.startsWith("0:")) return 0;
+            if (s.startsWith("1:")) return 1;
+            return 2;
+        }));
     }
 
     @Test

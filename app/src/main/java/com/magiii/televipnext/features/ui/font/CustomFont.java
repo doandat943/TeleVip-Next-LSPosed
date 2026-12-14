@@ -1,10 +1,14 @@
 package com.magiii.televipnext.features.ui.font;
 
+import android.app.Activity;
 import android.app.Application;
 import android.content.Context;
 import android.graphics.Paint;
 import android.graphics.Typeface;
+import android.os.Bundle;
+import android.os.Looper;
 import android.text.TextPaint;
+import android.view.View;
 import android.widget.TextView;
 
 import com.magiii.televipnext.core.classes.ClassLoad;
@@ -12,9 +16,8 @@ import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.xposed.BaseMethodHook;
 import com.magiii.televipnext.xposed.HMethod;
 import com.magiii.televipnext.core.logging.Logger;
-import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
+import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.core.utils.Utils;
-import com.magiii.televipnext.xposed.ReflectHelper;
 import com.magiii.televipnext.xposed.XposedCompat;
 
 import java.io.File;
@@ -26,6 +29,7 @@ import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.Map;
 import java.util.WeakHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import com.magiii.televipnext.core.utils.MainThread;
 import com.magiii.televipnext.core.utils.AndroidHelpers;
@@ -104,14 +108,58 @@ public final class CustomFont {
             snapshotStockTypefaces();
             if (loadTypefacesFromState(app, state)) {
                 installFrameworkHooks();
-                MainThread.postDelayed(
-                        () -> CustomFontConfig.markBootSucceeded(app), 3500L);
+                armBootCompletionObserver(app);
             } else {
                 CustomFontConfig.markBootSucceeded(app);
             }
         } catch (Throwable t) {
             Logger.e(t);
         }
+    }
+
+    private static void armBootCompletionObserver(final Application app) {
+        final AtomicBoolean cleared = new AtomicBoolean(false);
+        final AtomicBoolean activityStarted = new AtomicBoolean(false);
+        final Application.ActivityLifecycleCallbacks[] cbHolder = new Application.ActivityLifecycleCallbacks[1];
+        Application.ActivityLifecycleCallbacks cb = new Application.ActivityLifecycleCallbacks() {
+            @Override
+            public void onActivityCreated(Activity activity, Bundle savedInstanceState) {
+                activityStarted.set(true);
+            }
+
+            @Override
+            public void onActivityStarted(Activity activity) {}
+
+            @Override
+            public void onActivityResumed(Activity activity) {
+                app.unregisterActivityLifecycleCallbacks(this);
+                View decor = (activity != null && activity.getWindow() != null)
+                        ? activity.getWindow().getDecorView() : null;
+                if (decor != null) {
+                    decor.post(() -> {
+                        if (cleared.compareAndSet(false, true)) {
+                            CustomFontConfig.markBootSucceeded(app);
+                        }
+                    });
+                } else if (cleared.compareAndSet(false, true)) {
+                    CustomFontConfig.markBootSucceeded(app);
+                }
+            }
+
+            @Override public void onActivityPaused(Activity activity) {}
+            @Override public void onActivityStopped(Activity activity) {}
+            @Override public void onActivitySaveInstanceState(Activity activity, Bundle outState) {}
+            @Override public void onActivityDestroyed(Activity activity) {}
+        };
+        cbHolder[0] = cb;
+        app.registerActivityLifecycleCallbacks(cb);
+        MainThread.post(() -> Looper.myQueue().addIdleHandler(() -> {
+            if (!activityStarted.get() && cleared.compareAndSet(false, true)) {
+                app.unregisterActivityLifecycleCallbacks(cbHolder[0]);
+                CustomFontConfig.markBootSucceeded(app);
+            }
+            return false;
+        }));
     }
 
     /**
@@ -267,12 +315,7 @@ public final class CustomFont {
                         if (reg == null || !(param.thisObject instanceof TextPaint)) return;
                         TextPaint tp = (TextPaint) param.thisObject;
                         if (tp.getTypeface() == null) {
-                            BYPASS.set(Boolean.TRUE);
-                            try {
-                                tp.setTypeface(reg);
-                            } finally {
-                                BYPASS.remove();
-                            }
+                            runWithoutOverride(() -> tp.setTypeface(reg));
                         }
                     }
                 };
@@ -369,34 +412,28 @@ public final class CustomFont {
             if (auCls == null) return;
             telegramHooksInstalled = true;
             try {
-                String boldName = Obfuscate.getMethodName("AndroidUtilities", "bold");
-                if (boldName != null && !boldName.isEmpty()) {
-                    Method boldM = ReflectHelper.findMethodExactIfExists(auCls, boldName);
-                    if (boldM != null) {
-                        HMethod.hookMethod(boldM, new BaseMethodHook() {
-                            @Override
-                            protected void beforeMethod(MethodHookParam param) {
-                                if (!active || Boolean.TRUE.equals(BYPASS.get())) return;
-                                Typeface rep = resolveSlotTypeface(CustomFontValidator.SLOT_BOLD);
-                                if (rep != null) param.setResult(rep);
-                            }
-                        });
-                    }
+                Method boldM = MappedReflect.resolveStaticMethod(auCls, "AndroidUtilities", "bold");
+                if (boldM != null) {
+                    HMethod.hookMethod(boldM, new BaseMethodHook() {
+                        @Override
+                        protected void beforeMethod(MethodHookParam param) {
+                            if (!active || Boolean.TRUE.equals(BYPASS.get())) return;
+                            Typeface rep = resolveSlotTypeface(CustomFontValidator.SLOT_BOLD);
+                            if (rep != null) param.setResult(rep);
+                        }
+                    });
                 }
 
-                String regName = Obfuscate.getMethodName("AndroidUtilities", "regular");
-                if (regName != null && !regName.isEmpty() && !"regular".equals(regName)) {
-                    Method regM = ReflectHelper.findMethodExactIfExists(auCls, regName);
-                    if (regM != null) {
-                        HMethod.hookMethod(regM, new BaseMethodHook() {
-                            @Override
-                            protected void beforeMethod(MethodHookParam param) {
-                                if (!active || Boolean.TRUE.equals(BYPASS.get())) return;
-                                Typeface rep = resolveSlotTypeface(CustomFontValidator.SLOT_REGULAR);
-                                if (rep != null) param.setResult(rep);
-                            }
-                        });
-                    }
+                Method regM = MappedReflect.probeStaticMethod(auCls, "AndroidUtilities", "regular");
+                if (regM != null) {
+                    HMethod.hookMethod(regM, new BaseMethodHook() {
+                        @Override
+                        protected void beforeMethod(MethodHookParam param) {
+                            if (!active || Boolean.TRUE.equals(BYPASS.get())) return;
+                            Typeface rep = resolveSlotTypeface(CustomFontValidator.SLOT_REGULAR);
+                            if (rep != null) param.setResult(rep);
+                        }
+                    });
                 }
 
                 BaseMethodHook getTfHook = new BaseMethodHook() {
@@ -416,17 +453,12 @@ public final class CustomFont {
                     }
                 };
 
-                String tf1Name = Obfuscate.getMethodName("AndroidUtilities", "getTypeface");
-                if (tf1Name != null && !tf1Name.isEmpty()) {
-                    Method tf1 = ReflectHelper.findMethodExactIfExists(auCls, tf1Name, String.class);
-                    if (tf1 != null) HMethod.hookMethod(tf1, getTfHook);
-                }
+                Method tf1 = MappedReflect.probeStaticMethod(auCls, "AndroidUtilities", "getTypeface", String.class);
+                if (tf1 != null) HMethod.hookMethod(tf1, getTfHook);
 
-                String tf2Name = Obfuscate.getMethodName("AndroidUtilities", "getTypeface2");
-                if (tf2Name != null && !tf2Name.isEmpty() && !"getTypeface2".equals(tf2Name)) {
-                    Method tf2 = ReflectHelper.findMethodExactIfExists(auCls, tf2Name, String.class, boolean.class);
-                    if (tf2 != null) HMethod.hookMethod(tf2, getTfHook);
-                }
+                Method tf2 = MappedReflect.probeStaticMethod(
+                        auCls, "AndroidUtilities", "getTypeface2", String.class, boolean.class);
+                if (tf2 != null) HMethod.hookMethod(tf2, getTfHook);
             } catch (Throwable t) {
                 telegramHooksInstalled = false;
                 Logger.e(t);
@@ -438,10 +470,8 @@ public final class CustomFont {
         try {
             Class<?> auCls = ClassLoad.getClass(ClassNames.ANDROID_UTILITIES, Utils.classLoader, false);
             if (auCls == null) return;
-            String cacheName = Obfuscate.getFieldName("AndroidUtilities", "typefaceCache");
-            Field cf = ReflectHelper.findFieldIfExists(auCls, cacheName);
+            Field cf = MappedReflect.resolveField(auCls, "AndroidUtilities", "typefaceCache");
             if (cf != null) {
-                cf.setAccessible(true);
                 Object mapObj = cf.get(null);
                 if (mapObj instanceof Map<?, ?>) {
                     synchronized (mapObj) {
@@ -449,10 +479,8 @@ public final class CustomFont {
                     }
                 }
             }
-            String medName = Obfuscate.getFieldName("AndroidUtilities", "mediumTypeface");
-            Field mf = ReflectHelper.findFieldIfExists(auCls, medName);
+            Field mf = MappedReflect.resolveField(auCls, "AndroidUtilities", "mediumTypeface");
             if (mf != null && mf.getType() == Typeface.class) {
-                mf.setAccessible(true);
                 mf.set(null, null);
             }
         } catch (Throwable ignored) {}
@@ -461,9 +489,14 @@ public final class CustomFont {
     private static void sweepThemeTextPaints() {
         try {
             Class<?> themeCls = ClassLoad.getClass(ClassNames.THEME, Utils.classLoader, false);
-            if (themeCls == null || tfRegular == null) return;
+            if (themeCls == null || !active) return;
             for (Field f : themeCls.getDeclaredFields()) {
                 if (!Modifier.isStatic(f.getModifiers())) continue;
+                Class<?> ft = f.getType();
+                if (!TextPaint.class.isAssignableFrom(ft)
+                        && !(ft.isArray() && TextPaint.class.isAssignableFrom(ft.getComponentType()))) {
+                    continue;
+                }
                 try {
                     f.setAccessible(true);
                     Object val = f.get(null);
@@ -498,35 +531,50 @@ public final class CustomFont {
         });
     }
 
+    static int resolveTargetSlotForTypeface(
+            boolean isNullTypeface, Integer stockSlot, boolean bold, boolean italic) {
+        if (isNullTypeface) {
+            return CustomFontValidator.SLOT_REGULAR;
+        }
+        if (stockSlot != null) {
+            return stockSlot;
+        }
+        if (bold && italic) {
+            return CustomFontValidator.SLOT_BOLD_ITALIC;
+        }
+        if (bold) {
+            return CustomFontValidator.SLOT_BOLD;
+        }
+        if (italic) {
+            return CustomFontValidator.SLOT_ITALIC;
+        }
+        return CustomFontValidator.SLOT_NONE;
+    }
+
     private static void applyToTextPaint(TextPaint tp) {
         Typeface cur = tp.getTypeface();
-        Typeface target = null;
-        if (cur == null) {
-            target = tfRegular;
-        } else {
-            Integer slot = STOCK_TYPEFACE_SLOTS.get(cur);
-            if (slot != null) {
-                target = resolveSlotTypeface(slot);
-            } else if (cur.isBold() && cur.isItalic()) {
-                target = resolveSlotTypeface(CustomFontValidator.SLOT_BOLD_ITALIC);
-            } else if (cur.isBold()) {
-                target = resolveSlotTypeface(CustomFontValidator.SLOT_BOLD);
-            } else if (cur.isItalic()) {
-                target = resolveSlotTypeface(CustomFontValidator.SLOT_ITALIC);
-            }
+        Object storedOrig;
+        synchronized (SWEPT_ORIGINAL_TYPEFACES) {
+            storedOrig = SWEPT_ORIGINAL_TYPEFACES.get(tp);
         }
+        Typeface baseTf = (storedOrig != null)
+                ? (storedOrig == NULL_TYPEFACE_SENTINEL ? null : (Typeface) storedOrig)
+                : cur;
+        Integer stockSlot = baseTf != null ? STOCK_TYPEFACE_SLOTS.get(baseTf) : null;
+        int slot = resolveTargetSlotForTypeface(
+                baseTf == null,
+                stockSlot,
+                baseTf != null && baseTf.isBold(),
+                baseTf != null && baseTf.isItalic());
+        if (slot == CustomFontValidator.SLOT_NONE) return;
+        Typeface target = resolveSlotTypeface(slot);
         if (target != null) {
-            synchronized (SWEPT_ORIGINAL_TYPEFACES) {
-                if (!SWEPT_ORIGINAL_TYPEFACES.containsKey(tp)) {
-                    SWEPT_ORIGINAL_TYPEFACES.put(tp, cur != null ? cur : NULL_TYPEFACE_SENTINEL);
+            if (storedOrig == null) {
+                synchronized (SWEPT_ORIGINAL_TYPEFACES) {
+                    SWEPT_ORIGINAL_TYPEFACES.putIfAbsent(tp, cur != null ? cur : NULL_TYPEFACE_SENTINEL);
                 }
             }
-            BYPASS.set(Boolean.TRUE);
-            try {
-                tp.setTypeface(target);
-            } finally {
-                BYPASS.remove();
-            }
+            runWithoutOverride(() -> tp.setTypeface(target));
         }
     }
 }

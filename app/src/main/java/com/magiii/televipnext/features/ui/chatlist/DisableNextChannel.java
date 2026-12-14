@@ -1,11 +1,11 @@
 package com.magiii.televipnext.features.ui.chatlist;
 
-import android.content.Context;
 import android.view.View;
 
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.config.ConfigManager;
+import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.features.chats.ChatUxConfig;
 import com.magiii.televipnext.xposed.BaseMethodHook;
 import com.magiii.televipnext.xposed.HMethod;
@@ -46,16 +46,11 @@ public class DisableNextChannel {
                 return;
             }
 
-            final Field pullingDownOffsetField = findField(
-                    chatActClass, Obfuscate.getFieldName("ChatActivity", "pullingDownOffset"), float.class);
-            final Field chatListViewField = findField(
-                    chatActClass, Obfuscate.getFieldName("ChatActivity", "chatListView"), null);
-            final Field isTopicField = findField(
-                    chatActClass, Obfuscate.getFieldName("ChatActivity", "isTopic"), boolean.class);
-            final Field visAnimField = findField(
-                    chatActClass,
-                    Obfuscate.getFieldName("ChatActivity", "animatorPullingDownContainerVisibility"),
-                    null);
+            final Field pullingDownOffsetField = resolveInstanceField(chatActClass, "pullingDownOffset", float.class);
+            final Field chatListViewField = resolveInstanceField(chatActClass, "chatListView", null);
+            final Field isTopicField = resolveInstanceField(chatActClass, "isTopic", boolean.class);
+            final Field visAnimField = resolveInstanceField(
+                    chatActClass, "animatorPullingDownContainerVisibility", null);
             final String visAnimSetMethodName =
                     Obfuscate.getMethodName("ChatPullingDownVisAnimator", "setValue");
 
@@ -65,13 +60,6 @@ public class DisableNextChannel {
             if (lmClass != null && pullingDownOffsetField != null) {
                 hookedPrimary = installScrollHook(
                         lmClass, chatActClass, pullingDownOffsetField, chatListViewField,
-                        isTopicField, visAnimField, visAnimSetMethodName);
-            } else if (pullingDownOffsetField != null) {
-                // Unobfuscated clients do not run AutoMappingResolver for the synthetic
-                // ChatActivity$ChatLayoutManager key; resolve the anonymous layout manager
-                // subclass dynamically on the first ChatActivity#createView.
-                hookedPrimary = installLazyDirectLayoutManagerHook(
-                        chatActClass, pullingDownOffsetField, chatListViewField,
                         isTopicField, visAnimField, visAnimSetMethodName);
             }
 
@@ -188,45 +176,6 @@ public class DisableNextChannel {
         return true;
     }
 
-    private static boolean installLazyDirectLayoutManagerHook(
-            Class<?> chatActClass,
-            Field pullingDownOffsetField,
-            Field chatListViewField,
-            Field isTopicField,
-            Field visAnimField,
-            String visAnimSetMethodName) {
-        Field lmField = findField(chatActClass, "chatLayoutManager", null);
-        String createViewName = Obfuscate.getMethodName("ChatActivity", "createView");
-        Method createView = ReflectHelper.findMethodInHierarchy(chatActClass, createViewName, Context.class);
-        if (createView == null && !"createView".equals(createViewName)) {
-            createView = ReflectHelper.findMethodInHierarchy(chatActClass, "createView", Context.class);
-        }
-        if (createView == null || (lmField == null && chatListViewField == null)) return false;
-
-        HMethod.hookMethod(createView, new BaseMethodHook() {
-            @Override
-            protected void afterMethod(MethodHookParam param) {
-                if (scrollHookInstalled.get() || param.thisObject == null) return;
-                try {
-                    Object lm = lmField != null ? lmField.get(param.thisObject) : null;
-                    if (lm == null && chatListViewField != null) {
-                        Object lv = chatListViewField.get(param.thisObject);
-                        if (lv != null) {
-                            Method getLm = ReflectHelper.findMethodInHierarchy(lv.getClass(), "getLayoutManager", false);
-                            if (getLm != null) lm = getLm.invoke(lv);
-                        }
-                    }
-                    if (lm != null) {
-                        installScrollHook(
-                                lm.getClass(), chatActClass, pullingDownOffsetField,
-                                chatListViewField, isTopicField, visAnimField, visAnimSetMethodName);
-                    }
-                } catch (Throwable ignored) {}
-            }
-        });
-        return true;
-    }
-
     static boolean shouldBlockPullUp(boolean enabled, boolean isTopic) {
         if (isTopic) {
             return ChatUxConfig.isDisablePullToNextTopic();
@@ -305,12 +254,10 @@ public class DisableNextChannel {
         return null;
     }
 
-    private static Field findField(Class<?> cls, String fieldName, Class<?> expectedType) {
-        if (cls == null || fieldName == null || fieldName.isEmpty()) return null;
-        Field f = ReflectHelper.findFieldIfExists(cls, fieldName);
+    private static Field resolveInstanceField(Class<?> cls, String rawName, Class<?> expectedType) {
+        Field f = MappedReflect.resolveField(cls, "ChatActivity", rawName);
         if (f == null || Modifier.isStatic(f.getModifiers())) return null;
         if (expectedType != null && f.getType() != expectedType) return null;
-        f.setAccessible(true);
         return f;
     }
 }

@@ -3,10 +3,12 @@ package com.magiii.televipnext.features.ui.declutter;
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.config.ConfigManager;
+import com.magiii.televipnext.core.logging.Logger;
+import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.xposed.BaseMethodHook;
 import com.magiii.televipnext.xposed.HMethod;
-import com.magiii.televipnext.core.logging.Logger;
-import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
+
+import java.lang.reflect.Method;
 
 public class DisableNumberRounding {
 
@@ -17,26 +19,29 @@ public class DisableNumberRounding {
             if (!isEnable) {
                 Class<?> lcCls = ClassLoad.getClass(ClassNames.LOCALE_CONTROLLER);
                 if (lcCls != null) {
-                    String method = Obfuscate.getMethodName("LocaleController", "formatShortNumber");
-                    final boolean firstIsArray = com.magiii.televipnext.xposed.ReflectHelper
-                            .findMethodExactIfExists(lcCls, method, int.class, int[].class) == null;
-                    HMethod.hookMethod(lcCls, method,
-                            firstIsArray ? int[].class : int.class,
-                            firstIsArray ? int.class : int[].class,
-                            new BaseMethodHook() {
-                                @Override
-                                protected void beforeMethod(MethodHookParam param) {
-                                    if (ConfigManager.disableNumberRounding.isEnable()) {
-                                        int[] rounded = firstIsArray ? (int[]) param.args[0] : (int[]) param.args[1];
-                                        int number = firstIsArray ? (int) param.args[1] : (int) param.args[0];
-                                        if (rounded != null && rounded.length > 0) {
-                                            rounded[0] = number;
-                                        }
-                                        param.setResult(String.valueOf(number));
+                    Method target = MappedReflect.probeStaticMethod(
+                            lcCls, "LocaleController", "formatShortNumber", int.class, int[].class);
+                    final boolean firstIsArray = target == null;
+                    if (target == null) {
+                        target = MappedReflect.resolveStaticMethod(
+                                lcCls, "LocaleController", "formatShortNumber", int[].class, int.class);
+                    }
+                    if (target != null) {
+                        HMethod.hookMethod(target, new BaseMethodHook() {
+                            @Override
+                            protected void beforeMethod(MethodHookParam param) {
+                                if (ConfigManager.disableNumberRounding.isEnable()) {
+                                    int[] rounded = firstIsArray ? (int[]) param.args[0] : (int[]) param.args[1];
+                                    int number = firstIsArray ? (int) param.args[1] : (int) param.args[0];
+                                    if (rounded != null && rounded.length > 0) {
+                                        rounded[0] = number;
                                     }
+                                    param.setResult(String.valueOf(number));
                                 }
-                            });
-                    isEnable = true;
+                            }
+                        });
+                        isEnable = true;
+                    }
                 }
             }
         } catch (Throwable t) {

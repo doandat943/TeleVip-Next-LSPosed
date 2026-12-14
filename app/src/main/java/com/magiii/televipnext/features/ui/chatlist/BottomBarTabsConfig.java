@@ -70,6 +70,11 @@ public final class BottomBarTabsConfig {
             return slot2Mode != SLOT2_AUTO || slot3Mode != SLOT3_AUTO
                     || hideProfile || chatsBeforeNews || compactBottomBar || swipeSideMenu;
         }
+
+        public boolean affectsBottomBar() {
+            return slot2Mode != SLOT2_AUTO || slot3Mode != SLOT3_AUTO
+                    || hideProfile || chatsBeforeNews || compactBottomBar;
+        }
     }
 
     public static int sanitizeSlot2Mode(int mode) {
@@ -176,26 +181,7 @@ public final class BottomBarTabsConfig {
         return getSlot3Mode() == SLOT3_HIDE;
     }
 
-    public static boolean isSlot4Hidden() {
-        return isProfileHidden();
-    }
-
-    public static boolean isAnyTabHidden() {
-        return isSlot2Hidden() || isSlot3Hidden() || isSlot4Hidden();
-    }
-
-    public static boolean isHideEntireBar() {
-        return isSlot2Hidden() && isSlot3Hidden() && isSlot4Hidden();
-    }
-
-    public static boolean shouldEnsureSettingsInOverflow() {
-        int slot3 = getSlot3Mode();
-        return slot3 == SLOT3_HIDE || slot3 == SLOT3_CALLS;
-    }
-
     public static boolean isCustomized() {
-        return getSlot2Mode() != SLOT2_AUTO || getSlot3Mode() != SLOT3_AUTO
-                || isProfileHidden() || isChatsBeforeNews()
-                || isCompactBottomBar() || isSwipeSideMenu();
+        return load().isCustomized();
     }
 }

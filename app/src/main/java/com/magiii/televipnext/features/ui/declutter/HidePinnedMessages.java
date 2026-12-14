@@ -2,16 +2,16 @@ package com.magiii.televipnext.features.ui.declutter;
 
 import android.view.View;
 
+import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.config.ConfigManager;
+import com.magiii.televipnext.core.logging.Logger;
+import com.magiii.televipnext.core.reflect.MappedReflect;
+import com.magiii.televipnext.telegram.virtuals.ui.ChatActivity;
 import com.magiii.televipnext.xposed.BaseMethodHook;
 import com.magiii.televipnext.xposed.HMethod;
-import com.magiii.televipnext.core.classes.ClassLoad;
-import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
-import com.magiii.televipnext.core.logging.Logger;
-import com.magiii.televipnext.telegram.virtuals.ui.ChatActivity;
 
-import com.magiii.televipnext.xposed.ReflectHelper;
+import java.lang.reflect.Method;
 
 public class HidePinnedMessages {
     public static boolean isEnable = false;
@@ -34,22 +34,25 @@ public class HidePinnedMessages {
                         }
                     };
 
-                    String createName = Obfuscate.getMethodName("ChatActivity", "createPinnedMessageView");
-                    if (ReflectHelper.findMethodExactIfExists(chatActivityClass, createName) != null) {
-                        HMethod.hookMethod(chatActivityClass, createName, hideHook);
+                    Method createM = MappedReflect.resolveMethod(
+                            chatActivityClass, "ChatActivity", "createPinnedMessageView");
+                    if (createM != null) {
+                        HMethod.hookMethod(createM, hideHook);
                     }
 
-                    String updateName = Obfuscate.getMethodName("ChatActivity", "updatePinnedMessageView");
-                    if (ReflectHelper.findMethodExactIfExists(chatActivityClass, updateName, boolean.class, int.class) != null) {
-                        HMethod.hookMethod(chatActivityClass, updateName, boolean.class, int.class, hideHook);
-                    } else if (ReflectHelper.findMethodExactIfExists(chatActivityClass, updateName, int.class, boolean.class) != null) {
-                        HMethod.hookMethod(chatActivityClass, updateName, int.class, boolean.class, hideHook);
+                    Method updateM = MappedReflect.probeInstanceMethod(
+                            chatActivityClass, "ChatActivity", "updatePinnedMessageView", boolean.class, int.class);
+                    if (updateM == null) {
+                        updateM = MappedReflect.probeInstanceMethod(
+                                chatActivityClass, "ChatActivity", "updatePinnedMessageView", int.class, boolean.class);
+                    }
+                    if (updateM != null) {
+                        HMethod.hookMethod(updateM, hideHook);
                     }
                 }
             }
-        } catch (Throwable e){
+        } catch (Throwable e) {
             Logger.e(e);
         }
     }
-
 }

@@ -24,9 +24,7 @@ import com.magiii.televipnext.telegram.virtuals.tgnet.TLRPC;
 import com.magiii.televipnext.telegram.virtuals.ui.ProfileActivity;
 import com.magiii.televipnext.xposed.ReflectHelper;
 
-import java.lang.reflect.Field;
 import java.lang.reflect.Method;
-import java.lang.reflect.Modifier;
 import java.util.concurrent.ConcurrentHashMap;
 
 public class EditOnlineTextView {
@@ -69,11 +67,6 @@ public class EditOnlineTextView {
         LAST_KNOWN_OFFLINE_SEC.clear();
     }
 
-    private static volatile boolean mcMethodSearched;
-    private static Method cachedGetMessagesControllerMethod;
-    private static Field cachedUserStatusField;
-    private static Field cachedStatusExpiresField;
-
     public static void init() {
         try {
             if (!isEnable) {
@@ -81,27 +74,25 @@ public class EditOnlineTextView {
                 Class<?> profileClass = ClassLoad.getClass(ClassNames.PROFILE_ACTIVITY);
                 if (profileClass == null) return;
 
-                HMethod.hookMethod(profileClass,
-                        Obfuscate.getMethodName("ProfileActivity", "updateProfileData"),
-                        boolean.class,
-                        new BaseMethodHook() {
-                            @Override
-                            protected void afterMethod(MethodHookParam param) {
-                                applyToProfile(param.thisObject);
-                            }
-                        }
-                );
-
-                String updateOnline = Obfuscate.getMethodName("ProfileActivity", "updateOnlineTextView");
-                if (ReflectHelper.findMethodExactIfExists(profileClass, updateOnline) != null) {
-                    HMethod.hookMethod(profileClass, updateOnline, new BaseMethodHook() {
+                Method updData = MappedReflect.resolveMethod(
+                        profileClass, "ProfileActivity", "updateProfileData", boolean.class);
+                if (updData != null) {
+                    HMethod.hookMethod(updData, new BaseMethodHook() {
                         @Override
                         protected void afterMethod(MethodHookParam param) {
                             applyToProfile(param.thisObject);
                         }
                     });
-                } else if (ReflectHelper.findMethodExactIfExists(profileClass, updateOnline, boolean.class) != null) {
-                    HMethod.hookMethod(profileClass, updateOnline, boolean.class, new BaseMethodHook() {
+                }
+
+                Method updOnline = MappedReflect.probeInstanceMethod(
+                        profileClass, "ProfileActivity", "updateOnlineTextView");
+                if (updOnline == null) {
+                    updOnline = MappedReflect.probeInstanceMethod(
+                            profileClass, "ProfileActivity", "updateOnlineTextView", boolean.class);
+                }
+                if (updOnline != null) {
+                    HMethod.hookMethod(updOnline, new BaseMethodHook() {
                         @Override
                         protected void afterMethod(MethodHookParam param) {
                             applyToProfile(param.thisObject);
@@ -139,7 +130,7 @@ public class EditOnlineTextView {
             }
 
             CharSequence originalText = safeGetText(primaryStv);
-            String targetText = resolveOwnOfflineStatusText(profileObj, userConfig, uid);
+            String targetText = resolveOwnOfflineStatusText(profileActivity, userConfig, uid);
             if (targetText == null || targetText.isEmpty()) {
                 return;
             }
@@ -215,15 +206,11 @@ public class EditOnlineTextView {
             }
             View rawView = stv.getSimpleTextView();
             if (rawView != null) {
-                String mapped = Obfuscate.getMethodName("SimpleTextView", "setTextColor");
-                for (String n : new String[]{mapped, "setTextColor"}) {
-                    if (n == null || n.isEmpty()) continue;
-                    Method m = ReflectHelper.findMethodExactIfExists(rawView.getClass(), n, int.class);
-                    if (m != null) {
-                        m.setAccessible(true);
-                        m.invoke(rawView, targetColor);
-                        return true;
-                    }
+                Method m = MappedReflect.resolveMethod(
+                        rawView.getClass(), "SimpleTextView", "setTextColor", int.class);
+                if (m != null) {
+                    m.invoke(rawView, targetColor);
+                    return true;
                 }
             }
             if (paint != null) {
@@ -242,23 +229,13 @@ public class EditOnlineTextView {
         }
     }
 
-    private static String resolveOwnOfflineStatusText(Object profileObj, UserConfig userConfig, long uid) {
+    private static String resolveOwnOfflineStatusText(
+            ProfileActivity profileActivity, UserConfig userConfig, long uid) {
         long nowSec = System.currentTimeMillis() / 1000L;
-        MessagesController mc = resolveMessagesController(profileObj);
-        int currentAccount = profileObj != null
-                ? MappedReflect.getInt(profileObj, "BaseFragment", "currentAccount", -1)
-                : -1;
-        if (currentAccount < 0 && mc != null && mc.getMessagesControllerObject() != null) {
-            currentAccount = MappedReflect.getInt(
-                    mc.getMessagesControllerObject(), "BaseController", "currentAccount", -1);
-        }
-        if (currentAccount < 0 && userConfig != null && userConfig.get_UserConfig() != null) {
-            currentAccount = MappedReflect.getInt(
-                    userConfig.get_UserConfig(), "BaseController", "currentAccount", -1);
-        }
-        if (currentAccount < 0) {
-            currentAccount = UserConfig.getSelectedAccount();
-        }
+        int currentAccount = profileActivity != null
+                ? profileActivity.getCurrentAccount()
+                : UserConfig.getSelectedAccount();
+        MessagesController mc = MessagesController.getInstance(currentAccount);
 
         Object mcUser = null;
         if (mc != null) {
@@ -295,10 +272,10 @@ public class EditOnlineTextView {
 
     private static String tryFormatLastSeenForUser(int currentAccount, Object tlUser, long nowSec) {
         if (tlUser == null) return null;
-        Object status = readUserStatus(tlUser);
+        Object status = MappedReflect.getObject(tlUser, "TLRPC$User", "status");
         if (status == null) return null;
 
-        int expires = readStatusExpires(status);
+        int expires = MappedReflect.getInt(status, "TLRPC$UserStatus", "expires", 0);
         int action;
         boolean isOnlineClass = false;
         if (ClassLoad.isTlInstance(status, ClassNames.TL_USER_STATUS_OFFLINE, "TL_userStatusOffline")) {
@@ -352,83 +329,5 @@ public class EditOnlineTextView {
             return STATUS_USE_FORMAT_USER_STATUS;
         }
         return STATUS_USE_OFFLINE_FALLBACK;
-    }
-
-    private static Object readUserStatus(Object tlUser) {
-        try {
-            Field f = cachedUserStatusField;
-            if (f == null) {
-                String mapped = Obfuscate.getFieldName("TLRPC$User", "status");
-                f = ReflectHelper.findFieldIfExists(tlUser.getClass(), mapped);
-                if (f == null && !"status".equals(mapped)) {
-                    f = ReflectHelper.findFieldIfExists(tlUser.getClass(), "status");
-                }
-                if (f != null) {
-                    f.setAccessible(true);
-                    cachedUserStatusField = f;
-                }
-            }
-            return f != null ? f.get(tlUser) : null;
-        } catch (Throwable ignored) {
-            return null;
-        }
-    }
-
-    private static int readStatusExpires(Object status) {
-        try {
-            Field f = cachedStatusExpiresField;
-            if (f == null) {
-                String mapped = Obfuscate.getFieldName("TLRPC$UserStatus", "expires");
-                f = ReflectHelper.findFieldIfExists(status.getClass(), mapped);
-                if (f == null && !"expires".equals(mapped)) {
-                    f = ReflectHelper.findFieldIfExists(status.getClass(), "expires");
-                }
-                if (f != null) {
-                    f.setAccessible(true);
-                    cachedStatusExpiresField = f;
-                }
-            }
-            return f != null ? f.getInt(status) : 0;
-        } catch (Throwable ignored) {
-            return 0;
-        }
-    }
-
-    private static MessagesController resolveMessagesController(Object profileObj) {
-        try {
-            Method m = cachedGetMessagesControllerMethod;
-            if (m == null && !mcMethodSearched && profileObj != null) {
-                mcMethodSearched = true;
-                Class<?> mcClass = ClassLoad.getClass(ClassNames.MESSAGES_CONTROLLER);
-                if (mcClass != null) {
-                    m = findZeroArgMethodReturning(profileObj.getClass(), mcClass);
-                    if (m != null) {
-                        cachedGetMessagesControllerMethod = m;
-                    }
-                }
-            }
-            if (m != null && profileObj != null) {
-                Object mcObj = m.invoke(profileObj);
-                if (mcObj != null) {
-                    return new MessagesController(mcObj);
-                }
-            }
-        } catch (Throwable ignored) {
-        }
-        return null;
-    }
-
-    private static Method findZeroArgMethodReturning(Class<?> startCls, Class<?> retType) {
-        for (Class<?> cur = startCls; cur != null && cur != Object.class; cur = cur.getSuperclass()) {
-            for (Method m : cur.getDeclaredMethods()) {
-                if (!Modifier.isStatic(m.getModifiers())
-                        && m.getParameterTypes().length == 0
-                        && retType.isAssignableFrom(m.getReturnType())) {
-                    m.setAccessible(true);
-                    return m;
-                }
-            }
-        }
-        return null;
     }
 }

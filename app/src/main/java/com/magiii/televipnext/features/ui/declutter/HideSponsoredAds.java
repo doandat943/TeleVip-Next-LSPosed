@@ -149,29 +149,17 @@ public class HideSponsoredAds {
     }
 
     private static boolean isPromoDataRequest(Object req) {
-        if (ClassLoad.isTlInstance(req, ClassNames.TL_HELP_GET_PROMO_DATA, "TL_help_getPromoData")) {
-            return true;
-        }
-        return !ClientManager.isTgnetObfuscated()
-                && req.getClass().getName().contains("TL_help_getPromoData");
+        return ClassLoad.isTlInstance(req, ClassNames.TL_HELP_GET_PROMO_DATA, "TL_help_getPromoData");
     }
 
     private static boolean isRecommendationChatsRequest(Object req) {
-        if (ClassLoad.isTlInstance(req, ClassNames.TL_CHANNELS_GET_CHANNEL_RECOMMENDATIONS, "TL_channels_getChannelRecommendations")
-                || ClassLoad.isTlInstance(req, ClassNames.TL_BOTS_GET_BOT_RECOMMENDATIONS, "getBotRecommendations")) {
-            return true;
-        }
-        return !ClientManager.isTgnetObfuscated()
-                && (req.getClass().getName().contains("getChannelRecommendations")
-                || req.getClass().getName().contains("getBotRecommendations"));
+        return ClassLoad.isTlInstance(req, ClassNames.TL_CHANNELS_GET_CHANNEL_RECOMMENDATIONS, "TL_channels_getChannelRecommendations")
+                || ClassLoad.isTlInstance(req, ClassNames.TL_BOTS_GET_BOT_RECOMMENDATIONS, "getBotRecommendations")
+                || (!ClientManager.isTgnetObfuscated() && req.getClass().getName().contains("getChannelRecommendations"));
     }
 
     private static boolean isPopularAppBotsRequest(Object req) {
-        if (ClassLoad.isTlInstance(req, ClassNames.TL_BOTS_GET_POPULAR_APP_BOTS, "getPopularAppBots")) {
-            return true;
-        }
-        return !ClientManager.isTgnetObfuscated()
-                && req.getClass().getName().contains("getPopularAppBots");
+        return ClassLoad.isTlInstance(req, ClassNames.TL_BOTS_GET_POPULAR_APP_BOTS, "getPopularAppBots");
     }
 
     private static void deliverSyntheticEmpty(Object requestDelegate, String responseClassKey, boolean setExpires) {

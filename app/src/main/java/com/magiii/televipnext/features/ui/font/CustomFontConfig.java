@@ -103,16 +103,21 @@ public final class CustomFontConfig {
         if (useCtx == null) {
             useCtx = HostApplicationContext.peekApplicationContext();
         }
-        State parsed = new State();
-        if (useCtx != null) {
-            try {
-                SharedPreferences sp = useCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
-                String raw = sp.getString(KEY_STATE_JSON, null);
-                parsed = parse(raw);
-            } catch (Throwable ignored) {}
+        if (useCtx == null) {
+            return new State();
         }
+        State parsed = new State();
+        try {
+            SharedPreferences sp = useCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+            String raw = sp.getString(KEY_STATE_JSON, null);
+            parsed = parse(raw);
+        } catch (Throwable ignored) {}
         cached = parsed;
         return parsed;
+    }
+
+    static void resetForTests() {
+        cached = null;
     }
 
     public static boolean isEnabled() {
