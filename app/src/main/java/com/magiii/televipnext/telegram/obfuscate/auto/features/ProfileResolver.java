@@ -266,6 +266,9 @@ public final class ProfileResolver {
                         break;
                     }
                 }
+                if (updateOnlineMethod == null && MappingContext.hasMethodNamed(scanner, profileDesc, "updateOnlineText")) {
+                    ctx.addMethod("ProfileActivity", "updateOnlineTextView", "updateOnlineText");
+                }
                 String resolvedOnlineArr = arrNames.contains("onlineTextView") ? "onlineTextView" : onlineField;
                 if (resolvedOnlineArr != null) {
                     ctx.addField("ProfileActivity", "onlineTextView", resolvedOnlineArr);
@@ -305,6 +308,9 @@ public final class ProfileResolver {
                         }
                     }
                 }
+            }
+            if (needLayoutMethod == null && MappingContext.hasMethodNamed(scanner, profileDesc, "needLayout")) {
+                needLayoutMethod = "needLayout";
             }
             if (needLayoutMethod != null) {
                 ctx.addMethod("ProfileActivity", "needLayout", needLayoutMethod);

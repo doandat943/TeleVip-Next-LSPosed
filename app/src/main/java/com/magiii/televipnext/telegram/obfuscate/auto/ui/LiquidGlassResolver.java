@@ -148,7 +148,24 @@ public final class LiquidGlassResolver {
             if (getCurrentGlassSettings != null) {
                 ctx.addMethod("GlassEngine", "getCurrentGlassSettings", getCurrentGlassSettings);
             }
-            String genField = scanner.findSingleField(glassEngineDesc, true, "I");
+            String genField = null;
+            if (MappingContext.hasFieldNamed(scanner, glassEngineDesc, "glassSettingsGenerationId")) {
+                genField = "glassSettingsGenerationId";
+            } else {
+                genField = scanner.findSingleField(glassEngineDesc, true, "I");
+            }
+            if (genField == null) {
+                for (DexScanner.MethodInfo gm : scanner.getMethods(glassEngineDesc)) {
+                    for (DexScanner.FieldInfo wf : scanner.getWrittenStaticFieldsInMethod(
+                            glassEngineDesc, gm.name, gm.paramDescs, glassEngineDesc)) {
+                        if ("I".equals(wf.typeDesc)) {
+                            genField = wf.name;
+                            break;
+                        }
+                    }
+                    if (genField != null) break;
+                }
+            }
             if (genField != null) {
                 ctx.addField("GlassEngine", "glassSettingsGenerationId", genField);
             }
@@ -304,8 +321,8 @@ public final class LiquidGlassResolver {
 
                 String allowedField = null;
                 for (DexScanner.MethodInfo m : scanner.getMethods(bbdDesc)) {
-                    if (!m.isStatic && "Z".equals(m.returnDesc) && m.paramDescs.length == 0 && m.containsConstInt(33)) {
-                        java.util.Set<String> reads = new java.util.HashSet<>();
+                    if (m.containsConstInt(33)) {
+                        Set<String> reads = new HashSet<>();
                         for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(
                                 bbdDesc, m.name, m.paramDescs, bbdDesc)) {
                             if ("Z".equals(rf.typeDesc)) reads.add(rf.name);
@@ -317,8 +334,8 @@ public final class LiquidGlassResolver {
                     }
                 }
                 if (allowedField == null && resolveImplMeth != null) {
-                    java.util.List<String> boolOrder = new java.util.ArrayList<>();
-                    java.util.Map<String, Integer> boolCounts = new java.util.HashMap<>();
+                    List<String> boolOrder = new ArrayList<>();
+                    Map<String, Integer> boolCounts = new HashMap<>();
                     for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(
                             bbdDesc, resolveImplMeth.name, resolveImplMeth.paramDescs, bbdDesc)) {
                         if ("Z".equals(rf.typeDesc)) {
@@ -403,10 +420,36 @@ public final class LiquidGlassResolver {
         scanner.findClassByPredicate(null, (desc, fields, methods) -> {
             boolean hasRn = false;
             boolean hasRnArr = false;
+            boolean hasArrayList = false;
             for (DexScanner.FieldInfo f : fields) {
                 if (!f.isStatic) {
                     if (renderNodeDesc.equals(f.typeDesc)) hasRn = true;
                     else if (renderNodeArrDesc.equals(f.typeDesc)) hasRnArr = true;
+                    else if ("Ljava/util/ArrayList;".equals(f.typeDesc)) hasArrayList = true;
+                }
+            }
+            if (!hasRn && hasRnArr && hasArrayList) {
+                String drawMeth = null;
+                String drawInlineMeth = null;
+                for (DexScanner.MethodInfo m : methods) {
+                    if (m.isStatic || !"V".equals(m.returnDesc) || m.paramDescs.length != 2) continue;
+                    if (!"Landroid/graphics/Canvas;".equals(m.paramDescs[0]) || !"I".equals(m.paramDescs[1])) continue;
+                    boolean readsRnArr = false;
+                    boolean readsList = false;
+                    for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(desc, m.name, m.paramDescs, desc)) {
+                        if (renderNodeArrDesc.equals(rf.typeDesc)) readsRnArr = true;
+                        else if ("Ljava/util/ArrayList;".equals(rf.typeDesc)) readsList = true;
+                    }
+                    if (readsRnArr && !readsList) {
+                        if (drawMeth == null || "draw".equals(m.name)) drawMeth = m.name;
+                    } else if (readsList && !readsRnArr) {
+                        if (drawInlineMeth == null || "drawInline".equals(m.name)) drawInlineMeth = m.name;
+                    }
+                }
+                if (drawMeth != null && drawInlineMeth != null) {
+                    ctx.addClass(ClassNames.NOISE_SUPPRESSOR, desc);
+                    ctx.addMethod("DownscaleScrollableNoiseSuppressor", "draw", drawMeth);
+                    ctx.addMethod("DownscaleScrollableNoiseSuppressor", "drawInline", drawInlineMeth);
                 }
             }
             if (!hasRn) return false;
@@ -414,6 +457,7 @@ public final class LiquidGlassResolver {
             DexScanner.MethodInfo oneArgBlur = null;
             DexScanner.MethodInfo twoArgBlur = null;
             DexScanner.MethodInfo setDownsamplesMeth = null;
+            List<DexScanner.MethodInfo> match1Candidates = new ArrayList<>();
 
             for (DexScanner.MethodInfo m : methods) {
                 if (m.isStatic || !"V".equals(m.returnDesc)) continue;
@@ -423,6 +467,7 @@ public final class LiquidGlassResolver {
                 boolean match3 = m.paramDescs.length == 3 && "I".equals(m.paramDescs[0])
                         && "I".equals(m.paramDescs[1]) && "I".equals(m.paramDescs[2]);
                 if (!match1 && !match2 && !match3) continue;
+                if (match1) match1Candidates.add(m);
 
                 boolean callsCreateBlur = false;
                 for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
@@ -436,6 +481,22 @@ public final class LiquidGlassResolver {
                 if (match1 && oneArgBlur == null) oneArgBlur = m;
                 else if (match2 && twoArgBlur == null) twoArgBlur = m;
                 else if (match3 && setDownsamplesMeth == null) setDownsamplesMeth = m;
+            }
+
+            if (oneArgBlur == null && twoArgBlur != null) {
+                for (DexScanner.MethodInfo cand : match1Candidates) {
+                    for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
+                            desc, cand.name, cand.paramDescs, desc)) {
+                        if (twoArgBlur.name.equals(ref.name)
+                                && ref.paramDescs.length == 2
+                                && "F".equals(ref.paramDescs[0])
+                                && renderEffectDesc.equals(ref.paramDescs[1])) {
+                            oneArgBlur = cand;
+                            break;
+                        }
+                    }
+                    if (oneArgBlur != null) break;
+                }
             }
 
             if (hasRnArr && oneArgBlur != null && twoArgBlur != null) {
@@ -456,7 +517,7 @@ public final class LiquidGlassResolver {
                 List<String> writtenDownsamples = new ArrayList<>();
                 for (DexScanner.FieldInfo wf : scanner.getWrittenFieldsInMethod(
                         desc, setDownsamplesMeth.name, setDownsamplesMeth.paramDescs, desc)) {
-                    if (("I".equals(wf.typeDesc) || "B".equals(wf.typeDesc) || "S".equals(wf.typeDesc))
+                    if (("I".equals(wf.typeDesc) || "B".equals(wf.typeDesc))
                             && !writtenDownsamples.contains(wf.name)) {
                         writtenDownsamples.add(wf.name);
                         if (writtenDownsamples.size() == 2) break;
@@ -474,8 +535,14 @@ public final class LiquidGlassResolver {
     private static void resolveDialogsHeaderBlur(MappingContext ctx, DexScanner scanner) {
         String daDesc = ctx.resolvedDescOrRaw(ClassNames.DIALOGS_ACTIVITY);
         if (daDesc == null) return;
+        if (!scanDialogsHeaderBlur(ctx, scanner, daDesc, true)) {
+            scanDialogsHeaderBlur(ctx, scanner, daDesc, false);
+        }
+    }
 
-        scanner.findClassByPredicate(null, (desc, fields, methods) -> {
+    private static boolean scanDialogsHeaderBlur(
+            MappingContext ctx, DexScanner scanner, String daDesc, boolean require216Const) {
+        String matched = scanner.findClassByPredicate(null, (desc, fields, methods) -> {
             String daField = null;
             for (DexScanner.FieldInfo f : fields) {
                 if (!f.isStatic && daDesc.equals(f.typeDesc)) {
@@ -495,20 +562,19 @@ public final class LiquidGlassResolver {
                     continue;
                 }
                 if (m.paramDescs.length == 5 && !"Z".equals(m.paramDescs[4])) continue;
-                if (!m.containsConstInt(216)) continue;
-
-                ctx.addClass(ClassNames.DIALOGS_CONTENT_VIEW, desc);
-                ctx.addMethod("DialogsActivity$ContentView", "drawBlurRect", m.name);
-                ctx.addField("DialogsActivity$ContentView", "this$0", daField);
+                if (require216Const && !m.containsConstInt(216)) continue;
 
                 String srcType = null;
+                String srcDrawMethod = null;
+                String blurProviderOwner = null;
+                String blurProviderMethod = null;
                 for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(desc, m.name, m.paramDescs, null)) {
                     if ("Z".equals(ref.returnDesc) && ref.paramDescs.length == 2
                             && "I".equals(ref.paramDescs[0])
                             && ref.paramDescs[1] != null && ref.paramDescs[1].startsWith("L")
                             && !daDesc.equals(ref.ownerDesc)) {
-                        ctx.addClass(ClassNames.BLURRED_BACKGROUND_PROVIDER_IMPL, ref.ownerDesc);
-                        ctx.addMethod("BlurredBackgroundProviderImpl", "checkBlurEnabled", ref.name);
+                        blurProviderOwner = ref.ownerDesc;
+                        blurProviderMethod = ref.name;
                     }
                     if (srcType == null && "V".equals(ref.returnDesc) && ref.paramDescs.length == 5) {
                         boolean cf4 = "Landroid/graphics/Canvas;".equals(ref.paramDescs[0])
@@ -517,14 +583,28 @@ public final class LiquidGlassResolver {
                         boolean f4c = "F".equals(ref.paramDescs[0]) && "F".equals(ref.paramDescs[1])
                                 && "F".equals(ref.paramDescs[2]) && "F".equals(ref.paramDescs[3])
                                 && "Landroid/graphics/Canvas;".equals(ref.paramDescs[4]);
-                        if (cf4 || f4c) {
+                        if ((cf4 || f4c) && !ref.ownerDesc.startsWith("Landroid/") && !ref.ownerDesc.startsWith("Ljava/")) {
                             srcType = ref.ownerDesc;
-                            if (!ctx.classMap.containsKey(ClassNames.GLASS_SOURCE_RENDER_NODE)) {
-                                ctx.addClass(ClassNames.GLASS_SOURCE_RENDER_NODE, srcType);
-                            }
-                            ctx.addMethod("GlassSourceRenderNode", "draw", ref.name);
+                            srcDrawMethod = ref.name;
                         }
                     }
+                }
+                if (!require216Const && srcType == null) {
+                    continue;
+                }
+
+                ctx.addClass(ClassNames.DIALOGS_CONTENT_VIEW, desc);
+                ctx.addMethod("DialogsActivity$ContentView", "drawBlurRect", m.name);
+                ctx.addField("DialogsActivity$ContentView", "this$0", daField);
+                if (blurProviderOwner != null) {
+                    ctx.addClass(ClassNames.BLURRED_BACKGROUND_PROVIDER_IMPL, blurProviderOwner);
+                    ctx.addMethod("BlurredBackgroundProviderImpl", "checkBlurEnabled", blurProviderMethod);
+                }
+                if (srcType != null) {
+                    if (!ctx.classMap.containsKey(ClassNames.GLASS_SOURCE_RENDER_NODE)) {
+                        ctx.addClass(ClassNames.GLASS_SOURCE_RENDER_NODE, srcType);
+                    }
+                    ctx.addMethod("GlassSourceRenderNode", "draw", srcDrawMethod);
                 }
 
                 if (srcType != null) {
@@ -562,7 +642,6 @@ public final class LiquidGlassResolver {
                             }
                         }
                         if (otherCount == 1 && glassField != null) {
-                            ctx.addField("DialogsActivity", "iBlur3SourceGlassFrosted", frostedField);
                             ctx.addField("DialogsActivity", "iBlur3SourceGlass", glassField);
                         }
                     }
@@ -571,6 +650,7 @@ public final class LiquidGlassResolver {
             }
             return false;
         });
+        return matched != null;
     }
 
     private static void resolveMessageDrawable(MappingContext ctx, DexScanner scanner) {
@@ -652,9 +732,9 @@ public final class LiquidGlassResolver {
         }
 
         // MessageDrawable transient per-draw state fields (saved/reset/restored during native shell draw)
-        Set<String> ctorWrittenBools = new java.util.HashSet<>();
-        Set<String> ctorWrittenInts = new java.util.HashSet<>();
-        Set<String> setTopWrittenBools = new java.util.HashSet<>();
+        Set<String> ctorWrittenBools = new HashSet<>();
+        Set<String> ctorWrittenInts = new HashSet<>();
+        Set<String> setTopWrittenBools = new HashSet<>();
         for (DexScanner.MethodInfo mi : scanner.getMethods(mdDesc)) {
             if ("<init>".equals(mi.name)) {
                 Map<String, List<DexScanner.FieldInfo>> wf =

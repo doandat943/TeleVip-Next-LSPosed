@@ -36,6 +36,36 @@ public final class AndroidHelpers {
         return Math.round(value * d);
     }
 
+    /**
+     * Resolves a stable host {@link Context}, preferring {@code applicationContext} then
+     * {@link HostApplicationContext#getApplicationContext()} then {@link Utils#getCurrentActivity()}.
+     */
+    public static Context resolveContext(Context provided) {
+        if (provided != null) {
+            Context app = provided.getApplicationContext();
+            return app != null ? app : provided;
+        }
+        Context app = HostApplicationContext.getApplicationContext();
+        if (app != null) return app;
+        return Utils.getCurrentActivity();
+    }
+
+    /**
+     * Reads {@code android:dimen/status_bar_height} in pixels with a {@code 28dp} fallback.
+     */
+    public static int getStatusBarHeightPx(Context ctx) {
+        try {
+            if (ctx != null && ctx.getResources() != null) {
+                int resId = ctx.getResources().getIdentifier("status_bar_height", "dimen", "android");
+                if (resId > 0) {
+                    int h = ctx.getResources().getDimensionPixelSize(resId);
+                    if (h > 0) return h;
+                }
+            }
+        } catch (Throwable ignored) {}
+        return dp(ctx, 28f);
+    }
+
     public static Typeface mediumTypeface() {
         return TypefaceHolder.MEDIUM;
     }

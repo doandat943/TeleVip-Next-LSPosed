@@ -2,7 +2,9 @@ package com.magiii.televipnext.telegram.virtuals.ui;
 
 import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
+import com.magiii.televipnext.telegram.virtuals.messenger.MessagesController;
 import com.magiii.televipnext.telegram.virtuals.messenger.UserConfig;
+import com.magiii.televipnext.telegram.virtuals.tgnet.ConnectionsManager;
 import com.magiii.televipnext.xposed.ReflectHelper;
 
 public class ProfileActivity {
@@ -54,5 +56,13 @@ public class ProfileActivity {
     public int getCurrentAccount() {
         int acc = MappedReflect.getInt(profileActivity, "BaseFragment", "currentAccount", -1);
         return acc >= 0 ? acc : UserConfig.getSelectedAccount();
+    }
+
+    public MessagesController getMessagesController() {
+        return MessagesController.getInstance(getCurrentAccount());
+    }
+
+    public ConnectionsManager getConnectionsManager() {
+        return ConnectionsManager.getInstance(getCurrentAccount());
     }
 }

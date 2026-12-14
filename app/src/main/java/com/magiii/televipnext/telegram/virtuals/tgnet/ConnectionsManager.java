@@ -43,8 +43,16 @@ public class ConnectionsManager {
     }
 
     public int getCurrentTime() {
+        return callZeroArgInt("getCurrentTime");
+    }
+
+    public int getCurrentDatacenterId() {
+        return callZeroArgInt("getCurrentDatacenterId");
+    }
+
+    private int callZeroArgInt(String methodKey) {
         if (connectionsManager == null) return 0;
-        Method m = MappedReflect.resolveMethod(connectionsManager.getClass(), "ConnectionsManager", "getCurrentTime");
+        Method m = MappedReflect.resolveMethod(connectionsManager.getClass(), "ConnectionsManager", methodKey);
         if (m != null && !Modifier.isStatic(m.getModifiers())) {
             try {
                 m.setAccessible(true);

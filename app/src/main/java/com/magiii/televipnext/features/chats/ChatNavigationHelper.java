@@ -6,11 +6,11 @@ import android.widget.EditText;
 
 import com.magiii.televipnext.telegram.clients.ClientManager;
 import com.magiii.televipnext.core.reflect.MappedReflect;
-import com.magiii.televipnext.features.ui.chatlist.ChatListUxHooks;
 import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.i18n.Translator;
 import com.magiii.televipnext.design.uikit.UiDialog;
 import com.magiii.televipnext.core.utils.Utils;
+import com.magiii.televipnext.settings.NativeFeatureNavigator;
 import com.magiii.televipnext.telegram.virtuals.messenger.MessagesController;
 import com.magiii.televipnext.telegram.virtuals.ui.ChatActivity;
 
@@ -85,7 +85,7 @@ public class ChatNavigationHelper {
         if (linkedId != 0L) {
             Activity activity = Utils.getCurrentActivity();
             if (activity != null && !activity.isFinishing()) {
-                ChatListUxHooks.openDialogById(activity, -Math.abs(linkedId));
+                NativeFeatureNavigator.openChat(activity, -Math.abs(linkedId));
             }
         }
     }

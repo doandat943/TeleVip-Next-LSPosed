@@ -2,11 +2,13 @@ package com.magiii.televipnext.telegram.virtuals.actionbar;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.graphics.drawable.Drawable;
 import android.text.TextPaint;
 import android.view.View;
 
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
+import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.core.utils.HostApplicationContext;
 import com.magiii.televipnext.core.logging.Logger;
 import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
@@ -57,7 +59,7 @@ public class Theme {
             Class<?> themeCls = ClassLoad.getClass(ClassNames.THEME, Utils.classLoader, false);
             if (themeCls == null) return false;
 
-            Method getThemeMethod = findGetThemeMethod(themeCls);
+            Method getThemeMethod = MappedReflect.resolveStaticMethod(themeCls, "Theme", "getTheme", String.class);
             if (getThemeMethod == null) return false;
 
             Context ctx = HostApplicationContext.getApplicationContext();
@@ -86,28 +88,22 @@ public class Theme {
             if (targetTheme == null) return false;
 
             Class<?> themeInfoCls = targetTheme.getClass();
-            Method applyAnim = findStaticMethod(
-                    themeCls,
-                    Obfuscate.getMethodName("Theme", "applyThemeAnimated"),
-                    null,
-                    themeInfoCls, boolean.class, int.class, View.class);
+            Method applyAnim = MappedReflect.probeStaticMethod(
+                    themeCls, "Theme", "applyThemeAnimated", themeInfoCls, boolean.class, int.class, View.class);
             if (applyAnim != null) {
                 applyAnim.invoke(null, targetTheme, false, -1, anchorView);
                 return true;
             }
 
-            String applyDirectName = Obfuscate.getMethodName("Theme", "applyTheme");
-            Method applyDirect3 = findStaticMethod(
-                    themeCls, applyDirectName, "applyTheme",
-                    themeInfoCls, boolean.class, boolean.class);
+            Method applyDirect3 = MappedReflect.probeStaticMethod(
+                    themeCls, "Theme", "applyTheme", themeInfoCls, boolean.class, boolean.class);
             if (applyDirect3 != null) {
                 applyDirect3.invoke(null, targetTheme, false, false);
                 return true;
             }
 
-            Method applyDirect2 = findStaticMethod(
-                    themeCls, applyDirectName, "applyTheme",
-                    themeInfoCls, boolean.class);
+            Method applyDirect2 = MappedReflect.resolveStaticMethod(
+                    themeCls, "Theme", "applyTheme", themeInfoCls, boolean.class);
             if (applyDirect2 != null) {
                 applyDirect2.invoke(null, targetTheme, false);
                 return true;
@@ -128,30 +124,21 @@ public class Theme {
             Class<?> themeCls = ClassLoad.getClass(ClassNames.THEME, Utils.classLoader, false);
             if (themeCls == null) return false;
 
-            Method refreshM = findStaticMethod(
-                    themeCls,
-                    Obfuscate.getMethodName("Theme", "refreshThemeColors"),
-                    "refreshThemeColors",
-                    boolean.class, boolean.class);
+            Method refreshM = MappedReflect.probeStaticMethod(
+                    themeCls, "Theme", "refreshThemeColors", boolean.class, boolean.class);
             if (refreshM != null) {
                 refreshM.invoke(null, false, false);
                 return true;
             }
 
             // Fallback: re-apply current ThemeInfo via applyTheme(currentTheme, isDark, false)
-            Method getCurM = findStaticMethod(
-                    themeCls,
-                    Obfuscate.getMethodName("Theme", "getCurrentTheme"),
-                    "getCurrentTheme");
+            Method getCurM = MappedReflect.resolveStaticMethod(themeCls, "Theme", "getCurrentTheme");
             if (getCurM != null) {
                 Object curTheme = getCurM.invoke(null);
                 if (curTheme != null) {
                     boolean dark = !isLight();
-                    Method apply3 = findStaticMethod(
-                            themeCls,
-                            Obfuscate.getMethodName("Theme", "applyTheme"),
-                            "applyTheme",
-                            curTheme.getClass(), boolean.class, boolean.class);
+                    Method apply3 = MappedReflect.resolveStaticMethod(
+                            themeCls, "Theme", "applyTheme", curTheme.getClass(), boolean.class, boolean.class);
                     if (apply3 != null) {
                         apply3.invoke(null, curTheme, dark, false);
                         return true;
@@ -165,18 +152,13 @@ public class Theme {
     }
 
     /**
-     * Reads Telegram's active color for {@code keyId} via {@code Theme.getColor(int)} or
-     * {@code Theme.getColor(int, boolean[], boolean)}.
+     * Reads Telegram's active color for {@code keyId} via {@code Theme.getColor(int)}.
      */
     public static int getColor(int keyId, int fallback) {
         try {
             Class<?> themeCls = ClassLoad.getClass(ClassNames.THEME, Utils.classLoader, false);
             if (themeCls == null) return fallback;
-            Method m = findStaticMethod(
-                    themeCls,
-                    Obfuscate.getMethodName("Theme", "getColor"),
-                    "getColor",
-                    int.class);
+            Method m = MappedReflect.resolveStaticMethod(themeCls, "Theme", "getColor", int.class);
             if (m != null && m.getReturnType() == int.class) {
                 Object res = m.invoke(null, keyId);
                 if (res instanceof Integer) {
@@ -277,11 +259,7 @@ public class Theme {
         try {
             Class<?> themeCls = ClassLoad.getClass(ClassNames.THEME, Utils.classLoader, false);
             if (themeCls == null) return fallback;
-            Method m = findStaticMethod(
-                    themeCls,
-                    Obfuscate.getMethodName("Theme", "getDefaultColor"),
-                    "getDefaultColor",
-                    int.class);
+            Method m = MappedReflect.resolveStaticMethod(themeCls, "Theme", "getDefaultColor", int.class);
             if (m != null) {
                 Object res = m.invoke(null, keyId);
                 if (res instanceof Integer) {
@@ -299,11 +277,7 @@ public class Theme {
         try {
             Class<?> themeCls = ClassLoad.getClass(ClassNames.THEME, Utils.classLoader, false);
             if (themeCls == null) return false;
-            Method m = findStaticMethod(
-                    themeCls,
-                    Obfuscate.getMethodName("Theme", "reloadWallpaper"),
-                    "reloadWallpaper",
-                    boolean.class);
+            Method m = MappedReflect.resolveStaticMethod(themeCls, "Theme", "reloadWallpaper", boolean.class);
             if (m != null) {
                 m.invoke(null, false);
                 return true;
@@ -314,31 +288,33 @@ public class Theme {
         return false;
     }
 
-    private static Method findGetThemeMethod(Class<?> themeCls) {
-        Method m = ReflectHelper.findMethodExactIfExists(
-                themeCls, Obfuscate.getMethodName("Theme", "getTheme"), String.class);
-        if (m == null) {
-            m = ReflectHelper.findMethodExactIfExists(themeCls, "getTheme", String.class);
-        }
-        if (m != null && Modifier.isStatic(m.getModifiers())) {
-            m.setAccessible(true);
-            return m;
-        }
-        return null;
+    /**
+     * Returns Telegram's currently cached chat wallpaper drawable without blocking on disk load.
+     */
+    public static Drawable getCachedWallpaperNonBlocking() {
+        Class<?> themeCls = ClassLoad.getClass(ClassNames.THEME, Utils.classLoader, false);
+        return invokeStaticNoArgDrawable(
+                MappedReflect.resolveStaticMethod(themeCls, "Theme", "getCachedWallpaperNonBlocking"));
     }
 
-    private static Method findStaticMethod(
-            Class<?> cls, String mappedName, String fallbackName, Class<?>... paramTypes) {
-        Method m = null;
-        if (mappedName != null) {
-            m = ReflectHelper.findMethodExactIfExists(cls, mappedName, (Object[]) paramTypes);
-        }
-        if (m == null && fallbackName != null && !fallbackName.equals(mappedName)) {
-            m = ReflectHelper.findMethodExactIfExists(cls, fallbackName, (Object[]) paramTypes);
-        }
-        if (m != null && Modifier.isStatic(m.getModifiers())) {
-            m.setAccessible(true);
-            return m;
+    /**
+     * Returns Telegram's chat wallpaper drawable, blocking until disk load completes if needed.
+     */
+    public static Drawable getCachedWallpaper() {
+        Class<?> themeCls = ClassLoad.getClass(ClassNames.THEME, Utils.classLoader, false);
+        return invokeStaticNoArgDrawable(
+                MappedReflect.resolveStaticMethod(themeCls, "Theme", "getCachedWallpaper"));
+    }
+
+    private static Drawable invokeStaticNoArgDrawable(Method m) {
+        if (m == null) return null;
+        try {
+            Object res = m.invoke(null);
+            if (res instanceof Drawable) {
+                return (Drawable) res;
+            }
+        } catch (Throwable t) {
+            Logger.e(t);
         }
         return null;
     }
@@ -355,13 +331,8 @@ public class Theme {
     private static boolean isThemeInfoDark(Object themeInfo) {
         if (themeInfo == null) return false;
         try {
-            Class<?> cls = themeInfo.getClass();
-            Method m = ReflectHelper.findMethodExactIfExists(cls, Obfuscate.getMethodName("ThemeInfo", "isDark"));
-            if (m == null) {
-                m = ReflectHelper.findMethodExactIfExists(cls, "isDark");
-            }
+            Method m = MappedReflect.resolveInstanceMethod(themeInfo.getClass(), "ThemeInfo", "isDark");
             if (m != null) {
-                m.setAccessible(true);
                 return (boolean) m.invoke(themeInfo);
             }
         } catch (Throwable ignored) {}

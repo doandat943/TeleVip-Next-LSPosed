@@ -6,6 +6,7 @@ import com.magiii.televipnext.xposed.ReflectHelper;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashSet;
@@ -285,20 +286,91 @@ public final class MappedReflect {
      */
     public static Method resolveMethod(
             Class<?> clazz, String classKey, String rawMethodName, Object... parameterTypes) {
+        return resolveExactMethod(clazz, classKey, rawMethodName, null, true, parameterTypes);
+    }
+
+    /**
+     * Resolves a mapped static method declared on {@code clazz} with raw-name fallback.
+     */
+    public static Method resolveStaticMethod(
+            Class<?> clazz, String classKey, String rawMethodName, Object... parameterTypes) {
+        return resolveExactMethod(clazz, classKey, rawMethodName, Boolean.TRUE, true, parameterTypes);
+    }
+
+    /**
+     * Resolves a mapped instance method declared on {@code clazz} with raw-name fallback.
+     */
+    public static Method resolveInstanceMethod(
+            Class<?> clazz, String classKey, String rawMethodName, Object... parameterTypes) {
+        return resolveExactMethod(clazz, classKey, rawMethodName, Boolean.FALSE, true, parameterTypes);
+    }
+
+    /**
+     * Probes an optional or alternate-signature static method without recording a runtime miss.
+     */
+    public static Method probeStaticMethod(
+            Class<?> clazz, String classKey, String rawMethodName, Object... parameterTypes) {
+        return resolveExactMethod(clazz, classKey, rawMethodName, Boolean.TRUE, false, parameterTypes);
+    }
+
+    /**
+     * Probes an optional or alternate-signature instance method without recording a runtime miss.
+     */
+    public static Method probeInstanceMethod(
+            Class<?> clazz, String classKey, String rawMethodName, Object... parameterTypes) {
+        return resolveExactMethod(clazz, classKey, rawMethodName, Boolean.FALSE, false, parameterTypes);
+    }
+
+    /**
+     * Resolves a non-static mapped method across {@code clazz} and its superclasses.
+     */
+    public static Method resolveMethodInHierarchy(
+            Class<?> clazz, String classKey, String rawMethodName, Class<?>... parameterTypes) {
         if (clazz == null || rawMethodName == null || rawMethodName.isEmpty()) return null;
         String mapped = classKey != null ? Obfuscate.getMethodName(classKey, rawMethodName) : rawMethodName;
-        if (mapped != null && !mapped.isEmpty()) {
-            Method m = ReflectHelper.findMethodExactIfExists(clazz, mapped, parameterTypes);
-            if (m != null) return m;
+        Method m = findNonStaticInHierarchy(clazz, mapped, parameterTypes);
+        if (m == null && !rawMethodName.equals(mapped)) {
+            m = findNonStaticInHierarchy(clazz, rawMethodName, parameterTypes);
         }
-        if (!rawMethodName.equals(mapped)) {
-            Method fallback = ReflectHelper.findMethodExactIfExists(clazz, rawMethodName, parameterTypes);
-            if (fallback != null) return fallback;
-        }
-        if (classKey != null) {
+        if (m == null && classKey != null) {
             recordRuntimeMiss("M:", classKey, rawMethodName);
         }
-        return null;
+        return m;
+    }
+
+    private static Method findNonStaticInHierarchy(Class<?> clazz, String name, Class<?>... parameterTypes) {
+        if (name == null || name.isEmpty()) return null;
+        Method m = ReflectHelper.findMethodInHierarchy(clazz, name, false, parameterTypes);
+        return (m != null && !Modifier.isStatic(m.getModifiers())) ? m : null;
+    }
+
+    private static Method resolveExactMethod(
+            Class<?> clazz,
+            String classKey,
+            String rawMethodName,
+            Boolean requireStatic,
+            boolean recordMiss,
+            Object... parameterTypes) {
+        if (clazz == null || rawMethodName == null || rawMethodName.isEmpty()) return null;
+        String mapped = classKey != null ? Obfuscate.getMethodName(classKey, rawMethodName) : rawMethodName;
+        Method m = findExactWithModifier(clazz, mapped, requireStatic, parameterTypes);
+        if (m == null && !rawMethodName.equals(mapped)) {
+            m = findExactWithModifier(clazz, rawMethodName, requireStatic, parameterTypes);
+        }
+        if (m == null && recordMiss && classKey != null) {
+            recordRuntimeMiss("M:", classKey, rawMethodName);
+        }
+        return m;
+    }
+
+    private static Method findExactWithModifier(
+            Class<?> clazz, String name, Boolean requireStatic, Object... parameterTypes) {
+        if (name == null || name.isEmpty()) return null;
+        Method m = ReflectHelper.findMethodExactIfExists(clazz, name, parameterTypes);
+        if (m != null && requireStatic != null && Modifier.isStatic(m.getModifiers()) != requireStatic) {
+            return null;
+        }
+        return m;
     }
 
     /**

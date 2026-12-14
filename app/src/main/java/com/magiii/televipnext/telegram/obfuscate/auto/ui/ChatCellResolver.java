@@ -69,6 +69,34 @@ public final class ChatCellResolver {
         if (dialogCellDesc == null) return;
         ctx.addClass(ClassNames.DIALOG_CELL, dialogCellDesc);
 
+        String avatarDrawableDesc = MappingContext.hasClass(scanner, "Lorg/telegram/ui/Components/AvatarDrawable;")
+                ? "Lorg/telegram/ui/Components/AvatarDrawable;"
+                : null;
+        if (avatarDrawableDesc == null) {
+            String userDesc = ctx.resolvedDescOrRaw(ClassNames.TLRPC_USER);
+            if (userDesc != null) {
+                for (DexScanner.FieldInfo f : scanner.getFields(dialogCellDesc)) {
+                    if (!f.isStatic && f.typeDesc != null && f.typeDesc.startsWith("L")
+                            && scanner.isSubclassOf(f.typeDesc, "Landroid/graphics/drawable/Drawable;")) {
+                        boolean takesUser = false;
+                        for (DexScanner.MethodInfo m : scanner.getMethods(f.typeDesc)) {
+                            if (!m.isStatic && m.paramDescs.length >= 2 && userDesc.equals(m.paramDescs[1])) {
+                                takesUser = true;
+                                break;
+                            }
+                        }
+                        if (takesUser) {
+                            avatarDrawableDesc = f.typeDesc;
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+        if (avatarDrawableDesc != null) {
+            ctx.addClass(ClassNames.AVATAR_DRAWABLE, avatarDrawableDesc);
+        }
+
         if (msgObjDesc != null) {
             String msgField = MappingContext.hasFieldNamed(scanner, dialogCellDesc, "message")
                     ? "message"
@@ -92,6 +120,36 @@ public final class ChatCellResolver {
             if (best != null) {
                 ctx.addMethod("DialogCell", "buildLayout", best.name);
             }
+        }
+
+        String fadePaintField = MappingContext.hasFieldNamed(scanner, dialogCellDesc, "fadePaint")
+                ? "fadePaint" : null;
+        if (fadePaintField == null) {
+            for (DexScanner.MethodInfo m : scanner.getMethods(dialogCellDesc)) {
+                if (!m.isStatic && "onDraw".equals(m.name) && m.paramDescs.length == 1
+                        && "Landroid/graphics/Canvas;".equals(m.paramDescs[0])) {
+                    for (DexScanner.FieldInfo wf : scanner.getWrittenFieldsInMethod(
+                            dialogCellDesc, m.name, m.paramDescs, dialogCellDesc)) {
+                        if ("Landroid/graphics/Paint;".equals(wf.typeDesc)) {
+                            fadePaintField = wf.name;
+                            break;
+                        }
+                    }
+                    if (fadePaintField == null) {
+                        for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(
+                                dialogCellDesc, m.name, m.paramDescs, dialogCellDesc)) {
+                            if ("Landroid/graphics/Paint;".equals(rf.typeDesc)) {
+                                fadePaintField = rf.name;
+                                break;
+                            }
+                        }
+                    }
+                    break;
+                }
+            }
+        }
+        if (fadePaintField != null) {
+            ctx.addField("DialogCell", "fadePaint", fadePaintField);
         }
     }
 
@@ -238,6 +296,65 @@ public final class ChatCellResolver {
             }
             if (overrideAlphaField != null) {
                 ctx.addField("ImageReceiver", "overrideAlpha", overrideAlphaField);
+            }
+
+            String parentViewField = MappingContext.hasFieldNamed(scanner, imageReceiverDesc, "parentView")
+                    ? "parentView"
+                    : scanner.findSingleField(imageReceiverDesc, false, "Landroid/view/View;");
+            if (parentViewField != null) {
+                ctx.addField("ImageReceiver", "parentView", parentViewField);
+            }
+
+            String tlObjDesc = ctx.resolvedDescOrRaw(ClassNames.TL_OBJECT);
+            for (DexScanner.MethodInfo m : scanner.getMethods(imageReceiverDesc)) {
+                if (!m.isStatic && "V".equals(m.returnDesc) && m.paramDescs.length == 6
+                        && (tlObjDesc == null || tlObjDesc.equals(m.paramDescs[0]))
+                        && "Landroid/graphics/drawable/Drawable;".equals(m.paramDescs[1])
+                        && "Ljava/lang/Object;".equals(m.paramDescs[2])
+                        && "Z".equals(m.paramDescs[3])
+                        && "I".equals(m.paramDescs[4])
+                        && "Z".equals(m.paramDescs[5])) {
+                    ctx.addMethod("ImageReceiver", "setForUserOrChat", m.name);
+                    break;
+                }
+            }
+
+            String imgLocDesc = ctx.resolvedDescOrRaw(ClassNames.IMAGE_LOCATION);
+            DexScanner.MethodInfo masterSetImageM = null;
+            for (DexScanner.MethodInfo m : scanner.getMethods(imageReceiverDesc)) {
+                if (!m.isStatic && "V".equals(m.returnDesc) && m.paramDescs.length >= 11
+                        && imgLocDesc.equals(m.paramDescs[0])
+                        && "Ljava/lang/String;".equals(m.paramDescs[1])
+                        && imgLocDesc.equals(m.paramDescs[2])
+                        && "Ljava/lang/String;".equals(m.paramDescs[3])
+                        && imgLocDesc.equals(m.paramDescs[4])
+                        && "Ljava/lang/String;".equals(m.paramDescs[5])
+                        && "Landroid/graphics/drawable/Drawable;".equals(m.paramDescs[6])
+                        && "J".equals(m.paramDescs[7])
+                        && "Ljava/lang/String;".equals(m.paramDescs[8])
+                        && "Ljava/lang/Object;".equals(m.paramDescs[9])
+                        && "I".equals(m.paramDescs[10])) {
+                    if (masterSetImageM == null || m.paramDescs.length > masterSetImageM.paramDescs.length) {
+                        masterSetImageM = m;
+                    }
+                }
+            }
+            if (masterSetImageM != null) {
+                ctx.addMethod("ImageReceiver", "setImage", masterSetImageM.name);
+            }
+
+            DexScanner.MethodInfo coreDrawM = null;
+            for (DexScanner.MethodInfo m : scanner.getMethods(imageReceiverDesc)) {
+                if (!m.isStatic && "Z".equals(m.returnDesc) && m.paramDescs.length >= 2
+                        && "Landroid/graphics/Canvas;".equals(m.paramDescs[0])
+                        && m.paramDescs[1].startsWith("L")) {
+                    if (coreDrawM == null || m.paramDescs.length > coreDrawM.paramDescs.length) {
+                        coreDrawM = m;
+                    }
+                }
+            }
+            if (coreDrawM != null) {
+                ctx.addMethod("ImageReceiver", "draw", coreDrawM.name);
             }
 
             // ChatMessageCell#getAvatarImage() -> ImageReceiver (guards hasAvatar, insns >= 5)

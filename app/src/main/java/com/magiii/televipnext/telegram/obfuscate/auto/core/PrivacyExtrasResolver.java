@@ -567,10 +567,12 @@ public final class PrivacyExtrasResolver {
 
         // 7. ThemeColors (AMOLED key mapper), EmulatorDetector, ReactionsEffectOverlay,
         // ChatAttachAlertPhotoLayout, PasscodeView, TranslateController, ChatMessageCell#drawTime, EnterView#updateSendAsButton
+        final String[] themeMapperMethod = new String[1];
         String themeMapper = scanner.findClassByPredicate(null, null, (d, fs, ms) -> {
             for (DexScanner.MethodInfo m : ms) {
                 if (m.usesString("windowBackgroundWhite") && m.usesString("actionBarDefault")
                         && "Landroid/util/SparseArray;".equals(m.returnDesc) && m.isStatic && m.paramDescs.length == 0) {
+                    themeMapperMethod[0] = m.name;
                     return true;
                 }
             }
@@ -578,6 +580,9 @@ public final class PrivacyExtrasResolver {
         });
         if (themeMapper != null) {
             ctx.addClass(ClassNames.THEME_KEY_MAPPER, themeMapper);
+            if (themeMapperMethod[0] != null) {
+                ctx.addMethod("ThemeColors", "getColorKeyNames", themeMapperMethod[0]);
+            }
         }
 
         // EmulatorDetector (org.telegram.messenger.EmuDetector) — verified 19/19 APKs

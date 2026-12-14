@@ -9,6 +9,7 @@ public class ClassNames {
     public static final String CONTACTS_CONTROLLER = "org.telegram.messenger.ContactsController";
     public static final String MESSAGES_STORAGE = "org.telegram.messenger.MessagesStorage";
     public static final String THEME = "org.telegram.ui.ActionBar.Theme";
+    public static final String ACTION_BAR = "org.telegram.ui.ActionBar.ActionBar";
     public static final String APPLICATION_LOADER = "org.telegram.messenger.ApplicationLoader";
     public static final String DRAWER_LAYOUT_ADAPTER = "org.telegram.ui.Adapters.DrawerLayoutAdapter";
     public static final String LOCALE_CONTROLLER = "org.telegram.messenger.LocaleController";
@@ -149,6 +150,7 @@ public class ClassNames {
     public static final String BLURRED_BACKGROUND_DRAWABLE = "org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable";
     public static final String BLURRED_BACKGROUND_DRAWABLE_IMPL = "org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable$ImplRenderNode";
     public static final String BLURRED_BACKGROUND_PROVIDER_IMPL = "org.telegram.ui.Components.blur3.drawable.color.impl.BlurredBackgroundProviderImpl";
+    public static final String NOISE_SUPPRESSOR = "org.telegram.ui.Components.blur3.DownscaleScrollableNoiseSuppressor";
     public static final String DOWNSCALED_RENDER_NODE = "org.telegram.ui.Components.blur3.DownscaleScrollableNoiseSuppressor$DownscaledRenderNode";
     public static final String GLASS_SOURCE_RENDER_NODE = "org.telegram.utils.glass.source.GlassSourceRenderNode";
     public static final String GLASS_CAPTURE_POSITION = "org.telegram.utils.glass.GlassCaptureSourceCanvas$Position";
@@ -157,6 +159,7 @@ public class ClassNames {
     public static final String BASE_FRAGMENT = "org.telegram.ui.ActionBar.BaseFragment";
     public static final String FILTERS_SETUP_ACTIVITY = "org.telegram.ui.FiltersSetupActivity";
     public static final String FILTER_TABS_VIEW = "org.telegram.ui.Components.FilterTabsView";
+    public static final String FILTER_TABS_DELEGATE_IMPL = "org.telegram.ui.DialogsActivity$FilterTabsDelegateImpl";
     public static final String DIALOG_FILTER = "org.telegram.messenger.MessagesController$DialogFilter";
     public static final String TL_MESSAGES_UPDATE_DIALOG_FILTERS_ORDER = "org.telegram.tgnet.TLRPC$TL_messages_updateDialogFiltersOrder";
     public static final String TL_MESSAGES_GET_DIALOG_FILTERS = "org.telegram.tgnet.TLRPC$TL_messages_getDialogFilters";
@@ -327,4 +330,5 @@ public class ClassNames {
     public static final String TL_MESSAGES_SEND_ENCRYPTED_SERVICE = "org.telegram.tgnet.TLRPC$TL_messages_sendEncryptedService";
     public static final String NEKOGRAM_UPDATE_HELPER = "tw.nekomimi.nekogram.helpers.remote.UpdateHelper";
     public static final String TL_UPDATE_DIALOG_FILTER_ORDER = "org.telegram.tgnet.tl.TL_update$TL_updateDialogFilterOrder";
+    public static final String AVATAR_DRAWABLE = "org.telegram.ui.Components.AvatarDrawable";
 }
