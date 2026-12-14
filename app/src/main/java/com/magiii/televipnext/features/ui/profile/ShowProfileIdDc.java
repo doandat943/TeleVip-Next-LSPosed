@@ -18,6 +18,7 @@ import android.text.SpannableStringBuilder;
 import android.text.Spanned;
 import android.text.style.StyleSpan;
 import android.util.DisplayMetrics;
+import android.util.SparseIntArray;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
@@ -79,6 +80,10 @@ public class ShowProfileIdDc {
 
     private static final int TAG_ID_DC_BOUND = 0x54564950;
     private static final int TAG_ORIGINAL_BG = 0x54564951;
+    // Collision-free positive DiffUtil IDs above native ProfileActivity row IDs (1..~120).
+    static final int DIFF_ID_ID_DC = 0x54560001;
+    static final int DIFF_ID_COUNTRY = 0x54560002;
+    static final int DIFF_ID_REG_DATE = 0x54560003;
     private static final String[] NATIVE_ID_ROW_CANDIDATES = {
             "idRow", "tuIdRow"
     };
@@ -128,6 +133,7 @@ public class ShowProfileIdDc {
     private static Field nativeDcRowField;
     private static Field[] rowFields;
     private static Field[] outerThisFields;
+    private static Field[] diffOuterThisFields;
     private static volatile Field cachedViewHolderItemViewField;
 
     private static Method getItemViewTypeMethod;
@@ -309,9 +315,70 @@ public class ShowProfileIdDc {
             if (suppressAutomaticNative) {
                 hookTelegraphNativeDcView();
             }
+            hookProfileDiffCallback();
         } catch (Throwable t) {
             Logger.e(t);
         }
+    }
+
+    /**
+     * Registers stable DiffUtil IDs for injected rows so ProfileActivity's async
+     * updateListAnimated() bursts do not remove and re-insert the ID card row.
+     */
+    private static void hookProfileDiffCallback() {
+        try {
+            Class<?> diffCls = ClassLoad.getClass(ClassNames.PROFILE_DIFF_CALLBACK);
+            if (diffCls == null) return;
+
+            String fillName = Obfuscate.getMethodName("ProfileActivity$DiffCallback", "fillPositions");
+            Method fillMethod = fillName != null
+                    ? ReflectHelper.findMethodExactIfExists(diffCls, fillName, SparseIntArray.class)
+                    : null;
+            if (fillMethod == null) return;
+
+            String diffOuterStr = Obfuscate.getFieldName("ProfileActivity$DiffCallback", "this$0");
+            Field[] resolvedOuter = resolveFieldsByCsv(diffCls, diffOuterStr);
+            if (resolvedOuter.length == 0 && profileClass != null) {
+                for (Field f : diffCls.getDeclaredFields()) {
+                    if (!Modifier.isStatic(f.getModifiers()) && f.getType() == profileClass) {
+                        f.setAccessible(true);
+                        resolvedOuter = new Field[]{f};
+                        break;
+                    }
+                }
+            }
+            if (resolvedOuter.length == 0) return;
+            diffOuterThisFields = resolvedOuter;
+
+            HMethod.hookMethod(fillMethod, new BaseMethodHook() {
+                @Override
+                protected void afterMethod(MethodHookParam param) {
+                    if (!isAnyFeatureEnabled() || param.args == null || param.args.length == 0) return;
+                    if (!(param.args[0] instanceof SparseIntArray)) return;
+                    Object profileObj = resolveProfileObj(param.thisObject, diffOuterThisFields);
+                    if (profileObj == null) return;
+                    registerInjectedDiffPositions((SparseIntArray) param.args[0], getInjectedRows(profileObj));
+                }
+            });
+        } catch (Throwable t) {
+            Logger.e(t);
+        }
+    }
+
+    interface DiffPositionSink {
+        void put(int position, int id);
+    }
+
+    static void registerInjectedDiffPositions(SparseIntArray posToId, InjectedRows rows) {
+        if (posToId == null || rows == null) return;
+        registerInjectedDiffPositions(posToId::put, rows);
+    }
+
+    static void registerInjectedDiffPositions(DiffPositionSink sink, InjectedRows rows) {
+        if (sink == null || rows == null) return;
+        if (rows.idDcRow >= 0) sink.put(rows.idDcRow, DIFF_ID_ID_DC);
+        if (rows.countryRow >= 0) sink.put(rows.countryRow, DIFF_ID_COUNTRY);
+        if (rows.regDateRow >= 0) sink.put(rows.regDateRow, DIFF_ID_REG_DATE);
     }
 
     private static Field resolveNativeRowField(Class<?> profileCls, String mappedKey, String[] candidates) {
@@ -1110,11 +1177,15 @@ public class ShowProfileIdDc {
         return 0xFF7F8C9A;
     }
 
-    private static Object resolveProfileObj(Object adapter) {
-        if (adapter == null || outerThisFields == null || profileClass == null) return null;
-        for (Field f : outerThisFields) {
+    private static Object resolveProfileObj(Object holder) {
+        return resolveProfileObj(holder, outerThisFields);
+    }
+
+    private static Object resolveProfileObj(Object holder, Field[] candidateFields) {
+        if (holder == null || candidateFields == null || profileClass == null) return null;
+        for (Field f : candidateFields) {
             try {
-                Object v = f.get(adapter);
+                Object v = f.get(holder);
                 if (profileClass.isInstance(v)) {
                     return v;
                 }

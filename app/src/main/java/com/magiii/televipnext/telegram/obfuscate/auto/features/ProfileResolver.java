@@ -429,6 +429,8 @@ public final class ProfileResolver {
             ctx.addField("ProfileActivity", "listAdapter", laFieldOnProfile);
         }
 
+        resolveProfileDiffCallback(ctx, scanner, profileDesc);
+
         // Resolve outer ProfileActivity reference field(s) on ListAdapter
         String outerField = scanner.findSingleField(laDesc, false, profileDesc);
         if (outerField == null) {
@@ -740,6 +742,61 @@ public final class ProfileResolver {
             return false;
         });
         return subDc[0] != null ? subDc[0] : found;
+    }
+
+    /**
+     * Resolves {@code ProfileActivity$DiffCallback} and its {@code fillPositions(SparseIntArray)}
+     * method so injected rows can register stable DiffUtil IDs and avoid remove/insert flicker.
+     */
+    private static void resolveProfileDiffCallback(MappingContext ctx, DexScanner scanner, String profileDesc) {
+        final String[] fillMethod = new String[1];
+        String diffDesc = scanner.findClassByPredicate(null, (desc, fields, methods) -> {
+            String superDesc = scanner.getSuperClass(desc);
+            if (superDesc == null || "Ljava/lang/Object;".equals(superDesc)) return false;
+            boolean hasProfField = false;
+            int sparseCount = 0;
+            for (DexScanner.FieldInfo f : fields) {
+                if (!f.isStatic && profileDesc.equals(f.typeDesc)) hasProfField = true;
+                if (!f.isStatic && "Landroid/util/SparseIntArray;".equals(f.typeDesc)) sparseCount++;
+            }
+            if (!hasProfField || sparseCount < 2) return false;
+            String candidateFill = null;
+            boolean hasIIZ = false;
+            boolean hasI = false;
+            for (DexScanner.MethodInfo m : methods) {
+                if (m.isStatic) continue;
+                if ("V".equals(m.returnDesc) && m.paramDescs.length == 1
+                        && "Landroid/util/SparseIntArray;".equals(m.paramDescs[0])
+                        && m.getInsnsSize() > 50) {
+                    candidateFill = m.name;
+                } else if ("Z".equals(m.returnDesc) && m.paramDescs.length == 2
+                        && "I".equals(m.paramDescs[0]) && "I".equals(m.paramDescs[1])) {
+                    hasIIZ = true;
+                } else if ("I".equals(m.returnDesc) && m.paramDescs.length == 0) {
+                    hasI = true;
+                }
+            }
+            if (candidateFill != null && hasIIZ && hasI) {
+                fillMethod[0] = candidateFill;
+                return true;
+            }
+            return false;
+        });
+        if (diffDesc == null || fillMethod[0] == null) return;
+        ctx.addClass(ClassNames.PROFILE_DIFF_CALLBACK, diffDesc);
+        ctx.addMethod("ProfileActivity$DiffCallback", "fillPositions", fillMethod[0]);
+        String outerField = scanner.findSingleField(diffDesc, false, profileDesc);
+        if (outerField == null) {
+            for (DexScanner.FieldInfo f : scanner.getFields(diffDesc)) {
+                if (!f.isStatic && profileDesc.equals(f.typeDesc)) {
+                    outerField = f.name;
+                    break;
+                }
+            }
+        }
+        if (outerField != null) {
+            ctx.addField("ProfileActivity$DiffCallback", "this$0", outerField);
+        }
     }
 
     public static boolean hasProfileListAdapterShape(DexScanner scanner, String clsDesc, String paDesc, String rowCountFld) {

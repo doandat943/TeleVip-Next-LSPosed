@@ -9,8 +9,10 @@ import org.junit.Test;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.Calendar;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.TimeZone;
 
@@ -227,5 +229,29 @@ public class ShowProfileIdDcTest {
         FakeR8Chat withHash = new FakeR8Chat();
         withHash.access_hash = 987654L;
         assertFalse(ShowProfileIdDc.isBasicLegacyChat(withHash));
+    }
+
+    @Test
+    public void registerInjectedDiffPositions_assignsPositiveStableIds() {
+        Map<Integer, Integer> map = new HashMap<>();
+        map.put(5, 12);
+        ShowProfileIdDc.InjectedRows rows = new ShowProfileIdDc.InjectedRows();
+        rows.idDcRow = 8;
+        rows.countryRow = 10;
+        rows.regDateRow = 11;
+
+        ShowProfileIdDc.registerInjectedDiffPositions(map::put, rows);
+        assertEquals(Integer.valueOf(12), map.get(5));
+        assertEquals(Integer.valueOf(ShowProfileIdDc.DIFF_ID_ID_DC), map.get(8));
+        assertEquals(Integer.valueOf(ShowProfileIdDc.DIFF_ID_COUNTRY), map.get(10));
+        assertEquals(Integer.valueOf(ShowProfileIdDc.DIFF_ID_REG_DATE), map.get(11));
+
+        // Negative / unset rows are ignored
+        Map<Integer, Integer> partial = new HashMap<>();
+        ShowProfileIdDc.InjectedRows onlyId = new ShowProfileIdDc.InjectedRows();
+        onlyId.idDcRow = 3;
+        ShowProfileIdDc.registerInjectedDiffPositions(partial::put, onlyId);
+        assertEquals(1, partial.size());
+        assertEquals(Integer.valueOf(ShowProfileIdDc.DIFF_ID_ID_DC), partial.get(3));
     }
 }
