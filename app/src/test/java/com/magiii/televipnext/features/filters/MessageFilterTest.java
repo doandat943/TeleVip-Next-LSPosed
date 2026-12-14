@@ -484,7 +484,7 @@ public class MessageFilterTest {
         st.shadowBans.add(new ShadowBanEntry(100L, null, null));
         assertEquals("1 rules · 1 banned", MessageFilterConfig.formatSummaryLabel(st, "Off", "On", "%d rules", "%d banned", "%d rules · %d banned"));
 
-        // Nagram X Fork natively includes RegexFiltersSettingActivity; Official Telegram does not
+        // Nagram XF natively includes RegexFiltersSettingActivity; Official Telegram does not
         NativeFeatureTarget nxf = NativeFeatureRegistry.resolve(ClientManager.Client.NagramXF, Keys.MessageFilters);
         assertNotNull(nxf);
         assertEquals("tw.nekomimi.nekogram.filters.RegexFiltersSettingActivity", nxf.targetClassName);
@@ -669,5 +669,22 @@ public class MessageFilterTest {
         MessageFilterEngine.CompiledEvaluator eval = MessageFilterEngine.compile(st);
         assertTrue(eval.evaluate(groupMessage(-1001L, 1L, "Special PROMO offer")).isMatched());
         assertFalse(eval.evaluate(groupMessage(-1001L, 2L, "Normal message")).isMatched());
+    }
+
+    @Test
+    public void extractSuggestedTokensSupportsCjkPunctuationAndBoundedChunks() {
+        MessageSnapshot cjkSnap = groupMessage(-1001L, 1L, "免费广告，点击诈骗链接！优惠券");
+        List<String> cjkTokens = MessageFilterEngine.extractSuggestedTokens(cjkSnap);
+        assertTrue(cjkTokens.contains("免费广告"));
+        assertTrue(cjkTokens.contains("点击诈骗链接"));
+        assertTrue(cjkTokens.contains("优惠券"));
+
+        String continuousCjk = "这是一段没有任何标点符号的超长连续中文垃圾广告宣传内容测试字符串";
+        MessageSnapshot longCjkSnap = groupMessage(-1001L, 2L, continuousCjk);
+        List<String> longTokens = MessageFilterEngine.extractSuggestedTokens(longCjkSnap);
+        assertFalse(longTokens.isEmpty());
+        for (String tok : longTokens) {
+            assertTrue("Token exceeded max length: " + tok, tok.length() >= 2 && tok.length() <= 24);
+        }
     }
 }

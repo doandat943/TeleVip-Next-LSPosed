@@ -77,6 +77,8 @@ public final class ChatListUxHooks {
     private static final int TAG_EDGE_SWIPE_STATE = 0x5456534E;
     private static final int TAG_PREVIEW_ACTIONS_BAR = 0x54565042;
     private static final String PREF_CONTACTS_PROMPT_SEEN = "televipnext_contacts_prompt_seen";
+    /** Telegram {@code DialogsActivity.SWIPE_ACTION_NONE} (checked as {@code == 5} in {@code SwipeController#getMovementFlags}). */
+    static final int SWIPE_ACTION_NONE = 5;
 
     private static volatile boolean initialized = false;
     private static final Set<Class<?>> HOOKED_SWIPE_VIEW_CLASSES =
@@ -86,6 +88,8 @@ public final class ChatListUxHooks {
     private static final ThreadLocal<int[]> IN_HIDE_ALL_DIALOGS_SCOPE =
             ThreadLocal.withInitial(() -> new int[]{0});
     private static final Map<Object, Boolean> ACTIVE_MAIN_DIALOGS =
+            Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Map<Object, Boolean> ACTIVE_DIALOGS_ACTION_BARS =
             Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<Object, Boolean> MAIN_STORIES_CELLS =
             Collections.synchronizedMap(new WeakHashMap<>());
@@ -130,7 +134,7 @@ public final class ChatListUxHooks {
                 protected void beforeMethod(MethodHookParam param) {
                     ChatListUxConfig.State cfg = ChatListUxConfig.load();
                     if (cfg.enabled && cfg.disableChatSwipeActions) {
-                        param.setResult(-1);
+                        param.setResult(SWIPE_ACTION_NONE);
                     }
                 }
             });
@@ -202,6 +206,7 @@ public final class ChatListUxHooks {
                             applyHeaderTitleToDialogs(param.thisObject, false);
                         }
                         if (actionBar != null) {
+                            ACTIVE_DIALOGS_ACTION_BARS.put(actionBar, Boolean.TRUE);
                             bindDialogsTitleLongPressTargets(param.thisObject, actionBar);
                         }
                         // Edge-swipe Side Menu for tab-bar Telegram (checked live on touch, never clobbers OnTouchListener)
@@ -225,6 +230,11 @@ public final class ChatListUxHooks {
                 protected void afterMethod(MethodHookParam param) {
                     if (!isMainDialogsActivity(param.thisObject)) return;
                     ACTIVE_MAIN_DIALOGS.put(param.thisObject, Boolean.TRUE);
+                    Object actionBar = MappedReflect.getObject(param.thisObject, "BaseFragment", "actionBar");
+                    if (actionBar != null) {
+                        ACTIVE_DIALOGS_ACTION_BARS.put(actionBar, Boolean.TRUE);
+                        bindDialogsTitleLongPressTargets(param.thisObject, actionBar);
+                    }
                     if (ChatListUxConfig.hasCustomHeaderTitle(ChatListUxConfig.load())) {
                         applyHeaderTitleToDialogs(param.thisObject, false);
                     }
@@ -249,6 +259,11 @@ public final class ChatListUxHooks {
                         return;
                     }
                     ACTIVE_MAIN_DIALOGS.put(param.thisObject, Boolean.TRUE);
+                    Object actionBar = MappedReflect.getObject(param.thisObject, "BaseFragment", "actionBar");
+                    if (actionBar != null) {
+                        ACTIVE_DIALOGS_ACTION_BARS.put(actionBar, Boolean.TRUE);
+                        bindDialogsTitleLongPressTargets(param.thisObject, actionBar);
+                    }
                     if (param.args == null || param.args.length == 0 || param.args[0] == null) {
                         applyHeaderTitleToDialogs(param.thisObject, true);
                     }
@@ -258,6 +273,36 @@ public final class ChatListUxHooks {
 
         // 4. Pin unmuted unread chats on top (preserving folder rows & pinned chats first)
         hookPinUnreadChats(dialogsCls);
+
+        // 5. Re-bind Hidden Chats title long-press trigger whenever ActionBar creates titleTextView[0]/[1]
+        hookActionBarCreateTitleTextView();
+    }
+
+    private static void hookActionBarCreateTitleTextView() {
+        Class<?> abCls = ClassLoad.getClass("org.telegram.ui.ActionBar.ActionBar", Utils.classLoader, false);
+        if (abCls == null) return;
+        String mapped = Obfuscate.getMethodName("ActionBar", "createTitleTextView");
+        Method target = findCreateTitleTextViewMethod(abCls, mapped);
+        if (target == null && !"createTitleTextView".equals(mapped)) {
+            target = findCreateTitleTextViewMethod(abCls, "createTitleTextView");
+        }
+        if (target == null) return;
+        HMethod.hookMethod(target, new BaseMethodHook() {
+            @Override
+            protected void afterMethod(MethodHookParam param) {
+                Object ab = param.thisObject;
+                if (ab != null && ACTIVE_DIALOGS_ACTION_BARS.containsKey(ab)) {
+                    bindDialogsTitleLongPressTargets(null, ab);
+                }
+            }
+        });
+    }
+
+    private static Method findCreateTitleTextViewMethod(Class<?> abCls, String name) {
+        if (abCls == null || name == null || name.isEmpty()) return null;
+        Method m = ReflectHelper.findMethodExactIfExists(abCls, name, int.class);
+        if (m != null) return m;
+        return ReflectHelper.findMethodExactIfExists(abCls, name, int.class, boolean.class);
     }
 
     private static void hookDialogStoriesTitle() {
@@ -718,7 +763,10 @@ public final class ChatListUxHooks {
      * Attaches the header title long-press handler for {@link HiddenChatsHooks}.
      */
     public static void attachUnifiedTitleLongPress(View titleView) {
-        if (titleView == null || Boolean.TRUE.equals(titleView.getTag(TAG_TITLE_LONG_PRESS))) return;
+        if (titleView == null
+                || (Boolean.TRUE.equals(titleView.getTag(TAG_TITLE_LONG_PRESS)) && titleView.isLongClickable())) {
+            return;
+        }
         titleView.setTag(TAG_TITLE_LONG_PRESS, Boolean.TRUE);
         titleView.setLongClickable(true);
         titleView.setOnLongClickListener(v -> {

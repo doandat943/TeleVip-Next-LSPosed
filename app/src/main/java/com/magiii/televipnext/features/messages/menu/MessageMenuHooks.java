@@ -159,19 +159,19 @@ public final class MessageMenuHooks {
             case OPTION_SAVE_TO_SAVED: {
                 long selfId = UserConfig.getInstance(account).getClientUserId();
                 if (selfId == 0L) return;
-                boolean ok = ForwardAsCopyHelper.copyMessageToPeer(account, rawMsgObj, selfId, false);
+                boolean ok = ForwardAsCopyHelper.copyMessageOrAlbumToPeer(account, chatFrag, rawMsgObj, selfId, false);
                 AndroidHelpers.showToast(act, Translator.get(ok ? Keys.MsgMenuSavedToSavedToast : Keys.MsgMenuActionFailed));
                 break;
             }
             case OPTION_FORWARD_NO_QUOTE: {
                 if (act != null && !act.isFinishing()) {
-                    showForwardNoQuotePicker(act, account, rawMsgObj);
+                    showForwardNoQuotePicker(act, chatFrag, account, rawMsgObj);
                 }
                 break;
             }
             case OPTION_REPEAT_MESSAGE: {
                 if (dialogId == 0L) return;
-                boolean ok = ForwardAsCopyHelper.copyMessageToPeer(account, rawMsgObj, dialogId, false);
+                boolean ok = ForwardAsCopyHelper.copyMessageOrAlbumToPeer(account, chatFrag, rawMsgObj, dialogId, false);
                 if (!ok) AndroidHelpers.showToast(act, Translator.get(Keys.MsgMenuActionFailed));
                 break;
             }
@@ -435,7 +435,7 @@ public final class MessageMenuHooks {
         sheet.present(p.light);
     }
 
-    private static void showForwardNoQuotePicker(Activity activity, int account, Object rawMsgObj) {
+    private static void showForwardNoQuotePicker(Activity activity, Object chatFrag, int account, Object rawMsgObj) {
         UiDesign.Palette p = UiDesign.Palette.of(Theme.isLight());
         android.graphics.Typeface mediumTf = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL);
         boolean rtl = Translator.isRtl();
@@ -489,8 +489,8 @@ public final class MessageMenuHooks {
                     int okCount = 0;
                     for (Long targetId : chosen.keySet()) {
                         if (targetId != null && targetId != 0L
-                                && ForwardAsCopyHelper.copyMessageToPeer(
-                                        account, rawMsgObj, targetId,
+                                && ForwardAsCopyHelper.copyMessageOrAlbumToPeer(
+                                        account, chatFrag, rawMsgObj, targetId,
                                         removeQuote[0], stripCaption[0], sendSilently[0])) {
                             okCount++;
                         }

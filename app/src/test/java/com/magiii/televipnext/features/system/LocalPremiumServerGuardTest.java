@@ -1,5 +1,9 @@
 package com.magiii.televipnext.features.system;
 
+import com.magiii.televipnext.core.utils.Utils;
+import com.magiii.televipnext.telegram.obfuscate.ObfuscationManager;
+import com.magiii.televipnext.telegram.obfuscate.struct.ClientObfuscationData;
+
 import org.junit.Test;
 
 import static org.junit.Assert.assertEquals;
@@ -34,7 +38,17 @@ public class LocalPremiumServerGuardTest {
         assertTrue(LocalPremiumServerGuard.isServerOnlyPersonalPremiumRequest(
                 "org.telegram.tgnet.tl.TL_account$updateBusinessWorkHours"));
         assertTrue(LocalPremiumServerGuard.isServerOnlyPersonalPremiumRequest(
+                "org.telegram.tgnet.tl.TL_account$updateBusinessLocation"));
+        assertTrue(LocalPremiumServerGuard.isServerOnlyPersonalPremiumRequest(
+                "org.telegram.tgnet.tl.TL_account$updateBusinessGreetingMessage"));
+        assertTrue(LocalPremiumServerGuard.isServerOnlyPersonalPremiumRequest(
+                "org.telegram.tgnet.tl.TL_account$updateBusinessAwayMessage"));
+        assertTrue(LocalPremiumServerGuard.isServerOnlyPersonalPremiumRequest(
+                "org.telegram.tgnet.tl.TL_account$updateBusinessIntro"));
+        assertTrue(LocalPremiumServerGuard.isServerOnlyPersonalPremiumRequest(
                 "org.telegram.tgnet.tl.TL_account$toggleConnectedBotPaused"));
+        assertTrue(LocalPremiumServerGuard.isServerOnlyPersonalPremiumRequest(
+                "org.telegram.tgnet.tl.TL_account$updateConnectedBot"));
 
         // Channel boost features & story posting must NOT be blocked here
         assertFalse(LocalPremiumServerGuard.isServerOnlyPersonalPremiumRequest(
@@ -44,6 +58,48 @@ public class LocalPremiumServerGuardTest {
         assertFalse(LocalPremiumServerGuard.isServerOnlyPersonalPremiumRequest(
                 "org.telegram.tgnet.tl.TL_stories$TL_stories_sendStory"));
         assertFalse(LocalPremiumServerGuard.isServerOnlyPersonalPremiumRequest(null));
+    }
+
+    @SuppressWarnings("unused")
+    private static final class FakeObfRenamedEmojiStatus {}
+
+    @SuppressWarnings("unused")
+    private static final class FakeObfMergedUpdateColor {
+        byte d;
+
+        FakeObfMergedUpdateColor(byte d) {
+            this.d = d;
+        }
+    }
+
+    @Test
+    public void matchesPersonalPremiumRulesAcrossR8RenamedAndMergedClasses() {
+        String renamed = FakeObfRenamedEmojiStatus.class.getName();
+        String merged = FakeObfMergedUpdateColor.class.getName();
+        String json = "{"
+                + "\"classes\":["
+                + "{\"o\":\"org.telegram.tgnet.tl.TL_account$updateEmojiStatus\",\"r\":\"" + renamed + "\"},"
+                + "{\"o\":\"org.telegram.tgnet.tl.TL_account$updateColor\",\"r\":\"" + merged + "\"}"
+                + "],"
+                + "\"fields\":[],"
+                + "\"methods\":[],"
+                + "\"tlDiscriminators\":["
+                + "{\"o\":\"org.telegram.tgnet.tl.TL_account$updateColor\",\"d\":\"d:1\"}"
+                + "]"
+                + "}";
+
+        ClientObfuscationData prevData = ObfuscationManager.peekCurrent();
+        ClassLoader prevCl = Utils.classLoader;
+        try {
+            Utils.classLoader = LocalPremiumServerGuardTest.class.getClassLoader();
+            ObfuscationManager.setCurrentForTest(ClientObfuscationData.parse(json));
+            assertTrue(LocalPremiumServerGuard.matchesPersonalPremiumRulesForTest(new FakeObfRenamedEmojiStatus()));
+            assertTrue(LocalPremiumServerGuard.matchesPersonalPremiumRulesForTest(new FakeObfMergedUpdateColor((byte) 1)));
+            assertFalse(LocalPremiumServerGuard.matchesPersonalPremiumRulesForTest(new FakeObfMergedUpdateColor((byte) 2)));
+        } finally {
+            ObfuscationManager.setCurrentForTest(prevData);
+            Utils.classLoader = prevCl;
+        }
     }
 
     @Test
@@ -60,6 +116,7 @@ public class LocalPremiumServerGuardTest {
         assertEquals("PREMIUM_ACCOUNT_REQUIRED", LocalPremiumServerGuard.humanizePremiumError(null));
         assertEquals("DIALOG_FILTERS_TOO_MUCH",
                 LocalPremiumServerGuard.humanizePremiumError(" DIALOG_FILTERS_TOO_MUCH "));
+        assertEquals(406, LocalPremiumServerGuard.SILENT_TL_ERROR_CODE);
     }
 
     @Test

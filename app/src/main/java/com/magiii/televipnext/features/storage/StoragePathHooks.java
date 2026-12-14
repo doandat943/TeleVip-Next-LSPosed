@@ -163,7 +163,9 @@ public final class StoragePathHooks {
 
                     for (int i = 0; i < dirs.size(); i++) {
                         int key = dirs.keyAt(i);
-                        String subName = SmartSavePathBuilder.mediaSubdirForKey(key);
+                        File origDir = dirs.valueAt(i);
+                        String subName = SmartSavePathBuilder.resolveMediaSubdir(
+                                key, origDir != null ? origDir.getName() : null);
                         if (subName == null) continue; // Keep cache (key 4) untouched!
                         File subDir = new File(targetRoot, subName);
                         if (!subDir.exists()) {

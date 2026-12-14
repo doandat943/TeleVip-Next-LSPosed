@@ -52,13 +52,15 @@ public final class SuppressLanguagePopup {
 
         boolean anyHooked = false;
 
-        // 1. Hook AlertsCreator#createLanguageAlert (present on standard & fork builds)
+        // 1. Hook LaunchActivity#showLanguageAlert / showLanguageAlertInternal
         try {
-            Class<?> alertsCls = ClassLoad.getClass(
-                    "org.telegram.ui.Components.AlertsCreator", Utils.classLoader, false);
-            if (alertsCls != null) {
-                String mappedAlert = Obfuscate.getMethodName("AlertsCreator", "createLanguageAlert");
-                BaseMethodHook suppressAlertHook = new BaseMethodHook() {
+            Class<?> launchCls = ClassLoad.getClass(ClassNames.LAUNCH_ACTIVITY, Utils.classLoader, false);
+            if (launchCls != null) {
+                List<Method> targets = findLanguageAlertMethods(
+                        launchCls,
+                        Obfuscate.getMethodName("LaunchActivity", "showLanguageAlert"),
+                        Obfuscate.getMethodName("LaunchActivity", "showLanguageAlertInternal"));
+                BaseMethodHook suppressHook = new BaseMethodHook() {
                     @Override
                     protected void beforeMethod(MethodHookParam param) {
                         if (isEnabled()) {
@@ -66,15 +68,9 @@ public final class SuppressLanguagePopup {
                         }
                     }
                 };
-                for (Method m : alertsCls.getDeclaredMethods()) {
-                    if (Modifier.isAbstract(m.getModifiers())) continue;
-                    String name = m.getName();
-                    if ((mappedAlert != null && mappedAlert.equals(name))
-                            || "createLanguageAlert".equals(name)
-                            || "showLanguageAlert".equals(name)) {
-                        XposedCompat.hookMethod(m, suppressAlertHook);
-                        anyHooked = true;
-                    }
+                for (Method m : targets) {
+                    XposedCompat.hookMethod(m, suppressHook);
+                    anyHooked = true;
                 }
             }
         } catch (Throwable t) {
@@ -144,35 +140,36 @@ public final class SuppressLanguagePopup {
             Logger.e(t);
         }
 
-        // 4. Hook LocaleController#getSuggestedLangCode if present
-        try {
-            Class<?> lcCls = ClassLoad.getClass(ClassNames.LOCALE_CONTROLLER, Utils.classLoader, false);
-            if (lcCls != null) {
-                String mappedLc = Obfuscate.getMethodName("LocaleController", "getSuggestedLangCode");
-                BaseMethodHook nullLangHook = new BaseMethodHook() {
-                    @Override
-                    protected void beforeMethod(MethodHookParam param) {
-                        if (isEnabled()) {
-                            param.setResult(null);
-                        }
-                    }
-                };
-                for (Method m : lcCls.getDeclaredMethods()) {
-                    if (Modifier.isAbstract(m.getModifiers())) continue;
-                    String name = m.getName();
-                    if ((mappedLc != null && mappedLc.equals(name)) || "getSuggestedLangCode".equals(name)) {
-                        XposedCompat.hookMethod(m, nullLangHook);
-                        anyHooked = true;
-                    }
-                }
-            }
-        } catch (Throwable t) {
-            Logger.e(t);
-        }
-
         if (anyHooked) {
             loaded = true;
         }
+    }
+
+    static List<Method> findLanguageAlertMethods(
+            Class<?> launchCls, String mappedMain, String mappedInternal) {
+        if (launchCls == null) return java.util.Collections.emptyList();
+        Set<Method> found = new LinkedHashSet<>();
+        for (Method m : launchCls.getDeclaredMethods()) {
+            if (Modifier.isStatic(m.getModifiers()) || Modifier.isAbstract(m.getModifiers())
+                    || m.getReturnType() != void.class) {
+                continue;
+            }
+            String name = m.getName();
+            Class<?>[] pt = m.getParameterTypes();
+            boolean isMainName = (mappedMain != null && !mappedMain.isEmpty() && mappedMain.equals(name))
+                    || "showLanguageAlert".equals(name);
+            boolean isInternalName = (mappedInternal != null && !mappedInternal.isEmpty() && mappedInternal.equals(name))
+                    || "showLanguageAlertInternal".equals(name);
+            if (isMainName && (pt.length == 0 || (pt.length == 1 && pt[0] == boolean.class))) {
+                m.setAccessible(true);
+                found.add(m);
+            } else if (isInternalName && pt.length == 3 && pt[0] == pt[1]
+                    && !pt[0].isPrimitive() && pt[2] == String.class) {
+                m.setAccessible(true);
+                found.add(m);
+            }
+        }
+        return new ArrayList<>(found);
     }
 
     static List<String> buildMainConfigPrefNames(int maxAccounts) {

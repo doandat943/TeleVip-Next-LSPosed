@@ -467,9 +467,31 @@ public final class UpdateManager {
             activity.startActivity(intent);
         } catch (Throwable t) {
             Logger.e(t);
+            if (launchDirectHostApkInstall(activity, readyApkAuthority, readyApkFile)) {
+                return;
+            }
             if (!openReleaseFallbackInBrowser(activity, latestRelease)) {
                 Toast.makeText(activity, Translator.get(Keys.UpdateCheckFailed), Toast.LENGTH_SHORT).show();
             }
+        }
+    }
+
+    private static boolean launchDirectHostApkInstall(
+            Activity activity, String authority, File apkFile) {
+        if (activity == null || TextUtils.isEmpty(authority) || apkFile == null || !apkFile.isFile()) {
+            return false;
+        }
+        try {
+            Uri uri = FileProvider.getUriForFile(activity, authority, apkFile);
+            Intent install = new Intent(Intent.ACTION_VIEW);
+            install.setDataAndType(uri, "application/vnd.android.package-archive");
+            install.setClipData(ClipData.newRawUri("televipnext_update", uri));
+            install.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+            activity.startActivity(install);
+            return true;
+        } catch (Throwable t) {
+            Logger.e(t);
+            return false;
         }
     }
 

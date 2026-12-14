@@ -40,6 +40,22 @@ public final class GhostActions {
             Object knownPeer,
             Runnable onSuccess,
             Runnable onFailure) {
+        markDialogReadNow(
+                account,
+                dialogId,
+                knownPeer,
+                GhostRpcClassifier.getBlockedDiscussionTopic(account, dialogId),
+                onSuccess,
+                onFailure);
+    }
+
+    public static void markDialogReadNow(
+            int account,
+            long dialogId,
+            Object knownPeer,
+            int discussionTopMsgId,
+            Runnable onSuccess,
+            Runnable onFailure) {
         if (dialogId == 0L) {
             runUi(onFailure);
             return;
@@ -65,7 +81,7 @@ public final class GhostActions {
                     runUi(onFailure);
                     return;
                 }
-                dispatchCloudRead(account, dialogId, rawPeer, targetMax, onSuccess, onFailure);
+                dispatchCloudRead(account, dialogId, rawPeer, targetMax, discussionTopMsgId, onSuccess, onFailure);
             });
         } catch (Throwable t) {
             Logger.e(t);
@@ -78,6 +94,7 @@ public final class GhostActions {
             long dialogId,
             Object rawPeer,
             int maxId,
+            int discussionTopMsgId,
             Runnable onSuccess,
             Runnable onFailure) {
         try {
@@ -121,6 +138,9 @@ public final class GhostActions {
                     } catch (Throwable ignored) {}
                     LocalReadWatermark.onServerCaughtUp(account, dialogId, maxId);
                     flushSubCounters(account, dialogId, rawPeer, subMask);
+                    if (discussionTopMsgId > 0) {
+                        sendAllowedDiscussionRead(account, dialogId, rawPeer, discussionTopMsgId, maxId);
+                    }
                     runUi(onSuccess);
                 } else {
                     runUi(onFailure);
@@ -153,6 +173,21 @@ public final class GhostActions {
             GhostPeerResolver.setMappedObject(req, mapKey, "peer", rawPeer);
             GhostRpcClassifier.allowRequest(req);
             ConnectionsManager.getInstance(account).sendRequest(req, RequestDelegate.run((res, err) -> {}));
+        } catch (Throwable ignored) {}
+    }
+
+    private static void sendAllowedDiscussionRead(
+            int account, long dialogId, Object rawPeer, int topMsgId, int maxId) {
+        if (topMsgId <= 0 || maxId <= 0 || rawPeer == null) return;
+        try {
+            Object req = ClassLoad.newTlInstance(ClassNames.TL_MESSAGES_READ_DISCUSSION);
+            if (req == null) return;
+            GhostPeerResolver.setMappedObject(req, "TLRPC$TL_messages_readDiscussion", "peer", rawPeer);
+            GhostPeerResolver.setMappedInt(req, "TLRPC$TL_messages_readDiscussion", "msg_id", topMsgId);
+            GhostPeerResolver.setMappedInt(req, "TLRPC$TL_messages_readDiscussion", "read_max_id", maxId);
+            GhostRpcClassifier.allowRequest(req);
+            ConnectionsManager.getInstance(account).sendRequest(req, RequestDelegate.run((res, err) -> {}));
+            GhostRpcClassifier.clearBlockedDiscussionTopic(account, dialogId);
         } catch (Throwable ignored) {}
     }
 
@@ -253,11 +288,9 @@ public final class GhostActions {
             return;
         }
         queue.postRunnable(() -> {
-            int max = queryMaxInt(storage, "SELECT MAX(mid) FROM messages_v2 WHERE uid = " + dialogId);
-            if (max <= 0) {
-                max = queryMaxInt(storage, "SELECT MAX(mid) FROM messages_topics WHERE uid = " + dialogId);
-            }
-            final int resolved = max;
+            int maxV2 = queryMaxInt(storage, "SELECT MAX(mid) FROM messages_v2 WHERE uid = " + dialogId);
+            int maxTopics = queryMaxInt(storage, "SELECT MAX(mid) FROM messages_topics WHERE uid = " + dialogId);
+            final int resolved = Math.max(maxV2, maxTopics);
             MainThread.post(() -> callback.accept(resolved));
         });
     }
@@ -303,7 +336,14 @@ public final class GhostActions {
                 runUi(onFailure);
                 return;
             }
-            dispatchCloudRead(account, dialogId, rawPeer, maxId, onSuccess, onFailure);
+            dispatchCloudRead(
+                    account,
+                    dialogId,
+                    rawPeer,
+                    maxId,
+                    GhostRpcClassifier.getBlockedDiscussionTopic(account, dialogId),
+                    onSuccess,
+                    onFailure);
         } catch (Throwable t) {
             Logger.e(t);
             runUi(onFailure);

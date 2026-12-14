@@ -1,5 +1,6 @@
 package com.magiii.televipnext.features.messages.forward;
 
+import com.magiii.televipnext.features.messages.deleted.ShowDeletedMessages;
 import android.net.Uri;
 
 import org.junit.Rule;
@@ -175,6 +176,24 @@ public class ForwardAsCopyHelperTest {
                 new ArrayList<>(), -100123L, false, false, true, 0, 0, null, 0, 50L, -300777L, null
         };
         assertEquals(-300777L, ForwardAsCopyHelper.extractMonoForumPeer(args12));
+
+        FakeMessageObject smartTopicMsg = new FakeMessageObject();
+        Object[] args13Smart = new Object[]{
+                new ArrayList<>(), -100123L, false, false, true, 0, 0, smartTopicMsg, 0, 50L, -400999L, null, new Object()
+        };
+        assertSame(smartTopicMsg, ForwardAsCopyHelper.extractReplyToTopMsg(args13Smart));
+        assertEquals(-400999L, ForwardAsCopyHelper.extractMonoForumPeer(args13Smart));
+    }
+
+    @Test
+    public void canBypassRestrictedForwardCoversModuleAndNativeAttributionCombinations() {
+        assertFalse(ForwardAsCopyHelper.canBypassRestrictedForward(false, false, false));
+        assertFalse(ForwardAsCopyHelper.canBypassRestrictedForward(false, false, true));
+        assertFalse(ForwardAsCopyHelper.canBypassRestrictedForward(false, true, false));
+        assertTrue(ForwardAsCopyHelper.canBypassRestrictedForward(false, true, true));
+        assertTrue(ForwardAsCopyHelper.canBypassRestrictedForward(true, false, false));
+        assertTrue(ForwardAsCopyHelper.canBypassRestrictedForward(true, true, false));
+        assertTrue(ForwardAsCopyHelper.canBypassRestrictedForward(true, true, true));
     }
 
     @Test
@@ -243,6 +262,7 @@ public class ForwardAsCopyHelperTest {
         assertFalse(ForwardAsCopyMediaResolver.isCompleteDocumentFile(okDoc, 129L));
         assertFalse(ForwardAsCopyMediaResolver.isCompleteDocumentFile(writeBytes("doc.pdf.temp", data), 0L));
         assertFalse(ForwardAsCopyMediaResolver.isCompleteDocumentFile(writeBytes("doc.pdf.preload", data), 0L));
+        assertFalse(ForwardAsCopyMediaResolver.isCompleteDocumentFile(writeBytes("doc.pdf.part", data), 0L));
         assertFalse(ForwardAsCopyMediaResolver.isCompleteDocumentFile(writeBytes("empty.pdf", new byte[0]), 0L));
     }
 
@@ -846,5 +866,158 @@ public class ForwardAsCopyHelperTest {
         assertEquals(99, cloned.r8Disc);
         assertEquals(12, cloned.offset);
         assertEquals(3, cloned.length);
+    }
+
+    @Test
+    public void deletedFlagsAndVaultMediaLookupHandleExactAndEdgeCases() throws Exception {
+        assertFalse(ForwardAsCopyHelper.isDeletedFlags(0));
+        assertFalse(ForwardAsCopyHelper.isDeletedFlags(1 << 10));
+        assertTrue(ForwardAsCopyHelper.isDeletedFlags(ShowDeletedMessages.FLAG_DELETED));
+        assertTrue(ForwardAsCopyHelper.isDeletedFlags(ShowDeletedMessages.FLAG_DELETED | 16));
+
+        File mediaDir = tmpFolder.newFolder("vault_media");
+        File emptyVoice = new File(mediaDir, "acc0_-100123_45.ogg");
+        assertTrue(emptyVoice.createNewFile());
+        assertNull(ForwardAsCopyMediaResolver.findVaultFileInDir(mediaDir, 0, -100123L, 45));
+
+        File decoyOtherMsg = writeNonEmptyFile(mediaDir, "acc0_-100123_145.ogg", 10L);
+        File decoyOtherAcc = writeNonEmptyFile(mediaDir, "acc1_-100123_45.ogg", 10L);
+        assertNull(ForwardAsCopyMediaResolver.findVaultFileInDir(mediaDir, 0, -100123L, 45));
+
+        File exactOlder = writeNonEmptyFile(mediaDir, "acc0_-100123_45", 1000L);
+        File exactNewer = writeNonEmptyFile(mediaDir, "acc0_-100123_45.ogg", 2000L);
+        File foundExact = ForwardAsCopyMediaResolver.findVaultFileInDir(mediaDir, 0, -100123L, 45);
+        assertNotNull(foundExact);
+        assertEquals(exactNewer.getName(), foundExact.getName());
+
+        File foundFallback = ForwardAsCopyMediaResolver.findVaultFileInDir(mediaDir, 0, 0L, 45);
+        assertNotNull(foundFallback);
+        assertEquals(exactNewer.getName(), foundFallback.getName());
+
+        assertTrue(decoyOtherMsg.exists() && decoyOtherAcc.exists() && exactOlder.exists());
+    }
+
+    @Test
+    public void classifyLocalMediaKindMapsPhotosVideosVoiceAndDocuments() {
+        assertEquals(ForwardAsCopySender.LOCAL_MEDIA_NONE,
+                ForwardAsCopySender.classifyLocalMediaKind(null, ""));
+        assertEquals(ForwardAsCopySender.LOCAL_MEDIA_NONE,
+                ForwardAsCopySender.classifyLocalMediaKind("   ", "[Photo]"));
+
+        assertEquals(ForwardAsCopySender.LOCAL_MEDIA_PHOTO,
+                ForwardAsCopySender.classifyLocalMediaKind("acc0_-100_1.jpg", ""));
+        assertEquals(ForwardAsCopySender.LOCAL_MEDIA_PHOTO,
+                ForwardAsCopySender.classifyLocalMediaKind("img.PNG", ""));
+        assertEquals(ForwardAsCopySender.LOCAL_MEDIA_VIDEO,
+                ForwardAsCopySender.classifyLocalMediaKind("clip.mp4", ""));
+        assertEquals(ForwardAsCopySender.LOCAL_MEDIA_VIDEO,
+                ForwardAsCopySender.classifyLocalMediaKind("vid.webm", ""));
+        assertEquals(ForwardAsCopySender.LOCAL_MEDIA_VOICE,
+                ForwardAsCopySender.classifyLocalMediaKind("voice.ogg", ""));
+        assertEquals(ForwardAsCopySender.LOCAL_MEDIA_VOICE,
+                ForwardAsCopySender.classifyLocalMediaKind("note.opus", ""));
+
+        assertEquals(ForwardAsCopySender.LOCAL_MEDIA_PHOTO,
+                ForwardAsCopySender.classifyLocalMediaKind("acc0_-100_1", "[Photo]"));
+        assertEquals(ForwardAsCopySender.LOCAL_MEDIA_VIDEO,
+                ForwardAsCopySender.classifyLocalMediaKind("acc0_-100_1", "[Video]"));
+        assertEquals(ForwardAsCopySender.LOCAL_MEDIA_VOICE,
+                ForwardAsCopySender.classifyLocalMediaKind("acc0_-100_1", "[Voice]"));
+
+        assertEquals(ForwardAsCopySender.LOCAL_MEDIA_DOCUMENT,
+                ForwardAsCopySender.classifyLocalMediaKind("report.pdf", ""));
+        assertEquals(ForwardAsCopySender.LOCAL_MEDIA_DOCUMENT,
+                ForwardAsCopySender.classifyLocalMediaKind("track.mp3", "[Audio]"));
+        assertEquals(ForwardAsCopySender.LOCAL_MEDIA_DOCUMENT,
+                ForwardAsCopySender.classifyLocalMediaKind("anim.gif", "[GIF]"));
+    }
+
+    private static final class FakeAlbumTlMessage {
+        int id;
+        long grouped_id;
+        long dialog_id;
+    }
+
+    private static final class FakeAlbumMsgObj {
+        FakeAlbumTlMessage messageOwner;
+
+        FakeAlbumMsgObj(int id, long groupedId, long dialogId) {
+            this.messageOwner = new FakeAlbumTlMessage();
+            this.messageOwner.id = id;
+            this.messageOwner.grouped_id = groupedId;
+            this.messageOwner.dialog_id = dialogId;
+        }
+    }
+
+    private static final class FakeAlbumChatFragment {
+        final List<String> unrelatedStrings = Arrays.asList("a", "b");
+        final ArrayList<FakeAlbumMsgObj> messages = new ArrayList<>();
+    }
+
+    @Test
+    public void pickPreferredDocumentCandidatePrefersCompleteFileOverEarlierPartial() throws Exception {
+        File partialSmall = writeBytes("partial_small.bin", new byte[32]);
+        File partialLarge = writeBytes("partial_large.bin", new byte[96]);
+        File tempSuffix = writeBytes("partial_huge.bin.part", new byte[200]);
+        File complete = writeBytes("complete.bin", new byte[128]);
+
+        assertSame(complete, ForwardAsCopyMediaResolver.pickPreferredDocumentCandidate(
+                128L, partialSmall, tempSuffix, partialLarge, complete));
+        assertSame(partialLarge, ForwardAsCopyMediaResolver.pickPreferredDocumentCandidate(
+                128L, partialSmall, tempSuffix, partialLarge));
+        assertNull(ForwardAsCopyMediaResolver.pickPreferredDocumentCandidate(128L, tempSuffix, null));
+    }
+
+    @Test
+    public void albumClassificationAndGroupingHandleVisualPureDocAndLeftoverItems() {
+        assertEquals(ForwardAsCopySender.ALBUM_ITEM_VISUAL,
+                ForwardAsCopySender.classifyAlbumItemKind(true, false, false, false, false, false));
+        assertEquals(ForwardAsCopySender.ALBUM_ITEM_VISUAL,
+                ForwardAsCopySender.classifyAlbumItemKind(false, true, false, false, false, true));
+        assertEquals(ForwardAsCopySender.ALBUM_ITEM_DOCUMENT,
+                ForwardAsCopySender.classifyAlbumItemKind(false, true, false, false, false, false));
+        assertEquals(ForwardAsCopySender.ALBUM_ITEM_LEFTOVER,
+                ForwardAsCopySender.classifyAlbumItemKind(false, true, false, true, false, false));
+        assertEquals(ForwardAsCopySender.ALBUM_ITEM_LEFTOVER,
+                ForwardAsCopySender.classifyAlbumItemKind(false, true, false, false, true, true));
+        assertEquals(ForwardAsCopySender.ALBUM_ITEM_LEFTOVER,
+                ForwardAsCopySender.classifyAlbumItemKind(false, true, true, false, false, false));
+
+        assertFalse(ForwardAsCopySender.shouldGroupVisualAlbum(1));
+        assertTrue(ForwardAsCopySender.shouldGroupVisualAlbum(2));
+        assertTrue(ForwardAsCopySender.shouldGroupDocumentAlbum(0, 2));
+        assertFalse(ForwardAsCopySender.shouldGroupDocumentAlbum(1, 2));
+        assertFalse(ForwardAsCopySender.shouldGroupDocumentAlbum(0, 1));
+    }
+
+    @Test
+    public void collectAlbumFromChatFragmentCollectsSortedSiblingsAndHandlesSingles() {
+        FakeAlbumChatFragment frag = new FakeAlbumChatFragment();
+        FakeAlbumMsgObj m3 = new FakeAlbumMsgObj(103, 999L, -1001L);
+        FakeAlbumMsgObj m1 = new FakeAlbumMsgObj(101, 999L, -1001L);
+        FakeAlbumMsgObj m2 = new FakeAlbumMsgObj(102, 999L, -1001L);
+        FakeAlbumMsgObj otherGroup = new FakeAlbumMsgObj(104, 888L, -1001L);
+        FakeAlbumMsgObj otherDialog = new FakeAlbumMsgObj(105, 999L, -1002L);
+        FakeAlbumMsgObj ungrouped = new FakeAlbumMsgObj(106, 0L, -1001L);
+        frag.messages.addAll(Arrays.asList(m3, otherGroup, m1, otherDialog, m2, ungrouped));
+
+        List<Object> collected = ForwardAsCopyHelper.collectAlbumFromChatFragment(frag, m2);
+        assertEquals(3, collected.size());
+        assertSame(m1, collected.get(0));
+        assertSame(m2, collected.get(1));
+        assertSame(m3, collected.get(2));
+
+        assertEquals(1, ForwardAsCopyHelper.collectAlbumFromChatFragment(frag, ungrouped).size());
+        assertEquals(1, ForwardAsCopyHelper.collectAlbumFromChatFragment(null, m2).size());
+        assertTrue(ForwardAsCopyHelper.collectAlbumFromChatFragment(frag, null).isEmpty());
+    }
+
+    private static File writeNonEmptyFile(File dir, String name, long modifiedMs) throws Exception {
+        File f = new File(dir, name);
+        try (FileOutputStream fos = new FileOutputStream(f)) {
+            fos.write(new byte[]{1, 2, 3, 4});
+        }
+        assertTrue(f.setLastModified(modifiedMs));
+        return f;
     }
 }

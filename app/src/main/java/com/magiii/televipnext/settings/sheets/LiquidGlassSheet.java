@@ -139,10 +139,12 @@ public final class LiquidGlassSheet {
                     LiquidGlass.getIntensity(),
                     LiquidGlass.getThickness(),
                     LiquidGlass.getRefractIndex(),
-                    LiquidGlass.getChromatic()
+                    LiquidGlass.getChromatic(),
+                    LiquidGlass.getBlur(),
+                    LiquidGlass.getRim()
             };
 
-            final SliderBinding[] sliderBindings = new SliderBinding[6];
+            final SliderBinding[] sliderBindings = new SliderBinding[8];
             final Runnable[] refreshUiState = new Runnable[1];
 
             // 1. Mode & Presets Card
@@ -296,6 +298,21 @@ public final class LiquidGlassSheet {
 
             sliderBindings[1] = addSliderRow(
                     translucencyCard, activity, p, mediumTf, rtl,
+                    Keys.LiquidGlassBlur,
+                    LiquidGlass.BLUR_MIN, LiquidGlass.BLUR_MAX, 5,
+                    LiquidGlass::getBlur, LiquidGlass::setBlur,
+                    v -> v + "%",
+                    val -> {
+                        liveVals[7] = val;
+                        opticsPreview.updateOptics(liveVals);
+                    },
+                    () -> {
+                        refreshUiState[0].run();
+                        if (onChanged != null) onChanged.run();
+                    });
+
+            sliderBindings[2] = addSliderRow(
+                    translucencyCard, activity, p, mediumTf, rtl,
                     Keys.LiquidGlassBubbleOpacity,
                     LiquidGlass.BUBBLE_OPACITY_MIN, LiquidGlass.BUBBLE_OPACITY_MAX, 5,
                     LiquidGlass::getBubbleOpacity, LiquidGlass::setBubbleOpacity,
@@ -310,14 +327,14 @@ public final class LiquidGlassSheet {
                     });
             content.addView(translucencyCard, UiSheetComponents.topMarginLp(activity, 12));
 
-            // 3. Lens & Optics Card (Refraction Intensity, Edge Thickness, Refractive Index, Chromatic Dispersion)
+            // 3. Lens & Optics Card (Refraction Intensity, Edge Thickness, Refractive Index, Chromatic Dispersion, Rim Glow)
             final LinearLayout opticsCard = UiSheetComponents.createCard(activity, p);
             opticsCard.addView(UiSheetComponents.createSectionHeaderRow(
                     activity, p, mediumTf,
                     Translator.get(Keys.LiquidGlassSectionOptics),
                     Color.rgb(124, 77, 255), UiVectorIcons.ICON_SPARKLES));
 
-            sliderBindings[2] = addSliderRow(
+            sliderBindings[3] = addSliderRow(
                     opticsCard, activity, p, mediumTf, rtl,
                     Keys.LiquidGlassIntensity,
                     LiquidGlass.INTENSITY_MIN, LiquidGlass.INTENSITY_MAX, 5,
@@ -332,7 +349,7 @@ public final class LiquidGlassSheet {
                         if (onChanged != null) onChanged.run();
                     });
 
-            sliderBindings[3] = addSliderRow(
+            sliderBindings[4] = addSliderRow(
                     opticsCard, activity, p, mediumTf, rtl,
                     Keys.LiquidGlassThickness,
                     LiquidGlass.THICKNESS_MIN, LiquidGlass.THICKNESS_MAX, 5,
@@ -347,7 +364,7 @@ public final class LiquidGlassSheet {
                         if (onChanged != null) onChanged.run();
                     });
 
-            sliderBindings[4] = addSliderRow(
+            sliderBindings[5] = addSliderRow(
                     opticsCard, activity, p, mediumTf, rtl,
                     Keys.LiquidGlassRefractIndex,
                     LiquidGlass.REFRACT_INDEX_MIN, LiquidGlass.REFRACT_INDEX_MAX, 5,
@@ -362,7 +379,7 @@ public final class LiquidGlassSheet {
                         if (onChanged != null) onChanged.run();
                     });
 
-            sliderBindings[5] = addSliderRow(
+            sliderBindings[6] = addSliderRow(
                     opticsCard, activity, p, mediumTf, rtl,
                     Keys.LiquidGlassChromatic,
                     LiquidGlass.CHROMATIC_MIN, LiquidGlass.CHROMATIC_MAX, 5,
@@ -370,6 +387,21 @@ public final class LiquidGlassSheet {
                     v -> v + "%",
                     val -> {
                         liveVals[6] = val;
+                        opticsPreview.updateOptics(liveVals);
+                    },
+                    () -> {
+                        refreshUiState[0].run();
+                        if (onChanged != null) onChanged.run();
+                    });
+
+            sliderBindings[7] = addSliderRow(
+                    opticsCard, activity, p, mediumTf, rtl,
+                    Keys.LiquidGlassRim,
+                    LiquidGlass.RIM_MIN, LiquidGlass.RIM_MAX, 5,
+                    LiquidGlass::getRim, LiquidGlass::setRim,
+                    v -> v + "%",
+                    val -> {
+                        liveVals[8] = val;
                         opticsPreview.updateOptics(liveVals);
                     },
                     () -> {
@@ -398,6 +430,17 @@ public final class LiquidGlassSheet {
                         if (onChanged != null) onChanged.run();
                     },
                     true);
+            final UiDesign.PillSwitchView headerSw = UiSheetComponents.addToggleRow(
+                    activity, p, null, rtl, expandWrap,
+                    Translator.get(Keys.LiquidGlassHeader),
+                    Translator.get(Keys.LiquidGlassHeaderDesc),
+                    LiquidGlass::isHeaderGlass,
+                    LiquidGlass::setHeaderGlass,
+                    () -> {
+                        refreshUiState[0].run();
+                        if (onChanged != null) onChanged.run();
+                    },
+                    true);
             coverageCard.addView(expandWrap, UiSheetComponents.matchWrap());
 
             final TextView resetRow = UiSheetComponents.addActionRow(
@@ -416,6 +459,7 @@ public final class LiquidGlassSheet {
                                     syncLiveValsFromPrefs(liveVals);
                                     for (SliderBinding b : sliderBindings) b.syncFromPrefs();
                                     expandSw.setChecked(false, true);
+                                    headerSw.setChecked(false, true);
                                     refreshUiState[0].run();
                                     if (onChanged != null) onChanged.run();
                                 })
@@ -473,6 +517,8 @@ public final class LiquidGlassSheet {
         liveVals[4] = LiquidGlass.getThickness();
         liveVals[5] = LiquidGlass.getRefractIndex();
         liveVals[6] = LiquidGlass.getChromatic();
+        liveVals[7] = LiquidGlass.getBlur();
+        liveVals[8] = LiquidGlass.getRim();
     }
 
     private static SliderBinding addSliderRow(
@@ -651,11 +697,13 @@ public final class LiquidGlassSheet {
 
         private int mode = LiquidGlass.MODE_DEFAULT;
         private int opacity = LiquidGlass.DEFAULT_OPACITY;
+        private int blur = LiquidGlass.DEFAULT_BLUR;
         private int bubbleOpacity = LiquidGlass.DEFAULT_BUBBLE_OPACITY;
         private int intensity = LiquidGlass.DEFAULT_INTENSITY;
         private int thickness = LiquidGlass.DEFAULT_THICKNESS;
         private int refractIndex = LiquidGlass.DEFAULT_REFRACT_INDEX;
         private int chromatic = LiquidGlass.DEFAULT_CHROMATIC;
+        private int rim = LiquidGlass.DEFAULT_RIM;
 
         GlassOpticsPreviewView(Context ctx, UiDesign.Palette palette) {
             super(ctx);
@@ -673,6 +721,8 @@ public final class LiquidGlassSheet {
             this.thickness = vals[4];
             this.refractIndex = vals[5];
             this.chromatic = vals[6];
+            if (vals.length >= 8) this.blur = vals[7];
+            if (vals.length >= 9) this.rim = vals[8];
             invalidate();
         }
 
@@ -727,12 +777,15 @@ public final class LiquidGlassSheet {
             canvas.drawCircle(w * 0.80f, h * 0.44f, 32f * d, paint);
             paint.setShader(null);
 
-            // Subtle crisp wallpaper pattern lines
-            paint.setColor(palette.light ? Color.argb(38, 15, 23, 42) : Color.argb(36, 255, 255, 255));
+            // Subtle wallpaper pattern lines softened by current Blur radius
+            float normBlur = glassActive ? ((blur - LiquidGlass.BLUR_MIN) / (float) (LiquidGlass.BLUR_MAX - LiquidGlass.BLUR_MIN)) : 0f;
+            float lineHalfW = (1.25f + 2.4f * normBlur) * d;
+            int lineAlpha = Math.max(12, Math.round((palette.light ? 42 : 40) * (1.1f - 0.65f * normBlur)));
+            paint.setColor(ContrastGuard.withAlpha(palette.light ? Color.rgb(15, 23, 42) : Color.WHITE, lineAlpha));
             for (int i = 0; i < 4; i++) {
                 float lx = w * (0.14f + i * 0.23f);
-                tmpRect.set(lx, 12f * d, lx + 2.5f * d, h - 12f * d);
-                canvas.drawRoundRect(tmpRect, 1.5f * d, 1.5f * d, paint);
+                tmpRect.set(lx - lineHalfW + 1.25f * d, 12f * d, lx + lineHalfW + 1.25f * d, h - 12f * d);
+                canvas.drawRoundRect(tmpRect, lineHalfW, lineHalfW, paint);
             }
 
             // 2. Floating Glass Pill (left/center)
@@ -748,6 +801,7 @@ public final class LiquidGlassSheet {
             float normThick = glassActive ? ((thickness - 50f) / 150f) : 0f;
             float normRefr = glassActive ? ((refractIndex - 110f) / 130f) : 0f;
             float normChrom = glassActive ? (chromatic / 100f) : 0f;
+            float normRim = glassActive ? (rim / 100f) : 0f;
 
             // Chromatic RGB dispersion halos around glass rim
             if (glassActive && normChrom > 0.02f) {
@@ -796,6 +850,11 @@ public final class LiquidGlassSheet {
                     ? Color.argb(palette.light ? 210 : 145, 255, 255, 255)
                     : palette.cardBorderTop);
             canvas.drawRoundRect(pillRect, pillR, pillR, strokePaint);
+            if (glassActive && normRim > 0.02f) {
+                strokePaint.setStrokeWidth((1.4f + 2.0f * normRim) * d);
+                strokePaint.setColor(Color.argb(Math.round(70 + 180 * normRim), 255, 255, 255));
+                canvas.drawRoundRect(pillRect, pillR, pillR, strokePaint);
+            }
 
             // Simulated nav icons inside the floating glass pill
             float pillCy = pillRect.centerY();

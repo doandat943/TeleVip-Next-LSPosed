@@ -289,4 +289,40 @@ public class HideBottomBarTabsTest {
         assertNull(HideBottomBarTabs.resolveExistingNoArgMethodName(
                 FakeMainTabsWithOptional.class, "missingMappedMethod", "missingFallback"));
     }
+
+    @SuppressWarnings("unused")
+    private static class FakeMainTabsVariants {
+        void a() {}
+        void b(boolean animated) {}
+        void c(boolean a, boolean b) {}
+        void d() {}
+        static void e() {}
+        int f() { return 0; }
+    }
+
+    @Test
+    public void resolveCheckTabAndContactsFeedMethodsSupportZeroOneAndTwoArgVariants() {
+        Method zeroArgCallTab = HideBottomBarTabs.resolveCheckTabVisibleMethod(FakeMainTabsVariants.class, "a");
+        assertNotNull(zeroArgCallTab);
+        assertEquals("a", zeroArgCallTab.getName());
+        assertEquals(0, zeroArgCallTab.getParameterCount());
+
+        Method oneArgFeed = HideBottomBarTabs.resolveCheckContactsFeedMethod(FakeMainTabsVariants.class, "b");
+        assertNotNull(oneArgFeed);
+        assertEquals("b", oneArgFeed.getName());
+        assertEquals(1, oneArgFeed.getParameterCount());
+
+        Method twoArgFeed = HideBottomBarTabs.resolveCheckContactsFeedMethod(FakeMainTabsVariants.class, "c");
+        assertNotNull(twoArgFeed);
+        assertEquals("c", twoArgFeed.getName());
+        assertEquals(2, twoArgFeed.getParameterCount());
+
+        Method zeroArgFeed = HideBottomBarTabs.resolveCheckContactsFeedMethod(FakeMainTabsVariants.class, "d");
+        assertNotNull(zeroArgFeed);
+        assertEquals("d", zeroArgFeed.getName());
+        assertEquals(0, zeroArgFeed.getParameterCount());
+
+        assertNull(HideBottomBarTabs.resolveCheckTabVisibleMethod(FakeMainTabsVariants.class, "e"));
+        assertNull(HideBottomBarTabs.resolveCheckContactsFeedMethod(FakeMainTabsVariants.class, "f"));
+    }
 }

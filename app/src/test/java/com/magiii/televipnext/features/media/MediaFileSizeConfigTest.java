@@ -292,4 +292,23 @@ public class MediaFileSizeConfigTest {
         assertFalse(MediaFileSizeConfig.isNewerMessageId(-2100000001, -2100000002));
         assertTrue(MediaFileSizeConfig.isNewerMessageId(-2100000001, 6725));
     }
+
+    @Test
+    public void albumVideoDurationAndCombinedLabelFormatCleanly() {
+        assertNull(MediaFileSizeConfig.formatVideoDuration(0.0));
+        assertNull(MediaFileSizeConfig.formatVideoDuration(-3.5));
+        assertNull(MediaFileSizeConfig.formatVideoDuration(Double.NaN));
+        assertNull(MediaFileSizeConfig.formatVideoDuration(Double.POSITIVE_INFINITY));
+        assertEquals("0:01", MediaFileSizeConfig.formatVideoDuration(0.3));
+        assertEquals("0:09", MediaFileSizeConfig.formatVideoDuration(9.4));
+        assertEquals("1:15", MediaFileSizeConfig.formatVideoDuration(75.2));
+        assertEquals("1:01:01", MediaFileSizeConfig.formatVideoDuration(3661.0));
+
+        assertEquals("0:15 \u00B7 1.2 MB",
+                MediaFileSizeConfig.formatAlbumVideoLabel("0:15", "1.2 MB"));
+        assertEquals("1.2 MB", MediaFileSizeConfig.formatAlbumVideoLabel(null, "1.2 MB"));
+        assertEquals("1.2 MB", MediaFileSizeConfig.formatAlbumVideoLabel("", "1.2 MB"));
+        assertEquals("0:15", MediaFileSizeConfig.formatAlbumVideoLabel("0:15", null));
+        assertEquals("0:15", MediaFileSizeConfig.formatAlbumVideoLabel("0:15", ""));
+    }
 }

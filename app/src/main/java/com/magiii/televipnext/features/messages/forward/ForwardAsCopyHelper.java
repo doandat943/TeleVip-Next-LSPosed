@@ -4,10 +4,12 @@ import com.magiii.televipnext.xposed.BaseMethodHook;
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.config.ConfigManager;
+import com.magiii.televipnext.core.config.NativeConfigController;
 import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.i18n.Translator;
 import com.magiii.televipnext.core.logging.Logger;
+import com.magiii.televipnext.telegram.clients.ClientManager;
 import com.magiii.televipnext.telegram.obfuscate.MappingKeys;
 import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
 import com.magiii.televipnext.core.utils.Utils;
@@ -24,6 +26,7 @@ import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -37,6 +40,8 @@ import com.magiii.televipnext.core.utils.MainThread;
 import com.magiii.televipnext.core.utils.AndroidHelpers;
 import com.magiii.televipnext.features.messages.forward.CopyAttributionConfig;
 import com.magiii.televipnext.features.messages.forward.CopyAttributionFormatter;
+import com.magiii.televipnext.features.messages.deleted.ShowDeletedMessages;
+import com.magiii.televipnext.features.vault.VaultDatabase;
 /**
  * Intercepts forwarding in {@code SendMessagesHelper} to bypass restricted-chat copy
  * restrictions when Removes Content-Saving is enabled and present the interactive
@@ -57,6 +62,7 @@ public class ForwardAsCopyHelper {
     private static final long RETRIGGER_DOWNLOAD_MS = 15_000L;
     private static final long DEFAULT_DOWNLOAD_TIMEOUT_MS = 90_000L;
     private static final long LARGE_DOWNLOAD_TIMEOUT_MS = 180_000L;
+    private static final long DELETED_DOWNLOAD_TIMEOUT_MS = 12_000L;
 
     private static final ScheduledExecutorService DOWNLOAD_POLL_EXECUTOR =
             Executors.newSingleThreadScheduledExecutor(r -> {
@@ -70,6 +76,23 @@ public class ForwardAsCopyHelper {
     private static boolean initialized = false;
     private static volatile Field cachedOwnerField = null;
     private static volatile boolean ownerFieldScanned = false;
+
+    static boolean canBypassRestrictedForward(
+            boolean removeSaving, boolean attrEnabled, boolean nativeClientBypass) {
+        return removeSaving || (attrEnabled && nativeClientBypass);
+    }
+
+    private static boolean hasNativeRestrictedForwardSupport() {
+        ClientManager.Client current = ClientManager.getCurrent();
+        if (current == ClientManager.Client.NagramXF || current == ClientManager.Client.AyuGram) {
+            return true;
+        }
+        return ConfigManager.removesContentSaving != null
+                && ConfigManager.removesContentSaving.hasNativeEquivalent()
+                && Boolean.TRUE.equals(NativeConfigController.getNativeEnabled(
+                        Utils.getCurrentActivity(),
+                        ConfigManager.removesContentSaving.getNativeTarget()));
+    }
 
     static boolean isBypassInterceptActive() {
         return Boolean.TRUE.equals(BYPASS_INTERCEPT.get());
@@ -122,13 +145,6 @@ public class ForwardAsCopyHelper {
                     if (Boolean.TRUE.equals(BYPASS_INTERCEPT.get())) {
                         return;
                     }
-                    boolean removeSaving = ConfigManager.removesContentSaving != null
-                            && ConfigManager.removesContentSaving.isEnable();
-                    CopyAttributionFormatter.Config attrConfig = CopyAttributionConfig.load();
-                    boolean attrEnabled = attrConfig.enabled;
-                    if (!removeSaving && !attrEnabled) {
-                        return;
-                    }
                     if (param.args == null || param.args.length < 6) return;
                     if (!(param.args[0] instanceof ArrayList) || !(param.args[1] instanceof Long)
                             || !(param.args[2] instanceof Boolean) || !(param.args[3] instanceof Boolean)) {
@@ -138,6 +154,24 @@ public class ForwardAsCopyHelper {
                     @SuppressWarnings("unchecked")
                     ArrayList<Object> messages = (ArrayList<Object>) param.args[0];
                     if (messages == null || messages.isEmpty()) return;
+
+                    boolean removeSaving = ConfigManager.removesContentSaving != null
+                            && ConfigManager.removesContentSaving.isEnable();
+                    CopyAttributionFormatter.Config attrConfig = CopyAttributionConfig.load();
+                    boolean attrEnabled = attrConfig.enabled;
+                    boolean canBypassRestricted = canBypassRestrictedForward(
+                            removeSaving, attrEnabled, attrEnabled && !removeSaving && hasNativeRestrictedForwardSupport());
+                    int account = resolveAccount(param.thisObject);
+                    boolean hasDeleted = false;
+                    for (Object msgObj : messages) {
+                        if (msgObj != null && isDeletedMessage(msgObj, account)) {
+                            hasDeleted = true;
+                            break;
+                        }
+                    }
+                    if (!removeSaving && !attrEnabled && !hasDeleted) {
+                        return;
+                    }
 
                     long peer = (Long) param.args[1];
                     boolean forwardFromMyName = (Boolean) param.args[2];
@@ -149,7 +183,7 @@ public class ForwardAsCopyHelper {
                     long monoForumPeer = extractMonoForumPeer(param.args);
 
                     boolean copyNormalFallback = attrEnabled && !forwardFromMyName;
-                    int account = resolveAccount(param.thisObject);
+                    boolean checkRestrictions = canBypassRestricted || attrEnabled;
 
                     ArrayList<Object> restrictedMsgs = new ArrayList<>();
                     ArrayList<Object> normalMsgs = new ArrayList<>();
@@ -157,9 +191,11 @@ public class ForwardAsCopyHelper {
                     ArrayList<Object> passthrough = new ArrayList<>();
                     for (Object msgObj : messages) {
                         if (msgObj == null) continue;
-                        if (isRestrictedMessage(msgObj, account)) {
+                        boolean deleted = hasDeleted && isDeletedMessage(msgObj, account);
+                        boolean restricted = checkRestrictions && isRestrictedMessage(msgObj, account);
+                        if (deleted || restricted) {
                             restrictedMsgs.add(msgObj);
-                            if (removeSaving) {
+                            if (deleted || canBypassRestricted) {
                                 copyBatch.add(msgObj);
                             } else {
                                 passthrough.add(msgObj);
@@ -176,11 +212,11 @@ public class ForwardAsCopyHelper {
 
                     if (CopyAttributionFormatter.shouldShowForwardPicker(attrConfig.enabled, forwardFromMyName)) {
                         boolean allowNative = !normalMsgs.isEmpty();
-                        boolean hasAnyHandled = allowNative || (!restrictedMsgs.isEmpty() && removeSaving);
+                        boolean hasAnyHandled = allowNative || (!restrictedMsgs.isEmpty() && (canBypassRestricted || hasDeleted));
                         Method hookedMethod = param.method instanceof Method ? (Method) param.method : null;
                         if (hasAnyHandled && hookedMethod != null && ForwardAsCopyPanelBridge.showInteractiveForwardPicker(
                                 param.thisObject, hookedMethod, param.args, messages, restrictedMsgs, normalMsgs,
-                                removeSaving, allowNative, peer, hideCaption, notify,
+                                canBypassRestricted, allowNative, peer, hideCaption, notify,
                                 scheduleDate, scheduleRepeat, replyToTopMsg, monoForumPeer, attrConfig)) {
                             param.setResult(0);
                             return;
@@ -413,9 +449,6 @@ public class ForwardAsCopyHelper {
         }
         boolean removeSaving = ConfigManager.removesContentSaving != null
                 && ConfigManager.removesContentSaving.isEnable();
-        if (!removeSaving) {
-            return;
-        }
         if (param.args == null || param.args.length < 2
                 || !(param.args[0] instanceof ArrayList)
                 || !(param.args[1] instanceof Long)) {
@@ -431,7 +464,7 @@ public class ForwardAsCopyHelper {
         int account = resolveAccount(param.thisObject);
         ArrayList<Object> restrictedCopy = new ArrayList<>();
         ArrayList<Object> passthrough = new ArrayList<>();
-        partitionRestrictedMessages(messages, account, restrictedCopy, passthrough);
+        partitionRestrictedMessages(messages, account, removeSaving, restrictedCopy, passthrough);
         if (restrictedCopy.isEmpty()) {
             return;
         }
@@ -454,7 +487,7 @@ public class ForwardAsCopyHelper {
         }
     }
 
-    private static int resolveAccount(Object controllerObj) {
+    static int resolveAccount(Object controllerObj) {
         if (controllerObj != null) {
             try {
                 Field f = MappedReflect.resolveField(controllerObj.getClass(), "BaseController", "currentAccount");
@@ -473,11 +506,13 @@ public class ForwardAsCopyHelper {
     private static void partitionRestrictedMessages(
             ArrayList<Object> messages,
             int account,
+            boolean removeSaving,
             ArrayList<Object> restrictedOut,
             ArrayList<Object> passthroughOut) {
         for (Object msgObj : messages) {
             if (msgObj == null) continue;
-            if (isRestrictedMessage(msgObj, account)) {
+            if (isDeletedMessage(msgObj, account)
+                    || (removeSaving && isRestrictedMessage(msgObj, account))) {
                 restrictedOut.add(msgObj);
             } else {
                 passthroughOut.add(msgObj);
@@ -554,6 +589,27 @@ public class ForwardAsCopyHelper {
         Class<?> moCls = ClassLoad.getClass(ClassNames.MESSAGE_OBJECT, Utils.classLoader, false);
         if (moCls != null && moCls.isInstance(arg)) return true;
         return arg.getClass().getName().contains("MessageObject");
+    }
+
+    static boolean isDeletedFlags(int flags) {
+        return (flags & ShowDeletedMessages.FLAG_DELETED) != 0;
+    }
+
+    static boolean isDeletedMessage(Object msgObj, int account) {
+        try {
+            Object owner = getOwner(msgObj);
+            if (owner == null) return false;
+            if (isDeletedFlags(MappedReflect.getInt(owner, "TLRPC$Message", "flags", 0))) {
+                return true;
+            }
+            int msgId = MappedReflect.getInt(owner, "TLRPC$Message", "id", 0);
+            if (msgId > 0) {
+                long dialogId = getMessageDialogId(msgObj, owner);
+                boolean isChannel = ShowDeletedMessages.resolveChannelId(owner) > 0L;
+                return VaultDatabase.getCachedDeletedAtMs(account, dialogId, msgId, isChannel) > 0L;
+            }
+        } catch (Throwable ignored) {}
+        return false;
     }
 
     private static boolean isRestrictedMessage(Object msgObj, int account) {
@@ -696,6 +752,43 @@ public class ForwardAsCopyHelper {
         return copyMessageToPeer(account, rawMsgObj, targetPeer, true, hideCaption, false);
     }
 
+    /** Copies a single message or full album (when {@code chatFrag} contains sibling items). */
+    public static boolean copyMessageOrAlbumToPeer(
+            int account, Object chatFrag, Object rawMsgObj, long targetPeer, boolean hideCaption) {
+        return copyMessageOrAlbumToPeer(account, chatFrag, rawMsgObj, targetPeer, true, hideCaption, false);
+    }
+
+    /** Copies or forwards a single message or full album to {@code targetPeer} with explicit quote/caption/silent flags. */
+    public static boolean copyMessageOrAlbumToPeer(
+            int account, Object chatFrag, Object rawMsgObj, long targetPeer,
+            boolean removeQuote, boolean hideCaption, boolean silent) {
+        if (rawMsgObj == null || targetPeer == 0L) return false;
+        try {
+            Class<?> smhClass = ClassLoad.getClass(ClassNames.SEND_MESSAGES_HELPER, Utils.classLoader, false);
+            if (smhClass == null) return false;
+            Object smh = getSendMessagesHelperInstance(smhClass, account);
+            if (smh == null) return false;
+            List<Object> items = collectAlbumFromChatFragment(chatFrag, rawMsgObj);
+            if (items.isEmpty()) items = Collections.singletonList(rawMsgObj);
+            boolean restricted = isRestrictedBucket(items, account);
+            boolean notify = !silent;
+            if (!removeQuote && !restricted
+                    && invokeNativeForwardList(smh, smhClass, items, targetPeer, hideCaption, notify)) {
+                return true;
+            }
+            boolean allowServerRef = !restricted;
+            CopyAttributionFormatter.Config attrCfg = removeQuote
+                    ? new CopyAttributionFormatter.Config(false, false, false, false, false, false, false, 0, 0, 0, 0)
+                    : CopyAttributionConfig.load();
+            sendCopies(smh, items, targetPeer, removeQuote, hideCaption, notify, 0, 0,
+                    null, 0L, allowServerRef, attrCfg);
+            return true;
+        } catch (Throwable t) {
+            Logger.e(t);
+            return false;
+        }
+    }
+
     public static boolean sendPlainTextToPeer(int account, long targetPeer, String text, boolean notify) {
         if (targetPeer == 0L || text == null || text.isEmpty()) return false;
         try {
@@ -711,37 +804,138 @@ public class ForwardAsCopyHelper {
     }
 
     /**
-     * Copies or forwards a single message to {@code targetPeer} with explicit quote, caption, and silent flags.
+     * Sends archived local text and/or a local media file directly inside Telegram to {@code targetPeer}
+     * using native {@code SendMessagesHelper} pipelines (photo, video, voice note, document, or text).
      */
-    public static boolean copyMessageToPeer(
-            int account, Object rawMsgObj, long targetPeer, boolean removeQuote, boolean hideCaption, boolean silent) {
-        if (rawMsgObj == null || targetPeer == 0L) return false;
+    public static boolean sendLocalContentToPeer(
+            int account,
+            long targetPeer,
+            File mediaFile,
+            String text,
+            String mediaSummary,
+            boolean notify) {
+        if (targetPeer == 0L) return false;
         try {
             Class<?> smhClass = ClassLoad.getClass(ClassNames.SEND_MESSAGES_HELPER, Utils.classLoader, false);
             if (smhClass == null) return false;
             Object smh = getSendMessagesHelperInstance(smhClass, account);
             if (smh == null) return false;
-            boolean restricted = isRestrictedMessage(rawMsgObj, account);
-            boolean notify = !silent;
-            if (!removeQuote && !restricted && invokeNativeForward(smh, smhClass, rawMsgObj, targetPeer, hideCaption, notify)) {
-                return true;
-            }
-            boolean allowServerRef = !restricted;
-            CopyAttributionFormatter.Config attrCfg = removeQuote
-                    ? new CopyAttributionFormatter.Config(false, false, false, false, false, false, false, 0, 0, 0, 0)
-                    : CopyAttributionConfig.load();
-            List<Object> single = Collections.singletonList(rawMsgObj);
-            sendCopies(smh, single, targetPeer, removeQuote, hideCaption, notify, 0, 0,
-                    null, 0L, allowServerRef, attrCfg);
-            return true;
+            return ForwardAsCopySender.sendLocalContentToPeer(
+                    smh, account, targetPeer, mediaFile, text, mediaSummary, notify);
         } catch (Throwable t) {
             Logger.e(t);
             return false;
         }
     }
 
-    private static boolean invokeNativeForward(
-            Object smh, Class<?> smhClass, Object rawMsgObj, long targetPeer, boolean hideCaption, boolean notify) {
+    /**
+     * Generates and caches a video thumbnail on a background thread before dispatching video sends
+     * so {@code SendMessagesHelper.prepareSendingMedia} preserves video playback metadata.
+     */
+    public static void prewarmLocalMediaThumbnailIfNeeded(File mediaFile, String mediaSummary) {
+        if (mediaFile == null || !mediaFile.isFile()) return;
+        if (ForwardAsCopySender.classifyLocalMediaKind(mediaFile.getName(), mediaSummary)
+                == ForwardAsCopySender.LOCAL_MEDIA_VIDEO) {
+            ForwardAsCopySender.ensureVideoThumbnail(mediaFile);
+        }
+    }
+
+    /**
+     * Copies or forwards a single message to {@code targetPeer} with explicit quote, caption, and silent flags.
+     */
+    public static boolean copyMessageToPeer(
+            int account, Object rawMsgObj, long targetPeer, boolean removeQuote, boolean hideCaption, boolean silent) {
+        return copyMessageOrAlbumToPeer(account, null, rawMsgObj, targetPeer, removeQuote, hideCaption, silent);
+    }
+
+    static List<Object> collectAlbumFromChatFragment(Object chatFrag, Object rawMsgObj) {
+        if (rawMsgObj == null) return Collections.emptyList();
+        Object owner = getOwner(rawMsgObj);
+        long groupedId = owner != null ? MappedReflect.getLong(owner, "TLRPC$Message", "grouped_id", 0L) : 0L;
+        if (groupedId == 0L || chatFrag == null) {
+            return Collections.singletonList(rawMsgObj);
+        }
+        long targetDialogId = getMessageDialogId(rawMsgObj, owner);
+        List<Object> bestMatch = null;
+        for (Class<?> c = chatFrag.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+            for (Field f : c.getDeclaredFields()) {
+                if (Modifier.isStatic(f.getModifiers())) continue;
+                if (!List.class.isAssignableFrom(f.getType()) && f.getType() != Object.class) continue;
+                Object val;
+                try {
+                    f.setAccessible(true);
+                    val = f.get(chatFrag);
+                } catch (Throwable ignored) {
+                    continue;
+                }
+                if (!(val instanceof List<?>)) continue;
+                List<?> list = (List<?>) val;
+                if (list.size() < 2) continue;
+                LinkedHashMap<Integer, Object> byId = new LinkedHashMap<>();
+                List<Object> zeroIdExtras = null;
+                boolean sawMessageType = false;
+                for (int i = 0, n = list.size(); i < n; i++) {
+                    Object el = list.get(i);
+                    if (el == null) continue;
+                    if (!sawMessageType) {
+                        if (!rawMsgObj.getClass().isInstance(el) && getOwner(el) == null) {
+                            break;
+                        }
+                        sawMessageType = true;
+                    }
+                    Object elOwner = getOwner(el);
+                    if (elOwner == null) continue;
+                    long gid = MappedReflect.getLong(elOwner, "TLRPC$Message", "grouped_id", 0L);
+                    if (gid != groupedId) continue;
+                    if (targetDialogId != 0L) {
+                        long elDialogId = getMessageDialogId(el, elOwner);
+                        if (elDialogId != 0L && elDialogId != targetDialogId) continue;
+                    }
+                    int id = extractMessageId(el);
+                    if (id != 0) {
+                        if (!byId.containsKey(id)) {
+                            byId.put(id, el);
+                        }
+                    } else {
+                        if (zeroIdExtras == null) zeroIdExtras = new ArrayList<>(2);
+                        if (!zeroIdExtras.contains(el)) zeroIdExtras.add(el);
+                    }
+                    if (byId.size() + (zeroIdExtras != null ? zeroIdExtras.size() : 0) >= 20) {
+                        break;
+                    }
+                }
+                int total = byId.size() + (zeroIdExtras != null ? zeroIdExtras.size() : 0);
+                if (total > 1 && (bestMatch == null || total > bestMatch.size())) {
+                    List<Object> combined = new ArrayList<>(total);
+                    combined.addAll(byId.values());
+                    if (zeroIdExtras != null) combined.addAll(zeroIdExtras);
+                    bestMatch = combined;
+                }
+            }
+        }
+        if (bestMatch == null || bestMatch.size() <= 1) {
+            return Collections.singletonList(rawMsgObj);
+        }
+        int selfId = extractMessageId(rawMsgObj);
+        if (selfId != 0) {
+            boolean hasSelf = false;
+            for (Object item : bestMatch) {
+                if (extractMessageId(item) == selfId) {
+                    hasSelf = true;
+                    break;
+                }
+            }
+            if (!hasSelf) bestMatch.add(rawMsgObj);
+        } else if (!bestMatch.contains(rawMsgObj)) {
+            bestMatch.add(rawMsgObj);
+        }
+        bestMatch.sort((a, b) -> Integer.compare(extractMessageId(a), extractMessageId(b)));
+        return bestMatch;
+    }
+
+    private static boolean invokeNativeForwardList(
+            Object smh, Class<?> smhClass, List<Object> rawMsgs, long targetPeer, boolean hideCaption, boolean notify) {
+        if (rawMsgs == null || rawMsgs.isEmpty()) return false;
         try {
             String fwdName = Obfuscate.getMethodName("SendMessagesHelper", "sendMessageForward");
             if (ForwardAsCopyAttribution.isEmptyStr(fwdName) || "sendMessageForward".equals(fwdName)) {
@@ -761,9 +955,7 @@ public class ForwardAsCopyHelper {
             if (best == null) return false;
             Class<?>[] pt = best.getParameterTypes();
             Object[] args = new Object[pt.length];
-            ArrayList<Object> single = new ArrayList<>(1);
-            single.add(rawMsgObj);
-            args[0] = single;
+            args[0] = new ArrayList<>(rawMsgs);
             args[1] = targetPeer;
             args[2] = Boolean.FALSE;
             args[3] = hideCaption;
@@ -830,7 +1022,17 @@ public class ForwardAsCopyHelper {
     private static boolean isRestrictedBucket(List<Object> bucket, int account) {
         if (bucket == null) return false;
         for (Object msgObj : bucket) {
-            if (isRestrictedMessage(msgObj, account)) {
+            if (isDeletedMessage(msgObj, account) || isRestrictedMessage(msgObj, account)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean isDeletedBucket(List<Object> bucket, int account) {
+        if (bucket == null) return false;
+        for (Object msgObj : bucket) {
+            if (isDeletedMessage(msgObj, account)) {
                 return true;
             }
         }
@@ -1027,7 +1229,9 @@ public class ForwardAsCopyHelper {
                     }
 
                     long elapsed = System.currentTimeMillis() - bucketStartMs;
-                    long timeoutMs = ForwardAsCopySender.hasLargeMedia(head) ? LARGE_DOWNLOAD_TIMEOUT_MS : DEFAULT_DOWNLOAD_TIMEOUT_MS;
+                    long timeoutMs = isDeletedBucket(head, account)
+                            ? DELETED_DOWNLOAD_TIMEOUT_MS
+                            : (ForwardAsCopySender.hasLargeMedia(head) ? LARGE_DOWNLOAD_TIMEOUT_MS : DEFAULT_DOWNLOAD_TIMEOUT_MS);
                     if (!retriggered && elapsed >= RETRIGGER_DOWNLOAD_MS) {
                         retriggered = true;
                         MainThread.post(() -> ForwardAsCopySender.triggerDownloadsForBucket(head, account));

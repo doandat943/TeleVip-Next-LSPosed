@@ -402,18 +402,53 @@ public final class MessageFilterEngine {
             out.add(snapshot.forwardSourceName.trim());
         }
 
-        // 5. Notable words from message text if still few chips
+        // 5. Notable words / CJK phrases from message text if still few chips
         if (out.size() < 8 && !fullText.isEmpty()) {
-            for (String word : fullText.split("[\\s,.;:!?()\\[\\]\"'<>]+")) {
+            for (String word : fullText.split("[\\s,.;:!?()\\[\\]\"'<>，。、；：！？（）【】《》「」『』“”‘’…—·]+")) {
                 String w = word.trim();
-                if (w.length() >= 4 && w.length() <= 24 && !w.startsWith("http")) {
+                if (w.isEmpty() || w.startsWith("http")) continue;
+                if (containsCjk(w)) {
+                    if (w.length() >= 2 && w.length() <= 24) {
+                        out.add(w);
+                    } else if (w.length() > 24) {
+                        int addedChunks = 0;
+                        int pos = 0;
+                        while (pos < w.length() && addedChunks < 2 && out.size() < 10) {
+                            int end = Math.min(w.length(), pos + 12);
+                            if (end < w.length() && Character.isHighSurrogate(w.charAt(end - 1))) {
+                                end--;
+                            }
+                            if (end <= pos) break;
+                            String chunk = w.substring(pos, end);
+                            if (chunk.length() >= 2) {
+                                out.add(chunk);
+                                addedChunks++;
+                            }
+                            pos = end;
+                        }
+                    }
+                } else if (w.length() >= 4 && w.length() <= 24) {
                     out.add(w);
-                    if (out.size() >= 10) break;
                 }
+                if (out.size() >= 10) break;
             }
         }
 
         return new ArrayList<>(out);
+    }
+
+    private static boolean containsCjk(String s) {
+        if (s == null || s.isEmpty()) return false;
+        for (int i = 0; i < s.length(); i++) {
+            char ch = s.charAt(i);
+            if ((ch >= '\u4E00' && ch <= '\u9FFF')
+                    || (ch >= '\u3400' && ch <= '\u4DBF')
+                    || (ch >= '\u3040' && ch <= '\u30FF')
+                    || (ch >= '\uAC00' && ch <= '\uD7AF')) {
+                return true;
+            }
+        }
+        return false;
     }
 
     // -------------------------------------------------------------------------

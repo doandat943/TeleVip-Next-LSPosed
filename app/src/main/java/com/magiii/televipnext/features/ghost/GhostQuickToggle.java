@@ -652,8 +652,14 @@ public final class GhostQuickToggle {
     private static void hideActionMode(Object dialogsActivity) {
         try {
             Object actionBar = getActionBar(dialogsActivity);
-            if (actionBar != null && ReflectHelper.findMethodExactIfExists(actionBar.getClass(), "hideActionMode") != null) {
-                ReflectHelper.callMethod(actionBar, "hideActionMode");
+            if (actionBar == null) return;
+            String mapped = Obfuscate.getMethodName("ActionBar", "hideActionMode");
+            for (String name : new String[]{mapped, "hideActionMode"}) {
+                if (name != null && !name.isEmpty()
+                        && ReflectHelper.findMethodExactIfExists(actionBar.getClass(), name) != null) {
+                    ReflectHelper.callMethod(actionBar, name);
+                    return;
+                }
             }
         } catch (Throwable ignored) {}
     }

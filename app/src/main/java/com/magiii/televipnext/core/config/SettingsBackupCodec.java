@@ -215,12 +215,15 @@ public final class SettingsBackupCodec {
         allow(Keys.Calendar + "Int", ValueType.INT, CAT_APPEARANCE);
         allow(Keys.LiquidGlass + "Int", ValueType.INT, CAT_APPEARANCE);
         allow("LiquidGlassOpacityInt", ValueType.INT, CAT_APPEARANCE);
+        allow("LiquidGlassBlurInt", ValueType.INT, CAT_APPEARANCE);
         allow("LiquidGlassBubbleOpacityInt", ValueType.INT, CAT_APPEARANCE);
         allow("LiquidGlassIntensityInt", ValueType.INT, CAT_APPEARANCE);
         allow("LiquidGlassThicknessInt", ValueType.INT, CAT_APPEARANCE);
         allow("LiquidGlassRefractIndexInt", ValueType.INT, CAT_APPEARANCE);
         allow("LiquidGlassChromaticInt", ValueType.INT, CAT_APPEARANCE);
+        allow("LiquidGlassRimInt", ValueType.INT, CAT_APPEARANCE);
         allow("LiquidGlassExpandAll", ValueType.BOOLEAN, CAT_APPEARANCE);
+        allow("LiquidGlassHeader", ValueType.BOOLEAN, CAT_APPEARANCE);
 
         // Premium toggles, Copy Attribution, Updates & Experimental
         // (LocalPinnedDialogIds_* and LocalAllChatsIndex_* are strictly excluded -> Vault)

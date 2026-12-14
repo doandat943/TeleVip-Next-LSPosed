@@ -53,6 +53,13 @@ public class EditOnlineTextViewTest {
             EditOnlineTextView.recordOfflineTimestamp(2, 0);
 
             assertEquals((int) (now - 120), EditOnlineTextView.resolveRecordedOfflineEpoch(0, now));
+            // Recording a more recent valid offline epoch updates the stored value cleanly
+            EditOnlineTextView.recordOfflineTimestamp(0, (int) (now - 30));
+            assertEquals((int) (now - 30), EditOnlineTextView.resolveRecordedOfflineEpoch(0, now));
+            // Zero/negative epochs never erase a valid recorded timestamp
+            EditOnlineTextView.recordOfflineTimestamp(0, 0);
+            EditOnlineTextView.recordOfflineTimestamp(0, -1);
+            assertEquals((int) (now - 30), EditOnlineTextView.resolveRecordedOfflineEpoch(0, now));
             assertEquals(0, EditOnlineTextView.resolveRecordedOfflineEpoch(1, now));
             assertEquals(0, EditOnlineTextView.resolveRecordedOfflineEpoch(2, now));
         } finally {

@@ -154,14 +154,6 @@ public final class PlaybackHooks {
         final Method updateMuteMethod = updMuteM;
         if (updateMuteMethod != null) updateMuteMethod.setAccessible(true);
 
-        String mappedHq = Obfuscate.getFieldName("PhotoViewer", "sendPhotoHighQuality");
-        Field hqF = ReflectHelper.findFieldIfExists(pvCls, mappedHq);
-        if (hqF == null && !"sendPhotoHighQuality".equals(mappedHq)) {
-            hqF = ReflectHelper.findFieldIfExists(pvCls, "sendPhotoHighQuality");
-        }
-        final Field sendHqField = (hqF != null && hqF.getType() == boolean.class) ? hqF : null;
-        if (sendHqField != null) sendHqField.setAccessible(true);
-
         // 1. Start videos muted & apply Best Quality Media default on PhotoViewer#openPhoto
         String openName = Obfuscate.getMethodName("PhotoViewer", "openPhoto");
         if (openName != null && !openName.isEmpty()) {
@@ -181,12 +173,7 @@ public final class PlaybackHooks {
                         } catch (Throwable ignored) {}
                     }
                     if (cfg.sendBestQualityMedia) {
-                        try {
-                            if (sendHqField != null) {
-                                sendHqField.setBoolean(param.thisObject, true);
-                            }
-                            syncBestQualityPref();
-                        } catch (Throwable ignored) {}
+                        syncBestQualityPref();
                     }
                 }
             });

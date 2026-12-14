@@ -643,7 +643,7 @@ public final class ChatUxHooks {
                         ChatUxConfig.State cfg = ChatUxConfig.load();
                         if (!cfg.enabled || !cfg.hideSendAsButton || param.thisObject == null) return;
                         try {
-                            Object btn = MappedReflect.getObject(param.thisObject, "ChatActivityEnterView", "sendAsButton");
+                            Object btn = MappedReflect.getObject(param.thisObject, "ChatActivityEnterView", "senderSelectView");
                             if (btn instanceof View) {
                                 ((View) btn).setVisibility(View.GONE);
                             }

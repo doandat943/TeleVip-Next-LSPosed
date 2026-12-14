@@ -1209,13 +1209,16 @@ public class SettingsActivity {
             String glassExtra = Translator.get(Keys.LiquidGlass) + " "
                     + Translator.get(Keys.LiquidGlassPreset) + " "
                     + Translator.get(Keys.LiquidGlassOpacity) + " "
+                    + Translator.get(Keys.LiquidGlassBlur) + " "
                     + Translator.get(Keys.LiquidGlassBubbleOpacity) + " "
                     + Translator.get(Keys.LiquidGlassIntensity) + " "
                     + Translator.get(Keys.LiquidGlassThickness) + " "
                     + Translator.get(Keys.LiquidGlassRefractIndex) + " "
                     + Translator.get(Keys.LiquidGlassChromatic) + " "
-                    + Translator.get(Keys.LiquidGlassExpandAll)
-                    + " glass blur opacity refraction chromatic crystal ios subtle bubble";
+                    + Translator.get(Keys.LiquidGlassRim) + " "
+                    + Translator.get(Keys.LiquidGlassExpandAll) + " "
+                    + Translator.get(Keys.LiquidGlassHeader)
+                    + " glass blur opacity refraction chromatic rim header actionbar crystal ios subtle bubble";
             searchController.registerSearchEntry(Keys.LiquidGlassSettings, glassCard,
                     Translator.get(Keys.LiquidGlassSettings),
                     Translator.getOrDefault(Keys.LiquidGlass + "Desc", null),

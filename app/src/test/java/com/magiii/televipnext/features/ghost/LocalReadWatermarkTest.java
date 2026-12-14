@@ -183,13 +183,47 @@ public class LocalReadWatermarkTest {
         assertEquals(0, res.newUnreadMentions);
         assertEquals(0, res.newUnreadReactions);
         assertEquals(0, res.newUnreadPollVotes);
+        assertEquals(3, wm.clearedReactionsCount);
 
-        // Once a newer message 1005 arrives, server mentions/reactions above watermark are NOT hidden
-        LocalReadWatermark.DialogReconcileResult newer = LocalReadWatermark.reconcileDialogState(
-                wm, 950, 1005, 55, 1, 2, 1, true, Boolean.FALSE, 5);
-        assertEquals(1, newer.newUnreadMentions);
-        assertEquals(2, newer.newUnreadReactions);
-        assertEquals(1, newer.newUnreadPollVotes);
+        // Once a newer message 1005 arrives: mentions/polls above watermark return, while already-cleared
+        // reaction count (3) remains suppressed (3 - 3 = 0); 1 genuinely new reaction (4 - 3) shows 1.
+        LocalReadWatermark.DialogReconcileResult newerNoNewReactions = LocalReadWatermark.reconcileDialogState(
+                wm, 950, 1005, 55, 1, 3, 1, true, Boolean.FALSE, 5);
+        assertEquals(1, newerNoNewReactions.newUnreadMentions);
+        assertEquals(0, newerNoNewReactions.newUnreadReactions);
+        assertEquals(1, newerNoNewReactions.newUnreadPollVotes);
+
+        LocalReadWatermark.DialogReconcileResult newerWithOneNewReaction = LocalReadWatermark.reconcileDialogState(
+                wm, 950, 1006, 56, 1, 4, 1, true, Boolean.FALSE, 6);
+        assertEquals(1, newerWithOneNewReaction.newUnreadReactions);
+
+        // Server catching up to 0 reactions prunes both clearedReactionsAtId and clearedReactionsCount
+        LocalReadWatermark.DialogReconcileResult prunedReactions = LocalReadWatermark.reconcileDialogState(
+                wm, 950, 1006, 56, 0, 0, 0, true, Boolean.FALSE, 6);
+        assertTrue(prunedReactions.pruned);
+        assertEquals(0, wm.clearedReactionsAtId);
+        assertEquals(0, wm.clearedReactionsCount);
+    }
+
+    @Test
+    public void parseSupportsLegacySevenFieldAndEightFieldReactionCountAndStartupRepair() {
+        // Legacy 7-field row still parses cleanly with clearedReactionsCount == 0
+        Map<Long, LocalReadWatermark.WatermarkEntry> legacy = LocalReadWatermark.parseEntries(
+                "-100123:500:490:500:0:505:1700000000000");
+        LocalReadWatermark.WatermarkEntry legacyWm = legacy.get(-100123L);
+        assertNotNull(legacyWm);
+        assertEquals(500, legacyWm.readMaxId);
+        assertEquals(500, legacyWm.clearedReactionsAtId);
+        assertEquals(0, legacyWm.clearedReactionsCount);
+
+        // 8-field row round-trips clearedReactionsCount cleanly
+        legacyWm.clearedReactionsCount = 4;
+        Map<Long, LocalReadWatermark.WatermarkEntry> roundTrip = LocalReadWatermark.parseEntries(
+                LocalReadWatermark.serializeEntries(legacy));
+        assertEquals(4, roundTrip.get(-100123L).clearedReactionsCount);
+
+        assertEquals(0, LocalReadWatermark.computeStartupRepairedReactions(4, 500, 500, 4));
+        assertEquals(1, LocalReadWatermark.computeStartupRepairedReactions(5, 505, 500, 4));
     }
 
     @Test

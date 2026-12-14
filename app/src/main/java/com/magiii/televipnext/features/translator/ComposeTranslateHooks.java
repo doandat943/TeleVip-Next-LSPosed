@@ -161,6 +161,18 @@ public final class ComposeTranslateHooks {
         return cur.equals(expectedOriginal);
     }
 
+    static boolean isAlreadyTranslatedDraft(String prevTranslated, String currentText) {
+        if (prevTranslated == null || currentText == null) return false;
+        String prevNorm = prevTranslated.replace("\r\n", "\n").trim();
+        String curNorm = currentText.replace("\r\n", "\n").trim();
+        return !prevNorm.isEmpty() && prevNorm.equals(curNorm);
+    }
+
+    static boolean shouldDispatchImmediatelyOnReview(String originalText, String translatedText) {
+        if (translatedText == null || translatedText.trim().isEmpty()) return true;
+        return isAlreadyTranslatedDraft(originalText, translatedText);
+    }
+
     private static final Object CFG_LOCK = new Object();
     private static volatile Map<String, ChatOutgoingConfig> outgoingConfigs;
 
@@ -400,7 +412,7 @@ public final class ComposeTranslateHooks {
                 final String dKey = dialogKey(account, peer);
                 // Anti-double-translate guard (if user already reviewed this exact translated text)
                 String prevTranslated = LAST_TRANSLATED_DRAFT.get(dKey);
-                if (prevTranslated != null && prevTranslated.equals(text)) {
+                if (isAlreadyTranslatedDraft(prevTranslated, text)) {
                     LAST_TRANSLATED_DRAFT.remove(dKey);
                     LAST_DRAFT_UNDO.remove(dKey);
                     postMain(() -> refreshComposerBadgeForDialog(account, peer));
@@ -459,7 +471,7 @@ public final class ComposeTranslateHooks {
                             remappedEntities = null;
                         }
 
-                        if (reviewFirst) {
+                        if (reviewFirst && !shouldDispatchImmediatelyOnReview(text, translated)) {
                             postMain(() -> {
                                 EditText editText = findComposerEditText(account, peer);
                                 if (editText != null && editText.isAttachedToWindow()) {
@@ -468,9 +480,13 @@ public final class ComposeTranslateHooks {
                                     if (!shouldApplyAsyncDraft(text, curDraft, true)) {
                                         return;
                                     }
-                                    LAST_TRANSLATED_DRAFT.put(dKey, translated);
-                                    LAST_DRAFT_UNDO.put(dKey, new DraftUndoEntry(text, translated, targetLang));
                                     setComposerTextClamped(editText, translated);
+                                    Editable appliedEd = editText.getText();
+                                    String storedDraft = (appliedEd != null && !appliedEd.toString().isEmpty())
+                                            ? appliedEd.toString()
+                                            : translated;
+                                    LAST_TRANSLATED_DRAFT.put(dKey, storedDraft);
+                                    LAST_DRAFT_UNDO.put(dKey, new DraftUndoEntry(text, storedDraft, targetLang));
                                     refreshComposerBadgeForDialog(account, peer);
                                     showShortToast(String.format(
                                             Locale.getDefault(),
@@ -1122,9 +1138,13 @@ public final class ComposeTranslateHooks {
                         int caretPos = partial
                                 ? range[0] + translated.length()
                                 : updatedFull.length();
-                        LAST_TRANSLATED_DRAFT.put(dKey, updatedFull);
-                        LAST_DRAFT_UNDO.put(dKey, new DraftUndoEntry(draft, updatedFull, targetLang));
                         setComposerTextWithCaret(et, updatedFull, caretPos);
+                        Editable appliedEd = et.getText();
+                        String storedDraft = (appliedEd != null && !appliedEd.toString().isEmpty())
+                                ? appliedEd.toString()
+                                : updatedFull;
+                        LAST_TRANSLATED_DRAFT.put(dKey, storedDraft);
+                        LAST_DRAFT_UNDO.put(dKey, new DraftUndoEntry(draft, storedDraft, targetLang));
                         refreshComposerBadgeForDialog(account, dialogId);
                         String toastKey = partial
                                 ? Keys.TranslatorBeforeSendSelectionToast

@@ -332,8 +332,17 @@ final class ForwardAsCopyPanelBridge {
 
     static void dispatchTarget(PendingForwardTarget t, int choice) {
         boolean hideSender = choice == ForwardModePickerSheet.CHOICE_HIDE_SENDER;
-        ArrayList<Object> restrictedCopy = t.removeSaving ? t.restrictedMsgs : new ArrayList<>();
-        ArrayList<Object> unbypassableRestricted = t.removeSaving ? new ArrayList<>() : t.restrictedMsgs;
+        int account = ForwardAsCopyHelper.resolveAccount(t.smhRef);
+        ArrayList<Object> restrictedCopy = new ArrayList<>();
+        ArrayList<Object> unbypassableRestricted = new ArrayList<>();
+        for (Object msgObj : t.restrictedMsgs) {
+            if (msgObj == null) continue;
+            if (t.removeSaving || ForwardAsCopyHelper.isDeletedMessage(msgObj, account)) {
+                restrictedCopy.add(msgObj);
+            } else {
+                unbypassableRestricted.add(msgObj);
+            }
+        }
 
         if (choice == ForwardModePickerSheet.CHOICE_SOURCE) {
             ArrayList<Object> orderedCopy = new ArrayList<>(t.orderedMsgs.size());
@@ -341,8 +350,11 @@ final class ForwardAsCopyPanelBridge {
             for (Object msgObj : t.orderedMsgs) {
                 if (msgObj == null) continue;
                 if (t.restrictedSet.contains(msgObj)) {
-                    if (t.removeSaving) orderedCopy.add(msgObj);
-                    else sourceUnbypassable.add(msgObj);
+                    if (t.removeSaving || ForwardAsCopyHelper.isDeletedMessage(msgObj, account)) {
+                        orderedCopy.add(msgObj);
+                    } else {
+                        sourceUnbypassable.add(msgObj);
+                    }
                 } else {
                     orderedCopy.add(msgObj);
                 }

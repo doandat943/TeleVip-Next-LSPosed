@@ -22,6 +22,8 @@ public class LiquidGlassTest {
             + "uniform float refract_intensity;\n"
             + "uniform float4 foreground_color_premultiplied;\n"
             + "half4 main(in float2 fragCoord) {\n"
+            + "  half sd = -1.0;\n"
+            + "  half3 normal = half3(0.0, 0.0, 1.0);\n"
             + "  half2 uv = fragCoord;\n"
             + "  half3 refract_vec = half3(0.0, 0.0, -1.0);\n"
             + "  half refract_length = 1.0;\n"
@@ -41,6 +43,8 @@ public class LiquidGlassTest {
             + "uniform float4 arrow;\n"
             + "uniform float4 arrow_axis;\n"
             + "half4 main(in float2 fragCoord) {\n"
+            + "  half sd = -1.0;\n"
+            + "  half3 normal = half3(0.0, 0.0, 1.0);\n"
             + "  float2 uv = fragCoord;\n"
             + "  half3 refract_vec = half3(0.0, 0.0, -1.0);\n"
             + "  half refract_length = 1.0;\n"
@@ -99,6 +103,25 @@ public class LiquidGlassTest {
         assertEquals(0x123456, half & 0x00FFFFFF);
         int clampedMin = LiquidGlass.scaleTintAlpha(0xFFABCDEF, 1);
         assertEquals(38, (clampedMin >>> 24) & 0xFF); // round(255 * 0.15) = 38
+
+        assertEquals(0xFF123456, LiquidGlass.scaleTranslucentColorAlpha(0xFF123456, 40));
+        assertEquals(0x00123456, LiquidGlass.scaleTranslucentColorAlpha(0x00123456, 40));
+        assertEquals(half, LiquidGlass.scaleTranslucentColorAlpha(argb, 50));
+    }
+
+    @Test
+    public void blurRadiusAndHeaderScrimAlphaComputeAndClampSafely() {
+        assertEquals(12.0f, LiquidGlass.computeBlurRadius(12.0f, 100), 0.001f);
+        assertEquals(6.0f, LiquidGlass.computeBlurRadius(12.0f, 50), 0.001f);
+        assertEquals(24.0f, LiquidGlass.computeBlurRadius(12.0f, 200), 0.001f);
+        assertEquals(0.5f, LiquidGlass.computeBlurRadius(1.0f, 25), 0.001f);
+        assertEquals(0.0f, LiquidGlass.computeBlurRadius(0.0f, 50), 0.001f);
+
+        assertEquals(217, LiquidGlass.computeHeaderScrimAlpha(40, false, true));
+        assertEquals(230, LiquidGlass.computeHeaderScrimAlpha(40, true, true));
+        assertEquals(41, LiquidGlass.computeHeaderScrimAlpha(15, false, false));  // 0.16 * 255
+        assertEquals(122, LiquidGlass.computeHeaderScrimAlpha(100, false, false)); // 0.48 * 255
+        assertEquals(49, LiquidGlass.computeHeaderScrimAlpha(40, true, false));   // 0.192 * 255
     }
 
     @Test
@@ -119,16 +142,20 @@ public class LiquidGlassTest {
     }
 
     @Test
-    public void patchAgslShaderInjectsChromaticUniformIntoPlainAndArrowShaders() {
+    public void patchAgslShaderInjectsChromaticAndRimUniformsIntoPlainAndArrowShaders() {
         String patchedPlain = LiquidGlass.patchAgslShader(SAMPLE_PLAIN_AGSL);
         assertNotNull(patchedPlain);
         assertTrue(patchedPlain.contains("uniform float chromatic;"));
+        assertTrue(patchedPlain.contains("uniform float rim;"));
         assertTrue(patchedPlain.contains("float2 refr = float2(uv) - float2(fragCoord);"));
+        assertTrue(patchedPlain.contains("if (rim > 0.001)"));
         assertNull(LiquidGlass.patchAgslShader(patchedPlain));
 
         String patchedArrow = LiquidGlass.patchAgslShader(SAMPLE_ARROW_AGSL);
         assertNotNull(patchedArrow);
         assertTrue(patchedArrow.contains("uniform float chromatic;"));
+        assertTrue(patchedArrow.contains("uniform float rim;"));
+        assertTrue(patchedArrow.contains("if (rim > 0.001)"));
         assertNull(LiquidGlass.patchAgslShader(patchedArrow));
 
         assertNull(LiquidGlass.patchAgslShader(null));
@@ -137,17 +164,20 @@ public class LiquidGlassTest {
 
     @Test
     public void presetsMatchExactConfigurations() {
-        assertEquals(LiquidGlass.PRESET_DEFAULT, LiquidGlass.detectActivePreset(100, 100, 100, 150, 0, 100));
-        assertEquals(LiquidGlass.PRESET_IOS26, LiquidGlass.detectActivePreset(55, 120, 140, 165, 35, 80));
-        assertEquals(LiquidGlass.PRESET_CRYSTAL, LiquidGlass.detectActivePreset(40, 155, 175, 200, 70, 70));
-        assertEquals(LiquidGlass.PRESET_SUBTLE, LiquidGlass.detectActivePreset(75, 90, 115, 145, 15, 90));
-        assertEquals(LiquidGlass.PRESET_CUSTOM, LiquidGlass.detectActivePreset(60, 120, 140, 165, 35, 80));
-        assertEquals(LiquidGlass.PRESET_CUSTOM, LiquidGlass.detectActivePreset(55, 120, 140, 165, 35, 75));
+        assertEquals(LiquidGlass.PRESET_DEFAULT, LiquidGlass.detectActivePreset(100, 100, 100, 100, 150, 0, 0, 100));
+        assertEquals(LiquidGlass.PRESET_IOS26, LiquidGlass.detectActivePreset(55, 70, 120, 140, 165, 35, 55, 80));
+        assertEquals(LiquidGlass.PRESET_CRYSTAL, LiquidGlass.detectActivePreset(40, 45, 155, 175, 200, 70, 80, 70));
+        assertEquals(LiquidGlass.PRESET_SUBTLE, LiquidGlass.detectActivePreset(75, 85, 90, 115, 145, 15, 25, 90));
+        assertEquals(LiquidGlass.PRESET_CUSTOM, LiquidGlass.detectActivePreset(60, 70, 120, 140, 165, 35, 55, 80));
+        assertEquals(LiquidGlass.PRESET_CUSTOM, LiquidGlass.detectActivePreset(55, 75, 120, 140, 165, 35, 55, 80));
+        assertEquals(LiquidGlass.PRESET_CUSTOM, LiquidGlass.detectActivePreset(55, 70, 120, 140, 165, 35, 50, 80));
+        assertEquals(LiquidGlass.PRESET_CUSTOM, LiquidGlass.detectActivePreset(55, 70, 120, 140, 165, 35, 55, 75));
 
-        assertTrue(LiquidGlass.isDefaultTuning(100, 100, 100, 150, 0, 100, false));
-        assertFalse(LiquidGlass.isDefaultTuning(100, 100, 100, 150, 0, 100, true));
-        assertFalse(LiquidGlass.isDefaultTuning(100, 100, 100, 150, 0, 80, false));
-        assertFalse(LiquidGlass.isDefaultTuning(55, 120, 140, 165, 35, 80, false));
+        assertTrue(LiquidGlass.isDefaultTuning(100, 100, 100, 100, 150, 0, 0, 100, false, false));
+        assertFalse(LiquidGlass.isDefaultTuning(100, 100, 100, 100, 150, 0, 0, 100, true, false));
+        assertFalse(LiquidGlass.isDefaultTuning(100, 100, 100, 100, 150, 0, 0, 100, false, true));
+        assertFalse(LiquidGlass.isDefaultTuning(100, 100, 100, 100, 150, 0, 0, 80, false, false));
+        assertFalse(LiquidGlass.isDefaultTuning(55, 70, 120, 140, 165, 35, 55, 80, false, false));
     }
 
     @Test

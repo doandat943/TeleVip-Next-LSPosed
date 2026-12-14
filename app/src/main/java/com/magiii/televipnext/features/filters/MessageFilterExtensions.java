@@ -12,6 +12,7 @@ import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.i18n.Translator;
 import com.magiii.televipnext.core.logging.Logger;
 import com.magiii.televipnext.core.utils.Utils;
+import com.magiii.televipnext.xposed.ReflectHelper;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
@@ -51,6 +52,14 @@ public final class MessageFilterExtensions {
     private static final ConcurrentHashMap<Class<?>, Field> CACHED_REPLY_FIELD = new ConcurrentHashMap<>();
     private static final ConcurrentHashMap<Class<?>, List<Field>> CACHED_REPLY_CANDIDATES = new ConcurrentHashMap<>();
     private static final ConcurrentHashMap<Class<?>, List<Field>> CACHED_QUOTE_DISPLAY_FIELDS = new ConcurrentHashMap<>();
+    private static final ConcurrentHashMap<Class<?>, Field> CACHED_QUOTE_TEXT_FIELD = new ConcurrentHashMap<>();
+
+    private static final class MissingFieldMarker {
+        @SuppressWarnings("unused")
+        byte unused;
+    }
+
+    private static final Field NO_QUOTE_TEXT_FIELD = MissingFieldMarker.class.getDeclaredFields()[0];
 
     // Per-thread active scope guards prevent redundant masking across 5-arg -> 6-arg setMessageObject overloads
     private static final ThreadLocal<Set<Object>> ACTIVE_MASKED_REPLIES =
@@ -63,6 +72,9 @@ public final class MessageFilterExtensions {
         final Object replyMessageObject;
         final List<Field> fields = new ArrayList<>(2);
         final List<Object> originalValues = new ArrayList<>(2);
+        Object quoteHeaderTarget;
+        Field quoteTextField;
+        Object originalQuoteText;
         private boolean restored = false;
 
         QuoteMaskBackup(Object replyMessageObject) {
@@ -70,7 +82,7 @@ public final class MessageFilterExtensions {
         }
 
         boolean isEmpty() {
-            return fields.isEmpty();
+            return fields.isEmpty() && quoteTextField == null;
         }
 
         void restore() {
@@ -80,6 +92,11 @@ public final class MessageFilterExtensions {
                 for (int i = 0; i < fields.size(); i++) {
                     try {
                         fields.get(i).set(replyMessageObject, originalValues.get(i));
+                    } catch (Throwable ignored) {}
+                }
+                if (quoteTextField != null && quoteHeaderTarget != null) {
+                    try {
+                        quoteTextField.set(quoteHeaderTarget, originalQuoteText);
                     } catch (Throwable ignored) {}
                 }
             } finally {
@@ -221,7 +238,11 @@ public final class MessageFilterExtensions {
             if (senderId == 0L) {
                 senderId = extractPeerId(MappedReflect.getObject(replyOwner, "TLRPC$Message", "peer_id"));
             }
-            if (senderId == 0L || !st.isShadowBanned(senderId)) return null;
+            if (senderId == 0L) return null;
+            boolean nativelyBlocked = !st.isShadowBanned(senderId)
+                    && st.hideBlockedUsers
+                    && MessageSnapshotExtractor.isPeerBlockedInTelegram(senderId);
+            if (!shouldMaskQuotedSender(st, senderId, nativelyBlocked)) return null;
 
             Set<Object> activeSet = ACTIVE_MASKED_REPLIES.get();
             if (!activeSet.add(replyMo)) {
@@ -251,6 +272,20 @@ public final class MessageFilterExtensions {
                     backup.originalValues.add(curVal);
                     primary.set(replyMo, maskText);
                 }
+                Object msgOwner = MappedReflect.getObject(messageObject, "MessageObject", "messageOwner");
+                Object replyTo = msgOwner != null ? MappedReflect.getObject(msgOwner, "TLRPC$Message", "reply_to") : null;
+                if (replyTo != null) {
+                    Field qf = resolveQuoteTextField(replyTo.getClass());
+                    if (qf != null) {
+                        Object curQuote = qf.get(replyTo);
+                        if (curQuote instanceof String && !((String) curQuote).isEmpty()) {
+                            backup.quoteHeaderTarget = replyTo;
+                            backup.quoteTextField = qf;
+                            backup.originalQuoteText = curQuote;
+                            qf.set(replyTo, maskText);
+                        }
+                    }
+                }
             } catch (Throwable t) {
                 backup.restore();
                 return null;
@@ -263,6 +298,50 @@ public final class MessageFilterExtensions {
         } catch (Throwable ignored) {
             return null;
         }
+    }
+
+    static boolean shouldMaskQuotedSender(State st, long senderId, boolean nativelyBlocked) {
+        if (st == null || !st.enabled || !st.quoteMaskEnabled || senderId == 0L) return false;
+        if (st.isShadowBanned(senderId)) return true;
+        return st.hideBlockedUsers && nativelyBlocked;
+    }
+
+    static Field resolveQuoteTextField(Class<?> cls) {
+        if (cls == null) return null;
+        Field cached = CACHED_QUOTE_TEXT_FIELD.get(cls);
+        if (cached != null) {
+            return cached == NO_QUOTE_TEXT_FIELD ? null : cached;
+        }
+        Field raw = ReflectHelper.findFieldIfExists(cls, "quote_text");
+        if (isWritableStringField(raw)) {
+            raw.setAccessible(true);
+            CACHED_QUOTE_TEXT_FIELD.put(cls, raw);
+            return raw;
+        }
+        Field unique = null;
+        boolean ambiguous = false;
+        for (Class<?> c = cls; c != null && c != Object.class; c = c.getSuperclass()) {
+            for (Field f : c.getDeclaredFields()) {
+                if (isWritableStringField(f)) {
+                    if (unique != null) {
+                        ambiguous = true;
+                        break;
+                    }
+                    f.setAccessible(true);
+                    unique = f;
+                }
+            }
+            if (ambiguous) break;
+        }
+        Field resolved = (!ambiguous && unique != null) ? unique : NO_QUOTE_TEXT_FIELD;
+        CACHED_QUOTE_TEXT_FIELD.put(cls, resolved);
+        return resolved == NO_QUOTE_TEXT_FIELD ? null : resolved;
+    }
+
+    private static boolean isWritableStringField(Field f) {
+        if (f == null) return false;
+        int mod = f.getModifiers();
+        return !Modifier.isStatic(mod) && !Modifier.isFinal(mod) && f.getType() == String.class;
     }
 
     /**
@@ -595,5 +674,6 @@ public final class MessageFilterExtensions {
         CACHED_REPLY_FIELD.clear();
         CACHED_REPLY_CANDIDATES.clear();
         CACHED_QUOTE_DISPLAY_FIELDS.clear();
+        CACHED_QUOTE_TEXT_FIELD.clear();
     }
 }

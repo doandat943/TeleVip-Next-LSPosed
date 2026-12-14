@@ -89,4 +89,26 @@ public class HideUpdateAppTest {
         assertTrue(methods.stream().anyMatch(m -> m.getParameterCount() == 1));
         assertTrue(methods.stream().anyMatch(m -> m.getParameterCount() == 2));
     }
+
+    @SuppressWarnings("unused")
+    private static class FakeNekogramUpdater {
+        void i(Object listener) {}
+        void g(Object list, Object listener) {}
+        void checkUpdate(Object listener) {}
+        void i() {}
+        void g(Object a, Object b, Object c) {}
+        static void i(Object a, Object b) {}
+        int checkUpdate(Object a, Object b) { return 0; }
+    }
+
+    @Test
+    public void findNekogramUpdateMethodsMatchesObfuscatedAndLiteralSignatures() {
+        List<Method> methods = HideUpdateApp.findNekogramUpdateMethods(
+                FakeNekogramUpdater.class, "i", "g");
+        assertEquals(3, methods.size());
+        assertTrue(methods.stream().anyMatch(m -> "i".equals(m.getName()) && m.getParameterCount() == 1));
+        assertTrue(methods.stream().anyMatch(m -> "g".equals(m.getName()) && m.getParameterCount() == 2));
+        assertTrue(methods.stream().anyMatch(m -> "checkUpdate".equals(m.getName()) && m.getParameterCount() == 1));
+        assertTrue(HideUpdateApp.findNekogramUpdateMethods(null, "i", "g").isEmpty());
+    }
 }

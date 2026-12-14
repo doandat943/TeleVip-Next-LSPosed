@@ -6,8 +6,10 @@ import com.magiii.televipnext.core.config.ConfigPreferences;
 import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.telegram.virtuals.messenger.UserConfig;
 
+import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import com.magiii.televipnext.core.utils.MainThread;
@@ -572,6 +574,54 @@ public final class GhostConfig {
         return base;
     }
 
+    /**
+     * Exports all per-chat Ghost overrides except concealed Hidden Chats dialogs in the canonical
+     * tab-delimited serialization format.
+     */
+    public static String exportVisibleOverridesSerialized(Set<Long> concealedDialogs) {
+        ensureOverridesLoaded();
+        LinkedHashMap<Long, OverrideEntry> visible = new LinkedHashMap<>();
+        synchronized (LOCK) {
+            for (Map.Entry<Long, OverrideEntry> e : OVERRIDES.entrySet()) {
+                Long did = e.getKey();
+                if (did == null || did == 0L) continue;
+                if (concealedDialogs != null && concealedDialogs.contains(did)) continue;
+                visible.put(did, e.getValue());
+            }
+        }
+        return serializeOverrides(visible);
+    }
+
+    /**
+     * Merges serialized per-chat Ghost overrides into the current account-shared override table
+     * without clobbering existing unaffected rules. Returns the number of entries applied.
+     */
+    public static int mergeImportedOverridesSerialized(String serialized) {
+        LinkedHashMap<Long, OverrideEntry> incoming = parseOverrides(serialized);
+        if (incoming.isEmpty()) return 0;
+        ensureOverridesLoaded();
+        List<Long> clearWatermarkIds = new ArrayList<>();
+        synchronized (LOCK) {
+            for (Map.Entry<Long, OverrideEntry> e : incoming.entrySet()) {
+                long did = e.getKey();
+                OverrideEntry entry = e.getValue();
+                if (did == 0L || entry == null) continue;
+                OVERRIDES.put(did, entry);
+                if (entry.mode == OVERRIDE_ALWAYS_VISIBLE
+                        || (entry.mode == OVERRIDE_CUSTOM && (entry.showMask & CAP_READ) != 0)) {
+                    clearWatermarkIds.add(did);
+                }
+            }
+            trimLocked();
+            saveOverridesLocked();
+        }
+        for (Long did : clearWatermarkIds) {
+            LocalReadWatermark.removeWatermarkAllAccounts(did);
+        }
+        notifyUiStateChanged();
+        return incoming.size();
+    }
+
     private static void ensureOverridesLoaded() {
         if (overridesLoaded) return;
         synchronized (LOCK) {
@@ -598,7 +648,7 @@ public final class GhostConfig {
         ConfigPreferences.putString(PREF_PER_CHAT_OVERRIDES, serializeOverrides(OVERRIDES));
     }
 
-    static String serializeOverrides(Map<Long, OverrideEntry> map) {
+    public static String serializeOverrides(Map<Long, OverrideEntry> map) {
         if (map == null || map.isEmpty()) return "";
         StringBuilder sb = new StringBuilder(map.size() * 28);
         for (OverrideEntry e : map.values()) {

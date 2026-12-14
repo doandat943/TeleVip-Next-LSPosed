@@ -421,4 +421,72 @@ public class MessageFilterExtensionsTest {
         assertTrue(names.contains("cap"));
         assertFalse(names.contains("attachPath"));
     }
+
+    @SuppressWarnings("unused")
+    private static final class FakePartialQuoteHeader {
+        String quote_text;
+    }
+
+    @SuppressWarnings("unused")
+    private static final class FakePartialQuoteTlMessage {
+        int id;
+        FakePeer from_id;
+        String message;
+        FakePartialQuoteHeader reply_to;
+    }
+
+    @SuppressWarnings("unused")
+    private static final class FakePartialQuoteMsgObj {
+        FakePartialQuoteTlMessage messageOwner;
+        FakePartialQuoteMsgObj replyMessageObject;
+        CharSequence messageText;
+    }
+
+    @Test
+    public void quoteMask_checksNativeBlockedGateAndMasksAndRestoresPartialQuoteText() {
+        MessageFilterConfig.State st = new MessageFilterConfig.State();
+        st.enabled = true;
+        st.quoteMaskEnabled = true;
+        st.shadowBans.add(new MessageFilterConfig.ShadowBanEntry(777L, "spammer", "Spammer"));
+
+        assertTrue(MessageFilterExtensions.shouldMaskQuotedSender(st, 777L, false));
+        assertFalse(MessageFilterExtensions.shouldMaskQuotedSender(st, 888L, false));
+        st.hideBlockedUsers = true;
+        assertTrue(MessageFilterExtensions.shouldMaskQuotedSender(st, 888L, true));
+        st.hideBlockedUsers = false;
+        assertFalse(MessageFilterExtensions.shouldMaskQuotedSender(st, 888L, true));
+        st.hideBlockedUsers = true;
+        st.quoteMaskEnabled = false;
+        assertFalse(MessageFilterExtensions.shouldMaskQuotedSender(st, 888L, true));
+        st.quoteMaskEnabled = true;
+
+        FakePartialQuoteTlMessage replyOwner = new FakePartialQuoteTlMessage();
+        replyOwner.id = 100;
+        replyOwner.from_id = new FakePeer();
+        replyOwner.from_id.user_id = 777L;
+        replyOwner.message = "Full original reply text";
+
+        FakePartialQuoteMsgObj replyMo = new FakePartialQuoteMsgObj();
+        replyMo.messageOwner = replyOwner;
+        replyMo.messageText = "Displayed reply summary";
+
+        FakePartialQuoteTlMessage mainOwner = new FakePartialQuoteTlMessage();
+        mainOwner.id = 101;
+        mainOwner.reply_to = new FakePartialQuoteHeader();
+        mainOwner.reply_to.quote_text = "Selected spam quote snippet";
+
+        FakePartialQuoteMsgObj mainMo = new FakePartialQuoteMsgObj();
+        mainMo.messageOwner = mainOwner;
+        mainMo.replyMessageObject = replyMo;
+
+        MessageFilterExtensions.QuoteMaskBackup backup =
+                MessageFilterExtensions.applyScopedQuoteMask(mainMo, st, "[Hidden]");
+        assertNotNull(backup);
+        assertEquals("[Hidden]", replyMo.messageText);
+        assertEquals("[Hidden]", mainOwner.reply_to.quote_text);
+
+        backup.restore();
+        assertEquals("Displayed reply summary", replyMo.messageText);
+        assertEquals("Selected spam quote snippet", mainOwner.reply_to.quote_text);
+    }
 }

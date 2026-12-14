@@ -111,6 +111,7 @@ final class AiAssistantTurnCard {
         thinkingBodyTv.setTextColor(host.p.textSecondary);
         thinkingBodyTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
         thinkingBodyTv.setTypeface(Typeface.MONOSPACE);
+        thinkingBodyTv.setTextIsSelectable(true);
         thinkingBodyTv.setLineSpacing(host.dp(2), 1f);
         thinkingBodyTv.setPadding(host.dp(10), host.dp(8), host.dp(10), host.dp(8));
         thinkingBodyTv.setBackground(UiDesign.createInsetSurfaceDrawable(host.p, host.dp(10)));

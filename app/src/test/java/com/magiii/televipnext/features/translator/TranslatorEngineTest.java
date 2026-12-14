@@ -7,6 +7,7 @@ import com.magiii.televipnext.features.ai.core.AiProtocol;
 import com.magiii.televipnext.features.ai.core.AiProvider;
 import com.magiii.televipnext.features.ai.core.AiTaskSlot;
 import com.magiii.televipnext.features.ghost.GhostPeerResolver;
+import com.magiii.televipnext.features.hiddenchats.HiddenChatsConfig;
 import com.magiii.televipnext.features.translator.TranslatorConfig.State;
 
 import org.junit.After;
@@ -14,6 +15,7 @@ import org.junit.Before;
 import org.junit.Test;
 
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 
 import static org.junit.Assert.assertEquals;
@@ -35,6 +37,7 @@ public class TranslatorEngineTest {
         TranslatorEngine.clearCache();
         TranslatorConfig.resetForTests(null);
         AiConfig.resetForTests(null);
+        HiddenChatsConfig.save(new HiddenChatsConfig.State());
     }
 
     @Test
@@ -279,10 +282,73 @@ public class TranslatorEngineTest {
         State localReq = new State();
         localReq.provider = TranslatorConfig.PROVIDER_OPENAI;
         localReq.autoFallback = true;
+        // Local LLM on Secret chat must disable cloud autoFallback
         State safeLocal = TranslatorHooks.preparePrivacySafeState(0, secretDialogId, localReq);
         assertNotNull(safeLocal);
         assertEquals(TranslatorConfig.PROVIDER_OPENAI, safeLocal.provider);
         assertFalse("Local LLM on Secret chat must disable cloud autoFallback", safeLocal.autoFallback);
+    }
+
+    @Test
+    public void prepareDirectTextPrivacySafeState_allowsNormalAndNonChatWhileBlockingSecretHiddenAndProtectedUi() {
+        long secretDialogId = GhostPeerResolver.makeEncryptedDialogId(77);
+        long hiddenDialogId = -100777888L;
+        long normalDialogId = 987654L;
+
+        AiConfig.State aiState = new AiConfig.State();
+        aiState.blockSecretChats = true;
+        aiState.blockHiddenChats = true;
+        AiProvider local = AiProvider.createBlank("prov_local", AiProtocol.OPENAI_RESPONSES);
+        local.name = "Local Ollama";
+        local.baseUrl = "http://127.0.0.1:11434/v1";
+        local.enabled = true;
+        local.upsertModel(AiModelEntry.create("qwen2.5:7b"));
+        aiState.providers.add(local);
+        aiState.taskRoutes.put(AiTaskSlot.FAST_TRANSLATE.id, AiModelRef.of("prov_local", "qwen2.5:7b"));
+        AiConfig.resetForTests(aiState);
+
+        HiddenChatsConfig.State hiddenCfg = new HiddenChatsConfig.State();
+        String[] pin = HiddenChatsConfig.hashPin("1357");
+        hiddenCfg.pinHash = pin[0];
+        hiddenCfg.pinSalt = pin[1];
+        hiddenCfg.enabled = true;
+        hiddenCfg.hiddenDialogs.put("0", Collections.singletonList(hiddenDialogId));
+        HiddenChatsConfig.save(hiddenCfg);
+
+        State google = new State();
+        google.provider = TranslatorConfig.PROVIDER_GOOGLE;
+        google.autoFallback = true;
+
+        // 1. Normal resolved foreground chat -> allowed
+        assertEquals(google, TranslatorHooks.prepareDirectTextPrivacySafeState(
+                0, normalDialogId, false, false, google));
+
+        // 2. Secret resolved chat -> cloud blocked, local AI allowed with autoFallback=false
+        assertNull(TranslatorHooks.prepareDirectTextPrivacySafeState(
+                0, secretDialogId, false, false, google));
+        State localAi = new State();
+        localAi.provider = TranslatorConfig.PROVIDER_OPENAI;
+        localAi.autoFallback = true;
+        State safeLocal = TranslatorHooks.prepareDirectTextPrivacySafeState(
+                0, secretDialogId, false, false, localAi);
+        assertNotNull(safeLocal);
+        assertFalse(safeLocal.autoFallback);
+
+        // 3. Hidden resolved chat -> cloud blocked
+        assertNull(TranslatorHooks.prepareDirectTextPrivacySafeState(
+                0, hiddenDialogId, false, false, google));
+
+        // 4. peerWasPresent == true but resolvedDialogId == 0L -> fails closed
+        assertNull(TranslatorHooks.prepareDirectTextPrivacySafeState(
+                0, 0L, true, false, google));
+
+        // 5. Protected UI active with unknown dialogId -> fails closed
+        assertNull(TranslatorHooks.prepareDirectTextPrivacySafeState(
+                0, 0L, false, true, google));
+
+        // 6. Non-chat / bio / poll (no peer, no protected UI, no foreground chat) -> allowed
+        assertEquals(google, TranslatorHooks.prepareDirectTextPrivacySafeState(
+                0, 0L, false, false, google));
     }
 
     @Test

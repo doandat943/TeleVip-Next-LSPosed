@@ -10,6 +10,10 @@ import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
 import com.magiii.televipnext.core.utils.Utils;
 import com.magiii.televipnext.telegram.virtuals.messenger.FileLoader;
 import com.magiii.televipnext.xposed.ReflectHelper;
+import com.magiii.televipnext.features.messages.deleted.ShowDeletedMessages;
+import com.magiii.televipnext.features.vault.VaultDatabase;
+import com.magiii.televipnext.features.vault.VaultModels;
+import com.magiii.televipnext.features.vault.VaultPaths;
 
 import java.io.File;
 import java.io.RandomAccessFile;
@@ -91,7 +95,9 @@ final class ForwardAsCopyMediaResolver {
         File f = resolveExistingFile(callGetPathToAttach(fl, photo));
         if (isCompletePhotoFile(f, 0L)) return f;
         File mf = resolveExistingFile(callGetPathToMessage(fl, owner));
-        return isCompletePhotoFile(mf, 0L) ? mf : null;
+        if (isCompletePhotoFile(mf, 0L)) return mf;
+        File vf = resolveVaultBackupFile(account, owner);
+        return isCompletePhotoFile(vf, 0L) ? vf : null;
     }
 
     static File resolvePhotoFileForSize(FileLoader fl, Object photo, Object photoSize) {
@@ -235,23 +241,53 @@ final class ForwardAsCopyMediaResolver {
         }
     }
 
+    private static File pickLargerExisting(File best, File candidate) {
+        if (!existsNonEmpty(candidate)) return best;
+        return (best == null || candidate.length() > best.length()) ? candidate : best;
+    }
+
+    static File pickPreferredDocumentCandidate(long expectedSize, File... candidates) {
+        if (candidates == null || candidates.length == 0) return null;
+        File bestPartial = null;
+        for (File cand : candidates) {
+            if (isCompleteDocumentFile(cand, expectedSize)) {
+                return cand;
+            }
+            bestPartial = pickLargerExisting(bestPartial, cand);
+        }
+        return bestPartial;
+    }
+
     static File resolveDocumentFile(int account, Object owner, Object document) {
+        long expectedSize = document != null
+                ? MappedReflect.getLong(document, "TLRPC$Document", "size", 0L)
+                : 0L;
+        File bestPartial = null;
+
         File attach = checkAttachPath(owner);
-        if (attach != null) return attach;
+        if (isCompleteDocumentFile(attach, expectedSize)) return attach;
+        bestPartial = pickLargerExisting(bestPartial, attach);
 
         if (!ClientManager.isTgnetObfuscated()) {
             String localPath = MappedReflect.getString(document, null, "localPath");
             if (!TextUtils.isEmpty(localPath)) {
                 File localFile = new File(localPath);
-                if (existsNonEmpty(localFile)) return localFile;
+                if (isCompleteDocumentFile(localFile, expectedSize)) return localFile;
+                bestPartial = pickLargerExisting(bestPartial, localFile);
             }
         }
 
         FileLoader fl = FileLoader.getInstance(account);
         File f = resolveExistingFile(callGetPathToMessage(fl, owner));
-        if (f != null) return f;
+        if (isCompleteDocumentFile(f, expectedSize)) return f;
+        bestPartial = pickLargerExisting(bestPartial, f);
 
-        return resolveExistingFile(callGetPathToAttach(fl, document));
+        File af = resolveExistingFile(callGetPathToAttach(fl, document));
+        if (isCompleteDocumentFile(af, expectedSize)) return af;
+        bestPartial = pickLargerExisting(bestPartial, af);
+
+        File vf = resolveVaultBackupFile(account, owner);
+        return pickPreferredDocumentCandidate(expectedSize, bestPartial, vf);
     }
 
     static File resolveExistingFile(File candidate) {
@@ -443,7 +479,7 @@ final class ForwardAsCopyMediaResolver {
     static boolean existsNonEmpty(File f) {
         if (f == null || !f.exists() || !f.isFile() || f.length() <= 0) return false;
         String name = f.getName();
-        return !name.endsWith(".temp") && !name.endsWith(".preload");
+        return !name.endsWith(".temp") && !name.endsWith(".preload") && !name.endsWith(".part");
     }
 
     static boolean isEmptyPhoto(Object photo) {
@@ -522,6 +558,76 @@ final class ForwardAsCopyMediaResolver {
         }
         String mime = MappedReflect.getString(document, "TLRPC$Document", "mime_type");
         return "image/gif".equalsIgnoreCase(mime);
+    }
+
+    static boolean isVoiceDocument(Object document) {
+        Object attr = findDocumentAttribute(document, ClassNames.TLRPC_TL_DOCUMENT_ATTRIBUTE_AUDIO, "AttributeAudio");
+        return attr != null && MappedReflect.getBoolean(attr, "TLRPC$DocumentAttribute", "voice", false);
+    }
+
+    static boolean isRoundVideoDocument(Object document) {
+        Object attr = findDocumentAttribute(document, ClassNames.TLRPC_TL_DOCUMENT_ATTRIBUTE_VIDEO, "AttributeVideo");
+        return attr != null && MappedReflect.getBoolean(attr, "TLRPC$DocumentAttribute", "round_message", false);
+    }
+
+    static Object findDocumentAttribute(Object document, String tlClassName, String fallbackToken) {
+        if (document == null) return null;
+        ArrayList<Object> attrs = MappedReflect.getList(document, "TLRPC$Document", "attributes");
+        if (attrs == null) return null;
+        for (Object a : attrs) {
+            if (ClassLoad.isTlInstance(a, tlClassName, fallbackToken)) {
+                return a;
+            }
+        }
+        return null;
+    }
+
+    static File resolveVaultBackupFile(int account, Object owner) {
+        if (owner == null) return null;
+        int msgId = MappedReflect.getInt(owner, "TLRPC$Message", "id", 0);
+        if (msgId <= 0) return null;
+        long dialogId = ForwardAsCopyHelper.getMessageDialogId(null, owner);
+        boolean isChannel = ShowDeletedMessages.resolveChannelId(owner) > 0L;
+        try {
+            VaultDatabase db = VaultDatabase.getInstance();
+            if (db != null) {
+                VaultModels.DeletedEntry entry = db.getDeletedEntry(account, dialogId, msgId, isChannel);
+                if (entry != null && entry.mediaPath != null && !entry.mediaPath.isEmpty()) {
+                    File f = resolveExistingFile(new File(entry.mediaPath));
+                    if (f != null) return f;
+                }
+            }
+        } catch (Throwable ignored) {}
+        try {
+            return findVaultFileInDir(VaultPaths.getMediaDir(), account, dialogId, msgId);
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    static File findVaultFileInDir(File mediaDir, int account, long dialogId, int msgId) {
+        if (mediaDir == null || msgId <= 0 || !mediaDir.isDirectory()) return null;
+        File[] files = mediaDir.listFiles();
+        if (files == null || files.length == 0) return null;
+        String accPrefix = "acc" + account + "_";
+        String dialogStr = dialogId != 0L ? String.valueOf(dialogId) : null;
+        String msgIdStr = String.valueOf(msgId);
+        File best = null;
+        for (File f : files) {
+            if (f == null || !f.isFile() || f.length() <= 0L) continue;
+            String name = f.getName();
+            if (!name.startsWith(accPrefix)) continue;
+            String rest = name.substring(accPrefix.length());
+            int sep = rest.indexOf('_');
+            if (sep <= 0) continue;
+            if (dialogStr != null && !dialogStr.equals(rest.substring(0, sep))) continue;
+            String tail = rest.substring(sep + 1);
+            if (!tail.equals(msgIdStr) && !tail.startsWith(msgIdStr + ".")) continue;
+            if (best == null || f.lastModified() > best.lastModified()) {
+                best = f;
+            }
+        }
+        return best;
     }
 
 }

@@ -20,7 +20,7 @@ public class GhostMode {
     private static final long OFFLINE_AFTER_SEND_DELAY_MS = 1_500L;
 
     private static final Map<String, Long> RECENT_ALLOWED_TYPING_MS = new ConcurrentHashMap<>();
-    private static final Map<Integer, Long> LAST_OFFLINE_PING_MS = new ConcurrentHashMap<>();
+    private static final ConcurrentHashMap<Integer, Long> OFFLINE_PING_GEN = new ConcurrentHashMap<>();
     public static void init() {
         try {
             if (isEnable) return;
@@ -69,6 +69,9 @@ public class GhostMode {
                                     account, info.dialogId, info.scopeHint, GhostPolicy.Capability.READ_RECEIPT)) {
                                 if (!info.encrypted) {
                                     LocalReadWatermark.recordBlockedRead(account, info);
+                                    if (info.topMsgId > 0 && info.dialogId != 0L) {
+                                        GhostRpcClassifier.recordBlockedDiscussionTopic(account, info.dialogId, info.topMsgId);
+                                    }
                                 }
                                 HideSeen.sendFakeReadResponse(object, ctx.getDelegate());
                                 ctx.cancelVoid();
@@ -118,7 +121,10 @@ public class GhostMode {
                         case OUTGOING_MESSAGE:
                             if (info.dialogId != 0L && GhostPolicy.shouldHideWithScope(
                                     account, info.dialogId, info.scopeHint, GhostPolicy.Capability.MARK_READ_AFTER_SEND)) {
-                                GhostActions.markDialogReadNow(account, info.dialogId, info.peer, null, null);
+                                int topicId = info.topMsgId > 0
+                                        ? info.topMsgId
+                                        : GhostRpcClassifier.getBlockedDiscussionTopic(account, info.dialogId);
+                                GhostActions.markDialogReadNow(account, info.dialogId, info.peer, topicId, null, null);
                             }
                             if (GhostPolicy.shouldHideOnline()) {
                                 sendOfflineDebounced(account);
@@ -128,7 +134,8 @@ public class GhostMode {
                         case OUTGOING_REACTION:
                             if (info.dialogId != 0L && GhostPolicy.shouldHideWithScope(
                                     account, info.dialogId, info.scopeHint, GhostPolicy.Capability.MARK_READ_ON_REACTION)) {
-                                GhostActions.markDialogReadNow(account, info.dialogId, info.peer, null, null);
+                                int topicId = GhostRpcClassifier.getBlockedDiscussionTopic(account, info.dialogId);
+                                GhostActions.markDialogReadNow(account, info.dialogId, info.peer, topicId, null, null);
                             }
                             if (GhostPolicy.shouldHideOnline()) {
                                 sendOfflineDebounced(account);
@@ -138,6 +145,7 @@ public class GhostMode {
                         case DIALOG_CLEANUP:
                             if (info.dialogId != 0L) {
                                 LocalReadWatermark.removeWatermark(account, info.dialogId);
+                                GhostRpcClassifier.clearBlockedDiscussionTopic(account, info.dialogId);
                             }
                             break;
 
@@ -183,15 +191,11 @@ public class GhostMode {
     }
 
     private static void sendOfflineDebounced(int account) {
-        long now = System.currentTimeMillis();
-        Long prev = LAST_OFFLINE_PING_MS.get(account);
-        if (prev != null && (now - prev) < OFFLINE_AFTER_SEND_DELAY_MS) {
-            return;
-        }
-        LAST_OFFLINE_PING_MS.put(account, now);
-        // Delay slightly so the offline ping lands AFTER the outgoing message/reaction on Telegram's server.
+        final long gen = OFFLINE_PING_GEN.merge(account, 1L, Long::sum);
+        // Trailing-edge debounce so the offline ping always lands AFTER the latest outgoing send/reaction.
         MainThread.postDelayed(() -> {
-            if (GhostPolicy.shouldHideOnline()) {
+            Long cur = OFFLINE_PING_GEN.get(account);
+            if (cur != null && cur == gen && GhostPolicy.shouldHideOnline()) {
                 GhostActions.sendOfflineNow(account);
             }
         }, OFFLINE_AFTER_SEND_DELAY_MS);

@@ -55,6 +55,7 @@ public class HideUpdateApp {
                 hookedAny |= hookBetaUpdater();
                 hookedAny |= hookSharedConfig();
                 hookedAny |= hookExteraUpdater();
+                hookedAny |= hookNekogramUpdater();
                 if (hookedAny) {
                     isEnable = true;
                 }
@@ -235,6 +236,41 @@ public class HideUpdateApp {
             }
         }
         return hooked;
+    }
+
+    private static boolean hookNekogramUpdater() {
+        Class<?> nekoUpdCls = ClassLoad.getClass(ClassNames.NEKOGRAM_UPDATE_HELPER, Utils.classLoader, false);
+        if (nekoUpdCls == null) return false;
+        List<Method> targets = findNekogramUpdateMethods(
+                nekoUpdCls,
+                Obfuscate.getMethodName("NekogramUpdateHelper", "checkUpdate"),
+                Obfuscate.getMethodName("NekogramUpdateHelper", "checkUpdateInternal"));
+        for (Method m : targets) {
+            XposedCompat.hookMethod(m, SUPPRESS_HOOK);
+        }
+        return !targets.isEmpty();
+    }
+
+    static List<Method> findNekogramUpdateMethods(Class<?> cls, String mappedCheck, String mappedInternal) {
+        if (cls == null) return Collections.emptyList();
+        Set<Method> found = new LinkedHashSet<>();
+        for (Method m : cls.getDeclaredMethods()) {
+            if (Modifier.isStatic(m.getModifiers()) || Modifier.isAbstract(m.getModifiers())
+                    || m.getReturnType() != void.class) {
+                continue;
+            }
+            int count = m.getParameterCount();
+            if (count < 1 || count > 2) continue;
+            String name = m.getName();
+            if ((mappedCheck != null && !mappedCheck.isEmpty() && mappedCheck.equals(name))
+                    || (mappedInternal != null && !mappedInternal.isEmpty() && mappedInternal.equals(name))
+                    || "checkUpdate".equals(name)
+                    || "checkAppUpdate".equals(name)) {
+                m.setAccessible(true);
+                found.add(m);
+            }
+        }
+        return new ArrayList<>(found);
     }
 
     private static Method findVoidOrBoolUpdateSetter(Class<?> cls, String mappedName, Class<?> tlAppUpdateCls) {

@@ -74,4 +74,9 @@ public class ChatListUxTest {
         assertEquals("\u2764\uFE0F 1\uFE0F\u20E3", StyledTextNormalizer.foldStyledLetters("\u2764\uFE0F 1\uFE0F\u20E3"));
         assertEquals("Tieng Viet cafe", StyledTextNormalizer.foldStyledLetters("Ti\u1ebfng Vi\u1ec7t cafe\u0301"));
     }
+
+    @Test
+    public void swipeActionNoneConstantMatchesTelegramConstant() {
+        assertEquals(5, ChatListUxHooks.SWIPE_ACTION_NONE);
+    }
 }

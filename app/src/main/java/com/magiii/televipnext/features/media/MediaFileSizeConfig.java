@@ -242,6 +242,30 @@ public final class MediaFileSizeConfig {
         return baseDuration + DURATION_SEPARATOR + sizeLabel;
     }
 
+    public static String formatVideoDuration(double durationSec) {
+        if (Double.isNaN(durationSec) || Double.isInfinite(durationSec) || durationSec <= 0.0) {
+            return null;
+        }
+        long totalSec = Math.max(1L, Math.round(durationSec));
+        long hours = totalSec / 3600L;
+        long mins = (totalSec % 3600L) / 60L;
+        long secs = totalSec % 60L;
+        if (hours > 0L) {
+            return String.format(Locale.US, "%d:%02d:%02d", hours, mins, secs);
+        }
+        return String.format(Locale.US, "%d:%02d", mins, secs);
+    }
+
+    public static String formatAlbumVideoLabel(String durationLabel, String sizeLabel) {
+        if (durationLabel == null || durationLabel.isEmpty()) {
+            return sizeLabel;
+        }
+        if (sizeLabel == null || sizeLabel.isEmpty()) {
+            return durationLabel;
+        }
+        return formatDurationWithSize(durationLabel, sizeLabel);
+    }
+
     public static boolean alreadyHasSizeSuffix(String text) {
         if (text == null) return false;
         String trimmed = text.trim();

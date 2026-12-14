@@ -6,6 +6,7 @@ import android.view.View;
 
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
+import com.magiii.televipnext.core.config.ConfigPreferences;
 import com.magiii.televipnext.xposed.BaseMethodHook;
 import com.magiii.televipnext.features.ghost.GhostPolicy;
 import com.magiii.televipnext.xposed.HMethod;
@@ -35,18 +36,29 @@ public class EditOnlineTextView {
     static final int STATUS_USE_FORMAT_USER_STATUS = 2;
     static final int STATUS_USE_OFFLINE_FALLBACK = 3;
 
+    private static final String PREF_LAST_OFFLINE_PREFIX = "hideOnlineLastOfflineSec_";
     private static final ThreadLocal<Boolean> IN_APPLY = new ThreadLocal<>();
     private static final ConcurrentHashMap<Integer, Integer> LAST_KNOWN_OFFLINE_SEC =
             new ConcurrentHashMap<>();
 
     public static void recordOfflineTimestamp(int account, int epochSec) {
         if (epochSec > 0) {
-            LAST_KNOWN_OFFLINE_SEC.put(account, epochSec);
+            Integer prev = LAST_KNOWN_OFFLINE_SEC.put(account, epochSec);
+            if ((prev == null || prev.intValue() != epochSec) && ConfigPreferences.isInitialized()) {
+                ConfigPreferences.putInt(PREF_LAST_OFFLINE_PREFIX + account, epochSec);
+            }
         }
     }
 
     static int resolveRecordedOfflineEpoch(int account, long nowSec) {
         Integer v = LAST_KNOWN_OFFLINE_SEC.get(account);
+        if (v == null && ConfigPreferences.isInitialized()) {
+            int persisted = ConfigPreferences.getInt(PREF_LAST_OFFLINE_PREFIX + account);
+            if (persisted > 0) {
+                LAST_KNOWN_OFFLINE_SEC.putIfAbsent(account, persisted);
+                v = persisted;
+            }
+        }
         if (v == null || v <= 0 || v > nowSec) {
             return 0;
         }

@@ -10,6 +10,10 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 import com.magiii.televipnext.core.reflect.MappedReflect;
+import com.magiii.televipnext.xposed.ReflectHelper;
+
+import java.lang.reflect.Field;
+import java.lang.reflect.Modifier;
 /**
  * Single-pass classifier for outbound Telegram RPC objects intercepted in
  * {@code ConnectionsManager#sendRequestInternal}, plus the unified Ghost Mode allowlist
@@ -44,6 +48,7 @@ public final class GhostRpcClassifier {
         public final int subCounterKind; // 1=mentions, 2=reactions, 3=pollVotes
         public final int maxId;
         public final boolean offlineFlag;
+        public final int topMsgId;
 
         RpcInfo(
                 Kind kind,
@@ -55,6 +60,21 @@ public final class GhostRpcClassifier {
                 int subCounterKind,
                 int maxId,
                 boolean offlineFlag) {
+            this(kind, dialogId, scopeHint, peer, encrypted, affectedHistoryResponse,
+                    subCounterKind, maxId, offlineFlag, 0);
+        }
+
+        RpcInfo(
+                Kind kind,
+                long dialogId,
+                GhostPolicy.ChatScope scopeHint,
+                Object peer,
+                boolean encrypted,
+                boolean affectedHistoryResponse,
+                int subCounterKind,
+                int maxId,
+                boolean offlineFlag,
+                int topMsgId) {
             this.kind = kind;
             this.dialogId = dialogId;
             this.scopeHint = scopeHint;
@@ -64,6 +84,7 @@ public final class GhostRpcClassifier {
             this.subCounterKind = subCounterKind;
             this.maxId = maxId;
             this.offlineFlag = offlineFlag;
+            this.topMsgId = topMsgId;
         }
     }
 
@@ -74,6 +95,8 @@ public final class GhostRpcClassifier {
             Collections.newSetFromMap(new IdentityHashMap<>());
     private static final int MAX_ALLOWLIST_SIZE = 128;
     private static final Map<String, Long> BRIEF_ALLOWED_READ_DIALOGS = new ConcurrentHashMap<>();
+    private static final Map<String, Integer> BLOCKED_DISCUSSION_TOP_IDS = new ConcurrentHashMap<>();
+    private static final int MAX_BLOCKED_DISCUSSIONS = 64;
 
     private GhostRpcClassifier() {}
 
@@ -171,7 +194,9 @@ public final class GhostRpcClassifier {
         if (ClassLoad.isTlInstance(req, ClassNames.TL_MESSAGES_READ_DISCUSSION, "TL_messages_readDiscussion")) {
             Object peer = MappedReflect.getObject(req, "TLRPC$TL_messages_readDiscussion", "peer");
             long did = GhostPeerResolver.dialogIdFromInputPeer(peer, account);
-            return new RpcInfo(Kind.READ_HISTORY, did, GhostPolicy.ChatScope.UNKNOWN, peer, false, false, 0, 0, false);
+            int msgId = MappedReflect.getInt(req, "TLRPC$TL_messages_readDiscussion", "msg_id", 0);
+            int readMaxId = MappedReflect.getInt(req, "TLRPC$TL_messages_readDiscussion", "read_max_id", 0);
+            return new RpcInfo(Kind.READ_HISTORY, did, GhostPolicy.ChatScope.UNKNOWN, peer, false, false, 0, readMaxId, false, msgId);
         }
         if (ClassLoad.isTlInstance(req, ClassNames.TL_MESSAGES_READ_MENTIONS, "TL_messages_readMentions")) {
             Object peer = MappedReflect.getObject(req, "TLRPC$TL_messages_readMentions", "peer");
@@ -229,7 +254,8 @@ public final class GhostRpcClassifier {
             String peerField = "TLRPC$TL_messages_forwardMessages".equals(sendKey) ? "to_peer" : "peer";
             Object peer = MappedReflect.getObject(req, sendKey, peerField);
             long did = GhostPeerResolver.dialogIdFromInputPeer(peer, account);
-            return new RpcInfo(Kind.OUTGOING_MESSAGE, did, GhostPolicy.ChatScope.UNKNOWN, peer, false, false, 0, 0, false);
+            int topMsgId = extractReplyToTopMsgId(req);
+            return new RpcInfo(Kind.OUTGOING_MESSAGE, did, GhostPolicy.ChatScope.UNKNOWN, peer, false, false, 0, 0, false, topMsgId);
         }
         String reactionKey = matchReactionSendKey(req);
         if (reactionKey != null) {
@@ -326,6 +352,62 @@ public final class GhostRpcClassifier {
                 || ClassLoad.isTlInstance(req, ClassNames.TL_MESSAGES_GET_PEER_DIALOGS, "TL_messages_getPeerDialogs")
                 || ClassLoad.isTlInstance(req, ClassNames.TL_UPDATES_GET_CHANNEL_DIFFERENCE, "TL_updates_getChannelDifference")
                 || ClassLoad.isTlInstance(req, ClassNames.TL_CHANNELS_GET_FULL_CHANNEL, "TL_channels_getFullChannel");
+    }
+
+    static void recordBlockedDiscussionTopic(int account, long dialogId, int topMsgId) {
+        if (dialogId == 0L || topMsgId <= 0) return;
+        if (BLOCKED_DISCUSSION_TOP_IDS.size() >= MAX_BLOCKED_DISCUSSIONS) {
+            BLOCKED_DISCUSSION_TOP_IDS.clear();
+        }
+        BLOCKED_DISCUSSION_TOP_IDS.put(account + ":" + dialogId, topMsgId);
+    }
+
+    static int getBlockedDiscussionTopic(int account, long dialogId) {
+        if (dialogId == 0L) return 0;
+        Integer v = BLOCKED_DISCUSSION_TOP_IDS.get(account + ":" + dialogId);
+        return v != null ? v : 0;
+    }
+
+    static void clearBlockedDiscussionTopic(int account, long dialogId) {
+        if (dialogId == 0L) return;
+        BLOCKED_DISCUSSION_TOP_IDS.remove(account + ":" + dialogId);
+    }
+
+    static void clearBlockedDiscussionTopicsForTests() {
+        BLOCKED_DISCUSSION_TOP_IDS.clear();
+    }
+
+    static int extractReplyToTopMsgId(Object req) {
+        if (req == null) return 0;
+        Object replyTo = readFieldValue(req, "reply_to");
+        if (replyTo != null) {
+            int topId = readIntFieldValue(replyTo, "top_msg_id");
+            if (topId > 0) return topId;
+        }
+        return readIntFieldValue(req, "top_msg_id");
+    }
+
+    private static Object readFieldValue(Object target, String fieldName) {
+        try {
+            Field f = ReflectHelper.findFieldIfExists(target.getClass(), fieldName);
+            if (f != null && !Modifier.isStatic(f.getModifiers())) {
+                f.setAccessible(true);
+                return f.get(target);
+            }
+        } catch (Throwable ignored) {}
+        return null;
+    }
+
+    private static int readIntFieldValue(Object target, String fieldName) {
+        try {
+            Field f = ReflectHelper.findFieldIfExists(target.getClass(), fieldName);
+            if (f != null && !Modifier.isStatic(f.getModifiers()) && f.getType() == int.class) {
+                f.setAccessible(true);
+                int v = f.getInt(target);
+                return v > 0 ? v : 0;
+            }
+        } catch (Throwable ignored) {}
+        return 0;
     }
 
     static boolean isReadKind(Kind kind) {

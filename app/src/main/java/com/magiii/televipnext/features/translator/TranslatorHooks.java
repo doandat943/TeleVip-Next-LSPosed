@@ -1,5 +1,6 @@
 package com.magiii.televipnext.features.translator;
 
+import android.content.Context;
 import android.text.TextUtils;
 
 import com.magiii.televipnext.core.classes.ClassLoad;
@@ -10,6 +11,7 @@ import com.magiii.televipnext.features.ai.core.AiConfig;
 import com.magiii.televipnext.features.ai.core.AiResolvedModel;
 import com.magiii.televipnext.features.chats.ChatUxConfig;
 import com.magiii.televipnext.features.ghost.GhostPeerResolver;
+import com.magiii.televipnext.features.hiddenchats.HiddenChatsSession;
 import com.magiii.televipnext.features.translator.TranslationEntityCodec.DecodedText;
 import com.magiii.televipnext.features.translator.TranslationEntityCodec.EncodedText;
 import com.magiii.televipnext.features.translator.TranslationEntityCodec.EntitySpan;
@@ -30,9 +32,11 @@ import com.magiii.televipnext.telegram.virtuals.sqlite.SQLiteDatabase;
 import com.magiii.televipnext.telegram.virtuals.tgnet.NativeByteBuffer;
 import com.magiii.televipnext.telegram.virtuals.tgnet.RequestDelegate;
 import com.magiii.televipnext.telegram.virtuals.tgnet.TLRPC;
+import com.magiii.televipnext.telegram.virtuals.ui.ChatActivity;
 import com.magiii.televipnext.xposed.ReflectHelper;
 import com.magiii.televipnext.xposed.XposedCompat;
 
+import java.lang.ref.WeakReference;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
@@ -43,6 +47,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -69,6 +74,10 @@ public final class TranslatorHooks {
     private static final long SQLITE_FALLBACK_TIMEOUT_MS = 1800L;
 
     private static volatile boolean initialized = false;
+    private static final Object ACTIVE_CHAT_LOCK = new Object();
+    private static WeakReference<Object> activeChatRef = new WeakReference<>(null);
+    private static volatile int activeChatAccount = -1;
+    private static volatile long activeChatDialogId = 0L;
 
     private static final ExecutorService EXECUTOR = Executors.newFixedThreadPool(4, r -> {
         Thread t = new Thread(r, "tv-translator");
@@ -123,6 +132,7 @@ public final class TranslatorHooks {
             AiConfig.addListener(TranslatorEngine::clearCache);
             hookConnectionsManager();
             hookTranslateController();
+            hookActiveChatTracker();
             hookChatMessageCellCache();
             ComposeTranslateHooks.init();
         } catch (Throwable t) {
@@ -186,10 +196,15 @@ public final class TranslatorHooks {
                 }
             }
             Object peerObj = MappedReflect.getObject(req, "TL_messages_translateText", "peer");
-            final long directDid = peerObj != null ? GhostPeerResolver.dialogIdFromInputPeer(peerObj, account) : 0L;
+            final boolean peerWasPresent = (peerObj != null);
+            final long directDid = peerWasPresent
+                    ? GhostPeerResolver.dialogIdFromInputPeer(peerObj, account)
+                    : resolveForegroundChatDialogId(account);
+            final boolean protectedUi = HiddenChatsSession.hasActiveProtectedUi();
             ctx.cancelWithSyntheticId();
             EXECUTOR.execute(() -> runPlainTranslationBatch(
-                    account, directDid, null, directItems, false, snapshotState, reqToLang, delegate));
+                    account, directDid, null, directItems, false,
+                    peerWasPresent, protectedUi, snapshotState, reqToLang, delegate));
             return;
         }
 
@@ -231,7 +246,8 @@ public final class TranslatorHooks {
                 }
             }
             runPlainTranslationBatch(
-                    account, dialogId, msgIds, initialItems, true, snapshotState, reqToLang, delegate);
+                    account, dialogId, msgIds, initialItems, true,
+                    true, false, snapshotState, reqToLang, delegate);
         });
     }
 
@@ -241,12 +257,17 @@ public final class TranslatorHooks {
             List<Integer> msgIds,
             List<CachedMessage> items,
             boolean isChatBatch,
+            boolean peerWasPresent,
+            boolean activeProtectedUi,
             State snapshotState,
             String reqToLang,
             Object delegate) {
         try {
             // Privacy guard (fail-closed): NEVER send Secret Chat or Hidden Chat content to cloud endpoints
-            State effectiveState = preparePrivacySafeState(account, dialogId, snapshotState);
+            State effectiveState = isChatBatch
+                    ? preparePrivacySafeState(account, dialogId, snapshotState)
+                    : prepareDirectTextPrivacySafeState(
+                            account, dialogId, peerWasPresent, activeProtectedUi, snapshotState);
             if (effectiveState == null) {
                 Logger.w("TranslatorHooks: cloud translation blocked by privacy guard dialogId=" + dialogId);
                 new RequestDelegate(delegate).run(null, buildTlError(403, "TELEVIP_AI_PRIVACY_BLOCKED"));
@@ -318,6 +339,22 @@ public final class TranslatorHooks {
      *         returns {@code null} (blocked) regardless of {@code st.autoFallback}.</li>
      * </ul>
      */
+    static State prepareDirectTextPrivacySafeState(
+            int account,
+            long resolvedDialogId,
+            boolean peerWasPresent,
+            boolean activeProtectedUi,
+            State st) {
+        if (st == null) return null;
+        if (resolvedDialogId != 0L) {
+            return preparePrivacySafeState(account, resolvedDialogId, st);
+        }
+        if (peerWasPresent || activeProtectedUi) {
+            return preparePrivacySafeState(account, 0L, st);
+        }
+        return st;
+    }
+
     static State preparePrivacySafeState(int account, long dialogId, State st) {
         if (st == null) return null;
         if (dialogId == 0L) {
@@ -400,7 +437,8 @@ public final class TranslatorHooks {
             @Override
             protected void beforeMethod(MethodHookParam param) {
                 if (!isFeatureEnabled()) return;
-                if (TranslatorConfig.getState().alwaysShowTranslate) {
+                State st = TranslatorConfig.getState();
+                if (st.alwaysShowTranslate || st.forceGlobalTranslate) {
                     param.setResult(Boolean.TRUE);
                 }
             }
@@ -436,23 +474,8 @@ public final class TranslatorHooks {
             }
         }, long.class);
 
-        // Always Show Translate (bypass "do_not_translate" restricted languages set)
-        String restrictedName = Obfuscate.getMethodName("TranslateController", "getRestrictedLanguages");
-        Method mRestricted = ReflectHelper.findMethodExactIfExists(tcCls, restrictedName);
-        if (mRestricted == null && !"getRestrictedLanguages".equals(restrictedName)) {
-            mRestricted = ReflectHelper.findMethodExactIfExists(tcCls, "getRestrictedLanguages");
-        }
-        if (mRestricted != null) {
-            HMethod.hookMethod(mRestricted, new BaseMethodHook() {
-                @Override
-                protected void beforeMethod(MethodHookParam param) {
-                    if (!isFeatureEnabled()) return;
-                    if (TranslatorConfig.getState().alwaysShowTranslate) {
-                        param.setResult(new HashSet<String>());
-                    }
-                }
-            });
-        }
+        // Always Show Translate (bypass RestrictedLanguagesSelectActivity#getRestrictedLanguages set)
+        hookRestrictedLanguagesBypass();
 
         // Cache MessageObject texts & entities as they enter TranslateController#pushToTranslate
         String pushMapped = Obfuscate.getMethodName("TranslateController", "pushToTranslateMethods");
@@ -476,6 +499,127 @@ public final class TranslatorHooks {
             try {
                 XposedCompat.hookAllMethods(tcCls, "pushToTranslate", cacheMsgHook);
             } catch (Throwable ignored) {}
+        }
+    }
+
+    private static void hookRestrictedLanguagesBypass() {
+        Class<?> rlsaCls = ClassLoad.getClass(
+                ClassNames.RESTRICTED_LANGUAGES_SELECT_ACTIVITY, Utils.classLoader, false);
+        if (rlsaCls == null) return;
+        String restrictedName = Obfuscate.getMethodName(
+                "RestrictedLanguagesSelectActivity", "getRestrictedLanguages");
+        Method mRestricted = ReflectHelper.findMethodExactIfExists(rlsaCls, restrictedName);
+        if (mRestricted == null && !"getRestrictedLanguages".equals(restrictedName)) {
+            mRestricted = ReflectHelper.findMethodExactIfExists(rlsaCls, "getRestrictedLanguages");
+        }
+        if (mRestricted != null && Set.class.isAssignableFrom(mRestricted.getReturnType())) {
+            HMethod.hookMethod(mRestricted, new BaseMethodHook() {
+                @Override
+                protected void beforeMethod(MethodHookParam param) {
+                    if (!isFeatureEnabled()) return;
+                    if (TranslatorConfig.getState().alwaysShowTranslate) {
+                        param.setResult(new HashSet<String>());
+                    }
+                }
+            });
+        }
+    }
+
+    private static void recordActiveChatFragment(Object frag) {
+        if (frag == null) return;
+        long did = MappedReflect.getLong(frag, "ChatActivity", "dialog_id", 0L);
+        if (did == 0L) {
+            did = new ChatActivity(frag).getDialogId();
+        }
+        int acc = MappedReflect.getInt(frag, "BaseFragment", "currentAccount", -1);
+        if (acc < 0) {
+            acc = UserConfig.getSelectedAccount();
+        }
+        synchronized (ACTIVE_CHAT_LOCK) {
+            if (did != 0L) {
+                activeChatRef = new WeakReference<>(frag);
+                activeChatAccount = acc;
+                activeChatDialogId = did;
+            }
+        }
+    }
+
+    private static void hookActiveChatTracker() {
+        Class<?> chatCls = ClassLoad.getClass(ClassNames.CHAT_ACTIVITY, Utils.classLoader, false);
+        if (chatCls == null) return;
+
+        String chatCreateView = Obfuscate.getMethodName("ChatActivity", "createView");
+        Method cv = ReflectHelper.findMethodInHierarchy(chatCls, chatCreateView, Context.class);
+        if (cv == null && !"createView".equals(chatCreateView)) {
+            cv = ReflectHelper.findMethodInHierarchy(chatCls, "createView", Context.class);
+        }
+        if (cv != null) {
+            HMethod.hookMethod(cv, new BaseMethodHook() {
+                @Override
+                protected void afterMethod(MethodHookParam param) {
+                    if (param.thisObject != null && chatCls.isInstance(param.thisObject)) {
+                        recordActiveChatFragment(param.thisObject);
+                    }
+                }
+            });
+        }
+
+        Class<?> bfCls = ClassLoad.getClass(ClassNames.BASE_FRAGMENT, Utils.classLoader, false);
+        if (bfCls == null) return;
+
+        String resumeName = Obfuscate.getMethodName("BaseFragment", "onResume");
+        Method onResumeM = ReflectHelper.findMethodInHierarchy(bfCls, resumeName);
+        if (onResumeM == null && !"onResume".equals(resumeName)) {
+            onResumeM = ReflectHelper.findMethodInHierarchy(bfCls, "onResume");
+        }
+        if (onResumeM != null) {
+            HMethod.hookMethod(onResumeM, new BaseMethodHook() {
+                @Override
+                protected void afterMethod(MethodHookParam param) {
+                    Object frag = param.thisObject;
+                    if (frag == null) return;
+                    if (chatCls.isInstance(frag)) {
+                        recordActiveChatFragment(frag);
+                    } else {
+                        synchronized (ACTIVE_CHAT_LOCK) {
+                            activeChatRef = new WeakReference<>(null);
+                            activeChatAccount = -1;
+                            activeChatDialogId = 0L;
+                        }
+                    }
+                }
+            });
+        }
+
+        String destroyName = Obfuscate.getMethodName("BaseFragment", "onFragmentDestroy");
+        Method onDestroyM = ReflectHelper.findMethodInHierarchy(bfCls, destroyName);
+        if (onDestroyM == null && !"onFragmentDestroy".equals(destroyName)) {
+            onDestroyM = ReflectHelper.findMethodInHierarchy(bfCls, "onFragmentDestroy");
+        }
+        if (onDestroyM != null) {
+            HMethod.hookMethod(onDestroyM, new BaseMethodHook() {
+                @Override
+                protected void beforeMethod(MethodHookParam param) {
+                    Object frag = param.thisObject;
+                    if (frag == null || !chatCls.isInstance(frag)) return;
+                    synchronized (ACTIVE_CHAT_LOCK) {
+                        if (activeChatRef.get() == frag) {
+                            activeChatRef = new WeakReference<>(null);
+                            activeChatAccount = -1;
+                            activeChatDialogId = 0L;
+                        }
+                    }
+                }
+            });
+        }
+    }
+
+    private static long resolveForegroundChatDialogId(int account) {
+        synchronized (ACTIVE_CHAT_LOCK) {
+            if (activeChatRef.get() != null && activeChatAccount == account && activeChatDialogId != 0L) {
+                return activeChatDialogId;
+            }
+            return 0L;
         }
     }
 
@@ -713,9 +857,15 @@ public final class TranslatorHooks {
             RichMessageTranslator.PreparedBatch batch = RichMessageTranslator.prepare(direct, richMessageCls);
             if (batch == null) return;
             Object peerObj = MappedReflect.getObject(req, "TL_messages_translateRichMessage", "peer");
-            final long directDid = peerObj != null ? GhostPeerResolver.dialogIdFromInputPeer(peerObj, account) : 0L;
+            final boolean peerWasPresent = (peerObj != null);
+            final long directDid = peerWasPresent
+                    ? GhostPeerResolver.dialogIdFromInputPeer(peerObj, account)
+                    : resolveForegroundChatDialogId(account);
+            final boolean protectedUi = HiddenChatsSession.hasActiveProtectedUi();
             ctx.cancelWithSyntheticId();
-            EXECUTOR.execute(() -> executeRichBatch(account, directDid, batch, translatedRichCls, snapshotState, reqToLang, delegate));
+            EXECUTOR.execute(() -> executeRichBatch(
+                    account, directDid, true, peerWasPresent, protectedUi,
+                    batch, translatedRichCls, snapshotState, reqToLang, delegate));
             return;
         }
 
@@ -745,7 +895,9 @@ public final class TranslatorHooks {
             RichMessageTranslator.PreparedBatch batch = RichMessageTranslator.prepare(initialRich, richMessageCls);
             if (batch == null) return;
             ctx.cancelWithSyntheticId();
-            EXECUTOR.execute(() -> executeRichBatch(account, dialogId, batch, translatedRichCls, snapshotState, reqToLang, delegate));
+            EXECUTOR.execute(() -> executeRichBatch(
+                    account, dialogId, false, true, false,
+                    batch, translatedRichCls, snapshotState, reqToLang, delegate));
             return;
         }
 
@@ -769,7 +921,9 @@ public final class TranslatorHooks {
                     new RequestDelegate(delegate).run(null, buildTlError(500, "RICH_PREPARE_FAILED"));
                     return;
                 }
-                executeRichBatch(account, dialogId, batch, translatedRichCls, snapshotState, reqToLang, delegate);
+                executeRichBatch(
+                        account, dialogId, false, true, false,
+                        batch, translatedRichCls, snapshotState, reqToLang, delegate);
             } catch (Throwable err) {
                 Logger.e(err);
                 new RequestDelegate(delegate).run(null, buildTlError(500,
@@ -781,13 +935,19 @@ public final class TranslatorHooks {
     private static void executeRichBatch(
             int account,
             long dialogId,
+            boolean isDirectText,
+            boolean peerWasPresent,
+            boolean activeProtectedUi,
             RichMessageTranslator.PreparedBatch batch,
             Class<?> translatedRichCls,
             State snapshotState,
             String reqToLang,
             Object delegate) {
         try {
-            State effectiveState = preparePrivacySafeState(account, dialogId, snapshotState);
+            State effectiveState = isDirectText
+                    ? prepareDirectTextPrivacySafeState(
+                            account, dialogId, peerWasPresent, activeProtectedUi, snapshotState)
+                    : preparePrivacySafeState(account, dialogId, snapshotState);
             if (effectiveState == null) {
                 Logger.w("TranslatorHooks: rich cloud translation blocked by privacy guard dialogId=" + dialogId);
                 new RequestDelegate(delegate).run(null, buildTlError(403, "TELEVIP_AI_PRIVACY_BLOCKED"));

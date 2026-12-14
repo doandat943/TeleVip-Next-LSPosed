@@ -66,8 +66,17 @@ public class StoragePathTest {
         assertEquals("Images", SmartSavePathBuilder.mediaSubdirForKey(100));
         assertEquals("Video", SmartSavePathBuilder.mediaSubdirForKey(101));
         assertEquals("Documents", SmartSavePathBuilder.mediaSubdirForKey(3));
+        assertEquals("Files", SmartSavePathBuilder.mediaSubdirForKey(5));
+        assertEquals("Stories", SmartSavePathBuilder.mediaSubdirForKey(6));
         assertEquals("Downloads", SmartSavePathBuilder.mediaSubdirForKey(7));
         assertNull(SmartSavePathBuilder.mediaSubdirForKey(999));
+
+        assertNull(SmartSavePathBuilder.resolveMediaSubdir(4, "Telegram Files"));
+        assertEquals("Files", SmartSavePathBuilder.resolveMediaSubdir(5, "Telegram Files"));
+        assertEquals("Stories", SmartSavePathBuilder.resolveMediaSubdir(6, "Telegram Stories"));
+        assertEquals("Images", SmartSavePathBuilder.resolveMediaSubdir(0, "Telegram"));
+        assertEquals("Stories", SmartSavePathBuilder.resolveMediaSubdir(8, "Telegram Stories"));
+        assertNull(SmartSavePathBuilder.resolveMediaSubdir(3, "cache"));
     }
 
     @Test

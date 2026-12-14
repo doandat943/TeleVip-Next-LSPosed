@@ -3,11 +3,9 @@ package com.magiii.televipnext.ui;
 import android.app.Activity;
 import android.app.Dialog;
 import android.app.PendingIntent;
-import android.content.BroadcastReceiver;
 import android.content.ClipData;
 import android.content.Context;
 import android.content.Intent;
-import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageInfo;
@@ -35,6 +33,7 @@ import androidx.core.content.FileProvider;
 import com.magiii.televipnext.BuildConfig;
 import com.magiii.televipnext.design.material.SurfaceMaterial;
 import com.magiii.televipnext.design.uikit.UiDesign;
+import com.magiii.televipnext.updater.UpdateSessionStatusReceiver;
 import com.magiii.televipnext.updater.UpdateVersion;
 
 import java.io.File;
@@ -42,11 +41,13 @@ import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.lang.ref.WeakReference;
 import java.security.MessageDigest;
 import java.util.HashSet;
 import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -97,6 +98,9 @@ public class UpdateInstallerActivity extends Activity {
             .followRedirects(true)
             .build();
 
+    private static final ConcurrentHashMap<String, WeakReference<UpdateInstallerActivity>> ACTIVE_SESSION_INSTANCES =
+            new ConcurrentHashMap<>();
+
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
     private volatile Call activeCall;
     private volatile boolean processing = false;
@@ -109,8 +113,6 @@ public class UpdateInstallerActivity extends Activity {
     private boolean sessionFallbackUsed = false;
     private volatile int activeSessionId = -1;
     private final String sessionCallbackNonce = UUID.randomUUID().toString();
-    private BroadcastReceiver sessionStatusReceiver;
-    private boolean sessionReceiverRegistered = false;
     private String expectedSha256;
     private String msgSignMismatch;
     private String msgAllowUnknown;
@@ -124,7 +126,7 @@ public class UpdateInstallerActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         overridePendingTransition(0, 0);
-        registerSessionStatusReceiver();
+        ACTIVE_SESSION_INSTANCES.put(sessionCallbackNonce, new WeakReference<>(this));
         initMessagesFromIntent(getIntent());
 
         Intent incoming = getIntent();
@@ -203,7 +205,7 @@ public class UpdateInstallerActivity extends Activity {
 
     @Override
     protected void onDestroy() {
-        unregisterSessionStatusReceiver();
+        ACTIVE_SESSION_INSTANCES.remove(sessionCallbackNonce);
         dismissProgressDialog();
         if (!waitingUnknownSourcesPerm && !installLaunched) {
             abandonActiveSessionQuietly();
@@ -532,9 +534,7 @@ public class UpdateInstallerActivity extends Activity {
                     session.fsync(out);
                 }
 
-                Intent statusIntent = new Intent(ACTION_INSTALL_SESSION_STATUS);
-                statusIntent.setPackage(getPackageName());
-                statusIntent.putExtra(EXTRA_SESSION_NONCE, sessionCallbackNonce);
+                Intent statusIntent = buildSessionStatusIntent(this, sessionCallbackNonce);
                 int piFlags = PendingIntent.FLAG_UPDATE_CURRENT
                         | (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ? PendingIntent.FLAG_MUTABLE : 0);
                 PendingIntent sender = PendingIntent.getBroadcast(this, sessionId, statusIntent, piFlags);
@@ -553,30 +553,31 @@ public class UpdateInstallerActivity extends Activity {
         });
     }
 
-    private void registerSessionStatusReceiver() {
-        if (sessionReceiverRegistered) return;
-        sessionStatusReceiver = new BroadcastReceiver() {
-            @Override
-            public void onReceive(Context context, Intent intent) {
-                handleSessionStatusIntent(intent);
-            }
-        };
-        IntentFilter filter = new IntentFilter(ACTION_INSTALL_SESSION_STATUS);
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            registerReceiver(sessionStatusReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
-        } else {
-            registerReceiver(sessionStatusReceiver, filter);
-        }
-        sessionReceiverRegistered = true;
+    public static Intent buildSessionStatusIntent(Context context, String nonce) {
+        Intent statusIntent = new Intent(context, UpdateSessionStatusReceiver.class);
+        statusIntent.setAction(ACTION_INSTALL_SESSION_STATUS);
+        statusIntent.putExtra(EXTRA_SESSION_NONCE, nonce);
+        return statusIntent;
     }
 
-    private void unregisterSessionStatusReceiver() {
-        if (!sessionReceiverRegistered) return;
-        sessionReceiverRegistered = false;
-        try {
-            unregisterReceiver(sessionStatusReceiver);
-        } catch (Throwable ignored) {}
-        sessionStatusReceiver = null;
+    public static void onSessionStatusBroadcast(Intent intent) {
+        if (intent == null || !ACTION_INSTALL_SESSION_STATUS.equals(intent.getAction())) {
+            return;
+        }
+        String nonce = intent.getStringExtra(EXTRA_SESSION_NONCE);
+        if (nonce == null || nonce.isEmpty()) {
+            return;
+        }
+        WeakReference<UpdateInstallerActivity> ref = ACTIVE_SESSION_INSTANCES.get(nonce);
+        UpdateInstallerActivity act = ref != null ? ref.get() : null;
+        if (act == null || act.isFinishing() || act.isDestroyed()) {
+            return;
+        }
+        MainThread.runOrPost(() -> {
+            if (!act.isFinishing() && !act.isDestroyed()) {
+                act.handleSessionStatusIntent(intent);
+            }
+        });
     }
 
     private void handleSessionStatusIntent(Intent intent) {
@@ -618,7 +619,7 @@ public class UpdateInstallerActivity extends Activity {
         if (confirm == null) return false;
         int grantFlags = Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION;
         if ((confirm.getFlags() & grantFlags) != 0) return false;
-        ResolveInfo ri = getPackageManager().resolveActivity(confirm, PackageManager.MATCH_DEFAULT_ONLY);
+        ResolveInfo ri = getPackageManager().resolveActivity(confirm, 0);
         if (ri == null || ri.activityInfo == null || ri.activityInfo.applicationInfo == null) {
             return false;
         }

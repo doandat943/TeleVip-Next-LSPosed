@@ -1,13 +1,17 @@
 package com.magiii.televipnext.updater;
 
+import android.content.BroadcastReceiver;
+
 import com.magiii.televipnext.ui.UpdateInstallerActivity;
 
 import org.junit.Test;
 
 import java.io.File;
 import java.io.FileOutputStream;
+import java.lang.reflect.Modifier;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.Paths;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -101,6 +105,23 @@ public class UpdateVerificationTest {
         } finally {
             deleteRecursively(tmpDir);
         }
+    }
+
+    @Test
+    public void manifestDeclaresExplicitSessionReceiverAndInstallerQueries() throws Exception {
+        assertTrue(BroadcastReceiver.class.isAssignableFrom(UpdateSessionStatusReceiver.class));
+        assertTrue(Modifier.isPublic(UpdateSessionStatusReceiver.class.getModifiers()));
+        UpdateInstallerActivity.onSessionStatusBroadcast(null);
+
+        File manifest = Paths.get("src/main/AndroidManifest.xml").toFile();
+        if (!manifest.isFile()) {
+            manifest = Paths.get("app/src/main/AndroidManifest.xml").toFile();
+        }
+        assertTrue("AndroidManifest.xml missing", manifest.isFile());
+        String xml = new String(Files.readAllBytes(manifest.toPath()), StandardCharsets.UTF_8);
+        assertTrue(xml.contains("android:name=\".updater.UpdateSessionStatusReceiver\""));
+        assertTrue(xml.contains("android.content.pm.action.CONFIRM_INSTALL"));
+        assertTrue(xml.contains("application/vnd.android.package-archive"));
     }
 
     private static void deleteRecursively(File f) {

@@ -906,7 +906,7 @@ public final class AiResponseSheet {
                     conversationContainer.addView(buildUserTurnView(i, msg, collapseIfLong));
                 } else {
                     AiAssistantTurnCard card = new AiAssistantTurnCard(this, i);
-                    card.setCompletedStatic(msg.text);
+                    card.setCompletedStatic(AiModelUtil.stripLeakedNonceTags(msg.text).trim());
                     conversationContainer.addView(card.root);
                 }
             }
@@ -978,7 +978,7 @@ public final class AiResponseSheet {
             row.setOrientation(LinearLayout.HORIZONTAL);
             row.setGravity(Gravity.CENTER_VERTICAL);
 
-            String displayText = msg.text != null ? msg.text.trim() : "";
+            String displayText = AiModelUtil.stripLeakedNonceTags(msg.text).trim();
             if (msg.hasImage()) {
                 displayText = displayText.isEmpty() ? "[Image]" : ("[Image] " + displayText);
             }

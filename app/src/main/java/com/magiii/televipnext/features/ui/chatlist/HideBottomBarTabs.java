@@ -448,14 +448,15 @@ public class HideBottomBarTabs {
 
             Method checkTabsVisM = resolveCheckTabVisibleMethod(mainTabsCls, checkUiCallTabVisibleMethod);
             if (checkTabsVisM != null) {
-                final int animArgIdx = checkTabsVisM.getParameterCount() >= 2 ? 1 : 0;
+                final int animArgIdx = checkTabsVisM.getParameterCount() >= 2 ? 1
+                        : (checkTabsVisM.getParameterCount() == 1 ? 0 : -1);
                 HMethod.hookMethod(checkTabsVisM, new BaseMethodHook() {
                     @Override
                     protected void afterMethod(MethodHookParam param) {
                         if (Boolean.TRUE.equals(IN_APPLY.get())) return;
                         registerInstance(param.thisObject);
                         if (!shouldApplyBarChanges() && !hasAppliedHiddenState) return;
-                        boolean animated = param.args.length > animArgIdx
+                        boolean animated = animArgIdx >= 0 && param.args != null && param.args.length > animArgIdx
                                 && Boolean.TRUE.equals(param.args[animArgIdx]);
                         applyToInstance(param.thisObject, animated);
                     }
@@ -463,19 +464,31 @@ public class HideBottomBarTabs {
             }
 
             String checkContactsFeedName = Obfuscate.getMethodName("MainTabsActivity", "checkUi_contactsOrFeedTabVisible");
-            Method checkContactsFeedM = ReflectHelper.findMethodExactIfExists(mainTabsCls, checkContactsFeedName, boolean.class);
-            if (checkContactsFeedM == null && !"checkUi_contactsOrFeedTabVisible".equals(checkContactsFeedName)) {
-                checkContactsFeedM = ReflectHelper.findMethodExactIfExists(mainTabsCls, "checkUi_contactsOrFeedTabVisible", boolean.class);
-            }
-            if (checkContactsFeedM != null) {
+            Method checkContactsFeedM = resolveCheckContactsFeedMethod(mainTabsCls, checkContactsFeedName);
+            if (checkContactsFeedM != null && !checkContactsFeedM.equals(checkTabsVisM)) {
+                final int animArgIdx = checkContactsFeedM.getParameterCount() >= 2 ? 1
+                        : (checkContactsFeedM.getParameterCount() == 1 ? 0 : -1);
                 HMethod.hookMethod(checkContactsFeedM, new BaseMethodHook() {
                     @Override
                     protected void afterMethod(MethodHookParam param) {
                         if (Boolean.TRUE.equals(IN_APPLY.get())) return;
                         registerInstance(param.thisObject);
                         if (!shouldApplyBarChanges() && !hasAppliedHiddenState) return;
-                        boolean animated = param.args.length > 0 && Boolean.TRUE.equals(param.args[0]);
+                        boolean animated = animArgIdx >= 0 && param.args != null && param.args.length > animArgIdx
+                                && Boolean.TRUE.equals(param.args[animArgIdx]);
                         applyToInstance(param.thisObject, animated);
+                    }
+                });
+            }
+
+            if (checkOptionalTabsMethod != null && hasNoArgMethod(mainTabsCls, checkOptionalTabsMethod)) {
+                HMethod.hookMethod(mainTabsCls, checkOptionalTabsMethod, new BaseMethodHook() {
+                    @Override
+                    protected void afterMethod(MethodHookParam param) {
+                        if (Boolean.TRUE.equals(IN_APPLY.get())) return;
+                        registerInstance(param.thisObject);
+                        if (!shouldApplyBarChanges() && !hasAppliedHiddenState) return;
+                        applyToInstance(param.thisObject, false);
                     }
                 });
             }
@@ -631,17 +644,22 @@ public class HideBottomBarTabs {
         for (Method m : itemOptionsCls.getDeclaredMethods()) {
             if (Modifier.isStatic(m.getModifiers()) || hooked.contains(m)) continue;
             Class<?>[] pt = m.getParameterTypes();
-            if (pt.length != 4) continue;
             BaseMethodHook tracker = null;
-            if (pt[0] == int.class && pt[1] == CharSequence.class
-                    && pt[2] == Runnable.class && pt[3] == boolean.class) {
-                tracker = r8AddIfTracker;
-            } else if (pt[0] == boolean.class && pt[1] == int.class
-                    && pt[2] == CharSequence.class && pt[3] == Runnable.class) {
+            if (pt.length == 4) {
+                if (pt[0] == int.class && pt[1] == CharSequence.class
+                        && pt[2] == Runnable.class && pt[3] == boolean.class) {
+                    tracker = r8AddIfTracker;
+                } else if (pt[0] == boolean.class && pt[1] == int.class
+                        && pt[2] == CharSequence.class && pt[3] == Runnable.class) {
+                    tracker = plainAddIfTracker;
+                } else if (pt[0] == int.class && pt[1] == CharSequence.class
+                        && pt[2] == boolean.class && pt[3] == Runnable.class) {
+                    tracker = unconditionalTracker;
+                }
+            } else if (pt.length == 5
+                    && pt[0] == boolean.class && pt[1] == int.class
+                    && pt[2] == CharSequence.class && pt[3] == boolean.class && pt[4] == Runnable.class) {
                 tracker = plainAddIfTracker;
-            } else if (pt[0] == int.class && pt[1] == CharSequence.class
-                    && pt[2] == boolean.class && pt[3] == Runnable.class) {
-                tracker = unconditionalTracker;
             }
             if (tracker != null) {
                 m.setAccessible(true);
@@ -762,6 +780,29 @@ public class HideBottomBarTabs {
             if (m != null) return m;
             m = ReflectHelper.findMethodExactIfExists(mainTabsCls, name, boolean.class);
             if (m != null) return m;
+            m = ReflectHelper.findMethodExactIfExists(mainTabsCls, name);
+            if (m != null && !Modifier.isStatic(m.getModifiers()) && m.getReturnType() == void.class) {
+                return m;
+            }
+        }
+        return null;
+    }
+
+    static Method resolveCheckContactsFeedMethod(Class<?> mainTabsCls, String mapped) {
+        if (mainTabsCls == null) return null;
+        String[] candidates = new String[]{
+                mapped, "checkUi_contactsOrFeedTabVisible", "checkUi_contactTabVisible"
+        };
+        for (String name : candidates) {
+            if (name == null || name.isEmpty()) continue;
+            Method m = ReflectHelper.findMethodExactIfExists(mainTabsCls, name, boolean.class);
+            if (m != null) return m;
+            m = ReflectHelper.findMethodExactIfExists(mainTabsCls, name, boolean.class, boolean.class);
+            if (m != null) return m;
+            m = ReflectHelper.findMethodExactIfExists(mainTabsCls, name);
+            if (m != null && !Modifier.isStatic(m.getModifiers()) && m.getReturnType() == void.class) {
+                return m;
+            }
         }
         return null;
     }

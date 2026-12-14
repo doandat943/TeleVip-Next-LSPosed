@@ -94,4 +94,63 @@ public class LocalFolderOrderTest {
         assertFalse(LocalFolderOrder.matchesFolderTlType(null, MockMergedFilter.class, "$r8$classId:3"));
         assertFalse(LocalFolderOrder.matchesFolderTlType(defaultFilter, null, "$r8$classId:3"));
     }
+
+    @Test
+    public void applyAllChatsIndexToOrderIdsMovesZeroWithoutDisturbingOthers() {
+        List<Integer> order = new ArrayList<>(Arrays.asList(0, 10, 20, 30));
+        assertTrue(LocalFolderOrder.applyAllChatsIndexToOrderIds(order, 2));
+        assertEquals(Arrays.asList(10, 20, 0, 30), order);
+
+        List<Integer> clamped = new ArrayList<>(Arrays.asList(0, 10, 20));
+        assertTrue(LocalFolderOrder.applyAllChatsIndexToOrderIds(clamped, 99));
+        assertEquals(Arrays.asList(10, 20, 0), clamped);
+
+        assertFalse(LocalFolderOrder.applyAllChatsIndexToOrderIds(new ArrayList<>(Arrays.asList(0, 10)), 0));
+        assertFalse(LocalFolderOrder.applyAllChatsIndexToOrderIds(new ArrayList<>(Arrays.asList(0)), 1));
+        assertFalse(LocalFolderOrder.applyAllChatsIndexToOrderIds(null, 1));
+    }
+
+    @SuppressWarnings("unused")
+    private static final class FakeRuntimeDialogFilter {
+        final int id;
+        private final boolean def;
+
+        FakeRuntimeDialogFilter(int id, boolean def) {
+            this.id = id;
+            this.def = def;
+        }
+
+        public boolean isDefault() {
+            return def;
+        }
+
+        public boolean obfIsDef() {
+            return def;
+        }
+    }
+
+    @Test
+    public void isDialogFilterInstanceDefaultAndColdStartCacheOrderingWorkAcrossObfuscation() {
+        FakeRuntimeDialogFilter fAll = new FakeRuntimeDialogFilter(0, true);
+        FakeRuntimeDialogFilter fWork = new FakeRuntimeDialogFilter(2, false);
+        FakeRuntimeDialogFilter fNews = new FakeRuntimeDialogFilter(3, false);
+
+        assertTrue(LocalFolderOrder.isDialogFilterInstanceDefault(fAll, FakeRuntimeDialogFilter.class, "isDefault"));
+        assertFalse(LocalFolderOrder.isDialogFilterInstanceDefault(fWork, FakeRuntimeDialogFilter.class, "isDefault"));
+        assertFalse(LocalFolderOrder.isDialogFilterInstanceDefault(fAll, StubFilter.class, "isDefault"));
+        assertFalse(LocalFolderOrder.isDialogFilterInstanceDefault(null, FakeRuntimeDialogFilter.class, "isDefault"));
+
+        assertTrue(LocalFolderOrder.isDialogFilterInstanceDefault(fAll, null, "obfIsDef"));
+        assertFalse(LocalFolderOrder.isDialogFilterInstanceDefault(fWork, null, "obfIsDef"));
+
+        List<FakeRuntimeDialogFilter> cachedList = new ArrayList<>(Arrays.asList(fAll, fWork, fNews));
+        boolean reordered = LocalFolderOrder.applyAllChatsIndex(
+                cachedList,
+                1,
+                item -> LocalFolderOrder.isDialogFilterInstanceDefault(item, FakeRuntimeDialogFilter.class, "obfIsDef"));
+        assertTrue(reordered);
+        assertEquals(2, cachedList.get(0).id);
+        assertEquals(0, cachedList.get(1).id);
+        assertEquals(3, cachedList.get(2).id);
+    }
 }

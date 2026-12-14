@@ -42,6 +42,7 @@ import com.magiii.televipnext.core.utils.MainThread;
  */
 public final class LocalPremiumServerGuard {
 
+    static final int SILENT_TL_ERROR_CODE = 406;
     private static final long TOAST_COOLDOWN_MS = 2_500L;
 
     private static final Set<String> SERVER_ONLY_PERSONAL_RPCS = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
@@ -304,11 +305,15 @@ public final class LocalPremiumServerGuard {
         return false;
     }
 
+    static boolean matchesPersonalPremiumRulesForTest(Object req) {
+        return matchesAnyRule(req, getRuleCache().personalPremiumRules);
+    }
+
     private static Object createSyntheticPremiumError() {
         try {
             Object err = ClassLoad.newTlInstance(ClassNames.TL_ERROR);
             if (err == null) return null;
-            MappedReflect.setInt(err, "TL_error", "code", 403);
+            MappedReflect.setInt(err, "TL_error", "code", SILENT_TL_ERROR_CODE);
             MappedReflect.setObject(err, "TL_error", "text", "PREMIUM_ACCOUNT_REQUIRED");
             return err;
         } catch (Throwable ignored) {

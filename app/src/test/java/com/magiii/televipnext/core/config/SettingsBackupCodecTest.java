@@ -48,7 +48,10 @@ public class SettingsBackupCodecTest {
         prefs.put(Keys.DesignEngineData, "{\"material\":\"liquid_glass\",\"atmospherePackId\":\"vietnam_non_la\"}");
         prefs.put(Keys.Language, "vi");
         prefs.put("LiquidGlassOpacityInt", 55);
+        prefs.put("LiquidGlassBlurInt", 70);
+        prefs.put("LiquidGlassRimInt", 55);
         prefs.put("LiquidGlassExpandAll", true);
+        prefs.put("LiquidGlassHeader", true);
         prefs.put(Keys.UnlimitedPinnedChats, true);
         prefs.put(Keys.CustomDefaultFolder, true);
         prefs.put(Keys.CopyAttrPrefix, 1);
@@ -153,7 +156,10 @@ public class SettingsBackupCodecTest {
         assertEquals("ProxyMTProto,FastProxies", parsed.flatSettings.get(Keys.ProxyScraperChannels));
         assertEquals("vi", parsed.flatSettings.get(Keys.Language));
         assertEquals(55, parsed.flatSettings.get("LiquidGlassOpacityInt"));
+        assertEquals(70, parsed.flatSettings.get("LiquidGlassBlurInt"));
+        assertEquals(55, parsed.flatSettings.get("LiquidGlassRimInt"));
         assertEquals(Boolean.TRUE, parsed.flatSettings.get("LiquidGlassExpandAll"));
+        assertEquals(Boolean.TRUE, parsed.flatSettings.get("LiquidGlassHeader"));
         assertEquals(Boolean.TRUE, parsed.flatSettings.get(Keys.ConfirmBeforeSending));
         assertEquals(Boolean.TRUE, parsed.flatSettings.get(Keys.ConfirmSendSticker));
         assertEquals(Boolean.FALSE, parsed.flatSettings.get(Keys.ConfirmSendGif));

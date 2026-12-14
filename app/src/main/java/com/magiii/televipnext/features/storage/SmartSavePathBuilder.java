@@ -81,6 +81,16 @@ public final class SmartSavePathBuilder {
         return norm;
     }
 
+    private static final String[][] MEDIA_DIR_SUFFIXES = {
+            {"stories", "Stories"},
+            {"files", "Files"},
+            {"documents", "Documents"},
+            {"images", "Images"},
+            {"video", "Video"},
+            {"audio", "Audio"},
+            {"downloads", "Downloads"},
+    };
+
     /**
      * Maps a Telegram {@code FileLoader} directory type key to its clean subfolder name under the
      * custom media root. Returns {@code null} for cache/internal keys that must not be redirected.
@@ -100,14 +110,43 @@ public final class SmartSavePathBuilder {
             case 4:
                 return null; // MEDIA_DIR_CACHE: keep untouched for stability!
             case 5:
-                return "Stories";
-            case 6:
                 return "Files";
+            case 6:
+                return "Stories";
             case 7:
                 return "Downloads";
             default:
                 return null;
         }
+    }
+
+    /**
+     * Resolves the subfolder name under the custom media root using Telegram's original directory
+     * name first when unambiguous, falling back to {@link #mediaSubdirForKey(int)}.
+     */
+    public static String resolveMediaSubdir(int key, String originalDirName) {
+        if (key == 4) {
+            return null; // MEDIA_DIR_CACHE: keep untouched for stability!
+        }
+        if (originalDirName != null) {
+            String lower = originalDirName.trim().toLowerCase(Locale.ROOT);
+            if ("cache".equals(lower)) {
+                return null;
+            }
+            for (String[] entry : MEDIA_DIR_SUFFIXES) {
+                String suffix = entry[0];
+                if (lower.equals(suffix)) {
+                    return entry[1];
+                }
+                if (lower.endsWith(suffix) && lower.length() > suffix.length()) {
+                    char sep = lower.charAt(lower.length() - suffix.length() - 1);
+                    if (sep == ' ' || sep == '_' || sep == '-') {
+                        return entry[1];
+                    }
+                }
+            }
+        }
+        return mediaSubdirForKey(key);
     }
 
     /**

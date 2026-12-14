@@ -19,11 +19,14 @@ import com.magiii.televipnext.telegram.virtuals.tgnet.TLRPC;
 import com.magiii.televipnext.xposed.ReflectHelper;
 
 import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import java.lang.reflect.Proxy;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.WeakHashMap;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Predicate;
 
 /**
@@ -39,6 +42,8 @@ public final class LocalFolderOrder {
             Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<Object, Boolean> ACTIVE_TAB_BAR_EDITING =
             Collections.synchronizedMap(new WeakHashMap<>());
+    private static final ThreadLocal<Boolean> IN_GET_DIALOG_FILTERS = new ThreadLocal<>();
+    private static final Map<Class<?>, Method> CACHED_IS_DEFAULT_METHOD = new ConcurrentHashMap<>();
 
     private static volatile boolean loaded = false;
 
@@ -61,6 +66,8 @@ public final class LocalFolderOrder {
             hookFiltersSetupLifecycle();
             hookFilterTabsEditing();
             hookSendRequestInternal();
+            hookProcessUpdateArray();
+            hookGetDialogFilters();
         } catch (Throwable t) {
             loaded = false;
             Logger.e(t);
@@ -184,6 +191,48 @@ public final class LocalFolderOrder {
     }
 
     @SuppressWarnings("unchecked")
+    private static void hookProcessUpdateArray() {
+        Class<?> mcCls = ClassLoad.getClass(ClassNames.MESSAGES_CONTROLLER, Utils.classLoader, false);
+        if (mcCls == null) return;
+        String mapped = Obfuscate.getMethodName("MessagesController", "processUpdateArray");
+        Method target = findMethodWithFallback(
+                mcCls, mapped, "processUpdateArray",
+                ArrayList.class, ArrayList.class, ArrayList.class, boolean.class, int.class);
+        if (target == null) return;
+
+        HMethod.hookMethod(target, new BaseMethodHook() {
+            @Override
+            protected void beforeMethod(MethodHookParam param) {
+                try {
+                    if (!isEnabled() || param.args == null || param.args.length < 1
+                            || !(param.args[0] instanceof List<?>)) {
+                        return;
+                    }
+                    int account = param.thisObject != null
+                            ? MappedReflect.getInt(param.thisObject, "BaseController", "currentAccount",
+                                    UserConfig.getSelectedAccount())
+                            : UserConfig.getSelectedAccount();
+                    int savedIndex = loadAllChatsIndex(account);
+                    if (savedIndex <= 0 || isRealServerPremium(account)) return;
+
+                    List<?> updates = (List<?>) param.args[0];
+                    for (Object upd : updates) {
+                        if (!isFolderTlInstance(upd, ClassNames.TL_UPDATE_DIALOG_FILTER_ORDER)) {
+                            continue;
+                        }
+                        Object orderObj = MappedReflect.getObject(upd, "TLRPC$TL_updateDialogFilterOrder", "order");
+                        if (orderObj instanceof List<?>) {
+                            applyAllChatsIndexToOrderIds((List<Integer>) orderObj, savedIndex);
+                        }
+                    }
+                } catch (Throwable t) {
+                    Logger.e(t);
+                }
+            }
+        });
+    }
+
+    @SuppressWarnings("unchecked")
     private static void recordUpdatedOrder(int account, Object req) {
         String orderField = Obfuscate.getFieldName("TLRPC$TL_messages_updateDialogFiltersOrder", "order");
         Object orderObj = ReflectHelper.getObjectField(req, orderField);
@@ -257,6 +306,74 @@ public final class LocalFolderOrder {
                 });
     }
 
+    @SuppressWarnings("unchecked")
+    private static void hookGetDialogFilters() {
+        Class<?> mcCls = ClassLoad.getClass(ClassNames.MESSAGES_CONTROLLER, Utils.classLoader, false);
+        if (mcCls == null) return;
+        String getFiltersName = Obfuscate.getMethodName("MessagesController", "getDialogFilters");
+        Method target = ReflectHelper.findMethodExactIfExists(mcCls, getFiltersName);
+        if (target == null && !"getDialogFilters".equals(getFiltersName)) {
+            target = ReflectHelper.findMethodExactIfExists(mcCls, "getDialogFilters");
+        }
+        if (target == null || target.getReturnType() != ArrayList.class) return;
+
+        final Class<?> filterCls = ClassLoad.getClass(ClassNames.DIALOG_FILTER, Utils.classLoader, false);
+        final String isDefaultName = Obfuscate.getMethodName("DialogFilter", "isDefault");
+
+        HMethod.hookMethod(target, new BaseMethodHook() {
+            @Override
+            protected void afterMethod(MethodHookParam param) {
+                if (Boolean.TRUE.equals(IN_GET_DIALOG_FILTERS.get())) return;
+                if (!isEnabled() || isFolderReorderContextActive()) return;
+                Object res = param.getResult();
+                if (!(res instanceof ArrayList<?>)) return;
+
+                IN_GET_DIALOG_FILTERS.set(Boolean.TRUE);
+                try {
+                    int account = param.thisObject != null
+                            ? MappedReflect.getInt(param.thisObject, "BaseController", "currentAccount",
+                                    UserConfig.getSelectedAccount())
+                            : UserConfig.getSelectedAccount();
+                    int savedIndex = loadAllChatsIndex(account);
+                    if (savedIndex <= 0 || isRealServerPremium(account)) return;
+                    applyAllChatsIndex(
+                            (List<Object>) res,
+                            savedIndex,
+                            item -> isDialogFilterInstanceDefault(item, filterCls, isDefaultName));
+                } catch (Throwable t) {
+                    Logger.e(t);
+                } finally {
+                    IN_GET_DIALOG_FILTERS.remove();
+                }
+            }
+        });
+    }
+
+    static boolean isDialogFilterInstanceDefault(Object item, Class<?> filterCls, String mappedIsDefaultName) {
+        if (item == null) return false;
+        if (filterCls != null && !filterCls.isInstance(item)) return false;
+        Class<?> cls = item.getClass();
+        Method m = CACHED_IS_DEFAULT_METHOD.get(cls);
+        if (m == null) {
+            if (mappedIsDefaultName != null && !mappedIsDefaultName.isEmpty()) {
+                m = ReflectHelper.findMethodExactIfExists(cls, mappedIsDefaultName);
+            }
+            if (m == null && !"isDefault".equals(mappedIsDefaultName)) {
+                m = ReflectHelper.findMethodExactIfExists(cls, "isDefault");
+            }
+            if (m == null || Modifier.isStatic(m.getModifiers()) || m.getReturnType() != boolean.class) {
+                return false;
+            }
+            m.setAccessible(true);
+            CACHED_IS_DEFAULT_METHOD.put(cls, m);
+        }
+        try {
+            return Boolean.TRUE.equals(m.invoke(item));
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
     private static boolean isDefaultFilter(Object filter) {
         return isFolderTlInstance(filter, ClassNames.TL_DIALOG_FILTER_DEFAULT);
     }
@@ -320,6 +437,10 @@ public final class LocalFolderOrder {
         if (idx <= 0) return false;
         order.add(0, order.remove(idx));
         return true;
+    }
+
+    static boolean applyAllChatsIndexToOrderIds(List<Integer> order, int allChatsIndex) {
+        return applyAllChatsIndex(order, allChatsIndex, id -> id != null && id == 0);
     }
 
     static <T> boolean applyAllChatsIndex(

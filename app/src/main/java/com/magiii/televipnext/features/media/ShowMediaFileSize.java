@@ -146,16 +146,26 @@ public class ShowMediaFileSize {
 
     private static final class CachedMediaInfo {
         final String label;
+        final String durationLabel;
         final int kind;
         final boolean hasThumb;
         final long retryAfterMs;
 
         CachedMediaInfo(String label, int kind, boolean hasThumb) {
-            this(label, kind, hasThumb, 0L);
+            this(label, null, kind, hasThumb, 0L);
+        }
+
+        CachedMediaInfo(String label, String durationLabel, int kind, boolean hasThumb) {
+            this(label, durationLabel, kind, hasThumb, 0L);
         }
 
         CachedMediaInfo(String label, int kind, boolean hasThumb, long retryAfterMs) {
+            this(label, null, kind, hasThumb, retryAfterMs);
+        }
+
+        CachedMediaInfo(String label, String durationLabel, int kind, boolean hasThumb, long retryAfterMs) {
             this.label = label;
+            this.durationLabel = durationLabel;
             this.kind = kind;
             this.hasThumb = hasThumb;
             this.retryAfterMs = retryAfterMs;
@@ -433,43 +443,72 @@ public class ShowMediaFileSize {
 
         Object group = readMessagesGroup(cell);
         boolean inAlbum = (group != null && info.kind != KIND_DOCUMENT);
+        boolean hasTopLeftOverlay = hasTopLeftVideoOverlay(cell, info, inAlbum);
+        String primaryLabel = (inAlbum && info.kind == KIND_VIDEO && !hasTopLeftOverlay && info.durationLabel != null)
+                ? MediaFileSizeConfig.formatAlbumVideoLabel(info.durationLabel, info.label)
+                : info.label;
 
-        float textSize;
-        float padH;
-        float pillH;
+        float baseTextSize;
+        float basePadH;
+        float basePillH;
         if (inAlbum) {
             // Keep one uniform, balanced pill spec across all tiles of an album so narrow
             // and wide columns never show mismatched badge sizes side-by-side.
-            textSize = 9.5f * density;
-            padH = 5f * density;
-            pillH = 16f * density;
+            baseTextSize = 9.5f * density;
+            basePadH = 5f * density;
+            basePillH = 16f * density;
         } else {
             boolean compact = imageW < COMPACT_WIDTH_DP * density;
-            textSize = (compact ? 9.5f : 10.5f) * density;
-            padH = (compact ? 4.5f : 5.5f) * density;
-            pillH = (compact ? 15f : 17f) * density;
+            baseTextSize = (compact ? 9.5f : 10.5f) * density;
+            basePadH = (compact ? 4.5f : 5.5f) * density;
+            basePillH = (compact ? 15f : 17f) * density;
         }
         float margin = PILL_MARGIN_DP * density;
         float rightClearance = (inAlbum && info.kind == KIND_VIDEO) ? (16f * density) : margin;
+        float compactTextSize = 8.5f * density;
+        float compactPadH = 3.5f * density;
+        float compactPillH = 14f * density;
 
+        String drawLabel = primaryLabel;
+        float textSize = baseTextSize;
+        float padH = basePadH;
+        float pillH = basePillH;
         TEXT_PAINT.setTextSize(textSize);
-        float textW = TEXT_PAINT.measureText(info.label);
+        float textW = TEXT_PAINT.measureText(drawLabel);
         float pillW = textW + padH * 2f;
 
         if (margin + pillW + rightClearance > imageW) {
-            textSize = 8.5f * density;
-            padH = 3.5f * density;
-            pillH = 14f * density;
+            textSize = compactTextSize;
+            padH = compactPadH;
+            pillH = compactPillH;
             TEXT_PAINT.setTextSize(textSize);
-            textW = TEXT_PAINT.measureText(info.label);
+            textW = TEXT_PAINT.measureText(drawLabel);
             pillW = textW + padH * 2f;
+
+            if (margin + pillW + rightClearance > imageW && !primaryLabel.equals(info.label)) {
+                drawLabel = info.label;
+                textSize = baseTextSize;
+                padH = basePadH;
+                pillH = basePillH;
+                TEXT_PAINT.setTextSize(textSize);
+                textW = TEXT_PAINT.measureText(drawLabel);
+                pillW = textW + padH * 2f;
+                if (margin + pillW + rightClearance > imageW) {
+                    textSize = compactTextSize;
+                    padH = compactPadH;
+                    pillH = compactPillH;
+                    TEXT_PAINT.setTextSize(textSize);
+                    textW = TEXT_PAINT.measureText(drawLabel);
+                    pillW = textW + padH * 2f;
+                }
+            }
             if (pillW + PILL_MARGIN_DP * density > imageW) {
                 return;
             }
         }
 
         float top = resolveBadgeTop(
-                cell, msgObj, view, group, inAlbum, info,
+                cell, msgObj, view, group, inAlbum, hasTopLeftOverlay, info,
                 imageX, imageY, imageW, imageH,
                 pillW, pillH, margin, density);
         if (Float.isNaN(top)) return;
@@ -484,7 +523,7 @@ public class ShowMediaFileSize {
         canvas.save();
         canvas.clipRect(imageX, imageY, imageX + imageW, imageY + imageH);
         canvas.drawRoundRect(PILL_RECT, radius, radius, BG_PAINT);
-        canvas.drawText(info.label, left + padH, textBaseline, TEXT_PAINT);
+        canvas.drawText(drawLabel, left + padH, textBaseline, TEXT_PAINT);
         canvas.restore();
     }
 
@@ -508,13 +547,13 @@ public class ShowMediaFileSize {
     }
 
     private static float resolveBadgeTop(
-            Object cell, Object msgObj, View view, Object group, boolean inAlbum, CachedMediaInfo info,
+            Object cell, Object msgObj, View view, Object group, boolean inAlbum,
+            boolean hasTopLeftOverlay, CachedMediaInfo info,
             float imageX, float imageY, float imageW, float imageH,
             float pillW, float pillH, float margin, float density) {
         if (info.kind == KIND_DOCUMENT) {
             return imageY + imageH - margin - pillH;
         }
-        boolean hasTopLeftOverlay = hasTopLeftVideoOverlay(cell, info, inAlbum);
         if (inAlbum && !hasTopLeftOverlay) {
             return MediaFileSizeConfig.resolveBadgeTopPx(
                     info.kind, imageY, imageH, pillH, margin, density,
@@ -1062,7 +1101,7 @@ public class ShowMediaFileSize {
                 if (size > 0L) {
                     return new CachedMediaInfo(MediaFileSizeConfig.formatFileSize(size), KIND_PHOTO, false);
                 }
-                return scheduleAsyncAttachSize(msgObj, invalidateTarget, owner, null, KIND_PHOTO, false);
+                return scheduleAsyncAttachSize(msgObj, invalidateTarget, owner, null, KIND_PHOTO, false, null);
             }
 
             Object document = MappedReflect.getObject(media, "TLRPC$MessageMedia", "document");
@@ -1136,6 +1175,7 @@ public class ShowMediaFileSize {
         boolean isVoiceAttr = false;
         boolean isVideo = false;
         boolean isGif = false;
+        double videoDurationSec = 0.0;
         Object attrsObj = MappedReflect.getObject(document, "TLRPC$Document", "attributes");
         if (attrsObj instanceof ArrayList<?>) {
             ArrayList<?> attrs = (ArrayList<?>) attrsObj;
@@ -1159,6 +1199,13 @@ public class ShowMediaFileSize {
                         isRoundVideo = true;
                     } else {
                         isVideo = true;
+                        Object durVal = MappedReflect.getObject(attr, "TLRPC$DocumentAttribute", "duration");
+                        if (durVal instanceof Number) {
+                            double d = ((Number) durVal).doubleValue();
+                            if (d > 0.0) {
+                                videoDurationSec = d;
+                            }
+                        }
                     }
                 }
                 if (isTlClass(attr, ClassNames.TLRPC_TL_DOCUMENT_ATTRIBUTE_ANIMATED, "Animated")) {
@@ -1178,15 +1225,18 @@ public class ShowMediaFileSize {
                 isSticker, isRoundVideo, isAudioAttr, isVoiceAttr, isGif, isVideo, isAudioMime, msgIsVoice, msgIsMusic);
         if (kind == MediaFileSizeConfig.KIND_NONE) return NONE;
 
+        String durationLabel = (kind == KIND_VIDEO)
+                ? MediaFileSizeConfig.formatVideoDuration(videoDurationSec)
+                : null;
         Object thumbsObj = MappedReflect.getObject(document, "TLRPC$Document", "thumbs");
         boolean hasThumb = (thumbsObj instanceof ArrayList<?> && !((ArrayList<?>) thumbsObj).isEmpty())
                 || isVideo || isGif;
 
         long size = extractInMemoryDocumentSizeBytes(msgObj, document);
         if (size > 0L) {
-            return new CachedMediaInfo(MediaFileSizeConfig.formatFileSize(size), kind, hasThumb);
+            return new CachedMediaInfo(MediaFileSizeConfig.formatFileSize(size), durationLabel, kind, hasThumb);
         }
-        return scheduleAsyncAttachSize(msgObj, invalidateTarget, owner, document, kind, hasThumb);
+        return scheduleAsyncAttachSize(msgObj, invalidateTarget, owner, document, kind, hasThumb, durationLabel);
     }
 
     private static boolean callBoolMethod(Method m, Object target) {
@@ -1307,7 +1357,8 @@ public class ShowMediaFileSize {
     }
 
     private static CachedMediaInfo scheduleAsyncAttachSize(
-            Object msgObj, View invalidateTarget, Object owner, Object document, int kind, boolean hasThumb) {
+            Object msgObj, View invalidateTarget, Object owner, Object document,
+            int kind, boolean hasThumb, String durationLabel) {
         final boolean isLocalPending = readMessageId(msgObj) < 0;
         String attachPath = null;
         if (ownerAttachPathField != null && owner != null) {
@@ -1330,7 +1381,7 @@ public class ShowMediaFileSize {
         MEDIA_IO_EXEC.execute(() -> {
             long size = readFirstFileSize(candAttach, candLocal);
             CachedMediaInfo resolved = size > 0L
-                    ? new CachedMediaInfo(MediaFileSizeConfig.formatFileSize(size), kind, hasThumb)
+                    ? new CachedMediaInfo(MediaFileSizeConfig.formatFileSize(size), durationLabel, kind, hasThumb)
                     : missForLocalPending(isLocalPending);
             Object curMsg = msgRef.get();
             if (curMsg != null) {

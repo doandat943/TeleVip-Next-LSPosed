@@ -75,9 +75,24 @@ public class GhostUnifiedTest {
     }
 
     @SuppressWarnings("unused")
+    private static class FakeInputReplyTo {
+        int reply_to_msg_id;
+        int top_msg_id;
+        FakeInputReplyTo(int replyToMsgId, int topMsgId) {
+            this.reply_to_msg_id = replyToMsgId;
+            this.top_msg_id = topMsgId;
+        }
+    }
+
+    @SuppressWarnings("unused")
     private static class TL_messages_sendMessage {
         FakeInputPeer peer;
+        FakeInputReplyTo reply_to;
         TL_messages_sendMessage(FakeInputPeer peer) { this.peer = peer; }
+        TL_messages_sendMessage(FakeInputPeer peer, FakeInputReplyTo replyTo) {
+            this.peer = peer;
+            this.reply_to = replyTo;
+        }
     }
 
     @SuppressWarnings("unused")
@@ -95,7 +110,12 @@ public class GhostUnifiedTest {
     @SuppressWarnings("unused")
     private static class TL_messages_forwardMessages {
         FakeInputPeer to_peer;
+        int top_msg_id;
         TL_messages_forwardMessages(FakeInputPeer toPeer) { this.to_peer = toPeer; }
+        TL_messages_forwardMessages(FakeInputPeer toPeer, int topMsgId) {
+            this.to_peer = toPeer;
+            this.top_msg_id = topMsgId;
+        }
     }
 
     @SuppressWarnings("unused")
@@ -607,5 +627,37 @@ public class GhostUnifiedTest {
         assertEquals(GhostRpcClassifier.Kind.READ_CONTENTS, unresolvedContents.kind);
         assertEquals(0L, unresolvedContents.dialogId);
         assertEquals(GhostPolicy.ChatScope.UNKNOWN, unresolvedContents.scopeHint);
+    }
+
+    @Test
+    public void discussionTopicTrackingAndReplyToTopMsgIdExtractionAreScoped() {
+        GhostRpcClassifier.clearBlockedDiscussionTopicsForTests();
+        try {
+            assertEquals(0, GhostRpcClassifier.getBlockedDiscussionTopic(0, -100123L));
+
+            GhostRpcClassifier.recordBlockedDiscussionTopic(0, -100123L, 420);
+            assertEquals(420, GhostRpcClassifier.getBlockedDiscussionTopic(0, -100123L));
+            assertEquals(0, GhostRpcClassifier.getBlockedDiscussionTopic(1, -100123L));
+            assertEquals(0, GhostRpcClassifier.getBlockedDiscussionTopic(0, -100999L));
+
+            GhostRpcClassifier.clearBlockedDiscussionTopic(0, -100123L);
+            assertEquals(0, GhostRpcClassifier.getBlockedDiscussionTopic(0, -100123L));
+
+            TL_messages_sendMessage topicReply = new TL_messages_sendMessage(
+                    FakeInputPeer.channel(123L), new FakeInputReplyTo(500, 420));
+            assertEquals(420, GhostRpcClassifier.extractReplyToTopMsgId(topicReply));
+            assertEquals(420, GhostRpcClassifier.classify(topicReply, 0).topMsgId);
+
+            TL_messages_sendMessage normalReply = new TL_messages_sendMessage(
+                    FakeInputPeer.channel(123L), new FakeInputReplyTo(500, 0));
+            assertEquals(0, GhostRpcClassifier.extractReplyToTopMsgId(normalReply));
+
+            TL_messages_forwardMessages topicFwd = new TL_messages_forwardMessages(
+                    FakeInputPeer.channel(123L), 777);
+            assertEquals(777, GhostRpcClassifier.extractReplyToTopMsgId(topicFwd));
+            assertEquals(0, GhostRpcClassifier.extractReplyToTopMsgId(null));
+        } finally {
+            GhostRpcClassifier.clearBlockedDiscussionTopicsForTests();
+        }
     }
 }

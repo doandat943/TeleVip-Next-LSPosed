@@ -34,6 +34,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import com.magiii.televipnext.features.messages.confirm.ConfirmSendingHooks;
 import com.magiii.televipnext.features.messages.forward.CopyAttributionFormatter;
+import com.magiii.televipnext.features.vault.VaultMediaStore;
 
 /**
  * Single-message and album copy-forward sending pipelines, {@code SendMessageParams} builders,
@@ -42,6 +43,12 @@ import com.magiii.televipnext.features.messages.forward.CopyAttributionFormatter
 final class ForwardAsCopySender {
 
     static final long LARGE_MEDIA_THRESHOLD_BYTES = 20_000_000L;
+
+    static final int LOCAL_MEDIA_NONE = 0;
+    static final int LOCAL_MEDIA_PHOTO = 1;
+    static final int LOCAL_MEDIA_VIDEO = 2;
+    static final int LOCAL_MEDIA_VOICE = 3;
+    static final int LOCAL_MEDIA_DOCUMENT = 4;
 
     private static final ExecutorService THUMB_EXEC = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "TeleVipNext-FwdThumb");
@@ -227,7 +234,7 @@ final class ForwardAsCopySender {
                     hideCaption, notify, scheduleDate, scheduleRepeat, replyToTopMsg, monoForumPeer, attrConfig)) {
                 return ForwardAsCopyHelper.RESULT_OK;
             }
-            if (sendMediaAlbum(account, bucket, peer, forwardFromMyName, hideCaption,
+            if (sendMediaAlbum(smh, account, bucket, peer, forwardFromMyName, hideCaption,
                     notify, scheduleDate, scheduleRepeat, replyToTopMsg, monoForumPeer,
                     allowFallbackPhotoSize, attrConfig)) {
                 return ForwardAsCopyHelper.RESULT_OK;
@@ -745,6 +752,18 @@ final class ForwardAsCopySender {
                             + " len=" + (f != null ? f.length() : -1) + " expected=" + expectedSize);
                     return ForwardAsCopyHelper.RESULT_MISSING_MEDIA;
                 }
+                if (ForwardAsCopyMediaResolver.isVoiceDocument(document)) {
+                    if (sendVoiceFileAsCopy(smh, document, f, peer, replyToTopMsg, monoForumPeer,
+                            composed.text, entities, notify, scheduleDate, scheduleRepeat)) {
+                        return ForwardAsCopyHelper.RESULT_OK;
+                    }
+                }
+                if (ForwardAsCopyMediaResolver.isRoundVideoDocument(document)) {
+                    if (sendRoundVideoFileAsCopy(smh, document, f, peer, replyToTopMsg, monoForumPeer,
+                            composed.text, entities, notify, scheduleDate, scheduleRepeat)) {
+                        return ForwardAsCopyHelper.RESULT_OK;
+                    }
+                }
                 boolean isVideo = ForwardAsCopyMediaResolver.isVideoDocument(document);
                 if (isVideo) {
                     if (sendSingleFileAsMedia(account, f, true, false, peer, replyToTopMsg, monoForumPeer,
@@ -823,7 +842,46 @@ final class ForwardAsCopySender {
         sendTextParams(smh, composed.text, peer, replyToTopMsg, monoForumPeer, null, ents, notify, scheduleDate, scheduleRepeat);
     }
 
-    private static boolean sendMediaAlbum(int account, List<Object> bucket, long peer,
+    static final int ALBUM_ITEM_LEFTOVER = 0;
+    static final int ALBUM_ITEM_VISUAL = 1;
+    static final int ALBUM_ITEM_DOCUMENT = 2;
+
+    static int classifyAlbumItemKind(
+            boolean isPhoto,
+            boolean isDocument,
+            boolean isSticker,
+            boolean isVoice,
+            boolean isRoundVideo,
+            boolean isVideo) {
+        if (isPhoto) return ALBUM_ITEM_VISUAL;
+        if (isDocument) {
+            if (isSticker || isVoice || isRoundVideo) return ALBUM_ITEM_LEFTOVER;
+            return isVideo ? ALBUM_ITEM_VISUAL : ALBUM_ITEM_DOCUMENT;
+        }
+        return ALBUM_ITEM_LEFTOVER;
+    }
+
+    static boolean shouldGroupVisualAlbum(int visualCount) {
+        return visualCount >= 2;
+    }
+
+    static boolean shouldGroupDocumentAlbum(int visualCount, int docCount) {
+        return visualCount == 0 && docCount >= 2;
+    }
+
+    private static final class AlbumMediaEntry {
+        final Object msgObj;
+        final File file;
+        final boolean isVideo;
+
+        AlbumMediaEntry(Object msgObj, File file, boolean isVideo) {
+            this.msgObj = msgObj;
+            this.file = file;
+            this.isVideo = isVideo;
+        }
+    }
+
+    private static boolean sendMediaAlbum(Object smh, int account, List<Object> bucket, long peer,
                                           boolean forwardFromMyName, boolean hideCaption,
                                           boolean notify, int scheduleDate, int scheduleRepeat,
                                           Object replyToTopMsg, long monoForumPeer,
@@ -832,55 +890,184 @@ final class ForwardAsCopySender {
             Class<?> smiClass = ClassLoad.getClass(ClassNames.SENDING_MEDIA_INFO, Utils.classLoader, false);
             if (smiClass == null) return false;
 
-            int attrIdx = chooseAlbumAttributionForBucket(bucket, hideCaption);
-            boolean hasAnyVisual = false;
-            boolean hasAnyNonVideoDoc = false;
-            ArrayList<Object> mediaList = new ArrayList<>();
+            List<AlbumMediaEntry> visualEntries = new ArrayList<>();
+            List<AlbumMediaEntry> docEntries = new ArrayList<>();
+            List<Object> leftoverMsgs = new ArrayList<>();
+
             for (int i = 0; i < bucket.size(); i++) {
                 Object msgObj = bucket.get(i);
                 Object owner = ForwardAsCopyHelper.getOwner(msgObj);
-                if (owner == null) continue;
-                Object media = MappedReflect.getObject(owner, "TLRPC$Message", "media");
-                if (media == null) return false;
-
-                File f = null;
-                boolean isVideo = false;
+                Object media = owner != null ? MappedReflect.getObject(owner, "TLRPC$Message", "media") : null;
+                if (owner == null || media == null) {
+                    leftoverMsgs.add(msgObj);
+                    continue;
+                }
                 Object photo = MappedReflect.getObject(media, "TLRPC$MessageMedia", "photo");
                 Object doc = MappedReflect.getObject(media, "TLRPC$MessageMedia", "document");
-                if (!ForwardAsCopyMediaResolver.isEmptyPhoto(photo)) {
-                    f = ForwardAsCopyMediaResolver.resolvePhotoFile(account, owner, photo, allowFallbackPhotoSize);
-                    if (!ForwardAsCopyMediaResolver.isCompletePhotoFile(f, 0L)) return false;
-                    hasAnyVisual = true;
-                } else if (!ForwardAsCopyMediaResolver.isEmptyDocument(doc)) {
-                    f = ForwardAsCopyMediaResolver.resolveDocumentFile(account, owner, doc);
-                    long expectedSize = MappedReflect.getLong(doc, "TLRPC$Document", "size", 0L);
-                    if (!ForwardAsCopyMediaResolver.isCompleteDocumentFile(f, expectedSize)) return false;
-                    isVideo = ForwardAsCopyMediaResolver.isVideoDocument(doc);
-                    if (isVideo) hasAnyVisual = true;
-                    else hasAnyNonVideoDoc = true;
-                }
-                if (f == null || !f.exists()) return false;
+                boolean hasPhoto = !ForwardAsCopyMediaResolver.isEmptyPhoto(photo);
+                boolean hasDoc = !hasPhoto && !ForwardAsCopyMediaResolver.isEmptyDocument(doc);
+                int kind = classifyAlbumItemKind(
+                        hasPhoto,
+                        hasDoc,
+                        hasDoc && ForwardAsCopyMediaResolver.isStickerMessage(msgObj, doc),
+                        hasDoc && ForwardAsCopyMediaResolver.isVoiceDocument(doc),
+                        hasDoc && ForwardAsCopyMediaResolver.isRoundVideoDocument(doc),
+                        hasDoc && ForwardAsCopyMediaResolver.isVideoDocument(doc));
 
+                if (kind == ALBUM_ITEM_VISUAL) {
+                    if (hasPhoto) {
+                        File f = ForwardAsCopyMediaResolver.resolvePhotoFile(account, owner, photo, allowFallbackPhotoSize);
+                        if (ForwardAsCopyMediaResolver.isCompletePhotoFile(f, 0L)) {
+                            visualEntries.add(new AlbumMediaEntry(msgObj, f, false));
+                        } else {
+                            leftoverMsgs.add(msgObj);
+                        }
+                    } else {
+                        File f = ForwardAsCopyMediaResolver.resolveDocumentFile(account, owner, doc);
+                        long expectedSize = MappedReflect.getLong(doc, "TLRPC$Document", "size", 0L);
+                        if (ForwardAsCopyMediaResolver.isCompleteDocumentFile(f, expectedSize)) {
+                            visualEntries.add(new AlbumMediaEntry(msgObj, f, true));
+                        } else {
+                            leftoverMsgs.add(msgObj);
+                        }
+                    }
+                } else if (kind == ALBUM_ITEM_DOCUMENT) {
+                    File f = ForwardAsCopyMediaResolver.resolveDocumentFile(account, owner, doc);
+                    long expectedSize = MappedReflect.getLong(doc, "TLRPC$Document", "size", 0L);
+                    if (ForwardAsCopyMediaResolver.isCompleteDocumentFile(f, expectedSize)) {
+                        docEntries.add(new AlbumMediaEntry(msgObj, f, false));
+                    } else {
+                        leftoverMsgs.add(msgObj);
+                    }
+                } else {
+                    leftoverMsgs.add(msgObj);
+                }
+            }
+
+            final List<AlbumMediaEntry> groupedEntries;
+            final boolean forceDocument;
+            if (shouldGroupVisualAlbum(visualEntries.size())) {
+                groupedEntries = visualEntries;
+                forceDocument = false;
+                for (AlbumMediaEntry d : docEntries) {
+                    leftoverMsgs.add(d.msgObj);
+                }
+            } else if (shouldGroupDocumentAlbum(visualEntries.size(), docEntries.size())) {
+                groupedEntries = docEntries;
+                forceDocument = true;
+            } else {
+                return false;
+            }
+
+            List<Object> groupedMsgs = new ArrayList<>(groupedEntries.size());
+            for (AlbumMediaEntry e : groupedEntries) {
+                groupedMsgs.add(e.msgObj);
+            }
+            int attrIdx = chooseAlbumAttributionForBucket(groupedMsgs, hideCaption);
+            ArrayList<Object> mediaList = new ArrayList<>(groupedEntries.size());
+            for (int i = 0; i < groupedEntries.size(); i++) {
+                AlbumMediaEntry entry = groupedEntries.get(i);
+                Object owner = ForwardAsCopyHelper.getOwner(entry.msgObj);
                 ForwardAsCopyAttribution.ResolvedHeader resolved = (i == attrIdx)
-                        ? ForwardAsCopyAttribution.buildAttribution(account, msgObj, owner, forwardFromMyName, attrConfig)
+                        ? ForwardAsCopyAttribution.buildAttribution(account, entry.msgObj, owner, forwardFromMyName, attrConfig)
                         : null;
                 CopyAttributionFormatter.FormattedHeader header = resolved != null ? resolved.header : null;
-                String rawCap = hideCaption ? "" : MappedReflect.getString(owner, "TLRPC$Message", "message");
+                String rawCap = hideCaption || owner == null ? "" : MappedReflect.getString(owner, "TLRPC$Message", "message");
                 CopyAttributionFormatter.ComposedText composed = CopyAttributionFormatter.compose(
                         header, attrConfig, rawCap, CopyAttributionFormatter.MAX_CAPTION_LENGTH, true);
-                ArrayList<Object> ents = ForwardAsCopyAttribution.combineEntities(resolved, composed,
-                        MappedReflect.getList(owner, "TLRPC$Message", "entities"), !hideCaption);
-                Object smi = buildSendingMediaInfo(smiClass, f, isVideo, composed.text, ents);
+                ArrayList<Object> rawEnts = owner != null ? MappedReflect.getList(owner, "TLRPC$Message", "entities") : null;
+                ArrayList<Object> ents = ForwardAsCopyAttribution.combineEntities(resolved, composed, rawEnts, !hideCaption);
+                Object smi = buildSendingMediaInfo(smiClass, entry.file, entry.isVideo, composed.text, ents);
                 if (smi == null) return false;
                 mediaList.add(smi);
             }
 
             if (mediaList.isEmpty()) return false;
-            boolean forceDocument = !hasAnyVisual && hasAnyNonVideoDoc;
-            return invokePrepareSendingMedia(account, mediaList, peer, replyToTopMsg, monoForumPeer, forceDocument, true, notify, scheduleDate, scheduleRepeat);
+            if (!invokePrepareSendingMedia(account, mediaList, peer, replyToTopMsg, monoForumPeer, forceDocument, true, notify, scheduleDate, scheduleRepeat)) {
+                return false;
+            }
+            if (!leftoverMsgs.isEmpty() && smh != null) {
+                for (Object leftover : leftoverMsgs) {
+                    sendSingleCopy(smh, account, leftover, peer, forwardFromMyName, hideCaption,
+                            notify, scheduleDate, scheduleRepeat, replyToTopMsg, monoForumPeer,
+                            false, allowFallbackPhotoSize, attrConfig);
+                }
+            }
+            return true;
         } catch (Throwable t) {
             Logger.e(t);
             return false;
+        }
+    }
+
+    static int classifyLocalMediaKind(String fileName, String mediaSummary) {
+        if (fileName == null || fileName.trim().isEmpty()) {
+            return LOCAL_MEDIA_NONE;
+        }
+        String lower = fileName.trim().toLowerCase(java.util.Locale.US);
+        int dot = lower.lastIndexOf('.');
+        String ext = dot >= 0 ? lower.substring(dot) : "";
+        if (".jpg".equals(ext) || ".jpeg".equals(ext) || ".png".equals(ext) || ".bmp".equals(ext)) {
+            return LOCAL_MEDIA_PHOTO;
+        }
+        if (".mp4".equals(ext) || ".m4v".equals(ext) || ".webm".equals(ext)
+                || ".mkv".equals(ext) || ".mov".equals(ext)) {
+            return LOCAL_MEDIA_VIDEO;
+        }
+        if (".ogg".equals(ext) || ".oga".equals(ext) || ".opus".equals(ext)) {
+            return LOCAL_MEDIA_VOICE;
+        }
+        if (ext.isEmpty()) {
+            String summary = mediaSummary != null ? mediaSummary.toLowerCase(java.util.Locale.US) : "";
+            if (summary.contains("photo")) return LOCAL_MEDIA_PHOTO;
+            if (summary.contains("video")) return LOCAL_MEDIA_VIDEO;
+            if (summary.contains("voice")) return LOCAL_MEDIA_VOICE;
+        }
+        return LOCAL_MEDIA_DOCUMENT;
+    }
+
+    static boolean sendLocalContentToPeer(
+            Object smh,
+            int account,
+            long targetPeer,
+            File mediaFile,
+            String text,
+            String mediaSummary,
+            boolean notify) {
+        if (targetPeer == 0L) return false;
+        String cleanText = text != null ? text.trim() : "";
+        String caption = cleanText.isEmpty() ? null : cleanText;
+        if (mediaFile == null || !mediaFile.isFile() || mediaFile.length() <= 0L) {
+            if (cleanText.isEmpty()) return false;
+            return sendTextParams(smh, cleanText, targetPeer, null, 0L, null, null, notify, 0, 0);
+        }
+        String mime = VaultMediaStore.guessMimeType(mediaFile.getName());
+        int kind = classifyLocalMediaKind(mediaFile.getName(), mediaSummary);
+        switch (kind) {
+            case LOCAL_MEDIA_PHOTO:
+                if (sendPhotoFile(account, mediaFile, targetPeer, null, 0L, caption, null, notify, 0, 0)) {
+                    return true;
+                }
+                if (sendSingleFileAsMedia(account, mediaFile, false, false, targetPeer, null, 0L, caption, null, notify, 0, 0)) {
+                    return true;
+                }
+                return sendDocumentFile(account, mediaFile, mime, targetPeer, null, caption, notify);
+            case LOCAL_MEDIA_VIDEO:
+                if (sendSingleFileAsMedia(account, mediaFile, true, false, targetPeer, null, 0L, caption, null, notify, 0, 0)) {
+                    return true;
+                }
+                return sendDocumentFile(account, mediaFile, mime, targetPeer, null, caption, notify);
+            case LOCAL_MEDIA_VOICE:
+                if (smh != null && sendVoiceFileAsCopy(smh, null, mediaFile, targetPeer, null, 0L, caption, null, notify, 0, 0)) {
+                    return true;
+                }
+                return sendDocumentFile(account, mediaFile, mime, targetPeer, null, caption, notify);
+            case LOCAL_MEDIA_DOCUMENT:
+            default:
+                if (sendDocumentFile(account, mediaFile, mime, targetPeer, null, caption, notify)) {
+                    return true;
+                }
+                return sendSingleDocumentAsMedia(account, mediaFile, targetPeer, null, 0L, caption, null, notify, 0, 0);
         }
     }
 
@@ -1213,6 +1400,184 @@ final class ForwardAsCopySender {
         Object params = buildExistingDocumentParams(document, localFile, peer, replyToTopMsg,
                 caption, entities, notify, scheduleDate, scheduleRepeat, parentObj);
         return params != null && invokeSendMessageParams(smh, params, monoForumPeer);
+    }
+
+    private static boolean sendVoiceFileAsCopy(
+            Object smh, Object origDocument, File localFile, long peer, Object replyToTopMsg, long monoForumPeer,
+            String caption, ArrayList<Object> entities, boolean notify, int scheduleDate, int scheduleRepeat) {
+        if (smh == null || localFile == null || !localFile.isFile()) return false;
+        try {
+            Class<?> tlDocCls = ClassLoad.getClass(ClassNames.TLRPC_TL_DOCUMENT, Utils.classLoader, false);
+            Class<?> attrCls = ClassLoad.getClass(ClassNames.TLRPC_TL_DOCUMENT_ATTRIBUTE_AUDIO, Utils.classLoader, false);
+            if (tlDocCls == null || attrCls == null) return false;
+
+            Object freshDoc = ClassLoad.instantiateTlClass(tlDocCls, Obfuscate.getTlDiscriminator(ClassNames.TLRPC_TL_DOCUMENT));
+            if (freshDoc == null) freshDoc = newNoArgInstance(tlDocCls);
+            Object freshAttr = ClassLoad.instantiateTlClass(attrCls, Obfuscate.getTlDiscriminator(ClassNames.TLRPC_TL_DOCUMENT_ATTRIBUTE_AUDIO));
+            if (freshAttr == null) freshAttr = newNoArgInstance(attrCls);
+            if (freshDoc == null || freshAttr == null) return false;
+
+            Object origAttr = ForwardAsCopyMediaResolver.findDocumentAttribute(
+                    origDocument, ClassNames.TLRPC_TL_DOCUMENT_ATTRIBUTE_AUDIO, "AttributeAudio");
+            byte[] waveform = null;
+            if (origAttr != null) {
+                Object waveObj = MappedReflect.getObject(origAttr, "TLRPC$DocumentAttribute", "waveform");
+                if (waveObj instanceof byte[]) {
+                    waveform = (byte[]) waveObj;
+                }
+            }
+            double durationSec = readAttrDurationSeconds(origAttr, localFile);
+
+            MappedReflect.setBoolean(freshAttr, "TLRPC$DocumentAttribute", "voice", true);
+            int attrFlags = 1024 | (waveform != null && waveform.length > 0 ? 4 : 0);
+            MappedReflect.setInt(freshAttr, "TLRPC$DocumentAttribute", "flags", attrFlags);
+            applyDurationToDocumentAttr(freshAttr, durationSec);
+            if (waveform != null && waveform.length > 0) {
+                MappedReflect.setObject(freshAttr, "TLRPC$DocumentAttribute", "waveform", waveform.clone());
+            }
+
+            populateCopiedDocument(freshDoc, origDocument, localFile, "audio/ogg", freshAttr);
+
+            Object params = buildExistingDocumentParams(
+                    freshDoc, localFile, peer, replyToTopMsg, caption, entities, notify, scheduleDate, scheduleRepeat, null);
+            return params != null && invokeSendMessageParams(smh, params, monoForumPeer);
+        } catch (Throwable t) {
+            Logger.e(t);
+            return false;
+        }
+    }
+
+    private static boolean sendRoundVideoFileAsCopy(
+            Object smh, Object origDocument, File localFile, long peer, Object replyToTopMsg, long monoForumPeer,
+            String caption, ArrayList<Object> entities, boolean notify, int scheduleDate, int scheduleRepeat) {
+        if (smh == null || localFile == null || !localFile.isFile()) return false;
+        try {
+            Class<?> tlDocCls = ClassLoad.getClass(ClassNames.TLRPC_TL_DOCUMENT, Utils.classLoader, false);
+            Class<?> attrCls = ClassLoad.getClass(ClassNames.TLRPC_TL_DOCUMENT_ATTRIBUTE_VIDEO, Utils.classLoader, false);
+            if (tlDocCls == null || attrCls == null) return false;
+
+            Object freshDoc = ClassLoad.instantiateTlClass(tlDocCls, Obfuscate.getTlDiscriminator(ClassNames.TLRPC_TL_DOCUMENT));
+            if (freshDoc == null) freshDoc = newNoArgInstance(tlDocCls);
+            Object freshAttr = ClassLoad.instantiateTlClass(attrCls, Obfuscate.getTlDiscriminator(ClassNames.TLRPC_TL_DOCUMENT_ATTRIBUTE_VIDEO));
+            if (freshAttr == null) freshAttr = newNoArgInstance(attrCls);
+            if (freshDoc == null || freshAttr == null) return false;
+
+            Object origAttr = ForwardAsCopyMediaResolver.findDocumentAttribute(
+                    origDocument, ClassNames.TLRPC_TL_DOCUMENT_ATTRIBUTE_VIDEO, "AttributeVideo");
+            double durationSec = readAttrDurationSeconds(origAttr, localFile);
+
+            MappedReflect.setBoolean(freshAttr, "TLRPC$DocumentAttribute", "round_message", true);
+            MappedReflect.setInt(freshAttr, "TLRPC$DocumentAttribute", "flags", 1 | 2);
+            Field durField = applyDurationToDocumentAttr(freshAttr, durationSec);
+
+            try {
+                if (origAttr != null && origAttr.getClass() == freshAttr.getClass()) {
+                    Field flagsField = MappedReflect.resolveField(freshAttr.getClass(), "TLRPC$DocumentAttribute", "flags");
+                    for (Class<?> c = freshAttr.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+                        for (Field fld : c.getDeclaredFields()) {
+                            int mod = fld.getModifiers();
+                            if (Modifier.isStatic(mod) || Modifier.isFinal(mod) || fld.getType() != int.class) continue;
+                            if (fld.equals(flagsField) || fld.equals(durField)) continue;
+                            fld.setAccessible(true);
+                            int v = fld.getInt(origAttr);
+                            if (v > 0) {
+                                fld.setInt(freshAttr, v);
+                            }
+                        }
+                    }
+                }
+                Field wField = ReflectHelper.findFieldIfExists(freshAttr.getClass(), "w");
+                Field hField = ReflectHelper.findFieldIfExists(freshAttr.getClass(), "h");
+                if (wField != null && wField.getType() == int.class && wField.getInt(freshAttr) <= 0) {
+                    wField.setInt(freshAttr, 384);
+                }
+                if (hField != null && hField.getType() == int.class && hField.getInt(freshAttr) <= 0) {
+                    hField.setInt(freshAttr, 384);
+                }
+            } catch (Throwable ignored) {}
+
+            populateCopiedDocument(freshDoc, origDocument, localFile, "video/mp4", freshAttr);
+
+            Object params = buildExistingDocumentParams(
+                    freshDoc, localFile, peer, replyToTopMsg, caption, entities, notify, scheduleDate, scheduleRepeat, null);
+            return params != null && invokeSendMessageParams(smh, params, monoForumPeer);
+        } catch (Throwable t) {
+            Logger.e(t);
+            return false;
+        }
+    }
+
+    private static double readAttrDurationSeconds(Object origAttr, File localFile) {
+        double durationSec = 0.0;
+        if (origAttr != null) {
+            Object durObj = MappedReflect.getObject(origAttr, "TLRPC$DocumentAttribute", "duration");
+            if (durObj instanceof Number) {
+                durationSec = ((Number) durObj).doubleValue();
+            }
+        }
+        if (durationSec <= 0.0) {
+            durationSec = probeAudioDurationSeconds(localFile);
+        }
+        return durationSec > 0.0 ? durationSec : 1.0;
+    }
+
+    private static Field applyDurationToDocumentAttr(Object attr, double durationSec) throws IllegalAccessException {
+        Field durField = MappedReflect.resolveField(attr.getClass(), "TLRPC$DocumentAttribute", "duration");
+        if (durField != null) {
+            durField.setAccessible(true);
+            Class<?> dt = durField.getType();
+            if (dt == double.class || dt == Double.class) {
+                durField.set(attr, durationSec);
+            } else if (dt == float.class || dt == Float.class) {
+                durField.set(attr, (float) durationSec);
+            } else if (dt == int.class || dt == Integer.class) {
+                durField.set(attr, (int) Math.max(1L, Math.round(durationSec)));
+            }
+        }
+        return durField;
+    }
+
+    private static void populateCopiedDocument(
+            Object freshDoc, Object origDocument, File localFile, String fallbackMime, Object freshAttr) {
+        MappedReflect.setLong(freshDoc, "TLRPC$Document", "id", 0L);
+        MappedReflect.setLong(freshDoc, "TLRPC$Document", "access_hash", 0L);
+        MappedReflect.setInt(freshDoc, "TLRPC$Document", "dc_id", 0);
+        MappedReflect.setObject(freshDoc, "TLRPC$Document", "file_reference", new byte[0]);
+        MappedReflect.setInt(freshDoc, "TLRPC$Document", "date", (int) (System.currentTimeMillis() / 1000L));
+        MappedReflect.setLong(freshDoc, "TLRPC$Document", "size", localFile.length());
+        String origMime = origDocument != null
+                ? MappedReflect.getString(origDocument, "TLRPC$Document", "mime_type")
+                : null;
+        MappedReflect.setObject(freshDoc, "TLRPC$Document", "mime_type",
+                (origMime != null && !origMime.isEmpty()) ? origMime : fallbackMime);
+        ArrayList<Object> attrs = new ArrayList<>(1);
+        attrs.add(freshAttr);
+        MappedReflect.setObject(freshDoc, "TLRPC$Document", "attributes", attrs);
+        MappedReflect.setObject(freshDoc, "TLRPC$Document", "thumbs", new ArrayList<>());
+    }
+
+    private static double probeAudioDurationSeconds(File localFile) {
+        if (localFile == null || !localFile.isFile()) return 0.0;
+        MediaMetadataRetriever mmr = null;
+        try {
+            mmr = new MediaMetadataRetriever();
+            mmr.setDataSource(localFile.getAbsolutePath());
+            String durMsStr = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION);
+            if (durMsStr != null && !durMsStr.isEmpty()) {
+                long ms = Long.parseLong(durMsStr.trim());
+                if (ms > 0L) {
+                    return ms / 1000.0;
+                }
+            }
+        } catch (Throwable ignored) {
+        } finally {
+            if (mmr != null) {
+                try {
+                    mmr.release();
+                } catch (Throwable ignored) {}
+            }
+        }
+        return 0.0;
     }
 
     private static boolean sendStickerDocument(Object smh, Object document, long peer,
