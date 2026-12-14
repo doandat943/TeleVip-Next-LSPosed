@@ -384,13 +384,17 @@ public class Keys {
     public static final String LiquidGlassPresetCrystal = "LiquidGlassPresetCrystal";
     public static final String LiquidGlassPresetSubtle = "LiquidGlassPresetSubtle";
     public static final String LiquidGlassOpacity = "LiquidGlassOpacity";
+    public static final String LiquidGlassBlur = "LiquidGlassBlur";
     public static final String LiquidGlassBubbleOpacity = "LiquidGlassBubbleOpacity";
     public static final String LiquidGlassIntensity = "LiquidGlassIntensity";
     public static final String LiquidGlassThickness = "LiquidGlassThickness";
     public static final String LiquidGlassRefractIndex = "LiquidGlassRefractIndex";
     public static final String LiquidGlassChromatic = "LiquidGlassChromatic";
+    public static final String LiquidGlassRim = "LiquidGlassRim";
     public static final String LiquidGlassExpandAll = "LiquidGlassExpandAll";
     public static final String LiquidGlassExpandAllDesc = "LiquidGlassExpandAllDesc";
+    public static final String LiquidGlassHeader = "LiquidGlassHeader";
+    public static final String LiquidGlassHeaderDesc = "LiquidGlassHeaderDesc";
     public static final String LiquidGlassReset = "LiquidGlassReset";
     public static final String NativeBuiltInHint = "NativeBuiltInHint";
     public static final String NativeBuiltInHintNoJump = "NativeBuiltInHintNoJump";
@@ -666,6 +670,8 @@ public class Keys {
 
     // Centralized Vault
     public static final String VaultTitle = "VaultTitle";
+    public static final String VaultUnlimitedStorage = "VaultUnlimitedStorage";
+    public static final String VaultUnlimitedStorageDesc = "VaultUnlimitedStorageDesc";
     public static final String VaultSubtitle = "VaultSubtitle";
     public static final String VaultOpenBtn = "VaultOpenBtn";
     public static final String VaultCardSummaryFormat = "VaultCardSummaryFormat";
@@ -704,6 +710,43 @@ public class Keys {
     public static final String VaultAccountMismatchMsg = "VaultAccountMismatchMsg";
     public static final String VaultImportAnyway = "VaultImportAnyway";
     public static final String VaultImportWrongSettingsFile = "VaultImportWrongSettingsFile";
+    public static final String VaultCaptionEmpty = "VaultCaptionEmpty";
+    public static final String VaultMediaChanged = "VaultMediaChanged";
+    public static final String VaultTabSecret = "VaultTabSecret";
+    public static final String VaultSecretStatsFormat = "VaultSecretStatsFormat";
+    public static final String VaultSecretEmpty = "VaultSecretEmpty";
+    public static final String VaultSecretEmptyHint = "VaultSecretEmptyHint";
+    public static final String VaultSecretViewOnce = "VaultSecretViewOnce";
+    public static final String VaultIncludeSecret = "VaultIncludeSecret";
+    public static final String VaultClearSecret = "VaultClearSecret";
+    public static final String VaultClearSecretConfirm = "VaultClearSecretConfirm";
+    public static final String VaultFilterText = "VaultFilterText";
+    public static final String VaultFilterPhoto = "VaultFilterPhoto";
+    public static final String VaultFilterVideo = "VaultFilterVideo";
+    public static final String VaultFilterVoice = "VaultFilterVoice";
+    public static final String VaultFilterFile = "VaultFilterFile";
+    public static final String VaultForwardAction = "VaultForwardAction";
+    public static final String VaultEncryptBackup = "VaultEncryptBackup";
+    public static final String VaultEncryptBackupDesc = "VaultEncryptBackupDesc";
+    public static final String VaultSetBackupPasswordTitle = "VaultSetBackupPasswordTitle";
+    public static final String VaultEnterBackupPasswordTitle = "VaultEnterBackupPasswordTitle";
+    public static final String VaultPasswordHint = "VaultPasswordHint";
+    public static final String VaultPasswordConfirmHint = "VaultPasswordConfirmHint";
+    public static final String VaultPasswordTooShort = "VaultPasswordTooShort";
+    public static final String VaultPasswordMismatch = "VaultPasswordMismatch";
+    public static final String VaultWrongBackupPassword = "VaultWrongBackupPassword";
+    public static final String VaultDecryptBtn = "VaultDecryptBtn";
+    public static final String VaultSectionSecurity = "VaultSectionSecurity";
+    public static final String VaultLockToggle = "VaultLockToggle";
+    public static final String VaultLockToggleDesc = "VaultLockToggleDesc";
+    public static final String VaultLockBiometric = "VaultLockBiometric";
+    public static final String VaultLockFlagSecure = "VaultLockFlagSecure";
+    public static final String VaultLockAutoLock = "VaultLockAutoLock";
+    public static final String VaultLockAutoLockImmediate = "VaultLockAutoLockImmediate";
+    public static final String VaultLockChangePin = "VaultLockChangePin";
+    public static final String VaultLockEnterPin = "VaultLockEnterPin";
+    public static final String VaultLockCreatePin = "VaultLockCreatePin";
+    public static final String VaultLockPinUpdated = "VaultLockPinUpdated";
 
     // Settings Configuration Backup & Restore
     public static final String SettingsBackupTitle = "SettingsBackupTitle";
@@ -1447,9 +1490,41 @@ public class Keys {
     public static final String CallPeerInfoLatency = "CallPeerInfoLatency";
     public static final String CallPeerInfoProtocol = "CallPeerInfoProtocol";
 
-    // Vault Unlimited & Chat History Exporter
-    public static final String VaultUnlimitedStorage = "VaultUnlimitedStorage";
-    public static final String VaultUnlimitedStorageDesc = "VaultUnlimitedStorageDesc";
+    // Call Recording
+    public static final String CallRecording = "CallRecording";
+    public static final String CallRecordingDesc = "CallRecordingDesc";
+    public static final String CallRecordingData = "CallRecordingData";
+    public static final String CallRecordAutoSection = "CallRecordAutoSection";
+    public static final String CallRecordAutoModeTitle = "CallRecordAutoModeTitle";
+    public static final String CallRecordAutoOff = "CallRecordAutoOff";
+    public static final String CallRecordAutoAll = "CallRecordAutoAll";
+    public static final String CallRecordAutoPrivate = "CallRecordAutoPrivate";
+    public static final String CallRecordAutoGroup = "CallRecordAutoGroup";
+    public static final String CallRecordAudioSection = "CallRecordAudioSection";
+    public static final String CallRecordFormatTitle = "CallRecordFormatTitle";
+    public static final String CallRecordFormatM4a = "CallRecordFormatM4a";
+    public static final String CallRecordFormatOpus = "CallRecordFormatOpus";
+    public static final String CallRecordMixTitle = "CallRecordMixTitle";
+    public static final String CallRecordMixMono = "CallRecordMixMono";
+    public static final String CallRecordMixStereo = "CallRecordMixStereo";
+    public static final String CallRecordControlsSection = "CallRecordControlsSection";
+    public static final String CallRecordInCallBtn = "CallRecordInCallBtn";
+    public static final String CallRecordInCallBtnDesc = "CallRecordInCallBtnDesc";
+    public static final String CallRecordRespectMute = "CallRecordRespectMute";
+    public static final String CallRecordRespectMuteDesc = "CallRecordRespectMuteDesc";
+    public static final String CallRecordShowSavedToast = "CallRecordShowSavedToast";
+    public static final String CallRecordShowSavedToastDesc = "CallRecordShowSavedToastDesc";
+    public static final String CallRecordSaveFolderHint = "CallRecordSaveFolderHint";
+    public static final String CallRecordSummaryAuto = "CallRecordSummaryAuto";
+    public static final String CallRecordSummaryManual = "CallRecordSummaryManual";
+    public static final String CallRecordPillIdle = "CallRecordPillIdle";
+    public static final String CallRecordNotifStart = "CallRecordNotifStart";
+    public static final String CallRecordNotifStop = "CallRecordNotifStop";
+    public static final String CallRecordStartedToast = "CallRecordStartedToast";
+    public static final String CallRecordStoppedToast = "CallRecordStoppedToast";
+    public static final String CallRecordSavedToast = "CallRecordSavedToast";
+
+    // Chat History Exporter
     public static final String ExportChatHistory = "ExportChatHistory";
     public static final String ExportChatHistoryWorking = "ExportChatHistoryWorking";
     public static final String ExportChatHistorySuccess = "ExportChatHistorySuccess";
@@ -1950,4 +2025,11 @@ public class Keys {
     public static final String LauncherLaunchFailed = "LauncherLaunchFailed";
     public static final String LauncherSafeModeEnabledToast = "LauncherSafeModeEnabledToast";
     public static final String LauncherSafeModeDisabledToast = "LauncherSafeModeDisabledToast";
+    public static final String ShowProfilePeerInfo = "ShowProfilePeerInfo";
+    public static final String ShowProfilePeerInfoDesc = "ShowProfilePeerInfoDesc";
+    public static final String ProfilePhoneCountryLabel = "ProfilePhoneCountryLabel";
+    public static final String ProfileRegDateLabel = "ProfileRegDateLabel";
+    public static final String ProfileFragmentNumber = "ProfileFragmentNumber";
+    public static final String ProfileSatelliteNumber = "ProfileSatelliteNumber";
+    public static final String ProfileGlobalNumber = "ProfileGlobalNumber";
 }
