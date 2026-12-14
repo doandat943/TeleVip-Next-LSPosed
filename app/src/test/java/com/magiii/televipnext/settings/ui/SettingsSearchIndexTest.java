@@ -111,6 +111,7 @@ public class SettingsSearchIndexTest {
                 Keys.ChatListUx,
                 Keys.HideBottomBarTabs,
                 Keys.ProxyScraper,
+                Keys.CallRecording,
                 Keys.MessageFilters,
                 Keys.TranslatorProvider,
                 Keys.ShowDeletedMessages,
@@ -155,7 +156,9 @@ public class SettingsSearchIndexTest {
                 entry(Keys.CustomMessageTimeFormat, 2, "Message Time", "", "Formatting", "Appearance",
                         null, SettingsSheetRouter.resolveExtraSearchTerms(Keys.CustomMessageTimeFormat)),
                 entry(Keys.PeerBadges, 2, "Peer Badges", "", "Formatting", "Appearance",
-                        null, SettingsSheetRouter.resolveExtraSearchTerms(Keys.PeerBadges))
+                        null, SettingsSheetRouter.resolveExtraSearchTerms(Keys.PeerBadges)),
+                entry(Keys.CallRecording, 3, "Call Recording", "", "Connections", "Tools",
+                        null, SettingsSheetRouter.resolveExtraSearchTerms(Keys.CallRecording))
         );
 
         assertEquals(Keys.SayWhereCopyCameFrom, SettingsSearchIndex.search(index, "forward source").get(0).key);
@@ -164,5 +167,6 @@ public class SettingsSearchIndexTest {
         assertEquals(Keys.AutoReply, SettingsSearchIndex.search(index, "afk cooldown").get(0).key);
         assertEquals(Keys.CustomMessageTimeFormat, SettingsSearchIndex.search(index, "timezone utc").get(0).key);
         assertEquals(Keys.PeerBadges, SettingsSearchIndex.search(index, "mutual contact").get(0).key);
+        assertEquals(Keys.CallRecording, SettingsSearchIndex.search(index, "call record stereo").get(0).key);
     }
 }

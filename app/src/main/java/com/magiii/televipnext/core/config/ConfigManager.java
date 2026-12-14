@@ -13,6 +13,8 @@ import com.magiii.televipnext.features.chats.FixStuckMentions;
 import com.magiii.televipnext.features.chats.automation.NotificationGuardConfig;
 import com.magiii.televipnext.features.chats.automation.NotificationGuardHooks;
 import com.magiii.televipnext.features.connections.CallPeerInfoHook;
+import com.magiii.televipnext.features.connections.callrecord.CallRecordConfig;
+import com.magiii.televipnext.features.connections.callrecord.CallRecordingHooks;
 import com.magiii.televipnext.features.connections.DownloadSpeed;
 import com.magiii.televipnext.features.connections.proxy.ProxyScraper;
 import com.magiii.televipnext.features.connections.proxy.ProxyScraperConfig;
@@ -200,6 +202,7 @@ public class ConfigManager {
     public static volatile ConfigItem proxyScraper;
     public static volatile ConfigItem proxyPauseOnVpn;
     public static volatile ConfigItem showCallPeerInfo;
+    public static volatile ConfigItem callRecording;
 
     // Tab 3 — Tools: Telegram Premium
     public static volatile ConfigItem localPremiumStatus;
@@ -590,6 +593,10 @@ public class ConfigManager {
         showCallPeerInfo = new ConfigItem(ConfigItem.SWITCH, Keys.ShowCallPeerInfo,
                 ConfigPreferences.getBoolean(Keys.ShowCallPeerInfo), CallPeerInfoHook::init);
         built.add(showCallPeerInfo);
+
+        callRecording = new ConfigItem(ConfigItem.TEXT, Keys.CallRecording,
+                CallRecordConfig.isEnabled(), CallRecordingHooks::init);
+        built.add(callRecording);
         built.add(divider);
 
         // =====================================================================

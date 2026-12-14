@@ -15,6 +15,7 @@ import com.magiii.televipnext.features.chats.automation.NotificationGuardConfig;
 import com.magiii.televipnext.features.chats.automation.NotificationGuardHooks;
 import com.magiii.televipnext.features.chats.automation.SpecialContactsStore;
 import com.magiii.televipnext.features.connections.CallPeerInfoHook;
+import com.magiii.televipnext.features.connections.callrecord.CallRecordingHooks;
 import com.magiii.televipnext.features.connections.proxy.ProxyScraper;
 import com.magiii.televipnext.features.connections.proxy.ProxyVpnGuard;
 import com.magiii.televipnext.features.filters.MessageFilterHooks;
@@ -206,6 +207,7 @@ public final class FeatureHookBootstrapper {
         if (FixStuckMentions.isEnabled()) ensureHooked("FixStuckMentions", FixStuckMentions::init);
         if (BypassRestrictionsHook.isEnabled()) ensureHooked("BypassRestrictionsHook", BypassRestrictionsHook::init);
         if (CallPeerInfoHook.isEnabled()) ensureHooked("CallPeerInfoHook", CallPeerInfoHook::init);
+        if (ConfigManager.callRecording != null) ensureHooked("CallRecordingHooks", CallRecordingHooks::init);
         if (PreventMedia.isReportViewedKeepLocalEnabled()) ensureHooked("PreventMedia", PreventMedia::init);
         ensureHooked("AiFeatureBootstrap", AiFeatureBootstrap::init);
         ensureHooked("TelegramAtmosphereHook", TelegramAtmosphereHook::init);

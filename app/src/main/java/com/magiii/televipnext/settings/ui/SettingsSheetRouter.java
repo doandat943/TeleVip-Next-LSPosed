@@ -7,6 +7,8 @@ import android.graphics.drawable.Drawable;
 import com.magiii.televipnext.core.config.ConfigItem;
 import com.magiii.televipnext.core.config.ConfigManager;
 import com.magiii.televipnext.design.tokens.ContrastGuard;
+import com.magiii.televipnext.features.connections.callrecord.CallRecordConfig;
+import com.magiii.televipnext.features.connections.callrecord.CallRecordingHooks;
 import com.magiii.televipnext.features.connections.proxy.ProxyScraper;
 import com.magiii.televipnext.features.connections.proxy.ProxyScraperConfig;
 import com.magiii.televipnext.features.filters.MessageFilterConfig;
@@ -60,6 +62,7 @@ import com.magiii.televipnext.settings.sheets.AutoForwardSheet;
 import com.magiii.televipnext.settings.sheets.AutoReplySheet;
 import com.magiii.televipnext.settings.sheets.AutoSplitSheet;
 import com.magiii.televipnext.settings.sheets.BottomBarTabsSheet;
+import com.magiii.televipnext.settings.sheets.CallRecordingSheet;
 import com.magiii.televipnext.settings.sheets.ChatListUxSheet;
 import com.magiii.televipnext.settings.sheets.ChatUxSheet;
 import com.magiii.televipnext.settings.sheets.CleanLinksSheet;
@@ -106,6 +109,7 @@ final class SettingsSheetRouter {
                 || Keys.ChatListUx.equals(key)
                 || Keys.HideBottomBarTabs.equals(key)
                 || Keys.ProxyScraper.equals(key)
+                || Keys.CallRecording.equals(key)
                 || Keys.MessageFilters.equals(key)
                 || Keys.TranslatorProvider.equals(key)
                 || Keys.ShowDeletedMessages.equals(key)
@@ -154,6 +158,13 @@ final class SettingsSheetRouter {
                     ProxyScraperConfig.isEnabled(),
                     ProxyScraperConfig.getChannels(),
                     Translator.get(Keys.ProxyScraperOff));
+        }
+        if (Keys.CallRecording.equals(key)) {
+            return CallRecordConfig.formatSummaryLabel(
+                    CallRecordConfig.load(),
+                    Translator.get(Keys.CopyAttrOff),
+                    Translator.get(Keys.CallRecordSummaryAuto),
+                    Translator.get(Keys.CallRecordSummaryManual));
         }
         if (Keys.MessageFilters.equals(key)) {
             return MessageFilterConfig.formatSummaryLabel(
@@ -324,6 +335,13 @@ final class SettingsSheetRouter {
                 item.setEnable(enabled);
                 cb.onLabelChanged(resolveSummaryLabel(context, key));
                 if (enabled) ProxyScraper.init();
+            });
+        } else if (Keys.CallRecording.equals(key)) {
+            CallRecordingSheet.show(context, p, () -> {
+                boolean enabled = CallRecordConfig.isEnabled();
+                item.setEnable(enabled);
+                cb.onLabelChanged(resolveSummaryLabel(context, key));
+                if (enabled) CallRecordingHooks.init();
             });
         } else if (Keys.MessageFilters.equals(key)) {
             MessageFilterSheet.show(context, p, () -> {
@@ -592,6 +610,23 @@ final class SettingsSheetRouter {
             return Translator.get(Keys.ProxyScraperRowTitle) + " "
                     + Translator.get(Keys.ProxyScraperRemoveDeadTitle) + " "
                     + Translator.get(Keys.ProxyScraperSourcesTitle) + " mtproto channel";
+        }
+        if (Keys.CallRecording.equals(key)) {
+            return Translator.get(Keys.CallRecordAutoSection) + " "
+                    + Translator.get(Keys.CallRecordAutoModeTitle) + " "
+                    + Translator.get(Keys.CallRecordAutoAll) + " "
+                    + Translator.get(Keys.CallRecordAutoPrivate) + " "
+                    + Translator.get(Keys.CallRecordAutoGroup) + " "
+                    + Translator.get(Keys.CallRecordAudioSection) + " "
+                    + Translator.get(Keys.CallRecordFormatM4a) + " "
+                    + Translator.get(Keys.CallRecordFormatOpus) + " "
+                    + Translator.get(Keys.CallRecordMixMono) + " "
+                    + Translator.get(Keys.CallRecordMixStereo) + " "
+                    + Translator.get(Keys.CallRecordControlsSection) + " "
+                    + Translator.get(Keys.CallRecordInCallBtn) + " "
+                    + Translator.get(Keys.CallRecordRespectMute) + " "
+                    + Translator.get(Keys.CallRecordShowSavedToast)
+                    + " call record recorder voice voip group m4a aac opus ogg stereo mono split audio mic";
         }
         if (Keys.MessageFilters.equals(key)) {
             return Translator.get(Keys.FilterTabRules) + " "

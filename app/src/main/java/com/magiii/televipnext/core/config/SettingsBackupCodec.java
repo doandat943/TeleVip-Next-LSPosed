@@ -179,6 +179,8 @@ public final class SettingsBackupCodec {
         allow(Keys.ProxyScraperChannels, ValueType.STRING, CAT_CONNECTIONS);
         allow(Keys.ProxyPauseOnVpn, ValueType.BOOLEAN, CAT_CONNECTIONS);
         allow(Keys.ShowCallPeerInfo, ValueType.BOOLEAN, CAT_CONNECTIONS);
+        allow(Keys.CallRecording, ValueType.BOOLEAN, CAT_CONNECTIONS);
+        allow(Keys.CallRecordingData, ValueType.STRING, CAT_CONNECTIONS);
 
         // UI & Appearance
         allow(Keys.DesignEngineData, ValueType.STRING, CAT_APPEARANCE);
