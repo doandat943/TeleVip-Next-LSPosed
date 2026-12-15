@@ -99,6 +99,8 @@ public final class ControllersResolver {
             }
         }
 
+        resolveNagramExtendedAccounts(ctx, scanner);
+
         String userConfigDesc = null;
         String msgStorageDesc = null;
         String msgCtrlDesc = null;
@@ -169,7 +171,9 @@ public final class ControllersResolver {
             }
         }
         String getInstName = scanner.findSingleMethod(userConfigDesc, true, userConfigDesc, "I");
-        ctx.addMethod("UserConfig", "getInstance", getInstName);
+        ctx.addMethod(MappingKeys.OWNER_USER_CONFIG, MappingKeys.METHOD_GET_INSTANCE, getInstName);
+        String instField = resolveUserConfigInstanceField(scanner, userConfigDesc, getInstName);
+        ctx.addField(MappingKeys.OWNER_USER_CONFIG, MappingKeys.FIELD_INSTANCE, instField);
         String selectedAccField = resolveSelectedAccountField(
                 scanner, userConfigDesc, getInstName);
         ctx.addField("UserConfig", "selectedAccount", selectedAccField);
@@ -223,6 +227,9 @@ public final class ControllersResolver {
                 }
             }
         }
+        String hasPremAccounts = resolveHasPremiumOnAccounts(
+                ctx, scanner, userConfigDesc, getInstName, instField);
+        ctx.addMethod(MappingKeys.OWNER_USER_CONFIG, MappingKeys.METHOD_HAS_PREMIUM_ON_ACCOUNTS, hasPremAccounts);
         String resolvedUserDesc = ctx.resolvedDescOrRaw(ClassNames.TLRPC_USER);
         if (!MappingContext.hasFieldNamed(scanner, resolvedUserDesc, "phone")) {
             TgnetCoreResolver.resolveUserStringFields(ctx, scanner, resolvedUserDesc);
@@ -1124,6 +1131,177 @@ public final class ControllersResolver {
         }
 
         return null;
+    }
+
+    private static String resolveUserConfigInstanceField(
+            DexScanner scanner, String userConfigDesc, String getInstName) {
+        if (scanner == null || userConfigDesc == null) return null;
+        String arrayTypeDesc = "[" + userConfigDesc;
+        String matchedArray = null;
+        int arrayCount = 0;
+        boolean hasLiteralInstance = false;
+        for (DexScanner.FieldInfo f : scanner.getFields(userConfigDesc)) {
+            if (!f.isStatic) continue;
+            if (arrayTypeDesc.equals(f.typeDesc)) {
+                if (MappingKeys.FIELD_INSTANCE.equals(f.name)) {
+                    return f.name;
+                }
+                matchedArray = f.name;
+                arrayCount++;
+            } else if (MappingKeys.FIELD_INSTANCE.equals(f.name)) {
+                hasLiteralInstance = true;
+            }
+        }
+        if (arrayCount == 1 && matchedArray != null) {
+            return matchedArray;
+        }
+        if (getInstName != null) {
+            String sparseArrayMatch = null;
+            int sparseCount = 0;
+            for (DexScanner.FieldInfo rf : scanner.getReadStaticFieldsInMethod(
+                    userConfigDesc, getInstName, new String[]{"I"}, userConfigDesc)) {
+                if (arrayTypeDesc.equals(rf.typeDesc)) {
+                    return rf.name;
+                }
+                if ("Landroid/util/SparseArray;".equals(rf.typeDesc)) {
+                    if (!rf.name.equals(sparseArrayMatch)) {
+                        sparseArrayMatch = rf.name;
+                        sparseCount++;
+                    }
+                }
+            }
+            if (sparseCount == 1 && sparseArrayMatch != null) {
+                return sparseArrayMatch;
+            }
+        }
+        return hasLiteralInstance ? MappingKeys.FIELD_INSTANCE : null;
+    }
+
+    private static String resolveHasPremiumOnAccounts(
+            MappingContext ctx,
+            DexScanner scanner,
+            String userConfigDesc,
+            String getInstName,
+            String instField) {
+        if (scanner == null || userConfigDesc == null) return null;
+        List<DexScanner.MethodInfo> staticZeroArgBools = new ArrayList<>();
+        for (DexScanner.MethodInfo m : scanner.getMethods(userConfigDesc)) {
+            if (!m.isStatic || !"Z".equals(m.returnDesc) || m.paramDescs.length != 0) continue;
+            if (MappingKeys.METHOD_HAS_PREMIUM_ON_ACCOUNTS.equals(m.name)) {
+                return m.name;
+            }
+            if (m.codeOff != 0) {
+                staticZeroArgBools.add(m);
+            }
+        }
+        if (staticZeroArgBools.isEmpty()) return null;
+
+        String isPremName = ctx.methodMap.get(
+                MappingKeys.memberKey(MappingKeys.OWNER_USER_CONFIG, MappingKeys.METHOD_IS_PREMIUM));
+        if (isPremName != null) {
+            List<DexScanner.MethodInfo> callingIsPrem = new ArrayList<>();
+            for (DexScanner.MethodInfo m : staticZeroArgBools) {
+                for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
+                        userConfigDesc, m.name, m.paramDescs, userConfigDesc)) {
+                    if (isPremName.equals(ref.name) && "Z".equals(ref.returnDesc) && ref.paramDescs.length == 0) {
+                        callingIsPrem.add(m);
+                        break;
+                    }
+                }
+            }
+            if (callingIsPrem.size() == 1) {
+                return callingIsPrem.get(0).name;
+            }
+            if (callingIsPrem.size() > 1) {
+                String preferred = pickAccountLoopCandidate(scanner, userConfigDesc, getInstName, instField, callingIsPrem);
+                if (preferred != null) return preferred;
+            }
+        }
+
+        return pickAccountLoopCandidate(scanner, userConfigDesc, getInstName, instField, staticZeroArgBools);
+    }
+
+    private static String pickAccountLoopCandidate(
+            DexScanner scanner,
+            String userConfigDesc,
+            String getInstName,
+            String instField,
+            List<DexScanner.MethodInfo> candidates) {
+        String best = null;
+        int bestMatches = 0;
+        for (DexScanner.MethodInfo m : candidates) {
+            boolean accessesInstance = false;
+            if (instField != null) {
+                for (DexScanner.FieldInfo rf : scanner.getReadStaticFieldsInMethod(
+                        userConfigDesc, m.name, m.paramDescs, userConfigDesc)) {
+                    if (instField.equals(rf.name)) {
+                        accessesInstance = true;
+                        break;
+                    }
+                }
+            }
+            Set<String> zeroArgBoolCalls = new HashSet<>();
+            boolean callsAccountLookup = false;
+            for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
+                    userConfigDesc, m.name, m.paramDescs, null)) {
+                if (userConfigDesc.equals(ref.ownerDesc)) {
+                    if (getInstName != null && getInstName.equals(ref.name)) {
+                        accessesInstance = true;
+                    } else if ("Z".equals(ref.returnDesc) && ref.paramDescs.length == 0) {
+                        zeroArgBoolCalls.add(ref.name);
+                    }
+                } else if (ref.paramDescs.length == 1 && "I".equals(ref.paramDescs[0])
+                        && ref.returnDesc != null && ref.returnDesc.startsWith("L")) {
+                    callsAccountLookup = true;
+                }
+            }
+            if ((accessesInstance || callsAccountLookup) && zeroArgBoolCalls.size() >= 2) {
+                best = m.name;
+                bestMatches++;
+            }
+        }
+        return bestMatches == 1 ? best : null;
+    }
+
+    /**
+     * Resolves Nagram's {@code extended} account-limit validator class (e.g. {@code ak4.i(Z)Z}).
+     * Skips non-Nagram APKs in O(log S) time when {@code "[a-fA-F0-9]{64}"} is absent.
+     */
+    private static void resolveNagramExtendedAccounts(MappingContext ctx, DexScanner scanner) {
+        if (ctx == null || scanner == null) return;
+        String extDesc = scanner.findClassByStrings(null, null, "[a-fA-F0-9]{64}", "extended");
+        if (extDesc == null) return;
+
+        String superDesc = scanner.getSuperClass(extDesc);
+        if (!classUsesString(scanner, extDesc, "nekoremoteconfig")
+                && !classUsesString(scanner, superDesc, "nekoremoteconfig")) {
+            return;
+        }
+
+        String checkMethod = scanner.findSingleMethod(extDesc, false, "Z", "Z");
+        if (checkMethod == null) {
+            for (DexScanner.MethodInfo m : scanner.getMethods(extDesc)) {
+                if (!m.isStatic && "Z".equals(m.returnDesc) && m.paramDescs.length == 1
+                        && "Z".equals(m.paramDescs[0]) && m.usesString("clipboard")) {
+                    checkMethod = m.name;
+                    break;
+                }
+            }
+        }
+        if (checkMethod != null) {
+            ctx.addClass(MappingKeys.OWNER_NAGRAM_EXTENDED_ACCOUNTS, extDesc);
+            ctx.addMethod(MappingKeys.OWNER_NAGRAM_EXTENDED_ACCOUNTS, MappingKeys.METHOD_CHECK, checkMethod);
+        }
+    }
+
+    private static boolean classUsesString(DexScanner scanner, String classDesc, String target) {
+        if (scanner == null || classDesc == null || target == null) return false;
+        for (DexScanner.MethodInfo m : scanner.getMethods(classDesc)) {
+            if (m.codeOff != 0 && m.usesString(target)) {
+                return true;
+            }
+        }
+        return false;
     }
 
 }

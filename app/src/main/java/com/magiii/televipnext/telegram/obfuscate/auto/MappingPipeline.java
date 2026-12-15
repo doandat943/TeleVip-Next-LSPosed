@@ -21,6 +21,7 @@ import com.magiii.televipnext.telegram.obfuscate.auto.ui.UiDialogsResolver;
 import com.magiii.televipnext.telegram.obfuscate.auto.ui.UiMainTabsResolver;
 import com.magiii.televipnext.telegram.obfuscate.auto.features.ClientNativeSettingsResolver;
 import com.magiii.televipnext.telegram.obfuscate.auto.features.HidePhoneResolver;
+import com.magiii.televipnext.telegram.obfuscate.auto.features.IMeAdsResolver;
 import com.magiii.televipnext.telegram.obfuscate.auto.features.LoginAuthResolver;
 import com.magiii.televipnext.telegram.obfuscate.auto.features.ProfileResolver;
 import com.magiii.televipnext.telegram.obfuscate.auto.features.StoriesResolver;
@@ -114,5 +115,6 @@ public final class MappingPipeline {
         ClientNativeSettingsResolver.resolveClientNativeSettings(ctx, scanner, base.baseFragmentDesc);
         LoginAuthResolver.resolveLoginAndAuth(
                 ctx, scanner, base.baseFragmentDesc, ctx.resolvedDescOrRaw(ClassNames.BUILD_VARS));
+        IMeAdsResolver.resolveIMeAds(ctx, scanner);
     }
 }

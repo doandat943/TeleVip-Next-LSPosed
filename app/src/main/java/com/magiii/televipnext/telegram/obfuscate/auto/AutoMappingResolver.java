@@ -29,7 +29,7 @@ public class AutoMappingResolver {
     private static final String KEY_SCHEMA_VER = "schemaVersion";
     private static final String KEY_APK_FINGERPRINT = "apkFingerprint";
     private static final String KEY_MAPPING_JSON = "mappingJson";
-    private static final int SCHEMA_VERSION = 203;
+    private static final int SCHEMA_VERSION = 204;
 
     private final Map<String, String> classMap = new HashMap<>();
     private final Map<String, String> fieldMap = new HashMap<>();
