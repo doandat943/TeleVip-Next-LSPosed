@@ -12,10 +12,8 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import com.magiii.televipnext.design.tokens.ContrastGuard;
-import com.magiii.televipnext.features.ai.core.AiConfig;
 import com.magiii.televipnext.features.ai.core.AiMessage;
 import com.magiii.televipnext.features.ai.core.AiModelRef;
-import com.magiii.televipnext.features.ai.core.AiResolvedModel;
 import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.i18n.Translator;
 import com.magiii.televipnext.design.uikit.UiDesign;
@@ -271,18 +269,12 @@ final class AiResponseSubPages {
                 host.activity, host.sheet, host.p, host.mediumTf, host.rtl,
                 Translator.get(Keys.AiPickModelTitle),
                 currentRef, null, true, localOnly, picked -> {
-                    if (host.dismissed.get() || host.activity.isFinishing() || host.activity.isDestroyed()) return;
-                    if (picked == null || picked.isEmpty()) return;
-                    AiResolvedModel resolved = AiConfig.resolveModel(picked);
-                    if (resolved == null || !resolved.isReady()) return;
-                    if (localOnly && !resolved.isLocalEndpoint()) return;
-                    host.activeModel = resolved;
-                    AiConfig.recordRecentModel(picked);
-                    host.refreshProfileChip();
-                    if (!host.streaming && !host.history.isEmpty()
-                            && AiMessage.ROLE_USER.equals(host.history.get(host.history.size() - 1).role)) {
-                        host.renderExistingTurns(host.history.size());
-                        host.streamForCurrentHistory();
+                    if (!host.applyPickedModel(picked, localOnly)) return;
+                    boolean modelChanged = currentRef == null || !picked.equals(currentRef);
+                    boolean pendingUserTurn = !host.streaming && !host.history.isEmpty()
+                            && AiMessage.ROLE_USER.equals(host.history.get(host.history.size() - 1).role);
+                    if (modelChanged || pendingUserTurn) {
+                        host.regenerateAfterModelSwitch();
                     }
                 });
     }

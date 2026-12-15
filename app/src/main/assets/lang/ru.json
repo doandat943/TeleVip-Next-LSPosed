@@ -157,6 +157,8 @@
   "AiSessionParamsTitle": "Параметры сессии",
   "AiSlotAudio": "Расшифровка (STT)",
   "AiSlotAudioDesc": "Расшифровка голосовых и видеосообщений",
+  "AiSlotDeepTranslate": "Глубокий AI-перевод",
+  "AiSlotDeepTranslateDesc": "Подробный контекстный перевод во всплывающем окне с пояснениями",
   "AiSlotDefault": "AI по умолчанию",
   "AiSlotDefaultDesc": "Основной профиль для всех функций AI",
   "AiSlotSummary": "Глубокая сводка",

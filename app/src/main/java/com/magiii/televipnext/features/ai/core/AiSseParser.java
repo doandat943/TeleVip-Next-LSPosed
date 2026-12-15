@@ -95,15 +95,30 @@ final class AiSseParser {
 
     static boolean isStreamRequiredError(String errorBody) {
         if (errorBody == null || errorBody.trim().isEmpty()) return false;
-        String lower = errorBody.toLowerCase(Locale.US);
+        String lower = errorBody.replace("\\\"", "\"").toLowerCase(Locale.US);
         return lower.contains("stream must be")
                 || lower.contains("\"stream\" must be")
                 || lower.contains("stream=true")
                 || lower.contains("stream: true")
+                || lower.contains("stream:true")
+                || lower.contains("\"stream\": true")
+                || lower.contains("\"stream\":true")
+                || lower.contains("must stream")
                 || lower.contains("streaming is required")
                 || lower.contains("requires streaming")
+                || lower.contains("only support stream")
+                || lower.contains("only supports stream")
+                || lower.contains("only streaming")
+                || lower.contains("streaming only")
                 || lower.contains("non-streaming")
-                || lower.contains("only streaming");
+                || lower.contains("unsupported non-stream")
+                || lower.contains("不支持非流")
+                || lower.contains("请使用流式")
+                || lower.contains("仅支持流式");
+    }
+
+    static boolean isStreamRequiredHttpStatus(int statusCode, String rawBody) {
+        return (statusCode == 400 || statusCode == 403) && isStreamRequiredError(rawBody);
     }
 
     static String extractSseErrorMessage(JsonObject obj) {

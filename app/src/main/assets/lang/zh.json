@@ -157,6 +157,8 @@
   "AiSessionParamsTitle": "会话参数",
   "AiSlotAudio": "语音转文字 (STT)",
   "AiSlotAudioDesc": "语音和视频圆圈转写",
+  "AiSlotDeepTranslate": "AI 深度翻译",
+  "AiSlotDeepTranslateDesc": "结合上下文的弹窗详尽翻译与词义解析",
   "AiSlotDefault": "默认 AI",
   "AiSlotDefaultDesc": "未单独指定时供所有 AI 功能使用的主配置",
   "AiSlotSummary": "深度总结",

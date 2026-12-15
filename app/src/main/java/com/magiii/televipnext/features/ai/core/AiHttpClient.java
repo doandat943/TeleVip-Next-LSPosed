@@ -163,7 +163,8 @@ public final class AiHttpClient {
         }
 
         public boolean isAuthError() {
-            return statusCode == 401 || statusCode == 403;
+            return statusCode == 401
+                    || (statusCode == 403 && !AiSseParser.isStreamRequiredError(responseBody));
         }
 
         public boolean isRateLimitOrServer() {
@@ -326,7 +327,7 @@ public final class AiHttpClient {
                     }
                 }
                 lastErr = hse;
-                if (isKeyFailoverStatus(hse.statusCode) && attempt + 1 < keyPool.size()) {
+                if (shouldRetryWithNextKey(hse) && attempt + 1 < keyPool.size()) {
                     continue;
                 }
                 if (hse.statusCode == 429 && attempt == keyPool.size() - 1) {
@@ -446,7 +447,7 @@ public final class AiHttpClient {
                     }
                 }
                 lastErr = hse;
-                if (isKeyFailoverStatus(hse.statusCode) && attempt + 1 < keyPool.size()) {
+                if (shouldRetryWithNextKey(hse) && attempt + 1 < keyPool.size()) {
                     continue;
                 }
                 if (hse.statusCode == 429 && attempt == keyPool.size() - 1) {
@@ -509,7 +510,7 @@ public final class AiHttpClient {
                     HttpStatusException hse = new HttpStatusException(
                             resp.code(), AiProtocolCodec.formatHttpError(resp.code(), body), body, provider.id, "");
                     lastErr = hse;
-                    if (isKeyFailoverStatus(hse.statusCode) && attempt + 1 < keys.size()) {
+                    if (shouldRetryWithNextKey(hse) && attempt + 1 < keys.size()) {
                         continue;
                     }
                     throw hse;
@@ -597,7 +598,7 @@ public final class AiHttpClient {
         try (Response resp = call.execute()) {
             String rawBody = readBoundedBody(resp.body(), MAX_JSON_BODY_BYTES);
             if (!resp.isSuccessful()) {
-                if (resp.code() == 400 && AiSseParser.isStreamRequiredError(rawBody)) {
+                if (AiSseParser.isStreamRequiredHttpStatus(resp.code(), rawBody)) {
                     return AiSseStreamExecutor.executeSingleStreaming(
                             resolved, proto, apiKey, req, includeOptional, handle, null, startNs);
                 }
@@ -650,6 +651,12 @@ public final class AiHttpClient {
 
     static boolean isKeyFailoverStatus(int code) {
         return code == 401 || code == 403 || code == 429;
+    }
+
+    static boolean shouldRetryWithNextKey(HttpStatusException hse) {
+        return hse != null
+                && isKeyFailoverStatus(hse.statusCode)
+                && !AiSseParser.isStreamRequiredHttpStatus(hse.statusCode, hse.responseBody);
     }
 
     static boolean shouldFailoverToFallbackModel(IOException err) {

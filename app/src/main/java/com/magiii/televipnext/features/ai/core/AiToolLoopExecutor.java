@@ -204,7 +204,7 @@ final class AiToolLoopExecutor {
                 return executeRawJsonPostInternal(url, payload, proto, apiKey, extraHeadersJson, handle, resolved, true);
             } catch (AiHttpClient.HttpStatusException hse) {
                 lastErr = hse;
-                if (AiHttpClient.isKeyFailoverStatus(hse.statusCode) && attempt + 1 < keyPool.size()) {
+                if (AiHttpClient.shouldRetryWithNextKey(hse) && attempt + 1 < keyPool.size()) {
                     continue;
                 }
                 if (hse.statusCode == 429 && attempt == keyPool.size() - 1) {
@@ -270,7 +270,7 @@ final class AiToolLoopExecutor {
         try (Response resp = call.execute()) {
             String raw = AiHttpClient.readBoundedBody(resp.body(), AiHttpClient.MAX_JSON_BODY_BYTES);
             if (!resp.isSuccessful()) {
-                if (allowStreamRetry && resp.code() == 400 && AiSseParser.isStreamRequiredError(raw)) {
+                if (allowStreamRetry && AiSseParser.isStreamRequiredHttpStatus(resp.code(), raw)) {
                     JsonObject streamPayload = payload.deepCopy();
                     String streamUrl = url;
                     if (proto == AiProtocol.GEMINI_NATIVE) {

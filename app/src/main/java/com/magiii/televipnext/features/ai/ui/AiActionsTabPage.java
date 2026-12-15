@@ -486,6 +486,7 @@ final class AiActionsTabPage {
 
     static String localizeTaskSlot(AiTaskSlot slot) {
         if (slot == AiTaskSlot.FAST_TRANSLATE) return Translator.get(Keys.AiSlotTranslate);
+        if (slot == AiTaskSlot.DEEP_TRANSLATE) return Translator.get(Keys.AiSlotDeepTranslate);
         if (slot == AiTaskSlot.DEEP_SUMMARY) return Translator.get(Keys.AiSlotSummary);
         if (slot == AiTaskSlot.VISION_OCR) return Translator.get(Keys.AiSlotVision);
         if (slot == AiTaskSlot.AUDIO_STT) return Translator.get(Keys.AiSlotAudio);

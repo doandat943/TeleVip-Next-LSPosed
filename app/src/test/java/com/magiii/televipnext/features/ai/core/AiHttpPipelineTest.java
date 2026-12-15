@@ -114,6 +114,7 @@ public class AiHttpPipelineTest {
         }
         startedServers.clear();
         AiHttpClient.OPTIONAL_PARAM_REJECTED.clear();
+        AiConfig.resetForTests(null);
     }
 
     private LocalHttpServer startServer(MockHandler handler) throws IOException {
@@ -500,5 +501,158 @@ public class AiHttpPipelineTest {
         assertTrue(finishedOnServer.await(10, TimeUnit.SECONDS));
         Thread.sleep(100L);
         assertEquals(0, callbackAfterCancel.get());
+    }
+
+    @Test
+    public void http403StreamRequiredFallsBackToSseWithoutKeyFailoverPoisoning() throws Exception {
+        String[] errorBodies = {
+                "{\"error\":{\"message\":\"Stream must be set to true\"}}",
+                "{\"error\":{\"message\":\"仅支持流式请求，请使用流式 (\\\"stream\\\": true)\"}}",
+                "{\"detail\":\"Unsupported non-stream endpoint; must stream (streaming only)\"}"
+        };
+
+        for (int i = 0; i < errorBodies.length; i++) {
+            final int caseIdx = i;
+            final String errBody = errorBodies[i];
+            List<String> authHeaders = new CopyOnWriteArrayList<>();
+            List<Boolean> streamFlags = new CopyOnWriteArrayList<>();
+            LocalHttpServer server = startServer((req, out) -> {
+                authHeaders.add(req.headers.get("authorization"));
+                JsonObject reqBody = JsonParser.parseString(req.body).getAsJsonObject();
+                boolean isStream = reqBody.has("stream") && reqBody.get("stream").getAsBoolean();
+                streamFlags.add(isStream);
+                if (!isStream) {
+                    writeResponse(out, 403, "application/json", errBody);
+                    return;
+                }
+                String sse = ""
+                        + "data: {\"choices\":[{\"delta\":{\"content\":\"Stream 403 ok \"}}]}\n\n"
+                        + "data: {\"choices\":[{\"delta\":{\"content\":\"#" + caseIdx + "\"}}]}\n\n"
+                        + "data: [DONE]\n";
+                writeResponse(out, 200, "text/event-stream; charset=utf-8", sse);
+            });
+
+            AiResolvedModel model = buildResolvedModel(server, "sk-first,sk-second", 0.5f);
+            AiRequest req = AiRequest.builder().model(model).allowFallback(false).userText("hi").build();
+
+            AiResponse res = AiHttpClient.execute(req);
+            assertEquals("Stream 403 ok #" + i, res.text);
+            assertEquals(2, authHeaders.size());
+            assertEquals(authHeaders.get(0), authHeaders.get(1));
+            assertFalse(streamFlags.get(0));
+            assertTrue(streamFlags.get(1));
+            assertTrue(AiHttpClient.OPTIONAL_PARAM_REJECTED.isEmpty());
+
+            AiHttpClient.HttpStatusException unrecovered = new AiHttpClient.HttpStatusException(
+                    403, "HTTP 403", errBody, model.getProviderId(), model.getModelId());
+            assertFalse(unrecovered.isAuthError());
+            assertFalse(AiHttpClient.shouldRetryWithNextKey(unrecovered));
+            assertFalse(AiHttpClient.shouldFailoverToFallbackModel(unrecovered));
+        }
+    }
+
+    @Test
+    public void toolLoopRecoversFromHttp403StreamRequired() throws Exception {
+        List<String> authHeaders = new CopyOnWriteArrayList<>();
+        AtomicInteger round = new AtomicInteger(0);
+        LocalHttpServer server = startServer((req, out) -> {
+            authHeaders.add(req.headers.get("authorization"));
+            JsonObject reqBody = JsonParser.parseString(req.body).getAsJsonObject();
+            boolean isStream = reqBody.has("stream") && reqBody.get("stream").getAsBoolean();
+            if (!isStream) {
+                String msg = round.get() == 0
+                        ? "{\"error\":{\"message\":\"不支持非流，请使用流式\"}}"
+                        : "{\"error\":{\"message\":\"This relay only support stream\"}}";
+                writeResponse(out, 403, "application/json", msg);
+                return;
+            }
+            if (round.getAndIncrement() == 0) {
+                String toolSse = ""
+                        + "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"call_403\","
+                        + "\"type\":\"function\",\"function\":{\"name\":\"lookup\",\"arguments\":\"{\\\"q\\\":\\\"ok\\\"}\"}}]}}]}\n\n"
+                        + "data: [DONE]\n";
+                writeResponse(out, 200, "text/event-stream; charset=utf-8", toolSse);
+                return;
+            }
+            String finalSse = ""
+                    + "data: {\"choices\":[{\"delta\":{\"content\":\"Tool 403 recovered\"}}]}\n\n"
+                    + "data: [DONE]\n";
+            writeResponse(out, 200, "text/event-stream; charset=utf-8", finalSse);
+        });
+
+        AiResolvedModel model = buildResolvedModel(server, "sk-tool-a,sk-tool-b", null);
+        AiRequest req = AiRequest.builder().model(model).allowFallback(false).userText("run").build();
+        List<AiToolDefinition> tools = Collections.singletonList(
+                new AiToolDefinition("lookup", "Looks up", "{\"type\":\"object\",\"properties\":{\"q\":{\"type\":\"string\"}}}"));
+
+        List<AiToolStepEvent.Status> statuses = new CopyOnWriteArrayList<>();
+        AtomicReference<AiResponse> completed = new AtomicReference<>();
+        AtomicReference<Throwable> error = new AtomicReference<>();
+        CountDownLatch latch = new CountDownLatch(1);
+
+        AiToolLoopExecutor.streamWithTools(req, tools, (name, args) -> "tool-out", new AiStreamListener() {
+            @Override
+            public void onToolStep(AiToolStepEvent step) {
+                statuses.add(step.status);
+            }
+
+            @Override
+            public void onDelta(String textDelta) {}
+
+            @Override
+            public void onComplete(AiResponse response) {
+                completed.set(response);
+                latch.countDown();
+            }
+
+            @Override
+            public void onError(Throwable err) {
+                error.set(err);
+                latch.countDown();
+            }
+        });
+
+        assertTrue(latch.await(10, TimeUnit.SECONDS));
+        assertNull(error.get());
+        assertNotNull(completed.get());
+        assertEquals("Tool 403 recovered", completed.get().text);
+        assertEquals(2, statuses.size());
+        assertEquals(AiToolStepEvent.Status.RUNNING, statuses.get(0));
+        assertEquals(AiToolStepEvent.Status.DONE, statuses.get(1));
+        assertEquals(4, authHeaders.size());
+        for (int i = 1; i < authHeaders.size(); i++) {
+            assertEquals(authHeaders.get(0), authHeaders.get(i));
+        }
+    }
+
+    @Test
+    public void aiConfigResolvesDeepTranslateSlotWithDefaultFallbackAndExplicitRoute() {
+        AiProvider p = AiProvider.createBlank("prov_tr", AiProtocol.OPENAI_RESPONSES);
+        p.name = "TranslatorProv";
+        p.apiKeys = "sk-tr";
+        p.upsertModel(AiModelEntry.create("gpt-default", "GPT Default"));
+        p.upsertModel(AiModelEntry.create("claude-deep", "Claude Deep"));
+
+        AiConfig.State state = new AiConfig.State();
+        state.providers.add(p);
+        state.taskRoutes.put(AiTaskSlot.DEFAULT_CHAT.id, AiModelRef.of("prov_tr", "gpt-default"));
+        state.normalize();
+
+        AiResolvedModel inherited = state.resolveModel(AiTaskSlot.DEEP_TRANSLATE);
+        assertNotNull(inherited);
+        assertEquals("gpt-default", inherited.getModelId());
+
+        AiConfig.resetForTests(state);
+        AiResolvedModel viaConfigInherited = AiConfig.resolveModel(AiTaskSlot.DEEP_TRANSLATE);
+        assertNotNull(viaConfigInherited);
+        assertEquals("gpt-default", viaConfigInherited.getModelId());
+
+        state.taskRoutes.put(AiTaskSlot.DEEP_TRANSLATE.id, AiModelRef.of("prov_tr", "claude-deep"));
+        state.normalize();
+
+        AiResolvedModel explicit = state.resolveModel(AiTaskSlot.DEEP_TRANSLATE);
+        assertNotNull(explicit);
+        assertEquals("claude-deep", explicit.getModelId());
+        assertEquals("gpt-default", state.resolveModel(AiTaskSlot.FAST_TRANSLATE).getModelId());
     }
 }

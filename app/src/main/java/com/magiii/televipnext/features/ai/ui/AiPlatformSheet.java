@@ -216,6 +216,7 @@ public final class AiPlatformSheet {
         Object[][] slots = new Object[][]{
                 {AiTaskSlot.DEFAULT_CHAT, Keys.AiSlotDefault, Keys.AiSlotDefaultDesc},
                 {AiTaskSlot.FAST_TRANSLATE, Keys.AiSlotTranslate, Keys.AiSlotTranslateDesc},
+                {AiTaskSlot.DEEP_TRANSLATE, Keys.AiSlotDeepTranslate, Keys.AiSlotDeepTranslateDesc},
                 {AiTaskSlot.DEEP_SUMMARY, Keys.AiSlotSummary, Keys.AiSlotSummaryDesc},
                 {AiTaskSlot.VISION_OCR, Keys.AiSlotVision, Keys.AiSlotVisionDesc},
                 {AiTaskSlot.AUDIO_STT, Keys.AiSlotAudio, Keys.AiSlotAudioDesc}

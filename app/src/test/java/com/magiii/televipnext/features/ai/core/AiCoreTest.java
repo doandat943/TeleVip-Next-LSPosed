@@ -396,9 +396,28 @@ public class AiCoreTest {
         assertEquals("call_7", calls.get(0).id);
         assertEquals("web_search", calls.get(0).name);
 
-        // 7. Stream-required HTTP 400 classification must never poison optional-param retry cache
-        assertTrue(AiSseParser.isStreamRequiredError("{\"detail\":\"Stream must be set to true\"}"));
-        assertFalse(AiProtocolCodec.shouldRetryWithoutOptionalParams("{\"detail\":\"Stream must be set to true\"}"));
+        // 7. Stream-required HTTP 400/403 classification must never poison optional-param retry cache
+        String[] streamRequiredSamples = {
+                "{\"detail\":\"Stream must be set to true\"}",
+                "{\"error\":\"\\\"stream\\\": true is required\"}",
+                "\"stream\": true is required",
+                "{\"error\":\"You must stream this request\"}",
+                "{\"error\":\"This model only support stream\"}",
+                "{\"error\":\"Streaming only\"}",
+                "{\"error\":\"Unsupported non-stream mode\"}",
+                "{\"msg\":\"不支持非流请求\"}",
+                "{\"msg\":\"请使用流式输出\"}",
+                "{\"msg\":\"仅支持流式\"}"
+        };
+        for (String sample : streamRequiredSamples) {
+            assertTrue("Expected stream-required match: " + sample, AiSseParser.isStreamRequiredError(sample));
+            assertTrue(AiSseParser.isStreamRequiredHttpStatus(400, sample));
+            assertTrue(AiSseParser.isStreamRequiredHttpStatus(403, sample));
+            assertFalse(AiSseParser.isStreamRequiredHttpStatus(401, sample));
+            assertFalse(AiSseParser.isStreamRequiredHttpStatus(500, sample));
+            assertFalse(AiProtocolCodec.shouldRetryWithoutOptionalParams(sample));
+        }
+        assertFalse(AiSseParser.isStreamRequiredHttpStatus(403, "{\"error\":{\"message\":\"Invalid API key\"}}"));
     }
 
     @Test

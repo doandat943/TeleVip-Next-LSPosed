@@ -157,6 +157,8 @@
   "AiSessionParamsTitle": "Session Parameters",
   "AiSlotAudio": "Voice STT",
   "AiSlotAudioDesc": "Voice & video note transcription",
+  "AiSlotDeepTranslate": "Deep AI Translate",
+  "AiSlotDeepTranslateDesc": "Detailed context-aware popup translation with explanations",
   "AiSlotDefault": "Default AI",
   "AiSlotDefaultDesc": "Primary profile used by all AI features unless overridden",
   "AiSlotSummary": "Deep Summary",

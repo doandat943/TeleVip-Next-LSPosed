@@ -157,6 +157,8 @@
   "AiSessionParamsTitle": "Tham số phiên chat",
   "AiSlotAudio": "Chép lời thoại (STT)",
   "AiSlotAudioDesc": "Chuyển đổi tin nhắn thoại và video tròn sang văn bản",
+  "AiSlotDeepTranslate": "Dịch sâu AI",
+  "AiSlotDeepTranslateDesc": "Dịch popup kèm ngữ cảnh, giải thích thành ngữ và thuật ngữ",
   "AiSlotDefault": "AI mặc định",
   "AiSlotDefaultDesc": "Hồ sơ chính dùng chung cho mọi tính năng AI nếu không gán riêng",
   "AiSlotSummary": "Tóm tắt chuyên sâu",

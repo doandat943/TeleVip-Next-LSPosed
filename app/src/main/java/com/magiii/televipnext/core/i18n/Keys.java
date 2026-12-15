@@ -1055,6 +1055,8 @@ public class Keys {
     public static final String AiSlotDefaultDesc = "AiSlotDefaultDesc";
     public static final String AiSlotTranslate = "AiSlotTranslate";
     public static final String AiSlotTranslateDesc = "AiSlotTranslateDesc";
+    public static final String AiSlotDeepTranslate = "AiSlotDeepTranslate";
+    public static final String AiSlotDeepTranslateDesc = "AiSlotDeepTranslateDesc";
     public static final String AiSlotSummary = "AiSlotSummary";
     public static final String AiSlotSummaryDesc = "AiSlotSummaryDesc";
     public static final String AiSlotVision = "AiSlotVision";

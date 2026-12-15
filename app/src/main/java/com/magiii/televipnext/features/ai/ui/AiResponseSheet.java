@@ -94,6 +94,18 @@ public final class AiResponseSheet {
         }
     }
 
+    static void popTrailingAssistantTurns(List<AiMessage> history) {
+        if (history == null) return;
+        while (!history.isEmpty()) {
+            AiMessage tail = history.get(history.size() - 1);
+            if (tail == null || AiMessage.ROLE_ASSISTANT.equals(tail.role)) {
+                history.remove(history.size() - 1);
+            } else {
+                break;
+            }
+        }
+    }
+
     /**
      * Optional modular Tools / Remote MCP runtime hook populated by AiMcpClient.
      */
@@ -130,7 +142,7 @@ public final class AiResponseSheet {
                 .isLocalOnlyRequired(resolvePrivacyAccount(specAccount), dialogId, true);
     }
 
-    private static boolean isModelPrivacyBlocked(int specAccount, long dialogId, AiResolvedModel concreteModel) {
+    static boolean isModelPrivacyBlocked(int specAccount, long dialogId, AiResolvedModel concreteModel) {
         return com.magiii.televipnext.core.privacy.PrivacyContext
                 .isExternalAiBlockedForModel(resolvePrivacyAccount(specAccount), dialogId, concreteModel, true);
     }
@@ -1025,6 +1037,22 @@ public final class AiResponseSheet {
             return wrap;
         }
 
+        boolean applyPickedModel(AiModelRef picked, boolean localOnly) {
+            if (dismissed.get() || activity.isFinishing() || activity.isDestroyed()) return false;
+            if (picked == null || picked.isEmpty()) return false;
+            AiResolvedModel resolved = AiConfig.resolveModel(picked);
+            if (resolved == null || !resolved.isReady()) return false;
+            if ((localOnly && !resolved.isLocalEndpoint())
+                    || isModelPrivacyBlocked(spec.account, spec.dialogId, resolved)) {
+                showToast(Translator.get(Keys.AiCatchupPrivacyBlocked), true);
+                return false;
+            }
+            activeModel = resolved;
+            AiConfig.recordRecentModel(picked);
+            refreshProfileChip();
+            return true;
+        }
+
         void switchModelAndRetryTurn(int assistantIndex) {
             AiModelRef currentRef = activeModel != null ? activeModel.toRef() : null;
             boolean localOnly = isDialogLocalOnly(spec.account, spec.dialogId);
@@ -1032,17 +1060,9 @@ public final class AiResponseSheet {
                     activity, sheet, p, mediumTf, rtl,
                     Translator.get(Keys.AiTryAnotherModel),
                     currentRef, null, true, localOnly, picked -> {
-                        if (picked == null || picked.isEmpty()) return;
-                        AiResolvedModel resolved = AiConfig.resolveModel(picked);
-                        if (resolved == null || !resolved.isReady()) return;
-                        if (localOnly && !resolved.isLocalEndpoint()) {
-                            showToast(Translator.get(Keys.AiCatchupPrivacyBlocked), true);
-                            return;
+                        if (applyPickedModel(picked, localOnly)) {
+                            retryFromTurn(assistantIndex);
                         }
-                        activeModel = resolved;
-                        AiConfig.recordRecentModel(picked);
-                        refreshProfileChip();
-                        retryFromTurn(assistantIndex);
                     });
         }
 
@@ -1064,10 +1084,7 @@ public final class AiResponseSheet {
                             : AiMessage.user(trimmed));
                 }
             }
-            renderExistingTurns(history.size());
-            if (!history.isEmpty()) {
-                streamForCurrentHistory();
-            }
+            rerunCurrentHistory();
         }
 
         void streamForCurrentHistory() {
@@ -1318,11 +1335,21 @@ public final class AiResponseSheet {
             }
         }
 
+        void regenerateAfterModelSwitch() {
+            cancelActiveStream();
+            popTrailingAssistantTurns(history);
+            rerunCurrentHistory();
+        }
+
         void retryFromTurn(int assistantIndex) {
             cancelActiveStream();
             while (history.size() > assistantIndex) {
                 history.remove(history.size() - 1);
             }
+            rerunCurrentHistory();
+        }
+
+        private void rerunCurrentHistory() {
             renderExistingTurns(history.size());
             if (!history.isEmpty()) {
                 streamForCurrentHistory();

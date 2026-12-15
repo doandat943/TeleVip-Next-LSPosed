@@ -8,6 +8,7 @@ package com.magiii.televipnext.features.ai.core;
 public enum AiTaskSlot {
     DEFAULT_CHAT("default"),
     FAST_TRANSLATE("translate"),
+    DEEP_TRANSLATE("deep_translate"),
     DEEP_SUMMARY("summary"),
     VISION_OCR("vision"),
     AUDIO_STT("audio");
