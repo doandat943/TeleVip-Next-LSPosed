@@ -327,8 +327,11 @@ public final class ProxyVpnGuard {
                     int.class, String.class, int.class, String.class, String.class, String.class);
             if (nativeM != null && Modifier.isStatic(nativeM.getModifiers())) {
                 nativeM.setAccessible(true);
-                int maxAccounts = Math.max(4, Math.min(16, UserConfig.getMaxAccountCount()));
+                int maxAccounts = Math.min(128, Math.max(4, UserConfig.getMaxAccountCount()));
                 for (int account = 0; account < maxAccounts; account++) {
+                    if (account >= 4 && !UserConfig.isAccountSlotAllocated(account)) {
+                        continue;
+                    }
                     nativeM.invoke(null, account, safeAddr, safePort, safeUser, safePass, safeSecret);
                 }
                 return true;

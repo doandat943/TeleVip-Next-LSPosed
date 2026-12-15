@@ -1888,6 +1888,8 @@
   "TranslatorYandexDesc": "Bila malipo · Haraka · Imara kwa RU / UK / CIS",
   "UnlimitedPinnedChats": "Gumzo Zilizobandikwa Bila Kikomo",
   "UnlimitedPinnedChatsDesc": "Bandika zaidi ya gumzo 5 ndani ya kifaa katika orodha kuu bila kupotea baada ya kuwasha upya au kuathiri vifaa vingine",
+  "UnlockAccountLimit": "Fungua kikomo cha akaunti",
+  "UnlockAccountLimitDesc": "Ruka vizuizi vya mpango hadi uwezo wa ndani wa kila mteja (mf. 4 kwenye Telegram, 16 kwenye exteraGram/AyuGram, 30 kwenye iMe, 128 kwenye Nagram); vikomo vya kudumu vya programu haviwezi kupitwa",
   "UpdateAllowUnknownSources": "Tafadhali ruhusu kusakinisha sasisho kutoka TeleVip Next",
   "UpdateCheckFailed": "Imeshindwa kukagua sasisho",
   "UpdateChecking": "Inakagua...",

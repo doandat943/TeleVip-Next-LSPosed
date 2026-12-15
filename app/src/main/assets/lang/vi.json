@@ -1888,6 +1888,8 @@
   "TranslatorYandexDesc": "Miễn phí · Nhanh · Rất tốt cho tiếng Nga / Ukraina",
   "UnlimitedPinnedChats": "Ghim chat không giới hạn",
   "UnlimitedPinnedChatsDesc": "Ghim hơn 5 đoạn chat ở danh sách chính mà không bị tụt khi mở lại app hay ảnh hưởng các thiết bị khác",
+  "UnlockAccountLimit": "Mở giới hạn tài khoản",
+  "UnlockAccountLimitDesc": "Bỏ qua khóa số tài khoản theo gói tới mức tối đa sẵn có của từng client (vd: 4 trên Telegram, 16 trên exteraGram/AyuGram, 30 trên iMe, 128 trên Nagram); không vượt quá giới hạn cứng của app",
   "UpdateAllowUnknownSources": "Vui lòng cấp quyền cài đặt ứng dụng cho TeleVip Next",
   "UpdateCheckFailed": "Không thể kiểm tra cập nhật",
   "UpdateChecking": "Đang kiểm tra...",

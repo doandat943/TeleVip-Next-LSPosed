@@ -234,6 +234,7 @@ public final class SettingsBackupCodec {
         allow(Keys.LocalPremiumServerGuard, ValueType.BOOLEAN, CAT_OTHER);
         allow(Keys.CustomDefaultFolder, ValueType.BOOLEAN, CAT_OTHER);
         allow(Keys.UnlimitedPinnedChats, ValueType.BOOLEAN, CAT_OTHER);
+        allow(Keys.UnlockAccountLimit, ValueType.BOOLEAN, CAT_OTHER);
         allow(Keys.RemovesContentSaving, ValueType.BOOLEAN, CAT_OTHER);
         allow(Keys.SayWhereCopyCameFrom, ValueType.BOOLEAN, CAT_OTHER);
         allow(Keys.CopyAttrSender, ValueType.BOOLEAN, CAT_OTHER);

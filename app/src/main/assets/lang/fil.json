@@ -1888,6 +1888,8 @@
   "TranslatorYandexDesc": "Libre · Mabilis · Malakas para sa RU / UK / CIS",
   "UnlimitedPinnedChats": "Walang Limitasyong Mga Naka-pin na Chat",
   "UnlimitedPinnedChatsDesc": "Mag-pin ng higit sa 5 chat nang lokal sa pangunahing listahan nang hindi nawawala sa restart o naaapektuhan ang ibang device",
+  "UnlockAccountLimit": "I-unlock ang limitasyon sa account",
+  "UnlockAccountLimitDesc": "Laktawan ang tier lock hanggang sa built-in na kapasidad ng bawat client (hal. 4 sa Telegram, 16 sa exteraGram/AyuGram, 30 sa iMe, 128 sa Nagram); hindi malalampasan ang nakatakdang limitasyon ng app",
   "UpdateAllowUnknownSources": "Pakapayagan ang pag-install ng mga update mula sa TeleVip Next",
   "UpdateCheckFailed": "Nabigong mag-check ng mga update",
   "UpdateChecking": "Nagche-check...",

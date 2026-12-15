@@ -1888,6 +1888,8 @@
   "TranslatorYandexDesc": "免费 · 快速 · 擅长俄语 / 乌克兰语",
   "UnlimitedPinnedChats": "无限置顶对话",
   "UnlimitedPinnedChatsDesc": "在主对话列表中本地置顶超过 5 个对话，重启不丢失且不影响其他设备",
+  "UnlockAccountLimit": "解锁账号数量限制",
+  "UnlockAccountLimitDesc": "绕过套餐限制至各客户端内置容量上限（例如 Telegram 为 4、exteraGram/AyuGram 为 16、iMe 为 30、Nagram 为 128）；无法突破客户端硬编码上限",
   "UpdateAllowUnknownSources": "请允许 TeleVip Next 安装应用更新",
   "UpdateCheckFailed": "检查更新失败",
   "UpdateChecking": "正在检查...",

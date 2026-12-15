@@ -1888,6 +1888,8 @@
   "TranslatorYandexDesc": "Zadarmo · Rýchly · Silný pre RU / UK / CIS",
   "UnlimitedPinnedChats": "Neobmedzené pripnuté čety",
   "UnlimitedPinnedChatsDesc": "Pripnite lokálne viac ako 5 chatov v hlavnom zozname bez straty po reštarte a bez vplyvu na ostatné zariadenia",
+  "UnlockAccountLimit": "Odomknúť limit účtov",
+  "UnlockAccountLimitDesc": "Obísť obmedzenia tarify až po vstavanú kapacitu klienta (napr. 4 v Telegrame, 16 v exteraGram/AyuGram, 30 v iMe, 128 v Nagrame); pevné limity aplikácie nemožno prekročiť",
   "UpdateAllowUnknownSources": "Prosím, povoľte inštaláciu aktualizácií z TeleVip Next",
   "UpdateCheckFailed": "Nepodarilo sa skontrolovať aktualizácie",
   "UpdateChecking": "Kontroluje sa...",

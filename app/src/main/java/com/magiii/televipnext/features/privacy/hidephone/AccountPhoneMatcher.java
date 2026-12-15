@@ -13,7 +13,6 @@ import com.magiii.televipnext.telegram.virtuals.ui.ProfileActivity;
 final class AccountPhoneMatcher {
 
     private static final int MIN_PHONE_DIGITS = 4;
-    private static final int MAX_ACCOUNTS = 8;
 
     private AccountPhoneMatcher() {
     }
@@ -25,7 +24,8 @@ final class AccountPhoneMatcher {
     static boolean anyAccountMatches(AccountPredicate predicate) {
         try {
             int selected = UserConfig.getSelectedAccount();
-            for (int acc = -1; acc < MAX_ACCOUNTS; acc++) {
+            int maxAccounts = UserConfig.getMaxAccountCount();
+            for (int acc = -1; acc < maxAccounts; acc++) {
                 int idx = acc == -1 ? selected : acc;
                 if (idx < 0 || (acc >= 0 && idx == selected)) continue;
                 try {

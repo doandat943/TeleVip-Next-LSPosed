@@ -1888,6 +1888,8 @@
   "TranslatorYandexDesc": "Gratis · Rápido · Fuerte para RU / Reino Unido / CEI",
   "UnlimitedPinnedChats": "Chats fijados ilimitados",
   "UnlimitedPinnedChatsDesc": "Fija localmente más de 5 chats en la lista principal sin perderlos al reiniciar ni afectar a otros dispositivos",
+  "UnlockAccountLimit": "Desbloquear límite de cuentas",
+  "UnlockAccountLimitDesc": "Omite los bloqueos de nivel hasta la capacidad integrada de cada cliente (p. ej., 4 en Telegram, 16 en exteraGram/AyuGram, 30 en iMe, 128 en Nagram); no se pueden superar los límites fijos de la app",
   "UpdateAllowUnknownSources": "Permite instalar actualizaciones desde TeleVip Next",
   "UpdateCheckFailed": "No se pudo buscar actualizaciones",
   "UpdateChecking": "Buscando...",

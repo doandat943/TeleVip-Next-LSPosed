@@ -1888,6 +1888,8 @@
   "TranslatorYandexDesc": "ฟรี · รวดเร็ว · แข็งแกร่งสำหรับ RU / UK / CIS",
   "UnlimitedPinnedChats": "ปักหมุดแชทได้ไม่จำกัด",
   "UnlimitedPinnedChatsDesc": "ปักหมุดแชทเกิน 5 แชทในหน้ารายการหลักแบบโลคอล โดยไม่หลุดเมื่อเปิดแอปใหม่และไม่กระทบอุปกรณ์อื่น",
+  "UnlockAccountLimit": "ปลดล็อกขีดจำกัดบัญชี",
+  "UnlockAccountLimitDesc": "ข้ามข้อจำกัดระดับสมาชิกได้สูงสุดตามความจุในตัวของแต่ละไคลเอนต์ (เช่น 4 บน Telegram, 16 บน exteraGram/AyuGram, 30 บน iMe, 128 บน Nagram) ไม่สามารถเกินขีดจำกัดตายตัวของแอปได้",
   "UpdateAllowUnknownSources": "โปรดอนุญาตให้ติดตั้งอัปเดตจาก TeleVip Next",
   "UpdateCheckFailed": "ตรวจสอบอัปเดตไม่สำเร็จ",
   "UpdateChecking": "กำลังตรวจสอบ...",

@@ -1888,6 +1888,8 @@
   "TranslatorYandexDesc": "Тегін · Жылдам · RU / UK / CIS үшін күшті",
   "UnlimitedPinnedChats": "Шексіз бекітілген чаттар",
   "UnlimitedPinnedChatsDesc": "Негізгі тізімде 5-тен астам чатты қайта қосқанда жоғалтпай және басқа құрылғыларға әсер етпей жергілікті бекітіңіз",
+  "UnlockAccountLimit": "Тіркелгі шегін ашу",
+  "UnlockAccountLimitDesc": "Әр клиенттің кіріктірілген сыйымдылығына дейін тариф шектеулерін айналып өту (мыс., Telegram-да 4, exteraGram/AyuGram-да 16, iMe-де 30, Nagram-да 128); қолданбаның қатаң шегінен асу мүмкін емес",
   "UpdateAllowUnknownSources": "TeleVip Next жаңартуларын орнатуға рұқсат беріңіз",
   "UpdateCheckFailed": "Жаңартуларды тексеру сәтсіз аяқталды",
   "UpdateChecking": "Тексерілуде...",

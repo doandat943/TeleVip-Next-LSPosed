@@ -1888,6 +1888,8 @@
   "TranslatorYandexDesc": "Percuma · Cepat · Kuat untuk RU / UK / CIS",
   "UnlimitedPinnedChats": "Sembang Disemat Tanpa Had",
   "UnlimitedPinnedChatsDesc": "Semat lebih daripada 5 sembang secara tempatan dalam senarai utama tanpa hilang semasa mula semula atau menjejaskan peranti lain",
+  "UnlockAccountLimit": "Buka kunci had akaun",
+  "UnlockAccountLimitDesc": "Pintas sekatan peringkat sehingga kapasiti terbina dalam setiap klien (cth. 4 di Telegram, 16 di exteraGram/AyuGram, 30 di iMe, 128 di Nagram); had keras aplikasi tidak boleh dilebihi",
   "UpdateAllowUnknownSources": "Sila benarkan pemasangan kemas kini daripada TeleVip Next",
   "UpdateCheckFailed": "Gagal menyemak kemas kini",
   "UpdateChecking": "Menyemak...",

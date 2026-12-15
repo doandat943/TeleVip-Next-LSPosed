@@ -1888,6 +1888,8 @@
   "TranslatorYandexDesc": "Gratis · Cepat · Kuat untuk RU / UK / CIS",
   "UnlimitedPinnedChats": "Sematkan Obrolan Tanpa Batas",
   "UnlimitedPinnedChatsDesc": "Sematkan lebih dari 5 chat secara lokal di daftar utama tanpa hilang saat restart atau memengaruhi perangkat lain",
+  "UnlockAccountLimit": "Buka batas akun",
+  "UnlockAccountLimitDesc": "Lewati kunci paket hingga kapasitas bawaan masing-masing klien (mis. 4 di Telegram, 16 di exteraGram/AyuGram, 30 di iMe, 128 di Nagram); batas keras aplikasi tidak dapat dilampaui",
   "UpdateAllowUnknownSources": "Izinkan pemasangan pembaruan dari TeleVip Next",
   "UpdateCheckFailed": "Gagal memeriksa pembaruan",
   "UpdateChecking": "Memeriksa...",

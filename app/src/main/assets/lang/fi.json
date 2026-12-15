@@ -1888,6 +1888,8 @@
   "TranslatorYandexDesc": "Ilmainen · Nopea · Vahva RU / UK / IVY",
   "UnlimitedPinnedChats": "Rajattomat kiinnitetyt keskustelut",
   "UnlimitedPinnedChatsDesc": "Kiinnitä paikallisesti yli 5 keskustelua pääluetteloon katoamatta uudelleenkäynnistyksessä tai vaikuttamatta muihin laitteisiin",
+  "UnlockAccountLimit": "Avaa tilirajoitus",
+  "UnlockAccountLimitDesc": "Ohita tasolukot kunkin asiakasohjelman sisäänrakennettuun enimmäismäärään asti (esim. 4 Telegramissa, 16 exteraGram/AyuGramissa, 30 iMe:ssä, 128 Nagramissa); sovelluksen kiinteitä rajoja ei voi ylittää",
   "UpdateAllowUnknownSources": "Salli päivitysten asentaminen sovelluksesta TeleVip Next",
   "UpdateCheckFailed": "Päivitysten tarkistaminen epäonnistui",
   "UpdateChecking": "Tarkistetaan...",

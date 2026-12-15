@@ -1888,6 +1888,8 @@
   "TranslatorYandexDesc": "বিনামূল্যে · দ্রুত · RU/UK/CIS-এর জন্য শক্তিশালী",
   "UnlimitedPinnedChats": "সীমাহীন পিন করা চ্যাট",
   "UnlimitedPinnedChatsDesc": "রিস্টার্টে না হারিয়ে বা অন্য ডিভাইসে প্রভাব না ফেলে মূল তালিকায় ৫টির বেশি চ্যাট লোকালি পিন করুন",
+  "UnlockAccountLimit": "অ্যাকাউন্ট সীমা আনলক করুন",
+  "UnlockAccountLimitDesc": "প্রতিটি ক্লায়েন্টের বিল্ট-ইন ধারণক্ষমতা পর্যন্ত টিয়ার লক বাইপাস করুন (যেমন Telegram-এ 4, exteraGram/AyuGram-এ 16, iMe-তে 30, Nagram-এ 128); হার্ডকোড করা অ্যাপ সীমা অতিক্রম করা যায় না",
   "UpdateAllowUnknownSources": "অনুগ্রহ করে TeleVip Next থেকে আপডেট ইনস্টল করার অনুমতি দিন",
   "UpdateCheckFailed": "আপডেট চেক করা যায়নি",
   "UpdateChecking": "চেক করা হচ্ছে...",

@@ -1888,6 +1888,8 @@
   "TranslatorYandexDesc": "無料・高速・ロシア語、ウクライナ語、CIS諸国の言語に強い",
   "UnlimitedPinnedChats": "ピン留めチャット上限解除",
   "UnlimitedPinnedChatsDesc": "メインのチャット一覧で、5件を超えてチャットをピン留めできます。上限を超えたピン留めはこの端末に保存され、再起動後も維持されます。他の端末には影響しません。",
+  "UnlockAccountLimit": "アカウント数制限を解除",
+  "UnlockAccountLimitDesc": "各クライアントに内蔵された上限までプラン制限を解除します（例：Telegramは4、exteraGram/AyuGramは16、iMeは30、Nagramは128）。アプリ側の固定上限は超えられません。",
   "UpdateAllowUnknownSources": "TeleVip Nextからのアップデートのインストールを許可してください。",
   "UpdateCheckFailed": "アップデートの確認に失敗しました。",
   "UpdateChecking": "確認しています...",

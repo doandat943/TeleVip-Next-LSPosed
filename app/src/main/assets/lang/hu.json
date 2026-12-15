@@ -1888,6 +1888,8 @@
   "TranslatorYandexDesc": "Ingyenes · Gyors · Erős RU / UK / FÁK számára",
   "UnlimitedPinnedChats": "Korlátlan kitűzött csevegések",
   "UnlimitedPinnedChatsDesc": "Rögzíts helyben több mint 5 csevegést a főlistában újraindítás utáni elvesztés és más eszközök befolyásolása nélkül",
+  "UnlockAccountLimit": "Fiókkorlát feloldása",
+  "UnlockAccountLimitDesc": "Csomagkorlátok megkerülése az egyes kliensek beépített kapacitásáig (pl. 4 a Telegramban, 16 az exteraGram/AyuGram-ban, 30 az iMe-ben, 128 a Nagramban); a beégetett alkalmazáskorlátok nem léphetők túl",
   "UpdateAllowUnknownSources": "Kérlek, engedélyezd a frissítések telepítését a TeleVip Next alkalmazásból",
   "UpdateCheckFailed": "Nem sikerült a frissítések ellenőrzése",
   "UpdateChecking": "Keresés...",

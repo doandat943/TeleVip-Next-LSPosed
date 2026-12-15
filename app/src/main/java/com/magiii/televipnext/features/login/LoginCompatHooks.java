@@ -59,7 +59,6 @@ import com.magiii.televipnext.core.utils.AndroidHelpers;
 public final class LoginCompatHooks {
 
     private static final int TAG_BYPASS_CARD = 0x54564C47;
-    private static final int MAX_TELEGRAM_ACCOUNTS = 4;
     private static volatile boolean nativeInitHookInstalled = false;
     private static volatile boolean uiHooksInstalled = false;
 
@@ -530,12 +529,15 @@ public final class LoginCompatHooks {
     }
 
     private static int findFirstLoggedOutAccountSlot() {
-        for (int i = 0; i < MAX_TELEGRAM_ACCOUNTS; i++) {
+        int maxAccounts = UserConfig.getMaxAccountCount();
+        for (int i = 0; i < maxAccounts; i++) {
             try {
                 UserConfig uc = UserConfig.getInstance(i);
-                if (uc.get_UserConfig() != null && uc.getClientUserId() == 0L) {
+                if (uc != null && uc.get_UserConfig() != null && uc.getClientUserId() == 0L) {
                     return i;
                 }
+            } catch (IndexOutOfBoundsException e) {
+                break;
             } catch (Throwable ignored) {
             }
         }

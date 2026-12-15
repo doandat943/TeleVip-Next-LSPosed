@@ -1888,6 +1888,8 @@
   "TranslatorYandexDesc": "Bepul · Tez · RU / Buyuk Britaniya / MDH uchun kuchli",
   "UnlimitedPinnedChats": "Cheksiz qadalgan chatlar",
   "UnlimitedPinnedChatsDesc": "Asosiy ro'yxatda 5 tadan ortiq chatni qayta ishga tushirishda yo'qotmasdan va boshqa qurilmalarga ta'sir qilmasdan mahalliy qadang",
+  "UnlockAccountLimit": "Hisob cheklovini ochish",
+  "UnlockAccountLimitDesc": "Har bir mijozning ichki sigʻimigacha tarif cheklovlarini chetlab oʻtish (masalan, Telegram'da 4, exteraGram/AyuGram'da 16, iMe'da 30, Nagram'da 128); ilovaning qat'iy cheklovlaridan oshib boʻlmaydi",
   "UpdateAllowUnknownSources": "TeleVip Next yangilanishlarini oʻrnatishga ruxsat bering",
   "UpdateCheckFailed": "Yangilanishlarni tekshirib boʻlmadi",
   "UpdateChecking": "Tekshirilmoqda...",

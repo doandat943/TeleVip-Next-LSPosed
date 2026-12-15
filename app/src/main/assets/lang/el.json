@@ -1888,6 +1888,8 @@
   "TranslatorYandexDesc": "Δωρεάν · Γρήγορο · Ισχυρό για RU / UK / CIS",
   "UnlimitedPinnedChats": "Απεριόριστες καρφιτσωμένες συνομιλίες",
   "UnlimitedPinnedChatsDesc": "Καρφιτσώστε τοπικά πάνω από 5 συνομιλίες στην κύρια λίστα χωρίς απώλεια στην επανεκκίνηση ή επίδραση σε άλλες συσκευές",
+  "UnlockAccountLimit": "Ξεκλείδωμα ορίου λογαριασμών",
+  "UnlockAccountLimitDesc": "Παράκαμψη περιορισμών πακέτου έως την ενσωματωμένη χωρητικότητα κάθε πελάτη (π.χ. 4 στο Telegram, 16 σε exteraGram/AyuGram, 30 στο iMe, 128 στο Nagram)· τα σταθερά όρια της εφαρμογής δεν ξεπερνιούνται",
   "UpdateAllowUnknownSources": "Επιτρέψτε την εγκατάσταση ενημερώσεων από το TeleVip Next",
   "UpdateCheckFailed": "Απέτυχε ο έλεγχος για ενημερώσεις",
   "UpdateChecking": "Έλεγχος...",

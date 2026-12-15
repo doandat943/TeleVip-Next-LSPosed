@@ -1888,6 +1888,8 @@
   "TranslatorYandexDesc": "חינם · מהיר · חזק עבור RU / בריטניה / CIS",
   "UnlimitedPinnedChats": "צ'אטים מוצמדים ללא הגבלה",
   "UnlimitedPinnedChatsDesc": "הצמידו מקומית יותר מ-5 צ'אטים ברשימה הראשית מבלי שייעלמו בהפעלה מחדש או ישפיעו על מכשירים אחרים",
+  "UnlockAccountLimit": "ביטול מגבלת החשבונות",
+  "UnlockAccountLimitDesc": "עקיפת נעילות מסלול עד לקיבולת המובנית של כל לקוח (למשל 4 ב-Telegram, 16 ב-exteraGram/AyuGram, 30 ב-iMe, 128 ב-Nagram); לא ניתן לחרוג מהמגבלות הקשיחות של האפליקציה",
   "UpdateAllowUnknownSources": "נא לאפשר התקנת עדכונים מ-TeleVip Next",
   "UpdateCheckFailed": "בדיקת העדכונים נכשלה",
   "UpdateChecking": "בודק...",

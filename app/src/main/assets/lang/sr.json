@@ -1888,6 +1888,8 @@
   "TranslatorYandexDesc": "Бесплатно · Брзо · Јако за РУ / УК / ЦИС",
   "UnlimitedPinnedChats": "Неограничена закачена ћаскања",
   "UnlimitedPinnedChatsDesc": "Закачите локално више од 5 четова на главној листи без губљења након рестарта и без утицаја на друге уређаје",
+  "UnlockAccountLimit": "Откључај ограничење налога",
+  "UnlockAccountLimitDesc": "Заобилази закључавање пакета до уграђеног капацитета сваког клијента (нпр. 4 у Telegram-у, 16 у exteraGram/AyuGram-у, 30 у iMe-у, 128 у Nagram-у); фиксни лимити апликације се не могу прекорачити",
   "UpdateAllowUnknownSources": "Дозволите инсталацију ажурирања из TeleVip Next-а",
   "UpdateCheckFailed": "Није успела провера ажурирања",
   "UpdateChecking": "Проверавање...",

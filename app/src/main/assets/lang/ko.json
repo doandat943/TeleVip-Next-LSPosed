@@ -1888,6 +1888,8 @@
   "TranslatorYandexDesc": "무료 · 빠름 · 러시아어/우크라이나어 강점",
   "UnlimitedPinnedChats": "무제한 고정 채팅",
   "UnlimitedPinnedChatsDesc": "재시작 시 풀리거나 다른 기기에 영향을 주지 않고 기본 목록에 5개 이상의 채팅을 로컬로 고정합니다",
+  "UnlockAccountLimit": "계정 수 제한 해제",
+  "UnlockAccountLimitDesc": "각 클라이언트에 내장된 최대 슬롯까지 등급 제한을 우회합니다(예: Telegram 4개, exteraGram/AyuGram 16개, iMe 30개, Nagram 128개). 앱의 하드코딩된 상한은 초과할 수 없습니다",
   "UpdateAllowUnknownSources": "TeleVip Next에서 업데이트를 설치할 수 있도록 허용해 주세요",
   "UpdateCheckFailed": "업데이트 확인 실패",
   "UpdateChecking": "확인 중...",

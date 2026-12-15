@@ -1888,6 +1888,8 @@
   "TranslatorYandexDesc": "مجاني · سريع · قوي لروسيا / المملكة المتحدة / رابطة الدول المستقلة",
   "UnlimitedPinnedChats": "تثبيت محادثات بلا حدود",
   "UnlimitedPinnedChatsDesc": "تثبيت أكثر من 5 محادثات محليًا في القائمة الرئيسية دون فقدانها عند إعادة التشغيل أو التأثير على الأجهزة الأخرى",
+  "UnlockAccountLimit": "فتح حد الحسابات",
+  "UnlockAccountLimitDesc": "تجاوز قيود الباقة حتى السعة المدمجة لكل عميل (مثل 4 في Telegram، 16 في exteraGram/AyuGram، 30 في iMe، 128 في Nagram)؛ لا يمكن تجاوز الحدود الثابتة للتطبيق",
   "UpdateAllowUnknownSources": "يرجى السماح بتثبيت التحديثات من TeleVip Next",
   "UpdateCheckFailed": "فشل التحقق من التحديثات",
   "UpdateChecking": "جارٍ التحقق...",

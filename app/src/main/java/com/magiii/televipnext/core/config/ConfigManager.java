@@ -60,6 +60,7 @@ import com.magiii.televipnext.features.media.RemoveContentSaving;
 import com.magiii.televipnext.features.ui.profile.ShowProfileIdDc;
 import com.magiii.televipnext.features.system.SuppressLanguagePopup;
 import com.magiii.televipnext.features.system.TelePremium;
+import com.magiii.televipnext.features.system.UnlockAccountLimit;
 import com.magiii.televipnext.features.privacy.BypassRestrictionsHook;
 import com.magiii.televipnext.features.privacy.links.CleanLinksConfig;
 import com.magiii.televipnext.features.privacy.links.CleanLinksHooks;
@@ -209,6 +210,7 @@ public class ConfigManager {
     public static volatile ConfigItem localPremiumServerGuard;
     public static volatile ConfigItem customDefaultFolder;
     public static volatile ConfigItem unlimitedPinnedChats;
+    public static volatile ConfigItem unlockAccountLimit;
 
     // Tab 3 — Tools: System & Fixes
     public static volatile ConfigItem pauseTeleVipHooks;
@@ -622,6 +624,10 @@ public class ConfigManager {
         customDefaultFolder = new ConfigItem(ConfigItem.SWITCH, Keys.CustomDefaultFolder,
                 ConfigPreferences.getBoolean(Keys.CustomDefaultFolder), LocalFolderOrder::init);
         built.add(customDefaultFolder);
+
+        unlockAccountLimit = new ConfigItem(ConfigItem.SWITCH, Keys.UnlockAccountLimit,
+                ConfigPreferences.getBoolean(Keys.UnlockAccountLimit), UnlockAccountLimit::init);
+        built.add(unlockAccountLimit);
         built.add(divider);
 
         // =====================================================================

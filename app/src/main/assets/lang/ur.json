@@ -1888,6 +1888,8 @@
   "TranslatorYandexDesc": "مفت · تیز · RU/UK/CIS کے لیے مضبوط",
   "UnlimitedPinnedChats": "لامحدود پن چیٹس",
   "UnlimitedPinnedChatsDesc": "ری اسٹارٹ پر کھوئے بغیر یا دیگر آلات کو متاثر کیے بغیر مرکزی فہرست میں مقامی طور پر 5 سے زیادہ چیٹس پن کریں",
+  "UnlockAccountLimit": "اکاؤنٹ کی حد کھولیں",
+  "UnlockAccountLimitDesc": "ہر کلائنٹ کی اندرونی گنجائش تک ٹائر لاکس بائی پاس کریں (مثلاً Telegram میں 4، exteraGram/AyuGram میں 16، iMe میں 30، Nagram میں 128)؛ ایپ کی مقررہ حد سے تجاوز نہیں کیا جا سکتا",
   "UpdateAllowUnknownSources": "براہ کرم TeleVip Next سے اپ ڈیٹس انسٹال کرنے کی اجازت دیں",
   "UpdateCheckFailed": "اپ ڈیٹس چیک کرنے میں ناکامی ہوئی",
   "UpdateChecking": "چیک ہو رہا ہے...",

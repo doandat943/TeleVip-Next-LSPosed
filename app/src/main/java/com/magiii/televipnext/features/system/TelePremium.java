@@ -10,9 +10,12 @@ import com.magiii.televipnext.xposed.BaseMethodHook;
 import com.magiii.televipnext.features.stories.EnableSavingStories;
 import com.magiii.televipnext.xposed.HMethod;
 import com.magiii.televipnext.core.logging.Logger;
+import com.magiii.televipnext.telegram.obfuscate.MappingKeys;
 import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
 import com.magiii.televipnext.core.utils.Utils;
 import com.magiii.televipnext.xposed.ReflectHelper;
+
+import java.lang.reflect.Method;
 
 public class TelePremium {
 
@@ -101,23 +104,31 @@ public class TelePremium {
         ensureUserConfigHookInstalled();
         StoryPostingPremiumGuard.init();
         LocalPremiumServerGuard.init();
+        UnlockAccountLimit.init();
         if (forkPremiumHookInstalled) return;
         try {
-            if (ClientManager.is(ClientManager.Client.iMe) || ClientManager.is(ClientManager.Client.iMeWeb)) {
-                Class<?> forkPremiumPrefCls = ReflectHelper.findClassIfExists(
-                        "com.iMe.storage.data.locale.prefs.impl.ForkPremiumPreference", Utils.classLoader);
-                if (forkPremiumPrefCls != null
-                        && ReflectHelper.findMethodExactIfExists(forkPremiumPrefCls, "isPremium") != null) {
-                    forkPremiumHookInstalled = true;
-                    HMethod.hookMethod(forkPremiumPrefCls, "isPremium", new BaseMethodHook() {
-                        @Override
-                        protected void beforeMethod(MethodHookParam param) {
-                            if (isLocalPremiumEnabled()) {
-                                param.setResult(true);
-                            }
+            boolean isIMeClient = ClientManager.is(ClientManager.Client.iMe)
+                    || ClientManager.is(ClientManager.Client.iMeWeb);
+            Class<?> forkPremiumPrefCls = UnlockAccountLimit.resolveMappedClass(
+                    MappingKeys.OWNER_IME_FORK_PREMIUM_PREFERENCE,
+                    isIMeClient ? "com.iMe.storage.data.locale.prefs.impl.ForkPremiumPreference" : null);
+            if (forkPremiumPrefCls == null) return;
+
+            Method isPremMethod = UnlockAccountLimit.resolveBooleanMethod(
+                    forkPremiumPrefCls,
+                    MappingKeys.OWNER_IME_FORK_PREMIUM_PREFERENCE,
+                    MappingKeys.METHOD_IS_PREMIUM,
+                    Boolean.FALSE);
+            if (isPremMethod != null) {
+                forkPremiumHookInstalled = true;
+                HMethod.hookMethod(isPremMethod, new BaseMethodHook() {
+                    @Override
+                    protected void beforeMethod(MethodHookParam param) {
+                        if (isLocalPremiumEnabled()) {
+                            param.setResult(true);
                         }
-                    });
-                }
+                    }
+                });
             }
         } catch (Throwable t) {
             forkPremiumHookInstalled = false;

@@ -1888,6 +1888,8 @@
   "TranslatorYandexDesc": "Ücretsiz · Hızlı · RU / İngiltere / BDT için güçlü",
   "UnlimitedPinnedChats": "Sınırsız Sabitlenen Sohbet",
   "UnlimitedPinnedChatsDesc": "Ana listede yerel olarak 5'ten fazla sohbeti yeniden başlatmada kaybolmadan ve diğer cihazları etkilemeden sabitleyin",
+  "UnlockAccountLimit": "Hesap sınırını kaldır",
+  "UnlockAccountLimitDesc": "Her istemcinin yerleşik kapasitesine kadar paket kilitlerini aşar (örn. Telegram'da 4, exteraGram/AyuGram'da 16, iMe'de 30, Nagram'da 128); uygulamanın sabit sınırları aşılamaz",
   "UpdateAllowUnknownSources": "Lütfen TeleVip Next'ten güncelleme yüklemeye izin verin",
   "UpdateCheckFailed": "Güncellemeler denetlenemedi",
   "UpdateChecking": "Denetleniyor...",

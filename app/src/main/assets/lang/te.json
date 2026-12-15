@@ -1888,6 +1888,8 @@
   "TranslatorYandexDesc": "RU / UK / CIS కోసం ఉచితం · వేగవంతమైనది",
   "UnlimitedPinnedChats": "అపరిమిత పిన్ చేసిన చాట్‌లు",
   "UnlimitedPinnedChatsDesc": "రీస్టార్ట్‌లో కోల్పోకుండా మరియు ఇతర పరికరాలపై ప్రభావం చూపకుండా ప్రధాన జాబితాలో 5 కంటే ఎక్కువ చాట్‌లను స్థానికంగా పిన్ చేయండి",
+  "UnlockAccountLimit": "ఖాతా పరిమితిని అన్‌లాక్ చేయండి",
+  "UnlockAccountLimitDesc": "ప్రతి క్లయింట్ అంతర్నిర్మిత సామర్థ్యం వరకు టయర్ లాక్‌లను దాటవేయండి (ఉదా. Telegram లో 4, exteraGram/AyuGram లో 16, iMe లో 30, Nagram లో 128); యాప్ స్థిర పరిమితులను మించలేరు",
   "UpdateAllowUnknownSources": "దయచేసి TeleVip Next నుండి అప్‌డేట్‌లను ఇన్‌స్టాల్ చేయడానికి అనుమతించండి",
   "UpdateCheckFailed": "అప్‌డేట్‌లను చెక్ చేయడం విఫలమైంది",
   "UpdateChecking": "చెక్ చేస్తోంది...",

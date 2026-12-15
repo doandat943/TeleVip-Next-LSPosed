@@ -18,7 +18,6 @@ final class LoginCredentials {
 
     private static final int OFFICIAL_ANDROID_API_ID = 4;
     private static final String OFFICIAL_ANDROID_API_HASH = "014b35b6184100b085b0d0572f9b5103";
-    private static final int MAX_ACCOUNT_SLOTS = 16;
 
     static final class Credentials {
         final int apiId;
@@ -51,17 +50,19 @@ final class LoginCredentials {
 
     static ArrayList<Long> collectActiveUserIds() {
         ArrayList<Long> ids = new ArrayList<>();
-        for (int account = 0; account < MAX_ACCOUNT_SLOTS; account++) {
+        int maxAccounts = UserConfig.getMaxAccountCount();
+        for (int account = 0; account < maxAccounts; account++) {
             try {
                 UserConfig uc = UserConfig.getInstance(account);
-                if (uc.get_UserConfig() != null) {
+                if (uc != null && uc.get_UserConfig() != null) {
                     long uid = uc.getClientUserId();
                     if (uid > 0 && !ids.contains(uid)) {
                         ids.add(uid);
                     }
                 }
-            } catch (Throwable ignored) {
+            } catch (IndexOutOfBoundsException e) {
                 break;
+            } catch (Throwable ignored) {
             }
         }
         return ids;
