@@ -325,7 +325,7 @@ public final class QrLoginSheet {
             }
             cancelScheduledRunnables();
             loadingBar.setVisibility(View.VISIBLE);
-            setStatus(String.format(Locale.getDefault(), Translator.get(Keys.LoginQrStatusMigrating), dcId), false);
+            setStatus(Translator.get(Keys.LoginQrStatusMigrating, dcId), false);
             importLoginTokenFromDc(dcId, migrateToken, reqGen);
             return;
         }
@@ -371,7 +371,7 @@ public final class QrLoginSheet {
         }
         int floodSec = parseFloodWaitSeconds(safeText);
         if (floodSec > 0) {
-            showError(String.format(Locale.getDefault(), Translator.get(Keys.LoginQrStatusFloodWait), floodSec));
+            showError(Translator.get(Keys.LoginQrStatusFloodWait, floodSec));
             return;
         }
         showError(safeText.isEmpty() ? Translator.get(Keys.LoginQrErrorGeneric) : safeText);
@@ -384,7 +384,7 @@ public final class QrLoginSheet {
 
         Object getPwdReq = ClassLoad.newTlInstance(ClassNames.TL_ACCOUNT_GET_PASSWORD);
         if (getPwdReq == null) {
-            showError("SESSION_PASSWORD_NEEDED");
+            showError(Translator.get(Keys.LoginQrPasswordNeeded));
             return;
         }
         final int reqGen = generation;
@@ -403,7 +403,7 @@ public final class QrLoginSheet {
     private void openTwoFactorStep(Object passwordObj) {
         String hex = serializeTlToHex(passwordObj);
         if (hex == null || hex.isEmpty()) {
-            showError("2FA serialization error");
+            showError(Translator.get(Keys.LoginQr2faError));
             return;
         }
         Bundle params = new Bundle();
@@ -481,9 +481,7 @@ public final class QrLoginSheet {
                     left = refreshDelaySec;
                 }
                 if (!exportInFlight) {
-                    setStatus(String.format(
-                            Locale.getDefault(),
-                            Translator.get(Keys.LoginQrStatusExpires),
+                    setStatus(Translator.get(Keys.LoginQrStatusExpires,
                             left), false);
                 }
                 if (left > 0) {

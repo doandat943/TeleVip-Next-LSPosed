@@ -227,7 +227,7 @@ final class AiAssistantTurnCard {
             pill.setTextColor(host.errorColor);
         }
         if (step.status == AiToolStepEvent.Status.RUNNING) {
-            statusTv.setText(String.format(Locale.US, Translator.get(Keys.AiToolRunning), step.toolName));
+            statusTv.setText(Translator.get(Keys.AiToolRunning, step.toolName));
         }
         if (!TextUtils.isEmpty(step.outputText)) {
             final String outTitle = step.toolName;
@@ -239,7 +239,7 @@ final class AiAssistantTurnCard {
     void updateLiveElapsed(double sec) {
         if (finished) return;
         if (!currentThinking.isEmpty() && TextUtils.isEmpty(currentText)) {
-            statusTv.setText(String.format(Locale.US, Translator.get(Keys.AiThinkingElapsed), sec));
+            statusTv.setText(Translator.get(Keys.AiThinkingElapsed, sec));
             updateThinkingToggleLabel();
         } else {
             String base = TextUtils.isEmpty(currentText)
@@ -309,8 +309,8 @@ final class AiAssistantTurnCard {
             double sec = resp.latencyMs / 1000.0;
             int totalTok = resp.promptTokens + resp.completionTokens;
             String meta = totalTok > 0
-                    ? String.format(Locale.US, Translator.get(Keys.AiMetaTokens), resp.model, sec, totalTok)
-                    : String.format(Locale.US, Translator.get(Keys.AiMetaLatency), resp.model, sec);
+                    ? Translator.get(Keys.AiMetaTokens, resp.model, sec, totalTok)
+                    : Translator.get(Keys.AiMetaLatency, resp.model, sec);
             if (resp.usedFallback) {
                 meta = meta + " \u00B7 " + Translator.get(Keys.AiFallbackTag);
             }
@@ -371,7 +371,7 @@ final class AiAssistantTurnCard {
                 ? error.getMessage() : "Unknown error";
         statusTv.setVisibility(View.VISIBLE);
         statusTv.setTextColor(host.errorColor);
-        statusTv.setText(String.format(Locale.US, Translator.get(Keys.AiErrorPrefix), errorMsg));
+        statusTv.setText(Translator.get(Keys.AiErrorPrefix, errorMsg));
         if (!currentText.isEmpty()) {
             renderFormattedBody(currentText);
         }
@@ -426,7 +426,7 @@ final class AiAssistantTurnCard {
         hdr.setPadding(host.dp(12), host.dp(4), host.dp(8), host.dp(4));
 
         TextView langTv = new TextView(host.activity);
-        langTv.setText(!TextUtils.isEmpty(language) ? language : "code");
+        langTv.setText(!TextUtils.isEmpty(language) ? language : Translator.get(Keys.AiCodeBlockLabel));
         langTv.setTextColor(host.p.textMuted);
         langTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
         langTv.setTypeface(host.mediumTf);
@@ -480,12 +480,12 @@ final class AiAssistantTurnCard {
             long endRef = thinkingEndMs > 0L ? thinkingEndMs : System.currentTimeMillis();
             double sec = Math.max(0.1, (endRef - thinkingStartMs) / 1000.0);
             String base = (thinkingEndMs == 0L && !finished)
-                    ? String.format(Locale.US, Translator.get(Keys.AiThinkingElapsed), sec)
-                    : String.format(Locale.US, Translator.get(Keys.AiThoughtForSec), sec);
+                    ? Translator.get(Keys.AiThinkingElapsed, sec)
+                    : Translator.get(Keys.AiThoughtForSec, sec);
             thinkingToggleTv.setText(base + arrow);
         } else {
             thinkingToggleTv.setText(
-                    String.format(Locale.US, Translator.get(Keys.AiThoughtProcess), currentThinking.length()) + arrow);
+                    Translator.get(Keys.AiThoughtProcess, currentThinking.length()) + arrow);
         }
     }
 

@@ -161,7 +161,8 @@ public final class MessageMenuSheet {
                             p.tokens.dangerRed, true,
                             () -> new UiDialog.Builder(activity)
                                     .setTitle(Translator.get(Keys.BookmarksClearAll))
-                                    .setMessage(Translator.get(Keys.BookmarksTitle) + " (" + count + ")")
+                                    .setMessage(Translator.get(Keys.CommonCountBadge,
+                                            Translator.get(Keys.BookmarksTitle), count))
                                     .setPositiveButton(Translator.get(Keys.ClearAction), () -> {
                                         MessageBookmarksStore.clearAll();
                                         renderSaved[0].run();

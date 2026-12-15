@@ -223,8 +223,7 @@ public final class ChatHistoryExporter {
                 String savedTarget = writeZipToDownloads(
                         appCtx, fileName, effectiveTitle, dialogId, messages, cfg.format);
                 if (savedTarget != null) {
-                    String msg = String.format(Locale.getDefault(),
-                            Translator.get(Keys.ExportChatHistorySuccess), messages.size(), savedTarget);
+                    String msg = Translator.get(Keys.ExportChatHistorySuccess, messages.size(), savedTarget);
                     showExportToast(activityRef, appCtx, msg, Toast.LENGTH_LONG);
                 } else {
                     showExportToast(activityRef, appCtx, Translator.get(Keys.ExportChatHistoryFailed), Toast.LENGTH_SHORT);

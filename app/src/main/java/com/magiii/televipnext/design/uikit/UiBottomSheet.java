@@ -299,7 +299,7 @@ public final class UiBottomSheet {
 
         this.leftActionSlot = new FrameLayout(activity);
         this.backBtn = UiDesign.createBackCircleButton(activity, p, this::popPage);
-        this.backBtn.setContentDescription("Back");
+        this.backBtn.setContentDescription(Translator.get(Keys.CommonBack));
         this.backBtn.setVisibility(View.INVISIBLE);
         this.backBtn.setAlpha(0f);
         this.backBtn.setEnabled(false);

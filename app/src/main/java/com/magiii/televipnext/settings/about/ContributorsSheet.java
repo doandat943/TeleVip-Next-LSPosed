@@ -122,7 +122,7 @@ public final class ContributorsSheet {
             filterRow.setGravity((rtl ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL);
 
             String[] labels = new String[]{
-                    Translator.get(Keys.DeletedFilterAll) + " (" + totalCount + ")",
+                    Translator.get(Keys.CommonCountBadge, Translator.get(Keys.DeletedFilterAll), totalCount),
                     Translator.get(Keys.CreditsContributors),
                     Translator.get(Keys.CreditsSpecialThanks)
             };

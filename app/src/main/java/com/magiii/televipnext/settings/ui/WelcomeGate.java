@@ -144,7 +144,7 @@ public final class WelcomeGate {
         ImageView exitBtn = UiDesign.createBackCircleButton(context, p, () -> {
             if (callbacks != null) callbacks.onCloseRequested();
         });
-        exitBtn.setContentDescription("Back");
+        exitBtn.setContentDescription(Translator.get(Keys.CommonBack));
         if (rtl) {
             exitBtn.setScaleX(-1f);
         }

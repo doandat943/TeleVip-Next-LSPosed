@@ -488,9 +488,7 @@ public final class ComposeTranslateHooks {
                                     LAST_TRANSLATED_DRAFT.put(dKey, storedDraft);
                                     LAST_DRAFT_UNDO.put(dKey, new DraftUndoEntry(text, storedDraft, targetLang));
                                     refreshComposerBadgeForDialog(account, peer);
-                                    showShortToast(String.format(
-                                            Locale.getDefault(),
-                                            Translator.get(Keys.TranslatorBeforeSendToast),
+                                    showShortToast(Translator.get(Keys.TranslatorBeforeSendToast,
                                             targetLang.toUpperCase(Locale.US)));
                                 } else {
                                     // Composer unavailable -> dispatch translated directly
@@ -583,7 +581,8 @@ public final class ComposeTranslateHooks {
 
             final TextView[] draftRowRef = new TextView[1];
             draftRowRef[0] = UiSheetComponents.addActionRow(activity, p, mediumTf, rtl, draftCard,
-                    Translator.get(draftActionKey) + " (" + langRef[0].toUpperCase(Locale.US) + ")",
+                    Translator.get(Keys.CommonLabelParen,
+                            Translator.get(draftActionKey), langRef[0].toUpperCase(Locale.US)),
                     p.accentBlue, true, () -> {
                         EditText et = findComposerEditTextForFragment(chatFrag);
                         if (et == null) et = findComposerEditText(account, dialogId);
@@ -671,8 +670,8 @@ public final class ComposeTranslateHooks {
                         langRef[0] = code;
                         setChatConfig(account, dialogId, autoRef[0], langRef[0]);
                         if (draftRowRef[0] != null) {
-                            draftRowRef[0].setText(Translator.get(draftActionKey)
-                                    + " (" + langRef[0].toUpperCase(Locale.US) + ")");
+                            draftRowRef[0].setText(Translator.get(Keys.CommonLabelParen,
+                                    Translator.get(draftActionKey), langRef[0].toUpperCase(Locale.US)));
                         }
                         refreshComposerBadgeForDialog(account, dialogId);
                         rebuildLangs[0].run();
@@ -1149,9 +1148,7 @@ public final class ComposeTranslateHooks {
                         String toastKey = partial
                                 ? Keys.TranslatorBeforeSendSelectionToast
                                 : Keys.TranslatorBeforeSendToast;
-                        showShortToast(String.format(
-                                Locale.getDefault(),
-                                Translator.get(toastKey),
+                        showShortToast(Translator.get(toastKey,
                                 targetLang.toUpperCase(Locale.US)));
                     });
                 }

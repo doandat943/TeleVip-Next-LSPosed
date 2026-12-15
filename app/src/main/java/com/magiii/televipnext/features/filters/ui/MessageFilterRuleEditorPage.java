@@ -264,12 +264,10 @@ final class MessageFilterRuleEditorPage {
             if (blkCnt > 0 || whtCnt > 0) {
                 SpannableStringBuilder sb = new SpannableStringBuilder();
                 if (blkCnt > 0) {
-                    MessageFilterSheetWidgets.appendColoredSegment(sb, String.format(Locale.getDefault(),
-                            Translator.get(Keys.FilterRuleBlockCount), blkCnt), errorColor, p.textMuted);
+                    MessageFilterSheetWidgets.appendColoredSegment(sb, Translator.get(Keys.FilterRuleBlockCount, blkCnt), errorColor, p.textMuted);
                 }
                 if (whtCnt > 0) {
-                    MessageFilterSheetWidgets.appendColoredSegment(sb, String.format(Locale.getDefault(),
-                            Translator.get(Keys.FilterRuleWhitelistCount), whtCnt), successColor, p.textMuted);
+                    MessageFilterSheetWidgets.appendColoredSegment(sb, Translator.get(Keys.FilterRuleWhitelistCount, whtCnt), successColor, p.textMuted);
                 }
                 kwCountTv.setText(sb);
                 kwCountTv.setVisibility(View.VISIBLE);
@@ -634,8 +632,7 @@ final class MessageFilterRuleEditorPage {
             if (selectedTypeCount == 0) {
                 typeStatusTv.setVisibility(View.GONE);
             } else {
-                String selText = String.format(Locale.getDefault(),
-                        Translator.get(Keys.FilterTypesSelected), selectedTypeCount);
+                String selText = Translator.get(Keys.FilterTypesSelected, selectedTypeCount);
                 typeStatusTv.setText(selText + "  \u00D7");
                 int statusFg = ContrastGuard.ensureContrast(
                         p.tokens.accentText,

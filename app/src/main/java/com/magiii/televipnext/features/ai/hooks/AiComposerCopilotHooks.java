@@ -94,8 +94,8 @@ public final class AiComposerCopilotHooks {
                 }
             } catch (Throwable t) {
                 Logger.e(t);
-                showShortToast(String.format(Locale.US, Translator.get(Keys.AiErrorPrefix),
-                        t.getMessage() != null ? t.getMessage() : "Error"));
+                showShortToast(Translator.get(Keys.AiErrorPrefix,
+                        t.getMessage() != null ? t.getMessage() : Translator.get(Keys.AiGenericError)));
             } finally {
                 // ONLY delete the temporary voice cache file after successful transcription!
                 // On error or empty transcript, keep the audio intact so the user never loses a recording.

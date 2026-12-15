@@ -368,7 +368,7 @@ public final class PlaybackHooks {
         Typeface mediumTf = AndroidHelpers.mediumTypeface();
         String baseSub = artist.isEmpty() ? title : (artist + " — " + title);
         if (msgDateSec > 0L) {
-            String dateStr = new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.getDefault())
+            String dateStr = new java.text.SimpleDateFormat("yyyy-MM-dd", Translator.getCurrentLocale())
                     .format(new java.util.Date(msgDateSec * 1000L));
             baseSub = baseSub + " · " + dateStr;
         }
@@ -434,7 +434,9 @@ public final class PlaybackHooks {
                     ClipboardManager cm = (ClipboardManager) activity.getSystemService(Context.CLIPBOARD_SERVICE);
                     if (cm != null) {
                         cm.setPrimaryClip(ClipData.newPlainText("lyrics", text));
-                        Toast.makeText(activity, Translator.get(Keys.Copied, "Lyrics"), Toast.LENGTH_SHORT).show();
+                        Toast.makeText(activity,
+                                Translator.get(Keys.Copied, Translator.get(Keys.PlaybackLyricsLabel)),
+                                Toast.LENGTH_SHORT).show();
                     }
                 });
             });

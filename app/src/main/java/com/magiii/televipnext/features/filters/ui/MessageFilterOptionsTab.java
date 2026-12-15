@@ -243,7 +243,7 @@ final class MessageFilterOptionsTab {
             }
             notifyChanged.run();
             String msg = res.totalAdded() > 0
-                    ? String.format(Locale.getDefault(), Translator.get(Keys.FilterImportResult), res.totalAdded())
+                    ? Translator.get(Keys.FilterImportResult, res.totalAdded())
                     : Translator.get(Keys.FilterImportNone);
             sheet.showToast(msg);
         });
@@ -315,8 +315,7 @@ final class MessageFilterOptionsTab {
                                 MessageFilterHooks.init();
                             }
                             notifyChanged.run();
-                            String msg = String.format(Locale.getDefault(),
-                                    Translator.get(Keys.FilterImportResult), finalRes.totalAdded());
+                            String msg = Translator.get(Keys.FilterImportResult, finalRes.totalAdded());
                             sheet.showToast(msg);
                         } else {
                             sheet.showToast(Translator.get(Keys.FilterImportNone));
@@ -344,8 +343,7 @@ final class MessageFilterOptionsTab {
                             }
                             notifyChanged.run();
                             String msg = res.totalAdded() > 0
-                                    ? String.format(Locale.getDefault(),
-                                    Translator.get(Keys.FilterImportResult), res.totalAdded())
+                                    ? Translator.get(Keys.FilterImportResult, res.totalAdded())
                                     : Translator.get(Keys.FilterImportNone);
                             sheet.showToast(msg);
                         }, err -> {

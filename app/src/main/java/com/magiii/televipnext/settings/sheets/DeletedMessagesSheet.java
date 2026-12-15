@@ -259,7 +259,7 @@ public final class DeletedMessagesSheet {
             styleBody.addView(colorRow, UiSheetComponents.topMarginLp(activity, 8));
 
             final long sampleDeletedAt = System.currentTimeMillis();
-            final String sampleTimeHhmm = new SimpleDateFormat("HH:mm", Locale.getDefault())
+            final String sampleTimeHhmm = new SimpleDateFormat("HH:mm", Translator.getCurrentLocale())
                     .format(new Date(sampleDeletedAt));
             final String deletedWord = Translator.get(Keys.Deleted);
 

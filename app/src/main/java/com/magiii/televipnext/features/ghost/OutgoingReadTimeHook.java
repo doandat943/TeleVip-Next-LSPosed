@@ -249,7 +249,7 @@ public final class OutgoingReadTimeHook {
             if (rec == null || rec.readAtSec <= 0L) return null;
             String compact = OutgoingReadTimeStore.formatCompactReadTime(
                     rec.readAtSec, System.currentTimeMillis());
-            return String.format(Locale.getDefault(), Translator.get(Keys.OutgoingReadAt), compact);
+            return Translator.get(Keys.OutgoingReadAt, compact);
         } catch (Throwable ignored) {
             return null;
         }

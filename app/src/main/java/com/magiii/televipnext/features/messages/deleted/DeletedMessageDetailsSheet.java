@@ -194,7 +194,7 @@ public final class DeletedMessageDetailsSheet {
                     "#" + entry.msgId, 0, hasRow);
             hasRow = true;
 
-            SimpleDateFormat fullFmt = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault());
+            SimpleDateFormat fullFmt = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Translator.getCurrentLocale());
             if (entry.sentAtSec > 0L) {
                 addMetaRow(activity, metaCard, p, mediumTf, rtl, Translator.get(Keys.DeletedSentAt),
                         fullFmt.format(new Date(entry.sentAtSec * 1000L)), 0, hasRow);
@@ -726,8 +726,7 @@ public final class DeletedMessageDetailsSheet {
                             return;
                         } catch (Throwable ignored) {}
                     }
-                    sheet.showToast(String.format(Locale.getDefault(),
-                            Translator.get(Keys.DeletedMediaSavedTo), res.displayTarget));
+                    sheet.showToast(Translator.get(Keys.DeletedMediaSavedTo, res.displayTarget));
                 });
             });
         });

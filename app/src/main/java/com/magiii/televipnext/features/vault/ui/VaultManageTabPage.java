@@ -370,7 +370,7 @@ final class VaultManageTabPage {
             for (final int days : DeletedMessagesConfig.TTL_PRESET_DAYS) {
                 final String lbl = days <= 0
                         ? Translator.get(Keys.DeletedTtlNever)
-                        : String.format(Locale.getDefault(), Translator.get(Keys.DeletedTtlDays), days);
+                        : Translator.get(Keys.DeletedTtlDays, days);
                 TextView chip = VaultSheet.createSelectableChip(activity, p, mediumTf, lbl, curTtl == days);
                 chip.setOnClickListener(v -> {
                     if (curTtl == days) return;
@@ -422,8 +422,7 @@ final class VaultManageTabPage {
                                         MessagesStorage.getInstance(acc), count -> {
                                             if (dismissed.get()) return;
                                             String msg = count > 0
-                                                    ? String.format(Locale.getDefault(),
-                                                    Translator.get(Keys.ClearedDeletedCount), count)
+                                                    ? Translator.get(Keys.ClearedDeletedCount, count)
                                                     : Translator.get(Keys.NoDeletedMessages);
                                             sheet.showToast(msg);
                                             onVaultMutated.run();
@@ -450,8 +449,7 @@ final class VaultManageTabPage {
                                     int removed = db != null ? db.clearEditedForAccount(acc, concealed) : 0;
                                     MainThread.post(() -> {
                                         if (dismissed.get()) return;
-                                        sheet.showToast(String.format(Locale.getDefault(),
-                                                Translator.get(Keys.VaultClearedCount), removed));
+                                        sheet.showToast(Translator.get(Keys.VaultClearedCount, removed));
                                         onVaultMutated.run();
                                     });
                                 });
@@ -477,8 +475,7 @@ final class VaultManageTabPage {
                                     int removed = db != null ? db.clearSecretMediaForAccount(acc, concealed) : 0;
                                     MainThread.post(() -> {
                                         if (dismissed.get()) return;
-                                        sheet.showToast(String.format(Locale.getDefault(),
-                                                Translator.get(Keys.VaultClearedCount), removed));
+                                        sheet.showToast(Translator.get(Keys.VaultClearedCount, removed));
                                         onVaultMutated.run();
                                     });
                                 });
@@ -510,8 +507,7 @@ final class VaultManageTabPage {
                                                     int totalRemoved = delRemoved + editRemoved + secRemoved;
                                                     MainThread.post(() -> {
                                                         if (dismissed.get()) return;
-                                                        sheet.showToast(String.format(Locale.getDefault(),
-                                                                Translator.get(Keys.VaultClearedCount), totalRemoved));
+                                                        sheet.showToast(Translator.get(Keys.VaultClearedCount, totalRemoved));
                                                         onVaultMutated.run();
                                                     });
                                                 }));
@@ -537,7 +533,7 @@ final class VaultManageTabPage {
                     delStatVal.setText(String.valueOf(st.deletedCount));
                     String editSummary = st.editedVersionCount > 0
                             ? (st.editedMessageCount + " ("
-                            + String.format(Locale.getDefault(), Translator.get(Keys.VaultEditCountBadge), st.editedVersionCount)
+                            + Translator.get(Keys.VaultEditCountBadge, st.editedVersionCount)
                             + ")")
                             : String.valueOf(st.editedMessageCount);
                     editStatVal.setText(editSummary);
@@ -755,8 +751,7 @@ final class VaultManageTabPage {
                     if (dismissed.get()) return;
                     if (outcome != null && outcome.savedTarget != null) {
                         StringBuilder sb = new StringBuilder();
-                        sb.append(String.format(Locale.getDefault(),
-                                Translator.get(Keys.VaultExportSuccess),
+                        sb.append(Translator.get(Keys.VaultExportSuccess,
                                 outcome.result.deletedCount,
                                 outcome.result.editedCount,
                                 outcome.savedTarget));
@@ -765,8 +760,7 @@ final class VaultManageTabPage {
                                     .append(' ').append(Translator.get(Keys.VaultTabSecret));
                         }
                         if (outcome.result.accountStateCount > 0) {
-                            sb.append(" \u00B7 ").append(String.format(Locale.getDefault(),
-                                    Translator.get(Keys.VaultAccountStateCount),
+                            sb.append(" \u00B7 ").append(Translator.get(Keys.VaultAccountStateCount,
                                     outcome.result.accountStateCount));
                         }
                         sheet.showToast(sb.toString());
@@ -963,8 +957,7 @@ final class VaultManageTabPage {
                 final AtomicBoolean confirmed = new AtomicBoolean(false);
                 android.app.Dialog dlg = new UiDialog.Builder(activity)
                         .setTitle(Translator.get(Keys.VaultAccountMismatchTitle))
-                        .setMessage(String.format(Locale.getDefault(),
-                                Translator.get(Keys.VaultAccountMismatchMsg),
+                        .setMessage(Translator.get(Keys.VaultAccountMismatchMsg,
                                 backupOwnerStr, currentOwnerStr))
                         .setPositiveButton(Translator.get(Keys.VaultImportAnyway), () -> {
                             confirmed.set(true);
@@ -1044,16 +1037,14 @@ final class VaultManageTabPage {
                     VaultAccountStateBridge.applyForAccount(account, bundle.accountState);
 
             StringBuilder msgSb = new StringBuilder();
-            msgSb.append(String.format(Locale.getDefault(),
-                    Translator.get(Keys.VaultImportSuccess),
+            msgSb.append(Translator.get(Keys.VaultImportSuccess,
                     delSaved, editSaved, bundle.mediaRestoredCount));
             if (secretSaved > 0) {
                 msgSb.append(" \u00B7 ").append(secretSaved)
                         .append(' ').append(Translator.get(Keys.VaultTabSecret));
             }
             if (accOutcome.itemsApplied > 0) {
-                msgSb.append(" \u00B7 ").append(String.format(Locale.getDefault(),
-                        Translator.get(Keys.VaultAccountStateCount), accOutcome.itemsApplied));
+                msgSb.append(" \u00B7 ").append(Translator.get(Keys.VaultAccountStateCount, accOutcome.itemsApplied));
             }
 
             final String finalMsg = msgSb.toString();

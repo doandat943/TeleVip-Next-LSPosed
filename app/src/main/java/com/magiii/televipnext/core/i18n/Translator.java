@@ -213,6 +213,34 @@ public class Translator {
         return isRtlLang(getCurrentLangCode());
     }
 
+    public enum PluralCategory {
+        ZERO, ONE, TWO, FEW, MANY, OTHER
+    }
+
+    public static Locale getCurrentLocale() {
+        String selected = getSelectedLanguage();
+        if (!LANG_AUTO.equals(selected)) {
+            return localeForCode(selected);
+        }
+        try {
+            Locale locale = localeController != null ? localeController.getCurrentLocale() : null;
+            if (locale != null) {
+                return locale;
+            }
+        } catch (Throwable ignored) {}
+        return Locale.getDefault();
+    }
+
+    static Locale localeForCode(String code) {
+        if (code == null || code.isEmpty() || LANG_AUTO.equals(code)) {
+            return Locale.getDefault();
+        }
+        if ("zh".equals(code)) {
+            return Locale.SIMPLIFIED_CHINESE;
+        }
+        return Locale.forLanguageTag(code);
+    }
+
     public static String getCurrentLangCode() {
         String selected = getSelectedLanguage();
         if (!LANG_AUTO.equals(selected)) {
@@ -260,13 +288,146 @@ public class Translator {
     public static String get(String key, Object... args) {
         String text = getOrDefault(key, key);
         if (args != null && args.length > 0 && text != null) {
-            try {
-                return String.format(Locale.getDefault(), text, args);
-            } catch (IllegalFormatException e) {
-                Logger.e(e);
-            }
+            return formatWithLocale(getCurrentLangCode(), getCurrentLocale(), text, args);
         }
         return text;
+    }
+
+    static String formatWithLocale(String activeLang, Locale fmtLocale, String text, Object... args) {
+        if (text == null || args == null || args.length == 0) {
+            return text;
+        }
+        Locale safeLocale = fmtLocale != null ? fmtLocale : Locale.getDefault();
+        Object[] safeArgs = isRtlLang(activeLang) ? isolateRtlArgs(args) : args;
+        try {
+            return String.format(safeLocale, text, safeArgs);
+        } catch (IllegalFormatException e) {
+            Logger.e(e);
+            return text;
+        }
+    }
+
+    public static PluralCategory resolvePluralCategory(String langCode, int count) {
+        String lang = normalizeLangCode(langCode);
+        int n = Math.abs(count);
+        int mod10 = n % 10;
+        int mod100 = n % 100;
+
+        if ("ar".equals(lang)) {
+            if (n == 0) return PluralCategory.ZERO;
+            if (n == 1) return PluralCategory.ONE;
+            if (n == 2) return PluralCategory.TWO;
+            if (mod100 >= 3 && mod100 <= 10) return PluralCategory.FEW;
+            if (mod100 >= 11 && mod100 <= 99) return PluralCategory.MANY;
+            return PluralCategory.OTHER;
+        }
+        if ("ru".equals(lang) || "uk".equals(lang) || "sr".equals(lang)) {
+            if (mod10 == 1 && mod100 != 11) return PluralCategory.ONE;
+            if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return PluralCategory.FEW;
+            if (mod10 == 0 || (mod10 >= 5 && mod10 <= 9) || (mod100 >= 11 && mod100 <= 14)) return PluralCategory.MANY;
+            return PluralCategory.OTHER;
+        }
+        if ("pl".equals(lang)) {
+            if (n == 1) return PluralCategory.ONE;
+            if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return PluralCategory.FEW;
+            if (mod10 <= 1 || mod10 >= 5 || (mod100 >= 12 && mod100 <= 14)) return PluralCategory.MANY;
+            return PluralCategory.OTHER;
+        }
+        if ("cs".equals(lang) || "sk".equals(lang)) {
+            if (n == 1) return PluralCategory.ONE;
+            if (n >= 2 && n <= 4) return PluralCategory.FEW;
+            return PluralCategory.OTHER;
+        }
+        if ("ro".equals(lang)) {
+            if (n == 1) return PluralCategory.ONE;
+            if (n == 0 || (mod100 >= 1 && mod100 <= 19)) return PluralCategory.FEW;
+            return PluralCategory.OTHER;
+        }
+        if ("he".equals(lang)) {
+            if (n == 1) return PluralCategory.ONE;
+            if (n == 2) return PluralCategory.TWO;
+            if (n > 10 && n % 10 == 0) return PluralCategory.MANY;
+            return PluralCategory.OTHER;
+        }
+        if ("vi".equals(lang) || "zh".equals(lang) || "ja".equals(lang) || "ko".equals(lang)
+                || "th".equals(lang) || "id".equals(lang) || "ms".equals(lang)
+                || "fil".equals(lang) || "my".equals(lang)) {
+            return PluralCategory.OTHER;
+        }
+        return n == 1 ? PluralCategory.ONE : PluralCategory.MANY;
+    }
+
+    public static String getPlural(String baseKey, int count, Object... args) {
+        if (baseKey == null) return "";
+        String activeLang = getCurrentLangCode();
+        PluralCategory cat = resolvePluralCategory(activeLang, count);
+        String[] suffixes;
+        switch (cat) {
+            case ZERO:
+                suffixes = new String[]{"Zero", "Many", "Other", "One"};
+                break;
+            case ONE:
+                suffixes = new String[]{"One", "Other", "Many"};
+                break;
+            case TWO:
+                suffixes = new String[]{"Two", "Few", "Many", "Other", "One"};
+                break;
+            case FEW:
+                suffixes = new String[]{"Few", "Many", "Other", "One"};
+                break;
+            case MANY:
+                suffixes = new String[]{"Many", "Other", "One"};
+                break;
+            default:
+                suffixes = new String[]{"Other", "Many", "One"};
+                break;
+        }
+
+        String resolvedKey = null;
+        JSONObject langJson = getOrLoadLanguage(activeLang);
+        JSONObject enJson = "en".equals(activeLang) ? langJson : getOrLoadLanguage("en");
+        for (String suf : suffixes) {
+            String candidate = baseKey + suf;
+            if ((langJson != null && langJson.has(candidate)) || (enJson != null && enJson.has(candidate))) {
+                resolvedKey = candidate;
+                break;
+            }
+        }
+        if (resolvedKey == null) {
+            resolvedKey = baseKey + "Many";
+        }
+        return get(resolvedKey, args);
+    }
+
+    private static Object[] isolateRtlArgs(Object[] args) {
+        Object[] out = new Object[args.length];
+        for (int i = 0; i < args.length; i++) {
+            Object a = args[i];
+            if (a instanceof CharSequence) {
+                String s = a.toString();
+                if (!s.isEmpty()
+                        && s.indexOf('\n') < 0
+                        && s.indexOf('\u2068') < 0
+                        && s.indexOf('\u200F') < 0
+                        && containsAsciiOrPathChar(s)) {
+                    out[i] = "\u2068" + s + "\u2069";
+                    continue;
+                }
+            }
+            out[i] = a;
+        }
+        return out;
+    }
+
+    private static boolean containsAsciiOrPathChar(String s) {
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')
+                    || c == '@' || c == '/' || c == ':') {
+                return true;
+            }
+        }
+        return false;
     }
 
 }

@@ -213,7 +213,7 @@ public final class HiddenChatsAuth {
                 entered.setLength(0);
                 refreshDots.run();
                 statusTv.setTextColor(Color.rgb(229, 72, 77));
-                statusTv.setText(String.format(Locale.getDefault(), Translator.get(Keys.HiddenChatsLockedOut), secs));
+                statusTv.setText(Translator.get(Keys.HiddenChatsLockedOut, secs));
             } else {
                 entered.setLength(0);
                 refreshDots.run();
@@ -221,7 +221,7 @@ public final class HiddenChatsAuth {
                 long rem = HiddenChatsConfig.getRemainingLockoutMs(st, now);
                 if (rem > 0L) {
                     long secs = Math.max(1L, (rem + 999L) / 1000L);
-                    statusTv.setText(String.format(Locale.getDefault(), Translator.get(Keys.HiddenChatsLockedOut), secs));
+                    statusTv.setText(Translator.get(Keys.HiddenChatsLockedOut, secs));
                 } else {
                     statusTv.setText(Translator.get(Keys.HiddenChatsWrongPin));
                 }

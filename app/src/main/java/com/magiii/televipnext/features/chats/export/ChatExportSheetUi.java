@@ -292,7 +292,7 @@ final class ChatExportSheetUi {
         if (maxPerChat <= 0) {
             return Translator.get(Keys.ExportChatHistoryLimitAll);
         }
-        String formatted = NumberFormat.getIntegerInstance(Locale.getDefault()).format(maxPerChat);
+        String formatted = NumberFormat.getIntegerInstance(Translator.getCurrentLocale()).format(maxPerChat);
         return Translator.get(Keys.FullExportLimitPerChatShort, formatted);
     }
 

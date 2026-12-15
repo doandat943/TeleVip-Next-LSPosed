@@ -370,7 +370,7 @@ public final class GhostQuickToggle {
             row.setOnClickListener(v -> {
                 if (durMs > 0L) {
                     GhostConfig.pauseMasterFor(durMs);
-                    AndroidHelpers.showToast(null, String.format(Locale.getDefault(), Translator.get(Keys.GhostPausedFor), label));
+                    AndroidHelpers.showToast(null, Translator.get(Keys.GhostPausedFor, label));
                 } else {
                     GhostConfig.setMasterPaused(true);
                     AndroidHelpers.showToast(null, Translator.get(Keys.GhostModePaused));
@@ -545,7 +545,7 @@ public final class GhostQuickToggle {
             if (remaining.decrementAndGet() == 0) {
                 int ok = succeeded.get();
                 if (ok > 0) {
-                    AndroidHelpers.showToast(null, String.format(Locale.getDefault(), Translator.get(Keys.GhostMarkedCount), ok));
+                    AndroidHelpers.showToast(null, Translator.get(Keys.GhostMarkedCount, ok));
                 } else {
                     AndroidHelpers.showToast(null, Translator.get(Keys.GhostMarkAsReadFailed));
                 }
@@ -568,14 +568,14 @@ public final class GhostQuickToggle {
         if (activity == null || activity.isFinishing()) return;
         final int count = dialogIds.size();
         new UiDialog.Builder(activity)
-                .setTitle(Translator.get(Keys.GhostModeSettings) + " (" + count + ")")
+                .setTitle(Translator.get(Keys.CommonCountBadge, Translator.get(Keys.GhostModeSettings), count))
                 .setPositiveButton(Translator.get(Keys.GhostAlwaysHide), () -> {
                     for (Long did : dialogIds) {
                         if (did != null && did != 0L) {
                             GhostConfig.setChatOverride(did, GhostConfig.OVERRIDE_FORCE_GHOST, null);
                         }
                     }
-                    AndroidHelpers.showToast(null, String.format(Locale.getDefault(), Translator.get(Keys.GhostBatchUpdated), count));
+                    AndroidHelpers.showToast(null, Translator.get(Keys.GhostBatchUpdated, count));
                 })
                 .setNeutralButton(Translator.get(Keys.GhostAlwaysVisible), () -> {
                     for (Long did : dialogIds) {
@@ -583,7 +583,7 @@ public final class GhostQuickToggle {
                             GhostConfig.setChatOverride(did, GhostConfig.OVERRIDE_ALWAYS_VISIBLE, null);
                         }
                     }
-                    AndroidHelpers.showToast(null, String.format(Locale.getDefault(), Translator.get(Keys.GhostBatchUpdated), count));
+                    AndroidHelpers.showToast(null, Translator.get(Keys.GhostBatchUpdated, count));
                 })
                 .setNegativeButton(Translator.get(Keys.GhostUseDefault), () -> {
                     for (Long did : dialogIds) {
@@ -591,7 +591,7 @@ public final class GhostQuickToggle {
                             GhostConfig.removeChatOverride(did);
                         }
                     }
-                    AndroidHelpers.showToast(null, String.format(Locale.getDefault(), Translator.get(Keys.GhostBatchUpdated), count));
+                    AndroidHelpers.showToast(null, Translator.get(Keys.GhostBatchUpdated, count));
                 })
                 .show();
     }

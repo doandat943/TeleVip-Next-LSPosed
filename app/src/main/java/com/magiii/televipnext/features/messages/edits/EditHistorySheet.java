@@ -163,11 +163,9 @@ public final class EditHistorySheet {
         int total = chronologicalEntries.size();
         String subStr;
         if (msgId > 0) {
-            String fmtKey = total == 1 ? Keys.MessageVersionSummaryOne : Keys.MessageVersionSummaryMany;
-            subStr = String.format(Translator.get(fmtKey), msgId, total);
+            subStr = Translator.getPlural("MessageVersionSummary", total, msgId, total);
         } else {
-            String fmtKey = total == 1 ? Keys.VersionsCountOne : Keys.VersionsCountMany;
-            subStr = String.format(Translator.get(fmtKey), total);
+            subStr = Translator.getPlural("VersionsCount", total, total);
         }
 
         UiBottomSheet bottomSheet = UiBottomSheet.create(
@@ -481,7 +479,7 @@ public final class EditHistorySheet {
                     all.append("]\n").append(e.text);
                 }
                 AndroidHelpers.copyToClipboard(activity, all.toString());
-                bottomSheet.showToast(String.format(Translator.get(Keys.CopiedAllVersions), total));
+                bottomSheet.showToast(Translator.get(Keys.CopiedAllVersions, total));
             });
             pcHeader.addView(copyAllBtn);
 
@@ -538,7 +536,7 @@ public final class EditHistorySheet {
 
                 View rowCopy = buildCopyPillButton(activity, dc, p.ripple, rtl, copyLabel, copyGlyph(dc.copyText), v -> {
                     AndroidHelpers.copyToClipboard(activity, entry.text);
-                    bottomSheet.showToast(String.format(Translator.get(Keys.CopiedItem), rowLabel));
+                    bottomSheet.showToast(Translator.get(Keys.CopiedItem, rowLabel));
                 });
                 metaRow.addView(rowCopy);
 
@@ -699,8 +697,7 @@ public final class EditHistorySheet {
                                             return;
                                         } catch (Throwable ignored) {}
                                     }
-                                    bottomSheet.showToast(String.format(Locale.getDefault(),
-                                            Translator.get(Keys.DeletedMediaSavedTo), res.displayTarget));
+                                    bottomSheet.showToast(Translator.get(Keys.DeletedMediaSavedTo, res.displayTarget));
                                 });
                             }));
             infoBar.addView(openPill);
@@ -715,7 +712,7 @@ public final class EditHistorySheet {
     private static String formatVersionLabel(VersionEntry entry, int chronologicalIndex) {
         if (entry.isCurrent) return Translator.get(Keys.CurrentVersion);
         if (chronologicalIndex == 0) return Translator.get(Keys.OriginalVersion);
-        return String.format(Translator.get(Keys.EditVersionNum), entry.versionNumber);
+        return Translator.get(Keys.EditVersionNum, entry.versionNumber);
     }
 
     private static View buildCopyPillButton(

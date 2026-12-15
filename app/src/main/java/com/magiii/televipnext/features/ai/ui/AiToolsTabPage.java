@@ -255,7 +255,7 @@ final class AiToolsTabPage {
             if (customCtxChipRef[0] != null) {
                 boolean customSel = !matchesPreset && activeCtx[0] > 0;
                 customCtxChipRef[0].setText(customSel
-                        ? String.format(Locale.US, Translator.get(Keys.AiContextCustomCountValue), activeCtx[0])
+                        ? Translator.get(Keys.AiContextCustomCountValue, activeCtx[0])
                         : Translator.get(Keys.AiContextCustomCount));
                 AiPlatformSheet.styleSelectChip(activity, p, mediumTf, customCtxChipRef[0], customSel);
             }
@@ -329,7 +329,7 @@ final class AiToolsTabPage {
                 ? Translator.get(Keys.AiToolTypeMcp)
                 : Translator.get(Keys.AiToolTypeRest);
         String countBit = !tc.discoveredTools.isEmpty()
-                ? (" \u00B7 " + String.format(Locale.US, Translator.get(Keys.AiToolDiscoveredCount), tc.discoveredTools.size()))
+                ? (" \u00B7 " + Translator.get(Keys.AiToolDiscoveredCount, tc.discoveredTools.size()))
                 : "";
         TextView sub = new TextView(activity);
         sub.setText(typeLabel + (host.isEmpty() ? "" : (" \u00B7 " + host)) + countBit);
@@ -453,7 +453,7 @@ final class AiToolsTabPage {
         if (!draft.discoveredTools.isEmpty()) {
             List<String> names = new ArrayList<>();
             for (AiToolConnector.ToolSpec ts : draft.discoveredTools) names.add(ts.name);
-            discStatusTv.setText("Tools: " + TextUtils.join(", ", names));
+            discStatusTv.setText(Translator.get(Keys.AiToolsDiscovered, names.size(), TextUtils.join(", ", names)));
             discStatusTv.setVisibility(View.VISIBLE);
         } else {
             discStatusTv.setVisibility(View.GONE);
@@ -494,15 +494,15 @@ final class AiToolsTabPage {
                             for (AiToolConnector.ToolSpec ts : draft.discoveredTools) names.add(ts.name);
                             discStatusTv.setVisibility(View.VISIBLE);
                             discStatusTv.setText(names.isEmpty()
-                                    ? "No tools returned"
-                                    : ("Tools (" + names.size() + "): " + TextUtils.join(", ", names)));
+                                    ? Translator.get(Keys.AiToolsNoneReturned)
+                                    : Translator.get(Keys.AiToolsDiscovered, names.size(), TextUtils.join(", ", names)));
                         });
                     } catch (Throwable t) {
                         main.post(() -> {
                             if (dismissed.get()) return;
                             discBtn.setEnabled(true);
                             discBtn.setText(Translator.get(Keys.AiDiscoverTools));
-                            showToast.accept(t.getMessage() != null ? t.getMessage() : "Discovery failed", true);
+                            showToast.accept(t.getMessage() != null ? t.getMessage() : Translator.get(Keys.AiToolsDiscoveryFailed), true);
                         });
                     }
                 });

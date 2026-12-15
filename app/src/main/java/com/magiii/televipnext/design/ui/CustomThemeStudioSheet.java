@@ -412,7 +412,7 @@ public final class CustomThemeStudioSheet {
         double ratio = ContrastGuard.contrastRatio(t.accentText, ContrastGuard.compositeOver(t.cardFillTop, t.baseBg));
         TextView metaTv = new TextView(ctx);
         metaTv.setText(Translator.get(mat.labelKey) + " \u00B7 "
-                + String.format(Locale.US, Translator.get(Keys.DesignCustomContrastOk),
+                + Translator.get(Keys.DesignCustomContrastOk,
                 String.format(Locale.US, "%.1f", ratio)));
         metaTv.setTextColor(t.accentText);
         metaTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);

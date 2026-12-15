@@ -533,7 +533,7 @@ public final class ChatSenderSearchHelper {
             sheet.content.addView(resultsCard, UiSheetComponents.topMarginLp(activity, 12));
             sheet.content.addView(loadMoreBtn, UiSheetComponents.topMarginLp(activity, 10));
 
-            final SimpleDateFormat sdf = new SimpleDateFormat("MMM d, yyyy HH:mm", Locale.getDefault());
+            final SimpleDateFormat sdf = new SimpleDateFormat("MMM d, yyyy HH:mm", Translator.getCurrentLocale());
             sdf.setTimeZone(MessageTimeConfig.resolveTimeZone());
 
             rebindResults[0] = () -> {

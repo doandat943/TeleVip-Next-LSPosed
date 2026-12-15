@@ -372,7 +372,7 @@ public final class VaultSheet {
         statsTv.setTypeface(mediumTf);
         statsTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
         statsTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-        statsTv.setText(String.format(Locale.getDefault(), Translator.get(Keys.DeletedStatsFormat), 0, 0, "0 KB"));
+        statsTv.setText(Translator.get(Keys.DeletedStatsFormat, 0, 0, "0 KB"));
         LinearLayout.LayoutParams stLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         stLp.setMarginEnd(UiSheetComponents.dp(activity, 8));
         headerCard.addView(statsTv, stLp);
@@ -456,8 +456,8 @@ public final class VaultSheet {
 
                 MainThread.post(() -> {
                     if (dismissed.get() || activity.isFinishing() || myGen != reloadGen.get()) return;
-                    statsTv.setText(String.format(Locale.getDefault(),
-                            Translator.get(Keys.DeletedStatsFormat),
+                    statsTv.setText(Translator.get(
+                            Keys.DeletedStatsFormat,
                             stats.deletedCount,
                             stats.deletedDialogs,
                             formatSize(stats.totalBytes())));
@@ -467,7 +467,7 @@ public final class VaultSheet {
 
                     chipsRow.removeAllViews();
                     addFilterChip(activity, p, mediumTf, chipsRow,
-                            Translator.get(Keys.DeletedFilterAll) + " (" + stats.deletedCount + ")",
+                            Translator.get(Keys.CommonCountBadge, Translator.get(Keys.DeletedFilterAll), stats.deletedCount),
                             selectedDialogId[0] == 0L,
                             () -> {
                                 selectedDialogId[0] = 0L;
@@ -486,7 +486,7 @@ public final class VaultSheet {
                         String label = trimChipTitle(ds.dialogTitle, ds.dialogId);
                         final long did = ds.dialogId;
                         addFilterChip(activity, p, mediumTf, chipsRow,
-                                label + " (" + ds.count + ")",
+                                Translator.get(Keys.CommonCountBadge, label, ds.count),
                                 selectedDialogId[0] == did,
                                 () -> {
                                     selectedDialogId[0] = did;
@@ -517,7 +517,7 @@ public final class VaultSheet {
                                 Translator.get(Keys.DeletedArchiveEmpty),
                                 Translator.get(Keys.DeletedArchiveEmptyHint)), UiSheetComponents.matchWrap());
                     } else {
-                        SimpleDateFormat timeFmt = new SimpleDateFormat("MM-dd HH:mm", Locale.getDefault());
+                        SimpleDateFormat timeFmt = new SimpleDateFormat("MM-dd HH:mm", Translator.getCurrentLocale());
                         int rawBadgeColor = DeletedMessagesConfig.resolveActiveBadgeColor();
                         for (int i = 0; i < entries.size(); i++) {
                             View card = VaultTimelineEntryCardBuilder.buildDeletedEntryCard(
@@ -576,8 +576,7 @@ public final class VaultSheet {
                                         if (dismissed.get()) return;
                                         selectedDialogId[0] = 0L;
                                         String msg = count > 0
-                                                ? String.format(Locale.getDefault(),
-                                                Translator.get(Keys.ClearedDeletedCount), count)
+                                                ? Translator.get(Keys.ClearedDeletedCount, count)
                                                 : Translator.get(Keys.NoDeletedMessages);
                                         sheet.showToast(msg);
                                         reload.run();
@@ -595,7 +594,7 @@ public final class VaultSheet {
                     count -> {
                         if (dismissed.get()) return;
                         String msg = count > 0
-                                ? String.format(Locale.getDefault(), Translator.get(Keys.DeletedRestoredCount), count)
+                                ? Translator.get(Keys.DeletedRestoredCount, count)
                                 : Translator.get(Keys.DeletedNothingToRestore);
                         sheet.showToast(msg);
                     });
@@ -706,7 +705,7 @@ public final class VaultSheet {
         statsTv.setTypeface(mediumTf);
         statsTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
         statsTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-        statsTv.setText(String.format(Locale.getDefault(), Translator.get(Keys.VaultEditedStatsFormat), 0, 0, 0));
+        statsTv.setText(Translator.get(Keys.VaultEditedStatsFormat, 0, 0, 0));
         headerCard.addView(statsTv, UiSheetComponents.matchWrap());
         parent.addView(headerCard, UiSheetComponents.matchWrap());
 
@@ -768,15 +767,15 @@ public final class VaultSheet {
 
                 MainThread.post(() -> {
                     if (dismissed.get() || activity.isFinishing() || myGen != reloadGen.get()) return;
-                    statsTv.setText(String.format(Locale.getDefault(),
-                            Translator.get(Keys.VaultEditedStatsFormat),
+                    statsTv.setText(Translator.get(
+                            Keys.VaultEditedStatsFormat,
                             stats.editedMessageCount,
                             stats.editedVersionCount,
                             stats.editedDialogs));
 
                     chipsRow.removeAllViews();
                     addFilterChip(activity, p, mediumTf, chipsRow,
-                            Translator.get(Keys.DeletedFilterAll) + " (" + stats.editedMessageCount + ")",
+                            Translator.get(Keys.CommonCountBadge, Translator.get(Keys.DeletedFilterAll), stats.editedMessageCount),
                             selectedDialogId[0] == 0L,
                             () -> {
                                 selectedDialogId[0] = 0L;
@@ -790,7 +789,7 @@ public final class VaultSheet {
                         String label = trimChipTitle(ds.dialogTitle, ds.dialogId);
                         final long did = ds.dialogId;
                         addFilterChip(activity, p, mediumTf, chipsRow,
-                                label + " (" + ds.count + ")",
+                                Translator.get(Keys.CommonCountBadge, label, ds.count),
                                 selectedDialogId[0] == did,
                                 () -> {
                                     selectedDialogId[0] = did;
@@ -820,7 +819,7 @@ public final class VaultSheet {
                                 Translator.get(Keys.VaultEditedEmpty),
                                 Translator.get(Keys.VaultEditedEmptyHint)), UiSheetComponents.matchWrap());
                     } else {
-                        SimpleDateFormat timeFmt = new SimpleDateFormat("MM-dd HH:mm", Locale.getDefault());
+                        SimpleDateFormat timeFmt = new SimpleDateFormat("MM-dd HH:mm", Translator.getCurrentLocale());
                         for (int i = 0; i < items.size(); i++) {
                             View card = VaultTimelineEntryCardBuilder.buildEditedEntryCard(
                                     activity, sheet, p, mediumTf, rtl, items.get(i), timeFmt,
@@ -879,8 +878,7 @@ public final class VaultSheet {
                                 MainThread.post(() -> {
                                     if (dismissed.get()) return;
                                     selectedDialogId[0] = 0L;
-                                    sheet.showToast(String.format(Locale.getDefault(),
-                                            Translator.get(Keys.VaultClearedCount), removed));
+                                    sheet.showToast(Translator.get(Keys.VaultClearedCount, removed));
                                     reload.run();
                                     onDataChanged.run();
                                 });
@@ -934,7 +932,7 @@ public final class VaultSheet {
         statsTv.setTypeface(mediumTf);
         statsTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
         statsTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-        statsTv.setText(String.format(Locale.getDefault(), Translator.get(Keys.VaultSecretStatsFormat), 0, 0));
+        statsTv.setText(Translator.get(Keys.VaultSecretStatsFormat, 0, 0));
         headerCard.addView(statsTv, UiSheetComponents.matchWrap());
         parent.addView(headerCard, UiSheetComponents.matchWrap());
 
@@ -992,14 +990,14 @@ public final class VaultSheet {
 
                 MainThread.post(() -> {
                     if (dismissed.get() || activity.isFinishing() || myGen != reloadGen.get()) return;
-                    statsTv.setText(String.format(Locale.getDefault(),
-                            Translator.get(Keys.VaultSecretStatsFormat),
+                    statsTv.setText(Translator.get(
+                            Keys.VaultSecretStatsFormat,
                             stats.secretMediaCount,
                             stats.secretMediaDialogs));
 
                     chipsRow.removeAllViews();
                     addFilterChip(activity, p, mediumTf, chipsRow,
-                            Translator.get(Keys.DeletedFilterAll) + " (" + stats.secretMediaCount + ")",
+                            Translator.get(Keys.CommonCountBadge, Translator.get(Keys.DeletedFilterAll), stats.secretMediaCount),
                             selectedDialogId[0] == 0L,
                             () -> {
                                 selectedDialogId[0] = 0L;
@@ -1013,7 +1011,7 @@ public final class VaultSheet {
                         String label = trimChipTitle(ds.dialogTitle, ds.dialogId);
                         final long did = ds.dialogId;
                         addFilterChip(activity, p, mediumTf, chipsRow,
-                                label + " (" + ds.count + ")",
+                                Translator.get(Keys.CommonCountBadge, label, ds.count),
                                 selectedDialogId[0] == did,
                                 () -> {
                                     selectedDialogId[0] = did;
@@ -1043,7 +1041,7 @@ public final class VaultSheet {
                                 Translator.get(Keys.VaultSecretEmpty),
                                 Translator.get(Keys.VaultSecretEmptyHint)), UiSheetComponents.matchWrap());
                     } else {
-                        SimpleDateFormat timeFmt = new SimpleDateFormat("MM-dd HH:mm", Locale.getDefault());
+                        SimpleDateFormat timeFmt = new SimpleDateFormat("MM-dd HH:mm", Translator.getCurrentLocale());
                         for (int i = 0; i < items.size(); i++) {
                             View card = VaultTimelineEntryCardBuilder.buildSecretMediaCard(
                                     activity, sheet, p, mediumTf, rtl, items.get(i), timeFmt,
@@ -1102,8 +1100,7 @@ public final class VaultSheet {
                                 MainThread.post(() -> {
                                     if (dismissed.get()) return;
                                     selectedDialogId[0] = 0L;
-                                    sheet.showToast(String.format(Locale.getDefault(),
-                                            Translator.get(Keys.VaultClearedCount), removed));
+                                    sheet.showToast(Translator.get(Keys.VaultClearedCount, removed));
                                     reload.run();
                                     onDataChanged.run();
                                 });

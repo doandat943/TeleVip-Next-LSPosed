@@ -126,7 +126,7 @@ public class ConverterCalendar {
             CalendarDate yesterdayDate = ConverterCalendar.toCalendar(yesterday);
 
             String timePattern = MessageTimeModifier.isSecondsEnabled() ? "hh:mm:ss a" : "hh:mm a";
-            SimpleDateFormat sdf = new SimpleDateFormat(timePattern, Locale.getDefault());
+            SimpleDateFormat sdf = new SimpleDateFormat(timePattern, Translator.getCurrentLocale());
             sdf.setTimeZone(tz);
             String dateHour = sdf.format(new Date(date));
 

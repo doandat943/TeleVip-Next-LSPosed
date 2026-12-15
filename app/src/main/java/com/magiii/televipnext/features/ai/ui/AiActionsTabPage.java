@@ -93,7 +93,7 @@ final class AiActionsTabPage {
         LinearLayout customCard = UiSheetComponents.createCard(activity, p);
         String customHeader = customList.isEmpty()
                 ? Translator.get(Keys.AiActionsCustomSection)
-                : (Translator.get(Keys.AiActionsCustomSection) + " (" + customList.size() + ")");
+                : Translator.get(Keys.CommonCountBadge, Translator.get(Keys.AiActionsCustomSection), customList.size());
         customCard.addView(UiSheetComponents.createSectionHeaderRow(
                 activity, p, mediumTf, customHeader,
                 Color.rgb(124, 77, 255), UiVectorIcons.ICON_SPARKLES));
@@ -182,7 +182,7 @@ final class AiActionsTabPage {
                         ? cm.getPrimaryClip().getItemAt(0).coerceToText(activity) : null;
                 int count = AiActionRegistry.importCustomActionsJson(clip != null ? clip.toString() : "");
                 if (count > 0) {
-                    showToast.accept(String.format(Locale.US, Translator.get(Keys.AiActionsImported), count), false);
+                    showToast.accept(Translator.get(Keys.AiActionsImported, count), false);
                     callbacks.onDataMutated();
                 } else {
                     showToast.accept(Translator.get(Keys.AiActionsImportInvalid), true);

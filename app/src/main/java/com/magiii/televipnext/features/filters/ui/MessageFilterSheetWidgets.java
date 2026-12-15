@@ -229,12 +229,12 @@ final class MessageFilterSheetWidgets {
             SpannableStringBuilder meta = new SpannableStringBuilder();
             if (blkCount > 0) {
                 appendColoredSegment(meta,
-                        String.format(Locale.getDefault(), Translator.get(Keys.FilterRuleBlockCount), blkCount),
+                        Translator.get(Keys.FilterRuleBlockCount, blkCount),
                         dimmed ? p.textMuted : errorColor, mutedMetaColor);
             }
             if (whtCount > 0) {
                 appendColoredSegment(meta,
-                        String.format(Locale.getDefault(), Translator.get(Keys.FilterRuleWhitelistCount), whtCount),
+                        Translator.get(Keys.FilterRuleWhitelistCount, whtCount),
                         dimmed ? p.textMuted : successColor, mutedMetaColor);
             }
             if (effTypeMask != MessageFilterConfig.TYPE_MASK_ANY) {

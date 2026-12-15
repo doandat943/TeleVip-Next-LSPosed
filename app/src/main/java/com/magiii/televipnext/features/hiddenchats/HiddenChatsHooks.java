@@ -833,7 +833,7 @@ public final class HiddenChatsHooks {
                     Activity act = Utils.getCurrentActivity();
                     if (act != null && !act.isFinishing()) {
                         Toast.makeText(act,
-                                String.format(Locale.getDefault(), Translator.get(Keys.HiddenChatsHiddenCountToast), toHide.size()),
+                                Translator.get(Keys.HiddenChatsHiddenCountToast, toHide.size()),
                                 Toast.LENGTH_SHORT).show();
                     }
                 } catch (Throwable t) {

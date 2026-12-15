@@ -316,7 +316,7 @@ public final class MessageInspector {
             summary.append("Message ID: ").append(d.messageId);
             if (d.dialogId != 0L) summary.append("\nChat ID: ").append(d.dialogId);
             if (d.senderId != 0L) summary.append("\nSender ID: ").append(d.senderId);
-            SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault());
+            SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Translator.getCurrentLocale());
             if (d.dateSec > 0) summary.append("\nDate: ").append(sdf.format(new Date(d.dateSec * 1000L)));
             if (d.editDateSec > 0) summary.append("\nEdited: ").append(sdf.format(new Date(d.editDateSec * 1000L)));
             if (d.dcId > 0) summary.append("\nDC: ").append(d.dcId);

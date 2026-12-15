@@ -91,7 +91,7 @@ public final class ChatMuteGuardHooks {
                     final Method methodRef = m;
                     String title = LocalDialogCatalog.resolvePeerTitle(dialogId);
                     String msg = title != null && !title.isEmpty()
-                            ? String.format(Locale.getDefault(), Translator.get(Keys.LockMuteConfirmMsg), title)
+                            ? Translator.get(Keys.LockMuteConfirmMsg, title)
                             : Translator.get(Keys.LockMuteConfirmGeneric);
 
                     act.runOnUiThread(() -> {

@@ -63,7 +63,7 @@ public final class MessageBookmarksSheet {
                     Translator.get(Keys.BookmarksTitle),
                     null, 0.84f, 660).setFixedHeight(true);
 
-            SimpleDateFormat sdf = new SimpleDateFormat("dd/MM HH:mm", Locale.getDefault());
+            SimpleDateFormat sdf = new SimpleDateFormat("dd/MM HH:mm", Translator.getCurrentLocale());
 
             if (currentDialogId != 0L) {
                 String[] tabs = {Translator.get(Keys.BookmarksThisChat), Translator.get(Keys.BookmarksAllChats)};

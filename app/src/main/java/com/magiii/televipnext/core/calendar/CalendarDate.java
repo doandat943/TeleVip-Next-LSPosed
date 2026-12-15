@@ -63,7 +63,7 @@ public class CalendarDate {
         String fmt = Translator.getOrDefault(Keys.LunarMonthFormat, "Lunar M%d");
         String base;
         try {
-            base = String.format(Locale.getDefault(), fmt, month);
+            base = String.format(Translator.getCurrentLocale(), fmt, month);
         } catch (Throwable ignored) {
             base = "Lunar M" + month;
         }

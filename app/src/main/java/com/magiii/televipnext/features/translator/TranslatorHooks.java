@@ -1681,7 +1681,7 @@ public final class TranslatorHooks {
                         });
                 if (!recentCtx.isEmpty()) {
                     sb.addContextAttachment(new AiResponseSheet.ContextAttachment(
-                            String.format(Locale.US, Translator.get(Keys.AiContextChipRecent), recentCtxLines.size()),
+                            Translator.get(Keys.AiContextChipRecent, recentCtxLines.size()),
                             recentCtx, true));
                 }
                 AiResponseSheet.show(activity, sb.build());

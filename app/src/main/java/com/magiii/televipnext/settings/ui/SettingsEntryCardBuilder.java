@@ -251,8 +251,7 @@ final class SettingsEntryCardBuilder {
                 MainThread.post(() -> {
                     if (!host.isViewAttached() || !subTv.isAttachedToWindow()) return;
                     if (st.totalItems() > 0) {
-                        subTv.setText(String.format(Locale.getDefault(),
-                                Translator.get(Keys.VaultCardSummaryFormat),
+                        subTv.setText(Translator.get(Keys.VaultCardSummaryFormat,
                                 st.deletedCount, st.editedMessageCount, VaultSheet.formatSize(st.totalBytes())));
                     } else {
                         subTv.setText(Translator.get(Keys.VaultSubtitle));

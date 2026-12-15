@@ -4,6 +4,8 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.magiii.televipnext.core.i18n.Keys;
+import com.magiii.televipnext.core.i18n.Translator;
 
 import java.net.Inet4Address;
 import java.net.Inet6Address;
@@ -78,20 +80,20 @@ public final class AiWebSearchClient {
      */
     public static String validateEndpointUrlSyntax(String rawUrl) {
         if (rawUrl == null || rawUrl.trim().isEmpty()) {
-            return "Web search endpoint URL is empty";
+            return msgOrDefault(Keys.AiWebSearchErrEmpty, "Web search endpoint URL is empty");
         }
         URI uri;
         try {
             uri = URI.create(rawUrl.trim());
         } catch (IllegalArgumentException e) {
-            return "Invalid URL syntax";
+            return msgOrDefault(Keys.AiWebSearchErrInvalidUrl, "Invalid URL syntax");
         }
         if (!"https".equalsIgnoreCase(uri.getScheme())) {
-            return "Web search endpoint must use HTTPS";
+            return msgOrDefault(Keys.AiWebSearchErrHttpsRequired, "Web search endpoint must use HTTPS");
         }
         String host = uri.getHost();
         if (host == null || host.trim().isEmpty()) {
-            return "Missing hostname";
+            return msgOrDefault(Keys.AiWebSearchErrMissingHost, "Missing hostname");
         }
         String lower = host.toLowerCase(Locale.US);
         if (lower.startsWith("[") && lower.endsWith("]")) {
@@ -102,12 +104,17 @@ public final class AiWebSearchClient {
                 || lower.endsWith(".local")
                 || lower.endsWith(".internal")
                 || "metadata.google.internal".equals(lower)) {
-            return "Local/internal hostnames are blocked for security";
+            return msgOrDefault(Keys.AiWebSearchErrLocalHost, "Local/internal hostnames are blocked for security");
         }
         if (isIpLiteralBlocked(lower)) {
-            return "Private/loopback IP addresses are blocked for security";
+            return msgOrDefault(Keys.AiWebSearchErrPrivateIp, "Private/loopback IP addresses are blocked for security");
         }
         return null;
+    }
+
+    private static String msgOrDefault(String key, String fallback) {
+        String val = Translator.getOrDefault(key, fallback);
+        return (val != null && !val.trim().isEmpty() && !key.equals(val)) ? val : fallback;
     }
 
     static boolean isIpLiteralBlocked(String host) {

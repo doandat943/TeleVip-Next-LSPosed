@@ -31,6 +31,8 @@ import android.widget.Toast;
 import androidx.core.content.FileProvider;
 
 import com.magiii.televipnext.BuildConfig;
+import com.magiii.televipnext.core.i18n.Keys;
+import com.magiii.televipnext.core.i18n.Translator;
 import com.magiii.televipnext.design.material.SurfaceMaterial;
 import com.magiii.televipnext.design.uikit.UiDesign;
 import com.magiii.televipnext.updater.UpdateSessionStatusReceiver;
@@ -75,6 +77,7 @@ public class UpdateInstallerActivity extends Activity {
     public static final String EXTRA_MSG_ALLOW_UNKNOWN = "msg_allow_unknown";
     public static final String EXTRA_MSG_DOWNLOADING = "msg_downloading";
     public static final String EXTRA_MSG_FAILED = "msg_failed";
+    public static final String EXTRA_MSG_RESTRICTED_HINT = "msg_restricted_hint";
     public static final String EXTRA_UI_STYLE = "ui_style";
     public static final String EXTRA_LIGHT_THEME = "light_theme";
 
@@ -118,6 +121,7 @@ public class UpdateInstallerActivity extends Activity {
     private String msgAllowUnknown;
     private String msgDownloading;
     private String msgFailed;
+    private String msgRestrictedHint;
     private SurfaceMaterial surfaceMaterial = SurfaceMaterial.CLEAN;
     private Boolean lightThemeOverride;
     private Dialog progressDialog;
@@ -245,7 +249,7 @@ public class UpdateInstallerActivity extends Activity {
     private void showRestrictedSettingsFallbackAndFinish() {
         if (!isFinishing() && !isDestroyed()) {
             Toast.makeText(this,
-                    msgAllowUnknown + " (Settings \u2192 Apps \u2192 \u22EE \u2192 Allow restricted settings)",
+                    msgAllowUnknown + " " + msgRestrictedHint,
                     Toast.LENGTH_LONG).show();
             String fallbackUrl = getIntent() != null ? trimToNull(getIntent().getStringExtra(EXTRA_DOWNLOAD_URL)) : null;
             if (UpdateVersion.isAllowedDownloadUrl(fallbackUrl)) {
@@ -261,13 +265,15 @@ public class UpdateInstallerActivity extends Activity {
 
     private void initMessagesFromIntent(Intent intent) {
         msgSignMismatch = nonEmptyOr(intent != null ? intent.getStringExtra(EXTRA_MSG_SIGN_MISMATCH) : null,
-                "APK signature does not match this app");
+                Translator.getOrDefault(Keys.UpdateSignatureMismatch, "APK signature does not match this app"));
         msgAllowUnknown = nonEmptyOr(intent != null ? intent.getStringExtra(EXTRA_MSG_ALLOW_UNKNOWN) : null,
-                "Please allow installing updates from TeleVip Next");
+                Translator.getOrDefault(Keys.UpdateAllowUnknownSources, "Please allow installing updates from TeleVip Next"));
         msgDownloading = nonEmptyOr(intent != null ? intent.getStringExtra(EXTRA_MSG_DOWNLOADING) : null,
-                "Downloading update...");
+                Translator.getOrDefault(Keys.UpdateDownloading, "Downloading update..."));
         msgFailed = nonEmptyOr(intent != null ? intent.getStringExtra(EXTRA_MSG_FAILED) : null,
-                "Failed to prepare update package");
+                Translator.getOrDefault(Keys.UpdatePrepareFailed, "Failed to prepare update package"));
+        msgRestrictedHint = nonEmptyOr(intent != null ? intent.getStringExtra(EXTRA_MSG_RESTRICTED_HINT) : null,
+                Translator.getOrDefault(Keys.UpdateRestrictedSettingsHint, "(Settings -> Apps -> ⋮ -> Allow restricted settings)"));
         surfaceMaterial = SurfaceMaterial.fromId(intent != null ? intent.getIntExtra(EXTRA_UI_STYLE, SurfaceMaterial.CLEAN.id) : SurfaceMaterial.CLEAN.id);
         lightThemeOverride = (intent != null && intent.hasExtra(EXTRA_LIGHT_THEME))
                 ? intent.getBooleanExtra(EXTRA_LIGHT_THEME, true)

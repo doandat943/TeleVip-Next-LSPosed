@@ -85,7 +85,7 @@ public final class SpecialContactsSheet {
             if (events.isEmpty()) {
                 logTv.setText(Translator.get(Keys.SpecialContactsEmpty));
             } else {
-                SimpleDateFormat fmt = new SimpleDateFormat("MM-dd HH:mm", Locale.getDefault());
+                SimpleDateFormat fmt = new SimpleDateFormat("MM-dd HH:mm", Translator.getCurrentLocale());
                 StringBuilder sb = new StringBuilder();
                 int limit = Math.min(events.size(), 30);
                 for (int i = 0; i < limit; i++) {

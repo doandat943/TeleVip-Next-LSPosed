@@ -384,7 +384,7 @@ public final class ProxyScraper {
                 }
             }
             final String prunedSuffix = pruned > 0
-                    ? " \u00B7 " + String.format(Locale.getDefault(), Translator.get(Keys.ProxyScraperChannelsPruned), pruned)
+                    ? " \u00B7 " + Translator.get(Keys.ProxyScraperChannelsPruned, pruned)
                     : "";
 
             List<ScrapedProxy> selected = ProxyScraperParser.selectProxies(resultsSnapshot, existingProxyKeys, maxCount, fetchMode);
@@ -394,7 +394,7 @@ public final class ProxyScraper {
                 state.scrapingLabel = null;
                 refreshRowUi(state, state.scrapeRow);
                 String msg = pruned > 0
-                        ? String.format(Locale.getDefault(), Translator.get(Keys.ProxyScraperChannelsPruned), pruned)
+                        ? Translator.get(Keys.ProxyScraperChannelsPruned, pruned)
                         : Translator.get(Keys.ProxyScraperFailed);
                 if (ctx != null) AndroidHelpers.showToast(ctx, msg);
                 return;
@@ -404,7 +404,7 @@ public final class ProxyScraper {
                 state.scrapingLabel = null;
                 refreshRowUi(state, state.scrapeRow);
                 String msg = pruned > 0
-                        ? String.format(Locale.getDefault(), Translator.get(Keys.ProxyScraperChannelsPruned), pruned)
+                        ? Translator.get(Keys.ProxyScraperChannelsPruned, pruned)
                         : Translator.get(Keys.ProxyScraperEmpty);
                 if (ctx != null) AndroidHelpers.showToast(ctx, msg);
                 return;
@@ -429,7 +429,7 @@ public final class ProxyScraper {
                 }
 
                 String baseToast = added > 0
-                        ? String.format(Locale.getDefault(), Translator.get(Keys.ProxyScraperAdded), added)
+                        ? Translator.get(Keys.ProxyScraperAdded, added)
                         : Translator.get(Keys.ProxyScraperUpToDate);
                 if (ctx != null) AndroidHelpers.showToast(ctx, baseToast + prunedSuffix);
             });
@@ -1198,8 +1198,7 @@ public final class ProxyScraper {
 
             refreshProxyListActivity(activity, state);
             if (res.removedCount > 0) {
-                String msg = String.format(
-                        Locale.getDefault(), Translator.get(Keys.ProxyScraperDeadRemoved), res.removedCount);
+                String msg = Translator.get(Keys.ProxyScraperDeadRemoved, res.removedCount);
                 if (ctx != null) AndroidHelpers.showToast(ctx, msg);
             } else {
                 if (ctx != null) AndroidHelpers.showToast(ctx, Translator.get(Keys.ProxyScraperNoDead));

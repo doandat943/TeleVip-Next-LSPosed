@@ -6,6 +6,7 @@ import android.text.format.DateFormat;
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.config.ConfigManager;
+import com.magiii.televipnext.core.i18n.Translator;
 import com.magiii.televipnext.core.utils.HostApplicationContext;
 import com.magiii.televipnext.xposed.BaseMethodHook;
 import com.magiii.televipnext.core.calendar.CalendarDate;
@@ -174,7 +175,7 @@ public class HijriDate {
             Context ctx = HostApplicationContext.getApplicationContext();
             boolean is24 = ctx != null && DateFormat.is24HourFormat(ctx);
             String timePattern = resolveTimePattern(is24, MessageTimeModifier.isSecondsEnabled());
-            SimpleDateFormat sdfTime = new SimpleDateFormat(timePattern, Locale.getDefault());
+            SimpleDateFormat sdfTime = new SimpleDateFormat(timePattern, Translator.getCurrentLocale());
             sdfTime.setTimeZone(MessageTimeConfig.resolveTimeZone());
             String dateHour = null;
 

@@ -1037,7 +1037,7 @@ public class ShowProfileIdDc {
 
     private static CharSequence buildChatDateHint(String chatTitle, long joinDateSec, boolean isCreator, boolean isLeft) {
         String safeTitle = (chatTitle != null && !chatTitle.trim().isEmpty()) ? chatTitle.trim() : "this chat";
-        String dateText = formatChatJoinDate(joinDateSec, Locale.getDefault());
+        String dateText = formatChatJoinDate(joinDateSec, Translator.getCurrentLocale());
         String template = Translator.get(resolveChatHintKey(isCreator, isLeft));
         return buildBoldPlaceholderText(template, new String[]{"%1$s", "%2$s"}, new String[]{safeTitle, dateText});
     }

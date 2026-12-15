@@ -180,7 +180,8 @@ public final class AutoReplySheet {
             // Excluded chats card
             final TextView[] exRowRef = new TextView[1];
             exRowRef[0] = UiSheetComponents.addActionRow(activity, p, mediumTf, rtl, exCard,
-                    Translator.get(Keys.AutoReplyExcludedChats) + " (" + countVisibleExcluded(state.excludedChats) + ")",
+                    Translator.get(Keys.CommonCountBadge,
+                            Translator.get(Keys.AutoReplyExcludedChats), countVisibleExcluded(state.excludedChats)),
                     p.tokens.accentText,
                     false,
                     () -> UiChatPickerPage.open(
@@ -193,8 +194,8 @@ public final class AutoReplySheet {
                                 }
                                 persist.run();
                                 if (exRowRef[0] != null) {
-                                    exRowRef[0].setText(Translator.get(Keys.AutoReplyExcludedChats)
-                                            + " (" + countVisibleExcluded(state.excludedChats) + ")");
+                                    exRowRef[0].setText(Translator.get(Keys.CommonCountBadge,
+                                            Translator.get(Keys.AutoReplyExcludedChats), countVisibleExcluded(state.excludedChats)));
                                 }
                             }));
             UiSheetComponents.addCardHint(activity, p, rtl, exCard, Translator.get(Keys.AutoReplyExcludedChatsDesc));

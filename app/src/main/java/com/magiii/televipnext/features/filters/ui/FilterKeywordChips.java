@@ -355,8 +355,7 @@ public final class FilterKeywordChips {
                 blockSection.setVisibility(View.GONE);
             } else {
                 blockSection.setVisibility(View.VISIBLE);
-                blockHeaderTv.setText(String.format(Locale.getDefault(),
-                        Translator.get(Keys.FilterBlockChipsTitle), blockTokens.size()));
+                blockHeaderTv.setText(Translator.get(Keys.FilterBlockChipsTitle, blockTokens.size()));
                 for (int i = 0; i < blockTokens.size(); i++) {
                     final String token = blockTokens.get(i);
                     blockGroup.addView(buildRemovableTagChip(
@@ -385,8 +384,7 @@ public final class FilterKeywordChips {
                 whiteSection.setVisibility(View.GONE);
             } else {
                 whiteSection.setVisibility(View.VISIBLE);
-                whiteHeaderTv.setText(String.format(Locale.getDefault(),
-                        Translator.get(Keys.FilterWhitelistChipsTitle), whiteTokens.size()));
+                whiteHeaderTv.setText(Translator.get(Keys.FilterWhitelistChipsTitle, whiteTokens.size()));
                 for (int i = 0; i < whiteTokens.size(); i++) {
                     final String token = whiteTokens.get(i);
                     whiteGroup.addView(buildRemovableTagChip(

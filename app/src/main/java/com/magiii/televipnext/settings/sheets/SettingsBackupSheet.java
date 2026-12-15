@@ -552,7 +552,7 @@ public final class SettingsBackupSheet {
 
         boolean firstMetaRow = true;
         if (parsed.exportedAtMs > 0L) {
-            String dateStr = new SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault())
+            String dateStr = new SimpleDateFormat("yyyy-MM-dd HH:mm", Translator.getCurrentLocale())
                     .format(new Date(parsed.exportedAtMs));
             addMetaRow(activity, metaCard, p, mediumTf, rtl,
                     Translator.get(Keys.SettingsBackupPreviewDate), dateStr, !firstMetaRow);
@@ -758,16 +758,19 @@ public final class SettingsBackupSheet {
         appendCat(parts, cats, SettingsBackupCodec.CAT_APPEARANCE, Translator.get(Keys.TabAppearance));
         appendCat(parts, cats, SettingsBackupCodec.CAT_OTHER, Translator.get(Keys.OtherFeaturesSettings));
         if (parsed.messageFilters != null) {
-            parts.add(Translator.get(Keys.MessageFilters) + " (" + parsed.filterRuleCount() + ")");
+            parts.add(Translator.get(Keys.CommonCountBadge,
+                    Translator.get(Keys.MessageFilters), parsed.filterRuleCount()));
         }
         if (parsed.translator != null) {
-            parts.add(Translator.get(Keys.TranslatorProvider) + " ("
-                    + TranslatorConfig.getProviderShortName(parsed.translator.provider) + ")");
+            parts.add(Translator.get(Keys.CommonLabelParen, Translator.get(Keys.TranslatorProvider),
+                    TranslatorConfig.getProviderShortName(parsed.translator.provider)));
         }
         if (parsed.aiPlatform != null) {
             int providerCount = parsed.aiPlatform.providers != null ? parsed.aiPlatform.providers.size() : 0;
-            parts.add(Translator.get(Keys.AiPlatform)
-                    + (providerCount > 0 ? " (" + providerCount + ")" : ""));
+            String aiLabel = Translator.get(Keys.AiPlatform);
+            parts.add(providerCount > 0
+                    ? Translator.get(Keys.CommonCountBadge, aiLabel, providerCount)
+                    : aiLabel);
         }
         return TextUtils.join(" \u00B7 ", parts);
     }
@@ -775,7 +778,7 @@ public final class SettingsBackupSheet {
     private static void appendCat(List<String> out, Map<String, Integer> cats, String key, String label) {
         Integer count = cats.get(key);
         if (count != null && count > 0) {
-            out.add(label + " (" + count + ")");
+            out.add(Translator.get(Keys.CommonCountBadge, label, count));
         }
     }
 

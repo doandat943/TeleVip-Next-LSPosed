@@ -338,7 +338,7 @@ public final class AiMessageMenuHooks {
                 }
                 boolean customSelected = active && !matchesPreset;
                 customCountChip.setText(customSelected
-                        ? String.format(Locale.US, Translator.get(Keys.AiContextCustomCountValue), contextLimit[0])
+                        ? Translator.get(Keys.AiContextCustomCountValue, contextLimit[0])
                         : Translator.get(Keys.AiContextCustomCount));
                 styleInlineFilterChip(activity, p, customCountChip, customSelected);
                 if (senderChipAll[0] != null && senderChipTarget[0] != null) {
@@ -546,7 +546,7 @@ public final class AiMessageMenuHooks {
                         .dialogId(dialogId);
                 if (!finalRecentCtx.isEmpty()) {
                     sb.addContextAttachment(new AiResponseSheet.ContextAttachment(
-                            String.format(Locale.US, Translator.get(Keys.AiContextChipRecent),
+                            Translator.get(Keys.AiContextChipRecent,
                                     finalCollectedCount > 0 ? finalCollectedCount : contextLimit),
                             finalRecentCtx, true));
                 }

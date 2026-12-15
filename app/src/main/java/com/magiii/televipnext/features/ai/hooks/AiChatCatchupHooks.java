@@ -236,7 +236,7 @@ public final class AiChatCatchupHooks {
         int[] rangeVals = new int[]{0, 50, 100, 200, 500};
         String[] rangeLabels = new String[]{
                 hasUnread
-                        ? String.format(Locale.US, Translator.get(Keys.AiCatchupUnreadCount), unread.unreadCount)
+                        ? Translator.get(Keys.AiCatchupUnreadCount, unread.unreadCount)
                         : Translator.get(Keys.AiCatchupUnread),
                 "50", "100", "200", "500"
         };
@@ -254,7 +254,7 @@ public final class AiChatCatchupHooks {
             if (customRangeChipRef[0] != null) {
                 boolean customSel = !matchesPreset && selectedRange[0] > 0;
                 customRangeChipRef[0].setText(customSel
-                        ? String.format(Locale.US, Translator.get(Keys.AiContextCustomCountValue), selectedRange[0])
+                        ? Translator.get(Keys.AiContextCustomCountValue, selectedRange[0])
                         : Translator.get(Keys.AiContextCustomCount));
                 styleChoiceChip(activity, p, mediumTf, customRangeChipRef[0], customSel);
             }
@@ -428,9 +428,9 @@ public final class AiChatCatchupHooks {
             String lang = AiModelUtil.resolvePreferredLanguageName();
             String sys = ChatContextCollector.buildCatchupSystemPrompt(style, lang);
             String usr = ChatContextCollector.buildCatchupUserPrompt(batch.formattedTranscript, focusQuestion);
-            String subtitle = String.format(Locale.US, Translator.get(Keys.AiCatchupSubtitle), batch.entries.size());
+            String subtitle = Translator.get(Keys.AiCatchupSubtitle, batch.entries.size());
             double estKTokens = Math.max(0.1, batch.formattedTranscript.length() / 4000.0);
-            String chipLabel = String.format(Locale.US, Translator.get(Keys.AiContextChipMessages),
+            String chipLabel = Translator.get(Keys.AiContextChipMessages,
                     batch.entries.size(), estKTokens);
 
             MainThread.post(() -> {

@@ -416,11 +416,11 @@ public final class UiChatPickerPage {
             String action = !TextUtils.isEmpty(confirmLabel)
                     ? confirmLabel
                     : Translator.get(Keys.VaultForwardAction);
-            doneBtn.setText(count > 0 ? (action + " (" + count + ")") : Translator.get(Keys.Cancel));
+            doneBtn.setText(count > 0 ? Translator.get(Keys.CommonCountBadge, action, count) : Translator.get(Keys.Cancel));
             return;
         }
         String base = Translator.get(Keys.Done);
-        doneBtn.setText(count > 0 ? (base + " (" + count + ")") : base);
+        doneBtn.setText(count > 0 ? Translator.get(Keys.CommonCountBadge, base, count) : base);
     }
 
     private void renderList() {
@@ -492,8 +492,7 @@ public final class UiChatPickerPage {
         row.setBackground(UiDesign.createRowRipple(p.ripple));
 
         TextView addTv = new TextView(activity);
-        addTv.setText("+ " + String.format(Locale.getDefault(),
-                Translator.get(Keys.FilterPickChatsAddDirect), displayTarget));
+        addTv.setText("+ " + Translator.get(Keys.FilterPickChatsAddDirect, displayTarget));
         addTv.setTextColor(p.tokens.accentText);
         addTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
         addTv.setTypeface(mediumTf);

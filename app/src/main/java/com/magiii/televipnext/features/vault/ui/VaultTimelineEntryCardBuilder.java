@@ -320,7 +320,7 @@ final class VaultTimelineEntryCardBuilder {
         chatLp.setMarginEnd(UiSheetComponents.dp(activity, 8));
         topRow.addView(chatTv, chatLp);
 
-        String badgeText = String.format(Locale.getDefault(), Translator.get(Keys.VaultEditCountBadge), item.editCount)
+        String badgeText = Translator.get(Keys.VaultEditCountBadge, item.editCount)
                 + " \u00B7 " + timeFmt.format(new Date(item.latestEditedAtMs));
         int editBadgeBg = ContrastGuard.withAlpha(EDIT_ACCENT, p.light ? 34 : 46);
         int editBadgeFg = resolveReadableOnBadge(EDIT_ACCENT, editBadgeBg, p.cardFillTop);
@@ -760,8 +760,7 @@ final class VaultTimelineEntryCardBuilder {
                     } catch (Throwable ignored) {}
                 }
                 if (sheet != null) {
-                    sheet.showToast(String.format(Locale.getDefault(),
-                            Translator.get(Keys.DeletedMediaSavedTo), finalRes.displayTarget));
+                    sheet.showToast(Translator.get(Keys.DeletedMediaSavedTo, finalRes.displayTarget));
                 }
             });
         });

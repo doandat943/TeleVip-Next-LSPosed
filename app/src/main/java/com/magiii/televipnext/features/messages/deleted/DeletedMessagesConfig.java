@@ -1,6 +1,7 @@
 package com.magiii.televipnext.features.messages.deleted;
 
 import com.magiii.televipnext.core.config.ConfigPreferences;
+import com.magiii.televipnext.core.i18n.Translator;
 
 import java.text.SimpleDateFormat;
 import java.util.Date;
@@ -262,7 +263,7 @@ public final class DeletedMessagesConfig {
         String base = (localizedDeleted != null && !localizedDeleted.trim().isEmpty())
                 ? localizedDeleted.trim() : "deleted";
         String timeStr = (showTime && deletedAtMs > 0L)
-                ? new SimpleDateFormat("HH:mm", Locale.getDefault()).format(new Date(deletedAtMs))
+                ? new SimpleDateFormat("HH:mm", Translator.getCurrentLocale()).format(new Date(deletedAtMs))
                 : "";
 
         if (showText && !timeStr.isEmpty()) {

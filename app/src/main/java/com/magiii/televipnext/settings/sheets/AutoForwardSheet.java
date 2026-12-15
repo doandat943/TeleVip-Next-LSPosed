@@ -325,8 +325,9 @@ public final class AutoForwardSheet {
             } else if (state.rules.size() < AutoForwardConfig.MAX_RULES) {
                 state.rules.add(draft);
             } else {
-                parentSheet.showToast(
-                        Translator.get(Keys.AutoForwardRulesSection) + " (" + state.rules.size() + "/" + AutoForwardConfig.MAX_RULES + ")");
+                parentSheet.showToast(Translator.get(Keys.CommonLabelParen,
+                        Translator.get(Keys.AutoForwardRulesSection),
+                        state.rules.size() + "/" + AutoForwardConfig.MAX_RULES));
                 return;
             }
             if (onSaved != null) onSaved.run();

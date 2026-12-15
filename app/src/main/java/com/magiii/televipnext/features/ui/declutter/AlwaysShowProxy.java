@@ -10,6 +10,8 @@ import android.widget.ImageView;
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.config.ConfigManager;
+import com.magiii.televipnext.core.i18n.Keys;
+import com.magiii.televipnext.core.i18n.Translator;
 import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.xposed.BaseMethodHook;
 import com.magiii.televipnext.xposed.HMethod;
@@ -410,7 +412,7 @@ public class AlwaysShowProxy {
             View proxyItem = (View) addItemMethod.invoke(actionBarMenu, PROXY_MENU_ITEM_ID, topBarDrawable);
             if (proxyItem == null) return;
 
-            proxyItem.setContentDescription("Proxy");
+            proxyItem.setContentDescription(Translator.get(Keys.MenuHubMainProxy));
             proxyItem.setTag(Integer.valueOf(PROXY_MENU_ITEM_ID));
 
             reorderBeforeSearchOrOverflow(dialogsActivity, actionBarMenu, proxyItem);

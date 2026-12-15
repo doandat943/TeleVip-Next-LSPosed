@@ -1,6 +1,7 @@
 package com.magiii.televipnext.features.ghost;
 
 import com.magiii.televipnext.core.config.ConfigPreferences;
+import com.magiii.televipnext.core.i18n.Translator;
 
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
@@ -229,12 +230,12 @@ public final class OutgoingReadTimeStore {
         boolean sameYear = nowCal.get(Calendar.YEAR) == readCal.get(Calendar.YEAR);
         boolean sameDay = sameYear && nowCal.get(Calendar.DAY_OF_YEAR) == readCal.get(Calendar.DAY_OF_YEAR);
         String pattern = sameDay ? "HH:mm:ss" : (sameYear ? "dd/MM HH:mm:ss" : "yyyy-MM-dd HH:mm:ss");
-        return new SimpleDateFormat(pattern, Locale.getDefault()).format(new Date(readMs));
+        return new SimpleDateFormat(pattern, Translator.getCurrentLocale()).format(new Date(readMs));
     }
 
     public static String formatFullTimestamp(long epochSec) {
         if (epochSec <= 0L) return "";
-        return new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault())
+        return new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Translator.getCurrentLocale())
                 .format(new Date(epochSec * 1000L));
     }
 

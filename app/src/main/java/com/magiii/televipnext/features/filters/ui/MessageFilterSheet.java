@@ -490,8 +490,7 @@ public final class MessageFilterSheet {
                     String reason = !TextUtils.isEmpty(res.reason)
                             ? res.reason : Translator.get(Keys.FilterBannerLabel);
                     verdictTv.setTextColor(errorColor);
-                    verdictTv.setText(String.format(Locale.getDefault(),
-                            Translator.get(Keys.FilterTestMatched), reason, ms));
+                    verdictTv.setText(Translator.get(Keys.FilterTestMatched, reason, ms));
                 } else {
                     verdictTv.setTextColor(successColor);
                     verdictTv.setText(Translator.get(Keys.FilterTestAllowed));
@@ -709,8 +708,7 @@ public final class MessageFilterSheet {
                 int hits = MessageFilterEngine.getSessionHitCount();
                 if (hits > 0) {
                     hitsPill.setVisibility(View.VISIBLE);
-                    hitsPill.setText(String.format(Locale.getDefault(),
-                            Translator.get(Keys.FilterSessionHits), hits));
+                    hitsPill.setText(Translator.get(Keys.FilterSessionHits, hits));
                 } else {
                     hitsPill.setVisibility(View.GONE);
                 }
@@ -776,7 +774,7 @@ public final class MessageFilterSheet {
                         LinearLayout chatCard = UiSheetComponents.createCard(activity, p);
                         chatCard.addView(UiSheetComponents.createSectionHeaderRow(
                                 activity, p, mediumTf,
-                                Translator.get(Keys.FilterSectionChatRules) + " (" + chatRules.size() + ")",
+                                Translator.get(Keys.CommonCountBadge, Translator.get(Keys.FilterSectionChatRules), chatRules.size()),
                                 Color.rgb(59, 130, 246), UiVectorIcons.ICON_MESSAGES));
                         for (FilterRule r : chatRules) {
                             chatCard.addView(UiSheetComponents.createDivider(activity, p));
@@ -795,7 +793,7 @@ public final class MessageFilterSheet {
                                 : Keys.FilterTabRules;
                         gCard.addView(UiSheetComponents.createSectionHeaderRow(
                                 activity, p, mediumTf,
-                                Translator.get(rulesHdrKey) + " (" + globalRules.size() + ")",
+                                Translator.get(Keys.CommonCountBadge, Translator.get(rulesHdrKey), globalRules.size()),
                                 Color.rgb(139, 92, 246), UiVectorIcons.ICON_MESSAGES));
                         for (FilterRule r : globalRules) {
                             gCard.addView(UiSheetComponents.createDivider(activity, p));

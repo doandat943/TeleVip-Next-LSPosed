@@ -383,7 +383,7 @@ final class SettingsSearchOverlayController {
         ImageView backBtn = p.usesFloatingChrome
                 ? host.createCircleIconButton(p, UiVectorIcons.backArrow(p.textPrimary))
                 : host.createBorderlessIconButton(p, UiVectorIcons.backArrow(p.textPrimary));
-        backBtn.setContentDescription("Back");
+        backBtn.setContentDescription(Translator.get(Keys.CommonBack));
         backBtn.setOnClickListener(v -> closeSearch());
 
         LinearLayout fieldPill = new LinearLayout(ctx);

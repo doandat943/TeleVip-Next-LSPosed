@@ -1005,7 +1005,7 @@ public final class AiResponseSheet {
 
             if (collapseIfLong && displayText.length() > COLLAPSE_USER_PREVIEW_CHARS) {
                 final String full = displayText;
-                final String collapsed = String.format(Locale.US, Translator.get(Keys.AiContextPreview), full.length());
+                final String collapsed = Translator.get(Keys.AiContextPreview, full.length());
                 final boolean[] expanded = {false};
                 tv.setText(collapsed);
                 tv.setTypeface(mediumTf);

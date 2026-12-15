@@ -206,8 +206,7 @@ public final class MessageMenuHooks {
                     if (f != null && f.exists()) {
                         long bytes = f.length();
                         toastMsg = f.delete()
-                                ? String.format(Locale.getDefault(),
-                                        Translator.get(Keys.MsgMenuDeletedCacheToast), formatSize(bytes))
+                                ? Translator.get(Keys.MsgMenuDeletedCacheToast, formatSize(bytes))
                                 : Translator.get(Keys.MsgMenuActionFailed);
                     } else {
                         toastMsg = Translator.get(Keys.MsgMenuNoCachedFile);

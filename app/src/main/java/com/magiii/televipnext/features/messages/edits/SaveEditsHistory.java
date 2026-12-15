@@ -551,7 +551,7 @@ public class SaveEditsHistory {
             seconds = MessageTimeModifier.isSecondsEnabled();
         } catch (Throwable ignored) {}
         String pattern = seconds ? "yyyy-MM-dd HH:mm:ss" : "yyyy-MM-dd HH:mm";
-        return new SimpleDateFormat(pattern, Locale.getDefault()).format(new Date(millis));
+        return new SimpleDateFormat(pattern, Translator.getCurrentLocale()).format(new Date(millis));
     }
 
     private static void persistEditToVault(

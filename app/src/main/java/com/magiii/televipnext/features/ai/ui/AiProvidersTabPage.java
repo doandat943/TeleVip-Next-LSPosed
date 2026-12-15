@@ -155,8 +155,7 @@ final class AiProvidersTabPage {
         String authBit = prov.isLocalEndpoint()
                 ? "Local"
                 : (keyCount > 0 ? (keyCount == 1 ? "Key OK" : keyCount + " keys") : "No key");
-        String modelCountLabel = String.format(Locale.US,
-                Translator.get(Keys.AiModelCount), prov.getEnabledModels().size());
+        String modelCountLabel = Translator.get(Keys.AiModelCount, prov.getEnabledModels().size());
         TextView sub = new TextView(activity);
         sub.setText(modelCountLabel + "  \u00B7  " + prov.resolveProtocol().displayName + "  \u00B7  " + authBit);
         sub.setTextColor(p.textSecondary);
@@ -464,8 +463,7 @@ final class AiProvidersTabPage {
                             showToast.accept(Translator.get(Keys.AiModelsFailed), true);
                             return;
                         }
-                        showToast.accept(String.format(Locale.getDefault(),
-                                Translator.get(Keys.AiModelsLoaded), discovered.size()), false);
+                        showToast.accept(Translator.get(Keys.AiModelsLoaded, discovered.size()), false);
                         openSyncModelsMultiSelectPage(activity, sheet, p, mediumTf, rtl, main, draft, discovered,
                                 () -> rebuildModelsRef[0].run());
                     });
@@ -542,8 +540,7 @@ final class AiProvidersTabPage {
                     testBtn.setEnabled(true);
                     if (res.ok) {
                         testStatusTv.setTextColor(successColor);
-                        testStatusTv.setText(String.format(Locale.getDefault(),
-                                Translator.get(Keys.AiTestSuccess), res.latencyMs, res.preview));
+                        testStatusTv.setText(Translator.get(Keys.AiTestSuccess, res.latencyMs, res.preview));
                     } else {
                         testStatusTv.setTextColor(errorColor);
                         testStatusTv.setText(Translator.get(Keys.AiTestFailed) + ": " + res.error);
@@ -692,7 +689,7 @@ final class AiProvidersTabPage {
 
         // Apply button bar at top for instant reach
         TextView applyBtn = AiPlatformSheet.buildPrimaryButton(activity, p, mediumTf,
-                String.format(Locale.US, Translator.get(Keys.AiSyncModelsApply), selectedIds.size()));
+                Translator.get(Keys.AiSyncModelsApply, selectedIds.size()));
         LinearLayout.LayoutParams aLp = UiSheetComponents.matchWrap();
         aLp.bottomMargin = AndroidHelpers.dp(activity, 10);
         page.addView(applyBtn, aLp);
@@ -708,7 +705,7 @@ final class AiProvidersTabPage {
         page.addView(listCard, UiSheetComponents.matchWrap());
 
         Runnable updateApplyLabel = () -> applyBtn.setText(
-                String.format(Locale.US, Translator.get(Keys.AiSyncModelsApply), selectedIds.size()));
+                Translator.get(Keys.AiSyncModelsApply, selectedIds.size()));
 
         Runnable renderList = () -> {
             String q = searchEt.getText() != null

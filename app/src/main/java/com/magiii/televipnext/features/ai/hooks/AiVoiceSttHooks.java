@@ -269,12 +269,12 @@ public final class AiVoiceSttHooks {
                 });
             } catch (Throwable t) {
                 Logger.e(t);
-                String err = t.getMessage() != null ? t.getMessage() : "Error";
+                String err = t.getMessage() != null ? t.getMessage() : Translator.get(Keys.AiGenericError);
                 MainThread.post(() -> {
                     Activity a = actRef.get();
                     if (a != null && !a.isFinishing()) {
                         Toast.makeText(a,
-                                String.format(Locale.US, Translator.get(Keys.AiErrorPrefix), err),
+                                Translator.get(Keys.AiErrorPrefix, err),
                                 Toast.LENGTH_LONG).show();
                     }
                 });
