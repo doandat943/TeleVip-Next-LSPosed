@@ -213,6 +213,8 @@ public final class MessageBubblePipeline {
     private static volatile boolean overlaysHookInstalled = false;
     private static volatile boolean clientHasDrawOverlays = false;
     private static volatile boolean externalDrawHookInstalled = false;
+    private static volatile boolean sideButtonDrawHookInstalled = false;
+    private static volatile Method sideButtonHookedMethod = null;
     private static volatile boolean boundsHookInstalled = false;
     private static volatile boolean touchHookInstalled = false;
     private static volatile boolean bindHookInstalled = false;
@@ -321,12 +323,27 @@ public final class MessageBubblePipeline {
         ensureSetMessageObjectHook();
     }
 
+    /** Registers a floating {@code 32dp} side button beside eligible {@code ChatMessageCell} bubbles. */
+    public static void registerSideButton(BubbleSideButton.Action action) {
+        BubbleSideButtonHost.register(action);
+    }
+
     // -------------------------------------------------------------------------
     // Shared helpers (eliminating duplicate reflection & math across features)
     // -------------------------------------------------------------------------
 
     public static Object getCellMessageObject(View cell) {
         return MessageBubbleReflect.getCellMessageObject(cell);
+    }
+
+    /** Populates {@code out} with {@code ChatMessageCell}'s background bounds; returns {@code true} if non-empty. */
+    public static boolean getCellBackgroundBounds(View cell, Rect out) {
+        return MessageBubbleReflect.getCellBackgroundBounds(cell, out);
+    }
+
+    /** Returns {@code true} when {@code rawMsgObj} represents an outgoing message. */
+    public static boolean isMessageOutgoing(Object rawMsgObj) {
+        return MessageBubbleReflect.isMessageOutgoing(rawMsgObj);
     }
 
     /** Returns {@code true} when {@code cell} displays a sender/channel avatar (R8-safe across all clients). */
@@ -1099,6 +1116,27 @@ public final class MessageBubblePipeline {
     // Hook group 6: External Canvas draws (non-bgDraw methods called by parent)
     // -------------------------------------------------------------------------
 
+    static synchronized void ensureSideButtonDrawHook() {
+        if (sideButtonDrawHookInstalled || externalDrawHookInstalled) return;
+        Class<?> cellCls = ClassLoad.getClass(ClassNames.CHAT_MESSAGE_CELL, Utils.classLoader, false);
+        if (cellCls == null) return;
+        String mapped = Obfuscate.getMethodName("ChatMessageCell", "drawSideButton");
+        Method m = ReflectHelper.findMethodInHierarchy(cellCls, mapped, Canvas.class, boolean.class);
+        if (m == null && !"drawSideButton".equals(mapped)) {
+            m = ReflectHelper.findMethodInHierarchy(cellCls, "drawSideButton", Canvas.class, boolean.class);
+        }
+        if (m == null || Modifier.isStatic(m.getModifiers()) || m.getReturnType() != void.class) {
+            return;
+        }
+        try {
+            HMethod.hookMethod(m, createExternalDrawHook(false));
+            sideButtonHookedMethod = m;
+            sideButtonDrawHookInstalled = true;
+        } catch (Throwable t) {
+            Logger.e(t);
+        }
+    }
+
     private static synchronized void ensureExternalDrawHooks() {
         if (externalDrawHookInstalled) return;
         Class<?> cellCls = ClassLoad.getClass(ClassNames.CHAT_MESSAGE_CELL, Utils.classLoader, false);
@@ -1112,6 +1150,7 @@ public final class MessageBubblePipeline {
 
         for (Class<?> c = cellCls; c != null && c != View.class && c != android.view.ViewGroup.class && c != Object.class; c = c.getSuperclass()) {
             for (Method m : c.getDeclaredMethods()) {
+                if (m.equals(sideButtonHookedMethod)) continue;
                 int mod = m.getModifiers();
                 if (Modifier.isStatic(mod) || Modifier.isAbstract(mod) || !Modifier.isPublic(mod)
                         || m.isSynthetic() || m.isBridge() || m.getParameterCount() > 4) {

@@ -2,7 +2,6 @@ package com.magiii.televipnext.features.filters;
 
 import android.app.Activity;
 import android.content.Context;
-import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.os.Bundle;
 import android.text.SpannableString;
@@ -113,6 +112,8 @@ public final class MessageFilterHooks {
             MessageFilterConfig.addListener(MessageFilterHooks::refreshVisibleViews);
             MessageFilterFeedController.hookChatActivityFeed();
             hookChatMessageCell();
+            MessageBubblePipeline.registerSideButton(
+                    MessageFilterBubbleRenderer.createRehideSideButtonAction());
             hookDialogCell();
             hookDownloadController();
             hookNotificationsController();
@@ -250,11 +251,6 @@ public final class MessageFilterHooks {
         MessageBubblePipeline.registerRenderInterceptor(MessageFilterBubbleRenderer.createRenderInterceptor());
         MessageBubblePipeline.registerShapeListener(MessageFilterBubbleRenderer.createShapeListener());
         MessageBubblePipeline.registerCellBindObserver(MessageFilterBubbleRenderer.createCellBindObserver());
-    }
-
-    /** Copies any visible filter re-hide pill bounds for {@code cell} into {@code out}. */
-    public static boolean getActiveRehidePillRect(View cell, RectF out) {
-        return MessageFilterBubbleRenderer.getActiveRehidePillRect(cell, out);
     }
 
     // -------------------------------------------------------------------------

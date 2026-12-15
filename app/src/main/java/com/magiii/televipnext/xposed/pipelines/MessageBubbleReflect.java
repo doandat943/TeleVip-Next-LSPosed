@@ -12,7 +12,9 @@ import android.view.View;
 
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
+import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
+import com.magiii.televipnext.telegram.obfuscate.ObfuscationManager;
 import com.magiii.televipnext.core.utils.Utils;
 import com.magiii.televipnext.xposed.ReflectHelper;
 
@@ -21,6 +23,7 @@ import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.HashSet;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Package-internal reflection cache, obfuscation-safe method/field lookup helpers,
@@ -56,6 +59,14 @@ final class MessageBubbleReflect {
     private static volatile Method cachedGetAvatarImageMethod;
     private static volatile boolean getAvatarImageScanned = false;
 
+    // Epoch-safe caches for ChatMessageCell bubble/side-button accessors and MessageObject outgoing state
+    private static final Object ACCESSOR_EPOCH_LOCK = new Object();
+    private static volatile Object cachedAccessorMappingRef;
+    private static final ConcurrentHashMap<Class<?>, CellBgSideAccessors> CELL_BG_SIDE_ACCESSORS =
+            new ConcurrentHashMap<>();
+    private static final ConcurrentHashMap<Class<?>, MsgObjOutAccessors> MSG_OUT_ACCESSORS =
+            new ConcurrentHashMap<>();
+
     // Lazy UI-thread scratch objects for native bubble shell rendering & shader luminance sampling
     // (never allocated in <clinit> so pure-JVM unit tests can load this class cleanly)
     private static Rect savedShellBounds;
@@ -85,6 +96,85 @@ final class MessageBubbleReflect {
         } catch (Throwable ignored) {
             return false;
         }
+    }
+
+    /**
+     * Populates {@code out} with {@code ChatMessageCell#getBackgroundDrawableLeft/Top/Right/Bottom}
+     * and returns {@code true} when the resulting bounds are non-empty.
+     */
+    static boolean getCellBackgroundBounds(View cell, Rect out) {
+        if (cell == null || out == null) return false;
+        CellBgSideAccessors acc = resolveCellBgSideAccessors(cell.getClass());
+        int left = acc.getBgLeft(cell);
+        int top = acc.getBgTop(cell);
+        int right = acc.getBgRight(cell);
+        int bottom = acc.getBgBottom(cell);
+        out.set(left, top, right, bottom);
+        return right > left && bottom > top;
+    }
+
+    /**
+     * Reads {@code ChatMessageCell}'s native {@code sideButtonVisible} flag and, when visible,
+     * copies {@code (sideStartX, sideStartY)} into {@code outXY}.
+     */
+    static boolean readNativeSideButton(View cell, float[] outXY) {
+        if (cell == null) {
+            if (outXY != null && outXY.length >= 2) {
+                outXY[0] = -1f;
+                outXY[1] = -1f;
+            }
+            return false;
+        }
+        CellBgSideAccessors acc = resolveCellBgSideAccessors(cell.getClass());
+        boolean visible = acc.isSideButtonVisible(cell);
+        if (outXY != null && outXY.length >= 2) {
+            if (visible) {
+                outXY[0] = acc.getSideStartX(cell);
+                outXY[1] = acc.getSideStartY(cell);
+            } else {
+                outXY[0] = -1f;
+                outXY[1] = -1f;
+            }
+        }
+        return visible;
+    }
+
+    /** Returns {@code true} when {@code rawMsgObj} represents an outgoing message. */
+    static boolean isMessageOutgoing(Object rawMsgObj) {
+        if (rawMsgObj == null) return false;
+        MsgObjOutAccessors acc = resolveMsgOutAccessors(rawMsgObj.getClass());
+        return acc.isOutgoing(rawMsgObj);
+    }
+
+    private static void syncAccessorMappingEpoch() {
+        Object cur = ObfuscationManager.peekCurrent();
+        if (cur != cachedAccessorMappingRef) {
+            synchronized (ACCESSOR_EPOCH_LOCK) {
+                if (cur != cachedAccessorMappingRef) {
+                    CELL_BG_SIDE_ACCESSORS.clear();
+                    MSG_OUT_ACCESSORS.clear();
+                    cachedAccessorMappingRef = cur;
+                }
+            }
+        }
+    }
+
+    private static CellBgSideAccessors resolveCellBgSideAccessors(Class<?> cellCls) {
+        syncAccessorMappingEpoch();
+        CellBgSideAccessors acc = CELL_BG_SIDE_ACCESSORS.get(cellCls);
+        if (acc != null) return acc;
+        CellBgSideAccessors created = new CellBgSideAccessors(cellCls);
+        CellBgSideAccessors prev = CELL_BG_SIDE_ACCESSORS.putIfAbsent(cellCls, created);
+        return prev != null ? prev : created;
+    }
+
+    private static MsgObjOutAccessors resolveMsgOutAccessors(Class<?> msgCls) {
+        syncAccessorMappingEpoch();
+        MsgObjOutAccessors acc = MSG_OUT_ACCESSORS.get(msgCls);
+        if (acc != null) return acc;
+        MsgObjOutAccessors created = new MsgObjOutAccessors(msgCls);
+        MsgObjOutAccessors prev = MSG_OUT_ACCESSORS.putIfAbsent(msgCls, created);
+        return prev != null ? prev : created;
     }
 
     static boolean drawNativeBubbleShell(
@@ -571,5 +661,137 @@ final class MessageBubbleReflect {
             }
         }
         return null;
+    }
+
+    private static final class CellBgSideAccessors {
+        final Method bgLeft;
+        final Method bgTop;
+        final Method bgRight;
+        final Method bgBottom;
+        final Field sideButtonVisibleField;
+        final Field sideStartXField;
+        final Field sideStartYField;
+        final Method getSideStartXMethod;
+        final Method getSideStartYMethod;
+
+        CellBgSideAccessors(Class<?> cellCls) {
+            bgLeft = resolveZeroArg(cellCls, "getBackgroundDrawableLeft", int.class);
+            bgTop = resolveZeroArg(cellCls, "getBackgroundDrawableTop", int.class);
+            bgRight = resolveZeroArg(cellCls, "getBackgroundDrawableRight", int.class);
+            bgBottom = resolveZeroArg(cellCls, "getBackgroundDrawableBottom", int.class);
+            Field vis = MappedReflect.resolveField(cellCls, "ChatMessageCell", "sideButtonVisible");
+            sideButtonVisibleField = (vis != null && (vis.getType() == boolean.class || vis.getType() == Boolean.class))
+                    ? vis : null;
+            Field sx = MappedReflect.resolveField(cellCls, "ChatMessageCell", "sideStartX");
+            sideStartXField = (sx != null && sx.getType() == float.class) ? sx : null;
+            Field sy = MappedReflect.resolveField(cellCls, "ChatMessageCell", "sideStartY");
+            sideStartYField = (sy != null && sy.getType() == float.class) ? sy : null;
+            getSideStartXMethod = resolveZeroArg(cellCls, "getSideButtonStartX", float.class);
+            getSideStartYMethod = resolveZeroArg(cellCls, "getSideButtonStartY", float.class);
+        }
+
+        private static Method resolveZeroArg(Class<?> cls, String rawName, Class<?> returnType) {
+            Method m = MappedReflect.resolveMethodInHierarchy(cls, "ChatMessageCell", rawName);
+            return (m != null && m.getReturnType() == returnType) ? m : null;
+        }
+
+        int getBgLeft(View cell) {
+            return invokeInt(bgLeft, cell, 0);
+        }
+
+        int getBgTop(View cell) {
+            return invokeInt(bgTop, cell, 0);
+        }
+
+        int getBgRight(View cell) {
+            return invokeInt(bgRight, cell, 0);
+        }
+
+        int getBgBottom(View cell) {
+            return invokeInt(bgBottom, cell, 0);
+        }
+
+        boolean isSideButtonVisible(View cell) {
+            if (sideButtonVisibleField == null) return false;
+            try {
+                if (sideButtonVisibleField.getType() == boolean.class) {
+                    return sideButtonVisibleField.getBoolean(cell);
+                }
+                Object val = sideButtonVisibleField.get(cell);
+                return val instanceof Boolean && (Boolean) val;
+            } catch (Throwable ignored) {
+                return false;
+            }
+        }
+
+        float getSideStartX(View cell) {
+            if (sideStartXField != null) {
+                try {
+                    return sideStartXField.getFloat(cell);
+                } catch (Throwable ignored) {}
+            }
+            return invokeFloat(getSideStartXMethod, cell, -1f);
+        }
+
+        float getSideStartY(View cell) {
+            if (sideStartYField != null) {
+                try {
+                    return sideStartYField.getFloat(cell);
+                } catch (Throwable ignored) {}
+            }
+            return invokeFloat(getSideStartYMethod, cell, -1f);
+        }
+
+        private static int invokeInt(Method m, Object target, int def) {
+            if (m == null) return def;
+            try {
+                Object v = m.invoke(target);
+                return v instanceof Number ? ((Number) v).intValue() : def;
+            } catch (Throwable ignored) {
+                return def;
+            }
+        }
+
+        private static float invokeFloat(Method m, Object target, float def) {
+            if (m == null) return def;
+            try {
+                Object v = m.invoke(target);
+                return v instanceof Number ? ((Number) v).floatValue() : def;
+            } catch (Throwable ignored) {
+                return def;
+            }
+        }
+    }
+
+    private static final class MsgObjOutAccessors {
+        final Method isOutOwnerMethod;
+        final Field messageOwnerField;
+
+        MsgObjOutAccessors(Class<?> msgCls) {
+            Method m = MappedReflect.resolveMethodInHierarchy(msgCls, "MessageObject", "isOutOwner");
+            isOutOwnerMethod = (m != null && (m.getReturnType() == boolean.class || m.getReturnType() == Boolean.class))
+                    ? m : null;
+            messageOwnerField = MappedReflect.resolveField(msgCls, "MessageObject", "messageOwner");
+        }
+
+        boolean isOutgoing(Object rawMsgObj) {
+            if (isOutOwnerMethod != null) {
+                try {
+                    Object res = isOutOwnerMethod.invoke(rawMsgObj);
+                    if (res instanceof Boolean) {
+                        return (Boolean) res;
+                    }
+                } catch (Throwable ignored) {}
+            }
+            if (messageOwnerField != null) {
+                try {
+                    Object tlMsg = messageOwnerField.get(rawMsgObj);
+                    if (tlMsg != null) {
+                        return MappedReflect.getBoolean(tlMsg, "TLRPC$Message", "out", false);
+                    }
+                } catch (Throwable ignored) {}
+            }
+            return false;
+        }
     }
 }
