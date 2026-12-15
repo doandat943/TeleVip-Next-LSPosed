@@ -6,7 +6,6 @@ import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.config.ConfigManager;
 import com.magiii.televipnext.core.reflect.MappedReflect;
-import com.magiii.televipnext.features.chats.ChatUxConfig;
 import com.magiii.televipnext.xposed.BaseMethodHook;
 import com.magiii.televipnext.xposed.HMethod;
 import com.magiii.televipnext.core.logging.Logger;
@@ -73,7 +72,7 @@ public class DisableNextChannel {
                     protected void beforeMethod(MethodHookParam param) {
                         boolean channelOff = ConfigManager.disableNextChannel != null
                                 && ConfigManager.disableNextChannel.isEnable();
-                        boolean topicOff = ChatUxConfig.isDisablePullToNextTopic();
+                        boolean topicOff = isTopicPullDisabled();
                         if (!channelOff && !topicOff) {
                             return;
                         }
@@ -129,7 +128,7 @@ public class DisableNextChannel {
             protected void afterMethod(MethodHookParam param) {
                 boolean channelOff = ConfigManager.disableNextChannel != null
                         && ConfigManager.disableNextChannel.isEnable();
-                boolean topicOff = ChatUxConfig.isDisablePullToNextTopic();
+                boolean topicOff = isTopicPullDisabled();
                 if (!channelOff && !topicOff) {
                     return;
                 }
@@ -176,9 +175,14 @@ public class DisableNextChannel {
         return true;
     }
 
+    static boolean isTopicPullDisabled() {
+        return ConfigManager.disablePullToNextTopic != null
+                && ConfigManager.disablePullToNextTopic.isEnable();
+    }
+
     static boolean shouldBlockPullUp(boolean enabled, boolean isTopic) {
         if (isTopic) {
-            return ChatUxConfig.isDisablePullToNextTopic();
+            return isTopicPullDisabled();
         }
         return enabled;
     }

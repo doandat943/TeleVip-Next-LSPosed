@@ -11,6 +11,7 @@ import com.magiii.televipnext.features.ai.core.AiConfig;
 import com.magiii.televipnext.features.ai.core.AiKeyStore;
 import com.magiii.televipnext.features.ai.core.AiProvider;
 import com.magiii.televipnext.features.ai.core.AiToolConnector;
+import com.magiii.televipnext.features.chats.ChatUxConfig;
 import com.magiii.televipnext.features.chats.automation.AutoForwardConfig;
 import com.magiii.televipnext.features.chats.automation.AutoReplyConfig;
 import com.magiii.televipnext.features.filters.MessageFilterConfig;
@@ -18,6 +19,7 @@ import com.magiii.televipnext.features.ghost.GhostConfig;
 import com.magiii.televipnext.features.login.LoginCompatStore;
 import com.magiii.televipnext.features.privacy.PrivacyShieldConfig;
 import com.magiii.televipnext.features.translator.TranslatorConfig;
+import com.magiii.televipnext.features.ui.chatappearance.ChatAppearanceConfig;
 import com.magiii.televipnext.core.i18n.Keys;
 
 import java.util.ArrayList;
@@ -102,8 +104,10 @@ public final class SettingsBackupCodec {
         allow(Keys.ClearUrlsCustomRules, ValueType.STRING, CAT_PRIVACY);
         allow(Keys.PrivacyShield, ValueType.BOOLEAN, CAT_PRIVACY);
         allow(Keys.PrivacyShieldData, ValueType.STRING, CAT_PRIVACY);
-        allow(Keys.BypassPlayStoreRestrictions, ValueType.BOOLEAN, CAT_PRIVACY);
         allow(Keys.HideOnline, ValueType.BOOLEAN, CAT_PRIVACY);
+        allow(Keys.NotificationGuard, ValueType.BOOLEAN, CAT_PRIVACY);
+        allow(Keys.NotificationGuardData, ValueType.STRING, CAT_PRIVACY);
+        allow(Keys.LockMuteToggle, ValueType.BOOLEAN, CAT_PRIVACY);
 
         // Stories
         allow(Keys.HideStoriesChatList, ValueType.BOOLEAN, CAT_STORIES);
@@ -135,18 +139,12 @@ public final class SettingsBackupCodec {
         allow(Keys.ConfirmSendPaidReaction, ValueType.BOOLEAN, CAT_MESSAGES);
         allow(Keys.AutoSplitLongMessages, ValueType.BOOLEAN, CAT_MESSAGES);
         allow(Keys.AutoSplitLongMessagesData, ValueType.STRING, CAT_MESSAGES);
-        allow(Keys.MessageContextMenu, ValueType.BOOLEAN, CAT_MESSAGES);
-        allow(Keys.MessageMenuData, ValueType.STRING, CAT_MESSAGES);
-        allow(Keys.MenuHubData, ValueType.STRING, CAT_MESSAGES);
         allow(Keys.AutoReply, ValueType.BOOLEAN, CAT_MESSAGES);
         allow(Keys.AutoReplyData, ValueType.STRING, CAT_MESSAGES);
         allow(Keys.AutoForward, ValueType.BOOLEAN, CAT_MESSAGES);
         allow(Keys.AutoForwardData, ValueType.STRING, CAT_MESSAGES);
-        allow(Keys.NotificationGuard, ValueType.BOOLEAN, CAT_MESSAGES);
-        allow(Keys.NotificationGuardData, ValueType.STRING, CAT_MESSAGES);
         allow(Keys.ChatUxPack, ValueType.BOOLEAN, CAT_MESSAGES);
         allow(Keys.ChatUxPackData, ValueType.STRING, CAT_MESSAGES);
-        allow(Keys.LockMuteToggle, ValueType.BOOLEAN, CAT_MESSAGES);
         allow(Keys.CustomMessageTimeFormat, ValueType.BOOLEAN, CAT_MESSAGES);
         allow(Keys.MessageTimeFormatData, ValueType.STRING, CAT_MESSAGES);
 
@@ -197,7 +195,10 @@ public final class SettingsBackupCodec {
         allow(Keys.HideNewChatButton, ValueType.BOOLEAN, CAT_APPEARANCE);
         allow(Keys.HideStoryCameraFab, ValueType.BOOLEAN, CAT_APPEARANCE);
         allow(Keys.HidePinnedMessages, ValueType.BOOLEAN, CAT_APPEARANCE);
+        allow(Keys.ChatAppearancePack, ValueType.BOOLEAN, CAT_APPEARANCE);
+        allow(Keys.ChatAppearancePackData, ValueType.STRING, CAT_APPEARANCE);
         allow(Keys.DisableNextChannel, ValueType.BOOLEAN, CAT_APPEARANCE);
+        allow(Keys.ChatUxDisableNextTopic, ValueType.BOOLEAN, CAT_APPEARANCE);
         allow(Keys.DisablePredictiveBack, ValueType.BOOLEAN, CAT_APPEARANCE);
         allow(Keys.HideProxySponsor, ValueType.BOOLEAN, CAT_APPEARANCE);
         allow(Keys.HideSponsoredAds, ValueType.BOOLEAN, CAT_APPEARANCE);
@@ -215,6 +216,9 @@ public final class SettingsBackupCodec {
         allow(Keys.DisableNumberRounding, ValueType.BOOLEAN, CAT_APPEARANCE);
         allow(Keys.AlwaysShowProxy, ValueType.BOOLEAN, CAT_APPEARANCE);
         allow(Keys.AlwaysShowDownloads, ValueType.BOOLEAN, CAT_APPEARANCE);
+        allow(Keys.MessageContextMenu, ValueType.BOOLEAN, CAT_APPEARANCE);
+        allow(Keys.MessageMenuData, ValueType.STRING, CAT_APPEARANCE);
+        allow(Keys.MenuHubData, ValueType.STRING, CAT_APPEARANCE);
         allow(Keys.Calendar + "Int", ValueType.INT, CAT_APPEARANCE);
         allow(Keys.LiquidGlass + "Int", ValueType.INT, CAT_APPEARANCE);
         allow("LiquidGlassOpacityInt", ValueType.INT, CAT_APPEARANCE);
@@ -235,6 +239,7 @@ public final class SettingsBackupCodec {
         allow(Keys.CustomDefaultFolder, ValueType.BOOLEAN, CAT_OTHER);
         allow(Keys.UnlimitedPinnedChats, ValueType.BOOLEAN, CAT_OTHER);
         allow(Keys.UnlockAccountLimit, ValueType.BOOLEAN, CAT_OTHER);
+        allow(Keys.BypassPlayStoreRestrictions, ValueType.BOOLEAN, CAT_OTHER);
         allow(Keys.RemovesContentSaving, ValueType.BOOLEAN, CAT_OTHER);
         allow(Keys.SayWhereCopyCameFrom, ValueType.BOOLEAN, CAT_OTHER);
         allow(Keys.CopyAttrSender, ValueType.BOOLEAN, CAT_OTHER);
@@ -736,9 +741,32 @@ public final class SettingsBackupCodec {
             }
         }
 
+        ChatUxConfig.LegacyMigrationResult legacyChatUx = null;
+        Object rawChatUxData = writes.get(Keys.ChatUxPackData);
+        if (rawChatUxData instanceof String) {
+            legacyChatUx = ChatUxConfig.parseLegacyPayload((String) rawChatUxData);
+            if (legacyChatUx != null) {
+                writes.put(Keys.ChatUxPackData, ChatUxConfig.serialize(legacyChatUx.composerState));
+                writes.put(Keys.ChatUxPack, legacyChatUx.composerState.enabled);
+                if (!parsed.flatSettings.containsKey(Keys.ChatAppearancePackData)) {
+                    writes.put(Keys.ChatAppearancePackData, ChatAppearanceConfig.serialize(legacyChatUx.appearanceState));
+                    writes.put(Keys.ChatAppearancePack, legacyChatUx.appearanceState.enabled);
+                    removals.remove(Keys.ChatAppearancePackData);
+                    removals.remove(Keys.ChatAppearancePack);
+                }
+                if (!parsed.flatSettings.containsKey(Keys.ChatUxDisableNextTopic)) {
+                    writes.put(Keys.ChatUxDisableNextTopic, legacyChatUx.disablePullToNextTopic);
+                    removals.remove(Keys.ChatUxDisableNextTopic);
+                }
+            }
+        }
+
         // Translator Provider: in Merge mode, preserve existing device API keys when imported backup has none
         if (parsed.translator != null) {
             TranslatorConfig.State nextTr = parsed.translator.copy();
+            if (legacyChatUx != null && legacyChatUx.hideTranslateBar) {
+                nextTr.hideTranslateBar = true;
+            }
             if (!resetFirst) {
                 TranslatorConfig.State curTr = parseTranslatorStateFromSnapshot(cur);
                 if (nextTr.deeplApiKey.isEmpty() && !curTr.deeplApiKey.isEmpty()) {
@@ -751,6 +779,16 @@ public final class SettingsBackupCodec {
             removals.remove(Keys.TranslatorProvider);
             removals.remove(Keys.TranslatorProviderData);
             applied++;
+        } else if (legacyChatUx != null && legacyChatUx.hideTranslateBar) {
+            TranslatorConfig.State nextTr = resetFirst
+                    ? new TranslatorConfig.State()
+                    : parseTranslatorStateFromSnapshot(cur);
+            nextTr.hideTranslateBar = true;
+            nextTr.normalize();
+            writes.put(Keys.TranslatorProvider, nextTr.enabled);
+            writes.put(Keys.TranslatorProviderData, TranslatorConfig.serializeForStorage(nextTr));
+            removals.remove(Keys.TranslatorProvider);
+            removals.remove(Keys.TranslatorProviderData);
         }
 
         // AI Platform: in Merge mode, preserve existing provider & tool secrets when imported backup redacted them
@@ -1138,6 +1176,7 @@ public final class SettingsBackupCodec {
         obj.addProperty("translate_before_send_review", state.translateBeforeSendReview);
         obj.addProperty("force_global_translate", state.forceGlobalTranslate);
         obj.addProperty("show_compose_translate_button", state.showComposeTranslateButton);
+        obj.addProperty("hide_translate_bar", state.hideTranslateBar);
         obj.addProperty("bubble_translate_enabled", state.bubbleTranslateEnabled);
         obj.addProperty("bubble_translate_smart_lang_filter", state.bubbleTranslateSmartLangFilter);
         obj.addProperty("bubble_translate_outgoing", state.bubbleTranslateOutgoing);
@@ -1166,6 +1205,7 @@ public final class SettingsBackupCodec {
         s.translateBeforeSendReview = getBoolean(obj, "translate_before_send_review", true);
         s.forceGlobalTranslate = getBoolean(obj, "force_global_translate", true);
         s.showComposeTranslateButton = getBoolean(obj, "show_compose_translate_button", true);
+        s.hideTranslateBar = getBoolean(obj, "hide_translate_bar", false);
         s.bubbleTranslateEnabled = getBoolean(obj, "bubble_translate_enabled", false);
         s.bubbleTranslateSmartLangFilter = getBoolean(obj, "bubble_translate_smart_lang_filter", true);
         s.bubbleTranslateOutgoing = getBoolean(obj, "bubble_translate_outgoing", false);

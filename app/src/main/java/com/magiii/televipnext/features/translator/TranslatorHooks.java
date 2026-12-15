@@ -21,7 +21,6 @@ import com.magiii.televipnext.features.ai.core.AiResolvedModel;
 import com.magiii.televipnext.features.ai.core.AiTaskSlot;
 import com.magiii.televipnext.features.ai.hooks.AiMessageMenuHooks;
 import com.magiii.televipnext.features.ai.ui.AiResponseSheet;
-import com.magiii.televipnext.features.chats.ChatUxConfig;
 import com.magiii.televipnext.features.ghost.GhostPeerResolver;
 import com.magiii.televipnext.features.hiddenchats.HiddenChatsSession;
 import com.magiii.televipnext.features.translator.TranslationEntityCodec.DecodedText;
@@ -531,7 +530,11 @@ public final class TranslatorHooks {
         hookTcBool(tcCls, "isDialogTranslatable", "isDialogTranslatable", new BaseMethodHook() {
             @Override
             protected void beforeMethod(MethodHookParam param) {
-                if (!isFeatureEnabled() || isHideTranslateBarActive()) return;
+                if (isHideTranslateBarActive()) {
+                    param.setResult(Boolean.TRUE);
+                    return;
+                }
+                if (!isFeatureEnabled()) return;
                 State st = TranslatorConfig.getState();
                 if (isDialogPrivacyBlockedFromHook(param, st)) {
                     param.setResult(Boolean.FALSE);
@@ -558,7 +561,11 @@ public final class TranslatorHooks {
                         return;
                     }
                 }
-                if (!isFeatureEnabled() || isHideTranslateBarActive()) return;
+                if (isHideTranslateBarActive()) {
+                    param.setResult(Boolean.TRUE);
+                    return;
+                }
+                if (!isFeatureEnabled()) return;
                 State st = TranslatorConfig.getState();
                 if (isDialogPrivacyBlockedFromHook(param, st)) {
                     param.setResult(Boolean.TRUE);
@@ -808,12 +815,7 @@ public final class TranslatorHooks {
     }
 
     private static boolean isHideTranslateBarActive() {
-        try {
-            ChatUxConfig.State ux = ChatUxConfig.load();
-            return ux != null && ux.enabled && ux.hideTranslateBar;
-        } catch (Throwable ignored) {
-            return false;
-        }
+        return TranslatorConfig.isHideTranslateBarActive();
     }
 
     // -------------------------------------------------------------------------

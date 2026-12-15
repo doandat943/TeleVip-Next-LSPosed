@@ -139,6 +139,7 @@ public final class SettingsBackupManager {
         safeRun(AutoForwardConfig::invalidateCache);
         safeRun(NotificationGuardConfig::invalidateCache);
         safeRun(ChatUxConfig::invalidateCache);
+        safeRun(com.magiii.televipnext.features.ui.chatappearance.ChatAppearanceConfig::invalidateCache);
         safeRun(MessageTimeConfig::invalidateCache);
         safeRun(PeerBadgesConfig::invalidateCache);
         safeRun(MessageFilterConfig::reloadFromPrefs);

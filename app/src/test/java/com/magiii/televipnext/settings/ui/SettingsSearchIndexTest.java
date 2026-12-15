@@ -122,6 +122,8 @@ public class SettingsSearchIndexTest {
                 Keys.AutoForward,
                 Keys.NotificationGuard,
                 Keys.ChatUxPack,
+                Keys.ChatAppearancePack,
+                Keys.SpecialContactsBtn,
                 Keys.CustomMessageTimeFormat,
                 Keys.PeerBadges,
                 Keys.CleanTrackingLinks,
@@ -129,7 +131,9 @@ public class SettingsSearchIndexTest {
                 Keys.CustomAppFont,
                 Keys.CustomStoragePath,
                 Keys.HiddenChatsVault,
-                Keys.GhostOptionsAndExceptions
+                Keys.GhostOptionsAndExceptions,
+                Keys.Language,
+                Keys.BugReportTitle
         };
 
         for (String key : allSheetKeys) {
@@ -157,8 +161,12 @@ public class SettingsSearchIndexTest {
                         null, SettingsSheetRouter.resolveExtraSearchTerms(Keys.CustomMessageTimeFormat)),
                 entry(Keys.PeerBadges, 2, "Peer Badges", "", "Formatting", "Appearance",
                         null, SettingsSheetRouter.resolveExtraSearchTerms(Keys.PeerBadges)),
-                entry(Keys.CallRecording, 3, "Call Recording", "", "Connections", "Tools",
-                        null, SettingsSheetRouter.resolveExtraSearchTerms(Keys.CallRecording))
+                entry(Keys.CallRecording, 3, "Call Recording", "", "Calls", "Tools",
+                        null, SettingsSheetRouter.resolveExtraSearchTerms(Keys.CallRecording)),
+                entry(Keys.ChatAppearancePack, 2, "Chat Screen & Declutter", "", "Layout", "Appearance",
+                        null, SettingsSheetRouter.resolveExtraSearchTerms(Keys.ChatAppearancePack)),
+                entry(Keys.SpecialContactsBtn, 0, "Special Contacts Tracker", "", "Privacy", "Privacy",
+                        null, SettingsSheetRouter.resolveExtraSearchTerms(Keys.SpecialContactsBtn))
         );
 
         assertEquals(Keys.SayWhereCopyCameFrom, SettingsSearchIndex.search(index, "forward source").get(0).key);
@@ -168,5 +176,7 @@ public class SettingsSearchIndexTest {
         assertEquals(Keys.CustomMessageTimeFormat, SettingsSearchIndex.search(index, "timezone utc").get(0).key);
         assertEquals(Keys.PeerBadges, SettingsSearchIndex.search(index, "mutual contact").get(0).key);
         assertEquals(Keys.CallRecording, SettingsSearchIndex.search(index, "call record stereo").get(0).key);
+        assertEquals(Keys.ChatAppearancePack, SettingsSearchIndex.search(index, "sticker scale").get(0).key);
+        assertEquals(Keys.SpecialContactsBtn, SettingsSearchIndex.search(index, "special contacts").get(0).key);
     }
 }

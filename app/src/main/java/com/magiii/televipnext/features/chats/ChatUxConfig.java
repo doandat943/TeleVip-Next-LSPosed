@@ -2,8 +2,11 @@ package com.magiii.televipnext.features.chats;
 
 import com.google.gson.JsonObject;
 import com.magiii.televipnext.core.config.ConfigManager;
+import com.magiii.televipnext.core.config.ConfigPreferences;
 import com.magiii.televipnext.core.config.JsonConfigStore;
 import com.magiii.televipnext.core.i18n.Keys;
+import com.magiii.televipnext.features.translator.TranslatorConfig;
+import com.magiii.televipnext.features.ui.chatappearance.ChatAppearanceConfig;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -11,19 +14,30 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Configuration store for Chat &amp; Composer UX enhancements:
- * Mention by ID, Plain-Text Paste, Hide Keyboard on Scroll, Disable Pull to Next Topic,
- * Reactions &amp; Stickers controls (double-tap off, effects off, hide time, sticker scale, keep cache),
- * Chat Declutter (channel share, channel bar buttons, greeting stickers, translate bar, Send as),
- * Default Hide Sender on Forward, Composer RTL/LTR Text Direction menu, Crop &amp; Caption Guard,
- * My Messages, Fake Typing, and Special Contacts tracking.
+ * Configuration store for Composer &amp; Sending UX enhancements:
+ * Mention by ID, Plain-Text Paste, Composer RTL/LTR Text Direction menu,
+ * Default Hide Sender on Forward, Photo Crop &amp; Caption Guard, and Hide Keyboard on Scroll.
  */
 public final class ChatUxConfig {
 
-    public static final int[] STICKER_SCALE_PRESETS = {60, 75, 100, 115, 130};
     public static final String MARK_RLM = "\u200F";
     public static final String MARK_LRM = "\u200E";
     public static final String MARK_ZWNJ = "\u200C";
+
+    private static final String[] LEGACY_MOVED_KEYS = {
+            "disablePullToNextTopic",
+            "hideTranslateBar",
+            "hideGreetingStickers",
+            "hideChannelShareButton",
+            "hideChannelBarButtons",
+            "hideSendAsButton",
+            "disableDoubleTapReaction",
+            "turnOffReactionEffects",
+            "hideReactionsUnderMessages",
+            "hideTimeOnStickers",
+            "keepDownloadedStickers",
+            "stickerScalePercent"
+    };
 
     private static final Pattern MENTION_ID_PATTERN =
             Pattern.compile("(?:(?<![A-Za-z0-9_])@|tg://user\\?id=)(\\d{5,15})(?![0-9])");
@@ -44,44 +58,20 @@ public final class ChatUxConfig {
         public boolean enabled = false;
         public boolean mentionById = true;
         public boolean useNormalPaste = false;
-        public boolean hideKeyboardOnScroll = false;
-        public boolean disablePullToNextTopic = false;
-        public boolean hideChannelShareButton = false;
-        public boolean hideReactionsUnderMessages = false;
-        public boolean disableDoubleTapReaction = false;
-        public boolean turnOffReactionEffects = false;
-        public boolean hideGreetingStickers = false;
-        public boolean hideTranslateBar = false;
-        public boolean hideChannelBarButtons = false;
-        public boolean hideSendAsButton = false;
-        public boolean hideTimeOnStickers = false;
-        public int stickerScalePercent = 100;
-        public boolean keepDownloadedStickers = false;
-        public boolean defaultHideSenderForward = false;
         public boolean composerTextDirectionMenu = false;
+        public boolean defaultHideSenderForward = false;
         public boolean guardPhotoCropAndCaptions = false;
+        public boolean hideKeyboardOnScroll = false;
 
         public State copy() {
             State c = new State();
             c.enabled = this.enabled;
             c.mentionById = this.mentionById;
             c.useNormalPaste = this.useNormalPaste;
-            c.hideKeyboardOnScroll = this.hideKeyboardOnScroll;
-            c.disablePullToNextTopic = this.disablePullToNextTopic;
-            c.hideChannelShareButton = this.hideChannelShareButton;
-            c.hideReactionsUnderMessages = this.hideReactionsUnderMessages;
-            c.disableDoubleTapReaction = this.disableDoubleTapReaction;
-            c.turnOffReactionEffects = this.turnOffReactionEffects;
-            c.hideGreetingStickers = this.hideGreetingStickers;
-            c.hideTranslateBar = this.hideTranslateBar;
-            c.hideChannelBarButtons = this.hideChannelBarButtons;
-            c.hideSendAsButton = this.hideSendAsButton;
-            c.hideTimeOnStickers = this.hideTimeOnStickers;
-            c.stickerScalePercent = normalizeStickerScale(this.stickerScalePercent);
-            c.keepDownloadedStickers = this.keepDownloadedStickers;
-            c.defaultHideSenderForward = this.defaultHideSenderForward;
             c.composerTextDirectionMenu = this.composerTextDirectionMenu;
+            c.defaultHideSenderForward = this.defaultHideSenderForward;
             c.guardPhotoCropAndCaptions = this.guardPhotoCropAndCaptions;
+            c.hideKeyboardOnScroll = this.hideKeyboardOnScroll;
             return c;
         }
 
@@ -89,23 +79,32 @@ public final class ChatUxConfig {
             int n = 0;
             if (mentionById) n++;
             if (useNormalPaste) n++;
-            if (hideKeyboardOnScroll) n++;
-            if (disablePullToNextTopic) n++;
-            if (hideChannelShareButton) n++;
-            if (hideReactionsUnderMessages) n++;
-            if (disableDoubleTapReaction) n++;
-            if (turnOffReactionEffects) n++;
-            if (hideGreetingStickers) n++;
-            if (hideTranslateBar) n++;
-            if (hideChannelBarButtons) n++;
-            if (hideSendAsButton) n++;
-            if (hideTimeOnStickers) n++;
-            if (normalizeStickerScale(stickerScalePercent) != 100) n++;
-            if (keepDownloadedStickers) n++;
-            if (defaultHideSenderForward) n++;
             if (composerTextDirectionMenu) n++;
+            if (defaultHideSenderForward) n++;
             if (guardPhotoCropAndCaptions) n++;
+            if (hideKeyboardOnScroll) n++;
             return n;
+        }
+    }
+
+    /**
+     * Split output extracted from a legacy monolithic {@code ChatUxPackData} payload.
+     */
+    public static final class LegacyMigrationResult {
+        public final State composerState;
+        public final ChatAppearanceConfig.State appearanceState;
+        public final boolean disablePullToNextTopic;
+        public final boolean hideTranslateBar;
+
+        LegacyMigrationResult(
+                State composerState,
+                ChatAppearanceConfig.State appearanceState,
+                boolean disablePullToNextTopic,
+                boolean hideTranslateBar) {
+            this.composerState = composerState;
+            this.appearanceState = appearanceState;
+            this.disablePullToNextTopic = disablePullToNextTopic;
+            this.hideTranslateBar = hideTranslateBar;
         }
     }
 
@@ -141,26 +140,87 @@ public final class ChatUxConfig {
         return load().enabled;
     }
 
-    public static boolean isDisablePullToNextTopic() {
-        State s = load();
-        return s.enabled && s.disablePullToNextTopic;
-    }
-
     public static void invalidateCache() {
         STORE.invalidateCache();
     }
 
-    public static int normalizeStickerScale(int pct) {
-        int best = 100;
-        int bestDist = Integer.MAX_VALUE;
-        for (int p : STICKER_SCALE_PRESETS) {
-            int d = Math.abs(p - pct);
-            if (d < bestDist) {
-                bestDist = d;
-                best = p;
+    /**
+     * Parses a legacy monolithic {@code ChatUxPackData} JSON payload into the new separated domain states.
+     * Returns {@code null} when the JSON has already been slimmed (or is invalid/empty).
+     */
+    public static LegacyMigrationResult parseLegacyPayload(String rawJson) {
+        JsonObject o = JsonConfigStore.parseObject(rawJson);
+        if (o == null || !hasLegacyMovedKeys(o)) {
+            return null;
+        }
+
+        boolean legacyEnabled = JsonConfigStore.optBool(o, "enabled", false);
+
+        State composer = deserialize(rawJson);
+        if (composer.enabled && composer.activeCount() == 0) {
+            composer.enabled = false;
+        }
+
+        ChatAppearanceConfig.State appearance = ChatAppearanceConfig.deserialize(rawJson);
+        if (appearance.enabled && appearance.activeCount() == 0) {
+            appearance.enabled = false;
+        }
+
+        boolean disableNextTopic = legacyEnabled
+                && JsonConfigStore.optBool(o, "disablePullToNextTopic", false);
+        boolean hideTranslateBar = legacyEnabled
+                && JsonConfigStore.optBool(o, "hideTranslateBar", false);
+
+        return new LegacyMigrationResult(composer, appearance, disableNextTopic, hideTranslateBar);
+    }
+
+    /**
+     * One-time idempotent migration for upgrades from builds where Appearance Declutter,
+     * Forum Topic gesture lock, and Hide Persistent Translate Bar lived inside {@code ChatUxPackData}.
+     */
+    public static void migrateLegacyIfNeeded() {
+        if (!ConfigPreferences.isInitialized()) return;
+        String raw = ConfigPreferences.getString(Keys.ChatUxPackData);
+        if (raw == null || raw.isEmpty()) return;
+        LegacyMigrationResult migrated = parseLegacyPayload(raw);
+        if (migrated == null) return;
+
+        if (!ConfigPreferences.contains(Keys.ChatAppearancePackData)) {
+            ConfigPreferences.putBoolean(Keys.ChatAppearancePack, migrated.appearanceState.enabled);
+            ConfigPreferences.putString(
+                    Keys.ChatAppearancePackData, ChatAppearanceConfig.serialize(migrated.appearanceState));
+            ChatAppearanceConfig.invalidateCache();
+        }
+
+        if (!ConfigPreferences.contains(Keys.ChatUxDisableNextTopic)) {
+            ConfigPreferences.putBoolean(Keys.ChatUxDisableNextTopic, migrated.disablePullToNextTopic);
+        }
+
+        if (migrated.hideTranslateBar) {
+            String rawTr = ConfigPreferences.getString(Keys.TranslatorProviderData);
+            JsonObject trObj = JsonConfigStore.parseObject(rawTr);
+            if (trObj == null || !trObj.has("hideTranslateBar")) {
+                TranslatorConfig.State tr = rawTr != null && !rawTr.trim().isEmpty()
+                        ? TranslatorConfig.parseFromStorageJson(rawTr)
+                        : new TranslatorConfig.State();
+                tr.hideTranslateBar = true;
+                ConfigPreferences.putString(
+                        Keys.TranslatorProviderData, TranslatorConfig.serializeForStorage(tr));
+                TranslatorConfig.reloadFromPrefs();
             }
         }
-        return best;
+
+        STORE.save(migrated.composerState);
+        if (ConfigManager.chatUxPack != null) {
+            ConfigManager.chatUxPack.setEnable(migrated.composerState.enabled);
+        }
+    }
+
+    private static boolean hasLegacyMovedKeys(JsonObject o) {
+        for (String key : LEGACY_MOVED_KEYS) {
+            if (o.has(key)) return true;
+        }
+        return false;
     }
 
     /**
@@ -194,22 +254,10 @@ public final class ChatUxConfig {
         o.addProperty("enabled", s.enabled);
         o.addProperty("mentionById", s.mentionById);
         o.addProperty("useNormalPaste", s.useNormalPaste);
-        o.addProperty("hideKeyboardOnScroll", s.hideKeyboardOnScroll);
-        o.addProperty("disablePullToNextTopic", s.disablePullToNextTopic);
-        o.addProperty("hideChannelShareButton", s.hideChannelShareButton);
-        o.addProperty("hideReactionsUnderMessages", s.hideReactionsUnderMessages);
-        o.addProperty("disableDoubleTapReaction", s.disableDoubleTapReaction);
-        o.addProperty("turnOffReactionEffects", s.turnOffReactionEffects);
-        o.addProperty("hideGreetingStickers", s.hideGreetingStickers);
-        o.addProperty("hideTranslateBar", s.hideTranslateBar);
-        o.addProperty("hideChannelBarButtons", s.hideChannelBarButtons);
-        o.addProperty("hideSendAsButton", s.hideSendAsButton);
-        o.addProperty("hideTimeOnStickers", s.hideTimeOnStickers);
-        o.addProperty("stickerScalePercent", normalizeStickerScale(s.stickerScalePercent));
-        o.addProperty("keepDownloadedStickers", s.keepDownloadedStickers);
-        o.addProperty("defaultHideSenderForward", s.defaultHideSenderForward);
         o.addProperty("composerTextDirectionMenu", s.composerTextDirectionMenu);
+        o.addProperty("defaultHideSenderForward", s.defaultHideSenderForward);
         o.addProperty("guardPhotoCropAndCaptions", s.guardPhotoCropAndCaptions);
+        o.addProperty("hideKeyboardOnScroll", s.hideKeyboardOnScroll);
         return o.toString();
     }
 
@@ -220,22 +268,10 @@ public final class ChatUxConfig {
         s.enabled = JsonConfigStore.optBool(o, "enabled", false);
         s.mentionById = JsonConfigStore.optBool(o, "mentionById", true);
         s.useNormalPaste = JsonConfigStore.optBool(o, "useNormalPaste", false);
-        s.hideKeyboardOnScroll = JsonConfigStore.optBool(o, "hideKeyboardOnScroll", false);
-        s.disablePullToNextTopic = JsonConfigStore.optBool(o, "disablePullToNextTopic", false);
-        s.hideChannelShareButton = JsonConfigStore.optBool(o, "hideChannelShareButton", false);
-        s.hideReactionsUnderMessages = JsonConfigStore.optBool(o, "hideReactionsUnderMessages", false);
-        s.disableDoubleTapReaction = JsonConfigStore.optBool(o, "disableDoubleTapReaction", false);
-        s.turnOffReactionEffects = JsonConfigStore.optBool(o, "turnOffReactionEffects", false);
-        s.hideGreetingStickers = JsonConfigStore.optBool(o, "hideGreetingStickers", false);
-        s.hideTranslateBar = JsonConfigStore.optBool(o, "hideTranslateBar", false);
-        s.hideChannelBarButtons = JsonConfigStore.optBool(o, "hideChannelBarButtons", false);
-        s.hideSendAsButton = JsonConfigStore.optBool(o, "hideSendAsButton", false);
-        s.hideTimeOnStickers = JsonConfigStore.optBool(o, "hideTimeOnStickers", false);
-        s.stickerScalePercent = normalizeStickerScale(JsonConfigStore.optInt(o, "stickerScalePercent", 100));
-        s.keepDownloadedStickers = JsonConfigStore.optBool(o, "keepDownloadedStickers", false);
-        s.defaultHideSenderForward = JsonConfigStore.optBool(o, "defaultHideSenderForward", false);
         s.composerTextDirectionMenu = JsonConfigStore.optBool(o, "composerTextDirectionMenu", false);
+        s.defaultHideSenderForward = JsonConfigStore.optBool(o, "defaultHideSenderForward", false);
         s.guardPhotoCropAndCaptions = JsonConfigStore.optBool(o, "guardPhotoCropAndCaptions", false);
+        s.hideKeyboardOnScroll = JsonConfigStore.optBool(o, "hideKeyboardOnScroll", false);
         return s;
     }
 

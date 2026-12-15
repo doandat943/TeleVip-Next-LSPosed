@@ -1207,17 +1207,6 @@ public class SettingsActivity {
                 creditsSection, toolsTab,
                 "channel telegram televipnext news updates",
                 openCredits);
-        String selectedLang = Translator.getSelectedLanguage();
-        String langSubtitle = Translator.LANG_AUTO.equals(selectedLang)
-                ? Translator.get(Keys.LanguageAuto)
-                : Translator.getLanguageDisplayName(selectedLang);
-        searchController.registerActionEntry(
-                Keys.Language, TAB_TOOLS,
-                Translator.get(Keys.Language),
-                langSubtitle,
-                creditsSection, toolsTab,
-                "language locale translation english vietnamese arabic russian spanish german french",
-                () -> CreditsSheet.show(context, this::rebuildUi, Keys.Language));
         searchController.registerActionEntry(
                 Keys.CheckForUpdates, TAB_TOOLS,
                 Translator.get(Keys.CheckForUpdates),
@@ -1232,13 +1221,6 @@ public class SettingsActivity {
                 creditsSection, toolsTab,
                 "changelog release notes whats new history",
                 openCredits);
-        searchController.registerActionEntry(
-                Keys.BugReportTitle, TAB_TOOLS,
-                Translator.get(Keys.BugReportTitle),
-                Translator.get(Keys.BugReportSubtitle),
-                creditsSection, toolsTab,
-                "bug report diagnostics logs export issue crash",
-                () -> CreditsSheet.show(context, this::rebuildUi, Keys.BugReportTitle));
         searchController.registerActionEntry(
                 Keys.SupportedClientsTitle, TAB_TOOLS,
                 Translator.get(Keys.SupportedClientsTitle),

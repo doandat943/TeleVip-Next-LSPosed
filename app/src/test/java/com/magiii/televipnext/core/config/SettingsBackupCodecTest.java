@@ -1,11 +1,13 @@
 package com.magiii.televipnext.core.config;
 
 import com.google.gson.Gson;
+import com.magiii.televipnext.features.chats.ChatUxConfig;
 import com.magiii.televipnext.features.chats.automation.AutoForwardConfig;
 import com.magiii.televipnext.features.chats.automation.AutoReplyConfig;
 import com.magiii.televipnext.features.filters.MessageFilterConfig;
 import com.magiii.televipnext.features.privacy.PrivacyShieldConfig;
 import com.magiii.televipnext.features.translator.TranslatorConfig;
+import com.magiii.televipnext.features.ui.chatappearance.ChatAppearanceConfig;
 import com.magiii.televipnext.core.i18n.Keys;
 
 import org.junit.Test;
@@ -562,6 +564,7 @@ public class SettingsBackupCodecTest {
     public void backupRoundTripPreservesBubbleTranslateSettings() {
         TranslatorConfig.State tr = new TranslatorConfig.State();
         tr.enabled = false;
+        tr.hideTranslateBar = true;
         tr.bubbleTranslateEnabled = true;
         tr.bubbleTranslateSmartLangFilter = false;
         tr.bubbleTranslateOutgoing = true;
@@ -576,6 +579,7 @@ public class SettingsBackupCodecTest {
         assertTrue(parsed.validFormat);
         assertNotNull(parsed.translator);
         assertFalse(parsed.translator.enabled);
+        assertTrue(parsed.translator.hideTranslateBar);
         assertTrue(parsed.translator.bubbleTranslateEnabled);
         assertFalse(parsed.translator.bubbleTranslateSmartLangFilter);
         assertTrue(parsed.translator.bubbleTranslateOutgoing);
@@ -585,9 +589,52 @@ public class SettingsBackupCodecTest {
         TranslatorConfig.State applied = TranslatorConfig.parseFromStorageJson(
                 (String) plan.valuesToWrite.get(Keys.TranslatorProviderData));
         assertNotNull(applied);
+        assertTrue(applied.hideTranslateBar);
         assertTrue(applied.bubbleTranslateEnabled);
         assertFalse(applied.bubbleTranslateSmartLangFilter);
         assertTrue(applied.bubbleTranslateOutgoing);
         assertEquals(700, applied.bubbleTranslateHoldMs);
+    }
+
+    @Test
+    public void legacyChatUxBackupMigratesToSplitDomainsAndResetCoversNewKeys() {
+        Map<String, Object> legacyPrefs = new LinkedHashMap<>();
+        legacyPrefs.put(Keys.ChatUxPack, true);
+        legacyPrefs.put(Keys.ChatUxPackData, "{"
+                + "\"enabled\":true,"
+                + "\"mentionById\":true,"
+                + "\"disablePullToNextTopic\":true,"
+                + "\"hideChannelShareButton\":true,"
+                + "\"hideTranslateBar\":true,"
+                + "\"stickerScalePercent\":75"
+                + "}");
+
+        SettingsBackupCodec.ExportOutcome exported = SettingsBackupCodec.exportToJson(legacyPrefs, "1.5.2", false);
+        SettingsBackupCodec.ParseResult parsed = SettingsBackupCodec.parseFromJson(exported.json);
+        assertTrue(parsed.validFormat);
+
+        SettingsBackupCodec.ApplyPlan plan = SettingsBackupCodec.buildApplyPlan(parsed, Collections.emptyMap(), false);
+        assertEquals(Boolean.TRUE, plan.valuesToWrite.get(Keys.ChatUxPack));
+        ChatUxConfig.State slimComposer = ChatUxConfig.deserialize((String) plan.valuesToWrite.get(Keys.ChatUxPackData));
+        assertTrue(slimComposer.enabled);
+        assertTrue(slimComposer.mentionById);
+
+        assertEquals(Boolean.TRUE, plan.valuesToWrite.get(Keys.ChatAppearancePack));
+        ChatAppearanceConfig.State ap = ChatAppearanceConfig.deserialize((String) plan.valuesToWrite.get(Keys.ChatAppearancePackData));
+        assertTrue(ap.enabled);
+        assertTrue(ap.hideChannelShareButton);
+        assertEquals(75, ap.stickerScalePercent);
+
+        assertEquals(Boolean.TRUE, plan.valuesToWrite.get(Keys.ChatUxDisableNextTopic));
+
+        TranslatorConfig.State tr = TranslatorConfig.parseFromStorageJson(
+                (String) plan.valuesToWrite.get(Keys.TranslatorProviderData));
+        assertNotNull(tr);
+        assertTrue(tr.hideTranslateBar);
+
+        Set<String> resetKeys = SettingsBackupCodec.getAllSettingsResetKeys();
+        assertTrue(resetKeys.contains(Keys.ChatAppearancePack));
+        assertTrue(resetKeys.contains(Keys.ChatAppearancePackData));
+        assertTrue(resetKeys.contains(Keys.ChatUxDisableNextTopic));
     }
 }

@@ -31,6 +31,7 @@ import com.magiii.televipnext.features.chats.ChatUxConfig;
 import com.magiii.televipnext.features.chats.ChatUxHooks;
 import com.magiii.televipnext.features.chats.automation.NotificationGuardConfig;
 import com.magiii.televipnext.features.chats.automation.NotificationGuardHooks;
+import com.magiii.televipnext.features.chats.automation.SpecialContactsStore;
 import com.magiii.televipnext.features.messages.confirm.ConfirmSendingConfig;
 import com.magiii.televipnext.features.messages.confirm.ConfirmSendingHooks;
 import com.magiii.televipnext.features.messages.menu.MessageMenuConfig;
@@ -46,10 +47,11 @@ import com.magiii.televipnext.features.storage.StoragePathConfig;
 import com.magiii.televipnext.features.storage.StoragePathHooks;
 import com.magiii.televipnext.features.translator.TranslatorConfig;
 import com.magiii.televipnext.features.translator.TranslatorHooks;
+import com.magiii.televipnext.features.ui.chatappearance.ChatAppearanceConfig;
+import com.magiii.televipnext.features.ui.chatappearance.ChatAppearanceHooks;
 import com.magiii.televipnext.features.ui.chatlist.BottomBarTabsConfig;
 import com.magiii.televipnext.features.ui.chatlist.ChatListUxConfig;
 import com.magiii.televipnext.features.ui.chatlist.ChatListUxHooks;
-import com.magiii.televipnext.features.ui.chatlist.DisableNextChannel;
 import com.magiii.televipnext.features.ui.font.CustomFontConfig;
 import com.magiii.televipnext.features.ui.chatlist.HideBottomBarTabs;
 import com.magiii.televipnext.features.ui.peerbadges.PeerBadges;
@@ -58,11 +60,14 @@ import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.i18n.Translator;
 import com.magiii.televipnext.telegram.virtuals.messenger.UserConfig;
 import com.magiii.televipnext.features.filters.ui.MessageFilterSheet;
+import com.magiii.televipnext.settings.about.CreditsSheet;
+import com.magiii.televipnext.settings.about.DiagnosticReportBuilder;
 import com.magiii.televipnext.settings.sheets.AutoForwardSheet;
 import com.magiii.televipnext.settings.sheets.AutoReplySheet;
 import com.magiii.televipnext.settings.sheets.AutoSplitSheet;
 import com.magiii.televipnext.settings.sheets.BottomBarTabsSheet;
 import com.magiii.televipnext.settings.sheets.CallRecordingSheet;
+import com.magiii.televipnext.settings.sheets.ChatAppearanceSheet;
 import com.magiii.televipnext.settings.sheets.ChatListUxSheet;
 import com.magiii.televipnext.settings.sheets.ChatUxSheet;
 import com.magiii.televipnext.settings.sheets.CleanLinksSheet;
@@ -80,6 +85,7 @@ import com.magiii.televipnext.settings.sheets.PeerBadgesSheet;
 import com.magiii.televipnext.settings.sheets.PlaybackSheet;
 import com.magiii.televipnext.settings.sheets.PrivacyShieldSheet;
 import com.magiii.televipnext.settings.sheets.ProxyScraperSheet;
+import com.magiii.televipnext.settings.sheets.SpecialContactsSheet;
 import com.magiii.televipnext.settings.sheets.StoragePathSheet;
 import com.magiii.televipnext.settings.sheets.TranslatorSheet;
 import com.magiii.televipnext.design.uikit.UiDesign;
@@ -120,6 +126,8 @@ final class SettingsSheetRouter {
                 || Keys.AutoForward.equals(key)
                 || Keys.NotificationGuard.equals(key)
                 || Keys.ChatUxPack.equals(key)
+                || Keys.ChatAppearancePack.equals(key)
+                || Keys.SpecialContactsBtn.equals(key)
                 || Keys.CustomMessageTimeFormat.equals(key)
                 || Keys.PeerBadges.equals(key)
                 || Keys.CleanTrackingLinks.equals(key)
@@ -127,7 +135,9 @@ final class SettingsSheetRouter {
                 || Keys.CustomAppFont.equals(key)
                 || Keys.CustomStoragePath.equals(key)
                 || Keys.HiddenChatsVault.equals(key)
-                || Keys.GhostOptionsAndExceptions.equals(key);
+                || Keys.GhostOptionsAndExceptions.equals(key)
+                || Keys.Language.equals(key)
+                || Keys.BugReportTitle.equals(key);
     }
 
     static String resolveSummaryLabel(Context context, String key) {
@@ -233,6 +243,18 @@ final class SettingsSheetRouter {
                     Translator.get(Keys.CopyAttrOn),
                     Translator.get(Keys.CopyAttrOff));
         }
+        if (Keys.ChatAppearancePack.equals(key)) {
+            return ChatAppearanceConfig.formatSummaryLabel(
+                    ChatAppearanceConfig.load(),
+                    Translator.get(Keys.CopyAttrOn),
+                    Translator.get(Keys.CopyAttrOff));
+        }
+        if (Keys.SpecialContactsBtn.equals(key)) {
+            int count = SpecialContactsSheet.getVisibleSpecialContactsCount();
+            return count <= 0
+                    ? Translator.get(Keys.CopyAttrOff)
+                    : Translator.get(Keys.SpecialContactsTrackedCount, count);
+        }
         if (Keys.CustomMessageTimeFormat.equals(key)) {
             return MessageTimeConfig.formatSummaryLabel(
                     MessageTimeConfig.load(),
@@ -292,6 +314,15 @@ final class SettingsSheetRouter {
                     Translator.get(Keys.BottomTabsDefault),
                     Translator.get(Keys.BottomTabsCustom),
                     Translator.get(Keys.BottomTabsHidden));
+        }
+        if (Keys.Language.equals(key)) {
+            String selLang = Translator.getSelectedLanguage();
+            return Translator.LANG_AUTO.equals(selLang)
+                    ? Translator.get(Keys.LanguageAuto)
+                    : Translator.getLanguageDisplayName(selLang);
+        }
+        if (Keys.BugReportTitle.equals(key)) {
+            return DiagnosticReportBuilder.formatDisplayHandle(DiagnosticReportBuilder.DEFAULT_SUPPORT_BOT);
         }
         return "";
     }
@@ -423,8 +454,23 @@ final class SettingsSheetRouter {
                 item.setEnable(enabled);
                 cb.onLabelChanged(resolveSummaryLabel(context, key));
                 if (enabled) ChatUxHooks.init();
-                if (ChatUxConfig.isDisablePullToNextTopic()) DisableNextChannel.init();
             });
+        } else if (Keys.ChatAppearancePack.equals(key)) {
+            ChatAppearanceSheet.show(context, p, () -> {
+                boolean enabled = ChatAppearanceConfig.isEnabled();
+                item.setEnable(enabled);
+                cb.onLabelChanged(resolveSummaryLabel(context, key));
+                if (enabled) ChatAppearanceHooks.init();
+            });
+        } else if (Keys.SpecialContactsBtn.equals(key)) {
+            SpecialContactsSheet.show(context, p, () -> {
+                item.setEnable(SpecialContactsStore.getTrackedCount() > 0);
+                cb.onLabelChanged(resolveSummaryLabel(context, key));
+            });
+        } else if (Keys.Language.equals(key)) {
+            CreditsSheet.show(context, cb::onRebuildRequested, Keys.Language);
+        } else if (Keys.BugReportTitle.equals(key)) {
+            CreditsSheet.show(context, cb::onRebuildRequested, Keys.BugReportTitle);
         } else if (Keys.CustomMessageTimeFormat.equals(key)) {
             MessageTimeFormatSheet.show(context, p, () -> {
                 boolean enabled = MessageTimeConfig.isEnabled();
@@ -544,6 +590,9 @@ final class SettingsSheetRouter {
         } else if (Keys.ConnectionsSettings.equals(headerKey)) {
             bgColor = Color.rgb(14, 165, 233);
             iconType = UiVectorIcons.ICON_CONNECTIONS;
+        } else if (Keys.CallsSettings.equals(headerKey)) {
+            bgColor = Color.rgb(16, 185, 129);
+            iconType = UiVectorIcons.ICON_CONNECTIONS;
         } else if (Keys.PremiumSettings.equals(headerKey)) {
             bgColor = Color.rgb(120, 92, 246);
             iconType = UiVectorIcons.ICON_PREMIUM;
@@ -642,12 +691,13 @@ final class SettingsSheetRouter {
             return Translator.get(Keys.TranslatorSectionProvider) + " "
                     + Translator.get(Keys.TranslatorUnlockChatTitle) + " "
                     + Translator.get(Keys.TranslatorTargetLangTitle) + " "
+                    + Translator.get(Keys.ChatUxHideTranslateBar) + " "
                     + Translator.get(Keys.BubbleTranslateSectionTitle) + " "
                     + Translator.get(Keys.BubbleTranslateTitle) + " "
                     + Translator.get(Keys.BubbleTranslateSmartFilterTitle) + " "
                     + Translator.get(Keys.BubbleTranslateOutgoingTitle) + " "
                     + Translator.get(Keys.BubbleTranslateHoldMsTitle)
-                    + " google bing yandex deepl deeplx openai chatgpt gemini deepseek translate bubble quick inline deep";
+                    + " google bing yandex deepl deeplx openai chatgpt gemini deepseek translate banner hide bar bubble quick inline deep";
         }
         if (Keys.ShowDeletedMessages.equals(key)) {
             return Translator.get(Keys.ShowDeletedPrivate) + " "
@@ -742,22 +792,35 @@ final class SettingsSheetRouter {
         if (Keys.ChatUxPack.equals(key)) {
             return Translator.get(Keys.ChatUxMentionById) + " "
                     + Translator.get(Keys.ChatUxNormalPaste) + " "
-                    + Translator.get(Keys.ChatUxHideKeyboardScroll) + " "
-                    + Translator.get(Keys.ChatUxDisableNextTopic) + " "
+                    + Translator.get(Keys.ChatUxTextDirectionMenu) + " "
+                    + Translator.get(Keys.ChatUxDefaultHideSenderForward) + " "
+                    + Translator.get(Keys.ChatUxCropCaptionGuard) + " "
+                    + Translator.get(Keys.ChatUxHideKeyboardScroll)
+                    + " chat composer mention id plain paste rtl ltr text direction forward strip sender crop caption keyboard scroll";
+        }
+        if (Keys.ChatAppearancePack.equals(key)) {
+            return Translator.get(Keys.ChatUxHideGreetingStickers) + " "
                     + Translator.get(Keys.ChatUxHideChannelShare) + " "
-                    + Translator.get(Keys.ChatUxHideReactions) + " "
-                    + Translator.get(Keys.ChatUxDisableDoubleTapReaction) + " "
-                    + Translator.get(Keys.ChatUxTurnOffReactionEffects) + " "
-                    + Translator.get(Keys.ChatUxHideGreetingStickers) + " "
-                    + Translator.get(Keys.ChatUxHideTranslateBar) + " "
                     + Translator.get(Keys.ChatUxHideChannelBarButtons) + " "
                     + Translator.get(Keys.ChatUxHideSendAs) + " "
+                    + Translator.get(Keys.ChatUxDisableDoubleTapReaction) + " "
+                    + Translator.get(Keys.ChatUxTurnOffReactionEffects) + " "
+                    + Translator.get(Keys.ChatUxHideReactions) + " "
                     + Translator.get(Keys.ChatUxHideTimeOnStickers) + " "
-                    + Translator.get(Keys.ChatUxStickerScaleTitle) + " "
-                    + Translator.get(Keys.ChatUxDefaultHideSenderForward) + " "
-                    + Translator.get(Keys.ChatUxTextDirectionMenu) + " "
-                    + Translator.get(Keys.SpecialContactsBtn)
-                    + " chat composer mention id paste keyboard scroll forum topic share button reactions double tap effect sticker size time greeting translate bar send as rtl ltr forward crop special contacts";
+                    + Translator.get(Keys.ChatUxKeepStickersCache) + " "
+                    + Translator.get(Keys.ChatUxStickerScaleTitle)
+                    + " chat appearance declutter greeting stickers channel share bar buttons send as reactions double tap effect sticker scale size cache time";
+        }
+        if (Keys.SpecialContactsBtn.equals(key)) {
+            return Translator.get(Keys.SpecialContactsTrack) + " "
+                    + Translator.get(Keys.SpecialContactsClearLog)
+                    + " special contacts tracker monitor online status username profile changes";
+        }
+        if (Keys.Language.equals(key)) {
+            return "language locale translation english vietnamese arabic russian spanish german french";
+        }
+        if (Keys.BugReportTitle.equals(key)) {
+            return "bug report diagnostics logs export issue crash support";
         }
         if (Keys.PlaybackPack.equals(key)) {
             return Translator.get(Keys.PlaybackVoiceOneAtATime) + " "

@@ -157,7 +157,7 @@ public final class TranslatorSheet {
                 ModuleStorage.getStorage().post(() -> {
                     TranslatorConfig.saveState(snap);
                     MainThread.post(() -> {
-                        if (snap.bubbleTranslateEnabled) {
+                        if (snap.bubbleTranslateEnabled || snap.hideTranslateBar) {
                             TranslatorHooks.init();
                         }
                         TranslatorHooks.refreshVisibleBubbleCells();
@@ -319,6 +319,17 @@ public final class TranslatorSheet {
                         working.enabled = next;
                         persistStateAsync.run();
                         applyMasterDimming.accept(next);
+                    }));
+            toggleCard.addView(UiSheetComponents.createDivider(activity, p));
+            toggleCard.addView(buildSwitchRow(
+                    activity, p, mediumTf, rtl,
+                    Translator.get(Keys.ChatUxHideTranslateBar),
+                    Translator.get(Keys.ChatUxHideTranslateBarDesc),
+                    working.hideTranslateBar,
+                    next -> {
+                        captureCredentialEdits.getAsBoolean();
+                        working.hideTranslateBar = next;
+                        persistBubbleStateAsync.run();
                     }));
 
             // Build Quick Bubble Translate Card (always active; sub-options dim when disabled)

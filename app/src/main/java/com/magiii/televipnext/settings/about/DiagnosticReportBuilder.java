@@ -32,6 +32,8 @@ import com.magiii.televipnext.features.messages.forward.CopyAttributionConfig;
 import com.magiii.televipnext.features.messages.menu.MessageMenuConfig;
 import com.magiii.televipnext.features.messages.time.MessageTimeConfig;
 import com.magiii.televipnext.features.chats.ChatUxConfig;
+import com.magiii.televipnext.features.ui.chatappearance.ChatAppearanceConfig;
+import com.magiii.televipnext.settings.sheets.SpecialContactsSheet;
 import com.magiii.televipnext.features.chats.automation.AutoForwardConfig;
 import com.magiii.televipnext.features.chats.automation.AutoReplyConfig;
 import com.magiii.televipnext.features.chats.automation.NotificationGuardConfig;
@@ -912,6 +914,16 @@ public final class DiagnosticReportBuilder {
                 ChatUxConfig.State st = ChatUxConfig.load();
                 if (st.enabled) {
                     active.add(key + " (" + st.activeCount() + " opts)");
+                }
+            } else if (Keys.ChatAppearancePack.equals(key)) {
+                ChatAppearanceConfig.State st = ChatAppearanceConfig.load();
+                if (st.enabled) {
+                    active.add(key + " (" + st.activeCount() + " opts)");
+                }
+            } else if (Keys.SpecialContactsBtn.equals(key)) {
+                int count = SpecialContactsSheet.getVisibleSpecialContactsCount();
+                if (count > 0) {
+                    active.add(key + " (" + count + ")");
                 }
             } else if (Keys.MessageContextMenu.equals(key)) {
                 MenuHubConfig.State hub = MenuHubConfig.load();

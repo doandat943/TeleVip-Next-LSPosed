@@ -130,6 +130,7 @@ public class Keys {
     public static final String SpeedFast = "SpeedFast";
     public static final String SpeedUltra = "SpeedUltra";
     public static final String ConnectionsSettings = "ConnectionsSettings";
+    public static final String CallsSettings = "CallsSettings";
     public static final String Edited = "Edited";
     public static final String MarkReadAfterSend = "MarkReadAfterSend";
     public static final String OfflineVisibilityInfo = "OfflineVisibilityInfo";
@@ -1651,6 +1652,10 @@ public class Keys {
     // Chat & Composer UX Pack
     public static final String ChatUxPack = "ChatUxPack";
     public static final String ChatUxPackData = "ChatUxPackData";
+
+    // Chat Screen & Declutter Pack
+    public static final String ChatAppearancePack = "ChatAppearancePack";
+    public static final String ChatAppearancePackData = "ChatAppearancePackData";
     public static final String ChatUxTabComposer = "ChatUxTabComposer";
     public static final String ChatUxTabReactions = "ChatUxTabReactions";
     public static final String ChatUxTabDeclutter = "ChatUxTabDeclutter";
@@ -1807,6 +1812,8 @@ public class Keys {
     public static final String ChatUxCropCaptionGuardDesc = "ChatUxCropCaptionGuardDesc";
     public static final String SpecialContactsData = "SpecialContactsData";
     public static final String SpecialContactsBtn = "SpecialContactsBtn";
+    public static final String SpecialContactsBtnDesc = "SpecialContactsBtnDesc";
+    public static final String SpecialContactsTrackedCount = "SpecialContactsTrackedCount";
     public static final String SpecialContactsTrack = "SpecialContactsTrack";
     public static final String SpecialContactsTrackedToast = "SpecialContactsTrackedToast";
     public static final String SpecialContactsUntrackedToast = "SpecialContactsUntrackedToast";

@@ -12,6 +12,8 @@ import com.magiii.televipnext.features.chats.ChatUxHooks;
 import com.magiii.televipnext.features.chats.FixStuckMentions;
 import com.magiii.televipnext.features.chats.automation.NotificationGuardConfig;
 import com.magiii.televipnext.features.chats.automation.NotificationGuardHooks;
+import com.magiii.televipnext.features.chats.automation.SpecialContactsHooks;
+import com.magiii.televipnext.features.chats.automation.SpecialContactsStore;
 import com.magiii.televipnext.features.connections.CallPeerInfoHook;
 import com.magiii.televipnext.features.connections.callrecord.CallRecordConfig;
 import com.magiii.televipnext.features.connections.callrecord.CallRecordingHooks;
@@ -71,6 +73,8 @@ import com.magiii.televipnext.features.storage.StoragePathHooks;
 import com.magiii.televipnext.features.stories.DisableStories;
 import com.magiii.televipnext.features.translator.TranslatorConfig;
 import com.magiii.televipnext.features.translator.TranslatorHooks;
+import com.magiii.televipnext.features.ui.chatappearance.ChatAppearanceConfig;
+import com.magiii.televipnext.features.ui.chatappearance.ChatAppearanceHooks;
 import com.magiii.televipnext.features.ui.declutter.AlwaysShowDownloads;
 import com.magiii.televipnext.features.ui.declutter.AlwaysShowProxy;
 import com.magiii.televipnext.features.ui.chatlist.BottomBarTabsConfig;
@@ -138,6 +142,7 @@ public class ConfigManager {
     public static volatile ConfigItem hidePremiumClutter;
     public static volatile ConfigItem bypassPlayStoreRestrictions;
     public static volatile ConfigItem disableAppLogging;
+    public static volatile ConfigItem specialContacts;
 
     // Tab 1 — Chats: Messages
     public static volatile ConfigItem showDeletedPrivate;
@@ -190,10 +195,12 @@ public class ConfigManager {
     public static volatile ConfigItem hideStoriesProfile;
     public static volatile ConfigItem disableStoriesPosting;
     public static volatile ConfigItem disableNextChannel;
+    public static volatile ConfigItem disablePullToNextTopic;
     public static volatile ConfigItem disablePredictiveBack;
     public static volatile ConfigItem hideNewChatButton;
     public static volatile ConfigItem hideStoryCameraFab;
     public static volatile ConfigItem hidePinnedMessages;
+    public static volatile ConfigItem chatAppearancePack;
     public static volatile ConfigItem alwaysShowProxy;
     public static volatile ConfigItem alwaysShowDownloads;
 
@@ -236,6 +243,7 @@ public class ConfigManager {
     public static synchronized void load() {
         List<ConfigItem> built = new ArrayList<>();
         NativeMutualExclusionEngine.refreshAllowNativeFlagFromPrefs();
+        ChatUxConfig.migrateLegacyIfNeeded();
         ConfigItem divider = new ConfigItem(ConfigItem.DIVIDER);
 
         // =====================================================================
@@ -312,6 +320,10 @@ public class ConfigManager {
         cleanTrackingLinks = new ConfigItem(ConfigItem.TEXT, Keys.CleanTrackingLinks, CleanLinksConfig.isEnabled(), CleanLinksHooks::init);
         built.add(cleanTrackingLinks);
 
+        specialContacts = new ConfigItem(ConfigItem.TEXT, Keys.SpecialContactsBtn,
+                SpecialContactsStore.getTrackedCount() > 0, SpecialContactsHooks::init);
+        built.add(specialContacts);
+
         disableAppLogging = new ConfigItem(ConfigItem.SWITCH, Keys.DisableAppLogging, true,
                 ConfigPreferences.getBoolean(Keys.DisableAppLogging), DisableAppLogging::init);
         built.add(disableAppLogging);
@@ -339,10 +351,18 @@ public class ConfigManager {
         childrenBlockAds.add(hideRecommendations);
         childrenBlockAds.add(hidePremiumClutter);
         built.add(new ConfigItem(ConfigItem.EXPANDABLE_SWITCH, Keys.BlockAdsGroup, childrenBlockAds));
+        built.add(divider);
 
-        bypassPlayStoreRestrictions = new ConfigItem(ConfigItem.SWITCH, Keys.BypassPlayStoreRestrictions,
-                ConfigPreferences.getBoolean(Keys.BypassPlayStoreRestrictions), BypassRestrictionsHook::init);
-        built.add(bypassPlayStoreRestrictions);
+        // =====================================================================
+        // TAB 0 — PRIVACY: Notifications & Mute
+        // =====================================================================
+        built.add(new ConfigItem(ConfigItem.HEADER, Keys.NotificationsMuteSettings));
+
+        notificationGuard = new ConfigItem(ConfigItem.TEXT, Keys.NotificationGuard, NotificationGuardConfig.isEnabled(), NotificationGuardHooks::init);
+        built.add(notificationGuard);
+
+        lockMuteToggle = new ConfigItem(ConfigItem.SWITCH, Keys.LockMuteToggle, ConfigPreferences.getBoolean(Keys.LockMuteToggle), ChatMuteGuardHooks::init);
+        built.add(lockMuteToggle);
         built.add(divider);
 
         // =====================================================================
@@ -430,8 +450,6 @@ public class ConfigManager {
 
         chatUxPack = new ConfigItem(ConfigItem.TEXT, Keys.ChatUxPack, ChatUxConfig.isEnabled(), ChatUxHooks::init);
         built.add(chatUxPack);
-
-        built.add(new ConfigItem(ConfigItem.TEXT, Keys.MessageContextMenu, true, null));
         built.add(divider);
 
         // =====================================================================
@@ -450,18 +468,6 @@ public class ConfigManager {
 
         autoForward = new ConfigItem(ConfigItem.TEXT, Keys.AutoForward, AutoForwardConfig.isEnabled(), AutoForwardHooks::init);
         built.add(autoForward);
-        built.add(divider);
-
-        // =====================================================================
-        // TAB 1 — CHATS: Notifications & Mute
-        // =====================================================================
-        built.add(new ConfigItem(ConfigItem.HEADER, Keys.NotificationsMuteSettings));
-
-        notificationGuard = new ConfigItem(ConfigItem.TEXT, Keys.NotificationGuard, NotificationGuardConfig.isEnabled(), NotificationGuardHooks::init);
-        built.add(notificationGuard);
-
-        lockMuteToggle = new ConfigItem(ConfigItem.SWITCH, Keys.LockMuteToggle, ConfigPreferences.getBoolean(Keys.LockMuteToggle), ChatMuteGuardHooks::init);
-        built.add(lockMuteToggle);
         built.add(divider);
 
         // =====================================================================
@@ -514,6 +520,10 @@ public class ConfigManager {
 
         hidePinnedMessages = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.HidePinnedMessages, ConfigPreferences.getBoolean(Keys.HidePinnedMessages), HidePinnedMessages::init));
         built.add(hidePinnedMessages);
+
+        chatAppearancePack = new ConfigItem(ConfigItem.TEXT, Keys.ChatAppearancePack,
+                ChatAppearanceConfig.isEnabled(), ChatAppearanceHooks::init);
+        built.add(chatAppearancePack);
         built.add(divider);
 
         // =====================================================================
@@ -552,9 +562,12 @@ public class ConfigManager {
 
         List<ConfigItem> childrenGestures = new ArrayList<>();
         disableNextChannel = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.DisableNextChannel, ConfigPreferences.getBoolean(Keys.DisableNextChannel), DisableNextChannel::init));
+        disablePullToNextTopic = new ConfigItem(ConfigItem.SWITCH, Keys.ChatUxDisableNextTopic,
+                ConfigPreferences.getBoolean(Keys.ChatUxDisableNextTopic), DisableNextChannel::init);
         disablePredictiveBack = new ConfigItem(ConfigItem.SWITCH, Keys.DisablePredictiveBack, true,
                 ConfigPreferences.getBoolean(Keys.DisablePredictiveBack), DisablePredictiveBack::init);
         childrenGestures.add(disableNextChannel);
+        childrenGestures.add(disablePullToNextTopic);
         childrenGestures.add(disablePredictiveBack);
         built.add(new ConfigItem(ConfigItem.EXPANDABLE_SWITCH, Keys.DisableGesturesGroup, childrenGestures));
 
@@ -565,6 +578,8 @@ public class ConfigManager {
         alwaysShowDownloads = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.AlwaysShowDownloads,
                 ConfigPreferences.getBoolean(Keys.AlwaysShowDownloads), AlwaysShowDownloads::init));
         built.add(alwaysShowDownloads);
+
+        built.add(new ConfigItem(ConfigItem.TEXT, Keys.MessageContextMenu, true, null));
         built.add(divider);
 
         // =====================================================================
@@ -591,6 +606,12 @@ public class ConfigManager {
         proxyPauseOnVpn = new ConfigItem(ConfigItem.SWITCH, Keys.ProxyPauseOnVpn,
                 ConfigPreferences.getBoolean(Keys.ProxyPauseOnVpn), ProxyVpnGuard::init);
         built.add(proxyPauseOnVpn);
+        built.add(divider);
+
+        // =====================================================================
+        // TAB 3 — TOOLS: Calls
+        // =====================================================================
+        built.add(new ConfigItem(ConfigItem.HEADER, Keys.CallsSettings));
 
         showCallPeerInfo = new ConfigItem(ConfigItem.SWITCH, Keys.ShowCallPeerInfo,
                 ConfigPreferences.getBoolean(Keys.ShowCallPeerInfo), CallPeerInfoHook::init);
@@ -628,6 +649,10 @@ public class ConfigManager {
         unlockAccountLimit = new ConfigItem(ConfigItem.SWITCH, Keys.UnlockAccountLimit,
                 ConfigPreferences.getBoolean(Keys.UnlockAccountLimit), UnlockAccountLimit::init);
         built.add(unlockAccountLimit);
+
+        bypassPlayStoreRestrictions = new ConfigItem(ConfigItem.SWITCH, Keys.BypassPlayStoreRestrictions,
+                ConfigPreferences.getBoolean(Keys.BypassPlayStoreRestrictions), BypassRestrictionsHook::init);
+        built.add(bypassPlayStoreRestrictions);
         built.add(divider);
 
         // =====================================================================
@@ -648,6 +673,8 @@ public class ConfigManager {
         built.add(fixTLError);
         built.add(suppressLanguagePopup);
         built.add(pauseTeleVipHooks);
+        built.add(new ConfigItem(ConfigItem.TEXT, Keys.Language, false, null));
+        built.add(new ConfigItem(ConfigItem.TEXT, Keys.BugReportTitle, false, null));
         built.add(divider);
 
         // Ensure auto-update check defaults to enabled (controlled in Credits sheet)

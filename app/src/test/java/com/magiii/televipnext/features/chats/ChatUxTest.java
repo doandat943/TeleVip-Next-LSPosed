@@ -1,5 +1,9 @@
 package com.magiii.televipnext.features.chats;
 
+import com.magiii.televipnext.features.chats.automation.SpecialContactsStore;
+import com.magiii.televipnext.features.ui.chatappearance.ChatAppearanceConfig;
+import com.magiii.televipnext.features.ui.chatappearance.ChatAppearanceHooks;
+
 import org.junit.Test;
 
 import java.util.Arrays;
@@ -11,40 +15,81 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
-import com.magiii.televipnext.features.chats.automation.SpecialContactsStore;
 
 public class ChatUxTest {
 
     @Test
-    public void chatUxConfigWave2RoundTripAndStickerScaleNormalization() {
-        ChatUxConfig.State st = new ChatUxConfig.State();
-        st.enabled = true;
-        st.disableDoubleTapReaction = true;
-        st.turnOffReactionEffects = true;
-        st.hideGreetingStickers = true;
-        st.hideTranslateBar = true;
-        st.hideChannelBarButtons = true;
-        st.hideSendAsButton = true;
-        st.hideTimeOnStickers = true;
-        st.stickerScalePercent = 72; // clamps to nearest preset 75
-        st.keepDownloadedStickers = true;
-        st.defaultHideSenderForward = true;
-        st.composerTextDirectionMenu = true;
-        st.guardPhotoCropAndCaptions = true;
+    public void chatUxAndAppearanceRoundTripAndStickerScaleNormalization() {
+        ChatUxConfig.State ux = new ChatUxConfig.State();
+        ux.enabled = true;
+        ux.mentionById = false;
+        ux.useNormalPaste = true;
+        ux.composerTextDirectionMenu = true;
+        ux.defaultHideSenderForward = true;
+        ux.guardPhotoCropAndCaptions = true;
+        ux.hideKeyboardOnScroll = true;
 
-        ChatUxConfig.State restored = ChatUxConfig.deserialize(ChatUxConfig.serialize(st));
-        assertTrue(restored.disableDoubleTapReaction);
-        assertTrue(restored.turnOffReactionEffects);
-        assertTrue(restored.hideGreetingStickers);
-        assertTrue(restored.hideTranslateBar);
-        assertTrue(restored.hideChannelBarButtons);
-        assertTrue(restored.hideSendAsButton);
-        assertTrue(restored.hideTimeOnStickers);
-        assertEquals(75, restored.stickerScalePercent);
-        assertTrue(restored.keepDownloadedStickers);
-        assertTrue(restored.defaultHideSenderForward);
-        assertTrue(restored.composerTextDirectionMenu);
-        assertTrue(restored.guardPhotoCropAndCaptions);
+        ChatUxConfig.State restoredUx = ChatUxConfig.deserialize(ChatUxConfig.serialize(ux));
+        assertTrue(restoredUx.enabled);
+        assertFalse(restoredUx.mentionById);
+        assertTrue(restoredUx.useNormalPaste);
+        assertTrue(restoredUx.composerTextDirectionMenu);
+        assertTrue(restoredUx.defaultHideSenderForward);
+        assertTrue(restoredUx.guardPhotoCropAndCaptions);
+        assertTrue(restoredUx.hideKeyboardOnScroll);
+        assertEquals(5, restoredUx.activeCount());
+
+        ChatAppearanceConfig.State ap = new ChatAppearanceConfig.State();
+        ap.enabled = true;
+        ap.disableDoubleTapReaction = true;
+        ap.turnOffReactionEffects = true;
+        ap.hideGreetingStickers = true;
+        ap.hideChannelShareButton = true;
+        ap.hideChannelBarButtons = true;
+        ap.hideSendAsButton = true;
+        ap.hideReactionsUnderMessages = true;
+        ap.hideTimeOnStickers = true;
+        ap.stickerScalePercent = 72; // clamps to nearest preset 75
+        ap.keepDownloadedStickers = true;
+
+        ChatAppearanceConfig.State restoredAp = ChatAppearanceConfig.deserialize(ChatAppearanceConfig.serialize(ap));
+        assertTrue(restoredAp.enabled);
+        assertTrue(restoredAp.disableDoubleTapReaction);
+        assertTrue(restoredAp.turnOffReactionEffects);
+        assertTrue(restoredAp.hideGreetingStickers);
+        assertTrue(restoredAp.hideChannelShareButton);
+        assertTrue(restoredAp.hideChannelBarButtons);
+        assertTrue(restoredAp.hideSendAsButton);
+        assertTrue(restoredAp.hideReactionsUnderMessages);
+        assertTrue(restoredAp.hideTimeOnStickers);
+        assertEquals(75, restoredAp.stickerScalePercent);
+        assertTrue(restoredAp.keepDownloadedStickers);
+        assertEquals(10, restoredAp.activeCount());
+        assertEquals("On (10)", ChatAppearanceConfig.formatSummaryLabel(restoredAp, "On", "Off"));
+    }
+
+    @Test
+    public void legacyChatUxPayloadMigratesCleanlyAndIgnoresAlreadySlimmed() {
+        String legacyJson = "{"
+                + "\"enabled\":true,"
+                + "\"mentionById\":false,"
+                + "\"useNormalPaste\":false,"
+                + "\"hideKeyboardOnScroll\":false,"
+                + "\"disablePullToNextTopic\":true,"
+                + "\"hideChannelShareButton\":true,"
+                + "\"hideTranslateBar\":true,"
+                + "\"stickerScalePercent\":75"
+                + "}";
+        ChatUxConfig.LegacyMigrationResult res = ChatUxConfig.parseLegacyPayload(legacyJson);
+        assertNotNull(res);
+        assertFalse(res.composerState.enabled); // all 6 composer options were off
+        assertTrue(res.appearanceState.enabled);
+        assertTrue(res.appearanceState.hideChannelShareButton);
+        assertEquals(75, res.appearanceState.stickerScalePercent);
+        assertTrue(res.disablePullToNextTopic);
+        assertTrue(res.hideTranslateBar);
+
+        assertNull(ChatUxConfig.parseLegacyPayload(ChatUxConfig.serialize(res.composerState)));
     }
 
     @Test
@@ -91,9 +136,7 @@ public class ChatUxTest {
 
     @Test
     public void mentionByIdRemapsExistingEntityOffsetsWithoutCorruption() {
-        // Original: "Hi @123456789 bold and link"
-        // Replace "@123456789" [3..13) (len 10) with "Alice" (len 5) -> delta = -5
-        int[] offsets = new int[]{0, 14, 23}; // "Hi", "bold", "link"
+        int[] offsets = new int[]{0, 14, 23};
         int[] lengths = new int[]{2, 4, 4};
         ChatUxHooks.remapEntityRangesForReplacements(
                 offsets, lengths, Collections.singletonList(new int[]{3, 13, 5}));
@@ -104,7 +147,6 @@ public class ChatUxTest {
         assertEquals(18, offsets[2]);
         assertEquals(4, lengths[2]);
 
-        // Wrapping entity [0..27) shrinks by 5 -> [0..22)
         int[] wrapOff = new int[]{0};
         int[] wrapLen = new int[]{27};
         ChatUxHooks.remapEntityRangesForReplacements(
@@ -115,22 +157,20 @@ public class ChatUxTest {
 
     @Test
     public void stickerScaleDoesNotCompoundAcrossRepeatedOnMeasurePasses() {
-        ChatUxHooks.StickerScaleState state = new ChatUxHooks.StickerScaleState();
+        ChatAppearanceHooks.StickerScaleState state = new ChatAppearanceHooks.StickerScaleState();
         Object msg = new Object();
 
-        float[] pass1 = ChatUxHooks.computeScaledStickerSize(state, msg, 400f, 400f, 0.75f);
+        float[] pass1 = ChatAppearanceHooks.computeScaledStickerSize(state, msg, 400f, 400f, 0.75f);
         assertNotNull(pass1);
         assertEquals(300f, pass1[0], 0.01f);
         assertEquals(300f, pass1[1], 0.01f);
 
-        // Subsequent onMeasure passes reading back 300x300 MUST NOT shrink again to 225x225!
         for (int i = 0; i < 5; i++) {
-            float[] repeat = ChatUxHooks.computeScaledStickerSize(state, msg, 300f, 300f, 0.75f);
+            float[] repeat = ChatAppearanceHooks.computeScaledStickerSize(state, msg, 300f, 300f, 0.75f);
             assertNull(repeat);
         }
 
-        // Restoring scale to 100% cleanly returns baseline 400x400
-        float[] restored = ChatUxHooks.computeScaledStickerSize(state, msg, 300f, 300f, 1.0f);
+        float[] restored = ChatAppearanceHooks.computeScaledStickerSize(state, msg, 300f, 300f, 1.0f);
         assertNotNull(restored);
         assertEquals(400f, restored[0], 0.01f);
         assertEquals(400f, restored[1], 0.01f);
@@ -138,11 +178,11 @@ public class ChatUxTest {
 
     @Test
     public void stickerCacheGuardAndCropFailureWindowWorkCorrectly() {
-        assertTrue(ChatUxHooks.shouldProtectStickerFileDelete("/data/cache/sticker_1.tgs", "globalQueue"));
-        assertTrue(ChatUxHooks.shouldProtectStickerFileDelete("/data/files/stickers/a.webp", "stageQueue"));
-        assertFalse(ChatUxHooks.shouldProtectStickerFileDelete("/data/files/stickers/a.webp", "main"));
-        assertFalse(ChatUxHooks.shouldProtectStickerFileDelete("/data/TeleVipNext/temp.webp", "cacheCleaner"));
-        assertFalse(ChatUxHooks.shouldProtectStickerFileDelete("/data/cache/foo.tmp", "globalQueue"));
+        assertTrue(ChatAppearanceHooks.shouldProtectStickerFileDelete("/data/cache/sticker_1.tgs", "globalQueue"));
+        assertTrue(ChatAppearanceHooks.shouldProtectStickerFileDelete("/data/files/stickers/a.webp", "stageQueue"));
+        assertFalse(ChatAppearanceHooks.shouldProtectStickerFileDelete("/data/files/stickers/a.webp", "main"));
+        assertFalse(ChatAppearanceHooks.shouldProtectStickerFileDelete("/data/TeleVipNext/temp.webp", "cacheCleaner"));
+        assertFalse(ChatAppearanceHooks.shouldProtectStickerFileDelete("/data/cache/foo.tmp", "globalQueue"));
 
         assertTrue(ChatUxHooks.isRecentCropFailureActive(1000L, 5000L));
         assertFalse(ChatUxHooks.isRecentCropFailureActive(1000L, 25000L));
@@ -162,22 +202,23 @@ public class ChatUxTest {
         st.enabled = true;
         st.useNormalPaste = true;
         st.hideKeyboardOnScroll = true;
-        st.disablePullToNextTopic = true;
-        st.hideChannelShareButton = true;
-        st.hideReactionsUnderMessages = true;
+        st.defaultHideSenderForward = true;
+        st.composerTextDirectionMenu = true;
+        st.guardPhotoCropAndCaptions = true;
         ChatUxConfig.State parsed = ChatUxConfig.deserialize(ChatUxConfig.serialize(st));
         assertTrue(parsed.enabled);
         assertTrue(parsed.useNormalPaste);
-        assertTrue(parsed.disablePullToNextTopic);
-        assertTrue(parsed.hideChannelShareButton);
-        assertTrue(parsed.hideReactionsUnderMessages);
+        assertTrue(parsed.hideKeyboardOnScroll);
+        assertTrue(parsed.defaultHideSenderForward);
+        assertTrue(parsed.composerTextDirectionMenu);
+        assertTrue(parsed.guardPhotoCropAndCaptions);
         assertEquals("On (6)", ChatUxConfig.formatSummaryLabel(parsed, "On", "Off"));
     }
 
     @Test
     public void stickerCacheAllowsGenericCacheWebpCropGuardScopesPathAndMalformedEventsSurvive() {
-        assertFalse(ChatUxHooks.shouldProtectStickerFileDelete("/data/cache/avatar_123.webp", "globalQueue"));
-        assertTrue(ChatUxHooks.shouldProtectStickerFileDelete("/data/cache/sticker_123.webp", "globalQueue"));
+        assertFalse(ChatAppearanceHooks.shouldProtectStickerFileDelete("/data/cache/avatar_123.webp", "globalQueue"));
+        assertTrue(ChatAppearanceHooks.shouldProtectStickerFileDelete("/data/cache/sticker_123.webp", "globalQueue"));
 
         assertFalse(ChatUxHooks.shouldBlockCropFailedSend("/tmp/a.jpg", null, "/tmp/b.jpg"));
         assertTrue(ChatUxHooks.shouldBlockCropFailedSend("/tmp/a.jpg", null, "/tmp/a.jpg"));

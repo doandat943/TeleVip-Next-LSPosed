@@ -13,7 +13,10 @@ import com.magiii.televipnext.features.chats.ChatUxHooks;
 import com.magiii.televipnext.features.chats.FixStuckMentions;
 import com.magiii.televipnext.features.chats.automation.NotificationGuardConfig;
 import com.magiii.televipnext.features.chats.automation.NotificationGuardHooks;
+import com.magiii.televipnext.features.chats.automation.SpecialContactsHooks;
 import com.magiii.televipnext.features.chats.automation.SpecialContactsStore;
+import com.magiii.televipnext.features.ui.chatappearance.ChatAppearanceConfig;
+import com.magiii.televipnext.features.ui.chatappearance.ChatAppearanceHooks;
 import com.magiii.televipnext.features.connections.CallPeerInfoHook;
 import com.magiii.televipnext.features.connections.callrecord.CallRecordingHooks;
 import com.magiii.televipnext.features.connections.proxy.ProxyScraper;
@@ -196,10 +199,16 @@ public final class FeatureHookBootstrapper {
         if (PrivacyShieldConfig.isEnabled()) ensureHooked("PrivacyShieldHooks", PrivacyShieldHooks::init);
         if (NotificationGuardConfig.isEnabled()) ensureHooked("NotificationGuardHooks", NotificationGuardHooks::init);
         if (AutoForwardConfig.isEnabled()) ensureHooked("AutoForwardHooks", AutoForwardHooks::init);
-        if (ChatUxConfig.isEnabled() || SpecialContactsStore.getTrackedCount() > 0) {
+        if (ChatUxConfig.isEnabled()) {
             ensureHooked("ChatUxHooks", ChatUxHooks::init);
         }
-        if (ChatUxConfig.isDisablePullToNextTopic()) {
+        if (ChatAppearanceConfig.isEnabled()) {
+            ensureHooked("ChatAppearanceHooks", ChatAppearanceHooks::init);
+        }
+        if (SpecialContactsStore.getTrackedCount() > 0) {
+            ensureHooked("SpecialContactsHooks", SpecialContactsHooks::init);
+        }
+        if (ConfigManager.disablePullToNextTopic != null && ConfigManager.disablePullToNextTopic.isEnable()) {
             ensureHooked(Keys.DisableNextChannel, DisableNextChannel::init);
         }
         if (PlaybackConfig.isEnabled()) ensureHooked("PlaybackHooks", PlaybackHooks::init);
