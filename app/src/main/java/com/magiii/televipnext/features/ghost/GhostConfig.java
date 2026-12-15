@@ -30,7 +30,8 @@ public final class GhostConfig {
     public static final int CAP_TYPING_TEXT = 1 << 1;
     public static final int CAP_TYPING_MEDIA = 1 << 2;
     public static final int CAP_STORY = 1 << 3;
-    public static final int CAP_ALL = CAP_READ | CAP_TYPING_TEXT | CAP_TYPING_MEDIA | CAP_STORY;
+    public static final int CAP_TYPING_RECORDING = 1 << 4;
+    public static final int CAP_ALL = CAP_READ | CAP_TYPING_TEXT | CAP_TYPING_MEDIA | CAP_TYPING_RECORDING | CAP_STORY;
 
     // 3-state per-capability values
     public static final int STATE_DEFAULT = 0;
@@ -91,6 +92,7 @@ public final class GhostConfig {
         public final boolean markReadAfterSend;
         public final boolean markReadOnReaction;
         public final boolean hideTypingText;
+        public final boolean hideTypingRecording;
         public final boolean hideTypingMedia;
         public final boolean hideStoryView;
         public final boolean hideOnline;
@@ -106,6 +108,23 @@ public final class GhostConfig {
                 boolean hideTypingMedia,
                 boolean hideStoryView,
                 boolean hideOnline) {
+            this(masterPaused, hideSeenPrivate, hideSeenGroups, hideSeenChannels,
+                    markReadAfterSend, markReadOnReaction,
+                    hideTypingText, hideTypingMedia, hideTypingMedia, hideStoryView, hideOnline);
+        }
+
+        public Snapshot(
+                boolean masterPaused,
+                boolean hideSeenPrivate,
+                boolean hideSeenGroups,
+                boolean hideSeenChannels,
+                boolean markReadAfterSend,
+                boolean markReadOnReaction,
+                boolean hideTypingText,
+                boolean hideTypingRecording,
+                boolean hideTypingMedia,
+                boolean hideStoryView,
+                boolean hideOnline) {
             this.masterPaused = masterPaused;
             this.hideSeenPrivate = hideSeenPrivate;
             this.hideSeenGroups = hideSeenGroups;
@@ -113,6 +132,7 @@ public final class GhostConfig {
             this.markReadAfterSend = markReadAfterSend;
             this.markReadOnReaction = markReadOnReaction;
             this.hideTypingText = hideTypingText;
+            this.hideTypingRecording = hideTypingRecording;
             this.hideTypingMedia = hideTypingMedia;
             this.hideStoryView = hideStoryView;
             this.hideOnline = hideOnline;
@@ -123,7 +143,7 @@ public final class GhostConfig {
         }
 
         public boolean isAnyHideTypingEnabled() {
-            return hideTypingText || hideTypingMedia;
+            return hideTypingText || hideTypingRecording || hideTypingMedia;
         }
 
         public boolean isAnyGlobalActive() {
@@ -137,7 +157,8 @@ public final class GhostConfig {
     private GhostConfig() {}
 
     /**
-     * Initializes first-run defaults for Ghost UI affordances.
+     * Initializes first-run defaults for Ghost UI affordances and idempotently preserves
+     * recording-hiding protection when upgrading from versions that combined media &amp; recording.
      */
     public static void ensureDefaultsIfNeeded() {
         if (!ConfigPreferences.isInitialized()) return;
@@ -146,6 +167,12 @@ public final class GhostConfig {
         }
         if (!ConfigPreferences.contains(Keys.GhostChatIndicator)) {
             ConfigPreferences.putBoolean(Keys.GhostChatIndicator, true);
+        }
+        if (!ConfigPreferences.contains(Keys.HideTypingRecording)
+                && ConfigPreferences.contains(Keys.HideTypingMedia)) {
+            ConfigPreferences.putBoolean(
+                    Keys.HideTypingRecording,
+                    ConfigPreferences.getBoolean(Keys.HideTypingMedia));
         }
     }
 
@@ -158,6 +185,7 @@ public final class GhostConfig {
                 isItemEnabled(ConfigManager.markReadAfterSend),
                 isItemEnabled(ConfigManager.markReadOnReaction),
                 isItemEnabled(ConfigManager.hideTypingText),
+                isItemEnabled(ConfigManager.hideTypingRecording),
                 isItemEnabled(ConfigManager.hideTypingMedia),
                 isItemEnabled(ConfigManager.hideStoryView),
                 isItemEnabled(ConfigManager.hideOnline)
@@ -367,6 +395,7 @@ public final class GhostConfig {
         setSwitchItem(ConfigManager.hideSeenChannel, Keys.HideSeenChannel, true);
         if (ConfigManager.hideSeen != null) ConfigManager.hideSeen.syncEnableFromChildren();
         setSwitchItem(ConfigManager.hideTypingText, Keys.HideTypingText, true);
+        setSwitchItem(ConfigManager.hideTypingRecording, Keys.HideTypingRecording, true);
         setSwitchItem(ConfigManager.hideTypingMedia, Keys.HideTypingMedia, true);
         if (ConfigManager.hideTyping != null) ConfigManager.hideTyping.syncEnableFromChildren();
         setSwitchItem(ConfigManager.hideStoryView, Keys.HideStoryView, true);

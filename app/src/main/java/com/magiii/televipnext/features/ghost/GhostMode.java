@@ -80,28 +80,16 @@ public class GhostMode {
                             break;
 
                         case TYPING_TEXT:
-                            if (GhostPolicy.shouldHideWithScope(
-                                    account, info.dialogId, info.scopeHint, GhostPolicy.Capability.TYPING_TEXT)) {
-                                ctx.cancelVoid();
-                                return;
-                            }
-                            markAllowedTyping(account, info.dialogId);
-                            if (GhostPolicy.shouldHideOnline()) {
-                                sendOfflineDebounced(account);
-                            }
-                            break;
+                            handleTypingRpc(ctx, account, info, GhostPolicy.Capability.TYPING_TEXT);
+                            return;
+
+                        case TYPING_RECORDING:
+                            handleTypingRpc(ctx, account, info, GhostPolicy.Capability.TYPING_RECORDING);
+                            return;
 
                         case TYPING_MEDIA:
-                            if (GhostPolicy.shouldHideWithScope(
-                                    account, info.dialogId, info.scopeHint, GhostPolicy.Capability.TYPING_MEDIA)) {
-                                ctx.cancelVoid();
-                                return;
-                            }
-                            markAllowedTyping(account, info.dialogId);
-                            if (GhostPolicy.shouldHideOnline()) {
-                                sendOfflineDebounced(account);
-                            }
-                            break;
+                            handleTypingRpc(ctx, account, info, GhostPolicy.Capability.TYPING_MEDIA);
+                            return;
 
                         case TYPING_CANCEL:
                             if (shouldBlockTypingCancel(account, info)) {
@@ -166,6 +154,21 @@ public class GhostMode {
         }
     }
 
+    private static void handleTypingRpc(
+            OutgoingRpcPipeline.RpcContext ctx,
+            int account,
+            GhostRpcClassifier.RpcInfo info,
+            GhostPolicy.Capability capability) {
+        if (GhostPolicy.shouldHideWithScope(account, info.dialogId, info.scopeHint, capability)) {
+            ctx.cancelVoid();
+            return;
+        }
+        markAllowedTyping(account, info.dialogId);
+        if (GhostPolicy.shouldHideOnline()) {
+            sendOfflineDebounced(account);
+        }
+    }
+
     private static void markAllowedTyping(int account, long dialogId) {
         if (dialogId == 0L) return;
         if (RECENT_ALLOWED_TYPING_MS.size() > 64) {
@@ -177,15 +180,24 @@ public class GhostMode {
     private static boolean shouldBlockTypingCancel(int account, GhostRpcClassifier.RpcInfo info) {
         boolean hideText = GhostPolicy.shouldHideWithScope(
                 account, info.dialogId, info.scopeHint, GhostPolicy.Capability.TYPING_TEXT);
+        boolean hideRecording = GhostPolicy.shouldHideWithScope(
+                account, info.dialogId, info.scopeHint, GhostPolicy.Capability.TYPING_RECORDING);
         boolean hideMedia = GhostPolicy.shouldHideWithScope(
                 account, info.dialogId, info.scopeHint, GhostPolicy.Capability.TYPING_MEDIA);
-        if (!hideText && !hideMedia) return false;
-        if (hideText && hideMedia) return true;
-        if (info.dialogId != 0L) {
-            Long lastAllowed = RECENT_ALLOWED_TYPING_MS.get(account + ":" + info.dialogId);
-            if (lastAllowed != null && (System.currentTimeMillis() - lastAllowed) < ALLOWED_TYPING_CANCEL_WINDOW_MS) {
-                return false;
-            }
+        Long lastAllowed = info.dialogId != 0L ? RECENT_ALLOWED_TYPING_MS.get(account + ":" + info.dialogId) : null;
+        return shouldBlockTypingCancel(hideText, hideRecording, hideMedia, lastAllowed, System.currentTimeMillis());
+    }
+
+    static boolean shouldBlockTypingCancel(
+            boolean hideText,
+            boolean hideRecording,
+            boolean hideMedia,
+            Long lastAllowedMs,
+            long nowMs) {
+        if (!hideText && !hideRecording && !hideMedia) return false;
+        if (hideText && hideRecording && hideMedia) return true;
+        if (lastAllowedMs != null && (nowMs - lastAllowedMs) < ALLOWED_TYPING_CANCEL_WINDOW_MS) {
+            return false;
         }
         return true;
     }

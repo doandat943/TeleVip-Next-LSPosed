@@ -250,6 +250,9 @@ public class ClassNames {
     public static final String EMPTY_MESSAGES_MEDIA_RUNNABLE = "org.telegram.messenger.MessagesStorage$EmptyMessagesMediaRunnable";
     public static final String TL_SEND_MESSAGE_TYPING_ACTION = "org.telegram.tgnet.TLRPC$TL_sendMessageTypingAction";
     public static final String TL_SEND_MESSAGE_CANCEL_ACTION = "org.telegram.tgnet.TLRPC$TL_sendMessageCancelAction";
+    public static final String TL_SEND_MESSAGE_RECORD_AUDIO_ACTION = "org.telegram.tgnet.TLRPC$TL_sendMessageRecordAudioAction";
+    public static final String TL_SEND_MESSAGE_RECORD_VIDEO_ACTION = "org.telegram.tgnet.TLRPC$TL_sendMessageRecordVideoAction";
+    public static final String TL_SEND_MESSAGE_RECORD_ROUND_ACTION = "org.telegram.tgnet.TLRPC$TL_sendMessageRecordRoundAction";
     public static final String TL_INPUT_ENCRYPTED_CHAT = "org.telegram.tgnet.TLRPC$TL_inputEncryptedChat";
     public static final String TL_MESSAGES_SEND_ENCRYPTED = "org.telegram.tgnet.TLRPC$TL_messages_sendEncrypted";
     public static final String TL_MESSAGES_SEND_ENCRYPTED_FILE = "org.telegram.tgnet.TLRPC$TL_messages_sendEncryptedFile";

@@ -648,12 +648,14 @@ public final class GhostChatMenu {
         final int[] capBits = {
                 GhostConfig.CAP_READ,
                 GhostConfig.CAP_TYPING_TEXT,
+                GhostConfig.CAP_TYPING_RECORDING,
                 GhostConfig.CAP_TYPING_MEDIA,
                 GhostConfig.CAP_STORY
         };
         final String[] capLabels = {
                 Translator.get(Keys.GhostCapRead),
                 Translator.get(Keys.GhostCapTyping),
+                Translator.get(Keys.GhostCapRecording),
                 Translator.get(Keys.GhostCapMedia),
                 Translator.get(Keys.GhostCapStories)
         };

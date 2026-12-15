@@ -41,5 +41,10 @@ public class Telegram1346MappingIntegrationTest {
         assertNotNull("MessagesController#isNewsFeedAvailable", methodMap.get("MessagesController#isNewsFeedAvailable"));
         assertNotNull("MainTabsActivity#checkOptionalTabs", methodMap.get("MainTabsActivity#checkOptionalTabs"));
         assertNotNull("SendingMediaInfo#thumbPath", fieldMap.get("SendingMediaInfo#thumbPath"));
+        assertTrue("TL_sendMessageTypingAction", MappingContext.hasClass(scanner, DexScanner.javaToDesc(ClassNames.TL_SEND_MESSAGE_TYPING_ACTION)));
+        assertTrue("TL_sendMessageCancelAction", MappingContext.hasClass(scanner, DexScanner.javaToDesc(ClassNames.TL_SEND_MESSAGE_CANCEL_ACTION)));
+        assertTrue("TL_sendMessageRecordAudioAction", MappingContext.hasClass(scanner, DexScanner.javaToDesc(ClassNames.TL_SEND_MESSAGE_RECORD_AUDIO_ACTION)));
+        assertTrue("TL_sendMessageRecordVideoAction", MappingContext.hasClass(scanner, DexScanner.javaToDesc(ClassNames.TL_SEND_MESSAGE_RECORD_VIDEO_ACTION)));
+        assertTrue("TL_sendMessageRecordRoundAction", MappingContext.hasClass(scanner, DexScanner.javaToDesc(ClassNames.TL_SEND_MESSAGE_RECORD_ROUND_ACTION)));
     }
 }

@@ -12,6 +12,7 @@ public final class GhostPolicy {
     public enum Capability {
         READ_RECEIPT,
         TYPING_TEXT,
+        TYPING_RECORDING,
         TYPING_MEDIA,
         STORY_VIEW,
         MARK_READ_AFTER_SEND,
@@ -87,6 +88,8 @@ public final class GhostPolicy {
                 return shouldHideReadByScope(cfg, scope);
             case TYPING_TEXT:
                 return cfg.hideTypingText;
+            case TYPING_RECORDING:
+                return cfg.hideTypingRecording;
             case TYPING_MEDIA:
                 return cfg.hideTypingMedia;
             case STORY_VIEW:
@@ -105,6 +108,7 @@ public final class GhostPolicy {
         switch (cap) {
             case READ_RECEIPT: return GhostConfig.CAP_READ;
             case TYPING_TEXT: return GhostConfig.CAP_TYPING_TEXT;
+            case TYPING_RECORDING: return GhostConfig.CAP_TYPING_RECORDING;
             case TYPING_MEDIA: return GhostConfig.CAP_TYPING_MEDIA;
             case STORY_VIEW: return GhostConfig.CAP_STORY;
             default: return 0;
@@ -163,6 +167,7 @@ public final class GhostPolicy {
         ChatScope scope = GhostPeerResolver.resolveChatScope(account, dialogId);
         return shouldHide(cfg, override, scope, Capability.READ_RECEIPT)
                 || shouldHide(cfg, override, scope, Capability.TYPING_TEXT)
+                || shouldHide(cfg, override, scope, Capability.TYPING_RECORDING)
                 || shouldHide(cfg, override, scope, Capability.TYPING_MEDIA);
     }
 

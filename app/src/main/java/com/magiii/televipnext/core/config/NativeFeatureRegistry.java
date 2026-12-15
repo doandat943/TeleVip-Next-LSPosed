@@ -308,7 +308,7 @@ public final class NativeFeatureRegistry {
                 true,
                 new String[]{"DontSendUploadProgress"},
                 "Disable Typing Indicator", "Don't Send Typing"),
-                Keys.HideTyping, Keys.HideTypingText, Keys.HideTypingMedia);
+                Keys.HideTyping, Keys.HideTypingText, Keys.HideTypingRecording, Keys.HideTypingMedia);
 
         put(c, Keys.HideStoryView, nagramGhost(
                 "sendReadStoryPackets",
@@ -402,7 +402,7 @@ public final class NativeFeatureRegistry {
         putAll(c, nxfGhost("inv_sendUploadProgress",
                 "isSendUploadProgress", "setSendUploadProgress", true,
                 new String[]{"DontSendUploadProgress"}, "Don't Send Typing"),
-                Keys.HideTyping, Keys.HideTypingText, Keys.HideTypingMedia);
+                Keys.HideTyping, Keys.HideTypingText, Keys.HideTypingRecording, Keys.HideTypingMedia);
 
         put(c, Keys.HideStoryView, nxfGhost("inv_sendReadStoriesPackets",
                 "isSendReadStoriesPackets", "setSendReadStoriesPackets", true,
@@ -596,7 +596,7 @@ public final class NativeFeatureRegistry {
 
         putAll(c, momoItem(chat, "disableChatAction", "disableChatActionRow",
                 "Don't send my input status", "Momogram > Chats", "DisableChatAction"),
-                Keys.HideTyping, Keys.HideTypingText, Keys.HideTypingMedia);
+                Keys.HideTyping, Keys.HideTypingText, Keys.HideTypingRecording, Keys.HideTypingMedia);
 
         put(c, Keys.DisableNextChannel, momoItem(chat, "disableSwipeToNextChannel", "disableSwipeToNextRow",
                 "Disable swipe to next channel", "Momogram > Chats", "disableSwipeToNextChannel"));
@@ -896,7 +896,7 @@ public final class NativeFeatureRegistry {
         putAll(c, entiny("ghost-hide-typing", ghost,
                 "entinyGram > Ghost Mode",
                 inuBool("ghost_hide_typing").withGate("ghost_mode_enabled", false)),
-                Keys.HideTyping, Keys.HideTypingText, Keys.HideTypingMedia);
+                Keys.HideTyping, Keys.HideTypingText, Keys.HideTypingRecording, Keys.HideTypingMedia);
         put(c, Keys.HideStoryView, entiny("ghost-hide-story-read", ghost,
                 "entinyGram > Ghost Mode",
                 inuBool("ghost_hide_story_read").withGate("ghost_mode_enabled", false)));
@@ -1028,7 +1028,7 @@ public final class NativeFeatureRegistry {
                         .hint("AyuGram > Ghost Mode")
                         .build(),
                 Keys.HideSeen, Keys.HideSeenPrivateChat, Keys.HideSeenGroups, Keys.HideSeenChannel,
-                Keys.HideTyping, Keys.HideTypingText, Keys.HideTypingMedia,
+                Keys.HideTyping, Keys.HideTypingText, Keys.HideTypingRecording, Keys.HideTypingMedia,
                 Keys.HideStoryView, Keys.HideOnline, Keys.MarkReadAfterSend);
 
         putAll(c, NativeFeatureTarget.fragment(ayuSpy)
@@ -1085,7 +1085,7 @@ public final class NativeFeatureRegistry {
 
         putAll(c, nxtGhost("sendUploadProgress", true,
                 new String[]{"DontSendUploadProgress"}, "Don't Send Typing"),
-                Keys.HideTyping, Keys.HideTypingText, Keys.HideTypingMedia);
+                Keys.HideTyping, Keys.HideTypingText, Keys.HideTypingRecording, Keys.HideTypingMedia);
 
         put(c, Keys.HideStoryView, nxtGhost("sendReadStoriesPackets", true,
                 new String[]{"DontReadStoriesPackets", "DontReadStories"}, "Don't Read Stories"));

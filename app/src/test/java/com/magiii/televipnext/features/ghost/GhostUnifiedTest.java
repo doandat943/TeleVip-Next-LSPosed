@@ -40,6 +40,12 @@ public class GhostUnifiedTest {
     private static class TL_sendMessageCancelAction {}
     @SuppressWarnings("unused")
     private static class TL_sendMessageRecordAudioAction {}
+    @SuppressWarnings("unused")
+    private static class TL_sendMessageRecordVideoAction {}
+    @SuppressWarnings("unused")
+    private static class TL_sendMessageRecordRoundAction {}
+    @SuppressWarnings("unused")
+    private static class TL_sendMessageUploadPhotoAction {}
 
     @SuppressWarnings("unused")
     private static class TL_messages_setTyping {
@@ -180,9 +186,17 @@ public class GhostUnifiedTest {
         assertFalse(GhostPolicy.shouldHide(privateOnly, GhostConfig.OVERRIDE_DEFAULT, GhostPolicy.ChatScope.GROUP, GhostPolicy.Capability.MARK_READ_AFTER_SEND));
         assertFalse(GhostPolicy.shouldHide(privateOnly, GhostConfig.OVERRIDE_DEFAULT, GhostPolicy.ChatScope.CHANNEL, GhostPolicy.Capability.MARK_READ_AFTER_SEND));
 
-        // Granular typing: text hidden, media allowed
+        // Granular typing: text hidden, recording inherited from media=false, media allowed
         assertTrue(GhostPolicy.shouldHide(privateOnly, GhostConfig.OVERRIDE_DEFAULT, GhostPolicy.ChatScope.GROUP, GhostPolicy.Capability.TYPING_TEXT));
+        assertFalse(GhostPolicy.shouldHide(privateOnly, GhostConfig.OVERRIDE_DEFAULT, GhostPolicy.ChatScope.GROUP, GhostPolicy.Capability.TYPING_RECORDING));
         assertFalse(GhostPolicy.shouldHide(privateOnly, GhostConfig.OVERRIDE_DEFAULT, GhostPolicy.ChatScope.GROUP, GhostPolicy.Capability.TYPING_MEDIA));
+
+        // Recording & media upload toggle independently in 11-arg snapshot
+        GhostConfig.Snapshot recordingOnly = new GhostConfig.Snapshot(
+                false, false, false, false, false, false, false, true, false, false, false);
+        assertFalse(GhostPolicy.shouldHide(recordingOnly, GhostConfig.OVERRIDE_DEFAULT, GhostPolicy.ChatScope.PRIVATE, GhostPolicy.Capability.TYPING_TEXT));
+        assertTrue(GhostPolicy.shouldHide(recordingOnly, GhostConfig.OVERRIDE_DEFAULT, GhostPolicy.ChatScope.PRIVATE, GhostPolicy.Capability.TYPING_RECORDING));
+        assertFalse(GhostPolicy.shouldHide(recordingOnly, GhostConfig.OVERRIDE_DEFAULT, GhostPolicy.ChatScope.PRIVATE, GhostPolicy.Capability.TYPING_MEDIA));
     }
 
     @Test
@@ -256,8 +270,21 @@ public class GhostUnifiedTest {
         assertEquals(GhostRpcClassifier.Kind.TYPING_TEXT, typingText.kind);
         assertEquals(77L, typingText.dialogId);
 
-        GhostRpcClassifier.RpcInfo typingMedia = GhostRpcClassifier.classify(
+        GhostRpcClassifier.RpcInfo recAudio = GhostRpcClassifier.classify(
                 new TL_messages_setTyping(FakeInputPeer.chat(88L), new TL_sendMessageRecordAudioAction()), 0);
+        assertEquals(GhostRpcClassifier.Kind.TYPING_RECORDING, recAudio.kind);
+        assertEquals(-88L, recAudio.dialogId);
+
+        GhostRpcClassifier.RpcInfo recVideo = GhostRpcClassifier.classify(
+                new TL_messages_setTyping(FakeInputPeer.chat(88L), new TL_sendMessageRecordVideoAction()), 0);
+        assertEquals(GhostRpcClassifier.Kind.TYPING_RECORDING, recVideo.kind);
+
+        GhostRpcClassifier.RpcInfo recRound = GhostRpcClassifier.classify(
+                new TL_messages_setTyping(FakeInputPeer.user(77L), new TL_sendMessageRecordRoundAction()), 0);
+        assertEquals(GhostRpcClassifier.Kind.TYPING_RECORDING, recRound.kind);
+
+        GhostRpcClassifier.RpcInfo typingMedia = GhostRpcClassifier.classify(
+                new TL_messages_setTyping(FakeInputPeer.chat(88L), new TL_sendMessageUploadPhotoAction()), 0);
         assertEquals(GhostRpcClassifier.Kind.TYPING_MEDIA, typingMedia.kind);
         assertEquals(-88L, typingMedia.dialogId);
 
@@ -337,19 +364,26 @@ public class GhostUnifiedTest {
         GhostConfig.Snapshot cfg = new GhostConfig.Snapshot(
                 false, false, false, false, true, false, true, true, false, false);
 
-        // Custom for this chat: Hide Read, Show Typing Text, Default Typing Media, Hide Stories
+        // Custom for this chat: Hide Read, Show Typing Text, Hide Recording, Default Media Upload, Hide Stories
         GhostConfig.OverrideEntry custom = new GhostConfig.OverrideEntry(
                 42L,
                 GhostConfig.OVERRIDE_CUSTOM,
-                GhostConfig.CAP_READ | GhostConfig.CAP_STORY,
+                GhostConfig.CAP_READ | GhostConfig.CAP_TYPING_RECORDING | GhostConfig.CAP_STORY,
                 GhostConfig.CAP_TYPING_TEXT,
                 "Boss");
 
         assertTrue(GhostPolicy.shouldHide(cfg, custom, GhostPolicy.ChatScope.PRIVATE, GhostPolicy.Capability.READ_RECEIPT));
         assertFalse(GhostPolicy.shouldHide(cfg, custom, GhostPolicy.ChatScope.PRIVATE, GhostPolicy.Capability.TYPING_TEXT));
+        assertTrue(GhostPolicy.shouldHide(cfg, custom, GhostPolicy.ChatScope.PRIVATE, GhostPolicy.Capability.TYPING_RECORDING));
         assertTrue(GhostPolicy.shouldHide(cfg, custom, GhostPolicy.ChatScope.PRIVATE, GhostPolicy.Capability.TYPING_MEDIA)); // inherits global true
         assertTrue(GhostPolicy.shouldHide(cfg, custom, GhostPolicy.ChatScope.PRIVATE, GhostPolicy.Capability.STORY_VIEW));
         assertTrue(GhostPolicy.shouldHide(cfg, custom, GhostPolicy.ChatScope.PRIVATE, GhostPolicy.Capability.MARK_READ_AFTER_SEND));
+
+        // Recording can be explicitly revealed in custom mode even while Media remains hidden globally
+        GhostConfig.OverrideEntry showRecOnly = new GhostConfig.OverrideEntry(
+                44L, GhostConfig.OVERRIDE_CUSTOM, 0, GhostConfig.CAP_TYPING_RECORDING, "Voice Friend");
+        assertFalse(GhostPolicy.shouldHide(cfg, showRecOnly, GhostPolicy.ChatScope.PRIVATE, GhostPolicy.Capability.TYPING_RECORDING));
+        assertTrue(GhostPolicy.shouldHide(cfg, showRecOnly, GhostPolicy.ChatScope.PRIVATE, GhostPolicy.Capability.TYPING_MEDIA));
 
         // If custom explicitly shows Read, MARK_READ_AFTER_SEND must NOT fire
         GhostConfig.Snapshot allReadOn = new GhostConfig.Snapshot(
@@ -659,5 +693,16 @@ public class GhostUnifiedTest {
         } finally {
             GhostRpcClassifier.clearBlockedDiscussionTopicsForTests();
         }
+    }
+
+    @Test
+    public void cancelDecisionRespectsThreeWaySplitAcrossTextRecordingAndMedia() {
+        long now = 1_700_000_000_000L;
+        assertFalse(GhostMode.shouldBlockTypingCancel(false, false, false, null, now));
+        assertTrue(GhostMode.shouldBlockTypingCancel(true, true, true, now - 1000L, now));
+        // Mixed mode: recent allowed action permits cancel within 15s window, blocks stale/absent
+        assertFalse(GhostMode.shouldBlockTypingCancel(false, true, false, now - 3000L, now));
+        assertTrue(GhostMode.shouldBlockTypingCancel(false, true, false, now - 20_000L, now));
+        assertTrue(GhostMode.shouldBlockTypingCancel(false, true, false, null, now));
     }
 }

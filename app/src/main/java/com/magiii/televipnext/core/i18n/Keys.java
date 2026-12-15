@@ -815,6 +815,7 @@ public class Keys {
     public static final String ConfirmSendSavedMessages = "ConfirmSendSavedMessages";
     public static final String HideSeenGroups = "HideSeenGroups";
     public static final String HideTypingText = "HideTypingText";
+    public static final String HideTypingRecording = "HideTypingRecording";
     public static final String HideTypingMedia = "HideTypingMedia";
     public static final String GhostChatExceptions = "GhostChatExceptions";
     public static final String GhostAlwaysHide = "GhostAlwaysHide";
@@ -841,6 +842,7 @@ public class Keys {
     public static final String GhostStateShow = "GhostStateShow";
     public static final String GhostCapRead = "GhostCapRead";
     public static final String GhostCapTyping = "GhostCapTyping";
+    public static final String GhostCapRecording = "GhostCapRecording";
     public static final String GhostCapMedia = "GhostCapMedia";
     public static final String GhostCapStories = "GhostCapStories";
     public static final String GhostMarkedCount = "GhostMarkedCount";

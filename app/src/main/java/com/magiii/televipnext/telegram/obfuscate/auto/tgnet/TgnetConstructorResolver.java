@@ -41,6 +41,9 @@ public final class TgnetConstructorResolver {
         ctorTargets.put(0x791451ed, ClassNames.TL_MESSAGES_SET_ENCRYPTED_TYPING);
         ctorTargets.put(0x16bf744e, ClassNames.TL_SEND_MESSAGE_TYPING_ACTION);
         ctorTargets.put(0xfd5ec8f5, ClassNames.TL_SEND_MESSAGE_CANCEL_ACTION);
+        ctorTargets.put(0xd52f73f7, ClassNames.TL_SEND_MESSAGE_RECORD_AUDIO_ACTION);
+        ctorTargets.put(0xa187d66f, ClassNames.TL_SEND_MESSAGE_RECORD_VIDEO_ACTION);
+        ctorTargets.put(0x88f27fbc, ClassNames.TL_SEND_MESSAGE_RECORD_ROUND_ACTION);
         ctorTargets.put(0xf141b5e1, ClassNames.TL_INPUT_ENCRYPTED_CHAT);
         ctorTargets.put(0x44fa7a15, ClassNames.TL_MESSAGES_SEND_ENCRYPTED);
         ctorTargets.put(0x5559481d, ClassNames.TL_MESSAGES_SEND_ENCRYPTED_FILE);

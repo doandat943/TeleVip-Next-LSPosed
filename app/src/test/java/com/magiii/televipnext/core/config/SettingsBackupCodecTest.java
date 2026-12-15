@@ -35,6 +35,7 @@ public class SettingsBackupCodecTest {
         prefs.put(Keys.HideSeenPrivateChat, true);
         prefs.put(Keys.HideSeenGroups, true);
         prefs.put(Keys.HideTypingText, true);
+        prefs.put(Keys.HideTypingRecording, true);
         prefs.put(Keys.HideTypingMedia, false);
         prefs.put(Keys.GhostQuickToggle, true);
         prefs.put(Keys.GhostChatIndicator, false);

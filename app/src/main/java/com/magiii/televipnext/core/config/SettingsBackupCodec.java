@@ -92,6 +92,7 @@ public final class SettingsBackupCodec {
         allow(Keys.MarkReadAfterSend, ValueType.BOOLEAN, CAT_PRIVACY);
         allow(Keys.MarkReadOnReaction, ValueType.BOOLEAN, CAT_PRIVACY);
         allow(Keys.HideTypingText, ValueType.BOOLEAN, CAT_PRIVACY);
+        allow(Keys.HideTypingRecording, ValueType.BOOLEAN, CAT_PRIVACY);
         allow(Keys.HideTypingMedia, ValueType.BOOLEAN, CAT_PRIVACY);
         allow(Keys.HideStoryView, ValueType.BOOLEAN, CAT_PRIVACY);
         allow(Keys.GhostQuickToggle, ValueType.BOOLEAN, CAT_PRIVACY);

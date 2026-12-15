@@ -1032,7 +1032,22 @@ public class AccountAndIMeResolverTest {
         MappingContext ctx = resolveRealApk("TELEVIP_IME_APK");
         assertUserConfigMembers(ctx, "iMePlay1344");
         assertAllIMeMappings(ctx, "iMePlay1344");
+        assertTypingActionsResolved(ctx, "iMePlay1344");
         assertNull(ctx.classMap.get(MappingKeys.OWNER_NAGRAM_EXTENDED_ACCOUNTS));
+    }
+
+    private static void assertTypingActionsResolved(MappingContext ctx, String label) {
+        String[] keys = {
+                ClassNames.TL_SEND_MESSAGE_TYPING_ACTION,
+                ClassNames.TL_SEND_MESSAGE_CANCEL_ACTION,
+                ClassNames.TL_SEND_MESSAGE_RECORD_AUDIO_ACTION,
+                ClassNames.TL_SEND_MESSAGE_RECORD_VIDEO_ACTION,
+                ClassNames.TL_SEND_MESSAGE_RECORD_ROUND_ACTION
+        };
+        for (String k : keys) {
+            System.out.println("REAL_TYPING[" + label + "] " + k + " -> class=" + ctx.classMap.get(k) + " disc=" + ctx.tlDiscriminatorMap.get(k));
+            assertNotNull(label + " missing typing action class " + k, ctx.classMap.get(k));
+        }
     }
 
     @Test

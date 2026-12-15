@@ -121,6 +121,7 @@ public class ConfigManager {
     public static volatile ConfigItem hideSeenChannel;
     public static volatile ConfigItem hideSeen;
     public static volatile ConfigItem hideTypingText;
+    public static volatile ConfigItem hideTypingRecording;
     public static volatile ConfigItem hideTypingMedia;
     public static volatile ConfigItem hideTyping;
     public static volatile ConfigItem hideStoryView;
@@ -269,8 +270,10 @@ public class ConfigManager {
 
         List<ConfigItem> childrenHideTyping = new ArrayList<>();
         hideTypingText = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.HideTypingText, ConfigPreferences.getBoolean(Keys.HideTypingText), onGhostToggleChanged));
+        hideTypingRecording = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.HideTypingRecording, ConfigPreferences.getBoolean(Keys.HideTypingRecording), onGhostToggleChanged));
         hideTypingMedia = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.HideTypingMedia, ConfigPreferences.getBoolean(Keys.HideTypingMedia), onGhostToggleChanged));
         childrenHideTyping.add(hideTypingText);
+        childrenHideTyping.add(hideTypingRecording);
         childrenHideTyping.add(hideTypingMedia);
         hideTyping = bindNative(new ConfigItem(ConfigItem.EXPANDABLE_SWITCH, Keys.HideTyping, childrenHideTyping));
         built.add(hideTyping);

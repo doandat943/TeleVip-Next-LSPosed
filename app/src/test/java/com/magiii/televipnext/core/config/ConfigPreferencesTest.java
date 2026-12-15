@@ -218,4 +218,16 @@ public class ConfigPreferencesTest {
         assertNull(ConfigPreferences.getString("wrongString"));
         assertFalse(ConfigPreferences.contains("wrongString"));
     }
+
+    @Test
+    public void ghostRecordingMigrationInheritsMediaOnceAndStaysIdempotent() {
+        prefs.data.put(com.magiii.televipnext.core.i18n.Keys.HideTypingMedia, Boolean.TRUE);
+        com.magiii.televipnext.features.ghost.GhostConfig.ensureDefaultsIfNeeded();
+        assertTrue(ConfigPreferences.getBoolean(com.magiii.televipnext.core.i18n.Keys.HideTypingRecording));
+
+        // Explicit user opt-out must survive subsequent init passes
+        ConfigPreferences.putBoolean(com.magiii.televipnext.core.i18n.Keys.HideTypingRecording, false);
+        com.magiii.televipnext.features.ghost.GhostConfig.ensureDefaultsIfNeeded();
+        assertFalse(ConfigPreferences.getBoolean(com.magiii.televipnext.core.i18n.Keys.HideTypingRecording));
+    }
 }

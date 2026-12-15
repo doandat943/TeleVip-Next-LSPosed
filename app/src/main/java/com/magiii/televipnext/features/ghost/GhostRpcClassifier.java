@@ -29,6 +29,7 @@ public final class GhostRpcClassifier {
         READ_CONTENTS,
         READ_SUBCOUNTER,
         TYPING_TEXT,
+        TYPING_RECORDING,
         TYPING_MEDIA,
         TYPING_CANCEL,
         STORY_VIEW,
@@ -301,6 +302,11 @@ public final class GhostRpcClassifier {
         }
         if (ClassLoad.isTlInstance(action, ClassNames.TL_SEND_MESSAGE_TYPING_ACTION, "TL_sendMessageTypingAction")) {
             return Kind.TYPING_TEXT;
+        }
+        if (ClassLoad.isTlInstance(action, ClassNames.TL_SEND_MESSAGE_RECORD_AUDIO_ACTION, "TL_sendMessageRecordAudioAction")
+                || ClassLoad.isTlInstance(action, ClassNames.TL_SEND_MESSAGE_RECORD_VIDEO_ACTION, "TL_sendMessageRecordVideoAction")
+                || ClassLoad.isTlInstance(action, ClassNames.TL_SEND_MESSAGE_RECORD_ROUND_ACTION, "TL_sendMessageRecordRoundAction")) {
+            return Kind.TYPING_RECORDING;
         }
         return Kind.TYPING_MEDIA;
     }
