@@ -20,6 +20,7 @@ import com.magiii.televipnext.core.config.NativeFeatureTarget;
 import com.magiii.televipnext.features.privacy.hidephone.HidePhone;
 import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.i18n.Translator;
+import com.magiii.televipnext.core.logging.DiagnosticLogBuffer;
 import com.magiii.televipnext.ui.RestartTrampolineActivity;
 import com.magiii.televipnext.core.utils.Utils;
 
@@ -138,6 +139,7 @@ final class SettingsRowBuilder {
             sw.setChecked(next, true);
             sw.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
             item.setEnable(next);
+            DiagnosticLogBuffer.recordBreadcrumbDefault("Toggle", itemKey + "=" + next);
             item.run();
             if (next) {
                 host.nativeChipController.onTeleVipItemEnabled(item);
@@ -369,6 +371,7 @@ final class SettingsRowBuilder {
                 childRow.setOnClickListener(v -> {
                     boolean next = !childSw.isChecked();
                     child.setEnable(next);
+                    DiagnosticLogBuffer.recordBreadcrumbDefault("Toggle", child.getKey() + "=" + next);
                     syncExpandableUi.run();
                     childSw.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
                     child.run();

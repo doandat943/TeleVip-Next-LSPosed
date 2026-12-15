@@ -1,6 +1,7 @@
 package com.magiii.televipnext.core.classes;
 
 import com.magiii.televipnext.telegram.clients.ClientManager;
+import com.magiii.televipnext.core.logging.DiagnosticLogBuffer;
 import com.magiii.televipnext.core.logging.Logger;
 import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
 import com.magiii.televipnext.telegram.obfuscate.ObfuscationManager;
@@ -67,7 +68,15 @@ public class ClassLoad {
             }
         }
         if (fallbackName != null && !fallbackName.isEmpty()) {
-            return ReflectHelper.findClassIfExists(fallbackName, classLoader);
+            Class<?> fb = ReflectHelper.findClassIfExists(fallbackName, classLoader);
+            if (fb != null) return fb;
+        }
+        if (ownerKey != null && !ownerKey.isEmpty()) {
+            synchronized (RUNTIME_CLASS_MISSES) {
+                if (RUNTIME_CLASS_MISSES.size() < MAX_RUNTIME_MISSES) {
+                    RUNTIME_CLASS_MISSES.add("C:" + ownerKey);
+                }
+            }
         }
         return null;
     }

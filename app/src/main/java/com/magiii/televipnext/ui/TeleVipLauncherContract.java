@@ -16,13 +16,15 @@ public final class TeleVipLauncherContract {
     public static final String ACTION_OPEN_SETTINGS = "open_settings";
     public static final String ACTION_ENABLE_SAFE_MODE = "enable_safe_mode";
     public static final String ACTION_DISABLE_SAFE_MODE = "disable_safe_mode";
+    public static final String ACTION_OPEN_BUG_REPORT = "open_bug_report";
     public static final String LAUNCHER_ALIAS_CLASS = "com.magiii.televipnext.ui.TeleVipLauncherAlias";
 
     public enum Action {
         NONE,
         OPEN_SETTINGS,
         ENABLE_SAFE_MODE,
-        DISABLE_SAFE_MODE
+        DISABLE_SAFE_MODE,
+        OPEN_BUG_REPORT
     }
 
     public static final class ClientEntry {
@@ -57,6 +59,9 @@ public final class TeleVipLauncherContract {
         }
         if (ACTION_DISABLE_SAFE_MODE.equals(raw)) {
             return Action.DISABLE_SAFE_MODE;
+        }
+        if (ACTION_OPEN_BUG_REPORT.equals(raw)) {
+            return Action.OPEN_BUG_REPORT;
         }
         return Action.NONE;
     }

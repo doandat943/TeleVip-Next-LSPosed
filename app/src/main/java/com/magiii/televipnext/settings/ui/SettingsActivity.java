@@ -327,6 +327,13 @@ public class SettingsActivity {
         }
     }
 
+    public void openCreditsDestination(String destinationKey) {
+        if (destroyed || isWelcomeGateActive() || destinationKey == null || destinationKey.isEmpty()) {
+            return;
+        }
+        CreditsSheet.show(context, this::rebuildUi, destinationKey);
+    }
+
     void rebuildUi() {
         rebuildUi(Theme.isLight());
     }
@@ -644,7 +651,7 @@ public class SettingsActivity {
             topBar.setPadding(dp(14), 0, dp(14), 0);
 
             ImageView backBtn = createCircleIconButton(p, UiVectorIcons.backArrow(p.textPrimary));
-            backBtn.setContentDescription("Back");
+            backBtn.setContentDescription(Translator.get(Keys.CommonBack));
             backBtn.setOnClickListener(v -> {
                 if (onBackClick != null) onBackClick.run();
             });
@@ -741,7 +748,7 @@ public class SettingsActivity {
 
             ImageView themeBtn = new ImageView(context);
             themeBtn.setImageDrawable(themeIcon);
-            themeBtn.setContentDescription(p.light ? "Dark mode" : "Light mode");
+            themeBtn.setContentDescription(Translator.get(p.light ? Keys.ContentDescriptionDarkMode : Keys.ContentDescriptionLightMode));
             themeBtn.setScaleType(ImageView.ScaleType.CENTER);
             themeBtn.setPadding(dp(9), dp(10), dp(9), dp(10));
             themeBtn.setBackground(UiDesign.createPillRippleOverlay(p.ripple, dp(21)));
@@ -800,7 +807,7 @@ public class SettingsActivity {
             topBar.setPadding(dp(6), 0, dp(6), 0);
 
             ImageView backBtn = createBorderlessIconButton(p, UiVectorIcons.backArrow(p.textPrimary));
-            backBtn.setContentDescription("Back");
+            backBtn.setContentDescription(Translator.get(Keys.CommonBack));
             backBtn.setOnClickListener(v -> {
                 if (onBackClick != null) onBackClick.run();
             });
@@ -865,7 +872,7 @@ public class SettingsActivity {
                     Gravity.CENTER_VERTICAL | (isRtl ? Gravity.RIGHT : Gravity.LEFT)));
 
             ImageView themeBtn = createBorderlessIconButton(p, themeIcon);
-            themeBtn.setContentDescription(p.light ? "Dark mode" : "Light mode");
+            themeBtn.setContentDescription(Translator.get(p.light ? Keys.ContentDescriptionDarkMode : Keys.ContentDescriptionLightMode));
             themeBtn.setOnClickListener(v -> toggleTheme(v));
 
             ImageView restartBtn = createBorderlessIconButton(p, null);

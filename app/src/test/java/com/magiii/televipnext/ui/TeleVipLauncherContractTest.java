@@ -19,6 +19,8 @@ public class TeleVipLauncherContractTest {
                 TeleVipLauncherContract.parseAction(TeleVipLauncherContract.ACTION_ENABLE_SAFE_MODE));
         assertEquals(TeleVipLauncherContract.Action.DISABLE_SAFE_MODE,
                 TeleVipLauncherContract.parseAction(TeleVipLauncherContract.ACTION_DISABLE_SAFE_MODE));
+        assertEquals(TeleVipLauncherContract.Action.OPEN_BUG_REPORT,
+                TeleVipLauncherContract.parseAction(TeleVipLauncherContract.ACTION_OPEN_BUG_REPORT));
 
         assertEquals(TeleVipLauncherContract.Action.NONE, TeleVipLauncherContract.parseAction(null));
         assertEquals(TeleVipLauncherContract.Action.NONE, TeleVipLauncherContract.parseAction(""));

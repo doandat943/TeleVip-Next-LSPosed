@@ -5,6 +5,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.magiii.televipnext.BuildConfig;
+import com.magiii.televipnext.core.logging.DiagnosticLogBuffer;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -283,12 +284,36 @@ public final class AiHttpClient {
                     && shouldFailoverToFallbackModel(primaryErr)) {
                 AiResolvedModel fallback = AiConfig.resolveFallbackModel(primary);
                 if (canFailoverTo(primary, fallback, request)) {
-                    AiResponse fbRes = executeWithModel(fallback, request, handle, startNs);
-                    return fbRes.withUsedFallback(true);
+                    try {
+                        AiResponse fbRes = executeWithModel(fallback, request, handle, startNs);
+                        return fbRes.withUsedFallback(true);
+                    } catch (IOException fbErr) {
+                        if (handle == null || !handle.isCancelled()) {
+                            recordFailureBreadcrumb(fallback, fbErr);
+                        }
+                        throw fbErr;
+                    }
                 }
+            }
+            if (handle == null || !handle.isCancelled()) {
+                recordFailureBreadcrumb(primary, primaryErr);
             }
             throw primaryErr;
         }
+    }
+
+    private static void recordFailureBreadcrumb(AiResolvedModel resolved, Throwable err) {
+        try {
+            String proto = resolved != null && resolved.resolveProtocol() != null
+                    ? resolved.resolveProtocol().name() : "AI";
+            String detail;
+            if (err instanceof HttpStatusException) {
+                detail = proto + " HTTP " + ((HttpStatusException) err).statusCode;
+            } else {
+                detail = proto + " " + (err != null ? err.getClass().getSimpleName() : "Error");
+            }
+            DiagnosticLogBuffer.recordBreadcrumbDefault("AiHttpFail", detail);
+        } catch (Throwable ignored) {}
     }
 
     private static AiResponse executeWithModel(
@@ -403,8 +428,11 @@ public final class AiHttpClient {
                     throw primaryErr;
                 }
             } catch (Throwable err) {
-                if (!handle.isCancelled() && listener != null) {
-                    listener.onError(err);
+                if (!handle.isCancelled()) {
+                    recordFailureBreadcrumb(null, err);
+                    if (listener != null) {
+                        listener.onError(err);
+                    }
                 }
             }
         });

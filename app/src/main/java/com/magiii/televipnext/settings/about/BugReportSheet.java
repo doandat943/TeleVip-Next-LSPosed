@@ -6,17 +6,23 @@ import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
+import android.text.Editable;
+import android.text.InputType;
 import android.text.TextUtils;
+import android.text.TextWatcher;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.inputmethod.EditorInfo;
+import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
+import com.magiii.televipnext.core.config.FeatureHookBootstrapper;
 import com.magiii.televipnext.design.tokens.ContrastGuard;
 import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.i18n.Translator;
@@ -30,6 +36,8 @@ import com.magiii.televipnext.telegram.virtuals.tgnet.TelegramChannelClient;
 
 import java.io.File;
 import java.lang.reflect.Constructor;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import com.magiii.televipnext.core.utils.AndroidHelpers;
@@ -39,6 +47,7 @@ import com.magiii.televipnext.design.uikit.UiBottomSheet;
 import com.magiii.televipnext.design.uikit.UiDesign;
 import com.magiii.televipnext.design.uikit.UiDialog;
 import com.magiii.televipnext.design.uikit.UiSheetComponents;
+import com.magiii.televipnext.design.uikit.UiWrapFlowLayout;
 import com.magiii.televipnext.design.components.UiVectorIcons;
 /**
  * In-sheet Bug Report sub-page pushed from {@link CreditsSheet}.
@@ -56,6 +65,7 @@ public final class BugReportSheet {
     private final Typeface mediumTf;
     private final boolean rtl;
     private final String displayHandle;
+    private final String reportId;
     private final AtomicBoolean sending = new AtomicBoolean(false);
     private final AtomicBoolean closed = new AtomicBoolean(false);
 
@@ -64,14 +74,21 @@ public final class BugReportSheet {
     private Runnable pendingDispatchRunnable;
     private int snapshotLoadGeneration = 0;
 
+    private String selectedCategoryKey = "";
+    private final List<CategoryChip> categoryChips = new ArrayList<>();
+    private EditText descriptionEt;
+
     private boolean includeFeatures = true;
     private boolean includeLogs = true;
     private boolean userToggledIncludeLogs = false;
     private boolean previewExpanded = false;
 
     private TextView moduleValueTv;
+    private TextView frameworkValueTv;
+    private TextView hooksValueTv;
     private TextView clientValueTv;
     private TextView mappingValueTv;
+    private TextView deviceValueTv;
     private TextView systemValueTv;
     private TextView featuresValueTv;
     private TextView logsValueTv;
@@ -83,6 +100,26 @@ public final class BugReportSheet {
     private TextView copyBtnTv;
     private TextView saveBtnTv;
     private View clearLogsBtn;
+
+    private static final String[] CATEGORY_KEYS = {
+            Keys.BugReportCategoryCrash,
+            Keys.BugReportCategoryUi,
+            Keys.BugReportCategoryGhost,
+            Keys.BugReportCategoryAi,
+            Keys.BugReportCategoryMedia,
+            Keys.BugReportCategoryMessages,
+            Keys.BugReportCategoryOther
+    };
+
+    private static final class CategoryChip {
+        final String key;
+        final TextView view;
+
+        CategoryChip(String key, TextView view) {
+            this.key = key;
+            this.view = view;
+        }
+    }
 
     private BugReportSheet(
             Activity activity,
@@ -96,6 +133,7 @@ public final class BugReportSheet {
         this.mediumTf = mediumTf;
         this.rtl = Translator.isRtl();
         this.displayHandle = DiagnosticReportBuilder.formatDisplayHandle(botHandle);
+        this.reportId = DiagnosticReportBuilder.ReportMetadata.generateReportId();
     }
 
     public static void pushInto(
@@ -115,6 +153,7 @@ public final class BugReportSheet {
     private void render() {
         LinearLayout page = sheet.pushPage(Translator.get(Keys.BugReportTitle), this::onPageClosed);
         if (page == null) return;
+        DiagnosticLogBuffer.recordBreadcrumbDefault("Screen", "BugReport");
 
         // 1. Helpful intro banner (explains 1-tap file attachment + natural chat workflow)
         page.addView(buildIntroBanner(), UiSheetComponents.matchWrap());
@@ -124,12 +163,17 @@ public final class BugReportSheet {
         diagLp.topMargin = dp(12);
         page.addView(buildDiagnosticsCard(), diagLp);
 
-        // 3. Privacy toggles card
+        // 3. Optional issue details (category + short description baked into .txt & caption)
+        LinearLayout.LayoutParams issueLp = UiSheetComponents.matchWrap();
+        issueLp.topMargin = dp(12);
+        page.addView(buildIssueDetailsCard(), issueLp);
+
+        // 4. Privacy toggles card
         LinearLayout.LayoutParams privLp = UiSheetComponents.matchWrap();
         privLp.topMargin = dp(12);
         page.addView(buildPrivacyCard(), privLp);
 
-        // 4. Action buttons (Primary: Send .txt to bot | Secondary: Copy Full & Save .txt | Optional: Clear logs)
+        // 5. Action buttons (Primary: Send .txt to bot | Secondary: Copy Full & Save .txt | Optional: Clear logs)
         LinearLayout.LayoutParams actLp = UiSheetComponents.matchWrap();
         actLp.topMargin = dp(14);
         page.addView(buildActionsSection(), actLp);
@@ -199,8 +243,11 @@ public final class BugReportSheet {
                 activity, p, mediumTf, BUG_BADGE_COLOR, UiVectorIcons.ICON_BUG, Keys.BugReportSectionDiagnostics);
 
         moduleValueTv = addInfoRow(card, Translator.get(Keys.BugReportModuleLabel), "...");
+        frameworkValueTv = addInfoRow(card, Translator.get(Keys.BugReportFrameworkLabel), "...");
+        hooksValueTv = addInfoRow(card, Translator.get(Keys.BugReportHooksLabel), "...");
         clientValueTv = addInfoRow(card, Translator.get(Keys.BugReportClientLabel), "...");
         mappingValueTv = addInfoRow(card, Translator.get(Keys.BugReportResolverLabel), "...");
+        deviceValueTv = addInfoRow(card, Translator.get(Keys.BugReportDeviceLabel), "...");
         systemValueTv = addInfoRow(card, Translator.get(Keys.BugReportSystemLabel), "...");
         featuresValueTv = addInfoRow(card, Translator.get(Keys.BugReportFeaturesLabel), "...");
         logsValueTv = addInfoRow(card, Translator.get(Keys.BugReportLogsLabel), "...");
@@ -306,6 +353,110 @@ public final class BugReportSheet {
         }
         card.addView(row, UiSheetComponents.matchWrap());
         return valueTv;
+    }
+
+    private View buildIssueDetailsCard() {
+        LinearLayout card = CreditsItemRenderer.createOptionsCard(
+                activity, p, mediumTf, p.accentBlue, UiVectorIcons.ICON_MESSAGES, Keys.BugReportSectionIssue);
+        card.addView(UiSheetComponents.createDivider(activity, p));
+
+        LinearLayout inner = new LinearLayout(activity);
+        inner.setOrientation(LinearLayout.VERTICAL);
+        inner.setPadding(dp(16), dp(12), dp(16), dp(14));
+
+        TextView catLabel = new TextView(activity);
+        catLabel.setText(Translator.get(Keys.BugReportCategoryLabel));
+        catLabel.setTextColor(p.textSecondary);
+        catLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+        catLabel.setTypeface(mediumTf);
+        catLabel.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
+        catLabel.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+        inner.addView(catLabel, UiSheetComponents.matchWrap());
+
+        UiWrapFlowLayout chipGroup = new UiWrapFlowLayout(activity, 8f, 8f, rtl);
+        categoryChips.clear();
+        for (int i = 0; i < CATEGORY_KEYS.length; i++) {
+            final String key = CATEGORY_KEYS[i];
+            TextView chip = new TextView(activity);
+            chip.setText(Translator.get(key));
+            chip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+            chip.setTypeface(mediumTf);
+            chip.setSingleLine(true);
+            chip.setPadding(dp(12), dp(7), dp(12), dp(7));
+            chip.setOnClickListener(v -> {
+                selectedCategoryKey = key.equals(selectedCategoryKey) ? "" : key;
+                refreshCategoryChipStyles();
+                if (previewExpanded) {
+                    refreshDynamicViews();
+                }
+            });
+            UiDesign.attachPressScale(chip);
+            chipGroup.addView(chip);
+            categoryChips.add(new CategoryChip(key, chip));
+        }
+        LinearLayout.LayoutParams groupLp = UiSheetComponents.matchWrap();
+        groupLp.topMargin = dp(8);
+        inner.addView(chipGroup, groupLp);
+        refreshCategoryChipStyles();
+
+        descriptionEt = new EditText(activity);
+        descriptionEt.setHint(Translator.get(Keys.BugReportDescriptionHint));
+        descriptionEt.setHintTextColor(p.textMuted);
+        descriptionEt.setTextColor(p.textPrimary);
+        descriptionEt.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
+        descriptionEt.setGravity((rtl ? Gravity.RIGHT : Gravity.LEFT) | Gravity.TOP);
+        descriptionEt.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+        descriptionEt.setMinLines(2);
+        descriptionEt.setMaxLines(4);
+        descriptionEt.setInputType(InputType.TYPE_CLASS_TEXT
+                | InputType.TYPE_TEXT_FLAG_MULTI_LINE
+                | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        descriptionEt.setImeOptions(EditorInfo.IME_FLAG_NO_ENTER_ACTION);
+        descriptionEt.setPadding(dp(12), dp(10), dp(12), dp(10));
+        descriptionEt.setBackground(UiDesign.createInsetSurfaceDrawable(p, dp(10)));
+        descriptionEt.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {}
+
+            @Override
+            public void afterTextChanged(Editable s) {
+                if (previewExpanded) {
+                    refreshDynamicViews();
+                }
+            }
+        });
+        LinearLayout.LayoutParams etLp = UiSheetComponents.matchWrap();
+        etLp.topMargin = dp(10);
+        inner.addView(descriptionEt, etLp);
+
+        card.addView(inner, UiSheetComponents.matchWrap());
+        return card;
+    }
+
+    private void refreshCategoryChipStyles() {
+        float r = dp(14);
+        for (CategoryChip item : categoryChips) {
+            boolean active = item.key.equals(selectedCategoryKey);
+            GradientDrawable bg = new GradientDrawable();
+            bg.setCornerRadius(r);
+            bg.setColor(active ? p.accentSoft : p.pillFillTop);
+            if (active) {
+                bg.setStroke(Math.max(1, dp(1f)), p.accentBlue);
+            }
+            item.view.setBackground(bg);
+            item.view.setTextColor(active ? p.tokens.accentText : p.textSecondary);
+        }
+    }
+
+    private DiagnosticReportBuilder.ReportMetadata buildMetadata() {
+        String cat = !selectedCategoryKey.isEmpty() ? Translator.get(selectedCategoryKey) : "";
+        String desc = (descriptionEt != null && descriptionEt.getText() != null)
+                ? descriptionEt.getText().toString().trim()
+                : "";
+        return new DiagnosticReportBuilder.ReportMetadata(reportId, cat, desc);
     }
 
     private View buildPrivacyCard() {
@@ -441,21 +592,42 @@ public final class BugReportSheet {
         }
 
         if (ready) {
-            String modValue = snap.xposedBackend.isEmpty()
-                    ? snap.moduleVersion
-                    : (snap.moduleVersion + " · " + snap.xposedBackend);
+            String modValue = snap.moduleVersion.isEmpty() ? "Unknown" : snap.moduleVersion;
+            String frameworkValue = snap.xposedBackend.isEmpty() ? "Unknown" : snap.xposedBackend;
+            String hooksValue = formatHooksStatusUi(snap);
             String clientValue = snap.clientVersion.isEmpty()
                     ? snap.clientName
                     : (snap.clientName + " " + snap.clientVersion);
-            if (snap.clientCompatSummary.startsWith("NEWER")) {
-                clientValue = clientValue + " (" + snap.clientCompatSummary + ")";
+            String compatTag = formatCompatUiTag(snap.clientCompatSummary);
+            if (!compatTag.isEmpty()) {
+                clientValue = clientValue + " (" + compatTag + ")";
             }
-            String mappingValue = snap.mappingSummary.isEmpty() ? "Direct" : snap.mappingSummary;
+            String mappingValue = formatMappingUi(snap);
+            String deviceValue = snap.deviceSummary.isEmpty() ? "Unknown" : snap.deviceSummary;
             String featuresValue = Translator.get(Keys.BugReportFeaturesCount, snap.activeFeatures.size());
 
             if (moduleValueTv != null) moduleValueTv.setText(modValue);
-            if (clientValueTv != null) clientValueTv.setText(clientValue);
-            if (mappingValueTv != null) mappingValueTv.setText(mappingValue);
+            if (frameworkValueTv != null) frameworkValueTv.setText(frameworkValue);
+            if (hooksValueTv != null) {
+                hooksValueTv.setText(hooksValue);
+                if (snap.safeModeActive) {
+                    hooksValueTv.setTextColor(p.tokens.warningOrange);
+                } else if (!snap.failedHooks.isEmpty()) {
+                    hooksValueTv.setTextColor(p.tokens.dangerRed);
+                } else {
+                    hooksValueTv.setTextColor(p.textPrimary);
+                }
+            }
+            if (clientValueTv != null) {
+                clientValueTv.setText(clientValue);
+                clientValueTv.setTextColor(!compatTag.isEmpty() ? p.tokens.warningOrange : p.textPrimary);
+            }
+            if (mappingValueTv != null) {
+                mappingValueTv.setText(mappingValue);
+                mappingValueTv.setTextColor(snap.mappingSummary.startsWith("AutoMapping FAILED")
+                        ? p.tokens.warningOrange : p.textPrimary);
+            }
+            if (deviceValueTv != null) deviceValueTv.setText(deviceValue);
             if (systemValueTv != null) systemValueTv.setText(snap.formatSystemSummary());
             if (featuresValueTv != null) featuresValueTv.setText(featuresValue);
         }
@@ -484,7 +656,7 @@ public final class BugReportSheet {
         if (previewBodyTv != null) {
             if (previewExpanded) {
                 previewBodyTv.setText(ready
-                        ? DiagnosticReportBuilder.buildFullReport(snap, includeFeatures, includeLogs)
+                        ? DiagnosticReportBuilder.buildFullReport(snap, buildMetadata(), includeFeatures, includeLogs)
                         : "...");
                 previewBodyTv.setVisibility(View.VISIBLE);
             } else {
@@ -557,8 +729,9 @@ public final class BugReportSheet {
         setSendingState(true);
 
         final int account = safeSelectedAccount();
-        final String fullReport = DiagnosticReportBuilder.buildFullReport(snap, includeFeatures, includeLogs);
-        final String caption = DiagnosticReportBuilder.buildAttachmentCaption(snap, includeFeatures, includeLogs);
+        final DiagnosticReportBuilder.ReportMetadata metadata = buildMetadata();
+        final String fullReport = DiagnosticReportBuilder.buildFullReport(snap, metadata, includeFeatures, includeLogs);
+        final String caption = DiagnosticReportBuilder.buildAttachmentCaption(snap, metadata, includeFeatures, includeLogs);
 
         ModuleStorage.getStorage().post(() -> {
             final File reportFile = DiagnosticReportBuilder.writeTempReportFile(activity, fullReport);
@@ -602,17 +775,80 @@ public final class BugReportSheet {
                     };
 
                     if (!alreadyStarted) {
-                        // First contact with the support bot: send /start first so the bot
-                        // initializes the conversation before receiving the report attachment.
+                        // First contact with the support bot: send /start first and poll dialog readiness
+                        // up to ~1050ms before dispatching the diagnostic attachment.
                         TelegramChannelClient.sendTextToPeer(account, botUserId, "/start");
-                        pendingDispatchRunnable = dispatchDocument;
-                        MainThread.postDelayed(dispatchDocument, 450L);
+                        scheduleDispatchAfterStart(account, botUserId, dispatchDocument, 0);
                     } else {
                         dispatchDocument.run();
                     }
                 });
             });
         });
+    }
+
+    private void scheduleDispatchAfterStart(
+            int account, long botUserId, Runnable dispatchDocument, int attempt) {
+        Runnable probe = () -> {
+            pendingDispatchRunnable = null;
+            if (isInactive()) {
+                sending.set(false);
+                return;
+            }
+            if (attempt >= 2 || LocalDialogCatalog.hasDialog(account, botUserId)) {
+                dispatchDocument.run();
+            } else {
+                scheduleDispatchAfterStart(account, botUserId, dispatchDocument, attempt + 1);
+            }
+        };
+        pendingDispatchRunnable = probe;
+        MainThread.postDelayed(probe, 350L);
+    }
+
+    private String formatHooksStatusUi(DiagnosticReportBuilder.EnvironmentSnapshot snap) {
+        FeatureHookBootstrapper.HookHealthSnapshot health = FeatureHookBootstrapper.getHookHealthSnapshot();
+        if (snap.safeModeActive || health.safeModePaused) {
+            return Translator.get(Keys.BugReportHooksSafeMode);
+        }
+        if (health.totalAttempted <= 0) {
+            return snap.hooksSummary.isEmpty() ? Translator.get(Keys.BugReportHooksNotInit) : snap.hooksSummary;
+        }
+        if (!health.failedTags.isEmpty()) {
+            return Translator.get(Keys.BugReportHooksFailedCount,
+                    health.succeededCount, health.totalAttempted, health.failedTags.size());
+        }
+        return Translator.get(Keys.BugReportHooksOkCount, health.succeededCount, health.totalAttempted);
+    }
+
+    private String formatMappingUi(DiagnosticReportBuilder.EnvironmentSnapshot snap) {
+        if (snap.mappingSummary.isEmpty() || snap.mappingSummary.startsWith("Direct (unobfuscated)")) {
+            String suffix = snap.mappingSummary.contains("(Miss:")
+                    ? snap.mappingSummary.substring(snap.mappingSummary.indexOf(" (Miss:"))
+                    : "";
+            return Translator.get(Keys.BugReportResolverDirect) + suffix;
+        }
+        if (snap.mappingSummary.startsWith("AutoMapping FAILED/Pending")) {
+            return Translator.get(Keys.BugReportResolverFailed,
+                    snap.mappingSource.isEmpty() ? "error" : snap.mappingSource);
+        }
+        return snap.mappingSummary;
+    }
+
+    private String formatCompatUiTag(String compatSummary) {
+        if (compatSummary == null || compatSummary.isEmpty()) return "";
+        if (compatSummary.startsWith("NEWER than tested v")) {
+            return Translator.get(Keys.BugReportClientNewer,
+                    compatSummary.substring("NEWER than tested v".length()));
+        }
+        if (compatSummary.startsWith("Older than tested v")) {
+            int sp = compatSummary.indexOf(" (v");
+            if (sp > 0 && compatSummary.endsWith(")")) {
+                String max = compatSummary.substring("Older than tested v".length(), sp);
+                String cur = compatSummary.substring(sp + 3, compatSummary.length() - 1);
+                return Translator.get(Keys.BugReportClientOlder, max, cur);
+            }
+        }
+        return "";
     }
 
     private static int safeSelectedAccount() {
@@ -694,7 +930,7 @@ public final class BugReportSheet {
     private void copyFullReport() {
         DiagnosticReportBuilder.EnvironmentSnapshot snap = snapshot;
         if (snap == null) return;
-        String full = DiagnosticReportBuilder.buildFullReport(snap, includeFeatures, includeLogs);
+        String full = DiagnosticReportBuilder.buildFullReport(snap, buildMetadata(), includeFeatures, includeLogs);
         AndroidHelpers.copyToClipboard(activity, "TeleVip Next Diagnostic Report", full);
         sheet.showToast(Translator.get(Keys.BugReportCopiedFull));
     }
@@ -702,7 +938,7 @@ public final class BugReportSheet {
     private void saveFullReportAsync(AtomicBoolean saving) {
         DiagnosticReportBuilder.EnvironmentSnapshot snap = snapshot;
         if (snap == null || !saving.compareAndSet(false, true)) return;
-        final String full = DiagnosticReportBuilder.buildFullReport(snap, includeFeatures, includeLogs);
+        final String full = DiagnosticReportBuilder.buildFullReport(snap, buildMetadata(), includeFeatures, includeLogs);
         ModuleStorage.getStorage().post(() -> {
             String savedPath = null;
             try {

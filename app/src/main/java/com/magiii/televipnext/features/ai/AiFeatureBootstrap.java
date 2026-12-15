@@ -6,6 +6,7 @@ import com.magiii.televipnext.features.ai.hooks.AiPhotoViewerHooks;
 import com.magiii.televipnext.features.ai.hooks.AiVoiceSttHooks;
 import com.magiii.televipnext.features.ai.hooks.NativeTelegramAiHooks;
 import com.magiii.televipnext.features.ai.tools.AiMcpClient;
+import com.magiii.televipnext.core.logging.DiagnosticLogBuffer;
 import com.magiii.televipnext.core.logging.Logger;
 
 /**
@@ -21,18 +22,19 @@ public final class AiFeatureBootstrap {
         if (initialized) return;
         initialized = true;
 
-        safeInit(AiMcpClient::init);
-        safeInit(AiChatCatchupHooks::init);
-        safeInit(NativeTelegramAiHooks::init);
-        safeInit(AiVoiceSttHooks::init);
-        safeInit(AiPhotoViewerHooks::init);
-        safeInit(AiComposerCopilotHooks::init);
+        safeInit("AiMcpClient", AiMcpClient::init);
+        safeInit("AiChatCatchupHooks", AiChatCatchupHooks::init);
+        safeInit("NativeTelegramAiHooks", NativeTelegramAiHooks::init);
+        safeInit("AiVoiceSttHooks", AiVoiceSttHooks::init);
+        safeInit("AiPhotoViewerHooks", AiPhotoViewerHooks::init);
+        safeInit("AiComposerCopilotHooks", AiComposerCopilotHooks::init);
     }
 
-    private static void safeInit(Runnable r) {
+    private static void safeInit(String name, Runnable r) {
         try {
             r.run();
         } catch (Throwable t) {
+            DiagnosticLogBuffer.recordBreadcrumbDefault("HookFail", name + " -> " + t.getClass().getSimpleName());
             Logger.e(t);
         }
     }

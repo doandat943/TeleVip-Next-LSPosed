@@ -24,6 +24,7 @@ import com.magiii.televipnext.features.ui.theming.TelegramAtmosphereHook;
 import com.magiii.televipnext.xposed.HMethod;
 import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.i18n.Translator;
+import com.magiii.televipnext.core.logging.DiagnosticLogBuffer;
 import com.magiii.televipnext.core.logging.Logger;
 import com.magiii.televipnext.settings.SettingsManager;
 import com.magiii.televipnext.settings.SettingsController;
@@ -42,10 +43,15 @@ import java.lang.reflect.Method;
  */
 public final class HookEntry {
 
+    private static final String PREF_PENDING_LAUNCHER_DEST = "TeleVipNext_PendingLauncherDest";
+    private static final String DEST_SETTINGS = "settings";
+    private static final String DEST_BUG_REPORT = "bug_report";
+
     private static volatile boolean isStart = false;
     private static volatile boolean launchHooked = false;
     private static volatile boolean processStartedPaused = false;
     private static volatile boolean pendingOpenSettings = false;
+    private static volatile boolean pendingOpenBugReport = false;
 
     private HookEntry() {}
 
@@ -63,6 +69,7 @@ public final class HookEntry {
             protected void afterMethod(MethodHookParam param) {
                 if (param.thisObject instanceof Application) {
                     Application app = (Application) param.thisObject;
+                    DiagnosticLogBuffer.installCrashHandler();
                     boolean paused = isPausedEarly(app);
                     processStartedPaused = paused;
                     if (!paused) {
@@ -72,6 +79,7 @@ public final class HookEntry {
                         HiddenChatsSession.initLifecycle(app);
                     } else {
                         Logger.w("TeleVip Next: Safe Mode (PauseTeleVipHooks) is ON — skipping early hooks");
+                        DiagnosticLogBuffer.recordBreadcrumbDefault("SafeMode", "Application started with hooks paused");
                     }
                     UpdateManager.init(app);
                 }
@@ -84,6 +92,7 @@ public final class HookEntry {
             protected void beforeMethod(MethodHookParam param) {
                 Activity act = (Activity) param.thisObject;
                 Utils.setCurrentActivity(act);
+                consumePendingLauncherDest(act);
                 if (handleLauncherIntent(act, act.getIntent(), true)) {
                     return;
                 }
@@ -158,12 +167,34 @@ public final class HookEntry {
                     ensureEarlyTranslatorReady();
                 }
                 AndroidHelpers.showToast(act.getApplicationContext(), Translator.get(Keys.LauncherSafeModeEnabledToast));
+                pendingOpenSettings = true;
                 if (TeleVipLauncherContract.requiresColdRestartForSafeModeChange(processStartedPaused, true)) {
+                    writePendingLauncherDest(act, DEST_SETTINGS);
                     MainThread.postDelayed(
                             () -> RestartTrampolineActivity.restartHost(act), 150L);
                     return true;
                 }
+                if (!isInitialCreate && isStart) {
+                    schedulePendingSettingsOpen(act);
+                }
+                return false;
+
+            case OPEN_BUG_REPORT:
+                writePauseHooksPref(act, true);
+                if (isStart) {
+                    ConfigManager.setPauseTeleVipHooksEnabled(true);
+                } else {
+                    ensureEarlyTranslatorReady();
+                }
+                AndroidHelpers.showToast(act.getApplicationContext(), Translator.get(Keys.LauncherReportBugOpeningToast));
                 pendingOpenSettings = true;
+                pendingOpenBugReport = true;
+                if (TeleVipLauncherContract.requiresColdRestartForSafeModeChange(processStartedPaused, true)) {
+                    writePendingLauncherDest(act, DEST_BUG_REPORT);
+                    MainThread.postDelayed(
+                            () -> RestartTrampolineActivity.restartHost(act), 150L);
+                    return true;
+                }
                 if (!isInitialCreate && isStart) {
                     schedulePendingSettingsOpen(act);
                 }
@@ -206,13 +237,41 @@ public final class HookEntry {
     private static void schedulePendingSettingsOpen(Activity act) {
         if (!pendingOpenSettings || act == null) return;
         pendingOpenSettings = false;
+        final boolean openBug = pendingOpenBugReport;
+        pendingOpenBugReport = false;
         MainThread.postDelayed(() -> {
             if (act.isFinishing() || act.isDestroyed()) return;
             SettingsController sc = SettingsManager.getSettingsController();
             if (sc != null) {
-                sc.openView();
+                sc.openView(openBug ? Keys.BugReportTitle : null);
             }
         }, 350L);
+    }
+
+    private static void writePendingLauncherDest(Context ctx, String dest) {
+        if (ctx == null) return;
+        try {
+            SharedPreferences sp = ctx.getSharedPreferences(ConfigPreferences.PREFS_NAME, Context.MODE_PRIVATE);
+            if (sp != null) {
+                sp.edit().putString(PREF_PENDING_LAUNCHER_DEST, dest).commit();
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    private static void consumePendingLauncherDest(Context ctx) {
+        if (ctx == null) return;
+        try {
+            SharedPreferences sp = ctx.getSharedPreferences(ConfigPreferences.PREFS_NAME, Context.MODE_PRIVATE);
+            if (sp == null || !sp.contains(PREF_PENDING_LAUNCHER_DEST)) return;
+            String dest = sp.getString(PREF_PENDING_LAUNCHER_DEST, "");
+            sp.edit().remove(PREF_PENDING_LAUNCHER_DEST).commit();
+            if (DEST_BUG_REPORT.equals(dest)) {
+                pendingOpenSettings = true;
+                pendingOpenBugReport = true;
+            } else if (DEST_SETTINGS.equals(dest)) {
+                pendingOpenSettings = true;
+            }
+        } catch (Throwable ignored) {}
     }
 
     private static void writePauseHooksPref(Context ctx, boolean paused) {

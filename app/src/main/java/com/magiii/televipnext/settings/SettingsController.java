@@ -25,22 +25,35 @@ public class SettingsController {
     public SettingsController() {}
 
     public void openView() {
+        openView(null);
+    }
+
+    public void openView(String initialCreditsDestination) {
         try {
             Activity act = Utils.getCurrentActivity();
             if (act == null) return;
 
             SettingsActivity current = activeUiRef != null ? activeUiRef.get() : null;
             if (current != null && current.isViewAttached()) {
+                if (initialCreditsDestination != null && !initialCreditsDestination.isEmpty()) {
+                    current.openCreditsDestination(initialCreditsDestination);
+                }
                 return;
             }
 
             final SettingsActivity ui = new SettingsActivity(act);
+            final String[] pendingDest = {initialCreditsDestination};
             final Object[] fragHolder = new Object[1];
             ui.setOnWelcomeUnlocked(() -> {
                 Activity a = Utils.getCurrentActivity();
                 if (a != null) {
                     UpdateManager.onTeleVipNextOpened(a);
                     UpdateBanner.bringToFrontIfShown(a);
+                }
+                if (pendingDest[0] != null && !pendingDest[0].isEmpty()) {
+                    String dest = pendingDest[0];
+                    pendingDest[0] = null;
+                    ui.openCreditsDestination(dest);
                 }
             });
 
@@ -52,6 +65,11 @@ public class SettingsController {
                         if (!ui.isWelcomeGateActive()) {
                             UpdateManager.onTeleVipNextOpened(act);
                             UpdateBanner.bringToFrontIfShown(act);
+                            if (pendingDest[0] != null && !pendingDest[0].isEmpty()) {
+                                String dest = pendingDest[0];
+                                pendingDest[0] = null;
+                                com.magiii.televipnext.core.utils.MainThread.post(() -> ui.openCreditsDestination(dest));
+                            }
                         }
                         return v;
                     },

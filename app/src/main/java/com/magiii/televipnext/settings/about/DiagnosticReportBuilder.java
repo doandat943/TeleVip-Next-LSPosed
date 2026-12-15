@@ -1,5 +1,6 @@
 package com.magiii.televipnext.settings.about;
 
+import android.app.Application;
 import android.content.Context;
 import android.content.pm.PackageInfo;
 import android.net.Uri;
@@ -7,57 +8,67 @@ import android.os.Build;
 import android.os.Environment;
 import android.util.DisplayMetrics;
 
-import com.magiii.televipnext.telegram.clients.ClientManager;
 import com.magiii.televipnext.core.classes.ClassLoad;
-import com.magiii.televipnext.core.reflect.MappedReflect;
-import com.magiii.televipnext.updater.BuildIdentity;
 import com.magiii.televipnext.core.config.ConfigItem;
 import com.magiii.televipnext.core.config.ConfigManager;
 import com.magiii.televipnext.core.config.ConfigPreferences;
-import com.magiii.televipnext.features.vault.VaultMediaStore;
-import com.magiii.televipnext.features.vault.VaultPaths;
+import com.magiii.televipnext.core.config.FeatureHookBootstrapper;
+import com.magiii.televipnext.core.i18n.Keys;
+import com.magiii.televipnext.core.i18n.Translator;
+import com.magiii.televipnext.core.logging.DiagnosticLogBuffer;
+import com.magiii.televipnext.core.reflect.MappedReflect;
+import com.magiii.televipnext.core.utils.DownloadsFileWriter;
+import com.magiii.televipnext.core.utils.ModuleStorage;
+import com.magiii.televipnext.core.utils.Utils;
+import com.magiii.televipnext.design.atmosphere.AtmosphereEngine;
+import com.magiii.televipnext.design.atmosphere.AtmospherePack;
+import com.magiii.televipnext.design.custom.DesignConfig;
+import com.magiii.televipnext.features.ai.core.AiConfig;
+import com.magiii.televipnext.features.ai.core.AiModelRef;
+import com.magiii.televipnext.features.ai.core.AiProvider;
+import com.magiii.televipnext.features.chats.ChatUxConfig;
+import com.magiii.televipnext.features.chats.automation.AutoForwardConfig;
+import com.magiii.televipnext.features.chats.automation.AutoReplyConfig;
+import com.magiii.televipnext.features.chats.automation.NotificationGuardConfig;
 import com.magiii.televipnext.features.connections.DownloadSpeed;
+import com.magiii.televipnext.features.connections.callrecord.CallRecordConfig;
 import com.magiii.televipnext.features.connections.proxy.ProxyScraperConfig;
 import com.magiii.televipnext.features.filters.MessageFilterConfig;
 import com.magiii.televipnext.features.ghost.GhostConfig;
-import com.magiii.televipnext.features.privacy.PrivacyShieldConfig;
-import com.magiii.televipnext.features.privacy.hidephone.HidePhone;
+import com.magiii.televipnext.features.hiddenchats.HiddenChatsConfig;
 import com.magiii.televipnext.features.media.MediaFileSizeConfig;
 import com.magiii.televipnext.features.media.PlaybackConfig;
 import com.magiii.televipnext.features.menus.MenuHubConfig;
 import com.magiii.televipnext.features.messages.autosplit.AutoSplitConfig;
 import com.magiii.televipnext.features.messages.confirm.ConfirmSendingConfig;
-import com.magiii.televipnext.features.messages.deleted.DeletedMessagesConfig;
 import com.magiii.televipnext.features.messages.forward.CopyAttributionConfig;
 import com.magiii.televipnext.features.messages.menu.MessageMenuConfig;
 import com.magiii.televipnext.features.messages.time.MessageTimeConfig;
-import com.magiii.televipnext.features.chats.ChatUxConfig;
-import com.magiii.televipnext.features.ui.chatappearance.ChatAppearanceConfig;
-import com.magiii.televipnext.settings.sheets.SpecialContactsSheet;
-import com.magiii.televipnext.features.chats.automation.AutoForwardConfig;
-import com.magiii.televipnext.features.chats.automation.AutoReplyConfig;
-import com.magiii.televipnext.features.chats.automation.NotificationGuardConfig;
+import com.magiii.televipnext.features.privacy.PrivacyShieldConfig;
+import com.magiii.televipnext.features.privacy.hidephone.HidePhone;
 import com.magiii.televipnext.features.privacy.links.CleanLinksConfig;
 import com.magiii.televipnext.features.storage.StoragePathConfig;
 import com.magiii.televipnext.features.translator.TranslatorConfig;
+import com.magiii.televipnext.features.ui.chatappearance.ChatAppearanceConfig;
 import com.magiii.televipnext.features.ui.chatlist.BottomBarTabsConfig;
 import com.magiii.televipnext.features.ui.chatlist.ChatListUxConfig;
 import com.magiii.televipnext.features.ui.font.CustomFontConfig;
 import com.magiii.televipnext.features.ui.peerbadges.PeerBadgesConfig;
 import com.magiii.televipnext.features.ui.theming.LiquidGlass;
-import com.magiii.televipnext.core.i18n.Keys;
-import com.magiii.televipnext.core.i18n.Translator;
+import com.magiii.televipnext.features.ui.wallpaper.ChatWallpaperConfig;
+import com.magiii.televipnext.features.vault.VaultMediaStore;
+import com.magiii.televipnext.features.vault.VaultPaths;
+import com.magiii.televipnext.settings.sheets.SpecialContactsSheet;
+import com.magiii.televipnext.telegram.clients.ClientManager;
 import com.magiii.televipnext.telegram.obfuscate.ObfuscationManager;
+import com.magiii.televipnext.telegram.obfuscate.auto.AutoMappingResolver;
 import com.magiii.televipnext.telegram.obfuscate.struct.ClientObfuscationData;
-import com.magiii.televipnext.design.atmosphere.AtmosphereEngine;
-import com.magiii.televipnext.design.atmosphere.AtmospherePack;
-import com.magiii.televipnext.design.custom.DesignConfig;
-import com.magiii.televipnext.core.utils.DownloadsFileWriter;
-import com.magiii.televipnext.core.utils.Utils;
 import com.magiii.televipnext.telegram.virtuals.actionbar.Theme;
+import com.magiii.televipnext.updater.BuildIdentity;
 import com.magiii.televipnext.xposed.XposedCompat;
 
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
@@ -68,11 +79,11 @@ import java.util.Date;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import com.magiii.televipnext.core.utils.ModuleStorage;
-import com.magiii.televipnext.core.logging.DiagnosticLogBuffer;
 
 /**
  * Builds privacy-safe environment diagnostics, mapping/UI/storage health summaries, and recent
@@ -101,22 +112,51 @@ public final class DiagnosticReportBuilder {
         }
     }
 
+    public static final class ReportMetadata {
+        public final String reportId;
+        public final String categoryLabel;
+        public final String description;
+
+        public ReportMetadata(String reportId, String categoryLabel, String description) {
+            this.reportId = safe(reportId).trim();
+            this.categoryLabel = safe(categoryLabel).trim();
+            this.description = safe(description).trim();
+        }
+
+        public static String generateReportId() {
+            return "TVN-" + UUID.randomUUID().toString()
+                    .replace("-", "")
+                    .substring(0, 8)
+                    .toUpperCase(Locale.US);
+        }
+    }
+
     public static final class EnvironmentSnapshot {
         public final String moduleVersion;
         public final String xposedBackend;
         public final String uptimeSummary;
+        public final String processName;
+        public final boolean safeModeActive;
+        public final String hooksSummary;
+        public final List<String> failedHooks;
         public final String clientName;
         public final String clientPackage;
         public final String clientVersion;
         public final String clientCompatSummary;
         public final String mappingSummary;
+        public final String mappingSource;
+        public final String deviceSummary;
         public final String androidVersion;
         public final String abi;
         public final String memorySummary;
         public final String displaySummary;
         public final String uiSummary;
+        public final String wallpaperSummary;
+        public final String aiSummary;
         public final String uiLanguage;
         public final boolean allowNativeClientFeatures;
+        public final boolean disableAppLogging;
+        public final String crashHandlerStatus;
         public final String storageSummary;
         public final List<String> activeFeatures;
         public final List<String> nativeFeatures;
@@ -174,21 +214,71 @@ public final class DiagnosticReportBuilder {
                 List<String> breadcrumbs,
                 List<String> recentLogs,
                 List<String> mappingMisses) {
+            this(moduleVersion, xposedBackend, uptimeSummary, "", false, "",
+                    Collections.emptyList(), clientName, clientPackage, clientVersion,
+                    clientCompatSummary, mappingSummary, "", "", androidVersion, abi,
+                    memorySummary, displaySummary, uiSummary, "", "", uiLanguage,
+                    allowNativeClientFeatures, false, "", storageSummary,
+                    activeFeatures, nativeFeatures, breadcrumbs, recentLogs, mappingMisses);
+        }
+
+        public EnvironmentSnapshot(
+                String moduleVersion,
+                String xposedBackend,
+                String uptimeSummary,
+                String processName,
+                boolean safeModeActive,
+                String hooksSummary,
+                List<String> failedHooks,
+                String clientName,
+                String clientPackage,
+                String clientVersion,
+                String clientCompatSummary,
+                String mappingSummary,
+                String mappingSource,
+                String deviceSummary,
+                String androidVersion,
+                String abi,
+                String memorySummary,
+                String displaySummary,
+                String uiSummary,
+                String wallpaperSummary,
+                String aiSummary,
+                String uiLanguage,
+                boolean allowNativeClientFeatures,
+                boolean disableAppLogging,
+                String crashHandlerStatus,
+                String storageSummary,
+                List<String> activeFeatures,
+                List<String> nativeFeatures,
+                List<String> breadcrumbs,
+                List<String> recentLogs,
+                List<String> mappingMisses) {
             this.moduleVersion = safe(moduleVersion);
             this.xposedBackend = safe(xposedBackend);
             this.uptimeSummary = safe(uptimeSummary);
+            this.processName = safe(processName);
+            this.safeModeActive = safeModeActive;
+            this.hooksSummary = safe(hooksSummary);
+            this.failedHooks = unmodifiableCopy(failedHooks);
             this.clientName = safe(clientName);
             this.clientPackage = safe(clientPackage);
             this.clientVersion = safe(clientVersion);
             this.clientCompatSummary = safe(clientCompatSummary);
             this.mappingSummary = safe(mappingSummary);
+            this.mappingSource = safe(mappingSource);
+            this.deviceSummary = safe(deviceSummary);
             this.androidVersion = safe(androidVersion);
             this.abi = safe(abi);
             this.memorySummary = safe(memorySummary);
             this.displaySummary = safe(displaySummary);
             this.uiSummary = safe(uiSummary);
+            this.wallpaperSummary = safe(wallpaperSummary);
+            this.aiSummary = safe(aiSummary);
             this.uiLanguage = safe(uiLanguage);
             this.allowNativeClientFeatures = allowNativeClientFeatures;
+            this.disableAppLogging = disableAppLogging;
+            this.crashHandlerStatus = safe(crashHandlerStatus);
             this.storageSummary = safe(storageSummary);
             this.activeFeatures = unmodifiableCopy(activeFeatures);
             this.nativeFeatures = unmodifiableCopy(nativeFeatures);
@@ -223,12 +313,21 @@ public final class DiagnosticReportBuilder {
         String pkg = (Utils.pkgName != null && !Utils.pkgName.isEmpty())
                 ? Utils.pkgName
                 : (ctx != null ? ctx.getPackageName() : "");
+        String processName = resolveProcessName(pkg);
+
+        FeatureHookBootstrapper.HookHealthSnapshot hookHealth = FeatureHookBootstrapper.getHookHealthSnapshot();
+        boolean safeModeActive = hookHealth.safeModePaused;
+        String hooksSummary = hookHealth.formatSummary();
+        List<String> failedHooks = hookHealth.failedTags;
+
         String[] clientVerPair = resolveClientVersionPair(ctx, pkg);
         String rawClientVer = clientVerPair[0];
         String clientVer = clientVerPair[1];
         String compatSummary = resolveClientCompatSummary(rawClientVer);
         String mappingSummary = resolveMappingSummary();
+        String mappingSource = AutoMappingResolver.getLastMappingSource();
 
+        String deviceSummary = resolveDeviceSummary();
         String androidVer = "Android " + safe(Build.VERSION.RELEASE) + " (API " + Build.VERSION.SDK_INT + ")";
         String abi = "";
         try {
@@ -246,11 +345,16 @@ public final class DiagnosticReportBuilder {
             if (lang.isEmpty()) lang = "auto";
         } catch (Throwable ignored) {}
         String uiSummary = resolveUiSummary(lang);
+        String wallpaperSummary = resolveWallpaperSummary();
+        String aiSummary = resolveAiSummary();
 
         boolean allowNative = false;
+        boolean disableAppLog = false;
         try {
             allowNative = ConfigManager.isAllowNativeClientFeatures();
+            disableAppLog = ConfigManager.disableAppLogging != null && ConfigManager.disableAppLogging.isEnable();
         } catch (Throwable ignored) {}
+        String crashStatus = DiagnosticLogBuffer.getCrashHandlerStatus();
 
         String storageSummary = resolveStorageSummary();
 
@@ -265,11 +369,12 @@ public final class DiagnosticReportBuilder {
         List<String> mappingMisses = collectMappingMisses();
 
         return new EnvironmentSnapshot(
-                modVer, backend, uptime,
+                modVer, backend, uptime, processName, safeModeActive, hooksSummary, failedHooks,
                 clientName, pkg, clientVer, compatSummary,
-                mappingSummary,
-                androidVer, abi, memorySummary, displaySummary,
-                uiSummary, lang, allowNative, storageSummary,
+                mappingSummary, mappingSource,
+                deviceSummary, androidVer, abi, memorySummary, displaySummary,
+                uiSummary, wallpaperSummary, aiSummary, lang, allowNative,
+                disableAppLog, crashStatus, storageSummary,
                 activeFeatures, nativeFeatures, breadcrumbs, logs, mappingMisses);
     }
 
@@ -281,20 +386,46 @@ public final class DiagnosticReportBuilder {
             EnvironmentSnapshot snap,
             boolean includeFeatures,
             boolean includeLogs) {
+        return buildFullReport(snap, null, includeFeatures, includeLogs);
+    }
+
+    public static String buildFullReport(
+            EnvironmentSnapshot snap,
+            ReportMetadata metadata,
+            boolean includeFeatures,
+            boolean includeLogs) {
         if (snap == null) return "";
         StringBuilder sb = new StringBuilder();
         sb.append("==========================================\n");
         sb.append("  TeleVip Next — Diagnostic Report\n");
         sb.append("==========================================\n");
+        if (metadata != null && !metadata.reportId.isEmpty()) {
+            appendAlignedLine(sb, "Report ID", metadata.reportId);
+        }
         appendAlignedLine(sb, "Generated",
                 new SimpleDateFormat("yyyy-MM-dd HH:mm:ss Z", Locale.US).format(new Date()));
+        if (metadata != null) {
+            if (!metadata.categoryLabel.isEmpty()) {
+                appendAlignedLine(sb, "Category", redactSensitiveText(metadata.categoryLabel));
+            }
+            if (!metadata.description.isEmpty()) {
+                appendAlignedLine(sb, "Notes", redactSensitiveText(metadata.description.replace('\n', ' ')));
+            }
+        }
 
         sb.append("\n[Environment]\n");
-        String modLine = snap.uptimeSummary.isEmpty()
-                ? snap.moduleVersion
-                : (snap.moduleVersion + "  (uptime " + snap.uptimeSummary + ")");
-        appendAlignedLine(sb, "Module", modLine);
+        appendAlignedLine(sb, "Module", snap.moduleVersion.isEmpty() ? "Unknown" : snap.moduleVersion);
         appendAlignedLine(sb, "Framework", snap.xposedBackend.isEmpty() ? "Unknown" : snap.xposedBackend);
+        if (!snap.uptimeSummary.isEmpty()) {
+            appendAlignedLine(sb, "Uptime", snap.uptimeSummary);
+        }
+        appendAlignedLine(sb, "SafeMode", snap.safeModeActive ? "ON (hooks paused)" : "OFF");
+        if (!snap.hooksSummary.isEmpty()) {
+            appendAlignedLine(sb, "Hooks", snap.hooksSummary);
+        }
+        if (!snap.processName.isEmpty()) {
+            appendAlignedLine(sb, "Process", snap.processName);
+        }
 
         StringBuilder clientLine = new StringBuilder();
         if (!snap.clientName.isEmpty()) clientLine.append(snap.clientName);
@@ -311,6 +442,9 @@ public final class DiagnosticReportBuilder {
             appendAlignedLine(sb, "Compat", snap.clientCompatSummary);
         }
         appendAlignedLine(sb, "Mapping", snap.mappingSummary.isEmpty() ? "Unknown" : snap.mappingSummary);
+        if (!snap.deviceSummary.isEmpty()) {
+            appendAlignedLine(sb, "Device", snap.deviceSummary);
+        }
         appendAlignedLine(sb, "System", snap.formatSystemSummary());
         if (!snap.displaySummary.isEmpty()) {
             appendAlignedLine(sb, "Display", snap.displaySummary);
@@ -321,11 +455,31 @@ public final class DiagnosticReportBuilder {
         appendAlignedLine(sb, "UI", !snap.uiSummary.isEmpty()
                 ? snap.uiSummary
                 : ("Lang: " + (snap.uiLanguage.isEmpty() ? "auto" : snap.uiLanguage)));
+        if (!snap.wallpaperSummary.isEmpty()) {
+            appendAlignedLine(sb, "Wallpaper", snap.wallpaperSummary);
+        }
+        if (!snap.aiSummary.isEmpty()) {
+            appendAlignedLine(sb, "AI", snap.aiSummary);
+        }
         String nativeLine = (snap.allowNativeClientFeatures ? "Coexist ON" : "Mutual-Excl")
                 + (!snap.nativeFeatures.isEmpty() ? (" (" + snap.nativeFeatures.size() + " built-in)") : "");
         appendAlignedLine(sb, "Native", nativeLine);
+        if (!snap.crashHandlerStatus.isEmpty() || snap.disableAppLogging) {
+            String logPolicy = "DisableAppLog=" + (snap.disableAppLogging ? "ON" : "OFF");
+            if (!snap.crashHandlerStatus.isEmpty()) {
+                logPolicy += " · CrashHandler=" + snap.crashHandlerStatus;
+            }
+            appendAlignedLine(sb, "Logging", logPolicy);
+        }
         if (!snap.storageSummary.isEmpty()) {
             appendAlignedLine(sb, "Storage", snap.storageSummary);
+        }
+
+        if (!snap.failedHooks.isEmpty()) {
+            sb.append("\n[Failed Hooks (").append(snap.failedHooks.size()).append(")]\n");
+            for (String hook : snap.failedHooks) {
+                sb.append("  • ").append(hook).append('\n');
+            }
         }
 
         if (!snap.breadcrumbs.isEmpty()) {
@@ -390,20 +544,39 @@ public final class DiagnosticReportBuilder {
      */
     public static String redactSensitiveText(String raw) {
         if (raw == null || raw.isEmpty()) return "";
-        String s = raw;
+        String s = DiagnosticLogBuffer.sanitize(raw);
         s = s.replaceAll(
                 "(?i)(\"?(?:access_hash|accessHash|api_hash|api_id|apiKey|api_key|bot_token|botToken|token|password|passcode|secret|pin)\"?\\s*[=:]\\s*)([\"']?)[^\\s,;)}\"']+\\2",
                 "$1[REDACTED]");
         s = s.replaceAll(
-                "(?i)(dialogId|dialog_id|chat_id|chatId|channel_id|channelId|peer_id|peerId|user_id|userId|peer|uid)\\s*[=:]\\s*-?\\d{5,}",
+                "(?i)(dialogId|dialog_id|chat_id|chatId|channel_id|channelId|peer_id|peerId|user_id|userId|peer|uid)\\s*[=:]\\s*-?\\d{4,}",
                 "$1=[ID]");
         s = s.replaceAll("\\bacc\\d+_-?\\d+_\\d+(?:\\.[A-Za-z0-9]+)?\\b", "[VAULT_FILE]");
         s = s.replaceAll("(?:/storage/emulated/\\d+|/sdcard|/data/(?:user/\\d+|data))/[^\\s,;)}\"']+", "[PATH]");
         s = redactProxyScraperLines(s);
+        s = redactGeneralHandles(s);
         s = s.replaceAll("(?i)(phone)\\s*[=:]\\s*\\+?\\d[\\d\\s-]{5,}", "$1=[PHONE]");
         s = s.replaceAll("(?i)https?://(?:t|telegram)\\.me/(?:\\+|joinchat/)[A-Za-z0-9_-]+", "https://t.me/[INVITE]");
-        s = s.replaceAll("(?<!\\d)\\+\\d{7,15}(?!\\d)", "[PHONE]");
+        s = s.replaceAll("(?<!\\d)\\+(?:\\d[\\s().-]*){7,14}\\d(?!\\d)", "[PHONE]");
         return s;
+    }
+
+    private static String redactGeneralHandles(String input) {
+        Matcher m = AT_HANDLE_PATTERN.matcher(input);
+        StringBuffer out = null;
+        while (m.find()) {
+            String handle = m.group();
+            if ("@televipnext_bot".equalsIgnoreCase(handle)) {
+                continue;
+            }
+            if (out == null) {
+                out = new StringBuffer(input.length());
+            }
+            m.appendReplacement(out, Matcher.quoteReplacement("@[HANDLE]"));
+        }
+        if (out == null) return input;
+        m.appendTail(out);
+        return out.toString();
     }
 
     private static String redactProxyScraperLines(String input) {
@@ -491,6 +664,9 @@ public final class DiagnosticReportBuilder {
         if (cmp > 0) {
             return "NEWER than tested v" + max;
         }
+        if (cmp < 0) {
+            return "Older than tested v" + max + " (v" + cur + ")";
+        }
         return "Tested <= v" + max + " (OK)";
     }
 
@@ -521,23 +697,51 @@ public final class DiagnosticReportBuilder {
             EnvironmentSnapshot snap,
             boolean includeFeatures,
             boolean includeLogs) {
+        return buildAttachmentCaption(snap, null, includeFeatures, includeLogs);
+    }
+
+    public static String buildAttachmentCaption(
+            EnvironmentSnapshot snap,
+            ReportMetadata metadata,
+            boolean includeFeatures,
+            boolean includeLogs) {
         if (snap == null) return "🐞 TeleVip Next — Bug Report";
         StringBuilder sb = new StringBuilder();
-        sb.append("🐞 TeleVip Next — Bug Report\n\n");
+        sb.append("🐞 TeleVip Next — Bug Report");
+        if (metadata != null && !metadata.reportId.isEmpty()) {
+            sb.append(" [").append(metadata.reportId).append(']');
+        }
+        sb.append("\n\n");
+        if (metadata != null && !metadata.categoryLabel.isEmpty()) {
+            sb.append("• Category: ").append(redactSensitiveText(metadata.categoryLabel)).append('\n');
+        }
+        if (metadata != null && !metadata.description.isEmpty()) {
+            String note = redactSensitiveText(metadata.description.replace('\n', ' ').trim());
+            if (note.length() > 140) note = note.substring(0, 137) + "...";
+            sb.append("• Note: ").append(note).append('\n');
+        }
         sb.append("• Module: ").append(snap.moduleVersion).append('\n');
         if (!snap.xposedBackend.isEmpty()) {
             sb.append("• Framework: ").append(snap.xposedBackend).append('\n');
         }
+        if (snap.safeModeActive) {
+            sb.append("• Mode: SAFE MODE ON (hooks paused)\n");
+        } else if (!snap.hooksSummary.isEmpty()) {
+            sb.append("• Hooks: ").append(snap.hooksSummary).append('\n');
+        }
         if (!snap.clientName.isEmpty()) {
             sb.append("• Client: ").append(snap.clientName);
             if (!snap.clientVersion.isEmpty()) sb.append(' ').append(snap.clientVersion);
-            if (snap.clientCompatSummary.startsWith("NEWER")) {
+            if (snap.clientCompatSummary.startsWith("NEWER") || snap.clientCompatSummary.startsWith("Older")) {
                 sb.append(" ⚠ ").append(snap.clientCompatSummary);
             }
             sb.append('\n');
         }
         if (!snap.mappingSummary.isEmpty()) {
             sb.append("• Mapping: ").append(snap.mappingSummary).append('\n');
+        }
+        if (!snap.deviceSummary.isEmpty()) {
+            sb.append("• Device: ").append(snap.deviceSummary).append('\n');
         }
         sb.append("• System: ").append(snap.formatSystemSummary());
         if (includeFeatures) {
@@ -679,6 +883,7 @@ public final class DiagnosticReportBuilder {
                     + MappedReflect.getRuntimeMissesSnapshot().size();
         } catch (Throwable ignored) {}
 
+        String src = safe(AutoMappingResolver.getLastMappingSource());
         try {
             ClientObfuscationData data = ObfuscationManager.current();
             if (data != null) {
@@ -691,10 +896,21 @@ public final class DiagnosticReportBuilder {
                 int misses = data.getMappingMissCount() + runtimeMissCount;
                 if (misses > 0) sb.append(", Miss:").append(misses);
                 sb.append(')');
+                if (!src.isEmpty() && !"uninitialized".equals(src)) {
+                    sb.append(" [").append(src).append(']');
+                }
                 return sb.toString();
             }
         } catch (Throwable ignored) {}
 
+        boolean tgnetObfuscated = false;
+        try {
+            tgnetObfuscated = ClientManager.isTgnetObfuscated();
+        } catch (Throwable ignored) {}
+        if (tgnetObfuscated) {
+            return "AutoMapping FAILED/Pending (" + (src.isEmpty() ? "uninitialized" : src) + ")"
+                    + (runtimeMissCount > 0 ? (" (Miss:" + runtimeMissCount + ")") : "");
+        }
         return "Direct (unobfuscated)"
                 + (runtimeMissCount > 0 ? (" (Miss:" + runtimeMissCount + ")") : "");
     }
@@ -726,6 +942,7 @@ public final class DiagnosticReportBuilder {
     private static String resolveUiSummary(String lang) {
         String styleName = "Clean";
         String atmosphereId = "";
+        String extraUi = "";
         try {
             if (ConfigPreferences.isInitialized()) {
                 DesignConfig.State ds = DesignConfig.getState();
@@ -734,6 +951,23 @@ public final class DiagnosticReportBuilder {
                 if (pack.isActive()) {
                     atmosphereId = pack.id;
                 }
+                StringBuilder ex = new StringBuilder();
+                ex.append("Palette: ").append(ds.paletteSource);
+                if ("preset".equals(ds.paletteSource) && ds.palettePreset != null && !ds.palettePreset.isEmpty()) {
+                    ex.append('(').append(ds.palettePreset).append(')');
+                }
+                if (ds.applyThemeToTelegram) {
+                    ex.append(" · TeleTheme(")
+                            .append(ds.telegramThemeAccents ? "A" : "-")
+                            .append(ds.telegramThemeSurfaces ? "S" : "-")
+                            .append(ds.telegramThemeBubbles ? "B" : "-")
+                            .append(')');
+                }
+                if (ds.amoledBlackTelegram) ex.append(" · AMOLED");
+                if (Math.abs(ds.cornerScale - 1.0f) > 0.01f) {
+                    ex.append(String.format(Locale.US, " · Corner:%.2fx", ds.cornerScale));
+                }
+                extraUi = ex.toString();
             }
         } catch (Throwable ignored) {}
 
@@ -745,11 +979,102 @@ public final class DiagnosticReportBuilder {
         StringBuilder sb = new StringBuilder();
         sb.append(styleName).append(" · ").append(themeName);
         if (!atmosphereId.isEmpty()) sb.append(" · Pack: ").append(atmosphereId);
+        if (!extraUi.isEmpty()) sb.append(" · ").append(extraUi);
         sb.append(" · Lang: ").append(lang.isEmpty() ? "auto" : lang);
         try {
             if (Translator.isRtl()) sb.append(" (RTL)");
         } catch (Throwable ignored) {}
         return sb.toString();
+    }
+
+    private static String resolveWallpaperSummary() {
+        try {
+            if (!ConfigPreferences.isInitialized()) return "";
+            DesignConfig.State ds = DesignConfig.getState();
+            ChatWallpaperConfig.State cws = ChatWallpaperConfig.getState();
+            int perChat = cws != null && cws.overrides != null ? cws.overrides.size() : 0;
+            boolean overrideGrp = cws != null && cws.overrideGroupThemeWallpapers;
+            return String.format(Locale.US,
+                    "Chat=%s(dim=%d%%,tint=%s) · Main=%s(dim=%d%%,blur=%d,tint=%s) · PerChat=%d(grp=%s) · AtmoTg=%s(hat=%s,bg=%s,prof=%s)",
+                    ds.telegramChatWallpaperMode, ds.telegramChatWallpaperDim, ds.telegramChatWallpaperTint,
+                    ds.telegramMainWallpaperMode, ds.telegramMainWallpaperDim, ds.telegramMainWallpaperBlur, ds.telegramMainWallpaperTint,
+                    perChat, overrideGrp,
+                    ds.applyAtmosphereToTelegram, ds.applyAtmosphereTitleHat, ds.applyAtmosphereChatBg, ds.applyAtmosphereProfile);
+        } catch (Throwable ignored) {
+            return "";
+        }
+    }
+
+    private static String resolveAiSummary() {
+        try {
+            if (!ConfigPreferences.isInitialized()) return "";
+            AiConfig.State st = AiConfig.getState();
+            int totalProviders = st.providers != null ? st.providers.size() : 0;
+            int enabledProviders = 0;
+            if (st.providers != null) {
+                for (AiProvider p : st.providers) {
+                    if (p != null && p.enabled) enabledProviders++;
+                }
+            }
+            int models = st.countTotalEnabledModels();
+            int tools = st.getEnabledToolConnectors().size();
+            boolean ready = st.hasAnyReadyModel();
+            if (!ready && totalProviders == 0 && tools == 0 && !st.enableVoiceDictation) {
+                return "Not configured";
+            }
+            StringBuilder routes = new StringBuilder();
+            if (st.taskRoutes != null) {
+                for (Map.Entry<String, AiModelRef> e : st.taskRoutes.entrySet()) {
+                    if (e.getKey() != null && e.getValue() != null && !e.getValue().isEmpty()) {
+                        if (routes.length() > 0) routes.append(',');
+                        routes.append(e.getKey());
+                    }
+                }
+            }
+            return String.format(Locale.US,
+                    "Ready=%s · Providers=%d/%d · Models=%d · Tools=%d · Routes=[%s] · NativeAI=%s · Transcribe=%s · Dictate=%s · Guards(sec=%s,hid=%s)",
+                    ready, enabledProviders, totalProviders, models, tools, routes,
+                    st.replaceNativeTelegramAi, st.hijackNativeTranscribe, st.enableVoiceDictation,
+                    st.blockSecretChats, st.blockHiddenChats);
+        } catch (Throwable ignored) {
+            return "";
+        }
+    }
+
+    private static String resolveProcessName(String fallbackPkg) {
+        try {
+            if (Build.VERSION.SDK_INT >= 28) {
+                String p = Application.getProcessName();
+                if (p != null && !p.isEmpty()) return p;
+            }
+        } catch (Throwable ignored) {}
+        try (FileInputStream fis = new FileInputStream("/proc/self/cmdline")) {
+            byte[] buf = new byte[256];
+            int n = fis.read(buf);
+            if (n > 0) {
+                int end = 0;
+                while (end < n && buf[end] != 0) end++;
+                String p = new String(buf, 0, end, StandardCharsets.UTF_8).trim();
+                if (!p.isEmpty()) return p;
+            }
+        } catch (Throwable ignored) {}
+        return safe(fallbackPkg);
+    }
+
+    private static String resolveDeviceSummary() {
+        try {
+            String mfg = safe(Build.MANUFACTURER).trim();
+            String model = safe(Build.MODEL).trim();
+            if (mfg.isEmpty() && model.isEmpty()) return "";
+            if (mfg.isEmpty()) return model;
+            if (model.isEmpty()) return mfg;
+            if (model.toLowerCase(Locale.ROOT).startsWith(mfg.toLowerCase(Locale.ROOT))) {
+                return model;
+            }
+            return mfg + " " + model;
+        } catch (Throwable ignored) {
+            return "";
+        }
     }
 
     private static String resolveStorageSummary() {
@@ -965,6 +1290,15 @@ public final class DiagnosticReportBuilder {
                 if (CustomFontConfig.isEnabled()) {
                     CustomFontConfig.State st = CustomFontConfig.load(null);
                     active.add(key + " (" + st.configuredSlotCount() + " slots)");
+                }
+            } else if (Keys.CallRecording.equals(key)) {
+                CallRecordConfig.State st = CallRecordConfig.load();
+                if (st.enabled) {
+                    active.add(key + " (auto=" + st.autoRecordMode + ",fmt=" + st.format + ")");
+                }
+            } else if (Keys.HiddenChatsVault.equals(key)) {
+                if (!HiddenChatsConfig.isStealthHiddenInSettings() && HiddenChatsConfig.isEnabled()) {
+                    active.add(key + " (enabled)");
                 }
             }
         } catch (Throwable ignored) {}

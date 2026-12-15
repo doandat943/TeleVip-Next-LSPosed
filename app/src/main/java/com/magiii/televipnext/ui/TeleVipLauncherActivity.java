@@ -420,6 +420,14 @@ public class TeleVipLauncherActivity extends Activity {
         recoveryRow.addView(exitSafeBtn, halfLp2);
         card.addView(recoveryRow, marginLp(0, dp(8), 0, 0));
 
+        TextView bugReportBtn = createActionButton(
+                Translator.get(Keys.LauncherReportBugSafeBtn),
+                colorWarning,
+                colorWarningSoft,
+                colorCardStroke);
+        bugReportBtn.setOnClickListener(v -> launchClient(entry, title, TeleVipLauncherContract.ACTION_OPEN_BUG_REPORT));
+        card.addView(bugReportBtn, marginLp(0, dp(8), 0, 0));
+
         return card;
     }
 

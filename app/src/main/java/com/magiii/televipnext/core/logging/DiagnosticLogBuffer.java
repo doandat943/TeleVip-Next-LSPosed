@@ -1,6 +1,7 @@
 package com.magiii.televipnext.core.logging;
 
 import android.os.Handler;
+import android.os.Process;
 
 import com.magiii.televipnext.core.utils.HostApplicationContext;
 
@@ -16,7 +17,7 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
-import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import com.magiii.televipnext.core.utils.MainThread;
@@ -52,6 +53,10 @@ public final class DiagnosticLogBuffer {
             Pattern.compile("(?i)([?&](?:api_?key|key|token|secret)=)[^&\\s]+");
     private static final Pattern PHONE_PATTERN =
             Pattern.compile("(?<![\\w+])\\+(?:\\d[\\s().-]*){7,14}\\d\\b");
+    private static final Pattern TG_USER_URI_PATTERN =
+            Pattern.compile("(?i)tg://(?:user\\?id=|openmessage\\?user_id=)-?\\d+");
+    private static final Pattern ENDPOINT_IP_PATTERN =
+            Pattern.compile("(?:\\[[0-9a-fA-F:]{3,}\\]:\\d{1,5}|(?<![.\\d])(?:\\d{1,3}\\.){3}\\d{1,3}:\\d{1,5}|/(?:\\d{1,3}\\.){3}\\d{1,3}|(?<![.\\d])(?:192\\.168|127\\.0)\\.\\d{1,3}\\.\\d{1,3})\\b");
 
     private static final class LogEntry {
         final String firstTimestamp; // yyyy-MM-dd HH:mm:ss
@@ -96,7 +101,10 @@ public final class DiagnosticLogBuffer {
 
     private static final DiagnosticLogBuffer DEFAULT = new DiagnosticLogBuffer(null, true);
     private static final ThreadLocal<Boolean> REENTRANT_GUARD = new ThreadLocal<>();
-    private static final AtomicBoolean CRASH_HANDLER_INSTALLED = new AtomicBoolean(false);
+    private static final AtomicReference<Thread.UncaughtExceptionHandler> PREV_CRASH_HANDLER = new AtomicReference<>();
+    private static volatile Thread.UncaughtExceptionHandler installedCrashWrapper;
+    private static volatile boolean crashHandlerRechained = false;
+    private static volatile String crashHandlerOverwrittenBy = "";
     private static final long SESSION_START_MS = System.currentTimeMillis();
 
     private final Object lock = new Object();
@@ -129,26 +137,57 @@ public final class DiagnosticLogBuffer {
     }
 
     /**
-     * Installs an idempotent chaining {@link Thread.UncaughtExceptionHandler} that synchronously
-     * persists uncaught crash stack traces to {@code recent_errors.log} before delegating to the
-     * previous handler.
+     * Installs (or re-chains if overwritten by host initialization) a {@link Thread.UncaughtExceptionHandler}
+     * that synchronously persists uncaught crash stack traces to {@code recent_errors.log} before
+     * delegating to the previous handler.
      */
-    public static void installCrashHandler() {
-        if (!CRASH_HANDLER_INSTALLED.compareAndSet(false, true)) return;
+    public static synchronized void installCrashHandler() {
         try {
-            final Thread.UncaughtExceptionHandler previous = Thread.getDefaultUncaughtExceptionHandler();
-            Thread.setDefaultUncaughtExceptionHandler((thread, throwable) -> {
-                try {
-                    String threadName = thread != null ? thread.getName() : "unknown";
-                    DEFAULT.record("E", "[CRASH] Uncaught exception on thread " + threadName, throwable);
-                    DEFAULT.flushNow();
-                } catch (Throwable ignored) {}
-                if (previous != null) {
-                    previous.uncaughtException(thread, throwable);
-                }
-            });
-            DEFAULT.preloadAsync();
+            if (installedCrashWrapper == null) {
+                final Thread.UncaughtExceptionHandler previous = Thread.getDefaultUncaughtExceptionHandler();
+                PREV_CRASH_HANDLER.set(previous);
+                Thread.UncaughtExceptionHandler wrapper = (thread, throwable) -> {
+                    try {
+                        String threadName = thread != null ? thread.getName() : "unknown";
+                        DEFAULT.record("E", "[CRASH] Uncaught exception on thread " + threadName, throwable);
+                        DEFAULT.flushNow();
+                    } catch (Throwable ignored) {}
+                    Thread.UncaughtExceptionHandler delegate = PREV_CRASH_HANDLER.get();
+                    if (delegate != null && delegate != installedCrashWrapper) {
+                        delegate.uncaughtException(thread, throwable);
+                    }
+                };
+                installedCrashWrapper = wrapper;
+                Thread.setDefaultUncaughtExceptionHandler(wrapper);
+                DEFAULT.preloadAsync();
+                return;
+            }
+
+            Thread.UncaughtExceptionHandler current = Thread.getDefaultUncaughtExceptionHandler();
+            if (current != installedCrashWrapper) {
+                String cls = current != null ? current.getClass().getSimpleName() : "null";
+                crashHandlerOverwrittenBy = cls;
+                crashHandlerRechained = true;
+                PREV_CRASH_HANDLER.set(current);
+                Thread.setDefaultUncaughtExceptionHandler(installedCrashWrapper);
+                recordBreadcrumbDefault("CrashHandler", "Re-chained after override (" + cls + ")");
+            }
         } catch (Throwable ignored) {}
+    }
+
+    public static String getCrashHandlerStatus() {
+        if (installedCrashWrapper == null) {
+            return "NotInstalled";
+        }
+        try {
+            Thread.UncaughtExceptionHandler current = Thread.getDefaultUncaughtExceptionHandler();
+            if (current == installedCrashWrapper) {
+                return crashHandlerRechained ? "Re-chained (" + crashHandlerOverwrittenBy + ")" : "Active";
+            }
+            return "Overwritten (" + (current != null ? current.getClass().getSimpleName() : "null") + ")";
+        } catch (Throwable ignored) {
+            return crashHandlerRechained ? "Re-chained" : "Active";
+        }
     }
 
     public void preloadAsync() {
@@ -275,13 +314,15 @@ public final class DiagnosticLogBuffer {
         writeSnapshotToFile(target, snapshot);
     }
 
-    /** Redacts bot tokens, API keys, bearer/DeepL credentials, URL secrets, and international phone numbers. */
+    /** Redacts bot tokens, API keys, bearer/DeepL credentials, URL secrets, tg:// user IDs, endpoint IPs, and phone numbers. */
     public static String sanitize(String input) {
         if (input == null || input.isEmpty()) return "";
         String out = BOT_TOKEN_PATTERN.matcher(input).replaceAll("[REDACTED_TOKEN]");
         out = OPENAI_KEY_PATTERN.matcher(out).replaceAll("[REDACTED_KEY]");
         out = BEARER_TOKEN_PATTERN.matcher(out).replaceAll("$1[REDACTED]");
         out = QUERY_SECRET_PATTERN.matcher(out).replaceAll("$1[REDACTED]");
+        out = TG_USER_URI_PATTERN.matcher(out).replaceAll("tg://user?id=[ID]");
+        out = ENDPOINT_IP_PATTERN.matcher(out).replaceAll("[IP]");
         out = PHONE_PATTERN.matcher(out).replaceAll("[REDACTED_PHONE]");
         return out;
     }
@@ -536,7 +577,8 @@ public final class DiagnosticLogBuffer {
                 }
                 sb.append('\n');
 
-                File tmp = new File(parent, target.getName() + "." + Thread.currentThread().getId() + ".tmp");
+                File tmp = new File(parent,
+                        target.getName() + "." + safeProcessId() + "." + Thread.currentThread().getId() + ".tmp");
                 try (FileOutputStream fos = new FileOutputStream(tmp)) {
                     fos.write(sb.toString().getBytes(StandardCharsets.UTF_8));
                     fos.flush();
@@ -552,6 +594,14 @@ public final class DiagnosticLogBuffer {
                     }
                 }
             } catch (Throwable ignored) {}
+        }
+    }
+
+    private static String safeProcessId() {
+        try {
+            return "pid" + Process.myPid();
+        } catch (Throwable ignored) {
+            return "jvm";
         }
     }
 

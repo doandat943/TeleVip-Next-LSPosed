@@ -445,7 +445,9 @@ public final class UpdateManager {
                     .putExtra(UpdateInstallerActivity.EXTRA_MSG_DOWNLOADING,
                             Translator.get(Keys.UpdateDownloading))
                     .putExtra(UpdateInstallerActivity.EXTRA_MSG_FAILED,
-                            Translator.get(Keys.UpdateCheckFailed))
+                            Translator.get(Keys.UpdatePrepareFailed))
+                    .putExtra(UpdateInstallerActivity.EXTRA_MSG_RESTRICTED_HINT,
+                            Translator.get(Keys.UpdateRestrictedSettingsHint))
                     .putExtra(UpdateInstallerActivity.EXTRA_UI_STYLE, DesignConfig.getCurrentMaterial().id)
                     .putExtra(UpdateInstallerActivity.EXTRA_LIGHT_THEME, Theme.isLight());
 
@@ -1076,7 +1078,9 @@ public final class UpdateManager {
         if (!TextUtils.isEmpty(label)) {
             installedNewVersionLabel = label;
         }
-        Logger.w("UpdateManager: detected module replacement (" + reason + ") label=" + installedNewVersionLabel);
+        Logger.l("UpdateManager: detected module replacement (" + reason + ") label=" + installedNewVersionLabel);
+        com.magiii.televipnext.core.logging.DiagnosticLogBuffer.recordBreadcrumbDefault(
+                "Updater", "Module replaced (" + reason + ") -> " + installedNewVersionLabel);
         if (appCtx != null) {
             cleanUpdateDir(resolveUpdateDir(appCtx));
         }

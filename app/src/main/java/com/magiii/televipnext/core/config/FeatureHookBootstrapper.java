@@ -75,7 +75,14 @@ import com.magiii.televipnext.features.ui.theming.TelegramThemeEngine;
 import com.magiii.televipnext.features.ui.wallpaper.ChatWallpaperEngine;
 import com.magiii.televipnext.features.ui.wallpaper.MainWallpaperEngine;
 import com.magiii.televipnext.core.i18n.Keys;
+import com.magiii.televipnext.core.logging.DiagnosticLogBuffer;
 import com.magiii.televipnext.core.logging.Logger;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Bootstraps TeleVip Next feature hooks cleanly (honoring Safe Mode / {@code PauseTeleVipHooks})
@@ -83,9 +90,56 @@ import com.magiii.televipnext.core.logging.Logger;
  */
 public final class FeatureHookBootstrapper {
 
+    public static final class HookHealthSnapshot {
+        public final boolean safeModePaused;
+        public final int totalAttempted;
+        public final int succeededCount;
+        public final List<String> failedTags;
+
+        public HookHealthSnapshot(boolean safeModePaused, int totalAttempted, int succeededCount, List<String> failedTags) {
+            this.safeModePaused = safeModePaused;
+            this.totalAttempted = totalAttempted;
+            this.succeededCount = succeededCount;
+            this.failedTags = failedTags != null
+                    ? Collections.unmodifiableList(new ArrayList<>(failedTags))
+                    : Collections.emptyList();
+        }
+
+        public String formatSummary() {
+            if (safeModePaused) {
+                return "Safe Mode ON (hooks paused)";
+            }
+            if (totalAttempted <= 0) {
+                return "Not initialized";
+            }
+            if (failedTags.isEmpty()) {
+                return succeededCount + "/" + totalAttempted + " OK";
+            }
+            return succeededCount + "/" + totalAttempted + " OK (" + failedTags.size() + " failed)";
+        }
+    }
+
     private static volatile boolean baseHooksInstalled = false;
+    private static volatile boolean initialReadCompleted = false;
+    private static final ConcurrentHashMap<String, Boolean> HOOK_OUTCOMES = new ConcurrentHashMap<>();
 
     private FeatureHookBootstrapper() {}
+
+    public static HookHealthSnapshot getHookHealthSnapshot() {
+        boolean paused = isTeleVipPaused();
+        int total = HOOK_OUTCOMES.size();
+        int ok = 0;
+        List<String> failed = new ArrayList<>();
+        for (Map.Entry<String, Boolean> entry : HOOK_OUTCOMES.entrySet()) {
+            if (Boolean.TRUE.equals(entry.getValue())) {
+                ok++;
+            } else {
+                failed.add(entry.getKey());
+            }
+        }
+        Collections.sort(failed);
+        return new HookHealthSnapshot(paused, total, ok, failed);
+    }
 
     public static boolean isTeleVipPaused() {
         ConfigItem pauseItem = ConfigManager.pauseTeleVipHooks;
@@ -97,10 +151,14 @@ public final class FeatureHookBootstrapper {
     }
 
     private static void ensureHooked(String tag, Runnable action) {
+        String key = tag != null && !tag.isEmpty() ? tag : "unknown";
         try {
             action.run();
+            HOOK_OUTCOMES.put(key, Boolean.TRUE);
         } catch (Throwable t) {
-            Logger.w("TeleVip Next: hook failed [" + tag + "]");
+            HOOK_OUTCOMES.put(key, Boolean.FALSE);
+            DiagnosticLogBuffer.recordBreadcrumbDefault("HookFail", key + " -> " + t.getClass().getSimpleName());
+            Logger.w("TeleVip Next: hook failed [" + key + "]");
             Logger.e(t);
         }
     }
@@ -108,26 +166,32 @@ public final class FeatureHookBootstrapper {
     public static void readFeature() {
         if (isTeleVipPaused()) {
             Logger.w("TeleVip Next: Safe Mode (PauseTeleVipHooks) is ON — skipping all feature hooks");
+            DiagnosticLogBuffer.recordBreadcrumbDefault("Hooks", "Safe Mode ON — skipped hooks");
             return;
         }
         syncToggleableFeatures();
-        if (baseHooksInstalled) return;
-        baseHooksInstalled = true;
-        ensureHooked("GhostMode", GhostMode::init);
-        ensureHooked("OutgoingReadTimeHook", OutgoingReadTimeHook::init);
-        ensureHooked("HiddenChatsHooks", HiddenChatsHooks::init);
-        ensureHooked("EditOnlineTextView", EditOnlineTextView::init);
-        if (!ClientManager.is(ClientManager.Client.Telegraph)
-                && !ClientManager.is(ClientManager.Client.Nekogram)
-                && !ClientManager.is(ClientManager.Client.Cherrygram)) {
-            ensureHooked("CopyNameHook", CopyNameHook::init);
+        if (!baseHooksInstalled) {
+            baseHooksInstalled = true;
+            ensureHooked("GhostMode", GhostMode::init);
+            ensureHooked("OutgoingReadTimeHook", OutgoingReadTimeHook::init);
+            ensureHooked("HiddenChatsHooks", HiddenChatsHooks::init);
+            ensureHooked("EditOnlineTextView", EditOnlineTextView::init);
+            if (!ClientManager.is(ClientManager.Client.Telegraph)
+                    && !ClientManager.is(ClientManager.Client.Nekogram)
+                    && !ClientManager.is(ClientManager.Client.Cherrygram)) {
+                ensureHooked("CopyNameHook", CopyNameHook::init);
+            }
+            ensureHooked("LoginCompatHooks", LoginCompatHooks::init);
+            ensureHooked("MainMenuHubHooks", MainMenuHubHooks::init);
+            ensureHooked("ChatMenuHubHooks", ChatMenuHubHooks::init);
+            ensureHooked("MessageMenuHubHooks", MessageMenuHubHooks::init);
+            if (ClientManager.is(ClientManager.Client.Telegraph)) {
+                ensureHooked("Telegraph.removeAd", Telegraph::removeAd);
+            }
         }
-        ensureHooked("LoginCompatHooks", LoginCompatHooks::init);
-        ensureHooked("MainMenuHubHooks", MainMenuHubHooks::init);
-        ensureHooked("ChatMenuHubHooks", ChatMenuHubHooks::init);
-        ensureHooked("MessageMenuHubHooks", MessageMenuHubHooks::init);
-        if (ClientManager.is(ClientManager.Client.Telegraph)) {
-            ensureHooked("Telegraph.removeAd", Telegraph::removeAd);
+        if (!initialReadCompleted) {
+            initialReadCompleted = true;
+            DiagnosticLogBuffer.recordBreadcrumbDefault("Hooks", getHookHealthSnapshot().formatSummary());
         }
     }
 

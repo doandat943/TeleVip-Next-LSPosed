@@ -26,6 +26,7 @@ import com.magiii.televipnext.xposed.BaseMethodHook;
 import com.magiii.televipnext.xposed.pipelines.MessageBubblePipeline;
 import com.magiii.televipnext.xposed.HMethod;
 import com.magiii.televipnext.core.i18n.Keys;
+import com.magiii.televipnext.core.logging.DiagnosticLogBuffer;
 import com.magiii.televipnext.core.logging.Logger;
 import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
@@ -727,7 +728,7 @@ public class LiquidGlass {
             String hookedBubble = hookMessageDrawable();
             int hookedFragments = hookFragmentResumes();
 
-            Logger.w("LiquidGlass: hooks mode=" + getMode()
+            String hookMsg = "hooks mode=" + getMode()
                     + " liteMode=" + hookedLiteMode
                     + " canBlurChat=" + hookedCanBlurChat
                     + " blurProvider=" + hookedBlurProvider
@@ -738,7 +739,9 @@ public class LiquidGlass {
                     + " headerGlass=" + hookedHeaderGlass
                     + " suppressorDraw=" + hookedSuppressorDraw
                     + " bubble=" + hookedBubble
-                    + " fragments=" + hookedFragments);
+                    + " fragments=" + hookedFragments;
+            Logger.l("LiquidGlass: " + hookMsg);
+            DiagnosticLogBuffer.recordBreadcrumbDefault("LiquidGlass", hookMsg);
         } catch (Throwable t) {
             Logger.e(t);
         }

@@ -179,6 +179,7 @@ public class BugReportDiagnosticsTest {
         assertTrue(DiagnosticReportBuilder.compareVersions("13.4.3.0.2", "13.4.3.0.1") > 0);
 
         assertEquals("Tested <= v13.4.4 (OK)", DiagnosticReportBuilder.formatClientCompat("13.4.4", "13.4.4"));
+        assertEquals("Older than tested v13.4.4 (v13.2.2)", DiagnosticReportBuilder.formatClientCompat("13.2.2", "13.4.4"));
         assertEquals("NEWER than tested v13.4.4", DiagnosticReportBuilder.formatClientCompat("13.5.0", "13.4.4"));
 
         assertEquals("512 B", DiagnosticReportBuilder.formatBytes(512L));
@@ -303,6 +304,81 @@ public class BugReportDiagnosticsTest {
         assertFalse(clean.contains("@chan_beta"));
         assertTrue(clean.contains("@[CHANNEL]"));
         assertTrue(clean.contains("[PROXY]"));
+    }
+
+    @Test
+    public void redactPreservesClientVersionsAndBotHandleWhileScrubbingUserHandlesAndIps() {
+        String raw = "Client 13.4.6.1 failed opening @secret_user tg://user?id=987654321 at /192.168.1.50 or 10.0.0.5:8080, send to @televipnext_bot";
+        String clean = DiagnosticReportBuilder.redactSensitiveText(raw);
+        assertTrue(clean.contains("13.4.6.1"));
+        assertTrue(clean.contains("@televipnext_bot"));
+        assertFalse(clean.contains("@secret_user"));
+        assertFalse(clean.contains("987654321"));
+        assertFalse(clean.contains("192.168.1.50"));
+        assertFalse(clean.contains("10.0.0.5:8080"));
+        assertTrue(clean.contains("@[HANDLE]"));
+        assertTrue(clean.contains("tg://user?id=[ID]"));
+        assertTrue(clean.contains("[IP]"));
+    }
+
+    @Test
+    public void fullSnapshotSeparatesModuleFrameworkDeviceAiWallpaperAndMetadata() {
+        DiagnosticReportBuilder.EnvironmentSnapshot full = new DiagnosticReportBuilder.EnvironmentSnapshot(
+                "v1.5.2-dev (22 · abc123)",
+                "LSPosed v1.10.2 · API 101",
+                "4m 10s",
+                "org.telegram.messenger",
+                true,
+                "Safe Mode ON (hooks paused)",
+                Collections.singletonList("LiquidGlass"),
+                "Telegram",
+                "org.telegram.messenger",
+                "v13.4.6 (73069)",
+                "Tested <= v13.4.6 (OK)",
+                "AutoMapping (C:34, M:92, F:78) [cache]",
+                "cache",
+                "Google Pixel 8",
+                "Android 15 (API 35)",
+                "arm64-v8a",
+                "Heap 40/256 MB",
+                "412x915 dp @2.63x",
+                "GLASS · Dark · Palette: preset(sakura) · Lang: vi",
+                "Chat=gradient(dim=10%,tint=true) · Main=same_as_chat",
+                "Ready=true · Providers=1/1 · Models=2 · Tools=1",
+                "vi",
+                false,
+                true,
+                "Active",
+                "Empty",
+                Collections.singletonList("CallRecording (auto=1,fmt=0)"),
+                Collections.emptyList(),
+                Collections.singletonList("[12:00:00] Toggle: HideSeen=true"),
+                Collections.emptyList(),
+                Collections.emptyList());
+
+        DiagnosticReportBuilder.ReportMetadata meta = new DiagnosticReportBuilder.ReportMetadata(
+                "TVN-1234ABCD",
+                "UI / Wallpaper",
+                "Wallpaper flickers when opening @myfriend");
+        String txt = DiagnosticReportBuilder.buildFullReport(full, meta, true, true);
+        assertTrue(txt.contains("Report ID : TVN-1234ABCD"));
+        assertTrue(txt.contains("Category  : UI / Wallpaper"));
+        assertTrue(txt.contains("@[HANDLE]"));
+        assertFalse(txt.contains("@myfriend"));
+        assertTrue(txt.contains("Module    : v1.5.2-dev (22 · abc123)\n"));
+        assertTrue(txt.contains("Framework : LSPosed v1.10.2 · API 101"));
+        assertTrue(txt.contains("Uptime    : 4m 10s"));
+        assertTrue(txt.contains("SafeMode  : ON (hooks paused)"));
+        assertTrue(txt.contains("Device    : Google Pixel 8"));
+        assertTrue(txt.contains("Wallpaper : Chat=gradient"));
+        assertTrue(txt.contains("AI        : Ready=true"));
+        assertTrue(txt.contains("Logging   : DisableAppLog=ON · CrashHandler=Active"));
+        assertTrue(txt.contains("[Failed Hooks (1)]"));
+
+        String cap = DiagnosticReportBuilder.buildAttachmentCaption(full, meta, true, true);
+        assertTrue(cap.contains("[TVN-1234ABCD]"));
+        assertTrue(cap.contains("Device: Google Pixel 8"));
+        assertTrue(cap.contains("SAFE MODE ON"));
     }
 
     @Test

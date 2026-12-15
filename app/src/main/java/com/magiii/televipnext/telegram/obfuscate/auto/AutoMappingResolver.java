@@ -9,6 +9,7 @@ import android.os.Build;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import com.magiii.televipnext.core.logging.DiagnosticLogBuffer;
 import com.magiii.televipnext.core.logging.Logger;
 import com.magiii.televipnext.telegram.obfuscate.struct.ClientObfuscationData;
 
@@ -30,6 +31,17 @@ public class AutoMappingResolver {
     private static final String KEY_APK_FINGERPRINT = "apkFingerprint";
     private static final String KEY_MAPPING_JSON = "mappingJson";
     private static final int SCHEMA_VERSION = 205;
+
+    private static volatile String lastMappingSource = "uninitialized";
+    private static volatile long lastResolveDurationMs = -1L;
+
+    public static String getLastMappingSource() {
+        return lastMappingSource;
+    }
+
+    public static long getLastResolveDurationMs() {
+        return lastResolveDurationMs;
+    }
 
     private final Map<String, String> classMap = new HashMap<>();
     private final Map<String, String> fieldMap = new HashMap<>();
@@ -53,14 +65,23 @@ public class AutoMappingResolver {
             if (cached != null && !cached.isEmpty()) {
                 ClientObfuscationData data = ClientObfuscationData.parse(cached);
                 if (data != null && !data.isEmpty()) {
-                    Logger.w("AutoMappingResolver: loaded cached mapping for versionCode=" + versionCode);
+                    lastMappingSource = "cache";
+                    lastResolveDurationMs = 0L;
+                    String msg = "AutoMapping: cache hit (v=" + versionCode + ", C:" + data.getClassCount()
+                            + ", M:" + data.getMethodCount() + ", F:" + data.getFieldCount() + ")";
+                    Logger.l(msg);
+                    DiagnosticLogBuffer.recordBreadcrumbDefault("AutoMapping",
+                            "Cache hit v=" + versionCode + " (C:" + data.getClassCount()
+                            + ", Miss:" + data.getMappingMissCount() + ")");
                     return data;
                 }
             }
         }
 
         if (isSecondaryProcess()) {
-            Logger.w("AutoMappingResolver: secondary process skipping DEX scan");
+            lastMappingSource = "secondary-skip";
+            Logger.l("AutoMappingResolver: secondary process skipping DEX scan");
+            DiagnosticLogBuffer.recordBreadcrumbDefault("AutoMapping", "Secondary process skipped scan");
             return null;
         }
 
@@ -70,9 +91,15 @@ public class AutoMappingResolver {
             String[] apkPaths = collectApkPaths(context, sourceDir);
             ClientObfuscationData data = resolver.resolveData(apkPaths, classLoader);
             if (data == null || data.isEmpty()) {
+                lastMappingSource = "empty-scan";
+                lastResolveDurationMs = Math.max(0L, System.currentTimeMillis() - t0);
                 Logger.w("AutoMappingResolver: DEX scan yielded empty mappings; skipping cache write");
+                DiagnosticLogBuffer.recordBreadcrumbDefault("AutoMapping", "Empty DEX scan");
                 return null;
             }
+            long elapsed = Math.max(0L, System.currentTimeMillis() - t0);
+            lastMappingSource = "dex-scan";
+            lastResolveDurationMs = elapsed;
             String json = resolver.serializeToJson();
             if (versionCode > 0 && !fingerprint.isEmpty() && json != null) {
                 prefs.edit()
@@ -81,13 +108,17 @@ public class AutoMappingResolver {
                         .putString(KEY_APK_FINGERPRINT, fingerprint)
                         .putString(KEY_MAPPING_JSON, json)
                         .apply();
-                Logger.w("AutoMappingResolver: resolved " + resolver.classMap.size() + " classes, "
+                String resolvedSummary = "resolved " + resolver.classMap.size() + " classes, "
                         + resolver.methodMap.size() + " methods, " + resolver.fieldMap.size()
                         + " fields, " + resolver.tlDiscriminatorMap.size() + " tlDiscriminators in "
-                        + (System.currentTimeMillis() - t0) + "ms (v=" + versionCode + ")");
+                        + elapsed + "ms (v=" + versionCode + ", Miss:" + resolver.mappingMisses.size() + ")";
+                Logger.l("AutoMappingResolver: " + resolvedSummary);
+                DiagnosticLogBuffer.recordBreadcrumbDefault("AutoMapping", resolvedSummary);
             }
             return data;
         } catch (Throwable t) {
+            lastMappingSource = "error:" + t.getClass().getSimpleName();
+            lastResolveDurationMs = Math.max(0L, System.currentTimeMillis() - t0);
             Logger.e(t);
         }
         return null;
