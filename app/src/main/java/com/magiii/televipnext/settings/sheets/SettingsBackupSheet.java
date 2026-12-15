@@ -22,7 +22,6 @@ import com.magiii.televipnext.core.config.SettingsBackupCodec;
 import com.magiii.televipnext.core.config.SettingsBackupManager;
 import com.magiii.televipnext.design.tokens.ContrastGuard;
 import com.magiii.televipnext.design.uikit.UiSheetComponents;
-import com.magiii.televipnext.features.chats.export.FullAccountHistoryExporter;
 import com.magiii.televipnext.features.translator.TranslatorConfig;
 import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.i18n.Translator;
@@ -190,40 +189,6 @@ public final class SettingsBackupSheet {
             importCard.addView(importBtnRow, UiSheetComponents.matchWrap());
             content.addView(importCard, imCardLp);
 
-            // 3b. Full Multi-Account Chat Archive Card
-            LinearLayout fullArchiveCard = UiSheetComponents.createCard(activity, p);
-            LinearLayout.LayoutParams fullArchLp = UiSheetComponents.matchWrap();
-            fullArchLp.topMargin = AndroidHelpers.dp(activity, 12);
-
-            TextView fullArchHeader = createSectionCaption(activity, p, mediumTf, rtl,
-                    Translator.get(Keys.FullExportTitle));
-            fullArchHeader.setPadding(AndroidHelpers.dp(activity, 16), AndroidHelpers.dp(activity, 14), AndroidHelpers.dp(activity, 16), AndroidHelpers.dp(activity, 4));
-            fullArchiveCard.addView(fullArchHeader, UiSheetComponents.matchWrap());
-
-            TextView fullArchHintTv = new TextView(activity);
-            fullArchHintTv.setText(Translator.get(Keys.FullExportSubtitle));
-            fullArchHintTv.setTextColor(p.textSecondary);
-            fullArchHintTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
-            fullArchHintTv.setLineSpacing(AndroidHelpers.dp(activity, 1.8f), 1f);
-            fullArchHintTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
-            fullArchHintTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-            fullArchHintTv.setPadding(AndroidHelpers.dp(activity, 16), AndroidHelpers.dp(activity, 2), AndroidHelpers.dp(activity, 16), AndroidHelpers.dp(activity, 4));
-            fullArchiveCard.addView(fullArchHintTv, UiSheetComponents.matchWrap());
-
-            LinearLayout fullArchBtnWrap = new LinearLayout(activity);
-            fullArchBtnWrap.setOrientation(LinearLayout.VERTICAL);
-            fullArchBtnWrap.setPadding(AndroidHelpers.dp(activity, 16), AndroidHelpers.dp(activity, 10), AndroidHelpers.dp(activity, 16), AndroidHelpers.dp(activity, 14));
-            TextView fullExportBtn = createActionPill(activity, p, mediumTf,
-                    Translator.get(Keys.FullExportAction), false);
-            fullExportBtn.setOnClickListener(v -> {
-                if (ioBusy.get()) return;
-                sheet.dismiss();
-                FullAccountHistoryExporter.showFullExportSheet(activity);
-            });
-            fullArchBtnWrap.addView(fullExportBtn, UiSheetComponents.matchWrap());
-            fullArchiveCard.addView(fullArchBtnWrap, UiSheetComponents.matchWrap());
-            content.addView(fullArchiveCard, fullArchLp);
-
             // 4. Reset to Default Card
             LinearLayout resetCard = UiSheetComponents.createCard(activity, p);
             LinearLayout.LayoutParams resetCardLp = UiSheetComponents.matchWrap();
@@ -261,13 +226,11 @@ public final class SettingsBackupSheet {
                 copyJsonBtn.setEnabled(!busy);
                 importFileBtn.setEnabled(!busy);
                 pasteJsonBtn.setEnabled(!busy);
-                fullExportBtn.setEnabled(!busy);
                 resetBtn.setEnabled(!busy);
                 exportFileBtn.setAlpha(alpha);
                 copyJsonBtn.setAlpha(alpha);
                 importFileBtn.setAlpha(alpha);
                 pasteJsonBtn.setAlpha(alpha);
-                fullExportBtn.setAlpha(alpha);
                 resetBtn.setAlpha(alpha);
             };
 

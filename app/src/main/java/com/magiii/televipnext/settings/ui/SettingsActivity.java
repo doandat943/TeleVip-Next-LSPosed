@@ -30,7 +30,6 @@ import com.magiii.televipnext.design.atmosphere.AtmospherePack;
 import com.magiii.televipnext.design.atmosphere.ParticleOverlayView;
 import com.magiii.televipnext.design.custom.DesignConfig;
 import com.magiii.televipnext.design.tokens.ContrastGuard;
-import com.magiii.televipnext.features.chats.export.FullAccountHistoryExporter;
 import com.magiii.televipnext.features.ui.chatlist.HideBottomBarTabs;
 import com.magiii.televipnext.features.ui.theming.LiquidGlass;
 import com.magiii.televipnext.core.i18n.Keys;
@@ -1137,6 +1136,18 @@ public class SettingsActivity {
                     Translator.get(Keys.VaultSubtitle),
                     null, vaultExtra);
             toolsColTop.addView(vaultCard, marginLp(hMargin, 0, hMargin, bMargin));
+
+            searchController.setIndexingSectionTitle(Translator.get(Keys.FullExportTitle));
+            LinearLayout fullExportCard = SettingsEntryCardBuilder.buildFullExportEntryCard(this, p);
+            String fullExportExtra = Translator.get(Keys.FullExportAction) + " "
+                    + Translator.get(Keys.FullExportScopeLabel) + " "
+                    + Translator.get(Keys.FullExportIncludeHidden)
+                    + " export all chats accounts history zip archive html json sao luu xuat tin nhan";
+            searchController.registerSearchEntry(Keys.FullExportTitle, fullExportCard,
+                    Translator.get(Keys.FullExportTitle),
+                    Translator.get(Keys.FullExportSubtitle),
+                    null, fullExportExtra);
+            toolsColTop.addView(fullExportCard, marginLp(hMargin, 0, hMargin, bMargin));
         }
 
         // Render all feature sections cleanly by tab
@@ -1184,13 +1195,6 @@ public class SettingsActivity {
                     Translator.get(Keys.SettingsBackupTitle), getTabTitle(TAB_TOOLS),
                     "reset default factory clear preferences khoi phuc mac dinh dat lai",
                     () -> openSettingsBackupSheet(currentPalette != null ? currentPalette : p));
-            searchController.registerActionEntry(
-                    Keys.FullExportTitle, TAB_TOOLS,
-                    Translator.get(Keys.FullExportTitle),
-                    Translator.get(Keys.FullExportSubtitle),
-                    Translator.get(Keys.SettingsBackupTitle), getTabTitle(TAB_TOOLS),
-                    "export all chats accounts zip archive html json sao luu tin nhan",
-                    () -> FullAccountHistoryExporter.showFullExportSheet(context));
         }
 
         indexCreditsSheetEntries();
@@ -1207,6 +1211,17 @@ public class SettingsActivity {
                 creditsSection, toolsTab,
                 "channel telegram televipnext news updates",
                 openCredits);
+        String selectedLang = Translator.getSelectedLanguage();
+        String langSubtitle = Translator.LANG_AUTO.equals(selectedLang)
+                ? Translator.get(Keys.LanguageAuto)
+                : Translator.getLanguageDisplayName(selectedLang);
+        searchController.registerActionEntry(
+                Keys.Language, TAB_TOOLS,
+                Translator.get(Keys.Language),
+                langSubtitle,
+                creditsSection, toolsTab,
+                "language locale translation english vietnamese arabic russian spanish german french",
+                () -> CreditsSheet.show(context, this::rebuildUi, Keys.Language));
         searchController.registerActionEntry(
                 Keys.CheckForUpdates, TAB_TOOLS,
                 Translator.get(Keys.CheckForUpdates),
@@ -1221,6 +1236,13 @@ public class SettingsActivity {
                 creditsSection, toolsTab,
                 "changelog release notes whats new history",
                 openCredits);
+        searchController.registerActionEntry(
+                Keys.BugReportTitle, TAB_TOOLS,
+                Translator.get(Keys.BugReportTitle),
+                Translator.get(Keys.BugReportSubtitle),
+                creditsSection, toolsTab,
+                "bug report diagnostics logs export issue crash",
+                () -> CreditsSheet.show(context, this::rebuildUi, Keys.BugReportTitle));
         searchController.registerActionEntry(
                 Keys.SupportedClientsTitle, TAB_TOOLS,
                 Translator.get(Keys.SupportedClientsTitle),

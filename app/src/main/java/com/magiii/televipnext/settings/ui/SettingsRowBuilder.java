@@ -809,9 +809,6 @@ final class SettingsRowBuilder {
     }
 
     static String buildSubtitleText(ConfigItem item) {
-        if (Keys.BugReportTitle.equals(item.getKey())) {
-            return Translator.get(Keys.BugReportSubtitle);
-        }
         String desc = Translator.getOrDefault(item.getKey() + "Desc", null);
         if (desc == null || desc.isEmpty()) {
             desc = item.getValue();

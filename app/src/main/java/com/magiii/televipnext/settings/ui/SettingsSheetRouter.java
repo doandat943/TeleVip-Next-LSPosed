@@ -60,8 +60,6 @@ import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.i18n.Translator;
 import com.magiii.televipnext.telegram.virtuals.messenger.UserConfig;
 import com.magiii.televipnext.features.filters.ui.MessageFilterSheet;
-import com.magiii.televipnext.settings.about.CreditsSheet;
-import com.magiii.televipnext.settings.about.DiagnosticReportBuilder;
 import com.magiii.televipnext.settings.sheets.AutoForwardSheet;
 import com.magiii.televipnext.settings.sheets.AutoReplySheet;
 import com.magiii.televipnext.settings.sheets.AutoSplitSheet;
@@ -135,9 +133,7 @@ final class SettingsSheetRouter {
                 || Keys.CustomAppFont.equals(key)
                 || Keys.CustomStoragePath.equals(key)
                 || Keys.HiddenChatsVault.equals(key)
-                || Keys.GhostOptionsAndExceptions.equals(key)
-                || Keys.Language.equals(key)
-                || Keys.BugReportTitle.equals(key);
+                || Keys.GhostOptionsAndExceptions.equals(key);
     }
 
     static String resolveSummaryLabel(Context context, String key) {
@@ -315,15 +311,6 @@ final class SettingsSheetRouter {
                     Translator.get(Keys.BottomTabsCustom),
                     Translator.get(Keys.BottomTabsHidden));
         }
-        if (Keys.Language.equals(key)) {
-            String selLang = Translator.getSelectedLanguage();
-            return Translator.LANG_AUTO.equals(selLang)
-                    ? Translator.get(Keys.LanguageAuto)
-                    : Translator.getLanguageDisplayName(selLang);
-        }
-        if (Keys.BugReportTitle.equals(key)) {
-            return DiagnosticReportBuilder.formatDisplayHandle(DiagnosticReportBuilder.DEFAULT_SUPPORT_BOT);
-        }
         return "";
     }
 
@@ -467,10 +454,6 @@ final class SettingsSheetRouter {
                 item.setEnable(SpecialContactsStore.getTrackedCount() > 0);
                 cb.onLabelChanged(resolveSummaryLabel(context, key));
             });
-        } else if (Keys.Language.equals(key)) {
-            CreditsSheet.show(context, cb::onRebuildRequested, Keys.Language);
-        } else if (Keys.BugReportTitle.equals(key)) {
-            CreditsSheet.show(context, cb::onRebuildRequested, Keys.BugReportTitle);
         } else if (Keys.CustomMessageTimeFormat.equals(key)) {
             MessageTimeFormatSheet.show(context, p, () -> {
                 boolean enabled = MessageTimeConfig.isEnabled();
@@ -815,12 +798,6 @@ final class SettingsSheetRouter {
             return Translator.get(Keys.SpecialContactsTrack) + " "
                     + Translator.get(Keys.SpecialContactsClearLog)
                     + " special contacts tracker monitor online status username profile changes";
-        }
-        if (Keys.Language.equals(key)) {
-            return "language locale translation english vietnamese arabic russian spanish german french";
-        }
-        if (Keys.BugReportTitle.equals(key)) {
-            return "bug report diagnostics logs export issue crash support";
         }
         if (Keys.PlaybackPack.equals(key)) {
             return Translator.get(Keys.PlaybackVoiceOneAtATime) + " "

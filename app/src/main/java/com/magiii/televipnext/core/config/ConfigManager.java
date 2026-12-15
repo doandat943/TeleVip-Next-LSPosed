@@ -583,6 +583,39 @@ public class ConfigManager {
         built.add(divider);
 
         // =====================================================================
+        // TAB 3 — TOOLS: Limits & Local Premium
+        // =====================================================================
+        built.add(new ConfigItem(ConfigItem.HEADER, Keys.PremiumSettings));
+
+        localPremiumStatus = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.LocalPremiumStatus,
+                ConfigPreferences.getBoolean(Keys.LocalPremiumStatus), TelePremium::init));
+        built.add(localPremiumStatus);
+
+        if (!ConfigPreferences.contains(Keys.LocalPremiumServerGuard)) {
+            ConfigPreferences.putBoolean(Keys.LocalPremiumServerGuard, true);
+        }
+        localPremiumServerGuard = new ConfigItem(ConfigItem.SWITCH, Keys.LocalPremiumServerGuard,
+                ConfigPreferences.getBoolean(Keys.LocalPremiumServerGuard), LocalPremiumServerGuard::init);
+        built.add(localPremiumServerGuard);
+
+        unlimitedPinnedChats = new ConfigItem(ConfigItem.SWITCH, Keys.UnlimitedPinnedChats,
+                ConfigPreferences.getBoolean(Keys.UnlimitedPinnedChats), LocalPinnedChats::init);
+        built.add(unlimitedPinnedChats);
+
+        customDefaultFolder = new ConfigItem(ConfigItem.SWITCH, Keys.CustomDefaultFolder,
+                ConfigPreferences.getBoolean(Keys.CustomDefaultFolder), LocalFolderOrder::init);
+        built.add(customDefaultFolder);
+
+        unlockAccountLimit = new ConfigItem(ConfigItem.SWITCH, Keys.UnlockAccountLimit,
+                ConfigPreferences.getBoolean(Keys.UnlockAccountLimit), UnlockAccountLimit::init);
+        built.add(unlockAccountLimit);
+
+        bypassPlayStoreRestrictions = new ConfigItem(ConfigItem.SWITCH, Keys.BypassPlayStoreRestrictions,
+                ConfigPreferences.getBoolean(Keys.BypassPlayStoreRestrictions), BypassRestrictionsHook::init);
+        built.add(bypassPlayStoreRestrictions);
+        built.add(divider);
+
+        // =====================================================================
         // TAB 3 — TOOLS: Speed & Network
         // =====================================================================
         built.add(new ConfigItem(ConfigItem.HEADER, Keys.ConnectionsSettings));
@@ -623,39 +656,6 @@ public class ConfigManager {
         built.add(divider);
 
         // =====================================================================
-        // TAB 3 — TOOLS: Local Premium
-        // =====================================================================
-        built.add(new ConfigItem(ConfigItem.HEADER, Keys.PremiumSettings));
-
-        localPremiumStatus = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.LocalPremiumStatus,
-                ConfigPreferences.getBoolean(Keys.LocalPremiumStatus), TelePremium::init));
-        built.add(localPremiumStatus);
-
-        if (!ConfigPreferences.contains(Keys.LocalPremiumServerGuard)) {
-            ConfigPreferences.putBoolean(Keys.LocalPremiumServerGuard, true);
-        }
-        localPremiumServerGuard = new ConfigItem(ConfigItem.SWITCH, Keys.LocalPremiumServerGuard,
-                ConfigPreferences.getBoolean(Keys.LocalPremiumServerGuard), LocalPremiumServerGuard::init);
-        built.add(localPremiumServerGuard);
-
-        unlimitedPinnedChats = new ConfigItem(ConfigItem.SWITCH, Keys.UnlimitedPinnedChats,
-                ConfigPreferences.getBoolean(Keys.UnlimitedPinnedChats), LocalPinnedChats::init);
-        built.add(unlimitedPinnedChats);
-
-        customDefaultFolder = new ConfigItem(ConfigItem.SWITCH, Keys.CustomDefaultFolder,
-                ConfigPreferences.getBoolean(Keys.CustomDefaultFolder), LocalFolderOrder::init);
-        built.add(customDefaultFolder);
-
-        unlockAccountLimit = new ConfigItem(ConfigItem.SWITCH, Keys.UnlockAccountLimit,
-                ConfigPreferences.getBoolean(Keys.UnlockAccountLimit), UnlockAccountLimit::init);
-        built.add(unlockAccountLimit);
-
-        bypassPlayStoreRestrictions = new ConfigItem(ConfigItem.SWITCH, Keys.BypassPlayStoreRestrictions,
-                ConfigPreferences.getBoolean(Keys.BypassPlayStoreRestrictions), BypassRestrictionsHook::init);
-        built.add(bypassPlayStoreRestrictions);
-        built.add(divider);
-
-        // =====================================================================
         // TAB 3 — TOOLS: System & Fixes
         // =====================================================================
         built.add(new ConfigItem(ConfigItem.HEADER, Keys.SystemFixesSettings));
@@ -673,8 +673,6 @@ public class ConfigManager {
         built.add(fixTLError);
         built.add(suppressLanguagePopup);
         built.add(pauseTeleVipHooks);
-        built.add(new ConfigItem(ConfigItem.TEXT, Keys.Language, false, null));
-        built.add(new ConfigItem(ConfigItem.TEXT, Keys.BugReportTitle, false, null));
         built.add(divider);
 
         // Ensure auto-update check defaults to enabled (controlled in Credits sheet)

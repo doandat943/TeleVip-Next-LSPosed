@@ -21,6 +21,7 @@ import com.magiii.televipnext.design.material.SurfaceMaterial;
 import com.magiii.televipnext.design.tokens.ContrastGuard;
 import com.magiii.televipnext.design.ui.DesignStudioSheet;
 import com.magiii.televipnext.features.ai.core.AiConfig;
+import com.magiii.televipnext.features.chats.export.FullAccountHistoryExporter;
 import com.magiii.televipnext.features.hiddenchats.HiddenChatsSession;
 import com.magiii.televipnext.features.ui.theming.LiquidGlass;
 import com.magiii.televipnext.core.i18n.Keys;
@@ -278,24 +279,53 @@ final class SettingsEntryCardBuilder {
         return card;
     }
 
+    static LinearLayout buildFullExportEntryCard(SettingsActivity host, UiDesign.Palette p) {
+        return buildSimpleActionEntryCard(
+                host, p,
+                Color.rgb(16, 185, 129),
+                UiVectorIcons.ICON_MESSAGES,
+                Translator.get(Keys.FullExportTitle),
+                Translator.get(Keys.FullExportSubtitle),
+                Translator.get(Keys.VaultOpenBtn),
+                v -> FullAccountHistoryExporter.showFullExportSheet(host.context));
+    }
+
     static LinearLayout buildSettingsBackupEntryCard(SettingsActivity host, UiDesign.Palette p) {
+        return buildSimpleActionEntryCard(
+                host, p,
+                Color.rgb(14, 165, 233),
+                UiVectorIcons.ICON_BACKUP,
+                Translator.get(Keys.SettingsBackupTitle),
+                Translator.get(Keys.SettingsBackupSubtitle),
+                Translator.get(Keys.VaultOpenBtn),
+                v -> host.openSettingsBackupSheet(p));
+    }
+
+    private static LinearLayout buildSimpleActionEntryCard(
+            SettingsActivity host,
+            UiDesign.Palette p,
+            int badgeBg,
+            int iconType,
+            String title,
+            String subtitle,
+            String pillLabel,
+            View.OnClickListener onClick) {
         LinearLayout card = host.createSurfaceCard(p);
         LinearLayout row = createEntryRow(host, p);
 
-        int backupBadgeBg = Color.rgb(14, 165, 233);
         ImageView iconBadge = new ImageView(host.context);
         iconBadge.setImageDrawable(UiDesign.badgeDrawable(
-                p, backupBadgeBg, host.dp(9), UiVectorIcons.ICON_BACKUP, ContrastGuard.bestOnColor(backupBadgeBg)));
+                p, badgeBg, host.dp(9), iconType, ContrastGuard.bestOnColor(badgeBg)));
         LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(host.dp(34), host.dp(34));
 
         LinearLayout textCol = createEntryTextColumn(host);
-        textCol.addView(createEntryTitle(host, p, Translator.get(Keys.SettingsBackupTitle)));
-        textCol.addView(createEntrySubtitle(host, p, Translator.get(Keys.SettingsBackupSubtitle)), createEntrySubtitleLp(host));
+        textCol.addView(createEntryTitle(host, p, title));
+        textCol.addView(createEntrySubtitle(host, p, subtitle), createEntrySubtitleLp(host));
 
-        TextView openPill = createEntryStatusPill(host, p, Translator.get(Keys.VaultOpenBtn), 135);
+        TextView openPill = createEntryStatusPill(host, p, pillLabel, 135);
         assembleEntryRow(host, row, iconBadge, iconLp, textCol, openPill);
 
-        row.setOnClickListener(v -> host.openSettingsBackupSheet(p));
+        row.setOnClickListener(onClick);
         card.addView(row);
         return card;
     }

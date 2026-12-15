@@ -131,9 +131,7 @@ public class SettingsSearchIndexTest {
                 Keys.CustomAppFont,
                 Keys.CustomStoragePath,
                 Keys.HiddenChatsVault,
-                Keys.GhostOptionsAndExceptions,
-                Keys.Language,
-                Keys.BugReportTitle
+                Keys.GhostOptionsAndExceptions
         };
 
         for (String key : allSheetKeys) {
@@ -163,7 +161,7 @@ public class SettingsSearchIndexTest {
                         null, SettingsSheetRouter.resolveExtraSearchTerms(Keys.PeerBadges)),
                 entry(Keys.CallRecording, 3, "Call Recording", "", "Calls", "Tools",
                         null, SettingsSheetRouter.resolveExtraSearchTerms(Keys.CallRecording)),
-                entry(Keys.ChatAppearancePack, 2, "Chat Screen & Declutter", "", "Layout", "Appearance",
+                entry(Keys.ChatAppearancePack, 2, "Chat Screen", "", "Layout", "Appearance",
                         null, SettingsSheetRouter.resolveExtraSearchTerms(Keys.ChatAppearancePack)),
                 entry(Keys.SpecialContactsBtn, 0, "Special Contacts Tracker", "", "Privacy", "Privacy",
                         null, SettingsSheetRouter.resolveExtraSearchTerms(Keys.SpecialContactsBtn))
