@@ -12,6 +12,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertSame;
+import static org.junit.Assert.assertTrue;
 
 public class ClassLoadTest {
 
@@ -61,6 +62,9 @@ public class ClassLoadTest {
     @Test
     public void getMappedClassIgnoresUnmappedSentinelAndUsesFallback() {
         assertNull(ClassLoad.getMappedClass("SyntheticUnmappedOwner", null));
+        assertFalse(ClassLoad.getRuntimeMissesSnapshot().contains("C:SyntheticUnmappedOwner"));
+        assertNull(ClassLoad.getMappedClass("SyntheticMissingWithFallback", "com.magiii.does.not.Exist"));
+        assertTrue(ClassLoad.getRuntimeMissesSnapshot().contains("C:SyntheticMissingWithFallback"));
         assertSame(SampleTarget.class,
                 ClassLoad.getMappedClass("SyntheticUnmappedOwner", SampleTarget.class.getName()));
 

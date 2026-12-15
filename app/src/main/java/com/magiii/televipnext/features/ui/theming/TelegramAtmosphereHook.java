@@ -567,6 +567,7 @@ public final class TelegramAtmosphereHook {
 
     private static void syncDrawerOverlay(Activity launchActivity) {
         try {
+            if (ClassLoad.getClass(ClassNames.DRAWER_LAYOUT_ADAPTER, Utils.classLoader, false) == null) return;
             Object drawerContainerObj = MappedReflect.getObject(launchActivity, "LaunchActivity", "drawerLayoutContainer");
             if (!(drawerContainerObj instanceof ViewGroup)) return;
             ViewGroup container = (ViewGroup) drawerContainerObj;

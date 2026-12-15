@@ -915,6 +915,11 @@ public final class StoriesResolver {
                         ? "alpha"
                         : scanner.findSingleField(paramsDesc, false, "F");
                 if (alphaFld == null && drawAvatarName != null && drawAvatarParams != null) {
+                    alphaFld = scanner.findReadFieldBeforeCall(
+                            suDesc, drawAvatarName, drawAvatarParams,
+                            paramsDesc, "F", "Landroid/graphics/Paint;", "setAlpha");
+                }
+                if (alphaFld == null && drawAvatarName != null && drawAvatarParams != null) {
                     Set<String> readFloats = new LinkedHashSet<>();
                     for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(
                             suDesc, drawAvatarName, drawAvatarParams, paramsDesc)) {

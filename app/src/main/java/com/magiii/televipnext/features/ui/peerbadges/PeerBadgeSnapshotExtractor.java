@@ -590,7 +590,7 @@ final class PeerBadgeSnapshotExtractor {
             paramsOrigRectField = findMappedOrUniqueField(paramsCls, "AvatarStoryParams", "originalAvatarRect", RectF.class);
             paramsIsDialogStoriesCellField = findTypedField(paramsCls, "AvatarStoryParams", "isDialogStoriesCell", boolean.class);
             paramsAlphaField = resolveParamsAlphaField(paramsCls);
-            paramsGetAlphaMethod = resolveParamsAlphaGetter(paramsCls);
+            paramsGetAlphaMethod = paramsAlphaField == null ? resolveParamsAlphaGetter(paramsCls) : null;
             paramsReflectionScanned = true;
         }
     }

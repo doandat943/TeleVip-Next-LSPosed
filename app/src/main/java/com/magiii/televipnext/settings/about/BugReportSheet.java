@@ -78,9 +78,6 @@ public final class BugReportSheet {
     private final List<CategoryChip> categoryChips = new ArrayList<>();
     private EditText descriptionEt;
 
-    private boolean includeFeatures = true;
-    private boolean includeLogs = true;
-    private boolean userToggledIncludeLogs = false;
     private boolean previewExpanded = false;
 
     private TextView moduleValueTv;
@@ -92,7 +89,6 @@ public final class BugReportSheet {
     private TextView systemValueTv;
     private TextView featuresValueTv;
     private TextView logsValueTv;
-    private View includeLogsRow;
     private TextView previewToggleTv;
     private ImageView previewChevronIv;
     private TextView previewBodyTv;
@@ -168,18 +164,13 @@ public final class BugReportSheet {
         issueLp.topMargin = dp(12);
         page.addView(buildIssueDetailsCard(), issueLp);
 
-        // 4. Privacy toggles card
-        LinearLayout.LayoutParams privLp = UiSheetComponents.matchWrap();
-        privLp.topMargin = dp(12);
-        page.addView(buildPrivacyCard(), privLp);
-
-        // 5. Action buttons (Primary: Send .txt to bot | Secondary: Copy Full & Save .txt | Optional: Clear logs)
+        // 4. Action buttons (Primary: Send .txt to bot | Secondary: Copy Full & Save .txt | Optional: Clear logs)
         LinearLayout.LayoutParams actLp = UiSheetComponents.matchWrap();
         actLp.topMargin = dp(14);
         page.addView(buildActionsSection(), actLp);
 
         refreshDynamicViews();
-        loadDiagnosticsAsync(true);
+        loadDiagnosticsAsync();
     }
 
     private void onPageClosed() {
@@ -459,31 +450,6 @@ public final class BugReportSheet {
         return new DiagnosticReportBuilder.ReportMetadata(reportId, cat, desc);
     }
 
-    private View buildPrivacyCard() {
-        LinearLayout card = CreditsItemRenderer.createOptionsCard(
-                activity, p, mediumTf, Color.rgb(52, 199, 89), UiVectorIcons.ICON_VAULT, Keys.BugReportSectionPrivacy);
-
-        card.addView(UiSheetComponents.createDivider(activity, p));
-        card.addView(CreditsItemRenderer.createSwitchRow(
-                activity, p, Keys.BugReportIncludeFeatures, Keys.BugReportIncludeFeaturesDesc,
-                includeFeatures, checked -> {
-                    includeFeatures = checked;
-                    refreshDynamicViews();
-                }));
-
-        card.addView(UiSheetComponents.createDivider(activity, p));
-        includeLogsRow = CreditsItemRenderer.createSwitchRow(
-                activity, p, Keys.BugReportIncludeLogs, Keys.BugReportIncludeLogsDesc,
-                includeLogs, checked -> {
-                    userToggledIncludeLogs = true;
-                    includeLogs = checked;
-                    refreshDynamicViews();
-                });
-        card.addView(includeLogsRow);
-
-        return card;
-    }
-
     private View buildActionsSection() {
         LinearLayout container = new LinearLayout(activity);
         container.setOrientation(LinearLayout.VERTICAL);
@@ -656,7 +622,7 @@ public final class BugReportSheet {
         if (previewBodyTv != null) {
             if (previewExpanded) {
                 previewBodyTv.setText(ready
-                        ? DiagnosticReportBuilder.buildFullReport(snap, buildMetadata(), includeFeatures, includeLogs)
+                        ? DiagnosticReportBuilder.buildFullReport(snap, buildMetadata(), true, true)
                         : "...");
                 previewBodyTv.setVisibility(View.VISIBLE);
             } else {
@@ -668,7 +634,7 @@ public final class BugReportSheet {
         }
     }
 
-    private void loadDiagnosticsAsync(boolean initialLoad) {
+    private void loadDiagnosticsAsync() {
         final int gen = ++snapshotLoadGeneration;
         ModuleStorage.getStorage().post(() -> {
             DiagnosticReportBuilder.EnvironmentSnapshot collected = null;
@@ -683,28 +649,9 @@ public final class BugReportSheet {
                     return;
                 }
                 snapshot = result;
-                if (initialLoad && !userToggledIncludeLogs) {
-                    boolean hasLogs = !result.recentLogs.isEmpty();
-                    if (includeLogs != hasLogs) {
-                        includeLogs = hasLogs;
-                        syncIncludeLogsSwitch(hasLogs);
-                    }
-                }
                 refreshDynamicViews();
             });
         });
-    }
-
-    private void syncIncludeLogsSwitch(boolean checked) {
-        if (!(includeLogsRow instanceof ViewGroup)) return;
-        ViewGroup vg = (ViewGroup) includeLogsRow;
-        for (int i = 0; i < vg.getChildCount(); i++) {
-            View child = vg.getChildAt(i);
-            if (child instanceof UiDesign.PillSwitchView) {
-                ((UiDesign.PillSwitchView) child).setChecked(checked, false);
-                return;
-            }
-        }
     }
 
     private void setSendingState(boolean busy) {
@@ -730,8 +677,8 @@ public final class BugReportSheet {
 
         final int account = safeSelectedAccount();
         final DiagnosticReportBuilder.ReportMetadata metadata = buildMetadata();
-        final String fullReport = DiagnosticReportBuilder.buildFullReport(snap, metadata, includeFeatures, includeLogs);
-        final String caption = DiagnosticReportBuilder.buildAttachmentCaption(snap, metadata, includeFeatures, includeLogs);
+        final String fullReport = DiagnosticReportBuilder.buildFullReport(snap, metadata, true, true);
+        final String caption = DiagnosticReportBuilder.buildAttachmentCaption(snap, metadata, true, true);
 
         ModuleStorage.getStorage().post(() -> {
             final File reportFile = DiagnosticReportBuilder.writeTempReportFile(activity, fullReport);
@@ -930,7 +877,7 @@ public final class BugReportSheet {
     private void copyFullReport() {
         DiagnosticReportBuilder.EnvironmentSnapshot snap = snapshot;
         if (snap == null) return;
-        String full = DiagnosticReportBuilder.buildFullReport(snap, buildMetadata(), includeFeatures, includeLogs);
+        String full = DiagnosticReportBuilder.buildFullReport(snap, buildMetadata(), true, true);
         AndroidHelpers.copyToClipboard(activity, "TeleVip Next Diagnostic Report", full);
         sheet.showToast(Translator.get(Keys.BugReportCopiedFull));
     }
@@ -938,7 +885,7 @@ public final class BugReportSheet {
     private void saveFullReportAsync(AtomicBoolean saving) {
         DiagnosticReportBuilder.EnvironmentSnapshot snap = snapshot;
         if (snap == null || !saving.compareAndSet(false, true)) return;
-        final String full = DiagnosticReportBuilder.buildFullReport(snap, buildMetadata(), includeFeatures, includeLogs);
+        final String full = DiagnosticReportBuilder.buildFullReport(snap, buildMetadata(), true, true);
         ModuleStorage.getStorage().post(() -> {
             String savedPath = null;
             try {

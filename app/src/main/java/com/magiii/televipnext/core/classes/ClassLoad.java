@@ -60,18 +60,21 @@ public class ClassLoad {
     }
 
     public static Class<?> getMappedClass(String ownerKey, String fallbackName, ClassLoader classLoader) {
+        boolean wasMapped = false;
         if (ownerKey != null) {
             String mapped = Obfuscate.getClassName(ownerKey);
             if (mapped != null && !mapped.isEmpty() && !ownerKey.equals(mapped)) {
+                wasMapped = true;
                 Class<?> cls = ReflectHelper.findClassIfExists(mapped, classLoader);
                 if (cls != null) return cls;
             }
         }
-        if (fallbackName != null && !fallbackName.isEmpty()) {
+        boolean hasFallback = fallbackName != null && !fallbackName.isEmpty();
+        if (hasFallback) {
             Class<?> fb = ReflectHelper.findClassIfExists(fallbackName, classLoader);
             if (fb != null) return fb;
         }
-        if (ownerKey != null && !ownerKey.isEmpty()) {
+        if ((wasMapped || hasFallback) && ownerKey != null && !ownerKey.isEmpty()) {
             synchronized (RUNTIME_CLASS_MISSES) {
                 if (RUNTIME_CLASS_MISSES.size() < MAX_RUNTIME_MISSES) {
                     RUNTIME_CLASS_MISSES.add("C:" + ownerKey);

@@ -672,11 +672,6 @@ public class Keys {
     public static final String BugReportCategoryMessages = "BugReportCategoryMessages";
     public static final String BugReportCategoryOther = "BugReportCategoryOther";
     public static final String BugReportDescriptionHint = "BugReportDescriptionHint";
-    public static final String BugReportSectionPrivacy = "BugReportSectionPrivacy";
-    public static final String BugReportIncludeFeatures = "BugReportIncludeFeatures";
-    public static final String BugReportIncludeFeaturesDesc = "BugReportIncludeFeaturesDesc";
-    public static final String BugReportIncludeLogs = "BugReportIncludeLogs";
-    public static final String BugReportIncludeLogsDesc = "BugReportIncludeLogsDesc";
     public static final String BugReportOpenBot = "BugReportOpenBot";
     public static final String BugReportSending = "BugReportSending";
     public static final String BugReportOpeningBotToast = "BugReportOpeningBotToast";

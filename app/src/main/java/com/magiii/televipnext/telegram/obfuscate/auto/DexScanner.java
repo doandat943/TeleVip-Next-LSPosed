@@ -1485,11 +1485,19 @@ public class DexScanner {
 
     public String findReadFieldBeforeCall(String classDesc, String methodName, String[] paramDescs,
                                           String fieldTypeDesc, String callOwnerDesc, String callMethodName) {
+        return findReadFieldBeforeCall(classDesc, methodName, paramDescs,
+                classDesc, fieldTypeDesc, callOwnerDesc, callMethodName);
+    }
+
+    public String findReadFieldBeforeCall(String classDesc, String methodName, String[] paramDescs,
+                                          String targetFieldOwnerDesc, String fieldTypeDesc,
+                                          String callOwnerDesc, String callMethodName) {
         MethodInfo m = findCodeMethod(classDesc, methodName, paramDescs);
         if (m == null) return null;
         DexPart part = m.dex;
         int insnsSize = validInsnsSize(part, m.codeOff);
         int insnsOff = m.codeOff + 16;
+        String fieldOwner = targetFieldOwnerDesc != null ? targetFieldOwnerDesc : classDesc;
         String lastField = null;
         int k = 0;
         while (k < insnsSize) {
@@ -1500,7 +1508,7 @@ public class DexScanner {
                     int cIdx = part.buf.getShort(part.fieldOff + fIdx * 8) & 0xFFFF;
                     int tIdx = part.buf.getShort(part.fieldOff + fIdx * 8 + 2) & 0xFFFF;
                     int nIdx = part.buf.getInt(part.fieldOff + fIdx * 8 + 4);
-                    if (classDesc.equals(part.getType(cIdx))
+                    if (fieldOwner.equals(part.getType(cIdx))
                             && (fieldTypeDesc == null || fieldTypeDesc.equals(part.getType(tIdx)))) {
                         lastField = part.getString(nIdx);
                     }
