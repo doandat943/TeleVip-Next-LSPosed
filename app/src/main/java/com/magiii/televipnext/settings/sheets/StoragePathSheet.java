@@ -456,9 +456,10 @@ public final class StoragePathSheet {
             refreshPreview[0] = () -> {
                 StoragePathConfig.State previewCfg = state.copy();
                 previewCfg.enabled = true;
+                String savedChatLabel = Translator.get(Keys.ConfirmSendSavedMessages);
                 String picDir = SmartSavePathBuilder.buildRelativePath(
-                        previewCfg.saveAllToDownloads ? "Download" : "Pictures", previewCfg, "Saved Messages");
-                String docDir = SmartSavePathBuilder.buildRelativePath("Download", previewCfg, "Saved Messages");
+                        previewCfg.saveAllToDownloads ? "Download" : "Pictures", previewCfg, savedChatLabel);
+                String docDir = SmartSavePathBuilder.buildRelativePath("Download", previewCfg, savedChatLabel);
                 smartPreviewTv.setText(picDir + "/\n" + docDir + "/");
 
                 final int gen = previewGen.incrementAndGet();

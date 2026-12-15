@@ -1167,7 +1167,10 @@ public final class DiagnosticReportBuilder {
                 else if (mode == DownloadSpeed.MODE_ULTRA) active.add(key + " (Ultra)");
             } else if (Keys.Calendar.equals(key)) {
                 int mode = item.getIntValue();
-                if (mode > 0) active.add(key + " (" + mode + ")");
+                if (mode == 1) active.add(key + " (Hijri)");
+                else if (mode == 2) active.add(key + " (Persian)");
+                else if (mode == 3) active.add(key + " (Lunisolar)");
+                else if (mode > 0) active.add(key + " (" + mode + ")");
             } else if (Keys.MessageFilters.equals(key)) {
                 if (MessageFilterConfig.isEnabled()) {
                     MessageFilterConfig.State st = MessageFilterConfig.getState();
@@ -1175,11 +1178,20 @@ public final class DiagnosticReportBuilder {
                     active.add(key + " (" + ruleCount + " rules)");
                 }
             } else if (Keys.TranslatorProvider.equals(key)) {
-                if (TranslatorConfig.isEnabled()) {
-                    TranslatorConfig.State st = TranslatorConfig.getState();
-                    String prov = (st != null && st.provider != null && !st.provider.isEmpty())
-                            ? st.provider : "google";
-                    active.add(key + " (" + prov + ")");
+                TranslatorConfig.State st = TranslatorConfig.getState();
+                boolean provOn = TranslatorConfig.isEnabled();
+                boolean bubbleOn = st != null && st.bubbleTranslateEnabled;
+                boolean hideBarOn = st != null && st.hideTranslateBar;
+                if (provOn || bubbleOn || hideBarOn) {
+                    List<String> parts = new ArrayList<>();
+                    if (provOn) {
+                        String prov = (st != null && st.provider != null && !st.provider.isEmpty())
+                                ? st.provider : "google";
+                        parts.add(prov);
+                    }
+                    if (bubbleOn) parts.add("bubble");
+                    if (hideBarOn) parts.add("hideBar");
+                    active.add(key + " (" + String.join(",", parts) + ")");
                 }
             } else if (Keys.ProxyScraper.equals(key)) {
                 if (ProxyScraperConfig.isEnabled()) active.add(key);
@@ -1189,9 +1201,11 @@ public final class DiagnosticReportBuilder {
                 if (BottomBarTabsConfig.isCustomized()) active.add(key);
             } else if (Keys.LiquidGlass.equals(key)) {
                 int mode = LiquidGlass.getMode();
-                if (mode == LiquidGlass.MODE_ON) active.add(key + " (On)");
+                boolean customTuning = !LiquidGlass.isDefaultTuning();
+                if (mode == LiquidGlass.MODE_ON) active.add(key + (customTuning ? " (On,custom)" : " (On)"));
                 else if (mode == LiquidGlass.MODE_OFF) active.add(key + " (Off)");
-                else if (mode == LiquidGlass.MODE_NO_BLUR) active.add(key + " (NoBlur)");
+                else if (mode == LiquidGlass.MODE_NO_BLUR) active.add(key + (customTuning ? " (NoBlur,custom)" : " (NoBlur)"));
+                else if (customTuning) active.add(key + " (Default,custom)");
             } else if (Keys.SayWhereCopyCameFrom.equals(key)) {
                 if (CopyAttributionConfig.isEnabled()) active.add(key);
             } else if (Keys.ConfirmBeforeSending.equals(key)) {
@@ -1212,12 +1226,19 @@ public final class DiagnosticReportBuilder {
             } else if (Keys.CustomStoragePath.equals(key)) {
                 StoragePathConfig.State st = StoragePathConfig.load();
                 if (st.enabled) {
-                    active.add(key + " (mode=" + st.mediaMode + ",smart=" + st.smartSaveEnabled + ")");
+                    String modeName = st.mediaMode == StoragePathConfig.MEDIA_MODE_ACCESSIBLE ? "accessible"
+                            : st.mediaMode == StoragePathConfig.MEDIA_MODE_SDCARD ? "sdcard"
+                            : st.mediaMode == StoragePathConfig.MEDIA_MODE_CUSTOM ? "custom"
+                            : "default";
+                    active.add(key + " (mode=" + modeName + ",smart=" + st.smartSaveEnabled + ")");
                 }
             } else if (Keys.GhostOptionsAndExceptions.equals(key)) {
                 GhostConfig.Snapshot gs = GhostConfig.loadSnapshot();
                 int ov = GhostConfig.getTotalOverrideCount();
-                if (gs.masterPaused || gs.markReadAfterSend || gs.markReadOnReaction || ov > 0) {
+                boolean quickOff = ConfigManager.ghostQuickToggle != null && !ConfigManager.ghostQuickToggle.isEnable();
+                boolean indicatorOff = ConfigManager.ghostChatIndicator != null && !ConfigManager.ghostChatIndicator.isEnable();
+                if (gs.masterPaused || gs.markReadAfterSend || gs.markReadOnReaction
+                        || quickOff || indicatorOff || ov > 0) {
                     active.add(key + " (paused=" + gs.masterPaused + ",overrides=" + ov + ")");
                 }
             } else if (Keys.PrivacyShield.equals(key)) {
@@ -1294,7 +1315,13 @@ public final class DiagnosticReportBuilder {
             } else if (Keys.CallRecording.equals(key)) {
                 CallRecordConfig.State st = CallRecordConfig.load();
                 if (st.enabled) {
-                    active.add(key + " (auto=" + st.autoRecordMode + ",fmt=" + st.format + ")");
+                    String autoName = st.autoRecordMode == CallRecordConfig.AUTO_ALL ? "all"
+                            : st.autoRecordMode == CallRecordConfig.AUTO_PRIVATE ? "private"
+                            : st.autoRecordMode == CallRecordConfig.AUTO_GROUP ? "group"
+                            : "manual";
+                    String fmtName = st.format == CallRecordConfig.FORMAT_OPUS ? "opus" : "m4a";
+                    String mixName = st.mixMode == CallRecordConfig.MIX_STEREO_SPLIT ? "stereo" : "mono";
+                    active.add(key + " (auto=" + autoName + ",fmt=" + fmtName + ",mix=" + mixName + ")");
                 }
             } else if (Keys.HiddenChatsVault.equals(key)) {
                 if (!HiddenChatsConfig.isStealthHiddenInSettings() && HiddenChatsConfig.isEnabled()) {

@@ -355,7 +355,7 @@ public final class CustomFontSheet {
 
                 View.OnClickListener pickListener = v -> {
                     if (importBusy.get()) {
-                        sheet.showToast(Translator.get(Keys.CustomFontImportBtn));
+                        sheet.showToast(Translator.get(Keys.CustomFontImportingToast));
                         return;
                     }
                     UiFilePicker.openDocument(activity, "*/*", null, uri -> {
@@ -406,7 +406,7 @@ public final class CustomFontSheet {
                 if (!state.hasAnyFont()) return;
                 new UiDialog.Builder(activity)
                         .setTitle(Translator.get(Keys.CustomFontResetAll))
-                        .setMessage(Translator.get(Keys.CustomAppFontHint))
+                        .setMessage(Translator.get(Keys.CustomFontResetConfirm))
                         .setPositiveButton(Translator.get(Keys.ClearAction), () -> {
                             if (dismissed.get()) return;
                             CustomFontConfig.SlotInfo oldReg = state.regular.copy();

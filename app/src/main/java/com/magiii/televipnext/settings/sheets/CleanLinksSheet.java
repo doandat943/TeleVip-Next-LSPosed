@@ -230,7 +230,7 @@ public final class CleanLinksSheet {
                 }
                 new UiDialog.Builder(activity)
                         .setTitle(Translator.get(Keys.CleanLinksClearUrlsReset))
-                        .setMessage(Translator.get(Keys.CleanLinksClearUrlsStatusBuiltin))
+                        .setMessage(Translator.get(Keys.CleanLinksClearUrlsResetConfirm))
                         .setPositiveButton(Translator.get(Keys.ClearAction), () -> {
                             if (dismissed.get()) return;
                             ModuleStorage.getStorage().post(() -> {

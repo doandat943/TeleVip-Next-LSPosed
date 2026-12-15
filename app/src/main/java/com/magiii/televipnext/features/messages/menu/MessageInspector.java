@@ -313,20 +313,20 @@ public final class MessageInspector {
                     Color.rgb(90, 145, 255), UiVectorIcons.ICON_MESSAGES));
 
             StringBuilder summary = new StringBuilder();
-            summary.append("Message ID: ").append(d.messageId);
-            if (d.dialogId != 0L) summary.append("\nChat ID: ").append(d.dialogId);
-            if (d.senderId != 0L) summary.append("\nSender ID: ").append(d.senderId);
+            summary.append(Translator.get(Keys.MsgMenuInspectorMessageId)).append(": ").append(d.messageId);
+            if (d.dialogId != 0L) summary.append('\n').append(Translator.get(Keys.MsgMenuInspectorChatId)).append(": ").append(d.dialogId);
+            if (d.senderId != 0L) summary.append('\n').append(Translator.get(Keys.MsgMenuInspectorSenderId)).append(": ").append(d.senderId);
             SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Translator.getCurrentLocale());
-            if (d.dateSec > 0) summary.append("\nDate: ").append(sdf.format(new Date(d.dateSec * 1000L)));
-            if (d.editDateSec > 0) summary.append("\nEdited: ").append(sdf.format(new Date(d.editDateSec * 1000L)));
-            if (d.dcId > 0) summary.append("\nDC: ").append(d.dcId);
-            if (!d.fileName.isEmpty()) summary.append("\nFile: ").append(d.fileName);
-            if (!d.mimeType.isEmpty()) summary.append("\nMIME: ").append(d.mimeType);
-            if (d.width > 0 && d.height > 0) summary.append("\nResolution: ").append(d.width).append('×').append(d.height);
-            if (d.durationSec > 0d) summary.append("\nDuration: ").append(String.format(Locale.US, "%.1fs", d.durationSec));
-            if (d.fileSizeBytes > 0L) summary.append("\nSize: ").append(formatBytes(d.fileSizeBytes));
+            if (d.dateSec > 0) summary.append('\n').append(Translator.get(Keys.MsgMenuInspectorDate)).append(": ").append(sdf.format(new Date(d.dateSec * 1000L)));
+            if (d.editDateSec > 0) summary.append('\n').append(Translator.get(Keys.MsgMenuInspectorEdited)).append(": ").append(sdf.format(new Date(d.editDateSec * 1000L)));
+            if (d.dcId > 0) summary.append('\n').append(Translator.get(Keys.MsgMenuInspectorDc)).append(": ").append(d.dcId);
+            if (!d.fileName.isEmpty()) summary.append('\n').append(Translator.get(Keys.MsgMenuInspectorFile)).append(": ").append(d.fileName);
+            if (!d.mimeType.isEmpty()) summary.append('\n').append(Translator.get(Keys.MsgMenuInspectorMime)).append(": ").append(d.mimeType);
+            if (d.width > 0 && d.height > 0) summary.append('\n').append(Translator.get(Keys.MsgMenuInspectorResolution)).append(": ").append(d.width).append('×').append(d.height);
+            if (d.durationSec > 0d) summary.append('\n').append(Translator.get(Keys.MsgMenuInspectorDuration)).append(": ").append(String.format(Locale.US, "%.1fs", d.durationSec));
+            if (d.fileSizeBytes > 0L) summary.append('\n').append(Translator.get(Keys.MsgMenuInspectorSize)).append(": ").append(formatBytes(d.fileSizeBytes));
             long kbps = d.computeAverageBitrateKbps();
-            if (kbps > 0L) summary.append("\nAvg Bitrate: ~").append(kbps).append(" kbps");
+            if (kbps > 0L) summary.append('\n').append(Translator.get(Keys.MsgMenuInspectorAvgBitrate)).append(": ~").append(kbps).append(" kbps");
 
             final String summaryText = summary.toString();
             TextView detailsTv = new TextView(activity);

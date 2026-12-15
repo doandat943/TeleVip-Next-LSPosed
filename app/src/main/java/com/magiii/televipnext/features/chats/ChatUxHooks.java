@@ -588,7 +588,7 @@ public final class ChatUxHooks {
                                     Context ctx = Utils.getCurrentActivity();
                                     if (ctx != null) {
                                         Toast.makeText(ctx,
-                                                Translator.get(Keys.ChatUxCropCaptionGuard),
+                                                Translator.get(Keys.ChatUxCropFailedToast),
                                                 Toast.LENGTH_SHORT).show();
                                     }
                                 });

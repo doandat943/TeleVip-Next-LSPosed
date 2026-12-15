@@ -181,8 +181,8 @@ public final class MessageMenuSheet {
                             String.valueOf(hiddenCount),
                             () -> new UiDialog.Builder(activity)
                                     .setTitle(restoreTitle)
-                                    .setMessage(Translator.get(Keys.MsgMenuHideForMeDesc))
-                                    .setPositiveButton(Translator.get(Keys.Done), () -> {
+                                    .setMessage(Translator.get(Keys.MsgMenuRestoreHiddenConfirm))
+                                    .setPositiveButton(Translator.get(Keys.CommonConfirm), () -> {
                                         LocalHiddenMessagesStore.clearAll();
                                         MessageFilterHooks.refreshVisibleViews();
                                         renderSaved[0].run();

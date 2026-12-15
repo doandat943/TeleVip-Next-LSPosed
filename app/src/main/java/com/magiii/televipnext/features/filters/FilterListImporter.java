@@ -24,6 +24,8 @@ import okhttp3.Request;
 import okhttp3.Response;
 import okhttp3.ResponseBody;
 
+import com.magiii.televipnext.core.i18n.Keys;
+import com.magiii.televipnext.core.i18n.Translator;
 import com.magiii.televipnext.core.utils.MainThread;
 /**
  * Local file (.txt / .json) and remote URL Anti-AD wordlist importer for Message Filters (FR-063).
@@ -110,7 +112,7 @@ public final class FilterListImporter {
     /** Downloads a remote filter list URL (.txt or .json) on a background thread and merges it cleanly. */
     public static void fetchAndImportUrl(String rawUrl, Consumer<ImportResult> onComplete, Consumer<String> onError) {
         if (rawUrl == null || (!rawUrl.startsWith("https://") && !rawUrl.startsWith("http://"))) {
-            if (onError != null) MainThread.post(() -> onError.accept("Invalid HTTP/HTTPS URL"));
+            if (onError != null) MainThread.post(() -> onError.accept(Translator.get(Keys.FilterImportInvalidUrl)));
             return;
         }
         IO_EXEC.execute(() -> {
@@ -124,7 +126,7 @@ public final class FilterListImporter {
                         throw new IOException("HTTP " + resp.code());
                     }
                     ResponseBody body = resp.body();
-                    if (body == null) throw new IOException("Empty response");
+                    if (body == null) throw new IOException(Translator.get(Keys.FilterImportEmptyResponse));
                     byte[] bytes;
                     try (InputStream in = body.byteStream();
                          ByteArrayOutputStream bos = new ByteArrayOutputStream()) {

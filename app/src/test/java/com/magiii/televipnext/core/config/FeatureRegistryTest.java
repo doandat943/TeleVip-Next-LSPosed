@@ -55,7 +55,7 @@ public class FeatureRegistryTest {
         assertEquals(0, registry.size());
 
         assertEquals(FeatureSpec.Tab.PRIVACY.index, CoreFeatureCatalog.resolveTabIndexForSection(Keys.GhostModeSettings));
-        assertEquals(FeatureSpec.Tab.PRIVACY.index, CoreFeatureCatalog.resolveTabIndexForSection(Keys.AdsRestrictionsSettings));
+        assertEquals(FeatureSpec.Tab.PRIVACY.index, CoreFeatureCatalog.resolveTabIndexForSection(Keys.AdsClutterSettings));
         assertEquals(FeatureSpec.Tab.PRIVACY.index, CoreFeatureCatalog.resolveTabIndexForSection(Keys.NotificationsMuteSettings));
         assertEquals(FeatureSpec.Tab.CHATS.index, CoreFeatureCatalog.resolveTabIndexForSection(Keys.MessagesSettings));
         assertEquals(FeatureSpec.Tab.CHATS.index, CoreFeatureCatalog.resolveTabIndexForSection(Keys.FiltersAutomationSettings));

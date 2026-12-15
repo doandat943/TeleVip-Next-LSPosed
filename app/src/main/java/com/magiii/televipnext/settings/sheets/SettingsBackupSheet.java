@@ -751,12 +751,10 @@ public final class SettingsBackupSheet {
         List<String> parts = new ArrayList<>();
         Map<String, Integer> cats = parsed.categoryCounts;
         appendCat(parts, cats, SettingsBackupCodec.CAT_PRIVACY, Translator.get(Keys.TabPrivacy));
-        appendCat(parts, cats, SettingsBackupCodec.CAT_STORIES, Translator.get(Keys.StoriesSettings));
-        appendCat(parts, cats, SettingsBackupCodec.CAT_MESSAGES, Translator.get(Keys.MessagesSettings));
-        appendCat(parts, cats, SettingsBackupCodec.CAT_MEDIA, Translator.get(Keys.MediaSettings));
-        appendCat(parts, cats, SettingsBackupCodec.CAT_CONNECTIONS, Translator.get(Keys.ConnectionsSettings));
+        appendCat(parts, cats, SettingsBackupCodec.CAT_CHATS, Translator.get(Keys.TabChats));
         appendCat(parts, cats, SettingsBackupCodec.CAT_APPEARANCE, Translator.get(Keys.TabAppearance));
-        appendCat(parts, cats, SettingsBackupCodec.CAT_OTHER, Translator.get(Keys.OtherFeaturesSettings));
+        appendCat(parts, cats, SettingsBackupCodec.CAT_TOOLS, Translator.get(Keys.TabTools));
+        appendCat(parts, cats, SettingsBackupCodec.CAT_CREDITS, Translator.get(Keys.CreditsTitle));
         if (parsed.messageFilters != null) {
             parts.add(Translator.get(Keys.CommonCountBadge,
                     Translator.get(Keys.MessageFilters), parsed.filterRuleCount()));
@@ -771,6 +769,8 @@ public final class SettingsBackupSheet {
             parts.add(providerCount > 0
                     ? Translator.get(Keys.CommonCountBadge, aiLabel, providerCount)
                     : aiLabel);
+        } else {
+            appendCat(parts, cats, SettingsBackupCodec.CAT_AI, Translator.get(Keys.AiPlatform));
         }
         return TextUtils.join(" \u00B7 ", parts);
     }

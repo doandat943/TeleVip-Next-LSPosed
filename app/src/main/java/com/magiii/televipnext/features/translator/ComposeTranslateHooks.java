@@ -446,7 +446,7 @@ public final class ComposeTranslateHooks {
                         TranslationResponse res = TranslatorEngine.translateSingle(effectiveState, inputForTranslator, targetLang);
                         String rawTranslated = res.texts != null && !res.texts.isEmpty() ? res.texts.get(0) : "";
                         if (rawTranslated == null || rawTranslated.trim().isEmpty()) {
-                            showShortToast("Translation returned empty text; message not sent");
+                            showShortToast(Translator.get(Keys.ComposeTranslateEmptyToast));
                             return;
                         }
                         final String translated;
@@ -455,7 +455,7 @@ public final class ComposeTranslateHooks {
                             DecodedText decoded = TranslationEntityCodec.decode(rawTranslated, encoded.indexedSpans, text);
                             translated = decoded.plainText;
                             if (translated == null || translated.trim().isEmpty()) {
-                                showShortToast("Translation returned empty text; message not sent");
+                                showShortToast(Translator.get(Keys.ComposeTranslateEmptyToast));
                                 return;
                             }
                             ArrayList<Object> entCopies = new ArrayList<>(decoded.spans.size());
@@ -502,7 +502,7 @@ public final class ComposeTranslateHooks {
                         }
                     } catch (Throwable err) {
                         Logger.e(err);
-                        showShortToast(err.getMessage() != null ? err.getMessage() : "Translate failed; message not sent");
+                        showShortToast(err.getMessage() != null ? err.getMessage() : Translator.get(Keys.ComposeTranslateFailedNotSentToast));
                     }
                 });
             } catch (Throwable t) {
@@ -1154,7 +1154,7 @@ public final class ComposeTranslateHooks {
                 }
             } catch (Throwable err) {
                 Logger.e(err);
-                showShortToast(err.getMessage() != null ? err.getMessage() : "Translate failed");
+                showShortToast(err.getMessage() != null ? err.getMessage() : Translator.get(Keys.ComposeTranslateFailedToast));
             } finally {
                 if (onFinishUi != null) {
                     postMain(onFinishUi);

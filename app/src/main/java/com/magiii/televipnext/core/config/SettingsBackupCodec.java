@@ -53,14 +53,13 @@ public final class SettingsBackupCodec {
     public static final int MAX_JSON_BYTES = 2 * 1024 * 1024;
 
     public static final String CAT_PRIVACY = "privacy";
-    public static final String CAT_STORIES = "stories";
-    public static final String CAT_MESSAGES = "messages";
-    public static final String CAT_MEDIA = "media";
-    public static final String CAT_CONNECTIONS = "connections";
+    public static final String CAT_CHATS = "chats";
     public static final String CAT_APPEARANCE = "appearance";
-    public static final String CAT_OTHER = "other";
+    public static final String CAT_TOOLS = "tools";
+    public static final String CAT_CREDITS = "credits";
     public static final String CAT_FILTERS = "filters";
     public static final String CAT_TRANSLATOR = "translator";
+    public static final String CAT_AI = "ai";
 
     private enum ValueType {
         BOOLEAN, INT, STRING
@@ -84,8 +83,8 @@ public final class SettingsBackupCodec {
     private static final Gson PRETTY_GSON = new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create();
 
     static {
-        // Privacy / Ghost Mode (ghostPerChatOverrides, ghostMasterPauseUntilMs, and ghost_outbox_read_v1_*
-        // are strictly excluded as personal/runtime state)
+        // Tab 0 — Privacy (Ghost Mode, Privacy & Protection, Ads & Clutter, Notifications & Mute)
+        // (ghostPerChatOverrides, ghostMasterPauseUntilMs, and ghost_outbox_read_v1_* are strictly excluded)
         allow(Keys.HideSeenPrivateChat, ValueType.BOOLEAN, CAT_PRIVACY);
         allow(Keys.HideSeenGroups, ValueType.BOOLEAN, CAT_PRIVACY);
         allow(Keys.HideSeenChannel, ValueType.BOOLEAN, CAT_PRIVACY);
@@ -97,7 +96,7 @@ public final class SettingsBackupCodec {
         allow(Keys.HideStoryView, ValueType.BOOLEAN, CAT_PRIVACY);
         allow(Keys.GhostQuickToggle, ValueType.BOOLEAN, CAT_PRIVACY);
         allow(Keys.GhostChatIndicator, ValueType.BOOLEAN, CAT_PRIVACY);
-        allow(Keys.ShowOutgoingReadTime, ValueType.BOOLEAN, CAT_PRIVACY);
+        allow(Keys.HideOnline, ValueType.BOOLEAN, CAT_PRIVACY);
         allow(Keys.HidePhone + "Int", ValueType.INT, CAT_PRIVACY);
         allow(Keys.HidePhoneCustomNumber, ValueType.STRING, CAT_PRIVACY);
         allow(Keys.CleanTrackingLinks, ValueType.BOOLEAN, CAT_PRIVACY);
@@ -105,94 +104,98 @@ public final class SettingsBackupCodec {
         allow(Keys.ClearUrlsCustomRules, ValueType.STRING, CAT_PRIVACY);
         allow(Keys.PrivacyShield, ValueType.BOOLEAN, CAT_PRIVACY);
         allow(Keys.PrivacyShieldData, ValueType.STRING, CAT_PRIVACY);
-        allow(Keys.HideOnline, ValueType.BOOLEAN, CAT_PRIVACY);
+        allow(Keys.DisableAppLogging, ValueType.BOOLEAN, CAT_PRIVACY);
+        allow(Keys.HideProxySponsor, ValueType.BOOLEAN, CAT_PRIVACY);
+        allow(Keys.HideSponsoredAds, ValueType.BOOLEAN, CAT_PRIVACY);
+        allow(Keys.HidePromoBanners, ValueType.BOOLEAN, CAT_PRIVACY);
+        allow(Keys.HideRecommendations, ValueType.BOOLEAN, CAT_PRIVACY);
+        allow(Keys.HidePremiumClutter, ValueType.BOOLEAN, CAT_PRIVACY);
         allow(Keys.NotificationGuard, ValueType.BOOLEAN, CAT_PRIVACY);
         allow(Keys.NotificationGuardData, ValueType.STRING, CAT_PRIVACY);
         allow(Keys.LockMuteToggle, ValueType.BOOLEAN, CAT_PRIVACY);
 
-        // Stories
-        allow(Keys.HideStoriesChatList, ValueType.BOOLEAN, CAT_STORIES);
-        allow(Keys.HideStoriesRings, ValueType.BOOLEAN, CAT_STORIES);
-        allow(Keys.HideStoriesProfile, ValueType.BOOLEAN, CAT_STORIES);
-        allow(Keys.DisableStoriesPosting, ValueType.BOOLEAN, CAT_STORIES);
+        // Tab 1 — Chats (Messages & History, Media & Saving, Chat & Sending, Filters & Automation)
+        // (showDeletedExcludedChats is strictly excluded -> Vault)
+        allow(Keys.ShowDeletedPrivate, ValueType.BOOLEAN, CAT_CHATS);
+        allow(Keys.ShowDeletedGroups, ValueType.BOOLEAN, CAT_CHATS);
+        allow(Keys.ShowDeletedChannels, ValueType.BOOLEAN, CAT_CHATS);
+        allow(Keys.ShowMessageID, ValueType.BOOLEAN, CAT_CHATS);
+        allow(Keys.ShowTimeSeconds, ValueType.BOOLEAN, CAT_CHATS);
+        allow(Keys.ShowForwardedDate, ValueType.BOOLEAN, CAT_CHATS);
+        allow(Keys.ShowOutgoingReadTime, ValueType.BOOLEAN, CAT_CHATS);
+        allow(Keys.SaveEditsHistory, ValueType.BOOLEAN, CAT_CHATS);
+        allow(Keys.FilterZalgoText, ValueType.BOOLEAN, CAT_CHATS);
+        allow(Keys.RevealSpoilers, ValueType.BOOLEAN, CAT_CHATS);
+        allow("showDeletedIgnoreBots", ValueType.BOOLEAN, CAT_CHATS);
+        allow("showDeletedIgnoreOwn", ValueType.BOOLEAN, CAT_CHATS);
+        allow("showDeletedHighlightBubble", ValueType.BOOLEAN, CAT_CHATS);
+        allow("showDeletedBadgePartsMask", ValueType.INT, CAT_CHATS);
+        allow("showDeletedColorPresetInt", ValueType.INT, CAT_CHATS);
+        allow("showDeletedTtlDaysInt", ValueType.INT, CAT_CHATS);
+        allow(Keys.RemovesContentSaving, ValueType.BOOLEAN, CAT_CHATS);
+        allow(Keys.SecretMediaSave, ValueType.BOOLEAN, CAT_CHATS);
+        allow(Keys.PreventMedia, ValueType.BOOLEAN, CAT_CHATS);
+        allow(Keys.SecretMediaReportViewedKeepLocal, ValueType.BOOLEAN, CAT_CHATS);
+        allow(Keys.EnableSavingStories, ValueType.BOOLEAN, CAT_CHATS);
+        allow(Keys.EnableVoiceMessageSaving, ValueType.BOOLEAN, CAT_CHATS);
+        allow(Keys.ShowMediaFileSize, ValueType.BOOLEAN, CAT_CHATS);
+        allow(Keys.MediaFileSizePhoto, ValueType.BOOLEAN, CAT_CHATS);
+        allow(Keys.MediaFileSizeVideo, ValueType.BOOLEAN, CAT_CHATS);
+        allow(Keys.MediaFileSizeRoundVideo, ValueType.BOOLEAN, CAT_CHATS);
+        allow(Keys.MediaFileSizeGif, ValueType.BOOLEAN, CAT_CHATS);
+        allow(Keys.MediaFileSizeDocument, ValueType.BOOLEAN, CAT_CHATS);
+        allow(Keys.MediaFileSizeMusic, ValueType.BOOLEAN, CAT_CHATS);
+        allow(Keys.MediaFileSizeVoice, ValueType.BOOLEAN, CAT_CHATS);
+        allow(Keys.MediaFileSizeSticker, ValueType.BOOLEAN, CAT_CHATS);
+        allow(Keys.CustomStoragePath, ValueType.BOOLEAN, CAT_CHATS);
+        allow(Keys.CustomStoragePathData, ValueType.STRING, CAT_CHATS);
+        allow(Keys.PlaybackPack, ValueType.BOOLEAN, CAT_CHATS);
+        allow(Keys.PlaybackPackData, ValueType.STRING, CAT_CHATS);
+        allow(Keys.SayWhereCopyCameFrom, ValueType.BOOLEAN, CAT_CHATS);
+        allow(Keys.CopyAttrSender, ValueType.BOOLEAN, CAT_CHATS);
+        allow(Keys.CopyAttrChat, ValueType.BOOLEAN, CAT_CHATS);
+        allow(Keys.CopyAttrMessageId, ValueType.BOOLEAN, CAT_CHATS);
+        allow(Keys.CopyAttrDate, ValueType.BOOLEAN, CAT_CHATS);
+        allow(Keys.CopyAttrTime, ValueType.BOOLEAN, CAT_CHATS);
+        allow(Keys.CopyAttrLinks, ValueType.BOOLEAN, CAT_CHATS);
+        allow(Keys.CopyAttrPrefix, ValueType.INT, CAT_CHATS);
+        allow(Keys.CopyAttrStyle, ValueType.INT, CAT_CHATS);
+        allow(Keys.CopyAttrPosition, ValueType.INT, CAT_CHATS);
+        allow(Keys.CopyAttrSpacing, ValueType.INT, CAT_CHATS);
+        allow(Keys.CopyAttrDefaultMode, ValueType.INT, CAT_CHATS);
+        allow(Keys.ConfirmBeforeSending, ValueType.BOOLEAN, CAT_CHATS);
+        allow(Keys.ConfirmSendSticker, ValueType.BOOLEAN, CAT_CHATS);
+        allow(Keys.ConfirmSendGif, ValueType.BOOLEAN, CAT_CHATS);
+        allow(Keys.ConfirmSendVoice, ValueType.BOOLEAN, CAT_CHATS);
+        allow(Keys.ConfirmSendRoundVideo, ValueType.BOOLEAN, CAT_CHATS);
+        allow(Keys.ConfirmSendCall, ValueType.BOOLEAN, CAT_CHATS);
+        allow(Keys.ConfirmSendPaidReaction, ValueType.BOOLEAN, CAT_CHATS);
+        allow(Keys.AutoSplitLongMessages, ValueType.BOOLEAN, CAT_CHATS);
+        allow(Keys.AutoSplitLongMessagesData, ValueType.STRING, CAT_CHATS);
+        allow(Keys.AutoReply, ValueType.BOOLEAN, CAT_CHATS);
+        allow(Keys.AutoReplyData, ValueType.STRING, CAT_CHATS);
+        allow(Keys.AutoForward, ValueType.BOOLEAN, CAT_CHATS);
+        allow(Keys.AutoForwardData, ValueType.STRING, CAT_CHATS);
+        allow(Keys.ChatUxPack, ValueType.BOOLEAN, CAT_CHATS);
+        allow(Keys.ChatUxPackData, ValueType.STRING, CAT_CHATS);
+        allow(Keys.CustomMessageTimeFormat, ValueType.BOOLEAN, CAT_CHATS);
+        allow(Keys.MessageTimeFormatData, ValueType.STRING, CAT_CHATS);
 
-        // Messages & Anti-Delete behavior/style (showDeletedExcludedChats is strictly excluded -> Vault)
-        allow(Keys.ShowDeletedPrivate, ValueType.BOOLEAN, CAT_MESSAGES);
-        allow(Keys.ShowDeletedGroups, ValueType.BOOLEAN, CAT_MESSAGES);
-        allow(Keys.ShowDeletedChannels, ValueType.BOOLEAN, CAT_MESSAGES);
-        allow(Keys.ShowMessageID, ValueType.BOOLEAN, CAT_MESSAGES);
-        allow(Keys.ShowForwardedDate, ValueType.BOOLEAN, CAT_MESSAGES);
-        allow(Keys.SaveEditsHistory, ValueType.BOOLEAN, CAT_MESSAGES);
-        allow(Keys.FilterZalgoText, ValueType.BOOLEAN, CAT_MESSAGES);
-        allow(Keys.RevealSpoilers, ValueType.BOOLEAN, CAT_MESSAGES);
-        allow("showDeletedIgnoreBots", ValueType.BOOLEAN, CAT_MESSAGES);
-        allow("showDeletedIgnoreOwn", ValueType.BOOLEAN, CAT_MESSAGES);
-        allow("showDeletedHighlightBubble", ValueType.BOOLEAN, CAT_MESSAGES);
-        allow("showDeletedBadgePartsMask", ValueType.INT, CAT_MESSAGES);
-        allow("showDeletedColorPresetInt", ValueType.INT, CAT_MESSAGES);
-        allow("showDeletedTtlDaysInt", ValueType.INT, CAT_MESSAGES);
-        allow(Keys.ConfirmBeforeSending, ValueType.BOOLEAN, CAT_MESSAGES);
-        allow(Keys.ConfirmSendSticker, ValueType.BOOLEAN, CAT_MESSAGES);
-        allow(Keys.ConfirmSendGif, ValueType.BOOLEAN, CAT_MESSAGES);
-        allow(Keys.ConfirmSendVoice, ValueType.BOOLEAN, CAT_MESSAGES);
-        allow(Keys.ConfirmSendRoundVideo, ValueType.BOOLEAN, CAT_MESSAGES);
-        allow(Keys.ConfirmSendCall, ValueType.BOOLEAN, CAT_MESSAGES);
-        allow(Keys.ConfirmSendPaidReaction, ValueType.BOOLEAN, CAT_MESSAGES);
-        allow(Keys.AutoSplitLongMessages, ValueType.BOOLEAN, CAT_MESSAGES);
-        allow(Keys.AutoSplitLongMessagesData, ValueType.STRING, CAT_MESSAGES);
-        allow(Keys.AutoReply, ValueType.BOOLEAN, CAT_MESSAGES);
-        allow(Keys.AutoReplyData, ValueType.STRING, CAT_MESSAGES);
-        allow(Keys.AutoForward, ValueType.BOOLEAN, CAT_MESSAGES);
-        allow(Keys.AutoForwardData, ValueType.STRING, CAT_MESSAGES);
-        allow(Keys.ChatUxPack, ValueType.BOOLEAN, CAT_MESSAGES);
-        allow(Keys.ChatUxPackData, ValueType.STRING, CAT_MESSAGES);
-        allow(Keys.CustomMessageTimeFormat, ValueType.BOOLEAN, CAT_MESSAGES);
-        allow(Keys.MessageTimeFormatData, ValueType.STRING, CAT_MESSAGES);
-
-        // Media & File Size
-        allow(Keys.SecretMediaSave, ValueType.BOOLEAN, CAT_MEDIA);
-        allow(Keys.PreventMedia, ValueType.BOOLEAN, CAT_MEDIA);
-        allow(Keys.SecretMediaReportViewedKeepLocal, ValueType.BOOLEAN, CAT_MEDIA);
-        allow(Keys.EnableSavingStories, ValueType.BOOLEAN, CAT_MEDIA);
-        allow(Keys.EnableVoiceMessageSaving, ValueType.BOOLEAN, CAT_MEDIA);
-        allow(Keys.ShowMediaFileSize, ValueType.BOOLEAN, CAT_MEDIA);
-        allow(Keys.MediaFileSizePhoto, ValueType.BOOLEAN, CAT_MEDIA);
-        allow(Keys.MediaFileSizeVideo, ValueType.BOOLEAN, CAT_MEDIA);
-        allow(Keys.MediaFileSizeRoundVideo, ValueType.BOOLEAN, CAT_MEDIA);
-        allow(Keys.MediaFileSizeGif, ValueType.BOOLEAN, CAT_MEDIA);
-        allow(Keys.MediaFileSizeDocument, ValueType.BOOLEAN, CAT_MEDIA);
-        allow(Keys.MediaFileSizeMusic, ValueType.BOOLEAN, CAT_MEDIA);
-        allow(Keys.MediaFileSizeVoice, ValueType.BOOLEAN, CAT_MEDIA);
-        allow(Keys.MediaFileSizeSticker, ValueType.BOOLEAN, CAT_MEDIA);
-        allow(Keys.CustomStoragePath, ValueType.BOOLEAN, CAT_MEDIA);
-        allow(Keys.CustomStoragePathData, ValueType.STRING, CAT_MEDIA);
-        allow(Keys.PlaybackPack, ValueType.BOOLEAN, CAT_MEDIA);
-        allow(Keys.PlaybackPackData, ValueType.STRING, CAT_MEDIA);
-
-        // Connections & Proxy Scraper (ProxyScraperPeerCache is strictly excluded)
-        allow(Keys.DownloadSpeed + "Int", ValueType.INT, CAT_CONNECTIONS);
-        allow(Keys.UploadSpeed, ValueType.BOOLEAN, CAT_CONNECTIONS);
-        allow(Keys.ProxyScraper, ValueType.BOOLEAN, CAT_CONNECTIONS);
-        allow(Keys.ProxyScraperMaxCount, ValueType.INT, CAT_CONNECTIONS);
-        allow(Keys.ProxyScraperFetchMode, ValueType.INT, CAT_CONNECTIONS);
-        allow(Keys.ProxyScraperChannels, ValueType.STRING, CAT_CONNECTIONS);
-        allow(Keys.ProxyPauseOnVpn, ValueType.BOOLEAN, CAT_CONNECTIONS);
-        allow(Keys.ShowCallPeerInfo, ValueType.BOOLEAN, CAT_CONNECTIONS);
-        allow(Keys.CallRecording, ValueType.BOOLEAN, CAT_CONNECTIONS);
-        allow(Keys.CallRecordingData, ValueType.STRING, CAT_CONNECTIONS);
-
-        // UI & Appearance
+        // Tab 2 — Appearance (Design, Liquid Glass, Chat List & Layout, Display & Profiles, Navigation & Shortcuts)
         allow(Keys.DesignEngineData, ValueType.STRING, CAT_APPEARANCE);
         allow(Keys.ChatListUx, ValueType.BOOLEAN, CAT_APPEARANCE);
         allow(Keys.ChatListUxData, ValueType.STRING, CAT_APPEARANCE);
         allow(Keys.CustomAppFont, ValueType.BOOLEAN, CAT_APPEARANCE);
-        allow(Keys.Language, ValueType.STRING, CAT_APPEARANCE);
         allow(Keys.BottomTabSlot2Mode, ValueType.INT, CAT_APPEARANCE);
         allow(Keys.BottomTabSlot3Mode, ValueType.INT, CAT_APPEARANCE);
         allow(Keys.HideBottomTabProfile, ValueType.BOOLEAN, CAT_APPEARANCE);
         allow(Keys.BottomTabsChatsFirst, ValueType.BOOLEAN, CAT_APPEARANCE);
         allow(Keys.BottomTabsCompact, ValueType.BOOLEAN, CAT_APPEARANCE);
         allow(Keys.BottomTabsSideMenu, ValueType.BOOLEAN, CAT_APPEARANCE);
+        allow(Keys.HideStoriesChatList, ValueType.BOOLEAN, CAT_APPEARANCE);
+        allow(Keys.HideStoriesRings, ValueType.BOOLEAN, CAT_APPEARANCE);
+        allow(Keys.HideStoriesProfile, ValueType.BOOLEAN, CAT_APPEARANCE);
+        allow(Keys.DisableStoriesPosting, ValueType.BOOLEAN, CAT_APPEARANCE);
         allow(Keys.HideNewChatButton, ValueType.BOOLEAN, CAT_APPEARANCE);
         allow(Keys.HideStoryCameraFab, ValueType.BOOLEAN, CAT_APPEARANCE);
         allow(Keys.HidePinnedMessages, ValueType.BOOLEAN, CAT_APPEARANCE);
@@ -201,11 +204,6 @@ public final class SettingsBackupCodec {
         allow(Keys.DisableNextChannel, ValueType.BOOLEAN, CAT_APPEARANCE);
         allow(Keys.ChatUxDisableNextTopic, ValueType.BOOLEAN, CAT_APPEARANCE);
         allow(Keys.DisablePredictiveBack, ValueType.BOOLEAN, CAT_APPEARANCE);
-        allow(Keys.HideProxySponsor, ValueType.BOOLEAN, CAT_APPEARANCE);
-        allow(Keys.HideSponsoredAds, ValueType.BOOLEAN, CAT_APPEARANCE);
-        allow(Keys.HidePromoBanners, ValueType.BOOLEAN, CAT_APPEARANCE);
-        allow(Keys.HideRecommendations, ValueType.BOOLEAN, CAT_APPEARANCE);
-        allow(Keys.HidePremiumClutter, ValueType.BOOLEAN, CAT_APPEARANCE);
         allow(Keys.ShowUserID, ValueType.BOOLEAN, CAT_APPEARANCE);
         allow(Keys.ProfileIdAtTop, ValueType.BOOLEAN, CAT_APPEARANCE);
         allow(Keys.ShowProfilePeerInfo, ValueType.BOOLEAN, CAT_APPEARANCE);
@@ -213,7 +211,6 @@ public final class SettingsBackupCodec {
         allow(Keys.PeerBadgesMask, ValueType.INT, CAT_APPEARANCE);
         allow(Keys.PeerBadgesKnownMask, ValueType.INT, CAT_APPEARANCE);
         allow(Keys.PeerBadgesSurfaces, ValueType.INT, CAT_APPEARANCE);
-        allow(Keys.ShowTimeSeconds, ValueType.BOOLEAN, CAT_APPEARANCE);
         allow(Keys.DisableNumberRounding, ValueType.BOOLEAN, CAT_APPEARANCE);
         allow(Keys.AlwaysShowProxy, ValueType.BOOLEAN, CAT_APPEARANCE);
         allow(Keys.AlwaysShowDownloads, ValueType.BOOLEAN, CAT_APPEARANCE);
@@ -233,35 +230,34 @@ public final class SettingsBackupCodec {
         allow("LiquidGlassExpandAll", ValueType.BOOLEAN, CAT_APPEARANCE);
         allow("LiquidGlassHeader", ValueType.BOOLEAN, CAT_APPEARANCE);
 
-        // Premium toggles, Copy Attribution, Updates & Experimental
-        // (LocalPinnedDialogIds_* and LocalAllChatsIndex_* are strictly excluded -> Vault)
-        allow(Keys.LocalPremiumStatus, ValueType.BOOLEAN, CAT_OTHER);
-        allow(Keys.LocalPremiumServerGuard, ValueType.BOOLEAN, CAT_OTHER);
-        allow(Keys.CustomDefaultFolder, ValueType.BOOLEAN, CAT_OTHER);
-        allow(Keys.UnlimitedPinnedChats, ValueType.BOOLEAN, CAT_OTHER);
-        allow(Keys.UnlockAccountLimit, ValueType.BOOLEAN, CAT_OTHER);
-        allow(Keys.BypassPlayStoreRestrictions, ValueType.BOOLEAN, CAT_OTHER);
-        allow(Keys.RemovesContentSaving, ValueType.BOOLEAN, CAT_OTHER);
-        allow(Keys.SayWhereCopyCameFrom, ValueType.BOOLEAN, CAT_OTHER);
-        allow(Keys.CopyAttrSender, ValueType.BOOLEAN, CAT_OTHER);
-        allow(Keys.CopyAttrChat, ValueType.BOOLEAN, CAT_OTHER);
-        allow(Keys.CopyAttrMessageId, ValueType.BOOLEAN, CAT_OTHER);
-        allow(Keys.CopyAttrDate, ValueType.BOOLEAN, CAT_OTHER);
-        allow(Keys.CopyAttrTime, ValueType.BOOLEAN, CAT_OTHER);
-        allow(Keys.CopyAttrLinks, ValueType.BOOLEAN, CAT_OTHER);
-        allow(Keys.CopyAttrPrefix, ValueType.INT, CAT_OTHER);
-        allow(Keys.CopyAttrStyle, ValueType.INT, CAT_OTHER);
-        allow(Keys.CopyAttrPosition, ValueType.INT, CAT_OTHER);
-        allow(Keys.CopyAttrSpacing, ValueType.INT, CAT_OTHER);
-        allow(Keys.CopyAttrDefaultMode, ValueType.INT, CAT_OTHER);
-        allow(Keys.HideUpdateApp, ValueType.BOOLEAN, CAT_OTHER);
-        allow(Keys.SuppressLanguagePopup, ValueType.BOOLEAN, CAT_OTHER);
-        allow(Keys.FixStuckMentions, ValueType.BOOLEAN, CAT_OTHER);
-        allow(Keys.FixTLError, ValueType.BOOLEAN, CAT_OTHER);
-        allow(Keys.DisableAppLogging, ValueType.BOOLEAN, CAT_OTHER);
-        allow(Keys.AutoUpdateCheck, ValueType.BOOLEAN, CAT_OTHER);
-        allow(Keys.AllowNativeClientFeatures, ValueType.BOOLEAN, CAT_OTHER);
-        allow(Keys.AiActionsData, ValueType.STRING, CAT_TRANSLATOR);
+        // Tab 3 — Tools (Limits & Local Premium, Speed & Network, Calls, System & Fixes)
+        // (ProxyScraperPeerCache, LocalPinnedDialogIds_*, LocalAllChatsIndex_* are strictly excluded)
+        allow(Keys.LocalPremiumStatus, ValueType.BOOLEAN, CAT_TOOLS);
+        allow(Keys.LocalPremiumServerGuard, ValueType.BOOLEAN, CAT_TOOLS);
+        allow(Keys.CustomDefaultFolder, ValueType.BOOLEAN, CAT_TOOLS);
+        allow(Keys.UnlimitedPinnedChats, ValueType.BOOLEAN, CAT_TOOLS);
+        allow(Keys.UnlockAccountLimit, ValueType.BOOLEAN, CAT_TOOLS);
+        allow(Keys.BypassPlayStoreRestrictions, ValueType.BOOLEAN, CAT_TOOLS);
+        allow(Keys.DownloadSpeed + "Int", ValueType.INT, CAT_TOOLS);
+        allow(Keys.UploadSpeed, ValueType.BOOLEAN, CAT_TOOLS);
+        allow(Keys.ProxyScraper, ValueType.BOOLEAN, CAT_TOOLS);
+        allow(Keys.ProxyScraperMaxCount, ValueType.INT, CAT_TOOLS);
+        allow(Keys.ProxyScraperFetchMode, ValueType.INT, CAT_TOOLS);
+        allow(Keys.ProxyScraperChannels, ValueType.STRING, CAT_TOOLS);
+        allow(Keys.ProxyPauseOnVpn, ValueType.BOOLEAN, CAT_TOOLS);
+        allow(Keys.ShowCallPeerInfo, ValueType.BOOLEAN, CAT_TOOLS);
+        allow(Keys.CallRecording, ValueType.BOOLEAN, CAT_TOOLS);
+        allow(Keys.CallRecordingData, ValueType.STRING, CAT_TOOLS);
+        allow(Keys.HideUpdateApp, ValueType.BOOLEAN, CAT_TOOLS);
+        allow(Keys.SuppressLanguagePopup, ValueType.BOOLEAN, CAT_TOOLS);
+        allow(Keys.FixStuckMentions, ValueType.BOOLEAN, CAT_TOOLS);
+        allow(Keys.FixTLError, ValueType.BOOLEAN, CAT_TOOLS);
+
+        // About & Credits (Language, Updates, Native Coexistence) + AI Custom Actions
+        allow(Keys.Language, ValueType.STRING, CAT_CREDITS);
+        allow(Keys.AutoUpdateCheck, ValueType.BOOLEAN, CAT_CREDITS);
+        allow(Keys.AllowNativeClientFeatures, ValueType.BOOLEAN, CAT_CREDITS);
+        allow(Keys.AiActionsData, ValueType.STRING, CAT_AI);
     }
 
     private static void allow(String key, ValueType type, String category) {
@@ -625,7 +621,7 @@ public final class SettingsBackupCodec {
             aiState = parsePortableAiPlatform(aiEl.getAsJsonObject());
             if (aiState != null) {
                 if (hasAnyAiSecrets(aiState)) hasApiKeys = true;
-                incrementCount(catCounts, CAT_TRANSLATOR);
+                incrementCount(catCounts, CAT_AI);
             }
         }
 

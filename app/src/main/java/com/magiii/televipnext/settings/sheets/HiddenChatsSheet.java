@@ -290,7 +290,7 @@ public final class HiddenChatsSheet {
                         if (latest.hasDecoyConfigured()) {
                             new UiDialog.Builder(activity)
                                     .setTitle(Translator.get(Keys.HiddenChatsRemoveDecoyPin))
-                                    .setMessage(Translator.get(Keys.HiddenChatsRemoveDecoyPin) + "?")
+                                    .setMessage(Translator.get(Keys.HiddenChatsRemoveDecoyPinConfirm))
                                     .setPositiveButton(Translator.get(Keys.HiddenChatsRemoveDecoyPin), () -> {
                                         HiddenChatsConfig.State cur = HiddenChatsConfig.load(activity).copy();
                                         cur.decoyPinHash = "";
@@ -342,7 +342,7 @@ public final class HiddenChatsSheet {
                     Translator.get(Keys.HiddenChatsDisableVault), p.tokens.dangerRed, () ->
                             new UiDialog.Builder(activity)
                                     .setTitle(Translator.get(Keys.HiddenChatsDisableVault))
-                                    .setMessage(Translator.get(Keys.HiddenChatsVaultDesc))
+                                    .setMessage(Translator.get(Keys.HiddenChatsDisableConfirm))
                                     .setPositiveButton(Translator.get(Keys.HiddenChatsDisableVault), () -> {
                                         HiddenChatsConfig.State fresh = new HiddenChatsConfig.State();
                                         HiddenChatsConfig.save(activity, fresh);
@@ -443,7 +443,7 @@ public final class HiddenChatsSheet {
                 Translator.get(Keys.HiddenChatsDisableVault), p.tokens.dangerRed, () ->
                         new UiDialog.Builder(activity)
                                 .setTitle(Translator.get(Keys.HiddenChatsDisableVault))
-                                .setMessage(Translator.get(Keys.HiddenChatsVaultDesc))
+                                .setMessage(Translator.get(Keys.HiddenChatsDisableConfirm))
                                 .setPositiveButton(Translator.get(Keys.HiddenChatsDisableVault), () -> {
                                     HiddenChatsSession.lockNow();
                                     sheet.dismiss();

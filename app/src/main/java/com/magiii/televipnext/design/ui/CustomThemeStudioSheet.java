@@ -473,7 +473,7 @@ public final class CustomThemeStudioSheet {
         newBtn.setOnClickListener(v -> {
             CustomThemeSpec fresh = CustomThemeSpec.createVietnamNonLaStarter();
             fresh.id = "";
-            fresh.name = "Custom Theme " + (st.customThemes.size() + 1);
+            fresh.name = Translator.get(Keys.DesignCustomThemeDefaultName, st.customThemes.size() + 1);
             fresh.normalize();
             draftHolder[0] = fresh;
             rebuildAll.run();

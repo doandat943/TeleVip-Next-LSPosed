@@ -543,7 +543,7 @@ final class SettingsSheetRouter {
         } else if (Keys.PrivacyProtectionSettings.equals(headerKey)) {
             bgColor = Color.rgb(88, 86, 214);
             iconType = UiVectorIcons.ICON_VAULT;
-        } else if (Keys.AdsRestrictionsSettings.equals(headerKey)) {
+        } else if (Keys.AdsClutterSettings.equals(headerKey)) {
             bgColor = Color.rgb(244, 63, 94);
             iconType = UiVectorIcons.ICON_SPARKLES;
         } else if (Keys.MessagesSettings.equals(headerKey)) {
@@ -595,8 +595,9 @@ final class SettingsSheetRouter {
                     + Translator.get(Keys.CopyAttrDate) + " "
                     + Translator.get(Keys.CopyAttrTime) + " "
                     + Translator.get(Keys.CopyAttrLinks) + " "
-                    + Translator.get(Keys.CopyAttrStyleLayout)
-                    + " copy attribution forward source sender header footer quote italic bold";
+                    + Translator.get(Keys.CopyAttrStyleLayout) + " "
+                    + Translator.get(Keys.CopyAttrDefaultMode)
+                    + " attribution forward source sender header footer quote italic bold";
         }
         if (Keys.ShowMediaFileSize.equals(key)) {
             return Translator.get(Keys.MediaFileSizeTypes) + " "
@@ -616,8 +617,13 @@ final class SettingsSheetRouter {
                     + Translator.get(Keys.BottomTabsCalls) + " "
                     + Translator.get(Keys.BottomTabsNews) + " "
                     + Translator.get(Keys.BottomTabsSettings) + " "
-                    + Translator.get(Keys.BottomTabsHide)
-                    + " bottom navigation bar tabs hide customize contacts calls settings";
+                    + Translator.get(Keys.BottomTabsHide) + " "
+                    + Translator.get(Keys.HideBottomTabContacts) + " "
+                    + Translator.get(Keys.HideBottomTabProfile) + " "
+                    + Translator.get(Keys.BottomTabsChatsFirst) + " "
+                    + Translator.get(Keys.BottomTabsCompact) + " "
+                    + Translator.get(Keys.BottomTabsSideMenu)
+                    + " bottom navigation bar tabs hide customize contacts calls settings profile compact swipe quick side menu";
         }
         if (Keys.AutoReply.equals(key)) {
             return Translator.get(Keys.AutoReplyPrivateOnly) + " "
@@ -639,12 +645,17 @@ final class SettingsSheetRouter {
                     + Translator.get(Keys.PeerBadgesSurfaceProfile) + " "
                     + Translator.get(Keys.PeerBadgesSectionRelationship) + " "
                     + Translator.get(Keys.PeerBadgesSectionIntrinsic)
-                    + " peer badges mutual contact admin bot scam fake verified premium dc avatar profile";
+                    + " account chat peer badges mutual contact admin owner bot forum channel avatar profile";
         }
         if (Keys.ProxyScraper.equals(key)) {
             return Translator.get(Keys.ProxyScraperRowTitle) + " "
                     + Translator.get(Keys.ProxyScraperRemoveDeadTitle) + " "
-                    + Translator.get(Keys.ProxyScraperSourcesTitle) + " mtproto channel";
+                    + Translator.get(Keys.ProxyScraperSourcesTitle) + " "
+                    + Translator.get(Keys.ProxyScraperOptionsTitle) + " "
+                    + Translator.get(Keys.ProxyScraperMaxCountTitle) + " "
+                    + Translator.get(Keys.ProxyScraperFetchModeTitle) + " "
+                    + Translator.get(Keys.ProxyScraperVerifyAll)
+                    + " mtproto channel proxy scraper kenh";
         }
         if (Keys.CallRecording.equals(key)) {
             return Translator.get(Keys.CallRecordAutoSection) + " "
@@ -667,32 +678,36 @@ final class SettingsSheetRouter {
             return Translator.get(Keys.FilterTabRules) + " "
                     + Translator.get(Keys.FilterTabShadowBan) + " "
                     + Translator.get(Keys.FilterPresetsTitle) + " "
-                    + Translator.get(Keys.FilterHideBlockedTitle)
-                    + " keyword filter anti-ad shadow ban block spam";
+                    + Translator.get(Keys.FilterHideBlockedTitle) + " "
+                    + Translator.get(Keys.FilterOptQuoteMask) + " "
+                    + Translator.get(Keys.FilterOptBlockReactions) + " "
+                    + Translator.get(Keys.FilterOptPublicSearch) + " "
+                    + Translator.get(Keys.FilterSyncUrl) + " "
+                    + Translator.get(Keys.FilterImportFile)
+                    + " keyword filter anti-ad shadow ban block spam quote mask reactions";
         }
         if (Keys.TranslatorProvider.equals(key)) {
             return Translator.get(Keys.TranslatorSectionProvider) + " "
                     + Translator.get(Keys.TranslatorUnlockChatTitle) + " "
                     + Translator.get(Keys.TranslatorTargetLangTitle) + " "
+                    + Translator.get(Keys.TranslatorBeforeSend) + " "
                     + Translator.get(Keys.ChatUxHideTranslateBar) + " "
                     + Translator.get(Keys.BubbleTranslateSectionTitle) + " "
                     + Translator.get(Keys.BubbleTranslateTitle) + " "
                     + Translator.get(Keys.BubbleTranslateSmartFilterTitle) + " "
                     + Translator.get(Keys.BubbleTranslateOutgoingTitle) + " "
                     + Translator.get(Keys.BubbleTranslateHoldMsTitle)
-                    + " google bing yandex deepl deeplx openai chatgpt gemini deepseek translate banner hide bar bubble quick inline deep";
+                    + " google bing yandex deepl deeplx openai chatgpt gemini deepseek translate compose outgoing banner hide bar bubble quick inline deep";
         }
         if (Keys.ShowDeletedMessages.equals(key)) {
             return Translator.get(Keys.ShowDeletedPrivate) + " "
                     + Translator.get(Keys.ShowDeletedGroups) + " "
                     + Translator.get(Keys.ShowDeletedChannels) + " "
-                    + Translator.get(Keys.DeletedTabArchive) + " "
-                    + Translator.get(Keys.ClearDeletedMessages) + " "
                     + Translator.get(Keys.DeletedExcludedChats) + " "
                     + Translator.get(Keys.DeletedIgnoreBots) + " "
                     + Translator.get(Keys.DeletedIgnoreOwn) + " "
                     + Translator.get(Keys.DeletedHighlightBubble)
-                    + " anti-delete deleted vault archive backup json restore media highlight bubble clear history";
+                    + " anti-delete deleted vault archive backup json restore media highlight bubble";
         }
         if (Keys.ConfirmBeforeSending.equals(key)) {
             return Translator.get(Keys.ConfirmSendSticker) + " "
@@ -719,7 +734,9 @@ final class SettingsSheetRouter {
                     + Translator.get(Keys.CleanLinksPaste) + " "
                     + Translator.get(Keys.CleanLinksOpenExternal) + " "
                     + Translator.get(Keys.CleanLinksNoAutoSignIn) + " "
-                    + Translator.get(Keys.CleanLinksFixPreviews)
+                    + Translator.get(Keys.CleanLinksFixPreviews) + " "
+                    + Translator.get(Keys.CleanLinksPreviewRulesBtn) + " "
+                    + Translator.get(Keys.CleanLinksClearUrlsSection)
                     + " clean url link tracker utm fbclid si shortener preview bit.ly redirect privacy clearurls browser login fixupx fxtwitter kkinstagram vxtiktok rxddit";
         }
         if (Keys.PrivacyShield.equals(key)) {
@@ -737,10 +754,11 @@ final class SettingsSheetRouter {
                     + Translator.get(Keys.PrivacyShieldHideCameraTile) + " "
                     + Translator.get(Keys.PrivacyShieldCameraRearLens) + " "
                     + Translator.get(Keys.PrivacyShieldDontShareNumber) + " "
+                    + Translator.get(Keys.PrivacyShieldDontNotifyContacts) + " "
                     + Translator.get(Keys.PrivacyShieldBypassEmulator) + " "
                     + Translator.get(Keys.PrivacyShieldPowerOffAccounts) + " "
                     + Translator.get(Keys.PrivacyShieldDuressPinBtn)
-                    + " privacy shield telemetry analytics log screenshot draft local search secret chat geolocation lock passcode receive only camera gallery rear lens emulator duress pin power off account";
+                    + " privacy shield analytics log screenshot draft local search secret chat location lock passcode receive only camera gallery rear lens contacts sync import emulator duress pin power off account";
         }
         if (Keys.NotificationGuard.equals(key)) {
             return Translator.get(Keys.NotificationGuardSilenceNonContacts) + " "
@@ -824,14 +842,14 @@ final class SettingsSheetRouter {
                     + Translator.get(Keys.ChatListUxStyledSearch) + " "
                     + Translator.get(Keys.ChatListUxPreviewButtons) + " "
                     + Translator.get(Keys.ChatListUxPinUnreadTop)
-                    + " chat list swipe haptic vibration folder tab counter unread pin title emoji pull archive styled unicode search preview buttons compact bottom bar side menu";
+                    + " chat list swipe haptic vibration folder tab counter unread pin title emoji pull archive styled unicode search preview buttons";
         }
         if (Keys.CustomAppFont.equals(key)) {
             return Translator.get(Keys.CustomFontSlotRegular) + " "
                     + Translator.get(Keys.CustomFontSlotBold) + " "
                     + Translator.get(Keys.CustomFontSlotItalic) + " "
                     + Translator.get(Keys.CustomFontSlotMono)
-                    + " font typeface ttf otf custom typography appearance style";
+                    + " font typeface ttf otf ttc custom typography appearance style";
         }
         if (Keys.CustomStoragePath.equals(key)) {
             return Translator.get(Keys.StorageModeASection) + " "
@@ -843,8 +861,13 @@ final class SettingsSheetRouter {
         if (Keys.HiddenChatsVault.equals(key)) {
             return Translator.get(Keys.HiddenChatsBiometric) + " "
                     + Translator.get(Keys.HiddenChatsNotifModeTitle) + " "
-                    + Translator.get(Keys.HiddenChatsStealthSettings)
-                    + " hidden chats vault lock pin fingerprint biometric decoy secret hide privacy";
+                    + Translator.get(Keys.HiddenChatsStealthSettings) + " "
+                    + Translator.get(Keys.HiddenChatsFlagSecure) + " "
+                    + Translator.get(Keys.HiddenChatsAutoLockTitle) + " "
+                    + Translator.get(Keys.HiddenChatsTriggerSearch) + " "
+                    + Translator.get(Keys.HiddenChatsTriggerTitle) + " "
+                    + Translator.get(Keys.HiddenChatsSetDecoyPin)
+                    + " hidden chats lock pin fingerprint biometric decoy secret hide privacy";
         }
         if (Keys.GhostOptionsAndExceptions.equals(key)) {
             return Translator.get(Keys.MarkReadAfterSend) + " "
@@ -855,7 +878,7 @@ final class SettingsSheetRouter {
                     + Translator.get(Keys.GhostAlwaysHide) + " "
                     + Translator.get(Keys.GhostAlwaysVisible) + " "
                     + Translator.get(Keys.GhostMarkAsRead)
-                    + " ghost exception override whitelist per chat mark read reaction quick toggle badge indicator";
+                    + " ghost exception override per chat mark read reaction quick toggle badge indicator";
         }
         return null;
     }

@@ -782,7 +782,7 @@ final class AiProvidersTabPage {
 
             if (totalMatched == 0) {
                 TextView empty = new TextView(activity);
-                empty.setText(Translator.get(Keys.SearchNoResults));
+                empty.setText(Translator.get(Keys.AiNoMatchingModels));
                 empty.setTextColor(p.textSecondary);
                 empty.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
                 empty.setGravity(Gravity.CENTER);

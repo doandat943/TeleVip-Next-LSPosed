@@ -91,7 +91,7 @@ public final class SpecialContactsSheet {
                 for (int i = 0; i < limit; i++) {
                     SpecialContactsStore.ChangeEvent ev = events.get(i);
                     sb.append("\u2022 ").append(fmt.format(new Date(ev.timestampMs)))
-                            .append(" \u00B7 ").append(ev.label).append(": ").append(ev.changeSummary);
+                            .append(" \u00B7 ").append(ev.label).append(": ").append(formatEventSummary(ev.changeSummary));
                     if (i + 1 < limit) sb.append("\n");
                 }
                 logTv.setText(sb.toString());
@@ -104,7 +104,7 @@ public final class SpecialContactsSheet {
                         UiSheetComponents.BUTTON_DANGER);
                 clearBtn.setOnClickListener(v -> new UiDialog.Builder(activity)
                         .setTitle(Translator.get(Keys.SpecialContactsClearLog))
-                        .setMessage(Translator.get(Keys.SpecialContactsBtn))
+                        .setMessage(Translator.get(Keys.SpecialContactsClearLogConfirm))
                         .setPositiveButton(Translator.get(Keys.ClearAction), () -> {
                             SpecialContactsStore.clearEvents();
                             logTv.setText(Translator.get(Keys.SpecialContactsEmpty));
@@ -142,6 +142,39 @@ public final class SpecialContactsSheet {
                 : Translator.get(Keys.SpecialContactsTrackedCount, visibleCount);
     }
 
+    private static String formatEventSummary(String rawSummary) {
+        if (rawSummary == null || rawSummary.isEmpty()) return "";
+        String[] parts = rawSummary.split(" \u00B7 ");
+        StringBuilder out = new StringBuilder(rawSummary.length() + 16);
+        for (int i = 0; i < parts.length; i++) {
+            if (i > 0) out.append(" \u00B7 ");
+            String part = parts[i];
+            if (part.startsWith("Name: ")) {
+                out.append(Translator.get(Keys.SpecialContactsLogName)).append(": ")
+                        .append(part.substring(6).replace(" -> ", " \u2192 "));
+            } else if (part.startsWith("Username: ")) {
+                out.append(Translator.get(Keys.SpecialContactsLogUsername)).append(": ")
+                        .append(part.substring(10).replace(" -> ", " \u2192 "));
+            } else if (part.startsWith("Status: ")) {
+                String st = part.substring(8).trim();
+                out.append(Translator.get(Keys.SpecialContactsLogStatus)).append(": ")
+                        .append(localizeStatusToken(st));
+            } else {
+                out.append(part.replace(" -> ", " \u2192 "));
+            }
+        }
+        return out.toString();
+    }
+
+    private static String localizeStatusToken(String token) {
+        if ("Online".equalsIgnoreCase(token)) return Translator.get(Keys.SpecialContactsStatusOnline);
+        if ("Offline".equalsIgnoreCase(token)) return Translator.get(Keys.SpecialContactsStatusOffline);
+        if ("Recently".equalsIgnoreCase(token)) return Translator.get(Keys.SpecialContactsStatusRecently);
+        if ("LastWeek".equalsIgnoreCase(token)) return Translator.get(Keys.SpecialContactsStatusLastWeek);
+        if ("LastMonth".equalsIgnoreCase(token)) return Translator.get(Keys.SpecialContactsStatusLastMonth);
+        return token;
+    }
+
     private static void pickSpecialContact(
             Activity activity,
             UiBottomSheet sheet,
@@ -166,7 +199,7 @@ public final class SpecialContactsSheet {
             @Override public boolean isSelected(long dialogId) { return picked.containsKey(dialogId); }
             @Override public void setSelected(long dialogId, String title, boolean selected) {
                 if (dialogId <= 0L) {
-                    sheet.showToast(Translator.get(Keys.AutoReplyPrivateOnly));
+                    sheet.showToast(Translator.get(Keys.SpecialContactsUserOnlyToast));
                     return;
                 }
                 if (selected) {

@@ -333,9 +333,9 @@ public class ConfigManager {
         built.add(divider);
 
         // =====================================================================
-        // TAB 0 — PRIVACY: Ads & Restrictions
+        // TAB 0 — PRIVACY: Ads & Clutter
         // =====================================================================
-        built.add(new ConfigItem(ConfigItem.HEADER, Keys.AdsRestrictionsSettings));
+        built.add(new ConfigItem(ConfigItem.HEADER, Keys.AdsClutterSettings));
 
         List<ConfigItem> childrenBlockAds = new ArrayList<>();
         hideSponsoredAds = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.HideSponsoredAds,

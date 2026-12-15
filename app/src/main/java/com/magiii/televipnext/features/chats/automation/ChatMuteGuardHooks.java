@@ -99,7 +99,7 @@ public final class ChatMuteGuardHooks {
                             new UiDialog.Builder(act)
                                     .setTitle(Translator.get(Keys.LockMuteToggle))
                                     .setMessage(msg)
-                                    .setPositiveButton(Translator.get(Keys.Done), () -> {
+                                    .setPositiveButton(Translator.get(Keys.CommonConfirm), () -> {
                                         BYPASS_MUTE_LOCK.set(Boolean.TRUE);
                                         try {
                                             methodRef.setAccessible(true);

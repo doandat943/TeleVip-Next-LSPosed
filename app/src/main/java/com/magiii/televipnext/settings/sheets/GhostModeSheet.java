@@ -254,8 +254,8 @@ public final class GhostModeSheet {
             TextView chip = buildChip(activity, p, mediumTf, display + "  \u00D7");
             chip.setOnClickListener(v -> new UiDialog.Builder(activity)
                     .setTitle(display)
-                    .setMessage(Translator.get(Keys.GhostUseDefault) + "?")
-                    .setPositiveButton(Translator.get(Keys.Done), () -> {
+                    .setMessage(Translator.get(Keys.GhostRemoveExceptionConfirm))
+                    .setPositiveButton(Translator.get(Keys.CommonConfirm), () -> {
                         GhostConfig.removeChatOverride(did);
                         onUpdated.run();
                     })

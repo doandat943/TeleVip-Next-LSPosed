@@ -233,7 +233,7 @@ public final class AiModelPickerPage {
             if (totalShown == 0) {
                 TextView empty = new TextView(activity);
                 empty.setText((!q.isEmpty() && hasAnyAvailableModel)
-                        ? Translator.get(Keys.SearchNoResults)
+                        ? Translator.get(Keys.AiNoMatchingModels)
                         : Translator.get(Keys.AiNoProviders));
                 empty.setTextColor(p.textSecondary);
                 empty.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);

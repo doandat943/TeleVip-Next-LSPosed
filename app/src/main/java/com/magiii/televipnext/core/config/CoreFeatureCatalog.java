@@ -35,7 +35,7 @@ public final class CoreFeatureCatalog {
         Map<String, FeatureSpec.Tab> tabs = new LinkedHashMap<>();
         tabs.put(Keys.GhostModeSettings, FeatureSpec.Tab.PRIVACY);
         tabs.put(Keys.PrivacyProtectionSettings, FeatureSpec.Tab.PRIVACY);
-        tabs.put(Keys.AdsRestrictionsSettings, FeatureSpec.Tab.PRIVACY);
+        tabs.put(Keys.AdsClutterSettings, FeatureSpec.Tab.PRIVACY);
         tabs.put(Keys.NotificationsMuteSettings, FeatureSpec.Tab.PRIVACY);
         tabs.put(Keys.MessagesSettings, FeatureSpec.Tab.CHATS);
         tabs.put(Keys.MediaSettings, FeatureSpec.Tab.CHATS);

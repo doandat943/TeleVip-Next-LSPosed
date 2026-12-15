@@ -267,7 +267,7 @@ public final class PrivacyShieldSheet {
                 InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
         Runnable confirmClear = () -> new UiDialog.Builder(activity)
                 .setTitle(Translator.get(Keys.ClearAction) + " \u2014 " + Translator.get(Keys.PrivacyShieldDuressPinBtn))
-                .setMessage(Translator.get(Keys.PrivacyShieldDuressPinHint))
+                .setMessage(Translator.get(Keys.PrivacyShieldDuressPinClearConfirm))
                 .setPositiveButton(Translator.get(Keys.ClearAction), () -> {
                     state.duressPinHash = "";
                     persistAndRefresh.run();
@@ -286,12 +286,12 @@ public final class PrivacyShieldSheet {
                         if (hadPin) {
                             confirmClear.run();
                         } else {
-                            sheet.showToast(Translator.get(Keys.HiddenChatsPinLengthHint));
+                            sheet.showToast(Translator.get(Keys.PrivacyShieldDuressPinLengthHint));
                         }
                         return;
                     }
                     if (raw.length() < 4) {
-                        sheet.showToast(Translator.get(Keys.HiddenChatsPinLengthHint));
+                        sheet.showToast(Translator.get(Keys.PrivacyShieldDuressPinLengthHint));
                         return;
                     }
                     if (!duressBusy.compareAndSet(false, true)) return;
@@ -304,7 +304,7 @@ public final class PrivacyShieldSheet {
                                 return;
                             }
                             if (hashed == null || hashed.isEmpty()) {
-                                sheet.showToast(Translator.get(Keys.HiddenChatsPinLengthHint));
+                                sheet.showToast(Translator.get(Keys.PrivacyShieldDuressPinLengthHint));
                                 return;
                             }
                             state.duressPinHash = hashed;

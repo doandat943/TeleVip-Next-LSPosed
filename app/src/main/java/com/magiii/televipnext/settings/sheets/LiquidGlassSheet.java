@@ -452,7 +452,7 @@ public final class LiquidGlassSheet {
                         if (LiquidGlass.isDefaultTuning()) return;
                         new UiDialog.Builder(activity)
                                 .setTitle(Translator.get(Keys.LiquidGlassReset))
-                                .setMessage(Translator.get(Keys.LiquidGlassSettings))
+                                .setMessage(Translator.get(Keys.LiquidGlassResetConfirm))
                                 .setNegativeButton(Translator.get(Keys.Cancel), null)
                                 .setPositiveButton(Translator.get(Keys.LiquidGlassReset), () -> {
                                     LiquidGlass.resetTuning();
