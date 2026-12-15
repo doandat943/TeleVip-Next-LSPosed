@@ -334,6 +334,11 @@ public final class MessageBubblePipeline {
         return MessageBubbleReflect.hasVisibleAvatar(cell);
     }
 
+    /** Returns Telegram's themed {@link Paint} for {@code cell} (e.g. {@code "paintChatActionBackground"}), or {@code null}. */
+    public static Paint getCellThemedPaint(View cell, String key) {
+        return MessageBubbleReflect.getCellThemedPaint(cell, key);
+    }
+
     public static List<View> snapshotLiveCells() {
         synchronized (LIVE_CELLS) {
             return new ArrayList<>(LIVE_CELLS.keySet());

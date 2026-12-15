@@ -39,6 +39,8 @@ final class MessageBubbleReflect {
     private static volatile boolean drawOverlaysNameScanned = false;
     private static volatile Method cachedCellGetThemedDrawable;
     private static volatile boolean cellGetThemedDrawableScanned = false;
+    private static volatile Method cachedCellGetThemedPaint;
+    private static volatile boolean cellGetThemedPaintScanned = false;
     private static volatile Method cachedThemeGetDrawable;
     private static volatile boolean themeGetDrawableScanned = false;
     private static volatile Method cachedMdSetTop8;
@@ -346,14 +348,37 @@ final class MessageBubbleReflect {
         return null;
     }
 
+    static Paint getCellThemedPaint(View cell, String key) {
+        if (cell == null || key == null) return null;
+        Method getter = ensureCellGetThemedPaint(cell.getClass());
+        if (getter == null) return null;
+        try {
+            Object p = getter.invoke(cell, key);
+            return p instanceof Paint ? (Paint) p : null;
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    private static Method ensureCellGetThemedPaint(Class<?> cellCls) {
+        if (cellGetThemedPaintScanned) return cachedCellGetThemedPaint;
+        cellGetThemedPaintScanned = true;
+        cachedCellGetThemedPaint = resolveSingleStringMethod(cellCls, "getThemedPaint", Paint.class);
+        return cachedCellGetThemedPaint;
+    }
+
     private static Method ensureCellGetThemedDrawable(Class<?> cellCls) {
         if (cellGetThemedDrawableScanned) return cachedCellGetThemedDrawable;
         cellGetThemedDrawableScanned = true;
-        Method named = ReflectHelper.findMethodInHierarchy(cellCls, "getThemedDrawable", String.class);
+        cachedCellGetThemedDrawable = resolveSingleStringMethod(cellCls, "getThemedDrawable", Drawable.class);
+        return cachedCellGetThemedDrawable;
+    }
+
+    private static Method resolveSingleStringMethod(Class<?> cellCls, String rawName, Class<?> returnType) {
+        Method named = ReflectHelper.findMethodInHierarchy(cellCls, rawName, String.class);
         if (named != null && !Modifier.isStatic(named.getModifiers())
-                && Drawable.class.isAssignableFrom(named.getReturnType())) {
+                && returnType.isAssignableFrom(named.getReturnType())) {
             named.setAccessible(true);
-            cachedCellGetThemedDrawable = named;
             return named;
         }
         for (Class<?> c = cellCls; c != null && c != View.class && c != Object.class; c = c.getSuperclass()) {
@@ -363,9 +388,8 @@ final class MessageBubbleReflect {
                     continue;
                 }
                 Class<?>[] pts = m.getParameterTypes();
-                if (pts.length == 1 && pts[0] == String.class && m.getReturnType() == Drawable.class) {
+                if (pts.length == 1 && pts[0] == String.class && m.getReturnType() == returnType) {
                     m.setAccessible(true);
-                    cachedCellGetThemedDrawable = m;
                     return m;
                 }
             }

@@ -136,12 +136,22 @@ public class BubbleQuickTranslateTest {
                 btn, hGap, vGap, edge, minW, minH, false);
         assertTrue(shortSide.visible);
         assertFalse(shortSide.insideBubble);
-        assertEquals(620f + (btn * 1.25f) + hGap + radius, shortSide.cx, 0.01f);
+        assertEquals(620f + (btn * 1.15f) + hGap + radius, shortSide.cx, 0.01f);
         assertEquals(35f + radius, shortSide.cy, 0.01f);
 
-        // 5. Full-width bubble with zero gutter -> falls back inside bubble, clamped within cell
+        // 4b. Wide quoted incoming bubble (~90px free margin on right) stays OUTSIDE bottom-right cleanly
+        ButtonLayout wideQuoted = BubbleQuickTranslate.computeButtonPosition(
+                1080, 260, 120, 20, 990, 240,
+                false, false, -1f, -1f,
+                btn, hGap, vGap, edge, minW, minH, false);
+        assertTrue(wideQuoted.visible);
+        assertFalse(wideQuoted.insideBubble);
+        assertEquals(1080f - edge - radius, wideQuoted.cx, 0.01f);
+        assertTrue(wideQuoted.cy > 180f && wideQuoted.cy < 240f);
+
+        // 5. Truly full-width bubble with near-zero gutter -> falls back inside bubble, clamped within cell
         ButtonLayout fullWidth = BubbleQuickTranslate.computeButtonPosition(
-                1080, 200, 10, 20, 1070, 180,
+                1080, 200, 10, 20, 1060, 180,
                 false, false, -1f, -1f,
                 btn, hGap, vGap, edge, minW, minH, false);
         assertTrue(fullWidth.visible);

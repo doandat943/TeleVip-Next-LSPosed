@@ -1331,6 +1331,17 @@ final class MessageFilterBubbleRenderer {
         }
     }
 
+    public static boolean getActiveRehidePillRect(View cell, RectF out) {
+        CellState st = getCellState(cell);
+        if (st == null || !st.hasRehidePillRect || st.rehidePillRect.isEmpty()) {
+            return false;
+        }
+        if (out != null) {
+            out.set(st.rehidePillRect);
+        }
+        return true;
+    }
+
     private static void clearRehideTracking(View cell) {
         CellState cellState = getCellState(cell);
         if (cellState != null) {

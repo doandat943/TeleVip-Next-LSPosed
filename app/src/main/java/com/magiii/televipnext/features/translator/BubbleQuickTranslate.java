@@ -4,10 +4,11 @@ import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.PorterDuff;
 import android.graphics.RectF;
+import android.graphics.drawable.Drawable;
 import android.os.SystemClock;
-import android.text.TextPaint;
-import android.util.TypedValue;
 import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.View;
@@ -15,9 +16,10 @@ import android.view.ViewConfiguration;
 
 import com.magiii.televipnext.core.i18n.Translator;
 import com.magiii.televipnext.core.reflect.MappedReflect;
-import com.magiii.televipnext.core.utils.AndroidHelpers;
 import com.magiii.televipnext.features.ai.hooks.AiMessageMenuHooks;
+import com.magiii.televipnext.features.filters.MessageFilterHooks;
 import com.magiii.televipnext.telegram.obfuscate.ObfuscationManager;
+import com.magiii.televipnext.telegram.virtuals.actionbar.TelegramDrawableResolver;
 import com.magiii.televipnext.telegram.virtuals.messenger.MessageObject;
 import com.magiii.televipnext.xposed.pipelines.MessageBubblePipeline;
 
@@ -36,13 +38,14 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public final class BubbleQuickTranslate {
 
-    private static final float BUTTON_SIZE_DP = 28f;
-    private static final float H_GAP_DP = 8f;
+    private static final float BUTTON_SIZE_DP = 32f;
+    private static final float H_GAP_DP = 6f;
     private static final float V_GAP_DP = 6f;
     private static final float EDGE_PAD_DP = 4f;
     private static final float MIN_BUBBLE_WIDTH_DP = 36f;
     private static final float MIN_BUBBLE_HEIGHT_DP = 20f;
     private static final float HIT_EXTRA_SLOP_DP = 5f;
+    private static final float WIDE_OUTER_GUTTER_RATIO = 0.65f;
 
     private static volatile boolean initialized = false;
     private static volatile Object cachedMappingRef;
@@ -122,7 +125,7 @@ public final class BubbleQuickTranslate {
             cx = sideStartX + radius;
             float aboveCy = sideStartY - vGapPx - radius;
             float minTopCy = Math.max(edgePadPx, anchorTop) + radius;
-            float sideButtonSpanPx = Math.max(btnSizePx, btnSizePx * 1.25f);
+            float sideButtonSpanPx = Math.max(btnSizePx, btnSizePx * 1.15f);
             if (aboveCy >= minTopCy - 2f) {
                 cy = aboveCy;
             } else if (sideStartX + sideButtonSpanPx + btnSizePx + hGapPx <= cellWidth - edgePadPx) {
@@ -135,11 +138,13 @@ public final class BubbleQuickTranslate {
                 cy = Math.max(radius + edgePadPx, aboveCy);
             }
         } else {
-            float bottomPad = Math.max(2f, edgePadPx * 0.5f);
-            cy = Math.max(anchorTop + radius + edgePadPx, anchorBottom - bottomPad - radius);
+            cy = Math.max(anchorTop + radius + edgePadPx, anchorBottom - edgePadPx - radius);
             if (!isOutgoing) {
                 if (bgRight + hGapPx + btnSizePx <= cellWidth - edgePadPx) {
                     cx = bgRight + hGapPx + radius;
+                } else if (cellWidth - bgRight >= btnSizePx * WIDE_OUTER_GUTTER_RATIO) {
+                    // Wide incoming bubble with ~21..41dp outer space: keep outside at bottom-right cleanly
+                    cx = cellWidth - edgePadPx - radius;
                 } else {
                     insideBubble = true;
                     cx = rtl ? (bgLeft + hGapPx + radius) : (bgRight - hGapPx - radius);
@@ -148,6 +153,8 @@ public final class BubbleQuickTranslate {
             } else {
                 if (bgLeft - hGapPx - btnSizePx >= edgePadPx) {
                     cx = bgLeft - hGapPx - radius;
+                } else if (bgLeft >= btnSizePx * WIDE_OUTER_GUTTER_RATIO) {
+                    cx = edgePadPx + radius;
                 } else {
                     insideBubble = true;
                     cx = rtl ? (bgRight - hGapPx - radius) : (bgLeft + hGapPx + radius);
@@ -246,6 +253,18 @@ public final class BubbleQuickTranslate {
         float sideX = sideVisible ? acc.getSideStartX(cell) : -1f;
         float sideY = sideVisible ? acc.getSideStartY(cell) : -1f;
 
+        RectF rehideRect = res().tmpRehideRect;
+        if (MessageFilterHooks.getActiveRehidePillRect(cell, rehideRect)) {
+            if (!sideVisible || sideX <= 0f) {
+                sideVisible = true;
+                sideX = rehideRect.left;
+                sideY = rehideRect.top;
+            } else if (rehideRect.top < sideY) {
+                sideX = rehideRect.left;
+                sideY = rehideRect.top;
+            }
+        }
+
         ButtonLayout layout = computeButtonPosition(
                 w, h, bgLeft, bgTop, bgRight, bgBottom,
                 isOut, sideVisible, sideX, sideY,
@@ -283,39 +302,31 @@ public final class BubbleQuickTranslate {
         DrawResources r = res();
         boolean light = MessageBubblePipeline.isLightThemeSafe();
 
-        int fillColor;
-        int rimColor;
-        int textColor;
+        // Background: match Telegram's native side button (chat_actionBackground) when idle,
+        // and subtle translucent Telegram accent when inline-translated.
         if (inlineTranslated) {
-            fillColor = light ? 0xEAE0F2FE : 0xCC0C4A6E;
-            rimColor = light ? 0xFF0EA5E9 : 0xFF38BDF8;
-            textColor = light ? 0xFF0284C7 : 0xFF7DD3FC;
-        } else if (layout.insideBubble && light) {
-            fillColor = 0x940F172A;
-            rimColor = 0x44FFFFFF;
-            textColor = 0xFFFFFFFF;
-        } else if (light) {
-            fillColor = 0xDCEFF4FA;
-            rimColor = 0x380F172A;
-            textColor = 0xFF1E293B;
+            r.bgPaint.setColor(light ? Color.argb(214, 36, 129, 204) : Color.argb(214, 59, 158, 255));
+            canvas.drawCircle(layout.cx, layout.cy, layout.radius, r.bgPaint);
         } else {
-            fillColor = 0xB4161C26;
-            rimColor = 0x3AFFFFFF;
-            textColor = 0xFFE2E8F0;
+            Paint nativeActionPaint = !layout.insideBubble
+                    ? MessageBubblePipeline.getCellThemedPaint(cell, "paintChatActionBackground")
+                    : null;
+            if (nativeActionPaint != null && nativeActionPaint.getAlpha() > 16) {
+                canvas.drawCircle(layout.cx, layout.cy, layout.radius, nativeActionPaint);
+            } else {
+                int fallbackBg = layout.insideBubble
+                        ? Color.argb(128, 0, 0, 0)
+                        : (light ? Color.argb(66, 0, 0, 0) : Color.argb(104, 0, 0, 0));
+                r.bgPaint.setColor(fallbackBg);
+                canvas.drawCircle(layout.cx, layout.cy, layout.radius, r.bgPaint);
+            }
         }
 
-        r.bgPaint.setColor(fillColor);
-        canvas.drawCircle(layout.cx, layout.cy, layout.radius, r.bgPaint);
-
-        r.rimPaint.setColor(rimColor);
-        r.rimPaint.setStrokeWidth(Math.max(1f, MessageBubblePipeline.dpf(ctx, inlineTranslated ? 1.4f : 0.9f)));
-        canvas.drawCircle(layout.cx, layout.cy, layout.radius - r.rimPaint.getStrokeWidth() * 0.5f, r.rimPaint);
-
         if (inFlight) {
-            float strokeW = Math.max(1.8f, MessageBubblePipeline.dpf(ctx, 2.0f));
-            r.pulsePaint.setColor(light ? 0xFF0EA5E9 : 0xFF38BDF8);
+            float strokeW = Math.max(1.8f, MessageBubblePipeline.dpf(ctx, 1.85f));
+            r.pulsePaint.setColor(Color.WHITE);
             r.pulsePaint.setStrokeWidth(strokeW);
-            float inset = strokeW * 0.5f;
+            float inset = strokeW * 0.5f + MessageBubblePipeline.dpf(ctx, 1.4f);
             r.arcRect.set(
                     layout.cx - layout.radius + inset,
                     layout.cy - layout.radius + inset,
@@ -326,12 +337,51 @@ public final class BubbleQuickTranslate {
             cell.postInvalidateOnAnimation();
         }
 
-        r.textPaint.setColor(textColor);
-        r.textPaint.setTextSize(TypedValue.applyDimension(
-                TypedValue.COMPLEX_UNIT_SP, 10.5f, ctx.getResources().getDisplayMetrics()));
-        Paint.FontMetrics fm = r.textPaint.getFontMetrics();
-        float baseline = layout.cy - (fm.ascent + fm.descent) * 0.5f;
-        canvas.drawText("\u6587A", layout.cx, baseline, r.textPaint);
+        float iconSizePx = MessageBubblePipeline.dpf(ctx, 19f);
+        drawTranslateIcon(ctx, canvas, layout.cx, layout.cy, iconSizePx, r);
+    }
+
+    private static void drawTranslateIcon(
+            Context ctx, Canvas canvas, float cx, float cy, float sizePx, DrawResources r) {
+        Drawable d = r.resolveTranslateDrawable(ctx);
+        if (d != null) {
+            int half = Math.round(sizePx * 0.5f);
+            int l = Math.round(cx) - half;
+            int t = Math.round(cy) - half;
+            d.setBounds(l, t, l + half * 2, t + half * 2);
+            d.draw(canvas);
+            return;
+        }
+        drawFallbackTranslateVector(ctx, canvas, cx, cy, sizePx, r);
+    }
+
+    private static void drawFallbackTranslateVector(
+            Context ctx, Canvas canvas, float cx, float cy, float sizePx, DrawResources r) {
+        float s = sizePx / 24f;
+        float ox = cx - sizePx * 0.5f;
+        float oy = cy - sizePx * 0.5f;
+        r.iconPaint.setStrokeWidth(Math.max(1.4f, MessageBubblePipeline.dpf(ctx, 1.65f)));
+        r.iconPaint.setColor(Color.WHITE);
+
+        Path p = r.iconPath;
+        p.rewind();
+        // Top stem + bar of 文
+        p.moveTo(ox + 8.5f * s, oy + 4.2f * s);
+        p.lineTo(ox + 8.5f * s, oy + 6.6f * s);
+        p.moveTo(ox + 3.6f * s, oy + 6.6f * s);
+        p.lineTo(ox + 13.4f * s, oy + 6.6f * s);
+        // Right-to-left curved stroke + left-to-right cross of 文
+        p.moveTo(ox + 11.4f * s, oy + 6.6f * s);
+        p.quadTo(ox + 9.2f * s, oy + 11.4f * s, ox + 4.2f * s, oy + 14.0f * s);
+        p.moveTo(ox + 5.8f * s, oy + 8.2f * s);
+        p.quadTo(ox + 8.0f * s, oy + 11.2f * s, ox + 11.2f * s, oy + 13.4f * s);
+        // Geometric A on bottom-right
+        p.moveTo(ox + 12.6f * s, oy + 19.6f * s);
+        p.lineTo(ox + 16.0f * s, oy + 10.4f * s);
+        p.lineTo(ox + 19.4f * s, oy + 19.6f * s);
+        p.moveTo(ox + 13.8f * s, oy + 16.8f * s);
+        p.lineTo(ox + 18.2f * s, oy + 16.8f * s);
+        canvas.drawPath(p, r.iconPaint);
     }
 
     private static Boolean handleCellTouch(View cell, MotionEvent ev) {
@@ -481,18 +531,38 @@ public final class BubbleQuickTranslate {
 
     private static final class DrawResources {
         final Paint bgPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        final Paint rimPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         final Paint pulsePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        final TextPaint textPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+        final Paint iconPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        final Path iconPath = new Path();
         final RectF arcRect = new RectF();
+        final RectF tmpRehideRect = new RectF();
+        private boolean drawableScanned;
+        private Drawable cachedDrawable;
 
         DrawResources() {
             bgPaint.setStyle(Paint.Style.FILL);
-            rimPaint.setStyle(Paint.Style.STROKE);
             pulsePaint.setStyle(Paint.Style.STROKE);
             pulsePaint.setStrokeCap(Paint.Cap.ROUND);
-            textPaint.setTypeface(AndroidHelpers.mediumTypeface());
-            textPaint.setTextAlign(Paint.Align.CENTER);
+            iconPaint.setStyle(Paint.Style.STROKE);
+            iconPaint.setStrokeCap(Paint.Cap.ROUND);
+            iconPaint.setStrokeJoin(Paint.Join.ROUND);
+        }
+
+        Drawable resolveTranslateDrawable(Context ctx) {
+            if (drawableScanned) return cachedDrawable;
+            drawableScanned = true;
+            try {
+                int id = TelegramDrawableResolver.resolveDrawableId(ctx, "msg_translate", "msg_language");
+                if (id != 0) {
+                    Drawable raw = ctx.getDrawable(id);
+                    if (raw != null) {
+                        Drawable d = raw.mutate();
+                        d.setColorFilter(Color.WHITE, PorterDuff.Mode.SRC_IN);
+                        cachedDrawable = d;
+                    }
+                }
+            } catch (Throwable ignored) {}
+            return cachedDrawable;
         }
     }
 
