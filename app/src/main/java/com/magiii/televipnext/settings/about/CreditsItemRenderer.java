@@ -39,6 +39,9 @@ import com.magiii.televipnext.design.uikit.UiBottomSheet;
 import com.magiii.televipnext.design.uikit.UiDesign;
 import com.magiii.televipnext.design.uikit.UiSheetComponents;
 import com.magiii.televipnext.design.components.UiVectorIcons;
+import com.magiii.televipnext.settings.SettingsDeepLinkHooks;
+
+import java.util.function.Consumer;
 
 /**
  * Shared card/row renderers, monogram orb drawables, URL opener, and metadata resolvers
@@ -115,7 +118,8 @@ final class CreditsItemRenderer {
             String titleKey,
             String descKey,
             boolean initialChecked,
-            SwitchToggleListener onToggle) {
+            SwitchToggleListener onToggle,
+            Consumer<String> toastSink) {
         final boolean rtl = Translator.isRtl();
         LinearLayout row = new LinearLayout(activity);
         row.setOrientation(LinearLayout.HORIZONTAL);
@@ -175,6 +179,8 @@ final class CreditsItemRenderer {
         };
         row.setOnClickListener(v -> toggle.run());
         sw.setOnClickListener(v -> toggle.run());
+        SettingsDeepLinkHooks.attachCopyLongClick(
+                row, activity, titleKey, Translator.get(titleKey), toastSink);
         return row;
     }
 
@@ -372,6 +378,9 @@ final class CreditsItemRenderer {
 
         card.setOnClickListener(v -> ContributorsSheet.pushInto(
                 activity, sheet, p, mediumTf, boldTf, contributorMeta, specialThanks));
+        SettingsDeepLinkHooks.attachCopyLongClick(
+                card, activity, Keys.CreditsContributors,
+                Translator.get(Keys.CreditsContributors), sheet::showToast);
         UiDesign.attachPressScale(card);
         return card;
     }
@@ -382,7 +391,9 @@ final class CreditsItemRenderer {
             Typeface mediumTf,
             Typeface boldTf,
             JSONObject sec,
-            Dialog dialog) {
+            Dialog dialog,
+            UiBottomSheet sheet,
+            Map<String, View> rootTargetViews) {
 
         LinearLayout card = new LinearLayout(activity);
         card.setOrientation(LinearLayout.VERTICAL);
@@ -400,7 +411,18 @@ final class CreditsItemRenderer {
                 JSONObject item = items.optJSONObject(i);
                 if (item == null) continue;
                 card.addView(UiSheetComponents.createDivider(activity, p));
-                card.addView(buildItemRow(activity, p, mediumTf, boldTf, item, dialog));
+                View row = buildItemRow(activity, p, mediumTf, boldTf, item, dialog);
+                String nameKey = item.optString("nameKey", "");
+                if (!nameKey.isEmpty()) {
+                    if (rootTargetViews != null) {
+                        rootTargetViews.put(nameKey, row);
+                    }
+                    String itemLabel = resolveLocalized(item, "nameKey", "name", "");
+                    SettingsDeepLinkHooks.attachCopyLongClick(
+                            row, activity, nameKey, itemLabel,
+                            sheet != null ? sheet::showToast : null);
+                }
+                card.addView(row);
             }
         }
         return card;

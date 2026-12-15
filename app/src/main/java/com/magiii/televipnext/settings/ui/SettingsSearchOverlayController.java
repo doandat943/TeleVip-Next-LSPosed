@@ -1,12 +1,8 @@
 package com.magiii.televipnext.settings.ui;
 
-import android.animation.Animator;
-import android.animation.AnimatorListenerAdapter;
-import android.animation.ValueAnimator;
 import android.content.Context;
 import android.graphics.Color;
 import android.graphics.Typeface;
-import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Handler;
@@ -48,6 +44,7 @@ import java.util.Map;
 import com.magiii.televipnext.core.utils.AndroidHelpers;
 import com.magiii.televipnext.design.uikit.UiDesign;
 import com.magiii.televipnext.design.components.UiVectorIcons;
+import com.magiii.televipnext.settings.SettingsDeepLinkHooks;
 /**
  * Manages Pull-to-Search gestures, the fullscreen cross-tab search overlay, IME-aware
  * search result scrolling, layout-safe jump/highlight navigation, and virtual search actions
@@ -71,13 +68,11 @@ final class SettingsSearchOverlayController {
         LinearLayout createSurfaceCard(UiDesign.Palette p);
         View createHairlineDivider(UiDesign.Palette p);
         String buildSubtitleText(ConfigItem item);
+        void showFloatingToast(String text, long durationMs);
     }
 
     private static final float PULL_MAX_DP = 96f;
     private static final float PULL_TRIGGER_DP = 62f;
-    private static final int TAG_HIGHLIGHT_ANIMATOR = 0x5456_5401;
-    private static final int TAG_HIGHLIGHT_ORIG_FG = 0x5456_5402;
-    private static final Object NO_FOREGROUND_MARKER = new Object();
 
     private final Host host;
     private final List<SettingsSearchIndex.Entry> searchEntries = new ArrayList<>();
@@ -822,7 +817,31 @@ final class SettingsSearchOverlayController {
         }
 
         row.setOnClickListener(v -> navigateToSearchResult(entry));
+        SettingsDeepLinkHooks.attachCopyLongClick(
+                row, ctx, entry.key, entry.title, msg -> host.showFloatingToast(msg, 2100L));
         return row;
+    }
+
+    boolean navigateToKey(String key) {
+        if (key == null || key.isEmpty()) return false;
+        SettingsSearchIndex.Entry matched = null;
+        for (SettingsSearchIndex.Entry e : searchEntries) {
+            if (e != null && key.equals(e.key)) {
+                matched = e;
+                break;
+            }
+        }
+        if (matched == null) {
+            for (SettingsSearchIndex.Entry e : searchEntries) {
+                if (e != null && key.equalsIgnoreCase(e.key)) {
+                    matched = e;
+                    break;
+                }
+            }
+        }
+        if (matched == null) return false;
+        navigateToSearchResult(matched);
+        return true;
     }
 
     private void navigateToSearchResult(SettingsSearchIndex.Entry entry) {
@@ -911,50 +930,7 @@ final class SettingsSearchOverlayController {
     }
 
     private void pulseHighlightRow(final View target, UiDesign.Palette p) {
-        if (target == null || p == null) return;
-        Object oldAnim = target.getTag(TAG_HIGHLIGHT_ANIMATOR);
-        if (oldAnim instanceof ValueAnimator) {
-            ((ValueAnimator) oldAnim).cancel();
-        }
-        Object storedOrig = target.getTag(TAG_HIGHLIGHT_ORIG_FG);
-        if (storedOrig == null) {
-            Drawable orig = target.getForeground();
-            storedOrig = orig != null ? orig : NO_FOREGROUND_MARKER;
-            target.setTag(TAG_HIGHLIGHT_ORIG_FG, storedOrig);
-        }
-        final Drawable prevFg = storedOrig == NO_FOREGROUND_MARKER ? null : (Drawable) storedOrig;
-        final ColorDrawable overlay = new ColorDrawable(Color.argb(
-                p.light ? 56 : 78,
-                Color.red(p.accentBlue),
-                Color.green(p.accentBlue),
-                Color.blue(p.accentBlue)));
-        target.setForeground(overlay);
-
-        ValueAnimator anim = ValueAnimator.ofInt(p.light ? 56 : 78, 0);
-        anim.setStartDelay(160);
-        anim.setDuration(750);
-        anim.addUpdateListener(a -> overlay.setAlpha((Integer) a.getAnimatedValue()));
-        anim.addListener(new AnimatorListenerAdapter() {
-            private void restore() {
-                if (target.getTag(TAG_HIGHLIGHT_ANIMATOR) == anim) {
-                    target.setTag(TAG_HIGHLIGHT_ANIMATOR, null);
-                    target.setTag(TAG_HIGHLIGHT_ORIG_FG, null);
-                    target.setForeground(prevFg);
-                }
-            }
-
-            @Override
-            public void onAnimationEnd(Animator animation) {
-                restore();
-            }
-
-            @Override
-            public void onAnimationCancel(Animator animation) {
-                restore();
-            }
-        });
-        target.setTag(TAG_HIGHLIGHT_ANIMATOR, anim);
-        anim.start();
+        SettingsDeepLinkHooks.pulseHighlightView(target, p);
     }
 
     private int dp(float v) {

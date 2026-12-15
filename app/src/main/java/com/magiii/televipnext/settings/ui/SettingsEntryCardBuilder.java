@@ -42,6 +42,7 @@ import com.magiii.televipnext.settings.sheets.LiquidGlassSheet;
 import com.magiii.televipnext.design.uikit.UiDesign;
 import com.magiii.televipnext.features.vault.ui.VaultSheet;
 import com.magiii.televipnext.design.components.UiVectorIcons;
+import com.magiii.televipnext.settings.SettingsDeepLinkHooks;
 /**
  * Package-internal builders for top-level entry cards and safe-mode banners
  * rendered by {@link SettingsActivity}.
@@ -175,6 +176,9 @@ final class SettingsEntryCardBuilder {
 
         assembleEntryRow(host, row, iconBadge, iconLp, textCol, trailingBox);
         row.setOnClickListener(v -> DesignStudioSheet.show(host.context, host::onDesignChanged));
+        SettingsDeepLinkHooks.attachCopyLongClick(
+                row, host.context, Keys.DesignStudioTitle, Translator.get(Keys.DesignStudioTitle),
+                msg -> host.showFloatingToast(msg, 2100L));
         card.addView(row);
         return card;
     }
@@ -219,6 +223,9 @@ final class SettingsEntryCardBuilder {
                 }
             }
         }));
+        SettingsDeepLinkHooks.attachCopyLongClick(
+                row, host.context, Keys.LiquidGlassSettings, Translator.get(Keys.LiquidGlassSettings),
+                msg -> host.showFloatingToast(msg, 2100L));
         card.addView(row);
         return card;
     }
@@ -274,6 +281,9 @@ final class SettingsEntryCardBuilder {
         }
 
         row.setOnClickListener(v -> VaultSheet.show(host.context, p, refreshSummary));
+        SettingsDeepLinkHooks.attachCopyLongClick(
+                row, host.context, Keys.VaultTitle, Translator.get(Keys.VaultTitle),
+                msg -> host.showFloatingToast(msg, 2100L));
         card.addView(row);
         return card;
     }
@@ -281,6 +291,7 @@ final class SettingsEntryCardBuilder {
     static LinearLayout buildFullExportEntryCard(SettingsActivity host, UiDesign.Palette p) {
         return buildSimpleActionEntryCard(
                 host, p,
+                Keys.FullExportTitle,
                 Color.rgb(16, 185, 129),
                 UiVectorIcons.ICON_MESSAGES,
                 Translator.get(Keys.FullExportTitle),
@@ -292,6 +303,7 @@ final class SettingsEntryCardBuilder {
     static LinearLayout buildSettingsBackupEntryCard(SettingsActivity host, UiDesign.Palette p) {
         return buildSimpleActionEntryCard(
                 host, p,
+                Keys.SettingsBackupTitle,
                 Color.rgb(14, 165, 233),
                 UiVectorIcons.ICON_BACKUP,
                 Translator.get(Keys.SettingsBackupTitle),
@@ -303,6 +315,7 @@ final class SettingsEntryCardBuilder {
     private static LinearLayout buildSimpleActionEntryCard(
             SettingsActivity host,
             UiDesign.Palette p,
+            String settingKey,
             int badgeBg,
             int iconType,
             String title,
@@ -325,6 +338,9 @@ final class SettingsEntryCardBuilder {
         assembleEntryRow(host, row, iconBadge, iconLp, textCol, openPill);
 
         row.setOnClickListener(onClick);
+        SettingsDeepLinkHooks.attachCopyLongClick(
+                row, host.context, settingKey, title,
+                msg -> host.showFloatingToast(msg, 2100L));
         card.addView(row);
         return card;
     }
@@ -350,6 +366,9 @@ final class SettingsEntryCardBuilder {
 
         assembleEntryRow(host, row, iconBadge, iconLp, textCol, statusPill);
         row.setOnClickListener(v -> AiPlatformSheet.show(host.context, p, refreshStatus));
+        SettingsDeepLinkHooks.attachCopyLongClick(
+                row, host.context, Keys.AiPlatform, Translator.get(Keys.AiPlatform),
+                msg -> host.showFloatingToast(msg, 2100L));
         card.addView(row);
         return card;
     }

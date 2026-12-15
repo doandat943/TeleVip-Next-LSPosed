@@ -77,6 +77,7 @@ import com.magiii.televipnext.features.ui.wallpaper.MainWallpaperEngine;
 import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.logging.DiagnosticLogBuffer;
 import com.magiii.televipnext.core.logging.Logger;
+import com.magiii.televipnext.settings.SettingsDeepLinkHooks;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -185,6 +186,7 @@ public final class FeatureHookBootstrapper {
             ensureHooked("MainMenuHubHooks", MainMenuHubHooks::init);
             ensureHooked("ChatMenuHubHooks", ChatMenuHubHooks::init);
             ensureHooked("MessageMenuHubHooks", MessageMenuHubHooks::init);
+            ensureHooked("SettingsDeepLinkHooks", SettingsDeepLinkHooks::init);
             if (ClientManager.is(ClientManager.Client.Telegraph)) {
                 ensureHooked("Telegraph.removeAd", Telegraph::removeAd);
             }

@@ -31,6 +31,7 @@ import com.magiii.televipnext.core.utils.AndroidHelpers;
 import com.magiii.televipnext.design.uikit.UiDesign;
 import com.magiii.televipnext.design.uikit.UiDialog;
 import com.magiii.televipnext.design.components.UiVectorIcons;
+import com.magiii.televipnext.settings.SettingsDeepLinkHooks;
 /**
  * Package-internal builders for switch rows, expandable group rows, picker/action rows,
  * and section footnotes rendered by {@link SettingsActivity}.
@@ -150,6 +151,9 @@ final class SettingsRowBuilder {
             host.updateHeaderRestartIndicator();
         });
 
+        SettingsDeepLinkHooks.attachCopyLongClick(
+                row, host.context, itemKey, Translator.get(itemKey),
+                msg -> host.showFloatingToast(msg, 2100L));
         wrapper.addView(row);
         host.searchController.registerSearchEntry(itemKey, row, Translator.get(itemKey), subtitle, null, null);
         return wrapper;
@@ -383,6 +387,9 @@ final class SettingsRowBuilder {
                     host.updateHeaderRestartIndicator();
                 });
 
+                SettingsDeepLinkHooks.attachCopyLongClick(
+                        childRow, host.context, child.getKey(), Translator.get(child.getKey()),
+                        msg -> host.showFloatingToast(msg, 2100L));
                 childrenContainer.addView(childRow);
                 host.searchController.registerSearchEntry(child.getKey(), childRow, Translator.get(child.getKey()),
                         buildSubtitleText(child), parentItem.getKey(), null);
@@ -421,6 +428,13 @@ final class SettingsRowBuilder {
                 countBadge.chevron.animate().rotation(show ? 180f : 0f).setDuration(180).start();
             }
         });
+        String parentTitle = Translator.get(parentItem.getKey());
+        SettingsDeepLinkHooks.attachCopyLongClick(
+                parentRow, host.context, parentItem.getKey(), parentTitle,
+                msg -> host.showFloatingToast(msg, 2100L));
+        SettingsDeepLinkHooks.attachCopyLongClick(
+                parentSwHitZone, host.context, parentItem.getKey(), parentTitle,
+                msg -> host.showFloatingToast(msg, 2100L));
 
         host.searchController.registerSearchEntry(parentItem.getKey(), parentRow, Translator.get(parentItem.getKey()), subtitle,
                 null, host.searchController.collectChildrenSearchTerms(children));
@@ -653,6 +667,9 @@ final class SettingsRowBuilder {
                 host.updateHeaderRestartIndicator();
                 commitAndCollapse.run();
             });
+            SettingsDeepLinkHooks.attachCopyLongClick(
+                    row, host.context, key, Translator.get(key),
+                    msg -> host.showFloatingToast(msg, 2100L));
             host.searchController.registerSearchEntry(key, row, Translator.get(key), subtitle, null, String.join(" ", options));
             return wrapper;
         } else if (isSheetPicker) {
@@ -708,6 +725,9 @@ final class SettingsRowBuilder {
             row.addView(textCol, textLp);
         }
 
+        SettingsDeepLinkHooks.attachCopyLongClick(
+                row, host.context, key, Translator.get(key),
+                msg -> host.showFloatingToast(msg, 2100L));
         wrapper.addView(row);
         String extraTerms = SettingsSheetRouter.resolveExtraSearchTerms(key);
         host.searchController.registerSearchEntry(key, row, Translator.get(key), subtitle, null, extraTerms);
@@ -749,8 +769,9 @@ final class SettingsRowBuilder {
         Runnable syncDep = () -> {
             boolean parentOn = isParentEnabled.getAsBoolean();
             row.setAlpha(parentOn ? 1f : 0.45f);
-            row.setEnabled(parentOn);
-            row.setClickable(parentOn);
+            row.setEnabled(true);
+            row.setClickable(true);
+            row.setLongClickable(true);
             sw.setDisabled(!parentOn);
         };
         syncDep.run();

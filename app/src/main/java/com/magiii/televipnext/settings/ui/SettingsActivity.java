@@ -24,14 +24,18 @@ import com.magiii.televipnext.core.config.ConfigItem;
 import com.magiii.televipnext.core.config.ConfigManager;
 import com.magiii.televipnext.core.config.CoreFeatureCatalog;
 import com.magiii.televipnext.core.config.FeatureHookBootstrapper;
+import com.magiii.televipnext.core.config.NativeFeatureRegistry;
 import com.magiii.televipnext.design.atmosphere.AtmosphereArtwork;
 import com.magiii.televipnext.design.atmosphere.AtmosphereEngine;
 import com.magiii.televipnext.design.atmosphere.AtmospherePack;
 import com.magiii.televipnext.design.atmosphere.ParticleOverlayView;
 import com.magiii.televipnext.design.custom.DesignConfig;
 import com.magiii.televipnext.design.tokens.ContrastGuard;
+import com.magiii.televipnext.features.hiddenchats.HiddenChatsConfig;
 import com.magiii.televipnext.features.ui.chatlist.HideBottomBarTabs;
 import com.magiii.televipnext.features.ui.theming.LiquidGlass;
+import com.magiii.televipnext.settings.SettingsDeepLink;
+import com.magiii.televipnext.settings.SettingsDeepLinkHooks;
 import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.i18n.Translator;
 import com.magiii.televipnext.core.logging.Logger;
@@ -147,6 +151,7 @@ public class SettingsActivity {
             @Override public LinearLayout createSurfaceCard(UiDesign.Palette p) { return SettingsActivity.this.createSurfaceCard(p); }
             @Override public View createHairlineDivider(UiDesign.Palette p) { return SettingsActivity.this.createHairlineDivider(p); }
             @Override public String buildSubtitleText(ConfigItem item) { return SettingsRowBuilder.buildSubtitleText(item); }
+            @Override public void showFloatingToast(String text, long durationMs) { SettingsActivity.this.showFloatingToast(text, durationMs); }
         });
     }
 
@@ -332,6 +337,20 @@ public class SettingsActivity {
             return;
         }
         CreditsSheet.show(context, this::rebuildUi, destinationKey);
+    }
+
+    public void navigateToSettingKey(String rawKey) {
+        if (destroyed || isWelcomeGateActive()) {
+            return;
+        }
+        String key = SettingsDeepLink.normalizeTargetKey(rawKey);
+        if (key == null || SettingsDeepLink.isStealthBlocked(key, HiddenChatsConfig.isStealthHiddenInSettings())) {
+            showFloatingToast(Translator.get(Keys.SettingsLinkUnavailable), 2400L);
+            return;
+        }
+        if (!searchController.navigateToKey(key)) {
+            showFloatingToast(Translator.get(Keys.SettingsLinkUnavailable), 2400L);
+        }
     }
 
     void rebuildUi() {
@@ -672,6 +691,9 @@ public class SettingsActivity {
             brandPill.setForeground(UiDesign.createPillRippleOverlay(p.ripple, dp(20)));
             UiDesign.attachPressScale(brandPill);
             brandPill.setOnClickListener(v -> CreditsSheet.show(context, this::rebuildUi));
+            SettingsDeepLinkHooks.attachCopyLongClick(
+                    brandPill, context, Keys.CreditsTitle, Translator.get(Keys.CreditsTitle),
+                    msg -> showFloatingToast(msg, 2100L));
 
             ImageView emblemIv = new ImageView(context);
             emblemIv.setImageDrawable(UiDesign.brandEmblemDrawable(p, dp(8)));
@@ -885,6 +907,9 @@ public class SettingsActivity {
             ImageView infoBtn = createBorderlessIconButton(p, UiVectorIcons.infoIcon(p.textSecondary));
             infoBtn.setContentDescription(Translator.get(Keys.CreditsTitle));
             infoBtn.setOnClickListener(v -> CreditsSheet.show(context, this::rebuildUi));
+            SettingsDeepLinkHooks.attachCopyLongClick(
+                    infoBtn, context, Keys.CreditsTitle, Translator.get(Keys.CreditsTitle),
+                    msg -> showFloatingToast(msg, 2100L));
             infoSlot.addView(infoBtn, new FrameLayout.LayoutParams(dp(40), dp(40)));
 
             FrameLayout.LayoutParams dotLp = new FrameLayout.LayoutParams(dp(7), dp(7), Gravity.TOP | Gravity.END);
@@ -1082,10 +1107,15 @@ public class SettingsActivity {
                     + Translator.get(Keys.DesignMaterialNeonAurora) + " "
                     + Translator.get(Keys.DesignPackVietnamNonLa) + " "
                     + Translator.get(Keys.DesignPackTet) + " "
+                    + Translator.get(Keys.DesignPackMidAutumn) + " "
                     + Translator.get(Keys.DesignPackChristmas) + " "
                     + Translator.get(Keys.DesignPackSakura) + " "
+                    + Translator.get(Keys.DesignPackKoreaAutumn) + " "
+                    + Translator.get(Keys.DesignPackHalloween) + " "
+                    + Translator.get(Keys.DesignPackNewYear) + " "
                     + Translator.get(Keys.DesignAtmosphereTitleHat) + " "
                     + Translator.get(Keys.DesignAtmosphereChatBg) + " "
+                    + Translator.get(Keys.DesignAtmosphereProfile) + " "
                     + Translator.get(Keys.DesignReducedMotion) + " "
                     + Translator.get(Keys.DesignTelegramThemeSection) + " "
                     + Translator.get(Keys.DesignWallpaperSection) + " "
@@ -1096,12 +1126,13 @@ public class SettingsActivity {
                     + Translator.get(Keys.DesignChatWallpaperMode) + " "
                     + Translator.get(Keys.DesignChatWallpaperTint) + " "
                     + Translator.get(Keys.DesignChatWallpaperDim) + " "
+                    + Translator.get(Keys.DesignWallpaperOverrideGroupThemes) + " "
                     + Translator.get(Keys.DesignMainWallpaperMode) + " "
                     + Translator.get(Keys.DesignMainWallpaperSameAsChat) + " "
                     + Translator.get(Keys.DesignMainWallpaperDim) + " "
                     + Translator.get(Keys.DesignMainWallpaperBlur) + " "
                     + Translator.get(Keys.DesignAmoledBlack) + " amoled black snow santa hat non la holiday wallpaper "
-                    + "non la vietnam tet trung thu sakura korea halloween fireworks theme custom material you reduced motion "
+                    + "vietnam tet trung thu sakura korea halloween fireworks theme custom material you reduced motion "
                     + "monet bubble wallpaper dim blur main screen chat list attheme telegram theme accent surface background gradient pattern photo";
             searchController.registerSearchEntry(Keys.DesignStudioTitle, styleCard,
                     Translator.get(Keys.DesignStudioTitle),
@@ -1121,7 +1152,7 @@ public class SettingsActivity {
                     + Translator.get(Keys.AiTabActions) + " "
                     + Translator.get(Keys.AiTabTools) + " "
                     + Translator.get(Keys.AiSyncModels)
-                    + " ai llm openai claude anthropic gemini deepseek groq openrouter xai mistral ollama local model api key provider routing mcp";
+                    + " ai llm openai claude anthropic gemini deepseek groq openrouter xai mistral ollama local model api key provider routing mcp transcribe dictation voice catchup copilot vision web search";
             searchController.registerSearchEntry(Keys.AiPlatform, aiPlatformCard,
                     Translator.get(Keys.AiPlatform),
                     Translator.get(Keys.AiPlatformDesc),
@@ -1132,12 +1163,14 @@ public class SettingsActivity {
             LinearLayout vaultCard = SettingsEntryCardBuilder.buildVaultEntryCard(this, p);
             String vaultExtra = Translator.get(Keys.VaultTabDeleted) + " "
                     + Translator.get(Keys.VaultTabEdited) + " "
+                    + Translator.get(Keys.VaultTabSecret) + " "
                     + Translator.get(Keys.VaultTabManage) + " "
+                    + Translator.get(Keys.VaultLockToggle) + " "
                     + Translator.get(Keys.VaultExportBtn) + " "
                     + Translator.get(Keys.VaultImportBtn) + " "
                     + Translator.get(Keys.ShowDeletedMessages) + " "
                     + Translator.get(Keys.EditsHistory)
-                    + " vault archive backup export import zip json deleted edited media restore kho";
+                    + " vault archive backup export import zip json deleted edited secret media restore pin biometric kho ket";
             searchController.registerSearchEntry(Keys.VaultTitle, vaultCard,
                     Translator.get(Keys.VaultTitle),
                     Translator.get(Keys.VaultSubtitle),
@@ -1213,15 +1246,27 @@ public class SettingsActivity {
 
     private void indexCreditsSheetEntries() {
         String creditsSection = Translator.get(Keys.CreditsTitle);
-        String toolsTab = getTabTitle(TAB_TOOLS);
-        Runnable openCredits = () -> CreditsSheet.show(context, this::rebuildUi);
+        searchController.registerActionEntry(
+                Keys.CreditsTitle, TAB_TOOLS,
+                creditsSection,
+                Translator.get(Keys.CreditsTagline),
+                creditsSection, creditsSection,
+                "about credits version info module televip",
+                () -> CreditsSheet.show(context, this::rebuildUi));
         searchController.registerActionEntry(
                 Keys.DeveloperChannel, TAB_TOOLS,
                 Translator.get(Keys.DeveloperChannel),
                 "@televipnext",
-                creditsSection, toolsTab,
+                creditsSection, creditsSection,
                 "channel telegram televipnext news updates",
-                openCredits);
+                () -> CreditsSheet.show(context, this::rebuildUi, Keys.DeveloperChannel));
+        searchController.registerActionEntry(
+                Keys.CreditsSourceCode, TAB_TOOLS,
+                Translator.get(Keys.CreditsSourceCode),
+                "GitHub",
+                creditsSection, creditsSection,
+                "github source code repository open source",
+                () -> CreditsSheet.show(context, this::rebuildUi, Keys.CreditsSourceCode));
         String selectedLang = Translator.getSelectedLanguage();
         String langSubtitle = Translator.LANG_AUTO.equals(selectedLang)
                 ? Translator.get(Keys.LanguageAuto)
@@ -1230,42 +1275,58 @@ public class SettingsActivity {
                 Keys.Language, TAB_TOOLS,
                 Translator.get(Keys.Language),
                 langSubtitle,
-                creditsSection, toolsTab,
+                creditsSection, creditsSection,
                 "language locale translation english vietnamese arabic russian spanish german french",
                 () -> CreditsSheet.show(context, this::rebuildUi, Keys.Language));
         searchController.registerActionEntry(
                 Keys.CheckForUpdates, TAB_TOOLS,
                 Translator.get(Keys.CheckForUpdates),
                 Translator.get(Keys.CheckForUpdatesDesc, UpdateManager.getCurrentVersionTag()),
-                creditsSection, toolsTab,
+                creditsSection, creditsSection,
                 "update version release download install auto check",
-                openCredits);
+                () -> CreditsSheet.show(context, this::rebuildUi, Keys.CheckForUpdates));
         searchController.registerActionEntry(
                 Keys.UpdateWhatsNew, TAB_TOOLS,
                 Translator.get(Keys.UpdateWhatsNewTitle),
-                Translator.get(Keys.UpdateWhatsNew),
-                creditsSection, toolsTab,
+                Translator.get(Keys.UpdateWhatsNewDesc),
+                creditsSection, creditsSection,
                 "changelog release notes whats new history",
-                openCredits);
+                () -> CreditsSheet.show(context, this::rebuildUi, Keys.UpdateWhatsNew));
+        searchController.registerActionEntry(
+                Keys.AutoUpdateCheck, TAB_TOOLS,
+                Translator.get(Keys.AutoUpdateCheck),
+                Translator.get(Keys.AutoUpdateCheck + "Desc"),
+                creditsSection, creditsSection,
+                "auto update background check download apk",
+                () -> CreditsSheet.show(context, this::rebuildUi, Keys.AutoUpdateCheck));
+        if (NativeFeatureRegistry.hasAnyForClient(ClientManager.getCurrent())) {
+            searchController.registerActionEntry(
+                    Keys.AllowNativeClientFeatures, TAB_TOOLS,
+                    Translator.get(Keys.AllowNativeClientFeatures),
+                    Translator.get(Keys.AllowNativeClientFeaturesDesc),
+                    creditsSection, creditsSection,
+                    "native client overlap coexistence experimental",
+                    () -> CreditsSheet.show(context, this::rebuildUi, Keys.AllowNativeClientFeatures));
+        }
         searchController.registerActionEntry(
                 Keys.BugReportTitle, TAB_TOOLS,
                 Translator.get(Keys.BugReportTitle),
                 Translator.get(Keys.BugReportSubtitle),
-                creditsSection, toolsTab,
+                creditsSection, creditsSection,
                 "bug report diagnostics logs export issue crash",
                 () -> CreditsSheet.show(context, this::rebuildUi, Keys.BugReportTitle));
         searchController.registerActionEntry(
                 Keys.SupportedClientsTitle, TAB_TOOLS,
                 Translator.get(Keys.SupportedClientsTitle),
                 Translator.get(Keys.SupportedClientsSubtitle),
-                creditsSection, toolsTab,
+                creditsSection, creditsSection,
                 "supported clients telegram nekogram ayugram forkgram cherrygram nagramx exteragram",
                 () -> CreditsSheet.show(context, this::rebuildUi, Keys.SupportedClientsTitle));
         searchController.registerActionEntry(
                 Keys.CreditsContributors, TAB_TOOLS,
                 Translator.get(Keys.CreditsContributors),
                 Translator.get(Keys.CreditsTagline),
-                creditsSection, toolsTab,
+                creditsSection, creditsSection,
                 "credits about contributors authors github source code license",
                 () -> CreditsSheet.show(context, this::rebuildUi, Keys.CreditsContributors));
     }

@@ -28,6 +28,7 @@ import com.magiii.televipnext.core.logging.DiagnosticLogBuffer;
 import com.magiii.televipnext.core.logging.Logger;
 import com.magiii.televipnext.settings.SettingsManager;
 import com.magiii.televipnext.settings.SettingsController;
+import com.magiii.televipnext.settings.SettingsDeepLinkHooks;
 import com.magiii.televipnext.ui.RestartTrampolineActivity;
 import com.magiii.televipnext.ui.TeleVipLauncherContract;
 import com.magiii.televipnext.updater.UpdateManager;
@@ -52,6 +53,7 @@ public final class HookEntry {
     private static volatile boolean processStartedPaused = false;
     private static volatile boolean pendingOpenSettings = false;
     private static volatile boolean pendingOpenBugReport = false;
+    private static volatile String pendingDeepLinkKey = null;
 
     private HookEntry() {}
 
@@ -93,6 +95,11 @@ public final class HookEntry {
                 Activity act = (Activity) param.thisObject;
                 Utils.setCurrentActivity(act);
                 consumePendingLauncherDest(act);
+                String deepLinkKey = SettingsDeepLinkHooks.consumeDeepLinkFromIntent(act.getIntent());
+                if (deepLinkKey != null) {
+                    pendingDeepLinkKey = deepLinkKey;
+                    pendingOpenSettings = true;
+                }
                 if (handleLauncherIntent(act, act.getIntent(), true)) {
                     return;
                 }
@@ -108,6 +115,24 @@ public final class HookEntry {
         });
 
         HMethod.hookMethod(launchClass, "onNewIntent", Intent.class, new BaseMethodHook() {
+            @Override
+            protected void beforeMethod(MethodHookParam param) {
+                if (!(param.thisObject instanceof Activity)) return;
+                Activity act = (Activity) param.thisObject;
+                Utils.setCurrentActivity(act);
+                Intent newIntent = (param.args != null && param.args.length > 0 && param.args[0] instanceof Intent)
+                        ? (Intent) param.args[0]
+                        : act.getIntent();
+                String deepLinkKey = SettingsDeepLinkHooks.consumeDeepLinkFromIntent(newIntent);
+                if (deepLinkKey != null) {
+                    pendingDeepLinkKey = deepLinkKey;
+                    pendingOpenSettings = true;
+                    if (isStart) {
+                        schedulePendingSettingsOpen(act);
+                    }
+                }
+            }
+
             @Override
             protected void afterMethod(MethodHookParam param) {
                 if (!(param.thisObject instanceof Activity)) return;
@@ -239,11 +264,17 @@ public final class HookEntry {
         pendingOpenSettings = false;
         final boolean openBug = pendingOpenBugReport;
         pendingOpenBugReport = false;
+        final String deepLinkKey = pendingDeepLinkKey;
+        pendingDeepLinkKey = null;
         MainThread.postDelayed(() -> {
             if (act.isFinishing() || act.isDestroyed()) return;
             SettingsController sc = SettingsManager.getSettingsController();
             if (sc != null) {
-                sc.openView(openBug ? Keys.BugReportTitle : null);
+                if (deepLinkKey != null && !deepLinkKey.isEmpty()) {
+                    sc.openSettingByKey(deepLinkKey);
+                } else {
+                    sc.openView(openBug ? Keys.BugReportTitle : null);
+                }
             }
         }, 350L);
     }

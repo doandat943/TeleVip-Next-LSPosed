@@ -49,6 +49,7 @@ import java.util.Map;
 import com.magiii.televipnext.design.uikit.UiBottomSheet;
 import com.magiii.televipnext.design.uikit.UiDesign;
 import com.magiii.televipnext.design.uikit.UiSheetComponents;
+import com.magiii.televipnext.settings.SettingsDeepLinkHooks;
 import com.magiii.televipnext.updater.ui.UpdateReleaseDialog;
 import com.magiii.televipnext.design.components.UiVectorIcons;
 /**
@@ -98,6 +99,7 @@ public final class CreditsSheet {
             final Map<String, JSONObject> contributorMeta = collectContributorMeta(json.optJSONObject("contributorMeta"));
             final JSONArray sections = json.optJSONArray("sections");
 
+            final Map<String, View> rootTargetViews = new LinkedHashMap<>();
             final Runnable[] rebuildRootHolder = new Runnable[1];
             rebuildRootHolder[0] = () -> {
                 if (updateListenerHolder[0] != null) {
@@ -111,14 +113,18 @@ public final class CreditsSheet {
                 sheet.refreshLayoutDirection();
                 sheet.setRootHeader(Translator.get(Keys.CreditsTitle), null);
                 content.removeAllViews();
+                rootTargetViews.clear();
 
                 String tagline = CreditsItemRenderer.resolveLocalized(json, "taglineKey", "tagline", Translator.get(Keys.CreditsTagline));
 
                 // 3a. Compact Identity & Client Environment Card
-                content.addView(buildHeroCard(activity, sheet, p, mediumTf, boldTf, appName, tagline));
+                View heroCard = buildHeroCard(activity, sheet, p, mediumTf, boldTf, appName, tagline);
+                SettingsDeepLinkHooks.attachCopyLongClick(
+                        heroCard, activity, Keys.CreditsTitle, Translator.get(Keys.CreditsTitle), sheet::showToast);
+                content.addView(heroCard);
 
                 // 3b. Updates Card (first options section)
-                View updatesCard = buildUpdatesCard(activity, p, mediumTf, updateListenerHolder);
+                View updatesCard = buildUpdatesCard(activity, sheet, p, mediumTf, updateListenerHolder, rootTargetViews);
                 LinearLayout.LayoutParams updatesLp = new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
                 updatesLp.topMargin = UiSheetComponents.dp(activity, 12);
@@ -126,7 +132,7 @@ public final class CreditsSheet {
 
                 // 3c. Experimental Card (only on clients with built-in native equivalents)
                 if (NativeFeatureRegistry.hasAnyForClient(ClientManager.getCurrent())) {
-                    View experimentalCard = buildExperimentalCard(activity, p, mediumTf, onSettingsChanged);
+                    View experimentalCard = buildExperimentalCard(activity, sheet, p, mediumTf, onSettingsChanged, rootTargetViews);
                     LinearLayout.LayoutParams expLp = new LinearLayout.LayoutParams(
                             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
                     expLp.topMargin = UiSheetComponents.dp(activity, 12);
@@ -135,6 +141,8 @@ public final class CreditsSheet {
 
                 // 3d. Language Card
                 View languageCard = buildLanguageCard(activity, p, mediumTf, sheet, onSettingsChanged, rebuildRootHolder[0]);
+                SettingsDeepLinkHooks.attachCopyLongClick(
+                        languageCard, activity, Keys.Language, Translator.get(Keys.Language), sheet::showToast);
                 LinearLayout.LayoutParams langLp = new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
                 langLp.topMargin = UiSheetComponents.dp(activity, 12);
@@ -142,6 +150,9 @@ public final class CreditsSheet {
 
                 // 3e. Supported Clients Card
                 View clientsCard = buildSupportedClientsCard(activity, sheet, p, mediumTf, boldTf);
+                SettingsDeepLinkHooks.attachCopyLongClick(
+                        clientsCard, activity, Keys.SupportedClientsTitle,
+                        Translator.get(Keys.SupportedClientsTitle), sheet::showToast);
                 LinearLayout.LayoutParams clientsLp = new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
                 clientsLp.topMargin = UiSheetComponents.dp(activity, 12);
@@ -149,6 +160,9 @@ public final class CreditsSheet {
 
                 // 3f. Direct Bug Reporting Card
                 View bugReportCard = buildBugReportCard(activity, sheet, p, mediumTf, supportBot);
+                SettingsDeepLinkHooks.attachCopyLongClick(
+                        bugReportCard, activity, Keys.BugReportTitle,
+                        Translator.get(Keys.BugReportTitle), sheet::showToast);
                 LinearLayout.LayoutParams bugLp = new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
                 bugLp.topMargin = UiSheetComponents.dp(activity, 12);
@@ -165,7 +179,8 @@ public final class CreditsSheet {
                     for (int i = 0; i < sections.length(); i++) {
                         JSONObject sec = sections.optJSONObject(i);
                         if (sec == null) continue;
-                        View card = CreditsItemRenderer.buildSectionCard(activity, p, mediumTf, boldTf, sec, dialog);
+                        View card = CreditsItemRenderer.buildSectionCard(
+                                activity, p, mediumTf, boldTf, sec, dialog, sheet, rootTargetViews);
                         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
                         lp.topMargin = UiSheetComponents.dp(activity, 12);
@@ -203,6 +218,16 @@ public final class CreditsSheet {
                         ContributorsSheet.pushInto(
                                 activity, sheet, p, mediumTf, boldTf,
                                 contributorMeta, specialThanks);
+                    } else {
+                        View target = rootTargetViews.get(initialDestination);
+                        if (target != null) {
+                            sheet.scrollToView(target, true);
+                            MainThread.postDelayed(() -> {
+                                if (dialog.isShowing() && !activity.isFinishing()) {
+                                    SettingsDeepLinkHooks.pulseHighlightView(target, p);
+                                }
+                            }, 180L);
+                        }
                     }
                 });
             }
@@ -447,9 +472,11 @@ public final class CreditsSheet {
 
     private static View buildUpdatesCard(
             Activity activity,
+            UiBottomSheet sheet,
             UiDesign.Palette p,
             Typeface mediumTf,
-            UpdateManager.Listener[] updateListenerHolder) {
+            UpdateManager.Listener[] updateListenerHolder,
+            Map<String, View> rootTargetViews) {
 
         final boolean rtl = Translator.isRtl();
         LinearLayout card = CreditsItemRenderer.createOptionsCard(
@@ -515,6 +542,9 @@ public final class CreditsSheet {
             checkRow.addView(valTv, valLp);
         }
         checkRow.setOnClickListener(v -> UpdateManager.onCheckRowClicked(activity));
+        SettingsDeepLinkHooks.attachCopyLongClick(
+                checkRow, activity, Keys.CheckForUpdates, Translator.get(Keys.CheckForUpdates), sheet::showToast);
+        rootTargetViews.put(Keys.CheckForUpdates, checkRow);
         card.addView(checkRow);
 
         // Row 2: In-Panel What's New / Changelog preview
@@ -592,15 +622,20 @@ public final class CreditsSheet {
             bindChangelogPreview.run();
         };
         UpdateManager.addListener(updateListenerHolder[0]);
+        SettingsDeepLinkHooks.attachCopyLongClick(
+                changelogRow, activity, Keys.UpdateWhatsNew, Translator.get(Keys.UpdateWhatsNewTitle), sheet::showToast);
+        rootTargetViews.put(Keys.UpdateWhatsNew, changelogRow);
         card.addView(changelogRow);
 
         // Row 3: Auto-Check & Download Updates
         card.addView(UiSheetComponents.createDivider(activity, p));
         boolean autoEnabled = !ConfigPreferences.contains(Keys.AutoUpdateCheck)
                 || ConfigPreferences.getBoolean(Keys.AutoUpdateCheck);
-        card.addView(CreditsItemRenderer.createSwitchRow(
+        View autoUpdateRow = CreditsItemRenderer.createSwitchRow(
                 activity, p, Keys.AutoUpdateCheck, Keys.AutoUpdateCheck + "Desc",
-                autoEnabled, next -> ConfigPreferences.putBoolean(Keys.AutoUpdateCheck, next)));
+                autoEnabled, next -> ConfigPreferences.putBoolean(Keys.AutoUpdateCheck, next), sheet::showToast);
+        rootTargetViews.put(Keys.AutoUpdateCheck, autoUpdateRow);
+        card.addView(autoUpdateRow);
 
         return card;
     }
@@ -779,18 +814,22 @@ public final class CreditsSheet {
 
     private static View buildExperimentalCard(
             Activity activity,
+            UiBottomSheet sheet,
             UiDesign.Palette p,
             Typeface mediumTf,
-            Runnable onSettingsChanged) {
+            Runnable onSettingsChanged,
+            Map<String, View> rootTargetViews) {
         LinearLayout card = CreditsItemRenderer.createOptionsCard(
                 activity, p, mediumTf, Color.rgb(255, 149, 0), UiVectorIcons.ICON_EXPERIMENTAL, Keys.ExperimentalSettings);
         card.addView(UiSheetComponents.createDivider(activity, p));
-        card.addView(CreditsItemRenderer.createSwitchRow(
+        View nativeRow = CreditsItemRenderer.createSwitchRow(
                 activity, p, Keys.AllowNativeClientFeatures, Keys.AllowNativeClientFeaturesDesc,
                 ConfigManager.isAllowNativeClientFeatures(), next -> {
                     ConfigManager.setAllowNativeClientFeatures(activity, next);
                     if (onSettingsChanged != null) onSettingsChanged.run();
-                }));
+                }, sheet::showToast);
+        rootTargetViews.put(Keys.AllowNativeClientFeatures, nativeRow);
+        card.addView(nativeRow);
         return card;
     }
 

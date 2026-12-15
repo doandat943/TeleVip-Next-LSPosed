@@ -25,17 +25,33 @@ public class SettingsController {
     public SettingsController() {}
 
     public void openView() {
-        openView(null);
+        openViewInternal(null, null);
     }
 
     public void openView(String initialCreditsDestination) {
+        openViewInternal(initialCreditsDestination, null);
+    }
+
+    /**
+     * Opens TeleVip Next Settings and navigates directly to the specified setting/feature key
+     * (switching tab, expanding parent if needed, scrolling, and pulsing highlight — or opening
+     * the corresponding Credits destination).
+     */
+    public void openSettingByKey(String settingKey) {
+        String normalized = SettingsDeepLink.normalizeTargetKey(settingKey);
+        openViewInternal(null, normalized);
+    }
+
+    private void openViewInternal(String initialCreditsDestination, String initialSettingKey) {
         try {
             Activity act = Utils.getCurrentActivity();
             if (act == null) return;
 
             SettingsActivity current = activeUiRef != null ? activeUiRef.get() : null;
             if (current != null && current.isViewAttached()) {
-                if (initialCreditsDestination != null && !initialCreditsDestination.isEmpty()) {
+                if (initialSettingKey != null && !initialSettingKey.isEmpty()) {
+                    current.navigateToSettingKey(initialSettingKey);
+                } else if (initialCreditsDestination != null && !initialCreditsDestination.isEmpty()) {
                     current.openCreditsDestination(initialCreditsDestination);
                 }
                 return;
@@ -43,18 +59,27 @@ public class SettingsController {
 
             final SettingsActivity ui = new SettingsActivity(act);
             final String[] pendingDest = {initialCreditsDestination};
+            final String[] pendingKey = {initialSettingKey};
             final Object[] fragHolder = new Object[1];
+            Runnable runPendingNavigation = () -> {
+                if (pendingKey[0] != null && !pendingKey[0].isEmpty()) {
+                    String key = pendingKey[0];
+                    pendingKey[0] = null;
+                    pendingDest[0] = null;
+                    ui.navigateToSettingKey(key);
+                } else if (pendingDest[0] != null && !pendingDest[0].isEmpty()) {
+                    String dest = pendingDest[0];
+                    pendingDest[0] = null;
+                    ui.openCreditsDestination(dest);
+                }
+            };
             ui.setOnWelcomeUnlocked(() -> {
                 Activity a = Utils.getCurrentActivity();
                 if (a != null) {
                     UpdateManager.onTeleVipNextOpened(a);
                     UpdateBanner.bringToFrontIfShown(a);
                 }
-                if (pendingDest[0] != null && !pendingDest[0].isEmpty()) {
-                    String dest = pendingDest[0];
-                    pendingDest[0] = null;
-                    ui.openCreditsDestination(dest);
-                }
+                runPendingNavigation.run();
             });
 
             TeleVipNextFragmentFactory.Callbacks callbacks = new TeleVipNextFragmentFactory.Callbacks(
@@ -65,10 +90,9 @@ public class SettingsController {
                         if (!ui.isWelcomeGateActive()) {
                             UpdateManager.onTeleVipNextOpened(act);
                             UpdateBanner.bringToFrontIfShown(act);
-                            if (pendingDest[0] != null && !pendingDest[0].isEmpty()) {
-                                String dest = pendingDest[0];
-                                pendingDest[0] = null;
-                                com.magiii.televipnext.core.utils.MainThread.post(() -> ui.openCreditsDestination(dest));
+                            if ((pendingKey[0] != null && !pendingKey[0].isEmpty())
+                                    || (pendingDest[0] != null && !pendingDest[0].isEmpty())) {
+                                com.magiii.televipnext.core.utils.MainThread.post(runPendingNavigation);
                             }
                         }
                         return v;

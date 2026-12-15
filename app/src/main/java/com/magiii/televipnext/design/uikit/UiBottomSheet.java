@@ -633,6 +633,31 @@ public final class UiBottomSheet {
     }
 
     /**
+     * Scrolls the active scrollable pane so {@code target} is visible near the top.
+     */
+    public void scrollToView(View target, boolean smooth) {
+        ScrollView sv = activeScrollView;
+        if (sv == null || target == null || sv.getChildCount() == 0) return;
+        sv.post(() -> {
+            if (sv.getChildCount() == 0) return;
+            View ancestor = sv.getChildAt(0);
+            int top = 0;
+            View cur = target;
+            while (cur != null && cur != ancestor && cur != sv) {
+                top += cur.getTop();
+                android.view.ViewParent parent = cur.getParent();
+                cur = parent instanceof View ? (View) parent : null;
+            }
+            int targetY = Math.max(0, top - AndroidHelpers.dp(activity, 16));
+            if (smooth) {
+                sv.smoothScrollTo(0, targetY);
+            } else {
+                sv.scrollTo(0, targetY);
+            }
+        });
+    }
+
+    /**
      * Installs a pinned {@link UiDesign.SegmentedTabBar} and a swipeable multi-tab pager on the
      * root page. Automatically enables {@link #setFixedHeight(boolean) fixed height} so switching
      * tabs never jumps vertically, gives each tab its own independent {@link ScrollView}, and wires
