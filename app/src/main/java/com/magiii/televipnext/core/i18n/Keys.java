@@ -1532,6 +1532,17 @@ public class Keys {
     public static final String ExportChatHistoryLimitAll = "ExportChatHistoryLimitAll";
     public static final String ExportChatHistoryTopicOnly = "ExportChatHistoryTopicOnly";
     public static final String ExportChatHistoryStart = "ExportChatHistoryStart";
+    public static final String ExportFormatLabel = "ExportFormatLabel";
+    public static final String ExportFormatBoth = "ExportFormatBoth";
+    public static final String ExportFormatHtml = "ExportFormatHtml";
+    public static final String ExportFormatJson = "ExportFormatJson";
+    public static final String ExportLimitCustom = "ExportLimitCustom";
+    public static final String ExportLimitCustomTitle = "ExportLimitCustomTitle";
+    public static final String ExportLimitCustomHint = "ExportLimitCustomHint";
+    public static final String ExportTimeRangeLabel = "ExportTimeRangeLabel";
+    public static final String ExportTimeRangeAll = "ExportTimeRangeAll";
+    public static final String ExportTimeRangeDays = "ExportTimeRangeDays";
+    public static final String ExportTimeRangeYear = "ExportTimeRangeYear";
 
     // Privacy Shield, Anti-Telemetry & Anti-Clutter Suite
     public static final String PrivacyShield = "PrivacyShield";
@@ -2007,6 +2018,20 @@ public class Keys {
     public static final String FullExportScopeLabel = "FullExportScopeLabel";
     public static final String FullExportScopeAllAccounts = "FullExportScopeAllAccounts";
     public static final String FullExportScopeCurrentAccount = "FullExportScopeCurrentAccount";
+    public static final String FullExportSingleAccount = "FullExportSingleAccount";
+    public static final String FullExportChatScopeLabel = "FullExportChatScopeLabel";
+    public static final String FullExportChatScopeDesc = "FullExportChatScopeDesc";
+    public static final String FullExportTypeBots = "FullExportTypeBots";
+    public static final String FullExportPickChats = "FullExportPickChats";
+    public static final String FullExportPickChatsCount = "FullExportPickChatsCount";
+    public static final String FullExportPickAccountTitle = "FullExportPickAccountTitle";
+    public static final String FullExportUseTypeFilters = "FullExportUseTypeFilters";
+    public static final String FullExportLimitLabel = "FullExportLimitLabel";
+    public static final String FullExportLimitDesc = "FullExportLimitDesc";
+    public static final String FullExportLimitPerChatShort = "FullExportLimitPerChatShort";
+    public static final String FullExportPreviewCounting = "FullExportPreviewCounting";
+    public static final String FullExportPreviewReady = "FullExportPreviewReady";
+    public static final String FullExportPreviewNone = "FullExportPreviewNone";
     public static final String FullExportIncludeHidden = "FullExportIncludeHidden";
     public static final String FullExportIncludeHiddenDesc = "FullExportIncludeHiddenDesc";
     public static final String FullExportAction = "FullExportAction";

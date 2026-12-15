@@ -115,9 +115,27 @@ public final class UiChatPickerPage {
             String titleOverride,
             SelectionAdapter adapter,
             Runnable onChanged) {
+        open(activity, sheet, palette, mediumTf, rtl, UserConfig.getSelectedAccount(),
+                titleOverride, adapter, onChanged);
+    }
+
+    /**
+     * Pushes a searchable chat multi-select page for {@code account} onto {@code sheet}.
+     */
+    public static void open(
+            Activity activity,
+            UiBottomSheet sheet,
+            UiDesign.Palette palette,
+            Typeface mediumTf,
+            boolean rtl,
+            int account,
+            String titleOverride,
+            SelectionAdapter adapter,
+            Runnable onChanged) {
         if (activity == null || sheet == null || palette == null || adapter == null) return;
+        int resolvedAccount = account >= 0 ? account : UserConfig.getSelectedAccount();
         new UiChatPickerPage(
-                activity, sheet, palette, mediumTf, rtl, UserConfig.getSelectedAccount(),
+                activity, sheet, palette, mediumTf, rtl, resolvedAccount,
                 titleOverride, false, null, adapter, onChanged, null).show();
     }
 

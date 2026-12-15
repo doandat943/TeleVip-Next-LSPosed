@@ -12,6 +12,7 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TimeZone;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
@@ -88,8 +89,13 @@ public class ChatHistoryExporterTest {
         String sql = ChatHistoryExporter.buildSelectMessagesSql("messages_v2", -100555L, 500);
         assertEquals("SELECT data, mid, date, out FROM messages_v2 WHERE uid = -100555 ORDER BY date DESC, mid DESC LIMIT 500", sql);
 
-        String clampedSql = ChatHistoryExporter.buildSelectMessagesSql("messages_topics", 42L, 999999);
-        assertTrue(clampedSql.endsWith("LIMIT " + ChatHistoryExporter.MAX_LOCAL_EXPORT_MESSAGES));
+        String clampedSql = ChatHistoryExporter.buildSelectMessagesSql("messages_topics", 42L, 120_000);
+        assertTrue(clampedSql.endsWith("LIMIT 120000"));
+
+        String unlimitedSql = ChatHistoryExporter.buildSelectMessagesSql(
+                "messages_topics", 42L, ChatExportOptions.UNLIMITED);
+        assertEquals("SELECT data, mid, date, out FROM messages_topics WHERE uid = 42 ORDER BY date DESC, mid DESC",
+                unlimitedSql);
 
         // Topic matching rules
         assertTrue(ChatHistoryExporter.matchesTopicId(120, 0, 0, false, 0L));
@@ -113,5 +119,46 @@ public class ChatHistoryExporterTest {
         assertEquals(
                 "SELECT data, mid, date, out FROM messages_topics WHERE uid = -100555 AND (date < 1700000100 OR (date = 1700000100 AND mid < 420)) ORDER BY date DESC, mid DESC LIMIT 500",
                 nextChunk);
+
+        String rangedChunk = ChatHistoryExporter.buildSelectMessagesChunkSql(
+                "messages_v2", 777L, 1700000900, 55, 1699900000, 250, true);
+        assertEquals(
+                "SELECT data, mid, date, out FROM messages_v2 WHERE uid = 777 AND date >= 1699900000 AND (date < 1700000900 OR (date = 1700000900 AND mid < 55)) ORDER BY date DESC, mid DESC LIMIT 250",
+                rangedChunk);
+    }
+
+    @Test
+    public void writesFormatSpecificSingleChatZipArchivesCleanly() throws Exception {
+        List<ChatHistoryExporter.ExportedMessage> messages = Arrays.asList(
+                new ChatHistoryExporter.ExportedMessage(1, 10L, "Alice", 1767225600, "Hi", "", false, false)
+        );
+
+        ByteArrayOutputStream htmlOnly = new ByteArrayOutputStream();
+        ChatHistoryExporter.writeZipArchive(
+                htmlOnly, "Solo", 10L, messages, 1767226000000L, TimeZone.getTimeZone("UTC"),
+                ChatExportOptions.ExportFormat.HTML_ONLY);
+        Set<String> htmlEntries = readEntryNames(htmlOnly.toByteArray());
+        assertEquals(1, htmlEntries.size());
+        assertTrue(htmlEntries.contains("index.html"));
+
+        ByteArrayOutputStream jsonOnly = new ByteArrayOutputStream();
+        ChatHistoryExporter.writeZipArchive(
+                jsonOnly, "Solo", 10L, messages, 1767226000000L, TimeZone.getTimeZone("UTC"),
+                ChatExportOptions.ExportFormat.JSON_ONLY);
+        Set<String> jsonEntries = readEntryNames(jsonOnly.toByteArray());
+        assertEquals(1, jsonEntries.size());
+        assertTrue(jsonEntries.contains("messages.json"));
+    }
+
+    private static Set<String> readEntryNames(byte[] zipBytes) throws Exception {
+        Set<String> names = new java.util.HashSet<>();
+        try (ZipInputStream zis = new ZipInputStream(new ByteArrayInputStream(zipBytes))) {
+            ZipEntry e;
+            while ((e = zis.getNextEntry()) != null) {
+                names.add(e.getName());
+                zis.closeEntry();
+            }
+        }
+        return names;
     }
 }

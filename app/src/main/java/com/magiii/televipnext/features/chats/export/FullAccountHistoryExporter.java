@@ -1,11 +1,14 @@
 package com.magiii.televipnext.features.chats.export;
 
 import android.app.Activity;
+import android.app.Dialog;
 import android.content.Context;
 import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
 import android.os.Environment;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.HapticFeedbackConstants;
 import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -13,6 +16,10 @@ import android.widget.Toast;
 
 import com.google.gson.stream.JsonWriter;
 import com.magiii.televipnext.core.privacy.PrivacyContext;
+import com.magiii.televipnext.features.chats.export.ChatExportOptions.ChatCategory;
+import com.magiii.televipnext.features.chats.export.ChatExportOptions.ExportFormat;
+import com.magiii.televipnext.features.chats.export.ChatExportOptions.FilterMode;
+import com.magiii.televipnext.features.chats.export.ChatExportOptions.TimeRange;
 import com.magiii.televipnext.features.hiddenchats.HiddenChatsAuth;
 import com.magiii.televipnext.features.hiddenchats.HiddenChatsConfig;
 import com.magiii.televipnext.features.messages.time.MessageTimeConfig;
@@ -20,8 +27,11 @@ import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.i18n.Translator;
 import com.magiii.televipnext.core.logging.Logger;
 import com.magiii.televipnext.design.uikit.UiBottomSheet;
+import com.magiii.televipnext.design.uikit.UiChatPickerPage;
 import com.magiii.televipnext.design.uikit.UiDesign;
+import com.magiii.televipnext.design.uikit.UiDialog;
 import com.magiii.televipnext.design.uikit.UiSheetComponents;
+import com.magiii.televipnext.design.uikit.UiWrapFlowLayout;
 import com.magiii.televipnext.core.utils.DownloadsFileWriter;
 import com.magiii.televipnext.core.utils.Utils;
 import com.magiii.televipnext.telegram.virtuals.actionbar.Theme;
@@ -45,14 +55,17 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Date;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.TimeZone;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
@@ -90,13 +103,68 @@ public final class FullAccountHistoryExporter {
     public static final class ChatExportData {
         public final long dialogId;
         public final String title;
+        public final ChatExportOptions.ChatCategory category;
         public final List<ChatHistoryExporter.ExportedMessage> messages;
 
         public ChatExportData(long dialogId, String title, List<ChatHistoryExporter.ExportedMessage> messages) {
+            this(dialogId, title,
+                    dialogId > 0L ? ChatExportOptions.ChatCategory.PRIVATE : ChatExportOptions.ChatCategory.GROUPS,
+                    messages);
+        }
+
+        public ChatExportData(
+                long dialogId,
+                String title,
+                ChatExportOptions.ChatCategory category,
+                List<ChatHistoryExporter.ExportedMessage> messages) {
             this.dialogId = dialogId;
             this.title = title != null && !title.isEmpty() ? title : ("Chat " + dialogId);
+            this.category = category != null
+                    ? category
+                    : (dialogId > 0L ? ChatExportOptions.ChatCategory.PRIVATE : ChatExportOptions.ChatCategory.GROUPS);
             this.messages = messages != null ? messages : Collections.emptyList();
         }
+    }
+
+    public static final class CatalogDialog {
+        public final int accountIndex;
+        public final long dialogId;
+        public final ChatExportOptions.ChatCategory category;
+        public final boolean hidden;
+        public final boolean encrypted;
+
+        public CatalogDialog(
+                int accountIndex,
+                long dialogId,
+                ChatExportOptions.ChatCategory category,
+                boolean hidden,
+                boolean encrypted) {
+            this.accountIndex = accountIndex;
+            this.dialogId = dialogId;
+            this.category = category != null
+                    ? category
+                    : (dialogId > 0L ? ChatExportOptions.ChatCategory.PRIVATE : ChatExportOptions.ChatCategory.GROUPS);
+            this.hidden = hidden;
+            this.encrypted = encrypted;
+        }
+    }
+
+    public static List<CatalogDialog> filterDialogs(
+            List<CatalogDialog> dialogs,
+            Set<Integer> selectedAccounts,
+            ChatExportOptions options) {
+        if (dialogs == null || dialogs.isEmpty() || options == null || !options.hasValidDialogScope()) {
+            return Collections.emptyList();
+        }
+        List<CatalogDialog> out = new ArrayList<>();
+        for (CatalogDialog d : dialogs) {
+            if (d == null || d.dialogId == 0L || d.encrypted) continue;
+            if (selectedAccounts != null && !selectedAccounts.contains(d.accountIndex)) continue;
+            if (!options.includeHidden && d.hidden) continue;
+            if (!options.matchesDialog(d.accountIndex, d.dialogId, d.category)) continue;
+            out.add(d);
+        }
+        return out;
     }
 
     public static final class AccountExportData {
@@ -139,10 +207,25 @@ public final class FullAccountHistoryExporter {
             List<AccountExportData> accounts,
             long exportedAtMs,
             TimeZone timeZone) throws IOException {
+        writeFullExportZip(
+                out,
+                accounts,
+                ChatExportOptions.builder().maxMessagesPerChat(ChatExportOptions.UNLIMITED).build(),
+                exportedAtMs,
+                timeZone);
+    }
+
+    public static void writeFullExportZip(
+            OutputStream out,
+            List<AccountExportData> accounts,
+            ChatExportOptions options,
+            long exportedAtMs,
+            TimeZone timeZone) throws IOException {
         TimeZone tz = timeZone != null ? timeZone : TimeZone.getDefault();
+        ChatExportOptions cfg = options != null ? options : ChatExportOptions.defaults();
         List<AccountExportData> safeAccounts = accounts != null ? accounts : Collections.emptyList();
 
-        try (StreamingZipSession zip = new StreamingZipSession(out, exportedAtMs, tz)) {
+        try (StreamingZipSession zip = new StreamingZipSession(out, cfg, exportedAtMs, tz)) {
             for (AccountExportData accData : safeAccounts) {
                 if (accData == null || accData.account == null) continue;
                 StreamingZipSession.AccountSession accSession = zip.beginAccount(accData.account);
@@ -157,6 +240,7 @@ public final class FullAccountHistoryExporter {
 
     private static final class StreamingZipSession implements AutoCloseable {
         final ZipOutputStream zos;
+        final ChatExportOptions options;
         final long exportedAtMs;
         final TimeZone tz;
         final List<AccountZipIndex> manifestIndex = new ArrayList<>();
@@ -173,8 +257,9 @@ public final class FullAccountHistoryExporter {
             }
         }
 
-        StreamingZipSession(OutputStream out, long exportedAtMs, TimeZone tz) {
+        StreamingZipSession(OutputStream out, ChatExportOptions options, long exportedAtMs, TimeZone tz) {
             this.zos = new ZipOutputStream(out);
+            this.options = options != null ? options : ChatExportOptions.defaults();
             this.exportedAtMs = exportedAtMs;
             this.tz = tz != null ? tz : TimeZone.getDefault();
         }
@@ -190,39 +275,43 @@ public final class FullAccountHistoryExporter {
             if (acc == null || chat == null) return;
             String chatSlug = uniqueSlug(acc.usedChatSlugs, chat.title, chat.dialogId);
             String baseDir = "accounts/" + acc.accSlug + "/chats/" + chatSlug + "/";
-            String htmlPath = baseDir + "index.html";
-            String jsonPath = baseDir + "messages.json";
+            String htmlPath = options.format.includesHtml() ? (baseDir + "index.html") : null;
+            String jsonPath = options.format.includesJson() ? (baseDir + "messages.json") : null;
 
-            zos.putNextEntry(new ZipEntry(htmlPath));
-            BufferedWriter hw = new BufferedWriter(
-                    new OutputStreamWriter(zos, StandardCharsets.UTF_8), STREAM_BUF_CHARS);
-            ChatHistoryExporter.writeHtml(hw, chat.title, chat.dialogId, chat.messages, tz);
-            hw.flush();
-            zos.closeEntry();
+            if (htmlPath != null) {
+                zos.putNextEntry(new ZipEntry(htmlPath));
+                BufferedWriter hw = new BufferedWriter(
+                        new OutputStreamWriter(zos, StandardCharsets.UTF_8), STREAM_BUF_CHARS);
+                ChatHistoryExporter.writeHtml(hw, chat.title, chat.dialogId, chat.messages, tz);
+                hw.flush();
+                zos.closeEntry();
+            }
 
-            zos.putNextEntry(new ZipEntry(jsonPath));
-            BufferedWriter jw = new BufferedWriter(
-                    new OutputStreamWriter(zos, StandardCharsets.UTF_8), STREAM_BUF_CHARS);
-            ChatHistoryExporter.writeJson(jw, chat.title, chat.dialogId, chat.messages, exportedAtMs);
-            jw.flush();
-            zos.closeEntry();
+            if (jsonPath != null) {
+                zos.putNextEntry(new ZipEntry(jsonPath));
+                BufferedWriter jw = new BufferedWriter(
+                        new OutputStreamWriter(zos, StandardCharsets.UTF_8), STREAM_BUF_CHARS);
+                ChatHistoryExporter.writeJson(jw, chat.title, chat.dialogId, chat.messages, exportedAtMs);
+                jw.flush();
+                zos.closeEntry();
+            }
 
             acc.index.chats.add(new ChatZipIndex(
-                    chat.dialogId, chat.title, chat.messages.size(), htmlPath, jsonPath));
+                    chat.dialogId, chat.title, chat.category, chat.messages.size(), htmlPath, jsonPath));
         }
 
         void finish() throws IOException {
             zos.putNextEntry(new ZipEntry("manifest.json"));
             BufferedWriter mw = new BufferedWriter(
                     new OutputStreamWriter(zos, StandardCharsets.UTF_8), STREAM_BUF_CHARS);
-            writeManifestJson(mw, manifestIndex, exportedAtMs);
+            writeManifestJson(mw, manifestIndex, options, exportedAtMs);
             mw.flush();
             zos.closeEntry();
 
             zos.putNextEntry(new ZipEntry("index.html"));
             BufferedWriter iw = new BufferedWriter(
                     new OutputStreamWriter(zos, StandardCharsets.UTF_8), STREAM_BUF_CHARS);
-            writeMasterIndexHtml(iw, manifestIndex, exportedAtMs, tz);
+            writeMasterIndexHtml(iw, manifestIndex, options, exportedAtMs, tz);
             iw.flush();
             zos.closeEntry();
 
@@ -238,13 +327,21 @@ public final class FullAccountHistoryExporter {
     private static final class ChatZipIndex {
         final long dialogId;
         final String title;
+        final ChatExportOptions.ChatCategory category;
         final int messageCount;
         final String htmlPath;
         final String jsonPath;
 
-        ChatZipIndex(long dialogId, String title, int messageCount, String htmlPath, String jsonPath) {
+        ChatZipIndex(
+                long dialogId,
+                String title,
+                ChatExportOptions.ChatCategory category,
+                int messageCount,
+                String htmlPath,
+                String jsonPath) {
             this.dialogId = dialogId;
             this.title = title;
+            this.category = category != null ? category : ChatExportOptions.ChatCategory.GROUPS;
             this.messageCount = messageCount;
             this.htmlPath = htmlPath;
             this.jsonPath = jsonPath;
@@ -262,7 +359,11 @@ public final class FullAccountHistoryExporter {
     }
 
     private static void writeManifestJson(
-            Writer out, List<AccountZipIndex> accounts, long exportedAtMs) throws IOException {
+            Writer out,
+            List<AccountZipIndex> accounts,
+            ChatExportOptions options,
+            long exportedAtMs) throws IOException {
+        ChatExportOptions cfg = options != null ? options : ChatExportOptions.defaults();
         int totalChats = 0;
         int totalMsgs = 0;
         for (AccountZipIndex a : accounts) {
@@ -275,8 +376,14 @@ public final class FullAccountHistoryExporter {
         jw.setHtmlSafe(false);
         jw.beginObject();
         jw.name("format").value(MANIFEST_FORMAT);
-        jw.name("version").value(1);
+        jw.name("version").value(2);
         jw.name("exported_at_ms").value(exportedAtMs);
+        jw.name("options").beginObject();
+        jw.name("max_per_chat").value(cfg.maxMessagesPerChat);
+        jw.name("time_range_days").value(cfg.timeRange.days);
+        jw.name("file_format").value(cfg.format.id);
+        jw.name("include_hidden").value(cfg.includeHidden);
+        jw.endObject();
         jw.name("account_count").value(accounts.size());
         jw.name("chat_count").value(totalChats);
         jw.name("message_count").value(totalMsgs);
@@ -291,9 +398,10 @@ public final class FullAccountHistoryExporter {
                 jw.beginObject();
                 jw.name("dialog_id").value(c.dialogId);
                 jw.name("title").value(c.title);
+                jw.name("chat_type").value(c.category.id);
                 jw.name("message_count").value(c.messageCount);
-                jw.name("html_path").value(c.htmlPath);
-                jw.name("json_path").value(c.jsonPath);
+                if (c.htmlPath != null) jw.name("html_path").value(c.htmlPath);
+                if (c.jsonPath != null) jw.name("json_path").value(c.jsonPath);
                 jw.endObject();
             }
             jw.endArray();
@@ -305,7 +413,12 @@ public final class FullAccountHistoryExporter {
     }
 
     private static void writeMasterIndexHtml(
-            Writer out, List<AccountZipIndex> accounts, long exportedAtMs, TimeZone tz) throws IOException {
+            Writer out,
+            List<AccountZipIndex> accounts,
+            ChatExportOptions options,
+            long exportedAtMs,
+            TimeZone tz) throws IOException {
+        ChatExportOptions cfg = options != null ? options : ChatExportOptions.defaults();
         int totalChats = 0;
         int totalMsgs = 0;
         for (AccountZipIndex a : accounts) {
@@ -318,17 +431,21 @@ public final class FullAccountHistoryExporter {
         out.write("<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\">");
         out.write("<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">");
         out.write("<title>TeleVip Next Multi-Account Chat Archive</title><style>");
-        out.write(":root{color-scheme:light dark;--bg:#f2f4f8;--card:#fff;--fg:#111827;--muted:#6b7280;--accent:#2a85ff}");
-        out.write("@media(prefers-color-scheme:dark){:root{--bg:#0e131b;--card:#171f2b;--fg:#f3f4f6;--muted:#9ca3af;--accent:#5ab0ff}}");
+        out.write(":root{color-scheme:light dark;--bg:#f2f4f8;--card:#fff;--fg:#111827;--muted:#6b7280;--accent:#2a85ff;--chip:rgba(42,133,255,.12)}");
+        out.write("@media(prefers-color-scheme:dark){:root{--bg:#0e131b;--card:#171f2b;--fg:#f3f4f6;--muted:#9ca3af;--accent:#5ab0ff;--chip:rgba(90,176,255,.16)}}");
         out.write("body{margin:0;font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--fg)}");
-        out.write("header{position:sticky;top:0;background:var(--card);padding:14px 18px;border-bottom:1px solid rgba(128,128,128,.2);display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}");
+        out.write("header{position:sticky;top:0;background:var(--card);padding:14px 18px;border-bottom:1px solid rgba(128,128,128,.2);display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;z-index:2}");
         out.write("header h1{margin:0;font-size:18px}header small{color:var(--muted)}");
-        out.write("#q{padding:7px 12px;border-radius:10px;border:1px solid rgba(128,128,128,.3);background:var(--bg);color:var(--fg);min-width:210px}");
+        out.write(".bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap}");
+        out.write("#q{padding:7px 12px;border-radius:10px;border:1px solid rgba(128,128,128,.3);background:var(--bg);color:var(--fg);min-width:200px}");
+        out.write(".fbtn{padding:6px 10px;border-radius:9px;border:1px solid rgba(128,128,128,.25);background:transparent;color:var(--fg);font-size:12px;cursor:pointer}");
+        out.write(".fbtn.on{background:var(--accent);color:#fff;border-color:var(--accent)}");
         out.write("main{max-width:920px;margin:18px auto;padding:0 12px 48px}");
         out.write(".acc{background:var(--card);border-radius:14px;padding:14px 16px;margin-bottom:16px;box-shadow:0 1px 3px rgba(0,0,0,.06)}");
         out.write(".acc h2{margin:0 0 10px;font-size:15px;color:var(--accent)}");
         out.write(".row{display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-top:1px solid rgba(128,128,128,.15);gap:12px}");
         out.write(".row a{color:var(--fg);text-decoration:none;font-weight:500}.row a:hover{color:var(--accent)}");
+        out.write(".tag{display:inline-block;font-size:10px;text-transform:uppercase;letter-spacing:.4px;padding:2px 6px;border-radius:6px;background:var(--chip);color:var(--accent);margin-left:6px}");
         out.write(".meta{color:var(--muted);font-size:12px;white-space:nowrap}");
         out.write("</style></head><body><header><div><h1>TeleVip Next Chat Archive</h1><small>");
         out.write(Integer.toString(accounts.size()));
@@ -336,9 +453,20 @@ public final class FullAccountHistoryExporter {
         out.write(Integer.toString(totalChats));
         out.write(" chats · ");
         out.write(Integer.toString(totalMsgs));
-        out.write(" messages · ");
+        out.write(" messages");
+        out.write(cfg.isUnlimited() ? " · All cached/chat" : (" · Max " + cfg.maxMessagesPerChat + "/chat"));
+        if (cfg.timeRange.days > 0) {
+            out.write(" · Last " + cfg.timeRange.days + "d");
+        }
+        out.write(" · ");
         out.write(ChatHistoryExporter.escapeHtml(fmt.format(new Date(exportedAtMs))));
-        out.write("</small></div><input id=\"q\" type=\"search\" placeholder=\"Filter chats...\"></header><main>");
+        out.write("</small></div><div class=\"bar\">");
+        out.write("<button class=\"fbtn on\" data-f=\"all\">All</button>");
+        out.write("<button class=\"fbtn\" data-f=\"private\">Private</button>");
+        out.write("<button class=\"fbtn\" data-f=\"group\">Groups</button>");
+        out.write("<button class=\"fbtn\" data-f=\"channel\">Channels</button>");
+        out.write("<button class=\"fbtn\" data-f=\"bot\">Bots</button>");
+        out.write("<input id=\"q\" type=\"search\" placeholder=\"Filter chats...\"></div></header><main>");
 
         for (AccountZipIndex a : accounts) {
             out.write("<section class=\"acc\"><h2>");
@@ -347,11 +475,16 @@ public final class FullAccountHistoryExporter {
             out.write(Integer.toString(a.chats.size()));
             out.write(")</h2>");
             for (ChatZipIndex c : a.chats) {
-                out.write("<div class=\"row\"><a href=\"");
-                out.write(ChatHistoryExporter.escapeHtml(c.htmlPath));
+                String href = c.htmlPath != null ? c.htmlPath : (c.jsonPath != null ? c.jsonPath : "#");
+                out.write("<div class=\"row\" data-cat=\"");
+                out.write(ChatHistoryExporter.escapeHtml(c.category.id));
+                out.write("\"><div><a href=\"");
+                out.write(ChatHistoryExporter.escapeHtml(href));
                 out.write("\">");
                 out.write(ChatHistoryExporter.escapeHtml(c.title));
-                out.write("</a><span class=\"meta\">");
+                out.write("</a><span class=\"tag\">");
+                out.write(ChatHistoryExporter.escapeHtml(c.category.id));
+                out.write("</span></div><span class=\"meta\">");
                 out.write(Integer.toString(c.messageCount));
                 out.write(" msgs · ID ");
                 out.write(Long.toString(c.dialogId));
@@ -361,11 +494,17 @@ public final class FullAccountHistoryExporter {
         }
 
         out.write("</main><script>");
-        out.write("document.getElementById('q').addEventListener('input',function(e){");
-        out.write("var s=e.target.value.toLowerCase();");
-        out.write("document.querySelectorAll('.row').forEach(function(el){");
-        out.write("el.style.display=!s||el.textContent.toLowerCase().indexOf(s)!==-1?'':'none';");
-        out.write("});});</script></body></html>");
+        out.write("var cat='all',q='';function apply(){");
+        out.write("document.querySelectorAll('.acc').forEach(function(sec){var vis=0;");
+        out.write("sec.querySelectorAll('.row').forEach(function(el){");
+        out.write("var ok=(cat==='all'||el.getAttribute('data-cat')===cat)&&(!q||el.textContent.toLowerCase().indexOf(q)!==-1);");
+        out.write("el.style.display=ok?'':'none';if(ok)vis++;});");
+        out.write("sec.style.display=vis>0?'':'none';});}");
+        out.write("document.getElementById('q').addEventListener('input',function(e){q=e.target.value.toLowerCase();apply();});");
+        out.write("document.querySelectorAll('.fbtn').forEach(function(b){b.addEventListener('click',function(){");
+        out.write("document.querySelectorAll('.fbtn').forEach(function(x){x.classList.remove('on');});");
+        out.write("b.classList.add('on');cat=b.getAttribute('data-f');apply();});});");
+        out.write("</script></body></html>");
         out.flush();
     }
 
@@ -430,6 +569,26 @@ public final class FullAccountHistoryExporter {
         return new ArrayList<>(seen);
     }
 
+    private static List<CatalogDialog> collectAccountCatalog(List<AccountMeta> accounts) {
+        if (accounts == null || accounts.isEmpty()) return Collections.emptyList();
+        List<CatalogDialog> all = new ArrayList<>();
+        for (AccountMeta meta : accounts) {
+            if (meta == null) continue;
+            List<Long> dialogIds = queryLocalDialogIds(meta.accountIndex);
+            for (Long didObj : dialogIds) {
+                if (didObj == null || didObj == 0L) continue;
+                long did = didObj;
+                boolean encrypted = PrivacyContext.isEncryptedDialog(did);
+                boolean hidden = !encrypted && PrivacyContext.isHiddenDialog(meta.accountIndex, did);
+                ChatExportOptions.ChatCategory category = encrypted
+                        ? ChatExportOptions.ChatCategory.PRIVATE
+                        : ChatExportOptions.classifyDialog(meta.accountIndex, did);
+                all.add(new CatalogDialog(meta.accountIndex, did, category, hidden, encrypted));
+            }
+        }
+        return all;
+    }
+
     public static void showFullExportSheet(Context ctx) {
         final Activity activity = ctx instanceof Activity ? (Activity) ctx : Utils.getCurrentActivity();
         if (activity == null || activity.isFinishing()) return;
@@ -444,63 +603,25 @@ public final class FullAccountHistoryExporter {
             final UiDesign.Palette p = UiDesign.Palette.of(Theme.isLight());
             final Typeface mediumTf = AndroidHelpers.mediumTypeface();
             final boolean rtl = Translator.isRtl();
-            final int currentAcc = UserConfig.getSelectedAccount();
 
             final UiBottomSheet sheet = UiBottomSheet.create(
                     activity, p, mediumTf,
                     Translator.get(Keys.FullExportTitle),
                     Translator.get(Keys.FullExportSubtitle),
-                    0.78f, 560);
+                    0.85f, 640);
 
-            LinearLayout optionsCard = UiSheetComponents.createCard(activity, p);
-            final int[] scopeIdx = {0}; // 0 = all active accounts, 1 = current account
-            final int[] limitIdx = {2}; // default: 2,000 per chat
+            final Set<Integer> selectedAccounts = new LinkedHashSet<>();
+            for (AccountMeta acc : activeAccounts) {
+                selectedAccounts.add(acc.accountIndex);
+            }
+            final int[] categoryMask = {ChatExportOptions.CATEGORY_ALL};
+            final FilterMode[] filterMode = {FilterMode.BY_CATEGORY};
+            final Map<Integer, LinkedHashMap<Long, String>> specificChatsByAcc = new LinkedHashMap<>();
+            final int[] limitHolder = {ChatExportOptions.DEFAULT_PER_CHAT_LIMIT};
+            final TimeRange[] rangeHolder = {TimeRange.ALL};
+            final ExportFormat[] formatHolder = {ExportFormat.HTML_AND_JSON};
             final boolean[] includeHidden = {false};
-
-            if (activeAccounts.size() > 1) {
-                String[] scopes = {
-                        Translator.get(Keys.FullExportScopeAllAccounts, activeAccounts.size()),
-                        Translator.get(Keys.FullExportScopeCurrentAccount)
-                };
-                UiSheetComponents.addChipSelectorRow(
-                        activity, p, mediumTf, rtl, optionsCard,
-                        Translator.get(Keys.FullExportScopeLabel),
-                        scopes,
-                        () -> scopeIdx[0],
-                        idx -> scopeIdx[0] = idx,
-                        false);
-            }
-
-            String[] limits = {
-                    "100", "500", "2,000", Translator.get(Keys.ExportChatHistoryLimitAll)
-            };
-            UiSheetComponents.addChipSelectorRow(
-                    activity, p, mediumTf, rtl, optionsCard,
-                    Translator.get(Keys.ExportChatHistoryLimitLabel),
-                    limits,
-                    () -> limitIdx[0],
-                    idx -> limitIdx[0] = idx,
-                    activeAccounts.size() > 1);
-
-            final boolean anyHidden = hasAnyHiddenChats(activeAccounts);
-            if (anyHidden) {
-                UiSheetComponents.addToggleRow(
-                        activity, p, null, rtl, optionsCard,
-                        Translator.get(Keys.FullExportIncludeHidden),
-                        Translator.get(Keys.FullExportIncludeHiddenDesc),
-                        () -> includeHidden[0],
-                        v -> includeHidden[0] = v,
-                        null,
-                        true);
-            }
-            sheet.content.addView(optionsCard, UiSheetComponents.matchWrap());
-
-            final TextView statusTv = new TextView(activity);
-            statusTv.setTextColor(p.textSecondary);
-            statusTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
-            statusTv.setGravity(Gravity.CENTER);
-            statusTv.setVisibility(View.GONE);
-            sheet.content.addView(statusTv, UiSheetComponents.topMarginLp(activity, 10));
+            final AtomicReference<List<CatalogDialog>> catalogRef = new AtomicReference<>(null);
 
             final TextView startBtn = UiSheetComponents.createActionButton(
                     activity, p, mediumTf,
@@ -512,43 +633,116 @@ public final class FullAccountHistoryExporter {
                     UiSheetComponents.BUTTON_DANGER);
             cancelBtn.setVisibility(View.GONE);
 
+            final TextView statusTv = createPreviewBanner(activity, p);
             final AtomicBoolean running = new AtomicBoolean(false);
             final AtomicBoolean cancelled = new AtomicBoolean(false);
+
+            final Runnable syncPreview = () -> {
+                if (running.get()) return;
+                ChatExportOptions opts = buildOptionsFromState(
+                        categoryMask[0], filterMode[0], specificChatsByAcc,
+                        limitHolder[0], rangeHolder[0], formatHolder[0], includeHidden[0]);
+                if (!opts.hasValidDialogScope()) {
+                    statusTv.setText(Translator.get(Keys.FullExportPreviewNone));
+                    statusTv.setTextColor(p.tokens.dangerRed);
+                    startBtn.setEnabled(false);
+                    startBtn.setAlpha(0.45f);
+                    return;
+                }
+                startBtn.setEnabled(true);
+                startBtn.setAlpha(1f);
+                List<CatalogDialog> cat = catalogRef.get();
+                if (cat == null) {
+                    statusTv.setText(Translator.get(Keys.FullExportPreviewCounting));
+                    statusTv.setTextColor(p.textSecondary);
+                    return;
+                }
+                int matched = filterDialogs(cat, selectedAccounts, opts).size();
+                statusTv.setText(Translator.get(
+                        Keys.FullExportPreviewReady,
+                        matched,
+                        ChatExportSheetUi.formatLimitShort(opts.maxMessagesPerChat),
+                        ChatExportSheetUi.formatTimeRangeLabel(opts.timeRange),
+                        ChatExportSheetUi.formatFormatLabel(opts.format)));
+                statusTv.setTextColor(p.tokens.accentText);
+            };
+
+            // Card 1: Scope (Accounts, Chat categories / specific picker, Vault hidden chats)
+            LinearLayout scopeCard = UiSheetComponents.createCard(activity, p);
+            addAccountsSection(activity, p, mediumTf, rtl, scopeCard, activeAccounts, selectedAccounts, syncPreview);
+            addChatScopeSection(
+                    activity, sheet, p, mediumTf, rtl, scopeCard,
+                    activeAccounts, selectedAccounts, categoryMask, filterMode, specificChatsByAcc, syncPreview);
+
+            final boolean anyHidden = hasAnyHiddenChats(activeAccounts);
+            if (anyHidden) {
+                UiSheetComponents.addToggleRow(
+                        activity, p, null, rtl, scopeCard,
+                        Translator.get(Keys.FullExportIncludeHidden),
+                        Translator.get(Keys.FullExportIncludeHiddenDesc),
+                        () -> includeHidden[0],
+                        v -> {
+                            includeHidden[0] = v;
+                            syncPreview.run();
+                        },
+                        null,
+                        true);
+            }
+            sheet.content.addView(scopeCard, UiSheetComponents.matchWrap());
+
+            // Card 2: Limits, time range, output format
+            LinearLayout exportCard = UiSheetComponents.createCard(activity, p);
+            ChatExportSheetUi.addLimitSection(
+                    activity, p, mediumTf, rtl, exportCard,
+                    Translator.get(Keys.FullExportLimitLabel),
+                    Translator.get(Keys.FullExportLimitDesc),
+                    limitHolder,
+                    syncPreview,
+                    false);
+            ChatExportSheetUi.addTimeRangeSection(
+                    activity, p, mediumTf, rtl, exportCard,
+                    rangeHolder,
+                    syncPreview,
+                    true);
+            ChatExportSheetUi.addFormatSection(
+                    activity, p, mediumTf, rtl, exportCard,
+                    formatHolder,
+                    syncPreview,
+                    true);
+            sheet.content.addView(exportCard, UiSheetComponents.topMarginLp(activity, 10));
+
+            sheet.content.addView(statusTv, UiSheetComponents.topMarginLp(activity, 10));
 
             final Runnable startWorker = () -> {
                 if (!running.compareAndSet(false, true)) return;
                 cancelled.set(false);
                 startBtn.setVisibility(View.GONE);
                 cancelBtn.setVisibility(View.VISIBLE);
-                statusTv.setVisibility(View.VISIBLE);
+                cancelBtn.setEnabled(true);
+                statusTv.setTextColor(p.textSecondary);
                 statusTv.setText(Translator.get(Keys.ExportChatHistoryWorking));
 
                 final List<AccountMeta> chosenAccounts = new ArrayList<>();
-                if (scopeIdx[0] == 1) {
-                    for (AccountMeta a : activeAccounts) {
-                        if (a.accountIndex == currentAcc) {
-                            chosenAccounts.add(a);
-                            break;
-                        }
+                for (AccountMeta a : activeAccounts) {
+                    if (selectedAccounts.contains(a.accountIndex)) {
+                        chosenAccounts.add(a);
                     }
-                    if (chosenAccounts.isEmpty()) chosenAccounts.add(activeAccounts.get(0));
-                } else {
-                    chosenAccounts.addAll(activeAccounts);
                 }
-                final int maxPerChat = ChatHistoryExporter.EXPORT_LIMIT_PRESETS[limitIdx[0]];
-                final boolean allowConcealed = includeHidden[0];
+                final ChatExportOptions options = buildOptionsFromState(
+                        categoryMask[0], filterMode[0], specificChatsByAcc,
+                        limitHolder[0], rangeHolder[0], formatHolder[0], includeHidden[0]);
                 final Context appCtx = activity.getApplicationContext();
 
                 Thread worker = new Thread(() -> runFullExportWorker(
                         activity, appCtx, sheet, statusTv, startBtn, cancelBtn,
-                        running, cancelled, chosenAccounts, maxPerChat, allowConcealed),
+                        running, cancelled, chosenAccounts, catalogRef.get(), options),
                         "TeleVipNext-FullExport");
                 worker.setDaemon(true);
                 worker.start();
             };
 
             startBtn.setOnClickListener(v -> {
-                if (running.get()) return;
+                if (running.get() || !startBtn.isEnabled()) return;
                 if (includeHidden[0] && anyHidden) {
                     HiddenChatsAuth.promptUnlock(activity, false, decoy -> {
                         if (!decoy) startWorker.run();
@@ -563,8 +757,8 @@ public final class FullAccountHistoryExporter {
                 cancelBtn.setEnabled(false);
             });
 
-            sheet.content.addView(startBtn, UiSheetComponents.topMarginLp(activity, 12));
-            sheet.content.addView(cancelBtn, UiSheetComponents.topMarginLp(activity, 12));
+            sheet.content.addView(startBtn, UiSheetComponents.topMarginLp(activity, 10));
+            sheet.content.addView(cancelBtn, UiSheetComponents.topMarginLp(activity, 10));
             if (sheet.dialog != null) {
                 sheet.dialog.setOnDismissListener(d -> {
                     if (running.get()) {
@@ -572,10 +766,311 @@ public final class FullAccountHistoryExporter {
                     }
                 });
             }
+            syncPreview.run();
+
+            Thread preloader = new Thread(() -> {
+                List<CatalogDialog> loaded = collectAccountCatalog(activeAccounts);
+                catalogRef.set(loaded);
+                MainThread.post(() -> {
+                    if (!activity.isFinishing()) syncPreview.run();
+                });
+            }, "TeleVipNext-FullExportScan");
+            preloader.setDaemon(true);
+            preloader.start();
+
             sheet.present(p.light);
         } catch (Throwable t) {
             Logger.e(t);
         }
+    }
+
+    private static TextView createPreviewBanner(Context ctx, UiDesign.Palette p) {
+        TextView tv = new TextView(ctx);
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.8f);
+        tv.setGravity(Gravity.CENTER);
+        tv.setPadding(
+                UiSheetComponents.dp(ctx, 14),
+                UiSheetComponents.dp(ctx, 10),
+                UiSheetComponents.dp(ctx, 14),
+                UiSheetComponents.dp(ctx, 10));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setCornerRadius(UiSheetComponents.dp(ctx, p.usesFloatingChrome ? 13f : 10f));
+        bg.setColor(p.accentSoft);
+        tv.setBackground(bg);
+        return tv;
+    }
+
+    private static ChatExportOptions buildOptionsFromState(
+            int categoryMask,
+            FilterMode filterMode,
+            Map<Integer, LinkedHashMap<Long, String>> specificChatsByAcc,
+            int maxPerChat,
+            TimeRange range,
+            ExportFormat format,
+            boolean includeHidden) {
+        ChatExportOptions.Builder b = ChatExportOptions.builder()
+                .chatCategoryMask(categoryMask)
+                .filterMode(filterMode)
+                .maxMessagesPerChat(maxPerChat)
+                .timeRange(range)
+                .format(format)
+                .includeHidden(includeHidden);
+        for (Map.Entry<Integer, LinkedHashMap<Long, String>> e : specificChatsByAcc.entrySet()) {
+            if (e.getValue() != null && !e.getValue().isEmpty()) {
+                b.specificDialogsForAccount(e.getKey(), e.getValue().keySet());
+            }
+        }
+        return b.build();
+    }
+
+    private static void addAccountsSection(
+            Activity activity,
+            UiDesign.Palette p,
+            Typeface mediumTf,
+            boolean rtl,
+            LinearLayout card,
+            List<AccountMeta> activeAccounts,
+            Set<Integer> selectedAccounts,
+            Runnable onChanged) {
+        LinearLayout box = ChatExportSheetUi.createSectionBox(activity, false, card, p);
+        ChatExportSheetUi.addSectionTitleAndHint(
+                activity, p, mediumTf, rtl, box,
+                Translator.get(Keys.FullExportScopeLabel),
+                activeAccounts.size() == 1
+                        ? Translator.get(Keys.FullExportSingleAccount, activeAccounts.get(0).label)
+                        : null);
+        if (activeAccounts.size() <= 1) return;
+
+        UiWrapFlowLayout flow = new UiWrapFlowLayout(activity, 6f, 6f, rtl);
+        LinearLayout.LayoutParams fLp = UiSheetComponents.matchWrap();
+        fLp.topMargin = UiSheetComponents.dp(activity, 8);
+        box.addView(flow, fLp);
+
+        final TextView allChip = ChatExportSheetUi.makeChip(
+                activity, p, mediumTf, Translator.get(Keys.FullExportScopeAllAccounts, activeAccounts.size()));
+        final TextView[] accChips = new TextView[activeAccounts.size()];
+
+        final Runnable sync = () -> {
+            boolean allSelected = selectedAccounts.size() == activeAccounts.size();
+            ChatExportSheetUi.styleChip(activity, p, allChip, allSelected);
+            for (int i = 0; i < activeAccounts.size(); i++) {
+                boolean active = selectedAccounts.contains(activeAccounts.get(i).accountIndex);
+                ChatExportSheetUi.styleChip(activity, p, accChips[i], active && !allSelected);
+            }
+        };
+
+        allChip.setOnClickListener(v -> {
+            v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+            for (AccountMeta a : activeAccounts) selectedAccounts.add(a.accountIndex);
+            sync.run();
+            onChanged.run();
+        });
+        flow.addView(allChip);
+
+        for (int i = 0; i < activeAccounts.size(); i++) {
+            final AccountMeta meta = activeAccounts.get(i);
+            TextView chip = ChatExportSheetUi.makeChip(activity, p, mediumTf, meta.label);
+            chip.setOnClickListener(v -> {
+                v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+                if (selectedAccounts.size() == activeAccounts.size()) {
+                    selectedAccounts.clear();
+                    selectedAccounts.add(meta.accountIndex);
+                } else if (selectedAccounts.contains(meta.accountIndex)) {
+                    if (selectedAccounts.size() > 1) {
+                        selectedAccounts.remove(meta.accountIndex);
+                    }
+                } else {
+                    selectedAccounts.add(meta.accountIndex);
+                }
+                sync.run();
+                onChanged.run();
+            });
+            accChips[i] = chip;
+            flow.addView(chip);
+        }
+        sync.run();
+    }
+
+    private static void addChatScopeSection(
+            Activity activity,
+            UiBottomSheet sheet,
+            UiDesign.Palette p,
+            Typeface mediumTf,
+            boolean rtl,
+            LinearLayout card,
+            List<AccountMeta> activeAccounts,
+            Set<Integer> selectedAccounts,
+            int[] categoryMask,
+            FilterMode[] filterMode,
+            Map<Integer, LinkedHashMap<Long, String>> specificChatsByAcc,
+            Runnable onChanged) {
+        LinearLayout box = ChatExportSheetUi.createSectionBox(activity, true, card, p);
+        ChatExportSheetUi.addSectionTitleAndHint(
+                activity, p, mediumTf, rtl, box,
+                Translator.get(Keys.FullExportChatScopeLabel),
+                Translator.get(Keys.FullExportChatScopeDesc));
+
+        final ChatCategory[] categories = {
+                ChatCategory.PRIVATE,
+                ChatCategory.GROUPS,
+                ChatCategory.CHANNELS,
+                ChatCategory.BOTS
+        };
+        final String[] catLabels = {
+                Translator.get(Keys.FilterScopePrivate),
+                Translator.get(Keys.FilterScopeGroups),
+                Translator.get(Keys.FilterScopeChannels),
+                Translator.get(Keys.FullExportTypeBots)
+        };
+
+        UiWrapFlowLayout catFlow = new UiWrapFlowLayout(activity, 6f, 6f, rtl);
+        LinearLayout.LayoutParams catLp = UiSheetComponents.matchWrap();
+        catLp.topMargin = UiSheetComponents.dp(activity, 8);
+        box.addView(catFlow, catLp);
+
+        final TextView[] catChips = new TextView[categories.length];
+        final UiWrapFlowLayout pickedFlow = new UiWrapFlowLayout(activity, 6f, 6f, rtl);
+        LinearLayout.LayoutParams pLp = UiSheetComponents.matchWrap();
+        pLp.topMargin = UiSheetComponents.dp(activity, 8);
+        box.addView(pickedFlow, pLp);
+
+        final Runnable[] syncAll = new Runnable[1];
+        syncAll[0] = () -> {
+            int totalSpecific = 0;
+            for (LinkedHashMap<Long, String> m : specificChatsByAcc.values()) {
+                totalSpecific += m.size();
+            }
+            if (totalSpecific == 0) {
+                filterMode[0] = FilterMode.BY_CATEGORY;
+            }
+            boolean isByCat = (filterMode[0] == FilterMode.BY_CATEGORY);
+            for (int i = 0; i < categories.length; i++) {
+                boolean active = isByCat && ((categoryMask[0] & categories[i].bit) != 0);
+                ChatExportSheetUi.styleChip(activity, p, catChips[i], active);
+            }
+
+            pickedFlow.removeAllViews();
+            String pickLabel = totalSpecific > 0
+                    ? Translator.get(Keys.FullExportPickChatsCount, totalSpecific)
+                    : Translator.get(Keys.FullExportPickChats);
+            TextView pickBtn = ChatExportSheetUi.makeChip(activity, p, mediumTf, pickLabel);
+            ChatExportSheetUi.styleChip(activity, p, pickBtn, !isByCat && totalSpecific > 0);
+            pickBtn.setOnClickListener(v -> {
+                v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+                openSpecificChatPicker(activity, sheet, p, mediumTf, rtl, activeAccounts, selectedAccounts,
+                        specificChatsByAcc, () -> {
+                            int countNow = 0;
+                            for (LinkedHashMap<Long, String> m : specificChatsByAcc.values()) countNow += m.size();
+                            if (countNow > 0) filterMode[0] = FilterMode.SPECIFIC_CHATS;
+                            syncAll[0].run();
+                            onChanged.run();
+                        });
+            });
+            pickedFlow.addView(pickBtn);
+
+            if (!isByCat && totalSpecific > 0) {
+                TextView resetBtn = ChatExportSheetUi.makeChip(
+                        activity, p, mediumTf, Translator.get(Keys.FullExportUseTypeFilters));
+                resetBtn.setOnClickListener(v -> {
+                    v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+                    specificChatsByAcc.clear();
+                    filterMode[0] = FilterMode.BY_CATEGORY;
+                    if (categoryMask[0] == 0) categoryMask[0] = ChatExportOptions.CATEGORY_ALL;
+                    syncAll[0].run();
+                    onChanged.run();
+                });
+                pickedFlow.addView(resetBtn);
+
+                for (final Map.Entry<Integer, LinkedHashMap<Long, String>> accEntry : specificChatsByAcc.entrySet()) {
+                    final int accIdx = accEntry.getKey();
+                    for (final Map.Entry<Long, String> chatEntry : new ArrayList<>(accEntry.getValue().entrySet())) {
+                        final long did = chatEntry.getKey();
+                        TextView tag = ChatExportSheetUi.makeChip(
+                                activity, p, mediumTf, chatEntry.getValue() + "  \u00D7");
+                        tag.setOnClickListener(v -> {
+                            v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+                            LinkedHashMap<Long, String> map = specificChatsByAcc.get(accIdx);
+                            if (map != null) map.remove(did);
+                            syncAll[0].run();
+                            onChanged.run();
+                        });
+                        pickedFlow.addView(tag);
+                    }
+                }
+            }
+        };
+
+        for (int i = 0; i < categories.length; i++) {
+            final int bit = categories[i].bit;
+            TextView chip = ChatExportSheetUi.makeChip(activity, p, mediumTf, catLabels[i]);
+            chip.setOnClickListener(v -> {
+                v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+                if (filterMode[0] != FilterMode.BY_CATEGORY) {
+                    filterMode[0] = FilterMode.BY_CATEGORY;
+                    categoryMask[0] |= bit;
+                } else {
+                    categoryMask[0] ^= bit;
+                }
+                syncAll[0].run();
+                onChanged.run();
+            });
+            catChips[i] = chip;
+            catFlow.addView(chip);
+        }
+        syncAll[0].run();
+    }
+
+    private static void openSpecificChatPicker(
+            Activity activity,
+            UiBottomSheet sheet,
+            UiDesign.Palette p,
+            Typeface mediumTf,
+            boolean rtl,
+            List<AccountMeta> activeAccounts,
+            Set<Integer> selectedAccounts,
+            Map<Integer, LinkedHashMap<Long, String>> specificChatsByAcc,
+            Runnable onUpdated) {
+        List<AccountMeta> candidates = new ArrayList<>();
+        for (AccountMeta a : activeAccounts) {
+            if (selectedAccounts.contains(a.accountIndex)) candidates.add(a);
+        }
+        if (candidates.isEmpty()) candidates.addAll(activeAccounts);
+
+        if (candidates.size() == 1) {
+            int acc = candidates.get(0).accountIndex;
+            LinkedHashMap<Long, String> map = specificChatsByAcc.computeIfAbsent(acc, k -> new LinkedHashMap<>());
+            UiChatPickerPage.open(activity, sheet, p, mediumTf, rtl, acc,
+                    Translator.get(Keys.FilterPickChatsTitle),
+                    UiChatPickerPage.forMap(map),
+                    onUpdated);
+            return;
+        }
+
+        LinearLayout pickerList = new LinearLayout(activity);
+        pickerList.setOrientation(LinearLayout.VERTICAL);
+        final Dialog[] dlgHolder = new Dialog[1];
+        for (int i = 0; i < candidates.size(); i++) {
+            final AccountMeta acc = candidates.get(i);
+            LinkedHashMap<Long, String> existing = specificChatsByAcc.get(acc.accountIndex);
+            int pickedCount = existing != null ? existing.size() : 0;
+            String label = pickedCount > 0 ? (acc.label + " (" + pickedCount + ")") : acc.label;
+            UiSheetComponents.addActionRow(
+                    activity, p, mediumTf, rtl, pickerList,
+                    label, p.textPrimary, i > 0, () -> {
+                        if (dlgHolder[0] != null) dlgHolder[0].dismiss();
+                        LinkedHashMap<Long, String> map = specificChatsByAcc.computeIfAbsent(
+                                acc.accountIndex, k -> new LinkedHashMap<>());
+                        UiChatPickerPage.open(activity, sheet, p, mediumTf, rtl, acc.accountIndex,
+                                Translator.get(Keys.FilterPickChatsTitle) + " · " + acc.label,
+                                UiChatPickerPage.forMap(map),
+                                onUpdated);
+                    });
+        }
+        dlgHolder[0] = new UiDialog.Builder(activity)
+                .setTitle(Translator.get(Keys.FullExportPickAccountTitle))
+                .setView(pickerList)
+                .setNegativeButton(Translator.get(Keys.Cancel), null)
+                .show();
     }
 
     static boolean shouldSkipDialogInExport(int account, long dialogId, boolean allowHidden) {
@@ -604,29 +1099,39 @@ public final class FullAccountHistoryExporter {
             AtomicBoolean running,
             AtomicBoolean cancelled,
             List<AccountMeta> accounts,
-            int maxPerChat,
-            boolean allowConcealed) {
+            List<CatalogDialog> preloadedCatalog,
+            ChatExportOptions options) {
         File tmpZip = null;
         StreamingZipSession zip = null;
         try {
             final long nowMs = System.currentTimeMillis();
+            final long nowSec = nowMs / 1000L;
             final TimeZone tz = MessageTimeConfig.resolveTimeZone();
+            final ChatExportOptions cfg = options != null ? options : ChatExportOptions.defaults();
+            final List<CatalogDialog> catalog = preloadedCatalog != null
+                    ? preloadedCatalog
+                    : collectAccountCatalog(accounts);
+            final Set<Integer> accIds = new LinkedHashSet<>();
+            for (AccountMeta a : accounts) {
+                if (a != null) accIds.add(a.accountIndex);
+            }
+            final List<CatalogDialog> matched = filterDialogs(catalog, accIds, cfg);
             int totalChats = 0;
 
             for (int ai = 0; ai < accounts.size() && !cancelled.get(); ai++) {
                 AccountMeta meta = accounts.get(ai);
-                List<Long> dialogIds = queryLocalDialogIds(meta.accountIndex);
+                List<CatalogDialog> accDialogs = new ArrayList<>();
+                for (CatalogDialog d : matched) {
+                    if (d.accountIndex == meta.accountIndex) accDialogs.add(d);
+                }
                 StreamingZipSession.AccountSession accSession = null;
 
-                for (int ci = 0; ci < dialogIds.size() && !cancelled.get(); ci++) {
-                    long did = dialogIds.get(ci);
-                    if (shouldSkipDialogInExport(meta.accountIndex, did, allowConcealed)) {
-                        continue;
-                    }
+                for (int ci = 0; ci < accDialogs.size() && !cancelled.get(); ci++) {
+                    CatalogDialog d = accDialogs.get(ci);
                     final int accPos = ai + 1;
                     final int accTotal = accounts.size();
                     final int chatPos = ci + 1;
-                    final int chatTotal = dialogIds.size();
+                    final int chatTotal = accDialogs.size();
                     MainThread.post(() -> {
                         if (!activity.isFinishing()) {
                             statusTv.setText(Translator.get(
@@ -634,21 +1139,21 @@ public final class FullAccountHistoryExporter {
                         }
                     });
 
-                    List<ChatHistoryExporter.ExportedMessage> msgs =
-                            ChatHistoryExporter.readLocalDialogMessages(meta.accountIndex, did, 0L, maxPerChat);
+                    List<ChatHistoryExporter.ExportedMessage> msgs = ChatHistoryExporter.readLocalDialogMessages(
+                            meta.accountIndex, d.dialogId, 0L, cfg, nowSec, cancelled);
                     if (!msgs.isEmpty() && !cancelled.get()) {
                         if (zip == null) {
                             File baseDir = appCtx.getCacheDir();
                             if (baseDir == null) baseDir = appCtx.getFilesDir();
                             tmpZip = File.createTempFile("televip_full_export_", ".zip", baseDir);
                             zip = new StreamingZipSession(
-                                    new BufferedOutputStream(new FileOutputStream(tmpZip)), nowMs, tz);
+                                    new BufferedOutputStream(new FileOutputStream(tmpZip)), cfg, nowMs, tz);
                         }
                         if (accSession == null) {
                             accSession = zip.beginAccount(meta);
                         }
-                        String title = ChatHistoryExporter.resolveDialogTitle(meta.accountIndex, did);
-                        zip.writeChat(accSession, new ChatExportData(did, title, msgs));
+                        String title = ChatHistoryExporter.resolveDialogTitle(meta.accountIndex, d.dialogId);
+                        zip.writeChat(accSession, new ChatExportData(d.dialogId, title, d.category, msgs));
                         totalChats++;
                     }
                 }

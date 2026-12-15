@@ -1141,6 +1141,10 @@ public class SettingsActivity {
             LinearLayout fullExportCard = SettingsEntryCardBuilder.buildFullExportEntryCard(this, p);
             String fullExportExtra = Translator.get(Keys.FullExportAction) + " "
                     + Translator.get(Keys.FullExportScopeLabel) + " "
+                    + Translator.get(Keys.FullExportChatScopeLabel) + " "
+                    + Translator.get(Keys.FullExportLimitLabel) + " "
+                    + Translator.get(Keys.ExportTimeRangeLabel) + " "
+                    + Translator.get(Keys.ExportFormatLabel) + " "
                     + Translator.get(Keys.FullExportIncludeHidden)
                     + " export all chats accounts history zip archive html json sao luu xuat tin nhan";
             searchController.registerSearchEntry(Keys.FullExportTitle, fullExportCard,

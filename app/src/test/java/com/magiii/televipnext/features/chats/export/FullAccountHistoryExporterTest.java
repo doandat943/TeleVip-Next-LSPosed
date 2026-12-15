@@ -133,4 +133,67 @@ public class FullAccountHistoryExporterTest {
             HiddenChatsConfig.save(new HiddenChatsConfig.State());
         }
     }
+
+    @Test
+    public void writeFullExportZipHonorsFormatTimeOptionsAndCategoryTags() throws Exception {
+        FullAccountHistoryExporter.AccountMeta acc =
+                new FullAccountHistoryExporter.AccountMeta(0, 1001L, "Work");
+        ChatHistoryExporter.ExportedMessage msg = new ChatHistoryExporter.ExportedMessage(
+                5, 99L, "Bot", 1700000100, "Ping", "", false, false);
+        FullAccountHistoryExporter.ChatExportData botChat =
+                new FullAccountHistoryExporter.ChatExportData(
+                        99L, "Notifier", ChatExportOptions.ChatCategory.BOTS, Collections.singletonList(msg));
+        FullAccountHistoryExporter.ChatExportData channelChat =
+                new FullAccountHistoryExporter.ChatExportData(
+                        -100777L, "News", ChatExportOptions.ChatCategory.CHANNELS, Collections.singletonList(msg));
+
+        ChatExportOptions jsonOnlyOpts = ChatExportOptions.builder()
+                .maxMessagesPerChat(10_000)
+                .timeRange(ChatExportOptions.TimeRange.DAYS_30)
+                .format(ChatExportOptions.ExportFormat.JSON_ONLY)
+                .includeHidden(false)
+                .build();
+
+        ByteArrayOutputStream baos = new ByteArrayOutputStream();
+        FullAccountHistoryExporter.writeFullExportZip(
+                baos,
+                Collections.singletonList(new FullAccountHistoryExporter.AccountExportData(
+                        acc, Arrays.asList(botChat, channelChat))),
+                jsonOnlyOpts,
+                1700001000000L,
+                TimeZone.getTimeZone("UTC"));
+
+        Map<String, String> entries = new LinkedHashMap<>();
+        try (ZipInputStream zis = new ZipInputStream(new ByteArrayInputStream(baos.toByteArray()))) {
+            ZipEntry entry;
+            byte[] buf = new byte[4096];
+            while ((entry = zis.getNextEntry()) != null) {
+                ByteArrayOutputStream itemOut = new ByteArrayOutputStream();
+                int r;
+                while ((r = zis.read(buf)) > 0) itemOut.write(buf, 0, r);
+                entries.put(entry.getName(), new String(itemOut.toByteArray(), StandardCharsets.UTF_8));
+                zis.closeEntry();
+            }
+        }
+
+        // Root index.html + manifest.json + 2 per-chat messages.json (no per-chat html)
+        assertEquals(4, entries.size());
+        JsonObject manifest = JsonParser.parseString(entries.get("manifest.json")).getAsJsonObject();
+        assertEquals(2, manifest.get("version").getAsInt());
+        JsonObject optsJson = manifest.getAsJsonObject("options");
+        assertEquals(10_000, optsJson.get("max_per_chat").getAsInt());
+        assertEquals(30, optsJson.get("time_range_days").getAsInt());
+        assertEquals("json", optsJson.get("file_format").getAsString());
+
+        JsonArray chats = manifest.getAsJsonArray("accounts").get(0).getAsJsonObject().getAsJsonArray("chats");
+        assertEquals("bot", chats.get(0).getAsJsonObject().get("chat_type").getAsString());
+        assertFalse(chats.get(0).getAsJsonObject().has("html_path"));
+        String firstJsonPath = chats.get(0).getAsJsonObject().get("json_path").getAsString();
+        assertTrue(entries.containsKey(firstJsonPath));
+
+        String masterHtml = entries.get("index.html");
+        assertTrue(masterHtml.contains("data-cat=\"bot\""));
+        assertTrue(masterHtml.contains("data-cat=\"channel\""));
+        assertTrue(masterHtml.contains(firstJsonPath));
+    }
 }

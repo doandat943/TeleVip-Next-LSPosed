@@ -52,6 +52,7 @@ import java.util.Set;
 import java.util.TimeZone;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
@@ -65,9 +66,7 @@ import com.magiii.televipnext.core.utils.AndroidHelpers;
 public final class ChatHistoryExporter {
 
     public static final String FORMAT_ID = "televipnext_chat_export";
-    public static final int MAX_LOCAL_EXPORT_MESSAGES = 50_000;
-    public static final int[] EXPORT_LIMIT_PRESETS = {100, 500, 2000, MAX_LOCAL_EXPORT_MESSAGES};
-    private static final long STORAGE_QUERY_TIMEOUT_SEC = 30L;
+    private static final long CHUNK_QUERY_TIMEOUT_SEC = 15L;
     private static final int SQLITE_CHUNK_SIZE = 500;
     private static final int STREAM_BUF_CHARS = 16 * 1024;
 
@@ -138,24 +137,31 @@ public final class ChatHistoryExporter {
             boolean rtl = Translator.isRtl();
             String subtitle = topicId > 0L ? (chatTitle + " \u00B7 #" + topicId) : chatTitle;
             UiBottomSheet sheet = UiBottomSheet.create(
-                    activity, p, mediumTf, Translator.get(Keys.ExportChatHistory), subtitle, 0.72f, 520);
+                    activity, p, mediumTf, Translator.get(Keys.ExportChatHistory), subtitle, 0.78f, 580);
 
             LinearLayout optionsCard = UiSheetComponents.createCard(activity, p);
-            final int[] selIdx = {2}; // default: 2,000 latest messages
+            final int[] limitHolder = {ChatExportOptions.DEFAULT_PER_CHAT_LIMIT};
+            final ChatExportOptions.TimeRange[] rangeHolder = {ChatExportOptions.TimeRange.ALL};
+            final ChatExportOptions.ExportFormat[] formatHolder = {ChatExportOptions.ExportFormat.HTML_AND_JSON};
             final boolean[] topicOnly = {topicId > 0L};
-            String[] limitLabels = {
-                    "100",
-                    "500",
-                    "2,000",
-                    Translator.get(Keys.ExportChatHistoryLimitAll)
-            };
-            UiSheetComponents.addChipSelectorRow(
+
+            ChatExportSheetUi.addLimitSection(
                     activity, p, mediumTf, rtl, optionsCard,
                     Translator.get(Keys.ExportChatHistoryLimitLabel),
-                    limitLabels,
-                    () -> selIdx[0],
-                    idx -> selIdx[0] = idx,
+                    Translator.get(Keys.FullExportLimitDesc),
+                    limitHolder,
+                    null,
                     false);
+            ChatExportSheetUi.addTimeRangeSection(
+                    activity, p, mediumTf, rtl, optionsCard,
+                    rangeHolder,
+                    null,
+                    true);
+            ChatExportSheetUi.addFormatSection(
+                    activity, p, mediumTf, rtl, optionsCard,
+                    formatHolder,
+                    null,
+                    true);
             if (topicId > 0L) {
                 UiSheetComponents.addToggleRow(
                         activity, p, null, rtl, optionsCard,
@@ -175,14 +181,18 @@ public final class ChatHistoryExporter {
             startBtn.setOnClickListener(v -> {
                 sheet.dismiss();
                 long chosenTopicId = (topicId > 0L && topicOnly[0]) ? topicId : 0L;
-                int limit = EXPORT_LIMIT_PRESETS[selIdx[0]];
-                runExportAsync(activity, account, dialogId, chosenTopicId, chatTitle, limit);
+                ChatExportOptions opts = ChatExportOptions.builder()
+                        .maxMessagesPerChat(limitHolder[0])
+                        .timeRange(rangeHolder[0])
+                        .format(formatHolder[0])
+                        .build();
+                runExportAsync(activity, account, dialogId, chosenTopicId, chatTitle, opts);
             });
             sheet.content.addView(startBtn, UiSheetComponents.topMarginLp(activity, 12));
             sheet.present(p.light);
         } catch (Throwable t) {
             Logger.e(t);
-            runExportAsync(activity, account, dialogId, topicId, chatTitle, EXPORT_LIMIT_PRESETS[2]);
+            runExportAsync(activity, account, dialogId, topicId, chatTitle, ChatExportOptions.defaults());
         }
     }
 
@@ -192,22 +202,26 @@ public final class ChatHistoryExporter {
             long dialogId,
             long topicId,
             String chatTitle,
-            int maxMessages) {
+            ChatExportOptions options) {
         final Context appCtx = activity.getApplicationContext();
         final WeakReference<Activity> activityRef = new WeakReference<>(activity);
+        final ChatExportOptions cfg = options != null ? options : ChatExportOptions.defaults();
         final String effectiveTitle = topicId > 0L ? (chatTitle + " (Topic #" + topicId + ")") : chatTitle;
 
         Toast.makeText(activity, Translator.get(Keys.ExportChatHistoryWorking), Toast.LENGTH_SHORT).show();
 
         Thread exportThread = new Thread(() -> {
             try {
-                List<ExportedMessage> messages = readLocalDialogMessages(account, dialogId, topicId, maxMessages);
+                long nowMs = System.currentTimeMillis();
+                List<ExportedMessage> messages = readLocalDialogMessages(
+                        account, dialogId, topicId, cfg, nowMs / 1000L, null);
                 if (messages.isEmpty()) {
                     showExportToast(activityRef, appCtx, Translator.get(Keys.ExportChatHistoryEmpty), Toast.LENGTH_SHORT);
                     return;
                 }
-                String fileName = buildArchiveFileName(effectiveTitle, dialogId, System.currentTimeMillis());
-                String savedTarget = writeZipToDownloads(appCtx, fileName, effectiveTitle, dialogId, messages);
+                String fileName = buildArchiveFileName(effectiveTitle, dialogId, nowMs);
+                String savedTarget = writeZipToDownloads(
+                        appCtx, fileName, effectiveTitle, dialogId, messages, cfg.format);
                 if (savedTarget != null) {
                     String msg = String.format(Locale.getDefault(),
                             Translator.get(Keys.ExportChatHistorySuccess), messages.size(), savedTarget);
@@ -235,30 +249,43 @@ public final class ChatHistoryExporter {
         });
     }
 
-    public static int clampExportLimit(int requested) {
-        if (requested <= 0 || requested > MAX_LOCAL_EXPORT_MESSAGES) {
-            return MAX_LOCAL_EXPORT_MESSAGES;
-        }
-        return requested;
+    public static int normalizeExportLimit(int requested) {
+        return ChatExportOptions.UNLIMITED >= requested ? ChatExportOptions.UNLIMITED : requested;
     }
 
     public static String buildSelectMessagesSql(String table, long dialogId, int limit) {
-        return "SELECT data, mid, date, out FROM " + table + " WHERE uid = " + dialogId
-                + " ORDER BY date DESC, mid DESC LIMIT " + clampExportLimit(limit);
+        String base = "SELECT data, mid, date, out FROM " + table + " WHERE uid = " + dialogId
+                + " ORDER BY date DESC, mid DESC";
+        int normalized = normalizeExportLimit(limit);
+        return normalized > 0 ? (base + " LIMIT " + normalized) : base;
     }
 
     static String buildSelectMessagesChunkSql(
             String table, long dialogId, int beforeDate, int beforeMid, int chunkSize, boolean hasCursor) {
-        int clampedChunk = Math.max(1, clampExportLimit(chunkSize));
+        return buildSelectMessagesChunkSql(table, dialogId, beforeDate, beforeMid, 0, chunkSize, hasCursor);
+    }
+
+    static String buildSelectMessagesChunkSql(
+            String table,
+            long dialogId,
+            int beforeDate,
+            int beforeMid,
+            int minDateSec,
+            int chunkSize,
+            boolean hasCursor) {
+        int safeChunk = chunkSize > 0 ? chunkSize : SQLITE_CHUNK_SIZE;
         StringBuilder sql = new StringBuilder();
         sql.append("SELECT data, mid, date, out FROM ").append(table)
                 .append(" WHERE uid = ").append(dialogId);
+        if (minDateSec > 0) {
+            sql.append(" AND date >= ").append(minDateSec);
+        }
         if (hasCursor) {
             sql.append(" AND (date < ").append(beforeDate)
                     .append(" OR (date = ").append(beforeDate)
                     .append(" AND mid < ").append(beforeMid).append("))");
         }
-        sql.append(" ORDER BY date DESC, mid DESC LIMIT ").append(clampedChunk);
+        sql.append(" ORDER BY date DESC, mid DESC LIMIT ").append(safeChunk);
         return sql.toString();
     }
 
@@ -271,6 +298,19 @@ public final class ChatHistoryExporter {
 
     public static List<ExportedMessage> readLocalDialogMessages(
             int account, long dialogId, long topicId, int maxMessages) {
+        ChatExportOptions opts = ChatExportOptions.builder()
+                .maxMessagesPerChat(maxMessages > 0 ? maxMessages : ChatExportOptions.UNLIMITED)
+                .build();
+        return readLocalDialogMessages(account, dialogId, topicId, opts, System.currentTimeMillis() / 1000L, null);
+    }
+
+    public static List<ExportedMessage> readLocalDialogMessages(
+            int account,
+            long dialogId,
+            long topicId,
+            ChatExportOptions options,
+            long nowSec,
+            AtomicBoolean cancelled) {
         final MessagesStorage ms = MessagesStorage.getInstance(account);
         final MessagesController mc = MessagesController.getInstance(account);
         if (ms == null) return Collections.emptyList();
@@ -280,9 +320,9 @@ public final class ChatHistoryExporter {
             return Collections.emptyList();
         }
 
-        final int targetLimit = clampExportLimit(maxMessages);
-        final int scanLimit = topicId > 0L ? MAX_LOCAL_EXPORT_MESSAGES : targetLimit;
-        final long deadlineMs = System.currentTimeMillis() + TimeUnit.SECONDS.toMillis(STORAGE_QUERY_TIMEOUT_SEC);
+        final ChatExportOptions cfg = options != null ? options : ChatExportOptions.defaults();
+        final int targetLimit = cfg.isUnlimited() ? Integer.MAX_VALUE : cfg.maxMessagesPerChat;
+        final int minDateSec = cfg.timeRange.resolveMinDateSec(nowSec);
         final Set<Integer> seenMids = new HashSet<>();
         final List<ExportedMessage> out = new ArrayList<>();
         String[] tables = topicId > 0L
@@ -290,29 +330,29 @@ public final class ChatHistoryExporter {
                 : new String[]{"messages_v2", "messages_topics"};
 
         for (String table : tables) {
+            if (cancelled != null && cancelled.get()) break;
             boolean hasCursor = false;
             int cursorDate = 0;
             int cursorMid = 0;
-            int tableScanned = 0;
             int tableCollected = 0;
+            final boolean checkCrossTableSeen = !seenMids.isEmpty();
 
-            while (tableCollected < targetLimit && tableScanned < scanLimit) {
-                long remainingMs = deadlineMs - System.currentTimeMillis();
-                if (remainingMs <= 0L) {
-                    Logger.w("ChatHistoryExporter: storageQueue query timed out after " + STORAGE_QUERY_TIMEOUT_SEC + "s");
-                    break;
-                }
-                final int chunkCap = Math.min(SQLITE_CHUNK_SIZE, scanLimit - tableScanned);
+            while (tableCollected < targetLimit && (cancelled == null || !cancelled.get())) {
+                final int remainingNeeded = targetLimit == Integer.MAX_VALUE
+                        ? SQLITE_CHUNK_SIZE
+                        : Math.min(SQLITE_CHUNK_SIZE, Math.max(SQLITE_CHUNK_SIZE, (targetLimit - tableCollected) * 2));
+                final int chunkCap = Math.min(SQLITE_CHUNK_SIZE, remainingNeeded);
                 final String query = buildSelectMessagesChunkSql(
-                        table, dialogId, cursorDate, cursorMid, chunkCap, hasCursor);
+                        table, dialogId, cursorDate, cursorMid, minDateSec, chunkCap, hasCursor);
                 final int[] chunkStats = new int[4]; // [rowsRead, lastDate, lastMid, addedCount]
                 final CountDownLatch latch = new CountDownLatch(1);
-                final int limitRemaining = targetLimit - tableCollected;
+                final int limitRemaining = targetLimit == Integer.MAX_VALUE
+                        ? Integer.MAX_VALUE
+                        : (targetLimit - tableCollected);
 
                 final List<ExportedMessage> chunkItems = new ArrayList<>();
-                final Set<Integer> seenSnapshot = Collections.unmodifiableSet(new HashSet<>(seenMids));
 
-                // Execute bounded chunks on Telegram's storageQueue so long exports don't starve DB work
+                // Keyset pagination executes per-chunk on storageQueue so large or unlimited archives stay non-blocking
                 storageQueue.postRunnable(() -> {
                     SQLiteCursor cursor = null;
                     Set<Integer> chunkMids = new HashSet<>();
@@ -322,6 +362,7 @@ public final class ChatHistoryExporter {
                         cursor = db.queryFinalized(query, new Object[]{});
                         if (cursor == null) return;
                         while (cursor.next()) {
+                            if (cancelled != null && cancelled.get()) break;
                             chunkStats[0]++;
                             NativeByteBuffer data = null;
                             try {
@@ -331,7 +372,9 @@ public final class ChatHistoryExporter {
                                 boolean isOut = cursor.intValue(3) != 0;
                                 chunkStats[1] = date;
                                 chunkStats[2] = mid;
-                                if (seenSnapshot.contains(mid) || !chunkMids.add(mid)) continue;
+                                if ((checkCrossTableSeen && seenMids.contains(mid)) || !chunkMids.add(mid)) {
+                                    continue;
+                                }
                                 if (data == null || data.nativeByteBuffer == null) continue;
                                 data.position(0);
                                 int ctor = data.readInt32(false);
@@ -383,8 +426,8 @@ public final class ChatHistoryExporter {
                 });
 
                 try {
-                    if (!latch.await(remainingMs, TimeUnit.MILLISECONDS)) {
-                        Logger.w("ChatHistoryExporter: storageQueue chunk timed out after " + STORAGE_QUERY_TIMEOUT_SEC + "s");
+                    if (!latch.await(CHUNK_QUERY_TIMEOUT_SEC, TimeUnit.SECONDS)) {
+                        Logger.w("ChatHistoryExporter: storageQueue chunk timed out after " + CHUNK_QUERY_TIMEOUT_SEC + "s");
                         break;
                     }
                 } catch (InterruptedException ie) {
@@ -398,7 +441,6 @@ public final class ChatHistoryExporter {
                         tableCollected++;
                     }
                 }
-                tableScanned += chunkStats[0];
                 if (chunkStats[0] < chunkCap) {
                     break;
                 }
@@ -408,16 +450,18 @@ public final class ChatHistoryExporter {
             }
         }
 
-        // Keep the latest targetLimit messages across merged tables, then sort oldest -> newest
-        out.sort((a, b) -> {
-            int c = Integer.compare(b.dateSec, a.dateSec);
-            return c != 0 ? c : Integer.compare(b.id, a.id);
-        });
-        List<ExportedMessage> result = out.size() > targetLimit
-                ? new ArrayList<>(out.subList(0, targetLimit))
-                : out;
-        result.sort(Comparator.comparingInt((ExportedMessage m) -> m.dateSec).thenComparingInt(m -> m.id));
-        return result;
+        // Keep newest messages when bounded, then return chronological order (oldest -> newest)
+        if (!cfg.isUnlimited() && out.size() > targetLimit) {
+            out.sort((a, b) -> {
+                int c = Integer.compare(b.dateSec, a.dateSec);
+                return c != 0 ? c : Integer.compare(b.id, a.id);
+            });
+            List<ExportedMessage> result = new ArrayList<>(out.subList(0, targetLimit));
+            result.sort(Comparator.comparingInt((ExportedMessage m) -> m.dateSec).thenComparingInt(m -> m.id));
+            return result;
+        }
+        out.sort(Comparator.comparingInt((ExportedMessage m) -> m.dateSec).thenComparingInt(m -> m.id));
+        return out;
     }
 
     private static long extractSenderId(Object rawMsg) {
@@ -683,20 +727,37 @@ public final class ChatHistoryExporter {
             List<ExportedMessage> messages,
             long exportedAtMs,
             TimeZone timeZone) throws IOException {
-        try (ZipOutputStream zos = new ZipOutputStream(out)) {
-            zos.putNextEntry(new ZipEntry("index.html"));
-            BufferedWriter htmlWriter = new BufferedWriter(
-                    new OutputStreamWriter(zos, StandardCharsets.UTF_8), STREAM_BUF_CHARS);
-            writeHtml(htmlWriter, chatTitle, dialogId, messages, timeZone);
-            htmlWriter.flush();
-            zos.closeEntry();
+        writeZipArchive(out, chatTitle, dialogId, messages, exportedAtMs, timeZone,
+                ChatExportOptions.ExportFormat.HTML_AND_JSON);
+    }
 
-            zos.putNextEntry(new ZipEntry("messages.json"));
-            BufferedWriter jsonWriter = new BufferedWriter(
-                    new OutputStreamWriter(zos, StandardCharsets.UTF_8), STREAM_BUF_CHARS);
-            writeJson(jsonWriter, chatTitle, dialogId, messages, exportedAtMs);
-            jsonWriter.flush();
-            zos.closeEntry();
+    public static void writeZipArchive(
+            OutputStream out,
+            String chatTitle,
+            long dialogId,
+            List<ExportedMessage> messages,
+            long exportedAtMs,
+            TimeZone timeZone,
+            ChatExportOptions.ExportFormat format) throws IOException {
+        ChatExportOptions.ExportFormat eff = format != null ? format : ChatExportOptions.ExportFormat.HTML_AND_JSON;
+        try (ZipOutputStream zos = new ZipOutputStream(out)) {
+            if (eff.includesHtml()) {
+                zos.putNextEntry(new ZipEntry("index.html"));
+                BufferedWriter htmlWriter = new BufferedWriter(
+                        new OutputStreamWriter(zos, StandardCharsets.UTF_8), STREAM_BUF_CHARS);
+                writeHtml(htmlWriter, chatTitle, dialogId, messages, timeZone);
+                htmlWriter.flush();
+                zos.closeEntry();
+            }
+
+            if (eff.includesJson()) {
+                zos.putNextEntry(new ZipEntry("messages.json"));
+                BufferedWriter jsonWriter = new BufferedWriter(
+                        new OutputStreamWriter(zos, StandardCharsets.UTF_8), STREAM_BUF_CHARS);
+                writeJson(jsonWriter, chatTitle, dialogId, messages, exportedAtMs);
+                jsonWriter.flush();
+                zos.closeEntry();
+            }
             zos.finish();
         }
     }
@@ -723,12 +784,13 @@ public final class ChatHistoryExporter {
             String fileName,
             String chatTitle,
             long dialogId,
-            List<ExportedMessage> messages) {
+            List<ExportedMessage> messages,
+            ChatExportOptions.ExportFormat format) {
         final long nowMs = System.currentTimeMillis();
         final TimeZone tz = MessageTimeConfig.resolveTimeZone();
         DownloadsFileWriter.WriteResult<Void> res = DownloadsFileWriter.writeStream(
                 ctx, fileName, "application/zip", os -> {
-                    writeZipArchive(os, chatTitle, dialogId, messages, nowMs, tz);
+                    writeZipArchive(os, chatTitle, dialogId, messages, nowMs, tz, format);
                     return null;
                 });
         return res != null ? res.displayPath : null;
