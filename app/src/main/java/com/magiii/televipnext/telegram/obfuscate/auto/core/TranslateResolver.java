@@ -225,7 +225,182 @@ public final class TranslateResolver {
             ctx.addMethod("TranslateController", "isFeatureAvailable0", feat0);
         }
 
+        resolveBubbleTranslationMethods(ctx, scanner, tcDesc, msgObjDesc);
         resolveRestrictedLanguagesSelectActivity(ctx, scanner, tcDesc, isLangRestricted);
+    }
+
+    private static void resolveBubbleTranslationMethods(
+            MappingContext ctx,
+            DexScanner scanner,
+            String tcDesc,
+            String msgObjDesc) {
+        String isTranslatingDialog = null;
+        for (DexScanner.MethodInfo m : scanner.getMethods(tcDesc)) {
+            if (m.isStatic || !"Z".equals(m.returnDesc)
+                    || m.paramDescs.length != 1 || !"J".equals(m.paramDescs[0])) {
+                continue;
+            }
+            if ("isTranslatingDialog".equals(m.name)) {
+                isTranslatingDialog = m.name;
+                break;
+            }
+            if (isTranslatingDialog == null && m.getInsnsSize() <= 45
+                    && !m.readsFieldNamed("autotranslation")
+                    && readsInstanceFieldOfType(scanner, tcDesc, m, "Landroid/util/LongSparseArray;")) {
+                isTranslatingDialog = m.name;
+            }
+        }
+        if (isTranslatingDialog != null) {
+            ctx.addMethod("TranslateController", "isTranslatingDialog", isTranslatingDialog);
+        }
+
+        if (msgObjDesc != null) {
+            String isTranslating = null;
+            List<DexScanner.MethodInfo> moBoolCands = new ArrayList<>();
+            for (DexScanner.MethodInfo m : scanner.getMethods(tcDesc)) {
+                if (!m.isStatic && "Z".equals(m.returnDesc)
+                        && m.paramDescs.length == 1 && msgObjDesc.equals(m.paramDescs[0])) {
+                    if ("isTranslating".equals(m.name)) {
+                        isTranslating = m.name;
+                        break;
+                    }
+                    moBoolCands.add(m);
+                }
+            }
+            if (isTranslating == null) {
+                if (moBoolCands.size() == 1) {
+                    isTranslating = moBoolCands.get(0).name;
+                } else if (isTranslatingDialog != null) {
+                    for (DexScanner.MethodInfo m : moBoolCands) {
+                        if (callsMethodNamed(scanner, tcDesc, m, tcDesc, isTranslatingDialog)) {
+                            isTranslating = m.name;
+                            break;
+                        }
+                    }
+                }
+            }
+            if (isTranslating != null) {
+                ctx.addMethod("TranslateController", "isTranslating", isTranslating);
+            }
+
+            String msgMediaDesc = ctx.resolvedDescOrRaw(ClassNames.TLRPC_MESSAGE_MEDIA);
+            String widgetMediaDesc = ctx.resolvedDescOrRaw("org.telegram.tgnet.TLRPC$TL_messageMediaWidget");
+            String isTranslatable = null;
+            for (DexScanner.MethodInfo m : scanner.getMethods(tcDesc)) {
+                if (!m.isStatic || !"Z".equals(m.returnDesc) || !"isTranslatable".equals(m.name)) {
+                    continue;
+                }
+                if ((m.paramDescs.length == 1 && msgObjDesc.equals(m.paramDescs[0]))
+                        || (m.paramDescs.length == 2 && msgObjDesc.equals(m.paramDescs[0])
+                        && "Z".equals(m.paramDescs[1]))) {
+                    isTranslatable = m.name;
+                    break;
+                }
+            }
+            if (isTranslatable == null) {
+                isTranslatable = findIsTranslatableCandidate(
+                        scanner, tcDesc, msgObjDesc, msgMediaDesc, widgetMediaDesc, 1);
+            }
+            if (isTranslatable == null) {
+                // Nekogram adds a trailing boolean parameter: isTranslatable(MessageObject, boolean)
+                isTranslatable = findIsTranslatableCandidate(
+                        scanner, tcDesc, msgObjDesc, msgMediaDesc, widgetMediaDesc, 2);
+            }
+            if (isTranslatable != null) {
+                ctx.addMethod("TranslateController", "isTranslatable", isTranslatable);
+            }
+        }
+
+        String getDialogTranslateTo = null;
+        String outsideFallback = null;
+        for (DexScanner.MethodInfo m : scanner.getMethods(tcDesc)) {
+            if (m.isStatic || !"Ljava/lang/String;".equals(m.returnDesc)
+                    || m.paramDescs.length != 1 || !"J".equals(m.paramDescs[0])) {
+                continue;
+            }
+            if ("getDialogTranslateTo".equals(m.name)) {
+                getDialogTranslateTo = m.name;
+                break;
+            }
+            if (m.getInsnsSize() < 25) {
+                continue;
+            }
+            if (m.usesString("nb") || m.usesString("no")) {
+                getDialogTranslateTo = m.name;
+            } else if (outsideFallback == null && callsOutsideOwner(scanner, tcDesc, m)) {
+                outsideFallback = m.name;
+            }
+        }
+        if (getDialogTranslateTo == null) {
+            getDialogTranslateTo = outsideFallback;
+        }
+        if (getDialogTranslateTo != null) {
+            ctx.addMethod("TranslateController", "getDialogTranslateTo", getDialogTranslateTo);
+        }
+    }
+
+    private static String findIsTranslatableCandidate(
+            DexScanner scanner,
+            String tcDesc,
+            String msgObjDesc,
+            String msgMediaDesc,
+            String widgetMediaDesc,
+            int paramCount) {
+        for (DexScanner.MethodInfo m : scanner.getMethods(tcDesc)) {
+            if (!m.isStatic || !"Z".equals(m.returnDesc) || m.paramDescs.length != paramCount
+                    || !msgObjDesc.equals(m.paramDescs[0])) {
+                continue;
+            }
+            if (paramCount == 2 && !"Z".equals(m.paramDescs[1])) {
+                continue;
+            }
+            if (m.readsFieldNamed("summary_from_language") || m.usesString("summary_from_language")) {
+                continue;
+            }
+            boolean checksWidget = m.checksInstanceOf(widgetMediaDesc)
+                    || m.checksInstanceOf("Lorg/telegram/tgnet/TLRPC$TL_messageMediaWidget;");
+            boolean hasVoice = m.readsFieldNamed("voiceTranscriptionOpen")
+                    || m.usesString("voiceTranscriptionOpen");
+            boolean callsGetMedia = false;
+            for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
+                    tcDesc, m.name, m.paramDescs, msgObjDesc)) {
+                if (ref.paramDescs.length == 1 && msgObjDesc.equals(ref.paramDescs[0])
+                        && ref.returnDesc != null
+                        && (ref.returnDesc.equals(msgMediaDesc)
+                        || (ref.returnDesc.startsWith("L")
+                        && !ref.returnDesc.startsWith("Ljava/")
+                        && !ref.returnDesc.startsWith("Landroid/")))) {
+                    callsGetMedia = true;
+                    break;
+                }
+            }
+            if (callsGetMedia || checksWidget || hasVoice) {
+                return m.name;
+            }
+        }
+        return null;
+    }
+
+    private static boolean readsInstanceFieldOfType(
+            DexScanner scanner, String ownerDesc, DexScanner.MethodInfo m, String typeDesc) {
+        for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(
+                ownerDesc, m.name, m.paramDescs, ownerDesc)) {
+            if (typeDesc.equals(rf.typeDesc)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean callsOutsideOwner(
+            DexScanner scanner, String ownerDesc, DexScanner.MethodInfo m) {
+        for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
+                ownerDesc, m.name, m.paramDescs, null)) {
+            if (!ownerDesc.equals(ref.ownerDesc)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static void resolveRestrictedLanguagesSelectActivity(

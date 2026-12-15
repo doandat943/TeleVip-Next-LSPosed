@@ -5,6 +5,12 @@ import com.magiii.televipnext.telegram.obfuscate.MappingKeys;
 import com.magiii.televipnext.telegram.obfuscate.auto.DexScanner;
 import com.magiii.televipnext.telegram.obfuscate.auto.MappingContext;
 
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
+
 
 /**
  * Resolves obfuscated {@code MessageObject} and {@code MessageObject$GroupedMessages} mappings.
@@ -193,6 +199,368 @@ public final class MessageObjectResolver {
         if (!ctx.methodMap.containsKey("MessageObject#isVoice")) {
             MediaResolver.resolveMessageObjectAudio(ctx, scanner, msgObjDesc);
         }
+        resolveTranslationAndOwnerMembers(ctx, scanner, msgObjDesc);
+    }
+
+    private static void resolveTranslationAndOwnerMembers(
+            MappingContext ctx, DexScanner scanner, String msgObjDesc) {
+        String updTr = ctx.methodMap.get("MessageObject#updateTranslation");
+        if (updTr == null) {
+            String tcDesc = ctx.resolvedDescOrRaw(ClassNames.TRANSLATE_CONTROLLER);
+            String isTrDlg = ctx.methodMap.get("TranslateController#isTranslatingDialog");
+            for (DexScanner.MethodInfo m : scanner.getMethods(msgObjDesc)) {
+                if (m.isStatic || !"Z".equals(m.returnDesc)
+                        || m.paramDescs.length != 1 || !"Z".equals(m.paramDescs[0])) {
+                    continue;
+                }
+                if ("updateTranslation".equals(m.name)) {
+                    updTr = m.name;
+                    break;
+                }
+                if (isTrDlg != null && tcDesc != null) {
+                    for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
+                            msgObjDesc, m.name, m.paramDescs, tcDesc)) {
+                        if (isTrDlg.equals(ref.name)) {
+                            updTr = m.name;
+                            break;
+                        }
+                    }
+                    if (updTr != null) break;
+                } else if (ctx.classMap.containsKey(ClassNames.TRANSLATE_CONTROLLER)
+                        && m.usesString("NEWSTR")) {
+                    updTr = m.name;
+                }
+            }
+            if (updTr != null) {
+                ctx.addMethod("MessageObject", "updateTranslation", updTr);
+            }
+        }
+
+        if (!ctx.fieldMap.containsKey("MessageObject#translated")) {
+            String translated = findExactInstanceFieldNamed(scanner, msgObjDesc, "translated", "Z");
+            if (translated == null && updTr != null) {
+                translated = resolveTranslatedFieldFromUpdateTranslation(scanner, msgObjDesc, updTr);
+            }
+            if (translated != null) {
+                ctx.addField("MessageObject", "translated", translated);
+            }
+        }
+
+        if (!ctx.methodMap.containsKey("MessageObject#applyNewText")) {
+            String applyNewText = resolveApplyNewTextMethod(scanner, msgObjDesc, updTr);
+            if (applyNewText != null) {
+                ctx.addMethod("MessageObject", "applyNewText", applyNewText);
+            }
+        }
+
+        if (!ctx.methodMap.containsKey("MessageObject#generateLayout")) {
+            String tlUserDesc = ctx.resolvedDescOrRaw(ClassNames.TLRPC_USER);
+            String generateLayout = resolveGenerateLayoutMethod(ctx, scanner, msgObjDesc, tlUserDesc, updTr);
+            if (generateLayout != null) {
+                ctx.addMethod("MessageObject", "generateLayout", generateLayout);
+            }
+        }
+
+        if (!ctx.methodMap.containsKey("MessageObject#isOutOwner")) {
+            String isOutOwner = resolveIsOutOwnerMethod(ctx, scanner, msgObjDesc);
+            if (isOutOwner != null) {
+                ctx.addMethod("MessageObject", "isOutOwner", isOutOwner);
+            }
+        }
+
+        resolveTlMessageTranslationFields(ctx, scanner, msgObjDesc, updTr);
+        resolveIsTranslateDialogHidden(ctx, scanner, msgObjDesc, updTr);
+    }
+
+    private static void resolveIsTranslateDialogHidden(
+            MappingContext ctx, DexScanner scanner, String msgObjDesc, String updTr) {
+        if (ctx.methodMap.containsKey("TranslateController#isTranslateDialogHidden")) return;
+        String tcDesc = ctx.resolvedDescOrRaw(ClassNames.TRANSLATE_CONTROLLER);
+        if (tcDesc == null) return;
+        String isTrDlg = ctx.methodMap.get("TranslateController#isTranslatingDialog");
+        if (MappingContext.hasMethodNamed(scanner, tcDesc, "isTranslateDialogHidden")) {
+            ctx.addMethod("TranslateController", "isTranslateDialogHidden", "isTranslateDialogHidden");
+            return;
+        }
+        if (updTr == null) return;
+        Set<String> cands = new LinkedHashSet<>();
+        for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
+                msgObjDesc, updTr, new String[]{"Z"}, tcDesc)) {
+            if ("Z".equals(ref.returnDesc) && ref.paramDescs.length == 1
+                    && "J".equals(ref.paramDescs[0])
+                    && !ref.name.equals(isTrDlg)) {
+                cands.add(ref.name);
+            }
+        }
+        if (cands.size() == 1) {
+            ctx.addMethod("TranslateController", "isTranslateDialogHidden", cands.iterator().next());
+        }
+    }
+
+    private static void resolveTlMessageTranslationFields(
+            MappingContext ctx, DexScanner scanner, String msgObjDesc, String updTr) {
+        String tlMsgDesc = ctx.resolvedDescOrRaw(ClassNames.MESSAGE);
+        if (tlMsgDesc == null) return;
+        String tweDesc = ctx.resolvedDescOrRaw(ClassNames.TL_TEXT_WITH_ENTITIES);
+        String tcDesc = ctx.resolvedDescOrRaw(ClassNames.TRANSLATE_CONTROLLER);
+
+        if (!ctx.fieldMap.containsKey("TLRPC$Message#originalLanguage")) {
+            String origLang = findExactInstanceFieldNamed(scanner, tlMsgDesc, "originalLanguage", "Ljava/lang/String;");
+            if (origLang == null && tcDesc != null) {
+                for (DexScanner.MethodInfo m : scanner.getMethods(tcDesc)) {
+                    if (m.isStatic || !"V".equals(m.returnDesc)
+                            || m.paramDescs.length != 1 || !msgObjDesc.equals(m.paramDescs[0])
+                            || !m.usesString("und")) {
+                        continue;
+                    }
+                    Set<String> readStrs = new LinkedHashSet<>();
+                    for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(
+                            tcDesc, m.name, m.paramDescs, tlMsgDesc)) {
+                        if ("Ljava/lang/String;".equals(rf.typeDesc)) {
+                            readStrs.add(rf.name);
+                        }
+                    }
+                    if (readStrs.size() == 1) {
+                        origLang = readStrs.iterator().next();
+                        break;
+                    }
+                }
+            }
+            if (origLang != null) {
+                ctx.addField(MappingKeys.OWNER_TLRPC_MESSAGE, "originalLanguage", origLang);
+            }
+        }
+
+        String trText = ctx.fieldMap.get("TLRPC$Message#translatedText");
+        if (trText == null && tweDesc != null) {
+            trText = findExactInstanceFieldNamed(scanner, tlMsgDesc, "translatedText", tweDesc);
+        }
+        String trToLang = ctx.fieldMap.get("TLRPC$Message#translatedToLanguage");
+        if (trToLang == null) {
+            trToLang = findExactInstanceFieldNamed(scanner, tlMsgDesc, "translatedToLanguage", "Ljava/lang/String;");
+        }
+        if ((trText == null || trToLang == null) && tcDesc != null && tweDesc != null) {
+            Set<String> updReads = new LinkedHashSet<>();
+            if (updTr != null) {
+                for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(
+                        msgObjDesc, updTr, new String[]{"Z"}, tlMsgDesc)) {
+                    updReads.add(rf.name);
+                }
+            }
+            for (DexScanner.MethodInfo m : scanner.getMethods(tcDesc)) {
+                if (m.isStatic || !"V".equals(m.returnDesc)
+                        || (m.paramDescs.length != 3 && m.paramDescs.length != 4)
+                        || !msgObjDesc.equals(m.paramDescs[0])
+                        || !"Z".equals(m.paramDescs[1])
+                        || !"Z".equals(m.paramDescs[2])) {
+                    continue;
+                }
+                if (scanner.getReadInstanceFieldsInMethod(tcDesc, m.name, m.paramDescs, tlMsgDesc).isEmpty()) {
+                    continue;
+                }
+                Set<String> writtenTwe = new LinkedHashSet<>();
+                Set<String> writtenStr = new LinkedHashSet<>();
+                for (DexScanner.FieldInfo wf : scanner.getWrittenFieldsInMethod(
+                        tcDesc, m.name, m.paramDescs, tlMsgDesc)) {
+                    if (tweDesc.equals(wf.typeDesc)) {
+                        writtenTwe.add(wf.name);
+                    } else if ("Ljava/lang/String;".equals(wf.typeDesc)) {
+                        writtenStr.add(wf.name);
+                    }
+                }
+                if (writtenTwe.size() != 1 || writtenStr.size() != 1) {
+                    continue;
+                }
+                String candText = writtenTwe.iterator().next();
+                String candLang = writtenStr.iterator().next();
+                if (!updReads.isEmpty() && (!updReads.contains(candText) || !updReads.contains(candLang))) {
+                    continue;
+                }
+                if (trText == null) trText = candText;
+                if (trToLang == null) trToLang = candLang;
+                break;
+            }
+        }
+        if (trText != null) {
+            ctx.addField(MappingKeys.OWNER_TLRPC_MESSAGE, "translatedText", trText);
+        }
+        if (trToLang != null) {
+            ctx.addField(MappingKeys.OWNER_TLRPC_MESSAGE, "translatedToLanguage", trToLang);
+        }
+    }
+
+    private static String findExactInstanceFieldNamed(
+            DexScanner scanner, String ownerDesc, String fieldName, String typeDesc) {
+        for (DexScanner.FieldInfo f : scanner.getFields(ownerDesc)) {
+            if (!f.isStatic && fieldName.equals(f.name) && typeDesc.equals(f.typeDesc)) {
+                return f.name;
+            }
+        }
+        return null;
+    }
+
+    private static String resolveTranslatedFieldFromUpdateTranslation(
+            DexScanner scanner, String msgObjDesc, String updTrName) {
+        Set<String> writtenBools = new LinkedHashSet<>();
+        for (DexScanner.FieldInfo wf : scanner.getWrittenFieldsInMethod(
+                msgObjDesc, updTrName, new String[]{"Z"}, msgObjDesc)) {
+            if ("Z".equals(wf.typeDesc)) {
+                writtenBools.add(wf.name);
+            }
+        }
+        writtenBools.remove("summarized");
+        if (writtenBools.isEmpty()) return null;
+        if (writtenBools.size() == 1) return writtenBools.iterator().next();
+
+        String bestField = null;
+        int bestCharSeqScore = -1;
+        int bestTotalReads = -1;
+        int bestOrder = -1;
+        int order = 0;
+        List<DexScanner.MethodInfo> methods = scanner.getMethods(msgObjDesc);
+        for (String cand : writtenBools) {
+            boolean readInCharSeq0 = false;
+            int totalReads = 0;
+            for (DexScanner.MethodInfo m : methods) {
+                boolean readsCand = false;
+                for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(
+                        msgObjDesc, m.name, m.paramDescs, msgObjDesc)) {
+                    if (cand.equals(rf.name) && "Z".equals(rf.typeDesc)) {
+                        readsCand = true;
+                        break;
+                    }
+                }
+                if (!readsCand) continue;
+                totalReads++;
+                if (!m.isStatic && m.paramDescs.length == 0
+                        && "Ljava/lang/CharSequence;".equals(m.returnDesc)) {
+                    readInCharSeq0 = true;
+                }
+            }
+            int csScore = readInCharSeq0 ? 1 : 0;
+            if (csScore > bestCharSeqScore
+                    || (csScore == bestCharSeqScore && totalReads > bestTotalReads)
+                    || (csScore == bestCharSeqScore && totalReads == bestTotalReads && order > bestOrder)) {
+                bestCharSeqScore = csScore;
+                bestTotalReads = totalReads;
+                bestOrder = order;
+                bestField = cand;
+            }
+            order++;
+        }
+        return bestField;
+    }
+
+    private static String resolveApplyNewTextMethod(
+            DexScanner scanner, String msgObjDesc, String updTrName) {
+        String[] sig = new String[]{"Ljava/lang/CharSequence;"};
+        List<DexScanner.MethodInfo> cands = new ArrayList<>();
+        for (DexScanner.MethodInfo m : scanner.getMethods(msgObjDesc)) {
+            if (!m.isStatic && "V".equals(m.returnDesc) && Arrays.equals(m.paramDescs, sig)) {
+                if ("applyNewText".equals(m.name)) {
+                    return m.name;
+                }
+                cands.add(m);
+            }
+        }
+        if (updTrName != null) {
+            for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
+                    msgObjDesc, updTrName, new String[]{"Z"}, msgObjDesc)) {
+                if ("V".equals(ref.returnDesc) && Arrays.equals(ref.paramDescs, sig)) {
+                    return ref.name;
+                }
+            }
+        }
+        return cands.size() == 1 ? cands.get(0).name : null;
+    }
+
+    private static String resolveGenerateLayoutMethod(
+            MappingContext ctx, DexScanner scanner, String msgObjDesc, String tlUserDesc, String updTrName) {
+        if (tlUserDesc == null) return null;
+        String[] sig = new String[]{tlUserDesc};
+        List<DexScanner.MethodInfo> cands = new ArrayList<>();
+        for (DexScanner.MethodInfo m : scanner.getMethods(msgObjDesc)) {
+            if (!m.isStatic && "V".equals(m.returnDesc) && Arrays.equals(m.paramDescs, sig)) {
+                if ("generateLayout".equals(m.name)) {
+                    return m.name;
+                }
+                cands.add(m);
+            }
+        }
+        if (updTrName != null) {
+            Set<String> called = new LinkedHashSet<>();
+            for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
+                    msgObjDesc, updTrName, new String[]{"Z"}, msgObjDesc)) {
+                if ("V".equals(ref.returnDesc) && Arrays.equals(ref.paramDescs, sig)) {
+                    called.add(ref.name);
+                }
+            }
+            if (called.size() == 1) {
+                return called.iterator().next();
+            }
+            if (!called.isEmpty()) {
+                DexScanner.MethodInfo best = null;
+                for (DexScanner.MethodInfo m : cands) {
+                    if (called.contains(m.name) && (best == null || m.getInsnsSize() > best.getInsnsSize())) {
+                        best = m;
+                    }
+                }
+                if (best != null) return best.name;
+            }
+        }
+        if (cands.size() == 1) return cands.get(0).name;
+        if (updTrName == null && !ctx.classMap.containsKey(ClassNames.TRANSLATE_CONTROLLER)) {
+            return null;
+        }
+        DexScanner.MethodInfo largest = null;
+        for (DexScanner.MethodInfo m : cands) {
+            if (m.getInsnsSize() >= 500 && (largest == null || m.getInsnsSize() > largest.getInsnsSize())) {
+                largest = m;
+            }
+        }
+        return largest != null ? largest.name : null;
+    }
+
+    private static String resolveIsOutOwnerMethod(
+            MappingContext ctx, DexScanner scanner, String msgObjDesc) {
+        for (DexScanner.MethodInfo m : scanner.getMethods(msgObjDesc)) {
+            if (!m.isStatic && "Z".equals(m.returnDesc) && m.paramDescs.length == 0
+                    && "isOutOwner".equals(m.name)) {
+                return m.name;
+            }
+        }
+        String ucDesc = ctx.resolvedDescOrRaw(ClassNames.USER_CONFIG);
+        String getClientUid = ctx.methodMap.get("UserConfig#getClientUserId");
+        if (ucDesc != null && getClientUid != null) {
+            for (DexScanner.MethodInfo m : scanner.getMethods(msgObjDesc)) {
+                if (m.isStatic || !"Z".equals(m.returnDesc) || m.paramDescs.length != 0) continue;
+                boolean readsBoxedBool = false;
+                for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(
+                        msgObjDesc, m.name, m.paramDescs, msgObjDesc)) {
+                    if ("Ljava/lang/Boolean;".equals(rf.typeDesc)) {
+                        readsBoxedBool = true;
+                        break;
+                    }
+                }
+                if (!readsBoxedBool) continue;
+                boolean writesBoxedBool = false;
+                for (DexScanner.FieldInfo wf : scanner.getWrittenFieldsInMethod(
+                        msgObjDesc, m.name, m.paramDescs, msgObjDesc)) {
+                    if ("Ljava/lang/Boolean;".equals(wf.typeDesc)) {
+                        writesBoxedBool = true;
+                        break;
+                    }
+                }
+                if (!writesBoxedBool) continue;
+                for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
+                        msgObjDesc, m.name, m.paramDescs, ucDesc)) {
+                    if (getClientUid.equals(ref.name)) {
+                        return m.name;
+                    }
+                }
+            }
+        }
+        return null;
     }
 
     private static String findStaticDialogIdMethod(

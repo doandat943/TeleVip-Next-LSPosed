@@ -8,6 +8,7 @@ import com.magiii.televipnext.core.classes.ClassNames;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -1044,6 +1045,461 @@ public final class ChatCellResolver {
         resolveChatMessageCellForwardHeader(ctx, scanner, chatMsgCellDesc, msgObjDesc);
         resolveChatMessageCellDelegate(ctx, scanner, chatActDesc, chatMsgCellDesc);
         LiquidGlassResolver.resolveChatMessageCellBgDrawMethods(ctx, scanner, chatMsgCellDesc);
+        resolveChatMessageCellBubbleTranslateAndBounds(ctx, scanner, chatMsgCellDesc, msgObjDesc);
+    }
+
+    private static void resolveChatMessageCellBubbleTranslateAndBounds(
+            MappingContext ctx, DexScanner scanner, String chatMsgCellDesc, String msgObjDesc) {
+        if (chatMsgCellDesc == null) return;
+        resolveSetMessageObject6Arg(ctx, scanner, chatMsgCellDesc, msgObjDesc);
+        resolveDrawMessageText(ctx, scanner, chatMsgCellDesc);
+        resolveSideButtonAndCoords(ctx, scanner, chatMsgCellDesc);
+        resolveBackgroundDrawableBounds(ctx, scanner, chatMsgCellDesc);
+    }
+
+    private static void resolveSetMessageObject6Arg(
+            MappingContext ctx, DexScanner scanner, String chatMsgCellDesc, String msgObjDesc) {
+        if (msgObjDesc == null) return;
+        List<DexScanner.MethodInfo> sixArgCands = new ArrayList<>();
+        String exactName = null;
+        for (DexScanner.MethodInfo m : scanner.getMethods(chatMsgCellDesc)) {
+            if (m.isStatic || !"V".equals(m.returnDesc) || m.paramDescs.length != 6) continue;
+            if (!msgObjDesc.equals(m.paramDescs[0])
+                    || !isAppTypeDesc(m.paramDescs[1])
+                    || !"Z".equals(m.paramDescs[2]) || !"Z".equals(m.paramDescs[3])
+                    || !"Z".equals(m.paramDescs[4]) || !"Z".equals(m.paramDescs[5])) {
+                continue;
+            }
+            sixArgCands.add(m);
+            if ("setMessageObject".equals(m.name) && m.getInsnsSize() <= 80) {
+                exactName = m.name;
+                break;
+            }
+        }
+        String resolved = exactName;
+        if (resolved == null) {
+            DexScanner.MethodInfo bestWrapper = null;
+            int bestInnerInsns = -1;
+            for (DexScanner.MethodInfo w : sixArgCands) {
+                if (w.getInsnsSize() > 80) continue;
+                for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
+                        chatMsgCellDesc, w.name, w.paramDescs, chatMsgCellDesc)) {
+                    if (!"V".equals(ref.returnDesc) || ref.paramDescs.length != 6
+                            || !msgObjDesc.equals(ref.paramDescs[0])
+                            || !w.paramDescs[1].equals(ref.paramDescs[1])) {
+                        continue;
+                    }
+                    for (DexScanner.MethodInfo inner : sixArgCands) {
+                        if (inner.name.equals(ref.name) && inner.getInsnsSize() > w.getInsnsSize()
+                                && inner.getInsnsSize() > bestInnerInsns) {
+                            bestInnerInsns = inner.getInsnsSize();
+                            bestWrapper = w;
+                        }
+                    }
+                }
+            }
+            if (bestWrapper != null) {
+                resolved = bestWrapper.name;
+            } else {
+                List<DexScanner.MethodInfo> small = new ArrayList<>();
+                for (DexScanner.MethodInfo m : sixArgCands) {
+                    if ("setMessageObject".equals(m.name)) {
+                        resolved = m.name;
+                        break;
+                    }
+                    if (m.getInsnsSize() <= 80) small.add(m);
+                }
+                if (resolved == null && small.size() == 1) {
+                    resolved = small.get(0).name;
+                }
+            }
+        }
+        if (resolved != null) {
+            ctx.addMethod("ChatMessageCell", "setMessageObject", resolved);
+        }
+    }
+
+    private static void resolveDrawMessageText(
+            MappingContext ctx, DexScanner scanner, String chatMsgCellDesc) {
+        List<DexScanner.MethodInfo> cands = new ArrayList<>();
+        for (DexScanner.MethodInfo m : scanner.getMethods(chatMsgCellDesc)) {
+            if (isDrawMessageText11Sig(m)) {
+                cands.add(m);
+            }
+        }
+        if (cands.isEmpty()) return;
+
+        String tcDesc = ctx.resolvedDescOrRaw(ClassNames.TRANSLATE_CONTROLLER);
+        String isTrDlg = ctx.methodMap.get("TranslateController#isTranslatingDialog");
+        String resolved = null;
+        if (tcDesc != null && isTrDlg != null) {
+            for (DexScanner.MethodInfo m : cands) {
+                boolean callsIsTrDlg = false;
+                for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
+                        chatMsgCellDesc, m.name, m.paramDescs, tcDesc)) {
+                    if (isTrDlg.equals(ref.name)) {
+                        callsIsTrDlg = true;
+                        break;
+                    }
+                }
+                if (callsIsTrDlg) {
+                    if ("drawMessageText".equals(m.name)) {
+                        resolved = m.name;
+                        break;
+                    }
+                    if (resolved == null) {
+                        resolved = m.name;
+                    }
+                }
+            }
+        }
+        if (resolved == null) {
+            for (DexScanner.MethodInfo m : cands) {
+                if ("drawMessageText".equals(m.name)) {
+                    resolved = m.name;
+                    break;
+                }
+            }
+        }
+        if (resolved == null && cands.size() == 1) {
+            resolved = cands.get(0).name;
+        }
+        if (resolved != null) {
+            ctx.addMethod("ChatMessageCell", "drawMessageText", resolved);
+        }
+    }
+
+    private static boolean isDrawMessageText11Sig(DexScanner.MethodInfo m) {
+        return !m.isStatic && "V".equals(m.returnDesc) && m.paramDescs.length == 11
+                && "F".equals(m.paramDescs[0]) && "F".equals(m.paramDescs[1])
+                && "Landroid/graphics/Canvas;".equals(m.paramDescs[2])
+                && "Ljava/util/ArrayList;".equals(m.paramDescs[3])
+                && "F".equals(m.paramDescs[4]) && "Z".equals(m.paramDescs[5])
+                && "F".equals(m.paramDescs[6]) && "Z".equals(m.paramDescs[7])
+                && "Z".equals(m.paramDescs[8]) && "Z".equals(m.paramDescs[9])
+                && "Z".equals(m.paramDescs[10]);
+    }
+
+    private static void resolveSideButtonAndCoords(
+            MappingContext ctx, DexScanner scanner, String chatMsgCellDesc) {
+        DexScanner.MethodInfo drawSideBtn = null;
+        DexScanner.MethodInfo exactDrawSideBtn = null;
+        for (DexScanner.MethodInfo m : scanner.getMethods(chatMsgCellDesc)) {
+            if (m.isStatic || !"V".equals(m.returnDesc) || m.paramDescs.length != 2) continue;
+            if (!"Landroid/graphics/Canvas;".equals(m.paramDescs[0]) || !"Z".equals(m.paramDescs[1])) continue;
+            if ("drawSideButton".equals(m.name)) {
+                exactDrawSideBtn = m;
+            }
+            if (m.usesString("drawableShareIcon")) {
+                drawSideBtn = m;
+                if ("drawSideButton".equals(m.name)) break;
+            }
+        }
+        if (drawSideBtn == null) {
+            drawSideBtn = exactDrawSideBtn;
+        }
+        if (drawSideBtn != null) {
+            ctx.addMethod("ChatMessageCell", "drawSideButton", drawSideBtn.name);
+        }
+
+        String sideButtonVisible = findInstanceFieldNamed(scanner, chatMsgCellDesc, "sideButtonVisible", "Z");
+        if (sideButtonVisible == null && drawSideBtn != null) {
+            Map<String, Integer> boolCounts = new LinkedHashMap<>();
+            for (DexScanner.FieldInfo wf : scanner.getWrittenFieldsInMethod(
+                    chatMsgCellDesc, drawSideBtn.name, drawSideBtn.paramDescs, chatMsgCellDesc)) {
+                if ("Z".equals(wf.typeDesc)) {
+                    Integer prev = boolCounts.get(wf.name);
+                    boolCounts.put(wf.name, prev == null ? 1 : prev + 1);
+                }
+            }
+            int bestCount = -1;
+            int bestReaders = Integer.MAX_VALUE;
+            for (Map.Entry<String, Integer> e : boolCounts.entrySet()) {
+                int cnt = e.getValue();
+                int readers = countCellMethodsReadingField(scanner, chatMsgCellDesc, e.getKey(), "Z");
+                if (cnt > bestCount || (cnt == bestCount && readers < bestReaders)) {
+                    bestCount = cnt;
+                    bestReaders = readers;
+                    sideButtonVisible = e.getKey();
+                }
+            }
+        }
+        if (sideButtonVisible != null) {
+            ctx.addField("ChatMessageCell", "sideButtonVisible", sideButtonVisible);
+        }
+
+        String getSideX = null;
+        String getSideY = null;
+        String sideStartX = null;
+        String sideStartY = null;
+        for (DexScanner.MethodInfo m : scanner.getMethods(chatMsgCellDesc)) {
+            if (m.isStatic || !"F".equals(m.returnDesc) || m.paramDescs.length != 0) continue;
+            if ("getSideButtonStartX".equals(m.name)) {
+                getSideX = m.name;
+                sideStartX = findSingleReadFloatField(scanner, chatMsgCellDesc, m);
+            } else if ("getSideButtonStartY".equals(m.name)) {
+                getSideY = m.name;
+                sideStartY = findSingleReadFloatField(scanner, chatMsgCellDesc, m);
+            }
+        }
+        if (sideStartX == null) {
+            sideStartX = findInstanceFieldNamed(scanner, chatMsgCellDesc, "sideStartX", "F");
+        }
+        if (sideStartY == null) {
+            sideStartY = findInstanceFieldNamed(scanner, chatMsgCellDesc, "sideStartY", "F");
+        }
+        if ((sideStartX == null || sideStartY == null) && drawSideBtn != null) {
+            Map<String, Integer> floatCounts = new LinkedHashMap<>();
+            for (DexScanner.FieldInfo wf : scanner.getWrittenFieldsInMethod(
+                    chatMsgCellDesc, drawSideBtn.name, drawSideBtn.paramDescs, chatMsgCellDesc)) {
+                if ("F".equals(wf.typeDesc)) {
+                    Integer prev = floatCounts.get(wf.name);
+                    floatCounts.put(wf.name, prev == null ? 1 : prev + 1);
+                }
+            }
+            if (!floatCounts.isEmpty()) {
+                if (sideStartY == null) {
+                    int bestTenArg = -1;
+                    int bestCount = -1;
+                    int bestOrder = -1;
+                    int order = 0;
+                    for (Map.Entry<String, Integer> e : floatCounts.entrySet()) {
+                        String fn = e.getKey();
+                        if (fn.equals(sideStartX)) {
+                            order++;
+                            continue;
+                        }
+                        int tenArg = isFieldReadInTenArgMethod(scanner, chatMsgCellDesc, fn, "F") ? 1 : 0;
+                        int cnt = e.getValue();
+                        if (tenArg > bestTenArg
+                                || (tenArg == bestTenArg && cnt > bestCount)
+                                || (tenArg == bestTenArg && cnt == bestCount && order > bestOrder)) {
+                            bestTenArg = tenArg;
+                            bestCount = cnt;
+                            bestOrder = order;
+                            sideStartY = fn;
+                        }
+                        order++;
+                    }
+                }
+                if (sideStartX == null) {
+                    int bestCount = -1;
+                    int bestReaders = -1;
+                    int bestOrder = -1;
+                    int order = 0;
+                    for (Map.Entry<String, Integer> e : floatCounts.entrySet()) {
+                        String fn = e.getKey();
+                        if (fn.equals(sideStartY)) {
+                            order++;
+                            continue;
+                        }
+                        int cnt = e.getValue();
+                        int readers = countCellMethodsReadingField(scanner, chatMsgCellDesc, fn, "F");
+                        if (cnt > bestCount
+                                || (cnt == bestCount && readers > bestReaders)
+                                || (cnt == bestCount && readers == bestReaders && order > bestOrder)) {
+                            bestCount = cnt;
+                            bestReaders = readers;
+                            bestOrder = order;
+                            sideStartX = fn;
+                        }
+                        order++;
+                    }
+                }
+            }
+        }
+        if (sideStartX != null) {
+            ctx.addField("ChatMessageCell", "sideStartX", sideStartX);
+        }
+        if (sideStartY != null) {
+            ctx.addField("ChatMessageCell", "sideStartY", sideStartY);
+        }
+
+        if (getSideX == null && sideStartX != null) {
+            getSideX = findZeroArgFloatGetterForField(scanner, chatMsgCellDesc, sideStartX);
+        }
+        if (getSideY == null && sideStartY != null) {
+            getSideY = findZeroArgFloatGetterForField(scanner, chatMsgCellDesc, sideStartY);
+        }
+        if (getSideX != null) {
+            ctx.addMethod("ChatMessageCell", "getSideButtonStartX", getSideX);
+        }
+        if (getSideY != null) {
+            ctx.addMethod("ChatMessageCell", "getSideButtonStartY", getSideY);
+        }
+    }
+
+    private static void resolveBackgroundDrawableBounds(
+            MappingContext ctx, DexScanner scanner, String chatMsgCellDesc) {
+        String bgLeft = null;
+        String bgTop = null;
+        String bgRight = null;
+        String bgBottom = null;
+
+        Map<String, DexScanner.MethodInfo> zeroArgInt = new LinkedHashMap<>();
+        for (DexScanner.MethodInfo m : scanner.getMethods(chatMsgCellDesc)) {
+            if (m.isStatic || m.paramDescs.length != 0 || !"I".equals(m.returnDesc)) continue;
+            zeroArgInt.put(m.name, m);
+            if ("getBackgroundDrawableLeft".equals(m.name)) bgLeft = m.name;
+            else if ("getBackgroundDrawableTop".equals(m.name)) bgTop = m.name;
+            else if ("getBackgroundDrawableRight".equals(m.name)) bgRight = m.name;
+            else if ("getBackgroundDrawableBottom".equals(m.name)) bgBottom = m.name;
+        }
+
+        if (bgLeft == null || bgTop == null || bgRight == null || bgBottom == null) {
+            Map<String, List<String>> selfICalls = new HashMap<>();
+            for (DexScanner.MethodInfo m : zeroArgInt.values()) {
+                List<String> calls = new ArrayList<>();
+                for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
+                        chatMsgCellDesc, m.name, m.paramDescs, chatMsgCellDesc)) {
+                    if ("I".equals(ref.returnDesc) && ref.paramDescs.length == 0) {
+                        calls.add(ref.name);
+                    }
+                }
+                selfICalls.put(m.name, calls);
+            }
+
+            if (bgRight == null || bgLeft == null) {
+                String[] rl = findBackgroundRightLeftPair(zeroArgInt, selfICalls);
+                if (rl != null) {
+                    if (bgRight == null) bgRight = rl[0];
+                    if (bgLeft == null) bgLeft = rl[1];
+                }
+            }
+            if (bgBottom == null || bgTop == null) {
+                String[] bt = findBackgroundBottomTopPair(zeroArgInt, selfICalls, bgLeft, bgRight, true);
+                if (bt == null) {
+                    bt = findBackgroundBottomTopPair(zeroArgInt, selfICalls, bgLeft, bgRight, false);
+                }
+                if (bt != null) {
+                    if (bgBottom == null) bgBottom = bt[0];
+                    if (bgTop == null) bgTop = bt[1];
+                }
+            }
+        }
+
+        if (bgLeft != null) ctx.addMethod("ChatMessageCell", "getBackgroundDrawableLeft", bgLeft);
+        if (bgTop != null) ctx.addMethod("ChatMessageCell", "getBackgroundDrawableTop", bgTop);
+        if (bgRight != null) ctx.addMethod("ChatMessageCell", "getBackgroundDrawableRight", bgRight);
+        if (bgBottom != null) ctx.addMethod("ChatMessageCell", "getBackgroundDrawableBottom", bgBottom);
+    }
+
+    private static String[] findBackgroundRightLeftPair(
+            Map<String, DexScanner.MethodInfo> zeroArgInt, Map<String, List<String>> selfICalls) {
+        List<String[]> hits = new ArrayList<>();
+        for (DexScanner.MethodInfo r : zeroArgInt.values()) {
+            Map<String, Integer> counts = new LinkedHashMap<>();
+            for (String target : selfICalls.get(r.name)) {
+                Integer prev = counts.get(target);
+                counts.put(target, prev == null ? 1 : prev + 1);
+            }
+            for (Map.Entry<String, Integer> e : counts.entrySet()) {
+                if (e.getValue() < 2) continue;
+                DexScanner.MethodInfo l = zeroArgInt.get(e.getKey());
+                if (l != null && l.getInsnsSize() > r.getInsnsSize()) {
+                    hits.add(new String[]{r.name, l.name});
+                }
+            }
+        }
+        return hits.size() == 1 ? hits.get(0) : null;
+    }
+
+    private static String[] findBackgroundBottomTopPair(
+            Map<String, DexScanner.MethodInfo> zeroArgInt,
+            Map<String, List<String>> selfICalls,
+            String bgLeft,
+            String bgRight,
+            boolean strictSizeBand) {
+        List<String[]> hits = new ArrayList<>();
+        for (DexScanner.MethodInfo b : zeroArgInt.values()) {
+            if (b.name.equals(bgLeft) || b.name.equals(bgRight)) continue;
+            int bInsns = b.getInsnsSize();
+            if (strictSizeBand && (bInsns < 80 || bInsns > 160)) continue;
+            List<String> calls = selfICalls.get(b.name);
+            if (calls.size() != 1) continue;
+            String target = calls.get(0);
+            if (target.equals(bgLeft) || target.equals(bgRight)) continue;
+            DexScanner.MethodInfo t = zeroArgInt.get(target);
+            if (t == null || !selfICalls.get(t.name).isEmpty()) continue;
+            int tInsns = t.getInsnsSize();
+            if (strictSizeBand && tInsns < 30) continue;
+            if (tInsns < bInsns) {
+                hits.add(new String[]{b.name, t.name});
+            }
+        }
+        return hits.size() == 1 ? hits.get(0) : null;
+    }
+
+    private static boolean isAppTypeDesc(String desc) {
+        return desc != null && desc.startsWith("L")
+                && !desc.startsWith("Ljava/") && !desc.startsWith("Landroid/");
+    }
+
+    private static String findInstanceFieldNamed(
+            DexScanner scanner, String classDesc, String fieldName, String typeDesc) {
+        for (DexScanner.FieldInfo f : scanner.getFields(classDesc)) {
+            if (!f.isStatic && fieldName.equals(f.name) && typeDesc.equals(f.typeDesc)) {
+                return f.name;
+            }
+        }
+        return null;
+    }
+
+    private static String findSingleReadFloatField(
+            DexScanner scanner, String classDesc, DexScanner.MethodInfo m) {
+        String match = null;
+        for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(
+                classDesc, m.name, m.paramDescs, classDesc)) {
+            if ("F".equals(rf.typeDesc)) {
+                if (match != null && !match.equals(rf.name)) return null;
+                match = rf.name;
+            }
+        }
+        return match;
+    }
+
+    private static String findZeroArgFloatGetterForField(
+            DexScanner scanner, String classDesc, String fieldName) {
+        for (DexScanner.MethodInfo m : scanner.getMethods(classDesc)) {
+            if (m.isStatic || !"F".equals(m.returnDesc) || m.paramDescs.length != 0
+                    || m.getInsnsSize() > 10) {
+                continue;
+            }
+            if (fieldName.equals(findSingleReadFloatField(scanner, classDesc, m))) {
+                return m.name;
+            }
+        }
+        return null;
+    }
+
+    private static int countCellMethodsReadingField(
+            DexScanner scanner, String classDesc, String fieldName, String typeDesc) {
+        int count = 0;
+        for (DexScanner.MethodInfo m : scanner.getMethods(classDesc)) {
+            for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(
+                    classDesc, m.name, m.paramDescs, classDesc)) {
+                if (fieldName.equals(rf.name) && typeDesc.equals(rf.typeDesc)) {
+                    count++;
+                    break;
+                }
+            }
+        }
+        return count;
+    }
+
+    private static boolean isFieldReadInTenArgMethod(
+            DexScanner scanner, String classDesc, String fieldName, String typeDesc) {
+        for (DexScanner.MethodInfo m : scanner.getMethods(classDesc)) {
+            if (!m.isStatic && m.paramDescs.length == 10) {
+                for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(
+                        classDesc, m.name, m.paramDescs, classDesc)) {
+                    if (fieldName.equals(rf.name) && typeDesc.equals(rf.typeDesc)) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
     }
 
     public static void resolveChatMessageCellDelegate(
