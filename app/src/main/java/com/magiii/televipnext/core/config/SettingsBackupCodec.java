@@ -1138,6 +1138,10 @@ public final class SettingsBackupCodec {
         obj.addProperty("translate_before_send_review", state.translateBeforeSendReview);
         obj.addProperty("force_global_translate", state.forceGlobalTranslate);
         obj.addProperty("show_compose_translate_button", state.showComposeTranslateButton);
+        obj.addProperty("bubble_translate_enabled", state.bubbleTranslateEnabled);
+        obj.addProperty("bubble_translate_smart_lang_filter", state.bubbleTranslateSmartLangFilter);
+        obj.addProperty("bubble_translate_outgoing", state.bubbleTranslateOutgoing);
+        obj.addProperty("bubble_translate_hold_ms", state.bubbleTranslateHoldMs);
         if (includeApiKeys) {
             if (!state.deeplApiKey.isEmpty()) {
                 obj.addProperty("deepl_api_key", state.deeplApiKey);
@@ -1162,6 +1166,10 @@ public final class SettingsBackupCodec {
         s.translateBeforeSendReview = getBoolean(obj, "translate_before_send_review", true);
         s.forceGlobalTranslate = getBoolean(obj, "force_global_translate", true);
         s.showComposeTranslateButton = getBoolean(obj, "show_compose_translate_button", true);
+        s.bubbleTranslateEnabled = getBoolean(obj, "bubble_translate_enabled", false);
+        s.bubbleTranslateSmartLangFilter = getBoolean(obj, "bubble_translate_smart_lang_filter", true);
+        s.bubbleTranslateOutgoing = getBoolean(obj, "bubble_translate_outgoing", false);
+        s.bubbleTranslateHoldMs = getInt(obj, "bubble_translate_hold_ms", 450);
         s.deeplApiKey = getString(obj, "deepl_api_key", "");
         s.normalize();
         return s;

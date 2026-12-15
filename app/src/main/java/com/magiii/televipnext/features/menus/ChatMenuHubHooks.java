@@ -5,6 +5,7 @@ import android.content.Context;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import com.magiii.televipnext.xposed.BaseMethodHook;
 import com.magiii.televipnext.core.classes.ClassLoad;
@@ -24,6 +25,8 @@ import com.magiii.televipnext.features.messages.menu.MessageBookmarksStore;
 import com.magiii.televipnext.features.messages.menu.MessageMenuHooks;
 import com.magiii.televipnext.features.messages.deleted.ShowDeletedMessages;
 import com.magiii.televipnext.features.translator.ComposeTranslateHooks;
+import com.magiii.televipnext.features.translator.TranslatorConfig;
+import com.magiii.televipnext.features.translator.TranslatorHooks;
 import com.magiii.televipnext.features.ui.wallpaper.PerChatWallpaperSheet;
 import com.magiii.televipnext.xposed.HMethod;
 import com.magiii.televipnext.core.i18n.Keys;
@@ -253,6 +256,15 @@ public final class ChatMenuHubHooks {
                 ctx -> ComposeTranslateHooks.isTranslateDraftAvailable(ctx.account, ctx.dialogId),
                 null, null,
                 ctx -> ComposeTranslateHooks.openOutgoingTranslateForChat(ctx.chatActivityObj, ctx.account, ctx.dialogId)));
+
+        list.add(new ChatMenuAction(
+                MenuHubConfig.CHAT_BUBBLE_TRANSLATE, -125, MenuHubConfig.GROUP_CHAT_TOOLS, Keys.BubbleTranslateTitle,
+                new String[]{"msg_translate", "msg_language"},
+                null, UiVectorIcons.ICON_LANGUAGE, 0xFF0EA5E9,
+                ctx -> ctx.dialogId != 0L,
+                null,
+                ctx -> Translator.get(TranslatorConfig.isBubbleFeatureActive() ? Keys.CopyAttrOn : Keys.CopyAttrOff),
+                ChatMenuHubHooks::toggleBubbleTranslateFromMenu));
 
         list.add(new ChatMenuAction(
                 MenuHubConfig.CHAT_BOOKMARKS, -114, MenuHubConfig.GROUP_CHAT_TOOLS, Keys.BookmarksTitle,
@@ -864,6 +876,27 @@ public final class ChatMenuHubHooks {
             HOOKED_CLICK_CLASSES.remove(listenerCls);
             Logger.e(t);
         }
+    }
+
+    private static void toggleBubbleTranslateFromMenu(ChatMenuContext ctx) {
+        TranslatorConfig.State next = TranslatorConfig.getMutableCopy();
+        next.bubbleTranslateEnabled = !next.bubbleTranslateEnabled;
+        TranslatorConfig.saveState(next);
+        if (next.bubbleTranslateEnabled) {
+            TranslatorHooks.init();
+        }
+        TranslatorHooks.refreshVisibleBubbleCells();
+        MainThread.post(() -> {
+            Activity act = Utils.getCurrentActivity();
+            if (act != null && !act.isFinishing()) {
+                Toast.makeText(
+                        act,
+                        Translator.get(next.bubbleTranslateEnabled
+                                ? Keys.BubbleTranslateEnabledToast
+                                : Keys.BubbleTranslateDisabledToast),
+                        Toast.LENGTH_SHORT).show();
+            }
+        });
     }
 
     private static int resolveActionIcon(String[] names) {

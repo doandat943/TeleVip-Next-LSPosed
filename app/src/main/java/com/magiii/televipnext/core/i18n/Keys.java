@@ -2044,4 +2044,17 @@ public class Keys {
     public static final String DesignMainWallpaperTintDesc = "DesignMainWallpaperTintDesc";
     public static final String DesignMainWallpaperDim = "DesignMainWallpaperDim";
     public static final String DesignMainWallpaperBlur = "DesignMainWallpaperBlur";
+    public static final String BubbleTranslateSectionTitle = "BubbleTranslateSectionTitle";
+    public static final String BubbleTranslateTitle = "BubbleTranslateTitle";
+    public static final String BubbleTranslateDesc = "BubbleTranslateDesc";
+    public static final String BubbleTranslateSmartFilterTitle = "BubbleTranslateSmartFilterTitle";
+    public static final String BubbleTranslateSmartFilterDesc = "BubbleTranslateSmartFilterDesc";
+    public static final String BubbleTranslateOutgoingTitle = "BubbleTranslateOutgoingTitle";
+    public static final String BubbleTranslateOutgoingDesc = "BubbleTranslateOutgoingDesc";
+    public static final String BubbleTranslateHoldMsTitle = "BubbleTranslateHoldMsTitle";
+    public static final String BubbleTranslateHoldMsDesc = "BubbleTranslateHoldMsDesc";
+    public static final String BubbleTranslateDeepTitle = "BubbleTranslateDeepTitle";
+    public static final String BubbleTranslateEnabledToast = "BubbleTranslateEnabledToast";
+    public static final String BubbleTranslateDisabledToast = "BubbleTranslateDisabledToast";
+    public static final String BubbleTranslateFailedToast = "BubbleTranslateFailedToast";
 }

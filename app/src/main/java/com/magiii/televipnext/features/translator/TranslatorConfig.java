@@ -94,6 +94,10 @@ public final class TranslatorConfig {
         public boolean translateBeforeSendReview = true;
         public boolean forceGlobalTranslate = true;
         public boolean showComposeTranslateButton = true;
+        public boolean bubbleTranslateEnabled = false;
+        public boolean bubbleTranslateSmartLangFilter = true;
+        public boolean bubbleTranslateOutgoing = false;
+        public int bubbleTranslateHoldMs = 450;
 
         public State copy() {
             State s = new State();
@@ -113,6 +117,10 @@ public final class TranslatorConfig {
             s.translateBeforeSendReview = translateBeforeSendReview;
             s.forceGlobalTranslate = forceGlobalTranslate;
             s.showComposeTranslateButton = showComposeTranslateButton;
+            s.bubbleTranslateEnabled = bubbleTranslateEnabled;
+            s.bubbleTranslateSmartLangFilter = bubbleTranslateSmartLangFilter;
+            s.bubbleTranslateOutgoing = bubbleTranslateOutgoing;
+            s.bubbleTranslateHoldMs = bubbleTranslateHoldMs;
             return s;
         }
 
@@ -125,6 +133,12 @@ public final class TranslatorConfig {
             openaiPrompt = safeTrim(openaiPrompt);
             if (contextWindow < 0) contextWindow = 0;
             if (contextWindow > 10) contextWindow = 10;
+            if (bubbleTranslateHoldMs <= 0) {
+                bubbleTranslateHoldMs = 450;
+            } else {
+                if (bubbleTranslateHoldMs < 300) bubbleTranslateHoldMs = 300;
+                if (bubbleTranslateHoldMs > 1000) bubbleTranslateHoldMs = 1000;
+            }
         }
     }
 
@@ -142,6 +156,10 @@ public final class TranslatorConfig {
 
     public static boolean isEnabled() {
         return getState().enabled;
+    }
+
+    public static boolean isBubbleFeatureActive() {
+        return getState().bubbleTranslateEnabled;
     }
 
     public static State getState() {

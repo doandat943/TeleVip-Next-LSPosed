@@ -361,8 +361,11 @@ final class SettingsSheetRouter {
                 boolean enabled = TranslatorConfig.isEnabled();
                 item.setEnable(enabled);
                 cb.onLabelChanged(resolveSummaryLabel(context, key));
-                if (enabled) {
+                if (enabled || TranslatorConfig.isBubbleFeatureActive()) {
                     TranslatorHooks.init();
+                }
+                TranslatorHooks.refreshVisibleBubbleCells();
+                if (enabled) {
                     cb.onNativeItemEnabled(item);
                 } else {
                     cb.onRefreshNativeChips();
@@ -638,8 +641,13 @@ final class SettingsSheetRouter {
         if (Keys.TranslatorProvider.equals(key)) {
             return Translator.get(Keys.TranslatorSectionProvider) + " "
                     + Translator.get(Keys.TranslatorUnlockChatTitle) + " "
-                    + Translator.get(Keys.TranslatorTargetLangTitle)
-                    + " google bing yandex deepl deeplx openai chatgpt gemini deepseek translate";
+                    + Translator.get(Keys.TranslatorTargetLangTitle) + " "
+                    + Translator.get(Keys.BubbleTranslateSectionTitle) + " "
+                    + Translator.get(Keys.BubbleTranslateTitle) + " "
+                    + Translator.get(Keys.BubbleTranslateSmartFilterTitle) + " "
+                    + Translator.get(Keys.BubbleTranslateOutgoingTitle) + " "
+                    + Translator.get(Keys.BubbleTranslateHoldMsTitle)
+                    + " google bing yandex deepl deeplx openai chatgpt gemini deepseek translate bubble quick inline deep";
         }
         if (Keys.ShowDeletedMessages.equals(key)) {
             return Translator.get(Keys.ShowDeletedPrivate) + " "

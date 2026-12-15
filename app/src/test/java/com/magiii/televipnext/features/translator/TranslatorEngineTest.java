@@ -440,4 +440,39 @@ public class TranslatorEngineTest {
             assertTrue(s.offset + s.length <= decoded.plainText.length());
         }
     }
+
+    @Test
+    public void bubbleTranslateStateDefaultsNormalizeClampAndCopy() {
+        State def = new State();
+        assertFalse(def.bubbleTranslateEnabled);
+        assertTrue(def.bubbleTranslateSmartLangFilter);
+        assertFalse(def.bubbleTranslateOutgoing);
+        assertEquals(450, def.bubbleTranslateHoldMs);
+        assertFalse(TranslatorConfig.isBubbleFeatureActive());
+
+        def.bubbleTranslateEnabled = true;
+        def.bubbleTranslateSmartLangFilter = false;
+        def.bubbleTranslateOutgoing = true;
+        def.bubbleTranslateHoldMs = 0;
+        def.normalize();
+        assertEquals(450, def.bubbleTranslateHoldMs);
+
+        def.bubbleTranslateHoldMs = 100;
+        def.normalize();
+        assertEquals(300, def.bubbleTranslateHoldMs);
+
+        def.bubbleTranslateHoldMs = 2500;
+        def.normalize();
+        assertEquals(1000, def.bubbleTranslateHoldMs);
+
+        def.bubbleTranslateHoldMs = 650;
+        def.normalize();
+        assertEquals(650, def.bubbleTranslateHoldMs);
+
+        State copied = def.copy();
+        assertTrue(copied.bubbleTranslateEnabled);
+        assertFalse(copied.bubbleTranslateSmartLangFilter);
+        assertTrue(copied.bubbleTranslateOutgoing);
+        assertEquals(650, copied.bubbleTranslateHoldMs);
+    }
 }

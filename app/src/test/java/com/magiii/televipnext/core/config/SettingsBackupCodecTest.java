@@ -557,4 +557,37 @@ public class SettingsBackupCodecTest {
         assertEquals(1, afFactory.rules.size());
         assertEquals(-100111L, afFactory.rules.get(0).sourceDialogId);
     }
+
+    @Test
+    public void backupRoundTripPreservesBubbleTranslateSettings() {
+        TranslatorConfig.State tr = new TranslatorConfig.State();
+        tr.enabled = false;
+        tr.bubbleTranslateEnabled = true;
+        tr.bubbleTranslateSmartLangFilter = false;
+        tr.bubbleTranslateOutgoing = true;
+        tr.bubbleTranslateHoldMs = 700;
+
+        Map<String, Object> prefs = new LinkedHashMap<>();
+        prefs.put(Keys.TranslatorProvider, false);
+        prefs.put(Keys.TranslatorProviderData, GSON.toJson(tr));
+
+        SettingsBackupCodec.ExportOutcome out = SettingsBackupCodec.exportToJson(prefs, "2.0.0", false);
+        SettingsBackupCodec.ParseResult parsed = SettingsBackupCodec.parseFromJson(out.json);
+        assertTrue(parsed.validFormat);
+        assertNotNull(parsed.translator);
+        assertFalse(parsed.translator.enabled);
+        assertTrue(parsed.translator.bubbleTranslateEnabled);
+        assertFalse(parsed.translator.bubbleTranslateSmartLangFilter);
+        assertTrue(parsed.translator.bubbleTranslateOutgoing);
+        assertEquals(700, parsed.translator.bubbleTranslateHoldMs);
+
+        SettingsBackupCodec.ApplyPlan plan = SettingsBackupCodec.buildApplyPlan(parsed, Collections.emptyMap(), false);
+        TranslatorConfig.State applied = TranslatorConfig.parseFromStorageJson(
+                (String) plan.valuesToWrite.get(Keys.TranslatorProviderData));
+        assertNotNull(applied);
+        assertTrue(applied.bubbleTranslateEnabled);
+        assertFalse(applied.bubbleTranslateSmartLangFilter);
+        assertTrue(applied.bubbleTranslateOutgoing);
+        assertEquals(700, applied.bubbleTranslateHoldMs);
+    }
 }

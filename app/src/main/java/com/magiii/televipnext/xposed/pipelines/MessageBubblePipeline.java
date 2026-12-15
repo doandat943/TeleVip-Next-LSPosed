@@ -1079,7 +1079,7 @@ public final class MessageBubblePipeline {
         }
     }
 
-    private static boolean isOverlaysSuppressed(View cell) {
+    public static boolean isOverlaysSuppressed(View cell) {
         for (int i = 0, n = RENDER_INTERCEPTORS.size(); i < n; i++) {
             try {
                 if (RENDER_INTERCEPTORS.get(i).shouldSuppressOverlays(cell)) {

@@ -28,6 +28,7 @@ import com.magiii.televipnext.features.translator.TranslatorConfig;
 import com.magiii.televipnext.features.translator.TranslatorConfig.State;
 import com.magiii.televipnext.features.translator.TranslatorEngine;
 import com.magiii.televipnext.features.translator.TranslatorEngine.TranslationResponse;
+import com.magiii.televipnext.features.translator.TranslatorHooks;
 import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.i18n.Translator;
 import com.magiii.televipnext.core.logging.Logger;
@@ -151,6 +152,20 @@ public final class TranslatorSheet {
                 });
             };
 
+            Runnable persistBubbleStateAsync = () -> {
+                final State snap = working.copy();
+                ModuleStorage.getStorage().post(() -> {
+                    TranslatorConfig.saveState(snap);
+                    MainThread.post(() -> {
+                        if (snap.bubbleTranslateEnabled) {
+                            TranslatorHooks.init();
+                        }
+                        TranslatorHooks.refreshVisibleBubbleCells();
+                        notifyChanged.run();
+                    });
+                });
+            };
+
             Runnable flushCredentialEdits = () -> {
                 if (captureCredentialEdits.getAsBoolean()) {
                     persistStateAsync.run();
@@ -160,6 +175,12 @@ public final class TranslatorSheet {
             // 1. Master Toggle Card (built once so PillSwitchView animates smoothly)
             LinearLayout toggleCard = UiSheetComponents.createCard(activity, p);
             content.addView(toggleCard, UiSheetComponents.matchWrap());
+
+            // 1b. Quick Bubble Translate Card (independent of global TranslatorProvider toggle)
+            LinearLayout bubbleCard = UiSheetComponents.createCard(activity, p);
+            LinearLayout.LayoutParams bubbleLp = UiSheetComponents.matchWrap();
+            bubbleLp.topMargin = AndroidHelpers.dp(activity, 12);
+            content.addView(bubbleCard, bubbleLp);
 
             // 2. Provider Picker Card
             GatedCardLayout providerCard = createGatedCard(activity, p);
@@ -299,6 +320,72 @@ public final class TranslatorSheet {
                         persistStateAsync.run();
                         applyMasterDimming.accept(next);
                     }));
+
+            // Build Quick Bubble Translate Card (always active; sub-options dim when disabled)
+            bubbleCard.addView(UiSheetComponents.createSectionHeaderRow(
+                    activity, p, mediumTf, Translator.get(Keys.BubbleTranslateSectionTitle),
+                    Color.rgb(14, 165, 233), UiVectorIcons.ICON_LANGUAGE));
+            bubbleCard.addView(UiSheetComponents.createDivider(activity, p));
+
+            GatedCardLayout bubbleSubCard = new GatedCardLayout(activity);
+            bubbleSubCard.setOrientation(LinearLayout.VERTICAL);
+
+            UiDesign.UiSliderView holdSlider = new UiDesign.UiSliderView(
+                    activity, p, 300, 1000, 50, working.bubbleTranslateHoldMs, rtl);
+
+            Runnable syncBubbleSubState = () -> {
+                boolean active = working.bubbleTranslateEnabled;
+                bubbleSubCard.setInteractionEnabled(active);
+                holdSlider.setEnabledState(active);
+            };
+
+            bubbleCard.addView(buildSwitchRow(
+                    activity, p, mediumTf, rtl,
+                    Translator.get(Keys.BubbleTranslateTitle),
+                    Translator.get(Keys.BubbleTranslateDesc),
+                    working.bubbleTranslateEnabled,
+                    next -> {
+                        captureCredentialEdits.getAsBoolean();
+                        working.bubbleTranslateEnabled = next;
+                        syncBubbleSubState.run();
+                        persistBubbleStateAsync.run();
+                    }));
+
+            bubbleSubCard.addView(UiSheetComponents.createDivider(activity, p));
+            bubbleSubCard.addView(buildSwitchRow(
+                    activity, p, mediumTf, rtl,
+                    Translator.get(Keys.BubbleTranslateSmartFilterTitle),
+                    Translator.get(Keys.BubbleTranslateSmartFilterDesc),
+                    working.bubbleTranslateSmartLangFilter,
+                    next -> {
+                        captureCredentialEdits.getAsBoolean();
+                        working.bubbleTranslateSmartLangFilter = next;
+                        persistBubbleStateAsync.run();
+                    }));
+
+            bubbleSubCard.addView(UiSheetComponents.createDivider(activity, p));
+            bubbleSubCard.addView(buildSwitchRow(
+                    activity, p, mediumTf, rtl,
+                    Translator.get(Keys.BubbleTranslateOutgoingTitle),
+                    Translator.get(Keys.BubbleTranslateOutgoingDesc),
+                    working.bubbleTranslateOutgoing,
+                    next -> {
+                        captureCredentialEdits.getAsBoolean();
+                        working.bubbleTranslateOutgoing = next;
+                        persistBubbleStateAsync.run();
+                    }));
+
+            bubbleSubCard.addView(UiSheetComponents.createDivider(activity, p));
+            bubbleSubCard.addView(buildHoldDurationSliderRow(
+                    activity, p, mediumTf, rtl, working, holdSlider,
+                    val -> {
+                        captureCredentialEdits.getAsBoolean();
+                        working.bubbleTranslateHoldMs = val;
+                        persistBubbleStateAsync.run();
+                    }));
+
+            bubbleCard.addView(bubbleSubCard, UiSheetComponents.matchWrap());
+            syncBubbleSubState.run();
 
             // Dynamic Provider & Credentials Rebuild Controller (always flushes before rebuilding)
             Runnable[] rebuildProviderAndCreds = new Runnable[1];
@@ -704,6 +791,94 @@ public final class TranslatorSheet {
         card.setBackground(UiDesign.createCardDrawable(p, AndroidHelpers.dp(activity, p.cardRadiusDp)));
         card.setClipToOutline(true);
         return card;
+    }
+
+    private static View buildHoldDurationSliderRow(
+            Activity activity,
+            UiDesign.Palette p,
+            Typeface mediumTf,
+            boolean rtl,
+            State working,
+            UiDesign.UiSliderView slider,
+            java.util.function.IntConsumer onCommit) {
+        LinearLayout row = new LinearLayout(activity);
+        row.setOrientation(LinearLayout.VERTICAL);
+        row.setPadding(
+                AndroidHelpers.dp(activity, 14),
+                AndroidHelpers.dp(activity, 10),
+                AndroidHelpers.dp(activity, 14),
+                AndroidHelpers.dp(activity, 12));
+
+        LinearLayout topRow = new LinearLayout(activity);
+        topRow.setOrientation(LinearLayout.HORIZONTAL);
+        topRow.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        topRow.setGravity(Gravity.CENTER_VERTICAL);
+
+        LinearLayout textCol = new LinearLayout(activity);
+        textCol.setOrientation(LinearLayout.VERTICAL);
+        textCol.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
+
+        TextView tTv = new TextView(activity);
+        tTv.setText(Translator.get(Keys.BubbleTranslateHoldMsTitle));
+        tTv.setTextColor(p.textPrimary);
+        tTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f);
+        tTv.setTypeface(mediumTf);
+        tTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
+        tTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+        textCol.addView(tTv, UiSheetComponents.matchWrap());
+
+        TextView sTv = new TextView(activity);
+        sTv.setText(Translator.get(Keys.BubbleTranslateHoldMsDesc));
+        sTv.setTextColor(p.textSecondary);
+        sTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+        sTv.setLineSpacing(AndroidHelpers.dp(activity, 1.5f), 1f);
+        sTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
+        sTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+        LinearLayout.LayoutParams sLp = UiSheetComponents.matchWrap();
+        sLp.topMargin = AndroidHelpers.dp(activity, 2);
+        textCol.addView(sTv, sLp);
+
+        TextView valPill = new TextView(activity);
+        valPill.setText(working.bubbleTranslateHoldMs + " ms");
+        valPill.setTextColor(p.tokens.accentText);
+        valPill.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
+        valPill.setTypeface(mediumTf);
+        valPill.setSingleLine(true);
+        GradientDrawable pillBg = new GradientDrawable();
+        pillBg.setColor(p.accentSoft);
+        pillBg.setCornerRadius(AndroidHelpers.dp(activity, 10));
+        valPill.setBackground(pillBg);
+        valPill.setPadding(
+                AndroidHelpers.dp(activity, 10),
+                AndroidHelpers.dp(activity, 4),
+                AndroidHelpers.dp(activity, 10),
+                AndroidHelpers.dp(activity, 4));
+
+        LinearLayout.LayoutParams textLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        if (rtl) {
+            LinearLayout.LayoutParams vLp = UiSheetComponents.wrapWrap();
+            vLp.rightMargin = AndroidHelpers.dp(activity, 12);
+            topRow.addView(valPill, vLp);
+            topRow.addView(textCol, textLp);
+        } else {
+            textLp.rightMargin = AndroidHelpers.dp(activity, 12);
+            topRow.addView(textCol, textLp);
+            topRow.addView(valPill);
+        }
+        row.addView(topRow, UiSheetComponents.matchWrap());
+
+        LinearLayout.LayoutParams slLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, AndroidHelpers.dp(activity, 42));
+        slLp.topMargin = AndroidHelpers.dp(activity, 4);
+        row.addView(slider, slLp);
+
+        slider.setOnValueChangeListener((value, fromUser, finished) -> {
+            valPill.setText(value + " ms");
+            if (finished && onCommit != null) {
+                onCommit.accept(value);
+            }
+        });
+        return row;
     }
 
     private static View buildProviderRow(

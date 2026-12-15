@@ -20,6 +20,7 @@ import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.privacy.PrivacyContext;
 import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.features.ghost.GhostActions;
+import com.magiii.televipnext.features.translator.TranslatorHooks;
 import com.magiii.televipnext.xposed.HMethod;
 import com.magiii.televipnext.xposed.pipelines.OutgoingRpcPipeline;
 import com.magiii.televipnext.xposed.pipelines.SendMessagePipeline;
@@ -619,6 +620,7 @@ public final class ChatUxHooks {
                 HMethod.hookMethod(m, new BaseMethodHook() {
                     @Override
                     protected void beforeMethod(MethodHookParam param) {
+                        if (TranslatorHooks.isInlineForceTranslateActive()) return;
                         ChatUxConfig.State cfg = ChatUxConfig.load();
                         if (cfg.enabled && cfg.hideTranslateBar) {
                             param.setResult(Boolean.TRUE);
