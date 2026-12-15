@@ -50,6 +50,28 @@ public class ClassLoad {
         return getClass(name, classLoader, true);
     }
 
+    /**
+     * Resolves a synthetic mapping owner key (ignoring unmapped sentinel returns where
+     * {@link Obfuscate#getClassName(String)} echoes {@code ownerKey}) with an optional fallback class name.
+     */
+    public static Class<?> getMappedClass(String ownerKey, String fallbackName) {
+        return getMappedClass(ownerKey, fallbackName, Utils.classLoader);
+    }
+
+    public static Class<?> getMappedClass(String ownerKey, String fallbackName, ClassLoader classLoader) {
+        if (ownerKey != null) {
+            String mapped = Obfuscate.getClassName(ownerKey);
+            if (mapped != null && !mapped.isEmpty() && !ownerKey.equals(mapped)) {
+                Class<?> cls = ReflectHelper.findClassIfExists(mapped, classLoader);
+                if (cls != null) return cls;
+            }
+        }
+        if (fallbackName != null && !fallbackName.isEmpty()) {
+            return ReflectHelper.findClassIfExists(fallbackName, classLoader);
+        }
+        return null;
+    }
+
     public static Class<?> getClass(String name, ClassLoader classLoader, boolean log) {
         if (name == null) return null;
         String resolved = Obfuscate.getClassName(name);

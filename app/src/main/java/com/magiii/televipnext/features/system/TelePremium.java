@@ -109,7 +109,7 @@ public class TelePremium {
         try {
             boolean isIMeClient = ClientManager.is(ClientManager.Client.iMe)
                     || ClientManager.is(ClientManager.Client.iMeWeb);
-            Class<?> forkPremiumPrefCls = UnlockAccountLimit.resolveMappedClass(
+            Class<?> forkPremiumPrefCls = ClassLoad.getMappedClass(
                     MappingKeys.OWNER_IME_FORK_PREMIUM_PREFERENCE,
                     isIMeClient ? "com.iMe.storage.data.locale.prefs.impl.ForkPremiumPreference" : null);
             if (forkPremiumPrefCls == null) return;

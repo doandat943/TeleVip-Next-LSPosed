@@ -18,7 +18,17 @@ public class HidePremiumClutterTest {
         assertTrue(HidePremiumClutter.shouldHideClutterLabel("Invite Friends"));
         assertTrue(HidePremiumClutter.shouldHideClutterLabel("Mời bạn bè"));
 
+        // iMe Premium & ad-removal upsell rows
+        assertTrue(HidePremiumClutter.shouldHideClutterLabel("Disabling ads"));
+        assertTrue(HidePremiumClutter.shouldHideClutterLabel("Отключение рекламы"));
+        assertTrue(HidePremiumClutter.shouldHideClutterLabel("Get iMe Premium"));
+        assertTrue(HidePremiumClutter.shouldHideClutterLabel("Оформить iMe Premium"));
+        assertTrue(HidePremiumClutter.shouldHideClutterLabel("Ads in iMe"));
+        assertTrue(HidePremiumClutter.shouldHideClutterLabel("Stars for Ads"));
+        assertTrue(HidePremiumClutter.shouldHideClutterLabel("  Grow faster  "));
+
         assertFalse(HidePremiumClutter.shouldHideClutterLabel("TeleVip Next"));
+        assertFalse(HidePremiumClutter.shouldHideClutterLabel("TeleVip Disabling ads"));
         assertFalse(HidePremiumClutter.shouldHideClutterLabel("Privacy and Security"));
         assertFalse(HidePremiumClutter.shouldHideClutterLabel("Notifications and Sounds"));
     }

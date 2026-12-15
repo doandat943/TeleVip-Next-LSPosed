@@ -92,7 +92,7 @@ public final class UnlockAccountLimit {
         try {
             boolean isIMeClient = ClientManager.is(ClientManager.Client.iMe)
                     || ClientManager.is(ClientManager.Client.iMeWeb);
-            Class<?> helperCls = resolveMappedClass(
+            Class<?> helperCls = ClassLoad.getMappedClass(
                     MappingKeys.OWNER_IME_FORK_PREMIUM_HELPER,
                     isIMeClient ? "com.iMe.utils.helper.ForkPremiumHelper" : null);
             if (helperCls == null) return;
@@ -125,7 +125,7 @@ public final class UnlockAccountLimit {
     private static void hookNagramExtendedAccounts() {
         if (nagramExtendedHookInstalled) return;
         try {
-            Class<?> extCls = resolveMappedClass(MappingKeys.OWNER_NAGRAM_EXTENDED_ACCOUNTS, null);
+            Class<?> extCls = ClassLoad.getMappedClass(MappingKeys.OWNER_NAGRAM_EXTENDED_ACCOUNTS, null);
             if (extCls == null) return;
 
             Method target = resolveBooleanMethod(
@@ -149,20 +149,6 @@ public final class UnlockAccountLimit {
             nagramExtendedHookInstalled = false;
             Logger.e(t);
         }
-    }
-
-    static Class<?> resolveMappedClass(String ownerKey, String fallbackClassName) {
-        if (ownerKey != null) {
-            String mapped = Obfuscate.getClassName(ownerKey);
-            if (mapped != null && !mapped.isEmpty() && !ownerKey.equals(mapped)) {
-                Class<?> cls = ReflectHelper.findClassIfExists(mapped, Utils.classLoader);
-                if (cls != null) return cls;
-            }
-        }
-        if (fallbackClassName != null && !fallbackClassName.isEmpty()) {
-            return ReflectHelper.findClassIfExists(fallbackClassName, Utils.classLoader);
-        }
-        return null;
     }
 
     static Method resolveBooleanMethod(

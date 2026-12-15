@@ -16,7 +16,11 @@ import com.magiii.televipnext.core.utils.Utils;
 
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashSet;
 import java.util.Locale;
+import java.util.Set;
 
 /**
  * Hides Telegram promotional &amp; monetization clutter rows (Telegram Premium, My Stars, My Grams,
@@ -24,6 +28,37 @@ import java.util.Locale;
  * profile/channel menus without ever touching TeleVip Next's own entry row.
  */
 public final class HidePremiumClutter {
+
+    private static final Set<String> CLUTTER_LABELS = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
+            "telegram premium",
+            "my stars",
+            "telegram stars",
+            "my grams",
+            "wallet",
+            "telegram business",
+            "send a gift",
+            "gift premium",
+            "telegram features",
+            "invite friends",
+            "sao của tôi",
+            "gửi quà",
+            "tặng quà",
+            "ví",
+            "tính năng telegram",
+            "mời bạn bè",
+            "telegram для бизнеса",
+            "мои звёзды",
+            "отправить подарок",
+            "возможности telegram",
+            "пригласить друзей",
+            "disabling ads",
+            "отключение рекламы",
+            "get ime premium",
+            "оформить ime premium",
+            "ads in ime",
+            "stars for ads",
+            "grow faster"
+    )));
 
     private static volatile boolean initialized = false;
 
@@ -42,28 +77,7 @@ public final class HidePremiumClutter {
         String norm = text.toString().trim().toLowerCase(Locale.ROOT);
         if (norm.isEmpty()) return false;
         if (norm.contains("televip")) return false;
-
-        return norm.equals("telegram premium")
-                || norm.equals("my stars")
-                || norm.equals("telegram stars")
-                || norm.equals("my grams")
-                || norm.equals("wallet")
-                || norm.equals("telegram business")
-                || norm.equals("send a gift")
-                || norm.equals("gift premium")
-                || norm.equals("telegram features")
-                || norm.equals("invite friends")
-                || norm.equals("sao của tôi")
-                || norm.equals("gửi quà")
-                || norm.equals("tặng quà")
-                || norm.equals("ví")
-                || norm.equals("tính năng telegram")
-                || norm.equals("mời bạn bè")
-                || norm.equals("telegram для бизнеса")
-                || norm.equals("мои звёзды")
-                || norm.equals("отправить подарок")
-                || norm.equals("возможности telegram")
-                || norm.equals("пригласить друзей");
+        return CLUTTER_LABELS.contains(norm);
     }
 
     public static void init() {

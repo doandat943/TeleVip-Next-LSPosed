@@ -2,6 +2,7 @@ package com.magiii.televipnext.features.system;
 
 import android.util.SparseArray;
 
+import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.config.ConfigItem;
 import com.magiii.televipnext.core.config.ConfigManager;
 import com.magiii.televipnext.core.config.SettingsBackupCodec;
@@ -207,7 +208,7 @@ public class UnlockAccountLimitTest {
 
     @Test
     public void resolvesObfuscatedIMeAndNagramAccountGateSymbols() {
-        assertNull(UnlockAccountLimit.resolveMappedClass(
+        assertNull(ClassLoad.getMappedClass(
                 MappingKeys.OWNER_NAGRAM_EXTENDED_ACCOUNTS, null));
 
         Map<String, String> classes = new HashMap<>();
@@ -223,7 +224,7 @@ public class UnlockAccountLimitTest {
         ObfuscationManager.setCurrentForTest(
                 ClientObfuscationData.fromMaps(classes, null, methods, null));
 
-        Class<?> prefCls = UnlockAccountLimit.resolveMappedClass(
+        Class<?> prefCls = ClassLoad.getMappedClass(
                 MappingKeys.OWNER_IME_FORK_PREMIUM_PREFERENCE, null);
         assertEquals(FakeObfForkPremiumPref.class, prefCls);
         Method isPrem = UnlockAccountLimit.resolveBooleanMethod(
@@ -231,7 +232,7 @@ public class UnlockAccountLimitTest {
         assertNotNull(isPrem);
         assertEquals("h", isPrem.getName());
 
-        Class<?> helperCls = UnlockAccountLimit.resolveMappedClass(
+        Class<?> helperCls = ClassLoad.getMappedClass(
                 MappingKeys.OWNER_IME_FORK_PREMIUM_HELPER, null);
         assertEquals(FakeObfForkPremiumHelper.class, helperCls);
         Method anyAcc = UnlockAccountLimit.resolveBooleanMethod(
@@ -239,7 +240,7 @@ public class UnlockAccountLimitTest {
         assertNotNull(anyAcc);
         assertEquals("j", anyAcc.getName());
 
-        Class<?> extCls = UnlockAccountLimit.resolveMappedClass(
+        Class<?> extCls = ClassLoad.getMappedClass(
                 MappingKeys.OWNER_NAGRAM_EXTENDED_ACCOUNTS, null);
         assertEquals(FakeObfNagramExtended.class, extCls);
         Method check = UnlockAccountLimit.resolveBooleanMethod(

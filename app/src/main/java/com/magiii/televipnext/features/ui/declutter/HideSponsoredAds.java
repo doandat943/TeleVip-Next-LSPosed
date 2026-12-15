@@ -82,6 +82,11 @@ public class HideSponsoredAds {
             loaded = false;
             Logger.e(t);
         }
+        try {
+            IMeAdBlocker.init();
+        } catch (Throwable t) {
+            Logger.e(t);
+        }
     }
 
     private static void hookMessagesController() {

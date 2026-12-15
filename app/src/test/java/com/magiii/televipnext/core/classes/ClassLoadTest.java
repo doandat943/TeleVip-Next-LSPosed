@@ -57,4 +57,19 @@ public class ClassLoadTest {
         assertNull(ClassLoad.getClass("com.magiii.missing.FakeClass", countingLoader, false));
         assertEquals(2, missLookups.get());
     }
+
+    @Test
+    public void getMappedClassIgnoresUnmappedSentinelAndUsesFallback() {
+        assertNull(ClassLoad.getMappedClass("SyntheticUnmappedOwner", null));
+        assertSame(SampleTarget.class,
+                ClassLoad.getMappedClass("SyntheticUnmappedOwner", SampleTarget.class.getName()));
+
+        ClientObfuscationData mapped = ClientObfuscationData.parse(
+                "{\"classes\":[{\"o\":\"SyntheticMappedOwner\",\"r\":\""
+                        + SampleTarget.class.getName()
+                        + "\"}],\"fields\":[],\"methods\":[],\"tlDiscriminators\":[]}");
+        ObfuscationManager.setCurrentForTest(mapped);
+
+        assertSame(SampleTarget.class, ClassLoad.getMappedClass("SyntheticMappedOwner", null));
+    }
 }
