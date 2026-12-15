@@ -772,6 +772,26 @@ public final class UiDesign {
         win.getDecorView().setSystemUiVisibility(flags);
     }
 
+    static int selectInsetOrFallback(boolean hasInsets, int rawInset, int fallbackHeight) {
+        return Math.max(0, hasInsets ? rawInset : fallbackHeight);
+    }
+
+    /**
+     * Resolves system status bar and display cutout top inset across API 29 and API 30+.
+     * Non-null {@code insets} with {@code 0} top (e.g., bottom split-screen or freeform windows)
+     * preserves {@code 0} instead of falling back to {@code fallbackTopHeight}.
+     */
+    @SuppressWarnings("deprecation")
+    public static int resolveSystemBarTopInset(WindowInsets insets, int fallbackTopHeight) {
+        if (insets == null) {
+            return selectInsetOrFallback(false, 0, fallbackTopHeight);
+        }
+        int rawTop = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
+                ? insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout()).top
+                : insets.getSystemWindowInsetTop();
+        return selectInsetOrFallback(true, rawTop, fallbackTopHeight);
+    }
+
     /**
      * Resolves system navigation bar bottom inset cleanly across API 29 and API 30+.
      * Passing {@code fallbackNavHeight < 0} falls back to {@code getSystemWindowInsetBottom()}.

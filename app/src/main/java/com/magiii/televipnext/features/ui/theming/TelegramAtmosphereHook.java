@@ -2,7 +2,6 @@ package com.magiii.televipnext.features.ui.theming;
 
 import android.app.Activity;
 import android.content.Context;
-import android.os.Build;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -23,6 +22,7 @@ import com.magiii.televipnext.design.atmosphere.AtmosphereEngine;
 import com.magiii.televipnext.design.atmosphere.AtmospherePack;
 import com.magiii.televipnext.design.atmosphere.ParticleOverlayView;
 import com.magiii.televipnext.design.custom.DesignConfig;
+import com.magiii.televipnext.design.uikit.UiDesign;
 import com.magiii.televipnext.features.ui.wallpaper.ChatWallpaperMoodOverlay;
 import com.magiii.televipnext.features.ui.wallpaper.MainWallpaperEngine;
 import com.magiii.televipnext.telegram.virtuals.actionbar.Theme;
@@ -636,22 +636,15 @@ public final class TelegramAtmosphereHook {
     }
 
     private static int resolveSafeTopInset(View host) {
-        int dimenTop = AndroidHelpers.getStatusBarHeightPx(host.getContext());
-        int insetTop = 0;
+        WindowInsets insets = null;
         try {
-            WindowInsets insets = host.getRootWindowInsets();
-            if (insets != null) {
-                if (Build.VERSION.SDK_INT >= 30) {
-                    insetTop = Math.max(
-                            insets.getInsets(WindowInsets.Type.statusBars()).top,
-                            insets.getInsets(WindowInsets.Type.displayCutout()).top);
-                } else {
-                    //noinspection deprecation
-                    insetTop = insets.getSystemWindowInsetTop();
-                }
+            if (host != null) {
+                insets = host.getRootWindowInsets();
             }
-        } catch (Throwable ignored) {}
-        return Math.max(dimenTop, insetTop);
+        } catch (Throwable ignored) {
+        }
+        return UiDesign.resolveSystemBarTopInset(
+                insets, AndroidHelpers.getStatusBarHeightPx(host != null ? host.getContext() : null));
     }
 
     private static ViewGroup resolveActionBar(Object fragment) {

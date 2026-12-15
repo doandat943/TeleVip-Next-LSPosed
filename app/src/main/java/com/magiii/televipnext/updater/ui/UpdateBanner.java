@@ -6,7 +6,6 @@ import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
-import android.os.Build;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -307,21 +306,14 @@ public final class UpdateBanner {
     }
 
     private static int getTopInset(Activity activity, View root) {
+        WindowInsets insets = null;
         try {
             if (root != null) {
-                WindowInsets insets = root.getRootWindowInsets();
-                if (insets != null) {
-                    @SuppressWarnings("deprecation")
-                    int top = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
-                            ? insets.getInsets(WindowInsets.Type.statusBars() | WindowInsets.Type.displayCutout()).top
-                            : insets.getSystemWindowInsetTop();
-                    if (top > 0) return top;
-                }
+                insets = root.getRootWindowInsets();
             }
         } catch (Throwable ignored) {
         }
-        int id = activity.getResources().getIdentifier("status_bar_height", "dimen", "android");
-        return id > 0 ? activity.getResources().getDimensionPixelSize(id) : AndroidHelpers.dp(activity, 24);
+        return UiDesign.resolveSystemBarTopInset(insets, AndroidHelpers.getStatusBarHeightPx(activity));
     }
 
 }

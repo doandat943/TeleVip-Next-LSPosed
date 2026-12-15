@@ -71,12 +71,15 @@ public final class WelcomeGate {
     private final Callbacks callbacks;
 
     private final FrameLayout root;
+    private final LinearLayout topBar;
+    private final int topBarExtraPx;
     private final LinearLayout bottomDock;
     private final LinearLayout optInCard;
     private final TextView joinDescTv;
     private final CircleCheckboxView joinCheckbox;
     private final TextView continueBtn;
     private final TextView closeBtn;
+    private View headerDecor;
 
     private TelegramChannelClient.ChannelInfo knownPeer;
     private TelegramChannelClient.Handle activeHandle;
@@ -130,12 +133,13 @@ public final class WelcomeGate {
         column.setOrientation(LinearLayout.VERTICAL);
 
         // 1. Top bar: Back / Exit button
-        LinearLayout topBar = new LinearLayout(context);
-        topBar.setOrientation(LinearLayout.HORIZONTAL);
-        topBar.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
-        topBar.setGravity((rtl ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL);
         boolean hasHeaderDecor = hasAtm && activePack.headerMotif != AtmospherePack.HeaderMotif.NONE;
-        topBar.setPadding(dp(14), statusBarHeight + dp(hasHeaderDecor ? 34 : 10), dp(14), dp(4));
+        this.topBarExtraPx = dp(hasHeaderDecor ? 34 : 10);
+        this.topBar = new LinearLayout(context);
+        this.topBar.setOrientation(LinearLayout.HORIZONTAL);
+        this.topBar.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        this.topBar.setGravity((rtl ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL);
+        this.topBar.setPadding(dp(14), Math.max(0, statusBarHeight) + topBarExtraPx, dp(14), dp(4));
 
         ImageView exitBtn = UiDesign.createBackCircleButton(context, p, () -> {
             if (callbacks != null) callbacks.onCloseRequested();
@@ -144,8 +148,8 @@ public final class WelcomeGate {
         if (rtl) {
             exitBtn.setScaleX(-1f);
         }
-        topBar.addView(exitBtn, new LinearLayout.LayoutParams(dp(40), dp(40)));
-        column.addView(topBar, new LinearLayout.LayoutParams(
+        this.topBar.addView(exitBtn, new LinearLayout.LayoutParams(dp(40), dp(40)));
+        column.addView(this.topBar, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         // 2. Scrollable onboarding hero + "Before You Begin" notice card
@@ -396,12 +400,13 @@ public final class WelcomeGate {
                         FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
             }
             if (activePack.headerMotif != AtmospherePack.HeaderMotif.NONE) {
-                AtmosphereArtwork.HeaderDecorView headerDecor = new AtmosphereArtwork.HeaderDecorView(context);
-                headerDecor.configure(activePack, p.light);
+                AtmosphereArtwork.HeaderDecorView decorView = new AtmosphereArtwork.HeaderDecorView(context);
+                decorView.configure(activePack, p.light);
                 FrameLayout.LayoutParams decorLp = new FrameLayout.LayoutParams(
                         FrameLayout.LayoutParams.MATCH_PARENT, dp(34), Gravity.TOP);
                 decorLp.topMargin = Math.max(0, statusBarHeight - dp(2));
-                this.root.addView(headerDecor, decorLp);
+                this.headerDecor = decorView;
+                this.root.addView(decorView, decorLp);
             }
         }
 
@@ -415,6 +420,47 @@ public final class WelcomeGate {
 
     public boolean isActive() {
         return !unlocked && !destroyed && root.getParent() != null;
+    }
+
+    public void updateStatusBarInset(int statusTop) {
+        int clampedTop = Math.max(0, statusTop);
+        if (topBar != null) {
+            final int targetTopPad = clampedTop + topBarExtraPx;
+            if (topBar.getPaddingTop() != targetTopPad) {
+                Runnable applyTop = () -> {
+                    if (!destroyed && topBar.getPaddingTop() != targetTopPad) {
+                        topBar.setPadding(dp(14), targetTopPad, dp(14), dp(4));
+                    }
+                };
+                if (topBar.isInLayout() || root.isInLayout()) {
+                    topBar.post(applyTop);
+                } else {
+                    applyTop.run();
+                }
+            }
+        }
+        if (headerDecor != null && headerDecor.getLayoutParams() instanceof FrameLayout.LayoutParams) {
+            final int targetTopMargin = Math.max(0, clampedTop - dp(2));
+            FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) headerDecor.getLayoutParams();
+            if (lp.topMargin != targetTopMargin) {
+                Runnable applyDecor = () -> {
+                    if (destroyed || headerDecor == null
+                            || !(headerDecor.getLayoutParams() instanceof FrameLayout.LayoutParams)) {
+                        return;
+                    }
+                    FrameLayout.LayoutParams cur = (FrameLayout.LayoutParams) headerDecor.getLayoutParams();
+                    if (cur.topMargin != targetTopMargin) {
+                        cur.topMargin = targetTopMargin;
+                        headerDecor.setLayoutParams(cur);
+                    }
+                };
+                if (headerDecor.isInLayout() || root.isInLayout()) {
+                    headerDecor.post(applyDecor);
+                } else {
+                    applyDecor.run();
+                }
+            }
+        }
     }
 
     public void updateNavBarInset(int navBottom) {

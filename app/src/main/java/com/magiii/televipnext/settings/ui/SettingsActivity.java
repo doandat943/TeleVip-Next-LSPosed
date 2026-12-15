@@ -12,6 +12,7 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
+import android.view.WindowInsets;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -74,6 +75,7 @@ public class SettingsActivity {
     boolean isRtl = false;
     private int lastHeaderPadTop = 0;
     private int lastNavPadBottom = 0;
+    private int appliedStatusInsetTop = -1;
     private int appliedNavInsetBottom = -1;
     private int appliedImeInsetBottom = -1;
     private UpdateManager.Listener updateListener;
@@ -96,6 +98,9 @@ public class SettingsActivity {
     private Runnable pendingThemeRebuild;
     private boolean lastLightTheme;
     private LinearLayout normalHeader;
+    private LinearLayout headerBox;
+    private int headerTopExtraPx = 0;
+    private View atmosphereHeaderDecor;
 
     final Map<String, Runnable> rowUiSyncRunners = new HashMap<>();
     final Map<String, List<Runnable>> dependentRowSyncRunners = new HashMap<>();
@@ -211,6 +216,10 @@ public class SettingsActivity {
             UpdateManager.removeListener(updateListener);
             updateListener = null;
         }
+        normalHeader = null;
+        headerBox = null;
+        headerTopExtraPx = 0;
+        atmosphereHeaderDecor = null;
         rootView = null;
     }
 
@@ -234,6 +243,20 @@ public class SettingsActivity {
         rootView.setClickable(true);
         rootView.setFocusable(true);
         rootView.setOnApplyWindowInsetsListener((v, insets) -> {
+            int statusTop = UiDesign.resolveSystemBarTopInset(
+                    insets,
+                    appliedStatusInsetTop >= 0
+                            ? appliedStatusInsetTop
+                            : AndroidHelpers.getStatusBarHeightPx(context));
+            if (statusTop != appliedStatusInsetTop) {
+                appliedStatusInsetTop = statusTop;
+                updateHeaderTopInsetDeferred(statusTop);
+                updateMarginDeferred(atmosphereHeaderDecor, true, Math.max(0, statusTop - dp(2)));
+                searchController.updateTopInset(statusTop);
+                if (welcomeGate != null) {
+                    welcomeGate.updateStatusBarInset(statusTop);
+                }
+            }
             int navBottom = UiDesign.resolveSystemBarBottomInset(insets, -1);
             int imeBottom = UiDesign.resolveImeBottomInset(context, insets, navBottom);
             if (navBottom != appliedNavInsetBottom || imeBottom != appliedImeInsetBottom) {
@@ -242,7 +265,7 @@ public class SettingsActivity {
                 lastNavPadBottom = navBottom + dp(28);
                 applyTabScrollPaddingDeferred(lastHeaderPadTop, lastNavPadBottom);
                 searchController.updateBottomInset(navBottom, imeBottom);
-                updateToastBottomMarginDeferred(Math.max(navBottom, imeBottom) + dp(22));
+                updateMarginDeferred(floatingToastView, false, Math.max(navBottom, imeBottom) + dp(22));
                 if (welcomeGate != null) {
                     welcomeGate.updateNavBarInset(navBottom);
                 }
@@ -328,6 +351,9 @@ public class SettingsActivity {
         headerRestartBannerText = null;
         floatingToastView = null;
         normalHeader = null;
+        headerBox = null;
+        headerTopExtraPx = 0;
+        atmosphereHeaderDecor = null;
         rowUiSyncRunners.clear();
         dependentRowSyncRunners.clear();
         for (int i = 0; i < TAB_COUNT; i++) {
@@ -343,8 +369,8 @@ public class SettingsActivity {
         rootView.setBackground(UiDesign.createAuroraBackground(p));
 
         try {
-            int statusH = getDimenPx("status_bar_height");
-            int navH = appliedNavInsetBottom >= 0 ? appliedNavInsetBottom : getDimenPx("navigation_bar_height");
+            int statusH = resolveInitialTopInset();
+            int navH = resolveInitialNavInset();
             int imeH = Math.max(0, appliedImeInsetBottom);
             lastHeaderPadTop = statusH + dp(108);
             lastNavPadBottom = navH + dp(28);
@@ -411,6 +437,7 @@ public class SettingsActivity {
                         FrameLayout.LayoutParams.MATCH_PARENT, dp(34), Gravity.TOP);
                 decorLp.topMargin = Math.max(0, statusH - dp(2));
                 rootView.addView(headerDecor, decorLp);
+                atmosphereHeaderDecor = headerDecor;
             }
 
             // 4. Fullscreen Search Overlay (results + header, supports reverse Pull-to-Search dismiss)
@@ -503,21 +530,67 @@ public class SettingsActivity {
         }
     }
 
-    private void updateToastBottomMarginDeferred(int targetBottomMargin) {
-        final TextView tv = floatingToastView;
-        if (tv == null || !(tv.getLayoutParams() instanceof FrameLayout.LayoutParams)) return;
-        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) tv.getLayoutParams();
-        if (lp.bottomMargin == targetBottomMargin) return;
+    private int resolveInitialTopInset() {
+        if (appliedStatusInsetTop >= 0) {
+            return appliedStatusInsetTop;
+        }
+        WindowInsets rootInsets = rootView != null ? rootView.getRootWindowInsets() : null;
+        return UiDesign.resolveSystemBarTopInset(
+                rootInsets, AndroidHelpers.getStatusBarHeightPx(context));
+    }
+
+    private int resolveInitialNavInset() {
+        if (appliedNavInsetBottom >= 0) {
+            return appliedNavInsetBottom;
+        }
+        WindowInsets rootInsets = rootView != null ? rootView.getRootWindowInsets() : null;
+        return UiDesign.resolveSystemBarBottomInset(
+                rootInsets, getDimenPx("navigation_bar_height"));
+    }
+
+    private void updateHeaderTopInsetDeferred(int statusTop) {
+        final LinearLayout target = headerBox;
+        if (target == null) return;
+        final int targetTopPad = Math.max(0, statusTop) + headerTopExtraPx;
+        if (target.getPaddingTop() == targetTopPad) return;
         Runnable apply = () -> {
-            if (tv != floatingToastView || !(tv.getLayoutParams() instanceof FrameLayout.LayoutParams)) return;
-            FrameLayout.LayoutParams cur = (FrameLayout.LayoutParams) tv.getLayoutParams();
-            if (cur.bottomMargin != targetBottomMargin) {
-                cur.bottomMargin = targetBottomMargin;
-                tv.setLayoutParams(cur);
+            if (destroyed || target != headerBox) return;
+            if (target.getPaddingTop() != targetTopPad) {
+                target.setPadding(0, targetTopPad, 0, target.getPaddingBottom());
             }
         };
-        if (tv.isInLayout() || (rootView != null && rootView.isInLayout())) {
-            tv.post(apply);
+        if (target.isInLayout() || (rootView != null && rootView.isInLayout())) {
+            target.post(apply);
+        } else {
+            apply.run();
+        }
+    }
+
+    private void updateMarginDeferred(final View target, final boolean top, final int targetMargin) {
+        if (target == null || target.getParent() != rootView
+                || !(target.getLayoutParams() instanceof FrameLayout.LayoutParams)) {
+            return;
+        }
+        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) target.getLayoutParams();
+        if ((top ? lp.topMargin : lp.bottomMargin) == targetMargin) return;
+        Runnable apply = () -> {
+            if (destroyed || target.getParent() != rootView
+                    || !(target.getLayoutParams() instanceof FrameLayout.LayoutParams)) {
+                return;
+            }
+            FrameLayout.LayoutParams cur = (FrameLayout.LayoutParams) target.getLayoutParams();
+            int curMargin = top ? cur.topMargin : cur.bottomMargin;
+            if (curMargin != targetMargin) {
+                if (top) {
+                    cur.topMargin = targetMargin;
+                } else {
+                    cur.bottomMargin = targetMargin;
+                }
+                target.setLayoutParams(cur);
+            }
+        };
+        if (target.isInLayout() || (rootView != null && rootView.isInLayout())) {
+            target.post(apply);
         } else {
             apply.run();
         }
@@ -560,8 +633,10 @@ public class SettingsActivity {
 
         final AtmospherePack activePack = AtmosphereEngine.resolveActivePack();
         final boolean hasAtm = activePack.isActive();
+        this.headerBox = headerBox;
         if (p.usesFloatingChrome) {
-            headerBox.setPadding(0, statusH + dp(hasAtm ? 16 : 8), 0, dp(10));
+            headerTopExtraPx = dp(hasAtm ? 16 : 8);
+            headerBox.setPadding(0, statusH + headerTopExtraPx, 0, dp(10));
 
             LinearLayout topBar = new LinearLayout(context);
             topBar.setOrientation(LinearLayout.HORIZONTAL);
@@ -715,7 +790,8 @@ public class SettingsActivity {
             tabLp.setMargins(dp(14), dp(10), dp(14), 0);
             headerBox.addView(segBar, tabLp);
         } else {
-            headerBox.setPadding(0, statusH + dp(hasAtm ? 12 : 0), 0, p.tokens.spec.useSegmentedTabs ? dp(8) : 0);
+            headerTopExtraPx = dp(hasAtm ? 12 : 0);
+            headerBox.setPadding(0, statusH + headerTopExtraPx, 0, p.tokens.spec.useSegmentedTabs ? dp(8) : 0);
 
             // Top Bar: [Back] [Title] [Theme | Restart | About]
             LinearLayout topBar = new LinearLayout(context);

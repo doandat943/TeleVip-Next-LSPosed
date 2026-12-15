@@ -7,7 +7,6 @@ import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
-import android.os.Build;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
@@ -21,7 +20,9 @@ import android.widget.TextView;
 import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.i18n.Translator;
 import com.magiii.televipnext.core.logging.Logger;
+import com.magiii.televipnext.core.utils.AndroidHelpers;
 import com.magiii.televipnext.core.utils.MainThread;
+import com.magiii.televipnext.design.uikit.UiDesign;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
@@ -126,24 +127,15 @@ public final class CallRecordOverlayController {
     }
 
     private static int resolveTopInsetPx(View host) {
-        int dimenTop = 0;
+        WindowInsets insets = null;
         try {
-            int resId = host.getContext().getResources().getIdentifier("status_bar_height", "dimen", "android");
-            if (resId > 0) dimenTop = host.getContext().getResources().getDimensionPixelSize(resId);
-        } catch (Throwable ignored) {}
-        int rootTop = 0;
-        try {
-            WindowInsets wi = host.getRootWindowInsets();
-            if (wi != null) {
-                if (Build.VERSION.SDK_INT >= 30) {
-                    rootTop = wi.getInsets(WindowInsets.Type.statusBars()).top;
-                } else {
-                    //noinspection deprecation
-                    rootTop = wi.getSystemWindowInsetTop();
-                }
+            if (host != null) {
+                insets = host.getRootWindowInsets();
             }
-        } catch (Throwable ignored) {}
-        return Math.max(dimenTop, rootTop);
+        } catch (Throwable ignored) {
+        }
+        return UiDesign.resolveSystemBarTopInset(
+                insets, AndroidHelpers.getStatusBarHeightPx(host != null ? host.getContext() : null));
     }
 
     static String formatTimer(long elapsedMs) {

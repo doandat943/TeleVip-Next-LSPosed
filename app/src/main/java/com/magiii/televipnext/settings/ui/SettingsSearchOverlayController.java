@@ -285,6 +285,27 @@ final class SettingsSearchOverlayController {
         return searchOverlay;
     }
 
+    void updateTopInset(int statusTop) {
+        final LinearLayout header = searchHeader;
+        if (header == null) return;
+        final int targetTopPad = Math.max(0, statusTop) + dp(8);
+        final int targetBottomPad = dp(10);
+        if (header.getPaddingTop() == targetTopPad && header.getPaddingBottom() == targetBottomPad) {
+            return;
+        }
+        Runnable apply = () -> {
+            if (header != searchHeader) return;
+            if (header.getPaddingTop() != targetTopPad || header.getPaddingBottom() != targetBottomPad) {
+                header.setPadding(0, targetTopPad, 0, targetBottomPad);
+            }
+        };
+        if (header.isInLayout() || (host.getRootView() != null && host.getRootView().isInLayout())) {
+            header.post(apply);
+        } else {
+            apply.run();
+        }
+    }
+
     void updateBottomInset(int navBottom, int imeBottom) {
         int desiredBottom = Math.max(navBottom, imeBottom) + dp(28);
         if (lastSearchPadBottom != desiredBottom) {

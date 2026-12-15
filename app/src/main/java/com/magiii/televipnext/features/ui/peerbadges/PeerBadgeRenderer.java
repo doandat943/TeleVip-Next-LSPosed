@@ -28,6 +28,7 @@ import java.util.Collections;
 import java.util.List;
 
 import com.magiii.televipnext.core.utils.AndroidHelpers;
+import com.magiii.televipnext.design.uikit.UiDesign;
 /**
  * Vector badge rendering, profile pill strip view, wrapped row layout, and pure-Java geometry/alpha
  * helpers for {@link PeerBadges}.
@@ -688,15 +689,10 @@ public final class PeerBadgeRenderer {
         }
 
         private float resolveEffectiveStatusBarPx(ViewGroup parent) {
-            float sb = 0f;
             try {
                 WindowInsets wi = parent.getRootWindowInsets();
-                if (wi != null) {
-                    sb = wi.getSystemWindowInsetTop();
-                }
-                if (sb <= 0f) {
-                    sb = AndroidHelpers.getStatusBarHeightPx(parent.getContext());
-                }
+                int sb = UiDesign.resolveSystemBarTopInset(
+                        wi, AndroidHelpers.getStatusBarHeightPx(parent.getContext()));
                 parent.getLocationOnScreen(locTmp);
                 return Math.max(0f, sb - locTmp[1]);
             } catch (Throwable ignored) {
