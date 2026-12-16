@@ -1,7 +1,6 @@
 package com.magiii.televipnext.features.ai.ui;
 
 import android.graphics.Typeface;
-import android.graphics.drawable.GradientDrawable;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -9,32 +8,86 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
+import android.widget.TableLayout;
+import android.widget.TableRow;
 import android.widget.TextView;
 
+import com.magiii.televipnext.core.i18n.Keys;
+import com.magiii.televipnext.core.i18n.Translator;
 import com.magiii.televipnext.design.tokens.ContrastGuard;
+import com.magiii.televipnext.design.uikit.UiDesign;
+import com.magiii.televipnext.design.uikit.UiSheetComponents;
+import com.magiii.televipnext.design.uikit.UiWrapFlowLayout;
 import com.magiii.televipnext.features.ai.core.AiConfig;
 import com.magiii.televipnext.features.ai.core.AiHttpClient;
 import com.magiii.televipnext.features.ai.core.AiModelUtil;
 import com.magiii.televipnext.features.ai.core.AiResolvedModel;
 import com.magiii.televipnext.features.ai.core.AiResponse;
 import com.magiii.televipnext.features.ai.core.AiToolStepEvent;
-import com.magiii.televipnext.core.i18n.Keys;
-import com.magiii.televipnext.core.i18n.Translator;
-import com.magiii.televipnext.design.uikit.UiWrapFlowLayout;
 
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.function.IntConsumer;
-import com.magiii.televipnext.design.uikit.UiDesign;
-import com.magiii.televipnext.design.uikit.UiSheetComponents;
 
 /**
  * Package-internal streaming &amp; completed assistant turn card rendered inside
- * {@link AiResponseSheet}.
+ * {@link AiResponseSheet}. Renders prose, fenced code blocks, and GFM tables incrementally
+ * into one unified segment stack so streaming completes with zero layout jump.
  */
 final class AiAssistantTurnCard {
+
+    static final class TurnMeta {
+        final String thinking;
+        final long thinkingDurationMs;
+        final List<AiToolStepEvent> toolSteps;
+        final String metaText;
+        final boolean stopped;
+
+        TurnMeta(
+                String thinking,
+                long thinkingDurationMs,
+                List<AiToolStepEvent> toolSteps,
+                String metaText,
+                boolean stopped) {
+            this.thinking = thinking != null ? thinking : "";
+            this.thinkingDurationMs = Math.max(0L, thinkingDurationMs);
+            this.toolSteps = toolSteps != null ? new ArrayList<>(toolSteps) : Collections.emptyList();
+            this.metaText = metaText != null ? metaText : "";
+            this.stopped = stopped;
+        }
+    }
+
+    private static final class SegmentSlot {
+        final AiMarkdownFormatter.SegmentKind kind;
+        final View rootView;
+        final TextView proseTv;
+        final TextView codeLangTv;
+        final TextView codeBodyTv;
+        final String[] codeRef;
+        final TableLayout tableLayout;
+        String lastSignature = "";
+
+        SegmentSlot(
+                AiMarkdownFormatter.SegmentKind kind,
+                View rootView,
+                TextView proseTv,
+                TextView codeLangTv,
+                TextView codeBodyTv,
+                String[] codeRef,
+                TableLayout tableLayout) {
+            this.kind = kind;
+            this.rootView = rootView;
+            this.proseTv = proseTv;
+            this.codeLangTv = codeLangTv;
+            this.codeBodyTv = codeBodyTv;
+            this.codeRef = codeRef;
+            this.tableLayout = tableLayout;
+        }
+    }
 
     private final AiResponseSheet.SessionController host;
     final int assistantIndex;
@@ -42,10 +95,11 @@ final class AiAssistantTurnCard {
     final TextView statusTv;
     final UiWrapFlowLayout toolStepsGroup;
     final Map<String, TextView> toolStepViews = new LinkedHashMap<>();
+    final Map<String, AiToolStepEvent> toolStepEvents = new LinkedHashMap<>();
     final TextView thinkingToggleTv;
     final TextView thinkingBodyTv;
-    final TextView streamingBodyTv;
     final LinearLayout segmentsContainer;
+    final List<SegmentSlot> renderedSlots = new ArrayList<>();
     final LinearLayout citationsSection;
     final UiWrapFlowLayout citationsGroup;
     final TextView metaTv;
@@ -53,12 +107,15 @@ final class AiAssistantTurnCard {
 
     String currentText = "";
     String currentThinking = "";
+    String currentMetaText = "";
     boolean thinkingExpanded = false;
     boolean userToggledThinking = false;
     boolean autoCollapsedThinking = false;
     long thinkingStartMs = 0L;
     long thinkingEndMs = 0L;
+    long restoredThinkingDurationMs = 0L;
     boolean finished = false;
+    boolean stoppedByUser = false;
     Throwable lastError = null;
 
     AiAssistantTurnCard(AiResponseSheet.SessionController host, int assistantIndex) {
@@ -72,7 +129,6 @@ final class AiAssistantTurnCard {
         rlp.bottomMargin = host.dp(10);
         root.setLayoutParams(rlp);
 
-        // Live status label (Thinking... / Generating...)
         statusTv = new TextView(host.activity);
         statusTv.setText(Translator.get(Keys.AiThinking));
         statusTv.setTextColor(host.p.tokens.accentText);
@@ -82,7 +138,6 @@ final class AiAssistantTurnCard {
         statusTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
         root.addView(statusTv, UiSheetComponents.matchWrap());
 
-        // Live Tool / MCP execution step pills
         toolStepsGroup = new UiWrapFlowLayout(host.activity, 6f, 6f, host.rtl);
         toolStepsGroup.setVisibility(View.GONE);
         LinearLayout.LayoutParams tslp = new LinearLayout.LayoutParams(
@@ -90,15 +145,14 @@ final class AiAssistantTurnCard {
         tslp.topMargin = host.dp(6);
         root.addView(toolStepsGroup, tslp);
 
-        // Collapsible reasoning accordion ("Thinking... 3.2s" -> auto-collapses to "Thought for 3.2s ▾")
         thinkingToggleTv = new TextView(host.activity);
         thinkingToggleTv.setTextColor(host.p.textMuted);
         thinkingToggleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
         thinkingToggleTv.setTypeface(host.mediumTf);
         thinkingToggleTv.setGravity(Gravity.CENTER_VERTICAL | (host.rtl ? Gravity.RIGHT : Gravity.LEFT));
         thinkingToggleTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-        thinkingToggleTv.setMinimumHeight(host.dp(40));
-        thinkingToggleTv.setPadding(host.dp(8), host.dp(8), host.dp(8), host.dp(8));
+        thinkingToggleTv.setMinimumHeight(host.dp(36));
+        thinkingToggleTv.setPadding(host.dp(8), host.dp(6), host.dp(8), host.dp(6));
         thinkingToggleTv.setBackground(UiDesign.createPillRippleOverlay(host.p.ripple, host.dp(10)));
         UiDesign.attachPressScale(thinkingToggleTv);
         thinkingToggleTv.setVisibility(View.GONE);
@@ -128,15 +182,6 @@ final class AiAssistantTurnCard {
             updateThinkingToggleLabel();
         });
 
-        // Fast single-TextView streaming body (zero view churn while tokens stream in)
-        streamingBodyTv = createProseTextView();
-        streamingBodyTv.setVisibility(View.GONE);
-        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        blp.topMargin = host.dp(6);
-        root.addView(streamingBodyTv, blp);
-
-        // Segmented body for completed replies containing copyable code-block cards
         segmentsContainer = new LinearLayout(host.activity);
         segmentsContainer.setOrientation(LinearLayout.VERTICAL);
         segmentsContainer.setVisibility(View.GONE);
@@ -145,7 +190,6 @@ final class AiAssistantTurnCard {
         sclp.topMargin = host.dp(6);
         root.addView(segmentsContainer, sclp);
 
-        // Clickable [#msgId] citations section
         citationsSection = new LinearLayout(host.activity);
         citationsSection.setOrientation(LinearLayout.VERTICAL);
         citationsSection.setVisibility(View.GONE);
@@ -168,7 +212,6 @@ final class AiAssistantTurnCard {
         citationsSection.addView(citationsGroup, cglp);
         root.addView(citationsSection, cslp);
 
-        // Meta info footer (model · latency · tokens)
         metaTv = new TextView(host.activity);
         metaTv.setTextColor(host.p.textMuted);
         metaTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
@@ -180,7 +223,6 @@ final class AiAssistantTurnCard {
         mlp.topMargin = host.dp(8);
         root.addView(metaTv, mlp);
 
-        // Wrap-aware action buttons row (Copy / Insert / Quote / Retry / Switch Model / Error Recovery)
         actionsRow = new UiWrapFlowLayout(host.activity, 6f, 6f, host.rtl);
         actionsRow.setVisibility(View.GONE);
         LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(
@@ -201,6 +243,8 @@ final class AiAssistantTurnCard {
     }
 
     void upsertToolStep(AiToolStepEvent step) {
+        if (step == null) return;
+        toolStepEvents.put(step.stepId, step);
         toolStepsGroup.setVisibility(View.VISIBLE);
         String prefix;
         if (step.status == AiToolStepEvent.Status.DONE) {
@@ -226,7 +270,7 @@ final class AiAssistantTurnCard {
         if (step.status == AiToolStepEvent.Status.ERROR) {
             pill.setTextColor(host.errorColor);
         }
-        if (step.status == AiToolStepEvent.Status.RUNNING) {
+        if (step.status == AiToolStepEvent.Status.RUNNING && !finished) {
             statusTv.setText(Translator.get(Keys.AiToolRunning, step.toolName));
         }
         if (!TextUtils.isEmpty(step.outputText)) {
@@ -264,7 +308,6 @@ final class AiAssistantTurnCard {
             updateThinkingToggleLabel();
         }
         if (!currentText.isEmpty()) {
-            // Auto-collapse reasoning drawer the moment main answer text starts arriving
             if (!currentThinking.isEmpty() && thinkingEndMs == 0L) {
                 thinkingEndMs = System.currentTimeMillis();
                 if (!userToggledThinking && !autoCollapsedThinking) {
@@ -274,17 +317,13 @@ final class AiAssistantTurnCard {
                 }
                 updateThinkingToggleLabel();
             }
-            segmentsContainer.setVisibility(View.GONE);
-            streamingBodyTv.setVisibility(View.VISIBLE);
-            streamingBodyTv.setText(AiMarkdownFormatter.format(
-                    currentText, host.p,
-                    host.spec.onCitationClick != null ? host::handleCitationTap : null,
-                    host.density));
+            syncSegments(currentText);
         }
     }
 
     void renderComplete(String text, String thinking, AiResponse resp) {
         finished = true;
+        stoppedByUser = false;
         lastError = null;
         currentText = AiModelUtil.stripLeakedNonceTags(text != null ? text : "");
         currentThinking = AiModelUtil.stripLeakedNonceTags(thinking != null ? thinking : "");
@@ -302,7 +341,7 @@ final class AiAssistantTurnCard {
             updateThinkingToggleLabel();
         }
 
-        renderFormattedBody(currentText);
+        syncSegments(currentText);
         populateCitationChips(currentText);
 
         if (resp != null) {
@@ -314,6 +353,7 @@ final class AiAssistantTurnCard {
             if (resp.usedFallback) {
                 meta = meta + " \u00B7 " + Translator.get(Keys.AiFallbackTag);
             }
+            currentMetaText = meta;
             metaTv.setText(meta);
             metaTv.setVisibility(View.VISIBLE);
         }
@@ -321,18 +361,64 @@ final class AiAssistantTurnCard {
         populateActions(true);
     }
 
-    void setCompletedStatic(String text) {
+    void restoreCompleted(String text, TurnMeta meta) {
         finished = true;
         lastError = null;
         currentText = AiModelUtil.stripLeakedNonceTags(text != null ? text : "");
-        statusTv.setVisibility(View.GONE);
-        renderFormattedBody(currentText);
+
+        if (meta != null) {
+            stoppedByUser = meta.stopped;
+            currentThinking = AiModelUtil.stripLeakedNonceTags(meta.thinking);
+            restoredThinkingDurationMs = meta.thinkingDurationMs;
+            currentMetaText = meta.metaText;
+
+            for (AiToolStepEvent ev : meta.toolSteps) {
+                upsertToolStep(ev);
+            }
+            if (!currentThinking.isEmpty()) {
+                thinkingExpanded = false;
+                thinkingBodyTv.setVisibility(View.GONE);
+                thinkingToggleTv.setVisibility(View.VISIBLE);
+                thinkingBodyTv.setText(currentThinking);
+                updateThinkingToggleLabel();
+            }
+            if (!currentMetaText.isEmpty()) {
+                metaTv.setText(currentMetaText);
+                metaTv.setVisibility(View.VISIBLE);
+            }
+            if (stoppedByUser) {
+                statusTv.setVisibility(View.VISIBLE);
+                statusTv.setTextColor(host.p.textMuted);
+                statusTv.setText(Translator.get(Keys.AiStopped));
+            } else {
+                statusTv.setVisibility(View.GONE);
+            }
+        } else {
+            statusTv.setVisibility(View.GONE);
+        }
+
+        syncSegments(currentText);
         populateCitationChips(currentText);
-        populateActions(true);
+        populateActions(!currentText.trim().isEmpty());
+    }
+
+    TurnMeta snapshotMeta() {
+        long thinkDur = restoredThinkingDurationMs;
+        if (thinkingStartMs > 0L) {
+            long endRef = thinkingEndMs > 0L ? thinkingEndMs : System.currentTimeMillis();
+            thinkDur = Math.max(0L, endRef - thinkingStartMs);
+        }
+        return new TurnMeta(
+                currentThinking,
+                thinkDur,
+                new ArrayList<>(toolStepEvents.values()),
+                currentMetaText,
+                stoppedByUser);
     }
 
     void renderStopped(String partialText, String partialThink) {
         finished = true;
+        stoppedByUser = true;
         lastError = null;
         currentText = AiModelUtil.stripLeakedNonceTags(partialText != null ? partialText : "");
         currentThinking = AiModelUtil.stripLeakedNonceTags(partialThink != null ? partialThink : "");
@@ -354,10 +440,9 @@ final class AiAssistantTurnCard {
 
         boolean hasText = !currentText.trim().isEmpty();
         if (hasText) {
-            renderFormattedBody(currentText);
+            syncSegments(currentText);
             populateCitationChips(currentText);
         } else {
-            streamingBodyTv.setVisibility(View.GONE);
             segmentsContainer.setVisibility(View.GONE);
         }
         populateActions(hasText);
@@ -373,60 +458,120 @@ final class AiAssistantTurnCard {
         statusTv.setTextColor(host.errorColor);
         statusTv.setText(Translator.get(Keys.AiErrorPrefix, errorMsg));
         if (!currentText.isEmpty()) {
-            renderFormattedBody(currentText);
+            syncSegments(currentText);
         }
         populateActions(false);
     }
 
-    private void renderFormattedBody(String markdown) {
+    /**
+     * Incrementally reconciles parsed Markdown segments against {@link #renderedSlots}.
+     * Finalized earlier segments skip re-parsing and view churn (O(1)); only changed or
+     * trailing segments update in place, eliminating end-of-stream layout jumps.
+     */
+    private void syncSegments(String markdown) {
         List<AiMarkdownFormatter.Segment> segs = AiMarkdownFormatter.splitSegments(markdown);
-        boolean hasCodeBlock = false;
-        for (AiMarkdownFormatter.Segment s : segs) {
-            if (s.isCode) {
-                hasCodeBlock = true;
-                break;
-            }
-        }
-        IntConsumer citCb = host.spec.onCitationClick != null ? host::handleCitationTap : null;
-        if (!hasCodeBlock) {
+        if (segs.isEmpty()) {
             segmentsContainer.setVisibility(View.GONE);
-            streamingBodyTv.setVisibility(View.VISIBLE);
-            streamingBodyTv.setText(AiMarkdownFormatter.format(markdown, host.p, citCb, host.density));
             return;
         }
-
-        streamingBodyTv.setVisibility(View.GONE);
-        segmentsContainer.removeAllViews();
         segmentsContainer.setVisibility(View.VISIBLE);
+        IntConsumer citCb = host.spec.onCitationClick != null ? host::handleCitationTap : null;
 
         for (int i = 0; i < segs.size(); i++) {
             AiMarkdownFormatter.Segment seg = segs.get(i);
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            if (i > 0) lp.topMargin = host.dp(8);
-            if (seg.isCode) {
-                segmentsContainer.addView(buildCodeBlockCard(seg.language, seg.code), lp);
+            String sig = segmentSignature(seg);
+
+            if (i < renderedSlots.size() && renderedSlots.get(i).kind == seg.kind) {
+                SegmentSlot slot = renderedSlots.get(i);
+                if (sig.equals(slot.lastSignature)) {
+                    continue;
+                }
+                updateSlot(slot, seg, citCb);
+                slot.lastSignature = sig;
             } else {
-                TextView tv = createProseTextView();
-                tv.setText(AiMarkdownFormatter.formatBlocks(seg.proseBlocks, host.p, citCb, host.density));
-                segmentsContainer.addView(tv, lp);
+                removeSlotsFrom(i);
+                SegmentSlot slot = createSlot(seg.kind);
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                if (i > 0) lp.topMargin = host.dp(8);
+                segmentsContainer.addView(slot.rootView, lp);
+                renderedSlots.add(slot);
+                updateSlot(slot, seg, citCb);
+                slot.lastSignature = sig;
+            }
+        }
+        removeSlotsFrom(segs.size());
+    }
+
+    private void removeSlotsFrom(int fromIndex) {
+        while (renderedSlots.size() > fromIndex) {
+            int last = renderedSlots.size() - 1;
+            renderedSlots.remove(last);
+            if (last < segmentsContainer.getChildCount()) {
+                segmentsContainer.removeViewAt(last);
             }
         }
     }
 
-    private View buildCodeBlockCard(String language, String code) {
+    private SegmentSlot createSlot(AiMarkdownFormatter.SegmentKind kind) {
+        if (kind == AiMarkdownFormatter.SegmentKind.CODE) {
+            return createCodeSlot();
+        }
+        if (kind == AiMarkdownFormatter.SegmentKind.TABLE) {
+            return createTableSlot();
+        }
+        TextView tv = createProseTextView();
+        return new SegmentSlot(AiMarkdownFormatter.SegmentKind.PROSE, tv, tv, null, null, null, null);
+    }
+
+    private void updateSlot(SegmentSlot slot, AiMarkdownFormatter.Segment seg, IntConsumer citCb) {
+        if (slot.kind == AiMarkdownFormatter.SegmentKind.CODE) {
+            slot.codeRef[0] = seg.code;
+            slot.codeLangTv.setText(!TextUtils.isEmpty(seg.language)
+                    ? seg.language : Translator.get(Keys.AiCodeBlockLabel));
+            slot.codeBodyTv.setText(seg.code);
+        } else if (slot.kind == AiMarkdownFormatter.SegmentKind.TABLE) {
+            populateTableLayout(slot.tableLayout, seg.tableRows, citCb);
+        } else {
+            slot.proseTv.setText(AiMarkdownFormatter.formatBlocks(
+                    seg.proseBlocks, host.p, citCb, host.density));
+        }
+    }
+
+    private static String segmentSignature(AiMarkdownFormatter.Segment seg) {
+        if (seg.kind == AiMarkdownFormatter.SegmentKind.CODE) {
+            return "C:" + seg.language + ":" + seg.code.length() + ":" + seg.code.hashCode();
+        }
+        if (seg.kind == AiMarkdownFormatter.SegmentKind.TABLE) {
+            StringBuilder sb = new StringBuilder("T:").append(seg.tableRows.size());
+            for (List<String> row : seg.tableRows) {
+                sb.append('|').append(row.size()).append(':').append(row.hashCode());
+            }
+            return sb.toString();
+        }
+        StringBuilder sb = new StringBuilder("P:");
+        if (seg.proseBlocks != null) {
+            sb.append(seg.proseBlocks.size());
+            for (AiMarkdownFormatter.Block b : seg.proseBlocks) {
+                sb.append(';').append(b.type.ordinal()).append(':')
+                        .append(b.meta).append(':').append(b.text.length()).append(':')
+                        .append(b.text.hashCode());
+            }
+        }
+        return sb.toString();
+    }
+
+    private SegmentSlot createCodeSlot() {
         LinearLayout box = new LinearLayout(host.activity);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setBackground(UiDesign.createInsetSurfaceDrawable(host.p, host.dp(10)));
 
-        // Header bar: [lang]  ....  [Copy]
         LinearLayout hdr = new LinearLayout(host.activity);
         hdr.setOrientation(LinearLayout.HORIZONTAL);
         hdr.setGravity(Gravity.CENTER_VERTICAL);
-        hdr.setPadding(host.dp(12), host.dp(4), host.dp(8), host.dp(4));
+        hdr.setPadding(host.dp(12), host.dp(4), host.dp(6), host.dp(4));
 
         TextView langTv = new TextView(host.activity);
-        langTv.setText(!TextUtils.isEmpty(language) ? language : Translator.get(Keys.AiCodeBlockLabel));
         langTv.setTextColor(host.p.textMuted);
         langTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
         langTv.setTypeface(host.mediumTf);
@@ -434,23 +579,15 @@ final class AiAssistantTurnCard {
         langTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
         hdr.addView(langTv, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-        float copyR = host.dp(10);
-        TextView copyCodeBtn = new TextView(host.activity);
-        copyCodeBtn.setText(Translator.get(Keys.AiCopy));
-        copyCodeBtn.setTextColor(host.p.tokens.accentText);
-        copyCodeBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
-        copyCodeBtn.setTypeface(host.mediumTf);
-        copyCodeBtn.setGravity(Gravity.CENTER);
-        copyCodeBtn.setMinimumHeight(host.dp(40));
-        copyCodeBtn.setMinimumWidth(host.dp(48));
-        copyCodeBtn.setPadding(host.dp(12), host.dp(8), host.dp(12), host.dp(8));
-        GradientDrawable cBg = new GradientDrawable();
-        cBg.setColor(host.p.accentSoft);
-        cBg.setCornerRadius(copyR);
-        copyCodeBtn.setBackground(cBg);
-        copyCodeBtn.setForeground(UiDesign.createPillRippleOverlay(host.p.ripple, copyR));
-        UiDesign.attachPressScale(copyCodeBtn);
-        copyCodeBtn.setOnClickListener(v -> host.copyToClipboard(code));
+        final String[] codeRef = new String[]{""};
+        final TextView copyCodeBtn = createCompactActionButton(
+                Translator.get(Keys.AiCopy), UiSheetComponents.BUTTON_ACCENT_SOFT);
+        copyCodeBtn.setMinimumHeight(host.dp(34));
+        copyCodeBtn.setPadding(host.dp(11), host.dp(5), host.dp(11), host.dp(5));
+        copyCodeBtn.setOnClickListener(v -> {
+            host.copyToClipboard(codeRef[0]);
+            flashCopiedState(copyCodeBtn, Translator.get(Keys.AiCopy), host.p.tokens.accentText);
+        });
         hdr.addView(copyCodeBtn);
         box.addView(hdr, UiSheetComponents.matchWrap());
 
@@ -460,9 +597,11 @@ final class AiAssistantTurnCard {
                 ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, host.dp(0.75f))));
 
         HorizontalScrollView hsv = new HorizontalScrollView(host.activity);
+        hsv.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         hsv.setHorizontalScrollBarEnabled(false);
+
         TextView codeTv = new TextView(host.activity);
-        codeTv.setText(code);
+        codeTv.setTextDirection(View.TEXT_DIRECTION_LTR);
         codeTv.setTextColor(host.p.textPrimary);
         codeTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
         codeTv.setTypeface(Typeface.MONOSPACE);
@@ -471,15 +610,96 @@ final class AiAssistantTurnCard {
         codeTv.setPadding(host.dp(12), host.dp(8), host.dp(12), host.dp(10));
         hsv.addView(codeTv);
         box.addView(hsv, UiSheetComponents.matchWrap());
-        return box;
+
+        return new SegmentSlot(AiMarkdownFormatter.SegmentKind.CODE, box, null, langTv, codeTv, codeRef, null);
+    }
+
+    private SegmentSlot createTableSlot() {
+        LinearLayout box = new LinearLayout(host.activity);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setBackground(UiDesign.createInsetSurfaceDrawable(host.p, host.dp(10)));
+        box.setClipToOutline(true);
+
+        HorizontalScrollView hsv = new HorizontalScrollView(host.activity);
+        hsv.setHorizontalScrollBarEnabled(false);
+        hsv.setFillViewport(true);
+
+        TableLayout table = new TableLayout(host.activity);
+        table.setStretchAllColumns(true);
+        hsv.addView(table, new HorizontalScrollView.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        box.addView(hsv, UiSheetComponents.matchWrap());
+
+        return new SegmentSlot(AiMarkdownFormatter.SegmentKind.TABLE, box, null, null, null, null, table);
+    }
+
+    private void populateTableLayout(
+            TableLayout table, List<List<String>> rows, IntConsumer citCb) {
+        table.removeAllViews();
+        if (rows == null || rows.isEmpty()) return;
+
+        int headerBg = ContrastGuard.withAlpha(host.p.tokens.accentBlue, host.p.light ? 20 : 34);
+        int zebraBg = ContrastGuard.withAlpha(host.p.textPrimary, host.p.light ? 8 : 14);
+        int cellPadH = host.dp(10);
+        int cellPadV = host.dp(7);
+
+        for (int r = 0; r < rows.size(); r++) {
+            if (r > 0) {
+                View div = new View(host.activity);
+                div.setBackgroundColor(host.p.divider);
+                table.addView(div, new TableLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, host.dp(0.75f))));
+            }
+            TableRow tr = new TableRow(host.activity);
+            if (r == 0) {
+                tr.setBackgroundColor(headerBg);
+            } else if (r % 2 == 0) {
+                tr.setBackgroundColor(zebraBg);
+            }
+            List<String> cells = rows.get(r);
+            for (int c = 0; c < cells.size(); c++) {
+                TextView cellTv = new TextView(host.activity);
+                cellTv.setTextColor(host.p.textPrimary);
+                cellTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, r == 0 ? 12.5f : 13f);
+                if (r == 0) cellTv.setTypeface(host.mediumTf);
+                cellTv.setPadding(cellPadH, cellPadV, cellPadH, cellPadV);
+                cellTv.setGravity(host.rtl ? Gravity.RIGHT : Gravity.LEFT);
+                cellTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+                cellTv.setTextIsSelectable(true);
+                cellTv.setMovementMethod(new AiResponseSheet.SelectableLinkMovementMethod());
+                AiMarkdownFormatter.Block cellBlock = new AiMarkdownFormatter.Block(
+                        AiMarkdownFormatter.BlockType.PARAGRAPH, cells.get(c), "");
+                cellTv.setText(AiMarkdownFormatter.formatBlocks(
+                        Collections.singletonList(cellBlock), host.p, citCb, host.density));
+                tr.addView(cellTv);
+            }
+            table.addView(tr, new TableLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        }
+    }
+
+    private void flashCopiedState(TextView btn, String originalLabel, int originalTextColor) {
+        btn.setText("\u2713 " + Translator.get(Keys.AiCopied));
+        btn.setTextColor(host.p.tokens.successGreen);
+        host.main.postDelayed(() -> {
+            if (host.dismissed.get()) return;
+            btn.setText(originalLabel);
+            btn.setTextColor(originalTextColor);
+        }, 1400L);
     }
 
     private void updateThinkingToggleLabel() {
         String arrow = thinkingExpanded ? " \u25B4" : " \u25BE";
+        long elapsedMs = 0L;
         if (thinkingStartMs > 0L) {
             long endRef = thinkingEndMs > 0L ? thinkingEndMs : System.currentTimeMillis();
-            double sec = Math.max(0.1, (endRef - thinkingStartMs) / 1000.0);
-            String base = (thinkingEndMs == 0L && !finished)
+            elapsedMs = Math.max(0L, endRef - thinkingStartMs);
+        } else if (restoredThinkingDurationMs > 0L) {
+            elapsedMs = restoredThinkingDurationMs;
+        }
+        if (elapsedMs > 0L) {
+            double sec = Math.max(0.1, elapsedMs / 1000.0);
+            String base = (thinkingStartMs > 0L && thinkingEndMs == 0L && !finished)
                     ? Translator.get(Keys.AiThinkingElapsed, sec)
                     : Translator.get(Keys.AiThoughtForSec, sec);
             thinkingToggleTv.setText(base + arrow);
@@ -512,28 +732,43 @@ final class AiAssistantTurnCard {
         actionsRow.setVisibility(View.VISIBLE);
 
         if (hasSuccessText && !TextUtils.isEmpty(currentText)) {
-            actionsRow.addView(createActionButton(Translator.get(Keys.AiCopy), false,
-                    () -> host.copyToClipboard(currentText)));
+            final String copyLbl = Translator.get(Keys.AiCopy);
+            final TextView copyBtn = createCompactActionButton(copyLbl, UiSheetComponents.BUTTON_SECONDARY);
+            copyBtn.setOnClickListener(v -> {
+                host.copyToClipboard(currentText);
+                flashCopiedState(copyBtn, copyLbl, host.p.textPrimary);
+            });
+            actionsRow.addView(copyBtn);
 
             if (host.spec.onInsertToComposer != null) {
-                actionsRow.addView(createActionButton(Translator.get(Keys.AiInsertComposer), true, () -> {
+                TextView insertBtn = createCompactActionButton(
+                        Translator.get(Keys.AiInsertComposer), UiSheetComponents.BUTTON_PRIMARY);
+                insertBtn.setOnClickListener(v -> {
                     host.sheet.dismiss();
                     host.spec.onInsertToComposer.accept(currentText);
-                }));
+                });
+                actionsRow.addView(insertBtn);
             }
 
             if (host.spec.onInsertAsQuote != null) {
-                actionsRow.addView(createActionButton(Translator.get(Keys.AiInsertQuote), false, () -> {
+                TextView quoteBtn = createCompactActionButton(
+                        Translator.get(Keys.AiInsertQuote), UiSheetComponents.BUTTON_SECONDARY);
+                quoteBtn.setOnClickListener(v -> {
                     host.sheet.dismiss();
                     host.spec.onInsertAsQuote.accept(currentText);
-                }));
+                });
+                actionsRow.addView(quoteBtn);
             }
 
-            actionsRow.addView(createActionButton(Translator.get(Keys.AiRetry), false,
-                    () -> host.retryFromTurn(assistantIndex)));
+            TextView retryBtn = createCompactActionButton(
+                    Translator.get(Keys.AiRetry), UiSheetComponents.BUTTON_SECONDARY);
+            retryBtn.setOnClickListener(v -> host.retryFromTurn(assistantIndex));
+            actionsRow.addView(retryBtn);
 
-            actionsRow.addView(createActionButton(Translator.get(Keys.AiTryAnotherModel), false,
-                    () -> host.switchModelAndRetryTurn(assistantIndex)));
+            TextView switchBtn = createCompactActionButton(
+                    Translator.get(Keys.AiTryAnotherModel), UiSheetComponents.BUTTON_SECONDARY);
+            switchBtn.setOnClickListener(v -> host.switchModelAndRetryTurn(assistantIndex));
+            actionsRow.addView(switchBtn);
             return;
         }
 
@@ -544,8 +779,10 @@ final class AiAssistantTurnCard {
                 String provId = !hse.providerId.isEmpty()
                         ? hse.providerId
                         : (host.activeModel != null ? host.activeModel.getProviderId() : "");
-                actionsRow.addView(createActionButton(Translator.get(Keys.AiFixProvider), true, () ->
-                        AiSettingsSheet.openProviderDirect(host.activity, host.p, provId, () -> {
+                TextView fixBtn = createCompactActionButton(
+                        Translator.get(Keys.AiFixProvider), UiSheetComponents.BUTTON_PRIMARY);
+                fixBtn.setOnClickListener(v -> AiSettingsSheet.openProviderDirect(
+                        host.activity, host.p, provId, () -> {
                             if (host.dismissed.get() || host.activity.isFinishing() || host.activity.isDestroyed()) return;
                             if (host.activeModel != null) {
                                 AiResolvedModel refreshed = AiConfig.resolveModel(host.activeModel.toRef());
@@ -554,42 +791,34 @@ final class AiAssistantTurnCard {
                                     host.refreshProfileChip();
                                 }
                             }
-                        })));
+                        }));
+                actionsRow.addView(fixBtn);
             } else if (hse.isContextLengthError()) {
-                actionsRow.addView(createActionButton(Translator.get(Keys.AiTrimAndRetry), true,
-                        () -> host.trimContextAndRetryTurn(assistantIndex)));
+                TextView trimBtn = createCompactActionButton(
+                        Translator.get(Keys.AiTrimAndRetry), UiSheetComponents.BUTTON_PRIMARY);
+                trimBtn.setOnClickListener(v -> host.trimContextAndRetryTurn(assistantIndex));
+                actionsRow.addView(trimBtn);
             }
         }
 
-        actionsRow.addView(createActionButton(Translator.get(Keys.AiTryAnotherModel), false,
-                () -> host.switchModelAndRetryTurn(assistantIndex)));
-        actionsRow.addView(createActionButton(Translator.get(Keys.AiRetry), false,
-                () -> host.retryFromTurn(assistantIndex)));
+        TextView switchBtn = createCompactActionButton(
+                Translator.get(Keys.AiTryAnotherModel), UiSheetComponents.BUTTON_SECONDARY);
+        switchBtn.setOnClickListener(v -> host.switchModelAndRetryTurn(assistantIndex));
+        actionsRow.addView(switchBtn);
+
+        TextView retryBtn = createCompactActionButton(
+                Translator.get(Keys.AiRetry), UiSheetComponents.BUTTON_SECONDARY);
+        retryBtn.setOnClickListener(v -> host.retryFromTurn(assistantIndex));
+        actionsRow.addView(retryBtn);
     }
 
-    private TextView createActionButton(String label, boolean primary, Runnable onClick) {
-        float r = host.dp(12);
-        TextView btn = new TextView(host.activity);
-        btn.setText(label);
+    private TextView createCompactActionButton(String label, int style) {
+        TextView btn = UiSheetComponents.createActionButton(
+                host.activity, host.p, host.mediumTf, label, style);
         btn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
-        btn.setTypeface(host.mediumTf);
-        btn.setGravity(Gravity.CENTER);
         btn.setSingleLine(true);
-        btn.setEllipsize(TextUtils.TruncateAt.END);
-        btn.setMinimumHeight(host.dp(40));
-        btn.setPadding(host.dp(14), host.dp(8), host.dp(14), host.dp(8));
-        if (primary) {
-            btn.setBackground(UiDesign.createPrimaryButtonDrawable(host.p, r));
-            btn.setTextColor(host.p.tokens.onAccentText);
-            btn.setForeground(UiDesign.createPillRippleOverlay(
-                    ContrastGuard.withAlpha(host.p.tokens.onAccentText, 46), r));
-        } else {
-            btn.setBackground(UiDesign.createPillDrawable(host.p, r));
-            btn.setTextColor(host.p.textPrimary);
-            btn.setForeground(UiDesign.createPillRippleOverlay(host.p.ripple, r));
-        }
-        UiDesign.attachPressScale(btn);
-        btn.setOnClickListener(v -> onClick.run());
+        btn.setMinimumHeight(host.dp(38));
+        btn.setPadding(host.dp(13), host.dp(7), host.dp(13), host.dp(7));
         return btn;
     }
 }

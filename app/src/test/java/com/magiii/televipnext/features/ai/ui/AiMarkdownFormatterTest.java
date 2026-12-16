@@ -215,4 +215,74 @@ public class AiMarkdownFormatterTest {
         assertEquals(Integer.valueOf(4096), AiResponseSubPages.normalizeSessionMaxTokens("4096"));
         assertEquals(Integer.valueOf(131072), AiResponseSubPages.normalizeSessionMaxTokens("999999"));
     }
+
+    @Test
+    public void parseBlocks_handlesH4DividersNestedBulletsAndGfmTables() {
+        String md = "#### Subheading\n"
+                + "---\n"
+                + "- Level 0\n"
+                + "  - Level 1\n"
+                + "    - Level 2\n"
+                + "| Model | Latency | Cost |\n"
+                + "| :--- | :---: | ---: |\n"
+                + "| Flash | 0.4s | Low |\n"
+                + "| Pro | 1.2s |\n";
+
+        List<AiMarkdownFormatter.Block> blocks = AiMarkdownFormatter.parseBlocks(md);
+        assertEquals(6, blocks.size());
+        assertEquals(AiMarkdownFormatter.BlockType.HEADING_4, blocks.get(0).type);
+        assertEquals("Subheading", blocks.get(0).text);
+        assertEquals(AiMarkdownFormatter.BlockType.DIVIDER, blocks.get(1).type);
+        assertEquals(AiMarkdownFormatter.BlockType.BULLET, blocks.get(2).type);
+        assertEquals("", blocks.get(2).meta);
+        assertEquals(AiMarkdownFormatter.BlockType.BULLET, blocks.get(3).type);
+        assertEquals("1", blocks.get(3).meta);
+        assertEquals(AiMarkdownFormatter.BlockType.BULLET, blocks.get(4).type);
+        assertEquals("2", blocks.get(4).meta);
+        assertEquals(AiMarkdownFormatter.BlockType.TABLE, blocks.get(5).type);
+        assertEquals(3, blocks.get(5).tableRows.size());
+        assertEquals(Arrays.asList("Model", "Latency", "Cost"), blocks.get(5).tableRows.get(0));
+        assertEquals(Arrays.asList("Flash", "0.4s", "Low"), blocks.get(5).tableRows.get(1));
+        assertEquals(Arrays.asList("Pro", "1.2s", ""), blocks.get(5).tableRows.get(2));
+
+        List<AiMarkdownFormatter.Segment> segs = AiMarkdownFormatter.splitSegments(md);
+        assertEquals(2, segs.size());
+        assertEquals(AiMarkdownFormatter.SegmentKind.PROSE, segs.get(0).kind);
+        assertEquals(AiMarkdownFormatter.SegmentKind.TABLE, segs.get(1).kind);
+        assertTrue(segs.get(1).isTable());
+        assertEquals(3, segs.get(1).tableRows.size());
+    }
+
+    @Test
+    public void parseInline_handlesUnderscoreItalicWithoutBreakingSnakeCaseAndNestedBold() {
+        List<AiMarkdownFormatter.InlineSpanToken> snakeTokens =
+                AiMarkdownFormatter.parseInline("Keep my_var_name intact and _emphasize this_ cleanly.");
+        boolean foundItalic = false;
+        boolean foundSnakePlain = false;
+        for (AiMarkdownFormatter.InlineSpanToken t : snakeTokens) {
+            if (t.kind == AiMarkdownFormatter.InlineKind.ITALIC && "emphasize this".equals(t.text)) {
+                foundItalic = true;
+            }
+            if (t.kind == AiMarkdownFormatter.InlineKind.PLAIN && t.text.contains("my_var_name")) {
+                foundSnakePlain = true;
+            }
+        }
+        assertTrue(foundItalic);
+        assertTrue(foundSnakePlain);
+
+        List<AiMarkdownFormatter.InlineSpanToken> nested =
+                AiMarkdownFormatter.parseInline("See ***bold italic*** and **bold `code`**.");
+        boolean foundTriple = false;
+        boolean foundBoldCode = false;
+        for (AiMarkdownFormatter.InlineSpanToken t : nested) {
+            if (t.kind == AiMarkdownFormatter.InlineKind.BOLD && "*bold italic*".equals(t.text)) {
+                foundTriple = true;
+            }
+            if (t.kind == AiMarkdownFormatter.InlineKind.BOLD && "bold `code`".equals(t.text)) {
+                foundBoldCode = true;
+            }
+        }
+        assertTrue(foundTriple);
+        assertTrue(foundBoldCode);
+    }
 }

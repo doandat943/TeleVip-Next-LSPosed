@@ -454,7 +454,8 @@ public final class AiMessageMenuHooks {
             for (AiAction a : switchableList) {
                 AiActionRegistry.RenderedPrompt r = AiActionRegistry.renderAction(a, vars, true);
                 options.add(new AiResponseSheet.ActionOption(
-                        a.id, AiActionRegistry.getDisplayTitle(a), r.systemPrompt, a.resolveTaskSlot()));
+                        a.id, AiActionRegistry.getDisplayTitle(a), r.systemPrompt,
+                        a.resolveTaskSlot(), a.supportsWebSearch));
             }
 
             AiMessage initialMsg = (finalImg != null && !TextUtils.isEmpty(finalImg.base64))

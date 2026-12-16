@@ -345,6 +345,46 @@ public class SettingsSourceOfTruthTest {
                 translatorSrc.contains("buildHoldDurationSliderRow("));
         assertFalse("TranslatorSheet must not duplicate primary button builder",
                 translatorSrc.contains("makePrimaryButton("));
+        assertFalse("TranslatorSheet must declare options in SPEC instead of raw ui.bind(..., Keys.)",
+                Pattern.compile("ui\\.bind\\([^;]*Keys\\.").matcher(translatorSrc).find());
+
+        String aiSettingsSrc = new String(
+                Files.readAllBytes(resolveRepoFile("src/main/java/com/magiii/televipnext/features/ai/ui/AiSettingsSheet.java").toPath()),
+                StandardCharsets.UTF_8);
+        assertFalse("AiSettingsSheet must not scrape views by text",
+                aiSettingsSrc.contains("findDescendantByText"));
+        assertFalse("AiSettingsSheet must not scrape views by text",
+                aiSettingsSrc.contains("findChildContainingText"));
+        assertFalse("AiSettingsSheet must not duplicate picker summary builder",
+                aiSettingsSrc.contains("buildPickerSummaryRow("));
+        assertFalse("AiSettingsSheet must not duplicate button builders",
+                aiSettingsSrc.contains("buildPrimaryButton(")
+                        || aiSettingsSrc.contains("buildTintedAccentButton(")
+                        || aiSettingsSrc.contains("buildDangerButton("));
+        assertFalse("AiSettingsSheet must not duplicate inline input builder",
+                aiSettingsSrc.contains("createInlineInput("));
+
+        String aiSubPagesSrc = new String(
+                Files.readAllBytes(resolveRepoFile("src/main/java/com/magiii/televipnext/features/ai/ui/AiResponseSubPages.java").toPath()),
+                StandardCharsets.UTF_8);
+        assertFalse("AiResponseSubPages must use UiSheetComponents instead of local createPrimaryButton/createSubPageInput",
+                aiSubPagesSrc.contains("createPrimaryButton(") || aiSubPagesSrc.contains("createSubPageInput("));
+
+        String aiToolsSrc = new String(
+                Files.readAllBytes(resolveRepoFile("src/main/java/com/magiii/televipnext/features/ai/ui/AiToolsTabPage.java").toPath()),
+                StandardCharsets.UTF_8);
+        assertFalse("AiToolsTabPage must not import features.ai.hooks",
+                aiToolsSrc.contains("import com.magiii.televipnext.features.ai.hooks."));
+
+        File aiMediaDir = resolveRepoFile("src/main/java/com/magiii/televipnext/features/ai/media");
+        List<File> mediaFiles = new ArrayList<>();
+        collectJavaFiles(aiMediaDir, mediaFiles);
+        assertFalse("Expected Java files under features/ai/media", mediaFiles.isEmpty());
+        for (File mf : mediaFiles) {
+            String src = new String(Files.readAllBytes(mf.toPath()), StandardCharsets.UTF_8);
+            assertFalse("Layering violation: features/ai/media imports features/ai/hooks: " + mf.getName(),
+                    src.contains("import com.magiii.televipnext.features.ai.hooks."));
+        }
     }
 
     @Test

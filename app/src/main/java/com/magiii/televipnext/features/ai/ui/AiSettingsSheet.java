@@ -163,11 +163,15 @@ public final class AiSettingsSheet {
     private AiSettingsSheet() {}
 
     public static void show(Context ctx, UiDesign.Palette p, Runnable onChanged) {
-        show(ctx, p, TAB_PROVIDERS, null, onChanged);
+        show(ctx, p, TAB_PROVIDERS, null, onChanged, null);
+    }
+
+    static void show(Context ctx, UiDesign.Palette p, Runnable onChanged, Runnable onDismiss) {
+        show(ctx, p, TAB_PROVIDERS, null, onChanged, onDismiss);
     }
 
     public static void openProviderDirect(Context ctx, UiDesign.Palette p, String providerId, Runnable onChanged) {
-        show(ctx, p != null ? p : UiDesign.Palette.of(Theme.isLight()), TAB_PROVIDERS, providerId, onChanged);
+        show(ctx, p != null ? p : UiDesign.Palette.of(Theme.isLight()), TAB_PROVIDERS, providerId, onChanged, null);
     }
 
     private static void show(
@@ -175,7 +179,8 @@ public final class AiSettingsSheet {
             UiDesign.Palette p,
             int initialTab,
             String directProviderId,
-            Runnable onChanged) {
+            Runnable onChanged,
+            Runnable onDismiss) {
         Activity activity = ctx instanceof Activity ? (Activity) ctx : Utils.getCurrentActivity();
         if (activity == null || activity.isFinishing()) return;
         try {
@@ -250,6 +255,7 @@ public final class AiSettingsSheet {
                 dismissed.set(true);
                 main.removeCallbacksAndMessages(null);
                 if (onChanged != null) onChanged.run();
+                if (onDismiss != null) onDismiss.run();
             });
             sheet.present(p.light);
 

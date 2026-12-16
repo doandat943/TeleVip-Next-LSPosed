@@ -265,7 +265,8 @@ public final class AiPhotoViewerHooks {
                         action.id,
                         AiActionRegistry.getDisplayTitle(action),
                         rendered.systemPrompt,
-                        action.resolveTaskSlot()));
+                        action.resolveTaskSlot(),
+                        action.supportsWebSearch));
                 userPromptsById.put(action.id, rendered.userPrompt);
                 if (AiActionRegistry.ID_OCR.equals(action.id)) {
                     opts.add(buildTranslateImageOption(translateLang));

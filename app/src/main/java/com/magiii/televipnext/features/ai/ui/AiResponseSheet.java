@@ -8,11 +8,13 @@ import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Handler;
 import android.os.Looper;
+import android.text.Editable;
 import android.text.InputType;
 import android.text.Layout;
 import android.text.Selection;
 import android.text.Spannable;
 import android.text.TextUtils;
+import android.text.TextWatcher;
 import android.text.method.ArrowKeyMovementMethod;
 import android.text.style.ClickableSpan;
 import android.util.TypedValue;
@@ -25,12 +27,24 @@ import android.view.ViewConfiguration;
 import android.view.ViewGroup;
 import android.view.inputmethod.EditorInfo;
 import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import com.magiii.televipnext.core.i18n.Keys;
+import com.magiii.televipnext.core.i18n.Translator;
+import com.magiii.televipnext.core.logging.Logger;
+import com.magiii.televipnext.core.utils.AndroidHelpers;
+import com.magiii.televipnext.core.utils.MainThread;
+import com.magiii.televipnext.core.utils.Utils;
+import com.magiii.televipnext.design.components.UiVectorIcons;
 import com.magiii.televipnext.design.tokens.ContrastGuard;
+import com.magiii.televipnext.design.uikit.UiBottomSheet;
+import com.magiii.televipnext.design.uikit.UiDesign;
+import com.magiii.televipnext.design.uikit.UiSheetComponents;
 import com.magiii.televipnext.features.ai.core.AiCallHandle;
 import com.magiii.televipnext.features.ai.core.AiConfig;
 import com.magiii.televipnext.features.ai.core.AiHttpClient;
@@ -44,39 +58,25 @@ import com.magiii.televipnext.features.ai.core.AiResponse;
 import com.magiii.televipnext.features.ai.core.AiStreamListener;
 import com.magiii.televipnext.features.ai.core.AiTaskSlot;
 import com.magiii.televipnext.features.ai.core.AiToolStepEvent;
-import com.magiii.televipnext.core.i18n.Keys;
-import com.magiii.televipnext.core.i18n.Translator;
-import com.magiii.televipnext.core.logging.Logger;
-import com.magiii.televipnext.core.utils.Utils;
 import com.magiii.televipnext.telegram.virtuals.actionbar.Theme;
 import com.magiii.televipnext.telegram.virtuals.messenger.UserConfig;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.IntConsumer;
 
-import com.magiii.televipnext.core.utils.MainThread;
-import com.magiii.televipnext.core.utils.AndroidHelpers;
-import com.magiii.televipnext.design.uikit.UiBottomSheet;
-import com.magiii.televipnext.design.uikit.UiDesign;
-import com.magiii.televipnext.design.uikit.UiSheetComponents;
 /**
- * Reusable SSE streaming AI response bottom sheet with:
- * <ul>
- *     <li>Live Profile/Model switcher &amp; optional Action/Role switcher chips in the pinned header.</li>
- *     <li>40ms UI coalesced Markdown streaming via {@link AiMarkdownFormatter} with collapsible
- *         {@code Thinking...} reasoning drawer and live latency/token telemetry.</li>
- *     <li>Clickable {@code [#msgId]} jump-back citations (inline spans + quick-tap chips).</li>
- *     <li>Stop, Retry, Copy, Insert into Composer, and Insert as Quote actions.</li>
- *     <li>Sticky pinned-footer multi-turn <i>Ask follow-up...</i> bar with automatic
- *         {@link AiCallHandle#cancel()} on sheet dismissal.</li>
- * </ul>
+ * Reusable SSE streaming AI response bottom sheet with compact unified chrome,
+ * incremental Markdown/code/table streaming, collapsible reasoning &amp; tool traces,
+ * clickable {@code [#msgId]} jump-back citations, and multi-turn follow-up composer.
  */
 public final class AiResponseSheet {
 
@@ -206,12 +206,23 @@ public final class AiResponseSheet {
         public final String title;
         public final String systemPrompt;
         public final AiTaskSlot taskSlot;
+        public final boolean supportsWebSearch;
 
         public ActionOption(String id, String title, String systemPrompt, AiTaskSlot taskSlot) {
+            this(id, title, systemPrompt, taskSlot, false);
+        }
+
+        public ActionOption(
+                String id,
+                String title,
+                String systemPrompt,
+                AiTaskSlot taskSlot,
+                boolean supportsWebSearch) {
             this.id = id != null ? id : "";
             this.title = title != null ? title : "";
             this.systemPrompt = systemPrompt != null ? systemPrompt : "";
             this.taskSlot = taskSlot != null ? taskSlot : AiTaskSlot.DEFAULT_CHAT;
+            this.supportsWebSearch = supportsWebSearch;
         }
     }
 
@@ -238,11 +249,8 @@ public final class AiResponseSheet {
         public final String title;
         public final String subtitle;
         public final AiTaskSlot taskSlot;
-        public final AiResolvedModel initialModel;
         public final String systemPrompt;
         public final String reasoningOverride;
-        public final Float temperatureOverride;
-        public final Integer maxTokensOverride;
         public final List<AiMessage> initialMessages;
         public final List<ContextAttachment> contextAttachments;
         public final boolean autoRun;
@@ -260,11 +268,8 @@ public final class AiResponseSheet {
             this.title = b.title != null && !b.title.isEmpty() ? b.title : Translator.get(Keys.AiSettings);
             this.subtitle = b.subtitle;
             this.taskSlot = b.taskSlot != null ? b.taskSlot : AiTaskSlot.DEFAULT_CHAT;
-            this.initialModel = b.initialModel;
             this.systemPrompt = b.systemPrompt != null ? b.systemPrompt : "";
             this.reasoningOverride = b.reasoningOverride;
-            this.temperatureOverride = b.temperatureOverride;
-            this.maxTokensOverride = b.maxTokensOverride;
             this.initialMessages = Collections.unmodifiableList(new ArrayList<>(b.initialMessages));
             this.contextAttachments = Collections.unmodifiableList(new ArrayList<>(b.contextAttachments));
             this.autoRun = b.autoRun;
@@ -287,11 +292,8 @@ public final class AiResponseSheet {
             private String title;
             private String subtitle;
             private AiTaskSlot taskSlot = AiTaskSlot.DEFAULT_CHAT;
-            private AiResolvedModel initialModel;
             private String systemPrompt = "";
             private String reasoningOverride;
-            private Float temperatureOverride;
-            private Integer maxTokensOverride;
             private final List<AiMessage> initialMessages = new ArrayList<>();
             private final List<ContextAttachment> contextAttachments = new ArrayList<>();
             private boolean autoRun = true;
@@ -308,22 +310,14 @@ public final class AiResponseSheet {
             public Builder title(String title) { this.title = title; return this; }
             public Builder subtitle(String subtitle) { this.subtitle = subtitle; return this; }
             public Builder taskSlot(AiTaskSlot slot) { this.taskSlot = slot; return this; }
-            public Builder initialModel(AiResolvedModel model) { this.initialModel = model; return this; }
             public Builder systemPrompt(String prompt) { this.systemPrompt = prompt; return this; }
             public Builder reasoningOverride(String mode) { this.reasoningOverride = mode; return this; }
-            public Builder temperatureOverride(Float temp) { this.temperatureOverride = temp; return this; }
-            public Builder maxTokensOverride(Integer maxTokens) { this.maxTokensOverride = maxTokens; return this; }
             public Builder addContextAttachment(ContextAttachment att) {
                 if (att != null && !att.label.isEmpty()) this.contextAttachments.add(att);
                 return this;
             }
             public Builder addMessage(AiMessage msg) {
                 if (msg != null) this.initialMessages.add(msg);
-                return this;
-            }
-            public Builder messages(List<AiMessage> list) {
-                this.initialMessages.clear();
-                if (list != null) this.initialMessages.addAll(list);
                 return this;
             }
             public Builder userText(String text) {
@@ -358,9 +352,7 @@ public final class AiResponseSheet {
         if (spec == null) return;
         Activity activity = ctx instanceof Activity ? (Activity) ctx : Utils.getCurrentActivity();
         if (activity == null || activity.isFinishing()) return;
-        AiResolvedModel launchModel = spec.initialModel != null
-                ? spec.initialModel
-                : AiConfig.resolveModel(spec.taskSlot);
+        AiResolvedModel launchModel = AiConfig.resolveModel(spec.taskSlot);
         if (isModelPrivacyBlocked(spec.account, spec.dialogId, launchModel)) {
             Toast.makeText(activity, Translator.get(Keys.AiCatchupPrivacyBlocked), Toast.LENGTH_SHORT).show();
             return;
@@ -391,6 +383,7 @@ public final class AiResponseSheet {
         final UiBottomSheet sheet;
 
         final List<AiMessage> history = new ArrayList<>();
+        final Map<Integer, AiAssistantTurnCard.TurnMeta> turnMetaByIndex = new LinkedHashMap<>();
         final List<ContextAttachment> activeContextChips = new ArrayList<>();
         final List<String> removedContextPreviews = new ArrayList<>();
         AiResolvedModel activeModel;
@@ -401,6 +394,7 @@ public final class AiResponseSheet {
         Float sessionTemperatureOverride;
         Integer sessionMaxTokensOverride;
         boolean webSearchEnabled;
+        boolean optionsTrayExpanded = false;
 
         AiCallHandle activeHandle;
         Runnable activeTimerRunnable;
@@ -411,10 +405,14 @@ public final class AiResponseSheet {
         int activeStreamingHistoryIndex = -1;
 
         // UI widgets
+        LinearLayout pinnedHeaderWrap;
         TextView profileChipTv;
         LinearLayout contextChipsRow;
         LinearLayout actionChipsRow;
         LinearLayout conversationContainer;
+        HorizontalScrollView optionsTrayHsv;
+        ImageView optionsIconIv;
+        View optionsActiveDot;
         EditText followUpEt;
         TextView reasoningChipTv;
         TextView webChipTv;
@@ -431,14 +429,10 @@ public final class AiResponseSheet {
             this.errorColor = p.tokens.dangerRed;
 
             this.activeSlot = spec.taskSlot;
-            this.activeModel = spec.initialModel != null
-                    ? spec.initialModel.copy()
-                    : AiConfig.resolveModel(activeSlot);
+            this.activeModel = AiConfig.resolveModel(activeSlot);
             this.activeSystemPrompt = spec.systemPrompt;
             this.activeActionId = spec.activeActionId;
             this.sessionReasoningOverride = spec.reasoningOverride;
-            this.sessionTemperatureOverride = spec.temperatureOverride;
-            this.sessionMaxTokensOverride = spec.maxTokensOverride;
             this.webSearchEnabled = spec.webSearchInitial && !isToolsPrivacyBlocked(spec.account, spec.dialogId);
             this.history.addAll(spec.initialMessages);
             this.activeContextChips.addAll(spec.contextAttachments);
@@ -477,11 +471,11 @@ public final class AiResponseSheet {
         }
 
         private void buildPinnedHeader() {
-            LinearLayout headerWrap = new LinearLayout(activity);
-            headerWrap.setOrientation(LinearLayout.VERTICAL);
-            headerWrap.setPadding(dp(14), 0, dp(14), dp(8));
+            pinnedHeaderWrap = new LinearLayout(activity);
+            pinnedHeaderWrap.setOrientation(LinearLayout.VERTICAL);
+            pinnedHeaderWrap.setPadding(dp(14), 0, dp(14), dp(6));
 
-            // Row 1: Unified Model Picker pill
+            // Row 1: Single unified horizontal strip [Model Picker pill] + [Context chips]
             HorizontalScrollView topHsv = new HorizontalScrollView(activity);
             topHsv.setHorizontalScrollBarEnabled(false);
             topHsv.setFillViewport(true);
@@ -489,34 +483,23 @@ public final class AiResponseSheet {
             topRow.setOrientation(LinearLayout.HORIZONTAL);
             topRow.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
 
-            profileChipTv = createPillChip(formatProfileChipLabel(), true);
+            profileChipTv = createCompactPillChip(formatProfileChipLabel(), true);
             profileChipTv.setOnClickListener(v -> AiResponseSubPages.openProfilePicker(this));
             topRow.addView(profileChipTv, new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
+            contextChipsRow = new LinearLayout(activity);
+            contextChipsRow.setOrientation(LinearLayout.HORIZONTAL);
+            contextChipsRow.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
+            topRow.addView(contextChipsRow, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            rebuildContextChips();
+
             topHsv.addView(topRow, new HorizontalScrollView.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-            headerWrap.addView(topHsv, new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            pinnedHeaderWrap.addView(topHsv, UiSheetComponents.matchWrap());
 
-            // Row 2: Optional inspectable Context Attachment chips
-            if (!activeContextChips.isEmpty()) {
-                HorizontalScrollView ctxHsv = new HorizontalScrollView(activity);
-                ctxHsv.setHorizontalScrollBarEnabled(false);
-                ctxHsv.setFillViewport(true);
-                contextChipsRow = new LinearLayout(activity);
-                contextChipsRow.setOrientation(LinearLayout.HORIZONTAL);
-                contextChipsRow.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
-                ctxHsv.addView(contextChipsRow, new HorizontalScrollView.LayoutParams(
-                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-                LinearLayout.LayoutParams cLp = new LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                cLp.topMargin = dp(6);
-                headerWrap.addView(ctxHsv, cLp);
-                rebuildContextChips();
-            }
-
-            // Row 3: Optional switchable Quick Action / Writing Tools chips
+            // Row 2 (only when present): Switchable Actions rail
             if (!spec.switchableActions.isEmpty()) {
                 HorizontalScrollView hsv = new HorizontalScrollView(activity);
                 hsv.setHorizontalScrollBarEnabled(false);
@@ -526,36 +509,29 @@ public final class AiResponseSheet {
                 actionChipsRow.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
                 hsv.addView(actionChipsRow, new HorizontalScrollView.LayoutParams(
                         ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-                LinearLayout.LayoutParams hsvLp = new LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                hsvLp.topMargin = dp(8);
-                headerWrap.addView(hsv, hsvLp);
+                LinearLayout.LayoutParams hsvLp = UiSheetComponents.matchWrap();
+                hsvLp.topMargin = dp(6);
+                pinnedHeaderWrap.addView(hsv, hsvLp);
                 rebuildActionChips();
             }
 
-            sheet.addPinnedHeader(headerWrap, new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            sheet.addPinnedHeader(pinnedHeaderWrap, UiSheetComponents.matchWrap());
         }
 
         void rebuildContextChips() {
             if (contextChipsRow == null) return;
             contextChipsRow.removeAllViews();
-            View parentHsv = contextChipsRow.getParent() instanceof View ? (View) contextChipsRow.getParent() : null;
             if (activeContextChips.isEmpty()) {
                 contextChipsRow.setVisibility(View.GONE);
-                if (parentHsv != null) parentHsv.setVisibility(View.GONE);
                 return;
             }
-            if (parentHsv != null) parentHsv.setVisibility(View.VISIBLE);
             contextChipsRow.setVisibility(View.VISIBLE);
-            for (int i = 0; i < activeContextChips.size(); i++) {
-                final ContextAttachment att = activeContextChips.get(i);
-                String text = "\uD83D\uDCCE " + att.label + (att.removable ? "  \u00D7" : "");
-                TextView chip = createPillChip(text, false);
-                chip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+            for (ContextAttachment att : activeContextChips) {
+                String text = "\uD83D\uDCCE " + att.label + (att.removable ? " \u00D7" : "");
+                TextView chip = createCompactPillChip(text, false);
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                if (i > 0) lp.setMarginStart(dp(6));
+                lp.setMarginStart(dp(6));
                 chip.setOnClickListener(v -> AiResponseSubPages.openContextPreview(this, att));
                 contextChipsRow.addView(chip, lp);
             }
@@ -608,7 +584,7 @@ public final class AiResponseSheet {
             for (int i = 0; i < spec.switchableActions.size(); i++) {
                 final ActionOption opt = spec.switchableActions.get(i);
                 boolean selected = opt.id.equals(activeActionId);
-                TextView chip = createPillChip(opt.title, selected);
+                TextView chip = createCompactPillChip(opt.title, selected);
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
                 if (i > 0) lp.setMarginStart(dp(6));
@@ -635,6 +611,8 @@ public final class AiResponseSheet {
             activeActionId = opt.id;
             activeSystemPrompt = opt.systemPrompt;
             activeSlot = opt.taskSlot;
+            webSearchEnabled = opt.supportsWebSearch && !isToolsPrivacyBlocked(spec.account, spec.dialogId);
+            syncInlineControlChips();
             if (slotModel != null && slotModel.isReady() && (!localOnly || slotModel.isLocalEndpoint())) {
                 activeModel = slotModel;
                 refreshProfileChip();
@@ -642,7 +620,6 @@ public final class AiResponseSheet {
             sheet.setRootHeader(opt.title, spec.subtitle);
             rebuildActionChips();
 
-            // Rebuild initial user message if a builder was provided, preserving any image attachment
             AiMessage firstUser = null;
             for (AiMessage m : spec.initialMessages) {
                 if (AiMessage.ROLE_USER.equals(m.role)) {
@@ -655,6 +632,7 @@ public final class AiResponseSheet {
                     : (firstUser != null ? firstUser.text : "");
             newPrompt = applyRemovedContexts(newPrompt);
             history.clear();
+            turnMetaByIndex.clear();
             if (firstUser != null && firstUser.hasImage()) {
                 history.add(AiMessage.userWithImage(newPrompt, firstUser.imageBase64, firstUser.imageMimeType));
             } else if (!TextUtils.isEmpty(newPrompt)) {
@@ -674,24 +652,23 @@ public final class AiResponseSheet {
         private void buildConversationBody() {
             conversationContainer = new LinearLayout(activity);
             conversationContainer.setOrientation(LinearLayout.VERTICAL);
-            sheet.content.addView(conversationContainer, new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            sheet.content.addView(conversationContainer, UiSheetComponents.matchWrap());
         }
 
         private void buildPinnedFooter() {
             LinearLayout footerCol = new LinearLayout(activity);
             footerCol.setOrientation(LinearLayout.VERTICAL);
 
-            // Row 1: Inline Per-Turn Controls (Reasoning / Tools / Session Params)
-            HorizontalScrollView ctrlHsv = new HorizontalScrollView(activity);
-            ctrlHsv.setHorizontalScrollBarEnabled(false);
-            ctrlHsv.setFillViewport(true);
+            // Collapsible Per-Turn Options Tray (hidden by default to maximize reading viewport)
+            optionsTrayHsv = new HorizontalScrollView(activity);
+            optionsTrayHsv.setHorizontalScrollBarEnabled(false);
+            optionsTrayHsv.setFillViewport(true);
+            optionsTrayHsv.setVisibility(View.GONE);
             LinearLayout ctrlRow = new LinearLayout(activity);
             ctrlRow.setOrientation(LinearLayout.HORIZONTAL);
             ctrlRow.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
 
-            reasoningChipTv = createPillChip("", false);
-            reasoningChipTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+            reasoningChipTv = createCompactPillChip("", false);
             reasoningChipTv.setOnClickListener(v -> {
                 v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
                 cycleReasoningOverride();
@@ -699,8 +676,7 @@ public final class AiResponseSheet {
             ctrlRow.addView(reasoningChipTv);
 
             if (hasAnyToolRuntime()) {
-                webChipTv = createPillChip("", webSearchEnabled);
-                webChipTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+                webChipTv = createCompactPillChip("", webSearchEnabled);
                 LinearLayout.LayoutParams wLp = new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
                 wLp.setMarginStart(dp(6));
@@ -718,42 +694,78 @@ public final class AiResponseSheet {
                 ctrlRow.addView(webChipTv, wLp);
             }
 
-            paramsChipTv = createPillChip("", false);
-            paramsChipTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+            paramsChipTv = createCompactPillChip("", false);
             LinearLayout.LayoutParams pLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             pLp.setMarginStart(dp(6));
             paramsChipTv.setOnClickListener(v -> AiResponseSubPages.openSessionParams(this));
             ctrlRow.addView(paramsChipTv, pLp);
 
-            syncInlineControlChips();
-            ctrlHsv.addView(ctrlRow, new HorizontalScrollView.LayoutParams(
+            optionsTrayHsv.addView(ctrlRow, new HorizontalScrollView.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-            LinearLayout.LayoutParams chLp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            chLp.bottomMargin = dp(7);
-            footerCol.addView(ctrlHsv, chLp);
+            LinearLayout.LayoutParams chLp = UiSheetComponents.matchWrap();
+            chLp.bottomMargin = dp(8);
+            footerCol.addView(optionsTrayHsv, chLp);
 
-            // Row 2: Input EditText + Send / Stop button
+            // Single-Row Composer: [Sliders toggle w/ active dot] + [Input] + [Send/Stop]
             LinearLayout footerRow = new LinearLayout(activity);
             footerRow.setOrientation(LinearLayout.HORIZONTAL);
             footerRow.setGravity(Gravity.CENTER_VERTICAL);
+
+            FrameLayout optionsBtn = new FrameLayout(activity);
+            optionsBtn.setBackground(UiDesign.createPillDrawable(p, dp(16)));
+            optionsBtn.setForeground(UiDesign.createPillRippleOverlay(p.ripple, dp(16)));
+            UiDesign.attachPressScale(optionsBtn);
+
+            optionsIconIv = new ImageView(activity);
+            optionsIconIv.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            FrameLayout.LayoutParams icoLp = new FrameLayout.LayoutParams(dp(18), dp(18), Gravity.CENTER);
+            optionsBtn.addView(optionsIconIv, icoLp);
+
+            optionsActiveDot = new View(activity);
+            GradientDrawable dotBg = new GradientDrawable();
+            dotBg.setShape(GradientDrawable.OVAL);
+            dotBg.setColor(p.tokens.accentBlue);
+            optionsActiveDot.setBackground(dotBg);
+            FrameLayout.LayoutParams dotLp = new FrameLayout.LayoutParams(dp(7), dp(7), Gravity.TOP | Gravity.END);
+            dotLp.setMargins(0, dp(6), dp(6), 0);
+            optionsBtn.addView(optionsActiveDot, dotLp);
+
+            optionsBtn.setOnClickListener(v -> {
+                v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+                optionsTrayExpanded = !optionsTrayExpanded;
+                optionsTrayHsv.setVisibility(optionsTrayExpanded ? View.VISIBLE : View.GONE);
+                syncInlineControlChips();
+            });
+            LinearLayout.LayoutParams optBtnLp = new LinearLayout.LayoutParams(dp(40), dp(40));
+            optBtnLp.setMarginEnd(dp(8));
+            footerRow.addView(optionsBtn, optBtnLp);
 
             followUpEt = new EditText(activity);
             followUpEt.setHint(Translator.get(Keys.AiFollowUpHint));
             followUpEt.setHintTextColor(p.textMuted);
             followUpEt.setTextColor(p.textPrimary);
             followUpEt.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
-            // Omit TYPE_TEXT_FLAG_MULTI_LINE + disable horizontal scrolling so IME shows Send while wrapping up to 3 lines
             followUpEt.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
             followUpEt.setHorizontallyScrolling(false);
             followUpEt.setMaxLines(3);
             followUpEt.setImeOptions(EditorInfo.IME_ACTION_SEND);
             followUpEt.setGravity((rtl ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL);
             followUpEt.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-            followUpEt.setMinimumHeight(dp(42));
-            followUpEt.setPadding(dp(12), dp(9), dp(12), dp(9));
+            followUpEt.setMinimumHeight(dp(40));
+            followUpEt.setPadding(dp(12), dp(8), dp(12), dp(8));
             followUpEt.setBackground(UiDesign.createInsetSurfaceDrawable(p, dp(16)));
+            followUpEt.setOnFocusChangeListener((v, hasFocus) -> {
+                if (hasFocus && !dismissed.get()) {
+                    if (!sheet.isExpanded()) sheet.expand();
+                    sheet.scrollToBottom(true);
+                }
+            });
+            followUpEt.addTextChangedListener(new TextWatcher() {
+                @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+                @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
+                @Override public void afterTextChanged(Editable s) { syncSendButton(); }
+            });
             followUpEt.setOnEditorActionListener((v, actionId, event) -> {
                 if (actionId == EditorInfo.IME_ACTION_SEND
                         || (event != null && event.getKeyCode() == KeyEvent.KEYCODE_ENTER
@@ -772,11 +784,10 @@ public final class AiResponseSheet {
             sendBtnTv.setGravity(Gravity.CENTER);
             sendBtnTv.setSingleLine(true);
             sendBtnTv.setEllipsize(TextUtils.TruncateAt.END);
-            sendBtnTv.setMinimumHeight(dp(42));
-            sendBtnTv.setMinimumWidth(dp(56));
-            sendBtnTv.setPadding(dp(16), dp(10), dp(16), dp(10));
+            sendBtnTv.setMinimumHeight(dp(40));
+            sendBtnTv.setMinimumWidth(dp(54));
+            sendBtnTv.setPadding(dp(15), dp(9), dp(15), dp(9));
             UiDesign.attachPressScale(sendBtnTv);
-            syncSendButton();
 
             LinearLayout.LayoutParams sLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -790,10 +801,10 @@ public final class AiResponseSheet {
             });
             footerRow.addView(sendBtnTv, sLp);
 
-            footerCol.addView(footerRow, new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-            sheet.addPinnedFooter(footerCol, new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            footerCol.addView(footerRow, UiSheetComponents.matchWrap());
+            syncInlineControlChips();
+            syncSendButton();
+            sheet.addPinnedFooter(footerCol, UiSheetComponents.matchWrap());
         }
 
         private void cycleReasoningOverride() {
@@ -840,9 +851,11 @@ public final class AiResponseSheet {
                         : Translator.get(Keys.AiToolsToggleOff));
                 stylePillChip(webChipTv, webSearchEnabled);
             }
+            boolean hasCustomParams = sessionTemperatureOverride != null
+                    || sessionMaxTokensOverride != null
+                    || !TextUtils.equals(activeSystemPrompt, spec.systemPrompt);
             if (paramsChipTv != null) {
-                boolean hasCustom = sessionTemperatureOverride != null || sessionMaxTokensOverride != null;
-                if (hasCustom) {
+                if (sessionTemperatureOverride != null || sessionMaxTokensOverride != null) {
                     StringBuilder sb = new StringBuilder();
                     if (sessionTemperatureOverride != null) sb.append("T ").append(sessionTemperatureOverride);
                     if (sessionMaxTokensOverride != null) {
@@ -853,7 +866,17 @@ public final class AiResponseSheet {
                 } else {
                     paramsChipTv.setText(Translator.get(Keys.AiInlineParams));
                 }
-                stylePillChip(paramsChipTv, hasCustom);
+                stylePillChip(paramsChipTv, hasCustomParams);
+            }
+            boolean hasAnyOverride = sessionReasoningOverride != null
+                    || webSearchEnabled
+                    || hasCustomParams;
+            if (optionsIconIv != null) {
+                optionsIconIv.setImageDrawable(UiVectorIcons.slidersIcon(
+                        (optionsTrayExpanded || hasAnyOverride) ? p.tokens.accentText : p.textSecondary));
+            }
+            if (optionsActiveDot != null) {
+                optionsActiveDot.setVisibility(hasAnyOverride ? View.VISIBLE : View.GONE);
             }
         }
 
@@ -871,12 +894,19 @@ public final class AiResponseSheet {
                 sendBtnTv.setBackground(bg);
                 sendBtnTv.setForeground(UiDesign.createPillRippleOverlay(
                         ContrastGuard.withAlpha(stopFg, 46), r));
+                sendBtnTv.setAlpha(1f);
+                sendBtnTv.setEnabled(true);
             } else {
+                boolean hasText = followUpEt != null
+                        && followUpEt.getText() != null
+                        && !followUpEt.getText().toString().trim().isEmpty();
                 sendBtnTv.setText(Translator.get(Keys.AiSend));
                 sendBtnTv.setTextColor(p.tokens.onAccentText);
                 sendBtnTv.setBackground(UiDesign.createPrimaryButtonDrawable(p, r));
                 sendBtnTv.setForeground(UiDesign.createPillRippleOverlay(
                         ContrastGuard.withAlpha(p.tokens.onAccentText, 46), r));
+                sendBtnTv.setAlpha(hasText ? 1f : 0.45f);
+                sendBtnTv.setEnabled(hasText);
             }
         }
 
@@ -909,6 +939,9 @@ public final class AiResponseSheet {
         }
 
         void renderExistingTurns(int count) {
+            if (pinnedHeaderWrap != null) {
+                pinnedHeaderWrap.setVisibility(View.VISIBLE);
+            }
             conversationContainer.removeAllViews();
             int limit = Math.min(count, history.size());
             for (int i = 0; i < limit; i++) {
@@ -918,18 +951,32 @@ public final class AiResponseSheet {
                     conversationContainer.addView(buildUserTurnView(i, msg, collapseIfLong));
                 } else {
                     AiAssistantTurnCard card = new AiAssistantTurnCard(this, i);
-                    card.setCompletedStatic(AiModelUtil.stripLeakedNonceTags(msg.text).trim());
+                    card.restoreCompleted(
+                            AiModelUtil.stripLeakedNonceTags(msg.text).trim(),
+                            turnMetaByIndex.get(i));
                     conversationContainer.addView(card.root);
                 }
             }
         }
 
+        void pruneTurnMetaFrom(int fromIndex) {
+            Iterator<Map.Entry<Integer, AiAssistantTurnCard.TurnMeta>> it =
+                    turnMetaByIndex.entrySet().iterator();
+            while (it.hasNext()) {
+                if (it.next().getKey() >= fromIndex) {
+                    it.remove();
+                }
+            }
+        }
+
         private void renderNotConfiguredCard() {
+            if (pinnedHeaderWrap != null) {
+                pinnedHeaderWrap.setVisibility(View.GONE);
+            }
             conversationContainer.removeAllViews();
             LinearLayout card = UiSheetComponents.createCard(activity, p);
             card.setPadding(dp(16), dp(16), dp(16), dp(16));
-            LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            LinearLayout.LayoutParams clp = UiSheetComponents.matchWrap();
             clp.bottomMargin = dp(10);
             card.setLayoutParams(clp);
 
@@ -948,22 +995,24 @@ public final class AiResponseSheet {
             desc.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
             desc.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
             desc.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-            LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            LinearLayout.LayoutParams dlp = UiSheetComponents.matchWrap();
             dlp.topMargin = dp(6);
             card.addView(desc, dlp);
 
-            TextView btn = AiResponseSubPages.createPrimaryButton(this, Translator.get(Keys.AiOpenPlatform));
-            LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            TextView btn = UiSheetComponents.createActionButton(
+                    activity, p, mediumTf,
+                    Translator.get(Keys.AiOpenPlatform), UiSheetComponents.BUTTON_PRIMARY);
+            LinearLayout.LayoutParams blp = UiSheetComponents.matchWrap();
             blp.topMargin = dp(12);
-            btn.setOnClickListener(v -> AiSettingsSheet.show(activity, p, () -> {
-                if (dismissed.get() || activity.isFinishing() || activity.isDestroyed()) return;
+            btn.setOnClickListener(v -> AiSettingsSheet.show(activity, p, null, () -> {
+                if (dismissed.get() || streaming || activity.isFinishing() || activity.isDestroyed()) return;
                 AiResolvedModel resolved = AiConfig.resolveModel(activeSlot);
                 if (resolved != null && resolved.isReady()) {
                     activeModel = resolved;
                     refreshProfileChip();
-                    conversationContainer.removeAllViews();
+                    if (pinnedHeaderWrap != null) {
+                        pinnedHeaderWrap.setVisibility(View.VISIBLE);
+                    }
                     renderExistingTurns(history.size());
                     if (!history.isEmpty() && AiMessage.ROLE_USER.equals(history.get(history.size() - 1).role)) {
                         streamForCurrentHistory();
@@ -978,8 +1027,7 @@ public final class AiResponseSheet {
         private View buildUserTurnView(int turnIndex, AiMessage msg, boolean collapseIfLong) {
             LinearLayout wrap = new LinearLayout(activity);
             wrap.setOrientation(LinearLayout.VERTICAL);
-            LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            LinearLayout.LayoutParams wlp = UiSheetComponents.matchWrap();
             wlp.bottomMargin = dp(8);
             wrap.setLayoutParams(wlp);
 
@@ -1019,17 +1067,15 @@ public final class AiResponseSheet {
             }
             row.addView(tv, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-            TextView editBtn = new TextView(activity);
-            editBtn.setText("\u270E");
-            editBtn.setTextColor(p.textMuted);
-            editBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
-            editBtn.setGravity(Gravity.CENTER);
-            editBtn.setMinimumWidth(dp(40));
-            editBtn.setMinimumHeight(dp(40));
-            editBtn.setBackground(UiDesign.createPillRippleOverlay(p.ripple, dp(20)));
+            FrameLayout editBtn = new FrameLayout(activity);
+            editBtn.setBackground(UiDesign.createPillRippleOverlay(p.ripple, dp(19)));
             UiDesign.attachPressScale(editBtn);
+            ImageView editIv = new ImageView(activity);
+            editIv.setImageDrawable(UiVectorIcons.editIcon(p.textMuted));
+            editIv.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            editBtn.addView(editIv, new FrameLayout.LayoutParams(dp(17), dp(17), Gravity.CENTER));
             editBtn.setOnClickListener(v -> AiResponseSubPages.openEditUserPrompt(this, turnIndex));
-            LinearLayout.LayoutParams editLp = new LinearLayout.LayoutParams(dp(40), dp(40));
+            LinearLayout.LayoutParams editLp = new LinearLayout.LayoutParams(dp(38), dp(38));
             editLp.setMarginStart(dp(4));
             row.addView(editBtn, editLp);
 
@@ -1071,9 +1117,11 @@ public final class AiResponseSheet {
             while (history.size() > assistantIndex) {
                 history.remove(history.size() - 1);
             }
+            pruneTurnMetaFrom(assistantIndex);
             if (history.size() > 2) {
                 AiMessage latest = history.get(history.size() - 1);
                 history.clear();
+                turnMetaByIndex.clear();
                 history.add(latest);
             } else if (!history.isEmpty()) {
                 AiMessage last = history.get(history.size() - 1);
@@ -1103,6 +1151,9 @@ public final class AiResponseSheet {
                 showToast(Translator.get(Keys.AiCatchupPrivacyBlocked), true);
                 return;
             }
+            if (pinnedHeaderWrap != null) {
+                pinnedHeaderWrap.setVisibility(View.VISIBLE);
+            }
 
             final long gen = streamGen.incrementAndGet();
             streaming = true;
@@ -1118,9 +1169,9 @@ public final class AiResponseSheet {
             final ToolRuntimeHook activeToolHook = toolRuntimeHook;
             final boolean allowTools = webSearchEnabled && !isToolsPrivacyBlocked(spec.account, spec.dialogId);
             final boolean useNativeTools = allowTools && activeToolHook != null && activeToolHook.isAvailable();
+            final boolean localOnly = isDialogLocalOnly(spec.account, spec.dialogId);
             final long startMs = System.currentTimeMillis();
 
-            // Live elapsed timer strictly scoped to stream generation
             final Runnable[] timerRef = new Runnable[1];
             timerRef[0] = () -> {
                 if (dismissed.get() || !streaming || streamGen.get() != gen) {
@@ -1134,154 +1185,140 @@ public final class AiResponseSheet {
             activeTimerRunnable = timerRef[0];
             main.postDelayed(timerRef[0], 200L);
 
-            final boolean localOnly = isDialogLocalOnly(spec.account, spec.dialogId);
-            Runnable launchHttp = () -> {
+            AiRequest req = AiRequest.builder()
+                    .model(chosenModel)
+                    .taskSlot(activeSlot)
+                    .systemPrompt(activeSystemPrompt)
+                    .messages(requestMessages)
+                    .reasoning(sessionReasoningOverride)
+                    .temperature(sessionTemperatureOverride)
+                    .maxTokens(sessionMaxTokensOverride)
+                    .localOnly(localOnly)
+                    .build();
+
+            final StringBuilder textBuf = new StringBuilder();
+            final StringBuilder thinkBuf = new StringBuilder();
+            activeStreamingCard = card;
+            activeStreamingTextBuf = textBuf;
+            activeStreamingThinkBuf = thinkBuf;
+            activeStreamingHistoryIndex = assistantHistoryIndex;
+            final AtomicBoolean uiFlushPending = new AtomicBoolean(false);
+
+            Runnable flushUi = () -> {
+                uiFlushPending.set(false);
                 if (dismissed.get() || streamGen.get() != gen) return;
-                if (isModelPrivacyBlocked(spec.account, spec.dialogId, chosenModel)) {
-                    stopElapsedTimer();
-                    streaming = false;
-                    activeHandle = null;
-                    syncSendButton();
-                    conversationContainer.removeView(card.root);
-                    showToast(Translator.get(Keys.AiCatchupPrivacyBlocked), true);
-                    return;
+                String snapshotText;
+                String snapshotThink;
+                synchronized (textBuf) {
+                    snapshotText = textBuf.toString();
+                    snapshotThink = thinkBuf.toString();
                 }
-                AiRequest req = AiRequest.builder()
-                        .model(chosenModel)
-                        .taskSlot(activeSlot)
-                        .systemPrompt(activeSystemPrompt)
-                        .messages(requestMessages)
-                        .reasoning(sessionReasoningOverride)
-                        .temperature(sessionTemperatureOverride)
-                        .maxTokens(sessionMaxTokensOverride)
-                        .localOnly(localOnly)
-                        .build();
-
-                final StringBuilder textBuf = new StringBuilder();
-                final StringBuilder thinkBuf = new StringBuilder();
-                activeStreamingCard = card;
-                activeStreamingTextBuf = textBuf;
-                activeStreamingThinkBuf = thinkBuf;
-                activeStreamingHistoryIndex = assistantHistoryIndex;
-                final AtomicBoolean uiFlushPending = new AtomicBoolean(false);
-
-                Runnable flushUi = () -> {
-                    uiFlushPending.set(false);
-                    if (dismissed.get() || streamGen.get() != gen) return;
-                    String snapshotText;
-                    String snapshotThink;
-                    synchronized (textBuf) {
-                        snapshotText = textBuf.toString();
-                        snapshotThink = thinkBuf.toString();
-                    }
-                    boolean shouldScroll = sheet.isNearBottom(dp(120));
-                    card.renderStreaming(snapshotText, snapshotThink);
-                    if (shouldScroll) {
-                        sheet.scrollToBottom(false);
-                    }
-                };
-
-                AiStreamListener streamCb = new AiStreamListener() {
-                    @Override
-                    public void onToolStep(AiToolStepEvent step) {
-                        if (dismissed.get() || streamGen.get() != gen || step == null) return;
-                        main.post(() -> {
-                            if (dismissed.get() || streamGen.get() != gen) return;
-                            card.upsertToolStep(step);
-                            if (sheet.isNearBottom(dp(140))) {
-                                sheet.scrollToBottom(false);
-                            }
-                        });
-                    }
-
-                    @Override
-                    public void onThinking(String thoughtDelta) {
-                        if (dismissed.get() || streamGen.get() != gen
-                                || thoughtDelta == null || thoughtDelta.isEmpty()) return;
-                        synchronized (textBuf) {
-                            thinkBuf.append(thoughtDelta);
-                        }
-                        if (uiFlushPending.compareAndSet(false, true)) {
-                            main.postDelayed(flushUi, COALESCE_MS);
-                        }
-                    }
-
-                    @Override
-                    public void onDelta(String textDelta) {
-                        if (dismissed.get() || streamGen.get() != gen
-                                || textDelta == null || textDelta.isEmpty()) return;
-                        synchronized (textBuf) {
-                            textBuf.append(textDelta);
-                        }
-                        if (uiFlushPending.compareAndSet(false, true)) {
-                            main.postDelayed(flushUi, COALESCE_MS);
-                        }
-                    }
-
-                    @Override
-                    public void onComplete(AiResponse response) {
-                        if (dismissed.get() || streamGen.get() != gen) return;
-                        main.post(() -> {
-                            if (dismissed.get() || streamGen.get() != gen) return;
-                            stopElapsedTimer();
-                            streaming = false;
-                            activeHandle = null;
-                            syncSendButton();
-                            String rawFinalText;
-                            String rawFinalThink;
-                            synchronized (textBuf) {
-                                rawFinalText = response != null && !TextUtils.isEmpty(response.text)
-                                        ? response.text : textBuf.toString();
-                                rawFinalThink = response != null && !TextUtils.isEmpty(response.thinking)
-                                        ? response.thinking : thinkBuf.toString();
-                            }
-                            String finalText = AiModelUtil.stripLeakedNonceTags(rawFinalText).trim();
-                            String finalThink = AiModelUtil.stripLeakedNonceTags(rawFinalThink).trim();
-                            if (assistantHistoryIndex == history.size()) {
-                                history.add(AiMessage.assistant(finalText));
-                            } else if (assistantHistoryIndex < history.size()) {
-                                history.set(assistantHistoryIndex, AiMessage.assistant(finalText));
-                            }
-                            activeStreamingCard = null;
-                            activeStreamingTextBuf = null;
-                            activeStreamingThinkBuf = null;
-                            activeStreamingHistoryIndex = -1;
-                            boolean shouldScroll = sheet.isNearBottom(dp(160));
-                            card.renderComplete(finalText, finalThink, response);
-                            if (shouldScroll) {
-                                sheet.scrollToBottom(false);
-                            }
-                        });
-                    }
-
-                    @Override
-                    public void onError(Throwable error) {
-                        if (dismissed.get() || streamGen.get() != gen) return;
-                        main.post(() -> {
-                            if (dismissed.get() || streamGen.get() != gen) return;
-                            stopElapsedTimer();
-                            streaming = false;
-                            activeHandle = null;
-                            syncSendButton();
-                            String partial;
-                            synchronized (textBuf) {
-                                partial = AiModelUtil.stripLeakedNonceTags(textBuf.toString());
-                            }
-                            activeStreamingCard = null;
-                            activeStreamingTextBuf = null;
-                            activeStreamingThinkBuf = null;
-                            activeStreamingHistoryIndex = -1;
-                            card.renderError(partial, error);
-                        });
-                    }
-                };
-
-                activeHandle = useNativeTools
-                        ? activeToolHook.streamWithTools(req, streamCb)
-                        : AiHttpClient.stream(req, streamCb);
+                boolean shouldScroll = sheet.isNearBottom(dp(120));
+                card.renderStreaming(snapshotText, snapshotThink);
+                if (shouldScroll) {
+                    sheet.scrollToBottom(false);
+                }
             };
 
-            launchHttp.run();
+            AiStreamListener streamCb = new AiStreamListener() {
+                @Override
+                public void onToolStep(AiToolStepEvent step) {
+                    if (dismissed.get() || streamGen.get() != gen || step == null) return;
+                    main.post(() -> {
+                        if (dismissed.get() || streamGen.get() != gen) return;
+                        card.upsertToolStep(step);
+                        if (sheet.isNearBottom(dp(140))) {
+                            sheet.scrollToBottom(false);
+                        }
+                    });
+                }
+
+                @Override
+                public void onThinking(String thoughtDelta) {
+                    if (dismissed.get() || streamGen.get() != gen
+                            || thoughtDelta == null || thoughtDelta.isEmpty()) return;
+                    synchronized (textBuf) {
+                        thinkBuf.append(thoughtDelta);
+                    }
+                    if (uiFlushPending.compareAndSet(false, true)) {
+                        main.postDelayed(flushUi, COALESCE_MS);
+                    }
+                }
+
+                @Override
+                public void onDelta(String textDelta) {
+                    if (dismissed.get() || streamGen.get() != gen
+                            || textDelta == null || textDelta.isEmpty()) return;
+                    synchronized (textBuf) {
+                        textBuf.append(textDelta);
+                    }
+                    if (uiFlushPending.compareAndSet(false, true)) {
+                        main.postDelayed(flushUi, COALESCE_MS);
+                    }
+                }
+
+                @Override
+                public void onComplete(AiResponse response) {
+                    if (dismissed.get() || streamGen.get() != gen) return;
+                    main.post(() -> {
+                        if (dismissed.get() || streamGen.get() != gen) return;
+                        stopElapsedTimer();
+                        streaming = false;
+                        activeHandle = null;
+                        syncSendButton();
+                        String rawFinalText;
+                        String rawFinalThink;
+                        synchronized (textBuf) {
+                            rawFinalText = response != null && !TextUtils.isEmpty(response.text)
+                                    ? response.text : textBuf.toString();
+                            rawFinalThink = response != null && !TextUtils.isEmpty(response.thinking)
+                                    ? response.thinking : thinkBuf.toString();
+                        }
+                        String finalText = AiModelUtil.stripLeakedNonceTags(rawFinalText).trim();
+                        String finalThink = AiModelUtil.stripLeakedNonceTags(rawFinalThink).trim();
+                        if (assistantHistoryIndex == history.size()) {
+                            history.add(AiMessage.assistant(finalText));
+                        } else if (assistantHistoryIndex < history.size()) {
+                            history.set(assistantHistoryIndex, AiMessage.assistant(finalText));
+                        }
+                        activeStreamingCard = null;
+                        activeStreamingTextBuf = null;
+                        activeStreamingThinkBuf = null;
+                        activeStreamingHistoryIndex = -1;
+                        boolean shouldScroll = sheet.isNearBottom(dp(160));
+                        card.renderComplete(finalText, finalThink, response);
+                        turnMetaByIndex.put(assistantHistoryIndex, card.snapshotMeta());
+                        if (shouldScroll) {
+                            sheet.scrollToBottom(false);
+                        }
+                    });
+                }
+
+                @Override
+                public void onError(Throwable error) {
+                    if (dismissed.get() || streamGen.get() != gen) return;
+                    main.post(() -> {
+                        if (dismissed.get() || streamGen.get() != gen) return;
+                        stopElapsedTimer();
+                        streaming = false;
+                        activeHandle = null;
+                        syncSendButton();
+                        String partial;
+                        synchronized (textBuf) {
+                            partial = AiModelUtil.stripLeakedNonceTags(textBuf.toString());
+                        }
+                        activeStreamingCard = null;
+                        activeStreamingTextBuf = null;
+                        activeStreamingThinkBuf = null;
+                        activeStreamingHistoryIndex = -1;
+                        card.renderError(partial, error);
+                    });
+                }
+            };
+
+            activeHandle = useNativeTools
+                    ? activeToolHook.streamWithTools(req, streamCb)
+                    : AiHttpClient.stream(req, streamCb);
         }
 
         private void stopElapsedTimer() {
@@ -1332,12 +1369,16 @@ public final class AiResponseSheet {
             }
             if (card != null && !card.finished) {
                 card.renderStopped(cleanText, cleanThink);
+                if (!cleanText.isEmpty() && histIdx >= 0) {
+                    turnMetaByIndex.put(histIdx, card.snapshotMeta());
+                }
             }
         }
 
         void regenerateAfterModelSwitch() {
             cancelActiveStream();
             popTrailingAssistantTurns(history);
+            pruneTurnMetaFrom(history.size());
             rerunCurrentHistory();
         }
 
@@ -1346,6 +1387,7 @@ public final class AiResponseSheet {
             while (history.size() > assistantIndex) {
                 history.remove(history.size() - 1);
             }
+            pruneTurnMetaFrom(assistantIndex);
             rerunCurrentHistory();
         }
 
@@ -1367,6 +1409,22 @@ public final class AiResponseSheet {
             }
         }
 
+        TextView createCompactPillChip(String label, boolean active) {
+            TextView tv = new TextView(activity);
+            tv.setText(label);
+            tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+            tv.setTypeface(mediumTf);
+            tv.setGravity(Gravity.CENTER);
+            tv.setSingleLine(true);
+            tv.setEllipsize(TextUtils.TruncateAt.END);
+            tv.setMinimumHeight(dp(34));
+            tv.setPadding(dp(11), dp(6), dp(11), dp(6));
+            stylePillChip(tv, active);
+            tv.setForeground(UiDesign.createPillRippleOverlay(p.ripple, dp(14)));
+            UiDesign.attachPressScale(tv);
+            return tv;
+        }
+
         TextView createPillChip(String label, boolean active) {
             TextView tv = new TextView(activity);
             tv.setText(label);
@@ -1375,8 +1433,8 @@ public final class AiResponseSheet {
             tv.setGravity(Gravity.CENTER);
             tv.setSingleLine(true);
             tv.setEllipsize(TextUtils.TruncateAt.END);
-            tv.setMinimumHeight(dp(40));
-            tv.setPadding(dp(12), dp(8), dp(12), dp(8));
+            tv.setMinimumHeight(dp(36));
+            tv.setPadding(dp(12), dp(7), dp(12), dp(7));
             stylePillChip(tv, active);
             tv.setForeground(UiDesign.createPillRippleOverlay(p.ripple, dp(14)));
             UiDesign.attachPressScale(tv);
@@ -1423,7 +1481,6 @@ public final class AiResponseSheet {
                 }
             };
             sheet.dismiss();
-            // Post on activity decor view (not sheet's main handler) so onDismiss cleanup never cancels the jump
             View decor = activity.getWindow() != null ? activity.getWindow().getDecorView() : null;
             if (decor != null) {
                 decor.postDelayed(jump, 140L);
