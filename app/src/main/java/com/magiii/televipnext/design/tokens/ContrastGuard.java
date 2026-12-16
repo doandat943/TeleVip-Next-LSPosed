@@ -132,56 +132,6 @@ public final class ContrastGuard {
         return whiteRatio >= inkRatio ? 0xFFFFFFFF : 0xFF0F172A;
     }
 
-    /**
-     * Rotates the HSL hue of {@code color} by {@code deltaDegrees} while preserving saturation,
-     * lightness, and alpha. Pure integer/float math (safe on both host JVM and Android ART).
-     */
-    public static int shiftHue(int color, float deltaDegrees) {
-        float r = red(color) / 255f;
-        float g = green(color) / 255f;
-        float b = blue(color) / 255f;
-        float max = Math.max(r, Math.max(g, b));
-        float min = Math.min(r, Math.min(g, b));
-        float d = max - min;
-        if (d < 1e-4f) {
-            return color;
-        }
-        float l = (max + min) * 0.5f;
-        float s = d / (1f - Math.abs(2f * l - 1f));
-        float h;
-        if (max == r) {
-            h = ((g - b) / d) % 6f;
-        } else if (max == g) {
-            h = (b - r) / d + 2f;
-        } else {
-            h = (r - g) / d + 4f;
-        }
-        h = (h * 60f + deltaDegrees) % 360f;
-        if (h < 0f) h += 360f;
-
-        float c = (1f - Math.abs(2f * l - 1f)) * s;
-        float x = c * (1f - Math.abs((h / 60f) % 2f - 1f));
-        float m = l - c * 0.5f;
-        float nr, ng, nb;
-        if (h < 60f) {
-            nr = c; ng = x; nb = 0f;
-        } else if (h < 120f) {
-            nr = x; ng = c; nb = 0f;
-        } else if (h < 180f) {
-            nr = 0f; ng = c; nb = x;
-        } else if (h < 240f) {
-            nr = 0f; ng = x; nb = c;
-        } else if (h < 300f) {
-            nr = x; ng = 0f; nb = c;
-        } else {
-            nr = c; ng = 0f; nb = x;
-        }
-        return argb(alpha(color),
-                Math.round((nr + m) * 255f),
-                Math.round((ng + m) * 255f),
-                Math.round((nb + m) * 255f));
-    }
-
     private static double linearizeChannel(double c) {
         return c <= 0.03928 ? (c / 12.92) : Math.pow((c + 0.055) / 1.055, 2.4);
     }

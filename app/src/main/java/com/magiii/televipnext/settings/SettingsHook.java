@@ -20,6 +20,7 @@ import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
 import com.magiii.televipnext.design.atmosphere.AtmosphereEngine;
 import com.magiii.televipnext.design.atmosphere.AtmospherePack;
 import com.magiii.televipnext.design.custom.DesignConfig;
+import com.magiii.televipnext.design.tokens.AccentColor;
 import com.magiii.televipnext.design.ui.TeleVipNextSettingsBannerView;
 import com.magiii.televipnext.core.utils.Utils;
 import com.magiii.televipnext.telegram.virtuals.adapters.DrawerLayoutAdapter;
@@ -134,7 +135,8 @@ public class SettingsHook {
                             }
                             if (arrayList != null) {
                                 AtmospherePack pack = AtmosphereEngine.resolveActivePack();
-                                boolean tintBadge = pack.isActive() && DesignConfig.getState().atmosphereTintUi;
+                                boolean tintBadge = pack.isActive()
+                                        && DesignConfig.getCurrentAccentColor() == AccentColor.ATMOSPHERE;
                                 int color1 = tintBadge ? pack.accentLight : 0xFFF46F6F;
                                 int color2 = tintBadge ? pack.secondaryLight : 0xFFDF5555;
 

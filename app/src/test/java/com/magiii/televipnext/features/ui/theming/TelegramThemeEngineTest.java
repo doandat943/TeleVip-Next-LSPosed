@@ -31,7 +31,6 @@ public class TelegramThemeEngineTest {
                 material,
                 AccentColor.AURORA,
                 MaterialSpec.of(material),
-                true,
                 light,
                 accent,
                 secondary,
@@ -370,16 +369,14 @@ public class TelegramThemeEngineTest {
         off.material = "frosted_glass";
         off.accentColor = AccentColor.AURORA.slug;
         off.atmosphereMode = "pack";
-        off.atmosphereTintUi = true;
         assertEquals(offSig1, TelegramThemeEngine.buildColorThemeSignature(off));
 
         DesignConfig.State on = activeThemeState();
-        String sigUntinted = TelegramThemeEngine.buildColorThemeSignature(on);
+        String sigBlue = TelegramThemeEngine.buildColorThemeSignature(on);
         on.accentColor = AccentColor.EMERALD.slug;
-        assertNotEquals(sigUntinted, TelegramThemeEngine.buildColorThemeSignature(on));
-        on.accentColor = AccentColor.FOLLOW_TELEGRAM.slug;
-        on.atmosphereTintUi = true;
-        assertNotEquals(sigUntinted, TelegramThemeEngine.buildColorThemeSignature(on));
+        assertNotEquals(sigBlue, TelegramThemeEngine.buildColorThemeSignature(on));
+        on.accentColor = AccentColor.ATMOSPHERE.slug;
+        assertNotEquals(sigBlue, TelegramThemeEngine.buildColorThemeSignature(on));
 
         assertEquals(DesignConfig.WALLPAPER_MODE_TELEGRAM, TelegramThemeEngine.buildChatWallpaperSignature(off));
         off.telegramChatWallpaperMode = DesignConfig.WALLPAPER_MODE_GRADIENT;

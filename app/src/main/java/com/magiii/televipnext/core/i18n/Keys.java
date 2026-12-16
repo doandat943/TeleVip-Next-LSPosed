@@ -1347,8 +1347,8 @@ public class Keys {
     public static final String DesignMaterialFrostedGlass = "DesignMaterialFrostedGlass";
     public static final String DesignMaterialFrostedGlassDesc = "DesignMaterialFrostedGlassDesc";
     public static final String DesignAccentColor = "DesignAccentColor";
-    public static final String DesignColorTelegram = "DesignColorTelegram";
     public static final String DesignColorMonet = "DesignColorMonet";
+    public static final String DesignColorAtmosphere = "DesignColorAtmosphere";
     public static final String DesignColorBlue = "DesignColorBlue";
     public static final String DesignColorAurora = "DesignColorAurora";
     public static final String DesignColorEmerald = "DesignColorEmerald";
@@ -1359,8 +1359,6 @@ public class Keys {
     public static final String DesignAtmosphereOff = "DesignAtmosphereOff";
     public static final String DesignAtmosphereAuto = "DesignAtmosphereAuto";
     public static final String DesignAtmosphereIntensity = "DesignAtmosphereIntensity";
-    public static final String DesignAtmosphereTintUi = "DesignAtmosphereTintUi";
-    public static final String DesignAtmosphereTintUiDesc = "DesignAtmosphereTintUiDesc";
     public static final String DesignAtmosphereTelegramOverlay = "DesignAtmosphereTelegramOverlay";
     public static final String DesignAtmosphereTelegramOverlayDesc = "DesignAtmosphereTelegramOverlayDesc";
     public static final String DesignPackVietnamNonLa = "DesignPackVietnamNonLa";

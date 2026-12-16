@@ -5,14 +5,13 @@ import com.magiii.televipnext.design.material.SurfaceMaterial;
 
 /**
  * Immutable semantic color &amp; geometry token snapshot resolved by {@link PaletteEngine}
- * from the active {@link SurfaceMaterial}, {@link AccentColor}, and optional Atmosphere tint.
+ * from the active {@link SurfaceMaterial} and {@link AccentColor}.
  */
 public final class ColorTokens {
 
     public final SurfaceMaterial material;
     public final AccentColor accentColor;
     public final MaterialSpec spec;
-    public final boolean atmosphereTinted;
     public final boolean light;
 
     // Backdrop & ambient glows
@@ -72,7 +71,6 @@ public final class ColorTokens {
             SurfaceMaterial material,
             AccentColor accentColor,
             MaterialSpec spec,
-            boolean atmosphereTinted,
             boolean light,
             int baseBg,
             int glowPrimary,
@@ -116,7 +114,6 @@ public final class ColorTokens {
         this.material = material;
         this.accentColor = accentColor;
         this.spec = spec;
-        this.atmosphereTinted = atmosphereTinted;
         this.light = light;
         this.baseBg = baseBg;
         this.glowPrimary = glowPrimary;

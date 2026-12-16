@@ -946,13 +946,12 @@ public final class DiagnosticReportBuilder {
         try {
             if (ConfigPreferences.isInitialized()) {
                 DesignConfig.State ds = DesignConfig.getState();
-                styleName = ds.resolveMaterial().name();
+                styleName = ds.resolveMaterial().name() + "/" + ds.resolveAccentColor().name();
                 AtmospherePack pack = AtmosphereEngine.resolveActivePack();
                 if (pack.isActive()) {
                     atmosphereId = pack.id;
                 }
                 StringBuilder ex = new StringBuilder();
-                if (ds.atmosphereTintUi) ex.append("TintUi");
                 if (ds.applyThemeToTelegram) {
                     if (ex.length() > 0) ex.append(" · ");
                     ex.append("TeleTheme(")

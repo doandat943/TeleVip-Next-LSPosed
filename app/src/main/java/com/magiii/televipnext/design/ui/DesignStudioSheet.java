@@ -87,8 +87,6 @@ public final class DesignStudioSheet {
             UiOptionSpec.of("Atmosphere", Keys.DesignAtmosphere);
     static final UiOptionSpec OPT_ATMOSPHERE_INTENSITY =
             UiOptionSpec.of("AtmosphereIntensity", Keys.DesignAtmosphereIntensity);
-    static final UiOptionSpec OPT_ATMOSPHERE_TINT_UI =
-            UiOptionSpec.of("AtmosphereTintUi", Keys.DesignAtmosphereTintUi, Keys.DesignAtmosphereTintUiDesc);
     static final UiOptionSpec OPT_ATMOSPHERE_TELEGRAM_OVERLAY =
             UiOptionSpec.of("AtmosphereTelegramOverlay", Keys.DesignAtmosphereTelegramOverlay, Keys.DesignAtmosphereTelegramOverlayDesc);
     static final UiOptionSpec OPT_ATMOSPHERE_TITLE_HAT =
@@ -127,7 +125,7 @@ public final class DesignStudioSheet {
 
     public static final UiSheetSpec SPEC = UiSheetSpec
             .card(Keys.DesignStudio, UiSheetSpec.TAB_APPEARANCE, Keys.DesignStudio)
-            .keywords("amoled black snow santa hat non la holiday wallpaper vietnam tet trung thu sakura korea halloween fireworks theme clean 2 frosted glass aurora monet color palette follow telegram emerald amber rose cyan bubble dim blur main screen chat list accent surface background gradient pattern photo liquid glass refraction chromatic aberration rim opacity ios translucent")
+            .keywords("amoled black snow santa hat non la holiday wallpaper vietnam tet trung thu sakura korea halloween fireworks theme clean 2 frosted glass aurora monet atmosphere color palette emerald amber rose cyan bubble dim blur main screen chat list accent surface background gradient pattern photo liquid glass refraction chromatic aberration rim opacity ios translucent")
             .options(
                     OPT_SURFACE_MATERIAL,
                     OPT_ACCENT_COLOR,
@@ -146,7 +144,6 @@ public final class DesignStudioSheet {
                     OPT_MAIN_WALLPAPER_BLUR,
                     OPT_ATMOSPHERE,
                     OPT_ATMOSPHERE_INTENSITY,
-                    OPT_ATMOSPHERE_TINT_UI,
                     OPT_ATMOSPHERE_TELEGRAM_OVERLAY,
                     OPT_ATMOSPHERE_TITLE_HAT,
                     OPT_ATMOSPHERE_CHAT_BG,
@@ -352,7 +349,7 @@ public final class DesignStudioSheet {
         ui.bind(matCard, OPT_SURFACE_MATERIAL);
         page.addView(matCard, UiSheetComponents.matchWrap());
 
-        // 2. Accent Color Card (Follow Telegram, Android 12+ Monet, and curated presets)
+        // 2. Accent Color Card (Android 12+ Monet, Atmosphere pack color, and 6 curated presets)
         LinearLayout colorCard = UiSheetComponents.createCard(activity, p);
         colorCard.addView(DesignStudioWidgets.buildCardHeaderWithPill(
                 activity, p, mediumTf, rtl,
@@ -361,7 +358,7 @@ public final class DesignStudioSheet {
                 Translator.get(activeColor.labelKey)));
         colorCard.addView(UiSheetComponents.createDivider(activity, p));
         colorCard.addView(DesignStudioWidgets.buildAccentColorPicker(
-                activity, p, mediumTf, rtl, activeColor,
+                activity, p, mediumTf, rtl, activeColor, AtmosphereEngine.resolveActivePack(),
                 c -> {
                     if (c != DesignConfig.getCurrentAccentColor()) {
                         DesignConfig.setAccentColor(c);

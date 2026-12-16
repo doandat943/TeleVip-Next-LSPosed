@@ -9,15 +9,13 @@ import com.magiii.televipnext.design.atmosphere.AtmospherePack;
 import com.magiii.televipnext.design.custom.DesignConfig;
 import com.magiii.televipnext.design.material.MaterialSpec;
 import com.magiii.televipnext.design.material.SurfaceMaterial;
-import com.magiii.televipnext.features.ui.theming.TelegramThemeEngine;
 
 import java.util.Calendar;
 
 /**
- * Resolves WCAG-safe {@link ColorTokens} from two orthogonal axes:
+ * Resolves WCAG-safe {@link ColorTokens} from two strictly orthogonal axes:
  * {@link SurfaceMaterial} (pure UI shape &amp; material) and {@link AccentColor}
- * (Follow Telegram, Android 12+ Monet, or curated preset), plus optional explicit
- * {@link AtmospherePack} accent tinting.
+ * (Android 12+ Monet, active Atmosphere pack colors, or curated preset).
  */
 public final class PaletteEngine {
 
@@ -58,51 +56,39 @@ public final class PaletteEngine {
         SurfaceMaterial material = overrideMaterial != null ? overrideMaterial : state.resolveMaterial();
         AccentColor accentColor = overrideColor != null ? overrideColor : state.resolveAccentColor();
         MaterialSpec spec = MaterialSpec.of(material);
-        AtmospherePack pack;
-        if (cfg == liveState) {
-            pack = AtmosphereEngine.resolveActivePack();
-        } else {
-            Calendar cal = Calendar.getInstance();
-            pack = AtmosphereEngine.resolveActivePack(
-                    state,
-                    cal.get(Calendar.YEAR),
-                    cal.get(Calendar.MONTH) + 1,
-                    cal.get(Calendar.DAY_OF_MONTH));
+
+        AtmospherePack pack = null;
+        if (accentColor == AccentColor.ATMOSPHERE) {
+            if (cfg == liveState) {
+                pack = AtmosphereEngine.resolveActivePack();
+            } else {
+                Calendar cal = Calendar.getInstance();
+                pack = AtmosphereEngine.resolveActivePack(
+                        state,
+                        cal.get(Calendar.YEAR),
+                        cal.get(Calendar.MONTH) + 1,
+                        cal.get(Calendar.DAY_OF_MONTH));
+            }
         }
 
-        int[] seeds = resolveSeedColors(ctx, light, accentColor);
-        int accent = seeds[0];
-        int secondary = seeds[1];
-        int surfaceTint = seeds[2];
-
-        boolean atmosphereTinted = state.atmosphereTintUi && pack != null && pack.isActive();
-        if (atmosphereTinted) {
-            int packAcc = light ? pack.accentLight : pack.accentDark;
-            int packSec = light ? pack.secondaryLight : pack.secondaryDark;
-            accent = ContrastGuard.blend(accent, packAcc, 0.70f);
-            secondary = ContrastGuard.blend(secondary, packSec, 0.70f);
-            surfaceTint = ContrastGuard.blend(
-                    light ? 0xFFF4F4F6 : 0xFF101216,
-                    accent,
-                    light ? 0.09f : 0.14f);
-        }
-
-        return synthesizeTokens(material, accentColor, spec, atmosphereTinted, light, accent, secondary, surfaceTint);
+        int[] seeds = resolveSeedColors(ctx, light, accentColor, pack);
+        return synthesizeTokens(material, accentColor, spec, light, seeds[0], seeds[1], seeds[2]);
     }
 
     /**
      * Resolves {@code [accent, secondary, surfaceTint]} purely from {@link AccentColor}.
      */
-    public static int[] resolveSeedColors(Context ctx, boolean light, AccentColor color) {
-        AccentColor c = color != null ? color : AccentColor.FOLLOW_TELEGRAM;
+    public static int[] resolveSeedColors(
+            Context ctx, boolean light, AccentColor color, AtmospherePack activePack) {
+        AccentColor c = color != null ? color : AccentColor.BLUE;
         if (c == AccentColor.MONET) {
             return resolveSystemDynamicSeeds(ctx, light);
         }
         int accent;
         int secondary;
-        if (c == AccentColor.FOLLOW_TELEGRAM) {
-            accent = TelegramThemeEngine.resolveNativeTelegramAccent(light);
-            secondary = ContrastGuard.shiftHue(accent, 24f);
+        if (c == AccentColor.ATMOSPHERE && activePack != null && activePack.isActive()) {
+            accent = light ? activePack.accentLight : activePack.accentDark;
+            secondary = light ? activePack.secondaryLight : activePack.secondaryDark;
         } else {
             accent = light ? c.accentLight : c.accentDark;
             secondary = light ? c.secondaryLight : c.secondaryDark;
@@ -119,13 +105,12 @@ public final class PaletteEngine {
             SurfaceMaterial material,
             AccentColor accentColor,
             MaterialSpec spec,
-            boolean atmosphereTinted,
             boolean light,
             int rawAccent,
             int rawSecondary,
             int surfaceTint) {
         SurfaceMaterial mat = material != null ? material : SurfaceMaterial.CLEAN;
-        AccentColor color = accentColor != null ? accentColor : AccentColor.FOLLOW_TELEGRAM;
+        AccentColor color = accentColor != null ? accentColor : AccentColor.BLUE;
         MaterialSpec resolvedSpec = spec != null ? spec : MaterialSpec.of(mat);
 
         int baseBg;
@@ -303,7 +288,7 @@ public final class PaletteEngine {
         int switchThumb = 0xFFFFFFFF;
 
         return new ColorTokens(
-                mat, color, resolvedSpec, atmosphereTinted, light,
+                mat, color, resolvedSpec, light,
                 baseBg, glowPrimary, glowSecondary, glowTertiary,
                 cardFillTop, cardFillBottom, cardBorderTop, cardBorderBottom,
                 dialogFillTop, dialogFillBottom, dialogBorderTop, dialogBorderBottom,

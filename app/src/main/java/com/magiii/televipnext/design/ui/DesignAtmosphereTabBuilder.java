@@ -25,6 +25,7 @@ import com.magiii.televipnext.design.atmosphere.AtmospherePacks;
 import com.magiii.televipnext.design.atmosphere.ParticleOverlayView;
 import com.magiii.televipnext.design.components.UiVectorIcons;
 import com.magiii.televipnext.design.custom.DesignConfig;
+import com.magiii.televipnext.design.tokens.AccentColor;
 import com.magiii.televipnext.design.tokens.ContrastGuard;
 import com.magiii.televipnext.design.uikit.UiDesign;
 import com.magiii.televipnext.design.uikit.UiSheetComponents;
@@ -52,7 +53,7 @@ final class DesignAtmosphereTabBuilder {
 
         final DesignConfig.State cfg = DesignConfig.getState();
         final AtmospherePack activePack = AtmosphereEngine.resolveActivePack();
-        final boolean tintUi = cfg.atmosphereTintUi && activePack.isActive();
+        final boolean tintUi = cfg.resolveAccentColor() == AccentColor.ATMOSPHERE && activePack.isActive();
 
         // 1. Live Interactive Atmosphere Preview Banner
         final ParticleOverlayView[] previewParticlesHolder = new ParticleOverlayView[1];
@@ -137,7 +138,7 @@ final class DesignAtmosphereTabBuilder {
         ui.bind(packsCard, DesignStudioSheet.OPT_ATMOSPHERE);
         page.addView(packsCard, UiSheetComponents.topMarginLp(activity, 12));
 
-        // 3. Particle Intensity & Accent Tint Card
+        // 3. Particle Intensity Card
         LinearLayout effectsCard = ui.card();
         boolean hasPack = activePack.isActive();
 
@@ -157,14 +158,6 @@ final class DesignAtmosphereTabBuilder {
                     }
                 },
                 false);
-
-        ui.toggle(
-                effectsCard,
-                DesignStudioSheet.OPT_ATMOSPHERE_TINT_UI,
-                () -> DesignConfig.getState().atmosphereTintUi,
-                DesignConfig::setAtmosphereTintUi,
-                notifyAndRebind,
-                true);
 
         effectsCard.setAlpha(hasPack ? 1f : 0.45f);
         UiSheetComponents.setGroupInteractive(effectsCard, hasPack);

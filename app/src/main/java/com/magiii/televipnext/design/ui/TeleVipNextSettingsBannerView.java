@@ -26,6 +26,7 @@ import com.magiii.televipnext.design.atmosphere.AtmospherePack;
 import com.magiii.televipnext.design.atmosphere.ParticleOverlayView;
 import com.magiii.televipnext.design.custom.DesignConfig;
 import com.magiii.televipnext.design.components.GhostDrawable;
+import com.magiii.televipnext.design.tokens.AccentColor;
 import com.magiii.televipnext.design.tokens.ContrastGuard;
 import com.magiii.televipnext.features.ui.theming.TelegramThemeEngine;
 import com.magiii.televipnext.core.i18n.Keys;
@@ -143,13 +144,9 @@ public final class TeleVipNextSettingsBannerView extends FrameLayout {
         }
         lastRenderSignature = sig;
 
-        boolean tintBanner = cfg.atmosphereTintUi && activePack.isActive();
-        int accent = tintBanner
-                ? (light ? activePack.accentLight : activePack.accentDark)
-                : p.accentBlue;
-        int secondary = tintBanner
-                ? (light ? activePack.secondaryLight : activePack.secondaryDark)
-                : p.tokens.accentSecondary;
+        boolean tintBanner = cfg.resolveAccentColor() == AccentColor.ATMOSPHERE && activePack.isActive();
+        int accent = p.accentBlue;
+        int secondary = p.tokens.accentSecondary;
 
         // 1. Native card surface (pure #000000 in AMOLED dark; crisp untinted surface in Light unless Atmosphere Tint UI is ON)
         boolean amoledDark = !light && cfg.amoledBlackTelegram;
@@ -220,7 +217,7 @@ public final class TeleVipNextSettingsBannerView extends FrameLayout {
         infoRow.setGravity(Gravity.CENTER_VERTICAL);
         infoRow.setPadding(dp(16), hasGarland ? dp(2) : 0, dp(16), 0);
 
-        FrameLayout emblemBadge = buildEmblemBadge(ctx, activePack, cfg.atmosphereTintUi);
+        FrameLayout emblemBadge = buildEmblemBadge(ctx, activePack, tintBanner);
 
         TextView titleTv = new TextView(ctx);
         titleTv.setText("TeleVip Next");

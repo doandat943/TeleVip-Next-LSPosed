@@ -61,7 +61,6 @@ public class DesignEngineTest {
                         material,
                         AccentColor.ROSE,
                         MaterialSpec.of(material),
-                        true,
                         light,
                         0xFFC81E2B,
                         0xFFD97706,
@@ -122,38 +121,46 @@ public class DesignEngineTest {
     }
 
     @Test
-    public void atmosphereTintUiIsOptInAndLeavesMaterialPureByDefault() {
+    public void atmosphereAccentIsExplicitChoiceAndLeavesOtherAccentColorsPure() {
         DesignConfig.State base = new DesignConfig.State();
         base.material = SurfaceMaterial.CLEAN.slug;
+        base.accentColor = AccentColor.BLUE.slug;
         base.atmosphereMode = AtmosphereEngine.MODE_OFF;
-        assertFalse(base.atmosphereTintUi);
 
-        DesignConfig.State withPackNoTint = base.copy();
-        withPackNoTint.atmosphereMode = AtmosphereEngine.MODE_PACK;
-        withPackNoTint.atmospherePackId = AtmospherePacks.ID_JAPAN_SAKURA;
-        withPackNoTint.atmosphereTintUi = false;
+        DesignConfig.State withPackBlue = base.copy();
+        withPackBlue.atmosphereMode = AtmosphereEngine.MODE_PACK;
+        withPackBlue.atmospherePackId = AtmospherePacks.ID_JAPAN_SAKURA;
 
-        DesignConfig.State withPackTinted = withPackNoTint.copy();
-        withPackTinted.atmosphereTintUi = true;
+        DesignConfig.State withPackAtmColor = withPackBlue.copy();
+        withPackAtmColor.accentColor = AccentColor.ATMOSPHERE.slug;
 
         for (boolean light : new boolean[]{true, false}) {
-            ColorTokens pure = PaletteEngine.resolve(null, light, base, null);
-            ColorTokens untintedPack = PaletteEngine.resolve(null, light, withPackNoTint, null);
-            ColorTokens tintedPack = PaletteEngine.resolve(null, light, withPackTinted, null);
+            ColorTokens pureBlue = PaletteEngine.resolve(null, light, base, null);
+            ColorTokens packWithBlue = PaletteEngine.resolve(null, light, withPackBlue, null);
+            ColorTokens packWithAtm = PaletteEngine.resolve(null, light, withPackAtmColor, null);
 
-            assertFalse(untintedPack.atmosphereTinted);
-            assertEquals("Active pack must not alter accent while atmosphereTintUi is false",
-                    pure.accentBlue, untintedPack.accentBlue);
-
-            assertTrue(tintedPack.atmosphereTinted);
-            assertNotEquals("Explicit atmosphereTintUi=true must tint accent with active pack colors",
-                    pure.accentBlue, tintedPack.accentBlue);
+            assertEquals("Active pack must not alter accent while AccentColor is BLUE",
+                    pureBlue.accentBlue, packWithBlue.accentBlue);
+            assertEquals(AccentColor.ATMOSPHERE, packWithAtm.accentColor);
+            assertNotEquals("Explicit AccentColor=ATMOSPHERE must apply pure active pack colors",
+                    pureBlue.accentBlue, packWithAtm.accentBlue);
         }
 
-        DesignConfig.setAtmosphereTintUi(true);
-        assertTrue(DesignConfig.getState().atmosphereTintUi);
-        DesignConfig.State restored = DesignConfig.parseFromJson(DesignConfig.toJson(DesignConfig.getState()));
-        assertTrue(restored.atmosphereTintUi);
+        // Clean 2 baseBg matches warm Tet surfaceTint when AccentColor=ATMOSPHERE and stays uniform (zero glow seam)
+        DesignConfig.State clean2Blue = new DesignConfig.State();
+        clean2Blue.material = SurfaceMaterial.CLEAN_2.slug;
+        clean2Blue.accentColor = AccentColor.BLUE.slug;
+        clean2Blue.atmosphereMode = AtmosphereEngine.MODE_PACK;
+        clean2Blue.atmospherePackId = AtmospherePacks.ID_TET;
+        DesignConfig.State clean2Tet = clean2Blue.copy();
+        clean2Tet.accentColor = AccentColor.ATMOSPHERE.slug;
+
+        ColorTokens blueC2 = PaletteEngine.resolve(null, true, clean2Blue, null);
+        ColorTokens tetC2 = PaletteEngine.resolve(null, true, clean2Tet, null);
+        assertNotEquals("Atmosphere AccentColor must update Clean 2 baseBg surfaceTint", blueC2.baseBg, tetC2.baseBg);
+        assertTrue("Tet Clean 2 baseBg must lean warm (R >= B), got " + Integer.toHexString(tetC2.baseBg),
+                ContrastGuard.red(tetC2.baseBg) >= ContrastGuard.blue(tetC2.baseBg));
+        assertEquals("Clean 2 backdrop must stay uniform (zero half-screen glow seam)", 0, tetC2.glowPrimary);
     }
 
     @Test
@@ -187,23 +194,6 @@ public class DesignEngineTest {
         assertEquals(SurfaceMaterial.FROSTED_GLASS, tGlass.material);
         assertEquals(tClean.accentBlue, tGlass.accentBlue);
         assertNotEquals(tClean.baseBg, tGlass.baseBg);
-
-        // Clean 2 baseBg updates its surfaceTint when atmosphereTintUi is enabled (no stale blue tint)
-        DesignConfig.State clean2Blue = new DesignConfig.State();
-        clean2Blue.material = SurfaceMaterial.CLEAN_2.slug;
-        clean2Blue.accentColor = AccentColor.BLUE.slug;
-        clean2Blue.atmosphereMode = AtmosphereEngine.MODE_PACK;
-        clean2Blue.atmospherePackId = AtmospherePacks.ID_TET;
-        clean2Blue.atmosphereTintUi = false;
-        DesignConfig.State clean2TetTinted = clean2Blue.copy();
-        clean2TetTinted.atmosphereTintUi = true;
-
-        ColorTokens untintedC2 = PaletteEngine.resolve(null, true, clean2Blue, null);
-        ColorTokens tintedC2 = PaletteEngine.resolve(null, true, clean2TetTinted, null);
-        assertNotEquals("Atmosphere UI tint must update Clean 2 baseBg surfaceTint", untintedC2.baseBg, tintedC2.baseBg);
-        assertTrue("Tet-tinted Clean 2 baseBg must lean warm (R >= B), got " + Integer.toHexString(tintedC2.baseBg),
-                ContrastGuard.red(tintedC2.baseBg) >= ContrastGuard.blue(tintedC2.baseBg));
-        assertEquals("Clean 2 backdrop must stay uniform (zero half-screen glow seam)", 0, tintedC2.glowPrimary);
     }
 
     @Test
@@ -251,7 +241,6 @@ public class DesignEngineTest {
                         material,
                         AccentColor.BLUE,
                         MaterialSpec.of(material),
-                        false,
                         light,
                         0xFF2563EB,
                         0xFF7C3AED,

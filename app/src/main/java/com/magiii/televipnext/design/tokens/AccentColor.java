@@ -3,17 +3,18 @@ package com.magiii.televipnext.design.tokens;
 import com.magiii.televipnext.core.i18n.Keys;
 
 /**
- * Orthogonal Accent Color source decoupled from {@link com.magiii.televipnext.design.material.SurfaceMaterial}.
+ * Single Source of Truth for UI accent colors, completely decoupled from
+ * {@link com.magiii.televipnext.design.material.SurfaceMaterial} and Atmosphere effects.
  * <ul>
- *     <li>{@link #FOLLOW_TELEGRAM} — tracks Telegram's native theme accent color live</li>
  *     <li>{@link #MONET} — reads Android 12+ dynamic wallpaper Monet tokens</li>
- *     <li>Fixed presets ({@link #BLUE}, {@link #AURORA}, {@link #EMERALD}, {@link #AMBER},
+ *     <li>{@link #ATMOSPHERE} — uses the active Atmosphere pack's pure holiday colors (falls back to {@link #BLUE} when Atmosphere is off)</li>
+ *     <li>Curated fixed presets ({@link #BLUE}, {@link #AURORA}, {@link #EMERALD}, {@link #AMBER},
  *         {@link #ROSE}, {@link #CYAN})</li>
  * </ul>
  */
 public enum AccentColor {
-    FOLLOW_TELEGRAM("telegram", Keys.DesignColorTelegram, true, 0xFF007AFF, 0xFF54A8FF, 0xFF3B82F6, 0xFF60A5FA),
     MONET("monet", Keys.DesignColorMonet, true, 0xFF2563EB, 0xFF93C5FD, 0xFF4F46E5, 0xFFA5B4FC),
+    ATMOSPHERE("atmosphere", Keys.DesignColorAtmosphere, true, 0xFF007AFF, 0xFF54A8FF, 0xFF3B82F6, 0xFF60A5FA),
     BLUE("blue", Keys.DesignColorBlue, false, 0xFF007AFF, 0xFF54A8FF, 0xFF3B82F6, 0xFF60A5FA),
     AURORA("aurora", Keys.DesignColorAurora, false, 0xFF6B4CE6, 0xFF9F7AEA, 0xFF00A8CC, 0xFF38BDF8),
     EMERALD("emerald", Keys.DesignColorEmerald, false, 0xFF059669, 0xFF34D399, 0xFF0D9488, 0xFF2DD4BF),
@@ -55,6 +56,6 @@ public enum AccentColor {
                 }
             }
         }
-        return FOLLOW_TELEGRAM;
+        return BLUE;
     }
 }

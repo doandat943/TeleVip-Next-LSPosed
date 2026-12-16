@@ -313,8 +313,8 @@ final class DesignStudioWidgets {
     }
 
     /**
-     * Orthogonal Accent Color picker: dynamic sources ({@link AccentColor#FOLLOW_TELEGRAM} and
-     * Android 12+ {@link AccentColor#MONET}) on top, followed by 6 curated dual-tone swatches.
+     * Orthogonal Accent Color picker: dynamic sources (Android 12+ {@link AccentColor#MONET} and
+     * {@link AccentColor#ATMOSPHERE}) on top, followed by 6 curated dual-tone swatches.
      */
     static LinearLayout buildAccentColorPicker(
             Context ctx,
@@ -322,26 +322,27 @@ final class DesignStudioWidgets {
             Typeface mediumTf,
             boolean rtl,
             AccentColor activeColor,
+            AtmospherePack activePack,
             java.util.function.Consumer<AccentColor> onSelect) {
         LinearLayout wrap = new LinearLayout(ctx);
         wrap.setOrientation(LinearLayout.VERTICAL);
         int padH = AndroidHelpers.dp(ctx, 14);
         wrap.setPadding(padH, AndroidHelpers.dp(ctx, 12), padH, AndroidHelpers.dp(ctx, 14));
 
-        // Row 1: Dynamic source pills (Follow Telegram + Monet on Android 12+)
+        // Row 1: Dynamic source pills (Monet on Android 12+ and Atmosphere pack colors)
         LinearLayout dynamicRow = new LinearLayout(ctx);
         dynamicRow.setOrientation(LinearLayout.HORIZONTAL);
         dynamicRow.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
         boolean showMonet = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S;
         AccentColor[] dynamicSources = showMonet
-                ? new AccentColor[]{AccentColor.FOLLOW_TELEGRAM, AccentColor.MONET}
-                : new AccentColor[]{AccentColor.FOLLOW_TELEGRAM};
+                ? new AccentColor[]{AccentColor.MONET, AccentColor.ATMOSPHERE}
+                : new AccentColor[]{AccentColor.ATMOSPHERE};
 
         int gapPx = AndroidHelpers.dp(ctx, 8);
         for (int i = 0; i < dynamicSources.length; i++) {
             final AccentColor c = dynamicSources[i];
             boolean selected = (c == activeColor);
-            int[] seeds = PaletteEngine.resolveSeedColors(ctx, p.light, c);
+            int[] seeds = PaletteEngine.resolveSeedColors(ctx, p.light, c, activePack);
             LinearLayout pill = buildDynamicColorChip(ctx, p, mediumTf, rtl, c, seeds[0], seeds[1], selected, () -> {
                 if (!selected) onSelect.accept(c);
             });

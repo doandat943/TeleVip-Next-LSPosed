@@ -48,14 +48,12 @@ public final class DesignConfig {
     public static final class State {
         /** Surface Material slug ({@code clean}, {@code clean_2}, {@code frosted_glass}). */
         public String material = SurfaceMaterial.CLEAN.slug;
-        /** Accent Color source slug ({@code telegram}, {@code monet}, {@code blue}, {@code aurora}, {@code emerald}, {@code amber}, {@code rose}, {@code cyan}). */
-        public String accentColor = AccentColor.FOLLOW_TELEGRAM.slug;
+        /** Accent Color source slug ({@code monet}, {@code atmosphere}, {@code blue}, {@code aurora}, {@code emerald}, {@code amber}, {@code rose}, {@code cyan}). */
+        public String accentColor = AccentColor.BLUE.slug;
         /** Atmosphere mode ({@code auto}, {@code pack}, {@code off}). */
         public String atmosphereMode = AtmosphereEngine.MODE_AUTO;
         /** Pinned cultural/holiday pack ID when {@code atmosphereMode == "pack"}. */
         public String atmospherePackId = AtmospherePacks.ID_VIETNAM_NON_LA;
-        /** Opt-in: blend active Atmosphere pack colors into UI accents &amp; buttons (off by default). */
-        public boolean atmosphereTintUi = false;
         /** Particle intensity percentage in {@code [0, 100]}. */
         public int particleIntensity = 80;
         /** Opt-in projection of active Atmosphere pack onto Telegram's top header &amp; drawer. */
@@ -101,7 +99,6 @@ public final class DesignConfig {
             c.accentColor = accentColor;
             c.atmosphereMode = atmosphereMode;
             c.atmospherePackId = atmospherePackId;
-            c.atmosphereTintUi = atmosphereTintUi;
             c.particleIntensity = particleIntensity;
             c.applyAtmosphereToTelegram = applyAtmosphereToTelegram;
             c.applyAtmosphereTitleHat = applyAtmosphereTitleHat;
@@ -211,10 +208,6 @@ public final class DesignConfig {
                 s.atmospherePackId = packId;
             }
         });
-    }
-
-    public static void setAtmosphereTintUi(boolean enabled) {
-        update(s -> s.atmosphereTintUi = enabled);
     }
 
     public static void setParticleIntensity(int intensityPercent) {
