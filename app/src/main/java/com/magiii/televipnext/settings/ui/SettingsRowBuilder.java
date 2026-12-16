@@ -15,7 +15,6 @@ import android.view.ViewGroup;
 import android.view.animation.PathInterpolator;
 import android.widget.EditText;
 import android.widget.FrameLayout;
-import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -97,7 +96,7 @@ final class SettingsRowBuilder {
             attachRestartRequiredBadge(host, textCol, p);
         }
         if (item.hasNativeEquivalent()) {
-            host.nativeChipController.attachNativeHintChip(textCol, null, item, item.getNativeTarget(), p);
+            host.nativeChipController.attachNativeHintChip(textCol, item, item.getNativeTarget(), p);
         }
 
         UiDesign.PillSwitchView sw = new UiDesign.PillSwitchView(host.context, item.isEnable(), p);
@@ -261,7 +260,7 @@ final class SettingsRowBuilder {
         }
         NativeFeatureTarget unifiedNativeTarget = parentItem.getUnifiedNativeEquivalentChildrenTarget();
         if (unifiedNativeTarget != null) {
-            host.nativeChipController.attachNativeHintChip(textCol, null, parentItem, unifiedNativeTarget, p);
+            host.nativeChipController.attachNativeHintChip(textCol, parentItem, unifiedNativeTarget, p);
         }
 
         UiDesign.PillSwitchView parentSw = new UiDesign.PillSwitchView(host.context, initialEnabled > 0, p);
@@ -365,7 +364,7 @@ final class SettingsRowBuilder {
                     attachRestartRequiredBadge(host, cTextCol, p);
                 }
                 if (child.hasNativeEquivalent()) {
-                    host.nativeChipController.attachNativeHintChip(cTextCol, null, child, child.getNativeTarget(), p);
+                    host.nativeChipController.attachNativeHintChip(cTextCol, child, child.getNativeTarget(), p);
                 }
 
                 UiDesign.PillSwitchView childSw = new UiDesign.PillSwitchView(host.context, child.isEnable(), p);
@@ -763,7 +762,7 @@ final class SettingsRowBuilder {
             attachRestartRequiredBadge(host, textCol, p);
         }
         if (item.hasNativeEquivalent()) {
-            host.nativeChipController.attachNativeHintChip(textCol, null, item, item.getNativeTarget(), p);
+            host.nativeChipController.attachNativeHintChip(textCol, item, item.getNativeTarget(), p);
         }
         return textCol;
     }
@@ -931,45 +930,18 @@ final class SettingsRowBuilder {
     }
 
     private static void attachRestartRequiredBadge(SettingsActivity host, LinearLayout textCol, UiDesign.Palette p) {
-        LinearLayout badgeBox = new LinearLayout(host.context);
-        badgeBox.setOrientation(LinearLayout.HORIZONTAL);
-        badgeBox.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
-        badgeBox.setGravity(Gravity.CENTER_VERTICAL);
-        badgeBox.setPadding(host.dp(8), host.dp(3.5f), host.dp(8), host.dp(3.5f));
-        GradientDrawable badgeBg = new GradientDrawable();
-        badgeBg.setCornerRadius(host.dp(6));
-        badgeBg.setColor(p.restartBadgeBg);
-        badgeBg.setStroke(Math.max(1, host.dp(0.75f)), p.restartBadgeBorder);
-        badgeBox.setBackground(badgeBg);
-
-        ImageView iconIv = new ImageView(host.context);
-        iconIv.setImageDrawable(UiVectorIcons.restartIcon(p.restartBadgeText));
-        LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(host.dp(11), host.dp(11));
-
-        TextView labelTv = new TextView(host.context);
-        labelTv.setText(Translator.get(Keys.RestartRequired));
-        labelTv.setTextColor(p.restartBadgeText);
-        labelTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f);
-        labelTv.setTypeface(AndroidHelpers.mediumTypeface());
-        labelTv.setSingleLine(true);
-        labelTv.setGravity(host.isRtl ? Gravity.RIGHT : Gravity.LEFT);
-        labelTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-
-        if (host.isRtl) {
-            iconLp.leftMargin = host.dp(5);
-            badgeBox.addView(labelTv);
-            badgeBox.addView(iconIv, iconLp);
-        } else {
-            iconLp.rightMargin = host.dp(5);
-            badgeBox.addView(iconIv, iconLp);
-            badgeBox.addView(labelTv);
-        }
+        UiDesign.InlineBadge badge = UiDesign.createInlineBadge(
+                host.context,
+                UiVectorIcons.restartIcon(p.restartBadgeText),
+                Translator.get(Keys.RestartRequired),
+                host.isRtl);
+        badge.applyColors(p.restartBadgeBg, p.restartBadgeBorder, p.restartBadgeText);
 
         LinearLayout.LayoutParams badgeLp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         badgeLp.topMargin = host.dp(6f);
         badgeLp.gravity = host.isRtl ? Gravity.RIGHT : Gravity.LEFT;
-        textCol.addView(badgeBox, badgeLp);
+        textCol.addView(badge.root, badgeLp);
     }
 
     static String buildSubtitleText(ConfigItem item) {

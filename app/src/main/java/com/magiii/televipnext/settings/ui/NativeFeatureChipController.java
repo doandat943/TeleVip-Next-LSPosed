@@ -3,14 +3,10 @@ package com.magiii.televipnext.settings.ui;
 import android.app.Activity;
 import android.content.Context;
 import android.graphics.Color;
-import android.graphics.drawable.GradientDrawable;
-import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
 import android.view.View;
-import android.widget.ImageView;
 import android.widget.LinearLayout;
-import android.widget.TextView;
 
 import com.magiii.televipnext.telegram.clients.ClientManager;
 import com.magiii.televipnext.core.config.ConfigItem;
@@ -70,71 +66,37 @@ final class NativeFeatureChipController {
 
     void attachNativeHintChip(
             LinearLayout textCol,
-            View tapTarget,
             ConfigItem item,
             NativeFeatureTarget target,
             UiDesign.Palette p) {
         final boolean jumpable = target != null && target.isJumpable();
         final boolean hasBinding = target != null && target.nativeConfigBinding != null;
 
-        LinearLayout chipBox = new LinearLayout(context);
-        chipBox.setOrientation(LinearLayout.HORIZONTAL);
-        chipBox.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
-        chipBox.setGravity(Gravity.CENTER_VERTICAL);
-        if (tapTarget == null && (jumpable || hasBinding)) {
-            chipBox.setMinimumHeight(dp(40));
-            chipBox.setPadding(dp(10), dp(8), dp(10), dp(8));
-        } else {
-            chipBox.setPadding(dp(8), dp(3.5f), dp(8), dp(3.5f));
-        }
-        GradientDrawable chipBg = new GradientDrawable();
-        chipBg.setCornerRadius(dp(9));
-        chipBox.setBackground(chipBg);
-
-        TextView chipTv = new TextView(context);
-        chipTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
-        chipTv.setTypeface(AndroidHelpers.mediumTypeface());
-        chipTv.setGravity(isRtl ? Gravity.RIGHT : Gravity.LEFT);
-        chipTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-
-        ImageView chipIcon = null;
-        if (jumpable) {
-            chipIcon = new ImageView(context);
-            chipIcon.setImageDrawable(UiVectorIcons.openInClientIcon(p.nativeChipText, isRtl));
-            LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(dp(12), dp(12));
-            if (isRtl) {
-                iconLp.leftMargin = dp(5);
-                chipBox.addView(chipTv);
-                chipBox.addView(chipIcon, iconLp);
-            } else {
-                iconLp.rightMargin = dp(5);
-                chipBox.addView(chipIcon, iconLp);
-                chipBox.addView(chipTv);
-            }
-        } else {
-            chipBox.addView(chipTv);
-        }
+        UiDesign.InlineBadge badge = UiDesign.createInlineBadge(
+                context,
+                jumpable ? UiVectorIcons.openInClientIcon(p.nativeChipText, isRtl) : null,
+                null,
+                isRtl);
 
         LinearLayout.LayoutParams chipLp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         chipLp.topMargin = dp(6f);
         chipLp.gravity = isRtl ? Gravity.RIGHT : Gravity.LEFT;
-        textCol.addView(chipBox, chipLp);
+        textCol.addView(badge.root, chipLp);
 
         NativeChipHandle handle = new NativeChipHandle(
-                item, target, chipTv, chipIcon, chipBg, jumpable, hasBinding);
+                item, target, badge, jumpable, hasBinding);
         nativeChips.add(handle);
         applyNativeChipAppearance(handle);
 
-        if (tapTarget == null && !jumpable && !hasBinding) {
+        if (!jumpable && !hasBinding) {
             return;
         }
-        View clickTarget = tapTarget != null ? tapTarget : chipBox;
-        if (tapTarget == null && (jumpable || hasBinding)) {
-            chipBox.setForeground(UiDesign.createPillRippleOverlay(p.ripple, dp(9)));
-        }
-        clickTarget.setOnClickListener(v -> onNativeItemTapped(handle, chipBox));
-        clickTarget.setOnLongClickListener(v -> onNativeItemLongPressed(handle));
+        badge.root.setForeground(UiDesign.createPillRippleOverlay(p.ripple, dp(7)));
+        UiDesign.attachPressScale(badge.root);
+        UiDesign.expandTouchTarget(textCol, badge.root, 10);
+        badge.root.setOnClickListener(v -> onNativeItemTapped(handle, badge.root));
+        badge.root.setOnLongClickListener(v -> onNativeItemLongPressed(handle));
     }
 
     void refreshNativeChipStates() {
@@ -193,10 +155,8 @@ final class NativeFeatureChipController {
         UiDesign.Palette p = currentPalette;
         String clientName = getClientDisplayName();
         if (!handle.jumpable && !handle.hasBinding) {
-            handle.chipTv.setText(Translator.get(Keys.NativeBuiltInHintNoJump, clientName));
-            handle.chipBg.setColor(p.nativeMutedPillBg);
-            handle.chipBg.setStroke(0, Color.TRANSPARENT);
-            handle.chipTv.setTextColor(p.textMuted);
+            handle.badge.label.setText(Translator.get(Keys.NativeBuiltInHintNoJump, clientName));
+            handle.badge.applyColors(p.nativeMutedPillBg, Color.TRANSPARENT, p.textMuted);
             return;
         }
         Boolean nativeOn = NativeConfigController.getNativeEnabled(context, handle.target);
@@ -226,13 +186,8 @@ final class NativeFeatureChipController {
             borderColor = p.nativeChipBorder;
             textColor = p.nativeChipText;
         }
-        handle.chipTv.setText(label);
-        handle.chipBg.setColor(bgColor);
-        handle.chipBg.setStroke(Math.max(1, dp(0.75f)), borderColor);
-        handle.chipTv.setTextColor(textColor);
-        if (handle.chipIcon != null) {
-            handle.chipIcon.setColorFilter(textColor);
-        }
+        handle.badge.label.setText(label);
+        handle.badge.applyColors(bgColor, borderColor, textColor);
     }
 
     private void onNativeItemTapped(NativeChipHandle handle, View chipContainer) {
@@ -315,25 +270,19 @@ final class NativeFeatureChipController {
     private static final class NativeChipHandle {
         final ConfigItem item;
         final NativeFeatureTarget target;
-        final TextView chipTv;
-        final ImageView chipIcon;
-        final GradientDrawable chipBg;
+        final UiDesign.InlineBadge badge;
         final boolean jumpable;
         final boolean hasBinding;
 
         NativeChipHandle(
                 ConfigItem item,
                 NativeFeatureTarget target,
-                TextView chipTv,
-                ImageView chipIcon,
-                GradientDrawable chipBg,
+                UiDesign.InlineBadge badge,
                 boolean jumpable,
                 boolean hasBinding) {
             this.item = item;
             this.target = target;
-            this.chipTv = chipTv;
-            this.chipIcon = chipIcon;
-            this.chipBg = chipBg;
+            this.badge = badge;
             this.jumpable = jumpable;
             this.hasBinding = hasBinding;
         }

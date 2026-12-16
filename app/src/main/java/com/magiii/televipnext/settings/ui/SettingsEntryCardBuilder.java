@@ -143,7 +143,7 @@ final class SettingsEntryCardBuilder {
         final ConfigItem backedItem = ConfigManager.getItem(sheetId);
         if (backedItem != null && backedItem.hasNativeEquivalent()) {
             host.nativeChipController.attachNativeHintChip(
-                    textCol, null, backedItem, backedItem.getNativeTarget(), p);
+                    textCol, backedItem, backedItem.getNativeTarget(), p);
         }
 
         int pillMaxWidth = isDesignStudio ? 120 : (Keys.LiquidGlass.equals(sheetId) ? 145 : 135);

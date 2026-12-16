@@ -11,6 +11,7 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
+import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.Typeface;
@@ -23,6 +24,7 @@ import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.MotionEvent;
+import android.view.TouchDelegate;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
@@ -440,6 +442,110 @@ public final class UiDesign {
             box.addView(chevIv, chevLp);
         }
         return new ValuePillBadge(box, labelTv, chevIv);
+    }
+
+    /**
+     * Compact inline metadata badge (used uniformly by Restart Required and Native Client Feature
+     * hints beneath setting descriptions) with shared typography, padding, radius, and live
+     * color-state updates.
+     */
+    public static final class InlineBadge {
+        public final LinearLayout root;
+        public final TextView label;
+        public final ImageView icon;
+        public final GradientDrawable bg;
+        private final int strokePx;
+
+        InlineBadge(LinearLayout root, TextView label, ImageView icon, GradientDrawable bg, int strokePx) {
+            this.root = root;
+            this.label = label;
+            this.icon = icon;
+            this.bg = bg;
+            this.strokePx = strokePx;
+        }
+
+        public void applyColors(int bgColor, int borderColor, int textColor) {
+            bg.setColor(bgColor);
+            if (borderColor == Color.TRANSPARENT) {
+                bg.setStroke(0, Color.TRANSPARENT);
+            } else {
+                bg.setStroke(strokePx, borderColor);
+            }
+            label.setTextColor(textColor);
+            if (icon != null) {
+                icon.setColorFilter(textColor);
+            }
+        }
+    }
+
+    /**
+     * Builds a compact inline badge (icon + single-line 11sp medium text, 8dp x 3.5dp padding,
+     * 7dp corner radius) so all status/hint badges share identical proportions.
+     */
+    public static InlineBadge createInlineBadge(
+            Context context, Drawable iconDrawable, String text, boolean rtl) {
+        LinearLayout box = new LinearLayout(context);
+        box.setOrientation(LinearLayout.HORIZONTAL);
+        box.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        box.setGravity(Gravity.CENTER_VERTICAL);
+        box.setPadding(dp(context, 8), dp(context, 3.5f), dp(context, 8), dp(context, 3.5f));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setCornerRadius(dp(context, 7));
+        box.setBackground(bg);
+
+        TextView labelTv = new TextView(context);
+        if (text != null) {
+            labelTv.setText(text);
+        }
+        labelTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f);
+        labelTv.setTypeface(AndroidHelpers.mediumTypeface());
+        labelTv.setSingleLine(true);
+        labelTv.setEllipsize(TextUtils.TruncateAt.END);
+        labelTv.setIncludeFontPadding(false);
+        labelTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
+        labelTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+
+        ImageView iconIv = null;
+        if (iconDrawable != null) {
+            iconIv = new ImageView(context);
+            iconIv.setImageDrawable(iconDrawable);
+            LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(dp(context, 11), dp(context, 11));
+            if (rtl) {
+                iconLp.leftMargin = dp(context, 5);
+                box.addView(labelTv);
+                box.addView(iconIv, iconLp);
+            } else {
+                iconLp.rightMargin = dp(context, 5);
+                box.addView(iconIv, iconLp);
+                box.addView(labelTv);
+            }
+        } else {
+            box.addView(labelTv);
+        }
+
+        int strokePx = Math.max(1, dp(context, 0.75f));
+        return new InlineBadge(box, labelTv, iconIv, bg, strokePx);
+    }
+
+    /**
+     * Expands an interactive compact view's touch target invisibly inside {@code parent} without
+     * inflating its visual bounds.
+     */
+    public static void expandTouchTarget(View parent, View target, int extraPadDp) {
+        if (parent == null || target == null || extraPadDp <= 0) return;
+        final int padPx = dp(target.getContext(), extraPadDp);
+        final Runnable updateDelegate = () -> {
+            Rect rect = new Rect();
+            target.getHitRect(rect);
+            if (rect.width() <= 0 || rect.height() <= 0) return;
+            rect.top -= padPx;
+            rect.bottom += padPx;
+            rect.left -= padPx;
+            rect.right += padPx;
+            parent.setTouchDelegate(new TouchDelegate(rect, target));
+        };
+        target.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> updateDelegate.run());
+        parent.post(updateDelegate);
     }
 
     /**
