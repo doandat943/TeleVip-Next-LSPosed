@@ -16,6 +16,7 @@ import com.magiii.televipnext.core.privacy.PrivacyContext;
 import com.magiii.televipnext.core.utils.MainThread;
 import com.magiii.televipnext.xposed.BaseMethodHook;
 import com.magiii.televipnext.features.ai.core.AiConfig;
+import com.magiii.televipnext.features.ai.core.AiModelEntry;
 import com.magiii.televipnext.features.ai.core.AiModelUtil;
 import com.magiii.televipnext.features.ai.core.AiResolvedModel;
 import com.magiii.televipnext.features.ai.core.AiTaskSlot;
@@ -1418,16 +1419,22 @@ public final class TranslatorHooks {
     }
 
     public static boolean isMessageInlineInFlight(Object rawMsgObj) {
-        String key = extractMessageKey(rawMsgObj);
+        return isMessageInlineInFlightByKey(extractMessageKey(rawMsgObj));
+    }
+
+    static boolean isMessageInlineInFlightByKey(String key) {
         return key != null && INFLIGHT_KEYS.contains(key);
     }
 
     public static boolean isMessageInlineTranslated(Object rawMsgObj) {
-        String key = extractMessageKey(rawMsgObj);
+        return isMessageInlineTranslatedByKey(extractMessageKey(rawMsgObj), rawMsgObj);
+    }
+
+    static boolean isMessageInlineTranslatedByKey(String key, Object rawMsgObj) {
         if (key == null) return false;
         if (INLINE_TRANSLATED_KEYS.containsKey(key)) return true;
         if (INLINE_REVERTED_KEYS.contains(key)) return false;
-        return MappedReflect.getBoolean(rawMsgObj, "MessageObject", "translated", false);
+        return rawMsgObj != null && MappedReflect.getBoolean(rawMsgObj, "MessageObject", "translated", false);
     }
 
     static String resolveBubbleTargetLang(int account, long dialogId, State state) {
@@ -1699,7 +1706,6 @@ public final class TranslatorHooks {
                 AiResponseSheet.LaunchSpec.Builder sb = AiResponseSheet.LaunchSpec.builder()
                         .title(Translator.get(Keys.BubbleTranslateDeepTitle))
                         .taskSlot(AiTaskSlot.DEEP_TRANSLATE)
-                        .reasoningOverride("high")
                         .systemPrompt(systemPrompt)
                         .userText(userText)
                         .account(account)
@@ -1710,6 +1716,10 @@ public final class TranslatorHooks {
                                     : ("> " + (messageText.length() > 80 ? messageText.substring(0, 80) + "\u2026" : messageText) + "\n\n");
                             AiMessageMenuHooks.insertIntoComposer(chatFrag, dialogId, quoteLine + result);
                         });
+                if (model != null && model.model.hasCapability(AiModelEntry.CAP_REASONING)
+                        && AiModelEntry.REASONING_AUTO.equals(model.getReasoningMode())) {
+                    sb.reasoningOverride(AiModelEntry.REASONING_HIGH);
+                }
                 if (!recentCtx.isEmpty()) {
                     sb.addContextAttachment(new AiResponseSheet.ContextAttachment(
                             Translator.get(Keys.AiContextChipRecent, recentCtxLines.size()),

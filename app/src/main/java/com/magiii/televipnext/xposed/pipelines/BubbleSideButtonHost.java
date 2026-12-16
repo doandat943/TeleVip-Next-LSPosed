@@ -12,8 +12,6 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewConfiguration;
 
-import com.magiii.televipnext.core.i18n.Translator;
-
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -93,9 +91,9 @@ final class BubbleSideButtonHost {
         if (st.lastMsgObj != rawMsgObj) {
             st.clearRenderedSlots();
             st.lastMsgObj = rawMsgObj;
-            st.needsPostBindSync = true;
             st.lastSyncHeight = -1;
             st.hasObservedSide = false;
+            st.lastObservedSideVisible = false;
         }
     }
 
@@ -105,9 +103,11 @@ final class BubbleSideButtonHost {
         if (st == null || !st.hasObservedSide || st.slotCount == 0) return;
 
         float[] xy = res().sideXY;
-        MessageBubbleReflect.readNativeSideButton(cell, xy);
-        if (Math.abs(xy[0] - st.lastObservedSideX) > 1f
-                || Math.abs(xy[1] - st.lastObservedSideY) > 1f) {
+        boolean visible = MessageBubbleReflect.readNativeSideButton(cell, xy);
+        if (visible != st.lastObservedSideVisible
+                || (visible && (Math.abs(xy[0] - st.lastObservedSideX) > 1f
+                        || Math.abs(xy[1] - st.lastObservedSideY) > 1f))) {
+            st.lastObservedSideVisible = visible;
             st.lastObservedSideX = xy[0];
             st.lastObservedSideY = xy[1];
             cell.postOnAnimation(cell::invalidate);
@@ -165,6 +165,8 @@ final class BubbleSideButtonHost {
         float sideY = r.sideXY[1];
         boolean isOutgoing = MessageBubbleReflect.isMessageOutgoing(rawMsgObj);
 
+        boolean isRtl = cell.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL;
+
         BubbleSideButton.SlotLayout[] layouts = BubbleSideButton.computeStackedLayouts(
                 count,
                 w, h,
@@ -176,22 +178,27 @@ final class BubbleSideButtonHost {
                 MessageBubblePipeline.dpf(ctx, V_GAP_DP),
                 MessageBubblePipeline.dpf(ctx, EDGE_PAD_DP),
                 minW, minH,
-                Translator.isRtl());
+                isRtl);
 
         CellState st = getOrCreateCellState(cell);
         st.lastMsgObj = rawMsgObj;
         st.hasObservedSide = true;
+        st.lastObservedSideVisible = sideVisible;
         st.lastObservedSideX = sideX;
         st.lastObservedSideY = sideY;
-        if (st.needsPostBindSync || st.lastSyncHeight != h) {
-            st.needsPostBindSync = false;
+        if (st.lastSyncHeight != h) {
+            boolean hadPreviousHeight = st.lastSyncHeight > 0;
             st.lastSyncHeight = h;
-            cell.postOnAnimation(cell::invalidate);
+            if (hadPreviousHeight && sideVisible) {
+                cell.postOnAnimation(cell::invalidate);
+            }
         }
 
         boolean light = MessageBubblePipeline.isLightThemeSafe();
         Paint nativeActionPaint = null;
+        Paint nativePressedPaint = null;
         boolean nativePaintScanned = false;
+        boolean nativePressedScanned = false;
         float iconSizePx = MessageBubblePipeline.dpf(ctx, ICON_SIZE_DP);
         boolean anyLoading = false;
 
@@ -202,22 +209,53 @@ final class BubbleSideButtonHost {
 
             BubbleSideButton.Action action = r.visibleActions.get(i);
             BubbleSideButton.ButtonState state = r.visibleStates.get(i);
+            boolean pressed = st.trackingTouch && !st.movedOutOfSlop && st.touchedAction == action;
+
+            if (pressed) {
+                canvas.save();
+                canvas.scale(0.90f, 0.90f, layout.cx, layout.cy);
+            }
 
             if (state.active) {
-                r.bgPaint.setColor(light ? Color.argb(214, 36, 129, 204) : Color.argb(214, 59, 158, 255));
+                int accent = MessageBubblePipeline.getThemeAccentColorSafe(light);
+                int activeBg = (accent & 0x00FFFFFF) | ((pressed ? 242 : 218) << 24);
+                r.bgPaint.setColor(activeBg);
                 canvas.drawCircle(layout.cx, layout.cy, layout.radius, r.bgPaint);
             } else {
-                if (!layout.insideBubble && !nativePaintScanned) {
-                    nativePaintScanned = true;
-                    nativeActionPaint = MessageBubblePipeline.getCellThemedPaint(cell, "paintChatActionBackground");
+                Paint chosenPaint = null;
+                if (!layout.insideBubble) {
+                    if (pressed) {
+                        if (!nativePressedScanned) {
+                            nativePressedScanned = true;
+                            nativePressedPaint = MessageBubblePipeline.getCellThemedPaint(
+                                    cell, "paintChatActionBackgroundSelected");
+                        }
+                        if (nativePressedPaint != null && nativePressedPaint.getAlpha() > 16) {
+                            chosenPaint = nativePressedPaint;
+                        }
+                    }
+                    if (chosenPaint == null) {
+                        if (!nativePaintScanned) {
+                            nativePaintScanned = true;
+                            nativeActionPaint = MessageBubblePipeline.getCellThemedPaint(
+                                    cell, "paintChatActionBackground");
+                        }
+                        if (nativeActionPaint != null && nativeActionPaint.getAlpha() > 16) {
+                            chosenPaint = nativeActionPaint;
+                        }
+                    }
                 }
-                if (!layout.insideBubble && nativeActionPaint != null && nativeActionPaint.getAlpha() > 16) {
-                    canvas.drawCircle(layout.cx, layout.cy, layout.radius, nativeActionPaint);
+                if (chosenPaint != null) {
+                    canvas.drawCircle(layout.cx, layout.cy, layout.radius, chosenPaint);
+                    if (pressed && chosenPaint == nativeActionPaint) {
+                        r.bgPaint.setColor(Color.argb(46, 0, 0, 0));
+                        canvas.drawCircle(layout.cx, layout.cy, layout.radius, r.bgPaint);
+                    }
                 } else {
-                    int fallbackBg = layout.insideBubble
-                            ? Color.argb(128, 0, 0, 0)
-                            : (light ? Color.argb(66, 0, 0, 0) : Color.argb(104, 0, 0, 0));
-                    r.bgPaint.setColor(fallbackBg);
+                    int alpha = layout.insideBubble
+                            ? (pressed ? 168 : 128)
+                            : (light ? (pressed ? 104 : 66) : (pressed ? 144 : 104));
+                    r.bgPaint.setColor(Color.argb(alpha, 0, 0, 0));
                     canvas.drawCircle(layout.cx, layout.cy, layout.radius, r.bgPaint);
                 }
             }
@@ -240,6 +278,10 @@ final class BubbleSideButtonHost {
             try {
                 action.drawIcon(ctx, canvas, layout.cx, layout.cy, iconSizePx, state);
             } catch (Throwable ignored) {}
+
+            if (pressed) {
+                canvas.restore();
+            }
 
             st.addRenderedSlot(layout, action);
         }
@@ -296,6 +338,7 @@ final class BubbleSideButtonHost {
             st.downX = x;
             st.downY = y;
             st.touchedAction = hitAction;
+            cell.invalidate();
 
             Object boundMsg = MessageBubblePipeline.getCellMessageObject(cell);
             Object fallbackMsg = st.lastMsgObj;
@@ -336,8 +379,14 @@ final class BubbleSideButtonHost {
                 float dx = ev.getX() - st.downX;
                 float dy = ev.getY() - st.downY;
                 if (dx * dx + dy * dy > slop * slop) {
-                    st.movedOutOfSlop = true;
                     cancelPendingLongPress(cell, st);
+                    if (!st.longPressFired) {
+                        st.resetTouch();
+                        cell.invalidate();
+                        return null;
+                    }
+                    st.movedOutOfSlop = true;
+                    cell.invalidate();
                 }
             }
             return Boolean.TRUE;
@@ -349,6 +398,7 @@ final class BubbleSideButtonHost {
             BubbleSideButton.Action tappedAction = st.touchedAction;
             Object fallbackMsg = st.lastMsgObj;
             st.resetTouch();
+            cell.invalidate();
             if (shouldTap && tappedAction != null) {
                 try {
                     cell.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
@@ -364,6 +414,7 @@ final class BubbleSideButtonHost {
         if (action == MotionEvent.ACTION_CANCEL) {
             cancelPendingLongPress(cell, st);
             st.resetTouch();
+            cell.invalidate();
             return Boolean.TRUE;
         }
 
@@ -375,6 +426,7 @@ final class BubbleSideButtonHost {
         if (st != null && st.trackingTouch) {
             cancelPendingLongPress(cell, st);
             st.resetTouch();
+            cell.invalidate();
         }
     }
 
@@ -432,9 +484,9 @@ final class BubbleSideButtonHost {
         BubbleSideButton.Action[] slotActions = new BubbleSideButton.Action[4];
 
         Object lastMsgObj;
-        boolean needsPostBindSync = true;
         int lastSyncHeight = -1;
         boolean hasObservedSide;
+        boolean lastObservedSideVisible;
         float lastObservedSideX;
         float lastObservedSideY;
 

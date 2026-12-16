@@ -10,11 +10,14 @@ import android.graphics.drawable.Drawable;
 import android.view.View;
 
 import com.magiii.televipnext.core.reflect.MappedReflect;
+import com.magiii.televipnext.features.ai.core.AiConfig;
 import com.magiii.televipnext.features.ai.hooks.AiMessageMenuHooks;
 import com.magiii.televipnext.telegram.virtuals.actionbar.TelegramDrawableResolver;
 import com.magiii.televipnext.telegram.virtuals.messenger.MessageObject;
 import com.magiii.televipnext.xposed.pipelines.BubbleSideButton;
 import com.magiii.televipnext.xposed.pipelines.MessageBubblePipeline;
+
+import java.util.WeakHashMap;
 
 /**
  * iMe-style Quick Bubble Translate ({@code 文A}) floating circular side button beside eligible
@@ -30,6 +33,16 @@ public final class BubbleQuickTranslate {
 
     private static volatile boolean initialized = false;
     private static DrawResources drawResources;
+    // UI-thread-only eligibility cache keyed by live ChatMessageCell so onDrawOverlays does 0 reflection/regex per frame.
+    private static final WeakHashMap<View, EvalCache> EVAL_CACHE = new WeakHashMap<>();
+
+    private static final class EvalCache {
+        Object msgObj;
+        int configStamp;
+        String msgKey;
+        boolean privacyAllowed;
+        boolean textEligible;
+    }
 
     private BubbleQuickTranslate() {}
 
@@ -58,21 +71,55 @@ public final class BubbleQuickTranslate {
                 if (!state.bubbleTranslateEnabled) {
                     return null;
                 }
-                if (MessageBubblePipeline.isMessageOutgoing(rawMsgObj) && !state.bubbleTranslateOutgoing) {
-                    return null;
+
+                int configStamp = TranslatorConfig.getVersion() * 31 + AiConfig.getVersion();
+                EvalCache cache = cell != null ? EVAL_CACHE.get(cell) : null;
+                if (cache == null || cache.msgObj != rawMsgObj || cache.configStamp != configStamp) {
+                    if (cache == null && cell != null) {
+                        cache = new EvalCache();
+                        EVAL_CACHE.put(cell, cache);
+                    }
+                    boolean outgoingBlocked = MessageBubblePipeline.isMessageOutgoing(rawMsgObj)
+                            && !state.bubbleTranslateOutgoing;
+                    String msgKey = null;
+                    boolean privacyAllowed = false;
+                    boolean textEligible = false;
+                    if (!outgoingBlocked) {
+                        Object tlMsg = MappedReflect.getObject(rawMsgObj, "MessageObject", "messageOwner");
+                        int account = TranslatorHooks.extractMessageAccount(rawMsgObj);
+                        long dialogId = MessageObject.resolveDialogId(rawMsgObj, tlMsg);
+                        int msgId = tlMsg != null ? MappedReflect.getInt(tlMsg, "TLRPC$Message", "id") : 0;
+                        msgKey = (dialogId != 0L && msgId != 0)
+                                ? (account + ":" + dialogId + ":" + msgId) : null;
+                        privacyAllowed = TranslatorHooks.preparePrivacySafeState(account, dialogId, state) != null;
+                        if (privacyAllowed) {
+                            String rawText = AiMessageMenuHooks.extractMessageText(new MessageObject(rawMsgObj));
+                            String origLang = tlMsg != null
+                                    ? MappedReflect.getString(tlMsg, "TLRPC$Message", "originalLanguage") : null;
+                            String targetLang = TranslatorHooks.resolveBubbleTargetLang(account, dialogId, state);
+                            textEligible = BubbleLangDetector.shouldOfferBubbleButton(
+                                    state, rawText, origLang, targetLang);
+                        }
+                    }
+                    if (cache != null) {
+                        cache.msgObj = rawMsgObj;
+                        cache.configStamp = configStamp;
+                        cache.msgKey = msgKey;
+                        cache.privacyAllowed = privacyAllowed;
+                        cache.textEligible = textEligible;
+                    } else {
+                        if (!privacyAllowed) return null;
+                        boolean inlineTranslated = TranslatorHooks.isMessageInlineTranslatedByKey(msgKey, rawMsgObj);
+                        boolean inFlight = TranslatorHooks.isMessageInlineInFlightByKey(msgKey);
+                        if (!inlineTranslated && !inFlight && !textEligible) return null;
+                        return BubbleSideButton.ButtonState.of(inlineTranslated, inFlight);
+                    }
                 }
 
-                boolean inlineTranslated = TranslatorHooks.isMessageInlineTranslated(rawMsgObj);
-                boolean inFlight = TranslatorHooks.isMessageInlineInFlight(rawMsgObj);
+                boolean inFlight = TranslatorHooks.isMessageInlineInFlightByKey(cache.msgKey);
+                boolean inlineTranslated = TranslatorHooks.isMessageInlineTranslatedByKey(cache.msgKey, rawMsgObj);
                 if (!inlineTranslated && !inFlight) {
-                    String rawText = AiMessageMenuHooks.extractMessageText(new MessageObject(rawMsgObj));
-                    Object tlMsg = MappedReflect.getObject(rawMsgObj, "MessageObject", "messageOwner");
-                    String origLang = tlMsg != null
-                            ? MappedReflect.getString(tlMsg, "TLRPC$Message", "originalLanguage") : null;
-                    int account = TranslatorHooks.extractMessageAccount(rawMsgObj);
-                    long dialogId = MessageObject.resolveDialogId(rawMsgObj, tlMsg);
-                    String targetLang = TranslatorHooks.resolveBubbleTargetLang(account, dialogId, state);
-                    if (!BubbleLangDetector.shouldOfferBubbleButton(state, rawText, origLang, targetLang)) {
+                    if (!cache.privacyAllowed || !cache.textEligible) {
                         return null;
                     }
                 }
@@ -87,7 +134,8 @@ public final class BubbleQuickTranslate {
                     float cy,
                     float iconSizePx,
                     BubbleSideButton.ButtonState state) {
-                drawTranslateIcon(ctx, canvas, cx, cy, iconSizePx, res());
+                int alpha = (state != null && state.loading) ? 115 : 255;
+                drawTranslateIcon(ctx, canvas, cx, cy, iconSizePx, alpha, res());
             }
 
             @Override
@@ -108,26 +156,28 @@ public final class BubbleQuickTranslate {
     }
 
     private static void drawTranslateIcon(
-            Context ctx, Canvas canvas, float cx, float cy, float sizePx, DrawResources r) {
+            Context ctx, Canvas canvas, float cx, float cy, float sizePx, int alpha, DrawResources r) {
         Drawable d = r.resolveTranslateDrawable(ctx);
         if (d != null) {
             int half = Math.round(sizePx * 0.5f);
             int l = Math.round(cx) - half;
             int t = Math.round(cy) - half;
+            d.setAlpha(alpha);
             d.setBounds(l, t, l + half * 2, t + half * 2);
             d.draw(canvas);
             return;
         }
-        drawFallbackTranslateVector(ctx, canvas, cx, cy, sizePx, r);
+        drawFallbackTranslateVector(ctx, canvas, cx, cy, sizePx, alpha, r);
     }
 
     private static void drawFallbackTranslateVector(
-            Context ctx, Canvas canvas, float cx, float cy, float sizePx, DrawResources r) {
+            Context ctx, Canvas canvas, float cx, float cy, float sizePx, int alpha, DrawResources r) {
         float s = sizePx / 24f;
         float ox = cx - sizePx * 0.5f;
         float oy = cy - sizePx * 0.5f;
         r.iconPaint.setStrokeWidth(Math.max(1.4f, MessageBubblePipeline.dpf(ctx, 1.65f)));
         r.iconPaint.setColor(Color.WHITE);
+        r.iconPaint.setAlpha(alpha);
 
         Path p = r.iconPath;
         p.rewind();

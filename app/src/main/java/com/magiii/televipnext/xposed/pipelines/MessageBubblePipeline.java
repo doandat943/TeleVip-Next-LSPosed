@@ -219,9 +219,12 @@ public final class MessageBubblePipeline {
     private static volatile boolean touchHookInstalled = false;
     private static volatile boolean bindHookInstalled = false;
 
-    // Cached theme brightness (500ms TTL to avoid repeated reflection during scroll)
+    // Cached theme brightness & accent (500ms TTL to avoid repeated reflection during scroll)
     private static volatile long lastThemeCheckMs;
     private static volatile boolean cachedLightTheme = true;
+    private static volatile long lastAccentCheckMs;
+    private static volatile int cachedAccentColor = 0;
+    private static volatile int cachedActionBgKeyId = Integer.MIN_VALUE;
 
     // Thread-local draw pipeline state (pooled, zero-allocation on UI thread)
     private static final ThreadLocal<Boolean> IN_BUBBLE_PAINT_DRAW = new ThreadLocal<>();
@@ -401,6 +404,47 @@ public final class MessageBubblePipeline {
             cachedLightTheme = true;
         }
         return cachedLightTheme;
+    }
+
+    /**
+     * Resolves Telegram's active accent color ({@code key_chats_actionBackground}) cached with a
+     * 500ms TTL so floating side buttons match the user's active Telegram theme without per-frame
+     * reflection.
+     */
+    public static int getThemeAccentColorSafe(boolean light) {
+        int fallback = light ? 0xFF2481CC : 0xFF3B9EFF;
+        long now = SystemClock.uptimeMillis();
+        if (now - lastAccentCheckMs < 500L && cachedAccentColor != 0) {
+            return cachedAccentColor;
+        }
+        lastAccentCheckMs = now;
+        int resolved = fallback;
+        try {
+            int keyId = cachedActionBgKeyId;
+            if (keyId == Integer.MIN_VALUE) {
+                Class<?> themeCls = ClassLoad.getClass(ClassNames.THEME, Utils.classLoader, false);
+                if (themeCls != null) {
+                    Field f = ReflectHelper.findFieldIfExists(themeCls, "key_chats_actionBackground");
+                    if (f != null && f.getType() == int.class) {
+                        f.setAccessible(true);
+                        keyId = f.getInt(null);
+                    } else {
+                        keyId = -1;
+                    }
+                } else {
+                    keyId = -1;
+                }
+                cachedActionBgKeyId = keyId;
+            }
+            if (keyId >= 0) {
+                int c = Theme.getColor(keyId, 0);
+                if (((c >>> 24) & 0xFF) >= 0xC0) {
+                    resolved = c;
+                }
+            }
+        } catch (Throwable ignored) {}
+        cachedAccentColor = resolved;
+        return resolved;
     }
 
     /** Pure-Java alpha scaler shared by bubble opacity modifiers and JVM tests. */

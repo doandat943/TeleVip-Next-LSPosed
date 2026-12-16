@@ -100,6 +100,11 @@ public final class TranslatorConfig {
         public boolean bubbleTranslateOutgoing = false;
         public int bubbleTranslateHoldMs = 450;
 
+        /** Returns {@code true} when either global third-party translation or Quick Bubble Translate is active. */
+        public boolean isEngineActive() {
+            return enabled || bubbleTranslateEnabled;
+        }
+
         public State copy() {
             State s = new State();
             s.schemaVersion = SCHEMA_VERSION;
@@ -240,14 +245,15 @@ public final class TranslatorConfig {
     }
 
     public static String formatSummaryLabel(State state, String offLabel) {
-        if (state == null || !state.enabled) {
+        if (state == null || !state.isEngineActive()) {
             return offLabel;
         }
         String name = getProviderShortName(state.provider);
+        String prefix = state.enabled ? name : ("\u6587A \u00B7 " + name);
         if (state.targetLangOverride != null && !state.targetLangOverride.trim().isEmpty()) {
-            return name + " \u00B7 " + state.targetLangOverride.trim().toUpperCase(Locale.US);
+            return prefix + " \u00B7 " + state.targetLangOverride.trim().toUpperCase(Locale.US);
         }
-        return name;
+        return prefix;
     }
 
     private static String safeTrim(String s) {

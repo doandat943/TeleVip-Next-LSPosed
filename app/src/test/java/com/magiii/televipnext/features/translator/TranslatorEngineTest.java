@@ -51,7 +51,12 @@ public class TranslatorEngineTest {
         assertEquals(TranslatorConfig.PROVIDER_DEEPL, st.provider);
         assertEquals("keep slang", st.openaiPrompt);
         assertEquals("vi", st.targetLangOverride);
+        assertFalse(st.isEngineActive());
         assertEquals("Off", TranslatorConfig.formatSummaryLabel(st, "Off"));
+
+        st.bubbleTranslateEnabled = true;
+        assertTrue(st.isEngineActive());
+        assertEquals("\u6587A \u00B7 DeepL \u00B7 VI", TranslatorConfig.formatSummaryLabel(st, "Off"));
 
         st.enabled = true;
         assertEquals("DeepL \u00B7 VI", TranslatorConfig.formatSummaryLabel(st, "Off"));
