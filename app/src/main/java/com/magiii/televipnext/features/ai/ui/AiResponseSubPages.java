@@ -38,6 +38,8 @@ final class AiResponseSubPages {
 
     private static final Pattern NONCE_TAG_PATTERN =
             Pattern.compile("<((?:msg_data_|data-)[0-9a-fA-F]{6,})>");
+    private static final Pattern NONCE_CONTENT_PATTERN =
+            Pattern.compile("<((?:msg_data_|data-)[0-9a-fA-F]{6,})>\\s*([\\s\\S]*?)\\s*</\\1>");
     private static final String CTX_HEADER = "Recent chat context:\n";
     private static final String TARGET_MARKER = "\n\nTarget message:\n";
     private static final int[] MAX_TOKEN_STOPS = {0, 512, 1024, 2048, 4096, 8192, 16384, 32768};
@@ -330,6 +332,27 @@ final class AiResponseSubPages {
             return raw.substring(0, markerIdx + TARGET_MARKER.length());
         }
         return "";
+    }
+
+    /**
+     * Extracts purely the quoted source message for compact turn previews (stripping both chat history
+     * prefix and internal action-template boilerplate like "Summarize the following message:").
+     */
+    static String extractDisplayUserQuote(String raw) {
+        if (raw == null || raw.isEmpty()) return "";
+        String body = raw;
+        String prefix = extractLeadingContextPrefix(raw);
+        if (!prefix.isEmpty()) {
+            body = raw.substring(prefix.length());
+        }
+        Matcher m = NONCE_CONTENT_PATTERN.matcher(body);
+        if (m.find()) {
+            String inner = m.group(2);
+            if (inner != null && !inner.trim().isEmpty()) {
+                return AiModelUtil.stripLeakedNonceTags(inner).trim();
+            }
+        }
+        return AiModelUtil.stripLeakedNonceTags(body).trim();
     }
 
     /**

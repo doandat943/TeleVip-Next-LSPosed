@@ -49,6 +49,13 @@ public class AiResponseSubPagesTest {
         assertEquals("", AiResponseSubPages.extractLeadingContextPrefix("Plain follow-up"));
         assertEquals("Plain follow-up", AiResponseSubPages.extractCleanUserPrompt("Plain follow-up"));
 
+        // Display quote strips both chat history and action-template boilerplate
+        String templatedPrompt = "Recent chat context:\nAlice: hi\n\nTarget message:\nSummarize the following message:\n"
+                + AiModelUtil.wrapWithTag(msgTag, "The test version shall rise.");
+        assertEquals("The test version shall rise.",
+                AiResponseSubPages.extractDisplayUserQuote(templatedPrompt));
+        assertEquals("Plain follow-up", AiResponseSubPages.extractDisplayUserQuote("Plain follow-up"));
+
         // Max token slider stops map cleanly
         assertEquals(0, AiResponseSubPages.nearestMaxTokenStopIndex(null));
         assertEquals("Auto", AiResponseSubPages.formatMaxTokensStop(0, "Auto"));

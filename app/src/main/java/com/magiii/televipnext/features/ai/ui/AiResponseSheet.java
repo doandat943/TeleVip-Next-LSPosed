@@ -522,15 +522,11 @@ public final class AiResponseSheet {
         }
 
         private String buildHeaderSubtitle() {
-            String primary = spec.title;
-            if (sessionStarted && !TextUtils.isEmpty(activeActionId)) {
-                for (ActionOption opt : spec.switchableActions) {
-                    if (opt.id.equals(activeActionId) && !TextUtils.isEmpty(opt.title)) {
-                        primary = opt.title;
-                        break;
-                    }
-                }
+            // When switchable action tabs are visible, avoid repeating the active tab name in subtitle
+            if (sessionStarted && !spec.switchableActions.isEmpty()) {
+                return !TextUtils.isEmpty(spec.subtitle) ? spec.subtitle : spec.title;
             }
+            String primary = spec.title;
             if (!TextUtils.isEmpty(spec.subtitle)) {
                 return !TextUtils.isEmpty(primary)
                         ? (primary + " \u00B7 " + spec.subtitle)
@@ -556,8 +552,10 @@ public final class AiResponseSheet {
             actionChipsRow = new LinearLayout(activity);
             actionChipsRow.setOrientation(LinearLayout.HORIZONTAL);
             actionChipsRow.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
+            boolean evenFill = spec.switchableActions.size() <= 4;
             hsv.addView(actionChipsRow, new HorizontalScrollView.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+                    evenFill ? ViewGroup.LayoutParams.MATCH_PARENT : ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT));
             pinnedHeaderWrap.addView(hsv, UiSheetComponents.matchWrap());
             pinnedHeaderWrap.addView(UiSheetComponents.createDivider(activity, p));
             rebuildActionChips();
@@ -813,6 +811,7 @@ public final class AiResponseSheet {
         private void rebuildActionChips() {
             if (actionChipsRow == null) return;
             actionChipsRow.removeAllViews();
+            boolean evenFill = spec.switchableActions.size() <= 4;
             for (int i = 0; i < spec.switchableActions.size(); i++) {
                 final ActionOption opt = spec.switchableActions.get(i);
                 boolean active = opt.id.equals(activeActionId);
@@ -820,7 +819,7 @@ public final class AiResponseSheet {
                 LinearLayout tab = new LinearLayout(activity);
                 tab.setOrientation(LinearLayout.VERTICAL);
                 tab.setGravity(Gravity.CENTER_HORIZONTAL);
-                tab.setPadding(dp(12), dp(8), dp(12), 0);
+                tab.setPadding(evenFill ? dp(6) : dp(12), dp(8), evenFill ? dp(6) : dp(12), 0);
                 tab.setBackground(UiDesign.createPillRippleOverlay(p.ripple, dp(8)));
                 UiDesign.attachPressScale(tab);
 
@@ -830,6 +829,8 @@ public final class AiResponseSheet {
                 labelTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
                 labelTv.setTypeface(active ? mediumTf : Typeface.DEFAULT);
                 labelTv.setSingleLine(true);
+                labelTv.setEllipsize(TextUtils.TruncateAt.END);
+                labelTv.setGravity(Gravity.CENTER);
                 LinearLayout.LayoutParams tLp = UiSheetComponents.wrapWrap();
                 tLp.bottomMargin = dp(7);
                 tab.addView(labelTv, tLp);
@@ -848,8 +849,10 @@ public final class AiResponseSheet {
                     switchAction(opt);
                 });
 
-                LinearLayout.LayoutParams lp = UiSheetComponents.wrapWrap();
-                if (i > 0) lp.setMarginStart(dp(4));
+                LinearLayout.LayoutParams lp = evenFill
+                        ? new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                        : UiSheetComponents.wrapWrap();
+                if (!evenFill && i > 0) lp.setMarginStart(dp(4));
                 actionChipsRow.addView(tab, lp);
             }
         }
@@ -1669,7 +1672,9 @@ public final class AiResponseSheet {
         }
 
         private View buildUserTurnView(int turnIndex, AiMessage msg, boolean isInitialSourceTurn) {
-            String displayText = AiResponseSubPages.extractCleanUserPrompt(msg.text);
+            String displayText = isInitialSourceTurn
+                    ? AiResponseSubPages.extractDisplayUserQuote(msg.text)
+                    : AiResponseSubPages.extractCleanUserPrompt(msg.text);
             if (msg.hasImage()) {
                 displayText = displayText.isEmpty() ? "[Image]" : ("[Image] " + displayText);
             }
@@ -1706,23 +1711,24 @@ public final class AiResponseSheet {
                 return outer;
             }
 
-            // Initial target message / prompt: calm compact borderless quote strip (zero dev char-count jargon)
+            // Initial target message quote: sleek soft inset strip showing purely the message (no template leak)
             LinearLayout wrap = new LinearLayout(activity);
             wrap.setOrientation(LinearLayout.HORIZONTAL);
             wrap.setGravity(Gravity.CENTER_VERTICAL);
             LinearLayout.LayoutParams wlp = UiSheetComponents.matchWrap();
             wlp.topMargin = dp(2);
-            wlp.bottomMargin = dp(8);
+            wlp.bottomMargin = dp(10);
             wrap.setLayoutParams(wlp);
-            wrap.setPadding(dp(4), dp(4), 0, dp(4));
+            wrap.setBackground(UiDesign.createInsetSurfaceDrawable(p, dp(14)));
+            wrap.setPadding(dp(12), dp(9), dp(6), dp(9));
 
             View bar = new View(activity);
             GradientDrawable barBg = new GradientDrawable();
             barBg.setCornerRadius(dp(2));
-            barBg.setColor(ContrastGuard.withAlpha(p.accentBlue, 180));
+            barBg.setColor(p.accentBlue);
             bar.setBackground(barBg);
             LinearLayout.LayoutParams barLp = new LinearLayout.LayoutParams(
-                    dp(2.5f), ViewGroup.LayoutParams.MATCH_PARENT);
+                    dp(3f), ViewGroup.LayoutParams.MATCH_PARENT);
             barLp.setMarginEnd(dp(10));
             wrap.addView(bar, barLp);
 
@@ -1732,7 +1738,7 @@ public final class AiResponseSheet {
             tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
             tv.setLineSpacing(dp(2), 1f);
             AiSettingsSheet.applyRtlGravity(tv, rtl);
-            tv.setPadding(0, dp(2), 0, dp(2));
+            tv.setPadding(0, dp(1), 0, dp(1));
             if (displayText.length() > 110) {
                 tv.setMaxLines(2);
                 tv.setEllipsize(TextUtils.TruncateAt.END);
@@ -1753,7 +1759,7 @@ public final class AiResponseSheet {
             editIv.setScaleType(ImageView.ScaleType.FIT_CENTER);
             editBtn.addView(editIv, new FrameLayout.LayoutParams(dp(15), dp(15), Gravity.CENTER));
             editBtn.setOnClickListener(v -> AiResponseSubPages.openEditUserPrompt(this, turnIndex));
-            LinearLayout.LayoutParams editLp = new LinearLayout.LayoutParams(dp(32), dp(32));
+            LinearLayout.LayoutParams editLp = new LinearLayout.LayoutParams(dp(34), dp(34));
             editLp.setMarginStart(dp(6));
             wrap.addView(editBtn, editLp);
 

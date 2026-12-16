@@ -9,6 +9,7 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.HorizontalScrollView;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TableLayout;
 import android.widget.TableRow;
@@ -94,11 +95,13 @@ final class AiAssistantTurnCard {
     private final AiResponseSheet.SessionController host;
     final int assistantIndex;
     final LinearLayout root;
+    final LinearLayout topMetaRow;
     final TextView statusTv;
     final UiWrapFlowLayout toolStepsGroup;
     final Map<String, TextView> toolStepViews = new LinkedHashMap<>();
     final Map<String, AiToolStepEvent> toolStepEvents = new LinkedHashMap<>();
     final TextView thinkingToggleTv;
+    final LinearLayout thinkingBodyWrap;
     final TextView thinkingBodyTv;
     final LinearLayout segmentsContainer;
     final List<SegmentSlot> renderedSlots = new ArrayList<>();
@@ -106,6 +109,7 @@ final class AiAssistantTurnCard {
     final UiWrapFlowLayout citationsGroup;
     final TextView metaTv;
     final View footerDivider;
+    final LinearLayout successActionsBar;
     final UiWrapFlowLayout actionsRow;
 
     String currentText = "";
@@ -125,64 +129,101 @@ final class AiAssistantTurnCard {
         this.host = host;
         this.assistantIndex = assistantIndex;
 
-        // Open editorial canvas — prose breathes directly on the sheet without box-in-box borders
-        root = new LinearLayout(host.activity);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(host.dp(4), host.dp(6), host.dp(4), host.dp(12));
+        // Single clean elevated response surface (no nested pill/box clutter inside)
+        root = UiSheetComponents.createCard(host.activity, host.p);
+        root.setPadding(host.dp(16), host.dp(14), host.dp(16), host.dp(12));
         LinearLayout.LayoutParams rlp = UiSheetComponents.matchWrap();
-        rlp.bottomMargin = host.dp(8);
+        rlp.bottomMargin = host.dp(10);
         root.setLayoutParams(rlp);
+
+        // Unified single-line top bar: live status / thinking toggle on left, quiet latency/tokens on right
+        topMetaRow = new LinearLayout(host.activity);
+        topMetaRow.setOrientation(LinearLayout.HORIZONTAL);
+        topMetaRow.setGravity(Gravity.CENTER_VERTICAL);
+
+        LinearLayout topLeft = new LinearLayout(host.activity);
+        topLeft.setOrientation(LinearLayout.HORIZONTAL);
+        topLeft.setGravity(Gravity.CENTER_VERTICAL);
 
         statusTv = new TextView(host.activity);
         statusTv.setText(Translator.get(Keys.AiThinking));
         statusTv.setTextColor(host.p.tokens.accentText);
         statusTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
         statusTv.setTypeface(host.mediumTf);
-        AiSettingsSheet.applyRtlGravity(statusTv, host.rtl);
-        root.addView(statusTv, UiSheetComponents.matchWrap());
-
-        toolStepsGroup = new UiWrapFlowLayout(host.activity, 6f, 6f, host.rtl);
-        toolStepsGroup.setVisibility(View.GONE);
-        root.addView(toolStepsGroup, UiSheetComponents.topMarginLp(host.activity, 6));
+        statusTv.setSingleLine(true);
+        topLeft.addView(statusTv, UiSheetComponents.wrapWrap());
 
         thinkingToggleTv = new TextView(host.activity);
-        thinkingToggleTv.setTextColor(host.p.textMuted);
+        thinkingToggleTv.setTextColor(host.p.textSecondary);
         thinkingToggleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
         thinkingToggleTv.setTypeface(host.mediumTf);
-        thinkingToggleTv.setGravity(Gravity.CENTER_VERTICAL | (host.rtl ? Gravity.RIGHT : Gravity.LEFT));
-        thinkingToggleTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-        thinkingToggleTv.setMinimumHeight(host.dp(30));
-        thinkingToggleTv.setPadding(host.dp(4), host.dp(4), host.dp(8), host.dp(4));
+        thinkingToggleTv.setSingleLine(true);
+        thinkingToggleTv.setGravity(Gravity.CENTER_VERTICAL);
+        thinkingToggleTv.setMinimumHeight(host.dp(28));
+        thinkingToggleTv.setPadding(host.dp(2), host.dp(2), host.dp(8), host.dp(2));
         thinkingToggleTv.setBackground(UiDesign.createPillRippleOverlay(host.p.ripple, host.dp(8)));
         UiDesign.attachPressScale(thinkingToggleTv);
         thinkingToggleTv.setVisibility(View.GONE);
-        LinearLayout.LayoutParams ttlp = UiSheetComponents.wrapWrap();
-        ttlp.topMargin = host.dp(2);
-        ttlp.bottomMargin = host.dp(4);
-        root.addView(thinkingToggleTv, ttlp);
+        topLeft.addView(thinkingToggleTv, UiSheetComponents.wrapWrap());
+
+        topMetaRow.addView(topLeft, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        metaTv = new TextView(host.activity);
+        metaTv.setTextColor(host.p.textMuted);
+        metaTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
+        metaTv.setSingleLine(true);
+        metaTv.setVisibility(View.GONE);
+        LinearLayout.LayoutParams mLp = UiSheetComponents.wrapWrap();
+        mLp.setMarginStart(host.dp(8));
+        topMetaRow.addView(metaTv, mLp);
+
+        LinearLayout.LayoutParams topMetaLp = UiSheetComponents.matchWrap();
+        topMetaLp.bottomMargin = host.dp(8);
+        root.addView(topMetaRow, topMetaLp);
+
+        toolStepsGroup = new UiWrapFlowLayout(host.activity, 6f, 6f, host.rtl);
+        toolStepsGroup.setVisibility(View.GONE);
+        LinearLayout.LayoutParams tsLp = UiSheetComponents.matchWrap();
+        tsLp.bottomMargin = host.dp(8);
+        root.addView(toolStepsGroup, tsLp);
+
+        // Collapsible thinking content with subtle left accent rule (no harsh gray box)
+        thinkingBodyWrap = new LinearLayout(host.activity);
+        thinkingBodyWrap.setOrientation(LinearLayout.HORIZONTAL);
+        thinkingBodyWrap.setVisibility(View.GONE);
+        View thinkBar = new View(host.activity);
+        GradientDrawable tbBg = new GradientDrawable();
+        tbBg.setCornerRadius(host.dp(2));
+        tbBg.setColor(host.p.divider);
+        thinkBar.setBackground(tbBg);
+        LinearLayout.LayoutParams tbLp = new LinearLayout.LayoutParams(
+                host.dp(2.5f), ViewGroup.LayoutParams.MATCH_PARENT);
+        tbLp.setMarginEnd(host.dp(10));
+        thinkingBodyWrap.addView(thinkBar, tbLp);
 
         thinkingBodyTv = new TextView(host.activity);
         thinkingBodyTv.setTextColor(host.p.textSecondary);
-        thinkingBodyTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
-        thinkingBodyTv.setTypeface(Typeface.MONOSPACE);
+        thinkingBodyTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
         thinkingBodyTv.setTextIsSelectable(true);
-        thinkingBodyTv.setLineSpacing(host.dp(2), 1f);
-        thinkingBodyTv.setPadding(host.dp(12), host.dp(10), host.dp(12), host.dp(10));
-        thinkingBodyTv.setBackground(UiDesign.createInsetSurfaceDrawable(host.p, host.dp(12)));
-        thinkingBodyTv.setVisibility(View.GONE);
-        root.addView(thinkingBodyTv, UiSheetComponents.topMarginLp(host.activity, 4));
+        thinkingBodyTv.setLineSpacing(host.dp(2.5f), 1f);
+        AiSettingsSheet.applyRtlGravity(thinkingBodyTv, host.rtl);
+        thinkingBodyWrap.addView(thinkingBodyTv, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        LinearLayout.LayoutParams thWrapLp = UiSheetComponents.matchWrap();
+        thWrapLp.bottomMargin = host.dp(10);
+        root.addView(thinkingBodyWrap, thWrapLp);
 
         thinkingToggleTv.setOnClickListener(v -> {
             userToggledThinking = true;
             thinkingExpanded = !thinkingExpanded;
-            thinkingBodyTv.setVisibility(thinkingExpanded ? View.VISIBLE : View.GONE);
+            thinkingBodyWrap.setVisibility(thinkingExpanded ? View.VISIBLE : View.GONE);
             updateThinkingToggleLabel();
         });
 
         segmentsContainer = new LinearLayout(host.activity);
         segmentsContainer.setOrientation(LinearLayout.VERTICAL);
         segmentsContainer.setVisibility(View.GONE);
-        root.addView(segmentsContainer, UiSheetComponents.topMarginLp(host.activity, 4));
+        root.addView(segmentsContainer, UiSheetComponents.matchWrap());
 
         citationsSection = new LinearLayout(host.activity);
         citationsSection.setOrientation(LinearLayout.VERTICAL);
@@ -199,31 +240,39 @@ final class AiAssistantTurnCard {
         citationsSection.addView(citationsGroup, UiSheetComponents.topMarginLp(host.activity, 6));
         root.addView(citationsSection, UiSheetComponents.topMarginLp(host.activity, 10));
 
-        actionsRow = new UiWrapFlowLayout(host.activity, 4f, 6f, host.rtl);
-        actionsRow.setVisibility(View.GONE);
-        root.addView(actionsRow, UiSheetComponents.topMarginLp(host.activity, 10));
-
-        metaTv = new TextView(host.activity);
-        metaTv.setTextColor(host.p.textMuted);
-        metaTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
-        AiSettingsSheet.applyRtlGravity(metaTv, host.rtl);
-        metaTv.setVisibility(View.GONE);
-        root.addView(metaTv, UiSheetComponents.topMarginLp(host.activity, 6));
-
         footerDivider = UiSheetComponents.createDivider(host.activity, host.p);
         footerDivider.setVisibility(View.GONE);
-        root.addView(footerDivider, UiSheetComponents.topMarginLp(host.activity, 12));
+        root.addView(footerDivider, UiSheetComponents.topMarginLp(host.activity, 14));
+
+        // Symmetrical full-width bar for standard response actions (Copy / Insert / Quote / Retry)
+        successActionsBar = new LinearLayout(host.activity);
+        successActionsBar.setOrientation(LinearLayout.HORIZONTAL);
+        successActionsBar.setGravity(Gravity.CENTER_VERTICAL);
+        successActionsBar.setVisibility(View.GONE);
+        root.addView(successActionsBar, UiSheetComponents.topMarginLp(host.activity, 10));
+
+        // Wrapping row reserved for error-recovery buttons with longer localized labels
+        actionsRow = new UiWrapFlowLayout(host.activity, 6f, 6f, host.rtl);
+        actionsRow.setVisibility(View.GONE);
+        root.addView(actionsRow, UiSheetComponents.topMarginLp(host.activity, 10));
     }
 
     private TextView createProseTextView() {
         TextView tv = new TextView(host.activity);
         tv.setTextColor(host.p.textPrimary);
         tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f);
-        tv.setLineSpacing(host.dp(3.5f), 1f);
+        tv.setLineSpacing(host.dp(4f), 1f);
         tv.setTextIsSelectable(true);
         tv.setMovementMethod(new AiResponseSheet.SelectableLinkMovementMethod());
         tv.setHighlightColor(host.p.accentSoft);
         return tv;
+    }
+
+    private void syncTopMetaVisibility() {
+        boolean anyVisible = statusTv.getVisibility() == View.VISIBLE
+                || thinkingToggleTv.getVisibility() == View.VISIBLE
+                || metaTv.getVisibility() == View.VISIBLE;
+        topMetaRow.setVisibility(anyVisible ? View.VISIBLE : View.GONE);
     }
 
     void upsertToolStep(AiToolStepEvent step) {
@@ -279,13 +328,15 @@ final class AiAssistantTurnCard {
         currentThinking = thinking != null ? thinking : "";
         if (!currentThinking.isEmpty()) {
             if (thinkingStartMs == 0L) thinkingStartMs = System.currentTimeMillis();
+            statusTv.setVisibility(View.GONE);
             thinkingToggleTv.setVisibility(View.VISIBLE);
             thinkingBodyTv.setText(currentThinking);
             if (currentText.isEmpty() && !userToggledThinking && !thinkingExpanded) {
                 thinkingExpanded = true;
-                thinkingBodyTv.setVisibility(View.VISIBLE);
+                thinkingBodyWrap.setVisibility(View.VISIBLE);
             }
             updateThinkingToggleLabel();
+            syncTopMetaVisibility();
         }
         if (!currentText.isEmpty()) {
             if (!currentThinking.isEmpty() && thinkingEndMs == 0L) {
@@ -293,7 +344,7 @@ final class AiAssistantTurnCard {
                 if (!userToggledThinking && !autoCollapsedThinking) {
                     autoCollapsedThinking = true;
                     thinkingExpanded = false;
-                    thinkingBodyTv.setVisibility(View.GONE);
+                    thinkingBodyWrap.setVisibility(View.GONE);
                 }
                 updateThinkingToggleLabel();
             }
@@ -316,16 +367,27 @@ final class AiAssistantTurnCard {
         if (resp != null) {
             double sec = resp.latencyMs / 1000.0;
             int totalTok = resp.promptTokens + resp.completionTokens;
-            String meta = totalTok > 0
-                    ? Translator.get(Keys.AiMetaTokens, resp.model, sec, totalTok)
-                    : Translator.get(Keys.AiMetaLatency, resp.model, sec);
-            if (resp.usedFallback) {
-                meta = meta + " \u00B7 " + Translator.get(Keys.AiFallbackTag);
+            String headerModelId = host.activeModel != null ? host.activeModel.getModelId() : "";
+            boolean showModelName = resp.usedFallback
+                    || (!TextUtils.isEmpty(resp.model) && !resp.model.equalsIgnoreCase(headerModelId));
+            StringBuilder metaSb = new StringBuilder();
+            if (showModelName && !TextUtils.isEmpty(resp.model)) {
+                metaSb.append(resp.model).append(" \u00B7 ");
             }
-            currentMetaText = meta;
-            metaTv.setText(meta);
+            metaSb.append(String.format(Locale.US, "%.1fs", sec));
+            if (totalTok > 0) {
+                metaSb.append(" \u00B7 ").append(totalTok >= 1000
+                        ? String.format(Locale.US, "%.1fk tok", totalTok / 1000.0)
+                        : (totalTok + " tok"));
+            }
+            if (resp.usedFallback) {
+                metaSb.append(" \u00B7 ").append(Translator.get(Keys.AiFallbackTag));
+            }
+            currentMetaText = metaSb.toString();
+            metaTv.setText(currentMetaText);
             metaTv.setVisibility(View.VISIBLE);
         }
+        syncTopMetaVisibility();
 
         populateActions(true);
     }
@@ -346,7 +408,7 @@ final class AiAssistantTurnCard {
             }
             if (!currentThinking.isEmpty()) {
                 thinkingExpanded = false;
-                thinkingBodyTv.setVisibility(View.GONE);
+                thinkingBodyWrap.setVisibility(View.GONE);
                 thinkingToggleTv.setVisibility(View.VISIBLE);
                 thinkingBodyTv.setText(currentThinking);
                 updateThinkingToggleLabel();
@@ -368,6 +430,7 @@ final class AiAssistantTurnCard {
 
         syncSegments(currentText);
         populateCitationChips(currentText);
+        syncTopMetaVisibility();
         populateActions(!currentText.trim().isEmpty());
     }
 
@@ -396,6 +459,7 @@ final class AiAssistantTurnCard {
         statusTv.setText(Translator.get(Keys.AiStopped));
 
         finalizeThinkingBlock();
+        syncTopMetaVisibility();
 
         boolean hasText = !currentText.trim().isEmpty();
         if (hasText) {
@@ -416,6 +480,7 @@ final class AiAssistantTurnCard {
         statusTv.setVisibility(View.VISIBLE);
         statusTv.setTextColor(host.errorColor);
         statusTv.setText(Translator.get(Keys.AiErrorPrefix, errorMsg));
+        syncTopMetaVisibility();
         if (!currentText.isEmpty()) {
             syncSegments(currentText);
         }
@@ -429,7 +494,7 @@ final class AiAssistantTurnCard {
         if (thinkingEndMs == 0L) thinkingEndMs = now;
         if (!userToggledThinking) {
             thinkingExpanded = false;
-            thinkingBodyTv.setVisibility(View.GONE);
+            thinkingBodyWrap.setVisibility(View.GONE);
         }
         thinkingToggleTv.setVisibility(View.VISIBLE);
         thinkingBodyTv.setText(currentThinking);
@@ -685,49 +750,58 @@ final class AiAssistantTurnCard {
     }
 
     private void populateActions(boolean hasSuccessText) {
+        successActionsBar.removeAllViews();
         actionsRow.removeAllViews();
         footerDivider.setVisibility(View.VISIBLE);
-        actionsRow.setVisibility(View.VISIBLE);
 
         if (hasSuccessText && !TextUtils.isEmpty(currentText)) {
+            actionsRow.setVisibility(View.GONE);
+            successActionsBar.setVisibility(View.VISIBLE);
+
             final String copyLbl = Translator.get(Keys.AiCopy);
-            final TextView copyBtn = createIconActionItem(
-                    copyLbl, UiVectorIcons.copyIcon(host.p.textSecondary), false);
-            copyBtn.setOnClickListener(v -> {
+            final TextView[] copyLabelHolder = new TextView[1];
+            View copySlot = createBalancedActionSlot(
+                    copyLbl, UiVectorIcons.copyIcon(host.p.textPrimary), false, copyLabelHolder);
+            copySlot.setOnClickListener(v -> {
                 host.copyToClipboard(currentText);
-                flashCopiedState(copyBtn, copyLbl, host.p.textSecondary);
+                if (copyLabelHolder[0] != null) {
+                    flashCopiedState(copyLabelHolder[0], copyLbl, host.p.textPrimary);
+                }
             });
-            actionsRow.addView(copyBtn);
+            addBalancedActionSlot(copySlot);
 
             if (host.spec.onInsertToComposer != null) {
-                TextView insertBtn = createIconActionItem(
+                View insertSlot = createBalancedActionSlot(
                         Translator.get(Keys.AiInsertComposer),
-                        UiVectorIcons.insertIcon(host.p.tokens.accentText), true);
-                insertBtn.setOnClickListener(v -> {
+                        UiVectorIcons.insertIcon(host.p.tokens.accentText), true, null);
+                insertSlot.setOnClickListener(v -> {
                     host.sheet.dismiss();
                     host.spec.onInsertToComposer.accept(currentText);
                 });
-                actionsRow.addView(insertBtn);
+                addBalancedActionSlot(insertSlot);
             }
 
             if (host.spec.onInsertAsQuote != null) {
-                TextView quoteBtn = createIconActionItem(
+                View quoteSlot = createBalancedActionSlot(
                         Translator.get(Keys.AiInsertQuote),
-                        UiVectorIcons.quoteIcon(host.p.textSecondary), false);
-                quoteBtn.setOnClickListener(v -> {
+                        UiVectorIcons.quoteIcon(host.p.textPrimary), false, null);
+                quoteSlot.setOnClickListener(v -> {
                     host.sheet.dismiss();
                     host.spec.onInsertAsQuote.accept(currentText);
                 });
-                actionsRow.addView(quoteBtn);
+                addBalancedActionSlot(quoteSlot);
             }
 
-            TextView retryBtn = createIconActionItem(
+            View retrySlot = createBalancedActionSlot(
                     Translator.get(Keys.AiRetry),
-                    UiVectorIcons.restartIcon(host.p.textSecondary), false);
-            retryBtn.setOnClickListener(v -> host.retryFromTurn(assistantIndex));
-            actionsRow.addView(retryBtn);
+                    UiVectorIcons.restartIcon(host.p.textPrimary), false, null);
+            retrySlot.setOnClickListener(v -> host.retryFromTurn(assistantIndex));
+            addBalancedActionSlot(retrySlot);
             return;
         }
+
+        successActionsBar.setVisibility(View.GONE);
+        actionsRow.setVisibility(View.VISIBLE);
 
         // Interactive Error Recovery actions
         if (lastError instanceof AiHttpClient.HttpStatusException) {
@@ -761,6 +835,60 @@ final class AiAssistantTurnCard {
         addErrorRecoveryButtons();
     }
 
+    private void addBalancedActionSlot(View slot) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                0, host.dp(38), 1f);
+        if (successActionsBar.getChildCount() > 0) {
+            lp.setMarginStart(host.dp(6));
+        }
+        successActionsBar.addView(slot, lp);
+    }
+
+    private View createBalancedActionSlot(
+            String label, Drawable icon, boolean accentTinted, TextView[] labelOut) {
+        LinearLayout slot = new LinearLayout(host.activity);
+        slot.setOrientation(LinearLayout.HORIZONTAL);
+        slot.setGravity(Gravity.CENTER);
+        slot.setPadding(host.dp(6), 0, host.dp(6), 0);
+
+        float r = host.dp(11);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setCornerRadius(r);
+        if (accentTinted) {
+            bg.setColor(host.p.accentSoft);
+            bg.setStroke(Math.max(1, host.dp(1f)),
+                    ContrastGuard.withAlpha(host.p.accentBlue, host.p.light ? 72 : 108));
+        } else {
+            bg.setColor(host.p.tokens.pillFillTop);
+            bg.setStroke(Math.max(1, host.dp(0.75f)), host.p.divider);
+        }
+        slot.setBackground(bg);
+        slot.setForeground(UiDesign.createPillRippleOverlay(host.p.ripple, r));
+        UiDesign.attachPressScale(slot);
+
+        if (icon != null) {
+            ImageView iv = new ImageView(host.activity);
+            iv.setImageDrawable(icon);
+            iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            LinearLayout.LayoutParams ivLp = new LinearLayout.LayoutParams(host.dp(14.5f), host.dp(14.5f));
+            ivLp.setMarginEnd(host.dp(5));
+            slot.addView(iv, ivLp);
+        }
+
+        TextView tv = new TextView(host.activity);
+        tv.setText(label);
+        tv.setTextColor(accentTinted ? host.p.tokens.accentText : host.p.textPrimary);
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+        tv.setTypeface(host.mediumTf);
+        tv.setSingleLine(true);
+        tv.setEllipsize(TextUtils.TruncateAt.END);
+        slot.addView(tv, UiSheetComponents.wrapWrap());
+        if (labelOut != null && labelOut.length > 0) {
+            labelOut[0] = tv;
+        }
+        return slot;
+    }
+
     private void addErrorRecoveryButtons() {
         TextView switchBtn = createCompactActionButton(
                 Translator.get(Keys.AiTryAnotherModel), UiSheetComponents.BUTTON_SECONDARY);
@@ -771,36 +899,6 @@ final class AiAssistantTurnCard {
                 Translator.get(Keys.AiRetry), UiSheetComponents.BUTTON_SECONDARY);
         retryBtn.setOnClickListener(v -> host.retryFromTurn(assistantIndex));
         actionsRow.addView(retryBtn);
-    }
-
-    private TextView createIconActionItem(String label, Drawable icon, boolean accentTinted) {
-        TextView btn = new TextView(host.activity);
-        btn.setText(label);
-        btn.setTextColor(accentTinted ? host.p.tokens.accentText : host.p.textSecondary);
-        btn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
-        btn.setTypeface(host.mediumTf);
-        btn.setSingleLine(true);
-        btn.setGravity(Gravity.CENTER_VERTICAL);
-        btn.setMinimumHeight(host.dp(34));
-        btn.setPadding(host.dp(10), host.dp(6), host.dp(11), host.dp(6));
-        if (icon != null) {
-            int sz = host.dp(15);
-            icon.setBounds(0, 0, sz, sz);
-            btn.setCompoundDrawablesRelative(icon, null, null, null);
-            btn.setCompoundDrawablePadding(host.dp(5));
-        }
-        float r = host.dp(17);
-        if (accentTinted) {
-            GradientDrawable bg = new GradientDrawable();
-            bg.setCornerRadius(r);
-            bg.setColor(host.p.accentSoft);
-            btn.setBackground(bg);
-            btn.setForeground(UiDesign.createPillRippleOverlay(host.p.ripple, r));
-        } else {
-            btn.setBackground(UiDesign.createPillRippleOverlay(host.p.ripple, r));
-        }
-        UiDesign.attachPressScale(btn);
-        return btn;
     }
 
     private TextView createCompactActionButton(String label, int style) {

@@ -655,14 +655,16 @@ public final class AiMarkdownFormatter {
                         try { indentLevel = Math.max(0, Math.min(3, Integer.parseInt(b.meta))); }
                         catch (NumberFormatException ignored) {}
                     }
-                    String bulletGlyph = indentLevel == 0 ? "\u2022 " : (indentLevel == 1 ? "\u25E6 " : "\u25AA ");
+                    String bulletGlyph = indentLevel == 0 ? "\u2022  " : (indentLevel == 1 ? "\u25E6  " : "\u25AA  ");
                     sb.append(bulletGlyph);
+                    sb.setSpan(new ForegroundColorSpan(colors.muted),
+                            start, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                     appendInline(sb, b.text, colors, null, onCitationClick, 0);
                     int end = sb.length();
                     int extraIndent = indentLevel * 14;
                     sb.setSpan(new LeadingMarginSpan.Standard(
-                                    dpToPx(4f + extraIndent, safeDensity),
-                                    dpToPx(16f + extraIndent, safeDensity)),
+                                    dpToPx(extraIndent, safeDensity),
+                                    dpToPx(14f + extraIndent, safeDensity)),
                             start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                     break;
                 }
