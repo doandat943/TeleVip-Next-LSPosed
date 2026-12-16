@@ -17,7 +17,7 @@ public final class AiModelUtil {
     private static final SecureRandom RNG = new SecureRandom();
     private static final Pattern CODE_FENCE_RE = Pattern.compile("^```(?:[a-zA-Z0-9_-]+)?\\s*([\\s\\S]*?)\\s*```$");
     private static final Pattern LEAKED_NONCE_TAG_RE = Pattern.compile(
-            "</?(?:msg_data_[0-9a-fA-F]{6}|data-[0-9a-fA-F]{6})>\\s*");
+            "</?(?:msg_data_[0-9a-fA-F]{6,}|data-[0-9a-fA-F]{6,})>\\s*");
     private static final Pattern PRIVATE_172_RE = Pattern.compile("^172\\.(?:1[6-9]|2\\d|3[01])\\..*");
 
     /** Keywords identifying non-text-generation models returned by /models endpoints. */

@@ -5,8 +5,11 @@ import android.graphics.Color;
 import android.graphics.Typeface;
 import android.text.TextUtils;
 import android.util.TypedValue;
+import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.EditText;
+import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -26,11 +29,16 @@ import com.magiii.televipnext.features.ai.context.ChatContextCollector;
 import com.magiii.televipnext.features.ai.core.AiConfig;
 import com.magiii.televipnext.features.ai.core.AiExecutors;
 import com.magiii.televipnext.features.ai.core.AiMessage;
-import com.magiii.televipnext.features.ai.core.AiModelUtil;
+import com.magiii.televipnext.features.ai.core.AiModelRef;
+import com.magiii.televipnext.features.ai.core.AiResolvedModel;
 import com.magiii.televipnext.features.ai.core.AiTaskSlot;
+import com.magiii.televipnext.features.ai.ui.AiLanguagePickerPage;
+import com.magiii.televipnext.features.ai.ui.AiModelPickerPage;
 import com.magiii.televipnext.features.ai.ui.AiResponseSheet;
 import com.magiii.televipnext.features.ai.ui.AiSettingsSheet;
+import com.magiii.televipnext.features.translator.ChatTranslatePrefs;
 import com.magiii.televipnext.features.translator.ComposeTranslateHooks;
+import com.magiii.televipnext.features.translator.TranslatorConfig;
 import com.magiii.televipnext.telegram.virtuals.actionbar.Theme;
 import com.magiii.televipnext.telegram.virtuals.messenger.TelegramMessageStore;
 import com.magiii.televipnext.telegram.virtuals.ui.ChatActivity;
@@ -146,6 +154,79 @@ public final class AiChatCatchupHooks {
         UiBottomSheet sheet = UiBottomSheet.create(
                 activity, p, mediumTf, Translator.get(Keys.AiCatchupTitle), null, 0.78f, 620);
         sheet.enableKeyboardInsets();
+
+        boolean localOnly = PrivacyContext.isLocalOnlyRequired(account, dialogId, true);
+        final AiModelRef[] selectedModelRef = {null};
+        final String[] selectedLangCode = {
+                ChatTranslatePrefs.resolveIncomingLang(account, dialogId, TranslatorConfig.getState())
+        };
+
+        LinearLayout pinnedBar = new LinearLayout(activity);
+        pinnedBar.setOrientation(LinearLayout.VERTICAL);
+        pinnedBar.setPadding(AndroidHelpers.dp(activity, 14), AndroidHelpers.dp(activity, 2),
+                AndroidHelpers.dp(activity, 14), AndroidHelpers.dp(activity, 8));
+
+        HorizontalScrollView ctrlHsv = new HorizontalScrollView(activity);
+        ctrlHsv.setHorizontalScrollBarEnabled(false);
+        ctrlHsv.setFillViewport(true);
+        LinearLayout ctrlRow = new LinearLayout(activity);
+        ctrlRow.setOrientation(LinearLayout.HORIZONTAL);
+        ctrlRow.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
+
+        TextView modelChip = UiSheetComponents.createCompactChip(activity, p, mediumTf, "", true);
+        TextView langChip = UiSheetComponents.createCompactChip(activity, p, mediumTf, "", false);
+
+        Runnable syncControlBar = () -> {
+            AiResolvedModel resolved = selectedModelRef[0] != null
+                    ? AiConfig.resolveModel(selectedModelRef[0])
+                    : AiConfig.resolveModel(AiTaskSlot.DEEP_SUMMARY);
+            if (localOnly && resolved != null && !resolved.isLocalEndpoint()) {
+                resolved = null;
+            }
+            String modelLbl = resolved != null
+                    ? resolved.getDisplayLabel()
+                    : Translator.get(Keys.AiPickModelTitle);
+            modelChip.setText(modelLbl + " \u25BE");
+            UiSheetComponents.styleSelectChip(activity, p, mediumTf, modelChip, resolved != null);
+
+            String autoLbl = Translator.get(Keys.TranslatorTargetLangAuto);
+            String langLbl = TranslatorConfig.getTargetLangLabel(selectedLangCode[0], autoLbl);
+            langChip.setText("\u2192 " + langLbl + " \u25BE");
+            UiSheetComponents.styleSelectChip(activity, p, mediumTf, langChip, !selectedLangCode[0].isEmpty());
+        };
+        syncControlBar.run();
+
+        modelChip.setOnClickListener(v -> AiModelPickerPage.push(
+                activity, sheet, p, mediumTf, rtl,
+                Translator.get(Keys.AiPickModelTitle),
+                selectedModelRef[0],
+                Translator.get(Keys.AiInheritDefault),
+                true,
+                localOnly,
+                picked -> {
+                    selectedModelRef[0] = picked;
+                    syncControlBar.run();
+                }));
+
+        langChip.setOnClickListener(v -> AiLanguagePickerPage.push(
+                activity, sheet, p, mediumTf, rtl,
+                Translator.get(Keys.AiOutputLanguage),
+                selectedLangCode[0],
+                Translator.get(Keys.TranslatorTargetLangAuto),
+                picked -> {
+                    selectedLangCode[0] = picked != null ? picked.trim() : "";
+                    syncControlBar.run();
+                }));
+
+        ctrlRow.addView(modelChip, UiSheetComponents.wrapWrap());
+        LinearLayout.LayoutParams langLp = UiSheetComponents.wrapWrap();
+        langLp.setMarginStart(AndroidHelpers.dp(activity, 6));
+        ctrlRow.addView(langChip, langLp);
+
+        ctrlHsv.addView(ctrlRow, new HorizontalScrollView.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        pinnedBar.addView(ctrlHsv, UiSheetComponents.matchWrap());
+        sheet.addPinnedHeader(pinnedBar, UiSheetComponents.matchWrap());
 
         LinearLayout card = UiSheetComponents.createCard(activity, p);
         card.addView(UiSheetComponents.createSectionHeaderRow(
@@ -316,8 +397,11 @@ public final class AiChatCatchupHooks {
             int chosenRange = selectedRange[0];
             String chosenStyle = selectedStyle[0];
             long chosenSenderId = selectedSenderId[0];
+            AiModelRef chosenModel = selectedModelRef[0];
+            String chosenLang = selectedLangCode[0];
             sheet.dismiss();
-            executeCatchup(activity, chatFrag, account, dialogId, topicId, chosenRange, chosenStyle, chosenSenderId, focus);
+            executeCatchup(activity, chatFrag, account, dialogId, topicId,
+                    chosenRange, chosenStyle, chosenSenderId, focus, chosenModel, chosenLang);
         });
         card.addView(runBtn, blp);
 
@@ -334,7 +418,9 @@ public final class AiChatCatchupHooks {
             int range,
             String style,
             long filterSenderId,
-            String focusQuestion) {
+            String focusQuestion,
+            AiModelRef explicitModelRef,
+            String targetLangCode) {
         final WeakReference<Activity> actRef = new WeakReference<>(activity);
         final WeakReference<Object> chatRef = new WeakReference<>(chatFrag);
         AiExecutors.io().execute(() -> {
@@ -349,7 +435,7 @@ public final class AiChatCatchupHooks {
                 return;
             }
 
-            String lang = AiModelUtil.resolvePreferredLanguageName();
+            String lang = TranslatorConfig.resolveLanguagePromptName(targetLangCode);
             String sys = ChatContextCollector.buildCatchupSystemPrompt(style, lang);
             String usr = ChatContextCollector.buildCatchupUserPrompt(batch.formattedTranscript, focusQuestion);
             String subtitle = Translator.get(Keys.AiCatchupSubtitle, batch.entries.size());
@@ -363,6 +449,9 @@ public final class AiChatCatchupHooks {
                         .title(Translator.get(Keys.AiCatchupTitle))
                         .subtitle(subtitle)
                         .taskSlot(AiTaskSlot.DEEP_SUMMARY)
+                        .explicitModel(explicitModelRef)
+                        .initialLanguageCode(targetLangCode)
+                        .languageSystemPromptBuilder(langName -> ChatContextCollector.buildCatchupSystemPrompt(style, langName))
                         .systemPrompt(sys)
                         .addContextAttachment(new AiResponseSheet.ContextAttachment(
                                 chipLabel, batch.formattedTranscript, false))

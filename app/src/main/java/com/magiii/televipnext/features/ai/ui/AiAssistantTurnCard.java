@@ -232,7 +232,9 @@ final class AiAssistantTurnCard {
             toolStepsGroup.addView(pill);
         } else {
             pill.setText(label);
-            host.stylePillChip(pill, step.status == AiToolStepEvent.Status.DONE);
+            UiSheetComponents.styleSelectChip(
+                    host.activity, host.p, host.mediumTf, pill,
+                    step.status == AiToolStepEvent.Status.DONE);
         }
         if (step.status == AiToolStepEvent.Status.ERROR) {
             pill.setTextColor(host.errorColor);
@@ -704,7 +706,10 @@ final class AiAssistantTurnCard {
                 actionsRow.addView(quoteBtn);
             }
 
-            addRetryAndSwitchButtons(true);
+            TextView retryBtn = createCompactActionButton(
+                    Translator.get(Keys.AiRetry), UiSheetComponents.BUTTON_SECONDARY);
+            retryBtn.setOnClickListener(v -> host.retryFromTurn(assistantIndex));
+            actionsRow.addView(retryBtn);
             return;
         }
 
@@ -737,25 +742,19 @@ final class AiAssistantTurnCard {
             }
         }
 
-        addRetryAndSwitchButtons(false);
+        addErrorRecoveryButtons();
     }
 
-    private void addRetryAndSwitchButtons(boolean retryFirst) {
-        TextView retryBtn = createCompactActionButton(
-                Translator.get(Keys.AiRetry), UiSheetComponents.BUTTON_SECONDARY);
-        retryBtn.setOnClickListener(v -> host.retryFromTurn(assistantIndex));
-
+    private void addErrorRecoveryButtons() {
         TextView switchBtn = createCompactActionButton(
                 Translator.get(Keys.AiTryAnotherModel), UiSheetComponents.BUTTON_SECONDARY);
         switchBtn.setOnClickListener(v -> host.switchModelAndRetryTurn(assistantIndex));
+        actionsRow.addView(switchBtn);
 
-        if (retryFirst) {
-            actionsRow.addView(retryBtn);
-            actionsRow.addView(switchBtn);
-        } else {
-            actionsRow.addView(switchBtn);
-            actionsRow.addView(retryBtn);
-        }
+        TextView retryBtn = createCompactActionButton(
+                Translator.get(Keys.AiRetry), UiSheetComponents.BUTTON_SECONDARY);
+        retryBtn.setOnClickListener(v -> host.retryFromTurn(assistantIndex));
+        actionsRow.addView(retryBtn);
     }
 
     private TextView createCompactActionButton(String label, int style) {

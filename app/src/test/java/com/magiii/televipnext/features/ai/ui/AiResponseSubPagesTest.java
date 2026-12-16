@@ -1,0 +1,109 @@
+package com.magiii.televipnext.features.ai.ui;
+
+import com.magiii.televipnext.features.ai.core.AiMessage;
+import com.magiii.televipnext.features.ai.core.AiModelRef;
+import com.magiii.televipnext.features.ai.core.AiModelUtil;
+
+import org.junit.Test;
+
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.util.ArrayList;
+import java.util.List;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
+
+public class AiResponseSubPagesTest {
+
+    @Test
+    public void extractNonceTagAndStripCleanly() {
+        String msgTag = AiModelUtil.randomDataTag("msg_data_");
+        String wrappedMsg = "Recent chat context:\nAlice: hi\n\nTarget message:\n"
+                + AiModelUtil.wrapWithTag(msgTag, "Hello world!");
+
+        assertEquals(msgTag, AiResponseSubPages.extractNonceTag(wrappedMsg));
+        assertNull(AiResponseSubPages.extractNonceTag("Plain user message without tags"));
+        assertNull(AiResponseSubPages.extractNonceTag(null));
+
+        String displayMsg = AiModelUtil.stripLeakedNonceTags(wrappedMsg).trim();
+        assertFalse(displayMsg.contains("<" + msgTag + ">"));
+        assertFalse(displayMsg.contains("</" + msgTag + ">"));
+        assertTrue(displayMsg.contains("Hello world!"));
+
+        String dataTag = AiModelUtil.randomDataTag();
+        String wrappedData = AiModelUtil.wrapWithTag(dataTag, "Bonjour le monde");
+        assertEquals(dataTag, AiResponseSubPages.extractNonceTag(wrappedData));
+        String displayData = AiModelUtil.stripLeakedNonceTags(wrappedData).trim();
+        assertEquals("Bonjour le monde", displayData);
+    }
+
+    @Test
+    public void normalizeSessionOverridesClampAndRejectInvalid() {
+        assertEquals(Float.valueOf(0.7f), AiResponseSubPages.normalizeSessionTemperature("0.74"));
+        assertEquals(Float.valueOf(2.0f), AiResponseSubPages.normalizeSessionTemperature("5.5"));
+        assertEquals(Float.valueOf(0.0f), AiResponseSubPages.normalizeSessionTemperature("-1.0"));
+        assertNull(AiResponseSubPages.normalizeSessionTemperature(""));
+        assertNull(AiResponseSubPages.normalizeSessionTemperature("NaN"));
+
+        assertEquals(Integer.valueOf(4096), AiResponseSubPages.normalizeSessionMaxTokens("4096"));
+        assertEquals(Integer.valueOf(131072), AiResponseSubPages.normalizeSessionMaxTokens("999999"));
+        assertNull(AiResponseSubPages.normalizeSessionMaxTokens("0"));
+        assertNull(AiResponseSubPages.normalizeSessionMaxTokens("-5"));
+    }
+
+    @Test
+    public void launchSpecSupportsPreflightExplicitModelAndLanguageBuilder() {
+        AiModelRef ref = new AiModelRef("openai", "gpt-4.1");
+        AiResponseSheet.ContextConfig ctxCfg = new AiResponseSheet.ContextConfig(
+                10, 42L, (count, sender) -> null);
+
+        AiResponseSheet.LaunchSpec spec = AiResponseSheet.LaunchSpec.builder()
+                .title("AI Actions")
+                .autoRun(false)
+                .explicitModel(ref)
+                .initialLanguageCode("vi")
+                .languageSystemPromptBuilder(lang -> "Translate to " + lang)
+                .contextConfig(ctxCfg)
+                .userText("Test message")
+                .build();
+
+        assertFalse(spec.autoRun);
+        assertEquals(ref, spec.explicitModel);
+        assertEquals("vi", spec.initialLanguageCode);
+        assertNotNull(spec.languageSystemPromptBuilder);
+        assertEquals("Translate to Vietnamese", spec.languageSystemPromptBuilder.apply("Vietnamese"));
+        assertEquals(10, spec.contextConfig.initialCount);
+        assertEquals(42L, spec.contextConfig.messageSenderId);
+    }
+
+    @Test
+    public void reconcileTrailingUserTurnAppendsAssistantPlaceholder() {
+        List<AiMessage> history = new ArrayList<>();
+        history.add(AiMessage.user("Question"));
+        AiResponseSheet.reconcileUnansweredTrailingUserTurn(history, "[Stopped]");
+        assertEquals(2, history.size());
+        assertEquals(AiMessage.ROLE_ASSISTANT, history.get(1).role);
+        assertEquals("[Stopped]", history.get(1).text);
+    }
+
+    @Test
+    public void unifiedSheetArchitectureHasNoIntermediateGateOrHiddenSlidersTray() throws Exception {
+        Path root = Paths.get("src/main/java/com/magiii/televipnext/features/ai");
+        if (!Files.exists(root)) {
+            root = Paths.get("app/src/main/java/com/magiii/televipnext/features/ai");
+        }
+        String menuHooks = new String(
+                Files.readAllBytes(root.resolve("hooks/AiMessageMenuHooks.java")), StandardCharsets.UTF_8);
+        String responseSheet = new String(
+                Files.readAllBytes(root.resolve("ui/AiResponseSheet.java")), StandardCharsets.UTF_8);
+
+        assertFalse("Intermediate gate sheet must stay deleted", menuHooks.contains("showActionGateSheet"));
+        assertFalse("Hidden bottom sliders tray must stay deleted", responseSheet.contains("optionsTrayHsv"));
+    }
+}
