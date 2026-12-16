@@ -54,11 +54,12 @@ public class DesignEngineTest {
     }
 
     @Test
-    public void allFourMaterialsAndBothModesPassTextContrastThresholds() {
+    public void allMaterialsAndBothModesPassTextContrastThresholds() {
         for (SurfaceMaterial material : SurfaceMaterial.values()) {
             for (boolean light : new boolean[]{true, false}) {
                 ColorTokens tokens = PaletteEngine.synthesizeTokens(
                         material,
+                        AccentColor.ROSE,
                         MaterialSpec.of(material),
                         true,
                         light,
@@ -156,11 +157,36 @@ public class DesignEngineTest {
     }
 
     @Test
-    public void surfaceMaterialPersistsCleanly() {
+    public void surfaceMaterialAndAccentColorPersistIndependently() {
+        DesignConfig.setMaterial(SurfaceMaterial.CLEAN_2);
+        assertEquals(SurfaceMaterial.CLEAN_2, DesignConfig.getCurrentMaterial());
         DesignConfig.setMaterial(SurfaceMaterial.FROSTED_GLASS);
         assertEquals(SurfaceMaterial.FROSTED_GLASS, DesignConfig.getCurrentMaterial());
-        DesignConfig.setMaterial(SurfaceMaterial.NEON_AURORA);
-        assertEquals(SurfaceMaterial.NEON_AURORA, DesignConfig.getCurrentMaterial());
+
+        DesignConfig.setAccentColor(AccentColor.MONET);
+        assertEquals(AccentColor.MONET, DesignConfig.getCurrentAccentColor());
+        DesignConfig.setAccentColor(AccentColor.AURORA);
+        assertEquals(AccentColor.AURORA, DesignConfig.getCurrentAccentColor());
+
+        DesignConfig.State restored = DesignConfig.parseFromJson(DesignConfig.toJson(DesignConfig.getState()));
+        assertEquals(SurfaceMaterial.FROSTED_GLASS, restored.resolveMaterial());
+        assertEquals(AccentColor.AURORA, restored.resolveAccentColor());
+
+        // Decoupled axes: same AccentColor produces the same seed across all 3 SurfaceMaterials
+        DesignConfig.State cleanAura = new DesignConfig.State();
+        cleanAura.material = SurfaceMaterial.CLEAN.slug;
+        cleanAura.accentColor = AccentColor.EMERALD.slug;
+        cleanAura.atmosphereMode = AtmosphereEngine.MODE_OFF;
+        DesignConfig.State glassAura = cleanAura.copy();
+        glassAura.material = SurfaceMaterial.FROSTED_GLASS.slug;
+        ColorTokens tClean = PaletteEngine.resolve(null, true, cleanAura, null);
+        ColorTokens tGlass = PaletteEngine.resolve(null, true, glassAura, null);
+        assertEquals(AccentColor.EMERALD, tClean.accentColor);
+        assertEquals(AccentColor.EMERALD, tGlass.accentColor);
+        assertEquals(SurfaceMaterial.CLEAN, tClean.material);
+        assertEquals(SurfaceMaterial.FROSTED_GLASS, tGlass.material);
+        assertEquals(tClean.accentBlue, tGlass.accentBlue);
+        assertNotEquals(tClean.baseBg, tGlass.baseBg);
     }
 
     @Test
@@ -206,6 +232,7 @@ public class DesignEngineTest {
             for (boolean light : new boolean[]{true, false}) {
                 ColorTokens tokens = PaletteEngine.synthesizeTokens(
                         material,
+                        AccentColor.BLUE,
                         MaterialSpec.of(material),
                         false,
                         light,

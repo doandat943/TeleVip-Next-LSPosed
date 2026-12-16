@@ -9,13 +9,15 @@ import com.magiii.televipnext.design.atmosphere.AtmospherePack;
 import com.magiii.televipnext.design.custom.DesignConfig;
 import com.magiii.televipnext.design.material.MaterialSpec;
 import com.magiii.televipnext.design.material.SurfaceMaterial;
+import com.magiii.televipnext.features.ui.theming.TelegramThemeEngine;
 
 import java.util.Calendar;
 
 /**
- * Resolves WCAG-safe {@link ColorTokens} directly from the active {@link SurfaceMaterial}
- * ({@code Clean}, {@code Material You}, {@code Frosted Glass}, {@code Neon Aurora}) and optional
- * explicit {@link AtmospherePack} accent tinting.
+ * Resolves WCAG-safe {@link ColorTokens} from two orthogonal axes:
+ * {@link SurfaceMaterial} (pure UI shape &amp; material) and {@link AccentColor}
+ * (Follow Telegram, Android 12+ Monet, or curated preset), plus optional explicit
+ * {@link AtmospherePack} accent tinting.
  */
 public final class PaletteEngine {
 
@@ -26,7 +28,7 @@ public final class PaletteEngine {
         try {
             ctx = HostApplicationContext.peekApplicationContext();
         } catch (Throwable ignored) {}
-        return resolve(ctx, light, DesignConfig.getState(), null);
+        return resolve(ctx, light, DesignConfig.getState(), null, null);
     }
 
     public static ColorTokens resolve(boolean light, SurfaceMaterial overrideMaterial) {
@@ -34,7 +36,7 @@ public final class PaletteEngine {
         try {
             ctx = HostApplicationContext.peekApplicationContext();
         } catch (Throwable ignored) {}
-        return resolve(ctx, light, DesignConfig.getState(), overrideMaterial);
+        return resolve(ctx, light, DesignConfig.getState(), overrideMaterial, null);
     }
 
     public static ColorTokens resolve(
@@ -42,9 +44,19 @@ public final class PaletteEngine {
             boolean light,
             DesignConfig.State cfg,
             SurfaceMaterial overrideMaterial) {
+        return resolve(ctx, light, cfg, overrideMaterial, null);
+    }
+
+    public static ColorTokens resolve(
+            Context ctx,
+            boolean light,
+            DesignConfig.State cfg,
+            SurfaceMaterial overrideMaterial,
+            AccentColor overrideColor) {
         DesignConfig.State liveState = DesignConfig.getState();
         DesignConfig.State state = cfg != null ? cfg : new DesignConfig.State();
         SurfaceMaterial material = overrideMaterial != null ? overrideMaterial : state.resolveMaterial();
+        AccentColor accentColor = overrideColor != null ? overrideColor : state.resolveAccentColor();
         MaterialSpec spec = MaterialSpec.of(material);
         AtmospherePack pack;
         if (cfg == liveState) {
@@ -58,27 +70,10 @@ public final class PaletteEngine {
                     cal.get(Calendar.DAY_OF_MONTH));
         }
 
-        int accent;
-        int secondary;
-        int surfaceTint;
-        if (material == SurfaceMaterial.MATERIAL_YOU) {
-            int[] monet = resolveSystemDynamicSeeds(ctx, light);
-            accent = monet[0];
-            secondary = monet[1];
-            surfaceTint = monet[2];
-        } else if (material == SurfaceMaterial.NEON_AURORA) {
-            accent = light ? 0xFF6B4CE6 : 0xFF9F7AEA;
-            secondary = light ? 0xFF00A8CC : 0xFF38BDF8;
-            surfaceTint = light ? 0xFFF3F0FF : 0xFF090717;
-        } else if (material == SurfaceMaterial.FROSTED_GLASS) {
-            accent = light ? 0xFF007AFF : 0xFF54A8FF;
-            secondary = light ? 0xFF5856D6 : 0xFF7B70FF;
-            surfaceTint = light ? 0xFFEEF4FB : 0xFF090F1B;
-        } else {
-            accent = light ? 0xFF007AFF : 0xFF4CA6FF;
-            secondary = light ? 0xFF3B82F6 : 0xFF60A5FA;
-            surfaceTint = light ? 0xFFF2F3F7 : 0xFF101318;
-        }
+        int[] seeds = resolveSeedColors(ctx, light, accentColor);
+        int accent = seeds[0];
+        int secondary = seeds[1];
+        int surfaceTint = seeds[2];
 
         boolean atmosphereTinted = state.atmosphereTintUi && pack != null && pack.isActive();
         if (atmosphereTinted) {
@@ -88,18 +83,47 @@ public final class PaletteEngine {
             secondary = ContrastGuard.blend(secondary, packSec, 0.70f);
         }
 
-        return synthesizeTokens(material, spec, atmosphereTinted, light, accent, secondary, surfaceTint);
+        return synthesizeTokens(material, accentColor, spec, atmosphereTinted, light, accent, secondary, surfaceTint);
+    }
+
+    /**
+     * Resolves {@code [accent, secondary, surfaceTint]} purely from {@link AccentColor}.
+     */
+    public static int[] resolveSeedColors(Context ctx, boolean light, AccentColor color) {
+        AccentColor c = color != null ? color : AccentColor.FOLLOW_TELEGRAM;
+        if (c == AccentColor.MONET) {
+            return resolveSystemDynamicSeeds(ctx, light);
+        }
+        int accent;
+        int secondary;
+        if (c == AccentColor.FOLLOW_TELEGRAM) {
+            accent = TelegramThemeEngine.resolveNativeTelegramAccent(light);
+            secondary = ContrastGuard.shiftHue(accent, 24f);
+        } else {
+            accent = light ? c.accentLight : c.accentDark;
+            secondary = light ? c.secondaryLight : c.secondaryDark;
+        }
+        int surfaceTint = ContrastGuard.blend(
+                light ? 0xFFF4F6FA : 0xFF101318,
+                accent,
+                light ? 0.08f : 0.14f);
+        return new int[]{accent, secondary, surfaceTint};
     }
 
     /** Pure deterministic synthesizer usable directly in unit tests without Android Context. */
     public static ColorTokens synthesizeTokens(
             SurfaceMaterial material,
+            AccentColor accentColor,
             MaterialSpec spec,
             boolean atmosphereTinted,
             boolean light,
             int rawAccent,
             int rawSecondary,
             int surfaceTint) {
+        SurfaceMaterial mat = material != null ? material : SurfaceMaterial.CLEAN;
+        AccentColor color = accentColor != null ? accentColor : AccentColor.FOLLOW_TELEGRAM;
+        MaterialSpec resolvedSpec = spec != null ? spec : MaterialSpec.of(mat);
+
         int baseBg;
         int cardFillTop;
         int cardFillBottom;
@@ -119,8 +143,8 @@ public final class PaletteEngine {
         int glowSecondary;
         int glowTertiary;
 
-        switch (material) {
-            case MATERIAL_YOU:
+        switch (mat) {
+            case CLEAN_2:
                 if (light) {
                     baseBg = ContrastGuard.blend(0xFFF6F7FB, surfaceTint, 0.55f);
                     cardFillTop = ContrastGuard.blend(0xFFFFFFFF, rawAccent, 0.045f);
@@ -161,80 +185,41 @@ public final class PaletteEngine {
 
             case FROSTED_GLASS:
                 if (light) {
-                    baseBg = 0xFFEEF4FB;
+                    baseBg = ContrastGuard.blend(0xFFF2F5FA, rawAccent, 0.06f);
                     cardFillTop = ContrastGuard.argb(232, 255, 255, 255);
-                    cardFillBottom = ContrastGuard.argb(198, 245, 250, 255);
+                    cardFillBottom = ContrastGuard.withAlpha(ContrastGuard.blend(0xFFFFFFFF, rawAccent, 0.04f), 200);
                     cardBorderTop = ContrastGuard.argb(245, 255, 255, 255);
-                    cardBorderBottom = ContrastGuard.argb(72, 165, 195, 232);
+                    cardBorderBottom = ContrastGuard.withAlpha(rawAccent, 68);
                     dialogFillTop = ContrastGuard.argb(248, 255, 255, 255);
-                    dialogFillBottom = ContrastGuard.argb(236, 243, 248, 255);
+                    dialogFillBottom = ContrastGuard.withAlpha(ContrastGuard.blend(0xFFFFFFFF, rawAccent, 0.045f), 236);
                     dialogBorderTop = ContrastGuard.argb(255, 255, 255, 255);
-                    dialogBorderBottom = ContrastGuard.argb(95, 165, 195, 232);
+                    dialogBorderBottom = ContrastGuard.withAlpha(rawAccent, 88);
                     pillFillTop = ContrastGuard.argb(235, 255, 255, 255);
-                    pillFillBottom = ContrastGuard.argb(196, 240, 247, 255);
+                    pillFillBottom = ContrastGuard.withAlpha(ContrastGuard.blend(0xFFFFFFFF, rawAccent, 0.055f), 198);
                     pillBorderTop = ContrastGuard.argb(250, 255, 255, 255);
-                    pillBorderBottom = ContrastGuard.argb(85, 165, 195, 232);
+                    pillBorderBottom = ContrastGuard.withAlpha(rawAccent, 78);
                     tabThumbTop = ContrastGuard.argb(248, 255, 255, 255);
                     tabThumbBorderTop = ContrastGuard.argb(255, 255, 255, 255);
                 } else {
-                    baseBg = 0xFF090F1B;
-                    cardFillTop = ContrastGuard.argb(158, 30, 44, 68);
-                    cardFillBottom = ContrastGuard.argb(128, 17, 26, 43);
-                    cardBorderTop = ContrastGuard.argb(78, 255, 255, 255);
-                    cardBorderBottom = ContrastGuard.argb(18, 120, 175, 255);
-                    dialogFillTop = ContrastGuard.argb(242, 26, 39, 61);
-                    dialogFillBottom = ContrastGuard.argb(236, 16, 24, 40);
-                    dialogBorderTop = ContrastGuard.argb(86, 255, 255, 255);
-                    dialogBorderBottom = ContrastGuard.argb(24, 130, 185, 255);
-                    pillFillTop = ContrastGuard.argb(175, 36, 52, 80);
-                    pillFillBottom = ContrastGuard.argb(140, 21, 32, 52);
-                    pillBorderTop = ContrastGuard.argb(82, 255, 255, 255);
-                    pillBorderBottom = ContrastGuard.argb(22, 120, 180, 255);
-                    tabThumbTop = ContrastGuard.argb(218, 48, 70, 108);
+                    baseBg = ContrastGuard.blend(0xFF0A0D15, rawAccent, 0.08f);
+                    cardFillTop = ContrastGuard.withAlpha(ContrastGuard.blend(0xFF1D2534, rawAccent, 0.14f), 166);
+                    cardFillBottom = ContrastGuard.withAlpha(ContrastGuard.blend(0xFF111622, rawAccent, 0.10f), 136);
+                    cardBorderTop = ContrastGuard.argb(82, 255, 255, 255);
+                    cardBorderBottom = ContrastGuard.withAlpha(rawSecondary, 36);
+                    dialogFillTop = ContrastGuard.withAlpha(ContrastGuard.blend(0xFF1A2232, rawAccent, 0.13f), 242);
+                    dialogFillBottom = ContrastGuard.withAlpha(ContrastGuard.blend(0xFF101522, rawAccent, 0.10f), 236);
+                    dialogBorderTop = ContrastGuard.argb(88, 255, 255, 255);
+                    dialogBorderBottom = ContrastGuard.withAlpha(rawSecondary, 44);
+                    pillFillTop = ContrastGuard.withAlpha(ContrastGuard.blend(0xFF232C3F, rawAccent, 0.15f), 178);
+                    pillFillBottom = ContrastGuard.withAlpha(ContrastGuard.blend(0xFF151C2B, rawAccent, 0.11f), 144);
+                    pillBorderTop = ContrastGuard.argb(84, 255, 255, 255);
+                    pillBorderBottom = ContrastGuard.withAlpha(rawSecondary, 40);
+                    tabThumbTop = ContrastGuard.withAlpha(ContrastGuard.blend(0xFF2F3D57, rawAccent, 0.22f), 220);
                     tabThumbBorderTop = ContrastGuard.argb(104, 255, 255, 255);
                 }
-                glowPrimary = ContrastGuard.withAlpha(rawAccent, light ? 60 : 88);
-                glowSecondary = ContrastGuard.withAlpha(rawSecondary, light ? 46 : 70);
-                glowTertiary = ContrastGuard.withAlpha(ContrastGuard.blend(rawAccent, rawSecondary, 0.5f), light ? 36 : 52);
-                break;
-
-            case NEON_AURORA:
-                if (light) {
-                    baseBg = 0xFFF3F0FF;
-                    cardFillTop = ContrastGuard.argb(242, 255, 255, 255);
-                    cardFillBottom = ContrastGuard.withAlpha(ContrastGuard.blend(0xFFFFFFFF, rawAccent, 0.06f), 226);
-                    cardBorderTop = ContrastGuard.withAlpha(rawAccent, 118);
-                    cardBorderBottom = ContrastGuard.withAlpha(rawSecondary, 74);
-                    dialogFillTop = ContrastGuard.argb(252, 255, 255, 255);
-                    dialogFillBottom = ContrastGuard.withAlpha(ContrastGuard.blend(0xFFFFFFFF, rawAccent, 0.08f), 244);
-                    dialogBorderTop = ContrastGuard.withAlpha(rawAccent, 135);
-                    dialogBorderBottom = ContrastGuard.withAlpha(rawSecondary, 88);
-                    pillFillTop = ContrastGuard.argb(244, 255, 255, 255);
-                    pillFillBottom = ContrastGuard.withAlpha(ContrastGuard.blend(0xFFFFFFFF, rawAccent, 0.08f), 224);
-                    pillBorderTop = ContrastGuard.withAlpha(rawAccent, 125);
-                    pillBorderBottom = ContrastGuard.withAlpha(rawSecondary, 82);
-                    tabThumbTop = ContrastGuard.argb(252, 255, 255, 255);
-                    tabThumbBorderTop = ContrastGuard.withAlpha(rawAccent, 155);
-                } else {
-                    baseBg = 0xFF090717;
-                    cardFillTop = ContrastGuard.argb(188, 28, 22, 56);
-                    cardFillBottom = ContrastGuard.argb(166, 17, 14, 38);
-                    cardBorderTop = ContrastGuard.withAlpha(rawAccent, 138);
-                    cardBorderBottom = ContrastGuard.withAlpha(rawSecondary, 72);
-                    dialogFillTop = ContrastGuard.argb(246, 26, 20, 52);
-                    dialogFillBottom = ContrastGuard.argb(242, 16, 13, 36);
-                    dialogBorderTop = ContrastGuard.withAlpha(rawAccent, 156);
-                    dialogBorderBottom = ContrastGuard.withAlpha(rawSecondary, 88);
-                    pillFillTop = ContrastGuard.argb(198, 34, 26, 66);
-                    pillFillBottom = ContrastGuard.argb(176, 20, 17, 44);
-                    pillBorderTop = ContrastGuard.withAlpha(rawAccent, 140);
-                    pillBorderBottom = ContrastGuard.withAlpha(rawSecondary, 84);
-                    tabThumbTop = ContrastGuard.withAlpha(ContrastGuard.blend(0xFF33266B, rawAccent, 0.25f), 232);
-                    tabThumbBorderTop = ContrastGuard.withAlpha(rawAccent, 185);
-                }
-                glowPrimary = ContrastGuard.withAlpha(rawAccent, light ? 78 : 114);
-                glowSecondary = ContrastGuard.withAlpha(rawSecondary, light ? 60 : 88);
-                glowTertiary = ContrastGuard.withAlpha(ContrastGuard.blend(rawAccent, 0xFFEC4899, 0.5f), light ? 44 : 66);
+                glowPrimary = ContrastGuard.withAlpha(rawAccent, light ? 58 : 92);
+                glowSecondary = ContrastGuard.withAlpha(rawSecondary, light ? 44 : 74);
+                glowTertiary = ContrastGuard.withAlpha(ContrastGuard.blend(rawAccent, rawSecondary, 0.5f), light ? 34 : 54);
                 break;
 
             case CLEAN:
@@ -312,13 +297,13 @@ public final class PaletteEngine {
         int ripple = ContrastGuard.withAlpha(accentBlue, light ? 28 : 42);
         int switchTrackOff = light ? 0x330F172A : 0x3AFFFFFF;
         int switchTrackOnStart = accentBlue;
-        int switchTrackOnEnd = spec.gradientControls
+        int switchTrackOnEnd = resolvedSpec.gradientControls
                 ? ContrastGuard.blend(accentBlue, accentSecondary, 0.55f)
                 : accentBlue;
         int switchThumb = 0xFFFFFFFF;
 
         return new ColorTokens(
-                material, spec, atmosphereTinted, light,
+                mat, color, resolvedSpec, atmosphereTinted, light,
                 baseBg, glowPrimary, glowSecondary, glowTertiary,
                 cardFillTop, cardFillBottom, cardBorderTop, cardBorderBottom,
                 dialogFillTop, dialogFillBottom, dialogBorderTop, dialogBorderBottom,
@@ -333,12 +318,12 @@ public final class PaletteEngine {
     }
 
     /**
-     * Reads Android 12+ system Material You Monet palette tokens ({@code system_accent1_*},
+     * Reads Android 12+ system Monet dynamic wallpaper palette tokens ({@code system_accent1_*},
      * {@code system_accent2_*}, {@code system_neutral1_*}) natively with zero extra dependencies.
      */
     private static int[] resolveSystemDynamicSeeds(Context ctx, boolean light) {
-        int fallbackAccent = light ? 0xFF2563EB : 0xFF93C5FD;
-        int fallbackSecondary = light ? 0xFF4F46E5 : 0xFFA5B4FC;
+        int fallbackAccent = light ? AccentColor.MONET.accentLight : AccentColor.MONET.accentDark;
+        int fallbackSecondary = light ? AccentColor.MONET.secondaryLight : AccentColor.MONET.secondaryDark;
         int fallbackTint = light ? 0xFFF3F6FC : 0xFF11151D;
         if (ctx == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
             return new int[]{fallbackAccent, fallbackSecondary, fallbackTint};

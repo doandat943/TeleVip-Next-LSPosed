@@ -64,17 +64,12 @@ public final class ChatWallpaperMoodOverlay {
                 botAlpha = 8;
             } else {
                 switch (tokens.material) {
-                    case NEON_AURORA:
-                        topAlpha = light ? 36 : 56;
-                        midAlpha = light ? 18 : 30;
-                        botAlpha = light ? 30 : 46;
-                        break;
                     case FROSTED_GLASS:
                         topAlpha = light ? 28 : 42;
                         midAlpha = light ? 14 : 22;
                         botAlpha = light ? 24 : 36;
                         break;
-                    case MATERIAL_YOU:
+                    case CLEAN_2:
                         topAlpha = light ? 26 : 38;
                         midAlpha = light ? 14 : 20;
                         botAlpha = light ? 20 : 32;

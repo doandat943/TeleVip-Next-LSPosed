@@ -3,21 +3,17 @@ package com.magiii.televipnext.design.material;
 import com.magiii.televipnext.core.i18n.Keys;
 
 /**
- * Surface Material languages for TeleVip Next's Design Studio.
- * <p>
- * Defines the 4 Clean Core v2 surface styles:
+ * Pure UI geometry &amp; material languages for TeleVip Next's Design Studio (decoupled from color).
  * <ul>
  *     <li>{@link #CLEAN} — crisp elevated cards, hairline borders, underline tabs</li>
- *     <li>{@link #MATERIAL_YOU} — Android 12+ Material You dynamic wallpaper tonal surfaces</li>
- *     <li>{@link #FROSTED_GLASS} — frosted translucent specular glass panels with floating tabs</li>
- *     <li>{@link #NEON_AURORA} — ambient radial aurora glow, luminous borders, gradient controls</li>
+ *     <li>{@link #CLEAN_2} — generously rounded tonal cards with segmented pill tabs</li>
+ *     <li>{@link #FROSTED_GLASS} — floating pill chrome, translucent specular glass panels, radial backdrop</li>
  * </ul>
  */
 public enum SurfaceMaterial {
     CLEAN(0, "clean", Keys.DesignMaterialClean, Keys.DesignMaterialCleanDesc),
-    MATERIAL_YOU(1, "material_you", Keys.DesignMaterialYou, Keys.DesignMaterialYouDesc),
-    FROSTED_GLASS(2, "frosted_glass", Keys.DesignMaterialFrostedGlass, Keys.DesignMaterialFrostedGlassDesc),
-    NEON_AURORA(3, "neon_aurora", Keys.DesignMaterialNeonAurora, Keys.DesignMaterialNeonAuroraDesc);
+    CLEAN_2(1, "clean_2", Keys.DesignMaterialClean2, Keys.DesignMaterialClean2Desc),
+    FROSTED_GLASS(2, "frosted_glass", Keys.DesignMaterialFrostedGlass, Keys.DesignMaterialFrostedGlassDesc);
 
     public final int id;
     public final String slug;

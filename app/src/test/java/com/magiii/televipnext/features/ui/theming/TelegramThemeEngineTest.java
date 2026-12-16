@@ -4,6 +4,7 @@ import com.magiii.televipnext.core.config.JsonConfigStore;
 import com.magiii.televipnext.design.custom.DesignConfig;
 import com.magiii.televipnext.design.material.MaterialSpec;
 import com.magiii.televipnext.design.material.SurfaceMaterial;
+import com.magiii.televipnext.design.tokens.AccentColor;
 import com.magiii.televipnext.design.tokens.ColorTokens;
 import com.magiii.televipnext.design.tokens.ContrastGuard;
 import com.magiii.televipnext.design.tokens.PaletteEngine;
@@ -28,6 +29,7 @@ public class TelegramThemeEngineTest {
         int tint = light ? 0xFFF2F6FC : 0xFF0E1320;
         return PaletteEngine.synthesizeTokens(
                 material,
+                AccentColor.AURORA,
                 MaterialSpec.of(material),
                 true,
                 light,
@@ -64,15 +66,15 @@ public class TelegramThemeEngineTest {
                 assertNotEquals(tokens.accentBlue, div.intValue());
                 assertEquals(0xFF, (div >>> 24) & 0xFF);
             }
-            assertEquals("All 4 materials should produce distinct surfaces (isDark=" + isDark + ")",
-                    4, secondarySurfaces.size());
+            assertEquals("All 3 materials should produce distinct surfaces (isDark=" + isDark + ")",
+                    SurfaceMaterial.values().length, secondarySurfaces.size());
         }
     }
 
     @Test
     public void smartActionBarAdaptsToModernLightAndClassicColoredHeaders() {
         DesignConfig.State st = activeThemeState();
-        ColorTokens tokens = makeTokens(SurfaceMaterial.MATERIAL_YOU, true, 0xFFEAB308, 0xFFEA580C);
+        ColorTokens tokens = makeTokens(SurfaceMaterial.CLEAN_2, true, 0xFFEAB308, 0xFFEA580C);
 
         // Modern white Day ActionBar -> gets light tonal surface
         Integer modernBar = TelegramThemeEngine.resolveColorOverride(
@@ -118,7 +120,7 @@ public class TelegramThemeEngineTest {
                 ContrastGuard.contrastRatio(0xFFFFFFFF, satOut) >= ContrastGuard.MIN_TEXT_CONTRAST);
 
         // 3. Dark outgoing bubble (#2B5278, white text) -> WCAG >= 5.0 against white
-        ColorTokens darkTokens = makeTokens(SurfaceMaterial.NEON_AURORA, false, 0xFF38BDF8, 0xFFC084FC);
+        ColorTokens darkTokens = makeTokens(SurfaceMaterial.FROSTED_GLASS, false, 0xFF38BDF8, 0xFFC084FC);
         Integer darkOut = TelegramThemeEngine.resolveColorOverride(
                 "chat_outBubble", 0xFF2B5278, darkTokens, st, true);
         assertNotNull(darkOut);
@@ -130,7 +132,7 @@ public class TelegramThemeEngineTest {
     public void amoledBlackComposesWithActiveThemeAccentsAndBubbles() {
         DesignConfig.State st = activeThemeState();
         st.amoledBlackTelegram = true;
-        ColorTokens darkTokens = makeTokens(SurfaceMaterial.MATERIAL_YOU, false, 0xFFA855F7, 0xFFEC4899);
+        ColorTokens darkTokens = makeTokens(SurfaceMaterial.CLEAN_2, false, 0xFFA855F7, 0xFFEC4899);
 
         // Surfaces become Pure AMOLED Black
         assertEquals(Integer.valueOf(TelegramThemeEngine.COLOR_PURE_BLACK),
@@ -197,7 +199,7 @@ public class TelegramThemeEngineTest {
         assertEquals(4, lightWp.length);
         assertTrue(ContrastGuard.relativeLuminance(lightWp[0]) > 0.55);
 
-        ColorTokens darkTokens = makeTokens(SurfaceMaterial.NEON_AURORA, false, 0xFFA855F7, 0xFFEC4899);
+        ColorTokens darkTokens = makeTokens(SurfaceMaterial.FROSTED_GLASS, false, 0xFFA855F7, 0xFFEC4899);
         int[] darkWp = WallpaperRenderer.resolveGradientColors(darkTokens, true, false);
         assertEquals(4, darkWp.length);
         assertTrue(ContrastGuard.relativeLuminance(darkWp[0]) < 0.15);
@@ -209,7 +211,7 @@ public class TelegramThemeEngineTest {
 
     @Test
     public void lightGradientStopsAndBannerSurfacesStayOpaqueAndLuminousWithDarkAccents() {
-        ColorTokens darkOliveMonet = makeTokens(SurfaceMaterial.MATERIAL_YOU, true, 0xFF6A5F00, 0xFF606144);
+        ColorTokens darkOliveMonet = makeTokens(SurfaceMaterial.CLEAN_2, true, 0xFF6A5F00, 0xFF606144);
         int[] stops = WallpaperRenderer.resolveGradientColors(darkOliveMonet, false, false);
         assertEquals(4, stops.length);
         for (int stop : stops) {
@@ -365,13 +367,17 @@ public class TelegramThemeEngineTest {
         off.material = "clean";
         String offSig1 = TelegramThemeEngine.buildColorThemeSignature(off);
         assertEquals("off", offSig1);
-        off.material = "neon_aurora";
+        off.material = "frosted_glass";
+        off.accentColor = AccentColor.AURORA.slug;
         off.atmosphereMode = "pack";
         off.atmosphereTintUi = true;
         assertEquals(offSig1, TelegramThemeEngine.buildColorThemeSignature(off));
 
         DesignConfig.State on = activeThemeState();
         String sigUntinted = TelegramThemeEngine.buildColorThemeSignature(on);
+        on.accentColor = AccentColor.EMERALD.slug;
+        assertNotEquals(sigUntinted, TelegramThemeEngine.buildColorThemeSignature(on));
+        on.accentColor = AccentColor.FOLLOW_TELEGRAM.slug;
         on.atmosphereTintUi = true;
         assertNotEquals(sigUntinted, TelegramThemeEngine.buildColorThemeSignature(on));
 
@@ -414,8 +420,8 @@ public class TelegramThemeEngineTest {
     public void problematicNativeKeysStayUntouchedAndDialogCardsKeepHierarchy() {
         DesignConfig.State st = activeThemeState();
         st.amoledBlackTelegram = true;
-        ColorTokens darkTokens = makeTokens(SurfaceMaterial.MATERIAL_YOU, false, 0xFF38BDF8, 0xFF818CF8);
-        ColorTokens lightOlive = makeTokens(SurfaceMaterial.MATERIAL_YOU, true, 0xFF6A5F00, 0xFF606144);
+        ColorTokens darkTokens = makeTokens(SurfaceMaterial.CLEAN_2, false, 0xFF38BDF8, 0xFF818CF8);
+        ColorTokens lightOlive = makeTokens(SurfaceMaterial.CLEAN_2, true, 0xFF6A5F00, 0xFF606144);
 
         String[] untouchedKeys = {
                 "chats_pinnedOverlay",

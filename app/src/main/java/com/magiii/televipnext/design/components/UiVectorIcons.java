@@ -17,7 +17,6 @@ import com.magiii.televipnext.design.atmosphere.AtmosphereArtwork;
 import com.magiii.televipnext.design.atmosphere.AtmosphereEngine;
 import com.magiii.televipnext.design.atmosphere.AtmospherePack;
 import com.magiii.televipnext.design.custom.DesignConfig;
-import com.magiii.televipnext.design.material.SurfaceMaterial;
 import com.magiii.televipnext.design.tokens.ContrastGuard;
 
 /**
@@ -527,8 +526,8 @@ public final class UiVectorIcons {
         };
     }
 
-    public static Drawable brandEmblemDrawable(SurfaceMaterial material, int cornerRadiusPx) {
-        SurfaceMaterial m = material != null ? material : SurfaceMaterial.CLEAN;
+    public static Drawable brandEmblemDrawable(
+            int accentPrimary, int accentSecondary, boolean gradientFill, int cornerRadiusPx) {
         final AtmospherePack pack = AtmosphereEngine.resolveActivePack();
 
         final boolean hasAccessory = pack.isActive()
@@ -541,21 +540,15 @@ public final class UiVectorIcons {
                     GradientDrawable.Orientation.TL_BR,
                     new int[]{pack.accentLight, pack.secondaryLight});
             eyeColor = ContrastGuard.blend(pack.accentLight, pack.secondaryLight, 0.45f);
-        } else if (m == SurfaceMaterial.FROSTED_GLASS) {
+        } else if (gradientFill) {
             bg = new GradientDrawable(
                     GradientDrawable.Orientation.TL_BR,
-                    new int[]{Color.rgb(56, 189, 248), Color.rgb(0, 122, 255)});
-            eyeColor = Color.rgb(24, 150, 252);
-        } else if (m == SurfaceMaterial.NEON_AURORA) {
-            bg = new GradientDrawable(
-                    GradientDrawable.Orientation.TL_BR,
-                    new int[]{Color.rgb(139, 92, 246), Color.rgb(236, 72, 153)});
-            eyeColor = Color.rgb(184, 82, 200);
+                    new int[]{accentPrimary, accentSecondary});
+            eyeColor = ContrastGuard.blend(accentPrimary, accentSecondary, 0.45f);
         } else {
-            int brandBlue = Color.rgb(0, 122, 255);
             bg = new GradientDrawable();
-            bg.setColor(brandBlue);
-            eyeColor = brandBlue;
+            bg.setColor(accentPrimary);
+            eyeColor = accentPrimary;
         }
         bg.setCornerRadius(cornerRadiusPx);
 
@@ -714,6 +707,20 @@ public final class UiVectorIcons {
                         path2.quadTo(18.8f, 19.5f, 18.8f, 18.2f);
                         path2.lineTo(18.8f, 15.5f);
                         break;
+                    case ICON_UI:
+                        // Layered surfaces / UI planes
+                        path1.moveTo(12.0f, 4.6f);
+                        path1.lineTo(19.6f, 8.8f);
+                        path1.lineTo(12.0f, 13.0f);
+                        path1.lineTo(4.4f, 8.8f);
+                        path1.close();
+                        path2.moveTo(4.4f, 12.8f);
+                        path2.lineTo(12.0f, 17.0f);
+                        path2.lineTo(19.6f, 12.8f);
+                        path3.moveTo(4.4f, 16.4f);
+                        path3.lineTo(12.0f, 20.2f);
+                        path3.lineTo(19.6f, 16.4f);
+                        break;
                     case ICON_LANGUAGE:
                         rect.set(8.6f, 4.4f, 15.4f, 19.6f);
                         break;
@@ -813,6 +820,11 @@ public final class UiVectorIcons {
                         c.drawPath(path1, fill);
                         break;
                     case ICON_UI:
+                        stroke.setStrokeWidth(1.85f);
+                        c.drawPath(path1, stroke);
+                        c.drawPath(path2, stroke);
+                        c.drawPath(path3, stroke);
+                        break;
                     case ICON_PALETTE:
                         c.drawCircle(12f, 12f, 7.8f, stroke);
                         c.drawCircle(9.1f, 9.5f, 1.3f, fill);

@@ -282,7 +282,7 @@ public class SettingsBackupCodecTest {
 
         // Minimal incoming backup (only sets DesignEngineData, no filters section, no translator section)
         String minimalJson = SettingsBackupCodec.exportToJson(
-                Collections.singletonMap(Keys.DesignEngineData, "{\"material\":\"neon_aurora\"}"), "1.0", false).json;
+                Collections.singletonMap(Keys.DesignEngineData, "{\"material\":\"clean_2\",\"accentColor\":\"aurora\"}"), "1.0", false).json;
         SettingsBackupCodec.ParseResult parsed = SettingsBackupCodec.parseFromJson(minimalJson);
 
         SettingsBackupCodec.ApplyPlan resetPlan =
@@ -295,7 +295,7 @@ public class SettingsBackupCodecTest {
         assertTrue(resetPlan.keysToRemove.contains(Keys.TranslatorData));
         // Imported key is written, NOT removed
         assertFalse(resetPlan.keysToRemove.contains(Keys.DesignEngineData));
-        assertEquals("{\"material\":\"neon_aurora\"}", resetPlan.valuesToWrite.get(Keys.DesignEngineData));
+        assertEquals("{\"material\":\"clean_2\",\"accentColor\":\"aurora\"}", resetPlan.valuesToWrite.get(Keys.DesignEngineData));
 
         // NEVER touches account-scoped keys or runtime gates
         assertFalse(resetPlan.keysToRemove.contains("LocalPinnedDialogIds_0"));

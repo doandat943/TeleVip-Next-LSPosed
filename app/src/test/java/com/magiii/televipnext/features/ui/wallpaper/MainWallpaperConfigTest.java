@@ -187,7 +187,7 @@ public class MainWallpaperConfigTest {
         assertEquals(DesignConfig.MAIN_WALLPAPER_OFF, offSig);
 
         // Unrelated changes while Main Wallpaper is OFF keep the same "off" signature
-        st.material = "neon_aurora";
+        st.material = "frosted_glass";
         st.telegramMainWallpaperBlur = 15;
         st.amoledBlackTelegram = true;
         assertEquals(offSig, MainWallpaperEngine.buildMainWallpaperSignature(st));

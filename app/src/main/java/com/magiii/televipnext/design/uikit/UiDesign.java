@@ -118,8 +118,7 @@ public final class UiDesign {
             this.light = t.light;
             this.usesFloatingChrome = t.spec.usesFloatingChrome;
             this.usesInsideSectionHeaders = (t.material != SurfaceMaterial.CLEAN);
-            this.usesSolidBadges = (t.material == SurfaceMaterial.FROSTED_GLASS
-                    || t.material == SurfaceMaterial.NEON_AURORA);
+            this.usesSolidBadges = (t.material == SurfaceMaterial.FROSTED_GLASS);
             this.cardRadiusDp = t.spec.cardRadiusDp;
             this.dialogRadiusDp = t.spec.dialogRadiusDp;
             this.sheetTopRadiusDp = t.spec.dialogRadiusDp;
@@ -179,6 +178,10 @@ public final class UiDesign {
 
         public static Palette of(boolean light, SurfaceMaterial material) {
             return new Palette(PaletteEngine.resolve(light, material));
+        }
+
+        public static Palette of(ColorTokens tokens) {
+            return new Palette(tokens);
         }
     }
 
@@ -1617,8 +1620,11 @@ public final class UiDesign {
 
     /** Palette-aware brand emblem helper forwarding to {@link UiVectorIcons}. */
     public static Drawable brandEmblemDrawable(Palette p, int cornerRadiusPx) {
+        if (p == null) {
+            return UiVectorIcons.brandEmblemDrawable(0xFF007AFF, 0xFF3B82F6, false, cornerRadiusPx);
+        }
         return UiVectorIcons.brandEmblemDrawable(
-                p != null ? p.style : DesignConfig.getCurrentMaterial(), cornerRadiusPx);
+                p.accentBlue, p.tokens.accentSecondary, p.tokens.spec.gradientControls, cornerRadiusPx);
     }
 
     /** Palette-aware section badge helper forwarding to {@link UiVectorIcons}. */

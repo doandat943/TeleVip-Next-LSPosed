@@ -86,21 +86,14 @@ public final class WallpaperRenderer {
                 return new int[]{c0, c1, c2, c3};
             }
             switch (mat) {
-                case NEON_AURORA:
-                    return new int[]{
-                            ContrastGuard.blend(0xFF0B0820, acc, 0.28f),
-                            ContrastGuard.blend(0xFF140B2E, sec, 0.26f),
-                            ContrastGuard.blend(0xFF0A1026, acc, 0.24f),
-                            ContrastGuard.blend(0xFF190C2C, sec, 0.30f)
-                    };
                 case FROSTED_GLASS:
                     return new int[]{
-                            ContrastGuard.blend(0xFF0B1424, acc, 0.22f),
-                            ContrastGuard.blend(0xFF0E1B30, acc, 0.20f),
-                            ContrastGuard.blend(0xFF0A1220, sec, 0.18f),
-                            ContrastGuard.blend(0xFF122138, sec, 0.22f)
+                            ContrastGuard.blend(0xFF0B1322, acc, 0.24f),
+                            ContrastGuard.blend(0xFF0F182C, sec, 0.22f),
+                            ContrastGuard.blend(0xFF0A101E, acc, 0.20f),
+                            ContrastGuard.blend(0xFF121C32, sec, 0.24f)
                     };
-                case MATERIAL_YOU:
+                case CLEAN_2:
                     return new int[]{
                             ContrastGuard.blend(0xFF101520, acc, 0.22f),
                             ContrastGuard.blend(0xFF161A26, sec, 0.18f),
@@ -119,21 +112,14 @@ public final class WallpaperRenderer {
         }
 
         switch (mat) {
-            case NEON_AURORA:
-                return new int[]{
-                        ContrastGuard.blend(0xFFF9F4FF, acc, 0.18f),
-                        ContrastGuard.blend(0xFFFFF4FB, sec, 0.16f),
-                        ContrastGuard.blend(0xFFF2F8FF, acc, 0.16f),
-                        ContrastGuard.blend(0xFFFAF1FF, sec, 0.18f)
-                };
             case FROSTED_GLASS:
                 return new int[]{
-                        ContrastGuard.blend(0xFFF5FAFF, acc, 0.15f),
-                        ContrastGuard.blend(0xFFF1F7FE, acc, 0.13f),
-                        ContrastGuard.blend(0xFFF8F4FF, sec, 0.12f),
-                        ContrastGuard.blend(0xFFEFF6FD, sec, 0.15f)
+                        ContrastGuard.blend(0xFFF6F9FF, acc, 0.15f),
+                        ContrastGuard.blend(0xFFF3F6FE, sec, 0.14f),
+                        ContrastGuard.blend(0xFFF8F5FF, acc, 0.12f),
+                        ContrastGuard.blend(0xFFF1F6FD, sec, 0.15f)
                 };
-            case MATERIAL_YOU:
+            case CLEAN_2:
                 return new int[]{
                         ContrastGuard.blend(0xFFFAF9FC, acc, 0.12f),
                         ContrastGuard.blend(0xFFFDF9FA, sec, 0.10f),

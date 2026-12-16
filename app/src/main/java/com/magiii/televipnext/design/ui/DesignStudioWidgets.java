@@ -2,12 +2,15 @@ package com.magiii.televipnext.design.ui;
 
 import android.content.Context;
 import android.graphics.Canvas;
+import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RectF;
+import android.graphics.Shader;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.os.Build;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -27,6 +30,7 @@ import com.magiii.televipnext.design.atmosphere.AtmospherePack;
 import com.magiii.televipnext.design.custom.DesignConfig;
 import com.magiii.televipnext.design.material.MaterialRenderer;
 import com.magiii.televipnext.design.material.SurfaceMaterial;
+import com.magiii.televipnext.design.tokens.AccentColor;
 import com.magiii.televipnext.design.tokens.ColorTokens;
 import com.magiii.televipnext.design.tokens.ContrastGuard;
 import com.magiii.televipnext.design.tokens.PaletteEngine;
@@ -309,6 +313,169 @@ final class DesignStudioWidgets {
     }
 
     /**
+     * Orthogonal Accent Color picker: dynamic sources ({@link AccentColor#FOLLOW_TELEGRAM} and
+     * Android 12+ {@link AccentColor#MONET}) on top, followed by 6 curated dual-tone swatches.
+     */
+    static LinearLayout buildAccentColorPicker(
+            Context ctx,
+            UiDesign.Palette p,
+            Typeface mediumTf,
+            boolean rtl,
+            AccentColor activeColor,
+            java.util.function.Consumer<AccentColor> onSelect) {
+        LinearLayout wrap = new LinearLayout(ctx);
+        wrap.setOrientation(LinearLayout.VERTICAL);
+        int padH = AndroidHelpers.dp(ctx, 14);
+        wrap.setPadding(padH, AndroidHelpers.dp(ctx, 12), padH, AndroidHelpers.dp(ctx, 14));
+
+        // Row 1: Dynamic source pills (Follow Telegram + Monet on Android 12+)
+        LinearLayout dynamicRow = new LinearLayout(ctx);
+        dynamicRow.setOrientation(LinearLayout.HORIZONTAL);
+        dynamicRow.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
+        boolean showMonet = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S;
+        AccentColor[] dynamicSources = showMonet
+                ? new AccentColor[]{AccentColor.FOLLOW_TELEGRAM, AccentColor.MONET}
+                : new AccentColor[]{AccentColor.FOLLOW_TELEGRAM};
+
+        int gapPx = AndroidHelpers.dp(ctx, 8);
+        for (int i = 0; i < dynamicSources.length; i++) {
+            final AccentColor c = dynamicSources[i];
+            boolean selected = (c == activeColor);
+            int[] seeds = PaletteEngine.resolveSeedColors(ctx, p.light, c);
+            LinearLayout pill = buildDynamicColorChip(ctx, p, mediumTf, rtl, c, seeds[0], seeds[1], selected, () -> {
+                if (!selected) onSelect.accept(c);
+            });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            if (i > 0) lp.setMarginStart(gapPx);
+            dynamicRow.addView(pill, lp);
+        }
+        wrap.addView(dynamicRow, UiSheetComponents.matchWrap());
+
+        // Row 2: 6 curated dual-tone circular swatches
+        LinearLayout swatchRow = new LinearLayout(ctx);
+        swatchRow.setOrientation(LinearLayout.HORIZONTAL);
+        swatchRow.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
+        swatchRow.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams srLp = UiSheetComponents.matchWrap();
+        srLp.topMargin = AndroidHelpers.dp(ctx, 12);
+
+        int outerSize = AndroidHelpers.dp(ctx, 42);
+        int ringPad = AndroidHelpers.dp(ctx, 3);
+        int checkSize = AndroidHelpers.dp(ctx, 16);
+
+        for (AccentColor c : AccentColor.values()) {
+            if (c.dynamic) continue;
+            final AccentColor preset = c;
+            boolean selected = (preset == activeColor);
+            int acc = p.light ? preset.accentLight : preset.accentDark;
+            int sec = p.light ? preset.secondaryLight : preset.secondaryDark;
+
+            FrameLayout slot = new FrameLayout(ctx);
+            FrameLayout ring = new FrameLayout(ctx);
+            ring.setPadding(ringPad, ringPad, ringPad, ringPad);
+            if (selected) {
+                GradientDrawable ringBg = new GradientDrawable();
+                ringBg.setShape(GradientDrawable.OVAL);
+                ringBg.setColor(0x00000000);
+                ringBg.setStroke(Math.max(2, AndroidHelpers.dp(ctx, 2f)), acc);
+                ring.setBackground(ringBg);
+            }
+            ring.setContentDescription(Translator.get(preset.labelKey));
+            UiDesign.attachPressScale(ring);
+            ring.setOnClickListener(v -> {
+                v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+                if (!selected) onSelect.accept(preset);
+            });
+
+            FrameLayout dot = new FrameLayout(ctx);
+            GradientDrawable dotBg = new GradientDrawable(
+                    GradientDrawable.Orientation.TL_BR, new int[]{acc, sec});
+            dotBg.setShape(GradientDrawable.OVAL);
+            dotBg.setStroke(Math.max(1, AndroidHelpers.dp(ctx, 0.75f)),
+                    p.light ? 0x1A0F172A : 0x2AFFFFFF);
+            dot.setBackground(dotBg);
+            if (selected) {
+                ImageView checkIv = new ImageView(ctx);
+                checkIv.setImageDrawable(UiVectorIcons.checkIcon(ContrastGuard.bestOnColor(acc)));
+                dot.addView(checkIv, new FrameLayout.LayoutParams(checkSize, checkSize, Gravity.CENTER));
+            }
+            ring.addView(dot, new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+            slot.addView(ring, new FrameLayout.LayoutParams(outerSize, outerSize, Gravity.CENTER));
+            swatchRow.addView(slot, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        }
+        wrap.addView(swatchRow, srLp);
+        return wrap;
+    }
+
+    private static LinearLayout buildDynamicColorChip(
+            Context ctx,
+            UiDesign.Palette p,
+            Typeface mediumTf,
+            boolean rtl,
+            AccentColor color,
+            int seedPrimary,
+            int seedSecondary,
+            boolean selected,
+            Runnable onClick) {
+        LinearLayout chip = new LinearLayout(ctx);
+        chip.setOrientation(LinearLayout.HORIZONTAL);
+        chip.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        chip.setGravity(Gravity.CENTER_VERTICAL);
+        chip.setMinimumHeight(AndroidHelpers.dp(ctx, 42));
+        chip.setPadding(AndroidHelpers.dp(ctx, 12), AndroidHelpers.dp(ctx, 8),
+                AndroidHelpers.dp(ctx, 12), AndroidHelpers.dp(ctx, 8));
+
+        float r = AndroidHelpers.dp(ctx, 13);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setCornerRadius(r);
+        bg.setColor(selected ? p.accentSoft : p.pillFillTop);
+        bg.setStroke(Math.max(1, AndroidHelpers.dp(ctx, selected ? 1.5f : 0.75f)),
+                selected ? p.accentBlue : p.divider);
+        chip.setBackground(bg);
+        chip.setForeground(UiDesign.createPillRippleOverlay(p.ripple, r));
+        chip.setClipToOutline(true);
+        UiDesign.attachPressScale(chip);
+        chip.setOnClickListener(v -> {
+            v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+            onClick.run();
+        });
+
+        View dot = new View(ctx);
+        GradientDrawable dotBg = new GradientDrawable(
+                GradientDrawable.Orientation.TL_BR, new int[]{seedPrimary, seedSecondary});
+        dotBg.setShape(GradientDrawable.OVAL);
+        dotBg.setStroke(Math.max(1, AndroidHelpers.dp(ctx, 0.75f)),
+                p.light ? 0x1A0F172A : 0x2AFFFFFF);
+        dot.setBackground(dotBg);
+        int dotPx = AndroidHelpers.dp(ctx, 18);
+        LinearLayout.LayoutParams dotLp = new LinearLayout.LayoutParams(dotPx, dotPx);
+
+        TextView lbl = new TextView(ctx);
+        lbl.setText(Translator.get(color.labelKey));
+        lbl.setTextColor(selected ? p.tokens.accentText : p.textPrimary);
+        lbl.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
+        lbl.setTypeface(selected ? mediumTf : Typeface.DEFAULT);
+        lbl.setSingleLine(true);
+        lbl.setEllipsize(TextUtils.TruncateAt.END);
+        lbl.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
+        lbl.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+        LinearLayout.LayoutParams lblLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+
+        if (rtl) {
+            dotLp.leftMargin = AndroidHelpers.dp(ctx, 8);
+            chip.addView(lbl, lblLp);
+            chip.addView(dot, dotLp);
+        } else {
+            dotLp.rightMargin = AndroidHelpers.dp(ctx, 8);
+            chip.addView(dot, dotLp);
+            chip.addView(lbl, lblLp);
+        }
+        return chip;
+    }
+
+    /**
      * HorizontalScrollView that claims horizontal drags once horizontal slop is crossed so
      * swiping through cards inside a tabbed {@code UiBottomSheet} never accidentally triggers
      * a tab switch, while vertical drags continue to scroll the outer sheet seamlessly.
@@ -447,13 +614,16 @@ final class DesignStudioWidgets {
         private final Drawable miniCard;
         private final float d;
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint switchPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Path clipPath = new Path();
         private final RectF bgRect = new RectF();
-        private final RectF barRect = new RectF();
+        private final RectF headerRect = new RectF();
+        private final RectF tabRect = new RectF();
         private final RectF cardRect = new RectF();
         private final RectF textRect = new RectF();
         private final RectF switchRect = new RectF();
         private final int textBarColor;
+        private final int tabTrackColor;
         private int lastW = -1;
         private int lastH = -1;
 
@@ -462,9 +632,10 @@ final class DesignStudioWidgets {
             this.tokens = PaletteEngine.resolve(ctx, light, cfg != null ? cfg : DesignConfig.getState(), material);
             this.backdrop = MaterialRenderer.createBackdropDrawable(tokens);
             this.d = ctx.getResources().getDisplayMetrics().density;
-            float cardR = Math.min(9f * d, tokens.spec.cardRadiusDp * 0.36f * d);
-            this.miniCard = UiDesign.createCardDrawable(UiDesign.Palette.of(light, material), cardR);
+            float cardR = Math.min(10f * d, tokens.spec.cardRadiusDp * 0.42f * d);
+            this.miniCard = UiDesign.createCardDrawable(UiDesign.Palette.of(tokens), cardR);
             this.textBarColor = ContrastGuard.withAlpha(tokens.textPrimary, 150);
+            this.tabTrackColor = ContrastGuard.withAlpha(tokens.textTertiary, light ? 46 : 64);
         }
 
         @Override
@@ -475,6 +646,8 @@ final class DesignStudioWidgets {
 
             ColorTokens t = tokens;
             float r = 9f * d;
+            float pad = 6f * d;
+            float cardTop = pad + 14.5f * d;
             if (w != lastW || h != lastH) {
                 lastW = w;
                 lastH = h;
@@ -482,6 +655,17 @@ final class DesignStudioWidgets {
                 clipPath.reset();
                 clipPath.addRoundRect(bgRect, r, r, Path.Direction.CW);
                 backdrop.setBounds(0, 0, w, h);
+                cardRect.set(pad, cardTop, w - pad, h - pad);
+                float cy = cardRect.centerY();
+                switchRect.set(w - pad - 18f * d, cy - 4f * d, w - pad - 5f * d, cy + 4f * d);
+                if (t.switchTrackOnStart != t.switchTrackOnEnd) {
+                    switchPaint.setShader(new LinearGradient(
+                            switchRect.left, cy, switchRect.right, cy,
+                            t.switchTrackOnStart, t.switchTrackOnEnd, Shader.TileMode.CLAMP));
+                } else {
+                    switchPaint.setShader(null);
+                    switchPaint.setColor(t.switchTrackOnStart);
+                }
             }
 
             int sc = canvas.save();
@@ -489,13 +673,45 @@ final class DesignStudioWidgets {
             backdrop.draw(canvas);
             canvas.restoreToCount(sc);
 
-            float pad = 6f * d;
-            paint.setColor(t.accentBlue);
-            barRect.set(pad, pad, w * 0.40f, pad + 4.5f * d);
-            canvas.drawRoundRect(barRect, 2.2f * d, 2.2f * d, paint);
+            // Structural header & tab indicator reflecting the exact MaterialSpec
+            if (t.spec.usesFloatingChrome) {
+                // Centered floating brand pill + side action dots
+                float pillW = w * 0.44f;
+                float pillL = (w - pillW) * 0.5f;
+                paint.setColor(t.pillFillTop);
+                headerRect.set(pillL, pad, pillL + pillW, pad + 6.5f * d);
+                canvas.drawRoundRect(headerRect, 3.25f * d, 3.25f * d, paint);
+                paint.setColor(t.accentBlue);
+                canvas.drawCircle(pillL + 4.5f * d, pad + 3.25f * d, 1.8f * d, paint);
+                paint.setColor(t.pillFillTop);
+                canvas.drawCircle(pad + 3.2f * d, pad + 3.25f * d, 3.0f * d, paint);
+                canvas.drawCircle(w - pad - 3.2f * d, pad + 3.25f * d, 3.0f * d, paint);
+            } else {
+                // Classic left-aligned title bar
+                paint.setColor(t.accentBlue);
+                headerRect.set(pad, pad, w * 0.38f, pad + 4.2f * d);
+                canvas.drawRoundRect(headerRect, 2.1f * d, 2.1f * d, paint);
+            }
 
-            float cardTop = pad + 9f * d;
-            cardRect.set(pad, cardTop, w - pad, h - pad);
+            if (t.spec.useSegmentedTabs) {
+                // Segmented pill tab strip (Clean 2 & Frosted Glass)
+                float tabTop = pad + 8.0f * d;
+                paint.setColor(tabTrackColor);
+                tabRect.set(pad, tabTop, w - pad, tabTop + 4.2f * d);
+                canvas.drawRoundRect(tabRect, 2.1f * d, 2.1f * d, paint);
+                paint.setColor(t.tabThumbTop);
+                tabRect.set(pad + 1f * d, tabTop + 0.7f * d, pad + (w - 2f * pad) * 0.36f, tabTop + 3.5f * d);
+                canvas.drawRoundRect(tabRect, 1.6f * d, 1.6f * d, paint);
+            } else {
+                // Underline tab rail (Clean)
+                float lineY = pad + 10.5f * d;
+                paint.setColor(tabTrackColor);
+                canvas.drawRect(pad, lineY, w - pad, lineY + 1.0f * d, paint);
+                paint.setColor(t.accentBlue);
+                tabRect.set(pad, lineY - 0.6f * d, pad + (w - 2f * pad) * 0.34f, lineY + 1.0f * d);
+                canvas.drawRoundRect(tabRect, 0.8f * d, 0.8f * d, paint);
+            }
+
             miniCard.setBounds(
                     Math.round(cardRect.left), Math.round(cardRect.top),
                     Math.round(cardRect.right), Math.round(cardRect.bottom));
@@ -506,9 +722,7 @@ final class DesignStudioWidgets {
             textRect.set(pad + 6f * d, cy - 2.2f * d, w * 0.56f, cy + 2.2f * d);
             canvas.drawRoundRect(textRect, 2.2f * d, 2.2f * d, paint);
 
-            paint.setColor(t.switchTrackOnStart);
-            switchRect.set(w - pad - 18f * d, cy - 4f * d, w - pad - 5f * d, cy + 4f * d);
-            canvas.drawRoundRect(switchRect, 4f * d, 4f * d, paint);
+            canvas.drawRoundRect(switchRect, 4f * d, 4f * d, switchPaint);
 
             paint.setColor(t.switchThumb);
             canvas.drawCircle(w - pad - 9f * d, cy, 2.6f * d, paint);

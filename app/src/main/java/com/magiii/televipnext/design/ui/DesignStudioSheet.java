@@ -16,6 +16,7 @@ import com.magiii.televipnext.design.atmosphere.AtmospherePack;
 import com.magiii.televipnext.design.components.UiVectorIcons;
 import com.magiii.televipnext.design.custom.DesignConfig;
 import com.magiii.televipnext.design.material.SurfaceMaterial;
+import com.magiii.televipnext.design.tokens.AccentColor;
 import com.magiii.televipnext.design.uikit.UiBottomSheet;
 import com.magiii.televipnext.design.uikit.UiDesign;
 import com.magiii.televipnext.design.uikit.UiFilePicker;
@@ -52,6 +53,8 @@ public final class DesignStudioSheet {
 
     private static final UiOptionSpec OPT_SURFACE_MATERIAL =
             UiOptionSpec.of("SurfaceMaterial", Keys.DesignSurfaceMaterial);
+    private static final UiOptionSpec OPT_ACCENT_COLOR =
+            UiOptionSpec.of("AccentColor", Keys.DesignAccentColor);
     private static final UiOptionSpec OPT_APPLY_THEME_TO_TELEGRAM =
             UiOptionSpec.of("ApplyThemeToTelegram", Keys.DesignApplyThemeToTelegram, Keys.DesignApplyThemeToTelegramDesc);
     private static final UiOptionSpec OPT_TELEGRAM_ACCENTS =
@@ -124,9 +127,10 @@ public final class DesignStudioSheet {
 
     public static final UiSheetSpec SPEC = UiSheetSpec
             .card(Keys.DesignStudio, UiSheetSpec.TAB_APPEARANCE, Keys.DesignStudio)
-            .keywords("amoled black snow santa hat non la holiday wallpaper vietnam tet trung thu sakura korea halloween fireworks theme material you frosted glass neon aurora monet bubble dim blur main screen chat list accent surface background gradient pattern photo liquid glass refraction chromatic aberration rim opacity ios translucent")
+            .keywords("amoled black snow santa hat non la holiday wallpaper vietnam tet trung thu sakura korea halloween fireworks theme clean 2 frosted glass aurora monet color palette follow telegram emerald amber rose cyan bubble dim blur main screen chat list accent surface background gradient pattern photo liquid glass refraction chromatic aberration rim opacity ios translucent")
             .options(
                     OPT_SURFACE_MATERIAL,
+                    OPT_ACCENT_COLOR,
                     OPT_APPLY_THEME_TO_TELEGRAM,
                     OPT_TELEGRAM_ACCENTS,
                     OPT_TELEGRAM_SURFACES,
@@ -327,12 +331,13 @@ public final class DesignStudioSheet {
 
         final DesignConfig.State cfg = DesignConfig.getState();
         final SurfaceMaterial activeMaterial = cfg.resolveMaterial();
+        final AccentColor activeColor = cfg.resolveAccentColor();
 
-        // 1. Surface Material Horizontal Carousel Card
+        // 1. Surface Material Horizontal Carousel Card (pure UI geometry & material)
         LinearLayout matCard = UiSheetComponents.createCard(activity, p);
         matCard.addView(DesignStudioWidgets.buildCardHeaderWithPill(
                 activity, p, mediumTf, rtl,
-                p.accentBlue, UiVectorIcons.ICON_PALETTE,
+                p.accentBlue, UiVectorIcons.ICON_UI,
                 Translator.get(OPT_SURFACE_MATERIAL.titleKey),
                 Translator.get(activeMaterial.labelKey)));
         matCard.addView(UiSheetComponents.createDivider(activity, p));
@@ -347,7 +352,26 @@ public final class DesignStudioSheet {
         ui.bind(matCard, OPT_SURFACE_MATERIAL);
         page.addView(matCard, UiSheetComponents.matchWrap());
 
-        // 2. Telegram Theme Card (Hide Seen-style collapsible switch group + AMOLED Black)
+        // 2. Accent Color Card (Follow Telegram, Android 12+ Monet, and curated presets)
+        LinearLayout colorCard = UiSheetComponents.createCard(activity, p);
+        colorCard.addView(DesignStudioWidgets.buildCardHeaderWithPill(
+                activity, p, mediumTf, rtl,
+                p.accentBlue, UiVectorIcons.ICON_PALETTE,
+                Translator.get(OPT_ACCENT_COLOR.titleKey),
+                Translator.get(activeColor.labelKey)));
+        colorCard.addView(UiSheetComponents.createDivider(activity, p));
+        colorCard.addView(DesignStudioWidgets.buildAccentColorPicker(
+                activity, p, mediumTf, rtl, activeColor,
+                c -> {
+                    if (c != DesignConfig.getCurrentAccentColor()) {
+                        DesignConfig.setAccentColor(c);
+                        notifyAndRebind.run();
+                    }
+                }), UiSheetComponents.matchWrap());
+        ui.bind(colorCard, OPT_ACCENT_COLOR);
+        page.addView(colorCard, UiSheetComponents.topMarginLp(activity, 12));
+
+        // 3. Telegram Theme Card (Hide Seen-style collapsible switch group + AMOLED Black)
         LinearLayout tgThemeCard = UiSheetComponents.createCard(activity, p);
         tgThemeCard.addView(UiSheetComponents.createSectionHeaderRow(
                 activity, p, mediumTf,

@@ -18,7 +18,7 @@ import com.magiii.televipnext.design.tokens.ColorTokens;
 import com.magiii.televipnext.design.tokens.ContrastGuard;
 
 /**
- * Pure drawable &amp; Android 12+ surface renderer for all 4 {@link SurfaceMaterial} modes.
+ * Pure drawable &amp; surface renderer for all 3 {@link SurfaceMaterial} modes.
  */
 public final class MaterialRenderer {
 
@@ -32,7 +32,7 @@ public final class MaterialRenderer {
             }
             return new CleanAtmosphereBackdropDrawable(t);
         }
-        if (t.material == SurfaceMaterial.MATERIAL_YOU) {
+        if (t.material == SurfaceMaterial.CLEAN_2) {
             return new TonalAtmosphereBackdropDrawable(t);
         }
         return new AuroraBackdropDrawable(t);
@@ -91,14 +91,14 @@ public final class MaterialRenderer {
     }
 
     /**
-     * Creates a high-contrast dark floating toast pill across all 4 {@link SurfaceMaterial} modes
-     * (solid slate for Clean / Material You; smoked dark specular glass for Frosted Glass &amp; Neon
-     * Aurora in BOTH Light and Dark modes) so floating toasts pop crisply over light &amp; dark cards
-     * and guarantee WCAG AAA (&gt;12:1) contrast with {@link #resolveFloatingToastTextColor(ColorTokens)}.
+     * Creates a high-contrast dark floating toast pill across all {@link SurfaceMaterial} modes
+     * (solid slate for Clean / Clean 2; smoked dark specular glass for Frosted Glass) so floating
+     * toasts pop crisply over light &amp; dark cards and guarantee WCAG AAA (&gt;12:1) contrast with
+     * {@link #resolveFloatingToastTextColor(ColorTokens)}.
      */
     public static Drawable createFloatingToastDrawable(ColorTokens t, float radiusPx, float density) {
         float strokePx = Math.max(1f, density * 0.85f);
-        if (t.material == SurfaceMaterial.CLEAN || t.material == SurfaceMaterial.MATERIAL_YOU) {
+        if (t.material != SurfaceMaterial.FROSTED_GLASS) {
             GradientDrawable bg = new GradientDrawable();
             bg.setShape(GradientDrawable.RECTANGLE);
             bg.setCornerRadius(radiusPx);
@@ -107,18 +107,10 @@ public final class MaterialRenderer {
                     t.light ? 0x20FFFFFF : 0x2EFFFFFF);
             return bg;
         }
-        if (t.material == SurfaceMaterial.NEON_AURORA) {
-            int fillTop = ContrastGuard.argb(236, 26, 20, 52);
-            int fillBottom = ContrastGuard.argb(228, 15, 12, 36);
-            int borderTop = ContrastGuard.withAlpha(t.accentBlue, 156);
-            int borderBottom = ContrastGuard.withAlpha(t.accentSecondary, 92);
-            return new SpecularGlassDrawable(fillTop, fillBottom, borderTop, borderBottom, radiusPx, strokePx);
-        }
-        // FROSTED_GLASS smoked dark glass pill (crisp in both Light & Dark modes)
-        int fillTop = ContrastGuard.argb(232, 22, 33, 52);
-        int fillBottom = ContrastGuard.argb(224, 13, 21, 36);
+        int fillTop = ContrastGuard.withAlpha(ContrastGuard.blend(0xFF162134, t.accentBlue, 0.14f), 232);
+        int fillBottom = ContrastGuard.withAlpha(ContrastGuard.blend(0xFF0D1524, t.accentSecondary, 0.12f), 224);
         int borderTop = ContrastGuard.argb(96, 255, 255, 255);
-        int borderBottom = ContrastGuard.argb(34, 130, 185, 255);
+        int borderBottom = ContrastGuard.withAlpha(t.accentSecondary, 60);
         return new SpecularGlassDrawable(fillTop, fillBottom, borderTop, borderBottom, radiusPx, strokePx);
     }
 

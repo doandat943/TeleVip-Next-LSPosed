@@ -5,6 +5,7 @@ import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.design.atmosphere.AtmosphereEngine;
 import com.magiii.televipnext.design.atmosphere.AtmospherePacks;
 import com.magiii.televipnext.design.material.SurfaceMaterial;
+import com.magiii.televipnext.design.tokens.AccentColor;
 
 import java.util.function.Consumer;
 
@@ -45,8 +46,10 @@ public final class DesignConfig {
     }
 
     public static final class State {
-        /** Surface Material slug ({@code clean}, {@code material_you}, {@code frosted_glass}, {@code neon_aurora}). */
+        /** Surface Material slug ({@code clean}, {@code clean_2}, {@code frosted_glass}). */
         public String material = SurfaceMaterial.CLEAN.slug;
+        /** Accent Color source slug ({@code telegram}, {@code monet}, {@code blue}, {@code aurora}, {@code emerald}, {@code amber}, {@code rose}, {@code cyan}). */
+        public String accentColor = AccentColor.FOLLOW_TELEGRAM.slug;
         /** Atmosphere mode ({@code auto}, {@code pack}, {@code off}). */
         public String atmosphereMode = AtmosphereEngine.MODE_AUTO;
         /** Pinned cultural/holiday pack ID when {@code atmosphereMode == "pack"}. */
@@ -95,6 +98,7 @@ public final class DesignConfig {
         public State copy() {
             State c = new State();
             c.material = material;
+            c.accentColor = accentColor;
             c.atmosphereMode = atmosphereMode;
             c.atmospherePackId = atmospherePackId;
             c.atmosphereTintUi = atmosphereTintUi;
@@ -122,6 +126,7 @@ public final class DesignConfig {
 
         public void normalize() {
             material = SurfaceMaterial.fromSlug(material).slug;
+            accentColor = AccentColor.fromSlug(accentColor).slug;
             atmosphereMode = AtmosphereEngine.normalizeMode(atmosphereMode);
             if (!AtmospherePacks.isBuiltInId(atmospherePackId) || AtmospherePacks.ID_NONE.equals(atmospherePackId)) {
                 atmospherePackId = AtmospherePacks.ID_VIETNAM_NON_LA;
@@ -138,6 +143,10 @@ public final class DesignConfig {
 
         public SurfaceMaterial resolveMaterial() {
             return SurfaceMaterial.fromSlug(material);
+        }
+
+        public AccentColor resolveAccentColor() {
+            return AccentColor.fromSlug(accentColor);
         }
     }
 
@@ -184,6 +193,15 @@ public final class DesignConfig {
     public static void setMaterial(SurfaceMaterial material) {
         if (material == null) return;
         update(s -> s.material = material.slug);
+    }
+
+    public static AccentColor getCurrentAccentColor() {
+        return getState().resolveAccentColor();
+    }
+
+    public static void setAccentColor(AccentColor color) {
+        if (color == null) return;
+        update(s -> s.accentColor = color.slug);
     }
 
     public static void setAtmosphereMode(String mode, String packId) {
