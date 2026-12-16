@@ -35,7 +35,7 @@ import com.magiii.televipnext.design.components.UiVectorIcons;
 /**
  * Reusable mobile-first dual-color keyword tag editor (red Blocked chips stacked directly above
  * green Whitelist exception chips, tap {@code +} to add blocked keyword, long-press {@code +} to
- * add whitelist keyword) used inside {@link MessageFilterSheet}'s unified rule composer.
+ * add whitelist keyword) used inside {@link MessageFiltersSheet}'s unified rule composer.
  */
 public final class FilterKeywordChips {
 

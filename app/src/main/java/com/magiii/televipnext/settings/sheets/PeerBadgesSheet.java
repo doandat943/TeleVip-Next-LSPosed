@@ -28,17 +28,52 @@ import com.magiii.televipnext.core.logging.Logger;
 import com.magiii.televipnext.core.utils.Utils;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Map;
 
 import com.magiii.televipnext.core.utils.AndroidHelpers;
 import com.magiii.televipnext.design.uikit.UiBottomSheet;
 import com.magiii.televipnext.design.uikit.UiDesign;
+import com.magiii.televipnext.design.uikit.UiOptionSpec;
 import com.magiii.televipnext.design.uikit.UiSheetComponents;
+import com.magiii.televipnext.design.uikit.UiSheetScope;
+import com.magiii.televipnext.design.uikit.UiSheetSpec;
 import com.magiii.televipnext.design.components.UiVectorIcons;
 /**
  * Bottom sheet for configuring Peer Badges across Relationship, Intrinsic, and Supplemental layers.
  */
 public final class PeerBadgesSheet {
+
+    private static final UiOptionSpec OPT_SURFACE_AVATAR =
+            UiOptionSpec.of("SurfaceAvatar", Keys.PeerBadgesSurfaceAvatar);
+    private static final UiOptionSpec OPT_SURFACE_PROFILE =
+            UiOptionSpec.of("SurfaceProfile", Keys.PeerBadgesSurfaceProfile);
+    private static final Map<PeerBadgeKind, UiOptionSpec> BADGE_OPTIONS;
+    public static final UiSheetSpec SPEC;
+
+    static {
+        EnumMap<PeerBadgeKind, UiOptionSpec> map = new EnumMap<>(PeerBadgeKind.class);
+        List<UiOptionSpec> allOptions = new ArrayList<>();
+        allOptions.add(OPT_SURFACE_AVATAR);
+        allOptions.add(OPT_SURFACE_PROFILE);
+        for (PeerBadgeKind kind : PeerBadgeKind.values()) {
+            String key = kind.settingsTitleKey;
+            String id = key.startsWith("PeerBadge")
+                    ? key.substring("PeerBadge".length())
+                    : key;
+            UiOptionSpec opt = UiOptionSpec.of(id, key);
+            map.put(kind, opt);
+            allOptions.add(opt);
+        }
+        BADGE_OPTIONS = Collections.unmodifiableMap(map);
+        SPEC = UiSheetSpec
+                .row(Keys.PeerBadges, UiSheetSpec.TAB_APPEARANCE, Keys.DisplayFormattingSettings)
+                .keywords("account chat peer badges mutual contact admin owner bot forum channel avatar profile")
+                .options(allOptions)
+                .build();
+    }
 
     private PeerBadgesSheet() {}
 
@@ -50,12 +85,11 @@ public final class PeerBadgesSheet {
             boolean rtl = Translator.isRtl();
             UiBottomSheet sheet = UiBottomSheet.create(
                     activity, p, mediumTf, Translator.get(Keys.PeerBadges), 0.90f, 680);
+            UiSheetScope ui = UiSheetScope.of(sheet, mediumTf);
 
-            // 1. Live Preview Card
-            LinearLayout previewCard = UiSheetComponents.createCard(activity, p);
-            previewCard.addView(UiSheetComponents.createSectionHeaderRow(
-                    activity, p, mediumTf, Translator.get(Keys.PeerBadgesPreview),
-                    0xFF2AABEE, UiVectorIcons.ICON_SPARKLES));
+            LinearLayout previewCard = ui.card();
+            ui.sectionHeader(previewCard, Keys.PeerBadgesPreview,
+                    0xFF2AABEE, UiVectorIcons.ICON_SPARKLES);
 
             LinearLayout previewBox = new LinearLayout(activity);
             previewBox.setOrientation(LinearLayout.VERTICAL);
@@ -102,35 +136,27 @@ public final class PeerBadgesSheet {
             pBoxLp.setMargins(UiSheetComponents.dp(activity, 14), 0, UiSheetComponents.dp(activity, 14), UiSheetComponents.dp(activity, 8));
             previewCard.addView(previewBox, pBoxLp);
 
-            UiSheetComponents.addCardHint(activity, p, rtl, previewCard,
-                    Translator.get(Keys.PeerBadgesHint));
+            ui.hint(previewCard, Keys.PeerBadgesHint);
 
-            // 2. Display Locations Card
-            LinearLayout surfacesCard = UiSheetComponents.createCard(activity, p);
-            surfacesCard.addView(UiSheetComponents.createSectionHeaderRow(
-                    activity, p, mediumTf, Translator.get(Keys.PeerBadgesSurfacesTitle),
-                    0xFF0EA5E9, UiVectorIcons.ICON_UI));
+            LinearLayout surfacesCard = ui.card();
+            ui.sectionHeader(surfacesCard, Keys.PeerBadgesSurfacesTitle,
+                    0xFF0EA5E9, UiVectorIcons.ICON_UI);
 
-            // 3. Four Focused Badge Type Cards
-            LinearLayout relationshipCard = UiSheetComponents.createCard(activity, p);
-            relationshipCard.addView(UiSheetComponents.createSectionHeaderRow(
-                    activity, p, mediumTf, Translator.get(Keys.PeerBadgesSectionRelationship),
-                    0xFF2AABEE, UiVectorIcons.ICON_PREMIUM));
+            LinearLayout relationshipCard = ui.card();
+            ui.sectionHeader(relationshipCard, Keys.PeerBadgesSectionRelationship,
+                    0xFF2AABEE, UiVectorIcons.ICON_PREMIUM);
 
-            LinearLayout intrinsicCard = UiSheetComponents.createCard(activity, p);
-            intrinsicCard.addView(UiSheetComponents.createSectionHeaderRow(
-                    activity, p, mediumTf, Translator.get(Keys.PeerBadgesSectionIntrinsic),
-                    0xFF0891B2, UiVectorIcons.ICON_MESSAGES));
+            LinearLayout intrinsicCard = ui.card();
+            ui.sectionHeader(intrinsicCard, Keys.PeerBadgesSectionIntrinsic,
+                    0xFF0891B2, UiVectorIcons.ICON_MESSAGES);
 
-            LinearLayout supplementalCard = UiSheetComponents.createCard(activity, p);
-            supplementalCard.addView(UiSheetComponents.createSectionHeaderRow(
-                    activity, p, mediumTf, Translator.get(Keys.PeerBadgesSectionSupplemental),
-                    0xFF7C4DFF, UiVectorIcons.ICON_SPARKLES));
+            LinearLayout supplementalCard = ui.card();
+            ui.sectionHeader(supplementalCard, Keys.PeerBadgesSectionSupplemental,
+                    0xFF7C4DFF, UiVectorIcons.ICON_SPARKLES);
 
-            LinearLayout profileOnlyCard = UiSheetComponents.createCard(activity, p);
-            profileOnlyCard.addView(UiSheetComponents.createSectionHeaderRow(
-                    activity, p, mediumTf, Translator.get(Keys.PeerBadgesSectionProfileOnly),
-                    0xFFF59E0B, UiVectorIcons.ICON_UI));
+            LinearLayout profileOnlyCard = ui.card();
+            ui.sectionHeader(profileOnlyCard, Keys.PeerBadgesSectionProfileOnly,
+                    0xFFF59E0B, UiVectorIcons.ICON_UI);
 
             final UiDesign.PillSwitchView[] masterSwRef = new UiDesign.PillSwitchView[1];
             final LinearLayout[][] pagesRef = new LinearLayout[1][];
@@ -159,29 +185,23 @@ public final class PeerBadgesSheet {
                 }
             };
 
-            masterSwRef[0] = UiSheetComponents.addPinnedMasterCard(
-                    activity, sheet, p, mediumTf, rtl,
-                    Translator.get(Keys.PeerBadges), null,
+            masterSwRef[0] = ui.master(
+                    Keys.PeerBadges, null,
                     PeerBadgesConfig::isEnabled, PeerBadgesConfig::setEnabled, refreshAll);
 
-            UiBottomSheet.TabController tc = sheet.setupTabs(
-                    new String[]{
-                            Translator.get(Keys.PeerBadgesTabDisplay),
-                            Translator.get(Keys.PeerBadgesTabTypes)
-                    },
-                    0);
+            UiBottomSheet.TabController tc = ui.tabs(
+                    Keys.PeerBadgesTabDisplay,
+                    Keys.PeerBadgesTabTypes);
             pagesRef[0] = tc.pages;
 
-            UiSheetComponents.addToggleRow(activity, p, null, rtl, surfacesCard,
-                    Translator.get(Keys.PeerBadgesSurfaceAvatar), null,
+            ui.toggle(surfacesCard, OPT_SURFACE_AVATAR,
                     () -> PeerBadgesConfig.isSurfaceEnabled(PeerBadgesConfig.SURFACE_AVATAR),
                     v -> { if (v) ensureMasterEnabled.run(); PeerBadgesConfig.setSurfaceEnabled(PeerBadgesConfig.SURFACE_AVATAR, v); },
-                    refreshAll, true);
-            UiSheetComponents.addToggleRow(activity, p, null, rtl, surfacesCard,
-                    Translator.get(Keys.PeerBadgesSurfaceProfile), null,
+                    refreshAll);
+            ui.toggle(surfacesCard, OPT_SURFACE_PROFILE,
                     () -> PeerBadgesConfig.isSurfaceEnabled(PeerBadgesConfig.SURFACE_PROFILE),
                     v -> { if (v) ensureMasterEnabled.run(); PeerBadgesConfig.setSurfaceEnabled(PeerBadgesConfig.SURFACE_PROFILE, v); },
-                    refreshAll, true);
+                    refreshAll);
 
             for (PeerBadgeKind k : PeerBadgeKind.values()) {
                 LinearLayout targetCard = k.isProfileOnly()
@@ -189,7 +209,7 @@ public final class PeerBadgesSheet {
                         : (k.layer == Layer.RELATIONSHIP
                                 ? relationshipCard
                                 : (k.layer == Layer.INTRINSIC ? intrinsicCard : supplementalCard));
-                addBadgeToggleRow(activity, p, rtl, targetCard, k.settingsTitleKey, k,
+                addBadgeToggleRow(ui, targetCard, BADGE_OPTIONS.get(k), k,
                         () -> PeerBadgesConfig.isBadgeEnabled(k),
                         v -> { if (v) ensureMasterEnabled.run(); PeerBadgesConfig.setBadgeEnabled(k, v); },
                         refreshAll, true);
@@ -240,7 +260,6 @@ public final class PeerBadgesSheet {
                 bg.setColor(p.pillFillTop);
                 label.setTextColor(p.textSecondary);
                 icon.setGlyphColor(p.textSecondary);
-                // Avoid double-dimming when previewCard itself is already dimmed
                 root.setAlpha(masterEnabled ? 0.68f : 1.0f);
             }
         }
@@ -277,16 +296,17 @@ public final class PeerBadgesSheet {
     }
 
     private static UiDesign.PillSwitchView addBadgeToggleRow(
-            Activity activity,
-            UiDesign.Palette p,
-            boolean rtl,
+            UiSheetScope ui,
             LinearLayout card,
-            String titleKey,
+            UiOptionSpec opt,
             PeerBadgeKind swatchKind,
             UiSheetComponents.BoolGetter getter,
             UiSheetComponents.BoolSetter setter,
             Runnable onUpdate,
             boolean withDivider) {
+        Activity activity = ui.activity;
+        UiDesign.Palette p = ui.palette;
+        boolean rtl = ui.rtl;
         if (withDivider) {
             card.addView(UiSheetComponents.createDivider(activity, p));
         }
@@ -324,7 +344,7 @@ public final class PeerBadgesSheet {
         textLp.setMarginEnd(UiSheetComponents.dp(activity, 12));
 
         TextView titleTv = new TextView(activity);
-        titleTv.setText(Translator.get(titleKey));
+        titleTv.setText(Translator.get(opt.titleKey));
         titleTv.setTextColor(p.textPrimary);
         titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f);
         titleTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
@@ -360,6 +380,7 @@ public final class PeerBadgesSheet {
         row.setOnClickListener(v -> toggle.run());
         sw.setOnClickListener(v -> toggle.run());
         card.addView(row);
+        ui.bind(row, opt);
         return sw;
     }
 

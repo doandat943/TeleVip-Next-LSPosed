@@ -49,7 +49,7 @@ import com.magiii.televipnext.design.uikit.UiDesign;
 import com.magiii.televipnext.design.uikit.UiSheetComponents;
 import com.magiii.televipnext.design.components.UiVectorIcons;
 /**
- * Providers tab and provider/model editor sub-pages extracted from {@link AiPlatformSheet}.
+ * Providers tab and provider/model editor sub-pages extracted from {@link AiSettingsSheet}.
  */
 final class AiProvidersTabPage {
 
@@ -68,7 +68,7 @@ final class AiProvidersTabPage {
             Handler main,
             AtomicBoolean dismissed,
             BiConsumer<String, Boolean> showToast,
-            AiPlatformSheet.SheetCallbacks callbacks) {
+            AiSettingsSheet.SheetCallbacks callbacks) {
         page.removeAllViews();
         AiConfig.State state = AiConfig.getState();
 
@@ -167,7 +167,7 @@ final class AiProvidersTabPage {
         textCol.addView(sub, subLp);
 
         UiDesign.PillSwitchView sw = new UiDesign.PillSwitchView(activity, prov.enabled, p);
-        FrameLayout swHolder = AiPlatformSheet.wrapSwitchTouchTarget(activity, sw, v -> {
+        FrameLayout swHolder = AiSettingsSheet.wrapSwitchTouchTarget(activity, sw, v -> {
             boolean next = !sw.isChecked();
             sw.setChecked(next, true);
             sw.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
@@ -202,7 +202,7 @@ final class AiProvidersTabPage {
             Handler main,
             AtomicBoolean dismissed,
             BiConsumer<String, Boolean> showToast,
-            AiPlatformSheet.SheetCallbacks callbacks) {
+            AiSettingsSheet.SheetCallbacks callbacks) {
         LinearLayout page = sheet.pushPage(
                 Translator.get(isNew ? Keys.AiAddProvider : Keys.AiEditProvider), null);
         if (page == null) return;
@@ -218,7 +218,7 @@ final class AiProvidersTabPage {
         final Runnable[] rebuildProtoRef = new Runnable[1];
         final EditText[] nameEtHolder = new EditText[1];
         if (isNew) {
-            AiPlatformSheet.addFieldLabel(activity, p, mediumTf, rtl, connCard,
+            AiSettingsSheet.addFieldLabel(activity, p, mediumTf, rtl, connCard,
                     Translator.get(Keys.AiQuickPresetsLabel), padH, AndroidHelpers.dp(activity, 14));
             UiWrapFlowLayout presetGroup = new UiWrapFlowLayout(activity, 6f, 6f, rtl);
             String[][] presets = {
@@ -231,7 +231,7 @@ final class AiProvidersTabPage {
                     {"Ollama", AiProtocol.OPENAI_CHAT_COMPLETIONS.id, "http://127.0.0.1:11434/v1"}
             };
             for (String[] preset : presets) {
-                TextView pChip = AiPlatformSheet.buildSelectChip(activity, p, mediumTf, preset[0], false);
+                TextView pChip = AiSettingsSheet.buildSelectChip(activity, p, mediumTf, preset[0], false);
                 pChip.setOnClickListener(v -> {
                     v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
                     if (nameEtHolder[0] != null) nameEtHolder[0].setText(preset[0]);
@@ -245,12 +245,12 @@ final class AiProvidersTabPage {
             prLp.setMargins(padH, AndroidHelpers.dp(activity, 4), padH, AndroidHelpers.dp(activity, 4));
             connCard.addView(presetGroup, prLp);
         }
-        EditText nameEt = AiPlatformSheet.addLabeledField(activity, p, mediumTf, rtl, connCard,
+        EditText nameEt = AiSettingsSheet.addLabeledField(activity, p, mediumTf, rtl, connCard,
                 Translator.get(Keys.AiProviderName), draft.name, "OpenRouter / OpenAI / Ollama",
                 InputType.TYPE_CLASS_TEXT, padH, AndroidHelpers.dp(activity, isNew ? 8 : 14));
         nameEtHolder[0] = nameEt;
 
-        AiPlatformSheet.addFieldLabel(activity, p, mediumTf, rtl, connCard,
+        AiSettingsSheet.addFieldLabel(activity, p, mediumTf, rtl, connCard,
                 Translator.get(Keys.AiProtocolLabel), padH, AndroidHelpers.dp(activity, 10));
         LinearLayout protoWrap = new LinearLayout(activity);
         protoWrap.setOrientation(LinearLayout.VERTICAL);
@@ -262,7 +262,7 @@ final class AiProvidersTabPage {
             UiWrapFlowLayout group = new UiWrapFlowLayout(activity, 6f, 6f, rtl);
             for (AiProtocol pr : AiProtocol.values()) {
                 boolean sel = pr.id.equals(protoRef[0]);
-                TextView chip = AiPlatformSheet.buildSelectChip(activity, p, mediumTf, pr.displayName, sel);
+                TextView chip = AiSettingsSheet.buildSelectChip(activity, p, mediumTf, pr.displayName, sel);
                 chip.setOnClickListener(v -> {
                     if (!pr.id.equals(protoRef[0])) {
                         v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
@@ -279,7 +279,7 @@ final class AiProvidersTabPage {
         };
         rebuildProtoRef[0].run();
 
-        EditText urlEt = AiPlatformSheet.addLabeledField(activity, p, mediumTf, rtl, connCard,
+        EditText urlEt = AiSettingsSheet.addLabeledField(activity, p, mediumTf, rtl, connCard,
                 Translator.get(Keys.AiBaseUrlLabel), draft.baseUrl, AiProtocol.OPENAI_RESPONSES.defaultBaseUrl,
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI, padH, AndroidHelpers.dp(activity, 10));
         urlEtRef[0] = urlEt;
@@ -287,7 +287,7 @@ final class AiProvidersTabPage {
         final String lockedApiKeys = AiKeyStore.isProtected(draft.apiKeys) ? draft.apiKeys : null;
         final String lockedHeaders = AiKeyStore.isProtected(draft.extraHeadersJson) ? draft.extraHeadersJson : null;
 
-        EditText keysEt = AiPlatformSheet.addLabeledField(activity, p, mediumTf, rtl, connCard,
+        EditText keysEt = AiSettingsSheet.addLabeledField(activity, p, mediumTf, rtl, connCard,
                 Translator.get(Keys.AiApiKeysLabel), lockedApiKeys != null ? "" : draft.apiKeys,
                 Translator.get(Keys.AiApiKeysHint),
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS,
@@ -325,7 +325,7 @@ final class AiProvidersTabPage {
         kvtLp.setMargins(padH, AndroidHelpers.dp(activity, 4), padH, AndroidHelpers.dp(activity, 4));
         connCard.addView(keysVisToggle, kvtLp);
 
-        EditText headersEt = AiPlatformSheet.addLabeledField(activity, p, mediumTf, rtl, connCard,
+        EditText headersEt = AiSettingsSheet.addLabeledField(activity, p, mediumTf, rtl, connCard,
                 Translator.get(Keys.AiExtraHeadersLabel), lockedHeaders != null ? "" : draft.extraHeadersJson,
                 "{\"HTTP-Referer\":\"https://example.com\"}",
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE, padH, AndroidHelpers.dp(activity, 10));
@@ -354,13 +354,13 @@ final class AiProvidersTabPage {
         LinearLayout.LayoutParams arLp = UiSheetComponents.matchWrap();
         arLp.setMargins(padH, AndroidHelpers.dp(activity, 4), padH, AndroidHelpers.dp(activity, 8));
 
-        EditText manualModelEt = AiPlatformSheet.createInlineInput(
+        EditText manualModelEt = AiSettingsSheet.createInlineInput(
                 activity, p, rtl, Translator.get(Keys.AiAddManualModelHint));
         manualModelEt.setSingleLine(true);
         manualModelEt.setImeOptions(EditorInfo.IME_ACTION_DONE);
         addRow.addView(manualModelEt, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-        TextView addManualBtn = AiPlatformSheet.buildPrimaryButton(activity, p, mediumTf, "+");
+        TextView addManualBtn = AiSettingsSheet.buildPrimaryButton(activity, p, mediumTf, "+");
         addManualBtn.setMinimumWidth(AndroidHelpers.dp(activity, 44));
         LinearLayout.LayoutParams amLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -368,7 +368,7 @@ final class AiProvidersTabPage {
         addRow.addView(addManualBtn, amLp);
         modelsCard.addView(addRow, arLp);
 
-        TextView syncBtn = AiPlatformSheet.buildTintedAccentButton(
+        TextView syncBtn = AiSettingsSheet.buildTintedAccentButton(
                 activity, p, mediumTf, Translator.get(Keys.AiSyncModels));
         LinearLayout.LayoutParams sbLp = UiSheetComponents.matchWrap();
         sbLp.setMargins(padH, 0, padH, AndroidHelpers.dp(activity, 10));
@@ -452,7 +452,7 @@ final class AiProvidersTabPage {
             AiProvider snapshot = readDraft.get();
             syncBtn.setEnabled(false);
             syncBtn.setText(Translator.get(Keys.AiFetchingModels));
-            AiPlatformSheet.IO_EXECUTOR.execute(() -> {
+            AiSettingsSheet.IO_EXECUTOR.execute(() -> {
                 try {
                     List<AiModelEntry> discovered = AiHttpClient.fetchModels(snapshot, true);
                     main.post(() -> {
@@ -495,9 +495,9 @@ final class AiProvidersTabPage {
         LinearLayout.LayoutParams brLp = UiSheetComponents.matchWrap();
         brLp.setMargins(padH, AndroidHelpers.dp(activity, 12), padH, AndroidHelpers.dp(activity, 12));
 
-        TextView testBtn = AiPlatformSheet.buildTintedAccentButton(
+        TextView testBtn = AiSettingsSheet.buildTintedAccentButton(
                 activity, p, mediumTf, Translator.get(Keys.AiTestConnection));
-        TextView saveBtn = AiPlatformSheet.buildPrimaryButton(
+        TextView saveBtn = AiSettingsSheet.buildPrimaryButton(
                 activity, p, mediumTf, Translator.get(Keys.AiSaveProfile));
 
         LinearLayout.LayoutParams b1Lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
@@ -511,7 +511,7 @@ final class AiProvidersTabPage {
             UiSheetComponents.addActionRow(activity, p, mediumTf, rtl, actionCard,
                     Translator.get(Keys.AiDeleteProvider), errorColor, true, () -> {
                         String provLabel = !TextUtils.isEmpty(draft.name) ? draft.name : draft.id;
-                        AiPlatformSheet.confirmDelete(
+                        AiSettingsSheet.confirmDelete(
                                 activity,
                                 Translator.get(Keys.AiDeleteProvider),
                                 provLabel,
@@ -533,7 +533,7 @@ final class AiProvidersTabPage {
             testStatusTv.setVisibility(View.VISIBLE);
             testStatusTv.setTextColor(p.textSecondary);
             testStatusTv.setText("...");
-            AiPlatformSheet.IO_EXECUTOR.execute(() -> {
+            AiSettingsSheet.IO_EXECUTOR.execute(() -> {
                 AiHttpClient.TestResult res = AiHttpClient.testConnection(snapshot, "");
                 main.post(() -> {
                     if (dismissed.get()) return;
@@ -636,7 +636,7 @@ final class AiProvidersTabPage {
         }
 
         UiDesign.PillSwitchView sw = new UiDesign.PillSwitchView(activity, m.enabled, p);
-        FrameLayout swHolder = AiPlatformSheet.wrapSwitchTouchTarget(activity, sw, v -> {
+        FrameLayout swHolder = AiSettingsSheet.wrapSwitchTouchTarget(activity, sw, v -> {
             boolean next = !sw.isChecked();
             sw.setChecked(next, true);
             sw.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
@@ -688,13 +688,13 @@ final class AiProvidersTabPage {
         }
 
         // Apply button bar at top for instant reach
-        TextView applyBtn = AiPlatformSheet.buildPrimaryButton(activity, p, mediumTf,
+        TextView applyBtn = AiSettingsSheet.buildPrimaryButton(activity, p, mediumTf,
                 Translator.get(Keys.AiSyncModelsApply, selectedIds.size()));
         LinearLayout.LayoutParams aLp = UiSheetComponents.matchWrap();
         aLp.bottomMargin = AndroidHelpers.dp(activity, 10);
         page.addView(applyBtn, aLp);
 
-        EditText searchEt = AiPlatformSheet.createInlineInput(
+        EditText searchEt = AiSettingsSheet.createInlineInput(
                 activity, p, rtl, Translator.get(Keys.AiSearchModelsHint));
         searchEt.setSingleLine(true);
         LinearLayout.LayoutParams sLp = UiSheetComponents.matchWrap();
@@ -872,12 +872,12 @@ final class AiProvidersTabPage {
         idLp.setMargins(padH, AndroidHelpers.dp(activity, 14), padH, 0);
         card.addView(idBadge, idLp);
 
-        EditText displayEt = AiPlatformSheet.addLabeledField(activity, p, mediumTf, rtl, card,
+        EditText displayEt = AiSettingsSheet.addLabeledField(activity, p, mediumTf, rtl, card,
                 Translator.get(Keys.AiModelDisplayName), draft.displayName, draft.id,
                 InputType.TYPE_CLASS_TEXT, padH, AndroidHelpers.dp(activity, 10));
 
         // Explicit Capability Tags
-        AiPlatformSheet.addFieldLabel(activity, p, mediumTf, rtl, card,
+        AiSettingsSheet.addFieldLabel(activity, p, mediumTf, rtl, card,
                 Translator.get(Keys.AiModelCapabilities), padH, AndroidHelpers.dp(activity, 12));
         LinearLayout capWrap = new LinearLayout(activity);
         capWrap.setOrientation(LinearLayout.VERTICAL);
@@ -891,7 +891,7 @@ final class AiProvidersTabPage {
             UiWrapFlowLayout grp = new UiWrapFlowLayout(activity, 6f, 6f, rtl);
             for (String cap : AiModelEntry.ALL_CAPABILITIES) {
                 boolean active = draft.hasCapability(cap);
-                TextView ch = AiPlatformSheet.buildSelectChip(
+                TextView ch = AiSettingsSheet.buildSelectChip(
                         activity, p, mediumTf, AiModelPickerPage.formatCapabilityLabel(cap), active);
                 ch.setOnClickListener(v -> {
                     v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
@@ -905,16 +905,16 @@ final class AiProvidersTabPage {
         rebuildCapsRef[0].run();
 
         // Reasoning Mode (per-model default; Auto omits from wire)
-        AiPlatformSheet.addFieldLabel(activity, p, mediumTf, rtl, card,
+        AiSettingsSheet.addFieldLabel(activity, p, mediumTf, rtl, card,
                 Translator.get(Keys.AiReasoningLabel), padH, AndroidHelpers.dp(activity, 10));
         final String[] reasonRef = new String[]{draft.reasoningMode};
-        LinearLayout reasonWrap = AiPlatformSheet.buildReasoningChipGroup(activity, p, mediumTf, rtl, reasonRef);
+        LinearLayout reasonWrap = AiSettingsSheet.buildReasoningChipGroup(activity, p, mediumTf, rtl, reasonRef);
         LinearLayout.LayoutParams rwLp = UiSheetComponents.matchWrap();
         rwLp.setMargins(padH, AndroidHelpers.dp(activity, 4), padH, AndroidHelpers.dp(activity, 6));
         card.addView(reasonWrap, rwLp);
 
         // Temperature & Max Tokens overrides (blank = Auto / SDK default)
-        EditText[] numEts = AiPlatformSheet.addTempAndMaxTokensRow(
+        EditText[] numEts = AiSettingsSheet.addTempAndMaxTokensRow(
                 activity, p, mediumTf, rtl, card, draft.temperature, draft.maxTokens, padH);
         EditText tempEt = numEts[0];
         EditText maxEt = numEts[1];
@@ -925,7 +925,7 @@ final class AiProvidersTabPage {
         LinearLayout.LayoutParams bLp = UiSheetComponents.matchWrap();
         bLp.setMargins(padH, AndroidHelpers.dp(activity, 4), padH, AndroidHelpers.dp(activity, 16));
 
-        TextView rmBtn = AiPlatformSheet.buildDangerButton(
+        TextView rmBtn = AiSettingsSheet.buildDangerButton(
                 activity, p, mediumTf, Translator.get(Keys.AiDeleteAction));
         rmBtn.setOnClickListener(v -> {
             sheet.popPage();
@@ -936,13 +936,13 @@ final class AiProvidersTabPage {
         rlp.setMarginEnd(AndroidHelpers.dp(activity, 8));
         btnBar.addView(rmBtn, rlp);
 
-        TextView saveBtn = AiPlatformSheet.buildPrimaryButton(
+        TextView saveBtn = AiSettingsSheet.buildPrimaryButton(
                 activity, p, mediumTf, Translator.get(Keys.AiSaveProfile));
         saveBtn.setOnClickListener(v -> {
             draft.displayName = displayEt.getText() != null ? displayEt.getText().toString().trim() : "";
             draft.reasoningMode = reasonRef[0];
-            draft.temperature = AiPlatformSheet.parseOptionalFloat(tempEt);
-            draft.maxTokens = AiPlatformSheet.parseOptionalInt(maxEt);
+            draft.temperature = AiSettingsSheet.parseOptionalFloat(tempEt);
+            draft.maxTokens = AiSettingsSheet.parseOptionalInt(maxEt);
             draft.normalize();
             sheet.popPage();
             if (onSave != null) onSave.accept(draft);

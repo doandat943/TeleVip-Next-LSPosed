@@ -43,7 +43,6 @@ import com.magiii.televipnext.telegram.virtuals.messenger.UserConfig;
 
 import java.text.SimpleDateFormat;
 import java.util.Date;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -54,7 +53,10 @@ import com.magiii.televipnext.core.utils.ModuleStorage;
 import com.magiii.televipnext.design.uikit.UiBottomSheet;
 import com.magiii.televipnext.design.uikit.UiChatPickerPage;
 import com.magiii.televipnext.design.uikit.UiDesign;
+import com.magiii.televipnext.design.uikit.UiOptionSpec;
 import com.magiii.televipnext.design.uikit.UiSheetComponents;
+import com.magiii.televipnext.design.uikit.UiSheetScope;
+import com.magiii.televipnext.design.uikit.UiSheetSpec;
 import com.magiii.televipnext.features.vault.ui.VaultSheet;
 import com.magiii.televipnext.design.components.UiVectorIcons;
 /**
@@ -64,6 +66,40 @@ import com.magiii.televipnext.design.components.UiVectorIcons;
  * excluded chats picker, and a direct shortcut to the centralized {@link VaultSheet}.
  */
 public final class DeletedMessagesSheet {
+
+    private static final UiOptionSpec OPT_PRIVATE =
+            UiOptionSpec.of("Private", Keys.ShowDeletedPrivate);
+    private static final UiOptionSpec OPT_GROUPS =
+            UiOptionSpec.of("Groups", Keys.ShowDeletedGroups);
+    private static final UiOptionSpec OPT_CHANNELS =
+            UiOptionSpec.of("Channels", Keys.ShowDeletedChannels);
+    private static final UiOptionSpec OPT_BADGE_COMPONENTS =
+            UiOptionSpec.of("BadgeComponents", Keys.DeletedBadgeComponents);
+    private static final UiOptionSpec OPT_BADGE_COLOR =
+            UiOptionSpec.of("BadgeColor", Keys.DeletedBadgeColor);
+    private static final UiOptionSpec OPT_HIGHLIGHT_BUBBLE =
+            UiOptionSpec.of("HighlightBubble", Keys.DeletedHighlightBubble, Keys.DeletedHighlightBubbleDesc);
+    private static final UiOptionSpec OPT_IGNORE_BOTS =
+            UiOptionSpec.of("IgnoreBots", Keys.DeletedIgnoreBots, Keys.DeletedIgnoreBotsDesc);
+    private static final UiOptionSpec OPT_IGNORE_OWN =
+            UiOptionSpec.of("IgnoreOwn", Keys.DeletedIgnoreOwn, Keys.DeletedIgnoreOwnDesc);
+    private static final UiOptionSpec OPT_EXCLUDED_CHATS =
+            UiOptionSpec.of("ExcludedChats", Keys.DeletedExcludedChats, Keys.DeletedExcludedChatsDesc);
+
+    public static final UiSheetSpec SPEC = UiSheetSpec.row(
+            Keys.DeletedMessages, UiSheetSpec.TAB_CHATS, Keys.MessagesSettings)
+            .keywords("anti-delete deleted vault archive backup json restore media highlight bubble")
+            .options(
+                    OPT_PRIVATE,
+                    OPT_GROUPS,
+                    OPT_CHANNELS,
+                    OPT_BADGE_COMPONENTS,
+                    OPT_BADGE_COLOR,
+                    OPT_HIGHLIGHT_BUBBLE,
+                    OPT_IGNORE_BOTS,
+                    OPT_IGNORE_OWN,
+                    OPT_EXCLUDED_CHATS)
+            .build();
 
     private static final int VAULT_BADGE_COLOR = 0xFF7C4DFF;
 
@@ -81,15 +117,15 @@ public final class DeletedMessagesSheet {
             final AtomicBoolean dismissed = new AtomicBoolean(false);
 
             final UiBottomSheet sheet = UiBottomSheet.create(
-                    activity, p, mediumTf, Translator.get(Keys.ShowDeletedMessages), null, 0.90f, 760)
+                    activity, p, mediumTf, Translator.get(Keys.DeletedMessages), null, 0.90f, 760)
                     .setFixedHeight(true);
+            final UiSheetScope ui = UiSheetScope.of(sheet, mediumTf);
             sheet.enableKeyboardInsets();
             final LinearLayout content = sheet.content;
             final Runnable notifyChanged = () -> {
                 if (onChanged != null) onChanged.run();
             };
 
-            // Forward references for master-OFF dimming
             final LinearLayout[] styleCardHolder = new LinearLayout[1];
             final LinearLayout[] behaviorCardHolder = new LinearLayout[1];
             final LinearLayout[] excludedCardHolder = new LinearLayout[1];
@@ -101,12 +137,16 @@ public final class DeletedMessagesSheet {
                 applyCardEnabledState(excludedCardHolder[0], anyScopeOn);
             };
 
-            // 0. Master & Scope Controls Card (Private Chats / Groups / Channels)
-            LinearLayout scopeCard = UiSheetComponents.createCard(activity, p);
+            LinearLayout scopeCard = ui.card();
             final ConfigItem[] scopeItems = {
                     ConfigManager.showDeletedPrivate,
                     ConfigManager.showDeletedGroups,
                     ConfigManager.showDeletedChannels
+            };
+            final UiOptionSpec[] scopeOpts = {
+                    OPT_PRIVATE,
+                    OPT_GROUPS,
+                    OPT_CHANNELS
             };
             final String[] scopeKeys = {
                     Keys.ShowDeletedPrivate,
@@ -124,8 +164,8 @@ public final class DeletedMessagesSheet {
                     if (scopeSwitches[i] != null) scopeSwitches[i].setChecked(enabled, true);
                 }
                 if (masterSwitchHolder[0] != null) masterSwitchHolder[0].setChecked(anyOn, true);
-                if (ConfigManager.showDeletedMessages != null) {
-                    ConfigManager.showDeletedMessages.setEnable(anyOn);
+                if (ConfigManager.deletedMessages != null) {
+                    ConfigManager.deletedMessages.setEnable(anyOn);
                 }
                 if (anyOn) {
                     ShowDeletedMessages.init();
@@ -134,10 +174,10 @@ public final class DeletedMessagesSheet {
                 notifyChanged.run();
             };
 
-            String mDescStr = Translator.getOrDefault(Keys.ShowDeletedMessages + "Desc", "");
+            String mDescStr = Translator.getOrDefault(Keys.DeletedMessages + "Desc", "");
             masterSwitchHolder[0] = UiSheetComponents.addToggleRow(
                     activity, p, mediumTf, rtl, scopeCard,
-                    Translator.get(Keys.ShowDeletedMessages),
+                    Translator.get(Keys.DeletedMessages),
                     TextUtils.isEmpty(mDescStr) ? null : mDescStr,
                     ConfigManager::isShowDeletedAnyEnabled,
                     next -> {
@@ -149,6 +189,7 @@ public final class DeletedMessagesSheet {
                     },
                     syncScopeStates,
                     false);
+            ui.bindMaster(masterSwitchHolder[0]);
 
             for (int i = 0; i < scopeKeys.length; i++) {
                 scopeCard.addView(UiSheetComponents.createDivider(activity, p));
@@ -195,11 +236,11 @@ public final class DeletedMessagesSheet {
                 sRow.setOnClickListener(v -> toggleScope.run());
                 sSw.setOnClickListener(v -> toggleScope.run());
                 scopeCard.addView(sRow, UiSheetComponents.matchWrap());
+                ui.bind(sRow, scopeOpts[idx]);
             }
             content.addView(scopeCard, UiSheetComponents.matchWrap());
 
-            // 1. Live Badge Preview + Style + Color Card
-            LinearLayout styleCard = UiSheetComponents.createCard(activity, p);
+            LinearLayout styleCard = ui.card();
             styleCardHolder[0] = styleCard;
 
             LinearLayout styleBody = new LinearLayout(activity);
@@ -267,6 +308,11 @@ public final class DeletedMessagesSheet {
                     DeletedMessagesConfig.PART_ICON,
                     DeletedMessagesConfig.PART_TEXT,
                     DeletedMessagesConfig.PART_TIME
+            };
+            final String[] partKeys = {
+                    Keys.DeletedPartIcon,
+                    Keys.DeletedPartText,
+                    Keys.DeletedPartTime
             };
             final String[] partLabels = {
                     Translator.get(Keys.DeletedPartIcon),
@@ -351,7 +397,9 @@ public final class DeletedMessagesSheet {
                 row.setOnClickListener(v -> togglePart.run());
                 sw.setOnClickListener(v -> togglePart.run());
                 partsList.addView(row, UiSheetComponents.matchWrap());
+                ui.bind(row, partKeys[idx]);
             }
+            ui.bind(partsList, OPT_BADGE_COMPONENTS);
 
             renderBadgeControls[0] = () -> {
                 int curParts = DeletedMessagesConfig.getBadgeParts();
@@ -425,6 +473,7 @@ public final class DeletedMessagesSheet {
                     dLp.setMarginEnd(UiSheetComponents.dp(activity, 8));
                     colorRow.addView(swatch, dLp);
                 }
+                ui.bind(colorRow, OPT_BADGE_COLOR);
                 if (styleCardHolder[0] != null) {
                     UiSheetComponents.setGroupInteractive(colorRow, ConfigManager.isShowDeletedAnyEnabled());
                 }
@@ -432,44 +481,37 @@ public final class DeletedMessagesSheet {
             renderBadgeControls[0].run();
 
             styleCard.addView(styleBody, UiSheetComponents.matchWrap());
-            UiSheetComponents.addToggleRow(
-                    activity, p, mediumTf, rtl, styleCard,
-                    Translator.get(Keys.DeletedHighlightBubble),
-                    Translator.get(Keys.DeletedHighlightBubbleDesc),
+            ui.toggle(
+                    styleCard,
+                    OPT_HIGHLIGHT_BUBBLE,
                     DeletedMessagesConfig::isHighlightBubble,
                     DeletedMessagesConfig::setHighlightBubble,
                     () -> {
                         renderBadgeControls[0].run();
                         MessageTimeModifier.refreshAllVisibleDeletedCells();
-                    },
-                    true);
+                    });
             content.addView(styleCard, UiSheetComponents.topMarginLp(activity, 12));
 
-            // 2. Behavior Toggles Card
-            LinearLayout behaviorCard = UiSheetComponents.createCard(activity, p);
+            LinearLayout behaviorCard = ui.card();
             behaviorCardHolder[0] = behaviorCard;
 
-            UiSheetComponents.addToggleRow(
-                    activity, p, mediumTf, rtl, behaviorCard,
-                    Translator.get(Keys.DeletedIgnoreBots),
-                    Translator.get(Keys.DeletedIgnoreBotsDesc),
+            ui.toggle(
+                    behaviorCard,
+                    OPT_IGNORE_BOTS,
                     DeletedMessagesConfig::isIgnoreBots,
                     DeletedMessagesConfig::setIgnoreBots,
                     null,
                     false);
 
-            UiSheetComponents.addToggleRow(
-                    activity, p, mediumTf, rtl, behaviorCard,
-                    Translator.get(Keys.DeletedIgnoreOwn),
-                    Translator.get(Keys.DeletedIgnoreOwnDesc),
+            ui.toggle(
+                    behaviorCard,
+                    OPT_IGNORE_OWN,
                     DeletedMessagesConfig::isIgnoreOwnMessages,
                     DeletedMessagesConfig::setIgnoreOwnMessages,
-                    null,
-                    true);
+                    null);
             content.addView(behaviorCard, UiSheetComponents.topMarginLp(activity, 12));
 
-            // 3. Excluded Chats Card
-            LinearLayout excludedCard = UiSheetComponents.createCard(activity, p);
+            LinearLayout excludedCard = ui.card();
             excludedCardHolder[0] = excludedCard;
             excludedCard.setPadding(
                     UiSheetComponents.dp(activity, 16),
@@ -546,10 +588,10 @@ public final class DeletedMessagesSheet {
 
             addExBtn.setOnClickListener(v -> openExcludeChatPicker(
                     activity, sheet, p, mediumTf, rtl, renderExcluded[0]));
+            ui.bind(excludedCard, OPT_EXCLUDED_CHATS);
             content.addView(excludedCard, UiSheetComponents.topMarginLp(activity, 12));
 
-            // 4. Direct Shortcut Card -> Centralized VaultSheet
-            LinearLayout vaultCard = UiSheetComponents.createCard(activity, p);
+            LinearLayout vaultCard = ui.card();
             vaultCard.setOrientation(LinearLayout.HORIZONTAL);
             vaultCard.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
             vaultCard.setGravity(Gravity.CENTER_VERTICAL);
@@ -571,7 +613,7 @@ public final class DeletedMessagesSheet {
             LinearLayout vTextCol = new LinearLayout(activity);
             vTextCol.setOrientation(LinearLayout.VERTICAL);
             TextView vTitle = new TextView(activity);
-            vTitle.setText(Translator.get(Keys.VaultTitle));
+            vTitle.setText(Translator.get(Keys.Vault));
             vTitle.setTextColor(p.textPrimary);
             vTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f);
             vTitle.setTypeface(mediumTf);
@@ -619,9 +661,9 @@ public final class DeletedMessagesSheet {
                 renderExcluded[0].run();
                 notifyChanged.run();
             }));
+            ui.bind(vaultCard, Keys.Vault);
             content.addView(vaultCard, UiSheetComponents.topMarginLp(activity, 12));
 
-            // Apply initial master-OFF and Save-to-Vault dimming
             syncDependencyDimming.run();
 
             sheet.dialog.setOnDismissListener(d -> dismissed.set(true));

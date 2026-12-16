@@ -841,7 +841,7 @@ public class ShowDeletedMessages {
 
     public static boolean isVaultMenuAvailable() {
         return isAnyScopeEnabled()
-                || (ConfigManager.saveEditsHistory != null && ConfigManager.saveEditsHistory.isEnable());
+                || (ConfigManager.editHistory != null && ConfigManager.editHistory.isEnable());
     }
 
     public static boolean isDeletedMessage(Object rawMsgObj) {

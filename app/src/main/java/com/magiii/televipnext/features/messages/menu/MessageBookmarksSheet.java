@@ -60,7 +60,7 @@ public final class MessageBookmarksSheet {
 
             UiBottomSheet sheet = UiBottomSheet.create(
                     activity, p, mediumTf,
-                    Translator.get(Keys.BookmarksTitle),
+                    Translator.get(Keys.Bookmarks),
                     null, 0.84f, 660).setFixedHeight(true);
 
             SimpleDateFormat sdf = new SimpleDateFormat("dd/MM HH:mm", Translator.getCurrentLocale());

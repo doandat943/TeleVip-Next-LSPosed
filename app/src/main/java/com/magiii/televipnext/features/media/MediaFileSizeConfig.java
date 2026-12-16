@@ -130,7 +130,7 @@ public final class MediaFileSizeConfig {
 
     private static Config readFromPrefs() {
         return new Config(
-                getBoolDefaultFalse(Keys.ShowMediaFileSize),
+                getBoolDefaultFalse(Keys.MediaFileSize),
                 getBoolDefaultTrue(Keys.MediaFileSizePhoto),
                 getBoolDefaultTrue(Keys.MediaFileSizeVideo),
                 getBoolDefaultTrue(Keys.MediaFileSizeRoundVideo),
@@ -148,7 +148,7 @@ public final class MediaFileSizeConfig {
 
     public static void setEnabled(boolean v) {
         if (!ConfigPreferences.isInitialized()) return;
-        ConfigPreferences.putBoolean(Keys.ShowMediaFileSize, v);
+        ConfigPreferences.putBoolean(Keys.MediaFileSize, v);
         invalidateCache();
     }
 

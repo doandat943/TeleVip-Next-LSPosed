@@ -50,7 +50,10 @@ import com.magiii.televipnext.design.uikit.UiBottomSheet;
 import com.magiii.televipnext.design.uikit.UiDesign;
 import com.magiii.televipnext.design.uikit.UiDialog;
 import com.magiii.televipnext.design.uikit.UiFilePicker;
+import com.magiii.televipnext.design.uikit.UiOptionSpec;
 import com.magiii.televipnext.design.uikit.UiSheetComponents;
+import com.magiii.televipnext.design.uikit.UiSheetScope;
+import com.magiii.televipnext.design.uikit.UiSheetSpec;
 import com.magiii.televipnext.design.components.UiVectorIcons;
 /**
  * Unified configuration bottom sheet for Message Filters, providing three entry points:
@@ -58,21 +61,57 @@ import com.magiii.televipnext.design.components.UiVectorIcons;
  * {@link #showForMessage} (direct message-context rule composer with keyword suggestions
  * and 1-tap Shadow Ban). Rule editing is delegated to {@link MessageFilterRuleEditorPage}.
  */
-public final class MessageFilterSheet {
+public final class MessageFiltersSheet {
+
+    private static final UiOptionSpec OPT_ADD_RULE = UiOptionSpec.of("AddRule", Keys.FilterAddRule);
+    private static final UiOptionSpec OPT_HIDE_BLOCKED = UiOptionSpec.of("HideBlocked", Keys.FilterHideBlocked);
+    private static final UiOptionSpec OPT_FILTER_FORWARD = UiOptionSpec.of(
+            "FilterForward", Keys.FilterOptFilterForward, Keys.FilterOptFilterForwardDesc);
+    private static final UiOptionSpec OPT_SHADOW_BAN_ADD = UiOptionSpec.of("ShadowBanAdd", Keys.FilterShadowBanAdd);
+    private static final UiOptionSpec OPT_DISPLAY_MODE = UiOptionSpec.of("DisplayMode", Keys.FilterDisplayMode);
+    private static final UiOptionSpec OPT_MASK_CHAT_LIST = UiOptionSpec.of("MaskChatList", Keys.FilterOptMaskChatList);
+    private static final UiOptionSpec OPT_BLOCK_MEDIA = UiOptionSpec.of("BlockMedia", Keys.FilterOptBlockMedia);
+    private static final UiOptionSpec OPT_SUPPRESS_NOTIF = UiOptionSpec.of("SuppressNotif", Keys.FilterOptSuppressNotif);
+    private static final UiOptionSpec OPT_NEVER_OWN = UiOptionSpec.of("NeverOwn", Keys.FilterOptNeverOwn);
+    private static final UiOptionSpec OPT_QUOTE_MASK = UiOptionSpec.of("QuoteMask", Keys.FilterOptQuoteMask);
+    private static final UiOptionSpec OPT_BLOCK_REACTIONS = UiOptionSpec.of("BlockReactions", Keys.FilterOptBlockReactions);
+    private static final UiOptionSpec OPT_PUBLIC_SEARCH = UiOptionSpec.of("PublicSearch", Keys.FilterOptPublicSearch);
+    private static final UiOptionSpec OPT_WHITELISTED_CHATS = UiOptionSpec.of("WhitelistedChats", Keys.FilterWhitelistedChats);
+    private static final UiOptionSpec OPT_IMPORT_EXPORT = UiOptionSpec.of("ImportExport", Keys.FilterImportExport);
+
+    public static final UiSheetSpec SPEC = UiSheetSpec.row(
+                    Keys.MessageFilters, UiSheetSpec.TAB_CHATS, Keys.FiltersAutomationSettings)
+            .keywords("keyword filter anti-ad shadow ban block spam quote mask reactions")
+            .options(
+                    OPT_ADD_RULE,
+                    OPT_HIDE_BLOCKED,
+                    OPT_FILTER_FORWARD,
+                    OPT_SHADOW_BAN_ADD,
+                    OPT_DISPLAY_MODE,
+                    OPT_MASK_CHAT_LIST,
+                    OPT_BLOCK_MEDIA,
+                    OPT_SUPPRESS_NOTIF,
+                    OPT_NEVER_OWN,
+                    OPT_QUOTE_MASK,
+                    OPT_BLOCK_REACTIONS,
+                    OPT_PUBLIC_SEARCH,
+                    OPT_WHITELISTED_CHATS,
+                    OPT_IMPORT_EXPORT)
+            .build();
 
     @FunctionalInterface
     private interface RuleEditorOpener {
         void open(FilterRule existingRule, PresetPack template);
     }
 
-    private MessageFilterSheet() {}
+    private MessageFiltersSheet() {}
 
     public static void show(Context ctx, UiDesign.Palette p, Runnable onChanged) {
-        showInternal(ctx, p != null ? p : UiDesign.Palette.of(Theme.isLight()), 0L, null, onChanged);
+        showInternal(ctx, p != null ? p : UiDesign.Palette.of(Theme.isLight()), 0L, null, onChanged, true);
     }
 
     public static void showForChat(Context ctx, long dialogId, String chatTitle, Runnable onChanged) {
-        showInternal(ctx, UiDesign.Palette.of(Theme.isLight()), dialogId, chatTitle, onChanged);
+        showInternal(ctx, UiDesign.Palette.of(Theme.isLight()), dialogId, chatTitle, onChanged, false);
     }
 
     /**
@@ -180,7 +219,8 @@ public final class MessageFilterSheet {
             UiDesign.Palette p,
             long contextDialogId,
             String contextChatTitle,
-            Runnable onChanged) {
+            Runnable onChanged,
+            boolean bindDeepLinks) {
         Activity activity = ctx instanceof Activity ? (Activity) ctx : Utils.getCurrentActivity();
         if (activity == null || activity.isFinishing()) return;
 
@@ -203,6 +243,7 @@ public final class MessageFilterSheet {
                     : null;
             UiBottomSheet sheet = UiBottomSheet.create(
                     activity, p, mediumTf, Translator.get(Keys.MessageFilters), subtitle, 0.92f, 760);
+            UiSheetScope ui = bindDeepLinks ? UiSheetScope.of(sheet, mediumTf) : null;
             sheet.enableKeyboardInsets();
 
             final Runnable[] renderAllHolder = new Runnable[1];
@@ -244,6 +285,7 @@ public final class MessageFilterSheet {
                     },
                     notifyChanged,
                     false);
+            if (ui != null) ui.bindMaster(masterSwitch);
 
             LinearLayout statsRow = new LinearLayout(activity);
             statsRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -326,13 +368,15 @@ public final class MessageFilterSheet {
             // =================================================================
             // 2. Pinned Segmented Tab Bar + Swipeable Independent Tab Pages
             // =================================================================
-            UiBottomSheet.TabController tabs = sheet.setupTabs(
-                    new String[]{
-                            Translator.get(Keys.FilterTabRules),
-                            Translator.get(Keys.FilterTabShadowBan),
-                            Translator.get(Keys.FilterTabOptions)
-                    },
-                    0);
+            UiBottomSheet.TabController tabs = ui != null
+                    ? ui.tabs(Keys.FilterTabRules, Keys.FilterTabShadowBan, Keys.FilterTabOptions)
+                    : sheet.setupTabs(
+                            new String[]{
+                                    Translator.get(Keys.FilterTabRules),
+                                    Translator.get(Keys.FilterTabShadowBan),
+                                    Translator.get(Keys.FilterTabOptions)
+                            },
+                            0);
             LinearLayout rulesTab = tabs.pages[0];
             LinearLayout shadowTab = tabs.pages[1];
             LinearLayout optionsTab = tabs.pages[2];
@@ -374,7 +418,7 @@ public final class MessageFilterSheet {
 
             TextView addRuleBtn = UiSheetComponents.createActionButton(
                     activity, p, mediumTf,
-                    "+ " + Translator.get(Keys.FilterAddRuleBtn),
+                    "+ " + Translator.get(Keys.FilterAddRule),
                     UiSheetComponents.BUTTON_PRIMARY);
             addRuleBtn.setTextColor(p.tokens.onAccentText);
             addRuleBtn.setOnClickListener(v -> openRuleEditor.open(null, null));
@@ -504,6 +548,10 @@ public final class MessageFilterSheet {
                 testToggleBtn.setTextColor(show ? p.tokens.accentText : p.textPrimary);
                 if (!show) AndroidHelpers.hideKeyboard(activity, testEt);
             });
+            if (ui != null) {
+                ui.bind(addRuleBtn, OPT_ADD_RULE);
+                ui.bind(testToggleBtn, Keys.FilterTestToggle);
+            }
 
             sandboxCard.addView(sandboxBody, UiSheetComponents.matchWrap());
             rulesTab.addView(sandboxCard, UiSheetComponents.topMarginLp(activity, 10));
@@ -519,12 +567,13 @@ public final class MessageFilterSheet {
             LinearLayout blockedCard = UiSheetComponents.createCard(activity, p);
             UiDesign.PillSwitchView hideBlockedSwitch = MessageFilterSheetWidgets.addStateToggleRow(
                     activity, p, rtl, blockedCard,
-                    Translator.get(Keys.FilterHideBlockedTitle),
+                    Translator.get(Keys.FilterHideBlocked),
                     Translator.get(Keys.FilterHideBlockedDesc),
                     s -> s.hideBlockedUsers,
                     (s, val) -> s.hideBlockedUsers = val,
                     notifyChanged,
                     false);
+            bindSwitchRow(ui, hideBlockedSwitch, OPT_HIDE_BLOCKED);
             UiDesign.PillSwitchView swForward = MessageFilterSheetWidgets.addStateToggleRow(
                     activity, p, rtl, blockedCard,
                     Translator.get(Keys.FilterOptFilterForward),
@@ -533,6 +582,7 @@ public final class MessageFilterSheet {
                     (s, val) -> s.filterForwardSource = val,
                     notifyChanged,
                     true);
+            bindSwitchRow(ui, swForward, OPT_FILTER_FORWARD);
             shadowTab.addView(blockedCard, UiSheetComponents.matchWrap());
 
             LinearLayout banCard = UiSheetComponents.createCard(activity, p);
@@ -686,14 +736,29 @@ public final class MessageFilterSheet {
             LinearLayout banListContainer = new LinearLayout(activity);
             banListContainer.setOrientation(LinearLayout.VERTICAL);
             banCard.addView(banListContainer, UiSheetComponents.matchWrap());
+            if (ui != null) {
+                ui.bind(banCard, OPT_SHADOW_BAN_ADD, Translator.get(Keys.FilterTabShadowBan));
+            }
             shadowTab.addView(banCard, UiSheetComponents.topMarginLp(activity, 12));
 
-            // =================================================================
-            // TAB 2: OPTIONS, WHITELISTED CHATS & IMPORT/EXPORT
-            // =================================================================
             final MessageFilterOptionsTab.Refs optRefs = MessageFilterOptionsTab.build(
                     activity, sheet, p, mediumTf, rtl, errorColor, optionsTab,
                     dismissed, notifyChanged);
+            if (ui != null) {
+                ui.bind(optRefs.displayCard, OPT_DISPLAY_MODE);
+                bindSwitchRow(ui, optRefs.swMaskList, OPT_MASK_CHAT_LIST);
+                bindSwitchRow(ui, optRefs.swBlockMedia, OPT_BLOCK_MEDIA);
+                bindSwitchRow(ui, optRefs.swNotif, OPT_SUPPRESS_NOTIF);
+                bindSwitchRow(ui, optRefs.swOwn, OPT_NEVER_OWN);
+                bindSwitchRow(ui, optRefs.swQuoteMask, OPT_QUOTE_MASK);
+                bindSwitchRow(ui, optRefs.swBlockReact, OPT_BLOCK_REACTIONS);
+                bindSwitchRow(ui, optRefs.swPublicSearch, OPT_PUBLIC_SEARCH);
+                ui.bind(optRefs.whitelistChatsCard, OPT_WHITELISTED_CHATS);
+                if (optRefs.ioCard.getChildCount() > 0) {
+                    ui.bind(optRefs.ioCard.getChildAt(optRefs.ioCard.getChildCount() - 1), Keys.FilterClearAll);
+                }
+                ui.bind(optRefs.ioCard, OPT_IMPORT_EXPORT);
+            }
 
             // =================================================================
             // MASTER RE-RENDER CALLBACK
@@ -887,6 +952,13 @@ public final class MessageFilterSheet {
             sheet.present(p.light);
         } catch (Throwable t) {
             Logger.e(t);
+        }
+    }
+
+    private static void bindSwitchRow(
+            UiSheetScope ui, UiDesign.PillSwitchView sw, UiOptionSpec opt) {
+        if (ui != null && sw != null && sw.getParent() instanceof View) {
+            ui.bind((View) sw.getParent(), opt);
         }
     }
 }

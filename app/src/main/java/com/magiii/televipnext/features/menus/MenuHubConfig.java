@@ -145,13 +145,13 @@ public final class MenuHubConfig {
         // Tools & Quick Access
         main.add(new ActionMeta(MAIN_TELEVIP_SETTINGS, -89, GROUP_MAIN_TOOLS, false, false, Keys.SettingsTitle));
         main.add(new ActionMeta(MAIN_PROXY, -87, GROUP_MAIN_TOOLS, false, false, Keys.MenuHubMainProxy));
-        main.add(new ActionMeta(MAIN_BOOKMARKS, -83, GROUP_MAIN_TOOLS, false, false, Keys.BookmarksTitle));
-        main.add(new ActionMeta(MAIN_VAULT, -84, GROUP_MAIN_TOOLS, false, false, Keys.VaultTitle));
+        main.add(new ActionMeta(MAIN_BOOKMARKS, -83, GROUP_MAIN_TOOLS, false, false, Keys.Bookmarks));
+        main.add(new ActionMeta(MAIN_VAULT, -84, GROUP_MAIN_TOOLS, false, false, Keys.Vault));
         main.add(new ActionMeta(MAIN_PROXY_SCRAPER, -82, GROUP_MAIN_TOOLS, false, false, Keys.ProxyScraper));
         // Privacy & Mode Toggles
         main.add(new ActionMeta(MAIN_DND, -88, GROUP_MAIN_PRIVACY, false, false, Keys.NotificationGuardDndNow));
         main.add(new ActionMeta(MAIN_GHOST_MODE, -86, GROUP_MAIN_PRIVACY, false, false, Keys.GhostModeSettings));
-        main.add(new ActionMeta(MAIN_HIDDEN_CHATS, -85, GROUP_MAIN_PRIVACY, false, false, Keys.HiddenChatsVault));
+        main.add(new ActionMeta(MAIN_HIDDEN_CHATS, -85, GROUP_MAIN_PRIVACY, false, false, Keys.HiddenChats));
         MAIN_ACTION_META = Collections.unmodifiableList(main);
 
         Map<String, ActionMeta> mainMap = new LinkedHashMap<>();
@@ -168,19 +168,19 @@ public final class MenuHubConfig {
         chat.add(new ActionMeta(CHAT_GHOST_MODE, -124, GROUP_CHAT_PRIVACY, false, false, Keys.GhostModeSettings));
         chat.add(new ActionMeta(CHAT_MARK_READ, -123, GROUP_CHAT_PRIVACY, false, false, Keys.GhostMarkAsRead));
         chat.add(new ActionMeta(CHAT_HIDE_CHAT, -126, GROUP_CHAT_PRIVACY, false, false, Keys.HiddenChatsHideAction));
-        chat.add(new ActionMeta(CHAT_FAKE_TYPING, -106, GROUP_CHAT_PRIVACY, false, false, Keys.ChatUxFakeTyping));
+        chat.add(new ActionMeta(CHAT_FAKE_TYPING, -106, GROUP_CHAT_PRIVACY, false, false, Keys.ChatComposerFakeTyping));
         // Navigation
         chat.add(new ActionMeta(CHAT_TO_BEGINNING, -117, GROUP_CHAT_NAVIGATION, false, false, Keys.ToTheBeginning));
         chat.add(new ActionMeta(CHAT_TO_MESSAGE, -118, GROUP_CHAT_NAVIGATION, false, false, Keys.ToTheMessage));
-        chat.add(new ActionMeta(CHAT_MY_MESSAGES, -109, GROUP_CHAT_NAVIGATION, false, false, Keys.ChatUxMyMessages));
+        chat.add(new ActionMeta(CHAT_MY_MESSAGES, -109, GROUP_CHAT_NAVIGATION, false, false, Keys.ChatComposerMyMessages));
         chat.add(new ActionMeta(CHAT_SEARCH_BY_SENDER, -104, GROUP_CHAT_NAVIGATION, false, false, Keys.SearchBySenderTitle));
         chat.add(new ActionMeta(CHAT_LINKED_CHANNEL, -112, GROUP_CHAT_NAVIGATION, false, false, Keys.GoToLinkedChannel));
         // Tools & Data
         chat.add(new ActionMeta(CHAT_AI_CATCHUP, -115, GROUP_CHAT_TOOLS, false, false, Keys.AiCatchupTitle));
         chat.add(new ActionMeta(CHAT_TRANSLATE_DRAFT, -116, GROUP_CHAT_TOOLS, false, false, Keys.TranslatorBeforeSendDraft));
-        chat.add(new ActionMeta(CHAT_BUBBLE_TRANSLATE, -125, GROUP_CHAT_TOOLS, false, false, Keys.BubbleTranslateTitle));
-        chat.add(new ActionMeta(CHAT_BOOKMARKS, -114, GROUP_CHAT_TOOLS, false, false, Keys.BookmarksTitle));
-        chat.add(new ActionMeta(CHAT_VAULT, -120, GROUP_CHAT_TOOLS, false, false, Keys.VaultTitle));
+        chat.add(new ActionMeta(CHAT_BUBBLE_TRANSLATE, -125, GROUP_CHAT_TOOLS, false, false, Keys.BubbleTranslate));
+        chat.add(new ActionMeta(CHAT_BOOKMARKS, -114, GROUP_CHAT_TOOLS, false, false, Keys.Bookmarks));
+        chat.add(new ActionMeta(CHAT_VAULT, -120, GROUP_CHAT_TOOLS, false, false, Keys.Vault));
         chat.add(new ActionMeta(CHAT_MESSAGE_FILTERS, -119, GROUP_CHAT_TOOLS, false, false, Keys.MessageFilters));
         chat.add(new ActionMeta(CHAT_EXPORT_HISTORY, -113, GROUP_CHAT_TOOLS, false, false, Keys.ExportChatHistory));
         chat.add(new ActionMeta(CHAT_WALLPAPER, -105, GROUP_CHAT_TOOLS, false, false, Keys.PerChatWallpaperTitle));

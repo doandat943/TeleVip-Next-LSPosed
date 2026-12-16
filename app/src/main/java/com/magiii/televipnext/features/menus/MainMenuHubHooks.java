@@ -159,7 +159,7 @@ public final class MainMenuHubHooks {
                 ctx -> AlwaysShowProxy.openProxyList(ctx.dialogsActivityObj)));
 
         list.add(new MainMenuAction(
-                MenuHubConfig.MAIN_BOOKMARKS, -83, MenuHubConfig.GROUP_MAIN_TOOLS, Keys.BookmarksTitle,
+                MenuHubConfig.MAIN_BOOKMARKS, -83, MenuHubConfig.GROUP_MAIN_TOOLS, Keys.Bookmarks,
                 new String[]{"msg_fave", "msg_saved", "msg_pin"},
                 null, UiVectorIcons.ICON_MESSAGES, 0xFFEC4899,
                 ctx -> !MenuHubConfig.isMessageHidden(MenuHubConfig.load(), MenuHubConfig.MSG_BOOKMARK)
@@ -177,7 +177,7 @@ public final class MainMenuHubHooks {
                 }));
 
         list.add(new MainMenuAction(
-                MenuHubConfig.MAIN_VAULT, -84, MenuHubConfig.GROUP_MAIN_TOOLS, Keys.VaultTitle,
+                MenuHubConfig.MAIN_VAULT, -84, MenuHubConfig.GROUP_MAIN_TOOLS, Keys.Vault,
                 new String[]{"msg_archive", "msg_saved", "msg_log", "msg_delete"},
                 null, UiVectorIcons.ICON_VAULT, 0xFFEF4444,
                 ctx -> ShowDeletedMessages.isVaultMenuAvailable(),
@@ -235,7 +235,7 @@ public final class MainMenuHubHooks {
                 }));
 
         list.add(new MainMenuAction(
-                MenuHubConfig.MAIN_HIDDEN_CHATS, -85, MenuHubConfig.GROUP_MAIN_PRIVACY, Keys.HiddenChatsVault,
+                MenuHubConfig.MAIN_HIDDEN_CHATS, -85, MenuHubConfig.GROUP_MAIN_PRIVACY, Keys.HiddenChats,
                 new String[]{"msg_secret", "msg_archive", "msg_info"},
                 null, UiVectorIcons.ICON_VAULT, 0xFF6366F1,
                 ctx -> HiddenChatsConfig.isEnabled() && !HiddenChatsConfig.isStealthHiddenInSettings(),

@@ -10,7 +10,7 @@ import com.magiii.televipnext.core.i18n.Keys;
  * greeting stickers, channel share/bar clutter, Send-As button,
  * reactions visibility &amp; effects, and sticker time/size/cache protection.
  */
-public final class ChatAppearanceConfig {
+public final class ChatScreenConfig {
 
     public static final int[] STICKER_SCALE_PRESETS = {60, 75, 100, 115, 130};
 
@@ -61,15 +61,15 @@ public final class ChatAppearanceConfig {
 
     private static final JsonConfigStore<State> STORE = JsonConfigStore
             .builder(State.class,
-                    JsonConfigStore.configPrefsStorage(Keys.ChatAppearancePackData, Keys.ChatAppearancePack),
+                    JsonConfigStore.configPrefsStorage(Keys.ChatScreenData, Keys.ChatScreen),
                     State::new)
             .copy(State::copy)
-            .customParser(ChatAppearanceConfig::deserialize)
-            .customSerializer(ChatAppearanceConfig::serialize)
+            .customParser(ChatScreenConfig::deserialize)
+            .customSerializer(ChatScreenConfig::serialize)
             .mirrorEnabled(s -> s.enabled)
             .build();
 
-    private ChatAppearanceConfig() {}
+    private ChatScreenConfig() {}
 
     public static State load() {
         return STORE.get();
@@ -82,8 +82,8 @@ public final class ChatAppearanceConfig {
     public static void save(State state) {
         State norm = state != null ? state.copy() : new State();
         STORE.save(norm);
-        if (ConfigManager.chatAppearancePack != null) {
-            ConfigManager.chatAppearancePack.setEnable(norm.enabled);
+        if (ConfigManager.chatScreen != null) {
+            ConfigManager.chatScreen.setEnable(norm.enabled);
         }
     }
 

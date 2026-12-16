@@ -98,7 +98,7 @@ public final class HiddenChatsAuth {
         try {
             CancellationSignal cancel = new CancellationSignal();
             BiometricPrompt prompt = new BiometricPrompt.Builder(activity)
-                    .setTitle(Translator.get(Keys.HiddenChatsVault))
+                    .setTitle(Translator.get(Keys.HiddenChats))
                     .setSubtitle(Translator.get(Keys.HiddenChatsBiometricSubtitle))
                     .setNegativeButton(Translator.get(Keys.HiddenChatsUsePin), activity.getMainExecutor(),
                             (d, w) -> onFallbackToPin.run())

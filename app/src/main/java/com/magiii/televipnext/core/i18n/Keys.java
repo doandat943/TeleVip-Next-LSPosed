@@ -11,16 +11,16 @@ public class Keys {
     public static final String HideStoryView = "HideStoryView";
     public static final String HideTyping = "HideTyping";
     public static final String PremiumSettings = "PremiumSettings";
-    public static final String LocalPremiumStatus = "LocalPremiumStatus";
+    public static final String LocalPremium = "LocalPremium";
     public static final String CustomDefaultFolder = "CustomDefaultFolder";
     public static final String UnlimitedPinnedChats = "UnlimitedPinnedChats";
     public static final String UnlockAccountLimit = "UnlockAccountLimit";
-    public static final String RemovesContentSaving = "RemovesContentSaving";
+    public static final String UnlockContentSaving = "UnlockContentSaving";
     public static final String EnableSavingStories = "EnableSavingStories";
     public static final String GhostModeSettings = "GhostModeSettings";
     public static final String DeveloperChannel = "DeveloperChannel";
     public static final String HideOnline = "HideOnline";
-    public static final String PreventMedia = "PreventMedia";
+    public static final String KeepDisappearingMedia = "KeepDisappearingMedia";
     public static final String HidePhone = "HidePhone";
     public static final String HidePhoneOff = "HidePhoneOff";
     public static final String HidePhoneHide = "HidePhoneHide";
@@ -30,7 +30,7 @@ public class Keys {
     public static final String HidePhoneCustomHint = "HidePhoneCustomHint";
     public static final String HidePhoneCustomRandomBtn = "HidePhoneCustomRandomBtn";
     public static final String HidePhoneCustomNumber = "HidePhoneCustomNumber";
-    public static final String ShowDeletedMessages = "ShowDeletedMessages";
+    public static final String DeletedMessages = "DeletedMessages";
     public static final String ShowDeletedPrivate = "ShowDeletedPrivate";
     public static final String ShowDeletedGroups = "ShowDeletedGroups";
     public static final String ShowDeletedChannels = "ShowDeletedChannels";
@@ -113,7 +113,7 @@ public class Keys {
     public static final String RestartRequiredPromptMessage = "RestartRequiredPromptMessage";
     public static final String DisableNumberRounding = "DisableNumberRounding";
     public static final String EditsHistory = "EditsHistory";
-    public static final String SaveEditsHistory = "SaveEditsHistory";
+    public static final String EditHistory = "EditHistory";
     public static final String FilterZalgoText = "FilterZalgoText";
     public static final String RevealSpoilers = "RevealSpoilers";
     public static final String MessagesSettings = "MessagesSettings";
@@ -140,7 +140,7 @@ public class Keys {
     public static final String MarkAsViewedFailed = "MarkAsViewedFailed";
     public static final String MarkAsViewedNotDownloadedMsg = "MarkAsViewedNotDownloadedMsg";
     public static final String MarkAsViewedAnyway = "MarkAsViewedAnyway";
-    public static final String ShowMediaFileSize = "ShowMediaFileSize";
+    public static final String MediaFileSize = "MediaFileSize";
     public static final String HideProxySponsor = "HideProxySponsor";
     public static final String HideSponsoredAds = "HideSponsoredAds";
     public static final String HijriMonthMuharram = "HijriMonthMuharram";
@@ -258,7 +258,7 @@ public class Keys {
     public static final String HideSeenChannel = "HideSeenChannel";
     public static final String ApproximateCreationDate = "ApproximateCreationDate";
     public static final String EnableVoiceMessageSaving = "EnableVoiceMessageSaving";
-    public static final String SayWhereCopyCameFrom = "SayWhereCopyCameFrom";
+    public static final String ForwardAttribution = "ForwardAttribution";
     public static final String CopyAttrOff = "CopyAttrOff";
     public static final String CopyAttrOn = "CopyAttrOn";
     public static final String CopyAttrPreview = "CopyAttrPreview";
@@ -324,7 +324,7 @@ public class Keys {
     public static final String NoTextChangesPrev = "NoTextChangesPrev";
     public static final String NoTextChanges = "NoTextChanges";
     public static final String EditHistoryFooterNote = "EditHistoryFooterNote";
-    public static final String CreditsTitle = "CreditsTitle";
+    public static final String Credits = "Credits";
     public static final String CreditsTagline = "CreditsTagline";
     public static final String CreditsCopiedInfo = "CreditsCopiedInfo";
     public static final String CreditsContributors = "CreditsContributors";
@@ -351,7 +351,7 @@ public class Keys {
     public static final String ProxyScraperRemoveDeadTitle = "ProxyScraperRemoveDeadTitle";
     public static final String ProxyScraperDeadRemoved = "ProxyScraperDeadRemoved";
     public static final String ProxyScraperNoDead = "ProxyScraperNoDead";
-    public static final String ProxyScraperSourcesTitle = "ProxyScraperSourcesTitle";
+    public static final String ProxyScraperSources = "ProxyScraperSources";
     public static final String ProxyScraperSourcesSaved = "ProxyScraperSourcesSaved";
     public static final String ProxyScraperSourcesReset = "ProxyScraperSourcesReset";
     public static final String ProxyScraperAddChannel = "ProxyScraperAddChannel";
@@ -370,10 +370,10 @@ public class Keys {
     public static final String ProxyScraperSourcesLimit = "ProxyScraperSourcesLimit";
     public static final String AlwaysShowDownloads = "AlwaysShowDownloads";
     public static final String LiquidGlass = "LiquidGlass";
+    public static final String LiquidGlassMode = "LiquidGlassMode";
     public static final String LiquidGlassDefault = "LiquidGlassDefault";
     public static final String LiquidGlassOn = "LiquidGlassOn";
     public static final String LiquidGlassOff = "LiquidGlassOff";
-    public static final String LiquidGlassSettings = "LiquidGlassSettings";
     public static final String LiquidGlassNoBlur = "LiquidGlassNoBlur";
     public static final String LiquidGlassPreset = "LiquidGlassPreset";
     public static final String LiquidGlassPresetDefault = "LiquidGlassPresetDefault";
@@ -411,7 +411,7 @@ public class Keys {
     public static final String ForwardRestrictedFailed = "ForwardRestrictedFailed";
     public static final String Language = "Language";
     public static final String LanguageAuto = "LanguageAuto";
-    public static final String HideBottomBarTabs = "HideBottomBarTabs";
+    public static final String BottomBarTabs = "BottomBarTabs";
     public static final String HideBottomTabContacts = "HideBottomTabContacts";
     public static final String HideBottomTabProfile = "HideBottomTabProfile";
     public static final String BottomTabSlot2Mode = "BottomTabSlot2Mode";
@@ -463,19 +463,19 @@ public class Keys {
     public static final String ProfileCreatedChatSelfHint = "ProfileCreatedChatSelfHint";
     public static final String ProfileCreatedChatHint = "ProfileCreatedChatHint";
     public static final String MediaFileSizeTypes = "MediaFileSizeTypes";
-    public static final String MediaFileSizePhoto = "ShowMediaFileSizePhoto";
-    public static final String MediaFileSizeVideo = "ShowMediaFileSizeVideo";
-    public static final String MediaFileSizeRoundVideo = "ShowMediaFileSizeRoundVideo";
-    public static final String MediaFileSizeGif = "ShowMediaFileSizeGif";
-    public static final String MediaFileSizeDocument = "ShowMediaFileSizeDocument";
-    public static final String MediaFileSizeMusic = "ShowMediaFileSizeMusic";
-    public static final String MediaFileSizeVoice = "ShowMediaFileSizeVoice";
-    public static final String MediaFileSizeSticker = "ShowMediaFileSizeSticker";
-    public static final String MediaFileSizeHint = "ShowMediaFileSizeHint";
-    public static final String MediaFileSizePreview = "ShowMediaFileSizePreview";
-    public static final String MediaFileSizeOn = "ShowMediaFileSizeOn";
-    public static final String MediaFileSizeOff = "ShowMediaFileSizeOff";
-    public static final String SupportedClientsTitle = "SupportedClientsTitle";
+    public static final String MediaFileSizePhoto = "MediaFileSizePhoto";
+    public static final String MediaFileSizeVideo = "MediaFileSizeVideo";
+    public static final String MediaFileSizeRoundVideo = "MediaFileSizeRoundVideo";
+    public static final String MediaFileSizeGif = "MediaFileSizeGif";
+    public static final String MediaFileSizeDocument = "MediaFileSizeDocument";
+    public static final String MediaFileSizeMusic = "MediaFileSizeMusic";
+    public static final String MediaFileSizeVoice = "MediaFileSizeVoice";
+    public static final String MediaFileSizeSticker = "MediaFileSizeSticker";
+    public static final String MediaFileSizeHint = "MediaFileSizeHint";
+    public static final String MediaFileSizePreview = "MediaFileSizePreview";
+    public static final String MediaFileSizeOn = "MediaFileSizeOn";
+    public static final String MediaFileSizeOff = "MediaFileSizeOff";
+    public static final String SupportedClients = "SupportedClients";
     public static final String SupportedClientsSubtitle = "SupportedClientsSubtitle";
     public static final String SupportedClientsOfficial = "SupportedClientsOfficial";
     public static final String SupportedClientsThirdParty = "SupportedClientsThirdParty";
@@ -529,7 +529,7 @@ public class Keys {
     public static final String FilterSectionGlobalRules = "FilterSectionGlobalRules";
     public static final String FilterNoRules = "FilterNoRules";
     public static final String FilterExcludedInChat = "FilterExcludedInChat";
-    public static final String FilterHideBlockedTitle = "FilterHideBlockedTitle";
+    public static final String FilterHideBlocked = "FilterHideBlocked";
     public static final String FilterHideBlockedDesc = "FilterHideBlockedDesc";
     public static final String FilterShadowBanHint = "FilterShadowBanHint";
     public static final String FilterShadowBanAdd = "FilterShadowBanAdd";
@@ -542,7 +542,7 @@ public class Keys {
     public static final String FilterUnbanSender = "FilterUnbanSender";
     public static final String FilterShadowBanForward = "FilterShadowBanForward";
     public static final String FilterUnbanForward = "FilterUnbanForward";
-    public static final String FilterDisplayModeTitle = "FilterDisplayModeTitle";
+    public static final String FilterDisplayMode = "FilterDisplayMode";
     public static final String FilterDisplayHide = "FilterDisplayHide";
     public static final String FilterDisplayCompact = "FilterDisplayCompact";
     public static final String FilterDisplayBlur = "FilterDisplayBlur";
@@ -553,8 +553,8 @@ public class Keys {
     public static final String FilterOptFilterForwardDesc = "FilterOptFilterForwardDesc";
     public static final String FilterOptNeverOwn = "FilterOptNeverOwn";
     public static final String FilterPresetsTitle = "FilterPresetsTitle";
-    public static final String FilterWhitelistedChatsTitle = "FilterWhitelistedChatsTitle";
-    public static final String FilterImportExportTitle = "FilterImportExportTitle";
+    public static final String FilterWhitelistedChats = "FilterWhitelistedChats";
+    public static final String FilterImportExport = "FilterImportExport";
     public static final String FilterImportClipboard = "FilterImportClipboard";
     public static final String FilterImportResult = "FilterImportResult";
     public static final String FilterImportNone = "FilterImportNone";
@@ -566,7 +566,7 @@ public class Keys {
     public static final String FilterQuickTitle = "FilterQuickTitle";
     public static final String FilterQuickSuggestions = "FilterQuickSuggestions";
     public static final String FilterQuickOpenAll = "FilterQuickOpenAll";
-    public static final String FilterAddRuleBtn = "FilterAddRuleBtn";
+    public static final String FilterAddRule = "FilterAddRule";
     public static final String FilterTestToggle = "FilterTestToggle";
     public static final String FilterScopeTitle = "FilterScopeTitle";
     public static final String FilterScopeChannels = "FilterScopeChannels";
@@ -600,10 +600,10 @@ public class Keys {
     public static final String FilterTplForwarded = "FilterTplForwarded";
 
     // Third-Party Translator Provider
-    public static final String TranslatorProvider = "TranslatorProvider";
-    public static final String TranslatorProviderData = "TranslatorProviderData";
+    public static final String Translator = "Translator";
+    public static final String TranslatorData = "TranslatorData";
     public static final String TranslatorStatusOff = "TranslatorStatusOff";
-    public static final String TranslatorEnableTitle = "TranslatorEnableTitle";
+    public static final String TranslatorEnable = "TranslatorEnable";
     public static final String TranslatorEnableDesc = "TranslatorEnableDesc";
     public static final String TranslatorSectionProvider = "TranslatorSectionProvider";
     public static final String TranslatorGoogleDesc = "TranslatorGoogleDesc";
@@ -620,11 +620,11 @@ public class Keys {
     public static final String TranslatorSaveConfig = "TranslatorSaveConfig";
     public static final String TranslatorConfigSaved = "TranslatorConfigSaved";
     public static final String TranslatorSectionOptions = "TranslatorSectionOptions";
-    public static final String TranslatorUnlockChatTitle = "TranslatorUnlockChatTitle";
+    public static final String TranslatorUnlockChat = "TranslatorUnlockChat";
     public static final String TranslatorUnlockChatDesc = "TranslatorUnlockChatDesc";
-    public static final String TranslatorAutoFallbackTitle = "TranslatorAutoFallbackTitle";
+    public static final String TranslatorAutoFallback = "TranslatorAutoFallback";
     public static final String TranslatorAutoFallbackDesc = "TranslatorAutoFallbackDesc";
-    public static final String TranslatorTargetLangTitle = "TranslatorTargetLangTitle";
+    public static final String TranslatorTargetLang = "TranslatorTargetLang";
     public static final String TranslatorTargetLangAuto = "TranslatorTargetLangAuto";
     public static final String TranslatorSectionTest = "TranslatorSectionTest";
     public static final String TranslatorTestHint = "TranslatorTestHint";
@@ -633,7 +633,7 @@ public class Keys {
     public static final String TranslatorTestError = "TranslatorTestError";
 
     // Direct Bug Reporting
-    public static final String BugReportTitle = "BugReportTitle";
+    public static final String BugReport = "BugReport";
     public static final String BugReportSubtitle = "BugReportSubtitle";
     public static final String BugReportHint = "BugReportHint";
     public static final String BugReportSectionDiagnostics = "BugReportSectionDiagnostics";
@@ -682,7 +682,7 @@ public class Keys {
     public static final String BugReportLogsCleared = "BugReportLogsCleared";
 
     // Centralized Vault
-    public static final String VaultTitle = "VaultTitle";
+    public static final String Vault = "Vault";
     public static final String VaultSubtitle = "VaultSubtitle";
     public static final String VaultOpenBtn = "VaultOpenBtn";
     public static final String VaultCardSummaryFormat = "VaultCardSummaryFormat";
@@ -703,8 +703,8 @@ public class Keys {
     public static final String VaultIncludeEdited = "VaultIncludeEdited";
     public static final String VaultIncludeMedia = "VaultIncludeMedia";
     public static final String VaultIncludeMediaDesc = "VaultIncludeMediaDesc";
-    public static final String VaultExportBtn = "VaultExportBtn";
-    public static final String VaultImportBtn = "VaultImportBtn";
+    public static final String VaultExport = "VaultExport";
+    public static final String VaultImport = "VaultImport";
     public static final String VaultExportEmpty = "VaultExportEmpty";
     public static final String VaultExportSuccess = "VaultExportSuccess";
     public static final String VaultImportSuccess = "VaultImportSuccess";
@@ -760,7 +760,7 @@ public class Keys {
     public static final String VaultLockPinUpdated = "VaultLockPinUpdated";
 
     // Settings Configuration Backup & Restore
-    public static final String SettingsBackupTitle = "SettingsBackupTitle";
+    public static final String BackupRestore = "BackupRestore";
     public static final String SettingsBackupSubtitle = "SettingsBackupSubtitle";
     public static final String SettingsBackupScopeHint = "SettingsBackupScopeHint";
     public static final String SettingsBackupSectionExport = "SettingsBackupSectionExport";
@@ -797,8 +797,8 @@ public class Keys {
     public static final String SettingsBackupInvalidFile = "SettingsBackupInvalidFile";
     public static final String SettingsBackupWrongVaultFile = "SettingsBackupWrongVaultFile";
     public static final String SettingsBackupUnsupportedVersion = "SettingsBackupUnsupportedVersion";
-    public static final String ConfirmBeforeSending = "ConfirmBeforeSending";
-    public static final String ConfirmBeforeSendingHint = "ConfirmBeforeSendingHint";
+    public static final String ConfirmSending = "ConfirmSending";
+    public static final String ConfirmSendingHint = "ConfirmSendingHint";
     public static final String ConfirmSendTypes = "ConfirmSendTypes";
     public static final String ConfirmSendSticker = "ConfirmSendSticker";
     public static final String ConfirmSendGif = "ConfirmSendGif";
@@ -880,9 +880,9 @@ public class Keys {
     public static final String OutgoingReadAfterLabel = "OutgoingReadAfterLabel";
 
     // Auto-Split Long Messages
-    public static final String AutoSplitLongMessages = "AutoSplitLongMessages";
-    public static final String AutoSplitLongMessagesData = "AutoSplitLongMessagesData";
-    public static final String AutoSplitLongMessagesHint = "AutoSplitLongMessagesHint";
+    public static final String AutoSplit = "AutoSplit";
+    public static final String AutoSplitData = "AutoSplitData";
+    public static final String AutoSplitHint = "AutoSplitHint";
     public static final String AutoSplitOptionsSection = "AutoSplitOptionsSection";
     public static final String AutoSplitChunkSize = "AutoSplitChunkSize";
     public static final String AutoSplitChunkDelay = "AutoSplitChunkDelay";
@@ -893,8 +893,8 @@ public class Keys {
     public static final String AutoSplitSilentFollowUpDesc = "AutoSplitSilentFollowUpDesc";
 
     // Clean Tracking Links & Safe Link Preview
-    public static final String CleanTrackingLinks = "CleanTrackingLinks";
-    public static final String CleanTrackingLinksData = "CleanTrackingLinksData";
+    public static final String CleanLinks = "CleanLinks";
+    public static final String CleanLinksData = "CleanLinksData";
     public static final String CleanLinksOptionsSection = "CleanLinksOptionsSection";
     public static final String CleanLinksPreviewsSection = "CleanLinksPreviewsSection";
     public static final String CleanLinksIncoming = "CleanLinksIncoming";
@@ -920,8 +920,8 @@ public class Keys {
     public static final String SafeLinkPreviewWarnPunycode = "SafeLinkPreviewWarnPunycode";
 
     // Custom App Font
-    public static final String CustomAppFont = "CustomAppFont";
-    public static final String CustomAppFontHint = "CustomAppFontHint";
+    public static final String CustomFont = "CustomFont";
+    public static final String CustomFontHint = "CustomFontHint";
     public static final String CustomFontPreviewTitle = "CustomFontPreviewTitle";
     public static final String CustomFontSlotsSection = "CustomFontSlotsSection";
     public static final String CustomFontSlotRegular = "CustomFontSlotRegular";
@@ -938,9 +938,9 @@ public class Keys {
     public static final String CustomFontActiveLabel = "CustomFontActiveLabel";
 
     // Custom Storage Path & Smart Save Folders
-    public static final String CustomStoragePath = "CustomStoragePath";
-    public static final String CustomStoragePathData = "CustomStoragePathData";
-    public static final String CustomStoragePathHint = "CustomStoragePathHint";
+    public static final String StoragePath = "StoragePath";
+    public static final String StoragePathData = "StoragePathData";
+    public static final String StoragePathHint = "StoragePathHint";
     public static final String StorageModeASection = "StorageModeASection";
     public static final String StorageModeBSection = "StorageModeBSection";
     public static final String StoragePresetDefault = "StoragePresetDefault";
@@ -964,8 +964,8 @@ public class Keys {
     public static final String StorageSummaryCustom = "StorageSummaryCustom";
 
     // Hidden Chats Vault
-    public static final String HiddenChatsVault = "HiddenChatsVault";
-    public static final String HiddenChatsVaultDesc = "HiddenChatsVaultDesc";
+    public static final String HiddenChats = "HiddenChats";
+    public static final String HiddenChatsDesc = "HiddenChatsDesc";
     public static final String HiddenChatsSetupHint = "HiddenChatsSetupHint";
     public static final String HiddenChatsSetPinBtn = "HiddenChatsSetPinBtn";
     public static final String HiddenChatsCreatePinTitle = "HiddenChatsCreatePinTitle";
@@ -989,13 +989,13 @@ public class Keys {
     public static final String HiddenChatsSecuritySection = "HiddenChatsSecuritySection";
     public static final String HiddenChatsBiometric = "HiddenChatsBiometric";
     public static final String HiddenChatsBiometricDesc = "HiddenChatsBiometricDesc";
-    public static final String HiddenChatsNotifModeTitle = "HiddenChatsNotifModeTitle";
+    public static final String HiddenChatsNotifMode = "HiddenChatsNotifMode";
     public static final String HiddenChatsNotifSuppress = "HiddenChatsNotifSuppress";
     public static final String HiddenChatsNotifMasked = "HiddenChatsNotifMasked";
     public static final String HiddenChatsNotifNormal = "HiddenChatsNotifNormal";
     public static final String HiddenChatsMaskedTitle = "HiddenChatsMaskedTitle";
     public static final String HiddenChatsMaskedBody = "HiddenChatsMaskedBody";
-    public static final String HiddenChatsAutoLockTitle = "HiddenChatsAutoLockTitle";
+    public static final String HiddenChatsAutoLock = "HiddenChatsAutoLock";
     public static final String HiddenChatsAutoLockNow = "HiddenChatsAutoLockNow";
     public static final String HiddenChatsTriggerSearch = "HiddenChatsTriggerSearch";
     public static final String HiddenChatsTriggerSearchDesc = "HiddenChatsTriggerSearchDesc";
@@ -1030,23 +1030,23 @@ public class Keys {
     public static final String NavigationShortcutsSettings = "NavigationShortcutsSettings";
     public static final String SystemFixesSettings = "SystemFixesSettings";
 
-    public static final String BlockAdsGroup = "BlockAdsGroup";
-    public static final String MessageMetadataGroup = "MessageMetadataGroup";
-    public static final String SecretMediaGroup = "SecretMediaGroup";
-    public static final String ExtraMediaSavingGroup = "ExtraMediaSavingGroup";
-    public static final String HideStoriesGroup = "HideStoriesGroup";
-    public static final String DisableGesturesGroup = "DisableGesturesGroup";
+    public static final String BlockAds = "BlockAds";
+    public static final String MessageMetadata = "MessageMetadata";
+    public static final String SecretMedia = "SecretMedia";
+    public static final String ExtraMediaSaving = "ExtraMediaSaving";
+    public static final String HideStories = "HideStories";
+    public static final String DisableGestures = "DisableGestures";
 
-    public static final String GhostOptionsAndExceptions = "GhostOptionsAndExceptions";
+    public static final String GhostMode = "GhostMode";
     public static final String GhostTabOptions = "GhostTabOptions";
     public static final String GhostTabExceptions = "GhostTabExceptions";
     public static final String GhostAutoReadSection = "GhostAutoReadSection";
     public static final String GhostShortcutsSection = "GhostShortcutsSection";
 
     // TeleVip AI Settings (Providers -> Models, Role Routing & Translator 2.0)
-    public static final String AiPlatform = "AiPlatform";
-    public static final String AiPlatformDesc = "AiPlatformDesc";
-    public static final String AiPlatformData = "AiPlatformData";
+    public static final String AiSettings = "AiSettings";
+    public static final String AiSettingsDesc = "AiSettingsDesc";
+    public static final String AiSettingsData = "AiSettingsData";
     public static final String AiTabRouting = "AiTabRouting";
     public static final String AiTabPrivacy = "AiTabPrivacy";
     public static final String AiProtocolLabel = "AiProtocolLabel";
@@ -1112,9 +1112,9 @@ public class Keys {
     public static final String TranslatorBeforeSendToast = "TranslatorBeforeSendToast";
     public static final String TranslatorBeforeSendEmpty = "TranslatorBeforeSendEmpty";
     public static final String TranslatorOutgoingData = "TranslatorOutgoingData";
-    public static final String TranslatorForceGlobalTitle = "TranslatorForceGlobalTitle";
+    public static final String TranslatorForceGlobal = "TranslatorForceGlobal";
     public static final String TranslatorForceGlobalDesc = "TranslatorForceGlobalDesc";
-    public static final String TranslatorComposeBtnTitle = "TranslatorComposeBtnTitle";
+    public static final String TranslatorComposeButton = "TranslatorComposeButton";
     public static final String TranslatorComposeBtnDesc = "TranslatorComposeBtnDesc";
 
     // AI Response Sheet & Streaming Markdown
@@ -1315,7 +1315,7 @@ public class Keys {
 
     // 3-Axis Design, Material, Atmosphere & Custom Theme Studio
     public static final String DesignEngineData = "DesignEngineData";
-    public static final String DesignStudioTitle = "DesignStudioTitle";
+    public static final String DesignStudio = "DesignStudio";
     public static final String DesignStudioDesc = "DesignStudioDesc";
     public static final String DesignSurfaceMaterial = "DesignSurfaceMaterial";
     public static final String DesignMaterialClean = "DesignMaterialClean";
@@ -1402,7 +1402,7 @@ public class Keys {
     public static final String DesignCustomContrastOk = "DesignCustomContrastOk";
 
     // Message Context Menu & Bookmarks
-    public static final String MessageContextMenu = "MessageContextMenu";
+    public static final String ContextMenus = "ContextMenus";
     public static final String MessageMenuData = "MessageMenuData";
     public static final String MessageBookmarksData = "MessageBookmarksData";
     public static final String MsgMenuHideNativeHint = "MsgMenuHideNativeHint";
@@ -1429,7 +1429,7 @@ public class Keys {
     public static final String MsgMenuStripCaption = "MsgMenuStripCaption";
     public static final String MsgMenuStripCaptionDesc = "MsgMenuStripCaptionDesc";
     public static final String MsgMenuPickTargetChat = "MsgMenuPickTargetChat";
-    public static final String BookmarksTitle = "BookmarksTitle";
+    public static final String Bookmarks = "Bookmarks";
     public static final String BookmarksThisChat = "BookmarksThisChat";
     public static final String BookmarksAllChats = "BookmarksAllChats";
     public static final String BookmarksEmpty = "BookmarksEmpty";
@@ -1465,8 +1465,8 @@ public class Keys {
     public static final String Lunisolar = "Lunisolar";
     public static final String LunarMonthFormat = "LunarMonthFormat";
     public static final String LunarLeapSuffix = "LunarLeapSuffix";
-    public static final String CustomMessageTimeFormat = "CustomMessageTimeFormat";
-    public static final String CustomMessageTimeFormatDesc = "CustomMessageTimeFormatDesc";
+    public static final String MessageTimeFormat = "MessageTimeFormat";
+    public static final String MessageTimeFormatDesc = "MessageTimeFormatDesc";
     public static final String MessageTimeFormatData = "MessageTimeFormatData";
     public static final String MessageTimePatternLabel = "MessageTimePatternLabel";
     public static final String MessageTimePatternHint = "MessageTimePatternHint";
@@ -1480,8 +1480,8 @@ public class Keys {
     public static final String HideStoryCameraFab = "HideStoryCameraFab";
     public static final String BottomTabsChatsFirst = "BottomTabsChatsFirst";
     public static final String BottomTabsChatsFirstDesc = "BottomTabsChatsFirstDesc";
-    public static final String FactoryResetSettings = "FactoryResetSettings";
-    public static final String FactoryResetSettingsDesc = "FactoryResetSettingsDesc";
+    public static final String FactoryReset = "FactoryReset";
+    public static final String FactoryResetDesc = "FactoryResetDesc";
     public static final String FactoryResetConfirmTitle = "FactoryResetConfirmTitle";
     public static final String FactoryResetConfirmMessage = "FactoryResetConfirmMessage";
     public static final String FactoryResetConfirmAction = "FactoryResetConfirmAction";
@@ -1510,16 +1510,16 @@ public class Keys {
     public static final String CallRecordingDesc = "CallRecordingDesc";
     public static final String CallRecordingData = "CallRecordingData";
     public static final String CallRecordAutoSection = "CallRecordAutoSection";
-    public static final String CallRecordAutoModeTitle = "CallRecordAutoModeTitle";
+    public static final String CallRecordAutoMode = "CallRecordAutoMode";
     public static final String CallRecordAutoOff = "CallRecordAutoOff";
     public static final String CallRecordAutoAll = "CallRecordAutoAll";
     public static final String CallRecordAutoPrivate = "CallRecordAutoPrivate";
     public static final String CallRecordAutoGroup = "CallRecordAutoGroup";
     public static final String CallRecordAudioSection = "CallRecordAudioSection";
-    public static final String CallRecordFormatTitle = "CallRecordFormatTitle";
+    public static final String CallRecordFormat = "CallRecordFormat";
     public static final String CallRecordFormatM4a = "CallRecordFormatM4a";
     public static final String CallRecordFormatOpus = "CallRecordFormatOpus";
-    public static final String CallRecordMixTitle = "CallRecordMixTitle";
+    public static final String CallRecordMix = "CallRecordMix";
     public static final String CallRecordMixMono = "CallRecordMixMono";
     public static final String CallRecordMixStereo = "CallRecordMixStereo";
     public static final String CallRecordControlsSection = "CallRecordControlsSection";
@@ -1607,7 +1607,7 @@ public class Keys {
     public static final String CleanLinksNoAutoSignInDesc = "CleanLinksNoAutoSignInDesc";
     public static final String CleanLinksFixPreviews = "CleanLinksFixPreviews";
     public static final String CleanLinksFixPreviewsDesc = "CleanLinksFixPreviewsDesc";
-    public static final String CleanLinksPreviewRulesBtn = "CleanLinksPreviewRulesBtn";
+    public static final String CleanLinksPreviewRules = "CleanLinksPreviewRules";
     public static final String CleanLinksPreviewRulesHint = "CleanLinksPreviewRulesHint";
     public static final String CleanLinksClearUrlsSection = "CleanLinksClearUrlsSection";
     public static final String CleanLinksClearUrlsImport = "CleanLinksClearUrlsImport";
@@ -1673,43 +1673,43 @@ public class Keys {
     public static final String MsgMenuHideForMe = "MsgMenuHideForMe";
     public static final String MsgMenuHideForMeDesc = "MsgMenuHideForMeDesc";
     public static final String MsgMenuHiddenForMeToast = "MsgMenuHiddenForMeToast";
-    public static final String MsgMenuRestoreHiddenBtn = "MsgMenuRestoreHiddenBtn";
+    public static final String MsgMenuRestoreHidden = "MsgMenuRestoreHidden";
     public static final String MsgMenuSendReadHere = "MsgMenuSendReadHere";
     public static final String MsgMenuReadSentToast = "MsgMenuReadSentToast";
 
     // Chat & Composer UX Pack
-    public static final String ChatUxPack = "ChatUxPack";
-    public static final String ChatUxPackData = "ChatUxPackData";
+    public static final String ChatComposer = "ChatComposer";
+    public static final String ChatComposerData = "ChatComposerData";
 
     // Chat Screen & Declutter Pack
-    public static final String ChatAppearancePack = "ChatAppearancePack";
-    public static final String ChatAppearancePackData = "ChatAppearancePackData";
-    public static final String ChatUxTabReactions = "ChatUxTabReactions";
-    public static final String ChatUxTabDeclutter = "ChatUxTabDeclutter";
-    public static final String ChatUxComposerSection = "ChatUxComposerSection";
-    public static final String ChatUxStickersSection = "ChatUxStickersSection";
-    public static final String ChatUxMentionById = "ChatUxMentionById";
-    public static final String ChatUxMentionByIdDesc = "ChatUxMentionByIdDesc";
-    public static final String ChatUxNormalPaste = "ChatUxNormalPaste";
-    public static final String ChatUxNormalPasteDesc = "ChatUxNormalPasteDesc";
-    public static final String ChatUxHideKeyboardScroll = "ChatUxHideKeyboardScroll";
-    public static final String ChatUxHideKeyboardScrollDesc = "ChatUxHideKeyboardScrollDesc";
-    public static final String ChatUxDisableNextTopic = "ChatUxDisableNextTopic";
-    public static final String ChatUxDisableNextTopicDesc = "ChatUxDisableNextTopicDesc";
-    public static final String ChatUxHideChannelShare = "ChatUxHideChannelShare";
-    public static final String ChatUxHideChannelShareDesc = "ChatUxHideChannelShareDesc";
-    public static final String ChatUxHideReactions = "ChatUxHideReactions";
-    public static final String ChatUxHideReactionsDesc = "ChatUxHideReactionsDesc";
-    public static final String ChatUxMyMessages = "ChatUxMyMessages";
-    public static final String ChatUxFakeTyping = "ChatUxFakeTyping";
-    public static final String ChatUxStartFakeTyping = "ChatUxStartFakeTyping";
-    public static final String ChatUxStopFakeTyping = "ChatUxStopFakeTyping";
-    public static final String ChatUxFakeTypingOn = "ChatUxFakeTypingOn";
-    public static final String ChatUxFakeTypingOff = "ChatUxFakeTypingOff";
+    public static final String ChatScreen = "ChatScreen";
+    public static final String ChatScreenData = "ChatScreenData";
+    public static final String ChatScreenReactionsSection = "ChatScreenReactionsSection";
+    public static final String ChatScreenElementsSection = "ChatScreenElementsSection";
+    public static final String ChatComposerSection = "ChatComposerSection";
+    public static final String ChatScreenStickersSection = "ChatScreenStickersSection";
+    public static final String ChatComposerMentionById = "ChatComposerMentionById";
+    public static final String ChatComposerMentionByIdDesc = "ChatComposerMentionByIdDesc";
+    public static final String ChatComposerNormalPaste = "ChatComposerNormalPaste";
+    public static final String ChatComposerNormalPasteDesc = "ChatComposerNormalPasteDesc";
+    public static final String ChatComposerHideKeyboardScroll = "ChatComposerHideKeyboardScroll";
+    public static final String ChatComposerHideKeyboardScrollDesc = "ChatComposerHideKeyboardScrollDesc";
+    public static final String DisableNextTopic = "DisableNextTopic";
+    public static final String DisableNextTopicDesc = "DisableNextTopicDesc";
+    public static final String ChatScreenHideChannelShare = "ChatScreenHideChannelShare";
+    public static final String ChatScreenHideChannelShareDesc = "ChatScreenHideChannelShareDesc";
+    public static final String ChatScreenHideReactions = "ChatScreenHideReactions";
+    public static final String ChatScreenHideReactionsDesc = "ChatScreenHideReactionsDesc";
+    public static final String ChatComposerMyMessages = "ChatComposerMyMessages";
+    public static final String ChatComposerFakeTyping = "ChatComposerFakeTyping";
+    public static final String ChatComposerStartFakeTyping = "ChatComposerStartFakeTyping";
+    public static final String ChatComposerStopFakeTyping = "ChatComposerStopFakeTyping";
+    public static final String ChatComposerFakeTypingOn = "ChatComposerFakeTypingOn";
+    public static final String ChatComposerFakeTypingOff = "ChatComposerFakeTypingOff";
 
     // Media Playback, Data Saver & On-Demand Lyrics
-    public static final String PlaybackPack = "PlaybackPack";
-    public static final String PlaybackPackData = "PlaybackPackData";
+    public static final String Playback = "Playback";
+    public static final String PlaybackData = "PlaybackData";
     public static final String PlaybackAudioSection = "PlaybackAudioSection";
     public static final String PlaybackVideoSection = "PlaybackVideoSection";
     public static final String PlaybackDownloadsSection = "PlaybackDownloadsSection";
@@ -1721,7 +1721,7 @@ public class Keys {
     public static final String PlaybackStartVideosMutedDesc = "PlaybackStartVideosMutedDesc";
     public static final String PlaybackDataSaverHold = "PlaybackDataSaverHold";
     public static final String PlaybackDataSaverHoldDesc = "PlaybackDataSaverHoldDesc";
-    public static final String PlaybackDoubleTapSkipTitle = "PlaybackDoubleTapSkipTitle";
+    public static final String PlaybackDoubleTapSkip = "PlaybackDoubleTapSkip";
     public static final String PlaybackDoubleTapSkipHint = "PlaybackDoubleTapSkipHint";
     public static final String PlaybackViewLyrics = "PlaybackViewLyrics";
     public static final String PlaybackLyricsTitle = "PlaybackLyricsTitle";
@@ -1730,22 +1730,22 @@ public class Keys {
     public static final String PlaybackLyricsCopy = "PlaybackLyricsCopy";
 
     // Chat List & Interface UX Pack
-    public static final String ChatListUx = "ChatListUx";
-    public static final String ChatListUxData = "ChatListUxData";
-    public static final String ChatListUxGesturesSection = "ChatListUxGesturesSection";
-    public static final String ChatListUxFoldersSection = "ChatListUxFoldersSection";
-    public static final String ChatListUxDisplaySection = "ChatListUxDisplaySection";
-    public static final String ChatListUxDisableSwipe = "ChatListUxDisableSwipe";
-    public static final String ChatListUxDisableSwipeDesc = "ChatListUxDisableSwipeDesc";
-    public static final String ChatListUxDisableHaptics = "ChatListUxDisableHaptics";
-    public static final String ChatListUxDisableHapticsDesc = "ChatListUxDisableHapticsDesc";
-    public static final String ChatListUxHideFolderCounters = "ChatListUxHideFolderCounters";
-    public static final String ChatListUxHideFolderCountersDesc = "ChatListUxHideFolderCountersDesc";
-    public static final String ChatListUxHideAllChatsTab = "ChatListUxHideAllChatsTab";
-    public static final String ChatListUxHideAllChatsTabDesc = "ChatListUxHideAllChatsTabDesc";
-    public static final String ChatListUxCustomTitleBtn = "ChatListUxCustomTitleBtn";
-    public static final String ChatListUxCustomTitleHint = "ChatListUxCustomTitleHint";
-    public static final String ChatListUxTitleEmojiHint = "ChatListUxTitleEmojiHint";
+    public static final String ChatList = "ChatList";
+    public static final String ChatListData = "ChatListData";
+    public static final String ChatListGesturesSection = "ChatListGesturesSection";
+    public static final String ChatListFoldersSection = "ChatListFoldersSection";
+    public static final String ChatListDisplaySection = "ChatListDisplaySection";
+    public static final String ChatListDisableSwipe = "ChatListDisableSwipe";
+    public static final String ChatListDisableSwipeDesc = "ChatListDisableSwipeDesc";
+    public static final String ChatListDisableHaptics = "ChatListDisableHaptics";
+    public static final String ChatListDisableHapticsDesc = "ChatListDisableHapticsDesc";
+    public static final String ChatListHideFolderCounters = "ChatListHideFolderCounters";
+    public static final String ChatListHideFolderCountersDesc = "ChatListHideFolderCountersDesc";
+    public static final String ChatListHideAllChatsTab = "ChatListHideAllChatsTab";
+    public static final String ChatListHideAllChatsTabDesc = "ChatListHideAllChatsTabDesc";
+    public static final String ChatListCustomTitle = "ChatListCustomTitle";
+    public static final String ChatListCustomTitleHint = "ChatListCustomTitleHint";
+    public static final String ChatListTitleEmojiHint = "ChatListTitleEmojiHint";
 
     // Proxy VPN Guard & Safe Mode (Pause TeleVip)
     public static final String ProxyPauseOnVpn = "ProxyPauseOnVpn";
@@ -1786,22 +1786,22 @@ public class Keys {
     public static final String PrivacyShieldPowerOffAccounts = "PrivacyShieldPowerOffAccounts";
     public static final String PrivacyShieldPowerOffAccountsDesc = "PrivacyShieldPowerOffAccountsDesc";
     public static final String PrivacyShieldAccountSlot = "PrivacyShieldAccountSlot";
-    public static final String PrivacyShieldDuressPinBtn = "PrivacyShieldDuressPinBtn";
+    public static final String PrivacyShieldDuressPin = "PrivacyShieldDuressPin";
     public static final String PrivacyShieldDuressPinHint = "PrivacyShieldDuressPinHint";
     public static final String PrivacyShieldDuressPinSet = "PrivacyShieldDuressPinSet";
     public static final String PrivacyShieldDuressPinCleared = "PrivacyShieldDuressPinCleared";
 
     // Chat List & Navigation Extras
-    public static final String ChatListUxDisablePullArchive = "ChatListUxDisablePullArchive";
-    public static final String ChatListUxDisablePullArchiveDesc = "ChatListUxDisablePullArchiveDesc";
-    public static final String ChatListUxHideContactsRow = "ChatListUxHideContactsRow";
-    public static final String ChatListUxHideContactsRowDesc = "ChatListUxHideContactsRowDesc";
-    public static final String ChatListUxQuietContactsNag = "ChatListUxQuietContactsNag";
-    public static final String ChatListUxQuietContactsNagDesc = "ChatListUxQuietContactsNagDesc";
-    public static final String ChatListUxStyledSearch = "ChatListUxStyledSearch";
-    public static final String ChatListUxStyledSearchDesc = "ChatListUxStyledSearchDesc";
-    public static final String ChatListUxPreviewButtons = "ChatListUxPreviewButtons";
-    public static final String ChatListUxPreviewButtonsDesc = "ChatListUxPreviewButtonsDesc";
+    public static final String ChatListDisablePullArchive = "ChatListDisablePullArchive";
+    public static final String ChatListDisablePullArchiveDesc = "ChatListDisablePullArchiveDesc";
+    public static final String ChatListHideContactsRow = "ChatListHideContactsRow";
+    public static final String ChatListHideContactsRowDesc = "ChatListHideContactsRowDesc";
+    public static final String ChatListQuietContactsNag = "ChatListQuietContactsNag";
+    public static final String ChatListQuietContactsNagDesc = "ChatListQuietContactsNagDesc";
+    public static final String ChatListStyledSearch = "ChatListStyledSearch";
+    public static final String ChatListStyledSearchDesc = "ChatListStyledSearchDesc";
+    public static final String ChatListPreviewButtons = "ChatListPreviewButtons";
+    public static final String ChatListPreviewButtonsDesc = "ChatListPreviewButtonsDesc";
     public static final String BottomTabsCompact = "BottomTabsCompact";
     public static final String BottomTabsCompactDesc = "BottomTabsCompactDesc";
     public static final String BottomTabsSideMenu = "BottomTabsSideMenu";
@@ -1810,35 +1810,35 @@ public class Keys {
     public static final String SideMenuSavedMessages = "SideMenuSavedMessages";
 
     // Reactions, Stickers, Declutter, Forward, RTL/LTR, Crop & Special Contacts
-    public static final String ChatUxDisableDoubleTapReaction = "ChatUxDisableDoubleTapReaction";
-    public static final String ChatUxDisableDoubleTapReactionDesc = "ChatUxDisableDoubleTapReactionDesc";
-    public static final String ChatUxTurnOffReactionEffects = "ChatUxTurnOffReactionEffects";
-    public static final String ChatUxTurnOffReactionEffectsDesc = "ChatUxTurnOffReactionEffectsDesc";
-    public static final String ChatUxHideGreetingStickers = "ChatUxHideGreetingStickers";
-    public static final String ChatUxHideGreetingStickersDesc = "ChatUxHideGreetingStickersDesc";
-    public static final String ChatUxHideTranslateBar = "ChatUxHideTranslateBar";
-    public static final String ChatUxHideTranslateBarDesc = "ChatUxHideTranslateBarDesc";
-    public static final String ChatUxHideChannelBarButtons = "ChatUxHideChannelBarButtons";
-    public static final String ChatUxHideChannelBarButtonsDesc = "ChatUxHideChannelBarButtonsDesc";
-    public static final String ChatUxHideSendAs = "ChatUxHideSendAs";
-    public static final String ChatUxHideSendAsDesc = "ChatUxHideSendAsDesc";
-    public static final String ChatUxHideTimeOnStickers = "ChatUxHideTimeOnStickers";
-    public static final String ChatUxHideTimeOnStickersDesc = "ChatUxHideTimeOnStickersDesc";
-    public static final String ChatUxStickerScaleTitle = "ChatUxStickerScaleTitle";
-    public static final String ChatUxKeepStickersCache = "ChatUxKeepStickersCache";
-    public static final String ChatUxKeepStickersCacheDesc = "ChatUxKeepStickersCacheDesc";
-    public static final String ChatUxDefaultHideSenderForward = "ChatUxDefaultHideSenderForward";
-    public static final String ChatUxDefaultHideSenderForwardDesc = "ChatUxDefaultHideSenderForwardDesc";
-    public static final String ChatUxTextDirectionMenu = "ChatUxTextDirectionMenu";
-    public static final String ChatUxTextDirectionMenuDesc = "ChatUxTextDirectionMenuDesc";
-    public static final String ChatUxTextDirRtl = "ChatUxTextDirRtl";
-    public static final String ChatUxTextDirLtr = "ChatUxTextDirLtr";
-    public static final String ChatUxTextDirControl = "ChatUxTextDirControl";
-    public static final String ChatUxCropCaptionGuard = "ChatUxCropCaptionGuard";
-    public static final String ChatUxCropCaptionGuardDesc = "ChatUxCropCaptionGuardDesc";
+    public static final String ChatScreenDisableDoubleTapReaction = "ChatScreenDisableDoubleTapReaction";
+    public static final String ChatScreenDisableDoubleTapReactionDesc = "ChatScreenDisableDoubleTapReactionDesc";
+    public static final String ChatScreenTurnOffReactionEffects = "ChatScreenTurnOffReactionEffects";
+    public static final String ChatScreenTurnOffReactionEffectsDesc = "ChatScreenTurnOffReactionEffectsDesc";
+    public static final String ChatScreenHideGreetingStickers = "ChatScreenHideGreetingStickers";
+    public static final String ChatScreenHideGreetingStickersDesc = "ChatScreenHideGreetingStickersDesc";
+    public static final String TranslatorHideTranslateBar = "TranslatorHideTranslateBar";
+    public static final String TranslatorHideTranslateBarDesc = "TranslatorHideTranslateBarDesc";
+    public static final String ChatScreenHideChannelBarButtons = "ChatScreenHideChannelBarButtons";
+    public static final String ChatScreenHideChannelBarButtonsDesc = "ChatScreenHideChannelBarButtonsDesc";
+    public static final String ChatScreenHideSendAs = "ChatScreenHideSendAs";
+    public static final String ChatScreenHideSendAsDesc = "ChatScreenHideSendAsDesc";
+    public static final String ChatScreenHideTimeOnStickers = "ChatScreenHideTimeOnStickers";
+    public static final String ChatScreenHideTimeOnStickersDesc = "ChatScreenHideTimeOnStickersDesc";
+    public static final String ChatScreenStickerScale = "ChatScreenStickerScale";
+    public static final String ChatScreenKeepStickersCache = "ChatScreenKeepStickersCache";
+    public static final String ChatScreenKeepStickersCacheDesc = "ChatScreenKeepStickersCacheDesc";
+    public static final String ChatComposerDefaultHideSenderForward = "ChatComposerDefaultHideSenderForward";
+    public static final String ChatComposerDefaultHideSenderForwardDesc = "ChatComposerDefaultHideSenderForwardDesc";
+    public static final String ChatComposerTextDirectionMenu = "ChatComposerTextDirectionMenu";
+    public static final String ChatComposerTextDirectionMenuDesc = "ChatComposerTextDirectionMenuDesc";
+    public static final String ChatComposerTextDirRtl = "ChatComposerTextDirRtl";
+    public static final String ChatComposerTextDirLtr = "ChatComposerTextDirLtr";
+    public static final String ChatComposerTextDirControl = "ChatComposerTextDirControl";
+    public static final String ChatComposerCropCaptionGuard = "ChatComposerCropCaptionGuard";
+    public static final String ChatComposerCropCaptionGuardDesc = "ChatComposerCropCaptionGuardDesc";
     public static final String SpecialContactsData = "SpecialContactsData";
-    public static final String SpecialContactsBtn = "SpecialContactsBtn";
-    public static final String SpecialContactsBtnDesc = "SpecialContactsBtnDesc";
+    public static final String SpecialContacts = "SpecialContacts";
+    public static final String SpecialContactsDesc = "SpecialContactsDesc";
     public static final String SpecialContactsTrackedCount = "SpecialContactsTrackedCount";
     public static final String SpecialContactsTrack = "SpecialContactsTrack";
     public static final String SpecialContactsTrackedToast = "SpecialContactsTrackedToast";
@@ -1938,8 +1938,8 @@ public class Keys {
     public static final String MsgMenuSendSilentlyDesc = "MsgMenuSendSilentlyDesc";
 
     // Unread Pinning, Linked Channel, AI Context Filter & Voice STT Guard
-    public static final String ChatListUxPinUnreadTop = "ChatListUxPinUnreadTop";
-    public static final String ChatListUxPinUnreadTopDesc = "ChatListUxPinUnreadTopDesc";
+    public static final String ChatListPinUnreadTop = "ChatListPinUnreadTop";
+    public static final String ChatListPinUnreadTopDesc = "ChatListPinUnreadTopDesc";
     public static final String GoToLinkedChannel = "GoToLinkedChannel";
     public static final String AiContextFilterAll = "AiContextFilterAll";
     public static final String AiContextFilterSender = "AiContextFilterSender";
@@ -1955,8 +1955,6 @@ public class Keys {
 
     // Unified Menus & Shortcuts Hub
     public static final String MenuHubData = "MenuHubData";
-    public static final String MenuHubChatTools = "MenuHubChatTools";
-    public static final String MenuHubMessageActions = "MenuHubMessageActions";
     public static final String MenuHubToolsCount = "MenuHubToolsCount";
     public static final String MenuHubActionsCount = "MenuHubActionsCount";
     public static final String MenuHubTabMain = "MenuHubTabMain";
@@ -2028,7 +2026,7 @@ public class Keys {
     public static final String LocalPremiumServerGuard = "LocalPremiumServerGuard";
     public static final String LocalPremiumServerOnlyToast = "LocalPremiumServerOnlyToast";
     public static final String LocalPremiumServerErrorToast = "LocalPremiumServerErrorToast";
-    public static final String FullExportTitle = "FullExportTitle";
+    public static final String FullExport = "FullExport";
     public static final String FullExportSubtitle = "FullExportSubtitle";
     public static final String FullExportScopeLabel = "FullExportScopeLabel";
     public static final String FullExportScopeAllAccounts = "FullExportScopeAllAccounts";
@@ -2091,13 +2089,13 @@ public class Keys {
     public static final String DesignMainWallpaperDim = "DesignMainWallpaperDim";
     public static final String DesignMainWallpaperBlur = "DesignMainWallpaperBlur";
     public static final String BubbleTranslateSectionTitle = "BubbleTranslateSectionTitle";
-    public static final String BubbleTranslateTitle = "BubbleTranslateTitle";
+    public static final String BubbleTranslate = "BubbleTranslate";
     public static final String BubbleTranslateDesc = "BubbleTranslateDesc";
-    public static final String BubbleTranslateSmartFilterTitle = "BubbleTranslateSmartFilterTitle";
+    public static final String BubbleTranslateSmartFilter = "BubbleTranslateSmartFilter";
     public static final String BubbleTranslateSmartFilterDesc = "BubbleTranslateSmartFilterDesc";
-    public static final String BubbleTranslateOutgoingTitle = "BubbleTranslateOutgoingTitle";
+    public static final String BubbleTranslateOutgoing = "BubbleTranslateOutgoing";
     public static final String BubbleTranslateOutgoingDesc = "BubbleTranslateOutgoingDesc";
-    public static final String BubbleTranslateHoldMsTitle = "BubbleTranslateHoldMsTitle";
+    public static final String BubbleTranslateHoldMs = "BubbleTranslateHoldMs";
     public static final String BubbleTranslateHoldMsDesc = "BubbleTranslateHoldMsDesc";
     public static final String BubbleTranslateDeepTitle = "BubbleTranslateDeepTitle";
     public static final String BubbleTranslateEnabledToast = "BubbleTranslateEnabledToast";
@@ -2128,7 +2126,7 @@ public class Keys {
     public static final String BubbleTranslateFailedToast = "BubbleTranslateFailedToast";
     public static final String CreditsSourceCode = "CreditsSourceCode";
     public static final String AiNoMatchingModels = "AiNoMatchingModels";
-    public static final String ChatUxCropFailedToast = "ChatUxCropFailedToast";
+    public static final String ChatComposerCropFailedToast = "ChatComposerCropFailedToast";
     public static final String CleanLinksClearUrlsResetConfirm = "CleanLinksClearUrlsResetConfirm";
     public static final String CommonConfirm = "CommonConfirm";
     public static final String ComposeTranslateEmptyToast = "ComposeTranslateEmptyToast";

@@ -569,7 +569,7 @@ public final class ConfirmSendingHooks {
             String previewAudioPath,
             Runnable onConfirm,
             Runnable onCancel) {
-        String title = Translator.get(Keys.ConfirmBeforeSending);
+        String title = Translator.get(Keys.ConfirmSending);
         String recipientName = resolveRecipientDisplayName(peerId);
         String message = buildSendPromptMessage(kind, recipientName, durationText);
 
@@ -967,7 +967,7 @@ public final class ConfirmSendingHooks {
                         durationText,
                         recipientName);
             default:
-                return Translator.get(Keys.ConfirmBeforeSending);
+                return Translator.get(Keys.ConfirmSending);
         }
         return ConfirmSendingConfig.formatSendPromptMessage(
                 templateTo,

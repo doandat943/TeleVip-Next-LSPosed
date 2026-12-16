@@ -43,13 +43,38 @@ import com.magiii.televipnext.design.uikit.UiBottomSheet;
 import com.magiii.televipnext.design.uikit.UiDesign;
 import com.magiii.televipnext.design.uikit.UiDialog;
 import com.magiii.televipnext.design.uikit.UiFilePicker;
+import com.magiii.televipnext.design.uikit.UiOptionSpec;
 import com.magiii.televipnext.design.uikit.UiSheetComponents;
+import com.magiii.televipnext.design.uikit.UiSheetScope;
+import com.magiii.televipnext.design.uikit.UiSheetSpec;
 import com.magiii.televipnext.design.components.UiVectorIcons;
 /**
  * Bottom sheet for importing, previewing, and managing Custom App Fonts ({@code .ttf} / {@code .otf})
  * across 4 slots (Regular, Bold/Medium, Italic, Monospace) with a real-time multi-weight preview card.
  */
 public final class CustomFontSheet {
+
+    private static final UiOptionSpec OPT_SLOT_REGULAR =
+            UiOptionSpec.of("SlotRegular", Keys.CustomFontSlotRegular);
+    private static final UiOptionSpec OPT_SLOT_BOLD =
+            UiOptionSpec.of("SlotBold", Keys.CustomFontSlotBold);
+    private static final UiOptionSpec OPT_SLOT_ITALIC =
+            UiOptionSpec.of("SlotItalic", Keys.CustomFontSlotItalic);
+    private static final UiOptionSpec OPT_SLOT_MONO =
+            UiOptionSpec.of("SlotMono", Keys.CustomFontSlotMono);
+    private static final UiOptionSpec OPT_RESET_ALL =
+            UiOptionSpec.of("ResetAll", Keys.CustomFontResetAll);
+
+    public static final UiSheetSpec SPEC = UiSheetSpec
+            .row(Keys.CustomFont, UiSheetSpec.TAB_APPEARANCE, Keys.DisplayFormattingSettings)
+            .keywords("font typeface ttf otf ttc custom typography appearance style")
+            .options(
+                    OPT_SLOT_REGULAR,
+                    OPT_SLOT_BOLD,
+                    OPT_SLOT_ITALIC,
+                    OPT_SLOT_MONO,
+                    OPT_RESET_ALL)
+            .build();
 
     private CustomFontSheet() {}
 
@@ -64,8 +89,9 @@ public final class CustomFontSheet {
             AtomicInteger previewGen = new AtomicInteger(0);
 
             UiBottomSheet sheet = UiBottomSheet.create(
-                    activity, p, mediumTf, Translator.get(Keys.CustomAppFont), 0.90f, 680)
+                    activity, p, mediumTf, Translator.get(Keys.CustomFont), 0.90f, 680)
                     .setFixedHeight(true);
+            UiSheetScope ui = UiSheetScope.of(sheet, mediumTf);
             sheet.dialog.setOnDismissListener(d -> {
                 dismissed.set(true);
                 previewGen.incrementAndGet();
@@ -75,7 +101,6 @@ public final class CustomFontSheet {
 
             final CustomFontConfig.State state = CustomFontConfig.load(activity).copy();
 
-            // Show notice if previous launch auto-disabled a broken font
             if (CustomFontConfig.consumeBootFallbackNotice(activity)) {
                 TextView warnTv = new TextView(activity);
                 warnTv.setText(Translator.get(Keys.CustomFontBootFallback));
@@ -95,17 +120,9 @@ public final class CustomFontSheet {
                 content.addView(warnTv, wlp);
             }
 
-            // 1. Master Toggle Card
-            LinearLayout toggleCard = new LinearLayout(activity);
-            toggleCard.setOrientation(LinearLayout.VERTICAL);
-            toggleCard.setBackground(UiDesign.createCardDrawable(p, UiSheetComponents.dp(activity, p.cardRadiusDp)));
-            toggleCard.setClipToOutline(true);
+            LinearLayout toggleCard = ui.card();
 
-            // 2. Live Preview Card
-            LinearLayout previewCard = new LinearLayout(activity);
-            previewCard.setOrientation(LinearLayout.VERTICAL);
-            previewCard.setBackground(UiDesign.createCardDrawable(p, UiSheetComponents.dp(activity, p.cardRadiusDp)));
-            previewCard.setClipToOutline(true);
+            LinearLayout previewCard = ui.card();
             previewCard.setPadding(UiSheetComponents.dp(activity, 16), UiSheetComponents.dp(activity, 14),
                     UiSheetComponents.dp(activity, 16), UiSheetComponents.dp(activity, 14));
 
@@ -132,14 +149,9 @@ public final class CustomFontSheet {
             previewCard.addView(prevItalic, UiSheetComponents.topMarginLp(activity, 4));
             previewCard.addView(prevMono, UiSheetComponents.topMarginLp(activity, 4));
 
-            // 3. Slots Card
-            LinearLayout slotsCard = new LinearLayout(activity);
-            slotsCard.setOrientation(LinearLayout.VERTICAL);
-            slotsCard.setBackground(UiDesign.createCardDrawable(p, UiSheetComponents.dp(activity, p.cardRadiusDp)));
-            slotsCard.setClipToOutline(true);
-            slotsCard.addView(UiSheetComponents.createSectionHeaderRow(
-                    activity, p, mediumTf, Translator.get(Keys.CustomFontSlotsSection),
-                    Color.rgb(42, 196, 155), UiVectorIcons.ICON_UI));
+            LinearLayout slotsCard = ui.card();
+            ui.sectionHeader(slotsCard, Keys.CustomFontSlotsSection,
+                    Color.rgb(42, 196, 155), UiVectorIcons.ICON_UI);
 
             final TextView[] slotVals = new TextView[4];
             final View[] slotClears = new View[4];
@@ -162,7 +174,6 @@ public final class CustomFontSheet {
                 }
                 slotsCard.setAlpha(state.enabled || !state.hasAnyFont() ? 1.0f : 0.72f);
 
-                // Refresh Live Preview Card off the main UI thread (guarded by generation counter)
                 final int gen = previewGen.incrementAndGet();
                 final CustomFontConfig.State snap = state.copy();
                 if (!snap.enabled || !snap.hasAnyFont()) {
@@ -215,7 +226,6 @@ public final class CustomFontSheet {
                         if (onChanged != null) onChanged.run();
                     });
 
-            // Master Toggle Row
             LinearLayout masterRow = new LinearLayout(activity);
             masterRow.setOrientation(LinearLayout.HORIZONTAL);
             masterRow.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
@@ -226,7 +236,7 @@ public final class CustomFontSheet {
             masterRow.setBackground(UiDesign.createRowRipple(p.ripple));
 
             TextView masterTitle = new TextView(activity);
-            masterTitle.setText(Translator.get(Keys.CustomAppFont));
+            masterTitle.setText(Translator.get(Keys.CustomFont));
             masterTitle.setTextColor(p.textPrimary);
             masterTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f);
             masterTitle.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
@@ -259,9 +269,10 @@ public final class CustomFontSheet {
             masterSw.setOnClickListener(v -> toggleMaster.run());
             toggleCard.addView(masterRow, new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            ui.bindMaster(masterSw);
 
             TextView hintTv = new TextView(activity);
-            hintTv.setText(Translator.get(Keys.CustomAppFontHint));
+            hintTv.setText(Translator.get(Keys.CustomFontHint));
             hintTv.setTextColor(p.textSecondary);
             hintTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
             hintTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
@@ -275,12 +286,11 @@ public final class CustomFontSheet {
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             content.addView(previewCard, UiSheetComponents.topMarginLp(activity, 12));
 
-            // 4 Slot Rows
-            String[] slotTitleKeys = {
-                    Keys.CustomFontSlotRegular,
-                    Keys.CustomFontSlotBold,
-                    Keys.CustomFontSlotItalic,
-                    Keys.CustomFontSlotMono
+            UiOptionSpec[] slotOptions = {
+                    OPT_SLOT_REGULAR,
+                    OPT_SLOT_BOLD,
+                    OPT_SLOT_ITALIC,
+                    OPT_SLOT_MONO
             };
             String[] slotFileNames = {"regular.ttf", "bold.ttf", "italic.ttf", "mono.ttf"};
             for (int i = 0; i < 4; i++) {
@@ -297,7 +307,7 @@ public final class CustomFontSheet {
                 textCol.setOrientation(LinearLayout.VERTICAL);
 
                 TextView tTv = new TextView(activity);
-                tTv.setText(Translator.get(slotTitleKeys[i]));
+                tTv.setText(Translator.get(slotOptions[i].titleKey));
                 tTv.setTextColor(p.textPrimary);
                 tTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f);
                 tTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
@@ -394,18 +404,18 @@ public final class CustomFontSheet {
                 row.addView(pickBtn);
                 slotsCard.addView(row, new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+                ui.bind(row, slotOptions[i]);
             }
             content.addView(slotsCard, UiSheetComponents.topMarginLp(activity, 12));
 
-            // 4. Footer actions: Reset All + Restart App
             LinearLayout footer = new LinearLayout(activity);
             footer.setOrientation(LinearLayout.HORIZONTAL);
             TextView resetBtn = UiSheetComponents.createActionButton(activity, p, mediumTf,
-                    Translator.get(Keys.CustomFontResetAll), UiSheetComponents.BUTTON_DANGER);
+                    Translator.get(OPT_RESET_ALL.titleKey), UiSheetComponents.BUTTON_DANGER);
             resetBtn.setOnClickListener(v -> {
                 if (!state.hasAnyFont()) return;
                 new UiDialog.Builder(activity)
-                        .setTitle(Translator.get(Keys.CustomFontResetAll))
+                        .setTitle(Translator.get(OPT_RESET_ALL.titleKey))
                         .setMessage(Translator.get(Keys.CustomFontResetConfirm))
                         .setPositiveButton(Translator.get(Keys.ClearAction), () -> {
                             if (dismissed.get()) return;
@@ -427,11 +437,13 @@ public final class CustomFontSheet {
                         .setNegativeButton(Translator.get(Keys.Cancel), null)
                         .show();
             });
+            ui.bind(resetBtn, OPT_RESET_ALL);
 
             TextView restartBtn = UiSheetComponents.createActionButton(activity, p, mediumTf,
                     Translator.get(Keys.RestartApp), UiSheetComponents.BUTTON_PRIMARY);
             restartBtn.setTextColor(p.tokens.onAccentText);
             restartBtn.setOnClickListener(v -> RestartTrampolineActivity.restartHost(activity));
+            ui.bind(restartBtn, Keys.RestartApp);
 
             LinearLayout.LayoutParams r1 = new LinearLayout.LayoutParams(
                     0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);

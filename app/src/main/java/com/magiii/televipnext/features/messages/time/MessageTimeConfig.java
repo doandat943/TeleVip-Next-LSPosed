@@ -71,7 +71,7 @@ public final class MessageTimeConfig {
 
     private static final JsonConfigStore<State> STORE = JsonConfigStore.builder(
                     State.class,
-                    JsonConfigStore.configPrefsStorage(Keys.MessageTimeFormatData, Keys.CustomMessageTimeFormat),
+                    JsonConfigStore.configPrefsStorage(Keys.MessageTimeFormatData, Keys.MessageTimeFormat),
                     State::new)
             .copy(State::copy)
             .customParser(MessageTimeConfig::parseState)

@@ -1,8 +1,8 @@
 package com.magiii.televipnext.features.chats;
 
 import com.magiii.televipnext.features.chats.automation.SpecialContactsStore;
-import com.magiii.televipnext.features.ui.chatappearance.ChatAppearanceConfig;
-import com.magiii.televipnext.features.ui.chatappearance.ChatAppearanceHooks;
+import com.magiii.televipnext.features.ui.chatappearance.ChatScreenConfig;
+import com.magiii.televipnext.features.ui.chatappearance.ChatScreenHooks;
 
 import org.junit.Test;
 
@@ -16,11 +16,11 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
-public class ChatUxTest {
+public class ChatComposerTest {
 
     @Test
     public void chatUxAndAppearanceRoundTripAndStickerScaleNormalization() {
-        ChatUxConfig.State ux = new ChatUxConfig.State();
+        ChatComposerConfig.State ux = new ChatComposerConfig.State();
         ux.enabled = true;
         ux.mentionById = false;
         ux.useNormalPaste = true;
@@ -29,7 +29,7 @@ public class ChatUxTest {
         ux.guardPhotoCropAndCaptions = true;
         ux.hideKeyboardOnScroll = true;
 
-        ChatUxConfig.State restoredUx = ChatUxConfig.deserialize(ChatUxConfig.serialize(ux));
+        ChatComposerConfig.State restoredUx = ChatComposerConfig.deserialize(ChatComposerConfig.serialize(ux));
         assertTrue(restoredUx.enabled);
         assertFalse(restoredUx.mentionById);
         assertTrue(restoredUx.useNormalPaste);
@@ -39,7 +39,7 @@ public class ChatUxTest {
         assertTrue(restoredUx.hideKeyboardOnScroll);
         assertEquals(5, restoredUx.activeCount());
 
-        ChatAppearanceConfig.State ap = new ChatAppearanceConfig.State();
+        ChatScreenConfig.State ap = new ChatScreenConfig.State();
         ap.enabled = true;
         ap.disableDoubleTapReaction = true;
         ap.turnOffReactionEffects = true;
@@ -52,7 +52,7 @@ public class ChatUxTest {
         ap.stickerScalePercent = 72; // clamps to nearest preset 75
         ap.keepDownloadedStickers = true;
 
-        ChatAppearanceConfig.State restoredAp = ChatAppearanceConfig.deserialize(ChatAppearanceConfig.serialize(ap));
+        ChatScreenConfig.State restoredAp = ChatScreenConfig.deserialize(ChatScreenConfig.serialize(ap));
         assertTrue(restoredAp.enabled);
         assertTrue(restoredAp.disableDoubleTapReaction);
         assertTrue(restoredAp.turnOffReactionEffects);
@@ -65,42 +65,18 @@ public class ChatUxTest {
         assertEquals(75, restoredAp.stickerScalePercent);
         assertTrue(restoredAp.keepDownloadedStickers);
         assertEquals(10, restoredAp.activeCount());
-        assertEquals("On (10)", ChatAppearanceConfig.formatSummaryLabel(restoredAp, "On", "Off"));
-    }
-
-    @Test
-    public void legacyChatUxPayloadMigratesCleanlyAndIgnoresAlreadySlimmed() {
-        String legacyJson = "{"
-                + "\"enabled\":true,"
-                + "\"mentionById\":false,"
-                + "\"useNormalPaste\":false,"
-                + "\"hideKeyboardOnScroll\":false,"
-                + "\"disablePullToNextTopic\":true,"
-                + "\"hideChannelShareButton\":true,"
-                + "\"hideTranslateBar\":true,"
-                + "\"stickerScalePercent\":75"
-                + "}";
-        ChatUxConfig.LegacyMigrationResult res = ChatUxConfig.parseLegacyPayload(legacyJson);
-        assertNotNull(res);
-        assertFalse(res.composerState.enabled); // all 6 composer options were off
-        assertTrue(res.appearanceState.enabled);
-        assertTrue(res.appearanceState.hideChannelShareButton);
-        assertEquals(75, res.appearanceState.stickerScalePercent);
-        assertTrue(res.disablePullToNextTopic);
-        assertTrue(res.hideTranslateBar);
-
-        assertNull(ChatUxConfig.parseLegacyPayload(ChatUxConfig.serialize(res.composerState)));
+        assertEquals("On (10)", ChatScreenConfig.formatSummaryLabel(restoredAp, "On", "Off"));
     }
 
     @Test
     public void insertDirectionMarkerPlacesRlmLrmAtLineStartAndZwnjAtCursor() {
-        String rtl = ChatUxConfig.insertDirectionMarker("Hello\nWorld", 8, ChatUxConfig.MARK_RLM);
+        String rtl = ChatComposerConfig.insertDirectionMarker("Hello\nWorld", 8, ChatComposerConfig.MARK_RLM);
         assertEquals("Hello\n\u200FWorld", rtl);
 
-        String ltr = ChatUxConfig.insertDirectionMarker("Test", 2, ChatUxConfig.MARK_LRM);
+        String ltr = ChatComposerConfig.insertDirectionMarker("Test", 2, ChatComposerConfig.MARK_LRM);
         assertEquals("\u200ETest", ltr);
 
-        String zwnj = ChatUxConfig.insertDirectionMarker("ab", 1, ChatUxConfig.MARK_ZWNJ);
+        String zwnj = ChatComposerConfig.insertDirectionMarker("ab", 1, ChatComposerConfig.MARK_ZWNJ);
         assertEquals("a\u200Cb", zwnj);
     }
 
@@ -138,7 +114,7 @@ public class ChatUxTest {
     public void mentionByIdRemapsExistingEntityOffsetsWithoutCorruption() {
         int[] offsets = new int[]{0, 14, 23};
         int[] lengths = new int[]{2, 4, 4};
-        ChatUxHooks.remapEntityRangesForReplacements(
+        ChatComposerHooks.remapEntityRangesForReplacements(
                 offsets, lengths, Collections.singletonList(new int[]{3, 13, 5}));
         assertEquals(0, offsets[0]);
         assertEquals(2, lengths[0]);
@@ -149,7 +125,7 @@ public class ChatUxTest {
 
         int[] wrapOff = new int[]{0};
         int[] wrapLen = new int[]{27};
-        ChatUxHooks.remapEntityRangesForReplacements(
+        ChatComposerHooks.remapEntityRangesForReplacements(
                 wrapOff, wrapLen, Arrays.asList(new int[]{3, 13, 5}));
         assertEquals(0, wrapOff[0]);
         assertEquals(22, wrapLen[0]);
@@ -157,20 +133,20 @@ public class ChatUxTest {
 
     @Test
     public void stickerScaleDoesNotCompoundAcrossRepeatedOnMeasurePasses() {
-        ChatAppearanceHooks.StickerScaleState state = new ChatAppearanceHooks.StickerScaleState();
+        ChatScreenHooks.StickerScaleState state = new ChatScreenHooks.StickerScaleState();
         Object msg = new Object();
 
-        float[] pass1 = ChatAppearanceHooks.computeScaledStickerSize(state, msg, 400f, 400f, 0.75f);
+        float[] pass1 = ChatScreenHooks.computeScaledStickerSize(state, msg, 400f, 400f, 0.75f);
         assertNotNull(pass1);
         assertEquals(300f, pass1[0], 0.01f);
         assertEquals(300f, pass1[1], 0.01f);
 
         for (int i = 0; i < 5; i++) {
-            float[] repeat = ChatAppearanceHooks.computeScaledStickerSize(state, msg, 300f, 300f, 0.75f);
+            float[] repeat = ChatScreenHooks.computeScaledStickerSize(state, msg, 300f, 300f, 0.75f);
             assertNull(repeat);
         }
 
-        float[] restored = ChatAppearanceHooks.computeScaledStickerSize(state, msg, 300f, 300f, 1.0f);
+        float[] restored = ChatScreenHooks.computeScaledStickerSize(state, msg, 300f, 300f, 1.0f);
         assertNotNull(restored);
         assertEquals(400f, restored[0], 0.01f);
         assertEquals(400f, restored[1], 0.01f);
@@ -178,52 +154,52 @@ public class ChatUxTest {
 
     @Test
     public void stickerCacheGuardAndCropFailureWindowWorkCorrectly() {
-        assertTrue(ChatAppearanceHooks.shouldProtectStickerFileDelete("/data/cache/sticker_1.tgs", "globalQueue"));
-        assertTrue(ChatAppearanceHooks.shouldProtectStickerFileDelete("/data/files/stickers/a.webp", "stageQueue"));
-        assertFalse(ChatAppearanceHooks.shouldProtectStickerFileDelete("/data/files/stickers/a.webp", "main"));
-        assertFalse(ChatAppearanceHooks.shouldProtectStickerFileDelete("/data/TeleVipNext/temp.webp", "cacheCleaner"));
-        assertFalse(ChatAppearanceHooks.shouldProtectStickerFileDelete("/data/cache/foo.tmp", "globalQueue"));
+        assertTrue(ChatScreenHooks.shouldProtectStickerFileDelete("/data/cache/sticker_1.tgs", "globalQueue"));
+        assertTrue(ChatScreenHooks.shouldProtectStickerFileDelete("/data/files/stickers/a.webp", "stageQueue"));
+        assertFalse(ChatScreenHooks.shouldProtectStickerFileDelete("/data/files/stickers/a.webp", "main"));
+        assertFalse(ChatScreenHooks.shouldProtectStickerFileDelete("/data/TeleVipNext/temp.webp", "cacheCleaner"));
+        assertFalse(ChatScreenHooks.shouldProtectStickerFileDelete("/data/cache/foo.tmp", "globalQueue"));
 
-        assertTrue(ChatUxHooks.isRecentCropFailureActive(1000L, 5000L));
-        assertFalse(ChatUxHooks.isRecentCropFailureActive(1000L, 25000L));
-        assertFalse(ChatUxHooks.isRecentCropFailureActive(0L, 5000L));
-        assertEquals(6, ChatUxConfig.computeDirectionMarkerInsertOffset("Hello\nWorld", 8, ChatUxConfig.MARK_RLM));
+        assertTrue(ChatComposerHooks.isRecentCropFailureActive(1000L, 5000L));
+        assertFalse(ChatComposerHooks.isRecentCropFailureActive(1000L, 25000L));
+        assertFalse(ChatComposerHooks.isRecentCropFailureActive(0L, 5000L));
+        assertEquals(6, ChatComposerConfig.computeDirectionMarkerInsertOffset("Hello\nWorld", 8, ChatComposerConfig.MARK_RLM));
     }
 
     @Test
     public void chatUxExtractsMentionByIdTokensAndSerializes() {
-        List<ChatUxConfig.MentionToken> tokens = ChatUxConfig.findMentionByIdTokens(
+        List<ChatComposerConfig.MentionToken> tokens = ChatComposerConfig.findMentionByIdTokens(
                 "Ping @123456789 and tg://user?id=987654321 not email@123456 or @123");
         assertEquals(2, tokens.size());
         assertEquals(123456789L, tokens.get(0).userId);
         assertEquals(987654321L, tokens.get(1).userId);
 
-        ChatUxConfig.State st = new ChatUxConfig.State();
+        ChatComposerConfig.State st = new ChatComposerConfig.State();
         st.enabled = true;
         st.useNormalPaste = true;
         st.hideKeyboardOnScroll = true;
         st.defaultHideSenderForward = true;
         st.composerTextDirectionMenu = true;
         st.guardPhotoCropAndCaptions = true;
-        ChatUxConfig.State parsed = ChatUxConfig.deserialize(ChatUxConfig.serialize(st));
+        ChatComposerConfig.State parsed = ChatComposerConfig.deserialize(ChatComposerConfig.serialize(st));
         assertTrue(parsed.enabled);
         assertTrue(parsed.useNormalPaste);
         assertTrue(parsed.hideKeyboardOnScroll);
         assertTrue(parsed.defaultHideSenderForward);
         assertTrue(parsed.composerTextDirectionMenu);
         assertTrue(parsed.guardPhotoCropAndCaptions);
-        assertEquals("On (6)", ChatUxConfig.formatSummaryLabel(parsed, "On", "Off"));
+        assertEquals("On (6)", ChatComposerConfig.formatSummaryLabel(parsed, "On", "Off"));
     }
 
     @Test
     public void stickerCacheAllowsGenericCacheWebpCropGuardScopesPathAndMalformedEventsSurvive() {
-        assertFalse(ChatAppearanceHooks.shouldProtectStickerFileDelete("/data/cache/avatar_123.webp", "globalQueue"));
-        assertTrue(ChatAppearanceHooks.shouldProtectStickerFileDelete("/data/cache/sticker_123.webp", "globalQueue"));
+        assertFalse(ChatScreenHooks.shouldProtectStickerFileDelete("/data/cache/avatar_123.webp", "globalQueue"));
+        assertTrue(ChatScreenHooks.shouldProtectStickerFileDelete("/data/cache/sticker_123.webp", "globalQueue"));
 
-        assertFalse(ChatUxHooks.shouldBlockCropFailedSend("/tmp/a.jpg", null, "/tmp/b.jpg"));
-        assertTrue(ChatUxHooks.shouldBlockCropFailedSend("/tmp/a.jpg", null, "/tmp/a.jpg"));
-        assertFalse(ChatUxHooks.shouldBlockCropFailedSend(null, null, "/tmp/report.pdf"));
-        assertTrue(ChatUxHooks.shouldBlockCropFailedSend(null, new Object(), "/tmp/a.jpg"));
+        assertFalse(ChatComposerHooks.shouldBlockCropFailedSend("/tmp/a.jpg", null, "/tmp/b.jpg"));
+        assertTrue(ChatComposerHooks.shouldBlockCropFailedSend("/tmp/a.jpg", null, "/tmp/a.jpg"));
+        assertFalse(ChatComposerHooks.shouldBlockCropFailedSend(null, null, "/tmp/report.pdf"));
+        assertTrue(ChatComposerHooks.shouldBlockCropFailedSend(null, new Object(), "/tmp/a.jpg"));
 
         String json = "{\"tracked\":[42],\"events\":["
                 + "{\"ts\":\"bad\",\"uid\":null,\"label\":\"X\",\"summary\":\"Name: A -> B\"}"

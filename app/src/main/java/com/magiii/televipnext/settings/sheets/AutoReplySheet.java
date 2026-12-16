@@ -24,12 +24,33 @@ import com.magiii.televipnext.core.utils.AndroidHelpers;
 import com.magiii.televipnext.design.uikit.UiBottomSheet;
 import com.magiii.televipnext.design.uikit.UiChatPickerPage;
 import com.magiii.televipnext.design.uikit.UiDesign;
+import com.magiii.televipnext.design.uikit.UiOptionSpec;
 import com.magiii.televipnext.design.uikit.UiSheetComponents;
+import com.magiii.televipnext.design.uikit.UiSheetScope;
+import com.magiii.televipnext.design.uikit.UiSheetSpec;
 /**
  * Settings sheet for Auto-Reply / Out of Office with customizable message, per-user cooldown,
  * bot guard, and excluded chat picker.
  */
 public final class AutoReplySheet {
+
+    private static final UiOptionSpec OPT_PRIVATE_ONLY = UiOptionSpec.of("PrivateOnly", Keys.AutoReplyPrivateOnly);
+    private static final UiOptionSpec OPT_IGNORE_BOTS = UiOptionSpec.of("IgnoreBots", Keys.AutoReplyIgnoreBots);
+    private static final UiOptionSpec OPT_MESSAGE = UiOptionSpec.of("Message", Keys.AutoReplyMessageLabel);
+    private static final UiOptionSpec OPT_COOLDOWN = UiOptionSpec.of("Cooldown", Keys.AutoReplyCooldownLabel);
+    private static final UiOptionSpec OPT_EXCLUDED_CHATS = UiOptionSpec.of(
+            "ExcludedChats", Keys.AutoReplyExcludedChats, Keys.AutoReplyExcludedChatsDesc);
+
+    public static final UiSheetSpec SPEC = UiSheetSpec.row(
+                    Keys.AutoReply, UiSheetSpec.TAB_CHATS, Keys.FiltersAutomationSettings)
+            .keywords("auto reply away afk automatic respond message cooldown")
+            .options(
+                    OPT_PRIVATE_ONLY,
+                    OPT_IGNORE_BOTS,
+                    OPT_MESSAGE,
+                    OPT_COOLDOWN,
+                    OPT_EXCLUDED_CHATS)
+            .build();
 
     private static final int[] COOLDOWN_OPTIONS = {5, 15, 60, 240, 1440};
 
@@ -48,21 +69,17 @@ public final class AutoReplySheet {
                     activity, p, mediumTf,
                     Translator.get(Keys.AutoReply),
                     null, 0.86f, 680).setFixedHeight(true);
+            UiSheetScope ui = UiSheetScope.of(sheet, mediumTf);
             sheet.enableKeyboardInsets();
 
-            LinearLayout masterCard = UiSheetComponents.createCard(activity, p);
-            LinearLayout subOptCard = UiSheetComponents.createCard(activity, p);
-            LinearLayout msgCard = UiSheetComponents.createCard(activity, p);
-            LinearLayout cdCard = UiSheetComponents.createCard(activity, p);
-            LinearLayout exCard = UiSheetComponents.createCard(activity, p);
+            LinearLayout masterCard = ui.card();
+            LinearLayout subOptCard = ui.card();
+            LinearLayout msgCard = ui.card();
+            LinearLayout cdCard = ui.card();
+            LinearLayout exCard = ui.card();
 
-            Runnable syncDimming = () -> {
-                float alpha = state.enabled ? 1.0f : 0.55f;
-                subOptCard.setAlpha(alpha);
-                msgCard.setAlpha(alpha);
-                cdCard.setAlpha(alpha);
-                exCard.setAlpha(alpha);
-            };
+            Runnable syncDimming = () ->
+                    ui.applyEnabledAlpha(state.enabled, subOptCard, msgCard, cdCard, exCard);
 
             final UiDesign.PillSwitchView[] masterSwRef = new UiDesign.PillSwitchView[1];
             Runnable persist = () -> {
@@ -83,19 +100,16 @@ public final class AutoReplySheet {
                     () -> state.enabled,
                     v -> { state.enabled = v; persist.run(); },
                     null, false);
+            ui.bindMaster(masterSwRef[0]);
             LinearLayout.LayoutParams mcLp = UiSheetComponents.matchWrap();
             mcLp.bottomMargin = UiSheetComponents.dp(activity, 10);
             sheet.content.addView(masterCard, mcLp);
 
-            UiSheetComponents.addToggleRow(activity, p, null, rtl, subOptCard,
-                    Translator.get(Keys.AutoReplyPrivateOnly),
-                    null,
+            ui.toggle(subOptCard, OPT_PRIVATE_ONLY,
                     () -> state.privateChatsOnly,
                     v -> { if (v) ensureMasterEnabled.run(); state.privateChatsOnly = v; persist.run(); },
                     null, false);
-            UiSheetComponents.addToggleRow(activity, p, null, rtl, subOptCard,
-                    Translator.get(Keys.AutoReplyIgnoreBots),
-                    null,
+            ui.toggle(subOptCard, OPT_IGNORE_BOTS,
                     () -> state.ignoreBots,
                     v -> { if (v) ensureMasterEnabled.run(); state.ignoreBots = v; persist.run(); },
                     null, true);
@@ -103,9 +117,8 @@ public final class AutoReplySheet {
             olp.bottomMargin = UiSheetComponents.dp(activity, 10);
             sheet.content.addView(subOptCard, olp);
 
-            // Reply message editor card
             int pad = UiSheetComponents.dp(activity, 14);
-            TextView msgLabel = UiSheetComponents.addCardHint(activity, p, rtl, msgCard, Translator.get(Keys.AutoReplyMessageLabel));
+            TextView msgLabel = ui.hint(msgCard, Keys.AutoReplyMessageLabel);
             if (msgLabel.getLayoutParams() instanceof LinearLayout.LayoutParams) {
                 LinearLayout.LayoutParams lblLp = (LinearLayout.LayoutParams) msgLabel.getLayoutParams();
                 lblLp.setMargins(pad, pad, pad, UiSheetComponents.dp(activity, 6));
@@ -151,20 +164,19 @@ public final class AutoReplySheet {
             LinearLayout.LayoutParams sblp = UiSheetComponents.matchWrap();
             sblp.setMargins(pad, 0, pad, pad);
             msgCard.addView(saveMsgBtn, sblp);
+            ui.bind(msgCard, OPT_MESSAGE);
 
             LinearLayout.LayoutParams mlp = UiSheetComponents.matchWrap();
             mlp.bottomMargin = UiSheetComponents.dp(activity, 10);
             sheet.content.addView(msgCard, mlp);
 
-            // Cooldown chips card
             String[] cdLabels = {"5m", "15m", "1h", "4h", "24h"};
             int curIdx = 2;
             for (int i = 0; i < COOLDOWN_OPTIONS.length; i++) {
                 if (COOLDOWN_OPTIONS[i] == state.cooldownMinutes) { curIdx = i; break; }
             }
             final int[] sel = {curIdx};
-            UiSheetComponents.addChipSelectorRow(activity, p, mediumTf, rtl, cdCard,
-                    Translator.get(Keys.AutoReplyCooldownLabel), cdLabels,
+            ui.chips(cdCard, OPT_COOLDOWN, cdLabels,
                     () -> sel[0],
                     idx -> {
                         sel[0] = idx;
@@ -177,9 +189,8 @@ public final class AutoReplySheet {
             clp.bottomMargin = UiSheetComponents.dp(activity, 10);
             sheet.content.addView(cdCard, clp);
 
-            // Excluded chats card
             final TextView[] exRowRef = new TextView[1];
-            exRowRef[0] = UiSheetComponents.addActionRow(activity, p, mediumTf, rtl, exCard,
+            exRowRef[0] = ui.actionText(exCard, null,
                     Translator.get(Keys.CommonCountBadge,
                             Translator.get(Keys.AutoReplyExcludedChats), countVisibleExcluded(state.excludedChats)),
                     p.tokens.accentText,
@@ -198,7 +209,8 @@ public final class AutoReplySheet {
                                             Translator.get(Keys.AutoReplyExcludedChats), countVisibleExcluded(state.excludedChats)));
                                 }
                             }));
-            UiSheetComponents.addCardHint(activity, p, rtl, exCard, Translator.get(Keys.AutoReplyExcludedChatsDesc));
+            ui.bind(exRowRef[0], OPT_EXCLUDED_CHATS);
+            ui.hint(exCard, Keys.AutoReplyExcludedChatsDesc);
             sheet.content.addView(exCard, UiSheetComponents.matchWrap());
 
             sheet.dialog.setOnDismissListener(d -> {

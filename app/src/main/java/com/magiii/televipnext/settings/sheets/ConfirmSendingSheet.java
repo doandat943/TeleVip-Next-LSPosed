@@ -15,7 +15,10 @@ import com.magiii.televipnext.core.utils.Utils;
 import com.magiii.televipnext.core.utils.AndroidHelpers;
 import com.magiii.televipnext.design.uikit.UiBottomSheet;
 import com.magiii.televipnext.design.uikit.UiDesign;
+import com.magiii.televipnext.design.uikit.UiOptionSpec;
 import com.magiii.televipnext.design.uikit.UiSheetComponents;
+import com.magiii.televipnext.design.uikit.UiSheetScope;
+import com.magiii.televipnext.design.uikit.UiSheetSpec;
 import com.magiii.televipnext.design.components.UiVectorIcons;
 /**
  * Bottom sheet for toggling Confirm Before Sending overall
@@ -23,25 +26,44 @@ import com.magiii.televipnext.design.components.UiVectorIcons;
  */
 public final class ConfirmSendingSheet {
 
+    private static final UiOptionSpec OPT_STICKER = UiOptionSpec.of("Sticker", Keys.ConfirmSendSticker);
+    private static final UiOptionSpec OPT_GIF = UiOptionSpec.of("Gif", Keys.ConfirmSendGif);
+    private static final UiOptionSpec OPT_VOICE = UiOptionSpec.of("Voice", Keys.ConfirmSendVoice);
+    private static final UiOptionSpec OPT_ROUND_VIDEO = UiOptionSpec.of("RoundVideo", Keys.ConfirmSendRoundVideo);
+    private static final UiOptionSpec OPT_CALL = UiOptionSpec.of("Call", Keys.ConfirmSendCall);
+    private static final UiOptionSpec OPT_PAID_REACTION = UiOptionSpec.of("PaidReaction", Keys.ConfirmSendPaidReaction);
+
+    public static final UiSheetSpec SPEC = UiSheetSpec.row(
+                    Keys.ConfirmSending, UiSheetSpec.TAB_CHATS, Keys.SendingInteractionSettings)
+            .keywords("confirm ask send sticker gif voice round video call star stars paid reaction accidental")
+            .options(
+                    OPT_STICKER,
+                    OPT_GIF,
+                    OPT_VOICE,
+                    OPT_ROUND_VIDEO,
+                    OPT_CALL,
+                    OPT_PAID_REACTION)
+            .build();
+
     private static final class ActionEntry {
-        final String key;
+        final UiOptionSpec opt;
         final UiSheetComponents.BoolGetter getter;
         final UiSheetComponents.BoolSetter setter;
 
-        ActionEntry(String key, UiSheetComponents.BoolGetter getter, UiSheetComponents.BoolSetter setter) {
-            this.key = key;
+        ActionEntry(UiOptionSpec opt, UiSheetComponents.BoolGetter getter, UiSheetComponents.BoolSetter setter) {
+            this.opt = opt;
             this.getter = getter;
             this.setter = setter;
         }
     }
 
     private static final ActionEntry[] ACTION_ENTRIES = {
-            new ActionEntry(Keys.ConfirmSendSticker, ConfirmSendingConfig::getStickerEnabled, ConfirmSendingConfig::setStickerEnabled),
-            new ActionEntry(Keys.ConfirmSendGif, ConfirmSendingConfig::getGifEnabled, ConfirmSendingConfig::setGifEnabled),
-            new ActionEntry(Keys.ConfirmSendVoice, ConfirmSendingConfig::getVoiceEnabled, ConfirmSendingConfig::setVoiceEnabled),
-            new ActionEntry(Keys.ConfirmSendRoundVideo, ConfirmSendingConfig::getRoundVideoEnabled, ConfirmSendingConfig::setRoundVideoEnabled),
-            new ActionEntry(Keys.ConfirmSendCall, ConfirmSendingConfig::getCallEnabled, ConfirmSendingConfig::setCallEnabled),
-            new ActionEntry(Keys.ConfirmSendPaidReaction, ConfirmSendingConfig::getPaidReactionEnabled, ConfirmSendingConfig::setPaidReactionEnabled),
+            new ActionEntry(OPT_STICKER, ConfirmSendingConfig::getStickerEnabled, ConfirmSendingConfig::setStickerEnabled),
+            new ActionEntry(OPT_GIF, ConfirmSendingConfig::getGifEnabled, ConfirmSendingConfig::setGifEnabled),
+            new ActionEntry(OPT_VOICE, ConfirmSendingConfig::getVoiceEnabled, ConfirmSendingConfig::setVoiceEnabled),
+            new ActionEntry(OPT_ROUND_VIDEO, ConfirmSendingConfig::getRoundVideoEnabled, ConfirmSendingConfig::setRoundVideoEnabled),
+            new ActionEntry(OPT_CALL, ConfirmSendingConfig::getCallEnabled, ConfirmSendingConfig::setCallEnabled),
+            new ActionEntry(OPT_PAID_REACTION, ConfirmSendingConfig::getPaidReactionEnabled, ConfirmSendingConfig::setPaidReactionEnabled),
     };
 
     private ConfirmSendingSheet() {}
@@ -53,22 +75,20 @@ public final class ConfirmSendingSheet {
             Typeface mediumTf = AndroidHelpers.mediumTypeface();
             boolean rtl = Translator.isRtl();
             UiBottomSheet sheet = UiBottomSheet.create(
-                    activity, p, mediumTf, Translator.get(Keys.ConfirmBeforeSending), 0.82f, 580);
+                    activity, p, mediumTf, Translator.get(Keys.ConfirmSending), 0.82f, 580);
+            UiSheetScope ui = UiSheetScope.of(sheet, mediumTf);
             LinearLayout content = sheet.content;
 
-            // 1. Master Toggle Card
-            LinearLayout toggleCard = UiSheetComponents.createCard(activity, p);
+            LinearLayout toggleCard = ui.card();
 
-            // 2. Per-Action Toggles Card
-            LinearLayout actionsCard = UiSheetComponents.createCard(activity, p);
-            actionsCard.addView(UiSheetComponents.createSectionHeaderRow(
-                    activity, p, mediumTf, Translator.get(Keys.ConfirmSendTypes),
-                    Color.rgb(52, 199, 89), UiVectorIcons.ICON_MESSAGES));
+            LinearLayout actionsCard = ui.card();
+            ui.sectionHeader(actionsCard, Keys.ConfirmSendTypes,
+                    Color.rgb(52, 199, 89), UiVectorIcons.ICON_MESSAGES);
 
             final UiDesign.PillSwitchView[] masterSwRef = new UiDesign.PillSwitchView[1];
             Runnable updateDimming = () -> {
                 ConfirmSendingConfig.Config cfg = ConfirmSendingConfig.load();
-                actionsCard.setAlpha(cfg.enabled ? 1.0f : 0.55f);
+                ui.applyEnabledAlpha(cfg.enabled, actionsCard);
             };
             Runnable refreshAll = () -> {
                 updateDimming.run();
@@ -82,17 +102,16 @@ public final class ConfirmSendingSheet {
             };
 
             masterSwRef[0] = UiSheetComponents.addToggleRow(activity, p, mediumTf, rtl, toggleCard,
-                    Translator.get(Keys.ConfirmBeforeSending), null,
+                    Translator.get(Keys.ConfirmSending), null,
                     ConfirmSendingConfig::isEnabled, ConfirmSendingConfig::setEnabled, refreshAll, false);
-            UiSheetComponents.addCardHint(activity, p, rtl, toggleCard,
-                    Translator.get(Keys.ConfirmBeforeSendingHint));
+            ui.bindMaster(masterSwRef[0]);
+            ui.hint(toggleCard, Keys.ConfirmSendingHint);
 
             content.addView(toggleCard, UiSheetComponents.matchWrap());
 
             for (ActionEntry entry : ACTION_ENTRIES) {
-                UiSheetComponents.addToggleRow(activity, p, null, rtl, actionsCard,
-                        Translator.get(entry.key), null,
-                        entry.getter::get, v -> { if (v) ensureMasterEnabled.run(); entry.setter.set(v); }, refreshAll, true);
+                ui.toggle(actionsCard, entry.opt,
+                        entry.getter::get, v -> { if (v) ensureMasterEnabled.run(); entry.setter.set(v); }, refreshAll);
             }
 
             content.addView(actionsCard, UiSheetComponents.topMarginLp(activity, 12));

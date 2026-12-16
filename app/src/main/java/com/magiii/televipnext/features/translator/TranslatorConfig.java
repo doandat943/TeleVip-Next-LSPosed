@@ -59,7 +59,7 @@ public final class TranslatorConfig {
 
     private static final JsonConfigStore<State> STORE = JsonConfigStore
             .builder(State.class,
-                    JsonConfigStore.configPrefsStorage(Keys.TranslatorProviderData, Keys.TranslatorProvider),
+                    JsonConfigStore.configPrefsStorage(Keys.TranslatorData, Keys.Translator),
                     State::new)
             .gson(GSON)
             .copy(State::copy)
@@ -67,8 +67,8 @@ public final class TranslatorConfig {
             .customParser(TranslatorConfig::parseFromStorageJson)
             .beforeSave(TranslatorConfig::protectKeysForStorage)
             .afterLoad(s -> {
-                if (ConfigPreferences.isInitialized() && ConfigPreferences.contains(Keys.TranslatorProvider)) {
-                    s.enabled = ConfigPreferences.getBoolean(Keys.TranslatorProvider);
+                if (ConfigPreferences.isInitialized() && ConfigPreferences.contains(Keys.Translator)) {
+                    s.enabled = ConfigPreferences.getBoolean(Keys.Translator);
                 }
                 return s;
             })

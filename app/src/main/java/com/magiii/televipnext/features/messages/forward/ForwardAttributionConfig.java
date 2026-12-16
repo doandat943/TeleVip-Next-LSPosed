@@ -7,17 +7,17 @@ import com.magiii.televipnext.core.i18n.Translator;
 /**
  * Shared preference storage and defaults for "Say where a copy came from" customization.
  */
-public final class CopyAttributionConfig {
+public final class ForwardAttributionConfig {
 
-    private CopyAttributionConfig() {}
+    private ForwardAttributionConfig() {}
 
     public static boolean isEnabled() {
         return ConfigPreferences.isInitialized()
-                && ConfigPreferences.getBoolean(Keys.SayWhereCopyCameFrom);
+                && ConfigPreferences.getBoolean(Keys.ForwardAttribution);
     }
 
     public static void setEnabled(boolean enabled) {
-        ConfigPreferences.putBoolean(Keys.SayWhereCopyCameFrom, enabled);
+        ConfigPreferences.putBoolean(Keys.ForwardAttribution, enabled);
     }
 
     public static boolean getShowSender() {
@@ -69,7 +69,7 @@ public final class CopyAttributionConfig {
     }
 
     public static int getPrefixStyle() {
-        return getIntClamped(Keys.CopyAttrPrefix, CopyAttributionFormatter.PREFIX_FORWARDED, CopyAttributionFormatter.PREFIX_NONE);
+        return getIntClamped(Keys.CopyAttrPrefix, ForwardAttributionFormatter.PREFIX_FORWARDED, ForwardAttributionFormatter.PREFIX_NONE);
     }
 
     public static void setPrefixStyle(int v) {
@@ -77,7 +77,7 @@ public final class CopyAttributionConfig {
     }
 
     public static int getTextStyle() {
-        return getIntClamped(Keys.CopyAttrStyle, CopyAttributionFormatter.STYLE_ITALIC, CopyAttributionFormatter.STYLE_PLAIN);
+        return getIntClamped(Keys.CopyAttrStyle, ForwardAttributionFormatter.STYLE_ITALIC, ForwardAttributionFormatter.STYLE_PLAIN);
     }
 
     public static void setTextStyle(int v) {
@@ -85,7 +85,7 @@ public final class CopyAttributionConfig {
     }
 
     public static int getPosition() {
-        return getIntClamped(Keys.CopyAttrPosition, CopyAttributionFormatter.POS_TOP, CopyAttributionFormatter.POS_BOTTOM);
+        return getIntClamped(Keys.CopyAttrPosition, ForwardAttributionFormatter.POS_TOP, ForwardAttributionFormatter.POS_BOTTOM);
     }
 
     public static void setPosition(int v) {
@@ -93,7 +93,7 @@ public final class CopyAttributionConfig {
     }
 
     public static int getSpacing() {
-        return getIntClamped(Keys.CopyAttrSpacing, CopyAttributionFormatter.SPACING_BLANK_LINE, CopyAttributionFormatter.SPACING_NEWLINE);
+        return getIntClamped(Keys.CopyAttrSpacing, ForwardAttributionFormatter.SPACING_BLANK_LINE, ForwardAttributionFormatter.SPACING_NEWLINE);
     }
 
     public static void setSpacing(int v) {
@@ -103,8 +103,8 @@ public final class CopyAttributionConfig {
     public static int getDefaultForwardMode() {
         return getIntClamped(
                 Keys.CopyAttrDefaultMode,
-                CopyAttributionFormatter.DEFAULT_MODE_ASK,
-                CopyAttributionFormatter.DEFAULT_MODE_HIDE_SENDER);
+                ForwardAttributionFormatter.DEFAULT_MODE_ASK,
+                ForwardAttributionFormatter.DEFAULT_MODE_HIDE_SENDER);
     }
 
     public static void setDefaultForwardMode(int v) {
@@ -114,17 +114,17 @@ public final class CopyAttributionConfig {
     public static String getForwardedPrefixLabel() {
         return Translator.getOrDefault(
                 Keys.CopyAttrPrefixForwarded,
-                CopyAttributionFormatter.DEFAULT_PREFIX_FORWARDED);
+                ForwardAttributionFormatter.DEFAULT_PREFIX_FORWARDED);
     }
 
     public static String getFromPrefixLabel() {
         return Translator.getOrDefault(
                 Keys.CopyAttrPrefixFrom,
-                CopyAttributionFormatter.DEFAULT_PREFIX_FROM);
+                ForwardAttributionFormatter.DEFAULT_PREFIX_FROM);
     }
 
-    public static CopyAttributionFormatter.Config load() {
-        return new CopyAttributionFormatter.Config(
+    public static ForwardAttributionFormatter.Config load() {
+        return new ForwardAttributionFormatter.Config(
                 isEnabled(),
                 getShowSender(),
                 getShowChat(),

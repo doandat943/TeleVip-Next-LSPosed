@@ -8,7 +8,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
-public class RemoveContentSavingTest {
+public class UnlockContentSavingTest {
 
     @Test
     public void stripFlagSecureClearsOnlySecureBitAndPreservesOtherFlags() {
@@ -16,25 +16,25 @@ public class RemoveContentSavingTest {
         int other = WindowManager.LayoutParams.FLAG_FULLSCREEN
                 | WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON;
 
-        assertEquals(0, RemoveContentSaving.stripFlagSecure(secure));
-        assertEquals(other, RemoveContentSaving.stripFlagSecure(other | secure));
-        assertEquals(other, RemoveContentSaving.stripFlagSecure(other));
-        assertEquals(0, RemoveContentSaving.stripFlagSecure(0));
+        assertEquals(0, UnlockContentSaving.stripFlagSecure(secure));
+        assertEquals(other, UnlockContentSaving.stripFlagSecure(other | secure));
+        assertEquals(other, UnlockContentSaving.stripFlagSecure(other));
+        assertEquals(0, UnlockContentSaving.stripFlagSecure(0));
     }
 
     @Test
     public void stripFlagSecureFromParamsHandlesNullCleanAndSecureParams() {
-        assertFalse(RemoveContentSaving.stripFlagSecureFromParams(null));
+        assertFalse(UnlockContentSaving.stripFlagSecureFromParams(null));
 
         WindowManager.LayoutParams clean = new WindowManager.LayoutParams();
         clean.flags = WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON;
-        assertFalse(RemoveContentSaving.stripFlagSecureFromParams(clean));
+        assertFalse(UnlockContentSaving.stripFlagSecureFromParams(clean));
         assertEquals(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON, clean.flags);
 
         WindowManager.LayoutParams secured = new WindowManager.LayoutParams();
         secured.flags = WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
                 | WindowManager.LayoutParams.FLAG_SECURE;
-        assertTrue(RemoveContentSaving.stripFlagSecureFromParams(secured));
+        assertTrue(UnlockContentSaving.stripFlagSecureFromParams(secured));
         assertEquals(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON, secured.flags);
         assertEquals(0, secured.flags & WindowManager.LayoutParams.FLAG_SECURE);
     }

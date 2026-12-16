@@ -279,8 +279,8 @@ public class AiCoreTest {
 
         // Backup redaction strips BOTH provider keys and tool connector keys, then merge restores both
         Map<String, Object> snap = new LinkedHashMap<>();
-        snap.put(Keys.AiPlatform, true);
-        snap.put(Keys.AiPlatformData, AiConfig.serializeForStorage(aiState));
+        snap.put(Keys.AiSettings, true);
+        snap.put(Keys.AiSettingsData, AiConfig.serializeForStorage(aiState));
 
         assertTrue(SettingsBackupCodec.hasStoredApiKeys(snap));
         SettingsBackupCodec.ExportOutcome redacted = SettingsBackupCodec.exportToJson(snap, "1.6.0", false);
@@ -295,7 +295,7 @@ public class AiCoreTest {
         assertFalse(parsed.aiPlatform.hasAnyApiKey());
 
         SettingsBackupCodec.ApplyPlan plan = SettingsBackupCodec.buildApplyPlan(parsed, snap, false);
-        AiConfig.State merged = AiConfig.parseFromStorageJson((String) plan.valuesToWrite.get(Keys.AiPlatformData));
+        AiConfig.State merged = AiConfig.parseFromStorageJson((String) plan.valuesToWrite.get(Keys.AiSettingsData));
         assertNotNull(merged);
         assertEquals("gsk_one, gsk_two\ngsk_one", merged.findProviderById("prov_multi").apiKeys);
         assertEquals("AIza_secret_key", merged.findProviderById("prov_gem").apiKeys);

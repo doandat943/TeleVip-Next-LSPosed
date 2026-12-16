@@ -42,7 +42,10 @@ import com.magiii.televipnext.core.utils.AndroidHelpers;
 import com.magiii.televipnext.design.uikit.UiBottomSheet;
 import com.magiii.televipnext.design.uikit.UiDesign;
 import com.magiii.televipnext.design.uikit.UiDialog;
+import com.magiii.televipnext.design.uikit.UiOptionSpec;
 import com.magiii.televipnext.design.uikit.UiSheetComponents;
+import com.magiii.televipnext.design.uikit.UiSheetScope;
+import com.magiii.televipnext.design.uikit.UiSheetSpec;
 import com.magiii.televipnext.design.components.UiVectorIcons;
 /**
  * Configuration bottom sheet for Proxy Scraper: toggles the feature live and provides
@@ -50,6 +53,31 @@ import com.magiii.televipnext.design.components.UiVectorIcons;
  * verification before saving, and one-tap pruning of dead or non-proxy channels.
  */
 public final class ProxyScraperSheet {
+
+    private static final UiOptionSpec OPT_MAX_COUNT =
+            UiOptionSpec.of("MaxCount", Keys.ProxyScraperMaxCountTitle);
+    private static final UiOptionSpec OPT_FETCH_MODE =
+            UiOptionSpec.of("FetchMode", Keys.ProxyScraperFetchModeTitle);
+    private static final UiOptionSpec OPT_ADD_CHANNEL =
+            UiOptionSpec.of("AddChannel", Keys.ProxyScraperAddChannel);
+    private static final UiOptionSpec OPT_VERIFY_ALL =
+            UiOptionSpec.of("VerifyAll", Keys.ProxyScraperVerifyAll);
+    private static final UiOptionSpec OPT_SOURCES =
+            UiOptionSpec.of("Sources", Keys.ProxyScraperSources);
+    private static final UiOptionSpec OPT_SOURCES_RESET =
+            UiOptionSpec.of("SourcesReset", Keys.ProxyScraperSourcesReset);
+
+    public static final UiSheetSpec SPEC = UiSheetSpec.row(
+                    Keys.ProxyScraper, UiSheetSpec.TAB_TOOLS, Keys.ConnectionsSettings)
+            .keywords("mtproto channel proxy scraper kenh")
+            .options(
+                    OPT_MAX_COUNT,
+                    OPT_FETCH_MODE,
+                    OPT_ADD_CHANNEL,
+                    OPT_VERIFY_ALL,
+                    OPT_SOURCES,
+                    OPT_SOURCES_RESET)
+            .build();
 
     private ProxyScraperSheet() {}
 
@@ -72,25 +100,21 @@ public final class ProxyScraperSheet {
             UiBottomSheet sheet = UiBottomSheet.create(
                     activity, p, mediumTf, Translator.get(Keys.ProxyScraper), 0.90f, 720)
                     .setFixedHeight(true);
+            UiSheetScope ui = UiSheetScope.of(sheet, mediumTf);
             sheet.enableKeyboardInsets();
 
             LinearLayout content = sheet.content;
 
-            // 1. Master Toggle Card
-            LinearLayout toggleCard = UiSheetComponents.createCard(activity, p);
+            LinearLayout toggleCard = ui.card();
 
-            // 2. Scrape Options Card (Max New Proxies + Multi-Channel Mode)
-            LinearLayout optionsCard = UiSheetComponents.createCard(activity, p);
-            optionsCard.addView(UiSheetComponents.createSectionHeaderRow(
-                    activity, p, mediumTf, Translator.get(Keys.ProxyScraperOptionsTitle),
-                    Color.rgb(175, 82, 222), UiVectorIcons.ICON_SPARKLES));
+            LinearLayout optionsCard = ui.card();
+            ui.sectionHeader(optionsCard, Keys.ProxyScraperOptionsTitle,
+                    Color.rgb(175, 82, 222), UiVectorIcons.ICON_SPARKLES);
 
-            // 3. Source Channels Card
-            LinearLayout sourcesCard = UiSheetComponents.createCard(activity, p);
+            LinearLayout sourcesCard = ui.card();
 
-            // Section header with live count indicator (e.g. 1/10)
             LinearLayout headerRow = UiSheetComponents.createSectionHeaderRow(
-                    activity, p, mediumTf, Translator.get(Keys.ProxyScraperSourcesTitle),
+                    activity, p, mediumTf, Translator.get(Keys.ProxyScraperSources),
                     Color.rgb(14, 165, 233), UiVectorIcons.ICON_CONNECTIONS);
             TextView countTv = new TextView(activity);
             countTv.setTextColor(p.textMuted);
@@ -108,7 +132,6 @@ public final class ProxyScraperSheet {
             sourcesCard.addView(headerRow);
             sourcesCard.addView(UiSheetComponents.createDivider(activity, p));
 
-            // Inline Add-Channel Composer (no stacked modal dialog)
             LinearLayout composerBox = new LinearLayout(activity);
             composerBox.setOrientation(LinearLayout.VERTICAL);
             composerBox.setPadding(UiSheetComponents.dp(activity, 14), UiSheetComponents.dp(activity, 12),
@@ -157,7 +180,6 @@ public final class ProxyScraperSheet {
             inputPill.addView(clearBtn, clearLp);
             composerBox.addView(inputPill, UiSheetComponents.matchWrap());
 
-            // Action buttons row: [Quick Paste] [Verify & Add]
             float btnRadius = UiSheetComponents.dp(activity, p.usesFloatingChrome ? 12f : 9f);
             LinearLayout actionRow = new LinearLayout(activity);
             actionRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -217,13 +239,11 @@ public final class ProxyScraperSheet {
             sourcesCard.addView(composerBox, new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-            // Dynamic list of saved verified channels
             LinearLayout channelsContainer = new LinearLayout(activity);
             channelsContainer.setOrientation(LinearLayout.VERTICAL);
             sourcesCard.addView(channelsContainer, new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-            // Check & prune non-proxy channels row
             sourcesCard.addView(UiSheetComponents.createDivider(activity, p));
             LinearLayout verifyAllRow = new LinearLayout(activity);
             verifyAllRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -241,7 +261,6 @@ public final class ProxyScraperSheet {
             sourcesCard.addView(verifyAllRow, new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-            // Reset to Default row
             sourcesCard.addView(UiSheetComponents.createDivider(activity, p));
             LinearLayout resetRow = new LinearLayout(activity);
             resetRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -286,8 +305,7 @@ public final class ProxyScraperSheet {
                 countTitles[i] = String.valueOf(ProxyScraperConfig.MAX_COUNT_OPTIONS[i]);
             }
             chipSyncTasks.add(buildChipRow(
-                    activity, p, mediumTf, rtl, optionsCard,
-                    Translator.get(Keys.ProxyScraperMaxCountTitle),
+                    ui, optionsCard, OPT_MAX_COUNT,
                     countTitles,
                     ProxyScraperConfig.MAX_COUNT_OPTIONS,
                     ProxyScraperConfig::getMaxCount,
@@ -299,8 +317,7 @@ public final class ProxyScraperSheet {
 
             optionsCard.addView(UiSheetComponents.createDivider(activity, p));
             chipSyncTasks.add(buildChipRow(
-                    activity, p, mediumTf, rtl, optionsCard,
-                    Translator.get(Keys.ProxyScraperFetchModeTitle),
+                    ui, optionsCard, OPT_FETCH_MODE,
                     new String[]{
                             Translator.get(Keys.ProxyScraperModeRoundRobin),
                             Translator.get(Keys.ProxyScraperModeSequential)
@@ -384,7 +401,6 @@ public final class ProxyScraperSheet {
                 }
             });
 
-            // One-tap clipboard paste with smart @channel / t.me extraction
             pasteBtn.setOnClickListener(v -> {
                 if (busy.get()) return;
                 String clip = AndroidHelpers.readClipboardText(activity);
@@ -402,7 +418,6 @@ public final class ProxyScraperSheet {
                 clearStatus.run();
             });
 
-            // Verify via native MTProto before adding
             Runnable submitAdd = () -> {
                 if (busy.get()) return;
                 AndroidHelpers.hideKeyboard(activity, inputEt);
@@ -512,8 +527,8 @@ public final class ProxyScraperSheet {
                 }
                 return false;
             });
+            ui.bind(composerBox, OPT_ADD_CHANNEL);
 
-            // One-tap check all configured channels and remove any dead / non-proxy ones
             verifyAllRow.setOnClickListener(v -> {
                 if (busy.get()) return;
                 AndroidHelpers.hideKeyboard(activity, inputEt);
@@ -561,13 +576,14 @@ public final class ProxyScraperSheet {
                             sheet.showToast(msg);
                         });
             });
+            ui.bind(verifyAllRow, OPT_VERIFY_ALL);
 
             resetRow.setOnClickListener(v -> {
                 if (busy.get() || !ProxyScraperConfig.isCustomized()) return;
                 String arrow = rtl ? " \u2190 " : " \u2192 ";
                 new UiDialog.Builder(activity)
                         .setTitle(Translator.get(Keys.ProxyScraperSourcesReset))
-                        .setMessage(Translator.get(Keys.ProxyScraperSourcesTitle)
+                        .setMessage(Translator.get(Keys.ProxyScraperSources)
                                 + arrow + "@" + ProxyScraperConfig.DEFAULT_CHANNEL_USERNAME)
                         .setPositiveButton(Translator.get(Keys.ProxyScraperSourcesReset), () -> {
                             if (busy.get()) return;
@@ -582,8 +598,9 @@ public final class ProxyScraperSheet {
                         .setNegativeButton(Translator.get(Keys.Cancel), null)
                         .show();
             });
+            ui.bind(resetRow, OPT_SOURCES_RESET);
+            ui.bind(sourcesCard, OPT_SOURCES);
 
-            // Build master toggle row & scope hint via UiSheetComponents (48x28dp switch + CLOCK_TICK haptic + mediumTf)
             masterSwRef[0] = UiSheetComponents.addToggleRow(
                     activity, p, mediumTf, rtl, toggleCard,
                     Translator.get(Keys.ProxyScraper), null,
@@ -591,7 +608,8 @@ public final class ProxyScraperSheet {
                     ProxyScraperConfig::setEnabled,
                     notifyChanged,
                     false);
-            UiSheetComponents.addCardHint(activity, p, rtl, toggleCard, Translator.get(Keys.ProxyScraper + "Desc"));
+            ui.bindMaster(masterSwRef[0]);
+            ui.hint(toggleCard, Keys.ProxyScraper + "Desc");
 
             content.addView(toggleCard, new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -752,17 +770,19 @@ public final class ProxyScraperSheet {
     }
 
     private static Runnable buildChipRow(
-            Activity activity,
-            UiDesign.Palette p,
-            Typeface mediumTf,
-            boolean rtl,
+            UiSheetScope ui,
             LinearLayout parent,
-            String label,
+            UiOptionSpec opt,
             String[] titles,
             int[] values,
             UiSheetComponents.IntGetter getter,
             UiSheetComponents.IntSetter setter,
             Runnable onUpdate) {
+        Activity activity = ui.activity;
+        UiDesign.Palette p = ui.palette;
+        Typeface mediumTf = ui.mediumTf;
+        boolean rtl = ui.rtl;
+        String label = Translator.get(opt.titleKey);
         LinearLayout section = new LinearLayout(activity);
         section.setOrientation(LinearLayout.VERTICAL);
         section.setPadding(UiSheetComponents.dp(activity, 16), UiSheetComponents.dp(activity, 11),
@@ -826,6 +846,7 @@ public final class ProxyScraperSheet {
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         section.addView(scroll, UiSheetComponents.matchWrap());
         parent.addView(section, UiSheetComponents.matchWrap());
+        ui.bind(section, opt);
 
         final int selectedFg = ContrastGuard.ensureContrast(
                 p.tokens.accentText,

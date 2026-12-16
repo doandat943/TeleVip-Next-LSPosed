@@ -140,7 +140,7 @@ public class LocalizationTest {
                     assertFalse(file.getName() + " key '" + key + "' must not start with a space",
                             val.startsWith(" "));
                 }
-                if ("PreventMedia".equals(key)) {
+                if ("KeepDisappearingMedia".equals(key)) {
                     assertFalse(file.getName() + " key '" + key + "' must not end with a period",
                             val.endsWith("."));
                 }

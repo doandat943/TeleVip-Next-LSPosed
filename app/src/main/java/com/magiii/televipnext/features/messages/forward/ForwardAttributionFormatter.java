@@ -12,7 +12,7 @@ import java.util.TimeZone;
  * Pure-Java formatter and composer for customizable "Say where a copy came from" headers.
  * Produces clean attribution strings and UTF-16 entity spans from any subset of fields.
  */
-public final class CopyAttributionFormatter {
+public final class ForwardAttributionFormatter {
 
     public static final int PREFIX_FORWARDED = 0;
     public static final int PREFIX_FROM = 1;
@@ -197,7 +197,7 @@ public final class CopyAttributionFormatter {
         }
     }
 
-    private CopyAttributionFormatter() {}
+    private ForwardAttributionFormatter() {}
 
     public static boolean shouldShowForwardPicker(boolean enabled, boolean forwardFromMyName) {
         return enabled && !forwardFromMyName;

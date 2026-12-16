@@ -18,7 +18,7 @@ import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.TimeZone;
-import com.magiii.televipnext.features.messages.forward.CopyAttributionFormatter;
+import com.magiii.televipnext.features.messages.forward.ForwardAttributionFormatter;
 
 /**
  * Builds copy-forward attribution headers, resolves forwarded senders, and clones/shifts Telegram MessageEntity lists.
@@ -28,11 +28,11 @@ final class ForwardAsCopyAttribution {
     private ForwardAsCopyAttribution() {}
 
     static final class ResolvedHeader {
-        final CopyAttributionFormatter.FormattedHeader header;
+        final ForwardAttributionFormatter.FormattedHeader header;
         final Object mc;
         final Object senderUser;
 
-        ResolvedHeader(CopyAttributionFormatter.FormattedHeader header, Object mc, Object senderUser) {
+        ResolvedHeader(ForwardAttributionFormatter.FormattedHeader header, Object mc, Object senderUser) {
             this.header = header;
             this.mc = mc;
             this.senderUser = senderUser;
@@ -109,7 +109,7 @@ final class ForwardAsCopyAttribution {
             Object msgObj,
             Object owner,
             boolean forwardFromMyName,
-            CopyAttributionFormatter.Config attrConfig) {
+            ForwardAttributionFormatter.Config attrConfig) {
         if (forwardFromMyName || attrConfig == null || !attrConfig.enabled) {
             return null;
         }
@@ -238,24 +238,24 @@ final class ForwardAsCopyAttribution {
 
         boolean hasMentionableUser = senderUser != null
                 && (senderUrl != null || isValidInputUser(getInputUser(mc, senderUser)));
-        CopyAttributionFormatter.SourceMeta meta = new CopyAttributionFormatter.SourceMeta(
+        ForwardAttributionFormatter.SourceMeta meta = new ForwardAttributionFormatter.SourceMeta(
                 senderName, senderUrl, hasMentionableUser,
                 chatTitle, messageUrl, msgId, dateEpochSec, TimeZone.getDefault());
-        CopyAttributionFormatter.FormattedHeader formatted = CopyAttributionFormatter.format(attrConfig, meta);
+        ForwardAttributionFormatter.FormattedHeader formatted = ForwardAttributionFormatter.format(attrConfig, meta);
         if (formatted == null) return null;
         return new ResolvedHeader(formatted, mc, hasMentionableUser ? senderUser : null);
     }
 
     static ArrayList<Object> combineEntities(
             ResolvedHeader resolved,
-            CopyAttributionFormatter.ComposedText composed,
+            ForwardAttributionFormatter.ComposedText composed,
             ArrayList<Object> rawEntities,
             boolean includeBodyEntities) {
         ArrayList<Object> result = new ArrayList<>();
         int totalLen = composed != null && composed.text != null ? composed.text.length() : 0;
 
         if (resolved != null && resolved.header != null && composed != null) {
-            for (CopyAttributionFormatter.EntitySpec spec : resolved.header.entities) {
+            for (ForwardAttributionFormatter.EntitySpec spec : resolved.header.entities) {
                 int off = spec.offset + composed.headerShift;
                 int len = Math.min(spec.length, Math.max(0, totalLen - off));
                 if (off < 0 || len <= 0) continue;
@@ -277,7 +277,7 @@ final class ForwardAsCopyAttribution {
     }
 
     private static Object instantiateEntitySpec(
-            CopyAttributionFormatter.EntitySpec spec,
+            ForwardAttributionFormatter.EntitySpec spec,
             int off,
             int len,
             Object mc,

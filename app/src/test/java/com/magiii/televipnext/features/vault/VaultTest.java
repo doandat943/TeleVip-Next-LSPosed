@@ -1,7 +1,7 @@
 package com.magiii.televipnext.features.vault;
 
 import com.magiii.televipnext.features.messages.edits.EditHistorySheet;
-import com.magiii.televipnext.features.messages.edits.SaveEditsHistory;
+import com.magiii.televipnext.features.messages.edits.EditHistory;
 import com.magiii.televipnext.features.vault.VaultModels.AccountState;
 import com.magiii.televipnext.features.vault.VaultModels.ChatRefItem;
 import com.magiii.televipnext.features.vault.VaultModels.DeletedEntry;
@@ -203,7 +203,7 @@ public class VaultTest {
         EditedRecord v2 = new EditedRecord(0, 100L, 5, 2, 100L, "U", "U", "B", "A", 1_700_000_002_000L, false);
 
         // Offline Vault view (no live text supplied -> uses last record's currentText)
-        List<EditHistorySheet.VersionEntry> offline = SaveEditsHistory.buildVersionEntries(
+        List<EditHistorySheet.VersionEntry> offline = EditHistory.buildVersionEntries(
                 Arrays.asList(v1, v2), null, 0L);
         assertEquals(3, offline.size());
         assertEquals("A", offline.get(0).text);
@@ -214,7 +214,7 @@ public class VaultTest {
         assertTrue(offline.get(2).isCurrent);
 
         // Live chat view overrides current text cleanly
-        List<EditHistorySheet.VersionEntry> live = SaveEditsHistory.buildVersionEntries(
+        List<EditHistorySheet.VersionEntry> live = EditHistory.buildVersionEntries(
                 Collections.singletonList(v1), "Live Edited", 1_700_000_009_000L);
         assertEquals(2, live.size());
         assertEquals("A", live.get(0).text);
@@ -601,19 +601,19 @@ public class VaultTest {
 
     @Test
     public void saveEditsHistoryShouldRecordMediaAndEmptyCaptionTransitions() {
-        assertFalse(com.magiii.televipnext.features.messages.edits.SaveEditsHistory.shouldRecordEdit(
+        assertFalse(com.magiii.televipnext.features.messages.edits.EditHistory.shouldRecordEdit(
                 "", "new", "", ""));
-        assertFalse(com.magiii.televipnext.features.messages.edits.SaveEditsHistory.shouldRecordEdit(
+        assertFalse(com.magiii.televipnext.features.messages.edits.EditHistory.shouldRecordEdit(
                 "same", "same", "", ""));
-        assertTrue(com.magiii.televipnext.features.messages.edits.SaveEditsHistory.shouldRecordEdit(
+        assertTrue(com.magiii.televipnext.features.messages.edits.EditHistory.shouldRecordEdit(
                 "hi", "", "", ""));
-        assertTrue(com.magiii.televipnext.features.messages.edits.SaveEditsHistory.shouldRecordEdit(
+        assertTrue(com.magiii.televipnext.features.messages.edits.EditHistory.shouldRecordEdit(
                 "cap", "", "photo_1", "photo_1"));
-        assertTrue(com.magiii.televipnext.features.messages.edits.SaveEditsHistory.shouldRecordEdit(
+        assertTrue(com.magiii.televipnext.features.messages.edits.EditHistory.shouldRecordEdit(
                 "", "added", "photo_1", "photo_1"));
-        assertTrue(com.magiii.televipnext.features.messages.edits.SaveEditsHistory.shouldRecordEdit(
+        assertTrue(com.magiii.televipnext.features.messages.edits.EditHistory.shouldRecordEdit(
                 "", "", "photo_1", "video_2"));
-        assertFalse(com.magiii.televipnext.features.messages.edits.SaveEditsHistory.shouldRecordEdit(
+        assertFalse(com.magiii.televipnext.features.messages.edits.EditHistory.shouldRecordEdit(
                 "cap", "cap", "photo_1", "photo_1"));
     }
 

@@ -158,8 +158,8 @@ public final class HiddenChatsConfig {
                 sp.edit().putString(KEY_STATE_JSON, GSON.toJson(norm)).apply();
             } catch (Throwable ignored) {}
         }
-        if (ConfigManager.hiddenChatsVault != null) {
-            ConfigManager.hiddenChatsVault.setEnable(norm.enabled && norm.hasPinConfigured());
+        if (ConfigManager.hiddenChats != null) {
+            ConfigManager.hiddenChats.setEnable(norm.enabled && norm.hasPinConfigured());
         }
     }
 

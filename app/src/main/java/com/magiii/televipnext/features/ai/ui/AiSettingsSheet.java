@@ -45,7 +45,10 @@ import com.magiii.televipnext.core.utils.AndroidHelpers;
 import com.magiii.televipnext.design.uikit.UiBottomSheet;
 import com.magiii.televipnext.design.uikit.UiDesign;
 import com.magiii.televipnext.design.uikit.UiDialog;
+import com.magiii.televipnext.design.uikit.UiOptionSpec;
 import com.magiii.televipnext.design.uikit.UiSheetComponents;
+import com.magiii.televipnext.design.uikit.UiSheetScope;
+import com.magiii.televipnext.design.uikit.UiSheetSpec;
 import com.magiii.televipnext.design.components.UiVectorIcons;
 /**
  * Modern 4-tab AI Settings Sheet coordinator:
@@ -58,7 +61,44 @@ import com.magiii.televipnext.design.components.UiVectorIcons;
  *         integrations, and dedicated Privacy &amp; Guardrails controls.</li>
  * </ul>
  */
-public final class AiPlatformSheet {
+public final class AiSettingsSheet {
+
+    private static final UiOptionSpec OPT_ADD_PROVIDER =
+            UiOptionSpec.of("AddProvider", Keys.AiAddProvider);
+    private static final UiOptionSpec OPT_FALLBACK_MODEL =
+            UiOptionSpec.of("FallbackModel", Keys.AiFallbackModel, Keys.AiFallbackModelDesc);
+    private static final UiOptionSpec OPT_ADD_ACTION =
+            UiOptionSpec.of("AddAction", Keys.AiAddAction);
+    private static final UiOptionSpec OPT_ADD_TOOL_CONNECTOR =
+            UiOptionSpec.of("AddToolConnector", Keys.AiAddToolConnector);
+    private static final UiOptionSpec OPT_REPLACE_NATIVE_TELEGRAM =
+            UiOptionSpec.of("ReplaceNativeTelegram", Keys.AiReplaceNativeTelegram, Keys.AiReplaceNativeTelegramDesc);
+    private static final UiOptionSpec OPT_HIJACK_NATIVE_TRANSCRIBE =
+            UiOptionSpec.of("HijackNativeTranscribe", Keys.AiHijackNativeTranscribe, Keys.AiHijackNativeTranscribeDesc);
+    private static final UiOptionSpec OPT_STT_CLEANUP_PASS =
+            UiOptionSpec.of("SttCleanupPass", Keys.AiSttCleanupPass, Keys.AiSttCleanupPassDesc);
+    private static final UiOptionSpec OPT_VOICE_DICTATION =
+            UiOptionSpec.of("VoiceDictation", Keys.AiVoiceDictation, Keys.AiVoiceDictationDesc);
+    private static final UiOptionSpec OPT_PRIVACY_SECRET_CHATS =
+            UiOptionSpec.of("PrivacySecretChats", Keys.AiPrivacySecretChats, Keys.AiPrivacySecretChatsDesc);
+    private static final UiOptionSpec OPT_PRIVACY_HIDDEN_CHATS =
+            UiOptionSpec.of("PrivacyHiddenChats", Keys.AiPrivacyHiddenChats, Keys.AiPrivacyHiddenChatsDesc);
+
+    public static final UiSheetSpec SPEC = UiSheetSpec.card(
+                    Keys.AiSettings, UiSheetSpec.TAB_TOOLS, Keys.AiSettings)
+            .keywords("ai llm openai claude anthropic gemini deepseek groq openrouter xai mistral ollama local model api key provider routing mcp transcribe dictation voice catchup copilot vision web search")
+            .options(
+                    OPT_ADD_PROVIDER,
+                    OPT_FALLBACK_MODEL,
+                    OPT_ADD_ACTION,
+                    OPT_ADD_TOOL_CONNECTOR,
+                    OPT_REPLACE_NATIVE_TELEGRAM,
+                    OPT_HIJACK_NATIVE_TRANSCRIBE,
+                    OPT_STT_CLEANUP_PASS,
+                    OPT_VOICE_DICTATION,
+                    OPT_PRIVACY_SECRET_CHATS,
+                    OPT_PRIVACY_HIDDEN_CHATS)
+            .build();
 
     public static final int TAB_PROVIDERS = 0;
 
@@ -90,7 +130,7 @@ public final class AiPlatformSheet {
         return toolDiscoveryHook;
     }
 
-    private AiPlatformSheet() {}
+    private AiSettingsSheet() {}
 
     public static void show(Context ctx, UiDesign.Palette p, Runnable onChanged) {
         show(ctx, p, TAB_PROVIDERS, null, onChanged);
@@ -101,7 +141,11 @@ public final class AiPlatformSheet {
     }
 
     private static void show(
-            Context ctx, UiDesign.Palette p, int initialTab, String directProviderId, Runnable onChanged) {
+            Context ctx,
+            UiDesign.Palette p,
+            int initialTab,
+            String directProviderId,
+            Runnable onChanged) {
         Activity activity = ctx instanceof Activity ? (Activity) ctx : Utils.getCurrentActivity();
         if (activity == null || activity.isFinishing()) return;
         try {
@@ -111,8 +155,9 @@ public final class AiPlatformSheet {
             AtomicBoolean dismissed = new AtomicBoolean(false);
 
             UiBottomSheet sheet = UiBottomSheet.create(
-                    activity, p, mediumTf, Translator.get(Keys.AiPlatform), 0.92f, 760)
+                    activity, p, mediumTf, Translator.get(Keys.AiSettings), 0.92f, 760)
                     .setFixedHeight(true);
+            final UiSheetScope ui = UiSheetScope.of(sheet, mediumTf);
             sheet.enableKeyboardInsets();
 
             BiConsumer<String, Boolean> showToast = (msg, isErr) -> {
@@ -121,14 +166,12 @@ public final class AiPlatformSheet {
                 }
             };
 
-            UiBottomSheet.TabController tabs = sheet.setupTabs(
-                    new String[]{
-                            Translator.get(Keys.AiTabProviders),
-                            Translator.get(Keys.AiTabModels),
-                            Translator.get(Keys.AiTabActions),
-                            Translator.get(Keys.AiTabTools)
-                    },
-                    initialTab);
+            UiBottomSheet.TabController tabs = ui.tabs(
+                    initialTab,
+                    Keys.AiTabProviders,
+                    Keys.AiTabModels,
+                    Keys.AiTabActions,
+                    Keys.AiTabTools);
             LinearLayout providersPage = tabs.pages[0];
             LinearLayout modelsPage = tabs.pages[1];
             LinearLayout actionsPage = tabs.pages[2];
@@ -156,16 +199,24 @@ public final class AiPlatformSheet {
             };
 
             refreshModelsRef[0] = () -> rebuildModelsTab(
-                    activity, sheet, p, mediumTf, rtl, modelsPage, callbacks);
+                    activity, sheet, p, mediumTf, rtl, modelsPage, callbacks, ui);
 
             refreshAllRef[0] = () -> {
+                ui.clearBindings();
+                ui.bindTab(0, Keys.AiTabProviders);
+                ui.bindTab(1, Keys.AiTabModels);
+                ui.bindTab(2, Keys.AiTabActions);
+                ui.bindTab(3, Keys.AiTabTools);
                 AiProvidersTabPage.rebuild(activity, sheet, p, mediumTf, rtl, providersPage, main, dismissed,
                         showToast, callbacks);
+                bindProvidersTabOptions(providersPage, ui);
                 refreshModelsRef[0].run();
                 AiActionsTabPage.rebuild(activity, sheet, p, mediumTf, rtl, actionsPage, main, dismissed,
                         showToast, callbacks);
+                bindActionsTabOptions(actionsPage, ui);
                 AiToolsTabPage.rebuild(activity, sheet, p, mediumTf, rtl, toolsPage, main, dismissed,
                         showToast, callbacks);
+                bindToolsTabOptions(toolsPage, ui);
             };
             refreshAllRef[0].run();
 
@@ -204,7 +255,8 @@ public final class AiPlatformSheet {
             Typeface mediumTf,
             boolean rtl,
             LinearLayout page,
-            SheetCallbacks callbacks) {
+            SheetCallbacks callbacks,
+            UiSheetScope ui) {
         page.removeAllViews();
         AiConfig.State state = AiConfig.getState();
 
@@ -239,7 +291,7 @@ public final class AiPlatformSheet {
                 pillLabel = Translator.get(Keys.AiStatusUnconfigured);
             }
 
-            card.addView(buildPickerSummaryRow(activity, p, mediumTf, rtl, titleStr, descStr, pillLabel, () ->
+            View slotRow = buildPickerSummaryRow(activity, p, mediumTf, rtl, titleStr, descStr, pillLabel, () ->
                     AiModelPickerPage.push(
                             activity, sheet, p, mediumTf, rtl, titleStr,
                             assignedRef,
@@ -254,7 +306,9 @@ public final class AiPlatformSheet {
                                 }
                                 AiConfig.saveState(next);
                                 callbacks.onDataMutated();
-                            })));
+                            }));
+            card.addView(slotRow);
+            ui.bind(slotRow, (String) entry[1]);
         }
 
         LinearLayout.LayoutParams cLp = UiSheetComponents.matchWrap();
@@ -270,7 +324,7 @@ public final class AiPlatformSheet {
 
         AiResolvedModel fbResolved = state.resolveRef(state.fallbackModel);
         String fbPill = fbResolved != null ? fbResolved.getModelDisplayName() : Translator.get(Keys.AiNone);
-        fbCard.addView(buildPickerSummaryRow(
+        View fbRow = buildPickerSummaryRow(
                 activity, p, mediumTf, rtl,
                 Translator.get(Keys.AiFallbackModel),
                 Translator.get(Keys.AiFallbackModelDesc),
@@ -286,8 +340,145 @@ public final class AiPlatformSheet {
                             next.fallbackModel = picked;
                             AiConfig.saveState(next);
                             callbacks.onDataMutated();
-                        })));
+                        }));
+        fbCard.addView(fbRow);
+        ui.bind(fbRow, OPT_FALLBACK_MODEL);
         page.addView(fbCard, UiSheetComponents.matchWrap());
+    }
+
+    private static void bindProvidersTabOptions(LinearLayout page, UiSheetScope ui) {
+        if (page == null || ui == null) return;
+        View addRow = findDescendantByText(page, "+ " + Translator.get(OPT_ADD_PROVIDER.titleKey));
+        if (addRow != null) {
+            ui.bind(addRow, OPT_ADD_PROVIDER);
+        }
+    }
+
+    private static void bindActionsTabOptions(LinearLayout page, UiSheetScope ui) {
+        if (page == null || ui == null) return;
+        String addActionLabel = "+ " + Translator.get(OPT_ADD_ACTION.titleKey);
+        LinearLayout customCard = findDirectLinearCard(page, addActionLabel);
+        if (customCard != null) {
+            if (customCard.getChildCount() > 0) {
+                ui.bind(customCard.getChildAt(0), Keys.AiActionsCustomSection);
+            }
+            ui.bind(findDescendantByText(customCard, addActionLabel), OPT_ADD_ACTION);
+            ui.bind(findDescendantByText(customCard, Translator.get(Keys.AiGenerateAction)), Keys.AiGenerateAction);
+            ui.bind(findDescendantByText(customCard, Translator.get(Keys.AiExportActions)), Keys.AiExportActions);
+            ui.bind(findDescendantByText(customCard, Translator.get(Keys.AiImportActions)), Keys.AiImportActions);
+        }
+
+        LinearLayout msgCard = findDirectLinearCard(page, Translator.get(Keys.AiActionsMessageSection));
+        if (msgCard != null) {
+            ui.bind(msgCard, Keys.AiActionsMessageSection);
+        }
+
+        LinearLayout mediaCard = findDirectLinearCard(page, Translator.get(Keys.AiActionsMediaSection));
+        if (mediaCard != null) {
+            ui.bind(mediaCard, Keys.AiActionsMediaSection);
+        }
+    }
+
+    private static void bindToolsTabOptions(LinearLayout page, UiSheetScope ui) {
+        if (page == null || ui == null) return;
+        LinearLayout toolsCard = findDirectLinearCard(page, Translator.get(Keys.AiToolsMcpSection));
+        if (toolsCard != null) {
+            if (toolsCard.getChildCount() > 0) {
+                ui.bind(toolsCard.getChildAt(0), Keys.AiToolsMcpSection);
+            }
+            View addToolRow = findDescendantByText(toolsCard, "+ " + Translator.get(OPT_ADD_TOOL_CONNECTOR.titleKey));
+            if (addToolRow != null) {
+                ui.bind(addToolRow, OPT_ADD_TOOL_CONNECTOR);
+            }
+        }
+
+        LinearLayout intCard = findDirectLinearCard(page, Translator.get(Keys.AiIntegrationsSection));
+        if (intCard != null) {
+            if (intCard.getChildCount() > 0) {
+                ui.bind(intCard.getChildAt(0), Keys.AiIntegrationsSection);
+            }
+            ui.bind(findChildContainingText(intCard, Translator.get(OPT_REPLACE_NATIVE_TELEGRAM.titleKey)),
+                    OPT_REPLACE_NATIVE_TELEGRAM);
+            ui.bind(findChildContainingText(intCard, Translator.get(OPT_HIJACK_NATIVE_TRANSCRIBE.titleKey)),
+                    OPT_HIJACK_NATIVE_TRANSCRIBE);
+            ui.bind(findChildContainingText(intCard, Translator.get(OPT_STT_CLEANUP_PASS.titleKey)),
+                    OPT_STT_CLEANUP_PASS);
+            ui.bind(findChildContainingText(intCard, Translator.get(OPT_VOICE_DICTATION.titleKey)),
+                    OPT_VOICE_DICTATION);
+        }
+
+        LinearLayout privCard = findDirectLinearCard(page, Translator.get(Keys.AiTabPrivacy));
+        if (privCard != null) {
+            if (privCard.getChildCount() > 0) {
+                ui.bind(privCard.getChildAt(0), Keys.AiTabPrivacy);
+            }
+            ui.bind(findChildContainingText(privCard, Translator.get(OPT_PRIVACY_SECRET_CHATS.titleKey)),
+                    OPT_PRIVACY_SECRET_CHATS);
+            ui.bind(findChildContainingText(privCard, Translator.get(OPT_PRIVACY_HIDDEN_CHATS.titleKey)),
+                    OPT_PRIVACY_HIDDEN_CHATS);
+            bindChipGroupAfterLabel(privCard, Keys.AiMaxConcurrency, ui);
+            bindChipGroupAfterLabel(privCard, Keys.AiDefaultContextMessages, ui);
+        }
+    }
+
+    private static void bindChipGroupAfterLabel(LinearLayout card, String key, UiSheetScope ui) {
+        String label = Translator.get(key);
+        for (int i = 0; i < card.getChildCount(); i++) {
+            View child = card.getChildAt(i);
+            if (child instanceof TextView && label.equals(String.valueOf(((TextView) child).getText()))) {
+                for (int j = i + 1; j < card.getChildCount(); j++) {
+                    View next = card.getChildAt(j);
+                    if (next instanceof UiWrapFlowLayout) {
+                        ui.bind(next, key);
+                        return;
+                    }
+                }
+                ui.bind(child, key);
+                return;
+            }
+        }
+    }
+
+    private static LinearLayout findDirectLinearCard(LinearLayout container, String targetText) {
+        if (container == null || TextUtils.isEmpty(targetText)) return null;
+        for (int i = 0; i < container.getChildCount(); i++) {
+            View child = container.getChildAt(i);
+            if (child instanceof LinearLayout && containsExactText(child, targetText)) {
+                return (LinearLayout) child;
+            }
+        }
+        return null;
+    }
+
+    private static View findChildContainingText(ViewGroup container, String targetText) {
+        if (container == null || TextUtils.isEmpty(targetText)) return null;
+        for (int i = 0; i < container.getChildCount(); i++) {
+            View child = container.getChildAt(i);
+            if (containsExactText(child, targetText)) {
+                return child;
+            }
+        }
+        return null;
+    }
+
+    private static View findDescendantByText(View root, String targetText) {
+        if (root == null || TextUtils.isEmpty(targetText)) return null;
+        if (root instanceof TextView) {
+            CharSequence cs = ((TextView) root).getText();
+            return cs != null && targetText.equals(cs.toString()) ? root : null;
+        }
+        if (root instanceof ViewGroup) {
+            ViewGroup vg = (ViewGroup) root;
+            for (int i = 0; i < vg.getChildCount(); i++) {
+                View match = findDescendantByText(vg.getChildAt(i), targetText);
+                if (match != null) return match;
+            }
+        }
+        return null;
+    }
+
+    private static boolean containsExactText(View view, String targetText) {
+        return findDescendantByText(view, targetText) != null;
     }
 
     private static View buildPickerSummaryRow(

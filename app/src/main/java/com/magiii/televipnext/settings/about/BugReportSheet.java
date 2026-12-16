@@ -147,7 +147,7 @@ public final class BugReportSheet {
     }
 
     private void render() {
-        LinearLayout page = sheet.pushPage(Translator.get(Keys.BugReportTitle), this::onPageClosed);
+        LinearLayout page = sheet.pushPage(Translator.get(Keys.BugReport), this::onPageClosed);
         if (page == null) return;
         DiagnosticLogBuffer.recordBreadcrumbDefault("Screen", "BugReport");
 

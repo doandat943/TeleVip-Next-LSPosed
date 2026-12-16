@@ -143,8 +143,8 @@ public final class CustomFontConfig {
                 }
             } catch (Throwable ignored) {}
         }
-        if (ConfigManager.customAppFont != null) {
-            ConfigManager.customAppFont.setEnable(norm.enabled && norm.hasAnyFont());
+        if (ConfigManager.customFont != null) {
+            ConfigManager.customFont.setEnable(norm.enabled && norm.hasAnyFont());
         }
     }
 

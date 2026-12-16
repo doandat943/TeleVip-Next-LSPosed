@@ -31,7 +31,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * reactions visibility &amp; effects, double-tap reaction disable,
  * and sticker timestamp/scale/cache protection.
  */
-public final class ChatAppearanceHooks {
+public final class ChatScreenHooks {
 
     private static final int TAG_STICKER_SCALE_STATE = 0x54565353;
 
@@ -99,7 +99,7 @@ public final class ChatAppearanceHooks {
         float lastAppliedH;
     }
 
-    private ChatAppearanceHooks() {}
+    private ChatScreenHooks() {}
 
     public static void init() {
         if (initialized) return;
@@ -131,7 +131,7 @@ public final class ChatAppearanceHooks {
                 HMethod.hookMethod(target, new BaseMethodHook() {
                     @Override
                     protected void beforeMethod(MethodHookParam param) {
-                        ChatAppearanceConfig.State cfg = ChatAppearanceConfig.load();
+                        ChatScreenConfig.State cfg = ChatScreenConfig.load();
                         if (cfg.enabled && cfg.hideChannelShareButton) {
                             param.setResult(Boolean.FALSE);
                         }
@@ -150,7 +150,7 @@ public final class ChatAppearanceHooks {
                 HMethod.hookMethod(target, new BaseMethodHook() {
                     @Override
                     protected void beforeMethod(MethodHookParam param) {
-                        ChatAppearanceConfig.State cfg = ChatAppearanceConfig.load();
+                        ChatScreenConfig.State cfg = ChatScreenConfig.load();
                         if (cfg.enabled && cfg.hideReactionsUnderMessages) {
                             param.setResult(Boolean.FALSE);
                         }
@@ -171,7 +171,7 @@ public final class ChatAppearanceHooks {
                 HMethod.hookMethod(drawTarget, new BaseMethodHook() {
                     @Override
                     protected void beforeMethod(MethodHookParam param) {
-                        ChatAppearanceConfig.State cfg = ChatAppearanceConfig.load();
+                        ChatScreenConfig.State cfg = ChatScreenConfig.load();
                         if (cfg.enabled && cfg.hideReactionsUnderMessages) {
                             param.setResult(null);
                         }
@@ -247,7 +247,7 @@ public final class ChatAppearanceHooks {
         HMethod.hookMethod(hasDoubleTap, new BaseMethodHook() {
             @Override
             protected void beforeMethod(MethodHookParam param) {
-                ChatAppearanceConfig.State cfg = ChatAppearanceConfig.load();
+                ChatScreenConfig.State cfg = ChatScreenConfig.load();
                 if (cfg.enabled && cfg.disableDoubleTapReaction) {
                     param.setResult(Boolean.FALSE);
                 }
@@ -257,7 +257,7 @@ public final class ChatAppearanceHooks {
             HMethod.hookMethod(onDoubleTap, new BaseMethodHook() {
                 @Override
                 protected void beforeMethod(MethodHookParam param) {
-                    ChatAppearanceConfig.State cfg = ChatAppearanceConfig.load();
+                    ChatScreenConfig.State cfg = ChatScreenConfig.load();
                     if (cfg.enabled && cfg.disableDoubleTapReaction) {
                         param.setResult(null);
                     }
@@ -277,7 +277,7 @@ public final class ChatAppearanceHooks {
                     HMethod.hookMethod(m, new BaseMethodHook() {
                         @Override
                         protected void beforeMethod(MethodHookParam param) {
-                            ChatAppearanceConfig.State cfg = ChatAppearanceConfig.load();
+                            ChatScreenConfig.State cfg = ChatScreenConfig.load();
                             if (cfg.enabled && cfg.turnOffReactionEffects) {
                                 param.setResult(null);
                             }
@@ -300,7 +300,7 @@ public final class ChatAppearanceHooks {
                 HMethod.hookMethod(m, new BaseMethodHook() {
                     @Override
                     protected void afterMethod(MethodHookParam param) {
-                        ChatAppearanceConfig.State cfg = ChatAppearanceConfig.load();
+                        ChatScreenConfig.State cfg = ChatScreenConfig.load();
                         if (!cfg.enabled || !cfg.hideSendAsButton || param.thisObject == null) return;
                         try {
                             Object btn = MappedReflect.getObject(param.thisObject, "ChatActivityEnterView", "senderSelectView");
@@ -320,7 +320,7 @@ public final class ChatAppearanceHooks {
                 HMethod.hookMethod(greetM, new BaseMethodHook() {
                     @Override
                     protected void afterMethod(MethodHookParam param) {
-                        ChatAppearanceConfig.State cfg = ChatAppearanceConfig.load();
+                        ChatScreenConfig.State cfg = ChatScreenConfig.load();
                         if (!cfg.enabled || !cfg.hideGreetingStickers || param.thisObject == null) return;
                         try {
                             Object greet = MappedReflect.getObject(param.thisObject, "ChatActivity", "greetingsViewContainer");
@@ -337,7 +337,7 @@ public final class ChatAppearanceHooks {
                 HMethod.hookMethod(bottomOverlayM, new BaseMethodHook() {
                     @Override
                     protected void afterMethod(MethodHookParam param) {
-                        ChatAppearanceConfig.State cfg = ChatAppearanceConfig.load();
+                        ChatScreenConfig.State cfg = ChatScreenConfig.load();
                         if (!cfg.enabled || !cfg.hideChannelBarButtons || param.thisObject == null) return;
                         String[] clutterFields = new String[]{
                                 "channelSearchButton", "channelDirectMessagesButton",
@@ -363,7 +363,7 @@ public final class ChatAppearanceHooks {
             BaseMethodHook hideStickerTimeHook = new BaseMethodHook() {
                 @Override
                 protected void beforeMethod(MethodHookParam param) {
-                    ChatAppearanceConfig.State cfg = ChatAppearanceConfig.load();
+                    ChatScreenConfig.State cfg = ChatScreenConfig.load();
                     if (!cfg.enabled || !cfg.hideTimeOnStickers || param.thisObject == null) return;
                     if (isStickerOrAnimatedEmojiCell(param.thisObject)) {
                         param.setResult(null);
@@ -402,9 +402,9 @@ public final class ChatAppearanceHooks {
                     protected void afterMethod(MethodHookParam param) {
                         if (!(param.thisObject instanceof View)) return;
                         View cell = (View) param.thisObject;
-                        ChatAppearanceConfig.State cfg = ChatAppearanceConfig.load();
+                        ChatScreenConfig.State cfg = ChatScreenConfig.load();
                         float scale = (cfg.enabled && cfg.stickerScalePercent != 100)
-                                ? ChatAppearanceConfig.normalizeStickerScale(cfg.stickerScalePercent) / 100f
+                                ? ChatScreenConfig.normalizeStickerScale(cfg.stickerScalePercent) / 100f
                                 : 1.0f;
                         StickerScaleState existing = cell.getTag(TAG_STICKER_SCALE_STATE) instanceof StickerScaleState
                                 ? (StickerScaleState) cell.getTag(TAG_STICKER_SCALE_STATE) : null;
@@ -437,7 +437,7 @@ public final class ChatAppearanceHooks {
                     @Override
                     protected void beforeMethod(MethodHookParam param) {
                         if (!(param.thisObject instanceof File)) return;
-                        ChatAppearanceConfig.State cfg = ChatAppearanceConfig.load();
+                        ChatScreenConfig.State cfg = ChatScreenConfig.load();
                         if (!cfg.enabled || !cfg.keepDownloadedStickers) return;
                         String path = ((File) param.thisObject).getPath();
                         String tName = Thread.currentThread().getName();

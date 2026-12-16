@@ -257,14 +257,14 @@ public class HideBottomBarTabsTest {
 
         // Edge swipe side menu MUST stay clear of Android's <= 28dp system back edge
         float density = 3.0f;
-        assertFalse(ChatListUxHooks.isSafeSideMenuSwipeStart(10f * density, 1080, density, false));
-        assertFalse(ChatListUxHooks.isSafeSideMenuSwipeStart(28f * density, 1080, density, false));
-        assertTrue(ChatListUxHooks.isSafeSideMenuSwipeStart(40f * density, 1080, density, false));
-        assertFalse(ChatListUxHooks.isSafeSideMenuSwipeStart(100f * density, 1080, density, false));
+        assertFalse(ChatListHooks.isSafeSideMenuSwipeStart(10f * density, 1080, density, false));
+        assertFalse(ChatListHooks.isSafeSideMenuSwipeStart(28f * density, 1080, density, false));
+        assertTrue(ChatListHooks.isSafeSideMenuSwipeStart(40f * density, 1080, density, false));
+        assertFalse(ChatListHooks.isSafeSideMenuSwipeStart(100f * density, 1080, density, false));
 
         // RTL mirrors from right edge
-        assertFalse(ChatListUxHooks.isSafeSideMenuSwipeStart(1080 - 20f * density, 1080, density, true));
-        assertTrue(ChatListUxHooks.isSafeSideMenuSwipeStart(1080 - 45f * density, 1080, density, true));
+        assertFalse(ChatListHooks.isSafeSideMenuSwipeStart(1080 - 20f * density, 1080, density, true));
+        assertTrue(ChatListHooks.isSafeSideMenuSwipeStart(1080 - 45f * density, 1080, density, true));
     }
 
     @SuppressWarnings("unused")

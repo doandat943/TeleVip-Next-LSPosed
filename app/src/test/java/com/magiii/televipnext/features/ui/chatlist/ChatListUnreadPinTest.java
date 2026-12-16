@@ -11,7 +11,7 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
-public class ChatListUxUnreadPinTest {
+public class ChatListUnreadPinTest {
 
     @Test
     public void partitionDialogsUnreadOnTopPreservesBucketsAndDropsNulls() {
@@ -27,7 +27,7 @@ public class ChatListUxUnreadPinTest {
                 "2:Read2"
         ));
 
-        ArrayList<String> result = ChatListUxHooks.partitionDialogsUnreadOnTop(input, d -> {
+        ArrayList<String> result = ChatListHooks.partitionDialogsUnreadOnTop(input, d -> {
             String s = (String) d;
             if (s.startsWith("0:")) return 0;
             if (s.startsWith("1:")) return 1;
@@ -47,13 +47,13 @@ public class ChatListUxUnreadPinTest {
 
     @Test
     public void partitionDialogsUnreadOnTopReturnsNullWhenAlreadyOrderedOrTrivial() {
-        assertNull(ChatListUxHooks.partitionDialogsUnreadOnTop(null, d -> 0));
-        assertNull(ChatListUxHooks.partitionDialogsUnreadOnTop(Collections.emptyList(), d -> 0));
-        assertNull(ChatListUxHooks.partitionDialogsUnreadOnTop(Collections.singletonList("only"), d -> 2));
-        assertNull(ChatListUxHooks.partitionDialogsUnreadOnTop(Arrays.asList("a", "b"), null));
+        assertNull(ChatListHooks.partitionDialogsUnreadOnTop(null, d -> 0));
+        assertNull(ChatListHooks.partitionDialogsUnreadOnTop(Collections.emptyList(), d -> 0));
+        assertNull(ChatListHooks.partitionDialogsUnreadOnTop(Collections.singletonList("only"), d -> 2));
+        assertNull(ChatListHooks.partitionDialogsUnreadOnTop(Arrays.asList("a", "b"), null));
 
         ArrayList<String> ordered = new ArrayList<>(Arrays.asList("0:Folder", "1:Unread", "2:Read"));
-        assertNull(ChatListUxHooks.partitionDialogsUnreadOnTop(ordered, d -> {
+        assertNull(ChatListHooks.partitionDialogsUnreadOnTop(ordered, d -> {
             String s = (String) d;
             if (s.startsWith("0:")) return 0;
             if (s.startsWith("1:")) return 1;
@@ -63,18 +63,18 @@ public class ChatListUxUnreadPinTest {
 
     @Test
     public void pinUnreadChatsOnTopDefaultsFalseAndSurvivesCopy() {
-        ChatListUxConfig.State def = new ChatListUxConfig.State();
+        ChatListConfig.State def = new ChatListConfig.State();
         assertFalse(def.pinUnreadChatsOnTop);
         assertFalse(def.hideAllChatsTab);
 
         def.pinUnreadChatsOnTop = true;
         def.hideAllChatsTab = true;
-        ChatListUxConfig.State copy = def.copy();
+        ChatListConfig.State copy = def.copy();
         assertTrue(copy.pinUnreadChatsOnTop);
         assertTrue(copy.hideAllChatsTab);
 
-        String json = ChatListUxConfig.serialize(copy);
-        ChatListUxConfig.State parsed = ChatListUxConfig.deserialize(json);
+        String json = ChatListConfig.serialize(copy);
+        ChatListConfig.State parsed = ChatListConfig.deserialize(json);
         assertTrue(parsed.hideAllChatsTab);
     }
 
@@ -83,17 +83,17 @@ public class ChatListUxUnreadPinTest {
         java.util.function.Predicate<Object> isDef = o -> "All".equals(o);
 
         // Only "All" -> keep intact (null means do not override)
-        assertEquals(null, ChatListUxHooks.filterOutDefaultDialogFilter(
+        assertEquals(null, ChatListHooks.filterOutDefaultDialogFilter(
                 Collections.singletonList("All"), isDef));
         // Only 1 custom folder -> keep "All" so Telegram does not hide tabs and snap to dialogsType=0
-        assertEquals(null, ChatListUxHooks.filterOutDefaultDialogFilter(
+        assertEquals(null, ChatListHooks.filterOutDefaultDialogFilter(
                 Arrays.asList("All", "Work"), isDef));
         // 2+ custom folders -> strip "All"
         assertEquals(Arrays.asList("Work", "Gaming"),
-                ChatListUxHooks.filterOutDefaultDialogFilter(
+                ChatListHooks.filterOutDefaultDialogFilter(
                         Arrays.asList("All", "Work", "Gaming"), isDef));
         // Effective default tab ID falls back to firstTabId when All is absent
-        assertEquals(2, ChatListUxHooks.resolveEffectiveDefaultTabId(true, -1, 2, 2, false));
-        assertEquals(0, ChatListUxHooks.resolveEffectiveDefaultTabId(false, 0, 2, 3, true));
+        assertEquals(2, ChatListHooks.resolveEffectiveDefaultTabId(true, -1, 2, 2, false));
+        assertEquals(0, ChatListHooks.resolveEffectiveDefaultTabId(false, 0, 2, 3, true));
     }
 }

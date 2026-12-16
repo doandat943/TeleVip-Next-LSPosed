@@ -35,6 +35,7 @@ import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.i18n.Translator;
 import com.magiii.televipnext.core.logging.Logger;
 import com.magiii.televipnext.settings.NativeFeatureNavigator;
+import com.magiii.televipnext.settings.SettingsSheetNavigationHost;
 import com.magiii.televipnext.core.utils.Utils;
 import com.magiii.televipnext.features.vault.VaultDatabase;
 import com.magiii.televipnext.features.vault.VaultLockConfig;
@@ -60,7 +61,10 @@ import com.magiii.televipnext.design.uikit.UiBottomSheet;
 import com.magiii.televipnext.design.uikit.UiDesign;
 import com.magiii.televipnext.design.uikit.UiDialog;
 import com.magiii.televipnext.design.uikit.UiFilePicker;
+import com.magiii.televipnext.design.uikit.UiOptionSpec;
 import com.magiii.televipnext.design.uikit.UiSheetComponents;
+import com.magiii.televipnext.design.uikit.UiSheetScope;
+import com.magiii.televipnext.design.uikit.UiSheetSpec;
 /**
  * Centralized 4-tab Vault bottom sheet for all archived sensitive/private data:
  * <ul>
@@ -72,12 +76,68 @@ import com.magiii.televipnext.design.uikit.UiSheetComponents;
  */
 public final class VaultSheet {
 
+    private static final UiOptionSpec OPT_RESTORE_CHAT =
+            UiOptionSpec.of("RestoreChat", Keys.DeletedRestoreChat);
+    private static final UiOptionSpec OPT_INCLUDE_DELETED =
+            UiOptionSpec.of("IncludeDeleted", Keys.VaultIncludeDeleted);
+    private static final UiOptionSpec OPT_INCLUDE_EDITED =
+            UiOptionSpec.of("IncludeEdited", Keys.VaultIncludeEdited);
+    private static final UiOptionSpec OPT_INCLUDE_SECRET =
+            UiOptionSpec.of("IncludeSecret", Keys.VaultIncludeSecret);
+    private static final UiOptionSpec OPT_INCLUDE_MEDIA =
+            UiOptionSpec.of("IncludeMedia", Keys.VaultIncludeMedia, Keys.VaultIncludeMediaDesc);
+    private static final UiOptionSpec OPT_INCLUDE_ACCOUNT_STATE =
+            UiOptionSpec.of("IncludeAccountState", Keys.VaultIncludeAccountState, Keys.VaultIncludeAccountStateDesc);
+    private static final UiOptionSpec OPT_ENCRYPT_BACKUP =
+            UiOptionSpec.of("EncryptBackup", Keys.VaultEncryptBackup, Keys.VaultEncryptBackupDesc);
+    private static final UiOptionSpec OPT_EXPORT =
+            UiOptionSpec.of("Export", Keys.VaultExport);
+    private static final UiOptionSpec OPT_IMPORT =
+            UiOptionSpec.of("Import", Keys.VaultImport);
+    private static final UiOptionSpec OPT_LOCK_TOGGLE =
+            UiOptionSpec.of("LockToggle", Keys.VaultLockToggle, Keys.VaultLockToggleDesc);
+    private static final UiOptionSpec OPT_LOCK_BIOMETRIC =
+            UiOptionSpec.of("LockBiometric", Keys.VaultLockBiometric);
+    private static final UiOptionSpec OPT_LOCK_FLAG_SECURE =
+            UiOptionSpec.of("LockFlagSecure", Keys.VaultLockFlagSecure);
+    private static final UiOptionSpec OPT_LOCK_AUTO_LOCK =
+            UiOptionSpec.of("LockAutoLock", Keys.VaultLockAutoLock);
+    private static final UiOptionSpec OPT_LOCK_CHANGE_PIN =
+            UiOptionSpec.of("LockChangePin", Keys.VaultLockChangePin);
+    private static final UiOptionSpec OPT_AUTO_CLEANUP =
+            UiOptionSpec.of("AutoCleanup", Keys.DeletedAutoCleanup);
+    private static final UiOptionSpec OPT_CLEAR_ALL =
+            UiOptionSpec.of("ClearAll", Keys.VaultClearAll);
+
+    public static final UiSheetSpec SPEC = UiSheetSpec.card(
+                    Keys.Vault, UiSheetSpec.TAB_TOOLS, Keys.Vault)
+            .keywords("vault archive backup export import zip json deleted edited secret media restore pin biometric kho ket")
+            .options(
+                    OPT_RESTORE_CHAT,
+                    OPT_INCLUDE_DELETED,
+                    OPT_INCLUDE_EDITED,
+                    OPT_INCLUDE_SECRET,
+                    OPT_INCLUDE_MEDIA,
+                    OPT_INCLUDE_ACCOUNT_STATE,
+                    OPT_ENCRYPT_BACKUP,
+                    OPT_EXPORT,
+                    OPT_IMPORT,
+                    OPT_LOCK_TOGGLE,
+                    OPT_LOCK_BIOMETRIC,
+                    OPT_LOCK_FLAG_SECURE,
+                    OPT_LOCK_AUTO_LOCK,
+                    OPT_LOCK_CHANGE_PIN,
+                    OPT_AUTO_CLEANUP,
+                    OPT_CLEAR_ALL)
+            .build();
+
     private static final int PAGE_SIZE = 40;
 
     private VaultSheet() {}
 
     public static void show(Context ctx, UiDesign.Palette palette, Runnable onChanged) {
-        showInternal(ctx, palette, 0L, null, null, onChanged);
+        final String pendingOption = SettingsSheetNavigationHost.consumePendingOption(Keys.Vault);
+        showInternal(ctx, palette, 0L, null, null, onChanged, true, pendingOption);
     }
 
     /**
@@ -85,7 +145,7 @@ public final class VaultSheet {
      * 3-dot overflow menu. Users can freely switch between Deleted, Edited, and Manage tabs.
      */
     public static void showForChat(Context ctx, long dialogId, String chatTitle, Object activeChatActivity) {
-        showInternal(ctx, null, dialogId, chatTitle, activeChatActivity, null);
+        showInternal(ctx, null, dialogId, chatTitle, activeChatActivity, null, false, null);
     }
 
     private static void showInternal(
@@ -94,18 +154,25 @@ public final class VaultSheet {
             final long initialDialogId,
             final String initialChatTitle,
             final Object activeChatActivity,
-            final Runnable onChanged) {
+            final Runnable onChanged,
+            final boolean runInSettingsScope,
+            final String pendingOption) {
         final Activity activity = ctx instanceof Activity ? (Activity) ctx : Utils.getCurrentActivity();
         if (activity == null || activity.isFinishing()) return;
+
+        Runnable openBody = () -> openSheetUnlocked(
+                activity, palette, initialDialogId, initialChatTitle, activeChatActivity, onChanged);
+        Runnable openSheet = runInSettingsScope
+                ? () -> SettingsSheetNavigationHost.runInSheetScope(Keys.Vault, pendingOption, openBody)
+                : openBody;
 
         VaultLockConfig.State lockSt = VaultLockConfig.load(activity);
         if (lockSt.enabled && lockSt.hasPinConfigured()
                 && !VaultLockSession.isUnlocked(lockSt, System.currentTimeMillis())) {
-            VaultLockAuth.promptUnlock(activity, () -> openSheetUnlocked(
-                    activity, palette, initialDialogId, initialChatTitle, activeChatActivity, onChanged));
+            VaultLockAuth.promptUnlock(activity, openSheet);
             return;
         }
-        openSheetUnlocked(activity, palette, initialDialogId, initialChatTitle, activeChatActivity, onChanged);
+        openSheet.run();
     }
 
     private static void openSheetUnlocked(
@@ -130,7 +197,7 @@ public final class VaultSheet {
             final int initialTab;
             if (ShowDeletedMessages.isAnyScopeEnabled()) {
                 initialTab = 0;
-            } else if (ConfigManager.saveEditsHistory != null && ConfigManager.saveEditsHistory.isEnable()) {
+            } else if (ConfigManager.editHistory != null && ConfigManager.editHistory.isEnable()) {
                 initialTab = 1;
             } else if (ConfigManager.secretMediaSave != null && ConfigManager.secretMediaSave.isEnable()) {
                 initialTab = 2;
@@ -142,7 +209,8 @@ public final class VaultSheet {
                     ? initialChatTitle : Translator.get(Keys.VaultSubtitle);
 
             final UiBottomSheet sheet = UiBottomSheet.create(
-                    activity, p, mediumTf, Translator.get(Keys.VaultTitle), headerSub, 0.92f, 780);
+                    activity, p, mediumTf, Translator.get(Keys.Vault), headerSub, 0.92f, 780);
+            final UiSheetScope ui = UiSheetScope.of(sheet, mediumTf);
             sheet.enableKeyboardInsets();
             VaultLockSession.onVaultOpened();
             VaultLockConfig.State initLock = VaultLockConfig.load(activity);
@@ -211,14 +279,12 @@ public final class VaultSheet {
                 }
             }
 
-            final UiBottomSheet.TabController tabs = sheet.setupTabs(
-                    new String[]{
-                            Translator.get(Keys.VaultTabDeleted),
-                            Translator.get(Keys.VaultTabEdited),
-                            Translator.get(Keys.VaultTabSecret),
-                            Translator.get(Keys.VaultTabManage)
-                    },
-                    initialTab);
+            final UiBottomSheet.TabController tabs = ui.tabs(
+                    initialTab,
+                    Keys.VaultTabDeleted,
+                    Keys.VaultTabEdited,
+                    Keys.VaultTabSecret,
+                    Keys.VaultTabManage);
 
             final LinearLayout deletedContainer = tabs.pages[0];
             final LinearLayout editedContainer = tabs.pages[1];
@@ -232,7 +298,7 @@ public final class VaultSheet {
                     deletedContainer, reloadDeleted, resetDeletedFilters, () -> {
                         if (reloadManage[0] != null) reloadManage[0].run();
                         if (onChanged != null) onChanged.run();
-                    });
+                    }, ui);
 
             buildEditedTab(
                     activity, sheet, p, mediumTf, rtl, activeAccount, dismissed,
@@ -255,6 +321,7 @@ public final class VaultSheet {
             VaultManageTabPage.build(
                     activity, sheet, p, mediumTf, rtl, activeAccount, dismissed,
                     manageContainer, reloadManage, notifyAllChanged);
+            bindManageTabOptions(manageContainer, ui);
 
             tabs.setOnTabChangedListener(index -> {
                 if (index == 0 && reloadDeleted[0] != null) reloadDeleted[0].run();
@@ -342,7 +409,8 @@ public final class VaultSheet {
             final LinearLayout parent,
             final Runnable[] reloadHolder,
             final Runnable[] resetHolder,
-            final Runnable onDataChanged) {
+            final Runnable onDataChanged,
+            final UiSheetScope ui) {
 
         final long[] selectedDialogId = {initialDialogId};
         final int[] selectedMediaFilter = {VaultDatabase.MEDIA_FILTER_ALL};
@@ -599,6 +667,7 @@ public final class VaultSheet {
                         sheet.showToast(msg);
                     });
         });
+        ui.bind(restoreBtn, OPT_RESTORE_CHAT);
 
         reload.run();
     }
@@ -1240,6 +1309,116 @@ public final class VaultSheet {
         tv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
         tv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
         return tv;
+    }
+
+    private static void bindManageTabOptions(LinearLayout parent, UiSheetScope ui) {
+        if (parent == null || ui == null) return;
+
+        LinearLayout storageCard = findDirectLinearCard(parent, Translator.get(Keys.VaultSectionStorage));
+        if (storageCard != null) {
+            ui.bind(storageCard, Keys.VaultSectionStorage);
+        }
+
+        LinearLayout backupCard = findDirectLinearCard(parent, Translator.get(Keys.VaultSectionBackup));
+        if (backupCard != null) {
+            ui.bind(findChildContainingText(backupCard, Translator.get(Keys.VaultSectionBackup)),
+                    Keys.VaultSectionBackup);
+            ui.bind(findChildContainingText(backupCard, Translator.get(OPT_INCLUDE_DELETED.titleKey)),
+                    OPT_INCLUDE_DELETED);
+            ui.bind(findChildContainingText(backupCard, Translator.get(OPT_INCLUDE_EDITED.titleKey)),
+                    OPT_INCLUDE_EDITED);
+            ui.bind(findChildContainingText(backupCard, Translator.get(OPT_INCLUDE_SECRET.titleKey)),
+                    OPT_INCLUDE_SECRET);
+            ui.bind(findChildContainingText(backupCard, Translator.get(OPT_INCLUDE_MEDIA.titleKey)),
+                    OPT_INCLUDE_MEDIA);
+            ui.bind(findChildContainingText(backupCard, Translator.get(OPT_INCLUDE_ACCOUNT_STATE.titleKey)),
+                    OPT_INCLUDE_ACCOUNT_STATE);
+            ui.bind(findChildContainingText(backupCard, Translator.get(OPT_ENCRYPT_BACKUP.titleKey)),
+                    OPT_ENCRYPT_BACKUP);
+            ui.bind(findDescendantByText(backupCard, Translator.get(OPT_EXPORT.titleKey)),
+                    OPT_EXPORT);
+            ui.bind(findDescendantByText(backupCard, Translator.get(OPT_IMPORT.titleKey)),
+                    OPT_IMPORT);
+        }
+
+        LinearLayout securityCard = findDirectLinearCard(parent, Translator.get(Keys.VaultSectionSecurity));
+        if (securityCard != null) {
+            ui.bind(findChildContainingText(securityCard, Translator.get(Keys.VaultSectionSecurity)),
+                    Keys.VaultSectionSecurity);
+            ui.bind(findChildContainingText(securityCard, Translator.get(OPT_LOCK_TOGGLE.titleKey)),
+                    OPT_LOCK_TOGGLE);
+            View detailsWrap = findChildContainingText(securityCard, Translator.get(OPT_LOCK_BIOMETRIC.titleKey));
+            if (detailsWrap instanceof ViewGroup) {
+                ViewGroup lockDetails = (ViewGroup) detailsWrap;
+                ui.bind(findChildContainingText(lockDetails, Translator.get(OPT_LOCK_BIOMETRIC.titleKey)),
+                        OPT_LOCK_BIOMETRIC);
+                ui.bind(findChildContainingText(lockDetails, Translator.get(OPT_LOCK_FLAG_SECURE.titleKey)),
+                        OPT_LOCK_FLAG_SECURE);
+                ui.bind(findChildContainingText(lockDetails, Translator.get(OPT_LOCK_AUTO_LOCK.titleKey)),
+                        OPT_LOCK_AUTO_LOCK);
+                ui.bind(findChildContainingText(lockDetails, Translator.get(OPT_LOCK_CHANGE_PIN.titleKey)),
+                        OPT_LOCK_CHANGE_PIN);
+            }
+        }
+
+        LinearLayout ttlCard = findDirectLinearCard(parent, Translator.get(OPT_AUTO_CLEANUP.titleKey));
+        if (ttlCard != null) {
+            ui.bind(ttlCard, OPT_AUTO_CLEANUP);
+        }
+
+        LinearLayout dangerCard = findDirectLinearCard(parent, Translator.get(OPT_CLEAR_ALL.titleKey));
+        if (dangerCard != null) {
+            ui.bind(findChildContainingText(dangerCard, Translator.get(Keys.ClearDeletedMessages)),
+                    Keys.ClearDeletedMessages);
+            ui.bind(findChildContainingText(dangerCard, Translator.get(Keys.VaultClearEdited)),
+                    Keys.VaultClearEdited);
+            ui.bind(findChildContainingText(dangerCard, Translator.get(Keys.VaultClearSecret)),
+                    Keys.VaultClearSecret);
+            ui.bind(findChildContainingText(dangerCard, Translator.get(OPT_CLEAR_ALL.titleKey)),
+                    OPT_CLEAR_ALL);
+        }
+    }
+
+    private static LinearLayout findDirectLinearCard(LinearLayout container, String targetText) {
+        if (container == null || TextUtils.isEmpty(targetText)) return null;
+        for (int i = 0; i < container.getChildCount(); i++) {
+            View child = container.getChildAt(i);
+            if (child instanceof LinearLayout && containsExactText(child, targetText)) {
+                return (LinearLayout) child;
+            }
+        }
+        return null;
+    }
+
+    private static View findChildContainingText(ViewGroup container, String targetText) {
+        if (container == null || TextUtils.isEmpty(targetText)) return null;
+        for (int i = 0; i < container.getChildCount(); i++) {
+            View child = container.getChildAt(i);
+            if (containsExactText(child, targetText)) {
+                return child;
+            }
+        }
+        return null;
+    }
+
+    private static View findDescendantByText(View root, String targetText) {
+        if (root == null || TextUtils.isEmpty(targetText)) return null;
+        if (root instanceof TextView) {
+            CharSequence cs = ((TextView) root).getText();
+            return cs != null && targetText.equals(cs.toString()) ? root : null;
+        }
+        if (root instanceof ViewGroup) {
+            ViewGroup vg = (ViewGroup) root;
+            for (int i = 0; i < vg.getChildCount(); i++) {
+                View match = findDescendantByText(vg.getChildAt(i), targetText);
+                if (match != null) return match;
+            }
+        }
+        return null;
+    }
+
+    private static boolean containsExactText(View view, String targetText) {
+        return findDescendantByText(view, targetText) != null;
     }
 
     private static String trimChipTitle(String title, long dialogId) {

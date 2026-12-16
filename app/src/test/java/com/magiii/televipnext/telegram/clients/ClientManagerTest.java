@@ -138,7 +138,7 @@ public class ClientManagerTest {
 
         assertTrue(NativeFeatureRegistry.hasAnyForClient(ClientManager.Client.AyuGram));
         assertNotNull(NativeFeatureRegistry.resolve(ClientManager.Client.AyuGram, Keys.HideSeenPrivateChat));
-        assertNotNull(NativeFeatureRegistry.resolve(ClientManager.Client.AyuGram, Keys.ShowDeletedMessages));
+        assertNotNull(NativeFeatureRegistry.resolve(ClientManager.Client.AyuGram, Keys.DeletedMessages));
         assertNotNull(NativeFeatureRegistry.resolve(ClientManager.Client.NagramXTurbo, Keys.HideSeenPrivateChat));
     }
 

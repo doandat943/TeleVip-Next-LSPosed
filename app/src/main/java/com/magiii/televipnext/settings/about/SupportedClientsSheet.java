@@ -42,7 +42,7 @@ public final class SupportedClientsSheet {
             Typeface boldTf) {
         if (activity == null || sheet == null) return;
         try {
-            LinearLayout page = sheet.pushPage(Translator.get(Keys.SupportedClientsTitle), null);
+            LinearLayout page = sheet.pushPage(Translator.get(Keys.SupportedClients), null);
             if (page == null) return;
 
             String currentPkg = !TextUtils.isEmpty(Utils.pkgName) ? Utils.pkgName : activity.getPackageName();

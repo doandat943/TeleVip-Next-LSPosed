@@ -71,7 +71,7 @@ import com.magiii.televipnext.core.utils.AndroidHelpers;
  *     <li>Edge-swipe right Side Menu drawer on modern tab-only Telegram clients</li>
  * </ul>
  */
-public final class ChatListUxHooks {
+public final class ChatListHooks {
 
     private static final int TAG_TITLE_LONG_PRESS = 0x5456544C;
     private static final int TAG_EDGE_SWIPE_GUARD = 0x5456534D;
@@ -109,7 +109,7 @@ public final class ChatListUxHooks {
     private static final Map<Object, CharSequence> ORIGINAL_ACTION_BAR_TITLES =
             Collections.synchronizedMap(new WeakHashMap<>());
 
-    private ChatListUxHooks() {}
+    private ChatListHooks() {}
 
     public static void init() {
         if (initialized) return;
@@ -143,7 +143,7 @@ public final class ChatListUxHooks {
             HMethod.hookMethod(m, new BaseMethodHook() {
                 @Override
                 protected void beforeMethod(MethodHookParam param) {
-                    ChatListUxConfig.State cfg = ChatListUxConfig.load();
+                    ChatListConfig.State cfg = ChatListConfig.load();
                     if (cfg.enabled && cfg.disableChatSwipeActions) {
                         param.setResult(SWIPE_ACTION_NONE);
                     }
@@ -157,7 +157,7 @@ public final class ChatListUxHooks {
             BaseMethodHook suppressHook = new BaseMethodHook() {
                 @Override
                 protected void beforeMethod(MethodHookParam param) {
-                    ChatListUxConfig.State cfg = ChatListUxConfig.load();
+                    ChatListConfig.State cfg = ChatListConfig.load();
                     if (cfg.enabled && cfg.disableHapticFeedback) {
                         param.setResult(Boolean.FALSE);
                     }
@@ -186,7 +186,7 @@ public final class ChatListUxHooks {
             HMethod.hookMethod(hasArchiveM, new BaseMethodHook() {
                 @Override
                 protected void beforeMethod(MethodHookParam param) {
-                    ChatListUxConfig.State cfg = ChatListUxConfig.load();
+                    ChatListConfig.State cfg = ChatListConfig.load();
                     if (cfg.enabled && cfg.disablePullToArchive) {
                         param.setResult(Boolean.FALSE);
                     }
@@ -246,7 +246,7 @@ public final class ChatListUxHooks {
                         ACTIVE_DIALOGS_ACTION_BARS.put(actionBar, Boolean.TRUE);
                         bindDialogsTitleLongPressTargets(param.thisObject, actionBar);
                     }
-                    if (ChatListUxConfig.hasCustomHeaderTitle(ChatListUxConfig.load())) {
+                    if (ChatListConfig.hasCustomHeaderTitle(ChatListConfig.load())) {
                         applyHeaderTitleToDialogs(param.thisObject, false);
                     }
                 }
@@ -329,8 +329,8 @@ public final class ChatListUxHooks {
             @Override
             protected void afterMethod(MethodHookParam param) {
                 if (!isMainStoriesCell(param.thisObject)) return;
-                ChatListUxConfig.State cfg = ChatListUxConfig.load();
-                if (!ChatListUxConfig.hasCustomHeaderTitle(cfg)) {
+                ChatListConfig.State cfg = ChatListConfig.load();
+                if (!ChatListConfig.hasCustomHeaderTitle(cfg)) {
                     CUSTOM_APPLIED_STORIES_CELLS.remove(param.thisObject);
                     return;
                 }
@@ -404,7 +404,7 @@ public final class ChatListUxHooks {
         HMethod.hookMethod(m, new BaseMethodHook() {
             @Override
             protected void afterMethod(MethodHookParam param) {
-                ChatListUxConfig.State cfg = ChatListUxConfig.load();
+                ChatListConfig.State cfg = ChatListConfig.load();
                 if (!cfg.enabled || !cfg.pinUnreadChatsOnTop) return;
                 Object res = param.getResult();
                 if (!(res instanceof ArrayList<?>)) return;
@@ -456,7 +456,7 @@ public final class ChatListUxHooks {
         HMethod.hookMethod(m, new BaseMethodHook() {
             @Override
             protected void afterMethod(MethodHookParam param) {
-                ChatListUxConfig.State cfg = ChatListUxConfig.load();
+                ChatListConfig.State cfg = ChatListConfig.load();
                 if (!cfg.enabled || !cfg.hideContactsOnTelegram || param.thisObject == null) return;
                 try {
                     Object list = MappedReflect.getObject(param.thisObject, "DialogsAdapter", "onlineContacts");
@@ -476,7 +476,7 @@ public final class ChatListUxHooks {
             HMethod.hookMethod(reqPerm, new BaseMethodHook() {
                 @Override
                 protected void beforeMethod(MethodHookParam param) {
-                    ChatListUxConfig.State cfg = ChatListUxConfig.load();
+                    ChatListConfig.State cfg = ChatListConfig.load();
                     if (!cfg.enabled || !cfg.quietContactsNag) return;
                     if (param.args == null || param.args.length == 0 || !(param.args[0] instanceof String[])) return;
                     String[] perms = (String[]) param.args[0];
@@ -512,7 +512,7 @@ public final class ChatListUxHooks {
         HMethod.hookMethod(m, new BaseMethodHook() {
             @Override
             protected void beforeMethod(MethodHookParam param) {
-                ChatListUxConfig.State cfg = ChatListUxConfig.load();
+                ChatListConfig.State cfg = ChatListConfig.load();
                 if (!cfg.enabled || !cfg.findStyledUnicodeNames) return;
                 if (param.args != null && param.args.length > 0 && param.args[0] instanceof String) {
                     String orig = (String) param.args[0];
@@ -534,7 +534,7 @@ public final class ChatListUxHooks {
         HMethod.hookMethod(getCounterM, new BaseMethodHook() {
             @Override
             protected void beforeMethod(MethodHookParam param) {
-                ChatListUxConfig.State cfg = ChatListUxConfig.load();
+                ChatListConfig.State cfg = ChatListConfig.load();
                 if (cfg.enabled && cfg.hideFolderTabCounters) {
                     param.setResult(0);
                 }
@@ -562,7 +562,7 @@ public final class ChatListUxHooks {
                     @Override
                     protected void afterMethod(MethodHookParam param) {
                         if (IN_HIDE_ALL_DIALOGS_SCOPE.get()[0] <= 0) return;
-                        ChatListUxConfig.State cfg = ChatListUxConfig.load();
+                        ChatListConfig.State cfg = ChatListConfig.load();
                         if (!cfg.enabled || !cfg.hideAllChatsTab) return;
                         Object res = param.getResult();
                         if (!(res instanceof ArrayList<?>)) return;
@@ -595,7 +595,7 @@ public final class ChatListUxHooks {
                 HMethod.hookMethod(getDefaultTabM, new BaseMethodHook() {
                     @Override
                     protected void afterMethod(MethodHookParam param) {
-                        ChatListUxConfig.State cfg = ChatListUxConfig.load();
+                        ChatListConfig.State cfg = ChatListConfig.load();
                         if (!cfg.enabled || !cfg.hideAllChatsTab || param.thisObject == null) return;
                         if (!(param.getResult() instanceof Integer)) return;
                         try {
@@ -757,7 +757,7 @@ public final class ChatListUxHooks {
         HMethod.hookMethod(m, new BaseMethodHook() {
             @Override
             protected void afterMethod(MethodHookParam param) {
-                ChatListUxConfig.State cfg = ChatListUxConfig.load();
+                ChatListConfig.State cfg = ChatListConfig.load();
                 if (!cfg.enabled || !cfg.chatPreviewActionButtons || param.thisObject == null) return;
                 if (!isFragmentInPreviewMode(param.thisObject)) return;
                 if (!(param.getResult() instanceof ViewGroup)) return;
@@ -1036,7 +1036,7 @@ public final class ChatListUxHooks {
                 return;
             }
             String title = readActionBarTitle(actionBar);
-            if (title != null && !ChatListUxConfig.isTransientHeaderTitle(title)) {
+            if (title != null && !ChatListConfig.isTransientHeaderTitle(title)) {
                 ORIGINAL_ACTION_BAR_TITLES.put(actionBar, title);
             }
         } catch (Throwable ignored) {}
@@ -1044,8 +1044,8 @@ public final class ChatListUxHooks {
 
     private static void applyHeaderTitleToDialogs(Object dialogsActivity, boolean animated) {
         if (dialogsActivity == null) return;
-        ChatListUxConfig.State cfg = ChatListUxConfig.load();
-        boolean active = ChatListUxConfig.hasCustomHeaderTitle(cfg);
+        ChatListConfig.State cfg = ChatListConfig.load();
+        boolean active = ChatListConfig.hasCustomHeaderTitle(cfg);
 
         Object actionBar = MappedReflect.getObject(dialogsActivity, "BaseFragment", "actionBar");
         if (actionBar != null && !(actionBar instanceof ViewGroup
@@ -1053,8 +1053,8 @@ public final class ChatListUxHooks {
             captureOriginalActionBarTitle(actionBar);
             if (active) {
                 String cur = readActionBarTitle(actionBar);
-                if (!ChatListUxConfig.isTransientHeaderTitle(cur)) {
-                    String custom = ChatListUxConfig.formatCustomChatListTitle(cfg, "Telegram");
+                if (!ChatListConfig.isTransientHeaderTitle(cur)) {
+                    String custom = ChatListConfig.formatCustomChatListTitle(cfg, "Telegram");
                     applyActionBarTitlePreservingRightDrawable(actionBar, custom);
                 }
             } else {
@@ -1077,17 +1077,17 @@ public final class ChatListUxHooks {
     }
 
     private static void applyStoriesCellHeaderTitle(
-            Object storiesCell, ChatListUxConfig.State cfg, boolean animated) {
+            Object storiesCell, ChatListConfig.State cfg, boolean animated) {
         if (storiesCell == null) return;
         try {
             if (MappedReflect.getBoolean(storiesCell, "DialogStoriesCell", "hasOverlayText", false)) {
                 return;
             }
             Object curObj = MappedReflect.getObject(storiesCell, "DialogStoriesCell", "currentTitle");
-            if (curObj instanceof CharSequence && ChatListUxConfig.isTransientHeaderTitle((CharSequence) curObj)) {
+            if (curObj instanceof CharSequence && ChatListConfig.isTransientHeaderTitle((CharSequence) curObj)) {
                 return;
             }
-            String custom = ChatListUxConfig.formatCustomChatListTitle(cfg, "Telegram");
+            String custom = ChatListConfig.formatCustomChatListTitle(cfg, "Telegram");
             CUSTOM_APPLIED_STORIES_CELLS.put(storiesCell, Boolean.TRUE);
             Object titleView = MappedReflect.getObject(storiesCell, "DialogStoriesCell", "titleView");
             if (curObj instanceof CharSequence && custom.contentEquals((CharSequence) curObj) && titleView != null) {

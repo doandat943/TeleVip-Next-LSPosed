@@ -35,7 +35,10 @@ import com.magiii.televipnext.core.utils.AndroidHelpers;
 import com.magiii.televipnext.design.uikit.UiBottomSheet;
 import com.magiii.televipnext.design.uikit.UiDesign;
 import com.magiii.televipnext.design.uikit.UiDialog;
+import com.magiii.televipnext.design.uikit.UiOptionSpec;
 import com.magiii.televipnext.design.uikit.UiSheetComponents;
+import com.magiii.televipnext.design.uikit.UiSheetScope;
+import com.magiii.televipnext.design.uikit.UiSheetSpec;
 import com.magiii.televipnext.design.components.UiVectorIcons;
 /**
  * Dedicated bottom sheet for configuring Telegram's Liquid Glass engine (Android 13+):
@@ -48,6 +51,52 @@ import com.magiii.televipnext.design.components.UiVectorIcons;
  * </ul>
  */
 public final class LiquidGlassSheet {
+
+    private static final UiOptionSpec OPT_MODE =
+            UiOptionSpec.of("Mode", Keys.LiquidGlassMode);
+    private static final UiOptionSpec OPT_PRESET =
+            UiOptionSpec.of("Preset", Keys.LiquidGlassPreset);
+    private static final UiOptionSpec OPT_OPACITY =
+            UiOptionSpec.of("Opacity", Keys.LiquidGlassOpacity);
+    private static final UiOptionSpec OPT_BLUR =
+            UiOptionSpec.of("Blur", Keys.LiquidGlassBlur);
+    private static final UiOptionSpec OPT_BUBBLE_OPACITY =
+            UiOptionSpec.of("BubbleOpacity", Keys.LiquidGlassBubbleOpacity);
+    private static final UiOptionSpec OPT_INTENSITY =
+            UiOptionSpec.of("Intensity", Keys.LiquidGlassIntensity);
+    private static final UiOptionSpec OPT_THICKNESS =
+            UiOptionSpec.of("Thickness", Keys.LiquidGlassThickness);
+    private static final UiOptionSpec OPT_REFRACT_INDEX =
+            UiOptionSpec.of("RefractIndex", Keys.LiquidGlassRefractIndex);
+    private static final UiOptionSpec OPT_CHROMATIC =
+            UiOptionSpec.of("Chromatic", Keys.LiquidGlassChromatic);
+    private static final UiOptionSpec OPT_RIM =
+            UiOptionSpec.of("Rim", Keys.LiquidGlassRim);
+    private static final UiOptionSpec OPT_EXPAND_ALL =
+            UiOptionSpec.of("ExpandAll", Keys.LiquidGlassExpandAll, Keys.LiquidGlassExpandAllDesc);
+    private static final UiOptionSpec OPT_HEADER =
+            UiOptionSpec.of("Header", Keys.LiquidGlassHeader, Keys.LiquidGlassHeaderDesc);
+    private static final UiOptionSpec OPT_RESET =
+            UiOptionSpec.of("Reset", Keys.LiquidGlassReset);
+
+    public static final UiSheetSpec SPEC = UiSheetSpec
+            .card(Keys.LiquidGlass, UiSheetSpec.TAB_APPEARANCE, Keys.LiquidGlass)
+            .keywords("liquid glass blur frost refraction chromatic aberration rim opacity frosted ios translucent")
+            .options(
+                    OPT_MODE,
+                    OPT_PRESET,
+                    OPT_OPACITY,
+                    OPT_BLUR,
+                    OPT_BUBBLE_OPACITY,
+                    OPT_INTENSITY,
+                    OPT_THICKNESS,
+                    OPT_REFRACT_INDEX,
+                    OPT_CHROMATIC,
+                    OPT_RIM,
+                    OPT_EXPAND_ALL,
+                    OPT_HEADER,
+                    OPT_RESET)
+            .build();
 
     @FunctionalInterface
     private interface ValueFormatter {
@@ -87,9 +136,10 @@ public final class LiquidGlassSheet {
                     activity,
                     p,
                     mediumTf,
-                    Translator.get(Keys.LiquidGlassSettings),
+                    Translator.get(Keys.LiquidGlass),
                     0.90f,
                     680).setFixedHeight(true);
+            final UiSheetScope ui = UiSheetScope.of(sheet, mediumTf);
 
             // Pinned Real-Time Optical Preview Banner
             final FrameLayout previewWrap = new FrameLayout(activity);
@@ -128,6 +178,7 @@ public final class LiquidGlassSheet {
                     ViewGroup.LayoutParams.MATCH_PARENT, AndroidHelpers.dp(activity, 98));
             pinnedLp.setMargins(AndroidHelpers.dp(activity, 14), 0, AndroidHelpers.dp(activity, 14), AndroidHelpers.dp(activity, 10));
             sheet.addPinnedHeader(previewWrap, pinnedLp);
+            ui.bindMaster(previewWrap);
 
             LinearLayout content = sheet.content;
 
@@ -156,7 +207,7 @@ public final class LiquidGlassSheet {
             modeSection.setPadding(AndroidHelpers.dp(activity, 16), AndroidHelpers.dp(activity, 12), AndroidHelpers.dp(activity, 16), AndroidHelpers.dp(activity, 10));
 
             TextView modeTitle = new TextView(activity);
-            modeTitle.setText(Translator.get(Keys.LiquidGlass));
+            modeTitle.setText(Translator.get(OPT_MODE.titleKey));
             modeTitle.setTextColor(p.textPrimary);
             modeTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f);
             modeTitle.setTypeface(mediumTf);
@@ -205,6 +256,7 @@ public final class LiquidGlassSheet {
             }
             modeSection.addView(modeGrid, mgLp);
             modeCard.addView(modeSection);
+            ui.bind(modeSection, OPT_MODE);
 
             UiSheetComponents.addCardHint(activity, p, rtl, modeCard,
                     Translator.getOrDefault(Keys.LiquidGlass + "Desc", ""));
@@ -215,7 +267,7 @@ public final class LiquidGlassSheet {
             presetSection.setPadding(AndroidHelpers.dp(activity, 16), AndroidHelpers.dp(activity, 12), AndroidHelpers.dp(activity, 16), AndroidHelpers.dp(activity, 14));
 
             TextView presetTitle = new TextView(activity);
-            presetTitle.setText(Translator.get(Keys.LiquidGlassPreset));
+            presetTitle.setText(Translator.get(OPT_PRESET.titleKey));
             presetTitle.setTextColor(p.textPrimary);
             presetTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f);
             presetTitle.setTypeface(mediumTf);
@@ -272,6 +324,7 @@ public final class LiquidGlassSheet {
             }
             presetSection.addView(presetGrid, prLp);
             modeCard.addView(presetSection);
+            ui.bind(presetSection, OPT_PRESET);
             content.addView(modeCard, UiSheetComponents.matchWrap());
 
             // 2. Translucency Card (Glass Tint Opacity + Message Bubble Opacity)
@@ -282,8 +335,8 @@ public final class LiquidGlassSheet {
                     Color.rgb(14, 165, 233), UiVectorIcons.ICON_GLASS));
 
             sliderBindings[0] = addSliderRow(
-                    translucencyCard, activity, p, mediumTf, rtl,
-                    Keys.LiquidGlassOpacity,
+                    ui, translucencyCard,
+                    OPT_OPACITY,
                     LiquidGlass.OPACITY_MIN, LiquidGlass.OPACITY_MAX, 5,
                     LiquidGlass::getOpacity, LiquidGlass::setOpacity,
                     v -> v + "%",
@@ -297,8 +350,8 @@ public final class LiquidGlassSheet {
                     });
 
             sliderBindings[1] = addSliderRow(
-                    translucencyCard, activity, p, mediumTf, rtl,
-                    Keys.LiquidGlassBlur,
+                    ui, translucencyCard,
+                    OPT_BLUR,
                     LiquidGlass.BLUR_MIN, LiquidGlass.BLUR_MAX, 5,
                     LiquidGlass::getBlur, LiquidGlass::setBlur,
                     v -> v + "%",
@@ -312,8 +365,8 @@ public final class LiquidGlassSheet {
                     });
 
             sliderBindings[2] = addSliderRow(
-                    translucencyCard, activity, p, mediumTf, rtl,
-                    Keys.LiquidGlassBubbleOpacity,
+                    ui, translucencyCard,
+                    OPT_BUBBLE_OPACITY,
                     LiquidGlass.BUBBLE_OPACITY_MIN, LiquidGlass.BUBBLE_OPACITY_MAX, 5,
                     LiquidGlass::getBubbleOpacity, LiquidGlass::setBubbleOpacity,
                     v -> v + "%",
@@ -335,8 +388,8 @@ public final class LiquidGlassSheet {
                     Color.rgb(124, 77, 255), UiVectorIcons.ICON_SPARKLES));
 
             sliderBindings[3] = addSliderRow(
-                    opticsCard, activity, p, mediumTf, rtl,
-                    Keys.LiquidGlassIntensity,
+                    ui, opticsCard,
+                    OPT_INTENSITY,
                     LiquidGlass.INTENSITY_MIN, LiquidGlass.INTENSITY_MAX, 5,
                     LiquidGlass::getIntensity, LiquidGlass::setIntensity,
                     v -> v + "%",
@@ -350,8 +403,8 @@ public final class LiquidGlassSheet {
                     });
 
             sliderBindings[4] = addSliderRow(
-                    opticsCard, activity, p, mediumTf, rtl,
-                    Keys.LiquidGlassThickness,
+                    ui, opticsCard,
+                    OPT_THICKNESS,
                     LiquidGlass.THICKNESS_MIN, LiquidGlass.THICKNESS_MAX, 5,
                     LiquidGlass::getThickness, LiquidGlass::setThickness,
                     v -> v + "%",
@@ -365,8 +418,8 @@ public final class LiquidGlassSheet {
                     });
 
             sliderBindings[5] = addSliderRow(
-                    opticsCard, activity, p, mediumTf, rtl,
-                    Keys.LiquidGlassRefractIndex,
+                    ui, opticsCard,
+                    OPT_REFRACT_INDEX,
                     LiquidGlass.REFRACT_INDEX_MIN, LiquidGlass.REFRACT_INDEX_MAX, 5,
                     LiquidGlass::getRefractIndex, LiquidGlass::setRefractIndex,
                     v -> String.format(Locale.US, "%.2fx", v / 100f),
@@ -380,8 +433,8 @@ public final class LiquidGlassSheet {
                     });
 
             sliderBindings[6] = addSliderRow(
-                    opticsCard, activity, p, mediumTf, rtl,
-                    Keys.LiquidGlassChromatic,
+                    ui, opticsCard,
+                    OPT_CHROMATIC,
                     LiquidGlass.CHROMATIC_MIN, LiquidGlass.CHROMATIC_MAX, 5,
                     LiquidGlass::getChromatic, LiquidGlass::setChromatic,
                     v -> v + "%",
@@ -395,8 +448,8 @@ public final class LiquidGlassSheet {
                     });
 
             sliderBindings[7] = addSliderRow(
-                    opticsCard, activity, p, mediumTf, rtl,
-                    Keys.LiquidGlassRim,
+                    ui, opticsCard,
+                    OPT_RIM,
                     LiquidGlass.RIM_MIN, LiquidGlass.RIM_MAX, 5,
                     LiquidGlass::getRim, LiquidGlass::setRim,
                     v -> v + "%",
@@ -419,10 +472,9 @@ public final class LiquidGlassSheet {
 
             final LinearLayout expandWrap = new LinearLayout(activity);
             expandWrap.setOrientation(LinearLayout.VERTICAL);
-            final UiDesign.PillSwitchView expandSw = UiSheetComponents.addToggleRow(
-                    activity, p, null, rtl, expandWrap,
-                    Translator.get(Keys.LiquidGlassExpandAll),
-                    Translator.get(Keys.LiquidGlassExpandAllDesc),
+            final UiDesign.PillSwitchView expandSw = ui.toggle(
+                    expandWrap,
+                    OPT_EXPAND_ALL,
                     LiquidGlass::isExpandAll,
                     LiquidGlass::setExpandAll,
                     () -> {
@@ -430,10 +482,9 @@ public final class LiquidGlassSheet {
                         if (onChanged != null) onChanged.run();
                     },
                     true);
-            final UiDesign.PillSwitchView headerSw = UiSheetComponents.addToggleRow(
-                    activity, p, null, rtl, expandWrap,
-                    Translator.get(Keys.LiquidGlassHeader),
-                    Translator.get(Keys.LiquidGlassHeaderDesc),
+            final UiDesign.PillSwitchView headerSw = ui.toggle(
+                    expandWrap,
+                    OPT_HEADER,
                     LiquidGlass::isHeaderGlass,
                     LiquidGlass::setHeaderGlass,
                     () -> {
@@ -443,9 +494,9 @@ public final class LiquidGlassSheet {
                     true);
             coverageCard.addView(expandWrap, UiSheetComponents.matchWrap());
 
-            final TextView resetRow = UiSheetComponents.addActionRow(
-                    activity, p, mediumTf, rtl, coverageCard,
-                    Translator.get(Keys.LiquidGlassReset),
+            final TextView resetRow = ui.action(
+                    coverageCard,
+                    OPT_RESET,
                     p.tokens.dangerRed,
                     true,
                     () -> {
@@ -522,12 +573,9 @@ public final class LiquidGlassSheet {
     }
 
     private static SliderBinding addSliderRow(
+            UiSheetScope ui,
             LinearLayout card,
-            Context ctx,
-            UiDesign.Palette p,
-            Typeface mediumTf,
-            boolean rtl,
-            String key,
+            UiOptionSpec opt,
             int min,
             int max,
             int step,
@@ -536,6 +584,10 @@ public final class LiquidGlassSheet {
             ValueFormatter formatter,
             java.util.function.IntConsumer onLiveDrag,
             Runnable onCommitted) {
+        Context ctx = ui.activity;
+        UiDesign.Palette p = ui.palette;
+        Typeface mediumTf = ui.mediumTf;
+        boolean rtl = ui.rtl;
         card.addView(UiSheetComponents.createDivider(ctx, p));
 
         LinearLayout row = new LinearLayout(ctx);
@@ -551,14 +603,14 @@ public final class LiquidGlassSheet {
         textCol.setOrientation(LinearLayout.VERTICAL);
 
         TextView titleTv = new TextView(ctx);
-        titleTv.setText(Translator.get(key));
+        titleTv.setText(Translator.get(opt.titleKey));
         titleTv.setTextColor(p.textPrimary);
         titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f);
         titleTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
         titleTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
         textCol.addView(titleTv);
 
-        String desc = Translator.getOrDefault(key + "Desc", null);
+        String desc = Translator.getOrDefault(opt.titleKey + "Desc", null);
         if (!TextUtils.isEmpty(desc)) {
             TextView subTv = new TextView(ctx);
             subTv.setText(desc);
@@ -620,6 +672,7 @@ public final class LiquidGlassSheet {
         });
 
         card.addView(row);
+        ui.bind(row, opt);
         return new SliderBinding() {
             @Override
             public void syncFromPrefs() {

@@ -30,7 +30,10 @@ import com.magiii.televipnext.design.uikit.UiBottomSheet;
 import com.magiii.televipnext.design.uikit.UiChatPickerPage;
 import com.magiii.televipnext.design.uikit.UiDesign;
 import com.magiii.televipnext.design.uikit.UiDialog;
+import com.magiii.televipnext.design.uikit.UiOptionSpec;
 import com.magiii.televipnext.design.uikit.UiSheetComponents;
+import com.magiii.televipnext.design.uikit.UiSheetScope;
+import com.magiii.televipnext.design.uikit.UiSheetSpec;
 import com.magiii.televipnext.design.uikit.UiWrapFlowLayout;
 import com.magiii.televipnext.core.utils.DownloadsFileWriter;
 import com.magiii.televipnext.core.utils.Utils;
@@ -81,6 +84,34 @@ import com.magiii.televipnext.core.utils.AndroidHelpers;
  * </ul>
  */
 public final class FullAccountHistoryExporter {
+
+    private static final UiOptionSpec OPT_SCOPE =
+            UiOptionSpec.of("Scope", Keys.FullExportScopeLabel);
+    private static final UiOptionSpec OPT_CHAT_SCOPE =
+            UiOptionSpec.of("ChatScope", Keys.FullExportChatScopeLabel);
+    private static final UiOptionSpec OPT_INCLUDE_HIDDEN =
+            UiOptionSpec.of("IncludeHidden", Keys.FullExportIncludeHidden, Keys.FullExportIncludeHiddenDesc);
+    private static final UiOptionSpec OPT_LIMIT =
+            UiOptionSpec.of("Limit", Keys.FullExportLimitLabel);
+    private static final UiOptionSpec OPT_TIME_RANGE =
+            UiOptionSpec.of("TimeRange", Keys.ExportTimeRangeLabel);
+    private static final UiOptionSpec OPT_FORMAT =
+            UiOptionSpec.of("Format", Keys.ExportFormatLabel);
+    private static final UiOptionSpec OPT_ACTION =
+            UiOptionSpec.of("Action", Keys.FullExportAction);
+
+    public static final UiSheetSpec SPEC = UiSheetSpec.card(
+                    Keys.FullExport, UiSheetSpec.TAB_TOOLS, Keys.FullExport)
+            .keywords("export all chats accounts history zip archive html json sao luu xuat tin nhan")
+            .options(
+                    OPT_SCOPE,
+                    OPT_CHAT_SCOPE,
+                    OPT_INCLUDE_HIDDEN,
+                    OPT_LIMIT,
+                    OPT_TIME_RANGE,
+                    OPT_FORMAT,
+                    OPT_ACTION)
+            .build();
 
     public static final String MANIFEST_FORMAT = "televipnext_full_export";
     private static final int STREAM_BUF_CHARS = 16 * 1024;
@@ -606,9 +637,10 @@ public final class FullAccountHistoryExporter {
 
             final UiBottomSheet sheet = UiBottomSheet.create(
                     activity, p, mediumTf,
-                    Translator.get(Keys.FullExportTitle),
+                    Translator.get(Keys.FullExport),
                     Translator.get(Keys.FullExportSubtitle),
                     0.85f, 640);
+            final UiSheetScope ui = UiSheetScope.of(sheet, mediumTf);
 
             final Set<Integer> selectedAccounts = new LinkedHashSet<>();
             for (AccountMeta acc : activeAccounts) {
@@ -670,16 +702,17 @@ public final class FullAccountHistoryExporter {
             // Card 1: Scope (Accounts, Chat categories / specific picker, Vault hidden chats)
             LinearLayout scopeCard = UiSheetComponents.createCard(activity, p);
             addAccountsSection(activity, p, mediumTf, rtl, scopeCard, activeAccounts, selectedAccounts, syncPreview);
+            ui.bind(scopeCard.getChildAt(scopeCard.getChildCount() - 1), OPT_SCOPE);
             addChatScopeSection(
                     activity, sheet, p, mediumTf, rtl, scopeCard,
                     activeAccounts, selectedAccounts, categoryMask, filterMode, specificChatsByAcc, syncPreview);
+            ui.bind(scopeCard.getChildAt(scopeCard.getChildCount() - 1), OPT_CHAT_SCOPE);
 
             final boolean anyHidden = hasAnyHiddenChats(activeAccounts);
             if (anyHidden) {
-                UiSheetComponents.addToggleRow(
-                        activity, p, null, rtl, scopeCard,
-                        Translator.get(Keys.FullExportIncludeHidden),
-                        Translator.get(Keys.FullExportIncludeHiddenDesc),
+                ui.toggle(
+                        scopeCard,
+                        OPT_INCLUDE_HIDDEN,
                         () -> includeHidden[0],
                         v -> {
                             includeHidden[0] = v;
@@ -699,16 +732,19 @@ public final class FullAccountHistoryExporter {
                     limitHolder,
                     syncPreview,
                     false);
+            ui.bind(exportCard.getChildAt(exportCard.getChildCount() - 1), OPT_LIMIT);
             ChatExportSheetUi.addTimeRangeSection(
                     activity, p, mediumTf, rtl, exportCard,
                     rangeHolder,
                     syncPreview,
                     true);
+            ui.bind(exportCard.getChildAt(exportCard.getChildCount() - 1), OPT_TIME_RANGE);
             ChatExportSheetUi.addFormatSection(
                     activity, p, mediumTf, rtl, exportCard,
                     formatHolder,
                     syncPreview,
                     true);
+            ui.bind(exportCard.getChildAt(exportCard.getChildCount() - 1), OPT_FORMAT);
             sheet.content.addView(exportCard, UiSheetComponents.topMarginLp(activity, 10));
 
             sheet.content.addView(statusTv, UiSheetComponents.topMarginLp(activity, 10));
@@ -751,6 +787,7 @@ public final class FullAccountHistoryExporter {
                     startWorker.run();
                 }
             });
+            ui.bind(startBtn, OPT_ACTION);
 
             cancelBtn.setOnClickListener(v -> {
                 cancelled.set(true);

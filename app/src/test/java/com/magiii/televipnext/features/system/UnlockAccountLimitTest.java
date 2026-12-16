@@ -36,14 +36,14 @@ public class UnlockAccountLimitTest {
     @Before
     public void setUp() {
         savedUnlockItem = ConfigManager.unlockAccountLimit;
-        savedLocalPremiumItem = ConfigManager.localPremiumStatus;
+        savedLocalPremiumItem = ConfigManager.localPremium;
         ObfuscationManager.setCurrentForTest(null);
     }
 
     @After
     public void tearDown() {
         ConfigManager.unlockAccountLimit = savedUnlockItem;
-        ConfigManager.localPremiumStatus = savedLocalPremiumItem;
+        ConfigManager.localPremium = savedLocalPremiumItem;
         ObfuscationManager.setCurrentForTest(null);
     }
 

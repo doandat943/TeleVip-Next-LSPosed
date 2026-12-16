@@ -21,7 +21,7 @@ import com.magiii.televipnext.xposed.ReflectHelper;
 
 import java.lang.reflect.Method;
 
-public class RemoveContentSaving {
+public class UnlockContentSaving {
 
     static final int FLAG_SECURE_MASK = WindowManager.LayoutParams.FLAG_SECURE;
 
@@ -117,7 +117,7 @@ public class RemoveContentSaving {
     }
 
     private static boolean isFeatureEnabled() {
-        return ConfigManager.removesContentSaving != null && ConfigManager.removesContentSaving.isEnable();
+        return ConfigManager.unlockContentSaving != null && ConfigManager.unlockContentSaving.isEnable();
     }
 
     private static void hookBooleanLongMethod(Class<?> cls, String methodName, BaseMethodHook hook) {

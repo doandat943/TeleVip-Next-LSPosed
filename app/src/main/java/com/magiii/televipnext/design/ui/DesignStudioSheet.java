@@ -30,7 +30,10 @@ import com.magiii.televipnext.core.logging.Logger;
 import com.magiii.televipnext.design.uikit.UiBottomSheet;
 import com.magiii.televipnext.design.uikit.UiDesign;
 import com.magiii.televipnext.design.uikit.UiFilePicker;
+import com.magiii.televipnext.design.uikit.UiOptionSpec;
 import com.magiii.televipnext.design.uikit.UiSheetComponents;
+import com.magiii.televipnext.design.uikit.UiSheetScope;
+import com.magiii.televipnext.design.uikit.UiSheetSpec;
 import com.magiii.televipnext.design.uikit.UiWrapFlowLayout;
 import com.magiii.televipnext.core.utils.Utils;
 import com.magiii.televipnext.telegram.virtuals.actionbar.Theme;
@@ -56,6 +59,82 @@ public final class DesignStudioSheet {
     public static final int TAB_STYLE = 0;
     public static final int TAB_ATMOSPHERE = 1;
 
+    private static final UiOptionSpec OPT_SURFACE_MATERIAL =
+            UiOptionSpec.of("SurfaceMaterial", Keys.DesignSurfaceMaterial);
+    private static final UiOptionSpec OPT_PALETTE_SOURCE =
+            UiOptionSpec.of("PaletteSource", Keys.DesignPaletteSource);
+    private static final UiOptionSpec OPT_APPLY_THEME_TO_TELEGRAM =
+            UiOptionSpec.of("ApplyThemeToTelegram", Keys.DesignApplyThemeToTelegram, Keys.DesignApplyThemeToTelegramDesc);
+    private static final UiOptionSpec OPT_TELEGRAM_ACCENTS =
+            UiOptionSpec.of("TelegramAccents", Keys.DesignTelegramAccents, Keys.DesignTelegramAccentsDesc);
+    private static final UiOptionSpec OPT_TELEGRAM_SURFACES =
+            UiOptionSpec.of("TelegramSurfaces", Keys.DesignTelegramSurfaces, Keys.DesignTelegramSurfacesDesc);
+    private static final UiOptionSpec OPT_TELEGRAM_BUBBLES =
+            UiOptionSpec.of("TelegramBubbles", Keys.DesignTelegramBubbles, Keys.DesignTelegramBubblesDesc);
+    private static final UiOptionSpec OPT_AMOLED_BLACK =
+            UiOptionSpec.of("AmoledBlack", Keys.DesignAmoledBlack, Keys.DesignAmoledBlackDesc);
+    private static final UiOptionSpec OPT_CHAT_WALLPAPER_MODE =
+            UiOptionSpec.of("ChatWallpaperMode", Keys.DesignChatWallpaperMode);
+    private static final UiOptionSpec OPT_CHAT_WALLPAPER_TINT =
+            UiOptionSpec.of("ChatWallpaperTint", Keys.DesignChatWallpaperTint, Keys.DesignChatWallpaperTintDesc);
+    private static final UiOptionSpec OPT_CHAT_WALLPAPER_DIM =
+            UiOptionSpec.of("ChatWallpaperDim", Keys.DesignChatWallpaperDim);
+    private static final UiOptionSpec OPT_WALLPAPER_OVERRIDE_GROUP_THEMES =
+            UiOptionSpec.of("WallpaperOverrideGroupThemes", Keys.DesignWallpaperOverrideGroupThemes, Keys.DesignWallpaperOverrideGroupThemesDesc);
+    private static final UiOptionSpec OPT_MAIN_WALLPAPER_MODE =
+            UiOptionSpec.of("MainWallpaperMode", Keys.DesignMainWallpaperMode);
+    private static final UiOptionSpec OPT_MAIN_WALLPAPER_TINT =
+            UiOptionSpec.of("MainWallpaperTint", Keys.DesignMainWallpaperTint, Keys.DesignMainWallpaperTintDesc);
+    private static final UiOptionSpec OPT_MAIN_WALLPAPER_DIM =
+            UiOptionSpec.of("MainWallpaperDim", Keys.DesignMainWallpaperDim);
+    private static final UiOptionSpec OPT_MAIN_WALLPAPER_BLUR =
+            UiOptionSpec.of("MainWallpaperBlur", Keys.DesignMainWallpaperBlur);
+    private static final UiOptionSpec OPT_CUSTOM_STUDIO_OPEN =
+            UiOptionSpec.of("CustomStudioOpen", Keys.DesignCustomStudioOpen, Keys.DesignCustomStudioOpenDesc);
+    private static final UiOptionSpec OPT_ATMOSPHERE =
+            UiOptionSpec.of("Atmosphere", Keys.DesignAtmosphere);
+    private static final UiOptionSpec OPT_ATMOSPHERE_INTENSITY =
+            UiOptionSpec.of("AtmosphereIntensity", Keys.DesignAtmosphereIntensity);
+    private static final UiOptionSpec OPT_REDUCED_MOTION =
+            UiOptionSpec.of("ReducedMotion", Keys.DesignReducedMotion, Keys.DesignReducedMotionDesc);
+    private static final UiOptionSpec OPT_ATMOSPHERE_TELEGRAM_OVERLAY =
+            UiOptionSpec.of("AtmosphereTelegramOverlay", Keys.DesignAtmosphereTelegramOverlay, Keys.DesignAtmosphereTelegramOverlayDesc);
+    private static final UiOptionSpec OPT_ATMOSPHERE_TITLE_HAT =
+            UiOptionSpec.of("AtmosphereTitleHat", Keys.DesignAtmosphereTitleHat, Keys.DesignAtmosphereTitleHatDesc);
+    private static final UiOptionSpec OPT_ATMOSPHERE_CHAT_BG =
+            UiOptionSpec.of("AtmosphereChatBg", Keys.DesignAtmosphereChatBg, Keys.DesignAtmosphereChatBgDesc);
+    private static final UiOptionSpec OPT_ATMOSPHERE_PROFILE =
+            UiOptionSpec.of("AtmosphereProfile", Keys.DesignAtmosphereProfile, Keys.DesignAtmosphereProfileDesc);
+
+    public static final UiSheetSpec SPEC = UiSheetSpec
+            .card(Keys.DesignStudio, UiSheetSpec.TAB_APPEARANCE, Keys.DesignStudio)
+            .keywords("amoled black snow santa hat non la holiday wallpaper vietnam tet trung thu sakura korea halloween fireworks theme custom material you reduced motion monet bubble dim blur main screen chat list attheme accent surface background gradient pattern photo")
+            .options(
+                    OPT_SURFACE_MATERIAL,
+                    OPT_PALETTE_SOURCE,
+                    OPT_APPLY_THEME_TO_TELEGRAM,
+                    OPT_TELEGRAM_ACCENTS,
+                    OPT_TELEGRAM_SURFACES,
+                    OPT_TELEGRAM_BUBBLES,
+                    OPT_AMOLED_BLACK,
+                    OPT_CHAT_WALLPAPER_MODE,
+                    OPT_CHAT_WALLPAPER_TINT,
+                    OPT_CHAT_WALLPAPER_DIM,
+                    OPT_WALLPAPER_OVERRIDE_GROUP_THEMES,
+                    OPT_MAIN_WALLPAPER_MODE,
+                    OPT_MAIN_WALLPAPER_TINT,
+                    OPT_MAIN_WALLPAPER_DIM,
+                    OPT_MAIN_WALLPAPER_BLUR,
+                    OPT_CUSTOM_STUDIO_OPEN,
+                    OPT_ATMOSPHERE,
+                    OPT_ATMOSPHERE_INTENSITY,
+                    OPT_REDUCED_MOTION,
+                    OPT_ATMOSPHERE_TELEGRAM_OVERLAY,
+                    OPT_ATMOSPHERE_TITLE_HAT,
+                    OPT_ATMOSPHERE_CHAT_BG,
+                    OPT_ATMOSPHERE_PROFILE)
+            .build();
+
     private DesignStudioSheet() {}
 
     public static void show(Context ctx, Runnable onDesignChanged) {
@@ -74,18 +153,17 @@ public final class DesignStudioSheet {
                     activity,
                     initialPalette,
                     mediumTf,
-                    Translator.get(Keys.DesignStudioTitle),
+                    Translator.get(Keys.DesignStudio),
                     0.90f,
                     680).setFixedHeight(true);
+            final UiSheetScope initialUi = UiSheetScope.of(sheet, mediumTf);
 
             final java.util.function.Consumer<String> showSheetToast = sheet::showToast;
 
-            final UiBottomSheet.TabController tabs = sheet.setupTabs(
-                    new String[]{
-                            Translator.get(Keys.DesignTabStyle),
-                            Translator.get(Keys.DesignTabAtmosphere)
-                    },
-                    initialTab == TAB_ATMOSPHERE ? TAB_ATMOSPHERE : TAB_STYLE);
+            final UiBottomSheet.TabController tabs = initialUi.tabs(
+                    initialTab == TAB_ATMOSPHERE ? TAB_ATMOSPHERE : TAB_STYLE,
+                    Keys.DesignTabStyle,
+                    Keys.DesignTabAtmosphere);
 
             final Runnable[] rebindAll = new Runnable[1];
             final Runnable notifyAndRebind = () -> {
@@ -99,40 +177,47 @@ public final class DesignStudioSheet {
                 int scroll1 = tabs.getScrollY(TAB_ATMOSPHERE);
 
                 sheet.retheme(fresh);
+                UiSheetScope freshUi = UiSheetScope.of(sheet, mediumTf);
+                freshUi.clearBindings();
+                freshUi.bindTab(TAB_STYLE, Keys.DesignTabStyle);
+                freshUi.bindTab(TAB_ATMOSPHERE, Keys.DesignTabAtmosphere);
                 populateStyleTab(activity, tabs.pages[TAB_STYLE], fresh, mediumTf, rtl,
-                        onDesignChanged, notifyAndRebind, showSheetToast);
+                        onDesignChanged, notifyAndRebind, showSheetToast, freshUi);
                 DesignAtmosphereTabBuilder.populateAtmosphereTab(activity, tabs.pages[TAB_ATMOSPHERE],
                         fresh, mediumTf, rtl, onDesignChanged, notifyAndRebind);
+                bindAtmosphereTabOptions(tabs.pages[TAB_ATMOSPHERE], freshUi);
 
                 tabs.restoreScrollY(TAB_STYLE, scroll0);
                 tabs.restoreScrollY(TAB_ATMOSPHERE, scroll1);
             };
 
             populateStyleTab(activity, tabs.pages[TAB_STYLE], initialPalette, mediumTf, rtl,
-                    onDesignChanged, notifyAndRebind, showSheetToast);
+                    onDesignChanged, notifyAndRebind, showSheetToast, initialUi);
             DesignAtmosphereTabBuilder.populateAtmosphereTab(activity, tabs.pages[TAB_ATMOSPHERE],
                     initialPalette, mediumTf, rtl, onDesignChanged, notifyAndRebind);
+            bindAtmosphereTabOptions(tabs.pages[TAB_ATMOSPHERE], initialUi);
 
-        sheet.dialog.setOnDismissListener(d -> UiFilePicker.clearPendingCallback());
-        sheet.present(initialPalette.light);
+            sheet.dialog.setOnDismissListener(d -> UiFilePicker.clearPendingCallback());
+            sheet.present(initialPalette.light);
         } catch (Throwable t) {
             Logger.e(t);
         }
     }
 
     private static void addWallpaperSliderRow(
-            Activity activity,
-            UiDesign.Palette p,
-            Typeface mediumTf,
-            boolean rtl,
+            UiSheetScope ui,
             LinearLayout parent,
-            String labelText,
+            UiOptionSpec opt,
             String unitSuffix,
             int min,
             int max,
             int step,
             int initialVal,
             java.util.function.IntConsumer onCommit) {
+        Activity activity = ui.activity;
+        UiDesign.Palette p = ui.palette;
+        Typeface mediumTf = ui.mediumTf;
+        boolean rtl = ui.rtl;
         LinearLayout wrap = new LinearLayout(activity);
         wrap.setOrientation(LinearLayout.VERTICAL);
         wrap.setPadding(AndroidHelpers.dp(activity, 16), AndroidHelpers.dp(activity, 13), AndroidHelpers.dp(activity, 16), AndroidHelpers.dp(activity, 10));
@@ -143,7 +228,7 @@ public final class DesignStudioSheet {
         top.setGravity(Gravity.CENTER_VERTICAL);
 
         TextView label = new TextView(activity);
-        label.setText(labelText);
+        label.setText(Translator.get(opt.titleKey));
         label.setTextColor(p.textPrimary);
         label.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f);
         label.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
@@ -177,6 +262,7 @@ public final class DesignStudioSheet {
         slLp.topMargin = AndroidHelpers.dp(activity, 4);
         wrap.addView(slider, slLp);
         parent.addView(wrap);
+        ui.bind(wrap, opt);
     }
 
     private static void appendMainWallpaperControls(
@@ -189,7 +275,8 @@ public final class DesignStudioSheet {
             LinearLayout wallpaperCard,
             Runnable onDesignChanged,
             Runnable notifyAndRebind,
-            java.util.function.Consumer<String> showSheetToast) {
+            java.util.function.Consumer<String> showSheetToast,
+            UiSheetScope ui) {
         wallpaperCard.addView(UiSheetComponents.createDivider(activity, p));
         LinearLayout mwWrap = new LinearLayout(activity);
         mwWrap.setOrientation(LinearLayout.VERTICAL);
@@ -211,7 +298,7 @@ public final class DesignStudioSheet {
                 Translator.get(Keys.DesignMainWallpaperImage)
         };
         addModeHeaderRow(activity, p, mediumTf, rtl, mwWrap,
-                Translator.get(Keys.DesignMainWallpaperMode),
+                Translator.get(OPT_MAIN_WALLPAPER_MODE.titleKey),
                 resolveActiveModeLabel(mwModes, mwLabels, currentMode));
 
         final Runnable pickCustomMainPhoto = () -> UiFilePicker.openDocument(activity, "image/*", null, uri -> {
@@ -263,12 +350,12 @@ public final class DesignStudioSheet {
                     });
         }
         wallpaperCard.addView(mwWrap);
+        ui.bind(mwWrap, OPT_MAIN_WALLPAPER_MODE);
 
         if (!DesignConfig.MAIN_WALLPAPER_OFF.equals(currentMode)) {
-            UiSheetComponents.addToggleRow(
-                    activity, p, null, rtl, wallpaperCard,
-                    Translator.get(Keys.DesignMainWallpaperTint),
-                    Translator.get(Keys.DesignMainWallpaperTintDesc),
+            ui.toggle(
+                    wallpaperCard,
+                    OPT_MAIN_WALLPAPER_TINT,
                     () -> DesignConfig.getState().telegramMainWallpaperTint,
                     DesignConfig::setTelegramMainWallpaperTint,
                     onDesignChanged,
@@ -276,8 +363,8 @@ public final class DesignStudioSheet {
 
             wallpaperCard.addView(UiSheetComponents.createDivider(activity, p));
             addWallpaperSliderRow(
-                    activity, p, mediumTf, rtl, wallpaperCard,
-                    Translator.get(Keys.DesignMainWallpaperDim), "%",
+                    ui, wallpaperCard,
+                    OPT_MAIN_WALLPAPER_DIM, "%",
                     0, 85, 5, cfg.telegramMainWallpaperDim,
                     v -> {
                         DesignConfig.setTelegramMainWallpaperDim(v);
@@ -286,8 +373,8 @@ public final class DesignStudioSheet {
 
             wallpaperCard.addView(UiSheetComponents.createDivider(activity, p));
             addWallpaperSliderRow(
-                    activity, p, mediumTf, rtl, wallpaperCard,
-                    Translator.get(Keys.DesignMainWallpaperBlur), "",
+                    ui, wallpaperCard,
+                    OPT_MAIN_WALLPAPER_BLUR, "",
                     0, 25, 1, cfg.telegramMainWallpaperBlur,
                     v -> {
                         DesignConfig.setTelegramMainWallpaperBlur(v);
@@ -500,7 +587,8 @@ public final class DesignStudioSheet {
             final boolean rtl,
             final Runnable onDesignChanged,
             final Runnable notifyAndRebind,
-            final java.util.function.Consumer<String> showSheetToast) {
+            final java.util.function.Consumer<String> showSheetToast,
+            final UiSheetScope ui) {
         page.removeAllViews();
 
         final DesignConfig.State cfg = DesignConfig.getState();
@@ -512,7 +600,7 @@ public final class DesignStudioSheet {
         matCard.addView(DesignStudioWidgets.buildCardHeaderWithPill(
                 activity, p, mediumTf, rtl,
                 p.accentBlue, UiVectorIcons.ICON_PALETTE,
-                Translator.get(Keys.DesignSurfaceMaterial),
+                Translator.get(OPT_SURFACE_MATERIAL.titleKey),
                 Translator.get(activeMaterial.labelKey)));
         matCard.addView(UiSheetComponents.createDivider(activity, p));
 
@@ -553,6 +641,7 @@ public final class DesignStudioSheet {
             matGrid.addView(row);
         }
         matCard.addView(matGrid);
+        ui.bind(matCard, OPT_SURFACE_MATERIAL);
         page.addView(matCard, UiSheetComponents.matchWrap());
 
         // 2. Color Palette Card (2x2 Source Grid + Contextual Preset / Custom Swatch Tray)
@@ -560,7 +649,7 @@ public final class DesignStudioSheet {
         palCard.addView(DesignStudioWidgets.buildCardHeaderWithPill(
                 activity, p, mediumTf, rtl,
                 Color.rgb(124, 77, 255), UiVectorIcons.ICON_SPARKLES,
-                Translator.get(Keys.DesignPaletteSource),
+                Translator.get(OPT_PALETTE_SOURCE.titleKey),
                 resolvePaletteLabel(cfg)));
         palCard.addView(UiSheetComponents.createDivider(activity, p));
 
@@ -652,6 +741,7 @@ public final class DesignStudioSheet {
             }
             palCard.addView(customFlow, UiSheetComponents.matchWrap());
         }
+        ui.bind(palCard, OPT_PALETTE_SOURCE);
         page.addView(palCard, UiSheetComponents.topMarginLp(activity, 12));
 
         // 3. Telegram Theme & Surfaces Card (Live Material, Palette, Bubbles, Wallpaper & AMOLED)
@@ -664,10 +754,9 @@ public final class DesignStudioSheet {
         final LinearLayout themeSubGroup = new LinearLayout(activity);
         themeSubGroup.setOrientation(LinearLayout.VERTICAL);
 
-        UiSheetComponents.addToggleRow(
-                activity, p, mediumTf, rtl, tgThemeCard,
-                Translator.get(Keys.DesignApplyThemeToTelegram),
-                Translator.get(Keys.DesignApplyThemeToTelegramDesc),
+        ui.toggle(
+                tgThemeCard,
+                OPT_APPLY_THEME_TO_TELEGRAM,
                 () -> DesignConfig.getState().applyThemeToTelegram,
                 checked -> {
                     DesignConfig.setApplyThemeToTelegram(checked);
@@ -677,28 +766,25 @@ public final class DesignStudioSheet {
                 onDesignChanged,
                 true);
 
-        UiSheetComponents.addToggleRow(
-                activity, p, null, rtl, themeSubGroup,
-                Translator.get(Keys.DesignTelegramAccents),
-                Translator.get(Keys.DesignTelegramAccentsDesc),
+        ui.toggle(
+                themeSubGroup,
+                OPT_TELEGRAM_ACCENTS,
                 () -> DesignConfig.getState().telegramThemeAccents,
                 DesignConfig::setTelegramThemeAccents,
                 onDesignChanged,
                 true);
 
-        UiSheetComponents.addToggleRow(
-                activity, p, null, rtl, themeSubGroup,
-                Translator.get(Keys.DesignTelegramSurfaces),
-                Translator.get(Keys.DesignTelegramSurfacesDesc),
+        ui.toggle(
+                themeSubGroup,
+                OPT_TELEGRAM_SURFACES,
                 () -> DesignConfig.getState().telegramThemeSurfaces,
                 DesignConfig::setTelegramThemeSurfaces,
                 onDesignChanged,
                 true);
 
-        UiSheetComponents.addToggleRow(
-                activity, p, null, rtl, themeSubGroup,
-                Translator.get(Keys.DesignTelegramBubbles),
-                Translator.get(Keys.DesignTelegramBubblesDesc),
+        ui.toggle(
+                themeSubGroup,
+                OPT_TELEGRAM_BUBBLES,
                 () -> DesignConfig.getState().telegramThemeBubbles,
                 DesignConfig::setTelegramThemeBubbles,
                 onDesignChanged,
@@ -708,10 +794,9 @@ public final class DesignStudioSheet {
         UiSheetComponents.setGroupInteractive(themeSubGroup, cfg.applyThemeToTelegram);
         tgThemeCard.addView(themeSubGroup, UiSheetComponents.matchWrap());
 
-        UiSheetComponents.addToggleRow(
-                activity, p, null, rtl, tgThemeCard,
-                Translator.get(Keys.DesignAmoledBlack),
-                Translator.get(Keys.DesignAmoledBlackDesc),
+        ui.toggle(
+                tgThemeCard,
+                OPT_AMOLED_BLACK,
                 () -> DesignConfig.getState().amoledBlackTelegram,
                 DesignConfig::setAmoledBlackTelegram,
                 onDesignChanged,
@@ -743,7 +828,7 @@ public final class DesignStudioSheet {
                 Translator.get(Keys.DesignChatWallpaperImage)
         };
         addModeHeaderRow(activity, p, mediumTf, rtl, wpWrap,
-                Translator.get(Keys.DesignChatWallpaperMode),
+                Translator.get(OPT_CHAT_WALLPAPER_MODE.titleKey),
                 resolveActiveModeLabel(wpModes, wpLabels, currentWpMode));
 
         final Runnable pickCustomChatPhoto = () -> UiFilePicker.openDocument(activity, "image/*", null, uri -> {
@@ -795,11 +880,11 @@ public final class DesignStudioSheet {
                     });
         }
         wallpaperCard.addView(wpWrap);
+        ui.bind(wpWrap, OPT_CHAT_WALLPAPER_MODE);
 
-        UiSheetComponents.addToggleRow(
-                activity, p, null, rtl, wallpaperCard,
-                Translator.get(Keys.DesignChatWallpaperTint),
-                Translator.get(Keys.DesignChatWallpaperTintDesc),
+        ui.toggle(
+                wallpaperCard,
+                OPT_CHAT_WALLPAPER_TINT,
                 () -> DesignConfig.getState().telegramChatWallpaperTint,
                 DesignConfig::setTelegramChatWallpaperTint,
                 onDesignChanged,
@@ -807,18 +892,17 @@ public final class DesignStudioSheet {
 
         wallpaperCard.addView(UiSheetComponents.createDivider(activity, p));
         addWallpaperSliderRow(
-                activity, p, mediumTf, rtl, wallpaperCard,
-                Translator.get(Keys.DesignChatWallpaperDim), "%",
+                ui, wallpaperCard,
+                OPT_CHAT_WALLPAPER_DIM, "%",
                 0, 75, 5, cfg.telegramChatWallpaperDim,
                 v -> {
                     DesignConfig.setTelegramChatWallpaperDim(v);
                     if (onDesignChanged != null) onDesignChanged.run();
                 });
 
-        UiSheetComponents.addToggleRow(
-                activity, p, null, rtl, wallpaperCard,
-                Translator.get(Keys.DesignWallpaperOverrideGroupThemes),
-                Translator.get(Keys.DesignWallpaperOverrideGroupThemesDesc),
+        ui.toggle(
+                wallpaperCard,
+                OPT_WALLPAPER_OVERRIDE_GROUP_THEMES,
                 ChatWallpaperConfig::isOverrideGroupThemeWallpapers,
                 v -> {
                     ChatWallpaperConfig.setOverrideGroupThemeWallpapers(v);
@@ -830,9 +914,11 @@ public final class DesignStudioSheet {
 
         int perChatCount = ChatWallpaperConfig.countOverrides();
         if (perChatCount > 0) {
-            UiSheetComponents.addActionRow(
-                    activity, p, mediumTf, rtl, wallpaperCard,
-                    Translator.get(Keys.DesignPerChatWallpapersClearAll, perChatCount),
+            String clearAllLabel = Translator.get(Keys.DesignPerChatWallpapersClearAll, perChatCount);
+            ui.actionText(
+                    wallpaperCard,
+                    Keys.DesignPerChatWallpapersClearAll,
+                    clearAllLabel,
                     0xFFEF4444,
                     true,
                     () -> {
@@ -846,7 +932,7 @@ public final class DesignStudioSheet {
 
         appendMainWallpaperControls(
                 activity, p, mediumTf, rtl, chipRadius, cfg, wallpaperCard,
-                onDesignChanged, notifyAndRebind, showSheetToast);
+                onDesignChanged, notifyAndRebind, showSheetToast, ui);
         page.addView(wallpaperCard, UiSheetComponents.topMarginLp(activity, 12));
 
         // 5. Custom Theme Studio Card
@@ -856,11 +942,82 @@ public final class DesignStudioSheet {
                 : String.valueOf(cfg.customThemes.size());
         studioCard.addView(DesignStudioWidgets.buildStudioLauncherRow(
                 activity, p, mediumTf, rtl,
-                Translator.get(Keys.DesignCustomStudioOpen),
-                Translator.get(Keys.DesignCustomStudioOpenDesc),
+                Translator.get(OPT_CUSTOM_STUDIO_OPEN.titleKey),
+                Translator.get(OPT_CUSTOM_STUDIO_OPEN.descKey),
                 studioBadgeText,
                 () -> CustomThemeStudioSheet.show(activity, notifyAndRebind)));
+        ui.bind(studioCard, OPT_CUSTOM_STUDIO_OPEN);
         page.addView(studioCard, UiSheetComponents.topMarginLp(activity, 12));
+    }
+
+    private static void bindAtmosphereTabOptions(LinearLayout page, UiSheetScope ui) {
+        if (page == null || ui == null) return;
+        LinearLayout packsCard = findDirectLinearCard(page, Translator.get(OPT_ATMOSPHERE.titleKey));
+        if (packsCard != null) {
+            ui.bind(packsCard, OPT_ATMOSPHERE);
+        }
+
+        LinearLayout motionCard = findDirectLinearCard(page, Translator.get(OPT_ATMOSPHERE_INTENSITY.titleKey));
+        if (motionCard != null) {
+            ui.bind(findChildContainingText(motionCard, Translator.get(OPT_ATMOSPHERE_INTENSITY.titleKey)),
+                    OPT_ATMOSPHERE_INTENSITY);
+            ui.bind(findChildContainingText(motionCard, Translator.get(OPT_REDUCED_MOTION.titleKey)),
+                    OPT_REDUCED_MOTION);
+        }
+
+        LinearLayout tgCard = findDirectLinearCard(page, Translator.get(OPT_ATMOSPHERE_TELEGRAM_OVERLAY.titleKey));
+        if (tgCard != null) {
+            ui.bind(findChildContainingText(tgCard, Translator.get(OPT_ATMOSPHERE_TELEGRAM_OVERLAY.titleKey)),
+                    OPT_ATMOSPHERE_TELEGRAM_OVERLAY);
+            View subWrap = findChildContainingText(tgCard, Translator.get(OPT_ATMOSPHERE_TITLE_HAT.titleKey));
+            if (subWrap instanceof ViewGroup) {
+                ViewGroup tgSubGroup = (ViewGroup) subWrap;
+                ui.bind(findChildContainingText(tgSubGroup, Translator.get(OPT_ATMOSPHERE_TITLE_HAT.titleKey)),
+                        OPT_ATMOSPHERE_TITLE_HAT);
+                ui.bind(findChildContainingText(tgSubGroup, Translator.get(OPT_ATMOSPHERE_CHAT_BG.titleKey)),
+                        OPT_ATMOSPHERE_CHAT_BG);
+                ui.bind(findChildContainingText(tgSubGroup, Translator.get(OPT_ATMOSPHERE_PROFILE.titleKey)),
+                        OPT_ATMOSPHERE_PROFILE);
+            }
+        }
+    }
+
+    private static LinearLayout findDirectLinearCard(LinearLayout container, String targetText) {
+        if (container == null || TextUtils.isEmpty(targetText)) return null;
+        for (int i = 0; i < container.getChildCount(); i++) {
+            View child = container.getChildAt(i);
+            if (child instanceof LinearLayout && containsExactText(child, targetText)) {
+                return (LinearLayout) child;
+            }
+        }
+        return null;
+    }
+
+    private static View findChildContainingText(ViewGroup container, String targetText) {
+        if (container == null || TextUtils.isEmpty(targetText)) return null;
+        for (int i = 0; i < container.getChildCount(); i++) {
+            View child = container.getChildAt(i);
+            if (containsExactText(child, targetText)) {
+                return child;
+            }
+        }
+        return null;
+    }
+
+    private static boolean containsExactText(View view, String targetText) {
+        if (view instanceof TextView) {
+            CharSequence cs = ((TextView) view).getText();
+            return cs != null && targetText.equals(cs.toString());
+        }
+        if (view instanceof ViewGroup) {
+            ViewGroup vg = (ViewGroup) view;
+            for (int i = 0; i < vg.getChildCount(); i++) {
+                if (containsExactText(vg.getChildAt(i), targetText)) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
 }

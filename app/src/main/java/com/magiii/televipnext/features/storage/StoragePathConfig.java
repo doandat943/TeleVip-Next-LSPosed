@@ -19,13 +19,13 @@ public final class StoragePathConfig {
 
     private static final JsonConfigStore<State> STORE = JsonConfigStore
             .builder(State.class,
-                    JsonConfigStore.configPrefsStorage(Keys.CustomStoragePathData, Keys.CustomStoragePath),
+                    JsonConfigStore.configPrefsStorage(Keys.StoragePathData, Keys.StoragePath),
                     State::new)
             .copy(State::copy)
             .normalizer(StoragePathConfig::normalizeInPlace)
             .afterLoad(s -> {
-                if (ConfigPreferences.isInitialized() && ConfigPreferences.contains(Keys.CustomStoragePath)) {
-                    s.enabled = ConfigPreferences.getBoolean(Keys.CustomStoragePath);
+                if (ConfigPreferences.isInitialized() && ConfigPreferences.contains(Keys.StoragePath)) {
+                    s.enabled = ConfigPreferences.getBoolean(Keys.StoragePath);
                 }
                 return s;
             })
@@ -73,8 +73,8 @@ public final class StoragePathConfig {
     public static void save(State state) {
         State norm = normalize(state);
         STORE.save(norm);
-        if (ConfigManager.customStoragePath != null) {
-            ConfigManager.customStoragePath.setEnable(norm.enabled);
+        if (ConfigManager.storagePath != null) {
+            ConfigManager.storagePath.setEnable(norm.enabled);
         }
     }
 

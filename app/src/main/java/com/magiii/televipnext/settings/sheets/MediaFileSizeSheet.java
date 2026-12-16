@@ -23,7 +23,10 @@ import com.magiii.televipnext.core.utils.Utils;
 import com.magiii.televipnext.core.utils.AndroidHelpers;
 import com.magiii.televipnext.design.uikit.UiBottomSheet;
 import com.magiii.televipnext.design.uikit.UiDesign;
+import com.magiii.televipnext.design.uikit.UiOptionSpec;
 import com.magiii.televipnext.design.uikit.UiSheetComponents;
+import com.magiii.televipnext.design.uikit.UiSheetScope;
+import com.magiii.televipnext.design.uikit.UiSheetSpec;
 import com.magiii.televipnext.design.components.UiVectorIcons;
 /**
  * Bottom sheet for toggling media file size display overall
@@ -31,27 +34,50 @@ import com.magiii.televipnext.design.components.UiVectorIcons;
  */
 public final class MediaFileSizeSheet {
 
+    private static final UiOptionSpec OPT_PHOTO = UiOptionSpec.of("Photo", Keys.MediaFileSizePhoto);
+    private static final UiOptionSpec OPT_VIDEO = UiOptionSpec.of("Video", Keys.MediaFileSizeVideo);
+    private static final UiOptionSpec OPT_ROUND_VIDEO = UiOptionSpec.of("RoundVideo", Keys.MediaFileSizeRoundVideo);
+    private static final UiOptionSpec OPT_GIF = UiOptionSpec.of("Gif", Keys.MediaFileSizeGif);
+    private static final UiOptionSpec OPT_DOCUMENT = UiOptionSpec.of("Document", Keys.MediaFileSizeDocument);
+    private static final UiOptionSpec OPT_MUSIC = UiOptionSpec.of("Music", Keys.MediaFileSizeMusic);
+    private static final UiOptionSpec OPT_VOICE = UiOptionSpec.of("Voice", Keys.MediaFileSizeVoice);
+    private static final UiOptionSpec OPT_STICKER = UiOptionSpec.of("Sticker", Keys.MediaFileSizeSticker);
+
+    public static final UiSheetSpec SPEC = UiSheetSpec.row(
+                    Keys.MediaFileSize, UiSheetSpec.TAB_CHATS, Keys.MediaSettings)
+            .keywords("media file size kb mb gb photo video document sticker badge")
+            .options(
+                    OPT_PHOTO,
+                    OPT_VIDEO,
+                    OPT_ROUND_VIDEO,
+                    OPT_GIF,
+                    OPT_DOCUMENT,
+                    OPT_MUSIC,
+                    OPT_VOICE,
+                    OPT_STICKER)
+            .build();
+
     private static final class TypeEntry {
-        final String key;
+        final UiOptionSpec opt;
         final UiSheetComponents.BoolGetter getter;
         final UiSheetComponents.BoolSetter setter;
 
-        TypeEntry(String key, UiSheetComponents.BoolGetter getter, UiSheetComponents.BoolSetter setter) {
-            this.key = key;
+        TypeEntry(UiOptionSpec opt, UiSheetComponents.BoolGetter getter, UiSheetComponents.BoolSetter setter) {
+            this.opt = opt;
             this.getter = getter;
             this.setter = setter;
         }
     }
 
     private static final TypeEntry[] TYPE_ENTRIES = {
-            new TypeEntry(Keys.MediaFileSizePhoto, MediaFileSizeConfig::getPhotoEnabled, MediaFileSizeConfig::setPhotoEnabled),
-            new TypeEntry(Keys.MediaFileSizeVideo, MediaFileSizeConfig::getVideoEnabled, MediaFileSizeConfig::setVideoEnabled),
-            new TypeEntry(Keys.MediaFileSizeRoundVideo, MediaFileSizeConfig::getRoundVideoEnabled, MediaFileSizeConfig::setRoundVideoEnabled),
-            new TypeEntry(Keys.MediaFileSizeGif, MediaFileSizeConfig::getGifEnabled, MediaFileSizeConfig::setGifEnabled),
-            new TypeEntry(Keys.MediaFileSizeDocument, MediaFileSizeConfig::getDocumentEnabled, MediaFileSizeConfig::setDocumentEnabled),
-            new TypeEntry(Keys.MediaFileSizeMusic, MediaFileSizeConfig::getMusicEnabled, MediaFileSizeConfig::setMusicEnabled),
-            new TypeEntry(Keys.MediaFileSizeVoice, MediaFileSizeConfig::getVoiceEnabled, MediaFileSizeConfig::setVoiceEnabled),
-            new TypeEntry(Keys.MediaFileSizeSticker, MediaFileSizeConfig::getStickerEnabled, MediaFileSizeConfig::setStickerEnabled),
+            new TypeEntry(OPT_PHOTO, MediaFileSizeConfig::getPhotoEnabled, MediaFileSizeConfig::setPhotoEnabled),
+            new TypeEntry(OPT_VIDEO, MediaFileSizeConfig::getVideoEnabled, MediaFileSizeConfig::setVideoEnabled),
+            new TypeEntry(OPT_ROUND_VIDEO, MediaFileSizeConfig::getRoundVideoEnabled, MediaFileSizeConfig::setRoundVideoEnabled),
+            new TypeEntry(OPT_GIF, MediaFileSizeConfig::getGifEnabled, MediaFileSizeConfig::setGifEnabled),
+            new TypeEntry(OPT_DOCUMENT, MediaFileSizeConfig::getDocumentEnabled, MediaFileSizeConfig::setDocumentEnabled),
+            new TypeEntry(OPT_MUSIC, MediaFileSizeConfig::getMusicEnabled, MediaFileSizeConfig::setMusicEnabled),
+            new TypeEntry(OPT_VOICE, MediaFileSizeConfig::getVoiceEnabled, MediaFileSizeConfig::setVoiceEnabled),
+            new TypeEntry(OPT_STICKER, MediaFileSizeConfig::getStickerEnabled, MediaFileSizeConfig::setStickerEnabled),
     };
 
     private MediaFileSizeSheet() {}
@@ -63,17 +89,13 @@ public final class MediaFileSizeSheet {
             Typeface mediumTf = AndroidHelpers.mediumTypeface();
             boolean rtl = Translator.isRtl();
             UiBottomSheet sheet = UiBottomSheet.create(
-                    activity, p, mediumTf, Translator.get(Keys.ShowMediaFileSize), 0.88f, 640);
+                    activity, p, mediumTf, Translator.get(Keys.MediaFileSize), 0.88f, 640);
+            UiSheetScope ui = UiSheetScope.of(sheet, mediumTf);
             LinearLayout content = sheet.content;
 
-            // 1. Live Preview Card
-            LinearLayout previewCard = new LinearLayout(activity);
-            previewCard.setOrientation(LinearLayout.VERTICAL);
-            previewCard.setBackground(UiDesign.createCardDrawable(p, UiSheetComponents.dp(activity, p.cardRadiusDp)));
-            previewCard.setClipToOutline(true);
-            previewCard.addView(UiSheetComponents.createSectionHeaderRow(
-                    activity, p, mediumTf, Translator.get(Keys.MediaFileSizePreview),
-                    Color.rgb(255, 77, 126), UiVectorIcons.ICON_MEDIA));
+            LinearLayout previewCard = ui.card();
+            ui.sectionHeader(previewCard, Keys.MediaFileSizePreview,
+                    Color.rgb(255, 77, 126), UiVectorIcons.ICON_MEDIA);
 
             LinearLayout previewBox = new LinearLayout(activity);
             previewBox.setOrientation(LinearLayout.VERTICAL);
@@ -131,25 +153,15 @@ public final class MediaFileSizeSheet {
             previewCard.addView(hintTv, hintLp);
             content.addView(previewCard);
 
-            // 2. Master Toggle Card
-            LinearLayout toggleCard = new LinearLayout(activity);
-            toggleCard.setOrientation(LinearLayout.VERTICAL);
-            toggleCard.setBackground(UiDesign.createCardDrawable(p, UiSheetComponents.dp(activity, p.cardRadiusDp)));
-            toggleCard.setClipToOutline(true);
+            LinearLayout toggleCard = ui.card();
 
-            // 3. Per-Type Toggles Card
-            LinearLayout typesCard = new LinearLayout(activity);
-            typesCard.setOrientation(LinearLayout.VERTICAL);
-            typesCard.setBackground(UiDesign.createCardDrawable(p, UiSheetComponents.dp(activity, p.cardRadiusDp)));
-            typesCard.setClipToOutline(true);
-            typesCard.addView(UiSheetComponents.createSectionHeaderRow(
-                    activity, p, mediumTf, Translator.get(Keys.MediaFileSizeTypes),
-                    Color.rgb(42, 133, 255), UiVectorIcons.ICON_MEDIA));
+            LinearLayout typesCard = ui.card();
+            ui.sectionHeader(typesCard, Keys.MediaFileSizeTypes,
+                    Color.rgb(42, 133, 255), UiVectorIcons.ICON_MEDIA);
 
             Runnable renderUi = () -> {
                 MediaFileSizeConfig.Config cfg = MediaFileSizeConfig.load();
-                previewCard.setAlpha(cfg.enabled ? 1.0f : 0.55f);
-                typesCard.setAlpha(cfg.enabled ? 1.0f : 0.55f);
+                ui.applyEnabledAlpha(cfg.enabled, previewCard, typesCard);
 
                 updateSamplePill(photoPill, p, cfg.isKindEnabled(MediaFileSizeConfig.KIND_PHOTO), "2.4 MB");
                 updateSamplePill(videoPill, p, cfg.isKindEnabled(MediaFileSizeConfig.KIND_VIDEO), "18.6 MB");
@@ -179,8 +191,9 @@ public final class MediaFileSizeSheet {
                 }
             };
 
-            masterSwRef[0] = UiSheetComponents.addKeyToggleRow(activity, p, rtl, toggleCard, Keys.ShowMediaFileSize, null,
+            masterSwRef[0] = UiSheetComponents.addKeyToggleRow(activity, p, rtl, toggleCard, Keys.MediaFileSize, null,
                     MediaFileSizeConfig::isEnabled, MediaFileSizeConfig::setEnabled, refreshAll, false);
+            ui.bindMaster(masterSwRef[0]);
 
             LinearLayout.LayoutParams toggleLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -188,8 +201,8 @@ public final class MediaFileSizeSheet {
             content.addView(toggleCard, toggleLp);
 
             for (TypeEntry entry : TYPE_ENTRIES) {
-                UiSheetComponents.addKeyToggleRow(activity, p, rtl, typesCard, entry.key, null,
-                        entry.getter, v -> { if (v) ensureMasterEnabled.run(); entry.setter.set(v); }, refreshAll, true);
+                ui.toggle(typesCard, entry.opt,
+                        entry.getter, v -> { if (v) ensureMasterEnabled.run(); entry.setter.set(v); }, refreshAll);
             }
 
             LinearLayout.LayoutParams typesLp = new LinearLayout.LayoutParams(

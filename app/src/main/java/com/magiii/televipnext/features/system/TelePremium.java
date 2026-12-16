@@ -96,8 +96,8 @@ public class TelePremium {
     }
 
     public static boolean isLocalPremiumEnabled() {
-        return ConfigManager.localPremiumStatus != null
-                && ConfigManager.localPremiumStatus.isEnable();
+        return ConfigManager.localPremium != null
+                && ConfigManager.localPremium.isEnable();
     }
 
     public static void init() {

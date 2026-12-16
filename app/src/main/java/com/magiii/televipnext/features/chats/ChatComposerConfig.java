@@ -2,11 +2,8 @@ package com.magiii.televipnext.features.chats;
 
 import com.google.gson.JsonObject;
 import com.magiii.televipnext.core.config.ConfigManager;
-import com.magiii.televipnext.core.config.ConfigPreferences;
 import com.magiii.televipnext.core.config.JsonConfigStore;
 import com.magiii.televipnext.core.i18n.Keys;
-import com.magiii.televipnext.features.translator.TranslatorConfig;
-import com.magiii.televipnext.features.ui.chatappearance.ChatAppearanceConfig;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -18,26 +15,11 @@ import java.util.regex.Pattern;
  * Mention by ID, Plain-Text Paste, Composer RTL/LTR Text Direction menu,
  * Default Hide Sender on Forward, Photo Crop &amp; Caption Guard, and Hide Keyboard on Scroll.
  */
-public final class ChatUxConfig {
+public final class ChatComposerConfig {
 
     public static final String MARK_RLM = "\u200F";
     public static final String MARK_LRM = "\u200E";
     public static final String MARK_ZWNJ = "\u200C";
-
-    private static final String[] LEGACY_MOVED_KEYS = {
-            "disablePullToNextTopic",
-            "hideTranslateBar",
-            "hideGreetingStickers",
-            "hideChannelShareButton",
-            "hideChannelBarButtons",
-            "hideSendAsButton",
-            "disableDoubleTapReaction",
-            "turnOffReactionEffects",
-            "hideReactionsUnderMessages",
-            "hideTimeOnStickers",
-            "keepDownloadedStickers",
-            "stickerScalePercent"
-    };
 
     private static final Pattern MENTION_ID_PATTERN =
             Pattern.compile("(?:(?<![A-Za-z0-9_])@|tg://user\\?id=)(\\d{5,15})(?![0-9])");
@@ -87,38 +69,17 @@ public final class ChatUxConfig {
         }
     }
 
-    /**
-     * Split output extracted from a legacy monolithic {@code ChatUxPackData} payload.
-     */
-    public static final class LegacyMigrationResult {
-        public final State composerState;
-        public final ChatAppearanceConfig.State appearanceState;
-        public final boolean disablePullToNextTopic;
-        public final boolean hideTranslateBar;
-
-        LegacyMigrationResult(
-                State composerState,
-                ChatAppearanceConfig.State appearanceState,
-                boolean disablePullToNextTopic,
-                boolean hideTranslateBar) {
-            this.composerState = composerState;
-            this.appearanceState = appearanceState;
-            this.disablePullToNextTopic = disablePullToNextTopic;
-            this.hideTranslateBar = hideTranslateBar;
-        }
-    }
-
     private static final JsonConfigStore<State> STORE = JsonConfigStore
             .builder(State.class,
-                    JsonConfigStore.configPrefsStorage(Keys.ChatUxPackData, Keys.ChatUxPack),
+                    JsonConfigStore.configPrefsStorage(Keys.ChatComposerData, Keys.ChatComposer),
                     State::new)
             .copy(State::copy)
-            .customParser(ChatUxConfig::deserialize)
-            .customSerializer(ChatUxConfig::serialize)
+            .customParser(ChatComposerConfig::deserialize)
+            .customSerializer(ChatComposerConfig::serialize)
             .mirrorEnabled(s -> s.enabled)
             .build();
 
-    private ChatUxConfig() {}
+    private ChatComposerConfig() {}
 
     public static State load() {
         return STORE.get();
@@ -131,8 +92,8 @@ public final class ChatUxConfig {
     public static void save(State state) {
         State norm = state != null ? state.copy() : new State();
         STORE.save(norm);
-        if (ConfigManager.chatUxPack != null) {
-            ConfigManager.chatUxPack.setEnable(norm.enabled);
+        if (ConfigManager.chatComposer != null) {
+            ConfigManager.chatComposer.setEnable(norm.enabled);
         }
     }
 
@@ -142,85 +103,6 @@ public final class ChatUxConfig {
 
     public static void invalidateCache() {
         STORE.invalidateCache();
-    }
-
-    /**
-     * Parses a legacy monolithic {@code ChatUxPackData} JSON payload into the new separated domain states.
-     * Returns {@code null} when the JSON has already been slimmed (or is invalid/empty).
-     */
-    public static LegacyMigrationResult parseLegacyPayload(String rawJson) {
-        JsonObject o = JsonConfigStore.parseObject(rawJson);
-        if (o == null || !hasLegacyMovedKeys(o)) {
-            return null;
-        }
-
-        boolean legacyEnabled = JsonConfigStore.optBool(o, "enabled", false);
-
-        State composer = deserialize(rawJson);
-        if (composer.enabled && composer.activeCount() == 0) {
-            composer.enabled = false;
-        }
-
-        ChatAppearanceConfig.State appearance = ChatAppearanceConfig.deserialize(rawJson);
-        if (appearance.enabled && appearance.activeCount() == 0) {
-            appearance.enabled = false;
-        }
-
-        boolean disableNextTopic = legacyEnabled
-                && JsonConfigStore.optBool(o, "disablePullToNextTopic", false);
-        boolean hideTranslateBar = legacyEnabled
-                && JsonConfigStore.optBool(o, "hideTranslateBar", false);
-
-        return new LegacyMigrationResult(composer, appearance, disableNextTopic, hideTranslateBar);
-    }
-
-    /**
-     * One-time idempotent migration for upgrades from builds where Appearance Declutter,
-     * Forum Topic gesture lock, and Hide Persistent Translate Bar lived inside {@code ChatUxPackData}.
-     */
-    public static void migrateLegacyIfNeeded() {
-        if (!ConfigPreferences.isInitialized()) return;
-        String raw = ConfigPreferences.getString(Keys.ChatUxPackData);
-        if (raw == null || raw.isEmpty()) return;
-        LegacyMigrationResult migrated = parseLegacyPayload(raw);
-        if (migrated == null) return;
-
-        if (!ConfigPreferences.contains(Keys.ChatAppearancePackData)) {
-            ConfigPreferences.putBoolean(Keys.ChatAppearancePack, migrated.appearanceState.enabled);
-            ConfigPreferences.putString(
-                    Keys.ChatAppearancePackData, ChatAppearanceConfig.serialize(migrated.appearanceState));
-            ChatAppearanceConfig.invalidateCache();
-        }
-
-        if (!ConfigPreferences.contains(Keys.ChatUxDisableNextTopic)) {
-            ConfigPreferences.putBoolean(Keys.ChatUxDisableNextTopic, migrated.disablePullToNextTopic);
-        }
-
-        if (migrated.hideTranslateBar) {
-            String rawTr = ConfigPreferences.getString(Keys.TranslatorProviderData);
-            JsonObject trObj = JsonConfigStore.parseObject(rawTr);
-            if (trObj == null || !trObj.has("hideTranslateBar")) {
-                TranslatorConfig.State tr = rawTr != null && !rawTr.trim().isEmpty()
-                        ? TranslatorConfig.parseFromStorageJson(rawTr)
-                        : new TranslatorConfig.State();
-                tr.hideTranslateBar = true;
-                ConfigPreferences.putString(
-                        Keys.TranslatorProviderData, TranslatorConfig.serializeForStorage(tr));
-                TranslatorConfig.reloadFromPrefs();
-            }
-        }
-
-        STORE.save(migrated.composerState);
-        if (ConfigManager.chatUxPack != null) {
-            ConfigManager.chatUxPack.setEnable(migrated.composerState.enabled);
-        }
-    }
-
-    private static boolean hasLegacyMovedKeys(JsonObject o) {
-        for (String key : LEGACY_MOVED_KEYS) {
-            if (o.has(key)) return true;
-        }
-        return false;
     }
 
     /**

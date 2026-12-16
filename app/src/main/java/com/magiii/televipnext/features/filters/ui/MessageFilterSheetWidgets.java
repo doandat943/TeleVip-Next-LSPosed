@@ -43,7 +43,7 @@ import com.magiii.televipnext.design.components.UiVectorIcons;
 
 /**
  * Reusable row builders, chip stylers, input helpers, and clipboard utilities
- * shared by {@link MessageFilterSheet}, {@link MessageFilterOptionsTab},
+ * shared by {@link MessageFiltersSheet}, {@link MessageFilterOptionsTab},
  * {@link MessageFilterRuleEditorPage}, and {@link FilterScopePicker}.
  */
 final class MessageFilterSheetWidgets {

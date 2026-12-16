@@ -14,7 +14,7 @@ import com.magiii.televipnext.features.ai.hooks.AiChatCatchupHooks;
 import com.magiii.televipnext.features.chats.export.ChatHistoryExporter;
 import com.magiii.televipnext.features.chats.ChatNavigationHelper;
 import com.magiii.televipnext.features.chats.ChatSenderSearchHelper;
-import com.magiii.televipnext.features.chats.ChatUxHooks;
+import com.magiii.televipnext.features.chats.ChatComposerHooks;
 import com.magiii.televipnext.features.filters.MessageFilterHooks;
 import com.magiii.televipnext.features.ghost.GhostActions;
 import com.magiii.televipnext.features.ghost.GhostChatMenu;
@@ -188,15 +188,15 @@ public final class ChatMenuHubHooks {
                 ctx -> HiddenChatsHooks.toggleHideChatFromMenu(ctx.chatActivityObj)));
 
         list.add(new ChatMenuAction(
-                MenuHubConfig.CHAT_FAKE_TYPING, -106, MenuHubConfig.GROUP_CHAT_PRIVACY, Keys.ChatUxFakeTyping,
+                MenuHubConfig.CHAT_FAKE_TYPING, -106, MenuHubConfig.GROUP_CHAT_PRIVACY, Keys.ChatComposerFakeTyping,
                 new String[]{"msg_edit", "msg_input_attach"},
                 null, UiVectorIcons.ICON_MESSAGES, 0xFFF59E0B,
                 ctx -> ctx.dialogId != 0L,
                 ctx -> Translator.get(GhostActions.isFakeTypingActive(ctx.account, ctx.dialogId)
-                        ? Keys.ChatUxStopFakeTyping : Keys.ChatUxStartFakeTyping),
+                        ? Keys.ChatComposerStopFakeTyping : Keys.ChatComposerStartFakeTyping),
                 ctx -> GhostActions.isFakeTypingActive(ctx.account, ctx.dialogId)
                         ? Translator.get(Keys.CopyAttrOn) : null,
-                ctx -> ChatUxHooks.toggleFakeTypingForChat(ctx.account, ctx.dialogId)));
+                ctx -> ChatComposerHooks.toggleFakeTypingForChat(ctx.account, ctx.dialogId)));
 
         // 2. Navigation
         list.add(new ChatMenuAction(
@@ -216,12 +216,12 @@ public final class ChatMenuHubHooks {
                 ctx -> ChatNavigationHelper.promptJumpToMessage(ctx.chatActivityObj)));
 
         list.add(new ChatMenuAction(
-                MenuHubConfig.CHAT_MY_MESSAGES, -109, MenuHubConfig.GROUP_CHAT_NAVIGATION, Keys.ChatUxMyMessages,
+                MenuHubConfig.CHAT_MY_MESSAGES, -109, MenuHubConfig.GROUP_CHAT_NAVIGATION, Keys.ChatComposerMyMessages,
                 new String[]{"msg_search", "ic_ab_search"},
                 null, UiVectorIcons.ICON_MESSAGES, 0xFF0EA5E9,
                 ctx -> ctx.dialogId < 0L,
                 null, null,
-                ctx -> ChatUxHooks.triggerMyMessagesSearch(ctx.chatActivityObj, ctx.account)));
+                ctx -> ChatComposerHooks.triggerMyMessagesSearch(ctx.chatActivityObj, ctx.account)));
 
         list.add(new ChatMenuAction(
                 MenuHubConfig.CHAT_SEARCH_BY_SENDER, -104, MenuHubConfig.GROUP_CHAT_NAVIGATION, Keys.SearchBySenderTitle,
@@ -258,7 +258,7 @@ public final class ChatMenuHubHooks {
                 ctx -> ComposeTranslateHooks.openOutgoingTranslateForChat(ctx.chatActivityObj, ctx.account, ctx.dialogId)));
 
         list.add(new ChatMenuAction(
-                MenuHubConfig.CHAT_BUBBLE_TRANSLATE, -125, MenuHubConfig.GROUP_CHAT_TOOLS, Keys.BubbleTranslateTitle,
+                MenuHubConfig.CHAT_BUBBLE_TRANSLATE, -125, MenuHubConfig.GROUP_CHAT_TOOLS, Keys.BubbleTranslate,
                 new String[]{"msg_translate", "msg_language"},
                 null, UiVectorIcons.ICON_LANGUAGE, 0xFF0EA5E9,
                 ctx -> ctx.dialogId != 0L,
@@ -267,7 +267,7 @@ public final class ChatMenuHubHooks {
                 ChatMenuHubHooks::toggleBubbleTranslateFromMenu));
 
         list.add(new ChatMenuAction(
-                MenuHubConfig.CHAT_BOOKMARKS, -114, MenuHubConfig.GROUP_CHAT_TOOLS, Keys.BookmarksTitle,
+                MenuHubConfig.CHAT_BOOKMARKS, -114, MenuHubConfig.GROUP_CHAT_TOOLS, Keys.Bookmarks,
                 new String[]{"msg_fave", "msg_saved", "msg_pin"},
                 null, UiVectorIcons.ICON_MESSAGES, 0xFFEC4899,
                 ctx -> !MenuHubConfig.isMessageHidden(MenuHubConfig.load(), MenuHubConfig.MSG_BOOKMARK)
@@ -280,7 +280,7 @@ public final class ChatMenuHubHooks {
                 ctx -> MessageMenuHooks.openBookmarksForChat(ctx.chatActivityObj)));
 
         list.add(new ChatMenuAction(
-                MenuHubConfig.CHAT_VAULT, -120, MenuHubConfig.GROUP_CHAT_TOOLS, Keys.VaultTitle,
+                MenuHubConfig.CHAT_VAULT, -120, MenuHubConfig.GROUP_CHAT_TOOLS, Keys.Vault,
                 new String[]{"msg_archive", "msg_saved", "msg_log", "msg_delete"},
                 null, UiVectorIcons.ICON_VAULT, 0xFFEF4444,
                 ctx -> ShowDeletedMessages.isVaultMenuAvailable(),

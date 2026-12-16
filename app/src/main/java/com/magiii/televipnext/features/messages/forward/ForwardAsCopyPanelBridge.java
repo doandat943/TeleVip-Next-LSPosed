@@ -19,8 +19,8 @@ import java.util.List;
 import java.util.Set;
 
 import com.magiii.televipnext.core.utils.MainThread;
-import com.magiii.televipnext.features.messages.forward.CopyAttributionConfig;
-import com.magiii.televipnext.features.messages.forward.CopyAttributionFormatter;
+import com.magiii.televipnext.features.messages.forward.ForwardAttributionConfig;
+import com.magiii.televipnext.features.messages.forward.ForwardAttributionFormatter;
 /**
  * Bridges {@code ChatActivity}'s forward preview panel state with the interactive
  * {@link ForwardModePickerSheet} batch lifecycle for {@link ForwardAsCopyHelper}.
@@ -42,7 +42,7 @@ final class ForwardAsCopyPanelBridge {
             XposedCompat.hookAllMethods(chatActClass, showFieldPanelName, new BaseMethodHook() {
                 @Override
                 protected void beforeMethod(MethodHookParam param) {
-                    if (!CopyAttributionConfig.isEnabled() || param.thisObject == null || param.args == null
+                    if (!ForwardAttributionConfig.isEnabled() || param.thisObject == null || param.args == null
                             || param.args.length < 8 || !(param.args[0] instanceof Boolean)
                             || (Boolean) param.args[0]) {
                         return;
@@ -207,7 +207,7 @@ final class ForwardAsCopyPanelBridge {
         final int scheduleRepeat;
         final Object replyToTopMsg;
         final long monoForumPeer;
-        final CopyAttributionFormatter.Config attrConfig;
+        final ForwardAttributionFormatter.Config attrConfig;
 
         PendingForwardTarget(
                 Object smhRef,
@@ -224,7 +224,7 @@ final class ForwardAsCopyPanelBridge {
                 int scheduleRepeat,
                 Object replyToTopMsg,
                 long monoForumPeer,
-                CopyAttributionFormatter.Config attrConfig) {
+                ForwardAttributionFormatter.Config attrConfig) {
             this.smhRef = smhRef;
             this.hookedMethod = hookedMethod;
             this.savedArgs = rawArgs.clone();
@@ -266,14 +266,14 @@ final class ForwardAsCopyPanelBridge {
             int scheduleRepeat,
             Object replyToTopMsg,
             long monoForumPeer,
-            CopyAttributionFormatter.Config attrConfig) {
+            ForwardAttributionFormatter.Config attrConfig) {
         PendingForwardTarget target = new PendingForwardTarget(
                 smhRef, hookedMethod, rawArgs, orderedMsgs, restrictedMsgs, normalMsgs, removeSaving,
                 peer, hideCaption, notify, scheduleDate, scheduleRepeat, replyToTopMsg, monoForumPeer, attrConfig);
 
-        int autoChoice = CopyAttributionFormatter.resolveAutoForwardChoice(
-                CopyAttributionConfig.getDefaultForwardMode(), allowNative);
-        if (autoChoice != CopyAttributionFormatter.DEFAULT_MODE_ASK) {
+        int autoChoice = ForwardAttributionFormatter.resolveAutoForwardChoice(
+                ForwardAttributionConfig.getDefaultForwardMode(), allowNative);
+        if (autoChoice != ForwardAttributionFormatter.DEFAULT_MODE_ASK) {
             dispatchTarget(target, autoChoice);
             ChatForwardPanelSnapshot panel = ACTIVE_CHAT_PANEL.get();
             if (panel != null) {

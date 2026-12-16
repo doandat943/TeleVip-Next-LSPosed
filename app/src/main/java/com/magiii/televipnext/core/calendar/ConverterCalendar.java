@@ -74,8 +74,8 @@ public class ConverterCalendar {
     }
 
     public static CalendarDate toCalendar(long date) {
-        return toCalendar(date, ConfigManager.customCalendar != null
-                ? ConfigManager.customCalendar.getIntValue() : CALENDAR_GREGORIAN);
+        return toCalendar(date, ConfigManager.calendar != null
+                ? ConfigManager.calendar.getIntValue() : CALENDAR_GREGORIAN);
     }
 
     public static CalendarDate toCalendar(long date, int calendarType) {
@@ -98,8 +98,8 @@ public class ConverterCalendar {
 
     public static CalendarDate toCalendar(Calendar calendar) {
         if (calendar == null) return null;
-        int mode = ConfigManager.customCalendar != null
-                ? ConfigManager.customCalendar.getIntValue() : CALENDAR_GREGORIAN;
+        int mode = ConfigManager.calendar != null
+                ? ConfigManager.calendar.getIntValue() : CALENDAR_GREGORIAN;
         if (mode == CALENDAR_HIJRI) {
             return new CalendarDate(toHijri(calendar));
         } else if (mode == CALENDAR_PERSIAN) {

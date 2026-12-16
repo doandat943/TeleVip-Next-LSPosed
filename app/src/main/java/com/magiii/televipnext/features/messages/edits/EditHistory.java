@@ -42,7 +42,7 @@ import com.magiii.televipnext.core.utils.MainThread;
 import com.magiii.televipnext.core.utils.ModuleStorage;
 import com.magiii.televipnext.features.messages.deleted.DeletedMessageStorage;
 import com.magiii.televipnext.features.messages.time.MessageTimeModifier;
-public class SaveEditsHistory {
+public class EditHistory {
 
     public static final int OPTION_EDIT_HISTORY = 8353847;
 
@@ -92,7 +92,7 @@ public class SaveEditsHistory {
     public static boolean isEnable = false;
 
     public static boolean hasEditHistoryForMessage(Object rawMsgObj, int account) {
-        if (ConfigManager.saveEditsHistory == null || !ConfigManager.saveEditsHistory.isEnable() || rawMsgObj == null) {
+        if (ConfigManager.editHistory == null || !ConfigManager.editHistory.isEnable() || rawMsgObj == null) {
             return false;
         }
         MessageObject messageObject = new MessageObject(rawMsgObj);
@@ -139,7 +139,7 @@ public class SaveEditsHistory {
                     @SuppressWarnings("unchecked")
                     protected void beforeMethod(MethodHookParam param) {
                         try {
-                            if (ConfigManager.saveEditsHistory == null || !ConfigManager.saveEditsHistory.isEnable()) {
+                            if (ConfigManager.editHistory == null || !ConfigManager.editHistory.isEnable()) {
                                 return;
                             }
                             if (param.args == null || param.args.length == 0 || !(param.args[0] instanceof ArrayList)) {
@@ -184,7 +184,7 @@ public class SaveEditsHistory {
                     @Override
                     protected void beforeMethod(MethodHookParam param) {
                         try {
-                            if (ConfigManager.saveEditsHistory == null || !ConfigManager.saveEditsHistory.isEnable()) {
+                            if (ConfigManager.editHistory == null || !ConfigManager.editHistory.isEnable()) {
                                 return;
                             }
                             if (param.args == null || param.thisObject == null) return;
@@ -256,7 +256,7 @@ public class SaveEditsHistory {
 
             SendMessagePipeline.register("save_edits_send_params", SendMessagePipeline.PRIORITY_SAVE_EDITS, ctx -> {
                 try {
-                    if (ConfigManager.saveEditsHistory == null || !ConfigManager.saveEditsHistory.isEnable()) {
+                    if (ConfigManager.editHistory == null || !ConfigManager.editHistory.isEnable()) {
                         return;
                     }
                     Object params = ctx.sendParams;
@@ -300,7 +300,7 @@ public class SaveEditsHistory {
                     @Override
                     protected void beforeMethod(MethodHookParam param) {
                         try {
-                            if (ConfigManager.saveEditsHistory == null || !ConfigManager.saveEditsHistory.isEnable()) {
+                            if (ConfigManager.editHistory == null || !ConfigManager.editHistory.isEnable()) {
                                 return;
                             }
                             if (param.args == null || param.args.length == 0 || param.args[0] == null) {
@@ -368,7 +368,7 @@ public class SaveEditsHistory {
                     @Override
                     protected void afterMethod(MethodHookParam param) {
                         try {
-                            if (ConfigManager.saveEditsHistory == null || !ConfigManager.saveEditsHistory.isEnable()) {
+                            if (ConfigManager.editHistory == null || !ConfigManager.editHistory.isEnable()) {
                                 return;
                             }
                             Object accObj = param.getObjectExtra("editAccount");
@@ -422,7 +422,7 @@ public class SaveEditsHistory {
 
             OutgoingRpcPipeline.register("save_edits_rpc", OutgoingRpcPipeline.PRIORITY_SAVE_EDITS, ctx -> {
                 try {
-                    if (ConfigManager.saveEditsHistory == null || !ConfigManager.saveEditsHistory.isEnable()) {
+                    if (ConfigManager.editHistory == null || !ConfigManager.editHistory.isEnable()) {
                         return;
                     }
                     Object req = ctx.request;
@@ -674,7 +674,7 @@ public class SaveEditsHistory {
                 return;
             }
         } catch (Throwable ignored) {}
-        Logger.w("SaveEditsHistory: storageQueue unavailable, skipping SQLite task");
+        Logger.w("EditHistory: storageQueue unavailable, skipping SQLite task");
     }
 
     private static PreviousMessageSnapshot readPreviousMessageSnapshot(

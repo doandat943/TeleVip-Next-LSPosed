@@ -211,7 +211,7 @@ public class BugReportDiagnosticsTest {
                 "vi",
                 false,
                 "DeletedDB 128.0 KB · MediaVault 2.4 MB",
-                Arrays.asList("ShowDeletedMessages (P+G,Vault)", "SaveEditsHistory"),
+                Arrays.asList("ShowDeletedMessages (P+G,Vault)", "EditHistory"),
                 Collections.singletonList("HideStoriesChatList"),
                 Collections.singletonList("[06:10:00] Startup: Completed in 38ms (6/6 steps OK)"),
                 Collections.singletonList("[2026-12-07 05:30:00] [E] NullPointerException: test")
@@ -399,9 +399,9 @@ public class BugReportDiagnosticsTest {
             CleanLinksConfig.setStateForTests(st);
 
             Set<String> active = new LinkedHashSet<>();
-            ConfigItem cleanItem = new ConfigItem(ConfigItem.TEXT, Keys.CleanTrackingLinks, true, null);
-            DiagnosticReportBuilder.addComplexFeatureSummary(active, cleanItem, Keys.CleanTrackingLinks);
-            assertTrue(active.contains("CleanTrackingLinks (9/9)"));
+            ConfigItem cleanItem = new ConfigItem(ConfigItem.TEXT, Keys.CleanLinks, true, null);
+            DiagnosticReportBuilder.addComplexFeatureSummary(active, cleanItem, Keys.CleanLinks);
+            assertTrue(active.contains("CleanLinks (9/9)"));
 
             ConfigItem hidePhoneItem = new ConfigItem(ConfigItem.TEXT, Keys.HidePhone, true, null) {
                 @Override

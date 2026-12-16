@@ -6,37 +6,37 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
-public class ChatListUxTest {
+public class ChatListTest {
 
     @Test
     public void chatListUxHeaderTitleAndConfigRoundTrip() {
-        ChatListUxConfig.State st = new ChatListUxConfig.State();
-        assertFalse(ChatListUxConfig.hasCustomHeaderTitle(st));
+        ChatListConfig.State st = new ChatListConfig.State();
+        assertFalse(ChatListConfig.hasCustomHeaderTitle(st));
         st.enabled = true;
-        assertFalse(ChatListUxConfig.hasCustomHeaderTitle(st));
+        assertFalse(ChatListConfig.hasCustomHeaderTitle(st));
         st.customTitle = "My TeleVip";
         st.titleEmoji = "⚡";
-        assertTrue(ChatListUxConfig.hasCustomHeaderTitle(st));
-        assertEquals("My TeleVip ⚡", ChatListUxConfig.formatCustomChatListTitle(st, "Telegram"));
+        assertTrue(ChatListConfig.hasCustomHeaderTitle(st));
+        assertEquals("My TeleVip ⚡", ChatListConfig.formatCustomChatListTitle(st, "Telegram"));
 
-        ChatListUxConfig.State emojiOnly = new ChatListUxConfig.State();
+        ChatListConfig.State emojiOnly = new ChatListConfig.State();
         emojiOnly.enabled = true;
         emojiOnly.titleEmoji = "✨";
-        assertTrue(ChatListUxConfig.hasCustomHeaderTitle(emojiOnly));
-        assertEquals("Telegram ✨", ChatListUxConfig.formatCustomChatListTitle(emojiOnly, "Telegram"));
+        assertTrue(ChatListConfig.hasCustomHeaderTitle(emojiOnly));
+        assertEquals("Telegram ✨", ChatListConfig.formatCustomChatListTitle(emojiOnly, "Telegram"));
 
-        ChatListUxConfig.State disabled = st.copy();
+        ChatListConfig.State disabled = st.copy();
         disabled.enabled = false;
-        assertFalse(ChatListUxConfig.hasCustomHeaderTitle(disabled));
-        assertEquals("Telegram", ChatListUxConfig.formatCustomChatListTitle(disabled, "Telegram"));
+        assertFalse(ChatListConfig.hasCustomHeaderTitle(disabled));
+        assertEquals("Telegram", ChatListConfig.formatCustomChatListTitle(disabled, "Telegram"));
 
-        assertTrue(ChatListUxConfig.isTransientHeaderTitle("Connecting..."));
-        assertTrue(ChatListUxConfig.isTransientHeaderTitle("Waiting for network..."));
-        assertTrue(ChatListUxConfig.isTransientHeaderTitle("Uploading\u2026"));
-        assertFalse(ChatListUxConfig.isTransientHeaderTitle("Telegram"));
-        assertFalse(ChatListUxConfig.isTransientHeaderTitle("My TeleVip ⚡"));
-        assertFalse(ChatListUxConfig.isTransientHeaderTitle(""));
-        assertFalse(ChatListUxConfig.isTransientHeaderTitle(null));
+        assertTrue(ChatListConfig.isTransientHeaderTitle("Connecting..."));
+        assertTrue(ChatListConfig.isTransientHeaderTitle("Waiting for network..."));
+        assertTrue(ChatListConfig.isTransientHeaderTitle("Uploading\u2026"));
+        assertFalse(ChatListConfig.isTransientHeaderTitle("Telegram"));
+        assertFalse(ChatListConfig.isTransientHeaderTitle("My TeleVip ⚡"));
+        assertFalse(ChatListConfig.isTransientHeaderTitle(""));
+        assertFalse(ChatListConfig.isTransientHeaderTitle(null));
 
         st.disablePullToArchive = true;
         st.hideContactsOnTelegram = true;
@@ -44,7 +44,7 @@ public class ChatListUxTest {
         st.findStyledUnicodeNames = true;
         st.chatPreviewActionButtons = true;
         st.pinUnreadChatsOnTop = true;
-        ChatListUxConfig.State restoredUx = ChatListUxConfig.deserialize(ChatListUxConfig.serialize(st));
+        ChatListConfig.State restoredUx = ChatListConfig.deserialize(ChatListConfig.serialize(st));
         assertTrue(restoredUx.disablePullToArchive);
         assertTrue(restoredUx.hideContactsOnTelegram);
         assertTrue(restoredUx.quietContactsNag);
@@ -77,6 +77,6 @@ public class ChatListUxTest {
 
     @Test
     public void swipeActionNoneConstantMatchesTelegramConstant() {
-        assertEquals(5, ChatListUxHooks.SWIPE_ACTION_NONE);
+        assertEquals(5, ChatListHooks.SWIPE_ACTION_NONE);
     }
 }

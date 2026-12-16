@@ -38,15 +38,15 @@ import java.util.concurrent.TimeUnit;
 
 import com.magiii.televipnext.core.utils.MainThread;
 import com.magiii.televipnext.core.utils.AndroidHelpers;
-import com.magiii.televipnext.features.messages.forward.CopyAttributionConfig;
-import com.magiii.televipnext.features.messages.forward.CopyAttributionFormatter;
+import com.magiii.televipnext.features.messages.forward.ForwardAttributionConfig;
+import com.magiii.televipnext.features.messages.forward.ForwardAttributionFormatter;
 import com.magiii.televipnext.features.messages.deleted.ShowDeletedMessages;
 import com.magiii.televipnext.features.vault.VaultDatabase;
 /**
  * Intercepts forwarding in {@code SendMessagesHelper} to bypass restricted-chat copy
  * restrictions when Removes Content-Saving is enabled and present the interactive
  * {@link ForwardModePickerSheet} (Native Forward /
- * Message Only / With Source Info) with customizable {@link CopyAttributionFormatter}
+ * Message Only / With Source Info) with customizable {@link ForwardAttributionFormatter}
  * attribution when enabled.
  * <p>
  * Delegates chat-panel snapshot &amp; picker lifecycle to {@link ForwardAsCopyPanelBridge}
@@ -87,11 +87,11 @@ public class ForwardAsCopyHelper {
         if (current == ClientManager.Client.NagramXF || current == ClientManager.Client.AyuGram) {
             return true;
         }
-        return ConfigManager.removesContentSaving != null
-                && ConfigManager.removesContentSaving.hasNativeEquivalent()
+        return ConfigManager.unlockContentSaving != null
+                && ConfigManager.unlockContentSaving.hasNativeEquivalent()
                 && Boolean.TRUE.equals(NativeConfigController.getNativeEnabled(
                         Utils.getCurrentActivity(),
-                        ConfigManager.removesContentSaving.getNativeTarget()));
+                        ConfigManager.unlockContentSaving.getNativeTarget()));
     }
 
     static boolean isBypassInterceptActive() {
@@ -155,9 +155,9 @@ public class ForwardAsCopyHelper {
                     ArrayList<Object> messages = (ArrayList<Object>) param.args[0];
                     if (messages == null || messages.isEmpty()) return;
 
-                    boolean removeSaving = ConfigManager.removesContentSaving != null
-                            && ConfigManager.removesContentSaving.isEnable();
-                    CopyAttributionFormatter.Config attrConfig = CopyAttributionConfig.load();
+                    boolean removeSaving = ConfigManager.unlockContentSaving != null
+                            && ConfigManager.unlockContentSaving.isEnable();
+                    ForwardAttributionFormatter.Config attrConfig = ForwardAttributionConfig.load();
                     boolean attrEnabled = attrConfig.enabled;
                     boolean canBypassRestricted = canBypassRestrictedForward(
                             removeSaving, attrEnabled, attrEnabled && !removeSaving && hasNativeRestrictedForwardSupport());
@@ -210,7 +210,7 @@ public class ForwardAsCopyHelper {
                         }
                     }
 
-                    if (CopyAttributionFormatter.shouldShowForwardPicker(attrConfig.enabled, forwardFromMyName)) {
+                    if (ForwardAttributionFormatter.shouldShowForwardPicker(attrConfig.enabled, forwardFromMyName)) {
                         boolean allowNative = !normalMsgs.isEmpty();
                         boolean hasAnyHandled = allowNative || (!restrictedMsgs.isEmpty() && (canBypassRestricted || hasDeleted));
                         Method hookedMethod = param.method instanceof Method ? (Method) param.method : null;
@@ -447,8 +447,8 @@ public class ForwardAsCopyHelper {
         if (Boolean.TRUE.equals(BYPASS_INTERCEPT.get())) {
             return;
         }
-        boolean removeSaving = ConfigManager.removesContentSaving != null
-                && ConfigManager.removesContentSaving.isEnable();
+        boolean removeSaving = ConfigManager.unlockContentSaving != null
+                && ConfigManager.unlockContentSaving.isEnable();
         if (param.args == null || param.args.length < 2
                 || !(param.args[0] instanceof ArrayList)
                 || !(param.args[1] instanceof Long)) {
@@ -777,9 +777,9 @@ public class ForwardAsCopyHelper {
                 return true;
             }
             boolean allowServerRef = !restricted;
-            CopyAttributionFormatter.Config attrCfg = removeQuote
-                    ? new CopyAttributionFormatter.Config(false, false, false, false, false, false, false, 0, 0, 0, 0)
-                    : CopyAttributionConfig.load();
+            ForwardAttributionFormatter.Config attrCfg = removeQuote
+                    ? new ForwardAttributionFormatter.Config(false, false, false, false, false, false, false, 0, 0, 0, 0)
+                    : ForwardAttributionConfig.load();
             sendCopies(smh, items, targetPeer, removeQuote, hideCaption, notify, 0, 0,
                     null, 0L, allowServerRef, attrCfg);
             return true;
@@ -1048,7 +1048,7 @@ public class ForwardAsCopyHelper {
                            boolean forwardFromMyName, boolean hideCaption,
                            boolean notify, int scheduleDate, int scheduleRepeat,
                            Object replyToTopMsg, long monoForumPeer, boolean allowServerMediaRef,
-                           CopyAttributionFormatter.Config attrConfig) {
+                           ForwardAttributionFormatter.Config attrConfig) {
         List<List<Object>> orderedBuckets = buildAlbumBuckets(messages);
         if (orderedBuckets.isEmpty()) return;
 
@@ -1135,7 +1135,7 @@ public class ForwardAsCopyHelper {
         final Object replyToTopMsg;
         final long monoForumPeer;
         final boolean allowServerMediaRef;
-        final CopyAttributionFormatter.Config attrConfig;
+        final ForwardAttributionFormatter.Config attrConfig;
 
         int nextIdx;
         long bucketStartMs;
@@ -1150,7 +1150,7 @@ public class ForwardAsCopyHelper {
         PendingForwardTask(Object smh, int account, List<List<Object>> buckets, int startIdx, long peer,
                            boolean forwardFromMyName, boolean hideCaption, boolean notify,
                            int scheduleDate, int scheduleRepeat, Object replyToTopMsg,
-                           long monoForumPeer, boolean allowServerMediaRef, CopyAttributionFormatter.Config attrConfig) {
+                           long monoForumPeer, boolean allowServerMediaRef, ForwardAttributionFormatter.Config attrConfig) {
             this.smh = smh;
             this.account = account;
             this.buckets = buckets;

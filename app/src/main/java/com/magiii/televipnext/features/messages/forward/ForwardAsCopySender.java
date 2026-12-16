@@ -33,7 +33,7 @@ import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import com.magiii.televipnext.features.messages.confirm.ConfirmSendingHooks;
-import com.magiii.televipnext.features.messages.forward.CopyAttributionFormatter;
+import com.magiii.televipnext.features.messages.forward.ForwardAttributionFormatter;
 import com.magiii.televipnext.features.vault.VaultMediaStore;
 
 /**
@@ -227,7 +227,7 @@ final class ForwardAsCopySender {
                           boolean forwardFromMyName, boolean hideCaption,
                           boolean notify, int scheduleDate, int scheduleRepeat,
                           Object replyToTopMsg, long monoForumPeer, boolean allowServerMediaRef,
-                          boolean allowFallbackPhotoSize, CopyAttributionFormatter.Config attrConfig) {
+                          boolean allowFallbackPhotoSize, ForwardAttributionFormatter.Config attrConfig) {
         if (bucket == null || bucket.isEmpty()) return ForwardAsCopyHelper.RESULT_OK;
         if (bucket.size() > 1) {
             if (allowServerMediaRef && sendServerRefAlbum(smh, account, bucket, peer, forwardFromMyName,
@@ -357,7 +357,7 @@ final class ForwardAsCopySender {
             boolean forwardFromMyName, boolean hideCaption,
             boolean notify, int scheduleDate, int scheduleRepeat,
             Object replyToTopMsg, long monoForumPeer,
-            CopyAttributionFormatter.Config attrConfig) {
+            ForwardAttributionFormatter.Config attrConfig) {
         if (smh == null || !canUseServerRefAlbum(bucket)) return false;
         try {
             Class<?> paramsCls = ClassLoad.getClass(ClassNames.SEND_MESSAGE_PARAMS, Utils.classLoader, false);
@@ -376,10 +376,10 @@ final class ForwardAsCopySender {
                 ForwardAsCopyAttribution.ResolvedHeader resolved = (i == attrIdx)
                         ? ForwardAsCopyAttribution.buildAttribution(account, msgObj, owner, forwardFromMyName, attrConfig)
                         : null;
-                CopyAttributionFormatter.FormattedHeader header = resolved != null ? resolved.header : null;
+                ForwardAttributionFormatter.FormattedHeader header = resolved != null ? resolved.header : null;
                 String rawCap = hideCaption ? "" : MappedReflect.getString(owner, "TLRPC$Message", "message");
-                CopyAttributionFormatter.ComposedText composed = CopyAttributionFormatter.compose(
-                        header, attrConfig, rawCap, CopyAttributionFormatter.MAX_CAPTION_LENGTH, true);
+                ForwardAttributionFormatter.ComposedText composed = ForwardAttributionFormatter.compose(
+                        header, attrConfig, rawCap, ForwardAttributionFormatter.MAX_CAPTION_LENGTH, true);
                 ArrayList<Object> ents = ForwardAsCopyAttribution.combineEntities(resolved, composed,
                         MappedReflect.getList(owner, "TLRPC$Message", "entities"), !hideCaption);
 
@@ -670,20 +670,20 @@ final class ForwardAsCopySender {
                                       boolean forwardFromMyName, boolean hideCaption,
                                       boolean notify, int scheduleDate, int scheduleRepeat,
                                       Object replyToTopMsg, long monoForumPeer, boolean allowServerMediaRef,
-                                      boolean allowFallbackPhotoSize, CopyAttributionFormatter.Config attrConfig) {
+                                      boolean allowFallbackPhotoSize, ForwardAttributionFormatter.Config attrConfig) {
         try {
             Object owner = ForwardAsCopyHelper.getOwner(msgObj);
             if (owner == null) return ForwardAsCopyHelper.RESULT_OK;
 
             ForwardAsCopyAttribution.ResolvedHeader resolved = ForwardAsCopyAttribution.buildAttribution(account, msgObj, owner, forwardFromMyName, attrConfig);
-            CopyAttributionFormatter.FormattedHeader header = resolved != null ? resolved.header : null;
+            ForwardAttributionFormatter.FormattedHeader header = resolved != null ? resolved.header : null;
             Object media = MappedReflect.getObject(owner, "TLRPC$Message", "media");
             String rawText = MappedReflect.getString(owner, "TLRPC$Message", "message");
             ArrayList<Object> rawEntities = MappedReflect.getList(owner, "TLRPC$Message", "entities");
 
             if (ForwardAsCopyMediaResolver.isEmptyOrWebPageMedia(media)) {
-                CopyAttributionFormatter.ComposedText composed = CopyAttributionFormatter.compose(
-                        header, attrConfig, rawText, CopyAttributionFormatter.MAX_TEXT_LENGTH, false);
+                ForwardAttributionFormatter.ComposedText composed = ForwardAttributionFormatter.compose(
+                        header, attrConfig, rawText, ForwardAttributionFormatter.MAX_TEXT_LENGTH, false);
                 if (ForwardAsCopyAttribution.isEmptyStr(composed.text)) return ForwardAsCopyHelper.RESULT_OK;
                 ArrayList<Object> entities = ForwardAsCopyAttribution.combineEntities(resolved, composed, rawEntities, true);
                 Object webPage = media != null ? MappedReflect.getObject(media, "TLRPC$MessageMedia", "webpage") : null;
@@ -695,8 +695,8 @@ final class ForwardAsCopySender {
             Object photo = MappedReflect.getObject(media, "TLRPC$MessageMedia", "photo");
             if (!ForwardAsCopyMediaResolver.isEmptyPhoto(photo)) {
                 String body = hideCaption ? "" : rawText;
-                CopyAttributionFormatter.ComposedText composed = CopyAttributionFormatter.compose(
-                        header, attrConfig, body, CopyAttributionFormatter.MAX_CAPTION_LENGTH, true);
+                ForwardAttributionFormatter.ComposedText composed = ForwardAttributionFormatter.compose(
+                        header, attrConfig, body, ForwardAttributionFormatter.MAX_CAPTION_LENGTH, true);
                 ArrayList<Object> entities = ForwardAsCopyAttribution.combineEntities(resolved, composed, rawEntities, !hideCaption);
 
                 File f = ForwardAsCopyMediaResolver.resolvePhotoFile(account, owner, photo, allowFallbackPhotoSize);
@@ -723,7 +723,7 @@ final class ForwardAsCopySender {
             Object document = MappedReflect.getObject(media, "TLRPC$MessageMedia", "document");
             if (!ForwardAsCopyMediaResolver.isEmptyDocument(document)) {
                 if (ForwardAsCopyMediaResolver.isStickerMessage(msgObj, document)) {
-                    boolean bottomAttr = attrConfig != null && attrConfig.position == CopyAttributionFormatter.POS_BOTTOM;
+                    boolean bottomAttr = attrConfig != null && attrConfig.position == ForwardAttributionFormatter.POS_BOTTOM;
                     if (!bottomAttr && resolved != null) {
                         sendSeparateAttribution(smh, resolved, peer, replyToTopMsg, monoForumPeer, notify, scheduleDate, scheduleRepeat);
                     }
@@ -735,8 +735,8 @@ final class ForwardAsCopySender {
                     return ok ? ForwardAsCopyHelper.RESULT_OK : ForwardAsCopyHelper.RESULT_SEND_FAILED;
                 }
                 String body = hideCaption ? "" : rawText;
-                CopyAttributionFormatter.ComposedText composed = CopyAttributionFormatter.compose(
-                        header, attrConfig, body, CopyAttributionFormatter.MAX_CAPTION_LENGTH, true);
+                ForwardAttributionFormatter.ComposedText composed = ForwardAttributionFormatter.compose(
+                        header, attrConfig, body, ForwardAttributionFormatter.MAX_CAPTION_LENGTH, true);
                 ArrayList<Object> entities = ForwardAsCopyAttribution.combineEntities(resolved, composed, rawEntities, !hideCaption);
 
                 File f = ForwardAsCopyMediaResolver.resolveDocumentFile(account, owner, document);
@@ -778,16 +778,16 @@ final class ForwardAsCopySender {
                 }
                 String mime = MappedReflect.getString(document, "TLRPC$Document", "mime_type");
                 String fallbackCap = header != null
-                        ? CopyAttributionFormatter.compose(
-                                new CopyAttributionFormatter.FormattedHeader(header.plainFallback, header.plainFallback, header.entities),
-                                attrConfig, body, CopyAttributionFormatter.MAX_CAPTION_LENGTH, true).text
+                        ? ForwardAttributionFormatter.compose(
+                                new ForwardAttributionFormatter.FormattedHeader(header.plainFallback, header.plainFallback, header.entities),
+                                attrConfig, body, ForwardAttributionFormatter.MAX_CAPTION_LENGTH, true).text
                         : body;
                 boolean ok = sendDocumentFile(account, f, mime, peer, replyToTopMsg, fallbackCap, notify);
                 if (!ok) Logger.w("ForwardAsCopy: sendDocumentFile failed path=" + f.getAbsolutePath());
                 return ok ? ForwardAsCopyHelper.RESULT_OK : ForwardAsCopyHelper.RESULT_SEND_FAILED;
             }
 
-            boolean bottomAttr = attrConfig != null && attrConfig.position == CopyAttributionFormatter.POS_BOTTOM;
+            boolean bottomAttr = attrConfig != null && attrConfig.position == ForwardAttributionFormatter.POS_BOTTOM;
             if (ForwardAsCopyMediaResolver.isGeoOrVenueMedia(media)) {
                 if (!bottomAttr && resolved != null) {
                     sendSeparateAttribution(smh, resolved, peer, replyToTopMsg, monoForumPeer, notify, scheduleDate, scheduleRepeat);
@@ -813,8 +813,8 @@ final class ForwardAsCopySender {
 
             // Fallback: send text/caption if present
             if (!ForwardAsCopyAttribution.isEmptyStr(rawText)) {
-                CopyAttributionFormatter.ComposedText composed = CopyAttributionFormatter.compose(
-                        header, attrConfig, rawText, CopyAttributionFormatter.MAX_TEXT_LENGTH, false);
+                ForwardAttributionFormatter.ComposedText composed = ForwardAttributionFormatter.compose(
+                        header, attrConfig, rawText, ForwardAttributionFormatter.MAX_TEXT_LENGTH, false);
                 ArrayList<Object> entities = ForwardAsCopyAttribution.combineEntities(resolved, composed, rawEntities, true);
                 return sendTextParams(smh, composed.text, peer, replyToTopMsg, monoForumPeer, null, entities, notify, scheduleDate, scheduleRepeat)
                         ? ForwardAsCopyHelper.RESULT_OK : ForwardAsCopyHelper.RESULT_SEND_FAILED;
@@ -836,7 +836,7 @@ final class ForwardAsCopySender {
             Object smh, ForwardAsCopyAttribution.ResolvedHeader resolved, long peer, Object replyToTopMsg, long monoForumPeer,
             boolean notify, int scheduleDate, int scheduleRepeat) {
         if (resolved == null || resolved.header == null) return;
-        CopyAttributionFormatter.ComposedText composed = new CopyAttributionFormatter.ComposedText(
+        ForwardAttributionFormatter.ComposedText composed = new ForwardAttributionFormatter.ComposedText(
                 resolved.header.headerText, 0, 0, 0);
         ArrayList<Object> ents = ForwardAsCopyAttribution.combineEntities(resolved, composed, null, false);
         sendTextParams(smh, composed.text, peer, replyToTopMsg, monoForumPeer, null, ents, notify, scheduleDate, scheduleRepeat);
@@ -885,7 +885,7 @@ final class ForwardAsCopySender {
                                           boolean forwardFromMyName, boolean hideCaption,
                                           boolean notify, int scheduleDate, int scheduleRepeat,
                                           Object replyToTopMsg, long monoForumPeer,
-                                          boolean allowFallbackPhotoSize, CopyAttributionFormatter.Config attrConfig) {
+                                          boolean allowFallbackPhotoSize, ForwardAttributionFormatter.Config attrConfig) {
         try {
             Class<?> smiClass = ClassLoad.getClass(ClassNames.SENDING_MEDIA_INFO, Utils.classLoader, false);
             if (smiClass == null) return false;
@@ -971,10 +971,10 @@ final class ForwardAsCopySender {
                 ForwardAsCopyAttribution.ResolvedHeader resolved = (i == attrIdx)
                         ? ForwardAsCopyAttribution.buildAttribution(account, entry.msgObj, owner, forwardFromMyName, attrConfig)
                         : null;
-                CopyAttributionFormatter.FormattedHeader header = resolved != null ? resolved.header : null;
+                ForwardAttributionFormatter.FormattedHeader header = resolved != null ? resolved.header : null;
                 String rawCap = hideCaption || owner == null ? "" : MappedReflect.getString(owner, "TLRPC$Message", "message");
-                CopyAttributionFormatter.ComposedText composed = CopyAttributionFormatter.compose(
-                        header, attrConfig, rawCap, CopyAttributionFormatter.MAX_CAPTION_LENGTH, true);
+                ForwardAttributionFormatter.ComposedText composed = ForwardAttributionFormatter.compose(
+                        header, attrConfig, rawCap, ForwardAttributionFormatter.MAX_CAPTION_LENGTH, true);
                 ArrayList<Object> rawEnts = owner != null ? MappedReflect.getList(owner, "TLRPC$Message", "entities") : null;
                 ArrayList<Object> ents = ForwardAsCopyAttribution.combineEntities(resolved, composed, rawEnts, !hideCaption);
                 Object smi = buildSendingMediaInfo(smiClass, entry.file, entry.isVideo, composed.text, ents);

@@ -257,7 +257,7 @@ public final class AiResponseSheet {
         public final long dialogId;
 
         private LaunchSpec(Builder b) {
-            this.title = b.title != null && !b.title.isEmpty() ? b.title : Translator.get(Keys.AiPlatform);
+            this.title = b.title != null && !b.title.isEmpty() ? b.title : Translator.get(Keys.AiSettings);
             this.subtitle = b.subtitle;
             this.taskSlot = b.taskSlot != null ? b.taskSlot : AiTaskSlot.DEFAULT_CHAT;
             this.initialModel = b.initialModel;
@@ -957,7 +957,7 @@ public final class AiResponseSheet {
             LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             blp.topMargin = dp(12);
-            btn.setOnClickListener(v -> AiPlatformSheet.show(activity, p, () -> {
+            btn.setOnClickListener(v -> AiSettingsSheet.show(activity, p, () -> {
                 if (dismissed.get() || activity.isFinishing() || activity.isDestroyed()) return;
                 AiResolvedModel resolved = AiConfig.resolveModel(activeSlot);
                 if (resolved != null && resolved.isReady()) {

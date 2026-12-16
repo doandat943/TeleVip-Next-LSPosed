@@ -13,7 +13,7 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 
-public class PreventMedia {
+public class KeepDisappearingMedia {
 
     public static volatile boolean isEnable = false;
     private static volatile boolean cleanupHooksInstalled = false;
@@ -111,7 +111,7 @@ public class PreventMedia {
     }
 
     public static boolean isPreventMediaEnabled() {
-        return ConfigManager.preventMedia != null && ConfigManager.preventMedia.isEnable();
+        return ConfigManager.keepDisappearingMedia != null && ConfigManager.keepDisappearingMedia.isEnable();
     }
 
     public static boolean isReportViewedKeepLocalEnabled() {
@@ -121,14 +121,14 @@ public class PreventMedia {
 
     /**
      * Pure-Java policy for burn-after-reading split mode (FR-092):
-     * blocks the "viewed" read receipt only when PreventMedia is ON and ReportViewedKeepLocal is OFF.
+     * blocks the "viewed" read receipt only when KeepDisappearingMedia is ON and ReportViewedKeepLocal is OFF.
      */
     public static boolean shouldBlockReadReceipt(boolean preventMedia, boolean reportViewedKeepLocal) {
         return preventMedia && !reportViewedKeepLocal;
     }
 
     /**
-     * Pure-Java policy: blocks local media deletion whenever either PreventMedia or
+     * Pure-Java policy: blocks local media deletion whenever either KeepDisappearingMedia or
      * ReportViewedKeepLocal is active.
      */
     public static boolean shouldBlockLocalDestruction(boolean preventMedia, boolean reportViewedKeepLocal) {

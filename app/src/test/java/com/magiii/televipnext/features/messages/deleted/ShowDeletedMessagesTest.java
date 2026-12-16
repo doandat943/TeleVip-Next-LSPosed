@@ -2,7 +2,7 @@ package com.magiii.televipnext.features.messages.deleted;
 
 import com.magiii.televipnext.telegram.obfuscate.ObfuscationManager;
 import com.magiii.televipnext.telegram.obfuscate.struct.ClientObfuscationData;
-import com.magiii.televipnext.features.messages.edits.SaveEditsHistory;
+import com.magiii.televipnext.features.messages.edits.EditHistory;
 import com.magiii.televipnext.features.vault.VaultBackupCodec;
 import com.magiii.televipnext.features.vault.VaultDatabase;
 import com.magiii.televipnext.features.vault.VaultMediaStore;
@@ -701,13 +701,13 @@ public class ShowDeletedMessagesTest {
             ShowDeletedMessages.clearLocalDeleteAllowsForTests();
         }
 
-        // SaveEditsHistory null-text guard vs caption-removal allowance
-        assertFalse(SaveEditsHistory.shouldRecordEdit("before", null));
-        assertFalse(SaveEditsHistory.shouldRecordEdit("before", "before"));
-        assertFalse(SaveEditsHistory.shouldRecordEdit("", "after"));
-        assertFalse(SaveEditsHistory.shouldRecordEdit(null, "after"));
-        assertTrue(SaveEditsHistory.shouldRecordEdit("before", ""));
-        assertTrue(SaveEditsHistory.shouldRecordEdit("before", "after"));
+        // EditHistory null-text guard vs caption-removal allowance
+        assertFalse(EditHistory.shouldRecordEdit("before", null));
+        assertFalse(EditHistory.shouldRecordEdit("before", "before"));
+        assertFalse(EditHistory.shouldRecordEdit("", "after"));
+        assertFalse(EditHistory.shouldRecordEdit(null, "after"));
+        assertTrue(EditHistory.shouldRecordEdit("before", ""));
+        assertTrue(EditHistory.shouldRecordEdit("before", "after"));
     }
 
     @Test

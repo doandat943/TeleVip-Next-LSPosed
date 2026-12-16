@@ -14,7 +14,10 @@ import com.magiii.televipnext.core.utils.Utils;
 import com.magiii.televipnext.design.components.UiVectorIcons;
 import com.magiii.televipnext.design.uikit.UiBottomSheet;
 import com.magiii.televipnext.design.uikit.UiDesign;
+import com.magiii.televipnext.design.uikit.UiOptionSpec;
 import com.magiii.televipnext.design.uikit.UiSheetComponents;
+import com.magiii.televipnext.design.uikit.UiSheetScope;
+import com.magiii.televipnext.design.uikit.UiSheetSpec;
 import com.magiii.televipnext.features.connections.callrecord.CallRecordConfig;
 import com.magiii.televipnext.features.connections.callrecord.CallRecordingStorage;
 
@@ -23,6 +26,31 @@ import com.magiii.televipnext.features.connections.callrecord.CallRecordingStora
  */
 public final class CallRecordingSheet {
 
+    private static final UiOptionSpec OPT_AUTO_MODE =
+            UiOptionSpec.of("AutoMode", Keys.CallRecordAutoMode);
+    private static final UiOptionSpec OPT_FORMAT =
+            UiOptionSpec.of("Format", Keys.CallRecordFormat);
+    private static final UiOptionSpec OPT_MIX =
+            UiOptionSpec.of("Mix", Keys.CallRecordMix);
+    private static final UiOptionSpec OPT_IN_CALL_BTN =
+            UiOptionSpec.of("InCallBtn", Keys.CallRecordInCallBtn, Keys.CallRecordInCallBtnDesc);
+    private static final UiOptionSpec OPT_RESPECT_MUTE =
+            UiOptionSpec.of("RespectMute", Keys.CallRecordRespectMute, Keys.CallRecordRespectMuteDesc);
+    private static final UiOptionSpec OPT_SHOW_SAVED_TOAST =
+            UiOptionSpec.of("ShowSavedToast", Keys.CallRecordShowSavedToast, Keys.CallRecordShowSavedToastDesc);
+
+    public static final UiSheetSpec SPEC = UiSheetSpec.row(
+                    Keys.CallRecording, UiSheetSpec.TAB_TOOLS, Keys.CallsSettings)
+            .keywords("call record recorder voice voip group m4a aac opus ogg stereo mono split audio mic")
+            .options(
+                    OPT_AUTO_MODE,
+                    OPT_FORMAT,
+                    OPT_MIX,
+                    OPT_IN_CALL_BTN,
+                    OPT_RESPECT_MUTE,
+                    OPT_SHOW_SAVED_TOAST)
+            .build();
+
     private CallRecordingSheet() {}
 
     public static void show(Context ctx, UiDesign.Palette p, Runnable onChanged) {
@@ -30,24 +58,21 @@ public final class CallRecordingSheet {
         if (activity == null || activity.isFinishing()) return;
         try {
             Typeface mediumTf = AndroidHelpers.mediumTypeface();
-            boolean rtl = Translator.isRtl();
             UiBottomSheet sheet = UiBottomSheet.create(
                     activity, p, mediumTf, Translator.get(Keys.CallRecording), 0.88f, 640);
+            UiSheetScope ui = UiSheetScope.of(sheet, mediumTf);
             LinearLayout content = sheet.content;
 
             final CallRecordConfig.State state = CallRecordConfig.loadCopy();
 
-            LinearLayout autoCard = UiSheetComponents.createCard(activity, p);
-            LinearLayout audioCard = UiSheetComponents.createCard(activity, p);
-            LinearLayout controlsCard = UiSheetComponents.createCard(activity, p);
+            LinearLayout autoCard = ui.card();
+            LinearLayout audioCard = ui.card();
+            LinearLayout controlsCard = ui.card();
 
             final UiDesign.PillSwitchView[] masterSwRef = new UiDesign.PillSwitchView[1];
             Runnable persist = () -> {
                 CallRecordConfig.save(state);
-                float alpha = state.enabled ? 1.0f : 0.55f;
-                autoCard.setAlpha(alpha);
-                audioCard.setAlpha(alpha);
-                controlsCard.setAlpha(alpha);
+                ui.applyEnabledAlpha(state.enabled, autoCard, audioCard, controlsCard);
                 if (onChanged != null) onChanged.run();
             };
             Runnable ensureMasterEnabled = () -> {
@@ -57,15 +82,12 @@ public final class CallRecordingSheet {
                 }
             };
 
-            masterSwRef[0] = UiSheetComponents.addPinnedMasterCard(
-                    activity, sheet, p, mediumTf, rtl,
-                    Translator.get(Keys.CallRecording), null,
+            masterSwRef[0] = ui.master(
+                    Keys.CallRecording, null,
                     () -> state.enabled, v -> state.enabled = v, persist);
 
-            // 1. Auto-Record Trigger
-            autoCard.addView(UiSheetComponents.createSectionHeaderRow(
-                    activity, p, mediumTf, Translator.get(Keys.CallRecordAutoSection),
-                    Color.rgb(14, 165, 233), UiVectorIcons.ICON_CONNECTIONS));
+            ui.sectionHeader(autoCard, Keys.CallRecordAutoSection,
+                    Color.rgb(14, 165, 233), UiVectorIcons.ICON_CONNECTIONS);
             String[] autoLabels = {
                     Translator.get(Keys.CallRecordAutoOff),
                     Translator.get(Keys.CallRecordAutoAll),
@@ -73,9 +95,8 @@ public final class CallRecordingSheet {
                     Translator.get(Keys.CallRecordAutoGroup)
             };
             final Runnable[] syncAutoChips = new Runnable[1];
-            syncAutoChips[0] = UiSheetComponents.addChipSelectorRow(
-                    activity, p, mediumTf, rtl, autoCard,
-                    Translator.get(Keys.CallRecordAutoModeTitle),
+            syncAutoChips[0] = ui.chips(
+                    autoCard, OPT_AUTO_MODE,
                     autoLabels,
                     () -> CallRecordConfig.sanitizeAutoMode(state.autoRecordMode),
                     idx -> {
@@ -87,18 +108,15 @@ public final class CallRecordingSheet {
                     false);
             content.addView(autoCard, UiSheetComponents.matchWrap());
 
-            // 2. Audio Format & Channel Mixing
-            audioCard.addView(UiSheetComponents.createSectionHeaderRow(
-                    activity, p, mediumTf, Translator.get(Keys.CallRecordAudioSection),
-                    Color.rgb(255, 77, 126), UiVectorIcons.ICON_MEDIA));
+            ui.sectionHeader(audioCard, Keys.CallRecordAudioSection,
+                    Color.rgb(255, 77, 126), UiVectorIcons.ICON_MEDIA);
             String[] formatLabels = {
                     Translator.get(Keys.CallRecordFormatM4a),
                     Translator.get(Keys.CallRecordFormatOpus)
             };
             final Runnable[] syncFormatChips = new Runnable[1];
-            syncFormatChips[0] = UiSheetComponents.addChipSelectorRow(
-                    activity, p, mediumTf, rtl, audioCard,
-                    Translator.get(Keys.CallRecordFormatTitle),
+            syncFormatChips[0] = ui.chips(
+                    audioCard, OPT_FORMAT,
                     formatLabels,
                     () -> CallRecordConfig.sanitizeFormat(state.format),
                     idx -> {
@@ -113,9 +131,8 @@ public final class CallRecordingSheet {
                     Translator.get(Keys.CallRecordMixStereo)
             };
             final Runnable[] syncMixChips = new Runnable[1];
-            syncMixChips[0] = UiSheetComponents.addChipSelectorRow(
-                    activity, p, mediumTf, rtl, audioCard,
-                    Translator.get(Keys.CallRecordMixTitle),
+            syncMixChips[0] = ui.chips(
+                    audioCard, OPT_MIX,
                     mixLabels,
                     () -> CallRecordConfig.sanitizeMixMode(state.mixMode),
                     idx -> {
@@ -127,42 +144,37 @@ public final class CallRecordingSheet {
                     true);
             content.addView(audioCard, UiSheetComponents.topMarginLp(activity, 12));
 
-            // 3. In-Call Controls & Behavior
-            controlsCard.addView(UiSheetComponents.createSectionHeaderRow(
-                    activity, p, mediumTf, Translator.get(Keys.CallRecordControlsSection),
-                    Color.rgb(52, 199, 89), UiVectorIcons.ICON_UI));
-            UiSheetComponents.addToggleRow(activity, p, null, rtl, controlsCard,
-                    Translator.get(Keys.CallRecordInCallBtn), Translator.get(Keys.CallRecordInCallBtnDesc),
+            ui.sectionHeader(controlsCard, Keys.CallRecordControlsSection,
+                    Color.rgb(52, 199, 89), UiVectorIcons.ICON_UI);
+            ui.toggle(controlsCard,
+                    OPT_IN_CALL_BTN,
                     () -> state.showInCallButton,
                     v -> {
                         if (v) ensureMasterEnabled.run();
                         state.showInCallButton = v;
                     },
-                    persist, true);
-            UiSheetComponents.addToggleRow(activity, p, null, rtl, controlsCard,
-                    Translator.get(Keys.CallRecordRespectMute), Translator.get(Keys.CallRecordRespectMuteDesc),
+                    persist);
+            ui.toggle(controlsCard,
+                    OPT_RESPECT_MUTE,
                     () -> state.respectMicMute,
                     v -> {
                         if (v) ensureMasterEnabled.run();
                         state.respectMicMute = v;
                     },
-                    persist, true);
-            UiSheetComponents.addToggleRow(activity, p, null, rtl, controlsCard,
-                    Translator.get(Keys.CallRecordShowSavedToast), Translator.get(Keys.CallRecordShowSavedToastDesc),
+                    persist);
+            ui.toggle(controlsCard,
+                    OPT_SHOW_SAVED_TOAST,
                     () -> state.showSavedToast,
                     v -> {
                         if (v) ensureMasterEnabled.run();
                         state.showSavedToast = v;
                     },
-                    persist, true);
-            UiSheetComponents.addCardHint(activity, p, rtl, controlsCard,
+                    persist);
+            UiSheetComponents.addCardHint(activity, p, ui.rtl, controlsCard,
                     Translator.get(Keys.CallRecordSaveFolderHint, CallRecordingStorage.getDisplaySavePath()));
             content.addView(controlsCard, UiSheetComponents.topMarginLp(activity, 12));
 
-            float alpha = state.enabled ? 1.0f : 0.55f;
-            autoCard.setAlpha(alpha);
-            audioCard.setAlpha(alpha);
-            controlsCard.setAlpha(alpha);
+            ui.applyEnabledAlpha(state.enabled, autoCard, audioCard, controlsCard);
             sheet.present(p.light);
         } catch (Throwable t) {
             Logger.e(t);

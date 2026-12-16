@@ -881,7 +881,7 @@ public class DeletedMessageStorage {
 
     /**
      * Runs automatic Vault + Telegram deleted-row TTL pruning once per process startup from whichever
-     * Vault-backed feature initializes first ({@link ShowDeletedMessages} or {@code SaveEditsHistory}).
+     * Vault-backed feature initializes first ({@link ShowDeletedMessages} or {@code EditHistory}).
      */
     public static void scheduleStartupVaultTtlPruneIfNeeded() {
         if (!STARTUP_TTL_PRUNED.compareAndSet(false, true)) return;

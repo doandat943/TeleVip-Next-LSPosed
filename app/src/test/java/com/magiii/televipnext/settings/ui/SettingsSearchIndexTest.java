@@ -47,7 +47,7 @@ public class SettingsSearchIndexTest {
                         "Chế độ ẩn danh", "Quyền riêng tư", null, "Riêng tư Kênh"),
                 entry("HideSeenPrivateChat", 0, "Trò chuyện riêng tư", "Không gửi đã xem với bạn bè",
                         "Chế độ ẩn danh", "Quyền riêng tư", "HideSeen", null),
-                entry("LiquidGlassSettings", 2, "Kính lỏng (Liquid Glass)", "Hiệu ứng mờ trong suốt hiện đại",
+                entry("LiquidGlass", 2, "Kính lỏng (Liquid Glass)", "Hiệu ứng mờ trong suốt hiện đại",
                         "Giao diện", "Giao diện", null, "blur opacity crystal"),
                 entry("UnlimitedPinnedChats", 3, "Ghim cuộc trò chuyện không giới hạn",
                         "Ghim nhiều hơn 5 đoạn chat trên máy", "Telegram Premium", "Công cụ", null, null)
@@ -72,7 +72,7 @@ public class SettingsSearchIndexTest {
         // Extra terms matching
         List<SettingsSearchIndex.Entry> extraHits = SettingsSearchIndex.search(index, "blur opacity");
         assertEquals(1, extraHits.size());
-        assertEquals("LiquidGlassSettings", extraHits.get(0).key);
+        assertEquals("LiquidGlass", extraHits.get(0).key);
 
         // Empty / non-matching queries
         assertTrue(SettingsSearchIndex.search(index, "").isEmpty());
@@ -105,33 +105,33 @@ public class SettingsSearchIndexTest {
     @Test
     public void sheetRouterProvidesExtraSearchTermsForEverySheetKey() {
         String[] allSheetKeys = {
-                Keys.SayWhereCopyCameFrom,
-                Keys.ShowMediaFileSize,
-                Keys.PlaybackPack,
-                Keys.ChatListUx,
-                Keys.HideBottomBarTabs,
+                Keys.ForwardAttribution,
+                Keys.MediaFileSize,
+                Keys.Playback,
+                Keys.ChatList,
+                Keys.BottomBarTabs,
                 Keys.ProxyScraper,
                 Keys.CallRecording,
                 Keys.MessageFilters,
-                Keys.TranslatorProvider,
-                Keys.ShowDeletedMessages,
-                Keys.ConfirmBeforeSending,
-                Keys.AutoSplitLongMessages,
-                Keys.MessageContextMenu,
+                Keys.Translator,
+                Keys.DeletedMessages,
+                Keys.ConfirmSending,
+                Keys.AutoSplit,
+                Keys.ContextMenus,
                 Keys.AutoReply,
                 Keys.AutoForward,
                 Keys.NotificationGuard,
-                Keys.ChatUxPack,
-                Keys.ChatAppearancePack,
-                Keys.SpecialContactsBtn,
-                Keys.CustomMessageTimeFormat,
+                Keys.ChatComposer,
+                Keys.ChatScreen,
+                Keys.SpecialContacts,
+                Keys.MessageTimeFormat,
                 Keys.PeerBadges,
-                Keys.CleanTrackingLinks,
+                Keys.CleanLinks,
                 Keys.PrivacyShield,
-                Keys.CustomAppFont,
-                Keys.CustomStoragePath,
-                Keys.HiddenChatsVault,
-                Keys.GhostOptionsAndExceptions
+                Keys.CustomFont,
+                Keys.StoragePath,
+                Keys.HiddenChats,
+                Keys.GhostMode
         };
 
         for (String key : allSheetKeys) {
@@ -147,34 +147,34 @@ public class SettingsSearchIndexTest {
     @Test
     public void newlyAddedExtraSearchTermsAreSearchable() {
         List<SettingsSearchIndex.Entry> index = Arrays.asList(
-                entry(Keys.SayWhereCopyCameFrom, 1, "Copy Attribution", "", "Messages", "Messages",
-                        null, SettingsSheetRouter.resolveExtraSearchTerms(Keys.SayWhereCopyCameFrom)),
-                entry(Keys.ShowMediaFileSize, 1, "Media File Size", "", "Media", "Messages",
-                        null, SettingsSheetRouter.resolveExtraSearchTerms(Keys.ShowMediaFileSize)),
-                entry(Keys.HideBottomBarTabs, 2, "Bottom Bar", "", "Layout", "Appearance",
-                        null, SettingsSheetRouter.resolveExtraSearchTerms(Keys.HideBottomBarTabs)),
+                entry(Keys.ForwardAttribution, 1, "Copy Attribution", "", "Messages", "Messages",
+                        null, SettingsSheetRouter.resolveExtraSearchTerms(Keys.ForwardAttribution)),
+                entry(Keys.MediaFileSize, 1, "Media File Size", "", "Media", "Messages",
+                        null, SettingsSheetRouter.resolveExtraSearchTerms(Keys.MediaFileSize)),
+                entry(Keys.BottomBarTabs, 2, "Bottom Bar", "", "Layout", "Appearance",
+                        null, SettingsSheetRouter.resolveExtraSearchTerms(Keys.BottomBarTabs)),
                 entry(Keys.AutoReply, 1, "Auto Reply", "", "Sending", "Messages",
                         null, SettingsSheetRouter.resolveExtraSearchTerms(Keys.AutoReply)),
-                entry(Keys.CustomMessageTimeFormat, 2, "Message Time", "", "Formatting", "Appearance",
-                        null, SettingsSheetRouter.resolveExtraSearchTerms(Keys.CustomMessageTimeFormat)),
+                entry(Keys.MessageTimeFormat, 2, "Message Time", "", "Formatting", "Appearance",
+                        null, SettingsSheetRouter.resolveExtraSearchTerms(Keys.MessageTimeFormat)),
                 entry(Keys.PeerBadges, 2, "Peer Badges", "", "Formatting", "Appearance",
                         null, SettingsSheetRouter.resolveExtraSearchTerms(Keys.PeerBadges)),
                 entry(Keys.CallRecording, 3, "Call Recording", "", "Calls", "Tools",
                         null, SettingsSheetRouter.resolveExtraSearchTerms(Keys.CallRecording)),
-                entry(Keys.ChatAppearancePack, 2, "Chat Screen", "", "Layout", "Appearance",
-                        null, SettingsSheetRouter.resolveExtraSearchTerms(Keys.ChatAppearancePack)),
-                entry(Keys.SpecialContactsBtn, 0, "Special Contacts Tracker", "", "Privacy", "Privacy",
-                        null, SettingsSheetRouter.resolveExtraSearchTerms(Keys.SpecialContactsBtn))
+                entry(Keys.ChatScreen, 2, "Chat Screen", "", "Layout", "Appearance",
+                        null, SettingsSheetRouter.resolveExtraSearchTerms(Keys.ChatScreen)),
+                entry(Keys.SpecialContacts, 0, "Special Contacts Tracker", "", "Privacy", "Privacy",
+                        null, SettingsSheetRouter.resolveExtraSearchTerms(Keys.SpecialContacts))
         );
 
-        assertEquals(Keys.SayWhereCopyCameFrom, SettingsSearchIndex.search(index, "forward source").get(0).key);
-        assertEquals(Keys.ShowMediaFileSize, SettingsSearchIndex.search(index, "kb mb gb").get(0).key);
-        assertEquals(Keys.HideBottomBarTabs, SettingsSearchIndex.search(index, "bottom navigation").get(0).key);
+        assertEquals(Keys.ForwardAttribution, SettingsSearchIndex.search(index, "forward source").get(0).key);
+        assertEquals(Keys.MediaFileSize, SettingsSearchIndex.search(index, "kb mb gb").get(0).key);
+        assertEquals(Keys.BottomBarTabs, SettingsSearchIndex.search(index, "bottom navigation").get(0).key);
         assertEquals(Keys.AutoReply, SettingsSearchIndex.search(index, "afk cooldown").get(0).key);
-        assertEquals(Keys.CustomMessageTimeFormat, SettingsSearchIndex.search(index, "timezone utc").get(0).key);
+        assertEquals(Keys.MessageTimeFormat, SettingsSearchIndex.search(index, "timezone utc").get(0).key);
         assertEquals(Keys.PeerBadges, SettingsSearchIndex.search(index, "mutual contact").get(0).key);
         assertEquals(Keys.CallRecording, SettingsSearchIndex.search(index, "call record stereo").get(0).key);
-        assertEquals(Keys.ChatAppearancePack, SettingsSearchIndex.search(index, "sticker scale").get(0).key);
-        assertEquals(Keys.SpecialContactsBtn, SettingsSearchIndex.search(index, "special contacts").get(0).key);
+        assertEquals(Keys.ChatScreen, SettingsSearchIndex.search(index, "sticker scale").get(0).key);
+        assertEquals(Keys.SpecialContacts, SettingsSearchIndex.search(index, "special contacts").get(0).key);
     }
 }

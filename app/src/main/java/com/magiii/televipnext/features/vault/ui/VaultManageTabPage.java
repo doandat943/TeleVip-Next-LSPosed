@@ -190,10 +190,10 @@ final class VaultManageTabPage {
                 UiSheetComponents.dp(activity, 14));
 
         TextView exportBtn = UiSheetComponents.createActionButton(
-                activity, p, mediumTf, Translator.get(Keys.VaultExportBtn), UiSheetComponents.BUTTON_PRIMARY);
+                activity, p, mediumTf, Translator.get(Keys.VaultExport), UiSheetComponents.BUTTON_PRIMARY);
         exportBtn.setTextColor(p.tokens.onAccentText);
         TextView importBtn = UiSheetComponents.createActionButton(
-                activity, p, mediumTf, Translator.get(Keys.VaultImportBtn), UiSheetComponents.BUTTON_SECONDARY);
+                activity, p, mediumTf, Translator.get(Keys.VaultImport), UiSheetComponents.BUTTON_SECONDARY);
 
         LinearLayout.LayoutParams exLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         exLp.setMarginEnd(UiSheetComponents.dp(activity, 8));
@@ -635,7 +635,7 @@ final class VaultManageTabPage {
         Dialog dlg = new UiDialog.Builder(activity)
                 .setTitle(Translator.get(Keys.VaultSetBackupPasswordTitle))
                 .setView(box)
-                .setPositiveButton(Translator.get(Keys.VaultExportBtn), () -> {
+                .setPositiveButton(Translator.get(Keys.VaultExport), () -> {
                     String p1 = pwEt.getText() != null ? pwEt.getText().toString() : "";
                     String p2 = confirmEt.getText() != null ? confirmEt.getText().toString() : "";
                     if (p1.length() < 4) {

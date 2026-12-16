@@ -40,7 +40,7 @@ import com.magiii.televipnext.design.uikit.UiSheetComponents;
 import com.magiii.televipnext.design.components.UiVectorIcons;
 /**
  * Builds and renders Tab 2 (display mode, behavior switches, whitelisted chats,
- * and import/export/clear actions) inside {@link MessageFilterSheet}.
+ * and import/export/clear actions) inside {@link MessageFiltersSheet}.
  */
 final class MessageFilterOptionsTab {
 
@@ -110,7 +110,7 @@ final class MessageFilterOptionsTab {
             Runnable notifyChanged) {
         LinearLayout displayCard = UiSheetComponents.createCard(activity, p);
         displayCard.addView(UiSheetComponents.createSectionHeaderRow(
-                activity, p, mediumTf, Translator.get(Keys.FilterDisplayModeTitle),
+                activity, p, mediumTf, Translator.get(Keys.FilterDisplayMode),
                 Color.rgb(175, 82, 222), UiVectorIcons.ICON_UI));
         displayCard.addView(UiSheetComponents.createDivider(activity, p));
 
@@ -200,7 +200,7 @@ final class MessageFilterOptionsTab {
 
         LinearLayout whitelistChatsCard = UiSheetComponents.createCard(activity, p);
         whitelistChatsCard.addView(UiSheetComponents.createSectionHeaderRow(
-                activity, p, mediumTf, Translator.get(Keys.FilterWhitelistedChatsTitle),
+                activity, p, mediumTf, Translator.get(Keys.FilterWhitelistedChats),
                 Color.rgb(16, 185, 129), UiVectorIcons.ICON_MESSAGES));
         LinearLayout whitelistChatsList = new LinearLayout(activity);
         whitelistChatsList.setOrientation(LinearLayout.VERTICAL);
@@ -209,7 +209,7 @@ final class MessageFilterOptionsTab {
 
         LinearLayout ioCard = UiSheetComponents.createCard(activity, p);
         ioCard.addView(UiSheetComponents.createSectionHeaderRow(
-                activity, p, mediumTf, Translator.get(Keys.FilterImportExportTitle),
+                activity, p, mediumTf, Translator.get(Keys.FilterImportExport),
                 Color.rgb(14, 165, 233), UiVectorIcons.ICON_CONNECTIONS));
         ioCard.addView(UiSheetComponents.createDivider(activity, p));
 
@@ -434,7 +434,7 @@ final class MessageFilterOptionsTab {
                 refs.whitelistChatsList.addView(MessageFilterSheetWidgets.buildRemovableItemRow(
                         activity, p, rtl, finalTitle, "ID " + did,
                         () -> new UiDialog.Builder(activity)
-                                .setTitle(Translator.get(Keys.FilterWhitelistedChatsTitle))
+                                .setTitle(Translator.get(Keys.FilterWhitelistedChats))
                                 .setMessage(finalTitle + " (ID " + did + ")")
                                 .setPositiveButton(Translator.get(Keys.AiDeleteAction), () -> {
                                     MessageFilterConfig.setChatWhitelisted(did, null, false);

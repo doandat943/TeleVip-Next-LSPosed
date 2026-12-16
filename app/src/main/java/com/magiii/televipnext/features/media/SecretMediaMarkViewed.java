@@ -63,7 +63,7 @@ public class SecretMediaMarkViewed {
                 }
             }
             // Cross-class init runs outside INIT_LOCK to prevent lock ordering deadlocks.
-            PreventMedia.ensureSecretCleanupHooksInstalled();
+            KeepDisappearingMedia.ensureSecretCleanupHooksInstalled();
         } catch (Throwable t) {
             Logger.e(t);
         }
@@ -362,7 +362,7 @@ public class SecretMediaMarkViewed {
     }
 
     public static boolean isFeatureActive() {
-        return (ConfigManager.preventMedia != null && ConfigManager.preventMedia.isEnable())
+        return (ConfigManager.keepDisappearingMedia != null && ConfigManager.keepDisappearingMedia.isEnable())
                 || (ConfigManager.secretMediaSave != null && ConfigManager.secretMediaSave.isEnable());
     }
 

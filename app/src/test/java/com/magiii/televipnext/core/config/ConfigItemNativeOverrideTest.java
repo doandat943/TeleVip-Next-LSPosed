@@ -64,7 +64,7 @@ public class ConfigItemNativeOverrideTest {
                 .setNativeTarget(target);
         ConfigItem parent = new ConfigItem(
                 ConfigItem.EXPANDABLE_SWITCH,
-                "HideBottomBarTabs",
+                "BottomBarTabs",
                 Arrays.asList(childEnabled, childDisabled));
 
         assertTrue(parent.hasAllSwitchChildrenNativeEquivalent());
@@ -244,7 +244,7 @@ public class ConfigItemNativeOverrideTest {
 
     @Test
     public void nagramXfMarksOnlyLocalPremiumAsNative() {
-        assertNotNull(NativeFeatureRegistry.resolve(ClientManager.Client.NagramXF, Keys.LocalPremiumStatus));
+        assertNotNull(NativeFeatureRegistry.resolve(ClientManager.Client.NagramXF, Keys.LocalPremium));
         assertNull(NativeFeatureRegistry.resolve(ClientManager.Client.NagramXF, Keys.CustomDefaultFolder));
         assertNull(NativeFeatureRegistry.resolve(ClientManager.Client.NagramXF, Keys.UnlimitedPinnedChats));
     }
@@ -281,8 +281,8 @@ public class ConfigItemNativeOverrideTest {
         String[] nativeKeys = {
                 Keys.HideSeenPrivateChat, Keys.HideSeenChannel,
                 Keys.ShowDeletedPrivate, Keys.HideUpdateApp,
-                Keys.LocalPremiumStatus, Keys.RemovesContentSaving,
-                Keys.HideBottomBarTabs, Keys.AlwaysShowDownloads
+                Keys.LocalPremium, Keys.UnlockContentSaving,
+                Keys.BottomBarTabs, Keys.AlwaysShowDownloads
         };
         for (String key : nativeKeys) {
             NativeFeatureTarget target = NativeFeatureRegistry.resolve(ClientManager.Client.EntinyGram, key);
@@ -292,9 +292,9 @@ public class ConfigItemNativeOverrideTest {
         }
 
         String[] exclusiveKeys = {
-                Keys.ShowMediaFileSize, Keys.ShowMessageID,
+                Keys.MediaFileSize, Keys.ShowMessageID,
                 Keys.DisableNextChannel, Keys.AlwaysShowProxy, Keys.Calendar,
-                Keys.SayWhereCopyCameFrom, Keys.FixTLError,
+                Keys.ForwardAttribution, Keys.FixTLError,
                 Keys.CustomDefaultFolder
         };
         for (String key : exclusiveKeys) {

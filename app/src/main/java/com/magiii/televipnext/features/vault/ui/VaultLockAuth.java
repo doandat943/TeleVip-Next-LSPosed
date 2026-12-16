@@ -120,7 +120,7 @@ public final class VaultLockAuth {
         try {
             CancellationSignal cancel = new CancellationSignal();
             BiometricPrompt prompt = new BiometricPrompt.Builder(activity)
-                    .setTitle(Translator.get(Keys.VaultTitle))
+                    .setTitle(Translator.get(Keys.Vault))
                     .setSubtitle(Translator.get(Keys.VaultLockBiometricSubtitle))
                     .setNegativeButton(Translator.get(Keys.HiddenChatsUsePin), activity.getMainExecutor(),
                             (d, w) -> onFallbackToPin.run())

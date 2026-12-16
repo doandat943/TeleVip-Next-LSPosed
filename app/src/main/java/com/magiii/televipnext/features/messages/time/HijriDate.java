@@ -36,7 +36,7 @@ public class HijriDate {
     private static final Pattern HAS_MONTH_TEXT_PATTERN = Pattern.compile(".*\\p{L}{2,}.*");
 
     private static boolean isCustomCalendarEnabled() {
-        return ConfigManager.customCalendar != null && ConfigManager.customCalendar.getIntValue() != 0;
+        return ConfigManager.calendar != null && ConfigManager.calendar.getIntValue() != 0;
     }
 
     private static void enterFormat() {

@@ -31,7 +31,10 @@ import com.magiii.televipnext.design.uikit.UiBottomSheet;
 import com.magiii.televipnext.design.uikit.UiChatPickerPage;
 import com.magiii.televipnext.design.uikit.UiDesign;
 import com.magiii.televipnext.design.uikit.UiDialog;
+import com.magiii.televipnext.design.uikit.UiOptionSpec;
 import com.magiii.televipnext.design.uikit.UiSheetComponents;
+import com.magiii.televipnext.design.uikit.UiSheetScope;
+import com.magiii.televipnext.design.uikit.UiSheetSpec;
 import com.magiii.televipnext.design.components.UiVectorIcons;
 /**
  * Unified 2-tab bottom sheet for Ghost Mode Options &amp; Per-Chat Exceptions:
@@ -43,6 +46,34 @@ import com.magiii.televipnext.design.components.UiVectorIcons;
  */
 public final class GhostModeSheet {
 
+    private static final UiOptionSpec OPT_MARK_READ_AFTER_SEND =
+            UiOptionSpec.of("MarkReadAfterSend", Keys.MarkReadAfterSend);
+    private static final UiOptionSpec OPT_MARK_READ_ON_REACTION =
+            UiOptionSpec.of("MarkReadOnReaction", Keys.MarkReadOnReaction);
+    private static final UiOptionSpec OPT_QUICK_TOGGLE =
+            UiOptionSpec.of("QuickToggle", Keys.GhostQuickToggle);
+    private static final UiOptionSpec OPT_CHAT_INDICATOR =
+            UiOptionSpec.of("ChatIndicator", Keys.GhostChatIndicator);
+    private static final UiOptionSpec OPT_ALWAYS_HIDE =
+            UiOptionSpec.of("AlwaysHide", Keys.GhostAlwaysHide, Keys.GhostAlwaysHideDesc);
+    private static final UiOptionSpec OPT_ALWAYS_VISIBLE =
+            UiOptionSpec.of("AlwaysVisible", Keys.GhostAlwaysVisible, Keys.GhostAlwaysVisibleDesc);
+    private static final UiOptionSpec OPT_CUSTOM_RULES =
+            UiOptionSpec.of("CustomRules", Keys.GhostCustomRules, Keys.GhostCustomRulesDesc);
+
+    public static final UiSheetSpec SPEC = UiSheetSpec.row(
+            Keys.GhostMode, UiSheetSpec.TAB_PRIVACY, Keys.GhostModeSettings)
+            .keywords("ghost exception override per chat mark read reaction quick toggle badge indicator")
+            .options(
+                    OPT_MARK_READ_AFTER_SEND,
+                    OPT_MARK_READ_ON_REACTION,
+                    OPT_QUICK_TOGGLE,
+                    OPT_CHAT_INDICATOR,
+                    OPT_ALWAYS_HIDE,
+                    OPT_ALWAYS_VISIBLE,
+                    OPT_CUSTOM_RULES)
+            .build();
+
     private GhostModeSheet() {}
 
     public static void show(Context ctx, UiDesign.Palette p, Runnable onChanged) {
@@ -53,15 +84,13 @@ public final class GhostModeSheet {
             boolean rtl = Translator.isRtl();
 
             UiBottomSheet sheet = UiBottomSheet.create(
-                    activity, p, mediumTf, Translator.get(Keys.GhostOptionsAndExceptions), 0.88f, 680);
+                    activity, p, mediumTf, Translator.get(Keys.GhostMode), 0.88f, 680);
+            UiSheetScope ui = UiSheetScope.of(sheet, mediumTf);
             sheet.enableKeyboardInsets();
 
-            UiBottomSheet.TabController tabs = sheet.setupTabs(
-                    new String[]{
-                            Translator.get(Keys.GhostTabOptions),
-                            Translator.get(Keys.GhostTabExceptions)
-                    },
-                    0);
+            UiBottomSheet.TabController tabs = ui.tabs(
+                    Keys.GhostTabOptions,
+                    Keys.GhostTabExceptions);
             LinearLayout optionsPage = tabs.pages[0];
             LinearLayout exceptionsPage = tabs.pages[1];
 
@@ -73,34 +102,22 @@ public final class GhostModeSheet {
                 if (onChanged != null) onChanged.run();
             };
 
-            // =================================================================
-            // TAB 0: OPTIONS (Auto Mark as Read + Shortcuts & Indicator)
-            // =================================================================
-            LinearLayout autoReadCard = UiSheetComponents.createCard(activity, p);
-            autoReadCard.addView(UiSheetComponents.createSectionHeaderRow(
-                    activity, p, mediumTf, Translator.get(Keys.GhostAutoReadSection),
-                    Color.rgb(52, 199, 89), UiVectorIcons.ICON_MESSAGES));
+            LinearLayout autoReadCard = ui.card();
+            ui.sectionHeader(autoReadCard, Keys.GhostAutoReadSection,
+                    Color.rgb(52, 199, 89), UiVectorIcons.ICON_MESSAGES);
 
-            addConfigToggleRow(activity, p, rtl, autoReadCard, ConfigManager.markReadAfterSend,
-                    Keys.MarkReadAfterSend, notifyAll);
-            addConfigToggleRow(activity, p, rtl, autoReadCard, ConfigManager.markReadOnReaction,
-                    Keys.MarkReadOnReaction, notifyAll);
+            addConfigToggleRow(ui, autoReadCard, ConfigManager.markReadAfterSend, OPT_MARK_READ_AFTER_SEND, notifyAll);
+            addConfigToggleRow(ui, autoReadCard, ConfigManager.markReadOnReaction, OPT_MARK_READ_ON_REACTION, notifyAll);
             optionsPage.addView(autoReadCard, UiSheetComponents.matchWrap());
 
-            LinearLayout shortcutsCard = UiSheetComponents.createCard(activity, p);
-            shortcutsCard.addView(UiSheetComponents.createSectionHeaderRow(
-                    activity, p, mediumTf, Translator.get(Keys.GhostShortcutsSection),
-                    Color.rgb(139, 107, 255), UiVectorIcons.ICON_GHOST));
+            LinearLayout shortcutsCard = ui.card();
+            ui.sectionHeader(shortcutsCard, Keys.GhostShortcutsSection,
+                    Color.rgb(139, 107, 255), UiVectorIcons.ICON_GHOST);
 
-            addConfigToggleRow(activity, p, rtl, shortcutsCard, ConfigManager.ghostQuickToggle,
-                    Keys.GhostQuickToggle, notifyAll);
-            addConfigToggleRow(activity, p, rtl, shortcutsCard, ConfigManager.ghostChatIndicator,
-                    Keys.GhostChatIndicator, notifyAll);
+            addConfigToggleRow(ui, shortcutsCard, ConfigManager.ghostQuickToggle, OPT_QUICK_TOGGLE, notifyAll);
+            addConfigToggleRow(ui, shortcutsCard, ConfigManager.ghostChatIndicator, OPT_CHAT_INDICATOR, notifyAll);
             optionsPage.addView(shortcutsCard, UiSheetComponents.topMarginLp(activity, 12));
 
-            // =================================================================
-            // TAB 1: EXCEPTIONS (Always Ghost / Always Visible / Custom Rules)
-            // =================================================================
             LinearLayout forceCard = buildModeCard(
                     activity, sheet, p, mediumTf, rtl,
                     Keys.GhostAlwaysHide, Keys.GhostAlwaysHideDesc,
@@ -126,6 +143,9 @@ public final class GhostModeSheet {
             exceptionsPage.addView(customCard, UiSheetComponents.topMarginLp(activity, 12));
 
             refreshExceptionsHolder[0].run();
+            ui.bind(forceCard, OPT_ALWAYS_HIDE);
+            ui.bind(visibleCard, OPT_ALWAYS_VISIBLE);
+            ui.bind(customCard, OPT_CUSTOM_RULES);
             sheet.present(p.light);
         } catch (Throwable t) {
             Logger.e(t);
@@ -133,18 +153,18 @@ public final class GhostModeSheet {
     }
 
     private static void addConfigToggleRow(
-            Activity activity,
-            UiDesign.Palette p,
-            boolean rtl,
+            UiSheetScope ui,
             LinearLayout card,
             ConfigItem item,
-            String key,
+            UiOptionSpec opt,
             Runnable onChanged) {
         if (item == null) return;
-        String title = Translator.get(key);
-        String desc = Translator.getOrDefault(key + "Desc", null);
-        UiSheetComponents.addToggleRow(
-                activity, p, null, rtl, card, title, desc,
+        String title = Translator.get(opt.titleKey);
+        String desc = opt.descKey != null
+                ? Translator.get(opt.descKey)
+                : Translator.getOrDefault(opt.titleKey + "Desc", null);
+        ui.toggleText(
+                card, opt.id, title, desc,
                 item::isEnable,
                 val -> {
                     item.setEnable(val);

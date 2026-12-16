@@ -20,7 +20,7 @@ import android.widget.TextView;
 import com.magiii.televipnext.design.tokens.ContrastGuard;
 import com.magiii.televipnext.features.messages.deleted.DeletedMessageDetailsSheet;
 import com.magiii.televipnext.features.messages.deleted.DeletedMessagesConfig;
-import com.magiii.televipnext.features.messages.edits.SaveEditsHistory;
+import com.magiii.televipnext.features.messages.edits.EditHistory;
 import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.i18n.Translator;
 import com.magiii.televipnext.design.uikit.UiWrapFlowLayout;
@@ -297,7 +297,7 @@ final class VaultTimelineEntryCardBuilder {
                 UiSheetComponents.dp(activity, 14),
                 UiSheetComponents.dp(activity, 8));
         card.setForeground(UiDesign.createPillRippleOverlay(p.ripple, UiSheetComponents.dp(activity, p.cardRadiusDp)));
-        card.setOnClickListener(v -> SaveEditsHistory.openEditHistory(
+        card.setOnClickListener(v -> EditHistory.openEditHistory(
                 activity, item.account, item.dialogId, item.msgId, null, 0L, onJump));
 
         // Top row: Chat Title + Edit count pill + timestamp

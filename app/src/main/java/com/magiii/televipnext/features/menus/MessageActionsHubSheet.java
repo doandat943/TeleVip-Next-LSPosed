@@ -491,7 +491,7 @@ public final class MessageActionsHubSheet {
                         hiddenMsgCount,
                         body -> {
                             String restoreTitle = Translator.get(
-                                    Keys.MsgMenuRestoreHiddenBtn, String.valueOf(hiddenMsgCount));
+                                    Keys.MsgMenuRestoreHidden, String.valueOf(hiddenMsgCount));
                             UiSheetComponents.addActionRow(
                                     activity, p, mediumTf, rtl, body,
                                     restoreTitle, p.tokens.accentText, false,

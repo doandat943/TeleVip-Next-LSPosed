@@ -1,0 +1,259 @@
+package com.magiii.televipnext.settings;
+
+import com.magiii.televipnext.core.config.CoreFeatureCatalog;
+import com.magiii.televipnext.design.uikit.UiOptionSpec;
+import com.magiii.televipnext.design.uikit.UiSheetSpec;
+import com.magiii.televipnext.settings.ui.SettingsSearchIndex;
+import com.magiii.televipnext.settings.ui.SettingsSheetRouter;
+
+import org.junit.Test;
+
+import java.io.File;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertTrue;
+
+/**
+ * Structural Single-Source-of-Truth invariant tests pinning per-sheet {@link UiSheetSpec}
+ * declarations, {@link SettingsSheetRegistry}, {@link SettingsDeepLink}, {@link SettingsSheetRouter},
+ * {@link CoreFeatureCatalog}, {@code Keys.java}, all 42 locale JSON bundles, {@code design/}
+ * package layering, and {@link SettingsSearchIndex} sub-option discoverability.
+ */
+public class SettingsSourceOfTruthTest {
+
+    private static final String[] FORBIDDEN_ID_SUFFIXES = {
+            "Title", "Pack", "Group", "Section", "Label", "Hint"
+    };
+
+    @Test
+    public void all34SheetsHaveUniqueCleanIdsAndRoundTripUrls() throws Exception {
+        Map<String, String> en = loadJsonFile(resolveRepoFile("src/main/assets/lang/en.json"));
+        List<UiSheetSpec> sheets = SettingsSheetRegistry.allSheets();
+        assertEquals(34, sheets.size());
+
+        Set<String> seenIds = new HashSet<>();
+        int rowCount = 0;
+        int cardCount = 0;
+        int creditsCount = 0;
+
+        for (UiSheetSpec spec : sheets) {
+            assertTrue("Duplicate sheet ID: " + spec.id, seenIds.add(spec.id.toLowerCase(Locale.ROOT)));
+            assertCleanId("sheet", spec.id);
+            assertTrue("Missing en.json entry for sheet ID " + spec.id, en.containsKey(spec.id));
+
+            if (spec.kind == UiSheetSpec.Kind.SHEET_ROW) rowCount++;
+            else if (spec.kind == UiSheetSpec.Kind.ENTRY_CARD) cardCount++;
+            else if (spec.kind == UiSheetSpec.Kind.CREDITS) creditsCount++;
+
+            String url = SettingsDeepLink.buildUrl(spec.id);
+            assertEquals(SettingsDeepLink.CANONICAL_PREFIX + spec.id, url);
+            SettingsDeepLink.Target parsed = SettingsDeepLink.parseTarget(url);
+            assertNotNull("Failed round-trip for " + url, parsed);
+            assertEquals(spec.id, parsed.parentKey);
+            assertFalse("Sheet root should not have optionId: " + url, parsed.hasOption());
+        }
+
+        assertEquals(27, rowCount);
+        assertEquals(6, cardCount);
+        assertEquals(1, creditsCount);
+    }
+
+    @Test
+    public void routerBindingsMatchSheetRowsOneToOne() {
+        Set<String> registryRowIds = new HashSet<>();
+        for (UiSheetSpec spec : SettingsSheetRegistry.allSheets()) {
+            if (spec.kind == UiSheetSpec.Kind.SHEET_ROW) {
+                registryRowIds.add(spec.id);
+            }
+        }
+        Set<String> routerKeys = SettingsSheetRouter.registeredSheetKeys();
+        assertEquals(
+                "SettingsSheetRouter bindings must match SettingsSheetRegistry SHEET_ROW IDs 1-to-1",
+                registryRowIds,
+                routerKeys);
+    }
+
+    @Test
+    public void registrySectionsMatchCoreFeatureCatalogTabs() {
+        Map<String, SettingsSheetRegistry.SectionMeta> sections = SettingsSheetRegistry.allSections();
+        assertEquals(17, sections.size());
+        for (SettingsSheetRegistry.SectionMeta sec : sections.values()) {
+            int expectedTab = CoreFeatureCatalog.resolveTabIndexForSection(sec.key);
+            assertEquals("Tab mismatch for section " + sec.key, expectedTab, sec.tabIndex);
+        }
+    }
+
+    @Test
+    public void everySheetOptionHasUniqueCleanIdRoundTripsAndExistsInEnglishI18n() throws Exception {
+        Map<String, String> en = loadJsonFile(resolveRepoFile("src/main/assets/lang/en.json"));
+        int totalOptions = 0;
+
+        for (UiSheetSpec spec : SettingsSheetRegistry.allSheets()) {
+            Set<String> seenOptIds = new HashSet<>();
+            for (UiOptionSpec opt : spec.options) {
+                totalOptions++;
+                assertTrue(
+                        "Missing en.json title key " + opt.titleKey + " for sheet " + spec.id,
+                        en.containsKey(opt.titleKey));
+                if (opt.descKey != null) {
+                    assertTrue(
+                            "Missing en.json desc key " + opt.descKey + " for sheet " + spec.id,
+                            en.containsKey(opt.descKey));
+                }
+
+                assertCleanId(spec.id + "." + opt.titleKey, opt.id);
+                assertTrue(
+                        "Duplicate option ID in " + spec.id + ": " + opt.id,
+                        seenOptIds.add(opt.id.toLowerCase(Locale.ROOT)));
+
+                String url = SettingsDeepLink.buildOptionUrl(spec.id, opt.id);
+                assertEquals(SettingsDeepLink.CANONICAL_PREFIX + spec.id + "." + opt.id, url);
+                SettingsDeepLink.Target parsed = SettingsDeepLink.parseTarget(url);
+                assertNotNull("Failed parse for " + url, parsed);
+                assertEquals(spec.id, parsed.parentKey);
+                assertEquals(opt.id, parsed.optionId);
+            }
+        }
+        assertTrue("Expected > 250 declared sheet options, got " + totalOptions, totalOptions > 250);
+    }
+
+    @Test
+    public void keysConstantsMatchTheirValuesOneToOneAndAll42LocalesHaveExactKeyParity() throws Exception {
+        File keysFile = resolveRepoFile("src/main/java/com/magiii/televipnext/core/i18n/Keys.java");
+        String keysRaw = new String(Files.readAllBytes(keysFile.toPath()), StandardCharsets.UTF_8);
+        Matcher m = Pattern.compile("public static final String (\\w+)\\s*=\\s*\"([^\"]+)\";").matcher(keysRaw);
+        int count = 0;
+        while (m.find()) {
+            count++;
+            assertEquals("Keys.java constant/value mismatch", m.group(1), m.group(2));
+        }
+        assertTrue("Expected > 2000 Keys constants, got " + count, count > 2000);
+
+        File langDir = resolveRepoFile("src/main/assets/lang");
+        File[] jsonFiles = langDir.listFiles((dir, name) -> name.endsWith(".json"));
+        assertNotNull(jsonFiles);
+        assertEquals("Expected 42 locale JSON files", 42, jsonFiles.length);
+
+        Set<String> enKeys = loadJsonFile(new File(langDir, "en.json")).keySet();
+        for (File jf : jsonFiles) {
+            Set<String> locKeys = loadJsonFile(jf).keySet();
+            assertEquals("Locale key parity mismatch in " + jf.getName(), enKeys, locKeys);
+        }
+    }
+
+    @Test
+    public void designPackageHasZeroImportsFromSettingsPackage() throws Exception {
+        File designDir = resolveRepoFile("src/main/java/com/magiii/televipnext/design");
+        List<File> javaFiles = new ArrayList<>();
+        collectJavaFiles(designDir, javaFiles);
+        assertFalse("Expected Java files under design/", javaFiles.isEmpty());
+        for (File f : javaFiles) {
+            String src = new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8);
+            assertFalse(
+                    "Layering violation: design/ file references settings/: " + f.getName(),
+                    src.contains("com.magiii.televipnext.settings."));
+        }
+    }
+
+    @Test
+    public void searchIndexFindsSheetSubOptionsDirectlyFromSheetSpecs() throws Exception {
+        Map<String, String> en = loadJsonFile(resolveRepoFile("src/main/assets/lang/en.json"));
+        List<SettingsSearchIndex.Entry> entries = new ArrayList<>();
+
+        for (UiSheetSpec spec : SettingsSheetRegistry.allSheets()) {
+            String sheetTitle = en.getOrDefault(spec.id, spec.id);
+            entries.add(new SettingsSearchIndex.Entry(
+                    spec.id, spec.tabIndex, sheetTitle, "", sheetTitle, "Tab" + spec.tabIndex,
+                    spec.id, null, spec.keywords));
+            for (UiOptionSpec opt : spec.options) {
+                String canonicalKey = spec.id + "." + opt.id;
+                String title = en.getOrDefault(opt.titleKey, opt.id);
+                String desc = opt.descKey != null ? en.getOrDefault(opt.descKey, "") : "";
+                String extra = !opt.keywords.isEmpty() ? opt.keywords : sheetTitle;
+                entries.add(new SettingsSearchIndex.Entry(
+                        canonicalKey, spec.tabIndex, title, desc, sheetTitle, "Tab" + spec.tabIndex,
+                        canonicalKey, spec.id, extra));
+            }
+        }
+
+        List<SettingsSearchIndex.Entry> r1 = SettingsSearchIndex.search(entries, "receive only");
+        assertFalse(r1.isEmpty());
+        assertEquals("PrivacyShield.ReceiveOnly", r1.get(0).key);
+
+        List<SettingsSearchIndex.Entry> r2 = SettingsSearchIndex.search(entries, "double tap video skip");
+        assertFalse(r2.isEmpty());
+        assertEquals("Playback.DoubleTapSkip", r2.get(0).key);
+
+        List<SettingsSearchIndex.Entry> r3 = SettingsSearchIndex.search(entries, "report a bug");
+        assertFalse(r3.isEmpty());
+        assertEquals("Credits.BugReport", r3.get(0).key);
+
+        List<SettingsSearchIndex.Entry> r4 = SettingsSearchIndex.search(entries, "reset all settings");
+        assertFalse(r4.isEmpty());
+        assertEquals("BackupRestore.FactoryReset", r4.get(0).key);
+
+        List<SettingsSearchIndex.Entry> r5 = SettingsSearchIndex.search(entries, "hide greeting stickers");
+        assertFalse(r5.isEmpty());
+        assertEquals("ChatScreen.HideGreetingStickers", r5.get(0).key);
+
+        List<SettingsSearchIndex.Entry> r6 = SettingsSearchIndex.search(entries, "mention by numeric");
+        assertFalse(r6.isEmpty());
+        assertEquals("ChatComposer.MentionById", r6.get(0).key);
+
+        // Stealth check: HiddenChats options remain marked stealth-protected
+        assertTrue(SettingsDeepLink.isStealthBlocked("HiddenChats.Biometric", true));
+        assertFalse(SettingsDeepLink.isStealthBlocked("HiddenChats.Biometric", false));
+    }
+
+    private static void assertCleanId(String context, String id) {
+        assertNotNull("Null ID for " + context, id);
+        assertFalse("Blank ID for " + context, id.isEmpty());
+        for (String suffix : FORBIDDEN_ID_SUFFIXES) {
+            if ("TriggerTitle".equals(id) || "CustomTitle".equals(id)) continue;
+            assertFalse(
+                    "Forbidden internal UI suffix '" + suffix + "' leaked in " + context + " -> " + id,
+                    id.endsWith(suffix) && !id.equals(suffix));
+        }
+    }
+
+    private static File resolveRepoFile(String relativeFromApp) {
+        File direct = new File(relativeFromApp);
+        File fromRoot = new File("app/" + relativeFromApp);
+        File resolved = direct.exists() ? direct : fromRoot;
+        assertTrue("Could not find " + relativeFromApp, resolved.exists());
+        return resolved;
+    }
+
+    private static void collectJavaFiles(File dir, List<File> out) {
+        File[] children = dir.listFiles();
+        if (children == null) return;
+        for (File c : children) {
+            if (c.isDirectory()) collectJavaFiles(c, out);
+            else if (c.getName().endsWith(".java")) out.add(c);
+        }
+    }
+
+    private static Map<String, String> loadJsonFile(File f) throws Exception {
+        String raw = new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8);
+        Map<String, String> out = new HashMap<>();
+        Matcher m = Pattern.compile("\"([^\"]+)\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\"").matcher(raw);
+        while (m.find()) {
+            out.put(m.group(1), m.group(2).replace("\\\"", "\"").replace("\\n", "\n"));
+        }
+        assertTrue(f.getName() + " parsed too few keys: " + out.size(), out.size() > 1000);
+        return out;
+    }
+}

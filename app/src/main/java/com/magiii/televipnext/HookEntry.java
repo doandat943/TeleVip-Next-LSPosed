@@ -273,7 +273,7 @@ public final class HookEntry {
                 if (deepLinkKey != null && !deepLinkKey.isEmpty()) {
                     sc.openSettingByKey(deepLinkKey);
                 } else {
-                    sc.openView(openBug ? Keys.BugReportTitle : null);
+                    sc.openView(openBug ? Keys.BugReport : null);
                 }
             }
         }, 350L);

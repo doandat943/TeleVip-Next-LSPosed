@@ -19,7 +19,10 @@ import com.magiii.televipnext.design.uikit.UiBottomSheet;
 import com.magiii.televipnext.design.uikit.UiChatPickerPage;
 import com.magiii.televipnext.design.uikit.UiDesign;
 import com.magiii.televipnext.design.uikit.UiDialog;
+import com.magiii.televipnext.design.uikit.UiOptionSpec;
 import com.magiii.televipnext.design.uikit.UiSheetComponents;
+import com.magiii.televipnext.design.uikit.UiSheetScope;
+import com.magiii.televipnext.design.uikit.UiSheetSpec;
 import com.magiii.televipnext.features.chats.automation.SpecialContactsHooks;
 import com.magiii.televipnext.features.chats.automation.SpecialContactsStore;
 import com.magiii.televipnext.telegram.virtuals.messenger.LocalDialogCatalog;
@@ -30,13 +33,25 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 
 /**
  * Privacy bottom sheet for tracking profile/status changes of selected Special Contacts.
  */
 public final class SpecialContactsSheet {
+
+    private static final UiOptionSpec OPT_TRACK =
+            UiOptionSpec.of("Track", Keys.SpecialContactsTrack);
+    private static final UiOptionSpec OPT_CLEAR_LOG =
+            UiOptionSpec.of("ClearLog", Keys.SpecialContactsClearLog);
+
+    public static final UiSheetSpec SPEC = UiSheetSpec.row(
+            Keys.SpecialContacts, UiSheetSpec.TAB_PRIVACY, Keys.PrivacyProtectionSettings)
+            .keywords("special contacts tracker monitor online status username profile changes")
+            .options(
+                    OPT_TRACK,
+                    OPT_CLEAR_LOG)
+            .build();
 
     private SpecialContactsSheet() {}
 
@@ -47,21 +62,23 @@ public final class SpecialContactsSheet {
             Typeface mediumTf = AndroidHelpers.mediumTypeface();
             boolean rtl = Translator.isRtl();
             UiBottomSheet sheet = UiBottomSheet.create(
-                    activity, p, mediumTf, Translator.get(Keys.SpecialContactsBtn), 0.88f, 640);
+                    activity, p, mediumTf, Translator.get(Keys.SpecialContacts), 0.88f, 640);
+            UiSheetScope ui = UiSheetScope.of(sheet, mediumTf);
             LinearLayout content = sheet.content;
 
-            LinearLayout trackerCard = UiSheetComponents.createCard(activity, p);
+            LinearLayout trackerCard = ui.card();
             final TextView[] countPillRef = new TextView[1];
-            countPillRef[0] = UiSheetComponents.addValueRow(
-                    activity, p, null, rtl, trackerCard,
-                    Translator.get(Keys.SpecialContactsTrack),
-                    Translator.get(Keys.SpecialContactsBtnDesc),
+            countPillRef[0] = ui.valueText(
+                    trackerCard,
+                    OPT_TRACK.id,
+                    Translator.get(OPT_TRACK.titleKey),
+                    Translator.get(Keys.SpecialContactsDesc),
                     formatPillCount(getVisibleSpecialContactsCount()),
                     () -> pickSpecialContact(activity, sheet, p, mediumTf, rtl, countPillRef[0], onChanged),
                     true);
             content.addView(trackerCard, UiSheetComponents.matchWrap());
 
-            LinearLayout historyCard = UiSheetComponents.createCard(activity, p);
+            LinearLayout historyCard = ui.card();
             LinearLayout body = new LinearLayout(activity);
             body.setOrientation(LinearLayout.VERTICAL);
             int pad = UiSheetComponents.dp(activity, 14);
@@ -113,6 +130,7 @@ public final class SpecialContactsSheet {
                         })
                         .setNegativeButton(Translator.get(Keys.Cancel), null)
                         .show());
+                ui.bind(clearBtn, OPT_CLEAR_LOG);
                 body.addView(clearBtn, UiSheetComponents.topMarginLp(activity, 12));
             }
             historyCard.addView(body, UiSheetComponents.matchWrap());

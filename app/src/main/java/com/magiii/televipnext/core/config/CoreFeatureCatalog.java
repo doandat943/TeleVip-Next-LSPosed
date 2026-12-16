@@ -7,7 +7,7 @@ import com.magiii.televipnext.features.privacy.hidephone.HidePhone;
 import com.magiii.televipnext.features.messages.time.MessageTimeModifier;
 import com.magiii.televipnext.features.ui.declutter.AlwaysShowDownloads;
 import com.magiii.televipnext.features.ui.declutter.AlwaysShowProxy;
-import com.magiii.televipnext.features.ui.chatlist.ChatListUxHooks;
+import com.magiii.televipnext.features.ui.chatlist.ChatListHooks;
 import com.magiii.televipnext.features.ui.font.CustomFont;
 import com.magiii.televipnext.features.ui.chatlist.HideBottomBarTabs;
 import com.magiii.televipnext.features.ui.declutter.HideNewChatButton;
@@ -41,8 +41,8 @@ public final class CoreFeatureCatalog {
         tabs.put(Keys.MediaSettings, FeatureSpec.Tab.CHATS);
         tabs.put(Keys.SendingInteractionSettings, FeatureSpec.Tab.CHATS);
         tabs.put(Keys.FiltersAutomationSettings, FeatureSpec.Tab.CHATS);
-        tabs.put(Keys.DesignStudioTitle, FeatureSpec.Tab.APPEARANCE);
-        tabs.put(Keys.LiquidGlassSettings, FeatureSpec.Tab.APPEARANCE);
+        tabs.put(Keys.DesignStudio, FeatureSpec.Tab.APPEARANCE);
+        tabs.put(Keys.LiquidGlass, FeatureSpec.Tab.APPEARANCE);
         tabs.put(Keys.InterfaceLayoutSettings, FeatureSpec.Tab.APPEARANCE);
         tabs.put(Keys.DisplayFormattingSettings, FeatureSpec.Tab.APPEARANCE);
         tabs.put(Keys.NavigationShortcutsSettings, FeatureSpec.Tab.APPEARANCE);
@@ -77,24 +77,24 @@ public final class CoreFeatureCatalog {
                     MessageFilterHooks::refreshVisibleViews));
 
             reg.register(FeatureSpec.liveRefresh(
-                    Keys.CustomMessageTimeFormat, FeatureSpec.Tab.CHATS, Keys.MessagesSettings,
+                    Keys.MessageTimeFormat, FeatureSpec.Tab.CHATS, Keys.MessagesSettings,
                     MessageTimeModifier::refreshAllVisibleDeletedCells));
 
             reg.register(FeatureSpec.liveRefresh(
-                    Keys.DesignStudioTitle, FeatureSpec.Tab.APPEARANCE, Keys.DesignStudioTitle,
+                    Keys.DesignStudio, FeatureSpec.Tab.APPEARANCE, Keys.DesignStudio,
                     () -> {
                         TelegramAtmosphereHook.refreshAll();
                         TelegramThemeEngine.refreshLive();
                     }));
 
             reg.register(FeatureSpec.liveRefresh(
-                    Keys.LiquidGlass, FeatureSpec.Tab.APPEARANCE, Keys.LiquidGlassSettings,
+                    Keys.LiquidGlass, FeatureSpec.Tab.APPEARANCE, Keys.LiquidGlass,
                     () -> {
                         if (LiquidGlass.isSupported()) LiquidGlass.reloadFromPrefs();
                     }));
 
             reg.register(FeatureSpec.liveRefresh(
-                    Keys.CustomAppFont, FeatureSpec.Tab.APPEARANCE, Keys.DisplayFormattingSettings,
+                    Keys.CustomFont, FeatureSpec.Tab.APPEARANCE, Keys.DisplayFormattingSettings,
                     () -> {
                         Context ctx = Utils.getCurrentActivity();
                         if (ctx != null) CustomFont.reloadLiveAndSweep(ctx);
@@ -105,7 +105,7 @@ public final class CoreFeatureCatalog {
                     PeerBadges::refreshLiveViews));
 
             reg.register(FeatureSpec.liveRefresh(
-                    Keys.HideBottomBarTabs, FeatureSpec.Tab.APPEARANCE, Keys.InterfaceLayoutSettings,
+                    Keys.BottomBarTabs, FeatureSpec.Tab.APPEARANCE, Keys.InterfaceLayoutSettings,
                     () -> {
                         if (HideBottomBarTabs.isSupported()) HideBottomBarTabs.refreshAll();
                     }));
@@ -123,8 +123,8 @@ public final class CoreFeatureCatalog {
                     AlwaysShowDownloads::refreshAll));
 
             reg.register(FeatureSpec.liveRefresh(
-                    Keys.ChatListUx, FeatureSpec.Tab.APPEARANCE, Keys.InterfaceLayoutSettings,
-                    ChatListUxHooks::refreshLiveDialogsHeaderTitle));
+                    Keys.ChatList, FeatureSpec.Tab.APPEARANCE, Keys.InterfaceLayoutSettings,
+                    ChatListHooks::refreshLiveDialogsHeaderTitle));
 
             registered = true;
         }

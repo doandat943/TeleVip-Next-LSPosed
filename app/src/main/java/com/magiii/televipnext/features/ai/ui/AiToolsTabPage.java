@@ -39,7 +39,7 @@ import com.magiii.televipnext.design.uikit.UiSheetComponents;
 import com.magiii.televipnext.design.components.UiVectorIcons;
 /**
  * Tools &amp; MCP connectors, Telegram AI integrations, and Privacy &amp; Guardrails tab
- * extracted from {@link AiPlatformSheet}.
+ * extracted from {@link AiSettingsSheet}.
  */
 final class AiToolsTabPage {
 
@@ -55,7 +55,7 @@ final class AiToolsTabPage {
             Handler main,
             AtomicBoolean dismissed,
             BiConsumer<String, Boolean> showToast,
-            AiPlatformSheet.SheetCallbacks callbacks) {
+            AiSettingsSheet.SheetCallbacks callbacks) {
         page.removeAllViews();
         int padH = AndroidHelpers.dp(activity, 16);
         AiConfig.State state = AiConfig.getState();
@@ -189,7 +189,7 @@ final class AiToolsTabPage {
                 callbacks::onExternalChanged, true);
 
         privCard.addView(UiSheetComponents.createDivider(activity, p));
-        AiPlatformSheet.addFieldLabel(activity, p, mediumTf, rtl, privCard,
+        AiSettingsSheet.addFieldLabel(activity, p, mediumTf, rtl, privCard,
                 Translator.get(Keys.AiMaxConcurrency), padH, AndroidHelpers.dp(activity, 12));
         TextView cDesc = new TextView(activity);
         cDesc.setText(Translator.get(Keys.AiMaxConcurrencyDesc));
@@ -206,7 +206,7 @@ final class AiToolsTabPage {
         final int[] activeConc = new int[]{AiConfig.getState().maxConcurrency};
         List<TextView> concChips = new ArrayList<>();
         for (int n : concOpts) {
-            TextView chip = AiPlatformSheet.buildSelectChip(activity, p, mediumTf, String.valueOf(n), n == activeConc[0]);
+            TextView chip = AiSettingsSheet.buildSelectChip(activity, p, mediumTf, String.valueOf(n), n == activeConc[0]);
             concChips.add(chip);
             chip.setOnClickListener(v -> {
                 if (activeConc[0] != n) {
@@ -217,7 +217,7 @@ final class AiToolsTabPage {
                 st.maxConcurrency = n;
                 AiConfig.saveState(st);
                 for (int k = 0; k < concOpts.length; k++) {
-                    AiPlatformSheet.styleSelectChip(activity, p, mediumTf, concChips.get(k), concOpts[k] == n);
+                    AiSettingsSheet.styleSelectChip(activity, p, mediumTf, concChips.get(k), concOpts[k] == n);
                 }
                 callbacks.onExternalChanged();
             });
@@ -228,7 +228,7 @@ final class AiToolsTabPage {
         privCard.addView(cGroup, cgLp);
 
         privCard.addView(UiSheetComponents.createDivider(activity, p));
-        AiPlatformSheet.addFieldLabel(activity, p, mediumTf, rtl, privCard,
+        AiSettingsSheet.addFieldLabel(activity, p, mediumTf, rtl, privCard,
                 Translator.get(Keys.AiDefaultContextMessages), padH, AndroidHelpers.dp(activity, 12));
         TextView ctxDesc = new TextView(activity);
         ctxDesc.setText(Translator.get(Keys.AiDefaultContextMessagesDesc));
@@ -250,18 +250,18 @@ final class AiToolsTabPage {
             for (int k = 0; k < ctxOpts.length; k++) {
                 boolean sel = ctxOpts[k] == activeCtx[0];
                 if (sel) matchesPreset = true;
-                AiPlatformSheet.styleSelectChip(activity, p, mediumTf, ctxChips.get(k), sel);
+                AiSettingsSheet.styleSelectChip(activity, p, mediumTf, ctxChips.get(k), sel);
             }
             if (customCtxChipRef[0] != null) {
                 boolean customSel = !matchesPreset && activeCtx[0] > 0;
                 customCtxChipRef[0].setText(customSel
                         ? Translator.get(Keys.AiContextCustomCountValue, activeCtx[0])
                         : Translator.get(Keys.AiContextCustomCount));
-                AiPlatformSheet.styleSelectChip(activity, p, mediumTf, customCtxChipRef[0], customSel);
+                AiSettingsSheet.styleSelectChip(activity, p, mediumTf, customCtxChipRef[0], customSel);
             }
         };
         for (int n : ctxOpts) {
-            TextView chip = AiPlatformSheet.buildSelectChip(
+            TextView chip = AiSettingsSheet.buildSelectChip(
                     activity, p, mediumTf, String.valueOf(n), n == activeCtx[0]);
             ctxChips.add(chip);
             chip.setOnClickListener(v -> {
@@ -277,7 +277,7 @@ final class AiToolsTabPage {
             });
             ctxGroup.addView(chip);
         }
-        customCtxChipRef[0] = AiPlatformSheet.buildSelectChip(
+        customCtxChipRef[0] = AiSettingsSheet.buildSelectChip(
                 activity, p, mediumTf, Translator.get(Keys.AiContextCustomCount), false);
         customCtxChipRef[0].setOnClickListener(v -> AiMessageMenuHooks.promptCustomMessageCount(
                 activity,
@@ -324,7 +324,7 @@ final class AiToolsTabPage {
         title.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
         col.addView(title, UiSheetComponents.matchWrap());
 
-        String host = AiPlatformSheet.extractHost(tc.endpointUrl);
+        String host = AiSettingsSheet.extractHost(tc.endpointUrl);
         String typeLabel = tc.isMcp()
                 ? Translator.get(Keys.AiToolTypeMcp)
                 : Translator.get(Keys.AiToolTypeRest);
@@ -340,7 +340,7 @@ final class AiToolsTabPage {
         col.addView(sub, UiSheetComponents.matchWrap());
 
         UiDesign.PillSwitchView sw = new UiDesign.PillSwitchView(activity, tc.enabled, p);
-        FrameLayout swHolder = AiPlatformSheet.wrapSwitchTouchTarget(activity, sw, v -> {
+        FrameLayout swHolder = AiSettingsSheet.wrapSwitchTouchTarget(activity, sw, v -> {
             boolean next = !sw.isChecked();
             sw.setChecked(next, true);
             sw.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
@@ -375,7 +375,7 @@ final class AiToolsTabPage {
             Handler main,
             AtomicBoolean dismissed,
             BiConsumer<String, Boolean> showToast,
-            AiPlatformSheet.SheetCallbacks callbacks) {
+            AiSettingsSheet.SheetCallbacks callbacks) {
         LinearLayout sub = sheet.pushPage(
                 Translator.get(isNew ? Keys.AiAddToolConnector : Keys.AiEditToolConnector), null);
         if (sub == null) return;
@@ -384,12 +384,12 @@ final class AiToolsTabPage {
 
         LinearLayout card = UiSheetComponents.createCard(activity, p);
 
-        EditText nameEt = AiPlatformSheet.addLabeledField(activity, p, mediumTf, rtl, card,
+        EditText nameEt = AiSettingsSheet.addLabeledField(activity, p, mediumTf, rtl, card,
                 Translator.get(Keys.AiToolNameLabel), draft.name, "e.g. Tavily MCP / Brave Search",
                 InputType.TYPE_CLASS_TEXT, padH, AndroidHelpers.dp(activity, 14));
 
         // Connector Type selector
-        AiPlatformSheet.addFieldLabel(activity, p, mediumTf, rtl, card,
+        AiSettingsSheet.addFieldLabel(activity, p, mediumTf, rtl, card,
                 Translator.get(Keys.AiToolTypeLabel), padH, AndroidHelpers.dp(activity, 10));
         final String[] typeRef = {draft.type};
         LinearLayout typeWrap = new LinearLayout(activity);
@@ -406,7 +406,7 @@ final class AiToolsTabPage {
                     {AiToolConnector.TYPE_REST_SEARCH, Translator.get(Keys.AiToolTypeRest)}
             };
             for (String[] o : opts) {
-                TextView ch = AiPlatformSheet.buildSelectChip(activity, p, mediumTf, o[1], o[0].equals(typeRef[0]));
+                TextView ch = AiSettingsSheet.buildSelectChip(activity, p, mediumTf, o[1], o[0].equals(typeRef[0]));
                 ch.setOnClickListener(v -> {
                     if (!o[0].equals(typeRef[0])) {
                         v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
@@ -420,17 +420,17 @@ final class AiToolsTabPage {
         };
         rebuildType[0].run();
 
-        EditText urlEt = AiPlatformSheet.addLabeledField(activity, p, mediumTf, rtl, card,
+        EditText urlEt = AiSettingsSheet.addLabeledField(activity, p, mediumTf, rtl, card,
                 Translator.get(Keys.AiWebSearchEndpointLabel), draft.endpointUrl,
                 "https://mcp.example.com/mcp",
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI, padH, AndroidHelpers.dp(activity, 10));
 
-        EditText keyEt = AiPlatformSheet.addLabeledField(activity, p, mediumTf, rtl, card,
+        EditText keyEt = AiSettingsSheet.addLabeledField(activity, p, mediumTf, rtl, card,
                 Translator.get(Keys.AiWebSearchApiKeyLabel), draft.apiKey,
                 "Optional Bearer API key",
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD, padH, AndroidHelpers.dp(activity, 10));
 
-        EditText headersEt = AiPlatformSheet.addLabeledField(activity, p, mediumTf, rtl, card,
+        EditText headersEt = AiSettingsSheet.addLabeledField(activity, p, mediumTf, rtl, card,
                 Translator.get(Keys.AiExtraHeadersLabel), draft.extraHeadersJson,
                 "{\"X-API-Key\":\"...\"}",
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE, padH, AndroidHelpers.dp(activity, 10));
@@ -439,7 +439,7 @@ final class AiToolsTabPage {
         headersEt.setGravity(Gravity.TOP | (rtl ? Gravity.RIGHT : Gravity.LEFT));
         headersEt.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
 
-        EditText toolNameEt = AiPlatformSheet.addLabeledField(activity, p, mediumTf, rtl, card,
+        EditText toolNameEt = AiSettingsSheet.addLabeledField(activity, p, mediumTf, rtl, card,
                 Translator.get(Keys.AiWebSearchToolNameLabel), draft.defaultToolName,
                 "web_search",
                 InputType.TYPE_CLASS_TEXT, padH, AndroidHelpers.dp(activity, 10));
@@ -462,9 +462,9 @@ final class AiToolsTabPage {
         dsLp.setMargins(padH, AndroidHelpers.dp(activity, 8), padH, 0);
         card.addView(discStatusTv, dsLp);
 
-        AiPlatformSheet.ToolDiscoveryHook discHook = AiPlatformSheet.getToolDiscoveryHook();
+        AiSettingsSheet.ToolDiscoveryHook discHook = AiSettingsSheet.getToolDiscoveryHook();
         if (discHook != null) {
-            TextView discBtn = AiPlatformSheet.buildTintedAccentButton(
+            TextView discBtn = AiSettingsSheet.buildTintedAccentButton(
                     activity, p, mediumTf, Translator.get(Keys.AiDiscoverTools));
             LinearLayout.LayoutParams dbLp = UiSheetComponents.matchWrap();
             dbLp.setMargins(padH, AndroidHelpers.dp(activity, 10), padH, 0);
@@ -482,7 +482,7 @@ final class AiToolsTabPage {
                 probe.extraHeadersJson = headersEt.getText() != null ? headersEt.getText().toString().trim() : "";
                 discBtn.setEnabled(false);
                 discBtn.setText(Translator.get(Keys.AiThinking));
-                AiPlatformSheet.IO_EXECUTOR.execute(() -> {
+                AiSettingsSheet.IO_EXECUTOR.execute(() -> {
                     try {
                         List<AiToolConnector.ToolSpec> tools = discHook.discoverTools(probe);
                         main.post(() -> {
@@ -515,11 +515,11 @@ final class AiToolsTabPage {
         btnBar.setGravity(Gravity.END);
 
         if (!isNew) {
-            TextView delBtn = AiPlatformSheet.buildDangerButton(
+            TextView delBtn = AiSettingsSheet.buildDangerButton(
                     activity, p, mediumTf, Translator.get(Keys.AiDeleteToolConnector));
             delBtn.setOnClickListener(v -> {
                 String connName = !TextUtils.isEmpty(draft.name) ? draft.name : draft.endpointUrl;
-                AiPlatformSheet.confirmDelete(
+                AiSettingsSheet.confirmDelete(
                         activity,
                         Translator.get(Keys.AiDeleteToolConnector),
                         connName,
@@ -538,7 +538,7 @@ final class AiToolsTabPage {
             btnBar.addView(delBtn, dlp);
         }
 
-        TextView saveBtn = AiPlatformSheet.buildPrimaryButton(
+        TextView saveBtn = AiSettingsSheet.buildPrimaryButton(
                 activity, p, mediumTf, Translator.get(Keys.AiSaveWebSearch));
         saveBtn.setOnClickListener(v -> {
             String url = urlEt.getText() != null ? urlEt.getText().toString().trim() : "";

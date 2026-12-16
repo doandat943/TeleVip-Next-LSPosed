@@ -14,12 +14,12 @@ public final class CleanLinksConfig {
 
     private static final JsonConfigStore<State> STORE = JsonConfigStore
             .builder(State.class,
-                    JsonConfigStore.configPrefsStorage(Keys.CleanTrackingLinksData, Keys.CleanTrackingLinks),
+                    JsonConfigStore.configPrefsStorage(Keys.CleanLinksData, Keys.CleanLinks),
                     State::new)
             .copy(State::copy)
             .afterLoad(s -> {
-                if (ConfigPreferences.isInitialized() && ConfigPreferences.contains(Keys.CleanTrackingLinks)) {
-                    s.enabled = ConfigPreferences.getBoolean(Keys.CleanTrackingLinks);
+                if (ConfigPreferences.isInitialized() && ConfigPreferences.contains(Keys.CleanLinks)) {
+                    s.enabled = ConfigPreferences.getBoolean(Keys.CleanLinks);
                 }
                 if (s.linkPreviewRules == null || s.linkPreviewRules.trim().isEmpty()) {
                     s.linkPreviewRules = LinkPreviewFixer.DEFAULT_RULES;
@@ -90,8 +90,8 @@ public final class CleanLinksConfig {
     public static void save(State state) {
         State norm = state != null ? state.copy() : new State();
         STORE.save(norm);
-        if (ConfigManager.cleanTrackingLinks != null) {
-            ConfigManager.cleanTrackingLinks.setEnable(norm.enabled);
+        if (ConfigManager.cleanLinks != null) {
+            ConfigManager.cleanLinks.setEnable(norm.enabled);
         }
     }
 

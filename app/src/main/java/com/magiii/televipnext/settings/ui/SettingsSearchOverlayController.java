@@ -1,7 +1,6 @@
 package com.magiii.televipnext.settings.ui;
 
 import android.content.Context;
-import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
@@ -17,7 +16,6 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewConfiguration;
 import android.view.ViewGroup;
-import android.view.ViewParent;
 import android.view.ViewTreeObserver;
 import android.view.animation.DecelerateInterpolator;
 import android.view.inputmethod.EditorInfo;
@@ -30,21 +28,32 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 
 import com.magiii.televipnext.core.config.ConfigItem;
+import com.magiii.televipnext.core.config.NativeFeatureRegistry;
 import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.i18n.Translator;
 import com.magiii.televipnext.design.uikit.UiWrapFlowLayout;
 import com.magiii.televipnext.features.hiddenchats.HiddenChatsConfig;
+import com.magiii.televipnext.features.ui.chatlist.HideBottomBarTabs;
 import com.magiii.televipnext.features.ui.theming.LiquidGlass;
+import com.magiii.televipnext.telegram.clients.ClientManager;
+import com.magiii.televipnext.updater.UpdateManager;
 
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
+import java.util.function.IntFunction;
 
 import com.magiii.televipnext.core.utils.AndroidHelpers;
 import com.magiii.televipnext.design.uikit.UiDesign;
 import com.magiii.televipnext.design.components.UiVectorIcons;
+import com.magiii.televipnext.design.uikit.UiOptionSpec;
+import com.magiii.televipnext.design.uikit.UiSheetSpec;
+import com.magiii.televipnext.settings.SettingsDeepLink;
 import com.magiii.televipnext.settings.SettingsDeepLinkHooks;
+import com.magiii.televipnext.settings.SettingsSheetNavigationHost;
+import com.magiii.televipnext.settings.SettingsSheetRegistry;
 /**
  * Manages Pull-to-Search gestures, the fullscreen cross-tab search overlay, IME-aware
  * search result scrolling, layout-safe jump/highlight navigation, and virtual search actions
@@ -78,7 +87,9 @@ final class SettingsSearchOverlayController {
     private final List<SettingsSearchIndex.Entry> searchEntries = new ArrayList<>();
     private final Map<String, View> searchableRowViews = new HashMap<>();
     private final Map<String, Runnable> searchableActions = new HashMap<>();
-    private final Map<String, Runnable> expandableOpenRunners = new HashMap<>();
+    private final Map<String, SettingsDeepLink.Target> searchableSubOptions = new HashMap<>();
+    private final Map<String, Runnable> sheetOpenRunners = new HashMap<>();
+    private final Map<String, Consumer<Boolean>> expandableOpenRunners = new HashMap<>();
 
     private boolean isSearchActive = false;
     private int searchAnimGeneration = 0;
@@ -126,6 +137,8 @@ final class SettingsSearchOverlayController {
         searchEntries.clear();
         searchableRowViews.clear();
         searchableActions.clear();
+        searchableSubOptions.clear();
+        sheetOpenRunners.clear();
         expandableOpenRunners.clear();
     }
 
@@ -176,10 +189,114 @@ final class SettingsSearchOverlayController {
                 key, null, extraTerms));
     }
 
-    void registerExpandableOpenRunner(String key, Runnable openRunner) {
+    void registerExpandableOpenRunner(String key, Consumer<Boolean> openRunner) {
         if (key != null && openRunner != null) {
             expandableOpenRunners.put(key, openRunner);
         }
+    }
+
+    void registerSheetOpenRunner(String key, Runnable openRunner) {
+        if (key != null && !key.isEmpty() && openRunner != null) {
+            sheetOpenRunners.put(key, openRunner);
+        }
+    }
+
+    /**
+     * Derives parent-sheet extra search terms directly from each sheet's own {@link UiSheetSpec}
+     * (localized sub-option titles + sheet extra keywords).
+     */
+    static String buildCatalogSheetExtraTerms(String sheetId) {
+        UiSheetSpec spec = SettingsSheetRegistry.getSheet(sheetId);
+        if (spec == null) return null;
+        StringBuilder sb = new StringBuilder();
+        for (UiOptionSpec opt : spec.options) {
+            String t = Translator.get(opt.titleKey);
+            if (t != null && !t.isEmpty()) {
+                if (sb.length() > 0) sb.append(' ');
+                sb.append(t);
+            }
+        }
+        if (!spec.keywords.isEmpty()) {
+            if (sb.length() > 0) sb.append(' ');
+            sb.append(spec.keywords);
+        }
+        return sb.toString();
+    }
+
+    /**
+     * Auto-indexes Credits and every sheet's declared {@link UiOptionSpec} entries into Settings
+     * Search. Tapping any sub-option search result opens its parent sheet directly on the right
+     * sub-tab, smoothly glides to that row, and pulses the two-beat spotlight.
+     */
+    void indexCatalogSubOptions(IntFunction<String> tabTitleResolver, Runnable openCreditsAction) {
+        boolean stealthHidden = HiddenChatsConfig.isStealthHiddenInSettings();
+        boolean hasNativeForClient = NativeFeatureRegistry.hasAnyForClient(ClientManager.getCurrent());
+        boolean bottomTabsSupported = HideBottomBarTabs.isSupported();
+        boolean liquidGlassSupported = LiquidGlass.isSupported();
+
+        String creditsTitle = Translator.get(Keys.Credits);
+        if (openCreditsAction != null) {
+            Runnable scopedCredits = () -> SettingsSheetNavigationHost.runInSheetScope(
+                    Keys.Credits, null, openCreditsAction);
+            registerActionEntry(
+                    Keys.Credits, UiSheetSpec.TAB_TOOLS,
+                    creditsTitle,
+                    Translator.get(Keys.CreditsTagline),
+                    creditsTitle, creditsTitle,
+                    buildCatalogSheetExtraTerms(Keys.Credits),
+                    scopedCredits);
+        }
+
+        for (UiSheetSpec sheet : SettingsSheetRegistry.allSheets()) {
+            if (sheet.stealth && stealthHidden) continue;
+            if (Keys.BottomBarTabs.equals(sheet.id) && !bottomTabsSupported) continue;
+            if (Keys.LiquidGlass.equals(sheet.id) && !liquidGlassSupported) continue;
+
+            String sheetTitle = Translator.get(sheet.id);
+            String tabTitle = sheet.kind == UiSheetSpec.Kind.CREDITS
+                    ? creditsTitle
+                    : tabTitleResolver.apply(sheet.tabIndex);
+
+            for (UiOptionSpec opt : sheet.options) {
+                if (Keys.AllowNativeClientFeatures.equals(opt.titleKey) && !hasNativeForClient) continue;
+
+                String canonicalKey = sheet.id + "." + opt.id;
+                String title = Translator.get(opt.titleKey);
+                String subtitle = resolveOptionSubtitle(opt);
+                String extra = !opt.keywords.isEmpty() ? opt.keywords : sheetTitle;
+
+                searchableSubOptions.put(canonicalKey, new SettingsDeepLink.Target(sheet.id, opt.id));
+                searchEntries.add(new SettingsSearchIndex.Entry(
+                        canonicalKey,
+                        sheet.tabIndex,
+                        title,
+                        subtitle,
+                        sheetTitle,
+                        tabTitle,
+                        canonicalKey,
+                        sheet.id,
+                        extra));
+            }
+        }
+    }
+
+    private static String resolveOptionSubtitle(UiOptionSpec opt) {
+        if (Keys.Language.equals(opt.titleKey)) {
+            String selectedLang = Translator.getSelectedLanguage();
+            return Translator.LANG_AUTO.equals(selectedLang)
+                    ? Translator.get(Keys.LanguageAuto)
+                    : Translator.getLanguageDisplayName(selectedLang);
+        }
+        if (Keys.CheckForUpdates.equals(opt.titleKey)) {
+            return Translator.get(Keys.CheckForUpdatesDesc, UpdateManager.getCurrentVersionTag());
+        }
+        if (Keys.DeveloperChannel.equals(opt.titleKey)) {
+            return "@televipnext";
+        }
+        if (Keys.CreditsSourceCode.equals(opt.titleKey)) {
+            return "GitHub";
+        }
+        return opt.descKey != null ? Translator.get(opt.descKey) : "";
     }
 
     String collectChildrenSearchTerms(List<ConfigItem> children) {
@@ -700,20 +817,20 @@ final class SettingsSearchOverlayController {
             UiWrapFlowLayout chipGroup = new UiWrapFlowLayout(ctx, 8f, 8f, isRtl);
             String[] popularKeys = {
                     Keys.GhostModeSettings,
-                    Keys.ShowDeletedMessages,
-                    Keys.AiPlatform,
-                    Keys.TranslatorProvider,
-                    Keys.HiddenChatsVault,
+                    Keys.DeletedMessages,
+                    Keys.AiSettings,
+                    Keys.Translator,
+                    Keys.HiddenChats,
                     Keys.PrivacyShield,
-                    Keys.LiquidGlassSettings,
-                    Keys.SettingsBackupTitle
+                    Keys.LiquidGlass,
+                    Keys.BackupRestore
             };
             float chipRadius = dp(14);
             for (String key : popularKeys) {
-                if (Keys.HiddenChatsVault.equals(key) && HiddenChatsConfig.isStealthHiddenInSettings()) {
+                if (Keys.HiddenChats.equals(key) && HiddenChatsConfig.isStealthHiddenInSettings()) {
                     continue;
                 }
-                if (Keys.LiquidGlassSettings.equals(key) && !LiquidGlass.isSupported()) {
+                if (Keys.LiquidGlass.equals(key) && !LiquidGlass.isSupported()) {
                     continue;
                 }
                 final String label = Translator.get(key);
@@ -822,47 +939,113 @@ final class SettingsSearchOverlayController {
         return row;
     }
 
-    boolean navigateToKey(String key) {
-        if (key == null || key.isEmpty()) return false;
-        SettingsSearchIndex.Entry matched = null;
-        for (SettingsSearchIndex.Entry e : searchEntries) {
-            if (e != null && key.equals(e.key)) {
-                matched = e;
-                break;
+    boolean navigateToDeepLink(SettingsDeepLink.Target target, boolean coldOpen) {
+        if (target == null || target.parentKey == null || target.parentKey.isEmpty()) return false;
+        SettingsSearchIndex.Entry matched = findEntryByKey(target.parentKey);
+        if (matched == null) return false;
+
+        closeSearch();
+
+        // 1. Virtual action entries (e.g. CreditsSheet)
+        Runnable directAction = searchableActions.get(matched.key);
+        if (directAction != null) {
+            Runnable open = () -> SettingsSheetNavigationHost.runInSheetScope(
+                    matched.key, target.optionId, directAction);
+            if (coldOpen) {
+                host.getUiHandler().postDelayed(open, 220L);
+            } else {
+                open.run();
             }
+            return true;
         }
-        if (matched == null) {
-            for (SettingsSearchIndex.Entry e : searchEntries) {
-                if (e != null && key.equalsIgnoreCase(e.key)) {
-                    matched = e;
-                    break;
+
+        // 2. Sheet-opening rows & entry cards: position background tab + auto-open sheet directly
+        Runnable sheetOpen = sheetOpenRunners.get(matched.key);
+        if (sheetOpen != null) {
+            final int targetTab = Math.max(0, Math.min(host.getTabCount() - 1, matched.tabIndex));
+            SettingsTabPagerView tabPager = host.getTabPager();
+            if (tabPager != null) {
+                if (coldOpen) {
+                    tabPager.jumpToTab(targetTab);
+                } else {
+                    tabPager.springToTab(targetTab, 0f);
                 }
             }
+            // Silently align parent row/card in the background scroll view so dismissing the sheet
+            // reveals the exact parent entry in context.
+            final View parentRow = searchableRowViews.get(matched.key);
+            final ScrollView scroll = host.getTabScrollView(targetTab);
+            final LinearLayout container = host.getTabContainer(targetTab);
+            if (parentRow != null && scroll != null && container != null) {
+                waitForLayoutAndRun(container, parentRow, scroll, () ->
+                        SettingsDeepLinkHooks.smoothScrollToView(scroll, parentRow, container, false, null));
+            }
+            Runnable open = () -> SettingsSheetNavigationHost.runInSheetScope(
+                    matched.key, target.optionId, sheetOpen);
+            if (coldOpen) {
+                host.getUiHandler().postDelayed(open, 220L);
+            } else {
+                open.run();
+            }
+            return true;
         }
-        if (matched == null) return false;
-        navigateToSearchResult(matched);
+
+        // 3. Top-level switch, expandable group, expandable child, or inline picker
+        navigateToRowEntry(matched, coldOpen);
         return true;
+    }
+
+    private SettingsSearchIndex.Entry findEntryByKey(String key) {
+        if (key == null || key.isEmpty()) return null;
+        for (SettingsSearchIndex.Entry e : searchEntries) {
+            if (e != null && key.equals(e.key)) {
+                return e;
+            }
+        }
+        for (SettingsSearchIndex.Entry e : searchEntries) {
+            if (e != null && key.equalsIgnoreCase(e.key)) {
+                return e;
+            }
+        }
+        return null;
     }
 
     private void navigateToSearchResult(SettingsSearchIndex.Entry entry) {
         if (entry == null) return;
         closeSearch();
 
+        SettingsDeepLink.Target subTarget = searchableSubOptions.get(entry.key);
+        if (subTarget != null) {
+            navigateToDeepLink(subTarget, false);
+            return;
+        }
+
         Runnable directAction = searchableActions.get(entry.key);
         if (directAction != null) {
             directAction.run();
             return;
         }
+        navigateToRowEntry(entry, false);
+    }
 
+    private void navigateToRowEntry(SettingsSearchIndex.Entry entry, boolean coldOpen) {
         final int targetTab = Math.max(0, Math.min(host.getTabCount() - 1, entry.tabIndex));
         SettingsTabPagerView tabPager = host.getTabPager();
         if (tabPager != null) {
-            tabPager.springToTab(targetTab, 0f);
+            if (coldOpen) {
+                tabPager.jumpToTab(targetTab);
+            } else {
+                tabPager.springToTab(targetTab, 0f);
+            }
         }
+
+        boolean expandedParentAnimated = false;
         if (entry.parentKey != null) {
-            Runnable openParent = expandableOpenRunners.get(entry.parentKey);
+            Consumer<Boolean> openParent = expandableOpenRunners.get(entry.parentKey);
             if (openParent != null) {
-                openParent.run();
+                boolean animateExpand = !coldOpen;
+                openParent.accept(animateExpand);
+                expandedParentAnimated = animateExpand;
             }
         }
 
@@ -872,18 +1055,33 @@ final class SettingsSearchOverlayController {
         final UiDesign.Palette p = host.getCurrentPalette();
         if (targetView == null || scroll == null || container == null) return;
 
-        final Runnable scrollAndPulse = () -> {
+        // Wait until Telegram's fragment enter slide-in (~280ms on cold open) or parent group
+        // height expansion (~230ms on warm open) settles before gliding to center and spotlighting.
+        final long settleDelayMs = coldOpen ? 280L : (expandedParentAnimated ? 235L : 0L);
+
+        final Runnable scrollThenPulse = () -> {
             if (!scroll.isAttachedToWindow()) return;
-            int relTop = computeRelativeTop(targetView, container);
-            int scrollTarget = Math.max(0, relTop - dp(24));
-            scroll.smoothScrollTo(0, scrollTarget);
-            if (p != null) {
-                pulseHighlightRow(targetView, p);
-            }
+            SettingsDeepLinkHooks.smoothScrollToView(scroll, targetView, container, true, () -> {
+                if (p != null && targetView.isAttachedToWindow()) {
+                    SettingsDeepLinkHooks.pulseHighlightView(targetView, p);
+                }
+            });
         };
 
-        // Wait for the next layout pass after GONE -> VISIBLE on tabPager / childrenContainer
-        // so getTop() reflects actual laid-out coordinates instead of stale 0.
+        waitForLayoutAndRun(container, targetView, scroll, () -> {
+            if (settleDelayMs > 0L) {
+                scroll.postDelayed(scrollThenPulse, settleDelayMs);
+            } else {
+                scrollThenPulse.run();
+            }
+        });
+    }
+
+    private static void waitForLayoutAndRun(
+            final LinearLayout container,
+            final View targetView,
+            final ScrollView scroll,
+            final Runnable action) {
         ViewTreeObserver vto = container.getViewTreeObserver();
         if (vto != null && vto.isAlive()) {
             final boolean[] executed = {false};
@@ -899,7 +1097,7 @@ final class SettingsSearchOverlayController {
                 if (curVto != null && curVto.isAlive()) {
                     curVto.removeOnGlobalLayoutListener(listenerHolder[0]);
                 }
-                scroll.post(scrollAndPulse);
+                scroll.post(action);
             };
             vto.addOnGlobalLayoutListener(listenerHolder[0]);
             container.requestLayout();
@@ -910,27 +1108,12 @@ final class SettingsSearchOverlayController {
                     if (curVto != null && curVto.isAlive()) {
                         curVto.removeOnGlobalLayoutListener(listenerHolder[0]);
                     }
-                    scrollAndPulse.run();
+                    action.run();
                 }
             }, 90L);
         } else {
-            scroll.post(scrollAndPulse);
+            scroll.post(action);
         }
-    }
-
-    private static int computeRelativeTop(View view, ViewGroup ancestor) {
-        int top = 0;
-        View current = view;
-        while (current != null && current != ancestor) {
-            top += current.getTop();
-            ViewParent parent = current.getParent();
-            current = parent instanceof View ? (View) parent : null;
-        }
-        return top;
-    }
-
-    private void pulseHighlightRow(final View target, UiDesign.Palette p) {
-        SettingsDeepLinkHooks.pulseHighlightView(target, p);
     }
 
     private int dp(float v) {

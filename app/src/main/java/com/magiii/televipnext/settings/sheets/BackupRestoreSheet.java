@@ -47,14 +47,43 @@ import com.magiii.televipnext.design.uikit.UiBottomSheet;
 import com.magiii.televipnext.design.uikit.UiDesign;
 import com.magiii.televipnext.design.uikit.UiDialog;
 import com.magiii.televipnext.design.uikit.UiFilePicker;
+import com.magiii.televipnext.design.uikit.UiOptionSpec;
+import com.magiii.televipnext.design.uikit.UiSheetScope;
+import com.magiii.televipnext.design.uikit.UiSheetSpec;
 /**
  * Self-contained bottom sheet for exporting, restoring, and factory-resetting portable
  * TeleVip Next app-wide Settings configurations via {@code .json} files or clipboard JSON with a
  * full Import Preview and Merge vs. Reset &amp; Apply selector.
  */
-public final class SettingsBackupSheet {
+public final class BackupRestoreSheet {
 
-    private SettingsBackupSheet() {}
+    private static final UiOptionSpec OPT_INCLUDE_API_KEYS =
+            UiOptionSpec.of("IncludeApiKeys", Keys.SettingsBackupIncludeApiKeys, Keys.SettingsBackupIncludeApiKeysDesc);
+    private static final UiOptionSpec OPT_EXPORT_FILE =
+            UiOptionSpec.of("ExportFile", Keys.SettingsBackupExportFile);
+    private static final UiOptionSpec OPT_COPY_JSON =
+            UiOptionSpec.of("CopyJson", Keys.SettingsBackupCopyJson);
+    private static final UiOptionSpec OPT_IMPORT_FILE =
+            UiOptionSpec.of("ImportFile", Keys.SettingsBackupImportFile);
+    private static final UiOptionSpec OPT_PASTE_JSON =
+            UiOptionSpec.of("PasteJson", Keys.SettingsBackupPasteJson);
+    private static final UiOptionSpec OPT_FACTORY_RESET =
+            UiOptionSpec.of("FactoryReset", Keys.FactoryReset, Keys.FactoryResetDesc,
+                    "reset default factory clear preferences khoi phuc mac dinh dat lai");
+
+    public static final UiSheetSpec SPEC = UiSheetSpec.card(
+                    Keys.BackupRestore, UiSheetSpec.TAB_TOOLS, Keys.BackupRestore)
+            .keywords("settings config backup restore export import json clipboard reset default factory sao luu khoi phuc mac dinh dat lai cau hinh")
+            .options(
+                    OPT_INCLUDE_API_KEYS,
+                    OPT_EXPORT_FILE,
+                    OPT_COPY_JSON,
+                    OPT_IMPORT_FILE,
+                    OPT_PASTE_JSON,
+                    OPT_FACTORY_RESET)
+            .build();
+
+    private BackupRestoreSheet() {}
 
     public static void show(
             Context ctx,
@@ -74,10 +103,11 @@ public final class SettingsBackupSheet {
 
             final UiBottomSheet sheet = UiBottomSheet.create(
                     activity, p, mediumTf,
-                    Translator.get(Keys.SettingsBackupTitle),
+                    Translator.get(Keys.BackupRestore),
                     Translator.get(Keys.SettingsBackupSubtitle),
                     0.88f, 640)
                     .setFixedHeight(true);
+            final UiSheetScope ui = UiSheetScope.of(sheet, mediumTf);
             sheet.enableKeyboardInsets();
             final LinearLayout content = sheet.content;
 
@@ -118,14 +148,16 @@ public final class SettingsBackupSheet {
             apiWarnTv.setBackground(warnBg);
             apiWarnTv.setVisibility(View.GONE);
 
-            exportCard.addView(buildSwitchRow(activity, p, mediumTf, rtl,
+            View includeApiKeysRow = buildSwitchRow(activity, p, mediumTf, rtl,
                     Translator.get(Keys.SettingsBackupIncludeApiKeys),
                     Translator.get(Keys.SettingsBackupIncludeApiKeysDesc),
                     false,
                     v -> {
                         includeApiKeys[0] = v;
                         apiWarnTv.setVisibility(v ? View.VISIBLE : View.GONE);
-                    }));
+                    });
+            exportCard.addView(includeApiKeysRow);
+            ui.bind(includeApiKeysRow, OPT_INCLUDE_API_KEYS);
 
             LinearLayout.LayoutParams warnLp = UiSheetComponents.matchWrap();
             warnLp.setMargins(AndroidHelpers.dp(activity, 16), AndroidHelpers.dp(activity, 4), AndroidHelpers.dp(activity, 16), AndroidHelpers.dp(activity, 4));
@@ -195,13 +227,13 @@ public final class SettingsBackupSheet {
             resetCardLp.topMargin = AndroidHelpers.dp(activity, 12);
 
             TextView resetHeader = createSectionCaption(activity, p, mediumTf, rtl,
-                    Translator.get(Keys.FactoryResetSettings));
+                    Translator.get(Keys.FactoryReset));
             resetHeader.setTextColor(p.tokens.dangerRed);
             resetHeader.setPadding(AndroidHelpers.dp(activity, 16), AndroidHelpers.dp(activity, 14), AndroidHelpers.dp(activity, 16), AndroidHelpers.dp(activity, 4));
             resetCard.addView(resetHeader, UiSheetComponents.matchWrap());
 
             TextView resetHintTv = new TextView(activity);
-            resetHintTv.setText(Translator.get(Keys.FactoryResetSettingsDesc));
+            resetHintTv.setText(Translator.get(Keys.FactoryResetDesc));
             resetHintTv.setTextColor(p.textSecondary);
             resetHintTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
             resetHintTv.setLineSpacing(AndroidHelpers.dp(activity, 1.8f), 1f);
@@ -407,6 +439,12 @@ public final class SettingsBackupSheet {
                 dismissed.set(true);
                 UiFilePicker.clearPendingCallback();
             });
+
+            ui.bind(exportFileBtn, OPT_EXPORT_FILE);
+            ui.bind(copyJsonBtn, OPT_COPY_JSON);
+            ui.bind(importFileBtn, OPT_IMPORT_FILE);
+            ui.bind(pasteJsonBtn, OPT_PASTE_JSON);
+            ui.bind(resetCard, OPT_FACTORY_RESET);
 
             sheet.present(p.light);
         } catch (Throwable t) {
@@ -754,23 +792,23 @@ public final class SettingsBackupSheet {
         appendCat(parts, cats, SettingsBackupCodec.CAT_CHATS, Translator.get(Keys.TabChats));
         appendCat(parts, cats, SettingsBackupCodec.CAT_APPEARANCE, Translator.get(Keys.TabAppearance));
         appendCat(parts, cats, SettingsBackupCodec.CAT_TOOLS, Translator.get(Keys.TabTools));
-        appendCat(parts, cats, SettingsBackupCodec.CAT_CREDITS, Translator.get(Keys.CreditsTitle));
+        appendCat(parts, cats, SettingsBackupCodec.CAT_CREDITS, Translator.get(Keys.Credits));
         if (parsed.messageFilters != null) {
             parts.add(Translator.get(Keys.CommonCountBadge,
                     Translator.get(Keys.MessageFilters), parsed.filterRuleCount()));
         }
         if (parsed.translator != null) {
-            parts.add(Translator.get(Keys.CommonLabelParen, Translator.get(Keys.TranslatorProvider),
+            parts.add(Translator.get(Keys.CommonLabelParen, Translator.get(Keys.Translator),
                     TranslatorConfig.getProviderShortName(parsed.translator.provider)));
         }
         if (parsed.aiPlatform != null) {
             int providerCount = parsed.aiPlatform.providers != null ? parsed.aiPlatform.providers.size() : 0;
-            String aiLabel = Translator.get(Keys.AiPlatform);
+            String aiLabel = Translator.get(Keys.AiSettings);
             parts.add(providerCount > 0
                     ? Translator.get(Keys.CommonCountBadge, aiLabel, providerCount)
                     : aiLabel);
         } else {
-            appendCat(parts, cats, SettingsBackupCodec.CAT_AI, Translator.get(Keys.AiPlatform));
+            appendCat(parts, cats, SettingsBackupCodec.CAT_AI, Translator.get(Keys.AiSettings));
         }
         return TextUtils.join(" \u00B7 ", parts);
     }

@@ -146,7 +146,7 @@ public class ForwardedMessageDate {
         ForwardedMessageDateFormatter.CustomDay customDate = null;
         ForwardedMessageDateFormatter.CustomDay customNow = null;
         try {
-            if (ConfigManager.customCalendar != null && ConfigManager.customCalendar.getIntValue() != 0) {
+            if (ConfigManager.calendar != null && ConfigManager.calendar.getIntValue() != 0) {
                 CalendarDate cd = ConverterCalendar.toCalendar(fwdEpochSec * 1000L);
                 CalendarDate cn = ConverterCalendar.toCalendar(nowMillis);
                 if (cd != null && cn != null) {

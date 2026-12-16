@@ -152,16 +152,16 @@ public class SecretMediaSaveTest {
     @Test
     public void preventMediaMatchesDiscriminatorHandlesByteIntAndEmpty() {
         FakeByteDiscRunnable rByte = new FakeByteDiscRunnable((byte) 2);
-        assertTrue(PreventMedia.matchesDiscriminator(rByte, "a:2"));
-        assertFalse(PreventMedia.matchesDiscriminator(rByte, "a:3"));
-        assertTrue(PreventMedia.matchesDiscriminator(rByte, ""));
-        assertTrue(PreventMedia.matchesDiscriminator(rByte, null));
-        assertFalse(PreventMedia.matchesDiscriminator(null, "a:2"));
+        assertTrue(KeepDisappearingMedia.matchesDiscriminator(rByte, "a:2"));
+        assertFalse(KeepDisappearingMedia.matchesDiscriminator(rByte, "a:3"));
+        assertTrue(KeepDisappearingMedia.matchesDiscriminator(rByte, ""));
+        assertTrue(KeepDisappearingMedia.matchesDiscriminator(rByte, null));
+        assertFalse(KeepDisappearingMedia.matchesDiscriminator(null, "a:2"));
 
         FakeIntDiscRunnable rInt = new FakeIntDiscRunnable(7);
-        assertTrue(PreventMedia.matchesDiscriminator(rInt, "tag:7"));
-        assertFalse(PreventMedia.matchesDiscriminator(rInt, "tag:1"));
-        assertFalse(PreventMedia.matchesDiscriminator(rInt, "missing:7"));
+        assertTrue(KeepDisappearingMedia.matchesDiscriminator(rInt, "tag:7"));
+        assertFalse(KeepDisappearingMedia.matchesDiscriminator(rInt, "tag:1"));
+        assertFalse(KeepDisappearingMedia.matchesDiscriminator(rInt, "missing:7"));
     }
 
     @Test

@@ -37,12 +37,38 @@ import com.magiii.televipnext.core.utils.MainThread;
 import com.magiii.televipnext.core.utils.ModuleStorage;
 import com.magiii.televipnext.design.uikit.UiBottomSheet;
 import com.magiii.televipnext.design.uikit.UiDesign;
+import com.magiii.televipnext.design.uikit.UiOptionSpec;
 import com.magiii.televipnext.design.uikit.UiSheetComponents;
+import com.magiii.televipnext.design.uikit.UiSheetScope;
+import com.magiii.televipnext.design.uikit.UiSheetSpec;
 import com.magiii.televipnext.design.components.UiVectorIcons;
 /**
  * Bottom sheet for configuring Custom Storage Path (FR-128) and Smart Save Folders.
  */
 public final class StoragePathSheet {
+
+    private static final UiOptionSpec OPT_MODE_A = UiOptionSpec.of("ModeA", Keys.StorageModeASection);
+    private static final UiOptionSpec OPT_NO_MEDIA = UiOptionSpec.of(
+            "NoMedia", Keys.StorageNoMedia, Keys.StorageNoMediaDesc);
+    private static final UiOptionSpec OPT_SMART_SAVE = UiOptionSpec.of(
+            "SmartSave", Keys.StorageSmartSave, Keys.StorageSmartSaveDesc);
+    private static final UiOptionSpec OPT_BASE_FOLDER = UiOptionSpec.of("BaseFolder", Keys.StorageBaseFolder);
+    private static final UiOptionSpec OPT_ORGANIZE_BY_CHAT = UiOptionSpec.of(
+            "OrganizeByChat", Keys.StorageOrganizeByChat, Keys.StorageOrganizeByChatDesc);
+    private static final UiOptionSpec OPT_SAVE_ALL_DOWNLOADS = UiOptionSpec.of(
+            "SaveAllDownloads", Keys.StorageSaveAllDownloads, Keys.StorageSaveAllDownloadsDesc);
+
+    public static final UiSheetSpec SPEC = UiSheetSpec.row(
+                    Keys.StoragePath, UiSheetSpec.TAB_CHATS, Keys.MediaSettings)
+            .keywords("storage path download folder sdcard gallery nomedia media save organize")
+            .options(
+                    OPT_MODE_A,
+                    OPT_NO_MEDIA,
+                    OPT_SMART_SAVE,
+                    OPT_BASE_FOLDER,
+                    OPT_ORGANIZE_BY_CHAT,
+                    OPT_SAVE_ALL_DOWNLOADS)
+            .build();
 
     private StoragePathSheet() {}
 
@@ -55,8 +81,9 @@ public final class StoragePathSheet {
             Handler mainHandler = new Handler(Looper.getMainLooper());
 
             UiBottomSheet sheet = UiBottomSheet.create(
-                    activity, p, mediumTf, Translator.get(Keys.CustomStoragePath), 0.90f, 680)
+                    activity, p, mediumTf, Translator.get(Keys.StoragePath), 0.90f, 680)
                     .setFixedHeight(true);
+            UiSheetScope ui = UiSheetScope.of(sheet, mediumTf);
             sheet.enableKeyboardInsets();
             LinearLayout content = sheet.content;
 
@@ -64,20 +91,15 @@ public final class StoragePathSheet {
             final AtomicBoolean dismissed = new AtomicBoolean(false);
             final AtomicInteger previewGen = new AtomicInteger(0);
 
-            // 1. Master Toggle Card
-            LinearLayout toggleCard = UiSheetComponents.createCard(activity, p);
+            LinearLayout toggleCard = ui.card();
 
-            // 2. Mode A — Media Storage Root Card
-            LinearLayout modeACard = UiSheetComponents.createCard(activity, p);
-            modeACard.addView(UiSheetComponents.createSectionHeaderRow(
-                    activity, p, mediumTf, Translator.get(Keys.StorageModeASection),
-                    Color.rgb(255, 77, 126), UiVectorIcons.ICON_MEDIA));
+            LinearLayout modeACard = ui.card();
+            ui.sectionHeader(modeACard, Keys.StorageModeASection,
+                    Color.rgb(255, 77, 126), UiVectorIcons.ICON_MEDIA);
 
-            // 3. Mode B — Smart Save Folders Card
-            LinearLayout modeBCard = UiSheetComponents.createCard(activity, p);
-            modeBCard.addView(UiSheetComponents.createSectionHeaderRow(
-                    activity, p, mediumTf, Translator.get(Keys.StorageModeBSection),
-                    Color.rgb(0, 122, 255), UiVectorIcons.ICON_CONNECTIONS));
+            LinearLayout modeBCard = ui.card();
+            ui.sectionHeader(modeBCard, Keys.StorageModeBSection,
+                    Color.rgb(0, 122, 255), UiVectorIcons.ICON_CONNECTIONS);
 
             final Runnable[] refreshChips = new Runnable[1];
             final Runnable[] refreshPreview = new Runnable[1];
@@ -152,11 +174,12 @@ public final class StoragePathSheet {
                 });
             };
 
-            masterSwRef[0] = UiSheetComponents.addKeyToggleRow(activity, p, rtl, toggleCard, Keys.CustomStoragePath, null,
+            masterSwRef[0] = UiSheetComponents.addKeyToggleRow(activity, p, rtl, toggleCard, Keys.StoragePath, null,
                     () -> state.enabled, v -> state.enabled = v, persistAndRefresh, false);
+            ui.bindMaster(masterSwRef[0]);
 
             TextView hintTv = new TextView(activity);
-            hintTv.setText(Translator.get(Keys.CustomStoragePathHint));
+            hintTv.setText(Translator.get(Keys.StoragePathHint));
             hintTv.setTextColor(p.textSecondary);
             hintTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
             hintTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
@@ -167,7 +190,6 @@ public final class StoragePathSheet {
             toggleCard.addView(hintTv, hLp);
             content.addView(toggleCard, UiSheetComponents.matchWrap());
 
-            // Mode A Preset Chips
             modeACard.addView(UiSheetComponents.createDivider(activity, p));
             LinearLayout modeABox = new LinearLayout(activity);
             modeABox.setOrientation(LinearLayout.VERTICAL);
@@ -243,7 +265,6 @@ public final class StoragePathSheet {
             mpLp.topMargin = UiSheetComponents.dp(activity, 8);
             modeABox.addView(modeAPreviewTv, mpLp);
 
-            // Custom Path Input + Live Probe Button
             LinearLayout customPathBox = new LinearLayout(activity);
             customPathBox.setOrientation(LinearLayout.VERTICAL);
             LinearLayout.LayoutParams cpbLp = UiSheetComponents.matchWrap();
@@ -316,25 +337,24 @@ public final class StoragePathSheet {
             customPathBoxHolder[0] = customPathBox;
             modeABox.addView(customPathBox, cpbLp);
             modeACard.addView(modeABox, UiSheetComponents.matchWrap());
+            ui.bind(modeABox, OPT_MODE_A);
 
-            UiSheetComponents.addKeyToggleRow(activity, p, rtl, modeACard,
-                    Keys.StorageNoMedia, Keys.StorageNoMediaDesc,
+            ui.toggle(modeACard,
+                    OPT_NO_MEDIA,
                     () -> state.createNoMediaFile, v -> { ensureMasterEnabled.run(); state.createNoMediaFile = v; },
-                    persistAndRefresh, true);
+                    persistAndRefresh);
 
             content.addView(modeACard, UiSheetComponents.topMarginLp(activity, 12));
 
-            // Mode B — Smart Save Folders controls
-            UiSheetComponents.addKeyToggleRow(activity, p, rtl, modeBCard,
-                    Keys.StorageSmartSave, Keys.StorageSmartSaveDesc,
+            ui.toggle(modeBCard,
+                    OPT_SMART_SAVE,
                     () -> state.smartSaveEnabled, v -> { if (v) ensureMasterEnabled.run(); state.smartSaveEnabled = v; },
-                    persistAndRefresh, true);
+                    persistAndRefresh);
 
             LinearLayout modeBSubGroup = new LinearLayout(activity);
             modeBSubGroup.setOrientation(LinearLayout.VERTICAL);
             modeBSubGroupHolder[0] = modeBSubGroup;
 
-            // Base folder input
             modeBSubGroup.addView(UiSheetComponents.createDivider(activity, p));
             LinearLayout baseBox = new LinearLayout(activity);
             baseBox.setOrientation(LinearLayout.VERTICAL);
@@ -356,18 +376,18 @@ public final class StoragePathSheet {
             beLp.topMargin = UiSheetComponents.dp(activity, 8);
             baseBox.addView(baseEt, beLp);
             modeBSubGroup.addView(baseBox, UiSheetComponents.matchWrap());
+            ui.bind(baseBox, OPT_BASE_FOLDER);
 
-            UiSheetComponents.addKeyToggleRow(activity, p, rtl, modeBSubGroup,
-                    Keys.StorageOrganizeByChat, Keys.StorageOrganizeByChatDesc,
+            ui.toggle(modeBSubGroup,
+                    OPT_ORGANIZE_BY_CHAT,
                     () -> state.organizeByChat, v -> { if (v) ensureMasterEnabled.run(); state.organizeByChat = v; },
-                    persistAndRefresh, true);
+                    persistAndRefresh);
 
-            UiSheetComponents.addKeyToggleRow(activity, p, rtl, modeBSubGroup,
-                    Keys.StorageSaveAllDownloads, Keys.StorageSaveAllDownloadsDesc,
+            ui.toggle(modeBSubGroup,
+                    OPT_SAVE_ALL_DOWNLOADS,
                     () -> state.saveAllToDownloads, v -> { if (v) ensureMasterEnabled.run(); state.saveAllToDownloads = v; },
-                    persistAndRefresh, true);
+                    persistAndRefresh);
 
-            // Live Smart Save Path Preview
             modeBSubGroup.addView(UiSheetComponents.createDivider(activity, p));
             TextView smartPreviewTv = new TextView(activity);
             smartPreviewTv.setTextColor(p.tokens.accentText);

@@ -7,23 +7,23 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
-public class PreventMediaTest {
+public class KeepDisappearingMediaTest {
 
     @Test
     public void burnAfterReadingSplitModeControlsReceiptsAndLocalDestructionIndependently() {
         // Both off -> normal Telegram behavior
-        assertFalse(PreventMedia.shouldBlockReadReceipt(false, false));
-        assertFalse(PreventMedia.shouldBlockLocalDestruction(false, false));
+        assertFalse(KeepDisappearingMedia.shouldBlockReadReceipt(false, false));
+        assertFalse(KeepDisappearingMedia.shouldBlockLocalDestruction(false, false));
 
-        // PreventMedia only -> block both read receipt and local destruction
-        assertTrue(PreventMedia.shouldBlockReadReceipt(true, false));
-        assertTrue(PreventMedia.shouldBlockLocalDestruction(true, false));
+        // KeepDisappearingMedia only -> block both read receipt and local destruction
+        assertTrue(KeepDisappearingMedia.shouldBlockReadReceipt(true, false));
+        assertTrue(KeepDisappearingMedia.shouldBlockLocalDestruction(true, false));
 
         // ReportViewedKeepLocal ON -> allow read receipt to sender, STILL block local destruction
-        assertFalse(PreventMedia.shouldBlockReadReceipt(true, true));
-        assertTrue(PreventMedia.shouldBlockLocalDestruction(true, true));
-        assertFalse(PreventMedia.shouldBlockReadReceipt(false, true));
-        assertTrue(PreventMedia.shouldBlockLocalDestruction(false, true));
+        assertFalse(KeepDisappearingMedia.shouldBlockReadReceipt(true, true));
+        assertTrue(KeepDisappearingMedia.shouldBlockLocalDestruction(true, true));
+        assertFalse(KeepDisappearingMedia.shouldBlockReadReceipt(false, true));
+        assertTrue(KeepDisappearingMedia.shouldBlockLocalDestruction(false, true));
     }
 
     @SuppressWarnings("unused")
@@ -40,15 +40,15 @@ public class PreventMediaTest {
     @Test
     public void resolveEmptyMessagesMediaMethodSupportsMappedLambdaAndUnobfuscatedFallback() {
         assertEquals("lambda$emptyMessagesMedia$9",
-                PreventMedia.resolveEmptyMessagesMediaMethod(
+                KeepDisappearingMedia.resolveEmptyMessagesMediaMethod(
                         FakeStorageMappedLambda.class, "lambda$emptyMessagesMedia$9"));
         assertEquals("emptyMessagesMedia",
-                PreventMedia.resolveEmptyMessagesMediaMethod(
+                KeepDisappearingMedia.resolveEmptyMessagesMediaMethod(
                         FakeStorageUnobfuscated.class, "emptyMessagesMediaLambda"));
         assertEquals("emptyMessagesMedia",
-                PreventMedia.resolveEmptyMessagesMediaMethod(
+                KeepDisappearingMedia.resolveEmptyMessagesMediaMethod(
                         FakeStorageUnobfuscated.class, "missingObfuscatedName"));
-        assertNull(PreventMedia.resolveEmptyMessagesMediaMethod(Object.class, "emptyMessagesMediaLambda"));
-        assertNull(PreventMedia.resolveEmptyMessagesMediaMethod(null, "a"));
+        assertNull(KeepDisappearingMedia.resolveEmptyMessagesMediaMethod(Object.class, "emptyMessagesMediaLambda"));
+        assertNull(KeepDisappearingMedia.resolveEmptyMessagesMediaMethod(null, "a"));
     }
 }

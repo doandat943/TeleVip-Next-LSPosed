@@ -103,12 +103,12 @@ public final class ConfirmSendingConfig {
 
     public static boolean isEnabled() {
         return ConfigPreferences.isInitialized()
-                && ConfigPreferences.getBoolean(Keys.ConfirmBeforeSending);
+                && ConfigPreferences.getBoolean(Keys.ConfirmSending);
     }
 
     public static void setEnabled(boolean v) {
         if (!ConfigPreferences.isInitialized()) return;
-        ConfigPreferences.putBoolean(Keys.ConfirmBeforeSending, v);
+        ConfigPreferences.putBoolean(Keys.ConfirmSending, v);
     }
 
     public static boolean getStickerEnabled() { return getBoolDefaultTrue(Keys.ConfirmSendSticker); }

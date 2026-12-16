@@ -30,7 +30,7 @@ import com.magiii.televipnext.design.uikit.UiChatPickerPage;
 import com.magiii.televipnext.design.uikit.UiDesign;
 import com.magiii.televipnext.design.uikit.UiSheetComponents;
 /**
- * Unified "Apply to" scope selector used by {@link MessageFilterSheet} across Global Settings,
+ * Unified "Apply to" scope selector used by {@link MessageFiltersSheet} across Global Settings,
  * in-chat rule management, and direct message-context filtering. Lets every rule target any combination
  * of chat categories ({@code Channels}, {@code Groups}, {@code Private Chats}) and/or one or more
  * specific chats chosen via an in-sheet searchable Telegram dialog picker.

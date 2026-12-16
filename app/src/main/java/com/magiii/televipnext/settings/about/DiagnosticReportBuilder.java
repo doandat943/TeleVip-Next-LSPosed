@@ -26,7 +26,7 @@ import com.magiii.televipnext.design.custom.DesignConfig;
 import com.magiii.televipnext.features.ai.core.AiConfig;
 import com.magiii.televipnext.features.ai.core.AiModelRef;
 import com.magiii.televipnext.features.ai.core.AiProvider;
-import com.magiii.televipnext.features.chats.ChatUxConfig;
+import com.magiii.televipnext.features.chats.ChatComposerConfig;
 import com.magiii.televipnext.features.chats.automation.AutoForwardConfig;
 import com.magiii.televipnext.features.chats.automation.AutoReplyConfig;
 import com.magiii.televipnext.features.chats.automation.NotificationGuardConfig;
@@ -41,7 +41,7 @@ import com.magiii.televipnext.features.media.PlaybackConfig;
 import com.magiii.televipnext.features.menus.MenuHubConfig;
 import com.magiii.televipnext.features.messages.autosplit.AutoSplitConfig;
 import com.magiii.televipnext.features.messages.confirm.ConfirmSendingConfig;
-import com.magiii.televipnext.features.messages.forward.CopyAttributionConfig;
+import com.magiii.televipnext.features.messages.forward.ForwardAttributionConfig;
 import com.magiii.televipnext.features.messages.menu.MessageMenuConfig;
 import com.magiii.televipnext.features.messages.time.MessageTimeConfig;
 import com.magiii.televipnext.features.privacy.PrivacyShieldConfig;
@@ -49,9 +49,9 @@ import com.magiii.televipnext.features.privacy.hidephone.HidePhone;
 import com.magiii.televipnext.features.privacy.links.CleanLinksConfig;
 import com.magiii.televipnext.features.storage.StoragePathConfig;
 import com.magiii.televipnext.features.translator.TranslatorConfig;
-import com.magiii.televipnext.features.ui.chatappearance.ChatAppearanceConfig;
+import com.magiii.televipnext.features.ui.chatappearance.ChatScreenConfig;
 import com.magiii.televipnext.features.ui.chatlist.BottomBarTabsConfig;
-import com.magiii.televipnext.features.ui.chatlist.ChatListUxConfig;
+import com.magiii.televipnext.features.ui.chatlist.ChatListConfig;
 import com.magiii.televipnext.features.ui.font.CustomFontConfig;
 import com.magiii.televipnext.features.ui.peerbadges.PeerBadgesConfig;
 import com.magiii.televipnext.features.ui.theming.LiquidGlass;
@@ -1147,7 +1147,7 @@ public final class DiagnosticReportBuilder {
 
     public static void addComplexFeatureSummary(Set<String> active, ConfigItem item, String key) {
         try {
-            if (Keys.ShowDeletedMessages.equals(key)) {
+            if (Keys.DeletedMessages.equals(key)) {
                 if (ConfigManager.isShowDeletedAnyEnabled()) {
                     List<String> scopes = new ArrayList<>();
                     if (ConfigManager.showDeletedPrivate != null && ConfigManager.showDeletedPrivate.isEnable()) scopes.add("P");
@@ -1177,7 +1177,7 @@ public final class DiagnosticReportBuilder {
                     int ruleCount = st != null && st.rules != null ? st.rules.size() : 0;
                     active.add(key + " (" + ruleCount + " rules)");
                 }
-            } else if (Keys.TranslatorProvider.equals(key)) {
+            } else if (Keys.Translator.equals(key)) {
                 TranslatorConfig.State st = TranslatorConfig.getState();
                 boolean provOn = TranslatorConfig.isEnabled();
                 boolean bubbleOn = st != null && st.bubbleTranslateEnabled;
@@ -1195,9 +1195,9 @@ public final class DiagnosticReportBuilder {
                 }
             } else if (Keys.ProxyScraper.equals(key)) {
                 if (ProxyScraperConfig.isEnabled()) active.add(key);
-            } else if (Keys.ShowMediaFileSize.equals(key)) {
+            } else if (Keys.MediaFileSize.equals(key)) {
                 if (MediaFileSizeConfig.isEnabled()) active.add(key);
-            } else if (Keys.HideBottomBarTabs.equals(key)) {
+            } else if (Keys.BottomBarTabs.equals(key)) {
                 if (BottomBarTabsConfig.isCustomized()) active.add(key);
             } else if (Keys.LiquidGlass.equals(key)) {
                 int mode = LiquidGlass.getMode();
@@ -1206,24 +1206,24 @@ public final class DiagnosticReportBuilder {
                 else if (mode == LiquidGlass.MODE_OFF) active.add(key + " (Off)");
                 else if (mode == LiquidGlass.MODE_NO_BLUR) active.add(key + (customTuning ? " (NoBlur,custom)" : " (NoBlur)"));
                 else if (customTuning) active.add(key + " (Default,custom)");
-            } else if (Keys.SayWhereCopyCameFrom.equals(key)) {
-                if (CopyAttributionConfig.isEnabled()) active.add(key);
-            } else if (Keys.ConfirmBeforeSending.equals(key)) {
+            } else if (Keys.ForwardAttribution.equals(key)) {
+                if (ForwardAttributionConfig.isEnabled()) active.add(key);
+            } else if (Keys.ConfirmSending.equals(key)) {
                 ConfirmSendingConfig.Config cfg = ConfirmSendingConfig.load();
                 if (cfg.enabled && cfg.enabledTypeCount() > 0) {
                     active.add(key + " (" + cfg.enabledTypeCount() + "/" + ConfirmSendingConfig.TOTAL_TYPES + ")");
                 }
-            } else if (Keys.AutoSplitLongMessages.equals(key)) {
+            } else if (Keys.AutoSplit.equals(key)) {
                 AutoSplitConfig.State st = AutoSplitConfig.load();
                 if (st.enabled) {
                     active.add(key + " (" + st.maxChunkLength + "/" + st.chunkDelayMs + "ms)");
                 }
-            } else if (Keys.CleanTrackingLinks.equals(key)) {
+            } else if (Keys.CleanLinks.equals(key)) {
                 CleanLinksConfig.State st = CleanLinksConfig.load();
                 if (st.enabled) {
                     active.add(key + " (" + st.activeFeatureCount() + "/" + CleanLinksConfig.TOTAL_FEATURES + ")");
                 }
-            } else if (Keys.CustomStoragePath.equals(key)) {
+            } else if (Keys.StoragePath.equals(key)) {
                 StoragePathConfig.State st = StoragePathConfig.load();
                 if (st.enabled) {
                     String modeName = st.mediaMode == StoragePathConfig.MEDIA_MODE_ACCESSIBLE ? "accessible"
@@ -1232,7 +1232,7 @@ public final class DiagnosticReportBuilder {
                             : "default";
                     active.add(key + " (mode=" + modeName + ",smart=" + st.smartSaveEnabled + ")");
                 }
-            } else if (Keys.GhostOptionsAndExceptions.equals(key)) {
+            } else if (Keys.GhostMode.equals(key)) {
                 GhostConfig.Snapshot gs = GhostConfig.loadSnapshot();
                 int ov = GhostConfig.getTotalOverrideCount();
                 boolean quickOff = ConfigManager.ghostQuickToggle != null && !ConfigManager.ghostQuickToggle.isEnable();
@@ -1246,32 +1246,32 @@ public final class DiagnosticReportBuilder {
                 if (st.enabled) {
                     active.add(key + " (" + st.activeGuardCount() + " guards)");
                 }
-            } else if (Keys.CustomMessageTimeFormat.equals(key)) {
+            } else if (Keys.MessageTimeFormat.equals(key)) {
                 MessageTimeConfig.State st = MessageTimeConfig.load();
                 if (st.isEffective()) {
                     active.add(key + " (pattern=" + st.hasCustomPattern() + ",tz=" + st.hasCustomTimezone() + ")");
                 }
-            } else if (Keys.PlaybackPack.equals(key)) {
+            } else if (Keys.Playback.equals(key)) {
                 PlaybackConfig.State st = PlaybackConfig.load();
                 if (st.enabled) {
                     active.add(key + " (" + st.activeFeatureCount() + " opts)");
                 }
-            } else if (Keys.ChatUxPack.equals(key)) {
-                ChatUxConfig.State st = ChatUxConfig.load();
+            } else if (Keys.ChatComposer.equals(key)) {
+                ChatComposerConfig.State st = ChatComposerConfig.load();
                 if (st.enabled) {
                     active.add(key + " (" + st.activeCount() + " opts)");
                 }
-            } else if (Keys.ChatAppearancePack.equals(key)) {
-                ChatAppearanceConfig.State st = ChatAppearanceConfig.load();
+            } else if (Keys.ChatScreen.equals(key)) {
+                ChatScreenConfig.State st = ChatScreenConfig.load();
                 if (st.enabled) {
                     active.add(key + " (" + st.activeCount() + " opts)");
                 }
-            } else if (Keys.SpecialContactsBtn.equals(key)) {
+            } else if (Keys.SpecialContacts.equals(key)) {
                 int count = SpecialContactsSheet.getVisibleSpecialContactsCount();
                 if (count > 0) {
                     active.add(key + " (" + count + ")");
                 }
-            } else if (Keys.MessageContextMenu.equals(key)) {
+            } else if (Keys.ContextMenus.equals(key)) {
                 MenuHubConfig.State hub = MenuHubConfig.load();
                 MessageMenuConfig.State msgMenu = MessageMenuConfig.load();
                 int customCount = MenuHubConfig.countAllCustomizations(hub, msgMenu);
@@ -1297,8 +1297,8 @@ public final class DiagnosticReportBuilder {
                 if (st.enabled) {
                     active.add(key + " (" + st.activeCount() + " opts)");
                 }
-            } else if (Keys.ChatListUx.equals(key)) {
-                ChatListUxConfig.State st = ChatListUxConfig.load();
+            } else if (Keys.ChatList.equals(key)) {
+                ChatListConfig.State st = ChatListConfig.load();
                 if (st.enabled) {
                     active.add(key + " (" + st.activeCount() + " opts)");
                 }
@@ -1307,7 +1307,7 @@ public final class DiagnosticReportBuilder {
                     active.add(key + " (" + PeerBadgesConfig.getEnabledBadgeCount()
                             + "/" + PeerBadgesConfig.getTotalBadgeCount() + ")");
                 }
-            } else if (Keys.CustomAppFont.equals(key)) {
+            } else if (Keys.CustomFont.equals(key)) {
                 if (CustomFontConfig.isEnabled()) {
                     CustomFontConfig.State st = CustomFontConfig.load(null);
                     active.add(key + " (" + st.configuredSlotCount() + " slots)");
@@ -1323,7 +1323,7 @@ public final class DiagnosticReportBuilder {
                     String mixName = st.mixMode == CallRecordConfig.MIX_STEREO_SPLIT ? "stereo" : "mono";
                     active.add(key + " (auto=" + autoName + ",fmt=" + fmtName + ",mix=" + mixName + ")");
                 }
-            } else if (Keys.HiddenChatsVault.equals(key)) {
+            } else if (Keys.HiddenChats.equals(key)) {
                 if (!HiddenChatsConfig.isStealthHiddenInSettings() && HiddenChatsConfig.isEnabled()) {
                     active.add(key + " (enabled)");
                 }

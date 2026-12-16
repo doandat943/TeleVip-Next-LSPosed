@@ -42,7 +42,7 @@ import com.magiii.televipnext.design.uikit.UiSheetComponents;
 import com.magiii.televipnext.design.components.UiVectorIcons;
 /**
  * Quick Actions tab and custom/built-in action detail/editor/generator sub-pages
- * extracted from {@link AiPlatformSheet}.
+ * extracted from {@link AiSettingsSheet}.
  */
 final class AiActionsTabPage {
 
@@ -58,7 +58,7 @@ final class AiActionsTabPage {
             Handler main,
             AtomicBoolean dismissed,
             BiConsumer<String, Boolean> showToast,
-            AiPlatformSheet.SheetCallbacks callbacks) {
+            AiSettingsSheet.SheetCallbacks callbacks) {
         page.removeAllViews();
         int padH = AndroidHelpers.dp(activity, 16);
 
@@ -103,7 +103,7 @@ final class AiActionsTabPage {
         primaryRow.setOrientation(LinearLayout.HORIZONTAL);
         primaryRow.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
 
-        TextView newBtn = AiPlatformSheet.buildPrimaryButton(
+        TextView newBtn = AiSettingsSheet.buildPrimaryButton(
                 activity, p, mediumTf, "+ " + Translator.get(Keys.AiAddAction));
         newBtn.setOnClickListener(v -> openActionEditor(
                 activity, sheet, p, mediumTf, rtl,
@@ -111,7 +111,7 @@ final class AiActionsTabPage {
                         "", "{{text}}", AiAction.SCOPE_MESSAGE, AiTaskSlot.DEFAULT_CHAT, false, true, false),
                 true, showToast, callbacks));
 
-        TextView genBtn = AiPlatformSheet.buildTintedAccentButton(
+        TextView genBtn = AiSettingsSheet.buildTintedAccentButton(
                 activity, p, mediumTf, Translator.get(Keys.AiGenerateAction));
         genBtn.setOnClickListener(v -> openMetaGeneratorPage(
                 activity, sheet, p, mediumTf, rtl, main, dismissed, showToast, callbacks));
@@ -243,7 +243,7 @@ final class AiActionsTabPage {
             int iconType,
             List<AiAction> actions,
             BiConsumer<String, Boolean> showToast,
-            AiPlatformSheet.SheetCallbacks callbacks) {
+            AiSettingsSheet.SheetCallbacks callbacks) {
         LinearLayout card = UiSheetComponents.createCard(activity, p);
         card.addView(UiSheetComponents.createSectionHeaderRow(
                 activity, p, mediumTf, sectionTitle, iconBgColor, iconType));
@@ -278,7 +278,7 @@ final class AiActionsTabPage {
             boolean rtl,
             AiAction action,
             boolean showScopeBadge,
-            AiPlatformSheet.SheetCallbacks callbacks,
+            AiSettingsSheet.SheetCallbacks callbacks,
             Runnable onTapRow) {
         LinearLayout row = new LinearLayout(activity);
         row.setOrientation(LinearLayout.HORIZONTAL);
@@ -337,7 +337,7 @@ final class AiActionsTabPage {
         }
 
         UiDesign.PillSwitchView sw = new UiDesign.PillSwitchView(activity, action.enabled, p);
-        FrameLayout swHolder = AiPlatformSheet.wrapSwitchTouchTarget(activity, sw, v -> {
+        FrameLayout swHolder = AiSettingsSheet.wrapSwitchTouchTarget(activity, sw, v -> {
             boolean next = !sw.isChecked();
             sw.setChecked(next, true);
             sw.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
@@ -370,7 +370,7 @@ final class AiActionsTabPage {
             boolean rtl,
             AiAction action,
             BiConsumer<String, Boolean> showToast,
-            AiPlatformSheet.SheetCallbacks callbacks) {
+            AiSettingsSheet.SheetCallbacks callbacks) {
         String displayTitle = AiActionRegistry.getDisplayTitle(action);
         String displayDesc = AiActionRegistry.getDisplayDescription(action);
         LinearLayout sub = sheet.pushPage(displayTitle, null);
@@ -409,7 +409,7 @@ final class AiActionsTabPage {
                 Translator.get(Keys.AiActionTemplateLabel), action.userPromptTemplate);
 
         // Duplicate & Customize CTA
-        TextView dupBtn = AiPlatformSheet.buildPrimaryButton(
+        TextView dupBtn = AiSettingsSheet.buildPrimaryButton(
                 activity, p, mediumTf, Translator.get(Keys.AiDuplicateAction));
         dupBtn.setOnClickListener(v -> {
             AiAction copy = action.copy();
@@ -502,7 +502,7 @@ final class AiActionsTabPage {
             AiAction draft,
             boolean isNew,
             BiConsumer<String, Boolean> showToast,
-            AiPlatformSheet.SheetCallbacks callbacks) {
+            AiSettingsSheet.SheetCallbacks callbacks) {
         LinearLayout sub = sheet.pushPage(
                 Translator.get(isNew ? Keys.AiAddAction : Keys.AiEditAction), null);
         if (sub == null) return;
@@ -510,15 +510,15 @@ final class AiActionsTabPage {
         LinearLayout card = UiSheetComponents.createCard(activity, p);
         int padH = AndroidHelpers.dp(activity, 16);
 
-        EditText titleEt = AiPlatformSheet.addLabeledField(activity, p, mediumTf, rtl, card,
+        EditText titleEt = AiSettingsSheet.addLabeledField(activity, p, mediumTf, rtl, card,
                 Translator.get(Keys.AiActionTitleLabel), draft.title, "e.g. Simplify Technical Jargon",
                 InputType.TYPE_CLASS_TEXT, padH, AndroidHelpers.dp(activity, 14));
 
-        EditText descEt = AiPlatformSheet.addLabeledField(activity, p, mediumTf, rtl, card,
+        EditText descEt = AiSettingsSheet.addLabeledField(activity, p, mediumTf, rtl, card,
                 Translator.get(Keys.AiActionDescLabel), draft.description, "Short subtitle",
                 InputType.TYPE_CLASS_TEXT, padH, AndroidHelpers.dp(activity, 10));
 
-        AiPlatformSheet.addFieldLabel(activity, p, mediumTf, rtl, card,
+        AiSettingsSheet.addFieldLabel(activity, p, mediumTf, rtl, card,
                 Translator.get(Keys.AiActionScopeLabel), padH, AndroidHelpers.dp(activity, 12));
         final String[] selectedScope = {
                 (AiAction.SCOPE_MEDIA.equals(draft.scope) || AiAction.SCOPE_ALL.equals(draft.scope))
@@ -530,7 +530,7 @@ final class AiActionsTabPage {
         };
         List<TextView> scopeChips = new ArrayList<>();
         for (String sc : scopes) {
-            TextView ch = AiPlatformSheet.buildSelectChip(
+            TextView ch = AiSettingsSheet.buildSelectChip(
                     activity, p, mediumTf, localizeActionScope(sc), sc.equals(selectedScope[0]));
             scopeChips.add(ch);
             ch.setOnClickListener(v -> {
@@ -539,7 +539,7 @@ final class AiActionsTabPage {
                 }
                 selectedScope[0] = sc;
                 for (int k = 0; k < scopes.length; k++) {
-                    AiPlatformSheet.styleSelectChip(activity, p, mediumTf, scopeChips.get(k), scopes[k].equals(sc));
+                    AiSettingsSheet.styleSelectChip(activity, p, mediumTf, scopeChips.get(k), scopes[k].equals(sc));
                 }
             });
             scopeGroup.addView(ch);
@@ -549,14 +549,14 @@ final class AiActionsTabPage {
         card.addView(scopeGroup, sgLp);
 
         // Task Slot selector (matches built-in action detail display)
-        AiPlatformSheet.addFieldLabel(activity, p, mediumTf, rtl, card,
+        AiSettingsSheet.addFieldLabel(activity, p, mediumTf, rtl, card,
                 Translator.get(Keys.AiTabRouting), padH, AndroidHelpers.dp(activity, 12));
         final AiTaskSlot[] selectedSlot = {draft.resolveTaskSlot()};
         UiWrapFlowLayout slotGroup = new UiWrapFlowLayout(activity, 6f, 6f, rtl);
         AiTaskSlot[] allSlots = AiTaskSlot.values();
         List<TextView> slotChips = new ArrayList<>();
         for (AiTaskSlot sl : allSlots) {
-            TextView ch = AiPlatformSheet.buildSelectChip(
+            TextView ch = AiSettingsSheet.buildSelectChip(
                     activity, p, mediumTf, localizeTaskSlot(sl), sl == selectedSlot[0]);
             slotChips.add(ch);
             ch.setOnClickListener(v -> {
@@ -565,7 +565,7 @@ final class AiActionsTabPage {
                 }
                 selectedSlot[0] = sl;
                 for (int k = 0; k < allSlots.length; k++) {
-                    AiPlatformSheet.styleSelectChip(activity, p, mediumTf, slotChips.get(k), allSlots[k] == sl);
+                    AiSettingsSheet.styleSelectChip(activity, p, mediumTf, slotChips.get(k), allSlots[k] == sl);
                 }
             });
             slotGroup.addView(ch);
@@ -574,7 +574,7 @@ final class AiActionsTabPage {
         slLp.setMargins(padH, 0, padH, 0);
         card.addView(slotGroup, slLp);
 
-        EditText sysEt = AiPlatformSheet.addLabeledField(activity, p, mediumTf, rtl, card,
+        EditText sysEt = AiSettingsSheet.addLabeledField(activity, p, mediumTf, rtl, card,
                 Translator.get(Keys.AiActionSystemPromptLabel), draft.systemPrompt,
                 "System role & rules",
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE, padH, AndroidHelpers.dp(activity, 12));
@@ -583,7 +583,7 @@ final class AiActionsTabPage {
         sysEt.setGravity(Gravity.TOP | (rtl ? Gravity.RIGHT : Gravity.LEFT));
         sysEt.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
 
-        EditText tplEt = AiPlatformSheet.addLabeledField(activity, p, mediumTf, rtl, card,
+        EditText tplEt = AiSettingsSheet.addLabeledField(activity, p, mediumTf, rtl, card,
                 Translator.get(Keys.AiActionTemplateLabel), draft.userPromptTemplate,
                 "{{text}}",
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE, padH, AndroidHelpers.dp(activity, 12));
@@ -594,7 +594,7 @@ final class AiActionsTabPage {
 
         UiWrapFlowLayout tagGroup = new UiWrapFlowLayout(activity, 6f, 6f, rtl);
         for (String tag : AiActionRegistry.SUPPORTED_TAGS) {
-            TextView ch = AiPlatformSheet.buildSelectChip(activity, p, mediumTf, tag, false);
+            TextView ch = AiSettingsSheet.buildSelectChip(activity, p, mediumTf, tag, false);
             ch.setOnClickListener(v -> {
                 v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
                 int pos = Math.max(0, tplEt.getSelectionStart());
@@ -613,11 +613,11 @@ final class AiActionsTabPage {
         btnBar.setGravity(Gravity.END);
 
         if (!isNew && !draft.builtin) {
-            TextView delBtn = AiPlatformSheet.buildDangerButton(
+            TextView delBtn = AiSettingsSheet.buildDangerButton(
                     activity, p, mediumTf, Translator.get(Keys.AiDeleteAction));
             delBtn.setOnClickListener(v -> {
                 String actionName = AiActionRegistry.getDisplayTitle(draft);
-                AiPlatformSheet.confirmDelete(
+                AiSettingsSheet.confirmDelete(
                         activity,
                         Translator.get(Keys.AiDeleteAction),
                         actionName,
@@ -634,7 +634,7 @@ final class AiActionsTabPage {
             btnBar.addView(delBtn, dlp);
         }
 
-        TextView saveBtn = AiPlatformSheet.buildPrimaryButton(
+        TextView saveBtn = AiSettingsSheet.buildPrimaryButton(
                 activity, p, mediumTf, Translator.get(Keys.AiSaveAction));
         saveBtn.setOnClickListener(v -> {
             String t = titleEt.getText() != null ? titleEt.getText().toString().trim() : "";
@@ -672,14 +672,14 @@ final class AiActionsTabPage {
             Handler main,
             AtomicBoolean dismissed,
             BiConsumer<String, Boolean> showToast,
-            AiPlatformSheet.SheetCallbacks callbacks) {
+            AiSettingsSheet.SheetCallbacks callbacks) {
         LinearLayout sub = sheet.pushPage(Translator.get(Keys.AiGenerateAction), null);
         if (sub == null) return;
 
         LinearLayout card = UiSheetComponents.createCard(activity, p);
         int padH = AndroidHelpers.dp(activity, 16);
 
-        EditText ideaEt = AiPlatformSheet.addLabeledField(activity, p, mediumTf, rtl, card,
+        EditText ideaEt = AiSettingsSheet.addLabeledField(activity, p, mediumTf, rtl, card,
                 Translator.get(Keys.AiGenerateActionPrompt), "",
                 Translator.get(Keys.AiGenerateActionHint),
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE, padH, AndroidHelpers.dp(activity, 14));
@@ -687,7 +687,7 @@ final class AiActionsTabPage {
         ideaEt.setGravity(Gravity.TOP | (rtl ? Gravity.RIGHT : Gravity.LEFT));
         ideaEt.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
 
-        TextView runBtn = AiPlatformSheet.buildPrimaryButton(
+        TextView runBtn = AiSettingsSheet.buildPrimaryButton(
                 activity, p, mediumTf, Translator.get(Keys.AiGenerateAction));
         LinearLayout.LayoutParams rlp = UiSheetComponents.matchWrap();
         rlp.setMargins(padH, AndroidHelpers.dp(activity, 12), padH, AndroidHelpers.dp(activity, 16));
@@ -696,7 +696,7 @@ final class AiActionsTabPage {
             if (idea.isEmpty()) return;
             runBtn.setEnabled(false);
             runBtn.setText(Translator.get(Keys.AiThinking));
-            AiPlatformSheet.IO_EXECUTOR.execute(() -> {
+            AiSettingsSheet.IO_EXECUTOR.execute(() -> {
                 try {
                     AiResponse resp = AiHttpClient.execute(AiActionRegistry.buildMetaGeneratorRequest(idea));
                     AiAction generated = AiActionRegistry.parseGeneratedActionJson(resp != null ? resp.text : "");

@@ -1,5 +1,8 @@
 package com.magiii.televipnext.settings.ui;
 
+import android.animation.Animator;
+import android.animation.AnimatorListenerAdapter;
+import android.animation.ValueAnimator;
 import android.app.Dialog;
 import android.graphics.drawable.GradientDrawable;
 import android.text.InputType;
@@ -8,6 +11,8 @@ import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
 import android.view.View;
+import android.view.ViewGroup;
+import android.view.animation.PathInterpolator;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
@@ -115,8 +120,8 @@ final class SettingsRowBuilder {
             bindDependentSwitch(host, row, sw, Keys.ShowUserID,
                     () -> ConfigManager.showUserID != null && ConfigManager.showUserID.isEnable());
         } else if (Keys.LocalPremiumServerGuard.equals(itemKey)) {
-            bindDependentSwitch(host, row, sw, Keys.LocalPremiumStatus,
-                    () -> ConfigManager.localPremiumStatus != null && ConfigManager.localPremiumStatus.isEnable());
+            bindDependentSwitch(host, row, sw, Keys.LocalPremium,
+                    () -> ConfigManager.localPremium != null && ConfigManager.localPremium.isEnable());
         }
 
         row.setOnClickListener(v -> {
@@ -423,10 +428,7 @@ final class SettingsRowBuilder {
 
         parentRow.setOnClickListener(v -> {
             boolean show = childrenContainer.getVisibility() != View.VISIBLE;
-            childrenContainer.setVisibility(show ? View.VISIBLE : View.GONE);
-            if (countBadge != null) {
-                countBadge.chevron.animate().rotation(show ? 180f : 0f).setDuration(180).start();
-            }
+            setChildrenExpanded(childrenContainer, countBadge != null ? countBadge.chevron : null, show, true);
         });
         String parentTitle = Translator.get(parentItem.getKey());
         SettingsDeepLinkHooks.attachCopyLongClick(
@@ -438,16 +440,131 @@ final class SettingsRowBuilder {
 
         host.searchController.registerSearchEntry(parentItem.getKey(), parentRow, Translator.get(parentItem.getKey()), subtitle,
                 null, host.searchController.collectChildrenSearchTerms(children));
-        host.searchController.registerExpandableOpenRunner(parentItem.getKey(), () -> {
+        host.searchController.registerExpandableOpenRunner(parentItem.getKey(), animate -> {
             if (childrenContainer.getVisibility() != View.VISIBLE) {
-                childrenContainer.setVisibility(View.VISIBLE);
-                if (countBadge != null) {
-                    countBadge.chevron.setRotation(180f);
-                }
+                setChildrenExpanded(
+                        childrenContainer, countBadge != null ? countBadge.chevron : null, true, animate);
             }
         });
 
         return wrapper;
+    }
+
+    private static final int TAG_EXPAND_ANIM = 0x5456_5421;
+
+    private static void setChildrenExpanded(
+            final LinearLayout container, final View chevron, final boolean expand, boolean animate) {
+        Object prev = container.getTag(TAG_EXPAND_ANIM);
+        if (prev instanceof ValueAnimator) {
+            ((ValueAnimator) prev).cancel();
+            container.setTag(TAG_EXPAND_ANIM, null);
+        }
+        boolean animOk = animate && isAnimatorsEnabled() && container.getParent() instanceof View;
+        if (!animOk) {
+            ViewGroup.LayoutParams lp = container.getLayoutParams();
+            if (lp != null) {
+                lp.height = ViewGroup.LayoutParams.WRAP_CONTENT;
+                container.setLayoutParams(lp);
+            }
+            container.setAlpha(1f);
+            container.setVisibility(expand ? View.VISIBLE : View.GONE);
+            if (chevron != null) {
+                chevron.animate().cancel();
+                chevron.setRotation(expand ? 180f : 0f);
+            }
+            return;
+        }
+        if (chevron != null) {
+            chevron.animate().cancel();
+            chevron.animate().rotation(expand ? 180f : 0f).setDuration(200).start();
+        }
+        View parent = (View) container.getParent();
+        int widthSpec = View.MeasureSpec.makeMeasureSpec(
+                Math.max(1, parent.getWidth()), View.MeasureSpec.EXACTLY);
+        int heightSpec = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED);
+
+        if (expand) {
+            container.setVisibility(View.VISIBLE);
+            container.measure(widthSpec, heightSpec);
+            final int targetHeight = Math.max(1, container.getMeasuredHeight());
+            ViewGroup.LayoutParams lp = container.getLayoutParams();
+            if (lp != null) {
+                lp.height = 1;
+                container.setLayoutParams(lp);
+            }
+            container.setAlpha(0f);
+            ValueAnimator anim = ValueAnimator.ofInt(1, targetHeight);
+            anim.setDuration(220L);
+            anim.setInterpolator(new PathInterpolator(0.22f, 1f, 0.36f, 1f));
+            anim.addUpdateListener(a -> {
+                int h = (Integer) a.getAnimatedValue();
+                ViewGroup.LayoutParams curLp = container.getLayoutParams();
+                if (curLp != null) {
+                    curLp.height = h;
+                    container.setLayoutParams(curLp);
+                }
+                container.setAlpha(Math.min(1f, a.getAnimatedFraction() * 1.25f));
+            });
+            anim.addListener(new AnimatorListenerAdapter() {
+                @Override
+                public void onAnimationEnd(Animator animation) {
+                    if (container.getTag(TAG_EXPAND_ANIM) == animation) {
+                        container.setTag(TAG_EXPAND_ANIM, null);
+                    }
+                    ViewGroup.LayoutParams curLp = container.getLayoutParams();
+                    if (curLp != null) {
+                        curLp.height = ViewGroup.LayoutParams.WRAP_CONTENT;
+                        container.setLayoutParams(curLp);
+                    }
+                    container.setAlpha(1f);
+                }
+            });
+            container.setTag(TAG_EXPAND_ANIM, anim);
+            anim.start();
+        } else {
+            final int startHeight = container.getHeight();
+            if (startHeight <= 0) {
+                container.setVisibility(View.GONE);
+                return;
+            }
+            ValueAnimator anim = ValueAnimator.ofInt(startHeight, 0);
+            anim.setDuration(190L);
+            anim.setInterpolator(new PathInterpolator(0.22f, 1f, 0.36f, 1f));
+            anim.addUpdateListener(a -> {
+                int h = (Integer) a.getAnimatedValue();
+                ViewGroup.LayoutParams curLp = container.getLayoutParams();
+                if (curLp != null) {
+                    curLp.height = h;
+                    container.setLayoutParams(curLp);
+                }
+                container.setAlpha(Math.max(0f, 1f - a.getAnimatedFraction() * 1.3f));
+            });
+            anim.addListener(new AnimatorListenerAdapter() {
+                @Override
+                public void onAnimationEnd(Animator animation) {
+                    if (container.getTag(TAG_EXPAND_ANIM) == animation) {
+                        container.setTag(TAG_EXPAND_ANIM, null);
+                    }
+                    container.setVisibility(View.GONE);
+                    ViewGroup.LayoutParams curLp = container.getLayoutParams();
+                    if (curLp != null) {
+                        curLp.height = ViewGroup.LayoutParams.WRAP_CONTENT;
+                        container.setLayoutParams(curLp);
+                    }
+                    container.setAlpha(1f);
+                }
+            });
+            container.setTag(TAG_EXPAND_ANIM, anim);
+            anim.start();
+        }
+    }
+
+    private static boolean isAnimatorsEnabled() {
+        try {
+            return ValueAnimator.areAnimatorsEnabled();
+        } catch (Throwable ignored) {
+            return true;
+        }
     }
 
     static View buildTextItemContainer(
@@ -706,7 +823,7 @@ final class SettingsRowBuilder {
                 host.rowUiSyncRunners.put(key, syncSheetLabel);
             }
 
-            row.setOnClickListener(v -> SettingsSheetRouter.openSheet(
+            final Runnable openSheetRunner = () -> SettingsSheetRouter.openSheet(
                     host.context, item, p, new SettingsSheetRouter.HostCallbacks() {
                         @Override public void onLabelChanged(String newLabel) { valTv.setText(newLabel); }
                         @Override public void onRestartStateChanged() { host.updateHeaderRestartIndicator(); }
@@ -720,7 +837,9 @@ final class SettingsRowBuilder {
                         @Override public void onRefreshNativeChips() {
                             host.nativeChipController.refreshNativeChipStates();
                         }
-                    }));
+                    });
+            row.setOnClickListener(v -> openSheetRunner.run());
+            host.searchController.registerSheetOpenRunner(key, openSheetRunner);
         } else {
             row.addView(textCol, textLp);
         }

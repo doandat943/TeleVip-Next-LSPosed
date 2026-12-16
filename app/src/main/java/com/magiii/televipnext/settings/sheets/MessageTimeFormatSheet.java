@@ -29,13 +29,29 @@ import java.util.Locale;
 import com.magiii.televipnext.core.utils.AndroidHelpers;
 import com.magiii.televipnext.design.uikit.UiBottomSheet;
 import com.magiii.televipnext.design.uikit.UiDesign;
+import com.magiii.televipnext.design.uikit.UiOptionSpec;
 import com.magiii.televipnext.design.uikit.UiSheetComponents;
+import com.magiii.televipnext.design.uikit.UiSheetScope;
+import com.magiii.televipnext.design.uikit.UiSheetSpec;
 import com.magiii.televipnext.design.components.UiVectorIcons;
 /**
  * Bottom sheet for configuring custom message timestamp formats (FR-054) and independent
  * timezone overrides (FR-055) with live preview and quick preset chips.
  */
 public final class MessageTimeFormatSheet {
+
+    private static final UiOptionSpec OPT_PATTERN =
+            UiOptionSpec.of("Pattern", Keys.MessageTimePatternLabel);
+    private static final UiOptionSpec OPT_TIMEZONE =
+            UiOptionSpec.of("Timezone", Keys.MessageTimeTimezoneLabel);
+
+    public static final UiSheetSpec SPEC = UiSheetSpec.row(
+            Keys.MessageTimeFormat, UiSheetSpec.TAB_CHATS, Keys.MessagesSettings)
+            .keywords("time date timestamp seconds 24h 12h timezone utc format clock")
+            .options(
+                    OPT_PATTERN,
+                    OPT_TIMEZONE)
+            .build();
 
     private MessageTimeFormatSheet() {}
 
@@ -49,15 +65,14 @@ public final class MessageTimeFormatSheet {
             final MessageTimeConfig.State working = MessageTimeConfig.getCopy();
 
             UiBottomSheet sheet = UiBottomSheet.create(
-                    activity, p, mediumTf, Translator.get(Keys.CustomMessageTimeFormat), 0.88f, 680);
+                    activity, p, mediumTf, Translator.get(Keys.MessageTimeFormat), 0.88f, 680);
+            UiSheetScope ui = UiSheetScope.of(sheet, mediumTf);
             sheet.enableKeyboardInsets();
             LinearLayout content = sheet.content;
 
-            // Live preview card
-            LinearLayout previewCard = UiSheetComponents.createCard(activity, p);
-            previewCard.addView(UiSheetComponents.createSectionHeaderRow(
-                    activity, p, mediumTf,
-                    Translator.get(Keys.MessageTimePreviewLabel), Color.rgb(42, 133, 255), UiVectorIcons.ICON_UI));
+            LinearLayout previewCard = ui.card();
+            ui.sectionHeader(previewCard, Keys.MessageTimePreviewLabel,
+                    Color.rgb(42, 133, 255), UiVectorIcons.ICON_UI);
             final TextView previewTv = new TextView(activity);
             previewTv.setTextColor(p.tokens.accentText);
             previewTv.setTypeface(mediumTf);
@@ -69,10 +84,9 @@ public final class MessageTimeFormatSheet {
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             content.addView(previewCard);
 
-            // Master switch card (remains full opacity when OFF)
-            LinearLayout masterCard = UiSheetComponents.createCard(activity, p);
-            LinearLayout patternCard = UiSheetComponents.createCard(activity, p);
-            LinearLayout tzCard = UiSheetComponents.createCard(activity, p);
+            LinearLayout masterCard = ui.card();
+            LinearLayout patternCard = ui.card();
+            LinearLayout tzCard = ui.card();
 
             final EditText patternEt = createStyledInput(activity, p, rtl,
                     Translator.get(Keys.MessageTimePatternHint), working.pattern);
@@ -82,12 +96,7 @@ public final class MessageTimeFormatSheet {
             final Runnable[] syncChipsRef = new Runnable[2];
             final UiDesign.PillSwitchView[] masterSwRef = new UiDesign.PillSwitchView[1];
 
-            Runnable syncDimming = () -> {
-                float alpha = working.enabled ? 1.0f : 0.55f;
-                previewCard.setAlpha(alpha);
-                patternCard.setAlpha(alpha);
-                tzCard.setAlpha(alpha);
-            };
+            Runnable syncDimming = () -> ui.applyEnabledAlpha(working.enabled, previewCard, patternCard, tzCard);
 
             Runnable updatePreview = () -> {
                 long nowSec = System.currentTimeMillis() / 1000L;
@@ -117,15 +126,15 @@ public final class MessageTimeFormatSheet {
             };
 
             masterSwRef[0] = UiSheetComponents.addToggleRow(activity, p, mediumTf, rtl, masterCard,
-                    Translator.get(Keys.CustomMessageTimeFormat),
-                    Translator.get(Keys.CustomMessageTimeFormatDesc),
+                    Translator.get(Keys.MessageTimeFormat),
+                    Translator.get(Keys.MessageTimeFormatDesc),
                     () -> working.enabled,
                     checked -> working.enabled = checked,
                     persist,
                     false);
+            ui.bindMaster(masterSwRef[0]);
             content.addView(masterCard, UiSheetComponents.topMarginLp(activity, 12));
 
-            // Pattern card
             syncChipsRef[0] = addPresetChipRow(activity, p, mediumTf, rtl, patternCard,
                     Translator.get(Keys.MessageTimePatternLabel),
                     MessageTimeConfig.PRESET_PATTERNS,
@@ -158,9 +167,9 @@ public final class MessageTimeFormatSheet {
                 AndroidHelpers.hideKeyboard(activity, patternEt);
                 sheet.showToast(Translator.get(Keys.Done));
             });
+            ui.bind(patternCard, OPT_PATTERN);
             content.addView(patternCard, UiSheetComponents.topMarginLp(activity, 12));
 
-            // Timezone card
             String[] tzLabels = new String[MessageTimeConfig.PRESET_TIMEZONES.length];
             tzLabels[0] = Translator.get(Keys.MessageTimeTimezoneSystem);
             for (int i = 1; i < MessageTimeConfig.PRESET_TIMEZONES.length; i++) {
@@ -194,6 +203,7 @@ public final class MessageTimeFormatSheet {
                 AndroidHelpers.hideKeyboard(activity, tzEt);
                 sheet.showToast(Translator.get(Keys.Done));
             });
+            ui.bind(tzCard, OPT_TIMEZONE);
             content.addView(tzCard, UiSheetComponents.topMarginLp(activity, 12));
 
             if (sheet.dialog != null) {

@@ -106,22 +106,22 @@ public final class NativeMutualExclusionEngine {
         }
         if (type == ConfigItem.TEXT) {
             String key = item.getKey();
-            if (Keys.ShowDeletedMessages.equals(key)) {
+            if (Keys.DeletedMessages.equals(key)) {
                 return ConfigManager.isShowDeletedAnyEnabled();
             }
-            if (Keys.GhostOptionsAndExceptions.equals(key)) {
+            if (Keys.GhostMode.equals(key)) {
                 return (ConfigManager.markReadAfterSend != null && ConfigManager.markReadAfterSend.isEnable())
                         || (ConfigManager.markReadOnReaction != null && ConfigManager.markReadOnReaction.isEnable())
                         || (ConfigManager.ghostQuickToggle != null && ConfigManager.ghostQuickToggle.isEnable())
                         || (ConfigManager.ghostChatIndicator != null && ConfigManager.ghostChatIndicator.isEnable());
             }
-            if (Keys.HideBottomBarTabs.equals(key)) {
+            if (Keys.BottomBarTabs.equals(key)) {
                 return BottomBarTabsConfig.isCustomized();
             }
             if (Keys.MessageFilters.equals(key)) {
                 return MessageFilterConfig.isEnabled();
             }
-            if (Keys.TranslatorProvider.equals(key)) {
+            if (Keys.Translator.equals(key)) {
                 return TranslatorConfig.isEnabled();
             }
             if (isIntBackedTextKey(key)) {
@@ -158,7 +158,7 @@ public final class NativeMutualExclusionEngine {
                 }
             }
         }
-        if (Keys.ShowDeletedMessages.equals(item.getKey())) {
+        if (Keys.DeletedMessages.equals(item.getKey())) {
             if (ConfigManager.showDeletedPrivate != null && ConfigManager.showDeletedPrivate.isEnable()) {
                 addUniqueTarget(out, ConfigManager.showDeletedPrivate.getNativeTarget());
             }
@@ -169,7 +169,7 @@ public final class NativeMutualExclusionEngine {
                 addUniqueTarget(out, ConfigManager.showDeletedChannels.getNativeTarget());
             }
         }
-        if (Keys.GhostOptionsAndExceptions.equals(item.getKey())
+        if (Keys.GhostMode.equals(item.getKey())
                 && ConfigManager.markReadAfterSend != null && ConfigManager.markReadAfterSend.isEnable()) {
             addUniqueTarget(out, ConfigManager.markReadAfterSend.getNativeTarget());
         }
@@ -220,7 +220,7 @@ public final class NativeMutualExclusionEngine {
         }
         if (type == ConfigItem.TEXT) {
             String key = item.getKey();
-            if (Keys.ShowDeletedMessages.equals(key)) {
+            if (Keys.DeletedMessages.equals(key)) {
                 boolean changed = false;
                 for (ConfigItem scope : new ConfigItem[]{
                         ConfigManager.showDeletedPrivate,
@@ -237,7 +237,7 @@ public final class NativeMutualExclusionEngine {
                 }
                 return changed;
             }
-            if (Keys.HideBottomBarTabs.equals(key)) {
+            if (Keys.BottomBarTabs.equals(key)) {
                 if (!BottomBarTabsConfig.isCustomized() && !item.isEnable()) return false;
                 BottomBarTabsConfig.resetToDefaults();
                 item.setEnable(false);
@@ -251,7 +251,7 @@ public final class NativeMutualExclusionEngine {
                 FeatureHookBootstrapper.refreshLiveUiForKey(key);
                 return true;
             }
-            if (Keys.TranslatorProvider.equals(key)) {
+            if (Keys.Translator.equals(key)) {
                 if (!TranslatorConfig.isEnabled() && !item.isEnable()) return false;
                 TranslatorConfig.State st = TranslatorConfig.getMutableCopy();
                 st.enabled = false;
@@ -331,12 +331,12 @@ public final class NativeMutualExclusionEngine {
         }
         if (deletedScopeChanged) {
             syncShowDeletedMaster();
-            affectedKeys.add(Keys.ShowDeletedMessages);
+            affectedKeys.add(Keys.DeletedMessages);
         }
         if (ConfigManager.markReadAfterSend != null
                 && sameNativeTarget(ConfigManager.markReadAfterSend.getNativeTarget(), target)
                 && disableTeleVipItem(ConfigManager.markReadAfterSend)) {
-            affectedKeys.add(Keys.GhostOptionsAndExceptions);
+            affectedKeys.add(Keys.GhostMode);
         }
         return affectedKeys;
     }
@@ -405,21 +405,21 @@ public final class NativeMutualExclusionEngine {
         }
         if (deletedChanged) {
             syncShowDeletedMaster();
-            affectedKeys.add(Keys.ShowDeletedMessages);
+            affectedKeys.add(Keys.DeletedMessages);
         }
         if (ConfigManager.markReadAfterSend != null && ConfigManager.markReadAfterSend.hasNativeEquivalent()
                 && isItemActive(ConfigManager.markReadAfterSend)
                 && Boolean.TRUE.equals(nativeReader.apply(ConfigManager.markReadAfterSend.getNativeTarget()))) {
             if (disableTeleVipItem(ConfigManager.markReadAfterSend)) {
-                affectedKeys.add(Keys.GhostOptionsAndExceptions);
+                affectedKeys.add(Keys.GhostMode);
             }
         }
         return affectedKeys;
     }
 
     static void syncShowDeletedMaster() {
-        if (ConfigManager.showDeletedMessages != null) {
-            ConfigManager.showDeletedMessages.setEnable(ConfigManager.isShowDeletedAnyEnabled());
+        if (ConfigManager.deletedMessages != null) {
+            ConfigManager.deletedMessages.setEnable(ConfigManager.isShowDeletedAnyEnabled());
         }
     }
 

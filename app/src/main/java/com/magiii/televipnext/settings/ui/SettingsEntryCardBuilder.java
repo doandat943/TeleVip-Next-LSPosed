@@ -32,17 +32,16 @@ import com.magiii.televipnext.features.vault.VaultDatabase;
 import com.magiii.televipnext.features.vault.VaultModels;
 import com.magiii.televipnext.telegram.virtuals.messenger.UserConfig;
 
-import java.util.Locale;
-
 import com.magiii.televipnext.core.utils.AndroidHelpers;
 import com.magiii.televipnext.core.utils.MainThread;
 import com.magiii.televipnext.core.utils.ModuleStorage;
-import com.magiii.televipnext.features.ai.ui.AiPlatformSheet;
+import com.magiii.televipnext.features.ai.ui.AiSettingsSheet;
 import com.magiii.televipnext.settings.sheets.LiquidGlassSheet;
 import com.magiii.televipnext.design.uikit.UiDesign;
 import com.magiii.televipnext.features.vault.ui.VaultSheet;
 import com.magiii.televipnext.design.components.UiVectorIcons;
 import com.magiii.televipnext.settings.SettingsDeepLinkHooks;
+import com.magiii.televipnext.settings.SettingsSheetNavigationHost;
 /**
  * Package-internal builders for top-level entry cards and safe-mode banners
  * rendered by {@link SettingsActivity}.
@@ -142,7 +141,7 @@ final class SettingsEntryCardBuilder {
         LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(host.dp(34), host.dp(34));
 
         LinearLayout textCol = createEntryTextColumn(host);
-        textCol.addView(createEntryTitle(host, p, Translator.get(Keys.DesignStudioTitle)));
+        textCol.addView(createEntryTitle(host, p, Translator.get(Keys.DesignStudio)));
 
         TextView subTv = createEntrySubtitle(host, p, DesignStudioSheet.formatEntrySubtitle(cfg, activePack));
         subTv.setMaxLines(2);
@@ -175,9 +174,13 @@ final class SettingsEntryCardBuilder {
         }
 
         assembleEntryRow(host, row, iconBadge, iconLp, textCol, trailingBox);
-        row.setOnClickListener(v -> DesignStudioSheet.show(host.context, host::onDesignChanged));
+        Runnable openSheet = () -> SettingsSheetNavigationHost.runInSheetScope(
+                Keys.DesignStudio, null,
+                () -> DesignStudioSheet.show(host.context, host::onDesignChanged));
+        row.setOnClickListener(v -> openSheet.run());
+        host.searchController.registerSheetOpenRunner(Keys.DesignStudio, openSheet);
         SettingsDeepLinkHooks.attachCopyLongClick(
-                row, host.context, Keys.DesignStudioTitle, Translator.get(Keys.DesignStudioTitle),
+                row, host.context, Keys.DesignStudio, Translator.get(Keys.DesignStudio),
                 msg -> host.showFloatingToast(msg, 2100L));
         card.addView(row);
         return card;
@@ -194,7 +197,7 @@ final class SettingsEntryCardBuilder {
         LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(host.dp(34), host.dp(34));
 
         LinearLayout textCol = createEntryTextColumn(host);
-        textCol.addView(createEntryTitle(host, p, Translator.get(Keys.LiquidGlassSettings)));
+        textCol.addView(createEntryTitle(host, p, Translator.get(Keys.LiquidGlass)));
 
         String subtitle = Translator.getOrDefault(Keys.LiquidGlass + "Desc", null);
         if (subtitle != null && !subtitle.isEmpty()) {
@@ -213,18 +216,22 @@ final class SettingsEntryCardBuilder {
 
         assembleEntryRow(host, row, iconBadge, iconLp, textCol, statusPill);
 
-        row.setOnClickListener(v -> LiquidGlassSheet.show(host.context, p, () -> {
-            refreshStatus.run();
-            if (glassItem != null) {
-                if (LiquidGlass.hasActiveOverride(LiquidGlass.getMode(), LiquidGlass.isDefaultTuning())) {
-                    host.nativeChipController.onTeleVipItemEnabled(glassItem);
-                } else {
-                    host.nativeChipController.refreshNativeChipStates();
-                }
-            }
-        }));
+        Runnable openSheet = () -> SettingsSheetNavigationHost.runInSheetScope(
+                Keys.LiquidGlass, null,
+                () -> LiquidGlassSheet.show(host.context, p, () -> {
+                    refreshStatus.run();
+                    if (glassItem != null) {
+                        if (LiquidGlass.hasActiveOverride(LiquidGlass.getMode(), LiquidGlass.isDefaultTuning())) {
+                            host.nativeChipController.onTeleVipItemEnabled(glassItem);
+                        } else {
+                            host.nativeChipController.refreshNativeChipStates();
+                        }
+                    }
+                }));
+        row.setOnClickListener(v -> openSheet.run());
+        host.searchController.registerSheetOpenRunner(Keys.LiquidGlass, openSheet);
         SettingsDeepLinkHooks.attachCopyLongClick(
-                row, host.context, Keys.LiquidGlassSettings, Translator.get(Keys.LiquidGlassSettings),
+                row, host.context, Keys.LiquidGlass, Translator.get(Keys.LiquidGlass),
                 msg -> host.showFloatingToast(msg, 2100L));
         card.addView(row);
         return card;
@@ -241,7 +248,7 @@ final class SettingsEntryCardBuilder {
         LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(host.dp(34), host.dp(34));
 
         LinearLayout textCol = createEntryTextColumn(host);
-        textCol.addView(createEntryTitle(host, p, Translator.get(Keys.VaultTitle)));
+        textCol.addView(createEntryTitle(host, p, Translator.get(Keys.Vault)));
 
         final TextView subTv = createEntrySubtitle(host, p, Translator.get(Keys.VaultSubtitle));
         textCol.addView(subTv, createEntrySubtitleLp(host));
@@ -280,9 +287,13 @@ final class SettingsEntryCardBuilder {
             refreshSummary.run();
         }
 
-        row.setOnClickListener(v -> VaultSheet.show(host.context, p, refreshSummary));
+        Runnable openSheet = () -> SettingsSheetNavigationHost.runInSheetScope(
+                Keys.Vault, null,
+                () -> VaultSheet.show(host.context, p, refreshSummary));
+        row.setOnClickListener(v -> openSheet.run());
+        host.searchController.registerSheetOpenRunner(Keys.Vault, openSheet);
         SettingsDeepLinkHooks.attachCopyLongClick(
-                row, host.context, Keys.VaultTitle, Translator.get(Keys.VaultTitle),
+                row, host.context, Keys.Vault, Translator.get(Keys.Vault),
                 msg -> host.showFloatingToast(msg, 2100L));
         card.addView(row);
         return card;
@@ -291,10 +302,10 @@ final class SettingsEntryCardBuilder {
     static LinearLayout buildFullExportEntryCard(SettingsActivity host, UiDesign.Palette p) {
         return buildSimpleActionEntryCard(
                 host, p,
-                Keys.FullExportTitle,
+                Keys.FullExport,
                 Color.rgb(16, 185, 129),
                 UiVectorIcons.ICON_MESSAGES,
-                Translator.get(Keys.FullExportTitle),
+                Translator.get(Keys.FullExport),
                 Translator.get(Keys.FullExportSubtitle),
                 Translator.get(Keys.VaultOpenBtn),
                 v -> FullAccountHistoryExporter.showFullExportSheet(host.context));
@@ -303,10 +314,10 @@ final class SettingsEntryCardBuilder {
     static LinearLayout buildSettingsBackupEntryCard(SettingsActivity host, UiDesign.Palette p) {
         return buildSimpleActionEntryCard(
                 host, p,
-                Keys.SettingsBackupTitle,
+                Keys.BackupRestore,
                 Color.rgb(14, 165, 233),
                 UiVectorIcons.ICON_BACKUP,
-                Translator.get(Keys.SettingsBackupTitle),
+                Translator.get(Keys.BackupRestore),
                 Translator.get(Keys.SettingsBackupSubtitle),
                 Translator.get(Keys.VaultOpenBtn),
                 v -> host.openSettingsBackupSheet(p));
@@ -337,7 +348,10 @@ final class SettingsEntryCardBuilder {
         TextView openPill = createEntryStatusPill(host, p, pillLabel, 135);
         assembleEntryRow(host, row, iconBadge, iconLp, textCol, openPill);
 
-        row.setOnClickListener(onClick);
+        Runnable openSheet = () -> SettingsSheetNavigationHost.runInSheetScope(
+                settingKey, null, () -> onClick.onClick(row));
+        row.setOnClickListener(v -> openSheet.run());
+        host.searchController.registerSheetOpenRunner(settingKey, openSheet);
         SettingsDeepLinkHooks.attachCopyLongClick(
                 row, host.context, settingKey, title,
                 msg -> host.showFloatingToast(msg, 2100L));
@@ -356,8 +370,8 @@ final class SettingsEntryCardBuilder {
         LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(host.dp(34), host.dp(34));
 
         LinearLayout textCol = createEntryTextColumn(host);
-        textCol.addView(createEntryTitle(host, p, Translator.get(Keys.AiPlatform)));
-        textCol.addView(createEntrySubtitle(host, p, Translator.get(Keys.AiPlatformDesc)), createEntrySubtitleLp(host));
+        textCol.addView(createEntryTitle(host, p, Translator.get(Keys.AiSettings)));
+        textCol.addView(createEntrySubtitle(host, p, Translator.get(Keys.AiSettingsDesc)), createEntrySubtitleLp(host));
 
         final TextView statusPill = createEntryStatusPill(host, p, null, 135);
         Runnable refreshStatus = () -> statusPill.setText(AiConfig.formatSummaryLabel(
@@ -365,9 +379,13 @@ final class SettingsEntryCardBuilder {
         refreshStatus.run();
 
         assembleEntryRow(host, row, iconBadge, iconLp, textCol, statusPill);
-        row.setOnClickListener(v -> AiPlatformSheet.show(host.context, p, refreshStatus));
+        Runnable openSheet = () -> SettingsSheetNavigationHost.runInSheetScope(
+                Keys.AiSettings, null,
+                () -> AiSettingsSheet.show(host.context, p, refreshStatus));
+        row.setOnClickListener(v -> openSheet.run());
+        host.searchController.registerSheetOpenRunner(Keys.AiSettings, openSheet);
         SettingsDeepLinkHooks.attachCopyLongClick(
-                row, host.context, Keys.AiPlatform, Translator.get(Keys.AiPlatform),
+                row, host.context, Keys.AiSettings, Translator.get(Keys.AiSettings),
                 msg -> host.showFloatingToast(msg, 2100L));
         card.addView(row);
         return card;

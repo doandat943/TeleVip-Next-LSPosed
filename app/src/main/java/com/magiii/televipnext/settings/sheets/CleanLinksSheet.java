@@ -32,13 +32,56 @@ import com.magiii.televipnext.design.uikit.UiBottomSheet;
 import com.magiii.televipnext.design.uikit.UiDesign;
 import com.magiii.televipnext.design.uikit.UiDialog;
 import com.magiii.televipnext.design.uikit.UiFilePicker;
+import com.magiii.televipnext.design.uikit.UiOptionSpec;
 import com.magiii.televipnext.design.uikit.UiSheetComponents;
+import com.magiii.televipnext.design.uikit.UiSheetScope;
+import com.magiii.televipnext.design.uikit.UiSheetSpec;
 import com.magiii.televipnext.design.components.UiVectorIcons;
 /**
  * Bottom sheet for configuring Clean Tracking Links, Redirect Unwrapping, ClearURLs rules file,
  * External Browser, No Auto Sign-In, Safe Link Preview, and Social Link Preview Fixer.
  */
 public final class CleanLinksSheet {
+
+    private static final UiOptionSpec OPT_INCOMING =
+            UiOptionSpec.of("Incoming", Keys.CleanLinksIncoming, Keys.CleanLinksIncomingDesc);
+    private static final UiOptionSpec OPT_OUTGOING =
+            UiOptionSpec.of("Outgoing", Keys.CleanLinksOutgoing, Keys.CleanLinksOutgoingDesc);
+    private static final UiOptionSpec OPT_UNWRAP_REDIRECTS =
+            UiOptionSpec.of("UnwrapRedirects", Keys.CleanLinksUnwrapRedirects, Keys.CleanLinksUnwrapRedirectsDesc);
+    private static final UiOptionSpec OPT_CLIPBOARD =
+            UiOptionSpec.of("Clipboard", Keys.CleanLinksClipboard, Keys.CleanLinksClipboardDesc);
+    private static final UiOptionSpec OPT_PASTE =
+            UiOptionSpec.of("Paste", Keys.CleanLinksPaste, Keys.CleanLinksPasteDesc);
+    private static final UiOptionSpec OPT_OPEN_EXTERNAL =
+            UiOptionSpec.of("OpenExternal", Keys.CleanLinksOpenExternal, Keys.CleanLinksOpenExternalDesc);
+    private static final UiOptionSpec OPT_NO_AUTO_SIGN_IN =
+            UiOptionSpec.of("NoAutoSignIn", Keys.CleanLinksNoAutoSignIn, Keys.CleanLinksNoAutoSignInDesc);
+    private static final UiOptionSpec OPT_SAFE_PREVIEW =
+            UiOptionSpec.of("SafePreview", Keys.CleanLinksSafePreview, Keys.CleanLinksSafePreviewDesc);
+    private static final UiOptionSpec OPT_FIX_PREVIEWS =
+            UiOptionSpec.of("FixPreviews", Keys.CleanLinksFixPreviews, Keys.CleanLinksFixPreviewsDesc);
+    private static final UiOptionSpec OPT_PREVIEW_RULES =
+            UiOptionSpec.of("PreviewRules", Keys.CleanLinksPreviewRules);
+    private static final UiOptionSpec OPT_CLEAR_URLS =
+            UiOptionSpec.of("ClearUrls", Keys.CleanLinksClearUrlsSection);
+
+    public static final UiSheetSpec SPEC = UiSheetSpec.row(
+            Keys.CleanLinks, UiSheetSpec.TAB_PRIVACY, Keys.PrivacyProtectionSettings)
+            .keywords("clean url link tracker utm fbclid si shortener preview bit.ly redirect privacy clearurls browser login fixupx fxtwitter kkinstagram vxtiktok rxddit")
+            .options(
+                    OPT_INCOMING,
+                    OPT_OUTGOING,
+                    OPT_UNWRAP_REDIRECTS,
+                    OPT_CLIPBOARD,
+                    OPT_PASTE,
+                    OPT_OPEN_EXTERNAL,
+                    OPT_NO_AUTO_SIGN_IN,
+                    OPT_SAFE_PREVIEW,
+                    OPT_FIX_PREVIEWS,
+                    OPT_PREVIEW_RULES,
+                    OPT_CLEAR_URLS)
+            .build();
 
     private CleanLinksSheet() {}
 
@@ -52,7 +95,8 @@ public final class CleanLinksSheet {
             AtomicBoolean importing = new AtomicBoolean(false);
 
             UiBottomSheet sheet = UiBottomSheet.create(
-                    activity, p, mediumTf, Translator.get(Keys.CleanTrackingLinks), 0.88f, 680);
+                    activity, p, mediumTf, Translator.get(Keys.CleanLinks), 0.88f, 680);
+            UiSheetScope ui = UiSheetScope.of(sheet, mediumTf);
             sheet.dialog.setOnDismissListener(d -> {
                 dismissed.set(true);
                 UiFilePicker.clearPendingCallback();
@@ -61,9 +105,9 @@ public final class CleanLinksSheet {
 
             final CleanLinksConfig.State state = CleanLinksConfig.load().copy();
 
-            LinearLayout cleaningCard = UiSheetComponents.createCard(activity, p);
-            LinearLayout previewsCard = UiSheetComponents.createCard(activity, p);
-            LinearLayout clearUrlsCard = UiSheetComponents.createCard(activity, p);
+            LinearLayout cleaningCard = ui.card();
+            LinearLayout previewsCard = ui.card();
+            LinearLayout clearUrlsCard = ui.card();
 
             final UiDesign.PillSwitchView[] masterSwRef = new UiDesign.PillSwitchView[1];
             final TextView[] rulesValueRef = new TextView[1];
@@ -72,10 +116,7 @@ public final class CleanLinksSheet {
                 if (rulesValueRef[0] != null) {
                     rulesValueRef[0].setText(formatPreviewRuleCount(state));
                 }
-                float alpha = state.enabled ? 1.0f : 0.55f;
-                cleaningCard.setAlpha(alpha);
-                previewsCard.setAlpha(alpha);
-                clearUrlsCard.setAlpha(alpha);
+                ui.applyEnabledAlpha(state.enabled, cleaningCard, previewsCard, clearUrlsCard);
                 if (onChanged != null) onChanged.run();
             };
             Runnable ensureMasterEnabled = () -> {
@@ -85,74 +126,56 @@ public final class CleanLinksSheet {
                 }
             };
 
-            // Pinned Master Toggle
-            masterSwRef[0] = UiSheetComponents.addPinnedMasterCard(
-                    activity, sheet, p, mediumTf, rtl,
-                    Translator.get(Keys.CleanTrackingLinks), null,
+            masterSwRef[0] = ui.master(
+                    Keys.CleanLinks, null,
                     () -> state.enabled, v -> state.enabled = v, persistAndRefresh);
 
-            // 1. Link Cleaning & Redirects Card
-            cleaningCard.addView(UiSheetComponents.createSectionHeaderRow(
-                    activity, p, mediumTf, Translator.get(Keys.CleanLinksOptionsSection),
-                    Color.rgb(139, 107, 255), UiVectorIcons.ICON_CONNECTIONS));
+            ui.sectionHeader(cleaningCard, Keys.CleanLinksOptionsSection,
+                    Color.rgb(139, 107, 255), UiVectorIcons.ICON_CONNECTIONS);
 
-            UiSheetComponents.addToggleRow(activity, p, null, rtl, cleaningCard,
-                    Translator.get(Keys.CleanLinksIncoming), Translator.get(Keys.CleanLinksIncomingDesc),
+            ui.toggle(cleaningCard, OPT_INCOMING,
                     () -> state.cleanIncomingOpen, v -> { if (v) ensureMasterEnabled.run(); state.cleanIncomingOpen = v; },
-                    persistAndRefresh, true);
-            UiSheetComponents.addToggleRow(activity, p, null, rtl, cleaningCard,
-                    Translator.get(Keys.CleanLinksOutgoing), Translator.get(Keys.CleanLinksOutgoingDesc),
+                    persistAndRefresh);
+            ui.toggle(cleaningCard, OPT_OUTGOING,
                     () -> state.cleanOutgoingSend, v -> { if (v) ensureMasterEnabled.run(); state.cleanOutgoingSend = v; },
-                    persistAndRefresh, true);
-            UiSheetComponents.addToggleRow(activity, p, null, rtl, cleaningCard,
-                    Translator.get(Keys.CleanLinksUnwrapRedirects), Translator.get(Keys.CleanLinksUnwrapRedirectsDesc),
+                    persistAndRefresh);
+            ui.toggle(cleaningCard, OPT_UNWRAP_REDIRECTS,
                     () -> state.unwrapRedirects, v -> { if (v) ensureMasterEnabled.run(); state.unwrapRedirects = v; },
-                    persistAndRefresh, true);
-            UiSheetComponents.addToggleRow(activity, p, null, rtl, cleaningCard,
-                    Translator.get(Keys.CleanLinksClipboard), Translator.get(Keys.CleanLinksClipboardDesc),
+                    persistAndRefresh);
+            ui.toggle(cleaningCard, OPT_CLIPBOARD,
                     () -> state.cleanClipboardCopy, v -> { if (v) ensureMasterEnabled.run(); state.cleanClipboardCopy = v; },
-                    persistAndRefresh, true);
-            UiSheetComponents.addToggleRow(activity, p, null, rtl, cleaningCard,
-                    Translator.get(Keys.CleanLinksPaste), Translator.get(Keys.CleanLinksPasteDesc),
+                    persistAndRefresh);
+            ui.toggle(cleaningCard, OPT_PASTE,
                     () -> state.cleanOnPaste, v -> { if (v) ensureMasterEnabled.run(); state.cleanOnPaste = v; },
-                    persistAndRefresh, true);
+                    persistAndRefresh);
             content.addView(cleaningCard, UiSheetComponents.matchWrap());
 
-            // 2. External Browser & Link Previews Card
-            previewsCard.addView(UiSheetComponents.createSectionHeaderRow(
-                    activity, p, mediumTf, Translator.get(Keys.CleanLinksPreviewsSection),
-                    Color.rgb(14, 165, 233), UiVectorIcons.ICON_CONNECTIONS));
+            ui.sectionHeader(previewsCard, Keys.CleanLinksPreviewsSection,
+                    Color.rgb(14, 165, 233), UiVectorIcons.ICON_CONNECTIONS);
 
-            UiSheetComponents.addToggleRow(activity, p, null, rtl, previewsCard,
-                    Translator.get(Keys.CleanLinksOpenExternal), Translator.get(Keys.CleanLinksOpenExternalDesc),
+            ui.toggle(previewsCard, OPT_OPEN_EXTERNAL,
                     () -> state.openLinksExternally, v -> { if (v) ensureMasterEnabled.run(); state.openLinksExternally = v; },
-                    persistAndRefresh, true);
-            UiSheetComponents.addToggleRow(activity, p, null, rtl, previewsCard,
-                    Translator.get(Keys.CleanLinksNoAutoSignIn), Translator.get(Keys.CleanLinksNoAutoSignInDesc),
+                    persistAndRefresh);
+            ui.toggle(previewsCard, OPT_NO_AUTO_SIGN_IN,
                     () -> state.noTelegramAutoSignIn, v -> { if (v) ensureMasterEnabled.run(); state.noTelegramAutoSignIn = v; },
-                    persistAndRefresh, true);
-            UiSheetComponents.addToggleRow(activity, p, null, rtl, previewsCard,
-                    Translator.get(Keys.CleanLinksSafePreview), Translator.get(Keys.CleanLinksSafePreviewDesc),
+                    persistAndRefresh);
+            ui.toggle(previewsCard, OPT_SAFE_PREVIEW,
                     () -> state.safeLinkPreview, v -> { if (v) ensureMasterEnabled.run(); state.safeLinkPreview = v; },
-                    persistAndRefresh, true);
-            UiSheetComponents.addToggleRow(activity, p, null, rtl, previewsCard,
-                    Translator.get(Keys.CleanLinksFixPreviews), Translator.get(Keys.CleanLinksFixPreviewsDesc),
+                    persistAndRefresh);
+            ui.toggle(previewsCard, OPT_FIX_PREVIEWS,
                     () -> state.fixLinkPreviews, v -> { if (v) ensureMasterEnabled.run(); state.fixLinkPreviews = v; },
-                    persistAndRefresh, true);
-            rulesValueRef[0] = UiSheetComponents.addValueRow(
-                    activity, p, null, rtl, previewsCard,
-                    Translator.get(Keys.CleanLinksPreviewRulesBtn),
-                    null,
+                    persistAndRefresh);
+            rulesValueRef[0] = ui.value(
+                    previewsCard,
+                    OPT_PREVIEW_RULES,
                     formatPreviewRuleCount(state),
                     () -> showPreviewRulesDialog(activity, p, state, persistAndRefresh),
                     true);
             content.addView(previewsCard, UiSheetComponents.topMarginLp(activity, 12));
 
-            // 3. ClearURLs Custom Rules File Card
             int pad = UiSheetComponents.dp(activity, 14);
-            clearUrlsCard.addView(UiSheetComponents.createSectionHeaderRow(
-                    activity, p, mediumTf, Translator.get(Keys.CleanLinksClearUrlsSection),
-                    Color.rgb(42, 196, 155), UiVectorIcons.ICON_VAULT));
+            ui.sectionHeader(clearUrlsCard, Keys.CleanLinksClearUrlsSection,
+                    Color.rgb(42, 196, 155), UiVectorIcons.ICON_VAULT);
 
             TextView statusTv = new TextView(activity);
             statusTv.setTextColor(p.textSecondary);
@@ -251,13 +274,13 @@ public final class CleanLinksSheet {
             btnRow.addView(importBtn, b1Lp);
             btnRow.addView(resetBtn, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
             clearUrlsCard.addView(btnRow, UiSheetComponents.matchWrap());
+            ui.bind(importBtn, Keys.CleanLinksClearUrlsImport);
+            ui.bind(resetBtn, Keys.CleanLinksClearUrlsReset);
+            ui.bind(clearUrlsCard, OPT_CLEAR_URLS);
 
             content.addView(clearUrlsCard, UiSheetComponents.topMarginLp(activity, 12));
 
-            float alpha = state.enabled ? 1.0f : 0.55f;
-            cleaningCard.setAlpha(alpha);
-            previewsCard.setAlpha(alpha);
-            clearUrlsCard.setAlpha(alpha);
+            ui.applyEnabledAlpha(state.enabled, cleaningCard, previewsCard, clearUrlsCard);
             sheet.present(p.light);
         } catch (Throwable t) {
             Logger.e(t);
@@ -278,7 +301,7 @@ public final class CleanLinksSheet {
         edit.setText(state.linkPreviewRules != null ? state.linkPreviewRules : LinkPreviewFixer.DEFAULT_RULES);
 
         new UiDialog.Builder(activity)
-                .setTitle(Translator.get(Keys.CleanLinksPreviewRulesBtn))
+                .setTitle(Translator.get(Keys.CleanLinksPreviewRules))
                 .setMessage(Translator.get(Keys.CleanLinksPreviewRulesHint))
                 .setView(edit)
                 .setPositiveButton(Translator.get(Keys.Done), () -> {

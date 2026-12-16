@@ -50,7 +50,7 @@ public class SettingsController {
             SettingsActivity current = activeUiRef != null ? activeUiRef.get() : null;
             if (current != null && current.isViewAttached()) {
                 if (initialSettingKey != null && !initialSettingKey.isEmpty()) {
-                    current.navigateToSettingKey(initialSettingKey);
+                    current.navigateToSettingKey(initialSettingKey, false);
                 } else if (initialCreditsDestination != null && !initialCreditsDestination.isEmpty()) {
                     current.openCreditsDestination(initialCreditsDestination);
                 }
@@ -66,7 +66,7 @@ public class SettingsController {
                     String key = pendingKey[0];
                     pendingKey[0] = null;
                     pendingDest[0] = null;
-                    ui.navigateToSettingKey(key);
+                    ui.navigateToSettingKey(key, true);
                 } else if (pendingDest[0] != null && !pendingDest[0].isEmpty()) {
                     String dest = pendingDest[0];
                     pendingDest[0] = null;

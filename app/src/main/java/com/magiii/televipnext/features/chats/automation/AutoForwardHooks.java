@@ -3,7 +3,7 @@ package com.magiii.televipnext.features.chats.automation;
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.reflect.MappedReflect;
-import com.magiii.televipnext.features.chats.ChatUxHooks;
+import com.magiii.televipnext.features.chats.ChatComposerHooks;
 import com.magiii.televipnext.features.messages.forward.ForwardAsCopyHelper;
 import com.magiii.televipnext.xposed.pipelines.NotificationsPipeline;
 import com.magiii.televipnext.core.logging.Logger;
@@ -247,7 +247,7 @@ public final class AutoForwardHooks {
                             final Method targetMethod = fwdMethod;
                             final Object targetSmh = smh;
                             final Throwable[] invokeErr = new Throwable[1];
-                            ChatUxHooks.markPreserveSenderForward(account, targetDialogId);
+                            ChatComposerHooks.markPreserveSenderForward(account, targetDialogId);
                             ForwardAsCopyHelper.runWithBypassIntercept(() -> {
                                 try {
                                     targetMethod.invoke(targetSmh, args);

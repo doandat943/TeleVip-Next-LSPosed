@@ -37,6 +37,7 @@ import java.util.Locale;
 import java.util.Map;
 import com.magiii.televipnext.design.uikit.UiBottomSheet;
 import com.magiii.televipnext.design.uikit.UiDesign;
+import com.magiii.televipnext.design.uikit.UiOptionSpec;
 import com.magiii.televipnext.design.uikit.UiSheetComponents;
 import com.magiii.televipnext.design.components.UiVectorIcons;
 import com.magiii.televipnext.settings.SettingsDeepLinkHooks;
@@ -115,8 +116,7 @@ final class CreditsItemRenderer {
     static View createSwitchRow(
             Activity activity,
             UiDesign.Palette p,
-            String titleKey,
-            String descKey,
+            UiOptionSpec opt,
             boolean initialChecked,
             SwitchToggleListener onToggle,
             Consumer<String> toastSink) {
@@ -138,7 +138,7 @@ final class CreditsItemRenderer {
         textCol.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
 
         TextView titleTv = new TextView(activity);
-        titleTv.setText(Translator.get(titleKey));
+        titleTv.setText(Translator.get(opt.titleKey));
         titleTv.setTextColor(p.textPrimary);
         titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f);
         titleTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
@@ -146,7 +146,7 @@ final class CreditsItemRenderer {
         textCol.addView(titleTv);
 
         TextView subTv = new TextView(activity);
-        subTv.setText(Translator.get(descKey));
+        subTv.setText(Translator.get(opt.descKey));
         subTv.setTextColor(p.textSecondary);
         subTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
         subTv.setLineSpacing(UiSheetComponents.dp(activity, 2), 1.0f);
@@ -179,8 +179,8 @@ final class CreditsItemRenderer {
         };
         row.setOnClickListener(v -> toggle.run());
         sw.setOnClickListener(v -> toggle.run());
-        SettingsDeepLinkHooks.attachCopyLongClick(
-                row, activity, titleKey, Translator.get(titleKey), toastSink);
+        SettingsDeepLinkHooks.attachCopyOptionLongClick(
+                row, activity, Keys.Credits, opt.id, Translator.get(opt.titleKey), toastSink);
         return row;
     }
 
@@ -378,9 +378,9 @@ final class CreditsItemRenderer {
 
         card.setOnClickListener(v -> ContributorsSheet.pushInto(
                 activity, sheet, p, mediumTf, boldTf, contributorMeta, specialThanks));
-        SettingsDeepLinkHooks.attachCopyLongClick(
-                card, activity, Keys.CreditsContributors,
-                Translator.get(Keys.CreditsContributors), sheet::showToast);
+        SettingsDeepLinkHooks.attachCopyOptionLongClick(
+                card, activity, Keys.Credits, CreditsSheet.OPT_CONTRIBUTORS.id,
+                Translator.get(CreditsSheet.OPT_CONTRIBUTORS.titleKey), sheet::showToast);
         UiDesign.attachPressScale(card);
         return card;
     }
@@ -392,8 +392,7 @@ final class CreditsItemRenderer {
             Typeface boldTf,
             JSONObject sec,
             Dialog dialog,
-            UiBottomSheet sheet,
-            Map<String, View> rootTargetViews) {
+            UiBottomSheet sheet) {
 
         LinearLayout card = new LinearLayout(activity);
         card.setOrientation(LinearLayout.VERTICAL);
@@ -413,19 +412,21 @@ final class CreditsItemRenderer {
                 card.addView(UiSheetComponents.createDivider(activity, p));
                 View row = buildItemRow(activity, p, mediumTf, boldTf, item, dialog);
                 String nameKey = item.optString("nameKey", "");
-                if (!nameKey.isEmpty()) {
-                    if (rootTargetViews != null) {
-                        rootTargetViews.put(nameKey, row);
-                    }
+                if (!nameKey.isEmpty() && sheet != null) {
                     String itemLabel = resolveLocalized(item, "nameKey", "name", "");
-                    SettingsDeepLinkHooks.attachCopyLongClick(
-                            row, activity, nameKey, itemLabel,
-                            sheet != null ? sheet::showToast : null);
+                    UiOptionSpec opt = resolveSectionOptionSpec(nameKey);
+                    sheet.bindOption(row, opt != null ? opt.id : nameKey, itemLabel);
                 }
                 card.addView(row);
             }
         }
         return card;
+    }
+
+    private static UiOptionSpec resolveSectionOptionSpec(String nameKey) {
+        if (Keys.DeveloperChannel.equals(nameKey)) return CreditsSheet.OPT_CHANNEL;
+        if (Keys.CreditsSourceCode.equals(nameKey)) return CreditsSheet.OPT_SOURCE_CODE;
+        return null;
     }
 
     static View buildItemRow(

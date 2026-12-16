@@ -64,7 +64,7 @@ public final class PlaybackConfig {
 
     private static final JsonConfigStore<State> STORE = JsonConfigStore
             .builder(State.class,
-                    JsonConfigStore.configPrefsStorage(Keys.PlaybackPackData, Keys.PlaybackPack),
+                    JsonConfigStore.configPrefsStorage(Keys.PlaybackData, Keys.Playback),
                     State::new)
             .copy(State::copy)
             .customParser(PlaybackConfig::deserialize)
@@ -85,8 +85,8 @@ public final class PlaybackConfig {
     public static void save(State state) {
         State norm = state != null ? state.copy() : new State();
         STORE.save(norm);
-        if (ConfigManager.playbackPack != null) {
-            ConfigManager.playbackPack.setEnable(norm.enabled);
+        if (ConfigManager.playback != null) {
+            ConfigManager.playback.setEnable(norm.enabled);
         }
         PlaybackHooks.syncBestQualityPref();
     }

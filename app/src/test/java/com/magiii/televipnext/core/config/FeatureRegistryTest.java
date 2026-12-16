@@ -29,7 +29,7 @@ public class FeatureRegistryTest {
         registry.register(FeatureSpec.liveRefresh(
                 "NoRefresher",
                 FeatureSpec.Tab.APPEARANCE,
-                "DesignStudioTitle",
+                "DesignStudio",
                 null));
 
         assertEquals(2, registry.size());
@@ -59,7 +59,7 @@ public class FeatureRegistryTest {
         assertEquals(FeatureSpec.Tab.PRIVACY.index, CoreFeatureCatalog.resolveTabIndexForSection(Keys.NotificationsMuteSettings));
         assertEquals(FeatureSpec.Tab.CHATS.index, CoreFeatureCatalog.resolveTabIndexForSection(Keys.MessagesSettings));
         assertEquals(FeatureSpec.Tab.CHATS.index, CoreFeatureCatalog.resolveTabIndexForSection(Keys.FiltersAutomationSettings));
-        assertEquals(FeatureSpec.Tab.APPEARANCE.index, CoreFeatureCatalog.resolveTabIndexForSection(Keys.DesignStudioTitle));
+        assertEquals(FeatureSpec.Tab.APPEARANCE.index, CoreFeatureCatalog.resolveTabIndexForSection(Keys.DesignStudio));
         assertEquals(FeatureSpec.Tab.APPEARANCE.index, CoreFeatureCatalog.resolveTabIndexForSection(Keys.NavigationShortcutsSettings));
         assertEquals(FeatureSpec.Tab.TOOLS.index, CoreFeatureCatalog.resolveTabIndexForSection(Keys.ConnectionsSettings));
         assertEquals(FeatureSpec.Tab.TOOLS.index, CoreFeatureCatalog.resolveTabIndexForSection(Keys.CallsSettings));

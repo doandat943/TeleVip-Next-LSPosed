@@ -31,7 +31,7 @@ public final class AiConfig {
     private static final Gson GSON = new GsonBuilder().disableHtmlEscaping().create();
     private static final JsonConfigStore<State> STORE = JsonConfigStore
             .builder(State.class,
-                    JsonConfigStore.configPrefsStorage(Keys.AiPlatformData, Keys.AiPlatform),
+                    JsonConfigStore.configPrefsStorage(Keys.AiSettingsData, Keys.AiSettings),
                     State::new)
             .gson(GSON)
             .copy(State::copy)

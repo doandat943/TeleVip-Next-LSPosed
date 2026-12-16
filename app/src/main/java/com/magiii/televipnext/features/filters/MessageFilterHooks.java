@@ -23,7 +23,7 @@ import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.i18n.Translator;
 import com.magiii.televipnext.core.logging.Logger;
 import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
-import com.magiii.televipnext.features.filters.ui.MessageFilterSheet;
+import com.magiii.televipnext.features.filters.ui.MessageFiltersSheet;
 import com.magiii.televipnext.core.utils.Utils;
 import com.magiii.televipnext.telegram.virtuals.messenger.MessagesStorage;
 import com.magiii.televipnext.xposed.ReflectHelper;
@@ -423,7 +423,7 @@ public final class MessageFilterHooks {
         String title = MessageSnapshotExtractor.resolveLocalPeerTitle(account, snap.dialogId);
         Activity act = Utils.getCurrentActivity();
         if (act != null && !act.isFinishing()) {
-            MessageFilterSheet.showForMessage(act, snap, title, MessageFilterHooks::refreshVisibleViews);
+            MessageFiltersSheet.showForMessage(act, snap, title, MessageFilterHooks::refreshVisibleViews);
         }
     }
 
@@ -433,7 +433,7 @@ public final class MessageFilterHooks {
         String title = dialogId != 0L ? MessageSnapshotExtractor.resolveLocalPeerTitle(account, dialogId) : null;
         Activity act = Utils.getCurrentActivity();
         if (act != null && !act.isFinishing()) {
-            MessageFilterSheet.showForChat(act, dialogId, title, MessageFilterHooks::refreshVisibleViews);
+            MessageFiltersSheet.showForChat(act, dialogId, title, MessageFilterHooks::refreshVisibleViews);
         }
     }
 

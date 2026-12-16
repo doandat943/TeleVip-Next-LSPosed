@@ -176,8 +176,8 @@ public class DisableNextChannel {
     }
 
     static boolean isTopicPullDisabled() {
-        return ConfigManager.disablePullToNextTopic != null
-                && ConfigManager.disablePullToNextTopic.isEnable();
+        return ConfigManager.disableNextTopic != null
+                && ConfigManager.disableNextTopic.isEnable();
     }
 
     static boolean shouldBlockPullUp(boolean enabled, boolean isTopic) {

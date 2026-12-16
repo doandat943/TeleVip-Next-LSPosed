@@ -22,8 +22,8 @@ import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
-import com.magiii.televipnext.features.messages.forward.CopyAttributionConfig;
-import com.magiii.televipnext.features.messages.forward.CopyAttributionFormatter;
+import com.magiii.televipnext.features.messages.forward.ForwardAttributionConfig;
+import com.magiii.televipnext.features.messages.forward.ForwardAttributionFormatter;
 import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.i18n.Translator;
 import com.magiii.televipnext.core.logging.Logger;
@@ -36,16 +36,48 @@ import java.util.TimeZone;
 import com.magiii.televipnext.core.utils.AndroidHelpers;
 import com.magiii.televipnext.design.uikit.UiBottomSheet;
 import com.magiii.televipnext.design.uikit.UiDesign;
+import com.magiii.televipnext.design.uikit.UiOptionSpec;
 import com.magiii.televipnext.design.uikit.UiSheetComponents;
+import com.magiii.televipnext.design.uikit.UiSheetScope;
+import com.magiii.televipnext.design.uikit.UiSheetSpec;
 import com.magiii.televipnext.design.components.UiVectorIcons;
 /**
  * Customization bottom sheet for "Say where a copy came from"
  * featuring a live message-bubble preview, a master enable switch, per-field
  * content switches, and style/layout chips.
  */
-public final class CopyAttributionSheet {
+public final class ForwardAttributionSheet {
 
-    private CopyAttributionSheet() {}
+    private static final UiOptionSpec OPT_DEFAULT_MODE = UiOptionSpec.of("DefaultMode", Keys.CopyAttrDefaultMode);
+    private static final UiOptionSpec OPT_SENDER = UiOptionSpec.of("Sender", Keys.CopyAttrSender);
+    private static final UiOptionSpec OPT_CHAT = UiOptionSpec.of("Chat", Keys.CopyAttrChat);
+    private static final UiOptionSpec OPT_MESSAGE_ID = UiOptionSpec.of("MessageId", Keys.CopyAttrMessageId);
+    private static final UiOptionSpec OPT_DATE = UiOptionSpec.of("Date", Keys.CopyAttrDate);
+    private static final UiOptionSpec OPT_TIME = UiOptionSpec.of("Time", Keys.CopyAttrTime);
+    private static final UiOptionSpec OPT_LINKS = UiOptionSpec.of("Links", Keys.CopyAttrLinks);
+    private static final UiOptionSpec OPT_PREFIX = UiOptionSpec.of("Prefix", Keys.CopyAttrPrefix);
+    private static final UiOptionSpec OPT_STYLE = UiOptionSpec.of("Style", Keys.CopyAttrStyle);
+    private static final UiOptionSpec OPT_POSITION = UiOptionSpec.of("Position", Keys.CopyAttrPosition);
+    private static final UiOptionSpec OPT_SPACING = UiOptionSpec.of("Spacing", Keys.CopyAttrSpacing);
+
+    public static final UiSheetSpec SPEC = UiSheetSpec.row(
+                    Keys.ForwardAttribution, UiSheetSpec.TAB_CHATS, Keys.SendingInteractionSettings)
+            .keywords("attribution forward source sender header footer quote italic bold")
+            .options(
+                    OPT_DEFAULT_MODE,
+                    OPT_SENDER,
+                    OPT_CHAT,
+                    OPT_MESSAGE_ID,
+                    OPT_DATE,
+                    OPT_TIME,
+                    OPT_LINKS,
+                    OPT_PREFIX,
+                    OPT_STYLE,
+                    OPT_POSITION,
+                    OPT_SPACING)
+            .build();
+
+    private ForwardAttributionSheet() {}
 
     public static void show(Context ctx, UiDesign.Palette p, Runnable onChanged) {
         Activity activity = ctx instanceof Activity ? (Activity) ctx : Utils.getCurrentActivity();
@@ -55,11 +87,11 @@ public final class CopyAttributionSheet {
             Typeface mediumTf = AndroidHelpers.mediumTypeface();
             boolean rtl = Translator.isRtl();
             UiBottomSheet sheet = UiBottomSheet.create(
-                    activity, p, mediumTf, Translator.get(Keys.SayWhereCopyCameFrom), 0.88f, 740);
+                    activity, p, mediumTf, Translator.get(Keys.ForwardAttribution), 0.88f, 740);
+            UiSheetScope ui = UiSheetScope.of(sheet, mediumTf);
 
             LinearLayout content = sheet.content;
 
-            // 1. Live Preview Card
             TextView previewText = new TextView(activity);
             previewText.setTextColor(p.textPrimary);
             previewText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
@@ -67,13 +99,9 @@ public final class CopyAttributionSheet {
             previewText.setGravity(Gravity.LEFT);
             previewText.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_START);
 
-            LinearLayout previewCard = new LinearLayout(activity);
-            previewCard.setOrientation(LinearLayout.VERTICAL);
-            previewCard.setBackground(UiDesign.createCardDrawable(p, UiSheetComponents.dp(activity, p.cardRadiusDp)));
-            previewCard.setClipToOutline(true);
-            previewCard.addView(UiSheetComponents.createSectionHeaderRow(
-                    activity, p, mediumTf, Translator.get(Keys.CopyAttrPreview),
-                    Color.rgb(52, 199, 89), UiVectorIcons.ICON_MESSAGES));
+            LinearLayout previewCard = ui.card();
+            ui.sectionHeader(previewCard, Keys.CopyAttrPreview,
+                    Color.rgb(52, 199, 89), UiVectorIcons.ICON_MESSAGES);
             previewCard.addView(UiSheetComponents.createDivider(activity, p));
 
             LinearLayout bubble = new LinearLayout(activity);
@@ -99,8 +127,8 @@ public final class CopyAttributionSheet {
             content.addView(previewCard, new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-            final LinearLayout contentCard = new LinearLayout(activity);
-            final LinearLayout styleCard = new LinearLayout(activity);
+            final LinearLayout contentCard = ui.card();
+            final LinearLayout styleCard = ui.card();
             final List<Runnable> syncTasks = new ArrayList<>();
 
             final UiDesign.PillSwitchView[] masterSwRef = new UiDesign.PillSwitchView[1];
@@ -108,10 +136,8 @@ public final class CopyAttributionSheet {
                 for (Runnable r : syncTasks) {
                     r.run();
                 }
-                CopyAttributionFormatter.Config cfg = CopyAttributionConfig.load();
-                float detailAlpha = cfg.enabled ? 1f : 0.55f;
-                contentCard.setAlpha(detailAlpha);
-                styleCard.setAlpha(detailAlpha);
+                ForwardAttributionFormatter.Config cfg = ForwardAttributionConfig.load();
+                ui.applyEnabledAlpha(cfg.enabled, contentCard, styleCard);
                 renderPreview(activity, p, previewText, cfg);
             };
             Runnable refreshAll = () -> {
@@ -121,20 +147,17 @@ public final class CopyAttributionSheet {
                 }
             };
             Runnable ensureMasterEnabled = () -> {
-                if (!CopyAttributionConfig.isEnabled()) {
-                    CopyAttributionConfig.setEnabled(true);
+                if (!ForwardAttributionConfig.isEnabled()) {
+                    ForwardAttributionConfig.setEnabled(true);
                     if (masterSwRef[0] != null) masterSwRef[0].setChecked(true, true);
                 }
             };
 
-            // 2. Master Toggle Card (Off / On)
-            LinearLayout toggleCard = new LinearLayout(activity);
-            toggleCard.setOrientation(LinearLayout.VERTICAL);
-            toggleCard.setBackground(UiDesign.createCardDrawable(p, UiSheetComponents.dp(activity, p.cardRadiusDp)));
-            toggleCard.setClipToOutline(true);
+            LinearLayout toggleCard = ui.card();
 
-            masterSwRef[0] = UiSheetComponents.addKeyToggleRow(activity, p, rtl, toggleCard, Keys.SayWhereCopyCameFrom, null,
-                    CopyAttributionConfig::isEnabled, CopyAttributionConfig::setEnabled, refreshAll, false);
+            masterSwRef[0] = UiSheetComponents.addKeyToggleRow(activity, p, rtl, toggleCard, Keys.ForwardAttribution, null,
+                    ForwardAttributionConfig::isEnabled, ForwardAttributionConfig::setEnabled, refreshAll, false);
+            ui.bindMaster(masterSwRef[0]);
 
             TextView hintTv = new TextView(activity);
             hintTv.setText(Translator.get(Keys.CopyAttrScopeHint));
@@ -150,7 +173,7 @@ public final class CopyAttributionSheet {
 
             toggleCard.addView(UiSheetComponents.createDivider(activity, p));
             syncTasks.add(buildChipRow(
-                    activity, p, mediumTf, rtl, toggleCard, Translator.get(Keys.CopyAttrDefaultMode),
+                    ui, toggleCard, OPT_DEFAULT_MODE,
                     new String[]{
                             Translator.get(Keys.CopyAttrDefaultModeAsk),
                             Translator.get(Keys.CopyAttrPickerWithInfo),
@@ -158,15 +181,15 @@ public final class CopyAttributionSheet {
                             Translator.get(Keys.CopyAttrPickerMessageOnly)
                     },
                     new int[]{
-                            CopyAttributionFormatter.DEFAULT_MODE_ASK,
-                            CopyAttributionFormatter.DEFAULT_MODE_SOURCE,
-                            CopyAttributionFormatter.DEFAULT_MODE_NATIVE,
-                            CopyAttributionFormatter.DEFAULT_MODE_HIDE_SENDER
+                            ForwardAttributionFormatter.DEFAULT_MODE_ASK,
+                            ForwardAttributionFormatter.DEFAULT_MODE_SOURCE,
+                            ForwardAttributionFormatter.DEFAULT_MODE_NATIVE,
+                            ForwardAttributionFormatter.DEFAULT_MODE_HIDE_SENDER
                     },
-                    CopyAttributionConfig::getDefaultForwardMode,
+                    ForwardAttributionConfig::getDefaultForwardMode,
                     val -> {
-                        if (val != CopyAttributionFormatter.DEFAULT_MODE_ASK) ensureMasterEnabled.run();
-                        CopyAttributionConfig.setDefaultForwardMode(val);
+                        if (val != ForwardAttributionFormatter.DEFAULT_MODE_ASK) ensureMasterEnabled.run();
+                        ForwardAttributionConfig.setDefaultForwardMode(val);
                     },
                     refreshAll));
 
@@ -175,62 +198,52 @@ public final class CopyAttributionSheet {
             toggleLp.topMargin = UiSheetComponents.dp(activity, 12);
             content.addView(toggleCard, toggleLp);
 
-            // 3. Included Information Card (6 switches)
-            contentCard.setOrientation(LinearLayout.VERTICAL);
-            contentCard.setBackground(UiDesign.createCardDrawable(p, UiSheetComponents.dp(activity, p.cardRadiusDp)));
-            contentCard.setClipToOutline(true);
-            contentCard.addView(UiSheetComponents.createSectionHeaderRow(
-                    activity, p, mediumTf, Translator.get(Keys.CopyAttrContent),
-                    Color.rgb(42, 133, 255), UiVectorIcons.ICON_MESSAGES));
+            ui.sectionHeader(contentCard, Keys.CopyAttrContent,
+                    Color.rgb(42, 133, 255), UiVectorIcons.ICON_MESSAGES);
 
-            UiSheetComponents.addKeyToggleRow(activity, p, rtl, contentCard, Keys.CopyAttrSender, null,
-                    CopyAttributionConfig::getShowSender, v -> { if (v) ensureMasterEnabled.run(); CopyAttributionConfig.setShowSender(v); }, refreshAll, true);
-            UiSheetComponents.addKeyToggleRow(activity, p, rtl, contentCard, Keys.CopyAttrChat, null,
-                    CopyAttributionConfig::getShowChat, v -> { if (v) ensureMasterEnabled.run(); CopyAttributionConfig.setShowChat(v); }, refreshAll, true);
-            UiSheetComponents.addKeyToggleRow(activity, p, rtl, contentCard, Keys.CopyAttrMessageId, null,
-                    CopyAttributionConfig::getShowMsgId, v -> { if (v) ensureMasterEnabled.run(); CopyAttributionConfig.setShowMsgId(v); }, refreshAll, true);
-            UiSheetComponents.addKeyToggleRow(activity, p, rtl, contentCard, Keys.CopyAttrDate, null,
-                    CopyAttributionConfig::getShowDate, v -> { if (v) ensureMasterEnabled.run(); CopyAttributionConfig.setShowDate(v); }, refreshAll, true);
-            UiSheetComponents.addKeyToggleRow(activity, p, rtl, contentCard, Keys.CopyAttrTime, null,
-                    CopyAttributionConfig::getShowTime, v -> { if (v) ensureMasterEnabled.run(); CopyAttributionConfig.setShowTime(v); }, refreshAll, true);
-            UiSheetComponents.addKeyToggleRow(activity, p, rtl, contentCard, Keys.CopyAttrLinks, null,
-                    CopyAttributionConfig::getClickableLinks, v -> { if (v) ensureMasterEnabled.run(); CopyAttributionConfig.setClickableLinks(v); }, refreshAll, true);
+            ui.toggle(contentCard, OPT_SENDER,
+                    ForwardAttributionConfig::getShowSender, v -> { if (v) ensureMasterEnabled.run(); ForwardAttributionConfig.setShowSender(v); }, refreshAll);
+            ui.toggle(contentCard, OPT_CHAT,
+                    ForwardAttributionConfig::getShowChat, v -> { if (v) ensureMasterEnabled.run(); ForwardAttributionConfig.setShowChat(v); }, refreshAll);
+            ui.toggle(contentCard, OPT_MESSAGE_ID,
+                    ForwardAttributionConfig::getShowMsgId, v -> { if (v) ensureMasterEnabled.run(); ForwardAttributionConfig.setShowMsgId(v); }, refreshAll);
+            ui.toggle(contentCard, OPT_DATE,
+                    ForwardAttributionConfig::getShowDate, v -> { if (v) ensureMasterEnabled.run(); ForwardAttributionConfig.setShowDate(v); }, refreshAll);
+            ui.toggle(contentCard, OPT_TIME,
+                    ForwardAttributionConfig::getShowTime, v -> { if (v) ensureMasterEnabled.run(); ForwardAttributionConfig.setShowTime(v); }, refreshAll);
+            ui.toggle(contentCard, OPT_LINKS,
+                    ForwardAttributionConfig::getClickableLinks, v -> { if (v) ensureMasterEnabled.run(); ForwardAttributionConfig.setClickableLinks(v); }, refreshAll);
 
             LinearLayout.LayoutParams contentLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             contentLp.topMargin = UiSheetComponents.dp(activity, 12);
             content.addView(contentCard, contentLp);
 
-            // 4. Style & Layout Card (Prefix / Text Style / Position / Spacing)
-            styleCard.setOrientation(LinearLayout.VERTICAL);
-            styleCard.setBackground(UiDesign.createCardDrawable(p, UiSheetComponents.dp(activity, p.cardRadiusDp)));
-            styleCard.setClipToOutline(true);
-            styleCard.addView(UiSheetComponents.createSectionHeaderRow(
-                    activity, p, mediumTf, Translator.get(Keys.CopyAttrStyleLayout),
-                    Color.rgb(175, 82, 222), UiVectorIcons.ICON_UI));
+            ui.sectionHeader(styleCard, Keys.CopyAttrStyleLayout,
+                    Color.rgb(175, 82, 222), UiVectorIcons.ICON_UI);
 
             styleCard.addView(UiSheetComponents.createDivider(activity, p));
             syncTasks.add(buildChipRow(
-                    activity, p, mediumTf, rtl, styleCard, Translator.get(Keys.CopyAttrPrefix),
+                    ui, styleCard, OPT_PREFIX,
                     new String[]{
-                            CopyAttributionConfig.getForwardedPrefixLabel(),
-                            CopyAttributionConfig.getFromPrefixLabel(),
+                            ForwardAttributionConfig.getForwardedPrefixLabel(),
+                            ForwardAttributionConfig.getFromPrefixLabel(),
                             "\u21aa",
                             Translator.get(Keys.CopyAttrPrefixNone)
                     },
                     new int[]{
-                            CopyAttributionFormatter.PREFIX_FORWARDED,
-                            CopyAttributionFormatter.PREFIX_FROM,
-                            CopyAttributionFormatter.PREFIX_ARROW,
-                            CopyAttributionFormatter.PREFIX_NONE
+                            ForwardAttributionFormatter.PREFIX_FORWARDED,
+                            ForwardAttributionFormatter.PREFIX_FROM,
+                            ForwardAttributionFormatter.PREFIX_ARROW,
+                            ForwardAttributionFormatter.PREFIX_NONE
                     },
-                    CopyAttributionConfig::getPrefixStyle,
-                    val -> { ensureMasterEnabled.run(); CopyAttributionConfig.setPrefixStyle(val); },
+                    ForwardAttributionConfig::getPrefixStyle,
+                    val -> { ensureMasterEnabled.run(); ForwardAttributionConfig.setPrefixStyle(val); },
                     refreshAll));
 
             styleCard.addView(UiSheetComponents.createDivider(activity, p));
             syncTasks.add(buildChipRow(
-                    activity, p, mediumTf, rtl, styleCard, Translator.get(Keys.CopyAttrStyle),
+                    ui, styleCard, OPT_STYLE,
                     new String[]{
                             Translator.get(Keys.CopyAttrStyleItalic),
                             Translator.get(Keys.CopyAttrStyleBold),
@@ -238,43 +251,43 @@ public final class CopyAttributionSheet {
                             Translator.get(Keys.CopyAttrStylePlain)
                     },
                     new int[]{
-                            CopyAttributionFormatter.STYLE_ITALIC,
-                            CopyAttributionFormatter.STYLE_BOLD,
-                            CopyAttributionFormatter.STYLE_QUOTE,
-                            CopyAttributionFormatter.STYLE_PLAIN
+                            ForwardAttributionFormatter.STYLE_ITALIC,
+                            ForwardAttributionFormatter.STYLE_BOLD,
+                            ForwardAttributionFormatter.STYLE_QUOTE,
+                            ForwardAttributionFormatter.STYLE_PLAIN
                     },
-                    CopyAttributionConfig::getTextStyle,
-                    val -> { ensureMasterEnabled.run(); CopyAttributionConfig.setTextStyle(val); },
+                    ForwardAttributionConfig::getTextStyle,
+                    val -> { ensureMasterEnabled.run(); ForwardAttributionConfig.setTextStyle(val); },
                     refreshAll));
 
             styleCard.addView(UiSheetComponents.createDivider(activity, p));
             syncTasks.add(buildChipRow(
-                    activity, p, mediumTf, rtl, styleCard, Translator.get(Keys.CopyAttrPosition),
+                    ui, styleCard, OPT_POSITION,
                     new String[]{
                             Translator.get(Keys.CopyAttrPosTop),
                             Translator.get(Keys.CopyAttrPosBottom)
                     },
                     new int[]{
-                            CopyAttributionFormatter.POS_TOP,
-                            CopyAttributionFormatter.POS_BOTTOM
+                            ForwardAttributionFormatter.POS_TOP,
+                            ForwardAttributionFormatter.POS_BOTTOM
                     },
-                    CopyAttributionConfig::getPosition,
-                    val -> { ensureMasterEnabled.run(); CopyAttributionConfig.setPosition(val); },
+                    ForwardAttributionConfig::getPosition,
+                    val -> { ensureMasterEnabled.run(); ForwardAttributionConfig.setPosition(val); },
                     refreshAll));
 
             styleCard.addView(UiSheetComponents.createDivider(activity, p));
             syncTasks.add(buildChipRow(
-                    activity, p, mediumTf, rtl, styleCard, Translator.get(Keys.CopyAttrSpacing),
+                    ui, styleCard, OPT_SPACING,
                     new String[]{
                             Translator.get(Keys.CopyAttrSpacingBlank),
                             Translator.get(Keys.CopyAttrSpacingCompact)
                     },
                     new int[]{
-                            CopyAttributionFormatter.SPACING_BLANK_LINE,
-                            CopyAttributionFormatter.SPACING_NEWLINE
+                            ForwardAttributionFormatter.SPACING_BLANK_LINE,
+                            ForwardAttributionFormatter.SPACING_NEWLINE
                     },
-                    CopyAttributionConfig::getSpacing,
-                    val -> { ensureMasterEnabled.run(); CopyAttributionConfig.setSpacing(val); },
+                    ForwardAttributionConfig::getSpacing,
+                    val -> { ensureMasterEnabled.run(); ForwardAttributionConfig.setSpacing(val); },
                     refreshAll));
 
             LinearLayout.LayoutParams styleLp = new LinearLayout.LayoutParams(
@@ -293,8 +306,8 @@ public final class CopyAttributionSheet {
             Context ctx,
             UiDesign.Palette p,
             TextView tv,
-            CopyAttributionFormatter.Config cfg) {
-        CopyAttributionFormatter.SourceMeta meta = new CopyAttributionFormatter.SourceMeta(
+            ForwardAttributionFormatter.Config cfg) {
+        ForwardAttributionFormatter.SourceMeta meta = new ForwardAttributionFormatter.SourceMeta(
                 "Alice",
                 "https://t.me/alice",
                 true,
@@ -303,15 +316,15 @@ public final class CopyAttributionSheet {
                 1017577,
                 System.currentTimeMillis() / 1000L,
                 TimeZone.getDefault());
-        CopyAttributionFormatter.FormattedHeader header = CopyAttributionFormatter.format(cfg, meta);
+        ForwardAttributionFormatter.FormattedHeader header = ForwardAttributionFormatter.format(cfg, meta);
         String sampleBody = Translator.get(Keys.CopyAttrSampleMessage);
-        CopyAttributionFormatter.ComposedText composed = CopyAttributionFormatter.compose(
-                header, cfg, sampleBody, CopyAttributionFormatter.MAX_TEXT_LENGTH, false);
+        ForwardAttributionFormatter.ComposedText composed = ForwardAttributionFormatter.compose(
+                header, cfg, sampleBody, ForwardAttributionFormatter.MAX_TEXT_LENGTH, false);
 
         SpannableStringBuilder ssb = new SpannableStringBuilder(composed.text);
         if (header != null) {
             int totalLen = ssb.length();
-            for (CopyAttributionFormatter.EntitySpec spec : header.entities) {
+            for (ForwardAttributionFormatter.EntitySpec spec : header.entities) {
                 int start = spec.offset + composed.headerShift;
                 int end = Math.min(totalLen, start + spec.length);
                 if (start < 0 || end <= start) continue;
@@ -342,17 +355,20 @@ public final class CopyAttributionSheet {
     }
 
     private static Runnable buildChipRow(
-            Activity activity,
-            UiDesign.Palette p,
-            Typeface mediumTf,
-            boolean rtl,
+            UiSheetScope ui,
             LinearLayout parent,
-            String label,
+            UiOptionSpec opt,
             String[] titles,
             int[] values,
             UiSheetComponents.IntGetter getter,
             UiSheetComponents.IntSetter setter,
             Runnable onUpdate) {
+        Activity activity = ui.activity;
+        UiDesign.Palette p = ui.palette;
+        Typeface mediumTf = ui.mediumTf;
+        boolean rtl = ui.rtl;
+        String label = Translator.get(opt.titleKey);
+
         LinearLayout section = new LinearLayout(activity);
         section.setOrientation(LinearLayout.VERTICAL);
         section.setPadding(UiSheetComponents.dp(activity, 16), UiSheetComponents.dp(activity, 11),
@@ -419,6 +435,7 @@ public final class CopyAttributionSheet {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         parent.addView(section, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        ui.bind(section, opt, label);
 
         return () -> {
             int cur = getter.get();

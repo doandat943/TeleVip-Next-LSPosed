@@ -56,7 +56,7 @@ import com.magiii.televipnext.core.utils.MainThread;
  *     <li>Hide Keyboard on Scroll</li>
  * </ul>
  */
-public final class ChatUxHooks {
+public final class ChatComposerHooks {
 
     private static final int ID_TEXT_DIR_RTL = 0x5456_7001;
     private static final int ID_TEXT_DIR_LTR = 0x5456_7002;
@@ -91,7 +91,7 @@ public final class ChatUxHooks {
                 }
             });
 
-    private ChatUxHooks() {}
+    private ChatComposerHooks() {}
 
     public static void init() {
         if (initialized) return;
@@ -111,13 +111,13 @@ public final class ChatUxHooks {
 
     private static void hookMentionById() {
         SendMessagePipeline.register("chat_ux_mention_by_id", SendMessagePipeline.PRIORITY_MENTION_BY_ID, ctx -> {
-            ChatUxConfig.State cfg = ChatUxConfig.load();
+            ChatComposerConfig.State cfg = ChatComposerConfig.load();
             if (!cfg.enabled || !cfg.mentionById) return;
             try {
                 Object paramsObj = ctx.sendParams;
                 String msg = MappedReflect.getString(paramsObj, "SendMessageParams", "message");
                 if (msg == null || msg.isEmpty()) return;
-                List<ChatUxConfig.MentionToken> tokens = ChatUxConfig.findMentionByIdTokens(msg);
+                List<ChatComposerConfig.MentionToken> tokens = ChatComposerConfig.findMentionByIdTokens(msg);
                 if (tokens.isEmpty()) return;
 
                 MessagesController mc = MessagesController.getInstance(ctx.account);
@@ -133,7 +133,7 @@ public final class ChatUxHooks {
                 List<int[]> replacements = new ArrayList<>();
                 List<Object> newMentionEntities = new ArrayList<>();
 
-                for (ChatUxConfig.MentionToken tok : tokens) {
+                for (ChatComposerConfig.MentionToken tok : tokens) {
                     Object user = mc.getUser(tok.userId);
                     if (user == null) continue;
                     Object inputUser = buildInputUser(mc, user);
@@ -279,7 +279,7 @@ public final class ChatUxHooks {
                     if (param.args == null || param.args.length == 0 || !(param.args[0] instanceof Integer)) return;
                     if ((Integer) param.args[0] != android.R.id.paste) return;
                     if (!(param.thisObject instanceof EditText)) return;
-                    ChatUxConfig.State cfg = ChatUxConfig.load();
+                    ChatComposerConfig.State cfg = ChatComposerConfig.load();
                     if (!cfg.enabled || !cfg.useNormalPaste) return;
                     // Route standard Paste through Android's built-in Paste as Plain Text
                     param.args[0] = android.R.id.pasteAsPlainText;
@@ -336,7 +336,7 @@ public final class ChatUxHooks {
                         if (!(param.thisObject instanceof View)) return;
                         View v = (View) param.thisObject;
                         if (!Boolean.TRUE.equals(v.getTag(TAG_HIDE_KB_ATTACHED))) return;
-                        ChatUxConfig.State cfg = ChatUxConfig.load();
+                        ChatComposerConfig.State cfg = ChatComposerConfig.load();
                         if (!cfg.enabled || !cfg.hideKeyboardOnScroll) return;
                         try {
                             InputMethodManager imm = (InputMethodManager) v.getContext().getSystemService(Context.INPUT_METHOD_SERVICE);
@@ -357,7 +357,7 @@ public final class ChatUxHooks {
             Context ctx = Utils.getCurrentActivity();
             if (ctx != null) {
                 Toast.makeText(ctx,
-                        Translator.get(nowActive ? Keys.ChatUxFakeTypingOn : Keys.ChatUxFakeTypingOff),
+                        Translator.get(nowActive ? Keys.ChatComposerFakeTypingOn : Keys.ChatComposerFakeTypingOff),
                         Toast.LENGTH_SHORT).show();
             }
         });
@@ -407,7 +407,7 @@ public final class ChatUxHooks {
 
     private static void hookDefaultHideSenderForward() {
         OutgoingRpcPipeline.register("chat_ux_hide_fwd_sender", OutgoingRpcPipeline.PRIORITY_CHAT_UX, ctx -> {
-            ChatUxConfig.State cfg = ChatUxConfig.load();
+            ChatComposerConfig.State cfg = ChatComposerConfig.load();
             if (!cfg.enabled || !cfg.defaultHideSenderForward) return;
             Object req = ctx.request;
             if (!ClassLoad.isTlInstance(req, ClassNames.TL_MESSAGES_FORWARD_MESSAGES, "TL_messages_forwardMessages")) {
@@ -447,7 +447,7 @@ public final class ChatUxHooks {
             HMethod.hookMethod(setFocus, new BaseMethodHook() {
                 @Override
                 protected void afterMethod(MethodHookParam param) {
-                    ChatUxConfig.State cfg = ChatUxConfig.load();
+                    ChatComposerConfig.State cfg = ChatComposerConfig.load();
                     if (!cfg.enabled || !cfg.composerTextDirectionMenu) return;
                     if (!(param.thisObject instanceof EditText)) return;
                     if (param.args == null || param.args.length == 0 || !Boolean.TRUE.equals(param.args[0])) return;
@@ -514,13 +514,13 @@ public final class ChatUxHooks {
     }
 
     private static void syncDirectionMenuItems(Menu menu) {
-        ChatUxConfig.State cfg = ChatUxConfig.load();
+        ChatComposerConfig.State cfg = ChatComposerConfig.load();
         boolean want = cfg.enabled && cfg.composerTextDirectionMenu;
         if (want) {
             if (menu.findItem(ID_TEXT_DIR_RTL) == null) {
-                menu.add(Menu.NONE, ID_TEXT_DIR_RTL, Menu.NONE, Translator.get(Keys.ChatUxTextDirRtl));
-                menu.add(Menu.NONE, ID_TEXT_DIR_LTR, Menu.NONE, Translator.get(Keys.ChatUxTextDirLtr));
-                menu.add(Menu.NONE, ID_TEXT_DIR_CTL, Menu.NONE, Translator.get(Keys.ChatUxTextDirControl));
+                menu.add(Menu.NONE, ID_TEXT_DIR_RTL, Menu.NONE, Translator.get(Keys.ChatComposerTextDirRtl));
+                menu.add(Menu.NONE, ID_TEXT_DIR_LTR, Menu.NONE, Translator.get(Keys.ChatComposerTextDirLtr));
+                menu.add(Menu.NONE, ID_TEXT_DIR_CTL, Menu.NONE, Translator.get(Keys.ChatComposerTextDirControl));
             }
         } else {
             menu.removeItem(ID_TEXT_DIR_RTL);
@@ -533,11 +533,11 @@ public final class ChatUxHooks {
             EditText et, ActionMode.Callback prev, ActionMode mode, MenuItem item) {
         int id = item.getItemId();
         String mark = null;
-        if (id == ID_TEXT_DIR_RTL) mark = ChatUxConfig.MARK_RLM;
-        else if (id == ID_TEXT_DIR_LTR) mark = ChatUxConfig.MARK_LRM;
-        else if (id == ID_TEXT_DIR_CTL) mark = ChatUxConfig.MARK_ZWNJ;
+        if (id == ID_TEXT_DIR_RTL) mark = ChatComposerConfig.MARK_RLM;
+        else if (id == ID_TEXT_DIR_LTR) mark = ChatComposerConfig.MARK_LRM;
+        else if (id == ID_TEXT_DIR_CTL) mark = ChatComposerConfig.MARK_ZWNJ;
         if (mark != null) {
-            ChatUxConfig.State cfg = ChatUxConfig.load();
+            ChatComposerConfig.State cfg = ChatComposerConfig.load();
             if (!cfg.enabled || !cfg.composerTextDirectionMenu) {
                 mode.finish();
                 return true;
@@ -546,12 +546,12 @@ public final class ChatUxHooks {
             int cursor = Math.max(0, et.getSelectionStart());
             if (ed != null) {
                 // Insert directly into Editable to preserve rich bold/italic/spoiler/custom-emoji spans!
-                int insertAt = ChatUxConfig.computeDirectionMarkerInsertOffset(ed, cursor, mark);
+                int insertAt = ChatComposerConfig.computeDirectionMarkerInsertOffset(ed, cursor, mark);
                 ed.insert(insertAt, mark);
                 int nextCursor = Math.min(ed.length(), cursor + mark.length());
                 et.setSelection(nextCursor);
             } else {
-                String updated = ChatUxConfig.insertDirectionMarker("", cursor, mark);
+                String updated = ChatComposerConfig.insertDirectionMarker("", cursor, mark);
                 et.setText(updated);
                 et.setSelection(Math.min(updated.length(), mark.length()));
             }
@@ -562,7 +562,7 @@ public final class ChatUxHooks {
     }
 
     /**
-     * Wires {@link ChatUxConfig.State#guardPhotoCropAndCaptions}:
+     * Wires {@link ChatComposerConfig.State#guardPhotoCropAndCaptions}:
      * guards against silently sending uncropped originals after a failed crop in PhotoViewer,
      * and caches per-photo captions when switching/reordering selected photos.
      */
@@ -578,7 +578,7 @@ public final class ChatUxHooks {
                     HMethod.hookMethod(m, new BaseMethodHook() {
                         @Override
                         protected void afterMethod(MethodHookParam param) {
-                            ChatUxConfig.State cfg = ChatUxConfig.load();
+                            ChatComposerConfig.State cfg = ChatComposerConfig.load();
                             if (!cfg.enabled || !cfg.guardPhotoCropAndCaptions) return;
                             if (param.args == null || param.args.length < 2 || param.args[1] == null) return;
                             if (param.getResult() == null || param.getThrowable() != null) {
@@ -588,7 +588,7 @@ public final class ChatUxHooks {
                                     Context ctx = Utils.getCurrentActivity();
                                     if (ctx != null) {
                                         Toast.makeText(ctx,
-                                                Translator.get(Keys.ChatUxCropFailedToast),
+                                                Translator.get(Keys.ChatComposerCropFailedToast),
                                                 Toast.LENGTH_SHORT).show();
                                     }
                                 });
@@ -602,7 +602,7 @@ public final class ChatUxHooks {
                     HMethod.hookMethod(m, new BaseMethodHook() {
                         @Override
                         protected void beforeMethod(MethodHookParam param) {
-                            ChatUxConfig.State cfg = ChatUxConfig.load();
+                            ChatComposerConfig.State cfg = ChatComposerConfig.load();
                             if (!cfg.enabled || !cfg.guardPhotoCropAndCaptions) return;
                             if (param.args == null || param.args.length < 1 || param.args[0] == null) return;
                             Object entry = param.args[0];
@@ -638,7 +638,7 @@ public final class ChatUxHooks {
 
         // Prevent SendMessagesHelper#sendMessage(SendMessageParams) from sending uncropped photo right after crop failure
         SendMessagePipeline.register("chat_ux_crop_guard", SendMessagePipeline.PRIORITY_PHOTO_CROP_GUARD, ctx -> {
-            ChatUxConfig.State cfg = ChatUxConfig.load();
+            ChatComposerConfig.State cfg = ChatComposerConfig.load();
             if (!cfg.enabled || !cfg.guardPhotoCropAndCaptions) return;
             String path = MappedReflect.getString(ctx.sendParams, "SendMessageParams", "path");
             if (path != null && !path.isEmpty()) {

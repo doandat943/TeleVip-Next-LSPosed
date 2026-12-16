@@ -11,7 +11,7 @@ import com.magiii.televipnext.core.i18n.Keys;
  * disable pull-to-archive, hide "Your contacts on Telegram",
  * quiet contacts permission nag, styled Unicode name search, chat preview buttons, and unread pinning.
  */
-public final class ChatListUxConfig {
+public final class ChatListConfig {
 
     public static final int MAX_TITLE_LEN = 24;
     public static final int MAX_EMOJI_LEN = 8;
@@ -68,15 +68,15 @@ public final class ChatListUxConfig {
 
     private static final JsonConfigStore<State> STORE = JsonConfigStore
             .builder(State.class,
-                    JsonConfigStore.configPrefsStorage(Keys.ChatListUxData, Keys.ChatListUx),
+                    JsonConfigStore.configPrefsStorage(Keys.ChatListData, Keys.ChatList),
                     State::new)
             .copy(State::copy)
-            .customParser(ChatListUxConfig::deserialize)
-            .customSerializer(ChatListUxConfig::serialize)
+            .customParser(ChatListConfig::deserialize)
+            .customSerializer(ChatListConfig::serialize)
             .mirrorEnabled(s -> s.enabled)
             .build();
 
-    private ChatListUxConfig() {}
+    private ChatListConfig() {}
 
     public static State load() {
         return STORE.get();
@@ -89,8 +89,8 @@ public final class ChatListUxConfig {
     public static void save(State state) {
         State norm = state != null ? state.copy() : new State();
         STORE.save(norm);
-        if (ConfigManager.chatListUx != null) {
-            ConfigManager.chatListUx.setEnable(norm.enabled);
+        if (ConfigManager.chatList != null) {
+            ConfigManager.chatList.setEnable(norm.enabled);
         }
     }
 

@@ -139,7 +139,7 @@ public final class NativeFeatureRegistry {
                 .texts("Bottom tabs organizer")
                 .hint("Cherrygram > Bottom tabs organizer")
                 .build();
-        put(c, Keys.HideBottomBarTabs, cgTabs);
+        put(c, Keys.BottomBarTabs, cgTabs);
 
         put(c, Keys.ShowUserID, NativeFeatureTarget.fragment(msgProf)
                 .nativeScroll(NativeScrollMode.CHERRYGRAM_SLUG, "showIdDc")
@@ -425,12 +425,12 @@ public final class NativeFeatureRegistry {
 
         putAll(c, nagramNa(ayuSpy, "EnableSaveDeletedMessages",
                 "Save Deleted Messages", "Nagram XF > AyuSpy"),
-                Keys.ShowDeletedMessages,
+                Keys.DeletedMessages,
                 Keys.ShowDeletedPrivate,
                 Keys.ShowDeletedGroups,
                 Keys.ShowDeletedChannels);
 
-        put(c, Keys.SaveEditsHistory, nagramNa(ayuSpy, "EnableSaveEditsHistory",
+        put(c, Keys.EditHistory, nagramNa(ayuSpy, "EnableSaveEditsHistory",
                 "Save Edits History", "Nagram XF > AyuSpy"));
 
         put(c, Keys.MessageFilters, NativeFeatureTarget.fragment("tw.nekomimi.nekogram.filters.RegexFiltersSettingActivity")
@@ -457,7 +457,7 @@ public final class NativeFeatureRegistry {
                 .texts("Bottom Bar Display Mode", "Customize Bottom Tabs")
                 .hint("Nagram XF > Customize Bottom Tabs")
                 .build();
-        put(c, Keys.HideBottomBarTabs, nxfTabs);
+        put(c, Keys.BottomBarTabs, nxfTabs);
 
         put(c, Keys.HideNewChatButton, nagramNa(appearance, "DisableDialogsFloatingButton",
                 "Hide Floating Button", "Nagram XF > Appearance"));
@@ -477,7 +477,7 @@ public final class NativeFeatureRegistry {
         put(c, Keys.AlwaysShowDownloads, nagramNa(appearance, "AlwaysShowDownloadIcon",
                 "Always Show Download Icon", "Nagram XF > Appearance"));
 
-        put(c, Keys.LocalPremiumStatus, nagramNeko(ayuMoments, "localPremium",
+        put(c, Keys.LocalPremium, nagramNeko(ayuMoments, "localPremium",
                 "Local Premium", "Nagram XF > AyuMoments"));
 
         put(c, Keys.DisableNextChannel, nagramNeko(chat, "disableSwipeToNextChannel",
@@ -537,7 +537,7 @@ public final class NativeFeatureRegistry {
                 .hint("Nekogram > Experimental")
                 .build());
 
-        put(c, Keys.RemovesContentSaving, NativeFeatureTarget.fragment(experimental)
+        put(c, Keys.UnlockContentSaving, NativeFeatureTarget.fragment(experimental)
                 .nativeScroll(NativeScrollMode.NEKOGRAM_SCROLL_TO_ROW, "contentRestriction")
                 .resKeys("IgnoreContentRestriction")
                 .texts("Ignore content restriction")
@@ -792,7 +792,7 @@ public final class NativeFeatureRegistry {
                 .hint("iMe > Tools > Messages")
                 .build());
 
-        map.put(Keys.HideBottomBarTabs, NativeFeatureTarget.fragment(mainTabs)
+        map.put(Keys.BottomBarTabs, NativeFeatureTarget.fragment(mainTabs)
                 .resKeys("settings_main_tabs_show", "settings_main_tabs_buttons_header")
                 .texts("Show tab bar", "Tab bar buttons")
                 .hint("iMe > Tools > Tab bar buttons")
@@ -827,11 +827,11 @@ public final class NativeFeatureRegistry {
                 .hint("Mercurygram > Mercurygram Settings")
                 .build();
         putAll(c, mgSavedHistory,
-                Keys.ShowDeletedMessages,
+                Keys.DeletedMessages,
                 Keys.ShowDeletedPrivate,
                 Keys.ShowDeletedGroups,
                 Keys.ShowDeletedChannels,
-                Keys.SaveEditsHistory);
+                Keys.EditHistory);
 
         put(c, Keys.HideUpdateApp, NativeFeatureTarget.fragment(mgSettings)
                 .rowFields("ID_DISABLE_AUTO_UPDATE")
@@ -926,14 +926,14 @@ public final class NativeFeatureRegistry {
         putAll(c, entiny("save-deleted-messages", antiDel,
                 "entinyGram > Anti-Deletion",
                 inuBool("save_deleted_messages")),
-                Keys.ShowDeletedMessages,
+                Keys.DeletedMessages,
                 Keys.ShowDeletedPrivate,
                 Keys.ShowDeletedGroups,
                 Keys.ShowDeletedChannels);
         put(c, Keys.ShowForwardedDate, entiny("show-forward-time", msgDesign,
                 "entinyGram > Message Design",
                 inuBool("show_forward_time")));
-        put(c, Keys.SaveEditsHistory, entiny("save-edited-messages", antiDel,
+        put(c, Keys.EditHistory, entiny("save-edited-messages", antiDel,
                 "entinyGram > Anti-Deletion",
                 inuBool("save_edited_messages")));
 
@@ -949,7 +949,7 @@ public final class NativeFeatureRegistry {
         put(c, Keys.SecretMediaSave, entiny("save-self-destruct-media", antiDel,
                 "entinyGram > Anti-Deletion",
                 inuBool("save_self_destruct_media")));
-        put(c, Keys.PreventMedia, entiny("save-view-once-media", antiDel,
+        put(c, Keys.KeepDisappearingMedia, entiny("save-view-once-media", antiDel,
                 "entinyGram > Anti-Deletion",
                 inuBool("save_view_once_media")));
         put(c, Keys.EnableSavingStories, entiny("save-any-story",
@@ -957,7 +957,7 @@ public final class NativeFeatureRegistry {
                 inuBool("save_any_story")));
 
         // UI
-        put(c, Keys.HideBottomBarTabs, entiny("bottom-tabs",
+        put(c, Keys.BottomBarTabs, entiny("bottom-tabs",
                 "entinyGram > Bottom Tabs", null));
         put(c, Keys.HideNewChatButton, entiny("dialogs-fab-hide",
                 "entinyGram > Chat List",
@@ -985,10 +985,10 @@ public final class NativeFeatureRegistry {
                 inuBool("always_show_downloads")));
 
         // Premium & Other
-        put(c, Keys.LocalPremiumStatus, entiny("local-premium",
+        put(c, Keys.LocalPremium, entiny("local-premium",
                 "entinyGram > Restricted Features",
                 inuBool("local_premium")));
-        put(c, Keys.RemovesContentSaving, entiny("allow-forward-restricted",
+        put(c, Keys.UnlockContentSaving, entiny("allow-forward-restricted",
                 "entinyGram > Restricted Features",
                 inuBool("allow_forward_restricted")));
         put(c, Keys.HideUpdateApp, entiny("auto-update-check", about,
@@ -1035,8 +1035,8 @@ public final class NativeFeatureRegistry {
                         .texts("Save Deleted Messages", "Save Message History")
                         .hint("AyuGram > Spy & History")
                         .build(),
-                Keys.ShowDeletedMessages, Keys.ShowDeletedPrivate, Keys.ShowDeletedGroups,
-                Keys.ShowDeletedChannels, Keys.SaveEditsHistory);
+                Keys.DeletedMessages, Keys.ShowDeletedPrivate, Keys.ShowDeletedGroups,
+                Keys.ShowDeletedChannels, Keys.EditHistory);
 
         put(c, Keys.MessageFilters, NativeFeatureTarget.fragment(ayuFilters)
                 .texts("Regex Filters")
@@ -1047,7 +1047,7 @@ public final class NativeFeatureRegistry {
                         .texts("Local Telegram Premium", "Allow Saving Restricted Content")
                         .hint("AyuGram > Customization")
                         .build(),
-                Keys.LocalPremiumStatus, Keys.RemovesContentSaving);
+                Keys.LocalPremium, Keys.UnlockContentSaving);
     }
 
     // =========================================================================
@@ -1108,7 +1108,7 @@ public final class NativeFeatureRegistry {
         put(c, Keys.AlwaysShowDownloads, nagramNa(general, "AlwaysShowDownloadIcon",
                 "Always Show Download Icon", "Nagram X Turbo > General"));
 
-        put(c, Keys.HideBottomBarTabs, nagramNa(general, "HideBottomNavigationBar",
+        put(c, Keys.BottomBarTabs, nagramNa(general, "HideBottomNavigationBar",
                 "Hide Bottom Navigation Bar", "Nagram X Turbo > General"));
 
         put(c, Keys.ShowMessageID, nagramNa(chat, "ShowMessageID",
@@ -1127,7 +1127,7 @@ public final class NativeFeatureRegistry {
                 Keys.HideStoriesProfile,
                 Keys.DisableStoriesPosting);
 
-        put(c, Keys.LocalPremiumStatus, nagramNeko(experimental, "localPremium",
+        put(c, Keys.LocalPremium, nagramNeko(experimental, "localPremium",
                 "Local Premium", "Nagram X Turbo > Experimental"));
 
         put(c, Keys.DownloadSpeed, nagramNa(turbo, "DownloadSpeedBoost",
@@ -1138,12 +1138,12 @@ public final class NativeFeatureRegistry {
 
         putAll(c, nagramNa(turbo, "EnableSaveDeletedMessages",
                 "Save Deleted Messages", "Nagram X Turbo > Turbo"),
-                Keys.ShowDeletedMessages,
+                Keys.DeletedMessages,
                 Keys.ShowDeletedPrivate,
                 Keys.ShowDeletedGroups,
                 Keys.ShowDeletedChannels);
 
-        put(c, Keys.SaveEditsHistory, nagramNa(turbo, "EnableSaveEditsHistory",
+        put(c, Keys.EditHistory, nagramNa(turbo, "EnableSaveEditsHistory",
                 "Save Edits History", "Nagram X Turbo > Turbo"));
 
         put(c, Keys.MessageFilters, NativeFeatureTarget.fragment("tw.nekomimi.nekogram.filters.RegexFiltersSettingActivity")

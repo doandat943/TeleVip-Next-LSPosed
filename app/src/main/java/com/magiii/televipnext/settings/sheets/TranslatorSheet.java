@@ -45,10 +45,13 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import com.magiii.televipnext.core.utils.AndroidHelpers;
 import com.magiii.televipnext.core.utils.MainThread;
 import com.magiii.televipnext.core.utils.ModuleStorage;
-import com.magiii.televipnext.features.ai.ui.AiPlatformSheet;
+import com.magiii.televipnext.features.ai.ui.AiSettingsSheet;
 import com.magiii.televipnext.design.uikit.UiBottomSheet;
 import com.magiii.televipnext.design.uikit.UiDesign;
+import com.magiii.televipnext.design.uikit.UiOptionSpec;
 import com.magiii.televipnext.design.uikit.UiSheetComponents;
+import com.magiii.televipnext.design.uikit.UiSheetScope;
+import com.magiii.televipnext.design.uikit.UiSheetSpec;
 import com.magiii.televipnext.design.components.UiVectorIcons;
 /**
  * Configuration bottom sheet for TeleVip Next's Third-Party Translator Provider:
@@ -57,6 +60,61 @@ import com.magiii.televipnext.design.components.UiVectorIcons;
  * and an inline Live Test sandbox.
  */
 public final class TranslatorSheet {
+
+    private static final UiOptionSpec OPT_ENABLE =
+            UiOptionSpec.of("Enable", Keys.TranslatorEnable);
+    private static final UiOptionSpec OPT_HIDE_TRANSLATE_BAR =
+            UiOptionSpec.of("HideTranslateBar", Keys.TranslatorHideTranslateBar, Keys.TranslatorHideTranslateBarDesc);
+    private static final UiOptionSpec OPT_BUBBLE_TRANSLATE =
+            UiOptionSpec.of("BubbleTranslate", Keys.BubbleTranslate);
+    private static final UiOptionSpec OPT_BUBBLE_TRANSLATE_SMART_FILTER =
+            UiOptionSpec.of("BubbleTranslateSmartFilter", Keys.BubbleTranslateSmartFilter);
+    private static final UiOptionSpec OPT_BUBBLE_TRANSLATE_OUTGOING =
+            UiOptionSpec.of("BubbleTranslateOutgoing", Keys.BubbleTranslateOutgoing);
+    private static final UiOptionSpec OPT_BUBBLE_TRANSLATE_HOLD_MS =
+            UiOptionSpec.of("BubbleTranslateHoldMs", Keys.BubbleTranslateHoldMs);
+    private static final UiOptionSpec OPT_PROVIDER =
+            UiOptionSpec.of("Provider", Keys.TranslatorSectionProvider);
+    private static final UiOptionSpec OPT_UNLOCK_CHAT =
+            UiOptionSpec.of("UnlockChat", Keys.TranslatorUnlockChat);
+    private static final UiOptionSpec OPT_AUTO_FALLBACK =
+            UiOptionSpec.of("AutoFallback", Keys.TranslatorAutoFallback);
+    private static final UiOptionSpec OPT_BILINGUAL_MODE =
+            UiOptionSpec.of("BilingualMode", Keys.TranslatorBilingualMode, Keys.TranslatorBilingualModeDesc);
+    private static final UiOptionSpec OPT_FORCE_GLOBAL =
+            UiOptionSpec.of("ForceGlobal", Keys.TranslatorForceGlobal);
+    private static final UiOptionSpec OPT_COMPOSE_BUTTON =
+            UiOptionSpec.of("ComposeButton", Keys.TranslatorComposeButton);
+    private static final UiOptionSpec OPT_ALWAYS_SHOW =
+            UiOptionSpec.of("AlwaysShow", Keys.TranslatorAlwaysShow, Keys.TranslatorAlwaysShowDesc);
+    private static final UiOptionSpec OPT_BEFORE_SEND =
+            UiOptionSpec.of("BeforeSend", Keys.TranslatorBeforeSend, Keys.TranslatorBeforeSendDesc);
+    private static final UiOptionSpec OPT_BEFORE_SEND_REVIEW =
+            UiOptionSpec.of("BeforeSendReview", Keys.TranslatorBeforeSendReview, Keys.TranslatorBeforeSendReviewDesc);
+    private static final UiOptionSpec OPT_TARGET_LANG =
+            UiOptionSpec.of("TargetLang", Keys.TranslatorTargetLang);
+
+    public static final UiSheetSpec SPEC = UiSheetSpec.row(
+            Keys.Translator, UiSheetSpec.TAB_CHATS, Keys.MessagesSettings)
+            .keywords("google bing yandex deepl deeplx openai chatgpt gemini deepseek translate compose outgoing banner hide bar bubble quick inline deep")
+            .options(
+                    OPT_ENABLE,
+                    OPT_HIDE_TRANSLATE_BAR,
+                    OPT_BUBBLE_TRANSLATE,
+                    OPT_BUBBLE_TRANSLATE_SMART_FILTER,
+                    OPT_BUBBLE_TRANSLATE_OUTGOING,
+                    OPT_BUBBLE_TRANSLATE_HOLD_MS,
+                    OPT_PROVIDER,
+                    OPT_UNLOCK_CHAT,
+                    OPT_AUTO_FALLBACK,
+                    OPT_BILINGUAL_MODE,
+                    OPT_FORCE_GLOBAL,
+                    OPT_COMPOSE_BUTTON,
+                    OPT_ALWAYS_SHOW,
+                    OPT_BEFORE_SEND,
+                    OPT_BEFORE_SEND_REVIEW,
+                    OPT_TARGET_LANG)
+            .build();
 
     private static final ExecutorService TEST_EXECUTOR = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "tv-translator-test");
@@ -105,8 +163,9 @@ public final class TranslatorSheet {
             AtomicBoolean testing = new AtomicBoolean(false);
 
             UiBottomSheet sheet = UiBottomSheet.create(
-                    activity, p, mediumTf, Translator.get(Keys.TranslatorProvider), 0.92f, 760)
+                    activity, p, mediumTf, Translator.get(Keys.Translator), 0.92f, 760)
                     .setFixedHeight(true);
+            final UiSheetScope ui = UiSheetScope.of(sheet, mediumTf);
             sheet.enableKeyboardInsets();
             LinearLayout content = sheet.content;
 
@@ -307,11 +366,12 @@ public final class TranslatorSheet {
                     }
                 });
             });
+            ui.bind(testCard, Keys.TranslatorSectionTest);
 
             // Build Master Toggle Card once (in-place switch animation + live dimming)
-            toggleCard.addView(buildSwitchRow(
+            View enableRow = buildSwitchRow(
                     activity, p, mediumTf, rtl,
-                    Translator.get(Keys.TranslatorEnableTitle),
+                    Translator.get(Keys.TranslatorEnable),
                     Translator.get(Keys.TranslatorEnableDesc),
                     working.enabled,
                     next -> {
@@ -319,18 +379,22 @@ public final class TranslatorSheet {
                         working.enabled = next;
                         persistStateAsync.run();
                         applyMasterDimming.accept(next);
-                    }));
+                    });
+            toggleCard.addView(enableRow);
+            ui.bind(enableRow, OPT_ENABLE);
             toggleCard.addView(UiSheetComponents.createDivider(activity, p));
-            toggleCard.addView(buildSwitchRow(
+            View hideBarRow = buildSwitchRow(
                     activity, p, mediumTf, rtl,
-                    Translator.get(Keys.ChatUxHideTranslateBar),
-                    Translator.get(Keys.ChatUxHideTranslateBarDesc),
+                    Translator.get(Keys.TranslatorHideTranslateBar),
+                    Translator.get(Keys.TranslatorHideTranslateBarDesc),
                     working.hideTranslateBar,
                     next -> {
                         captureCredentialEdits.getAsBoolean();
                         working.hideTranslateBar = next;
                         persistBubbleStateAsync.run();
-                    }));
+                    });
+            toggleCard.addView(hideBarRow);
+            ui.bind(hideBarRow, OPT_HIDE_TRANSLATE_BAR);
 
             // Build Quick Bubble Translate Card (always active; sub-options dim when disabled)
             bubbleCard.addView(UiSheetComponents.createSectionHeaderRow(
@@ -350,9 +414,9 @@ public final class TranslatorSheet {
                 holdSlider.setEnabledState(active);
             };
 
-            bubbleCard.addView(buildSwitchRow(
+            View bubbleRow = buildSwitchRow(
                     activity, p, mediumTf, rtl,
-                    Translator.get(Keys.BubbleTranslateTitle),
+                    Translator.get(Keys.BubbleTranslate),
                     Translator.get(Keys.BubbleTranslateDesc),
                     working.bubbleTranslateEnabled,
                     next -> {
@@ -360,40 +424,48 @@ public final class TranslatorSheet {
                         working.bubbleTranslateEnabled = next;
                         syncBubbleSubState.run();
                         persistBubbleStateAsync.run();
-                    }));
+                    });
+            bubbleCard.addView(bubbleRow);
+            ui.bind(bubbleRow, OPT_BUBBLE_TRANSLATE);
 
             bubbleSubCard.addView(UiSheetComponents.createDivider(activity, p));
-            bubbleSubCard.addView(buildSwitchRow(
+            View smartFilterRow = buildSwitchRow(
                     activity, p, mediumTf, rtl,
-                    Translator.get(Keys.BubbleTranslateSmartFilterTitle),
+                    Translator.get(Keys.BubbleTranslateSmartFilter),
                     Translator.get(Keys.BubbleTranslateSmartFilterDesc),
                     working.bubbleTranslateSmartLangFilter,
                     next -> {
                         captureCredentialEdits.getAsBoolean();
                         working.bubbleTranslateSmartLangFilter = next;
                         persistBubbleStateAsync.run();
-                    }));
+                    });
+            bubbleSubCard.addView(smartFilterRow);
+            ui.bind(smartFilterRow, OPT_BUBBLE_TRANSLATE_SMART_FILTER);
 
             bubbleSubCard.addView(UiSheetComponents.createDivider(activity, p));
-            bubbleSubCard.addView(buildSwitchRow(
+            View outgoingRow = buildSwitchRow(
                     activity, p, mediumTf, rtl,
-                    Translator.get(Keys.BubbleTranslateOutgoingTitle),
+                    Translator.get(Keys.BubbleTranslateOutgoing),
                     Translator.get(Keys.BubbleTranslateOutgoingDesc),
                     working.bubbleTranslateOutgoing,
                     next -> {
                         captureCredentialEdits.getAsBoolean();
                         working.bubbleTranslateOutgoing = next;
                         persistBubbleStateAsync.run();
-                    }));
+                    });
+            bubbleSubCard.addView(outgoingRow);
+            ui.bind(outgoingRow, OPT_BUBBLE_TRANSLATE_OUTGOING);
 
             bubbleSubCard.addView(UiSheetComponents.createDivider(activity, p));
-            bubbleSubCard.addView(buildHoldDurationSliderRow(
+            View holdRow = buildHoldDurationSliderRow(
                     activity, p, mediumTf, rtl, working, holdSlider,
                     val -> {
                         captureCredentialEdits.getAsBoolean();
                         working.bubbleTranslateHoldMs = val;
                         persistBubbleStateAsync.run();
-                    }));
+                    });
+            bubbleSubCard.addView(holdRow);
+            ui.bind(holdRow, OPT_BUBBLE_TRANSLATE_HOLD_MS);
 
             bubbleCard.addView(bubbleSubCard, UiSheetComponents.matchWrap());
             syncBubbleSubState.run();
@@ -423,6 +495,7 @@ public final class TranslatorSheet {
                                 rebuildProviderAndCreds[0].run();
                             }));
                 }
+                ui.bind(providerCard, OPT_PROVIDER);
 
                 // 3. Dynamic Credentials Card
                 credsCard.removeAllViews();
@@ -468,6 +541,7 @@ public final class TranslatorSheet {
                     body.addView(saveBtn, sLp);
 
                     credsCard.addView(body, UiSheetComponents.matchWrap());
+                    ui.bind(credsCard, Keys.TranslatorSectionCredentials);
                 } else if (TranslatorConfig.PROVIDER_OPENAI.equals(st.provider)) {
                     credsCard.setVisibility(View.VISIBLE);
                     credsCard.addView(UiSheetComponents.createSectionHeaderRow(
@@ -501,7 +575,7 @@ public final class TranslatorSheet {
                     openAiBtn.setOnClickListener(v -> {
                         sheet.hideKeyboard();
                         flushCredentialEdits.run();
-                        AiPlatformSheet.show(activity, p, () -> {
+                        AiSettingsSheet.show(activity, p, () -> {
                             notifyChanged.run();
                             rebuildProviderAndCreds[0].run();
                         });
@@ -510,17 +584,18 @@ public final class TranslatorSheet {
                             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
                     openLp.topMargin = AndroidHelpers.dp(activity, 10);
                     body.addView(openAiBtn, openLp);
+                    ui.bind(openAiBtn, Keys.TranslatorConfigureAi);
 
-                    // Conversation Context Window chips (0 / 3 / 5 / 10) updated in place
-                    body.addView(makeFieldLabel(activity, p, mediumTf, rtl, Translator.get(Keys.TranslatorContextWindow)),
-                            fieldMarginLp(activity, 14));
+                    LinearLayout ctxSection = new LinearLayout(activity);
+                    ctxSection.setOrientation(LinearLayout.VERTICAL);
+                    ctxSection.addView(makeFieldLabel(activity, p, mediumTf, rtl, Translator.get(Keys.TranslatorContextWindow)));
                     TextView ctxSub = new TextView(activity);
                     ctxSub.setText(Translator.get(Keys.TranslatorContextWindowDesc));
                     ctxSub.setTextColor(p.textSecondary);
                     ctxSub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
                     ctxSub.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
                     ctxSub.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-                    body.addView(ctxSub, fieldMarginLp(activity, 2));
+                    ctxSection.addView(ctxSub, fieldMarginLp(activity, 2));
 
                     UiWrapFlowLayout ctxChips = new UiWrapFlowLayout(activity, 6f, 6f, rtl);
                     int[] ctxOpts = new int[]{0, 3, 5, 10};
@@ -544,10 +619,13 @@ public final class TranslatorSheet {
                         });
                         ctxChips.addView(chip);
                     }
-                    body.addView(ctxChips, fieldMarginLp(activity, 8));
+                    ctxSection.addView(ctxChips, fieldMarginLp(activity, 8));
+                    body.addView(ctxSection, fieldMarginLp(activity, 14));
+                    ui.bind(ctxSection, Keys.TranslatorContextWindow);
 
-                    body.addView(makeFieldLabel(activity, p, mediumTf, rtl, Translator.get(Keys.TranslatorOpenAIPromptLabel)),
-                            fieldMarginLp(activity, 12));
+                    LinearLayout promptSection = new LinearLayout(activity);
+                    promptSection.setOrientation(LinearLayout.VERTICAL);
+                    promptSection.addView(makeFieldLabel(activity, p, mediumTf, rtl, Translator.get(Keys.TranslatorOpenAIPromptLabel)));
                     EditText promptEt = createStyledEditText(activity, p, rtl,
                             Translator.get(Keys.TranslatorPromptHint), false);
                     promptEt.setSingleLine(false);
@@ -561,7 +639,9 @@ public final class TranslatorSheet {
                     promptEt.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
                     promptEt.setText(st.openaiPrompt);
                     openaiPromptEtRef[0] = promptEt;
-                    body.addView(promptEt, fieldMarginLp(activity, 6));
+                    promptSection.addView(promptEt, fieldMarginLp(activity, 6));
+                    body.addView(promptSection, fieldMarginLp(activity, 12));
+                    ui.bind(promptSection, Keys.TranslatorOpenAIPromptLabel);
 
                     TextView saveBtn = makePrimaryButton(activity, p, mediumTf, Translator.get(Keys.TranslatorSaveConfig));
                     saveBtn.setOnClickListener(v -> {
@@ -575,6 +655,7 @@ public final class TranslatorSheet {
                     body.addView(saveBtn, sLp);
 
                     credsCard.addView(body, UiSheetComponents.matchWrap());
+                    ui.bind(credsCard, Keys.TranslatorAiCoreTitle);
                 } else {
                     credsCard.setVisibility(View.GONE);
                 }
@@ -588,31 +669,35 @@ public final class TranslatorSheet {
                     Color.rgb(139, 92, 246), UiVectorIcons.ICON_SPARKLES));
 
             optionsCard.addView(UiSheetComponents.createDivider(activity, p));
-            optionsCard.addView(buildSwitchRow(
+            View unlockChatRow = buildSwitchRow(
                     activity, p, mediumTf, rtl,
-                    Translator.get(Keys.TranslatorUnlockChatTitle),
+                    Translator.get(Keys.TranslatorUnlockChat),
                     Translator.get(Keys.TranslatorUnlockChatDesc),
                     working.unlockChatTranslate,
                     next -> {
                         captureCredentialEdits.getAsBoolean();
                         working.unlockChatTranslate = next;
                         persistStateAsync.run();
-                    }));
+                    });
+            optionsCard.addView(unlockChatRow);
+            ui.bind(unlockChatRow, OPT_UNLOCK_CHAT);
 
             optionsCard.addView(UiSheetComponents.createDivider(activity, p));
-            optionsCard.addView(buildSwitchRow(
+            View autoFallbackRow = buildSwitchRow(
                     activity, p, mediumTf, rtl,
-                    Translator.get(Keys.TranslatorAutoFallbackTitle),
+                    Translator.get(Keys.TranslatorAutoFallback),
                     Translator.get(Keys.TranslatorAutoFallbackDesc),
                     working.autoFallback,
                     next -> {
                         captureCredentialEdits.getAsBoolean();
                         working.autoFallback = next;
                         persistStateAsync.run();
-                    }));
+                    });
+            optionsCard.addView(autoFallbackRow);
+            ui.bind(autoFallbackRow, OPT_AUTO_FALLBACK);
 
             optionsCard.addView(UiSheetComponents.createDivider(activity, p));
-            optionsCard.addView(buildSwitchRow(
+            View bilingualRow = buildSwitchRow(
                     activity, p, mediumTf, rtl,
                     Translator.get(Keys.TranslatorBilingualMode),
                     Translator.get(Keys.TranslatorBilingualModeDesc),
@@ -621,34 +706,40 @@ public final class TranslatorSheet {
                         captureCredentialEdits.getAsBoolean();
                         working.bilingualMode = next;
                         persistStateAsync.run();
-                    }));
+                    });
+            optionsCard.addView(bilingualRow);
+            ui.bind(bilingualRow, OPT_BILINGUAL_MODE);
 
             optionsCard.addView(UiSheetComponents.createDivider(activity, p));
-            optionsCard.addView(buildSwitchRow(
+            View forceGlobalRow = buildSwitchRow(
                     activity, p, mediumTf, rtl,
-                    Translator.get(Keys.TranslatorForceGlobalTitle),
+                    Translator.get(Keys.TranslatorForceGlobal),
                     Translator.get(Keys.TranslatorForceGlobalDesc),
                     working.forceGlobalTranslate,
                     next -> {
                         captureCredentialEdits.getAsBoolean();
                         working.forceGlobalTranslate = next;
                         persistStateAsync.run();
-                    }));
+                    });
+            optionsCard.addView(forceGlobalRow);
+            ui.bind(forceGlobalRow, OPT_FORCE_GLOBAL);
 
             optionsCard.addView(UiSheetComponents.createDivider(activity, p));
-            optionsCard.addView(buildSwitchRow(
+            View composeBtnRow = buildSwitchRow(
                     activity, p, mediumTf, rtl,
-                    Translator.get(Keys.TranslatorComposeBtnTitle),
+                    Translator.get(Keys.TranslatorComposeButton),
                     Translator.get(Keys.TranslatorComposeBtnDesc),
                     working.showComposeTranslateButton,
                     next -> {
                         captureCredentialEdits.getAsBoolean();
                         working.showComposeTranslateButton = next;
                         persistStateAsync.run();
-                    }));
+                    });
+            optionsCard.addView(composeBtnRow);
+            ui.bind(composeBtnRow, OPT_COMPOSE_BUTTON);
 
             optionsCard.addView(UiSheetComponents.createDivider(activity, p));
-            optionsCard.addView(buildSwitchRow(
+            View alwaysShowRow = buildSwitchRow(
                     activity, p, mediumTf, rtl,
                     Translator.get(Keys.TranslatorAlwaysShow),
                     Translator.get(Keys.TranslatorAlwaysShowDesc),
@@ -657,7 +748,9 @@ public final class TranslatorSheet {
                         captureCredentialEdits.getAsBoolean();
                         working.alwaysShowTranslate = next;
                         persistStateAsync.run();
-                    }));
+                    });
+            optionsCard.addView(alwaysShowRow);
+            ui.bind(alwaysShowRow, OPT_ALWAYS_SHOW);
 
             View reviewDivider = UiSheetComponents.createDivider(activity, p);
             View reviewRow = buildSwitchRow(
@@ -674,7 +767,7 @@ public final class TranslatorSheet {
             reviewRow.setVisibility(working.translateBeforeSend ? View.VISIBLE : View.GONE);
 
             optionsCard.addView(UiSheetComponents.createDivider(activity, p));
-            optionsCard.addView(buildSwitchRow(
+            View beforeSendRow = buildSwitchRow(
                     activity, p, mediumTf, rtl,
                     Translator.get(Keys.TranslatorBeforeSend),
                     Translator.get(Keys.TranslatorBeforeSendDesc),
@@ -685,9 +778,12 @@ public final class TranslatorSheet {
                         persistStateAsync.run();
                         reviewDivider.setVisibility(next ? View.VISIBLE : View.GONE);
                         reviewRow.setVisibility(next ? View.VISIBLE : View.GONE);
-                    }));
+                    });
+            optionsCard.addView(beforeSendRow);
+            ui.bind(beforeSendRow, OPT_BEFORE_SEND);
             optionsCard.addView(reviewDivider);
             optionsCard.addView(reviewRow);
+            ui.bind(reviewRow, OPT_BEFORE_SEND_REVIEW);
 
             // Target Language selector row + collapsible chip grid (updates in place, flushes creds)
             optionsCard.addView(UiSheetComponents.createDivider(activity, p));
@@ -700,7 +796,7 @@ public final class TranslatorSheet {
             langRow.setBackground(UiDesign.createRowRipple(p.ripple));
 
             TextView langTitle = new TextView(activity);
-            langTitle.setText(Translator.get(Keys.TranslatorTargetLangTitle));
+            langTitle.setText(Translator.get(Keys.TranslatorTargetLang));
             langTitle.setTextColor(p.textPrimary);
             langTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f);
             langTitle.setTypeface(mediumTf);
@@ -766,6 +862,7 @@ public final class TranslatorSheet {
             };
             langRow.setOnClickListener(toggleLangGrid);
             langPill.setOnClickListener(toggleLangGrid);
+            ui.bind(langRow, OPT_TARGET_LANG);
 
             rebuildProviderAndCreds[0].run();
 
@@ -830,7 +927,7 @@ public final class TranslatorSheet {
         textCol.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
 
         TextView tTv = new TextView(activity);
-        tTv.setText(Translator.get(Keys.BubbleTranslateHoldMsTitle));
+        tTv.setText(Translator.get(Keys.BubbleTranslateHoldMs));
         tTv.setTextColor(p.textPrimary);
         tTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f);
         tTv.setTypeface(mediumTf);

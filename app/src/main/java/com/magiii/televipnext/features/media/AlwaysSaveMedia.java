@@ -16,7 +16,7 @@ public class AlwaysSaveMedia {
     private static volatile boolean initialized = false;
 
     static boolean isFeatureEnabled() {
-        return (ConfigManager.removesContentSaving != null && ConfigManager.removesContentSaving.isEnable())
+        return (ConfigManager.unlockContentSaving != null && ConfigManager.unlockContentSaving.isEnable())
                 || (ConfigManager.secretMediaSave != null && ConfigManager.secretMediaSave.isEnable());
     }
 

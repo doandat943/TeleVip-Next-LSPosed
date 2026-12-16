@@ -29,12 +29,76 @@ import com.magiii.televipnext.core.utils.ModuleStorage;
 import com.magiii.televipnext.design.uikit.UiBottomSheet;
 import com.magiii.televipnext.design.uikit.UiDesign;
 import com.magiii.televipnext.design.uikit.UiDialog;
+import com.magiii.televipnext.design.uikit.UiOptionSpec;
 import com.magiii.televipnext.design.uikit.UiSheetComponents;
+import com.magiii.televipnext.design.uikit.UiSheetScope;
+import com.magiii.televipnext.design.uikit.UiSheetSpec;
 import com.magiii.televipnext.design.components.UiVectorIcons;
 /**
  * Bottom sheet for configuring TeleVip Next's Privacy Shield &amp; Anti-Telemetry suite.
  */
 public final class PrivacyShieldSheet {
+
+    private static final UiOptionSpec OPT_DISABLE_ANALYTICS =
+            UiOptionSpec.of("DisableAnalytics", Keys.PrivacyShieldDisableAnalytics, Keys.PrivacyShieldDisableAnalyticsDesc);
+    private static final UiOptionSpec OPT_DISABLE_CALL_DEBUG =
+            UiOptionSpec.of("DisableCallDebug", Keys.PrivacyShieldDisableCallDebug, Keys.PrivacyShieldDisableCallDebugDesc);
+    private static final UiOptionSpec OPT_SUPPRESS_SCREENSHOT =
+            UiOptionSpec.of("SuppressScreenshot", Keys.PrivacyShieldSuppressScreenshot, Keys.PrivacyShieldSuppressScreenshotDesc);
+    private static final UiOptionSpec OPT_BLOCK_MINI_APP_GEO =
+            UiOptionSpec.of("BlockMiniAppGeo", Keys.PrivacyShieldBlockMiniAppGeo, Keys.PrivacyShieldBlockMiniAppGeoDesc);
+    private static final UiOptionSpec OPT_BYPASS_EMULATOR =
+            UiOptionSpec.of("BypassEmulator", Keys.PrivacyShieldBypassEmulator, Keys.PrivacyShieldBypassEmulatorDesc);
+    private static final UiOptionSpec OPT_GALLERY_CAMERA_ON_TAP =
+            UiOptionSpec.of("GalleryCameraOnTap", Keys.PrivacyShieldGalleryCameraOnTap, Keys.PrivacyShieldGalleryCameraOnTapDesc);
+    private static final UiOptionSpec OPT_HIDE_CAMERA_TILE =
+            UiOptionSpec.of("HideCameraTile", Keys.PrivacyShieldHideCameraTile, Keys.PrivacyShieldHideCameraTileDesc);
+    private static final UiOptionSpec OPT_CAMERA_REAR_LENS =
+            UiOptionSpec.of("CameraRearLens", Keys.PrivacyShieldCameraRearLens, Keys.PrivacyShieldCameraRearLensDesc);
+    private static final UiOptionSpec OPT_DONT_SHARE_NUMBER =
+            UiOptionSpec.of("DontShareNumber", Keys.PrivacyShieldDontShareNumber, Keys.PrivacyShieldDontShareNumberDesc);
+    private static final UiOptionSpec OPT_DONT_NOTIFY_CONTACTS =
+            UiOptionSpec.of("DontNotifyContacts", Keys.PrivacyShieldDontNotifyContacts, Keys.PrivacyShieldDontNotifyContactsDesc);
+    private static final UiOptionSpec OPT_DISABLE_DRAFT_PREVIEWS =
+            UiOptionSpec.of("DisableDraftPreviews", Keys.PrivacyShieldDisableDraftPreviews, Keys.PrivacyShieldDisableDraftPreviewsDesc);
+    private static final UiOptionSpec OPT_KEEP_DRAFTS_LOCAL =
+            UiOptionSpec.of("KeepDraftsLocal", Keys.PrivacyShieldKeepDraftsLocal, Keys.PrivacyShieldKeepDraftsLocalDesc);
+    private static final UiOptionSpec OPT_LOCAL_ONLY_SEARCH =
+            UiOptionSpec.of("LocalOnlySearch", Keys.PrivacyShieldLocalOnlySearch, Keys.PrivacyShieldLocalOnlySearchDesc);
+    private static final UiOptionSpec OPT_DISABLE_SECRET_CHATS =
+            UiOptionSpec.of("DisableSecretChats", Keys.PrivacyShieldDisableSecretChats, Keys.PrivacyShieldDisableSecretChatsDesc);
+    private static final UiOptionSpec OPT_INSTANT_LOCK =
+            UiOptionSpec.of("InstantLock", Keys.PrivacyShieldInstantLock, Keys.PrivacyShieldInstantLockDesc);
+    private static final UiOptionSpec OPT_RECEIVE_ONLY =
+            UiOptionSpec.of("ReceiveOnly", Keys.PrivacyShieldReceiveOnly, Keys.PrivacyShieldReceiveOnlyDesc);
+    private static final UiOptionSpec OPT_DURESS_PIN =
+            UiOptionSpec.of("DuressPin", Keys.PrivacyShieldDuressPin, Keys.PrivacyShieldDuressPinHint);
+    private static final UiOptionSpec OPT_POWER_OFF_ACCOUNTS =
+            UiOptionSpec.of("PowerOffAccounts", Keys.PrivacyShieldPowerOffAccounts, Keys.PrivacyShieldPowerOffAccountsDesc);
+
+    public static final UiSheetSpec SPEC = UiSheetSpec.row(
+            Keys.PrivacyShield, UiSheetSpec.TAB_PRIVACY, Keys.PrivacyProtectionSettings)
+            .keywords("privacy shield analytics log screenshot draft local search secret chat location lock passcode receive only camera gallery rear lens contacts sync import emulator duress pin power off account")
+            .options(
+                    OPT_DISABLE_ANALYTICS,
+                    OPT_DISABLE_CALL_DEBUG,
+                    OPT_SUPPRESS_SCREENSHOT,
+                    OPT_BLOCK_MINI_APP_GEO,
+                    OPT_BYPASS_EMULATOR,
+                    OPT_GALLERY_CAMERA_ON_TAP,
+                    OPT_HIDE_CAMERA_TILE,
+                    OPT_CAMERA_REAR_LENS,
+                    OPT_DONT_SHARE_NUMBER,
+                    OPT_DONT_NOTIFY_CONTACTS,
+                    OPT_DISABLE_DRAFT_PREVIEWS,
+                    OPT_KEEP_DRAFTS_LOCAL,
+                    OPT_LOCAL_ONLY_SEARCH,
+                    OPT_DISABLE_SECRET_CHATS,
+                    OPT_INSTANT_LOCK,
+                    OPT_RECEIVE_ONLY,
+                    OPT_DURESS_PIN,
+                    OPT_POWER_OFF_ACCOUNTS)
+            .build();
 
     private PrivacyShieldSheet() {}
 
@@ -43,9 +107,9 @@ public final class PrivacyShieldSheet {
         if (activity == null || activity.isFinishing()) return;
         try {
             Typeface mediumTf = AndroidHelpers.mediumTypeface();
-            boolean rtl = Translator.isRtl();
             UiBottomSheet sheet = UiBottomSheet.create(
                     activity, p, mediumTf, Translator.get(Keys.PrivacyShield), 0.90f, 680);
+            UiSheetScope ui = UiSheetScope.of(sheet, mediumTf);
             final AtomicBoolean dismissed = new AtomicBoolean(false);
             final AtomicBoolean duressBusy = new AtomicBoolean(false);
             if (sheet.dialog != null) {
@@ -58,12 +122,7 @@ public final class PrivacyShieldSheet {
             final LinearLayout[][] pagesRef = new LinearLayout[1][];
             Runnable persistAndRefresh = () -> {
                 PrivacyShieldConfig.save(state);
-                float alpha = state.enabled ? 1.0f : 0.55f;
-                if (pagesRef[0] != null) {
-                    for (LinearLayout pg : pagesRef[0]) {
-                        pg.setAlpha(alpha);
-                    }
-                }
+                ui.applyEnabledAlpha(state.enabled, pagesRef[0]);
                 if (onChanged != null) onChanged.run();
             };
             Runnable ensureMasterEnabled = () -> {
@@ -73,120 +132,75 @@ public final class PrivacyShieldSheet {
                 }
             };
 
-            // Pinned compact master toggle with blocked count subtitle when > 0
             long blocked = PrivacyShieldHooks.getTotalBlockedCount();
             String blockedSubtitle = blocked > 0
                     ? Translator.get(Keys.PrivacyShieldBlockedCount, String.valueOf(blocked))
                     : null;
-            masterSwRef[0] = UiSheetComponents.addPinnedMasterCard(
-                    activity, sheet, p, mediumTf, rtl,
-                    Translator.get(Keys.PrivacyShield), blockedSubtitle,
+            masterSwRef[0] = ui.master(
+                    Keys.PrivacyShield, blockedSubtitle,
                     () -> state.enabled, v -> state.enabled = v, persistAndRefresh);
 
-            UiBottomSheet.TabController tc = sheet.setupTabs(
-                    new String[]{
-                            Translator.get(Keys.PrivacyShieldTabTracking),
-                            Translator.get(Keys.PrivacyShieldTabChats),
-                            Translator.get(Keys.PrivacyShieldTabSafety)
-                    },
-                    0);
+            UiBottomSheet.TabController tc = ui.tabs(
+                    Keys.PrivacyShieldTabTracking,
+                    Keys.PrivacyShieldTabChats,
+                    Keys.PrivacyShieldTabSafety);
             pagesRef[0] = tc.pages;
 
-            // Tab 0: Telemetry & Camera Privacy
-            LinearLayout telemetryCard = UiSheetComponents.createCard(activity, p);
-            telemetryCard.addView(UiSheetComponents.createSectionHeaderRow(
-                    activity, p, mediumTf, Translator.get(Keys.PrivacyShieldTelemetrySection),
-                    Color.rgb(90, 145, 255), UiVectorIcons.ICON_VAULT));
-            UiSheetComponents.addToggleRow(activity, p, null, rtl, telemetryCard,
-                    Translator.get(Keys.PrivacyShieldDisableAnalytics),
-                    Translator.get(Keys.PrivacyShieldDisableAnalyticsDesc),
-                    () -> state.disableAnalytics, v -> { if (v) ensureMasterEnabled.run(); state.disableAnalytics = v; }, persistAndRefresh, true);
-            UiSheetComponents.addToggleRow(activity, p, null, rtl, telemetryCard,
-                    Translator.get(Keys.PrivacyShieldDisableCallDebug),
-                    Translator.get(Keys.PrivacyShieldDisableCallDebugDesc),
-                    () -> state.disableCallDebugUpload, v -> { if (v) ensureMasterEnabled.run(); state.disableCallDebugUpload = v; }, persistAndRefresh, true);
-            UiSheetComponents.addToggleRow(activity, p, null, rtl, telemetryCard,
-                    Translator.get(Keys.PrivacyShieldSuppressScreenshot),
-                    Translator.get(Keys.PrivacyShieldSuppressScreenshotDesc),
-                    () -> state.suppressScreenshotNotice, v -> { if (v) ensureMasterEnabled.run(); state.suppressScreenshotNotice = v; }, persistAndRefresh, true);
-            UiSheetComponents.addToggleRow(activity, p, null, rtl, telemetryCard,
-                    Translator.get(Keys.PrivacyShieldBlockMiniAppGeo),
-                    Translator.get(Keys.PrivacyShieldBlockMiniAppGeoDesc),
-                    () -> state.blockMiniAppGeolocation, v -> { if (v) ensureMasterEnabled.run(); state.blockMiniAppGeolocation = v; }, persistAndRefresh, true);
-            UiSheetComponents.addToggleRow(activity, p, null, rtl, telemetryCard,
-                    Translator.get(Keys.PrivacyShieldBypassEmulator),
-                    Translator.get(Keys.PrivacyShieldBypassEmulatorDesc),
-                    () -> state.bypassEmulatorCheck, v -> { if (v) ensureMasterEnabled.run(); state.bypassEmulatorCheck = v; }, persistAndRefresh, true);
+            LinearLayout telemetryCard = ui.card();
+            ui.sectionHeader(telemetryCard, Keys.PrivacyShieldTelemetrySection,
+                    Color.rgb(90, 145, 255), UiVectorIcons.ICON_VAULT);
+            ui.toggle(telemetryCard, OPT_DISABLE_ANALYTICS,
+                    () -> state.disableAnalytics, v -> { if (v) ensureMasterEnabled.run(); state.disableAnalytics = v; }, persistAndRefresh);
+            ui.toggle(telemetryCard, OPT_DISABLE_CALL_DEBUG,
+                    () -> state.disableCallDebugUpload, v -> { if (v) ensureMasterEnabled.run(); state.disableCallDebugUpload = v; }, persistAndRefresh);
+            ui.toggle(telemetryCard, OPT_SUPPRESS_SCREENSHOT,
+                    () -> state.suppressScreenshotNotice, v -> { if (v) ensureMasterEnabled.run(); state.suppressScreenshotNotice = v; }, persistAndRefresh);
+            ui.toggle(telemetryCard, OPT_BLOCK_MINI_APP_GEO,
+                    () -> state.blockMiniAppGeolocation, v -> { if (v) ensureMasterEnabled.run(); state.blockMiniAppGeolocation = v; }, persistAndRefresh);
+            ui.toggle(telemetryCard, OPT_BYPASS_EMULATOR,
+                    () -> state.bypassEmulatorCheck, v -> { if (v) ensureMasterEnabled.run(); state.bypassEmulatorCheck = v; }, persistAndRefresh);
             tc.pages[0].addView(telemetryCard, UiSheetComponents.matchWrap());
 
-            LinearLayout cameraCard = UiSheetComponents.createCard(activity, p);
-            cameraCard.addView(UiSheetComponents.createSectionHeaderRow(
-                    activity, p, mediumTf, Translator.get(Keys.PrivacyShieldCameraSection),
-                    Color.rgb(52, 199, 89), UiVectorIcons.ICON_MEDIA));
-            UiSheetComponents.addToggleRow(activity, p, null, rtl, cameraCard,
-                    Translator.get(Keys.PrivacyShieldGalleryCameraOnTap),
-                    Translator.get(Keys.PrivacyShieldGalleryCameraOnTapDesc),
-                    () -> state.galleryCameraOnTap, v -> { if (v) ensureMasterEnabled.run(); state.galleryCameraOnTap = v; }, persistAndRefresh, true);
-            UiSheetComponents.addToggleRow(activity, p, null, rtl, cameraCard,
-                    Translator.get(Keys.PrivacyShieldHideCameraTile),
-                    Translator.get(Keys.PrivacyShieldHideCameraTileDesc),
-                    () -> state.hideGalleryCameraTile, v -> { if (v) ensureMasterEnabled.run(); state.hideGalleryCameraTile = v; }, persistAndRefresh, true);
-            UiSheetComponents.addToggleRow(activity, p, null, rtl, cameraCard,
-                    Translator.get(Keys.PrivacyShieldCameraRearLens),
-                    Translator.get(Keys.PrivacyShieldCameraRearLensDesc),
-                    () -> state.cameraRearLensDefault, v -> { if (v) ensureMasterEnabled.run(); state.cameraRearLensDefault = v; }, persistAndRefresh, true);
-            UiSheetComponents.addToggleRow(activity, p, null, rtl, cameraCard,
-                    Translator.get(Keys.PrivacyShieldDontShareNumber),
-                    Translator.get(Keys.PrivacyShieldDontShareNumberDesc),
-                    () -> state.dontShareNumberByDefault, v -> { if (v) ensureMasterEnabled.run(); state.dontShareNumberByDefault = v; }, persistAndRefresh, true);
-            UiSheetComponents.addToggleRow(activity, p, null, rtl, cameraCard,
-                    Translator.get(Keys.PrivacyShieldDontNotifyContacts),
-                    Translator.get(Keys.PrivacyShieldDontNotifyContactsDesc),
-                    () -> state.dontNotifyContactsOnJoin, v -> { if (v) ensureMasterEnabled.run(); state.dontNotifyContactsOnJoin = v; }, persistAndRefresh, true);
+            LinearLayout cameraCard = ui.card();
+            ui.sectionHeader(cameraCard, Keys.PrivacyShieldCameraSection,
+                    Color.rgb(52, 199, 89), UiVectorIcons.ICON_MEDIA);
+            ui.toggle(cameraCard, OPT_GALLERY_CAMERA_ON_TAP,
+                    () -> state.galleryCameraOnTap, v -> { if (v) ensureMasterEnabled.run(); state.galleryCameraOnTap = v; }, persistAndRefresh);
+            ui.toggle(cameraCard, OPT_HIDE_CAMERA_TILE,
+                    () -> state.hideGalleryCameraTile, v -> { if (v) ensureMasterEnabled.run(); state.hideGalleryCameraTile = v; }, persistAndRefresh);
+            ui.toggle(cameraCard, OPT_CAMERA_REAR_LENS,
+                    () -> state.cameraRearLensDefault, v -> { if (v) ensureMasterEnabled.run(); state.cameraRearLensDefault = v; }, persistAndRefresh);
+            ui.toggle(cameraCard, OPT_DONT_SHARE_NUMBER,
+                    () -> state.dontShareNumberByDefault, v -> { if (v) ensureMasterEnabled.run(); state.dontShareNumberByDefault = v; }, persistAndRefresh);
+            ui.toggle(cameraCard, OPT_DONT_NOTIFY_CONTACTS,
+                    () -> state.dontNotifyContactsOnJoin, v -> { if (v) ensureMasterEnabled.run(); state.dontNotifyContactsOnJoin = v; }, persistAndRefresh);
             tc.pages[0].addView(cameraCard, UiSheetComponents.topMarginLp(activity, 12));
 
-            // Tab 1: Drafts, Search & Secret Chat Guards
-            LinearLayout draftsCard = UiSheetComponents.createCard(activity, p);
-            draftsCard.addView(UiSheetComponents.createSectionHeaderRow(
-                    activity, p, mediumTf, Translator.get(Keys.PrivacyShieldDraftsSection),
-                    Color.rgb(139, 107, 255), UiVectorIcons.ICON_MESSAGES));
-            UiSheetComponents.addToggleRow(activity, p, null, rtl, draftsCard,
-                    Translator.get(Keys.PrivacyShieldDisableDraftPreviews),
-                    Translator.get(Keys.PrivacyShieldDisableDraftPreviewsDesc),
-                    () -> state.disableDraftLinkPreviews, v -> { if (v) ensureMasterEnabled.run(); state.disableDraftLinkPreviews = v; }, persistAndRefresh, true);
-            UiSheetComponents.addToggleRow(activity, p, null, rtl, draftsCard,
-                    Translator.get(Keys.PrivacyShieldKeepDraftsLocal),
-                    Translator.get(Keys.PrivacyShieldKeepDraftsLocalDesc),
-                    () -> state.keepDraftsLocal, v -> { if (v) ensureMasterEnabled.run(); state.keepDraftsLocal = v; }, persistAndRefresh, true);
-            UiSheetComponents.addToggleRow(activity, p, null, rtl, draftsCard,
-                    Translator.get(Keys.PrivacyShieldLocalOnlySearch),
-                    Translator.get(Keys.PrivacyShieldLocalOnlySearchDesc),
-                    () -> state.localOnlySearch, v -> { if (v) ensureMasterEnabled.run(); state.localOnlySearch = v; }, persistAndRefresh, true);
-            UiSheetComponents.addToggleRow(activity, p, null, rtl, draftsCard,
-                    Translator.get(Keys.PrivacyShieldDisableSecretChats),
-                    Translator.get(Keys.PrivacyShieldDisableSecretChatsDesc),
-                    () -> state.disableIncomingSecretChats, v -> { if (v) ensureMasterEnabled.run(); state.disableIncomingSecretChats = v; }, persistAndRefresh, true);
+            LinearLayout draftsCard = ui.card();
+            ui.sectionHeader(draftsCard, Keys.PrivacyShieldDraftsSection,
+                    Color.rgb(139, 107, 255), UiVectorIcons.ICON_MESSAGES);
+            ui.toggle(draftsCard, OPT_DISABLE_DRAFT_PREVIEWS,
+                    () -> state.disableDraftLinkPreviews, v -> { if (v) ensureMasterEnabled.run(); state.disableDraftLinkPreviews = v; }, persistAndRefresh);
+            ui.toggle(draftsCard, OPT_KEEP_DRAFTS_LOCAL,
+                    () -> state.keepDraftsLocal, v -> { if (v) ensureMasterEnabled.run(); state.keepDraftsLocal = v; }, persistAndRefresh);
+            ui.toggle(draftsCard, OPT_LOCAL_ONLY_SEARCH,
+                    () -> state.localOnlySearch, v -> { if (v) ensureMasterEnabled.run(); state.localOnlySearch = v; }, persistAndRefresh);
+            ui.toggle(draftsCard, OPT_DISABLE_SECRET_CHATS,
+                    () -> state.disableIncomingSecretChats, v -> { if (v) ensureMasterEnabled.run(); state.disableIncomingSecretChats = v; }, persistAndRefresh);
             tc.pages[1].addView(draftsCard, UiSheetComponents.matchWrap());
 
-            // Tab 2: Lock, Duress PIN & Power-Off Accounts
-            LinearLayout safetyCard = UiSheetComponents.createCard(activity, p);
-            safetyCard.addView(UiSheetComponents.createSectionHeaderRow(
-                    activity, p, mediumTf, Translator.get(Keys.PrivacyShieldSafetySection),
-                    Color.rgb(235, 110, 90), UiVectorIcons.ICON_DEVICES));
-            UiSheetComponents.addToggleRow(activity, p, null, rtl, safetyCard,
-                    Translator.get(Keys.PrivacyShieldInstantLock),
-                    Translator.get(Keys.PrivacyShieldInstantLockDesc),
-                    () -> state.instantPasscodeLock, v -> { if (v) ensureMasterEnabled.run(); state.instantPasscodeLock = v; }, persistAndRefresh, true);
-            UiSheetComponents.addToggleRow(activity, p, null, rtl, safetyCard,
-                    Translator.get(Keys.PrivacyShieldReceiveOnly),
-                    Translator.get(Keys.PrivacyShieldReceiveOnlyDesc),
-                    () -> state.receiveOnlyMode, v -> { if (v) ensureMasterEnabled.run(); state.receiveOnlyMode = v; }, persistAndRefresh, true);
+            LinearLayout safetyCard = ui.card();
+            ui.sectionHeader(safetyCard, Keys.PrivacyShieldSafetySection,
+                    Color.rgb(235, 110, 90), UiVectorIcons.ICON_DEVICES);
+            ui.toggle(safetyCard, OPT_INSTANT_LOCK,
+                    () -> state.instantPasscodeLock, v -> { if (v) ensureMasterEnabled.run(); state.instantPasscodeLock = v; }, persistAndRefresh);
+            ui.toggle(safetyCard, OPT_RECEIVE_ONLY,
+                    () -> state.receiveOnlyMode, v -> { if (v) ensureMasterEnabled.run(); state.receiveOnlyMode = v; }, persistAndRefresh);
 
             final TextView[] duressValueRef = new TextView[1];
-            duressValueRef[0] = UiSheetComponents.addValueRow(
-                    activity, p, null, rtl, safetyCard,
-                    Translator.get(Keys.PrivacyShieldDuressPinBtn),
-                    Translator.get(Keys.PrivacyShieldDuressPinHint),
+            duressValueRef[0] = ui.value(
+                    safetyCard,
+                    OPT_DURESS_PIN,
                     formatDuressStatus(state),
                     () -> showDuressPinDialog(activity, sheet, state, duressValueRef[0], dismissed, duressBusy, () -> {
                         if (state.duressPinHash != null && !state.duressPinHash.isEmpty()) {
@@ -197,13 +211,11 @@ public final class PrivacyShieldSheet {
                     true);
             tc.pages[2].addView(safetyCard, UiSheetComponents.matchWrap());
 
-            LinearLayout accountsCard = UiSheetComponents.createCard(activity, p);
-            accountsCard.addView(UiSheetComponents.createSectionHeaderRow(
-                    activity, p, mediumTf, Translator.get(Keys.PrivacyShieldPowerOffAccounts),
-                    Color.rgb(235, 110, 90), UiVectorIcons.ICON_DEVICES));
+            LinearLayout accountsCard = ui.card();
+            ui.sectionHeader(accountsCard, Keys.PrivacyShieldPowerOffAccounts,
+                    Color.rgb(235, 110, 90), UiVectorIcons.ICON_DEVICES);
             accountsCard.addView(UiSheetComponents.createDivider(activity, p));
-            TextView powerHint = UiSheetComponents.addCardHint(activity, p, rtl, accountsCard,
-                    Translator.get(Keys.PrivacyShieldPowerOffAccountsDesc));
+            TextView powerHint = ui.hint(accountsCard, Keys.PrivacyShieldPowerOffAccountsDesc);
             if (powerHint.getLayoutParams() instanceof LinearLayout.LayoutParams) {
                 LinearLayout.LayoutParams hp = (LinearLayout.LayoutParams) powerHint.getLayoutParams();
                 hp.topMargin = UiSheetComponents.dp(activity, 10);
@@ -225,7 +237,7 @@ public final class PrivacyShieldSheet {
             }
             for (AccountSlotInfo slotInfo : slotsToRender) {
                 final int accountSlot = slotInfo.slot;
-                UiSheetComponents.addToggleRow(activity, p, null, rtl, accountsCard,
+                ui.toggleText(accountsCard, null,
                         slotInfo.title,
                         slotInfo.subtitle,
                         () -> (state.pausedAccountMask & (1 << accountSlot)) != 0,
@@ -235,12 +247,10 @@ public final class PrivacyShieldSheet {
                         },
                         persistAndRefresh, true);
             }
+            ui.bind(accountsCard, OPT_POWER_OFF_ACCOUNTS);
             tc.pages[2].addView(accountsCard, UiSheetComponents.topMarginLp(activity, 12));
 
-            float alpha = state.enabled ? 1.0f : 0.55f;
-            for (LinearLayout pg : tc.pages) {
-                pg.setAlpha(alpha);
-            }
+            ui.applyEnabledAlpha(state.enabled, tc.pages);
             sheet.present(p.light);
         } catch (Throwable t) {
             Logger.e(t);
@@ -266,7 +276,7 @@ public final class PrivacyShieldSheet {
                 Translator.get(Keys.PrivacyShieldDuressPinHint),
                 InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
         Runnable confirmClear = () -> new UiDialog.Builder(activity)
-                .setTitle(Translator.get(Keys.ClearAction) + " \u2014 " + Translator.get(Keys.PrivacyShieldDuressPinBtn))
+                .setTitle(Translator.get(Keys.ClearAction) + " \u2014 " + Translator.get(Keys.PrivacyShieldDuressPin))
                 .setMessage(Translator.get(Keys.PrivacyShieldDuressPinClearConfirm))
                 .setPositiveButton(Translator.get(Keys.ClearAction), () -> {
                     state.duressPinHash = "";
@@ -277,7 +287,7 @@ public final class PrivacyShieldSheet {
                 .setNegativeButton(Translator.get(Keys.Cancel), null)
                 .show();
         UiDialog.Builder builder = new UiDialog.Builder(activity)
-                .setTitle(Translator.get(Keys.PrivacyShieldDuressPinBtn))
+                .setTitle(Translator.get(Keys.PrivacyShieldDuressPin))
                 .setMessage(Translator.get(Keys.PrivacyShieldDuressPinHint))
                 .setView(et)
                 .setPositiveButton(Translator.get(Keys.Done), () -> {

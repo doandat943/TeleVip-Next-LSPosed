@@ -4,66 +4,77 @@ import com.magiii.televipnext.core.i18n.Keys;
 
 import java.io.UnsupportedEncodingException;
 import java.net.URLDecoder;
-import java.util.Collections;
-import java.util.HashMap;
 import java.util.Locale;
-import java.util.Map;
 
 /**
- * Pure-Java domain model for TeleVip Next settings deep links.
+ * Pure-Java URL builder and parser for TeleVip Next settings deep links.
  *
- * <p>Canonical shareable URL format:
- * {@code https://t.me/televipnext?setting=<targetKey>}.
- * Using {@code https://t.me/televipnext?...} guarantees Telegram auto-linkifies the link in every
- * chat, group, channel, bio, and external app, while gracefully opening {@code @televipnext} for
- * users without TeleVip Next installed. The parser also accepts {@code tg://televip/...} and
- * {@code tg://settings/televip/...} shorthand forms.
+ * <p>Canonical shareable URL formats:
+ * <ul>
+ *     <li>Top-level setting, expandable group, or sheet: {@code https://t.me/televipnext?setting=<Id>}</li>
+ *     <li>Option inside a sheet: {@code https://t.me/televipnext?setting=<SheetId>.<OptionId>}</li>
+ * </ul>
  */
 public final class SettingsDeepLink {
 
     public static final String CANONICAL_PREFIX = "https://t.me/televipnext?setting=";
     public static final String QUERY_PARAM_SETTING = "setting";
 
-    private static final int MAX_KEY_LENGTH = 80;
+    private static final int MAX_KEY_LENGTH = 100;
 
-    private static final Map<String, String> ALIASES;
+    /**
+     * Parsed deep-link destination separating the top-level setting/sheet ID from an optional
+     * {@code UiOptionSpec.id} inside that sheet.
+     */
+    public static final class Target {
+        public final String parentKey;
+        public final String optionId;
 
-    static {
-        Map<String, String> m = new HashMap<>();
-        m.put("liquidglass", Keys.LiquidGlassSettings);
-        m.put("liquidglasssettings", Keys.LiquidGlassSettings);
-        m.put("glass", Keys.LiquidGlassSettings);
-        m.put("credits", Keys.CreditsTitle);
-        m.put("about", Keys.CreditsTitle);
-        m.put("bugreport", Keys.BugReportTitle);
-        m.put("vault", Keys.VaultTitle);
-        m.put("ai", Keys.AiPlatform);
-        m.put("aisettings", Keys.AiPlatform);
-        m.put("backup", Keys.SettingsBackupTitle);
-        m.put("export", Keys.FullExportTitle);
-        m.put("design", Keys.DesignStudioTitle);
-        m.put("github", Keys.CreditsSourceCode);
-        m.put("source", Keys.CreditsSourceCode);
-        m.put("channel", Keys.DeveloperChannel);
-        m.put("updates", Keys.CheckForUpdates);
-        m.put("whatsnew", Keys.UpdateWhatsNew);
-        m.put("contributors", Keys.CreditsContributors);
-        m.put("clients", Keys.SupportedClientsTitle);
-        m.put("language", Keys.Language);
-        ALIASES = Collections.unmodifiableMap(m);
+        public Target(String parentKey, String optionId) {
+            this.parentKey = parentKey;
+            this.optionId = (optionId == null || optionId.isEmpty()) ? null : optionId;
+        }
+
+        public boolean hasOption() {
+            return optionId != null && !optionId.isEmpty();
+        }
+
+        public String toToken() {
+            if (parentKey == null || parentKey.isEmpty()) return null;
+            return hasOption() ? (parentKey + "." + optionId) : parentKey;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) return true;
+            if (!(o instanceof Target)) return false;
+            Target other = (Target) o;
+            boolean pEq = parentKey == null ? other.parentKey == null : parentKey.equals(other.parentKey);
+            boolean oEq = optionId == null ? other.optionId == null : optionId.equals(other.optionId);
+            return pEq && oEq;
+        }
+
+        @Override
+        public int hashCode() {
+            int h = parentKey != null ? parentKey.hashCode() : 0;
+            return 31 * h + (optionId != null ? optionId.hashCode() : 0);
+        }
+
+        @Override
+        public String toString() {
+            return hasOption() ? (parentKey + "." + optionId) : String.valueOf(parentKey);
+        }
     }
 
     private SettingsDeepLink() {}
 
-    /**
-     * Normalizes a raw setting key or shorthand alias. Returns {@code null} if blank or invalid.
-     */
-    public static String normalizeTargetKey(String rawKey) {
+    private static String sanitizeRawToken(String rawKey) {
         if (rawKey == null) return null;
         String s = rawKey.trim();
         while (s.startsWith("/")) s = s.substring(1);
         while (s.endsWith("/")) s = s.substring(0, s.length() - 1);
         if (s.isEmpty() || s.length() > MAX_KEY_LENGTH) return null;
+        if (s.startsWith(".") || s.endsWith(".") || s.contains("..")) return null;
         for (int i = 0; i < s.length(); i++) {
             char c = s.charAt(i);
             boolean ok = (c >= 'a' && c <= 'z')
@@ -72,32 +83,58 @@ public final class SettingsDeepLink {
                     || c == '_' || c == '-' || c == '.';
             if (!ok) return null;
         }
-        String alias = ALIASES.get(s.toLowerCase(Locale.ROOT));
-        return alias != null ? alias : s;
+        return s;
     }
 
     /**
-     * Builds the canonical Telegram-clickable deep link for a TeleVip Next setting key.
+     * Parses a raw setting token ({@code <Id>} or {@code <SheetId>.<OptionId>}) into a {@link Target}.
      */
-    public static String buildUrl(String settingKey) {
-        String normalized = normalizeTargetKey(settingKey);
-        if (normalized == null) return null;
-        return CANONICAL_PREFIX + normalized;
+    public static Target parseTargetToken(String rawKey) {
+        String s = sanitizeRawToken(rawKey);
+        if (s == null) return null;
+
+        int dot = s.indexOf('.');
+        if (dot >= 0) {
+            String left = s.substring(0, dot);
+            String right = s.substring(dot + 1);
+            if (left.isEmpty() || right.isEmpty() || right.indexOf('.') >= 0) return null;
+            return new Target(left, right);
+        }
+        return new Target(s, null);
     }
 
-    /**
-     * Parses a TeleVip Next settings deep link from any supported URL form:
-     * <ul>
-     *     <li>{@code https://t.me/televipnext?setting=<key>} (also {@code http://}, {@code telegram.me}, {@code telegram.dog})</li>
-     *     <li>{@code tg://televip?setting=<key>} / {@code tg://televipnext?setting=<key>}</li>
-     *     <li>{@code tg://televip/<key>} / {@code tg://televipnext/<key>}</li>
-     *     <li>{@code tg://settings/televip/<key>} / {@code tg://settings/televip?setting=<key>}</li>
-     * </ul>
-     *
-     * <p>Plain {@code https://t.me/televipnext} (without {@code setting} query parameter) returns
-     * {@code null} so tapping the developer channel link continues opening {@code @televipnext}.
-     */
+    public static String normalizeTargetKey(String rawKey) {
+        Target t = parseTargetToken(rawKey);
+        return t != null ? t.toToken() : null;
+    }
+
+    public static String buildUrl(String settingId) {
+        String token = normalizeTargetKey(settingId);
+        return token != null ? (CANONICAL_PREFIX + token) : null;
+    }
+
+    public static String buildOptionUrl(String sheetId, String optionId) {
+        String cleanSheet = sanitizeRawToken(sheetId);
+        String cleanOpt = sanitizeRawToken(optionId);
+        if (cleanSheet == null || cleanSheet.indexOf('.') >= 0) return null;
+        if (cleanOpt == null || cleanOpt.indexOf('.') >= 0) return null;
+        if (cleanOpt.equalsIgnoreCase(cleanSheet)) {
+            return CANONICAL_PREFIX + cleanSheet;
+        }
+        return CANONICAL_PREFIX + cleanSheet + "." + cleanOpt;
+    }
+
+    public static Target parseTarget(String rawUrl) {
+        String token = extractRawTokenFromUrl(rawUrl);
+        return parseTargetToken(token);
+    }
+
     public static String parseTargetKey(String rawUrl) {
+        Target t = parseTarget(rawUrl);
+        return t != null ? t.toToken() : null;
+    }
+
+    private static String extractRawTokenFromUrl(String rawUrl) {
         if (rawUrl == null) return null;
         String trimmed = rawUrl.trim();
         if (trimmed.isEmpty()) return null;
@@ -107,13 +144,11 @@ public final class SettingsDeepLink {
         String scheme = trimmed.substring(0, schemeIdx).toLowerCase(Locale.ROOT);
         String rest = trimmed.substring(schemeIdx + 3);
 
-        // Strip fragment (#...)
         int hashIdx = rest.indexOf('#');
         if (hashIdx >= 0) {
             rest = rest.substring(0, hashIdx);
         }
 
-        // Split authority+path from query
         String query = "";
         int qIdx = rest.indexOf('?');
         if (qIdx >= 0) {
@@ -131,36 +166,34 @@ public final class SettingsDeepLink {
         if ("https".equals(scheme) || "http".equals(scheme)) {
             if (!isTelegramWebHost(host)) return null;
             if (!"televipnext".equalsIgnoreCase(path)) return null;
-            String val = extractQueryParam(query, QUERY_PARAM_SETTING);
-            return normalizeTargetKey(val);
+            return extractQueryParam(query, QUERY_PARAM_SETTING);
         }
 
         if ("tg".equals(scheme)) {
             if ("televip".equals(host) || "televipnext".equals(host)) {
                 String fromQuery = extractQueryParam(query, QUERY_PARAM_SETTING);
                 if (fromQuery != null) {
-                    return normalizeTargetKey(fromQuery);
+                    return fromQuery;
                 }
                 if (!path.isEmpty() && path.indexOf('/') < 0) {
-                    return normalizeTargetKey(decodePercent(path));
+                    return decodePercent(path);
                 }
                 return null;
             }
             if ("settings".equals(host)) {
                 String lowerPath = path.toLowerCase(Locale.ROOT);
                 if ("televip".equals(lowerPath) || "televipnext".equals(lowerPath)) {
-                    String fromQuery = extractQueryParam(query, QUERY_PARAM_SETTING);
-                    return normalizeTargetKey(fromQuery);
+                    return extractQueryParam(query, QUERY_PARAM_SETTING);
                 }
                 if (lowerPath.startsWith("televip/")) {
                     String sub = path.substring("televip/".length());
                     if (sub.indexOf('/') < 0) {
-                        return normalizeTargetKey(decodePercent(sub));
+                        return decodePercent(sub);
                     }
                 } else if (lowerPath.startsWith("televipnext/")) {
                     String sub = path.substring("televipnext/".length());
                     if (sub.indexOf('/') < 0) {
-                        return normalizeTargetKey(decodePercent(sub));
+                        return decodePercent(sub);
                     }
                 }
             }
@@ -169,13 +202,13 @@ public final class SettingsDeepLink {
     }
 
     /**
-     * Returns {@code true} when Hidden Chats stealth mode is active and the target key points to
-     * {@link Keys#HiddenChatsVault}, preventing deep links from leaking stealth-hidden vault status.
+     * Returns {@code true} when Hidden Chats stealth mode is active and the target points to
+     * {@link Keys#HiddenChats} (either root or any sub-option).
      */
     public static boolean isStealthBlocked(String rawKey, boolean stealthHiddenInSettings) {
         if (!stealthHiddenInSettings) return false;
-        String normalized = normalizeTargetKey(rawKey);
-        return normalized != null && Keys.HiddenChatsVault.equalsIgnoreCase(normalized);
+        Target t = parseTargetToken(rawKey);
+        return t != null && Keys.HiddenChats.equalsIgnoreCase(t.parentKey);
     }
 
     private static boolean isTelegramWebHost(String host) {
@@ -202,7 +235,7 @@ public final class SettingsDeepLink {
     }
 
     private static String decodePercent(String s) {
-        if (s == null || s.indexOf('%') < 0 && s.indexOf('+') < 0) return s;
+        if (s == null || (s.indexOf('%') < 0 && s.indexOf('+') < 0)) return s;
         try {
             return URLDecoder.decode(s, "UTF-8");
         } catch (UnsupportedEncodingException | IllegalArgumentException e) {

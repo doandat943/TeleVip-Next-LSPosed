@@ -28,13 +28,44 @@ import java.util.List;
 import com.magiii.televipnext.core.utils.AndroidHelpers;
 import com.magiii.televipnext.design.uikit.UiBottomSheet;
 import com.magiii.televipnext.design.uikit.UiDesign;
+import com.magiii.televipnext.design.uikit.UiOptionSpec;
 import com.magiii.televipnext.design.uikit.UiSheetComponents;
+import com.magiii.televipnext.design.uikit.UiSheetScope;
+import com.magiii.televipnext.design.uikit.UiSheetSpec;
 import com.magiii.televipnext.design.components.UiVectorIcons;
 /**
  * Bottom sheet for managing each bottom navigation bar slot (Contacts/News, Settings/Calls,
  * Profile) with a live visual bar preview and instant updates on Telegram 13.4+.
  */
 public final class BottomBarTabsSheet {
+
+    private static final UiOptionSpec OPT_SLOT2 =
+            UiOptionSpec.of("Slot2", Keys.BottomTabsSlot2);
+    private static final UiOptionSpec OPT_SLOT3 =
+            UiOptionSpec.of("Slot3", Keys.BottomTabsSlot3);
+    private static final UiOptionSpec OPT_SLOT4 =
+            UiOptionSpec.of("Slot4", Keys.BottomTabsSlot4);
+    private static final UiOptionSpec OPT_CHATS_FIRST =
+            UiOptionSpec.of("ChatsFirst", Keys.BottomTabsChatsFirst, Keys.BottomTabsChatsFirstDesc);
+    private static final UiOptionSpec OPT_COMPACT =
+            UiOptionSpec.of("Compact", Keys.BottomTabsCompact, Keys.BottomTabsCompactDesc);
+    private static final UiOptionSpec OPT_SIDE_MENU =
+            UiOptionSpec.of("SideMenu", Keys.BottomTabsSideMenu, Keys.BottomTabsSideMenuDesc);
+    private static final UiOptionSpec OPT_RESET =
+            UiOptionSpec.of("Reset", Keys.BottomTabsReset);
+
+    public static final UiSheetSpec SPEC = UiSheetSpec
+            .row(Keys.BottomBarTabs, UiSheetSpec.TAB_APPEARANCE, Keys.InterfaceLayoutSettings)
+            .keywords("bottom navigation bar tabs hide customize contacts calls settings profile compact swipe quick side menu")
+            .options(
+                    OPT_SLOT2,
+                    OPT_SLOT3,
+                    OPT_SLOT4,
+                    OPT_CHATS_FIRST,
+                    OPT_COMPACT,
+                    OPT_SIDE_MENU,
+                    OPT_RESET)
+            .build();
 
     private BottomBarTabsSheet() {}
 
@@ -49,17 +80,13 @@ public final class BottomBarTabsSheet {
             boolean callsTabSupported = EnableNewsFeed.isCallsTabSupported();
 
             UiBottomSheet sheet = UiBottomSheet.create(
-                    activity, p, mediumTf, Translator.get(Keys.HideBottomBarTabs), 0.88f, 680);
+                    activity, p, mediumTf, Translator.get(Keys.BottomBarTabs), 0.88f, 680);
+            UiSheetScope ui = UiSheetScope.of(sheet, mediumTf);
             LinearLayout content = sheet.content;
 
-            // 1. Live Preview Card
-            LinearLayout previewCard = new LinearLayout(activity);
-            previewCard.setOrientation(LinearLayout.VERTICAL);
-            previewCard.setBackground(UiDesign.createCardDrawable(p, UiSheetComponents.dp(activity, p.cardRadiusDp)));
-            previewCard.setClipToOutline(true);
-            previewCard.addView(UiSheetComponents.createSectionHeaderRow(
-                    activity, p, mediumTf, Translator.get(Keys.BottomTabsPreview),
-                    Color.rgb(42, 196, 155), UiVectorIcons.ICON_UI));
+            LinearLayout previewCard = ui.card();
+            ui.sectionHeader(previewCard, Keys.BottomTabsPreview,
+                    Color.rgb(42, 196, 155), UiVectorIcons.ICON_UI);
 
             LinearLayout previewShell = new LinearLayout(activity);
             previewShell.setOrientation(LinearLayout.VERTICAL);
@@ -98,7 +125,7 @@ public final class BottomBarTabsSheet {
 
             TextView hintTv = new TextView(activity);
             hintTv.setText(Translator.get(
-                    (newsSupported || callsTabSupported) ? Keys.BottomTabsHint : (Keys.HideBottomBarTabs + "Desc")));
+                    (newsSupported || callsTabSupported) ? Keys.BottomTabsHint : (Keys.BottomBarTabs + "Desc")));
             hintTv.setTextColor(p.textSecondary);
             hintTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
             hintTv.setLineSpacing(UiSheetComponents.dp(activity, 2f), 1.0f);
@@ -111,14 +138,9 @@ public final class BottomBarTabsSheet {
             previewCard.addView(hintTv, hintLp);
             content.addView(previewCard);
 
-            // 2. Per-Slot Configuration Card
-            LinearLayout slotsCard = new LinearLayout(activity);
-            slotsCard.setOrientation(LinearLayout.VERTICAL);
-            slotsCard.setBackground(UiDesign.createCardDrawable(p, UiSheetComponents.dp(activity, p.cardRadiusDp)));
-            slotsCard.setClipToOutline(true);
-            slotsCard.addView(UiSheetComponents.createSectionHeaderRow(
-                    activity, p, mediumTf, Translator.get(Keys.BottomTabsSlots),
-                    Color.rgb(42, 133, 255), UiVectorIcons.ICON_UI));
+            LinearLayout slotsCard = ui.card();
+            ui.sectionHeader(slotsCard, Keys.BottomTabsSlots,
+                    Color.rgb(42, 133, 255), UiVectorIcons.ICON_UI);
 
             final List<Runnable> syncTasks = new ArrayList<>();
             final TextView resetTv = new TextView(activity);
@@ -149,7 +171,7 @@ public final class BottomBarTabsSheet {
             if (newsSupported) {
                 syncTasks.add(buildChipRow(
                         activity, p, mediumTf, rtl, slotsCard,
-                        Translator.get(Keys.BottomTabsSlot2),
+                        Translator.get(OPT_SLOT2.titleKey),
                         new String[]{
                                 Translator.get(Keys.BottomTabsAuto),
                                 Translator.get(Keys.HideBottomTabContacts),
@@ -168,7 +190,7 @@ public final class BottomBarTabsSheet {
             } else {
                 syncTasks.add(buildChipRow(
                         activity, p, mediumTf, rtl, slotsCard,
-                        Translator.get(Keys.BottomTabsSlot2),
+                        Translator.get(OPT_SLOT2.titleKey),
                         new String[]{
                                 Translator.get(Keys.BottomTabsShow),
                                 Translator.get(Keys.BottomTabsHide)
@@ -183,12 +205,13 @@ public final class BottomBarTabsSheet {
                         BottomBarTabsConfig::setSlot2Mode,
                         refreshAll));
             }
+            ui.bind(slotsCard.getChildAt(slotsCard.getChildCount() - 1), OPT_SLOT2);
 
             slotsCard.addView(UiSheetComponents.createDivider(activity, p));
             if (callsTabSupported) {
                 syncTasks.add(buildChipRow(
                         activity, p, mediumTf, rtl, slotsCard,
-                        Translator.get(Keys.BottomTabsSlot3),
+                        Translator.get(OPT_SLOT3.titleKey),
                         new String[]{
                                 Translator.get(Keys.BottomTabsAuto),
                                 Translator.get(Keys.BottomTabsSettings),
@@ -207,7 +230,7 @@ public final class BottomBarTabsSheet {
             } else {
                 syncTasks.add(buildChipRow(
                         activity, p, mediumTf, rtl, slotsCard,
-                        Translator.get(Keys.BottomTabsSlot3),
+                        Translator.get(OPT_SLOT3.titleKey),
                         new String[]{
                                 Translator.get(Keys.BottomTabsShow),
                                 Translator.get(Keys.BottomTabsHide)
@@ -222,11 +245,12 @@ public final class BottomBarTabsSheet {
                         BottomBarTabsConfig::setSlot3Mode,
                         refreshAll));
             }
+            ui.bind(slotsCard.getChildAt(slotsCard.getChildCount() - 1), OPT_SLOT3);
 
             slotsCard.addView(UiSheetComponents.createDivider(activity, p));
             syncTasks.add(buildChipRow(
                     activity, p, mediumTf, rtl, slotsCard,
-                    Translator.get(Keys.BottomTabsSlot4),
+                    Translator.get(OPT_SLOT4.titleKey),
                     new String[]{
                             Translator.get(Keys.BottomTabsShow),
                             Translator.get(Keys.BottomTabsHide)
@@ -235,37 +259,32 @@ public final class BottomBarTabsSheet {
                     () -> BottomBarTabsConfig.isProfileHidden() ? 1 : 0,
                     v -> BottomBarTabsConfig.setProfileHidden(v == 1),
                     refreshAll));
+            ui.bind(slotsCard.getChildAt(slotsCard.getChildCount() - 1), OPT_SLOT4);
 
             if (newsSupported) {
-                final UiDesign.PillSwitchView chatsFirstSw = UiSheetComponents.addToggleRow(
-                        activity, p, mediumTf, rtl, slotsCard,
-                        Translator.get(Keys.BottomTabsChatsFirst),
-                        Translator.get(Keys.BottomTabsChatsFirstDesc),
+                final UiDesign.PillSwitchView chatsFirstSw = ui.toggle(
+                        slotsCard,
+                        OPT_CHATS_FIRST,
                         BottomBarTabsConfig::isChatsBeforeNews,
                         BottomBarTabsConfig::setChatsBeforeNews,
-                        refreshAll,
-                        true);
+                        refreshAll);
                 syncTasks.add(() -> chatsFirstSw.setChecked(BottomBarTabsConfig.isChatsBeforeNews(), false));
             }
 
-            final UiDesign.PillSwitchView compactSw = UiSheetComponents.addToggleRow(
-                    activity, p, mediumTf, rtl, slotsCard,
-                    Translator.get(Keys.BottomTabsCompact),
-                    Translator.get(Keys.BottomTabsCompactDesc),
+            final UiDesign.PillSwitchView compactSw = ui.toggle(
+                    slotsCard,
+                    OPT_COMPACT,
                     BottomBarTabsConfig::isCompactBottomBar,
                     BottomBarTabsConfig::setCompactBottomBar,
-                    refreshAll,
-                    true);
+                    refreshAll);
             syncTasks.add(() -> compactSw.setChecked(BottomBarTabsConfig.isCompactBottomBar(), false));
 
-            final UiDesign.PillSwitchView sideMenuSw = UiSheetComponents.addToggleRow(
-                    activity, p, mediumTf, rtl, slotsCard,
-                    Translator.get(Keys.BottomTabsSideMenu),
-                    Translator.get(Keys.BottomTabsSideMenuDesc),
+            final UiDesign.PillSwitchView sideMenuSw = ui.toggle(
+                    slotsCard,
+                    OPT_SIDE_MENU,
                     BottomBarTabsConfig::isSwipeSideMenu,
                     BottomBarTabsConfig::setSwipeSideMenu,
-                    refreshAll,
-                    true);
+                    refreshAll);
             syncTasks.add(() -> sideMenuSw.setChecked(BottomBarTabsConfig.isSwipeSideMenu(), false));
 
             slotsCard.addView(UiSheetComponents.createDivider(activity, p));
@@ -275,7 +294,7 @@ public final class BottomBarTabsSheet {
             resetRow.setPadding(UiSheetComponents.dp(activity, 16), UiSheetComponents.dp(activity, 10),
                     UiSheetComponents.dp(activity, 16), UiSheetComponents.dp(activity, 10));
             resetRow.setBackground(UiDesign.createRowRipple(p.ripple));
-            resetTv.setText(Translator.get(Keys.BottomTabsReset));
+            resetTv.setText(Translator.get(OPT_RESET.titleKey));
             resetTv.setTypeface(mediumTf);
             resetTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
             resetRow.addView(resetTv);
@@ -286,6 +305,7 @@ public final class BottomBarTabsSheet {
             });
             slotsCard.addView(resetRow, new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            ui.bind(resetRow, OPT_RESET);
 
             LinearLayout.LayoutParams slotsLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);

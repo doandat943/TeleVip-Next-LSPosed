@@ -21,13 +21,13 @@ public final class AutoSplitConfig {
 
     private static final JsonConfigStore<State> STORE = JsonConfigStore
             .builder(State.class,
-                    JsonConfigStore.configPrefsStorage(Keys.AutoSplitLongMessagesData, Keys.AutoSplitLongMessages),
+                    JsonConfigStore.configPrefsStorage(Keys.AutoSplitData, Keys.AutoSplit),
                     State::new)
             .copy(State::copy)
             .normalizer(AutoSplitConfig::normalizeInPlace)
             .afterLoad(s -> {
-                if (ConfigPreferences.isInitialized() && ConfigPreferences.contains(Keys.AutoSplitLongMessages)) {
-                    s.enabled = ConfigPreferences.getBoolean(Keys.AutoSplitLongMessages);
+                if (ConfigPreferences.isInitialized() && ConfigPreferences.contains(Keys.AutoSplit)) {
+                    s.enabled = ConfigPreferences.getBoolean(Keys.AutoSplit);
                 }
                 return s;
             })
@@ -65,8 +65,8 @@ public final class AutoSplitConfig {
     public static void save(State state) {
         State norm = normalize(state);
         STORE.save(norm);
-        if (ConfigManager.autoSplitLongMessages != null) {
-            ConfigManager.autoSplitLongMessages.setEnable(norm.enabled);
+        if (ConfigManager.autoSplit != null) {
+            ConfigManager.autoSplit.setEnable(norm.enabled);
         }
     }
 

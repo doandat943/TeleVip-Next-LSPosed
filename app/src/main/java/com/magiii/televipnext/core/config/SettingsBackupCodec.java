@@ -11,7 +11,6 @@ import com.magiii.televipnext.features.ai.core.AiConfig;
 import com.magiii.televipnext.features.ai.core.AiKeyStore;
 import com.magiii.televipnext.features.ai.core.AiProvider;
 import com.magiii.televipnext.features.ai.core.AiToolConnector;
-import com.magiii.televipnext.features.chats.ChatUxConfig;
 import com.magiii.televipnext.features.chats.automation.AutoForwardConfig;
 import com.magiii.televipnext.features.chats.automation.AutoReplyConfig;
 import com.magiii.televipnext.features.filters.MessageFilterConfig;
@@ -19,7 +18,6 @@ import com.magiii.televipnext.features.ghost.GhostConfig;
 import com.magiii.televipnext.features.login.LoginCompatStore;
 import com.magiii.televipnext.features.privacy.PrivacyShieldConfig;
 import com.magiii.televipnext.features.translator.TranslatorConfig;
-import com.magiii.televipnext.features.ui.chatappearance.ChatAppearanceConfig;
 import com.magiii.televipnext.core.i18n.Keys;
 
 import java.util.ArrayList;
@@ -99,8 +97,8 @@ public final class SettingsBackupCodec {
         allow(Keys.HideOnline, ValueType.BOOLEAN, CAT_PRIVACY);
         allow(Keys.HidePhone + "Int", ValueType.INT, CAT_PRIVACY);
         allow(Keys.HidePhoneCustomNumber, ValueType.STRING, CAT_PRIVACY);
-        allow(Keys.CleanTrackingLinks, ValueType.BOOLEAN, CAT_PRIVACY);
-        allow(Keys.CleanTrackingLinksData, ValueType.STRING, CAT_PRIVACY);
+        allow(Keys.CleanLinks, ValueType.BOOLEAN, CAT_PRIVACY);
+        allow(Keys.CleanLinksData, ValueType.STRING, CAT_PRIVACY);
         allow(Keys.ClearUrlsCustomRules, ValueType.STRING, CAT_PRIVACY);
         allow(Keys.PrivacyShield, ValueType.BOOLEAN, CAT_PRIVACY);
         allow(Keys.PrivacyShieldData, ValueType.STRING, CAT_PRIVACY);
@@ -123,7 +121,7 @@ public final class SettingsBackupCodec {
         allow(Keys.ShowTimeSeconds, ValueType.BOOLEAN, CAT_CHATS);
         allow(Keys.ShowForwardedDate, ValueType.BOOLEAN, CAT_CHATS);
         allow(Keys.ShowOutgoingReadTime, ValueType.BOOLEAN, CAT_CHATS);
-        allow(Keys.SaveEditsHistory, ValueType.BOOLEAN, CAT_CHATS);
+        allow(Keys.EditHistory, ValueType.BOOLEAN, CAT_CHATS);
         allow(Keys.FilterZalgoText, ValueType.BOOLEAN, CAT_CHATS);
         allow(Keys.RevealSpoilers, ValueType.BOOLEAN, CAT_CHATS);
         allow("showDeletedIgnoreBots", ValueType.BOOLEAN, CAT_CHATS);
@@ -132,13 +130,13 @@ public final class SettingsBackupCodec {
         allow("showDeletedBadgePartsMask", ValueType.INT, CAT_CHATS);
         allow("showDeletedColorPresetInt", ValueType.INT, CAT_CHATS);
         allow("showDeletedTtlDaysInt", ValueType.INT, CAT_CHATS);
-        allow(Keys.RemovesContentSaving, ValueType.BOOLEAN, CAT_CHATS);
+        allow(Keys.UnlockContentSaving, ValueType.BOOLEAN, CAT_CHATS);
         allow(Keys.SecretMediaSave, ValueType.BOOLEAN, CAT_CHATS);
-        allow(Keys.PreventMedia, ValueType.BOOLEAN, CAT_CHATS);
+        allow(Keys.KeepDisappearingMedia, ValueType.BOOLEAN, CAT_CHATS);
         allow(Keys.SecretMediaReportViewedKeepLocal, ValueType.BOOLEAN, CAT_CHATS);
         allow(Keys.EnableSavingStories, ValueType.BOOLEAN, CAT_CHATS);
         allow(Keys.EnableVoiceMessageSaving, ValueType.BOOLEAN, CAT_CHATS);
-        allow(Keys.ShowMediaFileSize, ValueType.BOOLEAN, CAT_CHATS);
+        allow(Keys.MediaFileSize, ValueType.BOOLEAN, CAT_CHATS);
         allow(Keys.MediaFileSizePhoto, ValueType.BOOLEAN, CAT_CHATS);
         allow(Keys.MediaFileSizeVideo, ValueType.BOOLEAN, CAT_CHATS);
         allow(Keys.MediaFileSizeRoundVideo, ValueType.BOOLEAN, CAT_CHATS);
@@ -147,11 +145,11 @@ public final class SettingsBackupCodec {
         allow(Keys.MediaFileSizeMusic, ValueType.BOOLEAN, CAT_CHATS);
         allow(Keys.MediaFileSizeVoice, ValueType.BOOLEAN, CAT_CHATS);
         allow(Keys.MediaFileSizeSticker, ValueType.BOOLEAN, CAT_CHATS);
-        allow(Keys.CustomStoragePath, ValueType.BOOLEAN, CAT_CHATS);
-        allow(Keys.CustomStoragePathData, ValueType.STRING, CAT_CHATS);
-        allow(Keys.PlaybackPack, ValueType.BOOLEAN, CAT_CHATS);
-        allow(Keys.PlaybackPackData, ValueType.STRING, CAT_CHATS);
-        allow(Keys.SayWhereCopyCameFrom, ValueType.BOOLEAN, CAT_CHATS);
+        allow(Keys.StoragePath, ValueType.BOOLEAN, CAT_CHATS);
+        allow(Keys.StoragePathData, ValueType.STRING, CAT_CHATS);
+        allow(Keys.Playback, ValueType.BOOLEAN, CAT_CHATS);
+        allow(Keys.PlaybackData, ValueType.STRING, CAT_CHATS);
+        allow(Keys.ForwardAttribution, ValueType.BOOLEAN, CAT_CHATS);
         allow(Keys.CopyAttrSender, ValueType.BOOLEAN, CAT_CHATS);
         allow(Keys.CopyAttrChat, ValueType.BOOLEAN, CAT_CHATS);
         allow(Keys.CopyAttrMessageId, ValueType.BOOLEAN, CAT_CHATS);
@@ -163,29 +161,29 @@ public final class SettingsBackupCodec {
         allow(Keys.CopyAttrPosition, ValueType.INT, CAT_CHATS);
         allow(Keys.CopyAttrSpacing, ValueType.INT, CAT_CHATS);
         allow(Keys.CopyAttrDefaultMode, ValueType.INT, CAT_CHATS);
-        allow(Keys.ConfirmBeforeSending, ValueType.BOOLEAN, CAT_CHATS);
+        allow(Keys.ConfirmSending, ValueType.BOOLEAN, CAT_CHATS);
         allow(Keys.ConfirmSendSticker, ValueType.BOOLEAN, CAT_CHATS);
         allow(Keys.ConfirmSendGif, ValueType.BOOLEAN, CAT_CHATS);
         allow(Keys.ConfirmSendVoice, ValueType.BOOLEAN, CAT_CHATS);
         allow(Keys.ConfirmSendRoundVideo, ValueType.BOOLEAN, CAT_CHATS);
         allow(Keys.ConfirmSendCall, ValueType.BOOLEAN, CAT_CHATS);
         allow(Keys.ConfirmSendPaidReaction, ValueType.BOOLEAN, CAT_CHATS);
-        allow(Keys.AutoSplitLongMessages, ValueType.BOOLEAN, CAT_CHATS);
-        allow(Keys.AutoSplitLongMessagesData, ValueType.STRING, CAT_CHATS);
+        allow(Keys.AutoSplit, ValueType.BOOLEAN, CAT_CHATS);
+        allow(Keys.AutoSplitData, ValueType.STRING, CAT_CHATS);
         allow(Keys.AutoReply, ValueType.BOOLEAN, CAT_CHATS);
         allow(Keys.AutoReplyData, ValueType.STRING, CAT_CHATS);
         allow(Keys.AutoForward, ValueType.BOOLEAN, CAT_CHATS);
         allow(Keys.AutoForwardData, ValueType.STRING, CAT_CHATS);
-        allow(Keys.ChatUxPack, ValueType.BOOLEAN, CAT_CHATS);
-        allow(Keys.ChatUxPackData, ValueType.STRING, CAT_CHATS);
-        allow(Keys.CustomMessageTimeFormat, ValueType.BOOLEAN, CAT_CHATS);
+        allow(Keys.ChatComposer, ValueType.BOOLEAN, CAT_CHATS);
+        allow(Keys.ChatComposerData, ValueType.STRING, CAT_CHATS);
+        allow(Keys.MessageTimeFormat, ValueType.BOOLEAN, CAT_CHATS);
         allow(Keys.MessageTimeFormatData, ValueType.STRING, CAT_CHATS);
 
         // Tab 2 — Appearance (Design, Liquid Glass, Chat List & Layout, Display & Profiles, Navigation & Shortcuts)
         allow(Keys.DesignEngineData, ValueType.STRING, CAT_APPEARANCE);
-        allow(Keys.ChatListUx, ValueType.BOOLEAN, CAT_APPEARANCE);
-        allow(Keys.ChatListUxData, ValueType.STRING, CAT_APPEARANCE);
-        allow(Keys.CustomAppFont, ValueType.BOOLEAN, CAT_APPEARANCE);
+        allow(Keys.ChatList, ValueType.BOOLEAN, CAT_APPEARANCE);
+        allow(Keys.ChatListData, ValueType.STRING, CAT_APPEARANCE);
+        allow(Keys.CustomFont, ValueType.BOOLEAN, CAT_APPEARANCE);
         allow(Keys.BottomTabSlot2Mode, ValueType.INT, CAT_APPEARANCE);
         allow(Keys.BottomTabSlot3Mode, ValueType.INT, CAT_APPEARANCE);
         allow(Keys.HideBottomTabProfile, ValueType.BOOLEAN, CAT_APPEARANCE);
@@ -199,10 +197,10 @@ public final class SettingsBackupCodec {
         allow(Keys.HideNewChatButton, ValueType.BOOLEAN, CAT_APPEARANCE);
         allow(Keys.HideStoryCameraFab, ValueType.BOOLEAN, CAT_APPEARANCE);
         allow(Keys.HidePinnedMessages, ValueType.BOOLEAN, CAT_APPEARANCE);
-        allow(Keys.ChatAppearancePack, ValueType.BOOLEAN, CAT_APPEARANCE);
-        allow(Keys.ChatAppearancePackData, ValueType.STRING, CAT_APPEARANCE);
+        allow(Keys.ChatScreen, ValueType.BOOLEAN, CAT_APPEARANCE);
+        allow(Keys.ChatScreenData, ValueType.STRING, CAT_APPEARANCE);
         allow(Keys.DisableNextChannel, ValueType.BOOLEAN, CAT_APPEARANCE);
-        allow(Keys.ChatUxDisableNextTopic, ValueType.BOOLEAN, CAT_APPEARANCE);
+        allow(Keys.DisableNextTopic, ValueType.BOOLEAN, CAT_APPEARANCE);
         allow(Keys.DisablePredictiveBack, ValueType.BOOLEAN, CAT_APPEARANCE);
         allow(Keys.ShowUserID, ValueType.BOOLEAN, CAT_APPEARANCE);
         allow(Keys.ProfileIdAtTop, ValueType.BOOLEAN, CAT_APPEARANCE);
@@ -214,7 +212,7 @@ public final class SettingsBackupCodec {
         allow(Keys.DisableNumberRounding, ValueType.BOOLEAN, CAT_APPEARANCE);
         allow(Keys.AlwaysShowProxy, ValueType.BOOLEAN, CAT_APPEARANCE);
         allow(Keys.AlwaysShowDownloads, ValueType.BOOLEAN, CAT_APPEARANCE);
-        allow(Keys.MessageContextMenu, ValueType.BOOLEAN, CAT_APPEARANCE);
+        allow(Keys.ContextMenus, ValueType.BOOLEAN, CAT_APPEARANCE);
         allow(Keys.MessageMenuData, ValueType.STRING, CAT_APPEARANCE);
         allow(Keys.MenuHubData, ValueType.STRING, CAT_APPEARANCE);
         allow(Keys.Calendar + "Int", ValueType.INT, CAT_APPEARANCE);
@@ -232,7 +230,7 @@ public final class SettingsBackupCodec {
 
         // Tab 3 — Tools (Limits & Local Premium, Speed & Network, Calls, System & Fixes)
         // (ProxyScraperPeerCache, LocalPinnedDialogIds_*, LocalAllChatsIndex_* are strictly excluded)
-        allow(Keys.LocalPremiumStatus, ValueType.BOOLEAN, CAT_TOOLS);
+        allow(Keys.LocalPremium, ValueType.BOOLEAN, CAT_TOOLS);
         allow(Keys.LocalPremiumServerGuard, ValueType.BOOLEAN, CAT_TOOLS);
         allow(Keys.CustomDefaultFolder, ValueType.BOOLEAN, CAT_TOOLS);
         allow(Keys.UnlimitedPinnedChats, ValueType.BOOLEAN, CAT_TOOLS);
@@ -275,10 +273,10 @@ public final class SettingsBackupCodec {
         keys.add(Keys.TranslatorOutgoingData);
         keys.add(Keys.MessageFilters);
         keys.add(Keys.MessageFiltersData);
-        keys.add(Keys.TranslatorProvider);
-        keys.add(Keys.TranslatorProviderData);
-        keys.add(Keys.AiPlatform);
-        keys.add(Keys.AiPlatformData);
+        keys.add(Keys.Translator);
+        keys.add(Keys.TranslatorData);
+        keys.add(Keys.AiSettings);
+        keys.add(Keys.AiSettingsData);
         keys.add(LoginCompatStore.PREF_V12_LOGIN_MODE);
         keys.add(LoginCompatStore.PREF_V12_PENDING_REOPEN_LOGIN);
         keys.add(GhostConfig.PREF_MASTER_PAUSED);
@@ -478,7 +476,7 @@ public final class SettingsBackupCodec {
         // Translator Provider (API keys stripped unless includeApiKeys == true)
         JsonObject translatorObj = null;
         boolean actuallyIncludedApiKeys = false;
-        if (snap.containsKey(Keys.TranslatorProvider) || snap.containsKey(Keys.TranslatorProviderData)) {
+        if (snap.containsKey(Keys.Translator) || snap.containsKey(Keys.TranslatorData)) {
             TranslatorConfig.State trState = parseTranslatorStateFromSnapshot(snap);
             boolean hasKeys = !trState.deeplApiKey.isEmpty();
             actuallyIncludedApiKeys = includeApiKeys && hasKeys;
@@ -487,7 +485,7 @@ public final class SettingsBackupCodec {
 
         // AI Platform (all profile API keys & extra headers stripped unless includeApiKeys == true)
         JsonObject aiObj = null;
-        if (snap.containsKey(Keys.AiPlatformData)) {
+        if (snap.containsKey(Keys.AiSettingsData)) {
             AiConfig.State aiState = parseAiStateFromSnapshot(snap);
             if (aiState != null) {
                 if (includeApiKeys && hasAnyAiSecrets(aiState)) {
@@ -521,11 +519,11 @@ public final class SettingsBackupCodec {
      */
     public static boolean hasStoredApiKeys(Map<String, Object> prefsSnapshot) {
         if (prefsSnapshot == null) return false;
-        if (prefsSnapshot.containsKey(Keys.TranslatorProviderData)) {
+        if (prefsSnapshot.containsKey(Keys.TranslatorData)) {
             TranslatorConfig.State st = parseTranslatorStateFromSnapshot(prefsSnapshot);
             if (!st.deeplApiKey.isEmpty()) return true;
         }
-        if (prefsSnapshot.containsKey(Keys.AiPlatformData)) {
+        if (prefsSnapshot.containsKey(Keys.AiSettingsData)) {
             AiConfig.State ai = parseAiStateFromSnapshot(prefsSnapshot);
             if (hasAnyAiSecrets(ai)) return true;
         }
@@ -671,10 +669,10 @@ public final class SettingsBackupCodec {
 
         if (resetFirst) {
             removals.addAll(ALLOWLIST.keySet());
-            removals.add(Keys.TranslatorProvider);
-            removals.add(Keys.TranslatorProviderData);
-            removals.add(Keys.AiPlatform);
-            removals.add(Keys.AiPlatformData);
+            removals.add(Keys.Translator);
+            removals.add(Keys.TranslatorData);
+            removals.add(Keys.AiSettings);
+            removals.add(Keys.AiSettingsData);
         }
 
         int applied = 0;
@@ -738,32 +736,9 @@ public final class SettingsBackupCodec {
             }
         }
 
-        ChatUxConfig.LegacyMigrationResult legacyChatUx = null;
-        Object rawChatUxData = writes.get(Keys.ChatUxPackData);
-        if (rawChatUxData instanceof String) {
-            legacyChatUx = ChatUxConfig.parseLegacyPayload((String) rawChatUxData);
-            if (legacyChatUx != null) {
-                writes.put(Keys.ChatUxPackData, ChatUxConfig.serialize(legacyChatUx.composerState));
-                writes.put(Keys.ChatUxPack, legacyChatUx.composerState.enabled);
-                if (!parsed.flatSettings.containsKey(Keys.ChatAppearancePackData)) {
-                    writes.put(Keys.ChatAppearancePackData, ChatAppearanceConfig.serialize(legacyChatUx.appearanceState));
-                    writes.put(Keys.ChatAppearancePack, legacyChatUx.appearanceState.enabled);
-                    removals.remove(Keys.ChatAppearancePackData);
-                    removals.remove(Keys.ChatAppearancePack);
-                }
-                if (!parsed.flatSettings.containsKey(Keys.ChatUxDisableNextTopic)) {
-                    writes.put(Keys.ChatUxDisableNextTopic, legacyChatUx.disablePullToNextTopic);
-                    removals.remove(Keys.ChatUxDisableNextTopic);
-                }
-            }
-        }
-
         // Translator Provider: in Merge mode, preserve existing device API keys when imported backup has none
         if (parsed.translator != null) {
             TranslatorConfig.State nextTr = parsed.translator.copy();
-            if (legacyChatUx != null && legacyChatUx.hideTranslateBar) {
-                nextTr.hideTranslateBar = true;
-            }
             if (!resetFirst) {
                 TranslatorConfig.State curTr = parseTranslatorStateFromSnapshot(cur);
                 if (nextTr.deeplApiKey.isEmpty() && !curTr.deeplApiKey.isEmpty()) {
@@ -771,21 +746,11 @@ public final class SettingsBackupCodec {
                 }
             }
             nextTr.normalize();
-            writes.put(Keys.TranslatorProvider, nextTr.enabled);
-            writes.put(Keys.TranslatorProviderData, TranslatorConfig.serializeForStorage(nextTr));
-            removals.remove(Keys.TranslatorProvider);
-            removals.remove(Keys.TranslatorProviderData);
+            writes.put(Keys.Translator, nextTr.enabled);
+            writes.put(Keys.TranslatorData, TranslatorConfig.serializeForStorage(nextTr));
+            removals.remove(Keys.Translator);
+            removals.remove(Keys.TranslatorData);
             applied++;
-        } else if (legacyChatUx != null && legacyChatUx.hideTranslateBar) {
-            TranslatorConfig.State nextTr = resetFirst
-                    ? new TranslatorConfig.State()
-                    : parseTranslatorStateFromSnapshot(cur);
-            nextTr.hideTranslateBar = true;
-            nextTr.normalize();
-            writes.put(Keys.TranslatorProvider, nextTr.enabled);
-            writes.put(Keys.TranslatorProviderData, TranslatorConfig.serializeForStorage(nextTr));
-            removals.remove(Keys.TranslatorProvider);
-            removals.remove(Keys.TranslatorProviderData);
         }
 
         // AI Platform: in Merge mode, preserve existing provider & tool secrets when imported backup redacted them
@@ -827,10 +792,10 @@ public final class SettingsBackupCodec {
                 }
             }
             nextAi.normalize();
-            writes.put(Keys.AiPlatform, nextAi.hasAnyReadyModel());
-            writes.put(Keys.AiPlatformData, AiConfig.serializeForStorage(nextAi));
-            removals.remove(Keys.AiPlatform);
-            removals.remove(Keys.AiPlatformData);
+            writes.put(Keys.AiSettings, nextAi.hasAnyReadyModel());
+            writes.put(Keys.AiSettingsData, AiConfig.serializeForStorage(nextAi));
+            removals.remove(Keys.AiSettings);
+            removals.remove(Keys.AiSettingsData);
             applied++;
         }
 
@@ -1017,14 +982,14 @@ public final class SettingsBackupCodec {
 
     private static TranslatorConfig.State parseTranslatorStateFromSnapshot(Map<String, Object> snap) {
         TranslatorConfig.State state = null;
-        Object rawData = snap.get(Keys.TranslatorProviderData);
+        Object rawData = snap.get(Keys.TranslatorData);
         if (rawData instanceof String && !((String) rawData).trim().isEmpty()) {
             state = TranslatorConfig.parseFromStorageJson((String) rawData);
         }
         if (state == null) {
             state = new TranslatorConfig.State();
         }
-        Object rawEnabled = snap.get(Keys.TranslatorProvider);
+        Object rawEnabled = snap.get(Keys.Translator);
         if (rawEnabled instanceof Boolean) {
             state.enabled = (Boolean) rawEnabled;
         }
@@ -1213,7 +1178,7 @@ public final class SettingsBackupCodec {
     }
 
     private static AiConfig.State parseAiStateFromSnapshot(Map<String, Object> snap) {
-        Object rawData = snap.get(Keys.AiPlatformData);
+        Object rawData = snap.get(Keys.AiSettingsData);
         if (rawData instanceof String && !((String) rawData).trim().isEmpty()) {
             return AiConfig.parseFromStorageJson((String) rawData);
         }

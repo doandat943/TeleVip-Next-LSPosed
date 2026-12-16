@@ -44,8 +44,8 @@ import com.magiii.televipnext.design.uikit.UiDialog;
 import com.magiii.televipnext.design.uikit.UiSheetComponents;
 import com.magiii.televipnext.design.components.UiVectorIcons;
 /**
- * Unified Rule Editor sub-page &amp; inline form shared by {@link MessageFilterSheet#show},
- * {@link MessageFilterSheet#showForChat}, and {@link MessageFilterSheet#showForMessage}.
+ * Unified Rule Editor sub-page &amp; inline form shared by {@link MessageFiltersSheet#show},
+ * {@link MessageFiltersSheet#showForChat}, and {@link MessageFiltersSheet#showForMessage}.
  */
 final class MessageFilterRuleEditorPage {
 

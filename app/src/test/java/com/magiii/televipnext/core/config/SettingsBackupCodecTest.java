@@ -1,13 +1,13 @@
 package com.magiii.televipnext.core.config;
 
 import com.google.gson.Gson;
-import com.magiii.televipnext.features.chats.ChatUxConfig;
+import com.magiii.televipnext.features.chats.ChatComposerConfig;
 import com.magiii.televipnext.features.chats.automation.AutoForwardConfig;
 import com.magiii.televipnext.features.chats.automation.AutoReplyConfig;
 import com.magiii.televipnext.features.filters.MessageFilterConfig;
 import com.magiii.televipnext.features.privacy.PrivacyShieldConfig;
 import com.magiii.televipnext.features.translator.TranslatorConfig;
-import com.magiii.televipnext.features.ui.chatappearance.ChatAppearanceConfig;
+import com.magiii.televipnext.features.ui.chatappearance.ChatScreenConfig;
 import com.magiii.televipnext.core.i18n.Keys;
 
 import org.junit.Test;
@@ -40,8 +40,8 @@ public class SettingsBackupCodecTest {
         prefs.put(Keys.GhostQuickToggle, true);
         prefs.put(Keys.GhostChatIndicator, false);
         prefs.put(Keys.HidePhone + "Int", 2);
-        prefs.put(Keys.CleanTrackingLinks, true);
-        prefs.put(Keys.CleanTrackingLinksData, "{\"enabled\":true,\"cleanIncomingOpen\":true,\"cleanOutgoingSend\":true,\"cleanClipboardCopy\":false,\"safeLinkPreview\":true}");
+        prefs.put(Keys.CleanLinks, true);
+        prefs.put(Keys.CleanLinksData, "{\"enabled\":true,\"cleanIncomingOpen\":true,\"cleanOutgoingSend\":true,\"cleanClipboardCopy\":false,\"safeLinkPreview\":true}");
         prefs.put(Keys.ShowDeletedPrivate, true);
         prefs.put("showDeletedBadgePartsMask", 7);
         prefs.put("showDeletedColorPresetInt", 2);
@@ -58,16 +58,16 @@ public class SettingsBackupCodecTest {
         prefs.put(Keys.UnlimitedPinnedChats, true);
         prefs.put(Keys.CustomDefaultFolder, true);
         prefs.put(Keys.CopyAttrPrefix, 1);
-        prefs.put(Keys.ConfirmBeforeSending, true);
+        prefs.put(Keys.ConfirmSending, true);
         prefs.put(Keys.ConfirmSendSticker, true);
         prefs.put(Keys.ConfirmSendGif, false);
         prefs.put(Keys.ConfirmSendVoice, true);
         prefs.put(Keys.ConfirmSendRoundVideo, true);
         prefs.put(Keys.ConfirmSendCall, false);
-        prefs.put(Keys.AutoSplitLongMessages, true);
-        prefs.put(Keys.AutoSplitLongMessagesData, "{\"enabled\":true,\"maxChunkLength\":3000,\"replyFirstChunkOnly\":true,\"silentFollowUpChunks\":true,\"chunkDelayMs\":500}");
-        prefs.put(Keys.CustomStoragePath, true);
-        prefs.put(Keys.CustomStoragePathData, "{\"enabled\":true,\"mediaMode\":1,\"customMediaPath\":\"\",\"createNoMediaFile\":true,\"smartSaveEnabled\":true,\"saveBaseFolder\":\"TeleVip\",\"organizeByChat\":true,\"saveAllToDownloads\":false}");
+        prefs.put(Keys.AutoSplit, true);
+        prefs.put(Keys.AutoSplitData, "{\"enabled\":true,\"maxChunkLength\":3000,\"replyFirstChunkOnly\":true,\"silentFollowUpChunks\":true,\"chunkDelayMs\":500}");
+        prefs.put(Keys.StoragePath, true);
+        prefs.put(Keys.StoragePathData, "{\"enabled\":true,\"mediaMode\":1,\"customMediaPath\":\"\",\"createNoMediaFile\":true,\"smartSaveEnabled\":true,\"saveBaseFolder\":\"TeleVip\",\"organizeByChat\":true,\"saveAllToDownloads\":false}");
 
         // Account-scoped state (MUST BE EXCLUDED -> belongs in Vault)
         prefs.put("LocalPinnedDialogIds_0", "-100111,-100222");
@@ -75,7 +75,7 @@ public class SettingsBackupCodecTest {
         prefs.put("LocalAllChatsIndex_0", 2);
         prefs.put("showDeletedExcludedChats", "-100333\tPrivate Group");
         prefs.put("ghostPerChatOverrides", "[{\"id\":123,\"m\":1,\"t\":\"Secret Ghost Friend\"}]");
-        prefs.put(Keys.HiddenChatsVault, true);
+        prefs.put(Keys.HiddenChats, true);
         prefs.put("vault_state_json", "{\"pinHash\":\"SECRET_PIN_HASH\",\"hiddenDialogs\":{\"0\":[777666555]}}");
 
         // Runtime / HTTP caches & one-time gates (MUST BE EXCLUDED)
@@ -113,8 +113,8 @@ public class SettingsBackupCodecTest {
         tr.provider = TranslatorConfig.PROVIDER_OPENAI;
         tr.targetLangOverride = "vi";
         tr.deeplApiKey = "deepl-super-secret-key:fx";
-        prefs.put(Keys.TranslatorProvider, true);
-        prefs.put(Keys.TranslatorProviderData, GSON.toJson(tr));
+        prefs.put(Keys.Translator, true);
+        prefs.put(Keys.TranslatorData, GSON.toJson(tr));
 
         assertTrue(SettingsBackupCodec.hasStoredApiKeys(prefs));
 
@@ -133,7 +133,7 @@ public class SettingsBackupCodecTest {
         assertFalse(safeExport.json.contains("Secret Ghost Friend"));
         assertFalse(safeExport.json.contains("SECRET_PIN_HASH"));
         assertFalse(safeExport.json.contains("777666555"));
-        assertFalse(safeExport.json.contains(Keys.HiddenChatsVault));
+        assertFalse(safeExport.json.contains(Keys.HiddenChats));
         assertFalse(safeExport.json.contains("Private Group"));
         assertFalse(safeExport.json.contains("ProxyScraperPeerCache"));
         assertFalse(safeExport.json.contains("WelcomeJoinDismissed"));
@@ -154,8 +154,8 @@ public class SettingsBackupCodecTest {
         assertEquals("1.2.3", parsed.appVersion);
         assertEquals(Boolean.TRUE, parsed.flatSettings.get(Keys.HideSeenPrivateChat));
         assertEquals(2, parsed.flatSettings.get(Keys.HidePhone + "Int"));
-        assertEquals(Boolean.TRUE, parsed.flatSettings.get(Keys.CleanTrackingLinks));
-        assertTrue(String.valueOf(parsed.flatSettings.get(Keys.CleanTrackingLinksData)).contains("\"safeLinkPreview\":true"));
+        assertEquals(Boolean.TRUE, parsed.flatSettings.get(Keys.CleanLinks));
+        assertTrue(String.valueOf(parsed.flatSettings.get(Keys.CleanLinksData)).contains("\"safeLinkPreview\":true"));
         assertEquals("ProxyMTProto,FastProxies", parsed.flatSettings.get(Keys.ProxyScraperChannels));
         assertEquals("vi", parsed.flatSettings.get(Keys.Language));
         assertEquals(55, parsed.flatSettings.get("LiquidGlassOpacityInt"));
@@ -163,16 +163,16 @@ public class SettingsBackupCodecTest {
         assertEquals(55, parsed.flatSettings.get("LiquidGlassRimInt"));
         assertEquals(Boolean.TRUE, parsed.flatSettings.get("LiquidGlassExpandAll"));
         assertEquals(Boolean.TRUE, parsed.flatSettings.get("LiquidGlassHeader"));
-        assertEquals(Boolean.TRUE, parsed.flatSettings.get(Keys.ConfirmBeforeSending));
+        assertEquals(Boolean.TRUE, parsed.flatSettings.get(Keys.ConfirmSending));
         assertEquals(Boolean.TRUE, parsed.flatSettings.get(Keys.ConfirmSendSticker));
         assertEquals(Boolean.FALSE, parsed.flatSettings.get(Keys.ConfirmSendGif));
         assertEquals(Boolean.TRUE, parsed.flatSettings.get(Keys.ConfirmSendVoice));
         assertEquals(Boolean.TRUE, parsed.flatSettings.get(Keys.ConfirmSendRoundVideo));
         assertEquals(Boolean.FALSE, parsed.flatSettings.get(Keys.ConfirmSendCall));
-        assertEquals(Boolean.TRUE, parsed.flatSettings.get(Keys.AutoSplitLongMessages));
-        assertTrue(String.valueOf(parsed.flatSettings.get(Keys.AutoSplitLongMessagesData)).contains("\"maxChunkLength\":3000"));
-        assertEquals(Boolean.TRUE, parsed.flatSettings.get(Keys.CustomStoragePath));
-        assertTrue(String.valueOf(parsed.flatSettings.get(Keys.CustomStoragePathData)).contains("\"saveBaseFolder\":\"TeleVip\""));
+        assertEquals(Boolean.TRUE, parsed.flatSettings.get(Keys.AutoSplit));
+        assertTrue(String.valueOf(parsed.flatSettings.get(Keys.AutoSplitData)).contains("\"maxChunkLength\":3000"));
+        assertEquals(Boolean.TRUE, parsed.flatSettings.get(Keys.StoragePath));
+        assertTrue(String.valueOf(parsed.flatSettings.get(Keys.StoragePathData)).contains("\"saveBaseFolder\":\"TeleVip\""));
 
         assertNotNull(parsed.messageFilters);
         assertTrue(parsed.messageFilters.enabled);
@@ -215,8 +215,8 @@ public class SettingsBackupCodecTest {
         curTr.enabled = true;
         curTr.provider = TranslatorConfig.PROVIDER_DEEPL;
         curTr.deeplApiKey = "deepl-my-existing-key:fx";
-        existingPrefs.put(Keys.TranslatorProvider, true);
-        existingPrefs.put(Keys.TranslatorProviderData, GSON.toJson(curTr));
+        existingPrefs.put(Keys.Translator, true);
+        existingPrefs.put(Keys.TranslatorData, GSON.toJson(curTr));
 
         // Incoming sanitized shareable config (no API keys, adds new filter rule, changes language)
         Map<String, Object> src = new LinkedHashMap<>();
@@ -231,8 +231,8 @@ public class SettingsBackupCodecTest {
         incTr.enabled = true;
         incTr.provider = TranslatorConfig.PROVIDER_GOOGLE;
         incTr.targetLangOverride = "en";
-        src.put(Keys.TranslatorProvider, true);
-        src.put(Keys.TranslatorProviderData, GSON.toJson(incTr));
+        src.put(Keys.Translator, true);
+        src.put(Keys.TranslatorData, GSON.toJson(incTr));
 
         String json = SettingsBackupCodec.exportToJson(src, "1.0", false).json;
         SettingsBackupCodec.ParseResult parsed = SettingsBackupCodec.parseFromJson(json);
@@ -246,7 +246,7 @@ public class SettingsBackupCodecTest {
 
         // Existing API key preserved because imported JSON had empty API key
         TranslatorConfig.State mergedTr = GSON.fromJson(
-                (String) mergePlan.valuesToWrite.get(Keys.TranslatorProviderData),
+                (String) mergePlan.valuesToWrite.get(Keys.TranslatorData),
                 TranslatorConfig.State.class);
         assertEquals(TranslatorConfig.PROVIDER_GOOGLE, mergedTr.provider);
         assertEquals("deepl-my-existing-key:fx", mergedTr.deeplApiKey);
@@ -292,7 +292,7 @@ public class SettingsBackupCodecTest {
         assertTrue(resetPlan.keysToRemove.contains(Keys.HideTypingText));
         assertTrue(resetPlan.keysToRemove.contains(Keys.HidePhone + "Int"));
         assertTrue(resetPlan.keysToRemove.contains(Keys.HideStoriesChatList));
-        assertTrue(resetPlan.keysToRemove.contains(Keys.TranslatorProviderData));
+        assertTrue(resetPlan.keysToRemove.contains(Keys.TranslatorData));
         // Imported key is written, NOT removed
         assertFalse(resetPlan.keysToRemove.contains(Keys.DesignEngineData));
         assertEquals("{\"material\":\"neon_aurora\"}", resetPlan.valuesToWrite.get(Keys.DesignEngineData));
@@ -411,7 +411,7 @@ public class SettingsBackupCodecTest {
         src.put(Keys.ClearUrlsCustomRules, "{\"rules\":[\"utm_test\"]}");
         src.put(Keys.TranslatorOutgoingData, "{\"12345\":{\"auto\":true,\"lang\":\"es\"}}");
         src.put(Keys.PauseTeleVipHooks, true);
-        src.put(Keys.MessageContextMenu, true);
+        src.put(Keys.ContextMenus, true);
         src.put(Keys.AutoReply, true);
         src.put(Keys.AutoReplyData, "{\"enabled\":true,\"replyText\":\"AFK\",\"excludedChats\":[{\"id\":999,\"title\":\"Boss\"}]}");
 
@@ -429,7 +429,7 @@ public class SettingsBackupCodecTest {
         assertEquals("{\"rules\":[\"utm_test\"]}", parsedSafe.flatSettings.get(Keys.ClearUrlsCustomRules));
         assertNull(parsedSafe.flatSettings.get(Keys.TranslatorOutgoingData));
         assertNull(parsedSafe.flatSettings.get(Keys.PauseTeleVipHooks));
-        assertEquals(Boolean.TRUE, parsedSafe.flatSettings.get(Keys.MessageContextMenu));
+        assertEquals(Boolean.TRUE, parsedSafe.flatSettings.get(Keys.ContextMenus));
         assertEquals(Boolean.TRUE, parsedSafe.flatSettings.get(Keys.AutoReply));
 
         PrivacyShieldConfig.State exportedSafePs = GSON.fromJson(
@@ -466,14 +466,14 @@ public class SettingsBackupCodecTest {
         assertTrue(SettingsBackupCodec.getAllSettingsResetKeys().contains(Keys.ClearUrlsCustomRules));
         assertTrue(SettingsBackupCodec.getAllSettingsResetKeys().contains(Keys.TranslatorOutgoingData));
         assertTrue(SettingsBackupCodec.getAllSettingsResetKeys().contains(Keys.PauseTeleVipHooks));
-        assertTrue(SettingsBackupCodec.getAllSettingsResetKeys().contains(Keys.MessageContextMenu));
+        assertTrue(SettingsBackupCodec.getAllSettingsResetKeys().contains(Keys.ContextMenus));
         assertTrue(SettingsBackupCodec.getAllSettingsResetKeys().contains(Keys.AutoReply));
     }
 
     @Test
     public void factoryResetKeySetIncludesUiTimeKeysAndExcludesPersonalVaultKeys() {
         Set<String> resetKeys = SettingsBackupCodec.getAllSettingsResetKeys();
-        assertTrue(resetKeys.contains(Keys.CustomMessageTimeFormat));
+        assertTrue(resetKeys.contains(Keys.MessageTimeFormat));
         assertTrue(resetKeys.contains(Keys.MessageTimeFormatData));
         assertTrue(resetKeys.contains(Keys.ProfileIdAtTop));
         assertTrue(resetKeys.contains(Keys.HideStoryCameraFab));
@@ -572,8 +572,8 @@ public class SettingsBackupCodecTest {
         tr.bubbleTranslateHoldMs = 700;
 
         Map<String, Object> prefs = new LinkedHashMap<>();
-        prefs.put(Keys.TranslatorProvider, false);
-        prefs.put(Keys.TranslatorProviderData, GSON.toJson(tr));
+        prefs.put(Keys.Translator, false);
+        prefs.put(Keys.TranslatorData, GSON.toJson(tr));
 
         SettingsBackupCodec.ExportOutcome out = SettingsBackupCodec.exportToJson(prefs, "2.0.0", false);
         SettingsBackupCodec.ParseResult parsed = SettingsBackupCodec.parseFromJson(out.json);
@@ -588,7 +588,7 @@ public class SettingsBackupCodecTest {
 
         SettingsBackupCodec.ApplyPlan plan = SettingsBackupCodec.buildApplyPlan(parsed, Collections.emptyMap(), false);
         TranslatorConfig.State applied = TranslatorConfig.parseFromStorageJson(
-                (String) plan.valuesToWrite.get(Keys.TranslatorProviderData));
+                (String) plan.valuesToWrite.get(Keys.TranslatorData));
         assertNotNull(applied);
         assertTrue(applied.hideTranslateBar);
         assertTrue(applied.bubbleTranslateEnabled);
@@ -598,44 +598,12 @@ public class SettingsBackupCodecTest {
     }
 
     @Test
-    public void legacyChatUxBackupMigratesToSplitDomainsAndResetCoversNewKeys() {
-        Map<String, Object> legacyPrefs = new LinkedHashMap<>();
-        legacyPrefs.put(Keys.ChatUxPack, true);
-        legacyPrefs.put(Keys.ChatUxPackData, "{"
-                + "\"enabled\":true,"
-                + "\"mentionById\":true,"
-                + "\"disablePullToNextTopic\":true,"
-                + "\"hideChannelShareButton\":true,"
-                + "\"hideTranslateBar\":true,"
-                + "\"stickerScalePercent\":75"
-                + "}");
-
-        SettingsBackupCodec.ExportOutcome exported = SettingsBackupCodec.exportToJson(legacyPrefs, "1.5.2", false);
-        SettingsBackupCodec.ParseResult parsed = SettingsBackupCodec.parseFromJson(exported.json);
-        assertTrue(parsed.validFormat);
-
-        SettingsBackupCodec.ApplyPlan plan = SettingsBackupCodec.buildApplyPlan(parsed, Collections.emptyMap(), false);
-        assertEquals(Boolean.TRUE, plan.valuesToWrite.get(Keys.ChatUxPack));
-        ChatUxConfig.State slimComposer = ChatUxConfig.deserialize((String) plan.valuesToWrite.get(Keys.ChatUxPackData));
-        assertTrue(slimComposer.enabled);
-        assertTrue(slimComposer.mentionById);
-
-        assertEquals(Boolean.TRUE, plan.valuesToWrite.get(Keys.ChatAppearancePack));
-        ChatAppearanceConfig.State ap = ChatAppearanceConfig.deserialize((String) plan.valuesToWrite.get(Keys.ChatAppearancePackData));
-        assertTrue(ap.enabled);
-        assertTrue(ap.hideChannelShareButton);
-        assertEquals(75, ap.stickerScalePercent);
-
-        assertEquals(Boolean.TRUE, plan.valuesToWrite.get(Keys.ChatUxDisableNextTopic));
-
-        TranslatorConfig.State tr = TranslatorConfig.parseFromStorageJson(
-                (String) plan.valuesToWrite.get(Keys.TranslatorProviderData));
-        assertNotNull(tr);
-        assertTrue(tr.hideTranslateBar);
-
+    public void resetCoversSplitChatDomainKeys() {
         Set<String> resetKeys = SettingsBackupCodec.getAllSettingsResetKeys();
-        assertTrue(resetKeys.contains(Keys.ChatAppearancePack));
-        assertTrue(resetKeys.contains(Keys.ChatAppearancePackData));
-        assertTrue(resetKeys.contains(Keys.ChatUxDisableNextTopic));
+        assertTrue(resetKeys.contains(Keys.ChatComposer));
+        assertTrue(resetKeys.contains(Keys.ChatComposerData));
+        assertTrue(resetKeys.contains(Keys.ChatScreen));
+        assertTrue(resetKeys.contains(Keys.ChatScreenData));
+        assertTrue(resetKeys.contains(Keys.DisableNextTopic));
     }
 }

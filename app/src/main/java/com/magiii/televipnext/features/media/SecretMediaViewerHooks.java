@@ -38,9 +38,9 @@ public class SecretMediaViewerHooks {
                         if (param.args == null || param.args.length < 2 || param.args[0] == null) return;
 
                         boolean secretMediaSave = ConfigManager.secretMediaSave != null && ConfigManager.secretMediaSave.isEnable();
-                        boolean preventMedia = PreventMedia.shouldBlockLocalDestruction(
-                                PreventMedia.isPreventMediaEnabled(),
-                                PreventMedia.isReportViewedKeepLocalEnabled());
+                        boolean preventMedia = KeepDisappearingMedia.shouldBlockLocalDestruction(
+                                KeepDisappearingMedia.isPreventMediaEnabled(),
+                                KeepDisappearingMedia.isReportViewedKeepLocalEnabled());
                         if (preventMedia && !secretMediaSave) {
                             if (param.args.length >= 3) param.args[2] = null;
                             if (param.args.length >= 4) param.args[3] = null;

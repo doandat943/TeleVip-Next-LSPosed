@@ -77,6 +77,31 @@ public final class UiBottomSheet {
     }
 
     /**
+     * Pure UI-kit hook installed once by the settings layer so every settings {@link UiBottomSheet}
+     * automatically receives deep-link header/option copy bindings and post-enter spotlight arrival
+     * without coupling {@code design.uikit} to {@code settings}.
+     */
+    public interface SheetNavigationHost {
+        SheetSession onSheetCreated(UiBottomSheet sheet);
+    }
+
+    public interface SheetSession {
+        void bindSheetRoot(View view);
+        void bindOption(View view, String optionKey, String displayTitle);
+        void bindAction(View rowOrNull, String optionKey, String displayTitle, Runnable action);
+        void bindTab(int tabIndex, String tabKey);
+        void clearBindings();
+        void prepareBeforePresent();
+        void onPresented();
+    }
+
+    private static volatile SheetNavigationHost navigationHost;
+
+    public static void setNavigationHost(SheetNavigationHost host) {
+        navigationHost = host;
+    }
+
+    /**
      * Controller returned by {@link #setupTabs(String[], int)} providing independent per-tab
      * content containers, programmatic tab switching, and scroll-to-top.
      */
@@ -131,6 +156,7 @@ public final class UiBottomSheet {
     private final Activity activity;
     private UiDesign.Palette palette;
     private final SheetDialog sheetDialog;
+    private final SheetSession navSession;
     private final ColorDrawable scrimBg;
     private final int apronPx;
     private boolean rtl;
@@ -149,7 +175,10 @@ public final class UiBottomSheet {
     private final Runnable[] toastHideHolder = new Runnable[1];
     private ValueAnimator activeAnimator;
     private ValueAnimator pageAnimator;
+    private ValueAnimator scrollAnimator;
     private Runnable pendingAfterPop;
+    private final List<Runnable> enterSettledListeners = new ArrayList<>();
+    private boolean enterSettled;
     private boolean dismissing;
     private boolean pageTransitioning;
 
@@ -407,6 +436,15 @@ public final class UiBottomSheet {
             }
             return insets;
         });
+
+        SheetNavigationHost host = navigationHost;
+        this.navSession = host != null ? host.onSheetCreated(this) : null;
+        if (this.navSession != null) {
+            View headerTitle = getTitleView();
+            if (headerTitle != null) {
+                this.navSession.bindSheetRoot(headerTitle);
+            }
+        }
     }
 
     public static UiBottomSheet create(
@@ -632,29 +670,275 @@ public final class UiBottomSheet {
         });
     }
 
+    public Activity getActivity() {
+        return activity;
+    }
+
+    public UiDesign.Palette getPalette() {
+        return palette;
+    }
+
+    /** Returns the title header column view (generous touch target for sheet-level long-press). */
+    public View getTitleView() {
+        android.view.ViewParent parent = titleTv != null ? titleTv.getParent() : null;
+        return parent instanceof View ? (View) parent : titleTv;
+    }
+
+    public void bindMaster(View view) {
+        if (navSession == null || view == null) return;
+        View rowTarget = (view instanceof UiDesign.PillSwitchView && view.getParent() instanceof View)
+                ? (View) view.getParent()
+                : view;
+        navSession.bindSheetRoot(rowTarget);
+        if (rowTarget != view) {
+            navSession.bindSheetRoot(view);
+        }
+    }
+
+    public void bindOption(View view, String optionKey) {
+        if (navSession == null || view == null || optionKey == null || optionKey.isEmpty()) return;
+        navSession.bindOption(view, optionKey, Translator.get(optionKey));
+    }
+
+    public void bindOption(View view, String optionKey, String displayTitle) {
+        if (navSession == null || view == null || optionKey == null || optionKey.isEmpty()) return;
+        navSession.bindOption(view, optionKey, displayTitle);
+    }
+
+    public void bindAction(View rowOrNull, String optionKey, String displayTitle, Runnable action) {
+        if (navSession == null || optionKey == null || optionKey.isEmpty()) return;
+        navSession.bindAction(rowOrNull, optionKey, displayTitle, action);
+    }
+
+    public void bindTab(int tabIndex, String tabKey) {
+        if (navSession == null || tabIndex < 0 || tabKey == null || tabKey.isEmpty()) return;
+        navSession.bindTab(tabIndex, tabKey);
+    }
+
+    public void clearOptionBindings() {
+        if (navSession != null) {
+            navSession.clearBindings();
+        }
+    }
+
+    /**
+     * Convenience wrapper over {@link #setupTabs(String[], int)} that translates every tab key once
+     * and automatically registers each tab for deep-link navigation.
+     */
+    public TabController setupTabsByKeys(String[] tabKeys, int initialIndex) {
+        if (tabKeys == null || tabKeys.length == 0) {
+            throw new IllegalArgumentException("Tab keys must not be empty");
+        }
+        String[] titles = new String[tabKeys.length];
+        for (int i = 0; i < tabKeys.length; i++) {
+            titles[i] = Translator.get(tabKeys[i]);
+        }
+        TabController tc = setupTabs(titles, initialIndex);
+        for (int i = 0; i < tabKeys.length; i++) {
+            bindTab(i, tabKeys[i]);
+        }
+        return tc;
+    }
+
+    public void addOnEnterSettledListener(Runnable listener) {
+        if (listener == null || dismissing) return;
+        if (enterSettled) {
+            MainThread.post(() -> {
+                if (!dismissing && dialog.isShowing() && !activity.isFinishing()) {
+                    listener.run();
+                }
+            });
+            return;
+        }
+        enterSettledListeners.add(listener);
+    }
+
+    private void notifyEnterSettled() {
+        if (enterSettled || dismissing) return;
+        enterSettled = true;
+        if (enterSettledListeners.isEmpty()) return;
+        List<Runnable> pending = new ArrayList<>(enterSettledListeners);
+        enterSettledListeners.clear();
+        for (Runnable r : pending) {
+            if (dismissing || !dialog.isShowing() || activity.isFinishing()) break;
+            r.run();
+        }
+    }
+
+    public int getTabCount() {
+        return rootPage.tabPager != null ? rootPage.tabPager.scrollViews.length : 0;
+    }
+
+    public boolean selectTab(int index, boolean animate) {
+        if (rootPage.tabPager == null || index < 0 || index >= rootPage.tabPager.scrollViews.length) {
+            return false;
+        }
+        rootPage.tabPager.selectTab(index, animate, true);
+        return true;
+    }
+
+    /**
+     * Finds the root tab index whose container holds {@code target}, or {@code -1} if this sheet
+     * is not tabbed or {@code target} is outside tab pages (e.g. pinned header).
+     */
+    public int findTabIndexContaining(View target) {
+        if (target == null || rootPage.tabPager == null) return -1;
+        LinearLayout[] cols = rootPage.tabPager.tabContents;
+        View cur = target;
+        while (cur != null) {
+            for (int i = 0; i < cols.length; i++) {
+                if (cur == cols[i]) return i;
+            }
+            android.view.ViewParent p = cur.getParent();
+            cur = p instanceof View ? (View) p : null;
+        }
+        return -1;
+    }
+
+    /**
+     * Switches to the tab containing {@code target} if the sheet uses {@link #setupTabs}.
+     */
+    public boolean selectTabContainingView(View target, boolean animate) {
+        int idx = findTabIndexContaining(target);
+        if (idx < 0) return false;
+        rootPage.tabPager.selectTab(idx, animate, true);
+        return true;
+    }
+
     /**
      * Scrolls the active scrollable pane so {@code target} is visible near the top.
      */
     public void scrollToView(View target, boolean smooth) {
-        ScrollView sv = activeScrollView;
-        if (sv == null || target == null || sv.getChildCount() == 0) return;
-        sv.post(() -> {
-            if (sv.getChildCount() == 0) return;
+        scrollToViewCentered(target, smooth, null);
+    }
+
+    /**
+     * Smoothly scrolls the pane containing {@code target} so {@code target} lands comfortably
+     * in the upper-center of the viewport, then invokes {@code onArrived}.
+     */
+    public void scrollToViewCentered(View target, boolean smooth, Runnable onArrived) {
+        if (target == null || dismissing) {
+            if (onArrived != null) onArrived.run();
+            return;
+        }
+        ScrollView targetSv = activeScrollView;
+        int tabIdx = findTabIndexContaining(target);
+        if (tabIdx >= 0 && rootPage.tabPager != null) {
+            if (rootPage.tabPager.currentTab != tabIdx) {
+                rootPage.tabPager.selectTab(tabIdx, smooth, true);
+            }
+            targetSv = rootPage.tabPager.scrollViews[tabIdx];
+        }
+        final ScrollView sv = targetSv;
+        if (sv == null || sv.getChildCount() == 0) {
+            if (onArrived != null) onArrived.run();
+            return;
+        }
+        Runnable perform = () -> {
+            if (dismissing || sv.getChildCount() == 0 || !sv.isAttachedToWindow()) {
+                if (onArrived != null && !dismissing) onArrived.run();
+                return;
+            }
             View ancestor = sv.getChildAt(0);
-            int top = 0;
+            if (!isDescendantOf(target, ancestor)) {
+                if (onArrived != null) onArrived.run();
+                return;
+            }
+            int relTop = 0;
             View cur = target;
             while (cur != null && cur != ancestor && cur != sv) {
-                top += cur.getTop();
+                relTop += cur.getTop();
                 android.view.ViewParent parent = cur.getParent();
                 cur = parent instanceof View ? (View) parent : null;
             }
-            int targetY = Math.max(0, top - AndroidHelpers.dp(activity, 16));
-            if (smooth) {
-                sv.smoothScrollTo(0, targetY);
-            } else {
-                sv.scrollTo(0, targetY);
+            int viewportH = sv.getHeight();
+            int maxScroll = Math.max(0, ancestor.getHeight() - viewportH);
+            int targetY = computeCenteredScrollY(
+                    relTop, target.getHeight(), viewportH, maxScroll, AndroidHelpers.dp(activity, 18));
+            smoothScrollViewTo(sv, targetY, smooth, onArrived);
+        };
+        if (sv.getHeight() > 0 && target.getHeight() > 0) {
+            sv.post(perform);
+        } else {
+            sv.postDelayed(perform, 32L);
+        }
+    }
+
+    private static boolean isDescendantOf(View view, View ancestor) {
+        View cur = view;
+        while (cur != null) {
+            if (cur == ancestor) return true;
+            android.view.ViewParent p = cur.getParent();
+            cur = p instanceof View ? (View) p : null;
+        }
+        return false;
+    }
+
+    static int computeCenteredScrollY(int relTop, int targetH, int viewportH, int maxScroll, int minTopInsetPx) {
+        if (maxScroll <= 0) return 0;
+        int desiredOffset = viewportH > 0
+                ? Math.max(minTopInsetPx, (viewportH - Math.max(0, targetH)) / 3)
+                : minTopInsetPx;
+        int raw = relTop - desiredOffset;
+        return Math.max(0, Math.min(maxScroll, raw));
+    }
+
+    private void smoothScrollViewTo(ScrollView sv, int targetY, boolean smooth, Runnable onArrived) {
+        cancelScrollAnimator();
+        int startY = sv.getScrollY();
+        int delta = Math.abs(targetY - startY);
+        if (!smooth || !areAnimationsEnabled() || delta <= 4) {
+            sv.scrollTo(0, targetY);
+            if (onArrived != null && !dismissing) onArrived.run();
+            return;
+        }
+        float density = activity.getResources().getDisplayMetrics().density;
+        long duration = Math.max(180L, Math.min(380L, Math.round(150f + delta / Math.max(1f, 4.5f * density))));
+        final int[] lastAppliedY = {startY};
+        ValueAnimator anim = ValueAnimator.ofInt(startY, targetY);
+        anim.setDuration(duration);
+        anim.setInterpolator(new PathInterpolator(0.22f, 1f, 0.36f, 1f));
+        anim.addUpdateListener(a -> {
+            if (dismissing || !sv.isAttachedToWindow()) {
+                a.cancel();
+                return;
+            }
+            if (Math.abs(sv.getScrollY() - lastAppliedY[0]) > 16) {
+                // User manually scrolled; yield immediately without fighting their gesture.
+                a.cancel();
+                return;
+            }
+            int nextY = (Integer) a.getAnimatedValue();
+            lastAppliedY[0] = nextY;
+            sv.scrollTo(0, nextY);
+        });
+        anim.addListener(new AnimatorListenerAdapter() {
+            private boolean cancelled;
+
+            @Override
+            public void onAnimationCancel(Animator animation) {
+                cancelled = true;
+                if (scrollAnimator == animation) scrollAnimator = null;
+            }
+
+            @Override
+            public void onAnimationEnd(Animator animation) {
+                if (scrollAnimator == animation) scrollAnimator = null;
+                if (!cancelled && !dismissing && onArrived != null) {
+                    onArrived.run();
+                }
             }
         });
+        scrollAnimator = anim;
+        anim.start();
+    }
+
+    private void cancelScrollAnimator() {
+        if (scrollAnimator != null) {
+            ValueAnimator a = scrollAnimator;
+            scrollAnimator = null;
+            a.cancel();
+        }
     }
 
     /**
@@ -998,8 +1282,12 @@ public final class UiBottomSheet {
 
     public void present(boolean light) {
         if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
+        if (navSession != null) {
+            navSession.prepareBeforePresent();
+        }
         this.maxScrimAlpha = light ? 66 : 122;
         this.dismissing = false;
+        this.enterSettled = false;
         dialog.setContentView(scrim);
         UiDesign.configureEdgeToEdgeSheetDialog(dialog, light);
         Window win = dialog.getWindow();
@@ -1037,6 +1325,9 @@ public final class UiBottomSheet {
         if (activeScrollView != null) {
             activeScrollView.requestFocus();
             activeScrollView.scrollTo(0, 0);
+        }
+        if (navSession != null) {
+            navSession.onPresented();
         }
     }
 
@@ -1327,6 +1618,7 @@ public final class UiBottomSheet {
         cancelActiveAnimator();
         if (!areAnimationsEnabled()) {
             setSheetOffset(0f);
+            notifyEnterSettled();
             return;
         }
         ValueAnimator anim = ValueAnimator.ofFloat(startY, 0f);
@@ -1334,10 +1626,20 @@ public final class UiBottomSheet {
         anim.setInterpolator(drawerInterpolator());
         anim.addUpdateListener(a -> setSheetOffset((float) a.getAnimatedValue()));
         anim.addListener(new AnimatorListenerAdapter() {
+            private boolean cancelled;
+
+            @Override
+            public void onAnimationCancel(Animator animation) {
+                cancelled = true;
+            }
+
             @Override
             public void onAnimationEnd(Animator animation) {
                 if (activeAnimator == animation) {
                     activeAnimator = null;
+                }
+                if (!cancelled && !dismissing) {
+                    notifyEnterSettled();
                 }
             }
         });
@@ -1389,10 +1691,12 @@ public final class UiBottomSheet {
         dismissing = true;
         pageTransitioning = false;
         pendingAfterPop = null;
+        enterSettledListeners.clear();
         clearToastOverlay();
         hideKeyboard();
         cancelActiveAnimator();
         cancelPageAnimator();
+        cancelScrollAnimator();
         int visibleH = getVisibleSheetHeight();
         if (visibleH <= 0 || !dialog.isShowing() || activity.isFinishing() || activity.isDestroyed()) {
             sheetDialog.superDismiss();

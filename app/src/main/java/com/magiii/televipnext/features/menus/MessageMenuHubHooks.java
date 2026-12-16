@@ -20,7 +20,7 @@ import com.magiii.televipnext.features.media.SecretMediaMarkViewed;
 import com.magiii.televipnext.features.messages.menu.MessageBookmarksStore;
 import com.magiii.televipnext.features.messages.menu.MessageMenuConfig;
 import com.magiii.televipnext.features.messages.menu.MessageMenuHooks;
-import com.magiii.televipnext.features.messages.edits.SaveEditsHistory;
+import com.magiii.televipnext.features.messages.edits.EditHistory;
 import com.magiii.televipnext.features.messages.deleted.ShowDeletedMessages;
 import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.i18n.Translator;
@@ -280,13 +280,13 @@ public final class MessageMenuHubHooks {
                 ctx -> OutgoingReadTimeHook.openReadTimeDetails(ctx.rawMsgObj, ctx.account, ctx.dialogId)));
 
         list.add(new MessageMenuAction(
-                MenuHubConfig.MSG_EDITS_HISTORY, SaveEditsHistory.OPTION_EDIT_HISTORY,
+                MenuHubConfig.MSG_EDITS_HISTORY, EditHistory.OPTION_EDIT_HISTORY,
                 MenuHubConfig.GROUP_MSG_INSPECT, Keys.EditsHistory,
                 new String[]{"msg_edit", "msg_log", "msg_info"},
                 UiVectorIcons.ICON_VAULT, 0xFFD99B00, false,
-                ctx -> SaveEditsHistory.hasEditHistoryForMessage(ctx.rawMsgObj, ctx.account),
+                ctx -> EditHistory.hasEditHistoryForMessage(ctx.rawMsgObj, ctx.account),
                 null,
-                ctx -> SaveEditsHistory.openEditHistoryForMessage(ctx.rawMsgObj, ctx.account)));
+                ctx -> EditHistory.openEditHistoryForMessage(ctx.rawMsgObj, ctx.account)));
 
         list.add(new MessageMenuAction(
                 MenuHubConfig.MSG_DELETED_INFO, ShowDeletedMessages.OPTION_DELETED_INFO,

@@ -33,13 +33,27 @@ import com.magiii.televipnext.design.uikit.UiBottomSheet;
 import com.magiii.televipnext.design.uikit.UiChatPickerPage;
 import com.magiii.televipnext.design.uikit.UiDesign;
 import com.magiii.televipnext.design.uikit.UiDialog;
+import com.magiii.televipnext.design.uikit.UiOptionSpec;
 import com.magiii.televipnext.design.uikit.UiSheetComponents;
+import com.magiii.televipnext.design.uikit.UiSheetScope;
+import com.magiii.televipnext.design.uikit.UiSheetSpec;
 import com.magiii.televipnext.design.components.UiVectorIcons;
 /**
  * Bottom sheet for managing Auto-Forwarding Rules (source chat -> target chat, media-only,
  * keywords, without sender name, without caption).
  */
 public final class AutoForwardSheet {
+
+    private static final UiOptionSpec OPT_ADD_RULE =
+            UiOptionSpec.of("AddRule", Keys.AutoForwardAddRule);
+    private static final UiOptionSpec OPT_RULES =
+            UiOptionSpec.of("Rules", Keys.AutoForwardRulesSection);
+
+    public static final UiSheetSpec SPEC = UiSheetSpec
+            .row(Keys.AutoForward, UiSheetSpec.TAB_CHATS, Keys.FiltersAutomationSettings)
+            .keywords("auto forward redirect channel group mirror rule keyword media caption sender")
+            .options(OPT_ADD_RULE, OPT_RULES)
+            .build();
 
     private AutoForwardSheet() {}
 
@@ -51,13 +65,14 @@ public final class AutoForwardSheet {
             boolean rtl = Translator.isRtl();
             UiBottomSheet sheet = UiBottomSheet.create(
                     activity, p, mediumTf, Translator.get(Keys.AutoForward), 0.88f, 660).setFixedHeight(true);
+            UiSheetScope ui = UiSheetScope.of(sheet, mediumTf);
             sheet.enableKeyboardInsets();
             LinearLayout content = sheet.content;
 
             final AutoForwardConfig.State state = AutoForwardConfig.loadCopy();
 
-            LinearLayout masterCard = UiSheetComponents.createCard(activity, p);
-            LinearLayout rulesCard = UiSheetComponents.createCard(activity, p);
+            LinearLayout masterCard = ui.card();
+            LinearLayout rulesCard = ui.card();
             LinearLayout rulesList = new LinearLayout(activity);
             rulesList.setOrientation(LinearLayout.VERTICAL);
 
@@ -65,7 +80,7 @@ public final class AutoForwardSheet {
             Runnable[] rebuildRef = new Runnable[1];
             Runnable persist = () -> {
                 AutoForwardConfig.save(state);
-                rulesCard.setAlpha(state.enabled ? 1.0f : 0.55f);
+                ui.applyEnabledAlpha(state.enabled, rulesCard);
                 if (onChanged != null) onChanged.run();
             };
             Runnable ensureMasterEnabled = () -> {
@@ -78,17 +93,16 @@ public final class AutoForwardSheet {
             masterSwRef[0] = UiSheetComponents.addToggleRow(activity, p, mediumTf, rtl, masterCard,
                     Translator.get(Keys.AutoForward), null,
                     () -> state.enabled, v -> state.enabled = v, persist, false);
-            UiSheetComponents.addCardHint(activity, p, rtl, masterCard,
-                    Translator.get(Keys.AutoForwardHint));
+            ui.bindMaster(masterSwRef[0]);
+            ui.hint(masterCard, Keys.AutoForwardHint);
             content.addView(masterCard, UiSheetComponents.matchWrap());
 
-            rulesCard.addView(UiSheetComponents.createSectionHeaderRow(
-                    activity, p, mediumTf, Translator.get(Keys.AutoForwardRulesSection),
-                    Color.rgb(14, 165, 233), UiVectorIcons.ICON_TELEGRAM));
+            ui.sectionHeader(rulesCard, OPT_RULES.titleKey,
+                    Color.rgb(14, 165, 233), UiVectorIcons.ICON_TELEGRAM);
 
             int pad = UiSheetComponents.dp(activity, 14);
             TextView addBtn = UiSheetComponents.createActionButton(
-                    activity, p, mediumTf, Translator.get(Keys.AutoForwardAddRule), UiSheetComponents.BUTTON_PRIMARY);
+                    activity, p, mediumTf, Translator.get(OPT_ADD_RULE.titleKey), UiSheetComponents.BUTTON_PRIMARY);
             addBtn.setOnClickListener(v -> showRuleEditor(activity, sheet, p, mediumTf, rtl, state, null, () -> {
                 ensureMasterEnabled.run();
                 persist.run();
@@ -98,6 +112,8 @@ public final class AutoForwardSheet {
             addLp.setMargins(pad, UiSheetComponents.dp(activity, 8), pad, UiSheetComponents.dp(activity, 8));
             rulesCard.addView(addBtn, addLp);
             rulesCard.addView(rulesList, UiSheetComponents.matchWrap());
+            ui.bind(addBtn, OPT_ADD_RULE);
+            ui.bind(rulesCard, OPT_RULES);
 
             rebuildRef[0] = () -> {
                 rulesList.removeAllViews();
@@ -233,7 +249,7 @@ public final class AutoForwardSheet {
             rebuildRef[0].run();
 
             content.addView(rulesCard, UiSheetComponents.topMarginLp(activity, 12));
-            rulesCard.setAlpha(state.enabled ? 1.0f : 0.55f);
+            ui.applyEnabledAlpha(state.enabled, rulesCard);
             sheet.present(p.light);
         } catch (Throwable t) {
             Logger.e(t);
