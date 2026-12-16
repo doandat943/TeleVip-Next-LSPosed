@@ -18,12 +18,15 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
-import com.google.gson.Gson;
-import com.google.gson.GsonBuilder;
-import com.google.gson.JsonElement;
-import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
-import com.magiii.televipnext.core.config.ConfigPreferences;
+import com.magiii.televipnext.core.privacy.PrivacyContext;
+import com.magiii.televipnext.telegram.virtuals.messenger.LocalDialogCatalog;
+import com.magiii.televipnext.features.ai.core.AiConfig;
+import com.magiii.televipnext.features.ai.core.AiModelRef;
+import com.magiii.televipnext.features.ai.core.AiResolvedModel;
+import com.magiii.televipnext.features.ai.core.AiTaskSlot;
+import com.magiii.televipnext.features.ai.ui.AiLanguagePickerPage;
+import com.magiii.televipnext.features.ai.ui.AiModelPickerPage;
+import com.magiii.televipnext.features.ai.ui.AiSettingsSheet;
 import com.magiii.televipnext.features.translator.TranslationEntityCodec.DecodedText;
 import com.magiii.televipnext.features.translator.TranslationEntityCodec.EncodedText;
 import com.magiii.televipnext.features.translator.TranslationEntityCodec.EntitySpan;
@@ -74,9 +77,6 @@ import com.magiii.televipnext.design.components.UiVectorIcons;
  */
 public final class ComposeTranslateHooks {
 
-    private static final int MAX_CHATS_STORED = 200;
-
-    private static final Gson GSON = new GsonBuilder().disableHtmlEscaping().create();
     private static final ExecutorService EXECUTOR = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "tv-compose-tr");
         t.setDaemon(true);
@@ -169,25 +169,10 @@ public final class ComposeTranslateHooks {
         return isAlreadyTranslatedDraft(originalText, translatedText);
     }
 
-    private static final Object CFG_LOCK = new Object();
-    private static volatile Map<String, ChatOutgoingConfig> outgoingConfigs;
-
-    public static final class ChatOutgoingConfig {
-        public boolean auto;
-        public String lang;
-
-        public ChatOutgoingConfig(boolean auto, String lang) {
-            this.auto = auto;
-            this.lang = lang != null ? lang.trim() : "";
-        }
-    }
-
     private ComposeTranslateHooks() {}
 
     public static void invalidateCache() {
-        synchronized (CFG_LOCK) {
-            outgoingConfigs = null;
-        }
+        ChatTranslatePrefs.invalidateCache();
     }
 
     public static void init() {
@@ -205,107 +190,15 @@ public final class ComposeTranslateHooks {
         return TranslatorHooks.isFeatureEnabled() && TranslatorConfig.getState().translateBeforeSend;
     }
 
-    // -------------------------------------------------------------------------
-    // Per-chat outgoing translate config persistence
-    // -------------------------------------------------------------------------
-
-    private static Map<String, ChatOutgoingConfig> loadConfigs() {
-        Map<String, ChatOutgoingConfig> map = outgoingConfigs;
-        if (map != null) return map;
-        synchronized (CFG_LOCK) {
-            if (outgoingConfigs != null) return outgoingConfigs;
-            LinkedHashMap<String, ChatOutgoingConfig> loaded = new LinkedHashMap<>();
-            try {
-                if (ConfigPreferences.isInitialized()) {
-                    String raw = ConfigPreferences.getString(Keys.TranslatorOutgoingData);
-                    if (raw != null && !raw.trim().isEmpty()) {
-                        JsonElement el = JsonParser.parseString(raw);
-                        if (el.isJsonObject()) {
-                            for (Map.Entry<String, JsonElement> e : el.getAsJsonObject().entrySet()) {
-                                try {
-                                    String rawKey = e.getKey();
-                                    if (!isValidOutgoingKey(rawKey)) continue;
-                                    if (e.getValue().isJsonObject()) {
-                                        JsonObject obj = e.getValue().getAsJsonObject();
-                                        boolean auto = obj.has("auto") && obj.get("auto").getAsBoolean();
-                                        String lang = obj.has("lang") && obj.get("lang").isJsonPrimitive()
-                                                ? obj.get("lang").getAsString() : "";
-                                        loaded.put(rawKey, new ChatOutgoingConfig(auto, lang));
-                                    }
-                                } catch (Throwable ignored) {}
-                            }
-                        }
-                    }
-                }
-            } catch (Throwable ignored) {}
-            outgoingConfigs = loaded;
-            return loaded;
-        }
-    }
-
-    private static boolean isValidOutgoingKey(String rawKey) {
-        if (rawKey == null || rawKey.isEmpty()) return false;
-        int colon = rawKey.indexOf(':');
-        try {
-            if (colon < 0) {
-                Long.parseLong(rawKey);
-                return true;
-            }
-            Integer.parseInt(rawKey.substring(0, colon));
-            Long.parseLong(rawKey.substring(colon + 1));
-            return true;
-        } catch (NumberFormatException ignored) {
-            return false;
-        }
-    }
-
-    public static ChatOutgoingConfig getChatConfig(int account, long dialogId) {
-        synchronized (CFG_LOCK) {
-            Map<String, ChatOutgoingConfig> map = loadConfigs();
-            ChatOutgoingConfig c = map.get(dialogKey(account, dialogId));
-            if (c == null) {
-                c = map.get(String.valueOf(dialogId));
-            }
-            if (c != null) return new ChatOutgoingConfig(c.auto, c.lang);
-            return new ChatOutgoingConfig(false, "");
-        }
-    }
-
-    public static void setChatConfig(int account, long dialogId, boolean auto, String lang) {
-        if (dialogId == 0L) return;
-        String cleanLang = lang != null ? lang.trim() : "";
-        String key = dialogKey(account, dialogId);
-        synchronized (CFG_LOCK) {
-            Map<String, ChatOutgoingConfig> map = loadConfigs();
-            map.remove(String.valueOf(dialogId));
-            if (!auto && cleanLang.isEmpty()) {
-                map.remove(key);
-            } else {
-                map.put(key, new ChatOutgoingConfig(auto, cleanLang));
-                while (map.size() > MAX_CHATS_STORED) {
-                    String first = map.keySet().iterator().next();
-                    map.remove(first);
-                }
-            }
-            try {
-                if (ConfigPreferences.isInitialized()) {
-                    ConfigPreferences.putString(Keys.TranslatorOutgoingData, GSON.toJson(map));
-                }
-            } catch (Throwable ignored) {}
-        }
-    }
-
     private static String resolveEffectiveOutgoingLang(int account, long dialogId) {
-        ChatOutgoingConfig c = getChatConfig(account, dialogId);
-        if (c.lang != null && !c.lang.isEmpty()) return c.lang;
-        String globalOverride = TranslatorConfig.getState().targetLangOverride;
-        if (globalOverride != null && !globalOverride.trim().isEmpty()) return globalOverride.trim();
-        return "en";
+        return ChatTranslatePrefs.resolveOutgoingLang(account, dialogId, TranslatorConfig.getState());
     }
 
     public static boolean isTranslateDraftAvailable(int account, long dialogId) {
-        if (!isActive() || dialogId == 0L) return false;
-        return TranslatorHooks.preparePrivacySafeState(account, dialogId, TranslatorConfig.getState()) != null;
+        if (dialogId == 0L) return false;
+        State st = TranslatorConfig.getState();
+        if (!st.isEngineActive()) return false;
+        return TranslatorHooks.preparePrivacySafeState(account, dialogId, st) != null;
     }
 
     public static void openOutgoingTranslateForChat(Object chatFrag, int account, long dialogId) {
@@ -354,7 +247,7 @@ public final class ComposeTranslateHooks {
                 if (peer == 0L) return;
 
                 final int account = ctx.account;
-                ChatOutgoingConfig chatCfg = getChatConfig(account, peer);
+                ChatTranslatePrefs.Entry chatCfg = ChatTranslatePrefs.get(account, peer);
                 if (!chatCfg.auto) return;
 
                 // Only intercept pure outgoing text (skip edits, retries, and media attachments)
@@ -383,7 +276,8 @@ public final class ComposeTranslateHooks {
                 }
 
                 final String targetLang = resolveEffectiveOutgoingLang(account, peer);
-                final State rawState = TranslatorConfig.getMutableCopy();
+                final State rawState = ChatTranslatePrefs.applyToState(
+                        account, peer, TranslatorConfig.getMutableCopy());
                 // Force requested outgoing language rather than incoming targetLangOverride
                 rawState.targetLangOverride = targetLang;
                 final State effectiveState = TranslatorHooks.preparePrivacySafeState(account, peer, rawState);
@@ -391,8 +285,7 @@ public final class ComposeTranslateHooks {
                     // Privacy guard blocks cloud translation on Secret/Hidden chats — do not leak to cloud
                     return;
                 }
-                final boolean localOnly = com.magiii.televipnext.core.privacy.PrivacyContext
-                        .isLocalOnlyRequired(account, peer, false);
+                final boolean localOnly = PrivacyContext.isLocalOnlyRequired(account, peer, false);
 
                 final List<EntitySpan> sourceSpans = TranslatorHooks.extractEntitySpans(
                         MappedReflect.getObject(paramsObj, "SendMessageParams", "entities"));
@@ -531,29 +424,140 @@ public final class ComposeTranslateHooks {
     }
 
     // -------------------------------------------------------------------------
-    // 3. In-Chat Translate Draft & Outgoing Language Sheet
+    // 3. In-Chat Translation Control Sheet (Engine + AI Model + Incoming/Outgoing)
     // -------------------------------------------------------------------------
 
+    private static final String[] QUICK_LANG_CODES = {"vi", "en", "zh-CN", "ja", "ko", "ru"};
+
     private static void showOutgoingTranslateSheet(Object chatFrag, int account, long dialogId) {
-        Activity activity = Utils.getCurrentActivity();
-        if (activity == null || activity.isFinishing()) return;
+        Activity activity = AndroidHelpers.resolveActivityOrCurrent(null);
+        if (activity == null) return;
         try {
             UiDesign.Palette p = UiDesign.Palette.of(Theme.isLight());
             Typeface mediumTf = AndroidHelpers.mediumTypeface();
             boolean rtl = Translator.isRtl();
+            String chatTitle = LocalDialogCatalog.resolvePeerTitle(account, dialogId);
 
             UiBottomSheet sheet = UiBottomSheet.create(
-                    activity, p, mediumTf, Translator.get(Keys.TranslatorBeforeSend), 0.78f, 600);
+                    activity, p, mediumTf,
+                    Translator.get(Keys.TranslatorChatSheetTitle),
+                    chatTitle != null && !chatTitle.isEmpty() ? chatTitle : null,
+                    0.86f, 700);
 
-            ChatOutgoingConfig current = getChatConfig(account, dialogId);
-            final boolean[] autoRef = new boolean[]{current.auto};
-            final String[] langRef = new String[]{resolveEffectiveOutgoingLang(account, dialogId)};
+            final ChatTranslatePrefs.Entry draft = ChatTranslatePrefs.get(account, dialogId);
+            final boolean localOnly = PrivacyContext.isLocalOnlyRequired(account, dialogId, true);
+            int padH = AndroidHelpers.dp(activity, 16);
 
-            // 1. One-tap Translate Current Draft card
+            final Runnable[] syncAllRef = new Runnable[1];
+            Runnable persistDraft = () -> {
+                ChatTranslatePrefs.save(account, dialogId, draft);
+                TranslatorHooks.refreshVisibleBubbleCells();
+                refreshComposerBadgeForDialog(account, dialogId);
+                if (syncAllRef[0] != null) syncAllRef[0].run();
+            };
+
+            // Card 1: Per-Chat Translation Engine & AI Model
+            LinearLayout engineCard = UiSheetComponents.createCard(activity, p);
+            engineCard.addView(UiSheetComponents.createSectionHeaderRow(
+                    activity, p, mediumTf, Translator.get(Keys.TranslatorSectionProvider),
+                    Color.rgb(59, 130, 246), UiVectorIcons.ICON_SPARKLES));
+
+            String[] provIds = new String[TranslatorConfig.ALL_PROVIDERS.length + 1];
+            provIds[0] = "";
+            System.arraycopy(TranslatorConfig.ALL_PROVIDERS, 0, provIds, 1, TranslatorConfig.ALL_PROVIDERS.length);
+
+            UiWrapFlowLayout provGroup = new UiWrapFlowLayout(activity, 7f, 7f, rtl);
+            List<TextView> provChips = new ArrayList<>(provIds.length);
+            for (String provId : provIds) {
+                TextView chip = UiSheetComponents.createSelectChip(activity, p, mediumTf, "", false);
+                provChips.add(chip);
+                chip.setOnClickListener(v -> {
+                    draft.provider = provId;
+                    persistDraft.run();
+                });
+                provGroup.addView(chip);
+            }
+            LinearLayout.LayoutParams pgLp = UiSheetComponents.matchWrap();
+            pgLp.setMargins(padH, AndroidHelpers.dp(activity, 4), padH, AndroidHelpers.dp(activity, 12));
+            engineCard.addView(provGroup, pgLp);
+
+            LinearLayout aiModelWrap = new LinearLayout(activity);
+            aiModelWrap.setOrientation(LinearLayout.VERTICAL);
+            TextView aiModelVal = UiSheetComponents.addValueRow(
+                    activity, p, mediumTf, rtl, aiModelWrap,
+                    Translator.get(Keys.AiPickModelTitle),
+                    Translator.get(Keys.AiSlotTranslateDesc),
+                    "",
+                    () -> {
+                        if (!AiConfig.isConfigured()) {
+                            AiSettingsSheet.show(activity, p, () -> {
+                                if (syncAllRef[0] != null) syncAllRef[0].run();
+                            });
+                            return;
+                        }
+                        AiModelPickerPage.push(
+                                activity, sheet, p, mediumTf, rtl,
+                                Translator.get(Keys.AiPickModelTitle),
+                                draft.getAiModelRef(),
+                                Translator.get(Keys.AiInheritDefault),
+                                true, localOnly,
+                                picked -> {
+                                    draft.setAiModelRef(picked);
+                                    persistDraft.run();
+                                });
+                    },
+                    true);
+            engineCard.addView(aiModelWrap, UiSheetComponents.matchWrap());
+            sheet.content.addView(engineCard, UiSheetComponents.matchWrap());
+
+            // Card 2: Incoming Reading Language (Quick Bubble 文A, Chat Translate, Deep AI Translate)
+            LinearLayout inLangCard = UiSheetComponents.createCard(activity, p);
+            inLangCard.addView(UiSheetComponents.createSectionHeaderRow(
+                    activity, p, mediumTf, Translator.get(Keys.TranslatorChatIncomingLang),
+                    Color.rgb(16, 185, 129), UiVectorIcons.ICON_LANGUAGE));
+
+            UiWrapFlowLayout inLangGroup = new UiWrapFlowLayout(activity, 7f, 7f, rtl);
+            List<TextView> inQuickChips = new ArrayList<>(QUICK_LANG_CODES.length + 1);
+            TextView inDefaultChip = UiSheetComponents.createSelectChip(activity, p, mediumTf, "", false);
+            inDefaultChip.setOnClickListener(v -> {
+                draft.inLang = "";
+                persistDraft.run();
+            });
+            inQuickChips.add(inDefaultChip);
+            inLangGroup.addView(inDefaultChip);
+
+            for (String code : QUICK_LANG_CODES) {
+                TextView ch = UiSheetComponents.createSelectChip(
+                        activity, p, mediumTf, TranslatorConfig.getTargetLangLabel(code, code), false);
+                ch.setOnClickListener(v -> {
+                    draft.inLang = code;
+                    persistDraft.run();
+                });
+                inQuickChips.add(ch);
+                inLangGroup.addView(ch);
+            }
+            TextView inMoreChip = UiSheetComponents.createSelectChip(activity, p, mediumTf, "", false);
+            inMoreChip.setOnClickListener(v -> AiLanguagePickerPage.push(
+                    activity, sheet, p, mediumTf, rtl,
+                    Translator.get(Keys.TranslatorChatIncomingLang),
+                    draft.inLang,
+                    Translator.get(Keys.TranslatorTargetLangAuto),
+                    picked -> {
+                        draft.inLang = picked != null ? picked : "";
+                        persistDraft.run();
+                    }));
+            inLangGroup.addView(inMoreChip);
+
+            LinearLayout.LayoutParams ilp = UiSheetComponents.matchWrap();
+            ilp.setMargins(padH, AndroidHelpers.dp(activity, 4), padH, AndroidHelpers.dp(activity, 14));
+            inLangCard.addView(inLangGroup, ilp);
+            sheet.content.addView(inLangCard, UiSheetComponents.topMarginLp(activity, 10));
+
+            // Card 3: Outgoing Draft Translate & Language
             LinearLayout draftCard = UiSheetComponents.createCard(activity, p);
             draftCard.addView(UiSheetComponents.createSectionHeaderRow(
-                    activity, p, mediumTf, Translator.get(Keys.TranslatorBeforeSendDraft),
-                    Color.rgb(14, 165, 233), UiVectorIcons.ICON_MESSAGES));
+                    activity, p, mediumTf, Translator.get(Keys.TranslatorBeforeSend),
+                    Color.rgb(120, 92, 246), UiVectorIcons.ICON_MESSAGES));
 
             EditText initialEt = findComposerEditTextForFragment(chatFrag);
             if (initialEt == null) initialEt = findComposerEditText(account, dialogId);
@@ -566,29 +570,26 @@ public final class ComposeTranslateHooks {
                     ? Keys.TranslatorBeforeSendSelection
                     : Keys.TranslatorBeforeSendDraft;
 
-            final TextView[] draftRowRef = new TextView[1];
-            draftRowRef[0] = UiSheetComponents.addActionRow(activity, p, mediumTf, rtl, draftCard,
-                    Translator.get(Keys.CommonLabelParen,
-                            Translator.get(draftActionKey), langRef[0].toUpperCase(Locale.US)),
-                    p.accentBlue, true, () -> {
+            TextView draftRow = UiSheetComponents.addActionRow(activity, p, mediumTf, rtl, draftCard,
+                    "", p.tokens.accentText, true, () -> {
                         EditText et = findComposerEditTextForFragment(chatFrag);
                         if (et == null) et = findComposerEditText(account, dialogId);
                         Editable editable = et != null ? et.getText() : null;
-                        String draft = editable != null ? editable.toString() : "";
-                        if (draft.trim().isEmpty()) {
+                        String currentText = editable != null ? editable.toString() : "";
+                        if (currentText.trim().isEmpty()) {
                             showShortToast(Translator.get(Keys.TranslatorBeforeSendEmpty));
                             return;
                         }
-                        translateDraftInPlace(et, account, dialogId, langRef[0],
+                        String targetOut = ChatTranslatePrefs.resolveOutgoingLang(
+                                account, dialogId, TranslatorConfig.getState());
+                        translateDraftInPlace(et, account, dialogId, targetOut,
                                 capturedRange, sheet::dismiss, null);
                     });
 
             final String dKey = dialogKey(account, dialogId);
-            EditText sheetEt = initialEt;
-            String sheetDraft = initialDraft;
             DraftUndoEntry sheetUndo = LAST_DRAFT_UNDO.get(dKey);
-            if (sheetEt != null && isUndoMatchingDraft(sheetUndo, sheetDraft)) {
-                final EditText undoEt = sheetEt;
+            if (initialEt != null && isUndoMatchingDraft(sheetUndo, initialDraft)) {
+                final EditText undoEt = initialEt;
                 UiSheetComponents.addActionRow(activity, p, mediumTf, rtl, draftCard,
                         Translator.get(Keys.TranslatorBeforeSendUndo),
                         p.tokens.accentText, true, () -> {
@@ -601,74 +602,174 @@ public final class ComposeTranslateHooks {
                         });
             }
 
-            UiSheetComponents.addToggleRow(activity, p, null, rtl, draftCard,
+            final UiDesign.PillSwitchView autoSw = UiSheetComponents.addToggleRow(activity, p, null, rtl, draftCard,
                     Translator.get(Keys.TranslatorBeforeSendAuto), null,
-                    () -> autoRef[0],
+                    () -> draft.auto,
                     val -> {
-                        autoRef[0] = val;
-                        setChatConfig(account, dialogId, autoRef[0], langRef[0]);
+                        draft.auto = val;
                         if (val && !TranslatorConfig.getState().translateBeforeSend) {
                             State nextSt = TranslatorConfig.getMutableCopy();
                             nextSt.translateBeforeSend = true;
                             TranslatorConfig.saveState(nextSt);
                         }
+                        persistDraft.run();
                     },
                     null, true);
-            sheet.content.addView(draftCard, UiSheetComponents.matchWrap());
 
-            // 2. Per-Chat Outgoing Language Picker
-            LinearLayout langCard = UiSheetComponents.createCard(activity, p);
-            langCard.addView(UiSheetComponents.createSectionHeaderRow(
-                    activity, p, mediumTf, Translator.get(Keys.TranslatorBeforeSendLang),
-                    Color.rgb(120, 92, 246), UiVectorIcons.ICON_LANGUAGE));
-
-            LinearLayout chipsContainer = new LinearLayout(activity);
-            chipsContainer.setOrientation(LinearLayout.VERTICAL);
-            LinearLayout.LayoutParams cLp = UiSheetComponents.matchWrap();
-            cLp.setMargins(UiSheetComponents.dp(activity, 16), UiSheetComponents.dp(activity, 4),
-                    UiSheetComponents.dp(activity, 16), UiSheetComponents.dp(activity, 14));
-            langCard.addView(chipsContainer, cLp);
-
-            final Runnable[] rebuildLangs = new Runnable[1];
-            rebuildLangs[0] = () -> {
-                chipsContainer.removeAllViews();
-                UiWrapFlowLayout group = new UiWrapFlowLayout(activity, 8f, 8f, rtl);
-                for (String[] opt : TranslatorConfig.TARGET_LANG_OPTIONS) {
-                    if (opt[0].isEmpty()) continue; // skip Auto for outgoing target
-                    String code = opt[0];
-                    String label = opt[1];
-                    boolean selected = code.equalsIgnoreCase(langRef[0]);
-                    TextView chip = new TextView(activity);
-                    chip.setText(label);
-                    chip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
-                    chip.setTypeface(selected ? mediumTf : Typeface.DEFAULT);
-                    chip.setTextColor(selected ? p.tokens.onAccentText : p.textPrimary);
-                    chip.setSingleLine(true);
-                    chip.setEllipsize(android.text.TextUtils.TruncateAt.END);
-                    chip.setPadding(UiSheetComponents.dp(activity, 11), UiSheetComponents.dp(activity, 6),
-                            UiSheetComponents.dp(activity, 11), UiSheetComponents.dp(activity, 6));
-                    GradientDrawable bg = new GradientDrawable();
-                    bg.setColor(selected ? p.accentBlue : p.accentSoft);
-                    bg.setCornerRadius(UiSheetComponents.dp(activity, 14));
-                    chip.setBackground(bg);
-                    chip.setForeground(UiDesign.createPillRippleOverlay(p.ripple, UiSheetComponents.dp(activity, 14)));
-                    UiDesign.attachPressScale(chip);
-                    chip.setOnClickListener(v -> {
-                        langRef[0] = code;
-                        setChatConfig(account, dialogId, autoRef[0], langRef[0]);
-                        if (draftRowRef[0] != null) {
-                            draftRowRef[0].setText(Translator.get(Keys.CommonLabelParen,
-                                    Translator.get(draftActionKey), langRef[0].toUpperCase(Locale.US)));
+            draftCard.addView(UiSheetComponents.createDivider(activity, p));
+            UiWrapFlowLayout outLangGroup = new UiWrapFlowLayout(activity, 7f, 7f, rtl);
+            List<TextView> outQuickChips = new ArrayList<>(QUICK_LANG_CODES.length);
+            for (String code : QUICK_LANG_CODES) {
+                TextView ch = UiSheetComponents.createSelectChip(
+                        activity, p, mediumTf, TranslatorConfig.getTargetLangLabel(code, code), false);
+                ch.setOnClickListener(v -> {
+                    draft.lang = code;
+                    persistDraft.run();
+                });
+                outQuickChips.add(ch);
+                outLangGroup.addView(ch);
+            }
+            TextView outMoreChip = UiSheetComponents.createSelectChip(activity, p, mediumTf, "", false);
+            outMoreChip.setOnClickListener(v -> AiLanguagePickerPage.push(
+                    activity, sheet, p, mediumTf, rtl,
+                    Translator.get(Keys.TranslatorBeforeSendLang),
+                    ChatTranslatePrefs.resolveOutgoingLang(account, dialogId, TranslatorConfig.getState()),
+                    null,
+                    picked -> {
+                        if (picked != null && !picked.isEmpty()) {
+                            draft.lang = picked;
+                            persistDraft.run();
                         }
-                        refreshComposerBadgeForDialog(account, dialogId);
-                        rebuildLangs[0].run();
-                    });
-                    group.addView(chip);
+                    }));
+            outLangGroup.addView(outMoreChip);
+
+            LinearLayout.LayoutParams olp = UiSheetComponents.matchWrap();
+            olp.setMargins(padH, AndroidHelpers.dp(activity, 10), padH, AndroidHelpers.dp(activity, 14));
+            draftCard.addView(outLangGroup, olp);
+            sheet.content.addView(draftCard, UiSheetComponents.topMarginLp(activity, 10));
+
+            // Bottom quick action bar: Reset this chat / Promote to all chats
+            LinearLayout footerRow = new LinearLayout(activity);
+            footerRow.setOrientation(LinearLayout.HORIZONTAL);
+            footerRow.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+
+            TextView resetBtn = UiSheetComponents.createActionButton(
+                    activity, p, mediumTf,
+                    Translator.get(Keys.TranslatorChatResetDefault),
+                    UiSheetComponents.BUTTON_SECONDARY);
+            resetBtn.setOnClickListener(v -> {
+                draft.auto = false;
+                draft.lang = "";
+                draft.inLang = "";
+                draft.provider = "";
+                draft.setAiModelRef(null);
+                autoSw.setChecked(false, true);
+                persistDraft.run();
+                sheet.showToast(Translator.get(Keys.TranslatorChatResetToast), false);
+            });
+
+            TextView saveGlobalBtn = UiSheetComponents.createActionButton(
+                    activity, p, mediumTf,
+                    Translator.get(Keys.TranslatorChatSaveDefault),
+                    UiSheetComponents.BUTTON_ACCENT_SOFT);
+            saveGlobalBtn.setOnClickListener(v -> {
+                State nextGlobal = TranslatorConfig.getMutableCopy();
+                if (!draft.provider.isEmpty()) {
+                    nextGlobal.provider = draft.provider;
                 }
-                chipsContainer.addView(group, UiSheetComponents.matchWrap());
+                if (!draft.inLang.isEmpty()) {
+                    nextGlobal.targetLangOverride = draft.inLang;
+                }
+                TranslatorConfig.saveState(nextGlobal);
+                AiModelRef ref = draft.getAiModelRef();
+                if (ref != null) {
+                    AiConfig.update(st -> st.taskRoutes.put(AiTaskSlot.FAST_TRANSLATE.id, ref));
+                }
+                draft.provider = "";
+                draft.inLang = "";
+                draft.setAiModelRef(null);
+                persistDraft.run();
+                sheet.showToast(Translator.get(Keys.TranslatorChatSavedDefaultToast), false);
+            });
+
+            LinearLayout.LayoutParams f1 = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            f1.rightMargin = AndroidHelpers.dp(activity, 8);
+            LinearLayout.LayoutParams f2 = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            if (rtl) {
+                footerRow.addView(saveGlobalBtn, f1);
+                footerRow.addView(resetBtn, f2);
+            } else {
+                footerRow.addView(resetBtn, f1);
+                footerRow.addView(saveGlobalBtn, f2);
+            }
+            sheet.content.addView(footerRow, UiSheetComponents.topMarginLp(activity, 12));
+
+            syncAllRef[0] = () -> {
+                State globalSt = TranslatorConfig.getState();
+                String globalProvShort = TranslatorConfig.getProviderShortName(globalSt.provider);
+                for (int i = 0; i < provIds.length; i++) {
+                    String pid = provIds[i];
+                    String label = pid.isEmpty()
+                            ? (Translator.get(Keys.AiInheritDefault) + " (" + globalProvShort + ")")
+                            : TranslatorConfig.getProviderShortName(pid);
+                    TextView ch = provChips.get(i);
+                    ch.setText(label);
+                    UiSheetComponents.styleSelectChip(activity, p, mediumTf, ch, pid.equals(draft.provider));
+                }
+
+                String effectiveProv = draft.provider.isEmpty() ? globalSt.provider : draft.provider;
+                boolean showAiModel = TranslatorConfig.PROVIDER_OPENAI.equals(effectiveProv)
+                        || globalSt.bubbleTranslateEnabled;
+                aiModelWrap.setVisibility(showAiModel ? View.VISIBLE : View.GONE);
+                AiModelRef ref = draft.getAiModelRef();
+                AiResolvedModel explicit = ref != null ? AiConfig.getState().resolveRef(ref) : null;
+                if (explicit != null && explicit.isReady()) {
+                    aiModelVal.setText(explicit.getModelDisplayName());
+                } else {
+                    AiResolvedModel slotDef = AiConfig.resolveModel(AiTaskSlot.FAST_TRANSLATE);
+                    aiModelVal.setText(slotDef != null && slotDef.isReady()
+                            ? Translator.get(Keys.AiInheritDefault) + " (" + slotDef.getModelDisplayName() + ")"
+                            : Translator.get(Keys.AiStatusUnconfigured));
+                }
+
+                String globalInLbl = TranslatorConfig.getTargetLangLabel(
+                        globalSt.targetLangOverride, Translator.get(Keys.TranslatorTargetLangAuto));
+                inDefaultChip.setText(Translator.get(Keys.AiInheritDefault) + " (" + globalInLbl + ")");
+                boolean inMatchedQuick = draft.inLang.isEmpty();
+                UiSheetComponents.styleSelectChip(activity, p, mediumTf, inDefaultChip, draft.inLang.isEmpty());
+                for (int i = 0; i < QUICK_LANG_CODES.length; i++) {
+                    boolean sel = QUICK_LANG_CODES[i].equalsIgnoreCase(draft.inLang);
+                    if (sel) inMatchedQuick = true;
+                    UiSheetComponents.styleSelectChip(activity, p, mediumTf, inQuickChips.get(i + 1), sel);
+                }
+                boolean inCustom = !inMatchedQuick && !draft.inLang.isEmpty();
+                inMoreChip.setText(inCustom
+                        ? (TranslatorConfig.getTargetLangLabel(draft.inLang, draft.inLang) + " \u25BE")
+                        : (Translator.get(Keys.AiContextCustomCount) + " \u25BE"));
+                UiSheetComponents.styleSelectChip(activity, p, mediumTf, inMoreChip, inCustom);
+
+                String effOut = ChatTranslatePrefs.resolveOutgoingLang(account, dialogId, globalSt);
+                draftRow.setText(Translator.get(Keys.CommonLabelParen,
+                        Translator.get(draftActionKey), effOut.toUpperCase(Locale.US)));
+                boolean outMatchedQuick = false;
+                for (int i = 0; i < QUICK_LANG_CODES.length; i++) {
+                    boolean sel = QUICK_LANG_CODES[i].equalsIgnoreCase(effOut);
+                    if (sel) outMatchedQuick = true;
+                    UiSheetComponents.styleSelectChip(activity, p, mediumTf, outQuickChips.get(i), sel);
+                }
+                outMoreChip.setText(!outMatchedQuick
+                        ? (TranslatorConfig.getTargetLangLabel(effOut, effOut) + " \u25BE")
+                        : (Translator.get(Keys.AiContextCustomCount) + " \u25BE"));
+                UiSheetComponents.styleSelectChip(activity, p, mediumTf, outMoreChip, !outMatchedQuick);
+
+                boolean hasAnyOverride = !draft.isEmpty();
+                resetBtn.setEnabled(hasAnyOverride);
+                resetBtn.setAlpha(hasAnyOverride ? 1f : 0.45f);
+                boolean canPromote = draft.hasIncomingOrEngineOverride();
+                saveGlobalBtn.setEnabled(canPromote);
+                saveGlobalBtn.setAlpha(canPromote ? 1f : 0.45f);
             };
-            rebuildLangs[0].run();
-            sheet.content.addView(langCard, UiSheetComponents.topMarginLp(activity, 12));
+            syncAllRef[0].run();
 
             sheet.present(p.light);
         } catch (Throwable t) {
@@ -1102,7 +1203,8 @@ public final class ComposeTranslateHooks {
         final boolean partial = range != null;
         final String sourceText = partial ? draft.substring(range[0], range[1]) : draft;
 
-        State rawSt = TranslatorConfig.getMutableCopy();
+        State rawSt = ChatTranslatePrefs.applyToState(
+                account, dialogId, TranslatorConfig.getMutableCopy());
         rawSt.targetLangOverride = targetLang;
         final State safeSt = TranslatorHooks.preparePrivacySafeState(account, dialogId, rawSt);
         if (safeSt == null) {

@@ -209,6 +209,7 @@ public final class AiResponseSheet {
         public final String title;
         public final String subtitle;
         public final AiTaskSlot taskSlot;
+        public final AiModelRef explicitModel;
         public final String systemPrompt;
         public final String reasoningOverride;
         public final List<AiMessage> initialMessages;
@@ -228,6 +229,7 @@ public final class AiResponseSheet {
             this.title = b.title != null && !b.title.isEmpty() ? b.title : Translator.get(Keys.AiSettings);
             this.subtitle = b.subtitle;
             this.taskSlot = b.taskSlot != null ? b.taskSlot : AiTaskSlot.DEFAULT_CHAT;
+            this.explicitModel = b.explicitModel;
             this.systemPrompt = b.systemPrompt != null ? b.systemPrompt : "";
             this.reasoningOverride = b.reasoningOverride;
             this.initialMessages = Collections.unmodifiableList(new ArrayList<>(b.initialMessages));
@@ -252,6 +254,7 @@ public final class AiResponseSheet {
             private String title;
             private String subtitle;
             private AiTaskSlot taskSlot = AiTaskSlot.DEFAULT_CHAT;
+            private AiModelRef explicitModel;
             private String systemPrompt = "";
             private String reasoningOverride;
             private final List<AiMessage> initialMessages = new ArrayList<>();
@@ -270,6 +273,7 @@ public final class AiResponseSheet {
             public Builder title(String title) { this.title = title; return this; }
             public Builder subtitle(String subtitle) { this.subtitle = subtitle; return this; }
             public Builder taskSlot(AiTaskSlot slot) { this.taskSlot = slot; return this; }
+            public Builder explicitModel(AiModelRef ref) { this.explicitModel = ref; return this; }
             public Builder systemPrompt(String prompt) { this.systemPrompt = prompt; return this; }
             public Builder reasoningOverride(String mode) { this.reasoningOverride = mode; return this; }
             public Builder addContextAttachment(ContextAttachment att) {
@@ -312,7 +316,11 @@ public final class AiResponseSheet {
         if (spec == null) return;
         Activity activity = ctx instanceof Activity ? (Activity) ctx : Utils.getCurrentActivity();
         if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
-        AiResolvedModel launchModel = AiConfig.resolveModel(spec.taskSlot);
+        AiResolvedModel launchModel = spec.explicitModel != null && !spec.explicitModel.isEmpty()
+                ? AiConfig.getState().resolveRef(spec.explicitModel) : null;
+        if (launchModel == null || !launchModel.isReady()) {
+            launchModel = AiConfig.resolveModel(spec.taskSlot);
+        }
         if (isModelPrivacyBlocked(spec.account, spec.dialogId, launchModel)) {
             AndroidHelpers.showToast(activity, Translator.get(Keys.AiCatchupPrivacyBlocked));
             return;

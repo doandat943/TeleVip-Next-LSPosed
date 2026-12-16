@@ -250,7 +250,7 @@ public final class ChatMenuHubHooks {
                 ctx -> AiChatCatchupHooks.openCatchupForChat(ctx.chatActivityObj, ctx.account, ctx.dialogId)));
 
         list.add(new ChatMenuAction(
-                MenuHubConfig.CHAT_TRANSLATE_DRAFT, -116, MenuHubConfig.GROUP_CHAT_TOOLS, Keys.TranslatorBeforeSendDraft,
+                MenuHubConfig.CHAT_TRANSLATE_DRAFT, -116, MenuHubConfig.GROUP_CHAT_TOOLS, Keys.TranslatorChatSheetTitle,
                 new String[]{"msg_translate", "msg_language", "msg_edit"},
                 null, UiVectorIcons.ICON_LANGUAGE, 0xFF785CF6,
                 ctx -> ComposeTranslateHooks.isTranslateDraftAvailable(ctx.account, ctx.dialogId),

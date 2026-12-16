@@ -1116,6 +1116,16 @@ public class Keys {
     public static final String TranslatorForceGlobalDesc = "TranslatorForceGlobalDesc";
     public static final String TranslatorComposeButton = "TranslatorComposeButton";
     public static final String TranslatorComposeBtnDesc = "TranslatorComposeBtnDesc";
+    public static final String TranslatorTabQuick = "TranslatorTabQuick";
+    public static final String TranslatorTabEngine = "TranslatorTabEngine";
+    public static final String TranslatorTabCompose = "TranslatorTabCompose";
+    public static final String TranslatorChatSheetTitle = "TranslatorChatSheetTitle";
+    public static final String TranslatorChatIncomingLang = "TranslatorChatIncomingLang";
+    public static final String TranslatorChatSaveDefault = "TranslatorChatSaveDefault";
+    public static final String TranslatorChatResetDefault = "TranslatorChatResetDefault";
+    public static final String TranslatorChatResetToast = "TranslatorChatResetToast";
+    public static final String TranslatorChatSavedDefaultToast = "TranslatorChatSavedDefaultToast";
+    public static final String AiOutputLanguage = "AiOutputLanguage";
 
     // AI Response Sheet & Streaming Markdown
     public static final String AiThinking = "AiThinking";

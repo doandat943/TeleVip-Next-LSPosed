@@ -71,7 +71,9 @@ public final class BubbleQuickTranslate {
                     return null;
                 }
 
-                int configStamp = TranslatorConfig.getVersion() * 31 + AiConfig.getVersion();
+                int configStamp = TranslatorConfig.getVersion() * 961
+                        + AiConfig.getVersion() * 31
+                        + ChatTranslatePrefs.getVersion();
                 EvalCache cache = cell != null ? EVAL_CACHE.get(cell) : null;
                 if (cache == null || cache.msgObj != rawMsgObj || cache.configStamp != configStamp) {
                     if (cache == null && cell != null) {

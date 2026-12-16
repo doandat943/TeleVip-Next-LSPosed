@@ -361,11 +361,13 @@ public final class TranslatorHooks {
             String reqToLang,
             Object delegate) {
         try {
+            State withChatOverrides = dialogId != 0L
+                    ? ChatTranslatePrefs.applyToState(account, dialogId, snapshotState) : snapshotState;
             // Privacy guard (fail-closed): NEVER send Secret Chat or Hidden Chat content to cloud endpoints
             State effectiveState = isChatBatch
-                    ? preparePrivacySafeState(account, dialogId, snapshotState)
+                    ? preparePrivacySafeState(account, dialogId, withChatOverrides)
                     : prepareDirectTextPrivacySafeState(
-                            account, dialogId, peerWasPresent, activeProtectedUi, snapshotState);
+                            account, dialogId, peerWasPresent, activeProtectedUi, withChatOverrides);
             if (effectiveState == null) {
                 Logger.w("TranslatorHooks: cloud translation blocked by privacy guard dialogId=" + dialogId);
                 new RequestDelegate(delegate).run(null, buildTlError(403, "TELEVIP_AI_PRIVACY_BLOCKED"));
@@ -458,7 +460,7 @@ public final class TranslatorHooks {
     private static boolean isLocalTranslationEndpoint(State st) {
         if (st == null) return false;
         if (TranslatorConfig.PROVIDER_OPENAI.equals(st.provider)) {
-            AiResolvedModel active = TranslatorEngine.resolveTranslationAiModel();
+            AiResolvedModel active = TranslatorEngine.resolveTranslationAiModel(st);
             return active != null && active.isLocalEndpoint();
         }
         return TranslatorConfig.PROVIDER_DEEPL.equals(st.provider)
@@ -970,10 +972,12 @@ public final class TranslatorHooks {
             String reqToLang,
             Object delegate) {
         try {
+            State withChatOverrides = dialogId != 0L
+                    ? ChatTranslatePrefs.applyToState(account, dialogId, snapshotState) : snapshotState;
             State effectiveState = isDirectText
                     ? prepareDirectTextPrivacySafeState(
-                            account, dialogId, peerWasPresent, activeProtectedUi, snapshotState)
-                    : preparePrivacySafeState(account, dialogId, snapshotState);
+                            account, dialogId, peerWasPresent, activeProtectedUi, withChatOverrides)
+                    : preparePrivacySafeState(account, dialogId, withChatOverrides);
             if (effectiveState == null) {
                 Logger.w("TranslatorHooks: rich cloud translation blocked by privacy guard dialogId=" + dialogId);
                 new RequestDelegate(delegate).run(null, buildTlError(403, "TELEVIP_AI_PRIVACY_BLOCKED"));
@@ -1280,8 +1284,9 @@ public final class TranslatorHooks {
     }
 
     static String resolveBubbleTargetLang(int account, long dialogId, State state) {
-        if (state != null && state.targetLangOverride != null && !state.targetLangOverride.trim().isEmpty()) {
-            return state.targetLangOverride.trim();
+        String perChatOrGlobal = ChatTranslatePrefs.resolveIncomingLang(account, dialogId, state);
+        if (!perChatOrGlobal.isEmpty()) {
+            return perChatOrGlobal;
         }
         if (dialogId != 0L) {
             Object tc = TC_INSTANCES.get(account);
@@ -1330,7 +1335,8 @@ public final class TranslatorHooks {
         if (id == null || id.tlMsg == null || id.key == null) return;
         if (INFLIGHT_KEYS.contains(id.key)) return;
 
-        final State snapshotState = TranslatorConfig.getMutableCopy();
+        final State snapshotState = ChatTranslatePrefs.applyToState(
+                id.account, id.dialogId, TranslatorConfig.getMutableCopy());
         final String effectiveTargetLang = resolveBubbleTargetLang(id.account, id.dialogId, snapshotState);
 
         // 1. Already translated -> revert cleanly back to original text
@@ -1347,7 +1353,9 @@ public final class TranslatorHooks {
         Object existingTwe = MappedReflect.getObject(id.tlMsg, "TLRPC$Message", "translatedText");
         String existingLang = MappedReflect.getString(id.tlMsg, "TLRPC$Message", "translatedToLanguage");
         String existingText = existingTwe != null ? MappedReflect.getString(existingTwe, "TL_textWithEntities", "text") : null;
-        final int curCfgVer = TranslatorConfig.getVersion() * 31 + AiConfig.getVersion();
+        final int curCfgVer = TranslatorConfig.getVersion() * 961
+                + AiConfig.getVersion() * 31
+                + ChatTranslatePrefs.getVersion();
         Integer cachedCfgVer = INLINE_CONFIG_VERSIONS.get(id.key);
         boolean configMatches = cachedCfgVer != null && cachedCfgVer == curCfgVer;
         if (configMatches && existingTwe != null && existingText != null && !existingText.isEmpty()
@@ -1510,14 +1518,15 @@ public final class TranslatorHooks {
         long dialogId = id != null ? id.dialogId : 0L;
         int msgId = id != null ? id.msgId : 0;
 
-        AiResolvedModel model = AiConfig.resolveModel(AiTaskSlot.DEEP_TRANSLATE);
+        AiResolvedModel model = ChatTranslatePrefs.resolveDeepTranslateModel(account, dialogId);
         if (PrivacyContext.isExternalAiBlockedForModel(account, dialogId, model, true)) {
             showShortToast(cell, Translator.get(Keys.AiCatchupPrivacyBlocked));
             return;
         }
 
         State state = TranslatorConfig.getState();
-        String targetLangName = resolveDeepTranslateTargetName(state);
+        String targetLangCode = ChatTranslatePrefs.resolveIncomingLang(account, dialogId, state);
+        String targetLangName = TranslatorConfig.resolveLanguagePromptName(targetLangCode);
         Activity activity = resolveActivityForView(cell);
         if (activity == null || activity.isFinishing()) return;
         Object chatFrag = ActiveChatTracker.getChatFragmentForDialog(dialogId);
@@ -1548,6 +1557,7 @@ public final class TranslatorHooks {
                 AiResponseSheet.LaunchSpec.Builder sb = AiResponseSheet.LaunchSpec.builder()
                         .title(Translator.get(Keys.BubbleTranslateDeepTitle))
                         .taskSlot(AiTaskSlot.DEEP_TRANSLATE)
+                        .explicitModel(model != null ? model.toRef() : null)
                         .systemPrompt(systemPrompt)
                         .userText(userText)
                         .account(account)
@@ -1570,25 +1580,6 @@ public final class TranslatorHooks {
                 AiResponseSheet.show(activity, sb.build());
             });
         });
-    }
-
-    private static String resolveDeepTranslateTargetName(State state) {
-        if (state != null && state.targetLangOverride != null && !state.targetLangOverride.trim().isEmpty()) {
-            String code = state.targetLangOverride.trim();
-            String mapped = TranslatorEngine.normalizeLangCode(TranslatorConfig.PROVIDER_OPENAI, code);
-            if (mapped != null && !mapped.equalsIgnoreCase(code)) {
-                return mapped;
-            }
-            try {
-                Locale loc = Locale.forLanguageTag(code.replace('_', '-'));
-                String display = loc.getDisplayName(Locale.ENGLISH);
-                if (display != null && !display.trim().isEmpty() && !"und".equalsIgnoreCase(display)) {
-                    return display;
-                }
-            } catch (Throwable ignored) {}
-            return code;
-        }
-        return AiModelUtil.resolvePreferredLanguageName();
     }
 
     private static Activity resolveActivityForView(View view) {

@@ -177,7 +177,7 @@ public final class MenuHubConfig {
         chat.add(new ActionMeta(CHAT_LINKED_CHANNEL, -112, GROUP_CHAT_NAVIGATION, false, false, Keys.GoToLinkedChannel));
         // Tools & Data
         chat.add(new ActionMeta(CHAT_AI_CATCHUP, -115, GROUP_CHAT_TOOLS, false, false, Keys.AiCatchupTitle));
-        chat.add(new ActionMeta(CHAT_TRANSLATE_DRAFT, -116, GROUP_CHAT_TOOLS, false, false, Keys.TranslatorBeforeSendDraft));
+        chat.add(new ActionMeta(CHAT_TRANSLATE_DRAFT, -116, GROUP_CHAT_TOOLS, false, false, Keys.TranslatorChatSheetTitle));
         chat.add(new ActionMeta(CHAT_BUBBLE_TRANSLATE, -125, GROUP_CHAT_TOOLS, false, false, Keys.BubbleTranslate));
         chat.add(new ActionMeta(CHAT_BOOKMARKS, -114, GROUP_CHAT_TOOLS, false, false, Keys.Bookmarks));
         chat.add(new ActionMeta(CHAT_VAULT, -120, GROUP_CHAT_TOOLS, false, false, Keys.Vault));
