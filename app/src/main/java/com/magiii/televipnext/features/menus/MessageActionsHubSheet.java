@@ -349,8 +349,25 @@ public final class MessageActionsHubSheet {
                         hasContentAbove ? UiSheetComponents.topMarginLp(activity, 10) : UiSheetComponents.matchWrap());
             }
         } else {
-            if (AiMessageMenuHooks.isAiMessageAvailable(ctx.rawMsgObj, ctx.account, ctx.dialogId)
-                    && !MenuHubConfig.isMessageHidden(hubHolder[0], MenuHubConfig.MSG_AI_ACTIONS)) {
+            List<MessageMenuHubHooks.MessageMenuAction> available =
+                    MessageMenuHubHooks.resolveAvailableActionsForContext(hubHolder[0], ctx);
+            List<MessageMenuHubHooks.MessageMenuAction> active = new ArrayList<>();
+            List<String> visibleIds = new ArrayList<>();
+            List<MessageMenuHubHooks.MessageMenuAction> hidden = new ArrayList<>();
+            boolean aiActionsAvailableAndVisible = false;
+            for (MessageMenuHubHooks.MessageMenuAction action : available) {
+                if (MenuHubConfig.isMessageHidden(hubHolder[0], action.id)) {
+                    hidden.add(action);
+                } else {
+                    active.add(action);
+                    visibleIds.add(action.id);
+                    if (MenuHubConfig.MSG_AI_ACTIONS.equals(action.id)) {
+                        aiActionsAvailableAndVisible = true;
+                    }
+                }
+            }
+
+            if (aiActionsAvailableAndVisible) {
                 List<AiAction> quickAi = AiMessageMenuHooks.getQuickActionsForMessage(
                         ctx.rawMsgObj, ctx.text, 4);
                 if (!quickAi.isEmpty()) {
@@ -367,20 +384,6 @@ public final class MessageActionsHubSheet {
                             () -> AiMessageMenuHooks.openAiActionsForMessage(
                                     ctx.chatFrag, ctx.rawMsgObj, ctx.account, ctx.dialogId));
                     hasContentAbove = true;
-                }
-            }
-
-            List<MessageMenuHubHooks.MessageMenuAction> available =
-                    MessageMenuHubHooks.resolveAvailableActionsForContext(hubHolder[0], ctx);
-            List<MessageMenuHubHooks.MessageMenuAction> active = new ArrayList<>();
-            List<String> visibleIds = new ArrayList<>();
-            List<MessageMenuHubHooks.MessageMenuAction> hidden = new ArrayList<>();
-            for (MessageMenuHubHooks.MessageMenuAction action : available) {
-                if (MenuHubConfig.isMessageHidden(hubHolder[0], action.id)) {
-                    hidden.add(action);
-                } else {
-                    active.add(action);
-                    visibleIds.add(action.id);
                 }
             }
 

@@ -20,7 +20,6 @@ import com.magiii.televipnext.features.ai.core.AiModelEntry;
 import com.magiii.televipnext.features.ai.core.AiModelUtil;
 import com.magiii.televipnext.features.ai.core.AiResolvedModel;
 import com.magiii.televipnext.features.ai.core.AiTaskSlot;
-import com.magiii.televipnext.features.ai.hooks.AiMessageMenuHooks;
 import com.magiii.televipnext.features.ai.ui.AiResponseSheet;
 import com.magiii.televipnext.features.ghost.GhostPeerResolver;
 import com.magiii.televipnext.features.hiddenchats.HiddenChatsSession;
@@ -1371,7 +1370,7 @@ public final class TranslatorHooks {
         List<EntitySpan> srcSpans = extractEntitySpans(
                 MappedReflect.getObject(id.tlMsg, "TLRPC$Message", "entities"));
         if (rawText == null || rawText.trim().isEmpty()) {
-            rawText = AiMessageMenuHooks.extractMessageText(new MessageObject(rawMsgObj));
+            rawText = MessageObject.extractText(rawMsgObj);
             srcSpans = Collections.emptyList();
         }
         if (rawText == null || TranslatorEngine.shouldSkipTranslation(rawText)) {
@@ -1503,8 +1502,8 @@ public final class TranslatorHooks {
 
     public static void openDeepTranslateSheet(View cell, Object rawMsgObj) {
         if (rawMsgObj == null) return;
-        String messageText = AiMessageMenuHooks.extractMessageText(new MessageObject(rawMsgObj));
-        if (messageText == null || messageText.trim().isEmpty()) return;
+        String messageText = MessageObject.extractText(rawMsgObj);
+        if (messageText.isEmpty()) return;
 
         MessageIdentity id = extractIdentity(rawMsgObj);
         int account = id != null ? id.account : extractMessageAccount(rawMsgObj);
@@ -1553,11 +1552,11 @@ public final class TranslatorHooks {
                         .userText(userText)
                         .account(account)
                         .dialogId(dialogId)
-                        .onInsertToComposer(result -> AiMessageMenuHooks.insertIntoComposer(chatFrag, dialogId, result))
+                        .onInsertToComposer(result -> ComposeTranslateHooks.insertIntoComposer(chatFrag, dialogId, result))
                         .onInsertAsQuote(result -> {
                             String quoteLine = messageText.isEmpty() ? ""
                                     : ("> " + (messageText.length() > 80 ? messageText.substring(0, 80) + "\u2026" : messageText) + "\n\n");
-                            AiMessageMenuHooks.insertIntoComposer(chatFrag, dialogId, quoteLine + result);
+                            ComposeTranslateHooks.insertIntoComposer(chatFrag, dialogId, quoteLine + result);
                         });
                 if (model != null && model.model.hasCapability(AiModelEntry.CAP_REASONING)
                         && AiModelEntry.REASONING_AUTO.equals(model.getReasoningMode())) {
@@ -1619,17 +1618,7 @@ public final class TranslatorHooks {
     }
 
     private static Object buildTlError(int code, String message) {
-        try {
-            Class<?> errCls = ClassLoad.getClass(ClassNames.TL_ERROR, Utils.classLoader, false);
-            if (errCls == null) return null;
-            Object err = ReflectHelper.allocateInstance(errCls);
-            if (err == null) return null;
-            MappedReflect.setInt(err, "TL_error", "code", code);
-            MappedReflect.setObject(err, "TL_error", "text", message != null ? message : "TRANSLATE_ERROR");
-            return err;
-        } catch (Throwable ignored) {
-            return null;
-        }
+        return TLRPC.buildTlError(code, message != null ? message : "TRANSLATE_ERROR");
     }
 
     // -------------------------------------------------------------------------

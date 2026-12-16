@@ -11,7 +11,6 @@ import android.view.View;
 
 import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.features.ai.core.AiConfig;
-import com.magiii.televipnext.features.ai.hooks.AiMessageMenuHooks;
 import com.magiii.televipnext.telegram.virtuals.actionbar.TelegramDrawableResolver;
 import com.magiii.televipnext.telegram.virtuals.messenger.MessageObject;
 import com.magiii.televipnext.xposed.pipelines.BubbleSideButton;
@@ -93,7 +92,7 @@ public final class BubbleQuickTranslate {
                                 ? (account + ":" + dialogId + ":" + msgId) : null;
                         privacyAllowed = TranslatorHooks.preparePrivacySafeState(account, dialogId, state) != null;
                         if (privacyAllowed) {
-                            String rawText = AiMessageMenuHooks.extractMessageText(new MessageObject(rawMsgObj));
+                            String rawText = MessageObject.extractText(rawMsgObj);
                             String origLang = tlMsg != null
                                     ? MappedReflect.getString(tlMsg, "TLRPC$Message", "originalLanguage") : null;
                             String targetLang = TranslatorHooks.resolveBubbleTargetLang(account, dialogId, state);

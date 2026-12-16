@@ -17,6 +17,7 @@ import com.magiii.televipnext.telegram.clients.ClientManager;
 import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
 import com.magiii.televipnext.telegram.obfuscate.ObfuscationManager;
 import com.magiii.televipnext.telegram.virtuals.tgnet.RequestDelegate;
+import com.magiii.televipnext.telegram.virtuals.tgnet.TLRPC;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -310,15 +311,7 @@ public final class LocalPremiumServerGuard {
     }
 
     private static Object createSyntheticPremiumError() {
-        try {
-            Object err = ClassLoad.newTlInstance(ClassNames.TL_ERROR);
-            if (err == null) return null;
-            MappedReflect.setInt(err, "TL_error", "code", SILENT_TL_ERROR_CODE);
-            MappedReflect.setObject(err, "TL_error", "text", "PREMIUM_ACCOUNT_REQUIRED");
-            return err;
-        } catch (Throwable ignored) {
-            return null;
-        }
+        return TLRPC.buildTlError(SILENT_TL_ERROR_CODE, "PREMIUM_ACCOUNT_REQUIRED");
     }
 
     private static void postRateLimitedToast(String msg) {

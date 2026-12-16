@@ -396,8 +396,6 @@ public final class ChatMenuHubHooks {
                         long dialogId = chat.getDialogId();
                         if (dialogId == 0L) return;
 
-                        AiChatCatchupHooks.recordActiveChatFragment(param.thisObject);
-
                         ActionBarMenuItem headerItem = chat.getHeaderItem();
                         Object rawHeader = headerItem != null ? headerItem.getActionBarMenuItem() : null;
                         if (rawHeader == null) return;

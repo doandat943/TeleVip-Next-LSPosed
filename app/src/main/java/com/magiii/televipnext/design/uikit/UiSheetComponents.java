@@ -852,4 +852,40 @@ public final class UiSheetComponents {
         et.setBackground(UiDesign.createPillDrawable(p, dp(ctx, p.usesFloatingChrome ? 12f : 10f)));
         return et;
     }
+
+    /**
+     * Creates a selectable pill chip matching the sheet palette and 40dp touch-target height.
+     */
+    public static TextView createSelectChip(
+            Context ctx, UiDesign.Palette p, Typeface mediumTf, String text, boolean selected) {
+        TextView chip = new TextView(ctx);
+        chip.setText(text);
+        chip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+        chip.setGravity(Gravity.CENTER);
+        chip.setSingleLine(true);
+        chip.setEllipsize(TextUtils.TruncateAt.END);
+        chip.setMinimumHeight(dp(ctx, 40));
+        chip.setMinimumWidth(dp(ctx, 40));
+        chip.setPadding(dp(ctx, 12), dp(ctx, 8), dp(ctx, 12), dp(ctx, 8));
+        styleSelectChip(ctx, p, mediumTf, chip, selected);
+        UiDesign.attachPressScale(chip);
+        return chip;
+    }
+
+    public static void styleSelectChip(
+            Context ctx, UiDesign.Palette p, Typeface mediumTf, TextView chip, boolean selected) {
+        if (chip == null) return;
+        float r = dp(ctx, 14);
+        chip.setTypeface(selected ? mediumTf : Typeface.DEFAULT);
+        if (selected) {
+            chip.setTextColor(p.tokens.onAccentText);
+            chip.setBackground(UiDesign.createPrimaryButtonDrawable(p, r));
+            chip.setForeground(UiDesign.createPillRippleOverlay(
+                    ContrastGuard.withAlpha(p.tokens.onAccentText, 46), r));
+        } else {
+            chip.setTextColor(p.textPrimary);
+            chip.setBackground(UiDesign.createPillDrawable(p, r));
+            chip.setForeground(UiDesign.createPillRippleOverlay(p.ripple, r));
+        }
+    }
 }

@@ -3,6 +3,7 @@ package com.magiii.televipnext.telegram.virtuals.messenger;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.reflect.MappedReflect;
+import com.magiii.televipnext.telegram.obfuscate.MappingKeys;
 import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
 import com.magiii.televipnext.telegram.virtuals.tgnet.TLRPC;
 
@@ -10,6 +11,7 @@ import com.magiii.televipnext.xposed.ReflectHelper;
 
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
+import java.util.List;
 
 public class MessageObject {
 
@@ -150,6 +152,64 @@ public class MessageObject {
 
     public Object getMessageObject(){
         return messageObject;
+    }
+
+    /**
+     * Extracts trimmed display text from a {@code MessageObject}, checking {@code messageOwner.message}
+     * first and falling back to {@code caption} and {@code messageText}.
+     */
+    public static String extractText(Object rawMsgObj) {
+        if (rawMsgObj == null) return "";
+        Object owner = MappedReflect.getObject(rawMsgObj, "MessageObject", "messageOwner");
+        if (owner != null) {
+            String msg = MappedReflect.getString(owner, "TLRPC$Message", "message");
+            if (msg != null && !msg.trim().isEmpty()) return msg.trim();
+        }
+        Object cap = MappedReflect.getObject(rawMsgObj, "MessageObject", "caption");
+        if (cap instanceof CharSequence) {
+            String s = cap.toString().trim();
+            if (!s.isEmpty()) return s;
+        }
+        Object txt = MappedReflect.getObject(rawMsgObj, "MessageObject", "messageText");
+        if (txt instanceof CharSequence) {
+            String s = txt.toString().trim();
+            if (!s.isEmpty()) return s;
+        }
+        return "";
+    }
+
+    public static boolean isVoiceDocument(Object document) {
+        return hasDocumentAttributeFlag(
+                document, ClassNames.TLRPC_TL_DOCUMENT_ATTRIBUTE_AUDIO, "AttributeAudio", MappingKeys.FIELD_VOICE);
+    }
+
+    public static boolean isRoundVideoDocument(Object document) {
+        return hasDocumentAttributeFlag(
+                document, ClassNames.TLRPC_TL_DOCUMENT_ATTRIBUTE_VIDEO, "AttributeVideo", MappingKeys.FIELD_ROUND_MESSAGE);
+    }
+
+    public static boolean isVoiceOrRoundVideo(Object rawMsgObj) {
+        if (rawMsgObj == null) return false;
+        MessageObject mo = new MessageObject(rawMsgObj);
+        if (mo.isVoice()) return true;
+        Object owner = MappedReflect.getObject(rawMsgObj, "MessageObject", "messageOwner");
+        Object media = owner != null ? MappedReflect.getObject(owner, "TLRPC$Message", "media") : null;
+        Object doc = media != null ? MappedReflect.getObject(media, "TLRPC$MessageMedia", "document") : null;
+        return doc != null && (isVoiceDocument(doc) || isRoundVideoDocument(doc));
+    }
+
+    private static boolean hasDocumentAttributeFlag(
+            Object document, String tlClassName, String fallbackToken, String flagField) {
+        if (document == null) return false;
+        Object attrs = MappedReflect.getObject(document, "TLRPC$Document", "attributes");
+        if (!(attrs instanceof List<?>)) return false;
+        for (Object attr : (List<?>) attrs) {
+            if (ClassLoad.isTlInstance(attr, tlClassName, fallbackToken)
+                    && MappedReflect.getBoolean(attr, MappingKeys.OWNER_TLRPC_DOCUMENT_ATTRIBUTE, flagField, false)) {
+                return true;
+            }
+        }
+        return false;
     }
 
 }

@@ -1,40 +1,40 @@
 package com.magiii.televipnext.features.ai.hooks;
 
 import android.app.Activity;
-import android.content.Context;
 import android.graphics.Color;
 import android.graphics.Typeface;
-import android.graphics.drawable.GradientDrawable;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.View;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
-import android.widget.Toast;
 
 import com.magiii.televipnext.core.classes.ClassLoad;
+import com.magiii.televipnext.core.i18n.Keys;
+import com.magiii.televipnext.core.i18n.Translator;
 import com.magiii.televipnext.core.privacy.PrivacyContext;
-import com.magiii.televipnext.xposed.BaseMethodHook;
+import com.magiii.televipnext.core.utils.AndroidHelpers;
+import com.magiii.televipnext.core.utils.MainThread;
+import com.magiii.televipnext.core.utils.Utils;
+import com.magiii.televipnext.design.components.UiVectorIcons;
+import com.magiii.televipnext.design.uikit.UiBottomSheet;
+import com.magiii.televipnext.design.uikit.UiDesign;
+import com.magiii.televipnext.design.uikit.UiSheetComponents;
+import com.magiii.televipnext.design.uikit.UiWrapFlowLayout;
 import com.magiii.televipnext.features.ai.context.ChatContextCollector;
 import com.magiii.televipnext.features.ai.core.AiConfig;
 import com.magiii.televipnext.features.ai.core.AiExecutors;
 import com.magiii.televipnext.features.ai.core.AiMessage;
 import com.magiii.televipnext.features.ai.core.AiModelUtil;
 import com.magiii.televipnext.features.ai.core.AiTaskSlot;
-import com.magiii.televipnext.core.i18n.Keys;
-import com.magiii.televipnext.core.i18n.Translator;
-import com.magiii.televipnext.core.logging.Logger;
 import com.magiii.televipnext.features.ai.ui.AiResponseSheet;
 import com.magiii.televipnext.features.ai.ui.AiSettingsSheet;
-import com.magiii.televipnext.design.uikit.UiWrapFlowLayout;
-import com.magiii.televipnext.design.uikit.UiBottomSheet;
-import com.magiii.televipnext.design.uikit.UiDesign;
-import com.magiii.televipnext.design.uikit.UiSheetComponents;
-import com.magiii.televipnext.core.utils.Utils;
+import com.magiii.televipnext.features.translator.ComposeTranslateHooks;
 import com.magiii.televipnext.telegram.virtuals.actionbar.Theme;
 import com.magiii.televipnext.telegram.virtuals.messenger.TelegramMessageStore;
 import com.magiii.televipnext.telegram.virtuals.ui.ChatActivity;
+import com.magiii.televipnext.xposed.BaseMethodHook;
 import com.magiii.televipnext.xposed.XposedCompat;
 import com.magiii.televipnext.xposed.pipelines.ActiveChatTracker;
 
@@ -43,27 +43,20 @@ import java.lang.reflect.Constructor;
 import java.util.ArrayList;
 import java.util.List;
 
-import com.magiii.televipnext.core.utils.MainThread;
-import com.magiii.televipnext.core.utils.AndroidHelpers;
-import com.magiii.televipnext.design.components.UiVectorIcons;
 /**
  * Chat &amp; Unread Catch-up Summarizer hooks:
  * <ul>
- *     <li>Injects a signed-byte overflow action ({@code -115}) in {@code ChatActivity} 3-dot menu
- *         for instant chat summarization (Unread / 50 / 100 / 200 / 500 messages).</li>
+ *     <li>Exposed to {@code ChatMenuHubHooks} for instant chat summarization
+ *         (Unread / 50 / 100 / 200 / 500 / Custom messages) with optional sender filtering.</li>
  *     <li>Attaches an optional click listener on {@code ChatUnreadCell} (the "N Unread Messages"
  *         divider banner) so tapping it launches Unread AI Catch-up immediately.</li>
- *     <li>Registers {@link ChatContextCollector} as {@link AiMessageMenuHooks.RecentContextProvider}
- *         so single-message AI actions can attach the last 10 messages on demand.</li>
  * </ul>
  */
 public final class AiChatCatchupHooks {
 
     private static volatile boolean initialized = false;
 
-    public static void recordActiveChatFragment(Object chatFrag) {
-        ActiveChatTracker.record(chatFrag);
-    }
+    private AiChatCatchupHooks() {}
 
     public static boolean isCatchupAvailable(int account, long dialogId) {
         return dialogId != 0L && AiConfig.isConfigured() && !PrivacyContext.isAiEntryBlocked(account, dialogId);
@@ -74,60 +67,51 @@ public final class AiChatCatchupHooks {
         MainThread.post(() -> openCatchupSheet(Utils.getCurrentActivity(), chatFrag, account, dialogId, false));
     }
 
-    private AiChatCatchupHooks() {}
-
     public static void init() {
         if (initialized) return;
+        ActiveChatTracker.ensureInitialized();
+        hookUnreadDividerCell();
         initialized = true;
-        try {
-            ActiveChatTracker.ensureInitialized();
-            hookUnreadDividerCell();
-        } catch (Throwable t) {
-            Logger.e(t);
-        }
     }
 
     private static void hookUnreadDividerCell() {
-        try {
-            Class<?> unreadCellCls = ClassLoad.getClass(
-                    "org.telegram.ui.Cells.ChatUnreadCell", Utils.classLoader, false);
-            if (unreadCellCls == null) return;
-            BaseMethodHook ctorHook = new BaseMethodHook() {
-                @Override
-                protected void afterMethod(MethodHookParam param) {
-                    try {
-                        if (!(param.thisObject instanceof View)) return;
-                        View cell = (View) param.thisObject;
-                        cell.setClickable(true);
-                        cell.setOnClickListener(v -> {
-                            if (!AiConfig.isConfigured()) return;
-                            Object chatFrag = ActiveChatTracker.getActiveChatFragment();
-                            if (chatFrag == null) return;
-                            ChatActivity chat = new ChatActivity(chatFrag);
-                            int acc = chat.getCurrentAccount();
-                            long did = chat.getDialogId();
-                            if (did == 0L || PrivacyContext.isAiEntryBlocked(acc, did)) return;
-                            openCatchupSheet(Utils.getCurrentActivity(), chatFrag, acc, did, true);
-                        });
-                    } catch (Throwable ignored) {}
-                }
-            };
-            for (Constructor<?> ctor : unreadCellCls.getDeclaredConstructors()) {
-                XposedCompat.hookConstructor(ctor, ctorHook);
+        Class<?> unreadCellCls = ClassLoad.getClass(
+                "org.telegram.ui.Cells.ChatUnreadCell", Utils.classLoader, false);
+        if (unreadCellCls == null) return;
+        BaseMethodHook ctorHook = new BaseMethodHook() {
+            @Override
+            protected void afterMethod(MethodHookParam param) {
+                try {
+                    if (!(param.thisObject instanceof View)) return;
+                    View cell = (View) param.thisObject;
+                    cell.setClickable(true);
+                    cell.setOnClickListener(v -> {
+                        if (!AiConfig.isConfigured()) return;
+                        Object chatFrag = ActiveChatTracker.getActiveChatFragment();
+                        if (chatFrag == null) return;
+                        ChatActivity chat = new ChatActivity(chatFrag);
+                        int acc = chat.getCurrentAccount();
+                        long did = chat.getDialogId();
+                        if (did == 0L || PrivacyContext.isAiEntryBlocked(acc, did)) return;
+                        openCatchupSheet(Utils.getCurrentActivity(), chatFrag, acc, did, true);
+                    });
+                } catch (Throwable ignored) {}
             }
-        } catch (Throwable ignored) {}
+        };
+        for (Constructor<?> ctor : unreadCellCls.getDeclaredConstructors()) {
+            XposedCompat.hookConstructor(ctor, ctorHook);
+        }
     }
 
-    public static void openCatchupSheet(
+    private static void openCatchupSheet(
             Activity activity, Object chatFrag, int account, long dialogId, boolean preferUnread) {
         if (activity == null || activity.isFinishing() || dialogId == 0L) return;
         if (PrivacyContext.isAiEntryBlocked(account, dialogId)) {
-            Toast.makeText(activity, Translator.get(Keys.AiCatchupPrivacyBlocked), Toast.LENGTH_SHORT).show();
+            AndroidHelpers.showToast(activity, Translator.get(Keys.AiCatchupPrivacyBlocked));
             return;
         }
 
         final long topicId = chatFrag != null ? new ChatActivity(chatFrag).getTopicId() : 0L;
-        // Probe unread count asynchronously then show the Catch-up configuration sheet
         final WeakReference<Activity> actRef = new WeakReference<>(activity);
         final WeakReference<Object> chatRef = new WeakReference<>(chatFrag);
         AiExecutors.io().execute(() -> {
@@ -137,7 +121,8 @@ public final class AiChatCatchupHooks {
             MainThread.post(() -> {
                 Activity a = actRef.get();
                 if (a != null && !a.isFinishing()) {
-                    showCatchupConfigSheet(a, chatRef.get(), account, dialogId, unread, recentSenders, preferUnread);
+                    showCatchupConfigSheet(
+                            a, chatRef.get(), account, dialogId, topicId, unread, recentSenders, preferUnread);
                 }
             });
         });
@@ -148,6 +133,7 @@ public final class AiChatCatchupHooks {
             Object chatFrag,
             int account,
             long dialogId,
+            long topicId,
             ChatContextCollector.UnreadInfo unread,
             List<TelegramMessageStore.SenderSummary> recentSenders,
             boolean preferUnread) {
@@ -187,19 +173,20 @@ public final class AiChatCatchupHooks {
             for (int k = 0; k < rangeVals.length; k++) {
                 boolean sel = rangeVals[k] == selectedRange[0];
                 if (sel) matchesPreset = true;
-                styleChoiceChip(activity, p, mediumTf, rangeChips[k], sel);
+                UiSheetComponents.styleSelectChip(activity, p, mediumTf, rangeChips[k], sel);
             }
             if (customRangeChipRef[0] != null) {
                 boolean customSel = !matchesPreset && selectedRange[0] > 0;
                 customRangeChipRef[0].setText(customSel
                         ? Translator.get(Keys.AiContextCustomCountValue, selectedRange[0])
                         : Translator.get(Keys.AiContextCustomCount));
-                styleChoiceChip(activity, p, mediumTf, customRangeChipRef[0], customSel);
+                UiSheetComponents.styleSelectChip(activity, p, mediumTf, customRangeChipRef[0], customSel);
             }
         };
         for (int i = 0; i < rangeVals.length; i++) {
             final int val = rangeVals[i];
-            TextView ch = createChoiceChip(activity, p, mediumTf, rangeLabels[i], val == selectedRange[0]);
+            TextView ch = UiSheetComponents.createSelectChip(
+                    activity, p, mediumTf, rangeLabels[i], val == selectedRange[0]);
             rangeChips[i] = ch;
             ch.setOnClickListener(v -> {
                 selectedRange[0] = val;
@@ -207,7 +194,7 @@ public final class AiChatCatchupHooks {
             });
             rangeGroup.addView(ch);
         }
-        customRangeChipRef[0] = createChoiceChip(
+        customRangeChipRef[0] = UiSheetComponents.createSelectChip(
                 activity, p, mediumTf, Translator.get(Keys.AiContextCustomCount), false);
         customRangeChipRef[0].setOnClickListener(v -> AiSettingsSheet.promptCustomMessageCount(
                 activity,
@@ -239,12 +226,13 @@ public final class AiChatCatchupHooks {
             final List<TextView> senderChips = new ArrayList<>(recentSenders.size() + 1);
             Runnable refreshSenderChips = () -> {
                 for (int k = 0; k < senderIds.size(); k++) {
-                    styleChoiceChip(activity, p, mediumTf, senderChips.get(k),
-                            senderIds.get(k) == selectedSenderId[0]);
+                    UiSheetComponents.styleSelectChip(
+                            activity, p, mediumTf, senderChips.get(k), senderIds.get(k) == selectedSenderId[0]);
                 }
             };
             senderIds.add(0L);
-            TextView allChip = createChoiceChip(activity, p, mediumTf, Translator.get(Keys.AiContextFilterAll), true);
+            TextView allChip = UiSheetComponents.createSelectChip(
+                    activity, p, mediumTf, Translator.get(Keys.AiContextFilterAll), true);
             allChip.setOnClickListener(v -> {
                 selectedSenderId[0] = 0L;
                 refreshSenderChips.run();
@@ -254,7 +242,7 @@ public final class AiChatCatchupHooks {
 
             for (final TelegramMessageStore.SenderSummary ss : recentSenders) {
                 senderIds.add(ss.senderId);
-                TextView sc = createChoiceChip(
+                TextView sc = UiSheetComponents.createSelectChip(
                         activity, p, mediumTf, ss.name + " (" + ss.messageCount + ")", false);
                 sc.setOnClickListener(v -> {
                     selectedSenderId[0] = ss.senderId;
@@ -296,12 +284,14 @@ public final class AiChatCatchupHooks {
         TextView[] styleChips = new TextView[styleVals.length];
         for (int i = 0; i < styleVals.length; i++) {
             final String val = styleVals[i];
-            TextView ch = createChoiceChip(activity, p, mediumTf, styleLabels[i], val.equals(selectedStyle[0]));
+            TextView ch = UiSheetComponents.createSelectChip(
+                    activity, p, mediumTf, styleLabels[i], val.equals(selectedStyle[0]));
             styleChips[i] = ch;
             ch.setOnClickListener(v -> {
                 selectedStyle[0] = val;
                 for (int k = 0; k < styleVals.length; k++) {
-                    styleChoiceChip(activity, p, mediumTf, styleChips[k], styleVals[k].equals(val));
+                    UiSheetComponents.styleSelectChip(
+                            activity, p, mediumTf, styleChips[k], styleVals[k].equals(val));
                 }
             });
             styleGroup.addView(ch);
@@ -327,7 +317,7 @@ public final class AiChatCatchupHooks {
             String chosenStyle = selectedStyle[0];
             long chosenSenderId = selectedSenderId[0];
             sheet.dismiss();
-            executeCatchup(activity, chatFrag, account, dialogId, chosenRange, chosenStyle, chosenSenderId, focus);
+            executeCatchup(activity, chatFrag, account, dialogId, topicId, chosenRange, chosenStyle, chosenSenderId, focus);
         });
         card.addView(runBtn, blp);
 
@@ -340,13 +330,13 @@ public final class AiChatCatchupHooks {
             Object chatFrag,
             int account,
             long dialogId,
+            long topicId,
             int range,
             String style,
             long filterSenderId,
             String focusQuestion) {
         final WeakReference<Activity> actRef = new WeakReference<>(activity);
         final WeakReference<Object> chatRef = new WeakReference<>(chatFrag);
-        final long topicId = chatFrag != null ? new ChatActivity(chatFrag).getTopicId() : 0L;
         AiExecutors.io().execute(() -> {
             ChatContextCollector.CollectedBatch batch = (range == 0)
                     ? ChatContextCollector.collectUnreadMessagesFiltered(
@@ -355,12 +345,7 @@ public final class AiChatCatchupHooks {
                             account, dialogId, topicId, range, ChatContextCollector.DEFAULT_MAX_CHARS, filterSenderId);
 
             if (batch.entries.isEmpty() || TextUtils.isEmpty(batch.formattedTranscript)) {
-                MainThread.post(() -> {
-                    Activity a = actRef.get();
-                    if (a != null && !a.isFinishing()) {
-                        Toast.makeText(a, Translator.get(Keys.AiCatchupNoMessages), Toast.LENGTH_SHORT).show();
-                    }
-                });
+                AndroidHelpers.showToast(actRef.get(), Translator.get(Keys.AiCatchupNoMessages));
                 return;
             }
 
@@ -369,8 +354,7 @@ public final class AiChatCatchupHooks {
             String usr = ChatContextCollector.buildCatchupUserPrompt(batch.formattedTranscript, focusQuestion);
             String subtitle = Translator.get(Keys.AiCatchupSubtitle, batch.entries.size());
             double estKTokens = Math.max(0.1, batch.formattedTranscript.length() / 4000.0);
-            String chipLabel = Translator.get(Keys.AiContextChipMessages,
-                    batch.entries.size(), estKTokens);
+            String chipLabel = Translator.get(Keys.AiContextChipMessages, batch.entries.size(), estKTokens);
 
             MainThread.post(() -> {
                 Activity a = actRef.get();
@@ -391,33 +375,10 @@ public final class AiChatCatchupHooks {
                                 new ChatActivity(cf).scrollToMessageId(msgId, 0, true, 0, true, 0);
                             }
                         })
-                        .onInsertToComposer(result -> AiMessageMenuHooks.insertIntoComposer(chatRef.get(), dialogId, result))
+                        .onInsertToComposer(result -> ComposeTranslateHooks.insertIntoComposer(chatRef.get(), dialogId, result))
                         .build();
                 AiResponseSheet.show(a, spec);
             });
         });
     }
-
-    private static TextView createChoiceChip(
-            Context ctx, UiDesign.Palette p, Typeface mediumTf, String label, boolean selected) {
-        TextView tv = new TextView(ctx);
-        tv.setText(label);
-        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
-        tv.setSingleLine(true);
-        tv.setPadding(AndroidHelpers.dp(ctx, 12), AndroidHelpers.dp(ctx, 6), AndroidHelpers.dp(ctx, 12), AndroidHelpers.dp(ctx, 6));
-        styleChoiceChip(ctx, p, mediumTf, tv, selected);
-        UiDesign.attachPressScale(tv);
-        return tv;
-    }
-
-    private static void styleChoiceChip(
-            Context ctx, UiDesign.Palette p, Typeface mediumTf, TextView tv, boolean selected) {
-        tv.setTypeface(selected ? mediumTf : Typeface.DEFAULT);
-        tv.setTextColor(selected ? Color.WHITE : p.textPrimary);
-        GradientDrawable bg = new GradientDrawable();
-        bg.setColor(selected ? p.accentBlue : p.accentSoft);
-        bg.setCornerRadius(AndroidHelpers.dp(ctx, 14));
-        tv.setBackground(bg);
-    }
-
 }

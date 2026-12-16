@@ -703,6 +703,40 @@ public final class ComposeTranslateHooks {
         return findComposerEditTextForFragment(chatFrag);
     }
 
+    /**
+     * Inserts {@code text} into the live Telegram composer for {@code chatFrag} / {@code dialogId},
+     * falling back to copying the text to clipboard with a confirmation toast when no composer is active.
+     */
+    public static void insertIntoComposer(Object chatFrag, long dialogId, String text) {
+        if (text == null || text.isEmpty()) return;
+        MainThread.post(() -> {
+            try {
+                EditText et = chatFrag != null ? findComposerEditTextForFragment(chatFrag) : null;
+                if (et == null && dialogId != 0L) {
+                    et = findComposerEditText(dialogId);
+                }
+                if (et == null) {
+                    Object lastChat = ActiveChatTracker.getChatFragmentForDialog(dialogId);
+                    if (lastChat != null) {
+                        et = findComposerEditTextForFragment(lastChat);
+                    }
+                }
+                if (et != null) {
+                    setComposerTextClamped(et, text);
+                    et.requestFocus();
+                } else {
+                    Context ctx = Utils.getCurrentActivity();
+                    if (ctx != null) {
+                        AndroidHelpers.copyToClipboard(ctx, "TeleVip Next AI", text);
+                        AndroidHelpers.showToast(ctx, Translator.get(Keys.AiCopied));
+                    }
+                }
+            } catch (Throwable t) {
+                Logger.e(t);
+            }
+        });
+    }
+
     private static final String TAG_COMPOSE_TR_BTN = "tv_compose_translate_btn";
     private static final Set<EditText> WATCHED_EDIT_TEXTS =
             Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));

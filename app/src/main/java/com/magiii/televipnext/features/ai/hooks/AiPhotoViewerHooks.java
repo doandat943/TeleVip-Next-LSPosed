@@ -17,12 +17,19 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.PopupWindow;
 import android.widget.TextView;
-import android.widget.Toast;
 
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
+import com.magiii.televipnext.core.i18n.Keys;
+import com.magiii.televipnext.core.i18n.Translator;
+import com.magiii.televipnext.core.logging.Logger;
+import com.magiii.televipnext.core.privacy.PrivacyContext;
 import com.magiii.televipnext.core.reflect.MappedReflect;
-import com.magiii.televipnext.xposed.BaseMethodHook;
+import com.magiii.televipnext.core.utils.AndroidHelpers;
+import com.magiii.televipnext.core.utils.MainThread;
+import com.magiii.televipnext.core.utils.Utils;
+import com.magiii.televipnext.design.components.UiVectorIcons;
+import com.magiii.televipnext.design.uikit.UiDesign;
 import com.magiii.televipnext.features.ai.actions.AiAction;
 import com.magiii.televipnext.features.ai.actions.AiActionRegistry;
 import com.magiii.televipnext.features.ai.core.AiConfig;
@@ -33,19 +40,15 @@ import com.magiii.televipnext.features.ai.core.AiTaskSlot;
 import com.magiii.televipnext.features.ai.media.AiImagePreprocessor;
 import com.magiii.televipnext.features.ai.media.AiImagePreprocessor.ImagePayload;
 import com.magiii.televipnext.features.ai.media.AiMediaResolver;
-import com.magiii.televipnext.features.translator.TranslatorConfig;
-import com.magiii.televipnext.features.menus.PopupMenuStyler;
-import com.magiii.televipnext.core.i18n.Keys;
-import com.magiii.televipnext.core.i18n.Translator;
-import com.magiii.televipnext.core.logging.Logger;
-import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
 import com.magiii.televipnext.features.ai.ui.AiResponseSheet;
-import com.magiii.televipnext.design.uikit.UiDesign;
-import com.magiii.televipnext.core.utils.Utils;
+import com.magiii.televipnext.features.menus.PopupMenuStyler;
+import com.magiii.televipnext.features.translator.TranslatorConfig;
+import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
 import com.magiii.televipnext.telegram.virtuals.actionbar.TelegramDrawableResolver;
 import com.magiii.televipnext.telegram.virtuals.messenger.MessageObject;
 import com.magiii.televipnext.telegram.virtuals.messenger.UserConfig;
 import com.magiii.televipnext.telegram.virtuals.ui.PhotoViewer;
+import com.magiii.televipnext.xposed.BaseMethodHook;
 import com.magiii.televipnext.xposed.XposedCompat;
 
 import java.io.File;
@@ -55,38 +58,29 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
-import com.magiii.televipnext.core.utils.MainThread;
-import com.magiii.televipnext.core.utils.AndroidHelpers;
-import com.magiii.televipnext.design.components.UiVectorIcons;
 /**
- * Vision &amp; OCR integration across both chat message menus and full-screen {@code PhotoViewer}:
- * <ul>
- *     <li>Registers {@link AiImagePreprocessor} as {@link AiMessageMenuHooks.VisionAttachmentExtractor}
- *         so tapping AI Actions on any photo offers instant OCR, Image Translation, and Explanation.</li>
- *     <li>Hooks {@code PhotoViewer#setIsAboutToSwitchToIndex} (4-arg method proven across 21 clients)
- *         to attach a native-styled {@code AI Actions} menu row inside PhotoViewer's 3-dot overflow
- *         menu (mirroring {@code Save to Gallery} typography, icon, ripple, and popup dismissal)
- *         for full-screen OCR / Translate Image / Explain Image routed to {@link AiTaskSlot#VISION_OCR}.</li>
- * </ul>
+ * Vision &amp; OCR integration for full-screen {@code PhotoViewer}: hooks
+ * {@code PhotoViewer#setIsAboutToSwitchToIndex} (4-arg method proven across 21 clients) to attach a
+ * native-styled {@code AI Actions} menu row inside PhotoViewer's 3-dot overflow menu for full-screen
+ * OCR / Translate Image / Explain Image routed to {@link AiTaskSlot#VISION_OCR}.
  */
 public final class AiPhotoViewerHooks {
 
     private static final String AI_BUTTON_TAG = "televipnext_ai_vision_btn";
     private static final String AI_DIVIDER_TAG = "televip_ai_photo_divider";
+    private static final String AI_LABEL_TAG = "televipnext_ai_vision_label";
 
+    private static final Map<Class<?>, List<Field>> POPUP_CANDIDATE_FIELDS = new ConcurrentHashMap<>();
     private static volatile boolean initialized = false;
 
     private AiPhotoViewerHooks() {}
 
     public static void init() {
         if (initialized) return;
+        hookPhotoViewer();
         initialized = true;
-        try {
-            hookPhotoViewer();
-        } catch (Throwable t) {
-            Logger.e(t);
-        }
     }
 
     private static void hookPhotoViewer() {
@@ -128,15 +122,7 @@ public final class AiPhotoViewerHooks {
         int account = UserConfig.getSelectedAccount();
         Object rawMsgObj = findCurrentMessageObject(rawPhotoViewer);
         String fallbackPath = rawMsgObj == null ? findCurrentLocalImagePathString(rawPhotoViewer) : null;
-
-        long dialogId = 0L;
-        if (rawMsgObj != null) {
-            try {
-                dialogId = new MessageObject(rawMsgObj).getDialogId();
-            } catch (Throwable t) {
-                Logger.w("AiPhotoViewerHooks: failed to read dialogId from MessageObject: " + t.getMessage());
-            }
-        }
+        long dialogId = rawMsgObj != null ? new MessageObject(rawMsgObj).getDialogId() : 0L;
 
         boolean hasCandidateImage = rawMsgObj != null || fallbackPath != null;
         if (!hasCandidateImage || isPhotoViewerPrivacyBlocked(account, dialogId)) {
@@ -156,8 +142,6 @@ public final class AiPhotoViewerHooks {
             }
         } else if (parent instanceof LinearLayout
                 && ((LinearLayout) parent).getOrientation() == LinearLayout.VERTICAL) {
-            // galleryButton lives inside PhotoViewer's 3-dot ActionBarPopupWindowLayout vertical list;
-            // render a full-width native-styled overflow menu row matching Save to Gallery / Delete.
             LinearLayout verticalParent = (LinearLayout) parent;
             if (existingDivider == null && PopupMenuStyler.hasVisibleChildNeedingGapBefore(verticalParent)) {
                 View gap = PopupMenuStyler.createNativeGapView(galleryBtn);
@@ -169,11 +153,10 @@ public final class AiPhotoViewerHooks {
             } else if (existingDivider != null) {
                 existingDivider.setVisibility(View.VISIBLE);
             }
-            aiItem = buildNativeMenuSubItem(galleryBtn.getContext(), galleryBtn);
             int rowHeight = resolveRowHeight(galleryBtn.getContext(), galleryBtn);
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, rowHeight);
-            verticalParent.addView(aiItem, lp);
+            aiItem = buildNativeMenuSubItem(galleryBtn.getContext(), galleryBtn, rowHeight);
+            verticalParent.addView(aiItem, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, rowHeight));
         } else {
             aiItem = buildPhotoViewerPill(galleryBtn.getContext());
             if (parent instanceof LinearLayout) {
@@ -197,8 +180,7 @@ public final class AiPhotoViewerHooks {
         final String targetFallbackPath = fallbackPath;
         final long targetDid = dialogId;
         final int targetAcc = account;
-        final String caption = rawMsgObj != null
-                ? AiMessageMenuHooks.extractMessageText(new MessageObject(rawMsgObj)) : "";
+        final String caption = rawMsgObj != null ? MessageObject.extractText(rawMsgObj) : "";
 
         aiItem.setOnClickListener(v -> {
             dismissPhotoViewerPopup(rawPhotoViewer);
@@ -207,13 +189,11 @@ public final class AiPhotoViewerHooks {
     }
 
     /**
-     * Enforces {@link com.magiii.televipnext.core.privacy.PrivacyContext} cleanly for PhotoViewer, failing CLOSED for cloud vision
-     * models when {@code dialogId == 0L} (unresolvable chat context) while Secret/Hidden chat
-     * privacy guards are enabled.
+     * Enforces {@link PrivacyContext} cleanly for PhotoViewer, failing closed for cloud vision
+     * models when {@code dialogId == 0L} while Secret/Hidden chat privacy guards are enabled.
      */
     static boolean isPhotoViewerPrivacyBlocked(int account, long dialogId) {
-        return com.magiii.televipnext.core.privacy.PrivacyContext.isExternalAiBlockedForModel(
-                account, dialogId, AiTaskSlot.VISION_OCR, true);
+        return PrivacyContext.isExternalAiBlockedForModel(account, dialogId, AiTaskSlot.VISION_OCR, true);
     }
 
     private static void launchPhotoVisionSheet(
@@ -221,26 +201,21 @@ public final class AiPhotoViewerHooks {
         Activity act = Utils.getCurrentActivity();
         if (act == null || act.isFinishing()) return;
         if (isPhotoViewerPrivacyBlocked(account, dialogId)) {
-            Toast.makeText(act, Translator.get(Keys.AiCatchupPrivacyBlocked), Toast.LENGTH_SHORT).show();
+            AndroidHelpers.showToast(act, Translator.get(Keys.AiCatchupPrivacyBlocked));
             return;
         }
-        Toast.makeText(act, Translator.get(Keys.AiVisionPreparing), Toast.LENGTH_SHORT).show();
+        AndroidHelpers.showToast(act, Translator.get(Keys.AiVisionPreparing));
 
         final WeakReference<Activity> actRef = new WeakReference<>(act);
         AiExecutors.io().execute(() -> {
             File imageFile = rawMsgObj != null
                     ? AiImagePreprocessor.resolveImageFileForMessage(rawMsgObj, account)
                     : (fallbackPath != null ? new File(fallbackPath) : null);
-            ImagePayload payload = (imageFile != null && imageFile.isFile() && imageFile.length() > 0L)
+            ImagePayload payload = imageFile != null
                     ? AiImagePreprocessor.encodeFileToBase64Jpeg(imageFile)
                     : null;
             if (payload == null || payload.base64 == null || payload.base64.isEmpty()) {
-                MainThread.post(() -> {
-                    Activity a = actRef.get();
-                    if (a != null && !a.isFinishing()) {
-                        Toast.makeText(a, Translator.get(Keys.AiVisionReadFailed), Toast.LENGTH_SHORT).show();
-                    }
-                });
+                AndroidHelpers.showToast(actRef.get(), Translator.get(Keys.AiVisionReadFailed));
                 return;
             }
 
@@ -316,9 +291,7 @@ public final class AiPhotoViewerHooks {
                 AiTaskSlot.VISION_OCR);
     }
 
-    private static final String AI_LABEL_TAG = "televipnext_ai_vision_label";
-
-    private static View buildNativeMenuSubItem(Context ctx, View templateRow) {
+    private static View buildNativeMenuSubItem(Context ctx, View templateRow, int rowHeight) {
         TextView sampleTv = findFirstTextView(templateRow);
         int textColor = sampleTv != null ? sampleTv.getCurrentTextColor() : Color.WHITE;
         float textSizePx = sampleTv != null && sampleTv.getTextSize() > 0f
@@ -331,7 +304,6 @@ public final class AiPhotoViewerHooks {
                 ? templateRow.getPaddingLeft() : AndroidHelpers.dp(ctx, 18);
         int padRight = templateRow != null && templateRow.getPaddingRight() > 0
                 ? templateRow.getPaddingRight() : AndroidHelpers.dp(ctx, 18);
-        int rowHeight = resolveRowHeight(ctx, templateRow);
         boolean rtl = Translator.isRtl()
                 || (templateRow != null && templateRow.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL);
 
@@ -352,8 +324,7 @@ public final class AiPhotoViewerHooks {
 
         ImageView iconView = new ImageView(ctx);
         iconView.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
-        Drawable iconDrawable = resolveNativeMenuIcon(ctx, textColor);
-        iconView.setImageDrawable(iconDrawable);
+        iconView.setImageDrawable(resolveNativeMenuIcon(ctx, textColor));
         int iconSize = AndroidHelpers.dp(ctx, 24);
         LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(iconSize, iconSize);
 
@@ -424,40 +395,40 @@ public final class AiPhotoViewerHooks {
 
     private static void dismissPhotoViewerPopup(Object rawPhotoViewer) {
         if (rawPhotoViewer == null) return;
-        try {
-            Class<?> menuItemCls = ClassLoad.getClass(ClassNames.ACTION_BAR_MENU_ITEM, Utils.classLoader, false);
-            for (Class<?> c = rawPhotoViewer.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
-                for (Field f : c.getDeclaredFields()) {
-                    try {
-                        f.setAccessible(true);
-                        Object val = f.get(rawPhotoViewer);
-                        if (val == null) continue;
-                        if (val instanceof PopupWindow) {
-                            PopupWindow pw = (PopupWindow) val;
-                            if (pw.isShowing()) pw.dismiss();
-                        } else if (menuItemCls != null && menuItemCls.isInstance(val)) {
-                            dismissNestedPopupWindows(val);
+        Class<?> menuItemCls = ClassLoad.getClass(ClassNames.ACTION_BAR_MENU_ITEM, Utils.classLoader, false);
+        for (Field f : getPopupCandidateFields(rawPhotoViewer.getClass(), menuItemCls)) {
+            try {
+                Object val = f.get(rawPhotoViewer);
+                if (val instanceof PopupWindow) {
+                    PopupWindow pw = (PopupWindow) val;
+                    if (pw.isShowing()) pw.dismiss();
+                } else if (val != null && menuItemCls != null && menuItemCls.isInstance(val)) {
+                    for (Field nested : getPopupCandidateFields(val.getClass(), null)) {
+                        Object pv = nested.get(val);
+                        if (pv instanceof PopupWindow && ((PopupWindow) pv).isShowing()) {
+                            ((PopupWindow) pv).dismiss();
                         }
-                    } catch (Throwable ignored) {}
+                    }
                 }
-            }
-        } catch (Throwable ignored) {}
+            } catch (Throwable ignored) {}
+        }
     }
 
-    private static void dismissNestedPopupWindows(Object obj) {
-        if (obj == null) return;
-        for (Class<?> c = obj.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
-            for (Field f : c.getDeclaredFields()) {
-                if (!PopupWindow.class.isAssignableFrom(f.getType())) continue;
-                try {
-                    f.setAccessible(true);
-                    Object v = f.get(obj);
-                    if (v instanceof PopupWindow && ((PopupWindow) v).isShowing()) {
-                        ((PopupWindow) v).dismiss();
+    private static List<Field> getPopupCandidateFields(Class<?> cls, Class<?> menuItemCls) {
+        return POPUP_CANDIDATE_FIELDS.computeIfAbsent(cls, target -> {
+            List<Field> fields = new ArrayList<>();
+            for (Class<?> c = target; c != null && c != Object.class; c = c.getSuperclass()) {
+                for (Field f : c.getDeclaredFields()) {
+                    Class<?> t = f.getType();
+                    if (PopupWindow.class.isAssignableFrom(t)
+                            || (menuItemCls != null && menuItemCls.isAssignableFrom(t))) {
+                        f.setAccessible(true);
+                        fields.add(f);
                     }
-                } catch (Throwable ignored) {}
+                }
             }
-        }
+            return fields;
+        });
     }
 
     private static TextView buildPhotoViewerPill(Context ctx) {
@@ -485,18 +456,6 @@ public final class AiPhotoViewerHooks {
             return mapped;
         }
         try {
-            // Check named field first, then scan fields of type MessageObject
-            for (Class<?> c = rawPhotoViewer.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
-                for (Field f : c.getDeclaredFields()) {
-                    if (msgObjCls.isAssignableFrom(f.getType())) {
-                        f.setAccessible(true);
-                        Object v = f.get(rawPhotoViewer);
-                        if (v != null && msgObjCls.isInstance(v)) {
-                            if ("currentMessageObject".equals(f.getName())) return v;
-                        }
-                    }
-                }
-            }
             for (Class<?> c = rawPhotoViewer.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
                 for (Field f : c.getDeclaredFields()) {
                     if (f.getType() == msgObjCls) {
@@ -529,5 +488,4 @@ public final class AiPhotoViewerHooks {
         } catch (Throwable ignored) {}
         return null;
     }
-
 }

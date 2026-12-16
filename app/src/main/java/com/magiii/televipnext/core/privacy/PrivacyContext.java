@@ -1,17 +1,15 @@
 package com.magiii.televipnext.core.privacy;
 
-import android.app.Activity;
-
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.reflect.MappedReflect;
+import com.magiii.televipnext.core.utils.Utils;
 import com.magiii.televipnext.features.ai.core.AiConfig;
 import com.magiii.televipnext.features.ai.core.AiResolvedModel;
 import com.magiii.televipnext.features.ai.core.AiTaskSlot;
 import com.magiii.televipnext.features.ghost.GhostPeerResolver;
 import com.magiii.televipnext.features.hiddenchats.HiddenChatsConfig;
 import com.magiii.televipnext.features.hiddenchats.HiddenChatsSession;
-import com.magiii.televipnext.core.utils.Utils;
 
 /**
  * Unified privacy &amp; security predicate authority across Hidden Chats, Secret Chats,
@@ -38,17 +36,12 @@ public final class PrivacyContext {
     }
 
     public static boolean isTelegramPasscodeLocked() {
-        try {
-            if (Utils.classLoader == null) return false;
-            Class<?> scCls = ClassLoad.getClass(ClassNames.SHARED_CONFIG, Utils.classLoader, false);
-            if (scCls == null) return false;
-            return MappedReflect.getStaticBoolean(scCls, "SharedConfig", "appLocked", false);
-        } catch (Throwable ignored) {
-            return false;
-        }
+        if (Utils.classLoader == null) return false;
+        Class<?> scCls = ClassLoad.getClass(ClassNames.SHARED_CONFIG, Utils.classLoader, false);
+        return scCls != null && MappedReflect.getStaticBoolean(scCls, "SharedConfig", "appLocked", false);
     }
 
-    public static boolean shouldEnforceFlagSecure(Activity activity) {
+    public static boolean shouldEnforceFlagSecure() {
         return HiddenChatsSession.hasActiveProtectedUi() || isTelegramPasscodeLocked();
     }
 
@@ -70,11 +63,11 @@ public final class PrivacyContext {
     }
 
     public static boolean isLocalOnlyRequired(int account, long dialogId, boolean failClosedOnUnknownDialog) {
-        AiConfig.State st = AiConfig.getState();
         if (dialogId != 0L) {
             return isExternalAiBlocked(account, dialogId);
         }
-        return failClosedOnUnknownDialog && st != null && (st.blockSecretChats || st.blockHiddenChats);
+        AiConfig.State st = AiConfig.getState();
+        return failClosedOnUnknownDialog && (st.blockSecretChats || st.blockHiddenChats);
     }
 
     /**
@@ -91,8 +84,7 @@ public final class PrivacyContext {
 
     public static boolean isExternalAiBlockedForModel(
             int account, long dialogId, AiTaskSlot slot, boolean failClosedOnUnknownDialog) {
-        AiConfig.State st = AiConfig.getState();
-        AiResolvedModel model = (st != null && slot != null) ? st.resolveModel(slot) : null;
+        AiResolvedModel model = slot != null ? AiConfig.resolveModel(slot) : null;
         return isExternalAiBlockedForModel(account, dialogId, model, failClosedOnUnknownDialog);
     }
 }

@@ -31,6 +31,7 @@ import com.magiii.televipnext.design.uikit.UiDesign;
 import com.magiii.televipnext.design.uikit.UiSheetComponents;
 import com.magiii.televipnext.core.utils.Utils;
 import com.magiii.televipnext.telegram.virtuals.actionbar.Theme;
+import com.magiii.televipnext.telegram.virtuals.messenger.MessageObject;
 import com.magiii.televipnext.xposed.ReflectHelper;
 import com.magiii.televipnext.xposed.XposedCompat;
 
@@ -491,27 +492,7 @@ public final class PlaybackHooks {
     }
 
     private static boolean isVoiceOrRoundVideoMessage(Object msgObj) {
-        if (msgObj == null) return false;
-        Object owner = MappedReflect.getObject(msgObj, "MessageObject", "messageOwner");
-        if (owner == null) return false;
-        Object media = MappedReflect.getObject(owner, "TLRPC$Message", "media");
-        if (media == null) return false;
-        Object doc = MappedReflect.getObject(media, "TLRPC$MessageMedia", "document");
-        if (doc == null) return false;
-        Object attrs = MappedReflect.getObject(doc, "TLRPC$Document", "attributes");
-        if (!(attrs instanceof List<?>)) return false;
-        for (Object attr : (List<?>) attrs) {
-            if (attr == null) continue;
-            if (ClassLoad.isTlInstance(attr, ClassNames.TLRPC_TL_DOCUMENT_ATTRIBUTE_AUDIO, "TL_documentAttributeAudio")
-                    && readBoolField(attr, "voice")) {
-                return true;
-            }
-            if (ClassLoad.isTlInstance(attr, ClassNames.TLRPC_TL_DOCUMENT_ATTRIBUTE_VIDEO, "TL_documentAttributeVideo")
-                    && readBoolField(attr, "round_message")) {
-                return true;
-            }
-        }
-        return false;
+        return MessageObject.isVoiceOrRoundVideo(msgObj);
     }
 
     private static boolean isDeviceLocked() {

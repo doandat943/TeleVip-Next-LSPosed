@@ -9,6 +9,7 @@ import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
 import com.magiii.televipnext.core.utils.Utils;
 import com.magiii.televipnext.telegram.virtuals.messenger.FileLoader;
+import com.magiii.televipnext.telegram.virtuals.messenger.MessageObject;
 import com.magiii.televipnext.xposed.ReflectHelper;
 import com.magiii.televipnext.features.messages.deleted.ShowDeletedMessages;
 import com.magiii.televipnext.features.vault.VaultDatabase;
@@ -561,13 +562,11 @@ final class ForwardAsCopyMediaResolver {
     }
 
     static boolean isVoiceDocument(Object document) {
-        Object attr = findDocumentAttribute(document, ClassNames.TLRPC_TL_DOCUMENT_ATTRIBUTE_AUDIO, "AttributeAudio");
-        return attr != null && MappedReflect.getBoolean(attr, "TLRPC$DocumentAttribute", "voice", false);
+        return MessageObject.isVoiceDocument(document);
     }
 
     static boolean isRoundVideoDocument(Object document) {
-        Object attr = findDocumentAttribute(document, ClassNames.TLRPC_TL_DOCUMENT_ATTRIBUTE_VIDEO, "AttributeVideo");
-        return attr != null && MappedReflect.getBoolean(attr, "TLRPC$DocumentAttribute", "round_message", false);
+        return MessageObject.isRoundVideoDocument(document);
     }
 
     static Object findDocumentAttribute(Object document, String tlClassName, String fallbackToken) {

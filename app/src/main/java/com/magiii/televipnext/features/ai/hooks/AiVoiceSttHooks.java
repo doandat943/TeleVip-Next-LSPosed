@@ -2,7 +2,6 @@ package com.magiii.televipnext.features.ai.hooks;
 
 import android.app.Activity;
 import android.text.TextUtils;
-import android.widget.Toast;
 
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
@@ -11,6 +10,7 @@ import com.magiii.televipnext.core.i18n.Translator;
 import com.magiii.televipnext.core.logging.Logger;
 import com.magiii.televipnext.core.privacy.PrivacyContext;
 import com.magiii.televipnext.core.reflect.MappedReflect;
+import com.magiii.televipnext.core.utils.AndroidHelpers;
 import com.magiii.televipnext.core.utils.MainThread;
 import com.magiii.televipnext.core.utils.Utils;
 import com.magiii.televipnext.features.ai.core.AiConfig;
@@ -21,23 +21,21 @@ import com.magiii.televipnext.features.ai.core.AiTaskSlot;
 import com.magiii.televipnext.features.ai.media.AiMediaResolver;
 import com.magiii.televipnext.features.ai.media.AiSttEngine;
 import com.magiii.televipnext.features.ai.ui.AiResponseSheet;
-import com.magiii.televipnext.telegram.obfuscate.MappingKeys;
+import com.magiii.televipnext.features.ghost.GhostPeerResolver;
+import com.magiii.televipnext.features.translator.ComposeTranslateHooks;
+import com.magiii.televipnext.features.translator.TranslatorConfig;
 import com.magiii.televipnext.telegram.virtuals.messenger.MessageObject;
 import com.magiii.televipnext.telegram.virtuals.messenger.TelegramMessageStore;
+import com.magiii.televipnext.telegram.virtuals.tgnet.RequestDelegate;
 import com.magiii.televipnext.telegram.virtuals.tgnet.TLRPC;
 import com.magiii.televipnext.xposed.ReflectHelper;
 import com.magiii.televipnext.xposed.pipelines.OutgoingRpcPipeline;
 
 import java.io.File;
 import java.lang.ref.WeakReference;
-import java.lang.reflect.Field;
-import java.lang.reflect.Method;
 import java.util.Arrays;
-import java.util.Collections;
-import java.util.List;
 import java.util.Locale;
-import java.util.Set;
-import java.util.WeakHashMap;
+
 /**
  * Voice &amp; Round Video Note AI Transcription hooks:
  * <ul>
@@ -53,28 +51,12 @@ public final class AiVoiceSttHooks {
 
     public static final int OPTION_VOICE_STT = 8353905;
 
-    private static final Set<Object> HANDLED_REQUESTS =
-            Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
-
     private static volatile boolean initialized = false;
 
     private AiVoiceSttHooks() {}
 
     public static void init() {
         if (initialized) return;
-        initialized = true;
-        try {
-            hookNativeTranscribeRpc();
-        } catch (Throwable t) {
-            Logger.e(t);
-        }
-    }
-
-    // =========================================================================
-    // 1. Native ->A Voice Transcribe RPC Hijack
-    // =========================================================================
-
-    private static void hookNativeTranscribeRpc() {
         OutgoingRpcPipeline.register("ai_voice_stt", OutgoingRpcPipeline.PRIORITY_VOICE_STT, ctx -> {
             AiConfig.State st = AiConfig.getState();
             if (!st.hijackNativeTranscribe || !AiSttEngine.isAudioSttSupported()) return;
@@ -87,32 +69,34 @@ public final class AiVoiceSttHooks {
                 return;
             }
             ctx.cancelWithSyntheticId();
-            if (HANDLED_REQUESTS.add(req)) {
-                handleNativeTranscribeRequest(req, delegate, ctx.account);
-            }
+            handleNativeTranscribeRequest(req, delegate, ctx.account);
         });
+        initialized = true;
     }
+
+    // =========================================================================
+    // 1. Native ->A Voice Transcribe RPC Hijack
+    // =========================================================================
 
     private static void handleNativeTranscribeRequest(Object req, Object delegate, int account) {
         final Object peer = MappedReflect.getObject(req, "TL_messages_transcribeAudio", "peer");
         final int msgId = MappedReflect.getInt(req, "TL_messages_transcribeAudio", "msg_id");
-        final long dialogId = NativeTelegramAiHooks.extractInputPeerDialogId(peer, account);
+        final long dialogId = GhostPeerResolver.dialogIdFromInputPeer(peer, account);
         final boolean localOnly = PrivacyContext.isLocalOnlyRequired(account, dialogId, true);
 
         AiExecutors.io().execute(() -> {
             try {
                 if (PrivacyContext.isExternalAiBlockedForModel(
                         account, dialogId, AiTaskSlot.AUDIO_STT, true)) {
-                    NativeTelegramAiHooks.invokeDelegate(delegate, null,
-                            NativeTelegramAiHooks.buildTlError(403, "TELEVIP_AI_PRIVACY_BLOCKED"));
+                    new RequestDelegate(delegate).run(null, TLRPC.buildTlError(403, "TELEVIP_AI_PRIVACY_BLOCKED"));
                     return;
                 }
                 TLRPC.Message loaded = TelegramMessageStore.loadSingleMessage(account, dialogId, msgId);
                 Object rawTlMsg = loaded != null ? loaded.get_Message() : null;
                 File mediaFile = AiMediaResolver.resolveMediaFile(account, rawTlMsg);
-                if (mediaFile == null || !mediaFile.isFile() || mediaFile.length() <= 0L) {
-                    NativeTelegramAiHooks.invokeDelegate(delegate, null,
-                            NativeTelegramAiHooks.buildTlError(404, "AUDIO_NOT_DOWNLOADED_PLAY_FIRST"));
+                if (mediaFile == null) {
+                    new RequestDelegate(delegate).run(null,
+                            TLRPC.buildTlError(404, "AUDIO_NOT_DOWNLOADED_PLAY_FIRST"));
                     return;
                 }
 
@@ -122,16 +106,16 @@ public final class AiVoiceSttHooks {
 
                 Object resp = createTranscribedAudioResponse(res.transcript);
                 if (resp != null) {
-                    NativeTelegramAiHooks.invokeDelegate(delegate, resp, null);
+                    new RequestDelegate(delegate).run(resp, null);
                 } else {
                     Logger.w("AiVoiceSttHooks: failed to construct TL_messages_transcribedAudio");
-                    NativeTelegramAiHooks.invokeDelegate(delegate, null,
-                            NativeTelegramAiHooks.buildTlError(500, "TELEVIP_STT_TL_BUILD_FAILED"));
+                    new RequestDelegate(delegate).run(null,
+                            TLRPC.buildTlError(500, "TELEVIP_STT_TL_BUILD_FAILED"));
                 }
             } catch (Throwable t) {
                 Logger.e(t);
-                NativeTelegramAiHooks.invokeDelegate(delegate, null,
-                        NativeTelegramAiHooks.buildTlError(500, NativeTelegramAiHooks.formatNativeAiError(t)));
+                new RequestDelegate(delegate).run(null,
+                        TLRPC.buildTlError(500, NativeTelegramAiHooks.formatNativeAiError(t)));
             }
         });
     }
@@ -139,7 +123,7 @@ public final class AiVoiceSttHooks {
     private static Object createTranscribedAudioResponse(String text) {
         Class<?> cls = ClassLoad.getClass(ClassNames.TL_MESSAGES_TRANSCRIBED_AUDIO, Utils.classLoader, false);
         if (cls == null) return null;
-        Object inst = NativeTelegramAiHooks.allocateInstanceSafe(cls);
+        Object inst = ReflectHelper.allocateInstance(cls);
         if (inst == null) return null;
         MappedReflect.setInt(inst, "TL_messages_transcribedAudio", "flags", 0);
         MappedReflect.setBoolean(inst, "TL_messages_transcribedAudio", "pending", false);
@@ -154,39 +138,31 @@ public final class AiVoiceSttHooks {
 
     public static boolean isVoiceMessageAvailable(Object rawMsgObj, int account, long dialogId) {
         if (!AiConfig.isConfigured() || rawMsgObj == null) return false;
-        MessageObject msgObj = new MessageObject(rawMsgObj);
-        if (!isVoiceOrRoundVideo(msgObj)) return false;
-        long did = dialogId != 0L ? dialogId : msgObj.getDialogId();
+        if (!MessageObject.isVoiceOrRoundVideo(rawMsgObj)) return false;
+        long did = dialogId != 0L ? dialogId : new MessageObject(rawMsgObj).getDialogId();
         return !PrivacyContext.isAiEntryBlocked(account, did);
     }
 
     public static void openVoiceSttForMessage(
             Object chatFrag, Object rawMsgObj, int account, long dialogId) {
         if (rawMsgObj == null) return;
-        long did = dialogId != 0L ? dialogId : new MessageObject(rawMsgObj).getDialogId();
-        runVoiceTranscriptionFlow(chatFrag, rawMsgObj, account, did);
-    }
-
-    private static void runVoiceTranscriptionFlow(
-            Object chatFrag, Object rawMsgObj, int account, long dialogId) {
         Activity act = Utils.getCurrentActivity();
         if (act == null || act.isFinishing()) return;
 
-        if (com.magiii.televipnext.core.privacy.PrivacyContext.isExternalAiBlockedForModel(
-                account, dialogId, AiTaskSlot.AUDIO_STT, true)) {
-            Toast.makeText(act, Translator.get(Keys.AiCatchupPrivacyBlocked), Toast.LENGTH_SHORT).show();
+        final long did = dialogId != 0L ? dialogId : new MessageObject(rawMsgObj).getDialogId();
+        if (PrivacyContext.isExternalAiBlockedForModel(account, did, AiTaskSlot.AUDIO_STT, true)) {
+            AndroidHelpers.showToast(act, Translator.get(Keys.AiCatchupPrivacyBlocked));
             return;
         }
-
         if (AiSttEngine.isAudioSttAnthropic()) {
-            Toast.makeText(act, Translator.get(Keys.AiVoiceAnthropicUnsupported), Toast.LENGTH_LONG).show();
+            AndroidHelpers.showToast(act, Translator.get(Keys.AiVoiceAnthropicUnsupported), true);
             return;
         }
 
         final WeakReference<Activity> actRef = new WeakReference<>(act);
         final WeakReference<Object> chatRef = new WeakReference<>(chatFrag);
-        final boolean localOnly = PrivacyContext.isLocalOnlyRequired(account, dialogId, true);
-        Toast.makeText(act, Translator.get(Keys.AiVoiceTranscribingToast), Toast.LENGTH_SHORT).show();
+        final boolean localOnly = PrivacyContext.isLocalOnlyRequired(account, did, true);
+        AndroidHelpers.showToast(act, Translator.get(Keys.AiVoiceTranscribingToast));
         AiExecutors.io().execute(() -> {
             try {
                 MessageObject msgObj = new MessageObject(rawMsgObj);
@@ -194,13 +170,8 @@ public final class AiVoiceSttHooks {
                 Object rawTlMsg = owner != null ? owner.get_Message() : null;
 
                 File mediaFile = AiMediaResolver.resolveMediaFile(account, rawTlMsg);
-                if (mediaFile == null || !mediaFile.isFile() || mediaFile.length() <= 0L) {
-                    MainThread.post(() -> {
-                        Activity a = actRef.get();
-                        if (a != null && !a.isFinishing()) {
-                            Toast.makeText(a, Translator.get(Keys.AiVoiceNotDownloaded), Toast.LENGTH_SHORT).show();
-                        }
-                    });
+                if (mediaFile == null) {
+                    AndroidHelpers.showToast(actRef.get(), Translator.get(Keys.AiVoiceNotDownloaded));
                     return;
                 }
 
@@ -209,17 +180,12 @@ public final class AiVoiceSttHooks {
                 AiSttEngine.SttResult res = AiSttEngine.transcribeFile(mediaFile, cacheDir, true, localOnly);
 
                 if (TextUtils.isEmpty(res.transcript)) {
-                    MainThread.post(() -> {
-                        Activity a = actRef.get();
-                        if (a != null && !a.isFinishing()) {
-                            Toast.makeText(a, Translator.get(Keys.AiVoiceEmptyResult), Toast.LENGTH_SHORT).show();
-                        }
-                    });
+                    AndroidHelpers.showToast(actRef.get(), Translator.get(Keys.AiVoiceEmptyResult));
                     return;
                 }
 
-                String lang = com.magiii.televipnext.features.ai.core.AiModelUtil.resolveLanguageDisplayName(
-                        com.magiii.televipnext.features.translator.TranslatorConfig.getState().targetLangOverride);
+                String lang = AiModelUtil.resolveLanguageDisplayName(
+                        TranslatorConfig.getState().targetLangOverride);
                 AiResponseSheet.ActionOption optSummary = new AiResponseSheet.ActionOption(
                         "voice_summarize",
                         Translator.get(Keys.AiVoiceSummarizeAction),
@@ -247,91 +213,20 @@ public final class AiVoiceSttHooks {
                             .addMessage(AiMessage.assistant(res.transcript))
                             .autoRun(false)
                             .account(account)
-                            .dialogId(dialogId)
+                            .dialogId(did)
                             .switchableActions(
                                     Arrays.asList(optSummary, optTranslate),
                                     null,
                                     opt -> "Voice message transcript:\n" + wrappedTranscript)
-                            .onInsertToComposer(text -> AiMessageMenuHooks.insertIntoComposer(chatRef.get(), dialogId, text))
+                            .onInsertToComposer(text -> ComposeTranslateHooks.insertIntoComposer(chatRef.get(), did, text))
                             .build();
                     AiResponseSheet.show(a, spec);
                 });
             } catch (Throwable t) {
                 Logger.e(t);
                 String err = t.getMessage() != null ? t.getMessage() : Translator.get(Keys.AiGenericError);
-                MainThread.post(() -> {
-                    Activity a = actRef.get();
-                    if (a != null && !a.isFinishing()) {
-                        Toast.makeText(a,
-                                Translator.get(Keys.AiErrorPrefix, err),
-                                Toast.LENGTH_LONG).show();
-                    }
-                });
+                AndroidHelpers.showToast(actRef.get(), Translator.get(Keys.AiErrorPrefix, err), true);
             }
         });
     }
-
-    // =========================================================================
-    // Media & SQLite Helpers
-    // =========================================================================
-
-    public static boolean isVoiceOrRoundVideo(MessageObject msgObj) {
-        if (msgObj == null || msgObj.getMessageObject() == null) return false;
-        try {
-            if (msgObj.isVoice()) return true;
-        } catch (Throwable ignored) {}
-
-        // Also detect round video notes via MessageObject#isRoundVideo or TLRPC$TL_documentAttributeVideo#round_message
-        Object raw = msgObj.getMessageObject();
-        try {
-            Method m = ReflectHelper.findMethodExactIfExists(raw.getClass(), "isRoundVideo");
-            if (m != null) {
-                m.setAccessible(true);
-                Object r = m.invoke(raw);
-                if (Boolean.TRUE.equals(r)) return true;
-            }
-        } catch (Throwable ignored) {}
-
-        try {
-            TLRPC.Message owner = msgObj.getMessageOwner();
-            Object tlMsg = owner != null ? owner.get_Message() : null;
-            Object media = tlMsg != null ? MappedReflect.getObject(tlMsg, "TLRPC$Message", "media") : null;
-            Object doc = media != null ? MappedReflect.getObject(media, "TLRPC$MessageMedia", "document") : null;
-            Object attrs = doc != null ? MappedReflect.getObject(doc, "TLRPC$Document", "attributes") : null;
-            if (attrs instanceof List) {
-                Class<?> videoAttrCls = ClassLoad.getClass(
-                        ClassNames.TLRPC_TL_DOCUMENT_ATTRIBUTE_VIDEO, Utils.classLoader, false);
-                Class<?> audioAttrCls = ClassLoad.getClass(
-                        ClassNames.TLRPC_TL_DOCUMENT_ATTRIBUTE_AUDIO, Utils.classLoader, false);
-                for (Object a : (List<?>) attrs) {
-                    if (a == null) continue;
-                    if (videoAttrCls != null && videoAttrCls.isInstance(a)) {
-                        if (MappedReflect.getBoolean(a, MappingKeys.OWNER_TLRPC_DOCUMENT_ATTRIBUTE, MappingKeys.FIELD_ROUND_MESSAGE)
-                                || readBooleanAny(a, MappingKeys.FIELD_ROUND_MESSAGE)) {
-                            return true;
-                        }
-                    }
-                    if (audioAttrCls != null && audioAttrCls.isInstance(a)) {
-                        if (MappedReflect.getBoolean(a, MappingKeys.OWNER_TLRPC_DOCUMENT_ATTRIBUTE, MappingKeys.FIELD_VOICE)
-                                || readBooleanAny(a, MappingKeys.FIELD_VOICE)) {
-                            return true;
-                        }
-                    }
-                }
-            }
-        } catch (Throwable ignored) {}
-        return false;
-    }
-
-    private static boolean readBooleanAny(Object obj, String fieldName) {
-        try {
-            Field f = ReflectHelper.findFieldIfExists(obj.getClass(), fieldName);
-            if (f != null && f.getType() == boolean.class) {
-                f.setAccessible(true);
-                return f.getBoolean(obj);
-            }
-        } catch (Throwable ignored) {}
-        return false;
-    }
-
 }

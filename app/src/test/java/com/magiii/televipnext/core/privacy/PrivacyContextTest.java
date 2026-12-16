@@ -135,15 +135,15 @@ public class PrivacyContextTest {
 
     @Test
     public void flagSecureTracksProtectedDialogsWithoutUnderflow() {
-        assertFalse(PrivacyContext.shouldEnforceFlagSecure(null));
+        assertFalse(PrivacyContext.shouldEnforceFlagSecure());
 
         HiddenChatsSession.unregisterProtectedDialog();
-        assertFalse(PrivacyContext.shouldEnforceFlagSecure(null));
+        assertFalse(PrivacyContext.shouldEnforceFlagSecure());
 
         HiddenChatsSession.registerProtectedDialog();
-        assertTrue(PrivacyContext.shouldEnforceFlagSecure(null));
+        assertTrue(PrivacyContext.shouldEnforceFlagSecure());
 
         HiddenChatsSession.unregisterProtectedDialog();
-        assertFalse(PrivacyContext.shouldEnforceFlagSecure(null));
+        assertFalse(PrivacyContext.shouldEnforceFlagSecure());
     }
 }

@@ -3,13 +3,29 @@ package com.magiii.televipnext.telegram.virtuals.tgnet;
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.reflect.MappedReflect;
+import com.magiii.televipnext.core.utils.Utils;
 import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
+import com.magiii.televipnext.xposed.ReflectHelper;
 
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 
 public class TLRPC {
+
+    /** Allocates a synthetic {@code TLRPC$TL_error} with {@code code} and {@code text}. */
+    public static Object buildTlError(int code, String text) {
+        Object err = ClassLoad.newTlInstance(ClassNames.TL_ERROR);
+        if (err == null) {
+            Class<?> errCls = ClassLoad.getClass(ClassNames.TL_ERROR, Utils.classLoader, false);
+            if (errCls != null) err = ReflectHelper.allocateInstance(errCls);
+        }
+        if (err == null) return null;
+        MappedReflect.setInt(err, "TL_error", "code", code);
+        MappedReflect.setObject(err, "TL_error", "text", text != null ? text : "ERROR");
+        return err;
+    }
+
     public static class Peer {
         final Object peer;
 

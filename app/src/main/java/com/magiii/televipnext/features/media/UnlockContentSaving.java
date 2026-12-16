@@ -137,8 +137,7 @@ public class UnlockContentSaving {
                 HMethod.hookMethod(setFlags, new BaseMethodHook() {
                     @Override
                     protected void beforeMethod(MethodHookParam param) {
-                        if (com.magiii.televipnext.core.privacy.PrivacyContext.shouldEnforceFlagSecure(
-                                Utils.getCurrentActivity())) {
+                        if (com.magiii.televipnext.core.privacy.PrivacyContext.shouldEnforceFlagSecure()) {
                             return;
                         }
                         if (isFeatureEnabled() && param.args != null && param.args.length >= 1
@@ -155,8 +154,7 @@ public class UnlockContentSaving {
                 HMethod.hookMethod(setAttrs, new BaseMethodHook() {
                     @Override
                     protected void beforeMethod(MethodHookParam param) {
-                        if (com.magiii.televipnext.core.privacy.PrivacyContext.shouldEnforceFlagSecure(
-                                Utils.getCurrentActivity())) {
+                        if (com.magiii.televipnext.core.privacy.PrivacyContext.shouldEnforceFlagSecure()) {
                             return;
                         }
                         if (isFeatureEnabled() && param.args != null && param.args.length >= 1
@@ -172,8 +170,7 @@ public class UnlockContentSaving {
                 BaseMethodHook wmHook = new BaseMethodHook() {
                     @Override
                     protected void beforeMethod(MethodHookParam param) {
-                        if (com.magiii.televipnext.core.privacy.PrivacyContext.shouldEnforceFlagSecure(
-                                Utils.getCurrentActivity())) {
+                        if (com.magiii.televipnext.core.privacy.PrivacyContext.shouldEnforceFlagSecure()) {
                             return;
                         }
                         if (isFeatureEnabled() && param.args != null && param.args.length >= 2
@@ -199,8 +196,7 @@ public class UnlockContentSaving {
                 HMethod.hookMethod(setSecure, new BaseMethodHook() {
                     @Override
                     protected void beforeMethod(MethodHookParam param) {
-                        if (com.magiii.televipnext.core.privacy.PrivacyContext.shouldEnforceFlagSecure(
-                                Utils.getCurrentActivity())) {
+                        if (com.magiii.televipnext.core.privacy.PrivacyContext.shouldEnforceFlagSecure()) {
                             return;
                         }
                         if (isFeatureEnabled() && param.args != null && param.args.length >= 1
@@ -220,12 +216,12 @@ public class UnlockContentSaving {
     private static void clearCurrentActivityFlagSecure() {
         try {
             Activity act = Utils.getCurrentActivity();
-            if (act == null || com.magiii.televipnext.core.privacy.PrivacyContext.shouldEnforceFlagSecure(act)) {
+            if (act == null || com.magiii.televipnext.core.privacy.PrivacyContext.shouldEnforceFlagSecure()) {
                 return;
             }
             act.runOnUiThread(() -> {
                 try {
-                    if (com.magiii.televipnext.core.privacy.PrivacyContext.shouldEnforceFlagSecure(act)) {
+                    if (com.magiii.televipnext.core.privacy.PrivacyContext.shouldEnforceFlagSecure()) {
                         return;
                     }
                     Window w = act.getWindow();

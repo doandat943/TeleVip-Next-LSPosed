@@ -1218,7 +1218,7 @@ public final class SettingsBackupCodec {
                 tc.extraHeadersJson = "";
             }
         }
-        JsonElement el = JsonParser.parseString(COMPACT_GSON.toJson(clean));
+        JsonElement el = COMPACT_GSON.toJsonTree(clean);
         return el.isJsonObject() ? el.getAsJsonObject() : new JsonObject();
     }
 

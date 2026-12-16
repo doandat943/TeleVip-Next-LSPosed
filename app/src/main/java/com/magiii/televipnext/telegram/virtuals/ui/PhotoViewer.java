@@ -5,6 +5,7 @@ import android.view.View;
 
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
+import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
 import com.magiii.televipnext.telegram.virtuals.messenger.MessageObject;
 
@@ -80,8 +81,9 @@ public class PhotoViewer {
         ReflectHelper.callMethod(photoViewer, methodName, rawMsg, l, l2, l3, rawProv, b);
     }
 
-    public View getGalleryButton(){
-        return (View) ReflectHelper.getObjectField(photoViewer,  Obfuscate.getFieldName("PhotoViewer", "galleryButton"));
+    public View getGalleryButton() {
+        Object v = MappedReflect.getObject(photoViewer, "PhotoViewer", "galleryButton");
+        return v instanceof View ? (View) v : null;
     }
 
     public static class PhotoViewerProvider {

@@ -1,11 +1,7 @@
 package com.magiii.televipnext.features.ai.hooks;
 
 import android.app.Activity;
-import android.content.ClipData;
-import android.content.ClipboardManager;
-import android.content.Context;
 import android.graphics.Typeface;
-import android.graphics.drawable.GradientDrawable;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -15,9 +11,18 @@ import android.view.inputmethod.EditorInfo;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
-import android.widget.Toast;
 
+import com.magiii.televipnext.core.i18n.Keys;
+import com.magiii.televipnext.core.i18n.Translator;
+import com.magiii.televipnext.core.logging.Logger;
 import com.magiii.televipnext.core.privacy.PrivacyContext;
+import com.magiii.televipnext.core.utils.AndroidHelpers;
+import com.magiii.televipnext.core.utils.MainThread;
+import com.magiii.televipnext.core.utils.Utils;
+import com.magiii.televipnext.design.uikit.UiBottomSheet;
+import com.magiii.televipnext.design.uikit.UiDesign;
+import com.magiii.televipnext.design.uikit.UiSheetComponents;
+import com.magiii.televipnext.design.uikit.UiWrapFlowLayout;
 import com.magiii.televipnext.features.ai.actions.AiAction;
 import com.magiii.televipnext.features.ai.actions.AiActionRegistry;
 import com.magiii.televipnext.features.ai.context.ChatContextCollector;
@@ -30,38 +35,24 @@ import com.magiii.televipnext.features.ai.core.AiTaskSlot;
 import com.magiii.televipnext.features.ai.media.AiImagePreprocessor;
 import com.magiii.televipnext.features.ai.media.AiImagePreprocessor.ImagePayload;
 import com.magiii.televipnext.features.ai.media.AiMediaResolver;
-import com.magiii.televipnext.features.translator.ComposeTranslateHooks;
-import com.magiii.televipnext.core.i18n.Keys;
-import com.magiii.televipnext.core.i18n.Translator;
-import com.magiii.televipnext.core.logging.Logger;
-import com.magiii.televipnext.core.reflect.MappedReflect;
-import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
 import com.magiii.televipnext.features.ai.ui.AiResponseSheet;
 import com.magiii.televipnext.features.ai.ui.AiSettingsSheet;
-import com.magiii.televipnext.design.uikit.UiWrapFlowLayout;
-import com.magiii.televipnext.design.uikit.UiBottomSheet;
-import com.magiii.televipnext.design.uikit.UiDesign;
-import com.magiii.televipnext.design.uikit.UiSheetComponents;
-import com.magiii.televipnext.core.utils.Utils;
+import com.magiii.televipnext.features.translator.ComposeTranslateHooks;
 import com.magiii.televipnext.telegram.virtuals.actionbar.Theme;
+import com.magiii.televipnext.telegram.virtuals.messenger.LocalDialogCatalog;
 import com.magiii.televipnext.telegram.virtuals.messenger.MessageObject;
-import com.magiii.televipnext.telegram.virtuals.messenger.MessagesController;
 import com.magiii.televipnext.telegram.virtuals.messenger.TelegramMessageStore;
 import com.magiii.televipnext.telegram.virtuals.messenger.UserConfig;
 import com.magiii.televipnext.telegram.virtuals.tgnet.TLRPC;
 import com.magiii.televipnext.telegram.virtuals.ui.ChatActivity;
-import com.magiii.televipnext.xposed.ReflectHelper;
-import com.magiii.televipnext.xposed.pipelines.ActiveChatTracker;
 
 import java.lang.ref.WeakReference;
-import java.lang.reflect.Field;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-import com.magiii.televipnext.core.utils.MainThread;
-import com.magiii.televipnext.core.utils.AndroidHelpers;
 /**
  * Invoked by {@link com.magiii.televipnext.features.menus.MessageMenuHubHooks} with option ID
  * {@code 8353904} ("AI Actions") to open a compact Pre-Send Action &amp; Privacy Gate sheet
@@ -75,35 +66,31 @@ public final class AiMessageMenuHooks {
 
     public static boolean isAiMessageAvailable(Object rawMsgObj, int account, long dialogId) {
         if (!AiConfig.isConfigured() || rawMsgObj == null) return false;
-        MessageObject msgObj = new MessageObject(rawMsgObj);
-        long did = dialogId != 0L ? dialogId : msgObj.getDialogId();
+        long did = dialogId != 0L ? dialogId : new MessageObject(rawMsgObj).getDialogId();
         if (PrivacyContext.isAiEntryBlocked(account, did)) return false;
-        String text = extractMessageText(msgObj);
-        boolean hasImage = AiMediaResolver.hasInspectableImageMetadata(rawMsgObj);
-        return !TextUtils.isEmpty(text) || hasImage;
+        return !MessageObject.extractText(rawMsgObj).isEmpty()
+                || AiMediaResolver.hasInspectableImageMetadata(rawMsgObj);
     }
 
     public static List<AiAction> getQuickActionsForMessage(Object rawMsgObj, String messageText, int maxCount) {
         if (!AiConfig.isConfigured() || rawMsgObj == null || maxCount <= 0) {
-            return java.util.Collections.emptyList();
+            return Collections.emptyList();
         }
         boolean hasImage = AiMediaResolver.hasInspectableImageMetadata(rawMsgObj);
         List<AiAction> all = collectAvailableActions(hasImage, messageText);
-        if (all.size() <= maxCount) return all;
-        return new ArrayList<>(all.subList(0, maxCount));
+        return all.size() <= maxCount ? all : new ArrayList<>(all.subList(0, maxCount));
     }
 
     public static void runDirectActionForMessage(
             Activity activity, Object chatFrag, Object rawMsgObj, int account, long dialogId, AiAction chosen) {
         if (activity == null || activity.isFinishing() || rawMsgObj == null || chosen == null) return;
-        MessageObject msgObj = new MessageObject(rawMsgObj);
-        long did = dialogId != 0L ? dialogId : msgObj.getDialogId();
+        long did = dialogId != 0L ? dialogId : new MessageObject(rawMsgObj).getDialogId();
         if (PrivacyContext.isAiEntryBlocked(account, did)) return;
-        String text = extractMessageText(msgObj);
+        String text = MessageObject.extractText(rawMsgObj);
         boolean hasImage = AiMediaResolver.hasInspectableImageMetadata(rawMsgObj);
         List<AiAction> actions = collectAvailableActions(hasImage, text);
         launchActionStream(activity, chatFrag, rawMsgObj, account, did,
-                text != null ? text : "", hasImage, false, 0, 0L, chosen, actions);
+                text, hasImage, false, 0, 0L, chosen, actions);
     }
 
     private static List<AiAction> collectAvailableActions(boolean hasImage, String messageText) {
@@ -129,22 +116,15 @@ public final class AiMessageMenuHooks {
     public static void openAiActionsForMessage(
             Object chatFrag, Object rawMsgObj, int account, long dialogId) {
         if (rawMsgObj == null) return;
-        MessageObject msgObj = new MessageObject(rawMsgObj);
-        long did = dialogId != 0L ? dialogId : msgObj.getDialogId();
+        long did = dialogId != 0L ? dialogId : new MessageObject(rawMsgObj).getDialogId();
         boolean localOnly = PrivacyContext.isLocalOnlyRequired(account, did, true);
         if (localOnly && !AiConfig.hasAnyLocalReadyModel()) {
-            MainThread.post(() -> {
-                Activity a = Utils.getCurrentActivity();
-                if (a != null && !a.isFinishing()) {
-                    Toast.makeText(a, Translator.get(Keys.AiCatchupPrivacyBlocked), Toast.LENGTH_SHORT).show();
-                }
-            });
+            AndroidHelpers.showToast(null, Translator.get(Keys.AiCatchupPrivacyBlocked));
             return;
         }
-        String text = extractMessageText(msgObj);
+        String text = MessageObject.extractText(rawMsgObj);
         boolean hasImage = AiMediaResolver.hasInspectableImageMetadata(rawMsgObj);
-        MainThread.post(() -> showActionGateSheet(
-                chatFrag, rawMsgObj, account, did, text != null ? text : "", hasImage));
+        MainThread.post(() -> showActionGateSheet(chatFrag, rawMsgObj, account, did, text, hasImage));
     }
 
     // =========================================================================
@@ -187,7 +167,8 @@ public final class AiMessageMenuHooks {
         previewTv.setLineSpacing(AndroidHelpers.dp(activity, 2f), 1f);
         previewTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
         previewTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-        previewTv.setPadding(AndroidHelpers.dp(activity, 16), AndroidHelpers.dp(activity, 12), AndroidHelpers.dp(activity, 16), AndroidHelpers.dp(activity, 12));
+        previewTv.setPadding(AndroidHelpers.dp(activity, 16), AndroidHelpers.dp(activity, 12),
+                AndroidHelpers.dp(activity, 16), AndroidHelpers.dp(activity, 12));
         previewCard.addView(previewTv, UiSheetComponents.matchWrap());
 
         final boolean[] includeContext = {false};
@@ -215,7 +196,8 @@ public final class AiMessageMenuHooks {
             int[] counts = {0, 10, 20, 40};
             List<TextView> countChipViews = new ArrayList<>(counts.length);
             for (final int cnt : counts) {
-                TextView chip = buildInlineFilterChip(activity, String.valueOf(cnt));
+                TextView chip = UiSheetComponents.createSelectChip(
+                        activity, p, mediumTf, String.valueOf(cnt), false);
                 chip.setOnClickListener(v -> {
                     if (cnt == 0) {
                         includeContext[0] = false;
@@ -230,7 +212,8 @@ public final class AiMessageMenuHooks {
                 ctxChips.addView(chip);
             }
 
-            final TextView customCountChip = buildInlineFilterChip(activity, Translator.get(Keys.AiContextCustomCount));
+            final TextView customCountChip = UiSheetComponents.createSelectChip(
+                    activity, p, mediumTf, Translator.get(Keys.AiContextCustomCount), false);
             customCountChip.setOnClickListener(v -> AiSettingsSheet.promptCustomMessageCount(
                     activity,
                     contextLimit[0] > 0 ? contextLimit[0] : 20,
@@ -244,12 +227,14 @@ public final class AiMessageMenuHooks {
             final TextView[] senderChipAll = {null};
             final TextView[] senderChipTarget = {null};
             if (msgSenderId != 0L) {
-                senderChipAll[0] = buildInlineFilterChip(activity, Translator.get(Keys.AiContextFilterAll));
+                senderChipAll[0] = UiSheetComponents.createSelectChip(
+                        activity, p, mediumTf, Translator.get(Keys.AiContextFilterAll), true);
                 senderChipAll[0].setOnClickListener(v -> {
                     filterSenderId[0] = 0L;
                     if (syncCtxUi[0] != null) syncCtxUi[0].run();
                 });
-                senderChipTarget[0] = buildInlineFilterChip(activity, Translator.get(Keys.AiContextFilterSender));
+                senderChipTarget[0] = UiSheetComponents.createSelectChip(
+                        activity, p, mediumTf, Translator.get(Keys.AiContextFilterSender), false);
                 senderChipTarget[0].setOnClickListener(v -> {
                     filterSenderId[0] = msgSenderId;
                     includeContext[0] = true;
@@ -266,18 +251,18 @@ public final class AiMessageMenuHooks {
                 for (int i = 0; i < counts.length; i++) {
                     boolean selected = (counts[i] == 0 && !active) || (active && counts[i] == contextLimit[0]);
                     if (counts[i] > 0 && selected) matchesPreset = true;
-                    styleInlineFilterChip(activity, p, countChipViews.get(i), selected);
+                    UiSheetComponents.styleSelectChip(activity, p, mediumTf, countChipViews.get(i), selected);
                 }
                 boolean customSelected = active && !matchesPreset;
                 customCountChip.setText(customSelected
                         ? Translator.get(Keys.AiContextCustomCountValue, contextLimit[0])
                         : Translator.get(Keys.AiContextCustomCount));
-                styleInlineFilterChip(activity, p, customCountChip, customSelected);
+                UiSheetComponents.styleSelectChip(activity, p, mediumTf, customCountChip, customSelected);
                 if (senderChipAll[0] != null && senderChipTarget[0] != null) {
                     senderChipAll[0].setVisibility(active ? View.VISIBLE : View.GONE);
                     senderChipTarget[0].setVisibility(active ? View.VISIBLE : View.GONE);
-                    styleInlineFilterChip(activity, p, senderChipAll[0], filterSenderId[0] == 0L);
-                    styleInlineFilterChip(activity, p, senderChipTarget[0], filterSenderId[0] != 0L);
+                    UiSheetComponents.styleSelectChip(activity, p, mediumTf, senderChipAll[0], filterSenderId[0] == 0L);
+                    UiSheetComponents.styleSelectChip(activity, p, mediumTf, senderChipTarget[0], filterSenderId[0] != 0L);
                 }
                 Object swObj = ctxToggleRow.getTag();
                 if (swObj instanceof Runnable) ((Runnable) swObj).run();
@@ -293,7 +278,8 @@ public final class AiMessageMenuHooks {
 
         // 2. Quick custom question row
         LinearLayout askCard = UiSheetComponents.createCard(activity, p);
-        askCard.setPadding(AndroidHelpers.dp(activity, 12), AndroidHelpers.dp(activity, 10), AndroidHelpers.dp(activity, 12), AndroidHelpers.dp(activity, 10));
+        askCard.setPadding(AndroidHelpers.dp(activity, 12), AndroidHelpers.dp(activity, 10),
+                AndroidHelpers.dp(activity, 12), AndroidHelpers.dp(activity, 10));
         LinearLayout.LayoutParams aclp = UiSheetComponents.matchWrap();
         aclp.bottomMargin = AndroidHelpers.dp(activity, 10);
 
@@ -320,7 +306,7 @@ public final class AiMessageMenuHooks {
                     false, true, false);
             launchActionStream(activity, chatFrag, rawMsgObj, account, dialogId,
                     messageText, hasImage, includeContext[0] && contextLimit[0] > 0,
-                    contextLimit[0], filterSenderId[0], adHoc, java.util.Collections.emptyList());
+                    contextLimit[0], filterSenderId[0], adHoc, Collections.emptyList());
         };
 
         askEt.setOnEditorActionListener((v, actionId, ev) -> {
@@ -350,7 +336,8 @@ public final class AiMessageMenuHooks {
             if (i > 0) listCard.addView(UiSheetComponents.createDivider(activity, p));
             LinearLayout row = new LinearLayout(activity);
             row.setOrientation(LinearLayout.VERTICAL);
-            row.setPadding(AndroidHelpers.dp(activity, 16), AndroidHelpers.dp(activity, 12), AndroidHelpers.dp(activity, 16), AndroidHelpers.dp(activity, 12));
+            row.setPadding(AndroidHelpers.dp(activity, 16), AndroidHelpers.dp(activity, 12),
+                    AndroidHelpers.dp(activity, 16), AndroidHelpers.dp(activity, 12));
             row.setBackground(UiDesign.createRowRipple(p.ripple));
 
             TextView t = new TextView(activity);
@@ -403,11 +390,7 @@ public final class AiMessageMenuHooks {
         AiTaskSlot chosenSlot = chosen != null ? chosen.resolveTaskSlot() : AiTaskSlot.DEFAULT_CHAT;
         AiResolvedModel chosenModel = AiConfig.resolveModel(chosenSlot);
         if (PrivacyContext.isExternalAiBlockedForModel(account, dialogId, chosenModel, true)) {
-            MainThread.post(() -> {
-                if (activity != null && !activity.isFinishing()) {
-                    Toast.makeText(activity, Translator.get(Keys.AiCatchupPrivacyBlocked), Toast.LENGTH_SHORT).show();
-                }
-            });
+            AndroidHelpers.showToast(activity, Translator.get(Keys.AiCatchupPrivacyBlocked));
             return;
         }
 
@@ -447,7 +430,7 @@ public final class AiMessageMenuHooks {
             vars.put("text", combinedText);
             vars.put("reply_text", messageText);
             vars.put("reply_author", resolveMessageAuthorName(account, rawMsgObj, dialogId));
-            vars.put("chat_title", resolveChatTitle(account, dialogId));
+            vars.put("chat_title", resolvePeerTitleOrEmpty(account, dialogId));
             vars.put("lang", AiModelUtil.resolvePreferredLanguageName());
             vars.put("tone", "polite and clear");
 
@@ -499,107 +482,16 @@ public final class AiMessageMenuHooks {
                                 new ChatActivity(cf).scrollToMessageId(msgId, 0, true, 0, true, 0);
                             }
                         })
-                        .onInsertToComposer(result -> insertIntoComposer(chatRef.get(), dialogId, result))
+                        .onInsertToComposer(result -> ComposeTranslateHooks.insertIntoComposer(chatRef.get(), dialogId, result))
                         .onInsertAsQuote(result -> {
                             String quoteLine = messageText.isEmpty() ? ""
                                     : ("> " + (messageText.length() > 80 ? messageText.substring(0, 80) + "…" : messageText) + "\n\n");
-                            insertIntoComposer(chatRef.get(), dialogId, quoteLine + result);
+                            ComposeTranslateHooks.insertIntoComposer(chatRef.get(), dialogId, quoteLine + result);
                         })
                         .build();
                 AiResponseSheet.show(a, spec);
             });
         });
-    }
-
-    public static void insertIntoComposer(Object chatFrag, long dialogId, String text) {
-        if (TextUtils.isEmpty(text)) return;
-        MainThread.post(() -> {
-            try {
-                EditText et = chatFrag != null
-                        ? ComposeTranslateHooks.findComposerEditTextForFragment(chatFrag)
-                        : ComposeTranslateHooks.findComposerEditText(dialogId);
-                if (et == null && dialogId != 0L) {
-                    et = ComposeTranslateHooks.findComposerEditText(dialogId);
-                }
-                if (et == null) {
-                    Object lastChat = ActiveChatTracker.getChatFragmentForDialog(dialogId);
-                    if (lastChat != null) {
-                        long lastDid = new ChatActivity(lastChat).getDialogId();
-                        if (dialogId == 0L || lastDid == dialogId) {
-                            et = ComposeTranslateHooks.findComposerEditTextForFragment(lastChat);
-                        }
-                    }
-                }
-                if (et != null) {
-                    et.setText(text);
-                    int actualLen = et.getText() != null ? et.getText().length() : 0;
-                    et.setSelection(Math.min(text.length(), actualLen));
-                    et.requestFocus();
-                } else {
-                    Context ctx = Utils.getCurrentActivity();
-                    if (ctx != null) {
-                        ClipboardManager cm = (ClipboardManager) ctx.getSystemService(Context.CLIPBOARD_SERVICE);
-                        if (cm != null) {
-                            cm.setPrimaryClip(ClipData.newPlainText("TeleVip Next AI", text));
-                        }
-                        Toast.makeText(ctx, Translator.get(Keys.AiCopied), Toast.LENGTH_SHORT).show();
-                    }
-                }
-            } catch (Throwable t) {
-                Logger.e(t);
-            }
-        });
-    }
-
-    public static String extractMessageText(MessageObject msgObj) {
-        if (msgObj == null || msgObj.getMessageObject() == null) return "";
-        try {
-            TLRPC.Message owner = msgObj.getMessageOwner();
-            if (owner != null && owner.get_Message() != null) {
-                String msg = owner.getMessage();
-                if (msg != null && !msg.trim().isEmpty()) return msg.trim();
-            }
-        } catch (Throwable ignored) {}
-        // Fallback: read MessageObject#caption or messageText CharSequence
-        Object raw = msgObj.getMessageObject();
-        for (String field : new String[]{"caption", "messageText"}) {
-            try {
-                String mapped = Obfuscate.getFieldName("MessageObject", field);
-                Field f = ReflectHelper.findFieldIfExists(raw.getClass(), mapped);
-                if (f == null && !field.equals(mapped)) {
-                    f = ReflectHelper.findFieldIfExists(raw.getClass(), field);
-                }
-                if (f != null) {
-                    f.setAccessible(true);
-                    Object v = f.get(raw);
-                    if (v instanceof CharSequence && v.toString().trim().length() > 0) {
-                        return v.toString().trim();
-                    }
-                }
-            } catch (Throwable ignored) {}
-        }
-        return "";
-    }
-
-    private static TextView buildInlineFilterChip(Context ctx, String label) {
-        TextView tv = new TextView(ctx);
-        tv.setText(label);
-        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
-        tv.setSingleLine(true);
-        tv.setGravity(Gravity.CENTER);
-        tv.setPadding(AndroidHelpers.dp(ctx, 10), AndroidHelpers.dp(ctx, 5), AndroidHelpers.dp(ctx, 10), AndroidHelpers.dp(ctx, 5));
-        return tv;
-    }
-
-    private static void styleInlineFilterChip(
-            Context ctx, UiDesign.Palette p, TextView chip, boolean selected) {
-        if (chip == null) return;
-        GradientDrawable gd = new GradientDrawable();
-        gd.setCornerRadius(AndroidHelpers.dp(ctx, 12));
-        gd.setColor(selected ? p.accentSoft : p.nativeChipBg);
-        gd.setStroke(Math.max(1, AndroidHelpers.dp(ctx, 0.8f)), selected ? p.accentBlue : p.nativeChipBorder);
-        chip.setBackground(gd);
-        chip.setTextColor(selected ? p.tokens.accentText : p.textSecondary);
     }
 
     private static long extractRawMessageSenderId(int account, Object rawMsgObj, long dialogId) {
@@ -621,41 +513,12 @@ public final class AiMessageMenuHooks {
 
     private static String resolveMessageAuthorName(int account, Object rawMsgObj, long dialogId) {
         long peerId = extractRawMessageSenderId(account, rawMsgObj, dialogId);
-        return peerId != 0L ? resolvePeerDisplayName(account, peerId) : "";
+        return resolvePeerTitleOrEmpty(account, peerId);
     }
 
-    private static String resolveChatTitle(int account, long dialogId) {
-        return dialogId != 0L ? resolvePeerDisplayName(account, dialogId) : "";
-    }
-
-    private static String resolvePeerDisplayName(int account, long peerId) {
+    private static String resolvePeerTitleOrEmpty(int account, long peerId) {
         if (peerId == 0L) return "";
-        try {
-            MessagesController mc = MessagesController.getInstance(account);
-            if (mc == null) return "";
-            if (peerId < 0L) {
-                Object chat = mc.getChat(Math.abs(peerId));
-                if (chat != null) {
-                    String title = MappedReflect.getString(chat, "TLRPC$Chat", "title");
-                    if (title != null && !title.trim().isEmpty()) return title.trim();
-                }
-            } else {
-                Object user = mc.getUser(peerId);
-                if (user != null) {
-                    String fn = MappedReflect.getString(user, "TLRPC$User", "first_name");
-                    String ln = MappedReflect.getString(user, "TLRPC$User", "last_name");
-                    String un = MappedReflect.getString(user, "TLRPC$User", "username");
-                    StringBuilder sb = new StringBuilder();
-                    if (fn != null && !fn.trim().isEmpty()) sb.append(fn.trim());
-                    if (ln != null && !ln.trim().isEmpty()) {
-                        if (sb.length() > 0) sb.append(' ');
-                        sb.append(ln.trim());
-                    }
-                    if (sb.length() > 0) return sb.toString();
-                    if (un != null && !un.trim().isEmpty()) return "@" + un.trim();
-                }
-            }
-        } catch (Throwable ignored) {}
-        return "";
+        String title = LocalDialogCatalog.resolvePeerTitle(account, peerId);
+        return title != null ? title : "";
     }
 }

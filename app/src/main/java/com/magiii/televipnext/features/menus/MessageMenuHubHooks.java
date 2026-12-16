@@ -659,7 +659,7 @@ public final class MessageMenuHubHooks {
             List<MessageMenuConfig.CapturedNativeOption> hiddenNativeOptions,
             List<MessageMenuConfig.CapturedNativeOption> visibleNativeOptions) {
         int msgId = MessageMenuHooks.resolveMessageId(rawMsgObj);
-        String text = MessageMenuHooks.extractMessageText(rawMsgObj);
+        String text = com.magiii.televipnext.telegram.virtuals.messenger.MessageObject.extractText(rawMsgObj);
         boolean hasMedia = MessageMenuHooks.hasDownloadableMediaInMemory(rawMsgObj);
         boolean hasAudioOrVideo = MessageMenuHooks.hasAudioOrVideoDocumentInMemory(rawMsgObj);
         boolean isOutgoing = MessageMenuHooks.isOutgoingMessage(rawMsgObj);

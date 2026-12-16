@@ -41,6 +41,7 @@ import com.magiii.televipnext.telegram.virtuals.messenger.MessageObject;
 import com.magiii.televipnext.telegram.virtuals.messenger.MessagesController;
 import com.magiii.televipnext.telegram.virtuals.messenger.UserConfig;
 import com.magiii.televipnext.telegram.virtuals.tgnet.RequestDelegate;
+import com.magiii.televipnext.telegram.virtuals.tgnet.TLRPC;
 import com.magiii.televipnext.xposed.ReflectHelper;
 import com.magiii.televipnext.xposed.XposedCompat;
 
@@ -1657,15 +1658,7 @@ public final class ConfirmSendingHooks {
     private static void cancelPaidReactionDelegate(Object origDelegate) {
         if (origDelegate == null) return;
         try {
-            Object err = ClassLoad.newTlInstance(ClassNames.TL_ERROR);
-            if (err == null) {
-                Class<?> errCls = ClassLoad.getClass(ClassNames.TL_ERROR, Utils.classLoader, false);
-                if (errCls != null) err = ReflectHelper.allocateInstance(errCls);
-            }
-            if (err != null) {
-                MappedReflect.setInt(err, "TL_error", "code", 400);
-                MappedReflect.setObject(err, "TL_error", "text", "TELEVIP_PAID_REACTION_CANCELLED");
-            }
+            Object err = TLRPC.buildTlError(400, "TELEVIP_PAID_REACTION_CANCELLED");
             new RequestDelegate(origDelegate).run(null, err);
         } catch (Throwable ignored) {}
     }

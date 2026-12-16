@@ -28,6 +28,7 @@ import com.magiii.televipnext.design.uikit.UiSheetComponents;
 import com.magiii.televipnext.core.utils.Utils;
 import com.magiii.televipnext.telegram.virtuals.actionbar.Theme;
 import com.magiii.televipnext.telegram.virtuals.messenger.LocalDialogCatalog;
+import com.magiii.televipnext.telegram.virtuals.messenger.MessageObject;
 import com.magiii.televipnext.telegram.virtuals.messenger.UserConfig;
 import com.magiii.televipnext.telegram.virtuals.ui.ChatActivity;
 import com.magiii.televipnext.xposed.ReflectHelper;
@@ -187,7 +188,7 @@ public final class MessageMenuHooks {
                     AndroidHelpers.showToast(act, Translator.get(Keys.MsgMenuActionFailed));
                     return;
                 }
-                String text = extractMessageText(rawMsgObj);
+                String text = MessageObject.extractText(rawMsgObj);
                 if (!TextUtils.isEmpty(text) && act != null) {
                     String quote = "> " + truncateCodePointSafe(text, 300) + "\n";
                     AndroidHelpers.copyToClipboard(act, quote);
@@ -219,7 +220,7 @@ public final class MessageMenuHooks {
                 int msgId = resolveMessageId(rawMsgObj);
                 if (dialogId == 0L || msgId <= 0) return;
                 String chatTitle = resolveDialogTitle(account, dialogId);
-                String text = extractMessageText(rawMsgObj);
+                String text = MessageObject.extractText(rawMsgObj);
                 String snippet = !TextUtils.isEmpty(text)
                         ? truncateCodePointSafe(text, 140)
                         : ("[Media #" + msgId + "]");
@@ -237,7 +238,7 @@ public final class MessageMenuHooks {
             }
             case OPTION_FORWARD_PLAIN_TEXT: {
                 if (act != null && !act.isFinishing()) {
-                    String plain = extractMessageText(rawMsgObj);
+                    String plain = MessageObject.extractText(rawMsgObj);
                     if (!TextUtils.isEmpty(plain)) {
                         showForwardPlainTextPicker(act, account, plain);
                     }
@@ -378,7 +379,7 @@ public final class MessageMenuHooks {
     }
 
     private static void showCopyPartSheet(Activity activity, Object rawMsgObj) {
-        String fullText = extractMessageText(rawMsgObj);
+        String fullText = MessageObject.extractText(rawMsgObj);
         if (TextUtils.isEmpty(fullText)) return;
 
         UiDesign.Palette p = UiDesign.Palette.of(Theme.isLight());
@@ -570,20 +571,6 @@ public final class MessageMenuHooks {
             }
         }
         return false;
-    }
-
-    public static String extractMessageText(Object rawMsgObj) {
-        if (rawMsgObj == null) return "";
-        Object owner = MappedReflect.getObject(rawMsgObj, "MessageObject", "messageOwner");
-        if (owner != null) {
-            String s = MappedReflect.getString(owner, "TLRPC$Message", "message");
-            if (!TextUtils.isEmpty(s)) return s;
-        }
-        Object cap = MappedReflect.getObject(rawMsgObj, "MessageObject", "caption");
-        if (cap instanceof CharSequence && ((CharSequence) cap).length() > 0) return cap.toString();
-        Object txt = MappedReflect.getObject(rawMsgObj, "MessageObject", "messageText");
-        if (txt instanceof CharSequence && ((CharSequence) txt).length() > 0) return txt.toString();
-        return "";
     }
 
     public static int resolveMessageId(Object rawMsgObj) {
