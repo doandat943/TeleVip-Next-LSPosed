@@ -48,7 +48,7 @@ public class SettingsBackupCodecTest {
         prefs.put(Keys.ProxyScraper, true);
         prefs.put(Keys.ProxyScraperMaxCount, 50);
         prefs.put(Keys.ProxyScraperChannels, "ProxyMTProto,FastProxies");
-        prefs.put(Keys.DesignEngineData, "{\"material\":\"liquid_glass\",\"atmospherePackId\":\"vietnam_non_la\"}");
+        prefs.put(Keys.DesignEngineData, "{\"material\":\"frosted_glass\",\"atmospherePackId\":\"vietnam_non_la\"}");
         prefs.put(Keys.Language, "vi");
         prefs.put("LiquidGlassOpacityInt", 55);
         prefs.put("LiquidGlassBlurInt", 70);

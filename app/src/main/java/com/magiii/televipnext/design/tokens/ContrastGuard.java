@@ -41,15 +41,14 @@ public final class ContrastGuard {
         return color & 0xFF;
     }
 
-    /** Linearly blends {@code c1} toward {@code c2} by {@code ratio} in {@code [0, 1]}. */
+    /** Linearly blends RGB channels of {@code c1} toward {@code c2} by {@code ratio} while preserving {@code alpha(c1)}. */
     public static int blend(int c1, int c2, float ratio) {
         float t = Math.max(0f, Math.min(1f, ratio));
         float inv = 1f - t;
-        int a = Math.round(alpha(c1) * inv + alpha(c2) * t);
         int r = Math.round(red(c1) * inv + red(c2) * t);
         int g = Math.round(green(c1) * inv + green(c2) * t);
         int b = Math.round(blue(c1) * inv + blue(c2) * t);
-        return argb(a, r, g, b);
+        return argb(alpha(c1), r, g, b);
     }
 
     /** Composites a translucent {@code fg} over an opaque {@code bg}. */
@@ -91,15 +90,16 @@ public final class ContrastGuard {
     public static int ensureContrast(int fg, int bg, double minRatio) {
         int opaqueBg = bg | 0xFF000000;
         int fgAlpha = alpha(fg);
+        int effAlpha = fgAlpha == 0 ? 255 : fgAlpha;
         int opaqueFg = fg | 0xFF000000;
-        if (contrastRatio(opaqueFg, opaqueBg) >= minRatio) {
-            return fg;
+        if (contrastRatio(withAlpha(opaqueFg, effAlpha), opaqueBg) >= minRatio) {
+            return withAlpha(opaqueFg, effAlpha);
         }
 
-        double bgLum = relativeLuminance(opaqueBg);
-        int target = bgLum > 0.45 ? 0xFF0B111C : 0xFFF8FAFF;
-        if (contrastRatio(target, opaqueBg) < minRatio) {
-            target = bgLum > 0.45 ? 0xFF000000 : 0xFFFFFFFF;
+        boolean preferDark = contrastRatio(0xFF0B111C, opaqueBg) >= contrastRatio(0xFFF8FAFF, opaqueBg);
+        int target = preferDark ? 0xFF0B111C : 0xFFF8FAFF;
+        if (contrastRatio(withAlpha(target, effAlpha), opaqueBg) < minRatio) {
+            target = preferDark ? 0xFF000000 : 0xFFFFFFFF;
         }
 
         float lo = 0f;
@@ -108,14 +108,14 @@ public final class ContrastGuard {
         for (int i = 0; i < 12; i++) {
             float mid = (lo + hi) * 0.5f;
             int candidate = blend(opaqueFg, target, mid);
-            if (contrastRatio(candidate, opaqueBg) >= minRatio) {
+            if (contrastRatio(withAlpha(candidate, effAlpha), opaqueBg) >= minRatio) {
                 best = candidate;
                 hi = mid;
             } else {
                 lo = mid;
             }
         }
-        return withAlpha(best, fgAlpha == 0 ? 255 : fgAlpha);
+        return withAlpha(best, effAlpha);
     }
 
     /**
@@ -130,33 +130,6 @@ public final class ContrastGuard {
         }
         double inkRatio = contrastRatio(0xFF0F172A, surfaceColor);
         return whiteRatio >= inkRatio ? 0xFFFFFFFF : 0xFF0F172A;
-    }
-
-    /** Parses {@code #RRGGBB} or {@code #AARRGGBB} hex strings safely; returns {@code fallback} if invalid. */
-    public static int parseHexColor(String hex, int fallback) {
-        if (hex == null) return fallback;
-        String s = hex.trim();
-        if (s.startsWith("#")) s = s.substring(1);
-        if (s.length() == 6) {
-            try {
-                return (int) (0xFF000000L | Long.parseLong(s, 16));
-            } catch (NumberFormatException ignored) {
-                return fallback;
-            }
-        }
-        if (s.length() == 8) {
-            try {
-                return (int) Long.parseLong(s, 16);
-            } catch (NumberFormatException ignored) {
-                return fallback;
-            }
-        }
-        return fallback;
-    }
-
-    /** Formats an ARGB integer as uppercase {@code #RRGGBB}. */
-    public static String toRgbHex(int color) {
-        return String.format("#%06X", color & 0x00FFFFFF);
     }
 
     private static double linearizeChannel(double c) {

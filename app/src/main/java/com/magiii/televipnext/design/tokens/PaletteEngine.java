@@ -42,15 +42,21 @@ public final class PaletteEngine {
             boolean light,
             DesignConfig.State cfg,
             SurfaceMaterial overrideMaterial) {
+        DesignConfig.State liveState = DesignConfig.getState();
         DesignConfig.State state = cfg != null ? cfg : new DesignConfig.State();
         SurfaceMaterial material = overrideMaterial != null ? overrideMaterial : state.resolveMaterial();
         MaterialSpec spec = MaterialSpec.of(material);
-        Calendar cal = Calendar.getInstance();
-        AtmospherePack pack = AtmosphereEngine.resolveActivePack(
-                state,
-                cal.get(Calendar.YEAR),
-                cal.get(Calendar.MONTH) + 1,
-                cal.get(Calendar.DAY_OF_MONTH));
+        AtmospherePack pack;
+        if (cfg == liveState) {
+            pack = AtmosphereEngine.resolveActivePack();
+        } else {
+            Calendar cal = Calendar.getInstance();
+            pack = AtmosphereEngine.resolveActivePack(
+                    state,
+                    cal.get(Calendar.YEAR),
+                    cal.get(Calendar.MONTH) + 1,
+                    cal.get(Calendar.DAY_OF_MONTH));
+        }
 
         int accent;
         int secondary;
@@ -82,14 +88,13 @@ public final class PaletteEngine {
             secondary = ContrastGuard.blend(secondary, packSec, 0.70f);
         }
 
-        return synthesizeTokens(material, spec, pack, atmosphereTinted, light, accent, secondary, surfaceTint);
+        return synthesizeTokens(material, spec, atmosphereTinted, light, accent, secondary, surfaceTint);
     }
 
     /** Pure deterministic synthesizer usable directly in unit tests without Android Context. */
     public static ColorTokens synthesizeTokens(
             SurfaceMaterial material,
             MaterialSpec spec,
-            AtmospherePack pack,
             boolean atmosphereTinted,
             boolean light,
             int rawAccent,
@@ -156,7 +161,7 @@ public final class PaletteEngine {
 
             case FROSTED_GLASS:
                 if (light) {
-                    baseBg = ContrastGuard.blend(0xFFEEF4FB, surfaceTint, 0.45f);
+                    baseBg = 0xFFEEF4FB;
                     cardFillTop = ContrastGuard.argb(232, 255, 255, 255);
                     cardFillBottom = ContrastGuard.argb(198, 245, 250, 255);
                     cardBorderTop = ContrastGuard.argb(245, 255, 255, 255);
@@ -172,7 +177,7 @@ public final class PaletteEngine {
                     tabThumbTop = ContrastGuard.argb(248, 255, 255, 255);
                     tabThumbBorderTop = ContrastGuard.argb(255, 255, 255, 255);
                 } else {
-                    baseBg = ContrastGuard.blend(0xFF090F1B, surfaceTint, 0.45f);
+                    baseBg = 0xFF090F1B;
                     cardFillTop = ContrastGuard.argb(158, 30, 44, 68);
                     cardFillBottom = ContrastGuard.argb(128, 17, 26, 43);
                     cardBorderTop = ContrastGuard.argb(78, 255, 255, 255);
@@ -195,7 +200,7 @@ public final class PaletteEngine {
 
             case NEON_AURORA:
                 if (light) {
-                    baseBg = ContrastGuard.blend(0xFFF3F0FF, surfaceTint, 0.50f);
+                    baseBg = 0xFFF3F0FF;
                     cardFillTop = ContrastGuard.argb(242, 255, 255, 255);
                     cardFillBottom = ContrastGuard.withAlpha(ContrastGuard.blend(0xFFFFFFFF, rawAccent, 0.06f), 226);
                     cardBorderTop = ContrastGuard.withAlpha(rawAccent, 118);
@@ -211,7 +216,7 @@ public final class PaletteEngine {
                     tabThumbTop = ContrastGuard.argb(252, 255, 255, 255);
                     tabThumbBorderTop = ContrastGuard.withAlpha(rawAccent, 155);
                 } else {
-                    baseBg = ContrastGuard.blend(0xFF090717, surfaceTint, 0.50f);
+                    baseBg = 0xFF090717;
                     cardFillTop = ContrastGuard.argb(188, 28, 22, 56);
                     cardFillBottom = ContrastGuard.argb(166, 17, 14, 38);
                     cardBorderTop = ContrastGuard.withAlpha(rawAccent, 138);
@@ -235,7 +240,7 @@ public final class PaletteEngine {
             case CLEAN:
             default:
                 if (light) {
-                    baseBg = ContrastGuard.blend(0xFFF2F3F7, surfaceTint, 0.25f);
+                    baseBg = 0xFFF2F3F7;
                     cardFillTop = 0xFFFFFFFF;
                     cardFillBottom = 0xFFFFFFFF;
                     cardBorderTop = 0x160F172A;
@@ -251,7 +256,7 @@ public final class PaletteEngine {
                     tabThumbTop = 0xFFFFFFFF;
                     tabThumbBorderTop = 0x140F172A;
                 } else {
-                    baseBg = ContrastGuard.blend(0xFF101318, surfaceTint, 0.25f);
+                    baseBg = 0xFF101318;
                     cardFillTop = 0xFF1B1F27;
                     cardFillBottom = 0xFF1B1F27;
                     cardBorderTop = 0x1EFFFFFF;
@@ -267,8 +272,12 @@ public final class PaletteEngine {
                     tabThumbTop = 0xFF2B3240;
                     tabThumbBorderTop = 0x24FFFFFF;
                 }
-                glowPrimary = 0x00000000;
-                glowSecondary = 0x00000000;
+                glowPrimary = atmosphereTinted
+                        ? ContrastGuard.withAlpha(rawAccent, light ? 22 : 30)
+                        : 0x00000000;
+                glowSecondary = atmosphereTinted
+                        ? ContrastGuard.withAlpha(rawSecondary, light ? 10 : 14)
+                        : 0x00000000;
                 glowTertiary = 0x00000000;
                 break;
         }
@@ -292,10 +301,12 @@ public final class PaletteEngine {
         int successGreen = ContrastGuard.ensureContrast(light ? 0xFF15803D : 0xFF34D399, effectiveCardBg, 4.0);
 
         int nativeChipBg = ContrastGuard.withAlpha(accentBlue, light ? 26 : 44);
-        int nativeChipText = accentText;
+        int effectiveNativeChipBg = ContrastGuard.compositeOver(nativeChipBg, effectiveCardBg);
+        int nativeChipText = ContrastGuard.ensureContrast(rawAccent, effectiveNativeChipBg, ContrastGuard.MIN_TEXT_CONTRAST);
         int nativeChipBorder = ContrastGuard.withAlpha(accentBlue, light ? 88 : 112);
         int restartBadgeBg = ContrastGuard.withAlpha(warningOrange, light ? 32 : 46);
-        int restartBadgeText = warningOrange;
+        int effectiveRestartBg = ContrastGuard.compositeOver(restartBadgeBg, effectiveCardBg);
+        int restartBadgeText = ContrastGuard.ensureContrast(warningOrange, effectiveRestartBg, ContrastGuard.MIN_TEXT_CONTRAST);
 
         int divider = light ? 0x160F172A : 0x1EFFFFFF;
         int ripple = ContrastGuard.withAlpha(accentBlue, light ? 28 : 42);
@@ -307,7 +318,7 @@ public final class PaletteEngine {
         int switchThumb = 0xFFFFFFFF;
 
         return new ColorTokens(
-                material, spec, pack, atmosphereTinted, light,
+                material, spec, atmosphereTinted, light,
                 baseBg, glowPrimary, glowSecondary, glowTertiary,
                 cardFillTop, cardFillBottom, cardBorderTop, cardBorderBottom,
                 dialogFillTop, dialogFillBottom, dialogBorderTop, dialogBorderBottom,

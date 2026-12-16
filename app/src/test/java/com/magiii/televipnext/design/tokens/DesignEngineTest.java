@@ -40,8 +40,13 @@ public class DesignEngineTest {
         int fixedOnDark = ContrastGuard.ensureContrast(0xFF111827, 0xFF0A0F1A, ContrastGuard.MIN_TEXT_CONTRAST);
         assertTrue(ContrastGuard.contrastRatio(fixedOnDark, 0xFF0A0F1A) >= ContrastGuard.MIN_TEXT_CONTRAST);
 
-        assertEquals(0xFF123456, ContrastGuard.parseHexColor("#123456", 0));
-        assertEquals("#123456", ContrastGuard.toRgbHex(0xFF123456));
+        // Mid-tone backgrounds (L in 0.179..0.45) must pick the higher-contrast pole (dark ink)
+        int fixedOnGold = ContrastGuard.ensureContrast(0xFF007AFF, 0xFFE6A100, ContrastGuard.MIN_TEXT_CONTRAST);
+        assertTrue(ContrastGuard.contrastRatio(fixedOnGold, 0xFFE6A100) >= ContrastGuard.MIN_TEXT_CONTRAST);
+
+        // Translucent blend tint must preserve base alpha (never leak low alpha into opaque surfaces)
+        int blendedOpaque = ContrastGuard.blend(0xFFFFFFFF, 0x166A5F00, 0.25f);
+        assertEquals(0xFF, ContrastGuard.alpha(blendedOpaque));
 
         assertEquals(0xFFFFFFFF, ContrastGuard.bestOnColor(0xFF007AFF));
         assertEquals(0xFFFFFFFF, ContrastGuard.bestOnColor(0xFF2563EB));
@@ -55,7 +60,6 @@ public class DesignEngineTest {
                 ColorTokens tokens = PaletteEngine.synthesizeTokens(
                         material,
                         MaterialSpec.of(material),
-                        AtmospherePacks.VIETNAM_NON_LA,
                         true,
                         light,
                         0xFFC81E2B,
@@ -69,6 +73,12 @@ public class DesignEngineTest {
                         ContrastGuard.contrastRatio(tokens.textSecondary, effectiveCard) >= 4.5);
                 assertTrue(material + " light=" + light + " accent text contrast",
                         ContrastGuard.contrastRatio(tokens.accentText, effectiveCard) >= 4.5);
+                assertTrue(material + " light=" + light + " native chip text contrast",
+                        ContrastGuard.contrastRatio(tokens.nativeChipText,
+                                ContrastGuard.compositeOver(tokens.nativeChipBg, effectiveCard)) >= 4.5);
+                assertTrue(material + " light=" + light + " restart badge text contrast",
+                        ContrastGuard.contrastRatio(tokens.restartBadgeText,
+                                ContrastGuard.compositeOver(tokens.restartBadgeBg, effectiveCard)) >= 4.5);
                 assertTrue(material + " light=" + light + " button onAccent contrast",
                         ContrastGuard.contrastRatio(tokens.onAccentText, tokens.accentBlue) >= 3.0);
             }
@@ -197,7 +207,6 @@ public class DesignEngineTest {
                 ColorTokens tokens = PaletteEngine.synthesizeTokens(
                         material,
                         MaterialSpec.of(material),
-                        AtmospherePacks.NONE,
                         false,
                         light,
                         0xFF2563EB,

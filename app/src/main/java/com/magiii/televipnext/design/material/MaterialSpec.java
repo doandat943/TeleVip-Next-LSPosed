@@ -5,28 +5,27 @@ package com.magiii.televipnext.design.material;
  */
 public final class MaterialSpec {
 
-    public final SurfaceMaterial material;
+    private static final MaterialSpec SPEC_CLEAN = new MaterialSpec(14f, 20f, false, false, false, false);
+    private static final MaterialSpec SPEC_MATERIAL_YOU = new MaterialSpec(22f, 28f, false, false, true, false);
+    private static final MaterialSpec SPEC_FROSTED_GLASS = new MaterialSpec(20f, 26f, true, true, true, true);
+    private static final MaterialSpec SPEC_NEON_AURORA = new MaterialSpec(18f, 24f, true, true, true, true);
+
     public final float cardRadiusDp;
     public final float dialogRadiusDp;
-    public final float borderStrokeDp;
     public final boolean specularRim;
     public final boolean gradientControls;
     public final boolean useSegmentedTabs;
     public final boolean usesFloatingChrome;
 
     private MaterialSpec(
-            SurfaceMaterial material,
             float cardRadiusDp,
             float dialogRadiusDp,
-            float borderStrokeDp,
             boolean specularRim,
             boolean gradientControls,
             boolean useSegmentedTabs,
             boolean usesFloatingChrome) {
-        this.material = material;
         this.cardRadiusDp = cardRadiusDp;
         this.dialogRadiusDp = dialogRadiusDp;
-        this.borderStrokeDp = borderStrokeDp;
         this.specularRim = specularRim;
         this.gradientControls = gradientControls;
         this.useSegmentedTabs = useSegmentedTabs;
@@ -37,14 +36,14 @@ public final class MaterialSpec {
         SurfaceMaterial m = material != null ? material : SurfaceMaterial.CLEAN;
         switch (m) {
             case MATERIAL_YOU:
-                return new MaterialSpec(m, 22f, 28f, 0.75f, false, false, true, false);
+                return SPEC_MATERIAL_YOU;
             case FROSTED_GLASS:
-                return new MaterialSpec(m, 20f, 26f, 1.0f, true, true, true, true);
+                return SPEC_FROSTED_GLASS;
             case NEON_AURORA:
-                return new MaterialSpec(m, 18f, 24f, 1.15f, true, true, true, true);
+                return SPEC_NEON_AURORA;
             case CLEAN:
             default:
-                return new MaterialSpec(SurfaceMaterial.CLEAN, 14f, 20f, 0.75f, false, false, false, false);
+                return SPEC_CLEAN;
         }
     }
 }

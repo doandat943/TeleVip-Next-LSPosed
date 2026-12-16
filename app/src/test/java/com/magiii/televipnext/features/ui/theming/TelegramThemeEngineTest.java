@@ -1,6 +1,5 @@
 package com.magiii.televipnext.features.ui.theming;
 
-import com.magiii.televipnext.design.atmosphere.AtmospherePacks;
 import com.magiii.televipnext.design.custom.DesignConfig;
 import com.magiii.televipnext.design.material.MaterialSpec;
 import com.magiii.televipnext.design.material.SurfaceMaterial;
@@ -28,7 +27,6 @@ public class TelegramThemeEngineTest {
         return PaletteEngine.synthesizeTokens(
                 material,
                 MaterialSpec.of(material),
-                AtmospherePacks.NONE,
                 true,
                 light,
                 accent,

@@ -169,7 +169,7 @@ public final class UiDesign {
             this.switchOnStart = t.switchTrackOnStart;
             this.switchOnEnd = t.switchTrackOnEnd;
             this.switchOff = t.switchTrackOff;
-            this.switchDisabledTrack = ContrastGuard.withAlpha(t.switchTrackOff, light ? 120 : 110);
+            this.switchDisabledTrack = ContrastGuard.withAlpha(t.switchTrackOff, light ? 28 : 32);
             this.switchDisabledThumb = ContrastGuard.withAlpha(t.switchThumb, light ? 225 : 150);
         }
 
@@ -1302,11 +1302,11 @@ public final class UiDesign {
         }
 
         public void setChecked(boolean value, boolean animate) {
-            if (disabled || this.checked == value) return;
+            if (this.checked == value) return;
             this.checked = value;
             float target = value ? 1f : 0f;
             if (anim != null) anim.cancel();
-            if (!animate) {
+            if (!animate || disabled) {
                 progress = target;
                 invalidate();
                 return;
@@ -1453,7 +1453,6 @@ public final class UiDesign {
             if (this.enabledState != enabled) {
                 this.enabledState = enabled;
                 setEnabled(enabled);
-                setAlpha(enabled ? 1f : 0.45f);
                 invalidate();
             }
         }

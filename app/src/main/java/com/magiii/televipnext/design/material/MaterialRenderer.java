@@ -14,7 +14,6 @@ import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 
-import com.magiii.televipnext.design.atmosphere.AtmospherePack;
 import com.magiii.televipnext.design.tokens.ColorTokens;
 import com.magiii.televipnext.design.tokens.ContrastGuard;
 
@@ -25,23 +24,18 @@ public final class MaterialRenderer {
 
     private MaterialRenderer() {}
 
-    /** Creates the full-screen backdrop for the active {@link ColorTokens} and {@link AtmospherePack}. */
+    /** Creates the full-screen backdrop strictly from resolved {@link ColorTokens}. */
     public static Drawable createBackdropDrawable(ColorTokens t) {
-        AtmospherePack pack = t.atmosphere;
-        boolean tintBackdrop = t.atmosphereTinted && pack != null && pack.isActive();
-
         if (t.material == SurfaceMaterial.CLEAN) {
-            if (!tintBackdrop) {
+            if (Color.alpha(t.glowPrimary) == 0) {
                 return new ColorDrawable(t.baseBg);
             }
-            return new CleanAtmosphereBackdropDrawable(t, pack);
+            return new CleanAtmosphereBackdropDrawable(t);
         }
-
         if (t.material == SurfaceMaterial.MATERIAL_YOU) {
-            return new TonalAtmosphereBackdropDrawable(t, tintBackdrop ? pack : null);
+            return new TonalAtmosphereBackdropDrawable(t);
         }
-
-        return new AuroraBackdropDrawable(t, tintBackdrop ? pack : null);
+        return new AuroraBackdropDrawable(t);
     }
 
     public static Drawable createTopScrimDrawable(ColorTokens t) {
@@ -62,13 +56,9 @@ public final class MaterialRenderer {
 
         TopScrimDrawable(ColorTokens t) {
             this.floatingChrome = t.spec.usesFloatingChrome;
-            int tintedBase = t.baseBg;
-            if (floatingChrome) {
-                int tint = (t.atmosphere != null && t.atmosphere.isActive())
-                        ? (t.light ? t.atmosphere.accentLight : t.atmosphere.accentDark)
-                        : t.accentBlue;
-                tintedBase = ContrastGuard.blend(t.baseBg, tint, t.light ? 0.08f : 0.12f);
-            }
+            int tintedBase = floatingChrome
+                    ? ContrastGuard.blend(t.baseBg, t.accentBlue, t.light ? 0.08f : 0.12f)
+                    : t.baseBg;
             this.topSolid = ContrastGuard.withAlpha(tintedBase, 255);
             this.midFrosted = ContrastGuard.withAlpha(tintedBase, 235);
         }
@@ -88,7 +78,7 @@ public final class MaterialRenderer {
                 lastH = h;
                 paint.setShader(new LinearGradient(
                         0f, b.top, 0f, b.bottom,
-                        new int[]{topSolid, topSolid, midFrosted, Color.TRANSPARENT},
+                        new int[]{topSolid, topSolid, midFrosted, ContrastGuard.withAlpha(topSolid, 0)},
                         new float[]{0f, 0.56f, 0.84f, 1.0f},
                         Shader.TileMode.CLAMP));
             }
@@ -100,29 +90,9 @@ public final class MaterialRenderer {
         @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
     }
 
-    public static Drawable createCardDrawable(ColorTokens t, float density) {
-        return createSurfaceDrawable(
-                t, t.cardFillTop, t.cardFillBottom, t.cardBorderTop, t.cardBorderBottom,
-                t.spec.cardRadiusDp * density, t.spec.borderStrokeDp * density);
-    }
-
-    public static Drawable createPrimaryButtonDrawable(ColorTokens t, float radiusPx, float density) {
-        if (t.spec.gradientControls) {
-            return new SpecularGlassDrawable(
-                    t.switchTrackOnStart, t.switchTrackOnEnd,
-                    Color.argb(140, 255, 255, 255), Color.argb(30, 255, 255, 255),
-                    radiusPx, density);
-        }
-        GradientDrawable bg = new GradientDrawable();
-        bg.setShape(GradientDrawable.RECTANGLE);
-        bg.setCornerRadius(radiusPx);
-        bg.setColor(t.accentBlue);
-        return bg;
-    }
-
     /**
      * Creates a high-contrast dark floating toast pill across all 4 {@link SurfaceMaterial} modes
-     * (solid slate for Clean / Material You; smoked dark specular glass for Liquid Glass &amp; Neon
+     * (solid slate for Clean / Material You; smoked dark specular glass for Frosted Glass &amp; Neon
      * Aurora in BOTH Light and Dark modes) so floating toasts pop crisply over light &amp; dark cards
      * and guarantee WCAG AAA (&gt;12:1) contrast with {@link #resolveFloatingToastTextColor(ColorTokens)}.
      */
@@ -144,7 +114,7 @@ public final class MaterialRenderer {
             int borderBottom = ContrastGuard.withAlpha(t.accentSecondary, 92);
             return new SpecularGlassDrawable(fillTop, fillBottom, borderTop, borderBottom, radiusPx, strokePx);
         }
-        // LIQUID_GLASS smoked dark glass pill (crisp in both Light & Dark modes)
+        // FROSTED_GLASS smoked dark glass pill (crisp in both Light & Dark modes)
         int fillTop = ContrastGuard.argb(232, 22, 33, 52);
         int fillBottom = ContrastGuard.argb(224, 13, 21, 36);
         int borderTop = ContrastGuard.argb(96, 255, 255, 255);
@@ -159,37 +129,16 @@ public final class MaterialRenderer {
         return 0xFFF8FAFC;
     }
 
-    private static Drawable createSurfaceDrawable(
-            ColorTokens t,
-            int fillTop, int fillBottom,
-            int borderTop, int borderBottom,
-            float radiusPx, float strokePx) {
-        if (t.spec.specularRim) {
-            return new SpecularGlassDrawable(
-                    fillTop, fillBottom, borderTop, borderBottom, radiusPx, Math.max(1f, strokePx));
-        }
-        GradientDrawable bg = new GradientDrawable();
-        bg.setShape(GradientDrawable.RECTANGLE);
-        bg.setCornerRadius(radiusPx);
-        bg.setColor(fillTop);
-        if (Color.alpha(borderTop) > 0) {
-            bg.setStroke(Math.max(1, Math.round(strokePx)), borderTop);
-        }
-        return bg;
-    }
-
     /** Clean top-down subtle atmospheric shimmer over {@code baseBg}. */
     private static final class CleanAtmosphereBackdropDrawable extends Drawable {
         private final ColorTokens t;
-        private final AtmospherePack pack;
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private LinearGradient cachedShader;
         private int lastW = -1;
         private int lastH = -1;
 
-        CleanAtmosphereBackdropDrawable(ColorTokens t, AtmospherePack pack) {
+        CleanAtmosphereBackdropDrawable(ColorTokens t) {
             this.t = t;
-            this.pack = pack;
         }
 
         @Override
@@ -204,11 +153,11 @@ public final class MaterialRenderer {
             if (w != lastW || h != lastH || cachedShader == null) {
                 lastW = w;
                 lastH = h;
-                int wash = t.light ? pack.backdropWashLight : pack.backdropWashDark;
-                int mid = ContrastGuard.withAlpha(t.light ? pack.secondaryLight : pack.secondaryDark, t.light ? 10 : 14);
+                int wash = t.glowPrimary;
+                int mid = t.glowSecondary;
                 cachedShader = new LinearGradient(
                         0f, b.top, 0f, b.top + h * 0.42f,
-                        new int[]{wash, mid, Color.TRANSPARENT},
+                        new int[]{wash, mid, ContrastGuard.withAlpha(mid, 0)},
                         new float[]{0f, 0.48f, 1f},
                         Shader.TileMode.CLAMP);
             }
@@ -224,15 +173,13 @@ public final class MaterialRenderer {
     /** Material You soft tonal gradient wash. */
     private static final class TonalAtmosphereBackdropDrawable extends Drawable {
         private final ColorTokens t;
-        private final AtmospherePack pack;
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private LinearGradient cachedShader;
         private int lastW = -1;
         private int lastH = -1;
 
-        TonalAtmosphereBackdropDrawable(ColorTokens t, AtmospherePack pack) {
+        TonalAtmosphereBackdropDrawable(ColorTokens t) {
             this.t = t;
-            this.pack = pack;
         }
 
         @Override
@@ -245,16 +192,14 @@ public final class MaterialRenderer {
             paint.setColor(t.baseBg);
             canvas.drawRect(b, paint);
 
-            int topTint = pack != null
-                    ? (t.light ? pack.backdropWashLight : pack.backdropWashDark)
-                    : t.glowPrimary;
+            int topTint = t.glowPrimary;
             if (Color.alpha(topTint) > 0) {
                 if (w != lastW || h != lastH || cachedShader == null) {
                     lastW = w;
                     lastH = h;
                     cachedShader = new LinearGradient(
                             0f, b.top, w * 0.35f, b.top + h * 0.55f,
-                            new int[]{topTint, Color.TRANSPARENT},
+                            new int[]{topTint, ContrastGuard.withAlpha(topTint, 0)},
                             null, Shader.TileMode.CLAMP);
                 }
                 paint.setShader(cachedShader);
@@ -267,10 +212,9 @@ public final class MaterialRenderer {
         @Override public int getOpacity() { return PixelFormat.OPAQUE; }
     }
 
-    /** Multi-orb ambient radial aurora backdrop for Liquid Glass &amp; Neon Aurora. */
+    /** Multi-orb ambient radial aurora backdrop for Frosted Glass &amp; Neon Aurora. */
     private static final class AuroraBackdropDrawable extends Drawable {
         private final ColorTokens t;
-        private final AtmospherePack pack;
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private int lastW = -1;
         private int lastH = -1;
@@ -278,9 +222,8 @@ public final class MaterialRenderer {
         private RadialGradient g2;
         private RadialGradient g3;
 
-        AuroraBackdropDrawable(ColorTokens t, AtmospherePack pack) {
+        AuroraBackdropDrawable(ColorTokens t) {
             this.t = t;
-            this.pack = pack;
         }
 
         private void ensureShaders(int w, int h) {
@@ -294,17 +237,10 @@ public final class MaterialRenderer {
             int c1 = t.glowPrimary;
             int c2 = t.glowSecondary;
             int c3 = t.glowTertiary;
-            if (pack != null) {
-                int p1 = t.light ? pack.accentLight : pack.accentDark;
-                int p2 = t.light ? pack.secondaryLight : pack.secondaryDark;
-                c1 = ContrastGuard.withAlpha(p1, Math.max(Color.alpha(c1), t.light ? 42 : 76));
-                c2 = ContrastGuard.withAlpha(p2, Math.max(Color.alpha(c2), t.light ? 34 : 58));
-                c3 = ContrastGuard.withAlpha(ContrastGuard.blend(p1, p2, 0.5f), t.light ? 26 : 44);
-            }
 
-            g1 = new RadialGradient(w * 0.14f, h * 0.08f, Math.max(1f, r1), c1, Color.TRANSPARENT, Shader.TileMode.CLAMP);
-            g2 = new RadialGradient(w * 0.90f, h * 0.30f, Math.max(1f, r2), c2, Color.TRANSPARENT, Shader.TileMode.CLAMP);
-            g3 = new RadialGradient(w * 0.30f, h * 0.88f, Math.max(1f, r3), c3, Color.TRANSPARENT, Shader.TileMode.CLAMP);
+            g1 = new RadialGradient(w * 0.14f, h * 0.08f, Math.max(1f, r1), c1, ContrastGuard.withAlpha(c1, 0), Shader.TileMode.CLAMP);
+            g2 = new RadialGradient(w * 0.90f, h * 0.30f, Math.max(1f, r2), c2, ContrastGuard.withAlpha(c2, 0), Shader.TileMode.CLAMP);
+            g3 = new RadialGradient(w * 0.30f, h * 0.88f, Math.max(1f, r3), c3, ContrastGuard.withAlpha(c3, 0), Shader.TileMode.CLAMP);
         }
 
         @Override

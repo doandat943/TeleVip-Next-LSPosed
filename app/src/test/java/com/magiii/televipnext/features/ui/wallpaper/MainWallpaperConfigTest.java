@@ -42,9 +42,9 @@ public class MainWallpaperConfigTest {
         DesignConfig.State def = new DesignConfig.State();
         def.normalize();
         assertEquals(DesignConfig.MAIN_WALLPAPER_OFF, def.telegramMainWallpaperMode);
-        assertEquals(20, def.telegramMainWallpaperDim);
+        assertEquals(0, def.telegramMainWallpaperDim);
         assertEquals(0, def.telegramMainWallpaperBlur);
-        assertTrue(def.telegramMainWallpaperTint);
+        assertFalse(def.telegramMainWallpaperTint);
         assertFalse(DesignConfig.isMainWallpaperEnabled());
 
         def.telegramMainWallpaperMode = "invalid_mode";

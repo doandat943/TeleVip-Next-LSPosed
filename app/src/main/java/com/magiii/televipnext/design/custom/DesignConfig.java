@@ -14,8 +14,6 @@ import java.util.function.Consumer;
  */
 public final class DesignConfig {
 
-    public static final int SCHEMA_VERSION = 2;
-
     public static final String WALLPAPER_MODE_TELEGRAM = "telegram";
     public static final String WALLPAPER_MODE_GRADIENT = "gradient";
     public static final String WALLPAPER_MODE_PATTERN = "pattern";
@@ -47,7 +45,6 @@ public final class DesignConfig {
     }
 
     public static final class State {
-        public int schemaVersion = SCHEMA_VERSION;
         /** Surface Material slug ({@code clean}, {@code material_you}, {@code frosted_glass}, {@code neon_aurora}). */
         public String material = SurfaceMaterial.CLEAN.slug;
         /** Atmosphere mode ({@code auto}, {@code pack}, {@code off}). */
@@ -89,15 +86,14 @@ public final class DesignConfig {
         /** Monotonic version counter bumped whenever user picks or clears a custom main-screen wallpaper photo. */
         public long telegramMainWallpaperImageVer = 0L;
         /** Apply active Material tint overlay to main-screen wallpaper. */
-        public boolean telegramMainWallpaperTint = true;
+        public boolean telegramMainWallpaperTint = false;
         /** Scrim/dim percentage ({@code 0..85}%) on main-screen wallpaper for chat row readability. */
-        public int telegramMainWallpaperDim = 20;
+        public int telegramMainWallpaperDim = 0;
         /** Pre-blur radius ({@code 0..25}) applied to main-screen wallpaper bitmap. */
         public int telegramMainWallpaperBlur = 0;
 
         public State copy() {
             State c = new State();
-            c.schemaVersion = schemaVersion;
             c.material = material;
             c.atmosphereMode = atmosphereMode;
             c.atmospherePackId = atmospherePackId;
@@ -125,7 +121,6 @@ public final class DesignConfig {
         }
 
         public void normalize() {
-            schemaVersion = SCHEMA_VERSION;
             material = SurfaceMaterial.fromSlug(material).slug;
             atmosphereMode = AtmosphereEngine.normalizeMode(atmosphereMode);
             if (!AtmospherePacks.isBuiltInId(atmospherePackId) || AtmospherePacks.ID_NONE.equals(atmospherePackId)) {
@@ -205,7 +200,7 @@ public final class DesignConfig {
     }
 
     public static void setParticleIntensity(int intensityPercent) {
-        update(s -> s.particleIntensity = Math.max(0, Math.min(100, intensityPercent)));
+        update(s -> s.particleIntensity = intensityPercent);
     }
 
     public static void setApplyAtmosphereToTelegram(boolean enabled) {
@@ -249,25 +244,15 @@ public final class DesignConfig {
     }
 
     public static void setTelegramChatWallpaperDim(int dimPercent) {
-        update(s -> s.telegramChatWallpaperDim = Math.max(0, Math.min(75, dimPercent)));
+        update(s -> s.telegramChatWallpaperDim = dimPercent);
     }
 
     public static void setTelegramChatWallpaperMode(String mode) {
-        String normalized = normalizeWallpaperMode(mode);
-        update(s -> s.telegramChatWallpaperMode = normalized);
-    }
-
-    public static void bumpTelegramChatWallpaperImageVersion() {
-        update(s -> s.telegramChatWallpaperImageVer = System.currentTimeMillis());
+        update(s -> s.telegramChatWallpaperMode = mode);
     }
 
     public static void setTelegramMainWallpaperMode(String mode) {
-        String normalized = normalizeMainWallpaperMode(mode);
-        update(s -> s.telegramMainWallpaperMode = normalized);
-    }
-
-    public static void bumpTelegramMainWallpaperImageVersion() {
-        update(s -> s.telegramMainWallpaperImageVer = System.currentTimeMillis());
+        update(s -> s.telegramMainWallpaperMode = mode);
     }
 
     public static void setTelegramMainWallpaperTint(boolean enabled) {
@@ -275,11 +260,11 @@ public final class DesignConfig {
     }
 
     public static void setTelegramMainWallpaperDim(int dimPercent) {
-        update(s -> s.telegramMainWallpaperDim = Math.max(0, Math.min(85, dimPercent)));
+        update(s -> s.telegramMainWallpaperDim = dimPercent);
     }
 
     public static void setTelegramMainWallpaperBlur(int blurRadius) {
-        update(s -> s.telegramMainWallpaperBlur = Math.max(0, Math.min(25, blurRadius)));
+        update(s -> s.telegramMainWallpaperBlur = blurRadius);
     }
 
     public static State parseFromJson(String json) {

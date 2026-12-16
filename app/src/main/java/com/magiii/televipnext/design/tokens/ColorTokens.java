@@ -1,18 +1,16 @@
 package com.magiii.televipnext.design.tokens;
 
-import com.magiii.televipnext.design.atmosphere.AtmospherePack;
 import com.magiii.televipnext.design.material.MaterialSpec;
 import com.magiii.televipnext.design.material.SurfaceMaterial;
 
 /**
  * Immutable semantic color &amp; geometry token snapshot resolved by {@link PaletteEngine}
- * from the active {@link SurfaceMaterial} and optional {@link AtmospherePack} tint.
+ * from the active {@link SurfaceMaterial} and optional Atmosphere accent tint.
  */
 public final class ColorTokens {
 
     public final SurfaceMaterial material;
     public final MaterialSpec spec;
-    public final AtmospherePack atmosphere;
     public final boolean atmosphereTinted;
     public final boolean light;
 
@@ -72,7 +70,6 @@ public final class ColorTokens {
     public ColorTokens(
             SurfaceMaterial material,
             MaterialSpec spec,
-            AtmospherePack atmosphere,
             boolean atmosphereTinted,
             boolean light,
             int baseBg,
@@ -116,7 +113,6 @@ public final class ColorTokens {
             int switchThumb) {
         this.material = material;
         this.spec = spec;
-        this.atmosphere = atmosphere;
         this.atmosphereTinted = atmosphereTinted;
         this.light = light;
         this.baseBg = baseBg;
