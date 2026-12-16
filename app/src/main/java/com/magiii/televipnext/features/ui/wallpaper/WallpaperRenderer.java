@@ -22,8 +22,8 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * Pure bitmap, mesh gradient, procedural pattern, and shared scrim/tint rendering pipeline
- * used by {@link ChatWallpaperEngine}, {@link MainWallpaperEngine}, and {@link ChatWallpaperMoodOverlay}.
+ * Pure bitmap, mesh gradient, and procedural pattern rendering pipeline used by
+ * {@link ChatWallpaperEngine} and {@link MainWallpaperEngine}.
  */
 public final class WallpaperRenderer {
 
@@ -54,27 +54,6 @@ public final class WallpaperRenderer {
                 + "|" + Integer.toHexString(sec)
                 + "|" + packKey
                 + "|" + imageVer;
-    }
-
-    /**
-     * Accent tint wash applies only to Telegram's native wallpaper or a user Photo; Gradient and
-     * Pattern are already synthesized from the active Accent Color, so tinting them would double-wash.
-     */
-    public static boolean isTintApplicable(String effectiveMode) {
-        return DesignConfig.WALLPAPER_MODE_TELEGRAM.equals(effectiveMode)
-                || DesignConfig.WALLPAPER_MODE_IMAGE.equals(effectiveMode);
-    }
-
-    /** Shared dimming scrim color across Chat and Main screen wallpapers (light scrim in Light mode, pure black in AMOLED). */
-    public static int resolveDimScrimColor(boolean isDark, boolean amoled) {
-        if (!isDark) return 0xFFF5F7FB;
-        return amoled ? 0xFF000000 : 0xFF0A0D13;
-    }
-
-    /** Shared tint wash RGB across Chat and Main screen wallpapers (lifts WCAG-dark Light accents to pastel). */
-    public static int resolveTintWashColor(int accent, boolean isDark) {
-        int opaque = accent | 0xFF000000;
-        return isDark ? opaque : ContrastGuard.blend(0xFFFFFFFF, opaque, 0.55f);
     }
 
     /**

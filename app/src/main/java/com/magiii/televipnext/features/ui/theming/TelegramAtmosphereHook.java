@@ -24,7 +24,6 @@ import com.magiii.televipnext.design.atmosphere.ParticleOverlayView;
 import com.magiii.televipnext.design.custom.DesignConfig;
 import com.magiii.televipnext.design.uikit.UiDesign;
 import com.magiii.televipnext.features.ui.wallpaper.ChatWallpaperEngine;
-import com.magiii.televipnext.features.ui.wallpaper.ChatWallpaperMoodOverlay;
 import com.magiii.televipnext.features.ui.wallpaper.MainWallpaperEngine;
 import com.magiii.televipnext.telegram.virtuals.actionbar.Theme;
 import com.magiii.televipnext.xposed.BaseMethodHook;
@@ -115,15 +114,11 @@ public final class TelegramAtmosphereHook {
                 + cfg.particleIntensity + "|"
                 + TelegramThemeEngine.buildPaletteAndMaterialSignature(cfg) + "|"
                 + cfg.amoledBlackTelegram + "|"
-                + cfg.telegramChatWallpaperTint + "|"
-                + cfg.telegramChatWallpaperDim + "|"
                 + cfg.telegramChatWallpaperMode + "|"
                 + cfg.telegramChatWallpaperImageVer + "|"
                 + cfg.telegramMainWallpaperMode + "|"
                 + cfg.telegramMainWallpaperImageVer + "|"
-                + cfg.telegramMainWallpaperBlur + "|"
-                + cfg.telegramMainWallpaperDim + "|"
-                + cfg.telegramMainWallpaperTint;
+                + cfg.telegramMainWallpaperBlur;
     }
 
     /**
@@ -423,21 +418,6 @@ public final class TelegramAtmosphereHook {
 
             DesignConfig.State cfg = DesignConfig.getState();
             boolean light = Theme.isLight();
-
-            // 1. Chat Wallpaper Color Tint & Dimming layer (works independently of Atmosphere Pack;
-            //    mounted right above Telegram's 6 wallpaper layers and behind particles + chatListView)
-            String effectiveChatMode = ChatWallpaperEngine.resolveEffectiveModeForChat(chatActivity, cfg);
-            ChatWallpaperMoodOverlay.sync(host, contentView, chatListView, targetIdx, cfg, effectiveChatMode, light);
-
-            // Recompute targetIdx right before chatListView (or right after mood layer on fallback)
-            if (chatListView != null && chatListView.getParent() == host) {
-                targetIdx = host.indexOfChild(chatListView);
-            } else {
-                View moodView = host.findViewWithTag(ChatWallpaperMoodOverlay.TAG);
-                if (moodView != null && moodView.getParent() == host) {
-                    targetIdx = host.indexOfChild(moodView) + 1;
-                }
-            }
 
             AtmospherePack pack = AtmosphereEngine.resolveActivePack();
             boolean show = cfg != null

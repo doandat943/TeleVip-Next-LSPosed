@@ -42,32 +42,24 @@ public class MainWallpaperConfigTest {
         DesignConfig.State def = new DesignConfig.State();
         def.normalize();
         assertEquals(DesignConfig.MAIN_WALLPAPER_OFF, def.telegramMainWallpaperMode);
-        assertEquals(0, def.telegramMainWallpaperDim);
         assertEquals(0, def.telegramMainWallpaperBlur);
-        assertFalse(def.telegramMainWallpaperTint);
         assertFalse(DesignConfig.isMainWallpaperEnabled());
 
         def.telegramMainWallpaperMode = "invalid_mode";
-        def.telegramMainWallpaperDim = 150;
         def.telegramMainWallpaperBlur = -4;
         def.telegramMainWallpaperImageVer = -10L;
         def.normalize();
         assertEquals(DesignConfig.MAIN_WALLPAPER_OFF, def.telegramMainWallpaperMode);
-        assertEquals(75, def.telegramMainWallpaperDim);
         assertEquals(0, def.telegramMainWallpaperBlur);
         assertEquals(0L, def.telegramMainWallpaperImageVer);
 
         def.telegramMainWallpaperMode = DesignConfig.MAIN_WALLPAPER_IMAGE;
-        def.telegramMainWallpaperDim = 55;
         def.telegramMainWallpaperBlur = 18;
-        def.telegramMainWallpaperTint = false;
         def.telegramMainWallpaperImageVer = 123456789L;
         String json = DesignConfig.toJson(def);
         DesignConfig.State parsed = DesignConfig.parseFromJson(json);
         assertEquals(DesignConfig.MAIN_WALLPAPER_IMAGE, parsed.telegramMainWallpaperMode);
-        assertEquals(55, parsed.telegramMainWallpaperDim);
         assertEquals(18, parsed.telegramMainWallpaperBlur);
-        assertFalse(parsed.telegramMainWallpaperTint);
         assertEquals(123456789L, parsed.telegramMainWallpaperImageVer);
 
         DesignConfig.State same = new DesignConfig.State();
@@ -89,9 +81,7 @@ public class MainWallpaperConfigTest {
     public void backupRoundTripPreservesMainWallpaperInsideDesignEngineData() {
         DesignConfig.State st = new DesignConfig.State();
         st.telegramMainWallpaperMode = DesignConfig.MAIN_WALLPAPER_PATTERN;
-        st.telegramMainWallpaperDim = 60;
         st.telegramMainWallpaperBlur = 12;
-        st.telegramMainWallpaperTint = false;
 
         Map<String, Object> prefs = new LinkedHashMap<>();
         prefs.put(Keys.DesignEngineData, DesignConfig.toJson(st));
@@ -102,9 +92,7 @@ public class MainWallpaperConfigTest {
         String restoredJson = (String) plan.flatSettings.get(Keys.DesignEngineData);
         DesignConfig.State restored = DesignConfig.parseFromJson(restoredJson);
         assertEquals(DesignConfig.MAIN_WALLPAPER_PATTERN, restored.telegramMainWallpaperMode);
-        assertEquals(60, restored.telegramMainWallpaperDim);
         assertEquals(12, restored.telegramMainWallpaperBlur);
-        assertFalse(restored.telegramMainWallpaperTint);
     }
 
     interface FakeR8BlurIface {

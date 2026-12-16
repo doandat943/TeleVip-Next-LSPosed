@@ -3,7 +3,6 @@ package com.magiii.televipnext.features.ui.wallpaper;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
-import android.graphics.Color;
 import android.graphics.LinearGradient;
 import android.graphics.Matrix;
 import android.graphics.Paint;
@@ -136,17 +135,11 @@ public final class MainWallpaperEngine {
         final Bitmap bitmap;
         final boolean isDark;
         final boolean amoled;
-        final ColorTokens tokens;
-        final boolean tint;
-        final int dimPercent;
 
-        Snapshot(Bitmap bitmap, boolean isDark, boolean amoled, ColorTokens tokens, boolean tint, int dimPercent) {
+        Snapshot(Bitmap bitmap, boolean isDark, boolean amoled) {
             this.bitmap = bitmap;
             this.isDark = isDark;
             this.amoled = amoled;
-            this.tokens = tokens;
-            this.tint = tint;
-            this.dimPercent = dimPercent;
         }
     }
 
@@ -207,8 +200,6 @@ public final class MainWallpaperEngine {
         sb.append(mode)
                 .append('|').append(st.telegramMainWallpaperImageVer)
                 .append('|').append(st.telegramMainWallpaperBlur)
-                .append('|').append(st.telegramMainWallpaperDim)
-                .append('|').append(st.telegramMainWallpaperTint)
                 .append('|').append(st.amoledBlackTelegram)
                 .append('|').append(TelegramThemeEngine.buildAccentSignature(st));
         if (DesignConfig.MAIN_WALLPAPER_SAME_AS_CHAT.equals(mode)) {
@@ -301,7 +292,7 @@ public final class MainWallpaperEngine {
         boolean amoled = cfg.amoledBlackTelegram && isDark;
         int blur = Math.max(0, Math.min(25, cfg.telegramMainWallpaperBlur));
         if (DesignConfig.WALLPAPER_MODE_TELEGRAM.equals(effectiveMode)) {
-            return resolveNativeTelegramSnapshot(ctx, cfg, isDark, tokens, amoled, blur);
+            return resolveNativeTelegramSnapshot(ctx, isDark, amoled, blur);
         }
 
         boolean fromChat = DesignConfig.MAIN_WALLPAPER_SAME_AS_CHAT.equals(cfg.telegramMainWallpaperMode);
@@ -327,8 +318,7 @@ public final class MainWallpaperEngine {
             WallpaperRenderer.executor().execute(() ->
                     buildAndCacheAsync(fMode, fFile, tokens, pack, isDark, amoled, blur, key));
         }
-        boolean applyTint = cfg.telegramMainWallpaperTint && WallpaperRenderer.isTintApplicable(effectiveMode);
-        return new Snapshot(lookup.value, isDark, amoled, tokens, applyTint, cfg.telegramMainWallpaperDim);
+        return new Snapshot(lookup.value, isDark, amoled);
     }
 
     private static void buildAndCacheAsync(
@@ -362,9 +352,7 @@ public final class MainWallpaperEngine {
 
     private static Snapshot resolveNativeTelegramSnapshot(
             Context ctx,
-            DesignConfig.State cfg,
             boolean isDark,
-            ColorTokens tokens,
             boolean amoled,
             int blur) {
         Drawable nativeWp = Theme.getCachedWallpaperNonBlocking();
@@ -384,7 +372,7 @@ public final class MainWallpaperEngine {
                     }
                 });
             }
-            return new Snapshot(lookup.value, isDark, amoled, tokens, cfg.telegramMainWallpaperTint, cfg.telegramMainWallpaperDim);
+            return new Snapshot(lookup.value, isDark, amoled);
         }
 
         DisplayMetrics dm = (ctx != null && ctx.getResources() != null) ? ctx.getResources().getDisplayMetrics() : null;
@@ -399,7 +387,7 @@ public final class MainWallpaperEngine {
 
         WallpaperBitmapSlot.LookupResult<Bitmap> lookup = BITMAP_SLOT.lookupOrClaim(key, isDark, blur > 0);
         if (lookup.exactHit) {
-            return new Snapshot(lookup.value, isDark, amoled, tokens, cfg.telegramMainWallpaperTint, cfg.telegramMainWallpaperDim);
+            return new Snapshot(lookup.value, isDark, amoled);
         }
         Bitmap bmp = lookup.value;
         if (blur <= 0 || lookup.shouldDispatch) {
@@ -435,7 +423,7 @@ public final class MainWallpaperEngine {
                 BITMAP_SLOT.failInFlight(key);
             }
         }
-        return new Snapshot(bmp, isDark, amoled, tokens, cfg.telegramMainWallpaperTint, cfg.telegramMainWallpaperDim);
+        return new Snapshot(bmp, isDark, amoled);
     }
 
     private static Bitmap rasterizeNativeWallpaperDrawable(Drawable nativeWp, int targetW, int targetH) {
@@ -541,20 +529,6 @@ public final class MainWallpaperEngine {
         } else {
             int baseColor = snap.isDark ? (snap.amoled ? 0xFF000000 : 0xFF0F141B) : 0xFFF3F6FA;
             overlayPaint.setColor(baseColor);
-            canvas.drawRect(0f, 0f, width, height, overlayPaint);
-        }
-
-        if (snap.tint && snap.tokens != null) {
-            int wash = WallpaperRenderer.resolveTintWashColor(snap.tokens.accentSeed, snap.isDark);
-            int tintAlpha = snap.isDark ? (snap.amoled ? 10 : 22) : 16;
-            overlayPaint.setColor(Color.argb(tintAlpha, Color.red(wash), Color.green(wash), Color.blue(wash)));
-            canvas.drawRect(0f, 0f, width, height, overlayPaint);
-        }
-
-        if (snap.dimPercent > 0) {
-            int alpha = Math.max(0, Math.min(255, Math.round(snap.dimPercent / 100f * 255f)));
-            int scrimBase = WallpaperRenderer.resolveDimScrimColor(snap.isDark, snap.amoled);
-            overlayPaint.setColor(Color.argb(alpha, Color.red(scrimBase), Color.green(scrimBase), Color.blue(scrimBase)));
             canvas.drawRect(0f, 0f, width, height, overlayPaint);
         }
     }

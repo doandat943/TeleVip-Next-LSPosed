@@ -36,7 +36,7 @@ import java.util.List;
  *     <li><b>Tab 1 — Style:</b> Horizontal Surface Material carousel, Hide Seen-style collapsible
  *         Telegram Theme switch group, and AMOLED Pure Black toggle.</li>
  *     <li><b>Tab 2 — Wallpapers:</b> Unified Chat &amp; Main Screen switcher with live interactive
- *         preview, miniature wallpaper tiles, and consistent tint/dim/blur adjustments delegated to
+ *         preview, miniature wallpaper tiles, and main-screen blur delegated to
  *         {@link DesignWallpapersTabBuilder}.</li>
  *     <li><b>Tab 3 — Atmosphere:</b> Live preview banner, Off / Auto Seasonal / 8 Cultural &amp;
  *         Holiday packs, motion &amp; explicit accent tint controls, and collapsible Telegram
@@ -69,18 +69,10 @@ public final class DesignStudioSheet {
 
     static final UiOptionSpec OPT_CHAT_WALLPAPER_MODE =
             UiOptionSpec.of("ChatWallpaperMode", Keys.DesignChatWallpaperMode);
-    static final UiOptionSpec OPT_CHAT_WALLPAPER_TINT =
-            UiOptionSpec.of("ChatWallpaperTint", Keys.DesignChatWallpaperTint, Keys.DesignChatWallpaperTintDesc);
-    static final UiOptionSpec OPT_CHAT_WALLPAPER_DIM =
-            UiOptionSpec.of("ChatWallpaperDim", Keys.DesignChatWallpaperDim);
     static final UiOptionSpec OPT_WALLPAPER_OVERRIDE_GROUP_THEMES =
             UiOptionSpec.of("WallpaperOverrideGroupThemes", Keys.DesignWallpaperOverrideGroupThemes, Keys.DesignWallpaperOverrideGroupThemesDesc);
     static final UiOptionSpec OPT_MAIN_WALLPAPER_MODE =
             UiOptionSpec.of("MainWallpaperMode", Keys.DesignMainWallpaperMode);
-    static final UiOptionSpec OPT_MAIN_WALLPAPER_TINT =
-            UiOptionSpec.of("MainWallpaperTint", Keys.DesignMainWallpaperTint, Keys.DesignMainWallpaperTintDesc);
-    static final UiOptionSpec OPT_MAIN_WALLPAPER_DIM =
-            UiOptionSpec.of("MainWallpaperDim", Keys.DesignMainWallpaperDim);
     static final UiOptionSpec OPT_MAIN_WALLPAPER_BLUR =
             UiOptionSpec.of("MainWallpaperBlur", Keys.DesignMainWallpaperBlur);
 
@@ -126,7 +118,7 @@ public final class DesignStudioSheet {
 
     public static final UiSheetSpec SPEC = UiSheetSpec
             .card(Keys.DesignStudio, UiSheetSpec.TAB_APPEARANCE, Keys.DesignStudio)
-            .keywords("amoled black snow santa hat non la holiday wallpaper vietnam tet trung thu sakura korea halloween fireworks theme clean 2 frosted glass aurora monet atmosphere color palette emerald amber rose cyan bubble dim blur main screen chat list accent surface background gradient pattern photo liquid glass refraction chromatic aberration rim opacity ios translucent")
+            .keywords("amoled black snow santa hat non la holiday wallpaper vietnam tet trung thu sakura korea halloween fireworks theme clean 2 frosted glass aurora monet atmosphere color palette emerald amber rose cyan bubble blur main screen chat list accent surface background gradient pattern photo liquid glass refraction chromatic aberration rim opacity ios translucent")
             .options(
                     OPT_SURFACE_MATERIAL,
                     OPT_ACCENT_COLOR,
@@ -136,12 +128,8 @@ public final class DesignStudioSheet {
                     OPT_TELEGRAM_BUBBLES,
                     OPT_AMOLED_BLACK,
                     OPT_CHAT_WALLPAPER_MODE,
-                    OPT_CHAT_WALLPAPER_TINT,
-                    OPT_CHAT_WALLPAPER_DIM,
                     OPT_WALLPAPER_OVERRIDE_GROUP_THEMES,
                     OPT_MAIN_WALLPAPER_MODE,
-                    OPT_MAIN_WALLPAPER_TINT,
-                    OPT_MAIN_WALLPAPER_DIM,
                     OPT_MAIN_WALLPAPER_BLUR,
                     OPT_ATMOSPHERE,
                     OPT_ATMOSPHERE_INTENSITY,

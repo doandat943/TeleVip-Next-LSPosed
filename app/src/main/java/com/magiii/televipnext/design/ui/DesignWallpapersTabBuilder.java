@@ -99,8 +99,6 @@ final class DesignWallpapersTabBuilder {
         final String rawMainEffectiveMode = MainWallpaperEngine.resolveEffectiveMode(cfg);
         final boolean mainEnabled = !DesignConfig.MAIN_WALLPAPER_OFF.equals(rawMainEffectiveMode);
         final String mainEffectiveMode = mainEnabled ? rawMainEffectiveMode : null;
-        final boolean chatTintApplicable = WallpaperRenderer.isTintApplicable(chatMode);
-        final boolean mainTintApplicable = mainEnabled && WallpaperRenderer.isTintApplicable(mainEffectiveMode);
         final int initialScope = (wallpaperScope != null && wallpaperScope[0] == SCOPE_MAIN) ? SCOPE_MAIN : SCOPE_CHAT;
 
         final boolean hasChatPhoto = WallpaperStorage.hasChatWallpaper(activity);
@@ -125,8 +123,7 @@ final class DesignWallpapersTabBuilder {
         final WallpaperPreviewBanner previewBanner = new WallpaperPreviewBanner(
                 activity, p, mediumTf, rtl, isDark, amoled, activePack,
                 chatMode, mainMode, mainEffectiveMode,
-                cfg.telegramChatWallpaperTint, cfg.telegramChatWallpaperDim,
-                cfg.telegramMainWallpaperTint, cfg.telegramMainWallpaperDim, cfg.telegramMainWallpaperBlur,
+                cfg.telegramMainWallpaperBlur,
                 initialScope, chatPhotoHolder, mainPhotoHolder);
         photoConsumers.add(previewBanner.backdropView);
         LinearLayout.LayoutParams previewLp = new LinearLayout.LayoutParams(
@@ -230,31 +227,6 @@ final class DesignWallpapersTabBuilder {
         }
         chatCard.addView(chatModeWrap);
         ui.bind(chatModeWrap, DesignStudioSheet.OPT_CHAT_WALLPAPER_MODE);
-
-        LinearLayout chatTintWrap = new LinearLayout(activity);
-        chatTintWrap.setOrientation(LinearLayout.VERTICAL);
-        ui.toggle(
-                chatTintWrap,
-                DesignStudioSheet.OPT_CHAT_WALLPAPER_TINT,
-                () -> DesignConfig.getState().telegramChatWallpaperTint,
-                DesignConfig::setTelegramChatWallpaperTint,
-                () -> previewBanner.setChatTint(DesignConfig.getState().telegramChatWallpaperTint),
-                true);
-        chatTintWrap.setAlpha(chatTintApplicable ? 1f : 0.45f);
-        UiSheetComponents.setGroupInteractive(chatTintWrap, chatTintApplicable);
-        chatCard.addView(chatTintWrap, UiSheetComponents.matchWrap());
-
-        ui.slider(
-                chatCard, DesignStudioSheet.OPT_CHAT_WALLPAPER_DIM,
-                0, 75, 5, cfg.telegramChatWallpaperDim,
-                v -> v + "%",
-                (v, fromUser, finished) -> {
-                    previewBanner.setChatDim(v);
-                    if (finished) {
-                        DesignConfig.setTelegramChatWallpaperDim(v);
-                    }
-                },
-                true);
 
         boolean customChatWp = !DesignConfig.WALLPAPER_MODE_TELEGRAM.equals(chatMode);
         LinearLayout overrideWrap = new LinearLayout(activity);
@@ -437,35 +409,10 @@ final class DesignWallpapersTabBuilder {
         mainCard.addView(mainModeWrap);
         ui.bind(mainModeWrap, DesignStudioSheet.OPT_MAIN_WALLPAPER_MODE);
 
-        LinearLayout mainTintWrap = new LinearLayout(activity);
-        mainTintWrap.setOrientation(LinearLayout.VERTICAL);
-        ui.toggle(
-                mainTintWrap,
-                DesignStudioSheet.OPT_MAIN_WALLPAPER_TINT,
-                () -> DesignConfig.getState().telegramMainWallpaperTint,
-                DesignConfig::setTelegramMainWallpaperTint,
-                () -> previewBanner.setMainTint(DesignConfig.getState().telegramMainWallpaperTint),
-                true);
-        mainTintWrap.setAlpha(mainTintApplicable ? 1f : 0.45f);
-        UiSheetComponents.setGroupInteractive(mainTintWrap, mainTintApplicable);
-        mainCard.addView(mainTintWrap, UiSheetComponents.matchWrap());
-
-        LinearLayout mainSlidersWrap = new LinearLayout(activity);
-        mainSlidersWrap.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout mainBlurWrap = new LinearLayout(activity);
+        mainBlurWrap.setOrientation(LinearLayout.VERTICAL);
         ui.slider(
-                mainSlidersWrap, DesignStudioSheet.OPT_MAIN_WALLPAPER_DIM,
-                0, 75, 5, cfg.telegramMainWallpaperDim,
-                v -> v + "%",
-                (v, fromUser, finished) -> {
-                    previewBanner.setMainDim(v);
-                    if (finished) {
-                        DesignConfig.setTelegramMainWallpaperDim(v);
-                    }
-                },
-                true);
-
-        ui.slider(
-                mainSlidersWrap, DesignStudioSheet.OPT_MAIN_WALLPAPER_BLUR,
+                mainBlurWrap, DesignStudioSheet.OPT_MAIN_WALLPAPER_BLUR,
                 0, 25, 1, cfg.telegramMainWallpaperBlur,
                 String::valueOf,
                 (v, fromUser, finished) -> {
@@ -475,9 +422,9 @@ final class DesignWallpapersTabBuilder {
                     }
                 },
                 true);
-        mainSlidersWrap.setAlpha(mainEnabled ? 1f : 0.45f);
-        UiSheetComponents.setGroupInteractive(mainSlidersWrap, mainEnabled);
-        mainCard.addView(mainSlidersWrap, UiSheetComponents.matchWrap());
+        mainBlurWrap.setAlpha(mainEnabled ? 1f : 0.45f);
+        UiSheetComponents.setGroupInteractive(mainBlurWrap, mainEnabled);
+        mainCard.addView(mainBlurWrap, UiSheetComponents.matchWrap());
         page.addView(mainCard, UiSheetComponents.topMarginLp(activity, 10));
 
         // 5. Scope Switching & Deep-Link Auto-Reveal Wiring
@@ -923,7 +870,7 @@ final class DesignWallpapersTabBuilder {
     /**
      * Live interactive wallpaper preview banner. Keeps the wallpaper layer separated from the
      * miniature Telegram UI chrome so Android 12+ {@link RenderEffect} blur only blurs the
-     * wallpaper while bubbles/chat rows and live tint/dim overlays stay razor-sharp at 60fps.
+     * wallpaper while bubbles/chat rows stay razor-sharp at 60fps.
      */
     private static final class WallpaperPreviewBanner extends FrameLayout {
         private final UiDesign.Palette palette;
@@ -942,10 +889,6 @@ final class DesignWallpapersTabBuilder {
         private final TextView statusPill;
 
         private int scope;
-        private boolean chatTint;
-        private int chatDim;
-        private boolean mainTint;
-        private int mainDim;
         private int mainBlur;
 
         WallpaperPreviewBanner(
@@ -959,10 +902,6 @@ final class DesignWallpapersTabBuilder {
                 String chatMode,
                 String mainMode,
                 String mainEffectiveMode,
-                boolean chatTint,
-                int chatDim,
-                boolean mainTint,
-                int mainDim,
                 int mainBlur,
                 int initialScope,
                 Bitmap[] chatPhotoHolder,
@@ -975,10 +914,6 @@ final class DesignWallpapersTabBuilder {
             this.chatMode = chatMode;
             this.mainMode = mainMode;
             this.mainEffectiveMode = mainEffectiveMode;
-            this.chatTint = chatTint;
-            this.chatDim = chatDim;
-            this.mainTint = mainTint;
-            this.mainDim = mainDim;
             this.mainBlur = mainBlur;
             this.scope = initialScope;
             this.chatPhotoHolder = chatPhotoHolder;
@@ -1043,26 +978,6 @@ final class DesignWallpapersTabBuilder {
             syncPreviewVisuals();
         }
 
-        void setChatTint(boolean tint) {
-            this.chatTint = tint;
-            syncPreviewVisuals();
-        }
-
-        void setChatDim(int dim) {
-            this.chatDim = dim;
-            syncPreviewVisuals();
-        }
-
-        void setMainTint(boolean tint) {
-            this.mainTint = tint;
-            syncPreviewVisuals();
-        }
-
-        void setMainDim(int dim) {
-            this.mainDim = dim;
-            syncPreviewVisuals();
-        }
-
         void setMainBlur(int blur) {
             this.mainBlur = blur;
             syncPreviewVisuals();
@@ -1100,25 +1015,18 @@ final class DesignWallpapersTabBuilder {
 
         private String formatStatusPill() {
             String baseLabel;
-            int dimVal;
             int blurVal;
             if (scope == SCOPE_CHAT) {
                 baseLabel = labelForChatMode(chatMode);
-                dimVal = chatDim;
                 blurVal = 0;
             } else {
                 baseLabel = labelForMainMode(mainMode);
-                dimVal = mainEffectiveMode != null ? mainDim : 0;
                 blurVal = mainEffectiveMode != null ? mainBlur : 0;
             }
-            StringBuilder sb = new StringBuilder(baseLabel);
-            if (dimVal > 0) {
-                sb.append(" \u00B7 ").append(dimVal).append('%');
-            }
             if (blurVal > 0) {
-                sb.append(" \u00B7 ").append(blurVal).append("px");
+                return baseLabel + " \u00B7 " + blurVal + "px";
             }
-            return sb.toString();
+            return baseLabel;
         }
 
         private static String labelForChatMode(String mode) {
@@ -1191,7 +1099,6 @@ final class DesignWallpapersTabBuilder {
 
         private final class ForegroundChromeView extends View {
             private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-            private final Paint washPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
             private final RectF rect = new RectF();
 
             ForegroundChromeView(Context ctx) {
@@ -1204,39 +1111,6 @@ final class DesignWallpapersTabBuilder {
                 int h = getHeight();
                 if (w <= 0 || h <= 0) return;
 
-                String eff = activeEffectiveMode();
-                boolean wantTint = eff != null
-                        && WallpaperRenderer.isTintApplicable(eff)
-                        && (scope == SCOPE_MAIN ? mainTint : chatTint);
-                int dimVal = eff != null ? (scope == SCOPE_MAIN ? mainDim : chatDim) : 0;
-
-                // 1. Live Color Tint Wash (matching ChatWallpaperMoodOverlay / MainWallpaperEngine)
-                if (wantTint) {
-                    int baseRgb = WallpaperRenderer.resolveTintWashColor(palette.tokens.accentSeed, isDark);
-                    int topA = amoled ? 14 : (isDark ? 42 : 28);
-                    int midA = amoled ? 8 : (isDark ? 22 : 14);
-                    int botA = amoled ? 12 : (isDark ? 34 : 24);
-                    washPaint.setShader(new LinearGradient(
-                            0f, 0f, w, h,
-                            new int[]{
-                                    ContrastGuard.withAlpha(baseRgb, topA),
-                                    ContrastGuard.withAlpha(baseRgb, midA),
-                                    ContrastGuard.withAlpha(baseRgb, botA)
-                            },
-                            new float[]{0f, 0.5f, 1f},
-                            Shader.TileMode.CLAMP));
-                    canvas.drawRect(0f, 0f, w, h, washPaint);
-                }
-
-                // 2. Live Dimming Scrim
-                if (dimVal > 0) {
-                    int scrimRgb = WallpaperRenderer.resolveDimScrimColor(isDark, amoled);
-                    paint.setStyle(Paint.Style.FILL);
-                    paint.setColor(ContrastGuard.withAlpha(scrimRgb, Math.round(dimVal * 2.55f)));
-                    canvas.drawRect(0f, 0f, w, h, paint);
-                }
-
-                // 3. Miniature Telegram UI Foreground (Chat Bubbles vs Main Screen Dialog Rows)
                 if (scope == SCOPE_CHAT) {
                     drawMiniChatChrome(canvas, w, h);
                 } else {

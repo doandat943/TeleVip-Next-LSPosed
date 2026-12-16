@@ -214,24 +214,6 @@ public final class ChatWallpaperEngine {
      * Resolves the effective wallpaper mode currently displayed by {@code chatActivityObj}
      * (per-chat override takes precedence over global {@link DesignConfig.State#telegramChatWallpaperMode}).
      */
-    public static String resolveEffectiveModeForChat(Object chatActivityObj, DesignConfig.State cfg) {
-        if (chatActivityObj != null) {
-            try {
-                ChatActivity ca = new ChatActivity(chatActivityObj);
-                long dialogId = ca.getDialogId();
-                if (dialogId != 0L) {
-                    ChatWallpaperConfig.ChatOverride ov = ChatWallpaperConfig.getOverride(ca.getCurrentAccount(), dialogId);
-                    if (ov != null && ov.mode != null) {
-                        return DesignConfig.normalizeWallpaperMode(ov.mode);
-                    }
-                }
-            } catch (Throwable ignored) {}
-        }
-        return cfg != null
-                ? DesignConfig.normalizeWallpaperMode(cfg.telegramChatWallpaperMode)
-                : DesignConfig.WALLPAPER_MODE_TELEGRAM;
-    }
-
     private static BitmapDrawable resolveEffectiveChatDrawable(Object themeDelegate) {
         Object caObj = resolveChatActivityFromDelegate(themeDelegate);
         if (caObj == null) return null;

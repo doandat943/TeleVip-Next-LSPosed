@@ -460,14 +460,7 @@ public class TelegramThemeEngineTest {
     }
 
     @Test
-    public void wallpaperEngineIsDecoupledFromSurfaceMaterialAndPreventsDoubleTint() {
-        // Color tint only applies to Telegram native wallpaper and user Photos (never double-tints Gradient/Pattern)
-        assertTrue(WallpaperRenderer.isTintApplicable(DesignConfig.WALLPAPER_MODE_TELEGRAM));
-        assertTrue(WallpaperRenderer.isTintApplicable(DesignConfig.WALLPAPER_MODE_IMAGE));
-        assertFalse(WallpaperRenderer.isTintApplicable(DesignConfig.WALLPAPER_MODE_GRADIENT));
-        assertFalse(WallpaperRenderer.isTintApplicable(DesignConfig.WALLPAPER_MODE_PATTERN));
-        assertFalse(WallpaperRenderer.isTintApplicable(null));
-
+    public void wallpaperEngineIsDecoupledFromSurfaceMaterial() {
         // Mesh gradient palette depends strictly on AccentColor + Light/Dark/AMOLED, never SurfaceMaterial
         for (boolean isDark : new boolean[]{false, true}) {
             for (boolean amoled : isDark ? new boolean[]{false, true} : new boolean[]{false}) {

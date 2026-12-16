@@ -1866,9 +1866,6 @@ public class Keys {
     public static final String DesignTelegramBubblesDesc = "DesignTelegramBubblesDesc";
     public static final String DesignWallpaperScopeChat = "DesignWallpaperScopeChat";
     public static final String DesignWallpaperScopeMain = "DesignWallpaperScopeMain";
-    public static final String DesignChatWallpaperTint = "DesignChatWallpaperTint";
-    public static final String DesignChatWallpaperTintDesc = "DesignChatWallpaperTintDesc";
-    public static final String DesignChatWallpaperDim = "DesignChatWallpaperDim";
     public static final String DesignChatWallpaperMode = "DesignChatWallpaperMode";
     public static final String DesignChatWallpaperTelegram = "DesignChatWallpaperTelegram";
     public static final String DesignChatWallpaperGradient = "DesignChatWallpaperGradient";
@@ -2066,9 +2063,6 @@ public class Keys {
     public static final String DesignMainWallpaperClearImage = "DesignMainWallpaperClearImage";
     public static final String DesignMainWallpaperSavedToast = "DesignMainWallpaperSavedToast";
     public static final String DesignMainWallpaperFailedToast = "DesignMainWallpaperFailedToast";
-    public static final String DesignMainWallpaperTint = "DesignMainWallpaperTint";
-    public static final String DesignMainWallpaperTintDesc = "DesignMainWallpaperTintDesc";
-    public static final String DesignMainWallpaperDim = "DesignMainWallpaperDim";
     public static final String DesignMainWallpaperBlur = "DesignMainWallpaperBlur";
     public static final String BubbleTranslateSectionTitle = "BubbleTranslateSectionTitle";
     public static final String BubbleTranslate = "BubbleTranslate";

@@ -74,10 +74,6 @@ public final class DesignConfig {
         public boolean telegramThemeSurfaces = true;
         /** Harmonize Telegram's outgoing &amp; incoming message bubbles with the active material. */
         public boolean telegramThemeBubbles = true;
-        /** Overlay a subtle active Accent Color tint wash on Telegram/photo chat wallpapers. */
-        public boolean telegramChatWallpaperTint = false;
-        /** Dim Telegram chat wallpapers by {@code 0..75}% behind message bubbles. */
-        public int telegramChatWallpaperDim = 0;
         /** Chat wallpaper replacement mode ({@code telegram}, {@code gradient}, {@code pattern}, {@code image}). */
         public String telegramChatWallpaperMode = WALLPAPER_MODE_TELEGRAM;
         /** Monotonic version counter bumped whenever user picks or clears a custom chat wallpaper photo. */
@@ -86,10 +82,6 @@ public final class DesignConfig {
         public String telegramMainWallpaperMode = MAIN_WALLPAPER_OFF;
         /** Monotonic version counter bumped whenever user picks or clears a custom main-screen wallpaper photo. */
         public long telegramMainWallpaperImageVer = 0L;
-        /** Apply active Accent Color tint overlay to Telegram/photo main-screen wallpaper. */
-        public boolean telegramMainWallpaperTint = false;
-        /** Scrim/dim percentage ({@code 0..75}%) on main-screen wallpaper for chat row readability. */
-        public int telegramMainWallpaperDim = 0;
         /** Pre-blur radius ({@code 0..25}) applied to main-screen wallpaper bitmap. */
         public int telegramMainWallpaperBlur = 0;
 
@@ -109,14 +101,10 @@ public final class DesignConfig {
             c.telegramThemeAccents = telegramThemeAccents;
             c.telegramThemeSurfaces = telegramThemeSurfaces;
             c.telegramThemeBubbles = telegramThemeBubbles;
-            c.telegramChatWallpaperTint = telegramChatWallpaperTint;
-            c.telegramChatWallpaperDim = telegramChatWallpaperDim;
             c.telegramChatWallpaperMode = telegramChatWallpaperMode;
             c.telegramChatWallpaperImageVer = telegramChatWallpaperImageVer;
             c.telegramMainWallpaperMode = telegramMainWallpaperMode;
             c.telegramMainWallpaperImageVer = telegramMainWallpaperImageVer;
-            c.telegramMainWallpaperTint = telegramMainWallpaperTint;
-            c.telegramMainWallpaperDim = telegramMainWallpaperDim;
             c.telegramMainWallpaperBlur = telegramMainWallpaperBlur;
             return c;
         }
@@ -129,12 +117,10 @@ public final class DesignConfig {
                 atmospherePackId = AtmospherePacks.ID_VIETNAM_NON_LA;
             }
             particleIntensity = Math.max(0, Math.min(100, particleIntensity));
-            telegramChatWallpaperDim = Math.max(0, Math.min(75, telegramChatWallpaperDim));
             telegramChatWallpaperMode = normalizeWallpaperMode(telegramChatWallpaperMode);
             if (telegramChatWallpaperImageVer < 0L) telegramChatWallpaperImageVer = 0L;
             telegramMainWallpaperMode = normalizeMainWallpaperMode(telegramMainWallpaperMode);
             if (telegramMainWallpaperImageVer < 0L) telegramMainWallpaperImageVer = 0L;
-            telegramMainWallpaperDim = Math.max(0, Math.min(75, telegramMainWallpaperDim));
             telegramMainWallpaperBlur = Math.max(0, Math.min(25, telegramMainWallpaperBlur));
         }
 
@@ -250,28 +236,12 @@ public final class DesignConfig {
         update(s -> s.telegramThemeBubbles = enabled);
     }
 
-    public static void setTelegramChatWallpaperTint(boolean enabled) {
-        update(s -> s.telegramChatWallpaperTint = enabled);
-    }
-
-    public static void setTelegramChatWallpaperDim(int dimPercent) {
-        update(s -> s.telegramChatWallpaperDim = dimPercent);
-    }
-
     public static void setTelegramChatWallpaperMode(String mode) {
         update(s -> s.telegramChatWallpaperMode = mode);
     }
 
     public static void setTelegramMainWallpaperMode(String mode) {
         update(s -> s.telegramMainWallpaperMode = mode);
-    }
-
-    public static void setTelegramMainWallpaperTint(boolean enabled) {
-        update(s -> s.telegramMainWallpaperTint = enabled);
-    }
-
-    public static void setTelegramMainWallpaperDim(int dimPercent) {
-        update(s -> s.telegramMainWallpaperDim = dimPercent);
     }
 
     public static void setTelegramMainWallpaperBlur(int blurRadius) {

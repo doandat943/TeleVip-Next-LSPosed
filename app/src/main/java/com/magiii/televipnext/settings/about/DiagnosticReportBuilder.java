@@ -992,9 +992,9 @@ public final class DiagnosticReportBuilder {
             int perChat = cws != null && cws.overrides != null ? cws.overrides.size() : 0;
             boolean overrideGrp = cws != null && cws.overrideGroupThemeWallpapers;
             return String.format(Locale.US,
-                    "Chat=%s(dim=%d%%,tint=%s) · Main=%s(dim=%d%%,blur=%d,tint=%s) · PerChat=%d(grp=%s) · AtmoTg=%s(hat=%s,bg=%s,prof=%s)",
-                    ds.telegramChatWallpaperMode, ds.telegramChatWallpaperDim, ds.telegramChatWallpaperTint,
-                    ds.telegramMainWallpaperMode, ds.telegramMainWallpaperDim, ds.telegramMainWallpaperBlur, ds.telegramMainWallpaperTint,
+                    "Chat=%s · Main=%s(blur=%d) · PerChat=%d(grp=%s) · AtmoTg=%s(hat=%s,bg=%s,prof=%s)",
+                    ds.telegramChatWallpaperMode,
+                    ds.telegramMainWallpaperMode, ds.telegramMainWallpaperBlur,
                     perChat, overrideGrp,
                     ds.applyAtmosphereToTelegram, ds.applyAtmosphereTitleHat, ds.applyAtmosphereChatBg, ds.applyAtmosphereProfile);
         } catch (Throwable ignored) {
