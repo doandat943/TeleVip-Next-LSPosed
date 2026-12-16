@@ -929,7 +929,7 @@ public final class TranslatorEngine {
 
     private static List<String> translateViaAiCore(
             State st, List<String> texts, String targetName, List<String> contextLines, boolean localOnly) throws Exception {
-        AiResolvedModel model = resolveTranslationAiModel();
+        AiResolvedModel model = resolveTranslationAiModel(st);
         if (model == null || !model.isReady()) {
             throw new IOException("No AI model configured in AI Settings");
         }
@@ -982,6 +982,16 @@ public final class TranslatorEngine {
     }
 
     static AiResolvedModel resolveTranslationAiModel() {
+        return resolveTranslationAiModel(null);
+    }
+
+    static AiResolvedModel resolveTranslationAiModel(State st) {
+        if (st != null && st.aiModelOverride != null && !st.aiModelOverride.isEmpty()) {
+            AiResolvedModel override = AiConfig.getState().resolveRef(st.aiModelOverride);
+            if (override != null && override.isReady()) {
+                return override;
+            }
+        }
         return AiConfig.resolveModel(AiTaskSlot.FAST_TRANSLATE);
     }
 

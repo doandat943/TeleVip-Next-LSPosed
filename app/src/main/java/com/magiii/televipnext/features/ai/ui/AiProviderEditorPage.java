@@ -28,8 +28,10 @@ import com.magiii.televipnext.features.ai.core.AiExecutors;
 import com.magiii.televipnext.features.ai.core.AiHttpClient;
 import com.magiii.televipnext.features.ai.core.AiKeyStore;
 import com.magiii.televipnext.features.ai.core.AiModelEntry;
+import com.magiii.televipnext.features.ai.core.AiModelRef;
 import com.magiii.televipnext.features.ai.core.AiProtocol;
 import com.magiii.televipnext.features.ai.core.AiProvider;
+import com.magiii.televipnext.features.ai.core.AiTaskSlot;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -402,13 +404,24 @@ final class AiProviderEditorPage {
         Runnable commitSave = () -> {
             AiProvider saved = readDraft.get();
             AiConfig.update(st -> {
+                boolean replaced = false;
                 for (int i = 0; i < st.providers.size(); i++) {
                     if (st.providers.get(i).id.equals(saved.id)) {
                         st.providers.set(i, saved);
-                        return;
+                        replaced = true;
+                        break;
                     }
                 }
-                st.providers.add(saved);
+                if (!replaced) {
+                    st.providers.add(saved);
+                }
+                if (saved.enabled && !saved.getEnabledModels().isEmpty()) {
+                    AiModelRef currentDef = st.taskRoutes.get(AiTaskSlot.DEFAULT_CHAT.id);
+                    if (currentDef == null || st.resolveRef(currentDef) == null) {
+                        st.taskRoutes.put(AiTaskSlot.DEFAULT_CHAT.id,
+                                new AiModelRef(saved.id, saved.getEnabledModels().get(0).id));
+                    }
+                }
             });
             host.sheet.popPage();
             host.callbacks.onDataMutated();

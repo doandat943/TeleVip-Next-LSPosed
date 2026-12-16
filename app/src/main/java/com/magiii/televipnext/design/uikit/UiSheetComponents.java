@@ -398,12 +398,7 @@ public final class UiSheetComponents {
         final Runnable sync = () -> {
             int sel = selectedIdxGetter.get();
             for (int i = 0; i < chips.length; i++) {
-                boolean active = (i == sel);
-                GradientDrawable bg = new GradientDrawable();
-                bg.setCornerRadius(chipRadius);
-                bg.setColor(active ? p.accentBlue : p.accentSoft);
-                chips[i].setBackground(bg);
-                chips[i].setTextColor(active ? p.tokens.onAccentText : p.textPrimary);
+                styleSelectChip(ctx, p, mediumTf, chips[i], i == sel);
             }
         };
         for (int i = 0; i < labels.length; i++) {
@@ -479,15 +474,7 @@ public final class UiSheetComponents {
         final Runnable sync = () -> {
             int sel = selectedIdxGetter.get();
             for (int i = 0; i < chips.length; i++) {
-                boolean active = (i == sel);
-                GradientDrawable bg = new GradientDrawable();
-                bg.setCornerRadius(chipRadius);
-                bg.setColor(active ? p.accentBlue : p.accentSoft);
-                chips[i].setBackground(bg);
-                chips[i].setTextColor(active ? p.tokens.onAccentText : p.textPrimary);
-                chips[i].setForeground(UiDesign.createPillRippleOverlay(
-                        active ? ContrastGuard.withAlpha(p.tokens.onAccentText, 46) : p.ripple,
-                        chipRadius));
+                styleSelectChip(ctx, p, mediumTf, chips[i], i == sel);
             }
         };
 
@@ -872,16 +859,38 @@ public final class UiSheetComponents {
         return chip;
     }
 
+    /**
+     * Creates a compact selectable pill chip (32dp height) for horizontal filter/control bars.
+     */
+    public static TextView createCompactChip(
+            Context ctx, UiDesign.Palette p, Typeface mediumTf, String text, boolean selected) {
+        TextView chip = new TextView(ctx);
+        chip.setText(text);
+        chip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+        chip.setGravity(Gravity.CENTER);
+        chip.setSingleLine(true);
+        chip.setEllipsize(TextUtils.TruncateAt.END);
+        chip.setMinimumHeight(dp(ctx, 32));
+        chip.setPadding(dp(ctx, 11), dp(ctx, 5), dp(ctx, 11), dp(ctx, 5));
+        styleSelectChip(ctx, p, mediumTf, chip, selected);
+        UiDesign.attachPressScale(chip);
+        return chip;
+    }
+
     public static void styleSelectChip(
             Context ctx, UiDesign.Palette p, Typeface mediumTf, TextView chip, boolean selected) {
         if (chip == null) return;
-        float r = dp(ctx, 14);
+        float r = dp(ctx, 16);
         chip.setTypeface(selected ? mediumTf : Typeface.DEFAULT);
         if (selected) {
-            chip.setTextColor(p.tokens.onAccentText);
-            chip.setBackground(UiDesign.createPrimaryButtonDrawable(p, r));
-            chip.setForeground(UiDesign.createPillRippleOverlay(
-                    ContrastGuard.withAlpha(p.tokens.onAccentText, 46), r));
+            GradientDrawable bg = new GradientDrawable();
+            bg.setCornerRadius(r);
+            bg.setColor(p.accentSoft);
+            bg.setStroke(Math.max(1, dp(ctx, 1.25f)),
+                    ContrastGuard.withAlpha(p.accentBlue, p.light ? 148 : 196));
+            chip.setTextColor(p.tokens.accentText);
+            chip.setBackground(bg);
+            chip.setForeground(UiDesign.createPillRippleOverlay(p.ripple, r));
         } else {
             chip.setTextColor(p.textPrimary);
             chip.setBackground(UiDesign.createPillDrawable(p, r));

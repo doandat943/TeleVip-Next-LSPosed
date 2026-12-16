@@ -80,28 +80,75 @@ public final class AiModelPickerPage {
         pinnedTop.setPadding(padH, 0, padH, AndroidHelpers.dp(activity, 8));
         pinnedTop.addView(searchBar.root, UiSheetComponents.matchWrap());
 
+        final String[] activeProvId = {""};
         final String[] activeCap = {""};
         final String[] capKeys = {
                 "", AiModelEntry.CAP_VISION, AiModelEntry.CAP_REASONING,
                 AiModelEntry.CAP_AUDIO, AiModelEntry.CAP_TOOLS
         };
+        Runnable[] renderRef = new Runnable[1];
+
+        // Provider filter chip rail when 2+ eligible providers exist
+        List<AiProvider> eligibleProvs = new ArrayList<>();
+        for (AiProvider pr : AiConfig.getState().providers) {
+            if (pr == null || !pr.enabled) continue;
+            if (readyOnly && !pr.isConnectionReady()) continue;
+            if (localOnly && !pr.isLocalEndpoint()) continue;
+            if (!pr.getEnabledModels().isEmpty()) eligibleProvs.add(pr);
+        }
+        if (eligibleProvs.size() >= 2) {
+            HorizontalScrollView provScroll = new HorizontalScrollView(activity);
+            provScroll.setHorizontalScrollBarEnabled(false);
+            LinearLayout provRow = new LinearLayout(activity);
+            provRow.setOrientation(LinearLayout.HORIZONTAL);
+            provRow.setGravity(Gravity.CENTER_VERTICAL);
+
+            List<String> provIds = new ArrayList<>(eligibleProvs.size() + 1);
+            List<String> provNames = new ArrayList<>(eligibleProvs.size() + 1);
+            provIds.add("");
+            provNames.add(Translator.get(Keys.AiContextFilterAll));
+            for (AiProvider pr : eligibleProvs) {
+                provIds.add(pr.id);
+                provNames.add(pr.name);
+            }
+            List<TextView> provChips = new ArrayList<>(provIds.size());
+            for (int i = 0; i < provIds.size(); i++) {
+                final String pid = provIds.get(i);
+                TextView chip = UiSheetComponents.createCompactChip(
+                        activity, p, mediumTf, provNames.get(i), pid.isEmpty());
+                provChips.add(chip);
+                chip.setOnClickListener(v -> {
+                    if (!pid.equals(activeProvId[0])) {
+                        v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+                        activeProvId[0] = pid;
+                        for (int k = 0; k < provIds.size(); k++) {
+                            UiSheetComponents.styleSelectChip(
+                                    activity, p, mediumTf, provChips.get(k), provIds.get(k).equals(pid));
+                        }
+                        renderRef[0].run();
+                    }
+                });
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                if (i > 0) lp.setMarginStart(AndroidHelpers.dp(activity, 6));
+                provRow.addView(chip, lp);
+            }
+            provScroll.addView(provRow);
+            pinnedTop.addView(provScroll, UiSheetComponents.topMarginLp(activity, 8));
+        }
+
         HorizontalScrollView capScroll = new HorizontalScrollView(activity);
         capScroll.setHorizontalScrollBarEnabled(false);
         LinearLayout capRow = new LinearLayout(activity);
         capRow.setOrientation(LinearLayout.HORIZONTAL);
         capRow.setGravity(Gravity.CENTER_VERTICAL);
         List<TextView> filterChips = new ArrayList<>(capKeys.length);
-        Runnable[] renderRef = new Runnable[1];
         for (int i = 0; i < capKeys.length; i++) {
             final String capKey = capKeys[i];
             String label = capKey.isEmpty()
                     ? Translator.get(Keys.AiContextFilterAll)
                     : formatCapabilityLabel(capKey);
-            TextView chip = UiSheetComponents.createSelectChip(activity, p, mediumTf, label, capKey.isEmpty());
-            chip.setMinimumHeight(AndroidHelpers.dp(activity, 32));
-            chip.setPadding(AndroidHelpers.dp(activity, 11), AndroidHelpers.dp(activity, 5),
-                    AndroidHelpers.dp(activity, 11), AndroidHelpers.dp(activity, 5));
-            chip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+            TextView chip = UiSheetComponents.createCompactChip(activity, p, mediumTf, label, capKey.isEmpty());
             filterChips.add(chip);
             chip.setOnClickListener(v -> {
                 if (!capKey.equals(activeCap[0])) {
@@ -131,8 +178,9 @@ public final class AiModelPickerPage {
         Runnable render = () -> {
             container.removeAllViews();
             String q = AiSettingsSheet.trimmedText(searchBar.input).toLowerCase(Locale.US);
+            String provFilter = activeProvId[0];
             String capFilter = activeCap[0];
-            boolean unfiltered = q.isEmpty() && capFilter.isEmpty();
+            boolean unfiltered = q.isEmpty() && provFilter.isEmpty() && capFilter.isEmpty();
             AiConfig.State state = AiConfig.getState();
 
             if (unfiltered && !TextUtils.isEmpty(clearOptionLabel)) {
@@ -182,6 +230,7 @@ public final class AiModelPickerPage {
             boolean hasAnyAvailableModel = false;
             for (AiProvider prov : state.providers) {
                 if (prov == null || !prov.enabled) continue;
+                if (!provFilter.isEmpty() && !provFilter.equals(prov.id)) continue;
                 if (readyOnly && !prov.isConnectionReady()) continue;
                 if (localOnly && !prov.isLocalEndpoint()) continue;
                 List<AiModelEntry> enabledModels = prov.getEnabledModels();

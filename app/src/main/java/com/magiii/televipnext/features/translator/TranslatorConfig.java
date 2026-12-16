@@ -5,6 +5,8 @@ import com.google.gson.GsonBuilder;
 import com.magiii.televipnext.core.config.ConfigPreferences;
 import com.magiii.televipnext.core.config.JsonConfigStore;
 import com.magiii.televipnext.features.ai.core.AiKeyStore;
+import com.magiii.televipnext.features.ai.core.AiModelRef;
+import com.magiii.televipnext.features.ai.core.AiModelUtil;
 import com.magiii.televipnext.core.i18n.Keys;
 
 import java.util.Locale;
@@ -99,6 +101,8 @@ public final class TranslatorConfig {
         public boolean bubbleTranslateSmartLangFilter = true;
         public boolean bubbleTranslateOutgoing = false;
         public int bubbleTranslateHoldMs = 450;
+        /** Ephemeral per-chat AI model override applied at runtime; never persisted in global JSON. */
+        public transient AiModelRef aiModelOverride;
 
         /** Returns {@code true} when either global third-party translation or Quick Bubble Translate is active. */
         public boolean isEngineActive() {
@@ -128,6 +132,7 @@ public final class TranslatorConfig {
             s.bubbleTranslateSmartLangFilter = bubbleTranslateSmartLangFilter;
             s.bubbleTranslateOutgoing = bubbleTranslateOutgoing;
             s.bubbleTranslateHoldMs = bubbleTranslateHoldMs;
+            s.aiModelOverride = aiModelOverride != null ? new AiModelRef(aiModelOverride.providerId, aiModelOverride.modelId) : null;
             return s;
         }
 
@@ -242,6 +247,29 @@ public final class TranslatorConfig {
             }
         }
         return clean.toUpperCase(Locale.US);
+    }
+
+    /**
+     * Resolves an English language name suitable for AI prompts (e.g. {@code "vi"} ->
+     * {@code "Vietnamese"}, {@code ""} -> user's preferred Telegram language).
+     */
+    public static String resolveLanguagePromptName(String code) {
+        if (code == null || code.trim().isEmpty()) {
+            return AiModelUtil.resolvePreferredLanguageName();
+        }
+        String clean = code.trim();
+        String mapped = TranslatorEngine.normalizeLangCode(PROVIDER_OPENAI, clean);
+        if (mapped != null && !mapped.equalsIgnoreCase(clean)) {
+            return mapped;
+        }
+        try {
+            Locale loc = Locale.forLanguageTag(clean.replace('_', '-'));
+            String display = loc.getDisplayName(Locale.ENGLISH);
+            if (display != null && !display.trim().isEmpty() && !"und".equalsIgnoreCase(display)) {
+                return display;
+            }
+        } catch (Throwable ignored) {}
+        return clean;
     }
 
     public static String formatSummaryLabel(State state, String offLabel) {
