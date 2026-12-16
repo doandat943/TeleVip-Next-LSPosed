@@ -313,8 +313,9 @@ final class DesignStudioWidgets {
     }
 
     /**
-     * Orthogonal Accent Color picker: dynamic sources (Android 12+ {@link AccentColor#MONET} and
-     * {@link AccentColor#ATMOSPHERE}) on top, followed by 6 curated dual-tone swatches.
+     * Unified 4x2 Material-3 split-orb Accent Color grid: dynamic sources (Android 12+
+     * {@link AccentColor#MONET} and {@link AccentColor#ATMOSPHERE}) seamlessly share the exact
+     * same visual tile grammar as the 6 curated presets.
      */
     static LinearLayout buildAccentColorPicker(
             Context ctx,
@@ -326,154 +327,177 @@ final class DesignStudioWidgets {
             java.util.function.Consumer<AccentColor> onSelect) {
         LinearLayout wrap = new LinearLayout(ctx);
         wrap.setOrientation(LinearLayout.VERTICAL);
-        int padH = AndroidHelpers.dp(ctx, 14);
-        wrap.setPadding(padH, AndroidHelpers.dp(ctx, 12), padH, AndroidHelpers.dp(ctx, 14));
+        int padH = AndroidHelpers.dp(ctx, 12);
+        wrap.setPadding(padH, AndroidHelpers.dp(ctx, 12), padH, AndroidHelpers.dp(ctx, 12));
 
-        // Row 1: Dynamic source pills (Monet on Android 12+ and Atmosphere pack colors)
-        LinearLayout dynamicRow = new LinearLayout(ctx);
-        dynamicRow.setOrientation(LinearLayout.HORIZONTAL);
-        dynamicRow.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
         boolean showMonet = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S;
-        AccentColor[] dynamicSources = showMonet
-                ? new AccentColor[]{AccentColor.MONET, AccentColor.ATMOSPHERE}
-                : new AccentColor[]{AccentColor.ATMOSPHERE};
-
-        int gapPx = AndroidHelpers.dp(ctx, 8);
-        for (int i = 0; i < dynamicSources.length; i++) {
-            final AccentColor c = dynamicSources[i];
-            boolean selected = (c == activeColor);
-            int[] seeds = PaletteEngine.resolveSeedColors(ctx, p.light, c, activePack);
-            LinearLayout pill = buildDynamicColorChip(ctx, p, mediumTf, rtl, c, seeds[0], seeds[1], selected, () -> {
-                if (!selected) onSelect.accept(c);
-            });
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-            if (i > 0) lp.setMarginStart(gapPx);
-            dynamicRow.addView(pill, lp);
-        }
-        wrap.addView(dynamicRow, UiSheetComponents.matchWrap());
-
-        // Row 2: 6 curated dual-tone circular swatches
-        LinearLayout swatchRow = new LinearLayout(ctx);
-        swatchRow.setOrientation(LinearLayout.HORIZONTAL);
-        swatchRow.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
-        swatchRow.setGravity(Gravity.CENTER_VERTICAL);
-        LinearLayout.LayoutParams srLp = UiSheetComponents.matchWrap();
-        srLp.topMargin = AndroidHelpers.dp(ctx, 12);
-
-        int outerSize = AndroidHelpers.dp(ctx, 42);
-        int ringPad = AndroidHelpers.dp(ctx, 3);
-        int checkSize = AndroidHelpers.dp(ctx, 16);
-
+        java.util.List<AccentColor> items = new java.util.ArrayList<>(AccentColor.values().length);
         for (AccentColor c : AccentColor.values()) {
-            if (c.dynamic) continue;
-            final AccentColor preset = c;
-            boolean selected = (preset == activeColor);
-            int acc = p.light ? preset.accentLight : preset.accentDark;
-            int sec = p.light ? preset.secondaryLight : preset.secondaryDark;
-
-            FrameLayout slot = new FrameLayout(ctx);
-            FrameLayout ring = new FrameLayout(ctx);
-            ring.setPadding(ringPad, ringPad, ringPad, ringPad);
-            if (selected) {
-                GradientDrawable ringBg = new GradientDrawable();
-                ringBg.setShape(GradientDrawable.OVAL);
-                ringBg.setColor(0x00000000);
-                ringBg.setStroke(Math.max(2, AndroidHelpers.dp(ctx, 2f)), acc);
-                ring.setBackground(ringBg);
-            }
-            ring.setContentDescription(Translator.get(preset.labelKey));
-            UiDesign.attachPressScale(ring);
-            ring.setOnClickListener(v -> {
-                v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
-                if (!selected) onSelect.accept(preset);
-            });
-
-            FrameLayout dot = new FrameLayout(ctx);
-            GradientDrawable dotBg = new GradientDrawable(
-                    GradientDrawable.Orientation.TL_BR, new int[]{acc, sec});
-            dotBg.setShape(GradientDrawable.OVAL);
-            dotBg.setStroke(Math.max(1, AndroidHelpers.dp(ctx, 0.75f)),
-                    p.light ? 0x1A0F172A : 0x2AFFFFFF);
-            dot.setBackground(dotBg);
-            if (selected) {
-                ImageView checkIv = new ImageView(ctx);
-                checkIv.setImageDrawable(UiVectorIcons.checkIcon(ContrastGuard.bestOnColor(acc)));
-                dot.addView(checkIv, new FrameLayout.LayoutParams(checkSize, checkSize, Gravity.CENTER));
-            }
-            ring.addView(dot, new FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-
-            slot.addView(ring, new FrameLayout.LayoutParams(outerSize, outerSize, Gravity.CENTER));
-            swatchRow.addView(slot, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            if (c == AccentColor.MONET && !showMonet) continue;
+            items.add(c);
         }
-        wrap.addView(swatchRow, srLp);
+
+        final int cols = 4;
+        final int gapPx = AndroidHelpers.dp(ctx, 8);
+        int total = items.size();
+
+        for (int rowStart = 0; rowStart < total; rowStart += cols) {
+            LinearLayout row = new LinearLayout(ctx);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
+            LinearLayout.LayoutParams rLp = UiSheetComponents.matchWrap();
+            if (rowStart > 0) rLp.topMargin = gapPx;
+
+            for (int col = 0; col < cols; col++) {
+                int idx = rowStart + col;
+                LinearLayout.LayoutParams cellLp = new LinearLayout.LayoutParams(
+                        0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+                if (col > 0) cellLp.setMarginStart(gapPx);
+
+                if (idx < total) {
+                    final AccentColor c = items.get(idx);
+                    boolean selected = (c == activeColor);
+                    int[] seeds = PaletteEngine.resolveSeedColors(ctx, p.light, c, activePack);
+                    LinearLayout tile = buildColorSwatchTile(
+                            ctx, p, mediumTf, c, seeds[0], seeds[1], selected, () -> {
+                                if (!selected) onSelect.accept(c);
+                            });
+                    row.addView(tile, cellLp);
+                } else {
+                    row.addView(new View(ctx), cellLp);
+                }
+            }
+            wrap.addView(row, rLp);
+        }
         return wrap;
     }
 
-    private static LinearLayout buildDynamicColorChip(
+    private static LinearLayout buildColorSwatchTile(
             Context ctx,
             UiDesign.Palette p,
             Typeface mediumTf,
-            boolean rtl,
             AccentColor color,
             int seedPrimary,
             int seedSecondary,
             boolean selected,
             Runnable onClick) {
-        LinearLayout chip = new LinearLayout(ctx);
-        chip.setOrientation(LinearLayout.HORIZONTAL);
-        chip.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
-        chip.setGravity(Gravity.CENTER_VERTICAL);
-        chip.setMinimumHeight(AndroidHelpers.dp(ctx, 42));
-        chip.setPadding(AndroidHelpers.dp(ctx, 12), AndroidHelpers.dp(ctx, 8),
-                AndroidHelpers.dp(ctx, 12), AndroidHelpers.dp(ctx, 8));
+        LinearLayout tile = new LinearLayout(ctx);
+        tile.setOrientation(LinearLayout.VERTICAL);
+        tile.setGravity(Gravity.CENTER_HORIZONTAL);
+        tile.setPadding(
+                AndroidHelpers.dp(ctx, 4),
+                AndroidHelpers.dp(ctx, 10),
+                AndroidHelpers.dp(ctx, 4),
+                AndroidHelpers.dp(ctx, 8));
 
-        float r = AndroidHelpers.dp(ctx, 13);
+        float r = AndroidHelpers.dp(ctx, 14);
         GradientDrawable bg = new GradientDrawable();
         bg.setCornerRadius(r);
         bg.setColor(selected ? p.accentSoft : p.pillFillTop);
-        bg.setStroke(Math.max(1, AndroidHelpers.dp(ctx, selected ? 1.5f : 0.75f)),
+        bg.setStroke(Math.max(1, AndroidHelpers.dp(ctx, selected ? 1.6f : 0.75f)),
                 selected ? p.accentBlue : p.divider);
-        chip.setBackground(bg);
-        chip.setForeground(UiDesign.createPillRippleOverlay(p.ripple, r));
-        chip.setClipToOutline(true);
-        UiDesign.attachPressScale(chip);
-        chip.setOnClickListener(v -> {
+        tile.setBackground(bg);
+        tile.setForeground(UiDesign.createPillRippleOverlay(p.ripple, r));
+        tile.setClipToOutline(true);
+        tile.setContentDescription(Translator.get(color.labelKey));
+        UiDesign.attachPressScale(tile);
+        tile.setOnClickListener(v -> {
             v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
             onClick.run();
         });
 
-        View dot = new View(ctx);
-        GradientDrawable dotBg = new GradientDrawable(
-                GradientDrawable.Orientation.TL_BR, new int[]{seedPrimary, seedSecondary});
-        dotBg.setShape(GradientDrawable.OVAL);
-        dotBg.setStroke(Math.max(1, AndroidHelpers.dp(ctx, 0.75f)),
-                p.light ? 0x1A0F172A : 0x2AFFFFFF);
-        dot.setBackground(dotBg);
-        int dotPx = AndroidHelpers.dp(ctx, 18);
-        LinearLayout.LayoutParams dotLp = new LinearLayout.LayoutParams(dotPx, dotPx);
+        int orbPx = AndroidHelpers.dp(ctx, 36);
+        int surfaceTone = ContrastGuard.blend(
+                p.light ? 0xFFFFFFFF : 0xFF1C212C,
+                seedPrimary,
+                p.light ? 0.18f : 0.30f);
+        FrameLayout orbHost = new FrameLayout(ctx);
+        orbHost.addView(new SplitColorOrbView(ctx, seedPrimary, seedSecondary, surfaceTone, p.light),
+                new FrameLayout.LayoutParams(orbPx, orbPx, Gravity.CENTER));
+        if (selected) {
+            int badgePx = AndroidHelpers.dp(ctx, 18);
+            FrameLayout checkBadge = new FrameLayout(ctx);
+            GradientDrawable badgeBg = new GradientDrawable();
+            badgeBg.setShape(GradientDrawable.OVAL);
+            badgeBg.setColor(p.light ? 0xFFFFFFFF : 0xFF141822);
+            checkBadge.setBackground(badgeBg);
+            checkBadge.setElevation(AndroidHelpers.dp(ctx, 1.5f));
+            ImageView checkIv = new ImageView(ctx);
+            int checkTint = ContrastGuard.ensureContrast(
+                    seedPrimary, p.light ? 0xFFFFFFFF : 0xFF141822, ContrastGuard.MIN_LARGE_UI_CONTRAST);
+            checkIv.setImageDrawable(UiVectorIcons.checkIcon(checkTint));
+            checkBadge.addView(checkIv, new FrameLayout.LayoutParams(
+                    AndroidHelpers.dp(ctx, 11), AndroidHelpers.dp(ctx, 11), Gravity.CENTER));
+            orbHost.addView(checkBadge, new FrameLayout.LayoutParams(badgePx, badgePx, Gravity.CENTER));
+        }
+        tile.addView(orbHost, new LinearLayout.LayoutParams(orbPx, orbPx));
 
         TextView lbl = new TextView(ctx);
         lbl.setText(Translator.get(color.labelKey));
-        lbl.setTextColor(selected ? p.tokens.accentText : p.textPrimary);
-        lbl.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
+        lbl.setTextColor(selected ? p.tokens.accentText : p.textSecondary);
+        lbl.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f);
         lbl.setTypeface(selected ? mediumTf : Typeface.DEFAULT);
         lbl.setSingleLine(true);
         lbl.setEllipsize(TextUtils.TruncateAt.END);
-        lbl.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
-        lbl.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-        LinearLayout.LayoutParams lblLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        lbl.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams lblLp = UiSheetComponents.matchWrap();
+        lblLp.topMargin = AndroidHelpers.dp(ctx, 6);
+        tile.addView(lbl, lblLp);
 
-        if (rtl) {
-            dotLp.leftMargin = AndroidHelpers.dp(ctx, 8);
-            chip.addView(lbl, lblLp);
-            chip.addView(dot, dotLp);
-        } else {
-            dotLp.rightMargin = AndroidHelpers.dp(ctx, 8);
-            chip.addView(dot, dotLp);
-            chip.addView(lbl, lblLp);
+        return tile;
+    }
+
+    /**
+     * Crisp Material-3 3-tone split palette orb: top semicircle shows primary accent, bottom-left
+     * quarter shows secondary accent, bottom-right quarter shows soft tonal surface tint.
+     */
+    private static final class SplitColorOrbView extends View {
+        private final int primary;
+        private final int secondary;
+        private final int surfaceTone;
+        private final int strokeColor;
+        private final float strokePx;
+        private final Paint fillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint strokePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF oval = new RectF();
+
+        SplitColorOrbView(Context ctx, int primary, int secondary, int surfaceTone, boolean light) {
+            super(ctx);
+            this.primary = primary;
+            this.secondary = secondary;
+            this.surfaceTone = surfaceTone;
+            this.strokeColor = light ? 0x1A0F172A : 0x2CFFFFFF;
+            float d = ctx.getResources().getDisplayMetrics().density;
+            this.strokePx = Math.max(1f, 0.85f * d);
+            this.fillPaint.setStyle(Paint.Style.FILL);
+            this.strokePaint.setStyle(Paint.Style.STROKE);
+            this.strokePaint.setStrokeWidth(this.strokePx);
+            this.strokePaint.setColor(this.strokeColor);
         }
-        return chip;
+
+        @Override
+        protected void onDraw(Canvas canvas) {
+            int w = getWidth();
+            int h = getHeight();
+            if (w <= 0 || h <= 0) return;
+            float inset = strokePx * 0.5f;
+            oval.set(inset, inset, w - inset, h - inset);
+
+            // Top semicircle: primary accent
+            fillPaint.setColor(primary);
+            canvas.drawArc(oval, 180f, 180f, true, fillPaint);
+
+            // Bottom-left quarter: secondary accent
+            fillPaint.setColor(secondary);
+            canvas.drawArc(oval, 90f, 90f, true, fillPaint);
+
+            // Bottom-right quarter: tonal surface tint
+            fillPaint.setColor(surfaceTone);
+            canvas.drawArc(oval, 0f, 90f, true, fillPaint);
+
+            // Clean hairline outer border
+            canvas.drawOval(oval, strokePaint);
+        }
     }
 
     /**
