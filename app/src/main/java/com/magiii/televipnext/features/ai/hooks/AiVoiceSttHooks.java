@@ -6,29 +6,27 @@ import android.widget.Toast;
 
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
-import com.magiii.televipnext.core.privacy.PrivacyContext;
-import com.magiii.televipnext.core.reflect.MappedReflect;
-import com.magiii.televipnext.features.ai.actions.AiActionRegistry;
-import com.magiii.televipnext.features.ai.core.AiConfig;
-import com.magiii.televipnext.features.ai.core.AiMessage;
-import com.magiii.televipnext.features.ai.core.AiTaskSlot;
-import com.magiii.televipnext.features.ai.media.AiSttEngine;
-import com.magiii.televipnext.xposed.pipelines.OutgoingRpcPipeline;
 import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.i18n.Translator;
 import com.magiii.televipnext.core.logging.Logger;
-import com.magiii.televipnext.telegram.obfuscate.MappingKeys;
-import com.magiii.televipnext.features.ai.ui.AiResponseSheet;
+import com.magiii.televipnext.core.privacy.PrivacyContext;
+import com.magiii.televipnext.core.reflect.MappedReflect;
+import com.magiii.televipnext.core.utils.MainThread;
 import com.magiii.televipnext.core.utils.Utils;
-import com.magiii.televipnext.telegram.virtuals.sqlite.SQLiteCursor;
-import com.magiii.televipnext.telegram.virtuals.sqlite.SQLiteDatabase;
-import com.magiii.televipnext.telegram.virtuals.messenger.DispatchQueue;
-import com.magiii.televipnext.telegram.virtuals.messenger.FileLoader;
+import com.magiii.televipnext.features.ai.actions.AiActionRegistry;
+import com.magiii.televipnext.features.ai.core.AiConfig;
+import com.magiii.televipnext.features.ai.core.AiExecutors;
+import com.magiii.televipnext.features.ai.core.AiMessage;
+import com.magiii.televipnext.features.ai.core.AiTaskSlot;
+import com.magiii.televipnext.features.ai.media.AiMediaResolver;
+import com.magiii.televipnext.features.ai.media.AiSttEngine;
+import com.magiii.televipnext.features.ai.ui.AiResponseSheet;
+import com.magiii.televipnext.telegram.obfuscate.MappingKeys;
 import com.magiii.televipnext.telegram.virtuals.messenger.MessageObject;
-import com.magiii.televipnext.telegram.virtuals.messenger.MessagesStorage;
-import com.magiii.televipnext.telegram.virtuals.tgnet.NativeByteBuffer;
+import com.magiii.televipnext.telegram.virtuals.messenger.TelegramMessageStore;
 import com.magiii.televipnext.telegram.virtuals.tgnet.TLRPC;
 import com.magiii.televipnext.xposed.ReflectHelper;
+import com.magiii.televipnext.xposed.pipelines.OutgoingRpcPipeline;
 
 import java.io.File;
 import java.lang.ref.WeakReference;
@@ -40,12 +38,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.WeakHashMap;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.TimeUnit;
-
-import com.magiii.televipnext.core.utils.MainThread;
 /**
  * Voice &amp; Round Video Note AI Transcription hooks:
  * <ul>
@@ -63,11 +55,6 @@ public final class AiVoiceSttHooks {
 
     private static final Set<Object> HANDLED_REQUESTS =
             Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
-    private static final ExecutorService EXECUTOR = Executors.newCachedThreadPool(r -> {
-        Thread t = new Thread(r, "tv-ai-stt");
-        t.setDaemon(true);
-        return t;
-    });
 
     private static volatile boolean initialized = false;
 
@@ -112,7 +99,7 @@ public final class AiVoiceSttHooks {
         final long dialogId = NativeTelegramAiHooks.extractInputPeerDialogId(peer, account);
         final boolean localOnly = PrivacyContext.isLocalOnlyRequired(account, dialogId, true);
 
-        EXECUTOR.execute(() -> {
+        AiExecutors.io().execute(() -> {
             try {
                 if (PrivacyContext.isExternalAiBlockedForModel(
                         account, dialogId, AiTaskSlot.AUDIO_STT, true)) {
@@ -120,8 +107,9 @@ public final class AiVoiceSttHooks {
                             NativeTelegramAiHooks.buildTlError(403, "TELEVIP_AI_PRIVACY_BLOCKED"));
                     return;
                 }
-                Object rawTlMsg = loadTlMessageFromStorage(account, dialogId, msgId);
-                File mediaFile = resolveMediaFile(account, rawTlMsg);
+                TLRPC.Message loaded = TelegramMessageStore.loadSingleMessage(account, dialogId, msgId);
+                Object rawTlMsg = loaded != null ? loaded.get_Message() : null;
+                File mediaFile = AiMediaResolver.resolveMediaFile(account, rawTlMsg);
                 if (mediaFile == null || !mediaFile.isFile() || mediaFile.length() <= 0L) {
                     NativeTelegramAiHooks.invokeDelegate(delegate, null,
                             NativeTelegramAiHooks.buildTlError(404, "AUDIO_NOT_DOWNLOADED_PLAY_FIRST"));
@@ -199,13 +187,13 @@ public final class AiVoiceSttHooks {
         final WeakReference<Object> chatRef = new WeakReference<>(chatFrag);
         final boolean localOnly = PrivacyContext.isLocalOnlyRequired(account, dialogId, true);
         Toast.makeText(act, Translator.get(Keys.AiVoiceTranscribingToast), Toast.LENGTH_SHORT).show();
-        EXECUTOR.execute(() -> {
+        AiExecutors.io().execute(() -> {
             try {
                 MessageObject msgObj = new MessageObject(rawMsgObj);
                 TLRPC.Message owner = msgObj.getMessageOwner();
                 Object rawTlMsg = owner != null ? owner.get_Message() : null;
 
-                File mediaFile = resolveMediaFile(account, rawTlMsg);
+                File mediaFile = AiMediaResolver.resolveMediaFile(account, rawTlMsg);
                 if (mediaFile == null || !mediaFile.isFile() || mediaFile.length() <= 0L) {
                     MainThread.post(() -> {
                         Activity a = actRef.get();
@@ -333,73 +321,6 @@ public final class AiVoiceSttHooks {
             }
         } catch (Throwable ignored) {}
         return false;
-    }
-
-    public static File resolveMediaFile(int account, Object rawTlMsg) {
-        if (rawTlMsg == null) return null;
-        try {
-            String ap = MappedReflect.getString(rawTlMsg, "TLRPC$Message", "attachPath");
-            if (ap != null && !ap.isEmpty()) {
-                File f = new File(ap);
-                if (f.isFile() && f.length() > 0L) return f;
-            }
-        } catch (Throwable ignored) {}
-        try {
-            FileLoader fl = FileLoader.getInstance(account);
-            if (fl != null) {
-                File f = fl.getPathToMessage(rawTlMsg);
-                if (f != null && f.isFile() && f.length() > 0L) return f;
-            }
-        } catch (Throwable ignored) {}
-        return null;
-    }
-
-    private static Object loadTlMessageFromStorage(int account, long dialogId, int msgId) {
-        if (dialogId == 0L || msgId <= 0) return null;
-        final Object[] holder = {null};
-        try {
-            MessagesStorage ms = MessagesStorage.getInstance(account);
-            if (ms == null || ms.getMessagesStorageObject() == null) return null;
-            DispatchQueue sq = ms.getStorageQueue();
-            if (sq == null) return null;
-            CountDownLatch latch = new CountDownLatch(1);
-            sq.postRunnable(() -> {
-                try {
-                    SQLiteDatabase db = ms.getDatabase();
-                    if (db == null) return;
-                    for (String table : new String[]{"messages_v2", "messages_topics"}) {
-                        if (holder[0] != null) break;
-                        SQLiteCursor c = null;
-                        try {
-                            c = db.queryFinalized(
-                                    "SELECT data FROM " + table + " WHERE uid = " + dialogId
-                                            + " AND mid = " + msgId + " LIMIT 1;",
-                                    new Object[]{});
-                            if (c != null && c.next()) {
-                                NativeByteBuffer data = c.byteBufferValue(0);
-                                if (data != null && data.nativeByteBuffer != null) {
-                                    try {
-                                        data.position(0);
-                                        int ctor = data.readInt32(false);
-                                        TLRPC.Message msg = TLRPC.Message.TLdeserialize(data, ctor, false);
-                                        if (msg != null) holder[0] = msg.get_Message();
-                                    } finally {
-                                        try { data.reuse(); } catch (Throwable ignored) {}
-                                    }
-                                }
-                            }
-                        } catch (Throwable ignored) {
-                        } finally {
-                            if (c != null) try { c.dispose(); } catch (Throwable ignored) {}
-                        }
-                    }
-                } finally {
-                    latch.countDown();
-                }
-            });
-            latch.await(3_000L, TimeUnit.MILLISECONDS);
-        } catch (Throwable ignored) {}
-        return holder[0];
     }
 
     private static boolean readBooleanAny(Object obj, String fieldName) {

@@ -17,7 +17,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -129,11 +128,7 @@ public final class AiHttpClient {
         return tail;
     }
 
-    static final ExecutorService STREAM_EXECUTOR = Executors.newCachedThreadPool(r -> {
-        Thread t = new Thread(r, "tv-ai-stream");
-        t.setDaemon(true);
-        return t;
-    });
+    static final ExecutorService STREAM_EXECUTOR = AiExecutors.stream();
 
     /** Per-provider round-robin counters for multi-key pools. */
     private static final ConcurrentHashMap<String, AtomicInteger> KEY_COUNTERS = new ConcurrentHashMap<>();

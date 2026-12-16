@@ -8,6 +8,7 @@ import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.features.ai.core.AiConfig;
+import com.magiii.televipnext.features.ai.core.AiExecutors;
 import com.magiii.televipnext.features.ai.media.AiSttEngine;
 import com.magiii.televipnext.xposed.pipelines.SendMessagePipeline;
 import com.magiii.televipnext.core.i18n.Keys;
@@ -17,9 +18,6 @@ import com.magiii.televipnext.core.utils.Utils;
 
 import java.io.File;
 import java.util.List;
-import java.util.Locale;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 
 import com.magiii.televipnext.core.utils.MainThread;
 /**
@@ -29,12 +27,6 @@ import com.magiii.televipnext.core.utils.MainThread;
  * review before sending.
  */
 public final class AiComposerCopilotHooks {
-    private static final ExecutorService EXECUTOR = Executors.newCachedThreadPool(r -> {
-        Thread t = new Thread(r, "tv-ai-copilot");
-        t.setDaemon(true);
-        return t;
-    });
-
     private static volatile boolean initialized = false;
 
     private AiComposerCopilotHooks() {}
@@ -77,7 +69,7 @@ public final class AiComposerCopilotHooks {
 
     private static void handleOutgoingVoiceDictation(File audioFile, int account, long dialogId) {
         showShortToast(Translator.get(Keys.AiVoiceDictatingToast));
-        EXECUTOR.execute(() -> {
+        AiExecutors.io().execute(() -> {
             boolean succeeded = false;
             try {
                 Activity act = Utils.getCurrentActivity();

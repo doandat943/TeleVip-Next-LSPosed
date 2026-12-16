@@ -4,14 +4,10 @@ import com.magiii.televipnext.core.privacy.PrivacyContext;
 import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.features.ai.actions.AiActionRegistry;
 import com.magiii.televipnext.features.ai.core.AiModelUtil;
-import com.magiii.televipnext.core.logging.Logger;
-import com.magiii.televipnext.telegram.virtuals.sqlite.SQLiteCursor;
-import com.magiii.televipnext.telegram.virtuals.sqlite.SQLiteDatabase;
-import com.magiii.televipnext.telegram.virtuals.messenger.DispatchQueue;
 import com.magiii.televipnext.telegram.virtuals.messenger.MessagesController;
-import com.magiii.televipnext.telegram.virtuals.messenger.MessagesStorage;
+import com.magiii.televipnext.telegram.virtuals.messenger.TelegramMessageStore;
 import com.magiii.televipnext.telegram.virtuals.messenger.UserConfig;
-import com.magiii.televipnext.telegram.virtuals.tgnet.NativeByteBuffer;
+import com.magiii.televipnext.telegram.virtuals.sqlite.SQLiteCursor;
 import com.magiii.televipnext.telegram.virtuals.tgnet.TLRPC;
 
 import java.util.ArrayList;
@@ -20,8 +16,6 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.TimeUnit;
 
 /**
  * Reads local chat message history and unread ranges directly from Telegram's {@link MessagesStorage}
@@ -197,7 +191,7 @@ public final class ChatContextCollector {
             return new UnreadInfo(0, 0);
         }
         final UnreadInfo[] holder = {new UnreadInfo(0, 0)};
-        runOnStorageQueue(account, db -> {
+        TelegramMessageStore.runOnStorageQueue(account, SQLITE_TIMEOUT_MS, db -> {
             SQLiteCursor c = null;
             try {
                 c = db.queryFinalized(
@@ -361,56 +355,17 @@ public final class ChatContextCollector {
         } catch (Throwable ignored) {}
         final long selfUserId = selfUid;
 
-        runOnStorageQueue(account, db -> {
-            String[] tables = topicId > 0L
-                    ? new String[]{"messages_topics", "messages_v2"}
-                    : new String[]{"messages_v2", "messages_topics"};
-            for (String table : tables) {
-                synchronized (entriesLock) {
-                    if (!entries.isEmpty()) break;
-                }
-                StringBuilder where = new StringBuilder("WHERE uid = ").append(dialogId);
-                if (topicId > 0L && "messages_topics".equals(table)) {
-                    where.append(" AND topic_id = ").append(topicId);
-                }
-                if (minMidExclusive > 0) {
-                    where.append(" AND mid > ").append(minMidExclusive);
-                }
-                where.append(" ORDER BY mid DESC LIMIT ").append(limit);
-
-                SQLiteCursor cursor = null;
-                try {
-                    String sql = "SELECT data, mid, date FROM " + table + " " + where + ";";
-                    cursor = db.queryFinalized(sql, new Object[]{});
-                    if (cursor == null) continue;
-                    while (cursor.next()) {
-                        int mid = cursor.intValue(1);
-                        int dateSec = cursor.intValue(2);
-                        NativeByteBuffer data = cursor.byteBufferValue(0);
-                        if (data == null || data.nativeByteBuffer == null) continue;
-                        try {
-                            data.position(0);
-                            int ctor = data.readInt32(false);
-                            TLRPC.Message msg = TLRPC.Message.TLdeserialize(data, ctor, false);
-                            if (msg == null || msg.get_Message() == null) continue;
-                            String text = msg.getMessage();
-                            if (text == null || text.trim().isEmpty()) continue;
-                            long senderId = extractSenderPeerId(msg, dialogId, selfUserId);
-                            String sender = resolveSenderName(controller, senderCache, senderId);
-                            synchronized (entriesLock) {
-                                entries.add(new ChatEntry(mid, senderId, sender, text, dateSec));
-                            }
-                        } catch (Throwable ignored) {
-                        } finally {
-                            try { data.reuse(); } catch (Throwable ignored) {}
-                        }
+        TelegramMessageStore.queryRecentMessages(
+                account, dialogId, topicId, minMidExclusive, limit, SQLITE_TIMEOUT_MS,
+                (mid, dateSec, msg) -> {
+                    String text = msg.getMessage();
+                    if (text == null || text.trim().isEmpty()) return;
+                    long senderId = extractSenderPeerId(msg, dialogId, selfUserId);
+                    String sender = resolveSenderName(controller, senderCache, senderId);
+                    synchronized (entriesLock) {
+                        entries.add(new ChatEntry(mid, senderId, sender, text, dateSec));
                     }
-                } catch (Throwable ignored) {
-                } finally {
-                    if (cursor != null) try { cursor.dispose(); } catch (Throwable ignored) {}
-                }
-            }
-        });
+                });
 
         // Snapshot safely under lock so a storageQueue timeout never causes ConcurrentModificationException
         List<ChatEntry> snapshot;
@@ -420,33 +375,6 @@ public final class ChatContextCollector {
         // Reverse from DESC query order to chronological (oldest -> newest)
         Collections.reverse(snapshot);
         return snapshot;
-    }
-
-    private interface DbWork {
-        void run(SQLiteDatabase db);
-    }
-
-    private static void runOnStorageQueue(int account, DbWork work) {
-        try {
-            MessagesStorage ms = MessagesStorage.getInstance(account);
-            if (ms == null || ms.getMessagesStorageObject() == null) return;
-            DispatchQueue sq = ms.getStorageQueue();
-            if (sq == null) return;
-            CountDownLatch latch = new CountDownLatch(1);
-            sq.postRunnable(() -> {
-                try {
-                    SQLiteDatabase db = ms.getDatabase();
-                    if (db != null) work.run(db);
-                } catch (Throwable t) {
-                    Logger.e(t);
-                } finally {
-                    latch.countDown();
-                }
-            });
-            latch.await(SQLITE_TIMEOUT_MS, TimeUnit.MILLISECONDS);
-        } catch (Throwable t) {
-            Logger.e(t);
-        }
     }
 
     public static long extractSenderPeerId(TLRPC.Message msg, long dialogId) {

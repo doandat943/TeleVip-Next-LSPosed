@@ -112,8 +112,12 @@ public final class AiModelUtil {
      * chat text against prompt-injection attacks.
      */
     public static String randomDataTag() {
-        int val = RNG.nextInt(0xFFFFFF);
-        return String.format(Locale.US, "data-%06x", val);
+        return randomDataTag("data-");
+    }
+
+    public static String randomDataTag(String prefix) {
+        String p = (prefix != null && !prefix.isEmpty()) ? prefix : "data-";
+        return String.format(Locale.US, "%s%06x", p, RNG.nextInt(0xFFFFFF));
     }
 
     public static String wrapWithTag(String tag, String content) {

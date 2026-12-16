@@ -21,6 +21,7 @@ import android.widget.TextView;
 
 import com.magiii.televipnext.design.tokens.ContrastGuard;
 import com.magiii.televipnext.features.ai.core.AiConfig;
+import com.magiii.televipnext.features.ai.core.AiExecutors;
 import com.magiii.televipnext.features.ai.core.AiModelEntry;
 import com.magiii.televipnext.features.ai.core.AiModelRef;
 import com.magiii.televipnext.features.ai.core.AiProvider;
@@ -37,7 +38,6 @@ import com.magiii.televipnext.telegram.virtuals.actionbar.Theme;
 import java.net.URI;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BiConsumer;
 
@@ -102,11 +102,7 @@ public final class AiSettingsSheet {
 
     public static final int TAB_PROVIDERS = 0;
 
-    static final ExecutorService IO_EXECUTOR = Executors.newCachedThreadPool(r -> {
-        Thread t = new Thread(r, "tv-ai-ui");
-        t.setDaemon(true);
-        return t;
-    });
+    static final ExecutorService IO_EXECUTOR = AiExecutors.io();
 
     /** Optional hook registered by the MCP client to discover {@code tools/list} from a connector. */
     public interface ToolDiscoveryHook {

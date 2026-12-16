@@ -30,6 +30,7 @@ import com.magiii.televipnext.features.translator.TranslationEntityCodec.EntityS
 import com.magiii.televipnext.features.translator.TranslatorConfig.State;
 import com.magiii.televipnext.features.translator.TranslatorEngine.TranslationResponse;
 import com.magiii.televipnext.xposed.HMethod;
+import com.magiii.televipnext.xposed.pipelines.ActiveChatTracker;
 import com.magiii.televipnext.xposed.pipelines.MessageBubblePipeline;
 import com.magiii.televipnext.xposed.pipelines.OutgoingRpcPipeline;
 import com.magiii.televipnext.core.logging.Logger;
@@ -38,17 +39,13 @@ import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
 import com.magiii.televipnext.core.utils.Utils;
 import com.magiii.televipnext.telegram.virtuals.messenger.MessageObject;
 import com.magiii.televipnext.telegram.virtuals.messenger.MessagesStorage;
+import com.magiii.televipnext.telegram.virtuals.messenger.TelegramMessageStore;
 import com.magiii.televipnext.telegram.virtuals.messenger.UserConfig;
-import com.magiii.televipnext.telegram.virtuals.sqlite.SQLiteCursor;
-import com.magiii.televipnext.telegram.virtuals.sqlite.SQLiteDatabase;
-import com.magiii.televipnext.telegram.virtuals.tgnet.NativeByteBuffer;
 import com.magiii.televipnext.telegram.virtuals.tgnet.RequestDelegate;
 import com.magiii.televipnext.telegram.virtuals.tgnet.TLRPC;
-import com.magiii.televipnext.telegram.virtuals.ui.ChatActivity;
 import com.magiii.televipnext.xposed.ReflectHelper;
 import com.magiii.televipnext.xposed.XposedCompat;
 
-import java.lang.ref.WeakReference;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
@@ -63,10 +60,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.concurrent.TimeUnit;
 
 /**
  * Translator 2.0 MTProto &amp; TranslateController interceptor powered by TeleVip AI Core:
@@ -89,10 +84,6 @@ public final class TranslatorHooks {
     private static final long SQLITE_FALLBACK_TIMEOUT_MS = 1800L;
 
     private static volatile boolean initialized = false;
-    private static final Object ACTIVE_CHAT_LOCK = new Object();
-    private static WeakReference<Object> activeChatRef = new WeakReference<>(null);
-    private static volatile int activeChatAccount = -1;
-    private static volatile long activeChatDialogId = 0L;
 
     private static final int MAX_INLINE_STATE = 500;
     private static final String EXTRA_PREV_INLINE_SCOPE = "tv_prev_inline_scope";
@@ -212,7 +203,7 @@ public final class TranslatorHooks {
             hookConnectionsManager();
             hookTranslateController();
             hookMessageTranslationMethods();
-            hookActiveChatTracker();
+            ActiveChatTracker.ensureInitialized();
             hookChatMessageCellCache();
             ComposeTranslateHooks.init();
             BubbleQuickTranslate.init();
@@ -707,102 +698,11 @@ public final class TranslatorHooks {
         }
     }
 
-    private static void recordActiveChatFragment(Object frag) {
-        if (frag == null) return;
-        long did = MappedReflect.getLong(frag, "ChatActivity", "dialog_id", 0L);
-        if (did == 0L) {
-            did = new ChatActivity(frag).getDialogId();
-        }
-        int acc = MappedReflect.getInt(frag, "BaseFragment", "currentAccount", -1);
-        if (acc < 0) {
-            acc = UserConfig.getSelectedAccount();
-        }
-        synchronized (ACTIVE_CHAT_LOCK) {
-            if (did != 0L) {
-                activeChatRef = new WeakReference<>(frag);
-                activeChatAccount = acc;
-                activeChatDialogId = did;
-            }
-        }
-    }
-
-    private static void hookActiveChatTracker() {
-        Class<?> chatCls = ClassLoad.getClass(ClassNames.CHAT_ACTIVITY, Utils.classLoader, false);
-        if (chatCls == null) return;
-
-        String chatCreateView = Obfuscate.getMethodName("ChatActivity", "createView");
-        Method cv = ReflectHelper.findMethodInHierarchy(chatCls, chatCreateView, Context.class);
-        if (cv == null && !"createView".equals(chatCreateView)) {
-            cv = ReflectHelper.findMethodInHierarchy(chatCls, "createView", Context.class);
-        }
-        if (cv != null) {
-            HMethod.hookMethod(cv, new BaseMethodHook() {
-                @Override
-                protected void afterMethod(MethodHookParam param) {
-                    if (param.thisObject != null && chatCls.isInstance(param.thisObject)) {
-                        recordActiveChatFragment(param.thisObject);
-                    }
-                }
-            });
-        }
-
-        Class<?> bfCls = ClassLoad.getClass(ClassNames.BASE_FRAGMENT, Utils.classLoader, false);
-        if (bfCls == null) return;
-
-        String resumeName = Obfuscate.getMethodName("BaseFragment", "onResume");
-        Method onResumeM = ReflectHelper.findMethodInHierarchy(bfCls, resumeName);
-        if (onResumeM == null && !"onResume".equals(resumeName)) {
-            onResumeM = ReflectHelper.findMethodInHierarchy(bfCls, "onResume");
-        }
-        if (onResumeM != null) {
-            HMethod.hookMethod(onResumeM, new BaseMethodHook() {
-                @Override
-                protected void afterMethod(MethodHookParam param) {
-                    Object frag = param.thisObject;
-                    if (frag == null) return;
-                    if (chatCls.isInstance(frag)) {
-                        recordActiveChatFragment(frag);
-                    } else {
-                        synchronized (ACTIVE_CHAT_LOCK) {
-                            activeChatRef = new WeakReference<>(null);
-                            activeChatAccount = -1;
-                            activeChatDialogId = 0L;
-                        }
-                    }
-                }
-            });
-        }
-
-        String destroyName = Obfuscate.getMethodName("BaseFragment", "onFragmentDestroy");
-        Method onDestroyM = ReflectHelper.findMethodInHierarchy(bfCls, destroyName);
-        if (onDestroyM == null && !"onFragmentDestroy".equals(destroyName)) {
-            onDestroyM = ReflectHelper.findMethodInHierarchy(bfCls, "onFragmentDestroy");
-        }
-        if (onDestroyM != null) {
-            HMethod.hookMethod(onDestroyM, new BaseMethodHook() {
-                @Override
-                protected void beforeMethod(MethodHookParam param) {
-                    Object frag = param.thisObject;
-                    if (frag == null || !chatCls.isInstance(frag)) return;
-                    synchronized (ACTIVE_CHAT_LOCK) {
-                        if (activeChatRef.get() == frag) {
-                            activeChatRef = new WeakReference<>(null);
-                            activeChatAccount = -1;
-                            activeChatDialogId = 0L;
-                        }
-                    }
-                }
-            });
-        }
-    }
-
     private static long resolveForegroundChatDialogId(int account) {
-        synchronized (ACTIVE_CHAT_LOCK) {
-            if (activeChatRef.get() != null && activeChatAccount == account && activeChatDialogId != 0L) {
-                return activeChatDialogId;
-            }
-            return 0L;
+        if (ActiveChatTracker.getActiveAccount() == account) {
+            return ActiveChatTracker.getActiveDialogId();
         }
+        return 0L;
     }
 
     private static Method resolveTcMethod(
@@ -938,74 +838,17 @@ public final class TranslatorHooks {
 
     private static Map<Integer, CachedMessage> loadMessagesFromStorage(
             int account, long dialogId, List<Integer> missingIds) {
-        final Object outLock = new Object();
-        final Map<Integer, CachedMessage> out = new HashMap<>();
-        if (dialogId == 0L || missingIds == null || missingIds.isEmpty()) return out;
-        try {
-            MessagesStorage ms = MessagesStorage.getInstance(account);
-            if (ms == null || ms.getMessagesStorageObject() == null) return out;
-            CountDownLatch latch = new CountDownLatch(1);
-            Runnable task = () -> {
-                try {
-                    SQLiteDatabase db = ms.getDatabase();
-                    if (db == null) return;
-                    String joined = TextUtils.join(",", missingIds);
-                    String[] tables = new String[]{"messages_v2", "messages_topics"};
-                    for (String table : tables) {
-                        synchronized (outLock) {
-                            if (out.size() >= missingIds.size()) break;
-                        }
-                        SQLiteCursor cursor = null;
-                        try {
-                            String sql = "SELECT data, mid FROM " + table
-                                    + " WHERE uid = " + dialogId + " AND mid IN (" + joined + ");";
-                            cursor = db.queryFinalized(sql, new Object[]{});
-                            if (cursor == null) continue;
-                            while (cursor.next()) {
-                                int mid = cursor.intValue(1);
-                                synchronized (outLock) {
-                                    if (out.containsKey(mid)) continue;
-                                }
-                                NativeByteBuffer data = cursor.byteBufferValue(0);
-                                if (data == null || data.nativeByteBuffer == null) continue;
-                                try {
-                                    data.position(0);
-                                    int ctor = data.readInt32(false);
-                                    TLRPC.Message msg = TLRPC.Message.TLdeserialize(data, ctor, false);
-                                    Object tlMsg = msg != null ? msg.get_Message() : null;
-                                    if (tlMsg != null) {
-                                        CachedMessage cached = cacheTlMessage(account, dialogId, mid, tlMsg);
-                                        synchronized (outLock) {
-                                            out.put(mid, cached);
-                                        }
-                                    }
-                                } catch (Throwable ignored) {
-                                } finally {
-                                    try { data.reuse(); } catch (Throwable ignored) {}
-                                }
-                            }
-                        } catch (Throwable ignored) {
-                        } finally {
-                            if (cursor != null) {
-                                try { cursor.dispose(); } catch (Throwable ignored) {}
-                            }
-                        }
-                    }
-                } finally {
-                    latch.countDown();
-                }
-            };
-            com.magiii.televipnext.telegram.virtuals.messenger.DispatchQueue sq = ms.getStorageQueue();
-            if (sq != null) {
-                sq.postRunnable(task);
-                latch.await(SQLITE_FALLBACK_TIMEOUT_MS, TimeUnit.MILLISECONDS);
+        Map<Integer, TLRPC.Message> loaded = TelegramMessageStore.loadMessagesByIds(
+                account, dialogId, missingIds, SQLITE_FALLBACK_TIMEOUT_MS);
+        if (loaded.isEmpty()) return Collections.emptyMap();
+        Map<Integer, CachedMessage> out = new HashMap<>(loaded.size());
+        for (Map.Entry<Integer, TLRPC.Message> e : loaded.entrySet()) {
+            Object tlMsg = e.getValue() != null ? e.getValue().get_Message() : null;
+            if (tlMsg != null) {
+                out.put(e.getKey(), cacheTlMessage(account, dialogId, e.getKey(), tlMsg));
             }
-        } catch (Throwable t) {
-            Logger.w("TranslatorHooks: storage fallback failed: " + t.getMessage());
         }
-        synchronized (outLock) {
-            return new HashMap<>(out);
-        }
+        return out;
     }
 
     private static String msgCacheKey(int account, long dialogId, int msgId) {
@@ -1678,7 +1521,7 @@ public final class TranslatorHooks {
         String targetLangName = resolveDeepTranslateTargetName(state);
         Activity activity = resolveActivityForView(cell);
         if (activity == null || activity.isFinishing()) return;
-        Object chatFrag = resolveChatFragmentForDialog(dialogId);
+        Object chatFrag = ActiveChatTracker.getChatFragmentForDialog(dialogId);
 
         int contextLimit = (!PrivacyContext.isLocalOnlyRequired(account, dialogId, true) && dialogId != 0L)
                 ? state.contextWindow : 0;
@@ -1760,16 +1603,6 @@ public final class TranslatorHooks {
             }
         }
         return Utils.getCurrentActivity();
-    }
-
-    private static Object resolveChatFragmentForDialog(long dialogId) {
-        synchronized (ACTIVE_CHAT_LOCK) {
-            Object frag = activeChatRef.get();
-            if (frag != null && (dialogId == 0L || activeChatDialogId == dialogId)) {
-                return frag;
-            }
-        }
-        return null;
     }
 
     private static void showShortToast(View anchor, String text) {

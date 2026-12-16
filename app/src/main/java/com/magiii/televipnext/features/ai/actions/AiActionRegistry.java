@@ -14,13 +14,11 @@ import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.i18n.Translator;
 import com.magiii.televipnext.core.logging.Logger;
 
-import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -53,7 +51,6 @@ public final class AiActionRegistry {
     };
 
     private static final Pattern TAG_PATTERN = Pattern.compile("\\{\\{\\s*([a-zA-Z0-9_]+)\\s*\\}\\}");
-    private static final SecureRandom RNG = new SecureRandom();
     private static final Gson GSON = new GsonBuilder().disableHtmlEscaping().create();
     private static final Gson PRETTY_GSON = new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create();
 
@@ -416,9 +413,7 @@ public final class AiActionRegistry {
      */
     public static String wrapUntrustedData(String text) {
         if (text == null || text.isEmpty()) return "";
-        String nonce = String.format(Locale.US, "%06x", RNG.nextInt(0xFFFFFF));
-        String tag = "msg_data_" + nonce;
-        return "<" + tag + ">\n" + text + "\n</" + tag + ">";
+        return AiModelUtil.wrapWithTag(AiModelUtil.randomDataTag("msg_data_"), text);
     }
 
     /**

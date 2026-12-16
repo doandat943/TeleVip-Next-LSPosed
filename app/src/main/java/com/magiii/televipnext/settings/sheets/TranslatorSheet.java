@@ -35,6 +35,7 @@ import com.magiii.televipnext.design.uikit.UiSheetScope;
 import com.magiii.televipnext.design.uikit.UiSheetSpec;
 import com.magiii.televipnext.design.uikit.UiWrapFlowLayout;
 import com.magiii.televipnext.features.ai.core.AiConfig;
+import com.magiii.televipnext.features.ai.core.AiExecutors;
 import com.magiii.televipnext.features.ai.core.AiModelRef;
 import com.magiii.televipnext.features.ai.core.AiResolvedModel;
 import com.magiii.televipnext.features.ai.core.AiTaskSlot;
@@ -49,8 +50,6 @@ import com.magiii.televipnext.features.translator.TranslatorHooks;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
@@ -136,12 +135,6 @@ public final class TranslatorSheet {
                     OPT_BEFORE_SEND_REVIEW,
                     OPT_LIVE_TEST)
             .build();
-
-    private static final ExecutorService TEST_EXECUTOR = Executors.newSingleThreadExecutor(r -> {
-        Thread t = new Thread(r, "tv-translator-test");
-        t.setDaemon(true);
-        return t;
-    });
 
     /**
      * Container that dims and blocks interaction/focus when gated OFF without blocking vertical
@@ -419,7 +412,7 @@ public final class TranslatorSheet {
                 testResultTv.setTextColor(p.textSecondary);
                 testResultTv.setText(Translator.get(Keys.TranslatorTesting));
 
-                TEST_EXECUTOR.execute(() -> {
+                AiExecutors.io().execute(() -> {
                     try {
                         TranslationResponse resp = TranslatorEngine.translateSingle(snap, query, reqLang);
                         String translated = resp.texts.isEmpty() ? "" : resp.texts.get(0);

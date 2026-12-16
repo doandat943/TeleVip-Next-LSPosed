@@ -2,42 +2,33 @@ package com.magiii.televipnext.features.ai.hooks;
 
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
+import com.magiii.televipnext.core.logging.Logger;
 import com.magiii.televipnext.core.privacy.PrivacyContext;
 import com.magiii.televipnext.core.reflect.MappedReflect;
+import com.magiii.televipnext.core.utils.Utils;
 import com.magiii.televipnext.features.ai.actions.AiActionRegistry;
 import com.magiii.televipnext.features.ai.core.AiConfig;
+import com.magiii.televipnext.features.ai.core.AiExecutors;
 import com.magiii.televipnext.features.ai.core.AiHttpClient;
+import com.magiii.televipnext.features.ai.core.AiModelUtil;
 import com.magiii.televipnext.features.ai.core.AiRequest;
 import com.magiii.televipnext.features.ai.core.AiResponse;
 import com.magiii.televipnext.features.ai.core.AiTaskSlot;
 import com.magiii.televipnext.features.ghost.GhostPeerResolver;
-import com.magiii.televipnext.xposed.pipelines.OutgoingRpcPipeline;
-import com.magiii.televipnext.core.logging.Logger;
-import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
-import com.magiii.televipnext.core.utils.Utils;
-import com.magiii.televipnext.telegram.virtuals.messenger.DispatchQueue;
-import com.magiii.televipnext.telegram.virtuals.messenger.MessagesStorage;
-import com.magiii.televipnext.telegram.virtuals.messenger.UserConfig;
-import com.magiii.televipnext.telegram.virtuals.sqlite.SQLiteCursor;
-import com.magiii.televipnext.telegram.virtuals.sqlite.SQLiteDatabase;
-import com.magiii.televipnext.telegram.virtuals.tgnet.NativeByteBuffer;
+import com.magiii.televipnext.telegram.virtuals.messenger.TelegramMessageStore;
 import com.magiii.televipnext.telegram.virtuals.tgnet.RequestDelegate;
 import com.magiii.televipnext.telegram.virtuals.tgnet.TLRPC;
-import com.magiii.televipnext.telegram.virtuals.ui.ChatActivity;
 import com.magiii.televipnext.xposed.ReflectHelper;
+import com.magiii.televipnext.xposed.pipelines.ActiveChatTracker;
+import com.magiii.televipnext.xposed.pipelines.OutgoingRpcPipeline;
 
 import java.lang.reflect.Field;
-import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Locale;
 import java.util.Set;
 import java.util.WeakHashMap;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.TimeUnit;
 
 /**
  * Opt-in hijack for Official Telegram Layer 225 Native AI RPCs:
@@ -53,11 +44,6 @@ public final class NativeTelegramAiHooks {
 
     private static final Set<Object> HANDLED_REQUESTS =
             Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
-    private static final ExecutorService EXECUTOR = Executors.newCachedThreadPool(r -> {
-        Thread t = new Thread(r, "tv-native-ai");
-        t.setDaemon(true);
-        return t;
-    });
 
     private static volatile boolean initialized = false;
 
@@ -221,7 +207,7 @@ public final class NativeTelegramAiHooks {
         final long dialogId = extractInputPeerDialogId(peer, account);
         final boolean localOnly = PrivacyContext.isLocalOnlyRequired(account, dialogId, true);
 
-        EXECUTOR.execute(() -> {
+        AiExecutors.io().execute(() -> {
             try {
                 if (PrivacyContext.isExternalAiBlockedForModel(
                         account, dialogId, AiTaskSlot.DEEP_SUMMARY, true)) {
@@ -229,7 +215,8 @@ public final class NativeTelegramAiHooks {
                     invokeDelegate(delegate, null, buildTlError(403, "TELEVIP_AI_PRIVACY_BLOCKED"));
                     return;
                 }
-                String msgText = loadSingleMessageText(account, dialogId, msgId);
+                TLRPC.Message loaded = TelegramMessageStore.loadSingleMessage(account, dialogId, msgId);
+                String msgText = loaded != null ? loaded.getMessage() : null;
                 if (msgText == null || msgText.trim().isEmpty()) {
                     Logger.w("NativeTelegramAiHooks: summarizeText message not cached dialogId=" + dialogId + " mid=" + msgId);
                     invokeDelegate(delegate, null, buildTlError(404, "TELEVIP_AI_MESSAGE_NOT_CACHED"));
@@ -242,7 +229,7 @@ public final class NativeTelegramAiHooks {
                         .userText(AiActionRegistry.wrapUntrustedData(msgText))
                         .build();
                 AiResponse resp = AiHttpClient.execute(aiReq);
-                String cleanText = com.magiii.televipnext.features.ai.core.AiModelUtil.cleanPlainOutput(resp.text, null);
+                String cleanText = AiModelUtil.cleanPlainOutput(resp.text, null);
                 Object twe = createTextWithEntities(cleanText);
                 if (twe != null) {
                     invokeDelegate(delegate, twe, null);
@@ -266,14 +253,14 @@ public final class NativeTelegramAiHooks {
         final String toLang = MappedReflect.getString(req, "TL_messages_composeMessageWithAI", "translate_to_lang");
         final Object rawTone = MappedReflect.getObject(req, "TL_messages_composeMessageWithAI", "tone");
         final String tone = extractToneDescriptor(rawTone);
-        final long activeDialogId = AiChatCatchupHooks.getActiveChatDialogId();
+        final long activeDialogId = ActiveChatTracker.getActiveDialogId();
         final boolean localOnly = PrivacyContext.isLocalOnlyRequired(account, activeDialogId, true);
         final boolean isTranslateOnly = !proofread && !emojify
                 && toLang != null && !toLang.trim().isEmpty()
                 && (tone == null || tone.trim().isEmpty());
         final AiTaskSlot composeSlot = isTranslateOnly ? AiTaskSlot.FAST_TRANSLATE : AiTaskSlot.DEFAULT_CHAT;
 
-        EXECUTOR.execute(() -> {
+        AiExecutors.io().execute(() -> {
             try {
                 if (PrivacyContext.isExternalAiBlockedForModel(
                         account, activeDialogId, composeSlot, true)) {
@@ -293,7 +280,7 @@ public final class NativeTelegramAiHooks {
                         .userText(AiActionRegistry.wrapUntrustedData(sourceText))
                         .build();
                 AiResponse resp = AiHttpClient.execute(aiReq);
-                String cleanText = com.magiii.televipnext.features.ai.core.AiModelUtil.cleanPlainOutput(resp.text, null);
+                String cleanText = AiModelUtil.cleanPlainOutput(resp.text, null);
                 Object composed = createComposedResponse(cleanText);
                 if (composed != null) {
                     invokeDelegate(delegate, composed, null);
@@ -306,56 +293,6 @@ public final class NativeTelegramAiHooks {
                 invokeDelegate(delegate, null, buildTlError(500, formatNativeAiError(t)));
             }
         });
-    }
-
-    private static String loadSingleMessageText(int account, long dialogId, int msgId) {
-        if (dialogId == 0L || msgId <= 0) return null;
-        final String[] holder = {null};
-        try {
-            MessagesStorage ms = MessagesStorage.getInstance(account);
-            if (ms == null || ms.getMessagesStorageObject() == null) return null;
-            DispatchQueue sq = ms.getStorageQueue();
-            if (sq == null) return null;
-            CountDownLatch latch = new CountDownLatch(1);
-            sq.postRunnable(() -> {
-                try {
-                    SQLiteDatabase db = ms.getDatabase();
-                    if (db == null) return;
-                    for (String table : new String[]{"messages_v2", "messages_topics"}) {
-                        if (holder[0] != null) break;
-                        SQLiteCursor c = null;
-                        try {
-                            c = db.queryFinalized(
-                                    "SELECT data FROM " + table + " WHERE uid = " + dialogId
-                                            + " AND mid = " + msgId + " LIMIT 1;",
-                                    new Object[]{});
-                            if (c != null && c.next()) {
-                                NativeByteBuffer data = c.byteBufferValue(0);
-                                if (data != null && data.nativeByteBuffer != null) {
-                                    try {
-                                        data.position(0);
-                                        int ctor = data.readInt32(false);
-                                        TLRPC.Message msg = TLRPC.Message.TLdeserialize(data, ctor, false);
-                                        if (msg != null && msg.get_Message() != null) {
-                                            holder[0] = msg.getMessage();
-                                        }
-                                    } finally {
-                                        try { data.reuse(); } catch (Throwable ignored) {}
-                                    }
-                                }
-                            }
-                        } catch (Throwable ignored) {
-                        } finally {
-                            if (c != null) try { c.dispose(); } catch (Throwable ignored) {}
-                        }
-                    }
-                } finally {
-                    latch.countDown();
-                }
-            });
-            latch.await(3_000L, TimeUnit.MILLISECONDS);
-        } catch (Throwable ignored) {}
-        return holder[0];
     }
 
     // =========================================================================
@@ -412,37 +349,7 @@ public final class NativeTelegramAiHooks {
     public static void invokeDelegate(Object delegate, Object response, Object error) {
         if (delegate == null) return;
         try {
-            String mappedRun = Obfuscate.getMethodName("RequestDelegate", "run");
-            if (mappedRun != null && !mappedRun.isEmpty()) {
-                for (Method m : delegate.getClass().getMethods()) {
-                    if (m.getParameterTypes().length == 2 && mappedRun.equals(m.getName())) {
-                        m.setAccessible(true);
-                        m.invoke(delegate, response, error);
-                        return;
-                    }
-                }
-                try {
-                    new RequestDelegate(delegate).run(response, error);
-                    return;
-                } catch (Throwable ignored) {}
-            }
-            for (Method m : delegate.getClass().getMethods()) {
-                if (m.getParameterTypes().length == 2) {
-                    String n = m.getName();
-                    if ("run".equals(n) || "a".equals(n) || m.getDeclaringClass().isInterface()) {
-                        m.setAccessible(true);
-                        m.invoke(delegate, response, error);
-                        return;
-                    }
-                }
-            }
-            for (Method m : delegate.getClass().getDeclaredMethods()) {
-                if (m.getParameterTypes().length == 2) {
-                    m.setAccessible(true);
-                    m.invoke(delegate, response, error);
-                    return;
-                }
-            }
+            new RequestDelegate(delegate).run(response, error);
         } catch (Throwable t) {
             Logger.e(t);
         }
@@ -450,10 +357,6 @@ public final class NativeTelegramAiHooks {
 
     public static Object allocateInstanceSafe(Class<?> cls) {
         return ReflectHelper.allocateInstance(cls);
-    }
-
-    public static long extractInputPeerDialogId(Object inputPeer) {
-        return extractInputPeerDialogId(inputPeer, UserConfig.getSelectedAccount());
     }
 
     public static long extractInputPeerDialogId(Object inputPeer, int account) {

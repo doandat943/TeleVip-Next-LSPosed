@@ -2,8 +2,6 @@ package com.magiii.televipnext.features.ai.media;
 
 import android.graphics.Bitmap;
 
-import com.magiii.televipnext.features.ai.hooks.AiMessageMenuHooks;
-import com.magiii.televipnext.features.ai.hooks.AiVoiceSttHooks;
 import com.magiii.televipnext.features.vault.VaultMediaStore;
 import com.magiii.televipnext.telegram.virtuals.messenger.MessageObject;
 import com.magiii.televipnext.telegram.virtuals.tgnet.TLRPC;
@@ -24,6 +22,16 @@ public final class AiImagePreprocessor {
     public static final int MAX_ENCODED_BYTES = 3_500_000;
     public static final int INITIAL_JPEG_QUALITY = 88;
     public static final int MIN_JPEG_QUALITY = 40;
+
+    public static final class ImagePayload {
+        public final String base64;
+        public final String mimeType;
+
+        public ImagePayload(String base64, String mimeType) {
+            this.base64 = base64;
+            this.mimeType = mimeType != null ? mimeType : "image/jpeg";
+        }
+    }
 
     private AiImagePreprocessor() {}
 
@@ -74,7 +82,7 @@ public final class AiImagePreprocessor {
             TLRPC.Message owner = msgObj.getMessageOwner();
             Object rawTlMsg = owner != null ? owner.get_Message() : null;
             if (rawTlMsg == null) return null;
-            File f = AiVoiceSttHooks.resolveMediaFile(account, rawTlMsg);
+            File f = AiMediaResolver.resolveMediaFile(account, rawTlMsg);
             if (f != null && f.isFile() && f.length() > 0L && isSupportedImagePath(f.getName())) {
                 return f;
             }
@@ -82,7 +90,11 @@ public final class AiImagePreprocessor {
         return null;
     }
 
-    public static AiMessageMenuHooks.ImagePayload encodeFileToBase64Jpeg(File imageFile) {
+    public static ImagePayload extractBase64ForMessage(Object rawMessageObject, int account) {
+        return encodeFileToBase64Jpeg(resolveImageFileForMessage(rawMessageObject, account));
+    }
+
+    public static ImagePayload encodeFileToBase64Jpeg(File imageFile) {
         if (imageFile == null || !imageFile.isFile() || imageFile.length() <= 0L) return null;
         Bitmap decoded = null;
         Bitmap scaled = null;
@@ -111,7 +123,7 @@ public final class AiImagePreprocessor {
             }
             if (jpegBytes.length == 0) return null;
             String b64 = Base64.getEncoder().encodeToString(jpegBytes);
-            return new AiMessageMenuHooks.ImagePayload(b64, "image/jpeg");
+            return new ImagePayload(b64, "image/jpeg");
         } catch (Throwable ignored) {
             return null;
         } finally {

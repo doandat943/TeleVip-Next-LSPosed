@@ -26,10 +26,13 @@ import com.magiii.televipnext.xposed.BaseMethodHook;
 import com.magiii.televipnext.features.ai.actions.AiAction;
 import com.magiii.televipnext.features.ai.actions.AiActionRegistry;
 import com.magiii.televipnext.features.ai.core.AiConfig;
+import com.magiii.televipnext.features.ai.core.AiExecutors;
 import com.magiii.televipnext.features.ai.core.AiMessage;
 import com.magiii.televipnext.features.ai.core.AiModelUtil;
 import com.magiii.televipnext.features.ai.core.AiTaskSlot;
 import com.magiii.televipnext.features.ai.media.AiImagePreprocessor;
+import com.magiii.televipnext.features.ai.media.AiImagePreprocessor.ImagePayload;
+import com.magiii.televipnext.features.translator.TranslatorConfig;
 import com.magiii.televipnext.features.menus.PopupMenuStyler;
 import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.i18n.Translator;
@@ -47,10 +50,10 @@ import com.magiii.televipnext.xposed.XposedCompat;
 import java.io.File;
 import java.lang.ref.WeakReference;
 import java.lang.reflect.Field;
-import java.util.Arrays;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import java.util.Map;
 
 import com.magiii.televipnext.core.utils.MainThread;
 import com.magiii.televipnext.core.utils.AndroidHelpers;
@@ -71,11 +74,6 @@ public final class AiPhotoViewerHooks {
     private static final String AI_BUTTON_TAG = "televipnext_ai_vision_btn";
     private static final String AI_DIVIDER_TAG = "televip_ai_photo_divider";
 
-    private static final ExecutorService EXECUTOR = Executors.newCachedThreadPool(r -> {
-        Thread t = new Thread(r, "tv-ai-vision");
-        t.setDaemon(true);
-        return t;
-    });
     private static volatile boolean initialized = false;
 
     private AiPhotoViewerHooks() {}
@@ -84,27 +82,10 @@ public final class AiPhotoViewerHooks {
         if (initialized) return;
         initialized = true;
         try {
-            registerMessageMenuVisionExtractor();
             hookPhotoViewer();
         } catch (Throwable t) {
             Logger.e(t);
         }
-    }
-
-    private static void registerMessageMenuVisionExtractor() {
-        AiMessageMenuHooks.setVisionExtractor(new AiMessageMenuHooks.VisionAttachmentExtractor() {
-            @Override
-            public boolean hasInspectableImage(Object rawMessageObject) {
-                int acc = UserConfig.getSelectedAccount();
-                return AiImagePreprocessor.resolveImageFileForMessage(rawMessageObject, acc) != null;
-            }
-
-            @Override
-            public AiMessageMenuHooks.ImagePayload extractBase64(Object rawMessageObject, int account) {
-                File f = AiImagePreprocessor.resolveImageFileForMessage(rawMessageObject, account);
-                return AiImagePreprocessor.encodeFileToBase64Jpeg(f);
-            }
-        });
     }
 
     private static void hookPhotoViewer() {
@@ -245,11 +226,11 @@ public final class AiPhotoViewerHooks {
         Toast.makeText(act, Translator.get(Keys.AiVisionPreparing), Toast.LENGTH_SHORT).show();
 
         final WeakReference<Activity> actRef = new WeakReference<>(act);
-        EXECUTOR.execute(() -> {
+        AiExecutors.io().execute(() -> {
             File imageFile = rawMsgObj != null
                     ? AiImagePreprocessor.resolveImageFileForMessage(rawMsgObj, account)
                     : (fallbackPath != null ? new File(fallbackPath) : null);
-            AiMessageMenuHooks.ImagePayload payload = (imageFile != null && imageFile.isFile() && imageFile.length() > 0L)
+            ImagePayload payload = (imageFile != null && imageFile.isFile() && imageFile.length() > 0L)
                     ? AiImagePreprocessor.encodeFileToBase64Jpeg(imageFile)
                     : null;
             if (payload == null || payload.base64 == null || payload.base64.isEmpty()) {
@@ -264,63 +245,73 @@ public final class AiPhotoViewerHooks {
 
             String lang = AiModelUtil.resolvePreferredLanguageName();
             String translateLang = AiModelUtil.resolveLanguageDisplayName(
-                    com.magiii.televipnext.features.translator.TranslatorConfig.getState().targetLangOverride);
-            AiAction ocrBuiltin = AiActionRegistry.findById(AiActionRegistry.ID_OCR);
-            AiAction explainBuiltin = AiActionRegistry.findById(AiActionRegistry.ID_EXPLAIN_IMAGE);
+                    TranslatorConfig.getState().targetLangOverride);
+            Map<String, String> vars = new LinkedHashMap<>();
+            vars.put("text", caption != null ? caption : "");
+            vars.put("lang", lang);
+            vars.put("tone", "clear and accurate");
 
-            AiResponseSheet.ActionOption optOcr = new AiResponseSheet.ActionOption(
-                    "vision_ocr",
-                    Translator.get(Keys.AiVisionOcrAction),
-                    ocrBuiltin != null ? ocrBuiltin.systemPrompt
-                            : "Extract all visible text from the attached image verbatim.",
-                    AiTaskSlot.VISION_OCR);
-            AiResponseSheet.ActionOption optTranslate = new AiResponseSheet.ActionOption(
-                    "vision_translate",
-                    Translator.get(Keys.AiVisionTranslateAction),
-                    "Extract all visible text from this image and translate it cleanly into " + translateLang
-                            + ", preserving layout and headings. Output ONLY the translated text.",
-                    AiTaskSlot.VISION_OCR);
-            AiResponseSheet.ActionOption optExplain = new AiResponseSheet.ActionOption(
-                    "vision_explain",
-                    Translator.get(Keys.AiVisionExplainAction),
-                    explainBuiltin != null
-                            ? explainBuiltin.systemPrompt.replace("{{lang}}", lang)
-                            : ("Explain clearly what is shown in this image in " + lang + "."),
-                    AiTaskSlot.VISION_OCR);
-
-            List<AiResponseSheet.ActionOption> opts = Arrays.asList(optOcr, optTranslate, optExplain);
             String safeCaption = (caption != null && !caption.isEmpty())
                     ? AiActionRegistry.wrapUntrustedData(caption) : "";
             String captionNote = !safeCaption.isEmpty() ? ("\nCaption:\n" + safeCaption) : "";
+
+            List<AiResponseSheet.ActionOption> opts = new ArrayList<>();
+            Map<String, String> userPromptsById = new LinkedHashMap<>();
+            List<AiAction> mediaActions = AiActionRegistry.getEnabledActionsForScope(AiAction.SCOPE_MEDIA);
+            boolean insertedTranslate = false;
+            for (AiAction action : mediaActions) {
+                AiActionRegistry.RenderedPrompt rendered = AiActionRegistry.renderAction(action, vars, true);
+                opts.add(new AiResponseSheet.ActionOption(
+                        action.id,
+                        AiActionRegistry.getDisplayTitle(action),
+                        rendered.systemPrompt,
+                        action.resolveTaskSlot()));
+                userPromptsById.put(action.id, rendered.userPrompt);
+                if (AiActionRegistry.ID_OCR.equals(action.id)) {
+                    opts.add(buildTranslateImageOption(translateLang));
+                    userPromptsById.put("vision_translate",
+                            "Translate all text in this image into " + translateLang + "." + captionNote);
+                    insertedTranslate = true;
+                }
+            }
+            if (!insertedTranslate) {
+                opts.add(buildTranslateImageOption(translateLang));
+                userPromptsById.put("vision_translate",
+                        "Translate all text in this image into " + translateLang + "." + captionNote);
+            }
+
+            AiResponseSheet.ActionOption initialOpt = opts.get(0);
+            String initialPrompt = userPromptsById.getOrDefault(
+                    initialOpt.id, "Extract all visible text from this image." + captionNote);
 
             MainThread.post(() -> {
                 Activity a = actRef.get();
                 if (a == null || a.isFinishing()) return;
                 AiResponseSheet.LaunchSpec spec = AiResponseSheet.LaunchSpec.builder()
-                        .title(Translator.get(Keys.AiVisionOcrAction))
-                        .taskSlot(AiTaskSlot.VISION_OCR)
-                        .systemPrompt(optOcr.systemPrompt)
+                        .title(initialOpt.title)
+                        .taskSlot(initialOpt.taskSlot)
+                        .systemPrompt(initialOpt.systemPrompt)
                         .addContextAttachment(new AiResponseSheet.ContextAttachment(
                                 Translator.get(Keys.AiContextChipPhoto),
                                 caption != null ? caption : "", false))
-                        .addMessage(AiMessage.userWithImage(
-                                "Extract all visible text from this image." + captionNote,
-                                payload.base64, payload.mimeType))
+                        .addMessage(AiMessage.userWithImage(initialPrompt, payload.base64, payload.mimeType))
                         .account(account)
                         .dialogId(dialogId)
-                        .switchableActions(opts, optOcr.id, opt -> {
-                            if ("vision_translate".equals(opt.id)) {
-                                return "Translate all text in this image into " + translateLang + "." + captionNote;
-                            }
-                            if ("vision_explain".equals(opt.id)) {
-                                return "Explain what is shown in this image." + captionNote;
-                            }
-                            return "Extract all visible text from this image." + captionNote;
-                        })
+                        .switchableActions(opts, initialOpt.id, opt -> userPromptsById.getOrDefault(
+                                opt.id, "Extract all visible text from this image." + captionNote))
                         .build();
                 AiResponseSheet.show(a, spec);
             });
         });
+    }
+
+    private static AiResponseSheet.ActionOption buildTranslateImageOption(String translateLang) {
+        return new AiResponseSheet.ActionOption(
+                "vision_translate",
+                Translator.get(Keys.AiVisionTranslateAction),
+                "Extract all visible text from this image and translate it cleanly into " + translateLang
+                        + ", preserving layout and headings. Output ONLY the translated text.",
+                AiTaskSlot.VISION_OCR);
     }
 
     private static final String AI_LABEL_TAG = "televipnext_ai_vision_label";

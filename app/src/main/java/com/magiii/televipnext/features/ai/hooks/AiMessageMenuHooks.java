@@ -23,11 +23,14 @@ import com.magiii.televipnext.features.ai.actions.AiAction;
 import com.magiii.televipnext.features.ai.actions.AiActionRegistry;
 import com.magiii.televipnext.features.ai.context.ChatContextCollector;
 import com.magiii.televipnext.features.ai.core.AiConfig;
+import com.magiii.televipnext.features.ai.core.AiExecutors;
 import com.magiii.televipnext.features.ai.core.AiMessage;
 import com.magiii.televipnext.features.ai.core.AiModelUtil;
-import com.magiii.televipnext.features.ai.core.AiProvider;
 import com.magiii.televipnext.features.ai.core.AiResolvedModel;
 import com.magiii.televipnext.features.ai.core.AiTaskSlot;
+import com.magiii.televipnext.features.ai.media.AiImagePreprocessor;
+import com.magiii.televipnext.features.ai.media.AiImagePreprocessor.ImagePayload;
+import com.magiii.televipnext.features.ai.media.AiMediaResolver;
 import com.magiii.televipnext.features.translator.ComposeTranslateHooks;
 import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.i18n.Translator;
@@ -47,16 +50,14 @@ import com.magiii.televipnext.telegram.virtuals.messenger.MessagesController;
 import com.magiii.televipnext.telegram.virtuals.tgnet.TLRPC;
 import com.magiii.televipnext.telegram.virtuals.ui.ChatActivity;
 import com.magiii.televipnext.xposed.ReflectHelper;
+import com.magiii.televipnext.xposed.pipelines.ActiveChatTracker;
 
 import java.lang.ref.WeakReference;
 import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.function.IntConsumer;
 
 import com.magiii.televipnext.core.utils.MainThread;
@@ -70,64 +71,6 @@ public final class AiMessageMenuHooks {
 
     public static final int OPTION_AI_ACTIONS = 8353904;
 
-    private static final ExecutorService EXECUTOR = Executors.newCachedThreadPool(r -> {
-        Thread t = new Thread(r, "tv-ai-msg-prep");
-        t.setDaemon(true);
-        return t;
-    });
-
-    /**
-     * Optional Vision image extractor registered by Commit 6 (AiImagePreprocessor).
-     */
-    public interface VisionAttachmentExtractor {
-        boolean hasInspectableImage(Object rawMessageObject);
-        ImagePayload extractBase64(Object rawMessageObject, int account);
-    }
-
-    public static final class ImagePayload {
-        public final String base64;
-        public final String mimeType;
-        public ImagePayload(String base64, String mimeType) {
-            this.base64 = base64;
-            this.mimeType = mimeType != null ? mimeType : "image/jpeg";
-        }
-    }
-
-    public static final class ContextResult {
-        public final String transcript;
-        public final int messageCount;
-
-        public ContextResult(String transcript, int messageCount) {
-            this.transcript = transcript != null ? transcript : "";
-            this.messageCount = Math.max(0, messageCount);
-        }
-    }
-
-    /**
-     * Optional recent-chat context loader registered by Commit 3 (ChatContextCollector).
-     */
-    public interface RecentContextProvider {
-        String loadRecentContextBlocking(int account, long dialogId, int limit);
-
-        default ContextResult loadRecentContextFiltered(
-                int account, long dialogId, int limit, long filterSenderId) {
-            String raw = loadRecentContextBlocking(account, dialogId, limit);
-            int lines = (raw == null || raw.trim().isEmpty()) ? 0 : raw.split("\\r?\\n").length;
-            return new ContextResult(raw, Math.min(limit, lines));
-        }
-    }
-
-    private static volatile VisionAttachmentExtractor visionExtractor;
-    private static volatile RecentContextProvider recentContextProvider;
-
-    public static void setVisionExtractor(VisionAttachmentExtractor extractor) {
-        visionExtractor = extractor;
-    }
-
-    public static void setRecentContextProvider(RecentContextProvider provider) {
-        recentContextProvider = provider;
-    }
-
     private AiMessageMenuHooks() {}
 
     public static boolean isAiMessageAvailable(Object rawMsgObj, int account, long dialogId) {
@@ -136,7 +79,7 @@ public final class AiMessageMenuHooks {
         long did = dialogId != 0L ? dialogId : msgObj.getDialogId();
         if (PrivacyContext.isAiEntryBlocked(account, did)) return false;
         String text = extractMessageText(msgObj);
-        boolean hasImage = visionExtractor != null && visionExtractor.hasInspectableImage(rawMsgObj);
+        boolean hasImage = AiMediaResolver.hasInspectableImageMetadata(rawMsgObj);
         return !TextUtils.isEmpty(text) || hasImage;
     }
 
@@ -144,7 +87,7 @@ public final class AiMessageMenuHooks {
         if (!AiConfig.isConfigured() || rawMsgObj == null || maxCount <= 0) {
             return java.util.Collections.emptyList();
         }
-        boolean hasImage = visionExtractor != null && visionExtractor.hasInspectableImage(rawMsgObj);
+        boolean hasImage = AiMediaResolver.hasInspectableImageMetadata(rawMsgObj);
         List<AiAction> all = collectAvailableActions(hasImage, messageText);
         if (all.size() <= maxCount) return all;
         return new ArrayList<>(all.subList(0, maxCount));
@@ -157,7 +100,7 @@ public final class AiMessageMenuHooks {
         long did = dialogId != 0L ? dialogId : msgObj.getDialogId();
         if (PrivacyContext.isAiEntryBlocked(account, did)) return;
         String text = extractMessageText(msgObj);
-        boolean hasImage = visionExtractor != null && visionExtractor.hasInspectableImage(rawMsgObj);
+        boolean hasImage = AiMediaResolver.hasInspectableImageMetadata(rawMsgObj);
         List<AiAction> actions = collectAvailableActions(hasImage, text);
         launchActionStream(activity, chatFrag, rawMsgObj, account, did,
                 text != null ? text : "", hasImage, false, 0, 0L, chosen, actions);
@@ -199,7 +142,7 @@ public final class AiMessageMenuHooks {
             return;
         }
         String text = extractMessageText(msgObj);
-        boolean hasImage = visionExtractor != null && visionExtractor.hasInspectableImage(rawMsgObj);
+        boolean hasImage = AiMediaResolver.hasInspectableImageMetadata(rawMsgObj);
         MainThread.post(() -> showActionGateSheet(
                 chatFrag, rawMsgObj, account, did, text != null ? text : "", hasImage));
     }
@@ -252,7 +195,7 @@ public final class AiMessageMenuHooks {
         final int[] contextLimit = {cfgDefCtx > 0 ? Math.max(1, Math.min(500, cfgDefCtx)) : 20};
         final long[] filterSenderId = {0L};
         final long msgSenderId = extractRawMessageSenderId(rawMsgObj, dialogId);
-        if (recentContextProvider != null && dialogId != 0L) {
+        if (dialogId != 0L) {
             previewCard.addView(UiSheetComponents.createDivider(activity, p));
             UiWrapFlowLayout ctxChips = new UiWrapFlowLayout(activity, 6f, 6f, rtl);
             final Runnable[] syncCtxUi = new Runnable[1];
@@ -470,26 +413,24 @@ public final class AiMessageMenuHooks {
 
         final WeakReference<Activity> actRef = new WeakReference<>(activity);
         final WeakReference<Object> chatRef = new WeakReference<>(chatFrag);
-        EXECUTOR.execute(() -> {
+        AiExecutors.io().execute(() -> {
             String recentCtx = "";
             int collectedCount = 0;
-            if (includeRecentContext && recentContextProvider != null && dialogId != 0L && contextLimit > 0) {
+            if (includeRecentContext && dialogId != 0L && contextLimit > 0) {
                 try {
-                    ContextResult cr = recentContextProvider.loadRecentContextFiltered(
-                            account, dialogId, contextLimit, filterSenderId);
-                    if (cr != null) {
-                        recentCtx = cr.transcript;
-                        collectedCount = cr.messageCount;
-                    }
+                    ChatContextCollector.CollectedBatch batch = ChatContextCollector
+                            .collectLastMessagesFiltered(account, dialogId, contextLimit, 8_000, filterSenderId);
+                    recentCtx = batch.formattedTranscript;
+                    collectedCount = batch.entries.size();
                 } catch (Throwable t) {
                     Logger.e(t);
                 }
             }
 
             ImagePayload imgPayload = null;
-            if (hasImage && rawMsgObj != null && visionExtractor != null) {
+            if (hasImage && rawMsgObj != null) {
                 try {
-                    imgPayload = visionExtractor.extractBase64(rawMsgObj, account);
+                    imgPayload = AiImagePreprocessor.extractBase64ForMessage(rawMsgObj, account);
                 } catch (Throwable t) {
                     Logger.e(t);
                 }
@@ -579,7 +520,7 @@ public final class AiMessageMenuHooks {
                     et = ComposeTranslateHooks.findComposerEditText(dialogId);
                 }
                 if (et == null) {
-                    Object lastChat = AiChatCatchupHooks.getLastActiveChatFragment();
+                    Object lastChat = ActiveChatTracker.getChatFragmentForDialog(dialogId);
                     if (lastChat != null) {
                         long lastDid = new ChatActivity(lastChat).getDialogId();
                         if (dialogId == 0L || lastDid == dialogId) {

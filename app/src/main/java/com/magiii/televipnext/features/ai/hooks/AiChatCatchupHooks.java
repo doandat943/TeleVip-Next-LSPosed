@@ -14,19 +14,17 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import com.magiii.televipnext.core.classes.ClassLoad;
-import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.privacy.PrivacyContext;
 import com.magiii.televipnext.xposed.BaseMethodHook;
 import com.magiii.televipnext.features.ai.context.ChatContextCollector;
 import com.magiii.televipnext.features.ai.core.AiConfig;
+import com.magiii.televipnext.features.ai.core.AiExecutors;
 import com.magiii.televipnext.features.ai.core.AiMessage;
 import com.magiii.televipnext.features.ai.core.AiModelUtil;
 import com.magiii.televipnext.features.ai.core.AiTaskSlot;
 import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.i18n.Translator;
 import com.magiii.televipnext.core.logging.Logger;
-import com.magiii.televipnext.telegram.obfuscate.MappingKeys;
-import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
 import com.magiii.televipnext.features.ai.ui.AiResponseSheet;
 import com.magiii.televipnext.design.uikit.UiWrapFlowLayout;
 import com.magiii.televipnext.design.uikit.UiBottomSheet;
@@ -36,14 +34,12 @@ import com.magiii.televipnext.core.utils.Utils;
 import com.magiii.televipnext.telegram.virtuals.actionbar.Theme;
 import com.magiii.televipnext.telegram.virtuals.ui.ChatActivity;
 import com.magiii.televipnext.xposed.XposedCompat;
+import com.magiii.televipnext.xposed.pipelines.ActiveChatTracker;
 
 import java.lang.ref.WeakReference;
 import java.lang.reflect.Constructor;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 
 import com.magiii.televipnext.core.utils.MainThread;
 import com.magiii.televipnext.core.utils.AndroidHelpers;
@@ -61,18 +57,10 @@ import com.magiii.televipnext.design.components.UiVectorIcons;
  */
 public final class AiChatCatchupHooks {
 
-    private static final ExecutorService EXECUTOR = Executors.newCachedThreadPool(r -> {
-        Thread t = new Thread(r, "tv-ai-catchup");
-        t.setDaemon(true);
-        return t;
-    });
-    private static volatile WeakReference<Object> lastActiveChatFragRef;
     private static volatile boolean initialized = false;
 
     public static void recordActiveChatFragment(Object chatFrag) {
-        if (chatFrag != null) {
-            lastActiveChatFragRef = new WeakReference<>(chatFrag);
-        }
+        ActiveChatTracker.record(chatFrag);
     }
 
     public static boolean isCatchupAvailable(int account, long dialogId) {
@@ -80,70 +68,17 @@ public final class AiChatCatchupHooks {
     }
 
     public static void openCatchupForChat(Object chatFrag, int account, long dialogId) {
-        recordActiveChatFragment(chatFrag);
+        ActiveChatTracker.record(chatFrag, account, dialogId);
         MainThread.post(() -> openCatchupSheet(Utils.getCurrentActivity(), chatFrag, account, dialogId, false));
     }
 
     private AiChatCatchupHooks() {}
 
-    public static long getActiveChatDialogId() {
-        WeakReference<Object> ref = lastActiveChatFragRef;
-        Object chatFrag = ref != null ? ref.get() : null;
-        if (chatFrag == null) return 0L;
-        try {
-            return new ChatActivity(chatFrag).getDialogId();
-        } catch (Throwable ignored) {
-            return 0L;
-        }
-    }
-
-    static Object getLastActiveChatFragment() {
-        WeakReference<Object> ref = lastActiveChatFragRef;
-        return ref != null ? ref.get() : null;
-    }
-
     public static void init() {
         if (initialized) return;
         initialized = true;
         try {
-            Class<?> chatCls = ClassLoad.getClass(ClassNames.CHAT_ACTIVITY, Utils.classLoader, false);
-            if (chatCls != null) {
-                String onResumeName = Obfuscate.getMethodName(MappingKeys.OWNER_BASE_FRAGMENT, MappingKeys.METHOD_ON_RESUME);
-                if (onResumeName == null || onResumeName.isEmpty()) onResumeName = "onResume";
-                XposedCompat.hookAllMethods(chatCls, onResumeName, new BaseMethodHook() {
-                    @Override
-                    protected void afterMethod(MethodHookParam param) {
-                        recordActiveChatFragment(param.thisObject);
-                    }
-                });
-                String onDestroyName = Obfuscate.getMethodName("BaseFragment", "onFragmentDestroy");
-                if (onDestroyName == null || onDestroyName.isEmpty()) onDestroyName = "onFragmentDestroy";
-                XposedCompat.hookAllMethods(chatCls, onDestroyName, new BaseMethodHook() {
-                    @Override
-                    protected void beforeMethod(MethodHookParam param) {
-                        WeakReference<Object> cur = lastActiveChatFragRef;
-                        if (cur != null && cur.get() == param.thisObject) {
-                            lastActiveChatFragRef = null;
-                        }
-                    }
-                });
-            }
-            // Wire recent-context provider (with sender filter & real count) into Message AI Menu
-            AiMessageMenuHooks.setRecentContextProvider(new AiMessageMenuHooks.RecentContextProvider() {
-                @Override
-                public String loadRecentContextBlocking(int account, long dialogId, int limit) {
-                    return ChatContextCollector.collectLastMessages(account, dialogId, limit, 8_000).formattedTranscript;
-                }
-
-                @Override
-                public AiMessageMenuHooks.ContextResult loadRecentContextFiltered(
-                        int account, long dialogId, int limit, long filterSenderId) {
-                    ChatContextCollector.CollectedBatch batch = ChatContextCollector
-                            .collectLastMessagesFiltered(account, dialogId, limit, 8_000, filterSenderId);
-                    return new AiMessageMenuHooks.ContextResult(batch.formattedTranscript, batch.entries.size());
-                }
-            });
-
+            ActiveChatTracker.ensureInitialized();
             hookUnreadDividerCell();
         } catch (Throwable t) {
             Logger.e(t);
@@ -164,7 +99,7 @@ public final class AiChatCatchupHooks {
                         cell.setClickable(true);
                         cell.setOnClickListener(v -> {
                             if (!AiConfig.isConfigured()) return;
-                            Object chatFrag = lastActiveChatFragRef != null ? lastActiveChatFragRef.get() : null;
+                            Object chatFrag = ActiveChatTracker.getActiveChatFragment();
                             if (chatFrag == null) return;
                             ChatActivity chat = new ChatActivity(chatFrag);
                             int acc = chat.getCurrentAccount();
@@ -193,7 +128,7 @@ public final class AiChatCatchupHooks {
         // Probe unread count asynchronously then show the Catch-up configuration sheet
         final WeakReference<Activity> actRef = new WeakReference<>(activity);
         final WeakReference<Object> chatRef = new WeakReference<>(chatFrag);
-        EXECUTOR.execute(() -> {
+        AiExecutors.io().execute(() -> {
             ChatContextCollector.UnreadInfo unread = ChatContextCollector.queryUnreadInfo(account, dialogId);
             List<ChatContextCollector.SenderSummary> recentSenders =
                     ChatContextCollector.collectRecentSenders(account, dialogId, topicId, 200, 8);
@@ -410,7 +345,7 @@ public final class AiChatCatchupHooks {
         final WeakReference<Activity> actRef = new WeakReference<>(activity);
         final WeakReference<Object> chatRef = new WeakReference<>(chatFrag);
         final long topicId = chatFrag != null ? new ChatActivity(chatFrag).getTopicId() : 0L;
-        EXECUTOR.execute(() -> {
+        AiExecutors.io().execute(() -> {
             ChatContextCollector.CollectedBatch batch = (range == 0)
                     ? ChatContextCollector.collectUnreadMessagesFiltered(
                             account, dialogId, topicId, 300, ChatContextCollector.DEFAULT_MAX_CHARS, filterSenderId)
