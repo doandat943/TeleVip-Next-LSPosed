@@ -5,29 +5,45 @@ import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
 
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
+import java.util.regex.Pattern;
 
 /**
- * Pure wire-protocol request/tool/models codec for OpenAI Responses, Anthropic Messages, and Google Gemini Native.
+ * Pure wire-protocol request, tool, error, and {@code /models} codec for OpenAI Responses,
+ * OpenAI Chat Completions, Anthropic Messages, and Google Gemini Native.
  */
 public final class AiProtocolCodec {
 
-    static final Gson GSON = new GsonBuilder().disableHtmlEscaping().create();
+    public static final Gson GSON = new GsonBuilder().disableHtmlEscaping().create();
+
+    private static final int ANTHROPIC_DEFAULT_MAX_TOKENS = 4096;
+
+    private static final Pattern TOOLS_UNSUPPORTED_RE = Pattern.compile(
+            "(?:does not|doesn't) support tools"
+                    + "|tools? (?:are|is) not supported"
+                    + "|(?:tool[_ ]use|function calling|functions) (?:is|are) not supported"
+                    + "|not supported with tools"
+                    + "|(?:unsupported|unknown) parameter: ['\"]?tools['\"]?"
+                    + "|unknown field: tools"
+                    + "|unrecognized request argument supplied: tools");
 
     private AiProtocolCodec() {}
 
     // -------------------------------------------------------------------------
-    // Pure, unit-testable URL & wire-protocol builders / parsers
+    // Endpoint URL & request payload builders
     // -------------------------------------------------------------------------
 
-    static String buildCompletionEndpointUrl(String baseUrl, AiProtocol proto, String model, boolean stream) {
+    public static String buildCompletionEndpointUrl(String baseUrl, AiProtocol proto, String model, boolean stream) {
         String base = AiModelUtil.normalizeBaseUrl(baseUrl, proto);
         switch (proto) {
             case ANTHROPIC:
@@ -35,7 +51,7 @@ public final class AiProtocolCodec {
             case OPENAI_CHAT_COMPLETIONS:
                 return base + "/chat/completions";
             case GEMINI_NATIVE: {
-                String cleanModel = model != null ? model.trim() : "";
+                String cleanModel = AiModelUtil.safeTrim(model);
                 if (cleanModel.startsWith("models/")) {
                     cleanModel = cleanModel.substring("models/".length());
                 }
@@ -48,11 +64,8 @@ public final class AiProtocolCodec {
     }
 
     static String buildModelsEndpointUrl(String baseUrl, AiProtocol proto) {
-        String base = AiModelUtil.normalizeBaseUrl(baseUrl, proto);
-        return base + "/models";
+        return AiModelUtil.normalizeBaseUrl(baseUrl, proto) + "/models";
     }
-
-    private static final int ANTHROPIC_DEFAULT_MAX_TOKENS = 4096;
 
     static JsonObject buildRequestBody(
             AiResolvedModel resolved,
@@ -70,8 +83,9 @@ public final class AiProtocolCodec {
             boolean stream,
             boolean includeOptionalParams,
             boolean includeStreamOptions) {
-        String reasoningMode = AiModelEntry.normalizeReasoningMode(
-                req.reasoningOverride != null ? req.reasoningOverride : resolved.getReasoningMode());
+        String reasoningMode = req.reasoningOverride != null
+                ? AiModelEntry.normalizeReasoningMode(req.reasoningOverride)
+                : resolved.getReasoningMode();
         Float temp = req.temperatureOverride != null ? req.temperatureOverride : resolved.getTemperature();
         Integer maxTokens = req.maxTokensOverride != null && req.maxTokensOverride > 0
                 ? req.maxTokensOverride
@@ -91,11 +105,14 @@ public final class AiProtocolCodec {
         }
     }
 
-    /**
-     * Official OpenAI Responses API ({@code POST /v1/responses}):
-     * {@code temperature}, {@code max_output_tokens}, and {@code reasoning.effort} are omitted
-     * unless explicitly set.
-     */
+    private static int thinkingBudgetForMode(String reasoningMode) {
+        if (AiModelEntry.REASONING_OFF.equals(reasoningMode)) return 0;
+        if (AiModelEntry.REASONING_LOW.equals(reasoningMode)) return 1024;
+        if (AiModelEntry.REASONING_MEDIUM.equals(reasoningMode)) return 4096;
+        if (AiModelEntry.REASONING_HIGH.equals(reasoningMode)) return 16384;
+        return -1;
+    }
+
     private static JsonObject buildOpenAiResponsesBody(
             AiResolvedModel resolved,
             AiRequest req,
@@ -106,23 +123,14 @@ public final class AiProtocolCodec {
             Integer maxTokens) {
         JsonObject body = new JsonObject();
         body.addProperty("model", resolved.getModelId());
-        if (stream) {
-            body.addProperty("stream", true);
-        }
-        if (req.systemPrompt != null && !req.systemPrompt.isEmpty()) {
-            body.addProperty("instructions", req.systemPrompt);
-        }
+        if (stream) body.addProperty("stream", true);
+        if (!req.systemPrompt.isEmpty()) body.addProperty("instructions", req.systemPrompt);
         if (includeOptional) {
-            if (temp != null) {
-                body.addProperty("temperature", temp);
-            }
-            if (maxTokens != null && maxTokens > 0) {
-                body.addProperty("max_output_tokens", maxTokens);
-            }
+            if (temp != null) body.addProperty("temperature", temp);
+            if (maxTokens != null && maxTokens > 0) body.addProperty("max_output_tokens", maxTokens);
             if (!AiModelEntry.REASONING_AUTO.equals(reasoningMode)) {
                 JsonObject rObj = new JsonObject();
-                String effort = AiModelEntry.REASONING_OFF.equals(reasoningMode) ? "minimal" : reasoningMode;
-                rObj.addProperty("effort", effort);
+                rObj.addProperty("effort", AiModelEntry.REASONING_OFF.equals(reasoningMode) ? "minimal" : reasoningMode);
                 body.add("reasoning", rObj);
             }
         }
@@ -153,10 +161,6 @@ public final class AiProtocolCodec {
         return body;
     }
 
-    /**
-     * Standard OpenAI Chat Completions API ({@code POST /v1/chat/completions}), widely adopted by
-     * DeepSeek, OpenRouter, Groq, Together, Fireworks, Ollama, vLLM, and LiteLLM proxies.
-     */
     private static JsonObject buildOpenAiChatCompletionsBody(
             AiResolvedModel resolved,
             AiRequest req,
@@ -177,20 +181,16 @@ public final class AiProtocolCodec {
             }
         }
         if (includeOptional) {
-            if (temp != null) {
-                body.addProperty("temperature", temp);
-            }
-            if (maxTokens != null && maxTokens > 0) {
-                body.addProperty("max_tokens", maxTokens);
-            }
+            if (temp != null) body.addProperty("temperature", temp);
+            if (maxTokens != null && maxTokens > 0) body.addProperty("max_tokens", maxTokens);
             if (!AiModelEntry.REASONING_AUTO.equals(reasoningMode)) {
-                String effort = AiModelEntry.REASONING_OFF.equals(reasoningMode) ? "none" : reasoningMode;
-                body.addProperty("reasoning_effort", effort);
+                body.addProperty("reasoning_effort",
+                        AiModelEntry.REASONING_OFF.equals(reasoningMode) ? "none" : reasoningMode);
             }
         }
 
         JsonArray messages = new JsonArray();
-        if (req.systemPrompt != null && !req.systemPrompt.isEmpty()) {
+        if (!req.systemPrompt.isEmpty()) {
             JsonObject sys = new JsonObject();
             sys.addProperty("role", "system");
             sys.addProperty("content", req.systemPrompt);
@@ -223,12 +223,6 @@ public final class AiProtocolCodec {
         return body;
     }
 
-    /**
-     * Official Anthropic Messages API ({@code POST /v1/messages}):
-     * {@code max_tokens} is required by spec (defaults to 4096 if unset); extended thinking uses
-     * {@code thinking: {type: "enabled", budget_tokens: N}} (min 1024, strictly &lt; {@code max_tokens})
-     * and omits {@code temperature} while thinking is enabled per spec.
-     */
     private static JsonObject buildAnthropicBody(
             AiResolvedModel resolved,
             AiRequest req,
@@ -241,16 +235,7 @@ public final class AiProtocolCodec {
         body.addProperty("model", resolved.getModelId());
         int effectiveMax = (maxTokens != null && maxTokens > 0) ? maxTokens : ANTHROPIC_DEFAULT_MAX_TOKENS;
 
-        int thinkingBudget = 0;
-        if (includeOptional) {
-            if (AiModelEntry.REASONING_LOW.equals(reasoningMode)) {
-                thinkingBudget = 1024;
-            } else if (AiModelEntry.REASONING_MEDIUM.equals(reasoningMode)) {
-                thinkingBudget = 4096;
-            } else if (AiModelEntry.REASONING_HIGH.equals(reasoningMode)) {
-                thinkingBudget = 16384;
-            }
-        }
+        int thinkingBudget = includeOptional ? Math.max(0, thinkingBudgetForMode(reasoningMode)) : 0;
         if (thinkingBudget > 0) {
             if (effectiveMax <= thinkingBudget) {
                 effectiveMax = thinkingBudget + 2048;
@@ -261,13 +246,8 @@ public final class AiProtocolCodec {
             body.add("thinking", thinking);
         }
         body.addProperty("max_tokens", effectiveMax);
-
-        if (stream) {
-            body.addProperty("stream", true);
-        }
-        if (req.systemPrompt != null && !req.systemPrompt.isEmpty()) {
-            body.addProperty("system", req.systemPrompt);
-        }
+        if (stream) body.addProperty("stream", true);
+        if (!req.systemPrompt.isEmpty()) body.addProperty("system", req.systemPrompt);
         if (includeOptional && temp != null && thinkingBudget == 0) {
             body.addProperty("temperature", Math.min(1.0f, temp));
         }
@@ -302,11 +282,6 @@ public final class AiProtocolCodec {
         return body;
     }
 
-    /**
-     * Official Google Gemini REST API ({@code :generateContent} / {@code :streamGenerateContent}):
-     * {@code generationConfig} only contains explicitly configured standard fields
-     * ({@code temperature}, {@code maxOutputTokens}, {@code thinkingConfig.thinkingBudget}).
-     */
     private static JsonObject buildGeminiNativeBody(
             AiRequest req,
             boolean includeOptional,
@@ -314,7 +289,7 @@ public final class AiProtocolCodec {
             String reasoningMode,
             Integer maxTokens) {
         JsonObject body = new JsonObject();
-        if (req.systemPrompt != null && !req.systemPrompt.isEmpty()) {
+        if (!req.systemPrompt.isEmpty()) {
             JsonObject sys = new JsonObject();
             JsonArray sysParts = new JsonArray();
             JsonObject sp = new JsonObject();
@@ -349,34 +324,43 @@ public final class AiProtocolCodec {
 
         if (includeOptional) {
             JsonObject genCfg = new JsonObject();
-            if (maxTokens != null && maxTokens > 0) {
-                genCfg.addProperty("maxOutputTokens", maxTokens);
-            }
-            if (temp != null) {
-                genCfg.addProperty("temperature", temp);
-            }
-            if (!AiModelEntry.REASONING_AUTO.equals(reasoningMode)) {
+            if (maxTokens != null && maxTokens > 0) genCfg.addProperty("maxOutputTokens", maxTokens);
+            if (temp != null) genCfg.addProperty("temperature", temp);
+            int budget = thinkingBudgetForMode(reasoningMode);
+            if (budget >= 0) {
                 JsonObject tc = new JsonObject();
-                if (AiModelEntry.REASONING_OFF.equals(reasoningMode)) {
-                    tc.addProperty("thinkingBudget", 0);
-                } else if (AiModelEntry.REASONING_LOW.equals(reasoningMode)) {
-                    tc.addProperty("thinkingBudget", 1024);
-                } else if (AiModelEntry.REASONING_MEDIUM.equals(reasoningMode)) {
-                    tc.addProperty("thinkingBudget", 4096);
-                } else if (AiModelEntry.REASONING_HIGH.equals(reasoningMode)) {
-                    tc.addProperty("thinkingBudget", 16384);
-                }
+                tc.addProperty("thinkingBudget", budget);
                 genCfg.add("thinkingConfig", tc);
             }
-            if (genCfg.size() > 0) {
-                body.add("generationConfig", genCfg);
-            }
+            if (genCfg.size() > 0) body.add("generationConfig", genCfg);
         }
         return body;
     }
 
+    static void stripOptionalParamsFromBody(JsonObject body, AiProtocol proto) {
+        if (body == null) return;
+        body.remove("temperature");
+        body.remove("reasoning");
+        body.remove("reasoning_effort");
+        body.remove("thinking");
+        body.remove("max_output_tokens");
+        body.remove("stream_options");
+        if (proto == AiProtocol.OPENAI_CHAT_COMPLETIONS) {
+            body.remove("max_tokens");
+        }
+        if (proto == AiProtocol.GEMINI_NATIVE) {
+            JsonObject gc = getObj(body, "generationConfig");
+            if (gc != null) {
+                gc.remove("temperature");
+                gc.remove("thinkingConfig");
+                gc.remove("maxOutputTokens");
+                if (gc.size() == 0) body.remove("generationConfig");
+            }
+        }
+    }
+
     // -------------------------------------------------------------------------
-    // Pure, unit-testable Native Tool-Calling Builders & Parsers (3 Protocols)
+    // Native Tool-Calling Builders & Parsers
     // -------------------------------------------------------------------------
 
     public static void attachToolsToRequestBody(
@@ -401,7 +385,7 @@ public final class AiProtocolCodec {
                     JsonObject fn = new JsonObject();
                     fn.addProperty("name", d.name);
                     if (!d.description.isEmpty()) fn.addProperty("description", d.description);
-                    fn.add("parameters", sanitizeGeminiSchema(parseSchemaObject(d.inputSchemaJson)));
+                    fn.add("parameters", sanitizeGeminiElement(parseSchemaObject(d.inputSchemaJson)));
                     decls.add(fn);
                 }
                 JsonObject wrap = new JsonObject();
@@ -444,111 +428,96 @@ public final class AiProtocolCodec {
     }
 
     public static List<AiToolCall> parseToolCallsFromResponse(String json, AiProtocol proto) {
-        List<AiToolCall> out = new ArrayList<>();
-        if (json == null || json.trim().isEmpty()) return out;
+        if (json == null || json.trim().isEmpty()) return new ArrayList<>();
         try {
             JsonElement el = JsonParser.parseString(json);
-            if (!el.isJsonObject()) return out;
-            JsonObject root = el.getAsJsonObject();
+            return el.isJsonObject() ? parseToolCallsFromResponse(el.getAsJsonObject(), proto) : new ArrayList<>();
+        } catch (JsonParseException ignored) {
+            return new ArrayList<>();
+        }
+    }
 
-            switch (proto) {
-                case ANTHROPIC: {
-                    if (root.has("content") && root.get("content").isJsonArray()) {
-                        for (JsonElement item : root.getAsJsonArray("content")) {
-                            if (!item.isJsonObject()) continue;
-                            JsonObject block = item.getAsJsonObject();
-                            if ("tool_use".equals(getStr(block, "type"))) {
-                                String id = getStr(block, "id");
-                                String name = getStr(block, "name");
-                                String args = block.has("input") ? GSON.toJson(block.get("input")) : "{}";
-                                if (!name.isEmpty()) {
-                                    out.add(new AiToolCall(id, name, args));
-                                }
-                            }
+    static List<AiToolCall> parseToolCallsFromResponse(JsonObject root, AiProtocol proto) {
+        List<AiToolCall> out = new ArrayList<>();
+        if (root == null) return out;
+        switch (proto) {
+            case ANTHROPIC: {
+                JsonArray content = getArr(root, "content");
+                if (content == null) break;
+                for (JsonElement item : content) {
+                    if (!item.isJsonObject()) continue;
+                    JsonObject block = item.getAsJsonObject();
+                    if ("tool_use".equals(getStr(block, "type"))) {
+                        String name = getStr(block, "name");
+                        if (!name.isEmpty()) {
+                            String args = block.has("input") ? GSON.toJson(block.get("input")) : "{}";
+                            out.add(new AiToolCall(getStr(block, "id"), name, args));
                         }
                     }
-                    break;
                 }
-                case GEMINI_NATIVE: {
-                    if (root.has("candidates") && root.get("candidates").isJsonArray()) {
-                        JsonArray cands = root.getAsJsonArray("candidates");
-                        if (cands.size() > 0 && cands.get(0).isJsonObject()) {
-                            JsonObject candObj = cands.get(0).getAsJsonObject();
-                            JsonObject content = (candObj.has("content") && candObj.get("content").isJsonObject())
-                                    ? candObj.getAsJsonObject("content") : null;
-                            if (content != null && content.has("parts") && content.get("parts").isJsonArray()) {
-                                int idx = 0;
-                                for (JsonElement pEl : content.getAsJsonArray("parts")) {
-                                    if (!pEl.isJsonObject()) continue;
-                                    JsonObject part = pEl.getAsJsonObject();
-                                    if (part.has("functionCall") && part.get("functionCall").isJsonObject()) {
-                                        JsonObject fc = part.getAsJsonObject("functionCall");
-                                        String name = getStr(fc, "name");
-                                        String args = fc.has("args") ? GSON.toJson(fc.get("args")) : "{}";
-                                        if (!name.isEmpty()) {
-                                            out.add(new AiToolCall("gemini_" + (++idx), name, args));
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    break;
-                }
-                case OPENAI_CHAT_COMPLETIONS: {
-                    if (root.has("choices") && root.get("choices").isJsonArray()) {
-                        JsonArray choices = root.getAsJsonArray("choices");
-                        if (choices.size() > 0 && choices.get(0).isJsonObject()) {
-                            JsonObject choice = choices.get(0).getAsJsonObject();
-                            JsonObject msg = choice.has("message") && choice.get("message").isJsonObject()
-                                    ? choice.getAsJsonObject("message") : null;
-                            if (msg != null && msg.has("tool_calls") && msg.get("tool_calls").isJsonArray()) {
-                                int fallbackIdx = 0;
-                                for (JsonElement tcEl : msg.getAsJsonArray("tool_calls")) {
-                                    if (!tcEl.isJsonObject()) continue;
-                                    JsonObject tc = tcEl.getAsJsonObject();
-                                    String id = getStr(tc, "id");
-                                    if (id.isEmpty()) id = "call_" + (++fallbackIdx);
-                                    JsonObject fn = tc.has("function") && tc.get("function").isJsonObject()
-                                            ? tc.getAsJsonObject("function") : null;
-                                    if (fn != null) {
-                                        String name = getStr(fn, "name");
-                                        String args = "{}";
-                                        if (fn.has("arguments") && !fn.get("arguments").isJsonNull()) {
-                                            JsonElement aEl = fn.get("arguments");
-                                            args = aEl.isJsonPrimitive() ? aEl.getAsString() : GSON.toJson(aEl);
-                                        }
-                                        if (!name.isEmpty()) {
-                                            out.add(new AiToolCall(id, name, args));
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    break;
-                }
-                case OPENAI_RESPONSES:
-                default: {
-                    if (root.has("output") && root.get("output").isJsonArray()) {
-                        for (JsonElement item : root.getAsJsonArray("output")) {
-                            if (!item.isJsonObject()) continue;
-                            JsonObject obj = item.getAsJsonObject();
-                            if ("function_call".equals(getStr(obj, "type"))) {
-                                String callId = getStr(obj, "call_id");
-                                if (callId.isEmpty()) callId = getStr(obj, "id");
-                                String name = getStr(obj, "name");
-                                String args = getStr(obj, "arguments");
-                                if (!name.isEmpty()) {
-                                    out.add(new AiToolCall(callId, name, args));
-                                }
-                            }
-                        }
-                    }
-                    break;
-                }
+                break;
             }
-        } catch (Throwable ignored) {}
+            case GEMINI_NATIVE: {
+                JsonArray parts = firstGeminiParts(root);
+                if (parts == null) break;
+                int idx = 0;
+                for (JsonElement pEl : parts) {
+                    if (!pEl.isJsonObject()) continue;
+                    JsonObject fc = getObj(pEl.getAsJsonObject(), "functionCall");
+                    if (fc != null) {
+                        String name = getStr(fc, "name");
+                        if (!name.isEmpty()) {
+                            String args = fc.has("args") ? GSON.toJson(fc.get("args")) : "{}";
+                            out.add(new AiToolCall("gemini_" + (++idx), name, args));
+                        }
+                    }
+                }
+                break;
+            }
+            case OPENAI_CHAT_COMPLETIONS: {
+                JsonObject msg = firstOpenAiChoiceChild(root, "message");
+                JsonArray toolCalls = getArr(msg, "tool_calls");
+                if (toolCalls == null) break;
+                int fallbackIdx = 0;
+                for (JsonElement tcEl : toolCalls) {
+                    if (!tcEl.isJsonObject()) continue;
+                    JsonObject tc = tcEl.getAsJsonObject();
+                    String id = getStr(tc, "id");
+                    if (id.isEmpty()) id = "call_" + (++fallbackIdx);
+                    JsonObject fn = getObj(tc, "function");
+                    if (fn != null) {
+                        String name = getStr(fn, "name");
+                        if (!name.isEmpty()) {
+                            String args = "{}";
+                            JsonElement aEl = fn.get("arguments");
+                            if (aEl != null && !aEl.isJsonNull()) {
+                                args = aEl.isJsonPrimitive() ? aEl.getAsString() : GSON.toJson(aEl);
+                            }
+                            out.add(new AiToolCall(id, name, args));
+                        }
+                    }
+                }
+                break;
+            }
+            case OPENAI_RESPONSES:
+            default: {
+                JsonArray output = getArr(root, "output");
+                if (output == null) break;
+                for (JsonElement item : output) {
+                    if (!item.isJsonObject()) continue;
+                    JsonObject obj = item.getAsJsonObject();
+                    if ("function_call".equals(getStr(obj, "type"))) {
+                        String callId = getStr(obj, "call_id");
+                        if (callId.isEmpty()) callId = getStr(obj, "id");
+                        String name = getStr(obj, "name");
+                        if (!name.isEmpty()) {
+                            out.add(new AiToolCall(callId, name, getStr(obj, "arguments")));
+                        }
+                    }
+                }
+                break;
+            }
+        }
         return out;
     }
 
@@ -558,14 +527,25 @@ public final class AiProtocolCodec {
             AiProtocol proto,
             List<AiToolCall> calls,
             List<String> outputs) {
-        JsonObject respRoot = JsonParser.parseString(rawAssistantResponseJson).getAsJsonObject();
+        appendToolExchangeToBody(
+                workingBody, JsonParser.parseString(rawAssistantResponseJson).getAsJsonObject(),
+                proto, calls, outputs);
+    }
+
+    static void appendToolExchangeToBody(
+            JsonObject workingBody,
+            JsonObject respRoot,
+            AiProtocol proto,
+            List<AiToolCall> calls,
+            List<String> outputs) {
         switch (proto) {
             case ANTHROPIC: {
                 JsonArray msgs = workingBody.getAsJsonArray("messages");
-                if (respRoot.has("content") && respRoot.get("content").isJsonArray()) {
+                JsonArray content = getArr(respRoot, "content");
+                if (content != null) {
                     JsonObject asst = new JsonObject();
                     asst.addProperty("role", "assistant");
-                    asst.add("content", respRoot.getAsJsonArray("content"));
+                    asst.add("content", content);
                     msgs.add(asst);
                 }
                 JsonArray resultsArr = new JsonArray();
@@ -584,18 +564,11 @@ public final class AiProtocolCodec {
             }
             case GEMINI_NATIVE: {
                 JsonArray contents = workingBody.getAsJsonArray("contents");
-                if (respRoot.has("candidates") && respRoot.get("candidates").isJsonArray()) {
-                    JsonArray cands = respRoot.getAsJsonArray("candidates");
-                    if (cands.size() > 0 && cands.get(0).isJsonObject()) {
-                        JsonObject candObj = cands.get(0).getAsJsonObject();
-                        JsonObject modelContent = (candObj.has("content") && candObj.get("content").isJsonObject())
-                                ? candObj.getAsJsonObject("content") : null;
-                        if (modelContent != null) {
-                            JsonObject copy = modelContent.deepCopy();
-                            copy.addProperty("role", "model");
-                            contents.add(copy);
-                        }
-                    }
+                JsonObject modelContent = firstGeminiContent(respRoot);
+                if (modelContent != null) {
+                    JsonObject copy = modelContent.deepCopy();
+                    copy.addProperty("role", "model");
+                    contents.add(copy);
                 }
                 JsonArray respParts = new JsonArray();
                 for (int i = 0; i < calls.size(); i++) {
@@ -616,18 +589,11 @@ public final class AiProtocolCodec {
             }
             case OPENAI_CHAT_COMPLETIONS: {
                 JsonArray msgs = workingBody.getAsJsonArray("messages");
-                if (respRoot.has("choices") && respRoot.get("choices").isJsonArray()) {
-                    JsonArray choices = respRoot.getAsJsonArray("choices");
-                    if (choices.size() > 0 && choices.get(0).isJsonObject()) {
-                        JsonObject choice = choices.get(0).getAsJsonObject();
-                        if (choice.has("message") && choice.get("message").isJsonObject()) {
-                            JsonObject asst = choice.getAsJsonObject("message").deepCopy();
-                            if (!asst.has("role")) {
-                                asst.addProperty("role", "assistant");
-                            }
-                            msgs.add(asst);
-                        }
-                    }
+                JsonObject msgObj = firstOpenAiChoiceChild(respRoot, "message");
+                if (msgObj != null) {
+                    JsonObject asst = msgObj.deepCopy();
+                    if (!asst.has("role")) asst.addProperty("role", "assistant");
+                    msgs.add(asst);
                 }
                 for (int i = 0; i < calls.size(); i++) {
                     JsonObject toolMsg = new JsonObject();
@@ -641,8 +607,9 @@ public final class AiProtocolCodec {
             case OPENAI_RESPONSES:
             default: {
                 JsonArray input = workingBody.getAsJsonArray("input");
-                if (respRoot.has("output") && respRoot.get("output").isJsonArray()) {
-                    for (JsonElement item : respRoot.getAsJsonArray("output")) {
+                JsonArray output = getArr(respRoot, "output");
+                if (output != null) {
+                    for (JsonElement item : output) {
                         if (!item.isJsonObject()) continue;
                         JsonObject src = item.getAsJsonObject();
                         String itemType = getStr(src, "type");
@@ -653,7 +620,8 @@ public final class AiProtocolCodec {
                         } else if ("function_call".equals(itemType)) {
                             JsonObject copy = new JsonObject();
                             copy.addProperty("type", "function_call");
-                            copy.addProperty("call_id", getStr(src, "call_id").isEmpty() ? getStr(src, "id") : getStr(src, "call_id"));
+                            String cid = getStr(src, "call_id");
+                            copy.addProperty("call_id", cid.isEmpty() ? getStr(src, "id") : cid);
                             copy.addProperty("name", getStr(src, "name"));
                             copy.addProperty("arguments", getStr(src, "arguments"));
                             input.add(copy);
@@ -673,54 +641,46 @@ public final class AiProtocolCodec {
     }
 
     private static JsonObject parseSchemaObject(String raw) {
-        try {
-            if (raw != null && !raw.trim().isEmpty()) {
-                JsonElement el = JsonParser.parseString(raw.trim());
+        String trimmed = AiModelUtil.safeTrim(raw);
+        if (!trimmed.isEmpty()) {
+            try {
+                JsonElement el = JsonParser.parseString(trimmed);
                 if (el.isJsonObject()) return el.getAsJsonObject();
-            }
-        } catch (Throwable ignored) {}
+            } catch (JsonParseException ignored) {}
+        }
         JsonObject def = new JsonObject();
         def.addProperty("type", "object");
         def.add("properties", new JsonObject());
         return def;
     }
 
-    private static JsonObject sanitizeGeminiSchema(JsonObject src) {
-        JsonObject out = new JsonObject();
-        for (Map.Entry<String, JsonElement> e : src.entrySet()) {
-            String k = e.getKey();
-            if ("$schema".equals(k)
-                    || "$defs".equals(k)
-                    || "definitions".equals(k)
-                    || "additionalProperties".equals(k)
-                    || "title".equals(k)) {
-                continue;
+    private static JsonElement sanitizeGeminiElement(JsonElement el) {
+        if (el == null) return null;
+        if (el.isJsonObject()) {
+            JsonObject out = new JsonObject();
+            for (Map.Entry<String, JsonElement> e : el.getAsJsonObject().entrySet()) {
+                String k = e.getKey();
+                if ("$schema".equals(k) || "$defs".equals(k) || "definitions".equals(k)
+                        || "additionalProperties".equals(k) || "title".equals(k)) {
+                    continue;
+                }
+                out.add(k, sanitizeGeminiElement(e.getValue()));
             }
-            JsonElement v = e.getValue();
-            if (v != null && v.isJsonObject()) {
-                out.add(k, sanitizeGeminiSchema(v.getAsJsonObject()));
-            } else if (v != null && v.isJsonArray()) {
-                out.add(k, sanitizeGeminiSchemaArray(v.getAsJsonArray()));
-            } else {
-                out.add(k, v);
-            }
+            return out;
         }
-        return out;
+        if (el.isJsonArray()) {
+            JsonArray out = new JsonArray();
+            for (JsonElement item : el.getAsJsonArray()) {
+                out.add(sanitizeGeminiElement(item));
+            }
+            return out;
+        }
+        return el;
     }
 
-    private static JsonArray sanitizeGeminiSchemaArray(JsonArray src) {
-        JsonArray out = new JsonArray();
-        for (JsonElement item : src) {
-            if (item != null && item.isJsonObject()) {
-                out.add(sanitizeGeminiSchema(item.getAsJsonObject()));
-            } else if (item != null && item.isJsonArray()) {
-                out.add(sanitizeGeminiSchemaArray(item.getAsJsonArray()));
-            } else {
-                out.add(item);
-            }
-        }
-        return out;
-    }
+    // -------------------------------------------------------------------------
+    // Error classification & /models catalog parsing
+    // -------------------------------------------------------------------------
 
     static boolean isStreamOptionsError(String errorBody) {
         if (errorBody == null || errorBody.isEmpty()) return false;
@@ -730,103 +690,72 @@ public final class AiProtocolCodec {
 
     static boolean isToolsUnsupportedError(String errorBody) {
         if (errorBody == null || errorBody.isEmpty()) return false;
-        String lower = errorBody.toLowerCase(Locale.US);
-        return lower.contains("does not support tools")
-                || lower.contains("doesn't support tools")
-                || lower.contains("tools are not supported")
-                || lower.contains("tools is not supported")
-                || lower.contains("tool use is not supported")
-                || lower.contains("tool_use is not supported")
-                || lower.contains("function calling is not supported")
-                || lower.contains("functions are not supported")
-                || lower.contains("not supported with tools")
-                || lower.contains("unsupported parameter: 'tools'")
-                || lower.contains("unsupported parameter: \"tools\"")
-                || lower.contains("unknown parameter: 'tools'")
-                || lower.contains("unknown field: tools")
-                || lower.contains("unrecognized request argument supplied: tools");
+        return TOOLS_UNSUPPORTED_RE.matcher(errorBody.toLowerCase(Locale.US)).find();
     }
 
     static String summarizeToolArgs(String argsJson) {
-        if (argsJson == null || argsJson.trim().isEmpty()) return "";
+        String trimmed = AiModelUtil.safeTrim(argsJson);
+        if (trimmed.isEmpty()) return "";
         try {
-            JsonElement el = JsonParser.parseString(argsJson.trim());
+            JsonElement el = JsonParser.parseString(trimmed);
             if (el.isJsonObject()) {
                 JsonObject obj = el.getAsJsonObject();
-                if (obj.has("query") && obj.get("query").isJsonPrimitive()) {
-                    return truncateShort(obj.get("query").getAsString(), 48);
-                }
+                String q = getStr(obj, "query");
+                if (!q.isEmpty()) return truncateShort(q, 48);
                 for (Map.Entry<String, JsonElement> e : obj.entrySet()) {
                     if (e.getValue() != null && e.getValue().isJsonPrimitive()) {
                         return truncateShort(e.getValue().getAsString(), 48);
                     }
                 }
             }
-        } catch (Throwable ignored) {}
-        return truncateShort(argsJson.trim(), 48);
+        } catch (JsonParseException ignored) {}
+        return truncateShort(trimmed, 48);
     }
 
     private static String truncateShort(String s, int max) {
-        if (s == null) return "";
         String clean = s.replace('\n', ' ').trim();
         return clean.length() > max ? clean.substring(0, max) + "\u2026" : clean;
     }
 
-    static List<String> parseModelsResponse(String json, AiProtocol proto) throws IOException {
-        List<AiModelEntry> entries = parseModelEntriesResponse(json, proto, false);
-        List<String> ids = new ArrayList<>(entries.size());
-        for (AiModelEntry e : entries) {
-            ids.add(e.id);
-        }
-        return ids;
-    }
-
     /**
-     * Parses a {@code /models} JSON catalog into {@link AiModelEntry} items, populating
-     * {@code displayName} and capability badges strictly from standard API metadata fields
-     * ({@code architecture.input_modalities}, {@code supported_parameters}, {@code capabilities})
-     * without guessing from model name strings.
+     * Parses a {@code /models} JSON catalog into {@link AiModelEntry} items, reading standard
+     * API-declared metadata fields ({@code architecture.input_modalities}, {@code supported_parameters},
+     * {@code capabilities}) and including audio transcription candidates.
      */
     public static List<AiModelEntry> parseModelEntriesResponse(
-            String json, AiProtocol proto, boolean includeAudioModels) throws IOException {
+            String json, AiProtocol proto) throws IOException {
         JsonElement el = JsonParser.parseString(json);
         if (!el.isJsonObject()) throw new IOException("Invalid /models response");
         JsonObject root = el.getAsJsonObject();
-        JsonArray arr = null;
-        if (root.has("data") && root.get("data").isJsonArray()) {
-            arr = root.getAsJsonArray("data");
-        } else if (root.has("models") && root.get("models").isJsonArray()) {
-            arr = root.getAsJsonArray("models");
-        }
+        JsonArray arr = getArr(root, "data");
+        if (arr == null) arr = getArr(root, "models");
         if (arr == null) throw new IOException("No models array found");
 
         List<AiModelEntry> out = new ArrayList<>();
-        List<String> seen = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
         for (JsonElement item : arr) {
             if (!item.isJsonObject()) continue;
             JsonObject obj = item.getAsJsonObject();
             String id = getStr(obj, "id");
             if (id.isEmpty()) id = getStr(obj, "name");
-            if (id.startsWith("models/")) {
-                id = id.substring("models/".length());
-            }
+            if (id.startsWith("models/")) id = id.substring("models/".length());
             if (id.isEmpty() || seen.contains(id)) continue;
 
-            if (proto == AiProtocol.GEMINI_NATIVE && obj.has("supportedGenerationMethods")
-                    && obj.get("supportedGenerationMethods").isJsonArray()) {
-                boolean supportsGen = false;
-                for (JsonElement m : obj.getAsJsonArray("supportedGenerationMethods")) {
-                    if (m.isJsonPrimitive() && "generateContent".equals(m.getAsString())) {
-                        supportsGen = true;
-                        break;
+            if (proto == AiProtocol.GEMINI_NATIVE) {
+                JsonArray methods = getArr(obj, "supportedGenerationMethods");
+                if (methods != null) {
+                    boolean supportsGen = false;
+                    for (JsonElement m : methods) {
+                        if (m.isJsonPrimitive() && "generateContent".equals(m.getAsString())) {
+                            supportsGen = true;
+                            break;
+                        }
                     }
+                    if (!supportsGen) continue;
                 }
-                if (!supportsGen) continue;
             }
 
-            boolean isText = AiModelUtil.isTextGenerationModel(id);
-            boolean isSttCandidate = includeAudioModels && isAudioTranscriptionCandidate(id);
-            if (!isText && !isSttCandidate) continue;
+            if (!AiModelUtil.isTextGenerationModel(id) && !isAudioTranscriptionCandidate(id)) continue;
 
             String displayName = getStr(obj, "displayName");
             if (displayName.isEmpty()) {
@@ -838,8 +767,9 @@ public final class AiProtocolCodec {
             AiModelEntry entry = AiModelEntry.create(id, displayName);
             extractStandardApiCapabilities(obj, entry);
             entry.normalize();
-            seen.add(entry.id);
-            out.add(entry);
+            if (seen.add(entry.id)) {
+                out.add(entry);
+            }
         }
         out.sort(Comparator.comparing(e -> e.id, String.CASE_INSENSITIVE_ORDER));
         return out;
@@ -850,26 +780,20 @@ public final class AiProtocolCodec {
         return lower.contains("whisper") || lower.contains("transcribe");
     }
 
-    /**
-     * Reads strictly standard API-declared metadata fields when present on a {@code /models} item
-     * (e.g. OpenRouter {@code architecture.input_modalities} &amp; {@code supported_parameters},
-     * or explicit boolean {@code capabilities} map). Zero string heuristics on {@code id}.
-     */
     private static void extractStandardApiCapabilities(JsonObject obj, AiModelEntry entry) {
-        if (obj == null || entry == null) return;
-        if (obj.has("architecture") && obj.get("architecture").isJsonObject()) {
-            JsonObject arch = obj.getAsJsonObject("architecture");
-            if (arch.has("input_modalities") && arch.get("input_modalities").isJsonArray()) {
-                for (JsonElement mod : arch.getAsJsonArray("input_modalities")) {
-                    if (!mod.isJsonPrimitive()) continue;
-                    String m = mod.getAsString().trim().toLowerCase(Locale.US);
-                    if ("image".equals(m)) entry.setCapability(AiModelEntry.CAP_VISION, true);
-                    else if ("audio".equals(m)) entry.setCapability(AiModelEntry.CAP_AUDIO, true);
-                }
+        JsonObject arch = getObj(obj, "architecture");
+        JsonArray modalities = getArr(arch, "input_modalities");
+        if (modalities != null) {
+            for (JsonElement mod : modalities) {
+                if (!mod.isJsonPrimitive()) continue;
+                String m = mod.getAsString().trim().toLowerCase(Locale.US);
+                if ("image".equals(m)) entry.setCapability(AiModelEntry.CAP_VISION, true);
+                else if ("audio".equals(m)) entry.setCapability(AiModelEntry.CAP_AUDIO, true);
             }
         }
-        if (obj.has("supported_parameters") && obj.get("supported_parameters").isJsonArray()) {
-            for (JsonElement sp : obj.getAsJsonArray("supported_parameters")) {
+        JsonArray params = getArr(obj, "supported_parameters");
+        if (params != null) {
+            for (JsonElement sp : params) {
                 if (!sp.isJsonPrimitive()) continue;
                 String p = sp.getAsString().trim().toLowerCase(Locale.US);
                 if ("tools".equals(p)) entry.setCapability(AiModelEntry.CAP_TOOLS, true);
@@ -878,8 +802,8 @@ public final class AiProtocolCodec {
                 }
             }
         }
-        if (obj.has("capabilities") && obj.get("capabilities").isJsonObject()) {
-            JsonObject caps = obj.getAsJsonObject("capabilities");
+        JsonObject caps = getObj(obj, "capabilities");
+        if (caps != null) {
             if (getBool(caps, "vision")) entry.setCapability(AiModelEntry.CAP_VISION, true);
             if (getBool(caps, "reasoning") || getBool(caps, "thinking")) {
                 entry.setCapability(AiModelEntry.CAP_REASONING, true);
@@ -891,10 +815,6 @@ public final class AiProtocolCodec {
         }
     }
 
-    /**
-     * Inspects an HTTP 400 error body so non-parameter failures (geo-blocks, invalid key,
-     * quota errors, missing model) never mistakenly poison the optional-parameter cache.
-     */
     static boolean shouldRetryWithoutOptionalParams(String errorBody) {
         if (errorBody == null || errorBody.trim().isEmpty()) return true;
         if (AiSseParser.isStreamRequiredError(errorBody)) return false;
@@ -915,35 +835,60 @@ public final class AiProtocolCodec {
                 || lower.contains("thinking")
                 || lower.contains("stream_options")
                 || lower.contains("max_tokens")
-                || lower.contains("max_completion_tokens")
+                || lower.contains("max_output_tokens")
+                || lower.contains("maxoutputtokens")
                 || lower.contains("unsupported")
                 || lower.contains("unrecognized")
                 || lower.contains("unknown field")
                 || lower.contains("invalid argument");
     }
 
+    static String extractJsonErrorMessage(JsonObject obj) {
+        if (obj == null) return null;
+        JsonElement errEl = obj.get("error");
+        if (errEl != null && !errEl.isJsonNull()) {
+            if (errEl.isJsonObject()) {
+                JsonObject errObj = errEl.getAsJsonObject();
+                String msg = getStr(errObj, "message");
+                if (!msg.isEmpty()) return msg;
+                String errType = getStr(errObj, "type");
+                if (!errType.isEmpty()) return errType;
+            } else if (errEl.isJsonPrimitive()) {
+                String msg = errEl.getAsString().trim();
+                if (!msg.isEmpty()) return msg;
+            }
+            return "AI provider returned an error";
+        }
+        String type = getStr(obj, "type");
+        if ("error".equals(type)) {
+            String msg = getStr(obj, "message");
+            return !msg.isEmpty() ? msg : "AI stream error";
+        }
+        if ("response.failed".equals(type)) {
+            String nested = extractJsonErrorMessage(getObj(obj, "response"));
+            return nested != null ? nested : "AI response failed";
+        }
+        return null;
+    }
+
     static String formatHttpError(int code, String body) {
         String detail = "";
-        try {
-            if (body != null && !body.trim().isEmpty()) {
-                JsonElement el = JsonParser.parseString(body);
+        String trimmed = AiModelUtil.safeTrim(body);
+        if (!trimmed.isEmpty()) {
+            try {
+                JsonElement el = JsonParser.parseString(trimmed);
                 if (el.isJsonObject()) {
                     JsonObject obj = el.getAsJsonObject();
-                    if (obj.has("error")) {
-                        JsonElement err = obj.get("error");
-                        if (err.isJsonObject()) {
-                            detail = getStr(err.getAsJsonObject(), "message");
-                        } else if (err.isJsonPrimitive()) {
-                            detail = err.getAsString();
-                        }
-                    } else if (obj.has("message") && obj.get("message").isJsonPrimitive()) {
-                        detail = obj.get("message").getAsString();
-                    } else if (obj.has("detail") && obj.get("detail").isJsonPrimitive()) {
-                        detail = obj.get("detail").getAsString();
+                    String errMsg = extractJsonErrorMessage(obj);
+                    if (errMsg != null) {
+                        detail = errMsg;
+                    } else {
+                        detail = getStr(obj, "message");
+                        if (detail.isEmpty()) detail = getStr(obj, "detail");
                     }
                 }
-            }
-        } catch (Throwable ignored) {}
+            } catch (JsonParseException ignored) {}
+        }
         if (!detail.isEmpty()) {
             if (detail.length() > 140) detail = detail.substring(0, 140) + "...";
             return "HTTP " + code + ": " + detail;
@@ -951,30 +896,58 @@ public final class AiProtocolCodec {
         return "HTTP " + code;
     }
 
+    // -------------------------------------------------------------------------
+    // Shared null-safe JSON traversal helpers
+    // -------------------------------------------------------------------------
+
+    static JsonObject getObj(JsonObject obj, String field) {
+        if (obj == null) return null;
+        JsonElement el = obj.get(field);
+        return (el != null && el.isJsonObject()) ? el.getAsJsonObject() : null;
+    }
+
+    static JsonArray getArr(JsonObject obj, String field) {
+        if (obj == null) return null;
+        JsonElement el = obj.get(field);
+        return (el != null && el.isJsonArray()) ? el.getAsJsonArray() : null;
+    }
+
+    static JsonObject firstGeminiContent(JsonObject root) {
+        JsonArray cands = getArr(root, "candidates");
+        if (cands == null || cands.size() == 0 || !cands.get(0).isJsonObject()) return null;
+        return getObj(cands.get(0).getAsJsonObject(), "content");
+    }
+
+    static JsonArray firstGeminiParts(JsonObject root) {
+        return getArr(firstGeminiContent(root), "parts");
+    }
+
+    static JsonObject firstOpenAiChoiceChild(JsonObject root, String childField) {
+        JsonArray choices = getArr(root, "choices");
+        if (choices == null || choices.size() == 0 || !choices.get(0).isJsonObject()) return null;
+        return getObj(choices.get(0).getAsJsonObject(), childField);
+    }
+
     static String getStr(JsonObject obj, String field) {
-        if (obj == null || !obj.has(field)) return "";
+        if (obj == null) return "";
         JsonElement el = obj.get(field);
         return (el != null && el.isJsonPrimitive()) ? el.getAsString() : "";
     }
 
     static int getInt(JsonObject obj, String field) {
-        if (obj == null || !obj.has(field)) return 0;
+        if (obj == null) return 0;
         JsonElement el = obj.get(field);
+        if (el == null || !el.isJsonPrimitive()) return 0;
         try {
-            return (el != null && el.isJsonPrimitive()) ? el.getAsInt() : 0;
-        } catch (Throwable ignored) {
+            return el.getAsInt();
+        } catch (NumberFormatException ignored) {
             return 0;
         }
     }
 
     static boolean getBool(JsonObject obj, String field) {
-        if (obj == null || !obj.has(field)) return false;
+        if (obj == null) return false;
         JsonElement el = obj.get(field);
-        try {
-            return el != null && el.isJsonPrimitive() && el.getAsBoolean();
-        } catch (Throwable ignored) {
-            return false;
-        }
+        return el != null && el.isJsonPrimitive() && el.getAsBoolean();
     }
-
 }

@@ -181,7 +181,7 @@ public class AiCoreTest {
         // 4. /models parser reads standard API metadata (zero model-name guessing)
         List<AiModelEntry> orEntries = AiProtocolCodec.parseModelEntriesResponse(
                 "{\"data\":[{\"id\":\"custom/mystery-model\",\"name\":\"Mystery Model\",\"architecture\":{\"input_modalities\":[\"text\",\"image\",\"audio\"]},\"supported_parameters\":[\"tools\",\"reasoning\"]},{\"id\":\"openai/whisper-1\"}]}",
-                AiProtocol.OPENAI_RESPONSES, true);
+                AiProtocol.OPENAI_RESPONSES);
         assertEquals(2, orEntries.size());
         AiModelEntry mystery = orEntries.get(0);
         assertEquals("custom/mystery-model", mystery.id);
@@ -191,10 +191,11 @@ public class AiCoreTest {
         assertTrue(mystery.hasCapability(AiModelEntry.CAP_TOOLS));
         assertTrue(mystery.hasCapability(AiModelEntry.CAP_REASONING));
 
-        List<String> geminiModels = AiProtocolCodec.parseModelsResponse(
+        List<AiModelEntry> geminiModels = AiProtocolCodec.parseModelEntriesResponse(
                 "{\"models\":[{\"name\":\"models/gemini-2.5-flash\",\"supportedGenerationMethods\":[\"generateContent\"]},{\"name\":\"models/text-embedding-004\",\"supportedGenerationMethods\":[\"embedContent\"]},{\"name\":\"models/imagen-3.0\",\"supportedGenerationMethods\":[\"generateContent\"]}]}",
                 AiProtocol.GEMINI_NATIVE);
-        assertEquals(Collections.singletonList("gemini-2.5-flash"), geminiModels);
+        assertEquals(1, geminiModels.size());
+        assertEquals("gemini-2.5-flash", geminiModels.get(0).id);
 
         // 6. Adaptive HTTP 400 error guard & error classification
         assertFalse(AiProtocolCodec.shouldRetryWithoutOptionalParams("{\"error\":{\"message\":\"User location is not supported\"}}"));
@@ -202,11 +203,11 @@ public class AiCoreTest {
         assertTrue(AiProtocolCodec.shouldRetryWithoutOptionalParams("{\"error\":{\"message\":\"Unsupported parameter: temperature\"}}"));
         assertTrue(AiProtocolCodec.shouldRetryWithoutOptionalParams("{\"error\":{\"message\":\"Unknown field: stream_options\"}}"));
 
-        AiHttpClient.HttpStatusException authErr = new AiHttpClient.HttpStatusException(401, "HTTP 401", "invalid_api_key", "p1", "m1");
+        AiHttpClient.HttpStatusException authErr = new AiHttpClient.HttpStatusException(401, "HTTP 401", "invalid_api_key", "p1");
         assertTrue(authErr.isAuthError());
         assertTrue(AiHttpClient.shouldFailoverToFallbackModel(authErr));
 
-        AiHttpClient.HttpStatusException ctxErr = new AiHttpClient.HttpStatusException(400, "HTTP 400", "maximum context length exceeded", "p1", "m1");
+        AiHttpClient.HttpStatusException ctxErr = new AiHttpClient.HttpStatusException(400, "HTTP 400", "maximum context length exceeded", "p1");
         assertTrue(ctxErr.isContextLengthError());
         assertFalse(AiHttpClient.shouldFailoverToFallbackModel(ctxErr));
 
@@ -499,7 +500,7 @@ public class AiCoreTest {
         anthropicBody.addProperty("temperature", 0.5);
         anthropicBody.addProperty("reasoning_effort", "high");
         anthropicBody.addProperty("max_tokens", 1024);
-        AiToolLoopExecutor.stripOptionalParamsFromBody(anthropicBody, AiProtocol.ANTHROPIC);
+        AiProtocolCodec.stripOptionalParamsFromBody(anthropicBody, AiProtocol.ANTHROPIC);
         assertFalse(anthropicBody.has("temperature"));
         assertFalse(anthropicBody.has("reasoning_effort"));
         assertEquals(1024, anthropicBody.get("max_tokens").getAsInt());
@@ -508,7 +509,7 @@ public class AiCoreTest {
         chatBody.addProperty("temperature", 0.5);
         chatBody.addProperty("reasoning_effort", "medium");
         chatBody.addProperty("max_tokens", 2048);
-        AiToolLoopExecutor.stripOptionalParamsFromBody(chatBody, AiProtocol.OPENAI_CHAT_COMPLETIONS);
+        AiProtocolCodec.stripOptionalParamsFromBody(chatBody, AiProtocol.OPENAI_CHAT_COMPLETIONS);
         assertFalse(chatBody.has("reasoning_effort"));
         assertFalse(chatBody.has("max_tokens"));
 

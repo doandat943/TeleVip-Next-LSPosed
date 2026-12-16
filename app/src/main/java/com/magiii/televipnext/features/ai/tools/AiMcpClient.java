@@ -6,7 +6,6 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
-import com.magiii.televipnext.features.ai.actions.AiActionRegistry;
 import com.magiii.televipnext.features.ai.core.AiCallHandle;
 import com.magiii.televipnext.features.ai.core.AiConfig;
 import com.magiii.televipnext.features.ai.core.AiHttpClient;
@@ -176,25 +175,17 @@ public final class AiMcpClient {
             defs.add(bt.definition);
             byWire.put(bt.definition.name, bt);
         }
-        return AiHttpClient.streamWithTools(request, defs, new AiHttpClient.ToolExecutor() {
-            @Override
-            public String execute(String toolName, String argsJson) throws Exception {
-                return execute(toolName, argsJson, null);
+        return AiHttpClient.streamWithTools(request, defs, (toolName, argsJson, handle) -> {
+            BoundTool bt = byWire.get(toolName);
+            if (bt == null) {
+                throw new IOException("Unknown tool: " + toolName);
             }
-
-            @Override
-            public String execute(String toolName, String argsJson, AiCallHandle handle) throws Exception {
-                BoundTool bt = byWire.get(toolName);
-                if (bt == null) {
-                    throw new IOException("Unknown tool: " + toolName);
-                }
-                JsonObject argsObj = parseJsonObjectSafe(argsJson);
-                String rawOutput = executeBoundTool(bt, argsObj, handle);
-                if (rawOutput.length() > MAX_TOOL_OUTPUT_CHARS) {
-                    rawOutput = rawOutput.substring(0, MAX_TOOL_OUTPUT_CHARS) + "\n...[truncated]";
-                }
-                return rawOutput;
+            JsonObject argsObj = parseJsonObjectSafe(argsJson);
+            String rawOutput = executeBoundTool(bt, argsObj, handle);
+            if (rawOutput.length() > MAX_TOOL_OUTPUT_CHARS) {
+                rawOutput = rawOutput.substring(0, MAX_TOOL_OUTPUT_CHARS) + "\n...[truncated]";
             }
+            return rawOutput;
         }, listener);
     }
 

@@ -320,7 +320,7 @@ final class AiProviderEditorPage {
             syncBtn.setText(Translator.get(Keys.AiFetchingModels));
             AiSettingsSheet.IO_EXECUTOR.execute(() -> {
                 try {
-                    List<AiModelEntry> discovered = AiHttpClient.fetchModels(snapshot, true);
+                    List<AiModelEntry> discovered = AiHttpClient.fetchModels(snapshot);
                     main.post(() -> {
                         if (dismissed.get()) return;
                         syncBtn.setEnabled(true);
@@ -401,7 +401,7 @@ final class AiProviderEditorPage {
             testStatusTv.setTextColor(p.textSecondary);
             testStatusTv.setText(Translator.get(Keys.AiThinking));
             AiSettingsSheet.IO_EXECUTOR.execute(() -> {
-                AiHttpClient.TestResult res = AiHttpClient.testConnection(snapshot, "");
+                AiHttpClient.TestResult res = AiHttpClient.testConnection(snapshot);
                 main.post(() -> {
                     if (dismissed.get()) return;
                     testBtn.setEnabled(true);

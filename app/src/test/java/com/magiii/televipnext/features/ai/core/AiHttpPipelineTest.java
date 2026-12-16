@@ -364,7 +364,7 @@ public class AiHttpPipelineTest {
         List<AiToolStepEvent.Status> statuses = new CopyOnWriteArrayList<>();
         AtomicReference<AiResponse> finalResA = new AtomicReference<>();
         CountDownLatch latchA = new CountDownLatch(1);
-        AiHttpClient.streamWithTools(reqA, tools, (name, args) -> {
+        AiHttpClient.streamWithTools(reqA, tools, (name, args, handle) -> {
             assertEquals("lookup", name);
             assertTrue(args.contains("hi"));
             return "world";
@@ -417,7 +417,7 @@ public class AiHttpPipelineTest {
         AiRequest reqB = AiRequest.builder().model(modelB).allowFallback(false).userText("loop").build();
         AtomicReference<AiResponse> finalResB = new AtomicReference<>();
         CountDownLatch latchB = new CountDownLatch(1);
-        AiHttpClient.streamWithTools(reqB, tools, (name, args) -> "step", new AiStreamListener() {
+        AiHttpClient.streamWithTools(reqB, tools, (name, args, handle) -> "step", new AiStreamListener() {
             @Override
             public void onDelta(String textDelta) {}
 
@@ -545,7 +545,7 @@ public class AiHttpPipelineTest {
             assertTrue(AiHttpClient.OPTIONAL_PARAM_REJECTED.isEmpty());
 
             AiHttpClient.HttpStatusException unrecovered = new AiHttpClient.HttpStatusException(
-                    403, "HTTP 403", errBody, model.getProviderId(), model.getModelId());
+                    403, "HTTP 403", errBody, model.getProviderId());
             assertFalse(unrecovered.isAuthError());
             assertFalse(AiHttpClient.shouldRetryWithNextKey(unrecovered));
             assertFalse(AiHttpClient.shouldFailoverToFallbackModel(unrecovered));
@@ -597,7 +597,7 @@ public class AiHttpPipelineTest {
         AtomicReference<Throwable> error = new AtomicReference<>();
         CountDownLatch latch = new CountDownLatch(1);
 
-        AiToolLoopExecutor.streamWithTools(req, tools, (name, args) -> "clean tool output", new AiStreamListener() {
+        AiToolLoopExecutor.streamWithTools(req, tools, (name, args, handle) -> "clean tool output", new AiStreamListener() {
             @Override
             public void onToolStep(AiToolStepEvent step) {
                 statuses.add(step.status);
