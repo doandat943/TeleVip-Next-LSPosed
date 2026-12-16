@@ -30,7 +30,6 @@ import com.magiii.televipnext.features.vault.VaultBackupCodec;
 import com.magiii.televipnext.features.vault.VaultDatabase;
 import com.magiii.televipnext.features.vault.VaultLockConfig;
 import com.magiii.televipnext.features.vault.VaultLockSession;
-import com.magiii.televipnext.features.vault.VaultMediaStore;
 import com.magiii.televipnext.features.vault.VaultModels;
 import com.magiii.televipnext.features.vault.VaultPaths;
 import com.magiii.televipnext.telegram.virtuals.messenger.MessagesStorage;
@@ -51,6 +50,7 @@ import com.magiii.televipnext.design.uikit.UiDesign;
 import com.magiii.televipnext.design.uikit.UiDialog;
 import com.magiii.televipnext.design.uikit.UiFilePicker;
 import com.magiii.televipnext.design.uikit.UiSheetComponents;
+import com.magiii.televipnext.design.uikit.UiSheetScope;
 
 /**
  * Manage tab page for {@link VaultSheet}: storage overview, portable {@code .zip}/{@code .json}
@@ -63,6 +63,7 @@ final class VaultManageTabPage {
     static void build(
             final Activity activity,
             final UiBottomSheet sheet,
+            final UiSheetScope ui,
             final UiDesign.Palette p,
             final Typeface mediumTf,
             final boolean rtl,
@@ -102,10 +103,11 @@ final class VaultManageTabPage {
         final TextView totalSizeVal = addStatRow(activity, statsWrap, p, mediumTf, rtl, Translator.get(Keys.VaultStorageTotal), "0 KB");
         totalSizeVal.setTextColor(p.tokens.accentText);
         storageCard.addView(statsWrap, UiSheetComponents.matchWrap());
+        ui.bind(storageCard, Keys.VaultSectionStorage);
         parent.addView(storageCard, UiSheetComponents.matchWrap());
 
         // 2. Backup & Restore Card (.zip / .zip.enc + .json)
-        LinearLayout backupCard = UiSheetComponents.createCard(activity, p);
+        LinearLayout backupCard = ui.card();
 
         TextView backupHeader = VaultSheet.createSectionCaption(
                 activity, p, mediumTf, rtl, Translator.get(Keys.VaultSectionBackup));
@@ -115,6 +117,7 @@ final class VaultManageTabPage {
                 UiSheetComponents.dp(activity, 16),
                 UiSheetComponents.dp(activity, 6));
         backupCard.addView(backupHeader, UiSheetComponents.matchWrap());
+        ui.bind(backupHeader, Keys.VaultSectionBackup);
 
         final UiDesign.PillSwitchView[] mediaSwitchHolder = new UiDesign.PillSwitchView[1];
         final Runnable syncMediaRow = () -> {
@@ -131,49 +134,40 @@ final class VaultManageTabPage {
             }
         };
 
-        UiSheetComponents.addToggleRow(
-                activity, p, mediumTf, rtl, backupCard,
-                Translator.get(Keys.VaultIncludeDeleted), null,
+        ui.toggle(
+                backupCard, VaultSheet.OPT_INCLUDE_DELETED,
                 () -> includeDeleted[0],
                 v -> includeDeleted[0] = v,
                 syncMediaRow,
                 false);
-        UiSheetComponents.addToggleRow(
-                activity, p, mediumTf, rtl, backupCard,
-                Translator.get(Keys.VaultIncludeEdited), null,
+        ui.toggle(
+                backupCard, VaultSheet.OPT_INCLUDE_EDITED,
                 () -> includeEdited[0],
                 v -> includeEdited[0] = v,
                 syncMediaRow,
                 true);
-        UiSheetComponents.addToggleRow(
-                activity, p, mediumTf, rtl, backupCard,
-                Translator.get(Keys.VaultIncludeSecret), null,
+        ui.toggle(
+                backupCard, VaultSheet.OPT_INCLUDE_SECRET,
                 () -> includeSecret[0],
                 v -> includeSecret[0] = v,
                 syncMediaRow,
                 true);
-        mediaSwitchHolder[0] = UiSheetComponents.addToggleRow(
-                activity, p, mediumTf, rtl, backupCard,
-                Translator.get(Keys.VaultIncludeMedia),
-                Translator.get(Keys.VaultIncludeMediaDesc),
+        mediaSwitchHolder[0] = ui.toggle(
+                backupCard, VaultSheet.OPT_INCLUDE_MEDIA,
                 () -> includeMedia[0],
                 v -> {
                     if (includeDeleted[0] || includeEdited[0] || includeSecret[0]) includeMedia[0] = v;
                 },
                 null,
                 true);
-        UiSheetComponents.addToggleRow(
-                activity, p, mediumTf, rtl, backupCard,
-                Translator.get(Keys.VaultIncludeAccountState),
-                Translator.get(Keys.VaultIncludeAccountStateDesc),
+        ui.toggle(
+                backupCard, VaultSheet.OPT_INCLUDE_ACCOUNT_STATE,
                 () -> includeAccountState[0],
                 v -> includeAccountState[0] = v,
                 null,
                 true);
-        UiSheetComponents.addToggleRow(
-                activity, p, mediumTf, rtl, backupCard,
-                Translator.get(Keys.VaultEncryptBackup),
-                Translator.get(Keys.VaultEncryptBackupDesc),
+        ui.toggle(
+                backupCard, VaultSheet.OPT_ENCRYPT_BACKUP,
                 () -> encryptBackup[0],
                 v -> encryptBackup[0] = v,
                 null,
@@ -192,8 +186,10 @@ final class VaultManageTabPage {
         TextView exportBtn = UiSheetComponents.createActionButton(
                 activity, p, mediumTf, Translator.get(Keys.VaultExport), UiSheetComponents.BUTTON_PRIMARY);
         exportBtn.setTextColor(p.tokens.onAccentText);
+        ui.bind(exportBtn, VaultSheet.OPT_EXPORT);
         TextView importBtn = UiSheetComponents.createActionButton(
                 activity, p, mediumTf, Translator.get(Keys.VaultImport), UiSheetComponents.BUTTON_SECONDARY);
+        ui.bind(importBtn, VaultSheet.OPT_IMPORT);
 
         LinearLayout.LayoutParams exLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         exLp.setMarginEnd(UiSheetComponents.dp(activity, 8));
@@ -203,7 +199,7 @@ final class VaultManageTabPage {
         parent.addView(backupCard, UiSheetComponents.topMarginLp(activity, 12));
 
         // 3. Security / Vault Lock Card
-        LinearLayout securityCard = UiSheetComponents.createCard(activity, p);
+        LinearLayout securityCard = ui.card();
         TextView secHeader = VaultSheet.createSectionCaption(
                 activity, p, mediumTf, rtl, Translator.get(Keys.VaultSectionSecurity));
         secHeader.setPadding(
@@ -212,6 +208,7 @@ final class VaultManageTabPage {
                 UiSheetComponents.dp(activity, 16),
                 UiSheetComponents.dp(activity, 6));
         securityCard.addView(secHeader, UiSheetComponents.matchWrap());
+        ui.bind(secHeader, Keys.VaultSectionSecurity);
 
         final LinearLayout lockDetailsWrap = new LinearLayout(activity);
         lockDetailsWrap.setOrientation(LinearLayout.VERTICAL);
@@ -250,10 +247,8 @@ final class VaultManageTabPage {
             }
         };
 
-        lockSwHolder[0] = UiSheetComponents.addToggleRow(
-                activity, p, mediumTf, rtl, securityCard,
-                Translator.get(Keys.VaultLockToggle),
-                Translator.get(Keys.VaultLockToggleDesc),
+        lockSwHolder[0] = ui.toggle(
+                securityCard, VaultSheet.OPT_LOCK_TOGGLE,
                 () -> VaultLockConfig.isEnabled(activity),
                 desired -> {
                     if (desired) {
@@ -287,9 +282,8 @@ final class VaultManageTabPage {
                 null,
                 false);
 
-        bioSwHolder[0] = UiSheetComponents.addToggleRow(
-                activity, p, mediumTf, rtl, lockDetailsWrap,
-                Translator.get(Keys.VaultLockBiometric), null,
+        bioSwHolder[0] = ui.toggle(
+                lockDetailsWrap, VaultSheet.OPT_LOCK_BIOMETRIC,
                 () -> VaultLockConfig.load(activity).biometricEnabled,
                 val -> {
                     VaultLockConfig.State updated = VaultLockConfig.load(activity).copy();
@@ -298,9 +292,8 @@ final class VaultManageTabPage {
                 },
                 null,
                 true);
-        secureSwHolder[0] = UiSheetComponents.addToggleRow(
-                activity, p, mediumTf, rtl, lockDetailsWrap,
-                Translator.get(Keys.VaultLockFlagSecure), null,
+        secureSwHolder[0] = ui.toggle(
+                lockDetailsWrap, VaultSheet.OPT_LOCK_FLAG_SECURE,
                 () -> VaultLockConfig.load(activity).flagSecureEnabled,
                 val -> {
                     VaultLockConfig.State updated = VaultLockConfig.load(activity).copy();
@@ -326,10 +319,11 @@ final class VaultManageTabPage {
         agLp.topMargin = UiSheetComponents.dp(activity, 8);
         autoLockBox.addView(autoLockGroup, agLp);
         lockDetailsWrap.addView(autoLockBox, UiSheetComponents.matchWrap());
+        ui.bind(autoLockBox, VaultSheet.OPT_LOCK_AUTO_LOCK);
 
-        TextView changePinRow = UiSheetComponents.addActionRow(
-                activity, p, mediumTf, rtl, lockDetailsWrap,
-                Translator.get(Keys.VaultLockChangePin), p.tokens.accentText, true, () ->
+        TextView changePinRow = ui.action(
+                lockDetailsWrap, VaultSheet.OPT_LOCK_CHANGE_PIN,
+                p.tokens.accentText, true, () ->
                         VaultLockAuth.promptVerifyCurrentPin(activity, () ->
                                 VaultLockAuth.promptCreatePin(activity, Translator.get(Keys.VaultLockCreatePin), pin -> {
                                     String[] h = VaultLockConfig.hashPin(pin);
@@ -348,7 +342,7 @@ final class VaultManageTabPage {
         parent.addView(securityCard, UiSheetComponents.topMarginLp(activity, 12));
 
         // 4. Auto-Cleanup TTL Card
-        LinearLayout ttlCard = UiSheetComponents.createCard(activity, p);
+        LinearLayout ttlCard = ui.card();
         ttlCard.setPadding(
                 UiSheetComponents.dp(activity, 16),
                 UiSheetComponents.dp(activity, 14),
@@ -402,15 +396,15 @@ final class VaultManageTabPage {
             }
         };
         renderTtl[0].run();
+        ui.bind(ttlCard, VaultSheet.OPT_AUTO_CLEANUP);
         parent.addView(ttlCard, UiSheetComponents.topMarginLp(activity, 12));
 
         // 5. Danger Zone Card
-        LinearLayout dangerCard = UiSheetComponents.createCard(activity, p);
+        LinearLayout dangerCard = ui.card();
         int dangerFg = p.tokens.dangerRed;
 
-        TextView clearDelRow = UiSheetComponents.addActionRow(
-                activity, p, mediumTf, rtl, dangerCard,
-                Translator.get(Keys.ClearDeletedMessages), p.textPrimary, false, () -> {
+        TextView clearDelRow = ui.action(
+                dangerCard, Keys.ClearDeletedMessages, p.textPrimary, false, () -> {
                     if (ioBusy.get()) return;
                     final int acc = activeAccount[0];
                     new UiDialog.Builder(activity)
@@ -433,9 +427,8 @@ final class VaultManageTabPage {
                 });
         clearDelRow.setMinimumHeight(UiSheetComponents.dp(activity, 48));
 
-        TextView clearEditedRow = UiSheetComponents.addActionRow(
-                activity, p, mediumTf, rtl, dangerCard,
-                Translator.get(Keys.VaultClearEdited), p.textPrimary, true, () -> {
+        TextView clearEditedRow = ui.action(
+                dangerCard, Keys.VaultClearEdited, p.textPrimary, true, () -> {
                     if (ioBusy.get()) return;
                     final int acc = activeAccount[0];
                     new UiDialog.Builder(activity)
@@ -459,9 +452,8 @@ final class VaultManageTabPage {
                 });
         clearEditedRow.setMinimumHeight(UiSheetComponents.dp(activity, 48));
 
-        TextView clearSecretRow = UiSheetComponents.addActionRow(
-                activity, p, mediumTf, rtl, dangerCard,
-                Translator.get(Keys.VaultClearSecret), p.textPrimary, true, () -> {
+        TextView clearSecretRow = ui.action(
+                dangerCard, Keys.VaultClearSecret, p.textPrimary, true, () -> {
                     if (ioBusy.get()) return;
                     final int acc = activeAccount[0];
                     new UiDialog.Builder(activity)
@@ -485,9 +477,8 @@ final class VaultManageTabPage {
                 });
         clearSecretRow.setMinimumHeight(UiSheetComponents.dp(activity, 48));
 
-        TextView clearAllRow = UiSheetComponents.addActionRow(
-                activity, p, mediumTf, rtl, dangerCard,
-                Translator.get(Keys.VaultClearAll), dangerFg, true, () -> {
+        TextView clearAllRow = ui.action(
+                dangerCard, VaultSheet.OPT_CLEAR_ALL, dangerFg, true, () -> {
                     if (ioBusy.get()) return;
                     final int acc = activeAccount[0];
                     new UiDialog.Builder(activity)

@@ -166,6 +166,42 @@ public final class UiSheetScope {
         return sync;
     }
 
+    public UiSheetComponents.ChipGridRow chipGrid(
+            LinearLayout card,
+            UiOptionSpec opt,
+            String[] labels,
+            int[] rowCounts,
+            UiSheetComponents.IntGetter getter,
+            UiSheetComponents.IntSetter setter,
+            boolean withDivider) {
+        String title = Translator.get(opt.titleKey);
+        UiSheetComponents.ChipGridRow row = UiSheetComponents.addChipGridRow(
+                activity, palette, mediumTf, rtl, card, title, labels, rowCounts, getter, setter, withDivider);
+        sheet.bindOption(row.container, opt.id, title);
+        return row;
+    }
+
+    public UiSheetComponents.SliderRow slider(
+            LinearLayout card,
+            UiOptionSpec opt,
+            int min,
+            int max,
+            int step,
+            int initialValue,
+            UiSheetComponents.IntFormatter formatter,
+            UiSheetComponents.OnSliderChanged onChanged,
+            boolean withDivider) {
+        String title = Translator.get(opt.titleKey);
+        String desc = opt.descKey != null
+                ? Translator.get(opt.descKey)
+                : Translator.getOrDefault(opt.titleKey + "Desc", null);
+        UiSheetComponents.SliderRow row = UiSheetComponents.addSliderRow(
+                activity, palette, mediumTf, rtl, card, title, desc,
+                min, max, step, initialValue, formatter, onChanged, withDivider);
+        sheet.bindOption(row.container, opt.id, title);
+        return row;
+    }
+
     public TextView value(
             LinearLayout card,
             UiOptionSpec opt,

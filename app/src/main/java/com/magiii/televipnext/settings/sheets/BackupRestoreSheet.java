@@ -106,7 +106,7 @@ public final class BackupRestoreSheet {
                     Translator.get(Keys.BackupRestore),
                     Translator.get(Keys.SettingsBackupSubtitle),
                     0.88f, 640)
-                    .setFixedHeight(true);
+                    .setStartExpanded(true);
             final UiSheetScope ui = UiSheetScope.of(sheet, mediumTf);
             sheet.enableKeyboardInsets();
             final LinearLayout content = sheet.content;

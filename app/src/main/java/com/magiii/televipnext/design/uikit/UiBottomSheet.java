@@ -141,6 +141,7 @@ public final class UiBottomSheet {
 
     private final FrameLayout scrim;
     private final UiSheetDragLayout dragSheet;
+    private final FrameLayout grabHandleHitArea;
     private final View grabHandle;
     private final FrameLayout pageContainer;
     private final FrameLayout leftActionSlot;
@@ -161,6 +162,13 @@ public final class UiBottomSheet {
     private final int apronPx;
     private boolean rtl;
     private boolean fixedHeight = false;
+    private boolean expandable = true;
+    private boolean startExpanded = false;
+    private float expansionProgress = 0f;
+    private float baseTopRadiusPx;
+    private float currentCornerRadiusPx;
+    private final float cornerMorphDistPx;
+    private int appliedStatusInsetTop;
     private int subPageHeightPx = 0;
 
     private final List<PageEntry> pageStack = new ArrayList<>();
@@ -285,7 +293,10 @@ public final class UiBottomSheet {
         this.scrim.setBackground(scrimBg);
         this.scrim.setOnClickListener(v -> dismiss());
 
-        float topRadius = AndroidHelpers.dp(activity, p.sheetTopRadiusDp);
+        this.baseTopRadiusPx = AndroidHelpers.dp(activity, p.sheetTopRadiusDp);
+        this.currentCornerRadiusPx = this.baseTopRadiusPx;
+        this.cornerMorphDistPx = AndroidHelpers.dp(activity, 48);
+        this.appliedStatusInsetTop = getStatusBarHeight(activity);
 
         this.dragSheet = new UiSheetDragLayout(activity, this, maxHeightRatio, maxHeightDp);
         dragSheet.setOrientation(LinearLayout.VERTICAL);
@@ -295,7 +306,12 @@ public final class UiBottomSheet {
         dragSheet.setOutlineProvider(new ViewOutlineProvider() {
             @Override
             public void getOutline(View view, Outline outline) {
-                outline.setRoundRect(0, 0, view.getWidth(), view.getHeight() + Math.round(topRadius), topRadius);
+                float r = currentCornerRadiusPx;
+                if (r <= 0.5f) {
+                    outline.setRect(0, 0, view.getWidth(), view.getHeight());
+                } else {
+                    outline.setRoundRect(0, 0, view.getWidth(), view.getHeight() + Math.round(r), r);
+                }
             }
         });
         dragSheet.setClipToOutline(true);
@@ -304,17 +320,28 @@ public final class UiBottomSheet {
         sheetLp.bottomMargin = -apronPx;
         this.scrim.addView(dragSheet, sheetLp);
 
-        // 1. Grab handle
+        // 1. Grab handle (with generous touch target for drag + 1-tap expand/collapse)
+        this.grabHandleHitArea = new FrameLayout(activity);
+        this.grabHandleHitArea.setOnClickListener(v -> {
+            if (canExpandToFullScreen() && !startExpanded) {
+                v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+                if (isExpanded()) {
+                    collapse();
+                } else {
+                    expand();
+                }
+            }
+        });
         this.grabHandle = new View(activity);
         GradientDrawable handleBg = new GradientDrawable();
         handleBg.setColor(p.light ? Color.argb(46, 15, 23, 42) : Color.argb(60, 255, 255, 255));
         handleBg.setCornerRadius(AndroidHelpers.dp(activity, 2));
         this.grabHandle.setBackground(handleBg);
-        LinearLayout.LayoutParams handleLp = new LinearLayout.LayoutParams(AndroidHelpers.dp(activity, 36), AndroidHelpers.dp(activity, 4));
-        handleLp.gravity = Gravity.CENTER_HORIZONTAL;
-        handleLp.topMargin = AndroidHelpers.dp(activity, 10);
-        handleLp.bottomMargin = AndroidHelpers.dp(activity, 10);
-        dragSheet.addView(this.grabHandle, handleLp);
+        FrameLayout.LayoutParams handleLp = new FrameLayout.LayoutParams(
+                AndroidHelpers.dp(activity, 36), AndroidHelpers.dp(activity, 4), Gravity.CENTER);
+        this.grabHandleHitArea.addView(this.grabHandle, handleLp);
+        dragSheet.addView(this.grabHandleHitArea, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, AndroidHelpers.dp(activity, 24)));
 
         // 2. Top bar: [Back circle] [Title (+ optional Subtitle)] [Close circle]
         boolean hasSubtitle = !TextUtils.isEmpty(subtitle);
@@ -385,6 +412,12 @@ public final class UiBottomSheet {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         this.scrim.setOnApplyWindowInsetsListener((v, insets) -> {
+            int statusTop = UiDesign.resolveSystemBarTopInset(insets, getStatusBarHeight(activity));
+            if (statusTop != appliedStatusInsetTop) {
+                appliedStatusInsetTop = statusTop;
+                applyExpansionVisuals();
+                dragSheet.requestLayout();
+            }
             int navBottom = UiDesign.resolveSystemBarBottomInset(insets, getNavBarHeight(activity));
             int imeBottom = keyboardInsetsEnabled
                     ? UiDesign.resolveImeBottomInset(activity, insets, navBottom)
@@ -481,6 +514,51 @@ public final class UiBottomSheet {
         return this;
     }
 
+    /**
+     * Enables or disables dragging / tapping to expand this sheet into a 100% full-screen
+     * Screen-Sheet. Defaults to {@code true}.
+     */
+    public UiBottomSheet setExpandable(boolean expandable) {
+        this.expandable = expandable;
+        if (!expandable && !startExpanded && expansionProgress > 0f) {
+            setExpansionProgress(0f);
+        }
+        return this;
+    }
+
+    /**
+     * Opens this sheet directly at 100% edge-to-edge full-screen height (with status bar inset
+     * and seamless top-corner un-rounding), while retaining 1:1 drag-down dismiss and corner
+     * morphing. Ideal for multi-tab studios and large settings screens.
+     */
+    public UiBottomSheet setStartExpanded(boolean startExpanded) {
+        this.startExpanded = startExpanded;
+        if (startExpanded) {
+            this.expandable = true;
+            this.fixedHeight = true;
+            this.expansionProgress = 1f;
+        } else {
+            this.expansionProgress = 0f;
+        }
+        applyExpansionVisuals();
+        dragSheet.requestLayout();
+        return this;
+    }
+
+    public boolean isExpanded() {
+        return expansionProgress >= 0.99f;
+    }
+
+    public void expand() {
+        if (dismissing || !canExpandToFullScreen()) return;
+        animateToExpansion(1f, 0f);
+    }
+
+    public void collapse() {
+        if (dismissing || startExpanded) return;
+        animateToExpansion(0f, 0f);
+    }
+
     public void enableKeyboardInsets() {
         this.keyboardInsetsEnabled = true;
     }
@@ -502,15 +580,9 @@ public final class UiBottomSheet {
                 this.maxScrimAlpha, dragSheet.getTranslationY(), getVisibleSheetHeight());
         this.scrimBg.setColor(Color.argb(currentScrimAlpha, 0, 0, 0));
 
-        final float topRadius = AndroidHelpers.dp(activity, newPalette.sheetTopRadiusDp);
+        this.baseTopRadiusPx = AndroidHelpers.dp(activity, newPalette.sheetTopRadiusDp);
         dragSheet.setBackground(UiDesign.createAuroraBackground(newPalette));
-        dragSheet.setOutlineProvider(new ViewOutlineProvider() {
-            @Override
-            public void getOutline(View view, Outline outline) {
-                outline.setRoundRect(0, 0, view.getWidth(), view.getHeight() + Math.round(topRadius), topRadius);
-            }
-        });
-        dragSheet.invalidateOutline();
+        applyExpansionVisuals();
 
         GradientDrawable handleBg = new GradientDrawable();
         handleBg.setColor(newPalette.light ? Color.argb(46, 15, 23, 42) : Color.argb(60, 255, 255, 255));
@@ -1456,6 +1528,65 @@ public final class UiBottomSheet {
         return fixedHeight;
     }
 
+    boolean isStartExpanded() {
+        return startExpanded;
+    }
+
+    float getExpansionProgress() {
+        return expansionProgress;
+    }
+
+    int getStatusBarInsetTop() {
+        return appliedStatusInsetTop;
+    }
+
+    boolean canExpandToFullScreen() {
+        if (!expandable) return false;
+        if (startExpanded || expansionProgress > 0.001f) return true;
+        int fullH = dragSheet.getFullHeightPx();
+        int peekH = dragSheet.getPeekHeightPx();
+        if (fullH <= peekH + AndroidHelpers.dp(activity, 20)) {
+            return false;
+        }
+        if (fixedHeight || hasPushedPages()) {
+            return true;
+        }
+        ScrollView sv = activeScrollView;
+        if (sv != null && (sv.canScrollVertically(1) || sv.canScrollVertically(-1))) {
+            return true;
+        }
+        return peekH >= Math.round(fullH * 0.55f);
+    }
+
+    float getCurrentExpansionOffsetPx() {
+        return expansionProgress * dragSheet.getExpansionSpanPx();
+    }
+
+    void setExpansionProgress(float progress) {
+        float clamped = Math.max(0f, Math.min(1f, progress));
+        boolean changed = Math.abs(clamped - this.expansionProgress) >= 0.0005f;
+        this.expansionProgress = clamped;
+        applyExpansionVisuals();
+        if (changed) {
+            dragSheet.requestLayout();
+        }
+    }
+
+    private void applyExpansionVisuals() {
+        int topPad = computeTopInsetPaddingPx(appliedStatusInsetTop, expansionProgress);
+        setPaddingSafe(dragSheet, 0, topPad, 0, apronPx);
+        updateCornerRadius(dragSheet.getTranslationY());
+    }
+
+    private void updateCornerRadius(float translationY) {
+        float nextRadius = computeCornerRadiusPx(
+                baseTopRadiusPx, expansionProgress, translationY, cornerMorphDistPx);
+        if (Math.abs(nextRadius - currentCornerRadiusPx) >= 0.25f) {
+            currentCornerRadiusPx = nextRadius;
+            dragSheet.invalidateOutline();
+        }
+    }
+
     int getSubPageHeightPx() {
         return subPageHeightPx;
     }
@@ -1586,6 +1717,7 @@ public final class UiBottomSheet {
         float minTy = -apronPx * 0.85f;
         float clamped = Math.max(minTy, translationY);
         dragSheet.setTranslationY(clamped);
+        updateCornerRadius(clamped);
         int alpha = computeScrimAlpha(maxScrimAlpha, clamped, getVisibleSheetHeight());
         scrimBg.setColor(Color.argb(alpha, 0, 0, 0));
     }
@@ -1686,6 +1818,84 @@ public final class UiBottomSheet {
         anim.start();
     }
 
+    /**
+     * Springs smoothly in the unified sheet coordinate (0 = PEEK, -expandSpan = FULL SCREEN)
+     * with Apple WWDC velocity handoff from the user's release gesture.
+     */
+    void animateToExpansion(float targetExpansion, float releaseVelocityY) {
+        if (dismissing) return;
+        cancelActiveAnimator();
+        final float clampedTarget = Math.max(0f, Math.min(1f, targetExpansion));
+        final float span = dragSheet.getExpansionSpanPx();
+        if (span <= 1f || !areAnimationsEnabled()) {
+            setSheetOffset(0f);
+            setExpansionProgress(clampedTarget);
+            return;
+        }
+        final float startCoord = dragSheet.getTranslationY() - (expansionProgress * span);
+        final float targetCoord = -clampedTarget * span;
+        final float x0 = startCoord - targetCoord;
+        if (Math.abs(x0) < 0.5f && Math.abs(dragSheet.getTranslationY()) < 0.5f) {
+            setSheetOffset(0f);
+            setExpansionProgress(clampedTarget);
+            return;
+        }
+        final float density = activity.getResources().getDisplayMetrics().density;
+        final float clampedVel = Math.max(-4500f * density, Math.min(4500f * density, releaseVelocityY));
+        final float zeta = Math.abs(clampedVel) > 320f * density ? 0.90f : 1.0f;
+        final float settleSec = 0.40f;
+
+        ValueAnimator anim = ValueAnimator.ofFloat(0f, settleSec);
+        anim.setDuration(Math.round(settleSec * 1000f));
+        anim.setInterpolator(new LinearInterpolator());
+        anim.addUpdateListener(a -> {
+            float tSec = (float) a.getAnimatedValue();
+            float coord = targetCoord + evaluateSpring(x0, clampedVel, tSec, SPRING_OMEGA, zeta);
+            applyUnifiedDragCoord(coord, span);
+        });
+        anim.addListener(new AnimatorListenerAdapter() {
+            private boolean cancelled;
+
+            @Override
+            public void onAnimationCancel(Animator animation) {
+                cancelled = true;
+            }
+
+            @Override
+            public void onAnimationEnd(Animator animation) {
+                if (activeAnimator == animation) {
+                    activeAnimator = null;
+                    if (!cancelled && !dismissing) {
+                        setSheetOffset(0f);
+                        setExpansionProgress(clampedTarget);
+                    }
+                }
+            }
+        });
+        activeAnimator = anim;
+        anim.start();
+    }
+
+    void applyUnifiedDragCoord(float coord, float expandSpan) {
+        if (coord >= 0f) {
+            if (expansionProgress > 0f) {
+                setExpansionProgress(0f);
+            }
+            setSheetOffset(coord);
+        } else if (expandSpan > 1f && coord >= -expandSpan) {
+            if (Math.abs(dragSheet.getTranslationY()) > 0.1f) {
+                setSheetOffset(0f);
+            }
+            setExpansionProgress(-coord / expandSpan);
+        } else {
+            if (expandSpan > 1f && expansionProgress < 1f) {
+                setExpansionProgress(1f);
+            }
+            float overshoot = expandSpan > 1f ? (coord + expandSpan) : coord;
+            setSheetOffset(applyRubberBand(overshoot, apronPx * 0.65f));
+        }
+    }
+
     void animateDismiss(float velocityY) {
         if (dismissing) return;
         dismissing = true;
@@ -1748,6 +1958,95 @@ public final class UiBottomSheet {
     // -------------------------------------------------------------------------
     // Pure, unit-testable physics & layout math helpers
     // -------------------------------------------------------------------------
+
+    enum ReleaseAction {
+        DISMISS,
+        SNAP_PEEK,
+        SNAP_EXPANDED
+    }
+
+    /**
+     * Computes the resting PEEK max height without artificially cramping tall phones to 640-680dp.
+     * Always leaves comfortable clearance below the status bar; enforces {@code maxHeightDp} only
+     * for explicitly compact popups ({@code < 520dp}) or tall tablet viewports ({@code > 1050dp}).
+     */
+    static int computePeekMaxHeight(
+            int availHeightPx, int statusBarInsetPx, float maxHeightRatio, int maxHeightDp, float density) {
+        if (availHeightPx <= 0) return 0;
+        float d = Math.max(1f, density);
+        float ratio = Math.max(0.2f, Math.min(1f, maxHeightRatio));
+        int ratioCap = Math.round(availHeightPx * ratio);
+        int belowStatusCap = Math.max(0, availHeightPx - Math.max(0, statusBarInsetPx) - Math.round(12f * d));
+        int cap = Math.min(ratioCap, belowStatusCap);
+        boolean applyDpCap = maxHeightDp > 0 && (maxHeightDp < 520 || (availHeightPx / d) > 1050f);
+        if (applyDpCap) {
+            cap = Math.min(cap, Math.round(maxHeightDp * d));
+        }
+        return Math.max(0, cap);
+    }
+
+    /**
+     * Smoothly morphs the sheet top corner radius to {@code 0} when reaching 100% full screen,
+     * and smoothly rounds corners back in as a full-screen sheet is dragged downward.
+     */
+    static float computeCornerRadiusPx(
+            float baseRadiusPx, float expansionProgress, float translationY, float morphDistancePx) {
+        if (baseRadiusPx <= 0f) return 0f;
+        float exp = Math.max(0f, Math.min(1f, expansionProgress));
+        if (exp >= 0.999f && translationY > 0f && morphDistancePx > 0f) {
+            float pullFraction = Math.max(0f, Math.min(1f, translationY / morphDistancePx));
+            return baseRadiusPx * pullFraction;
+        }
+        return baseRadiusPx * (1f - exp);
+    }
+
+    /** Smoothly ramps internal top padding from {@code 0} (peek) to {@code statusBarInsetPx} (full screen). */
+    static int computeTopInsetPaddingPx(int statusBarInsetPx, float expansionProgress) {
+        if (statusBarInsetPx <= 0) return 0;
+        float exp = Math.max(0f, Math.min(1f, expansionProgress));
+        return Math.round(statusBarInsetPx * exp);
+    }
+
+    /** Apple WWDC exponential momentum projection for snapping between sheet detents. */
+    static float projectDisplacement(float velocityPxPerSec) {
+        final float decel = 0.992f;
+        return (velocityPxPerSec / 1000f) * decel / (1f - decel);
+    }
+
+    /**
+     * Resolves the target detent or dismissal when the user releases a vertical sheet drag.
+     * Unified coordinate: {@code 0 = PEEK}, {@code -expandSpan = EXPANDED}, {@code > 0 = dismiss pull}.
+     */
+    static ReleaseAction resolveReleaseAction(
+            boolean startExpanded,
+            boolean canExpand,
+            float currentCoord,
+            float expandSpan,
+            float velocityY,
+            float visibleSheetHeight,
+            float density) {
+        if (startExpanded) {
+            return shouldDismissOnRelease(currentCoord, velocityY, visibleSheetHeight, density)
+                    ? ReleaseAction.DISMISS
+                    : ReleaseAction.SNAP_EXPANDED;
+        }
+        if (!canExpand || expandSpan <= 1f) {
+            return shouldDismissOnRelease(currentCoord, velocityY, visibleSheetHeight, density)
+                    ? ReleaseAction.DISMISS
+                    : ReleaseAction.SNAP_PEEK;
+        }
+        float d = Math.max(1f, density);
+        if (currentCoord > 0f && shouldDismissOnRelease(currentCoord, velocityY, visibleSheetHeight, density)) {
+            return ReleaseAction.DISMISS;
+        }
+        float projected = currentCoord + projectDisplacement(velocityY);
+        if (velocityY >= 900f * d && projected >= Math.min(visibleSheetHeight * 0.28f, 140f * d)) {
+            return ReleaseAction.DISMISS;
+        }
+        return projected <= (-expandSpan * 0.5f)
+                ? ReleaseAction.SNAP_EXPANDED
+                : ReleaseAction.SNAP_PEEK;
+    }
 
     static int computeScrimAlpha(int maxAlpha, float translationY, float sheetHeight) {
         if (maxAlpha <= 0 || sheetHeight <= 0f) return 0;
@@ -1834,6 +2133,15 @@ public final class UiBottomSheet {
         if (delta >= 0.35f) return Math.min(tabCount - 1, cur + 1);
         if (delta <= -0.35f) return Math.max(0, cur - 1);
         return cur;
+    }
+
+    private static int getStatusBarHeight(Context ctx) {
+        try {
+            int id = ctx.getResources().getIdentifier("status_bar_height", "dimen", "android");
+            return id > 0 ? ctx.getResources().getDimensionPixelSize(id) : 0;
+        } catch (Throwable ignored) {
+            return 0;
+        }
     }
 
     private static int getNavBarHeight(Context ctx) {

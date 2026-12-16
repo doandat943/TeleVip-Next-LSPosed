@@ -631,41 +631,21 @@ public final class CustomThemeStudioSheet {
                 }));
 
         // D. Corner Roundness Slider (70% .. 135%)
-        card.addView(UiSheetComponents.createDivider(activity, p));
         int cornerPct = Math.round(spec.cornerScale * 100f);
-        LinearLayout cornerBox = new LinearLayout(activity);
-        cornerBox.setOrientation(LinearLayout.VERTICAL);
-        cornerBox.setPadding(AndroidHelpers.dp(activity, 16), AndroidHelpers.dp(activity, 8), AndroidHelpers.dp(activity, 16), AndroidHelpers.dp(activity, 6));
-        LinearLayout cornerTop = new LinearLayout(activity);
-        cornerTop.setOrientation(LinearLayout.HORIZONTAL);
-        cornerTop.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
-        TextView cLbl = new TextView(activity);
-        cLbl.setText(Translator.get(Keys.DesignCustomCornerScale));
-        cLbl.setTextColor(p.textPrimary);
-        cLbl.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
-        cLbl.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
-        cLbl.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-        final TextView cVal = new TextView(activity);
-        cVal.setText(cornerPct + "%");
-        cVal.setTextColor(p.tokens.accentText);
-        cVal.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
-        cVal.setTypeface(mediumTf);
-        cornerTop.addView(cLbl, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        cornerTop.addView(cVal);
-        cornerBox.addView(cornerTop);
-        UiDesign.UiSliderView cornerSlider = new UiDesign.UiSliderView(activity, p, 70, 135, 5, cornerPct, rtl);
-        cornerSlider.setOnValueChangeListener((v, fromUser, finished) -> {
-            cVal.setText(v + "%");
-            spec.cornerScale = v / 100f;
-            if (finished) {
-                rebuildAll.run();
-            } else {
-                refreshPreview.run();
-            }
-        });
-        cornerBox.addView(cornerSlider, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, AndroidHelpers.dp(activity, 42)));
-        card.addView(cornerBox);
+        UiSheetComponents.addSliderRow(
+                activity, p, mediumTf, rtl, card,
+                Translator.get(Keys.DesignCustomCornerScale), null,
+                70, 135, 5, cornerPct,
+                v -> v + "%",
+                (v, fromUser, finished) -> {
+                    spec.cornerScale = v / 100f;
+                    if (finished) {
+                        rebuildAll.run();
+                    } else {
+                        refreshPreview.run();
+                    }
+                },
+                true);
 
         // E. Base Header & Emblem Motif selector
         card.addView(UiSheetComponents.createDivider(activity, p));

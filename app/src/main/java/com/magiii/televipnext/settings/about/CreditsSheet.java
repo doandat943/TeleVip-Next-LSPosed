@@ -128,7 +128,7 @@ public final class CreditsSheet {
 
                 UiBottomSheet sheet = UiBottomSheet.create(
                         activity, p, mediumTf, Translator.get(Keys.Credits), 0.86f, 720)
-                        .setFixedHeight(true);
+                        .setStartExpanded(true);
                 final UiSheetScope ui = UiSheetScope.of(sheet, mediumTf);
                 Dialog dialog = sheet.dialog;
                 dialog.setOnDismissListener(d -> {

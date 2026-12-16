@@ -26,6 +26,7 @@ import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.i18n.Translator;
 import com.magiii.televipnext.design.uikit.UiDesign;
 import com.magiii.televipnext.design.uikit.UiSheetComponents;
+import com.magiii.televipnext.design.uikit.UiSheetScope;
 
 import java.util.List;
 
@@ -45,7 +46,8 @@ final class DesignAtmosphereTabBuilder {
             final Typeface mediumTf,
             final boolean rtl,
             final Runnable onDesignChanged,
-            final Runnable notifyAndRebind) {
+            final Runnable notifyAndRebind,
+            final UiSheetScope ui) {
         page.removeAllViews();
 
         final DesignConfig.State cfg = DesignConfig.getState();
@@ -148,77 +150,40 @@ final class DesignAtmosphereTabBuilder {
         if (activePack.isActive() && !activePack.subtitleKey.isEmpty()) {
             UiSheetComponents.addCardHint(activity, p, rtl, packsCard, Translator.get(activePack.subtitleKey));
         }
+        ui.bind(packsCard, DesignStudioSheet.OPT_ATMOSPHERE);
         page.addView(packsCard, UiSheetComponents.topMarginLp(activity, 12));
 
         // 3. Particle Intensity & Reduce Motion Card
-        LinearLayout motionCard = UiSheetComponents.createCard(activity, p);
+        LinearLayout motionCard = ui.card();
         boolean hasPack = activePack.isActive();
 
-        LinearLayout sliderWrap = new LinearLayout(activity);
-        sliderWrap.setOrientation(LinearLayout.VERTICAL);
-        sliderWrap.setPadding(
-                AndroidHelpers.dp(activity, 16),
-                AndroidHelpers.dp(activity, 13),
-                AndroidHelpers.dp(activity, 16),
-                AndroidHelpers.dp(activity, 10));
+        UiSheetComponents.SliderRow intensityRow = ui.slider(
+                motionCard,
+                DesignStudioSheet.OPT_ATMOSPHERE_INTENSITY,
+                0, 100, 5, cfg.particleIntensity,
+                v -> v + "%",
+                (v, fromUser, finished) -> {
+                    ParticleOverlayView pov = previewParticlesHolder[0];
+                    if (pov != null && activePack.isActive()) {
+                        DesignConfig.State st = DesignConfig.getStateCopy();
+                        st.particleIntensity = v;
+                        float dens = st.reducedMotion ? 0f : AtmosphereEngine.resolveEffectiveParticleDensity(st, activePack);
+                        pov.configure(activePack, p.light, dens);
+                    }
+                    if (finished) {
+                        DesignConfig.setParticleIntensity(v);
+                        if (onDesignChanged != null) onDesignChanged.run();
+                    }
+                },
+                false);
 
-        LinearLayout topRow = new LinearLayout(activity);
-        topRow.setOrientation(LinearLayout.HORIZONTAL);
-        topRow.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
-        topRow.setGravity(Gravity.CENTER_VERTICAL);
-
-        TextView labelTv = new TextView(activity);
-        labelTv.setText(Translator.get(Keys.DesignAtmosphereIntensity));
-        labelTv.setTextColor(p.textPrimary);
-        labelTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f);
-        labelTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
-        labelTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-
-        final TextView valPill = DesignStudioWidgets.createCompactPill(
-                activity, p, mediumTf, cfg.particleIntensity + "%");
-        LinearLayout.LayoutParams lblLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        if (rtl) {
-            LinearLayout.LayoutParams valLp = UiSheetComponents.wrapWrap();
-            valLp.rightMargin = AndroidHelpers.dp(activity, 12);
-            topRow.addView(valPill, valLp);
-            topRow.addView(labelTv, lblLp);
-        } else {
-            lblLp.rightMargin = AndroidHelpers.dp(activity, 12);
-            topRow.addView(labelTv, lblLp);
-            topRow.addView(valPill);
-        }
-        sliderWrap.addView(topRow);
-
-        UiDesign.UiSliderView intensitySlider = new UiDesign.UiSliderView(
-                activity, p, 0, 100, 5, cfg.particleIntensity, rtl);
-        intensitySlider.setOnValueChangeListener((v, fromUser, finished) -> {
-            valPill.setText(v + "%");
-            ParticleOverlayView pov = previewParticlesHolder[0];
-            if (pov != null && activePack.isActive()) {
-                DesignConfig.State st = DesignConfig.getStateCopy();
-                st.particleIntensity = v;
-                float dens = st.reducedMotion ? 0f : AtmosphereEngine.resolveEffectiveParticleDensity(st, activePack);
-                pov.configure(activePack, p.light, dens);
-            }
-            if (finished) {
-                DesignConfig.setParticleIntensity(v);
-                if (onDesignChanged != null) onDesignChanged.run();
-            }
-        });
-        LinearLayout.LayoutParams slLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, AndroidHelpers.dp(activity, 42));
-        slLp.topMargin = AndroidHelpers.dp(activity, 4);
-        sliderWrap.addView(intensitySlider, slLp);
-        motionCard.addView(sliderWrap);
-
-        UiSheetComponents.addToggleRow(
-                activity, p, null, rtl, motionCard,
-                Translator.get(Keys.DesignReducedMotion),
-                Translator.get(Keys.DesignReducedMotionDesc),
+        ui.toggle(
+                motionCard,
+                DesignStudioSheet.OPT_REDUCED_MOTION,
                 () -> DesignConfig.getState().reducedMotion,
                 checked -> {
                     DesignConfig.setReducedMotion(checked);
-                    intensitySlider.setEnabledState(hasPack && !checked);
+                    intensityRow.setInteractive(hasPack && !checked);
                     ParticleOverlayView pov = previewParticlesHolder[0];
                     if (pov != null && activePack.isActive()) {
                         DesignConfig.State st = DesignConfig.getState();
@@ -232,24 +197,21 @@ final class DesignAtmosphereTabBuilder {
         motionCard.setAlpha(hasPack ? 1f : 0.45f);
         UiSheetComponents.setGroupInteractive(motionCard, hasPack);
         if (hasPack) {
-            intensitySlider.setEnabledState(!cfg.reducedMotion);
+            intensityRow.setInteractive(!cfg.reducedMotion);
         }
         page.addView(motionCard, UiSheetComponents.topMarginLp(activity, 12));
 
         // 4. Telegram Integration Card
-        LinearLayout tgCard = UiSheetComponents.createCard(activity, p);
-        tgCard.addView(UiSheetComponents.createSectionHeaderRow(
-                activity, p, mediumTf,
-                Translator.get(Keys.DesignSectionTelegram),
-                Color.rgb(14, 165, 233), UiVectorIcons.ICON_TELEGRAM));
+        LinearLayout tgCard = ui.card();
+        ui.sectionHeader(tgCard, Keys.DesignSectionTelegram,
+                Color.rgb(14, 165, 233), UiVectorIcons.ICON_TELEGRAM);
 
         final LinearLayout tgSubGroup = new LinearLayout(activity);
         tgSubGroup.setOrientation(LinearLayout.VERTICAL);
 
-        UiSheetComponents.addToggleRow(
-                activity, p, mediumTf, rtl, tgCard,
-                Translator.get(Keys.DesignAtmosphereTelegramOverlay),
-                Translator.get(Keys.DesignAtmosphereTelegramOverlayDesc),
+        ui.toggle(
+                tgCard,
+                DesignStudioSheet.OPT_ATMOSPHERE_TELEGRAM_OVERLAY,
                 () -> DesignConfig.getState().applyAtmosphereToTelegram,
                 checked -> {
                     DesignConfig.setApplyAtmosphereToTelegram(checked);
@@ -259,28 +221,25 @@ final class DesignAtmosphereTabBuilder {
                 onDesignChanged,
                 true);
 
-        UiSheetComponents.addToggleRow(
-                activity, p, null, rtl, tgSubGroup,
-                Translator.get(Keys.DesignAtmosphereTitleHat),
-                Translator.get(Keys.DesignAtmosphereTitleHatDesc),
+        ui.toggle(
+                tgSubGroup,
+                DesignStudioSheet.OPT_ATMOSPHERE_TITLE_HAT,
                 () -> DesignConfig.getState().applyAtmosphereTitleHat,
                 DesignConfig::setApplyAtmosphereTitleHat,
                 onDesignChanged,
                 true);
 
-        UiSheetComponents.addToggleRow(
-                activity, p, null, rtl, tgSubGroup,
-                Translator.get(Keys.DesignAtmosphereChatBg),
-                Translator.get(Keys.DesignAtmosphereChatBgDesc),
+        ui.toggle(
+                tgSubGroup,
+                DesignStudioSheet.OPT_ATMOSPHERE_CHAT_BG,
                 () -> DesignConfig.getState().applyAtmosphereChatBg,
                 DesignConfig::setApplyAtmosphereChatBg,
                 onDesignChanged,
                 true);
 
-        UiSheetComponents.addToggleRow(
-                activity, p, null, rtl, tgSubGroup,
-                Translator.get(Keys.DesignAtmosphereProfile),
-                Translator.get(Keys.DesignAtmosphereProfileDesc),
+        ui.toggle(
+                tgSubGroup,
+                DesignStudioSheet.OPT_ATMOSPHERE_PROFILE,
                 () -> DesignConfig.getState().applyAtmosphereProfile,
                 DesignConfig::setApplyAtmosphereProfile,
                 onDesignChanged,

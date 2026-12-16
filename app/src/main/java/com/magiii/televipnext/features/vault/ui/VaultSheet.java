@@ -78,35 +78,35 @@ public final class VaultSheet {
 
     private static final UiOptionSpec OPT_RESTORE_CHAT =
             UiOptionSpec.of("RestoreChat", Keys.DeletedRestoreChat);
-    private static final UiOptionSpec OPT_INCLUDE_DELETED =
+    static final UiOptionSpec OPT_INCLUDE_DELETED =
             UiOptionSpec.of("IncludeDeleted", Keys.VaultIncludeDeleted);
-    private static final UiOptionSpec OPT_INCLUDE_EDITED =
+    static final UiOptionSpec OPT_INCLUDE_EDITED =
             UiOptionSpec.of("IncludeEdited", Keys.VaultIncludeEdited);
-    private static final UiOptionSpec OPT_INCLUDE_SECRET =
+    static final UiOptionSpec OPT_INCLUDE_SECRET =
             UiOptionSpec.of("IncludeSecret", Keys.VaultIncludeSecret);
-    private static final UiOptionSpec OPT_INCLUDE_MEDIA =
+    static final UiOptionSpec OPT_INCLUDE_MEDIA =
             UiOptionSpec.of("IncludeMedia", Keys.VaultIncludeMedia, Keys.VaultIncludeMediaDesc);
-    private static final UiOptionSpec OPT_INCLUDE_ACCOUNT_STATE =
+    static final UiOptionSpec OPT_INCLUDE_ACCOUNT_STATE =
             UiOptionSpec.of("IncludeAccountState", Keys.VaultIncludeAccountState, Keys.VaultIncludeAccountStateDesc);
-    private static final UiOptionSpec OPT_ENCRYPT_BACKUP =
+    static final UiOptionSpec OPT_ENCRYPT_BACKUP =
             UiOptionSpec.of("EncryptBackup", Keys.VaultEncryptBackup, Keys.VaultEncryptBackupDesc);
-    private static final UiOptionSpec OPT_EXPORT =
+    static final UiOptionSpec OPT_EXPORT =
             UiOptionSpec.of("Export", Keys.VaultExport);
-    private static final UiOptionSpec OPT_IMPORT =
+    static final UiOptionSpec OPT_IMPORT =
             UiOptionSpec.of("Import", Keys.VaultImport);
-    private static final UiOptionSpec OPT_LOCK_TOGGLE =
+    static final UiOptionSpec OPT_LOCK_TOGGLE =
             UiOptionSpec.of("LockToggle", Keys.VaultLockToggle, Keys.VaultLockToggleDesc);
-    private static final UiOptionSpec OPT_LOCK_BIOMETRIC =
+    static final UiOptionSpec OPT_LOCK_BIOMETRIC =
             UiOptionSpec.of("LockBiometric", Keys.VaultLockBiometric);
-    private static final UiOptionSpec OPT_LOCK_FLAG_SECURE =
+    static final UiOptionSpec OPT_LOCK_FLAG_SECURE =
             UiOptionSpec.of("LockFlagSecure", Keys.VaultLockFlagSecure);
-    private static final UiOptionSpec OPT_LOCK_AUTO_LOCK =
+    static final UiOptionSpec OPT_LOCK_AUTO_LOCK =
             UiOptionSpec.of("LockAutoLock", Keys.VaultLockAutoLock);
-    private static final UiOptionSpec OPT_LOCK_CHANGE_PIN =
+    static final UiOptionSpec OPT_LOCK_CHANGE_PIN =
             UiOptionSpec.of("LockChangePin", Keys.VaultLockChangePin);
-    private static final UiOptionSpec OPT_AUTO_CLEANUP =
+    static final UiOptionSpec OPT_AUTO_CLEANUP =
             UiOptionSpec.of("AutoCleanup", Keys.DeletedAutoCleanup);
-    private static final UiOptionSpec OPT_CLEAR_ALL =
+    static final UiOptionSpec OPT_CLEAR_ALL =
             UiOptionSpec.of("ClearAll", Keys.VaultClearAll);
 
     public static final UiSheetSpec SPEC = UiSheetSpec.card(
@@ -209,7 +209,8 @@ public final class VaultSheet {
                     ? initialChatTitle : Translator.get(Keys.VaultSubtitle);
 
             final UiBottomSheet sheet = UiBottomSheet.create(
-                    activity, p, mediumTf, Translator.get(Keys.Vault), headerSub, 0.92f, 780);
+                    activity, p, mediumTf, Translator.get(Keys.Vault), headerSub, 0.92f, 780)
+                    .setStartExpanded(true);
             final UiSheetScope ui = UiSheetScope.of(sheet, mediumTf);
             sheet.enableKeyboardInsets();
             VaultLockSession.onVaultOpened();
@@ -319,9 +320,8 @@ public final class VaultSheet {
                     });
 
             VaultManageTabPage.build(
-                    activity, sheet, p, mediumTf, rtl, activeAccount, dismissed,
+                    activity, sheet, ui, p, mediumTf, rtl, activeAccount, dismissed,
                     manageContainer, reloadManage, notifyAllChanged);
-            bindManageTabOptions(manageContainer, ui);
 
             tabs.setOnTabChangedListener(index -> {
                 if (index == 0 && reloadDeleted[0] != null) reloadDeleted[0].run();
@@ -1309,116 +1309,6 @@ public final class VaultSheet {
         tv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
         tv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
         return tv;
-    }
-
-    private static void bindManageTabOptions(LinearLayout parent, UiSheetScope ui) {
-        if (parent == null || ui == null) return;
-
-        LinearLayout storageCard = findDirectLinearCard(parent, Translator.get(Keys.VaultSectionStorage));
-        if (storageCard != null) {
-            ui.bind(storageCard, Keys.VaultSectionStorage);
-        }
-
-        LinearLayout backupCard = findDirectLinearCard(parent, Translator.get(Keys.VaultSectionBackup));
-        if (backupCard != null) {
-            ui.bind(findChildContainingText(backupCard, Translator.get(Keys.VaultSectionBackup)),
-                    Keys.VaultSectionBackup);
-            ui.bind(findChildContainingText(backupCard, Translator.get(OPT_INCLUDE_DELETED.titleKey)),
-                    OPT_INCLUDE_DELETED);
-            ui.bind(findChildContainingText(backupCard, Translator.get(OPT_INCLUDE_EDITED.titleKey)),
-                    OPT_INCLUDE_EDITED);
-            ui.bind(findChildContainingText(backupCard, Translator.get(OPT_INCLUDE_SECRET.titleKey)),
-                    OPT_INCLUDE_SECRET);
-            ui.bind(findChildContainingText(backupCard, Translator.get(OPT_INCLUDE_MEDIA.titleKey)),
-                    OPT_INCLUDE_MEDIA);
-            ui.bind(findChildContainingText(backupCard, Translator.get(OPT_INCLUDE_ACCOUNT_STATE.titleKey)),
-                    OPT_INCLUDE_ACCOUNT_STATE);
-            ui.bind(findChildContainingText(backupCard, Translator.get(OPT_ENCRYPT_BACKUP.titleKey)),
-                    OPT_ENCRYPT_BACKUP);
-            ui.bind(findDescendantByText(backupCard, Translator.get(OPT_EXPORT.titleKey)),
-                    OPT_EXPORT);
-            ui.bind(findDescendantByText(backupCard, Translator.get(OPT_IMPORT.titleKey)),
-                    OPT_IMPORT);
-        }
-
-        LinearLayout securityCard = findDirectLinearCard(parent, Translator.get(Keys.VaultSectionSecurity));
-        if (securityCard != null) {
-            ui.bind(findChildContainingText(securityCard, Translator.get(Keys.VaultSectionSecurity)),
-                    Keys.VaultSectionSecurity);
-            ui.bind(findChildContainingText(securityCard, Translator.get(OPT_LOCK_TOGGLE.titleKey)),
-                    OPT_LOCK_TOGGLE);
-            View detailsWrap = findChildContainingText(securityCard, Translator.get(OPT_LOCK_BIOMETRIC.titleKey));
-            if (detailsWrap instanceof ViewGroup) {
-                ViewGroup lockDetails = (ViewGroup) detailsWrap;
-                ui.bind(findChildContainingText(lockDetails, Translator.get(OPT_LOCK_BIOMETRIC.titleKey)),
-                        OPT_LOCK_BIOMETRIC);
-                ui.bind(findChildContainingText(lockDetails, Translator.get(OPT_LOCK_FLAG_SECURE.titleKey)),
-                        OPT_LOCK_FLAG_SECURE);
-                ui.bind(findChildContainingText(lockDetails, Translator.get(OPT_LOCK_AUTO_LOCK.titleKey)),
-                        OPT_LOCK_AUTO_LOCK);
-                ui.bind(findChildContainingText(lockDetails, Translator.get(OPT_LOCK_CHANGE_PIN.titleKey)),
-                        OPT_LOCK_CHANGE_PIN);
-            }
-        }
-
-        LinearLayout ttlCard = findDirectLinearCard(parent, Translator.get(OPT_AUTO_CLEANUP.titleKey));
-        if (ttlCard != null) {
-            ui.bind(ttlCard, OPT_AUTO_CLEANUP);
-        }
-
-        LinearLayout dangerCard = findDirectLinearCard(parent, Translator.get(OPT_CLEAR_ALL.titleKey));
-        if (dangerCard != null) {
-            ui.bind(findChildContainingText(dangerCard, Translator.get(Keys.ClearDeletedMessages)),
-                    Keys.ClearDeletedMessages);
-            ui.bind(findChildContainingText(dangerCard, Translator.get(Keys.VaultClearEdited)),
-                    Keys.VaultClearEdited);
-            ui.bind(findChildContainingText(dangerCard, Translator.get(Keys.VaultClearSecret)),
-                    Keys.VaultClearSecret);
-            ui.bind(findChildContainingText(dangerCard, Translator.get(OPT_CLEAR_ALL.titleKey)),
-                    OPT_CLEAR_ALL);
-        }
-    }
-
-    private static LinearLayout findDirectLinearCard(LinearLayout container, String targetText) {
-        if (container == null || TextUtils.isEmpty(targetText)) return null;
-        for (int i = 0; i < container.getChildCount(); i++) {
-            View child = container.getChildAt(i);
-            if (child instanceof LinearLayout && containsExactText(child, targetText)) {
-                return (LinearLayout) child;
-            }
-        }
-        return null;
-    }
-
-    private static View findChildContainingText(ViewGroup container, String targetText) {
-        if (container == null || TextUtils.isEmpty(targetText)) return null;
-        for (int i = 0; i < container.getChildCount(); i++) {
-            View child = container.getChildAt(i);
-            if (containsExactText(child, targetText)) {
-                return child;
-            }
-        }
-        return null;
-    }
-
-    private static View findDescendantByText(View root, String targetText) {
-        if (root == null || TextUtils.isEmpty(targetText)) return null;
-        if (root instanceof TextView) {
-            CharSequence cs = ((TextView) root).getText();
-            return cs != null && targetText.equals(cs.toString()) ? root : null;
-        }
-        if (root instanceof ViewGroup) {
-            ViewGroup vg = (ViewGroup) root;
-            for (int i = 0; i < vg.getChildCount(); i++) {
-                View match = findDescendantByText(vg.getChildAt(i), targetText);
-                if (match != null) return match;
-            }
-        }
-        return null;
-    }
-
-    private static boolean containsExactText(View view, String targetText) {
-        return findDescendantByText(view, targetText) != null;
     }
 
     private static String trimChipTitle(String title, long dialogId) {

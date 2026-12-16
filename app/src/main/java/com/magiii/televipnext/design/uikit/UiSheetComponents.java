@@ -46,6 +46,78 @@ public final class UiSheetComponents {
         void set(int index);
     }
 
+    public interface IntFormatter {
+        String format(int value);
+    }
+
+    public interface OnSliderChanged {
+        void onChange(int value, boolean fromUser, boolean finished);
+    }
+
+    /**
+     * Handle returned by {@link #addSliderRow} exposing the row view, slider widget, live value
+     * pill, and helpers for syncing value or toggling interactivity.
+     */
+    public static final class SliderRow {
+        public final LinearLayout container;
+        public final UiDesign.UiSliderView slider;
+        public final TextView valuePill;
+        private final IntFormatter formatter;
+
+        SliderRow(
+                LinearLayout container,
+                UiDesign.UiSliderView slider,
+                TextView valuePill,
+                IntFormatter formatter) {
+            this.container = container;
+            this.slider = slider;
+            this.valuePill = valuePill;
+            this.formatter = formatter;
+        }
+
+        public void syncValue(int value) {
+            slider.setValue(value);
+            valuePill.setText(formatter.format(value));
+        }
+
+        public void setInteractive(boolean interactive) {
+            slider.setEnabledState(interactive);
+        }
+    }
+
+    /**
+     * Handle returned by {@link #addChipGridRow} exposing the container, individual chips, and
+     * selection/interactivity synchronization.
+     */
+    public static final class ChipGridRow {
+        public final LinearLayout container;
+        public final TextView[] chips;
+        private final Runnable syncAction;
+        private boolean interactive = true;
+
+        ChipGridRow(LinearLayout container, TextView[] chips, Runnable syncAction) {
+            this.container = container;
+            this.chips = chips;
+            this.syncAction = syncAction;
+        }
+
+        public void syncSelection() {
+            syncAction.run();
+        }
+
+        public boolean isInteractive() {
+            return interactive;
+        }
+
+        public void setInteractive(boolean interactive) {
+            this.interactive = interactive;
+            for (TextView chip : chips) {
+                chip.setEnabled(interactive);
+                chip.setClickable(interactive);
+            }
+        }
+    }
+
     private UiSheetComponents() {}
 
     public static int dp(Context ctx, float dp) {
@@ -391,6 +463,219 @@ public final class UiSheetComponents {
         card.addView(box, matchWrap());
 
         return sync;
+    }
+
+    /**
+     * Adds a multi-row equal-width chip grid (e.g. {@code {2, 2}} or {@code {3, 2}}) inside
+     * {@code card} with optional title, press-scale, ripple, haptic tick, and live selection sync.
+     */
+    public static ChipGridRow addChipGridRow(
+            Context ctx,
+            UiDesign.Palette p,
+            Typeface mediumTf,
+            boolean rtl,
+            LinearLayout card,
+            String label,
+            String[] labels,
+            int[] rowCounts,
+            IntGetter selectedIdxGetter,
+            IntSetter onSelected,
+            boolean withDivider) {
+        if (withDivider) {
+            card.addView(createDivider(ctx, p));
+        }
+        LinearLayout box = new LinearLayout(ctx);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(ctx, 16), dp(ctx, 12), dp(ctx, 16), dp(ctx, 14));
+
+        if (label != null && !label.isEmpty()) {
+            TextView titleTv = new TextView(ctx);
+            titleTv.setText(label);
+            titleTv.setTextColor(p.textPrimary);
+            titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f);
+            titleTv.setTypeface(mediumTf);
+            titleTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
+            titleTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+            box.addView(titleTv, matchWrap());
+        }
+
+        final float chipRadius = dp(ctx, p.usesFloatingChrome ? 11f : 9f);
+        final TextView[] chips = new TextView[labels.length];
+        final ChipGridRow[] holder = new ChipGridRow[1];
+        final Runnable sync = () -> {
+            int sel = selectedIdxGetter.get();
+            for (int i = 0; i < chips.length; i++) {
+                boolean active = (i == sel);
+                GradientDrawable bg = new GradientDrawable();
+                bg.setCornerRadius(chipRadius);
+                bg.setColor(active ? p.accentBlue : p.accentSoft);
+                chips[i].setBackground(bg);
+                chips[i].setTextColor(active ? p.tokens.onAccentText : p.textPrimary);
+                chips[i].setForeground(UiDesign.createPillRippleOverlay(
+                        active ? ContrastGuard.withAlpha(p.tokens.onAccentText, 46) : p.ripple,
+                        chipRadius));
+            }
+        };
+
+        int[] effectiveRows = (rowCounts != null && rowCounts.length > 0)
+                ? rowCounts
+                : new int[]{labels.length};
+
+        LinearLayout grid = new LinearLayout(ctx);
+        grid.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams gridLp = matchWrap();
+        if (label != null && !label.isEmpty()) {
+            gridLp.topMargin = dp(ctx, 9);
+        }
+
+        int offset = 0;
+        for (int r = 0; r < effectiveRows.length && offset < labels.length; r++) {
+            int count = Math.min(Math.max(1, effectiveRows[r]), labels.length - offset);
+            LinearLayout chipRow = new LinearLayout(ctx);
+            chipRow.setOrientation(LinearLayout.HORIZONTAL);
+            chipRow.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
+            LinearLayout.LayoutParams rLp = matchWrap();
+            if (r > 0) rLp.topMargin = dp(ctx, 8);
+
+            for (int col = 0; col < count; col++) {
+                final int idx = offset + col;
+                TextView chip = new TextView(ctx);
+                chip.setText(labels[idx]);
+                chip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.8f);
+                chip.setTypeface(mediumTf);
+                chip.setGravity(Gravity.CENTER);
+                chip.setSingleLine(true);
+                chip.setEllipsize(TextUtils.TruncateAt.END);
+                chip.setMinimumHeight(dp(ctx, 40));
+                chip.setPadding(dp(ctx, 10), dp(ctx, 8), dp(ctx, 10), dp(ctx, 8));
+                UiDesign.attachPressScale(chip);
+                chip.setOnClickListener(v -> {
+                    if (holder[0] != null && !holder[0].isInteractive()) return;
+                    if (selectedIdxGetter.get() != idx) {
+                        v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+                    }
+                    onSelected.set(idx);
+                    sync.run();
+                });
+                chips[idx] = chip;
+
+                LinearLayout.LayoutParams cLp = new LinearLayout.LayoutParams(
+                        0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+                if (col > 0) cLp.setMarginStart(dp(ctx, 4));
+                if (col + 1 < count) cLp.setMarginEnd(dp(ctx, 4));
+                chipRow.addView(chip, cLp);
+            }
+            offset += count;
+            grid.addView(chipRow, rLp);
+        }
+
+        ChipGridRow handle = new ChipGridRow(box, chips, sync);
+        holder[0] = handle;
+        sync.run();
+        box.addView(grid, gridLp);
+        card.addView(box, matchWrap());
+        return handle;
+    }
+
+    /**
+     * Adds a standardized labeled slider row (title, optional description, live accent-tinted
+     * value pill, and {@link UiDesign.UiSliderView}) to {@code card}.
+     */
+    public static SliderRow addSliderRow(
+            Context ctx,
+            UiDesign.Palette p,
+            Typeface mediumTf,
+            boolean rtl,
+            LinearLayout card,
+            String title,
+            String desc,
+            int min,
+            int max,
+            int step,
+            int initialValue,
+            IntFormatter formatter,
+            OnSliderChanged onChanged,
+            boolean withDivider) {
+        if (withDivider) {
+            card.addView(createDivider(ctx, p));
+        }
+        final IntFormatter safeFmt = formatter != null ? formatter : String::valueOf;
+
+        LinearLayout row = new LinearLayout(ctx);
+        row.setOrientation(LinearLayout.VERTICAL);
+        row.setPadding(dp(ctx, 16), dp(ctx, 12), dp(ctx, 16), dp(ctx, 10));
+
+        LinearLayout topRow = new LinearLayout(ctx);
+        topRow.setOrientation(LinearLayout.HORIZONTAL);
+        topRow.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        topRow.setGravity(Gravity.CENTER_VERTICAL);
+
+        LinearLayout textCol = new LinearLayout(ctx);
+        textCol.setOrientation(LinearLayout.VERTICAL);
+
+        TextView titleTv = new TextView(ctx);
+        titleTv.setText(title);
+        titleTv.setTextColor(p.textPrimary);
+        titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f);
+        titleTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
+        titleTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+        textCol.addView(titleTv, matchWrap());
+
+        if (desc != null && !desc.isEmpty()) {
+            TextView subTv = new TextView(ctx);
+            subTv.setText(desc);
+            subTv.setTextColor(p.textSecondary);
+            subTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.2f);
+            subTv.setLineSpacing(dp(ctx, 1.5f), 1f);
+            subTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
+            subTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+            LinearLayout.LayoutParams sLp = matchWrap();
+            sLp.topMargin = dp(ctx, 2);
+            textCol.addView(subTv, sLp);
+        }
+
+        final TextView valPill = new TextView(ctx);
+        valPill.setText(safeFmt.format(initialValue));
+        valPill.setTextColor(p.tokens.accentText);
+        valPill.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
+        valPill.setTypeface(mediumTf);
+        valPill.setSingleLine(true);
+        GradientDrawable pillBg = new GradientDrawable();
+        pillBg.setColor(p.accentSoft);
+        pillBg.setCornerRadius(dp(ctx, 10));
+        valPill.setBackground(pillBg);
+        valPill.setPadding(dp(ctx, 10), dp(ctx, 4), dp(ctx, 10), dp(ctx, 4));
+
+        LinearLayout.LayoutParams textLp = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        if (rtl) {
+            LinearLayout.LayoutParams vLp = wrapWrap();
+            vLp.rightMargin = dp(ctx, 12);
+            topRow.addView(valPill, vLp);
+            topRow.addView(textCol, textLp);
+        } else {
+            textLp.rightMargin = dp(ctx, 12);
+            topRow.addView(textCol, textLp);
+            topRow.addView(valPill);
+        }
+        row.addView(topRow, matchWrap());
+
+        final UiDesign.UiSliderView slider = new UiDesign.UiSliderView(
+                ctx, p, min, max, step, initialValue, rtl);
+        LinearLayout.LayoutParams slLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(ctx, 42));
+        slLp.topMargin = dp(ctx, 4);
+        row.addView(slider, slLp);
+
+        slider.setOnValueChangeListener((value, fromUser, finished) -> {
+            valPill.setText(safeFmt.format(value));
+            if (onChanged != null) {
+                onChanged.onChange(value, fromUser, finished);
+            }
+        });
+
+        card.addView(row, matchWrap());
+        return new SliderRow(row, slider, valPill, safeFmt);
     }
 
     /**

@@ -308,6 +308,45 @@ public class SettingsSourceOfTruthTest {
         assertFalse(rowBuilderSrc.contains("Keys.DownloadSpeed"));
     }
 
+    @Test
+    public void migratedSheetsUseSharedUiKitWithZeroTextScrapingOrDuplicatedWidgets() throws Exception {
+        String designStudioSrc = new String(
+                Files.readAllBytes(resolveRepoFile("src/main/java/com/magiii/televipnext/design/ui/DesignStudioSheet.java").toPath()),
+                StandardCharsets.UTF_8);
+        assertFalse("DesignStudioSheet must not scrape views by text",
+                designStudioSrc.contains("findChildContainingText"));
+        assertFalse("DesignStudioSheet must not duplicate wallpaper slider builder",
+                designStudioSrc.contains("addWallpaperSliderRow"));
+        assertFalse("DesignStudioSheet must not duplicate mode chip grid builder",
+                designStudioSrc.contains("addModeChipGrid"));
+
+        String vaultSrc = new String(
+                Files.readAllBytes(resolveRepoFile("src/main/java/com/magiii/televipnext/features/vault/ui/VaultSheet.java").toPath()),
+                StandardCharsets.UTF_8);
+        assertFalse("VaultSheet must not scrape views by text",
+                vaultSrc.contains("findChildContainingText"));
+        assertFalse("VaultSheet must not scrape views by text",
+                vaultSrc.contains("findDescendantByText"));
+
+        String glassSrc = new String(
+                Files.readAllBytes(resolveRepoFile("src/main/java/com/magiii/televipnext/settings/sheets/LiquidGlassSheet.java").toPath()),
+                StandardCharsets.UTF_8);
+        assertFalse("LiquidGlassSheet must use ui.slider/ui.chipGrid with zero manual ui.bind calls",
+                glassSrc.contains("ui.bind("));
+        assertFalse("LiquidGlassSheet must not duplicate grid chip builder",
+                glassSrc.contains("createGlassGridChip"));
+
+        String translatorSrc = new String(
+                Files.readAllBytes(resolveRepoFile("src/main/java/com/magiii/televipnext/settings/sheets/TranslatorSheet.java").toPath()),
+                StandardCharsets.UTF_8);
+        assertFalse("TranslatorSheet must not duplicate switch row builder",
+                translatorSrc.contains("buildSwitchRow("));
+        assertFalse("TranslatorSheet must not duplicate slider row builder",
+                translatorSrc.contains("buildHoldDurationSliderRow("));
+        assertFalse("TranslatorSheet must not duplicate primary button builder",
+                translatorSrc.contains("makePrimaryButton("));
+    }
+
     private static void assertCleanId(String context, String id) {
         assertNotNull("Null ID for " + context, id);
         assertFalse("Blank ID for " + context, id.isEmpty());

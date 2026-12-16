@@ -156,7 +156,7 @@ public final class AiSettingsSheet {
 
             UiBottomSheet sheet = UiBottomSheet.create(
                     activity, p, mediumTf, Translator.get(Keys.AiSettings), 0.92f, 760)
-                    .setFixedHeight(true);
+                    .setStartExpanded(true);
             final UiSheetScope ui = UiSheetScope.of(sheet, mediumTf);
             sheet.enableKeyboardInsets();
 

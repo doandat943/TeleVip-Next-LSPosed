@@ -91,19 +91,19 @@ public final class DesignStudioSheet {
             UiOptionSpec.of("MainWallpaperBlur", Keys.DesignMainWallpaperBlur);
     private static final UiOptionSpec OPT_CUSTOM_STUDIO_OPEN =
             UiOptionSpec.of("CustomStudioOpen", Keys.DesignCustomStudioOpen, Keys.DesignCustomStudioOpenDesc);
-    private static final UiOptionSpec OPT_ATMOSPHERE =
+    static final UiOptionSpec OPT_ATMOSPHERE =
             UiOptionSpec.of("Atmosphere", Keys.DesignAtmosphere);
-    private static final UiOptionSpec OPT_ATMOSPHERE_INTENSITY =
+    static final UiOptionSpec OPT_ATMOSPHERE_INTENSITY =
             UiOptionSpec.of("AtmosphereIntensity", Keys.DesignAtmosphereIntensity);
-    private static final UiOptionSpec OPT_REDUCED_MOTION =
+    static final UiOptionSpec OPT_REDUCED_MOTION =
             UiOptionSpec.of("ReducedMotion", Keys.DesignReducedMotion, Keys.DesignReducedMotionDesc);
-    private static final UiOptionSpec OPT_ATMOSPHERE_TELEGRAM_OVERLAY =
+    static final UiOptionSpec OPT_ATMOSPHERE_TELEGRAM_OVERLAY =
             UiOptionSpec.of("AtmosphereTelegramOverlay", Keys.DesignAtmosphereTelegramOverlay, Keys.DesignAtmosphereTelegramOverlayDesc);
-    private static final UiOptionSpec OPT_ATMOSPHERE_TITLE_HAT =
+    static final UiOptionSpec OPT_ATMOSPHERE_TITLE_HAT =
             UiOptionSpec.of("AtmosphereTitleHat", Keys.DesignAtmosphereTitleHat, Keys.DesignAtmosphereTitleHatDesc);
-    private static final UiOptionSpec OPT_ATMOSPHERE_CHAT_BG =
+    static final UiOptionSpec OPT_ATMOSPHERE_CHAT_BG =
             UiOptionSpec.of("AtmosphereChatBg", Keys.DesignAtmosphereChatBg, Keys.DesignAtmosphereChatBgDesc);
-    private static final UiOptionSpec OPT_ATMOSPHERE_PROFILE =
+    static final UiOptionSpec OPT_ATMOSPHERE_PROFILE =
             UiOptionSpec.of("AtmosphereProfile", Keys.DesignAtmosphereProfile, Keys.DesignAtmosphereProfileDesc);
 
     public static final UiSheetSpec SPEC = UiSheetSpec
@@ -155,7 +155,7 @@ public final class DesignStudioSheet {
                     mediumTf,
                     Translator.get(Keys.DesignStudio),
                     0.90f,
-                    680).setFixedHeight(true);
+                    680).setStartExpanded(true);
             final UiSheetScope initialUi = UiSheetScope.of(sheet, mediumTf);
 
             final java.util.function.Consumer<String> showSheetToast = sheet::showToast;
@@ -184,8 +184,7 @@ public final class DesignStudioSheet {
                 populateStyleTab(activity, tabs.pages[TAB_STYLE], fresh, mediumTf, rtl,
                         onDesignChanged, notifyAndRebind, showSheetToast, freshUi);
                 DesignAtmosphereTabBuilder.populateAtmosphereTab(activity, tabs.pages[TAB_ATMOSPHERE],
-                        fresh, mediumTf, rtl, onDesignChanged, notifyAndRebind);
-                bindAtmosphereTabOptions(tabs.pages[TAB_ATMOSPHERE], freshUi);
+                        fresh, mediumTf, rtl, onDesignChanged, notifyAndRebind, freshUi);
 
                 tabs.restoreScrollY(TAB_STYLE, scroll0);
                 tabs.restoreScrollY(TAB_ATMOSPHERE, scroll1);
@@ -194,75 +193,13 @@ public final class DesignStudioSheet {
             populateStyleTab(activity, tabs.pages[TAB_STYLE], initialPalette, mediumTf, rtl,
                     onDesignChanged, notifyAndRebind, showSheetToast, initialUi);
             DesignAtmosphereTabBuilder.populateAtmosphereTab(activity, tabs.pages[TAB_ATMOSPHERE],
-                    initialPalette, mediumTf, rtl, onDesignChanged, notifyAndRebind);
-            bindAtmosphereTabOptions(tabs.pages[TAB_ATMOSPHERE], initialUi);
+                    initialPalette, mediumTf, rtl, onDesignChanged, notifyAndRebind, initialUi);
 
             sheet.dialog.setOnDismissListener(d -> UiFilePicker.clearPendingCallback());
             sheet.present(initialPalette.light);
         } catch (Throwable t) {
             Logger.e(t);
         }
-    }
-
-    private static void addWallpaperSliderRow(
-            UiSheetScope ui,
-            LinearLayout parent,
-            UiOptionSpec opt,
-            String unitSuffix,
-            int min,
-            int max,
-            int step,
-            int initialVal,
-            java.util.function.IntConsumer onCommit) {
-        Activity activity = ui.activity;
-        UiDesign.Palette p = ui.palette;
-        Typeface mediumTf = ui.mediumTf;
-        boolean rtl = ui.rtl;
-        LinearLayout wrap = new LinearLayout(activity);
-        wrap.setOrientation(LinearLayout.VERTICAL);
-        wrap.setPadding(AndroidHelpers.dp(activity, 16), AndroidHelpers.dp(activity, 13), AndroidHelpers.dp(activity, 16), AndroidHelpers.dp(activity, 10));
-
-        LinearLayout top = new LinearLayout(activity);
-        top.setOrientation(LinearLayout.HORIZONTAL);
-        top.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
-        top.setGravity(Gravity.CENTER_VERTICAL);
-
-        TextView label = new TextView(activity);
-        label.setText(Translator.get(opt.titleKey));
-        label.setTextColor(p.textPrimary);
-        label.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f);
-        label.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
-        label.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-
-        final TextView pill = DesignStudioWidgets.createCompactPill(
-                activity, p, mediumTf, initialVal + unitSuffix);
-        LinearLayout.LayoutParams lblLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        if (rtl) {
-            LinearLayout.LayoutParams valLp = UiSheetComponents.wrapWrap();
-            valLp.rightMargin = AndroidHelpers.dp(activity, 12);
-            top.addView(pill, valLp);
-            top.addView(label, lblLp);
-        } else {
-            lblLp.rightMargin = AndroidHelpers.dp(activity, 12);
-            top.addView(label, lblLp);
-            top.addView(pill);
-        }
-        wrap.addView(top);
-
-        UiDesign.UiSliderView slider = new UiDesign.UiSliderView(
-                activity, p, min, max, step, initialVal, rtl);
-        slider.setOnValueChangeListener((v, fromUser, finished) -> {
-            pill.setText(v + unitSuffix);
-            if (finished && onCommit != null) {
-                onCommit.accept(v);
-            }
-        });
-        LinearLayout.LayoutParams slLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, AndroidHelpers.dp(activity, 42));
-        slLp.topMargin = AndroidHelpers.dp(activity, 4);
-        wrap.addView(slider, slLp);
-        parent.addView(wrap);
-        ui.bind(wrap, opt);
     }
 
     private static void appendMainWallpaperControls(
@@ -321,8 +258,12 @@ public final class DesignStudioSheet {
             });
         });
 
-        addModeChipGrid(activity, p, mediumTf, chipRadius, mwWrap,
-                mwModes, mwLabels, new int[]{2, 3}, currentMode, modeVal -> {
+        int mwSelectedIdx = indexOfString(mwModes, currentMode);
+        UiSheetComponents.ChipGridRow mwGrid = UiSheetComponents.addChipGridRow(
+                activity, p, mediumTf, rtl, mwWrap, null, mwLabels, new int[]{2, 3},
+                () -> mwSelectedIdx,
+                idx -> {
+                    String modeVal = mwModes[idx];
                     if (DesignConfig.MAIN_WALLPAPER_IMAGE.equals(modeVal)
                             && !WallpaperStorage.hasMainWallpaper(activity)) {
                         pickCustomMainPhoto.run();
@@ -332,7 +273,9 @@ public final class DesignStudioSheet {
                         DesignConfig.setTelegramMainWallpaperMode(modeVal);
                         notifyAndRebind.run();
                     }
-                });
+                },
+                false);
+        mwGrid.container.setPadding(0, 0, 0, 0);
 
         if (DesignConfig.MAIN_WALLPAPER_IMAGE.equals(currentMode)) {
             addPhotoActionRow(activity, p, mediumTf, mwWrap,
@@ -361,25 +304,29 @@ public final class DesignStudioSheet {
                     onDesignChanged,
                     true);
 
-            wallpaperCard.addView(UiSheetComponents.createDivider(activity, p));
-            addWallpaperSliderRow(
-                    ui, wallpaperCard,
-                    OPT_MAIN_WALLPAPER_DIM, "%",
+            ui.slider(
+                    wallpaperCard, OPT_MAIN_WALLPAPER_DIM,
                     0, 85, 5, cfg.telegramMainWallpaperDim,
-                    v -> {
-                        DesignConfig.setTelegramMainWallpaperDim(v);
-                        if (onDesignChanged != null) onDesignChanged.run();
-                    });
+                    v -> v + "%",
+                    (v, fromUser, finished) -> {
+                        if (finished) {
+                            DesignConfig.setTelegramMainWallpaperDim(v);
+                            if (onDesignChanged != null) onDesignChanged.run();
+                        }
+                    },
+                    true);
 
-            wallpaperCard.addView(UiSheetComponents.createDivider(activity, p));
-            addWallpaperSliderRow(
-                    ui, wallpaperCard,
-                    OPT_MAIN_WALLPAPER_BLUR, "",
+            ui.slider(
+                    wallpaperCard, OPT_MAIN_WALLPAPER_BLUR,
                     0, 25, 1, cfg.telegramMainWallpaperBlur,
-                    v -> {
-                        DesignConfig.setTelegramMainWallpaperBlur(v);
-                        if (onDesignChanged != null) onDesignChanged.run();
-                    });
+                    String::valueOf,
+                    (v, fromUser, finished) -> {
+                        if (finished) {
+                            DesignConfig.setTelegramMainWallpaperBlur(v);
+                            if (onDesignChanged != null) onDesignChanged.run();
+                        }
+                    },
+                    true);
         }
     }
 
@@ -428,54 +375,11 @@ public final class DesignStudioSheet {
         container.addView(top);
     }
 
-    private static void addModeChipGrid(
-            Activity activity,
-            UiDesign.Palette p,
-            Typeface mediumTf,
-            float chipRadius,
-            LinearLayout container,
-            String[] modes,
-            String[] labels,
-            int[] rowCounts,
-            String currentMode,
-            java.util.function.Consumer<String> onSelectMode) {
-        int offset = 0;
-        for (int r = 0; r < rowCounts.length && offset < modes.length; r++) {
-            int count = Math.min(rowCounts[r], modes.length - offset);
-            LinearLayout row = new LinearLayout(activity);
-            row.setOrientation(LinearLayout.HORIZONTAL);
-            LinearLayout.LayoutParams rLp = UiSheetComponents.matchWrap();
-            if (r > 0) rLp.topMargin = AndroidHelpers.dp(activity, 8);
-            row.setLayoutParams(rLp);
-
-            for (int col = 0; col < count; col++) {
-                int idx = offset + col;
-                final String modeVal = modes[idx];
-                boolean active = modeVal.equals(currentMode);
-                TextView chip = new TextView(activity);
-                chip.setText(labels[idx]);
-                chip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
-                chip.setTypeface(mediumTf);
-                chip.setGravity(Gravity.CENTER);
-                chip.setSingleLine(true);
-                chip.setEllipsize(TextUtils.TruncateAt.END);
-                chip.setMinimumHeight(AndroidHelpers.dp(activity, 40));
-                chip.setPadding(AndroidHelpers.dp(activity, 8), AndroidHelpers.dp(activity, 8), AndroidHelpers.dp(activity, 8), AndroidHelpers.dp(activity, 8));
-                DesignStudioWidgets.styleSelectableChip(activity, p, chip, active, chipRadius);
-                UiDesign.attachPressScale(chip);
-                chip.setOnClickListener(v -> {
-                    v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
-                    onSelectMode.accept(modeVal);
-                });
-                LinearLayout.LayoutParams cLp = new LinearLayout.LayoutParams(
-                        0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-                if (col > 0) cLp.setMarginStart(AndroidHelpers.dp(activity, 4));
-                if (col + 1 < count) cLp.setMarginEnd(AndroidHelpers.dp(activity, 4));
-                row.addView(chip, cLp);
-            }
-            offset += count;
-            container.addView(row);
+    private static int indexOfString(String[] arr, String target) {
+        for (int i = 0; i < arr.length; i++) {
+            if (arr[i].equals(target)) return i;
         }
+        return 0;
     }
 
     private static void addPhotoActionRow(
@@ -851,8 +755,12 @@ public final class DesignStudioSheet {
             });
         });
 
-        addModeChipGrid(activity, p, mediumTf, chipRadius, wpWrap,
-                wpModes, wpLabels, new int[]{2, 2}, currentWpMode, modeVal -> {
+        int wpSelectedIdx = indexOfString(wpModes, currentWpMode);
+        UiSheetComponents.ChipGridRow wpGrid = UiSheetComponents.addChipGridRow(
+                activity, p, mediumTf, rtl, wpWrap, null, wpLabels, new int[]{2, 2},
+                () -> wpSelectedIdx,
+                idx -> {
+                    String modeVal = wpModes[idx];
                     if (DesignConfig.WALLPAPER_MODE_IMAGE.equals(modeVal)
                             && !WallpaperStorage.hasChatWallpaper(activity)) {
                         pickCustomChatPhoto.run();
@@ -862,7 +770,9 @@ public final class DesignStudioSheet {
                         DesignConfig.setTelegramChatWallpaperMode(modeVal);
                         notifyAndRebind.run();
                     }
-                });
+                },
+                false);
+        wpGrid.container.setPadding(0, 0, 0, 0);
 
         if (DesignConfig.WALLPAPER_MODE_IMAGE.equals(currentWpMode)) {
             addPhotoActionRow(activity, p, mediumTf, wpWrap,
@@ -890,15 +800,17 @@ public final class DesignStudioSheet {
                 onDesignChanged,
                 true);
 
-        wallpaperCard.addView(UiSheetComponents.createDivider(activity, p));
-        addWallpaperSliderRow(
-                ui, wallpaperCard,
-                OPT_CHAT_WALLPAPER_DIM, "%",
+        ui.slider(
+                wallpaperCard, OPT_CHAT_WALLPAPER_DIM,
                 0, 75, 5, cfg.telegramChatWallpaperDim,
-                v -> {
-                    DesignConfig.setTelegramChatWallpaperDim(v);
-                    if (onDesignChanged != null) onDesignChanged.run();
-                });
+                v -> v + "%",
+                (v, fromUser, finished) -> {
+                    if (finished) {
+                        DesignConfig.setTelegramChatWallpaperDim(v);
+                        if (onDesignChanged != null) onDesignChanged.run();
+                    }
+                },
+                true);
 
         ui.toggle(
                 wallpaperCard,
@@ -948,76 +860,6 @@ public final class DesignStudioSheet {
                 () -> CustomThemeStudioSheet.show(activity, notifyAndRebind)));
         ui.bind(studioCard, OPT_CUSTOM_STUDIO_OPEN);
         page.addView(studioCard, UiSheetComponents.topMarginLp(activity, 12));
-    }
-
-    private static void bindAtmosphereTabOptions(LinearLayout page, UiSheetScope ui) {
-        if (page == null || ui == null) return;
-        LinearLayout packsCard = findDirectLinearCard(page, Translator.get(OPT_ATMOSPHERE.titleKey));
-        if (packsCard != null) {
-            ui.bind(packsCard, OPT_ATMOSPHERE);
-        }
-
-        LinearLayout motionCard = findDirectLinearCard(page, Translator.get(OPT_ATMOSPHERE_INTENSITY.titleKey));
-        if (motionCard != null) {
-            ui.bind(findChildContainingText(motionCard, Translator.get(OPT_ATMOSPHERE_INTENSITY.titleKey)),
-                    OPT_ATMOSPHERE_INTENSITY);
-            ui.bind(findChildContainingText(motionCard, Translator.get(OPT_REDUCED_MOTION.titleKey)),
-                    OPT_REDUCED_MOTION);
-        }
-
-        LinearLayout tgCard = findDirectLinearCard(page, Translator.get(OPT_ATMOSPHERE_TELEGRAM_OVERLAY.titleKey));
-        if (tgCard != null) {
-            ui.bind(findChildContainingText(tgCard, Translator.get(OPT_ATMOSPHERE_TELEGRAM_OVERLAY.titleKey)),
-                    OPT_ATMOSPHERE_TELEGRAM_OVERLAY);
-            View subWrap = findChildContainingText(tgCard, Translator.get(OPT_ATMOSPHERE_TITLE_HAT.titleKey));
-            if (subWrap instanceof ViewGroup) {
-                ViewGroup tgSubGroup = (ViewGroup) subWrap;
-                ui.bind(findChildContainingText(tgSubGroup, Translator.get(OPT_ATMOSPHERE_TITLE_HAT.titleKey)),
-                        OPT_ATMOSPHERE_TITLE_HAT);
-                ui.bind(findChildContainingText(tgSubGroup, Translator.get(OPT_ATMOSPHERE_CHAT_BG.titleKey)),
-                        OPT_ATMOSPHERE_CHAT_BG);
-                ui.bind(findChildContainingText(tgSubGroup, Translator.get(OPT_ATMOSPHERE_PROFILE.titleKey)),
-                        OPT_ATMOSPHERE_PROFILE);
-            }
-        }
-    }
-
-    private static LinearLayout findDirectLinearCard(LinearLayout container, String targetText) {
-        if (container == null || TextUtils.isEmpty(targetText)) return null;
-        for (int i = 0; i < container.getChildCount(); i++) {
-            View child = container.getChildAt(i);
-            if (child instanceof LinearLayout && containsExactText(child, targetText)) {
-                return (LinearLayout) child;
-            }
-        }
-        return null;
-    }
-
-    private static View findChildContainingText(ViewGroup container, String targetText) {
-        if (container == null || TextUtils.isEmpty(targetText)) return null;
-        for (int i = 0; i < container.getChildCount(); i++) {
-            View child = container.getChildAt(i);
-            if (containsExactText(child, targetText)) {
-                return child;
-            }
-        }
-        return null;
-    }
-
-    private static boolean containsExactText(View view, String targetText) {
-        if (view instanceof TextView) {
-            CharSequence cs = ((TextView) view).getText();
-            return cs != null && targetText.equals(cs.toString());
-        }
-        if (view instanceof ViewGroup) {
-            ViewGroup vg = (ViewGroup) view;
-            for (int i = 0; i < vg.getChildCount(); i++) {
-                if (containsExactText(vg.getChildAt(i), targetText)) {
-                    return true;
-                }
-            }
-        }
-        return false;
     }
 
 }

@@ -122,4 +122,78 @@ public class UiBottomSheetTest {
         assertTrue(UiBottomSheet.computeScrimAlpha(neonMax, 250f, 1000f)
                 > UiBottomSheet.computeScrimAlpha(glassMax, 250f, 1000f));
     }
+
+    @Test
+    public void computePeekMaxHeightRemovesArtificialPhoneCapWhileRespectingStatusBarAndCompactDialogs() {
+        // Tall phone (2400px, density 2.625 -> ~914dp), status bar 96px:
+        // Previously clamped at 660dp (1732px); now uses full 90% ratio (2160px) safely below status bar
+        int phonePeek = UiBottomSheet.computePeekMaxHeight(2400, 96, 0.90f, 660, 2.625f);
+        assertEquals(2160, phonePeek);
+
+        // Even at ratio 0.98f, peek stays >= 12dp below status bar
+        int clampedBelowStatus = UiBottomSheet.computePeekMaxHeight(2400, 96, 0.98f, 660, 2.625f);
+        assertEquals(2400 - 96 - Math.round(12f * 2.625f), clampedBelowStatus);
+
+        // Explicitly compact modal (< 520dp) still honors maxHeightDp
+        int compactDialog = UiBottomSheet.computePeekMaxHeight(2400, 96, 0.90f, 420, 2.625f);
+        assertEquals(Math.round(420f * 2.625f), compactDialog);
+
+        // Large tablet (> 1050dp tall) still honors maxHeightDp cap
+        int tabletCap = UiBottomSheet.computePeekMaxHeight(2600, 64, 0.90f, 680, 2.0f);
+        assertEquals(Math.round(680f * 2.0f), tabletCap);
+    }
+
+    @Test
+    public void cornerRadiusAndTopInsetMorphSmoothlyAcrossExpansionAndPullDown() {
+        float baseRadius = 66f; // 22dp at 3x
+        float morphDist = 144f; // 48dp at 3x
+
+        // Peek -> full screen: radius goes 66 -> 33 -> 0, top inset goes 0 -> 48 -> 96
+        assertEquals(66f, UiBottomSheet.computeCornerRadiusPx(baseRadius, 0f, 0f, morphDist), 0.01f);
+        assertEquals(33f, UiBottomSheet.computeCornerRadiusPx(baseRadius, 0.5f, 0f, morphDist), 0.01f);
+        assertEquals(0f, UiBottomSheet.computeCornerRadiusPx(baseRadius, 1f, 0f, morphDist), 0.01f);
+
+        assertEquals(0, UiBottomSheet.computeTopInsetPaddingPx(96, 0f));
+        assertEquals(48, UiBottomSheet.computeTopInsetPaddingPx(96, 0.5f));
+        assertEquals(96, UiBottomSheet.computeTopInsetPaddingPx(96, 1f));
+
+        // Pulling a full-screen sheet down rounds top corners smoothly back in over morphDist
+        assertEquals(33f, UiBottomSheet.computeCornerRadiusPx(baseRadius, 1f, 72f, morphDist), 0.01f);
+        assertEquals(66f, UiBottomSheet.computeCornerRadiusPx(baseRadius, 1f, 200f, morphDist), 0.01f);
+    }
+
+    @Test
+    public void resolveReleaseActionHandlesStartExpandedTwoDetentAndCompactSheets() {
+        float density = 3.0f;
+        float visibleH = 2200f;
+        float span = 300f; // full - peek = 300px
+
+        // 1-detent startExpanded sheet: only snaps back to EXPANDED or DISMISSES (never stops at PEEK)
+        assertEquals(UiBottomSheet.ReleaseAction.SNAP_EXPANDED,
+                UiBottomSheet.resolveReleaseAction(true, true, 100f, span, 0f, visibleH, density));
+        assertEquals(UiBottomSheet.ReleaseAction.DISMISS,
+                UiBottomSheet.resolveReleaseAction(true, true, 450f, span, 0f, visibleH, density));
+        assertEquals(UiBottomSheet.ReleaseAction.DISMISS,
+                UiBottomSheet.resolveReleaseAction(true, true, 50f, span, 2200f, visibleH, density));
+
+        // 2-detent expandable sheet: upward drag past midpoint or upward flick -> SNAP_EXPANDED
+        assertEquals(UiBottomSheet.ReleaseAction.SNAP_EXPANDED,
+                UiBottomSheet.resolveReleaseAction(false, true, -180f, span, 0f, visibleH, density));
+        assertEquals(UiBottomSheet.ReleaseAction.SNAP_EXPANDED,
+                UiBottomSheet.resolveReleaseAction(false, true, -40f, span, -1500f, visibleH, density));
+
+        // Gentle pull down from EXPANDED snaps to PEEK; fast downward fling dismisses directly
+        assertEquals(UiBottomSheet.ReleaseAction.SNAP_PEEK,
+                UiBottomSheet.resolveReleaseAction(false, true, -100f, span, 200f, visibleH, density));
+        assertEquals(UiBottomSheet.ReleaseAction.DISMISS,
+                UiBottomSheet.resolveReleaseAction(false, true, -80f, span, 5000f, visibleH, density));
+        assertEquals(UiBottomSheet.ReleaseAction.DISMISS,
+                UiBottomSheet.resolveReleaseAction(false, true, 430f, span, 0f, visibleH, density));
+
+        // Compact non-expandable sheet only snaps PEEK or DISMISS
+        assertEquals(UiBottomSheet.ReleaseAction.SNAP_PEEK,
+                UiBottomSheet.resolveReleaseAction(false, false, -60f, 0f, -1000f, 900f, density));
+        assertEquals(UiBottomSheet.ReleaseAction.DISMISS,
+                UiBottomSheet.resolveReleaseAction(false, false, 300f, 0f, 0f, 900f, density));
+    }
 }

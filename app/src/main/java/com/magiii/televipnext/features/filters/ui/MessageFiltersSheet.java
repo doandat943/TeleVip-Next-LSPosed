@@ -242,7 +242,8 @@ public final class MessageFiltersSheet {
                     ? (!TextUtils.isEmpty(chatTitle) ? chatTitle : ("Chat " + chatDialogId))
                     : null;
             UiBottomSheet sheet = UiBottomSheet.create(
-                    activity, p, mediumTf, Translator.get(Keys.MessageFilters), subtitle, 0.92f, 760);
+                    activity, p, mediumTf, Translator.get(Keys.MessageFilters), subtitle, 0.92f, 760)
+                    .setStartExpanded(true);
             UiSheetScope ui = bindDeepLinks ? UiSheetScope.of(sheet, mediumTf) : null;
             sheet.enableKeyboardInsets();
 

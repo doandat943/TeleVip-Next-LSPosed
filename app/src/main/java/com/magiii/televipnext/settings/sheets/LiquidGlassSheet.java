@@ -12,10 +12,8 @@ import android.graphics.Shader;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.SystemClock;
-import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
-import android.view.HapticFeedbackConstants;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
@@ -98,16 +96,6 @@ public final class LiquidGlassSheet {
                     OPT_RESET)
             .build();
 
-    @FunctionalInterface
-    private interface ValueFormatter {
-        String format(int value);
-    }
-
-    private interface SliderBinding {
-        void syncFromPrefs();
-        void setInteractive(boolean interactive);
-    }
-
     private LiquidGlassSheet() {}
 
     public static String resolveSummaryLabel() {
@@ -138,7 +126,7 @@ public final class LiquidGlassSheet {
                     mediumTf,
                     Translator.get(Keys.LiquidGlass),
                     0.90f,
-                    680).setFixedHeight(true);
+                    680).setStartExpanded(true);
             final UiSheetScope ui = UiSheetScope.of(sheet, mediumTf);
 
             // Pinned Real-Time Optical Preview Banner
@@ -195,25 +183,12 @@ public final class LiquidGlassSheet {
                     LiquidGlass.getRim()
             };
 
-            final SliderBinding[] sliderBindings = new SliderBinding[8];
+            final UiSheetComponents.SliderRow[] sliderRows = new UiSheetComponents.SliderRow[8];
+            final java.util.function.IntSupplier[] sliderGetters = new java.util.function.IntSupplier[8];
             final Runnable[] refreshUiState = new Runnable[1];
 
             // 1. Mode & Presets Card
-            LinearLayout modeCard = UiSheetComponents.createCard(activity, p);
-            final float chipRadius = AndroidHelpers.dp(activity, p.usesFloatingChrome ? 11f : 9f);
-
-            LinearLayout modeSection = new LinearLayout(activity);
-            modeSection.setOrientation(LinearLayout.VERTICAL);
-            modeSection.setPadding(AndroidHelpers.dp(activity, 16), AndroidHelpers.dp(activity, 12), AndroidHelpers.dp(activity, 16), AndroidHelpers.dp(activity, 10));
-
-            TextView modeTitle = new TextView(activity);
-            modeTitle.setText(Translator.get(OPT_MODE.titleKey));
-            modeTitle.setTextColor(p.textPrimary);
-            modeTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f);
-            modeTitle.setTypeface(mediumTf);
-            modeTitle.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
-            modeTitle.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-            modeSection.addView(modeTitle);
+            LinearLayout modeCard = ui.card();
 
             final String[] modeLabels = new String[]{
                     Translator.get(Keys.LiquidGlassDefault),
@@ -221,59 +196,19 @@ public final class LiquidGlassSheet {
                     Translator.get(Keys.LiquidGlassOff),
                     Translator.get(Keys.LiquidGlassNoBlur)
             };
-            final TextView[] modeChips = new TextView[modeLabels.length];
-            LinearLayout modeGrid = new LinearLayout(activity);
-            modeGrid.setOrientation(LinearLayout.VERTICAL);
-            LinearLayout.LayoutParams mgLp = UiSheetComponents.matchWrap();
-            mgLp.topMargin = AndroidHelpers.dp(activity, 9);
-            for (int rowIdx = 0; rowIdx < modeLabels.length; rowIdx += 2) {
-                LinearLayout chipRow = new LinearLayout(activity);
-                chipRow.setOrientation(LinearLayout.HORIZONTAL);
-                chipRow.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
-                LinearLayout.LayoutParams crLp = UiSheetComponents.matchWrap();
-                if (rowIdx > 0) crLp.topMargin = AndroidHelpers.dp(activity, 8);
-                for (int col = 0; col < 2; col++) {
-                    final int idx = rowIdx + col;
-                    if (idx >= modeLabels.length) break;
-                    TextView chip = createGlassGridChip(activity, p, mediumTf, modeLabels[idx], chipRadius);
-                    chip.setOnClickListener(v -> {
-                        if (LiquidGlass.getMode() != idx) {
-                            v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
-                        }
+            final UiSheetComponents.ChipGridRow modeGridRow = ui.chipGrid(
+                    modeCard, OPT_MODE, modeLabels, new int[]{2, 2},
+                    LiquidGlass::getMode,
+                    idx -> {
                         LiquidGlass.setMode(idx);
                         liveVals[0] = LiquidGlass.getMode();
                         refreshUiState[0].run();
                         if (onChanged != null) onChanged.run();
-                    });
-                    modeChips[idx] = chip;
-                    LinearLayout.LayoutParams cLp = new LinearLayout.LayoutParams(
-                            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-                    if (col == 0) cLp.setMarginEnd(AndroidHelpers.dp(activity, 4));
-                    else cLp.setMarginStart(AndroidHelpers.dp(activity, 4));
-                    chipRow.addView(chip, cLp);
-                }
-                modeGrid.addView(chipRow, crLp);
-            }
-            modeSection.addView(modeGrid, mgLp);
-            modeCard.addView(modeSection);
-            ui.bind(modeSection, OPT_MODE);
+                    },
+                    false);
 
             UiSheetComponents.addCardHint(activity, p, rtl, modeCard,
                     Translator.getOrDefault(Keys.LiquidGlass + "Desc", ""));
-
-            modeCard.addView(UiSheetComponents.createDivider(activity, p));
-            final LinearLayout presetSection = new LinearLayout(activity);
-            presetSection.setOrientation(LinearLayout.VERTICAL);
-            presetSection.setPadding(AndroidHelpers.dp(activity, 16), AndroidHelpers.dp(activity, 12), AndroidHelpers.dp(activity, 16), AndroidHelpers.dp(activity, 14));
-
-            TextView presetTitle = new TextView(activity);
-            presetTitle.setText(Translator.get(OPT_PRESET.titleKey));
-            presetTitle.setTextColor(p.textPrimary);
-            presetTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f);
-            presetTitle.setTypeface(mediumTf);
-            presetTitle.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
-            presetTitle.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-            presetSection.addView(presetTitle);
 
             final int[] presetIds = new int[]{
                     LiquidGlass.PRESET_DEFAULT,
@@ -287,188 +222,102 @@ public final class LiquidGlassSheet {
                     Translator.get(Keys.LiquidGlassPresetCrystal),
                     Translator.get(Keys.LiquidGlassPresetSubtle)
             };
-            final TextView[] presetChips = new TextView[presetIds.length];
-            LinearLayout presetGrid = new LinearLayout(activity);
-            presetGrid.setOrientation(LinearLayout.VERTICAL);
-            LinearLayout.LayoutParams prLp = UiSheetComponents.matchWrap();
-            prLp.topMargin = AndroidHelpers.dp(activity, 9);
-            for (int rowIdx = 0; rowIdx < presetIds.length; rowIdx += 2) {
-                LinearLayout presetRow = new LinearLayout(activity);
-                presetRow.setOrientation(LinearLayout.HORIZONTAL);
-                presetRow.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
-                LinearLayout.LayoutParams rowLp = UiSheetComponents.matchWrap();
-                if (rowIdx > 0) rowLp.topMargin = AndroidHelpers.dp(activity, 8);
-                for (int col = 0; col < 2; col++) {
-                    int idx = rowIdx + col;
-                    if (idx >= presetIds.length) break;
-                    final int pid = presetIds[idx];
-                    TextView chip = createGlassGridChip(activity, p, mediumTf, presetLabels[idx], chipRadius);
-                    chip.setOnClickListener(v -> {
+            final UiSheetComponents.ChipGridRow presetGridRow = ui.chipGrid(
+                    modeCard, OPT_PRESET, presetLabels, new int[]{2, 2},
+                    () -> {
                         int m = LiquidGlass.getMode();
-                        if (m == LiquidGlass.MODE_OFF || m == LiquidGlass.MODE_NO_BLUR) return;
-                        v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
-                        LiquidGlass.applyPreset(pid);
+                        if (m != LiquidGlass.MODE_DEFAULT && m != LiquidGlass.MODE_ON) return -1;
+                        int active = LiquidGlass.detectActivePreset();
+                        for (int i = 0; i < presetIds.length; i++) {
+                            if (presetIds[i] == active) return i;
+                        }
+                        return -1;
+                    },
+                    idx -> {
+                        LiquidGlass.applyPreset(presetIds[idx]);
                         syncLiveValsFromPrefs(liveVals);
-                        for (SliderBinding b : sliderBindings) b.syncFromPrefs();
+                        for (int i = 0; i < sliderRows.length; i++) {
+                            sliderRows[i].syncValue(sliderGetters[i].getAsInt());
+                        }
                         refreshUiState[0].run();
                         if (onChanged != null) onChanged.run();
-                    });
-                    presetChips[idx] = chip;
-                    LinearLayout.LayoutParams cLp = new LinearLayout.LayoutParams(
-                            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-                    if (col == 0) cLp.setMarginEnd(AndroidHelpers.dp(activity, 4));
-                    else cLp.setMarginStart(AndroidHelpers.dp(activity, 4));
-                    presetRow.addView(chip, cLp);
-                }
-                presetGrid.addView(presetRow, rowLp);
-            }
-            presetSection.addView(presetGrid, prLp);
-            modeCard.addView(presetSection);
-            ui.bind(presetSection, OPT_PRESET);
+                    },
+                    true);
             content.addView(modeCard, UiSheetComponents.matchWrap());
 
-            // 2. Translucency Card (Glass Tint Opacity + Message Bubble Opacity)
-            final LinearLayout translucencyCard = UiSheetComponents.createCard(activity, p);
-            translucencyCard.addView(UiSheetComponents.createSectionHeaderRow(
-                    activity, p, mediumTf,
-                    Translator.get(Keys.LiquidGlassSectionTranslucency),
-                    Color.rgb(14, 165, 233), UiVectorIcons.ICON_GLASS));
+            // 2. Translucency Card (Glass Tint Opacity + Blur + Message Bubble Opacity)
+            final LinearLayout translucencyCard = ui.card();
+            ui.sectionHeader(translucencyCard, Keys.LiquidGlassSectionTranslucency,
+                    Color.rgb(14, 165, 233), UiVectorIcons.ICON_GLASS);
 
-            sliderBindings[0] = addSliderRow(
-                    ui, translucencyCard,
-                    OPT_OPACITY,
+            sliderGetters[0] = LiquidGlass::getOpacity;
+            sliderRows[0] = addGlassSlider(
+                    ui, translucencyCard, OPT_OPACITY,
                     LiquidGlass.OPACITY_MIN, LiquidGlass.OPACITY_MAX, 5,
-                    LiquidGlass::getOpacity, LiquidGlass::setOpacity,
-                    v -> v + "%",
-                    val -> {
-                        liveVals[1] = val;
-                        opticsPreview.updateOptics(liveVals);
-                    },
-                    () -> {
-                        refreshUiState[0].run();
-                        if (onChanged != null) onChanged.run();
-                    });
+                    sliderGetters[0], LiquidGlass::setOpacity, v -> v + "%",
+                    liveVals, 1, opticsPreview, refreshUiState, onChanged);
 
-            sliderBindings[1] = addSliderRow(
-                    ui, translucencyCard,
-                    OPT_BLUR,
+            sliderGetters[1] = LiquidGlass::getBlur;
+            sliderRows[1] = addGlassSlider(
+                    ui, translucencyCard, OPT_BLUR,
                     LiquidGlass.BLUR_MIN, LiquidGlass.BLUR_MAX, 5,
-                    LiquidGlass::getBlur, LiquidGlass::setBlur,
-                    v -> v + "%",
-                    val -> {
-                        liveVals[7] = val;
-                        opticsPreview.updateOptics(liveVals);
-                    },
-                    () -> {
-                        refreshUiState[0].run();
-                        if (onChanged != null) onChanged.run();
-                    });
+                    sliderGetters[1], LiquidGlass::setBlur, v -> v + "%",
+                    liveVals, 7, opticsPreview, refreshUiState, onChanged);
 
-            sliderBindings[2] = addSliderRow(
-                    ui, translucencyCard,
-                    OPT_BUBBLE_OPACITY,
+            sliderGetters[2] = LiquidGlass::getBubbleOpacity;
+            sliderRows[2] = addGlassSlider(
+                    ui, translucencyCard, OPT_BUBBLE_OPACITY,
                     LiquidGlass.BUBBLE_OPACITY_MIN, LiquidGlass.BUBBLE_OPACITY_MAX, 5,
-                    LiquidGlass::getBubbleOpacity, LiquidGlass::setBubbleOpacity,
-                    v -> v + "%",
-                    val -> {
-                        liveVals[2] = val;
-                        opticsPreview.updateOptics(liveVals);
-                    },
-                    () -> {
-                        refreshUiState[0].run();
-                        if (onChanged != null) onChanged.run();
-                    });
+                    sliderGetters[2], LiquidGlass::setBubbleOpacity, v -> v + "%",
+                    liveVals, 2, opticsPreview, refreshUiState, onChanged);
             content.addView(translucencyCard, UiSheetComponents.topMarginLp(activity, 12));
 
             // 3. Lens & Optics Card (Refraction Intensity, Edge Thickness, Refractive Index, Chromatic Dispersion, Rim Glow)
-            final LinearLayout opticsCard = UiSheetComponents.createCard(activity, p);
-            opticsCard.addView(UiSheetComponents.createSectionHeaderRow(
-                    activity, p, mediumTf,
-                    Translator.get(Keys.LiquidGlassSectionOptics),
-                    Color.rgb(124, 77, 255), UiVectorIcons.ICON_SPARKLES));
+            final LinearLayout opticsCard = ui.card();
+            ui.sectionHeader(opticsCard, Keys.LiquidGlassSectionOptics,
+                    Color.rgb(124, 77, 255), UiVectorIcons.ICON_SPARKLES);
 
-            sliderBindings[3] = addSliderRow(
-                    ui, opticsCard,
-                    OPT_INTENSITY,
+            sliderGetters[3] = LiquidGlass::getIntensity;
+            sliderRows[3] = addGlassSlider(
+                    ui, opticsCard, OPT_INTENSITY,
                     LiquidGlass.INTENSITY_MIN, LiquidGlass.INTENSITY_MAX, 5,
-                    LiquidGlass::getIntensity, LiquidGlass::setIntensity,
-                    v -> v + "%",
-                    val -> {
-                        liveVals[3] = val;
-                        opticsPreview.updateOptics(liveVals);
-                    },
-                    () -> {
-                        refreshUiState[0].run();
-                        if (onChanged != null) onChanged.run();
-                    });
+                    sliderGetters[3], LiquidGlass::setIntensity, v -> v + "%",
+                    liveVals, 3, opticsPreview, refreshUiState, onChanged);
 
-            sliderBindings[4] = addSliderRow(
-                    ui, opticsCard,
-                    OPT_THICKNESS,
+            sliderGetters[4] = LiquidGlass::getThickness;
+            sliderRows[4] = addGlassSlider(
+                    ui, opticsCard, OPT_THICKNESS,
                     LiquidGlass.THICKNESS_MIN, LiquidGlass.THICKNESS_MAX, 5,
-                    LiquidGlass::getThickness, LiquidGlass::setThickness,
-                    v -> v + "%",
-                    val -> {
-                        liveVals[4] = val;
-                        opticsPreview.updateOptics(liveVals);
-                    },
-                    () -> {
-                        refreshUiState[0].run();
-                        if (onChanged != null) onChanged.run();
-                    });
+                    sliderGetters[4], LiquidGlass::setThickness, v -> v + "%",
+                    liveVals, 4, opticsPreview, refreshUiState, onChanged);
 
-            sliderBindings[5] = addSliderRow(
-                    ui, opticsCard,
-                    OPT_REFRACT_INDEX,
+            sliderGetters[5] = LiquidGlass::getRefractIndex;
+            sliderRows[5] = addGlassSlider(
+                    ui, opticsCard, OPT_REFRACT_INDEX,
                     LiquidGlass.REFRACT_INDEX_MIN, LiquidGlass.REFRACT_INDEX_MAX, 5,
-                    LiquidGlass::getRefractIndex, LiquidGlass::setRefractIndex,
+                    sliderGetters[5], LiquidGlass::setRefractIndex,
                     v -> String.format(Locale.US, "%.2fx", v / 100f),
-                    val -> {
-                        liveVals[5] = val;
-                        opticsPreview.updateOptics(liveVals);
-                    },
-                    () -> {
-                        refreshUiState[0].run();
-                        if (onChanged != null) onChanged.run();
-                    });
+                    liveVals, 5, opticsPreview, refreshUiState, onChanged);
 
-            sliderBindings[6] = addSliderRow(
-                    ui, opticsCard,
-                    OPT_CHROMATIC,
+            sliderGetters[6] = LiquidGlass::getChromatic;
+            sliderRows[6] = addGlassSlider(
+                    ui, opticsCard, OPT_CHROMATIC,
                     LiquidGlass.CHROMATIC_MIN, LiquidGlass.CHROMATIC_MAX, 5,
-                    LiquidGlass::getChromatic, LiquidGlass::setChromatic,
-                    v -> v + "%",
-                    val -> {
-                        liveVals[6] = val;
-                        opticsPreview.updateOptics(liveVals);
-                    },
-                    () -> {
-                        refreshUiState[0].run();
-                        if (onChanged != null) onChanged.run();
-                    });
+                    sliderGetters[6], LiquidGlass::setChromatic, v -> v + "%",
+                    liveVals, 6, opticsPreview, refreshUiState, onChanged);
 
-            sliderBindings[7] = addSliderRow(
-                    ui, opticsCard,
-                    OPT_RIM,
+            sliderGetters[7] = LiquidGlass::getRim;
+            sliderRows[7] = addGlassSlider(
+                    ui, opticsCard, OPT_RIM,
                     LiquidGlass.RIM_MIN, LiquidGlass.RIM_MAX, 5,
-                    LiquidGlass::getRim, LiquidGlass::setRim,
-                    v -> v + "%",
-                    val -> {
-                        liveVals[8] = val;
-                        opticsPreview.updateOptics(liveVals);
-                    },
-                    () -> {
-                        refreshUiState[0].run();
-                        if (onChanged != null) onChanged.run();
-                    });
+                    sliderGetters[7], LiquidGlass::setRim, v -> v + "%",
+                    liveVals, 8, opticsPreview, refreshUiState, onChanged);
             content.addView(opticsCard, UiSheetComponents.topMarginLp(activity, 12));
 
             // 4. Coverage & Reset Card
-            LinearLayout coverageCard = UiSheetComponents.createCard(activity, p);
-            coverageCard.addView(UiSheetComponents.createSectionHeaderRow(
-                    activity, p, mediumTf,
-                    Translator.get(Keys.LiquidGlassSectionCoverage),
-                    Color.rgb(42, 196, 155), UiVectorIcons.ICON_UI));
+            LinearLayout coverageCard = ui.card();
+            ui.sectionHeader(coverageCard, Keys.LiquidGlassSectionCoverage,
+                    Color.rgb(42, 196, 155), UiVectorIcons.ICON_UI);
 
             final LinearLayout expandWrap = new LinearLayout(activity);
             expandWrap.setOrientation(LinearLayout.VERTICAL);
@@ -508,7 +357,9 @@ public final class LiquidGlassSheet {
                                 .setPositiveButton(Translator.get(Keys.LiquidGlassReset), () -> {
                                     LiquidGlass.resetTuning();
                                     syncLiveValsFromPrefs(liveVals);
-                                    for (SliderBinding b : sliderBindings) b.syncFromPrefs();
+                                    for (int i = 0; i < sliderRows.length; i++) {
+                                        sliderRows[i].syncValue(sliderGetters[i].getAsInt());
+                                    }
                                     expandSw.setChecked(false, true);
                                     headerSw.setChecked(false, true);
                                     refreshUiState[0].run();
@@ -523,25 +374,18 @@ public final class LiquidGlassSheet {
                 int mode = liveVals[0];
                 boolean tuningActive = (mode == LiquidGlass.MODE_DEFAULT || mode == LiquidGlass.MODE_ON);
 
-                for (int i = 0; i < modeChips.length; i++) {
-                    styleGlassChip(activity, p, modeChips[i], i == mode, chipRadius);
-                }
+                modeGridRow.syncSelection();
 
                 float activeAlpha = tuningActive ? 1f : 0.45f;
-                presetSection.setAlpha(activeAlpha);
+                presetGridRow.container.setAlpha(activeAlpha);
+                presetGridRow.setInteractive(tuningActive);
+                presetGridRow.syncSelection();
                 translucencyCard.setAlpha(activeAlpha);
                 opticsCard.setAlpha(activeAlpha);
                 expandWrap.setAlpha(activeAlpha);
                 UiSheetComponents.setGroupInteractive(expandWrap, tuningActive);
-                for (SliderBinding b : sliderBindings) {
-                    if (b != null) b.setInteractive(tuningActive);
-                }
-
-                int activePreset = LiquidGlass.detectActivePreset();
-                for (int i = 0; i < presetIds.length; i++) {
-                    styleGlassChip(activity, p, presetChips[i], tuningActive && presetIds[i] == activePreset, chipRadius);
-                    presetChips[i].setEnabled(tuningActive);
-                    presetChips[i].setClickable(tuningActive);
+                for (UiSheetComponents.SliderRow row : sliderRows) {
+                    if (row != null) row.setInteractive(tuningActive);
                 }
 
                 boolean isDefault = LiquidGlass.isDefaultTuning();
@@ -572,7 +416,7 @@ public final class LiquidGlassSheet {
         liveVals[8] = LiquidGlass.getRim();
     }
 
-    private static SliderBinding addSliderRow(
+    private static UiSheetComponents.SliderRow addGlassSlider(
             UiSheetScope ui,
             LinearLayout card,
             UiOptionSpec opt,
@@ -581,145 +425,28 @@ public final class LiquidGlassSheet {
             int step,
             java.util.function.IntSupplier getter,
             UiSheetComponents.IntSetter setter,
-            ValueFormatter formatter,
-            java.util.function.IntConsumer onLiveDrag,
-            Runnable onCommitted) {
-        Context ctx = ui.activity;
-        UiDesign.Palette p = ui.palette;
-        Typeface mediumTf = ui.mediumTf;
-        boolean rtl = ui.rtl;
-        card.addView(UiSheetComponents.createDivider(ctx, p));
-
-        LinearLayout row = new LinearLayout(ctx);
-        row.setOrientation(LinearLayout.VERTICAL);
-        row.setPadding(AndroidHelpers.dp(ctx, 16), AndroidHelpers.dp(ctx, 12), AndroidHelpers.dp(ctx, 16), AndroidHelpers.dp(ctx, 10));
-
-        LinearLayout topRow = new LinearLayout(ctx);
-        topRow.setOrientation(LinearLayout.HORIZONTAL);
-        topRow.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
-        topRow.setGravity(Gravity.CENTER_VERTICAL);
-
-        LinearLayout textCol = new LinearLayout(ctx);
-        textCol.setOrientation(LinearLayout.VERTICAL);
-
-        TextView titleTv = new TextView(ctx);
-        titleTv.setText(Translator.get(opt.titleKey));
-        titleTv.setTextColor(p.textPrimary);
-        titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f);
-        titleTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
-        titleTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-        textCol.addView(titleTv);
-
-        String desc = Translator.getOrDefault(opt.titleKey + "Desc", null);
-        if (!TextUtils.isEmpty(desc)) {
-            TextView subTv = new TextView(ctx);
-            subTv.setText(desc);
-            subTv.setTextColor(p.textSecondary);
-            subTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.2f);
-            subTv.setLineSpacing(AndroidHelpers.dp(ctx, 1.5f), 1f);
-            subTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
-            subTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-            LinearLayout.LayoutParams sLp = UiSheetComponents.matchWrap();
-            sLp.topMargin = AndroidHelpers.dp(ctx, 2);
-            textCol.addView(subTv, sLp);
-        }
-
-        int current = getter.getAsInt();
-        final TextView valPill = new TextView(ctx);
-        valPill.setText(formatter.format(current));
-        valPill.setTextColor(p.tokens.accentText);
-        valPill.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
-        valPill.setTypeface(mediumTf);
-        valPill.setSingleLine(true);
-        GradientDrawable pillBg = new GradientDrawable();
-        pillBg.setColor(p.accentSoft);
-        pillBg.setCornerRadius(AndroidHelpers.dp(ctx, 10));
-        valPill.setBackground(pillBg);
-        valPill.setPadding(AndroidHelpers.dp(ctx, 10), AndroidHelpers.dp(ctx, 4), AndroidHelpers.dp(ctx, 10), AndroidHelpers.dp(ctx, 4));
-
-        LinearLayout.LayoutParams textLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        if (rtl) {
-            LinearLayout.LayoutParams vLp = UiSheetComponents.wrapWrap();
-            vLp.rightMargin = AndroidHelpers.dp(ctx, 12);
-            topRow.addView(valPill, vLp);
-            topRow.addView(textCol, textLp);
-        } else {
-            textLp.rightMargin = AndroidHelpers.dp(ctx, 12);
-            topRow.addView(textCol, textLp);
-            topRow.addView(valPill);
-        }
-        row.addView(topRow);
-
-        final UiDesign.UiSliderView slider = new UiDesign.UiSliderView(
-                ctx, p, min, max, step, current, rtl);
-        LinearLayout.LayoutParams slLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, AndroidHelpers.dp(ctx, 42));
-        slLp.topMargin = AndroidHelpers.dp(ctx, 4);
-        row.addView(slider, slLp);
-
+            UiSheetComponents.IntFormatter formatter,
+            int[] liveVals,
+            int liveValIdx,
+            GlassOpticsPreviewView preview,
+            Runnable[] refreshUiState,
+            Runnable onChanged) {
         final long[] lastCommitMs = {0L};
-        slider.setOnValueChangeListener((value, fromUser, finished) -> {
-            valPill.setText(formatter.format(value));
-            if (onLiveDrag != null) onLiveDrag.accept(value);
-            long now = SystemClock.uptimeMillis();
-            if (finished || (now - lastCommitMs[0]) >= 36L) {
-                lastCommitMs[0] = now;
-                setter.set(value);
-                if (finished && onCommitted != null) {
-                    onCommitted.run();
-                }
-            }
-        });
-
-        card.addView(row);
-        ui.bind(row, opt);
-        return new SliderBinding() {
-            @Override
-            public void syncFromPrefs() {
-                int v = getter.getAsInt();
-                slider.setValue(v);
-                valPill.setText(formatter.format(v));
-            }
-
-            @Override
-            public void setInteractive(boolean interactive) {
-                slider.setEnabledState(interactive);
-            }
-        };
-    }
-
-    private static TextView createGlassGridChip(
-            Context ctx, UiDesign.Palette p, Typeface mediumTf, String label, float radius) {
-        TextView chip = new TextView(ctx);
-        chip.setText(label);
-        chip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.8f);
-        chip.setTypeface(mediumTf);
-        chip.setGravity(Gravity.CENTER);
-        chip.setSingleLine(true);
-        chip.setEllipsize(TextUtils.TruncateAt.END);
-        chip.setMinimumHeight(AndroidHelpers.dp(ctx, 40));
-        chip.setPadding(AndroidHelpers.dp(ctx, 10), AndroidHelpers.dp(ctx, 8), AndroidHelpers.dp(ctx, 10), AndroidHelpers.dp(ctx, 8));
-        chip.setForeground(UiDesign.createPillRippleOverlay(p.ripple, radius));
-        UiDesign.attachPressScale(chip);
-        return chip;
-    }
-
-    private static void styleGlassChip(
-            Context ctx, UiDesign.Palette p, TextView chip, boolean selected, float radius) {
-        GradientDrawable bg = new GradientDrawable();
-        bg.setCornerRadius(radius);
-        if (selected) {
-            bg.setColor(p.accentBlue);
-            chip.setTextColor(p.tokens.onAccentText);
-            chip.setForeground(UiDesign.createPillRippleOverlay(
-                    ContrastGuard.withAlpha(p.tokens.onAccentText, 46), radius));
-        } else {
-            bg.setColor(p.pillFillTop);
-            bg.setStroke(Math.max(1, AndroidHelpers.dp(ctx, 0.75f)), p.divider);
-            chip.setTextColor(p.textPrimary);
-            chip.setForeground(UiDesign.createPillRippleOverlay(p.ripple, radius));
-        }
-        chip.setBackground(bg);
+        return ui.slider(card, opt, min, max, step, getter.getAsInt(), formatter,
+                (value, fromUser, finished) -> {
+                    liveVals[liveValIdx] = value;
+                    preview.updateOptics(liveVals);
+                    long now = SystemClock.uptimeMillis();
+                    if (finished || (now - lastCommitMs[0]) >= 36L) {
+                        lastCommitMs[0] = now;
+                        setter.set(value);
+                        if (finished) {
+                            refreshUiState[0].run();
+                            if (onChanged != null) onChanged.run();
+                        }
+                    }
+                },
+                true);
     }
 
     /**

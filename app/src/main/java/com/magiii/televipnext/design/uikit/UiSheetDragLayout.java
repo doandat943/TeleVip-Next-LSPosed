@@ -31,11 +31,17 @@ final class UiSheetDragLayout extends LinearLayout {
     private boolean lockedToChild;
     private boolean touchInScrollView;
     private boolean crossedDismissHaptic;
+    private boolean crossedExpandHaptic;
+    private boolean dragCanExpand;
+    private int dragExpandSpanPx;
+    private int lastFullHeightPx;
+    private int lastPeekHeightPx;
+    private int lastNaturalPeekHeightPx;
     private int activePointerId = MotionEvent.INVALID_POINTER_ID;
     private float downRawX;
     private float downRawY;
     private float dragAnchorRawY;
-    private float dragStartTranslationY;
+    private float dragStartCoord;
     private float edgeAnchorRawX;
     private VelocityTracker velocityTracker;
 
@@ -50,30 +56,73 @@ final class UiSheetDragLayout extends LinearLayout {
     }
 
     int computeMaxSheetHeight() {
-        int screenH = getResources().getDisplayMetrics().heightPixels;
-        return Math.min((int) (screenH * maxHeightRatio), Math.round(maxHeightDp * density));
+        int avail = lastFullHeightPx > 0
+                ? lastFullHeightPx
+                : getResources().getDisplayMetrics().heightPixels;
+        return UiBottomSheet.computePeekMaxHeight(
+                avail, owner.getStatusBarInsetTop(), maxHeightRatio, maxHeightDp, density);
+    }
+
+    int getFullHeightPx() {
+        return lastFullHeightPx;
+    }
+
+    int getPeekHeightPx() {
+        return lastPeekHeightPx > 0 ? lastPeekHeightPx : computeMaxSheetHeight();
+    }
+
+    int getExpansionSpanPx() {
+        return Math.max(0, lastFullHeightPx - getPeekHeightPx());
     }
 
     @Override
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
         int apronPx = owner.getApronPx();
-        int maxSheetHeight = computeMaxSheetHeight();
         int mode = MeasureSpec.getMode(heightMeasureSpec);
         int size = MeasureSpec.getSize(heightMeasureSpec);
-        int availVisible = (mode == MeasureSpec.UNSPECIFIED)
-                ? maxSheetHeight
-                : Math.min(Math.max(0, size - apronPx), maxSheetHeight);
-        boolean fixed = owner.isFixedHeight();
-        boolean hasPushed = owner.hasPushedPages();
-        boolean lockHeight = fixed || hasPushed;
-        int targetVisible = availVisible;
-        int subH = owner.getSubPageHeightPx();
-        if (!fixed && hasPushed && subH > 0) {
-            targetVisible = Math.min(availVisible, subH);
+        int screenH = getResources().getDisplayMetrics().heightPixels;
+        int fullAvail = (mode == MeasureSpec.UNSPECIFIED)
+                ? screenH
+                : Math.max(0, size - apronPx);
+        lastFullHeightPx = fullAvail;
+        int peekMax = UiBottomSheet.computePeekMaxHeight(
+                fullAvail, owner.getStatusBarInsetTop(), maxHeightRatio, maxHeightDp, density);
+
+        float exp = owner.getExpansionProgress();
+        if (owner.isStartExpanded() || exp >= 0.999f) {
+            lastPeekHeightPx = lastNaturalPeekHeightPx > 0
+                    ? Math.min(lastNaturalPeekHeightPx, peekMax)
+                    : peekMax;
+            int totalWithApron = Math.max(0, fullAvail) + apronPx;
+            super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(totalWithApron, MeasureSpec.EXACTLY));
+            return;
         }
-        int totalWithApron = Math.max(0, targetVisible) + apronPx;
-        int childMode = lockHeight ? MeasureSpec.EXACTLY : MeasureSpec.AT_MOST;
-        super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(totalWithApron, childMode));
+
+        if (exp <= 0.001f) {
+            boolean fixed = owner.isFixedHeight();
+            boolean hasPushed = owner.hasPushedPages();
+            boolean lockHeight = fixed || hasPushed;
+            int targetVisible = peekMax;
+            int subH = owner.getSubPageHeightPx();
+            if (!fixed && hasPushed && subH > 0) {
+                targetVisible = Math.min(peekMax, subH);
+            }
+            int totalWithApron = Math.max(0, targetVisible) + apronPx;
+            int childMode = lockHeight ? MeasureSpec.EXACTLY : MeasureSpec.AT_MOST;
+            super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(totalWithApron, childMode));
+            int measuredVisible = Math.max(0, getMeasuredHeight() - apronPx);
+            if (!hasPushed) {
+                lastNaturalPeekHeightPx = measuredVisible;
+            }
+            lastPeekHeightPx = measuredVisible;
+            return;
+        }
+
+        int basePeek = lastNaturalPeekHeightPx > 0 ? Math.min(lastNaturalPeekHeightPx, peekMax) : peekMax;
+        lastPeekHeightPx = basePeek;
+        int interpVisible = Math.round(basePeek + (fullAvail - basePeek) * exp);
+        int totalWithApron = Math.max(0, interpVisible) + apronPx;
+        super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(totalWithApron, MeasureSpec.EXACTLY));
     }
 
     @Override
@@ -199,18 +248,29 @@ final class UiSheetDragLayout extends LinearLayout {
                 float inward = Math.max(0f, rtl ? (edgeAnchorRawX - rx) : (rx - edgeAnchorRawX));
                 owner.updateEdgeSwipe(inward);
             } else if (dragging) {
-                float rawTy = dragStartTranslationY + (ry - dragAnchorRawY);
-                float ty = rawTy < 0f
-                        ? UiBottomSheet.applyRubberBand(rawTy, owner.getApronPx() * 0.78f)
-                        : rawTy;
-                owner.setSheetOffset(ty);
-                boolean overThreshold = UiBottomSheet.shouldDismissOnRelease(
-                        ty, 0f, owner.getVisibleSheetHeight(), density);
-                if (overThreshold && !crossedDismissHaptic) {
-                    crossedDismissHaptic = true;
-                    performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
-                } else if (!overThreshold) {
-                    crossedDismissHaptic = false;
+                float coord = dragStartCoord + (ry - dragAnchorRawY);
+                if (owner.isStartExpanded()) {
+                    float ty = coord < 0f
+                            ? UiBottomSheet.applyRubberBand(coord, owner.getApronPx() * 0.65f)
+                            : coord;
+                    owner.setSheetOffset(ty);
+                    updateDismissHaptic(ty);
+                } else if (dragCanExpand && dragExpandSpanPx > 1) {
+                    owner.applyUnifiedDragCoord(coord, dragExpandSpanPx);
+                    boolean atFull = coord <= -dragExpandSpanPx;
+                    if (atFull && !crossedExpandHaptic) {
+                        crossedExpandHaptic = true;
+                        performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+                    } else if (!atFull && coord > -dragExpandSpanPx * 0.85f) {
+                        crossedExpandHaptic = false;
+                    }
+                    updateDismissHaptic(Math.max(0f, coord));
+                } else {
+                    float ty = coord < 0f
+                            ? UiBottomSheet.applyRubberBand(coord, owner.getApronPx() * 0.78f)
+                            : coord;
+                    owner.setSheetOffset(ty);
+                    updateDismissHaptic(ty);
                 }
             }
             return true;
@@ -243,12 +303,40 @@ final class UiSheetDragLayout extends LinearLayout {
                 recycleTracker();
                 owner.setGrabHandleEngaged(false);
 
-                if (action == MotionEvent.ACTION_UP
-                        && UiBottomSheet.shouldDismissOnRelease(
-                        getTranslationY(), vy, owner.getVisibleSheetHeight(), density)) {
+                if (action == MotionEvent.ACTION_CANCEL) {
+                    if (owner.isStartExpanded()) {
+                        owner.animateSnapBack(0f);
+                    } else if (dragCanExpand && dragExpandSpanPx > 1) {
+                        owner.animateToExpansion(owner.getExpansionProgress() >= 0.5f ? 1f : 0f, 0f);
+                    } else {
+                        owner.animateSnapBack(0f);
+                    }
+                    return true;
+                }
+
+                float curCoord = currentUnifiedCoord();
+                UiBottomSheet.ReleaseAction release = UiBottomSheet.resolveReleaseAction(
+                        owner.isStartExpanded(),
+                        dragCanExpand,
+                        curCoord,
+                        dragExpandSpanPx,
+                        vy,
+                        owner.getVisibleSheetHeight(),
+                        density);
+                if (release == UiBottomSheet.ReleaseAction.DISMISS) {
                     owner.animateDismiss(vy);
+                } else if (release == UiBottomSheet.ReleaseAction.SNAP_EXPANDED) {
+                    if (owner.isStartExpanded()) {
+                        owner.animateSnapBack(vy);
+                    } else {
+                        owner.animateToExpansion(1f, vy);
+                    }
                 } else {
-                    owner.animateSnapBack(vy);
+                    if (dragCanExpand && dragExpandSpanPx > 1) {
+                        owner.animateToExpansion(0f, vy);
+                    } else {
+                        owner.animateSnapBack(vy);
+                    }
                 }
                 return true;
             }
@@ -281,7 +369,8 @@ final class UiSheetDragLayout extends LinearLayout {
         downRawX = ev.getRawX();
         downRawY = ev.getRawY();
         dragAnchorRawY = downRawY;
-        dragStartTranslationY = getTranslationY();
+        dragStartCoord = currentUnifiedCoord();
+        crossedExpandHaptic = owner.isExpanded();
         touchInScrollView = isTouchInScrollView(ev);
         edgeSwipeEligible = owner.hasPushedPages() && !owner.isPageTransitioning() && isLeadingEdgeTouch(ev);
         recycleTracker();
@@ -316,17 +405,37 @@ final class UiSheetDragLayout extends LinearLayout {
             if (newIndex < ev.getPointerCount()) {
                 activePointerId = ev.getPointerId(newIndex);
                 dragAnchorRawY = getPointerRawY(ev);
-                dragStartTranslationY = getTranslationY();
+                dragStartCoord = currentUnifiedCoord();
                 edgeAnchorRawX = getPointerRawX(ev);
             }
+        }
+    }
+
+    private float currentUnifiedCoord() {
+        return owner.isStartExpanded()
+                ? getTranslationY()
+                : (getTranslationY() - owner.getCurrentExpansionOffsetPx());
+    }
+
+    private void updateDismissHaptic(float downwardTy) {
+        boolean overThreshold = UiBottomSheet.shouldDismissOnRelease(
+                downwardTy, 0f, owner.getVisibleSheetHeight(), density);
+        if (overThreshold && !crossedDismissHaptic) {
+            crossedDismissHaptic = true;
+            performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+        } else if (!overThreshold) {
+            crossedDismissHaptic = false;
         }
     }
 
     private void startDragging(float rawY) {
         owner.cancelActiveAnimator();
         dragging = true;
+        dragCanExpand = owner.canExpandToFullScreen() && !owner.isStartExpanded();
+        dragExpandSpanPx = dragCanExpand ? getExpansionSpanPx() : 0;
         dragAnchorRawY = rawY;
-        dragStartTranslationY = getTranslationY();
+        dragStartCoord = currentUnifiedCoord();
+        crossedExpandHaptic = owner.isExpanded();
         owner.setGrabHandleEngaged(true);
         if (getParent() != null) {
             getParent().requestDisallowInterceptTouchEvent(true);
