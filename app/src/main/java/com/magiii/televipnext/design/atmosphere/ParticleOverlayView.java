@@ -72,14 +72,21 @@ public final class ParticleOverlayView extends View {
     }
 
     public void configure(AtmospherePack pack, boolean light, float effectiveDensity) {
-        this.pack = pack != null ? pack : AtmospherePacks.NONE;
-        this.light = light;
-        this.densityScale = Math.max(0f, Math.min(1.5f, effectiveDensity));
-        // Smooth visual floor so low-but-nonzero intensity still reads gracefully, while 80-100%
-        // delivers the lush 38-50 particle 2-layer parallax look.
-        int target = (!this.pack.hasParticles() || this.densityScale <= 0.02f)
+        AtmospherePack nextPack = pack != null ? pack : AtmospherePacks.NONE;
+        float nextScale = Math.max(0f, Math.min(1.5f, effectiveDensity));
+        int target = (!nextPack.hasParticles() || nextScale <= 0.02f)
                 ? 0
-                : Math.max(12, Math.min(MAX_PARTICLES, Math.round(14f + 36f * this.densityScale)));
+                : Math.max(12, Math.min(MAX_PARTICLES, Math.round(14f + 36f * nextScale)));
+        boolean sameConfig = nextPack.id.equals(this.pack.id)
+                && this.light == light
+                && this.requestedCount == target;
+        this.pack = nextPack;
+        this.light = light;
+        this.densityScale = nextScale;
+        if (sameConfig && (initialized || target == 0)) {
+            setVisibility(target > 0 ? VISIBLE : GONE);
+            return;
+        }
         this.requestedCount = target;
         this.activeCount = target;
         this.initialized = false;
@@ -99,8 +106,16 @@ public final class ParticleOverlayView extends View {
     @Override
     protected void onSizeChanged(int w, int h, int oldw, int oldh) {
         super.onSizeChanged(w, h, oldw, oldh);
-        if (w > 0 && h > 0 && requestedCount > 0) {
+        if (w <= 0 || h <= 0 || requestedCount <= 0) return;
+        if (!initialized || oldw <= 0 || oldh <= 0) {
             seedParticles(w, h);
+            return;
+        }
+        float sx = w / (float) oldw;
+        float sy = h / (float) oldh;
+        for (int i = 0; i < activeCount; i++) {
+            px[i] = Math.max(0f, Math.min(w, px[i] * sx));
+            py[i] = Math.max(0f, Math.min(h, py[i] * sy));
         }
     }
 
@@ -112,7 +127,7 @@ public final class ParticleOverlayView extends View {
         if (startUptimeMs < 0L) {
             startUptimeMs = SystemClock.uptimeMillis();
         }
-        if (requestedCount > 0) {
+        if (requestedCount > 0 && getVisibility() == VISIBLE) {
             postInvalidateOnAnimation();
         }
     }
@@ -128,7 +143,7 @@ public final class ParticleOverlayView extends View {
         super.onWindowVisibilityChanged(visibility);
         windowVisible = (visibility == VISIBLE);
         lastFrameMs = 0L;
-        if (attached && windowVisible && requestedCount > 0) {
+        if (attached && windowVisible && getVisibility() == VISIBLE && requestedCount > 0) {
             postInvalidateOnAnimation();
         }
     }
@@ -428,7 +443,6 @@ public final class ParticleOverlayView extends View {
                 canvas.drawCircle(0f, 0f, r * 0.24f, accentPaint);
                 break;
 
-            case DOT_BOKEH:
             default:
                 fillPaint.setColor(col);
                 canvas.drawCircle(0f, 0f, r, fillPaint);
@@ -449,8 +463,7 @@ public final class ParticleOverlayView extends View {
         canvas.drawCircle(0f, 0f, r * 0.28f, accentPaint);
     }
 
-    /** Crisp 6-pointed symmetrical crystal snowflake with 12 side branches (matching v1.5.2.1 craft). */
-    public static void drawCrystalSnowflake(Canvas c, float cx, float cy, float radius, Paint strokePaint) {
+    private static void drawCrystalSnowflake(Canvas c, float cx, float cy, float radius, Paint strokePaint) {
         float branchLen = radius * 0.38f;
         float branchPos = radius * 0.56f;
         for (int i = 0; i < 6; i++) {

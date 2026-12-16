@@ -16,6 +16,7 @@ import com.magiii.televipnext.core.utils.MainThread;
 import com.magiii.televipnext.core.utils.Utils;
 import com.magiii.televipnext.design.atmosphere.AtmosphereEngine;
 import com.magiii.televipnext.design.atmosphere.AtmospherePack;
+import com.magiii.televipnext.design.atmosphere.AtmospherePacks;
 import com.magiii.televipnext.design.custom.DesignConfig;
 import com.magiii.televipnext.design.tokens.ColorTokens;
 import com.magiii.televipnext.design.tokens.PaletteEngine;
@@ -239,8 +240,10 @@ public final class ChatWallpaperEngine {
         final boolean isDark = !Theme.isLight();
         final DesignConfig.State st = DesignConfig.getState();
         final ColorTokens tokens = PaletteEngine.resolve(!isDark);
-        final AtmospherePack pack = AtmosphereEngine.resolveActivePack();
-        final boolean amoled = st.amoledBlackTelegram && isDark;
+        final AtmospherePack pack = (st != null && st.applyAtmosphereToTelegram)
+                ? AtmosphereEngine.resolveActivePack()
+                : AtmospherePacks.NONE;
+        final boolean amoled = st != null && st.amoledBlackTelegram && isDark;
         final String mode = ov.mode;
         final String cacheKey = ChatWallpaperConfig.dialogKey(account, dialogId) + "|"
                 + WallpaperRenderer.buildCacheKey(mode, isDark, amoled, tokens, pack, ov.imageVersion);
@@ -280,7 +283,9 @@ public final class ChatWallpaperEngine {
                 return;
             }
             BitmapDrawable drawable = new BitmapDrawable(res, bmp);
-            putPerChatCache(cacheKey, drawable);
+            if (!putPerChatCache(cacheKey, drawable)) {
+                return;
+            }
             MainThread.post(() -> {
                 Object td = tdRef != null ? tdRef.get() : null;
                 if (td != null) {
@@ -297,20 +302,27 @@ public final class ChatWallpaperEngine {
         }
     }
 
-    private static void putPerChatCache(String cacheKey, BitmapDrawable drawable) {
+    private static boolean putPerChatCache(String cacheKey, BitmapDrawable drawable) {
+        boolean accepted;
         synchronized (CACHE_LOCK) {
-            perChatDrawableCache.put(cacheKey, drawable);
-            while (perChatDrawableCache.size() > MAX_PER_CHAT_CACHE) {
-                Iterator<Map.Entry<String, BitmapDrawable>> it = perChatDrawableCache.entrySet().iterator();
-                if (it.hasNext()) {
-                    it.next();
-                    it.remove();
-                } else {
-                    break;
+            accepted = inFlightPerChatKeys.remove(cacheKey);
+            if (accepted) {
+                perChatDrawableCache.put(cacheKey, drawable);
+                while (perChatDrawableCache.size() > MAX_PER_CHAT_CACHE) {
+                    Iterator<Map.Entry<String, BitmapDrawable>> it = perChatDrawableCache.entrySet().iterator();
+                    if (it.hasNext()) {
+                        it.next();
+                        it.remove();
+                    } else {
+                        break;
+                    }
                 }
             }
-            inFlightPerChatKeys.remove(cacheKey);
         }
+        if (!accepted && drawable != null && drawable.getBitmap() != null && !drawable.getBitmap().isRecycled()) {
+            drawable.getBitmap().recycle();
+        }
+        return accepted;
     }
 
     /**
@@ -463,7 +475,9 @@ public final class ChatWallpaperEngine {
             return null;
         }
         ColorTokens tokens = PaletteEngine.resolve(!isDark);
-        AtmospherePack pack = AtmosphereEngine.resolveActivePack();
+        AtmospherePack pack = st.applyAtmosphereToTelegram
+                ? AtmosphereEngine.resolveActivePack()
+                : AtmospherePacks.NONE;
         boolean amoled = st.amoledBlackTelegram && isDark;
         String key = WallpaperRenderer.buildCacheKey(
                 mode, isDark, amoled, tokens, pack, st.telegramChatWallpaperImageVer);

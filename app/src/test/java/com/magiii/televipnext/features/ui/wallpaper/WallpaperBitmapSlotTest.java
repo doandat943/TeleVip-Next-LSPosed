@@ -49,12 +49,12 @@ public class WallpaperBitmapSlotTest {
     }
 
     @Test
-    public void invalidateCancelsInFlightAndDisposesStaleCompletion() {
+    public void invalidateAndPutImmediateCancelInFlightAndDisposeStaleCompletion() {
         List<String> disposed = new ArrayList<>();
         WallpaperBitmapSlot<String> slot = new WallpaperBitmapSlot<>(v -> v != null, disposed::add);
 
-        assertTrue(slot.claimInFlight("k1"));
-        assertFalse(slot.claimInFlight("k1"));
+        assertTrue(slot.lookupOrClaim("k1", false, true).shouldDispatch);
+        assertFalse(slot.lookupOrClaim("k1", false, true).shouldDispatch);
 
         // Invalidate mid-flight: stale result must be disposed rather than cached
         slot.invalidate();
@@ -64,12 +64,16 @@ public class WallpaperBitmapSlotTest {
         assertEquals("staleBmp", disposed.get(0));
 
         // Failure releases in-flight key cleanly so retry can proceed
-        assertTrue(slot.claimInFlight("k2"));
+        assertTrue(slot.lookupOrClaim("k2", true, true).shouldDispatch);
         slot.failInFlight("k2");
-        assertTrue(slot.claimInFlight("k2"));
-        slot.putImmediate("k2", true, "immediateBmp");
-        assertEquals("immediateBmp", slot.peekExact("k2"));
+        assertTrue(slot.lookupOrClaim("k2", true, true).shouldDispatch);
+
+        // putImmediate with a newer key must supersede any earlier in-flight async key
+        slot.putImmediate("k3", true, "immediateBmp");
+        assertEquals("immediateBmp", slot.peekExact("k3"));
         assertFalse(slot.completeInFlight("k2", true, "lateBmp"));
+        assertEquals("immediateBmp", slot.peekExact("k3"));
         assertEquals(2, disposed.size());
+        assertEquals("lateBmp", disposed.get(1));
     }
 }

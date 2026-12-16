@@ -34,7 +34,7 @@ public final class PerChatWallpaperSheet {
 
     public static void show(Object chatActivityObj, int account, long dialogId) {
         Activity activity = Utils.getCurrentActivity();
-        if (activity == null || activity.isFinishing() || dialogId == 0L) return;
+        if (activity == null || activity.isFinishing() || activity.isDestroyed() || dialogId == 0L) return;
 
         try {
             final UiDesign.Palette p = UiDesign.Palette.of(Theme.isLight());
@@ -102,10 +102,11 @@ public final class PerChatWallpaperSheet {
                     rebind[0].run();
                 };
 
-                UiSheetComponents.addChipSelectorRow(
+                UiSheetComponents.addChipGridRow(
                         activity, p, mediumTf, rtl, modeCard,
                         null,
                         modeLabels,
+                        new int[]{2, 2},
                         () -> selectedIdx[0],
                         idx -> {
                             if (idx == 3 && !WallpaperStorage.hasPerChatWallpaper(activity, account, dialogId)) {
@@ -115,6 +116,7 @@ public final class PerChatWallpaperSheet {
                             selectedIdx[0] = idx;
                             if (idx == 0) {
                                 ChatWallpaperConfig.clearOverride(account, dialogId);
+                                WallpaperStorage.clearPerChatWallpaper(activity, account, dialogId);
                             } else if (idx == 1) {
                                 ChatWallpaperConfig.setOverride(
                                         account, dialogId, DesignConfig.WALLPAPER_MODE_GRADIENT);
@@ -143,26 +145,26 @@ public final class PerChatWallpaperSheet {
                     UiSheetComponents.addActionRow(
                             activity, p, mediumTf, rtl, modeCard,
                             Translator.get(Keys.PerChatWallpaperReset),
-                            0xFFEF4444,
+                            p.tokens.dangerRed,
                             true,
                             resetPerChat);
                 }
 
-                TextView statusTv = new TextView(activity);
-                statusTv.setText(cur != null
-                        ? Translator.get(Keys.PerChatWallpaperActiveBadge)
-                        : Translator.get(Keys.PerChatWallpaperDefault));
-                statusTv.setTextColor(p.textSecondary);
-                statusTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
-                statusTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
-                statusTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-                LinearLayout.LayoutParams sLp = UiSheetComponents.matchWrap();
-                sLp.setMargins(
-                        UiSheetComponents.dp(activity, 16),
-                        0,
-                        UiSheetComponents.dp(activity, 16),
-                        UiSheetComponents.dp(activity, 12));
-                modeCard.addView(statusTv, sLp);
+                if (cur != null) {
+                    TextView statusTv = new TextView(activity);
+                    statusTv.setText(Translator.get(Keys.PerChatWallpaperActiveBadge));
+                    statusTv.setTextColor(p.textSecondary);
+                    statusTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+                    statusTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
+                    statusTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+                    LinearLayout.LayoutParams sLp = UiSheetComponents.matchWrap();
+                    sLp.setMargins(
+                            UiSheetComponents.dp(activity, 16),
+                            0,
+                            UiSheetComponents.dp(activity, 16),
+                            UiSheetComponents.dp(activity, 12));
+                    modeCard.addView(statusTv, sLp);
+                }
             };
 
             rebind[0].run();

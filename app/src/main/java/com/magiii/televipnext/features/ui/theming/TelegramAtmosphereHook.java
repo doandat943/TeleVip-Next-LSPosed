@@ -298,27 +298,28 @@ public final class TelegramAtmosphereHook {
             if (host == null) return;
 
             int dialogsType = MappedReflect.getInt(dialogsActivity, "DialogsActivity", "dialogsType", 0);
-            if (dialogsType != 0) {
-                TelegramUiViewHelper.hideOverlay(host, null, TAG_DIALOGS_PARTICLES);
-                TelegramUiViewHelper.hideOverlay(host, null, TAG_HEADER_OVERLAY);
-                TelegramUiViewHelper.hideOverlay(host, null, TAG_TITLE_HAT_OVERLAY);
+            int folderId = MappedReflect.getInt(dialogsActivity, "DialogsActivity", "folderId", 0);
+            if (dialogsType != 0 || folderId != 0) {
+                TelegramUiViewHelper.hideOverlay(host, actionBar, TAG_DIALOGS_PARTICLES);
+                TelegramUiViewHelper.hideOverlay(host, actionBar, TAG_HEADER_OVERLAY);
+                TelegramUiViewHelper.hideOverlay(host, actionBar, TAG_TITLE_HAT_OVERLAY);
                 return;
             }
-
-            View existingParticles = host.findViewWithTag(TAG_DIALOGS_PARTICLES);
-            View existingHeader = host.findViewWithTag(TAG_HEADER_OVERLAY);
-            View existingHat = host.findViewWithTag(TAG_TITLE_HAT_OVERLAY);
 
             DesignConfig.State cfg = DesignConfig.getState();
             AtmospherePack pack = AtmosphereEngine.resolveActivePack();
             boolean show = cfg != null && cfg.applyAtmosphereToTelegram && pack.isActive();
 
             if (!show) {
-                if (existingParticles != null) existingParticles.setVisibility(View.GONE);
-                if (existingHeader != null) existingHeader.setVisibility(View.GONE);
-                if (existingHat != null) existingHat.setVisibility(View.GONE);
+                TelegramUiViewHelper.hideOverlay(host, actionBar, TAG_DIALOGS_PARTICLES);
+                TelegramUiViewHelper.hideOverlay(host, actionBar, TAG_HEADER_OVERLAY);
+                TelegramUiViewHelper.hideOverlay(host, actionBar, TAG_TITLE_HAT_OVERLAY);
                 return;
             }
+
+            View existingParticles = host.findViewWithTag(TAG_DIALOGS_PARTICLES);
+            View existingHeader = host.findViewWithTag(TAG_HEADER_OVERLAY);
+            View existingHat = host.findViewWithTag(TAG_TITLE_HAT_OVERLAY);
 
             Context ctx = host.getContext();
             boolean light = Theme.isLight();
@@ -427,9 +428,14 @@ public final class TelegramAtmosphereHook {
             //    mounted right above Telegram's 6 wallpaper layers and behind particles + chatListView)
             ChatWallpaperMoodOverlay.sync(host, contentView, chatListView, targetIdx, cfg, light);
 
-            // Recompute targetIdx right before chatListView after mood layer insertion
+            // Recompute targetIdx right before chatListView (or right after mood layer on fallback)
             if (chatListView != null && chatListView.getParent() == host) {
                 targetIdx = host.indexOfChild(chatListView);
+            } else {
+                View moodView = host.findViewWithTag(ChatWallpaperMoodOverlay.TAG);
+                if (moodView != null && moodView.getParent() == host) {
+                    targetIdx = host.indexOfChild(moodView) + 1;
+                }
             }
 
             AtmospherePack pack = AtmosphereEngine.resolveActivePack();
@@ -635,6 +641,17 @@ public final class TelegramAtmosphereHook {
             }
             decor.configure(pack, light);
             decor.bringToFront();
+            if (drawerHost.getRootWindowInsets() == null) {
+                final ViewGroup hostRef = drawerHost;
+                final AtmosphereArtwork.HeaderDecorView decorRef = decor;
+                final int targetDecorH = decorH;
+                drawerHost.post(() -> {
+                    if (decorRef.getParent() == hostRef && hostRef.getRootWindowInsets() != null) {
+                        int refreshedMargin = computeGarlandTopMarginPx(resolveSafeTopInset(hostRef), density);
+                        applyGarlandTopMargin(decorRef, refreshedMargin, targetDecorH);
+                    }
+                });
+            }
         } catch (Throwable ignored) {}
     }
 

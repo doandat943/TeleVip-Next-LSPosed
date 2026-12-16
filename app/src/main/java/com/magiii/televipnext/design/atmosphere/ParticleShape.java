@@ -13,6 +13,5 @@ public enum ParticleShape {
     SAKURA_PETAL,
     MAPLE_LEAF,
     BAT_SPARK,
-    FIREWORK_SPARK,
-    DOT_BOKEH
+    FIREWORK_SPARK
 }

@@ -23,8 +23,8 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * Pure bitmap/gradient/pattern rendering pipeline shared by {@link ChatWallpaperEngine},
- * {@link MainWallpaperEngine}, and {@code .attheme} export.
+ * Pure bitmap, mesh gradient, procedural pattern, and shared scrim/tint rendering pipeline
+ * used by {@link ChatWallpaperEngine}, {@link MainWallpaperEngine}, and {@link ChatWallpaperMoodOverlay}.
  */
 public final class WallpaperRenderer {
 
@@ -47,18 +47,31 @@ public final class WallpaperRenderer {
 
     public static String buildCacheKey(
             String mode, boolean isDark, boolean amoled, ColorTokens tokens, AtmospherePack pack, long imageVer) {
+        String matSlug = tokens != null ? tokens.material.slug : SurfaceMaterial.CLEAN.slug;
+        int acc = tokens != null ? tokens.accentBlue : 0;
+        int sec = tokens != null ? tokens.accentSecondary : 0;
+        String packKey = (DesignConfig.WALLPAPER_MODE_PATTERN.equals(mode) && pack != null) ? pack.id : "";
         return mode + "|" + isDark + "|" + amoled
-                + "|" + tokens.material.slug
-                + "|" + Integer.toHexString(tokens.accentBlue)
-                + "|" + Integer.toHexString(tokens.accentSecondary)
-                + "|" + (pack != null ? pack.id : "")
+                + "|" + matSlug
+                + "|" + Integer.toHexString(acc)
+                + "|" + Integer.toHexString(sec)
+                + "|" + packKey
                 + "|" + imageVer;
     }
 
-    /**
-     * Pure-Java, unit-testable 4-stop ambient mesh palette resolver for both runtime rendering
-     * and native Telegram {@code .attheme} export ({@code chat_wallpaper*} keys).
-     */
+    /** Shared dimming scrim color across Chat and Main screen wallpapers (light scrim in Light mode, pure black in AMOLED). */
+    public static int resolveDimScrimColor(boolean isDark, boolean amoled) {
+        if (!isDark) return 0xFFF5F7FB;
+        return amoled ? 0xFF000000 : 0xFF0A0D13;
+    }
+
+    /** Shared tint wash RGB across Chat and Main screen wallpapers (lifts WCAG-dark Light accents to pastel). */
+    public static int resolveTintWashColor(int accent, boolean isDark) {
+        int opaque = accent | 0xFF000000;
+        return isDark ? opaque : ContrastGuard.blend(0xFFFFFFFF, opaque, 0.55f);
+    }
+
+    /** Pure-Java, unit-testable 4-stop ambient mesh palette resolver. */
     public static int[] resolveGradientColors(ColorTokens tokens, boolean isDark, boolean amoled) {
         int acc = (tokens != null ? tokens.accentBlue : (isDark ? 0xFF60A5FA : 0xFF2563EB)) | 0xFF000000;
         int sec = (tokens != null ? tokens.accentSecondary : (isDark ? 0xFFA78BFA : 0xFF7C3AED)) | 0xFF000000;
@@ -298,15 +311,17 @@ public final class WallpaperRenderer {
             AtmospherePack pack,
             boolean isDark,
             boolean amoled) {
+        int acc = (tokens != null ? tokens.accentBlue : (isDark ? 0xFF60A5FA : 0xFF2563EB)) | 0xFF000000;
+        int sec = (tokens != null ? tokens.accentSecondary : (isDark ? 0xFFA78BFA : 0xFF7C3AED)) | 0xFF000000;
         int motifColor = isDark
-                ? ContrastGuard.blend(0xFFFFFFFF, tokens.accentBlue, 0.35f)
-                : ContrastGuard.blend(tokens.accentBlue, tokens.accentSecondary, 0.35f);
+                ? ContrastGuard.blend(0xFFFFFFFF, acc, 0.35f)
+                : ContrastGuard.blend(acc, 0xFFFFFFFF, 0.28f);
         int secondaryColor = isDark
-                ? ContrastGuard.blend(0xFFFFFFFF, tokens.accentSecondary, 0.40f)
-                : tokens.accentSecondary;
+                ? ContrastGuard.blend(0xFFFFFFFF, sec, 0.40f)
+                : ContrastGuard.blend(sec, 0xFFFFFFFF, 0.28f);
 
-        int strokeAlpha = amoled ? 26 : (isDark ? 32 : 28);
-        int fillAlpha = amoled ? 16 : (isDark ? 20 : 18);
+        int strokeAlpha = amoled ? 26 : (isDark ? 32 : 22);
+        int fillAlpha = amoled ? 16 : (isDark ? 20 : 14);
 
         Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
         stroke.setStyle(Paint.Style.STROKE);

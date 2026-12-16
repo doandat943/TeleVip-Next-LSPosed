@@ -329,13 +329,10 @@ public final class AtmosphereArtwork {
     /** Creates a crisp 24x24 vector icon representing any {@link AtmospherePack}. */
     public static Drawable createPackIconDrawable(final AtmospherePack pack, final int fallbackTint) {
         return new Drawable() {
-            private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
             private final Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
             private int alpha = 255;
-            private ColorFilter colorFilter;
 
             {
-                fill.setStyle(Paint.Style.FILL);
                 stroke.setStyle(Paint.Style.STROKE);
                 stroke.setStrokeCap(Paint.Cap.ROUND);
                 stroke.setStrokeJoin(Paint.Join.ROUND);
@@ -353,8 +350,7 @@ public final class AtmosphereArtwork {
                 canvas.translate(b.left + (b.width() - 24f * s) * 0.5f, b.top + (b.height() - 24f * s) * 0.5f);
                 canvas.scale(s, s);
                 if (pack == null || pack.isNone()) {
-                    stroke.setColor(fallbackTint);
-                    stroke.setAlpha(alpha);
+                    stroke.setColor(fallbackTint | 0xFF000000);
                     stroke.setStrokeWidth(1.8f);
                     canvas.drawCircle(12f, 12f, 7.5f, stroke);
                     canvas.drawLine(6.8f, 17.2f, 17.2f, 6.8f, stroke);
@@ -369,13 +365,9 @@ public final class AtmosphereArtwork {
 
             @Override public void setAlpha(int alpha) {
                 this.alpha = Math.max(0, Math.min(255, alpha));
-                fill.setAlpha(this.alpha);
-                stroke.setAlpha(this.alpha);
                 invalidateSelf();
             }
             @Override public void setColorFilter(ColorFilter cf) {
-                this.colorFilter = cf;
-                fill.setColorFilter(cf);
                 stroke.setColorFilter(cf);
                 invalidateSelf();
             }
@@ -388,7 +380,7 @@ public final class AtmosphereArtwork {
      * flagship cultural/holiday garland cleanly beneath the status bar (Vietnamese bamboo, Nón Lá
      * &amp; lotus garland, Tết Hội An lanterns, Christmas glowing fairy lights with socket caps &amp;
      * 2-ring halos, Mid-Autumn moon &amp; star lanterns, Sakura branch, Korean autumn canopy,
-     * Halloween crescent moon &amp; bats, New Year fireworks, or custom WebP header banner).
+     * Halloween crescent moon &amp; bats, or New Year fireworks).
      */
     public static final class HeaderDecorView extends View {
         private static final int[] FAIRY_BULB_COLORS = new int[]{
@@ -450,7 +442,7 @@ public final class AtmosphereArtwork {
             if (startUptimeMs < 0L) {
                 startUptimeMs = SystemClock.uptimeMillis();
             }
-            if (pack.headerMotif != AtmospherePack.HeaderMotif.NONE) {
+            if (pack.headerMotif != AtmospherePack.HeaderMotif.NONE && getVisibility() == VISIBLE) {
                 postInvalidateOnAnimation();
             }
         }
@@ -465,7 +457,7 @@ public final class AtmosphereArtwork {
         protected void onWindowVisibilityChanged(int visibility) {
             super.onWindowVisibilityChanged(visibility);
             windowVisible = (visibility == VISIBLE);
-            if (attached && windowVisible && pack.headerMotif != AtmospherePack.HeaderMotif.NONE) {
+            if (attached && windowVisible && getVisibility() == VISIBLE && pack.headerMotif != AtmospherePack.HeaderMotif.NONE) {
                 postInvalidateOnAnimation();
             }
         }
@@ -759,12 +751,17 @@ public final class AtmosphereArtwork {
             float glow = 0.76f + 0.24f * (float) Math.sin(tSec * 1.5f);
 
             // Soft 2-ring warm moonlight aura
-            glowPaint.setColor(ContrastGuard.withAlpha(0xFFFDE047, Math.round(34 * glow)));
+            glowPaint.setColor(ContrastGuard.withAlpha(light ? 0xFFF59E0B : 0xFFFDE047, Math.round((light ? 42 : 34) * glow)));
             canvas.drawCircle(moonX, moonY, 17f * density, glowPaint);
-            glowPaint.setColor(ContrastGuard.withAlpha(0xFFFBBF24, Math.round(62 * glow)));
+            glowPaint.setColor(ContrastGuard.withAlpha(light ? 0xFFD97706 : 0xFFFBBF24, Math.round((light ? 72 : 62) * glow)));
             canvas.drawCircle(moonX, moonY, 11.5f * density, glowPaint);
-            fillPaint.setColor(0xFFFEF08A);
+            fillPaint.setColor(light ? 0xFFFACC15 : 0xFFFEF08A);
             canvas.drawCircle(moonX, moonY, 8.0f * density, fillPaint);
+            if (light) {
+                strokePaint.setColor(0x99B45309);
+                strokePaint.setStrokeWidth(0.8f * density);
+                canvas.drawCircle(moonX, moonY, 8.0f * density, strokePaint);
+            }
 
             // Hanging Đèn Ông Sao star lanterns along top gold thread
             for (int i = 0; i < 7; i++) {
@@ -854,13 +851,17 @@ public final class AtmosphereArtwork {
         private void drawHalloweenHeader(Canvas canvas, int w, int h, float tSec) {
             float cy = Math.min(h * 0.44f, 13.5f * density);
             float mx = w - 30f * density;
-            glowPaint.setColor(0x44A78BFA);
+            glowPaint.setColor(light ? 0x387C3AED : 0x44A78BFA);
             canvas.drawCircle(mx, cy, 14f * density, glowPaint);
-            fillPaint.setColor(0xFFC4B5FD);
-            canvas.drawCircle(mx, cy, 7.5f * density, fillPaint);
-            // Carve subtle crescent shadow
-            fillPaint.setColor(light ? 0xDDEDE9FE : 0xDD1E1B4B);
-            canvas.drawCircle(mx + 2.8f * density, cy - 1.5f * density, 6.2f * density, fillPaint);
+            // True vector crescent path (never paints a background-colored circle patch)
+            fillPaint.setColor(light ? 0xFF7C3AED : 0xFFC4B5FD);
+            float mr = 7.5f * density;
+            shapePath.reset();
+            shapePath.moveTo(mx + mr * 0.25f, cy - mr * 0.95f);
+            shapePath.cubicTo(mx - mr * 1.15f, cy - mr * 0.75f, mx - mr * 1.15f, cy + mr * 0.85f, mx + mr * 0.35f, cy + mr * 0.92f);
+            shapePath.cubicTo(mx - mr * 0.35f, cy + mr * 0.45f, mx - mr * 0.38f, cy - mr * 0.45f, mx + mr * 0.25f, cy - mr * 0.95f);
+            shapePath.close();
+            canvas.drawPath(shapePath, fillPaint);
 
             for (int i = 0; i < 7; i++) {
                 float x = (0.08f + i * 0.13f) * w;
@@ -894,7 +895,8 @@ public final class AtmosphereArtwork {
                 float cx = ((i + 0.5f) / 6f) * w;
                 float burst = 0.55f + 0.45f * (float) Math.sin(tSec * 2.4f + i * 1.35f);
                 float r = (5.8f + 5.6f * burst) * density;
-                int c = FIREWORK_COLORS[i % FIREWORK_COLORS.length];
+                int rawCol = FIREWORK_COLORS[i % FIREWORK_COLORS.length];
+                int c = light ? ContrastGuard.blend(rawCol, 0xFF1E1B4B, 0.28f) : rawCol;
                 glowPaint.setColor(ContrastGuard.withAlpha(c, Math.round(45 * burst)));
                 canvas.drawCircle(cx, cy, r * 1.15f, glowPaint);
                 strokePaint.setColor(ContrastGuard.withAlpha(c, Math.round(230 * burst)));
@@ -907,7 +909,7 @@ public final class AtmosphereArtwork {
                     float y2 = cy + (float) (Math.sin(a) * r);
                     canvas.drawLine(x1, y1, x2, y2, strokePaint);
                 }
-                fillPaint.setColor(ContrastGuard.withAlpha(Color.WHITE, Math.round(220 * burst)));
+                fillPaint.setColor(ContrastGuard.withAlpha(light ? c : Color.WHITE, Math.round(220 * burst)));
                 canvas.drawCircle(cx, cy, 1.5f * density, fillPaint);
             }
         }

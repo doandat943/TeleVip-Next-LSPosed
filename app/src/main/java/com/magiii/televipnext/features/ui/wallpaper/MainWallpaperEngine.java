@@ -26,6 +26,7 @@ import com.magiii.televipnext.core.utils.MainThread;
 import com.magiii.televipnext.core.utils.Utils;
 import com.magiii.televipnext.design.atmosphere.AtmosphereEngine;
 import com.magiii.televipnext.design.atmosphere.AtmospherePack;
+import com.magiii.televipnext.design.atmosphere.AtmospherePacks;
 import com.magiii.televipnext.design.custom.DesignConfig;
 import com.magiii.televipnext.design.tokens.ColorTokens;
 import com.magiii.televipnext.design.tokens.PaletteEngine;
@@ -100,6 +101,7 @@ public final class MainWallpaperEngine {
             Collections.synchronizedMap(new WeakHashMap<>());
     private static final Set<Class<?>> HOOKED_CONTENT_CLASSES = Collections.synchronizedSet(new HashSet<>());
     private static final AtomicLong NATIVE_WALLPAPER_EPOCH = new AtomicLong(0L);
+    private static final AtomicLong BITMAP_READY_EPOCH = new AtomicLong(0L);
     private static final Map<View, Boolean> SUPPRESSED_FADE_VIEWS =
             Collections.synchronizedMap(new WeakHashMap<>());
     private static final Set<Class<?>> HOOKED_FADE_CLASSES = Collections.synchronizedSet(new HashSet<>());
@@ -113,6 +115,7 @@ public final class MainWallpaperEngine {
         WeakReference<ViewGroup> contentRef;
         final List<WeakReference<View>> fadeViews = new ArrayList<>();
         final Map<View, Drawable> clearedBackgrounds = new WeakHashMap<>();
+        Boolean clearedInDark;
     }
 
     private static DialogsState getOrCreateDialogsState(Object dialogsActivity, ViewGroup fallbackContentView) {
@@ -212,6 +215,9 @@ public final class MainWallpaperEngine {
             sb.append('|').append(DesignConfig.normalizeWallpaperMode(st.telegramChatWallpaperMode))
                     .append('|').append(st.telegramChatWallpaperImageVer);
         }
+        if (DesignConfig.WALLPAPER_MODE_PATTERN.equals(resolveEffectiveMode(st))) {
+            sb.append('|').append(st.applyAtmosphereToTelegram);
+        }
         return sb.toString();
     }
 
@@ -225,7 +231,10 @@ public final class MainWallpaperEngine {
                 syncMainTabsFade(mt);
             }
         }
-        String sig = buildMainWallpaperSignature(DesignConfig.getState());
+        String sig = buildMainWallpaperSignature(DesignConfig.getState())
+                + "|" + (!Theme.isLight())
+                + "|" + NATIVE_WALLPAPER_EPOCH.get()
+                + "|" + BITMAP_READY_EPOCH.get();
         boolean changed = !sig.equals(lastGlassWallpaperSig);
         boolean glassRelevant = active || lastGlassSyncActive;
         lastGlassWallpaperSig = sig;
@@ -303,7 +312,9 @@ public final class MainWallpaperEngine {
             effectiveMode = DesignConfig.WALLPAPER_MODE_GRADIENT;
         }
 
-        AtmospherePack pack = AtmosphereEngine.resolveActivePack();
+        AtmospherePack pack = cfg.applyAtmosphereToTelegram
+                ? AtmosphereEngine.resolveActivePack()
+                : AtmospherePacks.NONE;
         String key = WallpaperRenderer.buildCacheKey(effectiveMode, isDark, amoled, tokens, pack, ver)
                 + "|" + fromChat + "|" + blur;
 
@@ -337,6 +348,7 @@ public final class MainWallpaperEngine {
                 base.recycle();
             }
             if (BITMAP_SLOT.completeInFlight(key, isDark, finalBmp)) {
+                BITMAP_READY_EPOCH.incrementAndGet();
                 refreshAll();
             }
         } catch (Throwable t) {
@@ -393,6 +405,7 @@ public final class MainWallpaperEngine {
             if (raw != null) {
                 if (blur <= 0) {
                     BITMAP_SLOT.putImmediate(key, isDark, raw);
+                    BITMAP_READY_EPOCH.incrementAndGet();
                     bmp = raw;
                 } else {
                     WallpaperRenderer.executor().execute(() -> {
@@ -403,6 +416,7 @@ public final class MainWallpaperEngine {
                             }
                             Bitmap finalBmp = blurred != null ? blurred : raw;
                             if (BITMAP_SLOT.completeInFlight(key, isDark, finalBmp)) {
+                                BITMAP_READY_EPOCH.incrementAndGet();
                                 refreshAll();
                             }
                         } catch (Throwable t) {
@@ -528,17 +542,15 @@ public final class MainWallpaperEngine {
         }
 
         if (snap.tint && snap.tokens != null) {
-            int accent = snap.tokens.accentBlue;
+            int wash = WallpaperRenderer.resolveTintWashColor(snap.tokens.accentBlue, snap.isDark);
             int tintAlpha = snap.isDark ? (snap.amoled ? 10 : 22) : 16;
-            overlayPaint.setColor(Color.argb(tintAlpha, Color.red(accent), Color.green(accent), Color.blue(accent)));
+            overlayPaint.setColor(Color.argb(tintAlpha, Color.red(wash), Color.green(wash), Color.blue(wash)));
             canvas.drawRect(0f, 0f, width, height, overlayPaint);
         }
 
         if (snap.dimPercent > 0) {
             int alpha = Math.max(0, Math.min(255, Math.round(snap.dimPercent / 100f * 255f)));
-            int scrimBase = snap.isDark
-                    ? (snap.amoled ? 0xFF000000 : 0xFF0A0D13)
-                    : 0xFFF5F7FB;
+            int scrimBase = WallpaperRenderer.resolveDimScrimColor(snap.isDark, snap.amoled);
             overlayPaint.setColor(Color.argb(alpha, Color.red(scrimBase), Color.green(scrimBase), Color.blue(scrimBase)));
             canvas.drawRect(0f, 0f, width, height, overlayPaint);
         }
@@ -742,6 +754,9 @@ public final class MainWallpaperEngine {
         Drawable bg = v.getBackground();
         if (bg == null) return;
         synchronized (state) {
+            if (state.clearedBackgrounds.isEmpty()) {
+                state.clearedInDark = !Theme.isLight();
+            }
             state.clearedBackgrounds.putIfAbsent(v, bg);
         }
         v.setBackground(null);
@@ -749,16 +764,27 @@ public final class MainWallpaperEngine {
 
     private static void restoreOpaqueListBackgrounds(DialogsState state) {
         if (state == null) return;
+        boolean polarityChanged;
         synchronized (state) {
-            for (Map.Entry<View, Drawable> entry : state.clearedBackgrounds.entrySet()) {
-                View v = entry.getKey();
-                Drawable saved = entry.getValue();
-                if (v != null && saved != null && v.getBackground() == null) {
-                    v.setBackground(saved);
-                    v.invalidate();
+            boolean curDark = !Theme.isLight();
+            polarityChanged = !state.clearedBackgrounds.isEmpty()
+                    && state.clearedInDark != null
+                    && state.clearedInDark.booleanValue() != curDark;
+            if (!polarityChanged) {
+                for (Map.Entry<View, Drawable> entry : state.clearedBackgrounds.entrySet()) {
+                    View v = entry.getKey();
+                    Drawable saved = entry.getValue();
+                    if (v != null && saved != null && v.getBackground() == null) {
+                        v.setBackground(saved);
+                        v.invalidate();
+                    }
                 }
             }
             state.clearedBackgrounds.clear();
+            state.clearedInDark = null;
+        }
+        if (polarityChanged) {
+            Theme.refreshCurrentThemeColors();
         }
     }
 

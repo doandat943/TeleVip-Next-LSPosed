@@ -51,43 +51,56 @@ public final class ChatWallpaperMoodOverlay {
                 });
 
         Drawable tintDrawable = null;
+        boolean isDark = !light;
+        boolean amoled = isDark && cfg != null && cfg.amoledBlackTelegram;
         if (wantTint) {
             ColorTokens tokens = PaletteEngine.resolve(light);
             int topAlpha;
             int midAlpha;
             int botAlpha;
-            switch (tokens.material) {
-                case NEON_AURORA:
-                    topAlpha = light ? 44 : 62;
-                    midAlpha = light ? 22 : 34;
-                    botAlpha = light ? 36 : 52;
-                    break;
-                case FROSTED_GLASS:
-                    topAlpha = light ? 34 : 46;
-                    midAlpha = light ? 16 : 24;
-                    botAlpha = light ? 28 : 40;
-                    break;
-                case MATERIAL_YOU:
-                    topAlpha = light ? 30 : 42;
-                    midAlpha = light ? 16 : 24;
-                    botAlpha = light ? 24 : 36;
-                    break;
-                case CLEAN:
-                default:
-                    topAlpha = light ? 20 : 28;
-                    midAlpha = light ? 10 : 14;
-                    botAlpha = light ? 18 : 24;
-                    break;
+            if (amoled) {
+                topAlpha = 10;
+                midAlpha = 6;
+                botAlpha = 8;
+            } else {
+                switch (tokens.material) {
+                    case NEON_AURORA:
+                        topAlpha = light ? 36 : 56;
+                        midAlpha = light ? 18 : 30;
+                        botAlpha = light ? 30 : 46;
+                        break;
+                    case FROSTED_GLASS:
+                        topAlpha = light ? 28 : 42;
+                        midAlpha = light ? 14 : 22;
+                        botAlpha = light ? 24 : 36;
+                        break;
+                    case MATERIAL_YOU:
+                        topAlpha = light ? 26 : 38;
+                        midAlpha = light ? 14 : 20;
+                        botAlpha = light ? 20 : 32;
+                        break;
+                    case CLEAN:
+                    default:
+                        topAlpha = light ? 18 : 26;
+                        midAlpha = light ? 9 : 13;
+                        botAlpha = light ? 15 : 22;
+                        break;
+                }
             }
-            int cTop = ContrastGuard.withAlpha(tokens.glowPrimary != 0 ? tokens.glowPrimary : tokens.accentBlue, topAlpha);
-            int cMid = ContrastGuard.withAlpha(tokens.accentBlue, midAlpha);
-            int cBot = ContrastGuard.withAlpha(tokens.glowSecondary != 0 ? tokens.glowSecondary : tokens.accentSecondary, botAlpha);
+            int primaryWash = WallpaperRenderer.resolveTintWashColor(tokens.accentBlue, isDark);
+            int secondaryWash = WallpaperRenderer.resolveTintWashColor(tokens.accentSecondary, isDark);
+            int cTop = ContrastGuard.withAlpha(primaryWash, topAlpha);
+            int cMid = ContrastGuard.withAlpha(primaryWash, midAlpha);
+            int cBot = ContrastGuard.withAlpha(secondaryWash, botAlpha);
             tintDrawable = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{cTop, cMid, cBot});
         }
 
-        Drawable dimDrawable = wantDim
-                ? new ColorDrawable(Color.argb(Math.round(dimPercent * 2.55f), 0, 0, 0))
-                : null;
+        Drawable dimDrawable = null;
+        if (wantDim) {
+            int scrimBase = WallpaperRenderer.resolveDimScrimColor(isDark, amoled);
+            int alpha = Math.max(0, Math.min(255, Math.round(dimPercent * 2.55f)));
+            dimDrawable = new ColorDrawable(Color.argb(alpha, Color.red(scrimBase), Color.green(scrimBase), Color.blue(scrimBase)));
+        }
 
         if (tintDrawable != null && dimDrawable != null) {
             moodView.setBackground(new LayerDrawable(new Drawable[]{tintDrawable, dimDrawable}));

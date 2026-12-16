@@ -60,25 +60,12 @@ final class WallpaperBitmapSlot<T> {
         }
     }
 
-    boolean claimInFlight(String key) {
-        if (key == null) return false;
-        synchronized (lock) {
-            if (!key.equals(inFlightKey)) {
-                inFlightKey = key;
-                return true;
-            }
-            return false;
-        }
-    }
-
     void putImmediate(String key, boolean isDark, T value) {
         synchronized (lock) {
             cachedKey = key != null ? key : "";
             cachedIsDark = isDark;
             cachedValue = value;
-            if (key != null && key.equals(inFlightKey)) {
-                inFlightKey = "";
-            }
+            inFlightKey = "";
         }
     }
 
