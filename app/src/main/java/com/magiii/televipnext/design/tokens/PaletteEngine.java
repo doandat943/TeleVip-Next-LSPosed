@@ -295,6 +295,7 @@ public final class PaletteEngine {
                 pillFillTop, pillFillBottom, pillBorderTop, pillBorderBottom,
                 tabThumbTop, tabThumbBorderTop,
                 textPrimary, textSecondary, textTertiary,
+                rawAccent, rawSecondary,
                 accentBlue, accentSecondary, accentText, onAccentText,
                 dangerRed, warningOrange, successGreen,
                 nativeChipBg, nativeChipText, nativeChipBorder, restartBadgeBg, restartBadgeText,

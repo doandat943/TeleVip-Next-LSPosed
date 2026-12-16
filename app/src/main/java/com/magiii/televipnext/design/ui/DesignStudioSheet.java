@@ -35,8 +35,9 @@ import java.util.List;
  * <ul>
  *     <li><b>Tab 1 — Style:</b> Horizontal Surface Material carousel, Hide Seen-style collapsible
  *         Telegram Theme switch group, and AMOLED Pure Black toggle.</li>
- *     <li><b>Tab 2 — Wallpapers:</b> Dedicated Chat Background and Main Screen Wallpaper cards
- *         delegated to {@link DesignWallpapersTabBuilder}.</li>
+ *     <li><b>Tab 2 — Wallpapers:</b> Unified Chat &amp; Main Screen switcher with live interactive
+ *         preview, miniature wallpaper tiles, and consistent tint/dim/blur adjustments delegated to
+ *         {@link DesignWallpapersTabBuilder}.</li>
  *     <li><b>Tab 3 — Atmosphere:</b> Live preview banner, Off / Auto Seasonal / 8 Cultural &amp;
  *         Holiday packs, motion &amp; explicit accent tint controls, and collapsible Telegram
  *         overlay switches delegated to {@link DesignAtmosphereTabBuilder}.</li>
@@ -198,6 +199,7 @@ public final class DesignStudioSheet {
             }
 
             final int[] savedMaterialScrollX = {-1};
+            final int[] wallpaperScope = {0};
             final boolean[] tgThemeExpanded = {false};
             final boolean[] tgAtmosphereExpanded = {false};
             final Runnable[] rebindAll = new Runnable[1];
@@ -230,7 +232,7 @@ public final class DesignStudioSheet {
                 populateStyleTab(activity, tabs.pages[TAB_STYLE], fresh, mediumTf, rtl,
                         savedMaterialScrollX, tgThemeExpanded, onDesignChanged, notifyAndRebind, freshUi);
                 DesignWallpapersTabBuilder.populateWallpapersTab(activity, tabs.pages[TAB_WALLPAPERS],
-                        fresh, mediumTf, rtl, notifyAndRebind, showSheetToast, isSheetShowing, freshUi);
+                        fresh, mediumTf, rtl, wallpaperScope, notifyAndRebind, showSheetToast, isSheetShowing, freshUi);
                 DesignAtmosphereTabBuilder.populateAtmosphereTab(activity, tabs.pages[TAB_ATMOSPHERE],
                         fresh, mediumTf, rtl, tgAtmosphereExpanded, notifyAndRebind, freshUi);
                 if (glassSupported) {
@@ -246,7 +248,7 @@ public final class DesignStudioSheet {
             populateStyleTab(activity, tabs.pages[TAB_STYLE], initialPalette, mediumTf, rtl,
                     savedMaterialScrollX, tgThemeExpanded, onDesignChanged, notifyAndRebind, initialUi);
             DesignWallpapersTabBuilder.populateWallpapersTab(activity, tabs.pages[TAB_WALLPAPERS],
-                    initialPalette, mediumTf, rtl, notifyAndRebind, showSheetToast, isSheetShowing, initialUi);
+                    initialPalette, mediumTf, rtl, wallpaperScope, notifyAndRebind, showSheetToast, isSheetShowing, initialUi);
             DesignAtmosphereTabBuilder.populateAtmosphereTab(activity, tabs.pages[TAB_ATMOSPHERE],
                     initialPalette, mediumTf, rtl, tgAtmosphereExpanded, notifyAndRebind, initialUi);
             if (glassSupported) {

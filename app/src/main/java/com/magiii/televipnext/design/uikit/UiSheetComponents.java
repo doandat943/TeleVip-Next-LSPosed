@@ -106,6 +106,12 @@ public final class UiSheetComponents {
      * Walks upward from {@code view} and expands any collapsed {@link ExpandableSwitchGroup}
      * containers so deep-link / search arrival always reveals and scrolls cleanly to child rows.
      */
+    public static void setRevealRunner(View view, Runnable revealRunner) {
+        if (view != null) {
+            view.setTag(TAG_EXPAND_RUNNER, revealRunner);
+        }
+    }
+
     public static void ensureAncestorsExpanded(View view) {
         if (view == null) return;
         ViewParent cur = view.getParent();

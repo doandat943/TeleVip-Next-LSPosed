@@ -1864,6 +1864,8 @@ public class Keys {
     public static final String DesignTelegramSurfacesDesc = "DesignTelegramSurfacesDesc";
     public static final String DesignTelegramBubbles = "DesignTelegramBubbles";
     public static final String DesignTelegramBubblesDesc = "DesignTelegramBubblesDesc";
+    public static final String DesignWallpaperScopeChat = "DesignWallpaperScopeChat";
+    public static final String DesignWallpaperScopeMain = "DesignWallpaperScopeMain";
     public static final String DesignChatWallpaperTint = "DesignChatWallpaperTint";
     public static final String DesignChatWallpaperTintDesc = "DesignChatWallpaperTintDesc";
     public static final String DesignChatWallpaperDim = "DesignChatWallpaperDim";

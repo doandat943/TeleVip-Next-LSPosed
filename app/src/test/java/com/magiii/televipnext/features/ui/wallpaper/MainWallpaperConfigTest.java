@@ -53,7 +53,7 @@ public class MainWallpaperConfigTest {
         def.telegramMainWallpaperImageVer = -10L;
         def.normalize();
         assertEquals(DesignConfig.MAIN_WALLPAPER_OFF, def.telegramMainWallpaperMode);
-        assertEquals(85, def.telegramMainWallpaperDim);
+        assertEquals(75, def.telegramMainWallpaperDim);
         assertEquals(0, def.telegramMainWallpaperBlur);
         assertEquals(0L, def.telegramMainWallpaperImageVer);
 
@@ -204,5 +204,16 @@ public class MainWallpaperConfigTest {
         st.telegramChatWallpaperImageVer = 42L;
         String verSig = MainWallpaperEngine.buildMainWallpaperSignature(st);
         assertTrue(!chatGradSig.equals(verSig));
+
+        // SurfaceMaterial changes must NOT invalidate Main Wallpaper, while AccentColor MUST
+        st.material = "clean";
+        String matCleanSig = MainWallpaperEngine.buildMainWallpaperSignature(st);
+        st.material = "clean_2";
+        assertEquals(matCleanSig, MainWallpaperEngine.buildMainWallpaperSignature(st));
+        st.material = "frosted_glass";
+        assertEquals(matCleanSig, MainWallpaperEngine.buildMainWallpaperSignature(st));
+
+        st.accentColor = "emerald";
+        assertTrue(!matCleanSig.equals(MainWallpaperEngine.buildMainWallpaperSignature(st)));
     }
 }

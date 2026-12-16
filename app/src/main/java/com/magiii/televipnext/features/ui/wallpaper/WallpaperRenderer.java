@@ -14,7 +14,6 @@ import android.graphics.Shader;
 import com.magiii.televipnext.design.atmosphere.AtmospherePack;
 import com.magiii.televipnext.design.atmosphere.AtmospherePacks;
 import com.magiii.televipnext.design.custom.DesignConfig;
-import com.magiii.televipnext.design.material.SurfaceMaterial;
 import com.magiii.televipnext.design.tokens.ColorTokens;
 import com.magiii.televipnext.design.tokens.ContrastGuard;
 
@@ -47,16 +46,23 @@ public final class WallpaperRenderer {
 
     public static String buildCacheKey(
             String mode, boolean isDark, boolean amoled, ColorTokens tokens, AtmospherePack pack, long imageVer) {
-        String matSlug = tokens != null ? tokens.material.slug : SurfaceMaterial.CLEAN.slug;
-        int acc = tokens != null ? tokens.accentBlue : 0;
-        int sec = tokens != null ? tokens.accentSecondary : 0;
+        int acc = tokens != null ? tokens.accentSeed : 0;
+        int sec = tokens != null ? tokens.accentSecondarySeed : 0;
         String packKey = (DesignConfig.WALLPAPER_MODE_PATTERN.equals(mode) && pack != null) ? pack.id : "";
         return mode + "|" + isDark + "|" + amoled
-                + "|" + matSlug
                 + "|" + Integer.toHexString(acc)
                 + "|" + Integer.toHexString(sec)
                 + "|" + packKey
                 + "|" + imageVer;
+    }
+
+    /**
+     * Accent tint wash applies only to Telegram's native wallpaper or a user Photo; Gradient and
+     * Pattern are already synthesized from the active Accent Color, so tinting them would double-wash.
+     */
+    public static boolean isTintApplicable(String effectiveMode) {
+        return DesignConfig.WALLPAPER_MODE_TELEGRAM.equals(effectiveMode)
+                || DesignConfig.WALLPAPER_MODE_IMAGE.equals(effectiveMode);
     }
 
     /** Shared dimming scrim color across Chat and Main screen wallpapers (light scrim in Light mode, pure black in AMOLED). */
@@ -71,69 +77,96 @@ public final class WallpaperRenderer {
         return isDark ? opaque : ContrastGuard.blend(0xFFFFFFFF, opaque, 0.55f);
     }
 
-    /** Pure-Java, unit-testable 4-stop ambient mesh palette resolver. */
+    /**
+     * Pure-Java, unit-testable 4-stop ambient mesh palette resolver driven strictly by
+     * {@code AccentColor} tokens and Light/Dark/AMOLED mode (independent of SurfaceMaterial).
+     */
     public static int[] resolveGradientColors(ColorTokens tokens, boolean isDark, boolean amoled) {
-        int acc = (tokens != null ? tokens.accentBlue : (isDark ? 0xFF60A5FA : 0xFF2563EB)) | 0xFF000000;
-        int sec = (tokens != null ? tokens.accentSecondary : (isDark ? 0xFFA78BFA : 0xFF7C3AED)) | 0xFF000000;
-        SurfaceMaterial mat = tokens != null ? tokens.material : SurfaceMaterial.CLEAN;
+        int acc = (tokens != null ? tokens.accentSeed : (isDark ? 0xFF60A5FA : 0xFF2563EB)) | 0xFF000000;
+        int sec = (tokens != null ? tokens.accentSecondarySeed : (isDark ? 0xFFA78BFA : 0xFF7C3AED)) | 0xFF000000;
 
         if (isDark) {
             if (amoled) {
-                int c0 = ContrastGuard.blend(0xFF000000, acc, 0.09f);
-                int c1 = 0xFF000000;
-                int c2 = ContrastGuard.blend(0xFF000000, sec, 0.10f);
-                int c3 = 0xFF010204;
-                return new int[]{c0, c1, c2, c3};
+                return new int[]{
+                        ContrastGuard.blend(0xFF000000, acc, 0.09f),
+                        0xFF000000,
+                        ContrastGuard.blend(0xFF000000, sec, 0.10f),
+                        0xFF010204
+                };
             }
-            switch (mat) {
-                case FROSTED_GLASS:
-                    return new int[]{
-                            ContrastGuard.blend(0xFF0B1322, acc, 0.24f),
-                            ContrastGuard.blend(0xFF0F182C, sec, 0.22f),
-                            ContrastGuard.blend(0xFF0A101E, acc, 0.20f),
-                            ContrastGuard.blend(0xFF121C32, sec, 0.24f)
-                    };
-                case CLEAN_2:
-                    return new int[]{
-                            ContrastGuard.blend(0xFF101520, acc, 0.22f),
-                            ContrastGuard.blend(0xFF161A26, sec, 0.18f),
-                            ContrastGuard.blend(0xFF0D111A, acc, 0.15f),
-                            ContrastGuard.blend(0xFF1A1E2B, sec, 0.20f)
-                    };
-                case CLEAN:
-                default:
-                    return new int[]{
-                            ContrastGuard.blend(0xFF121822, acc, 0.14f),
-                            ContrastGuard.blend(0xFF151C28, sec, 0.12f),
-                            ContrastGuard.blend(0xFF0E131B, acc, 0.10f),
-                            ContrastGuard.blend(0xFF171E2A, sec, 0.14f)
-                    };
-            }
+            return new int[]{
+                    ContrastGuard.blend(0xFF101520, acc, 0.22f),
+                    ContrastGuard.blend(0xFF161A26, sec, 0.18f),
+                    ContrastGuard.blend(0xFF0D111A, acc, 0.16f),
+                    ContrastGuard.blend(0xFF1A1E2B, sec, 0.20f)
+            };
         }
 
-        switch (mat) {
-            case FROSTED_GLASS:
-                return new int[]{
-                        ContrastGuard.blend(0xFFF6F9FF, acc, 0.15f),
-                        ContrastGuard.blend(0xFFF3F6FE, sec, 0.14f),
-                        ContrastGuard.blend(0xFFF8F5FF, acc, 0.12f),
-                        ContrastGuard.blend(0xFFF1F6FD, sec, 0.15f)
-                };
-            case CLEAN_2:
-                return new int[]{
-                        ContrastGuard.blend(0xFFFAF9FC, acc, 0.12f),
-                        ContrastGuard.blend(0xFFFDF9FA, sec, 0.10f),
-                        ContrastGuard.blend(0xFFF6F8FC, acc, 0.09f),
-                        ContrastGuard.blend(0xFFF9F6FB, sec, 0.12f)
-                };
-            case CLEAN:
-            default:
-                return new int[]{
-                        ContrastGuard.blend(0xFFF7F9FC, acc, 0.09f),
-                        ContrastGuard.blend(0xFFF9F8FC, sec, 0.08f),
-                        ContrastGuard.blend(0xFFF3F6FB, acc, 0.08f),
-                        ContrastGuard.blend(0xFFF7F5FB, sec, 0.09f)
-                };
+        return new int[]{
+                ContrastGuard.blend(0xFFFAF9FC, acc, 0.12f),
+                ContrastGuard.blend(0xFFFDF9FA, sec, 0.10f),
+                ContrastGuard.blend(0xFFF6F8FC, acc, 0.09f),
+                ContrastGuard.blend(0xFFF9F6FB, sec, 0.12f)
+        };
+    }
+
+    /**
+     * Draws a live miniature or banner preview using the exact same mesh gradient, procedural
+     * pattern, and center-crop photo pipeline as real Telegram wallpapers.
+     */
+    public static void drawWallpaperPreview(
+            Canvas canvas,
+            int w,
+            int h,
+            String mode,
+            Bitmap photo,
+            ColorTokens tokens,
+            AtmospherePack pack,
+            boolean isDark,
+            boolean amoled,
+            Paint bitmapPaint,
+            Matrix matrix) {
+        if (canvas == null || w <= 0 || h <= 0) return;
+        if (DesignConfig.WALLPAPER_MODE_IMAGE.equals(mode) && photo != null && !photo.isRecycled()) {
+            drawCenterCroppedBitmap(canvas, photo, w, h, bitmapPaint, matrix);
+            return;
+        }
+        int[] colors = resolveGradientColors(tokens, isDark, amoled);
+        drawMeshGradient(canvas, w, h, colors, amoled);
+        if (DesignConfig.WALLPAPER_MODE_PATTERN.equals(mode)) {
+            float scale = Math.max(0.34f, Math.min(0.72f, Math.min(w, h) / 480f));
+            float alphaBoost = scale < 0.48f ? 2.2f : 1.65f;
+            canvas.save();
+            canvas.scale(scale, scale);
+            drawProceduralPattern(
+                    canvas,
+                    Math.round(w / scale) + 16,
+                    Math.round(h / scale) + 16,
+                    tokens, pack, isDark, amoled, alphaBoost);
+            canvas.restore();
+        }
+    }
+
+    /** Decodes a compact preview bitmap bounded to {@code maxEdgePx} for Design Studio tiles/banners. */
+    public static Bitmap decodePreviewPhoto(File file, int maxEdgePx) {
+        if (file == null || !file.isFile() || file.length() == 0) return null;
+        try {
+            BitmapFactory.Options bounds = new BitmapFactory.Options();
+            bounds.inJustDecodeBounds = true;
+            BitmapFactory.decodeFile(file.getAbsolutePath(), bounds);
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null;
+            int sample = 1;
+            int maxDim = Math.max(bounds.outWidth, bounds.outHeight);
+            int target = Math.max(120, maxEdgePx);
+            while (maxDim / (sample * 2) >= target) {
+                sample *= 2;
+            }
+            BitmapFactory.Options opts = new BitmapFactory.Options();
+            opts.inSampleSize = sample;
+            opts.inPreferredConfig = Bitmap.Config.ARGB_8888;
+            return BitmapFactory.decodeFile(file.getAbsolutePath(), opts);
+        } catch (Throwable ignored) {
+            return null;
         }
     }
 
@@ -163,7 +196,7 @@ public final class WallpaperRenderer {
         drawMeshGradient(canvas, w, h, colors, amoled);
 
         if (drawPattern) {
-            drawProceduralPattern(canvas, w, h, tokens, pack, isDark, amoled);
+            drawProceduralPattern(canvas, w, h, tokens, pack, isDark, amoled, 1.0f);
         }
         return bmp;
     }
@@ -296,9 +329,10 @@ public final class WallpaperRenderer {
             ColorTokens tokens,
             AtmospherePack pack,
             boolean isDark,
-            boolean amoled) {
-        int acc = (tokens != null ? tokens.accentBlue : (isDark ? 0xFF60A5FA : 0xFF2563EB)) | 0xFF000000;
-        int sec = (tokens != null ? tokens.accentSecondary : (isDark ? 0xFFA78BFA : 0xFF7C3AED)) | 0xFF000000;
+            boolean amoled,
+            float alphaBoost) {
+        int acc = (tokens != null ? tokens.accentSeed : (isDark ? 0xFF60A5FA : 0xFF2563EB)) | 0xFF000000;
+        int sec = (tokens != null ? tokens.accentSecondarySeed : (isDark ? 0xFFA78BFA : 0xFF7C3AED)) | 0xFF000000;
         int motifColor = isDark
                 ? ContrastGuard.blend(0xFFFFFFFF, acc, 0.35f)
                 : ContrastGuard.blend(acc, 0xFFFFFFFF, 0.28f);
@@ -306,8 +340,10 @@ public final class WallpaperRenderer {
                 ? ContrastGuard.blend(0xFFFFFFFF, sec, 0.40f)
                 : ContrastGuard.blend(sec, 0xFFFFFFFF, 0.28f);
 
-        int strokeAlpha = amoled ? 26 : (isDark ? 32 : 22);
-        int fillAlpha = amoled ? 16 : (isDark ? 20 : 14);
+        int baseStroke = amoled ? 26 : (isDark ? 32 : 22);
+        int baseFill = amoled ? 16 : (isDark ? 20 : 14);
+        int strokeAlpha = Math.min(110, Math.round(baseStroke * alphaBoost));
+        int fillAlpha = Math.min(72, Math.round(baseFill * alphaBoost));
 
         Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
         stroke.setStyle(Paint.Style.STROKE);

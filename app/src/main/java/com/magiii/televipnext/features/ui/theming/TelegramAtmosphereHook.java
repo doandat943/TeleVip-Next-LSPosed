@@ -424,9 +424,10 @@ public final class TelegramAtmosphereHook {
             DesignConfig.State cfg = DesignConfig.getState();
             boolean light = Theme.isLight();
 
-            // 1. Chat Wallpaper Mood Tint & Dimming layer (works independently of Atmosphere Pack;
+            // 1. Chat Wallpaper Color Tint & Dimming layer (works independently of Atmosphere Pack;
             //    mounted right above Telegram's 6 wallpaper layers and behind particles + chatListView)
-            ChatWallpaperMoodOverlay.sync(host, contentView, chatListView, targetIdx, cfg, light);
+            String effectiveChatMode = ChatWallpaperEngine.resolveEffectiveModeForChat(chatActivity, cfg);
+            ChatWallpaperMoodOverlay.sync(host, contentView, chatListView, targetIdx, cfg, effectiveChatMode, light);
 
             // Recompute targetIdx right before chatListView (or right after mood layer on fallback)
             if (chatListView != null && chatListView.getParent() == host) {

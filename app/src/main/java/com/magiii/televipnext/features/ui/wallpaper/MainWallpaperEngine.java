@@ -210,13 +210,15 @@ public final class MainWallpaperEngine {
                 .append('|').append(st.telegramMainWallpaperDim)
                 .append('|').append(st.telegramMainWallpaperTint)
                 .append('|').append(st.amoledBlackTelegram)
-                .append('|').append(TelegramThemeEngine.buildPaletteAndMaterialSignature(st));
+                .append('|').append(TelegramThemeEngine.buildAccentSignature(st));
         if (DesignConfig.MAIN_WALLPAPER_SAME_AS_CHAT.equals(mode)) {
             sb.append('|').append(DesignConfig.normalizeWallpaperMode(st.telegramChatWallpaperMode))
                     .append('|').append(st.telegramChatWallpaperImageVer);
         }
         if (DesignConfig.WALLPAPER_MODE_PATTERN.equals(resolveEffectiveMode(st))) {
-            sb.append('|').append(st.applyAtmosphereToTelegram);
+            sb.append('|').append(st.applyAtmosphereToTelegram)
+                    .append('|').append(st.atmosphereMode)
+                    .append('|').append(st.atmospherePackId);
         }
         return sb.toString();
     }
@@ -325,7 +327,8 @@ public final class MainWallpaperEngine {
             WallpaperRenderer.executor().execute(() ->
                     buildAndCacheAsync(fMode, fFile, tokens, pack, isDark, amoled, blur, key));
         }
-        return new Snapshot(lookup.value, isDark, amoled, tokens, cfg.telegramMainWallpaperTint, cfg.telegramMainWallpaperDim);
+        boolean applyTint = cfg.telegramMainWallpaperTint && WallpaperRenderer.isTintApplicable(effectiveMode);
+        return new Snapshot(lookup.value, isDark, amoled, tokens, applyTint, cfg.telegramMainWallpaperDim);
     }
 
     private static void buildAndCacheAsync(
@@ -522,7 +525,7 @@ public final class MainWallpaperEngine {
         });
     }
 
-    static String resolveEffectiveMode(DesignConfig.State cfg) {
+    public static String resolveEffectiveMode(DesignConfig.State cfg) {
         if (cfg == null) return DesignConfig.MAIN_WALLPAPER_OFF;
         String m = DesignConfig.normalizeMainWallpaperMode(cfg.telegramMainWallpaperMode);
         if (DesignConfig.MAIN_WALLPAPER_SAME_AS_CHAT.equals(m)) {
@@ -542,7 +545,7 @@ public final class MainWallpaperEngine {
         }
 
         if (snap.tint && snap.tokens != null) {
-            int wash = WallpaperRenderer.resolveTintWashColor(snap.tokens.accentBlue, snap.isDark);
+            int wash = WallpaperRenderer.resolveTintWashColor(snap.tokens.accentSeed, snap.isDark);
             int tintAlpha = snap.isDark ? (snap.amoled ? 10 : 22) : 16;
             overlayPaint.setColor(Color.argb(tintAlpha, Color.red(wash), Color.green(wash), Color.blue(wash)));
             canvas.drawRect(0f, 0f, width, height, overlayPaint);

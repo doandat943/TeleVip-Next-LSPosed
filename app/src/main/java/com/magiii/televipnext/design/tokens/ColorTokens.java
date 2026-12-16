@@ -44,6 +44,8 @@ public final class ColorTokens {
     public final int textPrimary;
     public final int textSecondary;
     public final int textTertiary;
+    public final int accentSeed;
+    public final int accentSecondarySeed;
     public final int accentBlue;
     public final int accentSecondary;
     public final int accentText;
@@ -93,6 +95,8 @@ public final class ColorTokens {
             int textPrimary,
             int textSecondary,
             int textTertiary,
+            int accentSeed,
+            int accentSecondarySeed,
             int accentBlue,
             int accentSecondary,
             int accentText,
@@ -136,6 +140,8 @@ public final class ColorTokens {
         this.textPrimary = textPrimary;
         this.textSecondary = textSecondary;
         this.textTertiary = textTertiary;
+        this.accentSeed = accentSeed;
+        this.accentSecondarySeed = accentSecondarySeed;
         this.accentBlue = accentBlue;
         this.accentSecondary = accentSecondary;
         this.accentText = accentText;

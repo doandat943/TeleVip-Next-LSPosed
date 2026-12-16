@@ -30,8 +30,11 @@ public final class ChatWallpaperMoodOverlay {
             View chatListView,
             int targetIdx,
             DesignConfig.State cfg,
+            String effectiveMode,
             boolean light) {
-        boolean wantTint = cfg != null && cfg.telegramChatWallpaperTint;
+        boolean wantTint = cfg != null
+                && cfg.telegramChatWallpaperTint
+                && WallpaperRenderer.isTintApplicable(effectiveMode);
         int dimPercent = cfg != null ? Math.max(0, Math.min(75, cfg.telegramChatWallpaperDim)) : 0;
         boolean wantDim = dimPercent > 0;
 
@@ -55,35 +58,11 @@ public final class ChatWallpaperMoodOverlay {
         boolean amoled = isDark && cfg != null && cfg.amoledBlackTelegram;
         if (wantTint) {
             ColorTokens tokens = PaletteEngine.resolve(light);
-            int topAlpha;
-            int midAlpha;
-            int botAlpha;
-            if (amoled) {
-                topAlpha = 10;
-                midAlpha = 6;
-                botAlpha = 8;
-            } else {
-                switch (tokens.material) {
-                    case FROSTED_GLASS:
-                        topAlpha = light ? 28 : 42;
-                        midAlpha = light ? 14 : 22;
-                        botAlpha = light ? 24 : 36;
-                        break;
-                    case CLEAN_2:
-                        topAlpha = light ? 26 : 38;
-                        midAlpha = light ? 14 : 20;
-                        botAlpha = light ? 20 : 32;
-                        break;
-                    case CLEAN:
-                    default:
-                        topAlpha = light ? 18 : 26;
-                        midAlpha = light ? 9 : 13;
-                        botAlpha = light ? 15 : 22;
-                        break;
-                }
-            }
-            int primaryWash = WallpaperRenderer.resolveTintWashColor(tokens.accentBlue, isDark);
-            int secondaryWash = WallpaperRenderer.resolveTintWashColor(tokens.accentSecondary, isDark);
+            int topAlpha = amoled ? 10 : (light ? 24 : 36);
+            int midAlpha = amoled ? 6 : (light ? 12 : 18);
+            int botAlpha = amoled ? 8 : (light ? 20 : 30);
+            int primaryWash = WallpaperRenderer.resolveTintWashColor(tokens.accentSeed, isDark);
+            int secondaryWash = WallpaperRenderer.resolveTintWashColor(tokens.accentSecondarySeed, isDark);
             int cTop = ContrastGuard.withAlpha(primaryWash, topAlpha);
             int cMid = ContrastGuard.withAlpha(primaryWash, midAlpha);
             int cBot = ContrastGuard.withAlpha(secondaryWash, botAlpha);

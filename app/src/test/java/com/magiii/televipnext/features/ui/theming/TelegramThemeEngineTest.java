@@ -458,4 +458,44 @@ public class TelegramThemeEngineTest {
                 ContrastGuard.relativeLuminance(pastelBubble) > 0.75);
         assertTrue(ContrastGuard.contrastRatio(0xFF000000, pastelBubble) >= 12.0);
     }
+
+    @Test
+    public void wallpaperEngineIsDecoupledFromSurfaceMaterialAndPreventsDoubleTint() {
+        // Color tint only applies to Telegram native wallpaper and user Photos (never double-tints Gradient/Pattern)
+        assertTrue(WallpaperRenderer.isTintApplicable(DesignConfig.WALLPAPER_MODE_TELEGRAM));
+        assertTrue(WallpaperRenderer.isTintApplicable(DesignConfig.WALLPAPER_MODE_IMAGE));
+        assertFalse(WallpaperRenderer.isTintApplicable(DesignConfig.WALLPAPER_MODE_GRADIENT));
+        assertFalse(WallpaperRenderer.isTintApplicable(DesignConfig.WALLPAPER_MODE_PATTERN));
+        assertFalse(WallpaperRenderer.isTintApplicable(null));
+
+        // Mesh gradient palette depends strictly on AccentColor + Light/Dark/AMOLED, never SurfaceMaterial
+        for (boolean isDark : new boolean[]{false, true}) {
+            for (boolean amoled : isDark ? new boolean[]{false, true} : new boolean[]{false}) {
+                int[] cleanStops = WallpaperRenderer.resolveGradientColors(
+                        makeTokens(SurfaceMaterial.CLEAN, !isDark, 0xFF7C3AED, 0xFFEC4899), isDark, amoled);
+                int[] clean2Stops = WallpaperRenderer.resolveGradientColors(
+                        makeTokens(SurfaceMaterial.CLEAN_2, !isDark, 0xFF7C3AED, 0xFFEC4899), isDark, amoled);
+                int[] glassStops = WallpaperRenderer.resolveGradientColors(
+                        makeTokens(SurfaceMaterial.FROSTED_GLASS, !isDark, 0xFF7C3AED, 0xFFEC4899), isDark, amoled);
+                for (int i = 0; i < cleanStops.length; i++) {
+                    assertEquals(cleanStops[i], clean2Stops[i]);
+                    assertEquals(cleanStops[i], glassStops[i]);
+                }
+            }
+        }
+
+        // Chat wallpaper signature ignores SurfaceMaterial changes while tracking AccentColor
+        DesignConfig.State st = new DesignConfig.State();
+        st.telegramChatWallpaperMode = DesignConfig.WALLPAPER_MODE_GRADIENT;
+        st.accentColor = AccentColor.BLUE.slug;
+        st.material = SurfaceMaterial.CLEAN.slug;
+        String baseSig = TelegramThemeEngine.buildChatWallpaperSignature(st);
+        st.material = SurfaceMaterial.CLEAN_2.slug;
+        assertEquals(baseSig, TelegramThemeEngine.buildChatWallpaperSignature(st));
+        st.material = SurfaceMaterial.FROSTED_GLASS.slug;
+        assertEquals(baseSig, TelegramThemeEngine.buildChatWallpaperSignature(st));
+
+        st.accentColor = AccentColor.ROSE.slug;
+        assertNotEquals(baseSig, TelegramThemeEngine.buildChatWallpaperSignature(st));
+    }
 }

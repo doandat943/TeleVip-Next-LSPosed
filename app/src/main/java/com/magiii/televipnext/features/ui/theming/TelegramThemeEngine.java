@@ -8,6 +8,7 @@ import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.design.custom.DesignConfig;
 import com.magiii.televipnext.design.material.SurfaceMaterial;
+import com.magiii.televipnext.design.tokens.AccentColor;
 import com.magiii.televipnext.design.tokens.ColorTokens;
 import com.magiii.televipnext.design.tokens.ContrastGuard;
 import com.magiii.televipnext.design.tokens.PaletteEngine;
@@ -1049,8 +1050,15 @@ public final class TelegramThemeEngine {
                 || BUBBLE_COLOR_KEY_SET.contains(k);
     }
 
+    public static String buildAccentSignature(DesignConfig.State st) {
+        if (AccentColor.ATMOSPHERE.slug.equals(st.accentColor)) {
+            return st.accentColor + "|" + st.atmosphereMode + "|" + st.atmospherePackId;
+        }
+        return st.accentColor;
+    }
+
     public static String buildPaletteAndMaterialSignature(DesignConfig.State st) {
-        return st.material + "|" + st.accentColor + "|" + st.atmosphereMode + "|" + st.atmospherePackId;
+        return st.material + "|" + buildAccentSignature(st);
     }
 
     static String buildColorThemeSignature(DesignConfig.State st) {
@@ -1078,9 +1086,11 @@ public final class TelegramThemeEngine {
         sb.append(wpMode)
                 .append('|').append(st.telegramChatWallpaperImageVer)
                 .append('|').append(st.amoledBlackTelegram)
-                .append('|').append(buildPaletteAndMaterialSignature(st));
+                .append('|').append(buildAccentSignature(st));
         if (DesignConfig.WALLPAPER_MODE_PATTERN.equals(wpMode) || hasPerChat) {
-            sb.append('|').append(st.applyAtmosphereToTelegram);
+            sb.append('|').append(st.applyAtmosphereToTelegram)
+                    .append('|').append(st.atmosphereMode)
+                    .append('|').append(st.atmospherePackId);
         }
         return sb.toString();
     }

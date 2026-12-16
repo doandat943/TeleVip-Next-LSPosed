@@ -74,7 +74,7 @@ public final class DesignConfig {
         public boolean telegramThemeSurfaces = true;
         /** Harmonize Telegram's outgoing &amp; incoming message bubbles with the active material. */
         public boolean telegramThemeBubbles = true;
-        /** Overlay a subtle Material atmospheric wash on Telegram chat wallpapers. */
+        /** Overlay a subtle active Accent Color tint wash on Telegram/photo chat wallpapers. */
         public boolean telegramChatWallpaperTint = false;
         /** Dim Telegram chat wallpapers by {@code 0..75}% behind message bubbles. */
         public int telegramChatWallpaperDim = 0;
@@ -86,9 +86,9 @@ public final class DesignConfig {
         public String telegramMainWallpaperMode = MAIN_WALLPAPER_OFF;
         /** Monotonic version counter bumped whenever user picks or clears a custom main-screen wallpaper photo. */
         public long telegramMainWallpaperImageVer = 0L;
-        /** Apply active Material tint overlay to main-screen wallpaper. */
+        /** Apply active Accent Color tint overlay to Telegram/photo main-screen wallpaper. */
         public boolean telegramMainWallpaperTint = false;
-        /** Scrim/dim percentage ({@code 0..85}%) on main-screen wallpaper for chat row readability. */
+        /** Scrim/dim percentage ({@code 0..75}%) on main-screen wallpaper for chat row readability. */
         public int telegramMainWallpaperDim = 0;
         /** Pre-blur radius ({@code 0..25}) applied to main-screen wallpaper bitmap. */
         public int telegramMainWallpaperBlur = 0;
@@ -134,7 +134,7 @@ public final class DesignConfig {
             if (telegramChatWallpaperImageVer < 0L) telegramChatWallpaperImageVer = 0L;
             telegramMainWallpaperMode = normalizeMainWallpaperMode(telegramMainWallpaperMode);
             if (telegramMainWallpaperImageVer < 0L) telegramMainWallpaperImageVer = 0L;
-            telegramMainWallpaperDim = Math.max(0, Math.min(85, telegramMainWallpaperDim));
+            telegramMainWallpaperDim = Math.max(0, Math.min(75, telegramMainWallpaperDim));
             telegramMainWallpaperBlur = Math.max(0, Math.min(25, telegramMainWallpaperBlur));
         }
 
