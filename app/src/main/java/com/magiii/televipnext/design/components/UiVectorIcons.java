@@ -153,6 +153,91 @@ public final class UiVectorIcons {
         };
     }
 
+    public static Drawable arrowUpIcon(int color) {
+        return new VectorDrawable24(color, false) {
+            {
+                path1.moveTo(12.0f, 18.5f);
+                path1.lineTo(12.0f, 5.8f);
+                path2.moveTo(6.5f, 11.2f);
+                path2.lineTo(12.0f, 5.6f);
+                path2.lineTo(17.5f, 11.2f);
+            }
+            @Override
+            protected void draw24(Canvas c, Paint fill, Paint stroke) {
+                stroke.setStrokeWidth(2.3f);
+                c.drawPath(path1, stroke);
+                c.drawPath(path2, stroke);
+            }
+        };
+    }
+
+    public static Drawable stopIcon(int color) {
+        return new VectorDrawable24(color, false) {
+            {
+                rect.set(7.2f, 7.2f, 16.8f, 16.8f);
+            }
+            @Override
+            protected void draw24(Canvas c, Paint fill, Paint stroke) {
+                c.drawRoundRect(rect, 2.2f, 2.2f, fill);
+            }
+        };
+    }
+
+    public static Drawable copyIcon(int color) {
+        return new VectorDrawable24(color, false) {
+            {
+                rect.set(8.6f, 8.6f, 19.2f, 19.8f);
+                path1.moveTo(15.4f, 8.6f);
+                path1.lineTo(15.4f, 6.2f);
+                path1.quadTo(15.4f, 4.4f, 13.6f, 4.4f);
+                path1.lineTo(6.6f, 4.4f);
+                path1.quadTo(4.8f, 4.4f, 4.8f, 6.2f);
+                path1.lineTo(4.8f, 13.8f);
+                path1.quadTo(4.8f, 15.6f, 6.6f, 15.6f);
+                path1.lineTo(8.6f, 15.6f);
+            }
+            @Override
+            protected void draw24(Canvas c, Paint fill, Paint stroke) {
+                stroke.setStrokeWidth(1.9f);
+                c.drawRoundRect(rect, 2.2f, 2.2f, stroke);
+                c.drawPath(path1, stroke);
+            }
+        };
+    }
+
+    public static Drawable insertIcon(int color) {
+        return new VectorDrawable24(color, false) {
+            {
+                path1.moveTo(19.0f, 6.5f);
+                path1.lineTo(19.0f, 12.2f);
+                path1.quadTo(19.0f, 14.2f, 17.0f, 14.2f);
+                path1.lineTo(6.0f, 14.2f);
+                path2.moveTo(10.0f, 10.2f);
+                path2.lineTo(5.6f, 14.2f);
+                path2.lineTo(10.0f, 18.2f);
+            }
+            @Override
+            protected void draw24(Canvas c, Paint fill, Paint stroke) {
+                stroke.setStrokeWidth(2.0f);
+                c.drawPath(path1, stroke);
+                c.drawPath(path2, stroke);
+            }
+        };
+    }
+
+    public static Drawable quoteIcon(int color) {
+        return new VectorDrawable24(color, false) {
+            @Override
+            protected void draw24(Canvas c, Paint fill, Paint stroke) {
+                stroke.setStrokeWidth(2.0f);
+                c.drawLine(5.5f, 6.5f, 5.5f, 17.5f, stroke);
+                c.drawLine(10.0f, 8.2f, 19.0f, 8.2f, stroke);
+                c.drawLine(10.0f, 12.2f, 18.2f, 12.2f, stroke);
+                c.drawLine(10.0f, 16.2f, 15.6f, 16.2f, stroke);
+            }
+        };
+    }
+
     public static Drawable slidersIcon(int color) {
         return new VectorDrawable24(color, false) {
             @Override

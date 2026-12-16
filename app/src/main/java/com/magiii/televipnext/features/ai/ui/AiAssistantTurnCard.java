@@ -1,6 +1,8 @@
 package com.magiii.televipnext.features.ai.ui;
 
 import android.graphics.Typeface;
+import android.graphics.drawable.Drawable;
+import android.graphics.drawable.GradientDrawable;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -14,6 +16,7 @@ import android.widget.TextView;
 
 import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.i18n.Translator;
+import com.magiii.televipnext.design.components.UiVectorIcons;
 import com.magiii.televipnext.design.tokens.ContrastGuard;
 import com.magiii.televipnext.design.uikit.UiDesign;
 import com.magiii.televipnext.design.uikit.UiSheetComponents;
@@ -122,10 +125,12 @@ final class AiAssistantTurnCard {
         this.host = host;
         this.assistantIndex = assistantIndex;
 
-        root = UiSheetComponents.createCard(host.activity, host.p);
-        root.setPadding(host.dp(16), host.dp(14), host.dp(16), host.dp(14));
+        // Open editorial canvas — prose breathes directly on the sheet without box-in-box borders
+        root = new LinearLayout(host.activity);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(host.dp(4), host.dp(6), host.dp(4), host.dp(12));
         LinearLayout.LayoutParams rlp = UiSheetComponents.matchWrap();
-        rlp.bottomMargin = host.dp(10);
+        rlp.bottomMargin = host.dp(8);
         root.setLayoutParams(rlp);
 
         statusTv = new TextView(host.activity);
@@ -141,15 +146,14 @@ final class AiAssistantTurnCard {
         root.addView(toolStepsGroup, UiSheetComponents.topMarginLp(host.activity, 6));
 
         thinkingToggleTv = new TextView(host.activity);
-        thinkingToggleTv.setTextColor(host.p.textSecondary);
-        thinkingToggleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+        thinkingToggleTv.setTextColor(host.p.textMuted);
+        thinkingToggleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
         thinkingToggleTv.setTypeface(host.mediumTf);
         thinkingToggleTv.setGravity(Gravity.CENTER_VERTICAL | (host.rtl ? Gravity.RIGHT : Gravity.LEFT));
         thinkingToggleTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-        thinkingToggleTv.setMinimumHeight(host.dp(32));
-        thinkingToggleTv.setPadding(host.dp(10), host.dp(5), host.dp(10), host.dp(5));
-        thinkingToggleTv.setBackground(UiDesign.createInsetSurfaceDrawable(host.p, host.dp(10)));
-        thinkingToggleTv.setForeground(UiDesign.createPillRippleOverlay(host.p.ripple, host.dp(10)));
+        thinkingToggleTv.setMinimumHeight(host.dp(30));
+        thinkingToggleTv.setPadding(host.dp(4), host.dp(4), host.dp(8), host.dp(4));
+        thinkingToggleTv.setBackground(UiDesign.createPillRippleOverlay(host.p.ripple, host.dp(8)));
         UiDesign.attachPressScale(thinkingToggleTv);
         thinkingToggleTv.setVisibility(View.GONE);
         LinearLayout.LayoutParams ttlp = UiSheetComponents.wrapWrap();
@@ -163,10 +167,10 @@ final class AiAssistantTurnCard {
         thinkingBodyTv.setTypeface(Typeface.MONOSPACE);
         thinkingBodyTv.setTextIsSelectable(true);
         thinkingBodyTv.setLineSpacing(host.dp(2), 1f);
-        thinkingBodyTv.setPadding(host.dp(10), host.dp(8), host.dp(10), host.dp(8));
-        thinkingBodyTv.setBackground(UiDesign.createInsetSurfaceDrawable(host.p, host.dp(10)));
+        thinkingBodyTv.setPadding(host.dp(12), host.dp(10), host.dp(12), host.dp(10));
+        thinkingBodyTv.setBackground(UiDesign.createInsetSurfaceDrawable(host.p, host.dp(12)));
         thinkingBodyTv.setVisibility(View.GONE);
-        root.addView(thinkingBodyTv, UiSheetComponents.topMarginLp(host.activity, 6));
+        root.addView(thinkingBodyTv, UiSheetComponents.topMarginLp(host.activity, 4));
 
         thinkingToggleTv.setOnClickListener(v -> {
             userToggledThinking = true;
@@ -178,7 +182,7 @@ final class AiAssistantTurnCard {
         segmentsContainer = new LinearLayout(host.activity);
         segmentsContainer.setOrientation(LinearLayout.VERTICAL);
         segmentsContainer.setVisibility(View.GONE);
-        root.addView(segmentsContainer, UiSheetComponents.topMarginLp(host.activity, 6));
+        root.addView(segmentsContainer, UiSheetComponents.topMarginLp(host.activity, 4));
 
         citationsSection = new LinearLayout(host.activity);
         citationsSection.setOrientation(LinearLayout.VERTICAL);
@@ -195,27 +199,27 @@ final class AiAssistantTurnCard {
         citationsSection.addView(citationsGroup, UiSheetComponents.topMarginLp(host.activity, 6));
         root.addView(citationsSection, UiSheetComponents.topMarginLp(host.activity, 10));
 
+        actionsRow = new UiWrapFlowLayout(host.activity, 4f, 6f, host.rtl);
+        actionsRow.setVisibility(View.GONE);
+        root.addView(actionsRow, UiSheetComponents.topMarginLp(host.activity, 10));
+
         metaTv = new TextView(host.activity);
         metaTv.setTextColor(host.p.textMuted);
         metaTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
         AiSettingsSheet.applyRtlGravity(metaTv, host.rtl);
         metaTv.setVisibility(View.GONE);
-        root.addView(metaTv, UiSheetComponents.topMarginLp(host.activity, 10));
+        root.addView(metaTv, UiSheetComponents.topMarginLp(host.activity, 6));
 
         footerDivider = UiSheetComponents.createDivider(host.activity, host.p);
         footerDivider.setVisibility(View.GONE);
-        root.addView(footerDivider, UiSheetComponents.topMarginLp(host.activity, 10));
-
-        actionsRow = new UiWrapFlowLayout(host.activity, 8f, 8f, host.rtl);
-        actionsRow.setVisibility(View.GONE);
-        root.addView(actionsRow, UiSheetComponents.topMarginLp(host.activity, 10));
+        root.addView(footerDivider, UiSheetComponents.topMarginLp(host.activity, 12));
     }
 
     private TextView createProseTextView() {
         TextView tv = new TextView(host.activity);
         tv.setTextColor(host.p.textPrimary);
-        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f);
-        tv.setLineSpacing(host.dp(3), 1f);
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f);
+        tv.setLineSpacing(host.dp(3.5f), 1f);
         tv.setTextIsSelectable(true);
         tv.setMovementMethod(new AiResponseSheet.SelectableLinkMovementMethod());
         tv.setHighlightColor(host.p.accentSoft);
@@ -655,10 +659,10 @@ final class AiAssistantTurnCard {
             String base = (thinkingStartMs > 0L && thinkingEndMs == 0L && !finished)
                     ? Translator.get(Keys.AiThinkingElapsed, sec)
                     : Translator.get(Keys.AiThoughtForSec, sec);
-            thinkingToggleTv.setText(base + arrow);
+            thinkingToggleTv.setText("\u2726 " + base + arrow);
         } else {
             thinkingToggleTv.setText(
-                    Translator.get(Keys.AiThoughtProcess, currentThinking.length()) + arrow);
+                    "\u2726 " + Translator.get(Keys.AiThoughtProcess, currentThinking.length()) + arrow);
         }
     }
 
@@ -687,16 +691,18 @@ final class AiAssistantTurnCard {
 
         if (hasSuccessText && !TextUtils.isEmpty(currentText)) {
             final String copyLbl = Translator.get(Keys.AiCopy);
-            final TextView copyBtn = createCompactActionButton(copyLbl, UiSheetComponents.BUTTON_SECONDARY);
+            final TextView copyBtn = createIconActionItem(
+                    copyLbl, UiVectorIcons.copyIcon(host.p.textSecondary), false);
             copyBtn.setOnClickListener(v -> {
                 host.copyToClipboard(currentText);
-                flashCopiedState(copyBtn, copyLbl, host.p.textPrimary);
+                flashCopiedState(copyBtn, copyLbl, host.p.textSecondary);
             });
             actionsRow.addView(copyBtn);
 
             if (host.spec.onInsertToComposer != null) {
-                TextView insertBtn = createCompactActionButton(
-                        Translator.get(Keys.AiInsertComposer), UiSheetComponents.BUTTON_PRIMARY);
+                TextView insertBtn = createIconActionItem(
+                        Translator.get(Keys.AiInsertComposer),
+                        UiVectorIcons.insertIcon(host.p.tokens.accentText), true);
                 insertBtn.setOnClickListener(v -> {
                     host.sheet.dismiss();
                     host.spec.onInsertToComposer.accept(currentText);
@@ -705,8 +711,9 @@ final class AiAssistantTurnCard {
             }
 
             if (host.spec.onInsertAsQuote != null) {
-                TextView quoteBtn = createCompactActionButton(
-                        Translator.get(Keys.AiInsertQuote), UiSheetComponents.BUTTON_SECONDARY);
+                TextView quoteBtn = createIconActionItem(
+                        Translator.get(Keys.AiInsertQuote),
+                        UiVectorIcons.quoteIcon(host.p.textSecondary), false);
                 quoteBtn.setOnClickListener(v -> {
                     host.sheet.dismiss();
                     host.spec.onInsertAsQuote.accept(currentText);
@@ -714,8 +721,9 @@ final class AiAssistantTurnCard {
                 actionsRow.addView(quoteBtn);
             }
 
-            TextView retryBtn = createCompactActionButton(
-                    Translator.get(Keys.AiRetry), UiSheetComponents.BUTTON_SECONDARY);
+            TextView retryBtn = createIconActionItem(
+                    Translator.get(Keys.AiRetry),
+                    UiVectorIcons.restartIcon(host.p.textSecondary), false);
             retryBtn.setOnClickListener(v -> host.retryFromTurn(assistantIndex));
             actionsRow.addView(retryBtn);
             return;
@@ -763,6 +771,36 @@ final class AiAssistantTurnCard {
                 Translator.get(Keys.AiRetry), UiSheetComponents.BUTTON_SECONDARY);
         retryBtn.setOnClickListener(v -> host.retryFromTurn(assistantIndex));
         actionsRow.addView(retryBtn);
+    }
+
+    private TextView createIconActionItem(String label, Drawable icon, boolean accentTinted) {
+        TextView btn = new TextView(host.activity);
+        btn.setText(label);
+        btn.setTextColor(accentTinted ? host.p.tokens.accentText : host.p.textSecondary);
+        btn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+        btn.setTypeface(host.mediumTf);
+        btn.setSingleLine(true);
+        btn.setGravity(Gravity.CENTER_VERTICAL);
+        btn.setMinimumHeight(host.dp(34));
+        btn.setPadding(host.dp(10), host.dp(6), host.dp(11), host.dp(6));
+        if (icon != null) {
+            int sz = host.dp(15);
+            icon.setBounds(0, 0, sz, sz);
+            btn.setCompoundDrawablesRelative(icon, null, null, null);
+            btn.setCompoundDrawablePadding(host.dp(5));
+        }
+        float r = host.dp(17);
+        if (accentTinted) {
+            GradientDrawable bg = new GradientDrawable();
+            bg.setCornerRadius(r);
+            bg.setColor(host.p.accentSoft);
+            btn.setBackground(bg);
+            btn.setForeground(UiDesign.createPillRippleOverlay(host.p.ripple, r));
+        } else {
+            btn.setBackground(UiDesign.createPillRippleOverlay(host.p.ripple, r));
+        }
+        UiDesign.attachPressScale(btn);
+        return btn;
     }
 
     private TextView createCompactActionButton(String label, int style) {

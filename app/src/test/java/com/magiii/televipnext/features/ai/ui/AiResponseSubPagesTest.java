@@ -41,6 +41,19 @@ public class AiResponseSubPagesTest {
         assertEquals(dataTag, AiResponseSubPages.extractNonceTag(wrappedData));
         String displayData = AiModelUtil.stripLeakedNonceTags(wrappedData).trim();
         assertEquals("Bonjour le monde", displayData);
+
+        // Auto-prepended chat history must be separated cleanly from editable prompt text
+        String prefix = AiResponseSubPages.extractLeadingContextPrefix(wrappedMsg);
+        assertEquals("Recent chat context:\nAlice: hi\n\nTarget message:\n", prefix);
+        assertEquals("Hello world!", AiResponseSubPages.extractCleanUserPrompt(wrappedMsg));
+        assertEquals("", AiResponseSubPages.extractLeadingContextPrefix("Plain follow-up"));
+        assertEquals("Plain follow-up", AiResponseSubPages.extractCleanUserPrompt("Plain follow-up"));
+
+        // Max token slider stops map cleanly
+        assertEquals(0, AiResponseSubPages.nearestMaxTokenStopIndex(null));
+        assertEquals("Auto", AiResponseSubPages.formatMaxTokensStop(0, "Auto"));
+        assertEquals("4k", AiResponseSubPages.formatMaxTokensStop(
+                AiResponseSubPages.nearestMaxTokenStopIndex(4096), "Auto"));
     }
 
     @Test

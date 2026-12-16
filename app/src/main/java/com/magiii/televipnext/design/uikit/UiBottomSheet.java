@@ -153,6 +153,7 @@ public final class UiBottomSheet {
     private final ImageView closeBtn;
     private final TextView titleTv;
     private final TextView subTv;
+    private Runnable rootTitleClickListener;
 
     private final Activity activity;
     private UiDesign.Palette palette;
@@ -589,6 +590,41 @@ public final class UiBottomSheet {
             attachedToastView.setBackground(UiDesign.createFloatingToastDrawable(activity, newPalette, AndroidHelpers.dp(activity, 20)));
         }
         UiDesign.applySheetSystemBarAppearance(dialog, newPalette.light);
+    }
+
+    /**
+     * Makes the root header title pill interactive (e.g. tapping the active model title to switch
+     * models), automatically reverting to a static title while a sub-page is pushed.
+     */
+    public void setRootTitleClickListener(Runnable onClick) {
+        this.rootTitleClickListener = onClick;
+        syncRootTitleInteractive(pageStack.size() == 1);
+    }
+
+    private void syncRootTitleInteractive(boolean atRoot) {
+        View headerCol = getTitleView();
+        if (headerCol == null) return;
+        boolean interactive = atRoot && rootTitleClickListener != null;
+        if (interactive) {
+            int padH = AndroidHelpers.dp(activity, 10);
+            int padV = AndroidHelpers.dp(activity, 3);
+            headerCol.setPadding(padH, padV, padH, padV);
+            headerCol.setBackground(UiDesign.createPillRippleOverlay(
+                    palette.ripple, AndroidHelpers.dp(activity, 14)));
+            UiDesign.attachPressScale(headerCol);
+            headerCol.setOnClickListener(v -> {
+                if (pageStack.size() == 1 && rootTitleClickListener != null) {
+                    rootTitleClickListener.run();
+                }
+            });
+            headerCol.setClickable(true);
+        } else {
+            headerCol.setPadding(0, 0, 0, 0);
+            headerCol.setBackground(null);
+            headerCol.setOnTouchListener(null);
+            headerCol.setOnClickListener(null);
+            headerCol.setClickable(false);
+        }
     }
 
     public void setRootHeader(String title, String subtitle) {
@@ -1297,6 +1333,7 @@ public final class UiBottomSheet {
                 subTv.setVisibility(View.VISIBLE);
             }
         }
+        syncRootTitleInteractive(!showBack);
 
         backBtn.animate().cancel();
         if (showBack) {
