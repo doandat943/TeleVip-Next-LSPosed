@@ -135,12 +135,14 @@ public final class UiSheetScope {
             UiSheetComponents.ExpandableChildSpec[] children,
             boolean[] expandedState,
             Runnable onUpdate,
-            boolean withDivider) {
+            boolean withDivider,
+            boolean autoDisableMasterWhenEmpty) {
         String title = Translator.get(masterOpt.titleKey);
         String desc = masterOpt.descKey != null ? Translator.get(masterOpt.descKey) : null;
         UiSheetComponents.ExpandableSwitchGroup group = UiSheetComponents.addExpandableSwitchGroup(
                 activity, palette, rtl, card, title, desc,
-                masterGetter, masterSetter, children, expandedState, onUpdate, withDivider);
+                masterGetter, masterSetter, children, expandedState, onUpdate, withDivider,
+                autoDisableMasterWhenEmpty);
         sheet.bindOption(group.parentRow, masterOpt.id, title);
         if (children != null) {
             for (int i = 0; i < children.length && i < group.childRows.length; i++) {

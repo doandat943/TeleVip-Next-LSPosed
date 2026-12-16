@@ -2,11 +2,11 @@ package com.magiii.televipnext.design.ui;
 
 import android.content.Context;
 import android.graphics.Canvas;
-import android.graphics.LinearGradient;
 import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.RectF;
-import android.graphics.Shader;
 import android.graphics.Typeface;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.text.TextUtils;
 import android.util.TypedValue;
@@ -25,6 +25,7 @@ import android.widget.TextView;
 import com.magiii.televipnext.design.atmosphere.AtmosphereArtwork;
 import com.magiii.televipnext.design.atmosphere.AtmospherePack;
 import com.magiii.televipnext.design.custom.DesignConfig;
+import com.magiii.televipnext.design.material.MaterialRenderer;
 import com.magiii.televipnext.design.material.SurfaceMaterial;
 import com.magiii.televipnext.design.tokens.ColorTokens;
 import com.magiii.televipnext.design.tokens.ContrastGuard;
@@ -37,36 +38,12 @@ import com.magiii.televipnext.design.uikit.UiSheetComponents;
 import com.magiii.televipnext.core.utils.AndroidHelpers;
 import com.magiii.televipnext.design.components.UiVectorIcons;
 /**
- * Reusable visual widgets and helpers extracted from {@link DesignStudioSheet}:
- * card headers, material thumbnails, swatch chips, mode pills, pack tiles, launcher rows,
- * flow-wrap layout, and recursive group interaction control.
+ * Reusable visual widgets extracted from {@link DesignStudioSheet}:
+ * card headers, Surface Material carousel and miniature preview, and Atmosphere pack tiles.
  */
 final class DesignStudioWidgets {
 
     private DesignStudioWidgets() {}
-
-    /**
-     * Applies unified selected / unselected chip styling inside Design Studio cards:
-     * active uses solid accent with WCAG-safe {@code onAccentText}; unselected uses neutral
-     * {@code pillFillTop} with hairline {@code divider} border so all chip rows in a card match.
-     */
-    static void styleSelectableChip(
-            Context ctx, UiDesign.Palette p, TextView chip, boolean active, float radius) {
-        GradientDrawable bg = new GradientDrawable();
-        bg.setCornerRadius(radius);
-        if (active) {
-            bg.setColor(p.accentBlue);
-            chip.setTextColor(p.tokens.onAccentText);
-            chip.setForeground(UiDesign.createPillRippleOverlay(
-                    ContrastGuard.withAlpha(p.tokens.onAccentText, 46), radius));
-        } else {
-            bg.setColor(p.pillFillTop);
-            bg.setStroke(Math.max(1, AndroidHelpers.dp(ctx, 0.75f)), p.divider);
-            chip.setTextColor(p.textPrimary);
-            chip.setForeground(UiDesign.createPillRippleOverlay(p.ripple, radius));
-        }
-        chip.setBackground(bg);
-    }
 
     static LinearLayout buildCardHeaderWithPill(
             Context ctx,
@@ -118,7 +95,7 @@ final class DesignStudioWidgets {
         return header;
     }
 
-    static LinearLayout buildMaterialCard(
+    private static LinearLayout buildMaterialCard(
             Context ctx,
             UiDesign.Palette p,
             Typeface mediumTf,
@@ -381,32 +358,6 @@ final class DesignStudioWidgets {
         }
     }
 
-    static TextView buildModePill(
-            Context ctx,
-            UiDesign.Palette p,
-            Typeface mediumTf,
-            String label,
-            boolean active,
-            float radius,
-            Runnable onClick) {
-        TextView btn = new TextView(ctx);
-        btn.setText(label);
-        btn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
-        btn.setTypeface(mediumTf);
-        btn.setGravity(Gravity.CENTER);
-        btn.setSingleLine(true);
-        btn.setEllipsize(TextUtils.TruncateAt.END);
-        btn.setMinimumHeight(AndroidHelpers.dp(ctx, 40));
-        btn.setPadding(AndroidHelpers.dp(ctx, 10), AndroidHelpers.dp(ctx, 8), AndroidHelpers.dp(ctx, 10), AndroidHelpers.dp(ctx, 8));
-        styleSelectableChip(ctx, p, btn, active, radius);
-        UiDesign.attachPressScale(btn);
-        btn.setOnClickListener(v -> {
-            v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
-            onClick.run();
-        });
-        return btn;
-    }
-
     static LinearLayout buildPackGridTile(
             Context ctx,
             UiDesign.Palette p,
@@ -468,7 +419,7 @@ final class DesignStudioWidgets {
         return tile;
     }
 
-    static TextView createCompactPill(Context ctx, UiDesign.Palette p, Typeface mediumTf, String text) {
+    private static TextView createCompactPill(Context ctx, UiDesign.Palette p, Typeface mediumTf, String text) {
         TextView tv = new TextView(ctx);
         tv.setText(text);
         tv.setTextColor(p.tokens.accentText);
@@ -486,36 +437,33 @@ final class DesignStudioWidgets {
     }
 
     /**
-     * Crisp live-drawn miniature preview of each {@link SurfaceMaterial} with cached tokens,
-     * pre-allocated {@link RectF}s, and size-cached backdrop shader (zero per-frame allocations).
+     * Crisp live-drawn miniature preview of each {@link SurfaceMaterial} delegating directly to
+     * {@link MaterialRenderer#createBackdropDrawable(ColorTokens)} so thumbnails stay bit-accurate
+     * with the real backdrop.
      */
-    static final class MaterialThumbView extends View {
-        private final SurfaceMaterial material;
+    private static final class MaterialThumbView extends View {
         private final ColorTokens tokens;
+        private final Drawable backdrop;
+        private final Drawable miniCard;
         private final float d;
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Path clipPath = new Path();
         private final RectF bgRect = new RectF();
         private final RectF barRect = new RectF();
         private final RectF cardRect = new RectF();
         private final RectF textRect = new RectF();
         private final RectF switchRect = new RectF();
-        private final int glowStart;
-        private final int glowEnd;
         private final int textBarColor;
-        private int lastShaderW = -1;
-        private int lastShaderH = -1;
-        private LinearGradient bgGradient;
+        private int lastW = -1;
+        private int lastH = -1;
 
         MaterialThumbView(Context ctx, SurfaceMaterial material, boolean light, DesignConfig.State cfg) {
             super(ctx);
-            this.material = material;
             this.tokens = PaletteEngine.resolve(ctx, light, cfg != null ? cfg : DesignConfig.getState(), material);
+            this.backdrop = MaterialRenderer.createBackdropDrawable(tokens);
             this.d = ctx.getResources().getDisplayMetrics().density;
-            this.stroke.setStyle(Paint.Style.STROKE);
-            this.stroke.setStrokeWidth(Math.max(1f, d * 0.85f));
-            this.glowStart = ContrastGuard.compositeOver(tokens.glowPrimary, tokens.baseBg);
-            this.glowEnd = ContrastGuard.compositeOver(tokens.glowSecondary, tokens.baseBg);
+            float cardR = Math.min(9f * d, tokens.spec.cardRadiusDp * 0.36f * d);
+            this.miniCard = UiDesign.createCardDrawable(UiDesign.Palette.of(light, material), cardR);
             this.textBarColor = ContrastGuard.withAlpha(tokens.textPrimary, 150);
         }
 
@@ -527,21 +475,19 @@ final class DesignStudioWidgets {
 
             ColorTokens t = tokens;
             float r = 9f * d;
-
-            bgRect.set(0f, 0f, w, h);
-            if (material == SurfaceMaterial.NEON_AURORA || material == SurfaceMaterial.FROSTED_GLASS) {
-                if (w != lastShaderW || h != lastShaderH || bgGradient == null) {
-                    lastShaderW = w;
-                    lastShaderH = h;
-                    bgGradient = new LinearGradient(0f, 0f, w, h, glowStart, glowEnd, Shader.TileMode.CLAMP);
-                }
-                paint.setShader(bgGradient);
-            } else {
-                paint.setShader(null);
-                paint.setColor(t.baseBg);
+            if (w != lastW || h != lastH) {
+                lastW = w;
+                lastH = h;
+                bgRect.set(0f, 0f, w, h);
+                clipPath.reset();
+                clipPath.addRoundRect(bgRect, r, r, Path.Direction.CW);
+                backdrop.setBounds(0, 0, w, h);
             }
-            canvas.drawRoundRect(bgRect, r, r, paint);
-            paint.setShader(null);
+
+            int sc = canvas.save();
+            canvas.clipPath(clipPath);
+            backdrop.draw(canvas);
+            canvas.restoreToCount(sc);
 
             float pad = 6f * d;
             paint.setColor(t.accentBlue);
@@ -549,12 +495,11 @@ final class DesignStudioWidgets {
             canvas.drawRoundRect(barRect, 2.2f * d, 2.2f * d, paint);
 
             float cardTop = pad + 9f * d;
-            float cardR = Math.min(9f * d, t.spec.cardRadiusDp * 0.36f * d);
             cardRect.set(pad, cardTop, w - pad, h - pad);
-            paint.setColor(t.cardFillTop);
-            canvas.drawRoundRect(cardRect, cardR, cardR, paint);
-            stroke.setColor(t.cardBorderTop);
-            canvas.drawRoundRect(cardRect, cardR, cardR, stroke);
+            miniCard.setBounds(
+                    Math.round(cardRect.left), Math.round(cardRect.top),
+                    Math.round(cardRect.right), Math.round(cardRect.bottom));
+            miniCard.draw(canvas);
 
             float cy = cardRect.centerY();
             paint.setColor(textBarColor);

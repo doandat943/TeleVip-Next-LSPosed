@@ -36,7 +36,7 @@ import java.util.Locale;
 
 /**
  * Tab 4 ("Liquid Glass" — Android 13+) builder extracted into {@link DesignStudioSheet}.
- * Renders a live 60fps optical preview banner alongside Mode, Style Presets, Translucency,
+ * Renders a live optical preview banner alongside Mode, Style Presets, Translucency,
  * Lens &amp; Optics, and Coverage &amp; Reset controls using shared {@link UiSheetScope} builders.
  */
 final class DesignLiquidGlassTabBuilder {
@@ -108,17 +108,7 @@ final class DesignLiquidGlassTabBuilder {
         page.addView(previewWrap, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, AndroidHelpers.dp(activity, 98)));
 
-        final int[] liveVals = new int[]{
-                LiquidGlass.getMode(),
-                LiquidGlass.getOpacity(),
-                LiquidGlass.getBubbleOpacity(),
-                LiquidGlass.getIntensity(),
-                LiquidGlass.getThickness(),
-                LiquidGlass.getRefractIndex(),
-                LiquidGlass.getChromatic(),
-                LiquidGlass.getBlur(),
-                LiquidGlass.getRim()
-        };
+        final int[] liveVals = new int[9];
 
         final UiSheetComponents.SliderRow[] sliderRows = new UiSheetComponents.SliderRow[8];
         final java.util.function.IntSupplier[] sliderGetters = new java.util.function.IntSupplier[8];
@@ -165,6 +155,9 @@ final class DesignLiquidGlassTabBuilder {
                     int m = LiquidGlass.getMode();
                     if (m != LiquidGlass.MODE_DEFAULT && m != LiquidGlass.MODE_ON) return -1;
                     int active = LiquidGlass.detectActivePreset();
+                    if (active == LiquidGlass.PRESET_DEFAULT && !LiquidGlass.isDefaultTuning()) {
+                        return -1;
+                    }
                     for (int i = 0; i < presetIds.length; i++) {
                         if (presetIds[i] == active) return i;
                     }
@@ -320,6 +313,8 @@ final class DesignLiquidGlassTabBuilder {
             translucencyCard.setAlpha(activeAlpha);
             opticsCard.setAlpha(activeAlpha);
             expandWrap.setAlpha(activeAlpha);
+            expandSw.setChecked(LiquidGlass.isExpandAll(), false);
+            headerSw.setChecked(LiquidGlass.isHeaderGlass(), false);
             UiSheetComponents.setGroupInteractive(expandWrap, tuningActive);
             for (UiSheetComponents.SliderRow row : sliderRows) {
                 if (row != null) row.setInteractive(tuningActive);
@@ -370,12 +365,12 @@ final class DesignLiquidGlassTabBuilder {
                     liveVals[liveValIdx] = value;
                     preview.updateOptics(liveVals);
                     long now = SystemClock.uptimeMillis();
-                    if (finished || (now - lastCommitMs[0]) >= 36L) {
+                    if (finished || !fromUser || (now - lastCommitMs[0]) >= 36L) {
                         lastCommitMs[0] = now;
                         setter.set(value);
-                        if (finished) {
+                        if (finished || !fromUser) {
                             refreshUiState[0].run();
-                            if (onChanged != null) onChanged.run();
+                            if (finished && onChanged != null) onChanged.run();
                         }
                     }
                 },
@@ -425,7 +420,7 @@ final class DesignLiquidGlassTabBuilder {
         }
 
         void updateOptics(int[] vals) {
-            if (vals == null || vals.length < 7) return;
+            if (vals == null || vals.length < 9) return;
             this.mode = vals[0];
             this.opacity = vals[1];
             this.bubbleOpacity = vals[2];
@@ -433,8 +428,8 @@ final class DesignLiquidGlassTabBuilder {
             this.thickness = vals[4];
             this.refractIndex = vals[5];
             this.chromatic = vals[6];
-            if (vals.length >= 8) this.blur = vals[7];
-            if (vals.length >= 9) this.rim = vals[8];
+            this.blur = vals[7];
+            this.rim = vals[8];
             invalidate();
         }
 
@@ -453,18 +448,15 @@ final class DesignLiquidGlassTabBuilder {
                     new float[]{0f, 0.52f, 1f},
                     Shader.TileMode.CLAMP);
 
+            int orb1 = palette.light ? Color.argb(145, 56, 189, 248) : Color.argb(135, 56, 189, 248);
+            int orb2 = palette.light ? Color.argb(140, 167, 139, 250) : Color.argb(130, 139, 92, 246);
+            int orb3 = palette.light ? Color.argb(140, 244, 114, 182) : Color.argb(128, 236, 72, 153);
             orb1Gradient = new RadialGradient(
-                    w * 0.22f, h * 0.38f, 34f * d,
-                    palette.light ? Color.argb(145, 56, 189, 248) : Color.argb(135, 56, 189, 248),
-                    Color.TRANSPARENT, Shader.TileMode.CLAMP);
+                    w * 0.22f, h * 0.38f, 34f * d, orb1, ContrastGuard.withAlpha(orb1, 0), Shader.TileMode.CLAMP);
             orb2Gradient = new RadialGradient(
-                    w * 0.50f, h * 0.72f, 38f * d,
-                    palette.light ? Color.argb(140, 167, 139, 250) : Color.argb(130, 139, 92, 246),
-                    Color.TRANSPARENT, Shader.TileMode.CLAMP);
+                    w * 0.50f, h * 0.72f, 38f * d, orb2, ContrastGuard.withAlpha(orb2, 0), Shader.TileMode.CLAMP);
             orb3Gradient = new RadialGradient(
-                    w * 0.80f, h * 0.44f, 32f * d,
-                    palette.light ? Color.argb(140, 244, 114, 182) : Color.argb(128, 236, 72, 153),
-                    Color.TRANSPARENT, Shader.TileMode.CLAMP);
+                    w * 0.80f, h * 0.44f, 32f * d, orb3, ContrastGuard.withAlpha(orb3, 0), Shader.TileMode.CLAMP);
         }
 
         @Override
@@ -475,6 +467,7 @@ final class DesignLiquidGlassTabBuilder {
 
             ensureStaticShaders(w, h);
             boolean glassActive = (mode == LiquidGlass.MODE_DEFAULT || mode == LiquidGlass.MODE_ON);
+            boolean frostedOnly = (mode == LiquidGlass.MODE_OFF);
 
             paint.setShader(bgGradient);
             canvas.drawRect(0f, 0f, w, h, paint);
@@ -487,14 +480,16 @@ final class DesignLiquidGlassTabBuilder {
             canvas.drawCircle(w * 0.80f, h * 0.44f, 32f * d, paint);
             paint.setShader(null);
 
-            float normBlur = glassActive ? ((blur - LiquidGlass.BLUR_MIN) / (float) (LiquidGlass.BLUR_MAX - LiquidGlass.BLUR_MIN)) : 0f;
-            float lineHalfW = (1.25f + 2.4f * normBlur) * d;
-            int lineAlpha = Math.max(12, Math.round((palette.light ? 42 : 40) * (1.1f - 0.65f * normBlur)));
-            paint.setColor(ContrastGuard.withAlpha(palette.light ? Color.rgb(15, 23, 42) : Color.WHITE, lineAlpha));
+            float normBlur = glassActive
+                    ? ((blur - LiquidGlass.BLUR_MIN) / (float) (LiquidGlass.BLUR_MAX - LiquidGlass.BLUR_MIN))
+                    : (frostedOnly ? 0.45f : 0f);
+            // Crisp background stripes outside glass chrome; softly broadened only under glass elements
+            float sharpHalfW = 1.25f * d;
+            paint.setColor(ContrastGuard.withAlpha(palette.light ? Color.rgb(15, 23, 42) : Color.WHITE, palette.light ? 42 : 40));
             for (int i = 0; i < 4; i++) {
                 float lx = w * (0.14f + i * 0.23f);
-                tmpRect.set(lx - lineHalfW + 1.25f * d, 12f * d, lx + lineHalfW + 1.25f * d, h - 12f * d);
-                canvas.drawRoundRect(tmpRect, lineHalfW, lineHalfW, paint);
+                tmpRect.set(lx - sharpHalfW + 1.25f * d, 12f * d, lx + sharpHalfW + 1.25f * d, h - 12f * d);
+                canvas.drawRoundRect(tmpRect, sharpHalfW, sharpHalfW, paint);
             }
 
             float pad = 14f * d;
@@ -504,12 +499,16 @@ final class DesignLiquidGlassTabBuilder {
             pillRect.set(pad, topY, pillRight, botY);
             float pillR = (botY - topY) * 0.5f;
 
-            float normOp = glassActive ? (opacity / 100f) : 0.96f;
-            float normInt = glassActive ? (intensity / 200f) : 0f;
-            float normThick = glassActive ? ((thickness - 50f) / 150f) : 0f;
-            float normRefr = glassActive ? ((refractIndex - 110f) / 130f) : 0f;
-            float normChrom = glassActive ? (chromatic / 100f) : 0f;
-            float normRim = glassActive ? (rim / 100f) : 0f;
+            float normOp = glassActive ? (opacity / (float) LiquidGlass.OPACITY_MAX) : (frostedOnly ? 0.82f : 0.96f);
+            float normInt = glassActive ? (intensity / (float) LiquidGlass.INTENSITY_MAX) : 0f;
+            float normThick = glassActive
+                    ? ((thickness - LiquidGlass.THICKNESS_MIN) / (float) (LiquidGlass.THICKNESS_MAX - LiquidGlass.THICKNESS_MIN))
+                    : 0f;
+            float normRefr = glassActive
+                    ? ((refractIndex - LiquidGlass.REFRACT_INDEX_MIN) / (float) (LiquidGlass.REFRACT_INDEX_MAX - LiquidGlass.REFRACT_INDEX_MIN))
+                    : 0f;
+            float normChrom = glassActive ? (chromatic / (float) LiquidGlass.CHROMATIC_MAX) : 0f;
+            float normRim = glassActive ? (rim / (float) LiquidGlass.RIM_MAX) : 0f;
 
             if (glassActive && normChrom > 0.02f) {
                 float shift = (1.0f + 2.6f * normChrom) * d;
@@ -525,9 +524,23 @@ final class DesignLiquidGlassTabBuilder {
             }
 
             int baseTint = palette.light ? Color.WHITE : Color.rgb(22, 30, 46);
-            int fillAlpha = glassActive ? Math.round(36 + 190 * normOp) : 245;
+            int fillAlpha = (glassActive || frostedOnly) ? Math.round(36 + 190 * normOp) : 245;
             paint.setColor(ContrastGuard.withAlpha(baseTint, fillAlpha));
             canvas.drawRoundRect(pillRect, pillR, pillR, paint);
+
+            if ((glassActive || frostedOnly) && normBlur > 0.02f) {
+                int sc = canvas.save();
+                canvas.clipRect(pillRect);
+                float lineHalfW = (1.25f + 2.6f * normBlur) * d;
+                int lineAlpha = Math.max(10, Math.round((palette.light ? 26 : 32) * (1.0f - 0.55f * normBlur)));
+                paint.setColor(ContrastGuard.withAlpha(palette.light ? Color.rgb(15, 23, 42) : Color.WHITE, lineAlpha));
+                for (int i = 0; i < 4; i++) {
+                    float lx = w * (0.14f + i * 0.23f);
+                    tmpRect.set(lx - lineHalfW + 1.25f * d, topY, lx + lineHalfW + 1.25f * d, botY);
+                    canvas.drawRoundRect(tmpRect, lineHalfW, lineHalfW, paint);
+                }
+                canvas.restoreToCount(sc);
+            }
 
             if (glassActive && (normInt > 0.02f || normRefr > 0.02f)) {
                 float sheenStrength = Math.min(1f, normInt * 0.7f + normRefr * 0.45f);
@@ -535,7 +548,7 @@ final class DesignLiquidGlassTabBuilder {
                     cachedSheenStrength = sheenStrength;
                     sheenColors[0] = Color.argb(Math.round(120 * sheenStrength), 255, 255, 255);
                     sheenColors[1] = Color.argb(Math.round(24 * sheenStrength), 255, 255, 255);
-                    sheenColors[2] = Color.TRANSPARENT;
+                    sheenColors[2] = Color.argb(0, 255, 255, 255);
                     sheenColors[3] = Color.argb(Math.round(64 * sheenStrength), 255, 255, 255);
                     sheenGradient = new LinearGradient(
                             pillRect.left, pillRect.top, pillRect.left, pillRect.bottom,
@@ -546,17 +559,21 @@ final class DesignLiquidGlassTabBuilder {
                 paint.setShader(null);
             }
 
-            float borderW = glassActive ? (1.0f + 2.4f * normThick) * d : 1.0f * d;
+            float borderW = glassActive ? (1.0f + 1.8f * normThick + 1.2f * normRim) * d : 1.0f * d;
             strokePaint.setStrokeWidth(borderW);
-            strokePaint.setColor(glassActive
-                    ? Color.argb(palette.light ? 210 : 145, 255, 255, 255)
-                    : palette.cardBorderTop);
-            canvas.drawRoundRect(pillRect, pillR, pillR, strokePaint);
-            if (glassActive && normRim > 0.02f) {
-                strokePaint.setStrokeWidth((1.4f + 2.0f * normRim) * d);
-                strokePaint.setColor(Color.argb(Math.round(70 + 180 * normRim), 255, 255, 255));
-                canvas.drawRoundRect(pillRect, pillR, pillR, strokePaint);
+            if (glassActive) {
+                int rimTop = Color.argb(Math.min(255, Math.round((palette.light ? 175 : 135) + 80 * normRim)), 255, 255, 255);
+                int rimBot = Color.argb(Math.round((palette.light ? 55 : 42) + 95 * normRim),
+                        palette.light ? 148 : 200, palette.light ? 163 : 220, palette.light ? 184 : 255);
+                strokePaint.setShader(new LinearGradient(
+                        pillRect.left, pillRect.top, pillRect.right, pillRect.bottom,
+                        rimTop, rimBot, Shader.TileMode.CLAMP));
+            } else {
+                strokePaint.setShader(null);
+                strokePaint.setColor(palette.cardBorderTop);
             }
+            canvas.drawRoundRect(pillRect, pillR, pillR, strokePaint);
+            strokePaint.setShader(null);
 
             float pillCy = pillRect.centerY();
             float segW = pillRect.width() / 3f;

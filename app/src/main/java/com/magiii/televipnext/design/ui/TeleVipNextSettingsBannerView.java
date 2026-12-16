@@ -123,7 +123,6 @@ public final class TeleVipNextSettingsBannerView extends FrameLayout {
         boolean rtl = LocaleController.isRTL() || Translator.isRtl();
         DesignConfig.State cfg = DesignConfig.getState();
         AtmospherePack activePack = AtmosphereEngine.resolveActivePack();
-        boolean reduced = AtmosphereEngine.isReducedMotion(ctx);
         boolean safeMode = ConfigPreferences.isInitialized()
                 && ConfigPreferences.getBoolean(Keys.PauseTeleVipHooks);
 
@@ -133,14 +132,11 @@ public final class TeleVipNextSettingsBannerView extends FrameLayout {
         String sig = DesignConfig.getVersion()
                 + "|" + light
                 + "|" + rtl
-                + "|" + reduced
                 + "|" + safeMode
                 + "|" + activePack.id
-                + "|" + cfg.atmosphereTintUi
-                + "|" + cfg.particleIntensity
-                + "|" + cfg.amoledBlackTelegram
-                + "|" + cfg.applyThemeToTelegram
-                + "|" + cfg.telegramThemeSurfaces
+                + "|" + Translator.getCurrentLangCode()
+                + "|" + Integer.toHexString(p.accentBlue)
+                + "|" + Integer.toHexString(p.tokens.accentSecondary)
                 + "|" + Integer.toHexString(cardBase);
         if (sig.equals(lastRenderSignature) && getChildCount() > 0) {
             return;
@@ -155,23 +151,37 @@ public final class TeleVipNextSettingsBannerView extends FrameLayout {
                 ? (light ? activePack.secondaryLight : activePack.secondaryDark)
                 : p.tokens.accentSecondary;
 
-        // 1. Native card surface with a whisper-soft pastel/luminous wash (true #000000 in AMOLED dark)
+        // 1. Native card surface (pure #000000 in AMOLED dark; crisp untinted surface in Light unless Atmosphere Tint UI is ON)
         boolean amoledDark = !light && cfg.amoledBlackTelegram;
-        int subtleTopWash = ContrastGuard.withAlpha(accent, light ? 11 : (amoledDark ? 8 : 18));
-        int subtleEndWash = ContrastGuard.withAlpha(secondary, light ? 14 : (amoledDark ? 14 : 22));
-        int startFill = amoledDark ? cardBase : ContrastGuard.compositeOver(subtleTopWash, cardBase);
-        int endFill = ContrastGuard.compositeOver(subtleEndWash, cardBase);
+        int startFill;
+        int endFill;
+        if (amoledDark || (light && !tintBanner)) {
+            startFill = cardBase;
+            endFill = cardBase;
+        } else {
+            int subtleTopWash = ContrastGuard.withAlpha(accent, light ? 11 : 18);
+            int subtleEndWash = ContrastGuard.withAlpha(secondary, light ? 14 : 22);
+            startFill = ContrastGuard.compositeOver(subtleTopWash, cardBase);
+            endFill = ContrastGuard.compositeOver(subtleEndWash, cardBase);
+        }
 
         GradientDrawable bg = new GradientDrawable(
                 GradientDrawable.Orientation.LEFT_RIGHT, new int[]{cardBase, startFill, endFill});
         bg.setCornerRadius(dp(CARD_RADIUS_DP));
         setBackground(bg);
 
-        int borderAlpha = light ? (activePack.isActive() ? 44 : 34) : (amoledDark ? 52 : 56);
+        int borderColor;
+        if (tintBanner) {
+            borderColor = ContrastGuard.withAlpha(accent, light ? 44 : 56);
+        } else if (light) {
+            borderColor = p.cardBorderTop;
+        } else {
+            borderColor = ContrastGuard.withAlpha(accent, amoledDark ? 48 : 56);
+        }
         GradientDrawable borderOverlay = new GradientDrawable();
         borderOverlay.setColor(Color.TRANSPARENT);
         borderOverlay.setCornerRadius(dp(CARD_RADIUS_DP));
-        borderOverlay.setStroke(Math.max(1, dp(0.85f)), ContrastGuard.withAlpha(accent, borderAlpha));
+        borderOverlay.setStroke(Math.max(1, dp(0.85f)), borderColor);
         setForeground(borderOverlay);
 
         removeAllViews();
@@ -191,7 +201,7 @@ public final class TeleVipNextSettingsBannerView extends FrameLayout {
         }
 
         // 3. Whisper-soft sparse ambient particles drifting gently in the background
-        if (activePack.isActive() && !reduced) {
+        if (activePack.isActive()) {
             float rawDens = AtmosphereEngine.resolveEffectiveParticleDensity(cfg, activePack);
             float subtleDens = Math.min(0.30f, rawDens * 0.38f);
             if (subtleDens > 0.02f) {

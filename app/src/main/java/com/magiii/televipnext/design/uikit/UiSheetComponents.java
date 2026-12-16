@@ -443,7 +443,8 @@ public final class UiSheetComponents {
             ExpandableChildSpec[] children,
             boolean[] expandedState,
             Runnable onUpdate,
-            boolean withDivider) {
+            boolean withDivider,
+            boolean autoDisableMasterWhenEmpty) {
         if (withDivider) {
             card.addView(createDivider(ctx, p));
         }
@@ -654,7 +655,7 @@ public final class UiSheetComponents {
                 spec.setter.set(next);
                 if (next && !wasMasterOn) {
                     masterSetter.set(true);
-                } else if (!next && wasMasterOn) {
+                } else if (!next && wasMasterOn && autoDisableMasterWhenEmpty) {
                     boolean anyLeft = false;
                     for (ExpandableChildSpec c : children) {
                         if (c.getter.get()) {
@@ -679,7 +680,7 @@ public final class UiSheetComponents {
 
         Runnable toggleMaster = () -> {
             boolean next = !masterGetter.get();
-            if (next && total > 0) {
+            if (next && total > 0 && autoDisableMasterWhenEmpty) {
                 boolean anyChildOn = false;
                 for (ExpandableChildSpec c : children) {
                     if (c.getter.get()) {

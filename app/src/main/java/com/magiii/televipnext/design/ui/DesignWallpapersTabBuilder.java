@@ -3,9 +3,6 @@ package com.magiii.televipnext.design.ui;
 import android.app.Activity;
 import android.graphics.Color;
 import android.graphics.Typeface;
-import android.util.TypedValue;
-import android.view.Gravity;
-import android.view.View;
 import android.view.ViewGroup;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -20,6 +17,7 @@ import com.magiii.televipnext.design.uikit.UiDesign;
 import com.magiii.televipnext.design.uikit.UiFilePicker;
 import com.magiii.televipnext.design.uikit.UiSheetComponents;
 import com.magiii.televipnext.design.uikit.UiSheetScope;
+import com.magiii.televipnext.features.ui.theming.TelegramAtmosphereHook;
 import com.magiii.televipnext.features.ui.wallpaper.ChatWallpaperConfig;
 import com.magiii.televipnext.features.ui.wallpaper.ChatWallpaperEngine;
 import com.magiii.televipnext.features.ui.wallpaper.WallpaperStorage;
@@ -39,9 +37,9 @@ final class DesignWallpapersTabBuilder {
             final UiDesign.Palette p,
             final Typeface mediumTf,
             final boolean rtl,
-            final Runnable onDesignChanged,
             final Runnable notifyAndRebind,
             final java.util.function.Consumer<String> showSheetToast,
+            final java.util.function.BooleanSupplier isSheetShowing,
             final UiSheetScope ui) {
         page.removeAllViews();
 
@@ -62,11 +60,12 @@ final class DesignWallpapersTabBuilder {
                 Translator.get(Keys.DesignChatWallpaperPattern),
                 Translator.get(Keys.DesignChatWallpaperImage)
         };
+        int wpSelectedIdx = indexOfString(wpModes, currentWpMode);
         chatCard.addView(DesignStudioWidgets.buildCardHeaderWithPill(
                 activity, p, mediumTf, rtl,
                 Color.rgb(99, 102, 241), UiVectorIcons.ICON_MEDIA,
                 Translator.get(DesignStudioSheet.OPT_CHAT_WALLPAPER_MODE.titleKey),
-                resolveActiveModeLabel(wpModes, wpLabels, currentWpMode)));
+                wpLabels[wpSelectedIdx]));
         chatCard.addView(UiSheetComponents.createDivider(activity, p));
 
         LinearLayout wpWrap = new LinearLayout(activity);
@@ -79,7 +78,7 @@ final class DesignWallpapersTabBuilder {
             ModuleStorage.getStorage().post(() -> {
                 boolean saved = WallpaperStorage.saveChatWallpaperFromUri(activity, uri);
                 activity.runOnUiThread(() -> {
-                    if (activity.isFinishing()) return;
+                    if (!isSheetShowing.getAsBoolean()) return;
                     if (!saved) {
                         showSheetToast.accept(Translator.get(Keys.DesignChatWallpaperFailedToast));
                         return;
@@ -94,7 +93,6 @@ final class DesignWallpapersTabBuilder {
             });
         });
 
-        int wpSelectedIdx = indexOfString(wpModes, currentWpMode);
         UiSheetComponents.ChipGridRow wpGrid = UiSheetComponents.addChipGridRow(
                 activity, p, mediumTf, rtl, wpWrap, null, wpLabels, new int[]{2, 2},
                 () -> wpSelectedIdx,
@@ -136,7 +134,7 @@ final class DesignWallpapersTabBuilder {
                 DesignStudioSheet.OPT_CHAT_WALLPAPER_TINT,
                 () -> DesignConfig.getState().telegramChatWallpaperTint,
                 DesignConfig::setTelegramChatWallpaperTint,
-                onDesignChanged,
+                null,
                 true);
 
         ui.slider(
@@ -146,22 +144,28 @@ final class DesignWallpapersTabBuilder {
                 (v, fromUser, finished) -> {
                     if (finished) {
                         DesignConfig.setTelegramChatWallpaperDim(v);
-                        if (onDesignChanged != null) onDesignChanged.run();
                     }
                 },
                 true);
 
+        boolean customChatWp = !DesignConfig.WALLPAPER_MODE_TELEGRAM.equals(currentWpMode);
+        LinearLayout overrideWrap = new LinearLayout(activity);
+        overrideWrap.setOrientation(LinearLayout.VERTICAL);
         ui.toggle(
-                chatCard,
+                overrideWrap,
                 DesignStudioSheet.OPT_WALLPAPER_OVERRIDE_GROUP_THEMES,
                 ChatWallpaperConfig::isOverrideGroupThemeWallpapers,
                 v -> {
                     ChatWallpaperConfig.setOverrideGroupThemeWallpapers(v);
                     ChatWallpaperEngine.invalidateCache();
+                    TelegramAtmosphereHook.applyChatWallpaperLiveAll();
                     Theme.reloadWallpaper();
                 },
-                notifyAndRebind,
+                null,
                 true);
+        overrideWrap.setAlpha(customChatWp ? 1f : 0.45f);
+        UiSheetComponents.setGroupInteractive(overrideWrap, customChatWp);
+        chatCard.addView(overrideWrap, UiSheetComponents.matchWrap());
 
         int perChatCount = ChatWallpaperConfig.countOverrides();
         if (perChatCount > 0) {
@@ -170,7 +174,9 @@ final class DesignWallpapersTabBuilder {
                     Translator.get(Keys.DesignPerChatWallpapersClearAll, perChatCount),
                     p.tokens.dangerRed, true, () -> {
                         ChatWallpaperConfig.clearAllOverrides();
+                        WallpaperStorage.clearAllPerChatWallpapers(activity);
                         ChatWallpaperEngine.invalidateCache();
+                        TelegramAtmosphereHook.applyChatWallpaperLiveAll();
                         Theme.reloadWallpaper();
                         showSheetToast.accept(Translator.get(Keys.DesignPerChatWallpapersClearedToast));
                         notifyAndRebind.run();
@@ -195,11 +201,12 @@ final class DesignWallpapersTabBuilder {
                 Translator.get(Keys.DesignMainWallpaperPattern),
                 Translator.get(Keys.DesignMainWallpaperImage)
         };
+        int mwSelectedIdx = indexOfString(mwModes, currentMainMode);
         mainCard.addView(DesignStudioWidgets.buildCardHeaderWithPill(
                 activity, p, mediumTf, rtl,
                 Color.rgb(14, 165, 233), UiVectorIcons.ICON_UI,
                 Translator.get(DesignStudioSheet.OPT_MAIN_WALLPAPER_MODE.titleKey),
-                resolveActiveModeLabel(mwModes, mwLabels, currentMainMode)));
+                mwLabels[mwSelectedIdx]));
         mainCard.addView(UiSheetComponents.createDivider(activity, p));
 
         LinearLayout mwWrap = new LinearLayout(activity);
@@ -212,7 +219,7 @@ final class DesignWallpapersTabBuilder {
             ModuleStorage.getStorage().post(() -> {
                 boolean saved = WallpaperStorage.saveMainWallpaperFromUri(activity, uri);
                 activity.runOnUiThread(() -> {
-                    if (activity.isFinishing()) return;
+                    if (!isSheetShowing.getAsBoolean()) return;
                     if (!saved) {
                         showSheetToast.accept(Translator.get(Keys.DesignMainWallpaperFailedToast));
                         return;
@@ -227,7 +234,6 @@ final class DesignWallpapersTabBuilder {
             });
         });
 
-        int mwSelectedIdx = indexOfString(mwModes, currentMainMode);
         UiSheetComponents.ChipGridRow mwGrid = UiSheetComponents.addChipGridRow(
                 activity, p, mediumTf, rtl, mwWrap, null, mwLabels, new int[]{2, 3},
                 () -> mwSelectedIdx,
@@ -264,49 +270,42 @@ final class DesignWallpapersTabBuilder {
         mainCard.addView(mwWrap);
         ui.bind(mwWrap, DesignStudioSheet.OPT_MAIN_WALLPAPER_MODE);
 
-        if (!DesignConfig.MAIN_WALLPAPER_OFF.equals(currentMainMode)) {
-            ui.toggle(
-                    mainCard,
-                    DesignStudioSheet.OPT_MAIN_WALLPAPER_TINT,
-                    () -> DesignConfig.getState().telegramMainWallpaperTint,
-                    DesignConfig::setTelegramMainWallpaperTint,
-                    onDesignChanged,
-                    true);
+        boolean mainEnabled = !DesignConfig.MAIN_WALLPAPER_OFF.equals(currentMainMode);
+        LinearLayout mainControlsWrap = new LinearLayout(activity);
+        mainControlsWrap.setOrientation(LinearLayout.VERTICAL);
+        ui.toggle(
+                mainControlsWrap,
+                DesignStudioSheet.OPT_MAIN_WALLPAPER_TINT,
+                () -> DesignConfig.getState().telegramMainWallpaperTint,
+                DesignConfig::setTelegramMainWallpaperTint,
+                null,
+                true);
 
-            ui.slider(
-                    mainCard, DesignStudioSheet.OPT_MAIN_WALLPAPER_DIM,
-                    0, 85, 5, cfg.telegramMainWallpaperDim,
-                    v -> v + "%",
-                    (v, fromUser, finished) -> {
-                        if (finished) {
-                            DesignConfig.setTelegramMainWallpaperDim(v);
-                            if (onDesignChanged != null) onDesignChanged.run();
-                        }
-                    },
-                    true);
+        ui.slider(
+                mainControlsWrap, DesignStudioSheet.OPT_MAIN_WALLPAPER_DIM,
+                0, 85, 5, cfg.telegramMainWallpaperDim,
+                v -> v + "%",
+                (v, fromUser, finished) -> {
+                    if (finished) {
+                        DesignConfig.setTelegramMainWallpaperDim(v);
+                    }
+                },
+                true);
 
-            ui.slider(
-                    mainCard, DesignStudioSheet.OPT_MAIN_WALLPAPER_BLUR,
-                    0, 25, 1, cfg.telegramMainWallpaperBlur,
-                    String::valueOf,
-                    (v, fromUser, finished) -> {
-                        if (finished) {
-                            DesignConfig.setTelegramMainWallpaperBlur(v);
-                            if (onDesignChanged != null) onDesignChanged.run();
-                        }
-                    },
-                    true);
-        }
+        ui.slider(
+                mainControlsWrap, DesignStudioSheet.OPT_MAIN_WALLPAPER_BLUR,
+                0, 25, 1, cfg.telegramMainWallpaperBlur,
+                String::valueOf,
+                (v, fromUser, finished) -> {
+                    if (finished) {
+                        DesignConfig.setTelegramMainWallpaperBlur(v);
+                    }
+                },
+                true);
+        mainControlsWrap.setAlpha(mainEnabled ? 1f : 0.45f);
+        UiSheetComponents.setGroupInteractive(mainControlsWrap, mainEnabled);
+        mainCard.addView(mainControlsWrap, UiSheetComponents.matchWrap());
         page.addView(mainCard, UiSheetComponents.topMarginLp(activity, 12));
-    }
-
-    private static String resolveActiveModeLabel(String[] modes, String[] labels, String currentMode) {
-        for (int i = 0; i < modes.length && i < labels.length; i++) {
-            if (modes[i].equals(currentMode)) {
-                return labels[i];
-            }
-        }
-        return labels.length > 0 ? labels[0] : "";
     }
 
     private static int indexOfString(String[] arr, String target) {

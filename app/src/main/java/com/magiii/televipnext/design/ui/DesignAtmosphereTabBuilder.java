@@ -46,24 +46,24 @@ final class DesignAtmosphereTabBuilder {
             final Typeface mediumTf,
             final boolean rtl,
             final boolean[] telegramExpanded,
-            final Runnable onDesignChanged,
             final Runnable notifyAndRebind,
             final UiSheetScope ui) {
         page.removeAllViews();
 
         final DesignConfig.State cfg = DesignConfig.getState();
         final AtmospherePack activePack = AtmosphereEngine.resolveActivePack();
+        final boolean tintUi = cfg.atmosphereTintUi && activePack.isActive();
 
         // 1. Live Interactive Atmosphere Preview Banner
         final ParticleOverlayView[] previewParticlesHolder = new ParticleOverlayView[1];
         FrameLayout previewBanner = buildAtmospherePreviewBanner(
-                activity, p, mediumTf, rtl, cfg, activePack, previewParticlesHolder);
+                activity, p, mediumTf, rtl, cfg, activePack, tintUi, previewParticlesHolder);
         page.addView(previewBanner, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, AndroidHelpers.dp(activity, 108)));
 
         // 2. Mode & 2-Column Cultural Pack Grid Card
         LinearLayout packsCard = UiSheetComponents.createCard(activity, p);
-        int packAccent = activePack.isActive()
+        int packAccent = tintUi
                 ? (p.light ? activePack.accentLight : activePack.accentDark)
                 : p.accentBlue;
         packsCard.addView(DesignStudioWidgets.buildCardHeaderWithPill(
@@ -73,40 +73,23 @@ final class DesignAtmosphereTabBuilder {
                 DesignStudioSheet.resolveAtmosphereLabel(cfg, activePack)));
         packsCard.addView(UiSheetComponents.createDivider(activity, p));
 
-        LinearLayout modeRow = new LinearLayout(activity);
-        modeRow.setOrientation(LinearLayout.HORIZONTAL);
-        modeRow.setPadding(
-                AndroidHelpers.dp(activity, 14),
-                AndroidHelpers.dp(activity, 12),
-                AndroidHelpers.dp(activity, 14),
-                AndroidHelpers.dp(activity, 12));
-
         boolean isOff = AtmosphereEngine.MODE_OFF.equals(cfg.atmosphereMode);
         boolean isAuto = AtmosphereEngine.MODE_AUTO.equals(cfg.atmosphereMode);
-        float modeRadius = AndroidHelpers.dp(activity, p.usesFloatingChrome ? 11f : 9f);
-
-        TextView offBtn = DesignStudioWidgets.buildModePill(activity, p, mediumTf,
-                Translator.get(Keys.DesignAtmosphereOff), isOff, modeRadius, () -> {
-                    if (!AtmosphereEngine.MODE_OFF.equals(DesignConfig.getState().atmosphereMode)) {
-                        DesignConfig.setAtmosphereMode(AtmosphereEngine.MODE_OFF, AtmospherePacks.ID_NONE);
+        String[] modeLabels = new String[]{
+                Translator.get(Keys.DesignAtmosphereOff),
+                Translator.get(Keys.DesignAtmosphereAuto)
+        };
+        UiSheetComponents.addChipGridRow(
+                activity, p, mediumTf, rtl, packsCard, null, modeLabels, new int[]{2},
+                () -> isOff ? 0 : (isAuto ? 1 : -1),
+                idx -> {
+                    String target = idx == 0 ? AtmosphereEngine.MODE_OFF : AtmosphereEngine.MODE_AUTO;
+                    if (!target.equals(DesignConfig.getState().atmosphereMode)) {
+                        DesignConfig.setAtmosphereMode(target, AtmospherePacks.ID_NONE);
                         notifyAndRebind.run();
                     }
-                });
-        TextView autoBtn = DesignStudioWidgets.buildModePill(activity, p, mediumTf,
-                Translator.get(Keys.DesignAtmosphereAuto), isAuto, modeRadius, () -> {
-                    if (!AtmosphereEngine.MODE_AUTO.equals(DesignConfig.getState().atmosphereMode)) {
-                        DesignConfig.setAtmosphereMode(AtmosphereEngine.MODE_AUTO, AtmospherePacks.ID_NONE);
-                        notifyAndRebind.run();
-                    }
-                });
-
-        LinearLayout.LayoutParams m1 = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        m1.setMarginEnd(AndroidHelpers.dp(activity, 4));
-        LinearLayout.LayoutParams m2 = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        m2.setMarginStart(AndroidHelpers.dp(activity, 4));
-        modeRow.addView(offBtn, m1);
-        modeRow.addView(autoBtn, m2);
-        packsCard.addView(modeRow);
+                },
+                false);
 
         packsCard.addView(UiSheetComponents.createDivider(activity, p));
 
@@ -133,8 +116,10 @@ final class DesignAtmosphereTabBuilder {
                 boolean selected = AtmosphereEngine.MODE_PACK.equals(cfg.atmosphereMode)
                         && pk.id.equals(cfg.atmospherePackId);
                 LinearLayout tile = DesignStudioWidgets.buildPackGridTile(activity, p, mediumTf, rtl, pk, selected, () -> {
-                    DesignConfig.setAtmosphereMode(AtmosphereEngine.MODE_PACK, pk.id);
-                    notifyAndRebind.run();
+                    if (!selected) {
+                        DesignConfig.setAtmosphereMode(AtmosphereEngine.MODE_PACK, pk.id);
+                        notifyAndRebind.run();
+                    }
                 });
                 LinearLayout.LayoutParams tLp = new LinearLayout.LayoutParams(
                         0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
@@ -153,40 +138,37 @@ final class DesignAtmosphereTabBuilder {
         page.addView(packsCard, UiSheetComponents.topMarginLp(activity, 12));
 
         // 3. Particle Intensity & Accent Tint Card
-        LinearLayout motionCard = ui.card();
+        LinearLayout effectsCard = ui.card();
         boolean hasPack = activePack.isActive();
 
         ui.slider(
-                motionCard,
+                effectsCard,
                 DesignStudioSheet.OPT_ATMOSPHERE_INTENSITY,
                 0, 100, 5, cfg.particleIntensity,
                 v -> v + "%",
                 (v, fromUser, finished) -> {
                     ParticleOverlayView pov = previewParticlesHolder[0];
                     if (pov != null && activePack.isActive()) {
-                        DesignConfig.State st = DesignConfig.getStateCopy();
-                        st.particleIntensity = v;
-                        float dens = AtmosphereEngine.resolveEffectiveParticleDensity(st, activePack);
+                        float dens = activePack.particleDensity * (Math.max(0, Math.min(100, v)) / 100f);
                         pov.configure(activePack, p.light, dens);
                     }
                     if (finished) {
                         DesignConfig.setParticleIntensity(v);
-                        if (onDesignChanged != null) onDesignChanged.run();
                     }
                 },
                 false);
 
         ui.toggle(
-                motionCard,
+                effectsCard,
                 DesignStudioSheet.OPT_ATMOSPHERE_TINT_UI,
                 () -> DesignConfig.getState().atmosphereTintUi,
                 DesignConfig::setAtmosphereTintUi,
                 notifyAndRebind,
                 true);
 
-        motionCard.setAlpha(hasPack ? 1f : 0.45f);
-        UiSheetComponents.setGroupInteractive(motionCard, hasPack);
-        page.addView(motionCard, UiSheetComponents.topMarginLp(activity, 12));
+        effectsCard.setAlpha(hasPack ? 1f : 0.45f);
+        UiSheetComponents.setGroupInteractive(effectsCard, hasPack);
+        page.addView(effectsCard, UiSheetComponents.topMarginLp(activity, 12));
 
         // 4. Telegram Integration Card (Hide Seen-style collapsible switch group)
         LinearLayout tgCard = ui.card();
@@ -214,36 +196,44 @@ final class DesignAtmosphereTabBuilder {
                 DesignConfig::setApplyAtmosphereToTelegram,
                 tgChildren,
                 telegramExpanded,
-                onDesignChanged,
-                true);
+                null,
+                true,
+                false);
+        tgCard.setAlpha(isOff ? 0.45f : 1f);
+        UiSheetComponents.setGroupInteractive(tgCard, !isOff);
         page.addView(tgCard, UiSheetComponents.topMarginLp(activity, 12));
     }
 
-    static FrameLayout buildAtmospherePreviewBanner(
+    private static FrameLayout buildAtmospherePreviewBanner(
             Context ctx,
             UiDesign.Palette p,
             Typeface mediumTf,
             boolean rtl,
             DesignConfig.State cfg,
             AtmospherePack activePack,
+            boolean tintUi,
             ParticleOverlayView[] particlesHolder) {
         FrameLayout box = new FrameLayout(ctx);
         float radius = AndroidHelpers.dp(ctx, p.cardRadiusDp);
-        int wash = activePack.isActive()
-                ? (p.light ? activePack.backdropWashLight : activePack.backdropWashDark)
-                : Color.TRANSPARENT;
-        int baseFill = ContrastGuard.compositeOver(wash, p.cardFillTop);
-        int endFill = ContrastGuard.compositeOver(
-                ContrastGuard.withAlpha(activePack.isActive()
-                        ? (p.light ? activePack.secondaryLight : activePack.secondaryDark)
-                        : p.accentBlue, p.light ? 22 : 34),
-                p.baseBg);
-
-        GradientDrawable bg = new GradientDrawable(
-                GradientDrawable.Orientation.TL_BR, new int[]{baseFill, endFill});
-        bg.setCornerRadius(radius);
-        bg.setStroke(Math.max(1, AndroidHelpers.dp(ctx, 0.85f)), p.cardBorderTop);
-        box.setBackground(bg);
+        int opaqueCardBase = ContrastGuard.compositeOver(p.cardFillTop, p.baseBg);
+        int bannerEffectiveBg = opaqueCardBase;
+        if (tintUi) {
+            int wash = p.light ? activePack.backdropWashLight : activePack.backdropWashDark;
+            int baseFill = ContrastGuard.compositeOver(wash, opaqueCardBase);
+            int endFill = ContrastGuard.compositeOver(
+                    ContrastGuard.withAlpha(
+                            p.light ? activePack.secondaryLight : activePack.secondaryDark,
+                            p.light ? 22 : 34),
+                    p.baseBg);
+            bannerEffectiveBg = ContrastGuard.blend(baseFill, endFill, 0.5f);
+            GradientDrawable bg = new GradientDrawable(
+                    GradientDrawable.Orientation.TL_BR, new int[]{baseFill, endFill});
+            bg.setCornerRadius(radius);
+            bg.setStroke(Math.max(1, AndroidHelpers.dp(ctx, 0.85f)), p.cardBorderTop);
+            box.setBackground(bg);
+        } else {
+            box.setBackground(UiDesign.createCardDrawable(p, radius));
+        }
         box.setClipToOutline(true);
         box.setOutlineProvider(new android.view.ViewOutlineProvider() {
             @Override
@@ -278,10 +268,9 @@ final class DesignAtmosphereTabBuilder {
                 AndroidHelpers.dp(ctx, 14),
                 AndroidHelpers.dp(ctx, 12));
 
-        int rawAccent = activePack.isActive()
+        int rawAccent = tintUi
                 ? (p.light ? activePack.accentLight : activePack.accentDark)
                 : p.accentBlue;
-        int bannerEffectiveBg = ContrastGuard.blend(baseFill, endFill, 0.5f);
         int safeAccentText = ContrastGuard.ensureContrast(
                 rawAccent, bannerEffectiveBg, ContrastGuard.MIN_TEXT_CONTRAST);
 
@@ -302,10 +291,11 @@ final class DesignAtmosphereTabBuilder {
         LinearLayout textCol = new LinearLayout(ctx);
         textCol.setOrientation(LinearLayout.VERTICAL);
 
+        boolean autoWaiting = !activePack.isActive() && AtmosphereEngine.MODE_AUTO.equals(cfg.atmosphereMode);
         TextView titleTv = new TextView(ctx);
         titleTv.setText(activePack.isActive()
                 ? Translator.get(activePack.titleKey)
-                : Translator.get(Keys.DesignAtmosphereOff));
+                : Translator.get(autoWaiting ? Keys.DesignAtmosphereAuto : Keys.DesignAtmosphereOff));
         titleTv.setTextColor(p.textPrimary);
         titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f);
         titleTv.setTypeface(mediumTf);
@@ -315,17 +305,12 @@ final class DesignAtmosphereTabBuilder {
         titleTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
         textCol.addView(titleTv);
 
-        String subLine;
-        if (activePack.isActive() && !activePack.greetingKey.isEmpty()) {
-            subLine = Translator.get(activePack.greetingKey);
-        } else if (AtmosphereEngine.MODE_AUTO.equals(cfg.atmosphereMode)) {
-            subLine = Translator.get(Keys.DesignAtmosphereAuto);
-        } else {
-            subLine = Translator.get(Keys.DesignAtmosphere);
-        }
+        String subLine = (activePack.isActive() && !activePack.greetingKey.isEmpty())
+                ? Translator.get(activePack.greetingKey)
+                : Translator.get(Keys.DesignAtmosphere);
         TextView subTv = new TextView(ctx);
         subTv.setText(subLine);
-        subTv.setTextColor(activePack.isActive() ? safeAccentText : p.textSecondary);
+        subTv.setTextColor(tintUi ? safeAccentText : p.textSecondary);
         subTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
         subTv.setTypeface(mediumTf);
         subTv.setSingleLine(true);

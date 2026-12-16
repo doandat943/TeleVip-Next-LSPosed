@@ -23,6 +23,7 @@ import com.magiii.televipnext.design.atmosphere.AtmospherePack;
 import com.magiii.televipnext.design.atmosphere.ParticleOverlayView;
 import com.magiii.televipnext.design.custom.DesignConfig;
 import com.magiii.televipnext.design.uikit.UiDesign;
+import com.magiii.televipnext.features.ui.wallpaper.ChatWallpaperEngine;
 import com.magiii.televipnext.features.ui.wallpaper.ChatWallpaperMoodOverlay;
 import com.magiii.televipnext.features.ui.wallpaper.MainWallpaperEngine;
 import com.magiii.televipnext.telegram.virtuals.actionbar.Theme;
@@ -131,6 +132,20 @@ public final class TelegramAtmosphereHook {
      */
     public static int computeGarlandTopMarginPx(int safeTopInsetPx, float density) {
         return Math.max(0, safeTopInsetPx) + Math.round(2f * Math.max(1f, density));
+    }
+
+    public static void applyChatWallpaperLiveAll() {
+        MainThread.post(() -> {
+            List<Object> chats;
+            synchronized (ACTIVE_CHATS) {
+                chats = new ArrayList<>(ACTIVE_CHATS.keySet());
+            }
+            for (Object chat : chats) {
+                if (chat != null) {
+                    ChatWallpaperEngine.applyLiveToChatActivity(chat);
+                }
+            }
+        });
     }
 
     public static void refreshAll() {
