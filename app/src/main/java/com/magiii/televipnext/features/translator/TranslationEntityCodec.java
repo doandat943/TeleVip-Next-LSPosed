@@ -19,9 +19,11 @@ public final class TranslationEntityCodec {
     public static final String BILINGUAL_SEPARATOR = "\n\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\n";
 
     private static final Pattern TAG_TOKEN_RE =
-            Pattern.compile("[<\uFF1C]\\s*([/\uFF0F]?)\\s*[eE]\\s*(\\d+)\\s*[>\uFF1E]");
+            Pattern.compile("[<\uFF1C]\\s*([/\uFF0F]?)\\s*[eE\u0435\u0415]\\s*(\\d+)\\s*[>\uFF1E]");
     private static final Pattern LEFTOVER_TAG_RE =
-            Pattern.compile("[<\uFF1C]\\s*[/\uFF0F]?\\s*[eE]\\s*\\d+\\s*[>\uFF1E]");
+            Pattern.compile("[<\uFF1C]\\s*[/\uFF0F]?\\s*[eE\u0435\u0415xX\u0445\u0425]\\s*\\d+\\s*[/\uFF0F]?\\s*[>\uFF1E]");
+    private static final Pattern OPAQUE_TOKEN_RE =
+            Pattern.compile("[<\uFF1C]\\s*[xX\u0445\u0425]\\s*(\\d+)\\s*[/\uFF0F]?\\s*[>\uFF1E]");
 
     private TranslationEntityCodec() {}
 
@@ -51,11 +53,27 @@ public final class TranslationEntityCodec {
     public static final class EncodedText {
         public final String markedText;
         public final List<EntitySpan> indexedSpans;
+        public final List<String> opaqueSlices;
 
         public EncodedText(String markedText, List<EntitySpan> indexedSpans) {
+            this(markedText, indexedSpans, Collections.emptyList());
+        }
+
+        public EncodedText(String markedText, List<EntitySpan> indexedSpans, List<String> opaqueSlices) {
             this.markedText = markedText;
             this.indexedSpans = indexedSpans;
+            this.opaqueSlices = opaqueSlices != null ? opaqueSlices : Collections.emptyList();
         }
+    }
+
+    static boolean isOpaqueEntityKind(String kind) {
+        if (kind == null || kind.isEmpty()) return false;
+        String lower = kind.toLowerCase(java.util.Locale.ROOT);
+        return lower.equals("code")
+                || lower.equals("pre")
+                || lower.contains("entitycode")
+                || lower.contains("entitypre")
+                || lower.contains("customemoji");
     }
 
     public static final class DecodedText {
@@ -110,9 +128,37 @@ public final class TranslationEntityCodec {
             return Integer.compare(b.length, a.length);
         });
 
+        // Identify non-overlapping opaque spans (code, pre, custom emoji) so MT engines never translate them
+        boolean[] isOpaque = new boolean[valid.size()];
+        List<String> opaqueSlices = new ArrayList<>(Collections.nCopies(valid.size(), null));
+        int opaqueEnd = -1;
+        for (int i = 0; i < valid.size(); i++) {
+            EntitySpan s = valid.get(i);
+            if (isOpaqueEntityKind(s.kind) && s.offset >= opaqueEnd) {
+                isOpaque[i] = true;
+                opaqueSlices.set(i, text.substring(s.offset, s.offset + s.length));
+                opaqueEnd = s.offset + s.length;
+            }
+        }
+
         List<MarkerEvent> events = new ArrayList<>(valid.size() * 2);
         for (int i = 0; i < valid.size(); i++) {
             EntitySpan s = valid.get(i);
+            if (isOpaque[i]) {
+                events.add(new MarkerEvent(s.offset, true, i, s.length));
+                continue;
+            }
+            // Skip spans completely nested inside an opaque span
+            boolean insideOpaque = false;
+            for (int j = 0; j < valid.size(); j++) {
+                if (!isOpaque[j]) continue;
+                EntitySpan op = valid.get(j);
+                if (s.offset >= op.offset && (s.offset + s.length) <= (op.offset + op.length)) {
+                    insideOpaque = true;
+                    break;
+                }
+            }
+            if (insideOpaque) continue;
             events.add(new MarkerEvent(s.offset, true, i, s.length));
             events.add(new MarkerEvent(s.offset + s.length, false, i, s.length));
         }
@@ -141,12 +187,17 @@ public final class TranslationEntityCodec {
                 sb.append(text, cursor, ev.pos);
                 cursor = ev.pos;
             }
-            sb.append(ev.isOpen ? "<e" : "</e").append(ev.id).append('>');
+            if (ev.isOpen && isOpaque[ev.id]) {
+                sb.append("<x").append(ev.id).append("/>");
+                cursor = Math.max(cursor, ev.pos + ev.spanLength);
+            } else {
+                sb.append(ev.isOpen ? "<e" : "</e").append(ev.id).append('>');
+            }
         }
         if (cursor < len) {
             sb.append(text, cursor, len);
         }
-        return new EncodedText(sb.toString(), valid);
+        return new EncodedText(sb.toString(), valid, opaqueSlices);
     }
 
     /**
@@ -169,21 +220,25 @@ public final class TranslationEntityCodec {
             return new DecodedText("", Collections.emptyList());
         }
         if (indexedSpans == null || indexedSpans.isEmpty()) {
-            return new DecodedText(stripLeftoverTags(markedText), Collections.emptyList());
+            // Never strip literal <e0> text from messages that had no encoded entities
+            return new DecodedText(markedText, Collections.emptyList());
         }
+
+        // Expand any opaque placeholders (<xN/>) back to wrapped <eN>originalSlice</eN> before decoding
+        String expandedMarked = expandOpaquePlaceholders(markedText, indexedSpans, originalText);
 
         int n = indexedSpans.size();
         int[] openPos = new int[n];
         boolean[] recovered = new boolean[n];
         for (int i = 0; i < n; i++) openPos[i] = -1;
 
-        StringBuilder plain = new StringBuilder(markedText.length());
+        StringBuilder plain = new StringBuilder(expandedMarked.length());
         List<EntitySpan> out = new ArrayList<>();
-        Matcher m = TAG_TOKEN_RE.matcher(markedText);
+        Matcher m = TAG_TOKEN_RE.matcher(expandedMarked);
         int cursor = 0;
         while (m.find()) {
             if (m.start() > cursor) {
-                plain.append(markedText, cursor, m.start());
+                plain.append(expandedMarked, cursor, m.start());
             }
             cursor = m.end();
             String slash = m.group(1);
@@ -210,19 +265,11 @@ public final class TranslationEntityCodec {
                 }
             }
         }
-        if (cursor < markedText.length()) {
-            plain.append(markedText, cursor, markedText.length());
+        if (cursor < expandedMarked.length()) {
+            plain.append(expandedMarked, cursor, expandedMarked.length());
         }
 
-        // If a provider dropped a closing tag for a spoiler/entity that opened, close it cleanly at end
-        int totalLen = plain.length();
-        for (int i = 0; i < n; i++) {
-            if (openPos[i] >= 0 && openPos[i] < totalLen) {
-                out.add(indexedSpans.get(i).withRange(openPos[i], totalLen - openPos[i]));
-                recovered[i] = true;
-            }
-        }
-
+        // Drop unclosed tags cleanly instead of extending a short spoiler/link across the whole message
         String finalPlain = stripLeftoverTagsRemappingSpans(plain.toString(), out);
         if (originalText != null && !originalText.isEmpty() && !finalPlain.isEmpty()) {
             boolean recoveredVerbatim = false;
@@ -250,6 +297,38 @@ public final class TranslationEntityCodec {
             }
         }
         return new DecodedText(finalPlain, out);
+    }
+
+    private static String expandOpaquePlaceholders(
+            String markedText, List<EntitySpan> indexedSpans, String originalText) {
+        if (originalText == null || originalText.isEmpty() || markedText.indexOf('<') < 0 && markedText.indexOf('\uFF1C') < 0) {
+            return markedText;
+        }
+        Matcher om = OPAQUE_TOKEN_RE.matcher(markedText);
+        if (!om.find()) return markedText;
+        StringBuilder sb = new StringBuilder(markedText.length() + 32);
+        int cursor = 0;
+        do {
+            if (om.start() > cursor) {
+                sb.append(markedText, cursor, om.start());
+            }
+            cursor = om.end();
+            int id = -1;
+            try {
+                id = Integer.parseInt(om.group(1));
+            } catch (NumberFormatException ignored) {}
+            if (id >= 0 && id < indexedSpans.size()) {
+                EntitySpan s = indexedSpans.get(id);
+                if (s != null && s.offset >= 0 && s.offset + s.length <= originalText.length()) {
+                    String origSlice = originalText.substring(s.offset, s.offset + s.length);
+                    sb.append("<e").append(id).append('>').append(origSlice).append("</e").append(id).append('>');
+                }
+            }
+        } while (om.find());
+        if (cursor < markedText.length()) {
+            sb.append(markedText, cursor, markedText.length());
+        }
+        return sb.toString();
     }
 
     private static String stripLeftoverTagsRemappingSpans(String text, List<EntitySpan> spans) {

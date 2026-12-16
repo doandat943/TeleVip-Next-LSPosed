@@ -63,12 +63,14 @@ public final class TranslatorEngine {
     private static final Pattern BING_TOKEN_RE = Pattern.compile("params_AbusePreventionHelper\\s*=\\s*\\[(\\d+),\"([^\"]+)\"");
     private static final Pattern PURE_URL_RE = Pattern.compile("^https?://\\S+$", Pattern.CASE_INSENSITIVE);
     private static final Pattern CODE_FENCE_RE = Pattern.compile("^```(?:json)?\\s*([\\s\\S]*?)\\s*```$");
+    private static final Pattern THINK_BLOCK_RE = Pattern.compile("(?is)<think>.*?</think>");
 
     private static final Gson GSON = new GsonBuilder().disableHtmlEscaping().create();
     private static final OkHttpClient HTTP = new OkHttpClient.Builder()
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(25, TimeUnit.SECONDS)
             .writeTimeout(15, TimeUnit.SECONDS)
+            .callTimeout(35, TimeUnit.SECONDS)
             .followRedirects(true)
             .build();
 
@@ -113,12 +115,26 @@ public final class TranslatorEngine {
         public final String usedProvider;
         public final long latencyMs;
         public final boolean fromCache;
+        public final boolean usedFallback;
+        public final String primaryError;
 
         public TranslationResponse(List<String> texts, String usedProvider, long latencyMs, boolean fromCache) {
+            this(texts, usedProvider, latencyMs, fromCache, false, "");
+        }
+
+        public TranslationResponse(
+                List<String> texts,
+                String usedProvider,
+                long latencyMs,
+                boolean fromCache,
+                boolean usedFallback,
+                String primaryError) {
             this.texts = texts;
             this.usedProvider = usedProvider;
             this.latencyMs = latencyMs;
             this.fromCache = fromCache;
+            this.usedFallback = usedFallback;
+            this.primaryError = primaryError != null ? primaryError : "";
         }
     }
 
@@ -157,6 +173,16 @@ public final class TranslatorEngine {
             String requestedToLang,
             boolean useCache,
             List<String> contextLines) throws Exception {
+        return translateBatch(state, texts, requestedToLang, useCache, contextLines, false);
+    }
+
+    public static TranslationResponse translateBatch(
+            State state,
+            List<String> texts,
+            String requestedToLang,
+            boolean useCache,
+            List<String> contextLines,
+            boolean localOnly) throws Exception {
         long startNs = System.nanoTime();
         if (texts == null || texts.isEmpty()) {
             return new TranslationResponse(Collections.emptyList(),
@@ -177,11 +203,9 @@ public final class TranslatorEngine {
             }
         }
 
-        String rawTarget = !st.targetLangOverride.isEmpty()
-                ? st.targetLangOverride
-                : (requestedToLang != null && !requestedToLang.trim().isEmpty() ? requestedToLang.trim() : "en");
-
-        String ctxKey = buildContextFingerprint(st.provider, contextLines);
+        String rawTarget = resolveTargetLang(st, requestedToLang);
+        String normCacheTarget = normalizeLangCode(st.provider, rawTarget);
+        String ctxKey = buildContextFingerprint(st, contextLines);
 
         List<String> out = new ArrayList<>(Collections.nCopies(texts.size(), ""));
         List<Integer> missingIndices = new ArrayList<>();
@@ -194,7 +218,7 @@ public final class TranslatorEngine {
                 continue;
             }
             if (useCache) {
-                String cKey = cacheKey(st.provider, rawTarget, ctxKey, src);
+                String cKey = cacheKey(st.provider, normCacheTarget, ctxKey, src);
                 String cached = TRANSLATION_CACHE.get(cKey);
                 if (cached != null) {
                     out.set(i, cached);
@@ -212,19 +236,26 @@ public final class TranslatorEngine {
 
         List<String> providerChain = buildProviderChain(st);
         Exception lastErr = null;
+        String primaryError = "";
         String usedProvider = st.provider;
         List<String> translated = null;
 
         for (String provider : providerChain) {
             try {
-                translated = dispatchProvider(provider, st, missingTexts, rawTarget, contextLines);
+                translated = dispatchProvider(provider, st, missingTexts, rawTarget, contextLines, localOnly);
                 if (translated != null && translated.size() == missingTexts.size()) {
                     usedProvider = provider;
                     break;
                 }
                 lastErr = new IOException("Empty translation response from " + provider);
+                if (provider.equals(st.provider) && primaryError.isEmpty()) {
+                    primaryError = lastErr.getMessage();
+                }
             } catch (Exception e) {
                 lastErr = e;
+                if (provider.equals(st.provider) && primaryError.isEmpty()) {
+                    primaryError = e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName();
+                }
             }
         }
 
@@ -232,19 +263,41 @@ public final class TranslatorEngine {
             throw (lastErr != null ? lastErr : new IOException("Translation failed"));
         }
 
+        boolean usedFallback = !usedProvider.equals(st.provider);
         for (int i = 0; i < missingIndices.size(); i++) {
             int origIdx = missingIndices.get(i);
             String src = missingTexts.get(i);
             String res = translated.get(i) != null ? translated.get(i) : src;
             out.set(origIdx, res);
-            if (useCache && usedProvider.equals(st.provider)) {
-                // Only cache under primary provider key when primary succeeded (never pollute AI cache with fallback results)
-                TRANSLATION_CACHE.put(cacheKey(st.provider, rawTarget, ctxKey, src), res);
+            if (useCache && !usedFallback) {
+                TRANSLATION_CACHE.put(cacheKey(st.provider, normCacheTarget, ctxKey, src), res);
             }
         }
 
         long elapsed = Math.max(0L, (System.nanoTime() - startNs) / 1_000_000L);
-        return new TranslationResponse(out, usedProvider, elapsed, false);
+        return new TranslationResponse(out, usedProvider, elapsed, false, usedFallback, primaryError);
+    }
+
+    /**
+     * Resolves effective target language: honors an explicit per-request language switch (e.g. from
+     * Telegram's TranslateAlert2 language picker) when it differs from the device/app default, while
+     * using {@link State#targetLangOverride} as the default target language otherwise.
+     */
+    static String resolveTargetLang(State st, String requestedToLang) {
+        String req = requestedToLang != null ? requestedToLang.trim() : "";
+        String override = (st != null && st.targetLangOverride != null) ? st.targetLangOverride.trim() : "";
+        if (override.isEmpty()) {
+            return !req.isEmpty() ? req : "en";
+        }
+        if (req.isEmpty()) {
+            return override;
+        }
+        String defaultBase = BubbleLangDetector.toBaseLangCode(Locale.getDefault().getLanguage());
+        String reqBase = BubbleLangDetector.toBaseLangCode(req);
+        if (!defaultBase.isEmpty() && !reqBase.isEmpty() && !reqBase.equals(defaultBase)) {
+            return req;
+        }
+        return override;
     }
 
     static List<String> buildProviderChain(State st) {
@@ -316,7 +369,7 @@ public final class TranslatorEngine {
                 if ("zh-tw".equals(lower) || "zh-hant".equals(lower) || "zh-hk".equals(lower)) return "ZH-HANT";
                 if ("pt".equals(lower) || "pt-br".equals(lower)) return "PT-BR";
                 if ("pt-pt".equals(lower)) return "PT-PT";
-                if ("en-us".equals(lower)) return "EN-US";
+                if ("en".equals(lower) || "en-us".equals(lower)) return "EN-US";
                 if ("en-gb".equals(lower)) return "EN-GB";
                 if ("iw".equals(lower)) return "HE";
                 if ("no".equals(lower)) return "NB";
@@ -350,18 +403,18 @@ public final class TranslatorEngine {
         }
     }
 
-    private static String buildContextFingerprint(String provider, List<String> contextLines) {
-        if (!TranslatorConfig.PROVIDER_OPENAI.equals(provider)) {
+    private static String buildContextFingerprint(State st, List<String> contextLines) {
+        if (st == null || !TranslatorConfig.PROVIDER_OPENAI.equals(st.provider)) {
             return "";
         }
         AiResolvedModel m = AiConfig.resolveModel(AiTaskSlot.FAST_TRANSLATE);
         String modelTag = m != null ? m.toRef().toKey() : "";
-        if (contextLines == null || contextLines.isEmpty()) {
-            return modelTag;
-        }
-        StringBuilder sb = new StringBuilder(modelTag).append('#');
-        for (String line : contextLines) {
-            if (line != null) sb.append(line).append('\n');
+        String prompt = st.openaiPrompt != null ? st.openaiPrompt.trim() : "";
+        StringBuilder sb = new StringBuilder(modelTag).append('|').append(prompt).append('#');
+        if (contextLines != null) {
+            for (String line : contextLines) {
+                if (line != null) sb.append(line).append('\n');
+            }
         }
         return hashContextHex(sb.toString());
     }
@@ -390,7 +443,7 @@ public final class TranslatorEngine {
     }
 
     private static List<String> dispatchProvider(
-            String provider, State st, List<String> texts, String rawTarget, List<String> contextLines) throws Exception {
+            String provider, State st, List<String> texts, String rawTarget, List<String> contextLines, boolean localOnly) throws Exception {
         String lang = normalizeLangCode(provider, rawTarget);
         switch (provider) {
             case TranslatorConfig.PROVIDER_BING:
@@ -400,7 +453,7 @@ public final class TranslatorEngine {
             case TranslatorConfig.PROVIDER_DEEPL:
                 return translateDeepL(st, texts, lang);
             case TranslatorConfig.PROVIDER_OPENAI:
-                return translateViaAiCore(st, texts, lang, contextLines);
+                return translateViaAiCore(st, texts, lang, contextLines, localOnly);
             case TranslatorConfig.PROVIDER_GOOGLE:
             default:
                 return translateGoogle(texts, lang);
@@ -559,7 +612,7 @@ public final class TranslatorEngine {
         return out;
     }
 
-    private static List<String> splitTextChunks(String text, int maxChars) {
+    static List<String> splitTextChunks(String text, int maxChars) {
         List<String> chunks = new ArrayList<>();
         int start = 0;
         int len = text.length();
@@ -573,6 +626,24 @@ public final class TranslatorEngine {
             if (split <= start) split = text.lastIndexOf(' ', limit);
             if (split <= start) split = limit;
             else split += 1; // keep delimiter attached cleanly
+            // Never split inside an inline entity/opaque tag (<eN>, </eN>, <xN/>)
+            int lastOpen = text.lastIndexOf('<', split - 1);
+            if (lastOpen > start) {
+                int closeAfter = text.indexOf('>', lastOpen);
+                if (closeAfter >= split) {
+                    split = lastOpen;
+                }
+            }
+            // Never bisect a UTF-16 surrogate pair
+            if (split > start && split < len && Character.isHighSurrogate(text.charAt(split - 1))) {
+                split--;
+            }
+            if (split <= start) {
+                split = Math.min(len, start + maxChars);
+                if (split < len && Character.isHighSurrogate(text.charAt(split - 1))) {
+                    split = Math.min(len, split + 1);
+                }
+            }
             chunks.add(text.substring(start, split));
             start = split;
         }
@@ -655,7 +726,8 @@ public final class TranslatorEngine {
 
     static String parseBingResponse(String json) throws IOException {
         JsonElement root = JsonParser.parseString(json);
-        if (!root.isJsonArray() || root.getAsJsonArray().size() == 0) {
+        if (!root.isJsonArray() || root.getAsJsonArray().size() == 0
+                || !root.getAsJsonArray().get(0).isJsonObject()) {
             throw new IOException("Invalid Bing response");
         }
         JsonObject first = root.getAsJsonArray().get(0).getAsJsonObject();
@@ -663,10 +735,14 @@ public final class TranslatorEngine {
             throw new IOException("Missing Bing translations array");
         }
         JsonArray translations = first.getAsJsonArray("translations");
-        if (translations.size() == 0) {
+        if (translations.size() == 0 || !translations.get(0).isJsonObject()) {
             throw new IOException("Empty Bing translations");
         }
-        return translations.get(0).getAsJsonObject().get("text").getAsString();
+        JsonObject t0 = translations.get(0).getAsJsonObject();
+        if (!t0.has("text") || !t0.get("text").isJsonPrimitive()) {
+            throw new IOException("Missing Bing translation text");
+        }
+        return t0.get("text").getAsString();
     }
 
     // -------------------------------------------------------------------------
@@ -695,8 +771,12 @@ public final class TranslatorEngine {
     }
 
     static List<String> parseYandexResponse(String json, int expectedCount) throws IOException {
-        JsonObject obj = JsonParser.parseString(json).getAsJsonObject();
-        if (obj.has("code") && obj.get("code").getAsInt() != 200) {
+        JsonElement parsed = JsonParser.parseString(json);
+        if (!parsed.isJsonObject()) {
+            throw new IOException("Invalid Yandex response");
+        }
+        JsonObject obj = parsed.getAsJsonObject();
+        if (obj.has("code") && obj.get("code").isJsonPrimitive() && obj.get("code").getAsInt() != 200) {
             throw new IOException("Yandex error " + obj.get("code").getAsInt());
         }
         if (!obj.has("text") || !obj.get("text").isJsonArray()) {
@@ -705,7 +785,7 @@ public final class TranslatorEngine {
         JsonArray arr = obj.getAsJsonArray("text");
         List<String> out = new ArrayList<>(arr.size());
         for (JsonElement el : arr) {
-            out.add(!el.isJsonNull() ? el.getAsString() : "");
+            out.add(el != null && el.isJsonPrimitive() ? el.getAsString() : "");
         }
         if (out.size() != expectedCount) {
             throw new IOException("Yandex batch mismatch: " + out.size() + " != " + expectedCount);
@@ -720,6 +800,12 @@ public final class TranslatorEngine {
     private static List<String> translateDeepL(State st, List<String> texts, String toLang) throws Exception {
         String customUrl = st.deeplCustomUrl != null ? st.deeplCustomUrl.trim() : "";
         String apiKey = st.deeplApiKey != null ? st.deeplApiKey.trim() : "";
+        if (!customUrl.isEmpty()) {
+            String lowerUrl = customUrl.toLowerCase(Locale.US);
+            if (!lowerUrl.startsWith("http://") && !lowerUrl.startsWith("https://")) {
+                throw new IOException("DeepL custom URL must start with http:// or https://");
+            }
+        }
 
         boolean useDeepLX = !customUrl.isEmpty() && !customUrl.toLowerCase(Locale.US).contains("/v2/translate");
         if (useDeepLX) {
@@ -737,10 +823,11 @@ public final class TranslatorEngine {
                     rb.header("Authorization", "Bearer " + apiKey);
                 }
                 try (Response resp = HTTP.newCall(rb.build()).execute()) {
-                    if (!resp.isSuccessful() || resp.body() == null) {
-                        throw new IOException("DeepLX HTTP " + resp.code());
+                    String bodyStr = resp.body() != null ? resp.body().string() : "";
+                    if (!resp.isSuccessful()) {
+                        throw new IOException("DeepLX HTTP " + resp.code() + formatErrorSnippet(bodyStr));
                     }
-                    out.add(parseDeepLXResponse(resp.body().string()));
+                    out.add(parseDeepLXResponse(bodyStr));
                 }
             }
             return out;
@@ -757,9 +844,18 @@ public final class TranslatorEngine {
 
         JsonObject payload = new JsonObject();
         JsonArray arr = new JsonArray();
-        for (String t : texts) arr.add(t);
+        boolean hasXmlTags = false;
+        for (String t : texts) {
+            arr.add(t);
+            if (!hasXmlTags && t != null && (t.contains("<e") || t.contains("<x"))) {
+                hasXmlTags = true;
+            }
+        }
         payload.add("text", arr);
         payload.addProperty("target_lang", toLang);
+        if (hasXmlTags) {
+            payload.addProperty("tag_handling", "xml");
+        }
 
         Request req = new Request.Builder()
                 .url(endpoint)
@@ -768,21 +864,37 @@ public final class TranslatorEngine {
                 .post(RequestBody.create(GSON.toJson(payload), JSON_MEDIA))
                 .build();
         try (Response resp = HTTP.newCall(req).execute()) {
-            if (!resp.isSuccessful() || resp.body() == null) {
-                throw new IOException("DeepL API HTTP " + resp.code());
+            String bodyStr = resp.body() != null ? resp.body().string() : "";
+            if (!resp.isSuccessful()) {
+                throw new IOException("DeepL API HTTP " + resp.code() + formatErrorSnippet(bodyStr));
             }
-            return parseDeepLV2Response(resp.body().string(), texts.size());
+            return parseDeepLV2Response(bodyStr, texts.size());
         }
     }
 
+    private static String formatErrorSnippet(String body) {
+        if (body == null || body.trim().isEmpty()) return "";
+        String clean = body.replace('\n', ' ').replace('\r', ' ').trim();
+        if (clean.length() > 140) clean = clean.substring(0, 140) + "...";
+        return ": " + clean;
+    }
+
     static List<String> parseDeepLV2Response(String json, int expectedCount) throws IOException {
-        JsonObject obj = JsonParser.parseString(json).getAsJsonObject();
+        JsonElement parsed = JsonParser.parseString(json);
+        if (!parsed.isJsonObject()) {
+            throw new IOException("Invalid DeepL v2 response");
+        }
+        JsonObject obj = parsed.getAsJsonObject();
         if (!obj.has("translations") || !obj.get("translations").isJsonArray()) {
             throw new IOException("Invalid DeepL v2 response");
         }
         JsonArray arr = obj.getAsJsonArray("translations");
         List<String> out = new ArrayList<>(arr.size());
         for (JsonElement el : arr) {
+            if (!el.isJsonObject() || !el.getAsJsonObject().has("text")
+                    || !el.getAsJsonObject().get("text").isJsonPrimitive()) {
+                throw new IOException("Invalid DeepL v2 item");
+            }
             out.add(el.getAsJsonObject().get("text").getAsString());
         }
         if (out.size() != expectedCount) {
@@ -792,13 +904,21 @@ public final class TranslatorEngine {
     }
 
     static String parseDeepLXResponse(String json) throws IOException {
-        JsonObject obj = JsonParser.parseString(json).getAsJsonObject();
+        JsonElement parsed = JsonParser.parseString(json);
+        if (!parsed.isJsonObject()) {
+            throw new IOException("Invalid DeepLX response");
+        }
+        JsonObject obj = parsed.getAsJsonObject();
         if (obj.has("data") && obj.get("data").isJsonPrimitive()) {
             return obj.get("data").getAsString();
         }
         if (obj.has("translations") && obj.get("translations").isJsonArray()) {
             JsonArray arr = obj.getAsJsonArray("translations");
-            if (arr.size() > 0) return arr.get(0).getAsJsonObject().get("text").getAsString();
+            if (arr.size() > 0 && arr.get(0).isJsonObject()
+                    && arr.get(0).getAsJsonObject().has("text")
+                    && arr.get(0).getAsJsonObject().get("text").isJsonPrimitive()) {
+                return arr.get(0).getAsJsonObject().get("text").getAsString();
+            }
         }
         throw new IOException("Invalid DeepLX response");
     }
@@ -808,8 +928,8 @@ public final class TranslatorEngine {
     // -------------------------------------------------------------------------
 
     private static List<String> translateViaAiCore(
-            State st, List<String> texts, String targetName, List<String> contextLines) throws Exception {
-        AiResolvedModel model = resolveTranslationAiModel(st);
+            State st, List<String> texts, String targetName, List<String> contextLines, boolean localOnly) throws Exception {
+        AiResolvedModel model = resolveTranslationAiModel();
         if (model == null || !model.isReady()) {
             throw new IOException("No AI model configured in AI Settings");
         }
@@ -821,6 +941,7 @@ public final class TranslatorEngine {
             AiResponse resp = AiHttpClient.executeConcurrentlyLimited(AiRequest.builder()
                     .model(model)
                     .taskSlot(AiTaskSlot.FAST_TRANSLATE)
+                    .localOnly(localOnly)
                     .systemPrompt(sysPrompt)
                     .userText(buildAiUserPayload(tag, texts.get(0), contextLines))
                     .quickTimeout(true)
@@ -833,6 +954,7 @@ public final class TranslatorEngine {
         AiResponse resp = AiHttpClient.executeConcurrentlyLimited(AiRequest.builder()
                 .model(model)
                 .taskSlot(AiTaskSlot.FAST_TRANSLATE)
+                .localOnly(localOnly)
                 .systemPrompt(batchSys)
                 .userText(buildAiUserPayload(tag, GSON.toJson(texts), contextLines))
                 .quickTimeout(false)
@@ -840,7 +962,7 @@ public final class TranslatorEngine {
         try {
             return parseOpenAIBatchArray(resp.text, texts.size());
         } catch (Exception batchParseErr) {
-            // Graceful per-item fallback — preserving customPrompt & context!
+            // Graceful per-item fallback — preserving customPrompt, context, and localOnly!
             List<String> fallback = new ArrayList<>(texts.size());
             for (String t : texts) {
                 String itemTag = AiModelUtil.randomDataTag();
@@ -848,6 +970,7 @@ public final class TranslatorEngine {
                 AiResponse itemResp = AiHttpClient.executeConcurrentlyLimited(AiRequest.builder()
                         .model(model)
                         .taskSlot(AiTaskSlot.FAST_TRANSLATE)
+                        .localOnly(localOnly)
                         .systemPrompt(itemSys)
                         .userText(buildAiUserPayload(itemTag, t, contextLines))
                         .quickTimeout(true)
@@ -858,7 +981,7 @@ public final class TranslatorEngine {
         }
     }
 
-    static AiResolvedModel resolveTranslationAiModel(State st) {
+    static AiResolvedModel resolveTranslationAiModel() {
         return AiConfig.resolveModel(AiTaskSlot.FAST_TRANSLATE);
     }
 
@@ -916,7 +1039,8 @@ public final class TranslatorEngine {
     }
 
     static List<String> parseOpenAIBatchArray(String rawContent, int expectedCount) throws IOException {
-        String cleaned = (rawContent != null ? rawContent : "").trim();
+        String cleaned = THINK_BLOCK_RE.matcher(rawContent != null ? rawContent : "").replaceAll("");
+        cleaned = AiModelUtil.cleanPlainOutput(cleaned, null);
         Matcher m = CODE_FENCE_RE.matcher(cleaned);
         if (m.matches()) {
             cleaned = m.group(1).trim();
@@ -939,7 +1063,9 @@ public final class TranslatorEngine {
         }
         List<String> out = new ArrayList<>(expectedCount);
         for (JsonElement item : arr) {
-            out.add(!item.isJsonNull() ? item.getAsString() : "");
+            String rawItem = (item != null && !item.isJsonNull() && item.isJsonPrimitive())
+                    ? item.getAsString() : "";
+            out.add(AiModelUtil.cleanPlainOutput(rawItem, null));
         }
         return out;
     }

@@ -475,4 +475,76 @@ public class TranslatorEngineTest {
         assertTrue(copied.bubbleTranslateOutgoing);
         assertEquals(650, copied.bubbleTranslateHoldMs);
     }
+
+    @Test
+    public void entityCodecShieldsOpaqueCodeBlocksDropsUnclosedTagsAndPreservesLiteralTags() {
+        // 1. Messages with NO entities keep literal <e0> untouched
+        TranslationEntityCodec.DecodedText noEnt = TranslationEntityCodec.decode("Use <e0> tag here", Collections.emptyList());
+        assertEquals("Use <e0> tag here", noEnt.plainText);
+
+        // 2. Opaque code/pre/custom_emoji entities are shielded as <xN/> and restored verbatim
+        String original = "Run git status now";
+        List<TranslationEntityCodec.EntitySpan> spans = Collections.singletonList(
+                new TranslationEntityCodec.EntitySpan(4, "git status".length(), null, "TL_messageEntityCode"));
+        TranslationEntityCodec.EncodedText enc = TranslationEntityCodec.encode(original, spans);
+        assertEquals("Run <x0/> now", enc.markedText);
+        TranslationEntityCodec.DecodedText dec = TranslationEntityCodec.decode(
+                "Chạy <x0/> ngay", enc.indexedSpans, original);
+        assertEquals("Chạy git status ngay", dec.plainText);
+        assertEquals(1, dec.spans.size());
+        assertEquals("git status", dec.plainText.substring(
+                dec.spans.get(0).offset, dec.spans.get(0).offset + dec.spans.get(0).length));
+
+        // 3. Unclosed <e0> tag must NOT swallow the rest of the message into a spoiler
+        String spoilerMsg = "Secret word followed by public text";
+        List<TranslationEntityCodec.EntitySpan> spoilerSpans = Collections.singletonList(
+                new TranslationEntityCodec.EntitySpan(0, 6, null, "spoiler"));
+        TranslationEntityCodec.EncodedText encSpoiler = TranslationEntityCodec.encode(spoilerMsg, spoilerSpans);
+        TranslationEntityCodec.DecodedText unclosed = TranslationEntityCodec.decode(
+                "<e0>Bí mật tiếp theo là chữ công khai", encSpoiler.indexedSpans, spoilerMsg);
+        assertEquals("Bí mật tiếp theo là chữ công khai", unclosed.plainText);
+        assertTrue("Unclosed entity tag must be dropped instead of spanning entire message", unclosed.spans.isEmpty());
+
+        // 4. Cyrillic homoglyph <е0>...</е0> is decoded cleanly
+        TranslationEntityCodec.DecodedText cyr = TranslationEntityCodec.decode(
+                "<\u04350>Bí mật</\u04350> công khai", encSpoiler.indexedSpans, spoilerMsg);
+        assertEquals("Bí mật công khai", cyr.plainText);
+        assertEquals(1, cyr.spans.size());
+        assertEquals("Bí mật", cyr.plainText.substring(cyr.spans.get(0).offset, cyr.spans.get(0).offset + cyr.spans.get(0).length));
+    }
+
+    @Test
+    public void engineHardening_deepLEnUsThinkBracketSafeSplitAndLocalDeepLXPrivacy() throws Exception {
+        // DeepL bare "en" normalizes to "EN-US"
+        assertEquals("EN-US", TranslatorEngine.normalizeLangCode(TranslatorConfig.PROVIDER_DEEPL, "en"));
+
+        // <think> block containing brackets "[" does not break batch JSON extraction
+        List<String> batch = TranslatorEngine.parseOpenAIBatchArray(
+                "<think>Checking [2] items carefully...</think>\n[\"Xin chào\", \"Tạm biệt\"]", 2);
+        assertEquals(Arrays.asList("Xin chào", "Tạm biệt"), batch);
+
+        // splitTextChunks never splits inside <e0> or UTF-16 surrogate pairs
+        String emojiAndTag = "Hello 😀😀😀 <e0>world</e0> end";
+        List<String> chunks = TranslatorEngine.splitTextChunks(emojiAndTag, 13);
+        StringBuilder reassembled = new StringBuilder();
+        for (String c : chunks) {
+            assertFalse("Chunk must not end on orphan high surrogate", Character.isHighSurrogate(c.charAt(c.length() - 1)));
+            assertFalse("Chunk must not start on orphan low surrogate", Character.isLowSurrogate(c.charAt(0)));
+            reassembled.append(c);
+        }
+        assertEquals(emojiAndTag, reassembled.toString());
+
+        // Local LAN DeepLX endpoint is permitted in Secret chats with autoFallback disabled
+        AiConfig.State aiState = new AiConfig.State();
+        aiState.blockSecretChats = true;
+        AiConfig.resetForTests(aiState);
+        long secretDid = GhostPeerResolver.makeEncryptedDialogId(99);
+        State localDeeplx = new State();
+        localDeeplx.provider = TranslatorConfig.PROVIDER_DEEPL;
+        localDeeplx.deeplCustomUrl = "http://127.0.0.1:1188/translate";
+        localDeeplx.autoFallback = true;
+        State safeDeeplx = TranslatorHooks.preparePrivacySafeState(0, secretDid, localDeeplx);
+        assertNotNull(safeDeeplx);
+        assertFalse(safeDeeplx.autoFallback);
+    }
 }

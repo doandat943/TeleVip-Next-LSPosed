@@ -25,8 +25,12 @@ public final class BubbleLangDetector {
     private static final int IDX_IT = 5;
     private static final int IDX_TR = 6;
     private static final int IDX_EN = 7;
+    private static final int IDX_ID = 8;
+    private static final int IDX_NL = 9;
+    private static final int IDX_PL = 10;
+    private static final int IDX_FIL = 11;
 
-    private static final String[] LATIN_CODES = {"vi", "fr", "es", "pt", "de", "it", "tr", "en"};
+    private static final String[] LATIN_CODES = {"vi", "fr", "es", "pt", "de", "it", "tr", "en", "id", "nl", "pl", "fil"};
 
     @SuppressWarnings("unchecked")
     private static final Set<String>[] LATIN_STOPWORDS = new Set[]{
@@ -37,7 +41,7 @@ public final class BubbleLangDetector {
             wordSet("qué", "cómo", "está", "estás", "hola", "gracias", "pero", "también",
                     "porque", "todos", "buenos", "amigo", "los", "las", "del", "para", "una", "con"),
             wordSet("não", "você", "olá", "obrigado", "obrigada", "muito", "tudo", "bem",
-                    "isso", "são", "uma", "pela", "pelo", "mais", "como", "está", "para"),
+                    "isso", "são", "uma", "pela", "pelo", "mais", "como", "está", "para", "entendi"),
             wordSet("ich", "und", "ist", "nicht", "das", "der", "die", "ein", "eine",
                     "mit", "auf", "für", "wie", "geht", "heute", "wir", "sind", "hallo", "danke", "dir"),
             wordSet("ciao", "grazie", "sono", "questo", "questa", "anche", "tutto", "bene",
@@ -46,12 +50,22 @@ public final class BubbleLangDetector {
                     "nasılsın", "bugün", "teşekkürler", "güzel", "gün", "ben", "sen"),
             wordSet("the", "and", "is", "are", "you", "that", "this", "with", "have", "for",
                     "what", "from", "your", "they", "would", "could", "should", "hello", "thanks",
-                    "please", "morning", "good", "just", "here", "doing", "today", "how", "not")
+                    "please", "morning", "good", "just", "here", "doing", "today", "how", "not"),
+            wordSet("yang", "dan", "tidak", "ini", "itu", "untuk", "dengan", "saya", "kamu",
+                    "terima", "kasih", "selamat", "pagi", "sudah", "bisa", "akan", "dari", "ada"),
+            wordSet("het", "een", "van", "dat", "niet", "voor", "met", "zijn", "maar",
+                    "dank", "goed", "hallo", "vandaag", "hoe", "gaat", "ik", "wij", "ook"),
+            wordSet("jest", "nie", "tak", "się", "że", "dla", "jak", "cześć", "dziękuję",
+                    "bardzo", "dobrze", "dzisiaj", "czy", "to", "na", "do", "proszę"),
+            wordSet("ang", "mga", "hindi", "ako", "ikaw", "salamat", "kumusta", "magandang",
+                    "umaga", "naman", "lang", "para", "dito", "iyan", "yung", "po", "kasi")
     };
 
+    // Exclude ã/Ã/õ/Õ (shared with Portuguese) so Portuguese nasal vowels are never misclassified as Vietnamese
     private static final String VI_UNIQUE_CHARS =
-            "ăĂđĐơƠưƯảẢãÃạẠằẰắẮẳẲẵẴặẶầẦấẤẩẨẫẪậẬẻẺẽẼẹẸềỀếẾểỂễỄệỆỉỈĩĨịỊ"
-                    + "ỏỎõÕọỌồỒốỐổỔỗỖộỘờỜớỚởỞỡỠợỢủỦũŨụỤừỪứỨửỬữỮựỰỳỲỷỶỹỸỵỴ";
+            "ăĂđĐơƠưƯảẢạẠằẰắẮẳẲẵẴặẶầẦấẤẩẨẫẪậẬẻẺẽẼẹẸềỀếẾểỂễỄệỆỉỈĩĨịỊ"
+                    + "ỏỎọỌồỒốỐổỔỗỖộỘờỜớỚởỞỡỠợỢủỦũŨụỤừỪứỨửỬữỮựỰỳỲỷỶỹỸỵỴ";
+    private static final String PL_UNIQUE_CHARS = "ąćęłńśźżĄĆĘŁŃŚŹŻ";
     private static final String TR_UNIQUE_CHARS = "ğĞıİşŞ";
     private static final String FA_UNIQUE_CHARS = "\u067E\u0686\u0698\u06AF\u06A9\u06CC";
     private static final String UK_UNIQUE_CHARS = "їєґіЇЄҐІ";
@@ -191,12 +205,15 @@ public final class BubbleLangDetector {
                 scores[IDX_VI] += 6;
             } else if (TR_UNIQUE_CHARS.indexOf(ch) >= 0) {
                 scores[IDX_TR] += 5;
+            } else if (PL_UNIQUE_CHARS.indexOf(ch) >= 0) {
+                scores[IDX_PL] += 5;
             } else if (ch == 'ß') {
                 scores[IDX_DE] += 6;
             } else if (ch == 'ñ' || ch == 'Ñ' || ch == '¿' || ch == '¡') {
                 scores[IDX_ES] += 6;
             } else if (ch == 'ã' || ch == 'Ã' || ch == 'õ' || ch == 'Õ') {
-                scores[IDX_PT] += 6;
+                scores[IDX_PT] += 4;
+                scores[IDX_VI] += 1;
             } else if (ch == 'œ' || ch == 'Œ' || ch == 'æ' || ch == 'Æ') {
                 scores[IDX_FR] += 6;
             } else if (ch == 'ä' || ch == 'Ä') {
@@ -225,7 +242,7 @@ public final class BubbleLangDetector {
             }
         }
 
-        String lower = text.toLowerCase(Locale.ROOT);
+        String lower = text.replace("\u0130", "i").toLowerCase(Locale.ROOT);
         int start = -1;
         for (int i = 0; i <= lower.length(); i++) {
             boolean inWord = i < lower.length() && (Character.isLetter(lower.charAt(i)) || lower.charAt(i) == '\'');

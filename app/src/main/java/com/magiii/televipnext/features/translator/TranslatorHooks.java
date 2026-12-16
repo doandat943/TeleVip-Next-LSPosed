@@ -93,10 +93,29 @@ public final class TranslatorHooks {
     private static volatile int activeChatAccount = -1;
     private static volatile long activeChatDialogId = 0L;
 
+    private static final int MAX_INLINE_STATE = 500;
     private static final String EXTRA_PREV_INLINE_SCOPE = "tv_prev_inline_scope";
-    private static final ConcurrentHashMap<String, String> INLINE_TRANSLATED_KEYS = new ConcurrentHashMap<>();
-    private static final ConcurrentHashMap<String, Integer> INLINE_CONFIG_VERSIONS = new ConcurrentHashMap<>();
-    private static final Set<String> INLINE_REVERTED_KEYS = ConcurrentHashMap.newKeySet();
+    private static final Map<String, String> INLINE_TRANSLATED_KEYS = Collections.synchronizedMap(
+            new LinkedHashMap<String, String>(64, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(Map.Entry<String, String> eldest) {
+                    return size() > MAX_INLINE_STATE;
+                }
+            });
+    private static final Map<String, Integer> INLINE_CONFIG_VERSIONS = Collections.synchronizedMap(
+            new LinkedHashMap<String, Integer>(64, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(Map.Entry<String, Integer> eldest) {
+                    return size() > MAX_INLINE_STATE;
+                }
+            });
+    private static final Set<String> INLINE_REVERTED_KEYS = Collections.newSetFromMap(
+            Collections.synchronizedMap(new LinkedHashMap<String, Boolean>(64, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(Map.Entry<String, Boolean> eldest) {
+                    return size() > MAX_INLINE_STATE;
+                }
+            }));
     private static final Set<String> INFLIGHT_KEYS = ConcurrentHashMap.newKeySet();
     private static final Map<View, Object[]> LAST_BIND_ARGS = Collections.synchronizedMap(new WeakHashMap<>());
     private static final ConcurrentHashMap<Integer, Object> TC_INSTANCES = new ConcurrentHashMap<>();
@@ -209,11 +228,6 @@ public final class TranslatorHooks {
         return TranslatorConfig.isBubbleFeatureActive();
     }
 
-    public static boolean isInlineForceTranslateActive() {
-        InlineScope scope = INLINE_SCOPE.get();
-        return scope != null && scope.forceTranslate;
-    }
-
     public static void refreshVisibleBubbleCells() {
         MainThread.post(() -> {
             List<View> cells = MessageBubblePipeline.snapshotLiveCells();
@@ -321,11 +335,21 @@ public final class TranslatorHooks {
         EXECUTOR.execute(() -> {
             if (!missingIds.isEmpty()) {
                 Map<Integer, CachedMessage> fromDb = loadMessagesFromStorage(account, dialogId, missingIds);
+                int unresolvedCount = 0;
                 for (int i = 0; i < msgIds.size(); i++) {
                     if (initialItems.get(i) == null) {
                         CachedMessage loaded = fromDb.get(msgIds.get(i));
-                        initialItems.set(i, loaded != null ? loaded : new CachedMessage("", Collections.emptyList()));
+                        if (loaded != null) {
+                            initialItems.set(i, loaded);
+                        } else {
+                            unresolvedCount++;
+                            initialItems.set(i, new CachedMessage("", Collections.emptyList()));
+                        }
                     }
+                }
+                if (unresolvedCount == msgIds.size()) {
+                    new RequestDelegate(delegate).run(null, buildTlError(404, "TELEVIP_TR_MSG_NOT_CACHED"));
+                    return;
                 }
             }
             runPlainTranslationBatch(
@@ -379,8 +403,10 @@ public final class TranslatorHooks {
                 contextLines = collectRecentContext(account, dialogId, minId, effectiveState.contextWindow);
             }
 
+            boolean localOnly = PrivacyContext.isLocalOnlyRequired(
+                    account, dialogId, isChatBatch || peerWasPresent || activeProtectedUi);
             TranslationResponse res = TranslatorEngine.translateBatch(
-                    effectiveState, markedTexts, reqToLang, true, contextLines);
+                    effectiveState, markedTexts, reqToLang, true, contextLines, localOnly);
 
             List<DecodedText> finalPayloads = new ArrayList<>(items.size());
             for (int i = 0; i < items.size(); i++) {
@@ -438,6 +464,18 @@ public final class TranslatorHooks {
         return st;
     }
 
+    private static boolean isLocalTranslationEndpoint(State st) {
+        if (st == null) return false;
+        if (TranslatorConfig.PROVIDER_OPENAI.equals(st.provider)) {
+            AiResolvedModel active = TranslatorEngine.resolveTranslationAiModel();
+            return active != null && active.isLocalEndpoint();
+        }
+        return TranslatorConfig.PROVIDER_DEEPL.equals(st.provider)
+                && st.deeplCustomUrl != null
+                && !st.deeplCustomUrl.trim().isEmpty()
+                && AiModelUtil.isLocalUrl(st.deeplCustomUrl);
+    }
+
     static State preparePrivacySafeState(int account, long dialogId, State st) {
         if (st == null) return null;
         if (dialogId == 0L) {
@@ -445,27 +483,21 @@ public final class TranslatorHooks {
             if (!aiCfg.blockSecretChats && !aiCfg.blockHiddenChats) {
                 return st;
             }
-            // Fail closed when indeterminate (dialogId == 0L): permit ONLY local AI endpoints
-            if (TranslatorConfig.PROVIDER_OPENAI.equals(st.provider)) {
-                AiResolvedModel active = TranslatorEngine.resolveTranslationAiModel(st);
-                if (active != null && active.isLocalEndpoint()) {
-                    State localOnly = st.copy();
-                    localOnly.autoFallback = false;
-                    return localOnly;
-                }
+            // Fail closed when indeterminate (dialogId == 0L): permit ONLY local endpoints
+            if (isLocalTranslationEndpoint(st)) {
+                State localOnly = st.copy();
+                localOnly.autoFallback = false;
+                return localOnly;
             }
             return null;
         }
         if (!PrivacyContext.isExternalAiBlocked(account, dialogId)) {
             return st;
         }
-        if (TranslatorConfig.PROVIDER_OPENAI.equals(st.provider)) {
-            AiResolvedModel active = TranslatorEngine.resolveTranslationAiModel(st);
-            if (active != null && active.isLocalEndpoint()) {
-                State localOnly = st.copy();
-                localOnly.autoFallback = false;
-                return localOnly;
-            }
+        if (isLocalTranslationEndpoint(st)) {
+            State localOnly = st.copy();
+            localOnly.autoFallback = false;
+            return localOnly;
         }
         return null;
     }
@@ -530,10 +562,6 @@ public final class TranslatorHooks {
         hookTcBool(tcCls, "isDialogTranslatable", "isDialogTranslatable", new BaseMethodHook() {
             @Override
             protected void beforeMethod(MethodHookParam param) {
-                if (isHideTranslateBarActive()) {
-                    param.setResult(Boolean.TRUE);
-                    return;
-                }
                 if (!isFeatureEnabled()) return;
                 State st = TranslatorConfig.getState();
                 if (isDialogPrivacyBlockedFromHook(param, st)) {
@@ -1470,8 +1498,9 @@ public final class TranslatorHooks {
         Object existingTwe = MappedReflect.getObject(id.tlMsg, "TLRPC$Message", "translatedText");
         String existingLang = MappedReflect.getString(id.tlMsg, "TLRPC$Message", "translatedToLanguage");
         String existingText = existingTwe != null ? MappedReflect.getString(existingTwe, "TL_textWithEntities", "text") : null;
+        final int curCfgVer = TranslatorConfig.getVersion() * 31 + AiConfig.getVersion();
         Integer cachedCfgVer = INLINE_CONFIG_VERSIONS.get(id.key);
-        boolean configMatches = cachedCfgVer == null || cachedCfgVer == TranslatorConfig.getVersion();
+        boolean configMatches = cachedCfgVer != null && cachedCfgVer == curCfgVer;
         if (configMatches && existingTwe != null && existingText != null && !existingText.isEmpty()
                 && existingLang != null && existingLang.equalsIgnoreCase(effectiveTargetLang)) {
             INLINE_REVERTED_KEYS.remove(id.key);
@@ -1486,6 +1515,7 @@ public final class TranslatorHooks {
             showShortToast(cell, Translator.get(Keys.AiCatchupPrivacyBlocked));
             return;
         }
+        final boolean localOnly = PrivacyContext.isLocalOnlyRequired(id.account, id.dialogId, true);
 
         String rawText = MappedReflect.getString(id.tlMsg, "TLRPC$Message", "message");
         List<EntitySpan> srcSpans = extractEntitySpans(
@@ -1500,7 +1530,7 @@ public final class TranslatorHooks {
 
         final String finalSrcText = rawText;
         final List<EntitySpan> finalSrcSpans = srcSpans;
-        final int cfgVersionAtStart = TranslatorConfig.getVersion();
+        final int cfgVersionAtStart = curCfgVer;
         INFLIGHT_KEYS.add(id.key);
         invalidateCellsForMessageKey(id.key);
 
@@ -1520,7 +1550,8 @@ public final class TranslatorHooks {
                         Collections.singletonList(enc.markedText),
                         effectiveTargetLang,
                         true,
-                        contextLines);
+                        contextLines,
+                        localOnly);
                 String translatedRaw = (!res.texts.isEmpty() && res.texts.get(0) != null)
                         ? res.texts.get(0) : finalSrcText;
                 DecodedText decoded = TranslationEntityCodec.decode(

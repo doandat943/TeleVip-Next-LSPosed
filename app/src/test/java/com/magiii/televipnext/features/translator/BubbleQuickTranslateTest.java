@@ -30,9 +30,15 @@ public class BubbleQuickTranslateTest {
         assertEquals("fr", BubbleLangDetector.detectLanguage("Bonjour tout le monde, merci beaucoup"));
         assertEquals("es", BubbleLangDetector.detectLanguage("Hola amigo, ¿cómo estás hoy?"));
         assertEquals("pt", BubbleLangDetector.detectLanguage("Olá, muito obrigado pela ajuda hoje"));
+        assertEquals("pt", BubbleLangDetector.detectLanguage("Não entendi o que você disse"));
         assertEquals("de", BubbleLangDetector.detectLanguage("Hallo, wie geht es dir heute? Ich bin da"));
         assertEquals("it", BubbleLangDetector.detectLanguage("Ciao amico, come stai oggi? Tutto bene"));
         assertEquals("tr", BubbleLangDetector.detectLanguage("Merhaba, nasılsın bugün çok güzel"));
+        assertEquals("tr", BubbleLangDetector.detectLanguage("İçin çok güzel bir gün bugün"));
+        assertEquals("id", BubbleLangDetector.detectLanguage("Terima kasih banyak untuk semua yang sudah kamu bantu"));
+        assertEquals("nl", BubbleLangDetector.detectLanguage("Hallo, hoe gaat het vandaag met jou? Dank je"));
+        assertEquals("pl", BubbleLangDetector.detectLanguage("Cześć, dziękuję bardzo za pomoc dzisiaj"));
+        assertEquals("fil", BubbleLangDetector.detectLanguage("Magandang umaga po, maraming salamat sa mga tulong"));
     }
 
     @Test
