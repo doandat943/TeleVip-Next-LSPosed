@@ -92,7 +92,6 @@ public final class UiSheetSchema<S> {
     private final String keywords;
     private final float maxHeightRatio;
     private final int maxHeightDp;
-    private final boolean startExpanded;
     private final boolean keyboardInsets;
     private final Supplier<S> stateLoader;
     private final Consumer<S> stateSaver;
@@ -113,7 +112,6 @@ public final class UiSheetSchema<S> {
         this.keywords = b.keywords;
         this.maxHeightRatio = b.maxHeightRatio;
         this.maxHeightDp = b.maxHeightDp;
-        this.startExpanded = b.startExpanded;
         this.keyboardInsets = b.keyboardInsets;
         this.stateLoader = b.stateLoader;
         this.stateSaver = b.stateSaver;
@@ -166,9 +164,6 @@ public final class UiSheetSchema<S> {
             Typeface mediumTf = AndroidHelpers.mediumTypeface();
             UiBottomSheet sheet = UiBottomSheet.create(
                     activity, p, mediumTf, Translator.get(id), maxHeightRatio, maxHeightDp);
-            if (startExpanded) {
-                sheet.setStartExpanded(true);
-            }
             if (keyboardInsets) {
                 sheet.enableKeyboardInsets();
             }
@@ -280,7 +275,6 @@ public final class UiSheetSchema<S> {
         private String keywords = "";
         private float maxHeightRatio = 0.88f;
         private int maxHeightDp = 640;
-        private boolean startExpanded;
         private boolean keyboardInsets;
         private Supplier<S> stateLoader;
         private Consumer<S> stateSaver;
@@ -311,11 +305,6 @@ public final class UiSheetSchema<S> {
         public Builder<S> sheetHeight(float maxHeightRatio, int maxHeightDp) {
             this.maxHeightRatio = maxHeightRatio;
             this.maxHeightDp = maxHeightDp;
-            return this;
-        }
-
-        public Builder<S> startExpanded() {
-            this.startExpanded = true;
             return this;
         }
 

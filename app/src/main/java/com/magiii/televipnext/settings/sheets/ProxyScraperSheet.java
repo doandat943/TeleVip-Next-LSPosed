@@ -99,7 +99,7 @@ public final class ProxyScraperSheet {
 
             UiBottomSheet sheet = UiBottomSheet.create(
                     activity, p, mediumTf, Translator.get(Keys.ProxyScraper), 0.90f, 720)
-                    .setStartExpanded(true);
+                    .setFixedHeight(true);
             UiSheetScope ui = UiSheetScope.of(sheet, mediumTf);
             sheet.enableKeyboardInsets();
 

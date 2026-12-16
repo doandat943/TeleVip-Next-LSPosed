@@ -209,8 +209,7 @@ public final class VaultSheet {
                     ? initialChatTitle : Translator.get(Keys.VaultSubtitle);
 
             final UiBottomSheet sheet = UiBottomSheet.create(
-                    activity, p, mediumTf, Translator.get(Keys.Vault), headerSub, 0.92f, 780)
-                    .setStartExpanded(true);
+                    activity, p, mediumTf, Translator.get(Keys.Vault), headerSub, 0.92f, 780);
             final UiSheetScope ui = UiSheetScope.of(sheet, mediumTf);
             sheet.enableKeyboardInsets();
             VaultLockSession.onVaultOpened();

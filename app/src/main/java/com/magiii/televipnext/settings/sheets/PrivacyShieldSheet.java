@@ -108,8 +108,7 @@ public final class PrivacyShieldSheet {
         try {
             Typeface mediumTf = AndroidHelpers.mediumTypeface();
             UiBottomSheet sheet = UiBottomSheet.create(
-                    activity, p, mediumTf, Translator.get(Keys.PrivacyShield), 0.90f, 680)
-                    .setStartExpanded(true);
+                    activity, p, mediumTf, Translator.get(Keys.PrivacyShield), 0.90f, 680);
             UiSheetScope ui = UiSheetScope.of(sheet, mediumTf);
             final AtomicBoolean dismissed = new AtomicBoolean(false);
             final AtomicBoolean duressBusy = new AtomicBoolean(false);

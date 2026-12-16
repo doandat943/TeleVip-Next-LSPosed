@@ -126,7 +126,7 @@ public final class LiquidGlassSheet {
                     mediumTf,
                     Translator.get(Keys.LiquidGlass),
                     0.90f,
-                    680).setStartExpanded(true);
+                    680).setFixedHeight(true);
             final UiSheetScope ui = UiSheetScope.of(sheet, mediumTf);
 
             // Pinned Real-Time Optical Preview Banner

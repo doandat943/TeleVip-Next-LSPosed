@@ -155,7 +155,7 @@ public final class DesignStudioSheet {
                     mediumTf,
                     Translator.get(Keys.DesignStudio),
                     0.90f,
-                    680).setStartExpanded(true);
+                    680).setFixedHeight(true);
             final UiSheetScope initialUi = UiSheetScope.of(sheet, mediumTf);
 
             final java.util.function.Consumer<String> showSheetToast = sheet::showToast;

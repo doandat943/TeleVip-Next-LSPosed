@@ -162,7 +162,7 @@ public final class TranslatorSheet {
 
             UiBottomSheet sheet = UiBottomSheet.create(
                     activity, p, mediumTf, Translator.get(Keys.Translator), 0.92f, 760)
-                    .setStartExpanded(true);
+                    .setFixedHeight(true);
             final UiSheetScope ui = UiSheetScope.of(sheet, mediumTf);
             sheet.enableKeyboardInsets();
             LinearLayout content = sheet.content;

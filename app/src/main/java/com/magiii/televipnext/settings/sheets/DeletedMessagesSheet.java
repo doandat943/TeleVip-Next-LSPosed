@@ -118,7 +118,7 @@ public final class DeletedMessagesSheet {
 
             final UiBottomSheet sheet = UiBottomSheet.create(
                     activity, p, mediumTf, Translator.get(Keys.DeletedMessages), null, 0.90f, 760)
-                    .setStartExpanded(true);
+                    .setFixedHeight(true);
             final UiSheetScope ui = UiSheetScope.of(sheet, mediumTf);
             sheet.enableKeyboardInsets();
             final LinearLayout content = sheet.content;

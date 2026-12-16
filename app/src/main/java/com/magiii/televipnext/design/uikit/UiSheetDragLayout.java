@@ -33,6 +33,7 @@ final class UiSheetDragLayout extends LinearLayout {
     private boolean crossedDismissHaptic;
     private boolean crossedExpandHaptic;
     private boolean dragCanExpand;
+    private boolean dragStartedExpanded;
     private int dragExpandSpanPx;
     private int lastFullHeightPx;
     private int lastPeekHeightPx;
@@ -89,7 +90,7 @@ final class UiSheetDragLayout extends LinearLayout {
                 fullAvail, owner.getStatusBarInsetTop(), maxHeightRatio, maxHeightDp, density);
 
         float exp = owner.getExpansionProgress();
-        if (owner.isStartExpanded() || exp >= 0.999f) {
+        if (exp >= 0.999f) {
             lastPeekHeightPx = lastNaturalPeekHeightPx > 0
                     ? Math.min(lastNaturalPeekHeightPx, peekMax)
                     : peekMax;
@@ -249,13 +250,7 @@ final class UiSheetDragLayout extends LinearLayout {
                 owner.updateEdgeSwipe(inward);
             } else if (dragging) {
                 float coord = dragStartCoord + (ry - dragAnchorRawY);
-                if (owner.isStartExpanded()) {
-                    float ty = coord < 0f
-                            ? UiBottomSheet.applyRubberBand(coord, owner.getApronPx() * 0.65f)
-                            : coord;
-                    owner.setSheetOffset(ty);
-                    updateDismissHaptic(ty);
-                } else if (dragCanExpand && dragExpandSpanPx > 1) {
+                if (dragCanExpand && dragExpandSpanPx > 1) {
                     owner.applyUnifiedDragCoord(coord, dragExpandSpanPx);
                     boolean atFull = coord <= -dragExpandSpanPx;
                     if (atFull && !crossedExpandHaptic) {
@@ -304,9 +299,7 @@ final class UiSheetDragLayout extends LinearLayout {
                 owner.setGrabHandleEngaged(false);
 
                 if (action == MotionEvent.ACTION_CANCEL) {
-                    if (owner.isStartExpanded()) {
-                        owner.animateSnapBack(0f);
-                    } else if (dragCanExpand && dragExpandSpanPx > 1) {
+                    if (dragCanExpand && dragExpandSpanPx > 1) {
                         owner.animateToExpansion(owner.getExpansionProgress() >= 0.5f ? 1f : 0f, 0f);
                     } else {
                         owner.animateSnapBack(0f);
@@ -316,7 +309,7 @@ final class UiSheetDragLayout extends LinearLayout {
 
                 float curCoord = currentUnifiedCoord();
                 UiBottomSheet.ReleaseAction release = UiBottomSheet.resolveReleaseAction(
-                        owner.isStartExpanded(),
+                        dragStartedExpanded,
                         dragCanExpand,
                         curCoord,
                         dragExpandSpanPx,
@@ -326,11 +319,7 @@ final class UiSheetDragLayout extends LinearLayout {
                 if (release == UiBottomSheet.ReleaseAction.DISMISS) {
                     owner.animateDismiss(vy);
                 } else if (release == UiBottomSheet.ReleaseAction.SNAP_EXPANDED) {
-                    if (owner.isStartExpanded()) {
-                        owner.animateSnapBack(vy);
-                    } else {
-                        owner.animateToExpansion(1f, vy);
-                    }
+                    owner.animateToExpansion(1f, vy);
                 } else {
                     if (dragCanExpand && dragExpandSpanPx > 1) {
                         owner.animateToExpansion(0f, vy);
@@ -412,9 +401,7 @@ final class UiSheetDragLayout extends LinearLayout {
     }
 
     private float currentUnifiedCoord() {
-        return owner.isStartExpanded()
-                ? getTranslationY()
-                : (getTranslationY() - owner.getCurrentExpansionOffsetPx());
+        return getTranslationY() - owner.getCurrentExpansionOffsetPx();
     }
 
     private void updateDismissHaptic(float downwardTy) {
@@ -431,11 +418,12 @@ final class UiSheetDragLayout extends LinearLayout {
     private void startDragging(float rawY) {
         owner.cancelActiveAnimator();
         dragging = true;
-        dragCanExpand = owner.canExpandToFullScreen() && !owner.isStartExpanded();
+        dragCanExpand = owner.canExpandToFullScreen();
+        dragStartedExpanded = owner.isExpanded();
         dragExpandSpanPx = dragCanExpand ? getExpansionSpanPx() : 0;
         dragAnchorRawY = rawY;
         dragStartCoord = currentUnifiedCoord();
-        crossedExpandHaptic = owner.isExpanded();
+        crossedExpandHaptic = dragStartedExpanded;
         owner.setGrabHandleEngaged(true);
         if (getParent() != null) {
             getParent().requestDisallowInterceptTouchEvent(true);

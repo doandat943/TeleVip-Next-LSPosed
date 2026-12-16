@@ -152,8 +152,7 @@ public final class HiddenChatsSheet {
             final AtomicBoolean pinOpBusy = new AtomicBoolean(false);
 
             UiBottomSheet sheet = UiBottomSheet.create(
-                    activity, p, mediumTf, Translator.get(Keys.HiddenChats), 0.90f, 680)
-                    .setStartExpanded(true);
+                    activity, p, mediumTf, Translator.get(Keys.HiddenChats), 0.90f, 680);
             UiSheetScope ui = UiSheetScope.of(sheet, mediumTf);
             sheet.enableKeyboardInsets();
             if (sheet.dialog != null) {

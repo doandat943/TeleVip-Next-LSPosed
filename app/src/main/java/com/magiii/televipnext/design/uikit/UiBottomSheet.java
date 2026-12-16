@@ -163,7 +163,6 @@ public final class UiBottomSheet {
     private boolean rtl;
     private boolean fixedHeight = false;
     private boolean expandable = true;
-    private boolean startExpanded = false;
     private float expansionProgress = 0f;
     private float baseTopRadiusPx;
     private float currentCornerRadiusPx;
@@ -323,7 +322,7 @@ public final class UiBottomSheet {
         // 1. Grab handle (with generous touch target for drag + 1-tap expand/collapse)
         this.grabHandleHitArea = new FrameLayout(activity);
         this.grabHandleHitArea.setOnClickListener(v -> {
-            if (canExpandToFullScreen() && !startExpanded) {
+            if (canExpandToFullScreen()) {
                 v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
                 if (isExpanded()) {
                     collapse();
@@ -520,28 +519,9 @@ public final class UiBottomSheet {
      */
     public UiBottomSheet setExpandable(boolean expandable) {
         this.expandable = expandable;
-        if (!expandable && !startExpanded && expansionProgress > 0f) {
+        if (!expandable && expansionProgress > 0f) {
             setExpansionProgress(0f);
         }
-        return this;
-    }
-
-    /**
-     * Opens this sheet directly at 100% edge-to-edge full-screen height (with status bar inset
-     * and seamless top-corner un-rounding), while retaining 1:1 drag-down dismiss and corner
-     * morphing. Ideal for multi-tab studios and large settings screens.
-     */
-    public UiBottomSheet setStartExpanded(boolean startExpanded) {
-        this.startExpanded = startExpanded;
-        if (startExpanded) {
-            this.expandable = true;
-            this.fixedHeight = true;
-            this.expansionProgress = 1f;
-        } else {
-            this.expansionProgress = 0f;
-        }
-        applyExpansionVisuals();
-        dragSheet.requestLayout();
         return this;
     }
 
@@ -555,7 +535,7 @@ public final class UiBottomSheet {
     }
 
     public void collapse() {
-        if (dismissing || startExpanded) return;
+        if (dismissing) return;
         animateToExpansion(0f, 0f);
     }
 
@@ -1528,10 +1508,6 @@ public final class UiBottomSheet {
         return fixedHeight;
     }
 
-    boolean isStartExpanded() {
-        return startExpanded;
-    }
-
     float getExpansionProgress() {
         return expansionProgress;
     }
@@ -1542,20 +1518,10 @@ public final class UiBottomSheet {
 
     boolean canExpandToFullScreen() {
         if (!expandable) return false;
-        if (startExpanded || expansionProgress > 0.001f) return true;
+        if (expansionProgress > 0.001f) return true;
         int fullH = dragSheet.getFullHeightPx();
         int peekH = dragSheet.getPeekHeightPx();
-        if (fullH <= peekH + AndroidHelpers.dp(activity, 20)) {
-            return false;
-        }
-        if (fixedHeight || hasPushedPages()) {
-            return true;
-        }
-        ScrollView sv = activeScrollView;
-        if (sv != null && (sv.canScrollVertically(1) || sv.canScrollVertically(-1))) {
-            return true;
-        }
-        return peekH >= Math.round(fullH * 0.55f);
+        return fullH > peekH + AndroidHelpers.dp(activity, 20);
     }
 
     float getCurrentExpansionOffsetPx() {
@@ -1965,20 +1931,26 @@ public final class UiBottomSheet {
         SNAP_EXPANDED
     }
 
+    static final float UNIFIED_PEEK_RATIO = 0.80f;
+
     /**
-     * Computes the resting PEEK max height without artificially cramping tall phones to 640-680dp.
-     * Always leaves comfortable clearance below the status bar; enforces {@code maxHeightDp} only
-     * for explicitly compact popups ({@code < 520dp}) or tall tablet viewports ({@code > 1050dp}).
+     * Computes the single unified resting PEEK height across all sheets so every standard sheet
+     * opens at a consistent detent (~80% of screen height) with generous room to drag up to 100%
+     * full screen. Compact popups ({@code maxHeightDp < 520}) and tall tablets ({@code > 1050dp})
+     * still honor their explicit {@code maxHeightDp} ceiling.
      */
     static int computePeekMaxHeight(
             int availHeightPx, int statusBarInsetPx, float maxHeightRatio, int maxHeightDp, float density) {
         if (availHeightPx <= 0) return 0;
         float d = Math.max(1f, density);
-        float ratio = Math.max(0.2f, Math.min(1f, maxHeightRatio));
+        boolean isCompactDialog = maxHeightDp > 0 && maxHeightDp < 520;
+        float ratio = isCompactDialog
+                ? Math.max(0.2f, Math.min(1f, maxHeightRatio))
+                : Math.min(UNIFIED_PEEK_RATIO, Math.max(0.2f, maxHeightRatio));
         int ratioCap = Math.round(availHeightPx * ratio);
         int belowStatusCap = Math.max(0, availHeightPx - Math.max(0, statusBarInsetPx) - Math.round(12f * d));
         int cap = Math.min(ratioCap, belowStatusCap);
-        boolean applyDpCap = maxHeightDp > 0 && (maxHeightDp < 520 || (availHeightPx / d) > 1050f);
+        boolean applyDpCap = isCompactDialog || (maxHeightDp > 0 && (availHeightPx / d) > 1050f);
         if (applyDpCap) {
             cap = Math.min(cap, Math.round(maxHeightDp * d));
         }
@@ -1986,8 +1958,8 @@ public final class UiBottomSheet {
     }
 
     /**
-     * Smoothly morphs the sheet top corner radius to {@code 0} when reaching 100% full screen,
-     * and smoothly rounds corners back in as a full-screen sheet is dragged downward.
+     * Smoothly morphs the sheet top corner radius from {@code baseRadiusPx} (at PEEK) to
+     * {@code 0} (at 100% full screen).
      */
     static float computeCornerRadiusPx(
             float baseRadiusPx, float expansionProgress, float translationY, float morphDistancePx) {
@@ -2016,33 +1988,39 @@ public final class UiBottomSheet {
     /**
      * Resolves the target detent or dismissal when the user releases a vertical sheet drag.
      * Unified coordinate: {@code 0 = PEEK}, {@code -expandSpan = EXPANDED}, {@code > 0 = dismiss pull}.
+     *
+     * <p>Dragging down from {@code EXPANDED} always settles back to the resting {@code PEEK} detent
+     * unless the user intentionally drags all the way past {@code PEEK} and past the distance
+     * dismiss threshold in a single continuous stroke.
      */
     static ReleaseAction resolveReleaseAction(
-            boolean startExpanded,
+            boolean startedExpanded,
             boolean canExpand,
             float currentCoord,
             float expandSpan,
             float velocityY,
             float visibleSheetHeight,
             float density) {
-        if (startExpanded) {
-            return shouldDismissOnRelease(currentCoord, velocityY, visibleSheetHeight, density)
-                    ? ReleaseAction.DISMISS
-                    : ReleaseAction.SNAP_EXPANDED;
-        }
         if (!canExpand || expandSpan <= 1f) {
             return shouldDismissOnRelease(currentCoord, velocityY, visibleSheetHeight, density)
                     ? ReleaseAction.DISMISS
                     : ReleaseAction.SNAP_PEEK;
         }
         float d = Math.max(1f, density);
+        if (startedExpanded) {
+            float distThreshold = Math.min(visibleSheetHeight * 0.28f, 140f * d);
+            if (currentCoord >= distThreshold && distThreshold > 0f) {
+                return ReleaseAction.DISMISS;
+            }
+            float projected = currentCoord + projectDisplacement(velocityY);
+            return projected <= (-expandSpan * 0.5f)
+                    ? ReleaseAction.SNAP_EXPANDED
+                    : ReleaseAction.SNAP_PEEK;
+        }
         if (currentCoord > 0f && shouldDismissOnRelease(currentCoord, velocityY, visibleSheetHeight, density)) {
             return ReleaseAction.DISMISS;
         }
         float projected = currentCoord + projectDisplacement(velocityY);
-        if (velocityY >= 900f * d && projected >= Math.min(visibleSheetHeight * 0.28f, 140f * d)) {
-            return ReleaseAction.DISMISS;
-        }
         return projected <= (-expandSpan * 0.5f)
                 ? ReleaseAction.SNAP_EXPANDED
                 : ReleaseAction.SNAP_PEEK;
