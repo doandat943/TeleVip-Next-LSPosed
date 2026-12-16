@@ -112,7 +112,6 @@ public final class TelegramAtmosphereHook {
                 + cfg.applyAtmosphereChatBg + "|"
                 + cfg.applyAtmosphereProfile + "|"
                 + cfg.particleIntensity + "|"
-                + cfg.reducedMotion + "|"
                 + TelegramThemeEngine.buildPaletteAndMaterialSignature(cfg) + "|"
                 + cfg.amoledBlackTelegram + "|"
                 + cfg.telegramChatWallpaperTint + "|"

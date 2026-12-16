@@ -152,11 +152,11 @@ final class DesignAtmosphereTabBuilder {
         ui.bind(packsCard, DesignStudioSheet.OPT_ATMOSPHERE);
         page.addView(packsCard, UiSheetComponents.topMarginLp(activity, 12));
 
-        // 3. Motion & Accent Tint Card
+        // 3. Particle Intensity & Accent Tint Card
         LinearLayout motionCard = ui.card();
         boolean hasPack = activePack.isActive();
 
-        UiSheetComponents.SliderRow intensityRow = ui.slider(
+        ui.slider(
                 motionCard,
                 DesignStudioSheet.OPT_ATMOSPHERE_INTENSITY,
                 0, 100, 5, cfg.particleIntensity,
@@ -166,7 +166,7 @@ final class DesignAtmosphereTabBuilder {
                     if (pov != null && activePack.isActive()) {
                         DesignConfig.State st = DesignConfig.getStateCopy();
                         st.particleIntensity = v;
-                        float dens = st.reducedMotion ? 0f : AtmosphereEngine.resolveEffectiveParticleDensity(st, activePack);
+                        float dens = AtmosphereEngine.resolveEffectiveParticleDensity(st, activePack);
                         pov.configure(activePack, p.light, dens);
                     }
                     if (finished) {
@@ -178,23 +178,6 @@ final class DesignAtmosphereTabBuilder {
 
         ui.toggle(
                 motionCard,
-                DesignStudioSheet.OPT_REDUCED_MOTION,
-                () -> DesignConfig.getState().reducedMotion,
-                checked -> {
-                    DesignConfig.setReducedMotion(checked);
-                    intensityRow.setInteractive(hasPack && !checked);
-                    ParticleOverlayView pov = previewParticlesHolder[0];
-                    if (pov != null && activePack.isActive()) {
-                        DesignConfig.State st = DesignConfig.getState();
-                        float dens = checked ? 0f : AtmosphereEngine.resolveEffectiveParticleDensity(st, activePack);
-                        pov.configure(activePack, p.light, dens);
-                    }
-                },
-                onDesignChanged,
-                true);
-
-        ui.toggle(
-                motionCard,
                 DesignStudioSheet.OPT_ATMOSPHERE_TINT_UI,
                 () -> DesignConfig.getState().atmosphereTintUi,
                 DesignConfig::setAtmosphereTintUi,
@@ -203,9 +186,6 @@ final class DesignAtmosphereTabBuilder {
 
         motionCard.setAlpha(hasPack ? 1f : 0.45f);
         UiSheetComponents.setGroupInteractive(motionCard, hasPack);
-        if (hasPack) {
-            intensityRow.setInteractive(!cfg.reducedMotion);
-        }
         page.addView(motionCard, UiSheetComponents.topMarginLp(activity, 12));
 
         // 4. Telegram Integration Card (Hide Seen-style collapsible switch group)
@@ -280,7 +260,7 @@ final class DesignAtmosphereTabBuilder {
         }
 
         ParticleOverlayView particles = new ParticleOverlayView(ctx);
-        float dens = (activePack.isActive() && !cfg.reducedMotion)
+        float dens = activePack.isActive()
                 ? AtmosphereEngine.resolveEffectiveParticleDensity(cfg, activePack)
                 : 0f;
         particles.configure(activePack, p.light, dens);

@@ -146,14 +146,7 @@ public class DesignEngineTest {
     }
 
     @Test
-    public void reducedMotionAndSurfaceMaterialPersistCleanly() {
-        DesignConfig.setReducedMotion(true);
-        assertTrue(DesignConfig.getState().reducedMotion);
-        assertTrue(AtmosphereEngine.isReducedMotion(null));
-
-        DesignConfig.setReducedMotion(false);
-        assertFalse(DesignConfig.getState().reducedMotion);
-
+    public void surfaceMaterialPersistsCleanly() {
         DesignConfig.setMaterial(SurfaceMaterial.FROSTED_GLASS);
         assertEquals(SurfaceMaterial.FROSTED_GLASS, DesignConfig.getCurrentMaterial());
         DesignConfig.setMaterial(SurfaceMaterial.NEON_AURORA);

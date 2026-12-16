@@ -115,8 +115,6 @@ public final class AtmosphereEngine {
     }
 
     public static boolean isReducedMotion(Context ctx) {
-        DesignConfig.State st = DesignConfig.getState();
-        if (st != null && st.reducedMotion) return true;
         if (ctx == null) return false;
         long now = safeUptimeMillis();
         long last = cachedSystemReducedMotionAtMs;

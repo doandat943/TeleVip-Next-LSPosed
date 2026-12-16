@@ -1844,8 +1844,6 @@ public class Keys {
     public static final String DesignTabAtmosphere = "DesignTabAtmosphere";
     public static final String DesignTabGlass = "DesignTabGlass";
     public static final String DesignSectionTelegram = "DesignSectionTelegram";
-    public static final String DesignReducedMotion = "DesignReducedMotion";
-    public static final String DesignReducedMotionDesc = "DesignReducedMotionDesc";
     public static final String LiquidGlassSectionTranslucency = "LiquidGlassSectionTranslucency";
     public static final String LiquidGlassSectionOptics = "LiquidGlassSectionOptics";
     public static final String LiquidGlassSectionCoverage = "LiquidGlassSectionCoverage";

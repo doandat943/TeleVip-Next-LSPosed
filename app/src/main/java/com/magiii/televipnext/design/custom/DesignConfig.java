@@ -58,8 +58,6 @@ public final class DesignConfig {
         public boolean atmosphereTintUi = false;
         /** Particle intensity percentage in {@code [0, 100]}. */
         public int particleIntensity = 80;
-        /** User reduced-motion preference (disables ambient particle animation). */
-        public boolean reducedMotion = false;
         /** Opt-in projection of active Atmosphere pack onto Telegram's top header &amp; drawer. */
         public boolean applyAtmosphereToTelegram = false;
         /** Draw active Atmosphere pack's hat/crown accessory onto Telegram's chat list title. */
@@ -105,7 +103,6 @@ public final class DesignConfig {
             c.atmospherePackId = atmospherePackId;
             c.atmosphereTintUi = atmosphereTintUi;
             c.particleIntensity = particleIntensity;
-            c.reducedMotion = reducedMotion;
             c.applyAtmosphereToTelegram = applyAtmosphereToTelegram;
             c.applyAtmosphereTitleHat = applyAtmosphereTitleHat;
             c.applyAtmosphereChatBg = applyAtmosphereChatBg;
@@ -209,10 +206,6 @@ public final class DesignConfig {
 
     public static void setParticleIntensity(int intensityPercent) {
         update(s -> s.particleIntensity = Math.max(0, Math.min(100, intensityPercent)));
-    }
-
-    public static void setReducedMotion(boolean enabled) {
-        update(s -> s.reducedMotion = enabled);
     }
 
     public static void setApplyAtmosphereToTelegram(boolean enabled) {

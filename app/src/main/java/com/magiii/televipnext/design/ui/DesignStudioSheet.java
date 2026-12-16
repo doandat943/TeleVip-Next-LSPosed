@@ -84,8 +84,6 @@ public final class DesignStudioSheet {
             UiOptionSpec.of("Atmosphere", Keys.DesignAtmosphere);
     static final UiOptionSpec OPT_ATMOSPHERE_INTENSITY =
             UiOptionSpec.of("AtmosphereIntensity", Keys.DesignAtmosphereIntensity);
-    static final UiOptionSpec OPT_REDUCED_MOTION =
-            UiOptionSpec.of("ReducedMotion", Keys.DesignReducedMotion, Keys.DesignReducedMotionDesc);
     static final UiOptionSpec OPT_ATMOSPHERE_TINT_UI =
             UiOptionSpec.of("AtmosphereTintUi", Keys.DesignAtmosphereTintUi, Keys.DesignAtmosphereTintUiDesc);
     static final UiOptionSpec OPT_ATMOSPHERE_TELEGRAM_OVERLAY =
@@ -126,7 +124,7 @@ public final class DesignStudioSheet {
 
     public static final UiSheetSpec SPEC = UiSheetSpec
             .card(Keys.DesignStudio, UiSheetSpec.TAB_APPEARANCE, Keys.DesignStudio)
-            .keywords("amoled black snow santa hat non la holiday wallpaper vietnam tet trung thu sakura korea halloween fireworks theme material you frosted glass neon aurora reduced motion monet bubble dim blur main screen chat list accent surface background gradient pattern photo liquid glass refraction chromatic aberration rim opacity ios translucent")
+            .keywords("amoled black snow santa hat non la holiday wallpaper vietnam tet trung thu sakura korea halloween fireworks theme material you frosted glass neon aurora monet bubble dim blur main screen chat list accent surface background gradient pattern photo liquid glass refraction chromatic aberration rim opacity ios translucent")
             .options(
                     OPT_SURFACE_MATERIAL,
                     OPT_APPLY_THEME_TO_TELEGRAM,
@@ -144,7 +142,6 @@ public final class DesignStudioSheet {
                     OPT_MAIN_WALLPAPER_BLUR,
                     OPT_ATMOSPHERE,
                     OPT_ATMOSPHERE_INTENSITY,
-                    OPT_REDUCED_MOTION,
                     OPT_ATMOSPHERE_TINT_UI,
                     OPT_ATMOSPHERE_TELEGRAM_OVERLAY,
                     OPT_ATMOSPHERE_TITLE_HAT,
