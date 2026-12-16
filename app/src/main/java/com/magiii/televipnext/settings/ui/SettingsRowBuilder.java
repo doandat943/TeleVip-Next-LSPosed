@@ -37,6 +37,7 @@ import com.magiii.televipnext.design.uikit.UiDesign;
 import com.magiii.televipnext.design.uikit.UiDialog;
 import com.magiii.televipnext.design.components.UiVectorIcons;
 import com.magiii.televipnext.settings.SettingsDeepLinkHooks;
+import com.magiii.televipnext.settings.SettingsScreenSchema;
 /**
  * Package-internal builders for switch rows, expandable group rows, picker/action rows,
  * and section footnotes rendered by {@link SettingsActivity}.
@@ -46,7 +47,11 @@ final class SettingsRowBuilder {
     private SettingsRowBuilder() {}
 
     static View buildSwitchItemContainer(
-            SettingsActivity host, ConfigItem item, UiDesign.Palette p, boolean hideTopDivider) {
+            SettingsActivity host,
+            SettingsScreenSchema.RowSpec spec,
+            ConfigItem item,
+            UiDesign.Palette p,
+            boolean hideTopDivider) {
         LinearLayout wrapper = new LinearLayout(host.context);
         wrapper.setOrientation(LinearLayout.VERTICAL);
 
@@ -116,27 +121,30 @@ final class SettingsRowBuilder {
             });
         }
 
-        if (Keys.ProfileIdAtTop.equals(itemKey)) {
-            bindDependentSwitch(host, row, sw, Keys.ShowUserID,
-                    () -> ConfigManager.showUserID != null && ConfigManager.showUserID.isEnable());
-        } else if (Keys.LocalPremiumServerGuard.equals(itemKey)) {
-            bindDependentSwitch(host, row, sw, Keys.LocalPremium,
-                    () -> ConfigManager.localPremium != null && ConfigManager.localPremium.isEnable());
+        final String dependsOnKey = spec != null ? spec.dependsOnKey : null;
+        if (dependsOnKey != null) {
+            bindDependentSwitch(host, row, sw, dependsOnKey, () -> {
+                ConfigItem parent = ConfigManager.getItem(dependsOnKey);
+                return parent != null && parent.isEnable();
+            });
         }
 
+        final SettingsScreenSchema.ConfirmSpec confirmSpec = spec != null ? spec.confirmBeforeEnable : null;
         row.setOnClickListener(v -> {
             if (sw.isDisabled()) return;
             boolean next = !sw.isChecked();
-            if (Keys.PauseTeleVipHooks.equals(itemKey) && next) {
+            if (confirmSpec != null && next) {
                 new UiDialog.Builder(host.context)
-                        .setTitle(Translator.get(Keys.SafeModeConfirmTitle))
-                        .setMessage(Translator.get(Keys.SafeModeConfirmMessage))
-                        .setPositiveButton(Translator.get(Keys.SafeModeConfirmEnable), () -> {
+                        .setTitle(Translator.get(confirmSpec.titleKey))
+                        .setMessage(Translator.get(confirmSpec.messageKey))
+                        .setPositiveButton(Translator.get(confirmSpec.confirmBtnKey), () -> {
                             sw.setChecked(true, true);
                             sw.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
-                            ConfigManager.setPauseTeleVipHooksEnabled(true);
+                            item.setEnable(true);
                             item.run();
-                            RestartTrampolineActivity.restartHost(Utils.getCurrentActivity());
+                            if (confirmSpec.restartHostAfterConfirm) {
+                                RestartTrampolineActivity.restartHost(Utils.getCurrentActivity());
+                            }
                         })
                         .setNegativeButton(Translator.get(Keys.Cancel), null)
                         .show();
@@ -567,282 +575,133 @@ final class SettingsRowBuilder {
         }
     }
 
-    static View buildTextItemContainer(
-            SettingsActivity host, ConfigItem item, UiDesign.Palette p, boolean hideTopDivider) {
-        LinearLayout wrapper = new LinearLayout(host.context);
-        wrapper.setOrientation(LinearLayout.VERTICAL);
-
-        if (!hideTopDivider) {
-            wrapper.addView(host.createHairlineDivider(p));
-        }
-
-        LinearLayout row = new LinearLayout(host.context);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(host.dp(16), host.dp(13), host.dp(16), host.dp(13));
-        row.setMinimumHeight(host.dp(52));
-        row.setBackground(UiDesign.createRowRipple(p.ripple));
-
+    static View buildInlinePickerContainer(
+            SettingsActivity host,
+            SettingsScreenSchema.RowSpec spec,
+            ConfigItem item,
+            UiDesign.Palette p,
+            boolean hideTopDivider) {
+        LinearLayout wrapper = createRowWrapper(host, p, hideTopDivider);
+        LinearLayout row = createBaseRow(host, p);
         String key = item.getKey();
-        boolean isCalendar = Keys.Calendar.equals(key);
-        boolean isDownloadSpeed = Keys.DownloadSpeed.equals(key);
-        boolean isHidePhone = Keys.HidePhone.equals(key);
-
-        LinearLayout textCol = new LinearLayout(host.context);
-        textCol.setOrientation(LinearLayout.VERTICAL);
-        textCol.setGravity(host.isRtl ? Gravity.RIGHT : Gravity.LEFT);
-
-        TextView titleTv = new TextView(host.context);
-        titleTv.setText(Translator.get(key));
-        titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f);
-        titleTv.setTextColor(p.textPrimary);
-        titleTv.setGravity(host.isRtl ? Gravity.RIGHT : Gravity.LEFT);
-        titleTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-        textCol.addView(titleTv);
-
         String subtitle = buildSubtitleText(item);
-        if (subtitle != null && !subtitle.isEmpty()) {
-            TextView subTv = new TextView(host.context);
-            subTv.setText(subtitle);
-            subTv.setTextColor(p.textSecondary);
-            subTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
-            subTv.setLineSpacing(host.dp(2f), 1.0f);
-            subTv.setGravity(host.isRtl ? Gravity.RIGHT : Gravity.LEFT);
-            subTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-            LinearLayout.LayoutParams subLp = new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-            subLp.topMargin = host.dp(2f);
-            textCol.addView(subTv, subLp);
+        LinearLayout textCol = buildRowTextColumn(host, item, subtitle, p, 2f);
+
+        final String[] options = new String[spec.pickerOptionKeys.size()];
+        for (int i = 0; i < options.length; i++) {
+            options[i] = Translator.get(spec.pickerOptionKeys.get(i));
         }
-        if (item.isRestartRequired()) {
-            attachRestartRequiredBadge(host, textCol, p);
-        }
-        if (item.hasNativeEquivalent()) {
-            host.nativeChipController.attachNativeHintChip(textCol, null, item, item.getNativeTarget(), p);
-        }
+        int currentVal = item.getIntValue();
+        if (currentVal < 0 || currentVal >= options.length) currentVal = 0;
 
-        boolean isInlinePicker = isCalendar || isDownloadSpeed || isHidePhone;
-        boolean isSheetPicker = SettingsSheetRouter.isSheetKey(key);
-        LinearLayout.LayoutParams textLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-
-        if (isInlinePicker) {
-            final String[] options;
-            if (isCalendar) {
-                options = new String[]{
-                        Translator.get(Keys.Gregorian),
-                        Translator.get(Keys.Hijri),
-                        Translator.get(Keys.Persian),
-                        Translator.get(Keys.Lunisolar)
-                };
-            } else if (isDownloadSpeed) {
-                options = new String[]{
-                        Translator.get(Keys.SpeedOff),
-                        Translator.get(Keys.SpeedFast),
-                        Translator.get(Keys.SpeedUltra)
-                };
-            } else {
-                options = new String[]{
-                        Translator.get(Keys.HidePhoneOff),
-                        Translator.get(Keys.HidePhoneHide),
-                        Translator.get(Keys.HidePhoneSpoiler),
-                        Translator.get(Keys.HidePhoneCustom)
-                };
+        final boolean hasCustomPhoneDialog = spec.customPickerDialog;
+        final java.util.function.IntFunction<String> resolvePillLabel = val -> {
+            if (hasCustomPhoneDialog && val == HidePhone.MODE_CUSTOM) {
+                String custom = HidePhone.getCustomPhone();
+                return custom.isEmpty() ? options[val] : custom;
             }
-            int currentVal = item.getIntValue();
-            if (currentVal < 0 || currentVal >= options.length) currentVal = 0;
+            return options[val];
+        };
 
-            final java.util.function.IntFunction<String> resolvePillLabel = val -> {
-                if (isHidePhone && val == HidePhone.MODE_CUSTOM) {
-                    String custom = HidePhone.getCustomPhone();
-                    return custom.isEmpty() ? options[val] : custom;
-                }
-                return options[val];
-            };
+        final UiDesign.ValuePillBadge pillBadge = UiDesign.createExpandableValuePill(
+                host.context, p, resolvePillLabel.apply(currentVal), host.isRtl);
+        assembleRowWithTrailing(host, row, textCol, pillBadge.root);
+        wrapper.addView(row);
 
-            final UiDesign.ValuePillBadge pillBadge = UiDesign.createExpandableValuePill(
-                    host.context, p, resolvePillLabel.apply(currentVal), host.isRtl);
-            if (host.isRtl) {
-                LinearLayout.LayoutParams valLp = new LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-                valLp.rightMargin = host.dp(12);
-                row.addView(pillBadge.root, valLp);
-                row.addView(textCol, textLp);
-            } else {
-                textLp.rightMargin = host.dp(12);
-                row.addView(textCol, textLp);
-                row.addView(pillBadge.root);
-            }
-            wrapper.addView(row);
+        final UiDesign.ExpandableOptionTray tray = new UiDesign.ExpandableOptionTray(
+                host.context, options, currentVal, p, host.isRtl, pillBadge.chevron);
+        wrapper.addView(tray, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
-            final UiDesign.ExpandableOptionTray tray = new UiDesign.ExpandableOptionTray(
-                    host.context, options, currentVal, p, host.isRtl, pillBadge.chevron);
-            wrapper.addView(tray, new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
-
-            if (key != null) {
-                host.rowUiSyncRunners.put(key, () -> {
-                    int v = item.getIntValue();
-                    if (v < 0 || v >= options.length) v = 0;
-                    pillBadge.label.setText(resolvePillLabel.apply(v));
-                    tray.setSelectedIndex(v);
-                });
-            }
-
-            row.setOnClickListener(v -> tray.toggle());
-            tray.setOnOptionSelectListener((which, commitAndCollapse) -> {
-                if (isHidePhone && which == HidePhone.MODE_CUSTOM) {
-                    int prevIdx = item.getIntValue();
-                    final int prevMode = (prevIdx >= 0 && prevIdx < options.length) ? prevIdx : 0;
-                    final boolean[] committed = {false};
-
-                    EditText input = UiDialog.createEditText(
-                            host.context,
-                            Translator.get(Keys.HidePhoneCustomHint),
-                            InputType.TYPE_CLASS_TEXT);
-                    String savedPhone = HidePhone.getCustomPhone();
-                    String initialPhone = !TextUtils.isEmpty(savedPhone)
-                            ? savedPhone
-                            : HidePhone.generateRandomFakePhone();
-                    input.setText(initialPhone);
-                    input.setSelection(initialPhone.length());
-
-                    TextView randomBtn = new TextView(host.context);
-                    randomBtn.setText(Translator.get(Keys.HidePhoneCustomRandomBtn));
-                    randomBtn.setTextColor(p.tokens.accentText);
-                    randomBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
-                    randomBtn.setTypeface(AndroidHelpers.mediumTypeface());
-                    randomBtn.setGravity(Gravity.CENTER);
-                    randomBtn.setSingleLine(true);
-                    randomBtn.setPadding(host.dp(13), host.dp(11), host.dp(13), host.dp(11));
-                    float pillR = host.dp(p.usesFloatingChrome ? 14f : 10f);
-                    GradientDrawable rndBg = new GradientDrawable();
-                    rndBg.setColor(p.accentSoft);
-                    rndBg.setCornerRadius(pillR);
-                    randomBtn.setBackground(rndBg);
-                    randomBtn.setForeground(UiDesign.createPillRippleOverlay(p.ripple, pillR));
-                    UiDesign.attachPressScale(randomBtn);
-                    randomBtn.setOnClickListener(btn -> {
-                        btn.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
-                        String nextPhone = HidePhone.generateRandomFakePhone();
-                        input.setText(nextPhone);
-                        input.setSelection(nextPhone.length());
-                    });
-
-                    LinearLayout inputRow = new LinearLayout(host.context);
-                    inputRow.setOrientation(LinearLayout.HORIZONTAL);
-                    inputRow.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
-                    inputRow.setGravity(Gravity.CENTER_VERTICAL);
-                    LinearLayout.LayoutParams etLp = new LinearLayout.LayoutParams(
-                            0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-                    LinearLayout.LayoutParams rndLp = new LinearLayout.LayoutParams(
-                            LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-                    if (host.isRtl) {
-                        rndLp.rightMargin = host.dp(8);
-                        inputRow.addView(randomBtn, rndLp);
-                        inputRow.addView(input, etLp);
-                    } else {
-                        etLp.rightMargin = host.dp(8);
-                        inputRow.addView(input, etLp);
-                        inputRow.addView(randomBtn, rndLp);
-                    }
-
-                    Dialog customDialog = new UiDialog.Builder(host.context)
-                            .setTitle(Translator.get(Keys.HidePhoneCustomTitle))
-                            .setView(inputRow)
-                            .setPositiveButton(Translator.get(Keys.Done), () -> {
-                                committed[0] = true;
-                                String cleaned = HidePhone.sanitizeCustomPhone(
-                                        input.getText() != null ? input.getText().toString() : "");
-                                HidePhone.setCustomPhone(cleaned);
-                                item.setIntValue(HidePhone.MODE_CUSTOM);
-                                item.run();
-                                pillBadge.label.setText(resolvePillLabel.apply(HidePhone.MODE_CUSTOM));
-                                host.nativeChipController.onTeleVipItemEnabled(item);
-                                host.updateHeaderRestartIndicator();
-                                commitAndCollapse.run();
-                            })
-                            .setNegativeButton(Translator.get(Keys.Cancel), null)
-                            .show();
-                    if (customDialog != null) {
-                        customDialog.setOnDismissListener(d -> {
-                            if (!committed[0]) {
-                                tray.setSelectedIndex(prevMode);
-                            }
-                        });
-                    }
-                    return;
-                }
-                item.setIntValue(which);
-                item.run();
-                pillBadge.label.setText(resolvePillLabel.apply(which));
-                if (which > 0) {
-                    host.nativeChipController.onTeleVipItemEnabled(item);
-                } else {
-                    host.nativeChipController.refreshNativeChipStates();
-                }
-                host.updateHeaderRestartIndicator();
-                commitAndCollapse.run();
+        if (key != null) {
+            host.rowUiSyncRunners.put(key, () -> {
+                int v = item.getIntValue();
+                if (v < 0 || v >= options.length) v = 0;
+                pillBadge.label.setText(resolvePillLabel.apply(v));
+                tray.setSelectedIndex(v);
             });
-            SettingsDeepLinkHooks.attachCopyLongClick(
-                    row, host.context, key, Translator.get(key),
-                    msg -> host.showFloatingToast(msg, 2100L));
-            host.searchController.registerSearchEntry(key, row, Translator.get(key), subtitle, null, String.join(" ", options));
-            return wrapper;
-        } else if (isSheetPicker) {
-            TextView valTv = new TextView(host.context);
-            valTv.setTextColor(p.tokens.accentText);
-            valTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
-            valTv.setTypeface(AndroidHelpers.mediumTypeface());
-            valTv.setSingleLine(true);
-            valTv.setEllipsize(TextUtils.TruncateAt.END);
-            valTv.setMaxWidth(host.dp(145));
-            GradientDrawable pill = new GradientDrawable();
-            pill.setColor(p.accentSoft);
-            pill.setCornerRadius(host.dp(10));
-            valTv.setBackground(pill);
-            valTv.setPadding(host.dp(10), host.dp(4), host.dp(10), host.dp(4));
-
-            valTv.setText(SettingsSheetRouter.resolveSummaryLabel(host.context, key));
-
-            if (host.isRtl) {
-                LinearLayout.LayoutParams valLp = new LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-                valLp.rightMargin = host.dp(12);
-                row.addView(valTv, valLp);
-                row.addView(textCol, textLp);
-            } else {
-                textLp.rightMargin = host.dp(12);
-                row.addView(textCol, textLp);
-                row.addView(valTv);
-            }
-
-            final Runnable syncSheetLabel = () ->
-                    valTv.setText(SettingsSheetRouter.resolveSummaryLabel(host.context, key));
-            if (key != null) {
-                host.rowUiSyncRunners.put(key, syncSheetLabel);
-            }
-
-            final Runnable openSheetRunner = () -> SettingsSheetRouter.openSheet(
-                    host.context, item, p, new SettingsSheetRouter.HostCallbacks() {
-                        @Override public void onLabelChanged(String newLabel) { valTv.setText(newLabel); }
-                        @Override public void onRestartStateChanged() { host.updateHeaderRestartIndicator(); }
-                        @Override public void onRebuildRequested() {
-                            ConfigManager.load();
-                            host.rebuildUi();
-                        }
-                        @Override public void onNativeItemEnabled(ConfigItem target) {
-                            host.nativeChipController.onTeleVipItemEnabled(target);
-                        }
-                        @Override public void onRefreshNativeChips() {
-                            host.nativeChipController.refreshNativeChipStates();
-                        }
-                    });
-            row.setOnClickListener(v -> openSheetRunner.run());
-            host.searchController.registerSheetOpenRunner(key, openSheetRunner);
-        } else {
-            row.addView(textCol, textLp);
         }
+
+        row.setOnClickListener(v -> tray.toggle());
+        tray.setOnOptionSelectListener((which, commitAndCollapse) -> {
+            if (hasCustomPhoneDialog && which == HidePhone.MODE_CUSTOM) {
+                showCustomPhoneDialog(host, item, p, options, tray, pillBadge, resolvePillLabel, commitAndCollapse);
+                return;
+            }
+            item.setIntValue(which);
+            item.run();
+            pillBadge.label.setText(resolvePillLabel.apply(which));
+            if (which > 0) {
+                host.nativeChipController.onTeleVipItemEnabled(item);
+            } else {
+                host.nativeChipController.refreshNativeChipStates();
+            }
+            host.updateHeaderRestartIndicator();
+            commitAndCollapse.run();
+        });
+
+        SettingsDeepLinkHooks.attachCopyLongClick(
+                row, host.context, key, Translator.get(key),
+                msg -> host.showFloatingToast(msg, 2100L));
+        host.searchController.registerSearchEntry(key, row, Translator.get(key), subtitle, null, String.join(" ", options));
+        return wrapper;
+    }
+
+    static View buildSheetRowContainer(
+            SettingsActivity host,
+            SettingsScreenSchema.RowSpec spec,
+            ConfigItem item,
+            UiDesign.Palette p,
+            boolean hideTopDivider) {
+        LinearLayout wrapper = createRowWrapper(host, p, hideTopDivider);
+        LinearLayout row = createBaseRow(host, p);
+        String key = spec.key;
+        String subtitle = buildSubtitleText(item);
+        LinearLayout textCol = buildRowTextColumn(host, item, subtitle, p, 2f);
+
+        TextView valTv = new TextView(host.context);
+        valTv.setTextColor(p.tokens.accentText);
+        valTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
+        valTv.setTypeface(AndroidHelpers.mediumTypeface());
+        valTv.setSingleLine(true);
+        valTv.setEllipsize(TextUtils.TruncateAt.END);
+        valTv.setMaxWidth(host.dp(145));
+        GradientDrawable pill = new GradientDrawable();
+        pill.setColor(p.accentSoft);
+        pill.setCornerRadius(host.dp(10));
+        valTv.setBackground(pill);
+        valTv.setPadding(host.dp(10), host.dp(4), host.dp(10), host.dp(4));
+        valTv.setText(SettingsSheetRouter.resolveSummaryLabel(host.context, key));
+
+        assembleRowWithTrailing(host, row, textCol, valTv);
+
+        final Runnable syncSheetLabel = () ->
+                valTv.setText(SettingsSheetRouter.resolveSummaryLabel(host.context, key));
+        if (key != null) {
+            host.rowUiSyncRunners.put(key, syncSheetLabel);
+        }
+
+        final Runnable openSheetRunner = () -> SettingsSheetRouter.openSheet(
+                host.context, key, item, p, new SettingsSheetRouter.HostCallbacks() {
+                    @Override public void onLabelChanged(String newLabel) { valTv.setText(newLabel); }
+                    @Override public void onRestartStateChanged() { host.updateHeaderRestartIndicator(); }
+                    @Override public void onRebuildRequested() {
+                        ConfigManager.load();
+                        host.rebuildUi();
+                    }
+                    @Override public void onDesignChanged() { host.onDesignChanged(); }
+                    @Override public void onShowToast(String message, long durationMs) {
+                        host.showFloatingToast(message, durationMs);
+                    }
+                    @Override public void onNativeItemEnabled(ConfigItem target) {
+                        host.nativeChipController.onTeleVipItemEnabled(target);
+                    }
+                    @Override public void onRefreshNativeChips() {
+                        host.nativeChipController.refreshNativeChipStates();
+                    }
+                });
+        row.setOnClickListener(v -> openSheetRunner.run());
+        host.searchController.registerSheetOpenRunner(key, openSheetRunner);
 
         SettingsDeepLinkHooks.attachCopyLongClick(
                 row, host.context, key, Translator.get(key),
@@ -853,9 +712,171 @@ final class SettingsRowBuilder {
         return wrapper;
     }
 
-    static TextView buildFootnoteView(SettingsActivity host, ConfigItem item, UiDesign.Palette p) {
+    private static LinearLayout createRowWrapper(SettingsActivity host, UiDesign.Palette p, boolean hideTopDivider) {
+        LinearLayout wrapper = new LinearLayout(host.context);
+        wrapper.setOrientation(LinearLayout.VERTICAL);
+        if (!hideTopDivider) {
+            wrapper.addView(host.createHairlineDivider(p));
+        }
+        return wrapper;
+    }
+
+    private static LinearLayout createBaseRow(SettingsActivity host, UiDesign.Palette p) {
+        LinearLayout row = new LinearLayout(host.context);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(host.dp(16), host.dp(13), host.dp(16), host.dp(13));
+        row.setMinimumHeight(host.dp(52));
+        row.setBackground(UiDesign.createRowRipple(p.ripple));
+        return row;
+    }
+
+    private static LinearLayout buildRowTextColumn(
+            SettingsActivity host, ConfigItem item, String subtitle, UiDesign.Palette p, float subTopMarginDp) {
+        LinearLayout textCol = new LinearLayout(host.context);
+        textCol.setOrientation(LinearLayout.VERTICAL);
+        textCol.setGravity(host.isRtl ? Gravity.RIGHT : Gravity.LEFT);
+
+        TextView titleTv = new TextView(host.context);
+        titleTv.setText(Translator.get(item.getKey()));
+        titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f);
+        titleTv.setTextColor(p.textPrimary);
+        titleTv.setGravity(host.isRtl ? Gravity.RIGHT : Gravity.LEFT);
+        titleTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+        textCol.addView(titleTv);
+
+        if (subtitle != null && !subtitle.isEmpty()) {
+            TextView subTv = new TextView(host.context);
+            subTv.setText(subtitle);
+            subTv.setTextColor(p.textSecondary);
+            subTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
+            subTv.setLineSpacing(host.dp(2f), 1.0f);
+            subTv.setGravity(host.isRtl ? Gravity.RIGHT : Gravity.LEFT);
+            subTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+            LinearLayout.LayoutParams subLp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            subLp.topMargin = host.dp(subTopMarginDp);
+            textCol.addView(subTv, subLp);
+        }
+        if (item.isRestartRequired()) {
+            attachRestartRequiredBadge(host, textCol, p);
+        }
+        if (item.hasNativeEquivalent()) {
+            host.nativeChipController.attachNativeHintChip(textCol, null, item, item.getNativeTarget(), p);
+        }
+        return textCol;
+    }
+
+    private static void assembleRowWithTrailing(
+            SettingsActivity host, LinearLayout row, LinearLayout textCol, View trailingView) {
+        LinearLayout.LayoutParams textLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        if (host.isRtl) {
+            LinearLayout.LayoutParams valLp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            valLp.rightMargin = host.dp(12);
+            row.addView(trailingView, valLp);
+            row.addView(textCol, textLp);
+        } else {
+            textLp.rightMargin = host.dp(12);
+            row.addView(textCol, textLp);
+            row.addView(trailingView);
+        }
+    }
+
+    private static void showCustomPhoneDialog(
+            SettingsActivity host,
+            ConfigItem item,
+            UiDesign.Palette p,
+            String[] options,
+            UiDesign.ExpandableOptionTray tray,
+            UiDesign.ValuePillBadge pillBadge,
+            java.util.function.IntFunction<String> resolvePillLabel,
+            Runnable commitAndCollapse) {
+        int prevIdx = item.getIntValue();
+        final int prevMode = (prevIdx >= 0 && prevIdx < options.length) ? prevIdx : 0;
+        final boolean[] committed = {false};
+
+        EditText input = UiDialog.createEditText(
+                host.context,
+                Translator.get(Keys.HidePhoneCustomHint),
+                InputType.TYPE_CLASS_TEXT);
+        String savedPhone = HidePhone.getCustomPhone();
+        String initialPhone = !TextUtils.isEmpty(savedPhone)
+                ? savedPhone
+                : HidePhone.generateRandomFakePhone();
+        input.setText(initialPhone);
+        input.setSelection(initialPhone.length());
+
+        TextView randomBtn = new TextView(host.context);
+        randomBtn.setText(Translator.get(Keys.HidePhoneCustomRandomBtn));
+        randomBtn.setTextColor(p.tokens.accentText);
+        randomBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
+        randomBtn.setTypeface(AndroidHelpers.mediumTypeface());
+        randomBtn.setGravity(Gravity.CENTER);
+        randomBtn.setSingleLine(true);
+        randomBtn.setPadding(host.dp(13), host.dp(11), host.dp(13), host.dp(11));
+        float pillR = host.dp(p.usesFloatingChrome ? 14f : 10f);
+        GradientDrawable rndBg = new GradientDrawable();
+        rndBg.setColor(p.accentSoft);
+        rndBg.setCornerRadius(pillR);
+        randomBtn.setBackground(rndBg);
+        randomBtn.setForeground(UiDesign.createPillRippleOverlay(p.ripple, pillR));
+        UiDesign.attachPressScale(randomBtn);
+        randomBtn.setOnClickListener(btn -> {
+            btn.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+            String nextPhone = HidePhone.generateRandomFakePhone();
+            input.setText(nextPhone);
+            input.setSelection(nextPhone.length());
+        });
+
+        LinearLayout inputRow = new LinearLayout(host.context);
+        inputRow.setOrientation(LinearLayout.HORIZONTAL);
+        inputRow.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        inputRow.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams etLp = new LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        LinearLayout.LayoutParams rndLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        if (host.isRtl) {
+            rndLp.rightMargin = host.dp(8);
+            inputRow.addView(randomBtn, rndLp);
+            inputRow.addView(input, etLp);
+        } else {
+            etLp.rightMargin = host.dp(8);
+            inputRow.addView(input, etLp);
+            inputRow.addView(randomBtn, rndLp);
+        }
+
+        Dialog customDialog = new UiDialog.Builder(host.context)
+                .setTitle(Translator.get(Keys.HidePhoneCustomTitle))
+                .setView(inputRow)
+                .setPositiveButton(Translator.get(Keys.Done), () -> {
+                    committed[0] = true;
+                    String cleaned = HidePhone.sanitizeCustomPhone(
+                            input.getText() != null ? input.getText().toString() : "");
+                    HidePhone.setCustomPhone(cleaned);
+                    item.setIntValue(HidePhone.MODE_CUSTOM);
+                    item.run();
+                    pillBadge.label.setText(resolvePillLabel.apply(HidePhone.MODE_CUSTOM));
+                    host.nativeChipController.onTeleVipItemEnabled(item);
+                    host.updateHeaderRestartIndicator();
+                    commitAndCollapse.run();
+                })
+                .setNegativeButton(Translator.get(Keys.Cancel), null)
+                .show();
+        if (customDialog != null) {
+            customDialog.setOnDismissListener(d -> {
+                if (!committed[0]) {
+                    tray.setSelectedIndex(prevMode);
+                }
+            });
+        }
+    }
+
+    static TextView buildFootnoteView(SettingsActivity host, String footnoteKey, UiDesign.Palette p) {
         TextView tv = new TextView(host.context);
-        tv.setText(Translator.get(item.getKey()));
+        tv.setText(Translator.get(footnoteKey));
         tv.setTextColor(p.textSecondary);
         tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
         tv.setLineSpacing(host.dp(2f), 1.0f);

@@ -2,14 +2,19 @@ package com.magiii.televipnext.core.config;
 
 import java.util.List;
 
+/**
+ * Pure core preference/hook descriptor backing a TeleVip Next feature toggle, choice picker,
+ * sheet-configured module, or expandable switch group.
+ *
+ * <p>Contains zero UI layout markers (section headers, dividers, and footnotes live exclusively in
+ * {@code SettingsScreenSchema}).
+ */
 public class ConfigItem {
 
-    public static final int HEADER = 0,
-            SWITCH = 1,
-            TEXT = 2,
-            DIVIDER = 3,
-            INFO = 4,
-            EXPANDABLE_SWITCH = 5;
+    public static final int SWITCH = 1,
+            PICKER = 2,
+            SHEET = 3,
+            EXPANDABLE_SWITCH = 4;
 
     private final int type;
     private String key;
@@ -53,10 +58,6 @@ public class ConfigItem {
     public ConfigItem(int type, String key) {
         this.type = type;
         this.key = key;
-    }
-
-    public ConfigItem(int type) {
-        this.type = type;
     }
 
     public int getType() { return type; }
@@ -161,5 +162,4 @@ public class ConfigItem {
         if (ConfigManager.isTeleVipPaused()) return;
         if (runnable != null) runnable.run();
     }
-
 }

@@ -77,7 +77,7 @@ public final class RestartChangeTracker {
         int type = item.getType();
         if (type == ConfigItem.SWITCH) {
             return Boolean.valueOf(item.isEnable());
-        } else if (type == ConfigItem.TEXT) {
+        } else if (type == ConfigItem.PICKER || type == ConfigItem.SHEET) {
             if (Keys.CustomFont.equals(item.getKey())) {
                 return CustomFontConfig.serialize(CustomFontConfig.load(null));
             }

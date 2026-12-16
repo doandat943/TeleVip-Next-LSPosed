@@ -13,64 +13,34 @@ import android.widget.TextView;
 
 import com.magiii.televipnext.core.config.ConfigItem;
 import com.magiii.televipnext.core.config.ConfigManager;
+import com.magiii.televipnext.core.i18n.Keys;
+import com.magiii.televipnext.core.i18n.Translator;
+import com.magiii.televipnext.core.utils.AndroidHelpers;
+import com.magiii.televipnext.core.utils.MainThread;
+import com.magiii.televipnext.core.utils.ModuleStorage;
+import com.magiii.televipnext.core.utils.Utils;
 import com.magiii.televipnext.design.atmosphere.AtmosphereArtwork;
 import com.magiii.televipnext.design.atmosphere.AtmosphereEngine;
 import com.magiii.televipnext.design.atmosphere.AtmospherePack;
 import com.magiii.televipnext.design.custom.DesignConfig;
-import com.magiii.televipnext.design.material.SurfaceMaterial;
 import com.magiii.televipnext.design.tokens.ContrastGuard;
 import com.magiii.televipnext.design.ui.DesignStudioSheet;
-import com.magiii.televipnext.features.ai.core.AiConfig;
-import com.magiii.televipnext.features.chats.export.FullAccountHistoryExporter;
+import com.magiii.televipnext.design.uikit.UiDesign;
 import com.magiii.televipnext.features.hiddenchats.HiddenChatsSession;
-import com.magiii.televipnext.features.ui.theming.LiquidGlass;
-import com.magiii.televipnext.core.i18n.Keys;
-import com.magiii.televipnext.core.i18n.Translator;
-import com.magiii.televipnext.ui.RestartTrampolineActivity;
-import com.magiii.televipnext.core.utils.Utils;
 import com.magiii.televipnext.features.vault.VaultDatabase;
 import com.magiii.televipnext.features.vault.VaultModels;
-import com.magiii.televipnext.telegram.virtuals.messenger.UserConfig;
-
-import com.magiii.televipnext.core.utils.AndroidHelpers;
-import com.magiii.televipnext.core.utils.MainThread;
-import com.magiii.televipnext.core.utils.ModuleStorage;
-import com.magiii.televipnext.features.ai.ui.AiSettingsSheet;
-import com.magiii.televipnext.settings.sheets.LiquidGlassSheet;
-import com.magiii.televipnext.design.uikit.UiDesign;
 import com.magiii.televipnext.features.vault.ui.VaultSheet;
-import com.magiii.televipnext.design.components.UiVectorIcons;
 import com.magiii.televipnext.settings.SettingsDeepLinkHooks;
-import com.magiii.televipnext.settings.SettingsSheetNavigationHost;
+import com.magiii.televipnext.settings.SettingsScreenSchema;
+import com.magiii.televipnext.telegram.virtuals.messenger.UserConfig;
+import com.magiii.televipnext.ui.RestartTrampolineActivity;
+
 /**
- * Package-internal builders for top-level entry cards and safe-mode banners
- * rendered by {@link SettingsActivity}.
+ * Unified schema-driven builder for all top-level Settings entry cards and the Safe Mode banner.
  */
 final class SettingsEntryCardBuilder {
 
     private SettingsEntryCardBuilder() {}
-
-    private static TextView createEntryStatusPill(
-            SettingsActivity host, UiDesign.Palette p, String text, int maxWidthDp) {
-        TextView pill = new TextView(host.context);
-        if (text != null) {
-            pill.setText(text);
-        }
-        pill.setTextColor(p.tokens.accentText);
-        pill.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
-        pill.setTypeface(AndroidHelpers.mediumTypeface());
-        pill.setGravity(Gravity.CENTER);
-        pill.setSingleLine(true);
-        pill.setEllipsize(TextUtils.TruncateAt.END);
-        pill.setMaxWidth(host.dp(maxWidthDp));
-        pill.setMinHeight(host.dp(26));
-        GradientDrawable pillBg = new GradientDrawable();
-        pillBg.setColor(p.accentSoft);
-        pillBg.setCornerRadius(host.dp(10));
-        pill.setBackground(pillBg);
-        pill.setPadding(host.dp(10), host.dp(4.5f), host.dp(10), host.dp(4.5f));
-        return pill;
-    }
 
     static LinearLayout buildSafeModeWarningBanner(SettingsActivity host, UiDesign.Palette p) {
         Typeface mediumTf = AndroidHelpers.mediumTypeface();
@@ -127,148 +97,170 @@ final class SettingsEntryCardBuilder {
         return card;
     }
 
-    static LinearLayout buildDesignStudioEntryCard(SettingsActivity host, UiDesign.Palette p) {
-        DesignConfig.State cfg = DesignConfig.getState();
-        SurfaceMaterial activeMaterial = cfg.resolveMaterial();
-        AtmospherePack activePack = AtmosphereEngine.resolveActivePack();
+    /**
+     * Builds any schema-declared {@link SettingsScreenSchema.EntryCardBlock} through one shared
+     * path: icon badge, localized title/subtitle, optional native hint chip, status pill from
+     * {@link SettingsSheetRouter}, long-press deep link, and automatic Search registration.
+     */
+    static LinearLayout buildEntryCard(
+            SettingsActivity host,
+            SettingsScreenSchema.EntryCardBlock block,
+            UiDesign.Palette p) {
+        final String sheetId = block.sheetId;
+        final String title = Translator.get(sheetId);
+        final boolean isDesignStudio = Keys.DesignStudio.equals(sheetId);
+        final boolean isVault = Keys.Vault.equals(sheetId);
 
         LinearLayout card = host.createSurfaceCard(p);
         LinearLayout row = createEntryRow(host, p);
 
+        int badgeBg = block.badgeColorRgb != 0 ? block.badgeColorRgb : p.accentBlue;
+        int badgeFg = block.badgeColorRgb != 0 ? ContrastGuard.bestOnColor(badgeBg) : p.tokens.onAccentText;
         ImageView iconBadge = new ImageView(host.context);
         iconBadge.setImageDrawable(UiDesign.badgeDrawable(
-                p, p.accentBlue, host.dp(9), UiVectorIcons.ICON_PALETTE, p.tokens.onAccentText));
+                p, badgeBg, host.dp(9), SettingsSheetRouter.toVectorIcon(block.icon), badgeFg));
         LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(host.dp(34), host.dp(34));
 
         LinearLayout textCol = createEntryTextColumn(host);
-        textCol.addView(createEntryTitle(host, p, Translator.get(Keys.DesignStudio)));
+        textCol.addView(createEntryTitle(host, p, title));
 
-        TextView subTv = createEntrySubtitle(host, p, DesignStudioSheet.formatEntrySubtitle(cfg, activePack));
-        subTv.setMaxLines(2);
-        subTv.setEllipsize(TextUtils.TruncateAt.END);
-        textCol.addView(subTv, createEntrySubtitleLp(host));
+        AtmospherePack activePack = isDesignStudio ? AtmosphereEngine.resolveActivePack() : null;
+        String subtitle = isDesignStudio
+                ? DesignStudioSheet.formatEntrySubtitle(DesignConfig.getState(), activePack)
+                : Translator.getOrDefault(block.subtitleKey, null);
+        final TextView subTv;
+        if (subtitle != null && !subtitle.isEmpty()) {
+            subTv = createEntrySubtitle(host, p, subtitle);
+            if (isDesignStudio) {
+                subTv.setMaxLines(2);
+                subTv.setEllipsize(TextUtils.TruncateAt.END);
+            }
+            textCol.addView(subTv, createEntrySubtitleLp(host));
+        } else {
+            subTv = null;
+        }
 
+        final ConfigItem backedItem = ConfigManager.getItem(sheetId);
+        if (backedItem != null && backedItem.hasNativeEquivalent()) {
+            host.nativeChipController.attachNativeHintChip(
+                    textCol, null, backedItem, backedItem.getNativeTarget(), p);
+        }
+
+        int pillMaxWidth = isDesignStudio ? 120 : (Keys.LiquidGlass.equals(sheetId) ? 145 : 135);
+        final TextView statusPill = createEntryStatusPill(
+                host, p, SettingsSheetRouter.resolveSummaryLabel(host.context, sheetId), pillMaxWidth);
+
+        View trailingView = buildTrailingView(host, p, statusPill, activePack);
+        assembleEntryRow(host, row, iconBadge, iconLp, textCol, trailingView);
+
+        final Runnable vaultRefresh = (isVault && subTv != null)
+                ? attachVaultSubtitleStats(host, subTv, block.subtitleKey)
+                : null;
+
+        final Runnable refreshPill = () -> {
+            String next = SettingsSheetRouter.resolveSummaryLabel(host.context, sheetId);
+            if (next != null && !next.isEmpty()) {
+                statusPill.setText(next);
+            }
+        };
+        host.rowUiSyncRunners.put(sheetId, refreshPill);
+
+        final Runnable openSheet = () -> SettingsSheetRouter.openSheet(
+                host.context, sheetId, backedItem, p, new SettingsSheetRouter.HostCallbacks() {
+                    @Override
+                    public void onLabelChanged(String newLabel) {
+                        if (newLabel != null) {
+                            statusPill.setText(newLabel);
+                        } else if (vaultRefresh != null) {
+                            vaultRefresh.run();
+                        }
+                    }
+
+                    @Override
+                    public void onDesignChanged() {
+                        host.onDesignChanged();
+                    }
+
+                    @Override
+                    public void onRebuildRequested() {
+                        host.rebuildUi();
+                    }
+
+                    @Override
+                    public void onShowToast(String message, long durationMs) {
+                        host.showFloatingToast(message, durationMs);
+                    }
+
+                    @Override
+                    public void onNativeItemEnabled(ConfigItem target) {
+                        host.nativeChipController.onTeleVipItemEnabled(target);
+                    }
+
+                    @Override
+                    public void onRefreshNativeChips() {
+                        host.nativeChipController.refreshNativeChipStates();
+                    }
+                });
+
+        row.setOnClickListener(v -> openSheet.run());
+        host.searchController.registerSheetOpenRunner(sheetId, openSheet);
+        SettingsDeepLinkHooks.attachCopyLongClick(
+                row, host.context, sheetId, title,
+                msg -> host.showFloatingToast(msg, 2100L));
+        card.addView(row);
+
+        String searchSubtitle = Translator.getOrDefault(block.subtitleKey, subtitle);
+        host.searchController.registerSearchEntry(
+                sheetId, card, title, searchSubtitle, null,
+                SettingsSheetRouter.resolveExtraSearchTerms(sheetId));
+        return card;
+    }
+
+    private static View buildTrailingView(
+            SettingsActivity host,
+            UiDesign.Palette p,
+            TextView statusPill,
+            AtmospherePack activePack) {
+        if (activePack == null || !activePack.isActive()) {
+            return statusPill;
+        }
         LinearLayout trailingBox = new LinearLayout(host.context);
         trailingBox.setOrientation(LinearLayout.HORIZONTAL);
         trailingBox.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         trailingBox.setGravity(Gravity.CENTER_VERTICAL);
 
-        TextView materialPill = createEntryStatusPill(host, p, Translator.get(activeMaterial.labelKey), 120);
-
-        if (activePack.isActive()) {
-            int packAccent = p.light ? activePack.accentLight : activePack.accentDark;
-            ImageView packIv = new ImageView(host.context);
-            packIv.setImageDrawable(AtmosphereArtwork.createPackIconDrawable(activePack, packAccent));
-            LinearLayout.LayoutParams pkLp = new LinearLayout.LayoutParams(host.dp(18), host.dp(18));
-            if (host.isRtl) {
-                pkLp.leftMargin = host.dp(6);
-                trailingBox.addView(materialPill);
-                trailingBox.addView(packIv, pkLp);
-            } else {
-                pkLp.rightMargin = host.dp(6);
-                trailingBox.addView(packIv, pkLp);
-                trailingBox.addView(materialPill);
-            }
+        int packAccent = p.light ? activePack.accentLight : activePack.accentDark;
+        ImageView packIv = new ImageView(host.context);
+        packIv.setImageDrawable(AtmosphereArtwork.createPackIconDrawable(activePack, packAccent));
+        LinearLayout.LayoutParams pkLp = new LinearLayout.LayoutParams(host.dp(18), host.dp(18));
+        if (host.isRtl) {
+            pkLp.leftMargin = host.dp(6);
+            trailingBox.addView(statusPill);
+            trailingBox.addView(packIv, pkLp);
         } else {
-            trailingBox.addView(materialPill);
+            pkLp.rightMargin = host.dp(6);
+            trailingBox.addView(packIv, pkLp);
+            trailingBox.addView(statusPill);
         }
-
-        assembleEntryRow(host, row, iconBadge, iconLp, textCol, trailingBox);
-        Runnable openSheet = () -> SettingsSheetNavigationHost.runInSheetScope(
-                Keys.DesignStudio, null,
-                () -> DesignStudioSheet.show(host.context, host::onDesignChanged));
-        row.setOnClickListener(v -> openSheet.run());
-        host.searchController.registerSheetOpenRunner(Keys.DesignStudio, openSheet);
-        SettingsDeepLinkHooks.attachCopyLongClick(
-                row, host.context, Keys.DesignStudio, Translator.get(Keys.DesignStudio),
-                msg -> host.showFloatingToast(msg, 2100L));
-        card.addView(row);
-        return card;
+        return trailingBox;
     }
 
-    static LinearLayout buildLiquidGlassEntryCard(SettingsActivity host, UiDesign.Palette p) {
-        LinearLayout card = host.createSurfaceCard(p);
-        LinearLayout row = createEntryRow(host, p);
-
-        int glassBadgeBg = Color.rgb(14, 165, 233);
-        ImageView iconBadge = new ImageView(host.context);
-        iconBadge.setImageDrawable(UiDesign.badgeDrawable(
-                p, glassBadgeBg, host.dp(9), UiVectorIcons.ICON_GLASS, ContrastGuard.bestOnColor(glassBadgeBg)));
-        LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(host.dp(34), host.dp(34));
-
-        LinearLayout textCol = createEntryTextColumn(host);
-        textCol.addView(createEntryTitle(host, p, Translator.get(Keys.LiquidGlass)));
-
-        String subtitle = Translator.getOrDefault(Keys.LiquidGlass + "Desc", null);
-        if (subtitle != null && !subtitle.isEmpty()) {
-            textCol.addView(createEntrySubtitle(host, p, subtitle), createEntrySubtitleLp(host));
-        }
-
-        final ConfigItem glassItem = ConfigManager.liquidGlass;
-        if (glassItem != null && glassItem.hasNativeEquivalent()) {
-            host.nativeChipController.attachNativeHintChip(textCol, null, glassItem, glassItem.getNativeTarget(), p);
-        }
-
-        final TextView statusPill = createEntryStatusPill(host, p, null, 145);
-        Runnable refreshStatus = () -> statusPill.setText(LiquidGlassSheet.resolveSummaryLabel());
-        refreshStatus.run();
-        host.rowUiSyncRunners.put(Keys.LiquidGlass, refreshStatus);
-
-        assembleEntryRow(host, row, iconBadge, iconLp, textCol, statusPill);
-
-        Runnable openSheet = () -> SettingsSheetNavigationHost.runInSheetScope(
-                Keys.LiquidGlass, null,
-                () -> LiquidGlassSheet.show(host.context, p, () -> {
-                    refreshStatus.run();
-                    if (glassItem != null) {
-                        if (LiquidGlass.hasActiveOverride(LiquidGlass.getMode(), LiquidGlass.isDefaultTuning())) {
-                            host.nativeChipController.onTeleVipItemEnabled(glassItem);
-                        } else {
-                            host.nativeChipController.refreshNativeChipStates();
-                        }
-                    }
-                }));
-        row.setOnClickListener(v -> openSheet.run());
-        host.searchController.registerSheetOpenRunner(Keys.LiquidGlass, openSheet);
-        SettingsDeepLinkHooks.attachCopyLongClick(
-                row, host.context, Keys.LiquidGlass, Translator.get(Keys.LiquidGlass),
-                msg -> host.showFloatingToast(msg, 2100L));
-        card.addView(row);
-        return card;
-    }
-
-    static LinearLayout buildVaultEntryCard(SettingsActivity host, UiDesign.Palette p) {
-        LinearLayout card = host.createSurfaceCard(p);
-        LinearLayout row = createEntryRow(host, p);
-
-        int vaultBadgeBg = Color.rgb(124, 77, 255);
-        ImageView iconBadge = new ImageView(host.context);
-        iconBadge.setImageDrawable(UiDesign.badgeDrawable(
-                p, vaultBadgeBg, host.dp(9), UiVectorIcons.ICON_VAULT, ContrastGuard.bestOnColor(vaultBadgeBg)));
-        LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(host.dp(34), host.dp(34));
-
-        LinearLayout textCol = createEntryTextColumn(host);
-        textCol.addView(createEntryTitle(host, p, Translator.get(Keys.Vault)));
-
-        final TextView subTv = createEntrySubtitle(host, p, Translator.get(Keys.VaultSubtitle));
-        textCol.addView(subTv, createEntrySubtitleLp(host));
-
-        TextView openPill = createEntryStatusPill(host, p, Translator.get(Keys.VaultOpenBtn), 135);
-        assembleEntryRow(host, row, iconBadge, iconLp, textCol, openPill);
-
+    private static Runnable attachVaultSubtitleStats(
+            SettingsActivity host, TextView subTv, String fallbackSubtitleKey) {
         final Runnable refreshSummary = () -> {
             final int account = UserConfig.getSelectedAccount();
             ModuleStorage.getStorage().post(() -> {
                 VaultDatabase db = VaultDatabase.getInstance();
                 if (db == null) return;
-                final VaultModels.VaultStats st = db.getStats(account, HiddenChatsSession.getConcealedDialogs(account));
+                final VaultModels.VaultStats st = db.getStats(
+                        account, HiddenChatsSession.getConcealedDialogs(account));
                 MainThread.post(() -> {
                     if (!host.isViewAttached() || !subTv.isAttachedToWindow()) return;
                     if (st.totalItems() > 0) {
                         subTv.setText(Translator.get(Keys.VaultCardSummaryFormat,
                                 st.deletedCount, st.editedMessageCount, VaultSheet.formatSize(st.totalBytes())));
                     } else {
-                        subTv.setText(Translator.get(Keys.VaultSubtitle));
+                        subTv.setText(Translator.get(fallbackSubtitleKey));
                     }
                 });
             });
@@ -280,115 +272,34 @@ final class SettingsEntryCardBuilder {
             }
 
             @Override
-            public void onViewDetachedFromWindow(View v) {
-            }
+            public void onViewDetachedFromWindow(View v) {}
         });
         if (subTv.isAttachedToWindow()) {
             refreshSummary.run();
         }
-
-        Runnable openSheet = () -> SettingsSheetNavigationHost.runInSheetScope(
-                Keys.Vault, null,
-                () -> VaultSheet.show(host.context, p, refreshSummary));
-        row.setOnClickListener(v -> openSheet.run());
-        host.searchController.registerSheetOpenRunner(Keys.Vault, openSheet);
-        SettingsDeepLinkHooks.attachCopyLongClick(
-                row, host.context, Keys.Vault, Translator.get(Keys.Vault),
-                msg -> host.showFloatingToast(msg, 2100L));
-        card.addView(row);
-        return card;
+        return refreshSummary;
     }
 
-    static LinearLayout buildFullExportEntryCard(SettingsActivity host, UiDesign.Palette p) {
-        return buildSimpleActionEntryCard(
-                host, p,
-                Keys.FullExport,
-                Color.rgb(16, 185, 129),
-                UiVectorIcons.ICON_MESSAGES,
-                Translator.get(Keys.FullExport),
-                Translator.get(Keys.FullExportSubtitle),
-                Translator.get(Keys.VaultOpenBtn),
-                v -> FullAccountHistoryExporter.showFullExportSheet(host.context));
-    }
-
-    static LinearLayout buildSettingsBackupEntryCard(SettingsActivity host, UiDesign.Palette p) {
-        return buildSimpleActionEntryCard(
-                host, p,
-                Keys.BackupRestore,
-                Color.rgb(14, 165, 233),
-                UiVectorIcons.ICON_BACKUP,
-                Translator.get(Keys.BackupRestore),
-                Translator.get(Keys.SettingsBackupSubtitle),
-                Translator.get(Keys.VaultOpenBtn),
-                v -> host.openSettingsBackupSheet(p));
-    }
-
-    private static LinearLayout buildSimpleActionEntryCard(
-            SettingsActivity host,
-            UiDesign.Palette p,
-            String settingKey,
-            int badgeBg,
-            int iconType,
-            String title,
-            String subtitle,
-            String pillLabel,
-            View.OnClickListener onClick) {
-        LinearLayout card = host.createSurfaceCard(p);
-        LinearLayout row = createEntryRow(host, p);
-
-        ImageView iconBadge = new ImageView(host.context);
-        iconBadge.setImageDrawable(UiDesign.badgeDrawable(
-                p, badgeBg, host.dp(9), iconType, ContrastGuard.bestOnColor(badgeBg)));
-        LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(host.dp(34), host.dp(34));
-
-        LinearLayout textCol = createEntryTextColumn(host);
-        textCol.addView(createEntryTitle(host, p, title));
-        textCol.addView(createEntrySubtitle(host, p, subtitle), createEntrySubtitleLp(host));
-
-        TextView openPill = createEntryStatusPill(host, p, pillLabel, 135);
-        assembleEntryRow(host, row, iconBadge, iconLp, textCol, openPill);
-
-        Runnable openSheet = () -> SettingsSheetNavigationHost.runInSheetScope(
-                settingKey, null, () -> onClick.onClick(row));
-        row.setOnClickListener(v -> openSheet.run());
-        host.searchController.registerSheetOpenRunner(settingKey, openSheet);
-        SettingsDeepLinkHooks.attachCopyLongClick(
-                row, host.context, settingKey, title,
-                msg -> host.showFloatingToast(msg, 2100L));
-        card.addView(row);
-        return card;
-    }
-
-    static LinearLayout buildAiPlatformEntryCard(SettingsActivity host, UiDesign.Palette p) {
-        LinearLayout card = host.createSurfaceCard(p);
-        LinearLayout row = createEntryRow(host, p);
-
-        int aiBadgeBg = Color.rgb(124, 77, 255);
-        ImageView iconBadge = new ImageView(host.context);
-        iconBadge.setImageDrawable(UiDesign.badgeDrawable(
-                p, aiBadgeBg, host.dp(9), UiVectorIcons.ICON_SPARKLES, ContrastGuard.bestOnColor(aiBadgeBg)));
-        LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(host.dp(34), host.dp(34));
-
-        LinearLayout textCol = createEntryTextColumn(host);
-        textCol.addView(createEntryTitle(host, p, Translator.get(Keys.AiSettings)));
-        textCol.addView(createEntrySubtitle(host, p, Translator.get(Keys.AiSettingsDesc)), createEntrySubtitleLp(host));
-
-        final TextView statusPill = createEntryStatusPill(host, p, null, 135);
-        Runnable refreshStatus = () -> statusPill.setText(AiConfig.formatSummaryLabel(
-                AiConfig.getState(), Translator.get(Keys.VaultOpenBtn)));
-        refreshStatus.run();
-
-        assembleEntryRow(host, row, iconBadge, iconLp, textCol, statusPill);
-        Runnable openSheet = () -> SettingsSheetNavigationHost.runInSheetScope(
-                Keys.AiSettings, null,
-                () -> AiSettingsSheet.show(host.context, p, refreshStatus));
-        row.setOnClickListener(v -> openSheet.run());
-        host.searchController.registerSheetOpenRunner(Keys.AiSettings, openSheet);
-        SettingsDeepLinkHooks.attachCopyLongClick(
-                row, host.context, Keys.AiSettings, Translator.get(Keys.AiSettings),
-                msg -> host.showFloatingToast(msg, 2100L));
-        card.addView(row);
-        return card;
+    private static TextView createEntryStatusPill(
+            SettingsActivity host, UiDesign.Palette p, String text, int maxWidthDp) {
+        TextView pill = new TextView(host.context);
+        if (text != null) {
+            pill.setText(text);
+        }
+        pill.setTextColor(p.tokens.accentText);
+        pill.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+        pill.setTypeface(AndroidHelpers.mediumTypeface());
+        pill.setGravity(Gravity.CENTER);
+        pill.setSingleLine(true);
+        pill.setEllipsize(TextUtils.TruncateAt.END);
+        pill.setMaxWidth(host.dp(maxWidthDp));
+        pill.setMinHeight(host.dp(26));
+        GradientDrawable pillBg = new GradientDrawable();
+        pillBg.setColor(p.accentSoft);
+        pillBg.setCornerRadius(host.dp(10));
+        pill.setBackground(pillBg);
+        pill.setPadding(host.dp(10), host.dp(4.5f), host.dp(10), host.dp(4.5f));
+        return pill;
     }
 
     private static LinearLayout createEntryRow(SettingsActivity host, UiDesign.Palette p) {

@@ -164,7 +164,7 @@ public class ConfigItemNativeOverrideTest {
         ConfigItem safeUnknownSwitch = new ConfigItem(ConfigItem.SWITCH, Keys.HideProxySponsor, true, null)
                 .setNativeTarget(nativeUnknownTarget);
         final int[] phoneMode = {1};
-        ConfigItem inlineConflict = new ConfigItem(ConfigItem.TEXT, Keys.HidePhone) {
+        ConfigItem inlineConflict = new ConfigItem(ConfigItem.PICKER, Keys.HidePhone) {
             @Override
             public int getIntValue() {
                 return phoneMode[0];
@@ -253,7 +253,7 @@ public class ConfigItemNativeOverrideTest {
     public void intBackedTextItemLiquidGlassDisablesCleanlyInMutualExclusion() {
         NativeFeatureTarget nativeGlassTarget = NativeFeatureTarget.fragment("com.example.GlassSettings").build();
         final int[] glassMode = {2};
-        ConfigItem liquidGlassItem = new ConfigItem(ConfigItem.TEXT, Keys.LiquidGlass) {
+        ConfigItem liquidGlassItem = new ConfigItem(ConfigItem.PICKER, Keys.LiquidGlass) {
             @Override
             public int getIntValue() {
                 return glassMode[0];

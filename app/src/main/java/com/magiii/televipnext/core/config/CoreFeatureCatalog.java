@@ -2,63 +2,111 @@ package com.magiii.televipnext.core.config;
 
 import android.content.Context;
 
-import com.magiii.televipnext.features.filters.MessageFilterHooks;
-import com.magiii.televipnext.features.privacy.hidephone.HidePhone;
-import com.magiii.televipnext.features.messages.time.MessageTimeModifier;
-import com.magiii.televipnext.features.ui.declutter.AlwaysShowDownloads;
-import com.magiii.televipnext.features.ui.declutter.AlwaysShowProxy;
-import com.magiii.televipnext.features.ui.chatlist.ChatListHooks;
-import com.magiii.televipnext.features.ui.font.CustomFont;
-import com.magiii.televipnext.features.ui.chatlist.HideBottomBarTabs;
-import com.magiii.televipnext.features.ui.declutter.HideNewChatButton;
-import com.magiii.televipnext.features.ui.theming.LiquidGlass;
-import com.magiii.televipnext.features.ui.peerbadges.PeerBadges;
-import com.magiii.televipnext.features.ui.theming.TelegramAtmosphereHook;
-import com.magiii.televipnext.features.ui.theming.TelegramThemeEngine;
 import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.utils.Utils;
+import com.magiii.televipnext.features.filters.MessageFilterHooks;
+import com.magiii.televipnext.features.messages.time.MessageTimeModifier;
+import com.magiii.televipnext.features.privacy.hidephone.HidePhone;
+import com.magiii.televipnext.features.ui.chatlist.ChatListHooks;
+import com.magiii.televipnext.features.ui.chatlist.HideBottomBarTabs;
+import com.magiii.televipnext.features.ui.declutter.AlwaysShowDownloads;
+import com.magiii.televipnext.features.ui.declutter.AlwaysShowProxy;
+import com.magiii.televipnext.features.ui.declutter.HideNewChatButton;
+import com.magiii.televipnext.features.ui.font.CustomFont;
+import com.magiii.televipnext.features.ui.peerbadges.PeerBadges;
+import com.magiii.televipnext.features.ui.theming.LiquidGlass;
+import com.magiii.televipnext.features.ui.theming.TelegramAtmosphereHook;
+import com.magiii.televipnext.features.ui.theming.TelegramThemeEngine;
 
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * Single Source of Truth catalog registering TeleVip Next's settings sections, tabs, and live UI
- * refreshers into {@link FeatureRegistry}.
+ * Single Source of Truth catalog in {@code core/config} for all 17 Settings sections (tab
+ * placement and badge visual metadata) and live-refreshable {@link FeatureSpec} hooks.
  */
 public final class CoreFeatureCatalog {
 
-    private static final Map<String, FeatureSpec.Tab> SECTION_TABS;
+    public enum BadgeIcon {
+        GHOST,
+        VAULT,
+        SPARKLES,
+        MESSAGES,
+        MEDIA,
+        TELEGRAM,
+        UI,
+        PALETTE,
+        STORIES,
+        CONNECTIONS,
+        PREMIUM,
+        BUG,
+        GLASS,
+        BACKUP
+    }
+
+    public static final class SectionSpec {
+        public final String key;
+        public final FeatureSpec.Tab tab;
+        public final int badgeColorRgb;
+        public final BadgeIcon badgeIcon;
+
+        SectionSpec(String key, FeatureSpec.Tab tab, int badgeColorRgb, BadgeIcon badgeIcon) {
+            this.key = key;
+            this.tab = tab;
+            this.badgeColorRgb = badgeColorRgb;
+            this.badgeIcon = badgeIcon;
+        }
+    }
+
+    private static final Map<String, SectionSpec> SECTIONS_BY_KEY;
     private static volatile boolean registered = false;
 
     static {
-        Map<String, FeatureSpec.Tab> tabs = new LinkedHashMap<>();
-        tabs.put(Keys.GhostModeSettings, FeatureSpec.Tab.PRIVACY);
-        tabs.put(Keys.PrivacyProtectionSettings, FeatureSpec.Tab.PRIVACY);
-        tabs.put(Keys.AdsClutterSettings, FeatureSpec.Tab.PRIVACY);
-        tabs.put(Keys.NotificationsMuteSettings, FeatureSpec.Tab.PRIVACY);
-        tabs.put(Keys.MessagesSettings, FeatureSpec.Tab.CHATS);
-        tabs.put(Keys.MediaSettings, FeatureSpec.Tab.CHATS);
-        tabs.put(Keys.SendingInteractionSettings, FeatureSpec.Tab.CHATS);
-        tabs.put(Keys.FiltersAutomationSettings, FeatureSpec.Tab.CHATS);
-        tabs.put(Keys.DesignStudio, FeatureSpec.Tab.APPEARANCE);
-        tabs.put(Keys.LiquidGlass, FeatureSpec.Tab.APPEARANCE);
-        tabs.put(Keys.InterfaceLayoutSettings, FeatureSpec.Tab.APPEARANCE);
-        tabs.put(Keys.DisplayFormattingSettings, FeatureSpec.Tab.APPEARANCE);
-        tabs.put(Keys.NavigationShortcutsSettings, FeatureSpec.Tab.APPEARANCE);
-        tabs.put(Keys.ConnectionsSettings, FeatureSpec.Tab.TOOLS);
-        tabs.put(Keys.CallsSettings, FeatureSpec.Tab.TOOLS);
-        tabs.put(Keys.PremiumSettings, FeatureSpec.Tab.TOOLS);
-        tabs.put(Keys.SystemFixesSettings, FeatureSpec.Tab.TOOLS);
-        SECTION_TABS = Collections.unmodifiableMap(tabs);
+        Map<String, SectionSpec> secs = new LinkedHashMap<>();
+        regSec(secs, Keys.GhostModeSettings, FeatureSpec.Tab.PRIVACY, 0xFF8B6BFF, BadgeIcon.GHOST);
+        regSec(secs, Keys.PrivacyProtectionSettings, FeatureSpec.Tab.PRIVACY, 0xFF5856D6, BadgeIcon.VAULT);
+        regSec(secs, Keys.AdsClutterSettings, FeatureSpec.Tab.PRIVACY, 0xFFF43F5E, BadgeIcon.SPARKLES);
+        regSec(secs, Keys.NotificationsMuteSettings, FeatureSpec.Tab.PRIVACY, 0xFFF59E0B, BadgeIcon.UI);
+        regSec(secs, Keys.MessagesSettings, FeatureSpec.Tab.CHATS, 0xFF34C759, BadgeIcon.MESSAGES);
+        regSec(secs, Keys.MediaSettings, FeatureSpec.Tab.CHATS, 0xFFFF4D7E, BadgeIcon.MEDIA);
+        regSec(secs, Keys.SendingInteractionSettings, FeatureSpec.Tab.CHATS, 0xFF0EA5E9, BadgeIcon.TELEGRAM);
+        regSec(secs, Keys.FiltersAutomationSettings, FeatureSpec.Tab.CHATS, 0xFFA855F7, BadgeIcon.SPARKLES);
+        regSec(secs, Keys.DesignStudio, FeatureSpec.Tab.APPEARANCE, 0xFF2A85FF, BadgeIcon.PALETTE);
+        regSec(secs, Keys.LiquidGlass, FeatureSpec.Tab.APPEARANCE, 0xFF0EA5E9, BadgeIcon.GLASS);
+        regSec(secs, Keys.InterfaceLayoutSettings, FeatureSpec.Tab.APPEARANCE, 0xFFAF52DE, BadgeIcon.UI);
+        regSec(secs, Keys.DisplayFormattingSettings, FeatureSpec.Tab.APPEARANCE, 0xFF2AC49B, BadgeIcon.PALETTE);
+        regSec(secs, Keys.NavigationShortcutsSettings, FeatureSpec.Tab.APPEARANCE, 0xFF3B82F6, BadgeIcon.STORIES);
+        regSec(secs, Keys.ConnectionsSettings, FeatureSpec.Tab.TOOLS, 0xFF0EA5E9, BadgeIcon.CONNECTIONS);
+        regSec(secs, Keys.CallsSettings, FeatureSpec.Tab.TOOLS, 0xFF10B981, BadgeIcon.CONNECTIONS);
+        regSec(secs, Keys.PremiumSettings, FeatureSpec.Tab.TOOLS, 0xFF785CF6, BadgeIcon.PREMIUM);
+        regSec(secs, Keys.SystemFixesSettings, FeatureSpec.Tab.TOOLS, 0xFFFF8A34, BadgeIcon.BUG);
+        SECTIONS_BY_KEY = Collections.unmodifiableMap(secs);
+    }
+
+    private static void regSec(
+            Map<String, SectionSpec> map,
+            String key,
+            FeatureSpec.Tab tab,
+            int rgb,
+            BadgeIcon icon) {
+        map.put(key, new SectionSpec(key, tab, rgb, icon));
     }
 
     private CoreFeatureCatalog() {}
 
+    public static Map<String, SectionSpec> allSections() {
+        return SECTIONS_BY_KEY;
+    }
+
+    public static SectionSpec getSection(String sectionHeaderKey) {
+        return sectionHeaderKey != null ? SECTIONS_BY_KEY.get(sectionHeaderKey) : null;
+    }
+
     /** Resolves which Settings tab hosts {@code sectionHeaderKey} from the single catalog map. */
     public static int resolveTabIndexForSection(String sectionHeaderKey) {
-        FeatureSpec.Tab tab = sectionHeaderKey != null ? SECTION_TABS.get(sectionHeaderKey) : null;
-        return tab != null ? tab.index : FeatureSpec.Tab.TOOLS.index;
+        SectionSpec sec = getSection(sectionHeaderKey);
+        return sec != null ? sec.tab.index : FeatureSpec.Tab.TOOLS.index;
     }
 
     /** Idempotently registers live-refreshable features in {@link FeatureRegistry#getDefault()}. */

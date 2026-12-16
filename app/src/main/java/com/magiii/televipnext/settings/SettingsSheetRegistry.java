@@ -1,6 +1,5 @@
 package com.magiii.televipnext.settings;
 
-import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.design.ui.DesignStudioSheet;
 import com.magiii.televipnext.design.uikit.UiSheetSpec;
 import com.magiii.televipnext.features.ai.ui.AiSettingsSheet;
@@ -45,48 +44,15 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * Lean Single-Source-of-Truth registry aggregating each sheet's own {@link UiSheetSpec}
- * ({@code XxxSheet.SPEC}) and the 17 Settings section header badges.
- *
- * <p>Every sheet declares its own canonical ID, tab placement, keywords, and {@code UiOptionSpec}
- * entries directly inside its own class so UI rendering, deep links, and Settings Search share
- * one definition without duplication or alias tables.
+ * Pure-Java Single-Source-of-Truth registry aggregating all 34 sheets' own {@link UiSheetSpec}
+ * declarations ({@code XxxSheet.SPEC}). Section metadata lives exclusively in
+ * {@code CoreFeatureCatalog}; screen layout lives exclusively in {@link SettingsScreenSchema}.
  */
 public final class SettingsSheetRegistry {
-
-    public enum BadgeIcon {
-        GHOST,
-        VAULT,
-        SPARKLES,
-        MESSAGES,
-        MEDIA,
-        TELEGRAM,
-        UI,
-        PALETTE,
-        STORIES,
-        CONNECTIONS,
-        PREMIUM,
-        BUG
-    }
-
-    public static final class SectionMeta {
-        public final String key;
-        public final int tabIndex;
-        public final int badgeColorRgb;
-        public final BadgeIcon badgeIcon;
-
-        SectionMeta(String key, int tabIndex, int badgeColorRgb, BadgeIcon badgeIcon) {
-            this.key = key;
-            this.tabIndex = tabIndex;
-            this.badgeColorRgb = badgeColorRgb;
-            this.badgeIcon = badgeIcon;
-        }
-    }
 
     private static final List<UiSheetSpec> ALL_SHEETS;
     private static final Map<String, UiSheetSpec> SHEETS_BY_ID;
     private static final Map<String, UiSheetSpec> SHEETS_BY_LOWER_ID;
-    private static final Map<String, SectionMeta> SECTIONS_BY_KEY;
 
     static {
         List<UiSheetSpec> sheets = Arrays.asList(
@@ -139,35 +105,6 @@ public final class SettingsSheetRegistry {
         }
         SHEETS_BY_ID = Collections.unmodifiableMap(byId);
         SHEETS_BY_LOWER_ID = Collections.unmodifiableMap(byLower);
-
-        Map<String, SectionMeta> secs = new LinkedHashMap<>();
-        regSec(secs, Keys.GhostModeSettings, UiSheetSpec.TAB_PRIVACY, 0xFF8B6BFF, BadgeIcon.GHOST);
-        regSec(secs, Keys.PrivacyProtectionSettings, UiSheetSpec.TAB_PRIVACY, 0xFF5856D6, BadgeIcon.VAULT);
-        regSec(secs, Keys.AdsClutterSettings, UiSheetSpec.TAB_PRIVACY, 0xFFF43F5E, BadgeIcon.SPARKLES);
-        regSec(secs, Keys.NotificationsMuteSettings, UiSheetSpec.TAB_PRIVACY, 0xFFF59E0B, BadgeIcon.UI);
-        regSec(secs, Keys.MessagesSettings, UiSheetSpec.TAB_CHATS, 0xFF34C759, BadgeIcon.MESSAGES);
-        regSec(secs, Keys.MediaSettings, UiSheetSpec.TAB_CHATS, 0xFFFF4D7E, BadgeIcon.MEDIA);
-        regSec(secs, Keys.SendingInteractionSettings, UiSheetSpec.TAB_CHATS, 0xFF0EA5E9, BadgeIcon.TELEGRAM);
-        regSec(secs, Keys.FiltersAutomationSettings, UiSheetSpec.TAB_CHATS, 0xFFA855F7, BadgeIcon.SPARKLES);
-        regSec(secs, Keys.DesignStudio, UiSheetSpec.TAB_APPEARANCE, 0xFF2A85FF, BadgeIcon.PALETTE);
-        regSec(secs, Keys.LiquidGlass, UiSheetSpec.TAB_APPEARANCE, 0xFF0EA5E9, BadgeIcon.UI);
-        regSec(secs, Keys.InterfaceLayoutSettings, UiSheetSpec.TAB_APPEARANCE, 0xFFAF52DE, BadgeIcon.UI);
-        regSec(secs, Keys.DisplayFormattingSettings, UiSheetSpec.TAB_APPEARANCE, 0xFF2AC49B, BadgeIcon.PALETTE);
-        regSec(secs, Keys.NavigationShortcutsSettings, UiSheetSpec.TAB_APPEARANCE, 0xFF3B82F6, BadgeIcon.STORIES);
-        regSec(secs, Keys.ConnectionsSettings, UiSheetSpec.TAB_TOOLS, 0xFF0EA5E9, BadgeIcon.CONNECTIONS);
-        regSec(secs, Keys.CallsSettings, UiSheetSpec.TAB_TOOLS, 0xFF10B981, BadgeIcon.CONNECTIONS);
-        regSec(secs, Keys.PremiumSettings, UiSheetSpec.TAB_TOOLS, 0xFF785CF6, BadgeIcon.PREMIUM);
-        regSec(secs, Keys.SystemFixesSettings, UiSheetSpec.TAB_TOOLS, 0xFFFF8A34, BadgeIcon.BUG);
-        SECTIONS_BY_KEY = Collections.unmodifiableMap(secs);
-    }
-
-    private static void regSec(
-            Map<String, SectionMeta> map,
-            String key,
-            int tabIndex,
-            int rgb,
-            BadgeIcon icon) {
-        map.put(key, new SectionMeta(key, tabIndex, rgb, icon));
     }
 
     private SettingsSheetRegistry() {}
@@ -185,13 +122,5 @@ public final class SettingsSheetRegistry {
     public static boolean isSheetRowId(String id) {
         UiSheetSpec spec = getSheet(id);
         return spec != null && spec.kind == UiSheetSpec.Kind.SHEET_ROW;
-    }
-
-    public static Map<String, SectionMeta> allSections() {
-        return SECTIONS_BY_KEY;
-    }
-
-    public static SectionMeta getSection(String headerKey) {
-        return headerKey != null ? SECTIONS_BY_KEY.get(headerKey) : null;
     }
 }

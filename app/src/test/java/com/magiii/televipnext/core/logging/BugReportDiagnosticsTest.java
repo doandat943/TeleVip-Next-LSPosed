@@ -399,11 +399,11 @@ public class BugReportDiagnosticsTest {
             CleanLinksConfig.setStateForTests(st);
 
             Set<String> active = new LinkedHashSet<>();
-            ConfigItem cleanItem = new ConfigItem(ConfigItem.TEXT, Keys.CleanLinks, true, null);
+            ConfigItem cleanItem = new ConfigItem(ConfigItem.SHEET, Keys.CleanLinks, true, null);
             DiagnosticReportBuilder.addComplexFeatureSummary(active, cleanItem, Keys.CleanLinks);
             assertTrue(active.contains("CleanLinks (9/9)"));
 
-            ConfigItem hidePhoneItem = new ConfigItem(ConfigItem.TEXT, Keys.HidePhone, true, null) {
+            ConfigItem hidePhoneItem = new ConfigItem(ConfigItem.PICKER, Keys.HidePhone, true, null) {
                 @Override
                 public int getIntValue() {
                     return HidePhone.MODE_CUSTOM;

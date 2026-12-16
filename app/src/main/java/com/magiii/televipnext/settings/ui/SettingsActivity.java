@@ -22,7 +22,6 @@ import android.widget.TextView;
 import com.magiii.televipnext.telegram.clients.ClientManager;
 import com.magiii.televipnext.core.config.ConfigItem;
 import com.magiii.televipnext.core.config.ConfigManager;
-import com.magiii.televipnext.core.config.CoreFeatureCatalog;
 import com.magiii.televipnext.core.config.FeatureHookBootstrapper;
 import com.magiii.televipnext.design.atmosphere.AtmosphereArtwork;
 import com.magiii.televipnext.design.atmosphere.AtmosphereEngine;
@@ -31,9 +30,8 @@ import com.magiii.televipnext.design.atmosphere.ParticleOverlayView;
 import com.magiii.televipnext.design.custom.DesignConfig;
 import com.magiii.televipnext.design.tokens.ContrastGuard;
 import com.magiii.televipnext.features.hiddenchats.HiddenChatsConfig;
-import com.magiii.televipnext.features.ui.chatlist.HideBottomBarTabs;
-import com.magiii.televipnext.features.ui.theming.LiquidGlass;
 import com.magiii.televipnext.settings.SettingsDeepLink;
+import com.magiii.televipnext.settings.SettingsScreenSchema;
 import com.magiii.televipnext.settings.SettingsSheetNavigationHost;
 import com.magiii.televipnext.settings.SettingsDeepLinkHooks;
 import com.magiii.televipnext.core.i18n.Keys;
@@ -54,7 +52,6 @@ import java.util.Set;
 import com.magiii.televipnext.core.utils.AndroidHelpers;
 import com.magiii.televipnext.core.utils.MainThread;
 import com.magiii.televipnext.settings.about.CreditsSheet;
-import com.magiii.televipnext.settings.sheets.BackupRestoreSheet;
 import com.magiii.televipnext.design.uikit.UiDesign;
 import com.magiii.televipnext.design.components.UiVectorIcons;
 public class SettingsActivity {
@@ -1060,34 +1057,6 @@ public class SettingsActivity {
     }
 
     private void populateContent(UiDesign.Palette p) {
-        List<ConfigItem> items = ConfigManager.getItems();
-
-        // Parse ConfigManager items into logical sections by HEADER
-        List<SectionData> featureSections = new ArrayList<>();
-        SectionData current = null;
-
-        for (ConfigItem item : items) {
-            if (item == null) continue;
-            int type = item.getType();
-            if (type == ConfigItem.DIVIDER) {
-                current = null;
-                continue;
-            }
-            if (type == ConfigItem.HEADER) {
-                current = new SectionData(item.getKey());
-                featureSections.add(current);
-            } else if (type == ConfigItem.INFO) {
-                if (current != null) {
-                    current.footnotes.add(item);
-                }
-            } else if (current != null) {
-                if (item == ConfigManager.bottomBarTabs && !HideBottomBarTabs.isSupported()) {
-                    continue;
-                }
-                current.items.add(item);
-            }
-        }
-
         int hMargin = dp(p.usesFloatingChrome ? 12 : 14);
         int bMargin = dp(p.usesFloatingChrome ? 14 : 16);
 
@@ -1101,98 +1070,53 @@ public class SettingsActivity {
             }
         }
 
-        LinearLayout appearanceCol = tabContainers[TAB_APPEARANCE];
-        if (appearanceCol != null) {
-            searchController.setIndexingContext(
-                    TAB_APPEARANCE, getTabTitle(TAB_APPEARANCE), Translator.get(Keys.DesignStudio));
-            LinearLayout styleCard = SettingsEntryCardBuilder.buildDesignStudioEntryCard(this, p);
-            searchController.registerSearchEntry(Keys.DesignStudio, styleCard,
-                    Translator.get(Keys.DesignStudio),
-                    Translator.get(Keys.DesignStudioDesc),
-                    null, SettingsSearchOverlayController.buildCatalogSheetExtraTerms(Keys.DesignStudio));
-            appearanceCol.addView(styleCard, marginLp(hMargin, 0, hMargin, bMargin));
-        }
+        for (SettingsScreenSchema.TabSpec tab : SettingsScreenSchema.allTabs()) {
+            LinearLayout pageCol = tabContainers[tab.tabIndex];
+            if (pageCol == null) continue;
+            String tabTitle = getTabTitle(tab.tabIndex);
 
-        // Prominent AI Platform & Centralized Vault cards at top of Tools tab
-        LinearLayout toolsColTop = tabContainers[TAB_TOOLS];
-        if (toolsColTop != null) {
-            searchController.setIndexingContext(
-                    TAB_TOOLS, getTabTitle(TAB_TOOLS), Translator.get(Keys.AiSettings));
-            LinearLayout aiPlatformCard = SettingsEntryCardBuilder.buildAiPlatformEntryCard(this, p);
-            searchController.registerSearchEntry(Keys.AiSettings, aiPlatformCard,
-                    Translator.get(Keys.AiSettings),
-                    Translator.get(Keys.AiSettingsDesc),
-                    null, SettingsSearchOverlayController.buildCatalogSheetExtraTerms(Keys.AiSettings));
-            toolsColTop.addView(aiPlatformCard, marginLp(hMargin, 0, hMargin, bMargin));
+            for (SettingsScreenSchema.BlockSpec block : tab.blocks) {
+                if (!SettingsScreenSchema.isVisible(block.visibility)) continue;
 
-            searchController.setIndexingSectionTitle(Translator.get(Keys.Vault));
-            LinearLayout vaultCard = SettingsEntryCardBuilder.buildVaultEntryCard(this, p);
-            searchController.registerSearchEntry(Keys.Vault, vaultCard,
-                    Translator.get(Keys.Vault),
-                    Translator.get(Keys.VaultSubtitle),
-                    null, SettingsSearchOverlayController.buildCatalogSheetExtraTerms(Keys.Vault));
-            toolsColTop.addView(vaultCard, marginLp(hMargin, 0, hMargin, bMargin));
+                if (block instanceof SettingsScreenSchema.EntryCardBlock) {
+                    SettingsScreenSchema.EntryCardBlock cardBlock = (SettingsScreenSchema.EntryCardBlock) block;
+                    searchController.setIndexingContext(tab.tabIndex, tabTitle, Translator.get(cardBlock.sheetId));
+                    LinearLayout entryCard = SettingsEntryCardBuilder.buildEntryCard(this, cardBlock, p);
+                    pageCol.addView(entryCard, marginLp(hMargin, 0, hMargin, bMargin));
+                } else if (block instanceof SettingsScreenSchema.SectionBlock) {
+                    SettingsScreenSchema.SectionBlock secBlock = (SettingsScreenSchema.SectionBlock) block;
+                    searchController.setIndexingContext(tab.tabIndex, tabTitle, Translator.get(secBlock.sectionKey));
+                    LinearLayout sectionCard = buildSectionCard(secBlock, p);
+                    pageCol.addView(sectionCard, marginLp(hMargin, 0, hMargin, bMargin));
 
-            searchController.setIndexingSectionTitle(Translator.get(Keys.FullExport));
-            LinearLayout fullExportCard = SettingsEntryCardBuilder.buildFullExportEntryCard(this, p);
-            searchController.registerSearchEntry(Keys.FullExport, fullExportCard,
-                    Translator.get(Keys.FullExport),
-                    Translator.get(Keys.FullExportSubtitle),
-                    null, SettingsSearchOverlayController.buildCatalogSheetExtraTerms(Keys.FullExport));
-            toolsColTop.addView(fullExportCard, marginLp(hMargin, 0, hMargin, bMargin));
-        }
-
-        // Render all feature sections cleanly by tab
-        for (SectionData sec : featureSections) {
-            int tab = resolveTabForSection(sec.headerKey);
-            String tabTitle = getTabTitle(tab);
-            String sectionTitle = Translator.get(sec.headerKey);
-            searchController.setIndexingContext(tab, tabTitle, sectionTitle);
-
-            LinearLayout pageCol = tabContainers[tab];
-            LinearLayout card = buildSectionCard(sec.headerKey, sec.items, p);
-            LinearLayout.LayoutParams cardLp = marginLp(hMargin, 0, hMargin, bMargin);
-            if (pageCol != null) pageCol.addView(card, cardLp);
-
-            for (ConfigItem note : sec.footnotes) {
-                TextView noteTv = SettingsRowBuilder.buildFootnoteView(this, note, p);
-                LinearLayout.LayoutParams noteLp = marginLp(
-                        dp(22), p.usesInsideSectionHeaders ? -dp(4) : -dp(8), dp(22), bMargin);
-                if (pageCol != null) pageCol.addView(noteTv, noteLp);
+                    for (String footnoteKey : secBlock.footnoteKeys) {
+                        TextView noteTv = SettingsRowBuilder.buildFootnoteView(this, footnoteKey, p);
+                        LinearLayout.LayoutParams noteLp = marginLp(
+                                dp(22), p.usesInsideSectionHeaders ? -dp(4) : -dp(8), dp(22), bMargin);
+                        pageCol.addView(noteTv, noteLp);
+                    }
+                }
             }
         }
 
-        // Settings Backup, Restore & Reset card at the bottom of Tools tab
-        LinearLayout toolsCol = tabContainers[TAB_TOOLS];
-        if (toolsCol != null) {
-            searchController.setIndexingContext(
-                    TAB_TOOLS, getTabTitle(TAB_TOOLS), Translator.get(Keys.BackupRestore));
-            LinearLayout settingsBackupCard = SettingsEntryCardBuilder.buildSettingsBackupEntryCard(this, p);
-            searchController.registerSearchEntry(Keys.BackupRestore, settingsBackupCard,
-                    Translator.get(Keys.BackupRestore),
-                    Translator.get(Keys.SettingsBackupSubtitle),
-                    null, SettingsSearchOverlayController.buildCatalogSheetExtraTerms(Keys.BackupRestore));
-            toolsCol.addView(settingsBackupCard, marginLp(hMargin, 0, hMargin, bMargin));
-        }
-
-        searchController.indexCatalogSubOptions(this::getTabTitle, () -> CreditsSheet.show(context, this::rebuildUi));
-    }
-
-    private int resolveTabForSection(String headerKey) {
-        return CoreFeatureCatalog.resolveTabIndexForSection(headerKey);
+        searchController.indexCatalogSubOptions(this::getTabTitle, () -> SettingsSheetRouter.openSheet(
+                context, Keys.Credits, null, p, new SettingsSheetRouter.HostCallbacks() {
+                    @Override
+                    public void onRebuildRequested() {
+                        rebuildUi();
+                    }
+                }));
     }
 
     private LinearLayout buildSectionCard(
-            String headerKey,
-            List<ConfigItem> items,
+            SettingsScreenSchema.SectionBlock secBlock,
             UiDesign.Palette p) {
-        if (Keys.LiquidGlass.equals(headerKey)) {
-            LinearLayout glassCard = SettingsEntryCardBuilder.buildLiquidGlassEntryCard(this, p);
-            searchController.registerSearchEntry(Keys.LiquidGlass, glassCard,
-                    Translator.get(Keys.LiquidGlass),
-                    Translator.getOrDefault(Keys.LiquidGlass + "Desc", null),
-                    null, SettingsSearchOverlayController.buildCatalogSheetExtraTerms(Keys.LiquidGlass));
-            return glassCard;
+        String headerKey = secBlock.sectionKey;
+        List<SettingsScreenSchema.RowSpec> visibleRows = new ArrayList<>();
+        for (SettingsScreenSchema.RowSpec row : secBlock.rows) {
+            if (SettingsScreenSchema.isVisible(row.visibility)) {
+                visibleRows.add(row);
+            }
         }
         if (p.usesInsideSectionHeaders) {
             LinearLayout card = createSurfaceCard(p);
@@ -1226,8 +1150,8 @@ public class SettingsActivity {
             }
             card.addView(headerRow);
 
-            for (ConfigItem item : items) {
-                addRowToCard(card, item, p, false);
+            for (SettingsScreenSchema.RowSpec row : visibleRows) {
+                addRowToCard(card, row, p, false);
             }
             return card;
         }
@@ -1247,8 +1171,8 @@ public class SettingsActivity {
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
         LinearLayout card = createSurfaceCard(p);
-        for (int i = 0; i < items.size(); i++) {
-            addRowToCard(card, items.get(i), p, i == 0);
+        for (int i = 0; i < visibleRows.size(); i++) {
+            addRowToCard(card, visibleRows.get(i), p, i == 0);
         }
 
         sectionWrap.addView(card, new LinearLayout.LayoutParams(
@@ -1256,27 +1180,29 @@ public class SettingsActivity {
         return sectionWrap;
     }
 
-    private void addRowToCard(LinearLayout card, ConfigItem item, UiDesign.Palette p, boolean hideTopDivider) {
+    private void addRowToCard(
+            LinearLayout card, SettingsScreenSchema.RowSpec row, UiDesign.Palette p, boolean hideTopDivider) {
+        if (row == null) return;
+        ConfigItem item = ConfigManager.getItem(row.key);
         if (item == null) return;
-        int type = item.getType();
-        if (type == ConfigItem.SWITCH) {
-            card.addView(SettingsRowBuilder.buildSwitchItemContainer(this, item, p, hideTopDivider));
-        } else if (type == ConfigItem.EXPANDABLE_SWITCH) {
-            card.addView(SettingsRowBuilder.buildExpandableItemContainer(this, item, p, hideTopDivider));
-        } else if (type == ConfigItem.TEXT) {
-            card.addView(SettingsRowBuilder.buildTextItemContainer(this, item, p, hideTopDivider));
+        switch (row.kind) {
+            case SWITCH:
+                card.addView(SettingsRowBuilder.buildSwitchItemContainer(this, row, item, p, hideTopDivider));
+                break;
+            case EXPANDABLE_GROUP:
+                card.addView(SettingsRowBuilder.buildExpandableItemContainer(this, item, p, hideTopDivider));
+                break;
+            case INLINE_PICKER:
+                card.addView(SettingsRowBuilder.buildInlinePickerContainer(this, row, item, p, hideTopDivider));
+                break;
+            case SHEET:
+                card.addView(SettingsRowBuilder.buildSheetRowContainer(this, row, item, p, hideTopDivider));
+                break;
         }
     }
 
     void restartHostApp(View anchor) {
         RestartTrampolineActivity.restartHost(Utils.getCurrentActivity());
-    }
-
-    void openSettingsBackupSheet(UiDesign.Palette p) {
-        BackupRestoreSheet.show(context, p, this::onDesignChanged, () -> {
-            onDesignChanged();
-            showFloatingToast(Translator.get(Keys.FactoryResetSuccess), 2400L);
-        });
     }
 
     private TextView createHeaderDevBadge(UiDesign.Palette p) {
@@ -1442,16 +1368,6 @@ public class SettingsActivity {
                 return Translator.get(Keys.TabAppearance);
             default:
                 return Translator.get(Keys.TabTools);
-        }
-    }
-
-    private static final class SectionData {
-        final String headerKey;
-        final List<ConfigItem> items = new ArrayList<>();
-        final List<ConfigItem> footnotes = new ArrayList<>();
-
-        SectionData(String headerKey) {
-            this.headerKey = headerKey;
         }
     }
 }

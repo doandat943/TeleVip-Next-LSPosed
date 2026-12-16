@@ -32,9 +32,6 @@ import com.magiii.televipnext.core.config.NativeFeatureRegistry;
 import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.i18n.Translator;
 import com.magiii.televipnext.design.uikit.UiWrapFlowLayout;
-import com.magiii.televipnext.features.hiddenchats.HiddenChatsConfig;
-import com.magiii.televipnext.features.ui.chatlist.HideBottomBarTabs;
-import com.magiii.televipnext.features.ui.theming.LiquidGlass;
 import com.magiii.televipnext.telegram.clients.ClientManager;
 import com.magiii.televipnext.updater.UpdateManager;
 
@@ -52,6 +49,7 @@ import com.magiii.televipnext.design.uikit.UiOptionSpec;
 import com.magiii.televipnext.design.uikit.UiSheetSpec;
 import com.magiii.televipnext.settings.SettingsDeepLink;
 import com.magiii.televipnext.settings.SettingsDeepLinkHooks;
+import com.magiii.televipnext.settings.SettingsScreenSchema;
 import com.magiii.televipnext.settings.SettingsSheetNavigationHost;
 import com.magiii.televipnext.settings.SettingsSheetRegistry;
 /**
@@ -229,28 +227,21 @@ final class SettingsSearchOverlayController {
      * sub-tab, smoothly glides to that row, and pulses the two-beat spotlight.
      */
     void indexCatalogSubOptions(IntFunction<String> tabTitleResolver, Runnable openCreditsAction) {
-        boolean stealthHidden = HiddenChatsConfig.isStealthHiddenInSettings();
         boolean hasNativeForClient = NativeFeatureRegistry.hasAnyForClient(ClientManager.getCurrent());
-        boolean bottomTabsSupported = HideBottomBarTabs.isSupported();
-        boolean liquidGlassSupported = LiquidGlass.isSupported();
 
         String creditsTitle = Translator.get(Keys.Credits);
         if (openCreditsAction != null) {
-            Runnable scopedCredits = () -> SettingsSheetNavigationHost.runInSheetScope(
-                    Keys.Credits, null, openCreditsAction);
             registerActionEntry(
                     Keys.Credits, UiSheetSpec.TAB_TOOLS,
                     creditsTitle,
                     Translator.get(Keys.CreditsTagline),
                     creditsTitle, creditsTitle,
                     buildCatalogSheetExtraTerms(Keys.Credits),
-                    scopedCredits);
+                    openCreditsAction);
         }
 
         for (UiSheetSpec sheet : SettingsSheetRegistry.allSheets()) {
-            if (sheet.stealth && stealthHidden) continue;
-            if (Keys.BottomBarTabs.equals(sheet.id) && !bottomTabsSupported) continue;
-            if (Keys.LiquidGlass.equals(sheet.id) && !liquidGlassSupported) continue;
+            if (!SettingsScreenSchema.isSheetVisible(sheet.id)) continue;
 
             String sheetTitle = Translator.get(sheet.id);
             String tabTitle = sheet.kind == UiSheetSpec.Kind.CREDITS
@@ -827,10 +818,7 @@ final class SettingsSearchOverlayController {
             };
             float chipRadius = dp(14);
             for (String key : popularKeys) {
-                if (Keys.HiddenChats.equals(key) && HiddenChatsConfig.isStealthHiddenInSettings()) {
-                    continue;
-                }
-                if (Keys.LiquidGlass.equals(key) && !LiquidGlass.isSupported()) {
+                if (!SettingsScreenSchema.isSheetVisible(key)) {
                     continue;
                 }
                 final String label = Translator.get(key);

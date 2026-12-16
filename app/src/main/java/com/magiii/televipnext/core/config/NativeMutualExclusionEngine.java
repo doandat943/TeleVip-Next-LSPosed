@@ -104,7 +104,10 @@ public final class NativeMutualExclusionEngine {
         if (type == ConfigItem.EXPANDABLE_SWITCH) {
             return item.getEnabledActiveSwitchChildCount() > 0;
         }
-        if (type == ConfigItem.TEXT) {
+        if (type == ConfigItem.PICKER) {
+            return item.getIntValue() > 0;
+        }
+        if (type == ConfigItem.SHEET) {
             String key = item.getKey();
             if (Keys.DeletedMessages.equals(key)) {
                 return ConfigManager.isShowDeletedAnyEnabled();
@@ -124,19 +127,9 @@ public final class NativeMutualExclusionEngine {
             if (Keys.Translator.equals(key)) {
                 return TranslatorConfig.isEnabled();
             }
-            if (isIntBackedTextKey(key)) {
-                return item.getIntValue() > 0;
-            }
-            return item.isEnable() || item.getIntValue() > 0;
+            return item.isEnable();
         }
         return false;
-    }
-
-    private static boolean isIntBackedTextKey(String key) {
-        return Keys.HidePhone.equals(key)
-                || Keys.DownloadSpeed.equals(key)
-                || Keys.Calendar.equals(key)
-                || Keys.LiquidGlass.equals(key);
     }
 
     public static boolean sameNativeTarget(NativeFeatureTarget a, NativeFeatureTarget b) {
@@ -218,7 +211,14 @@ public final class NativeMutualExclusionEngine {
             item.syncEnableFromChildren();
             return changed;
         }
-        if (type == ConfigItem.TEXT) {
+        if (type == ConfigItem.PICKER) {
+            if (item.getIntValue() <= 0) return false;
+            item.setIntValue(0);
+            item.run();
+            FeatureHookBootstrapper.refreshLiveUiForKey(item.getKey());
+            return true;
+        }
+        if (type == ConfigItem.SHEET) {
             String key = item.getKey();
             if (Keys.DeletedMessages.equals(key)) {
                 boolean changed = false;
@@ -257,13 +257,6 @@ public final class NativeMutualExclusionEngine {
                 st.enabled = false;
                 TranslatorConfig.saveState(st);
                 item.setEnable(false);
-                return true;
-            }
-            if (isIntBackedTextKey(key)) {
-                if (item.getIntValue() <= 0) return false;
-                item.setIntValue(0);
-                item.run();
-                FeatureHookBootstrapper.refreshLiveUiForKey(key);
                 return true;
             }
             if (item.isEnable()) {

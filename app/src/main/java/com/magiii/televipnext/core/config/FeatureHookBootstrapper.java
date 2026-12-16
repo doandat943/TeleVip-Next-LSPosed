@@ -215,8 +215,9 @@ public final class FeatureHookBootstrapper {
                 }
                 continue;
             }
-            if (item.getType() != ConfigItem.SWITCH && item.getIntValue() == 0) continue;
-            if (item.isEnable() || (item.getType() == ConfigItem.TEXT && item.getIntValue() > 0)) {
+            if (item.getType() == ConfigItem.SHEET) continue;
+            if (item.getType() == ConfigItem.PICKER && item.getIntValue() == 0) continue;
+            if (item.isEnable() || (item.getType() == ConfigItem.PICKER && item.getIntValue() > 0)) {
                 if (item == ConfigManager.liquidGlass) {
                     // Defer LiquidGlass#init until after DialogsActivity hooks register below.
                     continue;

@@ -1,5 +1,6 @@
 package com.magiii.televipnext.settings;
 
+import com.magiii.televipnext.core.config.ConfigItem;
 import com.magiii.televipnext.core.config.CoreFeatureCatalog;
 import com.magiii.televipnext.design.uikit.UiOptionSpec;
 import com.magiii.televipnext.design.uikit.UiSheetSpec;
@@ -72,27 +73,31 @@ public class SettingsSourceOfTruthTest {
     }
 
     @Test
-    public void routerBindingsMatchSheetRowsOneToOne() {
-        Set<String> registryRowIds = new HashSet<>();
+    public void routerBindingsMatchAll34RegistrySheetsOneToOne() {
+        Set<String> registryIds = new HashSet<>();
         for (UiSheetSpec spec : SettingsSheetRegistry.allSheets()) {
-            if (spec.kind == UiSheetSpec.Kind.SHEET_ROW) {
-                registryRowIds.add(spec.id);
-            }
+            registryIds.add(spec.id);
         }
         Set<String> routerKeys = SettingsSheetRouter.registeredSheetKeys();
         assertEquals(
-                "SettingsSheetRouter bindings must match SettingsSheetRegistry SHEET_ROW IDs 1-to-1",
-                registryRowIds,
+                "SettingsSheetRouter bindings must match all 34 SettingsSheetRegistry IDs 1-to-1",
+                registryIds,
                 routerKeys);
     }
 
     @Test
-    public void registrySectionsMatchCoreFeatureCatalogTabs() {
-        Map<String, SettingsSheetRegistry.SectionMeta> sections = SettingsSheetRegistry.allSections();
+    public void coreSectionsMatchScreenSchemaTabsAndBadges() {
+        Map<String, CoreFeatureCatalog.SectionSpec> sections = CoreFeatureCatalog.allSections();
         assertEquals(17, sections.size());
-        for (SettingsSheetRegistry.SectionMeta sec : sections.values()) {
-            int expectedTab = CoreFeatureCatalog.resolveTabIndexForSection(sec.key);
-            assertEquals("Tab mismatch for section " + sec.key, expectedTab, sec.tabIndex);
+        for (SettingsScreenSchema.TabSpec tab : SettingsScreenSchema.allTabs()) {
+            for (SettingsScreenSchema.BlockSpec block : tab.blocks) {
+                if (block instanceof SettingsScreenSchema.SectionBlock) {
+                    SettingsScreenSchema.SectionBlock sb = (SettingsScreenSchema.SectionBlock) block;
+                    CoreFeatureCatalog.SectionSpec sec = sections.get(sb.sectionKey);
+                    assertNotNull("Section missing in CoreFeatureCatalog: " + sb.sectionKey, sec);
+                    assertEquals("Tab mismatch for section " + sb.sectionKey, sec.tab.index, tab.tabIndex);
+                }
+            }
         }
     }
 
@@ -216,6 +221,91 @@ public class SettingsSourceOfTruthTest {
         // Stealth check: HiddenChats options remain marked stealth-protected
         assertTrue(SettingsDeepLink.isStealthBlocked("HiddenChats.Biometric", true));
         assertFalse(SettingsDeepLink.isStealthBlocked("HiddenChats.Biometric", false));
+    }
+
+    @Test
+    public void screenSchemaCoversAllEntryCardsAndSheetRowsWithValidI18nAndZeroDuplicates() throws Exception {
+        Map<String, String> en = loadJsonFile(resolveRepoFile("src/main/assets/lang/en.json"));
+        assertEquals(4, SettingsScreenSchema.allTabs().size());
+
+        Set<String> schemaEntryCardIds = new HashSet<>();
+        Set<String> schemaSheetRowIds = new HashSet<>();
+        Set<String> seenAllKeys = new HashSet<>();
+
+        for (SettingsScreenSchema.EntryCardBlock card : SettingsScreenSchema.allEntryCards()) {
+            assertTrue("Duplicate entry card key: " + card.sheetId, seenAllKeys.add(card.sheetId));
+            schemaEntryCardIds.add(card.sheetId);
+            assertTrue("Missing en.json entry card title: " + card.sheetId, en.containsKey(card.sheetId));
+            assertTrue("Missing en.json entry card subtitle: " + card.subtitleKey, en.containsKey(card.subtitleKey));
+        }
+
+        for (SettingsScreenSchema.SectionBlock sec : SettingsScreenSchema.allSections()) {
+            assertTrue("Missing en.json section header: " + sec.sectionKey, en.containsKey(sec.sectionKey));
+            for (String fn : sec.footnoteKeys) {
+                assertTrue("Missing en.json footnote: " + fn, en.containsKey(fn));
+            }
+            for (SettingsScreenSchema.RowSpec row : sec.rows) {
+                assertTrue("Duplicate row key in schema: " + row.key, seenAllKeys.add(row.key));
+                assertTrue("Missing en.json row title: " + row.key, en.containsKey(row.key));
+                if (row.kind == SettingsScreenSchema.RowSpec.Kind.SHEET) {
+                    schemaSheetRowIds.add(row.key);
+                } else if (row.kind == SettingsScreenSchema.RowSpec.Kind.INLINE_PICKER) {
+                    assertFalse("Inline picker must declare option keys: " + row.key, row.pickerOptionKeys.isEmpty());
+                    for (String optKey : row.pickerOptionKeys) {
+                        assertTrue("Missing en.json picker option: " + optKey, en.containsKey(optKey));
+                    }
+                }
+                if (row.dependsOnKey != null) {
+                    assertTrue("Missing en.json dependency key: " + row.dependsOnKey, en.containsKey(row.dependsOnKey));
+                }
+                if (row.confirmBeforeEnable != null) {
+                    assertTrue(en.containsKey(row.confirmBeforeEnable.titleKey));
+                    assertTrue(en.containsKey(row.confirmBeforeEnable.messageKey));
+                    assertTrue(en.containsKey(row.confirmBeforeEnable.confirmBtnKey));
+                }
+            }
+        }
+
+        Set<String> registryCards = new HashSet<>();
+        Set<String> registryRows = new HashSet<>();
+        for (UiSheetSpec spec : SettingsSheetRegistry.allSheets()) {
+            if (spec.kind == UiSheetSpec.Kind.ENTRY_CARD) registryCards.add(spec.id);
+            else if (spec.kind == UiSheetSpec.Kind.SHEET_ROW) registryRows.add(spec.id);
+        }
+        assertEquals("Screen schema entry cards must match registry ENTRY_CARD specs 1-to-1",
+                registryCards, schemaEntryCardIds);
+        assertEquals("Screen schema sheet rows must match registry SHEET_ROW specs 1-to-1",
+                registryRows, schemaSheetRowIds);
+    }
+
+    @Test
+    public void configItemHasZeroUiLayoutTypesAndBuildersHaveNoHardcodedKeyBranches() throws Exception {
+        Set<String> constantNames = new HashSet<>();
+        for (java.lang.reflect.Field f : ConfigItem.class.getFields()) {
+            constantNames.add(f.getName());
+        }
+        assertFalse("ConfigItem must not reintroduce HEADER", constantNames.contains("HEADER"));
+        assertFalse("ConfigItem must not reintroduce DIVIDER", constantNames.contains("DIVIDER"));
+        assertFalse("ConfigItem must not reintroduce INFO", constantNames.contains("INFO"));
+        assertFalse("ConfigItem must not reintroduce TEXT", constantNames.contains("TEXT"));
+        assertTrue(constantNames.contains("SWITCH"));
+        assertTrue(constantNames.contains("PICKER"));
+        assertTrue(constantNames.contains("SHEET"));
+        assertTrue(constantNames.contains("EXPANDABLE_SWITCH"));
+
+        String activitySrc = new String(
+                Files.readAllBytes(resolveRepoFile("src/main/java/com/magiii/televipnext/settings/ui/SettingsActivity.java").toPath()),
+                StandardCharsets.UTF_8);
+        assertFalse("SettingsActivity must not branch on Keys.LiquidGlass", activitySrc.contains("Keys.LiquidGlass.equals"));
+
+        String rowBuilderSrc = new String(
+                Files.readAllBytes(resolveRepoFile("src/main/java/com/magiii/televipnext/settings/ui/SettingsRowBuilder.java").toPath()),
+                StandardCharsets.UTF_8);
+        assertFalse(rowBuilderSrc.contains("Keys.ProfileIdAtTop"));
+        assertFalse(rowBuilderSrc.contains("Keys.LocalPremiumServerGuard"));
+        assertFalse(rowBuilderSrc.contains("Keys.PauseTeleVipHooks"));
+        assertFalse(rowBuilderSrc.contains("Keys.Calendar"));
+        assertFalse(rowBuilderSrc.contains("Keys.DownloadSpeed"));
     }
 
     private static void assertCleanId(String context, String id) {

@@ -5,13 +5,19 @@ import android.graphics.drawable.Drawable;
 
 import com.magiii.televipnext.core.config.ConfigItem;
 import com.magiii.televipnext.core.config.ConfigManager;
+import com.magiii.televipnext.core.config.CoreFeatureCatalog;
 import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.i18n.Translator;
 import com.magiii.televipnext.design.components.UiVectorIcons;
+import com.magiii.televipnext.design.custom.DesignConfig;
 import com.magiii.televipnext.design.tokens.ContrastGuard;
+import com.magiii.televipnext.design.ui.DesignStudioSheet;
 import com.magiii.televipnext.design.uikit.UiDesign;
+import com.magiii.televipnext.features.ai.core.AiConfig;
+import com.magiii.televipnext.features.ai.ui.AiSettingsSheet;
 import com.magiii.televipnext.features.chats.ChatComposerConfig;
 import com.magiii.televipnext.features.chats.ChatComposerHooks;
+import com.magiii.televipnext.features.chats.export.FullAccountHistoryExporter;
 import com.magiii.televipnext.features.chats.automation.AutoForwardConfig;
 import com.magiii.televipnext.features.chats.automation.AutoForwardHooks;
 import com.magiii.televipnext.features.chats.automation.AutoReplyConfig;
@@ -60,11 +66,15 @@ import com.magiii.televipnext.features.ui.chatlist.HideBottomBarTabs;
 import com.magiii.televipnext.features.ui.font.CustomFontConfig;
 import com.magiii.televipnext.features.ui.peerbadges.PeerBadges;
 import com.magiii.televipnext.features.ui.peerbadges.PeerBadgesConfig;
+import com.magiii.televipnext.features.ui.theming.LiquidGlass;
+import com.magiii.televipnext.features.vault.ui.VaultSheet;
 import com.magiii.televipnext.settings.SettingsSheetNavigationHost;
 import com.magiii.televipnext.settings.SettingsSheetRegistry;
+import com.magiii.televipnext.settings.about.CreditsSheet;
 import com.magiii.televipnext.settings.sheets.AutoForwardSheet;
 import com.magiii.televipnext.settings.sheets.AutoReplySheet;
 import com.magiii.televipnext.settings.sheets.AutoSplitSheet;
+import com.magiii.televipnext.settings.sheets.BackupRestoreSheet;
 import com.magiii.televipnext.settings.sheets.BottomBarTabsSheet;
 import com.magiii.televipnext.settings.sheets.CallRecordingSheet;
 import com.magiii.televipnext.settings.sheets.ChatScreenSheet;
@@ -77,6 +87,7 @@ import com.magiii.televipnext.settings.sheets.CustomFontSheet;
 import com.magiii.televipnext.settings.sheets.DeletedMessagesSheet;
 import com.magiii.televipnext.settings.sheets.GhostModeSheet;
 import com.magiii.televipnext.settings.sheets.HiddenChatsSheet;
+import com.magiii.televipnext.settings.sheets.LiquidGlassSheet;
 import com.magiii.televipnext.settings.sheets.MediaFileSizeSheet;
 import com.magiii.televipnext.settings.sheets.ContextMenusSheet;
 import com.magiii.televipnext.settings.sheets.MessageTimeFormatSheet;
@@ -97,21 +108,23 @@ import java.util.Set;
 import java.util.function.Function;
 
 /**
- * Single runtime dispatch map for all 27 setting-row sheets registered in
- * {@link SettingsSheetRegistry}.
+ * Single runtime dispatch map for all 34 sheets registered in {@link SettingsSheetRegistry}
+ * (27 setting-row sheets, 6 entry cards, and Credits).
  *
- * <p>Each sheet key maps to one {@link SheetBinding} (summary pill label + sheet launcher
+ * <p>Every sheet key maps to one {@link SheetBinding} (summary pill label + modal launcher
  * automatically wrapped in {@link SettingsSheetNavigationHost#runInSheetScope}), while section
- * badges and extra search keywords derive directly from {@link SettingsSheetRegistry}.
+ * badges derive from {@link CoreFeatureCatalog} and search keywords from {@link SettingsSheetRegistry}.
  */
 public final class SettingsSheetRouter {
 
     interface HostCallbacks {
-        void onLabelChanged(String newLabel);
-        void onRestartStateChanged();
-        void onRebuildRequested();
-        void onNativeItemEnabled(ConfigItem item);
-        void onRefreshNativeChips();
+        default void onLabelChanged(String newLabel) {}
+        default void onRestartStateChanged() {}
+        default void onRebuildRequested() {}
+        default void onDesignChanged() {}
+        default void onShowToast(String message, long durationMs) {}
+        default void onNativeItemEnabled(ConfigItem item) {}
+        default void onRefreshNativeChips() {}
     }
 
     @FunctionalInterface
@@ -497,6 +510,48 @@ public final class SettingsSheetRouter {
                     }
                 }));
 
+        // Entry-card sheets (6) + Credits (1)
+        reg(m, Keys.DesignStudio,
+                ctx -> Translator.get(DesignConfig.getState().resolveMaterial().labelKey),
+                (ctx, item, p, cb) -> DesignStudioSheet.show(ctx, cb::onDesignChanged));
+
+        reg(m, Keys.LiquidGlass,
+                ctx -> LiquidGlassSheet.resolveSummaryLabel(),
+                (ctx, item, p, cb) -> LiquidGlassSheet.show(ctx, p, () -> {
+                    cb.onLabelChanged(resolveSummaryLabel(ctx, Keys.LiquidGlass));
+                    if (item != null) {
+                        if (LiquidGlass.hasActiveOverride(LiquidGlass.getMode(), LiquidGlass.isDefaultTuning())) {
+                            cb.onNativeItemEnabled(item);
+                        } else {
+                            cb.onRefreshNativeChips();
+                        }
+                    }
+                }));
+
+        reg(m, Keys.AiSettings,
+                ctx -> AiConfig.formatSummaryLabel(AiConfig.getState(), Translator.get(Keys.VaultOpenBtn)),
+                (ctx, item, p, cb) -> AiSettingsSheet.show(ctx, p,
+                        () -> cb.onLabelChanged(resolveSummaryLabel(ctx, Keys.AiSettings))));
+
+        reg(m, Keys.Vault,
+                ctx -> Translator.get(Keys.VaultOpenBtn),
+                (ctx, item, p, cb) -> VaultSheet.show(ctx, p, () -> cb.onLabelChanged(null)));
+
+        reg(m, Keys.FullExport,
+                ctx -> Translator.get(Keys.VaultOpenBtn),
+                (ctx, item, p, cb) -> FullAccountHistoryExporter.showFullExportSheet(ctx));
+
+        reg(m, Keys.BackupRestore,
+                ctx -> Translator.get(Keys.VaultOpenBtn),
+                (ctx, item, p, cb) -> BackupRestoreSheet.show(ctx, p, cb::onDesignChanged, () -> {
+                    cb.onDesignChanged();
+                    cb.onShowToast(Translator.get(Keys.FactoryResetSuccess), 2400L);
+                }));
+
+        reg(m, Keys.Credits,
+                ctx -> "",
+                (ctx, item, p, cb) -> CreditsSheet.show(ctx, cb::onRebuildRequested));
+
         BINDINGS = Collections.unmodifiableMap(m);
     }
 
@@ -526,14 +581,20 @@ public final class SettingsSheetRouter {
     static void openSheet(
             Context context, ConfigItem item, UiDesign.Palette p, HostCallbacks cb) {
         String key = item != null ? item.getKey() : null;
-        SheetBinding b = key != null ? BINDINGS.get(key) : null;
+        openSheet(context, key, item, p, cb);
+    }
+
+    static void openSheet(
+            Context context, String sheetId, ConfigItem item, UiDesign.Palette p, HostCallbacks cb) {
+        SheetBinding b = sheetId != null ? BINDINGS.get(sheetId) : null;
         if (b == null) return;
-        SettingsSheetNavigationHost.runInSheetScope(key, null, () -> b.launcher.open(context, item, p, cb));
+        HostCallbacks safeCb = cb != null ? cb : new HostCallbacks() {};
+        SettingsSheetNavigationHost.runInSheetScope(sheetId, null, () -> b.launcher.open(context, item, p, safeCb));
     }
 
     static Drawable createSectionBadge(Context context, String headerKey, UiDesign.Palette p) {
         int r = Math.round(8f * context.getResources().getDisplayMetrics().density);
-        SettingsSheetRegistry.SectionMeta sec = SettingsSheetRegistry.getSection(headerKey);
+        CoreFeatureCatalog.SectionSpec sec = CoreFeatureCatalog.getSection(headerKey);
         int bgColor = sec != null ? sec.badgeColorRgb : 0xFFFF8A34;
         int iconType = sec != null ? toVectorIcon(sec.badgeIcon) : UiVectorIcons.ICON_BUG;
         return UiDesign.badgeDrawable(p, bgColor, r, iconType, ContrastGuard.bestOnColor(bgColor));
@@ -543,7 +604,7 @@ public final class SettingsSheetRouter {
         return SettingsSearchOverlayController.buildCatalogSheetExtraTerms(key);
     }
 
-    private static int toVectorIcon(SettingsSheetRegistry.BadgeIcon icon) {
+    static int toVectorIcon(CoreFeatureCatalog.BadgeIcon icon) {
         if (icon == null) return UiVectorIcons.ICON_BUG;
         switch (icon) {
             case GHOST: return UiVectorIcons.ICON_GHOST;
@@ -557,6 +618,8 @@ public final class SettingsSheetRouter {
             case STORIES: return UiVectorIcons.ICON_STORIES;
             case CONNECTIONS: return UiVectorIcons.ICON_CONNECTIONS;
             case PREMIUM: return UiVectorIcons.ICON_PREMIUM;
+            case GLASS: return UiVectorIcons.ICON_GLASS;
+            case BACKUP: return UiVectorIcons.ICON_BACKUP;
             case BUG:
             default:
                 return UiVectorIcons.ICON_BUG;
