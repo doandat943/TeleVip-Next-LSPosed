@@ -118,9 +118,16 @@ public final class ContrastGuard {
         return withAlpha(best, fgAlpha == 0 ? 255 : fgAlpha);
     }
 
-    /** Returns pure white or dark ink, whichever has higher WCAG contrast over {@code surfaceColor}. */
+    /**
+     * Returns pure white or dark ink for foreground text/icons over {@code surfaceColor}.
+     * Prefers crisp white on saturated mid-dark accents (such as iOS/Telegram blue) whenever
+     * contrast meets bold UI legibility ({@code >= 3.5:1}), reserving dark ink for bright/pastel fills.
+     */
     public static int bestOnColor(int surfaceColor) {
         double whiteRatio = contrastRatio(0xFFFFFFFF, surfaceColor);
+        if (whiteRatio >= 3.5) {
+            return 0xFFFFFFFF;
+        }
         double inkRatio = contrastRatio(0xFF0F172A, surfaceColor);
         return whiteRatio >= inkRatio ? 0xFFFFFFFF : 0xFF0F172A;
     }

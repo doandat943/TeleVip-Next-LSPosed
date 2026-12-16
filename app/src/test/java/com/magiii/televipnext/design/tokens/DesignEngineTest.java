@@ -44,6 +44,11 @@ public class DesignEngineTest {
 
         assertEquals(0xFF123456, ContrastGuard.parseHexColor("#123456", 0));
         assertEquals("#123456", ContrastGuard.toRgbHex(0xFF123456));
+
+        // Saturated brand blue prefers crisp white foreground; bright yellow gets dark ink
+        assertEquals(0xFFFFFFFF, ContrastGuard.bestOnColor(0xFF007AFF));
+        assertEquals(0xFFFFFFFF, ContrastGuard.bestOnColor(0xFF2563EB));
+        assertEquals(0xFF0F172A, ContrastGuard.bestOnColor(0xFFFACC15));
     }
 
     @Test

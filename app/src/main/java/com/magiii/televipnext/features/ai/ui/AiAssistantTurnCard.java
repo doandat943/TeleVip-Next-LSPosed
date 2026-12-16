@@ -102,6 +102,7 @@ final class AiAssistantTurnCard {
     final LinearLayout citationsSection;
     final UiWrapFlowLayout citationsGroup;
     final TextView metaTv;
+    final View footerDivider;
     final UiWrapFlowLayout actionsRow;
 
     String currentText = "";
@@ -122,7 +123,7 @@ final class AiAssistantTurnCard {
         this.assistantIndex = assistantIndex;
 
         root = UiSheetComponents.createCard(host.activity, host.p);
-        root.setPadding(host.dp(14), host.dp(12), host.dp(14), host.dp(12));
+        root.setPadding(host.dp(16), host.dp(14), host.dp(16), host.dp(14));
         LinearLayout.LayoutParams rlp = UiSheetComponents.matchWrap();
         rlp.bottomMargin = host.dp(10);
         root.setLayoutParams(rlp);
@@ -140,18 +141,20 @@ final class AiAssistantTurnCard {
         root.addView(toolStepsGroup, UiSheetComponents.topMarginLp(host.activity, 6));
 
         thinkingToggleTv = new TextView(host.activity);
-        thinkingToggleTv.setTextColor(host.p.textMuted);
-        thinkingToggleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+        thinkingToggleTv.setTextColor(host.p.textSecondary);
+        thinkingToggleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
         thinkingToggleTv.setTypeface(host.mediumTf);
         thinkingToggleTv.setGravity(Gravity.CENTER_VERTICAL | (host.rtl ? Gravity.RIGHT : Gravity.LEFT));
         thinkingToggleTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-        thinkingToggleTv.setMinimumHeight(host.dp(36));
-        thinkingToggleTv.setPadding(host.dp(8), host.dp(6), host.dp(8), host.dp(6));
-        thinkingToggleTv.setBackground(UiDesign.createPillRippleOverlay(host.p.ripple, host.dp(10)));
+        thinkingToggleTv.setMinimumHeight(host.dp(32));
+        thinkingToggleTv.setPadding(host.dp(10), host.dp(5), host.dp(10), host.dp(5));
+        thinkingToggleTv.setBackground(UiDesign.createInsetSurfaceDrawable(host.p, host.dp(10)));
+        thinkingToggleTv.setForeground(UiDesign.createPillRippleOverlay(host.p.ripple, host.dp(10)));
         UiDesign.attachPressScale(thinkingToggleTv);
         thinkingToggleTv.setVisibility(View.GONE);
         LinearLayout.LayoutParams ttlp = UiSheetComponents.wrapWrap();
-        ttlp.topMargin = host.dp(4);
+        ttlp.topMargin = host.dp(2);
+        ttlp.bottomMargin = host.dp(4);
         root.addView(thinkingToggleTv, ttlp);
 
         thinkingBodyTv = new TextView(host.activity);
@@ -197,9 +200,13 @@ final class AiAssistantTurnCard {
         metaTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
         AiSettingsSheet.applyRtlGravity(metaTv, host.rtl);
         metaTv.setVisibility(View.GONE);
-        root.addView(metaTv, UiSheetComponents.topMarginLp(host.activity, 8));
+        root.addView(metaTv, UiSheetComponents.topMarginLp(host.activity, 10));
 
-        actionsRow = new UiWrapFlowLayout(host.activity, 6f, 6f, host.rtl);
+        footerDivider = UiSheetComponents.createDivider(host.activity, host.p);
+        footerDivider.setVisibility(View.GONE);
+        root.addView(footerDivider, UiSheetComponents.topMarginLp(host.activity, 10));
+
+        actionsRow = new UiWrapFlowLayout(host.activity, 8f, 8f, host.rtl);
         actionsRow.setVisibility(View.GONE);
         root.addView(actionsRow, UiSheetComponents.topMarginLp(host.activity, 10));
     }
@@ -675,6 +682,7 @@ final class AiAssistantTurnCard {
 
     private void populateActions(boolean hasSuccessText) {
         actionsRow.removeAllViews();
+        footerDivider.setVisibility(View.VISIBLE);
         actionsRow.setVisibility(View.VISIBLE);
 
         if (hasSuccessText && !TextUtils.isEmpty(currentText)) {
@@ -760,10 +768,10 @@ final class AiAssistantTurnCard {
     private TextView createCompactActionButton(String label, int style) {
         TextView btn = UiSheetComponents.createActionButton(
                 host.activity, host.p, host.mediumTf, label, style);
-        btn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+        btn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
         btn.setSingleLine(true);
-        btn.setMinimumHeight(host.dp(38));
-        btn.setPadding(host.dp(13), host.dp(7), host.dp(13), host.dp(7));
+        btn.setMinimumHeight(host.dp(36));
+        btn.setPadding(host.dp(14), host.dp(7), host.dp(14), host.dp(7));
         return btn;
     }
 }

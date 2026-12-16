@@ -165,8 +165,12 @@ public final class AiMessageMenuHooks {
             for (AiAction a : switchableList) {
                 AiActionRegistry.RenderedPrompt r = AiActionRegistry.renderAction(a, vars);
                 options.add(new AiResponseSheet.ActionOption(
-                        a.id, AiActionRegistry.getDisplayTitle(a), r.systemPrompt,
-                        a.resolveTaskSlot(), a.supportsWebSearch));
+                        a.id,
+                        AiActionRegistry.getDisplayTitle(a),
+                        AiActionRegistry.getDisplayDescription(a),
+                        r.systemPrompt,
+                        a.resolveTaskSlot(),
+                        a.supportsWebSearch));
             }
 
             String sheetTitle;
@@ -207,12 +211,17 @@ public final class AiMessageMenuHooks {
                     })
                     : null;
 
+            String chatTitle = vars.get("chat_title");
+            String sheetSubtitle = hasImage
+                    ? Translator.get(Keys.AiMediaAttachedSubtitle)
+                    : (!TextUtils.isEmpty(chatTitle) ? chatTitle : null);
+
             MainThread.post(() -> {
                 Activity a = actRef.get();
                 if (a == null || a.isFinishing() || a.isDestroyed()) return;
                 AiResponseSheet.LaunchSpec.Builder sb = AiResponseSheet.LaunchSpec.builder()
                         .title(sheetTitle)
-                        .subtitle(hasImage ? Translator.get(Keys.AiMediaAttachedSubtitle) : null)
+                        .subtitle(sheetSubtitle)
                         .taskSlot(initialSlot)
                         .systemPrompt(initialSys)
                         .initialLanguageCode(initialLangCode)

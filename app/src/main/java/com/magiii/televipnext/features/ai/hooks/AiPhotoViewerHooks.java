@@ -240,6 +240,7 @@ public final class AiPhotoViewerHooks {
                 opts.add(new AiResponseSheet.ActionOption(
                         action.id,
                         AiActionRegistry.getDisplayTitle(action),
+                        AiActionRegistry.getDisplayDescription(action),
                         rendered.systemPrompt,
                         action.resolveTaskSlot(),
                         action.supportsWebSearch));
