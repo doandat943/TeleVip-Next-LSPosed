@@ -651,7 +651,7 @@ public class AiHttpPipelineTest {
 
         AiConfig.State state = new AiConfig.State();
         state.providers.add(p);
-        state.taskRoutes.put(AiTaskSlot.DEFAULT_CHAT.id, AiModelRef.of("prov_tr", "gpt-default"));
+        state.taskRoutes.put(AiTaskSlot.DEFAULT_CHAT.id, new AiModelRef("prov_tr", "gpt-default"));
         state.normalize();
 
         AiResolvedModel inherited = state.resolveModel(AiTaskSlot.DEEP_TRANSLATE);
@@ -663,7 +663,7 @@ public class AiHttpPipelineTest {
         assertNotNull(viaConfigInherited);
         assertEquals("gpt-default", viaConfigInherited.getModelId());
 
-        state.taskRoutes.put(AiTaskSlot.DEEP_TRANSLATE.id, AiModelRef.of("prov_tr", "claude-deep"));
+        state.taskRoutes.put(AiTaskSlot.DEEP_TRANSLATE.id, new AiModelRef("prov_tr", "claude-deep"));
         state.normalize();
 
         AiResolvedModel explicit = state.resolveModel(AiTaskSlot.DEEP_TRANSLATE);

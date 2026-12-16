@@ -273,7 +273,7 @@ public final class AiModelPickerPage {
                         prov.name, prov.resolveProtocol().displayName));
                 for (AiModelEntry m : matched) {
                     provCard.addView(UiSheetComponents.createDivider(activity, p));
-                    AiModelRef ref = AiModelRef.of(prov.id, m.id);
+                    AiModelRef ref = new AiModelRef(prov.id, m.id);
                     boolean sel = ref.equals(currentSelected);
                     String sub = !m.displayName.isEmpty() && !m.displayName.equals(m.id) ? m.id : "";
                     provCard.addView(buildModelRow(

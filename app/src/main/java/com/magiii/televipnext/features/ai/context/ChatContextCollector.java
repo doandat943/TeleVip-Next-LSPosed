@@ -2,7 +2,6 @@ package com.magiii.televipnext.features.ai.context;
 
 import com.magiii.televipnext.core.privacy.PrivacyContext;
 import com.magiii.televipnext.core.reflect.MappedReflect;
-import com.magiii.televipnext.features.ai.actions.AiActionRegistry;
 import com.magiii.televipnext.features.ai.core.AiModelUtil;
 import com.magiii.televipnext.telegram.virtuals.messenger.MessagesController;
 import com.magiii.televipnext.telegram.virtuals.messenger.TelegramMessageStore;
@@ -178,7 +177,7 @@ public final class ChatContextCollector {
             sb.append("Focus question: ").append(focusQuestion.trim()).append("\n\n");
         }
         sb.append("Chat transcript (chronological, with [#msgId] tags):\n");
-        sb.append(AiActionRegistry.wrapUntrustedData(formattedTranscript));
+        sb.append(AiModelUtil.wrapUntrustedData(formattedTranscript));
         return sb.toString();
     }
 

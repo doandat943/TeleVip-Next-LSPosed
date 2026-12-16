@@ -162,7 +162,6 @@ public class AiOpenAiChatAndKeyStoreTest {
         // Valid-shaped enc:v1 ciphertext returns null on unprotectStrict so passive saves never erase secrets
         assertNull(AiKeyStore.unprotectStrict("enc:v1:AAAA:BBBB"));
         assertEquals("enc:v1:AAAA:BBBB", AiKeyStore.unprotectOrKeep("enc:v1:AAAA:BBBB"));
-        assertEquals("", AiKeyStore.unprotect("enc:v1:AAAA:BBBB"));
     }
 
     @Test

@@ -669,7 +669,7 @@ public final class AiHttpClient {
     // -------------------------------------------------------------------------
 
     static AiResolvedModel resolveEffectiveModel(AiRequest req) throws IOException {
-        AiResolvedModel m = req.model != null ? req.model.copy() : AiConfig.resolveModel(req.taskSlot);
+        AiResolvedModel m = req.model != null ? req.model : AiConfig.resolveModel(req.taskSlot);
         if (m == null) {
             throw new IOException("No AI model configured. Open AI Settings to add a provider and model.");
         }

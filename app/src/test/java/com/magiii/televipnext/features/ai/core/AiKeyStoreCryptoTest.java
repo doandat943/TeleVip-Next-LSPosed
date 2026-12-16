@@ -2,11 +2,16 @@ package com.magiii.televipnext.features.ai.core;
 
 import org.junit.Test;
 
+import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
+import java.security.SecureRandom;
+import java.util.Base64;
 
 import javax.crypto.AEADBadTagException;
+import javax.crypto.Cipher;
 import javax.crypto.KeyGenerator;
 import javax.crypto.SecretKey;
+import javax.crypto.spec.GCMParameterSpec;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -23,13 +28,25 @@ public class AiKeyStoreCryptoTest {
         return kg.generateKey();
     }
 
+    private static String encryptForTest(String plaintext, SecretKey key) throws Exception {
+        if (plaintext == null || plaintext.isEmpty()) return "";
+        if (AiKeyStore.isProtected(plaintext)) return plaintext;
+        byte[] iv = new byte[12];
+        new SecureRandom().nextBytes(iv);
+        Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+        cipher.init(Cipher.ENCRYPT_MODE, key, new GCMParameterSpec(128, iv));
+        byte[] ct = cipher.doFinal(plaintext.getBytes(StandardCharsets.UTF_8));
+        return "enc:v1:" + Base64.getEncoder().encodeToString(iv)
+                + ":" + Base64.getEncoder().encodeToString(ct);
+    }
+
     @Test
     public void encryptAndDecryptWithKeyRoundTripsWithUniqueIvsAndIdempotency() throws Exception {
         SecretKey key = generateAes256Key();
         String secret = "sk-ant-api03-roundtrip-secret-key";
 
-        String enc1 = AiKeyStore.encryptWithKey(secret, key);
-        String enc2 = AiKeyStore.encryptWithKey(secret, key);
+        String enc1 = encryptForTest(secret, key);
+        String enc2 = encryptForTest(secret, key);
 
         assertTrue(AiKeyStore.isProtected(enc1));
         assertTrue(AiKeyStore.isProtected(enc2));
@@ -37,9 +54,9 @@ public class AiKeyStoreCryptoTest {
 
         assertEquals(secret, AiKeyStore.decryptWithKey(enc1, key));
         assertEquals(secret, AiKeyStore.decryptWithKey(enc2, key));
-        assertEquals(enc1, AiKeyStore.encryptWithKey(enc1, key));
-        assertEquals("", AiKeyStore.encryptWithKey("", key));
-        assertEquals("", AiKeyStore.encryptWithKey(null, key));
+        assertEquals(enc1, encryptForTest(enc1, key));
+        assertEquals("", encryptForTest("", key));
+        assertEquals("", encryptForTest(null, key));
         assertEquals("plain-token", AiKeyStore.decryptWithKey("plain-token", key));
     }
 
@@ -47,7 +64,7 @@ public class AiKeyStoreCryptoTest {
     public void tamperedCiphertextOrWrongKeyFailsGcmAuthentication() throws Exception {
         SecretKey key = generateAes256Key();
         SecretKey wrongKey = generateAes256Key();
-        String enc = AiKeyStore.encryptWithKey("sk-sensitive-12345", key);
+        String enc = encryptForTest("sk-sensitive-12345", key);
 
         int lastColon = enc.lastIndexOf(':');
         String ctPart = enc.substring(lastColon + 1);

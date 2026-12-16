@@ -286,10 +286,10 @@ final class AiSseParser {
                 finalText,
                 thinking.toString().trim(),
                 resolved.getModelId(),
-                resolved.getProviderName(),
                 latencyMs,
                 usage[0],
-                usage[1]);
+                usage[1],
+                false);
     }
 
     private static AiResponse parseNonStreamingJsonObject(
@@ -314,10 +314,10 @@ final class AiSseParser {
                 finalText,
                 thinking.toString().trim(),
                 resolved.getModelId(),
-                resolved.getProviderName(),
                 latencyMs,
                 usage[0],
-                usage[1]);
+                usage[1],
+                false);
     }
 
     static void extractNonStreamingFields(

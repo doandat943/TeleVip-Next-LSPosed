@@ -1,13 +1,14 @@
 package com.magiii.televipnext.features.ai.core;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 
 /**
  * Modular external tool / Remote MCP (Streamable HTTP JSON-RPC 2.0) or REST Search connector.
- * Stored in {@link AiConfig.State#toolConnectors} with {@link #apiKey} encrypted at rest via
- * {@link AiKeyStore} and stripped on redacted backups.
+ * Stored in {@link AiConfig.State#toolConnectors} with secrets encrypted at rest via {@link AiKeyStore}.
  */
 public final class AiToolConnector {
 
@@ -25,9 +26,9 @@ public final class AiToolConnector {
         public ToolSpec() {}
 
         public ToolSpec(String name, String description, String inputSchemaJson) {
-            this.name = safeTrim(name);
-            this.description = safeTrim(description);
-            this.inputSchemaJson = safeTrim(inputSchemaJson);
+            this.name = AiModelUtil.safeTrim(name);
+            this.description = AiModelUtil.safeTrim(description);
+            this.inputSchemaJson = AiModelUtil.safeTrim(inputSchemaJson);
         }
 
         public ToolSpec copy() {
@@ -35,9 +36,9 @@ public final class AiToolConnector {
         }
 
         public void normalize() {
-            name = safeTrim(name);
-            description = safeTrim(description);
-            inputSchemaJson = safeTrim(inputSchemaJson);
+            name = AiModelUtil.safeTrim(name);
+            description = AiModelUtil.safeTrim(description);
+            inputSchemaJson = AiModelUtil.safeTrim(inputSchemaJson);
         }
     }
 
@@ -57,15 +58,8 @@ public final class AiToolConnector {
 
     public static AiToolConnector createBlank(String id, String type) {
         AiToolConnector c = new AiToolConnector();
-        c.id = safeTrim(id);
+        c.id = AiModelUtil.safeTrim(id);
         c.type = normalizeType(type);
-        c.name = "";
-        c.endpointUrl = "";
-        c.apiKey = "";
-        c.extraHeadersJson = "";
-        c.defaultToolName = "web_search";
-        c.enabled = true;
-        c.discoveredTools = new ArrayList<>();
         return c;
     }
 
@@ -79,7 +73,6 @@ public final class AiToolConnector {
         c.extraHeadersJson = extraHeadersJson;
         c.defaultToolName = defaultToolName;
         c.enabled = enabled;
-        c.discoveredTools = new ArrayList<>();
         if (discoveredTools != null) {
             for (ToolSpec ts : discoveredTools) {
                 if (ts != null) c.discoveredTools.add(ts.copy());
@@ -89,39 +82,39 @@ public final class AiToolConnector {
     }
 
     public boolean hasApiKey() {
-        return apiKey != null && !apiKey.trim().isEmpty() && !AiKeyStore.isProtected(apiKey.trim());
+        String k = AiModelUtil.safeTrim(apiKey);
+        return !k.isEmpty() && !AiKeyStore.isProtected(k);
     }
 
     public boolean isReady() {
-        return enabled && endpointUrl != null && !endpointUrl.trim().isEmpty();
+        return enabled && !AiModelUtil.safeTrim(endpointUrl).isEmpty();
     }
 
     public boolean isMcp() {
-        return TYPE_MCP_HTTP.equals(normalizeType(type));
+        return TYPE_MCP_HTTP.equals(type);
     }
 
     public void normalize() {
-        id = safeTrim(id);
+        id = AiModelUtil.safeTrim(id);
         type = normalizeType(type);
-        endpointUrl = safeTrim(endpointUrl);
-        apiKey = safeTrim(apiKey);
-        extraHeadersJson = safeTrim(extraHeadersJson);
-        defaultToolName = safeTrim(defaultToolName);
+        endpointUrl = AiModelUtil.safeTrim(endpointUrl);
+        apiKey = AiModelUtil.safeTrim(apiKey);
+        extraHeadersJson = AiModelUtil.safeTrim(extraHeadersJson);
+        defaultToolName = AiModelUtil.safeTrim(defaultToolName);
         if (defaultToolName.isEmpty()) {
             defaultToolName = "web_search";
         }
-        name = safeTrim(name);
+        name = AiModelUtil.safeTrim(name);
         if (name.isEmpty()) {
             name = isMcp() ? "MCP Server" : "Web Search";
         }
         List<ToolSpec> clean = new ArrayList<>();
-        List<String> seen = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
         if (discoveredTools != null) {
             for (ToolSpec ts : discoveredTools) {
                 if (ts == null) continue;
                 ts.normalize();
-                if (!ts.name.isEmpty() && !seen.contains(ts.name)) {
-                    seen.add(ts.name);
+                if (!ts.name.isEmpty() && seen.add(ts.name)) {
                     clean.add(ts);
                 }
             }
@@ -129,13 +122,8 @@ public final class AiToolConnector {
         discoveredTools = clean;
     }
 
-    public static String normalizeType(String raw) {
-        if (raw == null) return TYPE_MCP_HTTP;
-        String clean = raw.trim().toLowerCase(Locale.US);
+    private static String normalizeType(String raw) {
+        String clean = AiModelUtil.safeTrim(raw).toLowerCase(Locale.US);
         return TYPE_REST_SEARCH.equals(clean) ? TYPE_REST_SEARCH : TYPE_MCP_HTTP;
-    }
-
-    private static String safeTrim(String s) {
-        return s == null ? "" : s.trim();
     }
 }

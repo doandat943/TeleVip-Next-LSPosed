@@ -255,9 +255,9 @@ public class AiCoreTest {
         aiState.providers.add(multi);
         aiState.providers.add(backupProv);
         aiState.toolConnectors.add(mcp);
-        aiState.taskRoutes.put(AiTaskSlot.DEFAULT_CHAT.id, AiModelRef.of("prov_multi", "gpt-4.1-mini"));
-        aiState.taskRoutes.put(AiTaskSlot.DEEP_SUMMARY.id, AiModelRef.of("prov_multi", "claude-sonnet-4-5"));
-        aiState.fallbackModel = AiModelRef.of("prov_gem", "gemini-2.5-flash");
+        aiState.taskRoutes.put(AiTaskSlot.DEFAULT_CHAT.id, new AiModelRef("prov_multi", "gpt-4.1-mini"));
+        aiState.taskRoutes.put(AiTaskSlot.DEEP_SUMMARY.id, new AiModelRef("prov_multi", "claude-sonnet-4-5"));
+        aiState.fallbackModel = new AiModelRef("prov_gem", "gemini-2.5-flash");
         aiState.normalize();
 
         AiResolvedModel primary = aiState.resolveModel(AiTaskSlot.DEFAULT_CHAT);
@@ -270,8 +270,8 @@ public class AiCoreTest {
 
         // MRU recent models
         AiConfig.resetForTests(aiState);
-        AiConfig.recordRecentModel(AiModelRef.of("prov_multi", "claude-sonnet-4-5"));
-        AiConfig.recordRecentModel(AiModelRef.of("prov_gem", "gemini-2.5-flash"));
+        AiConfig.recordRecentModel(new AiModelRef("prov_multi", "claude-sonnet-4-5"));
+        AiConfig.recordRecentModel(new AiModelRef("prov_gem", "gemini-2.5-flash"));
         List<AiResolvedModel> recents = AiConfig.getState().listRecentReadyModels();
         assertEquals(2, recents.size());
         assertEquals("gemini-2.5-flash", recents.get(0).getModelId());

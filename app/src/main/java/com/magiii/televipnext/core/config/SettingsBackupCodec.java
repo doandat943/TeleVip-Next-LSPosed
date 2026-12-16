@@ -994,7 +994,7 @@ public final class SettingsBackupCodec {
             state.enabled = (Boolean) rawEnabled;
         }
         if (state.deeplApiKey != null && AiKeyStore.isProtected(state.deeplApiKey)) {
-            state.deeplApiKey = AiKeyStore.unprotect(state.deeplApiKey);
+            state.deeplApiKey = "";
         }
         state.normalize();
         return state;

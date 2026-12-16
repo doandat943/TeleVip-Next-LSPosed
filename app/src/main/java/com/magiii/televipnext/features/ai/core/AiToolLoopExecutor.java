@@ -1,7 +1,6 @@
 package com.magiii.televipnext.features.ai.core;
 
 import com.google.gson.JsonObject;
-import com.magiii.televipnext.features.ai.actions.AiActionRegistry;
 
 import java.io.IOException;
 import java.util.ArrayList;
@@ -242,7 +241,7 @@ final class AiToolLoopExecutor {
                                 stepId, tc.name, argSummary, AiToolStepEvent.Status.ERROR, errMsg));
                     }
                 }
-                toolOutputs.add(AiActionRegistry.wrapUntrustedData(rawOut));
+                toolOutputs.add(AiModelUtil.wrapUntrustedData(rawOut));
             }
 
             AiProtocolCodec.appendToolExchangeToBody(workingBody, roundRes.rawJson, proto, calls, toolOutputs);
@@ -312,7 +311,6 @@ final class AiToolLoopExecutor {
                 finalText,
                 finalThinking,
                 resolved.getModelId(),
-                resolved.getProviderName(),
                 elapsed,
                 inTok,
                 outTok,

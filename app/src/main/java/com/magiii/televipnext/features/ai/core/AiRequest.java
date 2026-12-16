@@ -21,7 +21,7 @@ public final class AiRequest {
     public final boolean localOnly;
 
     private AiRequest(Builder b) {
-        this.model = b.model != null ? b.model.copy() : null;
+        this.model = b.model;
         this.taskSlot = b.taskSlot != null ? b.taskSlot : AiTaskSlot.DEFAULT_CHAT;
         this.systemPrompt = b.systemPrompt != null ? b.systemPrompt : "";
         this.messages = Collections.unmodifiableList(new ArrayList<>(b.messages));

@@ -252,7 +252,7 @@ public final class AiPhotoViewerHooks {
             vars.put("tone", "clear and accurate");
 
             String safeCaption = (caption != null && !caption.isEmpty())
-                    ? AiActionRegistry.wrapUntrustedData(caption) : "";
+                    ? AiModelUtil.wrapUntrustedData(caption) : "";
             String captionNote = !safeCaption.isEmpty() ? ("\nCaption:\n" + safeCaption) : "";
 
             List<AiResponseSheet.ActionOption> opts = new ArrayList<>();

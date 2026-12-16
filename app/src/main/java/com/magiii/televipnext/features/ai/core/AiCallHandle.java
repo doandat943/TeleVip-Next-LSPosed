@@ -15,9 +15,7 @@ public final class AiCallHandle {
     public void attachCall(Call call) {
         this.activeCall = call;
         if (cancelled.get() && call != null) {
-            try {
-                call.cancel();
-            } catch (Throwable ignored) {}
+            call.cancel();
         }
     }
 
@@ -25,9 +23,7 @@ public final class AiCallHandle {
         cancelled.set(true);
         Call c = activeCall;
         if (c != null) {
-            try {
-                c.cancel();
-            } catch (Throwable ignored) {}
+            c.cancel();
         }
     }
 

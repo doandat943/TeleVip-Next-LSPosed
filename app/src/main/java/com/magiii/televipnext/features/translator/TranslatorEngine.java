@@ -408,7 +408,7 @@ public final class TranslatorEngine {
             return "";
         }
         AiResolvedModel m = AiConfig.resolveModel(AiTaskSlot.FAST_TRANSLATE);
-        String modelTag = m != null ? m.toRef().toKey() : "";
+        String modelTag = m != null ? m.toRef().toString() : "";
         String prompt = st.openaiPrompt != null ? st.openaiPrompt.trim() : "";
         StringBuilder sb = new StringBuilder(modelTag).append('|').append(prompt).append('#');
         if (contextLines != null) {
@@ -946,7 +946,7 @@ public final class TranslatorEngine {
                     .userText(buildAiUserPayload(tag, texts.get(0), contextLines))
                     .quickTimeout(true)
                     .build());
-            return Collections.singletonList(AiModelUtil.cleanPlainOutput(resp.text, tag));
+            return Collections.singletonList(AiModelUtil.cleanPlainOutput(resp.text));
         }
 
         String tag = AiModelUtil.randomDataTag();
@@ -975,7 +975,7 @@ public final class TranslatorEngine {
                         .userText(buildAiUserPayload(itemTag, t, contextLines))
                         .quickTimeout(true)
                         .build());
-                fallback.add(AiModelUtil.cleanPlainOutput(itemResp.text, itemTag));
+                fallback.add(AiModelUtil.cleanPlainOutput(itemResp.text));
             }
             return fallback;
         }
@@ -1033,14 +1033,13 @@ public final class TranslatorEngine {
         if (ctx.length() == 0) {
             return wrappedPayload;
         }
-        return com.magiii.televipnext.features.ai.actions.AiActionRegistry
-                .wrapUntrustedData("Prior conversation context (reference only):\n" + ctx.toString().trim())
+        return AiModelUtil.wrapUntrustedData("Prior conversation context (reference only):\n" + ctx.toString().trim())
                 + "\n\n" + wrappedPayload;
     }
 
     static List<String> parseOpenAIBatchArray(String rawContent, int expectedCount) throws IOException {
         String cleaned = THINK_BLOCK_RE.matcher(rawContent != null ? rawContent : "").replaceAll("");
-        cleaned = AiModelUtil.cleanPlainOutput(cleaned, null);
+        cleaned = AiModelUtil.cleanPlainOutput(cleaned);
         Matcher m = CODE_FENCE_RE.matcher(cleaned);
         if (m.matches()) {
             cleaned = m.group(1).trim();
@@ -1065,7 +1064,7 @@ public final class TranslatorEngine {
         for (JsonElement item : arr) {
             String rawItem = (item != null && !item.isJsonNull() && item.isJsonPrimitive())
                     ? item.getAsString() : "";
-            out.add(AiModelUtil.cleanPlainOutput(rawItem, null));
+            out.add(AiModelUtil.cleanPlainOutput(rawItem));
         }
         return out;
     }

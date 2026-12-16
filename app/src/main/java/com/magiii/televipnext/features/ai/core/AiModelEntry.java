@@ -8,12 +8,8 @@ import java.util.Locale;
 
 /**
  * A single model configured under an {@link AiProvider}.
- * <p>
  * Capabilities ({@code vision}, {@code reasoning}, {@code audio}, {@code tools}) are declared
- * explicitly by the user or parsed from standard API metadata returned by {@code /models} —
- * never guessed from model name strings. Optional generation overrides ({@code reasoningMode=auto},
- * {@code temperature=null}, {@code maxTokens=null}) are omitted from wire requests so each
- * official SDK/API uses its own server default.
+ * explicitly by the user or parsed from standard API metadata returned by {@code /models}.
  */
 public final class AiModelEntry {
 
@@ -36,9 +32,7 @@ public final class AiModelEntry {
     public boolean enabled = true;
     public List<String> capabilities = new ArrayList<>();
     public String reasoningMode = REASONING_AUTO;
-    /** Optional temperature override; {@code null} omits the field so the server uses its default. */
     public Float temperature = null;
-    /** Optional max-tokens override; {@code null} omits the field (except Anthropic where required). */
     public Integer maxTokens = null;
 
     public static AiModelEntry create(String modelId) {
@@ -47,12 +41,8 @@ public final class AiModelEntry {
 
     public static AiModelEntry create(String modelId, String displayName) {
         AiModelEntry m = new AiModelEntry();
-        m.id = safeTrim(modelId);
-        m.displayName = safeTrim(displayName);
-        m.enabled = true;
-        m.reasoningMode = REASONING_AUTO;
-        m.temperature = null;
-        m.maxTokens = null;
+        m.id = AiModelUtil.safeTrim(modelId);
+        m.displayName = AiModelUtil.safeTrim(displayName);
         return m;
     }
 
@@ -61,7 +51,7 @@ public final class AiModelEntry {
         c.id = id;
         c.displayName = displayName;
         c.enabled = enabled;
-        c.capabilities = capabilities != null ? new ArrayList<>(capabilities) : new ArrayList<>();
+        c.capabilities = new ArrayList<>(capabilities);
         c.reasoningMode = reasoningMode;
         c.temperature = temperature;
         c.maxTokens = maxTokens;
@@ -69,24 +59,18 @@ public final class AiModelEntry {
     }
 
     public String getEffectiveName() {
-        String dn = safeTrim(displayName);
-        return !dn.isEmpty() ? dn : safeTrim(id);
+        return !displayName.isEmpty() ? displayName : id;
     }
 
     public boolean hasCapability(String capability) {
-        if (capability == null || capabilities == null) return false;
-        String clean = capability.trim().toLowerCase(Locale.US);
-        for (String c : capabilities) {
-            if (clean.equals(c)) return true;
-        }
-        return false;
+        if (capability == null) return false;
+        return capabilities.contains(capability.trim().toLowerCase(Locale.US));
     }
 
     public void setCapability(String capability, boolean active) {
         if (capability == null) return;
         String clean = capability.trim().toLowerCase(Locale.US);
         if (!ALL_CAPABILITIES.contains(clean)) return;
-        if (capabilities == null) capabilities = new ArrayList<>();
         capabilities.remove(clean);
         if (active) {
             capabilities.add(clean);
@@ -94,8 +78,8 @@ public final class AiModelEntry {
     }
 
     public void normalize() {
-        id = safeTrim(id);
-        displayName = safeTrim(displayName);
+        id = AiModelUtil.safeTrim(id);
+        displayName = AiModelUtil.safeTrim(displayName);
         if (displayName.equals(id)) {
             displayName = "";
         }
@@ -136,9 +120,5 @@ public final class AiModelEntry {
             default:
                 return REASONING_AUTO;
         }
-    }
-
-    private static String safeTrim(String s) {
-        return s == null ? "" : s.trim();
     }
 }

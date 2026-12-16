@@ -13,10 +13,10 @@ import com.magiii.televipnext.core.privacy.PrivacyContext;
 import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.core.utils.MainThread;
 import com.magiii.televipnext.core.utils.Utils;
-import com.magiii.televipnext.features.ai.actions.AiActionRegistry;
 import com.magiii.televipnext.features.ai.core.AiConfig;
 import com.magiii.televipnext.features.ai.core.AiExecutors;
 import com.magiii.televipnext.features.ai.core.AiMessage;
+import com.magiii.televipnext.features.ai.core.AiModelUtil;
 import com.magiii.televipnext.features.ai.core.AiTaskSlot;
 import com.magiii.televipnext.features.ai.media.AiMediaResolver;
 import com.magiii.televipnext.features.ai.media.AiSttEngine;
@@ -233,7 +233,7 @@ public final class AiVoiceSttHooks {
                                 + ". Output ONLY the translation.",
                         AiTaskSlot.FAST_TRANSLATE);
 
-                String wrappedTranscript = AiActionRegistry.wrapUntrustedData(res.transcript);
+                String wrappedTranscript = AiModelUtil.wrapUntrustedData(res.transcript);
                 MainThread.post(() -> {
                     Activity a = actRef.get();
                     if (a == null || a.isFinishing()) return;

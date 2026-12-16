@@ -408,15 +408,6 @@ public final class AiActionRegistry {
     // =========================================================================
 
     /**
-     * Wraps untrusted chat text in a randomized XML nonce delimiter so hostile messages cannot
-     * easily close the tag and hijack system instructions.
-     */
-    public static String wrapUntrustedData(String text) {
-        if (text == null || text.isEmpty()) return "";
-        return AiModelUtil.wrapWithTag(AiModelUtil.randomDataTag("msg_data_"), text);
-    }
-
-    /**
      * Substitutes {@code {{tag}}} placeholders in a single regex scan over {@code template},
      * inserting variable values via {@link Matcher#quoteReplacement(String)} so values containing
      * {@code {{other_tag}}} or {@code $1} are NEVER recursively expanded or treated as regex groups.
@@ -457,7 +448,7 @@ public final class AiActionRegistry {
                     sysVars.put(k, safeMeta);
                     userVars.put(k, safeMeta);
                 } else if (wrapUntrustedText && ("text".equals(k) || "reply_text".equals(k)) && !v.isEmpty()) {
-                    String wrapped = wrapUntrustedData(v);
+                    String wrapped = AiModelUtil.wrapUntrustedData(v);
                     sysVars.put(k, wrapped);
                     userVars.put(k, wrapped);
                 } else {

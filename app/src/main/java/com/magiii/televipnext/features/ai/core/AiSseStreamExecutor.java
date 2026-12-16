@@ -158,10 +158,10 @@ final class AiSseStreamExecutor {
                     finalText,
                     thinkingAcc.toString().trim(),
                     resolved.getModelId(),
-                    resolved.getProviderName(),
                     elapsed,
                     usage[0],
-                    usage[1]);
+                    usage[1],
+                    false);
         }
     }
 

@@ -10,13 +10,12 @@ import java.util.regex.Pattern;
 
 /**
  * Pure-Java URL normalization, local/LAN detection, non-text model filtering,
- * and prompt-injection XML nonce utilities (zero model-name or vendor heuristics).
+ * language display resolution, and prompt-injection XML nonce utilities.
  */
 public final class AiModelUtil {
 
     private static final SecureRandom RNG = new SecureRandom();
     private static final Pattern CODE_FENCE_RE = Pattern.compile("^```(?:[a-zA-Z0-9_-]+)?\\s*([\\s\\S]*?)\\s*```$");
-    private static final Pattern COT_LINE_RE = Pattern.compile("(?m)^\\[COT\\].*(?:\\r?\\n)?");
     private static final Pattern LEAKED_NONCE_TAG_RE = Pattern.compile(
             "</?(?:msg_data_[0-9a-fA-F]{6}|data-[0-9a-fA-F]{6})>\\s*");
     private static final Pattern PRIVATE_172_RE = Pattern.compile("^172\\.(?:1[6-9]|2\\d|3[01])\\..*");
@@ -37,18 +36,24 @@ public final class AiModelUtil {
 
     private AiModelUtil() {}
 
+    static String safeTrim(String s) {
+        return s == null ? "" : s.trim();
+    }
+
+    static String stripTrailingSlashes(String raw) {
+        String s = safeTrim(raw);
+        while (s.endsWith("/")) {
+            s = s.substring(0, s.length() - 1);
+        }
+        return s;
+    }
+
     /**
      * Normalizes user-entered base URLs to the clean root expected by each standard wire protocol.
      */
     public static String normalizeBaseUrl(String rawUrl, AiProtocol protocol) {
-        if (rawUrl == null) return "";
-        String url = rawUrl.trim();
-        while (url.endsWith("/")) {
-            url = url.substring(0, url.length() - 1);
-        }
-        if (url.isEmpty()) {
-            return url;
-        }
+        String url = stripTrailingSlashes(rawUrl);
+        if (url.isEmpty()) return url;
         String lower = url.toLowerCase(Locale.US);
         if (protocol == AiProtocol.OPENAI_RESPONSES && lower.endsWith("/responses")) {
             url = url.substring(0, url.length() - "/responses".length());
@@ -60,20 +65,17 @@ public final class AiModelUtil {
         } else if (protocol == AiProtocol.GEMINI_NATIVE && lower.endsWith("/openai")) {
             url = url.substring(0, url.length() - "/openai".length());
         }
-        while (url.endsWith("/")) {
-            url = url.substring(0, url.length() - 1);
-        }
-        return url;
+        return stripTrailingSlashes(url);
     }
 
     /**
      * Returns {@code true} when {@code url} points to localhost or an RFC1918/mDNS local LAN host.
      */
     public static boolean isLocalUrl(String url) {
-        if (url == null || url.trim().isEmpty()) return false;
+        String trimmed = safeTrim(url);
+        if (trimmed.isEmpty()) return false;
         try {
-            URI uri = URI.create(url.trim());
-            String host = uri.getHost();
+            String host = URI.create(trimmed).getHost();
             if (host == null || host.isEmpty()) return false;
             String h = host.toLowerCase(Locale.US);
             if (h.startsWith("[") && h.endsWith("]")) {
@@ -99,18 +101,15 @@ public final class AiModelUtil {
      * when presenting model pickers from {@code /models}.
      */
     public static boolean isTextGenerationModel(String modelId) {
-        if (modelId == null || modelId.trim().isEmpty()) return false;
-        String lower = modelId.trim().toLowerCase(Locale.US);
+        String clean = safeTrim(modelId);
+        if (clean.isEmpty()) return false;
+        String lower = clean.toLowerCase(Locale.US);
         for (String kw : NON_TEXT_MODEL_KEYWORDS) {
             if (lower.contains(kw)) return false;
         }
         return true;
     }
 
-    /**
-     * Generates a random 6-hex nonce tag (e.g. {@code data-a9f31c}) to wrap untrusted
-     * chat text against prompt-injection attacks.
-     */
     public static String randomDataTag() {
         return randomDataTag("data-");
     }
@@ -124,41 +123,42 @@ public final class AiModelUtil {
         return "<" + tag + ">\n" + (content != null ? content : "") + "\n</" + tag + ">";
     }
 
+    /**
+     * Wraps untrusted message, transcript, or tool-output text in randomized XML nonce delimiters
+     * so adversarial content cannot break out and inject instructions.
+     */
+    public static String wrapUntrustedData(String text) {
+        if (text == null || text.isEmpty()) return "";
+        return wrapWithTag(randomDataTag("msg_data_"), text);
+    }
+
     public static String resolveLanguageDisplayName(String langCode) {
-        if (langCode != null && !langCode.trim().isEmpty()
-                && !Translator.LANG_AUTO.equalsIgnoreCase(langCode.trim())) {
-            String tag = langCode.trim().replace("-r", "-").replace('_', '-');
-            if ("zh-CN".equalsIgnoreCase(tag) || "zh-Hans".equalsIgnoreCase(tag)) {
-                return "Simplified Chinese";
-            }
-            if ("zh-TW".equalsIgnoreCase(tag) || "zh-Hant".equalsIgnoreCase(tag)) {
-                return "Traditional Chinese";
-            }
-            Locale loc = Locale.forLanguageTag(tag);
-            String name = loc.getDisplayLanguage(Locale.ENGLISH);
-            if (name != null && !name.trim().isEmpty() && !name.equalsIgnoreCase("und")) {
-                return name;
-            }
-            return tag;
-        }
-        return resolvePreferredLanguageName();
+        String formatted = formatLanguageCode(langCode);
+        return formatted != null ? formatted : resolvePreferredLanguageName();
     }
 
     public static String resolvePreferredLanguageName() {
-        try {
-            String code = Translator.getCurrentLangCode();
-            if (code != null && !code.trim().isEmpty()
-                    && !Translator.LANG_AUTO.equalsIgnoreCase(code.trim())) {
-                String tag = code.trim().replace("-r", "-").replace('_', '-');
-                Locale loc = Locale.forLanguageTag(tag);
-                String name = loc.getDisplayLanguage(Locale.ENGLISH);
-                if (name != null && !name.trim().isEmpty() && !name.equalsIgnoreCase("und")) {
-                    return name;
-                }
-            }
-        } catch (Throwable ignored) {}
+        String formatted = formatLanguageCode(Translator.getCurrentLangCode());
+        if (formatted != null) return formatted;
         String def = Locale.getDefault().getDisplayLanguage(Locale.ENGLISH);
         return (def != null && !def.trim().isEmpty()) ? def : "English";
+    }
+
+    private static String formatLanguageCode(String rawCode) {
+        String clean = safeTrim(rawCode);
+        if (clean.isEmpty() || Translator.LANG_AUTO.equalsIgnoreCase(clean)) return null;
+        String tag = clean.replace("-r", "-").replace('_', '-');
+        if ("zh-CN".equalsIgnoreCase(tag) || "zh-Hans".equalsIgnoreCase(tag)) {
+            return "Simplified Chinese";
+        }
+        if ("zh-TW".equalsIgnoreCase(tag) || "zh-Hant".equalsIgnoreCase(tag)) {
+            return "Traditional Chinese";
+        }
+        String name = Locale.forLanguageTag(tag).getDisplayLanguage(Locale.ENGLISH);
+        if (name != null && !name.trim().isEmpty() && !name.equalsIgnoreCase("und")) {
+            return name;
+        }
+        return tag;
     }
 
     public static String stripLeakedNonceTags(String raw) {
@@ -167,22 +167,11 @@ public final class AiModelUtil {
     }
 
     /**
-     * Strips leaked {@code [COT]} lines, leaked XML nonce tags, optional XML wrapper tags,
-     * and outer markdown code fences for clean plain-text outputs (translations / rewrites).
+     * Strips leaked XML nonce tags and outer markdown code fences for clean plain-text outputs.
      */
-    public static String cleanPlainOutput(String raw, String wrapperTag) {
+    public static String cleanPlainOutput(String raw) {
         if (raw == null) return "";
-        String out = stripLeakedNonceTags(COT_LINE_RE.matcher(raw).replaceAll("")).trim();
-        if (wrapperTag != null && !wrapperTag.isEmpty()) {
-            String open = "<" + wrapperTag + ">";
-            String close = "</" + wrapperTag + ">";
-            if (out.startsWith(open)) {
-                out = out.substring(open.length()).trim();
-            }
-            if (out.endsWith(close)) {
-                out = out.substring(0, out.length() - close.length()).trim();
-            }
-        }
+        String out = stripLeakedNonceTags(raw).trim();
         Matcher m = CODE_FENCE_RE.matcher(out);
         if (m.matches()) {
             out = m.group(1).trim();

@@ -253,7 +253,7 @@ public class TranslatorEngineTest {
 
         aiState.providers.add(cloud);
         aiState.providers.add(local);
-        aiState.taskRoutes.put(AiTaskSlot.FAST_TRANSLATE.id, AiModelRef.of("prov_cloud", "gpt-4o-mini"));
+        aiState.taskRoutes.put(AiTaskSlot.FAST_TRANSLATE.id, new AiModelRef("prov_cloud", "gpt-4o-mini"));
         AiConfig.resetForTests(aiState);
 
         // 1. Secret chat + Google/DeepL/Cloud OpenAI MUST return null regardless of autoFallback
@@ -281,7 +281,7 @@ public class TranslatorEngineTest {
                 TranslatorHooks.preparePrivacySafeState(0, normalDialogId, cloudAiWithFallback));
 
         // 3. Secret chat + Local LLM endpoint is allowed ONLY with autoFallback forced to false
-        aiState.taskRoutes.put(AiTaskSlot.FAST_TRANSLATE.id, AiModelRef.of("prov_local", "qwen2.5:7b"));
+        aiState.taskRoutes.put(AiTaskSlot.FAST_TRANSLATE.id, new AiModelRef("prov_local", "qwen2.5:7b"));
         AiConfig.resetForTests(aiState);
 
         State localReq = new State();
@@ -309,7 +309,7 @@ public class TranslatorEngineTest {
         local.enabled = true;
         local.upsertModel(AiModelEntry.create("qwen2.5:7b"));
         aiState.providers.add(local);
-        aiState.taskRoutes.put(AiTaskSlot.FAST_TRANSLATE.id, AiModelRef.of("prov_local", "qwen2.5:7b"));
+        aiState.taskRoutes.put(AiTaskSlot.FAST_TRANSLATE.id, new AiModelRef("prov_local", "qwen2.5:7b"));
         AiConfig.resetForTests(aiState);
 
         HiddenChatsConfig.State hiddenCfg = new HiddenChatsConfig.State();

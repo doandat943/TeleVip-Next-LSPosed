@@ -328,9 +328,6 @@ public final class JsonConfigStore<T> {
         if (loaded == null) {
             loaded = createDefault();
         }
-        if (normalizer != null) {
-            normalizer.accept(loaded);
-        }
         return loaded;
     }
 

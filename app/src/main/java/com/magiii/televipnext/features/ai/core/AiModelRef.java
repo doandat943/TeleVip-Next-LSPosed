@@ -13,30 +13,17 @@ public final class AiModelRef {
     public AiModelRef() {}
 
     public AiModelRef(String providerId, String modelId) {
-        this.providerId = providerId != null ? providerId.trim() : "";
-        this.modelId = modelId != null ? modelId.trim() : "";
-    }
-
-    public static AiModelRef of(String providerId, String modelId) {
-        return new AiModelRef(providerId, modelId);
+        this.providerId = AiModelUtil.safeTrim(providerId);
+        this.modelId = AiModelUtil.safeTrim(modelId);
     }
 
     public boolean isEmpty() {
-        return providerId == null || providerId.trim().isEmpty()
-                || modelId == null || modelId.trim().isEmpty();
-    }
-
-    public AiModelRef copy() {
-        return new AiModelRef(providerId, modelId);
+        return AiModelUtil.safeTrim(providerId).isEmpty() || AiModelUtil.safeTrim(modelId).isEmpty();
     }
 
     public void normalize() {
-        providerId = providerId != null ? providerId.trim() : "";
-        modelId = modelId != null ? modelId.trim() : "";
-    }
-
-    public String toKey() {
-        return (providerId != null ? providerId : "") + "::" + (modelId != null ? modelId : "");
+        providerId = AiModelUtil.safeTrim(providerId);
+        modelId = AiModelUtil.safeTrim(modelId);
     }
 
     @Override
@@ -55,6 +42,6 @@ public final class AiModelRef {
 
     @Override
     public String toString() {
-        return toKey();
+        return (providerId != null ? providerId : "") + "::" + (modelId != null ? modelId : "");
     }
 }

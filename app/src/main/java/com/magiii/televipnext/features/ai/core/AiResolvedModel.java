@@ -3,9 +3,9 @@ package com.magiii.televipnext.features.ai.core;
 import java.util.List;
 
 /**
- * Runtime execution binding pairing an {@link AiProvider} connection with one concrete
+ * Runtime execution binding pairing an {@link AiProvider} connection snapshot with one concrete
  * {@link AiModelEntry}. Used by {@link AiHttpClient}, {@link com.magiii.televipnext.features.ai.media.AiSttEngine},
- * and UI model pickers without duplicating provider credentials across models.
+ * and UI model pickers without duplicating provider credentials or cloning the full provider catalog.
  */
 public final class AiResolvedModel {
 
@@ -16,14 +16,10 @@ public final class AiResolvedModel {
         if (provider == null || model == null) {
             throw new IllegalArgumentException("provider and model must be non-null");
         }
-        this.provider = provider.copy();
+        this.provider = provider.copyConnectionOnly();
         this.provider.normalize();
         this.model = model.copy();
         this.model.normalize();
-    }
-
-    public AiResolvedModel copy() {
-        return new AiResolvedModel(provider, model);
     }
 
     public AiModelRef toRef() {
@@ -63,10 +59,6 @@ public final class AiResolvedModel {
 
     public List<String> getApiKeyPool() {
         return provider.getApiKeyPool();
-    }
-
-    public boolean hasApiKey() {
-        return provider.hasApiKey();
     }
 
     public boolean isLocalEndpoint() {

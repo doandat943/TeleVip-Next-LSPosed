@@ -7,8 +7,8 @@ import com.magiii.televipnext.core.logging.Logger;
 
 import java.nio.charset.StandardCharsets;
 import java.security.KeyStore;
-import java.security.SecureRandom;
 import java.util.Base64;
+import java.util.Locale;
 
 import javax.crypto.Cipher;
 import javax.crypto.KeyGenerator;
@@ -16,10 +16,10 @@ import javax.crypto.SecretKey;
 import javax.crypto.spec.GCMParameterSpec;
 
 /**
- * Encrypts AI API keys at rest using AndroidKeyStore AES-256-GCM ({@code enc:v1:<iv>:<ct>}),
- * falling back gracefully to plaintext on JVM unit tests or restricted host environments
- * where AndroidKeyStore is unavailable. Transient KeyStore errors never latch a permanent
- * broken state, preventing silent API key loss on subsequent saves.
+ * Encrypts AI API keys at rest using AndroidKeyStore AES-256-GCM ({@code enc:v1:<iv>:<ct>}).
+ * On Android/Dalvik, refuses silent plaintext downgrade on KeyStore errors (throwing so saves
+ * never wipe encrypted keys); on host JVM unit tests without AndroidKeyStore, passes plaintext
+ * through so pure-JVM tests run deterministically.
  */
 public final class AiKeyStore {
 
@@ -28,7 +28,6 @@ public final class AiKeyStore {
     private static final String TRANSFORMATION = "AES/GCM/NoPadding";
     private static final String PREFIX = "enc:v1:";
     private static final int GCM_TAG_BITS = 128;
-    private static final int GCM_IV_BYTES = 12;
     private static volatile SecretKey cachedKey;
 
     private AiKeyStore() {}
@@ -38,7 +37,7 @@ public final class AiKeyStore {
         if (isProtected(plaintext)) return plaintext;
         Throwable failure = null;
         try {
-            SecretKey key = getOrCreateKey();
+            SecretKey key = getKey(true);
             if (key != null) {
                 Cipher cipher = Cipher.getInstance(TRANSFORMATION);
                 cipher.init(Cipher.ENCRYPT_MODE, key);
@@ -76,7 +75,7 @@ public final class AiKeyStore {
             boolean ok = (c >= 'A' && c <= 'Z')
                     || (c >= 'a' && c <= 'z')
                     || (c >= '0' && c <= '9')
-                    || c == '+' || c == '/' || c == '=' || c == '_' || c == '-';
+                    || c == '+' || c == '/' || c == '=';
             if (!ok) return false;
         }
         return true;
@@ -84,58 +83,35 @@ public final class AiKeyStore {
 
     private static boolean isAndroidRuntime() {
         String vm = System.getProperty("java.vm.name");
-        return vm != null && vm.toLowerCase(java.util.Locale.ROOT).contains("dalvik");
+        return vm != null && vm.toLowerCase(Locale.ROOT).contains("dalvik");
     }
 
-    public static String encryptWithKey(String plaintext, SecretKey key) throws Exception {
-        if (plaintext == null || plaintext.isEmpty()) return "";
-        if (isProtected(plaintext)) return plaintext;
-        if (key == null) throw new IllegalArgumentException("SecretKey must not be null");
-        byte[] iv = new byte[GCM_IV_BYTES];
-        new SecureRandom().nextBytes(iv);
-        Cipher cipher = Cipher.getInstance(TRANSFORMATION);
-        cipher.init(Cipher.ENCRYPT_MODE, key, new GCMParameterSpec(GCM_TAG_BITS, iv));
-        byte[] ct = cipher.doFinal(plaintext.getBytes(StandardCharsets.UTF_8));
-        return PREFIX + Base64.getEncoder().encodeToString(iv)
-                + ":" + Base64.getEncoder().encodeToString(ct);
-    }
-
-    public static String decryptWithKey(String stored, SecretKey key) throws Exception {
+    static String decryptWithKey(String stored, SecretKey key) throws Exception {
         if (stored == null || stored.isEmpty()) return "";
         if (!stored.startsWith(PREFIX)) return stored;
+        if (!isProtected(stored)) return "";
+        if (key == null) return null;
         String rest = stored.substring(PREFIX.length());
         int colon = rest.indexOf(':');
-        if (colon <= 0 || colon + 1 >= rest.length()) return "";
-        if (key == null) return null;
-        byte[] iv = decodeBase64Segment(rest.substring(0, colon));
-        byte[] ct = decodeBase64Segment(rest.substring(colon + 1));
+        byte[] iv = Base64.getDecoder().decode(rest.substring(0, colon));
+        byte[] ct = Base64.getDecoder().decode(rest.substring(colon + 1));
         Cipher cipher = Cipher.getInstance(TRANSFORMATION);
         cipher.init(Cipher.DECRYPT_MODE, key, new GCMParameterSpec(GCM_TAG_BITS, iv));
         byte[] pt = cipher.doFinal(ct);
         return new String(pt, StandardCharsets.UTF_8);
     }
 
-    private static byte[] decodeBase64Segment(String segment) {
-        if (segment.indexOf('-') >= 0 || segment.indexOf('_') >= 0) {
-            return Base64.getUrlDecoder().decode(segment);
-        }
-        return Base64.getDecoder().decode(segment);
-    }
-
     /**
-     * Decrypts a stored secret, returning {@code ""} only for blank input, plaintext as-is,
+     * Decrypts a stored secret, returning {@code ""} for blank/malformed input, plaintext as-is,
      * decrypted plaintext on success, or {@code null} when ciphertext could not be decrypted
-     * (so passive saves can preserve the ciphertext instead of erasing stored secrets).
+     * (so passive saves preserve ciphertext instead of erasing stored secrets).
      */
-    public static String unprotectStrict(String stored) {
+    static String unprotectStrict(String stored) {
         if (stored == null || stored.isEmpty()) return "";
         if (!stored.startsWith(PREFIX)) return stored;
-        String rest = stored.substring(PREFIX.length());
-        int colon = rest.indexOf(':');
-        if (colon <= 0 || colon + 1 >= rest.length()) return "";
+        if (!isProtected(stored)) return "";
         try {
-            SecretKey key = getExistingKey();
-            return decryptWithKey(stored, key);
+            return decryptWithKey(stored, getKey(false));
         } catch (Throwable t) {
             cachedKey = null;
             Logger.w("AiKeyStore: unprotect failed (" + t.getClass().getSimpleName() + ")");
@@ -149,25 +125,7 @@ public final class AiKeyStore {
         return dec != null ? dec : stored;
     }
 
-    public static String unprotect(String stored) {
-        String dec = unprotectStrict(stored);
-        return dec != null ? dec : "";
-    }
-
-    private static SecretKey getExistingKey() throws Exception {
-        SecretKey k = cachedKey;
-        if (k != null) return k;
-        synchronized (AiKeyStore.class) {
-            if (cachedKey != null) return cachedKey;
-            KeyStore ks = KeyStore.getInstance(KEYSTORE_PROVIDER);
-            ks.load(null);
-            if (!ks.containsAlias(KEY_ALIAS)) return null;
-            cachedKey = (SecretKey) ks.getKey(KEY_ALIAS, null);
-            return cachedKey;
-        }
-    }
-
-    private static SecretKey getOrCreateKey() throws Exception {
+    private static SecretKey getKey(boolean create) throws Exception {
         SecretKey k = cachedKey;
         if (k != null) return k;
         synchronized (AiKeyStore.class) {
@@ -178,6 +136,7 @@ public final class AiKeyStore {
                 cachedKey = (SecretKey) ks.getKey(KEY_ALIAS, null);
                 return cachedKey;
             }
+            if (!create) return null;
             KeyGenerator kg = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, KEYSTORE_PROVIDER);
             KeyGenParameterSpec spec = new KeyGenParameterSpec.Builder(
                     KEY_ALIAS,

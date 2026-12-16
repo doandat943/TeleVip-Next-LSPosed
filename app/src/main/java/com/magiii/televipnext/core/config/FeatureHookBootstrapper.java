@@ -2,7 +2,12 @@ package com.magiii.televipnext.core.config;
 
 import com.magiii.televipnext.telegram.clients.ClientManager;
 import com.magiii.televipnext.telegram.clients.Telegraph;
-import com.magiii.televipnext.features.ai.AiFeatureBootstrap;
+import com.magiii.televipnext.features.ai.hooks.AiChatCatchupHooks;
+import com.magiii.televipnext.features.ai.hooks.AiComposerCopilotHooks;
+import com.magiii.televipnext.features.ai.hooks.AiPhotoViewerHooks;
+import com.magiii.televipnext.features.ai.hooks.AiVoiceSttHooks;
+import com.magiii.televipnext.features.ai.hooks.NativeTelegramAiHooks;
+import com.magiii.televipnext.features.ai.tools.AiMcpClient;
 import com.magiii.televipnext.features.chats.automation.AutoForwardConfig;
 import com.magiii.televipnext.features.chats.automation.AutoForwardHooks;
 import com.magiii.televipnext.features.chats.automation.AutoReplyConfig;
@@ -294,7 +299,12 @@ public final class FeatureHookBootstrapper {
         if (CallPeerInfoHook.isEnabled()) ensureHooked("CallPeerInfoHook", CallPeerInfoHook::init);
         if (ConfigManager.callRecording != null) ensureHooked("CallRecordingHooks", CallRecordingHooks::init);
         if (KeepDisappearingMedia.isReportViewedKeepLocalEnabled()) ensureHooked("KeepDisappearingMedia", KeepDisappearingMedia::init);
-        ensureHooked("AiFeatureBootstrap", AiFeatureBootstrap::init);
+        ensureHooked("AiMcpClient", AiMcpClient::init);
+        ensureHooked("AiChatCatchupHooks", AiChatCatchupHooks::init);
+        ensureHooked("NativeTelegramAiHooks", NativeTelegramAiHooks::init);
+        ensureHooked("AiVoiceSttHooks", AiVoiceSttHooks::init);
+        ensureHooked("AiPhotoViewerHooks", AiPhotoViewerHooks::init);
+        ensureHooked("AiComposerCopilotHooks", AiComposerCopilotHooks::init);
         ensureHooked("TelegramThemeEngine", TelegramThemeEngine::init);
         ensureHooked("ChatWallpaperEngine", ChatWallpaperEngine::init);
         ensureHooked("MainWallpaperEngine", MainWallpaperEngine::init);

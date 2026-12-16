@@ -1,42 +1,41 @@
 package com.magiii.televipnext.features.ai.core;
 
-import com.google.gson.Gson;
-import com.google.gson.GsonBuilder;
 import com.magiii.televipnext.core.config.JsonConfigStore;
 import com.magiii.televipnext.core.i18n.Keys;
-import com.magiii.televipnext.core.logging.Logger;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import java.util.function.Consumer;
+import java.util.function.UnaryOperator;
 
 /**
- * Single source of truth for TeleVip AI Platform configuration (Schema v2):
+ * Single source of truth for TeleVip AI Platform configuration:
  * <ul>
- *     <li>Decoupled {@code Provider (1) -> Models (N)} catalog with API keys encrypted at rest
- *         via {@link AiKeyStore}.</li>
- *     <li>Per-task default model routing ({@link AiTaskSlot} -&gt; {@link AiModelRef}) with
- *         optional global {@link State#fallbackModel} failover and MRU {@link State#recentModels}.</li>
+ *     <li>Decoupled {@code Provider (1) -> Models (N)} catalog with secrets encrypted at rest via {@link AiKeyStore}.</li>
+ *     <li>Per-task default model routing ({@link AiTaskSlot} -&gt; {@link AiModelRef}), fallback failover, and MRU recents.</li>
  *     <li>Modular {@link AiToolConnector} (Remote MCP / REST Search) connectors.</li>
- *     <li>Global privacy &amp; runtime guards (Secret Chat block, Hidden Chats block, thinking strip, concurrency).</li>
+ *     <li>Global privacy and runtime guards.</li>
  * </ul>
  */
 public final class AiConfig {
 
-    public static final int SCHEMA_VERSION = 2;
-    public static final int MAX_RECENT_MODELS = 8;
+    private static final int MAX_RECENT_MODELS = 8;
 
-    private static final Gson GSON = new GsonBuilder().disableHtmlEscaping().create();
     private static final JsonConfigStore<State> STORE = JsonConfigStore
             .builder(State.class,
                     JsonConfigStore.configPrefsStorage(Keys.AiSettingsData, Keys.AiSettings),
                     State::new)
-            .gson(GSON)
+            .gson(AiProtocolCodec.GSON)
             .copy(State::copy)
+            .afterLoad(AiConfig::unprotectKeys)
             .normalizer(State::normalize)
-            .customParser(AiConfig::parseFromStorageJson)
             .beforeSave(AiConfig::protectKeysForStorage)
             .mirrorEnabled(State::hasAnyReadyModel)
             .build();
@@ -44,7 +43,6 @@ public final class AiConfig {
     private AiConfig() {}
 
     public static final class State {
-        public int schemaVersion = SCHEMA_VERSION;
         public List<AiProvider> providers = new ArrayList<>();
         public Map<String, AiModelRef> taskRoutes = new LinkedHashMap<>();
         public AiModelRef fallbackModel = null;
@@ -65,33 +63,20 @@ public final class AiConfig {
 
         public State copy() {
             State c = new State();
-            c.schemaVersion = SCHEMA_VERSION;
-            c.providers = new ArrayList<>();
-            if (providers != null) {
-                for (AiProvider p : providers) {
-                    if (p != null) c.providers.add(p.copy());
+            for (AiProvider p : providers) {
+                if (p != null) c.providers.add(p.copy());
+            }
+            for (Map.Entry<String, AiModelRef> e : taskRoutes.entrySet()) {
+                if (e.getKey() != null && e.getValue() != null) {
+                    c.taskRoutes.put(e.getKey(), e.getValue());
                 }
             }
-            c.taskRoutes = new LinkedHashMap<>();
-            if (taskRoutes != null) {
-                for (Map.Entry<String, AiModelRef> e : taskRoutes.entrySet()) {
-                    if (e.getKey() != null && e.getValue() != null) {
-                        c.taskRoutes.put(e.getKey(), e.getValue().copy());
-                    }
-                }
+            c.fallbackModel = fallbackModel;
+            for (AiModelRef r : recentModels) {
+                if (r != null) c.recentModels.add(r);
             }
-            c.fallbackModel = fallbackModel != null ? fallbackModel.copy() : null;
-            c.recentModels = new ArrayList<>();
-            if (recentModels != null) {
-                for (AiModelRef r : recentModels) {
-                    if (r != null) c.recentModels.add(r.copy());
-                }
-            }
-            c.toolConnectors = new ArrayList<>();
-            if (toolConnectors != null) {
-                for (AiToolConnector tc : toolConnectors) {
-                    if (tc != null) c.toolConnectors.add(tc.copy());
-                }
+            for (AiToolConnector tc : toolConnectors) {
+                if (tc != null) c.toolConnectors.add(tc.copy());
             }
             c.blockSecretChats = blockSecretChats;
             c.blockHiddenChats = blockHiddenChats;
@@ -105,7 +90,6 @@ public final class AiConfig {
         }
 
         public void normalize() {
-            schemaVersion = SCHEMA_VERSION;
             if (providers == null) providers = new ArrayList<>();
             if (taskRoutes == null) taskRoutes = new LinkedHashMap<>();
             if (recentModels == null) recentModels = new ArrayList<>();
@@ -113,15 +97,14 @@ public final class AiConfig {
 
             // 1. Providers & nested models
             List<AiProvider> cleanProviders = new ArrayList<>();
-            List<String> validProviderIds = new ArrayList<>();
+            Set<String> validProviderIds = new HashSet<>();
             for (AiProvider p : providers) {
                 if (p == null) continue;
-                if (p.id == null || p.id.trim().isEmpty()) {
+                if (AiModelUtil.safeTrim(p.id).isEmpty()) {
                     p.id = generateProviderId();
                 }
                 p.normalize();
-                if (!validProviderIds.contains(p.id)) {
-                    validProviderIds.add(p.id);
+                if (validProviderIds.add(p.id)) {
                     cleanProviders.add(p);
                 }
             }
@@ -139,9 +122,9 @@ public final class AiConfig {
                 }
             }
             if (!cleanRoutes.containsKey(AiTaskSlot.DEFAULT_CHAT.id)) {
-                AiResolvedModel first = findFirstAvailableModel();
-                if (first != null) {
-                    cleanRoutes.put(AiTaskSlot.DEFAULT_CHAT.id, first.toRef());
+                AiModelRef firstRef = findFirstAvailableModelRef();
+                if (firstRef != null) {
+                    cleanRoutes.put(AiTaskSlot.DEFAULT_CHAT.id, firstRef);
                 }
             }
             taskRoutes = cleanRoutes;
@@ -168,45 +151,42 @@ public final class AiConfig {
 
             // 5. Tool / MCP connectors
             List<AiToolConnector> cleanTools = new ArrayList<>();
-            List<String> seenToolIds = new ArrayList<>();
+            Set<String> seenToolIds = new HashSet<>();
             for (AiToolConnector tc : toolConnectors) {
                 if (tc == null) continue;
-                if (tc.id == null || tc.id.trim().isEmpty()) {
+                if (AiModelUtil.safeTrim(tc.id).isEmpty()) {
                     tc.id = generateToolConnectorId();
                 }
                 tc.normalize();
-                if (!seenToolIds.contains(tc.id)) {
-                    seenToolIds.add(tc.id);
+                if (seenToolIds.add(tc.id)) {
                     cleanTools.add(tc);
                 }
             }
             toolConnectors = cleanTools;
 
-            if (maxConcurrency < 1) maxConcurrency = 1;
-            if (maxConcurrency > 8) maxConcurrency = 8;
-            if (defaultContextMessages < 0) defaultContextMessages = 0;
-            if (defaultContextMessages > 500) defaultContextMessages = 500;
+            maxConcurrency = Math.max(1, Math.min(8, maxConcurrency));
+            defaultContextMessages = Math.max(0, Math.min(500, defaultContextMessages));
         }
 
         public AiProvider findProviderById(String id) {
-            if (id == null || id.trim().isEmpty() || providers == null) return null;
-            String needle = id.trim();
+            String needle = AiModelUtil.safeTrim(id);
+            if (needle.isEmpty()) return null;
             for (AiProvider p : providers) {
-                if (p != null && needle.equals(p.id)) return p;
+                if (needle.equals(p.id)) return p;
             }
             return null;
         }
 
         public AiToolConnector findToolConnectorById(String id) {
-            if (id == null || id.trim().isEmpty() || toolConnectors == null) return null;
-            String needle = id.trim();
+            String needle = AiModelUtil.safeTrim(id);
+            if (needle.isEmpty()) return null;
             for (AiToolConnector tc : toolConnectors) {
-                if (tc != null && needle.equals(tc.id)) return tc;
+                if (needle.equals(tc.id)) return tc;
             }
             return null;
         }
 
-        public boolean hasModelRef(AiModelRef ref) {
+        private boolean hasModelRef(AiModelRef ref) {
             if (ref == null || ref.isEmpty()) return false;
             AiProvider p = findProviderById(ref.providerId);
             return p != null && p.findModel(ref.modelId) != null;
@@ -223,32 +203,24 @@ public final class AiConfig {
 
         /**
          * Resolves the effective model for {@code slot}, inheriting {@link AiTaskSlot#DEFAULT_CHAT}
-         * when a specialized slot is left unassigned, then falling back to the first ready model.
+         * when a specialized slot is unassigned, then falling back to the first ready model.
          */
         public AiResolvedModel resolveModel(AiTaskSlot slot) {
             AiTaskSlot target = slot != null ? slot : AiTaskSlot.DEFAULT_CHAT;
-            if (taskRoutes != null) {
-                AiResolvedModel assigned = resolveRef(taskRoutes.get(target.id));
-                if (assigned != null && assigned.isReady()) return assigned;
+            AiResolvedModel assigned = resolveRef(taskRoutes.get(target.id));
+            if (assigned != null && assigned.isReady()) return assigned;
 
-                if (target == AiTaskSlot.AUDIO_STT) {
-                    AiResolvedModel def = resolveRef(taskRoutes.get(AiTaskSlot.DEFAULT_CHAT.id));
-                    if (def != null && def.isReady() && isSttCapableModel(def)) return def;
-                    return findFirstSttCapableModel();
-                }
-
-                if (target != AiTaskSlot.DEFAULT_CHAT) {
-                    AiResolvedModel def = resolveRef(taskRoutes.get(AiTaskSlot.DEFAULT_CHAT.id));
-                    if (def != null && def.isReady()) return def;
-                }
+            if (target == AiTaskSlot.AUDIO_STT) {
+                AiResolvedModel def = resolveRef(taskRoutes.get(AiTaskSlot.DEFAULT_CHAT.id));
+                if (def != null && def.isReady() && isSttCapableModel(def)) return def;
+                return findFirstSttCapableModel();
             }
-            return target == AiTaskSlot.AUDIO_STT ? findFirstSttCapableModel() : findFirstAvailableModel();
-        }
 
-        public boolean hasExplicitRoute(AiTaskSlot slot) {
-            if (slot == null || taskRoutes == null) return false;
-            AiResolvedModel assigned = resolveRef(taskRoutes.get(slot.id));
-            return assigned != null && assigned.isReady();
+            if (target != AiTaskSlot.DEFAULT_CHAT) {
+                AiResolvedModel def = resolveRef(taskRoutes.get(AiTaskSlot.DEFAULT_CHAT.id));
+                if (def != null && def.isReady()) return def;
+            }
+            return findFirstAvailableModel();
         }
 
         public AiResolvedModel resolveFallbackModel(AiResolvedModel primary) {
@@ -260,23 +232,33 @@ public final class AiConfig {
         }
 
         private AiResolvedModel findFirstSttCapableModel() {
-            if (providers == null) return null;
             for (AiProvider p : providers) {
-                if (p == null || !p.isConnectionReady()) continue;
+                if (!p.isConnectionReady()) continue;
+                AiProtocol proto = p.resolveProtocol();
+                if (proto == AiProtocol.ANTHROPIC) continue;
                 for (AiModelEntry m : p.getEnabledModels()) {
-                    AiResolvedModel candidate = new AiResolvedModel(p, m);
-                    if (isSttCapableModel(candidate)) {
-                        return candidate;
+                    if (isSttCapableEntry(proto, m)) {
+                        return new AiResolvedModel(p, m);
                     }
                 }
             }
             return null;
         }
 
-        private AiResolvedModel findFirstAvailableModel() {
-            if (providers == null) return null;
+        private AiModelRef findFirstAvailableModelRef() {
             for (AiProvider p : providers) {
-                if (p == null || !p.isConnectionReady()) continue;
+                if (!p.isConnectionReady()) continue;
+                List<AiModelEntry> enabled = p.getEnabledModels();
+                if (!enabled.isEmpty()) {
+                    return new AiModelRef(p.id, enabled.get(0).id);
+                }
+            }
+            return null;
+        }
+
+        private AiResolvedModel findFirstAvailableModel() {
+            for (AiProvider p : providers) {
+                if (!p.isConnectionReady()) continue;
                 List<AiModelEntry> enabled = p.getEnabledModels();
                 if (!enabled.isEmpty()) {
                     return new AiResolvedModel(p, enabled.get(0));
@@ -286,18 +268,14 @@ public final class AiConfig {
         }
 
         public boolean hasAnyLocalReadyModel() {
-            if (providers == null) return false;
             for (AiProvider p : providers) {
-                if (p != null && p.enabled && p.isLocalEndpoint() && p.isConnectionReady() && p.hasAnyReadyModel()) {
-                    return true;
-                }
+                if (p.isLocalEndpoint() && p.hasAnyReadyModel()) return true;
             }
             return false;
         }
 
         public List<AiResolvedModel> listRecentReadyModels() {
             List<AiResolvedModel> out = new ArrayList<>();
-            if (recentModels == null) return out;
             for (AiModelRef ref : recentModels) {
                 AiResolvedModel resolved = resolveRef(ref);
                 if (resolved != null && resolved.isReady()) {
@@ -309,56 +287,50 @@ public final class AiConfig {
 
         public List<AiToolConnector> getEnabledToolConnectors() {
             List<AiToolConnector> out = new ArrayList<>();
-            if (toolConnectors == null) return out;
             for (AiToolConnector tc : toolConnectors) {
-                if (tc != null && tc.isReady()) {
-                    out.add(tc.copy());
-                }
+                if (tc.isReady()) out.add(tc);
             }
-            return out;
+            return Collections.unmodifiableList(out);
         }
 
         public boolean hasAnyReadyModel() {
-            if (providers == null) return false;
             for (AiProvider p : providers) {
-                if (p != null && p.hasAnyReadyModel()) return true;
+                if (p.hasAnyReadyModel()) return true;
             }
             return false;
         }
 
         public boolean hasAnyApiKey() {
-            if (providers != null) {
-                for (AiProvider p : providers) {
-                    if (p != null && p.hasApiKey()) return true;
-                }
+            for (AiProvider p : providers) {
+                if (p.hasApiKey()) return true;
             }
-            if (toolConnectors != null) {
-                for (AiToolConnector tc : toolConnectors) {
-                    if (tc != null && tc.hasApiKey()) return true;
-                }
+            for (AiToolConnector tc : toolConnectors) {
+                if (tc.hasApiKey()) return true;
             }
             return false;
         }
 
         public int countTotalEnabledModels() {
             int total = 0;
-            if (providers != null) {
-                for (AiProvider p : providers) {
-                    if (p != null && p.enabled) {
-                        total += p.getEnabledModels().size();
-                    }
+            for (AiProvider p : providers) {
+                if (p.enabled) {
+                    total += p.getEnabledModels().size();
                 }
             }
             return total;
         }
     }
 
+    private static String generateId(String prefix) {
+        return prefix + UUID.randomUUID().toString().replace("-", "").substring(0, 10);
+    }
+
     public static String generateProviderId() {
-        return "prov_" + UUID.randomUUID().toString().replace("-", "").substring(0, 10);
+        return generateId("prov_");
     }
 
     public static String generateToolConnectorId() {
-        return "tool_" + UUID.randomUUID().toString().replace("-", "").substring(0, 10);
+        return generateId("tool_");
     }
 
     public static int getVersion() {
@@ -369,16 +341,17 @@ public final class AiConfig {
         STORE.addListener(listener);
     }
 
-    public static void removeListener(Runnable listener) {
-        STORE.removeListener(listener);
-    }
-
     public static State getState() {
         return STORE.get();
     }
 
     public static State getMutableCopy() {
         return STORE.getCopy();
+    }
+
+    public static void update(Consumer<State> mutator) {
+        if (mutator == null) return;
+        STORE.update(mutator);
     }
 
     public static AiResolvedModel resolveModel(AiTaskSlot slot) {
@@ -401,36 +374,29 @@ public final class AiConfig {
         return getState().hasAnyLocalReadyModel();
     }
 
-    public static boolean isSttCapableModel(AiResolvedModel resolved) {
-        if (resolved == null || !resolved.isReady()) return false;
-        AiProtocol proto = resolved.resolveProtocol();
+    private static boolean isSttCapableEntry(AiProtocol proto, AiModelEntry model) {
         if (proto == AiProtocol.ANTHROPIC) return false;
         if (proto == AiProtocol.GEMINI_NATIVE) return true;
-        if (resolved.model != null && resolved.model.hasCapability(AiModelEntry.CAP_AUDIO)) return true;
-        String lower = resolved.getModelId().toLowerCase(java.util.Locale.US);
+        if (model.hasCapability(AiModelEntry.CAP_AUDIO)) return true;
+        String lower = model.id.toLowerCase(Locale.US);
         return lower.contains("whisper")
                 || lower.contains("transcribe")
                 || lower.contains("audio")
                 || lower.contains("stt");
     }
 
+    public static boolean isSttCapableModel(AiResolvedModel resolved) {
+        if (resolved == null || !resolved.isReady()) return false;
+        return isSttCapableEntry(resolved.resolveProtocol(), resolved.model);
+    }
+
     public static void recordRecentModel(AiModelRef ref) {
         if (ref == null || ref.isEmpty()) return;
-        State cur = getState();
-        if (!cur.hasModelRef(ref)) return;
-        if (!cur.recentModels.isEmpty() && ref.equals(cur.recentModels.get(0))) {
-            return;
-        }
-        STORE.update(next -> {
-            if (!next.hasModelRef(ref)) return;
-            if (!next.recentModels.isEmpty() && ref.equals(next.recentModels.get(0))) {
-                return;
-            }
-            next.recentModels.removeIf(r -> r != null && ref.equals(r));
-            next.recentModels.add(0, ref.copy());
-            while (next.recentModels.size() > MAX_RECENT_MODELS) {
-                next.recentModels.remove(next.recentModels.size() - 1);
-            }
+        STORE.updateIfChanged(next -> {
+            if (!next.hasModelRef(ref)) return false;
+            if (!next.recentModels.isEmpty() && ref.equals(next.recentModels.get(0))) return false;
+            next.recentModels.add(0, ref);
+            return true;
         });
     }
 
@@ -444,83 +410,65 @@ public final class AiConfig {
     }
 
     public static String formatSummaryLabel(State state, String unconfiguredLabel) {
-        if (state == null || state.providers == null || state.providers.isEmpty()) {
+        if (state == null || state.providers.isEmpty()) {
             return unconfiguredLabel;
         }
         AiResolvedModel def = state.resolveModel(AiTaskSlot.DEFAULT_CHAT);
         if (def == null) return unconfiguredLabel;
         int totalModels = state.countTotalEnabledModels();
         String base = def.getModelDisplayName();
-        if (totalModels > 1) {
-            return base + " (+" + (totalModels - 1) + ")";
+        return totalModels > 1 ? (base + " (+" + (totalModels - 1) + ")") : base;
+    }
+
+    private static State transformSecrets(State state, UnaryOperator<String> fn) {
+        if (state == null) return null;
+        if (state.providers != null) {
+            for (AiProvider p : state.providers) {
+                if (p == null) continue;
+                if (p.apiKeys != null && !p.apiKeys.isEmpty()) {
+                    p.apiKeys = fn.apply(p.apiKeys);
+                }
+                if (p.extraHeadersJson != null && !p.extraHeadersJson.isEmpty()) {
+                    p.extraHeadersJson = fn.apply(p.extraHeadersJson);
+                }
+            }
         }
-        return base;
+        if (state.toolConnectors != null) {
+            for (AiToolConnector tc : state.toolConnectors) {
+                if (tc == null) continue;
+                if (tc.apiKey != null && !tc.apiKey.isEmpty()) {
+                    tc.apiKey = fn.apply(tc.apiKey);
+                }
+                if (tc.extraHeadersJson != null && !tc.extraHeadersJson.isEmpty()) {
+                    tc.extraHeadersJson = fn.apply(tc.extraHeadersJson);
+                }
+            }
+        }
+        return state;
     }
 
     private static State protectKeysForStorage(State disk) {
-        if (disk == null) return new State();
-        for (AiProvider p : disk.providers) {
-            if (p.apiKeys != null && !p.apiKeys.isEmpty()) {
-                p.apiKeys = AiKeyStore.protect(p.apiKeys);
-            }
-            if (p.extraHeadersJson != null && !p.extraHeadersJson.isEmpty()) {
-                p.extraHeadersJson = AiKeyStore.protect(p.extraHeadersJson);
-            }
-        }
-        for (AiToolConnector tc : disk.toolConnectors) {
-            if (tc.apiKey != null && !tc.apiKey.isEmpty()) {
-                tc.apiKey = AiKeyStore.protect(tc.apiKey);
-            }
-            if (tc.extraHeadersJson != null && !tc.extraHeadersJson.isEmpty()) {
-                tc.extraHeadersJson = AiKeyStore.protect(tc.extraHeadersJson);
-            }
-        }
-        return disk;
+        return transformSecrets(disk, AiKeyStore::protect);
+    }
+
+    private static State unprotectKeys(State loaded) {
+        return transformSecrets(loaded, AiKeyStore::unprotectOrKeep);
     }
 
     /**
-     * Serializes state for local disk persistence with provider &amp; tool API keys encrypted via {@link AiKeyStore}.
+     * Serializes state for local disk persistence with provider &amp; tool secrets encrypted via {@link AiKeyStore}.
      */
     public static String serializeForStorage(State plainState) {
-        return GSON.toJson(protectKeysForStorage(plainState.copy()));
+        State working = plainState != null ? plainState.copy() : new State();
+        working.normalize();
+        return AiProtocolCodec.GSON.toJson(protectKeysForStorage(working));
     }
 
     /**
-     * Parses a persisted Schema v2 JSON blob (decrypting any {@link AiKeyStore}-protected API keys).
+     * Parses a persisted JSON blob (decrypting any {@link AiKeyStore}-protected secrets).
      */
     public static State parseFromStorageJson(String rawJson) {
-        if (rawJson == null || rawJson.trim().isEmpty()) return null;
-        try {
-            State s = GSON.fromJson(rawJson, State.class);
-            if (s == null) return null;
-            if (s.providers != null) {
-                for (AiProvider p : s.providers) {
-                    if (p == null) continue;
-                    if (p.apiKeys != null && !p.apiKeys.isEmpty()) {
-                        p.apiKeys = AiKeyStore.unprotectOrKeep(p.apiKeys);
-                    }
-                    if (p.extraHeadersJson != null && !p.extraHeadersJson.isEmpty()) {
-                        p.extraHeadersJson = AiKeyStore.unprotectOrKeep(p.extraHeadersJson);
-                    }
-                }
-            }
-            if (s.toolConnectors != null) {
-                for (AiToolConnector tc : s.toolConnectors) {
-                    if (tc == null) continue;
-                    if (tc.apiKey != null && !tc.apiKey.isEmpty()) {
-                        tc.apiKey = AiKeyStore.unprotectOrKeep(tc.apiKey);
-                    }
-                    if (tc.extraHeadersJson != null && !tc.extraHeadersJson.isEmpty()) {
-                        tc.extraHeadersJson = AiKeyStore.unprotectOrKeep(tc.extraHeadersJson);
-                    }
-                }
-            }
-            s.normalize();
-            return s;
-        } catch (Throwable t) {
-            Logger.e(t);
-            return null;
-        }
+        return STORE.parseFromJson(rawJson);
     }
 
     /** Test hook to inject deterministic state in JVM unit tests. */

@@ -1,13 +1,12 @@
 package com.magiii.televipnext.features.ai.core;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * Decoupled AI API provider connection vault owning {@code 1 -> N} {@link AiModelEntry} models.
- * <p>
- * Stores endpoint, standard protocol, encrypted API key pool (supporting round-robin rotation
- * and failover), optional custom headers, and the user's enabled model catalog for this provider.
  */
 public final class AiProvider {
 
@@ -25,18 +24,13 @@ public final class AiProvider {
     public static AiProvider createBlank(String providerId, AiProtocol protocol) {
         AiProtocol proto = protocol != null ? protocol : AiProtocol.OPENAI_RESPONSES;
         AiProvider p = new AiProvider();
-        p.id = safeTrim(providerId);
-        p.name = "";
+        p.id = AiModelUtil.safeTrim(providerId);
         p.protocol = proto.id;
         p.baseUrl = proto.defaultBaseUrl;
-        p.apiKeys = "";
-        p.extraHeadersJson = "";
-        p.enabled = true;
-        p.models = new ArrayList<>();
         return p;
     }
 
-    public AiProvider copy() {
+    AiProvider copyConnectionOnly() {
         AiProvider c = new AiProvider();
         c.id = id;
         c.name = name;
@@ -45,7 +39,11 @@ public final class AiProvider {
         c.apiKeys = apiKeys;
         c.extraHeadersJson = extraHeadersJson;
         c.enabled = enabled;
-        c.models = new ArrayList<>();
+        return c;
+    }
+
+    public AiProvider copy() {
+        AiProvider c = copyConnectionOnly();
         if (models != null) {
             for (AiModelEntry m : models) {
                 if (m != null) c.models.add(m.copy());
@@ -60,10 +58,10 @@ public final class AiProvider {
 
     public List<String> getApiKeyPool() {
         List<String> out = new ArrayList<>();
-        if (apiKeys == null || apiKeys.trim().isEmpty()) return out;
-        String[] parts = apiKeys.split("[,\\r\\n]+");
-        for (String part : parts) {
-            String trimmed = part != null ? part.trim() : "";
+        String raw = AiModelUtil.safeTrim(apiKeys);
+        if (raw.isEmpty()) return out;
+        for (String part : raw.split("[,\\r\\n]+")) {
+            String trimmed = part.trim();
             if (!trimmed.isEmpty() && !AiKeyStore.isProtected(trimmed) && !out.contains(trimmed)) {
                 out.add(trimmed);
             }
@@ -72,7 +70,15 @@ public final class AiProvider {
     }
 
     public boolean hasApiKey() {
-        return !getApiKeyPool().isEmpty();
+        String raw = AiModelUtil.safeTrim(apiKeys);
+        if (raw.isEmpty()) return false;
+        for (String part : raw.split("[,\\r\\n]+")) {
+            String trimmed = part.trim();
+            if (!trimmed.isEmpty() && !AiKeyStore.isProtected(trimmed)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public boolean isLocalEndpoint() {
@@ -80,37 +86,30 @@ public final class AiProvider {
     }
 
     public boolean isConnectionReady() {
-        if (!enabled) return false;
-        if (baseUrl == null || baseUrl.trim().isEmpty()) return false;
-        return hasApiKey() || isLocalEndpoint();
+        return enabled && !AiModelUtil.safeTrim(baseUrl).isEmpty() && (hasApiKey() || isLocalEndpoint());
     }
 
     public boolean hasAnyReadyModel() {
-        if (!isConnectionReady() || models == null) return false;
+        if (!isConnectionReady()) return false;
         for (AiModelEntry m : models) {
-            if (m != null && m.enabled && m.id != null && !m.id.trim().isEmpty()) {
-                return true;
-            }
+            if (m.enabled && !m.id.isEmpty()) return true;
         }
         return false;
     }
 
     public AiModelEntry findModel(String modelId) {
-        if (modelId == null || modelId.trim().isEmpty() || models == null) return null;
-        String needle = modelId.trim();
+        String needle = AiModelUtil.safeTrim(modelId);
+        if (needle.isEmpty()) return null;
         for (AiModelEntry m : models) {
-            if (m != null && needle.equals(m.id)) {
-                return m;
-            }
+            if (needle.equals(m.id)) return m;
         }
         return null;
     }
 
     public List<AiModelEntry> getEnabledModels() {
         List<AiModelEntry> out = new ArrayList<>();
-        if (models == null) return out;
         for (AiModelEntry m : models) {
-            if (m != null && m.enabled && m.id != null && !m.id.trim().isEmpty()) {
+            if (m.enabled && !m.id.isEmpty()) {
                 out.add(m);
             }
         }
@@ -122,10 +121,8 @@ public final class AiProvider {
         AiModelEntry copy = entry.copy();
         copy.normalize();
         if (copy.id.isEmpty()) return;
-        if (models == null) models = new ArrayList<>();
         for (int i = 0; i < models.size(); i++) {
-            AiModelEntry cur = models.get(i);
-            if (cur != null && copy.id.equals(cur.id)) {
+            if (copy.id.equals(models.get(i).id)) {
                 models.set(i, copy);
                 return;
             }
@@ -134,41 +131,36 @@ public final class AiProvider {
     }
 
     public boolean removeModel(String modelId) {
-        if (modelId == null || models == null) return false;
+        if (modelId == null) return false;
         String needle = modelId.trim();
-        return models.removeIf(m -> m != null && needle.equals(m.id));
+        return models.removeIf(m -> needle.equals(m.id));
     }
 
     public void normalize() {
-        id = safeTrim(id);
+        id = AiModelUtil.safeTrim(id);
         AiProtocol proto = resolveProtocol();
         protocol = proto.id;
         baseUrl = AiModelUtil.normalizeBaseUrl(baseUrl, proto);
         if (baseUrl.isEmpty()) {
             baseUrl = proto.defaultBaseUrl;
         }
-        apiKeys = safeTrim(apiKeys);
-        extraHeadersJson = safeTrim(extraHeadersJson);
-        name = safeTrim(name);
+        apiKeys = AiModelUtil.safeTrim(apiKeys);
+        extraHeadersJson = AiModelUtil.safeTrim(extraHeadersJson);
+        name = AiModelUtil.safeTrim(name);
         if (name.isEmpty()) {
             name = proto.displayName;
         }
         List<AiModelEntry> cleanModels = new ArrayList<>();
-        List<String> seenIds = new ArrayList<>();
+        Set<String> seenIds = new HashSet<>();
         if (models != null) {
             for (AiModelEntry m : models) {
                 if (m == null) continue;
                 m.normalize();
-                if (!m.id.isEmpty() && !seenIds.contains(m.id)) {
-                    seenIds.add(m.id);
+                if (!m.id.isEmpty() && seenIds.add(m.id)) {
                     cleanModels.add(m);
                 }
             }
         }
         models = cleanModels;
-    }
-
-    private static String safeTrim(String s) {
-        return s == null ? "" : s.trim();
     }
 }

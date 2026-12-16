@@ -1165,7 +1165,7 @@ public final class AiResponseSheet {
             sheet.scrollToBottom(true);
 
             final List<AiMessage> requestMessages = new ArrayList<>(history);
-            final AiResolvedModel chosenModel = activeModel.copy();
+            final AiResolvedModel chosenModel = activeModel;
             final ToolRuntimeHook activeToolHook = toolRuntimeHook;
             final boolean allowTools = webSearchEnabled && !isToolsPrivacyBlocked(spec.account, spec.dialogId);
             final boolean useNativeTools = allowTools && activeToolHook != null && activeToolHook.isAvailable();

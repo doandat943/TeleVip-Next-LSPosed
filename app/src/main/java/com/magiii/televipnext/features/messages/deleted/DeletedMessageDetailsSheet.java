@@ -17,9 +17,9 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import com.magiii.televipnext.design.tokens.ContrastGuard;
-import com.magiii.televipnext.features.ai.actions.AiActionRegistry;
 import com.magiii.televipnext.features.ai.core.AiConfig;
 import com.magiii.televipnext.features.ai.core.AiMessage;
+import com.magiii.televipnext.features.ai.core.AiModelUtil;
 import com.magiii.televipnext.features.ai.core.AiTaskSlot;
 import com.magiii.televipnext.features.storage.SmartSavePathBuilder;
 import com.magiii.televipnext.features.storage.StoragePathConfig;
@@ -387,9 +387,9 @@ public final class DeletedMessageDetailsSheet {
                 aiRow.setOrientation(LinearLayout.HORIZONTAL);
                 aiRow.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
 
-                String lang = com.magiii.televipnext.features.ai.core.AiModelUtil.resolveLanguageDisplayName(
+                String lang = AiModelUtil.resolveLanguageDisplayName(
                         com.magiii.televipnext.features.translator.TranslatorConfig.getState().targetLangOverride);
-                String wrapped = AiActionRegistry.wrapUntrustedData(entry.messageText);
+                String wrapped = AiModelUtil.wrapUntrustedData(entry.messageText);
 
                 TextView trBtn = createActionPill(activity, p, mediumTf,
                         Translator.get(Keys.AiVaultTranslate), accentPillFg, p.accentSoft);

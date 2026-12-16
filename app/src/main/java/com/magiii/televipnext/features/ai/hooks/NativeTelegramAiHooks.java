@@ -6,7 +6,6 @@ import com.magiii.televipnext.core.logging.Logger;
 import com.magiii.televipnext.core.privacy.PrivacyContext;
 import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.core.utils.Utils;
-import com.magiii.televipnext.features.ai.actions.AiActionRegistry;
 import com.magiii.televipnext.features.ai.core.AiConfig;
 import com.magiii.televipnext.features.ai.core.AiExecutors;
 import com.magiii.televipnext.features.ai.core.AiHttpClient;
@@ -226,10 +225,10 @@ public final class NativeTelegramAiHooks {
                         .taskSlot(AiTaskSlot.DEEP_SUMMARY)
                         .localOnly(localOnly)
                         .systemPrompt(buildSummarizeSystemPrompt(toLang, tone))
-                        .userText(AiActionRegistry.wrapUntrustedData(msgText))
+                        .userText(AiModelUtil.wrapUntrustedData(msgText))
                         .build();
                 AiResponse resp = AiHttpClient.execute(aiReq);
-                String cleanText = AiModelUtil.cleanPlainOutput(resp.text, null);
+                String cleanText = AiModelUtil.cleanPlainOutput(resp.text);
                 Object twe = createTextWithEntities(cleanText);
                 if (twe != null) {
                     invokeDelegate(delegate, twe, null);
@@ -277,10 +276,10 @@ public final class NativeTelegramAiHooks {
                         .taskSlot(composeSlot)
                         .localOnly(localOnly)
                         .systemPrompt(buildComposeSystemPrompt(proofread, emojify, toLang, tone))
-                        .userText(AiActionRegistry.wrapUntrustedData(sourceText))
+                        .userText(AiModelUtil.wrapUntrustedData(sourceText))
                         .build();
                 AiResponse resp = AiHttpClient.execute(aiReq);
-                String cleanText = AiModelUtil.cleanPlainOutput(resp.text, null);
+                String cleanText = AiModelUtil.cleanPlainOutput(resp.text);
                 Object composed = createComposedResponse(cleanText);
                 if (composed != null) {
                     invokeDelegate(delegate, composed, null);

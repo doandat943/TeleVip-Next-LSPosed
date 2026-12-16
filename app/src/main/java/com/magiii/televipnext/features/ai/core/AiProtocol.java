@@ -22,8 +22,8 @@ public enum AiProtocol {
     }
 
     public static AiProtocol fromId(String raw) {
-        if (raw == null || raw.trim().isEmpty()) return OPENAI_RESPONSES;
-        String clean = raw.trim().toLowerCase(Locale.US);
+        String clean = AiModelUtil.safeTrim(raw).toLowerCase(Locale.US);
+        if (clean.isEmpty()) return OPENAI_RESPONSES;
         for (AiProtocol p : values()) {
             if (p.id.equals(clean)) return p;
         }
@@ -31,11 +31,7 @@ public enum AiProtocol {
     }
 
     public static boolean isAnyDefaultBaseUrl(String url) {
-        if (url == null) return true;
-        String clean = url.trim();
-        while (clean.endsWith("/")) {
-            clean = clean.substring(0, clean.length() - 1);
-        }
+        String clean = AiModelUtil.stripTrailingSlashes(url);
         if (clean.isEmpty()) return true;
         for (AiProtocol p : values()) {
             if (p.defaultBaseUrl.equalsIgnoreCase(clean)) return true;
