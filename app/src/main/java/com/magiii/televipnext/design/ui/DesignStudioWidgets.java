@@ -12,9 +12,12 @@ import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
+import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewConfiguration;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -145,7 +148,7 @@ final class DesignStudioWidgets {
         FrameLayout thumbBox = new FrameLayout(ctx);
         MaterialThumbView thumb = new MaterialThumbView(ctx, material, p.light, cfg);
         thumbBox.addView(thumb, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, AndroidHelpers.dp(ctx, 56)));
+                ViewGroup.LayoutParams.MATCH_PARENT, AndroidHelpers.dp(ctx, 64)));
 
         if (selected) {
             FrameLayout checkCircle = new FrameLayout(ctx);
@@ -162,7 +165,7 @@ final class DesignStudioWidgets {
             thumbBox.addView(checkCircle, cLp);
         }
         tile.addView(thumbBox, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, AndroidHelpers.dp(ctx, 56)));
+                ViewGroup.LayoutParams.MATCH_PARENT, AndroidHelpers.dp(ctx, 64)));
 
         TextView lbl = new TextView(ctx);
         lbl.setText(Translator.get(material.labelKey));
@@ -192,6 +195,190 @@ final class DesignStudioWidgets {
         tile.addView(desc, dLp);
 
         return tile;
+    }
+
+    /**
+     * Horizontal gesture-isolated Surface Material carousel with next-card peek, smooth reveal of
+     * the selected card across live re-theming, and interactive stretch-pill pagination dots.
+     */
+    static LinearLayout buildMaterialCarousel(
+            Context ctx,
+            UiDesign.Palette p,
+            Typeface mediumTf,
+            boolean rtl,
+            DesignConfig.State cfg,
+            SurfaceMaterial activeMaterial,
+            int[] savedScrollX,
+            java.util.function.Consumer<SurfaceMaterial> onSelect) {
+        LinearLayout wrap = new LinearLayout(ctx);
+        wrap.setOrientation(LinearLayout.VERTICAL);
+
+        final int padH = AndroidHelpers.dp(ctx, 12);
+        final int gapPx = AndroidHelpers.dp(ctx, 10);
+        int screenWidthPx = ctx.getResources().getDisplayMetrics().widthPixels;
+        int cardWidthPx = Math.max(
+                AndroidHelpers.dp(ctx, 138),
+                Math.min(AndroidHelpers.dp(ctx, 162), Math.round(screenWidthPx * 0.38f)));
+
+        final CarouselScrollView hsv = new CarouselScrollView(ctx);
+        hsv.setHorizontalScrollBarEnabled(false);
+        hsv.setHorizontalFadingEdgeEnabled(false);
+        hsv.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
+        hsv.setClipToPadding(false);
+        hsv.setPadding(padH, AndroidHelpers.dp(ctx, 12), padH, AndroidHelpers.dp(ctx, 4));
+        hsv.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
+
+        LinearLayout track = new LinearLayout(ctx);
+        track.setOrientation(LinearLayout.HORIZONTAL);
+        track.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
+
+        SurfaceMaterial[] materials = SurfaceMaterial.values();
+        final View[] cardViews = new View[materials.length];
+        int activeIdx = 0;
+
+        for (int i = 0; i < materials.length; i++) {
+            final SurfaceMaterial m = materials[i];
+            boolean selected = (m == activeMaterial);
+            if (selected) activeIdx = i;
+            LinearLayout tile = buildMaterialCard(ctx, p, mediumTf, rtl, cfg, m, selected, () -> {
+                if (savedScrollX != null) {
+                    savedScrollX[0] = hsv.getScrollX();
+                }
+                onSelect.accept(m);
+            });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    cardWidthPx, ViewGroup.LayoutParams.WRAP_CONTENT);
+            if (i > 0) lp.setMarginStart(gapPx);
+            track.addView(tile, lp);
+            cardViews[i] = tile;
+        }
+        hsv.addView(track, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        wrap.addView(hsv, UiSheetComponents.matchWrap());
+
+        // Interactive stretch-pill page dots cleanly underneath the carousel
+        LinearLayout dotsRow = new LinearLayout(ctx);
+        dotsRow.setOrientation(LinearLayout.HORIZONTAL);
+        dotsRow.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
+        dotsRow.setGravity(Gravity.CENTER);
+        dotsRow.setPadding(padH, AndroidHelpers.dp(ctx, 2), padH, AndroidHelpers.dp(ctx, 6));
+
+        int dotH = AndroidHelpers.dp(ctx, 6);
+        int dotActiveW = AndroidHelpers.dp(ctx, 18);
+        int dotPadH = AndroidHelpers.dp(ctx, 3);
+        int dotHitH = AndroidHelpers.dp(ctx, 24);
+        int inactiveDotColor = ContrastGuard.withAlpha(p.textMuted, p.light ? 88 : 112);
+
+        for (int i = 0; i < materials.length; i++) {
+            final SurfaceMaterial m = materials[i];
+            boolean selected = (m == activeMaterial);
+            FrameLayout dotHit = new FrameLayout(ctx);
+            dotHit.setPadding(dotPadH, 0, dotPadH, 0);
+            View dot = new View(ctx);
+            GradientDrawable dBg = new GradientDrawable();
+            dBg.setCornerRadius(dotH * 0.5f);
+            dBg.setColor(selected ? p.accentBlue : inactiveDotColor);
+            dot.setBackground(dBg);
+            dotHit.addView(dot, new FrameLayout.LayoutParams(
+                    selected ? dotActiveW : dotH, dotH, Gravity.CENTER));
+            dotHit.setOnClickListener(v -> {
+                v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+                if (savedScrollX != null) {
+                    savedScrollX[0] = hsv.getScrollX();
+                }
+                onSelect.accept(m);
+            });
+            dotsRow.addView(dotHit, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, dotHitH));
+        }
+        wrap.addView(dotsRow, UiSheetComponents.matchWrap());
+
+        if (savedScrollX != null) {
+            hsv.setOnScrollChangeListener((v, sx, sy, oldx, oldy) -> savedScrollX[0] = sx);
+        }
+
+        final int selectedIdxFinal = activeIdx;
+        final boolean hadSavedScroll = savedScrollX != null && savedScrollX[0] >= 0;
+        final int initialRestoreX = hadSavedScroll ? savedScrollX[0] : -1;
+        hsv.post(() -> {
+            int viewportW = hsv.getWidth();
+            if (viewportW <= 0 || selectedIdxFinal < 0 || selectedIdxFinal >= cardViews.length) return;
+            View target = cardViews[selectedIdxFinal];
+            int maxScroll = Math.max(0, track.getWidth() + hsv.getPaddingLeft() + hsv.getPaddingRight() - viewportW);
+            if (hadSavedScroll) {
+                int clamped = Math.max(0, Math.min(maxScroll, initialRestoreX));
+                hsv.scrollTo(clamped, 0);
+                // Gently slide into full view only if the newly tapped card is clipped at an edge
+                int visLeft = clamped + padH;
+                int visRight = clamped + viewportW - padH;
+                int cardLeft = target.getLeft() + hsv.getPaddingLeft();
+                int cardRight = target.getRight() + hsv.getPaddingLeft();
+                if (cardLeft < visLeft) {
+                    hsv.smoothScrollTo(Math.max(0, cardLeft - padH), 0);
+                } else if (cardRight > visRight) {
+                    hsv.smoothScrollTo(Math.min(maxScroll, cardRight - viewportW + padH), 0);
+                }
+            } else if (selectedIdxFinal > 0) {
+                int cardCenter = target.getLeft() + hsv.getPaddingLeft() + (target.getWidth() / 2);
+                int centered = Math.max(0, Math.min(maxScroll, cardCenter - (viewportW / 2)));
+                hsv.scrollTo(centered, 0);
+                if (savedScrollX != null) savedScrollX[0] = centered;
+            } else if (savedScrollX != null) {
+                savedScrollX[0] = hsv.getScrollX();
+            }
+        });
+
+        return wrap;
+    }
+
+    /**
+     * HorizontalScrollView that claims horizontal drags once horizontal slop is crossed so
+     * swiping through cards inside a tabbed {@code UiBottomSheet} never accidentally triggers
+     * a tab switch, while vertical drags continue to scroll the outer sheet seamlessly.
+     */
+    private static final class CarouselScrollView extends HorizontalScrollView {
+        private final int touchSlop;
+        private float downX;
+        private float downY;
+        private boolean horizontalClaimed;
+
+        CarouselScrollView(Context ctx) {
+            super(ctx);
+            this.touchSlop = ViewConfiguration.get(ctx).getScaledTouchSlop();
+        }
+
+        @Override
+        public boolean onInterceptTouchEvent(MotionEvent ev) {
+            int action = ev.getActionMasked();
+            if (action == MotionEvent.ACTION_DOWN) {
+                downX = ev.getX();
+                downY = ev.getY();
+                horizontalClaimed = false;
+            } else if (action == MotionEvent.ACTION_MOVE) {
+                float dx = Math.abs(ev.getX() - downX);
+                float dy = Math.abs(ev.getY() - downY);
+                if (dx > touchSlop && dx > dy && (canScrollHorizontally(-1) || canScrollHorizontally(1))) {
+                    horizontalClaimed = true;
+                    if (getParent() != null) {
+                        getParent().requestDisallowInterceptTouchEvent(true);
+                    }
+                }
+            } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                horizontalClaimed = false;
+            }
+            return super.onInterceptTouchEvent(ev);
+        }
+
+        @Override
+        public boolean onTouchEvent(MotionEvent ev) {
+            int action = ev.getActionMasked();
+            if (action == MotionEvent.ACTION_MOVE && horizontalClaimed && getParent() != null) {
+                getParent().requestDisallowInterceptTouchEvent(true);
+            } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                horizontalClaimed = false;
+            }
+            return super.onTouchEvent(ev);
+        }
     }
 
     static LinearLayout buildNamedSwatchChip(

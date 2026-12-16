@@ -44,7 +44,7 @@ import com.magiii.televipnext.design.components.UiVectorIcons;
 /**
  * Dedicated 2-tab bottom sheet for TeleVip Next's 3-Axis Design &amp; Atmosphere Studio:
  * <ul>
- *     <li><b>Tab 1 — Style &amp; Colors:</b> 2x2 live Surface Material gallery, 2x2 Color Palette
+ *     <li><b>Tab 1 — Style &amp; Colors:</b> Horizontal Surface Material carousel, 2x2 Color Palette
  *         source selector with named Curated Preset / Custom Theme swatches, Telegram Live Theme
  *         &amp; Wallpaper controls, AMOLED Pure Black toggle, and Custom Theme Studio launcher.</li>
  *     <li><b>Tab 2 — Atmosphere:</b> delegated to {@link DesignAtmosphereTabBuilder} with live
@@ -165,6 +165,7 @@ public final class DesignStudioSheet {
                     Keys.DesignTabStyle,
                     Keys.DesignTabAtmosphere);
 
+            final int[] savedMaterialScrollX = {-1};
             final Runnable[] rebindAll = new Runnable[1];
             final Runnable notifyAndRebind = () -> {
                 if (onDesignChanged != null) onDesignChanged.run();
@@ -182,7 +183,7 @@ public final class DesignStudioSheet {
                 freshUi.bindTab(TAB_STYLE, Keys.DesignTabStyle);
                 freshUi.bindTab(TAB_ATMOSPHERE, Keys.DesignTabAtmosphere);
                 populateStyleTab(activity, tabs.pages[TAB_STYLE], fresh, mediumTf, rtl,
-                        onDesignChanged, notifyAndRebind, showSheetToast, freshUi);
+                        savedMaterialScrollX, onDesignChanged, notifyAndRebind, showSheetToast, freshUi);
                 DesignAtmosphereTabBuilder.populateAtmosphereTab(activity, tabs.pages[TAB_ATMOSPHERE],
                         fresh, mediumTf, rtl, onDesignChanged, notifyAndRebind, freshUi);
 
@@ -191,7 +192,7 @@ public final class DesignStudioSheet {
             };
 
             populateStyleTab(activity, tabs.pages[TAB_STYLE], initialPalette, mediumTf, rtl,
-                    onDesignChanged, notifyAndRebind, showSheetToast, initialUi);
+                    savedMaterialScrollX, onDesignChanged, notifyAndRebind, showSheetToast, initialUi);
             DesignAtmosphereTabBuilder.populateAtmosphereTab(activity, tabs.pages[TAB_ATMOSPHERE],
                     initialPalette, mediumTf, rtl, onDesignChanged, notifyAndRebind, initialUi);
 
@@ -489,6 +490,7 @@ public final class DesignStudioSheet {
             final UiDesign.Palette p,
             final Typeface mediumTf,
             final boolean rtl,
+            final int[] savedMaterialScrollX,
             final Runnable onDesignChanged,
             final Runnable notifyAndRebind,
             final java.util.function.Consumer<String> showSheetToast,
@@ -499,7 +501,7 @@ public final class DesignStudioSheet {
         final SurfaceMaterial activeMaterial = cfg.resolveMaterial();
         final PaletteSource currentSource = cfg.resolvePaletteSource();
 
-        // 1. Surface Material 2x2 Gallery Card
+        // 1. Surface Material Horizontal Carousel Card
         LinearLayout matCard = UiSheetComponents.createCard(activity, p);
         matCard.addView(DesignStudioWidgets.buildCardHeaderWithPill(
                 activity, p, mediumTf, rtl,
@@ -507,44 +509,14 @@ public final class DesignStudioSheet {
                 Translator.get(OPT_SURFACE_MATERIAL.titleKey),
                 Translator.get(activeMaterial.labelKey)));
         matCard.addView(UiSheetComponents.createDivider(activity, p));
-
-        LinearLayout matGrid = new LinearLayout(activity);
-        matGrid.setOrientation(LinearLayout.VERTICAL);
-        matGrid.setPadding(AndroidHelpers.dp(activity, 12), AndroidHelpers.dp(activity, 12), AndroidHelpers.dp(activity, 12), AndroidHelpers.dp(activity, 12));
-
-        SurfaceMaterial[] materials = SurfaceMaterial.values();
-        for (int rowIdx = 0; rowIdx < materials.length; rowIdx += 2) {
-            LinearLayout row = new LinearLayout(activity);
-            row.setOrientation(LinearLayout.HORIZONTAL);
-            if (rowIdx > 0) {
-                LinearLayout.LayoutParams rLp = UiSheetComponents.matchWrap();
-                rLp.topMargin = AndroidHelpers.dp(activity, 8);
-                row.setLayoutParams(rLp);
-            } else {
-                row.setLayoutParams(UiSheetComponents.matchWrap());
-            }
-
-            for (int col = 0; col < 2; col++) {
-                int idx = rowIdx + col;
-                if (idx >= materials.length) break;
-                final SurfaceMaterial m = materials[idx];
-                boolean selected = (m == activeMaterial);
-                LinearLayout tile = DesignStudioWidgets.buildMaterialCard(
-                        activity, p, mediumTf, rtl, cfg, m, selected, () -> {
-                            if (m != DesignConfig.getCurrentMaterial()) {
-                                DesignConfig.setMaterial(m);
-                                notifyAndRebind.run();
-                            }
-                        });
-                LinearLayout.LayoutParams tLp = new LinearLayout.LayoutParams(
-                        0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-                if (col == 0) tLp.setMarginEnd(AndroidHelpers.dp(activity, 4));
-                else tLp.setMarginStart(AndroidHelpers.dp(activity, 4));
-                row.addView(tile, tLp);
-            }
-            matGrid.addView(row);
-        }
-        matCard.addView(matGrid);
+        matCard.addView(DesignStudioWidgets.buildMaterialCarousel(
+                activity, p, mediumTf, rtl, cfg, activeMaterial, savedMaterialScrollX,
+                m -> {
+                    if (m != DesignConfig.getCurrentMaterial()) {
+                        DesignConfig.setMaterial(m);
+                        notifyAndRebind.run();
+                    }
+                }), UiSheetComponents.matchWrap());
         ui.bind(matCard, OPT_SURFACE_MATERIAL);
         page.addView(matCard, UiSheetComponents.matchWrap());
 
