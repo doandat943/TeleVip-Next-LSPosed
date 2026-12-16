@@ -16,6 +16,7 @@ public final class MaterialSpec {
     public final boolean specularRim;
     public final boolean gradientControls;
     public final boolean useSegmentedTabs;
+    public final boolean usesFloatingChrome;
 
     private MaterialSpec(
             SurfaceMaterial material,
@@ -24,7 +25,8 @@ public final class MaterialSpec {
             float borderStrokeDp,
             boolean specularRim,
             boolean gradientControls,
-            boolean useSegmentedTabs) {
+            boolean useSegmentedTabs,
+            boolean usesFloatingChrome) {
         this.material = material;
         this.cardRadiusDp = cardRadiusDp;
         this.dialogRadiusDp = dialogRadiusDp;
@@ -32,6 +34,7 @@ public final class MaterialSpec {
         this.specularRim = specularRim;
         this.gradientControls = gradientControls;
         this.useSegmentedTabs = useSegmentedTabs;
+        this.usesFloatingChrome = usesFloatingChrome;
     }
 
     public static float clampCornerScale(float scale) {
@@ -51,13 +54,15 @@ public final class MaterialSpec {
                         0.75f,
                         false,
                         false,
-                        true);
+                        true,
+                        false);
             case LIQUID_GLASS:
                 return new MaterialSpec(
                         m,
                         20f * s,
                         26f * s,
                         1.0f,
+                        true,
                         true,
                         true,
                         true);
@@ -69,6 +74,7 @@ public final class MaterialSpec {
                         1.15f,
                         true,
                         true,
+                        true,
                         true);
             case CLEAN:
             default:
@@ -77,6 +83,7 @@ public final class MaterialSpec {
                         14f * s,
                         20f * s,
                         0.75f,
+                        false,
                         false,
                         false,
                         false);

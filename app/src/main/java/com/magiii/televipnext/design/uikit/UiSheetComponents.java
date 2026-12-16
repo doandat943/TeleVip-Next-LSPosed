@@ -29,6 +29,7 @@ public final class UiSheetComponents {
     public static final int BUTTON_PRIMARY = 0;
     public static final int BUTTON_SECONDARY = 1;
     public static final int BUTTON_DANGER = 2;
+    public static final int BUTTON_WARNING = 3;
 
     public interface BoolGetter {
         boolean get();
@@ -105,7 +106,7 @@ public final class UiSheetComponents {
             syncAction.run();
         }
 
-        public boolean isInteractive() {
+        boolean isInteractive() {
             return interactive;
         }
 
@@ -330,34 +331,6 @@ public final class UiSheetComponents {
 
         card.addView(row, matchWrap());
         return sw;
-    }
-
-    /**
-     * Convenience overload of {@link #addToggleRow} that resolves i18n keys via {@link Translator#get}.
-     */
-    public static UiDesign.PillSwitchView addKeyToggleRow(
-            Context ctx,
-            UiDesign.Palette p,
-            boolean rtl,
-            LinearLayout card,
-            String titleKey,
-            String descKey,
-            BoolGetter getter,
-            BoolSetter setter,
-            Runnable onUpdate,
-            boolean withDivider) {
-        return addToggleRow(
-                ctx,
-                p,
-                null,
-                rtl,
-                card,
-                Translator.get(titleKey),
-                descKey != null ? Translator.get(descKey) : null,
-                getter,
-                setter,
-                onUpdate,
-                withDivider);
     }
 
     /**
@@ -836,6 +809,14 @@ public final class UiSheetComponents {
             GradientDrawable bg = new GradientDrawable();
             bg.setCornerRadius(radius);
             bg.setColor(ContrastGuard.withAlpha(danger, p.light ? 24 : 36));
+            btn.setBackground(bg);
+            btn.setForeground(UiDesign.createPillRippleOverlay(p.ripple, radius));
+        } else if (style == BUTTON_WARNING) {
+            btn.setTextColor(p.restartBadgeText);
+            GradientDrawable bg = new GradientDrawable();
+            bg.setCornerRadius(radius);
+            bg.setColor(p.restartBadgeBg);
+            bg.setStroke(Math.max(1, dp(ctx, 1f)), p.restartBadgeBorder);
             btn.setBackground(bg);
             btn.setForeground(UiDesign.createPillRippleOverlay(p.ripple, radius));
         } else {

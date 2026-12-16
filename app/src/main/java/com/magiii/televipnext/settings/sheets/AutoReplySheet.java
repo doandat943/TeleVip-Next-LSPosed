@@ -94,13 +94,10 @@ public final class AutoReplySheet {
                 }
             };
 
-            masterSwRef[0] = UiSheetComponents.addToggleRow(activity, p, mediumTf, rtl, masterCard,
-                    Translator.get(Keys.AutoReply),
-                    Translator.get(Keys.AutoReplyDesc),
+            masterSwRef[0] = ui.masterInline(masterCard, Keys.AutoReply, Keys.AutoReplyDesc,
                     () -> state.enabled,
                     v -> { state.enabled = v; persist.run(); },
-                    null, false);
-            ui.bindMaster(masterSwRef[0]);
+                    null);
             LinearLayout.LayoutParams mcLp = UiSheetComponents.matchWrap();
             mcLp.bottomMargin = UiSheetComponents.dp(activity, 10);
             sheet.content.addView(masterCard, mcLp);

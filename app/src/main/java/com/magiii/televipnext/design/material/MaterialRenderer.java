@@ -54,21 +54,23 @@ public final class MaterialRenderer {
      * smoothly beneath the tab bar.
      */
     private static final class TopScrimDrawable extends Drawable {
+        private final boolean floatingChrome;
         private final int topSolid;
         private final int midFrosted;
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private int lastH = -1;
 
         TopScrimDrawable(ColorTokens t) {
+            this.floatingChrome = t.spec.usesFloatingChrome;
             int tintedBase = t.baseBg;
-            if (t.material == SurfaceMaterial.NEON_AURORA || t.material == SurfaceMaterial.LIQUID_GLASS) {
+            if (floatingChrome) {
                 int tint = (t.atmosphere != null && t.atmosphere.isActive())
                         ? (t.light ? t.atmosphere.accentLight : t.atmosphere.accentDark)
                         : t.accentBlue;
                 tintedBase = ContrastGuard.blend(t.baseBg, tint, t.light ? 0.08f : 0.12f);
             }
             this.topSolid = ContrastGuard.withAlpha(tintedBase, 255);
-            this.midFrosted = ContrastGuard.withAlpha(tintedBase, t.material == SurfaceMaterial.CLEAN ? 250 : 235);
+            this.midFrosted = ContrastGuard.withAlpha(tintedBase, 235);
         }
 
         @Override
@@ -76,6 +78,12 @@ public final class MaterialRenderer {
             Rect b = getBounds();
             int h = b.height();
             if (b.width() <= 0 || h <= 0) return;
+            if (!floatingChrome) {
+                paint.setShader(null);
+                paint.setColor(topSolid);
+                canvas.drawRect(b, paint);
+                return;
+            }
             if (h != lastH) {
                 lastH = h;
                 paint.setShader(new LinearGradient(

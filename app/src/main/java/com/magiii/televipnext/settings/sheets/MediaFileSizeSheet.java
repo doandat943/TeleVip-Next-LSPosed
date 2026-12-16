@@ -191,9 +191,8 @@ public final class MediaFileSizeSheet {
                 }
             };
 
-            masterSwRef[0] = UiSheetComponents.addKeyToggleRow(activity, p, rtl, toggleCard, Keys.MediaFileSize, null,
-                    MediaFileSizeConfig::isEnabled, MediaFileSizeConfig::setEnabled, refreshAll, false);
-            ui.bindMaster(masterSwRef[0]);
+            masterSwRef[0] = ui.masterInline(toggleCard, Keys.MediaFileSize, null,
+                    MediaFileSizeConfig::isEnabled, MediaFileSizeConfig::setEnabled, refreshAll);
 
             LinearLayout.LayoutParams toggleLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);

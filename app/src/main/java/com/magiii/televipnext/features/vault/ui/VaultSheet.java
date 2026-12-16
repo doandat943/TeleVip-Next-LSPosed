@@ -106,6 +106,12 @@ public final class VaultSheet {
             UiOptionSpec.of("LockChangePin", Keys.VaultLockChangePin);
     static final UiOptionSpec OPT_AUTO_CLEANUP =
             UiOptionSpec.of("AutoCleanup", Keys.DeletedAutoCleanup);
+    static final UiOptionSpec OPT_CLEAR_DELETED =
+            UiOptionSpec.of("ClearDeleted", Keys.ClearDeletedMessages);
+    static final UiOptionSpec OPT_CLEAR_EDITED =
+            UiOptionSpec.of("ClearEdited", Keys.VaultClearEdited);
+    static final UiOptionSpec OPT_CLEAR_SECRET =
+            UiOptionSpec.of("ClearSecret", Keys.VaultClearSecret);
     static final UiOptionSpec OPT_CLEAR_ALL =
             UiOptionSpec.of("ClearAll", Keys.VaultClearAll);
 
@@ -128,6 +134,9 @@ public final class VaultSheet {
                     OPT_LOCK_AUTO_LOCK,
                     OPT_LOCK_CHANGE_PIN,
                     OPT_AUTO_CLEANUP,
+                    OPT_CLEAR_DELETED,
+                    OPT_CLEAR_EDITED,
+                    OPT_CLEAR_SECRET,
                     OPT_CLEAR_ALL)
             .build();
 

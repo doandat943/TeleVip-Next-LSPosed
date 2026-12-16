@@ -216,14 +216,11 @@ public final class UiSheetSchema<S> {
                         persist);
             } else if (masterMode == MasterMode.INLINE_CARD && masterGetter != null && masterSetter != null) {
                 LinearLayout masterCard = ui.card();
-                masterSwRef[0] = UiSheetComponents.addToggleRow(
-                        activity, p, mediumTf, ui.rtl, masterCard,
-                        Translator.get(id), null,
+                masterSwRef[0] = ui.masterInline(
+                        masterCard, id, null,
                         () -> masterGetter.test(state),
                         v -> masterSetter.accept(state, v),
-                        persist,
-                        false);
-                ui.bindMaster(masterSwRef[0]);
+                        persist);
                 if (masterHintKey != null) {
                     ui.hint(masterCard, masterHintKey);
                 }

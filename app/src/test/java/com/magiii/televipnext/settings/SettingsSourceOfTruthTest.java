@@ -347,6 +347,37 @@ public class SettingsSourceOfTruthTest {
                 translatorSrc.contains("makePrimaryButton("));
     }
 
+    @Test
+    public void codebaseUsesUiKitWithZeroLegacyWidgetsOrDeadWrappers() throws Exception {
+        File javaRoot = resolveRepoFile("src/main/java/com/magiii/televipnext");
+        List<File> files = new ArrayList<>();
+        collectJavaFiles(javaRoot, files);
+        assertTrue("Expected Java sources under " + javaRoot, files.size() > 200);
+
+        List<String> violations = new ArrayList<>();
+        for (File f : files) {
+            String src = new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8);
+            String name = f.getName();
+            if (src.contains("new AlertDialog.Builder(")) {
+                violations.add(name + ": raw AlertDialog.Builder (use UiDialog.Builder)");
+            }
+            if (src.contains("new SeekBar(")) {
+                violations.add(name + ": raw SeekBar (use UiDesign.UiSliderView)");
+            }
+            if (src.contains("new Switch(")) {
+                violations.add(name + ": raw android.widget.Switch (use UiDesign.PillSwitchView)");
+            }
+            if (src.contains("addKeyToggleRow(")) {
+                violations.add(name + ": legacy addKeyToggleRow wrapper");
+            }
+            if (src.contains("setStartExpanded(")) {
+                violations.add(name + ": legacy per-sheet setStartExpanded detent override");
+            }
+        }
+        assertTrue("Legacy UI widget or dead wrapper regression:\n" + String.join("\n", violations),
+                violations.isEmpty());
+    }
+
     private static void assertCleanId(String context, String id) {
         assertNotNull("Null ID for " + context, id);
         assertFalse("Blank ID for " + context, id.isEmpty());

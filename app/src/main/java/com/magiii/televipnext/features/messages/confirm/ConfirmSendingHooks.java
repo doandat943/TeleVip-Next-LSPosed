@@ -16,7 +16,6 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.LinearLayout;
-import android.widget.SeekBar;
 import android.widget.TextView;
 
 import com.magiii.televipnext.core.classes.ClassLoad;
@@ -647,16 +646,17 @@ public final class ConfirmSendingHooks {
     }
 
     private static final class VoicePreviewController {
+        private static final int SEEK_SCALE = 1000;
+
         final View rootView;
         private final MediaPlayer mediaPlayer;
         private final TextView playBtn;
-        private final SeekBar seekBar;
+        private final UiDesign.UiSliderView seekSlider;
         private final TextView timeView;
         private final AtomicBoolean released = new AtomicBoolean(false);
         private boolean prepared;
         private boolean failed;
         private boolean playWhenPrepared;
-        private boolean userSeeking;
         private int durationMs;
         private final String fallbackTotalText;
 
@@ -667,8 +667,8 @@ public final class ConfirmSendingHooks {
                 try {
                     if (mediaPlayer.isPlaying()) {
                         int pos = Math.max(0, mediaPlayer.getCurrentPosition());
-                        if (!userSeeking) {
-                            seekBar.setProgress(Math.min(pos, Math.max(0, durationMs)));
+                        if (!seekSlider.isDragging()) {
+                            seekSlider.setValue(msToProgress(pos));
                             updateTimeLabel(pos);
                         }
                         MainThread.postDelayed(this, 100L);
@@ -681,13 +681,13 @@ public final class ConfirmSendingHooks {
                 View rootView,
                 MediaPlayer mediaPlayer,
                 TextView playBtn,
-                SeekBar seekBar,
+                UiDesign.UiSliderView seekSlider,
                 TextView timeView,
                 String fallbackTotalText) {
             this.rootView = rootView;
             this.mediaPlayer = mediaPlayer;
             this.playBtn = playBtn;
-            this.seekBar = seekBar;
+            this.seekSlider = seekSlider;
             this.timeView = timeView;
             this.fallbackTotalText = (fallbackTotalText != null && !fallbackTotalText.trim().isEmpty())
                     ? fallbackTotalText.trim()
@@ -774,20 +774,13 @@ public final class ConfirmSendingHooks {
             row.addView(playBtn, new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, UiSheetComponents.dp(activity, 32)));
 
-            SeekBar seekBar = new SeekBar(activity);
-            seekBar.setMax(1000);
-            seekBar.setProgress(0);
-            if (seekBar.getProgressDrawable() != null) {
-                seekBar.getProgressDrawable().setTint(p.accentBlue);
-            }
-            if (seekBar.getThumb() != null) {
-                seekBar.getThumb().setTint(p.accentBlue);
-            }
+            UiDesign.UiSliderView seekSlider = new UiDesign.UiSliderView(
+                    activity, p, 0, SEEK_SCALE, 1, 0, false);
             LinearLayout.LayoutParams sbLp = new LinearLayout.LayoutParams(
                     0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
             sbLp.leftMargin = UiSheetComponents.dp(activity, 6);
             sbLp.rightMargin = UiSheetComponents.dp(activity, 6);
-            row.addView(seekBar, sbLp);
+            row.addView(seekSlider, sbLp);
 
             TextView timeTv = new TextView(activity);
             String totalLabel = (durationText != null && !durationText.trim().isEmpty())
@@ -805,7 +798,7 @@ public final class ConfirmSendingHooks {
             container.addView(card, UiSheetComponents.matchWrap());
 
             VoicePreviewController ctrl = new VoicePreviewController(
-                    container, mp, playBtn, seekBar, timeTv, totalLabel);
+                    container, mp, playBtn, seekSlider, timeTv, totalLabel);
             ctrl.bindListeners(card);
             try {
                 mp.prepareAsync();
@@ -821,8 +814,7 @@ public final class ConfirmSendingHooks {
                 if (released.get() || failed) return;
                 prepared = true;
                 durationMs = Math.max(0, mp.getDuration());
-                seekBar.setMax(Math.max(1, durationMs));
-                seekBar.setProgress(0);
+                seekSlider.setValue(0);
                 updateTimeLabel(0);
                 if (playWhenPrepared) {
                     playWhenPrepared = false;
@@ -836,7 +828,7 @@ public final class ConfirmSendingHooks {
                 try {
                     mp.seekTo(0);
                 } catch (Throwable ignored) {}
-                seekBar.setProgress(0);
+                seekSlider.setValue(0);
                 updateTimeLabel(0);
                 playBtn.setText(Translator.get(Keys.DeletedMediaPlay));
             });
@@ -850,30 +842,26 @@ public final class ConfirmSendingHooks {
 
             playBtn.setOnClickListener(v -> togglePlayback());
 
-            seekBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-                @Override
-                public void onProgressChanged(SeekBar sb, int progress, boolean fromUser) {
-                    if (fromUser && prepared && !failed) {
-                        updateTimeLabel(progress);
-                    }
-                }
-
-                @Override
-                public void onStartTrackingTouch(SeekBar sb) {
-                    userSeeking = true;
-                }
-
-                @Override
-                public void onStopTrackingTouch(SeekBar sb) {
-                    userSeeking = false;
-                    if (prepared && !failed && !released.get()) {
-                        try {
-                            mediaPlayer.seekTo(sb.getProgress());
-                            updateTimeLabel(sb.getProgress());
-                        } catch (Throwable ignored) {}
-                    }
+            seekSlider.setOnValueChangeListener((progress, fromUser, finished) -> {
+                if (!fromUser || !prepared || failed || released.get()) return;
+                int targetMs = progressToMs(progress);
+                updateTimeLabel(targetMs);
+                if (finished) {
+                    try {
+                        mediaPlayer.seekTo(targetMs);
+                    } catch (Throwable ignored) {}
                 }
             });
+        }
+
+        private int msToProgress(int posMs) {
+            if (durationMs <= 0) return 0;
+            return Math.max(0, Math.min(SEEK_SCALE, Math.round((posMs * (float) SEEK_SCALE) / durationMs)));
+        }
+
+        private int progressToMs(int progress) {
+            if (durationMs <= 0) return 0;
+            return Math.max(0, Math.min(durationMs, Math.round((progress / (float) SEEK_SCALE) * durationMs)));
         }
 
         private void togglePlayback() {

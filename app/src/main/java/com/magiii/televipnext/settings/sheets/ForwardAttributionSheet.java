@@ -155,21 +155,9 @@ public final class ForwardAttributionSheet {
 
             LinearLayout toggleCard = ui.card();
 
-            masterSwRef[0] = UiSheetComponents.addKeyToggleRow(activity, p, rtl, toggleCard, Keys.ForwardAttribution, null,
-                    ForwardAttributionConfig::isEnabled, ForwardAttributionConfig::setEnabled, refreshAll, false);
-            ui.bindMaster(masterSwRef[0]);
-
-            TextView hintTv = new TextView(activity);
-            hintTv.setText(Translator.get(Keys.CopyAttrScopeHint));
-            hintTv.setTextColor(p.textSecondary);
-            hintTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
-            hintTv.setLineSpacing(UiSheetComponents.dp(activity, 2), 1.0f);
-            hintTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
-            hintTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-            hintTv.setPadding(UiSheetComponents.dp(activity, 16), UiSheetComponents.dp(activity, 2),
-                    UiSheetComponents.dp(activity, 16), UiSheetComponents.dp(activity, 13));
-            toggleCard.addView(hintTv, new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            masterSwRef[0] = ui.masterInline(toggleCard, Keys.ForwardAttribution, null,
+                    ForwardAttributionConfig::isEnabled, ForwardAttributionConfig::setEnabled, refreshAll);
+            ui.hint(toggleCard, Keys.CopyAttrScopeHint);
 
             toggleCard.addView(UiSheetComponents.createDivider(activity, p));
             syncTasks.add(buildChipRow(

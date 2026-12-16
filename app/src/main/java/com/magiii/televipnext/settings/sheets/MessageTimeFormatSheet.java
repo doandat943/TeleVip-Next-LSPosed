@@ -125,14 +125,10 @@ public final class MessageTimeFormatSheet {
                 if (onChanged != null) onChanged.run();
             };
 
-            masterSwRef[0] = UiSheetComponents.addToggleRow(activity, p, mediumTf, rtl, masterCard,
-                    Translator.get(Keys.MessageTimeFormat),
-                    Translator.get(Keys.MessageTimeFormatDesc),
+            masterSwRef[0] = ui.masterInline(masterCard, Keys.MessageTimeFormat, Keys.MessageTimeFormatDesc,
                     () -> working.enabled,
                     checked -> working.enabled = checked,
-                    persist,
-                    false);
-            ui.bindMaster(masterSwRef[0]);
+                    persist);
             content.addView(masterCard, UiSheetComponents.topMarginLp(activity, 12));
 
             syncChipsRef[0] = addPresetChipRow(activity, p, mediumTf, rtl, patternCard,

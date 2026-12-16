@@ -404,7 +404,7 @@ final class VaultManageTabPage {
         int dangerFg = p.tokens.dangerRed;
 
         TextView clearDelRow = ui.action(
-                dangerCard, Keys.ClearDeletedMessages, p.textPrimary, false, () -> {
+                dangerCard, VaultSheet.OPT_CLEAR_DELETED, p.textPrimary, false, () -> {
                     if (ioBusy.get()) return;
                     final int acc = activeAccount[0];
                     new UiDialog.Builder(activity)
@@ -428,7 +428,7 @@ final class VaultManageTabPage {
         clearDelRow.setMinimumHeight(UiSheetComponents.dp(activity, 48));
 
         TextView clearEditedRow = ui.action(
-                dangerCard, Keys.VaultClearEdited, p.textPrimary, true, () -> {
+                dangerCard, VaultSheet.OPT_CLEAR_EDITED, p.textPrimary, true, () -> {
                     if (ioBusy.get()) return;
                     final int acc = activeAccount[0];
                     new UiDialog.Builder(activity)
@@ -453,7 +453,7 @@ final class VaultManageTabPage {
         clearEditedRow.setMinimumHeight(UiSheetComponents.dp(activity, 48));
 
         TextView clearSecretRow = ui.action(
-                dangerCard, Keys.VaultClearSecret, p.textPrimary, true, () -> {
+                dangerCard, VaultSheet.OPT_CLEAR_SECRET, p.textPrimary, true, () -> {
                     if (ioBusy.get()) return;
                     final int acc = activeAccount[0];
                     new UiDialog.Builder(activity)

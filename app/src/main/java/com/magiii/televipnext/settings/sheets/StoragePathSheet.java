@@ -174,20 +174,9 @@ public final class StoragePathSheet {
                 });
             };
 
-            masterSwRef[0] = UiSheetComponents.addKeyToggleRow(activity, p, rtl, toggleCard, Keys.StoragePath, null,
-                    () -> state.enabled, v -> state.enabled = v, persistAndRefresh, false);
-            ui.bindMaster(masterSwRef[0]);
-
-            TextView hintTv = new TextView(activity);
-            hintTv.setText(Translator.get(Keys.StoragePathHint));
-            hintTv.setTextColor(p.textSecondary);
-            hintTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
-            hintTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
-            hintTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-            LinearLayout.LayoutParams hLp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            hLp.setMargins(UiSheetComponents.dp(activity, 16), 0, UiSheetComponents.dp(activity, 16), UiSheetComponents.dp(activity, 12));
-            toggleCard.addView(hintTv, hLp);
+            masterSwRef[0] = ui.masterInline(toggleCard, Keys.StoragePath, null,
+                    () -> state.enabled, v -> state.enabled = v, persistAndRefresh);
+            ui.hint(toggleCard, Keys.StoragePathHint);
             content.addView(toggleCard, UiSheetComponents.matchWrap());
 
             modeACard.addView(UiSheetComponents.createDivider(activity, p));

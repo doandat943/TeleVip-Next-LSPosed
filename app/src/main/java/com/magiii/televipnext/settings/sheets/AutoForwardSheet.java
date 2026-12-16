@@ -90,10 +90,8 @@ public final class AutoForwardSheet {
                 }
             };
 
-            masterSwRef[0] = UiSheetComponents.addToggleRow(activity, p, mediumTf, rtl, masterCard,
-                    Translator.get(Keys.AutoForward), null,
-                    () -> state.enabled, v -> state.enabled = v, persist, false);
-            ui.bindMaster(masterSwRef[0]);
+            masterSwRef[0] = ui.masterInline(masterCard, Keys.AutoForward, null,
+                    () -> state.enabled, v -> state.enabled = v, persist);
             ui.hint(masterCard, Keys.AutoForwardHint);
             content.addView(masterCard, UiSheetComponents.matchWrap());
 

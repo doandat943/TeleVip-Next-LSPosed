@@ -116,8 +116,7 @@ public final class UiDesign {
             this.tokens = t;
             this.style = t.material;
             this.light = t.light;
-            this.usesFloatingChrome = (t.material == SurfaceMaterial.LIQUID_GLASS
-                    || t.material == SurfaceMaterial.NEON_AURORA);
+            this.usesFloatingChrome = t.spec.usesFloatingChrome;
             this.usesInsideSectionHeaders = (t.material != SurfaceMaterial.CLEAN);
             this.usesSolidBadges = (t.material == SurfaceMaterial.LIQUID_GLASS
                     || t.material == SurfaceMaterial.NEON_AURORA);
@@ -1436,6 +1435,10 @@ public final class UiDesign {
 
         public int getValue() {
             return value;
+        }
+
+        public boolean isDragging() {
+            return dragging;
         }
 
         public void setValue(int newValue) {

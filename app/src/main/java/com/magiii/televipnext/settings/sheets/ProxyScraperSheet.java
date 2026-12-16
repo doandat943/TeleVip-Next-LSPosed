@@ -601,14 +601,10 @@ public final class ProxyScraperSheet {
             ui.bind(resetRow, OPT_SOURCES_RESET);
             ui.bind(sourcesCard, OPT_SOURCES);
 
-            masterSwRef[0] = UiSheetComponents.addToggleRow(
-                    activity, p, mediumTf, rtl, toggleCard,
-                    Translator.get(Keys.ProxyScraper), null,
+            masterSwRef[0] = ui.masterInline(toggleCard, Keys.ProxyScraper, null,
                     ProxyScraperConfig::isEnabled,
                     ProxyScraperConfig::setEnabled,
-                    notifyChanged,
-                    false);
-            ui.bindMaster(masterSwRef[0]);
+                    notifyChanged);
             ui.hint(toggleCard, Keys.ProxyScraper + "Desc");
 
             content.addView(toggleCard, new LinearLayout.LayoutParams(

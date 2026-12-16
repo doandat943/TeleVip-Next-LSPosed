@@ -33,10 +33,6 @@ public final class UiSheetScope {
         this.rtl = Translator.isRtl();
     }
 
-    public static UiSheetScope of(UiBottomSheet sheet) {
-        return new UiSheetScope(sheet, AndroidHelpers.mediumTypeface());
-    }
-
     public static UiSheetScope of(UiBottomSheet sheet, Typeface mediumTf) {
         return new UiSheetScope(sheet, mediumTf);
     }
@@ -61,6 +57,22 @@ public final class UiSheetScope {
         UiDesign.PillSwitchView sw = UiSheetComponents.addPinnedMasterCard(
                 activity, sheet, palette, mediumTf, rtl,
                 Translator.get(titleKey), subtitle, getter, setter, onUpdate);
+        sheet.bindMaster(sw);
+        return sw;
+    }
+
+    public UiDesign.PillSwitchView masterInline(
+            LinearLayout card,
+            String titleKey,
+            String descKey,
+            UiSheetComponents.BoolGetter getter,
+            UiSheetComponents.BoolSetter setter,
+            Runnable onUpdate) {
+        UiDesign.PillSwitchView sw = UiSheetComponents.addToggleRow(
+                activity, palette, mediumTf, rtl, card,
+                Translator.get(titleKey),
+                descKey != null ? Translator.get(descKey) : null,
+                getter, setter, onUpdate, false);
         sheet.bindMaster(sw);
         return sw;
     }
@@ -94,29 +106,6 @@ public final class UiSheetScope {
         return toggleText(card, opt.id, title, desc, getter, setter, onUpdate, withDivider);
     }
 
-    public UiDesign.PillSwitchView toggle(
-            LinearLayout card,
-            String titleKey,
-            String descKey,
-            UiSheetComponents.BoolGetter getter,
-            UiSheetComponents.BoolSetter setter,
-            Runnable onUpdate) {
-        return toggle(card, titleKey, descKey, getter, setter, onUpdate, true);
-    }
-
-    public UiDesign.PillSwitchView toggle(
-            LinearLayout card,
-            String titleKey,
-            String descKey,
-            UiSheetComponents.BoolGetter getter,
-            UiSheetComponents.BoolSetter setter,
-            Runnable onUpdate,
-            boolean withDivider) {
-        String title = Translator.get(titleKey);
-        String desc = descKey != null ? Translator.get(descKey) : null;
-        return toggleText(card, titleKey, title, desc, getter, setter, onUpdate, withDivider);
-    }
-
     public UiDesign.PillSwitchView toggleText(
             LinearLayout card,
             String optionKey,
@@ -146,22 +135,6 @@ public final class UiSheetScope {
                 activity, palette, mediumTf, rtl, card, title, labels, getter, setter, withDivider);
         if (card.getChildCount() > 0) {
             sheet.bindOption(card.getChildAt(card.getChildCount() - 1), opt.id, title);
-        }
-        return sync;
-    }
-
-    public Runnable chips(
-            LinearLayout card,
-            String titleKey,
-            String[] labels,
-            UiSheetComponents.IntGetter getter,
-            UiSheetComponents.IntSetter setter,
-            boolean withDivider) {
-        String title = Translator.get(titleKey);
-        Runnable sync = UiSheetComponents.addChipSelectorRow(
-                activity, palette, mediumTf, rtl, card, title, labels, getter, setter, withDivider);
-        if (card.getChildCount() > 0) {
-            sheet.bindOption(card.getChildAt(card.getChildCount() - 1), titleKey, title);
         }
         return sync;
     }
@@ -213,18 +186,6 @@ public final class UiSheetScope {
         return valueText(card, opt.id, title, desc, valueText, onClick, withDivider);
     }
 
-    public TextView value(
-            LinearLayout card,
-            String titleKey,
-            String descKey,
-            String valueText,
-            Runnable onClick,
-            boolean withDivider) {
-        String title = Translator.get(titleKey);
-        String desc = descKey != null ? Translator.get(descKey) : null;
-        return valueText(card, titleKey, title, desc, valueText, onClick, withDivider);
-    }
-
     public TextView valueText(
             LinearLayout card,
             String optionKey,
@@ -249,16 +210,6 @@ public final class UiSheetScope {
             Runnable onClick) {
         String title = Translator.get(opt.titleKey);
         return actionText(card, opt.id, title, textColor, withDivider, onClick);
-    }
-
-    public TextView action(
-            LinearLayout card,
-            String titleKey,
-            int textColor,
-            boolean withDivider,
-            Runnable onClick) {
-        String title = Translator.get(titleKey);
-        return actionText(card, titleKey, title, textColor, withDivider, onClick);
     }
 
     public TextView actionText(
@@ -294,10 +245,6 @@ public final class UiSheetScope {
         sheet.bindOption(view, optionKey);
     }
 
-    public void bind(View view, String optionKey, String displayTitle) {
-        sheet.bindOption(view, optionKey, displayTitle);
-    }
-
     public void bindMaster(View view) {
         sheet.bindMaster(view);
     }
@@ -305,10 +252,6 @@ public final class UiSheetScope {
     public void bindAction(View rowOrNull, UiOptionSpec opt, Runnable action) {
         if (opt == null) return;
         sheet.bindAction(rowOrNull, opt.id, Translator.get(opt.titleKey), action);
-    }
-
-    public void bindAction(View rowOrNull, String optionKey, String displayTitle, Runnable action) {
-        sheet.bindAction(rowOrNull, optionKey, displayTitle, action);
     }
 
     public void bindTab(int tabIndex, UiOptionSpec opt) {

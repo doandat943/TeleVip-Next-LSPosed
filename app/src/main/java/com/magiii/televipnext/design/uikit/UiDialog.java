@@ -79,6 +79,7 @@ public final class UiDialog {
 
     public static final class Builder {
         private final Context context;
+        private UiDesign.Palette paletteOverride;
         private boolean showBrandEmblem = false;
         private CharSequence title;
         private CharSequence message;
@@ -94,6 +95,11 @@ public final class UiDialog {
 
         public Builder(Context context) {
             this.context = context;
+        }
+
+        public Builder setPalette(UiDesign.Palette palette) {
+            this.paletteOverride = palette;
+            return this;
         }
 
         public Builder setShowBrandEmblem(boolean showBrandEmblem) {
@@ -151,9 +157,10 @@ public final class UiDialog {
             if (activity == null || activity.isFinishing() || activity.isDestroyed()) return null;
 
             try {
-                boolean light = Theme.isLight();
                 boolean rtl = Translator.isRtl();
-                UiDesign.Palette p = UiDesign.Palette.of(light);
+                UiDesign.Palette p = paletteOverride != null
+                        ? paletteOverride
+                        : UiDesign.Palette.of(Theme.isLight());
                 Typeface mediumTf = AndroidHelpers.mediumTypeface();
 
                 boolean hasInput = customView != null && !customViewScrollable;
@@ -311,7 +318,7 @@ public final class UiDialog {
                     card.addView(neutralBtn, nLp);
                 }
 
-                attachAndShow(dialog, scrim, card, hasInput, customView instanceof EditText ? customView : null);
+                attachAndShow(dialog, scrim, card, p.light, hasInput, customView instanceof EditText ? customView : null);
                 return dialog;
             } catch (Throwable t) {
                 Logger.e(t);
@@ -368,7 +375,7 @@ public final class UiDialog {
     }
 
     private static void attachAndShow(
-            Dialog dialog, FrameLayout scrim, LinearLayout card, boolean forInput, View focusTarget) {
+            Dialog dialog, FrameLayout scrim, LinearLayout card, boolean light, boolean forInput, View focusTarget) {
         if (forInput) {
             scrim.setOnApplyWindowInsetsListener((v, insets) -> {
                 int navBottom = UiDesign.resolveSystemBarBottomInset(insets, 0);
@@ -382,7 +389,6 @@ public final class UiDialog {
         scrim.addView(card, cardLp);
 
         dialog.setContentView(scrim);
-        boolean light = Theme.isLight();
         UiDesign.configureEdgeToEdgeSheetDialog(dialog, light);
         Window win = dialog.getWindow();
         if (win != null) {
