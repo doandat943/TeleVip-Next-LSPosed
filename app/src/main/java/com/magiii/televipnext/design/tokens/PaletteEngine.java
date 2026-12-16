@@ -81,6 +81,10 @@ public final class PaletteEngine {
             int packSec = light ? pack.secondaryLight : pack.secondaryDark;
             accent = ContrastGuard.blend(accent, packAcc, 0.70f);
             secondary = ContrastGuard.blend(secondary, packSec, 0.70f);
+            surfaceTint = ContrastGuard.blend(
+                    light ? 0xFFF4F4F6 : 0xFF101216,
+                    accent,
+                    light ? 0.09f : 0.14f);
         }
 
         return synthesizeTokens(material, accentColor, spec, atmosphereTinted, light, accent, secondary, surfaceTint);
@@ -104,9 +108,9 @@ public final class PaletteEngine {
             secondary = light ? c.secondaryLight : c.secondaryDark;
         }
         int surfaceTint = ContrastGuard.blend(
-                light ? 0xFFF4F6FA : 0xFF101318,
+                light ? 0xFFF4F4F6 : 0xFF101216,
                 accent,
-                light ? 0.08f : 0.14f);
+                light ? 0.09f : 0.14f);
         return new int[]{accent, secondary, surfaceTint};
     }
 
@@ -146,40 +150,40 @@ public final class PaletteEngine {
         switch (mat) {
             case CLEAN_2:
                 if (light) {
-                    baseBg = ContrastGuard.blend(0xFFF6F7FB, surfaceTint, 0.55f);
-                    cardFillTop = ContrastGuard.blend(0xFFFFFFFF, rawAccent, 0.045f);
+                    baseBg = ContrastGuard.blend(0xFFF4F4F6, surfaceTint, 0.65f);
+                    cardFillTop = ContrastGuard.blend(0xFFFFFFFF, rawAccent, 0.025f);
                     cardFillBottom = cardFillTop;
-                    cardBorderTop = ContrastGuard.withAlpha(rawAccent, 26);
+                    cardBorderTop = ContrastGuard.withAlpha(rawAccent, 24);
                     cardBorderBottom = cardBorderTop;
-                    dialogFillTop = ContrastGuard.blend(0xFFFFFFFF, rawAccent, 0.03f);
+                    dialogFillTop = ContrastGuard.blend(0xFFFFFFFF, rawAccent, 0.02f);
                     dialogFillBottom = dialogFillTop;
-                    dialogBorderTop = ContrastGuard.withAlpha(rawAccent, 32);
+                    dialogBorderTop = ContrastGuard.withAlpha(rawAccent, 30);
                     dialogBorderBottom = dialogBorderTop;
-                    pillFillTop = ContrastGuard.blend(0xFFECEFF6, rawAccent, 0.09f);
+                    pillFillTop = ContrastGuard.blend(0xFFEEEFF2, rawAccent, 0.08f);
                     pillFillBottom = pillFillTop;
-                    pillBorderTop = ContrastGuard.withAlpha(rawAccent, 30);
+                    pillBorderTop = ContrastGuard.withAlpha(rawAccent, 28);
                     pillBorderBottom = pillBorderTop;
-                    tabThumbTop = ContrastGuard.blend(0xFFFFFFFF, rawAccent, 0.14f);
-                    tabThumbBorderTop = ContrastGuard.withAlpha(rawAccent, 45);
+                    tabThumbTop = ContrastGuard.blend(0xFFFFFFFF, rawAccent, 0.10f);
+                    tabThumbBorderTop = ContrastGuard.withAlpha(rawAccent, 42);
                 } else {
-                    baseBg = ContrastGuard.blend(0xFF101318, surfaceTint, 0.55f);
-                    cardFillTop = ContrastGuard.blend(0xFF1A1E26, rawAccent, 0.08f);
+                    baseBg = ContrastGuard.blend(0xFF101216, surfaceTint, 0.65f);
+                    cardFillTop = ContrastGuard.blend(0xFF1A1D24, rawAccent, 0.08f);
                     cardFillBottom = cardFillTop;
                     cardBorderTop = ContrastGuard.withAlpha(rawAccent, 38);
                     cardBorderBottom = cardBorderTop;
-                    dialogFillTop = ContrastGuard.blend(0xFF1F242E, rawAccent, 0.09f);
+                    dialogFillTop = ContrastGuard.blend(0xFF1F232C, rawAccent, 0.09f);
                     dialogFillBottom = dialogFillTop;
                     dialogBorderTop = ContrastGuard.withAlpha(rawAccent, 46);
                     dialogBorderBottom = dialogBorderTop;
-                    pillFillTop = ContrastGuard.blend(0xFF242A36, rawAccent, 0.12f);
+                    pillFillTop = ContrastGuard.blend(0xFF242832, rawAccent, 0.12f);
                     pillFillBottom = pillFillTop;
                     pillBorderTop = ContrastGuard.withAlpha(rawAccent, 40);
                     pillBorderBottom = pillBorderTop;
-                    tabThumbTop = ContrastGuard.blend(0xFF2B3344, rawAccent, 0.24f);
+                    tabThumbTop = ContrastGuard.blend(0xFF2B313F, rawAccent, 0.22f);
                     tabThumbBorderTop = ContrastGuard.withAlpha(rawAccent, 72);
                 }
-                glowPrimary = ContrastGuard.withAlpha(rawAccent, light ? 28 : 42);
-                glowSecondary = ContrastGuard.withAlpha(rawSecondary, light ? 22 : 34);
+                glowPrimary = 0x00000000;
+                glowSecondary = 0x00000000;
                 glowTertiary = 0x00000000;
                 break;
 
@@ -257,12 +261,8 @@ public final class PaletteEngine {
                     tabThumbTop = 0xFF2B3240;
                     tabThumbBorderTop = 0x24FFFFFF;
                 }
-                glowPrimary = atmosphereTinted
-                        ? ContrastGuard.withAlpha(rawAccent, light ? 22 : 30)
-                        : 0x00000000;
-                glowSecondary = atmosphereTinted
-                        ? ContrastGuard.withAlpha(rawSecondary, light ? 10 : 14)
-                        : 0x00000000;
+                glowPrimary = 0x00000000;
+                glowSecondary = 0x00000000;
                 glowTertiary = 0x00000000;
                 break;
         }

@@ -187,6 +187,23 @@ public class DesignEngineTest {
         assertEquals(SurfaceMaterial.FROSTED_GLASS, tGlass.material);
         assertEquals(tClean.accentBlue, tGlass.accentBlue);
         assertNotEquals(tClean.baseBg, tGlass.baseBg);
+
+        // Clean 2 baseBg updates its surfaceTint when atmosphereTintUi is enabled (no stale blue tint)
+        DesignConfig.State clean2Blue = new DesignConfig.State();
+        clean2Blue.material = SurfaceMaterial.CLEAN_2.slug;
+        clean2Blue.accentColor = AccentColor.BLUE.slug;
+        clean2Blue.atmosphereMode = AtmosphereEngine.MODE_PACK;
+        clean2Blue.atmospherePackId = AtmospherePacks.ID_TET;
+        clean2Blue.atmosphereTintUi = false;
+        DesignConfig.State clean2TetTinted = clean2Blue.copy();
+        clean2TetTinted.atmosphereTintUi = true;
+
+        ColorTokens untintedC2 = PaletteEngine.resolve(null, true, clean2Blue, null);
+        ColorTokens tintedC2 = PaletteEngine.resolve(null, true, clean2TetTinted, null);
+        assertNotEquals("Atmosphere UI tint must update Clean 2 baseBg surfaceTint", untintedC2.baseBg, tintedC2.baseBg);
+        assertTrue("Tet-tinted Clean 2 baseBg must lean warm (R >= B), got " + Integer.toHexString(tintedC2.baseBg),
+                ContrastGuard.red(tintedC2.baseBg) >= ContrastGuard.blue(tintedC2.baseBg));
+        assertEquals("Clean 2 backdrop must stay uniform (zero half-screen glow seam)", 0, tintedC2.glowPrimary);
     }
 
     @Test
