@@ -94,14 +94,25 @@ final class AiProvidersTabPage {
                 listCard.addView(UiSheetComponents.createDivider(host.activity, host.p));
                 String title = prov.name + (prov.id.equals(defaultProvId) ? "  \u2605" : "");
                 int keyCount = prov.getApiKeyPool().size();
+                int enabledModels = prov.getEnabledModels().size();
                 String authBit = prov.isLocalEndpoint()
-                        ? "Local"
-                        : (keyCount > 0 ? (keyCount == 1 ? "Key OK" : keyCount + " keys") : "No key");
-                String subtitle = Translator.get(Keys.AiModelCount, prov.getEnabledModels().size())
+                        ? Translator.get(Keys.AiProviderAuthLocal)
+                        : (keyCount > 0
+                                ? (keyCount == 1
+                                        ? Translator.get(Keys.AiProviderAuthKeyOk)
+                                        : Translator.get(Keys.AiProviderAuthKeyCount, keyCount))
+                                : Translator.get(Keys.AiProviderAuthNoKey));
+                String subtitle = Translator.get(Keys.AiModelCount, enabledModels)
                         + "  \u00B7  " + prov.resolveProtocol().displayName + "  \u00B7  " + authBit;
+                int subColor = 0;
+                if (prov.enabled && !prov.isConnectionReady()) {
+                    subColor = host.p.tokens.dangerRed;
+                } else if (prov.enabled && enabledModels == 0) {
+                    subColor = host.p.tokens.warningOrange;
+                }
                 listCard.addView(AiSettingsSheet.buildSwitchItemRow(
                         host.activity, host.p, host.mediumTf, host.rtl,
-                        title, subtitle, 0, null, prov.enabled,
+                        null, title, subtitle, subColor, 0, null, prov.enabled,
                         () -> AiProviderEditorPage.open(host, prov.copy(), false),
                         enabled -> {
                             AiConfig.update(next -> {

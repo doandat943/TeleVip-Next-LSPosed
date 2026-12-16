@@ -49,10 +49,9 @@ public final class AiConfig {
         public List<AiModelRef> recentModels = new ArrayList<>();
         public List<AiToolConnector> toolConnectors = new ArrayList<>();
 
-        // Privacy & limits
+        // Privacy & remembered inline context
         public boolean blockSecretChats = true;
         public boolean blockHiddenChats = true;
-        public int maxConcurrency = 4;
         public int defaultContextMessages = 20;
 
         // Native Telegram & input integrations
@@ -80,7 +79,6 @@ public final class AiConfig {
             }
             c.blockSecretChats = blockSecretChats;
             c.blockHiddenChats = blockHiddenChats;
-            c.maxConcurrency = maxConcurrency;
             c.defaultContextMessages = defaultContextMessages;
             c.replaceNativeTelegramAi = replaceNativeTelegramAi;
             c.hijackNativeTranscribe = hijackNativeTranscribe;
@@ -164,7 +162,6 @@ public final class AiConfig {
             }
             toolConnectors = cleanTools;
 
-            maxConcurrency = Math.max(1, Math.min(8, maxConcurrency));
             defaultContextMessages = Math.max(0, Math.min(500, defaultContextMessages));
         }
 

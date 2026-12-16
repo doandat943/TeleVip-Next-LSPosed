@@ -709,11 +709,19 @@ public final class AiResponseSheet {
             }
         }
 
+        private void persistPreferredContextCount(int count) {
+            int clamped = Math.max(0, Math.min(500, count));
+            if (AiConfig.getState().defaultContextMessages != clamped) {
+                AiConfig.update(st -> st.defaultContextMessages = clamped);
+            }
+        }
+
         void applyDynamicContextSelection(int count, long senderId) {
             selectedContextCount = Math.max(0, Math.min(500, count));
             selectedContextSenderId = selectedContextCount > 0 ? senderId : 0L;
             appliedContextCount = selectedContextCount;
             appliedContextSenderId = selectedContextSenderId;
+            persistPreferredContextCount(selectedContextCount);
 
             if (loadedDynamicContext != null) {
                 activeContextChips.remove(loadedDynamicContext);
@@ -1153,6 +1161,7 @@ public final class AiResponseSheet {
                     selectedContextCount = val;
                     if (val == 0) selectedContextSenderId = 0L;
                     if (ctxTraySlider != null) ctxTraySlider.setValue(Math.min(100, val));
+                    persistPreferredContextCount(val);
                     syncControlBar();
                 });
                 ctxPresetChips[i] = ch;
@@ -1169,6 +1178,9 @@ public final class AiResponseSheet {
                 if (!fromUser) return;
                 selectedContextCount = value;
                 if (value == 0) selectedContextSenderId = 0L;
+                if (finished) {
+                    persistPreferredContextCount(value);
+                }
                 syncControlBar();
             });
             LinearLayout.LayoutParams slLp = new LinearLayout.LayoutParams(
@@ -1555,25 +1567,11 @@ public final class AiResponseSheet {
         }
 
         private int resolveActionAccentColor(String actionId) {
-            if ("builtin_explain".equals(actionId)) return Color.rgb(59, 130, 246);
-            if ("builtin_summarize_msg".equals(actionId)) return Color.rgb(16, 185, 129);
-            if ("builtin_draft_reply".equals(actionId)) return Color.rgb(139, 92, 246);
-            if ("builtin_fact_check".equals(actionId)) return Color.rgb(245, 158, 11);
-            if ("builtin_ocr".equals(actionId) || "builtin_explain_image".equals(actionId)) {
-                return Color.rgb(14, 165, 233);
-            }
-            return p.accentBlue;
+            return AiActionsTabPage.resolveActionAccentColor(actionId, p.accentBlue);
         }
 
         private int resolveActionIconType(String actionId) {
-            if ("builtin_explain".equals(actionId)) return UiVectorIcons.ICON_SPARKLES;
-            if ("builtin_summarize_msg".equals(actionId)) return UiVectorIcons.ICON_MESSAGES;
-            if ("builtin_draft_reply".equals(actionId)) return UiVectorIcons.ICON_TELEGRAM;
-            if ("builtin_fact_check".equals(actionId)) return UiVectorIcons.ICON_EXPERIMENTAL;
-            if ("builtin_ocr".equals(actionId) || "builtin_explain_image".equals(actionId)) {
-                return UiVectorIcons.ICON_MEDIA;
-            }
-            return UiVectorIcons.ICON_SPARKLES;
+            return AiActionsTabPage.resolveActionIconType(actionId);
         }
 
         void renderExistingTurns() {

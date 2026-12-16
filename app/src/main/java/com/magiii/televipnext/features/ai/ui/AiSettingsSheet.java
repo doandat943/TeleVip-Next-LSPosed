@@ -97,10 +97,6 @@ public final class AiSettingsSheet {
             UiOptionSpec.of("PrivacySecretChats", Keys.AiPrivacySecretChats, Keys.AiPrivacySecretChatsDesc);
     static final UiOptionSpec OPT_PRIVACY_HIDDEN_CHATS =
             UiOptionSpec.of("PrivacyHiddenChats", Keys.AiPrivacyHiddenChats, Keys.AiPrivacyHiddenChatsDesc);
-    static final UiOptionSpec OPT_MAX_CONCURRENCY =
-            UiOptionSpec.of("MaxConcurrency", Keys.AiMaxConcurrency, Keys.AiMaxConcurrencyDesc);
-    static final UiOptionSpec OPT_DEFAULT_CONTEXT_MESSAGES =
-            UiOptionSpec.of("DefaultContextMessages", Keys.AiDefaultContextMessages, Keys.AiDefaultContextMessagesDesc);
 
     public static final UiSheetSpec SPEC = UiSheetSpec.card(
                     Keys.AiSettings, UiSheetSpec.TAB_TOOLS, Keys.AiSettings)
@@ -124,9 +120,7 @@ public final class AiSettingsSheet {
                     OPT_STT_CLEANUP_PASS,
                     OPT_VOICE_DICTATION,
                     OPT_PRIVACY_SECRET_CHATS,
-                    OPT_PRIVACY_HIDDEN_CHATS,
-                    OPT_MAX_CONCURRENCY,
-                    OPT_DEFAULT_CONTEXT_MESSAGES)
+                    OPT_PRIVACY_HIDDEN_CHATS)
             .build();
 
     private static final long SEARCH_DEBOUNCE_MS = 120L;
@@ -410,19 +404,38 @@ public final class AiSettingsSheet {
                 host.activity, host.p, host.mediumTf, Translator.get(Keys.AiTabRouting),
                 Color.rgb(14, 165, 233), UiVectorIcons.ICON_CONNECTIONS));
 
+        boolean hasAnyReady = state.hasAnyReadyModel();
         for (SlotBinding binding : MODEL_SLOTS) {
             final AiTaskSlot slot = binding.slot;
             final String titleStr = Translator.get(binding.option.titleKey);
 
             AiModelRef assignedRef = state.taskRoutes.get(slot.id);
             AiResolvedModel assigned = state.resolveRef(assignedRef);
+            if (assigned != null && !assigned.isReady()) {
+                assigned = null;
+            }
+            AiResolvedModel effective = state.resolveModel(slot);
             String pillLabel;
+            int pillColorOverride = 0;
             if (assigned != null) {
                 pillLabel = assigned.getModelDisplayName();
-            } else if (slot != AiTaskSlot.DEFAULT_CHAT) {
-                pillLabel = Translator.get(Keys.AiInheritDefault);
+            } else if (slot == AiTaskSlot.DEFAULT_CHAT) {
+                if (effective != null) {
+                    pillLabel = "\u21B3 " + effective.getModelDisplayName();
+                    pillColorOverride = host.p.textSecondary;
+                } else {
+                    pillLabel = Translator.get(Keys.AiStatusUnconfigured);
+                    pillColorOverride = host.p.tokens.dangerRed;
+                }
+            } else if (effective != null) {
+                pillLabel = "\u21B3 " + effective.getModelDisplayName();
+                pillColorOverride = host.p.textSecondary;
+            } else if (slot == AiTaskSlot.AUDIO_STT && hasAnyReady) {
+                pillLabel = Translator.get(Keys.AiSlotNoAudioModel);
+                pillColorOverride = host.p.tokens.warningOrange;
             } else {
-                pillLabel = Translator.get(Keys.AiStatusUnconfigured);
+                pillLabel = Translator.get(Keys.AiInheritDefault);
+                pillColorOverride = host.p.textSecondary;
             }
 
             TextView valTv = host.ui.value(card, binding.option, pillLabel, () ->
@@ -430,7 +443,7 @@ public final class AiSettingsSheet {
                             host.activity, host.sheet, host.p, host.mediumTf, host.rtl, titleStr,
                             assignedRef,
                             slot != AiTaskSlot.DEFAULT_CHAT ? Translator.get(Keys.AiInheritDefault) : null,
-                            false,
+                            true,
                             picked -> {
                                 AiConfig.update(next -> {
                                     if (picked == null || picked.isEmpty()) {
@@ -441,8 +454,8 @@ public final class AiSettingsSheet {
                                 });
                                 host.callbacks.onDataMutated();
                             }), true);
-            if (slot == AiTaskSlot.DEFAULT_CHAT && assigned == null) {
-                valTv.setTextColor(host.p.tokens.dangerRed);
+            if (pillColorOverride != 0) {
+                valTv.setTextColor(pillColorOverride);
             }
         }
 
@@ -456,6 +469,9 @@ public final class AiSettingsSheet {
                 Color.rgb(245, 158, 11), UiVectorIcons.ICON_CONNECTIONS));
 
         AiResolvedModel fbResolved = state.resolveRef(state.fallbackModel);
+        if (fbResolved != null && !fbResolved.isReady()) {
+            fbResolved = null;
+        }
         String fbPill = fbResolved != null ? fbResolved.getModelDisplayName() : Translator.get(Keys.AiNone);
         host.ui.value(fbCard, OPT_FALLBACK_MODEL, fbPill, () ->
                 AiModelPickerPage.push(
@@ -463,7 +479,7 @@ public final class AiSettingsSheet {
                         Translator.get(Keys.AiFallbackModel),
                         state.fallbackModel,
                         Translator.get(Keys.AiNone),
-                        false,
+                        true,
                         picked -> {
                             AiConfig.update(next -> next.fallbackModel = picked);
                             host.callbacks.onDataMutated();
@@ -557,6 +573,25 @@ public final class AiSettingsSheet {
             boolean enabled,
             Runnable onTapRow,
             Consumer<Boolean> onToggle) {
+        return buildSwitchItemRow(
+                activity, p, mediumTf, rtl, null, titleText, subtitleText, 0,
+                subtitleMaxLines, extraBelow, enabled, onTapRow, onToggle);
+    }
+
+    static View buildSwitchItemRow(
+            Activity activity,
+            UiDesign.Palette p,
+            Typeface mediumTf,
+            boolean rtl,
+            View leadingView,
+            String titleText,
+            String subtitleText,
+            int subtitleColorOverride,
+            int subtitleMaxLines,
+            View extraBelow,
+            boolean enabled,
+            Runnable onTapRow,
+            Consumer<Boolean> onToggle) {
         LinearLayout row = new LinearLayout(activity);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
@@ -580,7 +615,7 @@ public final class AiSettingsSheet {
         if (!TextUtils.isEmpty(subtitleText)) {
             TextView sub = new TextView(activity);
             sub.setText(subtitleText);
-            sub.setTextColor(p.textSecondary);
+            sub.setTextColor(subtitleColorOverride != 0 ? subtitleColorOverride : p.textSecondary);
             sub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
             if (subtitleMaxLines > 0) {
                 sub.setLineSpacing(AndroidHelpers.dp(activity, 1.5f), 1f);
@@ -598,23 +633,44 @@ public final class AiSettingsSheet {
             col.addView(extraBelow, extraLp);
         }
 
+        if (leadingView != null) {
+            leadingView.setAlpha(enabled ? 1f : 0.45f);
+        }
+
         UiDesign.PillSwitchView sw = new UiDesign.PillSwitchView(activity, enabled, p);
         FrameLayout swHolder = wrapSwitchTouchTarget(activity, sw, v -> {
             boolean next = !sw.isChecked();
             sw.setChecked(next, true);
             sw.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
             title.setTextColor(next ? p.textPrimary : p.textMuted);
+            if (leadingView != null) {
+                leadingView.setAlpha(next ? 1f : 0.45f);
+            }
             onToggle.accept(next);
         });
 
         LinearLayout.LayoutParams colLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         LinearLayout.LayoutParams swLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        LinearLayout.LayoutParams leadLp = leadingView != null
+                ? (leadingView.getLayoutParams() instanceof LinearLayout.LayoutParams
+                        ? (LinearLayout.LayoutParams) leadingView.getLayoutParams()
+                        : new LinearLayout.LayoutParams(
+                                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+                : null;
         if (rtl) {
             swLp.rightMargin = AndroidHelpers.dp(activity, 10);
             row.addView(swHolder, swLp);
             row.addView(col, colLp);
+            if (leadingView != null) {
+                leadLp.leftMargin = AndroidHelpers.dp(activity, 12);
+                row.addView(leadingView, leadLp);
+            }
         } else {
+            if (leadingView != null) {
+                leadLp.rightMargin = AndroidHelpers.dp(activity, 12);
+                row.addView(leadingView, leadLp);
+            }
             swLp.leftMargin = AndroidHelpers.dp(activity, 10);
             row.addView(col, colLp);
             row.addView(swHolder, swLp);

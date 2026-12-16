@@ -196,7 +196,15 @@ public final class AiModelPickerPage {
                 container.addView(clearCard, cLp);
             }
 
-            if (unfiltered) {
+            int totalEligibleModels = 0;
+            for (AiProvider pr : state.providers) {
+                if (pr == null || !pr.enabled) continue;
+                if (readyOnly && !pr.isConnectionReady()) continue;
+                if (localOnly && !pr.isLocalEndpoint()) continue;
+                totalEligibleModels += pr.getEnabledModels().size();
+            }
+
+            if (unfiltered && totalEligibleModels >= 6) {
                 List<AiResolvedModel> recents = state.listRecentReadyModels();
                 if (localOnly && !recents.isEmpty()) {
                     List<AiResolvedModel> filteredRecents = new ArrayList<>();

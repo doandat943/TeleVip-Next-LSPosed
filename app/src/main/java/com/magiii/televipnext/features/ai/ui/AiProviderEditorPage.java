@@ -35,6 +35,7 @@ import com.magiii.televipnext.features.ai.core.AiTaskSlot;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
@@ -248,11 +249,12 @@ final class AiProviderEditorPage {
             modelsListBox.removeAllViews();
             if (draft.models.isEmpty()) {
                 TextView empty = new TextView(host.activity);
-                empty.setText(Translator.get(Keys.AiAddManualModelHint));
+                empty.setText(Translator.get(Keys.AiProviderModelsEmpty));
                 empty.setTextColor(host.p.textMuted);
                 empty.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+                empty.setLineSpacing(host.dp(2f), 1f);
                 AiSettingsSheet.applyRtlGravity(empty, host.rtl);
-                empty.setPadding(padH, host.dp(4), padH, host.dp(12));
+                empty.setPadding(padH, host.dp(2), padH, host.dp(12));
                 modelsListBox.addView(empty, UiSheetComponents.matchWrap());
                 return;
             }
@@ -438,7 +440,7 @@ final class AiProviderEditorPage {
             if (candidate.models.isEmpty() && candidate.isConnectionReady()) {
                 new UiDialog.Builder(host.activity)
                         .setTitle(Translator.get(Keys.AiSyncModels))
-                        .setMessage(Translator.get(Keys.AiAddManualModelHint))
+                        .setMessage(Translator.get(Keys.AiProviderSaveNoModelsMsg))
                         .setPositiveButton(Translator.get(Keys.AiSyncModels), triggerSyncModels)
                         .setNegativeButton(Translator.get(Keys.AiSaveProfile), commitSave)
                         .show();
@@ -510,6 +512,25 @@ final class AiProviderEditorPage {
 
         AiSettingsSheet.addFieldLabel(host.activity, host.p, host.mediumTf, host.rtl, card,
                 Translator.get(Keys.AiModelCapabilities), padH, host.dp(12));
+        final String[] reasonRef = {draft.reasoningMode};
+        LinearLayout reasonWrap = new LinearLayout(host.activity);
+        reasonWrap.setOrientation(LinearLayout.VERTICAL);
+        AiSettingsSheet.addFieldLabel(host.activity, host.p, host.mediumTf, host.rtl, reasonWrap,
+                Translator.get(Keys.AiReasoningLabel), padH, host.dp(10));
+        UiWrapFlowLayout reasonGroup = buildReasoningChipGroup(host.activity, host.p, host.mediumTf, host.rtl, reasonRef);
+        LinearLayout.LayoutParams rwLp = UiSheetComponents.matchWrap();
+        rwLp.setMargins(padH, host.dp(4), padH, host.dp(8));
+        reasonWrap.addView(reasonGroup, rwLp);
+
+        Runnable syncReasoningState = () -> {
+            boolean hasReason = draft.hasCapability(AiModelEntry.CAP_REASONING);
+            reasonWrap.setAlpha(hasReason ? 1f : 0.42f);
+            for (int i = 0; i < reasonGroup.getChildCount(); i++) {
+                reasonGroup.getChildAt(i).setEnabled(hasReason);
+                reasonGroup.getChildAt(i).setClickable(hasReason);
+            }
+        };
+
         UiWrapFlowLayout capGroup = new UiWrapFlowLayout(host.activity, 6f, 6f, host.rtl);
         for (String cap : AiModelEntry.ALL_CAPABILITIES) {
             TextView ch = UiSheetComponents.createSelectChip(
@@ -520,6 +541,9 @@ final class AiProviderEditorPage {
                 boolean next = !draft.hasCapability(cap);
                 draft.setCapability(cap, next);
                 UiSheetComponents.styleSelectChip(host.activity, host.p, host.mediumTf, ch, next);
+                if (AiModelEntry.CAP_REASONING.equals(cap)) {
+                    syncReasoningState.run();
+                }
             });
             capGroup.addView(ch);
         }
@@ -527,24 +551,40 @@ final class AiProviderEditorPage {
         cwLp.setMargins(padH, host.dp(4), padH, host.dp(6));
         card.addView(capGroup, cwLp);
 
-        AiSettingsSheet.addFieldLabel(host.activity, host.p, host.mediumTf, host.rtl, card,
-                Translator.get(Keys.AiReasoningLabel), padH, host.dp(10));
-        final String[] reasonRef = {draft.reasoningMode};
-        UiWrapFlowLayout reasonGroup = buildReasoningChipGroup(host.activity, host.p, host.mediumTf, host.rtl, reasonRef);
-        LinearLayout.LayoutParams rwLp = UiSheetComponents.matchWrap();
-        rwLp.setMargins(padH, host.dp(4), padH, host.dp(6));
-        card.addView(reasonGroup, rwLp);
+        card.addView(reasonWrap, UiSheetComponents.matchWrap());
+        syncReasoningState.run();
 
-        EditText[] numEts = addTempAndMaxTokensRow(
-                host.activity, host.p, host.mediumTf, host.rtl, card, draft.temperature, draft.maxTokens, padH);
-        EditText tempEt = numEts[0];
-        EditText maxEt = numEts[1];
+        // Temperature & Max Tokens sliders (matching Session Parameters UX)
+        final String autoLbl = Translator.get(Keys.AiReasoningAuto);
+        int initTempStep = draft.temperature != null
+                ? Math.max(1, Math.min(20, Math.round(draft.temperature * 10f)))
+                : 0;
+        final int[] chosenTempStep = {initTempStep};
+        UiSheetComponents.addSliderRow(
+                host.activity, host.p, host.mediumTf, host.rtl, card,
+                Translator.get(Keys.AiTemperatureLabel), null,
+                0, 20, 1, initTempStep,
+                v -> v <= 0 ? autoLbl : String.format(Locale.US, "%.1f", v / 10f),
+                (v, fromUser, finished) -> chosenTempStep[0] = v,
+                true);
+
+        int initTokIdx = AiResponseSubPages.nearestMaxTokenStopIndex(draft.maxTokens);
+        final int[] chosenTokIdx = {initTokIdx};
+        UiSheetComponents.addSliderRow(
+                host.activity, host.p, host.mediumTf, host.rtl, card,
+                Translator.get(Keys.AiMaxTokensLabel), null,
+                0, AiResponseSubPages.MAX_TOKEN_STOPS.length - 1, 1, initTokIdx,
+                idx -> AiResponseSubPages.formatMaxTokensStop(idx, autoLbl),
+                (idx, fromUser, finished) -> chosenTokIdx[0] = idx,
+                true);
+
+        card.addView(UiSheetComponents.createDivider(host.activity, host.p));
 
         LinearLayout btnBar = new LinearLayout(host.activity);
         btnBar.setOrientation(LinearLayout.HORIZONTAL);
         btnBar.setGravity(Gravity.END);
         LinearLayout.LayoutParams bLp = UiSheetComponents.matchWrap();
-        bLp.setMargins(padH, host.dp(4), padH, host.dp(16));
+        bLp.setMargins(padH, host.dp(12), padH, host.dp(16));
 
         TextView rmBtn = UiSheetComponents.createActionButton(
                 host.activity, host.p, host.mediumTf, Translator.get(Keys.AiDeleteAction), UiSheetComponents.BUTTON_DANGER);
@@ -566,9 +606,13 @@ final class AiProviderEditorPage {
                 host.activity, host.p, host.mediumTf, Translator.get(Keys.AiSaveProfile), UiSheetComponents.BUTTON_PRIMARY);
         saveBtn.setOnClickListener(v -> {
             draft.displayName = AiSettingsSheet.trimmedText(displayEt);
-            draft.reasoningMode = reasonRef[0];
-            draft.temperature = parseOptionalFloat(tempEt);
-            draft.maxTokens = parseOptionalInt(maxEt);
+            draft.reasoningMode = draft.hasCapability(AiModelEntry.CAP_REASONING)
+                    ? reasonRef[0]
+                    : AiModelEntry.REASONING_AUTO;
+            draft.temperature = chosenTempStep[0] <= 0 ? null : (chosenTempStep[0] / 10f);
+            int tokVal = (chosenTokIdx[0] > 0 && chosenTokIdx[0] < AiResponseSubPages.MAX_TOKEN_STOPS.length)
+                    ? AiResponseSubPages.MAX_TOKEN_STOPS[chosenTokIdx[0]] : 0;
+            draft.maxTokens = tokVal > 0 ? tokVal : null;
             draft.normalize();
             host.sheet.popPage();
             onSave.accept(draft);
@@ -606,50 +650,5 @@ final class AiProviderEditorPage {
             grp.addView(ch);
         }
         return grp;
-    }
-
-    private static EditText[] addTempAndMaxTokensRow(
-            Activity activity, UiDesign.Palette p, Typeface mediumTf, boolean rtl,
-            LinearLayout parent, Float temp, Integer maxTokens, int padH) {
-        LinearLayout numRow = new LinearLayout(activity);
-        numRow.setOrientation(LinearLayout.HORIZONTAL);
-        LinearLayout.LayoutParams nrLp = UiSheetComponents.matchWrap();
-        nrLp.setMargins(padH, AndroidHelpers.dp(activity, 8), padH, AndroidHelpers.dp(activity, 12));
-
-        LinearLayout tempCol = new LinearLayout(activity);
-        tempCol.setOrientation(LinearLayout.VERTICAL);
-        EditText tempEt = AiSettingsSheet.addLabeledField(activity, p, mediumTf, rtl, tempCol,
-                Translator.get(Keys.AiTemperatureLabel),
-                temp != null ? String.valueOf(temp) : "",
-                Translator.get(Keys.AiReasoningAuto),
-                InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL, 0, 0);
-
-        LinearLayout maxCol = new LinearLayout(activity);
-        maxCol.setOrientation(LinearLayout.VERTICAL);
-        EditText maxEt = AiSettingsSheet.addLabeledField(activity, p, mediumTf, rtl, maxCol,
-                Translator.get(Keys.AiMaxTokensLabel),
-                maxTokens != null ? String.valueOf(maxTokens) : "",
-                Translator.get(Keys.AiReasoningAuto),
-                InputType.TYPE_CLASS_NUMBER, 0, 0);
-
-        LinearLayout.LayoutParams halfLp1 = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        halfLp1.setMarginEnd(AndroidHelpers.dp(activity, 10));
-        LinearLayout.LayoutParams halfLp2 = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        numRow.addView(tempCol, halfLp1);
-        numRow.addView(maxCol, halfLp2);
-        parent.addView(numRow, nrLp);
-        return new EditText[]{tempEt, maxEt};
-    }
-
-    private static Float parseOptionalFloat(EditText et) {
-        String s = AiSettingsSheet.trimmedText(et);
-        if (s.isEmpty()) return null;
-        try { return Float.parseFloat(s); } catch (NumberFormatException ignored) { return null; }
-    }
-
-    private static Integer parseOptionalInt(EditText et) {
-        String s = AiSettingsSheet.trimmedText(et);
-        if (s.isEmpty()) return null;
-        try { return Integer.parseInt(s); } catch (NumberFormatException ignored) { return null; }
     }
 }

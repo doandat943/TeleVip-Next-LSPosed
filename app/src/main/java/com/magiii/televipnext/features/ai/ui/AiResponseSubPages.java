@@ -42,7 +42,7 @@ final class AiResponseSubPages {
             Pattern.compile("<((?:msg_data_|data-)[0-9a-fA-F]{6,})>\\s*([\\s\\S]*?)\\s*</\\1>");
     private static final String CTX_HEADER = "Recent chat context:\n";
     private static final String TARGET_MARKER = "\n\nTarget message:\n";
-    private static final int[] MAX_TOKEN_STOPS = {0, 512, 1024, 2048, 4096, 8192, 16384, 32768};
+    static final int[] MAX_TOKEN_STOPS = {0, 512, 1024, 2048, 4096, 8192, 16384, 32768};
 
     private AiResponseSubPages() {}
 

@@ -194,6 +194,55 @@ public final class AiMcpClient {
         return parseToolsListResponse(listRes.jsonPayload);
     }
 
+    /**
+     * Probes an HTTPS Search REST {@link AiToolConnector} with a lightweight query and returns
+     * connection status, latency, and snippet preview (or error) for settings verification.
+     */
+    public static AiHttpClient.TestResult testRestSearchConnector(AiToolConnector connector) {
+        if (connector == null || connector.endpointUrl == null || connector.endpointUrl.trim().isEmpty()) {
+            return new AiHttpClient.TestResult(false, 0L, "", "Connector endpoint URL is empty");
+        }
+        String syntaxErr = SsrfGuard.validateHttpsEndpointUrlSyntax(connector.endpointUrl);
+        if (syntaxErr != null) {
+            return new AiHttpClient.TestResult(false, 0L, "", syntaxErr);
+        }
+        long startNs = System.nanoTime();
+        try {
+            JsonObject body = new JsonObject();
+            body.addProperty("query", "TeleVip");
+            body.addProperty("max_results", 1);
+
+            Request.Builder rb = new Request.Builder()
+                    .url(connector.endpointUrl.trim())
+                    .header("Accept", "application/json")
+                    .post(RequestBody.create(AiProtocolCodec.GSON.toJson(body), AiHttpClient.JSON_MEDIA));
+            applyConnectorAuthAndHeaders(rb, connector);
+
+            try (Response resp = MCP_HTTP.newCall(rb.build()).execute()) {
+                long ms = Math.max(1L, (System.nanoTime() - startNs) / 1_000_000L);
+                if (resp.isRedirect()) {
+                    return new AiHttpClient.TestResult(false, ms, "", "Tool redirects are blocked for security");
+                }
+                if (!resp.isSuccessful()) {
+                    return new AiHttpClient.TestResult(false, ms, "", "HTTP " + resp.code());
+                }
+                String raw = AiHttpClient.readBoundedBody(resp.body(), MAX_RESPONSE_BYTES);
+                List<SearchSnippet> snippets = parseRestSearchResponse(raw);
+                String preview = !snippets.isEmpty() && !snippets.get(0).title.isEmpty()
+                        ? snippets.get(0).title
+                        : "HTTP " + resp.code();
+                if (preview.length() > 48) {
+                    preview = preview.substring(0, 48) + "\u2026";
+                }
+                return new AiHttpClient.TestResult(true, ms, preview, "");
+            }
+        } catch (Throwable t) {
+            long ms = Math.max(1L, (System.nanoTime() - startNs) / 1_000_000L);
+            String msg = t.getMessage() != null ? t.getMessage() : t.getClass().getSimpleName();
+            return new AiHttpClient.TestResult(false, ms, "", msg);
+        }
+    }
+
     private static String executeBoundTool(
             BoundTool bound, JsonObject arguments, AiCallHandle handle) throws IOException {
         AiToolConnector conn = bound.connector;

@@ -1086,9 +1086,27 @@ public class Keys {
     public static final String AiPrivacySecretChatsDesc = "AiPrivacySecretChatsDesc";
     public static final String AiPrivacyHiddenChats = "AiPrivacyHiddenChats";
     public static final String AiPrivacyHiddenChatsDesc = "AiPrivacyHiddenChatsDesc";
-    public static final String AiMaxConcurrency = "AiMaxConcurrency";
-    public static final String AiMaxConcurrencyDesc = "AiMaxConcurrencyDesc";
     public static final String AiStatusUnconfigured = "AiStatusUnconfigured";
+    public static final String AiProviderAuthLocal = "AiProviderAuthLocal";
+    public static final String AiProviderAuthKeyOk = "AiProviderAuthKeyOk";
+    public static final String AiProviderAuthKeyCount = "AiProviderAuthKeyCount";
+    public static final String AiProviderAuthNoKey = "AiProviderAuthNoKey";
+    public static final String AiProviderModelsEmpty = "AiProviderModelsEmpty";
+    public static final String AiProviderSaveNoModelsMsg = "AiProviderSaveNoModelsMsg";
+    public static final String AiModelsSelectedFilter = "AiModelsSelectedFilter";
+    public static final String AiSlotNoAudioModel = "AiSlotNoAudioModel";
+    public static final String AiActionTitleHint = "AiActionTitleHint";
+    public static final String AiActionDescHint = "AiActionDescHint";
+    public static final String AiActionSystemPromptHint = "AiActionSystemPromptHint";
+    public static final String AiActionWebSearchLabel = "AiActionWebSearchLabel";
+    public static final String AiActionWebSearchDesc = "AiActionWebSearchDesc";
+    public static final String AiToolNameHint = "AiToolNameHint";
+    public static final String AiToolApiKeyHint = "AiToolApiKeyHint";
+    public static final String AiAdvancedOptions = "AiAdvancedOptions";
+    public static final String AiGeneratorExamplesLabel = "AiGeneratorExamplesLabel";
+    public static final String AiGeneratorExample1 = "AiGeneratorExample1";
+    public static final String AiGeneratorExample2 = "AiGeneratorExample2";
+    public static final String AiGeneratorExample3 = "AiGeneratorExample3";
 
     public static final String TranslatorAiCoreTitle = "TranslatorAiCoreTitle";
     public static final String TranslatorConfigureAi = "TranslatorConfigureAi";
@@ -1296,7 +1314,6 @@ public class Keys {
     public static final String AiToolRunning = "AiToolRunning";
 
     // Structured Actions Tab & Localized Built-in Quick Actions
-    public static final String AiActionsIntroHint = "AiActionsIntroHint";
     public static final String AiActionsCustomSection = "AiActionsCustomSection";
     public static final String AiActionsCustomEmpty = "AiActionsCustomEmpty";
     public static final String AiActionsMessageSection = "AiActionsMessageSection";
@@ -1956,8 +1973,6 @@ public class Keys {
     public static final String AiContextCustomCountTitle = "AiContextCustomCountTitle";
     public static final String AiContextCustomCountHint = "AiContextCustomCountHint";
     public static final String AiCatchupSenderFilterLabel = "AiCatchupSenderFilterLabel";
-    public static final String AiDefaultContextMessages = "AiDefaultContextMessages";
-    public static final String AiDefaultContextMessagesDesc = "AiDefaultContextMessagesDesc";
     public static final String AiVoiceAnthropicUnsupported = "AiVoiceAnthropicUnsupported";
     public static final String AiVoiceAnthropicNote = "AiVoiceAnthropicNote";
 

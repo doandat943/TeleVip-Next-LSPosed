@@ -188,15 +188,16 @@ public final class AiHttpClient {
         return tail.endsWith("\r") ? tail.substring(0, tail.length() - 1) : tail;
     }
 
+    private static final int MAX_BATCH_CONCURRENCY = 4;
+
     /**
-     * Acquires a bounded concurrency permit respecting {@link AiConfig.State#maxConcurrency},
+     * Acquires a bounded concurrency permit (up to {@value #MAX_BATCH_CONCURRENCY} in flight),
      * ideal for parallel whole-chat translation bursts.
      */
     public static AiResponse executeConcurrentlyLimited(AiRequest request) throws IOException {
         synchronized (BATCH_LOCK) {
             while (true) {
-                int limit = Math.max(1, AiConfig.getState().maxConcurrency);
-                if (activeBatchInFlight < limit) {
+                if (activeBatchInFlight < MAX_BATCH_CONCURRENCY) {
                     activeBatchInFlight++;
                     break;
                 }

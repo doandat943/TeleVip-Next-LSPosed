@@ -55,9 +55,38 @@ final class AiModelSyncPage {
             }
         }
 
-        LinearLayout.LayoutParams shLp = UiSheetComponents.matchWrap();
-        shLp.setMargins(host.dp(14), 0, host.dp(14), host.dp(8));
-        host.sheet.addTopPagePinnedHeader(searchBar.root, shLp);
+        // Float currently selected models to the top on initial open so active selections are visible immediately
+        List<AiModelEntry> orderedCatalog = new ArrayList<>(discovered.size());
+        for (AiModelEntry e : discovered) {
+            if (selectedIds.contains(e.id)) orderedCatalog.add(e);
+        }
+        for (AiModelEntry e : discovered) {
+            if (!selectedIds.contains(e.id)) orderedCatalog.add(e);
+        }
+
+        LinearLayout pinnedTop = new LinearLayout(host.activity);
+        pinnedTop.setOrientation(LinearLayout.VERTICAL);
+        pinnedTop.setPadding(host.dp(14), 0, host.dp(14), host.dp(8));
+        pinnedTop.addView(searchBar.root, UiSheetComponents.matchWrap());
+
+        final boolean[] selectedOnly = {false};
+        LinearLayout filterRow = new LinearLayout(host.activity);
+        filterRow.setOrientation(LinearLayout.HORIZONTAL);
+        filterRow.setGravity(Gravity.CENTER_VERTICAL);
+        TextView allChip = UiSheetComponents.createCompactChip(
+                host.activity, host.p, host.mediumTf,
+                Translator.get(Keys.CommonCountBadge, Translator.get(Keys.AiContextFilterAll), orderedCatalog.size()),
+                true);
+        TextView selChip = UiSheetComponents.createCompactChip(
+                host.activity, host.p, host.mediumTf,
+                Translator.get(Keys.AiModelsSelectedFilter, selectedIds.size()),
+                false);
+        LinearLayout.LayoutParams sChipLp = UiSheetComponents.wrapWrap();
+        sChipLp.setMarginStart(host.dp(6));
+        filterRow.addView(allChip, UiSheetComponents.wrapWrap());
+        filterRow.addView(selChip, sChipLp);
+        pinnedTop.addView(filterRow, UiSheetComponents.topMarginLp(host.activity, 8));
+        host.sheet.addTopPagePinnedHeader(pinnedTop, UiSheetComponents.matchWrap());
 
         TextView applyBtn = UiSheetComponents.createActionButton(
                 host.activity, host.p, host.mediumTf,
@@ -68,15 +97,39 @@ final class AiModelSyncPage {
         LinearLayout listCard = UiSheetComponents.createCard(host.activity, host.p);
         page.addView(listCard, UiSheetComponents.matchWrap());
 
-        Runnable updateApplyLabel = () -> applyBtn.setText(
-                Translator.get(Keys.AiSyncModelsApply, selectedIds.size()));
+        Runnable updateCounts = () -> {
+            applyBtn.setText(Translator.get(Keys.AiSyncModelsApply, selectedIds.size()));
+            selChip.setText(Translator.get(Keys.AiModelsSelectedFilter, selectedIds.size()));
+        };
+
+        Runnable[] renderListRef = new Runnable[1];
+        Runnable syncFilterStyles = () -> {
+            UiSheetComponents.styleSelectChip(host.activity, host.p, host.mediumTf, allChip, !selectedOnly[0]);
+            UiSheetComponents.styleSelectChip(host.activity, host.p, host.mediumTf, selChip, selectedOnly[0]);
+        };
+        allChip.setOnClickListener(v -> {
+            if (!selectedOnly[0]) return;
+            v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+            selectedOnly[0] = false;
+            syncFilterStyles.run();
+            renderListRef[0].run();
+        });
+        selChip.setOnClickListener(v -> {
+            if (selectedOnly[0]) return;
+            v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+            selectedOnly[0] = true;
+            syncFilterStyles.run();
+            renderListRef[0].run();
+        });
 
         Runnable renderList = () -> {
             String q = AiSettingsSheet.trimmedText(searchBar.input).toLowerCase(Locale.US);
             listCard.removeAllViews();
             int shown = 0;
             int totalMatched = 0;
-            for (AiModelEntry entry : discovered) {
+            for (AiModelEntry entry : orderedCatalog) {
+                boolean checked = selectedIds.contains(entry.id);
+                if (selectedOnly[0] && !checked) continue;
                 if (!q.isEmpty()
                         && !entry.id.toLowerCase(Locale.US).contains(q)
                         && !entry.displayName.toLowerCase(Locale.US).contains(q)) {
@@ -92,7 +145,6 @@ final class AiModelSyncPage {
                 row.setPadding(host.dp(16), host.dp(11), host.dp(16), host.dp(11));
                 row.setBackground(UiDesign.createRowRipple(host.p.ripple));
 
-                boolean checked = selectedIds.contains(entry.id);
                 TextView t = new TextView(host.activity);
                 t.setText((checked ? "\u2713  " : "") + entry.getEffectiveName());
                 t.setTextColor(checked ? host.p.tokens.accentText : host.p.textPrimary);
@@ -121,10 +173,14 @@ final class AiModelSyncPage {
                     boolean nowSel = !selectedIds.remove(entry.id);
                     if (nowSel) selectedIds.add(entry.id);
                     v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
-                    t.setText((nowSel ? "\u2713  " : "") + entry.getEffectiveName());
-                    t.setTextColor(nowSel ? host.p.tokens.accentText : host.p.textPrimary);
-                    t.setTypeface(nowSel ? host.mediumTf : Typeface.DEFAULT);
-                    updateApplyLabel.run();
+                    updateCounts.run();
+                    if (selectedOnly[0] && !nowSel) {
+                        renderListRef[0].run();
+                    } else {
+                        t.setText((nowSel ? "\u2713  " : "") + entry.getEffectiveName());
+                        t.setTextColor(nowSel ? host.p.tokens.accentText : host.p.textPrimary);
+                        t.setTypeface(nowSel ? host.mediumTf : Typeface.DEFAULT);
+                    }
                 });
                 listCard.addView(row, UiSheetComponents.matchWrap());
                 shown++;
@@ -150,6 +206,7 @@ final class AiModelSyncPage {
                 listCard.addView(more, UiSheetComponents.matchWrap());
             }
         };
+        renderListRef[0] = renderList;
         searchBar.bindQueryChanged(renderList);
         renderList.run();
 

@@ -3,6 +3,7 @@ package com.magiii.televipnext.features.ai.tools;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.magiii.televipnext.core.net.SsrfGuard;
+import com.magiii.televipnext.features.ai.core.AiHttpClient;
 import com.magiii.televipnext.features.ai.core.AiProtocol;
 import com.magiii.televipnext.features.ai.core.AiProtocolCodec;
 import com.magiii.televipnext.features.ai.core.AiToolCall;
@@ -273,5 +274,24 @@ public class AiWebSearchAndNativeHijackTest {
         });
         String streamingPayload = AiMcpClient.readSsePayloadFromSource(earlyStopSource, 64 * 1024);
         assertTrue(streamingPayload.contains("\"id\":9"));
+    }
+
+    @Test
+    public void testRestSearchConnector_rejectsEmptyAndUnsafeEndpoints() {
+        AiHttpClient.TestResult nullRes = AiMcpClient.testRestSearchConnector(null);
+        assertFalse(nullRes.ok);
+        assertFalse(nullRes.error.isEmpty());
+
+        AiToolConnector httpConn = AiToolConnector.createBlank("t1", AiToolConnector.TYPE_REST_SEARCH);
+        httpConn.endpointUrl = "http://example.com/search";
+        AiHttpClient.TestResult httpRes = AiMcpClient.testRestSearchConnector(httpConn);
+        assertFalse(httpRes.ok);
+        assertFalse(httpRes.error.isEmpty());
+
+        AiToolConnector privConn = AiToolConnector.createBlank("t2", AiToolConnector.TYPE_REST_SEARCH);
+        privConn.endpointUrl = "https://127.0.0.1/search";
+        AiHttpClient.TestResult privRes = AiMcpClient.testRestSearchConnector(privConn);
+        assertFalse(privRes.ok);
+        assertFalse(privRes.error.isEmpty());
     }
 }

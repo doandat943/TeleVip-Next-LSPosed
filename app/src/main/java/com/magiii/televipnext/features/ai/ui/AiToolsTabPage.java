@@ -16,10 +16,12 @@ import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.i18n.Translator;
 import com.magiii.televipnext.core.net.SsrfGuard;
 import com.magiii.televipnext.design.components.UiVectorIcons;
+import com.magiii.televipnext.design.uikit.UiDesign;
 import com.magiii.televipnext.design.uikit.UiSheetComponents;
 import com.magiii.televipnext.design.uikit.UiWrapFlowLayout;
 import com.magiii.televipnext.features.ai.core.AiConfig;
 import com.magiii.televipnext.features.ai.core.AiExecutors;
+import com.magiii.televipnext.features.ai.core.AiHttpClient;
 import com.magiii.televipnext.features.ai.core.AiKeyStore;
 import com.magiii.televipnext.features.ai.core.AiToolConnector;
 import com.magiii.televipnext.features.ai.media.AiSttEngine;
@@ -34,8 +36,6 @@ import java.util.List;
  * built directly on {@link AiSettingsSheet.SettingsHost} with zero cross-layer hook imports.
  */
 final class AiToolsTabPage {
-
-    private static final int[] CONCURRENCY_VALUES = {1, 2, 4, 6, 8};
 
     private AiToolsTabPage() {}
 
@@ -161,93 +161,7 @@ final class AiToolsTabPage {
                 val -> AiConfig.update(st -> st.blockHiddenChats = val),
                 host.callbacks::onExternalChanged, true);
 
-        host.ui.chips(privCard, AiSettingsSheet.OPT_MAX_CONCURRENCY,
-                new String[]{"1", "2", "4", "6", "8"},
-                () -> concurrencyIndex(AiConfig.getState().maxConcurrency),
-                idx -> {
-                    int chosen = CONCURRENCY_VALUES[Math.max(0, Math.min(idx, CONCURRENCY_VALUES.length - 1))];
-                    AiConfig.update(st -> st.maxConcurrency = chosen);
-                    host.callbacks.onExternalChanged();
-                },
-                true);
-
-        // Default Context Messages (presets + custom numeric dialog)
-        privCard.addView(UiSheetComponents.createDivider(host.activity, host.p));
-        LinearLayout ctxBlock = new LinearLayout(host.activity);
-        ctxBlock.setOrientation(LinearLayout.VERTICAL);
-
-        AiSettingsSheet.addFieldLabel(host.activity, host.p, host.mediumTf, host.rtl, ctxBlock,
-                Translator.get(Keys.AiDefaultContextMessages), padH, host.dp(12));
-        TextView ctxDesc = new TextView(host.activity);
-        ctxDesc.setText(Translator.get(Keys.AiDefaultContextMessagesDesc));
-        ctxDesc.setTextColor(host.p.textSecondary);
-        ctxDesc.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
-        AiSettingsSheet.applyRtlGravity(ctxDesc, host.rtl);
-        LinearLayout.LayoutParams ctxDescLp = UiSheetComponents.matchWrap();
-        ctxDescLp.setMargins(padH, host.dp(2), padH, host.dp(8));
-        ctxBlock.addView(ctxDesc, ctxDescLp);
-
-        UiWrapFlowLayout ctxGroup = new UiWrapFlowLayout(host.activity, 8f, 8f, host.rtl);
-        int[] ctxOpts = {0, 10, 20, 40};
-        final int[] activeCtx = {Math.max(0, Math.min(500, AiConfig.getState().defaultContextMessages))};
-        List<TextView> ctxChips = new ArrayList<>(ctxOpts.length);
-        TextView customCtxChip = UiSheetComponents.createSelectChip(
-                host.activity, host.p, host.mediumTf, Translator.get(Keys.AiContextCustomCount), false);
-
-        Runnable refreshDefaultCtxChips = () -> {
-            boolean matchesPreset = false;
-            for (int k = 0; k < ctxOpts.length; k++) {
-                boolean sel = ctxOpts[k] == activeCtx[0];
-                if (sel) matchesPreset = true;
-                UiSheetComponents.styleSelectChip(host.activity, host.p, host.mediumTf, ctxChips.get(k), sel);
-            }
-            boolean customSel = !matchesPreset && activeCtx[0] > 0;
-            customCtxChip.setText(customSel
-                    ? Translator.get(Keys.AiContextCustomCountValue, activeCtx[0])
-                    : Translator.get(Keys.AiContextCustomCount));
-            UiSheetComponents.styleSelectChip(host.activity, host.p, host.mediumTf, customCtxChip, customSel);
-        };
-        for (int n : ctxOpts) {
-            TextView chip = UiSheetComponents.createSelectChip(
-                    host.activity, host.p, host.mediumTf, String.valueOf(n), n == activeCtx[0]);
-            ctxChips.add(chip);
-            chip.setOnClickListener(v -> {
-                if (activeCtx[0] != n) {
-                    v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
-                }
-                activeCtx[0] = n;
-                AiConfig.update(st -> st.defaultContextMessages = n);
-                refreshDefaultCtxChips.run();
-                host.callbacks.onExternalChanged();
-            });
-            ctxGroup.addView(chip);
-        }
-        customCtxChip.setOnClickListener(v -> AiSettingsSheet.promptCustomMessageCount(
-                host.activity,
-                activeCtx[0] > 0 ? activeCtx[0] : 20,
-                chosen -> {
-                    activeCtx[0] = chosen;
-                    AiConfig.update(st -> st.defaultContextMessages = chosen);
-                    refreshDefaultCtxChips.run();
-                    host.callbacks.onExternalChanged();
-                }));
-        ctxGroup.addView(customCtxChip);
-        refreshDefaultCtxChips.run();
-
-        LinearLayout.LayoutParams dcgLp = UiSheetComponents.matchWrap();
-        dcgLp.setMargins(padH, 0, padH, host.dp(14));
-        ctxBlock.addView(ctxGroup, dcgLp);
-        privCard.addView(ctxBlock, UiSheetComponents.matchWrap());
-        host.ui.bind(ctxBlock, AiSettingsSheet.OPT_DEFAULT_CONTEXT_MESSAGES);
-
         page.addView(privCard, UiSheetComponents.matchWrap());
-    }
-
-    private static int concurrencyIndex(int value) {
-        for (int i = 0; i < CONCURRENCY_VALUES.length; i++) {
-            if (CONCURRENCY_VALUES[i] == value) return i;
-        }
-        return 2;
     }
 
     private static String extractHost(String rawUrl) {
@@ -270,7 +184,7 @@ final class AiToolsTabPage {
         LinearLayout card = UiSheetComponents.createCard(host.activity, host.p);
 
         EditText nameEt = AiSettingsSheet.addLabeledField(host.activity, host.p, host.mediumTf, host.rtl, card,
-                Translator.get(Keys.AiToolNameLabel), draft.name, "e.g. Tavily MCP / Brave Search",
+                Translator.get(Keys.AiToolNameLabel), draft.name, Translator.get(Keys.AiToolNameHint),
                 InputType.TYPE_CLASS_TEXT, padH, host.dp(14));
 
         AiSettingsSheet.addFieldLabel(host.activity, host.p, host.mediumTf, host.rtl, card,
@@ -279,8 +193,17 @@ final class AiToolsTabPage {
 
         LinearLayout mcpSection = new LinearLayout(host.activity);
         mcpSection.setOrientation(LinearLayout.VERTICAL);
-        Runnable syncMcpVisibility = () -> mcpSection.setVisibility(
-                AiToolConnector.TYPE_MCP_HTTP.equals(typeRef[0]) ? View.VISIBLE : View.GONE);
+        LinearLayout restSection = new LinearLayout(host.activity);
+        restSection.setOrientation(LinearLayout.VERTICAL);
+        final EditText[] urlEtRef = new EditText[1];
+        Runnable syncModeVisibility = () -> {
+            boolean isMcp = AiToolConnector.TYPE_MCP_HTTP.equals(typeRef[0]);
+            mcpSection.setVisibility(isMcp ? View.VISIBLE : View.GONE);
+            restSection.setVisibility(isMcp ? View.GONE : View.VISIBLE);
+            if (urlEtRef[0] != null) {
+                urlEtRef[0].setHint(isMcp ? "https://mcp.example.com/mcp" : "https://api.tavily.com/search");
+            }
+        };
 
         String[] typeIds = {AiToolConnector.TYPE_MCP_HTTP, AiToolConnector.TYPE_REST_SEARCH};
         String[] typeLabels = {Translator.get(Keys.AiToolTypeMcp), Translator.get(Keys.AiToolTypeRest)};
@@ -300,7 +223,7 @@ final class AiToolsTabPage {
                     UiSheetComponents.styleSelectChip(
                             host.activity, host.p, host.mediumTf, typeChips.get(k), typeIds[k].equals(typeId));
                 }
-                syncMcpVisibility.run();
+                syncModeVisibility.run();
             });
             typeGroup.addView(ch);
         }
@@ -310,8 +233,11 @@ final class AiToolsTabPage {
 
         EditText urlEt = AiSettingsSheet.addLabeledField(host.activity, host.p, host.mediumTf, host.rtl, card,
                 Translator.get(Keys.AiWebSearchEndpointLabel), draft.endpointUrl,
-                "https://mcp.example.com/mcp",
+                AiToolConnector.TYPE_MCP_HTTP.equals(typeRef[0])
+                        ? "https://mcp.example.com/mcp"
+                        : "https://api.tavily.com/search",
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI, padH, host.dp(10));
+        urlEtRef[0] = urlEt;
 
         final String lockedApiKey = AiKeyStore.isProtected(draft.apiKey) ? draft.apiKey : null;
         final String lockedHeaders = AiKeyStore.isProtected(draft.extraHeadersJson) ? draft.extraHeadersJson : null;
@@ -319,24 +245,58 @@ final class AiToolsTabPage {
         EditText keyEt = AiSettingsSheet.addSecretField(host.activity, host.p, host.mediumTf, host.rtl, card,
                 Translator.get(Keys.AiWebSearchApiKeyLabel),
                 lockedApiKey != null ? "" : draft.apiKey,
-                "Optional Bearer API key",
+                Translator.get(Keys.AiToolApiKeyHint),
                 false, padH, host.dp(10));
 
-        EditText headersEt = AiSettingsSheet.addLabeledField(host.activity, host.p, host.mediumTf, host.rtl, card,
+        // Collapsible Advanced section (Extra Headers JSON, auto-expanded only when already populated)
+        final boolean[] advExpanded = {!TextUtils.isEmpty(draft.extraHeadersJson)};
+        LinearLayout advToggleRow = new LinearLayout(host.activity);
+        advToggleRow.setOrientation(LinearLayout.HORIZONTAL);
+        advToggleRow.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        advToggleRow.setGravity(Gravity.CENTER_VERTICAL);
+        advToggleRow.setMinimumHeight(host.dp(44));
+        advToggleRow.setPadding(padH, host.dp(8), padH, host.dp(8));
+        advToggleRow.setBackground(UiDesign.createRowRipple(host.p.ripple));
+
+        TextView advToggleTv = new TextView(host.activity);
+        advToggleTv.setTextColor(host.p.tokens.accentText);
+        advToggleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+        advToggleTv.setTypeface(host.mediumTf);
+        AiSettingsSheet.applyRtlGravity(advToggleTv, host.rtl);
+        advToggleRow.addView(advToggleTv, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        card.addView(advToggleRow, UiSheetComponents.topMarginLp(host.activity, 6));
+
+        LinearLayout advSection = new LinearLayout(host.activity);
+        advSection.setOrientation(LinearLayout.VERTICAL);
+        advSection.setVisibility(advExpanded[0] ? View.VISIBLE : View.GONE);
+
+        EditText headersEt = AiSettingsSheet.addLabeledField(host.activity, host.p, host.mediumTf, host.rtl, advSection,
                 Translator.get(Keys.AiExtraHeadersLabel),
                 lockedHeaders != null ? "" : draft.extraHeadersJson,
                 "{\"X-API-Key\":\"...\"}",
-                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE, padH, host.dp(10));
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE, padH, host.dp(4));
         headersEt.setMinLines(1);
         headersEt.setMaxLines(2);
         headersEt.setGravity(Gravity.TOP | (host.rtl ? Gravity.RIGHT : Gravity.LEFT));
         headersEt.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
 
+        Runnable syncAdvLabel = () -> {
+            String arrow = advExpanded[0] ? "\u25B4" : "\u25BE";
+            advToggleTv.setText(Translator.get(Keys.AiAdvancedOptions) + "  " + arrow);
+        };
+        syncAdvLabel.run();
+        advToggleRow.setOnClickListener(v -> {
+            advExpanded[0] = !advExpanded[0];
+            advSection.setVisibility(advExpanded[0] ? View.VISIBLE : View.GONE);
+            syncAdvLabel.run();
+        });
+        card.addView(advSection, UiSheetComponents.matchWrap());
+
         // MCP-only fields (hidden cleanly when REST Search is chosen)
         EditText toolNameEt = AiSettingsSheet.addLabeledField(host.activity, host.p, host.mediumTf, host.rtl, mcpSection,
                 Translator.get(Keys.AiWebSearchToolNameLabel), draft.defaultToolName,
                 "web_search",
-                InputType.TYPE_CLASS_TEXT, padH, host.dp(10));
+                InputType.TYPE_CLASS_TEXT, padH, host.dp(8));
 
         TextView discStatusTv = new TextView(host.activity);
         discStatusTv.setTextColor(host.p.textSecondary);
@@ -399,9 +359,56 @@ final class AiToolsTabPage {
             });
         });
         mcpSection.addView(discBtn, dbLp);
-
         card.addView(mcpSection, UiSheetComponents.matchWrap());
-        syncMcpVisibility.run();
+
+        // REST-only connection test section (mirrors Discover Tools for HTTPS Search REST)
+        TextView restStatusTv = new TextView(host.activity);
+        restStatusTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+        AiSettingsSheet.applyRtlGravity(restStatusTv, host.rtl);
+        restStatusTv.setVisibility(View.GONE);
+        LinearLayout.LayoutParams rsLp = UiSheetComponents.matchWrap();
+        rsLp.setMargins(padH, host.dp(8), padH, 0);
+        restSection.addView(restStatusTv, rsLp);
+
+        TextView restTestBtn = UiSheetComponents.createActionButton(
+                host.activity, host.p, host.mediumTf, Translator.get(Keys.AiTestConnection), UiSheetComponents.BUTTON_ACCENT_SOFT);
+        LinearLayout.LayoutParams rtLp = UiSheetComponents.matchWrap();
+        rtLp.setMargins(padH, host.dp(10), padH, 0);
+        restTestBtn.setOnClickListener(v -> {
+            String u = AiSettingsSheet.trimmedText(urlEt);
+            String err = SsrfGuard.validateHttpsEndpointUrlSyntax(u);
+            if (err != null) {
+                host.showToast(err, true);
+                return;
+            }
+            AiToolConnector probe = draft.copy();
+            probe.type = typeRef[0];
+            probe.endpointUrl = u;
+            probe.apiKey = AiSettingsSheet.resolveSecret(keyEt, lockedApiKey);
+            probe.extraHeadersJson = AiSettingsSheet.resolveSecret(headersEt, lockedHeaders);
+            restTestBtn.setEnabled(false);
+            restStatusTv.setVisibility(View.VISIBLE);
+            restStatusTv.setTextColor(host.p.textSecondary);
+            restStatusTv.setText(Translator.get(Keys.AiThinking));
+            AiExecutors.io().execute(() -> {
+                AiHttpClient.TestResult res = AiMcpClient.testRestSearchConnector(probe);
+                host.main.post(() -> {
+                    if (!host.isAlive()) return;
+                    restTestBtn.setEnabled(true);
+                    if (res.ok) {
+                        restStatusTv.setTextColor(host.p.tokens.successGreen);
+                        restStatusTv.setText(Translator.get(Keys.AiTestSuccess, res.latencyMs, res.preview));
+                    } else {
+                        restStatusTv.setTextColor(host.p.tokens.dangerRed);
+                        restStatusTv.setText(Translator.get(Keys.AiTestFailed) + ": " + res.error);
+                    }
+                });
+            });
+        });
+        restSection.addView(restTestBtn, rtLp);
+        card.addView(restSection, UiSheetComponents.matchWrap());
+
+        syncModeVisibility.run();
 
         LinearLayout btnBar = new LinearLayout(host.activity);
         btnBar.setOrientation(LinearLayout.HORIZONTAL);
