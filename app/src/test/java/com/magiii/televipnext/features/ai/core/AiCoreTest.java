@@ -247,7 +247,7 @@ public class AiCoreTest {
         backupProv.apiKeys = "AIza_secret_key";
         backupProv.upsertModel(AiModelEntry.create("gemini-2.5-flash"));
 
-        AiToolConnector mcp = AiToolConnector.createBlank("tool_mcp", AiToolConnector.TYPE_MCP_HTTP);
+        AiToolConnector mcp = AiToolConnector.createBlank("tool_mcp");
         mcp.name = "Tavily MCP";
         mcp.endpointUrl = "https://mcp.example.org/mcp";
         mcp.apiKey = "tvly_secret_token";

@@ -3,19 +3,13 @@ package com.magiii.televipnext.features.ai.core;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Set;
 
 /**
- * Modular external tool / Remote MCP (Streamable HTTP JSON-RPC 2.0) or REST Search connector.
+ * Modular Remote MCP (Streamable HTTP JSON-RPC 2.0) server connector.
  * Stored in {@link AiConfig.State#toolConnectors} with secrets encrypted at rest via {@link AiKeyStore}.
  */
 public final class AiToolConnector {
-
-    /** Streamable HTTP JSON-RPC 2.0 Model Context Protocol server ({@code tools/list} + {@code tools/call}). */
-    public static final String TYPE_MCP_HTTP = "mcp_http";
-    /** Simple HTTPS REST search endpoint ({@code POST {"query": "..."}}). */
-    public static final String TYPE_REST_SEARCH = "rest_search";
 
     public static final class ToolSpec {
         public String name = "";
@@ -44,22 +38,20 @@ public final class AiToolConnector {
 
     public String id = "";
     public String name = "";
-    public String type = TYPE_MCP_HTTP;
     public String endpointUrl = "";
     /** Optional Bearer token / API key (encrypted via {@link AiKeyStore} at rest). */
     public String apiKey = "";
     /** Optional JSON object string of custom HTTP headers. */
     public String extraHeadersJson = "";
-    /** Default tool name when type is REST search or before MCP tools/list discovery runs. */
+    /** Fallback tool name used only before MCP {@code tools/list} discovery runs. */
     public String defaultToolName = "web_search";
     public boolean enabled = true;
     /** Cached tools returned by MCP {@code tools/list} discovery. */
     public List<ToolSpec> discoveredTools = new ArrayList<>();
 
-    public static AiToolConnector createBlank(String id, String type) {
+    public static AiToolConnector createBlank(String id) {
         AiToolConnector c = new AiToolConnector();
         c.id = AiModelUtil.safeTrim(id);
-        c.type = normalizeType(type);
         return c;
     }
 
@@ -67,7 +59,6 @@ public final class AiToolConnector {
         AiToolConnector c = new AiToolConnector();
         c.id = id;
         c.name = name;
-        c.type = type;
         c.endpointUrl = endpointUrl;
         c.apiKey = apiKey;
         c.extraHeadersJson = extraHeadersJson;
@@ -90,13 +81,8 @@ public final class AiToolConnector {
         return enabled && !AiModelUtil.safeTrim(endpointUrl).isEmpty();
     }
 
-    public boolean isMcp() {
-        return TYPE_MCP_HTTP.equals(type);
-    }
-
     public void normalize() {
         id = AiModelUtil.safeTrim(id);
-        type = normalizeType(type);
         endpointUrl = AiModelUtil.safeTrim(endpointUrl);
         apiKey = AiModelUtil.safeTrim(apiKey);
         extraHeadersJson = AiModelUtil.safeTrim(extraHeadersJson);
@@ -106,7 +92,7 @@ public final class AiToolConnector {
         }
         name = AiModelUtil.safeTrim(name);
         if (name.isEmpty()) {
-            name = isMcp() ? "MCP Server" : "Web Search";
+            name = "MCP Server";
         }
         List<ToolSpec> clean = new ArrayList<>();
         Set<String> seen = new HashSet<>();
@@ -120,10 +106,5 @@ public final class AiToolConnector {
             }
         }
         discoveredTools = clean;
-    }
-
-    private static String normalizeType(String raw) {
-        String clean = AiModelUtil.safeTrim(raw).toLowerCase(Locale.US);
-        return TYPE_REST_SEARCH.equals(clean) ? TYPE_REST_SEARCH : TYPE_MCP_HTTP;
     }
 }

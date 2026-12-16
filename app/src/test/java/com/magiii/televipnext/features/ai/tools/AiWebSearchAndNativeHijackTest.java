@@ -3,7 +3,6 @@ package com.magiii.televipnext.features.ai.tools;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.magiii.televipnext.core.net.SsrfGuard;
-import com.magiii.televipnext.features.ai.core.AiHttpClient;
 import com.magiii.televipnext.features.ai.core.AiProtocol;
 import com.magiii.televipnext.features.ai.core.AiProtocolCodec;
 import com.magiii.televipnext.features.ai.core.AiToolCall;
@@ -51,16 +50,6 @@ public class AiWebSearchAndNativeHijackTest {
 
         assertNull(SsrfGuard.validateHttpsEndpointUrlSyntax("https://api.tavily.com/search"));
         assertNull(SsrfGuard.validateHttpsEndpointUrlSyntax("https://search.example.org/mcp"));
-    }
-
-    @Test
-    public void parseRestSearchResponse_extractsTitleUrlAndContent() {
-        String restJson = "{\"results\":[{\"title\":\"Docs\",\"url\":\"https://example.org\",\"content\":\"Details here\"}]}";
-        List<AiMcpClient.SearchSnippet> r1 = AiMcpClient.parseRestSearchResponse(restJson);
-        assertEquals(1, r1.size());
-        assertEquals("Docs", r1.get(0).title);
-        assertEquals("https://example.org", r1.get(0).url);
-        assertEquals("Details here", r1.get(0).content);
     }
 
     @Test
@@ -277,21 +266,34 @@ public class AiWebSearchAndNativeHijackTest {
     }
 
     @Test
-    public void testRestSearchConnector_rejectsEmptyAndUnsafeEndpoints() {
-        AiHttpClient.TestResult nullRes = AiMcpClient.testRestSearchConnector(null);
-        assertFalse(nullRes.ok);
-        assertFalse(nullRes.error.isEmpty());
+    public void discoverTools_rejectsEmptyAndUnsafeEndpoints() {
+        AiToolConnector emptyConn = AiToolConnector.createBlank("t0");
+        boolean rejectedEmpty = false;
+        try {
+            AiMcpClient.discoverTools(emptyConn);
+        } catch (IOException expected) {
+            rejectedEmpty = true;
+        }
+        assertTrue(rejectedEmpty);
 
-        AiToolConnector httpConn = AiToolConnector.createBlank("t1", AiToolConnector.TYPE_REST_SEARCH);
-        httpConn.endpointUrl = "http://example.com/search";
-        AiHttpClient.TestResult httpRes = AiMcpClient.testRestSearchConnector(httpConn);
-        assertFalse(httpRes.ok);
-        assertFalse(httpRes.error.isEmpty());
+        AiToolConnector httpConn = AiToolConnector.createBlank("t1");
+        httpConn.endpointUrl = "http://mcp.example.com/mcp";
+        boolean rejectedHttp = false;
+        try {
+            AiMcpClient.discoverTools(httpConn);
+        } catch (IOException expected) {
+            rejectedHttp = true;
+        }
+        assertTrue(rejectedHttp);
 
-        AiToolConnector privConn = AiToolConnector.createBlank("t2", AiToolConnector.TYPE_REST_SEARCH);
-        privConn.endpointUrl = "https://127.0.0.1/search";
-        AiHttpClient.TestResult privRes = AiMcpClient.testRestSearchConnector(privConn);
-        assertFalse(privRes.ok);
-        assertFalse(privRes.error.isEmpty());
+        AiToolConnector privConn = AiToolConnector.createBlank("t2");
+        privConn.endpointUrl = "https://127.0.0.1/mcp";
+        boolean rejectedPriv = false;
+        try {
+            AiMcpClient.discoverTools(privConn);
+        } catch (IOException expected) {
+            rejectedPriv = true;
+        }
+        assertTrue(rejectedPriv);
     }
 }

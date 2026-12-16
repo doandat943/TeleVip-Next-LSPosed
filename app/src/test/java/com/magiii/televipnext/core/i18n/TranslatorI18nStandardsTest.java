@@ -55,7 +55,7 @@ public class TranslatorI18nStandardsTest {
                     "ExportFormatBoth", "AiMetaLatency", "AiMetaTokens",
                     "MenuHubTabChat", "StoragePresetAccessible",
                     "NotificationGuardDndBadge", "TranslatorDeepLUrlHint",
-                    "AiToolTypeMcp", "TranslatorApiKeyLabel",
+                    "TranslatorApiKeyLabel",
                     "HijriMonthMuharram", "HijriMonthSafar", "HijriMonthRabiAlAwal", "HijriMonthRabiAlThani",
                     "HijriMonthJumadaAlAwal", "HijriMonthJumadaAlThani", "HijriMonthRajab", "HijriMonthShaban",
                     "HijriMonthRamadan", "HijriMonthShawwal", "HijriMonthDhulQidah", "HijriMonthDhulHijjah",

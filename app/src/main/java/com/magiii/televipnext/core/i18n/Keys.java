@@ -1280,9 +1280,6 @@ public class Keys {
     public static final String AiEditToolConnector = "AiEditToolConnector";
     public static final String AiDeleteToolConnector = "AiDeleteToolConnector";
     public static final String AiNoToolConnectors = "AiNoToolConnectors";
-    public static final String AiToolTypeLabel = "AiToolTypeLabel";
-    public static final String AiToolTypeMcp = "AiToolTypeMcp";
-    public static final String AiToolTypeRest = "AiToolTypeRest";
     public static final String AiToolNameLabel = "AiToolNameLabel";
     public static final String AiToolDiscoveredCount = "AiToolDiscoveredCount";
 
