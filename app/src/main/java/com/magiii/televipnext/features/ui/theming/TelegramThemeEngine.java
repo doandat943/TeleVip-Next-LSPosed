@@ -1068,7 +1068,6 @@ public final class TelegramThemeEngine {
             return new SurfacePalette(COLOR_PURE_BLACK, COLOR_PURE_BLACK, COLOR_AMOLED_ELEVATED, COLOR_AMOLED_DIVIDER);
         }
         SurfaceMaterial m = t.material;
-        int glow1 = t.glowPrimary != 0 ? (t.glowPrimary | 0xFF000000) : t.accentBlue;
         boolean tintedClean = t.atmosphereTinted;
         if (!isDark) {
             switch (m) {
@@ -1081,11 +1080,11 @@ public final class TelegramThemeEngine {
                             ContrastGuard.blend(primary, t.accentBlue, 0.16f));
                 }
                 case FROSTED_GLASS: {
-                    int primary = ContrastGuard.blend(0xFFF6FAFF, glow1, 0.11f);
+                    int primary = ContrastGuard.blend(0xFFF6FAFF, t.accentBlue, 0.11f);
                     return new SurfacePalette(
                             primary,
                             ContrastGuard.blend(0xFFE7F0FC, t.accentBlue, 0.15f),
-                            ContrastGuard.blend(0xFFFFFFFF, glow1, 0.03f),
+                            ContrastGuard.blend(0xFFFFFFFF, t.accentBlue, 0.03f),
                             ContrastGuard.blend(primary, t.accentBlue, 0.14f));
                 }
                 case NEON_AURORA: {

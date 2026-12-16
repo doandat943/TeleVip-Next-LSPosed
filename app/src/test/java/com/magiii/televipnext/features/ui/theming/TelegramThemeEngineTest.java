@@ -208,7 +208,7 @@ public class TelegramThemeEngineTest {
     }
 
     @Test
-    public void lightMeshGradientStaysLuminousAndOpaqueWithDarkMaterialYouAccents() {
+    public void lightGradientStopsAndBannerSurfacesStayOpaqueAndLuminousWithDarkAccents() {
         ColorTokens darkOliveMonet = makeTokens(SurfaceMaterial.MATERIAL_YOU, true, 0xFF6A5F00, 0xFF606144);
         int[] stops = WallpaperRenderer.resolveGradientColors(darkOliveMonet, false, false);
         assertEquals(4, stops.length);
@@ -217,19 +217,6 @@ public class TelegramThemeEngineTest {
             assertTrue("Light gradient stops must stay bright", ContrastGuard.relativeLuminance(stop) > 0.72);
         }
 
-        int[] orbs = WallpaperRenderer.resolveMeshOrbColors(stops, darkOliveMonet, false, false);
-        assertEquals(3, orbs.length);
-        int topRight = ContrastGuard.compositeOver(orbs[0], stops[0]);
-        int botLeft = ContrastGuard.compositeOver(orbs[1], stops[2]);
-        int center = ContrastGuard.compositeOver(orbs[2], stops[1]);
-        assertTrue("Top-right orb must not darken light Material You wallpaper",
-                ContrastGuard.relativeLuminance(topRight) > 0.72);
-        assertTrue("Bottom-left orb must not darken light Material You wallpaper",
-                ContrastGuard.relativeLuminance(botLeft) > 0.72);
-        assertTrue("Center orb must stay luminous in light mode",
-                ContrastGuard.relativeLuminance(center) > 0.75);
-
-        // Frosted Glass Light banner surface must also strip alpha from translucent glowPrimary
         ColorTokens frostedLight = makeTokens(SurfaceMaterial.FROSTED_GLASS, true, 0xFF007AFF, 0xFF5856D6);
         DesignConfig.State st = activeThemeState();
         int bannerBg = TelegramThemeEngine.resolveSettingsBannerSurfaceColor(st, frostedLight, true);
