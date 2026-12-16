@@ -1,12 +1,8 @@
 package com.magiii.televipnext.features.ai.ui;
 
-import android.app.Activity;
-import android.content.ClipData;
-import android.content.ClipboardManager;
 import android.content.Context;
 import android.graphics.Color;
 import android.graphics.Typeface;
-import android.os.Handler;
 import android.text.Editable;
 import android.text.InputType;
 import android.text.TextUtils;
@@ -16,7 +12,6 @@ import android.view.HapticFeedbackConstants;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.EditText;
-import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -25,62 +20,45 @@ import com.magiii.televipnext.core.i18n.Translator;
 import com.magiii.televipnext.core.utils.AndroidHelpers;
 import com.magiii.televipnext.design.components.UiVectorIcons;
 import com.magiii.televipnext.design.tokens.ContrastGuard;
-import com.magiii.televipnext.design.uikit.UiBottomSheet;
 import com.magiii.televipnext.design.uikit.UiDesign;
 import com.magiii.televipnext.design.uikit.UiSheetComponents;
-import com.magiii.televipnext.design.uikit.UiSheetScope;
 import com.magiii.televipnext.design.uikit.UiWrapFlowLayout;
 import com.magiii.televipnext.features.ai.actions.AiAction;
 import com.magiii.televipnext.features.ai.actions.AiActionRegistry;
+import com.magiii.televipnext.features.ai.core.AiExecutors;
 import com.magiii.televipnext.features.ai.core.AiHttpClient;
 import com.magiii.televipnext.features.ai.core.AiResponse;
 import com.magiii.televipnext.features.ai.core.AiTaskSlot;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.function.BiConsumer;
 
 /**
  * Quick Actions tab and custom/built-in action detail, editor, and AI meta-generator sub-pages
- * built directly on {@link UiSheetScope} and shared UIKit components.
+ * built directly on {@link AiSettingsSheet.SettingsHost} and shared UIKit components.
  */
 final class AiActionsTabPage {
 
     private AiActionsTabPage() {}
 
-    static void rebuild(
-            Activity activity,
-            UiBottomSheet sheet,
-            UiSheetScope ui,
-            UiDesign.Palette p,
-            Typeface mediumTf,
-            boolean rtl,
-            LinearLayout page,
-            Handler main,
-            AtomicBoolean dismissed,
-            BiConsumer<String, Boolean> showToast,
-            AiSettingsSheet.SheetCallbacks callbacks) {
+    static void rebuild(AiSettingsSheet.SettingsHost host, LinearLayout page) {
         page.removeAllViews();
-        int padH = AndroidHelpers.dp(activity, 16);
+        int padH = host.dp(16);
 
-        TextView introTv = new TextView(activity);
+        TextView introTv = new TextView(host.activity);
         introTv.setText(Translator.get(Keys.AiActionsIntroHint));
-        introTv.setTextColor(p.textSecondary);
+        introTv.setTextColor(host.p.textSecondary);
         introTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
-        introTv.setLineSpacing(AndroidHelpers.dp(activity, 2f), 1f);
-        introTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
-        introTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+        introTv.setLineSpacing(host.dp(2f), 1f);
+        AiSettingsSheet.applyRtlGravity(introTv, host.rtl);
         LinearLayout.LayoutParams introLp = UiSheetComponents.matchWrap();
-        introLp.setMargins(AndroidHelpers.dp(activity, 4), AndroidHelpers.dp(activity, 2),
-                AndroidHelpers.dp(activity, 4), AndroidHelpers.dp(activity, 10));
+        introLp.setMargins(host.dp(4), host.dp(2), host.dp(4), host.dp(10));
         page.addView(introTv, introLp);
 
-        List<AiAction> all = AiActionRegistry.getAllActions();
         List<AiAction> customList = new ArrayList<>();
         List<AiAction> messageBuiltins = new ArrayList<>();
         List<AiAction> mediaBuiltins = new ArrayList<>();
-        for (AiAction a : all) {
+        for (AiAction a : AiActionRegistry.getAllActions()) {
             if (!a.builtin) {
                 customList.add(a);
             } else if (AiAction.SCOPE_MEDIA.equals(a.scope)) {
@@ -91,326 +69,235 @@ final class AiActionsTabPage {
         }
 
         // Card 1: User Custom Actions + Create / AI Generate / Export / Import
-        LinearLayout customCard = UiSheetComponents.createCard(activity, p);
+        LinearLayout customCard = UiSheetComponents.createCard(host.activity, host.p);
         String customHeader = customList.isEmpty()
                 ? Translator.get(Keys.AiActionsCustomSection)
                 : Translator.get(Keys.CommonCountBadge, Translator.get(Keys.AiActionsCustomSection), customList.size());
         customCard.addView(UiSheetComponents.createSectionHeaderRow(
-                activity, p, mediumTf, customHeader,
+                host.activity, host.p, host.mediumTf, customHeader,
                 Color.rgb(124, 77, 255), UiVectorIcons.ICON_SPARKLES));
 
-        LinearLayout primaryRow = new LinearLayout(activity);
+        LinearLayout primaryRow = new LinearLayout(host.activity);
         primaryRow.setOrientation(LinearLayout.HORIZONTAL);
         primaryRow.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
 
         TextView newBtn = UiSheetComponents.createActionButton(
-                activity, p, mediumTf, "+ " + Translator.get(Keys.AiAddAction), UiSheetComponents.BUTTON_PRIMARY);
+                host.activity, host.p, host.mediumTf, "+ " + Translator.get(Keys.AiAddAction), UiSheetComponents.BUTTON_PRIMARY);
         newBtn.setOnClickListener(v -> openActionEditor(
-                activity, sheet, p, mediumTf, rtl,
+                host,
                 new AiAction(AiActionRegistry.generateCustomId(), "", "",
                         "", "{{text}}", AiAction.SCOPE_MESSAGE, AiTaskSlot.DEFAULT_CHAT, false, true, false),
-                true, showToast, callbacks));
-        ui.bind(newBtn, AiSettingsSheet.OPT_ADD_ACTION);
+                true));
+        host.ui.bind(newBtn, AiSettingsSheet.OPT_ADD_ACTION);
 
         TextView genBtn = UiSheetComponents.createActionButton(
-                activity, p, mediumTf, Translator.get(Keys.AiGenerateAction), UiSheetComponents.BUTTON_ACCENT_SOFT);
-        genBtn.setOnClickListener(v -> openMetaGeneratorPage(
-                activity, sheet, p, mediumTf, rtl, main, dismissed, showToast, callbacks));
-        ui.bind(genBtn, AiSettingsSheet.OPT_GENERATE_ACTION);
+                host.activity, host.p, host.mediumTf, Translator.get(Keys.AiGenerateAction), UiSheetComponents.BUTTON_ACCENT_SOFT);
+        genBtn.setOnClickListener(v -> openMetaGeneratorPage(host));
+        host.ui.bind(genBtn, AiSettingsSheet.OPT_GENERATE_ACTION);
 
-        LinearLayout.LayoutParams b1Lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        b1Lp.rightMargin = AndroidHelpers.dp(activity, 8);
-        LinearLayout.LayoutParams b2Lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        if (rtl) {
-            primaryRow.addView(genBtn, b1Lp);
-            primaryRow.addView(newBtn, b2Lp);
-        } else {
-            primaryRow.addView(newBtn, b1Lp);
-            primaryRow.addView(genBtn, b2Lp);
-        }
+        addPairedRow(host, primaryRow, newBtn, genBtn);
         LinearLayout.LayoutParams prLp = UiSheetComponents.matchWrap();
-        prLp.setMargins(padH, AndroidHelpers.dp(activity, 2), padH, AndroidHelpers.dp(activity, 10));
+        prLp.setMargins(padH, host.dp(2), padH, host.dp(10));
         customCard.addView(primaryRow, prLp);
 
         if (customList.isEmpty()) {
-            TextView emptyTv = new TextView(activity);
+            TextView emptyTv = new TextView(host.activity);
             emptyTv.setText(Translator.get(Keys.AiActionsCustomEmpty));
-            emptyTv.setTextColor(p.textMuted);
+            emptyTv.setTextColor(host.p.textMuted);
             emptyTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
-            emptyTv.setLineSpacing(AndroidHelpers.dp(activity, 2f), 1f);
-            emptyTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
-            emptyTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+            emptyTv.setLineSpacing(host.dp(2f), 1f);
+            AiSettingsSheet.applyRtlGravity(emptyTv, host.rtl);
             LinearLayout.LayoutParams elp = UiSheetComponents.matchWrap();
-            elp.setMargins(padH, 0, padH, AndroidHelpers.dp(activity, 10));
+            elp.setMargins(padH, 0, padH, host.dp(10));
             customCard.addView(emptyTv, elp);
         } else {
             for (AiAction action : customList) {
-                customCard.addView(UiSheetComponents.createDivider(activity, p));
-                customCard.addView(buildActionItemRow(
-                        activity, p, mediumTf, rtl, action, true, callbacks,
-                        () -> openActionEditor(
-                                activity, sheet, p, mediumTf, rtl, action.copy(), false, showToast, callbacks)));
+                customCard.addView(UiSheetComponents.createDivider(host.activity, host.p));
+                customCard.addView(buildActionItemRow(host, action, true,
+                        () -> openActionEditor(host, action.copy(), false)));
             }
         }
 
-        customCard.addView(UiSheetComponents.createDivider(activity, p));
-        LinearLayout utilRow = new LinearLayout(activity);
+        customCard.addView(UiSheetComponents.createDivider(host.activity, host.p));
+        LinearLayout utilRow = new LinearLayout(host.activity);
         utilRow.setOrientation(LinearLayout.HORIZONTAL);
         utilRow.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
 
         TextView expBtn = UiSheetComponents.createActionButton(
-                activity, p, mediumTf, Translator.get(Keys.AiExportActions), UiSheetComponents.BUTTON_SECONDARY);
+                host.activity, host.p, host.mediumTf, Translator.get(Keys.AiExportActions), UiSheetComponents.BUTTON_SECONDARY);
         expBtn.setOnClickListener(v -> {
             try {
                 String json = AiActionRegistry.exportCustomActionsJson();
-                ClipboardManager cm = (ClipboardManager) activity.getSystemService(Context.CLIPBOARD_SERVICE);
-                if (cm != null) {
-                    cm.setPrimaryClip(ClipData.newPlainText("TeleVip Next AI Actions", json));
-                    showToast.accept(Translator.get(Keys.AiActionsExported), false);
+                if (AndroidHelpers.copyToClipboard(host.activity, "TeleVip Next AI Actions", json)) {
+                    host.showToast(Translator.get(Keys.AiActionsExported), false);
                 }
             } catch (Throwable t) {
-                showToast.accept(String.valueOf(t.getMessage()), true);
+                host.showToast(String.valueOf(t.getMessage()), true);
             }
         });
-        ui.bind(expBtn, AiSettingsSheet.OPT_EXPORT_ACTIONS);
+        host.ui.bind(expBtn, AiSettingsSheet.OPT_EXPORT_ACTIONS);
 
         TextView impBtn = UiSheetComponents.createActionButton(
-                activity, p, mediumTf, Translator.get(Keys.AiImportActions), UiSheetComponents.BUTTON_SECONDARY);
+                host.activity, host.p, host.mediumTf, Translator.get(Keys.AiImportActions), UiSheetComponents.BUTTON_SECONDARY);
         impBtn.setOnClickListener(v -> {
             try {
-                ClipboardManager cm = (ClipboardManager) activity.getSystemService(Context.CLIPBOARD_SERVICE);
-                CharSequence clip = (cm != null && cm.hasPrimaryClip() && cm.getPrimaryClip() != null
-                        && cm.getPrimaryClip().getItemCount() > 0)
-                        ? cm.getPrimaryClip().getItemAt(0).coerceToText(activity) : null;
-                int count = AiActionRegistry.importCustomActionsJson(clip != null ? clip.toString() : "");
+                String clip = AndroidHelpers.readClipboardText(host.activity);
+                int count = AiActionRegistry.importCustomActionsJson(clip != null ? clip : "");
                 if (count > 0) {
-                    showToast.accept(Translator.get(Keys.AiActionsImported, count), false);
-                    callbacks.onDataMutated();
+                    host.showToast(Translator.get(Keys.AiActionsImported, count), false);
+                    host.callbacks.onDataMutated();
                 } else {
-                    showToast.accept(Translator.get(Keys.AiActionsImportInvalid), true);
+                    host.showToast(Translator.get(Keys.AiActionsImportInvalid), true);
                 }
             } catch (Throwable t) {
-                showToast.accept(Translator.get(Keys.AiActionsImportInvalid), true);
+                host.showToast(Translator.get(Keys.AiActionsImportInvalid), true);
             }
         });
-        ui.bind(impBtn, AiSettingsSheet.OPT_IMPORT_ACTIONS);
+        host.ui.bind(impBtn, AiSettingsSheet.OPT_IMPORT_ACTIONS);
 
-        LinearLayout.LayoutParams u1Lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        u1Lp.rightMargin = AndroidHelpers.dp(activity, 8);
-        LinearLayout.LayoutParams u2Lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        if (rtl) {
-            utilRow.addView(impBtn, u1Lp);
-            utilRow.addView(expBtn, u2Lp);
-        } else {
-            utilRow.addView(expBtn, u1Lp);
-            utilRow.addView(impBtn, u2Lp);
-        }
+        addPairedRow(host, utilRow, expBtn, impBtn);
         LinearLayout.LayoutParams urLp = UiSheetComponents.matchWrap();
-        urLp.setMargins(padH, AndroidHelpers.dp(activity, 10), padH, AndroidHelpers.dp(activity, 12));
+        urLp.setMargins(padH, host.dp(10), padH, host.dp(12));
         customCard.addView(utilRow, urLp);
 
         LinearLayout.LayoutParams c1Lp = UiSheetComponents.matchWrap();
-        c1Lp.bottomMargin = AndroidHelpers.dp(activity, 10);
+        c1Lp.bottomMargin = host.dp(10);
         page.addView(customCard, c1Lp);
 
         // Card 2: Built-in Message Actions
         LinearLayout msgCard = buildBuiltinActionGroupCard(
-                activity, sheet, p, mediumTf, rtl,
+                host,
                 Translator.get(Keys.AiActionsMessageSection),
                 Translator.get(Keys.AiActionsMessageSectionHint),
                 Color.rgb(59, 130, 246), UiVectorIcons.ICON_MESSAGES,
-                messageBuiltins, showToast, callbacks);
+                messageBuiltins);
         LinearLayout.LayoutParams c2Lp = UiSheetComponents.matchWrap();
-        c2Lp.bottomMargin = AndroidHelpers.dp(activity, 10);
+        c2Lp.bottomMargin = host.dp(10);
         page.addView(msgCard, c2Lp);
 
         // Card 3: Built-in Photo & Vision Actions
         LinearLayout mediaCard = buildBuiltinActionGroupCard(
-                activity, sheet, p, mediumTf, rtl,
+                host,
                 Translator.get(Keys.AiActionsMediaSection),
                 Translator.get(Keys.AiActionsMediaSectionHint),
                 Color.rgb(16, 185, 129), UiVectorIcons.ICON_MEDIA,
-                mediaBuiltins, showToast, callbacks);
+                mediaBuiltins);
         page.addView(mediaCard, UiSheetComponents.matchWrap());
     }
 
+    private static void addPairedRow(
+            AiSettingsSheet.SettingsHost host, LinearLayout row, View first, View second) {
+        LinearLayout.LayoutParams lp1 = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        lp1.rightMargin = host.dp(8);
+        LinearLayout.LayoutParams lp2 = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        if (host.rtl) {
+            row.addView(second, lp1);
+            row.addView(first, lp2);
+        } else {
+            row.addView(first, lp1);
+            row.addView(second, lp2);
+        }
+    }
+
     private static LinearLayout buildBuiltinActionGroupCard(
-            Activity activity,
-            UiBottomSheet sheet,
-            UiDesign.Palette p,
-            Typeface mediumTf,
-            boolean rtl,
+            AiSettingsSheet.SettingsHost host,
             String sectionTitle,
             String sectionHint,
             int iconBgColor,
             int iconType,
-            List<AiAction> actions,
-            BiConsumer<String, Boolean> showToast,
-            AiSettingsSheet.SheetCallbacks callbacks) {
-        LinearLayout card = UiSheetComponents.createCard(activity, p);
+            List<AiAction> actions) {
+        LinearLayout card = UiSheetComponents.createCard(host.activity, host.p);
         card.addView(UiSheetComponents.createSectionHeaderRow(
-                activity, p, mediumTf, sectionTitle, iconBgColor, iconType));
+                host.activity, host.p, host.mediumTf, sectionTitle, iconBgColor, iconType));
 
         if (!TextUtils.isEmpty(sectionHint)) {
-            TextView hintTv = new TextView(activity);
+            TextView hintTv = new TextView(host.activity);
             hintTv.setText(sectionHint);
-            hintTv.setTextColor(p.textMuted);
+            hintTv.setTextColor(host.p.textMuted);
             hintTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
-            hintTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
-            hintTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+            AiSettingsSheet.applyRtlGravity(hintTv, host.rtl);
             LinearLayout.LayoutParams hlp = UiSheetComponents.matchWrap();
-            hlp.setMargins(AndroidHelpers.dp(activity, 16), 0,
-                    AndroidHelpers.dp(activity, 16), AndroidHelpers.dp(activity, 8));
+            hlp.setMargins(host.dp(16), 0, host.dp(16), host.dp(8));
             card.addView(hintTv, hlp);
         }
 
         for (AiAction action : actions) {
-            card.addView(UiSheetComponents.createDivider(activity, p));
-            card.addView(buildActionItemRow(
-                    activity, p, mediumTf, rtl, action, false, callbacks,
-                    () -> openBuiltinActionDetail(
-                            activity, sheet, p, mediumTf, rtl, action, showToast, callbacks)));
+            card.addView(UiSheetComponents.createDivider(host.activity, host.p));
+            card.addView(buildActionItemRow(host, action, false,
+                    () -> openBuiltinActionDetail(host, action)));
         }
         return card;
     }
 
     private static View buildActionItemRow(
-            Activity activity,
-            UiDesign.Palette p,
-            Typeface mediumTf,
-            boolean rtl,
+            AiSettingsSheet.SettingsHost host,
             AiAction action,
             boolean showScopeBadge,
-            AiSettingsSheet.SheetCallbacks callbacks,
             Runnable onTapRow) {
-        LinearLayout row = new LinearLayout(activity);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setMinimumHeight(AndroidHelpers.dp(activity, 54));
-        row.setPadding(AndroidHelpers.dp(activity, 16), AndroidHelpers.dp(activity, 10),
-                AndroidHelpers.dp(activity, 14), AndroidHelpers.dp(activity, 10));
-        row.setBackground(UiDesign.createRowRipple(p.ripple));
-
-        LinearLayout col = new LinearLayout(activity);
-        col.setOrientation(LinearLayout.VERTICAL);
-
-        TextView titleTv = new TextView(activity);
-        titleTv.setText(AiActionRegistry.getDisplayTitle(action));
-        titleTv.setTextColor(action.enabled ? p.textPrimary : p.textMuted);
-        titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f);
-        titleTv.setTypeface(mediumTf);
-        titleTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
-        titleTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-        col.addView(titleTv, UiSheetComponents.matchWrap());
-
-        String desc = AiActionRegistry.getDisplayDescription(action);
-        if (!TextUtils.isEmpty(desc)) {
-            TextView subTv = new TextView(activity);
-            subTv.setText(desc);
-            subTv.setTextColor(p.textSecondary);
-            subTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
-            subTv.setLineSpacing(AndroidHelpers.dp(activity, 1.5f), 1f);
-            subTv.setMaxLines(2);
-            subTv.setEllipsize(TextUtils.TruncateAt.END);
-            subTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
-            subTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-            LinearLayout.LayoutParams slp = UiSheetComponents.matchWrap();
-            slp.topMargin = AndroidHelpers.dp(activity, 2);
-            col.addView(subTv, slp);
-        }
-
+        View scopeBadge = null;
         if (showScopeBadge) {
-            View badge = createMetaBadge(activity, p, rtl, localizeActionScope(action.scope), true);
+            scopeBadge = createMetaBadge(host.activity, host.p, host.rtl, localizeActionScope(action.scope), true);
             LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            blp.topMargin = AndroidHelpers.dp(activity, 5);
-            blp.gravity = rtl ? Gravity.RIGHT : Gravity.LEFT;
-            col.addView(badge, blp);
+            blp.topMargin = host.dp(5);
+            blp.gravity = host.rtl ? Gravity.RIGHT : Gravity.LEFT;
+            scopeBadge.setLayoutParams(blp);
         }
 
-        UiDesign.PillSwitchView sw = new UiDesign.PillSwitchView(activity, action.enabled, p);
-        FrameLayout swHolder = AiSettingsSheet.wrapSwitchTouchTarget(activity, sw, v -> {
-            boolean next = !sw.isChecked();
-            sw.setChecked(next, true);
-            sw.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
-            titleTv.setTextColor(next ? p.textPrimary : p.textMuted);
-            AiActionRegistry.setActionEnabled(action.id, next);
-            callbacks.onExternalChanged();
-        });
-
-        LinearLayout.LayoutParams colLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        LinearLayout.LayoutParams swLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        if (rtl) {
-            swLp.rightMargin = AndroidHelpers.dp(activity, 10);
-            row.addView(swHolder, swLp);
-            row.addView(col, colLp);
-        } else {
-            swLp.leftMargin = AndroidHelpers.dp(activity, 10);
-            row.addView(col, colLp);
-            row.addView(swHolder, swLp);
-        }
-        row.setOnClickListener(v -> onTapRow.run());
-        return row;
+        return AiSettingsSheet.buildSwitchItemRow(
+                host.activity, host.p, host.mediumTf, host.rtl,
+                AiActionRegistry.getDisplayTitle(action),
+                AiActionRegistry.getDisplayDescription(action),
+                2, scopeBadge, action.enabled, onTapRow,
+                next -> {
+                    AiActionRegistry.setActionEnabled(action.id, next);
+                    host.callbacks.onExternalChanged();
+                });
     }
 
-    private static void openBuiltinActionDetail(
-            Activity activity,
-            UiBottomSheet sheet,
-            UiDesign.Palette p,
-            Typeface mediumTf,
-            boolean rtl,
-            AiAction action,
-            BiConsumer<String, Boolean> showToast,
-            AiSettingsSheet.SheetCallbacks callbacks) {
+    private static void openBuiltinActionDetail(AiSettingsSheet.SettingsHost host, AiAction action) {
         String displayTitle = AiActionRegistry.getDisplayTitle(action);
         String displayDesc = AiActionRegistry.getDisplayDescription(action);
-        LinearLayout sub = sheet.pushPage(displayTitle, null);
+        LinearLayout sub = host.sheet.pushPage(displayTitle, null);
         if (sub == null) return;
 
-        int padH = AndroidHelpers.dp(activity, 16);
-        LinearLayout card = UiSheetComponents.createCard(activity, p);
-        card.setPadding(padH, AndroidHelpers.dp(activity, 14), padH, AndroidHelpers.dp(activity, 16));
+        int padH = host.dp(16);
+        LinearLayout card = UiSheetComponents.createCard(host.activity, host.p);
+        card.setPadding(padH, host.dp(14), padH, host.dp(16));
 
-        UiWrapFlowLayout metaChips = new UiWrapFlowLayout(activity, 6f, 6f, rtl);
-        metaChips.addView(createMetaBadge(activity, p, rtl, Translator.get(Keys.AiBuiltinActionBadge), false));
-        metaChips.addView(createMetaBadge(activity, p, rtl, localizeActionScope(action.scope), true));
-        metaChips.addView(createMetaBadge(activity, p, rtl, localizeTaskSlot(action.resolveTaskSlot()), false));
+        UiWrapFlowLayout metaChips = new UiWrapFlowLayout(host.activity, 6f, 6f, host.rtl);
+        metaChips.addView(createMetaBadge(host.activity, host.p, host.rtl, Translator.get(Keys.AiBuiltinActionBadge), false));
+        metaChips.addView(createMetaBadge(host.activity, host.p, host.rtl, localizeActionScope(action.scope), true));
+        metaChips.addView(createMetaBadge(host.activity, host.p, host.rtl,
+                AiSettingsSheet.localizeTaskSlot(action.resolveTaskSlot()), false));
         card.addView(metaChips, UiSheetComponents.matchWrap());
 
         if (!TextUtils.isEmpty(displayDesc)) {
-            TextView descTv = new TextView(activity);
+            TextView descTv = new TextView(host.activity);
             descTv.setText(displayDesc);
-            descTv.setTextColor(p.textPrimary);
+            descTv.setTextColor(host.p.textPrimary);
             descTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
-            descTv.setLineSpacing(AndroidHelpers.dp(activity, 2f), 1f);
-            descTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
-            descTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-            LinearLayout.LayoutParams dlp = UiSheetComponents.matchWrap();
-            dlp.topMargin = AndroidHelpers.dp(activity, 10);
-            card.addView(descTv, dlp);
+            descTv.setLineSpacing(host.dp(2f), 1f);
+            AiSettingsSheet.applyRtlGravity(descTv, host.rtl);
+            card.addView(descTv, UiSheetComponents.topMarginLp(host.activity, 10));
         }
 
-        addReadOnlyPromptBlock(activity, p, mediumTf, rtl, card,
+        addReadOnlyPromptBlock(host.activity, host.p, host.mediumTf, host.rtl, card,
                 Translator.get(Keys.AiActionSystemPromptLabel), action.systemPrompt);
-        addReadOnlyPromptBlock(activity, p, mediumTf, rtl, card,
+        addReadOnlyPromptBlock(host.activity, host.p, host.mediumTf, host.rtl, card,
                 Translator.get(Keys.AiActionTemplateLabel), action.userPromptTemplate);
 
         TextView dupBtn = UiSheetComponents.createActionButton(
-                activity, p, mediumTf, Translator.get(Keys.AiDuplicateAction), UiSheetComponents.BUTTON_PRIMARY);
+                host.activity, host.p, host.mediumTf, Translator.get(Keys.AiDuplicateAction), UiSheetComponents.BUTTON_PRIMARY);
         dupBtn.setOnClickListener(v -> {
             AiAction copy = action.copy();
             copy.id = AiActionRegistry.generateCustomId();
             copy.builtin = false;
             copy.title = displayTitle;
             copy.description = displayDesc;
-            sheet.popPageThen(() ->
-                    openActionEditor(activity, sheet, p, mediumTf, rtl, copy, true, showToast, callbacks));
+            host.sheet.popPageThen(() -> openActionEditor(host, copy, true));
         });
-        LinearLayout.LayoutParams blp = UiSheetComponents.matchWrap();
-        blp.topMargin = AndroidHelpers.dp(activity, 14);
-        card.addView(dupBtn, blp);
+        card.addView(dupBtn, UiSheetComponents.topMarginLp(host.activity, 14));
 
         sub.addView(card, UiSheetComponents.matchWrap());
     }
@@ -437,11 +324,8 @@ final class AiActionsTabPage {
         lbl.setTextColor(p.textSecondary);
         lbl.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
         lbl.setTypeface(mediumTf);
-        lbl.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
-        lbl.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-        LinearLayout.LayoutParams llp = UiSheetComponents.matchWrap();
-        llp.topMargin = AndroidHelpers.dp(ctx, 12);
-        parent.addView(lbl, llp);
+        AiSettingsSheet.applyRtlGravity(lbl, rtl);
+        parent.addView(lbl, UiSheetComponents.topMarginLp(ctx, 12));
 
         TextView box = new TextView(ctx);
         box.setText(body != null ? body : "");
@@ -450,70 +334,47 @@ final class AiActionsTabPage {
         box.setTypeface(Typeface.MONOSPACE);
         box.setLineSpacing(AndroidHelpers.dp(ctx, 2f), 1f);
         box.setTextIsSelectable(true);
-        box.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
-        box.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+        AiSettingsSheet.applyRtlGravity(box, rtl);
         box.setPadding(AndroidHelpers.dp(ctx, 12), AndroidHelpers.dp(ctx, 10),
                 AndroidHelpers.dp(ctx, 12), AndroidHelpers.dp(ctx, 10));
         box.setBackground(UiDesign.createInsetSurfaceDrawable(p, AndroidHelpers.dp(ctx, 10)));
-        LinearLayout.LayoutParams blp = UiSheetComponents.matchWrap();
-        blp.topMargin = AndroidHelpers.dp(ctx, 4);
-        parent.addView(box, blp);
+        parent.addView(box, UiSheetComponents.topMarginLp(ctx, 4));
     }
 
-    static String localizeActionScope(String scope) {
+    private static String localizeActionScope(String scope) {
         if (AiAction.SCOPE_MEDIA.equals(scope)) return Translator.get(Keys.AiScopeMedia);
         if (AiAction.SCOPE_ALL.equals(scope)) return Translator.get(Keys.AiScopeAll);
         return Translator.get(Keys.AiScopeMessage);
     }
 
-    static String localizeTaskSlot(AiTaskSlot slot) {
-        if (slot == AiTaskSlot.FAST_TRANSLATE) return Translator.get(Keys.AiSlotTranslate);
-        if (slot == AiTaskSlot.DEEP_TRANSLATE) return Translator.get(Keys.AiSlotDeepTranslate);
-        if (slot == AiTaskSlot.DEEP_SUMMARY) return Translator.get(Keys.AiSlotSummary);
-        if (slot == AiTaskSlot.VISION_OCR) return Translator.get(Keys.AiSlotVision);
-        if (slot == AiTaskSlot.AUDIO_STT) return Translator.get(Keys.AiSlotAudio);
-        return Translator.get(Keys.AiSlotDefault);
-    }
-
-    private static void openActionEditor(
-            Activity activity,
-            UiBottomSheet sheet,
-            UiDesign.Palette p,
-            Typeface mediumTf,
-            boolean rtl,
-            AiAction draft,
-            boolean isNew,
-            BiConsumer<String, Boolean> showToast,
-            AiSettingsSheet.SheetCallbacks callbacks) {
-        LinearLayout sub = sheet.pushPage(
+    private static void openActionEditor(AiSettingsSheet.SettingsHost host, AiAction draft, boolean isNew) {
+        LinearLayout sub = host.sheet.pushPage(
                 Translator.get(isNew ? Keys.AiAddAction : Keys.AiEditAction), null);
         if (sub == null) return;
 
-        LinearLayout card = UiSheetComponents.createCard(activity, p);
-        int padH = AndroidHelpers.dp(activity, 16);
+        LinearLayout card = UiSheetComponents.createCard(host.activity, host.p);
+        int padH = host.dp(16);
 
-        EditText titleEt = AiSettingsSheet.addLabeledField(activity, p, mediumTf, rtl, card,
+        EditText titleEt = AiSettingsSheet.addLabeledField(host.activity, host.p, host.mediumTf, host.rtl, card,
                 Translator.get(Keys.AiActionTitleLabel), draft.title, "e.g. Simplify Technical Jargon",
-                InputType.TYPE_CLASS_TEXT, padH, AndroidHelpers.dp(activity, 14));
+                InputType.TYPE_CLASS_TEXT, padH, host.dp(14));
 
-        EditText descEt = AiSettingsSheet.addLabeledField(activity, p, mediumTf, rtl, card,
+        EditText descEt = AiSettingsSheet.addLabeledField(host.activity, host.p, host.mediumTf, host.rtl, card,
                 Translator.get(Keys.AiActionDescLabel), draft.description, "Short subtitle",
-                InputType.TYPE_CLASS_TEXT, padH, AndroidHelpers.dp(activity, 10));
+                InputType.TYPE_CLASS_TEXT, padH, host.dp(10));
 
-        AiSettingsSheet.addFieldLabel(activity, p, mediumTf, rtl, card,
-                Translator.get(Keys.AiActionScopeLabel), padH, AndroidHelpers.dp(activity, 12));
+        AiSettingsSheet.addFieldLabel(host.activity, host.p, host.mediumTf, host.rtl, card,
+                Translator.get(Keys.AiActionScopeLabel), padH, host.dp(12));
         final String[] selectedScope = {
                 (AiAction.SCOPE_MEDIA.equals(draft.scope) || AiAction.SCOPE_ALL.equals(draft.scope))
                         ? draft.scope : AiAction.SCOPE_MESSAGE
         };
-        UiWrapFlowLayout scopeGroup = new UiWrapFlowLayout(activity, 6f, 6f, rtl);
-        String[] scopes = new String[]{
-                AiAction.SCOPE_MESSAGE, AiAction.SCOPE_MEDIA, AiAction.SCOPE_ALL
-        };
-        List<TextView> scopeChips = new ArrayList<>();
+        UiWrapFlowLayout scopeGroup = new UiWrapFlowLayout(host.activity, 6f, 6f, host.rtl);
+        String[] scopes = {AiAction.SCOPE_MESSAGE, AiAction.SCOPE_MEDIA, AiAction.SCOPE_ALL};
+        List<TextView> scopeChips = new ArrayList<>(scopes.length);
         for (String sc : scopes) {
-            TextView ch = AiSettingsSheet.buildSelectChip(
-                    activity, p, mediumTf, localizeActionScope(sc), sc.equals(selectedScope[0]));
+            TextView ch = UiSheetComponents.createSelectChip(
+                    host.activity, host.p, host.mediumTf, localizeActionScope(sc), sc.equals(selectedScope[0]));
             scopeChips.add(ch);
             ch.setOnClickListener(v -> {
                 if (!sc.equals(selectedScope[0])) {
@@ -521,7 +382,8 @@ final class AiActionsTabPage {
                 }
                 selectedScope[0] = sc;
                 for (int k = 0; k < scopes.length; k++) {
-                    AiSettingsSheet.styleSelectChip(activity, p, mediumTf, scopeChips.get(k), scopes[k].equals(sc));
+                    UiSheetComponents.styleSelectChip(
+                            host.activity, host.p, host.mediumTf, scopeChips.get(k), scopes[k].equals(sc));
                 }
             });
             scopeGroup.addView(ch);
@@ -530,15 +392,16 @@ final class AiActionsTabPage {
         sgLp.setMargins(padH, 0, padH, 0);
         card.addView(scopeGroup, sgLp);
 
-        AiSettingsSheet.addFieldLabel(activity, p, mediumTf, rtl, card,
-                Translator.get(Keys.AiTabRouting), padH, AndroidHelpers.dp(activity, 12));
+        AiSettingsSheet.addFieldLabel(host.activity, host.p, host.mediumTf, host.rtl, card,
+                Translator.get(Keys.AiTabRouting), padH, host.dp(12));
         final AiTaskSlot[] selectedSlot = {draft.resolveTaskSlot()};
-        UiWrapFlowLayout slotGroup = new UiWrapFlowLayout(activity, 6f, 6f, rtl);
+        UiWrapFlowLayout slotGroup = new UiWrapFlowLayout(host.activity, 6f, 6f, host.rtl);
         AiTaskSlot[] allSlots = AiTaskSlot.values();
-        List<TextView> slotChips = new ArrayList<>();
+        List<TextView> slotChips = new ArrayList<>(allSlots.length);
         for (AiTaskSlot sl : allSlots) {
-            TextView ch = AiSettingsSheet.buildSelectChip(
-                    activity, p, mediumTf, localizeTaskSlot(sl), sl == selectedSlot[0]);
+            TextView ch = UiSheetComponents.createSelectChip(
+                    host.activity, host.p, host.mediumTf,
+                    AiSettingsSheet.localizeTaskSlot(sl), sl == selectedSlot[0]);
             slotChips.add(ch);
             ch.setOnClickListener(v -> {
                 if (sl != selectedSlot[0]) {
@@ -546,7 +409,8 @@ final class AiActionsTabPage {
                 }
                 selectedSlot[0] = sl;
                 for (int k = 0; k < allSlots.length; k++) {
-                    AiSettingsSheet.styleSelectChip(activity, p, mediumTf, slotChips.get(k), allSlots[k] == sl);
+                    UiSheetComponents.styleSelectChip(
+                            host.activity, host.p, host.mediumTf, slotChips.get(k), allSlots[k] == sl);
                 }
             });
             slotGroup.addView(ch);
@@ -555,27 +419,27 @@ final class AiActionsTabPage {
         slLp.setMargins(padH, 0, padH, 0);
         card.addView(slotGroup, slLp);
 
-        EditText sysEt = AiSettingsSheet.addLabeledField(activity, p, mediumTf, rtl, card,
+        EditText sysEt = AiSettingsSheet.addLabeledField(host.activity, host.p, host.mediumTf, host.rtl, card,
                 Translator.get(Keys.AiActionSystemPromptLabel), draft.systemPrompt,
                 "System role & rules",
-                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE, padH, AndroidHelpers.dp(activity, 12));
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE, padH, host.dp(12));
         sysEt.setMinLines(3);
         sysEt.setMaxLines(6);
-        sysEt.setGravity(Gravity.TOP | (rtl ? Gravity.RIGHT : Gravity.LEFT));
+        sysEt.setGravity(Gravity.TOP | (host.rtl ? Gravity.RIGHT : Gravity.LEFT));
         sysEt.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
 
-        EditText tplEt = AiSettingsSheet.addLabeledField(activity, p, mediumTf, rtl, card,
+        EditText tplEt = AiSettingsSheet.addLabeledField(host.activity, host.p, host.mediumTf, host.rtl, card,
                 Translator.get(Keys.AiActionTemplateLabel), draft.userPromptTemplate,
                 "{{text}}",
-                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE, padH, AndroidHelpers.dp(activity, 12));
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE, padH, host.dp(12));
         tplEt.setMinLines(2);
         tplEt.setMaxLines(5);
-        tplEt.setGravity(Gravity.TOP | (rtl ? Gravity.RIGHT : Gravity.LEFT));
+        tplEt.setGravity(Gravity.TOP | (host.rtl ? Gravity.RIGHT : Gravity.LEFT));
         tplEt.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
 
-        UiWrapFlowLayout tagGroup = new UiWrapFlowLayout(activity, 6f, 6f, rtl);
+        UiWrapFlowLayout tagGroup = new UiWrapFlowLayout(host.activity, 6f, 6f, host.rtl);
         for (String tag : AiActionRegistry.SUPPORTED_TAGS) {
-            TextView ch = AiSettingsSheet.buildSelectChip(activity, p, mediumTf, tag, false);
+            TextView ch = UiSheetComponents.createSelectChip(host.activity, host.p, host.mediumTf, tag, false);
             ch.setOnClickListener(v -> {
                 v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
                 Editable editable = tplEt.getText();
@@ -590,120 +454,109 @@ final class AiActionsTabPage {
             tagGroup.addView(ch);
         }
         LinearLayout.LayoutParams tgLp = UiSheetComponents.matchWrap();
-        tgLp.setMargins(padH, AndroidHelpers.dp(activity, 8), padH, AndroidHelpers.dp(activity, 14));
+        tgLp.setMargins(padH, host.dp(8), padH, host.dp(14));
         card.addView(tagGroup, tgLp);
 
-        LinearLayout btnBar = new LinearLayout(activity);
+        LinearLayout btnBar = new LinearLayout(host.activity);
         btnBar.setOrientation(LinearLayout.HORIZONTAL);
         btnBar.setGravity(Gravity.END);
 
         if (!isNew && !draft.builtin) {
             TextView delBtn = UiSheetComponents.createActionButton(
-                    activity, p, mediumTf, Translator.get(Keys.AiDeleteAction), UiSheetComponents.BUTTON_DANGER);
-            delBtn.setOnClickListener(v -> {
-                String actionName = AiActionRegistry.getDisplayTitle(draft);
-                AiSettingsSheet.confirmDelete(
-                        activity,
-                        Translator.get(Keys.AiDeleteAction),
-                        actionName,
-                        Translator.get(Keys.AiDeleteAction),
-                        () -> {
-                            AiActionRegistry.deleteCustomAction(draft.id);
-                            sheet.popPage();
-                            callbacks.onDataMutated();
-                        });
-            });
+                    host.activity, host.p, host.mediumTf, Translator.get(Keys.AiDeleteAction), UiSheetComponents.BUTTON_DANGER);
+            delBtn.setOnClickListener(v -> AiSettingsSheet.confirmDelete(
+                    host.activity,
+                    Translator.get(Keys.AiDeleteAction),
+                    AiActionRegistry.getDisplayTitle(draft),
+                    Translator.get(Keys.AiDeleteAction),
+                    () -> {
+                        AiActionRegistry.deleteCustomAction(draft.id);
+                        host.sheet.popPage();
+                        host.callbacks.onDataMutated();
+                    }));
             LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            dlp.setMarginEnd(AndroidHelpers.dp(activity, 8));
+            dlp.setMarginEnd(host.dp(8));
             btnBar.addView(delBtn, dlp);
         }
 
         TextView saveBtn = UiSheetComponents.createActionButton(
-                activity, p, mediumTf, Translator.get(Keys.AiSaveAction), UiSheetComponents.BUTTON_PRIMARY);
+                host.activity, host.p, host.mediumTf, Translator.get(Keys.AiSaveAction), UiSheetComponents.BUTTON_PRIMARY);
         saveBtn.setOnClickListener(v -> {
-            String t = titleEt.getText() != null ? titleEt.getText().toString().trim() : "";
+            String t = AiSettingsSheet.trimmedText(titleEt);
             if (t.isEmpty()) {
                 titleEt.requestFocus();
-                showToast.accept(Translator.get(Keys.AiActionTitleLabel), true);
+                host.showToast(Translator.get(Keys.AiActionTitleLabel), true);
                 return;
             }
             draft.title = t;
-            draft.description = descEt.getText() != null ? descEt.getText().toString().trim() : "";
+            draft.description = AiSettingsSheet.trimmedText(descEt);
             draft.scope = selectedScope[0];
             draft.taskSlotId = selectedSlot[0].id;
-            draft.systemPrompt = sysEt.getText() != null ? sysEt.getText().toString().trim() : "";
-            draft.userPromptTemplate = tplEt.getText() != null ? tplEt.getText().toString().trim() : "{{text}}";
+            draft.systemPrompt = AiSettingsSheet.trimmedText(sysEt);
+            String tpl = AiSettingsSheet.trimmedText(tplEt);
+            draft.userPromptTemplate = tpl.isEmpty() ? "{{text}}" : tpl;
             AiActionRegistry.upsertCustomAction(draft);
-            sheet.popPage();
-            callbacks.onDataMutated();
+            host.sheet.popPage();
+            host.callbacks.onDataMutated();
         });
         btnBar.addView(saveBtn);
 
         LinearLayout.LayoutParams bLp = UiSheetComponents.matchWrap();
-        bLp.setMargins(padH, 0, padH, AndroidHelpers.dp(activity, 16));
+        bLp.setMargins(padH, 0, padH, host.dp(16));
         card.addView(btnBar, bLp);
 
         sub.addView(card, UiSheetComponents.matchWrap());
     }
 
-    private static void openMetaGeneratorPage(
-            Activity activity,
-            UiBottomSheet sheet,
-            UiDesign.Palette p,
-            Typeface mediumTf,
-            boolean rtl,
-            Handler main,
-            AtomicBoolean dismissed,
-            BiConsumer<String, Boolean> showToast,
-            AiSettingsSheet.SheetCallbacks callbacks) {
-        LinearLayout sub = sheet.pushPage(Translator.get(Keys.AiGenerateAction), null);
+    private static void openMetaGeneratorPage(AiSettingsSheet.SettingsHost host) {
+        LinearLayout sub = host.sheet.pushPage(Translator.get(Keys.AiGenerateAction), null);
         if (sub == null) return;
 
-        LinearLayout card = UiSheetComponents.createCard(activity, p);
-        int padH = AndroidHelpers.dp(activity, 16);
+        LinearLayout card = UiSheetComponents.createCard(host.activity, host.p);
+        int padH = host.dp(16);
 
-        EditText ideaEt = AiSettingsSheet.addLabeledField(activity, p, mediumTf, rtl, card,
+        EditText ideaEt = AiSettingsSheet.addLabeledField(host.activity, host.p, host.mediumTf, host.rtl, card,
                 Translator.get(Keys.AiGenerateActionPrompt), "",
                 Translator.get(Keys.AiGenerateActionHint),
-                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE, padH, AndroidHelpers.dp(activity, 14));
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE, padH, host.dp(14));
         ideaEt.setMinLines(3);
-        ideaEt.setGravity(Gravity.TOP | (rtl ? Gravity.RIGHT : Gravity.LEFT));
+        ideaEt.setGravity(Gravity.TOP | (host.rtl ? Gravity.RIGHT : Gravity.LEFT));
         ideaEt.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
 
         TextView runBtn = UiSheetComponents.createActionButton(
-                activity, p, mediumTf, Translator.get(Keys.AiGenerateAction), UiSheetComponents.BUTTON_PRIMARY);
+                host.activity, host.p, host.mediumTf, Translator.get(Keys.AiGenerateAction), UiSheetComponents.BUTTON_PRIMARY);
         LinearLayout.LayoutParams rlp = UiSheetComponents.matchWrap();
-        rlp.setMargins(padH, AndroidHelpers.dp(activity, 12), padH, AndroidHelpers.dp(activity, 16));
+        rlp.setMargins(padH, host.dp(12), padH, host.dp(16));
         runBtn.setOnClickListener(v -> {
-            String idea = ideaEt.getText() != null ? ideaEt.getText().toString().trim() : "";
+            String idea = AiSettingsSheet.trimmedText(ideaEt);
             if (idea.isEmpty()) return;
             runBtn.setEnabled(false);
             runBtn.setText(Translator.get(Keys.AiThinking));
-            AiSettingsSheet.IO_EXECUTOR.execute(() -> {
+            AiExecutors.io().execute(() -> {
                 try {
                     AiResponse resp = AiHttpClient.execute(AiActionRegistry.buildMetaGeneratorRequest(idea));
                     AiAction generated = AiActionRegistry.parseGeneratedActionJson(resp != null ? resp.text : "");
-                    main.post(() -> {
-                        if (dismissed.get()) return;
+                    host.main.post(() -> {
+                        if (!host.isAlive()) return;
                         runBtn.setEnabled(true);
                         runBtn.setText(Translator.get(Keys.AiGenerateAction));
                         if (generated != null) {
-                            sheet.popPageThen(() -> {
-                                if (dismissed.get()) return;
-                                openActionEditor(activity, sheet, p, mediumTf, rtl, generated, true,
-                                        showToast, callbacks);
+                            host.sheet.popPageThen(() -> {
+                                if (host.isAlive()) {
+                                    openActionEditor(host, generated, true);
+                                }
                             });
                         } else {
-                            showToast.accept(Translator.get(Keys.AiGenericError), true);
+                            host.showToast(Translator.get(Keys.AiGenericError), true);
                         }
                     });
                 } catch (Throwable t) {
-                    main.post(() -> {
-                        if (dismissed.get()) return;
+                    host.main.post(() -> {
+                        if (!host.isAlive()) return;
                         runBtn.setEnabled(true);
                         runBtn.setText(Translator.get(Keys.AiGenerateAction));
-                        showToast.accept(t.getMessage() != null ? t.getMessage() : Translator.get(Keys.AiGenericError), true);
+                        host.showToast(t.getMessage() != null ? t.getMessage() : Translator.get(Keys.AiGenericError), true);
                     });
                 }
             });

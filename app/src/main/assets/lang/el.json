@@ -210,8 +210,6 @@
   "AiTryAnotherModel": "Αλλαγή μοντέλου",
   "AiVaultSummarize": "Σύνοψη AI",
   "AiVaultTranslate": "Μετάφραση AI",
-  "AiVisionExplainAction": "Επεξήγηση εικόνας",
-  "AiVisionOcrAction": "Εξαγωγή κειμένου (OCR)",
   "AiVisionPreparing": "Προετοιμασία εικόνας για Vision AI…",
   "AiVisionReadFailed": "Δεν είναι δυνατή η ανάγνωση του τοπικού αρχείου εικόνας ακόμα",
   "AiVisionTranslateAction": "Μετάφραση εικόνας",

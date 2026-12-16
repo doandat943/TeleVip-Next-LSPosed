@@ -210,8 +210,6 @@
   "AiTryAnotherModel": "Prepnúť model",
   "AiVaultSummarize": "AI zhrnutie",
   "AiVaultTranslate": "AI preklad",
-  "AiVisionExplainAction": "Vysvetliť obrázok",
-  "AiVisionOcrAction": "Extrahovať text (OCR)",
   "AiVisionPreparing": "Pripravuje sa obrázok pre Vision AI…",
   "AiVisionReadFailed": "Miestny súbor obrázka zatiaľ nemožno prečítať",
   "AiVisionTranslateAction": "Preložiť obrázok",

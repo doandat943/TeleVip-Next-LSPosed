@@ -210,8 +210,6 @@
   "AiTryAnotherModel": "Model Değiştir",
   "AiVaultSummarize": "AI Özetle",
   "AiVaultTranslate": "AI Çevir",
-  "AiVisionExplainAction": "Görseli Açıkla",
-  "AiVisionOcrAction": "Metin Çıkar (OCR)",
   "AiVisionPreparing": "Görsel Vision AI için hazırlanıyor…",
   "AiVisionReadFailed": "Yerel görsel dosyası henüz okunamıyor",
   "AiVisionTranslateAction": "Görseli Çevir",

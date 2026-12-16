@@ -14,8 +14,6 @@ import com.magiii.televipnext.features.ai.core.AiRequest;
 import com.magiii.televipnext.features.ai.core.AiStreamListener;
 import com.magiii.televipnext.features.ai.core.AiToolConnector;
 import com.magiii.televipnext.features.ai.core.AiToolDefinition;
-import com.magiii.televipnext.features.ai.ui.AiResponseSheet;
-import com.magiii.televipnext.features.ai.ui.AiSettingsSheet;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -112,18 +110,6 @@ public final class AiMcpClient {
             sessionListenerRegistered = true;
             AiConfig.addListener(MCP_SESSIONS::clear);
         }
-        AiSettingsSheet.setToolDiscoveryHook(AiMcpClient::discoverTools);
-        AiResponseSheet.setToolRuntimeHook(new AiResponseSheet.ToolRuntimeHook() {
-            @Override
-            public boolean isAvailable() {
-                return AiMcpClient.hasEnabledConnectors();
-            }
-
-            @Override
-            public AiCallHandle streamWithTools(AiRequest request, AiStreamListener listener) {
-                return AiMcpClient.streamWithConfiguredTools(request, listener);
-            }
-        });
     }
 
     public static boolean hasEnabledConnectors() {

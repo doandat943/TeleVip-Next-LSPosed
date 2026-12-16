@@ -210,8 +210,6 @@
   "AiTryAnotherModel": "Switch Model",
   "AiVaultSummarize": "AI Summarize",
   "AiVaultTranslate": "AI Translate",
-  "AiVisionExplainAction": "Explain Image",
-  "AiVisionOcrAction": "Extract Text (OCR)",
   "AiVisionPreparing": "Preparing image for Vision AI…",
   "AiVisionReadFailed": "Unable to read local image file yet",
   "AiVisionTranslateAction": "Translate Image",

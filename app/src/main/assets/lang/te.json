@@ -210,8 +210,6 @@
   "AiTryAnotherModel": "మోడల్ మార్చు",
   "AiVaultSummarize": "AI సారాంశం",
   "AiVaultTranslate": "AI అనువాదం",
-  "AiVisionExplainAction": "చిత్రాన్ని వివరించు",
-  "AiVisionOcrAction": "వచనాన్ని సంగ్రహించు (OCR)",
   "AiVisionPreparing": "Vision AI కోసం చిత్రాన్ని సిద్ధం చేస్తోంది…",
   "AiVisionReadFailed": "స్థానిక చిత్ర ఫైల్‌ను ఇంకా చదవలేకపోయింది",
   "AiVisionTranslateAction": "చిత్రాన్ని అనువదించు",

@@ -2,25 +2,19 @@ package com.magiii.televipnext.features.ai.ui;
 
 import android.app.Activity;
 import android.graphics.Typeface;
-import android.text.Editable;
 import android.text.TextUtils;
-import android.text.TextWatcher;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.EditText;
 import android.widget.HorizontalScrollView;
-import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.i18n.Translator;
 import com.magiii.televipnext.core.utils.AndroidHelpers;
-import com.magiii.televipnext.core.utils.MainThread;
-import com.magiii.televipnext.design.components.UiVectorIcons;
 import com.magiii.televipnext.design.tokens.ContrastGuard;
 import com.magiii.televipnext.design.uikit.UiBottomSheet;
 import com.magiii.televipnext.design.uikit.UiDesign;
@@ -43,8 +37,6 @@ import java.util.function.Consumer;
  * multi-provider model lists stay fast and ergonomic.
  */
 public final class AiModelPickerPage {
-
-    private static final long SEARCH_DEBOUNCE_MS = 120L;
 
     private AiModelPickerPage() {}
 
@@ -74,15 +66,11 @@ public final class AiModelPickerPage {
             boolean readyOnly,
             boolean localOnly,
             Consumer<AiModelRef> onSelected) {
-        final Runnable[] pendingRenderRef = new Runnable[1];
-
+        AiSettingsSheet.SearchBar searchBar = new AiSettingsSheet.SearchBar(
+                activity, p, rtl, Translator.get(Keys.AiSearchModelsHint));
         LinearLayout page = sheet.pushPage(
                 !TextUtils.isEmpty(title) ? title : Translator.get(Keys.AiPickModelTitle),
-                () -> {
-                    if (pendingRenderRef[0] != null) {
-                        MainThread.removeCallbacks(pendingRenderRef[0]);
-                    }
-                });
+                searchBar::cancelDebounce);
         if (page == null) return;
 
         // Pinned header: search pill + capability filter bar
@@ -90,63 +78,10 @@ public final class AiModelPickerPage {
         pinnedTop.setOrientation(LinearLayout.VERTICAL);
         int padH = AndroidHelpers.dp(activity, 14);
         pinnedTop.setPadding(padH, 0, padH, AndroidHelpers.dp(activity, 8));
+        pinnedTop.addView(searchBar.root, UiSheetComponents.matchWrap());
 
-        LinearLayout searchWrap = new LinearLayout(activity);
-        searchWrap.setOrientation(LinearLayout.HORIZONTAL);
-        searchWrap.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
-        searchWrap.setGravity(Gravity.CENTER_VERTICAL);
-        searchWrap.setMinimumHeight(AndroidHelpers.dp(activity, 42));
-        searchWrap.setBackground(UiDesign.createInsetSurfaceDrawable(p, AndroidHelpers.dp(activity, 12)));
-
-        ImageView searchIv = new ImageView(activity);
-        searchIv.setImageDrawable(UiVectorIcons.searchIcon(p.textMuted));
-        searchIv.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        int sIconSize = AndroidHelpers.dp(activity, 18);
-
-        EditText searchEt = new EditText(activity);
-        searchEt.setHint(Translator.get(Keys.AiSearchModelsHint));
-        searchEt.setHintTextColor(p.textMuted);
-        searchEt.setTextColor(p.textPrimary);
-        searchEt.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
-        searchEt.setSingleLine(true);
-        searchEt.setGravity((rtl ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL);
-        searchEt.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-        searchEt.setBackground(null);
-        searchEt.setPadding(
-                AndroidHelpers.dp(activity, 8), AndroidHelpers.dp(activity, 8),
-                AndroidHelpers.dp(activity, 8), AndroidHelpers.dp(activity, 8));
-
-        ImageView clearBtn = new ImageView(activity);
-        clearBtn.setImageDrawable(UiVectorIcons.closeIcon(p.textSecondary));
-        clearBtn.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        int clearPad = AndroidHelpers.dp(activity, 11);
-        clearBtn.setPadding(clearPad, clearPad, clearPad, clearPad);
-        clearBtn.setBackground(UiDesign.createPillRippleOverlay(p.ripple, AndroidHelpers.dp(activity, 20)));
-        UiDesign.attachPressScale(clearBtn);
-        clearBtn.setVisibility(View.GONE);
-
-        LinearLayout.LayoutParams sIvLp = new LinearLayout.LayoutParams(sIconSize, sIconSize);
-        LinearLayout.LayoutParams etLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        LinearLayout.LayoutParams clrLp = new LinearLayout.LayoutParams(
-                AndroidHelpers.dp(activity, 38), AndroidHelpers.dp(activity, 38));
-        if (rtl) {
-            sIvLp.rightMargin = AndroidHelpers.dp(activity, 12);
-            clrLp.leftMargin = AndroidHelpers.dp(activity, 2);
-            searchWrap.addView(clearBtn, clrLp);
-            searchWrap.addView(searchEt, etLp);
-            searchWrap.addView(searchIv, sIvLp);
-        } else {
-            sIvLp.leftMargin = AndroidHelpers.dp(activity, 12);
-            clrLp.rightMargin = AndroidHelpers.dp(activity, 2);
-            searchWrap.addView(searchIv, sIvLp);
-            searchWrap.addView(searchEt, etLp);
-            searchWrap.addView(clearBtn, clrLp);
-        }
-        pinnedTop.addView(searchWrap, UiSheetComponents.matchWrap());
-
-        // Capability filter chip rail (All | Vision | Reasoning | Audio | Tools)
-        final String[] activeCap = new String[]{""};
-        final String[] capKeys = new String[]{
+        final String[] activeCap = {""};
+        final String[] capKeys = {
                 "", AiModelEntry.CAP_VISION, AiModelEntry.CAP_REASONING,
                 AiModelEntry.CAP_AUDIO, AiModelEntry.CAP_TOOLS
         };
@@ -155,14 +90,14 @@ public final class AiModelPickerPage {
         LinearLayout capRow = new LinearLayout(activity);
         capRow.setOrientation(LinearLayout.HORIZONTAL);
         capRow.setGravity(Gravity.CENTER_VERTICAL);
-        List<TextView> filterChips = new ArrayList<>();
+        List<TextView> filterChips = new ArrayList<>(capKeys.length);
         Runnable[] renderRef = new Runnable[1];
         for (int i = 0; i < capKeys.length; i++) {
             final String capKey = capKeys[i];
             String label = capKey.isEmpty()
                     ? Translator.get(Keys.AiContextFilterAll)
                     : formatCapabilityLabel(capKey);
-            TextView chip = AiSettingsSheet.buildSelectChip(activity, p, mediumTf, label, capKey.isEmpty());
+            TextView chip = UiSheetComponents.createSelectChip(activity, p, mediumTf, label, capKey.isEmpty());
             chip.setMinimumHeight(AndroidHelpers.dp(activity, 32));
             chip.setPadding(AndroidHelpers.dp(activity, 11), AndroidHelpers.dp(activity, 5),
                     AndroidHelpers.dp(activity, 11), AndroidHelpers.dp(activity, 5));
@@ -173,9 +108,10 @@ public final class AiModelPickerPage {
                     v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
                     activeCap[0] = capKey;
                     for (int k = 0; k < capKeys.length; k++) {
-                        AiSettingsSheet.styleSelectChip(activity, p, mediumTf, filterChips.get(k), capKeys[k].equals(capKey));
+                        UiSheetComponents.styleSelectChip(
+                                activity, p, mediumTf, filterChips.get(k), capKeys[k].equals(capKey));
                     }
-                    if (renderRef[0] != null) renderRef[0].run();
+                    renderRef[0].run();
                 }
             });
             LinearLayout.LayoutParams fLp = new LinearLayout.LayoutParams(
@@ -184,9 +120,7 @@ public final class AiModelPickerPage {
             capRow.addView(chip, fLp);
         }
         capScroll.addView(capRow);
-        LinearLayout.LayoutParams csLp = UiSheetComponents.matchWrap();
-        csLp.topMargin = AndroidHelpers.dp(activity, 8);
-        pinnedTop.addView(capScroll, csLp);
+        pinnedTop.addView(capScroll, UiSheetComponents.topMarginLp(activity, 8));
 
         sheet.addTopPagePinnedHeader(pinnedTop, UiSheetComponents.matchWrap());
 
@@ -196,18 +130,16 @@ public final class AiModelPickerPage {
 
         Runnable render = () -> {
             container.removeAllViews();
-            String q = searchEt.getText() != null
-                    ? searchEt.getText().toString().trim().toLowerCase(Locale.US) : "";
+            String q = AiSettingsSheet.trimmedText(searchBar.input).toLowerCase(Locale.US);
             String capFilter = activeCap[0];
             boolean unfiltered = q.isEmpty() && capFilter.isEmpty();
             AiConfig.State state = AiConfig.getState();
 
-            // 1. Optional clear / inherit option (when unfiltered)
             if (unfiltered && !TextUtils.isEmpty(clearOptionLabel)) {
                 boolean isClearSelected = currentSelected == null || currentSelected.isEmpty();
                 LinearLayout clearCard = UiSheetComponents.createCard(activity, p);
                 clearCard.addView(buildSimpleRow(
-                        activity, p, mediumTf, rtl, clearOptionLabel, "", isClearSelected, () -> {
+                        activity, p, mediumTf, rtl, clearOptionLabel, isClearSelected, () -> {
                             sheet.popPage();
                             if (onSelected != null) onSelected.accept(null);
                         }));
@@ -216,7 +148,6 @@ public final class AiModelPickerPage {
                 container.addView(clearCard, cLp);
             }
 
-            // 2. Recent MRU section (when unfiltered)
             if (unfiltered) {
                 List<AiResolvedModel> recents = state.listRecentReadyModels();
                 if (localOnly && !recents.isEmpty()) {
@@ -247,7 +178,6 @@ public final class AiModelPickerPage {
                 }
             }
 
-            // 3. Provider-grouped cards
             int totalShown = 0;
             boolean hasAnyAvailableModel = false;
             for (AiProvider prov : state.providers) {
@@ -306,41 +236,15 @@ public final class AiModelPickerPage {
                             activity, p, mediumTf,
                             "+ " + Translator.get(Keys.AiAddProvider),
                             UiSheetComponents.BUTTON_PRIMARY);
-                    addBtn.setOnClickListener(v -> AiSettingsSheet.show(activity, p, () -> {
-                        if (renderRef[0] != null) renderRef[0].run();
-                    }));
-                    LinearLayout.LayoutParams btnLp = UiSheetComponents.matchWrap();
-                    btnLp.topMargin = AndroidHelpers.dp(activity, 12);
-                    emptyCard.addView(addBtn, btnLp);
+                    addBtn.setOnClickListener(v -> AiSettingsSheet.show(activity, p, renderRef[0]));
+                    emptyCard.addView(addBtn, UiSheetComponents.topMarginLp(activity, 12));
                 }
                 container.addView(emptyCard, UiSheetComponents.matchWrap());
             }
         };
         renderRef[0] = render;
-        pendingRenderRef[0] = render;
-
+        searchBar.bindQueryChanged(render);
         render.run();
-        clearBtn.setOnClickListener(v -> {
-            searchEt.setText("");
-            MainThread.removeCallbacks(render);
-            render.run();
-        });
-        searchEt.addTextChangedListener(new TextWatcher() {
-            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
-            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
-                boolean hasText = s != null && s.length() > 0;
-                clearBtn.setVisibility(hasText ? View.VISIBLE : View.GONE);
-                MainThread.removeCallbacks(render);
-                MainThread.postDelayed(render, SEARCH_DEBOUNCE_MS);
-            }
-            @Override public void afterTextChanged(Editable s) {}
-        });
-        page.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
-            @Override public void onViewAttachedToWindow(View v) {}
-            @Override public void onViewDetachedFromWindow(View v) {
-                MainThread.removeCallbacks(render);
-            }
-        });
     }
 
     public static String formatCapabilityLabel(String cap) {
@@ -401,8 +305,7 @@ public final class AiModelPickerPage {
         t.setTypeface(mediumTf);
         t.setSingleLine(true);
         t.setEllipsize(TextUtils.TruncateAt.END);
-        t.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
-        t.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+        AiSettingsSheet.applyRtlGravity(t, rtl);
 
         LinearLayout.LayoutParams tLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         if (!TextUtils.isEmpty(trailing)) {
@@ -431,7 +334,7 @@ public final class AiModelPickerPage {
 
     private static View buildSimpleRow(
             Activity activity, UiDesign.Palette p, Typeface mediumTf, boolean rtl,
-            String title, String sub, boolean selected, Runnable onClick) {
+            String title, boolean selected, Runnable onClick) {
         LinearLayout row = new LinearLayout(activity);
         row.setOrientation(LinearLayout.VERTICAL);
         row.setMinimumHeight(AndroidHelpers.dp(activity, 48));
@@ -444,19 +347,8 @@ public final class AiModelPickerPage {
         t.setTextColor(selected ? p.tokens.accentText : p.textPrimary);
         t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f);
         t.setTypeface(selected ? mediumTf : Typeface.DEFAULT);
-        t.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
-        t.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+        AiSettingsSheet.applyRtlGravity(t, rtl);
         row.addView(t, UiSheetComponents.matchWrap());
-
-        if (!TextUtils.isEmpty(sub)) {
-            TextView s = new TextView(activity);
-            s.setText(sub);
-            s.setTextColor(p.textSecondary);
-            s.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
-            s.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
-            s.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-            row.addView(s, UiSheetComponents.matchWrap());
-        }
         row.setOnClickListener(v -> onClick.run());
         return row;
     }
@@ -477,8 +369,7 @@ public final class AiModelPickerPage {
         t.setTextColor(selected ? p.tokens.accentText : p.textPrimary);
         t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f);
         t.setTypeface(selected ? mediumTf : Typeface.DEFAULT);
-        t.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
-        t.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+        AiSettingsSheet.applyRtlGravity(t, rtl);
         row.addView(t, UiSheetComponents.matchWrap());
 
         if (!TextUtils.isEmpty(subtitle)) {
@@ -486,11 +377,8 @@ public final class AiModelPickerPage {
             s.setText(subtitle);
             s.setTextColor(p.textSecondary);
             s.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
-            s.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
-            s.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-            LinearLayout.LayoutParams slp = UiSheetComponents.matchWrap();
-            slp.topMargin = AndroidHelpers.dp(activity, 2);
-            row.addView(s, slp);
+            AiSettingsSheet.applyRtlGravity(s, rtl);
+            row.addView(s, UiSheetComponents.topMarginLp(activity, 2));
         }
 
         if (m.capabilities != null && !m.capabilities.isEmpty()) {
@@ -498,9 +386,7 @@ public final class AiModelPickerPage {
             for (String cap : m.capabilities) {
                 caps.addView(buildCapabilityBadge(activity, p, cap));
             }
-            LinearLayout.LayoutParams clp = UiSheetComponents.matchWrap();
-            clp.topMargin = AndroidHelpers.dp(activity, 5);
-            row.addView(caps, clp);
+            row.addView(caps, UiSheetComponents.topMarginLp(activity, 5));
         }
 
         row.setOnClickListener(v -> onClick.run());

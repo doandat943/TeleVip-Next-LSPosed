@@ -210,8 +210,6 @@
   "AiTryAnotherModel": "மாதிரியை மாற்று",
   "AiVaultSummarize": "AI சுருக்கம்",
   "AiVaultTranslate": "AI மொழிபெயர்ப்பு",
-  "AiVisionExplainAction": "படத்தை விளக்கு",
-  "AiVisionOcrAction": "உரையைப் பிரித்தெடு (OCR)",
   "AiVisionPreparing": "Vision AI க்கு படத்தைத் தயார் செய்கிறது…",
   "AiVisionReadFailed": "உள்ளூர் படக் கோப்பை இன்னும் படிக்க முடியவில்லை",
   "AiVisionTranslateAction": "படத்தை மொழிபெயர்",

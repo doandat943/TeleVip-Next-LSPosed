@@ -210,8 +210,6 @@
   "AiTryAnotherModel": "Magpalit ng Modelo",
   "AiVaultSummarize": "Ibuod gamit ang AI",
   "AiVaultTranslate": "Isalin gamit ang AI",
-  "AiVisionExplainAction": "Ipaliwanag ang Larawan",
-  "AiVisionOcrAction": "Kumuha ng Teksto (OCR)",
   "AiVisionPreparing": "Inihahanda ang larawan para sa Vision AI…",
   "AiVisionReadFailed": "Hindi pa mabasa ang lokal na file ng larawan",
   "AiVisionTranslateAction": "Isalin ang Larawan",

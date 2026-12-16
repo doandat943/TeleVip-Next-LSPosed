@@ -210,8 +210,6 @@
   "AiTryAnotherModel": "Modellváltás",
   "AiVaultSummarize": "AI-összefoglalás",
   "AiVaultTranslate": "AI-fordítás",
-  "AiVisionExplainAction": "Kép magyarázata",
-  "AiVisionOcrAction": "Szöveg kinyerése (OCR)",
   "AiVisionPreparing": "Kép előkészítése a Vision AI-hoz…",
   "AiVisionReadFailed": "A helyi képfájl még nem olvasható",
   "AiVisionTranslateAction": "Kép fordítása",

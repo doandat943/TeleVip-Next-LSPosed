@@ -210,8 +210,6 @@
   "AiTryAnotherModel": "မော်ဒယ် ပြောင်းရန်",
   "AiVaultSummarize": "AI အကျဉ်းချုပ်",
   "AiVaultTranslate": "AI ဘာသာပြန်",
-  "AiVisionExplainAction": "ပုံကို ရှင်းပြရန်",
-  "AiVisionOcrAction": "စာသားထုတ်ယူရန် (OCR)",
   "AiVisionPreparing": "Vision AI အတွက် ပုံကို ပြင်ဆင်နေသည်…",
   "AiVisionReadFailed": "စက်တွင်းရှိ ပုံဖိုင်ကို ဖတ်၍မရသေးပါ",
   "AiVisionTranslateAction": "ပုံကို ဘာသာပြန်ရန်",

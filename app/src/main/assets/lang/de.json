@@ -210,8 +210,6 @@
   "AiTryAnotherModel": "Modell wechseln",
   "AiVaultSummarize": "KI-Zusammenfassung",
   "AiVaultTranslate": "KI-Übersetzung",
-  "AiVisionExplainAction": "Bild erklären",
-  "AiVisionOcrAction": "Text extrahieren (OCR)",
   "AiVisionPreparing": "Bild wird für Vision-KI vorbereitet…",
   "AiVisionReadFailed": "Lokale Bilddatei konnte noch nicht gelesen werden",
   "AiVisionTranslateAction": "Bild übersetzen",

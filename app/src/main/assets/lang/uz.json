@@ -210,8 +210,6 @@
   "AiTryAnotherModel": "Modelni almashtirish",
   "AiVaultSummarize": "AI xulosa",
   "AiVaultTranslate": "AI tarjima",
-  "AiVisionExplainAction": "Rasmni tushuntirish",
-  "AiVisionOcrAction": "Matnni ajratish (OCR)",
   "AiVisionPreparing": "Rasm Vision AI uchun tayyorlanmoqda…",
   "AiVisionReadFailed": "Mahalliy rasm faylini hali o‘qib bo‘lmadi",
   "AiVisionTranslateAction": "Rasmni tarjima qilish",

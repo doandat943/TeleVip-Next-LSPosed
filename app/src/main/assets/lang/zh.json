@@ -210,8 +210,6 @@
   "AiTryAnotherModel": "切换模型",
   "AiVaultSummarize": "AI 总结",
   "AiVaultTranslate": "AI 翻译",
-  "AiVisionExplainAction": "解释图片内容",
-  "AiVisionOcrAction": "提取文字 (OCR)",
   "AiVisionPreparing": "正在准备图片给 Vision AI…",
   "AiVisionReadFailed": "暂时无法读取本地图片文件",
   "AiVisionTranslateAction": "翻译图片文字",

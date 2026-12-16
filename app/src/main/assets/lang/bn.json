@@ -210,8 +210,6 @@
   "AiTryAnotherModel": "মডেল পরিবর্তন করুন",
   "AiVaultSummarize": "AI সারসংক্ষেপ",
   "AiVaultTranslate": "AI অনুবাদ",
-  "AiVisionExplainAction": "ছবি ব্যাখ্যা করুন",
-  "AiVisionOcrAction": "লেখা বের করুন (OCR)",
   "AiVisionPreparing": "Vision AI-এর জন্য ছবি প্রস্তুত করা হচ্ছে…",
   "AiVisionReadFailed": "স্থানীয় ছবির ফাইল এখনও পড়া যায়নি",
   "AiVisionTranslateAction": "ছবি অনুবাদ করুন",

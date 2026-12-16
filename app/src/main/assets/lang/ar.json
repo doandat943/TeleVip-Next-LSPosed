@@ -210,8 +210,6 @@
   "AiTryAnotherModel": "تبديل النموذج",
   "AiVaultSummarize": "تلخيص بالذكاء الاصطناعي",
   "AiVaultTranslate": "ترجمة بالذكاء الاصطناعي",
-  "AiVisionExplainAction": "شرح الصورة",
-  "AiVisionOcrAction": "استخراج النص (OCR)",
   "AiVisionPreparing": "جارٍ تجهيز الصورة للذكاء الاصطناعي البصري…",
   "AiVisionReadFailed": "تعذر قراءة ملف الصورة المحلي بعد",
   "AiVisionTranslateAction": "ترجمة الصورة",

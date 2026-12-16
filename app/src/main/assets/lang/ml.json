@@ -210,8 +210,6 @@
   "AiTryAnotherModel": "മോഡൽ മാറ്റുക",
   "AiVaultSummarize": "AI സംഗ്രഹം",
   "AiVaultTranslate": "AI വിവർത്തനം",
-  "AiVisionExplainAction": "ചിത്രം വിശദീകരിക്കുക",
-  "AiVisionOcrAction": "വാചകം വേർതിരിക്കുക (OCR)",
   "AiVisionPreparing": "വിഷൻ AI-ക്കായി ചിത്രം തയ്യാറാക്കുന്നു…",
   "AiVisionReadFailed": "പ്രാദേശിക ചിത്ര ഫയൽ ഇതുവരെ വായിക്കാൻ കഴിഞ്ഞില്ല",
   "AiVisionTranslateAction": "ചിത്രം വിവർത്തനം ചെയ്യുക",

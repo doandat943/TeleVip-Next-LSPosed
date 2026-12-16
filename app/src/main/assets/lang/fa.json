@@ -210,8 +210,6 @@
   "AiTryAnotherModel": "تغییر مدل",
   "AiVaultSummarize": "خلاصه با هوش مصنوعی",
   "AiVaultTranslate": "ترجمه با هوش مصنوعی",
-  "AiVisionExplainAction": "توضیح تصویر",
-  "AiVisionOcrAction": "استخراج متن (OCR)",
   "AiVisionPreparing": "در حال آماده‌سازی تصویر برای هوش مصنوعی بینایی…",
   "AiVisionReadFailed": "هنوز امکان خواندن فایل تصویر محلی وجود ندارد",
   "AiVisionTranslateAction": "ترجمه تصویر",

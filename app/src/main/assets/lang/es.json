@@ -210,8 +210,6 @@
   "AiTryAnotherModel": "Cambiar modelo",
   "AiVaultSummarize": "Resumir con IA",
   "AiVaultTranslate": "Traducir con IA",
-  "AiVisionExplainAction": "Explicar imagen",
-  "AiVisionOcrAction": "Extraer texto (OCR)",
   "AiVisionPreparing": "Preparando imagen para IA de visión…",
   "AiVisionReadFailed": "Aún no se puede leer el archivo de imagen local",
   "AiVisionTranslateAction": "Traducir imagen",

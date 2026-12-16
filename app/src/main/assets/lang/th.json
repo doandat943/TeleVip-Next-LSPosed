@@ -210,8 +210,6 @@
   "AiTryAnotherModel": "สลับโมเดล",
   "AiVaultSummarize": "สรุปด้วย AI",
   "AiVaultTranslate": "แปลด้วย AI",
-  "AiVisionExplainAction": "อธิบายรูปภาพ",
-  "AiVisionOcrAction": "แยกข้อความ (OCR)",
   "AiVisionPreparing": "กำลังเตรียมรูปภาพสำหรับ Vision AI…",
   "AiVisionReadFailed": "ยังไม่สามารถอ่านไฟล์รูปภาพในเครื่องได้",
   "AiVisionTranslateAction": "แปลรูปภาพ",

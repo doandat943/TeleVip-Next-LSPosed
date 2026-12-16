@@ -363,6 +363,16 @@ public class SettingsSourceOfTruthTest {
                         || aiSettingsSrc.contains("buildDangerButton("));
         assertFalse("AiSettingsSheet must not duplicate inline input builder",
                 aiSettingsSrc.contains("createInlineInput("));
+        assertFalse("AiSettingsSheet must use UiSheetComponents select chips",
+                aiSettingsSrc.contains("buildSelectChip(") || aiSettingsSrc.contains("styleSelectChip("));
+        assertFalse("AiSettingsSheet must not reintroduce static ToolDiscoveryHook",
+                aiSettingsSrc.contains("ToolDiscoveryHook"));
+
+        String aiResponseSrc = new String(
+                Files.readAllBytes(resolveRepoFile("src/main/java/com/magiii/televipnext/features/ai/ui/AiResponseSheet.java").toPath()),
+                StandardCharsets.UTF_8);
+        assertFalse("AiResponseSheet must not reintroduce static ToolRuntimeHook",
+                aiResponseSrc.contains("ToolRuntimeHook"));
 
         String aiSubPagesSrc = new String(
                 Files.readAllBytes(resolveRepoFile("src/main/java/com/magiii/televipnext/features/ai/ui/AiResponseSubPages.java").toPath()),
@@ -416,6 +426,39 @@ public class SettingsSourceOfTruthTest {
         }
         assertTrue("Legacy UI widget or dead wrapper regression:\n" + String.join("\n", violations),
                 violations.isEmpty());
+    }
+
+    @Test
+    public void aiSubsystemLayeringAndDeletedShimsStayClean() throws Exception {
+        assertNoPackageImport("src/main/java/com/magiii/televipnext/features/translator",
+                "import com.magiii.televipnext.features.ai.hooks.");
+        assertNoPackageImport("src/main/java/com/magiii/televipnext/features/privacy",
+                "import com.magiii.televipnext.features.ai.tools.");
+        assertNoPackageImport("src/main/java/com/magiii/televipnext/features/chats",
+                "import com.magiii.televipnext.features.ai.");
+        assertNoPackageImport("src/main/java/com/magiii/televipnext/features/ai/core",
+                "import com.magiii.televipnext.features.ai.actions.");
+        assertNoPackageImport("src/main/java/com/magiii/televipnext/features/ai/tools",
+                "import com.magiii.televipnext.features.ai.ui.");
+
+        assertFalse("Deleted AiFeatureBootstrap must not be reintroduced",
+                new File("src/main/java/com/magiii/televipnext/features/ai/core/AiFeatureBootstrap.java").exists()
+                        || new File("app/src/main/java/com/magiii/televipnext/features/ai/core/AiFeatureBootstrap.java").exists());
+        assertFalse("Deleted AiWebSearchClient must not be reintroduced",
+                new File("src/main/java/com/magiii/televipnext/features/ai/tools/AiWebSearchClient.java").exists()
+                        || new File("app/src/main/java/com/magiii/televipnext/features/ai/tools/AiWebSearchClient.java").exists());
+    }
+
+    private static void assertNoPackageImport(String relativeDir, String forbiddenImportPrefix) throws Exception {
+        File dir = resolveRepoFile(relativeDir);
+        List<File> files = new ArrayList<>();
+        collectJavaFiles(dir, files);
+        assertFalse("Expected Java files under " + relativeDir, files.isEmpty());
+        for (File f : files) {
+            String src = new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8);
+            assertFalse("Layering violation in " + f.getName() + ": forbidden import " + forbiddenImportPrefix,
+                    src.contains(forbiddenImportPrefix));
+        }
     }
 
     private static void assertCleanId(String context, String id) {

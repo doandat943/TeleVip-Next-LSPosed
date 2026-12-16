@@ -210,8 +210,6 @@
   "AiTryAnotherModel": "החלף מודל",
   "AiVaultSummarize": "סיכום AI",
   "AiVaultTranslate": "תרגום AI",
-  "AiVisionExplainAction": "הסבר תמונה",
-  "AiVisionOcrAction": "חילוץ טקסט (OCR)",
   "AiVisionPreparing": "מכין תמונה עבור Vision AI…",
   "AiVisionReadFailed": "עדיין לא ניתן לקרוא את קובץ התמונה המקומי",
   "AiVisionTranslateAction": "תרגם תמונה",

@@ -6,8 +6,10 @@ import android.graphics.Color;
 import android.graphics.Typeface;
 import android.os.Handler;
 import android.os.Looper;
+import android.text.Editable;
 import android.text.InputType;
 import android.text.TextUtils;
+import android.text.TextWatcher;
 import android.text.method.PasswordTransformationMethod;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -24,9 +26,8 @@ import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.i18n.Translator;
 import com.magiii.televipnext.core.logging.Logger;
 import com.magiii.televipnext.core.utils.AndroidHelpers;
-import com.magiii.televipnext.core.utils.Utils;
+import com.magiii.televipnext.core.utils.MainThread;
 import com.magiii.televipnext.design.components.UiVectorIcons;
-import com.magiii.televipnext.design.tokens.ContrastGuard;
 import com.magiii.televipnext.design.uikit.UiBottomSheet;
 import com.magiii.televipnext.design.uikit.UiDesign;
 import com.magiii.televipnext.design.uikit.UiDialog;
@@ -34,23 +35,17 @@ import com.magiii.televipnext.design.uikit.UiOptionSpec;
 import com.magiii.televipnext.design.uikit.UiSheetComponents;
 import com.magiii.televipnext.design.uikit.UiSheetScope;
 import com.magiii.televipnext.design.uikit.UiSheetSpec;
-import com.magiii.televipnext.design.uikit.UiWrapFlowLayout;
 import com.magiii.televipnext.features.ai.context.ChatContextCollector;
 import com.magiii.televipnext.features.ai.core.AiConfig;
-import com.magiii.televipnext.features.ai.core.AiExecutors;
 import com.magiii.televipnext.features.ai.core.AiModelEntry;
 import com.magiii.televipnext.features.ai.core.AiModelRef;
 import com.magiii.televipnext.features.ai.core.AiProvider;
 import com.magiii.televipnext.features.ai.core.AiResolvedModel;
 import com.magiii.televipnext.features.ai.core.AiTaskSlot;
-import com.magiii.televipnext.features.ai.core.AiToolConnector;
 import com.magiii.televipnext.telegram.virtuals.actionbar.Theme;
 
-import java.net.URI;
-import java.util.List;
-import java.util.concurrent.ExecutorService;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 import java.util.function.IntConsumer;
 
 /**
@@ -134,14 +129,26 @@ public final class AiSettingsSheet {
                     OPT_DEFAULT_CONTEXT_MESSAGES)
             .build();
 
-    public static final int TAB_PROVIDERS = 0;
+    private static final long SEARCH_DEBOUNCE_MS = 120L;
 
-    static final ExecutorService IO_EXECUTOR = AiExecutors.io();
+    private static final class SlotBinding {
+        final AiTaskSlot slot;
+        final UiOptionSpec option;
 
-    /** Optional hook registered by the MCP client to discover {@code tools/list} from a connector. */
-    public interface ToolDiscoveryHook {
-        List<AiToolConnector.ToolSpec> discoverTools(AiToolConnector connector) throws Exception;
+        SlotBinding(AiTaskSlot slot, UiOptionSpec option) {
+            this.slot = slot;
+            this.option = option;
+        }
     }
+
+    private static final SlotBinding[] MODEL_SLOTS = {
+            new SlotBinding(AiTaskSlot.DEFAULT_CHAT, OPT_SLOT_DEFAULT),
+            new SlotBinding(AiTaskSlot.FAST_TRANSLATE, OPT_SLOT_TRANSLATE),
+            new SlotBinding(AiTaskSlot.DEEP_TRANSLATE, OPT_SLOT_DEEP_TRANSLATE),
+            new SlotBinding(AiTaskSlot.DEEP_SUMMARY, OPT_SLOT_SUMMARY),
+            new SlotBinding(AiTaskSlot.VISION_OCR, OPT_SLOT_VISION),
+            new SlotBinding(AiTaskSlot.AUDIO_STT, OPT_SLOT_AUDIO)
+    };
 
     /** Granular refresh callbacks so in-place switch toggles never wipe active tab animations. */
     interface SheetCallbacks {
@@ -150,39 +157,165 @@ public final class AiSettingsSheet {
         void onExternalChanged();
     }
 
-    private static volatile ToolDiscoveryHook toolDiscoveryHook;
+    /** Shared per-sheet session context passed to tab and editor pages. */
+    static final class SettingsHost {
+        final Activity activity;
+        final UiBottomSheet sheet;
+        final UiSheetScope ui;
+        final UiDesign.Palette p;
+        final Typeface mediumTf;
+        final boolean rtl;
+        final Handler main;
+        final AtomicBoolean dismissed;
+        final SheetCallbacks callbacks;
 
-    public static void setToolDiscoveryHook(ToolDiscoveryHook hook) {
-        toolDiscoveryHook = hook;
+        SettingsHost(
+                Activity activity,
+                UiBottomSheet sheet,
+                UiSheetScope ui,
+                UiDesign.Palette p,
+                Typeface mediumTf,
+                boolean rtl,
+                Handler main,
+                AtomicBoolean dismissed,
+                SheetCallbacks callbacks) {
+            this.activity = activity;
+            this.sheet = sheet;
+            this.ui = ui;
+            this.p = p;
+            this.mediumTf = mediumTf;
+            this.rtl = rtl;
+            this.main = main;
+            this.dismissed = dismissed;
+            this.callbacks = callbacks;
+        }
+
+        int dp(float v) {
+            return AndroidHelpers.dp(activity, v);
+        }
+
+        boolean isAlive() {
+            return !dismissed.get() && !activity.isFinishing() && !activity.isDestroyed();
+        }
+
+        void showToast(String msg, boolean isErr) {
+            if (!dismissed.get()) {
+                sheet.showToast(msg, isErr);
+            }
+        }
     }
 
-    static ToolDiscoveryHook getToolDiscoveryHook() {
-        return toolDiscoveryHook;
+    /** Reusable pinned search pill with clear button and 120ms debounced query callback. */
+    static final class SearchBar {
+        final LinearLayout root;
+        final EditText input;
+        private Runnable onQueryChanged;
+
+        SearchBar(Activity activity, UiDesign.Palette p, boolean rtl, String hint) {
+            root = new LinearLayout(activity);
+            root.setOrientation(LinearLayout.HORIZONTAL);
+            root.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+            root.setGravity(Gravity.CENTER_VERTICAL);
+            root.setMinimumHeight(AndroidHelpers.dp(activity, 42));
+            root.setBackground(UiDesign.createInsetSurfaceDrawable(p, AndroidHelpers.dp(activity, 12)));
+
+            ImageView searchIv = new ImageView(activity);
+            searchIv.setImageDrawable(UiVectorIcons.searchIcon(p.textMuted));
+            searchIv.setScaleType(ImageView.ScaleType.FIT_CENTER);
+
+            input = new EditText(activity);
+            input.setHint(hint);
+            input.setHintTextColor(p.textMuted);
+            input.setTextColor(p.textPrimary);
+            input.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
+            input.setSingleLine(true);
+            input.setGravity((rtl ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL);
+            input.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+            input.setBackground(null);
+            int pad8 = AndroidHelpers.dp(activity, 8);
+            input.setPadding(pad8, pad8, pad8, pad8);
+
+            ImageView clearBtn = new ImageView(activity);
+            clearBtn.setImageDrawable(UiVectorIcons.closeIcon(p.textSecondary));
+            clearBtn.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            int clrPad = AndroidHelpers.dp(activity, 11);
+            clearBtn.setPadding(clrPad, clrPad, clrPad, clrPad);
+            clearBtn.setBackground(UiDesign.createPillRippleOverlay(p.ripple, AndroidHelpers.dp(activity, 20)));
+            UiDesign.attachPressScale(clearBtn);
+            clearBtn.setVisibility(View.GONE);
+
+            int iconPx = AndroidHelpers.dp(activity, 18);
+            LinearLayout.LayoutParams sIvLp = new LinearLayout.LayoutParams(iconPx, iconPx);
+            LinearLayout.LayoutParams etLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            LinearLayout.LayoutParams clrLp = new LinearLayout.LayoutParams(
+                    AndroidHelpers.dp(activity, 38), AndroidHelpers.dp(activity, 38));
+            if (rtl) {
+                sIvLp.rightMargin = AndroidHelpers.dp(activity, 12);
+                clrLp.leftMargin = AndroidHelpers.dp(activity, 2);
+                root.addView(clearBtn, clrLp);
+                root.addView(input, etLp);
+                root.addView(searchIv, sIvLp);
+            } else {
+                sIvLp.leftMargin = AndroidHelpers.dp(activity, 12);
+                clrLp.rightMargin = AndroidHelpers.dp(activity, 2);
+                root.addView(searchIv, sIvLp);
+                root.addView(input, etLp);
+                root.addView(clearBtn, clrLp);
+            }
+
+            clearBtn.setOnClickListener(v -> {
+                input.setText("");
+                if (onQueryChanged != null) {
+                    MainThread.removeCallbacks(onQueryChanged);
+                    onQueryChanged.run();
+                }
+            });
+            input.addTextChangedListener(new TextWatcher() {
+                @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+                @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
+                    clearBtn.setVisibility(s != null && s.length() > 0 ? View.VISIBLE : View.GONE);
+                    if (onQueryChanged != null) {
+                        MainThread.removeCallbacks(onQueryChanged);
+                        MainThread.postDelayed(onQueryChanged, SEARCH_DEBOUNCE_MS);
+                    }
+                }
+                @Override public void afterTextChanged(Editable s) {}
+            });
+        }
+
+        void bindQueryChanged(Runnable listener) {
+            this.onQueryChanged = listener;
+        }
+
+        void cancelDebounce() {
+            if (onQueryChanged != null) {
+                MainThread.removeCallbacks(onQueryChanged);
+            }
+        }
     }
 
     private AiSettingsSheet() {}
 
     public static void show(Context ctx, UiDesign.Palette p, Runnable onChanged) {
-        show(ctx, p, TAB_PROVIDERS, null, onChanged, null);
+        show(ctx, p, null, onChanged, null);
     }
 
     static void show(Context ctx, UiDesign.Palette p, Runnable onChanged, Runnable onDismiss) {
-        show(ctx, p, TAB_PROVIDERS, null, onChanged, onDismiss);
+        show(ctx, p, null, onChanged, onDismiss);
     }
 
     public static void openProviderDirect(Context ctx, UiDesign.Palette p, String providerId, Runnable onChanged) {
-        show(ctx, p != null ? p : UiDesign.Palette.of(Theme.isLight()), TAB_PROVIDERS, providerId, onChanged, null);
+        show(ctx, p != null ? p : UiDesign.Palette.of(Theme.isLight()), providerId, onChanged, null);
     }
 
     private static void show(
             Context ctx,
             UiDesign.Palette p,
-            int initialTab,
             String directProviderId,
             Runnable onChanged,
             Runnable onDismiss) {
-        Activity activity = ctx instanceof Activity ? (Activity) ctx : Utils.getCurrentActivity();
-        if (activity == null || activity.isFinishing()) return;
+        Activity activity = AndroidHelpers.resolveActivityOrCurrent(ctx);
+        if (activity == null) return;
         try {
             Typeface mediumTf = AndroidHelpers.mediumTypeface();
             boolean rtl = Translator.isRtl();
@@ -191,17 +324,10 @@ public final class AiSettingsSheet {
 
             UiBottomSheet sheet = UiBottomSheet.create(
                     activity, p, mediumTf, Translator.get(Keys.AiSettings), 0.92f, 760);
-            final UiSheetScope ui = UiSheetScope.of(sheet, mediumTf);
+            UiSheetScope ui = UiSheetScope.of(sheet, mediumTf);
             sheet.enableKeyboardInsets();
 
-            BiConsumer<String, Boolean> showToast = (msg, isErr) -> {
-                if (!dismissed.get()) {
-                    sheet.showToast(msg, Boolean.TRUE.equals(isErr));
-                }
-            };
-
             UiBottomSheet.TabController tabs = ui.tabs(
-                    initialTab,
                     Keys.AiTabProviders,
                     Keys.AiTabModels,
                     Keys.AiTabActions,
@@ -216,13 +342,13 @@ public final class AiSettingsSheet {
             SheetCallbacks callbacks = new SheetCallbacks() {
                 @Override
                 public void onProviderToggled() {
-                    if (refreshModelsRef[0] != null) refreshModelsRef[0].run();
+                    refreshModelsRef[0].run();
                     if (onChanged != null) onChanged.run();
                 }
 
                 @Override
                 public void onDataMutated() {
-                    if (refreshAllRef[0] != null) refreshAllRef[0].run();
+                    refreshAllRef[0].run();
                     if (onChanged != null) onChanged.run();
                 }
 
@@ -232,22 +358,19 @@ public final class AiSettingsSheet {
                 }
             };
 
-            refreshModelsRef[0] = () -> rebuildModelsTab(
-                    activity, sheet, p, mediumTf, rtl, modelsPage, callbacks, ui);
-
+            SettingsHost host = new SettingsHost(
+                    activity, sheet, ui, p, mediumTf, rtl, main, dismissed, callbacks);
+            refreshModelsRef[0] = () -> rebuildModelsTab(host, modelsPage);
             refreshAllRef[0] = () -> {
                 ui.clearBindings();
                 ui.bindTab(0, Keys.AiTabProviders);
                 ui.bindTab(1, Keys.AiTabModels);
                 ui.bindTab(2, Keys.AiTabActions);
                 ui.bindTab(3, Keys.AiTabTools);
-                AiProvidersTabPage.rebuild(activity, sheet, ui, p, mediumTf, rtl, providersPage, main,
-                        dismissed, showToast, callbacks);
+                AiProvidersTabPage.rebuild(host, providersPage);
                 refreshModelsRef[0].run();
-                AiActionsTabPage.rebuild(activity, sheet, ui, p, mediumTf, rtl, actionsPage, main,
-                        dismissed, showToast, callbacks);
-                AiToolsTabPage.rebuild(activity, sheet, ui, p, mediumTf, rtl, toolsPage, main,
-                        dismissed, showToast, callbacks);
+                AiActionsTabPage.rebuild(host, actionsPage);
+                AiToolsTabPage.rebuild(host, toolsPage);
             };
             refreshAllRef[0].run();
 
@@ -263,10 +386,8 @@ public final class AiSettingsSheet {
                 AiProvider target = AiConfig.getState().findProviderById(directProviderId);
                 if (target != null) {
                     main.postDelayed(() -> {
-                        if (!dismissed.get()) {
-                            AiProviderEditorPage.open(
-                                    activity, sheet, p, mediumTf, rtl, target.copy(), false,
-                                    main, dismissed, showToast, callbacks);
+                        if (host.isAlive()) {
+                            AiProviderEditorPage.open(host, target.copy(), false);
                         }
                     }, 180L);
                 }
@@ -280,36 +401,18 @@ public final class AiSettingsSheet {
     // TAB 1: DEFAULT MODELS & FALLBACK
     // =========================================================================
 
-    private static void rebuildModelsTab(
-            Activity activity,
-            UiBottomSheet sheet,
-            UiDesign.Palette p,
-            Typeface mediumTf,
-            boolean rtl,
-            LinearLayout page,
-            SheetCallbacks callbacks,
-            UiSheetScope ui) {
+    private static void rebuildModelsTab(SettingsHost host, LinearLayout page) {
         page.removeAllViews();
         AiConfig.State state = AiConfig.getState();
 
-        LinearLayout card = UiSheetComponents.createCard(activity, p);
+        LinearLayout card = UiSheetComponents.createCard(host.activity, host.p);
         card.addView(UiSheetComponents.createSectionHeaderRow(
-                activity, p, mediumTf, Translator.get(Keys.AiTabRouting),
+                host.activity, host.p, host.mediumTf, Translator.get(Keys.AiTabRouting),
                 Color.rgb(14, 165, 233), UiVectorIcons.ICON_CONNECTIONS));
 
-        Object[][] slots = new Object[][]{
-                {AiTaskSlot.DEFAULT_CHAT, OPT_SLOT_DEFAULT},
-                {AiTaskSlot.FAST_TRANSLATE, OPT_SLOT_TRANSLATE},
-                {AiTaskSlot.DEEP_TRANSLATE, OPT_SLOT_DEEP_TRANSLATE},
-                {AiTaskSlot.DEEP_SUMMARY, OPT_SLOT_SUMMARY},
-                {AiTaskSlot.VISION_OCR, OPT_SLOT_VISION},
-                {AiTaskSlot.AUDIO_STT, OPT_SLOT_AUDIO}
-        };
-
-        for (Object[] entry : slots) {
-            final AiTaskSlot slot = (AiTaskSlot) entry[0];
-            final UiOptionSpec opt = (UiOptionSpec) entry[1];
-            final String titleStr = Translator.get(opt.titleKey);
+        for (SlotBinding binding : MODEL_SLOTS) {
+            final AiTaskSlot slot = binding.slot;
+            final String titleStr = Translator.get(binding.option.titleKey);
 
             AiModelRef assignedRef = state.taskRoutes.get(slot.id);
             AiResolvedModel assigned = state.resolveRef(assignedRef);
@@ -322,62 +425,59 @@ public final class AiSettingsSheet {
                 pillLabel = Translator.get(Keys.AiStatusUnconfigured);
             }
 
-            TextView valTv = ui.value(card, opt, pillLabel, () ->
+            TextView valTv = host.ui.value(card, binding.option, pillLabel, () ->
                     AiModelPickerPage.push(
-                            activity, sheet, p, mediumTf, rtl, titleStr,
+                            host.activity, host.sheet, host.p, host.mediumTf, host.rtl, titleStr,
                             assignedRef,
                             slot != AiTaskSlot.DEFAULT_CHAT ? Translator.get(Keys.AiInheritDefault) : null,
                             false,
                             picked -> {
-                                AiConfig.State next = AiConfig.getMutableCopy();
-                                if (picked == null || picked.isEmpty()) {
-                                    next.taskRoutes.remove(slot.id);
-                                } else {
-                                    next.taskRoutes.put(slot.id, picked);
-                                }
-                                AiConfig.saveState(next);
-                                callbacks.onDataMutated();
+                                AiConfig.update(next -> {
+                                    if (picked == null || picked.isEmpty()) {
+                                        next.taskRoutes.remove(slot.id);
+                                    } else {
+                                        next.taskRoutes.put(slot.id, picked);
+                                    }
+                                });
+                                host.callbacks.onDataMutated();
                             }), true);
             if (slot == AiTaskSlot.DEFAULT_CHAT && assigned == null) {
-                valTv.setTextColor(p.tokens.dangerRed);
+                valTv.setTextColor(host.p.tokens.dangerRed);
             }
         }
 
         LinearLayout.LayoutParams cLp = UiSheetComponents.matchWrap();
-        cLp.bottomMargin = AndroidHelpers.dp(activity, 10);
+        cLp.bottomMargin = host.dp(10);
         page.addView(card, cLp);
 
-        // Card 2: Automatic Failover / Fallback Model
-        LinearLayout fbCard = UiSheetComponents.createCard(activity, p);
+        LinearLayout fbCard = UiSheetComponents.createCard(host.activity, host.p);
         fbCard.addView(UiSheetComponents.createSectionHeaderRow(
-                activity, p, mediumTf, Translator.get(Keys.AiFallbackSection),
+                host.activity, host.p, host.mediumTf, Translator.get(Keys.AiFallbackSection),
                 Color.rgb(245, 158, 11), UiVectorIcons.ICON_CONNECTIONS));
 
         AiResolvedModel fbResolved = state.resolveRef(state.fallbackModel);
         String fbPill = fbResolved != null ? fbResolved.getModelDisplayName() : Translator.get(Keys.AiNone);
-        ui.value(fbCard, OPT_FALLBACK_MODEL, fbPill, () ->
+        host.ui.value(fbCard, OPT_FALLBACK_MODEL, fbPill, () ->
                 AiModelPickerPage.push(
-                        activity, sheet, p, mediumTf, rtl,
+                        host.activity, host.sheet, host.p, host.mediumTf, host.rtl,
                         Translator.get(Keys.AiFallbackModel),
                         state.fallbackModel,
                         Translator.get(Keys.AiNone),
                         false,
                         picked -> {
-                            AiConfig.State next = AiConfig.getMutableCopy();
-                            next.fallbackModel = picked;
-                            AiConfig.saveState(next);
-                            callbacks.onDataMutated();
+                            AiConfig.update(next -> next.fallbackModel = picked);
+                            host.callbacks.onDataMutated();
                         }), true);
         page.addView(fbCard, UiSheetComponents.matchWrap());
     }
 
     // =========================================================================
-    // Shared form & dialog helpers (package-private / reusable across AI UI & hooks)
+    // Shared form, localization, and dialog helpers
     // =========================================================================
 
     public static void promptCustomMessageCount(
             Activity activity, int currentValue, IntConsumer onSelected) {
-        if (activity == null || activity.isFinishing() || onSelected == null) return;
+        if (activity == null || activity.isFinishing() || activity.isDestroyed() || onSelected == null) return;
         EditText input = UiDialog.createEditText(
                 activity,
                 Translator.get(Keys.AiContextCustomCountHint),
@@ -391,9 +491,7 @@ public final class AiSettingsSheet {
                 .setTitle(Translator.get(Keys.AiContextCustomCountTitle))
                 .setView(input)
                 .setPositiveButton(Translator.get(Keys.Done), () -> {
-                    int val = ChatContextCollector.parseClampedMessageCount(
-                            input.getText() != null ? input.getText().toString() : "",
-                            1, 500, -1);
+                    int val = ChatContextCollector.parseClampedMessageCount(trimmedText(input), 1, 500, -1);
                     if (val > 0) {
                         onSelected.accept(val);
                     }
@@ -412,7 +510,120 @@ public final class AiSettingsSheet {
                 .show();
     }
 
-    static FrameLayout wrapSwitchTouchTarget(
+    static void applyRtlGravity(TextView tv, boolean rtl) {
+        tv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
+        tv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+    }
+
+    static String trimmedText(EditText et) {
+        return et != null && et.getText() != null ? et.getText().toString().trim() : "";
+    }
+
+    static String resolveSecret(EditText et, String lockedSecret) {
+        String entered = trimmedText(et);
+        return (entered.isEmpty() && lockedSecret != null) ? lockedSecret : entered;
+    }
+
+    static String localizeReasoningMode(String mode) {
+        if (AiModelEntry.REASONING_OFF.equals(mode)) return Translator.get(Keys.AiReasoningOff);
+        if (AiModelEntry.REASONING_LOW.equals(mode)) return Translator.get(Keys.AiReasoningLow);
+        if (AiModelEntry.REASONING_MEDIUM.equals(mode)) return Translator.get(Keys.AiReasoningMedium);
+        if (AiModelEntry.REASONING_HIGH.equals(mode)) return Translator.get(Keys.AiReasoningHigh);
+        return Translator.get(Keys.AiReasoningAuto);
+    }
+
+    static String localizeTaskSlot(AiTaskSlot slot) {
+        if (slot == AiTaskSlot.FAST_TRANSLATE) return Translator.get(Keys.AiSlotTranslate);
+        if (slot == AiTaskSlot.DEEP_TRANSLATE) return Translator.get(Keys.AiSlotDeepTranslate);
+        if (slot == AiTaskSlot.DEEP_SUMMARY) return Translator.get(Keys.AiSlotSummary);
+        if (slot == AiTaskSlot.VISION_OCR) return Translator.get(Keys.AiSlotVision);
+        if (slot == AiTaskSlot.AUDIO_STT) return Translator.get(Keys.AiSlotAudio);
+        return Translator.get(Keys.AiSlotDefault);
+    }
+
+    /**
+     * Shared tappable entity row with a trailing pill switch (used by Providers, Managed Models,
+     * Quick Actions, and Tool Connectors).
+     */
+    static View buildSwitchItemRow(
+            Activity activity,
+            UiDesign.Palette p,
+            Typeface mediumTf,
+            boolean rtl,
+            String titleText,
+            String subtitleText,
+            int subtitleMaxLines,
+            View extraBelow,
+            boolean enabled,
+            Runnable onTapRow,
+            Consumer<Boolean> onToggle) {
+        LinearLayout row = new LinearLayout(activity);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setMinimumHeight(AndroidHelpers.dp(activity, 54));
+        row.setPadding(AndroidHelpers.dp(activity, 16), AndroidHelpers.dp(activity, 10),
+                AndroidHelpers.dp(activity, 14), AndroidHelpers.dp(activity, 10));
+        row.setBackground(UiDesign.createRowRipple(p.ripple));
+
+        LinearLayout col = new LinearLayout(activity);
+        col.setOrientation(LinearLayout.VERTICAL);
+
+        TextView title = new TextView(activity);
+        title.setText(titleText);
+        title.setTextColor(enabled ? p.textPrimary : p.textMuted);
+        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f);
+        title.setTypeface(mediumTf);
+        applyRtlGravity(title, rtl);
+        col.addView(title, UiSheetComponents.matchWrap());
+
+        if (!TextUtils.isEmpty(subtitleText)) {
+            TextView sub = new TextView(activity);
+            sub.setText(subtitleText);
+            sub.setTextColor(p.textSecondary);
+            sub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+            if (subtitleMaxLines > 0) {
+                sub.setLineSpacing(AndroidHelpers.dp(activity, 1.5f), 1f);
+                sub.setMaxLines(subtitleMaxLines);
+                sub.setEllipsize(TextUtils.TruncateAt.END);
+            }
+            applyRtlGravity(sub, rtl);
+            col.addView(sub, UiSheetComponents.topMarginLp(activity, 2));
+        }
+
+        if (extraBelow != null) {
+            LinearLayout.LayoutParams extraLp = extraBelow.getLayoutParams() instanceof LinearLayout.LayoutParams
+                    ? (LinearLayout.LayoutParams) extraBelow.getLayoutParams()
+                    : UiSheetComponents.topMarginLp(activity, 4);
+            col.addView(extraBelow, extraLp);
+        }
+
+        UiDesign.PillSwitchView sw = new UiDesign.PillSwitchView(activity, enabled, p);
+        FrameLayout swHolder = wrapSwitchTouchTarget(activity, sw, v -> {
+            boolean next = !sw.isChecked();
+            sw.setChecked(next, true);
+            sw.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+            title.setTextColor(next ? p.textPrimary : p.textMuted);
+            onToggle.accept(next);
+        });
+
+        LinearLayout.LayoutParams colLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        LinearLayout.LayoutParams swLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        if (rtl) {
+            swLp.rightMargin = AndroidHelpers.dp(activity, 10);
+            row.addView(swHolder, swLp);
+            row.addView(col, colLp);
+        } else {
+            swLp.leftMargin = AndroidHelpers.dp(activity, 10);
+            row.addView(col, colLp);
+            row.addView(swHolder, swLp);
+        }
+        row.setOnClickListener(v -> onTapRow.run());
+        return row;
+    }
+
+    private static FrameLayout wrapSwitchTouchTarget(
             Activity activity, UiDesign.PillSwitchView sw, View.OnClickListener onClick) {
         FrameLayout holder = new FrameLayout(activity);
         holder.setMinimumWidth(AndroidHelpers.dp(activity, 48));
@@ -425,93 +636,6 @@ public final class AiSettingsSheet {
         return holder;
     }
 
-    static LinearLayout buildReasoningChipGroup(
-            Activity activity, UiDesign.Palette p, Typeface mediumTf, boolean rtl, String[] reasonRef) {
-        LinearLayout wrap = new LinearLayout(activity);
-        wrap.setOrientation(LinearLayout.VERTICAL);
-        final String[][] opts = new String[][]{
-                {AiModelEntry.REASONING_AUTO, Translator.get(Keys.AiReasoningAuto)},
-                {AiModelEntry.REASONING_OFF, Translator.get(Keys.AiReasoningOff)},
-                {AiModelEntry.REASONING_LOW, Translator.get(Keys.AiReasoningLow)},
-                {AiModelEntry.REASONING_MEDIUM, Translator.get(Keys.AiReasoningMedium)},
-                {AiModelEntry.REASONING_HIGH, Translator.get(Keys.AiReasoningHigh)}
-        };
-        Runnable[] rebuild = new Runnable[1];
-        rebuild[0] = () -> {
-            wrap.removeAllViews();
-            UiWrapFlowLayout grp = new UiWrapFlowLayout(activity, 6f, 6f, rtl);
-            for (String[] opt : opts) {
-                TextView ch = buildSelectChip(activity, p, mediumTf, opt[1], opt[0].equals(reasonRef[0]));
-                ch.setOnClickListener(v -> {
-                    if (!opt[0].equals(reasonRef[0])) {
-                        v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
-                    }
-                    reasonRef[0] = opt[0];
-                    rebuild[0].run();
-                });
-                grp.addView(ch);
-            }
-            wrap.addView(grp, UiSheetComponents.matchWrap());
-        };
-        rebuild[0].run();
-        return wrap;
-    }
-
-    static EditText[] addTempAndMaxTokensRow(
-            Activity activity, UiDesign.Palette p, Typeface mediumTf, boolean rtl,
-            LinearLayout parent, Float temp, Integer maxTokens, int padH) {
-        LinearLayout numRow = new LinearLayout(activity);
-        numRow.setOrientation(LinearLayout.HORIZONTAL);
-        LinearLayout.LayoutParams nrLp = UiSheetComponents.matchWrap();
-        nrLp.setMargins(padH, AndroidHelpers.dp(activity, 8), padH, AndroidHelpers.dp(activity, 12));
-
-        LinearLayout tempCol = new LinearLayout(activity);
-        tempCol.setOrientation(LinearLayout.VERTICAL);
-        EditText tempEt = addLabeledField(activity, p, mediumTf, rtl, tempCol,
-                Translator.get(Keys.AiTemperatureLabel),
-                temp != null ? String.valueOf(temp) : "",
-                Translator.get(Keys.AiReasoningAuto),
-                InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL, 0, 0);
-
-        LinearLayout maxCol = new LinearLayout(activity);
-        maxCol.setOrientation(LinearLayout.VERTICAL);
-        EditText maxEt = addLabeledField(activity, p, mediumTf, rtl, maxCol,
-                Translator.get(Keys.AiMaxTokensLabel),
-                maxTokens != null ? String.valueOf(maxTokens) : "",
-                Translator.get(Keys.AiReasoningAuto),
-                InputType.TYPE_CLASS_NUMBER, 0, 0);
-
-        LinearLayout.LayoutParams halfLp1 = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        halfLp1.setMarginEnd(AndroidHelpers.dp(activity, 10));
-        LinearLayout.LayoutParams halfLp2 = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        numRow.addView(tempCol, halfLp1);
-        numRow.addView(maxCol, halfLp2);
-        parent.addView(numRow, nrLp);
-        return new EditText[]{tempEt, maxEt};
-    }
-
-    static Float parseOptionalFloat(EditText et) {
-        String s = et != null && et.getText() != null ? et.getText().toString().trim() : "";
-        if (s.isEmpty()) return null;
-        try { return Float.parseFloat(s); } catch (Throwable ignored) { return null; }
-    }
-
-    static Integer parseOptionalInt(EditText et) {
-        String s = et != null && et.getText() != null ? et.getText().toString().trim() : "";
-        if (s.isEmpty()) return null;
-        try { return Integer.parseInt(s); } catch (Throwable ignored) { return null; }
-    }
-
-    static String extractHost(String rawUrl) {
-        if (rawUrl == null || rawUrl.trim().isEmpty()) return "";
-        try {
-            String host = URI.create(rawUrl.trim()).getHost();
-            return host != null ? host : "";
-        } catch (Throwable ignored) {
-            return "";
-        }
-    }
-
     static void addFieldLabel(
             Activity activity, UiDesign.Palette p, Typeface mediumTf, boolean rtl,
             LinearLayout parent, String label, int padH, int topMargin) {
@@ -520,8 +644,7 @@ public final class AiSettingsSheet {
         tv.setTextColor(p.textSecondary);
         tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
         tv.setTypeface(mediumTf);
-        tv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
-        tv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+        applyRtlGravity(tv, rtl);
         LinearLayout.LayoutParams lp = UiSheetComponents.matchWrap();
         lp.setMargins(padH, topMargin, padH, AndroidHelpers.dp(activity, 4));
         parent.addView(tv, lp);
@@ -623,38 +746,5 @@ public final class AiSettingsSheet {
         bLp.setMargins(padH, 0, padH, 0);
         parent.addView(box, bLp);
         return et;
-    }
-
-    static TextView buildSelectChip(
-            Activity activity, UiDesign.Palette p, Typeface mediumTf, String text, boolean selected) {
-        TextView chip = new TextView(activity);
-        chip.setText(text);
-        chip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
-        chip.setGravity(Gravity.CENTER);
-        chip.setSingleLine(true);
-        chip.setEllipsize(TextUtils.TruncateAt.END);
-        chip.setMinimumHeight(AndroidHelpers.dp(activity, 40));
-        chip.setMinimumWidth(AndroidHelpers.dp(activity, 40));
-        chip.setPadding(AndroidHelpers.dp(activity, 12), AndroidHelpers.dp(activity, 8),
-                AndroidHelpers.dp(activity, 12), AndroidHelpers.dp(activity, 8));
-        styleSelectChip(activity, p, mediumTf, chip, selected);
-        UiDesign.attachPressScale(chip);
-        return chip;
-    }
-
-    static void styleSelectChip(
-            Activity activity, UiDesign.Palette p, Typeface mediumTf, TextView chip, boolean selected) {
-        float r = AndroidHelpers.dp(activity, 14);
-        chip.setTypeface(selected ? mediumTf : Typeface.DEFAULT);
-        if (selected) {
-            chip.setTextColor(p.tokens.onAccentText);
-            chip.setBackground(UiDesign.createPrimaryButtonDrawable(p, r));
-            chip.setForeground(UiDesign.createPillRippleOverlay(
-                    ContrastGuard.withAlpha(p.tokens.onAccentText, 46), r));
-        } else {
-            chip.setTextColor(p.textPrimary);
-            chip.setBackground(UiDesign.createPillDrawable(p, r));
-            chip.setForeground(UiDesign.createPillRippleOverlay(p.ripple, r));
-        }
     }
 }

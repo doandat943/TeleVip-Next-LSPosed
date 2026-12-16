@@ -210,8 +210,6 @@
   "AiTryAnotherModel": "Vaihda mallia",
   "AiVaultSummarize": "AI-yhteenveto",
   "AiVaultTranslate": "AI-käännös",
-  "AiVisionExplainAction": "Selitä kuva",
-  "AiVisionOcrAction": "Poimi teksti (OCR)",
   "AiVisionPreparing": "Valmistellaan kuvaa Vision AI:lle…",
   "AiVisionReadFailed": "Paikallista kuvatiedostoa ei voida vielä lukea",
   "AiVisionTranslateAction": "Käännä kuva",

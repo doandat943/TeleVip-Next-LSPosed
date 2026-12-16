@@ -5,7 +5,6 @@ import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
-import android.view.ViewGroup;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -30,38 +29,12 @@ final class AiResponseSubPages {
         LinearLayout page = host.sheet.pushPage(Translator.get(Keys.AiContextAttachedTitle), null);
         if (page == null) return;
 
-        LinearLayout card = UiSheetComponents.createCard(host.activity, host.p);
-        card.setPadding(host.dp(14), host.dp(12), host.dp(14), host.dp(14));
-
-        TextView title = new TextView(host.activity);
-        title.setText(att.label);
-        title.setTextColor(host.p.tokens.accentText);
-        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
-        title.setTypeface(host.mediumTf);
-        title.setGravity(host.rtl ? Gravity.RIGHT : Gravity.LEFT);
-        title.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-        card.addView(title, UiSheetComponents.matchWrap());
-
-        if (!TextUtils.isEmpty(att.previewText)) {
-            TextView body = new TextView(host.activity);
-            body.setText(att.previewText);
-            body.setTextColor(host.p.textSecondary);
-            body.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
-            body.setLineSpacing(host.dp(2), 1f);
-            body.setTextIsSelectable(true);
-            body.setGravity(host.rtl ? Gravity.RIGHT : Gravity.LEFT);
-            body.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-            LinearLayout.LayoutParams bLp = UiSheetComponents.matchWrap();
-            bLp.topMargin = host.dp(8);
-            card.addView(body, bLp);
-        }
+        LinearLayout card = buildReadOnlyDetailCard(host, att.label, att.previewText);
 
         if (att.removable && host.activeContextChips.contains(att)) {
             TextView detachBtn = UiSheetComponents.createActionButton(
                     host.activity, host.p, host.mediumTf,
                     Translator.get(Keys.AiDeleteAction), UiSheetComponents.BUTTON_DANGER);
-            LinearLayout.LayoutParams dLp = UiSheetComponents.matchWrap();
-            dLp.topMargin = host.dp(12);
             detachBtn.setOnClickListener(v -> {
                 host.activeContextChips.remove(att);
                 if (!TextUtils.isEmpty(att.previewText)) {
@@ -72,12 +45,12 @@ final class AiResponseSubPages {
                 }
                 host.rebuildContextChips();
                 if (!host.streaming) {
-                    host.renderExistingTurns(host.history.size());
+                    host.renderExistingTurns();
                 }
                 host.sheet.popPage();
                 host.showToast(Translator.get(Keys.AiContextRemoved), false);
             });
-            card.addView(detachBtn, dLp);
+            card.addView(detachBtn, UiSheetComponents.topMarginLp(host.activity, 12));
         }
         page.addView(card, UiSheetComponents.matchWrap());
     }
@@ -90,56 +63,34 @@ final class AiResponseSubPages {
         card.setPadding(host.dp(16), host.dp(14), host.dp(16), host.dp(16));
 
         String autoHint = Translator.get(Keys.AiReasoningAuto);
+        EditText tempEt = AiSettingsSheet.addLabeledField(
+                host.activity, host.p, host.mediumTf, host.rtl, card,
+                Translator.get(Keys.AiTemperatureLabel),
+                host.sessionTemperatureOverride != null ? String.valueOf(host.sessionTemperatureOverride) : "",
+                autoHint,
+                InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL, 0, 0);
 
-        card.addView(createSubPageLabel(host, Translator.get(Keys.AiTemperatureLabel)),
-                UiSheetComponents.matchWrap());
+        EditText maxEt = AiSettingsSheet.addLabeledField(
+                host.activity, host.p, host.mediumTf, host.rtl, card,
+                Translator.get(Keys.AiMaxTokensLabel),
+                host.sessionMaxTokensOverride != null ? String.valueOf(host.sessionMaxTokensOverride) : "",
+                autoHint,
+                InputType.TYPE_CLASS_NUMBER, 0, host.dp(10));
 
-        EditText tempEt = UiSheetComponents.createInput(host.activity, host.p, host.rtl, autoHint);
-        tempEt.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
-        if (host.sessionTemperatureOverride != null) {
-            tempEt.setText(String.valueOf(host.sessionTemperatureOverride));
-        }
-        LinearLayout.LayoutParams tLp = UiSheetComponents.matchWrap();
-        tLp.topMargin = host.dp(4);
-        card.addView(tempEt, tLp);
-
-        LinearLayout.LayoutParams mlLp = UiSheetComponents.matchWrap();
-        mlLp.topMargin = host.dp(10);
-        card.addView(createSubPageLabel(host, Translator.get(Keys.AiMaxTokensLabel)), mlLp);
-
-        EditText maxEt = UiSheetComponents.createInput(host.activity, host.p, host.rtl, autoHint);
-        maxEt.setInputType(InputType.TYPE_CLASS_NUMBER);
-        if (host.sessionMaxTokensOverride != null) {
-            maxEt.setText(String.valueOf(host.sessionMaxTokensOverride));
-        }
-        LinearLayout.LayoutParams mLp = UiSheetComponents.matchWrap();
-        mLp.topMargin = host.dp(4);
-        card.addView(maxEt, mLp);
-
-        LinearLayout.LayoutParams slLp = UiSheetComponents.matchWrap();
-        slLp.topMargin = host.dp(10);
-        card.addView(createSubPageLabel(host, Translator.get(Keys.AiActionSystemPromptLabel)), slLp);
-
-        EditText sysEt = UiSheetComponents.createInput(
-                host.activity, host.p, host.rtl, Translator.get(Keys.AiActionSystemPromptLabel));
-        sysEt.setSingleLine(false);
-        sysEt.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        EditText sysEt = AiSettingsSheet.addLabeledField(
+                host.activity, host.p, host.mediumTf, host.rtl, card,
+                Translator.get(Keys.AiActionSystemPromptLabel),
+                host.activeSystemPrompt,
+                Translator.get(Keys.AiActionSystemPromptLabel),
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE, 0, host.dp(10));
         sysEt.setMinLines(3);
         sysEt.setMaxLines(6);
         sysEt.setGravity(Gravity.TOP | (host.rtl ? Gravity.RIGHT : Gravity.LEFT));
         sysEt.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-        if (!TextUtils.isEmpty(host.activeSystemPrompt)) {
-            sysEt.setText(host.activeSystemPrompt);
-        }
-        LinearLayout.LayoutParams syLp = UiSheetComponents.matchWrap();
-        syLp.topMargin = host.dp(4);
-        card.addView(sysEt, syLp);
 
         LinearLayout btnRow = new LinearLayout(host.activity);
         btnRow.setOrientation(LinearLayout.HORIZONTAL);
         btnRow.setGravity(Gravity.END);
-        LinearLayout.LayoutParams brLp = UiSheetComponents.matchWrap();
-        brLp.topMargin = host.dp(14);
 
         TextView resetBtn = UiSheetComponents.createActionButton(
                 host.activity, host.p, host.mediumTf,
@@ -152,8 +103,7 @@ final class AiResponseSubPages {
             host.syncInlineControlChips();
             host.sheet.popPage();
         });
-        LinearLayout.LayoutParams rLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        LinearLayout.LayoutParams rLp = UiSheetComponents.wrapWrap();
         rLp.setMarginEnd(host.dp(8));
         btnRow.addView(resetBtn, rLp);
 
@@ -161,30 +111,26 @@ final class AiResponseSubPages {
                 host.activity, host.p, host.mediumTf,
                 Translator.get(Keys.AiSaveProfile), UiSheetComponents.BUTTON_PRIMARY);
         applyBtn.setOnClickListener(v -> {
-            String ts = tempEt.getText() != null ? tempEt.getText().toString().trim() : "";
+            String ts = AiSettingsSheet.trimmedText(tempEt);
             if (ts.isEmpty()) {
                 host.sessionTemperatureOverride = null;
             } else {
                 Float normTemp = normalizeSessionTemperature(ts);
-                if (normTemp != null) {
-                    host.sessionTemperatureOverride = normTemp;
-                }
+                if (normTemp != null) host.sessionTemperatureOverride = normTemp;
             }
-            String ms = maxEt.getText() != null ? maxEt.getText().toString().trim() : "";
+            String ms = AiSettingsSheet.trimmedText(maxEt);
             if (ms.isEmpty()) {
                 host.sessionMaxTokensOverride = null;
             } else {
                 Integer normMax = normalizeSessionMaxTokens(ms);
-                if (normMax != null) {
-                    host.sessionMaxTokensOverride = normMax;
-                }
+                if (normMax != null) host.sessionMaxTokensOverride = normMax;
             }
-            host.activeSystemPrompt = sysEt.getText() != null ? sysEt.getText().toString().trim() : "";
+            host.activeSystemPrompt = AiSettingsSheet.trimmedText(sysEt);
             host.syncInlineControlChips();
             host.sheet.popPage();
         });
         btnRow.addView(applyBtn);
-        card.addView(btnRow, brLp);
+        card.addView(btnRow, UiSheetComponents.topMarginLp(host.activity, 14));
 
         page.addView(card, UiSheetComponents.matchWrap());
     }
@@ -237,24 +183,19 @@ final class AiResponseSubPages {
         TextView resendBtn = UiSheetComponents.createActionButton(
                 host.activity, host.p, host.mediumTf,
                 Translator.get(Keys.AiEditResend), UiSheetComponents.BUTTON_PRIMARY);
-        LinearLayout.LayoutParams rLp = UiSheetComponents.matchWrap();
-        rLp.topMargin = host.dp(12);
         resendBtn.setOnClickListener(v -> {
-            String updated = editEt.getText() != null ? editEt.getText().toString().trim() : "";
+            String updated = AiSettingsSheet.trimmedText(editEt);
             if (updated.isEmpty()) return;
             host.sheet.popPage();
             host.cancelActiveStream();
-            while (host.history.size() > turnIndex) {
-                host.history.remove(host.history.size() - 1);
-            }
-            host.pruneTurnMetaFrom(turnIndex);
+            host.truncateHistoryFrom(turnIndex);
             host.history.add(orig.hasImage()
                     ? AiMessage.userWithImage(updated, orig.imageBase64, orig.imageMimeType)
                     : AiMessage.user(updated));
-            host.renderExistingTurns(host.history.size());
+            host.renderExistingTurns();
             host.streamForCurrentHistory();
         });
-        card.addView(resendBtn, rLp);
+        card.addView(resendBtn, UiSheetComponents.topMarginLp(host.activity, 12));
         page.addView(card, UiSheetComponents.matchWrap());
     }
 
@@ -265,7 +206,7 @@ final class AiResponseSubPages {
                 host.activity, host.sheet, host.p, host.mediumTf, host.rtl,
                 Translator.get(Keys.AiPickModelTitle),
                 currentRef, null, true, localOnly, picked -> {
-                    if (!host.applyPickedModel(picked, localOnly)) return;
+                    if (!host.applyPickedModel(picked)) return;
                     boolean modelChanged = currentRef == null || !picked.equals(currentRef);
                     boolean pendingUserTurn = !host.streaming && !host.history.isEmpty()
                             && AiMessage.ROLE_USER.equals(host.history.get(host.history.size() - 1).role);
@@ -279,41 +220,32 @@ final class AiResponseSubPages {
             AiResponseSheet.SessionController host, String toolName, String output) {
         LinearLayout page = host.sheet.pushPage(Translator.get(Keys.AiToolOutputTitle), null);
         if (page == null) return;
+        page.addView(buildReadOnlyDetailCard(host, toolName, output), UiSheetComponents.matchWrap());
+    }
+
+    private static LinearLayout buildReadOnlyDetailCard(
+            AiResponseSheet.SessionController host, String heading, String bodyText) {
         LinearLayout card = UiSheetComponents.createCard(host.activity, host.p);
         card.setPadding(host.dp(14), host.dp(12), host.dp(14), host.dp(14));
 
-        TextView h = new TextView(host.activity);
-        h.setText(toolName);
-        h.setTextColor(host.p.tokens.accentText);
-        h.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
-        h.setTypeface(host.mediumTf);
-        h.setGravity(host.rtl ? Gravity.RIGHT : Gravity.LEFT);
-        h.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-        card.addView(h, UiSheetComponents.matchWrap());
+        TextView title = new TextView(host.activity);
+        title.setText(heading);
+        title.setTextColor(host.p.tokens.accentText);
+        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
+        title.setTypeface(host.mediumTf);
+        AiSettingsSheet.applyRtlGravity(title, host.rtl);
+        card.addView(title, UiSheetComponents.matchWrap());
 
-        TextView b = new TextView(host.activity);
-        b.setText(output);
-        b.setTextColor(host.p.textSecondary);
-        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
-        b.setLineSpacing(host.dp(2), 1f);
-        b.setTextIsSelectable(true);
-        b.setGravity(host.rtl ? Gravity.RIGHT : Gravity.LEFT);
-        b.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-        LinearLayout.LayoutParams blp = UiSheetComponents.matchWrap();
-        blp.topMargin = host.dp(8);
-        card.addView(b, blp);
-
-        page.addView(card, UiSheetComponents.matchWrap());
-    }
-
-    private static TextView createSubPageLabel(AiResponseSheet.SessionController host, String text) {
-        TextView lbl = new TextView(host.activity);
-        lbl.setText(text);
-        lbl.setTextColor(host.p.textSecondary);
-        lbl.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
-        lbl.setTypeface(host.mediumTf);
-        lbl.setGravity(host.rtl ? Gravity.RIGHT : Gravity.LEFT);
-        lbl.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-        return lbl;
+        if (!TextUtils.isEmpty(bodyText)) {
+            TextView body = new TextView(host.activity);
+            body.setText(bodyText);
+            body.setTextColor(host.p.textSecondary);
+            body.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+            body.setLineSpacing(host.dp(2), 1f);
+            body.setTextIsSelectable(true);
+            AiSettingsSheet.applyRtlGravity(body, host.rtl);
+            card.addView(body, UiSheetComponents.topMarginLp(host.activity, 8));
+        }
+        return card;
     }
 }

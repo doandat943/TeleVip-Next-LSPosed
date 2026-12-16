@@ -1206,9 +1206,7 @@ public class Keys {
     // Vision & OCR on Photos and PhotoViewer
     public static final String AiVisionPreparing = "AiVisionPreparing";
     public static final String AiVisionReadFailed = "AiVisionReadFailed";
-    public static final String AiVisionOcrAction = "AiVisionOcrAction";
     public static final String AiVisionTranslateAction = "AiVisionTranslateAction";
-    public static final String AiVisionExplainAction = "AiVisionExplainAction";
 
     // Outgoing Voice Dictation
     public static final String AiVoiceDictation = "AiVoiceDictation";

@@ -20,7 +20,6 @@ import com.magiii.televipnext.design.uikit.UiSheetComponents;
 import com.magiii.televipnext.design.uikit.UiWrapFlowLayout;
 import com.magiii.televipnext.features.ai.core.AiConfig;
 import com.magiii.televipnext.features.ai.core.AiHttpClient;
-import com.magiii.televipnext.features.ai.core.AiModelUtil;
 import com.magiii.televipnext.features.ai.core.AiResolvedModel;
 import com.magiii.televipnext.features.ai.core.AiResponse;
 import com.magiii.televipnext.features.ai.core.AiToolStepEvent;
@@ -124,8 +123,7 @@ final class AiAssistantTurnCard {
 
         root = UiSheetComponents.createCard(host.activity, host.p);
         root.setPadding(host.dp(14), host.dp(12), host.dp(14), host.dp(12));
-        LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        LinearLayout.LayoutParams rlp = UiSheetComponents.matchWrap();
         rlp.bottomMargin = host.dp(10);
         root.setLayoutParams(rlp);
 
@@ -134,16 +132,12 @@ final class AiAssistantTurnCard {
         statusTv.setTextColor(host.p.tokens.accentText);
         statusTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
         statusTv.setTypeface(host.mediumTf);
-        statusTv.setGravity(host.rtl ? Gravity.RIGHT : Gravity.LEFT);
-        statusTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+        AiSettingsSheet.applyRtlGravity(statusTv, host.rtl);
         root.addView(statusTv, UiSheetComponents.matchWrap());
 
         toolStepsGroup = new UiWrapFlowLayout(host.activity, 6f, 6f, host.rtl);
         toolStepsGroup.setVisibility(View.GONE);
-        LinearLayout.LayoutParams tslp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        tslp.topMargin = host.dp(6);
-        root.addView(toolStepsGroup, tslp);
+        root.addView(toolStepsGroup, UiSheetComponents.topMarginLp(host.activity, 6));
 
         thinkingToggleTv = new TextView(host.activity);
         thinkingToggleTv.setTextColor(host.p.textMuted);
@@ -156,8 +150,7 @@ final class AiAssistantTurnCard {
         thinkingToggleTv.setBackground(UiDesign.createPillRippleOverlay(host.p.ripple, host.dp(10)));
         UiDesign.attachPressScale(thinkingToggleTv);
         thinkingToggleTv.setVisibility(View.GONE);
-        LinearLayout.LayoutParams ttlp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        LinearLayout.LayoutParams ttlp = UiSheetComponents.wrapWrap();
         ttlp.topMargin = host.dp(4);
         root.addView(thinkingToggleTv, ttlp);
 
@@ -170,10 +163,7 @@ final class AiAssistantTurnCard {
         thinkingBodyTv.setPadding(host.dp(10), host.dp(8), host.dp(10), host.dp(8));
         thinkingBodyTv.setBackground(UiDesign.createInsetSurfaceDrawable(host.p, host.dp(10)));
         thinkingBodyTv.setVisibility(View.GONE);
-        LinearLayout.LayoutParams tblp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        tblp.topMargin = host.dp(6);
-        root.addView(thinkingBodyTv, tblp);
+        root.addView(thinkingBodyTv, UiSheetComponents.topMarginLp(host.activity, 6));
 
         thinkingToggleTv.setOnClickListener(v -> {
             userToggledThinking = true;
@@ -185,50 +175,33 @@ final class AiAssistantTurnCard {
         segmentsContainer = new LinearLayout(host.activity);
         segmentsContainer.setOrientation(LinearLayout.VERTICAL);
         segmentsContainer.setVisibility(View.GONE);
-        LinearLayout.LayoutParams sclp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        sclp.topMargin = host.dp(6);
-        root.addView(segmentsContainer, sclp);
+        root.addView(segmentsContainer, UiSheetComponents.topMarginLp(host.activity, 6));
 
         citationsSection = new LinearLayout(host.activity);
         citationsSection.setOrientation(LinearLayout.VERTICAL);
         citationsSection.setVisibility(View.GONE);
-        LinearLayout.LayoutParams cslp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        cslp.topMargin = host.dp(10);
         TextView citHeader = new TextView(host.activity);
         citHeader.setText(Translator.get(Keys.AiCitationsLabel));
         citHeader.setTextColor(host.p.textMuted);
         citHeader.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
         citHeader.setTypeface(host.mediumTf);
-        citHeader.setGravity(host.rtl ? Gravity.RIGHT : Gravity.LEFT);
-        citHeader.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+        AiSettingsSheet.applyRtlGravity(citHeader, host.rtl);
         citationsSection.addView(citHeader, UiSheetComponents.matchWrap());
 
         citationsGroup = new UiWrapFlowLayout(host.activity, 6f, 6f, host.rtl);
-        LinearLayout.LayoutParams cglp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        cglp.topMargin = host.dp(6);
-        citationsSection.addView(citationsGroup, cglp);
-        root.addView(citationsSection, cslp);
+        citationsSection.addView(citationsGroup, UiSheetComponents.topMarginLp(host.activity, 6));
+        root.addView(citationsSection, UiSheetComponents.topMarginLp(host.activity, 10));
 
         metaTv = new TextView(host.activity);
         metaTv.setTextColor(host.p.textMuted);
         metaTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
-        metaTv.setGravity(host.rtl ? Gravity.RIGHT : Gravity.LEFT);
-        metaTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+        AiSettingsSheet.applyRtlGravity(metaTv, host.rtl);
         metaTv.setVisibility(View.GONE);
-        LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        mlp.topMargin = host.dp(8);
-        root.addView(metaTv, mlp);
+        root.addView(metaTv, UiSheetComponents.topMarginLp(host.activity, 8));
 
         actionsRow = new UiWrapFlowLayout(host.activity, 6f, 6f, host.rtl);
         actionsRow.setVisibility(View.GONE);
-        LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        alp.topMargin = host.dp(10);
-        root.addView(actionsRow, alp);
+        root.addView(actionsRow, UiSheetComponents.topMarginLp(host.activity, 10));
     }
 
     private TextView createProseTextView() {
@@ -246,20 +219,14 @@ final class AiAssistantTurnCard {
         if (step == null) return;
         toolStepEvents.put(step.stepId, step);
         toolStepsGroup.setVisibility(View.VISIBLE);
-        String prefix;
-        if (step.status == AiToolStepEvent.Status.DONE) {
-            prefix = "\u2713 ";
-        } else if (step.status == AiToolStepEvent.Status.ERROR) {
-            prefix = "\u2715 ";
-        } else {
-            prefix = "\u23F3 ";
-        }
+        String prefix = step.status == AiToolStepEvent.Status.DONE ? "\u2713 "
+                : (step.status == AiToolStepEvent.Status.ERROR ? "\u2715 " : "\u23F3 ");
         String label = prefix + step.toolName
                 + (!TextUtils.isEmpty(step.summary) ? (": " + step.summary) : "");
 
         TextView pill = toolStepViews.get(step.stepId);
         if (pill == null) {
-            pill = host.createPillChip(label, step.status != AiToolStepEvent.Status.ERROR);
+            pill = host.createPillChip(label, step.status != AiToolStepEvent.Status.ERROR, false);
             pill.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
             toolStepViews.put(step.stepId, pill);
             toolStepsGroup.addView(pill);
@@ -295,8 +262,8 @@ final class AiAssistantTurnCard {
 
     void renderStreaming(String text, String thinking) {
         if (finished) return;
-        currentText = AiModelUtil.stripLeakedNonceTags(text != null ? text : "");
-        currentThinking = AiModelUtil.stripLeakedNonceTags(thinking != null ? thinking : "");
+        currentText = text != null ? text : "";
+        currentThinking = thinking != null ? thinking : "";
         if (!currentThinking.isEmpty()) {
             if (thinkingStartMs == 0L) thinkingStartMs = System.currentTimeMillis();
             thinkingToggleTv.setVisibility(View.VISIBLE);
@@ -325,22 +292,11 @@ final class AiAssistantTurnCard {
         finished = true;
         stoppedByUser = false;
         lastError = null;
-        currentText = AiModelUtil.stripLeakedNonceTags(text != null ? text : "");
-        currentThinking = AiModelUtil.stripLeakedNonceTags(thinking != null ? thinking : "");
+        currentText = text != null ? text : "";
+        currentThinking = thinking != null ? thinking : "";
         statusTv.setVisibility(View.GONE);
 
-        if (!currentThinking.isEmpty()) {
-            if (thinkingStartMs == 0L) thinkingStartMs = System.currentTimeMillis();
-            if (thinkingEndMs == 0L) thinkingEndMs = System.currentTimeMillis();
-            if (!userToggledThinking) {
-                thinkingExpanded = false;
-                thinkingBodyTv.setVisibility(View.GONE);
-            }
-            thinkingToggleTv.setVisibility(View.VISIBLE);
-            thinkingBodyTv.setText(currentThinking);
-            updateThinkingToggleLabel();
-        }
-
+        finalizeThinkingBlock();
         syncSegments(currentText);
         populateCitationChips(currentText);
 
@@ -364,11 +320,11 @@ final class AiAssistantTurnCard {
     void restoreCompleted(String text, TurnMeta meta) {
         finished = true;
         lastError = null;
-        currentText = AiModelUtil.stripLeakedNonceTags(text != null ? text : "");
+        currentText = text != null ? text : "";
 
         if (meta != null) {
             stoppedByUser = meta.stopped;
-            currentThinking = AiModelUtil.stripLeakedNonceTags(meta.thinking);
+            currentThinking = meta.thinking;
             restoredThinkingDurationMs = meta.thinkingDurationMs;
             currentMetaText = meta.metaText;
 
@@ -420,23 +376,13 @@ final class AiAssistantTurnCard {
         finished = true;
         stoppedByUser = true;
         lastError = null;
-        currentText = AiModelUtil.stripLeakedNonceTags(partialText != null ? partialText : "");
-        currentThinking = AiModelUtil.stripLeakedNonceTags(partialThink != null ? partialThink : "");
+        currentText = partialText != null ? partialText : "";
+        currentThinking = partialThink != null ? partialThink : "";
         statusTv.setVisibility(View.VISIBLE);
         statusTv.setTextColor(host.p.textMuted);
         statusTv.setText(Translator.get(Keys.AiStopped));
 
-        if (!currentThinking.isEmpty()) {
-            if (thinkingStartMs == 0L) thinkingStartMs = System.currentTimeMillis();
-            if (thinkingEndMs == 0L) thinkingEndMs = System.currentTimeMillis();
-            if (!userToggledThinking) {
-                thinkingExpanded = false;
-                thinkingBodyTv.setVisibility(View.GONE);
-            }
-            thinkingToggleTv.setVisibility(View.VISIBLE);
-            thinkingBodyTv.setText(currentThinking);
-            updateThinkingToggleLabel();
-        }
+        finalizeThinkingBlock();
 
         boolean hasText = !currentText.trim().isEmpty();
         if (hasText) {
@@ -451,7 +397,7 @@ final class AiAssistantTurnCard {
     void renderError(String partialText, Throwable error) {
         finished = true;
         lastError = error;
-        currentText = AiModelUtil.stripLeakedNonceTags(partialText != null ? partialText : "");
+        currentText = partialText != null ? partialText : "";
         String errorMsg = error != null && error.getMessage() != null
                 ? error.getMessage() : "Unknown error";
         statusTv.setVisibility(View.VISIBLE);
@@ -461,6 +407,20 @@ final class AiAssistantTurnCard {
             syncSegments(currentText);
         }
         populateActions(false);
+    }
+
+    private void finalizeThinkingBlock() {
+        if (currentThinking.isEmpty()) return;
+        long now = System.currentTimeMillis();
+        if (thinkingStartMs == 0L) thinkingStartMs = now;
+        if (thinkingEndMs == 0L) thinkingEndMs = now;
+        if (!userToggledThinking) {
+            thinkingExpanded = false;
+            thinkingBodyTv.setVisibility(View.GONE);
+        }
+        thinkingToggleTv.setVisibility(View.VISIBLE);
+        thinkingBodyTv.setText(currentThinking);
+        updateThinkingToggleLabel();
     }
 
     /**
@@ -483,18 +443,14 @@ final class AiAssistantTurnCard {
 
             if (i < renderedSlots.size() && renderedSlots.get(i).kind == seg.kind) {
                 SegmentSlot slot = renderedSlots.get(i);
-                if (sig.equals(slot.lastSignature)) {
-                    continue;
-                }
+                if (sig.equals(slot.lastSignature)) continue;
                 updateSlot(slot, seg, citCb);
                 slot.lastSignature = sig;
             } else {
                 removeSlotsFrom(i);
                 SegmentSlot slot = createSlot(seg.kind);
-                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                if (i > 0) lp.topMargin = host.dp(8);
-                segmentsContainer.addView(slot.rootView, lp);
+                segmentsContainer.addView(slot.rootView,
+                        i > 0 ? UiSheetComponents.topMarginLp(host.activity, 8) : UiSheetComponents.matchWrap());
                 renderedSlots.add(slot);
                 updateSlot(slot, seg, citCb);
                 slot.lastSignature = sig;
@@ -514,12 +470,8 @@ final class AiAssistantTurnCard {
     }
 
     private SegmentSlot createSlot(AiMarkdownFormatter.SegmentKind kind) {
-        if (kind == AiMarkdownFormatter.SegmentKind.CODE) {
-            return createCodeSlot();
-        }
-        if (kind == AiMarkdownFormatter.SegmentKind.TABLE) {
-            return createTableSlot();
-        }
+        if (kind == AiMarkdownFormatter.SegmentKind.CODE) return createCodeSlot();
+        if (kind == AiMarkdownFormatter.SegmentKind.TABLE) return createTableSlot();
         TextView tv = createProseTextView();
         return new SegmentSlot(AiMarkdownFormatter.SegmentKind.PROSE, tv, tv, null, null, null, null);
     }
@@ -575,8 +527,7 @@ final class AiAssistantTurnCard {
         langTv.setTextColor(host.p.textMuted);
         langTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
         langTv.setTypeface(host.mediumTf);
-        langTv.setGravity(host.rtl ? Gravity.RIGHT : Gravity.LEFT);
-        langTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+        AiSettingsSheet.applyRtlGravity(langTv, host.rtl);
         hdr.addView(langTv, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         final String[] codeRef = new String[]{""};
@@ -651,11 +602,8 @@ final class AiAssistantTurnCard {
                         ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, host.dp(0.75f))));
             }
             TableRow tr = new TableRow(host.activity);
-            if (r == 0) {
-                tr.setBackgroundColor(headerBg);
-            } else if (r % 2 == 0) {
-                tr.setBackgroundColor(zebraBg);
-            }
+            if (r == 0) tr.setBackgroundColor(headerBg);
+            else if (r % 2 == 0) tr.setBackgroundColor(zebraBg);
             List<String> cells = rows.get(r);
             for (int c = 0; c < cells.size(); c++) {
                 TextView cellTv = new TextView(host.activity);
@@ -663,14 +611,10 @@ final class AiAssistantTurnCard {
                 cellTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, r == 0 ? 12.5f : 13f);
                 if (r == 0) cellTv.setTypeface(host.mediumTf);
                 cellTv.setPadding(cellPadH, cellPadV, cellPadH, cellPadV);
-                cellTv.setGravity(host.rtl ? Gravity.RIGHT : Gravity.LEFT);
-                cellTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+                AiSettingsSheet.applyRtlGravity(cellTv, host.rtl);
                 cellTv.setTextIsSelectable(true);
                 cellTv.setMovementMethod(new AiResponseSheet.SelectableLinkMovementMethod());
-                AiMarkdownFormatter.Block cellBlock = new AiMarkdownFormatter.Block(
-                        AiMarkdownFormatter.BlockType.PARAGRAPH, cells.get(c), "");
-                cellTv.setText(AiMarkdownFormatter.formatBlocks(
-                        Collections.singletonList(cellBlock), host.p, citCb, host.density));
+                cellTv.setText(AiMarkdownFormatter.formatInline(cells.get(c), host.p, citCb));
                 tr.addView(cellTv);
             }
             table.addView(tr, new TableLayout.LayoutParams(
@@ -720,7 +664,7 @@ final class AiAssistantTurnCard {
         int cap = Math.min(ids.size(), 16);
         for (int i = 0; i < cap; i++) {
             final int msgId = ids.get(i);
-            TextView chip = host.createPillChip("#" + msgId, true);
+            TextView chip = host.createPillChip("#" + msgId, true, false);
             chip.setOnClickListener(v -> host.handleCitationTap(msgId));
             citationsGroup.addView(chip);
         }
@@ -760,15 +704,7 @@ final class AiAssistantTurnCard {
                 actionsRow.addView(quoteBtn);
             }
 
-            TextView retryBtn = createCompactActionButton(
-                    Translator.get(Keys.AiRetry), UiSheetComponents.BUTTON_SECONDARY);
-            retryBtn.setOnClickListener(v -> host.retryFromTurn(assistantIndex));
-            actionsRow.addView(retryBtn);
-
-            TextView switchBtn = createCompactActionButton(
-                    Translator.get(Keys.AiTryAnotherModel), UiSheetComponents.BUTTON_SECONDARY);
-            switchBtn.setOnClickListener(v -> host.switchModelAndRetryTurn(assistantIndex));
-            actionsRow.addView(switchBtn);
+            addRetryAndSwitchButtons(true);
             return;
         }
 
@@ -783,7 +719,7 @@ final class AiAssistantTurnCard {
                         Translator.get(Keys.AiFixProvider), UiSheetComponents.BUTTON_PRIMARY);
                 fixBtn.setOnClickListener(v -> AiSettingsSheet.openProviderDirect(
                         host.activity, host.p, provId, () -> {
-                            if (host.dismissed.get() || host.activity.isFinishing() || host.activity.isDestroyed()) return;
+                            if (!host.isAlive()) return;
                             if (host.activeModel != null) {
                                 AiResolvedModel refreshed = AiConfig.resolveModel(host.activeModel.toRef());
                                 if (refreshed != null && refreshed.isReady()) {
@@ -801,15 +737,25 @@ final class AiAssistantTurnCard {
             }
         }
 
-        TextView switchBtn = createCompactActionButton(
-                Translator.get(Keys.AiTryAnotherModel), UiSheetComponents.BUTTON_SECONDARY);
-        switchBtn.setOnClickListener(v -> host.switchModelAndRetryTurn(assistantIndex));
-        actionsRow.addView(switchBtn);
+        addRetryAndSwitchButtons(false);
+    }
 
+    private void addRetryAndSwitchButtons(boolean retryFirst) {
         TextView retryBtn = createCompactActionButton(
                 Translator.get(Keys.AiRetry), UiSheetComponents.BUTTON_SECONDARY);
         retryBtn.setOnClickListener(v -> host.retryFromTurn(assistantIndex));
-        actionsRow.addView(retryBtn);
+
+        TextView switchBtn = createCompactActionButton(
+                Translator.get(Keys.AiTryAnotherModel), UiSheetComponents.BUTTON_SECONDARY);
+        switchBtn.setOnClickListener(v -> host.switchModelAndRetryTurn(assistantIndex));
+
+        if (retryFirst) {
+            actionsRow.addView(retryBtn);
+            actionsRow.addView(switchBtn);
+        } else {
+            actionsRow.addView(switchBtn);
+            actionsRow.addView(retryBtn);
+        }
     }
 
     private TextView createCompactActionButton(String label, int style) {

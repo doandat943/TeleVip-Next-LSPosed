@@ -210,8 +210,6 @@
   "AiTryAnotherModel": "मॉडल बदलें",
   "AiVaultSummarize": "AI सारांश",
   "AiVaultTranslate": "AI अनुवाद",
-  "AiVisionExplainAction": "छवि समझाएँ",
-  "AiVisionOcrAction": "टेक्स्ट निकालें (OCR)",
   "AiVisionPreparing": "Vision AI के लिए छवि तैयार की जा रही है…",
   "AiVisionReadFailed": "स्थानीय छवि फ़ाइल अभी पढ़ी नहीं जा सकी",
   "AiVisionTranslateAction": "छवि का अनुवाद करें",

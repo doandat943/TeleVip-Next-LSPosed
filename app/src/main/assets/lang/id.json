@@ -210,8 +210,6 @@
   "AiTryAnotherModel": "Ganti Model",
   "AiVaultSummarize": "Ringkas dengan AI",
   "AiVaultTranslate": "Terjemahkan dengan AI",
-  "AiVisionExplainAction": "Jelaskan Gambar",
-  "AiVisionOcrAction": "Ekstrak Teks (OCR)",
   "AiVisionPreparing": "Menyiapkan gambar untuk Visi AI…",
   "AiVisionReadFailed": "Belum dapat membaca file gambar lokal",
   "AiVisionTranslateAction": "Terjemahkan Gambar",

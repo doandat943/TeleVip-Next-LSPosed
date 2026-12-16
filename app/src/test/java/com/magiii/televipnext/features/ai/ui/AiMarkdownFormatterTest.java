@@ -105,13 +105,13 @@ public class AiMarkdownFormatterTest {
         String md = "Intro line\n```kotlin\nval a = 1\n```\nMiddle text\n```\nplain code\n```";
         List<AiMarkdownFormatter.Segment> segs = AiMarkdownFormatter.splitSegments(md);
         assertEquals(4, segs.size());
-        assertTrue(!segs.get(0).isCode);
+        assertEquals(AiMarkdownFormatter.SegmentKind.PROSE, segs.get(0).kind);
         assertEquals(1, segs.get(0).proseBlocks.size());
-        assertTrue(segs.get(1).isCode);
+        assertEquals(AiMarkdownFormatter.SegmentKind.CODE, segs.get(1).kind);
         assertEquals("kotlin", segs.get(1).language);
         assertEquals("val a = 1", segs.get(1).code);
-        assertTrue(!segs.get(2).isCode);
-        assertTrue(segs.get(3).isCode);
+        assertEquals(AiMarkdownFormatter.SegmentKind.PROSE, segs.get(2).kind);
+        assertEquals(AiMarkdownFormatter.SegmentKind.CODE, segs.get(3).kind);
         assertEquals("", segs.get(3).language);
         assertEquals("plain code", segs.get(3).code);
     }
@@ -249,7 +249,6 @@ public class AiMarkdownFormatterTest {
         assertEquals(2, segs.size());
         assertEquals(AiMarkdownFormatter.SegmentKind.PROSE, segs.get(0).kind);
         assertEquals(AiMarkdownFormatter.SegmentKind.TABLE, segs.get(1).kind);
-        assertTrue(segs.get(1).isTable());
         assertEquals(3, segs.get(1).tableRows.size());
     }
 

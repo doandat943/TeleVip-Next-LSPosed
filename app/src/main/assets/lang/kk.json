@@ -210,8 +210,6 @@
   "AiTryAnotherModel": "Модельді ауыстыру",
   "AiVaultSummarize": "AI қорытынды",
   "AiVaultTranslate": "AI аударма",
-  "AiVisionExplainAction": "Суретті түсіндіру",
-  "AiVisionOcrAction": "Мәтінді алу (OCR)",
   "AiVisionPreparing": "Сурет Vision AI үшін дайындалуда…",
   "AiVisionReadFailed": "Жергілікті сурет файлын оқу әзірге мүмкін емес",
   "AiVisionTranslateAction": "Суретті аудару",

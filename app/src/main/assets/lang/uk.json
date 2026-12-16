@@ -210,8 +210,6 @@
   "AiTryAnotherModel": "Змінити модель",
   "AiVaultSummarize": "AI-зведення",
   "AiVaultTranslate": "AI-переклад",
-  "AiVisionExplainAction": "Пояснити зображення",
-  "AiVisionOcrAction": "Витягти текст (OCR)",
   "AiVisionPreparing": "Підготовка зображення для Vision AI…",
   "AiVisionReadFailed": "Ще не вдалося прочитати локальний файл зображення",
   "AiVisionTranslateAction": "Перекласти зображення",

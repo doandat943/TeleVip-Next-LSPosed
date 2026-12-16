@@ -210,8 +210,6 @@
   "AiTryAnotherModel": "モデルを切替",
   "AiVaultSummarize": "AI 要約",
   "AiVaultTranslate": "AI 翻訳",
-  "AiVisionExplainAction": "画像を解説",
-  "AiVisionOcrAction": "文字抽出 (OCR)",
   "AiVisionPreparing": "Vision AI 用に画像を準備中…",
   "AiVisionReadFailed": "ローカル画像ファイルをまだ読み込めません",
   "AiVisionTranslateAction": "画像を翻訳",

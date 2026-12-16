@@ -210,8 +210,6 @@
   "AiTryAnotherModel": "모델 전환",
   "AiVaultSummarize": "AI 요약",
   "AiVaultTranslate": "AI 번역",
-  "AiVisionExplainAction": "이미지 설명",
-  "AiVisionOcrAction": "텍스트 추출 (OCR)",
   "AiVisionPreparing": "비전 AI용 이미지 준비 중…",
   "AiVisionReadFailed": "로컬 이미지 파일을 아직 읽을 수 없습니다",
   "AiVisionTranslateAction": "이미지 번역",

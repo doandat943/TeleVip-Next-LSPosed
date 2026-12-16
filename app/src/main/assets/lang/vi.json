@@ -210,8 +210,6 @@
   "AiTryAnotherModel": "Đổi mô hình",
   "AiVaultSummarize": "Tóm tắt AI",
   "AiVaultTranslate": "Dịch bằng AI",
-  "AiVisionExplainAction": "Giải thích ảnh",
-  "AiVisionOcrAction": "Trích xuất chữ (OCR)",
   "AiVisionPreparing": "Đang chuẩn bị ảnh cho Vision AI…",
   "AiVisionReadFailed": "Chưa thể đọc tệp ảnh cục bộ",
   "AiVisionTranslateAction": "Dịch chữ trong ảnh",

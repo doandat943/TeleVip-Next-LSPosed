@@ -210,8 +210,6 @@
   "AiTryAnotherModel": "Schimbă modelul",
   "AiVaultSummarize": "Rezumat AI",
   "AiVaultTranslate": "Traducere AI",
-  "AiVisionExplainAction": "Explică imaginea",
-  "AiVisionOcrAction": "Extrage text (OCR)",
   "AiVisionPreparing": "Se pregătește imaginea pentru Vision AI…",
   "AiVisionReadFailed": "Fișierul local de imagine nu poate fi citit încă",
   "AiVisionTranslateAction": "Tradu imaginea",
