@@ -123,6 +123,48 @@ public final class UiSheetScope {
         return sw;
     }
 
+    /**
+     * Declarative builder for a {@code Hide Seen}-style collapsible switch group bound to
+     * deep-link copy and spotlight navigation on both the master row and every child row.
+     */
+    public UiSheetComponents.ExpandableSwitchGroup expandableSwitchGroup(
+            LinearLayout card,
+            UiOptionSpec masterOpt,
+            UiSheetComponents.BoolGetter masterGetter,
+            UiSheetComponents.BoolSetter masterSetter,
+            UiSheetComponents.ExpandableChildSpec[] children,
+            boolean[] expandedState,
+            Runnable onUpdate,
+            boolean withDivider) {
+        String title = Translator.get(masterOpt.titleKey);
+        String desc = masterOpt.descKey != null ? Translator.get(masterOpt.descKey) : null;
+        UiSheetComponents.ExpandableSwitchGroup group = UiSheetComponents.addExpandableSwitchGroup(
+                activity, palette, rtl, card, title, desc,
+                masterGetter, masterSetter, children, expandedState, onUpdate, withDivider);
+        sheet.bindOption(group.parentRow, masterOpt.id, title);
+        if (children != null) {
+            for (int i = 0; i < children.length && i < group.childRows.length; i++) {
+                UiOptionSpec cOpt = children[i].opt;
+                if (cOpt != null && group.childRows[i] != null) {
+                    sheet.bindOption(group.childRows[i], cOpt.id, children[i].title);
+                }
+            }
+        }
+        return group;
+    }
+
+    public static UiSheetComponents.ExpandableChildSpec childToggle(
+            UiOptionSpec opt,
+            UiSheetComponents.BoolGetter getter,
+            UiSheetComponents.BoolSetter setter) {
+        return new UiSheetComponents.ExpandableChildSpec(
+                opt,
+                Translator.get(opt.titleKey),
+                opt.descKey != null ? Translator.get(opt.descKey) : null,
+                getter,
+                setter);
+    }
+
     public Runnable chips(
             LinearLayout card,
             UiOptionSpec opt,

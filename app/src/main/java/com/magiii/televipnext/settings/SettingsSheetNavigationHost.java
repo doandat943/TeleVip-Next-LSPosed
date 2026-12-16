@@ -7,6 +7,7 @@ import com.magiii.televipnext.core.i18n.Translator;
 import com.magiii.televipnext.core.utils.MainThread;
 import com.magiii.televipnext.design.uikit.UiBottomSheet;
 import com.magiii.televipnext.design.uikit.UiDesign;
+import com.magiii.televipnext.design.uikit.UiSheetComponents;
 
 import java.util.HashMap;
 import java.util.Locale;
@@ -149,6 +150,7 @@ public final class SettingsSheetNavigationHost implements UiBottomSheet.SheetNav
             String key = targetOptionId.toLowerCase(Locale.ROOT);
             View targetView = optionViews.get(key);
             if (targetView != null) {
+                UiSheetComponents.ensureAncestorsExpanded(targetView);
                 sheet.selectTabContainingView(targetView, false);
                 return;
             }
@@ -180,6 +182,7 @@ public final class SettingsSheetNavigationHost implements UiBottomSheet.SheetNav
             if (targetView != null) {
                 sheet.addOnEnterSettledListener(() -> {
                     if (sheet.dialog == null || !sheet.dialog.isShowing()) return;
+                    UiSheetComponents.ensureAncestorsExpanded(targetView);
                     UiDesign.Palette p = sheet.getPalette();
                     sheet.scrollToViewCentered(targetView, true, () -> {
                         if (sheet.dialog != null && sheet.dialog.isShowing() && p != null) {

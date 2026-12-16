@@ -1,7 +1,6 @@
 package com.magiii.televipnext.design.atmosphere;
 
 import android.content.Context;
-import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.ColorFilter;
@@ -19,7 +18,6 @@ import android.view.View;
 import android.view.ViewParent;
 import android.view.ViewTreeObserver;
 
-import com.magiii.televipnext.design.custom.CustomMediaCache;
 import com.magiii.televipnext.design.tokens.ContrastGuard;
 
 import java.lang.ref.WeakReference;
@@ -410,7 +408,6 @@ public final class AtmosphereArtwork {
         private final Paint specPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Path wirePath = new Path();
         private final Path shapePath = new Path();
-        private final RectF dstRect = new RectF();
         private final RectF bulbRect = new RectF();
 
         private AtmospherePack pack = AtmospherePacks.NONE;
@@ -418,8 +415,6 @@ public final class AtmosphereArtwork {
         private boolean attached = false;
         private boolean windowVisible = true;
         private long startUptimeMs = -1L;
-        private String decodedBannerKey = "";
-        private Bitmap decodedBanner;
 
         public HeaderDecorView(Context context) {
             super(context);
@@ -439,25 +434,6 @@ public final class AtmosphereArtwork {
         public void configure(AtmospherePack pack, boolean light) {
             this.pack = pack != null ? pack : AtmospherePacks.NONE;
             this.light = light;
-            if (this.pack.headerMotif == AtmospherePack.HeaderMotif.CUSTOM_BANNER
-                    && !this.pack.customBannerBase64.isEmpty()) {
-                final String targetKey = this.pack.customBannerBase64;
-                if (!targetKey.equals(decodedBannerKey) || decodedBanner == null || decodedBanner.isRecycled()) {
-                    decodedBannerKey = targetKey;
-                    decodedBanner = CustomMediaCache.getCached(targetKey);
-                    if (decodedBanner == null) {
-                        CustomMediaCache.decodeAsync(targetKey, bmp -> {
-                            if (targetKey.equals(decodedBannerKey)) {
-                                decodedBanner = bmp;
-                                invalidate();
-                            }
-                        });
-                    }
-                }
-            } else {
-                decodedBannerKey = "";
-                decodedBanner = null;
-            }
             setVisibility(this.pack.headerMotif != AtmospherePack.HeaderMotif.NONE ? VISIBLE : GONE);
             invalidate();
         }
@@ -518,15 +494,6 @@ public final class AtmosphereArtwork {
             float tSec = animate ? ((now - startUptimeMs) * 0.001f) : 0.5f;
 
             switch (pack.headerMotif) {
-                case CUSTOM_BANNER:
-                    if (decodedBanner != null && !decodedBanner.isRecycled()) {
-                        fillPaint.setAlpha(light ? 195 : 175);
-                        dstRect.set(0f, 0f, w, h);
-                        canvas.drawBitmap(decodedBanner, null, dstRect, fillPaint);
-                        fillPaint.setAlpha(255);
-                    }
-                    return;
-
                 case VIETNAM_NON_LA_BAMBOO:
                     drawVietnamBambooHeader(canvas, w, h, tSec);
                     break;

@@ -15,25 +15,25 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import com.magiii.televipnext.core.i18n.Keys;
+import com.magiii.televipnext.core.i18n.Translator;
+import com.magiii.televipnext.core.utils.AndroidHelpers;
 import com.magiii.televipnext.design.atmosphere.AtmosphereArtwork;
 import com.magiii.televipnext.design.atmosphere.AtmosphereEngine;
 import com.magiii.televipnext.design.atmosphere.AtmospherePack;
 import com.magiii.televipnext.design.atmosphere.AtmospherePacks;
 import com.magiii.televipnext.design.atmosphere.ParticleOverlayView;
+import com.magiii.televipnext.design.components.UiVectorIcons;
 import com.magiii.televipnext.design.custom.DesignConfig;
 import com.magiii.televipnext.design.tokens.ContrastGuard;
-import com.magiii.televipnext.core.i18n.Keys;
-import com.magiii.televipnext.core.i18n.Translator;
 import com.magiii.televipnext.design.uikit.UiDesign;
 import com.magiii.televipnext.design.uikit.UiSheetComponents;
 import com.magiii.televipnext.design.uikit.UiSheetScope;
 
 import java.util.List;
 
-import com.magiii.televipnext.core.utils.AndroidHelpers;
-import com.magiii.televipnext.design.components.UiVectorIcons;
 /**
- * Tab 2 ("Atmosphere & Holidays") builder extracted from {@link DesignStudioSheet}.
+ * Tab 3 ("Atmosphere & Holidays") builder extracted from {@link DesignStudioSheet}.
  */
 final class DesignAtmosphereTabBuilder {
 
@@ -45,6 +45,7 @@ final class DesignAtmosphereTabBuilder {
             final UiDesign.Palette p,
             final Typeface mediumTf,
             final boolean rtl,
+            final boolean[] telegramExpanded,
             final Runnable onDesignChanged,
             final Runnable notifyAndRebind,
             final UiSheetScope ui) {
@@ -72,7 +73,6 @@ final class DesignAtmosphereTabBuilder {
                 DesignStudioSheet.resolveAtmosphereLabel(cfg, activePack)));
         packsCard.addView(UiSheetComponents.createDivider(activity, p));
 
-        // Quick Mode Row: Off | Auto Seasonal
         LinearLayout modeRow = new LinearLayout(activity);
         modeRow.setOrientation(LinearLayout.HORIZONTAL);
         modeRow.setPadding(
@@ -110,7 +110,6 @@ final class DesignAtmosphereTabBuilder {
 
         packsCard.addView(UiSheetComponents.createDivider(activity, p));
 
-        // 2-Column Grid of all 8 Cultural & Holiday Packs
         List<AtmospherePack> allPacks = AtmospherePacks.allBuiltIn();
         LinearLayout packGrid = new LinearLayout(activity);
         packGrid.setOrientation(LinearLayout.VERTICAL);
@@ -153,7 +152,7 @@ final class DesignAtmosphereTabBuilder {
         ui.bind(packsCard, DesignStudioSheet.OPT_ATMOSPHERE);
         page.addView(packsCard, UiSheetComponents.topMarginLp(activity, 12));
 
-        // 3. Particle Intensity & Reduce Motion Card
+        // 3. Motion & Accent Tint Card
         LinearLayout motionCard = ui.card();
         boolean hasPack = activePack.isActive();
 
@@ -194,6 +193,14 @@ final class DesignAtmosphereTabBuilder {
                 onDesignChanged,
                 true);
 
+        ui.toggle(
+                motionCard,
+                DesignStudioSheet.OPT_ATMOSPHERE_TINT_UI,
+                () -> DesignConfig.getState().atmosphereTintUi,
+                DesignConfig::setAtmosphereTintUi,
+                notifyAndRebind,
+                true);
+
         motionCard.setAlpha(hasPack ? 1f : 0.45f);
         UiSheetComponents.setGroupInteractive(motionCard, hasPack);
         if (hasPack) {
@@ -201,53 +208,34 @@ final class DesignAtmosphereTabBuilder {
         }
         page.addView(motionCard, UiSheetComponents.topMarginLp(activity, 12));
 
-        // 4. Telegram Integration Card
+        // 4. Telegram Integration Card (Hide Seen-style collapsible switch group)
         LinearLayout tgCard = ui.card();
         ui.sectionHeader(tgCard, Keys.DesignSectionTelegram,
                 Color.rgb(14, 165, 233), UiVectorIcons.ICON_TELEGRAM);
 
-        final LinearLayout tgSubGroup = new LinearLayout(activity);
-        tgSubGroup.setOrientation(LinearLayout.VERTICAL);
-
-        ui.toggle(
+        UiSheetComponents.ExpandableChildSpec[] tgChildren = new UiSheetComponents.ExpandableChildSpec[]{
+                UiSheetScope.childToggle(
+                        DesignStudioSheet.OPT_ATMOSPHERE_TITLE_HAT,
+                        () -> DesignConfig.getState().applyAtmosphereTitleHat,
+                        DesignConfig::setApplyAtmosphereTitleHat),
+                UiSheetScope.childToggle(
+                        DesignStudioSheet.OPT_ATMOSPHERE_CHAT_BG,
+                        () -> DesignConfig.getState().applyAtmosphereChatBg,
+                        DesignConfig::setApplyAtmosphereChatBg),
+                UiSheetScope.childToggle(
+                        DesignStudioSheet.OPT_ATMOSPHERE_PROFILE,
+                        () -> DesignConfig.getState().applyAtmosphereProfile,
+                        DesignConfig::setApplyAtmosphereProfile)
+        };
+        ui.expandableSwitchGroup(
                 tgCard,
                 DesignStudioSheet.OPT_ATMOSPHERE_TELEGRAM_OVERLAY,
                 () -> DesignConfig.getState().applyAtmosphereToTelegram,
-                checked -> {
-                    DesignConfig.setApplyAtmosphereToTelegram(checked);
-                    tgSubGroup.animate().alpha(checked ? 1f : 0.45f).setDuration(160).start();
-                    UiSheetComponents.setGroupInteractive(tgSubGroup, checked);
-                },
+                DesignConfig::setApplyAtmosphereToTelegram,
+                tgChildren,
+                telegramExpanded,
                 onDesignChanged,
                 true);
-
-        ui.toggle(
-                tgSubGroup,
-                DesignStudioSheet.OPT_ATMOSPHERE_TITLE_HAT,
-                () -> DesignConfig.getState().applyAtmosphereTitleHat,
-                DesignConfig::setApplyAtmosphereTitleHat,
-                onDesignChanged,
-                true);
-
-        ui.toggle(
-                tgSubGroup,
-                DesignStudioSheet.OPT_ATMOSPHERE_CHAT_BG,
-                () -> DesignConfig.getState().applyAtmosphereChatBg,
-                DesignConfig::setApplyAtmosphereChatBg,
-                onDesignChanged,
-                true);
-
-        ui.toggle(
-                tgSubGroup,
-                DesignStudioSheet.OPT_ATMOSPHERE_PROFILE,
-                () -> DesignConfig.getState().applyAtmosphereProfile,
-                DesignConfig::setApplyAtmosphereProfile,
-                onDesignChanged,
-                true);
-
-        tgSubGroup.setAlpha(cfg.applyAtmosphereToTelegram ? 1f : 0.45f);
-        UiSheetComponents.setGroupInteractive(tgSubGroup, cfg.applyAtmosphereToTelegram);
-        tgCard.addView(tgSubGroup, UiSheetComponents.matchWrap());
         page.addView(tgCard, UiSheetComponents.topMarginLp(activity, 12));
     }
 
@@ -284,7 +272,6 @@ final class DesignAtmosphereTabBuilder {
             }
         });
 
-        // Header motif garland
         if (activePack.isActive() && activePack.headerMotif != AtmospherePack.HeaderMotif.NONE) {
             AtmosphereArtwork.HeaderDecorView headerDecor = new AtmosphereArtwork.HeaderDecorView(ctx);
             headerDecor.configure(activePack, p.light);
@@ -292,7 +279,6 @@ final class DesignAtmosphereTabBuilder {
                     ViewGroup.LayoutParams.MATCH_PARENT, AndroidHelpers.dp(ctx, 32), Gravity.TOP));
         }
 
-        // Live animated particles
         ParticleOverlayView particles = new ParticleOverlayView(ctx);
         float dens = (activePack.isActive() && !cfg.reducedMotion)
                 ? AtmosphereEngine.resolveEffectiveParticleDensity(cfg, activePack)
@@ -302,7 +288,6 @@ final class DesignAtmosphereTabBuilder {
         box.addView(particles, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
-        // Bottom status strip inside preview
         LinearLayout infoRow = new LinearLayout(ctx);
         infoRow.setOrientation(LinearLayout.HORIZONTAL);
         infoRow.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
@@ -339,7 +324,7 @@ final class DesignAtmosphereTabBuilder {
 
         TextView titleTv = new TextView(ctx);
         titleTv.setText(activePack.isActive()
-                ? (!activePack.customTitle.isEmpty() ? activePack.customTitle : Translator.get(activePack.titleKey))
+                ? Translator.get(activePack.titleKey)
                 : Translator.get(Keys.DesignAtmosphereOff));
         titleTv.setTextColor(p.textPrimary);
         titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f);

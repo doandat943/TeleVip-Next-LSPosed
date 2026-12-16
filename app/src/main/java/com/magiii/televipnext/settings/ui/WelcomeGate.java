@@ -499,7 +499,7 @@ public final class WelcomeGate {
 
         String greetText = !pack.greetingKey.isEmpty()
                 ? Translator.get(pack.greetingKey)
-                : (!pack.customTitle.isEmpty() ? pack.customTitle : Translator.get(pack.titleKey));
+                : Translator.get(pack.titleKey);
         TextView tv = new TextView(context);
         tv.setText(greetText);
         tv.setTextColor(tintText);

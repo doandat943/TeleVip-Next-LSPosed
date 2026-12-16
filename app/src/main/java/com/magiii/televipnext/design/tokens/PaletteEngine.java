@@ -6,92 +6,20 @@ import android.os.Build;
 import com.magiii.televipnext.core.utils.HostApplicationContext;
 import com.magiii.televipnext.design.atmosphere.AtmosphereEngine;
 import com.magiii.televipnext.design.atmosphere.AtmospherePack;
-import com.magiii.televipnext.design.custom.CustomThemeSpec;
 import com.magiii.televipnext.design.custom.DesignConfig;
 import com.magiii.televipnext.design.material.MaterialSpec;
 import com.magiii.televipnext.design.material.SurfaceMaterial;
-import com.magiii.televipnext.core.i18n.Keys;
 
-import java.util.Arrays;
 import java.util.Calendar;
-import java.util.Collections;
-import java.util.List;
 
 /**
- * Resolves WCAG-safe {@link ColorTokens} from the active 3-Axis Design Engine inputs:
- * Palette Source (Follow Telegram, Android 12+ Material You Dynamic Color, Curated Presets,
- * Custom Theme), Surface Material (4 modes), and Atmosphere Pack.
+ * Resolves WCAG-safe {@link ColorTokens} directly from the active {@link SurfaceMaterial}
+ * ({@code Clean}, {@code Material You}, {@code Frosted Glass}, {@code Neon Aurora}) and optional
+ * explicit {@link AtmospherePack} accent tinting.
  */
 public final class PaletteEngine {
 
-    public static final String PRESET_DEFAULT_BLUE = "default_blue";
-    public static final String PRESET_VIETNAM_LOTUS = "vietnam_lotus";
-    public static final String PRESET_SAKURA_BLUSH = "sakura_blush";
-    public static final String PRESET_EMERALD_PINE = "emerald_pine";
-    public static final String PRESET_AMETHYST_DUSK = "amethyst_dusk";
-
-    public static final class PalettePreset {
-        public final String id;
-        public final String labelKey;
-        public final int accentLight;
-        public final int accentDark;
-        public final int secondaryLight;
-        public final int secondaryDark;
-        public final int tintLight;
-        public final int tintDark;
-
-        public PalettePreset(
-                String id, String labelKey,
-                int accentLight, int accentDark,
-                int secondaryLight, int secondaryDark,
-                int tintLight, int tintDark) {
-            this.id = id;
-            this.labelKey = labelKey;
-            this.accentLight = accentLight;
-            this.accentDark = accentDark;
-            this.secondaryLight = secondaryLight;
-            this.secondaryDark = secondaryDark;
-            this.tintLight = tintLight;
-            this.tintDark = tintDark;
-        }
-    }
-
-    public static final List<PalettePreset> PRESETS = Collections.unmodifiableList(Arrays.asList(
-            new PalettePreset(
-                    PRESET_DEFAULT_BLUE, Keys.DesignPresetOcean,
-                    0xFF007AFF, 0xFF58A6FF, 0xFF5856D6, 0xFF7C8CFF, 0xFFF2F6FC, 0xFF0A101C),
-            new PalettePreset(
-                    PRESET_VIETNAM_LOTUS, Keys.DesignPresetVietnamLotus,
-                    0xFFC81E2B, 0xFFFF6B72, 0xFFD97706, 0xFFFBBF24, 0xFFFDF5F3, 0xFF170D10),
-            new PalettePreset(
-                    PRESET_SAKURA_BLUSH, Keys.DesignPresetSakura,
-                    0xFFDB2777, 0xFFF472B6, 0xFF9333EA, 0xFFC084FC, 0xFFFDF4F8, 0xFF160E16),
-            new PalettePreset(
-                    PRESET_EMERALD_PINE, Keys.DesignPresetEmerald,
-                    0xFF0F8A5F, 0xFF34D399, 0xFF0284C7, 0xFF38BDF8, 0xFFF2FAF7, 0xFF0B1613),
-            new PalettePreset(
-                    PRESET_AMETHYST_DUSK, Keys.DesignPresetAmethyst,
-                    0xFF6D28D9, 0xFFA78BFA, 0xFF0891B2, 0xFF22D3EE, 0xFFF5F3FF, 0xFF0E0B1A)
-    ));
-
     private PaletteEngine() {}
-
-    public static String normalizePresetId(String id) {
-        if (id != null) {
-            for (PalettePreset p : PRESETS) {
-                if (p.id.equalsIgnoreCase(id.trim())) return p.id;
-            }
-        }
-        return PRESET_DEFAULT_BLUE;
-    }
-
-    public static PalettePreset findPreset(String id) {
-        String norm = normalizePresetId(id);
-        for (PalettePreset p : PRESETS) {
-            if (p.id.equals(norm)) return p;
-        }
-        return PRESETS.get(0);
-    }
 
     public static ColorTokens resolve(boolean light) {
         Context ctx = null;
@@ -116,8 +44,7 @@ public final class PaletteEngine {
             SurfaceMaterial overrideMaterial) {
         DesignConfig.State state = cfg != null ? cfg : new DesignConfig.State();
         SurfaceMaterial material = overrideMaterial != null ? overrideMaterial : state.resolveMaterial();
-        PaletteSource source = state.resolvePaletteSource();
-        MaterialSpec spec = MaterialSpec.of(material, state.resolveCornerScale());
+        MaterialSpec spec = MaterialSpec.of(material);
         Calendar cal = Calendar.getInstance();
         AtmospherePack pack = AtmosphereEngine.resolveActivePack(
                 state,
@@ -125,70 +52,45 @@ public final class PaletteEngine {
                 cal.get(Calendar.MONTH) + 1,
                 cal.get(Calendar.DAY_OF_MONTH));
 
-        // Determine core seed colors (accent, secondary, surface tint).
-        // Axis 1 (PaletteSource: CUSTOM / PRESET / MATERIAL_YOU / TELEGRAM) ALWAYS takes precedence
-        // over Axis 2 (SurfaceMaterial), so selecting Material You surface never clobbers a Preset.
         int accent;
         int secondary;
         int surfaceTint;
-        boolean explicitCustomAccent = false;
-
-        if (source == PaletteSource.CUSTOM && state.getActiveCustomTheme() != null) {
-            CustomThemeSpec ct = state.getActiveCustomTheme();
-            accent = ContrastGuard.parseHexColor(light ? ct.accentLight : ct.accentDark, light ? 0xFF007AFF : 0xFF58A6FF);
-            secondary = ContrastGuard.parseHexColor(light ? ct.secondaryLight : ct.secondaryDark, light ? 0xFF5856D6 : 0xFFA78BFA);
-            surfaceTint = ContrastGuard.parseHexColor(light ? ct.surfaceTintLight : ct.surfaceTintDark, light ? 0xFFF2F6FC : 0xFF0A101C);
-            explicitCustomAccent = true;
-        } else if (source == PaletteSource.PRESET) {
-            PalettePreset preset = findPreset(state.palettePreset);
-            accent = light ? preset.accentLight : preset.accentDark;
-            secondary = light ? preset.secondaryLight : preset.secondaryDark;
-            surfaceTint = light ? preset.tintLight : preset.tintDark;
-            explicitCustomAccent = true;
-        } else if (source == PaletteSource.MATERIAL_YOU) {
+        if (material == SurfaceMaterial.MATERIAL_YOU) {
             int[] monet = resolveSystemDynamicSeeds(ctx, light);
             accent = monet[0];
             secondary = monet[1];
             surfaceTint = monet[2];
+        } else if (material == SurfaceMaterial.NEON_AURORA) {
+            accent = light ? 0xFF6B4CE6 : 0xFF9F7AEA;
+            secondary = light ? 0xFF00A8CC : 0xFF38BDF8;
+            surfaceTint = light ? 0xFFF3F0FF : 0xFF090717;
+        } else if (material == SurfaceMaterial.FROSTED_GLASS) {
+            accent = light ? 0xFF007AFF : 0xFF54A8FF;
+            secondary = light ? 0xFF5856D6 : 0xFF7B70FF;
+            surfaceTint = light ? 0xFFEEF4FB : 0xFF090F1B;
         } else {
-            // Follow Telegram default neutral + crisp blue (or material-characteristic default)
-            if (material == SurfaceMaterial.MATERIAL_YOU) {
-                int[] monet = resolveSystemDynamicSeeds(ctx, light);
-                accent = monet[0];
-                secondary = monet[1];
-                surfaceTint = monet[2];
-            } else if (material == SurfaceMaterial.NEON_AURORA) {
-                accent = light ? 0xFF6B4CE6 : 0xFF9F7AEA;
-                secondary = light ? 0xFF00A8CC : 0xFF38BDF8;
-                surfaceTint = light ? 0xFFF3F0FF : 0xFF090717;
-            } else if (material == SurfaceMaterial.LIQUID_GLASS) {
-                accent = light ? 0xFF007AFF : 0xFF54A8FF;
-                secondary = light ? 0xFF5856D6 : 0xFF7B70FF;
-                surfaceTint = light ? 0xFFEEF4FB : 0xFF090F1B;
-            } else {
-                accent = light ? 0xFF007AFF : 0xFF4CA6FF;
-                secondary = light ? 0xFF3B82F6 : 0xFF60A5FA;
-                surfaceTint = light ? 0xFFF2F3F7 : 0xFF101318;
-            }
+            accent = light ? 0xFF007AFF : 0xFF4CA6FF;
+            secondary = light ? 0xFF3B82F6 : 0xFF60A5FA;
+            surfaceTint = light ? 0xFFF2F3F7 : 0xFF101318;
         }
 
-        // Harmonize accent gently with active Atmosphere Pack unless user picked an explicit Preset/Custom accent
-        if (pack != null && pack.isActive() && !explicitCustomAccent) {
+        boolean atmosphereTinted = state.atmosphereTintUi && pack != null && pack.isActive();
+        if (atmosphereTinted) {
             int packAcc = light ? pack.accentLight : pack.accentDark;
             int packSec = light ? pack.secondaryLight : pack.secondaryDark;
-            accent = ContrastGuard.blend(accent, packAcc, 0.55f);
-            secondary = ContrastGuard.blend(secondary, packSec, 0.55f);
+            accent = ContrastGuard.blend(accent, packAcc, 0.70f);
+            secondary = ContrastGuard.blend(secondary, packSec, 0.70f);
         }
 
-        return synthesizeTokens(material, source, spec, pack, light, accent, secondary, surfaceTint);
+        return synthesizeTokens(material, spec, pack, atmosphereTinted, light, accent, secondary, surfaceTint);
     }
 
     /** Pure deterministic synthesizer usable directly in unit tests without Android Context. */
     public static ColorTokens synthesizeTokens(
             SurfaceMaterial material,
-            PaletteSource source,
             MaterialSpec spec,
             AtmospherePack pack,
+            boolean atmosphereTinted,
             boolean light,
             int rawAccent,
             int rawSecondary,
@@ -252,7 +154,7 @@ public final class PaletteEngine {
                 glowTertiary = 0x00000000;
                 break;
 
-            case LIQUID_GLASS:
+            case FROSTED_GLASS:
                 if (light) {
                     baseBg = ContrastGuard.blend(0xFFEEF4FB, surfaceTint, 0.45f);
                     cardFillTop = ContrastGuard.argb(232, 255, 255, 255);
@@ -371,7 +273,6 @@ public final class PaletteEngine {
                 break;
         }
 
-        // Compute effective opaque card background for WCAG contrast guard
         int effectiveCardBg = ContrastGuard.compositeOver(cardFillTop, baseBg);
 
         int accentBlue = ContrastGuard.ensureContrast(rawAccent, effectiveCardBg, ContrastGuard.MIN_LARGE_UI_CONTRAST);
@@ -406,7 +307,7 @@ public final class PaletteEngine {
         int switchThumb = 0xFFFFFFFF;
 
         return new ColorTokens(
-                material, source, spec, pack, light,
+                material, spec, pack, atmosphereTinted, light,
                 baseBg, glowPrimary, glowSecondary, glowTertiary,
                 cardFillTop, cardFillBottom, cardBorderTop, cardBorderBottom,
                 dialogFillTop, dialogFillBottom, dialogBorderTop, dialogBorderBottom,

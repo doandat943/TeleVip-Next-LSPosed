@@ -23,7 +23,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * Single Source of Truth catalog in {@code core/config} for all 17 Settings sections (tab
+ * Single Source of Truth catalog in {@code core/config} for all 16 Settings sections (tab
  * placement and badge visual metadata) and live-refreshable {@link FeatureSpec} hooks.
  */
 public final class CoreFeatureCatalog {
@@ -73,7 +73,6 @@ public final class CoreFeatureCatalog {
         regSec(secs, Keys.SendingInteractionSettings, FeatureSpec.Tab.CHATS, 0xFF0EA5E9, BadgeIcon.TELEGRAM);
         regSec(secs, Keys.FiltersAutomationSettings, FeatureSpec.Tab.CHATS, 0xFFA855F7, BadgeIcon.SPARKLES);
         regSec(secs, Keys.DesignStudio, FeatureSpec.Tab.APPEARANCE, 0xFF2A85FF, BadgeIcon.PALETTE);
-        regSec(secs, Keys.LiquidGlass, FeatureSpec.Tab.APPEARANCE, 0xFF0EA5E9, BadgeIcon.GLASS);
         regSec(secs, Keys.InterfaceLayoutSettings, FeatureSpec.Tab.APPEARANCE, 0xFFAF52DE, BadgeIcon.UI);
         regSec(secs, Keys.DisplayFormattingSettings, FeatureSpec.Tab.APPEARANCE, 0xFF2AC49B, BadgeIcon.PALETTE);
         regSec(secs, Keys.NavigationShortcutsSettings, FeatureSpec.Tab.APPEARANCE, 0xFF3B82F6, BadgeIcon.STORIES);
@@ -133,11 +132,6 @@ public final class CoreFeatureCatalog {
                     () -> {
                         TelegramAtmosphereHook.refreshAll();
                         TelegramThemeEngine.refreshLive();
-                    }));
-
-            reg.register(FeatureSpec.liveRefresh(
-                    Keys.LiquidGlass, FeatureSpec.Tab.APPEARANCE, Keys.LiquidGlass,
-                    () -> {
                         if (LiquidGlass.isSupported()) LiquidGlass.reloadFromPrefs();
                     }));
 

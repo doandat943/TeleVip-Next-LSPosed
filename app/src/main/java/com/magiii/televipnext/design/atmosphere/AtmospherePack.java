@@ -30,8 +30,7 @@ public final class AtmospherePack {
         SAKURA_BRANCH,
         KOREA_AUTUMN_CANOPY,
         HALLOWEEN_MOON_BATS,
-        NEW_YEAR_FIREWORKS,
-        CUSTOM_BANNER
+        NEW_YEAR_FIREWORKS
     }
 
     public interface SeasonMatcher {
@@ -42,7 +41,6 @@ public final class AtmospherePack {
     public final String titleKey;
     public final String subtitleKey;
     public final String greetingKey;
-    public final String customTitle;
     public final int accentLight;
     public final int accentDark;
     public final int secondaryLight;
@@ -55,8 +53,6 @@ public final class AtmospherePack {
     public final float particleDensity;
     public final EmblemHatStyle emblemHatStyle;
     public final HeaderMotif headerMotif;
-    public final String customBannerBase64;
-    public final String customBadgeBase64;
     private final SeasonMatcher seasonMatcher;
 
     private AtmospherePack(Builder b) {
@@ -64,7 +60,6 @@ public final class AtmospherePack {
         this.titleKey = b.titleKey;
         this.subtitleKey = b.subtitleKey;
         this.greetingKey = b.greetingKey;
-        this.customTitle = b.customTitle;
         this.accentLight = b.accentLight;
         this.accentDark = b.accentDark;
         this.secondaryLight = b.secondaryLight;
@@ -77,8 +72,6 @@ public final class AtmospherePack {
         this.particleDensity = b.particleDensity;
         this.emblemHatStyle = b.emblemHatStyle != null ? b.emblemHatStyle : EmblemHatStyle.NONE;
         this.headerMotif = b.headerMotif != null ? b.headerMotif : HeaderMotif.NONE;
-        this.customBannerBase64 = b.customBannerBase64 != null ? b.customBannerBase64 : "";
-        this.customBadgeBase64 = b.customBadgeBase64 != null ? b.customBadgeBase64 : "";
         this.seasonMatcher = b.seasonMatcher;
     }
 
@@ -107,7 +100,6 @@ public final class AtmospherePack {
         private String titleKey = "";
         private String subtitleKey = "";
         private String greetingKey = "";
-        private String customTitle = "";
         private int accentLight = 0xFF007AFF;
         private int accentDark = 0xFF58A6FF;
         private int secondaryLight = 0xFF5856D6;
@@ -120,8 +112,6 @@ public final class AtmospherePack {
         private float particleDensity = 0.8f;
         private EmblemHatStyle emblemHatStyle = EmblemHatStyle.NONE;
         private HeaderMotif headerMotif = HeaderMotif.NONE;
-        private String customBannerBase64 = "";
-        private String customBadgeBase64 = "";
         private SeasonMatcher seasonMatcher;
 
         private Builder(String id) {
@@ -132,11 +122,6 @@ public final class AtmospherePack {
             this.titleKey = titleKey != null ? titleKey : "";
             this.subtitleKey = subtitleKey != null ? subtitleKey : "";
             this.greetingKey = greetingKey != null ? greetingKey : "";
-            return this;
-        }
-
-        public Builder customTitle(String customTitle) {
-            this.customTitle = customTitle != null ? customTitle : "";
             return this;
         }
 
@@ -165,12 +150,6 @@ public final class AtmospherePack {
         public Builder artwork(EmblemHatStyle hat, HeaderMotif motif) {
             this.emblemHatStyle = hat;
             this.headerMotif = motif;
-            return this;
-        }
-
-        public Builder customMedia(String badgeBase64, String bannerBase64) {
-            this.customBadgeBase64 = badgeBase64;
-            this.customBannerBase64 = bannerBase64;
             return this;
         }
 

@@ -32,6 +32,7 @@ import com.magiii.televipnext.core.config.NativeFeatureRegistry;
 import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.i18n.Translator;
 import com.magiii.televipnext.design.uikit.UiWrapFlowLayout;
+import com.magiii.televipnext.features.ui.theming.LiquidGlass;
 import com.magiii.televipnext.telegram.clients.ClientManager;
 import com.magiii.televipnext.updater.UpdateManager;
 
@@ -250,6 +251,7 @@ final class SettingsSearchOverlayController {
 
             for (UiOptionSpec opt : sheet.options) {
                 if (Keys.AllowNativeClientFeatures.equals(opt.titleKey) && !hasNativeForClient) continue;
+                if (Keys.DesignStudio.equals(sheet.id) && opt.id.startsWith("Glass") && !LiquidGlass.isSupported()) continue;
 
                 String canonicalKey = sheet.id + "." + opt.id;
                 String title = Translator.get(opt.titleKey);
@@ -813,7 +815,7 @@ final class SettingsSearchOverlayController {
                     Keys.Translator,
                     Keys.HiddenChats,
                     Keys.PrivacyShield,
-                    Keys.LiquidGlass,
+                    Keys.DesignStudio,
                     Keys.BackupRestore
             };
             float chipRadius = dp(14);

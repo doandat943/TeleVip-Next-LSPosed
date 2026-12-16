@@ -6,13 +6,11 @@ import android.util.SparseIntArray;
 import com.magiii.televipnext.xposed.BaseMethodHook;
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
-import com.magiii.televipnext.design.custom.CustomThemeSpec;
 import com.magiii.televipnext.design.custom.DesignConfig;
 import com.magiii.televipnext.design.material.SurfaceMaterial;
 import com.magiii.televipnext.design.tokens.ColorTokens;
 import com.magiii.televipnext.design.tokens.ContrastGuard;
 import com.magiii.televipnext.design.tokens.PaletteEngine;
-import com.magiii.televipnext.design.tokens.PaletteSource;
 import com.magiii.televipnext.xposed.HMethod;
 import com.magiii.televipnext.core.logging.Logger;
 import com.magiii.televipnext.core.reflect.MappedReflect;
@@ -27,19 +25,17 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
 
 import com.magiii.televipnext.core.utils.MainThread;
 import com.magiii.televipnext.features.ui.wallpaper.ChatWallpaperEngine;
-import com.magiii.televipnext.features.ui.wallpaper.WallpaperRenderer;
 /**
- * Unified live Theme &amp; Surface Engine projecting TeleVip Next's active 3-Axis Design System
- * ({@link SurfaceMaterial}, {@link com.magiii.televipnext.design.tokens.PaletteSource},
- * {@link CustomThemeSpec}, and Pure AMOLED Black) directly onto Telegram's native {@code Theme}
- * color table ({@code Theme.currentColors}) with zero per-frame overhead, WCAG contrast guards,
- * instant live updates via {@link Theme#refreshCurrentThemeColors()}, and 100% clean revert.
+ * Unified live Theme &amp; Surface Engine projecting TeleVip Next's active Design Studio style
+ * ({@link SurfaceMaterial}, optional Atmosphere accent tint, and Pure AMOLED Black) directly onto
+ * Telegram's native {@code Theme} color table ({@code Theme.currentColors}) with zero per-frame
+ * overhead, WCAG contrast guards, instant live updates via {@link Theme#refreshCurrentThemeColors()},
+ * and 100% clean revert.
  */
 public final class TelegramThemeEngine {
 
@@ -534,76 +530,6 @@ public final class TelegramThemeEngine {
             return preserveAlpha(softLight, alpha);
         }
         return null;
-    }
-
-    /**
-     * Generates a standards-compliant native Telegram {@code .attheme} document representing the
-     * active 3-Axis theme so users can export &amp; share themes directly inside Telegram chats.
-     */
-    public static String buildAtThemeContent(
-            String themeName, ColorTokens tokens, DesignConfig.State cfg, boolean isDark) {
-        StringBuilder sb = new StringBuilder();
-        sb.append("# TeleVip Next Native Theme Export\n");
-        if (themeName != null && !themeName.trim().isEmpty()) {
-            sb.append("# Name: ").append(themeName.trim()).append('\n');
-        }
-        sb.append("# Mode: ").append(isDark ? "Dark" : "Light")
-                .append(" | Material: ").append(tokens != null ? tokens.material.slug : "clean").append('\n');
-
-        DesignConfig.State effective = cfg != null ? cfg.copy() : new DesignConfig.State();
-        effective.applyThemeToTelegram = true;
-        effective.telegramThemeAccents = true;
-        effective.telegramThemeSurfaces = true;
-        effective.telegramThemeBubbles = true;
-
-        int sampleSurface = isDark ? 0xFF181D25 : 0xFFFFFFFF;
-        int sampleOutBubble = isDark ? 0xFF2B5278 : 0xFFE3F5D4;
-        Map<String, Integer> out = new LinkedHashMap<>();
-
-        for (String k : PRIMARY_SURFACE_KEYS) putResolved(out, k, sampleSurface, tokens, effective, isDark);
-        for (String k : SECONDARY_SURFACE_KEYS) putResolved(out, k, sampleSurface, tokens, effective, isDark);
-        for (String k : ELEVATED_SURFACE_KEYS) putResolved(out, k, sampleSurface, tokens, effective, isDark);
-        for (String k : DIVIDER_KEYS) putResolved(out, k, isDark ? 0xFF242B36 : 0xFFE2E6EE, tokens, effective, isDark);
-        for (String k : WHITE_GLYPH_ACCENT_FILL_KEYS) putResolved(out, k, 0xFF007AFF, tokens, effective, isDark);
-        for (String k : WHITE_GLYPH_ACCENT_PRESSED_KEYS) putResolved(out, k, 0xFF0062CC, tokens, effective, isDark);
-        for (String k : ACCENT_FILL_KEYS) putResolved(out, k, 0xFF007AFF, tokens, effective, isDark);
-        for (String k : ACCENT_PRESSED_FILL_KEYS) putResolved(out, k, 0xFF0062CC, tokens, effective, isDark);
-        for (String k : ACCENT_ON_FILL_KEYS) putResolved(out, k, 0xFFFFFFFF, tokens, effective, isDark);
-        for (String k : ACCENT_TEXT_KEYS) putResolved(out, k, 0xFF007AFF, tokens, effective, isDark);
-        for (String k : ACCENT_WASH_KEYS) putResolved(out, k, 0x33007AFF, tokens, effective, isDark);
-
-        for (String k : BUBBLE_COLOR_KEYS) {
-            int orig = k.startsWith("chat_in") ? sampleSurface : sampleOutBubble;
-            putResolved(out, k, orig, tokens, effective, isDark);
-        }
-        for (String k : OUT_BUBBLE_ACCENT_KEYS) {
-            putResolved(out, k, isDark ? 0xFF93C5FD : 0xFF3E9542, tokens, effective, isDark);
-        }
-
-        int[] wp = WallpaperRenderer.resolveGradientColors(tokens, isDark, effective.amoledBlackTelegram && isDark);
-        out.put("chat_wallpaper", wp[0]);
-        out.put("chat_wallpaper_gradient_to", wp[1]);
-        out.put("chat_wallpaper_gradient_to2", wp[2]);
-        out.put("chat_wallpaper_gradient_to3", wp[3]);
-        out.put("chat_wallpaper_gradient_rotation", 45);
-
-        for (Map.Entry<String, Integer> e : out.entrySet()) {
-            sb.append(e.getKey()).append('=').append(e.getValue()).append('\n');
-        }
-        return sb.toString();
-    }
-
-    private static void putResolved(
-            Map<String, Integer> dest,
-            String key,
-            int sampleOrig,
-            ColorTokens tokens,
-            DesignConfig.State cfg,
-            boolean isDark) {
-        Integer resolved = resolveColorOverride(key, sampleOrig, tokens, cfg, isDark);
-        if (resolved != null) {
-            dest.put(key, resolved);
-        }
     }
 
     // --- Runtime Hook Wiring & Live Theme Refresh ---
@@ -1111,13 +1037,8 @@ public final class TelegramThemeEngine {
     }
 
     public static String buildPaletteAndMaterialSignature(DesignConfig.State st) {
-        CustomThemeSpec ct = st.getActiveCustomTheme();
-        String ctSig = ct != null
-                ? (ct.id + ":" + ct.material + ":" + ct.accentLight + ":" + ct.accentDark + ":" + ct.secondaryLight + ":" + ct.secondaryDark)
-                : "";
-        return st.material + "|" + st.paletteSource + "|" + st.palettePreset
-                + "|" + st.atmosphereMode + "|" + st.atmospherePackId
-                + "|" + ctSig;
+        return st.material + "|" + st.atmosphereMode + "|" + st.atmospherePackId
+                + "|" + st.atmosphereTintUi;
     }
 
     static String buildColorThemeSignature(DesignConfig.State st) {
@@ -1148,7 +1069,7 @@ public final class TelegramThemeEngine {
         }
         SurfaceMaterial m = t.material;
         int glow1 = t.glowPrimary != 0 ? t.glowPrimary : t.accentBlue;
-        boolean customPalette = t.paletteSource != PaletteSource.TELEGRAM;
+        boolean tintedClean = t.atmosphereTinted;
         if (!isDark) {
             switch (m) {
                 case MATERIAL_YOU: {
@@ -1159,7 +1080,7 @@ public final class TelegramThemeEngine {
                             ContrastGuard.blend(0xFFFFFFFF, t.accentBlue, 0.04f),
                             ContrastGuard.blend(primary, t.accentBlue, 0.16f));
                 }
-                case LIQUID_GLASS: {
+                case FROSTED_GLASS: {
                     int primary = ContrastGuard.blend(0xFFF6FAFF, glow1, 0.11f);
                     return new SurfacePalette(
                             primary,
@@ -1177,7 +1098,7 @@ public final class TelegramThemeEngine {
                 }
                 case CLEAN:
                 default: {
-                    if (customPalette) {
+                    if (tintedClean) {
                         int primary = ContrastGuard.blend(0xFFFFFFFF, t.accentBlue, 0.035f);
                         return new SurfacePalette(
                                 primary,
@@ -1198,7 +1119,7 @@ public final class TelegramThemeEngine {
                         ContrastGuard.blend(0xFF1D2332, t.accentBlue, 0.17f),
                         ContrastGuard.blend(primary, t.accentBlue, 0.22f));
             }
-            case LIQUID_GLASS: {
+            case FROSTED_GLASS: {
                 int primary = ContrastGuard.blend(0xFF0E1727, t.accentBlue, 0.14f);
                 return new SurfacePalette(
                         primary,
@@ -1216,7 +1137,7 @@ public final class TelegramThemeEngine {
             }
             case CLEAN:
             default: {
-                if (customPalette) {
+                if (tintedClean) {
                     int primary = ContrastGuard.blend(0xFF171C24, t.accentBlue, 0.05f);
                     return new SurfacePalette(
                             primary,

@@ -40,10 +40,10 @@ public class SettingsSourceOfTruthTest {
     };
 
     @Test
-    public void all34SheetsHaveUniqueCleanIdsAndRoundTripUrls() throws Exception {
+    public void all33SheetsHaveUniqueCleanIdsAndRoundTripUrls() throws Exception {
         Map<String, String> en = loadJsonFile(resolveRepoFile("src/main/assets/lang/en.json"));
         List<UiSheetSpec> sheets = SettingsSheetRegistry.allSheets();
-        assertEquals(34, sheets.size());
+        assertEquals(33, sheets.size());
 
         Set<String> seenIds = new HashSet<>();
         int rowCount = 0;
@@ -68,19 +68,19 @@ public class SettingsSourceOfTruthTest {
         }
 
         assertEquals(27, rowCount);
-        assertEquals(6, cardCount);
+        assertEquals(5, cardCount);
         assertEquals(1, creditsCount);
     }
 
     @Test
-    public void routerBindingsMatchAll34RegistrySheetsOneToOne() {
+    public void routerBindingsMatchAll33RegistrySheetsOneToOne() {
         Set<String> registryIds = new HashSet<>();
         for (UiSheetSpec spec : SettingsSheetRegistry.allSheets()) {
             registryIds.add(spec.id);
         }
         Set<String> routerKeys = SettingsSheetRouter.registeredSheetKeys();
         assertEquals(
-                "SettingsSheetRouter bindings must match all 34 SettingsSheetRegistry IDs 1-to-1",
+                "SettingsSheetRouter bindings must match all 33 SettingsSheetRegistry IDs 1-to-1",
                 registryIds,
                 routerKeys);
     }
@@ -88,7 +88,7 @@ public class SettingsSourceOfTruthTest {
     @Test
     public void coreSectionsMatchScreenSchemaTabsAndBadges() {
         Map<String, CoreFeatureCatalog.SectionSpec> sections = CoreFeatureCatalog.allSections();
-        assertEquals(17, sections.size());
+        assertEquals(16, sections.size());
         for (SettingsScreenSchema.TabSpec tab : SettingsScreenSchema.allTabs()) {
             for (SettingsScreenSchema.BlockSpec block : tab.blocks) {
                 if (block instanceof SettingsScreenSchema.SectionBlock) {
@@ -329,11 +329,11 @@ public class SettingsSourceOfTruthTest {
                 vaultSrc.contains("findDescendantByText"));
 
         String glassSrc = new String(
-                Files.readAllBytes(resolveRepoFile("src/main/java/com/magiii/televipnext/settings/sheets/LiquidGlassSheet.java").toPath()),
+                Files.readAllBytes(resolveRepoFile("src/main/java/com/magiii/televipnext/design/ui/DesignLiquidGlassTabBuilder.java").toPath()),
                 StandardCharsets.UTF_8);
-        assertFalse("LiquidGlassSheet must use ui.slider/ui.chipGrid with zero manual ui.bind calls",
+        assertFalse("DesignLiquidGlassTabBuilder must use ui.slider/ui.chipGrid with zero manual ui.bind calls",
                 glassSrc.contains("ui.bind("));
-        assertFalse("LiquidGlassSheet must not duplicate grid chip builder",
+        assertFalse("DesignLiquidGlassTabBuilder must not duplicate grid chip builder",
                 glassSrc.contains("createGlassGridChip"));
 
         String translatorSrc = new String(

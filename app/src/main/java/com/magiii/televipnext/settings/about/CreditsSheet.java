@@ -440,7 +440,7 @@ public final class CreditsSheet {
 
             String greetText = !activePack.greetingKey.isEmpty()
                     ? Translator.get(activePack.greetingKey)
-                    : (!activePack.customTitle.isEmpty() ? activePack.customTitle : Translator.get(activePack.titleKey));
+                    : Translator.get(activePack.titleKey);
             TextView holTv = new TextView(activity);
             holTv.setText(greetText);
             holTv.setTextColor(tintText);

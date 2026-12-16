@@ -5,7 +5,6 @@ import com.magiii.televipnext.design.atmosphere.AtmosphereEngine;
 import com.magiii.televipnext.design.atmosphere.AtmospherePack;
 import com.magiii.televipnext.design.atmosphere.AtmospherePacks;
 import com.magiii.televipnext.design.atmosphere.ParticleShape;
-import com.magiii.televipnext.design.custom.CustomThemeSpec;
 import com.magiii.televipnext.design.custom.DesignConfig;
 import com.magiii.televipnext.design.material.MaterialRenderer;
 import com.magiii.televipnext.design.material.MaterialSpec;
@@ -18,6 +17,7 @@ import org.junit.Test;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertTrue;
 
 public class DesignEngineTest {
@@ -34,18 +34,15 @@ public class DesignEngineTest {
 
     @Test
     public void contrastGuardEnforcesWcagMinimumAcrossWildInputs() {
-        // Yellow on white fails WCAG -> ContrastGuard must darken it to >= 4.5
         int fixedOnLight = ContrastGuard.ensureContrast(0xFFFFFF00, 0xFFFFFFFF, ContrastGuard.MIN_TEXT_CONTRAST);
         assertTrue(ContrastGuard.contrastRatio(fixedOnLight, 0xFFFFFFFF) >= ContrastGuard.MIN_TEXT_CONTRAST);
 
-        // Dark navy on near-black fails WCAG -> ContrastGuard must lighten it to >= 4.5
         int fixedOnDark = ContrastGuard.ensureContrast(0xFF111827, 0xFF0A0F1A, ContrastGuard.MIN_TEXT_CONTRAST);
         assertTrue(ContrastGuard.contrastRatio(fixedOnDark, 0xFF0A0F1A) >= ContrastGuard.MIN_TEXT_CONTRAST);
 
         assertEquals(0xFF123456, ContrastGuard.parseHexColor("#123456", 0));
         assertEquals("#123456", ContrastGuard.toRgbHex(0xFF123456));
 
-        // Saturated brand blue prefers crisp white foreground; bright yellow gets dark ink
         assertEquals(0xFFFFFFFF, ContrastGuard.bestOnColor(0xFF007AFF));
         assertEquals(0xFFFFFFFF, ContrastGuard.bestOnColor(0xFF2563EB));
         assertEquals(0xFF0F172A, ContrastGuard.bestOnColor(0xFFFACC15));
@@ -57,9 +54,9 @@ public class DesignEngineTest {
             for (boolean light : new boolean[]{true, false}) {
                 ColorTokens tokens = PaletteEngine.synthesizeTokens(
                         material,
-                        PaletteSource.TELEGRAM,
-                        MaterialSpec.of(material, 1.0f),
+                        MaterialSpec.of(material),
                         AtmospherePacks.VIETNAM_NON_LA,
+                        true,
                         light,
                         0xFFC81E2B,
                         0xFFD97706,
@@ -82,7 +79,6 @@ public class DesignEngineTest {
     public void seasonalAtmosphereEngineSchedulesAllEightBuiltInPacksCleanly() {
         assertEquals(8, AtmospherePacks.allBuiltIn().size());
 
-        // Auto seasonal Gregorian + Lunar windows
         assertEquals(AtmospherePacks.ID_NEW_YEAR_FIREWORKS,
                 AtmosphereEngine.resolveSeasonalPack(2026, 1, 1).id);
         assertEquals(AtmospherePacks.ID_CHRISTMAS,
@@ -102,7 +98,6 @@ public class DesignEngineTest {
         assertEquals(AtmospherePacks.ID_NONE,
                 AtmosphereEngine.resolveSeasonalPack(2026, 7, 15).id);
 
-        // Pinned cultural pack (e.g. Vietnam Nón Lá) works year-round regardless of date
         DesignConfig.State cfg = new DesignConfig.State();
         cfg.atmosphereMode = AtmosphereEngine.MODE_PACK;
         cfg.atmospherePackId = AtmospherePacks.ID_VIETNAM_NON_LA;
@@ -111,34 +106,47 @@ public class DesignEngineTest {
         assertEquals(AtmospherePack.EmblemHatStyle.NON_LA, pinned.emblemHatStyle);
         assertEquals(ParticleShape.LOTUS_PETAL, pinned.particleShape);
 
-        // Off mode always resolves to NONE
         cfg.atmosphereMode = AtmosphereEngine.MODE_OFF;
         assertFalse(AtmosphereEngine.resolveActivePack(cfg, 2026, 12, 25).isActive());
     }
 
     @Test
-    public void designConfigUpsertsActivatesAndDeletesCustomThemes() {
-        CustomThemeSpec starter = CustomThemeSpec.createVietnamNonLaStarter();
-        DesignConfig.upsertCustomTheme(starter, true);
+    public void atmosphereTintUiIsOptInAndLeavesMaterialPureByDefault() {
+        DesignConfig.State base = new DesignConfig.State();
+        base.material = SurfaceMaterial.CLEAN.slug;
+        base.atmosphereMode = AtmosphereEngine.MODE_OFF;
+        assertFalse(base.atmosphereTintUi);
 
-        DesignConfig.State st = DesignConfig.getState();
-        assertEquals(PaletteSource.CUSTOM.id, st.paletteSource);
-        assertEquals(starter.id, st.activeCustomThemeId);
-        assertEquals(SurfaceMaterial.LIQUID_GLASS, st.resolveMaterial());
-        assertEquals(1, st.customThemes.size());
+        DesignConfig.State withPackNoTint = base.copy();
+        withPackNoTint.atmosphereMode = AtmosphereEngine.MODE_PACK;
+        withPackNoTint.atmospherePackId = AtmospherePacks.ID_JAPAN_SAKURA;
+        withPackNoTint.atmosphereTintUi = false;
 
-        AtmospherePack fromCustom = AtmosphereEngine.resolveActivePack(st, 2026, 7, 15);
-        assertTrue(fromCustom.isActive());
-        assertEquals(AtmospherePack.EmblemHatStyle.NON_LA, fromCustom.emblemHatStyle);
+        DesignConfig.State withPackTinted = withPackNoTint.copy();
+        withPackTinted.atmosphereTintUi = true;
 
-        assertTrue(DesignConfig.deleteCustomTheme(starter.id));
-        DesignConfig.State afterDelete = DesignConfig.getState();
-        assertTrue(afterDelete.customThemes.isEmpty());
-        assertEquals(PaletteSource.TELEGRAM.id, afterDelete.paletteSource);
+        for (boolean light : new boolean[]{true, false}) {
+            ColorTokens pure = PaletteEngine.resolve(null, light, base, null);
+            ColorTokens untintedPack = PaletteEngine.resolve(null, light, withPackNoTint, null);
+            ColorTokens tintedPack = PaletteEngine.resolve(null, light, withPackTinted, null);
+
+            assertFalse(untintedPack.atmosphereTinted);
+            assertEquals("Active pack must not alter accent while atmosphereTintUi is false",
+                    pure.accentBlue, untintedPack.accentBlue);
+
+            assertTrue(tintedPack.atmosphereTinted);
+            assertNotEquals("Explicit atmosphereTintUi=true must tint accent with active pack colors",
+                    pure.accentBlue, tintedPack.accentBlue);
+        }
+
+        DesignConfig.setAtmosphereTintUi(true);
+        assertTrue(DesignConfig.getState().atmosphereTintUi);
+        DesignConfig.State restored = DesignConfig.parseFromJson(DesignConfig.toJson(DesignConfig.getState()));
+        assertTrue(restored.atmosphereTintUi);
     }
 
     @Test
-    public void reducedMotionAndCustomThemeActivationPersistCleanly() {
+    public void reducedMotionAndSurfaceMaterialPersistCleanly() {
         DesignConfig.setReducedMotion(true);
         assertTrue(DesignConfig.getState().reducedMotion);
         assertTrue(AtmosphereEngine.isReducedMotion(null));
@@ -146,26 +154,10 @@ public class DesignEngineTest {
         DesignConfig.setReducedMotion(false);
         assertFalse(DesignConfig.getState().reducedMotion);
 
-        CustomThemeSpec first = CustomThemeSpec.createVietnamNonLaStarter();
-        first.id = "custom_a";
-        first.name = "Theme A";
-        first.material = SurfaceMaterial.CLEAN.slug;
-        DesignConfig.upsertCustomTheme(first, false);
-
-        CustomThemeSpec second = CustomThemeSpec.createVietnamNonLaStarter();
-        second.id = "custom_b";
-        second.name = "Theme B";
-        second.material = SurfaceMaterial.NEON_AURORA.slug;
-        DesignConfig.upsertCustomTheme(second, true);
-
-        assertEquals("custom_b", DesignConfig.getState().activeCustomThemeId);
-        assertEquals(SurfaceMaterial.NEON_AURORA, DesignConfig.getState().resolveMaterial());
-
-        DesignConfig.activateCustomTheme("custom_a");
-        DesignConfig.State st = DesignConfig.getState();
-        assertEquals(PaletteSource.CUSTOM.id, st.paletteSource);
-        assertEquals("custom_a", st.activeCustomThemeId);
-        assertEquals(SurfaceMaterial.CLEAN, st.resolveMaterial());
+        DesignConfig.setMaterial(SurfaceMaterial.FROSTED_GLASS);
+        assertEquals(SurfaceMaterial.FROSTED_GLASS, DesignConfig.getCurrentMaterial());
+        DesignConfig.setMaterial(SurfaceMaterial.NEON_AURORA);
+        assertEquals(SurfaceMaterial.NEON_AURORA, DesignConfig.getCurrentMaterial());
     }
 
     @Test
@@ -201,35 +193,8 @@ public class DesignEngineTest {
         assertEquals(35, restored.telegramChatWallpaperDim);
         assertEquals(DesignConfig.WALLPAPER_MODE_PATTERN, restored.telegramChatWallpaperMode);
 
-        // Unknown wallpaper mode normalizes safely back to telegram default
         DesignConfig.setTelegramChatWallpaperMode("invalid_mode");
         assertEquals(DesignConfig.WALLPAPER_MODE_TELEGRAM, DesignConfig.getState().telegramChatWallpaperMode);
-    }
-
-    @Test
-    public void materialYouSurfaceDoesNotOverrideExplicitPresetPaletteSource() {
-        DesignConfig.State emerald = new DesignConfig.State();
-        emerald.material = SurfaceMaterial.MATERIAL_YOU.slug;
-        emerald.paletteSource = PaletteSource.PRESET.id;
-        emerald.palettePreset = PaletteEngine.PRESET_EMERALD_PINE;
-
-        DesignConfig.State sakura = new DesignConfig.State();
-        sakura.material = SurfaceMaterial.MATERIAL_YOU.slug;
-        sakura.paletteSource = PaletteSource.PRESET.id;
-        sakura.palettePreset = PaletteEngine.PRESET_SAKURA_BLUSH;
-
-        for (boolean light : new boolean[]{true, false}) {
-            ColorTokens emeraldTokens = PaletteEngine.resolve(null, light, emerald, SurfaceMaterial.MATERIAL_YOU);
-            ColorTokens sakuraTokens = PaletteEngine.resolve(null, light, sakura, SurfaceMaterial.MATERIAL_YOU);
-            assertEquals(SurfaceMaterial.MATERIAL_YOU, emeraldTokens.material);
-            // If Material You surface clobbered the preset, both would collapse onto the same Monet seed
-            assertTrue("Preset accent must survive Material You surface (light=" + light + ")",
-                    emeraldTokens.accentBlue != sakuraTokens.accentBlue);
-            int acc = emeraldTokens.accentBlue;
-            int r = (acc >> 16) & 0xFF;
-            int g = (acc >> 8) & 0xFF;
-            assertTrue("Emerald Pine accent must stay green-dominant (light=" + light + ")", g > r);
-        }
     }
 
     @Test
@@ -238,16 +203,15 @@ public class DesignEngineTest {
             for (boolean light : new boolean[]{true, false}) {
                 ColorTokens tokens = PaletteEngine.synthesizeTokens(
                         material,
-                        PaletteSource.PRESET,
-                        MaterialSpec.of(material, 1.0f),
+                        MaterialSpec.of(material),
                         AtmospherePacks.NONE,
+                        false,
                         light,
                         0xFF2563EB,
                         0xFF7C3AED,
                         light ? 0xFFF2F6FC : 0xFF0E1320);
                 int textColor = MaterialRenderer.resolveFloatingToastTextColor(tokens);
                 assertEquals(0xFFF8FAFC, textColor);
-                // Smoked dark toast surface (~0xFF141B29) must exceed 10:1 contrast with toast text
                 assertTrue(ContrastGuard.contrastRatio(textColor, 0xFF141B29) >= 10.0);
             }
         }

@@ -24,7 +24,6 @@ import com.magiii.televipnext.settings.sheets.DeletedMessagesSheet;
 import com.magiii.televipnext.settings.sheets.ForwardAttributionSheet;
 import com.magiii.televipnext.settings.sheets.GhostModeSheet;
 import com.magiii.televipnext.settings.sheets.HiddenChatsSheet;
-import com.magiii.televipnext.settings.sheets.LiquidGlassSheet;
 import com.magiii.televipnext.settings.sheets.MediaFileSizeSheet;
 import com.magiii.televipnext.settings.sheets.MessageTimeFormatSheet;
 import com.magiii.televipnext.settings.sheets.NotificationGuardSheet;
@@ -44,7 +43,7 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * Pure-Java Single-Source-of-Truth registry aggregating all 34 sheets' own {@link UiSheetSpec}
+ * Pure-Java Single-Source-of-Truth registry aggregating all 33 sheets' own {@link UiSheetSpec}
  * declarations ({@code XxxSheet.SPEC}). Section metadata lives exclusively in
  * {@code CoreFeatureCatalog}; screen layout lives exclusively in {@link SettingsScreenSchema}.
  */
@@ -79,7 +78,6 @@ public final class SettingsSheetRegistry {
                 AutoForwardSheet.SPEC,
                 // Tab 2: Appearance
                 DesignStudioSheet.SPEC,
-                LiquidGlassSheet.SPEC,
                 ChatListSheet.SPEC,
                 BottomBarTabsSheet.SPEC,
                 ChatScreenSheet.SPEC,

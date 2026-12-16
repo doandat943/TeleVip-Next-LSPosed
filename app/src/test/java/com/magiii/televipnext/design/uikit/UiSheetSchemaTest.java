@@ -80,7 +80,7 @@ public class UiSheetSchemaTest {
     @Test
     public void cardSheetFactoryMarksEntryCardKindAndNonStealthByDefault() {
         UiSheetSchema<Void> schema = UiSheetSchema
-                .<Void>cardSheet(Keys.LiquidGlass, UiSheetSpec.TAB_APPEARANCE, Keys.LiquidGlass)
+                .<Void>cardSheet(Keys.DesignStudio, UiSheetSpec.TAB_APPEARANCE, Keys.DesignStudio)
                 .build();
         UiSheetSpec spec = schema.toSpec();
         assertEquals(UiSheetSpec.Kind.ENTRY_CARD, spec.kind);

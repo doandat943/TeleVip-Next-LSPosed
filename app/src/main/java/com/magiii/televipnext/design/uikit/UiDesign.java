@@ -118,7 +118,7 @@ public final class UiDesign {
             this.light = t.light;
             this.usesFloatingChrome = t.spec.usesFloatingChrome;
             this.usesInsideSectionHeaders = (t.material != SurfaceMaterial.CLEAN);
-            this.usesSolidBadges = (t.material == SurfaceMaterial.LIQUID_GLASS
+            this.usesSolidBadges = (t.material == SurfaceMaterial.FROSTED_GLASS
                     || t.material == SurfaceMaterial.NEON_AURORA);
             this.cardRadiusDp = t.spec.cardRadiusDp;
             this.dialogRadiusDp = t.spec.dialogRadiusDp;

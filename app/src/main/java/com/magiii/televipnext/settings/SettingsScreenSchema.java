@@ -5,7 +5,6 @@ import com.magiii.televipnext.core.config.FeatureSpec;
 import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.features.hiddenchats.HiddenChatsConfig;
 import com.magiii.televipnext.features.ui.chatlist.HideBottomBarTabs;
-import com.magiii.televipnext.features.ui.theming.LiquidGlass;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -26,7 +25,6 @@ public final class SettingsScreenSchema {
     public enum Visibility {
         ALWAYS,
         HIDDEN_CHATS_VISIBLE,
-        LIQUID_GLASS_SUPPORTED,
         BOTTOM_BAR_TABS_SUPPORTED
     }
 
@@ -250,8 +248,6 @@ public final class SettingsScreenSchema {
         TabSpec appearanceTab = new TabSpec(FeatureSpec.Tab.APPEARANCE.index, Arrays.asList(
                 entryCard(Keys.DesignStudio, Keys.DesignStudioDesc, 0,
                         CoreFeatureCatalog.BadgeIcon.PALETTE, Visibility.ALWAYS),
-                entryCard(Keys.LiquidGlass, Keys.LiquidGlass + "Desc", 0xFF0EA5E9,
-                        CoreFeatureCatalog.BadgeIcon.GLASS, Visibility.LIQUID_GLASS_SUPPORTED),
                 section(Keys.InterfaceLayoutSettings,
                         Arrays.asList(
                                 RowSpec.sheet(Keys.ChatList),
@@ -389,8 +385,6 @@ public final class SettingsScreenSchema {
         switch (visibility) {
             case HIDDEN_CHATS_VISIBLE:
                 return !HiddenChatsConfig.isStealthHiddenInSettings();
-            case LIQUID_GLASS_SUPPORTED:
-                return LiquidGlass.isSupported();
             case BOTTOM_BAR_TABS_SUPPORTED:
                 return HideBottomBarTabs.isSupported();
             default:
@@ -401,7 +395,6 @@ public final class SettingsScreenSchema {
     /** Evaluates whether a sheet ID is currently visible in Settings (shared with Search indexing). */
     public static boolean isSheetVisible(String sheetId) {
         if (Keys.HiddenChats.equals(sheetId)) return isVisible(Visibility.HIDDEN_CHATS_VISIBLE);
-        if (Keys.LiquidGlass.equals(sheetId)) return isVisible(Visibility.LIQUID_GLASS_SUPPORTED);
         if (Keys.BottomBarTabs.equals(sheetId)) return isVisible(Visibility.BOTTOM_BAR_TABS_SUPPORTED);
         return true;
     }

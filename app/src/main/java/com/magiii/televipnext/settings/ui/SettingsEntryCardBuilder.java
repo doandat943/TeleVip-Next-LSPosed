@@ -146,7 +146,7 @@ final class SettingsEntryCardBuilder {
                     textCol, backedItem, backedItem.getNativeTarget(), p);
         }
 
-        int pillMaxWidth = isDesignStudio ? 120 : (Keys.LiquidGlass.equals(sheetId) ? 145 : 135);
+        int pillMaxWidth = isDesignStudio ? 120 : 135;
         final TextView statusPill = createEntryStatusPill(
                 host, p, SettingsSheetRouter.resolveSummaryLabel(host.context, sheetId), pillMaxWidth);
 

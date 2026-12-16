@@ -7,7 +7,6 @@ import com.magiii.televipnext.design.material.SurfaceMaterial;
 import com.magiii.televipnext.design.tokens.ColorTokens;
 import com.magiii.televipnext.design.tokens.ContrastGuard;
 import com.magiii.televipnext.design.tokens.PaletteEngine;
-import com.magiii.televipnext.design.tokens.PaletteSource;
 
 import org.junit.Test;
 
@@ -28,9 +27,9 @@ public class TelegramThemeEngineTest {
         int tint = light ? 0xFFF2F6FC : 0xFF0E1320;
         return PaletteEngine.synthesizeTokens(
                 material,
-                PaletteSource.PRESET,
-                MaterialSpec.of(material, 1.0f),
+                MaterialSpec.of(material),
                 AtmospherePacks.NONE,
+                true,
                 light,
                 accent,
                 secondary,
@@ -104,7 +103,7 @@ public class TelegramThemeEngineTest {
         DesignConfig.State st = activeThemeState();
 
         // 1. Light Day pastel bubble (#E3F5D4) -> stays light pastel so black message text remains legible
-        ColorTokens lightTokens = makeTokens(SurfaceMaterial.LIQUID_GLASS, true, 0xFF6D28D9, 0xFFDB2777);
+        ColorTokens lightTokens = makeTokens(SurfaceMaterial.FROSTED_GLASS, true, 0xFF6D28D9, 0xFFDB2777);
         Integer pastelOut = TelegramThemeEngine.resolveColorOverride(
                 "chat_outBubble", 0xFFE3F5D4, lightTokens, st, false);
         assertNotNull(pastelOut);
@@ -174,38 +173,9 @@ public class TelegramThemeEngineTest {
     }
 
     @Test
-    public void buildAtThemeContentGeneratesValidNativeTelegramThemeLines() {
-        DesignConfig.State cfg = activeThemeState();
-        ColorTokens darkTokens = makeTokens(SurfaceMaterial.NEON_AURORA, false, 0xFFA855F7, 0xFFEC4899);
-        String darkDoc = TelegramThemeEngine.buildAtThemeContent("Sakura Glow", darkTokens, cfg, true);
-
-        assertTrue(darkDoc.startsWith("# TeleVip Next Native Theme Export\n"));
-        assertTrue(darkDoc.contains("# Name: Sakura Glow\n"));
-        assertTrue(darkDoc.contains("# Mode: Dark | Material: neon_aurora\n"));
-        assertTrue(darkDoc.contains("windowBackgroundWhite="));
-        assertTrue(darkDoc.contains("chats_actionBackground="));
-        assertTrue(darkDoc.contains("chat_outBubble="));
-        assertTrue(darkDoc.contains("chat_outBubbleGradient="));
-        assertTrue(darkDoc.contains("chat_inBubble="));
-        assertTrue(darkDoc.contains("chat_wallpaper="));
-        assertTrue(darkDoc.contains("chat_wallpaper_gradient_to3="));
-
-        // Verify every non-comment line is valid key=signedInt format
-        int entries = 0;
-        for (String line : darkDoc.split("\n")) {
-            if (line.isEmpty() || line.startsWith("#")) continue;
-            int eq = line.indexOf('=');
-            assertTrue("Expected key=value format: " + line, eq > 0);
-            Integer.parseInt(line.substring(eq + 1));
-            entries++;
-        }
-        assertTrue("Expected at least 65 native .attheme entries, got " + entries, entries >= 65);
-    }
-
-    @Test
     public void telegram134GlassKeysAndChatWallpaperGradientResolveCleanly() {
         DesignConfig.State st = activeThemeState();
-        ColorTokens lightTokens = makeTokens(SurfaceMaterial.LIQUID_GLASS, true, 0xFF7C3AED, 0xFFEC4899);
+        ColorTokens lightTokens = makeTokens(SurfaceMaterial.FROSTED_GLASS, true, 0xFF7C3AED, 0xFFEC4899);
 
         // Telegram 13.4+ floating glass nav & search keys keep exact alpha while recoloring
         Integer glassTabs = TelegramThemeEngine.resolveColorOverride(
@@ -257,7 +227,7 @@ public class TelegramThemeEngineTest {
         assertTrue("Active dark bottom-bar icon must remain clearly legible on dark nav bar",
                 ContrastGuard.contrastRatio(tabIconDark, 0xFF141820) >= ContrastGuard.MIN_TEXT_CONTRAST);
 
-        ColorTokens lightEmerald = makeTokens(SurfaceMaterial.LIQUID_GLASS, true, 0xFF059669, 0xFF10B981);
+        ColorTokens lightEmerald = makeTokens(SurfaceMaterial.FROSTED_GLASS, true, 0xFF059669, 0xFF10B981);
         Integer tabIconLight = TelegramThemeEngine.resolveColorOverride(
                 "glass_tabSelected", 0xFF007AFF, lightEmerald, st, false);
         assertNotNull(tabIconLight);
@@ -366,12 +336,7 @@ public class TelegramThemeEngineTest {
     }
 
     @Test
-    public void buildAtThemeAndSignaturesMatchActiveFlags() {
-        DesignConfig.State st = activeThemeState();
-        ColorTokens darkTokens = makeTokens(SurfaceMaterial.CLEAN, false, 0xFF38BDF8, 0xFF818CF8);
-        String doc = TelegramThemeEngine.buildAtThemeContent("Test", darkTokens, st, true);
-        assertTrue(doc.contains("chat_outBubbleGradient1="));
-
+    public void colorAndWallpaperSignaturesTrackActiveFlags() {
         DesignConfig.State off = new DesignConfig.State();
         off.applyThemeToTelegram = false;
         off.amoledBlackTelegram = false;
@@ -379,9 +344,14 @@ public class TelegramThemeEngineTest {
         String offSig1 = TelegramThemeEngine.buildColorThemeSignature(off);
         assertEquals("off", offSig1);
         off.material = "neon_aurora";
-        off.palettePreset = "emerald";
-        off.atmosphereMode = "manual";
+        off.atmosphereMode = "pack";
+        off.atmosphereTintUi = true;
         assertEquals(offSig1, TelegramThemeEngine.buildColorThemeSignature(off));
+
+        DesignConfig.State on = activeThemeState();
+        String sigUntinted = TelegramThemeEngine.buildColorThemeSignature(on);
+        on.atmosphereTintUi = true;
+        assertNotEquals(sigUntinted, TelegramThemeEngine.buildColorThemeSignature(on));
 
         assertEquals(DesignConfig.WALLPAPER_MODE_TELEGRAM, TelegramThemeEngine.buildChatWallpaperSignature(off));
         off.telegramChatWallpaperMode = DesignConfig.WALLPAPER_MODE_GRADIENT;

@@ -62,7 +62,7 @@ public final class ChatWallpaperMoodOverlay {
                     midAlpha = light ? 22 : 34;
                     botAlpha = light ? 36 : 52;
                     break;
-                case LIQUID_GLASS:
+                case FROSTED_GLASS:
                     topAlpha = light ? 34 : 46;
                     midAlpha = light ? 16 : 24;
                     botAlpha = light ? 28 : 40;

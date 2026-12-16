@@ -1,6 +1,5 @@
 package com.magiii.televipnext.design.components;
 
-import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.ColorFilter;
@@ -17,7 +16,6 @@ import android.view.View;
 import com.magiii.televipnext.design.atmosphere.AtmosphereArtwork;
 import com.magiii.televipnext.design.atmosphere.AtmosphereEngine;
 import com.magiii.televipnext.design.atmosphere.AtmospherePack;
-import com.magiii.televipnext.design.custom.CustomMediaCache;
 import com.magiii.televipnext.design.material.SurfaceMaterial;
 import com.magiii.televipnext.design.tokens.ContrastGuard;
 
@@ -531,7 +529,6 @@ public final class UiVectorIcons {
     public static Drawable brandEmblemDrawable(SurfaceMaterial material, int cornerRadiusPx) {
         SurfaceMaterial m = material != null ? material : SurfaceMaterial.CLEAN;
         final AtmospherePack pack = AtmosphereEngine.resolveActivePack();
-        final boolean hasCustomBadge = pack.isActive() && !pack.customBadgeBase64.isEmpty();
 
         final boolean hasAccessory = pack.isActive()
                 && pack.emblemHatStyle != AtmospherePack.EmblemHatStyle.NONE;
@@ -542,7 +539,7 @@ public final class UiVectorIcons {
                     GradientDrawable.Orientation.TL_BR,
                     new int[]{pack.accentLight, pack.secondaryLight});
             eyeColor = ContrastGuard.blend(pack.accentLight, pack.secondaryLight, 0.45f);
-        } else if (m == SurfaceMaterial.LIQUID_GLASS) {
+        } else if (m == SurfaceMaterial.FROSTED_GLASS) {
             bg = new GradientDrawable(
                     GradientDrawable.Orientation.TL_BR,
                     new int[]{Color.rgb(56, 189, 248), Color.rgb(0, 122, 255)});
@@ -600,66 +597,7 @@ public final class UiVectorIcons {
         LayerDrawable layer = new LayerDrawable(new Drawable[]{bg, fg});
         int inset = Math.max(2, Math.round(cornerRadiusPx * (hasAccessory ? 0.30f : 0.42f)));
         layer.setLayerInset(1, inset, inset, inset, inset);
-
-        if (!hasCustomBadge) {
-            return layer;
-        }
-        final String badgeKey = pack.customBadgeBase64;
-        return new Drawable() {
-            private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
-            private final Path clip = new Path();
-            private final RectF clipRect = new RectF();
-            private int lastClipW = -1;
-            private int lastClipH = -1;
-            private volatile Bitmap bitmap = CustomMediaCache.getCached(badgeKey);
-            private boolean decodeStarted = false;
-
-            @Override
-            public void draw(Canvas canvas) {
-                Rect b = getBounds();
-                if (b.isEmpty()) return;
-                Bitmap bmp = bitmap;
-                if (bmp == null && !decodeStarted) {
-                    decodeStarted = true;
-                    CustomMediaCache.decodeAsync(badgeKey, decoded -> {
-                        if (decoded != null && !decoded.isRecycled()) {
-                            bitmap = decoded;
-                            invalidateSelf();
-                        }
-                    });
-                }
-                if (bmp != null && !bmp.isRecycled()) {
-                    if (b.width() != lastClipW || b.height() != lastClipH) {
-                        lastClipW = b.width();
-                        lastClipH = b.height();
-                        clipRect.set(b);
-                        clip.reset();
-                        clip.addRoundRect(clipRect, cornerRadiusPx, cornerRadiusPx, Path.Direction.CW);
-                    } else {
-                        clipRect.set(b);
-                    }
-                    canvas.save();
-                    canvas.clipPath(clip);
-                    canvas.drawBitmap(bmp, null, clipRect, paint);
-                    canvas.restore();
-                } else {
-                    layer.setBounds(b);
-                    layer.draw(canvas);
-                }
-            }
-
-            @Override public void setAlpha(int alpha) {
-                paint.setAlpha(alpha);
-                layer.setAlpha(alpha);
-                invalidateSelf();
-            }
-            @Override public void setColorFilter(ColorFilter cf) {
-                paint.setColorFilter(cf);
-                layer.setColorFilter(cf);
-                invalidateSelf();
-            }
-            @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
-        };
+        return layer;
     }
 
     public static Drawable badgeDrawable(boolean solid, int bgColor, int cornerRadiusPx, int iconType, int fgColor) {

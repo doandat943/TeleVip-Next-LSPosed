@@ -1,26 +1,20 @@
 package com.magiii.televipnext.design.custom;
 
 import com.magiii.televipnext.core.config.JsonConfigStore;
+import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.design.atmosphere.AtmosphereEngine;
 import com.magiii.televipnext.design.atmosphere.AtmospherePacks;
-import com.magiii.televipnext.design.material.MaterialSpec;
 import com.magiii.televipnext.design.material.SurfaceMaterial;
-import com.magiii.televipnext.design.tokens.PaletteEngine;
-import com.magiii.televipnext.design.tokens.PaletteSource;
-import com.magiii.televipnext.core.i18n.Keys;
 
-import java.util.ArrayList;
-import java.util.List;
 import java.util.function.Consumer;
 
 /**
- * Single Source of Truth for TeleVip Next's 3-Axis Design, Material, Atmosphere &amp; Custom Theme
+ * Single Source of Truth for TeleVip Next's Surface Material, Wallpapers, and Atmosphere
  * configuration, backed by {@link JsonConfigStore}.
  */
 public final class DesignConfig {
 
-    public static final int SCHEMA_VERSION = 1;
-    public static final int MAX_CUSTOM_THEMES = 24;
+    public static final int SCHEMA_VERSION = 2;
 
     public static final String WALLPAPER_MODE_TELEGRAM = "telegram";
     public static final String WALLPAPER_MODE_GRADIENT = "gradient";
@@ -54,18 +48,14 @@ public final class DesignConfig {
 
     public static final class State {
         public int schemaVersion = SCHEMA_VERSION;
-        /** Axis 2: Surface Material slug ({@code clean}, {@code material_you}, {@code liquid_glass}, {@code neon_aurora}). */
+        /** Surface Material slug ({@code clean}, {@code material_you}, {@code frosted_glass}, {@code neon_aurora}). */
         public String material = SurfaceMaterial.CLEAN.slug;
-        /** Axis 1: Palette source ({@code telegram}, {@code material_you}, {@code preset}, {@code custom}). */
-        public String paletteSource = PaletteSource.TELEGRAM.id;
-        /** Curated preset ID when {@code paletteSource == "preset"}. */
-        public String palettePreset = PaletteEngine.PRESET_DEFAULT_BLUE;
-        /** Corner scale factor in {@code [0.70, 1.35]}. */
-        public float cornerScale = 1.0f;
-        /** Axis 3: Atmosphere mode ({@code auto}, {@code pack}, {@code off}). */
+        /** Atmosphere mode ({@code auto}, {@code pack}, {@code off}). */
         public String atmosphereMode = AtmosphereEngine.MODE_AUTO;
         /** Pinned cultural/holiday pack ID when {@code atmosphereMode == "pack"}. */
         public String atmospherePackId = AtmospherePacks.ID_VIETNAM_NON_LA;
+        /** Opt-in: blend active Atmosphere pack colors into UI accents &amp; buttons (off by default). */
+        public boolean atmosphereTintUi = false;
         /** Particle intensity percentage in {@code [0, 100]}. */
         public int particleIntensity = 80;
         /** User reduced-motion preference (disables ambient particle animation). */
@@ -80,15 +70,15 @@ public final class DesignConfig {
         public boolean applyAtmosphereProfile = true;
         /** Pure #000000 AMOLED Black surface override for Telegram Night/Dark themes. */
         public boolean amoledBlackTelegram = false;
-        /** Master opt-in: project TeleVip's active Surface Material & Color Palette onto Telegram's native UI. */
+        /** Master opt-in: project TeleVip's active Surface Material onto Telegram's native UI. */
         public boolean applyThemeToTelegram = false;
-        /** Recolor Telegram's accents, buttons, badges, switches, tabs, links & checkmarks. */
+        /** Recolor Telegram's accents, buttons, badges, switches, tabs, links &amp; checkmarks. */
         public boolean telegramThemeAccents = true;
-        /** Project active Surface Material's tonal canvas, ActionBar, cards & panels onto Telegram. */
+        /** Project active Surface Material's tonal canvas, ActionBar, cards &amp; panels onto Telegram. */
         public boolean telegramThemeSurfaces = true;
-        /** Harmonize Telegram's outgoing & incoming message bubbles with the active palette. */
+        /** Harmonize Telegram's outgoing &amp; incoming message bubbles with the active material. */
         public boolean telegramThemeBubbles = true;
-        /** Overlay a subtle Material/Palette atmospheric wash on Telegram chat wallpapers. */
+        /** Overlay a subtle Material atmospheric wash on Telegram chat wallpapers. */
         public boolean telegramChatWallpaperTint = false;
         /** Dim Telegram chat wallpapers by {@code 0..75}% behind message bubbles. */
         public int telegramChatWallpaperDim = 0;
@@ -100,26 +90,20 @@ public final class DesignConfig {
         public String telegramMainWallpaperMode = MAIN_WALLPAPER_OFF;
         /** Monotonic version counter bumped whenever user picks or clears a custom main-screen wallpaper photo. */
         public long telegramMainWallpaperImageVer = 0L;
-        /** Apply active Material/Palette tint overlay to main-screen wallpaper. */
+        /** Apply active Material tint overlay to main-screen wallpaper. */
         public boolean telegramMainWallpaperTint = true;
         /** Scrim/dim percentage ({@code 0..85}%) on main-screen wallpaper for chat row readability. */
         public int telegramMainWallpaperDim = 20;
         /** Pre-blur radius ({@code 0..25}) applied to main-screen wallpaper bitmap. */
         public int telegramMainWallpaperBlur = 0;
-        /** Active custom theme ID when {@code paletteSource == "custom"}. */
-        public String activeCustomThemeId = "";
-        /** Saved custom themes created in Custom Theme Studio or imported via {@code .tvtheme.json}. */
-        public List<CustomThemeSpec> customThemes = new ArrayList<>();
 
         public State copy() {
             State c = new State();
             c.schemaVersion = schemaVersion;
             c.material = material;
-            c.paletteSource = paletteSource;
-            c.palettePreset = palettePreset;
-            c.cornerScale = cornerScale;
             c.atmosphereMode = atmosphereMode;
             c.atmospherePackId = atmospherePackId;
+            c.atmosphereTintUi = atmosphereTintUi;
             c.particleIntensity = particleIntensity;
             c.reducedMotion = reducedMotion;
             c.applyAtmosphereToTelegram = applyAtmosphereToTelegram;
@@ -140,22 +124,12 @@ public final class DesignConfig {
             c.telegramMainWallpaperTint = telegramMainWallpaperTint;
             c.telegramMainWallpaperDim = telegramMainWallpaperDim;
             c.telegramMainWallpaperBlur = telegramMainWallpaperBlur;
-            c.activeCustomThemeId = activeCustomThemeId;
-            c.customThemes = new ArrayList<>();
-            if (customThemes != null) {
-                for (CustomThemeSpec t : customThemes) {
-                    if (t != null) c.customThemes.add(t.copy());
-                }
-            }
             return c;
         }
 
         public void normalize() {
             schemaVersion = SCHEMA_VERSION;
             material = SurfaceMaterial.fromSlug(material).slug;
-            paletteSource = PaletteSource.fromId(paletteSource).id;
-            palettePreset = PaletteEngine.normalizePresetId(palettePreset);
-            cornerScale = MaterialSpec.clampCornerScale(cornerScale);
             atmosphereMode = AtmosphereEngine.normalizeMode(atmosphereMode);
             if (!AtmospherePacks.isBuiltInId(atmospherePackId) || AtmospherePacks.ID_NONE.equals(atmospherePackId)) {
                 atmospherePackId = AtmospherePacks.ID_VIETNAM_NON_LA;
@@ -168,60 +142,10 @@ public final class DesignConfig {
             if (telegramMainWallpaperImageVer < 0L) telegramMainWallpaperImageVer = 0L;
             telegramMainWallpaperDim = Math.max(0, Math.min(85, telegramMainWallpaperDim));
             telegramMainWallpaperBlur = Math.max(0, Math.min(25, telegramMainWallpaperBlur));
-            if (customThemes == null) {
-                customThemes = new ArrayList<>();
-            }
-            List<CustomThemeSpec> clean = new ArrayList<>();
-            for (CustomThemeSpec t : customThemes) {
-                if (t == null) continue;
-                t.normalize();
-                clean.add(t);
-                if (clean.size() >= MAX_CUSTOM_THEMES) break;
-            }
-            customThemes = clean;
-            if (activeCustomThemeId == null) {
-                activeCustomThemeId = "";
-            }
-            if (PaletteSource.CUSTOM.id.equals(paletteSource) && findCustomTheme(activeCustomThemeId) == null) {
-                if (!customThemes.isEmpty()) {
-                    activeCustomThemeId = customThemes.get(0).id;
-                } else {
-                    paletteSource = PaletteSource.TELEGRAM.id;
-                    activeCustomThemeId = "";
-                }
-            }
         }
 
         public SurfaceMaterial resolveMaterial() {
-            CustomThemeSpec custom = getActiveCustomTheme();
-            if (custom != null && PaletteSource.CUSTOM.id.equals(paletteSource)) {
-                return custom.resolveMaterial();
-            }
             return SurfaceMaterial.fromSlug(material);
-        }
-
-        public PaletteSource resolvePaletteSource() {
-            return PaletteSource.fromId(paletteSource);
-        }
-
-        public float resolveCornerScale() {
-            CustomThemeSpec custom = getActiveCustomTheme();
-            if (custom != null && PaletteSource.CUSTOM.id.equals(paletteSource)) {
-                return custom.cornerScale;
-            }
-            return cornerScale;
-        }
-
-        public CustomThemeSpec findCustomTheme(String id) {
-            if (id == null || id.isEmpty() || customThemes == null) return null;
-            for (CustomThemeSpec t : customThemes) {
-                if (t != null && id.equals(t.id)) return t;
-            }
-            return null;
-        }
-
-        public CustomThemeSpec getActiveCustomTheme() {
-            return findCustomTheme(activeCustomThemeId);
         }
     }
 
@@ -267,37 +191,7 @@ public final class DesignConfig {
 
     public static void setMaterial(SurfaceMaterial material) {
         if (material == null) return;
-        update(s -> {
-            s.material = material.slug;
-            if (PaletteSource.CUSTOM.id.equals(s.paletteSource)) {
-                CustomThemeSpec active = s.getActiveCustomTheme();
-                if (active != null) {
-                    active.material = material.slug;
-                }
-            }
-        });
-    }
-
-    public static void setPaletteSource(PaletteSource source) {
-        if (source == null) return;
-        update(s -> {
-            s.paletteSource = source.id;
-            if (source == PaletteSource.CUSTOM && s.getActiveCustomTheme() == null) {
-                if (s.customThemes.isEmpty()) {
-                    CustomThemeSpec starter = CustomThemeSpec.createVietnamNonLaStarter();
-                    starter.normalize();
-                    s.customThemes.add(starter);
-                }
-                s.activeCustomThemeId = s.customThemes.get(0).id;
-            }
-        });
-    }
-
-    public static void setPalettePreset(String presetId) {
-        update(s -> {
-            s.paletteSource = PaletteSource.PRESET.id;
-            s.palettePreset = PaletteEngine.normalizePresetId(presetId);
-        });
+        update(s -> s.material = material.slug);
     }
 
     public static void setAtmosphereMode(String mode, String packId) {
@@ -309,24 +203,16 @@ public final class DesignConfig {
         });
     }
 
+    public static void setAtmosphereTintUi(boolean enabled) {
+        update(s -> s.atmosphereTintUi = enabled);
+    }
+
     public static void setParticleIntensity(int intensityPercent) {
         update(s -> s.particleIntensity = Math.max(0, Math.min(100, intensityPercent)));
     }
 
     public static void setReducedMotion(boolean enabled) {
         update(s -> s.reducedMotion = enabled);
-    }
-
-    public static void activateCustomTheme(String id) {
-        if (id == null || id.isEmpty()) return;
-        update(s -> {
-            CustomThemeSpec target = s.findCustomTheme(id);
-            if (target != null) {
-                s.paletteSource = PaletteSource.CUSTOM.id;
-                s.activeCustomThemeId = target.id;
-                s.material = target.material;
-            }
-        });
     }
 
     public static void setApplyAtmosphereToTelegram(boolean enabled) {
@@ -401,59 +287,6 @@ public final class DesignConfig {
 
     public static void setTelegramMainWallpaperBlur(int blurRadius) {
         update(s -> s.telegramMainWallpaperBlur = Math.max(0, Math.min(25, blurRadius)));
-    }
-
-    public static CustomThemeSpec upsertCustomTheme(CustomThemeSpec theme, boolean activate) {
-        if (theme == null) return null;
-        CustomThemeSpec clean = theme.copy();
-        clean.normalize();
-        update(s -> {
-            boolean replaced = false;
-            for (int i = 0; i < s.customThemes.size(); i++) {
-                if (clean.id.equals(s.customThemes.get(i).id)) {
-                    s.customThemes.set(i, clean);
-                    replaced = true;
-                    break;
-                }
-            }
-            if (!replaced) {
-                if (s.customThemes.size() >= MAX_CUSTOM_THEMES) {
-                    s.customThemes.remove(s.customThemes.size() - 1);
-                }
-                s.customThemes.add(0, clean);
-            }
-            if (activate) {
-                s.paletteSource = PaletteSource.CUSTOM.id;
-                s.activeCustomThemeId = clean.id;
-                s.material = clean.material;
-            }
-        });
-        return clean;
-    }
-
-    public static boolean deleteCustomTheme(String id) {
-        if (id == null || id.isEmpty()) return false;
-        final boolean[] removed = {false};
-        update(s -> {
-            for (int i = 0; i < s.customThemes.size(); i++) {
-                if (id.equals(s.customThemes.get(i).id)) {
-                    s.customThemes.remove(i);
-                    removed[0] = true;
-                    break;
-                }
-            }
-            if (id.equals(s.activeCustomThemeId)) {
-                if (!s.customThemes.isEmpty()) {
-                    s.activeCustomThemeId = s.customThemes.get(0).id;
-                } else {
-                    s.activeCustomThemeId = "";
-                    if (PaletteSource.CUSTOM.id.equals(s.paletteSource)) {
-                        s.paletteSource = PaletteSource.TELEGRAM.id;
-                    }
-                }
-            }
-        });
-        return removed[0];
     }
 
     public static State parseFromJson(String json) {

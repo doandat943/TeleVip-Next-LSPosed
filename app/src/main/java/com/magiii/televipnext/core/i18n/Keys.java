@@ -1335,7 +1335,7 @@ public class Keys {
     public static final String AiBuiltinExplainImageTitle = "AiBuiltinExplainImageTitle";
     public static final String AiBuiltinExplainImageDesc = "AiBuiltinExplainImageDesc";
 
-    // 3-Axis Design, Material, Atmosphere & Custom Theme Studio
+    // Unified Design Studio (Style, Wallpapers, Atmosphere & Telegram Liquid Glass)
     public static final String DesignEngineData = "DesignEngineData";
     public static final String DesignStudio = "DesignStudio";
     public static final String DesignStudioDesc = "DesignStudioDesc";
@@ -1344,24 +1344,16 @@ public class Keys {
     public static final String DesignMaterialCleanDesc = "DesignMaterialCleanDesc";
     public static final String DesignMaterialYou = "DesignMaterialYou";
     public static final String DesignMaterialYouDesc = "DesignMaterialYouDesc";
-    public static final String DesignMaterialLiquidGlass = "DesignMaterialLiquidGlass";
-    public static final String DesignMaterialLiquidGlassDesc = "DesignMaterialLiquidGlassDesc";
+    public static final String DesignMaterialFrostedGlass = "DesignMaterialFrostedGlass";
+    public static final String DesignMaterialFrostedGlassDesc = "DesignMaterialFrostedGlassDesc";
     public static final String DesignMaterialNeonAurora = "DesignMaterialNeonAurora";
     public static final String DesignMaterialNeonAuroraDesc = "DesignMaterialNeonAuroraDesc";
-    public static final String DesignPaletteSource = "DesignPaletteSource";
-    public static final String DesignPaletteTelegram = "DesignPaletteTelegram";
-    public static final String DesignPaletteMaterialYou = "DesignPaletteMaterialYou";
-    public static final String DesignPalettePreset = "DesignPalettePreset";
-    public static final String DesignPaletteCustom = "DesignPaletteCustom";
-    public static final String DesignPresetOcean = "DesignPresetOcean";
-    public static final String DesignPresetVietnamLotus = "DesignPresetVietnamLotus";
-    public static final String DesignPresetSakura = "DesignPresetSakura";
-    public static final String DesignPresetEmerald = "DesignPresetEmerald";
-    public static final String DesignPresetAmethyst = "DesignPresetAmethyst";
     public static final String DesignAtmosphere = "DesignAtmosphere";
     public static final String DesignAtmosphereOff = "DesignAtmosphereOff";
     public static final String DesignAtmosphereAuto = "DesignAtmosphereAuto";
     public static final String DesignAtmosphereIntensity = "DesignAtmosphereIntensity";
+    public static final String DesignAtmosphereTintUi = "DesignAtmosphereTintUi";
+    public static final String DesignAtmosphereTintUiDesc = "DesignAtmosphereTintUiDesc";
     public static final String DesignAtmosphereTelegramOverlay = "DesignAtmosphereTelegramOverlay";
     public static final String DesignAtmosphereTelegramOverlayDesc = "DesignAtmosphereTelegramOverlayDesc";
     public static final String DesignPackVietnamNonLa = "DesignPackVietnamNonLa";
@@ -1388,40 +1380,6 @@ public class Keys {
     public static final String DesignPackNewYear = "DesignPackNewYear";
     public static final String DesignPackNewYearDesc = "DesignPackNewYearDesc";
     public static final String DesignGreetingNewYear = "DesignGreetingNewYear";
-    public static final String DesignParticleShape = "DesignParticleShape";
-    public static final String DesignParticleNone = "DesignParticleNone";
-    public static final String DesignParticleLotus = "DesignParticleLotus";
-    public static final String DesignParticleBlossom = "DesignParticleBlossom";
-    public static final String DesignParticleSnowflake = "DesignParticleSnowflake";
-    public static final String DesignParticleStar = "DesignParticleStar";
-    public static final String DesignParticleSakura = "DesignParticleSakura";
-    public static final String DesignParticleMaple = "DesignParticleMaple";
-    public static final String DesignParticleBat = "DesignParticleBat";
-    public static final String DesignParticleFirework = "DesignParticleFirework";
-    public static final String DesignParticleBokeh = "DesignParticleBokeh";
-    public static final String DesignCustomStudioOpen = "DesignCustomStudioOpen";
-    public static final String DesignCustomStudioOpenDesc = "DesignCustomStudioOpenDesc";
-    public static final String DesignCustomThemeName = "DesignCustomThemeName";
-    public static final String DesignCustomAccentColor = "DesignCustomAccentColor";
-    public static final String DesignCustomSecondaryColor = "DesignCustomSecondaryColor";
-    public static final String DesignCustomCornerScale = "DesignCustomCornerScale";
-    public static final String DesignCustomBaseAtmosphere = "DesignCustomBaseAtmosphere";
-    public static final String DesignCustomAttachBadge = "DesignCustomAttachBadge";
-    public static final String DesignCustomAttachBanner = "DesignCustomAttachBanner";
-    public static final String DesignCustomClearImage = "DesignCustomClearImage";
-    public static final String DesignCustomImageAttached = "DesignCustomImageAttached";
-    public static final String DesignCustomImageFailed = "DesignCustomImageFailed";
-    public static final String DesignCustomSaveApply = "DesignCustomSaveApply";
-    public static final String DesignCustomSavedToast = "DesignCustomSavedToast";
-    public static final String DesignCustomExportJson = "DesignCustomExportJson";
-    public static final String DesignCustomImportJson = "DesignCustomImportJson";
-    public static final String DesignCustomExported = "DesignCustomExported";
-    public static final String DesignCustomImportSuccess = "DesignCustomImportSuccess";
-    public static final String DesignCustomImportInvalid = "DesignCustomImportInvalid";
-    public static final String DesignCustomSavedThemes = "DesignCustomSavedThemes";
-    public static final String DesignCustomNewFromPreset = "DesignCustomNewFromPreset";
-    public static final String DesignCustomDeleteTheme = "DesignCustomDeleteTheme";
-    public static final String DesignCustomContrastOk = "DesignCustomContrastOk";
 
     // Message Context Menu & Bookmarks
     public static final String ContextMenus = "ContextMenus";
@@ -1880,9 +1838,11 @@ public class Keys {
     public static final String PlaybackBackgroundVideo = "PlaybackBackgroundVideo";
     public static final String PlaybackBackgroundVideoDesc = "PlaybackBackgroundVideoDesc";
 
-    // Appearance Sheets (Design Studio & Liquid Glass Sheet)
+    // Appearance Sheets (Unified Design Studio)
     public static final String DesignTabStyle = "DesignTabStyle";
+    public static final String DesignTabWallpapers = "DesignTabWallpapers";
     public static final String DesignTabAtmosphere = "DesignTabAtmosphere";
+    public static final String DesignTabGlass = "DesignTabGlass";
     public static final String DesignSectionTelegram = "DesignSectionTelegram";
     public static final String DesignReducedMotion = "DesignReducedMotion";
     public static final String DesignReducedMotionDesc = "DesignReducedMotionDesc";
@@ -1893,7 +1853,6 @@ public class Keys {
 
     // Telegram Live Theme & Surface Engine
     public static final String DesignTelegramThemeSection = "DesignTelegramThemeSection";
-    public static final String DesignWallpaperSection = "DesignWallpaperSection";
     public static final String DesignApplyThemeToTelegram = "DesignApplyThemeToTelegram";
     public static final String DesignApplyThemeToTelegramDesc = "DesignApplyThemeToTelegramDesc";
     public static final String DesignTelegramAccents = "DesignTelegramAccents";
@@ -1914,8 +1873,6 @@ public class Keys {
     public static final String DesignChatWallpaperClearImage = "DesignChatWallpaperClearImage";
     public static final String DesignChatWallpaperSavedToast = "DesignChatWallpaperSavedToast";
     public static final String DesignChatWallpaperFailedToast = "DesignChatWallpaperFailedToast";
-    public static final String DesignCustomExportAtTheme = "DesignCustomExportAtTheme";
-    public static final String DesignCustomExportedAtTheme = "DesignCustomExportedAtTheme";
 
     // Login SMS Fee Bypass & QR Code Login
     public static final String LoginQrButton = "LoginQrButton";
@@ -2154,7 +2111,6 @@ public class Keys {
     public static final String ComposeTranslateFailedToast = "ComposeTranslateFailedToast";
     public static final String CustomFontImportingToast = "CustomFontImportingToast";
     public static final String CustomFontResetConfirm = "CustomFontResetConfirm";
-    public static final String DesignCustomThemeDefaultName = "DesignCustomThemeDefaultName";
     public static final String FilterImportEmptyResponse = "FilterImportEmptyResponse";
     public static final String FilterImportInvalidUrl = "FilterImportInvalidUrl";
     public static final String GhostRemoveExceptionConfirm = "GhostRemoveExceptionConfirm";

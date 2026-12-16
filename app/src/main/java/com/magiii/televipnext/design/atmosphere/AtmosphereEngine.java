@@ -5,10 +5,7 @@ import android.os.SystemClock;
 import android.provider.Settings;
 
 import com.magiii.televipnext.core.utils.MainThread;
-import com.magiii.televipnext.design.custom.CustomThemeSpec;
 import com.magiii.televipnext.design.custom.DesignConfig;
-import com.magiii.televipnext.design.tokens.ContrastGuard;
-import com.magiii.televipnext.design.tokens.PaletteSource;
 
 import java.util.Calendar;
 import java.util.concurrent.ExecutorService;
@@ -91,14 +88,6 @@ public final class AtmosphereEngine {
     public static AtmospherePack resolveActivePack(DesignConfig.State cfg, int year, int month, int day) {
         if (cfg == null) return AtmospherePacks.NONE;
 
-        // If user activated a Custom Theme with custom particles/banner/atmosphere overlay, honor it first
-        if (PaletteSource.CUSTOM.id.equals(cfg.paletteSource)) {
-            CustomThemeSpec custom = cfg.getActiveCustomTheme();
-            if (custom != null && hasCustomAtmosphere(custom)) {
-                return buildPackFromCustomTheme(custom);
-            }
-        }
-
         String mode = normalizeMode(cfg.atmosphereMode);
         if (MODE_OFF.equals(mode)) {
             return AtmospherePacks.NONE;
@@ -171,46 +160,5 @@ public final class AtmosphereEngine {
         } catch (Throwable ignored) {
             return 0L;
         }
-    }
-
-    private static boolean hasCustomAtmosphere(CustomThemeSpec custom) {
-        return custom.resolveParticleShape() != ParticleShape.NONE
-                || custom.hasHeaderBanner()
-                || custom.hasBadgeImage()
-                || !AtmospherePacks.ID_NONE.equals(custom.baseAtmosphereId);
-    }
-
-    private static AtmospherePack buildPackFromCustomTheme(CustomThemeSpec custom) {
-        AtmospherePack base = AtmospherePacks.byId(custom.baseAtmosphereId);
-        int accL = ContrastGuard.parseHexColor(custom.accentLight, base.accentLight);
-        int accD = ContrastGuard.parseHexColor(custom.accentDark, base.accentDark);
-        int secL = ContrastGuard.parseHexColor(custom.secondaryLight, base.secondaryLight);
-        int secD = ContrastGuard.parseHexColor(custom.secondaryDark, base.secondaryDark);
-        int pColL = ContrastGuard.parseHexColor(custom.particleColorLight, accL);
-        int pColD = ContrastGuard.parseHexColor(custom.particleColorDark, accD);
-
-        ParticleShape shape = custom.resolveParticleShape() != ParticleShape.NONE
-                ? custom.resolveParticleShape()
-                : base.particleShape;
-        float density = custom.resolveParticleShape() != ParticleShape.NONE
-                ? custom.particleDensity
-                : base.particleDensity;
-        AtmospherePack.HeaderMotif motif = custom.hasHeaderBanner()
-                ? AtmospherePack.HeaderMotif.CUSTOM_BANNER
-                : base.headerMotif;
-
-        return AtmospherePack.builder("custom:" + custom.id)
-                .customTitle(custom.name)
-                .keys(base.titleKey, base.subtitleKey, base.greetingKey)
-                .accents(accL, accD, secL, secD)
-                .backdropWash(ContrastGuard.withAlpha(accL, 20), ContrastGuard.withAlpha(accD, 28))
-                .particles(
-                        shape,
-                        density,
-                        new int[]{pColL, ContrastGuard.blend(pColL, secL, 0.5f), accL},
-                        new int[]{pColD, ContrastGuard.blend(pColD, secD, 0.5f), accD})
-                .artwork(base.emblemHatStyle, motif)
-                .customMedia(custom.badgeImageWebpBase64, custom.headerBannerWebpBase64)
-                .build();
     }
 }

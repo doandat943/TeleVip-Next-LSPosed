@@ -952,20 +952,18 @@ public final class DiagnosticReportBuilder {
                     atmosphereId = pack.id;
                 }
                 StringBuilder ex = new StringBuilder();
-                ex.append("Palette: ").append(ds.paletteSource);
-                if ("preset".equals(ds.paletteSource) && ds.palettePreset != null && !ds.palettePreset.isEmpty()) {
-                    ex.append('(').append(ds.palettePreset).append(')');
-                }
+                if (ds.atmosphereTintUi) ex.append("TintUi");
                 if (ds.applyThemeToTelegram) {
-                    ex.append(" · TeleTheme(")
+                    if (ex.length() > 0) ex.append(" · ");
+                    ex.append("TeleTheme(")
                             .append(ds.telegramThemeAccents ? "A" : "-")
                             .append(ds.telegramThemeSurfaces ? "S" : "-")
                             .append(ds.telegramThemeBubbles ? "B" : "-")
                             .append(')');
                 }
-                if (ds.amoledBlackTelegram) ex.append(" · AMOLED");
-                if (Math.abs(ds.cornerScale - 1.0f) > 0.01f) {
-                    ex.append(String.format(Locale.US, " · Corner:%.2fx", ds.cornerScale));
+                if (ds.amoledBlackTelegram) {
+                    if (ex.length() > 0) ex.append(" · ");
+                    ex.append("AMOLED");
                 }
                 extraUi = ex.toString();
             }

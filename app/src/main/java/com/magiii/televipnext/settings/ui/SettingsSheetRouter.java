@@ -87,7 +87,6 @@ import com.magiii.televipnext.settings.sheets.CustomFontSheet;
 import com.magiii.televipnext.settings.sheets.DeletedMessagesSheet;
 import com.magiii.televipnext.settings.sheets.GhostModeSheet;
 import com.magiii.televipnext.settings.sheets.HiddenChatsSheet;
-import com.magiii.televipnext.settings.sheets.LiquidGlassSheet;
 import com.magiii.televipnext.settings.sheets.MediaFileSizeSheet;
 import com.magiii.televipnext.settings.sheets.ContextMenusSheet;
 import com.magiii.televipnext.settings.sheets.MessageTimeFormatSheet;
@@ -108,8 +107,8 @@ import java.util.Set;
 import java.util.function.Function;
 
 /**
- * Single runtime dispatch map for all 34 sheets registered in {@link SettingsSheetRegistry}
- * (27 setting-row sheets, 6 entry cards, and Credits).
+ * Single runtime dispatch map for all 33 sheets registered in {@link SettingsSheetRegistry}
+ * (27 setting-row sheets, 5 entry cards, and Credits).
  *
  * <p>Every sheet key maps to one {@link SheetBinding} (summary pill label + modal launcher
  * automatically wrapped in {@link SettingsSheetNavigationHost#runInSheetScope}), while section
@@ -510,18 +509,14 @@ public final class SettingsSheetRouter {
                     }
                 }));
 
-        // Entry-card sheets (6) + Credits (1)
+        // Entry-card sheets (5) + Credits (1)
         reg(m, Keys.DesignStudio,
                 ctx -> Translator.get(DesignConfig.getState().resolveMaterial().labelKey),
-                (ctx, item, p, cb) -> DesignStudioSheet.show(ctx, cb::onDesignChanged));
-
-        reg(m, Keys.LiquidGlass,
-                ctx -> LiquidGlassSheet.resolveSummaryLabel(),
-                (ctx, item, p, cb) -> LiquidGlassSheet.show(ctx, p, () -> {
-                    cb.onLabelChanged(resolveSummaryLabel(ctx, Keys.LiquidGlass));
-                    if (item != null) {
+                (ctx, item, p, cb) -> DesignStudioSheet.show(ctx, cb::onDesignChanged, () -> {
+                    ConfigItem lgItem = ConfigManager.liquidGlass;
+                    if (lgItem != null) {
                         if (LiquidGlass.hasActiveOverride(LiquidGlass.getMode(), LiquidGlass.isDefaultTuning())) {
-                            cb.onNativeItemEnabled(item);
+                            cb.onNativeItemEnabled(lgItem);
                         } else {
                             cb.onRefreshNativeChips();
                         }

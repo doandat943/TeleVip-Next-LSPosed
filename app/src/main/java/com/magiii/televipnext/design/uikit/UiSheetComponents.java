@@ -9,7 +9,9 @@ import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewParent;
 import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -31,6 +33,91 @@ public final class UiSheetComponents {
     public static final int BUTTON_DANGER = 2;
     public static final int BUTTON_WARNING = 3;
     public static final int BUTTON_ACCENT_SOFT = 4;
+
+    private static final int TAG_EXPAND_RUNNER = 0x5456_4558;
+
+    /**
+     * Descriptor for one child toggle inside an {@link ExpandableSwitchGroup}.
+     */
+    public static final class ExpandableChildSpec {
+        public final UiOptionSpec opt;
+        public final String title;
+        public final String desc;
+        public final BoolGetter getter;
+        public final BoolSetter setter;
+
+        public ExpandableChildSpec(
+                UiOptionSpec opt,
+                String title,
+                String desc,
+                BoolGetter getter,
+                BoolSetter setter) {
+            this.opt = opt;
+            this.title = title;
+            this.desc = desc;
+            this.getter = getter;
+            this.setter = setter;
+        }
+    }
+
+    /**
+     * Handle returned by {@link #addExpandableSwitchGroup} exposing the parent header row,
+     * master switch, child rows, and programmatic expand/sync controls.
+     */
+    public static final class ExpandableSwitchGroup {
+        public final LinearLayout wrapper;
+        public final LinearLayout parentRow;
+        public final LinearLayout childrenContainer;
+        public final LinearLayout[] childRows;
+        public final UiDesign.PillSwitchView masterSwitch;
+        public final UiDesign.PillSwitchView[] childSwitches;
+        private final Runnable expandAction;
+        private final Runnable syncAction;
+
+        ExpandableSwitchGroup(
+                LinearLayout wrapper,
+                LinearLayout parentRow,
+                LinearLayout childrenContainer,
+                LinearLayout[] childRows,
+                UiDesign.PillSwitchView masterSwitch,
+                UiDesign.PillSwitchView[] childSwitches,
+                Runnable expandAction,
+                Runnable syncAction) {
+            this.wrapper = wrapper;
+            this.parentRow = parentRow;
+            this.childrenContainer = childrenContainer;
+            this.childRows = childRows;
+            this.masterSwitch = masterSwitch;
+            this.childSwitches = childSwitches;
+            this.expandAction = expandAction;
+            this.syncAction = syncAction;
+        }
+
+        public void expand() {
+            expandAction.run();
+        }
+
+        public void sync() {
+            syncAction.run();
+        }
+    }
+
+    /**
+     * Walks upward from {@code view} and expands any collapsed {@link ExpandableSwitchGroup}
+     * containers so deep-link / search arrival always reveals and scrolls cleanly to child rows.
+     */
+    public static void ensureAncestorsExpanded(View view) {
+        if (view == null) return;
+        ViewParent cur = view.getParent();
+        while (cur instanceof View) {
+            View v = (View) cur;
+            Object tag = v.getTag(TAG_EXPAND_RUNNER);
+            if (tag instanceof Runnable) {
+                ((Runnable) tag).run();
+            }
+            cur = v.getParent();
+        }
+    }
 
     public interface BoolGetter {
         boolean get();
@@ -201,11 +288,15 @@ public final class UiSheetComponents {
     }
 
     public static View createDivider(Context ctx, UiDesign.Palette p) {
+        return createDivider(ctx, p, 16);
+    }
+
+    public static View createDivider(Context ctx, UiDesign.Palette p, int startInsetDp) {
         View div = new View(ctx);
         div.setBackgroundColor(p.divider);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(ctx, 0.7f)));
-        lp.setMarginStart(dp(ctx, 16));
+        lp.setMarginStart(dp(ctx, startInsetDp));
         lp.setMarginEnd(dp(ctx, 16));
         div.setLayoutParams(lp);
         return div;
@@ -332,6 +423,302 @@ public final class UiSheetComponents {
 
         card.addView(row, matchWrap());
         return sw;
+    }
+
+    /**
+     * Adds a {@code Hide Seen}-style collapsible switch group inside {@code card}:
+     * compact 1-row header with title, inline {@code N/M ▾} badge pill, vertical divider, and
+     * master switch on the trailing edge; tapping the text area smoothly expands/collapses the
+     * indented child toggles.
+     */
+    public static ExpandableSwitchGroup addExpandableSwitchGroup(
+            Context ctx,
+            UiDesign.Palette p,
+            boolean rtl,
+            LinearLayout card,
+            String title,
+            String desc,
+            BoolGetter masterGetter,
+            BoolSetter masterSetter,
+            ExpandableChildSpec[] children,
+            boolean[] expandedState,
+            Runnable onUpdate,
+            boolean withDivider) {
+        if (withDivider) {
+            card.addView(createDivider(ctx, p));
+        }
+        final int total = children != null ? children.length : 0;
+        final boolean[] expanded = (expandedState != null && expandedState.length > 0)
+                ? expandedState
+                : new boolean[]{false};
+
+        LinearLayout wrapper = new LinearLayout(ctx);
+        wrapper.setOrientation(LinearLayout.VERTICAL);
+
+        LinearLayout parentRow = new LinearLayout(ctx);
+        parentRow.setOrientation(LinearLayout.HORIZONTAL);
+        parentRow.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        parentRow.setGravity(Gravity.CENTER_VERTICAL);
+        parentRow.setMinimumHeight(dp(ctx, 52));
+        parentRow.setPadding(dp(ctx, 16), dp(ctx, 12), dp(ctx, 16), dp(ctx, 12));
+        parentRow.setBackground(UiDesign.createRowRipple(p.ripple));
+
+        LinearLayout textCol = new LinearLayout(ctx);
+        textCol.setOrientation(LinearLayout.VERTICAL);
+        textCol.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
+
+        LinearLayout titleRow = new LinearLayout(ctx);
+        titleRow.setOrientation(LinearLayout.HORIZONTAL);
+        titleRow.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        titleRow.setGravity(Gravity.CENTER_VERTICAL);
+
+        TextView titleTv = new TextView(ctx);
+        titleTv.setText(title);
+        titleTv.setTextColor(p.textPrimary);
+        titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f);
+        titleTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
+        titleTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+        LinearLayout.LayoutParams titleTvLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+
+        final UiDesign.ValuePillBadge countBadge = total > 0
+                ? UiDesign.createCompactExpandableCountPill(ctx, p, "0/" + total, rtl)
+                : null;
+        if (countBadge != null) {
+            LinearLayout.LayoutParams badgeLp = wrapWrap();
+            if (rtl) {
+                badgeLp.rightMargin = dp(ctx, 8);
+                titleRow.addView(countBadge.root, badgeLp);
+                titleRow.addView(titleTv, titleTvLp);
+            } else {
+                badgeLp.leftMargin = dp(ctx, 8);
+                titleRow.addView(titleTv, titleTvLp);
+                titleRow.addView(countBadge.root, badgeLp);
+            }
+        } else {
+            titleRow.addView(titleTv, titleTvLp);
+        }
+
+        LinearLayout.LayoutParams titleRowLp = wrapWrap();
+        titleRowLp.gravity = rtl ? Gravity.RIGHT : Gravity.LEFT;
+        textCol.addView(titleRow, titleRowLp);
+
+        if (desc != null && !desc.isEmpty()) {
+            TextView subTv = new TextView(ctx);
+            subTv.setText(desc);
+            subTv.setTextColor(p.textSecondary);
+            subTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+            subTv.setLineSpacing(dp(ctx, 1.5f), 1.0f);
+            subTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
+            subTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+            LinearLayout.LayoutParams subLp = matchWrap();
+            subLp.topMargin = dp(ctx, 2.5f);
+            textCol.addView(subTv, subLp);
+        }
+
+        final UiDesign.PillSwitchView masterSw = new UiDesign.PillSwitchView(ctx, masterGetter.get(), p);
+        FrameLayout swHitZone = new FrameLayout(ctx);
+        swHitZone.setMinimumWidth(dp(ctx, 52));
+        swHitZone.setMinimumHeight(dp(ctx, 44));
+        swHitZone.setForeground(UiDesign.createPillRippleOverlay(p.ripple, dp(ctx, 12)));
+        swHitZone.addView(masterSw, new FrameLayout.LayoutParams(dp(ctx, 48), dp(ctx, 28), Gravity.CENTER));
+
+        View vDiv = new View(ctx);
+        vDiv.setBackgroundColor(p.divider);
+        LinearLayout.LayoutParams vDivLp = new LinearLayout.LayoutParams(Math.max(1, dp(ctx, 0.7f)), dp(ctx, 26));
+        LinearLayout.LayoutParams textLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        LinearLayout.LayoutParams swZoneLp = new LinearLayout.LayoutParams(dp(ctx, 52), dp(ctx, 44));
+        if (rtl) {
+            swZoneLp.rightMargin = dp(ctx, 10);
+            textLp.leftMargin = dp(ctx, 12);
+            parentRow.addView(swHitZone, swZoneLp);
+            parentRow.addView(vDiv, vDivLp);
+            parentRow.addView(textCol, textLp);
+        } else {
+            textLp.rightMargin = dp(ctx, 12);
+            swZoneLp.leftMargin = dp(ctx, 10);
+            parentRow.addView(textCol, textLp);
+            parentRow.addView(vDiv, vDivLp);
+            parentRow.addView(swHitZone, swZoneLp);
+        }
+
+        final LinearLayout childrenContainer = new LinearLayout(ctx);
+        childrenContainer.setOrientation(LinearLayout.VERTICAL);
+        childrenContainer.setVisibility(expanded[0] ? View.VISIBLE : View.GONE);
+        if (countBadge != null) {
+            countBadge.chevron.setRotation(expanded[0] ? 180f : 0f);
+        }
+
+        final LinearLayout[] childRows = new LinearLayout[total];
+        final UiDesign.PillSwitchView[] childSwitches = new UiDesign.PillSwitchView[total];
+
+        final Runnable syncUi = () -> {
+            boolean masterOn = masterGetter.get();
+            int enabledCount = 0;
+            for (int i = 0; i < total; i++) {
+                boolean on = children[i].getter.get();
+                if (masterOn && on) enabledCount++;
+                if (childSwitches[i] != null) {
+                    childSwitches[i].setChecked(masterOn && on, true);
+                }
+            }
+            masterSw.setChecked(masterOn, true);
+            if (countBadge != null) {
+                countBadge.label.setText(enabledCount + "/" + total);
+            }
+            childrenContainer.setAlpha(masterOn ? 1f : 0.62f);
+        };
+
+        final Runnable applyExpanded = () -> {
+            childrenContainer.setVisibility(expanded[0] ? View.VISIBLE : View.GONE);
+            if (countBadge != null) {
+                countBadge.chevron.animate()
+                        .rotation(expanded[0] ? 180f : 0f)
+                        .setDuration(180)
+                        .start();
+            }
+        };
+
+        final Runnable expandNow = () -> {
+            if (!expanded[0]) {
+                expanded[0] = true;
+                childrenContainer.setVisibility(View.VISIBLE);
+                if (countBadge != null) {
+                    countBadge.chevron.setRotation(180f);
+                }
+            }
+        };
+        childrenContainer.setTag(TAG_EXPAND_RUNNER, expandNow);
+
+        for (int i = 0; i < total; i++) {
+            final int idx = i;
+            final ExpandableChildSpec spec = children[i];
+            childrenContainer.addView(createDivider(ctx, p, 32));
+
+            LinearLayout childRow = new LinearLayout(ctx);
+            childRow.setOrientation(LinearLayout.HORIZONTAL);
+            childRow.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+            childRow.setGravity(Gravity.CENTER_VERTICAL);
+            childRow.setMinimumHeight(dp(ctx, 48));
+            childRow.setPadding(
+                    rtl ? dp(ctx, 16) : dp(ctx, 32),
+                    dp(ctx, 11),
+                    rtl ? dp(ctx, 32) : dp(ctx, 16),
+                    dp(ctx, 11));
+            childRow.setBackground(UiDesign.createRowRipple(p.ripple));
+
+            LinearLayout cTextCol = new LinearLayout(ctx);
+            cTextCol.setOrientation(LinearLayout.VERTICAL);
+            cTextCol.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
+
+            TextView cTitle = new TextView(ctx);
+            cTitle.setText(spec.title);
+            cTitle.setTextColor(p.textPrimary);
+            cTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f);
+            cTitle.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
+            cTitle.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+            cTextCol.addView(cTitle, matchWrap());
+
+            if (spec.desc != null && !spec.desc.isEmpty()) {
+                TextView cSub = new TextView(ctx);
+                cSub.setText(spec.desc);
+                cSub.setTextColor(p.textSecondary);
+                cSub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+                cSub.setLineSpacing(dp(ctx, 1.5f), 1.0f);
+                cSub.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
+                cSub.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+                LinearLayout.LayoutParams csLp = matchWrap();
+                csLp.topMargin = dp(ctx, 2);
+                cTextCol.addView(cSub, csLp);
+            }
+
+            UiDesign.PillSwitchView cSw = new UiDesign.PillSwitchView(
+                    ctx, masterGetter.get() && spec.getter.get(), p);
+            childSwitches[idx] = cSw;
+
+            LinearLayout.LayoutParams cTextLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            LinearLayout.LayoutParams cSwLp = new LinearLayout.LayoutParams(dp(ctx, 48), dp(ctx, 28));
+            if (rtl) {
+                cSwLp.rightMargin = dp(ctx, 12);
+                childRow.addView(cSw, cSwLp);
+                childRow.addView(cTextCol, cTextLp);
+            } else {
+                cTextLp.rightMargin = dp(ctx, 12);
+                childRow.addView(cTextCol, cTextLp);
+                childRow.addView(cSw, cSwLp);
+            }
+
+            Runnable toggleChild = () -> {
+                boolean wasMasterOn = masterGetter.get();
+                boolean next = !(wasMasterOn && spec.getter.get());
+                spec.setter.set(next);
+                if (next && !wasMasterOn) {
+                    masterSetter.set(true);
+                } else if (!next && wasMasterOn) {
+                    boolean anyLeft = false;
+                    for (ExpandableChildSpec c : children) {
+                        if (c.getter.get()) {
+                            anyLeft = true;
+                            break;
+                        }
+                    }
+                    if (!anyLeft) {
+                        masterSetter.set(false);
+                    }
+                }
+                syncUi.run();
+                cSw.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+                if (onUpdate != null) onUpdate.run();
+            };
+            childRow.setOnClickListener(v -> toggleChild.run());
+            cSw.setOnClickListener(v -> toggleChild.run());
+
+            childRows[idx] = childRow;
+            childrenContainer.addView(childRow, matchWrap());
+        }
+
+        Runnable toggleMaster = () -> {
+            boolean next = !masterGetter.get();
+            if (next && total > 0) {
+                boolean anyChildOn = false;
+                for (ExpandableChildSpec c : children) {
+                    if (c.getter.get()) {
+                        anyChildOn = true;
+                        break;
+                    }
+                }
+                if (!anyChildOn) {
+                    for (ExpandableChildSpec c : children) {
+                        c.setter.set(true);
+                    }
+                }
+            }
+            masterSetter.set(next);
+            syncUi.run();
+            masterSw.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+            if (onUpdate != null) onUpdate.run();
+        };
+        swHitZone.setOnClickListener(v -> toggleMaster.run());
+        masterSw.setOnClickListener(v -> toggleMaster.run());
+
+        parentRow.setOnClickListener(v -> {
+            if (total == 0) {
+                toggleMaster.run();
+                return;
+            }
+            expanded[0] = !expanded[0];
+            v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+            applyExpanded.run();
+        });
+
+        wrapper.addView(parentRow, matchWrap());
+        wrapper.addView(childrenContainer, matchWrap());
+        card.addView(wrapper, matchWrap());
+        syncUi.run();
+
+        return new ExpandableSwitchGroup(
+                wrapper, parentRow, childrenContainer, childRows,
+                masterSw, childSwitches, expandNow, syncUi);
     }
 
     /**

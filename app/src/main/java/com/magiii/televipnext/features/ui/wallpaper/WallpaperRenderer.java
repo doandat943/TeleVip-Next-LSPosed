@@ -82,7 +82,7 @@ public final class WallpaperRenderer {
                             ContrastGuard.blend(0xFF0A1026, acc, 0.24f),
                             ContrastGuard.blend(0xFF190C2C, glow2, 0.30f)
                     };
-                case LIQUID_GLASS:
+                case FROSTED_GLASS:
                     return new int[]{
                             ContrastGuard.blend(0xFF0B1424, glow1, 0.22f),
                             ContrastGuard.blend(0xFF0E1B30, acc, 0.20f),
@@ -115,7 +115,7 @@ public final class WallpaperRenderer {
                         ContrastGuard.blend(0xFFF0F6FF, acc, 0.22f),
                         ContrastGuard.blend(0xFFF8EEFF, glow2, 0.25f)
                 };
-            case LIQUID_GLASS:
+            case FROSTED_GLASS:
                 return new int[]{
                         ContrastGuard.blend(0xFFF2F8FF, glow1, 0.20f),
                         ContrastGuard.blend(0xFFEDF4FD, acc, 0.18f),
