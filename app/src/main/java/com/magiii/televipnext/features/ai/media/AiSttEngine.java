@@ -54,6 +54,7 @@ import okio.BufferedSink;
 public final class AiSttEngine {
 
     public static final long MAX_AUDIO_BYTES = 24L * 1024L * 1024L;
+    public static final long MAX_GEMINI_AUDIO_BYTES = 14L * 1024L * 1024L;
     private static final MediaType JSON_MEDIA = MediaType.get("application/json; charset=utf-8");
     private static final Gson GSON = new GsonBuilder().disableHtmlEscaping().create();
 
@@ -86,6 +87,8 @@ public final class AiSttEngine {
         if (base.endsWith("/audio/transcriptions")) return base;
         if (base.endsWith("/responses")) {
             base = base.substring(0, base.length() - "/responses".length());
+        } else if (base.endsWith("/chat/completions")) {
+            base = base.substring(0, base.length() - "/chat/completions".length());
         }
         return base + "/audio/transcriptions";
     }
@@ -215,8 +218,12 @@ public final class AiSttEngine {
     }
 
     public static boolean isAudioSttSupported() {
-        AiResolvedModel resolved = AiConfig.resolveModel(AiTaskSlot.AUDIO_STT);
-        return resolved != null && resolved.isReady() && resolved.resolveProtocol() != AiProtocol.ANTHROPIC;
+        AiConfig.State st = AiConfig.getState();
+        AiResolvedModel resolved = st.resolveModel(AiTaskSlot.AUDIO_STT);
+        if (resolved == null || !resolved.isReady() || resolved.resolveProtocol() == AiProtocol.ANTHROPIC) {
+            return false;
+        }
+        return st.hasExplicitRoute(AiTaskSlot.AUDIO_STT) || AiConfig.isSttCapableModel(resolved);
     }
 
     public static SttResult transcribeFile(File sourceFile, File tempCacheDir, boolean allowCleanupPass) throws IOException {
@@ -264,8 +271,11 @@ public final class AiSttEngine {
                     audioToUpload = tempExtracted;
                 }
             }
-            if (audioToUpload.length() > MAX_AUDIO_BYTES) {
-                throw new IOException("Audio exceeds 24 MB upload limit");
+            long maxAllowedBytes = proto == AiProtocol.GEMINI_NATIVE ? MAX_GEMINI_AUDIO_BYTES : MAX_AUDIO_BYTES;
+            if (audioToUpload.length() > maxAllowedBytes) {
+                throw new IOException(proto == AiProtocol.GEMINI_NATIVE
+                        ? "Audio exceeds 14 MB Gemini inline upload limit"
+                        : "Audio exceeds 24 MB upload limit");
             }
             if (handle != null && handle.isCancelled()) {
                 throw new IOException("Cancelled");
@@ -300,7 +310,11 @@ public final class AiSttEngine {
                                 .quickTimeout(true)
                                 .build(), handle);
                         if (cleaned != null && !cleaned.text.trim().isEmpty()) {
-                            finalText = cleaned.text.trim();
+                            String sanitized = com.magiii.televipnext.features.ai.core.AiModelUtil
+                                    .cleanPlainOutput(cleaned.text, null);
+                            if (!sanitized.isEmpty()) {
+                                finalText = sanitized;
+                            }
                         }
                     } catch (Throwable ignored) {}
                 }

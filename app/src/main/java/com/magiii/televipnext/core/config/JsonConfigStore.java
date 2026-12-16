@@ -194,8 +194,8 @@ public final class JsonConfigStore<T> {
         if (normalizer != null) {
             normalizer.accept(working);
         }
-        T toPersist = beforeSave != null ? beforeSave.apply(cloneState(working)) : working;
         try {
+            T toPersist = beforeSave != null ? beforeSave.apply(cloneState(working)) : working;
             String json = customSerializer != null
                     ? customSerializer.apply(toPersist)
                     : gson.toJson(toPersist);

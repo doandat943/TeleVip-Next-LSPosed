@@ -120,6 +120,26 @@ public final class AiModelUtil {
         return "<" + tag + ">\n" + (content != null ? content : "") + "\n</" + tag + ">";
     }
 
+    public static String resolveLanguageDisplayName(String langCode) {
+        if (langCode != null && !langCode.trim().isEmpty()
+                && !Translator.LANG_AUTO.equalsIgnoreCase(langCode.trim())) {
+            String tag = langCode.trim().replace("-r", "-").replace('_', '-');
+            if ("zh-CN".equalsIgnoreCase(tag) || "zh-Hans".equalsIgnoreCase(tag)) {
+                return "Simplified Chinese";
+            }
+            if ("zh-TW".equalsIgnoreCase(tag) || "zh-Hant".equalsIgnoreCase(tag)) {
+                return "Traditional Chinese";
+            }
+            Locale loc = Locale.forLanguageTag(tag);
+            String name = loc.getDisplayLanguage(Locale.ENGLISH);
+            if (name != null && !name.trim().isEmpty() && !name.equalsIgnoreCase("und")) {
+                return name;
+            }
+            return tag;
+        }
+        return resolvePreferredLanguageName();
+    }
+
     public static String resolvePreferredLanguageName() {
         try {
             String code = Translator.getCurrentLangCode();

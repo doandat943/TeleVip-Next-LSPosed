@@ -246,4 +246,23 @@ public class JsonConfigStoreTest {
         assertEquals(0, notifications.get());
         assertEquals(77, store.get().limit);
     }
+
+    @Test
+    public void beforeSaveExceptionReturnsFalseWithoutCrashingOrCorruptingState() {
+        JsonConfigStore.InMemoryStorage mem = new JsonConfigStore.InMemoryStorage();
+        JsonConfigStore<SampleState> store = JsonConfigStore
+                .builder(SampleState.class, mem, SampleState::new)
+                .copy(SampleState::copy)
+                .beforeSave(s -> {
+                    throw new IllegalStateException("AndroidKeyStore encryption unavailable");
+                })
+                .build();
+
+        int prevVersion = store.getVersion();
+        SampleState updated = new SampleState();
+        updated.limit = 42;
+        assertFalse(store.save(updated));
+        assertEquals(prevVersion, store.getVersion());
+        assertEquals(10, store.get().limit);
+    }
 }

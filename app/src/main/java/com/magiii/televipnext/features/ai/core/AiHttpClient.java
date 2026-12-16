@@ -67,7 +67,7 @@ public final class AiHttpClient {
         return BASE_HTTP.newBuilder();
     }
 
-    private static final OkHttpClient QUICK_HTTP = BASE_HTTP.newBuilder()
+    static final OkHttpClient QUICK_HTTP = BASE_HTTP.newBuilder()
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(45, TimeUnit.SECONDS)
             .writeTimeout(20, TimeUnit.SECONDS)
@@ -138,8 +138,11 @@ public final class AiHttpClient {
     /** Per-provider round-robin counters for multi-key pools. */
     private static final ConcurrentHashMap<String, AtomicInteger> KEY_COUNTERS = new ConcurrentHashMap<>();
 
-    /** Pairs of {@code baseUrl|model} known to reject optional params (temperature / reasoning / stream_options). */
+    /** Pairs of {@code baseUrl|model} known to reject optional params (temperature / reasoning / max_tokens). */
     static final Set<String> OPTIONAL_PARAM_REJECTED = ConcurrentHashMap.newKeySet();
+
+    /** Pairs of {@code baseUrl|model} known to reject OpenAI Chat {@code stream_options} without poisoning other params. */
+    static final Set<String> STREAM_OPTIONS_REJECTED = ConcurrentHashMap.newKeySet();
 
     private static final Object BATCH_LOCK = new Object();
     private static int activeBatchInFlight = 0;
@@ -376,8 +379,10 @@ public final class AiHttpClient {
         AiCallHandle handle = new AiCallHandle();
         STREAM_EXECUTOR.execute(() -> {
             long startNs = System.nanoTime();
+            AiResolvedModel activeModel = null;
             try {
                 AiResolvedModel primary = resolveEffectiveModel(request);
+                activeModel = primary;
                 enforceLocalOnly(primary, request);
                 AtomicBoolean emittedAny = new AtomicBoolean(false);
                 AiStreamListener trackingListener = new AiStreamListener() {
@@ -417,6 +422,7 @@ public final class AiHttpClient {
                             && shouldFailoverToFallbackModel(primaryErr)) {
                         AiResolvedModel fallback = AiConfig.resolveFallbackModel(primary);
                         if (canFailoverTo(primary, fallback, request)) {
+                            activeModel = fallback;
                             AiResponse fbRes = streamWithModel(
                                     fallback, request, handle, trackingListener, startNs);
                             if (!handle.isCancelled() && listener != null) {
@@ -429,7 +435,7 @@ public final class AiHttpClient {
                 }
             } catch (Throwable err) {
                 if (!handle.isCancelled()) {
-                    recordFailureBreadcrumb(null, err);
+                    recordFailureBreadcrumb(activeModel, err);
                     if (listener != null) {
                         listener.onError(err);
                     }
@@ -449,6 +455,7 @@ public final class AiHttpClient {
         AiProtocol proto = resolved.resolveProtocol();
         String pairKey = optionalParamPairKey(resolved);
         boolean includeOptional = !OPTIONAL_PARAM_REJECTED.contains(pairKey);
+        boolean includeStreamOptions = includeOptional && !STREAM_OPTIONS_REJECTED.contains(pairKey);
         int startIdx = nextKeyStartIndex(resolved.provider, keyPool.size());
 
         IOException lastErr = null;
@@ -459,15 +466,29 @@ public final class AiHttpClient {
             String apiKey = keyPool.get((startIdx + attempt) % keyPool.size());
             try {
                 return AiSseStreamExecutor.executeSingleStreaming(
-                        resolved, proto, apiKey, request, includeOptional, handle, listener, startNs);
+                        resolved, proto, apiKey, request, includeOptional, includeStreamOptions, handle, listener, startNs);
             } catch (HttpStatusException hse) {
+                if (hse.statusCode == 400 && includeStreamOptions
+                        && AiProtocolCodec.isStreamOptionsError(hse.responseBody)) {
+                    STREAM_OPTIONS_REJECTED.add(pairKey);
+                    includeStreamOptions = false;
+                    try {
+                        return AiSseStreamExecutor.executeSingleStreaming(
+                                resolved, proto, apiKey, request, includeOptional, false, handle, listener, startNs);
+                    } catch (IOException retryErr) {
+                        lastErr = retryErr;
+                        if (!(retryErr instanceof HttpStatusException)) throw retryErr;
+                        hse = (HttpStatusException) retryErr;
+                    }
+                }
                 if (hse.statusCode == 400 && includeOptional
                         && AiProtocolCodec.shouldRetryWithoutOptionalParams(hse.responseBody)) {
                     OPTIONAL_PARAM_REJECTED.add(pairKey);
                     includeOptional = false;
+                    includeStreamOptions = false;
                     try {
                         return AiSseStreamExecutor.executeSingleStreaming(
-                                resolved, proto, apiKey, request, false, handle, listener, startNs);
+                                resolved, proto, apiKey, request, false, false, handle, listener, startNs);
                     } catch (IOException retryErr) {
                         lastErr = retryErr;
                         if (!(retryErr instanceof HttpStatusException)) throw retryErr;
@@ -483,7 +504,7 @@ public final class AiHttpClient {
                         throw new IOException("Cancelled");
                     }
                     return AiSseStreamExecutor.executeSingleStreaming(
-                            resolved, proto, apiKey, request, includeOptional, handle, listener, startNs);
+                            resolved, proto, apiKey, request, includeOptional, includeStreamOptions, handle, listener, startNs);
                 }
                 throw hse;
             }
@@ -627,8 +648,10 @@ public final class AiHttpClient {
             String rawBody = readBoundedBody(resp.body(), MAX_JSON_BODY_BYTES);
             if (!resp.isSuccessful()) {
                 if (AiSseParser.isStreamRequiredHttpStatus(resp.code(), rawBody)) {
+                    String pairKey = optionalParamPairKey(resolved);
+                    boolean includeStreamOpts = includeOptional && !STREAM_OPTIONS_REJECTED.contains(pairKey);
                     return AiSseStreamExecutor.executeSingleStreaming(
-                            resolved, proto, apiKey, req, includeOptional, handle, null, startNs);
+                            resolved, proto, apiKey, req, includeOptional, includeStreamOpts, handle, null, startNs);
                 }
                 throw new HttpStatusException(
                         resp.code(),

@@ -531,4 +531,48 @@ public class AiCoreTest {
         }
         assertTrue(threwOver);
     }
+
+    @Test
+    public void sttSlotNeverInheritsNonSttChatModelAndAnthropicSignatureDeltaPreserved() throws Exception {
+        // Chat-only OpenAI/DeepSeek model must NOT be picked for AUDIO_STT automatically
+        AiProvider deepseek = AiProvider.createBlank("prov_ds", AiProtocol.OPENAI_CHAT_COMPLETIONS);
+        deepseek.name = "DeepSeek";
+        deepseek.apiKeys = "sk-ds";
+        deepseek.upsertModel(AiModelEntry.create("deepseek-chat"));
+        AiConfig.State st = new AiConfig.State();
+        st.providers.add(deepseek);
+        st.normalize();
+        assertNull(st.resolveModel(AiTaskSlot.AUDIO_STT));
+
+        // Adding Whisper or Gemini makes AUDIO_STT resolve automatically to the STT-capable model
+        AiModelEntry whisper = AiModelEntry.create("whisper-1");
+        deepseek.upsertModel(whisper);
+        st.normalize();
+        AiResolvedModel stt = st.resolveModel(AiTaskSlot.AUDIO_STT);
+        assertNotNull(stt);
+        assertEquals("whisper-1", stt.getModelId());
+
+        // Anthropic SSE unwrap preserves signature_delta on thinking blocks
+        String anthropicThinkingSse = ""
+                + "event: content_block_start\n"
+                + "data: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"thinking\",\"thinking\":\"\"}}\n\n"
+                + "event: content_block_delta\n"
+                + "data: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"thinking_delta\",\"thinking\":\"step 1\"}}\n\n"
+                + "event: content_block_delta\n"
+                + "data: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"signature_delta\",\"signature\":\"sig_abc123\"}}\n\n"
+                + "event: content_block_start\n"
+                + "data: {\"type\":\"content_block_start\",\"index\":1,\"content_block\":{\"type\":\"tool_use\",\"id\":\"toolu_9\",\"name\":\"search\"}}\n\n"
+                + "event: content_block_delta\n"
+                + "data: {\"type\":\"content_block_delta\",\"index\":1,\"delta\":{\"type\":\"input_json_delta\",\"partial_json\":\"{\\\"q\\\":\\\"hi\\\"}\"}}\n\n";
+        String unwrapped = AiSseParser.unwrapSseToResponseJson(anthropicThinkingSse, AiProtocol.ANTHROPIC);
+        JsonObject obj = com.google.gson.JsonParser.parseString(unwrapped).getAsJsonObject();
+        JsonObject thinkBlk = obj.getAsJsonArray("content").get(0).getAsJsonObject();
+        assertEquals("step 1", thinkBlk.get("thinking").getAsString());
+        assertEquals("sig_abc123", thinkBlk.get("signature").getAsString());
+
+        // Narrowed isToolsUnsupportedError must not swallow real schema errors
+        assertTrue(AiProtocolCodec.isToolsUnsupportedError("{\"error\":{\"message\":\"This model does not support tools\"}}"));
+        assertFalse(AiProtocolCodec.isToolsUnsupportedError("{\"error\":{\"message\":\"Invalid tool parameter schema at properties.query\"}}"));
+        assertTrue(AiProtocolCodec.isStreamOptionsError("{\"error\":{\"message\":\"Unknown field: stream_options\"}}"));
+    }
 }

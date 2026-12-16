@@ -163,6 +163,9 @@ public final class AiMcpClient {
     }
 
     public static AiCallHandle streamWithConfiguredTools(AiRequest request, AiStreamListener listener) {
+        if (request != null && request.localOnly) {
+            return AiHttpClient.stream(request, listener);
+        }
         List<BoundTool> catalog = resolveActiveCatalog();
         if (catalog.isEmpty()) {
             return AiHttpClient.stream(request, listener);
@@ -190,7 +193,7 @@ public final class AiMcpClient {
                 if (rawOutput.length() > MAX_TOOL_OUTPUT_CHARS) {
                     rawOutput = rawOutput.substring(0, MAX_TOOL_OUTPUT_CHARS) + "\n...[truncated]";
                 }
-                return AiActionRegistry.wrapUntrustedData(rawOutput);
+                return rawOutput;
             }
         }, listener);
     }
@@ -218,16 +221,18 @@ public final class AiMcpClient {
 
         String sessionKey = buildSessionKey(connector);
         String sessionId = MCP_SESSIONS.get(sessionKey);
-        try {
-            McpHttpResult listRes = postJsonRpc(connector, buildToolsListRequestJson(1), sessionId, null);
-            if (listRes.sessionId != null && !listRes.sessionId.isEmpty()) {
-                MCP_SESSIONS.put(sessionKey, listRes.sessionId);
+        if (sessionId != null && !sessionId.isEmpty()) {
+            try {
+                McpHttpResult listRes = postJsonRpc(connector, buildToolsListRequestJson(1), sessionId, null);
+                if (listRes.sessionId != null && !listRes.sessionId.isEmpty()) {
+                    MCP_SESSIONS.put(sessionKey, listRes.sessionId);
+                }
+                List<AiToolConnector.ToolSpec> parsed = parseToolsListResponse(listRes.jsonPayload);
+                if (!parsed.isEmpty()) return parsed;
+            } catch (IOException ignored) {
+                MCP_SESSIONS.remove(sessionKey);
+                sessionId = null;
             }
-            List<AiToolConnector.ToolSpec> parsed = parseToolsListResponse(listRes.jsonPayload);
-            if (!parsed.isEmpty()) return parsed;
-            sessionId = listRes.sessionId;
-        } catch (IOException ignored) {
-            // Some strict MCP servers require initialize handshake first
         }
 
         McpHttpResult initRes = postJsonRpc(connector, buildInitializeRequestJson(1), sessionId, null);

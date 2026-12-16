@@ -60,6 +60,16 @@ public final class AiProtocolCodec {
             AiRequest req,
             boolean stream,
             boolean includeOptionalParams) {
+        return buildRequestBody(resolved, proto, req, stream, includeOptionalParams, includeOptionalParams);
+    }
+
+    static JsonObject buildRequestBody(
+            AiResolvedModel resolved,
+            AiProtocol proto,
+            AiRequest req,
+            boolean stream,
+            boolean includeOptionalParams,
+            boolean includeStreamOptions) {
         String reasoningMode = AiModelEntry.normalizeReasoningMode(
                 req.reasoningOverride != null ? req.reasoningOverride : resolved.getReasoningMode());
         Float temp = req.temperatureOverride != null ? req.temperatureOverride : resolved.getTemperature();
@@ -73,7 +83,8 @@ public final class AiProtocolCodec {
             case GEMINI_NATIVE:
                 return buildGeminiNativeBody(req, includeOptionalParams, temp, reasoningMode, maxTokens);
             case OPENAI_CHAT_COMPLETIONS:
-                return buildOpenAiChatCompletionsBody(resolved, req, stream, includeOptionalParams, temp, reasoningMode, maxTokens);
+                return buildOpenAiChatCompletionsBody(
+                        resolved, req, stream, includeOptionalParams, includeStreamOptions, temp, reasoningMode, maxTokens);
             case OPENAI_RESPONSES:
             default:
                 return buildOpenAiResponsesBody(resolved, req, stream, includeOptionalParams, temp, reasoningMode, maxTokens);
@@ -151,6 +162,7 @@ public final class AiProtocolCodec {
             AiRequest req,
             boolean stream,
             boolean includeOptional,
+            boolean includeStreamOptions,
             Float temp,
             String reasoningMode,
             Integer maxTokens) {
@@ -158,7 +170,7 @@ public final class AiProtocolCodec {
         body.addProperty("model", resolved.getModelId());
         if (stream) {
             body.addProperty("stream", true);
-            if (includeOptional) {
+            if (includeStreamOptions) {
                 JsonObject streamOpts = new JsonObject();
                 streamOpts.addProperty("include_usage", true);
                 body.add("stream_options", streamOpts);
@@ -710,10 +722,29 @@ public final class AiProtocolCodec {
         return out;
     }
 
-    static boolean isToolsUnsupportedError(String errorBody) {
-        if (errorBody == null) return false;
+    static boolean isStreamOptionsError(String errorBody) {
+        if (errorBody == null || errorBody.isEmpty()) return false;
         String lower = errorBody.toLowerCase(Locale.US);
-        return lower.contains("tool") || lower.contains("function");
+        return lower.contains("stream_options") || lower.contains("include_usage");
+    }
+
+    static boolean isToolsUnsupportedError(String errorBody) {
+        if (errorBody == null || errorBody.isEmpty()) return false;
+        String lower = errorBody.toLowerCase(Locale.US);
+        return lower.contains("does not support tools")
+                || lower.contains("doesn't support tools")
+                || lower.contains("tools are not supported")
+                || lower.contains("tools is not supported")
+                || lower.contains("tool use is not supported")
+                || lower.contains("tool_use is not supported")
+                || lower.contains("function calling is not supported")
+                || lower.contains("functions are not supported")
+                || lower.contains("not supported with tools")
+                || lower.contains("unsupported parameter: 'tools'")
+                || lower.contains("unsupported parameter: \"tools\"")
+                || lower.contains("unknown parameter: 'tools'")
+                || lower.contains("unknown field: tools")
+                || lower.contains("unrecognized request argument supplied: tools");
     }
 
     static String summarizeToolArgs(String argsJson) {

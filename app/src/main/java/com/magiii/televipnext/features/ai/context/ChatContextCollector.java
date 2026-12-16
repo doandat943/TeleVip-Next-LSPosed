@@ -10,6 +10,7 @@ import com.magiii.televipnext.telegram.virtuals.sqlite.SQLiteDatabase;
 import com.magiii.televipnext.telegram.virtuals.messenger.DispatchQueue;
 import com.magiii.televipnext.telegram.virtuals.messenger.MessagesController;
 import com.magiii.televipnext.telegram.virtuals.messenger.MessagesStorage;
+import com.magiii.televipnext.telegram.virtuals.messenger.UserConfig;
 import com.magiii.televipnext.telegram.virtuals.tgnet.NativeByteBuffer;
 import com.magiii.televipnext.telegram.virtuals.tgnet.TLRPC;
 
@@ -192,7 +193,7 @@ public final class ChatContextCollector {
     // =========================================================================
 
     public static UnreadInfo queryUnreadInfo(int account, long dialogId) {
-        if (dialogId == 0L || PrivacyContext.isExternalAiBlocked(account, dialogId)) {
+        if (dialogId == 0L || PrivacyContext.isAiEntryBlocked(account, dialogId)) {
             return new UnreadInfo(0, 0);
         }
         final UnreadInfo[] holder = {new UnreadInfo(0, 0)};
@@ -223,13 +224,17 @@ public final class ChatContextCollector {
      */
     public static CollectedBatch collectLastMessagesFiltered(
             int account, long dialogId, int limit, int maxChars, long filterSenderId) {
-        if (dialogId == 0L || limit <= 0 || PrivacyContext.isExternalAiBlocked(account, dialogId)) {
+        return collectLastMessagesFiltered(account, dialogId, 0L, limit, maxChars, filterSenderId);
+    }
+
+    public static CollectedBatch collectLastMessagesFiltered(
+            int account, long dialogId, long topicId, int limit, int maxChars, long filterSenderId) {
+        if (dialogId == 0L || limit <= 0 || PrivacyContext.isAiEntryBlocked(account, dialogId)) {
             return new CollectedBatch(Collections.emptyList(), false, "");
         }
         int safeLimit = Math.min(limit, 500);
         int queryCap = filterSenderId != 0L ? Math.min(Math.max(safeLimit * 4, 80), 500) : safeLimit;
-        List<ChatEntry> raw = queryMessages(account, dialogId,
-                "WHERE uid = " + dialogId + " ORDER BY mid DESC LIMIT " + queryCap);
+        List<ChatEntry> raw = queryMessages(account, dialogId, topicId, 0, queryCap);
         List<ChatEntry> filtered = filterAndLimitEntries(raw, filterSenderId, safeLimit);
         return formatTranscript(filtered, maxChars);
     }
@@ -290,13 +295,17 @@ public final class ChatContextCollector {
 
     public static List<SenderSummary> collectRecentSenders(
             int account, long dialogId, int scanLimit, int maxSenders) {
+        return collectRecentSenders(account, dialogId, 0L, scanLimit, maxSenders);
+    }
+
+    public static List<SenderSummary> collectRecentSenders(
+            int account, long dialogId, long topicId, int scanLimit, int maxSenders) {
         if (dialogId == 0L || scanLimit <= 0 || maxSenders <= 0
-                || PrivacyContext.isExternalAiBlocked(account, dialogId)) {
+                || PrivacyContext.isAiEntryBlocked(account, dialogId)) {
             return Collections.emptyList();
         }
         int safeScan = Math.min(Math.max(10, scanLimit), 500);
-        List<ChatEntry> raw = queryMessages(account, dialogId,
-                "WHERE uid = " + dialogId + " ORDER BY mid DESC LIMIT " + safeScan);
+        List<ChatEntry> raw = queryMessages(account, dialogId, topicId, 0, safeScan);
         return summarizeSenders(raw, maxSenders);
     }
 
@@ -314,24 +323,29 @@ public final class ChatContextCollector {
 
     public static CollectedBatch collectUnreadMessagesFiltered(
             int account, long dialogId, int maxCap, int maxChars, long filterSenderId) {
-        if (dialogId == 0L || PrivacyContext.isExternalAiBlocked(account, dialogId)) {
+        return collectUnreadMessagesFiltered(account, dialogId, 0L, maxCap, maxChars, filterSenderId);
+    }
+
+    public static CollectedBatch collectUnreadMessagesFiltered(
+            int account, long dialogId, long topicId, int maxCap, int maxChars, long filterSenderId) {
+        if (dialogId == 0L || PrivacyContext.isAiEntryBlocked(account, dialogId)) {
             return new CollectedBatch(Collections.emptyList(), false, "");
         }
         UnreadInfo info = queryUnreadInfo(account, dialogId);
         int cap = Math.min(Math.max(10, maxCap), 500);
         if (info.inboxMax <= 0 || info.unreadCount <= 0) {
-            return collectLastMessagesFiltered(account, dialogId, Math.min(50, cap), maxChars, filterSenderId);
+            return collectLastMessagesFiltered(account, dialogId, topicId, Math.min(50, cap), maxChars, filterSenderId);
         }
         int queryCap = filterSenderId != 0L ? Math.min(500, Math.max(cap, 200)) : cap;
-        List<ChatEntry> raw = queryMessages(account, dialogId,
-                "WHERE uid = " + dialogId + " AND mid > " + info.inboxMax + " ORDER BY mid DESC LIMIT " + queryCap);
+        List<ChatEntry> raw = queryMessages(account, dialogId, topicId, info.inboxMax, queryCap);
         if (raw.isEmpty()) {
-            return collectLastMessagesFiltered(account, dialogId, Math.min(50, cap), maxChars, filterSenderId);
+            return collectLastMessagesFiltered(account, dialogId, topicId, Math.min(50, cap), maxChars, filterSenderId);
         }
         return formatTranscript(filterAndLimitEntries(raw, filterSenderId, cap), maxChars);
     }
 
-    private static List<ChatEntry> queryMessages(int account, long dialogId, String whereOrderLimit) {
+    private static List<ChatEntry> queryMessages(
+            int account, long dialogId, long topicId, int minMidExclusive, int limit) {
         final Object entriesLock = new Object();
         final List<ChatEntry> entries = new ArrayList<>();
         Map<Long, String> senderCache = new HashMap<>();
@@ -340,16 +354,33 @@ public final class ChatContextCollector {
             mc = MessagesController.getInstance(account);
         } catch (Throwable ignored) {}
         final MessagesController controller = mc;
+        long selfUid = 0L;
+        try {
+            UserConfig uc = UserConfig.getInstance(account);
+            if (uc != null) selfUid = uc.getClientUserId();
+        } catch (Throwable ignored) {}
+        final long selfUserId = selfUid;
 
         runOnStorageQueue(account, db -> {
-            String[] tables = new String[]{"messages_v2", "messages_topics"};
+            String[] tables = topicId > 0L
+                    ? new String[]{"messages_topics", "messages_v2"}
+                    : new String[]{"messages_v2", "messages_topics"};
             for (String table : tables) {
                 synchronized (entriesLock) {
                     if (!entries.isEmpty()) break;
                 }
+                StringBuilder where = new StringBuilder("WHERE uid = ").append(dialogId);
+                if (topicId > 0L && "messages_topics".equals(table)) {
+                    where.append(" AND topic_id = ").append(topicId);
+                }
+                if (minMidExclusive > 0) {
+                    where.append(" AND mid > ").append(minMidExclusive);
+                }
+                where.append(" ORDER BY mid DESC LIMIT ").append(limit);
+
                 SQLiteCursor cursor = null;
                 try {
-                    String sql = "SELECT data, mid, date FROM " + table + " " + whereOrderLimit + ";";
+                    String sql = "SELECT data, mid, date FROM " + table + " " + where + ";";
                     cursor = db.queryFinalized(sql, new Object[]{});
                     if (cursor == null) continue;
                     while (cursor.next()) {
@@ -364,7 +395,7 @@ public final class ChatContextCollector {
                             if (msg == null || msg.get_Message() == null) continue;
                             String text = msg.getMessage();
                             if (text == null || text.trim().isEmpty()) continue;
-                            long senderId = extractSenderPeerId(msg, dialogId);
+                            long senderId = extractSenderPeerId(msg, dialogId, selfUserId);
                             String sender = resolveSenderName(controller, senderCache, senderId);
                             synchronized (entriesLock) {
                                 entries.add(new ChatEntry(mid, senderId, sender, text, dateSec));
@@ -419,6 +450,10 @@ public final class ChatContextCollector {
     }
 
     public static long extractSenderPeerId(TLRPC.Message msg, long dialogId) {
+        return extractSenderPeerId(msg, dialogId, 0L);
+    }
+
+    public static long extractSenderPeerId(TLRPC.Message msg, long dialogId, long selfUserId) {
         long peerId = 0L;
         if (msg != null) {
             try {
@@ -436,6 +471,14 @@ public final class ChatContextCollector {
                     }
                 }
             } catch (Throwable ignored) {}
+            if (peerId == 0L && selfUserId > 0L && dialogId > 0L) {
+                try {
+                    Object rawMsg = msg.get_Message();
+                    if (rawMsg != null && MappedReflect.getBoolean(rawMsg, "TLRPC$Message", "out", false)) {
+                        peerId = selfUserId;
+                    }
+                } catch (Throwable ignored) {}
+            }
         }
         if (peerId == 0L && dialogId != 0L) {
             peerId = dialogId;

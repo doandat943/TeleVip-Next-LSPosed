@@ -114,6 +114,7 @@ public class AiHttpPipelineTest {
         }
         startedServers.clear();
         AiHttpClient.OPTIONAL_PARAM_REJECTED.clear();
+        AiHttpClient.STREAM_OPTIONS_REJECTED.clear();
         AiConfig.resetForTests(null);
     }
 
@@ -552,35 +553,41 @@ public class AiHttpPipelineTest {
     }
 
     @Test
-    public void toolLoopRecoversFromHttp403StreamRequired() throws Exception {
-        List<String> authHeaders = new CopyOnWriteArrayList<>();
+    public void toolLoopStreamsLiveDeltasAndSeparatesStreamOptionsError() throws Exception {
+        List<Boolean> sawStreamFlag = new CopyOnWriteArrayList<>();
+        List<String> stepOutputs = new CopyOnWriteArrayList<>();
+        List<String> streamedChunks = new CopyOnWriteArrayList<>();
         AtomicInteger round = new AtomicInteger(0);
         LocalHttpServer server = startServer((req, out) -> {
-            authHeaders.add(req.headers.get("authorization"));
             JsonObject reqBody = JsonParser.parseString(req.body).getAsJsonObject();
             boolean isStream = reqBody.has("stream") && reqBody.get("stream").getAsBoolean();
+            sawStreamFlag.add(isStream);
             if (!isStream) {
-                String msg = round.get() == 0
-                        ? "{\"error\":{\"message\":\"不支持非流，请使用流式\"}}"
-                        : "{\"error\":{\"message\":\"This relay only support stream\"}}";
-                writeResponse(out, 403, "application/json", msg);
+                writeResponse(out, 403, "application/json", "{\"error\":{\"message\":\"Stream must be set to true\"}}");
+                return;
+            }
+            if (reqBody.has("stream_options")) {
+                writeResponse(out, 400, "application/json", "{\"error\":{\"message\":\"Unknown field: stream_options\"}}");
                 return;
             }
             if (round.getAndIncrement() == 0) {
                 String toolSse = ""
-                        + "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"call_403\","
+                        + "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"call_live\","
                         + "\"type\":\"function\",\"function\":{\"name\":\"lookup\",\"arguments\":\"{\\\"q\\\":\\\"ok\\\"}\"}}]}}]}\n\n"
                         + "data: [DONE]\n";
                 writeResponse(out, 200, "text/event-stream; charset=utf-8", toolSse);
                 return;
             }
+            // Verify temperature was NOT poisoned by stream_options rejection!
+            assertTrue("temperature must survive stream_options rejection", reqBody.has("temperature"));
             String finalSse = ""
-                    + "data: {\"choices\":[{\"delta\":{\"content\":\"Tool 403 recovered\"}}]}\n\n"
+                    + "data: {\"choices\":[{\"delta\":{\"content\":\"Streamed \"}}]}\n\n"
+                    + "data: {\"choices\":[{\"delta\":{\"content\":\"live tool answer\"}}]}\n\n"
                     + "data: [DONE]\n";
             writeResponse(out, 200, "text/event-stream; charset=utf-8", finalSse);
         });
 
-        AiResolvedModel model = buildResolvedModel(server, "sk-tool-a,sk-tool-b", null);
+        AiResolvedModel model = buildResolvedModel(server, "sk-tool-a", 0.6f);
         AiRequest req = AiRequest.builder().model(model).allowFallback(false).userText("run").build();
         List<AiToolDefinition> tools = Collections.singletonList(
                 new AiToolDefinition("lookup", "Looks up", "{\"type\":\"object\",\"properties\":{\"q\":{\"type\":\"string\"}}}"));
@@ -590,14 +597,19 @@ public class AiHttpPipelineTest {
         AtomicReference<Throwable> error = new AtomicReference<>();
         CountDownLatch latch = new CountDownLatch(1);
 
-        AiToolLoopExecutor.streamWithTools(req, tools, (name, args) -> "tool-out", new AiStreamListener() {
+        AiToolLoopExecutor.streamWithTools(req, tools, (name, args) -> "clean tool output", new AiStreamListener() {
             @Override
             public void onToolStep(AiToolStepEvent step) {
                 statuses.add(step.status);
+                if (step.status == AiToolStepEvent.Status.DONE) {
+                    stepOutputs.add(step.outputText);
+                }
             }
 
             @Override
-            public void onDelta(String textDelta) {}
+            public void onDelta(String textDelta) {
+                streamedChunks.add(textDelta);
+            }
 
             @Override
             public void onComplete(AiResponse response) {
@@ -615,14 +627,18 @@ public class AiHttpPipelineTest {
         assertTrue(latch.await(10, TimeUnit.SECONDS));
         assertNull(error.get());
         assertNotNull(completed.get());
-        assertEquals("Tool 403 recovered", completed.get().text);
+        assertEquals("Streamed live tool answer", completed.get().text);
         assertEquals(2, statuses.size());
         assertEquals(AiToolStepEvent.Status.RUNNING, statuses.get(0));
         assertEquals(AiToolStepEvent.Status.DONE, statuses.get(1));
-        assertEquals(4, authHeaders.size());
-        for (int i = 1; i < authHeaders.size(); i++) {
-            assertEquals(authHeaders.get(0), authHeaders.get(i));
+        assertEquals(Collections.singletonList("clean tool output"), stepOutputs);
+        assertFalse(stepOutputs.get(0).contains("<msg_data_"));
+        assertTrue("Expected incremental SSE chunks", streamedChunks.size() >= 2);
+        for (Boolean f : sawStreamFlag) {
+            assertTrue("Tool loop must always request stream=true", f);
         }
+        assertTrue(AiHttpClient.OPTIONAL_PARAM_REJECTED.isEmpty());
+        assertFalse(AiHttpClient.STREAM_OPTIONS_REJECTED.isEmpty());
     }
 
     @Test

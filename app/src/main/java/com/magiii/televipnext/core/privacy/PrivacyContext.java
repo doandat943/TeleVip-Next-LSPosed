@@ -61,6 +61,14 @@ public final class PrivacyContext {
         return st.blockHiddenChats && isHiddenDialog(account, dialogId);
     }
 
+    /**
+     * Returns {@code true} when no AI entry point should be shown or allowed for {@code dialogId},
+     * permitting local LAN/loopback models (e.g. Ollama) even inside Secret/Hidden chats.
+     */
+    public static boolean isAiEntryBlocked(int account, long dialogId) {
+        return isExternalAiBlocked(account, dialogId) && !AiConfig.hasAnyLocalReadyModel();
+    }
+
     public static boolean isLocalOnlyRequired(int account, long dialogId, boolean failClosedOnUnknownDialog) {
         AiConfig.State st = AiConfig.getState();
         if (dialogId != 0L) {

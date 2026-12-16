@@ -263,6 +263,8 @@ public final class AiPhotoViewerHooks {
             }
 
             String lang = AiModelUtil.resolvePreferredLanguageName();
+            String translateLang = AiModelUtil.resolveLanguageDisplayName(
+                    com.magiii.televipnext.features.translator.TranslatorConfig.getState().targetLangOverride);
             AiAction ocrBuiltin = AiActionRegistry.findById(AiActionRegistry.ID_OCR);
             AiAction explainBuiltin = AiActionRegistry.findById(AiActionRegistry.ID_EXPLAIN_IMAGE);
 
@@ -275,7 +277,7 @@ public final class AiPhotoViewerHooks {
             AiResponseSheet.ActionOption optTranslate = new AiResponseSheet.ActionOption(
                     "vision_translate",
                     Translator.get(Keys.AiVisionTranslateAction),
-                    "Extract all visible text from this image and translate it cleanly into " + lang
+                    "Extract all visible text from this image and translate it cleanly into " + translateLang
                             + ", preserving layout and headings. Output ONLY the translated text.",
                     AiTaskSlot.VISION_OCR);
             AiResponseSheet.ActionOption optExplain = new AiResponseSheet.ActionOption(
@@ -308,7 +310,7 @@ public final class AiPhotoViewerHooks {
                         .dialogId(dialogId)
                         .switchableActions(opts, optOcr.id, opt -> {
                             if ("vision_translate".equals(opt.id)) {
-                                return "Translate all text in this image into " + lang + "." + captionNote;
+                                return "Translate all text in this image into " + translateLang + "." + captionNote;
                             }
                             if ("vision_explain".equals(opt.id)) {
                                 return "Explain what is shown in this image." + captionNote;

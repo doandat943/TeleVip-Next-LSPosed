@@ -231,12 +231,24 @@ public final class AiConfig {
                 AiResolvedModel assigned = resolveRef(taskRoutes.get(target.id));
                 if (assigned != null && assigned.isReady()) return assigned;
 
+                if (target == AiTaskSlot.AUDIO_STT) {
+                    AiResolvedModel def = resolveRef(taskRoutes.get(AiTaskSlot.DEFAULT_CHAT.id));
+                    if (def != null && def.isReady() && isSttCapableModel(def)) return def;
+                    return findFirstSttCapableModel();
+                }
+
                 if (target != AiTaskSlot.DEFAULT_CHAT) {
                     AiResolvedModel def = resolveRef(taskRoutes.get(AiTaskSlot.DEFAULT_CHAT.id));
                     if (def != null && def.isReady()) return def;
                 }
             }
-            return findFirstAvailableModel();
+            return target == AiTaskSlot.AUDIO_STT ? findFirstSttCapableModel() : findFirstAvailableModel();
+        }
+
+        public boolean hasExplicitRoute(AiTaskSlot slot) {
+            if (slot == null || taskRoutes == null) return false;
+            AiResolvedModel assigned = resolveRef(taskRoutes.get(slot.id));
+            return assigned != null && assigned.isReady();
         }
 
         public AiResolvedModel resolveFallbackModel(AiResolvedModel primary) {
@@ -247,9 +259,22 @@ public final class AiConfig {
             return fb;
         }
 
+        private AiResolvedModel findFirstSttCapableModel() {
+            if (providers == null) return null;
+            for (AiProvider p : providers) {
+                if (p == null || !p.isConnectionReady()) continue;
+                for (AiModelEntry m : p.getEnabledModels()) {
+                    AiResolvedModel candidate = new AiResolvedModel(p, m);
+                    if (isSttCapableModel(candidate)) {
+                        return candidate;
+                    }
+                }
+            }
+            return null;
+        }
+
         private AiResolvedModel findFirstAvailableModel() {
             if (providers == null) return null;
-            // Prefer ready (enabled + has key or local) models first
             for (AiProvider p : providers) {
                 if (p == null || !p.isConnectionReady()) continue;
                 List<AiModelEntry> enabled = p.getEnabledModels();
@@ -257,15 +282,17 @@ public final class AiConfig {
                     return new AiResolvedModel(p, enabled.get(0));
                 }
             }
-            // Otherwise return first enabled provider + model even if key not entered yet
+            return null;
+        }
+
+        public boolean hasAnyLocalReadyModel() {
+            if (providers == null) return false;
             for (AiProvider p : providers) {
-                if (p == null || !p.enabled) continue;
-                List<AiModelEntry> enabled = p.getEnabledModels();
-                if (!enabled.isEmpty()) {
-                    return new AiResolvedModel(p, enabled.get(0));
+                if (p != null && p.enabled && p.isLocalEndpoint() && p.isConnectionReady() && p.hasAnyReadyModel()) {
+                    return true;
                 }
             }
-            return null;
+            return false;
         }
 
         public List<AiResolvedModel> listRecentReadyModels() {
@@ -368,6 +395,23 @@ public final class AiConfig {
 
     public static boolean isConfigured() {
         return getState().hasAnyReadyModel();
+    }
+
+    public static boolean hasAnyLocalReadyModel() {
+        return getState().hasAnyLocalReadyModel();
+    }
+
+    public static boolean isSttCapableModel(AiResolvedModel resolved) {
+        if (resolved == null || !resolved.isReady()) return false;
+        AiProtocol proto = resolved.resolveProtocol();
+        if (proto == AiProtocol.ANTHROPIC) return false;
+        if (proto == AiProtocol.GEMINI_NATIVE) return true;
+        if (resolved.model != null && resolved.model.hasCapability(AiModelEntry.CAP_AUDIO)) return true;
+        String lower = resolved.getModelId().toLowerCase(java.util.Locale.US);
+        return lower.contains("whisper")
+                || lower.contains("transcribe")
+                || lower.contains("audio")
+                || lower.contains("stt");
     }
 
     public static void recordRecentModel(AiModelRef ref) {

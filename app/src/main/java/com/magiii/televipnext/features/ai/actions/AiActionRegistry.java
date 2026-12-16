@@ -49,7 +49,7 @@ public final class AiActionRegistry {
 
     public static final String[] SUPPORTED_TAGS = new String[]{
             "{{text}}", "{{reply_text}}", "{{reply_author}}",
-            "{{chat_title}}", "{{lang}}", "{{tone}}", "{{length}}"
+            "{{chat_title}}", "{{lang}}", "{{tone}}"
     };
 
     private static final Pattern TAG_PATTERN = Pattern.compile("\\{\\{\\s*([a-zA-Z0-9_]+)\\s*\\}\\}");
@@ -505,7 +505,7 @@ public final class AiActionRegistry {
                 + "{\"title\": string, \"description\": string, \"scope\": \"message\"|\"media\"|\"all\", "
                 + "\"taskSlotId\": \"default\"|\"translate\"|\"summary\"|\"vision\", "
                 + "\"systemPrompt\": string, \"userPromptTemplate\": string}\n"
-                + "Allowed placeholders: {{text}}, {{reply_text}}, {{reply_author}}, {{chat_title}}, {{lang}}, {{tone}}, {{length}}.";
+                + "Allowed placeholders: {{text}}, {{reply_text}}, {{reply_author}}, {{chat_title}}, {{lang}}, {{tone}}.";
         return AiRequest.builder()
                 .taskSlot(AiTaskSlot.DEFAULT_CHAT)
                 .systemPrompt(sys)

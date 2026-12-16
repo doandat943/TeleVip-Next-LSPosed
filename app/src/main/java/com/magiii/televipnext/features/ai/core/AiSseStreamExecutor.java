@@ -25,11 +25,13 @@ final class AiSseStreamExecutor {
             String apiKey,
             AiRequest req,
             boolean includeOptional,
+            boolean includeStreamOptions,
             AiCallHandle handle,
             AiStreamListener listener,
             long startNs) throws IOException {
         String url = AiProtocolCodec.buildCompletionEndpointUrl(resolved.getBaseUrl(), proto, resolved.getModelId(), true);
-        JsonObject payload = AiProtocolCodec.buildRequestBody(resolved, proto, req, true, includeOptional);
+        JsonObject payload = AiProtocolCodec.buildRequestBody(
+                resolved, proto, req, true, includeOptional, includeStreamOptions);
 
         Request.Builder rb = new Request.Builder()
                 .url(url)
@@ -39,7 +41,10 @@ final class AiSseStreamExecutor {
         AiHttpClient.applyAuthHeaders(rb, proto, apiKey);
         AiHttpClient.applyExtraHeaders(rb, resolved.getExtraHeadersJson());
 
-        Call call = AiHttpClient.STREAM_HTTP.newCall(rb.build());
+        okhttp3.OkHttpClient client = (req != null && req.quickTimeout)
+                ? AiHttpClient.QUICK_HTTP
+                : AiHttpClient.STREAM_HTTP;
+        Call call = client.newCall(rb.build());
         if (handle != null) handle.attachCall(call);
 
         try (Response resp = call.execute()) {

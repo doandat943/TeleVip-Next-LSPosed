@@ -381,13 +381,14 @@ public final class DeletedMessageDetailsSheet {
 
             // 5. Vault AI Actions (Translate & Summarize deleted message text)
             if (AiConfig.isConfigured() && !entry.messageText.isEmpty()
-                    && !com.magiii.televipnext.core.privacy.PrivacyContext.isExternalAiBlocked(
+                    && !com.magiii.televipnext.core.privacy.PrivacyContext.isAiEntryBlocked(
                             entry.account, entry.dialogId)) {
                 LinearLayout aiRow = new LinearLayout(activity);
                 aiRow.setOrientation(LinearLayout.HORIZONTAL);
                 aiRow.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
 
-                String lang = Locale.getDefault().getDisplayLanguage(Locale.ENGLISH);
+                String lang = com.magiii.televipnext.features.ai.core.AiModelUtil.resolveLanguageDisplayName(
+                        com.magiii.televipnext.features.translator.TranslatorConfig.getState().targetLangOverride);
                 String wrapped = AiActionRegistry.wrapUntrustedData(entry.messageText);
 
                 TextView trBtn = createActionPill(activity, p, mediumTf,

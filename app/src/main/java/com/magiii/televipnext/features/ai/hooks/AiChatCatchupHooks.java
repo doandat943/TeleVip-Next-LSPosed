@@ -76,7 +76,7 @@ public final class AiChatCatchupHooks {
     }
 
     public static boolean isCatchupAvailable(int account, long dialogId) {
-        return dialogId != 0L && AiConfig.isConfigured() && !PrivacyContext.isExternalAiBlocked(account, dialogId);
+        return dialogId != 0L && AiConfig.isConfigured() && !PrivacyContext.isAiEntryBlocked(account, dialogId);
     }
 
     public static void openCatchupForChat(Object chatFrag, int account, long dialogId) {
@@ -169,7 +169,7 @@ public final class AiChatCatchupHooks {
                             ChatActivity chat = new ChatActivity(chatFrag);
                             int acc = chat.getCurrentAccount();
                             long did = chat.getDialogId();
-                            if (did == 0L || PrivacyContext.isExternalAiBlocked(acc, did)) return;
+                            if (did == 0L || PrivacyContext.isAiEntryBlocked(acc, did)) return;
                             openCatchupSheet(Utils.getCurrentActivity(), chatFrag, acc, did, true);
                         });
                     } catch (Throwable ignored) {}
@@ -184,18 +184,19 @@ public final class AiChatCatchupHooks {
     public static void openCatchupSheet(
             Activity activity, Object chatFrag, int account, long dialogId, boolean preferUnread) {
         if (activity == null || activity.isFinishing() || dialogId == 0L) return;
-        if (PrivacyContext.isExternalAiBlocked(account, dialogId)) {
+        if (PrivacyContext.isAiEntryBlocked(account, dialogId)) {
             Toast.makeText(activity, Translator.get(Keys.AiCatchupPrivacyBlocked), Toast.LENGTH_SHORT).show();
             return;
         }
 
+        final long topicId = chatFrag != null ? new ChatActivity(chatFrag).getTopicId() : 0L;
         // Probe unread count asynchronously then show the Catch-up configuration sheet
         final WeakReference<Activity> actRef = new WeakReference<>(activity);
         final WeakReference<Object> chatRef = new WeakReference<>(chatFrag);
         EXECUTOR.execute(() -> {
             ChatContextCollector.UnreadInfo unread = ChatContextCollector.queryUnreadInfo(account, dialogId);
             List<ChatContextCollector.SenderSummary> recentSenders =
-                    ChatContextCollector.collectRecentSenders(account, dialogId, 200, 8);
+                    ChatContextCollector.collectRecentSenders(account, dialogId, topicId, 200, 8);
             MainThread.post(() -> {
                 Activity a = actRef.get();
                 if (a != null && !a.isFinishing()) {
@@ -408,12 +409,13 @@ public final class AiChatCatchupHooks {
             String focusQuestion) {
         final WeakReference<Activity> actRef = new WeakReference<>(activity);
         final WeakReference<Object> chatRef = new WeakReference<>(chatFrag);
+        final long topicId = chatFrag != null ? new ChatActivity(chatFrag).getTopicId() : 0L;
         EXECUTOR.execute(() -> {
             ChatContextCollector.CollectedBatch batch = (range == 0)
                     ? ChatContextCollector.collectUnreadMessagesFiltered(
-                            account, dialogId, 300, ChatContextCollector.DEFAULT_MAX_CHARS, filterSenderId)
+                            account, dialogId, topicId, 300, ChatContextCollector.DEFAULT_MAX_CHARS, filterSenderId)
                     : ChatContextCollector.collectLastMessagesFiltered(
-                            account, dialogId, range, ChatContextCollector.DEFAULT_MAX_CHARS, filterSenderId);
+                            account, dialogId, topicId, range, ChatContextCollector.DEFAULT_MAX_CHARS, filterSenderId);
 
             if (batch.entries.isEmpty() || TextUtils.isEmpty(batch.formattedTranscript)) {
                 MainThread.post(() -> {

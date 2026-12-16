@@ -22,6 +22,8 @@ public class AiSttEngineTest {
                 AiSttEngine.buildOpenAiAudioTranscriptionsUrl("https://api.openai.com/v1"));
         assertEquals("https://api.openai.com/v1/audio/transcriptions",
                 AiSttEngine.buildOpenAiAudioTranscriptionsUrl("https://api.openai.com/v1/responses/"));
+        assertEquals("https://api.openai.com/v1/audio/transcriptions",
+                AiSttEngine.buildOpenAiAudioTranscriptionsUrl("https://api.openai.com/v1/chat/completions/"));
         assertEquals("https://custom.local/v1/audio/transcriptions",
                 AiSttEngine.buildOpenAiAudioTranscriptionsUrl("https://custom.local/v1/audio/transcriptions"));
     }

@@ -471,7 +471,11 @@ final class AiSseParser {
      */
     static String unwrapSseToResponseJson(String raw, AiProtocol proto) throws IOException {
         if (!isSseResponseBody(raw)) return raw;
-        List<JsonObject> events = collectSseEventObjects(raw);
+        return unwrapSseEventsToResponseJson(collectSseEventObjects(raw), proto);
+    }
+
+    static String unwrapSseEventsToResponseJson(List<JsonObject> events, AiProtocol proto) throws IOException {
+        if (events == null) return "{}";
         for (JsonObject ev : events) {
             String errMsg = extractSseErrorMessage(ev);
             if (errMsg != null) {
@@ -484,6 +488,7 @@ final class AiSseParser {
                 Map<Integer, JsonObject> blocks = new LinkedHashMap<>();
                 Map<Integer, StringBuilder> textBufs = new LinkedHashMap<>();
                 Map<Integer, StringBuilder> thinkBufs = new LinkedHashMap<>();
+                Map<Integer, StringBuilder> sigBufs = new LinkedHashMap<>();
                 Map<Integer, StringBuilder> jsonBufs = new LinkedHashMap<>();
                 int inTok = 0;
                 int outTok = 0;
@@ -506,6 +511,10 @@ final class AiSseParser {
                             textBufs.put(idx, new StringBuilder(AiProtocolCodec.getStr(blk, "text")));
                         } else if ("thinking".equals(bType)) {
                             thinkBufs.put(idx, new StringBuilder(AiProtocolCodec.getStr(blk, "thinking")));
+                            String initialSig = AiProtocolCodec.getStr(blk, "signature");
+                            if (!initialSig.isEmpty()) {
+                                sigBufs.put(idx, new StringBuilder(initialSig));
+                            }
                         } else if ("tool_use".equals(bType)) {
                             jsonBufs.put(idx, new StringBuilder());
                         }
@@ -528,6 +537,8 @@ final class AiSseParser {
                                 o.addProperty("type", "thinking");
                                 return o;
                             });
+                        } else if ("signature_delta".equals(dType)) {
+                            sigBufs.computeIfAbsent(idx, k -> new StringBuilder()).append(AiProtocolCodec.getStr(d, "signature"));
                         } else if ("input_json_delta".equals(dType)) {
                             jsonBufs.computeIfAbsent(idx, k -> new StringBuilder()).append(AiProtocolCodec.getStr(d, "partial_json"));
                         }
@@ -540,8 +551,13 @@ final class AiSseParser {
                     String bType = AiProtocolCodec.getStr(blk, "type");
                     if ("text".equals(bType) && textBufs.containsKey(idx)) {
                         blk.addProperty("text", textBufs.get(idx).toString());
-                    } else if ("thinking".equals(bType) && thinkBufs.containsKey(idx)) {
-                        blk.addProperty("thinking", thinkBufs.get(idx).toString());
+                    } else if ("thinking".equals(bType)) {
+                        if (thinkBufs.containsKey(idx)) {
+                            blk.addProperty("thinking", thinkBufs.get(idx).toString());
+                        }
+                        if (sigBufs.containsKey(idx) && sigBufs.get(idx).length() > 0) {
+                            blk.addProperty("signature", sigBufs.get(idx).toString());
+                        }
                     } else if ("tool_use".equals(bType) && jsonBufs.containsKey(idx)) {
                         String rawInput = jsonBufs.get(idx).toString().trim();
                         if (!rawInput.isEmpty()) {

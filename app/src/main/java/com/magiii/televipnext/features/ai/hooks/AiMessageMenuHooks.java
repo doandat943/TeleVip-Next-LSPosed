@@ -134,7 +134,7 @@ public final class AiMessageMenuHooks {
         if (!AiConfig.isConfigured() || rawMsgObj == null) return false;
         MessageObject msgObj = new MessageObject(rawMsgObj);
         long did = dialogId != 0L ? dialogId : msgObj.getDialogId();
-        if (PrivacyContext.isExternalAiBlocked(account, did)) return false;
+        if (PrivacyContext.isAiEntryBlocked(account, did)) return false;
         String text = extractMessageText(msgObj);
         boolean hasImage = visionExtractor != null && visionExtractor.hasInspectableImage(rawMsgObj);
         return !TextUtils.isEmpty(text) || hasImage;
@@ -142,7 +142,7 @@ public final class AiMessageMenuHooks {
 
     public static List<AiAction> getQuickActionsForMessage(Object rawMsgObj, String messageText, int maxCount) {
         if (!AiConfig.isConfigured() || rawMsgObj == null || maxCount <= 0) {
-            return CollectionsHelper.emptyActions();
+            return java.util.Collections.emptyList();
         }
         boolean hasImage = visionExtractor != null && visionExtractor.hasInspectableImage(rawMsgObj);
         List<AiAction> all = collectAvailableActions(hasImage, messageText);
@@ -155,7 +155,7 @@ public final class AiMessageMenuHooks {
         if (activity == null || activity.isFinishing() || rawMsgObj == null || chosen == null) return;
         MessageObject msgObj = new MessageObject(rawMsgObj);
         long did = dialogId != 0L ? dialogId : msgObj.getDialogId();
-        if (PrivacyContext.isExternalAiBlocked(account, did)) return;
+        if (PrivacyContext.isAiEntryBlocked(account, did)) return;
         String text = extractMessageText(msgObj);
         boolean hasImage = visionExtractor != null && visionExtractor.hasInspectableImage(rawMsgObj);
         List<AiAction> actions = collectAvailableActions(hasImage, text);
@@ -189,7 +189,7 @@ public final class AiMessageMenuHooks {
         MessageObject msgObj = new MessageObject(rawMsgObj);
         long did = dialogId != 0L ? dialogId : msgObj.getDialogId();
         boolean localOnly = PrivacyContext.isLocalOnlyRequired(account, did, true);
-        if (localOnly && !hasAnyLocalReadyModel()) {
+        if (localOnly && !AiConfig.hasAnyLocalReadyModel()) {
             MainThread.post(() -> {
                 Activity a = Utils.getCurrentActivity();
                 if (a != null && !a.isFinishing()) {
@@ -202,17 +202,6 @@ public final class AiMessageMenuHooks {
         boolean hasImage = visionExtractor != null && visionExtractor.hasInspectableImage(rawMsgObj);
         MainThread.post(() -> showActionGateSheet(
                 chatFrag, rawMsgObj, account, did, text != null ? text : "", hasImage));
-    }
-
-    private static boolean hasAnyLocalReadyModel() {
-        AiConfig.State st = AiConfig.getState();
-        if (st == null || st.providers == null) return false;
-        for (AiProvider p : st.providers) {
-            if (p != null && p.enabled && p.isLocalEndpoint() && p.isConnectionReady() && p.hasAnyReadyModel()) {
-                return true;
-            }
-        }
-        return false;
     }
 
     // =========================================================================
@@ -388,7 +377,7 @@ public final class AiMessageMenuHooks {
                     false, true, false);
             launchActionStream(activity, chatFrag, rawMsgObj, account, dialogId,
                     messageText, hasImage, includeContext[0] && contextLimit[0] > 0,
-                    contextLimit[0], filterSenderId[0], adHoc, CollectionsHelper.emptyActions());
+                    contextLimit[0], filterSenderId[0], adHoc, java.util.Collections.emptyList());
         };
 
         askEt.setOnEditorActionListener((v, actionId, ev) -> {
@@ -592,7 +581,10 @@ public final class AiMessageMenuHooks {
                 if (et == null) {
                     Object lastChat = AiChatCatchupHooks.getLastActiveChatFragment();
                     if (lastChat != null) {
-                        et = ComposeTranslateHooks.findComposerEditTextForFragment(lastChat);
+                        long lastDid = new ChatActivity(lastChat).getDialogId();
+                        if (dialogId == 0L || lastDid == dialogId) {
+                            et = ComposeTranslateHooks.findComposerEditTextForFragment(lastChat);
+                        }
                     }
                 }
                 if (et != null) {
@@ -744,11 +736,5 @@ public final class AiMessageMenuHooks {
             }
         } catch (Throwable ignored) {}
         return "";
-    }
-
-    private static final class CollectionsHelper {
-        static List<AiAction> emptyActions() {
-            return new ArrayList<>();
-        }
     }
 }

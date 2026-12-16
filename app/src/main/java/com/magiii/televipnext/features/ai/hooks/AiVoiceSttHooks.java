@@ -169,7 +169,7 @@ public final class AiVoiceSttHooks {
         MessageObject msgObj = new MessageObject(rawMsgObj);
         if (!isVoiceOrRoundVideo(msgObj)) return false;
         long did = dialogId != 0L ? dialogId : msgObj.getDialogId();
-        return !PrivacyContext.isExternalAiBlocked(account, did);
+        return !PrivacyContext.isAiEntryBlocked(account, did);
     }
 
     public static void openVoiceSttForMessage(
@@ -230,7 +230,8 @@ public final class AiVoiceSttHooks {
                     return;
                 }
 
-                String lang = Locale.getDefault().getDisplayLanguage(Locale.ENGLISH);
+                String lang = com.magiii.televipnext.features.ai.core.AiModelUtil.resolveLanguageDisplayName(
+                        com.magiii.televipnext.features.translator.TranslatorConfig.getState().targetLangOverride);
                 AiResponseSheet.ActionOption optSummary = new AiResponseSheet.ActionOption(
                         "voice_summarize",
                         Translator.get(Keys.AiVoiceSummarizeAction),
