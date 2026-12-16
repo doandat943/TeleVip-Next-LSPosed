@@ -30,6 +30,7 @@ public final class UiSheetComponents {
     public static final int BUTTON_SECONDARY = 1;
     public static final int BUTTON_DANGER = 2;
     public static final int BUTTON_WARNING = 3;
+    public static final int BUTTON_ACCENT_SOFT = 4;
 
     public interface BoolGetter {
         boolean get();
@@ -817,6 +818,13 @@ public final class UiSheetComponents {
             bg.setCornerRadius(radius);
             bg.setColor(p.restartBadgeBg);
             bg.setStroke(Math.max(1, dp(ctx, 1f)), p.restartBadgeBorder);
+            btn.setBackground(bg);
+            btn.setForeground(UiDesign.createPillRippleOverlay(p.ripple, radius));
+        } else if (style == BUTTON_ACCENT_SOFT) {
+            btn.setTextColor(p.tokens.accentText);
+            GradientDrawable bg = new GradientDrawable();
+            bg.setCornerRadius(radius);
+            bg.setColor(p.accentSoft);
             btn.setBackground(bg);
             btn.setForeground(UiDesign.createPillRippleOverlay(p.ripple, radius));
         } else {

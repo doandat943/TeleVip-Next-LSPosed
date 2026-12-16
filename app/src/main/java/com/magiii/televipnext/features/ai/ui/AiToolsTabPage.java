@@ -16,38 +16,41 @@ import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
-import com.magiii.televipnext.features.ai.core.AiConfig;
-import com.magiii.televipnext.features.ai.core.AiToolConnector;
-import com.magiii.televipnext.features.ai.hooks.AiMessageMenuHooks;
-import com.magiii.televipnext.features.ai.media.AiSttEngine;
-import com.magiii.televipnext.features.ai.tools.AiWebSearchClient;
 import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.i18n.Translator;
+import com.magiii.televipnext.core.utils.AndroidHelpers;
+import com.magiii.televipnext.design.components.UiVectorIcons;
+import com.magiii.televipnext.design.uikit.UiBottomSheet;
+import com.magiii.televipnext.design.uikit.UiDesign;
+import com.magiii.televipnext.design.uikit.UiSheetComponents;
+import com.magiii.televipnext.design.uikit.UiSheetScope;
 import com.magiii.televipnext.design.uikit.UiWrapFlowLayout;
+import com.magiii.televipnext.features.ai.core.AiConfig;
+import com.magiii.televipnext.features.ai.core.AiKeyStore;
+import com.magiii.televipnext.features.ai.core.AiToolConnector;
+import com.magiii.televipnext.features.ai.media.AiSttEngine;
+import com.magiii.televipnext.features.ai.tools.AiWebSearchClient;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
-import com.magiii.televipnext.core.utils.AndroidHelpers;
-import com.magiii.televipnext.design.uikit.UiBottomSheet;
-import com.magiii.televipnext.design.uikit.UiDesign;
-import com.magiii.televipnext.design.uikit.UiSheetComponents;
-import com.magiii.televipnext.design.components.UiVectorIcons;
 /**
  * Tools &amp; MCP connectors, Telegram AI integrations, and Privacy &amp; Guardrails tab
- * extracted from {@link AiSettingsSheet}.
+ * built directly on {@link UiSheetScope} with zero cross-layer hook imports.
  */
 final class AiToolsTabPage {
+
+    private static final int[] CONCURRENCY_VALUES = new int[]{1, 2, 4, 6, 8};
 
     private AiToolsTabPage() {}
 
     static void rebuild(
             Activity activity,
             UiBottomSheet sheet,
+            UiSheetScope ui,
             UiDesign.Palette p,
             Typeface mediumTf,
             boolean rtl,
@@ -97,7 +100,7 @@ final class AiToolsTabPage {
             }
         }
 
-        UiSheetComponents.addActionRow(activity, p, mediumTf, rtl, toolsCard,
+        ui.actionText(toolsCard, AiSettingsSheet.OPT_ADD_TOOL_CONNECTOR.id,
                 "+ " + Translator.get(Keys.AiAddToolConnector), p.tokens.accentText, true,
                 () -> openToolConnectorEditor(
                         activity, sheet, p, mediumTf, rtl,
@@ -108,14 +111,13 @@ final class AiToolsTabPage {
         tcLp.bottomMargin = AndroidHelpers.dp(activity, 10);
         page.addView(toolsCard, tcLp);
 
-        // Card 2: Telegram Integrations (in-place switch updates keep 180ms slide animation smooth)
+        // Card 2: Telegram Integrations
         LinearLayout intCard = UiSheetComponents.createCard(activity, p);
         intCard.addView(UiSheetComponents.createSectionHeaderRow(
                 activity, p, mediumTf, Translator.get(Keys.AiIntegrationsSection),
                 Color.rgb(99, 102, 241), UiVectorIcons.ICON_SPARKLES));
 
-        UiSheetComponents.addToggleRow(activity, p, null, rtl, intCard,
-                Translator.get(Keys.AiReplaceNativeTelegram), Translator.get(Keys.AiReplaceNativeTelegramDesc),
+        ui.toggle(intCard, AiSettingsSheet.OPT_REPLACE_NATIVE_TELEGRAM,
                 () -> AiConfig.getState().replaceNativeTelegramAi,
                 val -> {
                     AiConfig.State st = AiConfig.getMutableCopy();
@@ -124,22 +126,39 @@ final class AiToolsTabPage {
                 },
                 callbacks::onExternalChanged, true);
 
+        final View[] cleanupRowRef = new View[1];
+        Runnable syncCleanupDim = () -> {
+            AiConfig.State cur = AiConfig.getState();
+            boolean sttActive = cur.hijackNativeTranscribe || cur.enableVoiceDictation;
+            ui.applyEnabledAlpha(sttActive, cleanupRowRef[0]);
+        };
+
         String sttDesc = Translator.get(Keys.AiHijackNativeTranscribeDesc);
         if (AiSttEngine.isAudioSttAnthropic()) {
             sttDesc = sttDesc + "\n" + Translator.get(Keys.AiVoiceAnthropicNote);
         }
-        UiSheetComponents.addToggleRow(activity, p, null, rtl, intCard,
+        ui.toggleText(intCard, AiSettingsSheet.OPT_HIJACK_NATIVE_TRANSCRIBE.id,
                 Translator.get(Keys.AiHijackNativeTranscribe), sttDesc,
                 () -> AiConfig.getState().hijackNativeTranscribe,
                 val -> {
                     AiConfig.State st = AiConfig.getMutableCopy();
                     st.hijackNativeTranscribe = val;
                     AiConfig.saveState(st);
+                    syncCleanupDim.run();
                 },
                 callbacks::onExternalChanged, true);
 
-        UiSheetComponents.addToggleRow(activity, p, null, rtl, intCard,
-                Translator.get(Keys.AiSttCleanupPass), Translator.get(Keys.AiSttCleanupPassDesc),
+        ui.toggle(intCard, AiSettingsSheet.OPT_VOICE_DICTATION,
+                () -> AiConfig.getState().enableVoiceDictation,
+                val -> {
+                    AiConfig.State st = AiConfig.getMutableCopy();
+                    st.enableVoiceDictation = val;
+                    AiConfig.saveState(st);
+                    syncCleanupDim.run();
+                },
+                callbacks::onExternalChanged, true);
+
+        ui.toggle(intCard, AiSettingsSheet.OPT_STT_CLEANUP_PASS,
                 () -> AiConfig.getState().sttCleanupPass,
                 val -> {
                     AiConfig.State st = AiConfig.getMutableCopy();
@@ -147,16 +166,8 @@ final class AiToolsTabPage {
                     AiConfig.saveState(st);
                 },
                 callbacks::onExternalChanged, true);
-
-        UiSheetComponents.addToggleRow(activity, p, null, rtl, intCard,
-                Translator.get(Keys.AiVoiceDictation), Translator.get(Keys.AiVoiceDictationDesc),
-                () -> AiConfig.getState().enableVoiceDictation,
-                val -> {
-                    AiConfig.State st = AiConfig.getMutableCopy();
-                    st.enableVoiceDictation = val;
-                    AiConfig.saveState(st);
-                },
-                callbacks::onExternalChanged, true);
+        cleanupRowRef[0] = intCard.getChildCount() > 0 ? intCard.getChildAt(intCard.getChildCount() - 1) : null;
+        syncCleanupDim.run();
 
         LinearLayout.LayoutParams icLp = UiSheetComponents.matchWrap();
         icLp.bottomMargin = AndroidHelpers.dp(activity, 10);
@@ -168,8 +179,7 @@ final class AiToolsTabPage {
                 activity, p, mediumTf, Translator.get(Keys.AiTabPrivacy),
                 Color.rgb(52, 199, 89), UiVectorIcons.ICON_VAULT));
 
-        UiSheetComponents.addToggleRow(activity, p, null, rtl, privCard,
-                Translator.get(Keys.AiPrivacySecretChats), Translator.get(Keys.AiPrivacySecretChatsDesc),
+        ui.toggle(privCard, AiSettingsSheet.OPT_PRIVACY_SECRET_CHATS,
                 () -> AiConfig.getState().blockSecretChats,
                 val -> {
                     AiConfig.State st = AiConfig.getMutableCopy();
@@ -178,8 +188,7 @@ final class AiToolsTabPage {
                 },
                 callbacks::onExternalChanged, true);
 
-        UiSheetComponents.addToggleRow(activity, p, null, rtl, privCard,
-                Translator.get(Keys.AiPrivacyHiddenChats), Translator.get(Keys.AiPrivacyHiddenChatsDesc),
+        ui.toggle(privCard, AiSettingsSheet.OPT_PRIVACY_HIDDEN_CHATS,
                 () -> AiConfig.getState().blockHiddenChats,
                 val -> {
                     AiConfig.State st = AiConfig.getMutableCopy();
@@ -188,47 +197,24 @@ final class AiToolsTabPage {
                 },
                 callbacks::onExternalChanged, true);
 
-        privCard.addView(UiSheetComponents.createDivider(activity, p));
-        AiSettingsSheet.addFieldLabel(activity, p, mediumTf, rtl, privCard,
-                Translator.get(Keys.AiMaxConcurrency), padH, AndroidHelpers.dp(activity, 12));
-        TextView cDesc = new TextView(activity);
-        cDesc.setText(Translator.get(Keys.AiMaxConcurrencyDesc));
-        cDesc.setTextColor(p.textSecondary);
-        cDesc.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
-        cDesc.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
-        cDesc.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-        LinearLayout.LayoutParams cdLp = UiSheetComponents.matchWrap();
-        cdLp.setMargins(padH, AndroidHelpers.dp(activity, 2), padH, AndroidHelpers.dp(activity, 8));
-        privCard.addView(cDesc, cdLp);
+        ui.chips(privCard, AiSettingsSheet.OPT_MAX_CONCURRENCY,
+                new String[]{"1", "2", "4", "6", "8"},
+                () -> concurrencyIndex(AiConfig.getState().maxConcurrency),
+                idx -> {
+                    int chosen = CONCURRENCY_VALUES[Math.max(0, Math.min(idx, CONCURRENCY_VALUES.length - 1))];
+                    AiConfig.State st = AiConfig.getMutableCopy();
+                    st.maxConcurrency = chosen;
+                    AiConfig.saveState(st);
+                    callbacks.onExternalChanged();
+                },
+                true);
 
-        UiWrapFlowLayout cGroup = new UiWrapFlowLayout(activity, 8f, 8f, rtl);
-        int[] concOpts = new int[]{1, 2, 4, 6, 8};
-        final int[] activeConc = new int[]{AiConfig.getState().maxConcurrency};
-        List<TextView> concChips = new ArrayList<>();
-        for (int n : concOpts) {
-            TextView chip = AiSettingsSheet.buildSelectChip(activity, p, mediumTf, String.valueOf(n), n == activeConc[0]);
-            concChips.add(chip);
-            chip.setOnClickListener(v -> {
-                if (activeConc[0] != n) {
-                    v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
-                }
-                activeConc[0] = n;
-                AiConfig.State st = AiConfig.getMutableCopy();
-                st.maxConcurrency = n;
-                AiConfig.saveState(st);
-                for (int k = 0; k < concOpts.length; k++) {
-                    AiSettingsSheet.styleSelectChip(activity, p, mediumTf, concChips.get(k), concOpts[k] == n);
-                }
-                callbacks.onExternalChanged();
-            });
-            cGroup.addView(chip);
-        }
-        LinearLayout.LayoutParams cgLp = UiSheetComponents.matchWrap();
-        cgLp.setMargins(padH, 0, padH, AndroidHelpers.dp(activity, 14));
-        privCard.addView(cGroup, cgLp);
-
+        // Default Context Messages (presets + custom numeric dialog)
         privCard.addView(UiSheetComponents.createDivider(activity, p));
-        AiSettingsSheet.addFieldLabel(activity, p, mediumTf, rtl, privCard,
+        LinearLayout ctxBlock = new LinearLayout(activity);
+        ctxBlock.setOrientation(LinearLayout.VERTICAL);
+
+        AiSettingsSheet.addFieldLabel(activity, p, mediumTf, rtl, ctxBlock,
                 Translator.get(Keys.AiDefaultContextMessages), padH, AndroidHelpers.dp(activity, 12));
         TextView ctxDesc = new TextView(activity);
         ctxDesc.setText(Translator.get(Keys.AiDefaultContextMessagesDesc));
@@ -238,7 +224,7 @@ final class AiToolsTabPage {
         ctxDesc.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
         LinearLayout.LayoutParams ctxDescLp = UiSheetComponents.matchWrap();
         ctxDescLp.setMargins(padH, AndroidHelpers.dp(activity, 2), padH, AndroidHelpers.dp(activity, 8));
-        privCard.addView(ctxDesc, ctxDescLp);
+        ctxBlock.addView(ctxDesc, ctxDescLp);
 
         UiWrapFlowLayout ctxGroup = new UiWrapFlowLayout(activity, 8f, 8f, rtl);
         int[] ctxOpts = new int[]{0, 10, 20, 40};
@@ -279,7 +265,7 @@ final class AiToolsTabPage {
         }
         customCtxChipRef[0] = AiSettingsSheet.buildSelectChip(
                 activity, p, mediumTf, Translator.get(Keys.AiContextCustomCount), false);
-        customCtxChipRef[0].setOnClickListener(v -> AiMessageMenuHooks.promptCustomMessageCount(
+        customCtxChipRef[0].setOnClickListener(v -> AiSettingsSheet.promptCustomMessageCount(
                 activity,
                 activeCtx[0] > 0 ? activeCtx[0] : 20,
                 chosen -> {
@@ -295,9 +281,18 @@ final class AiToolsTabPage {
 
         LinearLayout.LayoutParams dcgLp = UiSheetComponents.matchWrap();
         dcgLp.setMargins(padH, 0, padH, AndroidHelpers.dp(activity, 14));
-        privCard.addView(ctxGroup, dcgLp);
+        ctxBlock.addView(ctxGroup, dcgLp);
+        privCard.addView(ctxBlock, UiSheetComponents.matchWrap());
+        ui.bind(ctxBlock, AiSettingsSheet.OPT_DEFAULT_CONTEXT_MESSAGES);
 
         page.addView(privCard, UiSheetComponents.matchWrap());
+    }
+
+    private static int concurrencyIndex(int value) {
+        for (int i = 0; i < CONCURRENCY_VALUES.length; i++) {
+            if (CONCURRENCY_VALUES[i] == value) return i;
+        }
+        return 2;
     }
 
     private static View buildToolConnectorRow(
@@ -381,14 +376,12 @@ final class AiToolsTabPage {
         if (sub == null) return;
 
         int padH = AndroidHelpers.dp(activity, 16);
-
         LinearLayout card = UiSheetComponents.createCard(activity, p);
 
         EditText nameEt = AiSettingsSheet.addLabeledField(activity, p, mediumTf, rtl, card,
                 Translator.get(Keys.AiToolNameLabel), draft.name, "e.g. Tavily MCP / Brave Search",
                 InputType.TYPE_CLASS_TEXT, padH, AndroidHelpers.dp(activity, 14));
 
-        // Connector Type selector
         AiSettingsSheet.addFieldLabel(activity, p, mediumTf, rtl, card,
                 Translator.get(Keys.AiToolTypeLabel), padH, AndroidHelpers.dp(activity, 10));
         final String[] typeRef = {draft.type};
@@ -397,6 +390,15 @@ final class AiToolsTabPage {
         LinearLayout.LayoutParams twLp = UiSheetComponents.matchWrap();
         twLp.setMargins(padH, AndroidHelpers.dp(activity, 4), padH, AndroidHelpers.dp(activity, 6));
         card.addView(typeWrap, twLp);
+
+        final LinearLayout[] mcpSectionRef = new LinearLayout[1];
+        Runnable syncMcpVisibility = () -> {
+            if (mcpSectionRef[0] != null) {
+                boolean isMcp = AiToolConnector.TYPE_MCP_HTTP.equals(typeRef[0]);
+                mcpSectionRef[0].setVisibility(isMcp ? View.VISIBLE : View.GONE);
+            }
+        };
+
         Runnable[] rebuildType = new Runnable[1];
         rebuildType[0] = () -> {
             typeWrap.removeAllViews();
@@ -413,6 +415,7 @@ final class AiToolsTabPage {
                     }
                     typeRef[0] = o[0];
                     rebuildType[0].run();
+                    syncMcpVisibility.run();
                 });
                 grp.addView(ch);
             }
@@ -425,13 +428,18 @@ final class AiToolsTabPage {
                 "https://mcp.example.com/mcp",
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI, padH, AndroidHelpers.dp(activity, 10));
 
-        EditText keyEt = AiSettingsSheet.addLabeledField(activity, p, mediumTf, rtl, card,
-                Translator.get(Keys.AiWebSearchApiKeyLabel), draft.apiKey,
+        final String lockedApiKey = AiKeyStore.isProtected(draft.apiKey) ? draft.apiKey : null;
+        final String lockedHeaders = AiKeyStore.isProtected(draft.extraHeadersJson) ? draft.extraHeadersJson : null;
+
+        EditText keyEt = AiSettingsSheet.addSecretField(activity, p, mediumTf, rtl, card,
+                Translator.get(Keys.AiWebSearchApiKeyLabel),
+                lockedApiKey != null ? "" : draft.apiKey,
                 "Optional Bearer API key",
-                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD, padH, AndroidHelpers.dp(activity, 10));
+                false, padH, AndroidHelpers.dp(activity, 10));
 
         EditText headersEt = AiSettingsSheet.addLabeledField(activity, p, mediumTf, rtl, card,
-                Translator.get(Keys.AiExtraHeadersLabel), draft.extraHeadersJson,
+                Translator.get(Keys.AiExtraHeadersLabel),
+                lockedHeaders != null ? "" : draft.extraHeadersJson,
                 "{\"X-API-Key\":\"...\"}",
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE, padH, AndroidHelpers.dp(activity, 10));
         headersEt.setMinLines(1);
@@ -439,12 +447,16 @@ final class AiToolsTabPage {
         headersEt.setGravity(Gravity.TOP | (rtl ? Gravity.RIGHT : Gravity.LEFT));
         headersEt.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
 
-        EditText toolNameEt = AiSettingsSheet.addLabeledField(activity, p, mediumTf, rtl, card,
+        // MCP-only fields (hidden cleanly when REST Search is chosen)
+        LinearLayout mcpSection = new LinearLayout(activity);
+        mcpSection.setOrientation(LinearLayout.VERTICAL);
+        mcpSectionRef[0] = mcpSection;
+
+        EditText toolNameEt = AiSettingsSheet.addLabeledField(activity, p, mediumTf, rtl, mcpSection,
                 Translator.get(Keys.AiWebSearchToolNameLabel), draft.defaultToolName,
                 "web_search",
                 InputType.TYPE_CLASS_TEXT, padH, AndroidHelpers.dp(activity, 10));
 
-        // Optional live MCP tools/list discovery button
         TextView discStatusTv = new TextView(activity);
         discStatusTv.setTextColor(p.textSecondary);
         discStatusTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
@@ -460,12 +472,12 @@ final class AiToolsTabPage {
         }
         LinearLayout.LayoutParams dsLp = UiSheetComponents.matchWrap();
         dsLp.setMargins(padH, AndroidHelpers.dp(activity, 8), padH, 0);
-        card.addView(discStatusTv, dsLp);
+        mcpSection.addView(discStatusTv, dsLp);
 
         AiSettingsSheet.ToolDiscoveryHook discHook = AiSettingsSheet.getToolDiscoveryHook();
         if (discHook != null) {
-            TextView discBtn = AiSettingsSheet.buildTintedAccentButton(
-                    activity, p, mediumTf, Translator.get(Keys.AiDiscoverTools));
+            TextView discBtn = UiSheetComponents.createActionButton(
+                    activity, p, mediumTf, Translator.get(Keys.AiDiscoverTools), UiSheetComponents.BUTTON_ACCENT_SOFT);
             LinearLayout.LayoutParams dbLp = UiSheetComponents.matchWrap();
             dbLp.setMargins(padH, AndroidHelpers.dp(activity, 10), padH, 0);
             discBtn.setOnClickListener(v -> {
@@ -478,8 +490,10 @@ final class AiToolsTabPage {
                 AiToolConnector probe = draft.copy();
                 probe.type = typeRef[0];
                 probe.endpointUrl = u;
-                probe.apiKey = keyEt.getText() != null ? keyEt.getText().toString().trim() : "";
-                probe.extraHeadersJson = headersEt.getText() != null ? headersEt.getText().toString().trim() : "";
+                String enteredKey = keyEt.getText() != null ? keyEt.getText().toString().trim() : "";
+                probe.apiKey = (enteredKey.isEmpty() && lockedApiKey != null) ? lockedApiKey : enteredKey;
+                String enteredHdr = headersEt.getText() != null ? headersEt.getText().toString().trim() : "";
+                probe.extraHeadersJson = (enteredHdr.isEmpty() && lockedHeaders != null) ? lockedHeaders : enteredHdr;
                 discBtn.setEnabled(false);
                 discBtn.setText(Translator.get(Keys.AiThinking));
                 AiSettingsSheet.IO_EXECUTOR.execute(() -> {
@@ -502,21 +516,25 @@ final class AiToolsTabPage {
                             if (dismissed.get()) return;
                             discBtn.setEnabled(true);
                             discBtn.setText(Translator.get(Keys.AiDiscoverTools));
-                            showToast.accept(t.getMessage() != null ? t.getMessage() : Translator.get(Keys.AiToolsDiscoveryFailed), true);
+                            showToast.accept(t.getMessage() != null ? t.getMessage()
+                                    : Translator.get(Keys.AiToolsDiscoveryFailed), true);
                         });
                     }
                 });
             });
-            card.addView(discBtn, dbLp);
+            mcpSection.addView(discBtn, dbLp);
         }
+
+        card.addView(mcpSection, UiSheetComponents.matchWrap());
+        syncMcpVisibility.run();
 
         LinearLayout btnBar = new LinearLayout(activity);
         btnBar.setOrientation(LinearLayout.HORIZONTAL);
         btnBar.setGravity(Gravity.END);
 
         if (!isNew) {
-            TextView delBtn = AiSettingsSheet.buildDangerButton(
-                    activity, p, mediumTf, Translator.get(Keys.AiDeleteToolConnector));
+            TextView delBtn = UiSheetComponents.createActionButton(
+                    activity, p, mediumTf, Translator.get(Keys.AiDeleteToolConnector), UiSheetComponents.BUTTON_DANGER);
             delBtn.setOnClickListener(v -> {
                 String connName = !TextUtils.isEmpty(draft.name) ? draft.name : draft.endpointUrl;
                 AiSettingsSheet.confirmDelete(
@@ -538,8 +556,8 @@ final class AiToolsTabPage {
             btnBar.addView(delBtn, dlp);
         }
 
-        TextView saveBtn = AiSettingsSheet.buildPrimaryButton(
-                activity, p, mediumTf, Translator.get(Keys.AiSaveWebSearch));
+        TextView saveBtn = UiSheetComponents.createActionButton(
+                activity, p, mediumTf, Translator.get(Keys.AiSaveWebSearch), UiSheetComponents.BUTTON_PRIMARY);
         saveBtn.setOnClickListener(v -> {
             String url = urlEt.getText() != null ? urlEt.getText().toString().trim() : "";
             String err = AiWebSearchClient.validateEndpointUrlSyntax(url);
@@ -550,8 +568,10 @@ final class AiToolsTabPage {
             draft.name = nameEt.getText() != null ? nameEt.getText().toString().trim() : "";
             draft.type = typeRef[0];
             draft.endpointUrl = url;
-            draft.apiKey = keyEt.getText() != null ? keyEt.getText().toString().trim() : "";
-            draft.extraHeadersJson = headersEt.getText() != null ? headersEt.getText().toString().trim() : "";
+            String enteredKey = keyEt.getText() != null ? keyEt.getText().toString().trim() : "";
+            draft.apiKey = (enteredKey.isEmpty() && lockedApiKey != null) ? lockedApiKey : enteredKey;
+            String enteredHdr = headersEt.getText() != null ? headersEt.getText().toString().trim() : "";
+            draft.extraHeadersJson = (enteredHdr.isEmpty() && lockedHeaders != null) ? lockedHeaders : enteredHdr;
             draft.defaultToolName = toolNameEt.getText() != null ? toolNameEt.getText().toString().trim() : "web_search";
             draft.normalize();
 

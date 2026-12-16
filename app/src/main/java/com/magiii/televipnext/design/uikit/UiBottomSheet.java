@@ -678,19 +678,41 @@ public final class UiBottomSheet {
      * follow-up input bars). Respects system navigation and IME insets automatically.
      */
     public void addPinnedFooter(View view, LinearLayout.LayoutParams lp) {
-        if (view == null) return;
-        rootPage.footerHairline.setVisibility(View.VISIBLE);
-        rootPage.footerBox.setVisibility(View.VISIBLE);
+        addPagePinnedFooter(rootPage, view, lp);
+    }
+
+    /** Pins a view above the currently active top page's scrollable content (e.g. search bar). */
+    public void addTopPagePinnedHeader(View view, LinearLayout.LayoutParams lp) {
+        if (view == null || pageStack.isEmpty()) return;
+        PageEntry top = pageStack.get(pageStack.size() - 1);
+        top.pinnedBox.setVisibility(View.VISIBLE);
+        if (lp != null) {
+            top.pinnedBox.addView(view, lp);
+        } else {
+            top.pinnedBox.addView(view);
+        }
+    }
+
+    /** Pins a view below the currently active top page's scrollable content (e.g. sticky Apply CTA). */
+    public void addTopPagePinnedFooter(View view, LinearLayout.LayoutParams lp) {
+        if (view == null || pageStack.isEmpty()) return;
+        addPagePinnedFooter(pageStack.get(pageStack.size() - 1), view, lp);
+    }
+
+    private void addPagePinnedFooter(PageEntry target, View view, LinearLayout.LayoutParams lp) {
+        if (target == null || view == null) return;
+        target.footerHairline.setVisibility(View.VISIBLE);
+        target.footerBox.setVisibility(View.VISIBLE);
         int navBottom = appliedNavInsetBottom >= 0 ? appliedNavInsetBottom : getNavBarHeight(activity);
         int footerBottom = (keyboardInsetsEnabled && appliedImeInsetBottom > 0)
                 ? AndroidHelpers.dp(activity, 8)
                 : (navBottom + AndroidHelpers.dp(activity, 12));
-        rootPage.applyFooterBottomPadding(AndroidHelpers.dp(activity, 14), AndroidHelpers.dp(activity, 8), footerBottom);
-        rootPage.applyContentBottomPadding(AndroidHelpers.dp(activity, 14), AndroidHelpers.dp(activity, 6), AndroidHelpers.dp(activity, 12));
+        target.applyFooterBottomPadding(AndroidHelpers.dp(activity, 14), AndroidHelpers.dp(activity, 8), footerBottom);
+        target.applyContentBottomPadding(AndroidHelpers.dp(activity, 14), AndroidHelpers.dp(activity, 6), AndroidHelpers.dp(activity, 12));
         if (lp != null) {
-            rootPage.footerBox.addView(view, lp);
+            target.footerBox.addView(view, lp);
         } else {
-            rootPage.footerBox.addView(view);
+            target.footerBox.addView(view);
         }
     }
 
@@ -1429,9 +1451,23 @@ public final class UiBottomSheet {
     }
 
     private int computeToastBottomMargin(int navBottom, int imeBottom) {
-        return (keyboardInsetsEnabled && imeBottom > 0)
+        int baseMargin = (keyboardInsetsEnabled && imeBottom > 0)
                 ? AndroidHelpers.dp(activity, 14)
                 : (navBottom + AndroidHelpers.dp(activity, 32));
+        if (!pageStack.isEmpty()) {
+            PageEntry top = pageStack.get(pageStack.size() - 1);
+            if (top != null && top.hasPinnedFooter() && top.footerBox.getVisibility() == View.VISIBLE) {
+                int footerH = top.footerBox.getHeight();
+                if (footerH <= 0) {
+                    footerH = top.footerBox.getMeasuredHeight();
+                }
+                if (footerH <= 0) {
+                    footerH = AndroidHelpers.dp(activity, 64);
+                }
+                return Math.max(baseMargin, footerH + AndroidHelpers.dp(activity, 12));
+            }
+        }
+        return baseMargin;
     }
 
     private void clearToastOverlay() {
@@ -1476,6 +1512,16 @@ public final class UiBottomSheet {
             MainThread.removeCallbacks(toastHideHolder[0]);
         }
         int slidePx = AndroidHelpers.dp(activity, 12);
+        if (tv.getLayoutParams() instanceof FrameLayout.LayoutParams) {
+            int navH = appliedNavInsetBottom >= 0 ? appliedNavInsetBottom : getNavBarHeight(activity);
+            int imeH = Math.max(0, appliedImeInsetBottom);
+            int targetBottom = computeToastBottomMargin(navH, imeH);
+            FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) tv.getLayoutParams();
+            if (lp.bottomMargin != targetBottom) {
+                lp.bottomMargin = targetBottom;
+                tv.setLayoutParams(lp);
+            }
+        }
         tv.setText(text);
         tv.setVisibility(View.VISIBLE);
         tv.animate().withEndAction(null).cancel();

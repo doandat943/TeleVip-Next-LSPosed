@@ -6,7 +6,6 @@ import android.content.ClipboardManager;
 import android.content.Context;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
-import android.text.InputType;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -38,10 +37,10 @@ import com.magiii.televipnext.core.logging.Logger;
 import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
 import com.magiii.televipnext.features.ai.ui.AiResponseSheet;
+import com.magiii.televipnext.features.ai.ui.AiSettingsSheet;
 import com.magiii.televipnext.design.uikit.UiWrapFlowLayout;
 import com.magiii.televipnext.design.uikit.UiBottomSheet;
 import com.magiii.televipnext.design.uikit.UiDesign;
-import com.magiii.televipnext.design.uikit.UiDialog;
 import com.magiii.televipnext.design.uikit.UiSheetComponents;
 import com.magiii.televipnext.core.utils.Utils;
 import com.magiii.televipnext.telegram.virtuals.actionbar.Theme;
@@ -58,7 +57,6 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.function.IntConsumer;
 
 import com.magiii.televipnext.core.utils.MainThread;
 import com.magiii.televipnext.core.utils.AndroidHelpers;
@@ -231,7 +229,7 @@ public final class AiMessageMenuHooks {
             }
 
             final TextView customCountChip = buildInlineFilterChip(activity, Translator.get(Keys.AiContextCustomCount));
-            customCountChip.setOnClickListener(v -> promptCustomMessageCount(
+            customCountChip.setOnClickListener(v -> AiSettingsSheet.promptCustomMessageCount(
                     activity,
                     contextLimit[0] > 0 ? contextLimit[0] : 20,
                     chosen -> {
@@ -577,33 +575,6 @@ public final class AiMessageMenuHooks {
             } catch (Throwable ignored) {}
         }
         return "";
-    }
-
-    public static void promptCustomMessageCount(
-            Activity activity, int currentValue, IntConsumer onSelected) {
-        if (activity == null || activity.isFinishing() || onSelected == null) return;
-        EditText input = UiDialog.createEditText(
-                activity,
-                Translator.get(Keys.AiContextCustomCountHint),
-                InputType.TYPE_CLASS_NUMBER);
-        if (currentValue > 0) {
-            String v = String.valueOf(Math.max(1, Math.min(500, currentValue)));
-            input.setText(v);
-            input.setSelection(v.length());
-        }
-        new UiDialog.Builder(activity)
-                .setTitle(Translator.get(Keys.AiContextCustomCountTitle))
-                .setView(input)
-                .setPositiveButton(Translator.get(Keys.Done), () -> {
-                    int val = ChatContextCollector.parseClampedMessageCount(
-                            input.getText() != null ? input.getText().toString() : "",
-                            1, 500, -1);
-                    if (val > 0) {
-                        onSelected.accept(val);
-                    }
-                })
-                .setNegativeButton(Translator.get(Keys.Cancel), null)
-                .show();
     }
 
     private static TextView buildInlineFilterChip(Context ctx, String label) {

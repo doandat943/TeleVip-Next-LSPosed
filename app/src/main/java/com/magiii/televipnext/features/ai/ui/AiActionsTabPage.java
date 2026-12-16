@@ -6,8 +6,8 @@ import android.content.ClipboardManager;
 import android.content.Context;
 import android.graphics.Color;
 import android.graphics.Typeface;
-import android.graphics.drawable.GradientDrawable;
 import android.os.Handler;
+import android.text.Editable;
 import android.text.InputType;
 import android.text.TextUtils;
 import android.util.TypedValue;
@@ -20,29 +20,30 @@ import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import com.magiii.televipnext.core.i18n.Keys;
+import com.magiii.televipnext.core.i18n.Translator;
+import com.magiii.televipnext.core.utils.AndroidHelpers;
+import com.magiii.televipnext.design.components.UiVectorIcons;
+import com.magiii.televipnext.design.tokens.ContrastGuard;
+import com.magiii.televipnext.design.uikit.UiBottomSheet;
+import com.magiii.televipnext.design.uikit.UiDesign;
+import com.magiii.televipnext.design.uikit.UiSheetComponents;
+import com.magiii.televipnext.design.uikit.UiSheetScope;
+import com.magiii.televipnext.design.uikit.UiWrapFlowLayout;
 import com.magiii.televipnext.features.ai.actions.AiAction;
 import com.magiii.televipnext.features.ai.actions.AiActionRegistry;
 import com.magiii.televipnext.features.ai.core.AiHttpClient;
 import com.magiii.televipnext.features.ai.core.AiResponse;
 import com.magiii.televipnext.features.ai.core.AiTaskSlot;
-import com.magiii.televipnext.core.i18n.Keys;
-import com.magiii.televipnext.core.i18n.Translator;
-import com.magiii.televipnext.design.uikit.UiWrapFlowLayout;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BiConsumer;
 
-import com.magiii.televipnext.core.utils.AndroidHelpers;
-import com.magiii.televipnext.design.uikit.UiBottomSheet;
-import com.magiii.televipnext.design.uikit.UiDesign;
-import com.magiii.televipnext.design.uikit.UiSheetComponents;
-import com.magiii.televipnext.design.components.UiVectorIcons;
 /**
- * Quick Actions tab and custom/built-in action detail/editor/generator sub-pages
- * extracted from {@link AiSettingsSheet}.
+ * Quick Actions tab and custom/built-in action detail, editor, and AI meta-generator sub-pages
+ * built directly on {@link UiSheetScope} and shared UIKit components.
  */
 final class AiActionsTabPage {
 
@@ -51,6 +52,7 @@ final class AiActionsTabPage {
     static void rebuild(
             Activity activity,
             UiBottomSheet sheet,
+            UiSheetScope ui,
             UiDesign.Palette p,
             Typeface mediumTf,
             boolean rtl,
@@ -62,7 +64,6 @@ final class AiActionsTabPage {
         page.removeAllViews();
         int padH = AndroidHelpers.dp(activity, 16);
 
-        // Concise top usage hint explaining where these actions appear inside Telegram
         TextView introTv = new TextView(activity);
         introTv.setText(Translator.get(Keys.AiActionsIntroHint));
         introTv.setTextColor(p.textSecondary);
@@ -98,23 +99,24 @@ final class AiActionsTabPage {
                 activity, p, mediumTf, customHeader,
                 Color.rgb(124, 77, 255), UiVectorIcons.ICON_SPARKLES));
 
-        // Primary creation row (+ New Action | AI Generate)
         LinearLayout primaryRow = new LinearLayout(activity);
         primaryRow.setOrientation(LinearLayout.HORIZONTAL);
         primaryRow.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
 
-        TextView newBtn = AiSettingsSheet.buildPrimaryButton(
-                activity, p, mediumTf, "+ " + Translator.get(Keys.AiAddAction));
+        TextView newBtn = UiSheetComponents.createActionButton(
+                activity, p, mediumTf, "+ " + Translator.get(Keys.AiAddAction), UiSheetComponents.BUTTON_PRIMARY);
         newBtn.setOnClickListener(v -> openActionEditor(
                 activity, sheet, p, mediumTf, rtl,
                 new AiAction(AiActionRegistry.generateCustomId(), "", "",
                         "", "{{text}}", AiAction.SCOPE_MESSAGE, AiTaskSlot.DEFAULT_CHAT, false, true, false),
                 true, showToast, callbacks));
+        ui.bind(newBtn, AiSettingsSheet.OPT_ADD_ACTION);
 
-        TextView genBtn = AiSettingsSheet.buildTintedAccentButton(
-                activity, p, mediumTf, Translator.get(Keys.AiGenerateAction));
+        TextView genBtn = UiSheetComponents.createActionButton(
+                activity, p, mediumTf, Translator.get(Keys.AiGenerateAction), UiSheetComponents.BUTTON_ACCENT_SOFT);
         genBtn.setOnClickListener(v -> openMetaGeneratorPage(
                 activity, sheet, p, mediumTf, rtl, main, dismissed, showToast, callbacks));
+        ui.bind(genBtn, AiSettingsSheet.OPT_GENERATE_ACTION);
 
         LinearLayout.LayoutParams b1Lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         b1Lp.rightMargin = AndroidHelpers.dp(activity, 8);
@@ -151,7 +153,6 @@ final class AiActionsTabPage {
             }
         }
 
-        // Secondary JSON import/export utility row (palette-matched secondary buttons + RTL mirrored)
         customCard.addView(UiSheetComponents.createDivider(activity, p));
         LinearLayout utilRow = new LinearLayout(activity);
         utilRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -171,6 +172,7 @@ final class AiActionsTabPage {
                 showToast.accept(String.valueOf(t.getMessage()), true);
             }
         });
+        ui.bind(expBtn, AiSettingsSheet.OPT_EXPORT_ACTIONS);
 
         TextView impBtn = UiSheetComponents.createActionButton(
                 activity, p, mediumTf, Translator.get(Keys.AiImportActions), UiSheetComponents.BUTTON_SECONDARY);
@@ -191,6 +193,7 @@ final class AiActionsTabPage {
                 showToast.accept(Translator.get(Keys.AiActionsImportInvalid), true);
             }
         });
+        ui.bind(impBtn, AiSettingsSheet.OPT_IMPORT_ACTIONS);
 
         LinearLayout.LayoutParams u1Lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         u1Lp.rightMargin = AndroidHelpers.dp(activity, 8);
@@ -318,17 +321,7 @@ final class AiActionsTabPage {
         }
 
         if (showScopeBadge) {
-            TextView badge = new TextView(activity);
-            badge.setText(localizeActionScope(action.scope));
-            badge.setTextColor(p.tokens.accentText);
-            badge.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f);
-            badge.setTypeface(mediumTf);
-            badge.setPadding(AndroidHelpers.dp(activity, 8), AndroidHelpers.dp(activity, 2),
-                    AndroidHelpers.dp(activity, 8), AndroidHelpers.dp(activity, 2));
-            GradientDrawable bBg = new GradientDrawable();
-            bBg.setColor(p.accentSoft);
-            bBg.setCornerRadius(AndroidHelpers.dp(activity, 8));
-            badge.setBackground(bBg);
+            View badge = createMetaBadge(activity, p, rtl, localizeActionScope(action.scope), true);
             LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             blp.topMargin = AndroidHelpers.dp(activity, 5);
@@ -380,11 +373,10 @@ final class AiActionsTabPage {
         LinearLayout card = UiSheetComponents.createCard(activity, p);
         card.setPadding(padH, AndroidHelpers.dp(activity, 14), padH, AndroidHelpers.dp(activity, 16));
 
-        // Meta chips: Built-in · Scope · Model Role
         UiWrapFlowLayout metaChips = new UiWrapFlowLayout(activity, 6f, 6f, rtl);
-        metaChips.addView(buildReadOnlyBadge(activity, p, mediumTf, Translator.get(Keys.AiBuiltinActionBadge), false));
-        metaChips.addView(buildReadOnlyBadge(activity, p, mediumTf, localizeActionScope(action.scope), true));
-        metaChips.addView(buildReadOnlyBadge(activity, p, mediumTf, localizeTaskSlot(action.resolveTaskSlot()), false));
+        metaChips.addView(createMetaBadge(activity, p, rtl, Translator.get(Keys.AiBuiltinActionBadge), false));
+        metaChips.addView(createMetaBadge(activity, p, rtl, localizeActionScope(action.scope), true));
+        metaChips.addView(createMetaBadge(activity, p, rtl, localizeTaskSlot(action.resolveTaskSlot()), false));
         card.addView(metaChips, UiSheetComponents.matchWrap());
 
         if (!TextUtils.isEmpty(displayDesc)) {
@@ -400,17 +392,13 @@ final class AiActionsTabPage {
             card.addView(descTv, dlp);
         }
 
-        // System prompt preview box
         addReadOnlyPromptBlock(activity, p, mediumTf, rtl, card,
                 Translator.get(Keys.AiActionSystemPromptLabel), action.systemPrompt);
-
-        // User prompt template preview box
         addReadOnlyPromptBlock(activity, p, mediumTf, rtl, card,
                 Translator.get(Keys.AiActionTemplateLabel), action.userPromptTemplate);
 
-        // Duplicate & Customize CTA
-        TextView dupBtn = AiSettingsSheet.buildPrimaryButton(
-                activity, p, mediumTf, Translator.get(Keys.AiDuplicateAction));
+        TextView dupBtn = UiSheetComponents.createActionButton(
+                activity, p, mediumTf, Translator.get(Keys.AiDuplicateAction), UiSheetComponents.BUTTON_PRIMARY);
         dupBtn.setOnClickListener(v -> {
             AiAction copy = action.copy();
             copy.id = AiActionRegistry.generateCustomId();
@@ -427,24 +415,18 @@ final class AiActionsTabPage {
         sub.addView(card, UiSheetComponents.matchWrap());
     }
 
-    private static TextView buildReadOnlyBadge(
-            Context ctx, UiDesign.Palette p, Typeface mediumTf, String label, boolean accent) {
-        TextView tv = new TextView(ctx);
-        tv.setText(label);
-        tv.setTextColor(accent ? p.tokens.accentText : p.textSecondary);
-        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
-        tv.setTypeface(mediumTf);
-        tv.setPadding(AndroidHelpers.dp(ctx, 10), AndroidHelpers.dp(ctx, 4),
-                AndroidHelpers.dp(ctx, 10), AndroidHelpers.dp(ctx, 4));
+    private static View createMetaBadge(
+            Context ctx, UiDesign.Palette p, boolean rtl, String label, boolean accent) {
+        UiDesign.InlineBadge badge = UiDesign.createInlineBadge(ctx, null, label, rtl);
         if (accent) {
-            GradientDrawable bg = new GradientDrawable();
-            bg.setColor(p.accentSoft);
-            bg.setCornerRadius(AndroidHelpers.dp(ctx, 10));
-            tv.setBackground(bg);
+            badge.applyColors(
+                    p.accentSoft,
+                    ContrastGuard.withAlpha(p.accentBlue, p.light ? 56 : 74),
+                    p.tokens.accentText);
         } else {
-            tv.setBackground(UiDesign.createPillDrawable(p, AndroidHelpers.dp(ctx, 10)));
+            badge.applyColors(p.nativeChipBg, p.nativeChipBorder, p.textSecondary);
         }
-        return tv;
+        return badge.root;
     }
 
     private static void addReadOnlyPromptBlock(
@@ -548,7 +530,6 @@ final class AiActionsTabPage {
         sgLp.setMargins(padH, 0, padH, 0);
         card.addView(scopeGroup, sgLp);
 
-        // Task Slot selector (matches built-in action detail display)
         AiSettingsSheet.addFieldLabel(activity, p, mediumTf, rtl, card,
                 Translator.get(Keys.AiTabRouting), padH, AndroidHelpers.dp(activity, 12));
         final AiTaskSlot[] selectedSlot = {draft.resolveTaskSlot()};
@@ -597,9 +578,13 @@ final class AiActionsTabPage {
             TextView ch = AiSettingsSheet.buildSelectChip(activity, p, mediumTf, tag, false);
             ch.setOnClickListener(v -> {
                 v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
-                int pos = Math.max(0, tplEt.getSelectionStart());
-                if (tplEt.getText() != null) {
-                    tplEt.getText().insert(pos, tag);
+                Editable editable = tplEt.getText();
+                if (editable != null) {
+                    int sel = tplEt.isFocused() ? tplEt.getSelectionStart() : -1;
+                    int pos = sel >= 0 ? Math.min(sel, editable.length()) : editable.length();
+                    editable.insert(pos, tag);
+                    tplEt.requestFocus();
+                    tplEt.setSelection(Math.min(pos + tag.length(), editable.length()));
                 }
             });
             tagGroup.addView(ch);
@@ -613,8 +598,8 @@ final class AiActionsTabPage {
         btnBar.setGravity(Gravity.END);
 
         if (!isNew && !draft.builtin) {
-            TextView delBtn = AiSettingsSheet.buildDangerButton(
-                    activity, p, mediumTf, Translator.get(Keys.AiDeleteAction));
+            TextView delBtn = UiSheetComponents.createActionButton(
+                    activity, p, mediumTf, Translator.get(Keys.AiDeleteAction), UiSheetComponents.BUTTON_DANGER);
             delBtn.setOnClickListener(v -> {
                 String actionName = AiActionRegistry.getDisplayTitle(draft);
                 AiSettingsSheet.confirmDelete(
@@ -634,13 +619,12 @@ final class AiActionsTabPage {
             btnBar.addView(delBtn, dlp);
         }
 
-        TextView saveBtn = AiSettingsSheet.buildPrimaryButton(
-                activity, p, mediumTf, Translator.get(Keys.AiSaveAction));
+        TextView saveBtn = UiSheetComponents.createActionButton(
+                activity, p, mediumTf, Translator.get(Keys.AiSaveAction), UiSheetComponents.BUTTON_PRIMARY);
         saveBtn.setOnClickListener(v -> {
             String t = titleEt.getText() != null ? titleEt.getText().toString().trim() : "";
             if (t.isEmpty()) {
                 titleEt.requestFocus();
-                titleEt.setError(Translator.get(Keys.AiActionTitleLabel));
                 showToast.accept(Translator.get(Keys.AiActionTitleLabel), true);
                 return;
             }
@@ -687,8 +671,8 @@ final class AiActionsTabPage {
         ideaEt.setGravity(Gravity.TOP | (rtl ? Gravity.RIGHT : Gravity.LEFT));
         ideaEt.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
 
-        TextView runBtn = AiSettingsSheet.buildPrimaryButton(
-                activity, p, mediumTf, Translator.get(Keys.AiGenerateAction));
+        TextView runBtn = UiSheetComponents.createActionButton(
+                activity, p, mediumTf, Translator.get(Keys.AiGenerateAction), UiSheetComponents.BUTTON_PRIMARY);
         LinearLayout.LayoutParams rlp = UiSheetComponents.matchWrap();
         rlp.setMargins(padH, AndroidHelpers.dp(activity, 12), padH, AndroidHelpers.dp(activity, 16));
         runBtn.setOnClickListener(v -> {
@@ -711,7 +695,7 @@ final class AiActionsTabPage {
                                         showToast, callbacks);
                             });
                         } else {
-                            showToast.accept(Translator.get(Keys.AiActionsImportInvalid), true);
+                            showToast.accept(Translator.get(Keys.AiGenericError), true);
                         }
                     });
                 } catch (Throwable t) {
@@ -719,7 +703,7 @@ final class AiActionsTabPage {
                         if (dismissed.get()) return;
                         runBtn.setEnabled(true);
                         runBtn.setText(Translator.get(Keys.AiGenerateAction));
-                        showToast.accept(t.getMessage() != null ? t.getMessage() : "Error", true);
+                        showToast.accept(t.getMessage() != null ? t.getMessage() : Translator.get(Keys.AiGenericError), true);
                     });
                 }
             });

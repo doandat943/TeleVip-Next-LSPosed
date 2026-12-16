@@ -306,6 +306,23 @@ public final class UiVectorIcons {
         };
     }
 
+    public static Drawable eyeIcon(int color) {
+        return new VectorDrawable24(color, false) {
+            {
+                path1.moveTo(3.0f, 12.0f);
+                path1.quadTo(12.0f, 5.4f, 21.0f, 12.0f);
+                path1.quadTo(12.0f, 18.6f, 3.0f, 12.0f);
+                path1.close();
+            }
+            @Override
+            protected void draw24(Canvas c, Paint fill, Paint stroke) {
+                stroke.setStrokeWidth(1.9f);
+                c.drawPath(path1, stroke);
+                c.drawCircle(12.0f, 12.0f, 2.5f, stroke);
+            }
+        };
+    }
+
     public static Drawable eyeOffIcon(int color) {
         return new VectorDrawable24(color, false) {
             {
@@ -320,6 +337,25 @@ public final class UiVectorIcons {
                 c.drawPath(path1, stroke);
                 c.drawCircle(12.0f, 12.0f, 2.3f, stroke);
                 c.drawLine(4.5f, 4.5f, 19.5f, 19.5f, stroke);
+            }
+        };
+    }
+
+    public static Drawable editIcon(int color) {
+        return new VectorDrawable24(color, false) {
+            {
+                path1.moveTo(4.5f, 19.5f);
+                path1.lineTo(5.6f, 15.2f);
+                path1.lineTo(15.8f, 5.0f);
+                path1.lineTo(19.0f, 8.2f);
+                path1.lineTo(8.8f, 18.4f);
+                path1.close();
+            }
+            @Override
+            protected void draw24(Canvas c, Paint fill, Paint stroke) {
+                stroke.setStrokeWidth(1.85f);
+                c.drawPath(path1, stroke);
+                c.drawLine(13.6f, 7.2f, 16.8f, 10.4f, stroke);
             }
         };
     }

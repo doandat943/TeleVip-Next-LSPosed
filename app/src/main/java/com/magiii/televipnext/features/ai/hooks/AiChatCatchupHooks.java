@@ -26,6 +26,7 @@ import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.i18n.Translator;
 import com.magiii.televipnext.core.logging.Logger;
 import com.magiii.televipnext.features.ai.ui.AiResponseSheet;
+import com.magiii.televipnext.features.ai.ui.AiSettingsSheet;
 import com.magiii.televipnext.design.uikit.UiWrapFlowLayout;
 import com.magiii.televipnext.design.uikit.UiBottomSheet;
 import com.magiii.televipnext.design.uikit.UiDesign;
@@ -207,7 +208,7 @@ public final class AiChatCatchupHooks {
         }
         customRangeChipRef[0] = createChoiceChip(
                 activity, p, mediumTf, Translator.get(Keys.AiContextCustomCount), false);
-        customRangeChipRef[0].setOnClickListener(v -> AiMessageMenuHooks.promptCustomMessageCount(
+        customRangeChipRef[0].setOnClickListener(v -> AiSettingsSheet.promptCustomMessageCount(
                 activity,
                 selectedRange[0] > 0 ? selectedRange[0] : 100,
                 chosen -> {
