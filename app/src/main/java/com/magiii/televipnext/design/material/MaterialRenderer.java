@@ -28,20 +28,20 @@ public final class MaterialRenderer {
     /** Creates the full-screen backdrop for the active {@link ColorTokens} and {@link AtmospherePack}. */
     public static Drawable createBackdropDrawable(ColorTokens t) {
         AtmospherePack pack = t.atmosphere;
-        boolean hasPack = pack != null && pack.isActive();
+        boolean tintBackdrop = t.atmosphereTinted && pack != null && pack.isActive();
 
         if (t.material == SurfaceMaterial.CLEAN) {
-            if (!hasPack) {
+            if (!tintBackdrop) {
                 return new ColorDrawable(t.baseBg);
             }
             return new CleanAtmosphereBackdropDrawable(t, pack);
         }
 
         if (t.material == SurfaceMaterial.MATERIAL_YOU) {
-            return new TonalAtmosphereBackdropDrawable(t, hasPack ? pack : null);
+            return new TonalAtmosphereBackdropDrawable(t, tintBackdrop ? pack : null);
         }
 
-        return new AuroraBackdropDrawable(t, hasPack ? pack : null);
+        return new AuroraBackdropDrawable(t, tintBackdrop ? pack : null);
     }
 
     public static Drawable createTopScrimDrawable(ColorTokens t) {

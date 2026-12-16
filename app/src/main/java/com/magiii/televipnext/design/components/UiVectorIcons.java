@@ -16,6 +16,7 @@ import android.view.View;
 import com.magiii.televipnext.design.atmosphere.AtmosphereArtwork;
 import com.magiii.televipnext.design.atmosphere.AtmosphereEngine;
 import com.magiii.televipnext.design.atmosphere.AtmospherePack;
+import com.magiii.televipnext.design.custom.DesignConfig;
 import com.magiii.televipnext.design.material.SurfaceMaterial;
 import com.magiii.televipnext.design.tokens.ContrastGuard;
 
@@ -532,9 +533,10 @@ public final class UiVectorIcons {
 
         final boolean hasAccessory = pack.isActive()
                 && pack.emblemHatStyle != AtmospherePack.EmblemHatStyle.NONE;
+        final boolean tintEmblem = pack.isActive() && DesignConfig.getState().atmosphereTintUi;
         final GradientDrawable bg;
         final int eyeColor;
-        if (pack.isActive()) {
+        if (tintEmblem) {
             bg = new GradientDrawable(
                     GradientDrawable.Orientation.TL_BR,
                     new int[]{pack.accentLight, pack.secondaryLight});

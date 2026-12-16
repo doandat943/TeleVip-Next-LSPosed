@@ -147,12 +147,13 @@ public final class TeleVipNextSettingsBannerView extends FrameLayout {
         }
         lastRenderSignature = sig;
 
-        int accent = activePack.isActive()
+        boolean tintBanner = cfg.atmosphereTintUi && activePack.isActive();
+        int accent = tintBanner
                 ? (light ? activePack.accentLight : activePack.accentDark)
                 : p.accentBlue;
-        int secondary = activePack.isActive()
+        int secondary = tintBanner
                 ? (light ? activePack.secondaryLight : activePack.secondaryDark)
-                : p.accentBlue;
+                : p.tokens.accentSecondary;
 
         // 1. Native card surface with a whisper-soft pastel/luminous wash (true #000000 in AMOLED dark)
         boolean amoledDark = !light && cfg.amoledBlackTelegram;
@@ -209,7 +210,7 @@ public final class TeleVipNextSettingsBannerView extends FrameLayout {
         infoRow.setGravity(Gravity.CENTER_VERTICAL);
         infoRow.setPadding(dp(16), hasGarland ? dp(2) : 0, dp(16), 0);
 
-        FrameLayout emblemBadge = buildEmblemBadge(ctx, activePack);
+        FrameLayout emblemBadge = buildEmblemBadge(ctx, activePack, cfg.atmosphereTintUi);
 
         TextView titleTv = new TextView(ctx);
         titleTv.setText("TeleVip Next");
@@ -275,12 +276,13 @@ public final class TeleVipNextSettingsBannerView extends FrameLayout {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
     }
 
-    private FrameLayout buildEmblemBadge(Context ctx, AtmospherePack pack) {
+    private FrameLayout buildEmblemBadge(Context ctx, AtmospherePack pack, boolean tintWithPack) {
         FrameLayout badge = new FrameLayout(ctx);
         final float badgeRadius = dp(9.5f);
 
-        int color1 = (pack != null && pack.isActive()) ? pack.accentLight : 0xFFF46F6F;
-        int color2 = (pack != null && pack.isActive()) ? pack.secondaryLight : 0xFFDF5555;
+        boolean tintBadge = tintWithPack && pack != null && pack.isActive();
+        int color1 = tintBadge ? pack.accentLight : 0xFFF46F6F;
+        int color2 = tintBadge ? pack.secondaryLight : 0xFFDF5555;
         GradientDrawable badgeBg = new GradientDrawable(
                 GradientDrawable.Orientation.TOP_BOTTOM, new int[]{color1, color2});
         badgeBg.setCornerRadius(badgeRadius);
