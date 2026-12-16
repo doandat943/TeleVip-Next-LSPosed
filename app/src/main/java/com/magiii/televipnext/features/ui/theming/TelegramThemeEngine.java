@@ -1068,7 +1068,7 @@ public final class TelegramThemeEngine {
             return new SurfacePalette(COLOR_PURE_BLACK, COLOR_PURE_BLACK, COLOR_AMOLED_ELEVATED, COLOR_AMOLED_DIVIDER);
         }
         SurfaceMaterial m = t.material;
-        int glow1 = t.glowPrimary != 0 ? t.glowPrimary : t.accentBlue;
+        int glow1 = t.glowPrimary != 0 ? (t.glowPrimary | 0xFF000000) : t.accentBlue;
         boolean tintedClean = t.atmosphereTinted;
         if (!isDark) {
             switch (m) {

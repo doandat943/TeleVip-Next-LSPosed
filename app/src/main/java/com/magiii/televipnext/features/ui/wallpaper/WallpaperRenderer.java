@@ -60,10 +60,10 @@ public final class WallpaperRenderer {
      * and native Telegram {@code .attheme} export ({@code chat_wallpaper*} keys).
      */
     public static int[] resolveGradientColors(ColorTokens tokens, boolean isDark, boolean amoled) {
-        int acc = tokens != null ? tokens.accentBlue : (isDark ? 0xFF60A5FA : 0xFF2563EB);
-        int sec = tokens != null ? tokens.accentSecondary : (isDark ? 0xFFA78BFA : 0xFF7C3AED);
-        int glow1 = (tokens != null && tokens.glowPrimary != 0) ? tokens.glowPrimary : acc;
-        int glow2 = (tokens != null && tokens.glowSecondary != 0) ? tokens.glowSecondary : sec;
+        int acc = (tokens != null ? tokens.accentBlue : (isDark ? 0xFF60A5FA : 0xFF2563EB)) | 0xFF000000;
+        int sec = (tokens != null ? tokens.accentSecondary : (isDark ? 0xFFA78BFA : 0xFF7C3AED)) | 0xFF000000;
+        int glow1 = (tokens != null && tokens.glowPrimary != 0) ? (tokens.glowPrimary | 0xFF000000) : acc;
+        int glow2 = (tokens != null && tokens.glowSecondary != 0) ? (tokens.glowSecondary | 0xFF000000) : sec;
         SurfaceMaterial mat = tokens != null ? tokens.material : SurfaceMaterial.CLEAN;
 
         if (isDark) {
@@ -110,34 +110,88 @@ public final class WallpaperRenderer {
         switch (mat) {
             case NEON_AURORA:
                 return new int[]{
-                        ContrastGuard.blend(0xFFF7F2FF, glow1, 0.24f),
-                        ContrastGuard.blend(0xFFFEF1FA, sec, 0.22f),
-                        ContrastGuard.blend(0xFFF0F6FF, acc, 0.22f),
-                        ContrastGuard.blend(0xFFF8EEFF, glow2, 0.25f)
+                        ContrastGuard.blend(0xFFF9F4FF, glow1, 0.18f),
+                        ContrastGuard.blend(0xFFFFF4FB, sec, 0.16f),
+                        ContrastGuard.blend(0xFFF2F8FF, acc, 0.16f),
+                        ContrastGuard.blend(0xFFFAF1FF, glow2, 0.18f)
                 };
             case FROSTED_GLASS:
                 return new int[]{
-                        ContrastGuard.blend(0xFFF2F8FF, glow1, 0.20f),
-                        ContrastGuard.blend(0xFFEDF4FD, acc, 0.18f),
-                        ContrastGuard.blend(0xFFF6F2FF, sec, 0.16f),
-                        ContrastGuard.blend(0xFFEAF3FC, glow2, 0.20f)
+                        ContrastGuard.blend(0xFFF5FAFF, glow1, 0.15f),
+                        ContrastGuard.blend(0xFFF1F7FE, acc, 0.13f),
+                        ContrastGuard.blend(0xFFF8F4FF, sec, 0.12f),
+                        ContrastGuard.blend(0xFFEFF6FD, glow2, 0.15f)
                 };
             case MATERIAL_YOU:
                 return new int[]{
-                        ContrastGuard.blend(0xFFF6F4F9, acc, 0.18f),
-                        ContrastGuard.blend(0xFFF9F4F7, sec, 0.16f),
-                        ContrastGuard.blend(0xFFF1F5FA, acc, 0.14f),
-                        ContrastGuard.blend(0xFFF5F1F8, glow2, 0.18f)
+                        ContrastGuard.blend(0xFFFAF9FC, acc, 0.12f),
+                        ContrastGuard.blend(0xFFFDF9FA, sec, 0.10f),
+                        ContrastGuard.blend(0xFFF6F8FC, acc, 0.09f),
+                        ContrastGuard.blend(0xFFF9F6FB, glow2, 0.12f)
                 };
             case CLEAN:
             default:
                 return new int[]{
-                        ContrastGuard.blend(0xFFF4F6FA, acc, 0.12f),
-                        ContrastGuard.blend(0xFFF7F5FA, sec, 0.10f),
-                        ContrastGuard.blend(0xFFEFF3F8, acc, 0.10f),
-                        ContrastGuard.blend(0xFFF4F2F8, sec, 0.12f)
+                        ContrastGuard.blend(0xFFF7F9FC, acc, 0.09f),
+                        ContrastGuard.blend(0xFFF9F8FC, sec, 0.08f),
+                        ContrastGuard.blend(0xFFF3F6FB, acc, 0.08f),
+                        ContrastGuard.blend(0xFFF7F5FB, sec, 0.09f)
                 };
         }
+    }
+
+    /**
+     * Pure-Java, unit-testable ARGB resolver for the 3 overlapping radial mesh orbs painted in
+     * {@link #drawMeshGradient}. Light mode lifts WCAG-dark accents into airy pastels so light
+     * wallpapers stay luminous instead of picking up a dark tint veil.
+     */
+    public static int[] resolveMeshOrbColors(int[] baseStops, ColorTokens tokens, boolean isDark, boolean amoled) {
+        int fallback0 = (baseStops != null && baseStops.length > 0) ? (baseStops[0] | 0xFF000000) : 0xFFF7F9FC;
+        int fallback3 = (baseStops != null && baseStops.length > 3) ? (baseStops[3] | 0xFF000000) : fallback0;
+        int rawGlow1 = (tokens != null && tokens.glowPrimary != 0) ? (tokens.glowPrimary | 0xFF000000) : fallback0;
+        int rawGlow2 = (tokens != null && tokens.glowSecondary != 0) ? (tokens.glowSecondary | 0xFF000000) : fallback3;
+
+        if (isDark) {
+            int a1 = amoled ? 26 : 76;
+            int a2 = amoled ? 22 : 64;
+            int a3 = amoled ? 16 : 52;
+            return new int[]{
+                    ContrastGuard.withAlpha(rawGlow1, a1),
+                    ContrastGuard.withAlpha(rawGlow2, a2),
+                    ContrastGuard.withAlpha(fallback3, a3)
+            };
+        }
+
+        SurfaceMaterial mat = tokens != null ? tokens.material : SurfaceMaterial.CLEAN;
+        float mix1;
+        float mix2;
+        switch (mat) {
+            case NEON_AURORA:
+                mix1 = 0.34f;
+                mix2 = 0.30f;
+                break;
+            case FROSTED_GLASS:
+                mix1 = 0.28f;
+                mix2 = 0.24f;
+                break;
+            case MATERIAL_YOU:
+                mix1 = 0.24f;
+                mix2 = 0.20f;
+                break;
+            case CLEAN:
+            default:
+                mix1 = 0.18f;
+                mix2 = 0.16f;
+                break;
+        }
+        int lightOrb1 = ContrastGuard.blend(0xFFFFFFFF, rawGlow1, mix1);
+        int lightOrb2 = ContrastGuard.blend(0xFFFFFFFF, rawGlow2, mix2);
+        int lightOrb3 = ContrastGuard.blend(0xFFFFFFFF, fallback3, 0.45f);
+        return new int[]{
+                ContrastGuard.withAlpha(lightOrb1, 76),
+                ContrastGuard.withAlpha(lightOrb2, 64),
+                ContrastGuard.withAlpha(lightOrb3, 48)
+        };
     }
 
     public static Bitmap buildWallpaperBitmap(
@@ -282,30 +336,25 @@ public final class WallpaperRenderer {
         canvas.drawRect(0f, 0f, w, h, basePaint);
 
         Paint orbPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.DITHER_FLAG);
-        int orbAlpha1 = amoled ? 26 : (isDark ? 76 : 92);
-        int orbAlpha2 = amoled ? 22 : (isDark ? 64 : 80);
-        int orbAlpha3 = amoled ? 16 : (isDark ? 52 : 66);
-
-        int glow1 = (tokens != null && tokens.glowPrimary != 0) ? tokens.glowPrimary : c[0];
-        int glow2 = (tokens != null && tokens.glowSecondary != 0) ? tokens.glowSecondary : c[3];
+        int[] orbs = resolveMeshOrbColors(c, tokens, isDark, amoled);
 
         orbPaint.setShader(new RadialGradient(
                 w * 0.86f, h * 0.16f, Math.max(w, h) * 0.62f,
-                ContrastGuard.withAlpha(glow1, orbAlpha1),
+                orbs[0],
                 Color.TRANSPARENT,
                 Shader.TileMode.CLAMP));
         canvas.drawRect(0f, 0f, w, h, orbPaint);
 
         orbPaint.setShader(new RadialGradient(
                 w * 0.14f, h * 0.78f, Math.max(w, h) * 0.64f,
-                ContrastGuard.withAlpha(glow2, orbAlpha2),
+                orbs[1],
                 Color.TRANSPARENT,
                 Shader.TileMode.CLAMP));
         canvas.drawRect(0f, 0f, w, h, orbPaint);
 
         orbPaint.setShader(new RadialGradient(
                 w * 0.52f, h * 0.46f, Math.max(w, h) * 0.50f,
-                ContrastGuard.withAlpha(c[3], orbAlpha3),
+                orbs[2],
                 Color.TRANSPARENT,
                 Shader.TileMode.CLAMP));
         canvas.drawRect(0f, 0f, w, h, orbPaint);
