@@ -1,6 +1,6 @@
 package com.magiii.televipnext.features.chats;
 
-import com.magiii.televipnext.features.ai.context.ChatContextCollector;
+import com.magiii.televipnext.telegram.virtuals.messenger.TelegramMessageStore;
 
 import org.junit.Test;
 
@@ -24,21 +24,21 @@ public class ChatSenderSearchHelperTest {
 
     @Test
     public void filterSendersByQueryMatchesNameAndIdCaseInsensitively() {
-        List<ChatContextCollector.SenderSummary> all = Arrays.asList(
-                new ChatContextCollector.SenderSummary(101L, "Alice Nguyen", 15),
-                new ChatContextCollector.SenderSummary(202L, "Bob Tran", 8),
-                new ChatContextCollector.SenderSummary(-100303L, "Announcements Channel", 3)
+        List<TelegramMessageStore.SenderSummary> all = Arrays.asList(
+                new TelegramMessageStore.SenderSummary(101L, "Alice Nguyen", 15),
+                new TelegramMessageStore.SenderSummary(202L, "Bob Tran", 8),
+                new TelegramMessageStore.SenderSummary(-100303L, "Announcements Channel", 3)
         );
 
         assertEquals(3, ChatSenderSearchHelper.filterSendersByQuery(all, "").size());
         assertEquals(3, ChatSenderSearchHelper.filterSendersByQuery(all, null).size());
 
-        List<ChatContextCollector.SenderSummary> byName =
+        List<TelegramMessageStore.SenderSummary> byName =
                 ChatSenderSearchHelper.filterSendersByQuery(all, "ALICE");
         assertEquals(1, byName.size());
         assertEquals(101L, byName.get(0).senderId);
 
-        List<ChatContextCollector.SenderSummary> byId =
+        List<TelegramMessageStore.SenderSummary> byId =
                 ChatSenderSearchHelper.filterSendersByQuery(all, "202");
         assertEquals(1, byId.size());
         assertEquals("Bob Tran", byId.get(0).name);

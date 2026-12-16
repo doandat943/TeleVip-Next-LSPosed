@@ -38,7 +38,7 @@ public final class AiHttpClient {
 
     public static final MediaType JSON_MEDIA = MediaType.get("application/json; charset=utf-8");
     private static final String ANTHROPIC_VERSION = "2023-06-01";
-    static final String USER_AGENT = "TeleVip-Next/" + BuildConfig.VERSION_NAME;
+    public static final String USER_AGENT = "TeleVip-Next/" + BuildConfig.VERSION_NAME;
     public static final int MAX_JSON_BODY_BYTES = 4 * 1024 * 1024;
     public static final int MAX_MODELS_BODY_BYTES = 16 * 1024 * 1024;
     public static final int MAX_SSE_LINE_BYTES = 512 * 1024;
@@ -131,7 +131,7 @@ public final class AiHttpClient {
     }
 
     @FunctionalInterface
-    interface KeyAttemptAction<T> {
+    public interface KeyAttemptAction<T> {
         T run(String apiKey) throws IOException;
     }
 
@@ -394,7 +394,7 @@ public final class AiHttpClient {
         });
     }
 
-    static <T> T executeWithKeyRotation(
+    public static <T> T executeWithKeyRotation(
             AiProvider provider,
             AiCallHandle handle,
             boolean retryOn429,

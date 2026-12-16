@@ -2,6 +2,8 @@ package com.magiii.televipnext.features.privacy.links;
 
 import android.content.Context;
 
+import com.magiii.televipnext.core.net.SsrfGuard;
+
 import org.junit.Test;
 
 import java.lang.reflect.Method;
@@ -129,15 +131,15 @@ public class CleanLinksTest {
         assertTrue(ShortLinkResolver.isPunycodeHost("login.xn--80ak6aa92e.com"));
         assertFalse(ShortLinkResolver.isPunycodeHost("example.com"));
 
-        assertTrue(ShortLinkResolver.isPrivateOrLoopbackHost("127.0.0.1"));
-        assertTrue(ShortLinkResolver.isPrivateOrLoopbackHost("10.0.0.1"));
-        assertTrue(ShortLinkResolver.isPrivateOrLoopbackHost("192.168.1.1"));
-        assertTrue(ShortLinkResolver.isPrivateOrLoopbackHost("172.16.0.5"));
-        assertTrue(ShortLinkResolver.isPrivateOrLoopbackHost("169.254.169.254"));
-        assertTrue(ShortLinkResolver.isPrivateOrLoopbackHost("localhost"));
-        assertTrue(ShortLinkResolver.isPrivateOrLoopbackHost("[::1]"));
-        assertFalse(ShortLinkResolver.isPrivateOrLoopbackHost("172.32.0.1"));
-        assertFalse(ShortLinkResolver.isPrivateOrLoopbackHost("1.1.1.1"));
+        assertTrue(SsrfGuard.isPrivateOrLoopbackHost("127.0.0.1"));
+        assertTrue(SsrfGuard.isPrivateOrLoopbackHost("10.0.0.1"));
+        assertTrue(SsrfGuard.isPrivateOrLoopbackHost("192.168.1.1"));
+        assertTrue(SsrfGuard.isPrivateOrLoopbackHost("172.16.0.5"));
+        assertTrue(SsrfGuard.isPrivateOrLoopbackHost("169.254.169.254"));
+        assertTrue(SsrfGuard.isPrivateOrLoopbackHost("localhost"));
+        assertTrue(SsrfGuard.isPrivateOrLoopbackHost("[::1]"));
+        assertFalse(SsrfGuard.isPrivateOrLoopbackHost("172.32.0.1"));
+        assertFalse(SsrfGuard.isPrivateOrLoopbackHost("1.1.1.1"));
 
         // t.co meta-refresh extraction
         String tcoHtml = "<html><head><META http-equiv=\"refresh\" content=\"0;URL=https://example.org/post?utm_source=tco\"></head></html>";
@@ -254,12 +256,12 @@ public class CleanLinksTest {
 
     @Test
     public void ipv6UlaCheckDoesNotFlagPublicFdFcDomainsAndUnwrapRedirectsToggleRespected() {
-        assertFalse(ShortLinkResolver.isPrivateOrLoopbackHost("fdroid.org"));
-        assertFalse(ShortLinkResolver.isPrivateOrLoopbackHost("fda.gov"));
-        assertFalse(ShortLinkResolver.isPrivateOrLoopbackHost("fc2.com"));
-        assertTrue(ShortLinkResolver.isPrivateOrLoopbackHost("[fc00::1]"));
-        assertTrue(ShortLinkResolver.isPrivateOrLoopbackHost("[fd12:3456::1]"));
-        assertTrue(ShortLinkResolver.isPrivateOrLoopbackHost("[fe80::1]"));
+        assertFalse(SsrfGuard.isPrivateOrLoopbackHost("fdroid.org"));
+        assertFalse(SsrfGuard.isPrivateOrLoopbackHost("fda.gov"));
+        assertFalse(SsrfGuard.isPrivateOrLoopbackHost("fc2.com"));
+        assertTrue(SsrfGuard.isPrivateOrLoopbackHost("[fc00::1]"));
+        assertTrue(SsrfGuard.isPrivateOrLoopbackHost("[fd12:3456::1]"));
+        assertTrue(SsrfGuard.isPrivateOrLoopbackHost("[fe80::1]"));
 
         String bounce = "https://www.google.com/url?q=https%3A%2F%2Fexample.org%2Fpost&utm_source=tg";
         assertEquals("https://www.google.com/url?q=https%3A%2F%2Fexample.org%2Fpost",

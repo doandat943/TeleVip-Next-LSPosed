@@ -1,5 +1,7 @@
 package com.magiii.televipnext.features.ai.context;
 
+import com.magiii.televipnext.telegram.virtuals.messenger.TelegramMessageStore;
+
 import org.junit.Test;
 
 import java.util.ArrayList;
@@ -15,12 +17,12 @@ public class ChatContextCollectorTest {
     @Test
     public void formatTranscript_formatsChronologicallyWithMsgIdCitations() {
         List<ChatContextCollector.ChatEntry> entries = Arrays.asList(
-                new ChatContextCollector.ChatEntry(101, "Alice", "Let's ship v2 on Friday", 1000),
-                new ChatContextCollector.ChatEntry(102, "Bob", "Sounds good!\nI'll handle QA.", 1005),
-                new ChatContextCollector.ChatEntry(103, "", "   ", 1006)
+                new ChatContextCollector.ChatEntry(101, 0L, "Alice", "Let's ship v2 on Friday"),
+                new ChatContextCollector.ChatEntry(102, 0L, "Bob", "Sounds good!\nI'll handle QA."),
+                new ChatContextCollector.ChatEntry(103, 0L, "", "   ")
         );
         ChatContextCollector.CollectedBatch batch = ChatContextCollector.formatTranscript(entries, 10_000);
-        assertFalse(batch.truncatedByBudget);
+        assertEquals(2, batch.entries.size());
         assertTrue(batch.formattedTranscript.contains("[#101] Alice: Let's ship v2 on Friday"));
         assertTrue(batch.formattedTranscript.contains("[#102] Bob: Sounds good! I'll handle QA."));
         assertFalse(batch.formattedTranscript.contains("[#103]"));
@@ -31,10 +33,10 @@ public class ChatContextCollectorTest {
         List<ChatContextCollector.ChatEntry> entries = new ArrayList<>();
         for (int i = 1; i <= 50; i++) {
             entries.add(new ChatContextCollector.ChatEntry(
-                    i, "User" + i, "Message payload content number " + i + " padding text here", i * 10));
+                    i, 0L, "User" + i, "Message payload content number " + i + " padding text here"));
         }
         ChatContextCollector.CollectedBatch batch = ChatContextCollector.formatTranscript(entries, 600);
-        assertTrue(batch.truncatedByBudget);
+        assertTrue(batch.entries.size() < entries.size());
         assertTrue(batch.formattedTranscript.length() <= 600);
         assertTrue("Newest message must be retained", batch.formattedTranscript.contains("[#50]"));
         assertFalse("Oldest message should be trimmed", batch.formattedTranscript.contains("[#1] "));
@@ -56,14 +58,13 @@ public class ChatContextCollectorTest {
     public void formatTranscript_keepsEntriesAlignedWhenEmptyMessagesSkipped() {
         List<ChatContextCollector.ChatEntry> entries = new ArrayList<>();
         for (int i = 1; i <= 15; i++) {
-            entries.add(new ChatContextCollector.ChatEntry(i * 2 - 1, "Empty", "   ", i * 10));
+            entries.add(new ChatContextCollector.ChatEntry(i * 2 - 1, 0L, "Empty", "   "));
             entries.add(new ChatContextCollector.ChatEntry(
-                    i * 2, "User" + i,
-                    "Long valid payload number " + i + " with extra filler characters to exceed budget cleanly",
-                    i * 10 + 1));
+                    i * 2, 0L, "User" + i,
+                    "Long valid payload number " + i + " with extra filler characters to exceed budget cleanly"));
         }
         ChatContextCollector.CollectedBatch batch = ChatContextCollector.formatTranscript(entries, 550);
-        assertTrue(batch.truncatedByBudget);
+        assertTrue(batch.entries.size() < 15);
         assertFalse(batch.entries.isEmpty());
         for (ChatContextCollector.ChatEntry kept : batch.entries) {
             assertFalse("Kept entries must never include skipped empty messages", kept.text.trim().isEmpty());
@@ -76,11 +77,11 @@ public class ChatContextCollectorTest {
     @Test
     public void filterAndLimitEntries_filtersBySenderIdAndAppliesTailLimit() {
         List<ChatContextCollector.ChatEntry> raw = new ArrayList<>();
-        raw.add(new ChatContextCollector.ChatEntry(1, 101L, "Alice", "one", 100));
-        raw.add(new ChatContextCollector.ChatEntry(2, 202L, "Bob", "two", 101));
-        raw.add(new ChatContextCollector.ChatEntry(3, 101L, "Alice", "three", 102));
-        raw.add(new ChatContextCollector.ChatEntry(4, 101L, "Alice", "four", 103));
-        raw.add(new ChatContextCollector.ChatEntry(5, 101L, "Alice", "five", 104));
+        raw.add(new ChatContextCollector.ChatEntry(1, 101L, "Alice", "one"));
+        raw.add(new ChatContextCollector.ChatEntry(2, 202L, "Bob", "two"));
+        raw.add(new ChatContextCollector.ChatEntry(3, 101L, "Alice", "three"));
+        raw.add(new ChatContextCollector.ChatEntry(4, 101L, "Alice", "four"));
+        raw.add(new ChatContextCollector.ChatEntry(5, 101L, "Alice", "five"));
 
         // 0L keeps all senders, preserving tail `limit` entries
         List<ChatContextCollector.ChatEntry> allLast2 = ChatContextCollector.filterAndLimitEntries(raw, 0L, 2);
@@ -104,15 +105,15 @@ public class ChatContextCollectorTest {
     @Test
     public void summarizeSendersAndParseClampedCountWorkCleanly() {
         List<ChatContextCollector.ChatEntry> entries = Arrays.asList(
-                new ChatContextCollector.ChatEntry(1, 101L, "Alice", "hi", 100),
-                new ChatContextCollector.ChatEntry(2, 202L, "Bob", "hey", 101),
-                new ChatContextCollector.ChatEntry(3, 101L, "Alice Updated", "yo", 102),
-                new ChatContextCollector.ChatEntry(4, 303L, "Charlie", "ok", 103),
-                new ChatContextCollector.ChatEntry(5, 0L, "Channel", "ignored zero", 104),
-                new ChatContextCollector.ChatEntry(6, 101L, "Alice Updated", "three", 105),
-                new ChatContextCollector.ChatEntry(7, 202L, "Bob", "two", 106)
+                new ChatContextCollector.ChatEntry(1, 101L, "Alice", "hi"),
+                new ChatContextCollector.ChatEntry(2, 202L, "Bob", "hey"),
+                new ChatContextCollector.ChatEntry(3, 101L, "Alice Updated", "yo"),
+                new ChatContextCollector.ChatEntry(4, 303L, "Charlie", "ok"),
+                new ChatContextCollector.ChatEntry(5, 0L, "Channel", "ignored zero"),
+                new ChatContextCollector.ChatEntry(6, 101L, "Alice Updated", "three"),
+                new ChatContextCollector.ChatEntry(7, 202L, "Bob", "two")
         );
-        List<ChatContextCollector.SenderSummary> top2 = ChatContextCollector.summarizeSenders(entries, 2);
+        List<TelegramMessageStore.SenderSummary> top2 = ChatContextCollector.summarizeSenders(entries, 2);
         assertEquals(2, top2.size());
         assertEquals(101L, top2.get(0).senderId);
         assertEquals("Alice Updated", top2.get(0).name);

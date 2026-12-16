@@ -29,7 +29,7 @@ import com.magiii.televipnext.features.ai.core.AiConfig;
 import com.magiii.televipnext.features.ai.core.AiKeyStore;
 import com.magiii.televipnext.features.ai.core.AiToolConnector;
 import com.magiii.televipnext.features.ai.media.AiSttEngine;
-import com.magiii.televipnext.features.ai.tools.AiWebSearchClient;
+import com.magiii.televipnext.core.net.SsrfGuard;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -482,7 +482,7 @@ final class AiToolsTabPage {
             dbLp.setMargins(padH, AndroidHelpers.dp(activity, 10), padH, 0);
             discBtn.setOnClickListener(v -> {
                 String u = urlEt.getText() != null ? urlEt.getText().toString().trim() : "";
-                String err = AiWebSearchClient.validateEndpointUrlSyntax(u);
+                String err = SsrfGuard.validateHttpsEndpointUrlSyntax(u);
                 if (err != null) {
                     showToast.accept(err, true);
                     return;
@@ -560,7 +560,7 @@ final class AiToolsTabPage {
                 activity, p, mediumTf, Translator.get(Keys.AiSaveWebSearch), UiSheetComponents.BUTTON_PRIMARY);
         saveBtn.setOnClickListener(v -> {
             String url = urlEt.getText() != null ? urlEt.getText().toString().trim() : "";
-            String err = AiWebSearchClient.validateEndpointUrlSyntax(url);
+            String err = SsrfGuard.validateHttpsEndpointUrlSyntax(url);
             if (err != null) {
                 showToast.accept(err, true);
                 return;

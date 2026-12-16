@@ -1,5 +1,7 @@
 package com.magiii.televipnext.features.privacy.links;
 
+import com.magiii.televipnext.core.net.SsrfGuard;
+
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
@@ -193,7 +195,7 @@ public final class ShortLinkResolver {
         }
         String host = extractHostSafe(cleaned);
         boolean puny = isPunycodeHost(host);
-        boolean priv = blockedPrivateHost || isPrivateOrLoopbackHost(host);
+        boolean priv = blockedPrivateHost || SsrfGuard.isPrivateOrLoopbackHost(host);
         return new ResolveResult(
                 originalUrl, finalUrl, cleaned, chain, stripped,
                 success, blockedScheme, puny, priv, errorReason);
@@ -204,7 +206,7 @@ public final class ShortLinkResolver {
             throw new SecurityException("Blocked non-HTTP scheme");
         }
         String host = extractHostSafe(urlStr);
-        if (host.isEmpty() || isPrivateOrLoopbackHost(host)) {
+        if (host.isEmpty() || SsrfGuard.isPrivateOrLoopbackHost(host)) {
             throw new BlockedPrivateHostException("Blocked private/loopback host: " + host);
         }
         java.net.InetAddress[] addrs = java.net.InetAddress.getAllByName(host);
@@ -212,7 +214,7 @@ public final class ShortLinkResolver {
             throw new java.net.UnknownHostException(host);
         }
         for (java.net.InetAddress addr : addrs) {
-            if (com.magiii.televipnext.features.ai.tools.AiWebSearchClient.isBlockedInetAddress(addr)) {
+            if (SsrfGuard.isBlockedInetAddress(addr)) {
                 throw new BlockedPrivateHostException("Blocked resolved IP for host: " + host);
             }
         }
@@ -348,39 +350,5 @@ public final class ShortLinkResolver {
         String lower = host.toLowerCase(Locale.ROOT);
         if (lower.startsWith("xn--")) return true;
         return lower.contains(".xn--");
-    }
-
-    public static boolean isPrivateOrLoopbackHost(String host) {
-        if (host == null || host.isEmpty()) return false;
-        String h = host.toLowerCase(Locale.ROOT);
-        if (h.startsWith("[") && h.endsWith("]")) {
-            h = h.substring(1, h.length() - 1);
-        }
-        if ("localhost".equals(h) || h.endsWith(".localhost") || h.endsWith(".local")
-                || h.endsWith(".internal") || "metadata.google.internal".equals(h)
-                || "::1".equals(h) || "0:0:0:0:0:0:0:1".equals(h)
-                || (h.contains(":") && (h.startsWith("fe80:") || h.startsWith("fc") || h.startsWith("fd")))) {
-            return true;
-        }
-        String[] octets = h.split("\\.");
-        if (octets.length == 4) {
-            try {
-                int a = Integer.parseInt(octets[0]);
-                int b = Integer.parseInt(octets[1]);
-                int c = Integer.parseInt(octets[2]);
-                int d = Integer.parseInt(octets[3]);
-                if (a < 0 || a > 255 || b < 0 || b > 255 || c < 0 || c > 255 || d < 0 || d > 255) {
-                    return false;
-                }
-                if (a == 10 || a == 127 || a == 0) return true;
-                if (a == 192 && b == 168) return true;
-                if (a == 169 && b == 254) return true;
-                if (a == 172 && b >= 16 && b <= 31) return true;
-                if (a == 100 && b >= 64 && b <= 127) return true;
-            } catch (NumberFormatException ignored) {
-                return false;
-            }
-        }
-        return false;
     }
 }

@@ -32,6 +32,7 @@ import com.magiii.televipnext.features.ai.core.AiModelUtil;
 import com.magiii.televipnext.features.ai.core.AiTaskSlot;
 import com.magiii.televipnext.features.ai.media.AiImagePreprocessor;
 import com.magiii.televipnext.features.ai.media.AiImagePreprocessor.ImagePayload;
+import com.magiii.televipnext.features.ai.media.AiMediaResolver;
 import com.magiii.televipnext.features.translator.TranslatorConfig;
 import com.magiii.televipnext.features.menus.PopupMenuStyler;
 import com.magiii.televipnext.core.i18n.Keys;
@@ -260,7 +261,7 @@ public final class AiPhotoViewerHooks {
             List<AiAction> mediaActions = AiActionRegistry.getEnabledActionsForScope(AiAction.SCOPE_MEDIA);
             boolean insertedTranslate = false;
             for (AiAction action : mediaActions) {
-                AiActionRegistry.RenderedPrompt rendered = AiActionRegistry.renderAction(action, vars, true);
+                AiActionRegistry.RenderedPrompt rendered = AiActionRegistry.renderAction(action, vars);
                 opts.add(new AiResponseSheet.ActionOption(
                         action.id,
                         AiActionRegistry.getDisplayTitle(action),
@@ -519,7 +520,7 @@ public final class AiPhotoViewerHooks {
                     Object v = f.get(rawPhotoViewer);
                     if (v instanceof String) {
                         String s = (String) v;
-                        if (s.startsWith("/") && AiImagePreprocessor.isSupportedImagePath(s)) {
+                        if (s.startsWith("/") && AiMediaResolver.isSupportedImagePath(s)) {
                             return s;
                         }
                     }

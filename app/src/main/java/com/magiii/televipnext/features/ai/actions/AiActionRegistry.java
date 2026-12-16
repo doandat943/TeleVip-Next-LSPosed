@@ -7,12 +7,13 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.magiii.televipnext.core.config.ConfigPreferences;
-import com.magiii.televipnext.features.ai.core.AiModelUtil;
-import com.magiii.televipnext.features.ai.core.AiRequest;
-import com.magiii.televipnext.features.ai.core.AiTaskSlot;
 import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.i18n.Translator;
 import com.magiii.televipnext.core.logging.Logger;
+import com.magiii.televipnext.features.ai.core.AiModelUtil;
+import com.magiii.televipnext.features.ai.core.AiProtocolCodec;
+import com.magiii.televipnext.features.ai.core.AiRequest;
+import com.magiii.televipnext.features.ai.core.AiTaskSlot;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -38,12 +39,24 @@ import java.util.regex.Pattern;
  */
 public final class AiActionRegistry {
 
-    public static final String ID_EXPLAIN = "builtin_explain";
-    public static final String ID_SUMMARIZE_MSG = "builtin_summarize_msg";
-    public static final String ID_DRAFT_REPLY = "builtin_draft_reply";
-    public static final String ID_FACT_CHECK = "builtin_fact_check";
+    private static final String ID_EXPLAIN = "builtin_explain";
+    private static final String ID_SUMMARIZE_MSG = "builtin_summarize_msg";
+    private static final String ID_DRAFT_REPLY = "builtin_draft_reply";
+    private static final String ID_FACT_CHECK = "builtin_fact_check";
     public static final String ID_OCR = "builtin_ocr";
-    public static final String ID_EXPLAIN_IMAGE = "builtin_explain_image";
+    private static final String ID_EXPLAIN_IMAGE = "builtin_explain_image";
+
+    private static final Map<String, String[]> BUILTIN_I18N_KEYS;
+    static {
+        Map<String, String[]> m = new LinkedHashMap<>(6);
+        m.put(ID_EXPLAIN, new String[]{Keys.AiBuiltinExplainTitle, Keys.AiBuiltinExplainDesc});
+        m.put(ID_SUMMARIZE_MSG, new String[]{Keys.AiBuiltinSummarizeTitle, Keys.AiBuiltinSummarizeDesc});
+        m.put(ID_DRAFT_REPLY, new String[]{Keys.AiBuiltinDraftReplyTitle, Keys.AiBuiltinDraftReplyDesc});
+        m.put(ID_FACT_CHECK, new String[]{Keys.AiBuiltinFactCheckTitle, Keys.AiBuiltinFactCheckDesc});
+        m.put(ID_OCR, new String[]{Keys.AiBuiltinOcrTitle, Keys.AiBuiltinOcrDesc});
+        m.put(ID_EXPLAIN_IMAGE, new String[]{Keys.AiBuiltinExplainImageTitle, Keys.AiBuiltinExplainImageDesc});
+        BUILTIN_I18N_KEYS = Collections.unmodifiableMap(m);
+    }
 
     public static final String[] SUPPORTED_TAGS = new String[]{
             "{{text}}", "{{reply_text}}", "{{reply_author}}",
@@ -51,15 +64,14 @@ public final class AiActionRegistry {
     };
 
     private static final Pattern TAG_PATTERN = Pattern.compile("\\{\\{\\s*([a-zA-Z0-9_]+)\\s*\\}\\}");
-    private static final Gson GSON = new GsonBuilder().disableHtmlEscaping().create();
     private static final Gson PRETTY_GSON = new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create();
 
     private static final Object LOCK = new Object();
     private static volatile RegistryState cachedState;
 
     private static final class RegistryState {
-        Set<String> disabledBuiltins = new LinkedHashSet<>();
-        List<AiAction> customActions = new ArrayList<>();
+        final Set<String> disabledBuiltins = new LinkedHashSet<>();
+        final List<AiAction> customActions = new ArrayList<>();
     }
 
     private AiActionRegistry() {}
@@ -137,57 +149,20 @@ public final class AiActionRegistry {
         return list;
     }
 
-    /**
-     * Returns the localized display title for built-in actions (falling back cleanly to
-     * {@link AiAction#title} in unit tests or for custom user actions).
-     */
     public static String getDisplayTitle(AiAction action) {
         if (action == null) return "";
-        if (!action.builtin) return action.title != null ? action.title : "";
-        String key = builtinTitleKey(action.id);
-        return translateWithFallback(key, action.title);
+        String fallback = action.title != null ? action.title : "";
+        if (!action.builtin) return fallback;
+        String[] keys = BUILTIN_I18N_KEYS.get(action.id);
+        return keys != null ? Translator.getOrDefault(keys[0], fallback) : fallback;
     }
 
-    /**
-     * Returns the localized description for built-in actions (falling back cleanly to
-     * {@link AiAction#description} in unit tests or for custom user actions).
-     */
     public static String getDisplayDescription(AiAction action) {
         if (action == null) return "";
-        if (!action.builtin) return action.description != null ? action.description : "";
-        String key = builtinDescKey(action.id);
-        return translateWithFallback(key, action.description);
-    }
-
-    private static String builtinTitleKey(String id) {
-        if (ID_EXPLAIN.equals(id)) return Keys.AiBuiltinExplainTitle;
-        if (ID_SUMMARIZE_MSG.equals(id)) return Keys.AiBuiltinSummarizeTitle;
-        if (ID_DRAFT_REPLY.equals(id)) return Keys.AiBuiltinDraftReplyTitle;
-        if (ID_FACT_CHECK.equals(id)) return Keys.AiBuiltinFactCheckTitle;
-        if (ID_OCR.equals(id)) return Keys.AiBuiltinOcrTitle;
-        if (ID_EXPLAIN_IMAGE.equals(id)) return Keys.AiBuiltinExplainImageTitle;
-        return null;
-    }
-
-    private static String builtinDescKey(String id) {
-        if (ID_EXPLAIN.equals(id)) return Keys.AiBuiltinExplainDesc;
-        if (ID_SUMMARIZE_MSG.equals(id)) return Keys.AiBuiltinSummarizeDesc;
-        if (ID_DRAFT_REPLY.equals(id)) return Keys.AiBuiltinDraftReplyDesc;
-        if (ID_FACT_CHECK.equals(id)) return Keys.AiBuiltinFactCheckDesc;
-        if (ID_OCR.equals(id)) return Keys.AiBuiltinOcrDesc;
-        if (ID_EXPLAIN_IMAGE.equals(id)) return Keys.AiBuiltinExplainImageDesc;
-        return null;
-    }
-
-    private static String translateWithFallback(String key, String fallback) {
-        if (key == null || key.isEmpty()) return fallback != null ? fallback : "";
-        try {
-            String v = Translator.get(key);
-            if (v != null && !v.trim().isEmpty() && !v.equals(key)) {
-                return v;
-            }
-        } catch (Throwable ignored) {}
-        return fallback != null ? fallback : "";
+        String fallback = action.description != null ? action.description : "";
+        if (!action.builtin) return fallback;
+        String[] keys = BUILTIN_I18N_KEYS.get(action.id);
+        return keys != null ? Translator.getOrDefault(keys[1], fallback) : fallback;
     }
 
     public static String generateCustomId() {
@@ -249,14 +224,7 @@ public final class AiActionRegistry {
         if (id == null || id.isEmpty()) return;
         synchronized (LOCK) {
             RegistryState st = getState();
-            boolean isBuiltin = false;
-            for (AiAction b : createBuiltins()) {
-                if (b.id.equals(id)) {
-                    isBuiltin = true;
-                    break;
-                }
-            }
-            if (isBuiltin) {
+            if (BUILTIN_I18N_KEYS.containsKey(id)) {
                 if (enabled) st.disabledBuiltins.remove(id);
                 else st.disabledBuiltins.add(id);
             } else {
@@ -306,9 +274,6 @@ public final class AiActionRegistry {
         }
     }
 
-    /**
-     * Exports all custom actions as portable, pretty-printed JSON.
-     */
     public static String exportCustomActionsJson() {
         synchronized (LOCK) {
             return exportActionsToJson(getState().customActions);
@@ -326,7 +291,7 @@ public final class AiActionRegistry {
                 AiAction clean = a.copy();
                 clean.builtin = false;
                 clean.normalize();
-                arr.add(GSON.toJsonTree(clean));
+                arr.add(AiProtocolCodec.GSON.toJsonTree(clean));
             }
         }
         root.add("actions", arr);
@@ -334,8 +299,8 @@ public final class AiActionRegistry {
     }
 
     /**
-     * Parses custom actions JSON (supports either {@code {actions:[...]}} wrapper, raw JSON array,
-     * or a single action JSON object) and imports them into the registry.
+     * Parses custom actions JSON ({@code {actions:[...]}} wrapper or a single action JSON object)
+     * and imports them into the registry.
      */
     public static int importCustomActionsJson(String json) {
         List<AiAction> parsed = parseActionsJson(json);
@@ -365,22 +330,16 @@ public final class AiActionRegistry {
         List<AiAction> result = new ArrayList<>();
         try {
             JsonElement el = JsonParser.parseString(raw.trim());
-            if (el.isJsonObject()) {
-                JsonObject obj = el.getAsJsonObject();
-                if (obj.has("actions") && obj.get("actions").isJsonArray()) {
-                    for (JsonElement item : obj.getAsJsonArray("actions")) {
-                        AiAction a = parseSingleActionElement(item);
-                        if (a != null) result.add(a);
-                    }
-                } else if (obj.has("title") || obj.has("systemPrompt") || obj.has("userPromptTemplate")) {
-                    AiAction a = parseSingleActionElement(obj);
-                    if (a != null) result.add(a);
-                }
-            } else if (el.isJsonArray()) {
-                for (JsonElement item : el.getAsJsonArray()) {
+            if (!el.isJsonObject()) return result;
+            JsonObject obj = el.getAsJsonObject();
+            if (obj.has("actions") && obj.get("actions").isJsonArray()) {
+                for (JsonElement item : obj.getAsJsonArray("actions")) {
                     AiAction a = parseSingleActionElement(item);
                     if (a != null) result.add(a);
                 }
+            } else if (obj.has("title") || obj.has("systemPrompt") || obj.has("userPromptTemplate")) {
+                AiAction a = parseSingleActionElement(obj);
+                if (a != null) result.add(a);
             }
         } catch (Throwable ignored) {}
         return result;
@@ -389,7 +348,7 @@ public final class AiActionRegistry {
     private static AiAction parseSingleActionElement(JsonElement el) {
         if (el == null || !el.isJsonObject()) return null;
         try {
-            AiAction a = GSON.fromJson(el, AiAction.class);
+            AiAction a = AiProtocolCodec.GSON.fromJson(el, AiAction.class);
             if (a == null) return null;
             if ((a.title == null || a.title.trim().isEmpty())
                     && (a.systemPrompt == null || a.systemPrompt.trim().isEmpty())) {
@@ -404,7 +363,7 @@ public final class AiActionRegistry {
     }
 
     // =========================================================================
-    // Injection-safe 2-pass / single-scan {{tag}} template renderer
+    // Injection-safe single-scan {{tag}} template renderer
     // =========================================================================
 
     /**
@@ -418,25 +377,21 @@ public final class AiActionRegistry {
         Matcher m = TAG_PATTERN.matcher(template);
         StringBuffer sb = new StringBuffer(template.length() + 64);
         while (m.find()) {
-            String key = m.group(1);
-            String val = vars.get(key);
-            if (val == null) val = "";
-            m.appendReplacement(sb, Matcher.quoteReplacement(val));
+            String val = vars.get(m.group(1));
+            m.appendReplacement(sb, Matcher.quoteReplacement(val != null ? val : ""));
         }
         m.appendTail(sb);
         return sb.toString();
     }
 
     /**
-     * Renders both {@code systemPrompt} and {@code userPromptTemplate} for {@code action}.
-     * Untrusted user content ({@code text}, {@code reply_text}) is nonce-wrapped before injection
-     * into the user prompt while metadata tags ({@code lang}, {@code tone}, {@code chat_title})
-     * stay plain.
+     * Renders both {@code systemPrompt} and {@code userPromptTemplate} for {@code action},
+     * nonce-wrapping untrusted user content ({@code text}, {@code reply_text}) while keeping
+     * metadata tags ({@code lang}, {@code tone}, {@code chat_title}) sanitized and plain.
      */
-    public static RenderedPrompt renderAction(AiAction action, Map<String, String> rawVars, boolean wrapUntrustedText) {
+    public static RenderedPrompt renderAction(AiAction action, Map<String, String> rawVars) {
         if (action == null) return new RenderedPrompt("", "");
-        Map<String, String> sysVars = new LinkedHashMap<>();
-        Map<String, String> userVars = new LinkedHashMap<>();
+        Map<String, String> safeVars = new LinkedHashMap<>();
         if (rawVars != null) {
             for (Map.Entry<String, String> e : rawVars.entrySet()) {
                 String k = e.getKey();
@@ -445,30 +400,23 @@ public final class AiActionRegistry {
                     String safeMeta = v.replace('\r', ' ').replace('\n', ' ')
                             .replace("<", "").replace(">", "").trim();
                     if (safeMeta.length() > 120) safeMeta = safeMeta.substring(0, 120);
-                    sysVars.put(k, safeMeta);
-                    userVars.put(k, safeMeta);
-                } else if (wrapUntrustedText && ("text".equals(k) || "reply_text".equals(k)) && !v.isEmpty()) {
-                    String wrapped = AiModelUtil.wrapUntrustedData(v);
-                    sysVars.put(k, wrapped);
-                    userVars.put(k, wrapped);
+                    safeVars.put(k, safeMeta);
+                } else if (("text".equals(k) || "reply_text".equals(k)) && !v.isEmpty()) {
+                    safeVars.put(k, AiModelUtil.wrapUntrustedData(v));
                 } else {
-                    sysVars.put(k, v);
-                    userVars.put(k, v);
+                    safeVars.put(k, v);
                 }
             }
         }
-        if (!sysVars.containsKey("lang") || sysVars.get("lang").isEmpty()) {
-            String loc = AiModelUtil.resolvePreferredLanguageName();
-            sysVars.put("lang", loc);
-            userVars.put("lang", loc);
+        if (!safeVars.containsKey("lang") || safeVars.get("lang").isEmpty()) {
+            safeVars.put("lang", AiModelUtil.resolvePreferredLanguageName());
         }
-        if (!sysVars.containsKey("tone") || sysVars.get("tone").isEmpty()) {
-            sysVars.put("tone", "clear and polite");
-            userVars.put("tone", "clear and polite");
+        if (!safeVars.containsKey("tone") || safeVars.get("tone").isEmpty()) {
+            safeVars.put("tone", "clear and polite");
         }
-        String sys = substituteTemplate(action.systemPrompt, sysVars);
-        String usr = substituteTemplate(action.userPromptTemplate, userVars);
-        return new RenderedPrompt(sys, usr);
+        return new RenderedPrompt(
+                substituteTemplate(action.systemPrompt, safeVars),
+                substituteTemplate(action.userPromptTemplate, safeVars));
     }
 
     public static final class RenderedPrompt {
@@ -516,9 +464,7 @@ public final class AiActionRegistry {
         if (parsed.isEmpty()) return null;
         AiAction a = parsed.get(0);
         a.id = generateCustomId();
-        a.builtin = false;
         a.enabled = true;
-        a.normalize();
         return a;
     }
 
@@ -564,10 +510,10 @@ public final class AiActionRegistry {
             obj.add("disabledBuiltins", disabled);
             JsonArray custom = new JsonArray();
             for (AiAction a : st.customActions) {
-                if (a != null) custom.add(GSON.toJsonTree(a));
+                if (a != null) custom.add(AiProtocolCodec.GSON.toJsonTree(a));
             }
             obj.add("customActions", custom);
-            ConfigPreferences.putString(Keys.AiActionsData, GSON.toJson(obj));
+            ConfigPreferences.putString(Keys.AiActionsData, AiProtocolCodec.GSON.toJson(obj));
         } catch (Throwable t) {
             Logger.e(t);
         }

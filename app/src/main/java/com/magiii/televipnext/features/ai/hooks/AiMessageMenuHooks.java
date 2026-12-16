@@ -46,6 +46,8 @@ import com.magiii.televipnext.core.utils.Utils;
 import com.magiii.televipnext.telegram.virtuals.actionbar.Theme;
 import com.magiii.televipnext.telegram.virtuals.messenger.MessageObject;
 import com.magiii.televipnext.telegram.virtuals.messenger.MessagesController;
+import com.magiii.televipnext.telegram.virtuals.messenger.TelegramMessageStore;
+import com.magiii.televipnext.telegram.virtuals.messenger.UserConfig;
 import com.magiii.televipnext.telegram.virtuals.tgnet.TLRPC;
 import com.magiii.televipnext.telegram.virtuals.ui.ChatActivity;
 import com.magiii.televipnext.xposed.ReflectHelper;
@@ -192,7 +194,7 @@ public final class AiMessageMenuHooks {
         int cfgDefCtx = AiConfig.getState().defaultContextMessages;
         final int[] contextLimit = {cfgDefCtx > 0 ? Math.max(1, Math.min(500, cfgDefCtx)) : 20};
         final long[] filterSenderId = {0L};
-        final long msgSenderId = extractRawMessageSenderId(rawMsgObj, dialogId);
+        final long msgSenderId = extractRawMessageSenderId(account, rawMsgObj, dialogId);
         if (dialogId != 0L) {
             previewCard.addView(UiSheetComponents.createDivider(activity, p));
             UiWrapFlowLayout ctxChips = new UiWrapFlowLayout(activity, 6f, 6f, rtl);
@@ -417,7 +419,7 @@ public final class AiMessageMenuHooks {
             if (includeRecentContext && dialogId != 0L && contextLimit > 0) {
                 try {
                     ChatContextCollector.CollectedBatch batch = ChatContextCollector
-                            .collectLastMessagesFiltered(account, dialogId, contextLimit, 8_000, filterSenderId);
+                            .collectLastMessagesFiltered(account, dialogId, 0L, contextLimit, 8_000, filterSenderId);
                     recentCtx = batch.formattedTranscript;
                     collectedCount = batch.entries.size();
                 } catch (Throwable t) {
@@ -428,7 +430,8 @@ public final class AiMessageMenuHooks {
             ImagePayload imgPayload = null;
             if (hasImage && rawMsgObj != null) {
                 try {
-                    imgPayload = AiImagePreprocessor.extractBase64ForMessage(rawMsgObj, account);
+                    imgPayload = AiImagePreprocessor.encodeFileToBase64Jpeg(
+                            AiImagePreprocessor.resolveImageFileForMessage(rawMsgObj, account));
                 } catch (Throwable t) {
                     Logger.e(t);
                 }
@@ -448,11 +451,11 @@ public final class AiMessageMenuHooks {
             vars.put("lang", AiModelUtil.resolvePreferredLanguageName());
             vars.put("tone", "polite and clear");
 
-            AiActionRegistry.RenderedPrompt rendered = AiActionRegistry.renderAction(chosen, vars, true);
+            AiActionRegistry.RenderedPrompt rendered = AiActionRegistry.renderAction(chosen, vars);
 
             List<AiResponseSheet.ActionOption> options = new ArrayList<>();
             for (AiAction a : switchableList) {
-                AiActionRegistry.RenderedPrompt r = AiActionRegistry.renderAction(a, vars, true);
+                AiActionRegistry.RenderedPrompt r = AiActionRegistry.renderAction(a, vars);
                 options.add(new AiResponseSheet.ActionOption(
                         a.id, AiActionRegistry.getDisplayTitle(a), r.systemPrompt,
                         a.resolveTaskSlot(), a.supportsWebSearch));
@@ -488,7 +491,7 @@ public final class AiMessageMenuHooks {
                         .switchableActions(options, chosen.id, opt -> {
                             AiAction matched = AiActionRegistry.findById(opt.id);
                             if (matched == null) return rendered.userPrompt;
-                            return AiActionRegistry.renderAction(matched, vars, true).userPrompt;
+                            return AiActionRegistry.renderAction(matched, vars).userPrompt;
                         })
                         .onCitationClick(msgId -> {
                             Object cf = chatRef.get();
@@ -599,20 +602,25 @@ public final class AiMessageMenuHooks {
         chip.setTextColor(selected ? p.tokens.accentText : p.textSecondary);
     }
 
-    private static long extractRawMessageSenderId(Object rawMsgObj, long dialogId) {
+    private static long extractRawMessageSenderId(int account, Object rawMsgObj, long dialogId) {
         if (rawMsgObj == null) return 0L;
         try {
             MessageObject mo = new MessageObject(rawMsgObj);
             TLRPC.Message owner = mo.getMessageOwner();
             if (owner != null && owner.get_Message() != null) {
-                return ChatContextCollector.extractSenderPeerId(owner, dialogId);
+                long selfUid = 0L;
+                try {
+                    UserConfig uc = UserConfig.getInstance(account);
+                    if (uc != null) selfUid = uc.getClientUserId();
+                } catch (Throwable ignored) {}
+                return TelegramMessageStore.extractSenderPeerId(owner, dialogId, selfUid);
             }
         } catch (Throwable ignored) {}
         return 0L;
     }
 
     private static String resolveMessageAuthorName(int account, Object rawMsgObj, long dialogId) {
-        long peerId = extractRawMessageSenderId(rawMsgObj, dialogId);
+        long peerId = extractRawMessageSenderId(account, rawMsgObj, dialogId);
         return peerId != 0L ? resolvePeerDisplayName(account, peerId) : "";
     }
 

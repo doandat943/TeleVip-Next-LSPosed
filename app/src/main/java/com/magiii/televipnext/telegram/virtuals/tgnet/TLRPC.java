@@ -29,6 +29,10 @@ public class TLRPC {
             return MappedReflect.getLong(peer, "TLRPC$Peer", "channel_id");
         }
 
+        public long toDialogId() {
+            return toDialogId(peer);
+        }
+
         public static long toDialogId(Object peer) {
             if (peer == null) return 0L;
             long uid = MappedReflect.getLong(peer, "TLRPC$Peer", "user_id");

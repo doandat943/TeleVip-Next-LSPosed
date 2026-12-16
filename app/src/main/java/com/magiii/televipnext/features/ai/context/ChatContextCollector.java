@@ -1,13 +1,11 @@
 package com.magiii.televipnext.features.ai.context;
 
 import com.magiii.televipnext.core.privacy.PrivacyContext;
-import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.features.ai.core.AiModelUtil;
 import com.magiii.televipnext.telegram.virtuals.messenger.MessagesController;
 import com.magiii.televipnext.telegram.virtuals.messenger.TelegramMessageStore;
 import com.magiii.televipnext.telegram.virtuals.messenger.UserConfig;
 import com.magiii.televipnext.telegram.virtuals.sqlite.SQLiteCursor;
-import com.magiii.televipnext.telegram.virtuals.tgnet.TLRPC;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -15,12 +13,12 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Pattern;
 
 /**
- * Reads local chat message history and unread ranges directly from Telegram's {@link MessagesStorage}
- * SQLite database ({@code dialogs}, {@code messages_v2}, {@code messages_topics}) on the storage
- * {@link DispatchQueue}, resolves sender display names, and formats budget-bounded transcripts
- * with {@code [#msgId]} citation markers for clickable jump-back in {@code AiResponseSheet}.
+ * Reads local chat message history and unread ranges via {@link TelegramMessageStore},
+ * enforces {@link PrivacyContext#isAiEntryBlocked(int, long)}, and formats budget-bounded
+ * transcripts with {@code [#msgId]} citation markers for clickable jump-back in {@code AiResponseSheet}.
  */
 public final class ChatContextCollector {
 
@@ -31,24 +29,19 @@ public final class ChatContextCollector {
     public static final int DEFAULT_MAX_CHARS = 42_000;
     private static final int MAX_SINGLE_MSG_CHARS = 1_200;
     private static final long SQLITE_TIMEOUT_MS = 4_000L;
+    private static final Pattern MULTI_SPACE = Pattern.compile("\\s+");
 
     public static final class ChatEntry {
         public final int msgId;
         public final long senderId;
         public final String sender;
         public final String text;
-        public final int dateSec;
 
-        public ChatEntry(int msgId, String sender, String text, int dateSec) {
-            this(msgId, 0L, sender, text, dateSec);
-        }
-
-        public ChatEntry(int msgId, long senderId, String sender, String text, int dateSec) {
+        public ChatEntry(int msgId, long senderId, String sender, String text) {
             this.msgId = msgId;
             this.senderId = senderId;
             this.sender = sender != null && !sender.trim().isEmpty() ? sender.trim() : "Member";
             this.text = text != null ? text : "";
-            this.dateSec = dateSec;
         }
     }
 
@@ -64,25 +57,11 @@ public final class ChatContextCollector {
 
     public static final class CollectedBatch {
         public final List<ChatEntry> entries;
-        public final boolean truncatedByBudget;
         public final String formattedTranscript;
 
-        public CollectedBatch(List<ChatEntry> entries, boolean truncatedByBudget, String formattedTranscript) {
+        public CollectedBatch(List<ChatEntry> entries, String formattedTranscript) {
             this.entries = entries != null ? entries : Collections.emptyList();
-            this.truncatedByBudget = truncatedByBudget;
             this.formattedTranscript = formattedTranscript != null ? formattedTranscript : "";
-        }
-    }
-
-    public static final class SenderSummary {
-        public final long senderId;
-        public final String name;
-        public final int messageCount;
-
-        public SenderSummary(long senderId, String name, int messageCount) {
-            this.senderId = senderId;
-            this.name = name != null && !name.trim().isEmpty() ? name.trim() : "Member";
-            this.messageCount = Math.max(0, messageCount);
         }
     }
 
@@ -98,7 +77,7 @@ public final class ChatContextCollector {
      */
     public static CollectedBatch formatTranscript(List<ChatEntry> chronologicalEntries, int maxChars) {
         if (chronologicalEntries == null || chronologicalEntries.isEmpty()) {
-            return new CollectedBatch(Collections.emptyList(), false, "");
+            return new CollectedBatch(Collections.emptyList(), "");
         }
         int budget = maxChars > 500 ? maxChars : DEFAULT_MAX_CHARS;
 
@@ -112,7 +91,7 @@ public final class ChatContextCollector {
             validEntries.add(e);
         }
         if (lines.isEmpty()) {
-            return new CollectedBatch(Collections.emptyList(), false, "");
+            return new CollectedBatch(Collections.emptyList(), "");
         }
 
         // Keep newest lines from the end until budget is filled
@@ -127,25 +106,21 @@ public final class ChatContextCollector {
             startIdx = i;
         }
 
-        boolean truncated = startIdx > 0;
         StringBuilder sb = new StringBuilder(totalChars + 32);
         for (int i = startIdx; i < lines.size(); i++) {
             if (sb.length() > 0) sb.append('\n');
             sb.append(lines.get(i));
         }
 
-        List<ChatEntry> kept = truncated
-                ? validEntries.subList(startIdx, validEntries.size())
+        List<ChatEntry> kept = startIdx > 0
+                ? new ArrayList<>(validEntries.subList(startIdx, validEntries.size()))
                 : validEntries;
-        return new CollectedBatch(new ArrayList<>(kept), truncated, sb.toString());
+        return new CollectedBatch(kept, sb.toString());
     }
 
     private static String sanitizeSingleMessage(String raw) {
         if (raw == null) return "";
-        String s = raw.replace('\r', ' ').replace('\n', ' ').trim();
-        while (s.contains("  ")) {
-            s = s.replace("  ", " ");
-        }
+        String s = MULTI_SPACE.matcher(raw).replaceAll(" ").trim();
         if (s.length() > MAX_SINGLE_MSG_CHARS) {
             s = s.substring(0, MAX_SINGLE_MSG_CHARS) + "…";
         }
@@ -181,57 +156,6 @@ public final class ChatContextCollector {
         return sb.toString();
     }
 
-    // =========================================================================
-    // Runtime SQLite History & Unread Collectors
-    // =========================================================================
-
-    public static UnreadInfo queryUnreadInfo(int account, long dialogId) {
-        if (dialogId == 0L || PrivacyContext.isAiEntryBlocked(account, dialogId)) {
-            return new UnreadInfo(0, 0);
-        }
-        final UnreadInfo[] holder = {new UnreadInfo(0, 0)};
-        TelegramMessageStore.runOnStorageQueue(account, SQLITE_TIMEOUT_MS, db -> {
-            SQLiteCursor c = null;
-            try {
-                c = db.queryFinalized(
-                        "SELECT inbox_max, unread_count FROM dialogs WHERE did = " + dialogId + " LIMIT 1;",
-                        new Object[]{});
-                if (c != null && c.next()) {
-                    holder[0] = new UnreadInfo(c.intValue(0), c.intValue(1));
-                }
-            } catch (Throwable ignored) {
-            } finally {
-                if (c != null) try { c.dispose(); } catch (Throwable ignored) {}
-            }
-        });
-        return holder[0];
-    }
-
-    public static CollectedBatch collectLastMessages(int account, long dialogId, int limit, int maxChars) {
-        return collectLastMessagesFiltered(account, dialogId, limit, maxChars, 0L);
-    }
-
-    /**
-     * Collects recent messages optionally filtered to a single {@code filterSenderId} ({@code 0L} = all senders),
-     * capped at {@code limit} chronological entries.
-     */
-    public static CollectedBatch collectLastMessagesFiltered(
-            int account, long dialogId, int limit, int maxChars, long filterSenderId) {
-        return collectLastMessagesFiltered(account, dialogId, 0L, limit, maxChars, filterSenderId);
-    }
-
-    public static CollectedBatch collectLastMessagesFiltered(
-            int account, long dialogId, long topicId, int limit, int maxChars, long filterSenderId) {
-        if (dialogId == 0L || limit <= 0 || PrivacyContext.isAiEntryBlocked(account, dialogId)) {
-            return new CollectedBatch(Collections.emptyList(), false, "");
-        }
-        int safeLimit = Math.min(limit, 500);
-        int queryCap = filterSenderId != 0L ? Math.min(Math.max(safeLimit * 4, 80), 500) : safeLimit;
-        List<ChatEntry> raw = queryMessages(account, dialogId, topicId, 0, queryCap);
-        List<ChatEntry> filtered = filterAndLimitEntries(raw, filterSenderId, safeLimit);
-        return formatTranscript(filtered, maxChars);
-    }
-
     /** Pure-Java helper filtering chronological {@link ChatEntry} records by sender and tail limit. */
     public static List<ChatEntry> filterAndLimitEntries(
             List<ChatEntry> chronological, long filterSenderId, int limit) {
@@ -255,7 +179,8 @@ public final class ChatContextCollector {
         return new ArrayList<>(matched.subList(matched.size() - limit, matched.size()));
     }
 
-    public static List<SenderSummary> summarizeSenders(List<ChatEntry> entries, int maxSenders) {
+    public static List<TelegramMessageStore.SenderSummary> summarizeSenders(
+            List<ChatEntry> entries, int maxSenders) {
         if (entries == null || entries.isEmpty() || maxSenders <= 0) {
             return Collections.emptyList();
         }
@@ -264,42 +189,9 @@ public final class ChatContextCollector {
         for (ChatEntry e : entries) {
             if (e == null || e.senderId == 0L) continue;
             counts.put(e.senderId, counts.getOrDefault(e.senderId, 0) + 1);
-            if (e.sender != null && !e.sender.trim().isEmpty()) {
-                names.put(e.senderId, e.sender.trim());
-            }
+            names.put(e.senderId, e.sender);
         }
-        if (counts.isEmpty()) {
-            return Collections.emptyList();
-        }
-        List<SenderSummary> summaries = new ArrayList<>(counts.size());
-        for (Map.Entry<Long, Integer> e : counts.entrySet()) {
-            summaries.add(new SenderSummary(e.getKey(), names.get(e.getKey()), e.getValue()));
-        }
-        summaries.sort((a, b) -> {
-            int cmp = Integer.compare(b.messageCount, a.messageCount);
-            if (cmp != 0) return cmp;
-            return a.name.compareToIgnoreCase(b.name);
-        });
-        if (summaries.size() > maxSenders) {
-            return new ArrayList<>(summaries.subList(0, maxSenders));
-        }
-        return summaries;
-    }
-
-    public static List<SenderSummary> collectRecentSenders(
-            int account, long dialogId, int scanLimit, int maxSenders) {
-        return collectRecentSenders(account, dialogId, 0L, scanLimit, maxSenders);
-    }
-
-    public static List<SenderSummary> collectRecentSenders(
-            int account, long dialogId, long topicId, int scanLimit, int maxSenders) {
-        if (dialogId == 0L || scanLimit <= 0 || maxSenders <= 0
-                || PrivacyContext.isAiEntryBlocked(account, dialogId)) {
-            return Collections.emptyList();
-        }
-        int safeScan = Math.min(Math.max(10, scanLimit), 500);
-        List<ChatEntry> raw = queryMessages(account, dialogId, topicId, 0, safeScan);
-        return summarizeSenders(raw, maxSenders);
+        return TelegramMessageStore.sortTopSenders(names, counts, maxSenders);
     }
 
     public static int parseClampedMessageCount(String raw, int min, int max, int fallback) {
@@ -314,27 +206,77 @@ public final class ChatContextCollector {
         }
     }
 
-    public static CollectedBatch collectUnreadMessagesFiltered(
-            int account, long dialogId, int maxCap, int maxChars, long filterSenderId) {
-        return collectUnreadMessagesFiltered(account, dialogId, 0L, maxCap, maxChars, filterSenderId);
+    // =========================================================================
+    // Runtime SQLite History & Unread Collectors (AI privacy-gated)
+    // =========================================================================
+
+    public static UnreadInfo queryUnreadInfo(int account, long dialogId) {
+        if (dialogId == 0L || PrivacyContext.isAiEntryBlocked(account, dialogId)) {
+            return new UnreadInfo(0, 0);
+        }
+        return queryUnreadInfoUnchecked(account, dialogId);
+    }
+
+    public static CollectedBatch collectLastMessagesFiltered(
+            int account, long dialogId, long topicId, int limit, int maxChars, long filterSenderId) {
+        if (dialogId == 0L || limit <= 0 || PrivacyContext.isAiEntryBlocked(account, dialogId)) {
+            return new CollectedBatch(Collections.emptyList(), "");
+        }
+        return collectLastMessagesUnchecked(account, dialogId, topicId, limit, maxChars, filterSenderId);
+    }
+
+    public static List<TelegramMessageStore.SenderSummary> collectRecentSenders(
+            int account, long dialogId, long topicId, int scanLimit, int maxSenders) {
+        if (dialogId == 0L || scanLimit <= 0 || maxSenders <= 0
+                || PrivacyContext.isAiEntryBlocked(account, dialogId)) {
+            return Collections.emptyList();
+        }
+        return TelegramMessageStore.collectRecentSenders(account, dialogId, topicId, scanLimit, maxSenders);
     }
 
     public static CollectedBatch collectUnreadMessagesFiltered(
             int account, long dialogId, long topicId, int maxCap, int maxChars, long filterSenderId) {
         if (dialogId == 0L || PrivacyContext.isAiEntryBlocked(account, dialogId)) {
-            return new CollectedBatch(Collections.emptyList(), false, "");
+            return new CollectedBatch(Collections.emptyList(), "");
         }
-        UnreadInfo info = queryUnreadInfo(account, dialogId);
+        UnreadInfo info = queryUnreadInfoUnchecked(account, dialogId);
         int cap = Math.min(Math.max(10, maxCap), 500);
         if (info.inboxMax <= 0 || info.unreadCount <= 0) {
-            return collectLastMessagesFiltered(account, dialogId, topicId, Math.min(50, cap), maxChars, filterSenderId);
+            return collectLastMessagesUnchecked(account, dialogId, topicId, Math.min(50, cap), maxChars, filterSenderId);
         }
         int queryCap = filterSenderId != 0L ? Math.min(500, Math.max(cap, 200)) : cap;
         List<ChatEntry> raw = queryMessages(account, dialogId, topicId, info.inboxMax, queryCap);
         if (raw.isEmpty()) {
-            return collectLastMessagesFiltered(account, dialogId, topicId, Math.min(50, cap), maxChars, filterSenderId);
+            return collectLastMessagesUnchecked(account, dialogId, topicId, Math.min(50, cap), maxChars, filterSenderId);
         }
         return formatTranscript(filterAndLimitEntries(raw, filterSenderId, cap), maxChars);
+    }
+
+    private static UnreadInfo queryUnreadInfoUnchecked(int account, long dialogId) {
+        final UnreadInfo[] holder = {new UnreadInfo(0, 0)};
+        TelegramMessageStore.runOnStorageQueue(account, SQLITE_TIMEOUT_MS, db -> {
+            SQLiteCursor c = null;
+            try {
+                c = db.queryFinalized(
+                        "SELECT inbox_max, unread_count FROM dialogs WHERE did = " + dialogId + " LIMIT 1;",
+                        new Object[]{});
+                if (c != null && c.next()) {
+                    holder[0] = new UnreadInfo(c.intValue(0), c.intValue(1));
+                }
+            } catch (Throwable ignored) {
+            } finally {
+                if (c != null) try { c.dispose(); } catch (Throwable ignored) {}
+            }
+        });
+        return holder[0];
+    }
+
+    private static CollectedBatch collectLastMessagesUnchecked(
+            int account, long dialogId, long topicId, int limit, int maxChars, long filterSenderId) {
+        int safeLimit = Math.min(limit, 500);
+        int queryCap = filterSenderId != 0L ? Math.min(Math.max(safeLimit * 4, 80), 500) : safeLimit;
+        List<ChatEntry> raw = queryMessages(account, dialogId, topicId, 0, queryCap);
+        return formatTranscript(filterAndLimitEntries(raw, filterSenderId, safeLimit), maxChars);
     }
 
     private static List<ChatEntry> queryMessages(
@@ -359,10 +301,10 @@ public final class ChatContextCollector {
                 (mid, dateSec, msg) -> {
                     String text = msg.getMessage();
                     if (text == null || text.trim().isEmpty()) return;
-                    long senderId = extractSenderPeerId(msg, dialogId, selfUserId);
-                    String sender = resolveSenderName(controller, senderCache, senderId);
+                    long senderId = TelegramMessageStore.extractSenderPeerId(msg, dialogId, selfUserId);
+                    String sender = TelegramMessageStore.resolveSenderName(controller, senderCache, senderId);
                     synchronized (entriesLock) {
-                        entries.add(new ChatEntry(mid, senderId, sender, text, dateSec));
+                        entries.add(new ChatEntry(mid, senderId, sender, text));
                     }
                 });
 
@@ -374,75 +316,5 @@ public final class ChatContextCollector {
         // Reverse from DESC query order to chronological (oldest -> newest)
         Collections.reverse(snapshot);
         return snapshot;
-    }
-
-    public static long extractSenderPeerId(TLRPC.Message msg, long dialogId) {
-        return extractSenderPeerId(msg, dialogId, 0L);
-    }
-
-    public static long extractSenderPeerId(TLRPC.Message msg, long dialogId, long selfUserId) {
-        long peerId = 0L;
-        if (msg != null) {
-            try {
-                TLRPC.Peer from = msg.getFrom_id();
-                if (from != null) {
-                    long uid = from.getUser_id();
-                    if (uid != 0L) {
-                        peerId = uid;
-                    } else {
-                        long cid = from.getChannel_id();
-                        if (cid == 0L) cid = from.getChat_id();
-                        if (cid != 0L) {
-                            peerId = -cid;
-                        }
-                    }
-                }
-            } catch (Throwable ignored) {}
-            if (peerId == 0L && selfUserId > 0L && dialogId > 0L) {
-                try {
-                    Object rawMsg = msg.get_Message();
-                    if (rawMsg != null && MappedReflect.getBoolean(rawMsg, "TLRPC$Message", "out", false)) {
-                        peerId = selfUserId;
-                    }
-                } catch (Throwable ignored) {}
-            }
-        }
-        if (peerId == 0L && dialogId != 0L) {
-            peerId = dialogId;
-        }
-        return peerId;
-    }
-
-    private static String resolveSenderName(
-            MessagesController mc, Map<Long, String> cache, long peerId) {
-        boolean isChatPeer = peerId < 0L;
-        if (peerId == 0L) return "Member";
-
-        String cached = cache.get(peerId);
-        if (cached != null) return cached;
-
-        String resolved = null;
-        if (mc != null) {
-            try {
-                if (isChatPeer) {
-                    Object chat = mc.getChat(Math.abs(peerId));
-                    if (chat != null) {
-                        String title = MappedReflect.getString(chat, "TLRPC$Chat", "title");
-                        resolved = title != null && !title.trim().isEmpty() ? title.trim() : null;
-                    }
-                } else {
-                    Object user = mc.getUser(peerId);
-                    if (user != null) {
-                        resolved = TLRPC.User.formatDisplayName(user);
-                    }
-                }
-            } catch (Throwable ignored) {}
-        }
-
-        if (resolved == null || resolved.trim().isEmpty()) {
-            resolved = isChatPeer ? "Channel" : ("User " + Math.abs(peerId));
-        }
-        cache.put(peerId, resolved);
-        return resolved;
     }
 }

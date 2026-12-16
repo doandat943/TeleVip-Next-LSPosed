@@ -55,7 +55,7 @@ public class AiActionRegistryTest {
         vars.put("chat_title", "General");
         vars.put("lang", "Vietnamese");
 
-        AiActionRegistry.RenderedPrompt rendered = AiActionRegistry.renderAction(action, vars, true);
+        AiActionRegistry.RenderedPrompt rendered = AiActionRegistry.renderAction(action, vars);
         assertTrue(rendered.systemPrompt.contains("Vietnamese"));
         assertTrue(rendered.userPrompt.contains("<msg_data_"));
         assertTrue(rendered.userPrompt.contains("</msg_data_"));

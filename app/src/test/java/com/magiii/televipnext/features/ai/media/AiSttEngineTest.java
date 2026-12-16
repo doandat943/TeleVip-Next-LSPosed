@@ -1,11 +1,15 @@
 package com.magiii.televipnext.features.ai.media;
 
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+
 import org.junit.Test;
 
 import java.io.File;
 import java.io.FileOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.util.Base64;
 
 import okhttp3.RequestBody;
 import okio.Buffer;
@@ -38,17 +42,13 @@ public class AiSttEngineTest {
     }
 
     @Test
-    public void buildAndParseGeminiAudioRequestAndResponse() {
-        String req = AiSttEngine.buildGeminiAudioRequestJson("audio/ogg", "hello".getBytes(StandardCharsets.UTF_8));
-        assertTrue(req.contains("\"mimeType\":\"audio/ogg\""));
-        assertTrue(req.contains("\"inlineData\""));
-        assertTrue(req.contains("aGVsbG8="));
-
+    public void parseTranscriptionResponses_extractsTextAndRejectsNonJsonHtml() {
         String geminiResp = "{\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"Xin chào mọi người!\"}]}}]}";
         assertEquals("Xin chào mọi người!", AiSttEngine.parseGeminiTranscriptionResponse(geminiResp));
 
         String openAiResp = "{\"text\":\"Hello from Whisper\"}";
         assertEquals("Hello from Whisper", AiSttEngine.parseOpenAiTranscriptionResponse(openAiResp));
+        assertEquals("", AiSttEngine.parseOpenAiTranscriptionResponse("<html>502 Bad Gateway</html>"));
     }
 
     @Test
@@ -61,7 +61,7 @@ public class AiSttEngineTest {
     }
 
     @Test
-    public void streamingGeminiAudioRequestBody_matchesInMemoryJsonExactly() throws Exception {
+    public void streamingGeminiAudioRequestBody_emitsValidJsonAndExactBase64AcrossChunks() throws Exception {
         // Test >24KB (multiple streaming chunks) with a non-multiple-of-3 length (50,002 bytes)
         byte[] payload = new byte[50_002];
         for (int i = 0; i < payload.length; i++) {
@@ -76,8 +76,14 @@ public class AiSttEngineTest {
             Buffer buf = new Buffer();
             body.writeTo(buf);
             String streamedJson = buf.readUtf8();
-            String expectedJson = AiSttEngine.buildGeminiAudioRequestJson("audio/ogg", payload);
-            assertEquals(expectedJson, streamedJson);
+            assertEquals(body.contentLength(), streamedJson.getBytes(StandardCharsets.UTF_8).length);
+
+            JsonObject root = JsonParser.parseString(streamedJson).getAsJsonObject();
+            JsonObject inlineData = root.getAsJsonArray("contents").get(0).getAsJsonObject()
+                    .getAsJsonArray("parts").get(1).getAsJsonObject()
+                    .getAsJsonObject("inlineData");
+            assertEquals("audio/ogg", inlineData.get("mimeType").getAsString());
+            assertEquals(Base64.getEncoder().encodeToString(payload), inlineData.get("data").getAsString());
         } finally {
             //noinspection ResultOfMethodCallIgnored
             tmpFile.delete();

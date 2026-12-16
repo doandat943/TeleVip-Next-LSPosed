@@ -9,7 +9,6 @@ import com.magiii.televipnext.telegram.virtuals.tgnet.TLRPC;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.util.Base64;
-import java.util.Locale;
 
 /**
  * Vision / OCR image preprocessor built on {@link VaultMediaStore#decodeSampledBitmap}:
@@ -18,10 +17,10 @@ import java.util.Locale;
  */
 public final class AiImagePreprocessor {
 
-    public static final int MAX_EDGE_PX = 2048;
-    public static final int MAX_ENCODED_BYTES = 3_500_000;
-    public static final int INITIAL_JPEG_QUALITY = 88;
-    public static final int MIN_JPEG_QUALITY = 40;
+    private static final int MAX_EDGE_PX = 2048;
+    private static final int MAX_ENCODED_BYTES = 3_500_000;
+    private static final int INITIAL_JPEG_QUALITY = 88;
+    private static final int MIN_JPEG_QUALITY = 40;
 
     public static final class ImagePayload {
         public final String base64;
@@ -35,24 +34,11 @@ public final class AiImagePreprocessor {
 
     private AiImagePreprocessor() {}
 
-    // =========================================================================
-    // Pure-Java validation & scaling math (JVM unit-testable)
-    // =========================================================================
-
-    public static boolean isSupportedImagePath(String pathOrName) {
-        if (pathOrName == null || pathOrName.trim().isEmpty()) return false;
-        String lower = pathOrName.trim().toLowerCase(Locale.US);
-        return lower.endsWith(".jpg")
-                || lower.endsWith(".jpeg")
-                || lower.endsWith(".png")
-                || lower.endsWith(".webp");
-    }
-
     /**
      * Computes scaled dimensions fitting within {@code maxEdge} while preserving aspect ratio
      * and never upscaling smaller images. Returns {@code [targetW, targetH]}.
      */
-    public static int[] computeTargetDimensions(int srcW, int srcH, int maxEdge) {
+    static int[] computeTargetDimensions(int srcW, int srcH, int maxEdge) {
         if (srcW <= 0 || srcH <= 0 || maxEdge <= 0) {
             return new int[]{Math.max(1, srcW), Math.max(1, srcH)};
         }
@@ -66,15 +52,6 @@ public final class AiImagePreprocessor {
         return new int[]{w, h};
     }
 
-    public static int nextLowerQuality(int currentQuality) {
-        int next = currentQuality - 12;
-        return Math.max(MIN_JPEG_QUALITY, next);
-    }
-
-    // =========================================================================
-    // Runtime Bitmap preprocessing & Message image lookup
-    // =========================================================================
-
     public static File resolveImageFileForMessage(Object rawMessageObject, int account) {
         if (rawMessageObject == null) return null;
         try {
@@ -83,15 +60,11 @@ public final class AiImagePreprocessor {
             Object rawTlMsg = owner != null ? owner.get_Message() : null;
             if (rawTlMsg == null) return null;
             File f = AiMediaResolver.resolveMediaFile(account, rawTlMsg);
-            if (f != null && f.isFile() && f.length() > 0L && isSupportedImagePath(f.getName())) {
+            if (f != null && AiMediaResolver.isSupportedImagePath(f.getName())) {
                 return f;
             }
         } catch (Throwable ignored) {}
         return null;
-    }
-
-    public static ImagePayload extractBase64ForMessage(Object rawMessageObject, int account) {
-        return encodeFileToBase64Jpeg(resolveImageFileForMessage(rawMessageObject, account));
     }
 
     public static ImagePayload encodeFileToBase64Jpeg(File imageFile) {
@@ -119,7 +92,7 @@ public final class AiImagePreprocessor {
                 if (jpegBytes.length <= MAX_ENCODED_BYTES || quality <= MIN_JPEG_QUALITY) {
                     break;
                 }
-                quality = nextLowerQuality(quality);
+                quality = Math.max(MIN_JPEG_QUALITY, quality - 12);
             }
             if (jpegBytes.length == 0) return null;
             String b64 = Base64.getEncoder().encodeToString(jpegBytes);

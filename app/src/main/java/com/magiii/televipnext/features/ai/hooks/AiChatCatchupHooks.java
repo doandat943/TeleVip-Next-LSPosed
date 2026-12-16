@@ -33,6 +33,7 @@ import com.magiii.televipnext.design.uikit.UiDesign;
 import com.magiii.televipnext.design.uikit.UiSheetComponents;
 import com.magiii.televipnext.core.utils.Utils;
 import com.magiii.televipnext.telegram.virtuals.actionbar.Theme;
+import com.magiii.televipnext.telegram.virtuals.messenger.TelegramMessageStore;
 import com.magiii.televipnext.telegram.virtuals.ui.ChatActivity;
 import com.magiii.televipnext.xposed.XposedCompat;
 import com.magiii.televipnext.xposed.pipelines.ActiveChatTracker;
@@ -131,7 +132,7 @@ public final class AiChatCatchupHooks {
         final WeakReference<Object> chatRef = new WeakReference<>(chatFrag);
         AiExecutors.io().execute(() -> {
             ChatContextCollector.UnreadInfo unread = ChatContextCollector.queryUnreadInfo(account, dialogId);
-            List<ChatContextCollector.SenderSummary> recentSenders =
+            List<TelegramMessageStore.SenderSummary> recentSenders =
                     ChatContextCollector.collectRecentSenders(account, dialogId, topicId, 200, 8);
             MainThread.post(() -> {
                 Activity a = actRef.get();
@@ -148,7 +149,7 @@ public final class AiChatCatchupHooks {
             int account,
             long dialogId,
             ChatContextCollector.UnreadInfo unread,
-            List<ChatContextCollector.SenderSummary> recentSenders,
+            List<TelegramMessageStore.SenderSummary> recentSenders,
             boolean preferUnread) {
         if (activity == null || activity.isFinishing()) return;
 
@@ -251,7 +252,7 @@ public final class AiChatCatchupHooks {
             senderChips.add(allChip);
             senderGroup.addView(allChip);
 
-            for (final ChatContextCollector.SenderSummary ss : recentSenders) {
+            for (final TelegramMessageStore.SenderSummary ss : recentSenders) {
                 senderIds.add(ss.senderId);
                 TextView sc = createChoiceChip(
                         activity, p, mediumTf, ss.name + " (" + ss.messageCount + ")", false);

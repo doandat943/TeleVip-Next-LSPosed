@@ -2,6 +2,7 @@ package com.magiii.televipnext.features.ai.tools;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import com.magiii.televipnext.core.net.SsrfGuard;
 import com.magiii.televipnext.features.ai.core.AiProtocol;
 import com.magiii.televipnext.features.ai.core.AiProtocolCodec;
 import com.magiii.televipnext.features.ai.core.AiToolCall;
@@ -35,34 +36,30 @@ public class AiWebSearchAndNativeHijackTest {
 
     @Test
     public void validateEndpointUrlSyntax_blocksHttpAndPrivateRanges() {
-        assertNotNull(AiWebSearchClient.validateEndpointUrlSyntax("http://example.com/search"));
-        assertNotNull(AiWebSearchClient.validateEndpointUrlSyntax("https://localhost/search"));
-        assertNotNull(AiWebSearchClient.validateEndpointUrlSyntax("https://127.0.0.1/search"));
-        assertNotNull(AiWebSearchClient.validateEndpointUrlSyntax("https://10.0.0.5/search"));
-        assertNotNull(AiWebSearchClient.validateEndpointUrlSyntax("https://192.168.1.1/search"));
-        assertNotNull(AiWebSearchClient.validateEndpointUrlSyntax("https://172.16.4.2/search"));
-        assertNotNull(AiWebSearchClient.validateEndpointUrlSyntax("https://169.254.169.254/latest/meta-data"));
-        assertNotNull(AiWebSearchClient.validateEndpointUrlSyntax("https://100.64.1.1/search"));
-        assertNotNull(AiWebSearchClient.validateEndpointUrlSyntax("https://[::1]/search"));
-        assertNotNull(AiWebSearchClient.validateEndpointUrlSyntax("https://metadata.google.internal/v1"));
-        assertNotNull(AiWebSearchClient.validateEndpointUrlSyntax("https://service.local/mcp"));
+        assertNotNull(SsrfGuard.validateHttpsEndpointUrlSyntax("http://example.com/search"));
+        assertNotNull(SsrfGuard.validateHttpsEndpointUrlSyntax("https://localhost/search"));
+        assertNotNull(SsrfGuard.validateHttpsEndpointUrlSyntax("https://127.0.0.1/search"));
+        assertNotNull(SsrfGuard.validateHttpsEndpointUrlSyntax("https://10.0.0.5/search"));
+        assertNotNull(SsrfGuard.validateHttpsEndpointUrlSyntax("https://192.168.1.1/search"));
+        assertNotNull(SsrfGuard.validateHttpsEndpointUrlSyntax("https://172.16.4.2/search"));
+        assertNotNull(SsrfGuard.validateHttpsEndpointUrlSyntax("https://169.254.169.254/latest/meta-data"));
+        assertNotNull(SsrfGuard.validateHttpsEndpointUrlSyntax("https://100.64.1.1/search"));
+        assertNotNull(SsrfGuard.validateHttpsEndpointUrlSyntax("https://[::1]/search"));
+        assertNotNull(SsrfGuard.validateHttpsEndpointUrlSyntax("https://metadata.google.internal/v1"));
+        assertNotNull(SsrfGuard.validateHttpsEndpointUrlSyntax("https://service.local/mcp"));
 
-        assertNull(AiWebSearchClient.validateEndpointUrlSyntax("https://api.tavily.com/search"));
-        assertNull(AiWebSearchClient.validateEndpointUrlSyntax("https://search.example.org/mcp"));
+        assertNull(SsrfGuard.validateHttpsEndpointUrlSyntax("https://api.tavily.com/search"));
+        assertNull(SsrfGuard.validateHttpsEndpointUrlSyntax("https://search.example.org/mcp"));
     }
 
     @Test
-    public void parseSearchResponse_supportsRestAndMcpFormats() {
+    public void parseRestSearchResponse_extractsTitleUrlAndContent() {
         String restJson = "{\"results\":[{\"title\":\"Docs\",\"url\":\"https://example.org\",\"content\":\"Details here\"}]}";
-        List<AiWebSearchClient.SearchSnippet> r1 = AiWebSearchClient.parseSearchResponse(restJson);
+        List<AiMcpClient.SearchSnippet> r1 = AiMcpClient.parseRestSearchResponse(restJson);
         assertEquals(1, r1.size());
         assertEquals("Docs", r1.get(0).title);
         assertEquals("https://example.org", r1.get(0).url);
-
-        String mcpJson = "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"MCP search answer\"}]}}";
-        List<AiWebSearchClient.SearchSnippet> r2 = AiWebSearchClient.parseSearchResponse(mcpJson);
-        assertEquals(1, r2.size());
-        assertEquals("MCP search answer", r2.get(0).content);
+        assertEquals("Details here", r1.get(0).content);
     }
 
     @Test
@@ -185,7 +182,7 @@ public class AiWebSearchAndNativeHijackTest {
         // SAFE_DNS rejects loopback/private resolutions (anti-DNS-rebinding TOCTOU)
         boolean blocked = false;
         try {
-            AiWebSearchClient.SAFE_DNS.lookup("127.0.0.1");
+            SsrfGuard.SAFE_DNS.lookup("127.0.0.1");
         } catch (UnknownHostException expected) {
             blocked = true;
         }

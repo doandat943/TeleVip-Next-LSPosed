@@ -1,7 +1,7 @@
 package com.magiii.televipnext.features.ai.media;
 
 import com.magiii.televipnext.core.reflect.MappedReflect;
-import com.magiii.televipnext.telegram.virtuals.messenger.FileLoader;
+import com.magiii.televipnext.features.vault.VaultMediaStore;
 import com.magiii.televipnext.telegram.virtuals.messenger.MessageObject;
 import com.magiii.televipnext.telegram.virtuals.tgnet.TLRPC;
 
@@ -9,34 +9,18 @@ import java.io.File;
 import java.util.Locale;
 
 /**
- * Shared media file &amp; metadata resolver for Vision OCR and Voice STT, kept cleanly inside
- * {@code features.ai.media} with zero reverse dependencies on {@code features.ai.hooks}.
+ * Shared media file &amp; metadata resolver for Vision OCR and Voice STT, delegating local file
+ * lookup to {@link VaultMediaStore#resolveLocalMediaFile(int, Object)}.
  */
 public final class AiMediaResolver {
 
     private AiMediaResolver() {}
 
     /**
-     * Resolves the local downloaded media file backing {@code rawTlMsg} ({@code attachPath} or
-     * {@link FileLoader#getPathToMessage(Object)}). Call off the UI thread.
+     * Resolves the local downloaded media file backing {@code rawTlMsg}. Call off the UI thread.
      */
     public static File resolveMediaFile(int account, Object rawTlMsg) {
-        if (rawTlMsg == null) return null;
-        try {
-            String ap = MappedReflect.getString(rawTlMsg, "TLRPC$Message", "attachPath");
-            if (ap != null && !ap.isEmpty()) {
-                File f = new File(ap);
-                if (f.isFile() && f.length() > 0L) return f;
-            }
-        } catch (Throwable ignored) {}
-        try {
-            FileLoader fl = FileLoader.getInstance(account);
-            if (fl != null) {
-                File f = fl.getPathToMessage(rawTlMsg);
-                if (f != null && f.isFile() && f.length() > 0L) return f;
-            }
-        } catch (Throwable ignored) {}
-        return null;
+        return VaultMediaStore.resolveLocalMediaFile(account, rawTlMsg);
     }
 
     /**
@@ -53,7 +37,7 @@ public final class AiMediaResolver {
             if (rawTlMsg == null) return false;
 
             String attachPath = MappedReflect.getString(rawTlMsg, "TLRPC$Message", "attachPath");
-            if (AiImagePreprocessor.isSupportedImagePath(attachPath)) {
+            if (isSupportedImagePath(attachPath)) {
                 return true;
             }
 
@@ -71,6 +55,15 @@ public final class AiMediaResolver {
             }
         } catch (Throwable ignored) {}
         return false;
+    }
+
+    public static boolean isSupportedImagePath(String pathOrName) {
+        if (pathOrName == null || pathOrName.trim().isEmpty()) return false;
+        String lower = pathOrName.trim().toLowerCase(Locale.US);
+        return lower.endsWith(".jpg")
+                || lower.endsWith(".jpeg")
+                || lower.endsWith(".png")
+                || lower.endsWith(".webp");
     }
 
     public static boolean isSupportedImageMime(String mimeType) {

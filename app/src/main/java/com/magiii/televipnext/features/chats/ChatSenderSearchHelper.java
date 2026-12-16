@@ -18,7 +18,6 @@ import android.widget.Toast;
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.reflect.MappedReflect;
-import com.magiii.televipnext.features.ai.context.ChatContextCollector;
 import com.magiii.televipnext.features.messages.time.MessageTimeConfig;
 import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.i18n.Translator;
@@ -30,6 +29,7 @@ import com.magiii.televipnext.design.uikit.UiSheetComponents;
 import com.magiii.televipnext.core.utils.Utils;
 import com.magiii.televipnext.telegram.virtuals.actionbar.Theme;
 import com.magiii.televipnext.telegram.virtuals.messenger.MessagesController;
+import com.magiii.televipnext.telegram.virtuals.messenger.TelegramMessageStore;
 import com.magiii.televipnext.telegram.virtuals.messenger.UserConfig;
 import com.magiii.televipnext.telegram.virtuals.tgnet.ConnectionsManager;
 import com.magiii.televipnext.telegram.virtuals.tgnet.RequestDelegate;
@@ -112,14 +112,14 @@ public final class ChatSenderSearchHelper {
         }
     }
 
-    public static List<ChatContextCollector.SenderSummary> filterSendersByQuery(
-            List<ChatContextCollector.SenderSummary> senders, String query) {
+    public static List<TelegramMessageStore.SenderSummary> filterSendersByQuery(
+            List<TelegramMessageStore.SenderSummary> senders, String query) {
         if (senders == null || senders.isEmpty()) return Collections.emptyList();
         String q = query != null ? query.trim().toLowerCase(Locale.ROOT) : "";
         if (q.isEmpty()) return new ArrayList<>(senders);
 
-        List<ChatContextCollector.SenderSummary> out = new ArrayList<>();
-        for (ChatContextCollector.SenderSummary s : senders) {
+        List<TelegramMessageStore.SenderSummary> out = new ArrayList<>();
+        for (TelegramMessageStore.SenderSummary s : senders) {
             if (s == null) continue;
             if (s.name.toLowerCase(Locale.ROOT).contains(q)
                     || String.valueOf(s.senderId).contains(q)) {
@@ -252,25 +252,25 @@ public final class ChatSenderSearchHelper {
             final LinearLayout listCard = UiSheetComponents.createCard(activity, p);
             sheet.content.addView(listCard, UiSheetComponents.topMarginLp(activity, 12));
 
-            final List<ChatContextCollector.SenderSummary> allSenders = new ArrayList<>();
+            final List<TelegramMessageStore.SenderSummary> allSenders = new ArrayList<>();
             final Runnable[] rebindList = new Runnable[1];
             rebindList[0] = () -> {
                 listCard.removeAllViews();
                 String q = searchInput.getText() != null ? searchInput.getText().toString() : "";
-                List<ChatContextCollector.SenderSummary> filtered = filterSendersByQuery(allSenders, q);
+                List<TelegramMessageStore.SenderSummary> filtered = filterSendersByQuery(allSenders, q);
                 long numericId = parseNumericSenderId(q);
                 boolean hasItems = false;
 
                 if (numericId != 0L) {
                     boolean alreadyListed = false;
-                    for (ChatContextCollector.SenderSummary s : filtered) {
+                    for (TelegramMessageStore.SenderSummary s : filtered) {
                         if (s.senderId == numericId) {
                             alreadyListed = true;
                             break;
                         }
                     }
                     if (!alreadyListed) {
-                        ChatContextCollector.SenderSummary custom = new ChatContextCollector.SenderSummary(
+                        TelegramMessageStore.SenderSummary custom = new TelegramMessageStore.SenderSummary(
                                 numericId, ChatHistoryExporter.resolveDialogTitle(account, numericId), 0);
                         addSenderRow(activity, p, mediumTf, rtl, listCard, sheet, chatActivityObj,
                                 account, dialogId, custom, false);
@@ -278,7 +278,7 @@ public final class ChatSenderSearchHelper {
                     }
                 }
 
-                for (ChatContextCollector.SenderSummary s : filtered) {
+                for (TelegramMessageStore.SenderSummary s : filtered) {
                     addSenderRow(activity, p, mediumTf, rtl, listCard, sheet, chatActivityObj,
                             account, dialogId, s, hasItems);
                     hasItems = true;
@@ -307,7 +307,7 @@ public final class ChatSenderSearchHelper {
             sheet.present(p.light);
 
             ModuleStorage.getStorage().post(() -> {
-                List<ChatContextCollector.SenderSummary> loaded = buildSenderChoices(account, dialogId);
+                List<TelegramMessageStore.SenderSummary> loaded = buildSenderChoices(account, dialogId);
                 MainThread.post(() -> {
                     if (activity.isFinishing()) return;
                     allSenders.clear();
@@ -320,14 +320,14 @@ public final class ChatSenderSearchHelper {
         }
     }
 
-    private static List<ChatContextCollector.SenderSummary> buildSenderChoices(int account, long dialogId) {
-        List<ChatContextCollector.SenderSummary> out = new ArrayList<>();
+    private static List<TelegramMessageStore.SenderSummary> buildSenderChoices(int account, long dialogId) {
+        List<TelegramMessageStore.SenderSummary> out = new ArrayList<>();
         long selfId = UserConfig.getInstance(account).getClientUserId();
-        List<ChatContextCollector.SenderSummary> recent =
-                ChatContextCollector.collectRecentSenders(account, dialogId, 400, 24);
-        ChatContextCollector.SenderSummary selfEntry = null;
-        List<ChatContextCollector.SenderSummary> others = new ArrayList<>();
-        for (ChatContextCollector.SenderSummary s : recent) {
+        List<TelegramMessageStore.SenderSummary> recent =
+                TelegramMessageStore.collectRecentSenders(account, dialogId, 0L, 400, 24);
+        TelegramMessageStore.SenderSummary selfEntry = null;
+        List<TelegramMessageStore.SenderSummary> others = new ArrayList<>();
+        for (TelegramMessageStore.SenderSummary s : recent) {
             if (selfId > 0L && s.senderId == selfId) {
                 selfEntry = s;
             } else {
@@ -338,7 +338,7 @@ public final class ChatSenderSearchHelper {
             String selfName = selfEntry != null
                     ? selfEntry.name
                     : ChatHistoryExporter.resolveDialogTitle(account, selfId);
-            out.add(new ChatContextCollector.SenderSummary(
+            out.add(new TelegramMessageStore.SenderSummary(
                     selfId, selfName, selfEntry != null ? selfEntry.messageCount : 0));
         }
         out.addAll(others);
@@ -355,7 +355,7 @@ public final class ChatSenderSearchHelper {
             Object chatActivityObj,
             int account,
             long dialogId,
-            ChatContextCollector.SenderSummary sender,
+            TelegramMessageStore.SenderSummary sender,
             boolean withDivider) {
         if (withDivider) {
             card.addView(UiSheetComponents.createDivider(activity, p));
