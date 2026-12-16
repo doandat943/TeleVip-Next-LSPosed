@@ -1,5 +1,6 @@
 package com.magiii.televipnext.features.ui.theming;
 
+import com.magiii.televipnext.core.config.JsonConfigStore;
 import com.magiii.televipnext.design.custom.DesignConfig;
 import com.magiii.televipnext.design.material.MaterialSpec;
 import com.magiii.televipnext.design.material.SurfaceMaterial;
@@ -18,6 +19,7 @@ import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
+import com.magiii.televipnext.features.ui.wallpaper.ChatWallpaperConfig;
 import com.magiii.televipnext.features.ui.wallpaper.WallpaperRenderer;
 
 public class TelegramThemeEngineTest {
@@ -306,6 +308,12 @@ public class TelegramThemeEngineTest {
         // Explicit Dark ResourcesProvider while active theme is Dark -> allow!
         assertFalse(TelegramThemeEngine.shouldSkipResourcesProviderOverride(
                 0xFF1C242F, 0xFF0E1320, true, Boolean.TRUE));
+        // Explicit Dark ResourcesProvider allows bright Dark-mode accents (e.g. #4ADE80 replacing #3390EC)
+        assertFalse(TelegramThemeEngine.shouldSkipResourcesProviderOverride(
+                0xFF3390EC, 0xFF4ADE80, true, Boolean.TRUE));
+        // Explicit Light ResourcesProvider allows dark Light-mode accents (e.g. #6A5F00 replacing #64B5F6)
+        assertFalse(TelegramThemeEngine.shouldSkipResourcesProviderOverride(
+                0xFF64B5F6, 0xFF6A5F00, false, Boolean.FALSE));
     }
 
     @Test
@@ -370,5 +378,81 @@ public class TelegramThemeEngineTest {
         assertEquals(DesignConfig.WALLPAPER_MODE_TELEGRAM, TelegramThemeEngine.buildChatWallpaperSignature(off));
         off.telegramChatWallpaperMode = DesignConfig.WALLPAPER_MODE_GRADIENT;
         assertNotEquals(DesignConfig.WALLPAPER_MODE_TELEGRAM, TelegramThemeEngine.buildChatWallpaperSignature(off));
+
+        // Master applyThemeToTelegram=true with all 3 sub-toggles disabled behaves identically to off/amoled
+        DesignConfig.State emptySub = new DesignConfig.State();
+        emptySub.applyThemeToTelegram = true;
+        emptySub.telegramThemeAccents = false;
+        emptySub.telegramThemeSurfaces = false;
+        emptySub.telegramThemeBubbles = false;
+        assertEquals("off", TelegramThemeEngine.buildColorThemeSignature(emptySub));
+        emptySub.amoledBlackTelegram = true;
+        assertEquals("amoled", TelegramThemeEngine.buildColorThemeSignature(emptySub));
+
+        // Pattern chat wallpaper tracks applyAtmosphereToTelegram
+        DesignConfig.State pat = new DesignConfig.State();
+        pat.telegramChatWallpaperMode = DesignConfig.WALLPAPER_MODE_PATTERN;
+        pat.applyAtmosphereToTelegram = false;
+        String patOff = TelegramThemeEngine.buildChatWallpaperSignature(pat);
+        pat.applyAtmosphereToTelegram = true;
+        assertNotEquals(patOff, TelegramThemeEngine.buildChatWallpaperSignature(pat));
+
+        // Per-chat wallpaper overrides prevent short-circuiting to bare "telegram" signature
+        ChatWallpaperConfig.resetForTests();
+        ChatWallpaperConfig.setTestStorage(new JsonConfigStore.InMemoryStorage());
+        try {
+            ChatWallpaperConfig.setOverride(0, 12345L, DesignConfig.WALLPAPER_MODE_GRADIENT);
+            DesignConfig.State tgGlobal = new DesignConfig.State();
+            tgGlobal.telegramChatWallpaperMode = DesignConfig.WALLPAPER_MODE_TELEGRAM;
+            assertNotEquals(DesignConfig.WALLPAPER_MODE_TELEGRAM, TelegramThemeEngine.buildChatWallpaperSignature(tgGlobal));
+        } finally {
+            ChatWallpaperConfig.resetForTests();
+        }
+    }
+
+    @Test
+    public void problematicNativeKeysStayUntouchedAndDialogCardsKeepHierarchy() {
+        DesignConfig.State st = activeThemeState();
+        st.amoledBlackTelegram = true;
+        ColorTokens darkTokens = makeTokens(SurfaceMaterial.MATERIAL_YOU, false, 0xFF38BDF8, 0xFF818CF8);
+        ColorTokens lightOlive = makeTokens(SurfaceMaterial.MATERIAL_YOU, true, 0xFF6A5F00, 0xFF606144);
+
+        String[] untouchedKeys = {
+                "chats_pinnedOverlay",
+                "windowBackgroundUnchecked",
+                "listSelectorSDK21",
+                "switchTrackBlueThumbChecked",
+                "chat_outFileBackground",
+                "chat_outLoader"
+        };
+        for (String key : untouchedKeys) {
+            assertNull("Expected " + key + " to stay untouched in Dark/AMOLED",
+                    TelegramThemeEngine.resolveColorOverride(key, 0xFF3390EC, darkTokens, st, true));
+            assertNull("Expected " + key + " to stay untouched in Light",
+                    TelegramThemeEngine.resolveColorOverride(key, 0xFF3390EC, lightOlive, st, false));
+        }
+
+        // dialogBackground (elevated) and dialogBackgroundGray (secondary) remain distinct in both modes
+        st.amoledBlackTelegram = false;
+        Integer lightDialogBg = TelegramThemeEngine.resolveColorOverride("dialogBackground", 0xFFFFFFFF, lightOlive, st, false);
+        Integer lightDialogGray = TelegramThemeEngine.resolveColorOverride("dialogBackgroundGray", 0xFFF2F4F8, lightOlive, st, false);
+        assertNotNull(lightDialogBg);
+        assertNotNull(lightDialogGray);
+        assertNotEquals("Dialog card and gray backdrop must stay distinct in Light mode", lightDialogBg, lightDialogGray);
+
+        Integer darkDialogBg = TelegramThemeEngine.resolveColorOverride("dialogBackground", 0xFF1F2A36, darkTokens, st, true);
+        Integer darkDialogGray = TelegramThemeEngine.resolveColorOverride("dialogBackgroundGray", 0xFF141820, darkTokens, st, true);
+        assertNotNull(darkDialogBg);
+        assertNotNull(darkDialogGray);
+        assertNotEquals("Dialog card and gray backdrop must stay distinct in Dark mode", darkDialogBg, darkDialogGray);
+
+        // Dark olive Monet accent stays luminous on Light Material You surfaces & pastel bubbles
+        assertTrue("Light Material You secondary surface must not turn muddy",
+                ContrastGuard.relativeLuminance(lightDialogGray) > 0.72);
+        Integer pastelBubble = TelegramThemeEngine.resolveColorOverride("chat_outBubble", 0xFFE3F5D4, lightOlive, st, false);
+        assertNotNull(pastelBubble);
+        assertTrue("Light pastel bubble with dark olive accent must remain bright",
+                ContrastGuard.relativeLuminance(pastelBubble) > 0.75);
+        assertTrue(ContrastGuard.contrastRatio(0xFF000000, pastelBubble) >= 12.0);
     }
 }

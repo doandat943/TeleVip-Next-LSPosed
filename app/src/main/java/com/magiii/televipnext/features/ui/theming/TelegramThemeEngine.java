@@ -29,7 +29,9 @@ import java.util.Map;
 import java.util.Set;
 
 import com.magiii.televipnext.core.utils.MainThread;
+import com.magiii.televipnext.features.ui.wallpaper.ChatWallpaperConfig;
 import com.magiii.televipnext.features.ui.wallpaper.ChatWallpaperEngine;
+import com.magiii.televipnext.features.ui.wallpaper.MainWallpaperEngine;
 /**
  * Unified live Theme &amp; Surface Engine projecting TeleVip Next's active Design Studio style
  * ({@link SurfaceMaterial}, optional Atmosphere accent tint, and Pure AMOLED Black) directly onto
@@ -45,7 +47,12 @@ public final class TelegramThemeEngine {
 
     // --- 1. Surface Key Groups (verified against Telegram 13.4+ ThemeColors) ---
 
-    static final Set<String> PRIMARY_SURFACE_KEYS = unmodifiableSet(
+    private static final Set<String> GLASS_SURFACE_KEYS = unmodifiableSet(
+            "glass_targetMainTabs",
+            "glass_targetMainTopPanel"
+    );
+
+    private static final Set<String> PRIMARY_SURFACE_KEYS = unmodifiableSet(
             "windowBackgroundWhite",
             "actionBarDefault",
             "actionBarDefaultArchived",
@@ -60,30 +67,28 @@ public final class TelegramThemeEngine {
             "glass_targetMainTopPanel"
     );
 
-    static final Set<String> ACTION_BAR_KEYS = unmodifiableSet(
+    private static final Set<String> ACTION_BAR_KEYS = unmodifiableSet(
             "actionBarDefault",
             "actionBarDefaultArchived",
             "actionBarDefaultSearch"
     );
 
-    static final Set<String> SECONDARY_SURFACE_KEYS = unmodifiableSet(
+    private static final Set<String> SECONDARY_SURFACE_KEYS = unmodifiableSet(
             "windowBackgroundGray",
-            "windowBackgroundUnchecked",
+            "dialogBackgroundGray",
             "chat_emojiSearchBackground",
             "dialogSearchBackground",
             "graySection",
-            "chats_pinnedOverlay",
             "actionBarActionModeDefault",
             "actionBarActionModeDefaultTop",
             "chat_topPanelBackground"
     );
 
-    static final Set<String> ELEVATED_SURFACE_KEYS = unmodifiableSet(
-            "dialogBackground",
-            "dialogBackgroundGray"
+    private static final Set<String> ELEVATED_SURFACE_KEYS = unmodifiableSet(
+            "dialogBackground"
     );
 
-    static final Set<String> DIVIDER_KEYS = unmodifiableSet(
+    private static final Set<String> DIVIDER_KEYS = unmodifiableSet(
             "divider",
             "windowBackgroundGrayShadow",
             "windowBackgroundWhiteGrayLine",
@@ -91,14 +96,9 @@ public final class TelegramThemeEngine {
             "chat_emojiPanelShadowLine"
     );
 
-    // Extra keys darkened only by AMOLED Black (never shifted in light mode)
-    static final Set<String> AMOLED_EXTRA_PURE_BLACK_KEYS = unmodifiableSet(
-            "listSelectorSDK21"
-    );
-
     // --- 2. Accent & Control Key Groups ---
 
-    static final Set<String> ACCENT_FILL_KEYS = unmodifiableSet(
+    private static final Set<String> ACCENT_FILL_KEYS = unmodifiableSet(
             "chats_actionBackground",
             "chats_unreadCounter",
             "topics_unreadCounter",
@@ -122,7 +122,6 @@ public final class TelegramThemeEngine {
             "switchTrackChecked",
             "switch2TrackChecked",
             "switchTrackBlueChecked",
-            "switchTrackBlueThumbChecked",
             "player_progress",
             "dialogLineProgress",
             "chat_inFileBackground",
@@ -139,7 +138,7 @@ public final class TelegramThemeEngine {
      * FAB, Settings {@code d0a.K} avatar camera badge, and Chat Voice Mic FAB). Always clamped to
      * WCAG &gt;= 4.5:1 against white so bright dark-mode pastel accents never wash out the icon.
      */
-    static final Set<String> WHITE_GLYPH_ACCENT_FILL_KEYS = unmodifiableSet(
+    private static final Set<String> WHITE_GLYPH_ACCENT_FILL_KEYS = unmodifiableSet(
             "profile_actionBackground",
             "featuredStickers_addButton",
             "featuredStickers_addButton2",
@@ -147,21 +146,21 @@ public final class TelegramThemeEngine {
             "chat_recordedVoiceBackground"
     );
 
-    static final Set<String> WHITE_GLYPH_ACCENT_PRESSED_KEYS = unmodifiableSet(
+    private static final Set<String> WHITE_GLYPH_ACCENT_PRESSED_KEYS = unmodifiableSet(
             "profile_actionPressedBackground",
             "featuredStickers_addButtonPressed",
             "chat_messagePanelVoicePressed",
             "chat_recordedVoiceDarkerBackground"
     );
 
-    static final Set<String> ACCENT_PRESSED_FILL_KEYS = unmodifiableSet(
+    private static final Set<String> ACCENT_PRESSED_FILL_KEYS = unmodifiableSet(
             "chats_actionPressedBackground",
             "location_actionPressedBackground",
             "chat_inFileBackgroundSelected",
             "chat_inLoaderSelected"
     );
 
-    static final Set<String> ACCENT_ON_FILL_KEYS = unmodifiableSet(
+    private static final Set<String> ACCENT_ON_FILL_KEYS = unmodifiableSet(
             "chats_actionIcon",
             "profile_actionIcon",
             "chats_unreadCounterText",
@@ -177,7 +176,7 @@ public final class TelegramThemeEngine {
             "windowBackgroundCheckText"
     );
 
-    static final Set<String> ACCENT_TEXT_KEYS = unmodifiableSet(
+    private static final Set<String> ACCENT_TEXT_KEYS = unmodifiableSet(
             "actionBarTabActiveText",
             "actionBarTabLine",
             "glass_tabSelected",
@@ -234,7 +233,7 @@ public final class TelegramThemeEngine {
             "chat_inAudioTitleText"
     );
 
-    static final Set<String> ACCENT_WASH_KEYS = unmodifiableSet(
+    private static final Set<String> ACCENT_WASH_KEYS = unmodifiableSet(
             "chat_textSelectBackground",
             "chat_linkSelectBackground",
             "dialogLinkSelection",
@@ -249,7 +248,7 @@ public final class TelegramThemeEngine {
 
     // --- 3. Message Bubble Key Groups ---
 
-    static final Set<String> OUT_BUBBLE_ACCENT_KEYS = unmodifiableSet(
+    private static final Set<String> OUT_BUBBLE_ACCENT_KEYS = unmodifiableSet(
             "chat_outSentCheck",
             "chat_outSentCheckRead",
             "chat_outReplyLine",
@@ -260,13 +259,20 @@ public final class TelegramThemeEngine {
             "chat_messageLinkOut",
             "chat_outQuote",
             "chat_outPreviewLine",
-            "chat_outFileBackground",
-            "chat_outLoader",
             "chat_outViaBotNameText",
             "chat_outForwardedNameText",
             "chat_outSiteNameText"
     );
-    private static final String[] BUBBLE_COLOR_KEYS = {
+
+    private static final Set<String> OPTIONAL_GRADIENT_KEYS = unmodifiableSet(
+            "chat_outBubbleGradient",
+            "chat_outBubbleGradient1",
+            "chat_outBubbleGradient2",
+            "chat_outBubbleGradient3",
+            "chat_outBubbleGradientAnimated"
+    );
+
+    private static final Set<String> BUBBLE_COLOR_KEY_SET = unmodifiableSet(
             "chat_inBubble",
             "chat_inBubbleSelected",
             "chat_outBubble",
@@ -276,8 +282,7 @@ public final class TelegramThemeEngine {
             "chat_outBubbleGradient2",
             "chat_outBubbleGradient3",
             "chat_outBubbleGradientAnimated"
-    };
-    private static final Set<String> BUBBLE_COLOR_KEY_SET = unmodifiableSet(BUBBLE_COLOR_KEYS);
+    );
 
     private static volatile boolean initialized = false;
     private static volatile Class<?> resolvedThemeCls;
@@ -286,8 +291,7 @@ public final class TelegramThemeEngine {
     private static volatile Field cachedCurrentColorsField;
     private static volatile boolean currentColorsFieldLookupDone;
     private static volatile SparseIntArray cachedCurrentColorsRef;
-    private static volatile SparseIntArray activeOverrideMap;
-    private static volatile boolean activeOverrideIsDark = false;
+    private static volatile ActiveThemeSnapshot activeSnapshot;
     private static volatile Boolean lastObservedDark = null;
     private static volatile String lastColorThemeSignature = "";
     private static volatile String lastWallpaperSignature = "";
@@ -365,19 +369,19 @@ public final class TelegramThemeEngine {
                 } else {
                     target = sp.primarySurface;
                 }
-                return preserveAlpha(target, alpha);
+                return ContrastGuard.withAlpha(target, alpha);
             }
             if (PRIMARY_SURFACE_KEYS.contains(keyName)) {
-                return preserveAlpha(sp.primarySurface, alpha);
+                return ContrastGuard.withAlpha(sp.primarySurface, alpha);
             }
             if (SECONDARY_SURFACE_KEYS.contains(keyName)) {
-                return preserveAlpha(sp.secondarySurface, alpha);
+                return ContrastGuard.withAlpha(sp.secondarySurface, alpha);
             }
             if (ELEVATED_SURFACE_KEYS.contains(keyName)) {
-                return preserveAlpha(sp.elevatedSurface, alpha);
+                return ContrastGuard.withAlpha(sp.elevatedSurface, alpha);
             }
             if (DIVIDER_KEYS.contains(keyName)) {
-                return preserveAlpha(sp.dividerColor, alpha);
+                return ContrastGuard.withAlpha(sp.dividerColor, alpha);
             }
         }
 
@@ -394,7 +398,7 @@ public final class TelegramThemeEngine {
             if (WHITE_GLYPH_ACCENT_FILL_KEYS.contains(keyName)) {
                 int safeWhiteFill = ContrastGuard.ensureContrast(
                         tokens.accentBlue, 0xFFFFFFFF, ContrastGuard.MIN_TEXT_CONTRAST);
-                return preserveAlpha(safeWhiteFill, alpha);
+                return ContrastGuard.withAlpha(safeWhiteFill, alpha);
             }
             if (WHITE_GLYPH_ACCENT_PRESSED_KEYS.contains(keyName)) {
                 int safeWhiteFill = ContrastGuard.ensureContrast(
@@ -402,20 +406,20 @@ public final class TelegramThemeEngine {
                 int pressed = ContrastGuard.ensureContrast(
                         ContrastGuard.blend(safeWhiteFill, 0xFF000000, 0.14f),
                         0xFFFFFFFF, ContrastGuard.MIN_TEXT_CONTRAST);
-                return preserveAlpha(pressed, alpha);
+                return ContrastGuard.withAlpha(pressed, alpha);
             }
             if (ACCENT_FILL_KEYS.contains(keyName)) {
-                return preserveAlpha(tokens.accentBlue, alpha);
+                return ContrastGuard.withAlpha(tokens.accentBlue, alpha);
             }
             if (ACCENT_PRESSED_FILL_KEYS.contains(keyName)) {
                 int pressed = ContrastGuard.blend(tokens.accentBlue, isDark ? 0xFFFFFFFF : 0xFF000000, 0.14f);
-                return preserveAlpha(pressed, alpha);
+                return ContrastGuard.withAlpha(pressed, alpha);
             }
             if (ACCENT_ON_FILL_KEYS.contains(keyName)) {
                 if ("profile_actionIcon".equals(keyName)) {
-                    return preserveAlpha(0xFFFFFFFF, alpha);
+                    return ContrastGuard.withAlpha(0xFFFFFFFF, alpha);
                 }
-                return preserveAlpha(ContrastGuard.bestOnColor(tokens.accentBlue), alpha);
+                return ContrastGuard.withAlpha(ContrastGuard.bestOnColor(tokens.accentBlue), alpha);
             }
             if (ACCENT_TEXT_KEYS.contains(keyName)) {
                 // Keep white tab labels/indicators intact on Classic colored Light ActionBars
@@ -426,7 +430,7 @@ public final class TelegramThemeEngine {
                 }
                 int safeText = ContrastGuard.ensureContrast(
                         tokens.accentText, sp.primarySurface, ContrastGuard.MIN_TEXT_CONTRAST);
-                return preserveAlpha(safeText, alpha);
+                return ContrastGuard.withAlpha(safeText, alpha);
             }
             if (ACCENT_WASH_KEYS.contains(keyName)) {
                 int washAlpha = alpha < 255 ? alpha : (isDark ? 48 : 34);
@@ -440,19 +444,17 @@ public final class TelegramThemeEngine {
     private static Integer resolveAmoledSurface(String keyName, int alpha) {
         if (ELEVATED_SURFACE_KEYS.contains(keyName)
                 || "graySection".equals(keyName)
-                || "chats_pinnedOverlay".equals(keyName)
                 || "actionBarActionModeDefault".equals(keyName)
                 || "actionBarActionModeDefaultTop".equals(keyName)
                 || "chat_topPanelBackground".equals(keyName)) {
-            return preserveAlpha(COLOR_AMOLED_ELEVATED, alpha);
+            return ContrastGuard.withAlpha(COLOR_AMOLED_ELEVATED, alpha);
         }
         if (PRIMARY_SURFACE_KEYS.contains(keyName)
-                || SECONDARY_SURFACE_KEYS.contains(keyName)
-                || AMOLED_EXTRA_PURE_BLACK_KEYS.contains(keyName)) {
-            return preserveAlpha(COLOR_PURE_BLACK, alpha);
+                || SECONDARY_SURFACE_KEYS.contains(keyName)) {
+            return ContrastGuard.withAlpha(COLOR_PURE_BLACK, alpha);
         }
         if (DIVIDER_KEYS.contains(keyName)) {
-            return preserveAlpha(COLOR_AMOLED_DIVIDER, alpha);
+            return ContrastGuard.withAlpha(COLOR_AMOLED_DIVIDER, alpha);
         }
         return null;
     }
@@ -469,13 +471,13 @@ public final class TelegramThemeEngine {
             int inBg = isDark
                     ? (amoledActive ? 0xFF151820 : sp.elevatedSurface)
                     : sp.elevatedSurface;
-            return preserveAlpha(inBg, alpha);
+            return ContrastGuard.withAlpha(inBg, alpha);
         }
         if ("chat_inBubbleSelected".equals(keyName)) {
             int inBg = isDark
                     ? (amoledActive ? 0xFF151820 : sp.elevatedSurface)
                     : sp.elevatedSurface;
-            return preserveAlpha(ContrastGuard.blend(inBg, tokens.accentBlue, isDark ? 0.22f : 0.12f), alpha);
+            return ContrastGuard.withAlpha(ContrastGuard.blend(inBg, tokens.accentBlue, isDark ? 0.22f : 0.12f), alpha);
         }
 
         if (BUBBLE_COLOR_KEY_SET.contains(keyName)) {
@@ -484,9 +486,9 @@ public final class TelegramThemeEngine {
             int g2;
             int g3;
             if (pastelLight) {
-                g1 = ContrastGuard.blend(0xFFFFFFFF, tokens.accentBlue, 0.20f);
-                g2 = ContrastGuard.blend(0xFFFFFFFF, tokens.accentSecondary, 0.25f);
-                g3 = ContrastGuard.blend(0xFFFFFFFF, tokens.accentBlue, 0.28f);
+                g1 = ContrastGuard.blend(0xFFFFFFFF, tokens.accentBlue, 0.14f);
+                g2 = ContrastGuard.blend(0xFFFFFFFF, tokens.accentSecondary, 0.17f);
+                g3 = ContrastGuard.blend(0xFFFFFFFF, tokens.accentBlue, 0.20f);
             } else if (!isDark) {
                 g1 = ContrastGuard.ensureContrast(tokens.accentBlue, 0xFFFFFFFF, ContrastGuard.MIN_TEXT_CONTRAST);
                 g2 = ContrastGuard.ensureContrast(
@@ -505,29 +507,29 @@ public final class TelegramThemeEngine {
             if ("chat_outBubble".equals(keyName)
                     || "chat_outBubbleGradient".equals(keyName)
                     || "chat_outBubbleGradient1".equals(keyName)) {
-                return preserveAlpha(g1, alpha);
+                return ContrastGuard.withAlpha(g1, alpha);
             }
             if ("chat_outBubbleGradient2".equals(keyName) || "chat_outBubbleGradientAnimated".equals(keyName)) {
-                return preserveAlpha(g2, alpha);
+                return ContrastGuard.withAlpha(g2, alpha);
             }
             if ("chat_outBubbleGradient3".equals(keyName)) {
-                return preserveAlpha(g3, alpha);
+                return ContrastGuard.withAlpha(g3, alpha);
             }
             // Selected state
             int sel = pastelLight
-                    ? ContrastGuard.blend(g2, tokens.accentBlue, 0.16f)
+                    ? ContrastGuard.blend(g2, tokens.accentBlue, 0.14f)
                     : ContrastGuard.blend(g1, isDark ? 0xFFFFFFFF : 0xFF000000, 0.14f);
-            return preserveAlpha(sel, alpha);
+            return ContrastGuard.withAlpha(sel, alpha);
         }
 
         if (OUT_BUBBLE_ACCENT_KEYS.contains(keyName)) {
             if (!isDark && ContrastGuard.relativeLuminance(originalColor) < 0.55) {
-                int outSample = ContrastGuard.blend(0xFFFFFFFF, tokens.accentBlue, 0.16f);
+                int outSample = ContrastGuard.blend(0xFFFFFFFF, tokens.accentBlue, 0.14f);
                 int safeAcc = ContrastGuard.ensureContrast(tokens.accentText, outSample, ContrastGuard.MIN_TEXT_CONTRAST);
-                return preserveAlpha(safeAcc, alpha);
+                return ContrastGuard.withAlpha(safeAcc, alpha);
             }
             int softLight = ContrastGuard.blend(0xFFFFFFFF, tokens.accentBlue, 0.20f);
-            return preserveAlpha(softLight, alpha);
+            return ContrastGuard.withAlpha(softLight, alpha);
         }
         return null;
     }
@@ -618,23 +620,33 @@ public final class TelegramThemeEngine {
                         protected void afterMethod(MethodHookParam param) {
                             Object res = param.getResult();
                             if (!(res instanceof Integer)) return;
-                            SparseIntArray map = activeOverrideMap;
-                            if (map == null) return;
-                            int keyId = (Integer) param.args[0];
-                            int idx = map.indexOfKey(keyId);
-                            if (idx < 0) return;
+                            ActiveThemeSnapshot snap = activeSnapshot;
+                            if (snap == null) return;
                             int orig = (Integer) res;
                             int origAlpha = (orig >>> 24) & 0xFF;
                             if (origAlpha == 0) return;
-                            int target = map.valueAt(idx);
+                            int keyId = (Integer) param.args[0];
+                            Map<Integer, String> idToName = cachedIdToName;
+                            String keyName = idToName != null ? idToName.get(keyId) : null;
+                            int target;
+                            if (keyName != null && isOrigDependentOverrideKey(keyName)) {
+                                Integer dynamicTarget = resolveColorOverrideWithSurface(
+                                        keyName, orig, snap.tokens, snap.state, snap.isDark, snap.sp);
+                                if (dynamicTarget == null) return;
+                                target = dynamicTarget;
+                            } else {
+                                int idx = snap.overrideMap.indexOfKey(keyId);
+                                if (idx < 0) return;
+                                target = snap.overrideMap.valueAt(idx);
+                            }
                             Object rp = param.args[1];
                             if (rp != null) {
                                 Boolean rpDark = Theme.isResourcesProviderDark(rp);
-                                if (shouldSkipResourcesProviderOverride(orig, target, activeOverrideIsDark, rpDark)) {
+                                if (shouldSkipResourcesProviderOverride(orig, target, snap.isDark, rpDark)) {
                                     return;
                                 }
                             }
-                            param.setResult(preserveAlpha(target, origAlpha));
+                            param.setResult(ContrastGuard.withAlpha(target, origAlpha));
                         }
                     });
                     break;
@@ -691,10 +703,20 @@ public final class TelegramThemeEngine {
         });
     }
 
+    private static boolean isOrigDependentOverrideKey(String keyName) {
+        return ACTION_BAR_KEYS.contains(keyName)
+                || GLASS_SURFACE_KEYS.contains(keyName)
+                || BUBBLE_COLOR_KEY_SET.contains(keyName)
+                || OUT_BUBBLE_ACCENT_KEYS.contains(keyName)
+                || "actionBarTabActiveText".equals(keyName)
+                || "actionBarTabLine".equals(keyName);
+    }
+
     private static void applyActiveColorOverride(
             BaseMethodHook.MethodHookParam param, int keyId, Object isDefArg) {
-        SparseIntArray map = activeOverrideMap;
-        if (map == null) return;
+        ActiveThemeSnapshot snap = activeSnapshot;
+        if (snap == null) return;
+        SparseIntArray map = snap.overrideMap;
         int idx = map.indexOfKey(keyId);
         if (idx < 0) return;
         if (isDefArg instanceof boolean[]) {
@@ -715,8 +737,8 @@ public final class TelegramThemeEngine {
             int targetColor,
             boolean activeIsDark,
             Boolean providerIsDark) {
-        if (providerIsDark != null && providerIsDark.booleanValue() != activeIsDark) {
-            return true;
+        if (providerIsDark != null) {
+            return providerIsDark.booleanValue() != activeIsDark;
         }
         double origLum = ContrastGuard.relativeLuminance(origColor);
         double targetLum = ContrastGuard.relativeLuminance(targetColor);
@@ -787,10 +809,16 @@ public final class TelegramThemeEngine {
                 try {
                     ChatWallpaperEngine.invalidateCache();
                     if (refreshColors) {
+                        DesignConfig.State curSt = DesignConfig.getState();
+                        if (!isAnyTelegramThemeActive(curSt, !Theme.isLight())) {
+                            activeSnapshot = null;
+                            restorePristineColors();
+                        }
                         if (!Theme.refreshCurrentThemeColors()) {
                             applyOverridesToCurrentColors(themeCls);
                             Theme.reloadWallpaper();
                         }
+                        MainWallpaperEngine.syncMainTabsAndGlass();
                     } else {
                         Theme.reloadWallpaper();
                     }
@@ -816,19 +844,17 @@ public final class TelegramThemeEngine {
             SparseIntArray curColors = resolveCurrentColorsArray(themeCls);
             if (curColors != null) {
                 cachedCurrentColorsRef = curColors;
-                restorePristineColors(curColors);
             }
+            restorePristineColors();
 
             if (!isAnyTelegramThemeActive(st, isDark)) {
-                activeOverrideMap = null;
-                activeOverrideIsDark = isDark;
+                activeSnapshot = null;
                 return;
             }
 
             Map<Integer, String> idToName = getOrBuildKeyMap(themeCls);
             if (idToName.isEmpty() || curColors == null) {
-                activeOverrideMap = null;
-                activeOverrideIsDark = isDark;
+                activeSnapshot = null;
                 return;
             }
 
@@ -849,15 +875,18 @@ public final class TelegramThemeEngine {
                 int orig;
                 if (hadExisting) {
                     orig = curColors.valueAt(idx);
+                } else if (GLASS_SURFACE_KEYS.contains(keyName)) {
+                    // Never synthesize opaque 0xFF glass surfaces into currentColors; overrideColor recolors them live with real alpha.
+                    orig = 0;
                 } else if (!isDark) {
                     // Built-in Light Day theme stores most keys in static defaultColors[] rather than currentColors.
                     orig = Theme.getDefaultColor(keyId, 0);
-                    if (orig == 0 && !isOptionalGradientKey(keyName)) {
+                    if (orig == 0 && !OPTIONAL_GRADIENT_KEYS.contains(keyName)) {
                         orig = fallbackBaselineColor(keyName, false);
                     }
                 } else {
                     // In Dark mode, Theme.getDefaultColor reads static Day defaults; use dark baselines for missing keys.
-                    orig = isOptionalGradientKey(keyName) ? 0 : fallbackBaselineColor(keyName, true);
+                    orig = OPTIONAL_GRADIENT_KEYS.contains(keyName) ? 0 : fallbackBaselineColor(keyName, true);
                 }
                 Integer target = resolveColorOverrideWithSurface(keyName, orig, tokens, st, isDark, sp);
                 if (target != null) {
@@ -877,39 +906,32 @@ public final class TelegramThemeEngine {
                 pristineAppliedValues = appliedVals;
                 pristineInsertedKeys = inserted;
             }
-            activeOverrideIsDark = isDark;
-            activeOverrideMap = newMap;
+            activeSnapshot = new ActiveThemeSnapshot(newMap, tokens, st, sp, isDark);
         } catch (Throwable t) {
             Logger.e(t);
         }
     }
 
-    private static void restorePristineColors(SparseIntArray curColors) {
-        if (curColors == null) return;
+    private static void restorePristineColors() {
         synchronized (PRISTINE_LOCK) {
-            if (pristineColorsTarget != curColors) {
-                pristineColorsTarget = null;
-                pristineOriginalValues = null;
-                pristineAppliedValues = null;
-                pristineInsertedKeys = null;
-                return;
-            }
+            SparseIntArray target = pristineColorsTarget;
+            if (target == null) return;
             if (pristineOriginalValues != null) {
                 for (int i = 0; i < pristineOriginalValues.size(); i++) {
                     int keyId = pristineOriginalValues.keyAt(i);
-                    int cIdx = curColors.indexOfKey(keyId);
+                    int cIdx = target.indexOfKey(keyId);
                     int aIdx = pristineAppliedValues != null ? pristineAppliedValues.indexOfKey(keyId) : -1;
-                    if (aIdx < 0 || (cIdx >= 0 && curColors.valueAt(cIdx) == pristineAppliedValues.valueAt(aIdx))) {
-                        curColors.put(keyId, pristineOriginalValues.valueAt(i));
+                    if (aIdx < 0 || (cIdx >= 0 && target.valueAt(cIdx) == pristineAppliedValues.valueAt(aIdx))) {
+                        target.put(keyId, pristineOriginalValues.valueAt(i));
                     }
                 }
             }
             if (pristineInsertedKeys != null) {
                 for (Integer keyId : pristineInsertedKeys) {
-                    int cIdx = curColors.indexOfKey(keyId);
+                    int cIdx = target.indexOfKey(keyId);
                     int aIdx = pristineAppliedValues != null ? pristineAppliedValues.indexOfKey(keyId) : -1;
-                    if (cIdx >= 0 && (aIdx < 0 || curColors.valueAt(cIdx) == pristineAppliedValues.valueAt(aIdx))) {
-                        curColors.delete(keyId);
+                    if (cIdx >= 0 && (aIdx < 0 || target.valueAt(cIdx) == pristineAppliedValues.valueAt(aIdx))) {
+                        target.delete(keyId);
                     }
                 }
             }
@@ -918,14 +940,6 @@ public final class TelegramThemeEngine {
             pristineAppliedValues = null;
             pristineInsertedKeys = null;
         }
-    }
-
-    private static boolean isOptionalGradientKey(String keyName) {
-        return "chat_outBubbleGradient".equals(keyName)
-                || "chat_outBubbleGradient1".equals(keyName)
-                || "chat_outBubbleGradient2".equals(keyName)
-                || "chat_outBubbleGradient3".equals(keyName)
-                || "chat_outBubbleGradientAnimated".equals(keyName);
     }
 
     private static int fallbackBaselineColor(String keyName, boolean isDark) {
@@ -1024,7 +1038,6 @@ public final class TelegramThemeEngine {
                 || SECONDARY_SURFACE_KEYS.contains(k)
                 || ELEVATED_SURFACE_KEYS.contains(k)
                 || DIVIDER_KEYS.contains(k)
-                || AMOLED_EXTRA_PURE_BLACK_KEYS.contains(k)
                 || WHITE_GLYPH_ACCENT_FILL_KEYS.contains(k)
                 || WHITE_GLYPH_ACCENT_PRESSED_KEYS.contains(k)
                 || ACCENT_FILL_KEYS.contains(k)
@@ -1043,10 +1056,12 @@ public final class TelegramThemeEngine {
 
     static String buildColorThemeSignature(DesignConfig.State st) {
         if (st == null) return "";
-        if (!st.applyThemeToTelegram && !st.amoledBlackTelegram) {
+        boolean anyStyle = st.applyThemeToTelegram
+                && (st.telegramThemeAccents || st.telegramThemeSurfaces || st.telegramThemeBubbles);
+        if (!anyStyle && !st.amoledBlackTelegram) {
             return "off";
         }
-        if (!st.applyThemeToTelegram) {
+        if (!anyStyle) {
             return "amoled";
         }
         return st.amoledBlackTelegram + "|" + st.telegramThemeAccents + "|" + st.telegramThemeSurfaces
@@ -1056,11 +1071,19 @@ public final class TelegramThemeEngine {
     static String buildChatWallpaperSignature(DesignConfig.State st) {
         if (st == null) return "";
         String wpMode = DesignConfig.normalizeWallpaperMode(st.telegramChatWallpaperMode);
-        if (DesignConfig.WALLPAPER_MODE_TELEGRAM.equals(wpMode)) {
+        boolean hasPerChat = ChatWallpaperConfig.countOverrides() > 0;
+        if (DesignConfig.WALLPAPER_MODE_TELEGRAM.equals(wpMode) && !hasPerChat) {
             return DesignConfig.WALLPAPER_MODE_TELEGRAM;
         }
-        return wpMode + "|" + st.telegramChatWallpaperImageVer + "|" + st.amoledBlackTelegram
-                + "|" + buildPaletteAndMaterialSignature(st);
+        StringBuilder sb = new StringBuilder();
+        sb.append(wpMode)
+                .append('|').append(st.telegramChatWallpaperImageVer)
+                .append('|').append(st.amoledBlackTelegram)
+                .append('|').append(buildPaletteAndMaterialSignature(st));
+        if (DesignConfig.WALLPAPER_MODE_PATTERN.equals(wpMode) || hasPerChat) {
+            sb.append('|').append(st.applyAtmosphereToTelegram);
+        }
+        return sb.toString();
     }
 
     private static SurfacePalette computeSurfacePalette(ColorTokens t, boolean isDark, boolean amoled) {
@@ -1072,12 +1095,12 @@ public final class TelegramThemeEngine {
         if (!isDark) {
             switch (m) {
                 case MATERIAL_YOU: {
-                    int primary = ContrastGuard.blend(0xFFFFFFFF, t.accentBlue, 0.085f);
+                    int primary = ContrastGuard.blend(0xFFFFFFFF, t.accentBlue, 0.06f);
                     return new SurfacePalette(
                             primary,
-                            ContrastGuard.blend(0xFFEEF1F7, t.accentBlue, 0.16f),
-                            ContrastGuard.blend(0xFFFFFFFF, t.accentBlue, 0.04f),
-                            ContrastGuard.blend(primary, t.accentBlue, 0.16f));
+                            ContrastGuard.blend(0xFFEEF1F7, t.accentBlue, 0.09f),
+                            ContrastGuard.blend(0xFFFFFFFF, t.accentBlue, 0.03f),
+                            ContrastGuard.blend(primary, t.accentBlue, 0.11f));
                 }
                 case FROSTED_GLASS: {
                     int primary = ContrastGuard.blend(0xFFF6FAFF, t.accentBlue, 0.11f);
@@ -1149,15 +1172,29 @@ public final class TelegramThemeEngine {
         }
     }
 
-    private static int preserveAlpha(int rgbColor, int originalAlpha) {
-        if (originalAlpha >= 255) {
-            return (0xFF << 24) | (rgbColor & 0x00FFFFFF);
-        }
-        return ((originalAlpha & 0xFF) << 24) | (rgbColor & 0x00FFFFFF);
-    }
-
     private static Set<String> unmodifiableSet(String... keys) {
         return Collections.unmodifiableSet(new HashSet<>(Arrays.asList(keys)));
+    }
+
+    private static final class ActiveThemeSnapshot {
+        final SparseIntArray overrideMap;
+        final ColorTokens tokens;
+        final DesignConfig.State state;
+        final SurfacePalette sp;
+        final boolean isDark;
+
+        ActiveThemeSnapshot(
+                SparseIntArray overrideMap,
+                ColorTokens tokens,
+                DesignConfig.State state,
+                SurfacePalette sp,
+                boolean isDark) {
+            this.overrideMap = overrideMap;
+            this.tokens = tokens;
+            this.state = state;
+            this.sp = sp;
+            this.isDark = isDark;
+        }
     }
 
     private static final class SurfacePalette {

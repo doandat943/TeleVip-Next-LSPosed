@@ -22,6 +22,7 @@ import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.config.ConfigManager;
 import com.magiii.televipnext.core.config.ConfigPreferences;
+import com.magiii.televipnext.design.custom.DesignConfig;
 import com.magiii.televipnext.xposed.BaseMethodHook;
 import com.magiii.televipnext.xposed.pipelines.MessageBubblePipeline;
 import com.magiii.televipnext.xposed.HMethod;
@@ -195,7 +196,10 @@ public class LiquidGlass {
     private static volatile TuningSnapshot cachedSnapshot;
 
     private static final class BbdState {
-        Boolean origAllowed;
+        boolean hasOrigAllowed;
+        boolean origAllowed;
+        boolean hasAppliedAllowed;
+        boolean appliedAllowed;
         int appliedGen = Integer.MIN_VALUE;
         boolean hasOrigBg;
         int origBg;
@@ -488,13 +492,16 @@ public class LiquidGlass {
         return getSnapshot().mode;
     }
 
-    public static void setMode(int mode) {
-        int normalized = clamp(mode, MODE_DEFAULT, MODE_NO_BLUR);
+    private static void writeRawMode(int mode) {
         if (ConfigManager.liquidGlass != null) {
-            ConfigManager.liquidGlass.setIntValue(normalized);
+            ConfigManager.liquidGlass.setIntValue(mode);
         } else if (ConfigPreferences.isInitialized()) {
-            ConfigPreferences.putInt(PREF_MODE, normalized);
+            ConfigPreferences.putInt(PREF_MODE, mode);
         }
+    }
+
+    public static void setMode(int mode) {
+        writeRawMode(clamp(mode, MODE_DEFAULT, MODE_NO_BLUR));
         bumpAndRefresh();
     }
 
@@ -607,11 +614,7 @@ public class LiquidGlass {
             }
         }
         if (presetId != PRESET_DEFAULT && readRawMode() == MODE_DEFAULT) {
-            if (ConfigManager.liquidGlass != null) {
-                ConfigManager.liquidGlass.setIntValue(MODE_ON);
-            } else if (ConfigPreferences.isInitialized()) {
-                ConfigPreferences.putInt(PREF_MODE, MODE_ON);
-            }
+            writeRawMode(MODE_ON);
         }
         bumpAndRefresh();
     }
@@ -640,8 +643,10 @@ public class LiquidGlass {
     }
 
     public static void reloadFromPrefs() {
-        cachedSnapshot = readSnapshotFromPrefs();
-        if (!loaded || !isSupported()) return;
+        if (!loaded || !isSupported()) {
+            cachedSnapshot = readSnapshotFromPrefs();
+            return;
+        }
         bumpAndRefresh();
     }
 
@@ -695,7 +700,9 @@ public class LiquidGlass {
             loaded = true;
         }
         installHooks();
-        syncGlassEngineSettings();
+        if (getSnapshot().hasActiveOverride) {
+            syncGlassEngineSettings();
+        }
     }
 
     public static void onLaunchActivityResumed(Activity act) {
@@ -1124,9 +1131,10 @@ public class LiquidGlass {
                         RuntimeShader shader = (RuntimeShader) param.thisObject;
                         PATCHED_SHADERS.put(shader, Boolean.TRUE);
                         TuningSnapshot snap = getSnapshot();
+                        boolean opticsActive = snap.mode != MODE_OFF && snap.mode != MODE_NO_BLUR;
                         try {
-                            shader.setFloatUniform("chromatic", snap.chromatic / 100f);
-                            shader.setFloatUniform("rim", snap.rim / 100f);
+                            shader.setFloatUniform("chromatic", opticsActive ? snap.chromatic / 100f : 0f);
+                            shader.setFloatUniform("rim", opticsActive ? snap.rim / 100f : 0f);
                         } catch (Throwable ignored) {
                         }
                     }
@@ -1185,7 +1193,8 @@ public class LiquidGlass {
                 if (param.args == null || param.args.length < 12) return;
                 TuningSnapshot snap = getSnapshot();
                 int mode = snap.mode;
-                if (mode != MODE_OFF && mode != MODE_NO_BLUR) {
+                boolean opticsActive = mode != MODE_OFF && mode != MODE_NO_BLUR;
+                if (opticsActive) {
                     if (param.args[0] instanceof Float && param.args[1] instanceof Float
                             && param.args[8] instanceof Float) {
                         param.args[8] = computeThickness(
@@ -1211,6 +1220,9 @@ public class LiquidGlass {
                     Integer lastGen = EFFECT_APPLIED_GEN.get(target);
                     if (lastGen == null || lastGen != gen) {
                         EFFECT_APPLIED_GEN.put(target, gen);
+                        if (lastGen == null && !snap.hasActiveOverride) {
+                            return;
+                        }
                         try {
                             if (arrowChangedF != null) {
                                 arrowChangedF.setBoolean(target, true);
@@ -1222,8 +1234,8 @@ public class LiquidGlass {
                                 }
                             }
                             if (effectF != null) effectF.set(target, null);
-                            float chrom = snap.chromatic / 100f;
-                            float rimVal = snap.rim / 100f;
+                            float chrom = opticsActive ? snap.chromatic / 100f : 0f;
+                            float rimVal = opticsActive ? snap.rim / 100f : 0f;
                             for (Field sf : sFields) {
                                 Object shaderObj = sf.get(target);
                                 if (shaderObj instanceof RuntimeShader && PATCHED_SHADERS.containsKey(shaderObj)) {
@@ -1258,6 +1270,7 @@ public class LiquidGlass {
 
         Class<?> bbdImplCls = ClassLoad.getClass(ClassNames.BLURRED_BACKGROUND_DRAWABLE_IMPL, Utils.classLoader, false);
         Field implDirtyField = null;
+        boolean recordHooked = false;
         if (bbdImplCls != null) {
             implDirtyField = MappedReflect.resolveField(bbdImplCls, "BlurredBackgroundDrawable$ImplRenderNode", "invalidated");
             if (implDirtyField != null && (Modifier.isStatic(implDirtyField.getModifiers()) || implDirtyField.getType() != boolean.class)) {
@@ -1277,6 +1290,7 @@ public class LiquidGlass {
                         adjustThreadDepth(IN_BBD_RECORD_DEPTH, -1);
                     }
                 });
+                recordHooked = true;
             }
         }
 
@@ -1291,9 +1305,9 @@ public class LiquidGlass {
         final Class<?> bbdImplClsFinal = bbdImplCls;
         final Field fImplDirty = implDirtyField;
         final Field fBg = bgField;
-        bbdOpacityHooked = (fBg != null);
+        bbdOpacityHooked = (fBg != null && recordHooked);
 
-        if (fBg != null && updateColorsMethod != null) {
+        if (bbdOpacityHooked && updateColorsMethod != null) {
             HMethod.hookMethod(updateColorsMethod, new BaseMethodHook() {
                 @Override
                 protected void afterMethod(MethodHookParam param) {
@@ -1319,24 +1333,28 @@ public class LiquidGlass {
                 try {
                     BbdState state = getOrCreateBbdState(target);
                     boolean currentVal = fAllowed.getBoolean(target);
-                    if (state.origAllowed == null) {
+                    if (!state.hasOrigAllowed || !state.hasAppliedAllowed || currentVal != state.appliedAllowed) {
                         state.origAllowed = currentVal;
+                        state.hasOrigAllowed = true;
                     }
                     TuningSnapshot snap = getSnapshot();
                     int mode = snap.mode;
                     boolean forceExpand = snap.expandAll && mode != MODE_OFF && mode != MODE_NO_BLUR;
                     boolean desired = forceExpand || state.origAllowed;
+                    state.appliedAllowed = desired;
+                    state.hasAppliedAllowed = true;
                     boolean allowedChanged = currentVal != desired;
                     if (allowedChanged) {
                         fAllowed.setBoolean(target, desired);
                     }
 
-                    boolean bgChanged = fBg != null && syncBbdBackgroundColor(target, fBg, snap, state);
+                    boolean bgChanged = bbdOpacityHooked && fBg != null && syncBbdBackgroundColor(target, fBg, snap, state);
 
                     int gen = configGeneration;
+                    boolean firstSight = state.appliedGen == Integer.MIN_VALUE;
                     boolean genChanged = state.appliedGen != gen;
-                    if (genChanged || allowedChanged || bgChanged) {
-                        state.appliedGen = gen;
+                    state.appliedGen = gen;
+                    if (allowedChanged || bgChanged || (genChanged && (!firstSight || snap.hasActiveOverride))) {
                         if (fImplInvalidated != null) {
                             fImplInvalidated.setBoolean(target, true);
                         }
@@ -1575,6 +1593,11 @@ public class LiquidGlass {
         HMethod.hookMethod(drawInlineM, new BaseMethodHook() {
             @Override
             protected void beforeMethod(MethodHookParam param) {
+                TuningSnapshot snap = getSnapshot();
+                if (snap.mode == MODE_OFF || snap.mode == MODE_NO_BLUR
+                        || (!snap.hasActiveOverride && !DesignConfig.isMainWallpaperEnabled())) {
+                    return;
+                }
                 if (param.thisObject == null || param.args == null || param.args.length < 2) {
                     return;
                 }
@@ -1619,7 +1642,9 @@ public class LiquidGlass {
                 cachedGlassEngineGenField = genField;
             }
         }
-        glassEngineSymbolsChecked = true;
+        if (glassEngineCls != null || ObfuscationManager.peekCurrent() != null) {
+            glassEngineSymbolsChecked = true;
+        }
     }
 
     private static void syncGlassEngineSettings() {
@@ -1641,7 +1666,9 @@ public class LiquidGlass {
         TuningSnapshot snap = getSnapshot();
         long key = (((long) snap.mode) << 32) | (snap.blur & 0xFFFFFFFFL);
         if (lastAppliedBlurKey == key) return;
+        boolean firstSync = lastAppliedBlurKey == Long.MIN_VALUE;
         lastAppliedBlurKey = key;
+        if (firstSync && !isBlurScalingActive(snap)) return;
 
         IN_REAPPLY_BLUR.set(Boolean.TRUE);
         try {

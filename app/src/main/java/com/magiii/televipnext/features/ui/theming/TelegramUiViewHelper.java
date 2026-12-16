@@ -10,6 +10,7 @@ import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.core.utils.Utils;
 
+import java.util.Locale;
 import java.util.function.Supplier;
 
 /**
@@ -32,7 +33,7 @@ public final class TelegramUiViewHelper {
         if (v == null) return false;
         Class<?> rvCls = ClassLoad.getClass(ClassNames.RECYCLER_VIEW, Utils.classLoader, false);
         if (rvCls != null && rvCls.isInstance(v)) return true;
-        String name = v.getClass().getName().toLowerCase();
+        String name = v.getClass().getName().toLowerCase(Locale.ROOT);
         return name.contains("recycler") || name.contains("chatlistview");
     }
 
@@ -79,16 +80,16 @@ public final class TelegramUiViewHelper {
             view.setVisibility(View.VISIBLE);
             ViewParent curParent = view.getParent();
             int curIdx = (curParent == host) ? host.indexOfChild(view) : -1;
-            boolean outOfOrder = anchorIdx >= 0
-                    && (curParent != host || curIdx < 0 || curIdx > anchorIdx
-                    || (immediatelyBeforeAnchor && curIdx < anchorIdx - 1));
+            boolean outOfOrder = curParent != host
+                    || (anchorIdx >= 0 && (curIdx < 0 || curIdx > anchorIdx
+                    || (immediatelyBeforeAnchor && curIdx < anchorIdx - 1)));
             if (outOfOrder) {
                 if (curParent instanceof ViewGroup) {
                     ((ViewGroup) curParent).removeView(view);
                 }
                 int insertAt = (anchor != null && anchor.getParent() == host)
                         ? host.indexOfChild(anchor)
-                        : Math.max(0, Math.min(fallbackIdx, host.getChildCount()));
+                        : (fallbackIdx >= 0 ? fallbackIdx : host.getChildCount());
                 host.addView(view, Math.max(0, Math.min(insertAt, host.getChildCount())),
                         new FrameLayout.LayoutParams(
                                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
