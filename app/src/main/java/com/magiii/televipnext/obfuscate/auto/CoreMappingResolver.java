@@ -1888,6 +1888,8 @@ final class CoreMappingResolver {
         String fileLoadOpDesc = findFileLoadOperation(scanner);
         if (fileLoadOpDesc != null) {
             ctx.addClass(ClassNames.FILE_LOAD_OPERATION, fileLoadOpDesc);
+            String paramsMethod = null;
+            List<String> paramsFields = new ArrayList<>();
             for (DexScanner.MethodInfo m : scanner.getMethods(fileLoadOpDesc)) {
                 if (!m.isStatic && "V".equals(m.returnDesc) && m.paramDescs.length == 0 && m.getInsnsSize() > 15 && m.getInsnsSize() < 200) {
                     List<DexScanner.FieldInfo> writes = scanner.getWrittenFieldsInMethod(fileLoadOpDesc, m.name, new String[0], fileLoadOpDesc);
@@ -1897,6 +1899,7 @@ final class CoreMappingResolver {
                     }
                     if (intWrites >= 4) {
                         ctx.addMethod("FileLoadOperation", "updateParams", m.name);
+                        paramsMethod = m.name;
                         List<String> uniqInts = new ArrayList<>();
                         for (DexScanner.FieldInfo wf : writes) {
                             if (("I".equals(wf.typeDesc) || "B".equals(wf.typeDesc) || "S".equals(wf.typeDesc))
@@ -1909,9 +1912,67 @@ final class CoreMappingResolver {
                             ctx.addField("FileLoadOperation", "maxDownloadRequests", uniqInts.get(1));
                             ctx.addField("FileLoadOperation", "maxDownloadRequestsBig", uniqInts.get(2));
                             ctx.addField("FileLoadOperation", "maxCdnParts", uniqInts.get(3));
+                            paramsFields.addAll(uniqInts.subList(0, 4));
                         }
                         break;
                     }
+                }
+            }
+            if (paramsMethod != null) {
+                List<DexScanner.FieldInfo> declared = scanner.getFields(fileLoadOpDesc);
+                for (DexScanner.MethodInfo m : scanner.getMethods(fileLoadOpDesc)) {
+                    if (m.isStatic || !"V".equals(m.returnDesc) || m.paramDescs.length != 0
+                            || m.name.equals(paramsMethod) || m.getInsnsSize() < 5 || m.getInsnsSize() > 200) continue;
+                    List<DexScanner.FieldInfo> writes = scanner.getWrittenFieldsInMethod(fileLoadOpDesc, m.name, new String[0], fileLoadOpDesc);
+                    List<String> numeric = new ArrayList<>();
+                    List<String> bools = new ArrayList<>();
+                    boolean overlapsParams = false;
+                    for (DexScanner.FieldInfo wf : writes) {
+                        if ("Z".equals(wf.typeDesc)) {
+                            if (!bools.contains(wf.name)) bools.add(wf.name);
+                        } else if ("I".equals(wf.typeDesc) || "B".equals(wf.typeDesc) || "S".equals(wf.typeDesc)) {
+                            if (paramsFields.contains(wf.name)) {
+                                overlapsParams = true;
+                                break;
+                            }
+                            if (!numeric.contains(wf.name)) numeric.add(wf.name);
+                        }
+                    }
+                    if (overlapsParams || bools.size() != 1 || numeric.size() != 2) continue;
+                    ctx.addMethod("FileLoadOperation", "updateDownloadByteBudget", m.name);
+                    ctx.addField("FileLoadOperation", "useDownloadByteBudget", bools.get(0));
+                    String a = numeric.get(0);
+                    String b = numeric.get(1);
+                    String typeA = null;
+                    String typeB = null;
+                    int indexA = -1;
+                    int indexB = -1;
+                    for (int i = 0; i < declared.size(); i++) {
+                        DexScanner.FieldInfo f = declared.get(i);
+                        if (f.name.equals(a)) {
+                            typeA = f.typeDesc;
+                            indexA = i;
+                        } else if (f.name.equals(b)) {
+                            typeB = f.typeDesc;
+                            indexB = i;
+                        }
+                    }
+                    boolean byteA = "B".equals(typeA) || "S".equals(typeA);
+                    boolean byteB = "B".equals(typeB) || "S".equals(typeB);
+                    String connections = null;
+                    String currentMax = null;
+                    if (byteA != byteB) {
+                        connections = byteA ? a : b;
+                        currentMax = byteA ? b : a;
+                    } else if (indexA >= 0 && indexB >= 0) {
+                        connections = indexA < indexB ? a : b;
+                        currentMax = indexA < indexB ? b : a;
+                    }
+                    if (connections != null && currentMax != null) {
+                        ctx.addField("FileLoadOperation", "downloadConnectionsCount", connections);
+                        ctx.addField("FileLoadOperation", "currentMaxDownloadRequests", currentMax);
+                    }
+                    break;
                 }
             }
         }
