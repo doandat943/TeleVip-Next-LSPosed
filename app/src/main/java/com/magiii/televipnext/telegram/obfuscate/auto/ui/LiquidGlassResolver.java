@@ -752,20 +752,12 @@ public final class LiquidGlassResolver {
         }
 
         List<String> writtenBools = new ArrayList<>();
-        String factoryField = null;
-        String colorProviderField = null;
         for (DexScanner.FieldInfo wf : scanner.getWrittenFieldsInMethod(
                 abDesc, setupMeth.name, setupMeth.paramDescs, abDesc)) {
             if ("Z".equals(wf.typeDesc) && !writtenBools.contains(wf.name)) {
                 writtenBools.add(wf.name);
-            } else if (factoryField == null && factoryDesc.equals(wf.typeDesc)) {
-                factoryField = wf.name;
-            } else if (colorProviderField == null && colorProviderDesc.equals(wf.typeDesc)) {
-                colorProviderField = wf.name;
             }
         }
-        if (factoryField != null) ctx.addField("ActionBar", "glassFactory", factoryField);
-        if (colorProviderField != null) ctx.addField("ActionBar", "glassColorProvider", colorProviderField);
 
         String glassEnabledField = null;
         if (!writtenBools.isEmpty()) {

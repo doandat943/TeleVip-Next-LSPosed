@@ -26,7 +26,6 @@ import com.magiii.televipnext.core.utils.AndroidHelpers;
 import com.magiii.televipnext.design.components.UiVectorIcons;
 import com.magiii.televipnext.design.tokens.ContrastGuard;
 import com.magiii.televipnext.design.uikit.UiDesign;
-import com.magiii.televipnext.design.uikit.UiDialog;
 import com.magiii.televipnext.design.uikit.UiOptionSpec;
 import com.magiii.televipnext.design.uikit.UiSheetComponents;
 import com.magiii.televipnext.design.uikit.UiSheetScope;
@@ -36,8 +35,8 @@ import java.util.Locale;
 
 /**
  * Tab 4 ("Liquid Glass" — Android 13+) builder extracted into {@link DesignStudioSheet}.
- * Renders a live optical preview banner alongside Mode, Style Presets, Translucency,
- * Lens &amp; Optics, and Coverage &amp; Reset controls using shared {@link UiSheetScope} builders.
+ * Renders a live optical preview banner alongside Mode, Style Presets, Coverage, Translucency,
+ * and Lens &amp; Optics controls using shared {@link UiSheetScope} builders.
  */
 final class DesignLiquidGlassTabBuilder {
 
@@ -128,7 +127,6 @@ final class DesignLiquidGlassTabBuilder {
                 LiquidGlass::getMode,
                 idx -> {
                     LiquidGlass.setMode(idx);
-                    liveVals[0] = LiquidGlass.getMode();
                     refreshUiState[0].run();
                     if (onGlassChanged != null) onGlassChanged.run();
                 },
@@ -155,9 +153,6 @@ final class DesignLiquidGlassTabBuilder {
                     int m = LiquidGlass.getMode();
                     if (m != LiquidGlass.MODE_DEFAULT && m != LiquidGlass.MODE_ON) return -1;
                     int active = LiquidGlass.detectActivePreset();
-                    if (active == LiquidGlass.PRESET_DEFAULT && !LiquidGlass.isDefaultTuning()) {
-                        return -1;
-                    }
                     for (int i = 0; i < presetIds.length; i++) {
                         if (presetIds[i] == active) return i;
                     }
@@ -165,7 +160,6 @@ final class DesignLiquidGlassTabBuilder {
                 },
                 idx -> {
                     LiquidGlass.applyPreset(presetIds[idx]);
-                    syncLiveValsFromPrefs(liveVals);
                     for (int i = 0; i < sliderRows.length; i++) {
                         sliderRows[i].syncValue(sliderGetters[i].getAsInt());
                     }
@@ -175,7 +169,43 @@ final class DesignLiquidGlassTabBuilder {
                 true);
         page.addView(modeCard, UiSheetComponents.topMarginLp(activity, 12));
 
-        // 3. Translucency Card
+        // 3. Coverage Card
+        final LinearLayout coverageCard = ui.card();
+        ui.sectionHeader(coverageCard, Keys.LiquidGlassSectionCoverage,
+                Color.rgb(42, 196, 155), UiVectorIcons.ICON_UI);
+
+        final UiDesign.PillSwitchView expandSw = ui.toggle(
+                coverageCard,
+                DesignStudioSheet.OPT_GLASS_EXPAND_ALL,
+                LiquidGlass::isExpandAll,
+                LiquidGlass::setExpandAll,
+                () -> {
+                    refreshUiState[0].run();
+                    if (onGlassChanged != null) onGlassChanged.run();
+                },
+                true);
+        final String[] headerStyleLabels = new String[]{
+                Translator.get(Keys.LiquidGlassOff),
+                Translator.get(Keys.LiquidGlassHeaderPills),
+                Translator.get(Keys.LiquidGlassHeaderBar)
+        };
+        final UiSheetComponents.ChipGridRow headerStyleRow = ui.chipGrid(
+                coverageCard,
+                DesignStudioSheet.OPT_GLASS_HEADER,
+                headerStyleLabels,
+                new int[]{3},
+                LiquidGlass::getHeaderStyle,
+                idx -> {
+                    LiquidGlass.setHeaderStyle(idx);
+                    refreshUiState[0].run();
+                    if (onGlassChanged != null) onGlassChanged.run();
+                },
+                true);
+        UiSheetComponents.addCardHint(activity, p, rtl, coverageCard,
+                Translator.getOrDefault(Keys.LiquidGlassHeaderDesc, ""));
+        page.addView(coverageCard, UiSheetComponents.topMarginLp(activity, 12));
+
+        // 4. Translucency Card
         final LinearLayout translucencyCard = ui.card();
         ui.sectionHeader(translucencyCard, Keys.LiquidGlassSectionTranslucency,
                 Color.rgb(14, 165, 233), UiVectorIcons.ICON_GLASS);
@@ -202,7 +232,7 @@ final class DesignLiquidGlassTabBuilder {
                 liveVals, 2, opticsPreview, refreshUiState, onGlassChanged);
         page.addView(translucencyCard, UiSheetComponents.topMarginLp(activity, 12));
 
-        // 4. Lens & Optics Card
+        // 5. Lens & Optics Card
         final LinearLayout opticsCard = ui.card();
         ui.sectionHeader(opticsCard, Keys.LiquidGlassSectionOptics,
                 Color.rgb(124, 77, 255), UiVectorIcons.ICON_SPARKLES);
@@ -244,70 +274,6 @@ final class DesignLiquidGlassTabBuilder {
                 liveVals, 8, opticsPreview, refreshUiState, onGlassChanged);
         page.addView(opticsCard, UiSheetComponents.topMarginLp(activity, 12));
 
-        // 5. Coverage & Reset Card
-        LinearLayout coverageCard = ui.card();
-        ui.sectionHeader(coverageCard, Keys.LiquidGlassSectionCoverage,
-                Color.rgb(42, 196, 155), UiVectorIcons.ICON_UI);
-
-        final LinearLayout expandWrap = new LinearLayout(activity);
-        expandWrap.setOrientation(LinearLayout.VERTICAL);
-        final UiDesign.PillSwitchView expandSw = ui.toggle(
-                expandWrap,
-                DesignStudioSheet.OPT_GLASS_EXPAND_ALL,
-                LiquidGlass::isExpandAll,
-                LiquidGlass::setExpandAll,
-                () -> {
-                    refreshUiState[0].run();
-                    if (onGlassChanged != null) onGlassChanged.run();
-                },
-                true);
-        final String[] headerStyleLabels = new String[]{
-                Translator.get(Keys.LiquidGlassOff),
-                Translator.get(Keys.LiquidGlassHeaderPills),
-                Translator.get(Keys.LiquidGlassHeaderBar)
-        };
-        final UiSheetComponents.ChipGridRow headerStyleRow = ui.chipGrid(
-                expandWrap,
-                DesignStudioSheet.OPT_GLASS_HEADER,
-                headerStyleLabels,
-                new int[]{3},
-                LiquidGlass::getHeaderStyle,
-                idx -> {
-                    LiquidGlass.setHeaderStyle(idx);
-                    refreshUiState[0].run();
-                    if (onGlassChanged != null) onGlassChanged.run();
-                },
-                true);
-        UiSheetComponents.addCardHint(activity, p, rtl, expandWrap,
-                Translator.getOrDefault(Keys.LiquidGlassHeaderDesc, ""));
-        coverageCard.addView(expandWrap, UiSheetComponents.matchWrap());
-
-        final TextView resetRow = ui.action(
-                coverageCard,
-                DesignStudioSheet.OPT_GLASS_RESET,
-                p.tokens.dangerRed,
-                true,
-                () -> {
-                    if (LiquidGlass.isDefaultTuning()) return;
-                    new UiDialog.Builder(activity)
-                            .setTitle(Translator.get(Keys.LiquidGlassReset))
-                            .setMessage(Translator.get(Keys.LiquidGlassResetConfirm))
-                            .setNegativeButton(Translator.get(Keys.Cancel), null)
-                            .setPositiveButton(Translator.get(Keys.LiquidGlassReset), () -> {
-                                LiquidGlass.resetTuning();
-                                syncLiveValsFromPrefs(liveVals);
-                                for (int i = 0; i < sliderRows.length; i++) {
-                                    sliderRows[i].syncValue(sliderGetters[i].getAsInt());
-                                }
-                                expandSw.setChecked(false, true);
-                                headerStyleRow.syncSelection();
-                                refreshUiState[0].run();
-                                if (onGlassChanged != null) onGlassChanged.run();
-                            })
-                            .show();
-                });
-        page.addView(coverageCard, UiSheetComponents.topMarginLp(activity, 12));
-
         refreshUiState[0] = () -> {
             syncLiveValsFromPrefs(liveVals);
             int mode = liveVals[0];
@@ -319,21 +285,16 @@ final class DesignLiquidGlassTabBuilder {
             presetGridRow.container.setAlpha(activeAlpha);
             presetGridRow.setInteractive(tuningActive);
             presetGridRow.syncSelection();
-            translucencyCard.setAlpha(activeAlpha);
-            opticsCard.setAlpha(activeAlpha);
-            expandWrap.setAlpha(activeAlpha);
+            coverageCard.setAlpha(activeAlpha);
             expandSw.setChecked(LiquidGlass.isExpandAll(), false);
             headerStyleRow.setInteractive(tuningActive);
             headerStyleRow.syncSelection();
-            UiSheetComponents.setGroupInteractive(expandWrap, tuningActive);
+            UiSheetComponents.setGroupInteractive(coverageCard, tuningActive);
+            translucencyCard.setAlpha(activeAlpha);
+            opticsCard.setAlpha(activeAlpha);
             for (UiSheetComponents.SliderRow row : sliderRows) {
                 if (row != null) row.setInteractive(tuningActive);
             }
-
-            boolean isDefault = LiquidGlass.isDefaultTuning();
-            resetRow.setEnabled(!isDefault);
-            resetRow.setClickable(!isDefault);
-            resetRow.setAlpha(isDefault ? 0.38f : 1f);
 
             previewBadge.setText(resolveSummaryLabel());
             opticsPreview.updateOptics(liveVals);
@@ -409,6 +370,8 @@ final class DesignLiquidGlassTabBuilder {
         private RadialGradient orb3Gradient;
         private LinearGradient sheenGradient;
         private float cachedSheenStrength = -1f;
+        private LinearGradient rimGradient;
+        private float cachedRimNorm = -1f;
         private final int[] sheenColors = new int[4];
         private final float[] sheenStops = new float[]{0f, 0.36f, 0.68f, 1f};
 
@@ -448,6 +411,7 @@ final class DesignLiquidGlassTabBuilder {
             cachedW = w;
             cachedH = h;
             cachedSheenStrength = -1f;
+            cachedRimNorm = -1f;
 
             int bgStart = palette.light ? Color.rgb(186, 224, 255) : Color.rgb(16, 28, 52);
             int bgMid = palette.light ? Color.rgb(218, 206, 255) : Color.rgb(32, 22, 60);
@@ -572,12 +536,16 @@ final class DesignLiquidGlassTabBuilder {
             float borderW = glassActive ? (1.0f + 1.8f * normThick + 1.2f * normRim) * d : 1.0f * d;
             strokePaint.setStrokeWidth(borderW);
             if (glassActive) {
-                int rimTop = Color.argb(Math.min(255, Math.round((palette.light ? 175 : 135) + 80 * normRim)), 255, 255, 255);
-                int rimBot = Color.argb(Math.round((palette.light ? 55 : 42) + 95 * normRim),
-                        palette.light ? 148 : 200, palette.light ? 163 : 220, palette.light ? 184 : 255);
-                strokePaint.setShader(new LinearGradient(
-                        pillRect.left, pillRect.top, pillRect.right, pillRect.bottom,
-                        rimTop, rimBot, Shader.TileMode.CLAMP));
+                if (rimGradient == null || Math.abs(normRim - cachedRimNorm) > 0.01f) {
+                    cachedRimNorm = normRim;
+                    int rimTop = Color.argb(Math.min(255, Math.round((palette.light ? 175 : 135) + 80 * normRim)), 255, 255, 255);
+                    int rimBot = Color.argb(Math.round((palette.light ? 55 : 42) + 95 * normRim),
+                            palette.light ? 148 : 200, palette.light ? 163 : 220, palette.light ? 184 : 255);
+                    rimGradient = new LinearGradient(
+                            pillRect.left, pillRect.top, pillRect.right, pillRect.bottom,
+                            rimTop, rimBot, Shader.TileMode.CLAMP);
+                }
+                strokePaint.setShader(rimGradient);
             } else {
                 strokePaint.setShader(null);
                 strokePaint.setColor(palette.cardBorderTop);

@@ -115,8 +115,6 @@ public final class DesignStudioSheet {
             UiOptionSpec.of("GlassExpandAll", Keys.LiquidGlassExpandAll, Keys.LiquidGlassExpandAllDesc);
     static final UiOptionSpec OPT_GLASS_HEADER =
             UiOptionSpec.of("GlassHeader", Keys.LiquidGlassHeader, Keys.LiquidGlassHeaderDesc);
-    static final UiOptionSpec OPT_GLASS_RESET =
-            UiOptionSpec.of("GlassReset", Keys.LiquidGlassReset);
 
     public static final UiSheetSpec SPEC = UiSheetSpec
             .card(Keys.DesignStudio, UiSheetSpec.TAB_APPEARANCE, Keys.DesignStudio)
@@ -151,8 +149,7 @@ public final class DesignStudioSheet {
                     OPT_GLASS_CHROMATIC,
                     OPT_GLASS_RIM,
                     OPT_GLASS_EXPAND_ALL,
-                    OPT_GLASS_HEADER,
-                    OPT_GLASS_RESET)
+                    OPT_GLASS_HEADER)
             .build();
 
     private DesignStudioSheet() {}
@@ -271,8 +268,7 @@ public final class DesignStudioSheet {
         if (!atmLabel.isEmpty()) {
             tags.add(atmLabel);
         }
-        if (LiquidGlass.isSupported()
-                && LiquidGlass.hasActiveOverride(LiquidGlass.getMode(), LiquidGlass.isDefaultTuning())) {
+        if (LiquidGlass.isSupported() && LiquidGlass.hasActiveOverride()) {
             tags.add(Translator.get(Keys.LiquidGlass) + ": " + DesignLiquidGlassTabBuilder.resolveSummaryLabel());
         }
         if (tags.isEmpty()) {

@@ -1,10 +1,7 @@
 package com.magiii.televipnext.features.ui.theming;
 
 import android.app.Activity;
-import android.content.Context;
 import android.graphics.Canvas;
-import android.graphics.Paint;
-import android.graphics.Rect;
 import android.graphics.RenderEffect;
 import android.graphics.RuntimeShader;
 import android.graphics.Shader;
@@ -12,7 +9,6 @@ import android.graphics.drawable.Drawable;
 import android.os.Build;
 import android.view.View;
 import android.view.ViewGroup;
-import android.view.ViewParent;
 
 import androidx.annotation.RequiresApi;
 
@@ -20,18 +16,18 @@ import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.config.ConfigManager;
 import com.magiii.televipnext.core.config.ConfigPreferences;
-import com.magiii.televipnext.design.custom.DesignConfig;
-import com.magiii.televipnext.xposed.BaseMethodHook;
-import com.magiii.televipnext.xposed.ReflectHelper;
-import com.magiii.televipnext.xposed.pipelines.MessageBubblePipeline;
-import com.magiii.televipnext.xposed.HMethod;
 import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.logging.DiagnosticLogBuffer;
 import com.magiii.televipnext.core.logging.Logger;
 import com.magiii.televipnext.core.reflect.MappedReflect;
+import com.magiii.televipnext.core.utils.MainThread;
+import com.magiii.televipnext.core.utils.Utils;
+import com.magiii.televipnext.design.custom.DesignConfig;
 import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
 import com.magiii.televipnext.telegram.obfuscate.ObfuscationManager;
-import com.magiii.televipnext.core.utils.Utils;
+import com.magiii.televipnext.xposed.BaseMethodHook;
+import com.magiii.televipnext.xposed.HMethod;
+import com.magiii.televipnext.xposed.pipelines.MessageBubblePipeline;
 
 import java.lang.ref.WeakReference;
 import java.lang.reflect.Constructor;
@@ -45,7 +41,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.WeakHashMap;
 
-import com.magiii.televipnext.core.utils.MainThread;
 /**
  * Controls Telegram's built-in Liquid Glass flag, blur gating, live AGSL optics/tint/chromatic
  * uniforms, translucent message bubbles, and surface expansion on Android 13+.
@@ -184,14 +179,6 @@ public class LiquidGlass {
             Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<Object, int[]> LIVE_CAPTURE_POSITIONS =
             Collections.synchronizedMap(new WeakHashMap<>());
-    private static final String EXTRA_HIDDEN_HEADER_GLASS = "tv_lg_hidden_header_glass";
-    private static final Map<Object, DialogsHeaderState> LIVE_DIALOGS_HEADERS =
-            Collections.synchronizedMap(new WeakHashMap<>());
-    private static final Map<View, Object> GLASS_ACTION_BAR_TO_DIALOGS =
-            Collections.synchronizedMap(new WeakHashMap<>());
-    private static volatile ActionBarGlassSymbols cachedHeaderSymbols;
-    private static volatile boolean dialogsSearchProgressChecked;
-    private static volatile Field cachedDialogsSearchProgressField;
 
     private static final ThreadLocal<Boolean> IN_SHADER_VALIDATION = new ThreadLocal<>();
     private static final ThreadLocal<Boolean> IN_REAPPLY_BLUR = new ThreadLocal<>();
@@ -230,111 +217,6 @@ public class LiquidGlass {
         }
     }
 
-    private static final class DialogsHeaderState {
-        final WeakReference<ViewGroup> actionBarRef;
-        boolean origStateSaved;
-        boolean pillsConfigured;
-        int activeStyle = HEADER_STYLE_OFF;
-        Object glassTitleDrawable;
-        Object glassBackDrawable;
-        Object glassMenuDrawable;
-        Drawable glassBarDrawable;
-        Object glassFactory;
-        Object glassColorProvider;
-        boolean origClipChildren;
-        float origMenuTx;
-        boolean hasOrigMenuTx;
-        float origBackTx;
-        boolean hasOrigBackTx;
-        Drawable origActionModeBg;
-        boolean savedActionModeBg;
-        int origActionModeFirstLeftMargin;
-        boolean savedActionModeFirstLeftMargin;
-        float lastHeaderGlassAlpha = 1f;
-        boolean headerGlassAlphaMutated;
-
-        DialogsHeaderState(ViewGroup actionBar) {
-            this.actionBarRef = new WeakReference<>(actionBar);
-        }
-    }
-
-    private static final class ActionBarGlassSymbols {
-        final Class<?> dialogsActivityCls;
-        final Field daActionBarField;
-        final Field daResourceProviderField;
-        final Field daFactoryGlassField;
-        final Method providerActionBarGlass;
-        final Method abSetupGlass;
-        final Field abGlassEnabled;
-        final Field abGlassTitle;
-        final Field abGlassBack;
-        final Field abGlassMenu;
-        final Field abGlassFactory;
-        final Field abGlassColorProvider;
-        final Field abMenu;
-        final Field abActionMode;
-        final Field abBackButton;
-        final Method abUpdateColors;
-        final Method abMenuSetGlassMode;
-        final Method factoryCreate;
-        final Method bbdSetColorProvider;
-        final Method bbdSetPadding;
-        final Method bbdSetRadius;
-        final Method bbdUpdateColors;
-
-        ActionBarGlassSymbols(
-                Class<?> dialogsActivityCls,
-                Field daActionBarField,
-                Field daResourceProviderField,
-                Field daFactoryGlassField,
-                Method providerActionBarGlass,
-                Method abSetupGlass,
-                Field abGlassEnabled,
-                Field abGlassTitle,
-                Field abGlassBack,
-                Field abGlassMenu,
-                Field abGlassFactory,
-                Field abGlassColorProvider,
-                Field abMenu,
-                Field abActionMode,
-                Field abBackButton,
-                Method abUpdateColors,
-                Method abMenuSetGlassMode,
-                Method factoryCreate,
-                Method bbdSetColorProvider,
-                Method bbdSetPadding,
-                Method bbdSetRadius,
-                Method bbdUpdateColors) {
-            this.dialogsActivityCls = dialogsActivityCls;
-            this.daActionBarField = daActionBarField;
-            this.daResourceProviderField = daResourceProviderField;
-            this.daFactoryGlassField = daFactoryGlassField;
-            this.providerActionBarGlass = providerActionBarGlass;
-            this.abSetupGlass = abSetupGlass;
-            this.abGlassEnabled = abGlassEnabled;
-            this.abGlassTitle = abGlassTitle;
-            this.abGlassBack = abGlassBack;
-            this.abGlassMenu = abGlassMenu;
-            this.abGlassFactory = abGlassFactory;
-            this.abGlassColorProvider = abGlassColorProvider;
-            this.abMenu = abMenu;
-            this.abActionMode = abActionMode;
-            this.abBackButton = abBackButton;
-            this.abUpdateColors = abUpdateColors;
-            this.abMenuSetGlassMode = abMenuSetGlassMode;
-            this.factoryCreate = factoryCreate;
-            this.bbdSetColorProvider = bbdSetColorProvider;
-            this.bbdSetPadding = bbdSetPadding;
-            this.bbdSetRadius = bbdSetRadius;
-            this.bbdUpdateColors = bbdUpdateColors;
-        }
-
-        boolean canBuildBarDrawable() {
-            return factoryCreate != null && bbdSetColorProvider != null
-                    && bbdSetPadding != null && bbdSetRadius != null;
-        }
-    }
-
     private static final class BlurNodeRecord {
         final Method setter;
         final float origRadius;
@@ -349,7 +231,7 @@ public class LiquidGlass {
         }
     }
 
-    private static final class TuningSnapshot {
+    static final class TuningSnapshot {
         final int mode;
         final int opacity;
         final int blur;
@@ -394,7 +276,7 @@ public class LiquidGlass {
         }
     }
 
-    private static TuningSnapshot getSnapshot() {
+    static TuningSnapshot getSnapshot() {
         TuningSnapshot s = cachedSnapshot;
         if (s == null) {
             s = readSnapshotFromPrefs();
@@ -485,10 +367,10 @@ public class LiquidGlass {
     }
 
     /**
-     * Returns the {@code [0, 1]} alpha multiplier for {@code DialogsActivity}'s native floating
-     * ActionBar glass pills, matching Telegram's own {@code DialogsActivity} title fade during
-     * search ({@code 1 - clamp(searchProgress * 2, 0, 1)}) and hiding completely when legacy
-     * ActionBar search is active.
+     * Returns the {@code [0, 1]} alpha multiplier for {@code DialogsActivity}'s native Liquid Glass
+     * header (both Floating capsules and Full Bar), matching Telegram's title fade during search
+     * ({@code 1 - clamp(searchProgress * 2, 0, 1)}) and hiding completely when legacy ActionBar
+     * search is active.
      */
     public static float computeDialogsHeaderGlassAlpha(float searchProgress, boolean searchFieldVisible) {
         if (searchFieldVisible) return 0f;
@@ -499,8 +381,8 @@ public class LiquidGlass {
 
     /**
      * Suppresses Telegram's rectangular {@code DialogsActivity$ContentView#drawBlurRect} header
-     * slab only while native floating ActionBar glass owns the header, allowing Telegram's native
-     * search header backdrop to render as soon as search opens.
+     * slab only while native Liquid Glass owns the header, allowing Telegram's native search
+     * header backdrop to render as soon as search opens.
      */
     public static boolean shouldSuppressDialogsDrawBlurRect(float searchProgress, boolean searchFieldVisible) {
         return !searchFieldVisible && searchProgress <= 0.001f;
@@ -508,29 +390,11 @@ public class LiquidGlass {
 
     /**
      * Reads {@code DialogsActivity#searchProgress} ({@code 0f..1f}) without requiring Liquid Glass
-     * hooks to be active, so both {@link LiquidGlass} and {@code MainWallpaperEngine} share a
-     * single cached reflection lookup.
+     * hooks to be active, so both {@link DialogsHeaderGlass} and {@code MainWallpaperEngine} share
+     * a single cached reflection lookup.
      */
     public static float getDialogsSearchProgress(Object dialogsActivity) {
-        if (dialogsActivity == null) return 0f;
-        Field f = cachedDialogsSearchProgressField;
-        if (f == null && !dialogsSearchProgressChecked) {
-            f = MappedReflect.resolveField(dialogsActivity.getClass(), "DialogsActivity", "searchProgress");
-            if (f != null && f.getType() == float.class) {
-                cachedDialogsSearchProgressField = f;
-            }
-            if (f != null || ObfuscationManager.peekCurrent() != null) {
-                dialogsSearchProgressChecked = true;
-            }
-        }
-        if (f == null) return 0f;
-        try {
-            float v = f.getFloat(dialogsActivity);
-            if (Float.isNaN(v) || v <= 0f) return 0f;
-            return Math.min(1f, v);
-        } catch (Throwable ignored) {
-            return 0f;
-        }
+        return DialogsHeaderGlass.getDialogsSearchProgress(dialogsActivity);
     }
 
     public static float computeThickness(float originalThickness, float width, float height, int thicknessPercent) {
@@ -603,11 +467,15 @@ public class LiquidGlass {
                         refractIndex, chromatic, rim, bubbleOpacity) == PRESET_DEFAULT;
     }
 
+    public static boolean hasActiveOverride() {
+        return getSnapshot().hasActiveOverride;
+    }
+
     public static boolean hasActiveOverride(int mode, boolean defaultTuning) {
         return mode != MODE_DEFAULT || !defaultTuning;
     }
 
-    /** Formats a concise status pill label for the Liquid Glass entry card on Settings -> Appearance. */
+    /** Formats a concise status pill label for the Design Studio Liquid Glass tab and summary. */
     public static String formatSummaryLabel(
             int mode,
             int activePreset,
@@ -783,18 +651,6 @@ public class LiquidGlass {
         bumpAndRefresh();
     }
 
-    public static void resetTuning() {
-        if (ConfigPreferences.isInitialized()) {
-            int[] defaults = PRESET_VALUES[0];
-            for (int i = 0; i < TUNING_INT_PREF_KEYS.length; i++) {
-                ConfigPreferences.putInt(TUNING_INT_PREF_KEYS[i], defaults[i + 1]);
-            }
-            ConfigPreferences.putBoolean(PREF_EXPAND_ALL, false);
-            ConfigPreferences.putInt(PREF_HEADER_STYLE, DEFAULT_HEADER_STYLE);
-        }
-        bumpAndRefresh();
-    }
-
     public static int detectActivePreset() {
         TuningSnapshot s = getSnapshot();
         return detectActivePreset(
@@ -894,7 +750,7 @@ public class LiquidGlass {
             boolean hookedShader = hookRuntimeShaderCtor();
             String hookedEffect = hookLiquidGlassEffect();
             String hookedBbd = hookBlurredBackgroundDrawable();
-            String hookedHeaderGlass = hookDialogsHeaderGlass();
+            String hookedHeaderGlass = DialogsHeaderGlass.installHooks();
             String hookedSuppressorDraw = hookNoiseSuppressorDrawInline();
             String hookedBubble = hookMessageDrawable();
             int hookedFragments = hookFragmentResumes();
@@ -937,14 +793,12 @@ public class LiquidGlass {
     private static void onFragmentResumed(Object fragment) {
         if (!loaded || fragment == null) return;
         try {
-            ActionBarGlassSymbols headerSyms = cachedHeaderSymbols;
-            if (headerSyms != null && headerSyms.dialogsActivityCls.isInstance(fragment)) {
-                syncDialogsHeaderGlass(fragment, getSnapshot());
-            }
+            TuningSnapshot snap = getSnapshot();
+            DialogsHeaderGlass.onFragmentResumed(fragment, snap);
             int gen = configGeneration;
             Integer last = FRAGMENT_APPLIED_GEN.get(fragment);
             FRAGMENT_APPLIED_GEN.put(fragment, gen);
-            boolean activeOverride = getSnapshot().hasActiveOverride;
+            boolean activeOverride = snap.hasActiveOverride;
             if (last == null) {
                 if (lastResumedActivityGen == gen || !shouldRefreshOnResume(activeOverride, null, gen)) {
                     return;
@@ -1017,11 +871,8 @@ public class LiquidGlass {
     private static String hookBlurProviderEnabled() {
         Class<?> providerCls = ClassLoad.getClass(ClassNames.BLURRED_BACKGROUND_PROVIDER_IMPL, Utils.classLoader, false);
         if (providerCls == null) return null;
-        String resolvedName = Obfuscate.getMethodName("BlurredBackgroundProviderImpl", "checkBlurEnabled");
-        Method target = findStaticProviderBlurCheckMethod(providerCls, resolvedName);
-        if (target == null && !"checkBlurEnabled".equals(resolvedName)) {
-            target = findStaticProviderBlurCheckMethod(providerCls, "checkBlurEnabled");
-        }
+        Method target = findStaticProviderBlurCheckMethod(
+                providerCls, Obfuscate.getMethodName("BlurredBackgroundProviderImpl", "checkBlurEnabled"));
         if (target == null) return null;
         target.setAccessible(true);
         HMethod.hookMethod(target, new BaseMethodHook() {
@@ -1100,10 +951,6 @@ public class LiquidGlass {
             Method drnM2 = MappedReflect.probeInstanceMethod(
                     drnCls, "DownscaleScrollableNoiseSuppressor$DownscaledRenderNode", "setPrimaryEffectBlur2",
                     float.class, RenderEffect.class);
-            if (drnM2 == null) {
-                drnM2 = MappedReflect.probeInstanceMethod(drnCls, null, "setPrimaryEffectBlur",
-                        float.class, RenderEffect.class);
-            }
             if (hookRenderNodeBlurPair(drnM1, drnM2)) {
                 hookedParts.add("drn");
             }
@@ -1115,10 +962,6 @@ public class LiquidGlass {
                     gsrnCls, "GlassSourceRenderNode", "setBlur", float.class);
             Method gsrnM2 = MappedReflect.probeInstanceMethod(
                     gsrnCls, "GlassSourceRenderNode", "setBlur2", float.class, RenderEffect.class);
-            if (gsrnM2 == null) {
-                gsrnM2 = MappedReflect.probeInstanceMethod(gsrnCls, null, "setBlur",
-                        float.class, RenderEffect.class);
-            }
             if (hookRenderNodeBlurPair(gsrnM1, gsrnM2)) {
                 hookedParts.add("gsrn");
             }
@@ -1573,576 +1416,13 @@ public class LiquidGlass {
         return false;
     }
 
-    @RequiresApi(Build.VERSION_CODES.S)
-    private static String hookDialogsHeaderGlass() {
-        Class<?> cvCls = ClassLoad.getClass(ClassNames.DIALOGS_CONTENT_VIEW, Utils.classLoader, false);
-        Class<?> daCls = ClassLoad.getClass(ClassNames.DIALOGS_ACTIVITY, Utils.classLoader, false);
-        Class<?> bfCls = ClassLoad.getClass(ClassNames.BASE_FRAGMENT, Utils.classLoader, false);
-        Class<?> abCls = ClassLoad.getClass(ClassNames.ACTION_BAR, Utils.classLoader, false);
-        Class<?> factoryCls = ClassLoad.getClass(ClassNames.BLURRED_BACKGROUND_FACTORY, Utils.classLoader, false);
-        Class<?> colorProviderCls = ClassLoad.getClass(ClassNames.BLURRED_BACKGROUND_COLOR_PROVIDER, Utils.classLoader, false);
-        Class<?> providerImplCls = ClassLoad.getClass(ClassNames.BLURRED_BACKGROUND_PROVIDER_IMPL, Utils.classLoader, false);
-        if (cvCls == null || daCls == null || bfCls == null || abCls == null
-                || factoryCls == null || colorProviderCls == null || providerImplCls == null) {
-            return null;
-        }
-
-        Method drawBlurMethod = MappedReflect.probeInstanceMethod(
-                cvCls, "DialogsActivity$ContentView", "drawBlurRect",
-                Canvas.class, float.class, Rect.class, Paint.class, boolean.class);
-        if (drawBlurMethod == null) {
-            drawBlurMethod = MappedReflect.probeInstanceMethod(
-                    cvCls, "DialogsActivity$ContentView", "drawBlurRect",
-                    Canvas.class, float.class, Rect.class, Paint.class);
-        }
-        Field daField = MappedReflect.resolveField(cvCls, "DialogsActivity$ContentView", "this$0");
-        if (drawBlurMethod == null || daField == null || Modifier.isStatic(daField.getModifiers())
-                || !daCls.isAssignableFrom(daField.getType())) {
-            return null;
-        }
-
-        Field daActionBarField = MappedReflect.resolveField(bfCls, "BaseFragment", "actionBar");
-        Field daResourceProviderField = MappedReflect.resolveField(bfCls, "BaseFragment", "resourceProvider");
-        Field daFactoryGlassField = MappedReflect.resolveField(daCls, "DialogsActivity", "iBlur3FactoryGlass");
-        Method abSetupGlass = MappedReflect.resolveInstanceMethod(
-                abCls, "ActionBar", "setupGlass", factoryCls, colorProviderCls, boolean.class);
-        Field abGlassEnabled = MappedReflect.resolveField(abCls, "ActionBar", "glassEnabled");
-        Field abGlassTitle = MappedReflect.resolveField(abCls, "ActionBar", "glassTitleDrawable");
-        Field abGlassBack = MappedReflect.resolveField(abCls, "ActionBar", "glassBackDrawable");
-        Field abGlassMenu = MappedReflect.resolveField(abCls, "ActionBar", "glassMenuDrawable");
-        if (daActionBarField == null || daFactoryGlassField == null || abSetupGlass == null
-                || abGlassEnabled == null || abGlassEnabled.getType() != boolean.class
-                || abGlassTitle == null || abGlassBack == null || abGlassMenu == null
-                || !factoryCls.isAssignableFrom(daFactoryGlassField.getType())) {
-            return null;
-        }
-
-        Method providerActionBarGlass = findStaticSingleArgMethod(
-                providerImplCls, Obfuscate.getMethodName("BlurredBackgroundProviderImpl", "actionBarGlass"), colorProviderCls);
-        if (providerActionBarGlass == null) return null;
-
-        Field abGlassFactory = MappedReflect.resolveField(abCls, "ActionBar", "glassFactory");
-        Field abGlassColorProvider = MappedReflect.resolveField(abCls, "ActionBar", "glassColorProvider");
-        Field abMenu = MappedReflect.resolveField(abCls, "ActionBar", "menu");
-        Field abActionMode = MappedReflect.resolveField(abCls, "ActionBar", "actionMode");
-        Field abBackButton = MappedReflect.resolveField(abCls, "ActionBar", "backButtonImageView");
-        Method abUpdateColors = MappedReflect.probeInstanceMethod(abCls, "ActionBar", "updateColors");
-        Class<?> abmCls = ClassLoad.getClass(ClassNames.ACTION_BAR_MENU, Utils.classLoader, false);
-        Method abMenuSetGlassMode = abmCls != null
-                ? MappedReflect.probeInstanceMethod(abmCls, "ActionBarMenu", "setGlassMode", boolean.class)
-                : null;
-        Class<?> bbdCls = ClassLoad.getClass(ClassNames.BLURRED_BACKGROUND_DRAWABLE, Utils.classLoader, false);
-        Method factoryCreate = findFactoryCreateMethod(
-                factoryCls, Obfuscate.getMethodName("BlurredBackgroundDrawableViewFactory", "create"),
-                colorProviderCls, bbdCls);
-        Method bbdSetColorProvider = findSingleArgSetter(
-                bbdCls, Obfuscate.getMethodName("BlurredBackgroundDrawable", "setColorProvider"), colorProviderCls);
-        Method bbdSetPadding = bbdCls != null
-                ? MappedReflect.probeInstanceMethod(bbdCls, "BlurredBackgroundDrawable", "setPadding", int.class)
-                : null;
-        Method bbdSetRadius = bbdCls != null
-                ? MappedReflect.probeInstanceMethod(bbdCls, "BlurredBackgroundDrawable", "setRadius", float.class)
-                : null;
-        Method bbdUpdateColors = bbdCls != null
-                ? MappedReflect.probeInstanceMethod(bbdCls, "BlurredBackgroundDrawable", "updateColors")
-                : null;
-
-        ActionBarGlassSymbols syms = new ActionBarGlassSymbols(
-                daCls, daActionBarField, daResourceProviderField, daFactoryGlassField,
-                providerActionBarGlass, abSetupGlass, abGlassEnabled, abGlassTitle, abGlassBack, abGlassMenu,
-                abGlassFactory, abGlassColorProvider, abMenu, abActionMode, abBackButton,
-                abUpdateColors, abMenuSetGlassMode,
-                factoryCreate, bbdSetColorProvider, bbdSetPadding, bbdSetRadius, bbdUpdateColors);
-        cachedHeaderSymbols = syms;
-
-        Method daCreateView = MappedReflect.probeInstanceMethod(daCls, "DialogsActivity", "createView", Context.class);
-        if (daCreateView != null) {
-            HMethod.hookMethod(daCreateView, new BaseMethodHook() {
-                @Override
-                protected void afterMethod(MethodHookParam param) {
-                    if (param.thisObject != null) {
-                        syncDialogsHeaderGlass(param.thisObject, getSnapshot());
-                    }
-                }
-            });
-        }
-
-        Method daCreateActionMode = MappedReflect.probeInstanceMethod(
-                daCls, "DialogsActivity", "createActionMode", String.class);
-        if (daCreateActionMode != null) {
-            HMethod.hookMethod(daCreateActionMode, new BaseMethodHook() {
-                @Override
-                protected void afterMethod(MethodHookParam param) {
-                    Object da = param.thisObject;
-                    if (da == null) return;
-                    DialogsHeaderState state = LIVE_DIALOGS_HEADERS.get(da);
-                    if (state != null && state.activeStyle != HEADER_STYLE_OFF) {
-                        ViewGroup ab = getDialogsActionBar(syms, da);
-                        if (ab != null) {
-                            try {
-                                View am = getFieldView(syms.abActionMode, ab);
-                                if (am != null) {
-                                    if (!state.savedActionModeBg) {
-                                        state.origActionModeBg = am.getBackground();
-                                        state.savedActionModeBg = true;
-                                    }
-                                    am.setBackground(null);
-                                    syncActionModeGlassInset(am, state, state.activeStyle == HEADER_STYLE_PILLS);
-                                }
-                            } catch (Throwable ignored) {
-                            }
-                        }
-                    }
-                }
-            });
-        }
-
-        if (abUpdateColors != null && bbdUpdateColors != null) {
-            HMethod.hookMethod(abUpdateColors, new BaseMethodHook() {
-                @Override
-                protected void afterMethod(MethodHookParam param) {
-                    if (!(param.thisObject instanceof View)) return;
-                    Object da = GLASS_ACTION_BAR_TO_DIALOGS.get(param.thisObject);
-                    if (da == null) return;
-                    DialogsHeaderState state = LIVE_DIALOGS_HEADERS.get(da);
-                    if (state != null && state.activeStyle == HEADER_STYLE_BAR && state.glassBarDrawable != null) {
-                        try {
-                            syms.bbdUpdateColors.invoke(state.glassBarDrawable);
-                        } catch (Throwable ignored) {
-                        }
-                    }
-                }
-            });
-        }
-
-        Method abDispatchDraw = ReflectHelper.findMethodInHierarchy(abCls, "dispatchDraw", false, Canvas.class);
-        if (abDispatchDraw != null) {
-            HMethod.hookMethod(abDispatchDraw, new BaseMethodHook() {
-                @Override
-                protected void beforeMethod(MethodHookParam param) {
-                    if (!(param.thisObject instanceof View)) return;
-                    View ab = (View) param.thisObject;
-                    Object da = GLASS_ACTION_BAR_TO_DIALOGS.get(ab);
-                    if (da == null) return;
-                    DialogsHeaderState state = LIVE_DIALOGS_HEADERS.get(da);
-                    if (state == null || state.activeStyle == HEADER_STYLE_OFF) return;
-                    try {
-                        float sp = getDialogsSearchProgress(da);
-                        boolean sfv = MappedReflect.getBoolean(ab, "ActionBar", "isSearchFieldVisible", false);
-                        float factor = computeDialogsHeaderGlassAlpha(sp, sfv);
-                        state.lastHeaderGlassAlpha = factor;
-                        if (state.activeStyle == HEADER_STYLE_BAR) {
-                            Drawable barDr = state.glassBarDrawable;
-                            if (barDr != null && factor > 0.001f
-                                    && param.args != null && param.args.length > 0
-                                    && param.args[0] instanceof Canvas) {
-                                int w = ab.getWidth();
-                                int h = ab.getHeight();
-                                if (w > 0 && h > 0) {
-                                    barDr.setBounds(0, 0, w, h);
-                                    barDr.setAlpha(clamp(Math.round(255f * factor), 0, 255));
-                                    barDr.draw((Canvas) param.args[0]);
-                                }
-                            }
-                            return;
-                        }
-                        if (factor <= 0.001f) {
-                            Object titleDr = syms.abGlassTitle.get(ab);
-                            Object backDr = syms.abGlassBack.get(ab);
-                            Object menuDr = syms.abGlassMenu.get(ab);
-                            if (titleDr != null || backDr != null || menuDr != null) {
-                                param.setObjectExtra(EXTRA_HIDDEN_HEADER_GLASS, new Object[]{titleDr, backDr, menuDr});
-                                if (titleDr != null) syms.abGlassTitle.set(ab, null);
-                                if (backDr != null) syms.abGlassBack.set(ab, null);
-                                if (menuDr != null) syms.abGlassMenu.set(ab, null);
-                            }
-                        } else if (factor < 0.999f || state.headerGlassAlphaMutated) {
-                            int alpha = clamp(Math.round(255f * factor), 0, 255);
-                            Object titleDr = syms.abGlassTitle.get(ab);
-                            if (titleDr instanceof Drawable) ((Drawable) titleDr).setAlpha(alpha);
-                            Object backDr = syms.abGlassBack.get(ab);
-                            if (backDr instanceof Drawable) ((Drawable) backDr).setAlpha(alpha);
-                            state.headerGlassAlphaMutated = factor < 0.999f;
-                        }
-                    } catch (Throwable ignored) {
-                    }
-                }
-
-                @Override
-                protected void afterMethod(MethodHookParam param) {
-                    Object extra = param.getObjectExtra(EXTRA_HIDDEN_HEADER_GLASS);
-                    if (!(extra instanceof Object[]) || !(param.thisObject instanceof View)) return;
-                    Object[] saved = (Object[]) extra;
-                    if (saved.length < 3) return;
-                    View ab = (View) param.thisObject;
-                    try {
-                        if (saved[0] != null) syms.abGlassTitle.set(ab, saved[0]);
-                        if (saved[1] != null) syms.abGlassBack.set(ab, saved[1]);
-                        if (saved[2] != null) syms.abGlassMenu.set(ab, saved[2]);
-                    } catch (Throwable ignored) {
-                    }
-                }
-            });
-        }
-
-        final Field fDa = daField;
-        final boolean isFiveArg = drawBlurMethod.getParameterTypes().length == 5;
-        drawBlurMethod.setAccessible(true);
-        HMethod.hookMethod(drawBlurMethod, new BaseMethodHook() {
-            @Override
-            protected void beforeMethod(MethodHookParam param) {
-                if (param.thisObject == null || param.args == null || param.args.length < 4) {
-                    return;
-                }
-                if (isFiveArg && !Boolean.TRUE.equals(param.args[4])) {
-                    return;
-                }
-                try {
-                    Object da = fDa.get(param.thisObject);
-                    if (da == null) return;
-                    if (syncDialogsHeaderGlass(da, getSnapshot()) != HEADER_STYLE_OFF) {
-                        ViewGroup ab = getDialogsActionBar(syms, da);
-                        float sp = getDialogsSearchProgress(da);
-                        boolean sfv = ab != null && MappedReflect.getBoolean(ab, "ActionBar", "isSearchFieldVisible", false);
-                        DialogsHeaderState state = LIVE_DIALOGS_HEADERS.get(da);
-                        if (ab != null && state != null
-                                && Math.abs(state.lastHeaderGlassAlpha - computeDialogsHeaderGlassAlpha(sp, sfv)) > 0.001f) {
-                            ab.invalidate();
-                        }
-                        if (shouldSuppressDialogsDrawBlurRect(sp, sfv)) {
-                            param.setResult(null);
-                        }
-                    }
-                } catch (Throwable ignored) {
-                }
-            }
-        });
-        return abCls.getName() + "#" + abSetupGlass.getName()
-                + "(" + daFactoryGlassField.getName() + "," + providerActionBarGlass.getName()
-                + ",bar=" + syms.canBuildBarDrawable() + ")";
-    }
-
-    private static Method findStaticSingleArgMethod(Class<?> cls, String name, Class<?> returnBase) {
-        if (cls == null || name == null) return null;
-        for (Method m : cls.getDeclaredMethods()) {
-            if (!Modifier.isStatic(m.getModifiers()) || !name.equals(m.getName())) continue;
-            if (m.getParameterTypes().length == 1 && !m.getParameterTypes()[0].isPrimitive()
-                    && (returnBase == null || returnBase.isAssignableFrom(m.getReturnType()))) {
-                m.setAccessible(true);
-                return m;
-            }
-        }
-        return null;
-    }
-
-    private static Method findFactoryCreateMethod(
-            Class<?> factoryCls, String name, Class<?> colorProviderCls, Class<?> bbdCls) {
-        if (factoryCls == null || name == null || bbdCls == null) return null;
-        for (Method m : factoryCls.getDeclaredMethods()) {
-            if (Modifier.isStatic(m.getModifiers()) || !name.equals(m.getName())) continue;
-            Class<?>[] pt = m.getParameterTypes();
-            if (pt.length == 3 && pt[0] == View.class && pt[2] == boolean.class
-                    && (colorProviderCls == null || pt[1].isAssignableFrom(colorProviderCls))
-                    && bbdCls.isAssignableFrom(m.getReturnType())) {
-                m.setAccessible(true);
-                return m;
-            }
-        }
-        return null;
-    }
-
-    private static Method findSingleArgSetter(Class<?> cls, String name, Class<?> valueCls) {
-        if (cls == null || name == null) return null;
-        for (Method m : cls.getDeclaredMethods()) {
-            if (Modifier.isStatic(m.getModifiers()) || !name.equals(m.getName())) continue;
-            Class<?>[] pt = m.getParameterTypes();
-            if (pt.length == 1 && m.getReturnType() == void.class
-                    && (valueCls == null || pt[0].isAssignableFrom(valueCls))) {
-                m.setAccessible(true);
-                return m;
-            }
-        }
-        return null;
-    }
-
-    private static ViewGroup getDialogsActionBar(ActionBarGlassSymbols syms, Object da) {
-        if (syms == null || da == null) return null;
-        try {
-            Object ab = syms.daActionBarField.get(da);
-            return ab instanceof ViewGroup ? (ViewGroup) ab : null;
-        } catch (Throwable ignored) {
-            return null;
-        }
-    }
-
-    private static View getFieldView(Field f, Object target) throws IllegalAccessException {
-        if (f == null || target == null) return null;
-        Object val = f.get(target);
-        return val instanceof View ? (View) val : null;
-    }
-
-    private static void setActionBarMenuGlassMode(ActionBarGlassSymbols syms, View menuView, boolean glass) {
-        if (syms.abMenuSetGlassMode == null || menuView == null) return;
-        if (!syms.abMenuSetGlassMode.getDeclaringClass().isInstance(menuView)) return;
-        try {
-            syms.abMenuSetGlassMode.invoke(menuView, glass);
-        } catch (Throwable ignored) {
-        }
-    }
-
-    private static void syncActionModeGlassInset(View am, DialogsHeaderState state, boolean active) {
-        if (!(am instanceof ViewGroup) || state == null) return;
-        ViewGroup group = (ViewGroup) am;
-        if (group.getChildCount() == 0) return;
-        View first = group.getChildAt(0);
-        if (first == null || !(first.getLayoutParams() instanceof ViewGroup.MarginLayoutParams)) {
-            return;
-        }
-        ViewGroup.MarginLayoutParams lp = (ViewGroup.MarginLayoutParams) first.getLayoutParams();
-        if (!state.savedActionModeFirstLeftMargin) {
-            state.origActionModeFirstLeftMargin = lp.leftMargin;
-            state.savedActionModeFirstLeftMargin = true;
-        }
-        float density = first.getResources().getDisplayMetrics().density;
-        int targetLeft = active
-                ? state.origActionModeFirstLeftMargin + Math.round(14f * density)
-                : state.origActionModeFirstLeftMargin;
-        if (lp.leftMargin != targetLeft) {
-            lp.leftMargin = targetLeft;
-            first.setLayoutParams(lp);
-        }
-    }
-
-    private static boolean resolveNativeCanBlurChat() {
+    static boolean resolveNativeCanBlurChat() {
         Method m = cachedCanBlurChatMethod;
         if (m == null) return true;
         try {
             return Boolean.TRUE.equals(m.invoke(null));
         } catch (Throwable ignored) {
             return true;
-        }
-    }
-
-    private static void captureOriginalActionBarState(
-            ViewGroup ab, ActionBarGlassSymbols syms, DialogsHeaderState state)
-            throws IllegalAccessException {
-        if (state.origStateSaved) return;
-        state.origClipChildren = ab.getClipChildren();
-        View menu = getFieldView(syms.abMenu, ab);
-        if (menu != null) {
-            state.origMenuTx = menu.getTranslationX();
-            state.hasOrigMenuTx = true;
-        }
-        View back = getFieldView(syms.abBackButton, ab);
-        if (back != null) {
-            state.origBackTx = back.getTranslationX();
-            state.hasOrigBackTx = true;
-        }
-        View am = getFieldView(syms.abActionMode, ab);
-        if (am != null && !state.savedActionModeBg) {
-            state.origActionModeBg = am.getBackground();
-            state.savedActionModeBg = true;
-        }
-        state.origStateSaved = true;
-    }
-
-    private static boolean ensureGlassFactoryAndProvider(
-            Object da, ActionBarGlassSymbols syms, DialogsHeaderState state) throws Exception {
-        if (state.glassFactory != null && state.glassColorProvider != null) {
-            return true;
-        }
-        Object factory = syms.daFactoryGlassField.get(da);
-        if (factory == null) return false;
-        Object rp = syms.daResourceProviderField != null ? syms.daResourceProviderField.get(da) : null;
-        Object colorProvider = syms.providerActionBarGlass.invoke(null, rp);
-        if (colorProvider == null) return false;
-        state.glassFactory = factory;
-        state.glassColorProvider = colorProvider;
-        return true;
-    }
-
-    private static void restoreFloatingPillsLayout(
-            ViewGroup ab, ActionBarGlassSymbols syms, DialogsHeaderState state, boolean keepActionModeTransparent)
-            throws IllegalAccessException {
-        if (state.headerGlassAlphaMutated) {
-            if (state.glassTitleDrawable instanceof Drawable) {
-                ((Drawable) state.glassTitleDrawable).setAlpha(255);
-            }
-            if (state.glassBackDrawable instanceof Drawable) {
-                ((Drawable) state.glassBackDrawable).setAlpha(255);
-            }
-            state.headerGlassAlphaMutated = false;
-        }
-        syms.abGlassEnabled.setBoolean(ab, false);
-        syms.abGlassTitle.set(ab, null);
-        syms.abGlassBack.set(ab, null);
-        syms.abGlassMenu.set(ab, null);
-        if (state.origStateSaved) {
-            ab.setClipChildren(state.origClipChildren);
-        }
-
-        View menu = getFieldView(syms.abMenu, ab);
-        if (menu != null) {
-            if (state.hasOrigMenuTx) menu.setTranslationX(state.origMenuTx);
-            setActionBarMenuGlassMode(syms, menu, false);
-        }
-        View am = getFieldView(syms.abActionMode, ab);
-        if (am != null) {
-            am.setTranslationX(0f);
-            setActionBarMenuGlassMode(syms, am, false);
-            if (keepActionModeTransparent) {
-                if (!state.savedActionModeBg) {
-                    state.origActionModeBg = am.getBackground();
-                    state.savedActionModeBg = true;
-                }
-                am.setBackground(null);
-            } else if (state.savedActionModeBg) {
-                am.setBackground(state.origActionModeBg);
-            }
-            syncActionModeGlassInset(am, state, false);
-        }
-        View back = getFieldView(syms.abBackButton, ab);
-        if (back != null && state.hasOrigBackTx) {
-            back.setTranslationX(state.origBackTx);
-        }
-    }
-
-    private static int syncDialogsHeaderGlass(Object da, TuningSnapshot snap) {
-        ActionBarGlassSymbols syms = cachedHeaderSymbols;
-        if (syms == null || da == null) return HEADER_STYLE_OFF;
-        ViewGroup ab = getDialogsActionBar(syms, da);
-        if (ab == null) return HEADER_STYLE_OFF;
-
-        int desired = resolveEffectiveHeaderStyle(
-                snap.mode, snap.headerStyle, snap.mode != MODE_DEFAULT || resolveNativeCanBlurChat());
-        if (desired == HEADER_STYLE_BAR && !syms.canBuildBarDrawable()) {
-            desired = HEADER_STYLE_OFF;
-        }
-
-        DialogsHeaderState state;
-        synchronized (LIVE_DIALOGS_HEADERS) {
-            state = LIVE_DIALOGS_HEADERS.get(da);
-            if (state == null || state.actionBarRef.get() != ab) {
-                state = new DialogsHeaderState(ab);
-                LIVE_DIALOGS_HEADERS.put(da, state);
-            }
-        }
-
-        try {
-            if (state.activeStyle == desired) {
-                if (desired == HEADER_STYLE_OFF) return HEADER_STYLE_OFF;
-                if (desired == HEADER_STYLE_PILLS
-                        && syms.abGlassEnabled.getBoolean(ab) && syms.abGlassTitle.get(ab) != null) {
-                    return HEADER_STYLE_PILLS;
-                }
-                if (desired == HEADER_STYLE_BAR && state.glassBarDrawable != null) {
-                    return HEADER_STYLE_BAR;
-                }
-            }
-
-            if (desired == HEADER_STYLE_PILLS) {
-                captureOriginalActionBarState(ab, syms, state);
-                if (!ensureGlassFactoryAndProvider(da, syms, state)) return state.activeStyle;
-                if (!state.pillsConfigured) {
-                    syms.abSetupGlass.invoke(ab, state.glassFactory, state.glassColorProvider, Boolean.FALSE);
-                    View am = getFieldView(syms.abActionMode, ab);
-                    if (am != null) {
-                        am.setBackground(null);
-                        syncActionModeGlassInset(am, state, true);
-                    }
-                    state.glassTitleDrawable = syms.abGlassTitle.get(ab);
-                    state.glassBackDrawable = syms.abGlassBack.get(ab);
-                    state.glassMenuDrawable = syms.abGlassMenu.get(ab);
-                    state.pillsConfigured = true;
-                } else {
-                    ab.setBackground(null);
-                    ab.setClipChildren(false);
-                    syms.abGlassEnabled.setBoolean(ab, true);
-                    syms.abGlassTitle.set(ab, state.glassTitleDrawable);
-                    syms.abGlassBack.set(ab, state.glassBackDrawable);
-                    syms.abGlassMenu.set(ab, state.glassMenuDrawable);
-                    if (syms.abGlassFactory != null) syms.abGlassFactory.set(ab, state.glassFactory);
-                    if (syms.abGlassColorProvider != null) syms.abGlassColorProvider.set(ab, state.glassColorProvider);
-
-                    float density = ab.getResources().getDisplayMetrics().density;
-                    float menuTx = -Math.round(10f * density);
-                    View menu = getFieldView(syms.abMenu, ab);
-                    if (menu != null) {
-                        menu.setTranslationX(menuTx);
-                        setActionBarMenuGlassMode(syms, menu, true);
-                    }
-                    View am = getFieldView(syms.abActionMode, ab);
-                    if (am != null) {
-                        am.setTranslationX(menuTx);
-                        setActionBarMenuGlassMode(syms, am, true);
-                        if (!state.savedActionModeBg) {
-                            state.origActionModeBg = am.getBackground();
-                            state.savedActionModeBg = true;
-                        }
-                        am.setBackground(null);
-                        syncActionModeGlassInset(am, state, true);
-                    }
-                    View back = getFieldView(syms.abBackButton, ab);
-                    if (back != null) {
-                        back.setTranslationX(Math.round(2f * density));
-                    }
-                }
-                if (syms.abUpdateColors != null) {
-                    syms.abUpdateColors.invoke(ab);
-                }
-                GLASS_ACTION_BAR_TO_DIALOGS.put(ab, da);
-                state.activeStyle = HEADER_STYLE_PILLS;
-            } else if (desired == HEADER_STYLE_BAR) {
-                captureOriginalActionBarState(ab, syms, state);
-                if (!ensureGlassFactoryAndProvider(da, syms, state)) return state.activeStyle;
-                restoreFloatingPillsLayout(ab, syms, state, true);
-                ab.setBackground(null);
-                if (state.glassBarDrawable == null) {
-                    Object dr = syms.factoryCreate.invoke(state.glassFactory, ab, null, Boolean.FALSE);
-                    if (dr instanceof Drawable) {
-                        syms.bbdSetColorProvider.invoke(dr, state.glassColorProvider);
-                        syms.bbdSetPadding.invoke(dr, 0);
-                        syms.bbdSetRadius.invoke(dr, 0f);
-                        state.glassBarDrawable = (Drawable) dr;
-                    }
-                }
-                if (state.glassBarDrawable == null) return state.activeStyle;
-                if (syms.bbdUpdateColors != null) {
-                    syms.bbdUpdateColors.invoke(state.glassBarDrawable);
-                }
-                GLASS_ACTION_BAR_TO_DIALOGS.put(ab, da);
-                state.activeStyle = HEADER_STYLE_BAR;
-            } else {
-                GLASS_ACTION_BAR_TO_DIALOGS.remove(ab);
-                restoreFloatingPillsLayout(ab, syms, state, false);
-                state.lastHeaderGlassAlpha = 1f;
-                state.activeStyle = HEADER_STYLE_OFF;
-            }
-
-            ab.requestLayout();
-            ab.invalidate();
-            ViewParent parent = ab.getParent();
-            if (parent instanceof View) {
-                ((View) parent).invalidate();
-            }
-            return state.activeStyle;
-        } catch (Throwable t) {
-            Logger.e(t);
-            return state.activeStyle;
-        }
-    }
-
-    private static void syncAllLiveDialogsHeaders() {
-        List<Object> targets;
-        synchronized (LIVE_DIALOGS_HEADERS) {
-            if (LIVE_DIALOGS_HEADERS.isEmpty()) return;
-            targets = new ArrayList<>(LIVE_DIALOGS_HEADERS.keySet());
-        }
-        TuningSnapshot snap = getSnapshot();
-        for (Object da : targets) {
-            if (da != null) {
-                syncDialogsHeaderGlass(da, snap);
-            }
         }
     }
 
@@ -2325,7 +1605,7 @@ public class LiquidGlass {
             }
             syncGlassEngineSettings();
             reapplyLiveBlurNodes();
-            syncAllLiveDialogsHeaders();
+            DialogsHeaderGlass.syncAll(getSnapshot());
 
             List<Object> bbdTargets;
             synchronized (BBD_STATES) {

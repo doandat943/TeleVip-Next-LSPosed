@@ -55,8 +55,6 @@ public class Telegram1346MappingIntegrationTest {
         assertNotNull("ActionBar#glassTitleDrawable", fieldMap.get("ActionBar#glassTitleDrawable"));
         assertNotNull("ActionBar#glassBackDrawable", fieldMap.get("ActionBar#glassBackDrawable"));
         assertNotNull("ActionBar#glassMenuDrawable", fieldMap.get("ActionBar#glassMenuDrawable"));
-        assertNotNull("ActionBar#glassFactory", fieldMap.get("ActionBar#glassFactory"));
-        assertNotNull("ActionBar#glassColorProvider", fieldMap.get("ActionBar#glassColorProvider"));
         assertNotNull("ActionBar#menu", fieldMap.get("ActionBar#menu"));
         assertNotNull("ActionBar#backButtonImageView", fieldMap.get("ActionBar#backButtonImageView"));
         assertNotNull("ActionBar#updateColors", methodMap.get("ActionBar#updateColors"));

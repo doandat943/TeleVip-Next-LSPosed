@@ -29,7 +29,6 @@ import com.magiii.televipnext.features.translator.ComposeTranslateHooks;
 import com.magiii.televipnext.features.translator.TranslatorConfig;
 import com.magiii.televipnext.features.ui.chatlist.ChatListConfig;
 import com.magiii.televipnext.features.ui.font.CustomFontConfig;
-import com.magiii.televipnext.features.ui.theming.LiquidGlass;
 import com.magiii.televipnext.features.ui.peerbadges.PeerBadgesConfig;
 import com.magiii.televipnext.core.i18n.Translator;
 import com.magiii.televipnext.core.logging.Logger;

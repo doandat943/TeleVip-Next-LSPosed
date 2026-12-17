@@ -515,7 +515,7 @@ public final class SettingsSheetRouter {
                 (ctx, item, p, cb) -> DesignStudioSheet.show(ctx, cb::onDesignChanged, () -> {
                     ConfigItem lgItem = ConfigManager.liquidGlass;
                     if (lgItem != null) {
-                        if (LiquidGlass.hasActiveOverride(LiquidGlass.getMode(), LiquidGlass.isDefaultTuning())) {
+                        if (LiquidGlass.hasActiveOverride()) {
                             cb.onNativeItemEnabled(lgItem);
                         } else {
                             cb.onRefreshNativeChips();

@@ -394,7 +394,6 @@ public class Keys {
     public static final String LiquidGlassHeaderDesc = "LiquidGlassHeaderDesc";
     public static final String LiquidGlassHeaderPills = "LiquidGlassHeaderPills";
     public static final String LiquidGlassHeaderBar = "LiquidGlassHeaderBar";
-    public static final String LiquidGlassReset = "LiquidGlassReset";
     public static final String NativeBuiltInHint = "NativeBuiltInHint";
     public static final String NativeBuiltInHintNoJump = "NativeBuiltInHintNoJump";
     public static final String NativeBuiltInHintOff = "NativeBuiltInHintOff";
@@ -2111,7 +2110,6 @@ public class Keys {
     public static final String GhostRemoveExceptionConfirm = "GhostRemoveExceptionConfirm";
     public static final String HiddenChatsDisableConfirm = "HiddenChatsDisableConfirm";
     public static final String HiddenChatsRemoveDecoyPinConfirm = "HiddenChatsRemoveDecoyPinConfirm";
-    public static final String LiquidGlassResetConfirm = "LiquidGlassResetConfirm";
     public static final String MsgMenuInspectorAvgBitrate = "MsgMenuInspectorAvgBitrate";
     public static final String MsgMenuInspectorChatId = "MsgMenuInspectorChatId";
     public static final String MsgMenuInspectorDate = "MsgMenuInspectorDate";
