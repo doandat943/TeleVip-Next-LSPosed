@@ -499,4 +499,19 @@ public class TelegramThemeEngineTest {
         tgBlur.telegramChatWallpaperBlur = 12;
         assertNotEquals(DesignConfig.WALLPAPER_MODE_TELEGRAM, TelegramThemeEngine.buildChatWallpaperSignature(tgBlur));
     }
+
+    @Test
+    public void actionBarDefaultSearchTextColorIsNeverOverriddenToPureBlack() {
+        DesignConfig.State st = activeThemeState();
+        st.amoledBlackTelegram = true;
+        ColorTokens darkTokens = makeTokens(SurfaceMaterial.CLEAN_2, false, 0xFF38BDF8, 0xFFC084FC);
+        // actionBarDefaultSearch is a TextView text color key (not a background surface)
+        assertNull("actionBarDefaultSearch must never be recolored to AMOLED pure black",
+                TelegramThemeEngine.resolveColorOverride(
+                        "actionBarDefaultSearch", 0xFFFFFFFF, darkTokens, st, true));
+        assertNull("actionBarDefaultSearch must not be recolored as an ActionBar surface in light mode",
+                TelegramThemeEngine.resolveColorOverride(
+                        "actionBarDefaultSearch", 0xFF222222,
+                        makeTokens(SurfaceMaterial.CLEAN, true, 0xFF3390EC, 0xFF0EA5E9), st, false));
+    }
 }

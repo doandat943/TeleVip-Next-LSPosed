@@ -57,7 +57,6 @@ public final class TelegramThemeEngine {
             "windowBackgroundWhite",
             "actionBarDefault",
             "actionBarDefaultArchived",
-            "actionBarDefaultSearch",
             "chat_messagePanelBackground",
             "chat_emojiPanelBackground",
             "chats_menuBackground",
@@ -70,8 +69,7 @@ public final class TelegramThemeEngine {
 
     private static final Set<String> ACTION_BAR_KEYS = unmodifiableSet(
             "actionBarDefault",
-            "actionBarDefaultArchived",
-            "actionBarDefaultSearch"
+            "actionBarDefaultArchived"
     );
 
     private static final Set<String> SECONDARY_SURFACE_KEYS = unmodifiableSet(

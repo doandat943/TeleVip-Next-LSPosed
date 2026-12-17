@@ -26,12 +26,12 @@ public final class AiSseParser {
     private static final Pattern STREAM_REQUIRED_RE = Pattern.compile(
             "\"?stream\"?\\s*(?:must be|[:=]\\s*true)"
                     + "|must stream"
-                    + "|streaming is required"
+                    + "|stream(?:ing)? is required"
                     + "|requires streaming"
                     + "|only supports? stream"
                     + "|only streaming|streaming only"
                     + "|non-streaming|unsupported non-stream"
-                    + "|不支持非流|请使用流式|仅支持流式");
+                    + "|不支持非流|请使用流式|仅支持流式|无头批处理");
 
     private AiSseParser() {}
 

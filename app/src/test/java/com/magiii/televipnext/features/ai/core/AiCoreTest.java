@@ -408,7 +408,9 @@ public class AiCoreTest {
                 "{\"error\":\"Unsupported non-stream mode\"}",
                 "{\"msg\":\"不支持非流请求\"}",
                 "{\"msg\":\"请使用流式输出\"}",
-                "{\"msg\":\"仅支持流式\"}"
+                "{\"msg\":\"仅支持流式\"}",
+                "{\"error\":\"Stream is required for this model\"}",
+                "{\"error\":\"禁止无头批处理请求\"}"
         };
         for (String sample : streamRequiredSamples) {
             assertTrue("Expected stream-required match: " + sample, AiSseParser.isStreamRequiredError(sample));

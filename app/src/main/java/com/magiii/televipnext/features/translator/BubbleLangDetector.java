@@ -69,6 +69,17 @@ public final class BubbleLangDetector {
     private static final String TR_UNIQUE_CHARS = "ğĞıİşŞ";
     private static final String FA_UNIQUE_CHARS = "\u067E\u0686\u0698\u06AF\u06A9\u06CC";
     private static final String UK_UNIQUE_CHARS = "їєґіЇЄҐІ";
+    private static final String SR_UNIQUE_CHARS = "јљњћђџѓќѕЈЉЊЋЂЏЃЌЅ";
+    private static final String RU_UNIQUE_CHARS = "ыэёЫЭЁ";
+    private static final Set<String> BG_STOPWORDS = wordSet(
+            "съм", "си", "сме", "сте", "са", "ще", "какво", "защо", "който", "която", "които",
+            "това", "тук", "има", "няма", "може", "трябва", "здравей", "благодаря", "добър",
+            "нещо", "всичко", "много", "още", "само", "вече", "ако", "или", "че", "към",
+            "във", "със", "български", "българия", "някой", "нищо", "повече", "преди", "след");
+    private static final Set<String> RU_STOPWORDS = wordSet(
+            "что", "это", "как", "привет", "спасибо", "очень", "просто", "можно", "нужно",
+            "здесь", "сейчас", "тоже", "только", "если", "нет", "для", "меня", "тебя",
+            "будет", "было", "есть", "который", "которая", "когда", "почему", "хорошо", "сегодня");
 
     private static final Map<String, String> LATIN_CACHE = Collections.synchronizedMap(
             new LinkedHashMap<String, String>(64, 0.75f, true) {
@@ -107,6 +118,8 @@ public final class BubbleLangDetector {
         int greek = 0;
         int latin = 0;
         boolean ukHint = false;
+        boolean srHint = false;
+        boolean ruHint = false;
         boolean faHint = false;
 
         for (int i = 0; i < stripped.length(); ) {
@@ -129,6 +142,8 @@ public final class BubbleLangDetector {
                 case CYRILLIC:
                     cyrillic++;
                     if (UK_UNIQUE_CHARS.indexOf(cp) >= 0) ukHint = true;
+                    if (SR_UNIQUE_CHARS.indexOf(cp) >= 0) srHint = true;
+                    if (RU_UNIQUE_CHARS.indexOf(cp) >= 0) ruHint = true;
                     break;
                 case ARABIC:
                     arabic++;
@@ -165,7 +180,7 @@ public final class BubbleLangDetector {
             return "zh";
         }
         if (cyrillic >= 2 && (cyrillic >= latin || cyrillic >= 4)) {
-            return ukHint ? "uk" : "ru";
+            return detectCyrillicLanguage(stripped, ukHint, srHint, ruHint);
         }
         if (arabic >= 2 && (arabic >= latin || arabic >= 4)) {
             return faHint ? "fa" : "ar";
@@ -194,6 +209,45 @@ public final class BubbleLangDetector {
         String detected = detectLatinLanguage(stripped);
         LATIN_CACHE.put(stripped, detected);
         return detected;
+    }
+
+    private static String detectCyrillicLanguage(
+            String text, boolean ukHint, boolean srHint, boolean ruHint) {
+        if (ukHint) return "uk";
+        if (srHint) return "sr";
+        if (ruHint) return "ru";
+
+        int bgScore = 0;
+        int ruScore = 0;
+        String lower = text.toLowerCase(Locale.ROOT);
+        int len = lower.length();
+        // In Bulgarian, 'ъ' is a common vowel (съм, към, път, български); in Russian it is a rare
+        // hard sign appearing only before iotated vowels (е, ё, ю, я).
+        for (int i = 0; i < len; i++) {
+            if (lower.charAt(i) == 'ъ') {
+                char next = (i + 1 < len) ? lower.charAt(i + 1) : 0;
+                if (next != 'е' && next != 'ё' && next != 'ю' && next != 'я') {
+                    bgScore += 4;
+                }
+            }
+        }
+
+        StringBuilder word = new StringBuilder();
+        for (int i = 0; i <= len; i++) {
+            char ch = i < len ? lower.charAt(i) : ' ';
+            if (Character.isLetter(ch)) {
+                word.append(ch);
+            } else if (word.length() > 0) {
+                String w = word.toString();
+                if (BG_STOPWORDS.contains(w)) bgScore += 3;
+                if (RU_STOPWORDS.contains(w)) ruScore += 3;
+                word.setLength(0);
+            }
+        }
+        if (bgScore > ruScore && bgScore >= 3) {
+            return "bg";
+        }
+        return "ru";
     }
 
     private static String detectLatinLanguage(String text) {

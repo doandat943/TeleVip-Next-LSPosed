@@ -495,6 +495,51 @@ public final class UiSheetSchema<S> {
             return this;
         }
 
+        public CardBuilder<S> chipGrid(
+                String optionId,
+                String titleKey,
+                String descKey,
+                Supplier<String[]> labelsSupplier,
+                int[] rowCounts,
+                ToIntFunction<S> selectedIndexGetter,
+                ObjIntConsumer<S> onSelectedIndex,
+                boolean withDivider) {
+            final UiOptionSpec opt = descKey != null
+                    ? UiOptionSpec.of(optionId, titleKey, descKey)
+                    : UiOptionSpec.of(optionId, titleKey);
+            final int[] countsCopy = rowCounts != null ? rowCounts.clone() : null;
+            items.add(new ItemSpec<S>() {
+                @Override
+                public UiOptionSpec optionSpec() {
+                    return opt;
+                }
+
+                @Override
+                public void render(
+                        UiSheetScope ui,
+                        LinearLayout card,
+                        S state,
+                        Runnable ensureMasterEnabled,
+                        Runnable persist,
+                        Runnable onChanged,
+                        List<Runnable> refreshHooks) {
+                    UiSheetComponents.ChipGridRow row = ui.chipGrid(
+                            card, opt,
+                            labelsSupplier.get(),
+                            countsCopy,
+                            () -> selectedIndexGetter.applyAsInt(state),
+                            idx -> {
+                                onSelectedIndex.accept(state, idx);
+                                ensureMasterEnabled.run();
+                                persist.run();
+                            },
+                            withDivider);
+                    refreshHooks.add(row::syncSelection);
+                }
+            });
+            return this;
+        }
+
         public CardBuilder<S> intPresets(
                 String optionId,
                 String titleKey,

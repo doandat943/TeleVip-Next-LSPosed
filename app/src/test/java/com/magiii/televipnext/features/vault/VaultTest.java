@@ -645,6 +645,25 @@ public class VaultTest {
         assertTrue(voiceArgs.contains("%.ogg"));
     }
 
+    @Test
+    public void legacyPreV2VaultBackupFormatAndDatabaseOnDowngradeAreSupported() throws Exception {
+        String legacyVault = "{\"format\":\"televip_vault\",\"version\":1,\"modules\":{}}";
+        assertTrue(VaultBackupCodec.parseFromJson(legacyVault, 0, null).validFormat);
+        assertTrue(VaultBackupCodec.inspectFromStream(
+                new ByteArrayInputStream(legacyVault.getBytes(StandardCharsets.UTF_8))).validFormat);
+
+        String legacySettings = "{\"format\":\"televip_settings\",\"version\":1,\"settings\":{}}";
+        VaultBackupCodec.BackupSummary wrong = VaultBackupCodec.inspectFromStream(
+                new ByteArrayInputStream(legacySettings.getBytes(StandardCharsets.UTF_8)));
+        assertFalse(wrong.validFormat);
+        assertTrue(wrong.isSettingsBackup);
+
+        // VaultDatabase overrides onDowngrade(SQLiteDatabase, int, int) to avoid SQLiteException on build rollback
+        java.lang.reflect.Method onDowngrade = VaultDatabase.class.getDeclaredMethod(
+                "onDowngrade", android.database.sqlite.SQLiteDatabase.class, int.class, int.class);
+        assertNotNull(onDowngrade);
+    }
+
     private static void deleteRecursively(File f) {
         if (f == null || !f.exists()) return;
         File[] children = f.listFiles();

@@ -606,4 +606,18 @@ public class SettingsBackupCodecTest {
         assertTrue(resetKeys.contains(Keys.ChatScreenData));
         assertTrue(resetKeys.contains(Keys.DisableNextTopic));
     }
+
+    @Test
+    public void parseAcceptsLegacyPreV2SettingsFormatIdWhileExportUsesV2FormatId() {
+        String legacyJson = "{\"format\":\"televip_settings\",\"version\":1,\"settings\":{\""
+                + Keys.HideTypingText + "\":true}}";
+        SettingsBackupCodec.ParseResult parsed = SettingsBackupCodec.parseFromJson(legacyJson);
+        assertTrue("Legacy v1.5.2 televip_settings format must be accepted on import", parsed.validFormat);
+        assertEquals(Boolean.TRUE, parsed.flatSettings.get(Keys.HideTypingText));
+
+        SettingsBackupCodec.ExportOutcome exported = SettingsBackupCodec.exportToJson(
+                Collections.singletonMap(Keys.HideTypingText, Boolean.TRUE), "2.0.0", false);
+        assertEquals(SettingsBackupCodec.FORMAT_ID,
+                com.google.gson.JsonParser.parseString(exported.json).getAsJsonObject().get("format").getAsString());
+    }
 }

@@ -149,6 +149,12 @@ public final class VaultDatabase extends SQLiteOpenHelper {
         onCreate(db);
     }
 
+    @Override
+    public void onDowngrade(SQLiteDatabase db, int oldVersion, int newVersion) {
+        Logger.w("VaultDatabase: schema downgrade v" + oldVersion + " -> v" + newVersion + ", preserving existing tables");
+        onCreate(db);
+    }
+
     private static void ensureColumn(SQLiteDatabase db, String table, String column, String definition) {
         Cursor c = null;
         boolean exists = false;

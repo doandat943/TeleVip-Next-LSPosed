@@ -42,6 +42,7 @@ public final class TranslatorConfig {
             {"zh-TW", "繁體中文"},
             {"ru", "Русский"},
             {"uk", "Українська"},
+            {"bg", "Български"},
             {"ja", "日本語"},
             {"ko", "한국어"},
             {"es", "Español"},

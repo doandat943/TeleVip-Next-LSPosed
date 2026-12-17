@@ -284,7 +284,7 @@ public final class TranslatorHooks {
                 }
             }
             Object peerObj = MappedReflect.getObject(req, "TL_messages_translateText", "peer");
-            final boolean peerWasPresent = (peerObj != null);
+            final boolean peerWasPresent = (peerObj != null && !GhostPeerResolver.isEmptyInputPeer(peerObj));
             final long directDid = peerWasPresent
                     ? GhostPeerResolver.dialogIdFromInputPeer(peerObj, account)
                     : resolveForegroundChatDialogId(account);
@@ -441,6 +441,19 @@ public final class TranslatorHooks {
      *         returns {@code null} (blocked) regardless of {@code st.autoFallback}.</li>
      * </ul>
      */
+    static boolean shouldUnrestrictLanguage(State st, String lang, String appLocaleLang) {
+        if (st == null) return false;
+        if (st.alwaysShowTranslate) return true;
+        if (!st.forceGlobalTranslate) return false;
+        String langBase = BubbleLangDetector.toBaseLangCode(lang);
+        if (langBase.isEmpty()) return true;
+        String effectiveTarget = (st.targetLangOverride != null && !st.targetLangOverride.trim().isEmpty())
+                ? st.targetLangOverride.trim()
+                : appLocaleLang;
+        String targetBase = BubbleLangDetector.toBaseLangCode(effectiveTarget);
+        return targetBase.isEmpty() || !langBase.equals(targetBase);
+    }
+
     static State prepareDirectTextPrivacySafeState(
             int account,
             long resolvedDialogId,
@@ -535,7 +548,14 @@ public final class TranslatorHooks {
             protected void beforeMethod(MethodHookParam param) {
                 if (!isFeatureEnabled()) return;
                 State st = TranslatorConfig.getState();
-                if (st.alwaysShowTranslate || st.forceGlobalTranslate) {
+                String lang = (param.args != null && param.args.length > 0 && param.args[0] instanceof String)
+                        ? (String) param.args[0] : null;
+                String appLang = "";
+                try {
+                    java.util.Locale loc = new com.magiii.televipnext.telegram.virtuals.messenger.LocaleController().getCurrentLocale();
+                    if (loc != null) appLang = loc.getLanguage();
+                } catch (Throwable ignored) {}
+                if (shouldUnrestrictLanguage(st, lang, appLang)) {
                     param.setResult(Boolean.FALSE);
                 }
             }
@@ -885,7 +905,7 @@ public final class TranslatorHooks {
             RichMessageTranslator.PreparedBatch batch = RichMessageTranslator.prepare(direct, richMessageCls);
             if (batch == null) return;
             Object peerObj = MappedReflect.getObject(req, "TL_messages_translateRichMessage", "peer");
-            final boolean peerWasPresent = (peerObj != null);
+            final boolean peerWasPresent = (peerObj != null && !GhostPeerResolver.isEmptyInputPeer(peerObj));
             final long directDid = peerWasPresent
                     ? GhostPeerResolver.dialogIdFromInputPeer(peerObj, account)
                     : resolveForegroundChatDialogId(account);

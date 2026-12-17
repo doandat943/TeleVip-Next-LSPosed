@@ -24,13 +24,14 @@ public final class CallRecordingSheet {
             .state(CallRecordConfig::loadCopy, CallRecordConfig::save)
             .pinnedMaster(s -> s.enabled, (s, v) -> s.enabled = v)
             .card(Keys.CallRecordAutoSection, 0xFF0EA5E9, UiVectorIcons.ICON_CONNECTIONS, c -> c
-                    .chips("AutoMode", Keys.CallRecordAutoMode, null,
+                    .chipGrid("AutoMode", Keys.CallRecordAutoMode, null,
                             () -> new String[]{
                                     Translator.get(Keys.CallRecordAutoOff),
                                     Translator.get(Keys.CallRecordAutoAll),
                                     Translator.get(Keys.CallRecordAutoPrivate),
                                     Translator.get(Keys.CallRecordAutoGroup)
                             },
+                            new int[]{2, 2},
                             s -> CallRecordConfig.sanitizeAutoMode(s.autoRecordMode),
                             (s, idx) -> s.autoRecordMode = CallRecordConfig.sanitizeAutoMode(idx),
                             false))

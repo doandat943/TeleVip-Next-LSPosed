@@ -552,4 +552,52 @@ public class TranslatorEngineTest {
         assertNotNull(safeDeeplx);
         assertFalse(safeDeeplx.autoFallback);
     }
+
+    @SuppressWarnings("unused")
+    private static final class TL_inputPeerEmpty {
+        long channel_id = 0L;
+        long chat_id = 0L;
+        long user_id = 0L;
+    }
+
+    @SuppressWarnings("unused")
+    private static final class TL_inputPeerUserFake {
+        long channel_id = 0L;
+        long chat_id = 0L;
+        long user_id = 12345L;
+    }
+
+    @Test
+    public void targetLangOverrideRespectsAppLocaleBulgarianDetectionAndEmptyInputPeer() {
+        // 1. OS locale is "en" while Telegram UI is "vi" and user set targetLangOverride="bg"
+        State st = new State();
+        st.targetLangOverride = "bg";
+        assertEquals("bg", TranslatorEngine.resolveTargetLang(st, "vi", "vi", "en"));
+        assertEquals("bg", TranslatorEngine.resolveTargetLang(st, "en", "vi", "en"));
+        // Explicit 3rd-language picker choice ("ja") still wins
+        assertEquals("ja", TranslatorEngine.resolveTargetLang(st, "ja", "vi", "en"));
+        assertEquals("Bulgarian", TranslatorEngine.normalizeLangCode(TranslatorConfig.PROVIDER_OPENAI, "bg"));
+
+        // 2. isLanguageRestricted does not unrestrict user's own target language unless alwaysShowTranslate=true
+        st.forceGlobalTranslate = true;
+        st.alwaysShowTranslate = false;
+        assertFalse(TranslatorHooks.shouldUnrestrictLanguage(st, "bg", "en"));
+        assertTrue(TranslatorHooks.shouldUnrestrictLanguage(st, "en", "en"));
+        st.targetLangOverride = "";
+        assertFalse(TranslatorHooks.shouldUnrestrictLanguage(st, "vi", "vi"));
+        assertTrue(TranslatorHooks.shouldUnrestrictLanguage(st, "ru", "vi"));
+        st.alwaysShowTranslate = true;
+        assertTrue(TranslatorHooks.shouldUnrestrictLanguage(st, "vi", "vi"));
+
+        // 3. Bulgarian Cyrillic detection distinguishes Bulgarian from Russian & Ukrainian
+        assertEquals("bg", BubbleLangDetector.detectLanguage("Здравей, това е български текст и съм много доволен"));
+        assertEquals("bg", BubbleLangDetector.detectLanguage("Благодаря ти, ще дойда към пет часа"));
+        assertEquals("ru", BubbleLangDetector.detectLanguage("Привет, это русский текст и всё работает отлично"));
+        assertEquals("uk", BubbleLangDetector.detectLanguage("Привіт, це український текст з їжаком"));
+
+        // 4. TL_inputPeerEmpty must be treated as empty (no false privacy block outside Secret/Hidden chats)
+        assertTrue(GhostPeerResolver.isEmptyInputPeer(null));
+        assertTrue(GhostPeerResolver.isEmptyInputPeer(new TL_inputPeerEmpty()));
+        assertFalse(GhostPeerResolver.isEmptyInputPeer(new TL_inputPeerUserFake()));
+    }
 }

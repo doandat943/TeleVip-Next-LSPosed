@@ -37,6 +37,23 @@ public final class GhostPeerResolver {
         return (int) (dialogId & 0xFFFFFFFFL);
     }
 
+    public static boolean isEmptyInputPeer(Object rawPeer) {
+        if (rawPeer == null) return true;
+        String simpleName = rawPeer.getClass().getSimpleName();
+        if (simpleName.contains("InputPeerEmpty") || simpleName.contains("inputPeerEmpty")) {
+            return true;
+        }
+        long channelId = MappedReflect.getLong(rawPeer, "TLRPC$InputPeer", "channel_id");
+        if (channelId != 0L) return false;
+        long chatId = MappedReflect.getLong(rawPeer, "TLRPC$InputPeer", "chat_id");
+        if (chatId != 0L) return false;
+        long userId = MappedReflect.getLong(rawPeer, "TLRPC$InputPeer", "user_id");
+        if (userId != 0L) return false;
+        return !com.magiii.televipnext.core.classes.ClassLoad.isTlInstance(
+                rawPeer, "org.telegram.tgnet.TLRPC$TL_inputPeerSelf", "TL_inputPeerSelf")
+                && !simpleName.contains("Self");
+    }
+
     public static long dialogIdFromInputPeer(Object rawPeer, int account) {
         if (rawPeer == null) return 0L;
         long channelId = MappedReflect.getLong(rawPeer, "TLRPC$InputPeer", "channel_id");

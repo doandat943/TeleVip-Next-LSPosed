@@ -41,6 +41,7 @@ import java.util.zip.ZipOutputStream;
 public final class VaultBackupCodec {
 
     public static final String FORMAT_ID = "televipnext_vault";
+    public static final String LEGACY_FORMAT_ID = "televip_vault";
     public static final int SCHEMA_VERSION = 1;
     public static final String ZIP_MANIFEST_ENTRY = "vault.json";
     public static final String ZIP_MEDIA_PREFIX = "media/";

@@ -280,10 +280,22 @@ public final class TranslatorEngine {
 
     /**
      * Resolves effective target language: honors an explicit per-request language switch (e.g. from
-     * Telegram's TranslateAlert2 language picker) when it differs from the device/app default, while
-     * using {@link State#targetLangOverride} as the default target language otherwise.
+     * Telegram's TranslateAlert2 language picker) when it differs from BOTH Telegram's UI language
+     * and the Android OS locale, while using {@link State#targetLangOverride} otherwise.
      */
     static String resolveTargetLang(State st, String requestedToLang) {
+        String appLang = "";
+        try {
+            Locale appLoc = new com.magiii.televipnext.telegram.virtuals.messenger.LocaleController().getCurrentLocale();
+            if (appLoc != null) {
+                appLang = appLoc.getLanguage();
+            }
+        } catch (Throwable ignored) {}
+        String osLang = Locale.getDefault() != null ? Locale.getDefault().getLanguage() : "";
+        return resolveTargetLang(st, requestedToLang, appLang, osLang);
+    }
+
+    static String resolveTargetLang(State st, String requestedToLang, String appLocaleLang, String osLocaleLang) {
         String req = requestedToLang != null ? requestedToLang.trim() : "";
         String override = (st != null && st.targetLangOverride != null) ? st.targetLangOverride.trim() : "";
         if (override.isEmpty()) {
@@ -292,12 +304,20 @@ public final class TranslatorEngine {
         if (req.isEmpty()) {
             return override;
         }
-        String defaultBase = BubbleLangDetector.toBaseLangCode(Locale.getDefault().getLanguage());
         String reqBase = BubbleLangDetector.toBaseLangCode(req);
-        if (!defaultBase.isEmpty() && !reqBase.isEmpty() && !reqBase.equals(defaultBase)) {
-            return req;
+        if (reqBase.isEmpty()) {
+            return override;
         }
-        return override;
+        String appBase = BubbleLangDetector.toBaseLangCode(appLocaleLang);
+        String osBase = BubbleLangDetector.toBaseLangCode(osLocaleLang);
+        if ((!appBase.isEmpty() && reqBase.equals(appBase))
+                || (!osBase.isEmpty() && reqBase.equals(osBase))) {
+            return override;
+        }
+        if (appBase.isEmpty() && osBase.isEmpty()) {
+            return override;
+        }
+        return req;
     }
 
     static List<String> buildProviderChain(State st) {
@@ -383,6 +403,7 @@ public final class TranslatorEngine {
                 if ("en".equals(lower)) return "English";
                 if ("ru".equals(lower)) return "Russian";
                 if ("uk".equals(lower)) return "Ukrainian";
+                if ("bg".equals(lower)) return "Bulgarian";
                 if ("ja".equals(lower)) return "Japanese";
                 if ("ko".equals(lower)) return "Korean";
                 if ("es".equals(lower)) return "Spanish";
