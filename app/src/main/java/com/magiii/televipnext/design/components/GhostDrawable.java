@@ -21,14 +21,39 @@ public class GhostDrawable extends Drawable {
     private final Path eyeLeft;
     private final Path eyeRight;
     private final Paint eyePaint;
+    private final boolean outlineOnly;
+    private final int intrinsicSizePx;
 
     public GhostDrawable() {
-        this(Color.WHITE, 0xFF000000);
+        this(Color.WHITE, 0xFF000000, false, -1);
     }
 
     public GhostDrawable(int bodyColor, int eyeColor) {
+        this(bodyColor, eyeColor, false, -1);
+    }
+
+    /**
+     * Creates a crisp monochrome outline ghost matching Telegram's 24dp navigation drawer icon
+     * stroke weight so {@code BackupImageView}'s theme {@code PorterDuffColorFilter} tints both
+     * outline and eyes natively across Day, Night, and custom themes.
+     */
+    public static GhostDrawable createMonochromeOutline(int sizePx) {
+        return new GhostDrawable(Color.WHITE, Color.WHITE, true, sizePx);
+    }
+
+    private GhostDrawable(int bodyColor, int eyeColor, boolean outlineOnly, int intrinsicSizePx) {
+        this.outlineOnly = outlineOnly;
+        this.intrinsicSizePx = intrinsicSizePx;
+
         paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        paint.setStyle(Paint.Style.FILL);
+        if (outlineOnly) {
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(1.85f);
+            paint.setStrokeCap(Paint.Cap.ROUND);
+            paint.setStrokeJoin(Paint.Join.ROUND);
+        } else {
+            paint.setStyle(Paint.Style.FILL);
+        }
         paint.setColor(bodyColor);
 
         // جسم الشبح
@@ -77,29 +102,47 @@ public class GhostDrawable extends Drawable {
             canvas.scale(scaleX, scaleY);
         }
 
-        AtmospherePack pack = AtmosphereEngine.resolveActivePack();
-        if (pack.isActive() && pack.emblemHatStyle != AtmospherePack.EmblemHatStyle.NONE) {
-            // Center combined ghost + cultural/holiday emblem hat (e.g. Vietnamese Nón Lá, Santa Hat)
+        if (outlineOnly) {
             canvas.save();
-            canvas.translate(12f, 21.6f);
-            canvas.scale(0.78f, 0.78f);
-            canvas.translate(-12f, -21.6f);
+            canvas.translate(12f, 12f);
+            canvas.scale(0.88f, 0.88f);
+            canvas.translate(-12f, -12f);
             canvas.drawPath(bodyPath, paint);
             canvas.drawPath(eyeLeft, eyePaint);
             canvas.drawPath(eyeRight, eyePaint);
             canvas.restore();
-
-            AtmosphereArtwork.drawEmblemAccessory(canvas, pack.emblemHatStyle, 11.6f, 7.45f, 0.94f);
         } else {
-            // رسم الجسم
-            canvas.drawPath(bodyPath, paint);
+            AtmospherePack pack = AtmosphereEngine.resolveActivePack();
+            if (pack.isActive() && pack.emblemHatStyle != AtmospherePack.EmblemHatStyle.NONE) {
+                // Center combined ghost + cultural/holiday emblem hat (e.g. Vietnamese Nón Lá, Santa Hat)
+                canvas.save();
+                canvas.translate(12f, 21.6f);
+                canvas.scale(0.78f, 0.78f);
+                canvas.translate(-12f, -21.6f);
+                canvas.drawPath(bodyPath, paint);
+                canvas.drawPath(eyeLeft, eyePaint);
+                canvas.drawPath(eyeRight, eyePaint);
+                canvas.restore();
 
-            // رسم العيون
-            canvas.drawPath(eyeLeft, eyePaint);
-            canvas.drawPath(eyeRight, eyePaint);
+                AtmosphereArtwork.drawEmblemAccessory(canvas, pack.emblemHatStyle, 11.6f, 7.45f, 0.94f);
+            } else {
+                canvas.drawPath(bodyPath, paint);
+                canvas.drawPath(eyeLeft, eyePaint);
+                canvas.drawPath(eyeRight, eyePaint);
+            }
         }
 
         canvas.restore();
+    }
+
+    @Override
+    public int getIntrinsicWidth() {
+        return intrinsicSizePx;
+    }
+
+    @Override
+    public int getIntrinsicHeight() {
+        return intrinsicSizePx;
     }
 
     @Override

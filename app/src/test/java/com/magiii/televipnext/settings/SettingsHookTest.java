@@ -197,4 +197,39 @@ public class SettingsHookTest {
         assertEquals(Integer.valueOf(ClassicProfileSettingsHook.DIFF_ID_TELEVIP_SETTINGS), diffIds.get(7));
         assertEquals(Integer.valueOf(ClassicProfileSettingsHook.DIFF_ID_TELEVIP_SETTINGS_SHADOW), diffIds.get(8));
     }
+
+    private static final class FakeObfDrawerLayoutAdapter {
+        @SuppressWarnings("unused")
+        void t(Object holder, int position) {}
+
+        @SuppressWarnings("unused")
+        int d(int position) { return 0; }
+    }
+
+    private static final class FakeStdDrawerLayoutAdapter {
+        @SuppressWarnings("unused")
+        void onBindViewHolder(Object holder, int position) {}
+    }
+
+    private static final class FakeAmbiguousDrawerLayoutAdapter {
+        @SuppressWarnings("unused")
+        void a(Object holder, int position) {}
+
+        @SuppressWarnings("unused")
+        void b(Object holder, int position) {}
+    }
+
+    @Test
+    public void drawerBindMethodResolvesStandardAndUniqueR8AndRejectsAmbiguity() {
+        Method obf = SettingsHook.resolveDrawerBindMethod(FakeObfDrawerLayoutAdapter.class);
+        assertNotNull(obf);
+        assertEquals("t", obf.getName());
+
+        Method std = SettingsHook.resolveDrawerBindMethod(FakeStdDrawerLayoutAdapter.class);
+        assertNotNull(std);
+        assertEquals("onBindViewHolder", std.getName());
+
+        assertNull(SettingsHook.resolveDrawerBindMethod(FakeAmbiguousDrawerLayoutAdapter.class));
+        assertNull(SettingsHook.resolveDrawerBindMethod(null));
+    }
 }

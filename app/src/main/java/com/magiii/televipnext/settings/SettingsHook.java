@@ -1,5 +1,6 @@
 package com.magiii.televipnext.settings;
 
+import android.graphics.drawable.Drawable;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -871,6 +872,26 @@ public class SettingsHook {
             );
         }
 
+        final String getIdName = Obfuscate.getMethodName("DrawerLayoutAdapter", "getId");
+        Method drawerBindMethod = resolveDrawerBindMethod(dlaClass);
+        if (drawerBindMethod != null && getIdName != null) {
+            XposedCompat.hookMethod(drawerBindMethod, new BaseMethodHook() {
+                @Override
+                protected void afterMethod(MethodHookParam param) {
+                    if (param.args == null || param.args.length < 2 || !(param.args[1] instanceof Integer)) {
+                        return;
+                    }
+                    int position = (Integer) param.args[1];
+                    Object res = ReflectHelper.callMethod(param.thisObject, getIdName, position);
+                    if (!(res instanceof Integer) || (Integer) res != TELEVIPNEXT_ITEM_ID) {
+                        return;
+                    }
+                    View itemView = extractViewHolderItemView(param.args[0]);
+                    applyDrawerGhostIcon(itemView);
+                }
+            });
+        }
+
         final Class<?> launchCls = ClassLoad.getClass(ClassNames.LAUNCH_ACTIVITY);
         if (launchCls == null) return;
 
@@ -898,7 +919,6 @@ public class SettingsHook {
                         launchObj, "LaunchActivity", "drawerLayoutAdapter");
                 if (drawerLayoutAdapter == null) return;
 
-                String getIdName = Obfuscate.getMethodName("DrawerLayoutAdapter", "getId");
                 Object res = ReflectHelper.callMethod(drawerLayoutAdapter, getIdName, position);
                 if (!(res instanceof Integer) || (Integer) res != TELEVIPNEXT_ITEM_ID) {
                     return;
@@ -1041,6 +1061,71 @@ public class SettingsHook {
             }
         }
         return -1;
+    }
+
+    static Method resolveDrawerBindMethod(Class<?> dlaClass) {
+        if (dlaClass == null) return null;
+        Method fallback = null;
+        int candidates = 0;
+        for (Method m : dlaClass.getDeclaredMethods()) {
+            int mod = m.getModifiers();
+            if (Modifier.isStatic(mod) || Modifier.isAbstract(mod) || m.isSynthetic() || m.isBridge()) {
+                continue;
+            }
+            if (m.getReturnType() != void.class) continue;
+            Class<?>[] pt = m.getParameterTypes();
+            if (pt.length == 2 && !pt[0].isPrimitive() && pt[1] == int.class) {
+                if ("onBindViewHolder".equals(m.getName())) {
+                    return m;
+                }
+                fallback = m;
+                candidates++;
+            }
+        }
+        return candidates == 1 ? fallback : null;
+    }
+
+    static boolean applyDrawerGhostIcon(View drawerCell) {
+        if (!(drawerCell instanceof ViewGroup)) return false;
+        ViewGroup vg = (ViewGroup) drawerCell;
+        for (int i = 0; i < vg.getChildCount(); i++) {
+            View child = vg.getChildAt(i);
+            if (child == null) continue;
+            Method setDrawable = ReflectHelper.findMethodExactIfExists(
+                    child.getClass(), "setImageDrawable", Drawable.class);
+            if (setDrawable != null) {
+                try {
+                    float density = child.getResources() != null
+                            ? child.getResources().getDisplayMetrics().density
+                            : 3f;
+                    int sizePx = Math.max(1, Math.round(24f * density));
+                    setDrawable.setAccessible(true);
+                    setDrawable.invoke(child, GhostDrawable.createMonochromeOutline(sizePx));
+                    child.invalidate();
+                    return true;
+                } catch (Throwable t) {
+                    Logger.e(t);
+                    return false;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static View extractViewHolderItemView(Object holder) {
+        if (holder == null) return null;
+        for (Class<?> c = holder.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+            for (Field f : c.getDeclaredFields()) {
+                if (!Modifier.isStatic(f.getModifiers()) && View.class.isAssignableFrom(f.getType())) {
+                    try {
+                        f.setAccessible(true);
+                        Object v = f.get(holder);
+                        if (v instanceof View) return (View) v;
+                    } catch (Throwable ignored) {}
+                }
+            }
+        }
+        return null;
     }
 
     static Object resolveLaunchInstance(Object thisObject, Class<?> launchCls) {
