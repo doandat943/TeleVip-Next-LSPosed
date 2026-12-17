@@ -715,6 +715,42 @@ public final class LiquidGlassResolver {
         ctx.addField("ActionBar", "glassBackDrawable", writtenBbdFields.get(1));
         ctx.addField("ActionBar", "glassMenuDrawable", writtenBbdFields.get(2));
 
+        String factoryCreate = null;
+        String bbdSetColorProvider = null;
+        String bbdSetPadding = null;
+        String bbdSetRadius = null;
+        for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
+                abDesc, setupMeth.name, setupMeth.paramDescs, null)) {
+            if (factoryCreate == null && factoryDesc.equals(ref.ownerDesc)
+                    && bbdDesc.equals(ref.returnDesc) && ref.paramDescs.length == 3
+                    && "Landroid/view/View;".equals(ref.paramDescs[0])
+                    && "Z".equals(ref.paramDescs[2])) {
+                factoryCreate = ref.name;
+            } else if (bbdDesc.equals(ref.ownerDesc) && "V".equals(ref.returnDesc) && ref.paramDescs.length == 1) {
+                String p0 = ref.paramDescs[0];
+                if (bbdSetPadding == null && "I".equals(p0)) {
+                    bbdSetPadding = ref.name;
+                } else if (bbdSetRadius == null && "F".equals(p0)) {
+                    bbdSetRadius = ref.name;
+                } else if (bbdSetColorProvider == null && p0 != null && p0.startsWith("L")
+                        && !p0.startsWith("Landroid/") && !p0.startsWith("Ljava/")) {
+                    bbdSetColorProvider = ref.name;
+                }
+            }
+        }
+        if (factoryCreate != null) {
+            ctx.addMethod("BlurredBackgroundDrawableViewFactory", "create", factoryCreate);
+        }
+        if (bbdSetColorProvider != null) {
+            ctx.addMethod("BlurredBackgroundDrawable", "setColorProvider", bbdSetColorProvider);
+        }
+        if (bbdSetPadding != null) {
+            ctx.addMethod("BlurredBackgroundDrawable", "setPadding", bbdSetPadding);
+        }
+        if (bbdSetRadius != null) {
+            ctx.addMethod("BlurredBackgroundDrawable", "setRadius", bbdSetRadius);
+        }
+
         List<String> writtenBools = new ArrayList<>();
         String factoryField = null;
         String colorProviderField = null;

@@ -117,13 +117,26 @@ public class LiquidGlassTest {
         assertEquals(0.5f, LiquidGlass.computeBlurRadius(1.0f, 25), 0.001f);
         assertEquals(0.0f, LiquidGlass.computeBlurRadius(0.0f, 50), 0.001f);
 
-        assertFalse(LiquidGlass.shouldEnableNativeHeaderGlass(LiquidGlass.MODE_ON, false, true));
-        assertTrue(LiquidGlass.shouldEnableNativeHeaderGlass(LiquidGlass.MODE_ON, true, false));
-        assertTrue(LiquidGlass.shouldEnableNativeHeaderGlass(LiquidGlass.MODE_ON, true, true));
-        assertTrue(LiquidGlass.shouldEnableNativeHeaderGlass(LiquidGlass.MODE_DEFAULT, true, true));
-        assertFalse(LiquidGlass.shouldEnableNativeHeaderGlass(LiquidGlass.MODE_DEFAULT, true, false));
-        assertFalse(LiquidGlass.shouldEnableNativeHeaderGlass(LiquidGlass.MODE_OFF, true, true));
-        assertFalse(LiquidGlass.shouldEnableNativeHeaderGlass(LiquidGlass.MODE_NO_BLUR, true, true));
+        assertEquals(LiquidGlass.HEADER_STYLE_OFF,
+                LiquidGlass.resolveEffectiveHeaderStyle(LiquidGlass.MODE_ON, LiquidGlass.HEADER_STYLE_OFF, true));
+        assertEquals(LiquidGlass.HEADER_STYLE_PILLS,
+                LiquidGlass.resolveEffectiveHeaderStyle(LiquidGlass.MODE_ON, LiquidGlass.HEADER_STYLE_PILLS, false));
+        assertEquals(LiquidGlass.HEADER_STYLE_BAR,
+                LiquidGlass.resolveEffectiveHeaderStyle(LiquidGlass.MODE_ON, LiquidGlass.HEADER_STYLE_BAR, true));
+        assertEquals(LiquidGlass.HEADER_STYLE_PILLS,
+                LiquidGlass.resolveEffectiveHeaderStyle(LiquidGlass.MODE_DEFAULT, LiquidGlass.HEADER_STYLE_PILLS, true));
+        assertEquals(LiquidGlass.HEADER_STYLE_BAR,
+                LiquidGlass.resolveEffectiveHeaderStyle(LiquidGlass.MODE_DEFAULT, LiquidGlass.HEADER_STYLE_BAR, true));
+        assertEquals(LiquidGlass.HEADER_STYLE_OFF,
+                LiquidGlass.resolveEffectiveHeaderStyle(LiquidGlass.MODE_DEFAULT, LiquidGlass.HEADER_STYLE_PILLS, false));
+        assertEquals(LiquidGlass.HEADER_STYLE_OFF,
+                LiquidGlass.resolveEffectiveHeaderStyle(LiquidGlass.MODE_OFF, LiquidGlass.HEADER_STYLE_BAR, true));
+        assertEquals(LiquidGlass.HEADER_STYLE_OFF,
+                LiquidGlass.resolveEffectiveHeaderStyle(LiquidGlass.MODE_NO_BLUR, LiquidGlass.HEADER_STYLE_PILLS, true));
+        assertEquals(LiquidGlass.HEADER_STYLE_BAR,
+                LiquidGlass.resolveEffectiveHeaderStyle(LiquidGlass.MODE_ON, 99, true));
+        assertEquals(LiquidGlass.HEADER_STYLE_OFF,
+                LiquidGlass.resolveEffectiveHeaderStyle(LiquidGlass.MODE_ON, -5, true));
     }
 
     @Test
@@ -175,11 +188,12 @@ public class LiquidGlassTest {
         assertEquals(LiquidGlass.PRESET_CUSTOM, LiquidGlass.detectActivePreset(55, 70, 120, 140, 165, 35, 50, 80));
         assertEquals(LiquidGlass.PRESET_CUSTOM, LiquidGlass.detectActivePreset(55, 70, 120, 140, 165, 35, 55, 75));
 
-        assertTrue(LiquidGlass.isDefaultTuning(100, 100, 100, 100, 150, 0, 0, 100, false, false));
-        assertFalse(LiquidGlass.isDefaultTuning(100, 100, 100, 100, 150, 0, 0, 100, true, false));
-        assertFalse(LiquidGlass.isDefaultTuning(100, 100, 100, 100, 150, 0, 0, 100, false, true));
-        assertFalse(LiquidGlass.isDefaultTuning(100, 100, 100, 100, 150, 0, 0, 80, false, false));
-        assertFalse(LiquidGlass.isDefaultTuning(55, 70, 120, 140, 165, 35, 55, 80, false, false));
+        assertTrue(LiquidGlass.isDefaultTuning(100, 100, 100, 100, 150, 0, 0, 100, false, LiquidGlass.HEADER_STYLE_OFF));
+        assertFalse(LiquidGlass.isDefaultTuning(100, 100, 100, 100, 150, 0, 0, 100, true, LiquidGlass.HEADER_STYLE_OFF));
+        assertFalse(LiquidGlass.isDefaultTuning(100, 100, 100, 100, 150, 0, 0, 100, false, LiquidGlass.HEADER_STYLE_PILLS));
+        assertFalse(LiquidGlass.isDefaultTuning(100, 100, 100, 100, 150, 0, 0, 100, false, LiquidGlass.HEADER_STYLE_BAR));
+        assertFalse(LiquidGlass.isDefaultTuning(100, 100, 100, 100, 150, 0, 0, 80, false, LiquidGlass.HEADER_STYLE_OFF));
+        assertFalse(LiquidGlass.isDefaultTuning(55, 70, 120, 140, 165, 35, 55, 80, false, LiquidGlass.HEADER_STYLE_OFF));
     }
 
     @Test

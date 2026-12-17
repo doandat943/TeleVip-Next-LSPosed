@@ -392,6 +392,8 @@ public class Keys {
     public static final String LiquidGlassExpandAllDesc = "LiquidGlassExpandAllDesc";
     public static final String LiquidGlassHeader = "LiquidGlassHeader";
     public static final String LiquidGlassHeaderDesc = "LiquidGlassHeaderDesc";
+    public static final String LiquidGlassHeaderPills = "LiquidGlassHeaderPills";
+    public static final String LiquidGlassHeaderBar = "LiquidGlassHeaderBar";
     public static final String LiquidGlassReset = "LiquidGlassReset";
     public static final String NativeBuiltInHint = "NativeBuiltInHint";
     public static final String NativeBuiltInHintNoJump = "NativeBuiltInHintNoJump";

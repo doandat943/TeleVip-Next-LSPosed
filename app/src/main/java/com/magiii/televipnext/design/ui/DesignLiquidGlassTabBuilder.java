@@ -261,16 +261,25 @@ final class DesignLiquidGlassTabBuilder {
                     if (onGlassChanged != null) onGlassChanged.run();
                 },
                 true);
-        final UiDesign.PillSwitchView headerSw = ui.toggle(
+        final String[] headerStyleLabels = new String[]{
+                Translator.get(Keys.LiquidGlassOff),
+                Translator.get(Keys.LiquidGlassHeaderPills),
+                Translator.get(Keys.LiquidGlassHeaderBar)
+        };
+        final UiSheetComponents.ChipGridRow headerStyleRow = ui.chipGrid(
                 expandWrap,
                 DesignStudioSheet.OPT_GLASS_HEADER,
-                LiquidGlass::isHeaderGlass,
-                LiquidGlass::setHeaderGlass,
-                () -> {
+                headerStyleLabels,
+                new int[]{3},
+                LiquidGlass::getHeaderStyle,
+                idx -> {
+                    LiquidGlass.setHeaderStyle(idx);
                     refreshUiState[0].run();
                     if (onGlassChanged != null) onGlassChanged.run();
                 },
                 true);
+        UiSheetComponents.addCardHint(activity, p, rtl, expandWrap,
+                Translator.getOrDefault(Keys.LiquidGlassHeaderDesc, ""));
         coverageCard.addView(expandWrap, UiSheetComponents.matchWrap());
 
         final TextView resetRow = ui.action(
@@ -291,7 +300,7 @@ final class DesignLiquidGlassTabBuilder {
                                     sliderRows[i].syncValue(sliderGetters[i].getAsInt());
                                 }
                                 expandSw.setChecked(false, true);
-                                headerSw.setChecked(false, true);
+                                headerStyleRow.syncSelection();
                                 refreshUiState[0].run();
                                 if (onGlassChanged != null) onGlassChanged.run();
                             })
@@ -314,7 +323,8 @@ final class DesignLiquidGlassTabBuilder {
             opticsCard.setAlpha(activeAlpha);
             expandWrap.setAlpha(activeAlpha);
             expandSw.setChecked(LiquidGlass.isExpandAll(), false);
-            headerSw.setChecked(LiquidGlass.isHeaderGlass(), false);
+            headerStyleRow.setInteractive(tuningActive);
+            headerStyleRow.syncSelection();
             UiSheetComponents.setGroupInteractive(expandWrap, tuningActive);
             for (UiSheetComponents.SliderRow row : sliderRows) {
                 if (row != null) row.setInteractive(tuningActive);

@@ -65,5 +65,9 @@ public class Telegram1346MappingIntegrationTest {
         assertNotNull("BaseFragment#resourceProvider", fieldMap.get("BaseFragment#resourceProvider"));
         assertNotNull("DialogsActivity#iBlur3FactoryGlass", fieldMap.get("DialogsActivity#iBlur3FactoryGlass"));
         assertNotNull("DialogsActivity#searchProgress", fieldMap.get("DialogsActivity#searchProgress"));
+        assertNotNull("BlurredBackgroundDrawableViewFactory#create", methodMap.get("BlurredBackgroundDrawableViewFactory#create"));
+        assertNotNull("BlurredBackgroundDrawable#setColorProvider", methodMap.get("BlurredBackgroundDrawable#setColorProvider"));
+        assertNotNull("BlurredBackgroundDrawable#setPadding", methodMap.get("BlurredBackgroundDrawable#setPadding"));
+        assertNotNull("BlurredBackgroundDrawable#setRadius", methodMap.get("BlurredBackgroundDrawable#setRadius"));
     }
 }

@@ -226,7 +226,7 @@ public final class SettingsBackupCodec {
         allow("LiquidGlassChromaticInt", ValueType.INT, CAT_APPEARANCE);
         allow("LiquidGlassRimInt", ValueType.INT, CAT_APPEARANCE);
         allow("LiquidGlassExpandAll", ValueType.BOOLEAN, CAT_APPEARANCE);
-        allow("LiquidGlassHeader", ValueType.BOOLEAN, CAT_APPEARANCE);
+        allow("LiquidGlassHeaderStyleInt", ValueType.INT, CAT_APPEARANCE);
 
         // Tab 3 — Tools (Limits & Local Premium, Speed & Network, Calls, System & Fixes)
         // (ProxyScraperPeerCache, LocalPinnedDialogIds_*, LocalAllChatsIndex_* are strictly excluded)
