@@ -264,12 +264,12 @@ public class DisableAppLogging {
                 }
             }
         };
-        Method netPathMethod = MappedReflect.resolveMethod(fileLogCls, "FileLog", "getNetworkLogPath");
+        Method netPathMethod = MappedReflect.probeMethod(fileLogCls, "FileLog", "getNetworkLogPath");
         if (netPathMethod != null) {
             XposedCompat.hookMethod(netPathMethod, emptyPathHook);
             hookedCount++;
         }
-        Method tonPathMethod = MappedReflect.resolveMethod(fileLogCls, "FileLog", "getTonlibLogPath");
+        Method tonPathMethod = MappedReflect.probeMethod(fileLogCls, "FileLog", "getTonlibLogPath");
         if (tonPathMethod != null) {
             XposedCompat.hookMethod(tonPathMethod, emptyPathHook);
             hookedCount++;

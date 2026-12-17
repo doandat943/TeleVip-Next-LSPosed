@@ -207,6 +207,10 @@ public final class PrivacyShieldHooks {
 
             if (verdict == RpcVerdict.DROP_WITH_BOOL_TRUE) {
                 deliverSyntheticBoolTrue(ctx.getDelegate());
+            } else if (verdict == RpcVerdict.DROP_SILENT && isSearch) {
+                deliverSyntheticEmptySearch(req, ctx.getDelegate());
+                ctx.cancelWithSyntheticId();
+                return;
             } else if (verdict == RpcVerdict.DROP_RECEIVE_ONLY && !duressActive) {
                 notifyReceiveOnlyBlocked();
             }
@@ -252,11 +256,32 @@ public final class PrivacyShieldHooks {
     }
 
     public static void deliverSyntheticBoolTrue(Object requestDelegate) {
-        if (requestDelegate == null) return;
+        deliverSyntheticResponse(requestDelegate, ClassNames.TL_BOOL_TRUE);
+    }
+
+    static String resolveEmptySearchResponseClassKey(boolean isContactsSearch) {
+        return isContactsSearch
+                ? ClassNames.TL_CONTACTS_FOUND
+                : ClassNames.TL_MESSAGES_MESSAGES_CONCRETE;
+    }
+
+    private static void deliverSyntheticEmptySearch(Object req, Object requestDelegate) {
+        boolean isContactsSearch = matches(req, ClassNames.TL_CONTACTS_SEARCH, "TL_contacts_search");
+        deliverSyntheticResponse(requestDelegate, resolveEmptySearchResponseClassKey(isContactsSearch));
+    }
+
+    private static void deliverSyntheticResponse(Object requestDelegate, String responseClassKey) {
+        if (requestDelegate == null || responseClassKey == null) return;
         try {
-            Class<?> boolTrueCls = ClassLoad.getClass(ClassNames.TL_BOOL_TRUE, Utils.classLoader, false);
-            if (boolTrueCls == null) return;
-            Object resp = boolTrueCls.getDeclaredConstructor().newInstance();
+            Object respObj = ClassLoad.newTlInstance(responseClassKey);
+            if (respObj == null) {
+                Class<?> respCls = ClassLoad.getClass(responseClassKey, Utils.classLoader, false);
+                if (respCls != null) {
+                    respObj = respCls.getDeclaredConstructor().newInstance();
+                }
+            }
+            if (respObj == null) return;
+            final Object resp = respObj;
             String runName = Obfuscate.getMethodName("RequestDelegate", "run");
             for (Method m : requestDelegate.getClass().getMethods()) {
                 if ((m.getName().equals(runName) || "run".equals(m.getName()))

@@ -3,6 +3,9 @@ package com.magiii.televipnext.features.connections.proxy;
 import android.content.Context;
 import android.view.View;
 
+import com.magiii.televipnext.telegram.obfuscate.ObfuscationManager;
+import com.magiii.televipnext.telegram.obfuscate.struct.ClientObfuscationData;
+
 import org.junit.Test;
 
 import java.lang.reflect.Method;
@@ -411,6 +414,38 @@ public class ProxyScraperTest {
             assertFalse(ProxyScraperConfig.recordSoftMissAndShouldPrune("SoftChan"));
         } finally {
             ProxyScraperConfig.resetSoftMissesForTest();
+        }
+    }
+
+    @SuppressWarnings("unused")
+    private static final class MockObfuscatedRvAdapter {
+        public void a() {}
+        public void f() {}
+        public void g(int pos) {}
+    }
+
+    @Test
+    public void resolveRvAdapterNotifyUsesObfuscatedMappingInsteadOfArbitraryVoidMethod() {
+        ClientObfuscationData prev = ObfuscationManager.peekCurrent();
+        try {
+            Map<String, String> methods = new LinkedHashMap<>();
+            methods.put("RecyclerView$Adapter#notifyDataSetChanged", "f");
+            methods.put("RecyclerView$Adapter#notifyItemChanged", "g");
+            ObfuscationManager.setCurrentForTest(ClientObfuscationData.fromMaps(null, null, methods, null));
+
+            Method notifyAll = ProxyScraperReflect.resolveRvAdapterNotifyAll(MockObfuscatedRvAdapter.class);
+            assertNotNull(notifyAll);
+            assertEquals("f", notifyAll.getName());
+
+            Method notifyItem = ProxyScraperReflect.resolveRvAdapterNotifyItem(MockObfuscatedRvAdapter.class);
+            assertNotNull(notifyItem);
+            assertEquals("g", notifyItem.getName());
+
+            // Without mapping, must NOT randomly grab unrelated a()
+            ObfuscationManager.setCurrentForTest(ClientObfuscationData.fromMaps(null, null, null, null));
+            assertNull(ProxyScraperReflect.resolveRvAdapterNotifyAll(MockObfuscatedRvAdapter.class));
+        } finally {
+            ObfuscationManager.setCurrentForTest(prev);
         }
     }
 

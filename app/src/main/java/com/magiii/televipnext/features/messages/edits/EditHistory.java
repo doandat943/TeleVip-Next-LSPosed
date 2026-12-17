@@ -260,7 +260,7 @@ public class EditHistory {
                         return;
                     }
                     Object params = ctx.sendParams;
-                    Object editingMsgObj = MappedReflect.getObject(params, "SendMessageParams", "editingMessageObject");
+                    Object editingMsgObj = MappedReflect.getObjectOptional(params, "SendMessageParams", "editingMessageObject");
                     if (editingMsgObj == null) return;
 
                     TLRPC.Message owner = new MessageObject(editingMsgObj).getMessageOwner();

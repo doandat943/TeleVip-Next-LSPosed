@@ -53,6 +53,8 @@ public final class MessageObjectResolver {
         }
         if (MappingContext.hasFieldNamed(scanner, msgObjDesc, "messageText")) {
             ctx.addField("MessageObject", "messageText", "messageText");
+        } else {
+            resolveObfuscatedMessageTextField(ctx, scanner, msgObjDesc);
         }
 
         MediaResolver.resolveMessageObjectAudio(ctx, scanner, msgObjDesc);
@@ -95,6 +97,10 @@ public final class MessageObjectResolver {
                     }
                 }
             }
+        }
+
+        if (!ctx.fieldMap.containsKey("MessageObject#caption")) {
+            resolveObfuscatedCaptionField(ctx, scanner, msgObjDesc);
         }
 
         if (!ctx.fieldMap.containsKey("MessageObject#messageOwner") && MappingContext.hasClass(scanner, tlMessageDesc)) {
@@ -561,6 +567,89 @@ public final class MessageObjectResolver {
             }
         }
         return null;
+    }
+
+    private static void resolveObfuscatedMessageTextField(
+            MappingContext ctx, DexScanner scanner, String msgObjDesc) {
+        java.util.Map<String, Integer> writeCounts = new java.util.HashMap<>();
+        for (DexScanner.MethodInfo m : scanner.getMethods(msgObjDesc)) {
+            if (m.isStatic || m.codeOff == 0) continue;
+            for (DexScanner.FieldInfo wf : scanner.getWrittenFieldsInMethod(
+                    msgObjDesc, m.name, m.paramDescs, msgObjDesc)) {
+                if ("Ljava/lang/CharSequence;".equals(wf.typeDesc)) {
+                    writeCounts.merge(wf.name, 1, Integer::sum);
+                }
+            }
+        }
+        String best = null;
+        int bestCount = 0;
+        int secondBest = 0;
+        for (java.util.Map.Entry<String, Integer> e : writeCounts.entrySet()) {
+            int c = e.getValue();
+            if (c > bestCount) {
+                secondBest = bestCount;
+                bestCount = c;
+                best = e.getKey();
+            } else if (c > secondBest) {
+                secondBest = c;
+            }
+        }
+        // MessageObject#messageText is written across dozens of constructors/builders (490+ writes vs <25 for others)
+        if (best != null && bestCount >= 3 && bestCount >= secondBest * 3) {
+            ctx.addField("MessageObject", "messageText", best);
+        }
+    }
+
+    private static void resolveObfuscatedCaptionField(
+            MappingContext ctx, DexScanner scanner, String msgObjDesc) {
+        String messageTextFld = ctx.fieldMap.get("MessageObject#messageText");
+        String webPageMediaDesc = ctx.resolvedDescOrRaw(ClassNames.TLRPC_MESSAGE_MEDIA_WEBPAGE);
+        String candidate = null;
+        for (DexScanner.MethodInfo m : scanner.getMethods(msgObjDesc)) {
+            if (m.isStatic || !"V".equals(m.returnDesc) || m.paramDescs.length != 0 || m.codeOff == 0) {
+                continue;
+            }
+            if (m.getInsnsSize() < 80 || !m.checksInstanceOf(webPageMediaDesc)) {
+                continue;
+            }
+            Set<String> readCs = new LinkedHashSet<>();
+            for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(
+                    msgObjDesc, m.name, m.paramDescs, msgObjDesc)) {
+                if ("Ljava/lang/CharSequence;".equals(rf.typeDesc)) {
+                    readCs.add(rf.name);
+                }
+            }
+            Set<String> writtenCs = new LinkedHashSet<>();
+            for (DexScanner.FieldInfo wf : scanner.getWrittenFieldsInMethod(
+                    msgObjDesc, m.name, m.paramDescs, msgObjDesc)) {
+                if ("Ljava/lang/CharSequence;".equals(wf.typeDesc)) {
+                    writtenCs.add(wf.name);
+                }
+            }
+            if (messageTextFld != null && writtenCs.contains(messageTextFld)) {
+                continue;
+            }
+            // generateCaption() guards with `if (caption != null) return;` then populates `caption`
+            String matched = null;
+            for (String w : writtenCs) {
+                if (readCs.contains(w) && !w.equals(messageTextFld)) {
+                    if (matched != null) {
+                        matched = null;
+                        break;
+                    }
+                    matched = w;
+                }
+            }
+            if (matched != null) {
+                if (candidate != null && !candidate.equals(matched)) {
+                    return; // ambiguous
+                }
+                candidate = matched;
+            }
+        }
+        if (candidate != null) {
+            ctx.addField("MessageObject", "caption", candidate);
+        }
     }
 
     private static String findStaticDialogIdMethod(

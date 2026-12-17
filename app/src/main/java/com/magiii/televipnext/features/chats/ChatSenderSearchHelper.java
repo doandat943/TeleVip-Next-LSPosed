@@ -60,16 +60,18 @@ public final class ChatSenderSearchHelper {
     public static final int OPTION_SEARCH_SENDER_MESSAGES = 8353923;
     public static final int OPTION_SEARCH_SENDER_MEDIA = 8353924;
     private static final int MEDIA_PAGE_SIZE = 30;
+    private static final int CLIENT_FILTER_RAW_PAGE_SIZE = 50;
+    private static final int CLIENT_FILTER_MAX_PAGES = 5;
     private static final int TL_SEARCH_FLAG_FROM_ID = 1;
     private static final int TL_SEARCH_FLAG_TOP_MSG_ID = 1 << 1;
 
     public enum SenderMediaFilter {
-        PHOTOS_VIDEOS("org.telegram.tgnet.TLRPC$TL_inputMessagesFilterPhotoVideo", Keys.SearchMediaFilterPhotosVideos),
-        FILES("org.telegram.tgnet.TLRPC$TL_inputMessagesFilterDocument", Keys.SearchMediaFilterFiles),
-        LINKS("org.telegram.tgnet.TLRPC$TL_inputMessagesFilterUrl", Keys.SearchMediaFilterLinks),
-        MUSIC("org.telegram.tgnet.TLRPC$TL_inputMessagesFilterMusic", Keys.SearchMediaFilterMusic),
-        VOICE_ROUND("org.telegram.tgnet.TLRPC$TL_inputMessagesFilterRoundVoice", Keys.SearchMediaFilterVoice),
-        GIFS("org.telegram.tgnet.TLRPC$TL_inputMessagesFilterGif", Keys.SearchMediaFilterGifs);
+        PHOTOS_VIDEOS(ClassNames.TL_INPUT_MESSAGES_FILTER_PHOTO_VIDEO, Keys.SearchMediaFilterPhotosVideos),
+        FILES(ClassNames.TL_INPUT_MESSAGES_FILTER_DOCUMENT, Keys.SearchMediaFilterFiles),
+        LINKS(ClassNames.TL_INPUT_MESSAGES_FILTER_URL, Keys.SearchMediaFilterLinks),
+        MUSIC(ClassNames.TL_INPUT_MESSAGES_FILTER_MUSIC, Keys.SearchMediaFilterMusic),
+        VOICE_ROUND(ClassNames.TL_INPUT_MESSAGES_FILTER_ROUND_VOICE, Keys.SearchMediaFilterVoice),
+        GIFS(ClassNames.TL_INPUT_MESSAGES_FILTER_GIF, Keys.SearchMediaFilterGifs);
 
         public final String tlFilterClassName;
         public final String labelKey;
@@ -473,6 +475,8 @@ public final class ChatSenderSearchHelper {
             final SenderMediaFilter[] activeFilter = {SenderMediaFilter.PHOTOS_VIDEOS};
             final int[] filterGeneration = {0};
             final List<MediaHit> hits = new ArrayList<>();
+            final int[] nextOffsetId = {0};
+            final boolean[] useClientSideFilter = {false};
             final boolean[] hasMore = {false};
             final boolean[] loading = {true};
             final String[] errorText = {null};
@@ -507,6 +511,7 @@ public final class ChatSenderSearchHelper {
                         activeFilter[0] = firstRow[idx];
                         if (syncRow2[0] != null) syncRow2[0].run();
                         hits.clear();
+                        nextOffsetId[0] = 0;
                         hasMore[0] = false;
                         runQuery[0].run();
                     },
@@ -524,6 +529,7 @@ public final class ChatSenderSearchHelper {
                         activeFilter[0] = secondRow[idx];
                         if (syncRow1[0] != null) syncRow1[0].run();
                         hits.clear();
+                        nextOffsetId[0] = 0;
                         hasMore[0] = false;
                         runQuery[0].run();
                     },
@@ -604,22 +610,26 @@ public final class ChatSenderSearchHelper {
             runQuery[0] = () -> {
                 final int gen = ++filterGeneration[0];
                 final SenderMediaFilter chosenFilter = activeFilter[0];
-                final int offsetId = hits.isEmpty() ? 0 : hits.get(hits.size() - 1).msgId;
+                final int offsetId = nextOffsetId[0];
                 loading[0] = true;
                 errorText[0] = null;
                 rebindResults[0].run();
 
                 querySenderMediaPage(
-                        account, dialogId, topicId, senderId, chosenFilter, offsetId,
-                        (pageHits, errMsg) -> MainThread.post(() -> {
+                        account, dialogId, topicId, senderId, chosenFilter, offsetId, useClientSideFilter[0],
+                        (pageHits, newOffsetId, pageHasMore, usedFallback, errMsg) -> MainThread.post(() -> {
                             if (activity.isFinishing() || gen != filterGeneration[0]) return;
                             loading[0] = false;
+                            if (usedFallback) {
+                                useClientSideFilter[0] = true;
+                            }
                             if (errMsg != null) {
                                 errorText[0] = errMsg;
                                 hasMore[0] = false;
                             } else {
                                 hits.addAll(pageHits);
-                                hasMore[0] = pageHits.size() >= MEDIA_PAGE_SIZE;
+                                nextOffsetId[0] = newOffsetId;
+                                hasMore[0] = pageHasMore;
                             }
                             rebindResults[0].run();
                         }));
@@ -652,7 +662,150 @@ public final class ChatSenderSearchHelper {
     }
 
     private interface MediaPageCallback {
-        void onResult(List<MediaHit> pageHits, String errorMessage);
+        void onResult(List<MediaHit> pageHits, int nextOffsetId, boolean hasMore, boolean usedClientFilter, String errorMessage);
+    }
+
+    static boolean matchesMediaSignals(
+            SenderMediaFilter filter,
+            boolean hasPhoto,
+            boolean hasWebPage,
+            boolean hasDoc,
+            String docMime,
+            boolean isVideo,
+            boolean isGif,
+            boolean isMusic,
+            boolean isVoiceOrRound,
+            boolean isSticker,
+            boolean hasUrl) {
+        if (filter == null) return false;
+        switch (filter) {
+            case PHOTOS_VIDEOS:
+                return hasPhoto || (isVideo && !isGif && !isVoiceOrRound && !isSticker);
+            case FILES:
+                return hasDoc && !isSticker && !isGif && !isVideo && !isVoiceOrRound && !isMusic;
+            case LINKS:
+                return hasWebPage || hasUrl;
+            case MUSIC:
+                return isMusic;
+            case VOICE_ROUND:
+                return isVoiceOrRound;
+            case GIFS:
+                return isGif;
+            default:
+                return false;
+        }
+    }
+
+    private static boolean matchesSenderMediaFilter(Object rawMsg, SenderMediaFilter filter) {
+        if (rawMsg == null || filter == null) return false;
+        Object media = MappedReflect.getObject(rawMsg, "TLRPC$Message", "media");
+        boolean hasPhoto = false;
+        boolean hasWebPage = false;
+        boolean hasDoc = false;
+        String docMime = "";
+        boolean isVideo = false;
+        boolean isGif = false;
+        boolean isMusic = false;
+        boolean isVoiceOrRound = false;
+        boolean isSticker = false;
+
+        if (media != null && !ClassLoad.isTlInstance(media, ClassNames.TLRPC_MESSAGE_MEDIA_EMPTY, "MessageMediaEmpty")) {
+            Object photo = MappedReflect.getObject(media, "TLRPC$MessageMedia", "photo");
+            if (photo != null && MappedReflect.getLong(photo, "TLRPC$Photo", "id", 0L) != 0L) {
+                hasPhoto = true;
+            }
+            Object webpage = MappedReflect.getObject(media, "TLRPC$MessageMedia", "webpage");
+            if (webpage != null && !webpage.getClass().getName().contains("WebPageEmpty")) {
+                hasWebPage = true;
+            }
+            Object doc = MappedReflect.getObject(media, "TLRPC$MessageMedia", "document");
+            if (doc != null && MappedReflect.getLong(doc, "TLRPC$Document", "id", 0L) != 0L) {
+                hasDoc = true;
+                String mime = MappedReflect.getString(doc, "TLRPC$Document", "mime_type");
+                docMime = mime != null ? mime.toLowerCase(Locale.ROOT) : "";
+                boolean hasAnimatedAttr = false;
+                boolean hasVideoAttr = false;
+                boolean hasRoundVideo = false;
+                boolean hasAudioAttr = false;
+                boolean hasVoiceAttr = false;
+                ArrayList<Object> attrs = MappedReflect.getList(doc, "TLRPC$Document", "attributes");
+                if (attrs != null) {
+                    for (Object attr : attrs) {
+                        if (attr == null) continue;
+                        if (ClassLoad.isTlInstance(attr, ClassNames.TLRPC_TL_DOCUMENT_ATTRIBUTE_STICKER, "AttributeSticker")
+                                || ClassLoad.isTlInstance(attr, ClassNames.TLRPC_TL_DOCUMENT_ATTRIBUTE_CUSTOM_EMOJI, "AttributeCustomEmoji")) {
+                            isSticker = true;
+                        } else if (ClassLoad.isTlInstance(attr, ClassNames.TLRPC_TL_DOCUMENT_ATTRIBUTE_ANIMATED, "AttributeAnimated")) {
+                            hasAnimatedAttr = true;
+                        } else if (ClassLoad.isTlInstance(attr, ClassNames.TLRPC_TL_DOCUMENT_ATTRIBUTE_VIDEO, "AttributeVideo")) {
+                            hasVideoAttr = true;
+                            if (MappedReflect.getBoolean(attr, "TLRPC$DocumentAttribute", "round_message", false)) {
+                                hasRoundVideo = true;
+                            }
+                        } else if (ClassLoad.isTlInstance(attr, ClassNames.TLRPC_TL_DOCUMENT_ATTRIBUTE_AUDIO, "AttributeAudio")) {
+                            hasAudioAttr = true;
+                            if (MappedReflect.getBoolean(attr, "TLRPC$DocumentAttribute", "voice", false)) {
+                                hasVoiceAttr = true;
+                            }
+                        }
+                    }
+                }
+                isVoiceOrRound = hasVoiceAttr || hasRoundVideo;
+                isGif = hasAnimatedAttr || "image/gif".equals(docMime);
+                isVideo = (hasVideoAttr || docMime.startsWith("video/")) && !isGif && !isVoiceOrRound;
+                isMusic = (hasAudioAttr && !hasVoiceAttr) || (docMime.startsWith("audio/") && !hasVoiceAttr);
+            }
+        }
+
+        boolean hasUrl = false;
+        if (filter == SenderMediaFilter.LINKS && !hasWebPage) {
+            String text = MappedReflect.getString(rawMsg, "TLRPC$Message", "message");
+            if (text != null && (text.contains("http://") || text.contains("https://") || text.contains("t.me/"))) {
+                hasUrl = true;
+            } else {
+                ArrayList<Object> ents = MappedReflect.getList(rawMsg, "TLRPC$Message", "entities");
+                if (ents != null) {
+                    for (Object ent : ents) {
+                        if (ent == null) continue;
+                        String cn = ent.getClass().getName();
+                        if (ClassLoad.isTlInstance(ent, ClassNames.TLRPC_TL_MESSAGE_ENTITY_TEXT_URL, "EntityTextUrl")
+                                || cn.contains("EntityUrl")) {
+                            hasUrl = true;
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+        return matchesMediaSignals(
+                filter, hasPhoto, hasWebPage, hasDoc, docMime,
+                isVideo, isGif, isMusic, isVoiceOrRound, isSticker, hasUrl);
+    }
+
+    private static Object buildSearchRequest(
+            Object peerInput,
+            Object fromInput,
+            String filterClassKey,
+            long topicId,
+            int offsetId,
+            int limit) {
+        Object req = ClassLoad.newTlInstance(ClassNames.TL_MESSAGES_SEARCH);
+        Object filterObj = ClassLoad.newTlInstance(filterClassKey);
+        if (req == null || filterObj == null) return null;
+
+        MappedReflect.setObject(req, "TLRPC$TL_messages_search", "peer", peerInput);
+        MappedReflect.setObject(req, "TLRPC$TL_messages_search", "from_id", fromInput);
+        MappedReflect.setObject(req, "TLRPC$TL_messages_search", "filter", filterObj);
+        MappedReflect.setObject(req, "TLRPC$TL_messages_search", "q", "");
+        // Clear default empty ArrayList so TL_messages_search.serializeToStream does not set saved_reaction flag bit 3
+        MappedReflect.setObjectOptional(req, "TLRPC$TL_messages_search", "saved_reaction", null);
+        MappedReflect.setInt(req, "TLRPC$TL_messages_search", "limit", limit);
+        MappedReflect.setInt(req, "TLRPC$TL_messages_search", "offset_id", offsetId);
+        MappedReflect.setInt(req, "TLRPC$TL_messages_search", "flags", computeSearchFlags(topicId));
+        if (topicId > 0L) {
+            MappedReflect.setInt(req, "TLRPC$TL_messages_search", "top_msg_id", (int) topicId);
+        }
+        return req;
     }
 
     private static void querySenderMediaPage(
@@ -662,47 +815,62 @@ public final class ChatSenderSearchHelper {
             long senderId,
             SenderMediaFilter filter,
             int offsetId,
+            boolean useClientSideFilter,
             MediaPageCallback callback) {
         try {
             MessagesController mc = MessagesController.getInstance(account);
             ConnectionsManager cm = ConnectionsManager.getInstance(account);
-            Object req = ClassLoad.newTlInstance(ClassNames.TL_MESSAGES_SEARCH);
-            Object filterObj = ClassLoad.newTlInstance(filter.tlFilterClassName);
-            if (mc == null || cm == null || req == null || filterObj == null) {
-                callback.onResult(Collections.emptyList(), Translator.get(Keys.SearchMediaFailed));
+            if (mc == null || cm == null) {
+                callback.onResult(Collections.emptyList(), offsetId, false, useClientSideFilter,
+                        Translator.get(Keys.SearchMediaFailed));
                 return;
             }
             Object peerInput = mc.getInputPeer(dialogId);
             Object fromInput = mc.getInputPeer(senderId);
             if (peerInput == null || fromInput == null) {
-                callback.onResult(Collections.emptyList(), Translator.get(Keys.SearchBySenderNotResolvedToast));
+                callback.onResult(Collections.emptyList(), offsetId, false, useClientSideFilter,
+                        Translator.get(Keys.SearchBySenderNotResolvedToast));
                 return;
             }
 
-            MappedReflect.setObject(req, "TLRPC$TL_messages_search", "peer", peerInput);
-            MappedReflect.setObject(req, "TLRPC$TL_messages_search", "from_id", fromInput);
-            MappedReflect.setObject(req, "TLRPC$TL_messages_search", "filter", filterObj);
-            MappedReflect.setObject(req, "TLRPC$TL_messages_search", "q", "");
-            MappedReflect.setInt(req, "TLRPC$TL_messages_search", "limit", MEDIA_PAGE_SIZE);
-            MappedReflect.setInt(req, "TLRPC$TL_messages_search", "offset_id", offsetId);
-            MappedReflect.setInt(req, "TLRPC$TL_messages_search", "flags", computeSearchFlags(topicId));
-            if (topicId > 0L) {
-                MappedReflect.setInt(req, "TLRPC$TL_messages_search", "top_msg_id", (int) topicId);
+            if (useClientSideFilter) {
+                querySenderMediaClientFiltered(
+                        cm, peerInput, fromInput, topicId, filter, offsetId,
+                        new ArrayList<>(), 0, callback);
+                return;
+            }
+
+            Object req = buildSearchRequest(
+                    peerInput, fromInput, filter.tlFilterClassName, topicId, offsetId, MEDIA_PAGE_SIZE);
+            if (req == null) {
+                querySenderMediaClientFiltered(
+                        cm, peerInput, fromInput, topicId, filter, offsetId,
+                        new ArrayList<>(), 0, callback);
+                return;
             }
 
             cm.sendRequest(req, RequestDelegate.run((res, err) -> {
                 if (err != null || res == null) {
-                    callback.onResult(Collections.emptyList(), Translator.get(Keys.SearchMediaFailed));
+                    int errCode = err != null ? MappedReflect.getInt(err, "TL_error", "code", 0) : 0;
+                    String errText = err != null ? MappedReflect.getString(err, "TL_error", "text") : "null_res";
+                    Logger.w("ChatSenderSearch: filter " + filter.name()
+                            + " rejected (" + errCode + " " + errText + "), retrying with Empty filter");
+                    querySenderMediaClientFiltered(
+                            cm, peerInput, fromInput, topicId, filter, offsetId,
+                            new ArrayList<>(), 0, callback);
                     return;
                 }
                 ArrayList<Object> rawMsgs = new TLRPC.messages_Messages(res).getMessages();
                 List<MediaHit> parsed = new ArrayList<>();
+                int lastRawId = offsetId;
+                int rawCount = rawMsgs != null ? rawMsgs.size() : 0;
                 if (rawMsgs != null) {
                     for (Object rawMsg : rawMsgs) {
                         if (rawMsg == null) continue;
                         TLRPC.Message msg = new TLRPC.Message(rawMsg);
                         int mid = msg.getId();
                         if (mid <= 0) continue;
+                        lastRawId = mid;
                         parsed.add(new MediaHit(
                                 mid,
                                 msg.getDate(),
@@ -710,11 +878,68 @@ public final class ChatSenderSearchHelper {
                                 msg.getMessage()));
                     }
                 }
-                callback.onResult(parsed, null);
+                callback.onResult(parsed, lastRawId, rawCount >= MEDIA_PAGE_SIZE, false, null);
             }));
         } catch (Throwable t) {
             Logger.e(t);
-            callback.onResult(Collections.emptyList(), Translator.get(Keys.SearchMediaFailed));
+            callback.onResult(Collections.emptyList(), offsetId, false, useClientSideFilter,
+                    Translator.get(Keys.SearchMediaFailed));
         }
+    }
+
+    private static void querySenderMediaClientFiltered(
+            ConnectionsManager cm,
+            Object peerInput,
+            Object fromInput,
+            long topicId,
+            SenderMediaFilter filter,
+            int offsetId,
+            List<MediaHit> collected,
+            int pagesScanned,
+            MediaPageCallback callback) {
+        Object req = buildSearchRequest(
+                peerInput, fromInput, ClassNames.TL_INPUT_MESSAGES_FILTER_EMPTY,
+                topicId, offsetId, CLIENT_FILTER_RAW_PAGE_SIZE);
+        if (req == null) {
+            callback.onResult(collected, offsetId, false, true,
+                    collected.isEmpty() ? Translator.get(Keys.SearchMediaFailed) : null);
+            return;
+        }
+        cm.sendRequest(req, RequestDelegate.run((res, err) -> {
+            if (err != null || res == null) {
+                int errCode = err != null ? MappedReflect.getInt(err, "TL_error", "code", 0) : 0;
+                String errText = err != null ? MappedReflect.getString(err, "TL_error", "text") : "null_res";
+                Logger.w("ChatSenderSearch: Empty filter query failed (" + errCode + " " + errText + ")");
+                callback.onResult(collected, offsetId, false, true,
+                        collected.isEmpty() ? Translator.get(Keys.SearchMediaFailed) : null);
+                return;
+            }
+            ArrayList<Object> rawMsgs = new TLRPC.messages_Messages(res).getMessages();
+            int rawCount = rawMsgs != null ? rawMsgs.size() : 0;
+            int lastRawId = offsetId;
+            if (rawMsgs != null) {
+                for (Object rawMsg : rawMsgs) {
+                    if (rawMsg == null) continue;
+                    TLRPC.Message msg = new TLRPC.Message(rawMsg);
+                    int mid = msg.getId();
+                    if (mid <= 0) continue;
+                    lastRawId = mid;
+                    if (!matchesSenderMediaFilter(rawMsg, filter)) continue;
+                    collected.add(new MediaHit(
+                            mid,
+                            msg.getDate(),
+                            ChatHistoryExporter.extractMediaLabel(rawMsg),
+                            msg.getMessage()));
+                }
+            }
+            boolean serverHasMore = rawCount >= CLIENT_FILTER_RAW_PAGE_SIZE && lastRawId != offsetId && lastRawId > 0;
+            if (collected.size() < MEDIA_PAGE_SIZE && serverHasMore && pagesScanned + 1 < CLIENT_FILTER_MAX_PAGES) {
+                querySenderMediaClientFiltered(
+                        cm, peerInput, fromInput, topicId, filter, lastRawId,
+                        collected, pagesScanned + 1, callback);
+            } else {
+                callback.onResult(collected, lastRawId, serverHasMore, true, null);
+            }
+        }));
     }
 }

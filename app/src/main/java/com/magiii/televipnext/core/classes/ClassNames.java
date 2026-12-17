@@ -337,4 +337,15 @@ public class ClassNames {
     public static final String NEKOGRAM_UPDATE_HELPER = "tw.nekomimi.nekogram.helpers.remote.UpdateHelper";
     public static final String TL_UPDATE_DIALOG_FILTER_ORDER = "org.telegram.tgnet.tl.TL_update$TL_updateDialogFilterOrder";
     public static final String AVATAR_DRAWABLE = "org.telegram.ui.Components.AvatarDrawable";
+    public static final String TL_CONTACTS_SPONSORED_PEERS_EMPTY = "org.telegram.tgnet.TLRPC$TL_contacts_sponsoredPeersEmpty";
+    public static final String TL_MESSAGES_SPONSORED_MESSAGES_EMPTY = "org.telegram.tgnet.TLRPC$TL_messages_sponsoredMessagesEmpty";
+    public static final String TL_CONTACTS_FOUND = "org.telegram.tgnet.TLRPC$TL_contacts_found";
+    public static final String TL_MESSAGES_MESSAGES_CONCRETE = "org.telegram.tgnet.TLRPC$TL_messages_messages";
+    public static final String TL_INPUT_MESSAGES_FILTER_EMPTY = "org.telegram.tgnet.TLRPC$TL_inputMessagesFilterEmpty";
+    public static final String TL_INPUT_MESSAGES_FILTER_PHOTO_VIDEO = "org.telegram.tgnet.TLRPC$TL_inputMessagesFilterPhotoVideo";
+    public static final String TL_INPUT_MESSAGES_FILTER_DOCUMENT = "org.telegram.tgnet.TLRPC$TL_inputMessagesFilterDocument";
+    public static final String TL_INPUT_MESSAGES_FILTER_URL = "org.telegram.tgnet.TLRPC$TL_inputMessagesFilterUrl";
+    public static final String TL_INPUT_MESSAGES_FILTER_MUSIC = "org.telegram.tgnet.TLRPC$TL_inputMessagesFilterMusic";
+    public static final String TL_INPUT_MESSAGES_FILTER_ROUND_VOICE = "org.telegram.tgnet.TLRPC$TL_inputMessagesFilterRoundVoice";
+    public static final String TL_INPUT_MESSAGES_FILTER_GIF = "org.telegram.tgnet.TLRPC$TL_inputMessagesFilterGif";
 }

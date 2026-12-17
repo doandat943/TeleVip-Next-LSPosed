@@ -39,7 +39,7 @@ public final class AiComposerCopilotHooks {
 
             Object sendParams = ctx.sendParams;
             if (MappedReflect.getObject(sendParams, "SendMessageParams", "retryMessageObject") != null
-                    || MappedReflect.getObject(sendParams, "SendMessageParams", "editingMessageObject") != null) {
+                    || MappedReflect.getObjectOptional(sendParams, "SendMessageParams", "editingMessageObject") != null) {
                 return;
             }
             long peerId = MappedReflect.getLong(sendParams, "SendMessageParams", "peer", 0L);

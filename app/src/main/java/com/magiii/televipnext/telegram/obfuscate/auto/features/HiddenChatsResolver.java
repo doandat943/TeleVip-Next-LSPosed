@@ -338,9 +338,31 @@ public final class HiddenChatsResolver {
         // 6. SearchAdapterHelper ("DELETE FROM hashtag_recent_v2 WHERE 1")
         String sahDesc = MappingContext.findClassByStringsWithFallback(
                 scanner, "Lorg/telegram/ui/Adapters/", null, "DELETE FROM hashtag_recent_v2 WHERE 1");
+        if (sahDesc != null && countArrayListFields(scanner, sahDesc) < 3) {
+            // R8 synthetic Runnable lambda (e.g., Les9; on Telegram 13.4.6) holds a reference
+            // to the real SearchAdapterHelper class (Lhs9;, which owns >= 5 ArrayList fields).
+            for (DexScanner.FieldInfo fi : scanner.getFields(sahDesc)) {
+                if (!fi.isStatic && fi.typeDesc.startsWith("L")
+                        && !fi.typeDesc.startsWith("Ljava/") && !fi.typeDesc.startsWith("Landroid/")
+                        && countArrayListFields(scanner, fi.typeDesc) >= 3) {
+                    sahDesc = fi.typeDesc;
+                    break;
+                }
+            }
+        }
         if (sahDesc != null) {
             ctx.addClass(ClassNames.SEARCH_ADAPTER_HELPER, sahDesc);
         }
+    }
+
+    private static int countArrayListFields(DexScanner scanner, String classDesc) {
+        int count = 0;
+        for (DexScanner.FieldInfo f : scanner.getFields(classDesc)) {
+            if (!f.isStatic && "Ljava/util/ArrayList;".equals(f.typeDesc)) {
+                count++;
+            }
+        }
+        return count;
     }
 
     private static String resolveAdapterGetItemCount(

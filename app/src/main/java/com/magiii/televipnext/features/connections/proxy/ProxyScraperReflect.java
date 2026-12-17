@@ -236,23 +236,8 @@ final class ProxyScraperReflect {
                     adapterCls, rvAdapterCls, "onBindViewHolder", void.class, vhCls, int.class);
         }
         if (rvAdapterCls != null) {
-            Method named = ReflectHelper.findMethodExactIfExists(rvAdapterCls, "notifyDataSetChanged");
-            if (named != null) {
-                am.notifyDataSetChanged = named;
-            } else {
-                for (Method m : rvAdapterCls.getDeclaredMethods()) {
-                    if (!Modifier.isStatic(m.getModifiers())
-                            && m.getReturnType() == void.class
-                            && m.getParameterTypes().length == 0) {
-                        am.notifyDataSetChanged = m;
-                        break;
-                    }
-                }
-            }
-            Method namedChanged = ReflectHelper.findMethodExactIfExists(rvAdapterCls, "notifyItemChanged", int.class);
-            if (namedChanged != null) {
-                am.notifyItemChanged = namedChanged;
-            }
+            am.notifyDataSetChanged = resolveRvAdapterNotifyAll(rvAdapterCls);
+            am.notifyItemChanged = resolveRvAdapterNotifyItem(rvAdapterCls);
         }
         if (am.getItemViewType != null) am.getItemViewType.setAccessible(true);
         if (am.getItemId != null) am.getItemId.setAccessible(true);
@@ -261,6 +246,32 @@ final class ProxyScraperReflect {
         if (am.notifyDataSetChanged != null) am.notifyDataSetChanged.setAccessible(true);
         if (am.notifyItemChanged != null) am.notifyItemChanged.setAccessible(true);
         return am;
+    }
+
+    static Method resolveRvAdapterNotifyAll(Class<?> rvAdapterCls) {
+        if (rvAdapterCls == null) return null;
+        String mapped = Obfuscate.getMethodName("RecyclerView$Adapter", "notifyDataSetChanged");
+        for (String name : new String[]{mapped, "notifyDataSetChanged"}) {
+            if (name == null || name.isEmpty()) continue;
+            Method m = ReflectHelper.findMethodExactIfExists(rvAdapterCls, name);
+            if (m != null && !Modifier.isStatic(m.getModifiers()) && m.getReturnType() == void.class) {
+                return m;
+            }
+        }
+        return null;
+    }
+
+    static Method resolveRvAdapterNotifyItem(Class<?> rvAdapterCls) {
+        if (rvAdapterCls == null) return null;
+        String mapped = Obfuscate.getMethodName("RecyclerView$Adapter", "notifyItemChanged");
+        for (String name : new String[]{mapped, "notifyItemChanged"}) {
+            if (name == null || name.isEmpty()) continue;
+            Method m = ReflectHelper.findMethodExactIfExists(rvAdapterCls, name, int.class);
+            if (m != null && !Modifier.isStatic(m.getModifiers()) && m.getReturnType() == void.class) {
+                return m;
+            }
+        }
+        return null;
     }
 
     private static Method findOverrideOfSuper(

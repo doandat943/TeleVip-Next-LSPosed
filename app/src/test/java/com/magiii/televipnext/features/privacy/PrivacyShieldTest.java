@@ -1,5 +1,6 @@
 package com.magiii.televipnext.features.privacy;
 
+import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.features.ui.declutter.HideSponsoredAds;
 import com.magiii.televipnext.settings.about.DiagnosticReportBuilder;
 
@@ -228,5 +229,11 @@ public class PrivacyShieldTest {
 
         assertFalse(PrivacyShieldHooks.isReceiveOnlyMutatingRpc(new TL_messages_getDialogs()));
         assertFalse(PrivacyShieldHooks.isReceiveOnlyMutatingRpc(null));
+
+        // Local-only search delivers matching empty TL response class so UI stops shimmering
+        assertEquals(ClassNames.TL_CONTACTS_FOUND,
+                PrivacyShieldHooks.resolveEmptySearchResponseClassKey(true));
+        assertEquals(ClassNames.TL_MESSAGES_MESSAGES_CONCRETE,
+                PrivacyShieldHooks.resolveEmptySearchResponseClassKey(false));
     }
 }

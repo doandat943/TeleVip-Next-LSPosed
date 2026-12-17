@@ -257,6 +257,7 @@ public final class TgnetStorageResolver {
                 if (getLong != null) {
                     ctx.addClass(ClassNames.LONG_SPARES_ARRAY, f.typeDesc);
                     ctx.addMethod("LongSparseArray", "get", getLong);
+                    resolveLongSparseArrayHelperMethods(ctx, scanner, f.typeDesc);
                     ctx.addField("MessagesController", "dialogMessage", f.name);
                     return;
                 }
@@ -306,6 +307,7 @@ public final class TgnetStorageResolver {
                     String lsaType = lsaFieldTypes.get(rf.name);
                     ctx.addClass(ClassNames.LONG_SPARES_ARRAY, lsaType);
                     ctx.addMethod("LongSparseArray", "get", lsaTypeGetMethod.get(lsaType));
+                    resolveLongSparseArrayHelperMethods(ctx, scanner, lsaType);
                     ctx.addField("MessagesController", "dialogMessage", rf.name);
                     return;
                 }
@@ -323,6 +325,48 @@ public final class TgnetStorageResolver {
             }
         }
         return fallback;
+    }
+
+    private static void resolveLongSparseArrayHelperMethods(
+            MappingContext ctx, DexScanner scanner, String lsaDesc) {
+        String sizeM = MappingContext.hasZeroArgMethodNamed(scanner, lsaDesc, "size")
+                ? "size"
+                : scanner.findSingleMethod(lsaDesc, false, "I");
+        if (sizeM != null) {
+            ctx.addMethod("LongSparseArray", "size", sizeM);
+        }
+        String keyAtM = MappingContext.hasMethodNamed(scanner, lsaDesc, "keyAt")
+                ? "keyAt"
+                : scanner.findSingleMethod(lsaDesc, false, "J", "I");
+        if (keyAtM != null) {
+            ctx.addMethod("LongSparseArray", "keyAt", keyAtM);
+        }
+        String valueAtM = MappingContext.hasMethodNamed(scanner, lsaDesc, "valueAt")
+                ? "valueAt"
+                : scanner.findSingleMethod(lsaDesc, false, "Ljava/lang/Object;", "I");
+        if (valueAtM != null) {
+            ctx.addMethod("LongSparseArray", "valueAt", valueAtM);
+        }
+        String removeM = null;
+        String fallbackVoidLong = null;
+        for (DexScanner.MethodInfo lm : scanner.getMethods(lsaDesc)) {
+            if (!lm.isStatic && "V".equals(lm.returnDesc)
+                    && lm.paramDescs.length == 1 && "J".equals(lm.paramDescs[0])) {
+                if ("remove".equals(lm.name) || "delete".equals(lm.name)) {
+                    removeM = lm.name;
+                    break;
+                }
+                if (fallbackVoidLong == null) {
+                    fallbackVoidLong = lm.name;
+                }
+            }
+        }
+        if (removeM == null) {
+            removeM = fallbackVoidLong;
+        }
+        if (removeM != null) {
+            ctx.addMethod("LongSparseArray", "remove", removeM);
+        }
     }
 
     public static void resolveMessagesControllerExtras(MappingContext ctx, DexScanner scanner, String msgCtrlDesc) {
@@ -348,6 +392,23 @@ public final class TgnetStorageResolver {
                         ctx.addMethod("MessagesController", "removePromoDialog", m.name);
                         break;
                     }
+                }
+            }
+        }
+
+        // MessagesController#suggestedLangCode (read from SharedPreferences "suggestedLangCode" in <init>)
+        if (MappingContext.hasFieldNamed(scanner, msgCtrlDesc, "suggestedLangCode")) {
+            ctx.addField("MessagesController", "suggestedLangCode", "suggestedLangCode");
+        } else {
+            for (DexScanner.MethodInfo m : scanner.getMethods(msgCtrlDesc)) {
+                if (m.isStatic || !"<init>".equals(m.name) || m.codeOff == 0) continue;
+                if (!m.usesString("suggestedLangCode")) continue;
+                DexScanner.FieldInfo written = scanner.findInstanceFieldWrittenAfterString(
+                        msgCtrlDesc, "<init>", m.paramDescs,
+                        "suggestedLangCode", msgCtrlDesc, "Ljava/lang/String;", 5, false);
+                if (written != null) {
+                    ctx.addField("MessagesController", "suggestedLangCode", written.name);
+                    break;
                 }
             }
         }

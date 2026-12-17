@@ -61,6 +61,18 @@ public final class MappedReflect {
      * falling back to {@code rawFieldName} when the mapped name is absent on the runtime class.
      */
     public static Field resolveField(Class<?> clazz, String classKey, String rawFieldName) {
+        return resolveFieldInternal(clazz, classKey, rawFieldName, true);
+    }
+
+    /**
+     * Probes an optional version-dependent field without recording a runtime miss when absent.
+     */
+    public static Field probeField(Class<?> clazz, String classKey, String rawFieldName) {
+        return resolveFieldInternal(clazz, classKey, rawFieldName, false);
+    }
+
+    private static Field resolveFieldInternal(
+            Class<?> clazz, String classKey, String rawFieldName, boolean recordMiss) {
         if (clazz == null || rawFieldName == null || rawFieldName.isEmpty()) return null;
         syncMappingEpoch();
         String cacheKey = classKey != null ? (classKey + "#" + rawFieldName) : rawFieldName;
@@ -83,7 +95,7 @@ public final class MappedReflect {
         if (resolved == null && !rawFieldName.equals(mapped)) {
             resolved = ReflectHelper.findFieldIfExists(clazz, rawFieldName);
         }
-        if (resolved == null && classKey != null) {
+        if (resolved == null && recordMiss && classKey != null) {
             recordRuntimeMiss("F:", classKey, rawFieldName);
         }
         perClass.putIfAbsent(cacheKey, resolved != null ? resolved : MISSING_SENTINEL);
@@ -106,6 +118,35 @@ public final class MappedReflect {
             return f.get(target);
         } catch (Throwable ignored) {
             return null;
+        }
+    }
+
+    /**
+     * Reads an optional version-dependent field without recording a runtime miss when absent.
+     */
+    public static Object getObjectOptional(Object target, String classKey, String rawFieldName) {
+        if (target == null) return null;
+        Field f = probeField(target.getClass(), classKey, rawFieldName);
+        if (f == null) return null;
+        try {
+            return f.get(target);
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    /**
+     * Writes an optional version-dependent field without recording a runtime miss when absent.
+     */
+    public static boolean setObjectOptional(Object target, String classKey, String rawFieldName, Object value) {
+        if (target == null) return false;
+        Field f = probeField(target.getClass(), classKey, rawFieldName);
+        if (f == null) return false;
+        try {
+            f.set(target, value);
+            return true;
+        } catch (Throwable ignored) {
+            return false;
         }
     }
 
@@ -303,6 +344,14 @@ public final class MappedReflect {
     public static Method resolveInstanceMethod(
             Class<?> clazz, String classKey, String rawMethodName, Object... parameterTypes) {
         return resolveExactMethod(clazz, classKey, rawMethodName, Boolean.FALSE, true, parameterTypes);
+    }
+
+    /**
+     * Probes an optional or R8-inlined method without recording a runtime miss.
+     */
+    public static Method probeMethod(
+            Class<?> clazz, String classKey, String rawMethodName, Object... parameterTypes) {
+        return resolveExactMethod(clazz, classKey, rawMethodName, null, false, parameterTypes);
     }
 
     /**

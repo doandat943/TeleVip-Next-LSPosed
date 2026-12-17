@@ -130,8 +130,8 @@ public class HideSponsoredAds {
                 boolean isPeers = ClassLoad.isTlInstance(
                         req, ClassNames.TL_CONTACTS_GET_SPONSORED_PEERS, "TL_contacts_getSponsoredPeers");
                 String respName = isPeers
-                        ? "org.telegram.tgnet.TLRPC$TL_contacts_sponsoredPeersEmpty"
-                        : "org.telegram.tgnet.TLRPC$TL_messages_sponsoredMessagesEmpty";
+                        ? ClassNames.TL_CONTACTS_SPONSORED_PEERS_EMPTY
+                        : ClassNames.TL_MESSAGES_SPONSORED_MESSAGES_EMPTY;
                 deliverSyntheticEmpty(delegate, respName, false);
             } else if (action == BlockAction.EMPTY_PROMO_DATA) {
                 deliverSyntheticEmpty(delegate, ClassNames.TL_HELP_PROMO_DATA_EMPTY, true);

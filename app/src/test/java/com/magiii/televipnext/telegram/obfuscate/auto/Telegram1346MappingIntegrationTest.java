@@ -1,6 +1,7 @@
 package com.magiii.televipnext.telegram.obfuscate.auto;
 
 import com.magiii.televipnext.core.classes.ClassNames;
+import com.magiii.televipnext.telegram.obfuscate.auto.tgnet.TgnetConstructorResolver;
 
 import org.junit.Assume;
 import org.junit.Test;
@@ -9,6 +10,8 @@ import java.io.File;
 import java.util.HashMap;
 import java.util.Map;
 
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
@@ -67,5 +70,40 @@ public class Telegram1346MappingIntegrationTest {
         assertNotNull("BlurredBackgroundDrawable#setColorProvider", methodMap.get("BlurredBackgroundDrawable#setColorProvider"));
         assertNotNull("BlurredBackgroundDrawable#setPadding", methodMap.get("BlurredBackgroundDrawable#setPadding"));
         assertNotNull("BlurredBackgroundDrawable#setRadius", methodMap.get("BlurredBackgroundDrawable#setRadius"));
+
+        // Schema 210 regression assertions (B2, B5, B6, B7, B12)
+        String sahClass = classMap.get(ClassNames.SEARCH_ADAPTER_HELPER);
+        assertEquals("SearchAdapterHelper must unwrap synthetic lambda Les9; to Lhs9;", "hs9", sahClass);
+        assertNotEquals("es9", sahClass);
+        assertNotNull("LongSparseArray#size", methodMap.get("LongSparseArray#size"));
+        assertNotNull("LongSparseArray#keyAt", methodMap.get("LongSparseArray#keyAt"));
+        assertNotNull("LongSparseArray#valueAt", methodMap.get("LongSparseArray#valueAt"));
+        assertNotNull("LongSparseArray#remove", methodMap.get("LongSparseArray#remove"));
+        assertEquals("RecyclerView$Adapter#notifyDataSetChanged", "f", methodMap.get("RecyclerView$Adapter#notifyDataSetChanged"));
+        assertEquals("MessageObject#messageText", "v", fieldMap.get("MessageObject#messageText"));
+        assertEquals("MessageObject#caption", "y", fieldMap.get("MessageObject#caption"));
+        assertEquals("MessagesController#suggestedLangCode", "v3", fieldMap.get("MessagesController#suggestedLangCode"));
+
+        // Verify TgnetConstructorResolver resolves all new R8-tgnet constructor IDs directly on TG 13.4.6 DEX
+        Map<String, String> tlClasses = new HashMap<>();
+        Map<String, String> tlFields = new HashMap<>();
+        Map<String, String> tlMethods = new HashMap<>();
+        Map<String, String> tlDiscs = new HashMap<>();
+        MappingContext tlCtx = new MappingContext(tlClasses, tlFields, tlMethods, tlDiscs);
+        TgnetConstructorResolver.resolveObfuscatedTgnetConstructors(tlCtx, scanner, "Lorg/telegram/tgnet/TLObject;");
+
+        assertEquals(ClassNames.TL_MESSAGES_SEARCH, tlClasses.get(ClassNames.TL_MESSAGES_SEARCH));
+        assertEquals(ClassNames.TL_INPUT_MESSAGES_FILTER_EMPTY, tlClasses.get(ClassNames.TL_INPUT_MESSAGES_FILTER_EMPTY));
+        assertEquals(ClassNames.TL_INPUT_MESSAGES_FILTER_PHOTO_VIDEO, tlClasses.get(ClassNames.TL_INPUT_MESSAGES_FILTER_PHOTO_VIDEO));
+        assertEquals(ClassNames.TL_INPUT_MESSAGES_FILTER_DOCUMENT, tlClasses.get(ClassNames.TL_INPUT_MESSAGES_FILTER_DOCUMENT));
+        assertEquals(ClassNames.TL_INPUT_MESSAGES_FILTER_URL, tlClasses.get(ClassNames.TL_INPUT_MESSAGES_FILTER_URL));
+        assertEquals(ClassNames.TL_INPUT_MESSAGES_FILTER_MUSIC, tlClasses.get(ClassNames.TL_INPUT_MESSAGES_FILTER_MUSIC));
+        assertEquals(ClassNames.TL_INPUT_MESSAGES_FILTER_ROUND_VOICE, tlClasses.get(ClassNames.TL_INPUT_MESSAGES_FILTER_ROUND_VOICE));
+        assertEquals(ClassNames.TL_INPUT_MESSAGES_FILTER_GIF, tlClasses.get(ClassNames.TL_INPUT_MESSAGES_FILTER_GIF));
+        assertEquals(ClassNames.TL_CONTACTS_SPONSORED_PEERS_EMPTY, tlClasses.get(ClassNames.TL_CONTACTS_SPONSORED_PEERS_EMPTY));
+        assertEquals(ClassNames.TL_MESSAGES_SPONSORED_MESSAGES_EMPTY, tlClasses.get(ClassNames.TL_MESSAGES_SPONSORED_MESSAGES_EMPTY));
+        assertEquals(ClassNames.TL_CONTACTS_FOUND, tlClasses.get(ClassNames.TL_CONTACTS_FOUND));
+        assertEquals(ClassNames.TL_MESSAGES_MESSAGES_CONCRETE, tlClasses.get(ClassNames.TL_MESSAGES_MESSAGES_CONCRETE));
+        assertEquals(ClassNames.TL_MESSAGES_MESSAGES, tlClasses.get(ClassNames.TL_MESSAGES_MESSAGES));
     }
 }

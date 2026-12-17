@@ -1757,12 +1757,29 @@ public class DexScanner {
             String classDesc, String methodName, String[] paramDescs,
             String targetString, String targetOwnerDesc, String fieldTypeDesc, int maxInsns) {
         return findFieldWrittenAfterString(
-                classDesc, methodName, paramDescs, targetString, targetOwnerDesc, fieldTypeDesc, maxInsns, false);
+                classDesc, methodName, paramDescs, targetString, targetOwnerDesc, fieldTypeDesc, maxInsns, false, true);
+    }
+
+    public FieldInfo findInstanceFieldWrittenAfterString(
+            String classDesc, String methodName, String[] paramDescs,
+            String targetString, String targetOwnerDesc, String fieldTypeDesc,
+            int maxInsns, boolean resetOnOtherString) {
+        return findFieldWrittenAfterString(
+                classDesc, methodName, paramDescs, targetString, targetOwnerDesc, fieldTypeDesc, maxInsns, false, resetOnOtherString);
     }
 
     private FieldInfo findFieldWrittenAfterString(
             String classDesc, String methodName, String[] paramDescs,
-            String targetString, String targetOwnerDesc, String fieldTypeDesc, int maxInsns, boolean isStatic) {
+            String targetString, String targetOwnerDesc, String fieldTypeDesc,
+            int maxInsns, boolean isStatic) {
+        return findFieldWrittenAfterString(
+                classDesc, methodName, paramDescs, targetString, targetOwnerDesc, fieldTypeDesc, maxInsns, isStatic, true);
+    }
+
+    private FieldInfo findFieldWrittenAfterString(
+            String classDesc, String methodName, String[] paramDescs,
+            String targetString, String targetOwnerDesc, String fieldTypeDesc,
+            int maxInsns, boolean isStatic, boolean resetOnOtherString) {
         MethodInfo m = findCodeMethod(classDesc, methodName, paramDescs);
         if (m == null || targetString == null || maxInsns <= 0) return null;
         DexPart part = m.dex;
@@ -1777,8 +1794,10 @@ public class DexScanner {
         while (k < insnsSize) {
             int op = part.buf.getShort(insnsOff + k * 2) & 0xFF;
             int sIdx = readConstStringIdx(part, insnsOff, k, insnsSize, op);
-            if (sIdx >= 0) {
-                remaining = (sIdx == strIdx) ? maxInsns : 0;
+            if (sIdx == strIdx) {
+                remaining = maxInsns;
+            } else if (sIdx >= 0 && resetOnOtherString) {
+                remaining = 0;
             } else if (remaining > 0) {
                 remaining--;
                 if ((op >= minOp && op <= maxOp) && k + 1 < insnsSize) {

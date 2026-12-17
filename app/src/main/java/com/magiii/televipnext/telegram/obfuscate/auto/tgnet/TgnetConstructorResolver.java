@@ -57,6 +57,19 @@ public final class TgnetConstructorResolver {
         ctorTargets.put(0x9bd2f439, ClassNames.TL_MESSAGES_GET_SPONSORED_MESSAGES);
         ctorTargets.put(0xec210fbf, ClassNames.TL_MESSAGES_GET_SPONSORED_MESSAGES);
         ctorTargets.put(0xb6c8c393, ClassNames.TL_CONTACTS_GET_SPONSORED_PEERS);
+        ctorTargets.put(0xea32b4b1, ClassNames.TL_CONTACTS_SPONSORED_PEERS_EMPTY);
+        ctorTargets.put(0x1839490f, ClassNames.TL_MESSAGES_SPONSORED_MESSAGES_EMPTY);
+        ctorTargets.put(0xb3134d9d, ClassNames.TL_CONTACTS_FOUND);
+        ctorTargets.put(0x1d73e7ea, ClassNames.TL_MESSAGES_MESSAGES_CONCRETE);
+        ctorTargets.put(0x8c718e87, ClassNames.TL_MESSAGES_MESSAGES_CONCRETE);
+        ctorTargets.put(0x29ee847a, ClassNames.TL_MESSAGES_SEARCH);
+        ctorTargets.put(0x57e2f66c, ClassNames.TL_INPUT_MESSAGES_FILTER_EMPTY);
+        ctorTargets.put(0x56e9f0e4, ClassNames.TL_INPUT_MESSAGES_FILTER_PHOTO_VIDEO);
+        ctorTargets.put(0x9eddf188, ClassNames.TL_INPUT_MESSAGES_FILTER_DOCUMENT);
+        ctorTargets.put(0x7ef0dd87, ClassNames.TL_INPUT_MESSAGES_FILTER_URL);
+        ctorTargets.put(0x3751b49e, ClassNames.TL_INPUT_MESSAGES_FILTER_MUSIC);
+        ctorTargets.put(0x7a7c17a4, ClassNames.TL_INPUT_MESSAGES_FILTER_ROUND_VOICE);
+        ctorTargets.put(0xffc86587, ClassNames.TL_INPUT_MESSAGES_FILTER_GIF);
         ctorTargets.put(0xdfd14005, ClassNames.TL_MESSAGES_EDIT_MESSAGE);
         ctorTargets.put(0xb106e66c, ClassNames.TL_MESSAGES_EDIT_MESSAGE);
         ctorTargets.put(0x6f02f748, ClassNames.TL_HELP_SAVE_APP_LOG);
@@ -686,6 +699,111 @@ public final class TgnetConstructorResolver {
         }
 
         String msgDescResolved = ctx.resolvedDescOrRaw(ClassNames.MESSAGE);
+
+        // Resolve TLRPC$messages_Messages base class + messages field (for R8-tgnet search/history responses)
+        String tlMsgsConcreteDesc = found.get(ClassNames.TL_MESSAGES_MESSAGES_CONCRETE);
+        if (tlMsgsConcreteDesc != null) {
+            String msgsBase = findTlBaseClass(scanner, tlMsgsConcreteDesc, tlObjectDesc);
+            if (msgsBase != null) {
+                ctx.addClass(ClassNames.TL_MESSAGES_MESSAGES, msgsBase);
+                if (!MappingContext.hasFieldNamed(scanner, msgsBase, "messages")) {
+                    List<String> lists = collectDistinctReadFieldsInSerialize(
+                            scanner, tlMsgsConcreteDesc, msgsBase, "Ljava/util/ArrayList;");
+                    if (!lists.isEmpty()) {
+                        ctx.addField("TLRPC$messages_Messages", "messages", lists.get(0));
+                    }
+                }
+            }
+        }
+
+        // Resolve TLRPC$TL_messages_search fields (for R8-tgnet Shared Media by Sender)
+        String tlSearchDesc = ctx.classMap.containsKey(ClassNames.TL_MESSAGES_SEARCH)
+                ? found.get(ClassNames.TL_MESSAGES_SEARCH) : null;
+        if (tlSearchDesc != null) {
+            String resolvedIpDesc = inputPeerDesc != null
+                    ? inputPeerDesc
+                    : ctx.resolvedDescOrRaw("org.telegram.tgnet.TLRPC$InputPeer");
+            if (!MappingContext.hasFieldNamed(scanner, tlSearchDesc, "q")) {
+                String qFld = scanner.findSingleField(tlSearchDesc, false, "Ljava/lang/String;");
+                if (qFld != null) ctx.addField("TLRPC$TL_messages_search", "q", qFld);
+            }
+            if (!MappingContext.hasFieldNamed(scanner, tlSearchDesc, "saved_reaction")) {
+                String srFld = scanner.findSingleField(tlSearchDesc, false, "Ljava/util/ArrayList;");
+                if (srFld != null) ctx.addField("TLRPC$TL_messages_search", "saved_reaction", srFld);
+            }
+            if (!MappingContext.hasFieldNamed(scanner, tlSearchDesc, "filter")) {
+                String filterFld = null;
+                for (DexScanner.FieldInfo f : scanner.getFields(tlSearchDesc)) {
+                    if (f.isStatic || !f.typeDesc.startsWith("L")) continue;
+                    if ("Ljava/lang/String;".equals(f.typeDesc)
+                            || "Ljava/util/ArrayList;".equals(f.typeDesc)
+                            || (resolvedIpDesc != null && resolvedIpDesc.equals(f.typeDesc))) {
+                        continue;
+                    }
+                    if (filterFld != null) {
+                        filterFld = null;
+                        break;
+                    }
+                    filterFld = f.name;
+                }
+                if (filterFld != null) ctx.addField("TLRPC$TL_messages_search", "filter", filterFld);
+            }
+            if (!MappingContext.hasFieldNamed(scanner, tlSearchDesc, "flags")
+                    || !MappingContext.hasFieldNamed(scanner, tlSearchDesc, "limit")
+                    || !MappingContext.hasFieldNamed(scanner, tlSearchDesc, "offset_id")
+                    || !MappingContext.hasFieldNamed(scanner, tlSearchDesc, "top_msg_id")) {
+                // Wire order in TL_messages_search.serializeToStream:
+                // [0]=flags, [1]=top_msg_id, [2]=min_date, [3]=max_date,
+                // [4]=offset_id, [5]=add_offset, [6]=limit, [7]=max_id, [8]=min_id
+                List<String> ints = collectDistinctReadFieldsInSerialize(scanner, tlSearchDesc, tlSearchDesc, "I");
+                if (ints.size() >= 7) {
+                    ctx.addField("TLRPC$TL_messages_search", "flags", ints.get(0));
+                    ctx.addField("TLRPC$TL_messages_search", "top_msg_id", ints.get(1));
+                    ctx.addField("TLRPC$TL_messages_search", "offset_id", ints.get(4));
+                    ctx.addField("TLRPC$TL_messages_search", "limit", ints.get(6));
+                }
+            }
+            if (resolvedIpDesc != null
+                    && (!MappingContext.hasFieldNamed(scanner, tlSearchDesc, "peer")
+                    || !MappingContext.hasFieldNamed(scanner, tlSearchDesc, "from_id"))) {
+                // In modern TL_messages_search.serializeToStream, TLObject.setFlag checks
+                // from_id (flag 1) and saved_peer_id (flag 4) first, then serializes peer
+                // immediately before q (String). Find the InputPeer read immediately before q!
+                String peerFld = null;
+                String fromIdFld = null;
+                String qName = ctx.fieldMap.getOrDefault("TLRPC$TL_messages_search#q", "q");
+                DexScanner.MethodInfo serM = findLargestSerializeMethod(scanner, tlSearchDesc);
+                if (serM != null) {
+                    List<DexScanner.FieldInfo> reads = scanner.getReadInstanceFieldsInMethod(
+                            tlSearchDesc, serM.name, serM.paramDescs, tlSearchDesc);
+                    String lastIpBeforeQ = null;
+                    String firstIp = null;
+                    String firstIpAfterQ = null;
+                    boolean seenQ = false;
+                    for (DexScanner.FieldInfo rf : reads) {
+                        if (qName.equals(rf.name) && "Ljava/lang/String;".equals(rf.typeDesc)) {
+                            seenQ = true;
+                        } else if (resolvedIpDesc.equals(rf.typeDesc)) {
+                            if (firstIp == null) firstIp = rf.name;
+                            if (!seenQ) {
+                                lastIpBeforeQ = rf.name;
+                            } else if (firstIpAfterQ == null) {
+                                firstIpAfterQ = rf.name;
+                            }
+                        }
+                    }
+                    peerFld = lastIpBeforeQ != null ? lastIpBeforeQ : firstIp;
+                    if (firstIpAfterQ != null && !firstIpAfterQ.equals(peerFld)) {
+                        fromIdFld = firstIpAfterQ;
+                    } else if (firstIp != null && !firstIp.equals(peerFld)) {
+                        fromIdFld = firstIp;
+                    }
+                }
+                if (peerFld != null) ctx.addField("TLRPC$TL_messages_search", "peer", peerFld);
+                if (fromIdFld != null) ctx.addField("TLRPC$TL_messages_search", "from_id", fromIdFld);
+            }
+        }
+
         String editMsgUpdDesc = ctx.classMap.containsKey(ClassNames.TL_UPDATE_EDIT_MESSAGE)
                 ? found.get(ClassNames.TL_UPDATE_EDIT_MESSAGE) : null;
         if (editMsgUpdDesc != null) {

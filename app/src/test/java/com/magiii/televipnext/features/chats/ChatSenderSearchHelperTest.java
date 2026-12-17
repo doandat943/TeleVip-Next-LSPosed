@@ -58,4 +58,55 @@ public class ChatSenderSearchHelperTest {
         assertEquals(3, ChatSenderSearchHelper.computeSearchFlags(456L));
         assertEquals(6, ChatSenderSearchHelper.SenderMediaFilter.values().length);
     }
+
+    @Test
+    public void matchesMediaSignalsClassifiesAllSixSenderMediaFiltersAccurately() {
+        // Photo -> PHOTOS_VIDEOS only
+        assertTrue(ChatSenderSearchHelper.matchesMediaSignals(
+                ChatSenderSearchHelper.SenderMediaFilter.PHOTOS_VIDEOS,
+                true, false, false, "", false, false, false, false, false, false));
+        assertEquals(false, ChatSenderSearchHelper.matchesMediaSignals(
+                ChatSenderSearchHelper.SenderMediaFilter.FILES,
+                true, false, false, "", false, false, false, false, false, false));
+
+        // Regular video -> PHOTOS_VIDEOS, not FILES or GIFS
+        assertTrue(ChatSenderSearchHelper.matchesMediaSignals(
+                ChatSenderSearchHelper.SenderMediaFilter.PHOTOS_VIDEOS,
+                false, false, true, "video/mp4", true, false, false, false, false, false));
+        assertEquals(false, ChatSenderSearchHelper.matchesMediaSignals(
+                ChatSenderSearchHelper.SenderMediaFilter.GIFS,
+                false, false, true, "video/mp4", true, false, false, false, false, false));
+
+        // GIF -> GIFS only (not PHOTOS_VIDEOS or FILES)
+        assertTrue(ChatSenderSearchHelper.matchesMediaSignals(
+                ChatSenderSearchHelper.SenderMediaFilter.GIFS,
+                false, false, true, "video/mp4", false, true, false, false, false, false));
+        assertEquals(false, ChatSenderSearchHelper.matchesMediaSignals(
+                ChatSenderSearchHelper.SenderMediaFilter.PHOTOS_VIDEOS,
+                false, false, true, "video/mp4", false, true, false, false, false, false));
+
+        // PDF document -> FILES only (stickers excluded)
+        assertTrue(ChatSenderSearchHelper.matchesMediaSignals(
+                ChatSenderSearchHelper.SenderMediaFilter.FILES,
+                false, false, true, "application/pdf", false, false, false, false, false, false));
+        assertEquals(false, ChatSenderSearchHelper.matchesMediaSignals(
+                ChatSenderSearchHelper.SenderMediaFilter.FILES,
+                false, false, true, "image/webp", false, false, false, false, true, false));
+
+        // Music vs Voice/Round
+        assertTrue(ChatSenderSearchHelper.matchesMediaSignals(
+                ChatSenderSearchHelper.SenderMediaFilter.MUSIC,
+                false, false, true, "audio/mpeg", false, false, true, false, false, false));
+        assertTrue(ChatSenderSearchHelper.matchesMediaSignals(
+                ChatSenderSearchHelper.SenderMediaFilter.VOICE_ROUND,
+                false, false, true, "audio/ogg", false, false, false, true, false, false));
+
+        // Links (webpage or raw URL)
+        assertTrue(ChatSenderSearchHelper.matchesMediaSignals(
+                ChatSenderSearchHelper.SenderMediaFilter.LINKS,
+                false, true, false, "", false, false, false, false, false, false));
+        assertTrue(ChatSenderSearchHelper.matchesMediaSignals(
+                ChatSenderSearchHelper.SenderMediaFilter.LINKS,
+                false, false, false, "", false, false, false, false, false, true));
+    }
 }

@@ -251,7 +251,7 @@ public final class ComposeTranslateHooks {
                 if (!chatCfg.auto) return;
 
                 // Only intercept pure outgoing text (skip edits, retries, and media attachments)
-                if (MappedReflect.getObject(paramsObj, "SendMessageParams", "editingMessageObject") != null
+                if (MappedReflect.getObjectOptional(paramsObj, "SendMessageParams", "editingMessageObject") != null
                         || MappedReflect.getObject(paramsObj, "SendMessageParams", "retryMessageObject") != null
                         || MappedReflect.getObject(paramsObj, "SendMessageParams", "path") != null
                         || MappedReflect.getObject(paramsObj, "SendMessageParams", "photo") != null
