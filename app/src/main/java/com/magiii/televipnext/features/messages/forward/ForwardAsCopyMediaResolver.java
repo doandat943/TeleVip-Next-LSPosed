@@ -104,7 +104,7 @@ final class ForwardAsCopyMediaResolver {
     static File resolvePhotoFileForSize(FileLoader fl, Object photo, Object photoSize) {
         if (fl == null || photoSize == null) return null;
         if (photo != null) {
-            Object imgLoc = ForwardAsCopySender.createImageLocationForPhoto(photoSize, photo);
+            Object imgLoc = ForwardMediaDownloadQueue.createImageLocationForPhoto(photoSize, photo);
             if (imgLoc != null) {
                 File local = resolveExistingFile(callGetLocalFile(fl, imgLoc));
                 if (local != null) return local;
@@ -548,25 +548,42 @@ final class ForwardAsCopyMediaResolver {
         return mime != null && mime.startsWith("video/");
     }
 
-    static boolean isAnimatedGifDocument(Object document) {
-        ArrayList<Object> attrs = MappedReflect.getList(document, "TLRPC$Document", "attributes");
-        if (attrs != null) {
-            for (Object a : attrs) {
-                if (ClassLoad.isTlInstance(a, ClassNames.TLRPC_TL_DOCUMENT_ATTRIBUTE_ANIMATED, "AttributeAnimated")) {
-                    return true;
-                }
-            }
-        }
-        String mime = MappedReflect.getString(document, "TLRPC$Document", "mime_type");
-        return "image/gif".equalsIgnoreCase(mime);
-    }
-
     static boolean isVoiceDocument(Object document) {
         return MessageObject.isVoiceDocument(document);
     }
 
     static boolean isRoundVideoDocument(Object document) {
         return MessageObject.isRoundVideoDocument(document);
+    }
+
+    static boolean isMusicDocument(Object document) {
+        if (document == null || isVoiceDocument(document)) return false;
+        Object audioAttr = findDocumentAttribute(
+                document, ClassNames.TLRPC_TL_DOCUMENT_ATTRIBUTE_AUDIO, "AttributeAudio");
+        if (audioAttr != null) return true;
+        String mime = MappedReflect.getString(document, "TLRPC$Document", "mime_type");
+        return mime != null && mime.startsWith("audio/");
+    }
+
+    static boolean hasMediaSpoiler(Object media) {
+        return media != null && MappedReflect.getBoolean(media, "TLRPC$MessageMedia", "spoiler", false);
+    }
+
+    static String extractOriginalDocumentFileName(Object document) {
+        if (document == null) return null;
+        Object attr = findDocumentAttribute(
+                document, ClassNames.TLRPC_TL_DOCUMENT_ATTRIBUTE_FILENAME, "Filename");
+        if (attr == null) return null;
+        return sanitizeFileName(MappedReflect.getString(attr, "TLRPC$DocumentAttribute", "file_name"));
+    }
+
+    static String sanitizeFileName(String raw) {
+        if (raw == null) return null;
+        String trimmed = raw.trim();
+        if (trimmed.isEmpty()) return null;
+        int slash = Math.max(trimmed.lastIndexOf('/'), trimmed.lastIndexOf('\\'));
+        String base = slash >= 0 ? trimmed.substring(slash + 1).trim() : trimmed;
+        return base.isEmpty() || ".".equals(base) || "..".equals(base) ? null : base;
     }
 
     static Object findDocumentAttribute(Object document, String tlClassName, String fallbackToken) {

@@ -84,6 +84,11 @@ public class Telegram1346MappingIntegrationTest {
         assertEquals("MessageObject#caption", "y", fieldMap.get("MessageObject#caption"));
         assertEquals("MessagesController#suggestedLangCode", "v3", fieldMap.get("MessagesController#suggestedLangCode"));
 
+        // Schema 212 spoiler preservation mappings
+        assertEquals("SendMessageParams#hasMediaSpoilers", "G", fieldMap.get("SendMessageParams#hasMediaSpoilers"));
+        assertEquals("SendingMediaInfo#hasMediaSpoilers", "u", fieldMap.get("SendingMediaInfo#hasMediaSpoilers"));
+        assertNotNull("TLRPC$MessageMedia#spoiler", fieldMap.get("TLRPC$MessageMedia#spoiler"));
+
         // Verify TgnetConstructorResolver resolves all new R8-tgnet constructor IDs directly on TG 13.4.6 DEX
         Map<String, String> tlClasses = new HashMap<>();
         Map<String, String> tlFields = new HashMap<>();

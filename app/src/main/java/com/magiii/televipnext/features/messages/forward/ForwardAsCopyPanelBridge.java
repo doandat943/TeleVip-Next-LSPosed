@@ -360,9 +360,11 @@ final class ForwardAsCopyPanelBridge {
                 }
             }
             if (!orderedCopy.isEmpty()) {
-                ForwardAsCopyHelper.sendCopies(t.smhRef, orderedCopy, t.peer, false, t.hideCaption,
-                        t.notify, t.scheduleDate, t.scheduleRepeat, t.replyToTopMsg, t.monoForumPeer,
-                        true, t.attrConfig);
+                ForwardOptions opts = new ForwardOptions(
+                        t.smhRef, account, t.peer, false, t.hideCaption,
+                        t.notify, t.scheduleDate, t.scheduleRepeat,
+                        t.replyToTopMsg, t.monoForumPeer, true, false, t.attrConfig);
+                ForwardAsCopyHelper.sendCopies(orderedCopy, opts);
             }
             if (!sourceUnbypassable.isEmpty()) {
                 invokeOriginalForward(t.smhRef, t.hookedMethod, t.savedArgs, sourceUnbypassable, false);
@@ -371,8 +373,11 @@ final class ForwardAsCopyPanelBridge {
         }
 
         if (!restrictedCopy.isEmpty()) {
-            ForwardAsCopyHelper.sendCopies(t.smhRef, restrictedCopy, t.peer, hideSender, t.hideCaption,
-                    t.notify, t.scheduleDate, t.scheduleRepeat, t.replyToTopMsg, t.monoForumPeer, false, t.attrConfig);
+            ForwardOptions opts = new ForwardOptions(
+                    t.smhRef, account, t.peer, hideSender, t.hideCaption,
+                    t.notify, t.scheduleDate, t.scheduleRepeat,
+                    t.replyToTopMsg, t.monoForumPeer, false, false, t.attrConfig);
+            ForwardAsCopyHelper.sendCopies(restrictedCopy, opts);
         }
 
         ArrayList<Object> passthrough = new ArrayList<>(t.normalMsgs);
@@ -388,14 +393,13 @@ final class ForwardAsCopyPanelBridge {
         Object[] argsCopy = savedArgs.clone();
         argsCopy[0] = list;
         argsCopy[2] = Boolean.valueOf(forwardFromMyName);
-        ForwardAsCopyHelper.setBypassIntercept(true);
-        try {
-            hookedMethod.setAccessible(true);
-            hookedMethod.invoke(smhRef, argsCopy);
-        } catch (Throwable t) {
-            Logger.e(t);
-        } finally {
-            ForwardAsCopyHelper.clearBypassIntercept();
-        }
+        ForwardAsCopyHelper.runWithBypassIntercept(() -> {
+            try {
+                hookedMethod.setAccessible(true);
+                hookedMethod.invoke(smhRef, argsCopy);
+            } catch (Throwable t) {
+                Logger.e(t);
+            }
+        });
     }
 }

@@ -44,7 +44,7 @@ import java.util.concurrent.Executors;
 
 import com.magiii.televipnext.core.utils.MainThread;
 import com.magiii.televipnext.core.utils.AndroidHelpers;
-import com.magiii.televipnext.features.messages.forward.ForwardAsCopyHelper;
+import com.magiii.televipnext.features.messages.forward.ForwardPeerActions;
 /**
  * Provides pack availability checks, execution handlers, and chat bookmarks for
  * {@link com.magiii.televipnext.features.menus.MessageMenuHubHooks} and
@@ -160,7 +160,7 @@ public final class MessageMenuHooks {
             case OPTION_SAVE_TO_SAVED: {
                 long selfId = UserConfig.getInstance(account).getClientUserId();
                 if (selfId == 0L) return;
-                boolean ok = ForwardAsCopyHelper.copyMessageOrAlbumToPeer(account, chatFrag, rawMsgObj, selfId, false);
+                boolean ok = ForwardPeerActions.copyMessageOrAlbumToPeer(account, chatFrag, rawMsgObj, selfId, false);
                 AndroidHelpers.showToast(act, Translator.get(ok ? Keys.MsgMenuSavedToSavedToast : Keys.MsgMenuActionFailed));
                 break;
             }
@@ -172,7 +172,7 @@ public final class MessageMenuHooks {
             }
             case OPTION_REPEAT_MESSAGE: {
                 if (dialogId == 0L) return;
-                boolean ok = ForwardAsCopyHelper.copyMessageOrAlbumToPeer(account, chatFrag, rawMsgObj, dialogId, false);
+                boolean ok = ForwardPeerActions.copyMessageOrAlbumToPeer(account, chatFrag, rawMsgObj, dialogId, false);
                 if (!ok) AndroidHelpers.showToast(act, Translator.get(Keys.MsgMenuActionFailed));
                 break;
             }
@@ -202,7 +202,7 @@ public final class MessageMenuHooks {
             case OPTION_DELETE_FROM_CACHE: {
                 final WeakReference<Activity> actRef = new WeakReference<>(act);
                 MENU_IO_EXECUTOR.execute(() -> {
-                    File f = ForwardAsCopyHelper.resolveLocalMediaFile(account, rawMsgObj);
+                    File f = ForwardPeerActions.resolveLocalMediaFile(account, rawMsgObj);
                     final String toastMsg;
                     if (f != null && f.exists()) {
                         long bytes = f.length();
@@ -249,7 +249,7 @@ public final class MessageMenuHooks {
                 final Context appCtx = act != null ? act.getApplicationContext() : null;
                 final WeakReference<Activity> actRef = new WeakReference<>(act);
                 MENU_IO_EXECUTOR.execute(() -> {
-                    File f = ForwardAsCopyHelper.resolveLocalMediaFile(account, rawMsgObj);
+                    File f = ForwardPeerActions.resolveLocalMediaFile(account, rawMsgObj);
                     boolean saved = appCtx != null && f != null && f.exists() && extractAndSaveCoverArt(appCtx, f);
                     String toastMsg = Translator.get(saved ? Keys.MsgMenuCoverSavedToast : Keys.MsgMenuCoverNotFoundToast);
                     MainThread.post(() -> AndroidHelpers.showToast(actRef.get(), toastMsg));
@@ -301,7 +301,7 @@ public final class MessageMenuHooks {
                         int sent = 0;
                         for (Long targetId : chosen.keySet()) {
                             if (targetId != null && targetId != 0L
-                                    && ForwardAsCopyHelper.sendPlainTextToPeer(account, targetId, plainText, true)) {
+                                    && ForwardPeerActions.sendPlainTextToPeer(account, targetId, plainText, true)) {
                                 sent++;
                             }
                         }
@@ -489,7 +489,7 @@ public final class MessageMenuHooks {
                     int okCount = 0;
                     for (Long targetId : chosen.keySet()) {
                         if (targetId != null && targetId != 0L
-                                && ForwardAsCopyHelper.copyMessageOrAlbumToPeer(
+                                && ForwardPeerActions.copyMessageOrAlbumToPeer(
                                         account, chatFrag, rawMsgObj, targetId,
                                         removeQuote[0], stripCaption[0], sendSilently[0])) {
                             okCount++;

@@ -124,11 +124,11 @@ public class ForwardAsCopyHelperTest {
 
     @Test
     public void shouldAssignTopicReplySetsBothReplyToMsgAndReplyToTopMsgOnly() {
-        assertTrue(ForwardAsCopySender.shouldAssignTopicReply(0));
-        assertTrue(ForwardAsCopySender.shouldAssignTopicReply(1));
-        assertFalse(ForwardAsCopySender.shouldAssignTopicReply(2));
-        assertFalse(ForwardAsCopySender.shouldAssignTopicReply(3));
-        assertFalse(ForwardAsCopySender.shouldAssignTopicReply(-1));
+        assertTrue(ForwardSendBridge.shouldAssignTopicReply(0));
+        assertTrue(ForwardSendBridge.shouldAssignTopicReply(1));
+        assertFalse(ForwardSendBridge.shouldAssignTopicReply(2));
+        assertFalse(ForwardSendBridge.shouldAssignTopicReply(3));
+        assertFalse(ForwardSendBridge.shouldAssignTopicReply(-1));
     }
 
     @Test
@@ -199,17 +199,17 @@ public class ForwardAsCopyHelperTest {
     @Test
     public void applyMonoForumPeerSetsFieldWhenPresentAndIgnoresZeroOrMissing() {
         DummySendMessageParams params = new DummySendMessageParams();
-        ForwardAsCopySender.applyMonoForumPeer(params, 0L);
+        ForwardSendBridge.applyMonoForumPeer(params, 0L);
         assertEquals(0L, params.monoForumPeer);
 
-        ForwardAsCopySender.applyMonoForumPeer(params, -100888L);
+        ForwardSendBridge.applyMonoForumPeer(params, -100888L);
         assertEquals(-100888L, params.monoForumPeer);
 
         DummyParamsWithoutMonoForum noFieldParams = new DummyParamsWithoutMonoForum();
-        ForwardAsCopySender.applyMonoForumPeer(noFieldParams, -100888L);
+        ForwardSendBridge.applyMonoForumPeer(noFieldParams, -100888L);
         assertEquals(0L, noFieldParams.payStars);
 
-        ForwardAsCopySender.applyMonoForumPeer(null, -100888L);
+        ForwardSendBridge.applyMonoForumPeer(null, -100888L);
     }
 
     @Test
@@ -295,7 +295,7 @@ public class ForwardAsCopyHelperTest {
                 boolean.class, int.class, boolean.class, CharSequence.class,
                 Object.class, long.class, long.class, long.class, Object.class
         };
-        Object[] argsTg = ForwardAsCopySender.buildPrepareSendingPhotoArgs(
+        Object[] argsTg = ForwardSendBridge.buildPrepareSendingPhotoArgs(
                 tg1345, acc, "/cache/img.jpg", -100123L, topic, -100777L, "cap", ents, true, 1700000, 3600);
         assertSame(acc, argsTg[0]);
         assertEquals("/cache/img.jpg", argsTg[1]);
@@ -324,7 +324,7 @@ public class ForwardAsCopyHelperTest {
                 boolean.class, int.class, int.class, int.class, boolean.class, CharSequence.class,
                 Object.class, long.class, long.class, long.class, Object.class
         };
-        Object[] argsFork = ForwardAsCopySender.buildPrepareSendingPhotoArgs(
+        Object[] argsFork = ForwardSendBridge.buildPrepareSendingPhotoArgs(
                 forkVariant, acc, "/cache/img2.jpg", 42L, topic, -555L, "hello", ents, false, 999, 7200);
         assertEquals("/cache/img2.jpg", argsFork[1]);
         assertEquals("/cache/img2.jpg", argsFork[2]);
@@ -542,22 +542,22 @@ public class ForwardAsCopyHelperTest {
     @Test
     public void albumGroupingWorksOnModernR8ParamsMapMappedAndUnmapped() {
         // 1. Mapped params field ("y")
-        ForwardAsCopySender.AlbumGroupingBinding mappedBinding =
-                ForwardAsCopySender.resolveAlbumGroupingBinding(
+        ForwardSendBridge.AlbumGroupingBinding mappedBinding =
+                ForwardSendBridge.resolveAlbumGroupingBinding(
                         ModernR8SendMessageParams.class, "groupId", "finalGroupMessage", "y");
         assertNotNull(mappedBinding);
         assertFalse(mappedBinding.hasDirectFields());
         assertTrue(mappedBinding.hasParamsMap());
 
         // 2. Unmapped R8 fallback (unique HashMap field on SendMessageParams)
-        ForwardAsCopySender.AlbumGroupingBinding fallbackBinding =
-                ForwardAsCopySender.resolveAlbumGroupingBinding(
+        ForwardSendBridge.AlbumGroupingBinding fallbackBinding =
+                ForwardSendBridge.resolveAlbumGroupingBinding(
                         ModernR8SendMessageParams.class, "groupId", "finalGroupMessage", "params");
         assertNotNull(fallbackBinding);
         assertTrue(fallbackBinding.hasParamsMap());
 
         ModernR8SendMessageParams first = new ModernR8SendMessageParams();
-        assertTrue(ForwardAsCopySender.applyAlbumGrouping(fallbackBinding, first, 987654321L, false));
+        assertTrue(ForwardSendBridge.applyAlbumGrouping(fallbackBinding, first, 987654321L, false));
         assertNotNull(first.y);
         assertEquals("987654321", first.y.get("groupId"));
         assertNull(first.y.get("final"));
@@ -566,46 +566,46 @@ public class ForwardAsCopyHelperTest {
         ModernR8SendMessageParams last = new ModernR8SendMessageParams();
         last.y = new HashMap<>();
         last.y.put("originalPath", "/tmp/a.jpg");
-        assertTrue(ForwardAsCopySender.applyAlbumGrouping(fallbackBinding, last, 987654321L, true));
+        assertTrue(ForwardSendBridge.applyAlbumGrouping(fallbackBinding, last, 987654321L, true));
         assertEquals("/tmp/a.jpg", last.y.get("originalPath"));
         assertEquals("987654321", last.y.get("groupId"));
         assertEquals("1", last.y.get("final"));
 
         // Re-applying with isFinal=false strips stale final marker
-        assertTrue(ForwardAsCopySender.applyAlbumGrouping(fallbackBinding, last, 987654321L, false));
+        assertTrue(ForwardSendBridge.applyAlbumGrouping(fallbackBinding, last, 987654321L, false));
         assertNull(last.y.get("final"));
     }
 
     @Test
     public void albumGroupingSupportsDirectFieldsRawAndMappedAndRejectsAmbiguousClasses() {
-        ForwardAsCopySender.AlbumGroupingBinding rawDirect =
-                ForwardAsCopySender.resolveAlbumGroupingBinding(LegacyDirectGroupSendMessageParams.class);
+        ForwardSendBridge.AlbumGroupingBinding rawDirect =
+                ForwardSendBridge.resolveAlbumGroupingBinding(LegacyDirectGroupSendMessageParams.class);
         assertNotNull(rawDirect);
         assertTrue(rawDirect.hasDirectFields());
         LegacyDirectGroupSendMessageParams legacy = new LegacyDirectGroupSendMessageParams();
-        assertTrue(ForwardAsCopySender.applyAlbumGrouping(rawDirect, legacy, 424242L, true));
+        assertTrue(ForwardSendBridge.applyAlbumGrouping(rawDirect, legacy, 424242L, true));
         assertEquals(424242L, legacy.groupId);
         assertTrue(legacy.finalGroupMessage);
 
-        ForwardAsCopySender.AlbumGroupingBinding mappedDirect =
-                ForwardAsCopySender.resolveAlbumGroupingBinding(
+        ForwardSendBridge.AlbumGroupingBinding mappedDirect =
+                ForwardSendBridge.resolveAlbumGroupingBinding(
                         MappedDirectGroupSendMessageParams.class, "g", "f", "params");
         assertNotNull(mappedDirect);
         assertTrue(mappedDirect.hasDirectFields());
         MappedDirectGroupSendMessageParams obf = new MappedDirectGroupSendMessageParams();
-        assertTrue(ForwardAsCopySender.applyAlbumGrouping(mappedDirect, obf, 77777L, false));
+        assertTrue(ForwardSendBridge.applyAlbumGrouping(mappedDirect, obf, 77777L, false));
         assertEquals(77777L, obf.g);
         assertFalse(obf.f);
 
         // Zero groupId rejected
-        assertFalse(ForwardAsCopySender.applyAlbumGrouping(mappedDirect, obf, 0L, true));
+        assertFalse(ForwardSendBridge.applyAlbumGrouping(mappedDirect, obf, 0L, true));
 
         // Ambiguous HashMap fields without mapped name -> null
-        assertNull(ForwardAsCopySender.resolveAlbumGroupingBinding(
+        assertNull(ForwardSendBridge.resolveAlbumGroupingBinding(
                 AmbiguousMapSendMessageParams.class, "groupId", "finalGroupMessage", "params"));
 
         // Incompatible class -> null
-        assertNull(ForwardAsCopySender.resolveAlbumGroupingBinding(IncompatibleSendMessageParams.class));
+        assertNull(ForwardSendBridge.resolveAlbumGroupingBinding(IncompatibleSendMessageParams.class));
     }
 
     // -------------------------------------------------------------------------
@@ -726,10 +726,10 @@ public class ForwardAsCopyHelperTest {
 
     @Test
     public void newNoArgInstanceFallsBackToUnsafeAllocationWhenNoDefaultConstructorExists() {
-        Object allocated = ForwardAsCopySender.newNoArgInstance(NoDefaultCtor.class);
+        Object allocated = ForwardSendBridge.newNoArgInstance(NoDefaultCtor.class);
         assertNotNull(allocated);
         assertTrue(allocated instanceof NoDefaultCtor);
-        assertNull(ForwardAsCopySender.newNoArgInstance(null));
+        assertNull(ForwardSendBridge.newNoArgInstance(null));
     }
 
     @SuppressWarnings("unused")
@@ -826,7 +826,7 @@ public class ForwardAsCopyHelperTest {
         };
         FakeServerPhoto photoObj = new FakeServerPhoto();
         ArrayList<Object> entities = new ArrayList<>();
-        Object[] photoArgs = ForwardAsCopySender.buildExistingPhotoArgs(
+        Object[] photoArgs = ForwardSendBridge.buildExistingPhotoArgs(
                 photoPt, photoObj, -1001L, null, "cap", "/tmp/p.jpg", entities, "parent", true, 55, 2);
         assertNull(photoArgs[0]);
         assertEquals("cap", photoArgs[1]);
@@ -844,7 +844,7 @@ public class ForwardAsCopyHelperTest {
                 boolean.class, boolean.class, int.class, int.class, Object.class
         };
         FakeServerDocument docObj = new FakeServerDocument();
-        Object[] docArgs = ForwardAsCopySender.buildExistingDocumentArgs(
+        Object[] docArgs = ForwardSendBridge.buildExistingDocumentArgs(
                 docPt, docObj, -1002L, null, "docCap", "/tmp/d.pdf", entities, "docParent", true, 77, 3);
         assertSame(docObj, docArgs[0]);
         assertEquals(-1002L, docArgs[1]);
@@ -899,37 +899,37 @@ public class ForwardAsCopyHelperTest {
 
     @Test
     public void classifyLocalMediaKindMapsPhotosVideosVoiceAndDocuments() {
-        assertEquals(ForwardAsCopySender.LOCAL_MEDIA_NONE,
-                ForwardAsCopySender.classifyLocalMediaKind(null, ""));
-        assertEquals(ForwardAsCopySender.LOCAL_MEDIA_NONE,
-                ForwardAsCopySender.classifyLocalMediaKind("   ", "[Photo]"));
+        assertEquals(ForwardPeerActions.LOCAL_MEDIA_NONE,
+                ForwardPeerActions.classifyLocalMediaKind(null, ""));
+        assertEquals(ForwardPeerActions.LOCAL_MEDIA_NONE,
+                ForwardPeerActions.classifyLocalMediaKind("   ", "[Photo]"));
 
-        assertEquals(ForwardAsCopySender.LOCAL_MEDIA_PHOTO,
-                ForwardAsCopySender.classifyLocalMediaKind("acc0_-100_1.jpg", ""));
-        assertEquals(ForwardAsCopySender.LOCAL_MEDIA_PHOTO,
-                ForwardAsCopySender.classifyLocalMediaKind("img.PNG", ""));
-        assertEquals(ForwardAsCopySender.LOCAL_MEDIA_VIDEO,
-                ForwardAsCopySender.classifyLocalMediaKind("clip.mp4", ""));
-        assertEquals(ForwardAsCopySender.LOCAL_MEDIA_VIDEO,
-                ForwardAsCopySender.classifyLocalMediaKind("vid.webm", ""));
-        assertEquals(ForwardAsCopySender.LOCAL_MEDIA_VOICE,
-                ForwardAsCopySender.classifyLocalMediaKind("voice.ogg", ""));
-        assertEquals(ForwardAsCopySender.LOCAL_MEDIA_VOICE,
-                ForwardAsCopySender.classifyLocalMediaKind("note.opus", ""));
+        assertEquals(ForwardPeerActions.LOCAL_MEDIA_PHOTO,
+                ForwardPeerActions.classifyLocalMediaKind("acc0_-100_1.jpg", ""));
+        assertEquals(ForwardPeerActions.LOCAL_MEDIA_PHOTO,
+                ForwardPeerActions.classifyLocalMediaKind("img.PNG", ""));
+        assertEquals(ForwardPeerActions.LOCAL_MEDIA_VIDEO,
+                ForwardPeerActions.classifyLocalMediaKind("clip.mp4", ""));
+        assertEquals(ForwardPeerActions.LOCAL_MEDIA_VIDEO,
+                ForwardPeerActions.classifyLocalMediaKind("vid.webm", ""));
+        assertEquals(ForwardPeerActions.LOCAL_MEDIA_VOICE,
+                ForwardPeerActions.classifyLocalMediaKind("voice.ogg", ""));
+        assertEquals(ForwardPeerActions.LOCAL_MEDIA_VOICE,
+                ForwardPeerActions.classifyLocalMediaKind("note.opus", ""));
 
-        assertEquals(ForwardAsCopySender.LOCAL_MEDIA_PHOTO,
-                ForwardAsCopySender.classifyLocalMediaKind("acc0_-100_1", "[Photo]"));
-        assertEquals(ForwardAsCopySender.LOCAL_MEDIA_VIDEO,
-                ForwardAsCopySender.classifyLocalMediaKind("acc0_-100_1", "[Video]"));
-        assertEquals(ForwardAsCopySender.LOCAL_MEDIA_VOICE,
-                ForwardAsCopySender.classifyLocalMediaKind("acc0_-100_1", "[Voice]"));
+        assertEquals(ForwardPeerActions.LOCAL_MEDIA_PHOTO,
+                ForwardPeerActions.classifyLocalMediaKind("acc0_-100_1", "[Photo]"));
+        assertEquals(ForwardPeerActions.LOCAL_MEDIA_VIDEO,
+                ForwardPeerActions.classifyLocalMediaKind("acc0_-100_1", "[Video]"));
+        assertEquals(ForwardPeerActions.LOCAL_MEDIA_VOICE,
+                ForwardPeerActions.classifyLocalMediaKind("acc0_-100_1", "[Voice]"));
 
-        assertEquals(ForwardAsCopySender.LOCAL_MEDIA_DOCUMENT,
-                ForwardAsCopySender.classifyLocalMediaKind("report.pdf", ""));
-        assertEquals(ForwardAsCopySender.LOCAL_MEDIA_DOCUMENT,
-                ForwardAsCopySender.classifyLocalMediaKind("track.mp3", "[Audio]"));
-        assertEquals(ForwardAsCopySender.LOCAL_MEDIA_DOCUMENT,
-                ForwardAsCopySender.classifyLocalMediaKind("anim.gif", "[GIF]"));
+        assertEquals(ForwardPeerActions.LOCAL_MEDIA_DOCUMENT,
+                ForwardPeerActions.classifyLocalMediaKind("report.pdf", ""));
+        assertEquals(ForwardPeerActions.LOCAL_MEDIA_DOCUMENT,
+                ForwardPeerActions.classifyLocalMediaKind("track.mp3", "[Audio]"));
+        assertEquals(ForwardPeerActions.LOCAL_MEDIA_DOCUMENT,
+                ForwardPeerActions.classifyLocalMediaKind("anim.gif", "[GIF]"));
     }
 
     private static final class FakeAlbumTlMessage {
@@ -1001,15 +1001,186 @@ public class ForwardAsCopyHelperTest {
         FakeAlbumMsgObj ungrouped = new FakeAlbumMsgObj(106, 0L, -1001L);
         frag.messages.addAll(Arrays.asList(m3, otherGroup, m1, otherDialog, m2, ungrouped));
 
-        List<Object> collected = ForwardAsCopyHelper.collectAlbumFromChatFragment(frag, m2);
+        List<Object> collected = ForwardPeerActions.collectAlbumFromChatFragment(frag, m2);
         assertEquals(3, collected.size());
         assertSame(m1, collected.get(0));
         assertSame(m2, collected.get(1));
         assertSame(m3, collected.get(2));
 
-        assertEquals(1, ForwardAsCopyHelper.collectAlbumFromChatFragment(frag, ungrouped).size());
-        assertEquals(1, ForwardAsCopyHelper.collectAlbumFromChatFragment(null, m2).size());
-        assertTrue(ForwardAsCopyHelper.collectAlbumFromChatFragment(frag, null).isEmpty());
+        assertEquals(1, ForwardPeerActions.collectAlbumFromChatFragment(frag, ungrouped).size());
+        assertEquals(1, ForwardPeerActions.collectAlbumFromChatFragment(null, m2).size());
+        assertTrue(ForwardPeerActions.collectAlbumFromChatFragment(frag, null).isEmpty());
+    }
+
+    @SuppressWarnings("unused")
+    private static final class FakeSpoilerMedia {
+        boolean spoiler;
+        FakeServerPhoto photo;
+        FakeRichDocument document;
+    }
+
+    @SuppressWarnings("unused")
+    private static final class FakeRichDocument {
+        long id;
+        long access_hash;
+        long size;
+        String mime_type;
+        ArrayList<Object> attributes = new ArrayList<>();
+    }
+
+    @SuppressWarnings("unused")
+    private static final class FakeDocumentAttributeFilename {
+        String file_name;
+
+        FakeDocumentAttributeFilename(String name) {
+            this.file_name = name;
+        }
+    }
+
+    @SuppressWarnings("unused")
+    private static final class DummySpoilerSendMessageParams {
+        boolean hasMediaSpoilers;
+    }
+
+    @Test
+    public void albumAttributionPlacesHeaderOnLastItemForDocumentAndAudioAlbums() {
+        assertEquals(2, ForwardAsCopySender.chooseAlbumAttributionIndex(Arrays.asList("", "", ""), false, true));
+        assertEquals(2, ForwardAsCopySender.chooseAlbumAttributionIndex(Arrays.asList("a", "b", "c"), false, true));
+        assertEquals(1, ForwardAsCopySender.chooseAlbumAttributionIndex(Arrays.asList("", "sole", ""), false, true));
+        assertEquals(2, ForwardAsCopySender.chooseAlbumAttributionIndex(Arrays.asList("", "sole", ""), true, true));
+
+        // Document album detection via real media shapes
+        FakeBucketMessageObject pdf1 = makeDocMsg(1, "application/pdf", "a.pdf");
+        FakeBucketMessageObject pdf2 = makeDocMsg(2, "application/pdf", "b.pdf");
+        FakeBucketMessageObject mp3a = makeDocMsg(3, "audio/mpeg", "track1.mp3");
+        FakeBucketMessageObject mp3b = makeDocMsg(4, "audio/mpeg", "track2.mp3");
+        FakeBucketMessageObject vid1 = makeDocMsg(5, "video/mp4", "clip1.mp4");
+        FakeBucketMessageObject vid2 = makeDocMsg(6, "video/mp4", "clip2.mp4");
+
+        assertTrue(ForwardAsCopySender.isDocumentOrAudioAlbum(Arrays.asList(pdf1, pdf2)));
+        assertTrue(ForwardAsCopySender.isDocumentOrAudioAlbum(Arrays.asList(mp3a, mp3b)));
+        assertFalse(ForwardAsCopySender.isDocumentOrAudioAlbum(Arrays.asList(vid1, vid2)));
+        assertFalse(ForwardAsCopySender.isDocumentOrAudioAlbum(Arrays.asList(pdf1)));
+
+        FakeServerMedia photoMedia = new FakeServerMedia();
+        photoMedia.photo = new FakeServerPhoto();
+        photoMedia.photo.id = 99L;
+        FakeBucketMessage pm = new FakeBucketMessage(7, 1L);
+        pm.media = photoMedia;
+        assertFalse(ForwardAsCopySender.isDocumentOrAudioAlbum(Arrays.asList(new FakeBucketMessageObject(pm), pdf1)));
+    }
+
+    @Test
+    public void chunkAlbumItemsSplitsAtTenAndPreservesExactOrder() {
+        assertTrue(ForwardAsCopySender.chunkAlbumItems(null, 10).isEmpty());
+        assertTrue(ForwardAsCopySender.chunkAlbumItems(new ArrayList<>(), 10).isEmpty());
+
+        List<Integer> ten = new ArrayList<>();
+        for (int i = 1; i <= 10; i++) ten.add(i);
+        List<List<Integer>> tenChunks = ForwardAsCopySender.chunkAlbumItems(ten, 10);
+        assertEquals(1, tenChunks.size());
+        assertEquals(ten, tenChunks.get(0));
+
+        List<Integer> eleven = new ArrayList<>();
+        for (int i = 1; i <= 11; i++) eleven.add(i);
+        List<List<Integer>> elevenChunks = ForwardAsCopySender.chunkAlbumItems(eleven, 10);
+        assertEquals(2, elevenChunks.size());
+        assertEquals(10, elevenChunks.get(0).size());
+        assertEquals(1, elevenChunks.get(1).size());
+        assertEquals(Integer.valueOf(11), elevenChunks.get(1).get(0));
+
+        List<Integer> twentyFive = new ArrayList<>();
+        for (int i = 1; i <= 25; i++) twentyFive.add(i);
+        List<List<Integer>> bigChunks = ForwardAsCopySender.chunkAlbumItems(twentyFive, 10);
+        assertEquals(3, bigChunks.size());
+        assertEquals(10, bigChunks.get(0).size());
+        assertEquals(10, bigChunks.get(1).size());
+        assertEquals(5, bigChunks.get(2).size());
+        List<Integer> flattened = new ArrayList<>();
+        for (List<Integer> c : bigChunks) flattened.addAll(c);
+        assertEquals(twentyFive, flattened);
+    }
+
+    @Test
+    public void albumClassificationSeparatesAudioAlbumsFromDocumentsAndVisuals() {
+        assertEquals(ForwardAsCopySender.ALBUM_ITEM_AUDIO,
+                ForwardAsCopySender.classifyAlbumItemKind(false, true, false, false, false, false, true));
+        assertEquals(ForwardAsCopySender.ALBUM_ITEM_LEFTOVER,
+                ForwardAsCopySender.classifyAlbumItemKind(false, true, false, true, false, false, true));
+        assertEquals(ForwardAsCopySender.ALBUM_ITEM_DOCUMENT,
+                ForwardAsCopySender.classifyAlbumItemKind(false, true, false, false, false, false, false));
+        assertTrue(ForwardAsCopySender.shouldGroupAudioAlbum(0, 2));
+        assertFalse(ForwardAsCopySender.shouldGroupAudioAlbum(1, 2));
+        assertFalse(ForwardAsCopySender.shouldGroupAudioAlbum(0, 1));
+    }
+
+    @Test
+    public void spoilerPreservationAndOriginalFilenameExtractionWorkCleanly() {
+        FakeSpoilerMedia media = new FakeSpoilerMedia();
+        assertFalse(ForwardAsCopyMediaResolver.hasMediaSpoiler(media));
+        media.spoiler = true;
+        assertTrue(ForwardAsCopyMediaResolver.hasMediaSpoiler(media));
+        assertFalse(ForwardAsCopyMediaResolver.hasMediaSpoiler(null));
+
+        DummySpoilerSendMessageParams params = new DummySpoilerSendMessageParams();
+        ForwardSendBridge.applyMediaSpoiler(params, false);
+        assertFalse(params.hasMediaSpoilers);
+        ForwardSendBridge.applyMediaSpoiler(params, true);
+        assertTrue(params.hasMediaSpoilers);
+
+        assertEquals("report.pdf", ForwardAsCopyMediaResolver.sanitizeFileName("report.pdf"));
+        assertEquals("My Doc.pdf", ForwardAsCopyMediaResolver.sanitizeFileName("  dir/sub/My Doc.pdf  "));
+        assertEquals("song.mp3", ForwardAsCopyMediaResolver.sanitizeFileName("C:\\music\\song.mp3"));
+        assertNull(ForwardAsCopyMediaResolver.sanitizeFileName(".."));
+        assertNull(ForwardAsCopyMediaResolver.sanitizeFileName("."));
+        assertNull(ForwardAsCopyMediaResolver.sanitizeFileName("   "));
+        assertNull(ForwardAsCopyMediaResolver.sanitizeFileName(null));
+
+        FakeRichDocument doc = new FakeRichDocument();
+        doc.id = 10L;
+        doc.size = 512L;
+        doc.mime_type = "application/pdf";
+        doc.attributes.add(new FakeDocumentAttributeFilename("/tmp/Q4 Report.pdf"));
+        assertEquals("Q4 Report.pdf", ForwardAsCopyMediaResolver.extractOriginalDocumentFileName(doc));
+    }
+
+    @Test
+    public void forwardOptionsWithHelpersAreImmutableAndReturnSameWhenUnchanged() {
+        ForwardAttributionFormatter.Config cfg1 = new ForwardAttributionFormatter.Config(
+                true, true, false, false, false, false, false, 0, 0, 0, 0);
+        ForwardAttributionFormatter.Config cfg2 = cfg1.withServerFastForward(true);
+        ForwardOptions opts = new ForwardOptions(
+                "smh", 1, -100123L, false, true, false, 1700, 3600, "topic", -999L, true, false, cfg1);
+
+        assertSame(opts, opts.withAllowServerMediaRef(true));
+        assertSame(opts, opts.withAllowFallbackPhotoSize(false));
+        assertSame(opts, opts.withAttrConfig(cfg1));
+        assertSame(opts, opts.withDelivery(true, false));
+
+        ForwardOptions noRef = opts.withAllowServerMediaRef(false);
+        assertFalse(noRef.allowServerMediaRef);
+        assertTrue(opts.allowServerMediaRef);
+        assertEquals(-100123L, noRef.peer);
+        assertEquals(-999L, noRef.monoForumPeer);
+
+        ForwardOptions updated = opts.withDelivery(false, true).withAttrConfig(cfg2);
+        assertFalse(updated.allowServerMediaRef);
+        assertTrue(updated.allowFallbackPhotoSize);
+        assertSame(cfg2, updated.attrConfig);
+    }
+
+    private static FakeBucketMessageObject makeDocMsg(int id, String mime, String fileName) {
+        FakeRichDocument doc = new FakeRichDocument();
+        doc.id = 100L + id;
+        doc.access_hash = 200L + id;
+        doc.size = 1024L;
+        doc.mime_type = mime;
+        doc.attributes.add(new FakeDocumentAttributeFilename(fileName));
+        FakeSpoilerMedia media = new FakeSpoilerMedia();
+        media.document = doc;
+        FakeBucketMessage msg = new FakeBucketMessage(id, 555L);
+        msg.media = media;
+        return new FakeBucketMessageObject(msg);
     }
 
     private static File writeNonEmptyFile(File dir, String name, long modifiedMs) throws Exception {

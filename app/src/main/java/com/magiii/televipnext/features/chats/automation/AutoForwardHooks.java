@@ -5,6 +5,7 @@ import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.features.chats.ChatComposerHooks;
 import com.magiii.televipnext.features.messages.forward.ForwardAsCopyHelper;
+import com.magiii.televipnext.features.messages.forward.ForwardPeerActions;
 import com.magiii.televipnext.xposed.pipelines.NotificationsPipeline;
 import com.magiii.televipnext.core.logging.Logger;
 import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
@@ -227,7 +228,7 @@ public final class AutoForwardHooks {
             String mediaFp) {
         try {
             if (hideSender) {
-                ForwardAsCopyHelper.copyMessageToPeer(account, rawMsgObj, targetDialogId, hideCaption);
+                ForwardPeerActions.copyMessageToPeer(account, rawMsgObj, targetDialogId, hideCaption);
                 return;
             }
             // Match exact SendMessagesHelper forward overload returning int (never invoke arbitrary methods with nulls)
@@ -265,7 +266,7 @@ public final class AutoForwardHooks {
             }
             // Safe fallback: record copy fingerprint before copyMessageToPeer since hideSender fell back to copy
             recordCopyFingerprint(account, targetDialogId, copyText, mediaFp, System.currentTimeMillis());
-            ForwardAsCopyHelper.copyMessageToPeer(account, rawMsgObj, targetDialogId, hideCaption);
+            ForwardPeerActions.copyMessageToPeer(account, rawMsgObj, targetDialogId, hideCaption);
         } catch (Throwable t) {
             Logger.e(t);
         }

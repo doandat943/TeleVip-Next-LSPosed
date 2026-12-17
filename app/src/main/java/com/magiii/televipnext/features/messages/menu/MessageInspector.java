@@ -44,7 +44,7 @@ import java.util.Map;
 
 import com.magiii.televipnext.core.utils.AndroidHelpers;
 import com.magiii.televipnext.design.components.UiVectorIcons;
-import com.magiii.televipnext.features.messages.forward.ForwardAsCopyHelper;
+import com.magiii.televipnext.features.messages.forward.ForwardPeerActions;
 /**
  * Inspects any Telegram message to present structured metadata (IDs, timestamps, file name,
  * MIME type, media resolution, duration, calculated average bitrate, size) and a sanitized
@@ -278,7 +278,7 @@ public final class MessageInspector {
         }
 
         if (d.fileSizeBytes <= 0L) {
-            File local = ForwardAsCopyHelper.resolveLocalMediaFile(account, rawMsgObj);
+            File local = ForwardPeerActions.resolveLocalMediaFile(account, rawMsgObj);
             if (local != null && local.exists()) {
                 d.fileSizeBytes = local.length();
                 if (d.fileName.isEmpty()) d.fileName = local.getName();

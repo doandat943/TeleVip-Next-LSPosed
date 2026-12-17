@@ -440,9 +440,10 @@ public final class MediaResolver {
                 }
                 if (writtenBools.size() >= 4) {
                     // Tail order is stable across forks (Nagram prepends canSendGames):
-                    // [..., searchLinks, notify, updateStickersOrder, hasMediaThumb]
+                    // [..., searchLinks, notify, updateStickersOrder, hasMediaSpoilers]
                     ctx.addField("SendMessageParams", "searchLinks", writtenBools.get(writtenBools.size() - 4));
                     ctx.addField("SendMessageParams", "notify", writtenBools.get(writtenBools.size() - 3));
+                    ctx.addField("SendMessageParams", "hasMediaSpoilers", writtenBools.get(writtenBools.size() - 1));
                 }
                 if (webPageField != null) {
                 ctx.addField("SendMessageParams", "webPage", webPageField);
@@ -608,6 +609,65 @@ public final class MediaResolver {
             }
             if (isVideoField != null) {
                 ctx.addField("SendingMediaInfo", "isVideo", isVideoField);
+            }
+            String smiSpoilerField = MappingContext.hasFieldNamed(scanner, smiDesc, "hasMediaSpoilers")
+                    ? "hasMediaSpoilers" : null;
+            if (smiSpoilerField == null && sendParamsMethod != null) {
+                String paramsDesc = sendParamsMethod.paramDescs[0];
+                DexScanner.MethodInfo mf = null;
+                for (DexScanner.MethodInfo pm : scanner.getMethods(paramsDesc)) {
+                    if (pm.isStatic && paramsDesc.equals(pm.returnDesc) && pm.paramDescs.length >= 20
+                            && (mf == null || pm.paramDescs.length > mf.paramDescs.length)) {
+                        mf = pm;
+                    }
+                }
+                if (mf != null) {
+                    final String targetParamsDesc = paramsDesc;
+                    final String targetMasterName = mf.name;
+                    final int targetMasterLen = mf.paramDescs.length;
+                    final String targetSmiDesc = smiDesc;
+                    final String[] foundSpoiler = new String[1];
+                    scanner.findClassByPredicate(null, (cls, flds, mths) -> {
+                        boolean holdsSmi = false;
+                        for (DexScanner.FieldInfo f : flds) {
+                            if (!f.isStatic && targetSmiDesc.equals(f.typeDesc)) {
+                                holdsSmi = true;
+                                break;
+                            }
+                        }
+                        if (!holdsSmi) return false;
+                        for (DexScanner.MethodInfo m : mths) {
+                            if (m.codeOff == 0 || m.isStatic || !"run".equals(m.name) || m.paramDescs.length != 0) {
+                                continue;
+                            }
+                            boolean callsMaster = false;
+                            for (DexScanner.MethodRef mr : scanner.getCalledMethodsInMethod(
+                                    cls, m.name, m.paramDescs, targetParamsDesc)) {
+                                if (targetMasterName.equals(mr.name) && mr.paramDescs.length == targetMasterLen) {
+                                    callsMaster = true;
+                                    break;
+                                }
+                            }
+                            if (!callsMaster) continue;
+                            Set<String> readBools = new HashSet<>();
+                            for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(
+                                    cls, m.name, m.paramDescs, targetSmiDesc)) {
+                                if ("Z".equals(rf.typeDesc)) {
+                                    readBools.add(rf.name);
+                                }
+                            }
+                            if (readBools.size() == 1) {
+                                foundSpoiler[0] = readBools.iterator().next();
+                                return true;
+                            }
+                        }
+                        return false;
+                    });
+                    smiSpoilerField = foundSpoiler[0];
+                }
+            }
+            if (smiSpoilerField != null) {
+                ctx.addField("SendingMediaInfo", "hasMediaSpoilers", smiSpoilerField);
             }
         }
 

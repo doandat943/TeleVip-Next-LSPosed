@@ -1,7 +1,7 @@
 package com.magiii.televipnext.features.chats.automation;
 
 import com.magiii.televipnext.core.reflect.MappedReflect;
-import com.magiii.televipnext.features.messages.forward.ForwardAsCopyHelper;
+import com.magiii.televipnext.features.messages.forward.ForwardPeerActions;
 import com.magiii.televipnext.xposed.pipelines.NotificationsPipeline;
 import com.magiii.televipnext.core.logging.Logger;
 import com.magiii.televipnext.telegram.virtuals.messenger.MessageObject;
@@ -90,7 +90,7 @@ public final class AutoReplyHooks {
                                 final int fAcc = account;
                                 final long fDid = dialogId;
                                 MainThread.postDelayed(
-                                        () -> ForwardAsCopyHelper.sendPlainTextToPeer(fAcc, fDid, reply, true),
+                                        () -> ForwardPeerActions.sendPlainTextToPeer(fAcc, fDid, reply, true),
                                         900L);
                             }
                         } catch (Throwable t) {

@@ -183,30 +183,17 @@ final class ForwardAsCopyServerFastPath {
         }
     }
 
-    static boolean canUseForBucket(
-            List<Object> bucket,
-            long peer,
-            boolean forwardFromMyName,
-            long monoForumPeer,
-            boolean allowServerMediaRef,
-            ForwardAttributionFormatter.Config attrConfig) {
-        return inspectEligibleBucket(
-                bucket, peer, forwardFromMyName, monoForumPeer, allowServerMediaRef, attrConfig) != null;
+    static boolean canUseForBucket(List<Object> bucket, ForwardOptions opts) {
+        return opts != null && inspectEligibleBucket(bucket, opts) != null;
     }
 
-    private static BucketInspection inspectEligibleBucket(
-            List<Object> bucket,
-            long peer,
-            boolean forwardFromMyName,
-            long monoForumPeer,
-            boolean allowServerMediaRef,
-            ForwardAttributionFormatter.Config attrConfig) {
-        if (bucket == null || bucket.isEmpty() || bucket.size() > MAX_ALBUM_BUCKET_SIZE) {
+    private static BucketInspection inspectEligibleBucket(List<Object> bucket, ForwardOptions opts) {
+        if (bucket == null || bucket.isEmpty() || bucket.size() > MAX_ALBUM_BUCKET_SIZE || opts == null) {
             return null;
         }
-        if (attrConfig == null || !attrConfig.enabled || !attrConfig.serverFastForward
-                || forwardFromMyName || !allowServerMediaRef
-                || peer == 0L || GhostPeerResolver.isEncryptedDialog(peer) || monoForumPeer != 0L) {
+        if (opts.attrConfig == null || !opts.attrConfig.enabled || !opts.attrConfig.serverFastForward
+                || opts.forwardFromMyName || !opts.allowServerMediaRef
+                || opts.peer == 0L || GhostPeerResolver.isEncryptedDialog(opts.peer) || opts.monoForumPeer != 0L) {
             return null;
         }
 
@@ -256,66 +243,52 @@ final class ForwardAsCopyServerFastPath {
         }
 
         if (!isEligibleForServerFastPath(
-                attrConfig, forwardFromMyName, allowServerMediaRef, peer, monoForumPeer,
+                opts.attrConfig, opts.forwardFromMyName, opts.allowServerMediaRef, opts.peer, opts.monoForumPeer,
                 bucket.size(), allEditableMedia, allSameValidSource && commonDialogId != 0L)) {
             return null;
         }
         return new BucketInspection(commonDialogId, msgIds);
     }
 
-    static boolean trySendBucket(
-            Object smh,
-            int account,
-            List<Object> bucket,
-            long peer,
-            boolean forwardFromMyName,
-            boolean hideCaption,
-            boolean notify,
-            int scheduleDate,
-            int scheduleRepeat,
-            Object replyToTopMsg,
-            long monoForumPeer,
-            boolean allowServerMediaRef,
-            ForwardAttributionFormatter.Config attrConfig) {
-        BucketInspection inspection = inspectEligibleBucket(
-                bucket, peer, forwardFromMyName, monoForumPeer, allowServerMediaRef, attrConfig);
+    static boolean trySendBucket(List<Object> bucket, ForwardOptions opts) {
+        BucketInspection inspection = inspectEligibleBucket(bucket, opts);
         if (inspection == null) return false;
 
         try {
-            MessagesController mc = MessagesController.getInstance(account);
-            ConnectionsManager cm = ConnectionsManager.getInstance(account);
+            MessagesController mc = MessagesController.getInstance(opts.account);
+            ConnectionsManager cm = ConnectionsManager.getInstance(opts.account);
             if (mc == null || mc.getMessagesControllerObject() == null
                     || cm == null || cm.getInstanceObject() == null) {
                 return false;
             }
 
             Object fromPeer = mc.getInputPeer(inspection.fromDialogId);
-            Object toPeer = mc.getInputPeer(peer);
+            Object toPeer = mc.getInputPeer(opts.peer);
             if (GhostPeerResolver.isEmptyInputPeer(fromPeer) || GhostPeerResolver.isEmptyInputPeer(toPeer)) {
                 return false;
             }
 
-            int attrIdx = ForwardAsCopySender.chooseAlbumAttributionForBucket(bucket, hideCaption);
+            int attrIdx = ForwardAsCopySender.chooseAlbumAttributionForBucket(bucket, opts.hideCaption);
             Object attrMsgObj = bucket.get(attrIdx);
             Object attrOwner = ForwardAsCopyHelper.getOwner(attrMsgObj);
             if (attrOwner == null) return false;
 
             ForwardAsCopyAttribution.ResolvedHeader resolved = ForwardAsCopyAttribution.buildAttribution(
-                    account, attrMsgObj, attrOwner, false, attrConfig);
+                    opts.account, attrMsgObj, attrOwner, false, opts.attrConfig);
             ForwardAttributionFormatter.FormattedHeader header = resolved != null ? resolved.header : null;
-            String rawCap = hideCaption ? "" : MappedReflect.getString(attrOwner, "TLRPC$Message", "message");
+            String rawCap = opts.hideCaption ? "" : MappedReflect.getString(attrOwner, "TLRPC$Message", "message");
             ForwardAttributionFormatter.ComposedText composed = ForwardAttributionFormatter.compose(
-                    header, attrConfig, rawCap, ForwardAttributionFormatter.MAX_CAPTION_LENGTH, true);
+                    header, opts.attrConfig, rawCap, ForwardAttributionFormatter.MAX_CAPTION_LENGTH, true);
             ArrayList<Object> rawEnts = MappedReflect.getList(attrOwner, "TLRPC$Message", "entities");
             ArrayList<Object> combinedEntities = ForwardAsCopyAttribution.combineEntities(
-                    resolved, composed, rawEnts, !hideCaption);
+                    resolved, composed, rawEnts, !opts.hideCaption);
 
             ArrayList<Long> randomIds = generateUniqueRandomIds(inspection.msgIds.size());
-            int topMsgId = extractTopMsgId(replyToTopMsg);
+            int topMsgId = extractTopMsgId(opts.replyToTopMsg);
 
             Object fwdReq = buildForwardRequest(
                     fromPeer, toPeer, inspection.msgIds, randomIds,
-                    !notify, hideCaption, topMsgId, scheduleDate, scheduleRepeat);
+                    !opts.notify, opts.hideCaption, topMsgId, opts.scheduleDate, opts.scheduleRepeat);
             if (fwdReq == null) return false;
 
             final List<Object> fallbackBucket = new ArrayList<>(bucket);
@@ -327,11 +300,10 @@ final class ForwardAsCopyServerFastPath {
                     Logger.w("ForwardAsCopyServerFastPath: forwardMessages failed (" + errText
                             + "), falling back to copy sender");
                     boolean fallbackAllowRef = !isRestrictionForwardError(errText);
-                    ForwardAttributionFormatter.Config fallbackCfg = attrConfig.withServerFastForward(false);
-                    MainThread.post(() -> ForwardAsCopyHelper.sendCopies(
-                            smh, fallbackBucket, peer, false, hideCaption,
-                            notify, scheduleDate, scheduleRepeat, replyToTopMsg, monoForumPeer,
-                            fallbackAllowRef, fallbackCfg));
+                    ForwardOptions fallbackOpts = opts
+                            .withAllowServerMediaRef(fallbackAllowRef)
+                            .withAttrConfig(opts.attrConfig.withServerFastForward(false));
+                    MainThread.post(() -> ForwardAsCopyHelper.sendCopies(fallbackBucket, fallbackOpts));
                     return;
                 }
 
@@ -342,8 +314,8 @@ final class ForwardAsCopyServerFastPath {
                     return;
                 }
                 sendAttributionEdit(
-                        cm, mc, account, peer, toPeer, newMsgId,
-                        composed.text, combinedEntities, scheduleDate, scheduleRepeat, false);
+                        cm, mc, opts.account, opts.peer, toPeer, newMsgId,
+                        composed.text, combinedEntities, opts.scheduleDate, opts.scheduleRepeat, false);
             });
             if (delegate == null) return false;
 

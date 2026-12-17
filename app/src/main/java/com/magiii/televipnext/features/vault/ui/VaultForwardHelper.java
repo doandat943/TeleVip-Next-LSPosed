@@ -10,7 +10,7 @@ import com.magiii.televipnext.core.utils.ModuleStorage;
 import com.magiii.televipnext.design.uikit.UiBottomSheet;
 import com.magiii.televipnext.design.uikit.UiChatPickerPage;
 import com.magiii.televipnext.design.uikit.UiDesign;
-import com.magiii.televipnext.features.messages.forward.ForwardAsCopyHelper;
+import com.magiii.televipnext.features.messages.forward.ForwardPeerActions;
 import com.magiii.televipnext.features.vault.VaultMediaStore;
 
 import java.io.File;
@@ -23,7 +23,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 /**
  * In-sheet Telegram forward flow for Vault entries (Deleted, Edited, Secret), using
  * {@link UiChatPickerPage#openForForward} with Saved Messages pinned first and sending via native
- * {@link ForwardAsCopyHelper#sendLocalContentToPeer}.
+ * {@link ForwardPeerActions#sendLocalContentToPeer}.
  */
 public final class VaultForwardHelper {
 
@@ -59,7 +59,7 @@ public final class VaultForwardHelper {
                         int sent = 0;
                         for (Long targetPeer : targets) {
                             if (targetPeer != null && targetPeer != 0L
-                                    && ForwardAsCopyHelper.sendLocalContentToPeer(
+                                    && ForwardPeerActions.sendLocalContentToPeer(
                                             account, targetPeer, mediaFile, cleanText, mediaSummary, true)) {
                                 sent++;
                             }
@@ -72,7 +72,7 @@ public final class VaultForwardHelper {
 
                     if (hasMedia && mediaFile != null) {
                         ModuleStorage.getStorage().post(() -> {
-                            ForwardAsCopyHelper.prewarmLocalMediaThumbnailIfNeeded(mediaFile, mediaSummary);
+                            ForwardPeerActions.prewarmLocalMediaThumbnailIfNeeded(mediaFile, mediaSummary);
                             MainThread.post(dispatch);
                         });
                     } else {
