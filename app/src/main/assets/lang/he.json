@@ -630,6 +630,8 @@
   "CopyAttrSampleMessage": "שלום, תראו את ההודעה הזו!",
   "CopyAttrScopeHint": "בחר מצב העברה כברירת מחדל למטה, או שאל בכל פעם שאתה מעביר הודעות.",
   "CopyAttrSender": "שם השולח",
+  "CopyAttrServerFastForward": "שמירת איכות HLS ואלבומים מהירים",
+  "CopyAttrServerFastForwardDesc": "מעביר מדיה תחילה דרך שרתי טלגרם ואז מוסיף פרטי מקור בעריכה (שומר על איכות HLS ואלבומים משולבים, מסמן את ההודעה כערוכה)",
   "CopyAttrSpacing": "ריווח",
   "CopyAttrSpacingBlank": "שורה ריקה",
   "CopyAttrSpacingCompact": "צפוף",

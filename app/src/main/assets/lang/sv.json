@@ -630,6 +630,8 @@
   "CopyAttrSampleMessage": "Hej, kolla det här meddelandet!",
   "CopyAttrScopeHint": "Välj ett standardläge för vidarebefordran nedan, eller fråga varje gång du vidarebefordrar meddelanden.",
   "CopyAttrSender": "Avsändarens namn",
+  "CopyAttrServerFastForward": "Behåll HLS och snabba album",
+  "CopyAttrServerFastForwardDesc": "Vidarebefordra media via Telegrams servrar först och lägg till källa genom redigering (behåller HLS-kvalitet och blandade album, markerar meddelandet som redigerat)",
   "CopyAttrSpacing": "Mellanrum",
   "CopyAttrSpacingBlank": "Tom rad",
   "CopyAttrSpacingCompact": "Kompakt",

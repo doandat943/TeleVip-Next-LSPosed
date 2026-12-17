@@ -630,6 +630,8 @@
   "CopyAttrSampleMessage": "Hallo, schau dir diese Nachricht an!",
   "CopyAttrScopeHint": "Wähle unten einen Standard-Weiterleitungsmodus oder lass dich bei jeder Weiterleitung fragen.",
   "CopyAttrSender": "Absendername",
+  "CopyAttrServerFastForward": "HLS-Qualität & schnelle Alben erhalten",
+  "CopyAttrServerFastForwardDesc": "Medien zuerst über Telegram-Server weiterleiten und Quelle per Bearbeitung hinzufügen (erhält HLS-Qualität und gemischte Alben, markiert Nachricht als bearbeitet)",
   "CopyAttrSpacing": "Abstand",
   "CopyAttrSpacingBlank": "Leerzeile",
   "CopyAttrSpacingCompact": "Kompakt",

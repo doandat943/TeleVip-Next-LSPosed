@@ -630,6 +630,8 @@
   "CopyAttrSampleMessage": "Cześć, zobacz tę wiadomość!",
   "CopyAttrScopeHint": "Wybierz poniżej domyślny tryb przekazywania lub pytaj za każdym razem, gdy przekazujesz wiadomości.",
   "CopyAttrSender": "Nazwa nadawcy",
+  "CopyAttrServerFastForward": "Zachowaj HLS i szybkie albumy",
+  "CopyAttrServerFastForwardDesc": "Najpierw przekazuje media przez serwery Telegrama, a potem dopisuje źródło przez edycję (zachowuje jakość HLS i mieszane albumy, oznacza wiadomość jako edytowaną)",
   "CopyAttrSpacing": "Odstęp",
   "CopyAttrSpacingBlank": "Pusty wiersz",
   "CopyAttrSpacingCompact": "Zwarty",

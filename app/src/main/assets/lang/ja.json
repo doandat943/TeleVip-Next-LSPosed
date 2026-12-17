@@ -630,6 +630,8 @@
   "CopyAttrSampleMessage": "こんにちは、このメッセージを見て！",
   "CopyAttrScopeHint": "下で既定の転送モードを選ぶか、メッセージを転送するたびに確認するよう設定できます。",
   "CopyAttrSender": "送信者名",
+  "CopyAttrServerFastForward": "HLS画質維持と高速アルバム転送",
+  "CopyAttrServerFastForwardDesc": "Telegramサーバー経由でメディアを転送してから編集で出典を追加します（HLS画質や混在アルバムを維持しますが、編集済み表示が付きます）",
   "CopyAttrSpacing": "メッセージとの間隔",
   "CopyAttrSpacingBlank": "空行あり",
   "CopyAttrSpacingCompact": "空行なし",

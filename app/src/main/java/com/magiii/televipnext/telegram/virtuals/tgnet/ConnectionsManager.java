@@ -20,7 +20,12 @@ public class ConnectionsManager {
     }
 
     public void sendRequest(Object object, Object completionBlock) {
-        if (connectionsManager == null || object == null) return;
+        sendRequestWithId(object, completionBlock);
+    }
+
+    /** Sends an MTProto request and returns the request ID ({@code >= 0}) on dispatch, or {@code -1} on failure. */
+    public int sendRequestWithId(Object object, Object completionBlock) {
+        if (connectionsManager == null || object == null) return -1;
         Class<?> cls = connectionsManager.getClass();
         String mapped = Obfuscate.getMethodName("ConnectionsManager", "sendRequest");
         for (String name : new String[]{mapped, "sendRequest"}) {
@@ -32,14 +37,15 @@ public class ConnectionsManager {
                         && (completionBlock == null || pt[1].isInstance(completionBlock))) {
                     try {
                         m.setAccessible(true);
-                        m.invoke(connectionsManager, object, completionBlock);
-                        return;
+                        Object res = m.invoke(connectionsManager, object, completionBlock);
+                        return res instanceof Integer ? (Integer) res : 0;
                     } catch (Throwable ignored) {
-                        return;
+                        return -1;
                     }
                 }
             }
         }
+        return -1;
     }
 
     public int getCurrentTime() {

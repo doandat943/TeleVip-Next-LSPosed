@@ -111,6 +111,14 @@ public final class ForwardAttributionConfig {
         ConfigPreferences.putInt(Keys.CopyAttrDefaultMode, v);
     }
 
+    public static boolean getServerFastForward() {
+        return getBoolWithDefault(Keys.CopyAttrServerFastForward, false);
+    }
+
+    public static void setServerFastForward(boolean v) {
+        ConfigPreferences.putBoolean(Keys.CopyAttrServerFastForward, v);
+    }
+
     public static String getForwardedPrefixLabel() {
         return Translator.getOrDefault(
                 Keys.CopyAttrPrefixForwarded,
@@ -137,7 +145,8 @@ public final class ForwardAttributionConfig {
                 getPosition(),
                 getSpacing(),
                 getForwardedPrefixLabel(),
-                getFromPrefixLabel());
+                getFromPrefixLabel(),
+                getServerFastForward());
     }
 
     private static boolean getBoolWithDefault(String key, boolean defaultValue) {

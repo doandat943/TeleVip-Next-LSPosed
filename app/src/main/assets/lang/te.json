@@ -630,6 +630,8 @@
   "CopyAttrSampleMessage": "హలో, ఈ సందేశాన్ని చూడండి!",
   "CopyAttrScopeHint": "క్రింద డిఫాల్ట్ ఫార్వర్డ్ మోడ్‌ను ఎంచుకోండి, లేదా మీరు సందేశాలను ఫార్వర్డ్ చేసిన ప్రతిసారీ అడగండి.",
   "CopyAttrSender": "పంపినవారి పేరు",
+  "CopyAttrServerFastForward": "HLS నాణ్యత & వేగవంతమైన ఆల్బమ్‌లు",
+  "CopyAttrServerFastForwardDesc": "ముందుగా Telegram సర్వర్ ద్వారా మీడియాను ఫార్వార్డ్ చేసి, తర్వాత ఎడిట్ చేసి మూలాన్ని జోడించండి (HLS నాణ్యత మరియు మిశ్రమ ఆల్బమ్‌లు నిలిచి ఉంటాయి, సందేశం ఎడిట్ చేసినట్లు చూపుతుంది)",
   "CopyAttrSpacing": "ఖాళీ",
   "CopyAttrSpacingBlank": "ఖాళీ లైన్",
   "CopyAttrSpacingCompact": "దగ్గరగా",

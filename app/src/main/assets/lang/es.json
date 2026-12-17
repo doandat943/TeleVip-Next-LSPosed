@@ -630,6 +630,8 @@
   "CopyAttrSampleMessage": "¡Hola, mira este mensaje!",
   "CopyAttrScopeHint": "Elige abajo un modo de reenvío predeterminado o pregunta cada vez que reenvíes mensajes.",
   "CopyAttrSender": "Nombre del remitente",
+  "CopyAttrServerFastForward": "Conservar HLS y álbumes rápidos",
+  "CopyAttrServerFastForwardDesc": "Reenvía archivos mediante los servidores de Telegram y luego añade el origen al editar (conserva calidad HLS y álbumes mixtos, marca el mensaje como editado)",
   "CopyAttrSpacing": "Espaciado",
   "CopyAttrSpacingBlank": "Línea en blanco",
   "CopyAttrSpacingCompact": "Compacto",

@@ -630,6 +630,8 @@
   "CopyAttrSampleMessage": "Kumusta, tingnan ang mensaheng ito!",
   "CopyAttrScopeHint": "Pumili ng default na mode ng pag-forward sa ibaba, o magtanong tuwing magfo-forward ka ng mga mensahe.",
   "CopyAttrSender": "Pangalan ng nagpadala",
+  "CopyAttrServerFastForward": "Panatilihin ang HLS at Mabilis na Album",
+  "CopyAttrServerFastForwardDesc": "Ipasa muna ang media sa server ng Telegram bago idagdag ang pinagmulan sa pag-edit (pinapanatili ang HLS at magkahalong album, may markang na-edit)",
   "CopyAttrSpacing": "Agwat",
   "CopyAttrSpacingBlank": "Blangkong linya",
   "CopyAttrSpacingCompact": "Masikip",

@@ -73,6 +73,7 @@ public final class ForwardAttributionFormatter {
         public final int spacing;
         public final String forwardedPrefix;
         public final String fromPrefix;
+        public final boolean serverFastForward;
 
         public Config(
                 boolean enabled,
@@ -88,7 +89,7 @@ public final class ForwardAttributionFormatter {
                 int spacing) {
             this(enabled, showSender, showChat, showMsgId, showDate, showTime, clickableLinks,
                     prefixStyle, textStyle, position, spacing,
-                    DEFAULT_PREFIX_FORWARDED, DEFAULT_PREFIX_FROM);
+                    DEFAULT_PREFIX_FORWARDED, DEFAULT_PREFIX_FROM, false);
         }
 
         public Config(
@@ -105,6 +106,26 @@ public final class ForwardAttributionFormatter {
                 int spacing,
                 String forwardedPrefix,
                 String fromPrefix) {
+            this(enabled, showSender, showChat, showMsgId, showDate, showTime, clickableLinks,
+                    prefixStyle, textStyle, position, spacing,
+                    forwardedPrefix, fromPrefix, false);
+        }
+
+        public Config(
+                boolean enabled,
+                boolean showSender,
+                boolean showChat,
+                boolean showMsgId,
+                boolean showDate,
+                boolean showTime,
+                boolean clickableLinks,
+                int prefixStyle,
+                int textStyle,
+                int position,
+                int spacing,
+                String forwardedPrefix,
+                String fromPrefix,
+                boolean serverFastForward) {
             this.enabled = enabled;
             this.showSender = showSender;
             this.showChat = showChat;
@@ -120,6 +141,14 @@ public final class ForwardAttributionFormatter {
             String resolvedFrom = trimToNull(fromPrefix);
             this.forwardedPrefix = resolvedForwarded != null ? resolvedForwarded : DEFAULT_PREFIX_FORWARDED;
             this.fromPrefix = resolvedFrom != null ? resolvedFrom : DEFAULT_PREFIX_FROM;
+            this.serverFastForward = serverFastForward;
+        }
+
+        public Config withServerFastForward(boolean enabledFlag) {
+            if (this.serverFastForward == enabledFlag) return this;
+            return new Config(
+                    enabled, showSender, showChat, showMsgId, showDate, showTime, clickableLinks,
+                    prefixStyle, textStyle, position, spacing, forwardedPrefix, fromPrefix, enabledFlag);
         }
 
         public String separator() {

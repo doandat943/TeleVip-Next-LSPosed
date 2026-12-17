@@ -630,6 +630,8 @@
   "CopyAttrSampleMessage": "Salom, bu xabarni koʻring!",
   "CopyAttrScopeHint": "Quyida standart uzatish rejimini tanlang yoki xabar uzatgan har safar soʻrashni yoqing.",
   "CopyAttrSender": "Yuboruvchi ismi",
+  "CopyAttrServerFastForward": "HLS sifatini saqlash va tezkor albomlar",
+  "CopyAttrServerFastForwardDesc": "Mediani avval Telegram serverlari orqali yo'naltirib, so'ng tahrirlash orqali manba qo'shadi (HLS sifati va aralash albomlarni saqlaydi, xabarga tahrirlangan belgisi qo'yiladi)",
   "CopyAttrSpacing": "Oraliq",
   "CopyAttrSpacingBlank": "Boʻsh qator",
   "CopyAttrSpacingCompact": "Zich",

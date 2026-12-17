@@ -630,6 +630,8 @@
   "CopyAttrSampleMessage": "Здраво, погледај ову поруку!",
   "CopyAttrScopeHint": "Изаберите подразумевани режим прослеђивања испод или упит сваки пут када прослеђујете поруке.",
   "CopyAttrSender": "Име пошиљаоца",
+  "CopyAttrServerFastForward": "Сачувај HLS и брзе албуме",
+  "CopyAttrServerFastForwardDesc": "Прво прослеђује медије преко Telegram сервера, затим изменом додаје извор (чува HLS квалитет и мешовите албуме, порука добија ознаку измењено)",
   "CopyAttrSpacing": "Размак",
   "CopyAttrSpacingBlank": "Празан ред",
   "CopyAttrSpacingCompact": "Компактно",

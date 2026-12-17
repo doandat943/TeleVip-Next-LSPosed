@@ -58,6 +58,7 @@ public class SettingsBackupCodecTest {
         prefs.put(Keys.UnlimitedPinnedChats, true);
         prefs.put(Keys.CustomDefaultFolder, true);
         prefs.put(Keys.CopyAttrPrefix, 1);
+        prefs.put(Keys.CopyAttrServerFastForward, true);
         prefs.put(Keys.ConfirmSending, true);
         prefs.put(Keys.ConfirmSendSticker, true);
         prefs.put(Keys.ConfirmSendGif, false);
@@ -163,6 +164,7 @@ public class SettingsBackupCodecTest {
         assertEquals(55, parsed.flatSettings.get("LiquidGlassRimInt"));
         assertEquals(Boolean.TRUE, parsed.flatSettings.get("LiquidGlassExpandAll"));
         assertEquals(2, parsed.flatSettings.get("LiquidGlassHeaderStyleInt"));
+        assertEquals(Boolean.TRUE, parsed.flatSettings.get(Keys.CopyAttrServerFastForward));
         assertEquals(Boolean.TRUE, parsed.flatSettings.get(Keys.ConfirmSending));
         assertEquals(Boolean.TRUE, parsed.flatSettings.get(Keys.ConfirmSendSticker));
         assertEquals(Boolean.FALSE, parsed.flatSettings.get(Keys.ConfirmSendGif));

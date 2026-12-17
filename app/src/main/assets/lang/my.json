@@ -630,6 +630,8 @@
   "CopyAttrSampleMessage": "မင်္ဂလာပါ၊ ဒီမက်ဆေ့ချ်ကို ကြည့်ပါ!",
   "CopyAttrScopeHint": "အောက်တွင် မူလထပ်ဆင့်ပို့မုဒ် ရွေးချယ်ပါ သို့မဟုတ် မက်ဆေ့ချ်ထပ်ဆင့်ပို့တိုင်း မေးမြန်းရန် ရွေးပါ။",
   "CopyAttrSender": "ပေးပို့သူ အမည်",
+  "CopyAttrServerFastForward": "HLS အရည်အသွေးထိန်းပြီး အယ်လ်ဘမ်မြန်မြန်ပို့မည်",
+  "CopyAttrServerFastForwardDesc": "မီဒီယာကို Telegram ဆာဗာမှတစ်ဆင့် အရင်ပို့ပြီး ပြင်ဆင်၍ အရင်းအမြစ်ထည့်သည် (HLS အရည်အသွေးနှင့် ရောနှောအယ်လ်ဘမ်များကို ထိန်းသိမ်းပေးပြီး ပြင်ဆင်ပြီးဟု ပြသမည်)",
   "CopyAttrSpacing": "အကွာအဝေး",
   "CopyAttrSpacingBlank": "လိုင်းလွတ်",
   "CopyAttrSpacingCompact": "ကျစ်လစ်",

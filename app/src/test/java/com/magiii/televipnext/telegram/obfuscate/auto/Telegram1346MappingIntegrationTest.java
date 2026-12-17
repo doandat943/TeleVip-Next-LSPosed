@@ -105,5 +105,13 @@ public class Telegram1346MappingIntegrationTest {
         assertEquals(ClassNames.TL_CONTACTS_FOUND, tlClasses.get(ClassNames.TL_CONTACTS_FOUND));
         assertEquals(ClassNames.TL_MESSAGES_MESSAGES_CONCRETE, tlClasses.get(ClassNames.TL_MESSAGES_MESSAGES_CONCRETE));
         assertEquals(ClassNames.TL_MESSAGES_MESSAGES, tlClasses.get(ClassNames.TL_MESSAGES_MESSAGES));
+        // Schema 211 server fast-forward + edit TL constructors
+        assertEquals(ClassNames.TL_MESSAGES_FORWARD_MESSAGES, tlClasses.get(ClassNames.TL_MESSAGES_FORWARD_MESSAGES));
+        assertEquals(ClassNames.TL_MESSAGES_EDIT_MESSAGE, tlClasses.get(ClassNames.TL_MESSAGES_EDIT_MESSAGE));
+        assertEquals(ClassNames.TL_UPDATE_MESSAGE_ID, tlClasses.get(ClassNames.TL_UPDATE_MESSAGE_ID));
+        assertEquals(ClassNames.TL_UPDATE_NEW_MESSAGE, tlClasses.get(ClassNames.TL_UPDATE_NEW_MESSAGE));
+        assertEquals(ClassNames.TL_UPDATE_NEW_CHANNEL_MESSAGE, tlClasses.get(ClassNames.TL_UPDATE_NEW_CHANNEL_MESSAGE));
+        assertEquals(ClassNames.TL_UPDATE_NEW_SCHEDULED_MESSAGE, tlClasses.get(ClassNames.TL_UPDATE_NEW_SCHEDULED_MESSAGE));
+        assertEquals(ClassNames.TLRPC_UPDATES, tlClasses.get(ClassNames.TLRPC_UPDATES));
     }
 }

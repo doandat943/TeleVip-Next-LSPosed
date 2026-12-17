@@ -630,6 +630,8 @@
   "CopyAttrSampleMessage": "Hei, katso tämä viesti!",
   "CopyAttrScopeHint": "Valitse oletusarvoinen välitystapa alta tai kysy joka kerta viestejä välitettäessä.",
   "CopyAttrSender": "Lähettäjän nimi",
+  "CopyAttrServerFastForward": "Säilytä HLS ja nopeat albumit",
+  "CopyAttrServerFastForwardDesc": "Välitä media ensin Telegramin palvelimien kautta ja lisää lähde muokkaamalla (säilyttää HLS-laadun ja seka-albumit, merkitsee viestin muokatuksi)",
   "CopyAttrSpacing": "Välistys",
   "CopyAttrSpacingBlank": "Tyhjä rivi",
   "CopyAttrSpacingCompact": "Tiivis",

@@ -630,6 +630,8 @@
   "CopyAttrSampleMessage": "Hujambo, tazama ujumbe huu!",
   "CopyAttrScopeHint": "Chagua hali chaguomsingi ya kusambaza hapa chini, au uliza kila unaposambaza ujumbe.",
   "CopyAttrSender": "Jina la mtumaji",
+  "CopyAttrServerFastForward": "Hifadhi HLS na Albamu za Haraka",
+  "CopyAttrServerFastForwardDesc": "Sambaza media kupitia seva za Telegram kwanza kisha ongeza chanzo kwa kuhariri (huhifadhi ubora wa HLS na albamu mchanganyiko, ujumbe huwekewa alama umehaririwa)",
   "CopyAttrSpacing": "Nafasi kati",
   "CopyAttrSpacingBlank": "Mstari tupu",
   "CopyAttrSpacingCompact": "Finye",

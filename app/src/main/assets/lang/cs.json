@@ -630,6 +630,8 @@
   "CopyAttrSampleMessage": "Ahoj, podívej se na tuto zprávu!",
   "CopyAttrScopeHint": "Zvolte níže výchozí režim přeposlání nebo se ptejte při každém přeposlání zpráv.",
   "CopyAttrSender": "Jméno odesílatele",
+  "CopyAttrServerFastForward": "Zachovat HLS a rychlá alba",
+  "CopyAttrServerFastForwardDesc": "Nejprve přepošle média přes servery Telegramu a poté úpravou přidá zdroj (zachová kvalitu HLS a smíšená alba, zpráva bude označena jako upravená)",
   "CopyAttrSpacing": "Mezery",
   "CopyAttrSpacingBlank": "Prázdný řádek",
   "CopyAttrSpacingCompact": "Kompaktní",

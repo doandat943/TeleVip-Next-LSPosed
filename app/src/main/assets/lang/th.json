@@ -630,6 +630,8 @@
   "CopyAttrSampleMessage": "สวัสดี ลองดูข้อความนี้สิ!",
   "CopyAttrScopeHint": "เลือกรูปแบบการส่งต่อเริ่มต้นด้านล่าง หรือให้ถามทุกครั้งเมื่อคุณส่งต่อข้อความ",
   "CopyAttrSender": "ชื่อผู้ส่ง",
+  "CopyAttrServerFastForward": "คงคุณภาพ HLS และส่งอัลบั้มเร็ว",
+  "CopyAttrServerFastForwardDesc": "ส่งต่อสื่อผ่านเซิร์ฟเวอร์ Telegram ก่อนแล้วแก้ไขเพื่อเพิ่มข้อมูลแหล่งที่มา (คงคุณภาพวิดีโอ HLS และอัลบั้มแบบผสม แต่ข้อความจะมีป้ายแก้ไขแล้ว)",
   "CopyAttrSpacing": "ระยะห่าง",
   "CopyAttrSpacingBlank": "บรรทัดว่าง",
   "CopyAttrSpacingCompact": "ชิดกัน",

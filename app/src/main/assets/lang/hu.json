@@ -630,6 +630,8 @@
   "CopyAttrSampleMessage": "Szia, nézd meg ezt az üzenetet!",
   "CopyAttrScopeHint": "Válassz alapértelmezett továbbítási módot alább, vagy kérdezzen rá minden üzenettovábbításkor.",
   "CopyAttrSender": "Küldő neve",
+  "CopyAttrServerFastForward": "HLS megőrzése és gyors albumok",
+  "CopyAttrServerFastForwardDesc": "A médiát előbb a Telegram szerverein továbbítja, majd szerkesztéssel hozzáadja a forrást (megőrzi a HLS minőséget és a vegyes albumokat, szerkesztett jelzést ad)",
   "CopyAttrSpacing": "Térköz",
   "CopyAttrSpacingBlank": "Üres sor",
   "CopyAttrSpacingCompact": "Tömör",

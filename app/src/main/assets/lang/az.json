@@ -630,6 +630,8 @@
   "CopyAttrSampleMessage": "Salam, bu mesaja baxın!",
   "CopyAttrScopeHint": "Aşağıda standart yönləndirmə rejimini seçin və ya mesaj yönləndirərkən hər dəfə soruşulmasını seçin.",
   "CopyAttrSender": "Göndərən adı",
+  "CopyAttrServerFastForward": "HLS keyfiyyətini qoru və sürətli albomlar",
+  "CopyAttrServerFastForwardDesc": "Medianı əvvəlcə Telegram serverləri ilə yönləndirib sonra redaktə edərək mənbə əlavə et (HLS keyfiyyətini və qarışıq albomları qoruyur, redaktə edildi işarəsi görünür)",
   "CopyAttrSpacing": "Boşluq",
   "CopyAttrSpacingBlank": "Boş sətir",
   "CopyAttrSpacingCompact": "Sıx",

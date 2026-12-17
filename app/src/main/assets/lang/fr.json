@@ -630,6 +630,8 @@
   "CopyAttrSampleMessage": "Bonjour, regarde ce message !",
   "CopyAttrScopeHint": "Choisissez un mode de transfert par défaut ci-dessous, ou demandez à chaque transfert de messages.",
   "CopyAttrSender": "Nom de l'expéditeur",
+  "CopyAttrServerFastForward": "Préserver HLS et albums rapides",
+  "CopyAttrServerFastForwardDesc": "Transfère d'abord les médias via les serveurs Telegram puis ajoute la source par modification (préserve la qualité HLS et les albums mixtes, affiche la mention modifié)",
   "CopyAttrSpacing": "Espacement",
   "CopyAttrSpacingBlank": "Ligne vide",
   "CopyAttrSpacingCompact": "Compact",

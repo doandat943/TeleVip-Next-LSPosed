@@ -229,6 +229,12 @@ final class ForwardAsCopySender {
                           Object replyToTopMsg, long monoForumPeer, boolean allowServerMediaRef,
                           boolean allowFallbackPhotoSize, ForwardAttributionFormatter.Config attrConfig) {
         if (bucket == null || bucket.isEmpty()) return ForwardAsCopyHelper.RESULT_OK;
+        if (ForwardAsCopyServerFastPath.trySendBucket(
+                smh, account, bucket, peer, forwardFromMyName, hideCaption,
+                notify, scheduleDate, scheduleRepeat, replyToTopMsg, monoForumPeer,
+                allowServerMediaRef, attrConfig)) {
+            return ForwardAsCopyHelper.RESULT_OK;
+        }
         if (bucket.size() > 1) {
             if (allowServerMediaRef && sendServerRefAlbum(smh, account, bucket, peer, forwardFromMyName,
                     hideCaption, notify, scheduleDate, scheduleRepeat, replyToTopMsg, monoForumPeer, attrConfig)) {
@@ -333,7 +339,7 @@ final class ForwardAsCopySender {
         return matchIdx >= 0 ? matchIdx : 0;
     }
 
-    private static int chooseAlbumAttributionForBucket(List<Object> bucket, boolean hideCaption) {
+    static int chooseAlbumAttributionForBucket(List<Object> bucket, boolean hideCaption) {
         if (hideCaption || bucket == null || bucket.isEmpty()) return 0;
         List<String> captions = new ArrayList<>(bucket.size());
         for (Object msgObj : bucket) {

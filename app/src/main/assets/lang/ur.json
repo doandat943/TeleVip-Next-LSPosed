@@ -630,6 +630,8 @@
   "CopyAttrSampleMessage": "سلام، یہ پیغام دیکھیں!",
   "CopyAttrScopeHint": "نیچے ایک ڈیفالٹ فارورڈ موڈ منتخب کریں، یا ہر بار پیغامات فارورڈ کرتے وقت پوچھیں۔",
   "CopyAttrSender": "بھیجنے والے کا نام",
+  "CopyAttrServerFastForward": "HLS معیار برقرار رکھیں اور تیز البمز",
+  "CopyAttrServerFastForwardDesc": "پہلے Telegram سرورز کے ذریعے میڈیا فارورڈ کریں پھر ترمیم کر کے ماخذ شامل کریں (HLS معیار اور مخلوط البمز محفوظ رہتے ہیں، پیغام پر ترمیم شدہ نشان آتا ہے)",
   "CopyAttrSpacing": "فاصلہ",
   "CopyAttrSpacingBlank": "خالی سطر",
   "CopyAttrSpacingCompact": "مختصر",

@@ -630,6 +630,8 @@
   "CopyAttrSampleMessage": "Salut, vezi acest mesaj!",
   "CopyAttrScopeHint": "Alege mai jos un mod implicit de redirecționare sau optează să fii întrebat de fiecare dată când redirecționezi mesaje.",
   "CopyAttrSender": "Nume expeditor",
+  "CopyAttrServerFastForward": "Păstrează HLS și albume rapide",
+  "CopyAttrServerFastForwardDesc": "Redirecționează mai întâi media prin serverele Telegram, apoi adaugă sursa prin editare (păstrează calitatea HLS și albumele mixte, marchează mesajul ca editat)",
   "CopyAttrSpacing": "Spațiere",
   "CopyAttrSpacingBlank": "Linie goală",
   "CopyAttrSpacingCompact": "Compact",

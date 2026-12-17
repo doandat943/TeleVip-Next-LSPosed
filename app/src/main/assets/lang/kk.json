@@ -630,6 +630,8 @@
   "CopyAttrSampleMessage": "Сәлем, мына хабарламаны қараңыз!",
   "CopyAttrScopeHint": "Төменде әдепкі қайта жіберу режимін таңдаңыз немесе хабарлама жіберген сайын сұрауды қосыңыз.",
   "CopyAttrSender": "Жіберуші аты",
+  "CopyAttrServerFastForward": "HLS сапасын сақтау және жылдам альбомдар",
+  "CopyAttrServerFastForwardDesc": "Медианы алдымен Telegram серверлері арқылы жіберіп, кейін өңдеу арқылы дереккөзді қосу (HLS сапасы мен аралас альбомдар сақталады, өңделді белгісі қойылады)",
   "CopyAttrSpacing": "Аралық",
   "CopyAttrSpacingBlank": "Бос жол",
   "CopyAttrSpacingCompact": "Тығыз",

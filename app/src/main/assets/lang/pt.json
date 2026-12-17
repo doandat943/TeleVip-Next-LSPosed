@@ -630,6 +630,8 @@
   "CopyAttrSampleMessage": "Olá, veja esta mensagem!",
   "CopyAttrScopeHint": "Escolha abaixo um modo padrão de encaminhamento ou pergunte sempre que encaminhar mensagens.",
   "CopyAttrSender": "Nome do remetente",
+  "CopyAttrServerFastForward": "Preservar HLS e álbuns rápidos",
+  "CopyAttrServerFastForwardDesc": "Encaminha a mídia pelos servidores do Telegram primeiro e adiciona a origem editando (mantém qualidade HLS e álbuns mistos, marca a mensagem como editada)",
   "CopyAttrSpacing": "Espaçamento",
   "CopyAttrSpacingBlank": "Linha em branco",
   "CopyAttrSpacingCompact": "Compacto",

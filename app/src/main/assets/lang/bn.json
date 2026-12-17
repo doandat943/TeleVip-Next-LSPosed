@@ -630,6 +630,8 @@
   "CopyAttrSampleMessage": "হ্যালো, এই মেসেজটি দেখুন!",
   "CopyAttrScopeHint": "নিচে একটি ডিফল্ট ফরওয়ার্ড মোড বেছে নিন, অথবা প্রতিবার বার্তা ফরওয়ার্ড করার সময় জিজ্ঞাসা করতে দিন।",
   "CopyAttrSender": "প্রেরকের নাম",
+  "CopyAttrServerFastForward": "HLS মান সংরক্ষণ ও দ্রুত অ্যালবাম",
+  "CopyAttrServerFastForwardDesc": "প্রথমে Telegram সার্ভারের মাধ্যমে মিডিয়া ফরওয়ার্ড করে পরে সম্পাদনা করে উৎসের তথ্য যোগ করুন (HLS মান ও মিশ্র অ্যালবাম বজায় থাকে, বার্তায় সম্পাদিত চিহ্ন দেখায়)",
   "CopyAttrSpacing": "ফাঁকা জায়গা",
   "CopyAttrSpacingBlank": "ফাঁকা লাইন",
   "CopyAttrSpacingCompact": "ঘন",

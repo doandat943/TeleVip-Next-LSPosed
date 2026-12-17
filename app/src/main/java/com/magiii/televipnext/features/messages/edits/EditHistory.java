@@ -87,7 +87,39 @@ public class EditHistory {
         }
     }
 
+    private static final long SYNTHETIC_EDIT_SUPPRESS_TTL_MS = 15_000L;
     private static final ConcurrentHashMap<String, PreviousMessageSnapshot> pendingSelfEdits = new ConcurrentHashMap<>();
+    private static final ConcurrentHashMap<String, Long> syntheticEditSuppressUntilMs = new ConcurrentHashMap<>();
+
+    public static void suppressSyntheticEdit(int account, long dialogId, int msgId) {
+        suppressSyntheticEditAt(account, dialogId, msgId, System.currentTimeMillis());
+    }
+
+    static void suppressSyntheticEditAt(int account, long dialogId, int msgId, long nowMs) {
+        if (dialogId == 0L || msgId <= 0) return;
+        if (syntheticEditSuppressUntilMs.size() > 32) {
+            syntheticEditSuppressUntilMs.entrySet().removeIf(e -> e.getValue() == null || e.getValue() < nowMs);
+        }
+        syntheticEditSuppressUntilMs.put(account + ":" + dialogId + ":" + msgId, nowMs + SYNTHETIC_EDIT_SUPPRESS_TTL_MS);
+    }
+
+    static boolean isSyntheticEditSuppressed(int account, long dialogId, int msgId) {
+        return isSyntheticEditSuppressedAt(account, dialogId, msgId, System.currentTimeMillis());
+    }
+
+    static boolean isSyntheticEditSuppressedAt(int account, long dialogId, int msgId, long nowMs) {
+        if (syntheticEditSuppressUntilMs.isEmpty() || dialogId == 0L || msgId <= 0) return false;
+        String key = account + ":" + dialogId + ":" + msgId;
+        Long until = syntheticEditSuppressUntilMs.get(key);
+        if (until == null) return false;
+        if (nowMs <= until) return true;
+        syntheticEditSuppressUntilMs.remove(key, until);
+        return false;
+    }
+
+    static void clearSyntheticEditSuppressionsForTest() {
+        syntheticEditSuppressUntilMs.clear();
+    }
 
     public static boolean isEnable = false;
 
@@ -163,6 +195,9 @@ public class EditHistory {
                                 String newMediaFp = computeMediaFingerprint(rawNewMsg, newMediaSummary);
                                 long senderId = resolveSenderId(account, rawNewMsg, dialogId);
                                 if (msgId > 0 && dialogId != 0L && (newText != null || !newMediaFp.isEmpty())) {
+                                    if (isSyntheticEditSuppressed(account, dialogId, msgId)) {
+                                        continue;
+                                    }
                                     capturePreviousMessageVersion(
                                             account, dialogId, msgId, senderId,
                                             newText != null ? newText : "",
@@ -216,6 +251,7 @@ public class EditHistory {
                                 String newMediaSummary = DeletedMessageStorage.describeMessageMedia(rawMsg);
                                 String newMediaFp = computeMediaFingerprint(rawMsg, newMediaSummary);
                                 if (msgId <= 0 || dialogId == 0L || (newText == null && newMediaFp.isEmpty())) continue;
+                                if (isSyntheticEditSuppressed(account, dialogId, msgId)) continue;
                                 snapshots.add(new PendingEditSnapshot(
                                         dialogId, msgId, resolveSenderId(account, rawMsg, dialogId),
                                         newText != null ? newText : "",

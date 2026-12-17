@@ -630,6 +630,8 @@
   "CopyAttrSampleMessage": "ഹലോ, ഈ സന്ദേശം നോക്കൂ!",
   "CopyAttrScopeHint": "താഴെ ഒരു ഡിഫോൾട്ട് ഫോർവേഡ് മോഡ് തിരഞ്ഞെടുക്കുക, അല്ലെങ്കിൽ സന്ദേശങ്ങൾ ഫോർവേഡ് ചെയ്യുമ്പോഴെല്ലാം ചോദിക്കുക.",
   "CopyAttrSender": "അയച്ചയാളുടെ പേര്",
+  "CopyAttrServerFastForward": "HLS ഗുണമേന്മയും വേഗമുള്ള ആൽബങ്ങളും",
+  "CopyAttrServerFastForwardDesc": "മീഡിയ ആദ്യം Telegram സെർവർ വഴി ഫോർവേഡ് ചെയ്ത ശേഷം എഡിറ്റ് ചെയ്ത് ഉറവിടം ചേർക്കുക (HLS ഗുണമേന്മയും മിശ്ര ആൽബങ്ങളും നിലനിർത്തും, എഡിറ്റ് ചെയ്തതായി കാണിക്കും)",
   "CopyAttrSpacing": "ഇടവേള",
   "CopyAttrSpacingBlank": "ഒഴിഞ്ഞ വരി",
   "CopyAttrSpacingCompact": "ചുരുക്കിയത്",

@@ -630,6 +630,8 @@
   "CopyAttrSampleMessage": "Xin chào, hãy xem tin nhắn này!",
   "CopyAttrScopeHint": "Chọn chế độ chuyển tiếp mặc định bên dưới, hoặc hỏi lại mỗi lần chuyển tiếp.",
   "CopyAttrSender": "Tên người gửi",
+  "CopyAttrServerFastForward": "Giữ chất lượng HLS & gửi album nhanh",
+  "CopyAttrServerFastForwardDesc": "Chuyển tiếp media qua máy chủ Telegram trước rồi chỉnh sửa để thêm nguồn (giữ chất lượng video HLS và album hỗn hợp, tin nhắn sẽ có nhãn đã chỉnh sửa)",
   "CopyAttrSpacing": "Khoảng cách",
   "CopyAttrSpacingBlank": "Dòng trống",
   "CopyAttrSpacingCompact": "Sát nhau",

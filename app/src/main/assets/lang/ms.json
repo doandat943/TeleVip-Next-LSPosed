@@ -630,6 +630,8 @@
   "CopyAttrSampleMessage": "Hai, lihat mesej ini!",
   "CopyAttrScopeHint": "Pilih mod pemajuan lalai di bawah, atau tanya setiap kali anda memajukan mesej.",
   "CopyAttrSender": "Nama pengirim",
+  "CopyAttrServerFastForward": "Kekalkan HLS & Album Pantas",
+  "CopyAttrServerFastForwardDesc": "Majukan media melalui pelayan Telegram dahulu kemudian tambah info sumber dengan menyunting (mengekalkan kualiti HLS dan album bercampur, mesej ditanda disunting)",
   "CopyAttrSpacing": "Jarak",
   "CopyAttrSpacingBlank": "Baris kosong",
   "CopyAttrSpacingCompact": "Padat",

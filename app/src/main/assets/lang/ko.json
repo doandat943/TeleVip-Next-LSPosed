@@ -630,6 +630,8 @@
   "CopyAttrSampleMessage": "안녕하세요, 이 메시지를 확인해보세요!",
   "CopyAttrScopeHint": "아래에서 기본 전달 방식을 선택하거나, 메시지를 전달할 때마다 묻도록 설정하세요.",
   "CopyAttrSender": "보낸 사람 이름",
+  "CopyAttrServerFastForward": "HLS 화질 유지 및 빠른 앨범 전달",
+  "CopyAttrServerFastForwardDesc": "텔레그램 서버로 미디어를 먼저 전달한 뒤 수정하여 출처를 추가합니다 (HLS 화질과 혼합 앨범을 유지하지만 수정됨 표시가 남습니다)",
   "CopyAttrSpacing": "간격",
   "CopyAttrSpacingBlank": "빈 줄",
   "CopyAttrSpacingCompact": "좁게",

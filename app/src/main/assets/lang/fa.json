@@ -630,6 +630,8 @@
   "CopyAttrSampleMessage": "سلام، این پیام را ببین!",
   "CopyAttrScopeHint": "حالت پیش‌فرض فوروارد را در زیر انتخاب کنید، یا هر بار هنگام فوروارد پیام‌ها از شما پرسیده شود.",
   "CopyAttrSender": "نام فرستنده",
+  "CopyAttrServerFastForward": "حفظ کیفیت HLS و آلبوم‌های سریع",
+  "CopyAttrServerFastForwardDesc": "رسانه را ابتدا از طریق سرورهای تلگرام فوروارد کرده و سپس با ویرایش منبع را اضافه می‌کند (کیفیت HLS و آلبوم‌های ترکیبی حفظ می‌شود، برچسب ویرایش‌شده می‌خورد)",
   "CopyAttrSpacing": "فاصله",
   "CopyAttrSpacingBlank": "خط خالی",
   "CopyAttrSpacingCompact": "فشرده",

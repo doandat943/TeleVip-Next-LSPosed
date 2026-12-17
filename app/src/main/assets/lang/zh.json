@@ -630,6 +630,8 @@
   "CopyAttrSampleMessage": "你好，看看这条消息！",
   "CopyAttrScopeHint": "在下方选择默认转发模式，或设置每次转发消息时询问方式。",
   "CopyAttrSender": "发送者名称",
+  "CopyAttrServerFastForward": "保留 HLS 画质与极速相册转发",
+  "CopyAttrServerFastForwardDesc": "先通过 Telegram 服务器直接转发媒体，再通过编辑补充来源信息（保留 HLS 多画质与混合相册，消息会显示已编辑标记）",
   "CopyAttrSpacing": "间距",
   "CopyAttrSpacingBlank": "空行",
   "CopyAttrSpacingCompact": "紧凑",

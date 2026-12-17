@@ -630,6 +630,8 @@
   "CopyAttrSampleMessage": "مرحبًا، تحقق من هذه الرسالة!",
   "CopyAttrScopeHint": "اختر وضع إعادة التوجيه الافتراضي أدناه، أو اطلب السؤال في كل مرة تعيد فيها توجيه الرسائل.",
   "CopyAttrSender": "اسم المرسل",
+  "CopyAttrServerFastForward": "الحفاظ على HLS والألبومات السريعة",
+  "CopyAttrServerFastForwardDesc": "إعادة توجيه الوسائط عبر خوادم تيليجرام أولاً ثم إضافة معلومات المصدر بالتعديل (يحافظ على جودة HLS والألبومات المختلطة، ويُظهر علامة مُعدَّل)",
   "CopyAttrSpacing": "التباعد",
   "CopyAttrSpacingBlank": "سطر فارغ",
   "CopyAttrSpacingCompact": "مدمج",

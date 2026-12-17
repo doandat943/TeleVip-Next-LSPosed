@@ -126,6 +126,10 @@ public final class TgnetConstructorResolver {
         ctorTargets.put(0xe40370a3, ClassNames.TL_UPDATE_EDIT_MESSAGE);
         ctorTargets.put(0xe403abec, ClassNames.TL_UPDATE_EDIT_MESSAGE);
         ctorTargets.put(0x1b3f4df7, ClassNames.TL_UPDATE_EDIT_CHANNEL_MESSAGE);
+        ctorTargets.put(0x4e90bfd6, ClassNames.TL_UPDATE_MESSAGE_ID);
+        ctorTargets.put(0x1f2b0afd, ClassNames.TL_UPDATE_NEW_MESSAGE);
+        ctorTargets.put(0x62ba04d9, ClassNames.TL_UPDATE_NEW_CHANNEL_MESSAGE);
+        ctorTargets.put(0x39a51dfb, ClassNames.TL_UPDATE_NEW_SCHEDULED_MESSAGE);
         ctorTargets.put(0xfef48f62, ClassNames.TL_MESSAGES_SEND_MESSAGE);
         ctorTargets.put(0x545cd15a, ClassNames.TL_MESSAGES_SEND_MESSAGE);
         ctorTargets.put(0x983f9745, ClassNames.TL_MESSAGES_SEND_MESSAGE);
@@ -337,19 +341,59 @@ public final class TgnetConstructorResolver {
             }
         }
 
-        // Resolve TLRPC$Updates base class
+        // Resolve TLRPC$Updates base class and fields (updates, update)
         String rawUpdatesDesc = DexScanner.javaToDesc(ClassNames.TLRPC_UPDATES);
+        String updatesBaseDesc = null;
         if (MappingContext.hasClass(scanner, rawUpdatesDesc)) {
             ctx.addClass(ClassNames.TLRPC_UPDATES, rawUpdatesDesc);
+            updatesBaseDesc = rawUpdatesDesc;
         } else {
             String updatesSub = found.get(TL_UPDATES_KEY);
             if (updatesSub == null) updatesSub = found.get(TL_UPDATES_COMBINED_KEY);
             if (updatesSub == null) updatesSub = found.get(TL_UPDATE_SHORT_KEY);
             if (updatesSub != null) {
-                String updatesBase = findTlBaseClass(scanner, updatesSub, tlObjectDesc);
-                if (updatesBase != null) {
-                    ctx.addClass(ClassNames.TLRPC_UPDATES, updatesBase);
+                updatesBaseDesc = findTlBaseClass(scanner, updatesSub, tlObjectDesc);
+                if (updatesBaseDesc != null) {
+                    ctx.addClass(ClassNames.TLRPC_UPDATES, updatesBaseDesc);
                 }
+            }
+        }
+        if (updatesBaseDesc != null) {
+            if (!MappingContext.hasFieldNamed(scanner, updatesBaseDesc, "updates")) {
+                String tlUpdatesDesc = found.get(TL_UPDATES_KEY);
+                if (tlUpdatesDesc == null) tlUpdatesDesc = found.get(TL_UPDATES_COMBINED_KEY);
+                List<String> lists = collectDistinctReadFieldsInSerialize(
+                        scanner, tlUpdatesDesc, updatesBaseDesc, "Ljava/util/ArrayList;");
+                if (!lists.isEmpty()) {
+                    ctx.addField("TLRPC$Updates", "updates", lists.get(0));
+                }
+            }
+            if (!MappingContext.hasFieldNamed(scanner, updatesBaseDesc, "update")) {
+                String tlShortDesc = found.get(TL_UPDATE_SHORT_KEY);
+                DexScanner.MethodInfo ser = tlShortDesc != null ? findLargestSerializeMethod(scanner, tlShortDesc) : null;
+                if (ser != null) {
+                    for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(
+                            tlShortDesc, ser.name, ser.paramDescs, updatesBaseDesc)) {
+                        if (rf.typeDesc != null && rf.typeDesc.startsWith("L")
+                                && !"Ljava/util/ArrayList;".equals(rf.typeDesc)) {
+                            ctx.addField("TLRPC$Updates", "update", rf.name);
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+
+        // Resolve TL_updateMessageID fields (id, random_id)
+        String updMsgIdDesc = found.get(ClassNames.TL_UPDATE_MESSAGE_ID);
+        if (updMsgIdDesc != null && MappingContext.hasClass(scanner, updMsgIdDesc)) {
+            if (!MappingContext.hasFieldNamed(scanner, updMsgIdDesc, "id")) {
+                String idFld = scanner.findSingleField(updMsgIdDesc, false, "I");
+                if (idFld != null) ctx.addField("TLRPC$TL_updateMessageID", "id", idFld);
+            }
+            if (!MappingContext.hasFieldNamed(scanner, updMsgIdDesc, "random_id")) {
+                String rndFld = scanner.findSingleField(updMsgIdDesc, false, "J");
+                if (rndFld != null) ctx.addField("TLRPC$TL_updateMessageID", "random_id", rndFld);
             }
         }
 
@@ -670,32 +714,14 @@ public final class TgnetConstructorResolver {
                 ? DexScanner.javaToDesc(ctx.classMap.get("org.telegram.tgnet.TLRPC$TL_messages_editMessage"))
                 : "Lorg/telegram/tgnet/TLRPC$TL_messages_editMessage;";
         if (MappingContext.hasClass(scanner, tlEditDesc)) {
-            if (!MappingContext.hasFieldNamed(scanner, tlEditDesc, "message")) {
-                String msgStr = scanner.findSingleField(tlEditDesc, false, "Ljava/lang/String;");
-                if (msgStr != null) ctx.addField("TLRPC$TL_messages_editMessage", "message", msgStr);
-            }
-            if (!MappingContext.hasFieldNamed(scanner, tlEditDesc, "peer") || !MappingContext.hasFieldNamed(scanner, tlEditDesc, "id")) {
-                String resolvedInputPeerDesc = ctx.resolvedDescOrRaw("org.telegram.tgnet.TLRPC$InputPeer");
-                for (DexScanner.MethodInfo m : scanner.getMethods(tlEditDesc)) {
-                    if (!m.isStatic && "V".equals(m.returnDesc) && m.paramDescs.length == 1 && m.getInsnsSize() > 80) {
-                        boolean seenPeer = false;
-                        String peerFld = null;
-                        String idFld = null;
-                        for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(tlEditDesc, m.name, m.paramDescs, tlEditDesc)) {
-                            if (!seenPeer && resolvedInputPeerDesc.equals(rf.typeDesc)) {
-                                seenPeer = true;
-                                peerFld = rf.name;
-                            } else if (seenPeer && idFld == null && "I".equals(rf.typeDesc)) {
-                                idFld = rf.name;
-                                break;
-                            }
-                        }
-                        if (peerFld != null) ctx.addField("TLRPC$TL_messages_editMessage", "peer", peerFld);
-                        if (idFld != null) ctx.addField("TLRPC$TL_messages_editMessage", "id", idFld);
-                        break;
-                    }
-                }
-            }
+            resolveEditMessageFields(ctx, scanner, tlEditDesc, inputPeerDesc);
+        }
+
+        String tlForwardDesc = ctx.classMap.containsKey(ClassNames.TL_MESSAGES_FORWARD_MESSAGES)
+                ? DexScanner.javaToDesc(ctx.classMap.get(ClassNames.TL_MESSAGES_FORWARD_MESSAGES))
+                : DexScanner.javaToDesc(ClassNames.TL_MESSAGES_FORWARD_MESSAGES);
+        if (MappingContext.hasClass(scanner, tlForwardDesc)) {
+            resolveForwardMessagesFields(ctx, scanner, tlForwardDesc, inputPeerDesc);
         }
 
         String msgDescResolved = ctx.resolvedDescOrRaw(ClassNames.MESSAGE);
@@ -917,6 +943,155 @@ public final class TgnetConstructorResolver {
         return found.get(ClassNames.TL_MESSAGES_GET_SPONSORED_MESSAGES);
     }
 
+
+    public static void resolveEditMessageFields(
+            MappingContext ctx, DexScanner scanner, String tlEditDesc, String inputPeerDesc) {
+        String resolvedIpDesc = inputPeerDesc != null
+                ? inputPeerDesc
+                : ctx.resolvedDescOrRaw("org.telegram.tgnet.TLRPC$InputPeer");
+        if (!MappingContext.hasFieldNamed(scanner, tlEditDesc, "message")) {
+            String msgStr = scanner.findSingleField(tlEditDesc, false, "Ljava/lang/String;");
+            if (msgStr != null) ctx.addField("TLRPC$TL_messages_editMessage", "message", msgStr);
+        }
+        if (!MappingContext.hasFieldNamed(scanner, tlEditDesc, "entities")) {
+            String entsFld = scanner.findSingleField(tlEditDesc, false, "Ljava/util/ArrayList;");
+            if (entsFld != null) ctx.addField("TLRPC$TL_messages_editMessage", "entities", entsFld);
+        }
+        DexScanner.MethodInfo ser = findLargestSerializeMethod(scanner, tlEditDesc);
+        if (ser == null) return;
+        List<DexScanner.FieldInfo> reads = scanner.getReadInstanceFieldsInMethod(
+                tlEditDesc, ser.name, ser.paramDescs, tlEditDesc);
+        String flagsFld = null;
+        String peerFld = null;
+        boolean seenPeer = false;
+        List<String> intsAfterPeer = new ArrayList<>();
+        for (DexScanner.FieldInfo rf : reads) {
+            if (flagsFld == null && "I".equals(rf.typeDesc)) {
+                flagsFld = rf.name;
+            }
+            if (!seenPeer && resolvedIpDesc != null && resolvedIpDesc.equals(rf.typeDesc)) {
+                seenPeer = true;
+                peerFld = rf.name;
+            } else if (seenPeer && "I".equals(rf.typeDesc) && !rf.name.equals(flagsFld)
+                    && !intsAfterPeer.contains(rf.name)) {
+                intsAfterPeer.add(rf.name);
+            }
+        }
+        if (flagsFld != null && !MappingContext.hasFieldNamed(scanner, tlEditDesc, "flags")) {
+            ctx.addField("TLRPC$TL_messages_editMessage", "flags", flagsFld);
+        }
+        if (peerFld != null && !MappingContext.hasFieldNamed(scanner, tlEditDesc, "peer")) {
+            ctx.addField("TLRPC$TL_messages_editMessage", "peer", peerFld);
+        }
+        if (!intsAfterPeer.isEmpty() && !MappingContext.hasFieldNamed(scanner, tlEditDesc, "id")) {
+            ctx.addField("TLRPC$TL_messages_editMessage", "id", intsAfterPeer.get(0));
+        }
+        if (intsAfterPeer.size() >= 2 && !MappingContext.hasFieldNamed(scanner, tlEditDesc, "schedule_date")) {
+            ctx.addField("TLRPC$TL_messages_editMessage", "schedule_date", intsAfterPeer.get(1));
+        }
+        if (intsAfterPeer.size() >= 4 && !MappingContext.hasFieldNamed(scanner, tlEditDesc, "schedule_repeat_period")) {
+            ctx.addField("TLRPC$TL_messages_editMessage", "schedule_repeat_period", intsAfterPeer.get(2));
+        }
+    }
+
+    public static void resolveForwardMessagesFields(
+            MappingContext ctx, DexScanner scanner, String tlForwardDesc, String inputPeerDesc) {
+        String resolvedIpDesc = inputPeerDesc != null
+                ? inputPeerDesc
+                : ctx.resolvedDescOrRaw("org.telegram.tgnet.TLRPC$InputPeer");
+        DexScanner.MethodInfo ser = findLargestSerializeMethod(scanner, tlForwardDesc);
+        if (ser == null) return;
+        List<DexScanner.FieldInfo> reads = scanner.getReadInstanceFieldsInMethod(
+                tlForwardDesc, ser.name, ser.paramDescs, tlForwardDesc);
+        String flagsFld = null;
+        List<String> bools = new ArrayList<>();
+        int firstListIdx = -1;
+        int secondListIdx = -1;
+        String idFld = null;
+        String randomIdFld = null;
+        for (int i = 0; i < reads.size(); i++) {
+            DexScanner.FieldInfo rf = reads.get(i);
+            if (flagsFld == null && "I".equals(rf.typeDesc)) {
+                flagsFld = rf.name;
+            }
+            if ("Z".equals(rf.typeDesc) && !bools.contains(rf.name)) {
+                bools.add(rf.name);
+            }
+            if ("Ljava/util/ArrayList;".equals(rf.typeDesc)) {
+                if (firstListIdx < 0) {
+                    firstListIdx = i;
+                    idFld = rf.name;
+                } else if (secondListIdx < 0 && !rf.name.equals(idFld)) {
+                    secondListIdx = i;
+                    randomIdFld = rf.name;
+                }
+            }
+        }
+        String fromPeerFld = null;
+        if (firstListIdx > 0 && resolvedIpDesc != null) {
+            for (int i = firstListIdx - 1; i >= 0; i--) {
+                if (resolvedIpDesc.equals(reads.get(i).typeDesc)) {
+                    fromPeerFld = reads.get(i).name;
+                    break;
+                }
+            }
+        }
+        String toPeerFld = null;
+        int toPeerIdx = -1;
+        if (secondListIdx >= 0 && resolvedIpDesc != null) {
+            for (int i = secondListIdx + 1; i < reads.size(); i++) {
+                if (resolvedIpDesc.equals(reads.get(i).typeDesc)) {
+                    toPeerFld = reads.get(i).name;
+                    toPeerIdx = i;
+                    break;
+                }
+            }
+        }
+        List<String> intsAfterToPeer = new ArrayList<>();
+        if (toPeerIdx >= 0) {
+            for (int i = toPeerIdx + 1; i < reads.size(); i++) {
+                DexScanner.FieldInfo rf = reads.get(i);
+                if ("I".equals(rf.typeDesc) && !rf.name.equals(flagsFld) && !intsAfterToPeer.contains(rf.name)) {
+                    intsAfterToPeer.add(rf.name);
+                }
+            }
+        }
+        if (flagsFld != null && !MappingContext.hasFieldNamed(scanner, tlForwardDesc, "flags")) {
+            ctx.addField("TLRPC$TL_messages_forwardMessages", "flags", flagsFld);
+        }
+        if (bools.size() >= 5) {
+            if (!MappingContext.hasFieldNamed(scanner, tlForwardDesc, "silent")) {
+                ctx.addField("TLRPC$TL_messages_forwardMessages", "silent", bools.get(0));
+            }
+            if (!MappingContext.hasFieldNamed(scanner, tlForwardDesc, "drop_author")) {
+                ctx.addField("TLRPC$TL_messages_forwardMessages", "drop_author", bools.get(3));
+            }
+            if (!MappingContext.hasFieldNamed(scanner, tlForwardDesc, "drop_media_captions")) {
+                ctx.addField("TLRPC$TL_messages_forwardMessages", "drop_media_captions", bools.get(4));
+            }
+        }
+        if (fromPeerFld != null && !MappingContext.hasFieldNamed(scanner, tlForwardDesc, "from_peer")) {
+            ctx.addField("TLRPC$TL_messages_forwardMessages", "from_peer", fromPeerFld);
+        }
+        if (idFld != null && !MappingContext.hasFieldNamed(scanner, tlForwardDesc, "id")) {
+            ctx.addField("TLRPC$TL_messages_forwardMessages", "id", idFld);
+        }
+        if (randomIdFld != null && !MappingContext.hasFieldNamed(scanner, tlForwardDesc, "random_id")) {
+            ctx.addField("TLRPC$TL_messages_forwardMessages", "random_id", randomIdFld);
+        }
+        if (toPeerFld != null && !MappingContext.hasFieldNamed(scanner, tlForwardDesc, "to_peer")) {
+            ctx.addField("TLRPC$TL_messages_forwardMessages", "to_peer", toPeerFld);
+        }
+        if (!intsAfterToPeer.isEmpty() && !MappingContext.hasFieldNamed(scanner, tlForwardDesc, "top_msg_id")) {
+            ctx.addField("TLRPC$TL_messages_forwardMessages", "top_msg_id", intsAfterToPeer.get(0));
+        }
+        if (intsAfterToPeer.size() >= 2 && !MappingContext.hasFieldNamed(scanner, tlForwardDesc, "schedule_date")) {
+            ctx.addField("TLRPC$TL_messages_forwardMessages", "schedule_date", intsAfterToPeer.get(1));
+        }
+        if (intsAfterToPeer.size() >= 4 && !MappingContext.hasFieldNamed(scanner, tlForwardDesc, "schedule_repeat_period")) {
+            ctx.addField("TLRPC$TL_messages_forwardMessages", "schedule_repeat_period", intsAfterToPeer.get(2));
+        }
+    }
 
     public static DexScanner.MethodInfo findLargestSerializeMethod(DexScanner scanner, String classDesc) {
         DexScanner.MethodInfo fallback = null;

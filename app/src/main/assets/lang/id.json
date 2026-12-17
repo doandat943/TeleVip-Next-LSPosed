@@ -630,6 +630,8 @@
   "CopyAttrSampleMessage": "Halo, lihat pesan ini!",
   "CopyAttrScopeHint": "Pilih mode penerusan bawaan di bawah, atau tanyakan setiap kali Anda meneruskan pesan.",
   "CopyAttrSender": "Nama pengirim",
+  "CopyAttrServerFastForward": "Pertahankan HLS & Album Cepat",
+  "CopyAttrServerFastForwardDesc": "Teruskan media lewat server Telegram dulu lalu tambahkan info sumber dengan mengedit (menjaga kualitas HLS dan album campuran, pesan ditandai telah diedit)",
   "CopyAttrSpacing": "Jarak",
   "CopyAttrSpacingBlank": "Baris kosong",
   "CopyAttrSpacingCompact": "Rapat",

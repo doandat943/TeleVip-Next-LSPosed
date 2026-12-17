@@ -630,6 +630,8 @@
   "CopyAttrSampleMessage": "नमस्ते, यह संदेश देखें!",
   "CopyAttrScopeHint": "नीचे एक डिफ़ॉल्ट फ़ॉरवर्ड मोड चुनें, या हर बार संदेश फ़ॉरवर्ड करते समय पूछने दें।",
   "CopyAttrSender": "प्रेषक का नाम",
+  "CopyAttrServerFastForward": "HLS गुणवत्ता और तेज़ एल्बम बनाए रखें",
+  "CopyAttrServerFastForwardDesc": "पहले Telegram सर्वर से मीडिया फ़ॉरवर्ड करें, फिर संपादित कर स्रोत जोड़ें (HLS गुणवत्ता और मिश्रित एल्बम सुरक्षित रहते हैं, संदेश संपादित के रूप में चिह्नित होता है)",
   "CopyAttrSpacing": "अंतर",
   "CopyAttrSpacingBlank": "खाली पंक्ति",
   "CopyAttrSpacingCompact": "सघन",

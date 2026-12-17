@@ -630,6 +630,8 @@
   "CopyAttrSampleMessage": "Γεια, δες αυτό το μήνυμα!",
   "CopyAttrScopeHint": "Επιλέξτε προεπιλεγμένη λειτουργία προώθησης παρακάτω ή ερώτηση κάθε φορά που προωθείτε μηνύματα.",
   "CopyAttrSender": "Όνομα αποστολέα",
+  "CopyAttrServerFastForward": "Διατήρηση HLS & γρήγορα άλμπουμ",
+  "CopyAttrServerFastForwardDesc": "Προώθηση πολυμέσων πρώτα μέσω διακομιστών Telegram και προσθήκη πηγής με επεξεργασία (διατηρεί την ποιότητα HLS και τα μικτά άλμπουμ, επισημαίνει το μήνυμα ως επεξεργασμένο)",
   "CopyAttrSpacing": "Διάστημα",
   "CopyAttrSpacingBlank": "Κενή γραμμή",
   "CopyAttrSpacingCompact": "Συμπαγές",

@@ -630,6 +630,8 @@
   "CopyAttrSampleMessage": "Merhaba, şu mesaja göz at!",
   "CopyAttrScopeHint": "Aşağıdan varsayılan bir iletme modu seçin veya mesaj iletirken her seferinde sorulmasını seçin.",
   "CopyAttrSender": "Gönderen adı",
+  "CopyAttrServerFastForward": "HLS Kalitesini Koru ve Hızlı Albümler",
+  "CopyAttrServerFastForwardDesc": "Medyayı önce Telegram sunucularıyla iletip ardından düzenleyerek kaynak ekler (HLS kalitesini ve karma albümleri korur, mesaj düzenlendi olarak işaretlenir)",
   "CopyAttrSpacing": "Boşluk",
   "CopyAttrSpacingBlank": "Boş satır",
   "CopyAttrSpacingCompact": "Sıkı",

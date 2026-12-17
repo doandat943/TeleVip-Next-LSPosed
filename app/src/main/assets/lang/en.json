@@ -630,6 +630,8 @@
   "CopyAttrSampleMessage": "Hello, check this message out!",
   "CopyAttrScopeHint": "Choose a default forward mode below, or ask every time you forward messages.",
   "CopyAttrSender": "Sender name",
+  "CopyAttrServerFastForward": "Preserve HLS & Fast Albums",
+  "CopyAttrServerFastForwardDesc": "Forward media via Telegram servers first, then add source info by editing (keeps HLS quality and mixed albums, marks message as edited)",
   "CopyAttrSpacing": "Spacing",
   "CopyAttrSpacingBlank": "Blank line",
   "CopyAttrSpacingCompact": "Compact",

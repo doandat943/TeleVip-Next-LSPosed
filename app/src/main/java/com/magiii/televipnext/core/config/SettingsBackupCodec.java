@@ -162,6 +162,7 @@ public final class SettingsBackupCodec {
         allow(Keys.CopyAttrPosition, ValueType.INT, CAT_CHATS);
         allow(Keys.CopyAttrSpacing, ValueType.INT, CAT_CHATS);
         allow(Keys.CopyAttrDefaultMode, ValueType.INT, CAT_CHATS);
+        allow(Keys.CopyAttrServerFastForward, ValueType.BOOLEAN, CAT_CHATS);
         allow(Keys.ConfirmSending, ValueType.BOOLEAN, CAT_CHATS);
         allow(Keys.ConfirmSendSticker, ValueType.BOOLEAN, CAT_CHATS);
         allow(Keys.ConfirmSendGif, ValueType.BOOLEAN, CAT_CHATS);

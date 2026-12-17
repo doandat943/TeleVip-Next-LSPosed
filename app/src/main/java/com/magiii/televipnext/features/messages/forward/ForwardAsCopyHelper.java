@@ -1044,6 +1044,21 @@ public class ForwardAsCopyHelper {
         return allowServerMediaRef && !isRestrictedBucket(bucket, account);
     }
 
+    private static boolean isBucketReadyForSend(
+            List<Object> bucket,
+            int account,
+            long peer,
+            boolean forwardFromMyName,
+            long monoForumPeer,
+            boolean bucketAllowRef,
+            ForwardAttributionFormatter.Config attrConfig) {
+        if (ForwardAsCopyServerFastPath.canUseForBucket(
+                bucket, peer, forwardFromMyName, monoForumPeer, bucketAllowRef, attrConfig)) {
+            return true;
+        }
+        return ForwardAsCopySender.isBucketReady(bucket, account, bucketAllowRef, false);
+    }
+
     static void sendCopies(Object smh, List<Object> messages, long peer,
                            boolean forwardFromMyName, boolean hideCaption,
                            boolean notify, int scheduleDate, int scheduleRepeat,
@@ -1060,11 +1075,15 @@ public class ForwardAsCopyHelper {
         while (idx < orderedBuckets.size()) {
             List<Object> bucket = orderedBuckets.get(idx);
             boolean bucketAllowRef = resolveBucketAllowServerRef(bucket, account, allowServerMediaRef);
-            if (!ForwardAsCopySender.isBucketReady(bucket, account, bucketAllowRef, false)) {
-                break;
-            }
-            if (ForwardAsCopySender.hasUncachedVideoThumbnail(bucket, account, bucketAllowRef, false)) {
-                break;
+            boolean fastServerForward = ForwardAsCopyServerFastPath.canUseForBucket(
+                    bucket, peer, forwardFromMyName, monoForumPeer, bucketAllowRef, attrConfig);
+            if (!fastServerForward) {
+                if (!ForwardAsCopySender.isBucketReady(bucket, account, bucketAllowRef, false)) {
+                    break;
+                }
+                if (ForwardAsCopySender.hasUncachedVideoThumbnail(bucket, account, bucketAllowRef, false)) {
+                    break;
+                }
             }
             int r = ForwardAsCopySender.sendBucket(smh, account, bucket, peer, forwardFromMyName, hideCaption,
                     notify, scheduleDate, scheduleRepeat, replyToTopMsg, monoForumPeer, bucketAllowRef, false, attrConfig);
@@ -1083,11 +1102,13 @@ public class ForwardAsCopyHelper {
         for (int i = idx; i < orderedBuckets.size(); i++) {
             List<Object> b = orderedBuckets.get(i);
             boolean bucketAllowRef = resolveBucketAllowServerRef(b, account, allowServerMediaRef);
-            if (!ForwardAsCopySender.isBucketReady(b, account, bucketAllowRef, false)) {
+            if (!isBucketReadyForSend(b, account, peer, forwardFromMyName, monoForumPeer, bucketAllowRef, attrConfig)) {
                 if (ForwardAsCopySender.triggerDownloadsForBucket(b, account)) {
                     startedAny = true;
                 }
-            } else if (ForwardAsCopySender.hasUncachedVideoThumbnail(b, account, bucketAllowRef, false)) {
+            } else if (!ForwardAsCopyServerFastPath.canUseForBucket(
+                    b, peer, forwardFromMyName, monoForumPeer, bucketAllowRef, attrConfig)
+                    && ForwardAsCopySender.hasUncachedVideoThumbnail(b, account, bucketAllowRef, false)) {
                 hasUncachedThumb = true;
             }
         }
@@ -1222,7 +1243,7 @@ public class ForwardAsCopyHelper {
                 while (nextIdx < buckets.size()) {
                     List<Object> head = buckets.get(nextIdx);
                     boolean bucketAllowRef = resolveBucketAllowServerRef(head, account, allowServerMediaRef);
-                    if (ForwardAsCopySender.isBucketReady(head, account, bucketAllowRef, false)) {
+                    if (isBucketReadyForSend(head, account, peer, forwardFromMyName, monoForumPeer, bucketAllowRef, attrConfig)) {
                         dispatchBucket(head, bucketAllowRef, false);
                         advance();
                         continue;
@@ -1270,7 +1291,10 @@ public class ForwardAsCopyHelper {
         }
 
         private void dispatchBucket(List<Object> items, boolean bucketAllowRef, boolean allowFallbackPhotoSize) {
-            ForwardAsCopySender.prewarmVideoThumbnailsForBucket(items, account, bucketAllowRef, allowFallbackPhotoSize);
+            if (!ForwardAsCopyServerFastPath.canUseForBucket(
+                    items, peer, forwardFromMyName, monoForumPeer, bucketAllowRef, attrConfig)) {
+                ForwardAsCopySender.prewarmVideoThumbnailsForBucket(items, account, bucketAllowRef, allowFallbackPhotoSize);
+            }
             MainThread.post(() -> {
                 int r = ForwardAsCopySender.sendBucket(smh, account, items, peer, forwardFromMyName, hideCaption,
                         notify, scheduleDate, scheduleRepeat, replyToTopMsg, monoForumPeer,

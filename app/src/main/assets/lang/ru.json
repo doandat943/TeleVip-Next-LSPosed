@@ -630,6 +630,8 @@
   "CopyAttrSampleMessage": "Привет, посмотри это сообщение!",
   "CopyAttrScopeHint": "Выберите режим пересылки по умолчанию ниже или выберите запрос при каждой пересылке.",
   "CopyAttrSender": "Имя отправителя",
+  "CopyAttrServerFastForward": "Сохранять HLS и быстрые альбомы",
+  "CopyAttrServerFastForwardDesc": "Сначала пересылает медиа через серверы Telegram, затем добавляет источник редактированием (сохраняет качество HLS и смешанные альбомы, добавляет метку «изменено»)",
   "CopyAttrSpacing": "Отступ",
   "CopyAttrSpacingBlank": "Пустая строка",
   "CopyAttrSpacingCompact": "Плотно",

@@ -630,6 +630,8 @@
   "CopyAttrSampleMessage": "Ahoj, pozri si túto správu!",
   "CopyAttrScopeHint": "Nižšie vyberte predvolený režim preposielania alebo možnosť opýtať sa pri každom preposlaní správ.",
   "CopyAttrSender": "Meno odosielateľa",
+  "CopyAttrServerFastForward": "Zachovať HLS a rýchle albumy",
+  "CopyAttrServerFastForwardDesc": "Najprv prepošle médiá cez servery Telegramu a potom úpravou pridá zdroj (zachová kvalitu HLS a zmiešané albumy, správa bude označená ako upravená)",
   "CopyAttrSpacing": "Medzera",
   "CopyAttrSpacingBlank": "Prázdny riadok",
   "CopyAttrSpacingCompact": "Kompaktné",

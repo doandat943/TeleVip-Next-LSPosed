@@ -158,6 +158,36 @@ public class MessagesController {
         return null;
     }
 
+    /** Dispatches a {@code TLRPC$Updates} response into {@code MessagesController#processUpdates(Updates, boolean)}. */
+    public boolean processUpdates(Object updates, boolean fromCache) {
+        if (messagesController == null || updates == null) return false;
+        try {
+            Class<?> updatesCls = ClassLoad.getClass(ClassNames.TLRPC_UPDATES);
+            if (updatesCls == null || !updatesCls.isInstance(updates)) return false;
+            Class<?> mcCls = messagesController.getClass();
+            Method target = ReflectHelper.findMethodExactIfExists(mcCls, "processUpdates", updatesCls, boolean.class);
+            if (target == null) {
+                Method unique = null;
+                for (Method m : mcCls.getDeclaredMethods()) {
+                    if (!Modifier.isStatic(m.getModifiers()) && m.getReturnType() == void.class) {
+                        Class<?>[] pt = m.getParameterTypes();
+                        if (pt.length == 2 && pt[0] == updatesCls && pt[1] == boolean.class) {
+                            if (unique != null) return false;
+                            unique = m;
+                        }
+                    }
+                }
+                target = unique;
+            }
+            if (target == null) return false;
+            target.setAccessible(true);
+            target.invoke(messagesController, updates, fromCache);
+            return true;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
     public Object getEncryptedChat(int chatId) {
         if (messagesController == null || chatId == 0) return null;
         Class<?> cls = messagesController.getClass();

@@ -325,6 +325,10 @@ public class ClassNames {
     public static final String TL_AUTH_SENT_CODE_PAYMENT_REQUIRED = "org.telegram.tgnet.TLRPC$TL_auth_sentCodePaymentRequired";
     public static final String TL_ACCOUNT_GET_PASSWORD = "org.telegram.tgnet.tl.TL_account$getPassword";
     public static final String TL_UPDATE_LOGIN_TOKEN = "org.telegram.tgnet.tl.TL_update$TL_updateLoginToken";
+    public static final String TL_UPDATE_MESSAGE_ID = "org.telegram.tgnet.tl.TL_update$TL_updateMessageID";
+    public static final String TL_UPDATE_NEW_MESSAGE = "org.telegram.tgnet.tl.TL_update$TL_updateNewMessage";
+    public static final String TL_UPDATE_NEW_CHANNEL_MESSAGE = "org.telegram.tgnet.tl.TL_update$TL_updateNewChannelMessage";
+    public static final String TL_UPDATE_NEW_SCHEDULED_MESSAGE = "org.telegram.tgnet.tl.TL_update$TL_updateNewScheduledMessage";
     public static final String TL_ACCOUNT_RESET_AUTHORIZATION = "org.telegram.tgnet.tl.TL_account$resetAuthorization";
     public static final String TL_AUTH_LOG_OUT = "org.telegram.tgnet.TLRPC$TL_auth_logOut";
     public static final String TL_ACCOUNT_DELETE_ACCOUNT = "org.telegram.tgnet.tl.TL_account$deleteAccount";

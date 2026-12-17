@@ -49,6 +49,8 @@ import com.magiii.televipnext.design.components.UiVectorIcons;
 public final class ForwardAttributionSheet {
 
     private static final UiOptionSpec OPT_DEFAULT_MODE = UiOptionSpec.of("DefaultMode", Keys.CopyAttrDefaultMode);
+    private static final UiOptionSpec OPT_SERVER_FAST_FORWARD = UiOptionSpec.of(
+            "ServerFastForward", Keys.CopyAttrServerFastForward, Keys.CopyAttrServerFastForwardDesc);
     private static final UiOptionSpec OPT_SENDER = UiOptionSpec.of("Sender", Keys.CopyAttrSender);
     private static final UiOptionSpec OPT_CHAT = UiOptionSpec.of("Chat", Keys.CopyAttrChat);
     private static final UiOptionSpec OPT_MESSAGE_ID = UiOptionSpec.of("MessageId", Keys.CopyAttrMessageId);
@@ -62,9 +64,10 @@ public final class ForwardAttributionSheet {
 
     public static final UiSheetSpec SPEC = UiSheetSpec.row(
                     Keys.ForwardAttribution, UiSheetSpec.TAB_CHATS, Keys.SendingInteractionSettings)
-            .keywords("attribution forward source sender header footer quote italic bold")
+            .keywords("attribution forward source sender header footer quote italic bold hls video quality album fast edit")
             .options(
                     OPT_DEFAULT_MODE,
+                    OPT_SERVER_FAST_FORWARD,
                     OPT_SENDER,
                     OPT_CHAT,
                     OPT_MESSAGE_ID,
@@ -180,6 +183,14 @@ public final class ForwardAttributionSheet {
                         ForwardAttributionConfig.setDefaultForwardMode(val);
                     },
                     refreshAll));
+
+            ui.toggle(toggleCard, OPT_SERVER_FAST_FORWARD,
+                    ForwardAttributionConfig::getServerFastForward,
+                    v -> {
+                        if (v) ensureMasterEnabled.run();
+                        ForwardAttributionConfig.setServerFastForward(v);
+                    },
+                    refreshAll);
 
             LinearLayout.LayoutParams toggleLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);

@@ -630,6 +630,8 @@
   "CopyAttrSampleMessage": "Hallo, bekijk dit bericht!",
   "CopyAttrScopeHint": "Kies hieronder een standaard doorstuurmodus of vraag elke keer wanneer je berichten doorstuurt.",
   "CopyAttrSender": "Naam afzender",
+  "CopyAttrServerFastForward": "HLS-kwaliteit en snelle albums behouden",
+  "CopyAttrServerFastForwardDesc": "Stuur media eerst via Telegram-servers door en voeg de bron toe door te bewerken (behoudt HLS-kwaliteit en gemengde albums, markeert bericht als bewerkt)",
   "CopyAttrSpacing": "Tussenruimte",
   "CopyAttrSpacingBlank": "Lege regel",
   "CopyAttrSpacingCompact": "Compact",

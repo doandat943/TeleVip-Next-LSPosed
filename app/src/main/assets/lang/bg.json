@@ -630,6 +630,8 @@
   "CopyAttrSampleMessage": "Здравей, виж това съобщение!",
   "CopyAttrScopeHint": "Изберете режим на препращане по подразбиране по-долу или питане всеки път, когато препращате съобщения.",
   "CopyAttrSender": "Име на подател",
+  "CopyAttrServerFastForward": "Запазване на HLS и бързи албуми",
+  "CopyAttrServerFastForwardDesc": "Първо препраща медията през сървърите на Telegram, после добавя източника чрез редакция (запазва HLS качеството и смесените албуми, отбелязва съобщението като редактирано)",
   "CopyAttrSpacing": "Разстояние",
   "CopyAttrSpacingBlank": "Празен ред",
   "CopyAttrSpacingCompact": "Компактно",
