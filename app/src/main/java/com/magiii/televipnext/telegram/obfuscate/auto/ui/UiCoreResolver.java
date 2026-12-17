@@ -518,6 +518,9 @@ public final class UiCoreResolver {
     public static void resolveDrawerClasses(MappingContext ctx, DexScanner scanner, String launchActDesc) {
         String dlaDesc = "Lorg/telegram/ui/Adapters/DrawerLayoutAdapter;";
         String dlcDesc = "Lorg/telegram/ui/ActionBar/DrawerLayoutContainer;";
+        String itemDesc = "Lorg/telegram/ui/Adapters/DrawerLayoutAdapter$Item;";
+        final boolean hasRawItem = MappingContext.hasClass(scanner, itemDesc);
+
         if (!MappingContext.hasClass(scanner, dlaDesc) && launchActDesc != null) {
             String rvAdapterDesc = ctx.resolvedDescOrRaw(ClassNames.RECYCLER_VIEW_ADAPTER);
             String recoveredDla = null;
@@ -526,9 +529,20 @@ public final class UiCoreResolver {
                 if (f.isStatic || f.typeDesc == null || !f.typeDesc.startsWith("L")) continue;
                 if (recoveredDla == null && scanner.isSubclassOf(f.typeDesc, rvAdapterDesc)) {
                     for (DexScanner.MethodInfo dm : scanner.getMethods(f.typeDesc)) {
-                        if (dm.codeOff != 0 && (dm.usesString("NewGroup") || dm.usesString("SavedMessages"))) {
+                        if (dm.codeOff == 0) continue;
+                        if (dm.usesString("NewGroup") || dm.usesString("SavedMessages")) {
                             recoveredDla = f.typeDesc;
                             break;
+                        }
+                        if (hasRawItem) {
+                            for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
+                                    f.typeDesc, dm.name, dm.paramDescs, itemDesc)) {
+                                if ("<init>".equals(ref.name)) {
+                                    recoveredDla = f.typeDesc;
+                                    break;
+                                }
+                            }
+                            if (recoveredDla != null) break;
                         }
                     }
                 } else if (recoveredDlc == null && scanner.isSubclassOf(f.typeDesc, "Landroid/widget/FrameLayout;")) {
@@ -542,6 +556,20 @@ public final class UiCoreResolver {
                     }
                 }
             }
+            // Fallback when R8 also renamed DrawerLayoutAdapter$Item: match adapter constructing a drawer item
+            // (has an (int, CharSequence/String, int) or (int, int, CharSequence/String) ctor + View$OnClickListener field).
+            if (recoveredDla == null) {
+                for (DexScanner.FieldInfo f : scanner.getFields(launchActDesc)) {
+                    if (f.isStatic || f.typeDesc == null || !f.typeDesc.startsWith("L")) continue;
+                    if (!scanner.isSubclassOf(f.typeDesc, rvAdapterDesc)) continue;
+                    String detectedItem = findConstructedDrawerItemDesc(scanner, f.typeDesc);
+                    if (detectedItem != null) {
+                        recoveredDla = f.typeDesc;
+                        itemDesc = detectedItem;
+                        break;
+                    }
+                }
+            }
             if (recoveredDla != null) dlaDesc = recoveredDla;
             if (recoveredDlc != null) dlcDesc = recoveredDlc;
         }
@@ -550,8 +578,14 @@ public final class UiCoreResolver {
         }
         ctx.addClass(ClassNames.DRAWER_LAYOUT_ADAPTER, dlaDesc);
 
-        String itemDesc = "Lorg/telegram/ui/Adapters/DrawerLayoutAdapter$Item;";
-        if (MappingContext.hasClass(scanner, itemDesc)) {
+        if (!MappingContext.hasClass(scanner, itemDesc)) {
+            String detectedItem = findConstructedDrawerItemDesc(scanner, dlaDesc);
+            if (detectedItem != null) {
+                itemDesc = detectedItem;
+            }
+        }
+        boolean hasItemClass = MappingContext.hasClass(scanner, itemDesc);
+        if (hasItemClass) {
             ctx.addClass("org.telegram.ui.Adapters.DrawerLayoutAdapter$Item", itemDesc);
         }
 
@@ -574,10 +608,10 @@ public final class UiCoreResolver {
         String resetItemsMethod = null;
         if (MappingContext.hasMethodNamed(scanner, dlaDesc, "resetItems")) {
             resetItemsMethod = "resetItems";
-        } else if (MappingContext.hasClass(scanner, itemDesc)) {
+        } else if (hasItemClass) {
             for (DexScanner.MethodInfo m : scanner.getMethods(dlaDesc)) {
                 if (m.isStatic || !"V".equals(m.returnDesc) || m.paramDescs.length != 0
-                        || m.getInsnsSize() < 120) {
+                        || m.getInsnsSize() < 80) {
                     continue;
                 }
                 for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
@@ -594,33 +628,83 @@ public final class UiCoreResolver {
             ctx.addMethod("DrawerLayoutAdapter", "resetItems", resetItemsMethod);
         }
 
-        // LaunchActivity drawer item click handler (View, int, float, float)V — used to resolve obfuscated getId/closeDrawer.
+        // Resolve drawer item click handler: either directly on LaunchActivity or inside an R8 synthetic lambda
+        // holding LaunchActivity with 4 params {View, int, float, float} in any R8-reordered permutation.
+        String clickOwnerDesc = null;
         DexScanner.MethodInfo drawerClickHandler = null;
+        String clickCalledGetId = null;
         if (launchActDesc != null) {
             for (DexScanner.MethodInfo m : scanner.getMethods(launchActDesc)) {
-                if (!m.isStatic && m.paramDescs.length == 4
-                        && "Landroid/view/View;".equals(m.paramDescs[0])
-                        && "I".equals(m.paramDescs[1])
-                        && "F".equals(m.paramDescs[2])
-                        && "F".equals(m.paramDescs[3])) {
-                    drawerClickHandler = m;
-                    break;
+                if (!m.isStatic && "V".equals(m.returnDesc) && isDrawerClickParamSignature(m.paramDescs)) {
+                    String calledId = findCalledDlaGetId(scanner, launchActDesc, m, dlaDesc);
+                    if (calledId != null) {
+                        clickOwnerDesc = launchActDesc;
+                        drawerClickHandler = m;
+                        clickCalledGetId = calledId;
+                        break;
+                    }
+                    if (drawerClickHandler == null) {
+                        clickOwnerDesc = launchActDesc;
+                        drawerClickHandler = m;
+                    }
                 }
+            }
+            if (clickCalledGetId == null) {
+                final String finalDlaDesc = dlaDesc;
+                final String finalLaunchDesc = launchActDesc;
+                final String[] bestOwner = new String[1];
+                final DexScanner.MethodInfo[] bestMethod = new DexScanner.MethodInfo[1];
+                final String[] bestGetId = new String[1];
+                scanner.findClassByPredicate(null, (desc, fields, methods) -> {
+                    if (desc.equals(finalLaunchDesc) || desc.startsWith("Ljava/")
+                            || desc.startsWith("Landroid/") || desc.startsWith("Landroidx/")) {
+                        return false;
+                    }
+                    boolean holdsLaunch = false;
+                    for (DexScanner.FieldInfo f : fields) {
+                        if (!f.isStatic && finalLaunchDesc.equals(f.typeDesc)) {
+                            holdsLaunch = true;
+                            break;
+                        }
+                    }
+                    if (!holdsLaunch) return false;
+                    for (DexScanner.MethodInfo m : methods) {
+                        if (m.codeOff == 0 || m.isStatic || !"V".equals(m.returnDesc)) continue;
+                        if (!isDrawerClickParamSignature(m.paramDescs)) continue;
+                        String calledId = findCalledDlaGetId(scanner, desc, m, finalDlaDesc);
+                        if (calledId != null) {
+                            if (bestMethod[0] == null || m.getInsnsSize() > bestMethod[0].getInsnsSize()) {
+                                bestOwner[0] = desc;
+                                bestMethod[0] = m;
+                                bestGetId[0] = calledId;
+                            }
+                        }
+                    }
+                    return false;
+                });
+                if (bestOwner[0] != null && bestMethod[0] != null) {
+                    clickOwnerDesc = bestOwner[0];
+                    drawerClickHandler = bestMethod[0];
+                    clickCalledGetId = bestGetId[0];
+                }
+            }
+        }
+        if (clickOwnerDesc != null && drawerClickHandler != null) {
+            if (clickOwnerDesc.equals(launchActDesc)) {
+                ctx.addMethod("LaunchActivity", "drawerItemClick", drawerClickHandler.name);
+            } else {
+                ctx.addClass("org.telegram.ui.LaunchActivity$DrawerClickLambda", clickOwnerDesc);
+                ctx.addMethod("LaunchActivity$DrawerClickLambda", "onItemClick", drawerClickHandler.name);
             }
         }
 
         String getIdMethod = null;
         if (MappingContext.hasMethodNamed(scanner, dlaDesc, "getId")) {
             getIdMethod = "getId";
-        } else if (drawerClickHandler != null) {
-            for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
-                    launchActDesc, drawerClickHandler.name, drawerClickHandler.paramDescs, dlaDesc)) {
-                if ("I".equals(ref.returnDesc) && ref.paramDescs.length == 1
-                        && "I".equals(ref.paramDescs[0])) {
-                    getIdMethod = ref.name;
-                    break;
-                }
-            }
+        } else if (clickCalledGetId != null) {
+            getIdMethod = clickCalledGetId;
+        } else if (clickOwnerDesc != null && drawerClickHandler != null) {
+            getIdMethod = findCalledDlaGetId(scanner, clickOwnerDesc, drawerClickHandler, dlaDesc);
         }
         if (getIdMethod != null) {
             ctx.addMethod("DrawerLayoutAdapter", "getId", getIdMethod);
@@ -629,10 +713,10 @@ public final class UiCoreResolver {
         String closeDrawerMethod = null;
         if (MappingContext.hasMethodNamed(scanner, dlcDesc, "closeDrawer")) {
             closeDrawerMethod = "closeDrawer";
-        } else if (drawerClickHandler != null) {
+        } else if (clickOwnerDesc != null && drawerClickHandler != null) {
             Map<String, Integer> dlcCallCounts = new HashMap<>();
             for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
-                    launchActDesc, drawerClickHandler.name, drawerClickHandler.paramDescs, dlcDesc)) {
+                    clickOwnerDesc, drawerClickHandler.name, drawerClickHandler.paramDescs, dlcDesc)) {
                 if ("V".equals(ref.returnDesc)
                         && (ref.paramDescs.length == 0
                         || (ref.paramDescs.length == 1 && "Z".equals(ref.paramDescs[0])))) {
@@ -666,6 +750,75 @@ public final class UiCoreResolver {
         if (itemsField != null) {
             ctx.addField("DrawerLayoutAdapter", "items", itemsField);
         }
+
+        if (hasItemClass) {
+            String itemIdField = MappingContext.hasFieldNamed(scanner, itemDesc, "id") ? "id" : null;
+            if (itemIdField == null && getIdMethod != null) {
+                for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(
+                        dlaDesc, getIdMethod, new String[]{"I"}, itemDesc)) {
+                    if ("I".equals(rf.typeDesc)) {
+                        itemIdField = rf.name;
+                        break;
+                    }
+                }
+            }
+            if (itemIdField != null) {
+                ctx.addField("DrawerLayoutAdapter$Item", "id", itemIdField);
+            }
+        }
+    }
+
+    private static boolean isDrawerClickParamSignature(String[] paramDescs) {
+        if (paramDescs == null || paramDescs.length != 4) return false;
+        int views = 0, ints = 0, floats = 0;
+        for (String p : paramDescs) {
+            if ("Landroid/view/View;".equals(p)) views++;
+            else if ("I".equals(p)) ints++;
+            else if ("F".equals(p)) floats++;
+            else return false;
+        }
+        return views == 1 && ints == 1 && floats == 2;
+    }
+
+    private static String findCalledDlaGetId(
+            DexScanner scanner, String ownerDesc, DexScanner.MethodInfo method, String dlaDesc) {
+        for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
+                ownerDesc, method.name, method.paramDescs, dlaDesc)) {
+            if ("I".equals(ref.returnDesc) && ref.paramDescs.length == 1 && "I".equals(ref.paramDescs[0])) {
+                return ref.name;
+            }
+        }
+        return null;
+    }
+
+    private static String findConstructedDrawerItemDesc(DexScanner scanner, String adapterDesc) {
+        for (DexScanner.MethodInfo dm : scanner.getMethods(adapterDesc)) {
+            if (dm.codeOff == 0 || dm.isStatic || !"V".equals(dm.returnDesc)
+                    || dm.paramDescs.length != 0 || dm.getInsnsSize() < 80) {
+                continue;
+            }
+            for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
+                    adapterDesc, dm.name, dm.paramDescs, null)) {
+                if (!"<init>".equals(ref.name) || ref.paramDescs.length != 3) continue;
+                int ints = 0, strs = 0;
+                for (String p : ref.paramDescs) {
+                    if ("I".equals(p)) ints++;
+                    else if ("Ljava/lang/String;".equals(p) || "Ljava/lang/CharSequence;".equals(p)) strs++;
+                }
+                if (ints != 2 || strs != 1) continue;
+                boolean hasClickListener = false;
+                for (DexScanner.FieldInfo fi : scanner.getFields(ref.ownerDesc)) {
+                    if (!fi.isStatic && "Landroid/view/View$OnClickListener;".equals(fi.typeDesc)) {
+                        hasClickListener = true;
+                        break;
+                    }
+                }
+                if (hasClickListener) {
+                    return ref.ownerDesc;
+                }
+            }
+        }
+        return null;
     }
 
     public static String findTheme(DexScanner scanner) {

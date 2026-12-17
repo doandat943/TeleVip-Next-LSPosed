@@ -241,7 +241,7 @@ public final class ProfileResolver {
                             || (m.paramDescs.length == 1 && "Z".equals(m.paramDescs[0]));
                     if (!okSig) continue;
                     int sz = m.getInsnsSize();
-                    if (sz <= 0 || sz >= 150) continue;
+                    if (sz <= 0 || sz >= 350) continue;
 
                     String matchedArr = null;
                     for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(
@@ -253,9 +253,14 @@ public final class ProfileResolver {
                     }
                     if (matchedArr == null) continue;
                     for (DexScanner.MethodRef mr : scanner.getCalledMethodsInMethod(profileDesc, m.name, m.paramDescs, null)) {
-                        if ("Z".equals(mr.returnDesc) && mr.paramDescs.length == 2
-                                && "Ljava/lang/CharSequence;".equals(mr.paramDescs[0]) && "Z".equals(mr.paramDescs[1])
-                                && scanner.isSubclassOf(simpleTextViewDesc, mr.ownerDesc)) {
+                        boolean isSetText = "Z".equals(mr.returnDesc)
+                                && ((mr.paramDescs.length == 2
+                                        && "Ljava/lang/CharSequence;".equals(mr.paramDescs[0])
+                                        && "Z".equals(mr.paramDescs[1]))
+                                    || (mr.paramDescs.length == 1
+                                        && "Ljava/lang/CharSequence;".equals(mr.paramDescs[0])))
+                                && scanner.isSubclassOf(simpleTextViewDesc, mr.ownerDesc);
+                        if (isSetText) {
                             onlineField = matchedArr;
                             updateOnlineMethod = m.name;
                             break;
@@ -270,9 +275,6 @@ public final class ProfileResolver {
                     ctx.addMethod("ProfileActivity", "updateOnlineTextView", "updateOnlineText");
                 }
                 String resolvedOnlineArr = arrNames.contains("onlineTextView") ? "onlineTextView" : onlineField;
-                if (resolvedOnlineArr != null) {
-                    ctx.addField("ProfileActivity", "onlineTextView", resolvedOnlineArr);
-                }
                 String resolvedNameArr = null;
                 if (arrNames.contains("nameTextView")) {
                     resolvedNameArr = "nameTextView";
@@ -287,6 +289,39 @@ public final class ProfileResolver {
                             }
                         }
                     }
+                }
+                // Classic / Forkgram fallback: nameTextView[] is uniquely the SimpleTextView[] queried for
+                // right-drawable badge coordinates (getRightDrawableX / getRightDrawableWidth).
+                if (resolvedNameArr == null && arrNames.size() >= 2) {
+                    for (DexScanner.MethodInfo m : profileMethods) {
+                        if (m.codeOff == 0 || m.isStatic) continue;
+                        boolean callsRightDrawable = false;
+                        for (DexScanner.MethodRef mr : scanner.getCalledMethodsInMethod(
+                                profileDesc, m.name, m.paramDescs, simpleTextViewDesc)) {
+                            if ("getRightDrawableX".equals(mr.name) || "getRightDrawableWidth".equals(mr.name)) {
+                                callsRightDrawable = true;
+                                break;
+                            }
+                        }
+                        if (!callsRightDrawable) continue;
+                        Set<String> readArrs = new HashSet<>();
+                        for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(
+                                profileDesc, m.name, m.paramDescs, profileDesc)) {
+                            if (arrDesc.equals(rf.typeDesc)) {
+                                readArrs.add(rf.name);
+                            }
+                        }
+                        if (readArrs.size() == 1) {
+                            resolvedNameArr = readArrs.iterator().next();
+                            break;
+                        }
+                    }
+                }
+                if (resolvedOnlineArr == null && resolvedNameArr != null && arrNames.size() == 2) {
+                    resolvedOnlineArr = resolvedNameArr.equals(arrNames.get(0)) ? arrNames.get(1) : arrNames.get(0);
+                }
+                if (resolvedOnlineArr != null) {
+                    ctx.addField("ProfileActivity", "onlineTextView", resolvedOnlineArr);
                 }
                 if (resolvedNameArr != null) {
                     ctx.addField("ProfileActivity", "nameTextView", resolvedNameArr);

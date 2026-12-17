@@ -29,9 +29,12 @@ public class SettingsManager {
         SettingsHook settings = new SettingsHook();
         if (SettingsActivityClass != null && SettingsActivity$SettingCell$FactoryClass != null) {
             settings.newSettings(SettingsActivityClass, SettingsActivity$SettingCell$FactoryClass, settingsController);
-        } else {
-            settings.oldSettings(settingsController);
         }
+        // Always wire side-drawer and Classic ProfileActivity Settings independently: hybrid clients
+        // such as Forkgram Classic ship upstream SettingsActivity in DEX while routing Settings UX
+        // through DrawerLayoutAdapter and ProfileActivity (Classic Settings mode).
+        settings.oldSettings(settingsController);
+        ClassicProfileSettingsHook.init(settingsController);
     }
 
 }

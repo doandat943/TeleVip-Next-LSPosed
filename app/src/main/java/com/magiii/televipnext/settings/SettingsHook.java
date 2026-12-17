@@ -16,6 +16,7 @@ import com.magiii.televipnext.xposed.HMethod;
 import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.i18n.Translator;
 import com.magiii.televipnext.core.logging.Logger;
+import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
 import com.magiii.televipnext.design.atmosphere.AtmosphereEngine;
 import com.magiii.televipnext.design.atmosphere.AtmospherePack;
@@ -49,6 +50,7 @@ public class SettingsHook {
     static final int MAX_BUILTIN_VIEW_TYPE = 1000;
     private static final int TELEVIPNEXT_ITEM_ID = 8353847;
     private static final int TELEVIPNEXT_SHADOW_ITEM_ID = 8353848;
+    private static final int DRAWER_SETTINGS_ITEM_ID = 8;
     private static final String TAG_BANNER_VIEW = "televipnext_settings_banner";
     private static final int TAG_BANNER_ACTIVE = 0x5456_5301;
     private static final int TAG_SAVED_PADDING = 0x5456_5302;
@@ -59,8 +61,6 @@ public class SettingsHook {
     private static final Set<Class<?>> HOOKED_CELL_CLASSES =
             Collections.synchronizedSet(new HashSet<>());
     private static volatile Method setMeasuredDimensionMethod;
-
-    private Constructor<?> itemConstructor;
 
     public void newSettings(Class<?> SettingsActivityClass, Class<?> SettingsActivity$SettingCell$FactoryClass, SettingsController settingsController){
         try {
@@ -608,7 +608,7 @@ public class SettingsHook {
         } catch (Throwable ignored) {}
     }
 
-    private static void restoreBannerCell(ViewGroup cell) {
+    static void restoreBannerCell(ViewGroup cell) {
         cell.setTag(TAG_BANNER_ACTIVE, Boolean.FALSE);
         View existing = cell.findViewWithTag(TAG_BANNER_VIEW);
         if (existing != null) {
@@ -641,7 +641,7 @@ public class SettingsHook {
         cell.requestLayout();
     }
 
-    private static void syncTeleVipNextEntryBanner(Object cellObj, boolean isTeleVipNextRow) {
+    static void syncTeleVipNextEntryBanner(Object cellObj, boolean isTeleVipNextRow) {
         if (!(cellObj instanceof ViewGroup)) return;
         try {
             ViewGroup cell = (ViewGroup) cellObj;
@@ -828,103 +828,237 @@ public class SettingsHook {
         return null;
     }
 
-    public void oldSettings(SettingsController settingsController){
-        final Class<?> itemClass = ReflectHelper.findClassIfExists(Obfuscate.getClassName("org.telegram.ui.Adapters.DrawerLayoutAdapter$Item"), Utils.classLoader);
+    public void oldSettings(SettingsController settingsController) {
+        final Class<?> dlaClass = ClassLoad.getClass(ClassNames.DRAWER_LAYOUT_ADAPTER, Utils.classLoader, false);
+        final Class<?> itemClass = ReflectHelper.findClassIfExists(
+                Obfuscate.getClassName("org.telegram.ui.Adapters.DrawerLayoutAdapter$Item"), Utils.classLoader);
+        if (dlaClass == null || itemClass == null) return;
 
-        if (itemClass != null) {
+        final Field itemIdField = MappedReflect.resolveField(itemClass, "DrawerLayoutAdapter$Item", "id");
+        String resetItemsName = Obfuscate.getMethodName("DrawerLayoutAdapter", "resetItems");
+        if (resetItemsName != null && ReflectHelper.findMethodExactIfExists(dlaClass, resetItemsName) != null) {
             HMethod.hookMethod(
-                    ClassLoad.getClass(ClassNames.DRAWER_LAYOUT_ADAPTER),
-                    Obfuscate.getMethodName("DrawerLayoutAdapter", "resetItems"),
+                    dlaClass,
+                    resetItemsName,
                     new BaseMethodHook() {
                         @Override
-                        protected void afterMethod(MethodHookParam param) throws Throwable {
-
+                        @SuppressWarnings("unchecked")
+                        protected void afterMethod(MethodHookParam param) {
                             DrawerLayoutAdapter drawerLayoutAdapter = new DrawerLayoutAdapter(param.thisObject);
-
                             ArrayList<?> items = drawerLayoutAdapter.getItems();
+                            if (items == null) return;
 
-                            if (itemConstructor == null) {
-                                itemConstructor = itemClass.getDeclaredConstructor(int.class, CharSequence.class, int.class);
-                                itemConstructor.setAccessible(true);
-                            }
+                            int insertIdx = computeDrawerInsertIndex(items, itemIdField);
+                            if (insertIdx < 0) return;
 
                             boolean safeMode = ConfigPreferences.isInitialized()
                                     && ConfigPreferences.getBoolean(Keys.PauseTeleVipHooks);
                             String drawerLabel = safeMode
                                     ? "TeleVip Next (" + Translator.get(Keys.SafeModeBadge) + ")"
                                     : "TeleVip Next";
-                            Object newItem = itemConstructor.newInstance(
+                            Object newItem = createDrawerItem(
+                                    itemClass,
                                     TELEVIPNEXT_ITEM_ID,
                                     formatEntryTitle(drawerLabel, LocaleController.isRTL()),
-                                    TelegramDrawableResolver.getIconSettings());
+                                    TelegramDrawableResolver.getIconSettings(),
+                                    itemIdField);
+                            if (newItem == null) return;
 
-                            if (items instanceof ArrayList<?>) {
-                                ArrayList<Object> typedItems = (ArrayList<Object>) items;
-                                typedItems.add(newItem);
-                            }
+                            ArrayList<Object> typedItems = (ArrayList<Object>) items;
+                            typedItems.add(Math.min(insertIdx, typedItems.size()), newItem);
                         }
                     }
             );
+        }
 
-            BaseMethodHook onCreateHook = new BaseMethodHook() {
-                @Override
-                protected void afterMethod(final MethodHookParam param) {
+        final Class<?> launchCls = ClassLoad.getClass(ClassNames.LAUNCH_ACTIVITY);
+        if (launchCls == null) return;
 
-                    Object Launch = param.thisObject;
+        Class<?> clickLambdaCls = ReflectHelper.findClassIfExists(
+                Obfuscate.getClassName("org.telegram.ui.LaunchActivity$DrawerClickLambda"), Utils.classLoader);
+        Method drawerClickMethod = resolveDrawerClickMethod(
+                launchCls,
+                clickLambdaCls,
+                Obfuscate.getMethodName("LaunchActivity$DrawerClickLambda", "onItemClick"),
+                Obfuscate.getMethodName("LaunchActivity", "drawerItemClick"));
+        if (drawerClickMethod == null) {
+            Logger.w("SettingsHook: drawer click method not found for " + Utils.pkgName);
+            return;
+        }
 
-                    Object drawerLayoutAdapter = ReflectHelper.getObjectField(Launch, Obfuscate.getFieldName("LaunchActivity", "drawerLayoutAdapter"));
-                    if (drawerLayoutAdapter != null && param.args != null && param.args.length >= 2) {
-                        Object args = param.args[1];
+        XposedCompat.hookMethod(drawerClickMethod, new BaseMethodHook() {
+            @Override
+            protected void beforeMethod(final MethodHookParam param) {
+                int position = extractIntArg(param.args);
+                if (position < 0) return;
+                Object launchObj = resolveLaunchInstance(param.thisObject, launchCls);
+                if (launchObj == null) return;
 
-                        Object res = ReflectHelper.callMethod(drawerLayoutAdapter, Obfuscate.getMethodName("DrawerLayoutAdapter", "getId"), args);
-                        if (res instanceof Integer && (Integer) res == TELEVIPNEXT_ITEM_ID) {
+                Object drawerLayoutAdapter = MappedReflect.getObject(
+                        launchObj, "LaunchActivity", "drawerLayoutAdapter");
+                if (drawerLayoutAdapter == null) return;
 
-                            Object drawerLayoutContainer = ReflectHelper.getObjectField(Launch, Obfuscate.getFieldName("LaunchActivity", "drawerLayoutContainer"));
-                            if (drawerLayoutContainer != null) {
-                                String closeMethod = Obfuscate.getMethodName("DrawerLayoutContainer", "closeDrawer");
-                                Class<?> dlcClass = drawerLayoutContainer.getClass();
-                                if (ReflectHelper.findMethodExactIfExists(dlcClass, closeMethod) != null) {
-                                    ReflectHelper.callMethod(drawerLayoutContainer, closeMethod);
-                                } else if (ReflectHelper.findMethodExactIfExists(dlcClass, closeMethod, boolean.class) != null) {
-                                    ReflectHelper.callMethod(drawerLayoutContainer, closeMethod, true);
-                                }
-                            }
-
-                            settingsController.openView();
-                        }
-
-                    }
-                }
-            };
-
-            if (ClassLoad.getClass(ClassNames.LAUNCH_ACTIVITY) != null) {
-
-                Method onCreateMethod = null;
-                Class<?> launchCls = ClassLoad.getClass(ClassNames.LAUNCH_ACTIVITY);
-                if (launchCls != null) {
-                    Class<?>[] onCreateParamTypes = new Class[]{android.view.View.class, int.class, float.class, float.class};
-                    String expectedOnCreate = Obfuscate.getMethodName("LaunchActivity", "onCreate");
-                    for (Method method : launchCls.getDeclaredMethods()) {
-                        int mod = method.getModifiers();
-                        if (Modifier.isStatic(mod) || method.getReturnType() != void.class) continue;
-                        if (Arrays.equals(method.getParameterTypes(), onCreateParamTypes)) {
-                            onCreateMethod = method;
-                            if (expectedOnCreate != null && expectedOnCreate.equals(method.getName())) {
-                                break;
-                            }
-                        }
-                    }
-                }
-
-                if (onCreateMethod == null) {
-                    Logger.w("Failed to hook onCreateMethod! Reason: No method found, " + Utils.issue);
+                String getIdName = Obfuscate.getMethodName("DrawerLayoutAdapter", "getId");
+                Object res = ReflectHelper.callMethod(drawerLayoutAdapter, getIdName, position);
+                if (!(res instanceof Integer) || (Integer) res != TELEVIPNEXT_ITEM_ID) {
                     return;
                 }
 
-                XposedCompat.hookMethod(onCreateMethod, onCreateHook);
+                Object drawerLayoutContainer = MappedReflect.getObject(
+                        launchObj, "LaunchActivity", "drawerLayoutContainer");
+                if (drawerLayoutContainer != null) {
+                    String closeMethod = Obfuscate.getMethodName("DrawerLayoutContainer", "closeDrawer");
+                    Class<?> dlcClass = drawerLayoutContainer.getClass();
+                    if (ReflectHelper.findMethodExactIfExists(dlcClass, closeMethod, boolean.class) != null) {
+                        ReflectHelper.callMethod(drawerLayoutContainer, closeMethod, false);
+                    } else if (ReflectHelper.findMethodExactIfExists(dlcClass, closeMethod) != null) {
+                        ReflectHelper.callMethod(drawerLayoutContainer, closeMethod);
+                    }
+                }
+
+                Logger.l("SettingsHook: opening TeleVip Settings via drawer");
+                settingsController.openView();
+                param.setResult(null);
+            }
+        });
+    }
+
+    static Object createDrawerItem(
+            Class<?> itemClass, int itemId, String label, int iconRes, Field itemIdField) {
+        if (itemClass == null) return null;
+        try {
+            for (Constructor<?> ctor : itemClass.getDeclaredConstructors()) {
+                Class<?>[] pt = ctor.getParameterTypes();
+                if (pt.length != 3) continue;
+                int intPos0 = -1, intPos1 = -1, strPos = -1;
+                boolean valid = true;
+                for (int i = 0; i < 3; i++) {
+                    if (pt[i] == int.class) {
+                        if (intPos0 < 0) intPos0 = i;
+                        else if (intPos1 < 0) intPos1 = i;
+                        else valid = false;
+                    } else if (pt[i] == CharSequence.class || pt[i] == String.class) {
+                        if (strPos < 0) strPos = i;
+                        else valid = false;
+                    } else {
+                        valid = false;
+                    }
+                }
+                if (!valid || intPos0 < 0 || intPos1 < 0 || strPos < 0) continue;
+
+                ctor.setAccessible(true);
+                Object[] args = new Object[3];
+                args[intPos0] = itemId;
+                args[intPos1] = iconRes;
+                args[strPos] = label;
+                Object created = ctor.newInstance(args);
+                if (itemIdField != null && itemIdField.getType() == int.class) {
+                    itemIdField.setAccessible(true);
+                    if (itemIdField.getInt(created) != itemId) {
+                        args[intPos0] = iconRes;
+                        args[intPos1] = itemId;
+                        created = ctor.newInstance(args);
+                    }
+                }
+                return created;
+            }
+        } catch (Throwable t) {
+            Logger.e(t);
+        }
+        return null;
+    }
+
+    static int computeDrawerInsertIndex(List<?> items, Field itemIdField) {
+        if (items == null) return -1;
+        int settingsIdx = -1;
+        if (itemIdField != null && itemIdField.getType() == int.class) {
+            itemIdField.setAccessible(true);
+            for (int i = 0; i < items.size(); i++) {
+                Object el = items.get(i);
+                if (el == null) continue;
+                try {
+                    int id = itemIdField.getInt(el);
+                    if (id == TELEVIPNEXT_ITEM_ID) {
+                        return -1;
+                    }
+                    if (id == DRAWER_SETTINGS_ITEM_ID) {
+                        settingsIdx = i;
+                    }
+                } catch (Throwable ignored) {}
             }
         }
+        return settingsIdx >= 0 ? settingsIdx + 1 : items.size();
+    }
 
+    static Method resolveDrawerClickMethod(
+            Class<?> launchCls,
+            Class<?> clickLambdaCls,
+            String mappedLambdaMethod,
+            String mappedLaunchMethod) {
+        if (clickLambdaCls != null) {
+            Method m = findDrawerClickOnClass(clickLambdaCls, mappedLambdaMethod);
+            if (m != null) return m;
+        }
+        if (launchCls != null) {
+            return findDrawerClickOnClass(launchCls, mappedLaunchMethod);
+        }
+        return null;
+    }
+
+    private static Method findDrawerClickOnClass(Class<?> cls, String preferredName) {
+        Method fallback = null;
+        for (Method m : cls.getDeclaredMethods()) {
+            int mod = m.getModifiers();
+            if (Modifier.isStatic(mod) || m.getReturnType() != void.class) continue;
+            if (!isDrawerClickParamTypes(m.getParameterTypes())) continue;
+            if (preferredName != null && preferredName.equals(m.getName())) {
+                return m;
+            }
+            if (fallback == null) {
+                fallback = m;
+            }
+        }
+        return fallback;
+    }
+
+    static boolean isDrawerClickParamTypes(Class<?>[] pt) {
+        if (pt == null || pt.length != 4) return false;
+        int views = 0, ints = 0, floats = 0;
+        for (Class<?> c : pt) {
+            if (c == View.class) views++;
+            else if (c == int.class) ints++;
+            else if (c == float.class) floats++;
+            else return false;
+        }
+        return views == 1 && ints == 1 && floats == 2;
+    }
+
+    static int extractIntArg(Object[] args) {
+        if (args == null) return -1;
+        for (Object arg : args) {
+            if (arg instanceof Integer) {
+                return (Integer) arg;
+            }
+        }
+        return -1;
+    }
+
+    static Object resolveLaunchInstance(Object thisObject, Class<?> launchCls) {
+        if (thisObject == null || launchCls == null) return null;
+        if (launchCls.isInstance(thisObject)) return thisObject;
+        for (Class<?> c = thisObject.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+            for (Field f : c.getDeclaredFields()) {
+                if (Modifier.isStatic(f.getModifiers())) continue;
+                if (launchCls.isAssignableFrom(f.getType())) {
+                    try {
+                        f.setAccessible(true);
+                        Object v = f.get(thisObject);
+                        if (launchCls.isInstance(v)) return v;
+                    } catch (Throwable ignored) {}
+                }
+            }
+        }
+        return null;
     }
 }
 

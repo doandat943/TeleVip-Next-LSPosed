@@ -119,4 +119,46 @@ public class Telegram1346MappingIntegrationTest {
         assertEquals(ClassNames.TL_UPDATE_NEW_SCHEDULED_MESSAGE, tlClasses.get(ClassNames.TL_UPDATE_NEW_SCHEDULED_MESSAGE));
         assertEquals(ClassNames.TLRPC_UPDATES, tlClasses.get(ClassNames.TLRPC_UPDATES));
     }
+
+    @Test
+    public void resolvesForkgramClassicDrawerAndProfileTargetsOnRealApk() throws Exception {
+        String path = System.getenv("TELEVIP_FORKGRAM_CLASSIC_APK");
+        Assume.assumeTrue("Set TELEVIP_FORKGRAM_CLASSIC_APK to run Forkgram Classic integration test",
+                path != null && !path.trim().isEmpty());
+        File apk = new File(path.trim());
+        assertTrue("APK not found: " + apk.getPath(), apk.isFile());
+
+        Map<String, String> classMap = new HashMap<>();
+        Map<String, String> fieldMap = new HashMap<>();
+        Map<String, String> methodMap = new HashMap<>();
+        Map<String, String> tlDiscMap = new HashMap<>();
+        MappingContext ctx = new MappingContext(classMap, fieldMap, methodMap, tlDiscMap);
+
+        DexScanner scanner = new DexScanner(apk.getAbsolutePath());
+        MappingPipeline.resolveAll(ctx, scanner, Telegram1346MappingIntegrationTest.class.getClassLoader());
+
+        // Side drawer R8 resolution (issue #8)
+        assertNotNull("DrawerLayoutAdapter", classMap.get(ClassNames.DRAWER_LAYOUT_ADAPTER));
+        assertEquals("org.telegram.ui.Adapters.DrawerLayoutAdapter$Item",
+                classMap.get("org.telegram.ui.Adapters.DrawerLayoutAdapter$Item"));
+        assertNotNull("LaunchActivity$DrawerClickLambda",
+                classMap.get("org.telegram.ui.LaunchActivity$DrawerClickLambda"));
+        assertNotNull("LaunchActivity$DrawerClickLambda#onItemClick",
+                methodMap.get("LaunchActivity$DrawerClickLambda#onItemClick"));
+        assertNotNull("DrawerLayoutAdapter#resetItems", methodMap.get("DrawerLayoutAdapter#resetItems"));
+        assertNotNull("DrawerLayoutAdapter#getId", methodMap.get("DrawerLayoutAdapter#getId"));
+        assertNotNull("DrawerLayoutAdapter#items", fieldMap.get("DrawerLayoutAdapter#items"));
+        assertNotNull("DrawerLayoutAdapter$Item#id", fieldMap.get("DrawerLayoutAdapter$Item#id"));
+        assertNotNull("DrawerLayoutContainer#closeDrawer", methodMap.get("DrawerLayoutContainer#closeDrawer"));
+        assertNotNull("LaunchActivity#drawerLayoutAdapter", fieldMap.get("LaunchActivity#drawerLayoutAdapter"));
+        assertNotNull("LaunchActivity#drawerLayoutContainer", fieldMap.get("LaunchActivity#drawerLayoutContainer"));
+
+        // Classic ProfileActivity Settings & CopyNameHook text views
+        assertNotNull("ProfileActivity#nameTextView", fieldMap.get("ProfileActivity#nameTextView"));
+        assertNotNull("ProfileActivity#onlineTextView", fieldMap.get("ProfileActivity#onlineTextView"));
+        assertNotEquals(fieldMap.get("ProfileActivity#nameTextView"), fieldMap.get("ProfileActivity#onlineTextView"));
+        assertNotNull("ProfileActivity#updateRowsIds", methodMap.get("ProfileActivity#updateRowsIds"));
+        assertNotNull("ProfileActivity$ListAdapter", classMap.get(ClassNames.PROFILE_LIST_ADAPTER));
+        assertNotNull("ProfileActivity$DiffCallback", classMap.get(ClassNames.PROFILE_DIFF_CALLBACK));
+    }
 }

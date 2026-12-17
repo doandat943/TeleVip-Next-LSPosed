@@ -24,14 +24,14 @@ public class ProfileActivity {
     }
 
     public Object[] getNameTextView(){
-        Object val = ReflectHelper.getObjectField(profileActivity, Obfuscate.getFieldName("ProfileActivity", "nameTextView"));
+        Object val = MappedReflect.getObject(profileActivity, "ProfileActivity", "nameTextView");
         if (val == null) return null;
         if (val instanceof Object[]) return (Object[]) val;
         return new Object[]{val};
     }
 
     public Object[] getOnlineTextView(){
-        Object val = ReflectHelper.getObjectField(profileActivity, Obfuscate.getFieldName("ProfileActivity", "onlineTextView"));
+        Object val = MappedReflect.getObject(profileActivity, "ProfileActivity", "onlineTextView");
         if (val == null) return null;
         if (val instanceof Object[]) return (Object[]) val;
         return new Object[]{val};
