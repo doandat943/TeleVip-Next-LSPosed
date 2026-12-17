@@ -110,18 +110,20 @@ public class LiquidGlassTest {
     }
 
     @Test
-    public void blurRadiusAndHeaderScrimAlphaComputeAndClampSafely() {
+    public void blurRadiusAndNativeHeaderGlassPolicyComputeSafely() {
         assertEquals(12.0f, LiquidGlass.computeBlurRadius(12.0f, 100), 0.001f);
         assertEquals(6.0f, LiquidGlass.computeBlurRadius(12.0f, 50), 0.001f);
         assertEquals(24.0f, LiquidGlass.computeBlurRadius(12.0f, 200), 0.001f);
         assertEquals(0.5f, LiquidGlass.computeBlurRadius(1.0f, 25), 0.001f);
         assertEquals(0.0f, LiquidGlass.computeBlurRadius(0.0f, 50), 0.001f);
 
-        assertEquals(217, LiquidGlass.computeHeaderScrimAlpha(40, false, true));
-        assertEquals(230, LiquidGlass.computeHeaderScrimAlpha(40, true, true));
-        assertEquals(41, LiquidGlass.computeHeaderScrimAlpha(15, false, false));  // 0.16 * 255
-        assertEquals(122, LiquidGlass.computeHeaderScrimAlpha(100, false, false)); // 0.48 * 255
-        assertEquals(49, LiquidGlass.computeHeaderScrimAlpha(40, true, false));   // 0.192 * 255
+        assertFalse(LiquidGlass.shouldEnableNativeHeaderGlass(LiquidGlass.MODE_ON, false, true));
+        assertTrue(LiquidGlass.shouldEnableNativeHeaderGlass(LiquidGlass.MODE_ON, true, false));
+        assertTrue(LiquidGlass.shouldEnableNativeHeaderGlass(LiquidGlass.MODE_ON, true, true));
+        assertTrue(LiquidGlass.shouldEnableNativeHeaderGlass(LiquidGlass.MODE_DEFAULT, true, true));
+        assertFalse(LiquidGlass.shouldEnableNativeHeaderGlass(LiquidGlass.MODE_DEFAULT, true, false));
+        assertFalse(LiquidGlass.shouldEnableNativeHeaderGlass(LiquidGlass.MODE_OFF, true, true));
+        assertFalse(LiquidGlass.shouldEnableNativeHeaderGlass(LiquidGlass.MODE_NO_BLUR, true, true));
     }
 
     @Test

@@ -1257,7 +1257,7 @@
   "LiquidGlassExpandAll": "Auf alle Flächen",
   "LiquidGlassExpandAllDesc": "Liquid Glass auch auf weitere Menüs und Panels anwenden",
   "LiquidGlassHeader": "Liquid Glass Hauptkopfzeile",
-  "LiquidGlassHeaderDesc": "Verwendet Telegrams klares Glas und weiche Kantenausblendung in der oberen Chatlisten-Leiste",
+  "LiquidGlassHeaderDesc": "Telegrams native schwebende Liquid-Glass-Kapseln in der oberen Chatlistenleiste verwenden",
   "LiquidGlassIntensity": "Brechungsintensität",
   "LiquidGlassIntensityDesc": "Stärke der Hintergrundverzerrung in der Glaslinse",
   "LiquidGlassMode": "Glas-Modus",

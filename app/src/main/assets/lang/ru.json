@@ -1257,7 +1257,7 @@
   "LiquidGlassExpandAll": "На все поверхности",
   "LiquidGlassExpandAllDesc": "Применять Liquid Glass также к доп. меню и панелям",
   "LiquidGlassHeader": "Жидкое стекло в верхней панели",
-  "LiquidGlassHeaderDesc": "Использовать прозрачное стекло Telegram и мягкое затухание краёв на верхней панели списка чатов",
+  "LiquidGlassHeaderDesc": "Использовать встроенные плавающие капсулы Liquid Glass Telegram на верхней панели списка чатов",
   "LiquidGlassIntensity": "Сила преломления",
   "LiquidGlassIntensityDesc": "Степень искажения фона внутри стеклянной линзы",
   "LiquidGlassMode": "Режим стекла",

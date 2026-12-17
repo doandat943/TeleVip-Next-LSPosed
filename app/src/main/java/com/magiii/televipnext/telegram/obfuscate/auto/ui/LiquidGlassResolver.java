@@ -408,7 +408,8 @@ public final class LiquidGlassResolver {
             }
         }
         resolveBlurNodes(ctx, scanner);
-        resolveDialogsHeaderBlur(ctx, scanner);
+        String rpDesc = resolveDialogsHeaderBlur(ctx, scanner);
+        resolveActionBarGlass(ctx, scanner, rpDesc);
         resolveMessageDrawable(ctx, scanner);
     }
 
@@ -532,16 +533,18 @@ public final class LiquidGlassResolver {
         });
     }
 
-    private static void resolveDialogsHeaderBlur(MappingContext ctx, DexScanner scanner) {
+    private static String resolveDialogsHeaderBlur(MappingContext ctx, DexScanner scanner) {
         String daDesc = ctx.resolvedDescOrRaw(ClassNames.DIALOGS_ACTIVITY);
-        if (daDesc == null) return;
-        if (!scanDialogsHeaderBlur(ctx, scanner, daDesc, true)) {
-            scanDialogsHeaderBlur(ctx, scanner, daDesc, false);
+        if (daDesc == null) return null;
+        String[] rpOut = new String[1];
+        if (!scanDialogsHeaderBlur(ctx, scanner, daDesc, true, rpOut)) {
+            scanDialogsHeaderBlur(ctx, scanner, daDesc, false, rpOut);
         }
+        return rpOut[0];
     }
 
     private static boolean scanDialogsHeaderBlur(
-            MappingContext ctx, DexScanner scanner, String daDesc, boolean require216Const) {
+            MappingContext ctx, DexScanner scanner, String daDesc, boolean require216Const, String[] rpOut) {
         String matched = scanner.findClassByPredicate(null, (desc, fields, methods) -> {
             String daField = null;
             for (DexScanner.FieldInfo f : fields) {
@@ -565,9 +568,9 @@ public final class LiquidGlassResolver {
                 if (require216Const && !m.containsConstInt(216)) continue;
 
                 String srcType = null;
-                String srcDrawMethod = null;
                 String blurProviderOwner = null;
                 String blurProviderMethod = null;
+                String blurProviderRpDesc = null;
                 for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(desc, m.name, m.paramDescs, null)) {
                     if ("Z".equals(ref.returnDesc) && ref.paramDescs.length == 2
                             && "I".equals(ref.paramDescs[0])
@@ -575,6 +578,7 @@ public final class LiquidGlassResolver {
                             && !daDesc.equals(ref.ownerDesc)) {
                         blurProviderOwner = ref.ownerDesc;
                         blurProviderMethod = ref.name;
+                        blurProviderRpDesc = ref.paramDescs[1];
                     }
                     if (srcType == null && "V".equals(ref.returnDesc) && ref.paramDescs.length == 5) {
                         boolean cf4 = "Landroid/graphics/Canvas;".equals(ref.paramDescs[0])
@@ -585,7 +589,6 @@ public final class LiquidGlassResolver {
                                 && "Landroid/graphics/Canvas;".equals(ref.paramDescs[4]);
                         if ((cf4 || f4c) && !ref.ownerDesc.startsWith("Landroid/") && !ref.ownerDesc.startsWith("Ljava/")) {
                             srcType = ref.ownerDesc;
-                            srcDrawMethod = ref.name;
                         }
                     }
                 }
@@ -599,58 +602,223 @@ public final class LiquidGlassResolver {
                 if (blurProviderOwner != null) {
                     ctx.addClass(ClassNames.BLURRED_BACKGROUND_PROVIDER_IMPL, blurProviderOwner);
                     ctx.addMethod("BlurredBackgroundProviderImpl", "checkBlurEnabled", blurProviderMethod);
+                    rpOut[0] = blurProviderRpDesc;
                 }
-                if (srcType != null) {
-                    if (!ctx.classMap.containsKey(ClassNames.GLASS_SOURCE_RENDER_NODE)) {
-                        ctx.addClass(ClassNames.GLASS_SOURCE_RENDER_NODE, srcType);
-                    }
-                    ctx.addMethod("GlassSourceRenderNode", "draw", srcDrawMethod);
-                }
-
-                if (srcType != null) {
-                    String frostedField = null;
-                    for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(
-                            desc, m.name, m.paramDescs, daDesc)) {
-                        if (srcType.equals(rf.typeDesc)) {
-                            frostedField = rf.name;
-                            break;
-                        }
-                    }
-                    if (frostedField == null) {
-                        for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
-                                desc, m.name, m.paramDescs, daDesc)) {
-                            if (ref.paramDescs.length == 1 && daDesc.equals(ref.paramDescs[0])
-                                    && srcType.equals(ref.returnDesc)) {
-                                for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(
-                                        daDesc, ref.name, ref.paramDescs, daDesc)) {
-                                    if (srcType.equals(rf.typeDesc)) {
-                                        frostedField = rf.name;
-                                        break;
-                                    }
-                                }
-                                if (frostedField != null) break;
-                            }
-                        }
-                    }
-                    if (frostedField != null) {
-                        String glassField = null;
-                        int otherCount = 0;
-                        for (DexScanner.FieldInfo df : scanner.getFields(daDesc)) {
-                            if (!df.isStatic && srcType.equals(df.typeDesc) && !frostedField.equals(df.name)) {
-                                glassField = df.name;
-                                otherCount++;
-                            }
-                        }
-                        if (otherCount == 1 && glassField != null) {
-                            ctx.addField("DialogsActivity", "iBlur3SourceGlass", glassField);
-                        }
-                    }
+                if (srcType != null && !ctx.classMap.containsKey(ClassNames.GLASS_SOURCE_RENDER_NODE)) {
+                    ctx.addClass(ClassNames.GLASS_SOURCE_RENDER_NODE, srcType);
                 }
                 return true;
             }
             return false;
         });
         return matched != null;
+    }
+
+    private static void resolveActionBarGlass(MappingContext ctx, DexScanner scanner, String rpDescHint) {
+        String abDesc = ctx.resolvedDescOrRaw(ClassNames.ACTION_BAR);
+        String bbdDesc = ctx.resolvedDescOrRaw(ClassNames.BLURRED_BACKGROUND_DRAWABLE);
+        if (abDesc == null || bbdDesc == null) return;
+
+        DexScanner.MethodInfo setupMeth = null;
+        List<String> writtenBbdFields = null;
+        for (DexScanner.MethodInfo m : scanner.getMethods(abDesc)) {
+            if (m.isStatic || !"V".equals(m.returnDesc) || m.paramDescs.length != 3) continue;
+            if (!"Z".equals(m.paramDescs[2])) continue;
+            String p0 = m.paramDescs[0];
+            String p1 = m.paramDescs[1];
+            if (p0 == null || p1 == null || !p0.startsWith("L") || !p1.startsWith("L")) continue;
+            if (p0.startsWith("Landroid/") || p0.startsWith("Ljava/")
+                    || p1.startsWith("Landroid/") || p1.startsWith("Ljava/")) {
+                continue;
+            }
+
+            boolean callsSetClipChildren = false;
+            for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(abDesc, m.name, m.paramDescs, null)) {
+                if ("setClipChildren".equals(ref.name) && ref.paramDescs.length == 1 && "Z".equals(ref.paramDescs[0])) {
+                    callsSetClipChildren = true;
+                    break;
+                }
+            }
+            if (!callsSetClipChildren) continue;
+
+            List<String> bbds = new ArrayList<>();
+            for (DexScanner.FieldInfo wf : scanner.getWrittenFieldsInMethod(abDesc, m.name, m.paramDescs, abDesc)) {
+                if (bbdDesc.equals(wf.typeDesc) && !bbds.contains(wf.name)) {
+                    bbds.add(wf.name);
+                }
+            }
+            if (bbds.size() == 3) {
+                setupMeth = m;
+                writtenBbdFields = bbds;
+                break;
+            }
+        }
+        if (setupMeth == null) return;
+
+        String factoryDesc = setupMeth.paramDescs[0];
+        String colorProviderDesc = setupMeth.paramDescs[1];
+        ctx.addClass(ClassNames.BLURRED_BACKGROUND_FACTORY, factoryDesc);
+        ctx.addClass(ClassNames.BLURRED_BACKGROUND_COLOR_PROVIDER, colorProviderDesc);
+        ctx.addMethod("ActionBar", "setupGlass", setupMeth.name);
+        ctx.addField("ActionBar", "glassTitleDrawable", writtenBbdFields.get(0));
+        ctx.addField("ActionBar", "glassBackDrawable", writtenBbdFields.get(1));
+        ctx.addField("ActionBar", "glassMenuDrawable", writtenBbdFields.get(2));
+
+        List<String> writtenBools = new ArrayList<>();
+        String factoryField = null;
+        String colorProviderField = null;
+        for (DexScanner.FieldInfo wf : scanner.getWrittenFieldsInMethod(
+                abDesc, setupMeth.name, setupMeth.paramDescs, abDesc)) {
+            if ("Z".equals(wf.typeDesc) && !writtenBools.contains(wf.name)) {
+                writtenBools.add(wf.name);
+            } else if (factoryField == null && factoryDesc.equals(wf.typeDesc)) {
+                factoryField = wf.name;
+            } else if (colorProviderField == null && colorProviderDesc.equals(wf.typeDesc)) {
+                colorProviderField = wf.name;
+            }
+        }
+        if (factoryField != null) ctx.addField("ActionBar", "glassFactory", factoryField);
+        if (colorProviderField != null) ctx.addField("ActionBar", "glassColorProvider", colorProviderField);
+
+        String glassEnabledField = null;
+        if (!writtenBools.isEmpty()) {
+            Set<String> attachedBools = new HashSet<>();
+            for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(
+                    abDesc, "onAttachedToWindow", new String[0], abDesc)) {
+                if ("Z".equals(rf.typeDesc)) attachedBools.add(rf.name);
+            }
+            for (String b : writtenBools) {
+                if (attachedBools.contains(b)) {
+                    glassEnabledField = b;
+                    break;
+                }
+            }
+            if (glassEnabledField == null) {
+                glassEnabledField = writtenBools.get(0);
+            }
+            ctx.addField("ActionBar", "glassEnabled", glassEnabledField);
+        }
+
+        String abmDesc = ctx.resolvedDescOrRaw(ClassNames.ACTION_BAR_MENU);
+        String menuField = null;
+        String backBtnField = null;
+        for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(
+                abDesc, setupMeth.name, setupMeth.paramDescs, abDesc)) {
+            if (menuField == null && abmDesc != null && abmDesc.equals(rf.typeDesc)) {
+                menuField = rf.name;
+            } else if (backBtnField == null && "Landroid/widget/ImageView;".equals(rf.typeDesc)) {
+                backBtnField = rf.name;
+            }
+        }
+        if (menuField != null) ctx.addField("ActionBar", "menu", menuField);
+        if (backBtnField != null) ctx.addField("ActionBar", "backButtonImageView", backBtnField);
+
+        if (abmDesc != null) {
+            for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
+                    abDesc, setupMeth.name, setupMeth.paramDescs, abmDesc)) {
+                if ("V".equals(ref.returnDesc) && ref.paramDescs.length == 1 && "Z".equals(ref.paramDescs[0])) {
+                    ctx.addMethod("ActionBarMenu", "setGlassMode", ref.name);
+                    break;
+                }
+            }
+        }
+
+        String bbdUpdateColors = ctx.methodMap.get("BlurredBackgroundDrawable#updateColors");
+        String abUpdateColors = null;
+        for (DexScanner.MethodInfo m : scanner.getMethods(abDesc)) {
+            if (m.isStatic || !"V".equals(m.returnDesc) || m.paramDescs.length != 0) continue;
+            if ("updateColors".equals(m.name)) {
+                abUpdateColors = m.name;
+                break;
+            }
+            if (bbdUpdateColors != null && abUpdateColors == null) {
+                for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(abDesc, m.name, m.paramDescs, bbdDesc)) {
+                    if (bbdUpdateColors.equals(ref.name)) {
+                        abUpdateColors = m.name;
+                        break;
+                    }
+                }
+            }
+        }
+        if (abUpdateColors != null) {
+            ctx.addMethod("ActionBar", "updateColors", abUpdateColors);
+        }
+
+        String providerImplDesc = ctx.resolvedDescOrRaw(ClassNames.BLURRED_BACKGROUND_PROVIDER_IMPL);
+        String rpDesc = rpDescHint;
+        if (providerImplDesc != null) {
+            String actionBarGlassMethod = null;
+            for (DexScanner.MethodInfo m : scanner.getMethods(providerImplDesc)) {
+                if (!m.isStatic || m.paramDescs.length != 1) continue;
+                if (rpDesc != null && !rpDesc.equals(m.paramDescs[0])) continue;
+                if (m.returnDesc != null && !m.returnDesc.equals(colorProviderDesc)
+                        && scanner.isSubclassOf(m.returnDesc, colorProviderDesc)) {
+                    actionBarGlassMethod = m.name;
+                    if (rpDesc == null) rpDesc = m.paramDescs[0];
+                    break;
+                }
+            }
+            if (actionBarGlassMethod == null) {
+                String chatDesc = ctx.resolvedDescOrRaw(ClassNames.CHAT_ACTIVITY);
+                if (chatDesc != null) {
+                    for (DexScanner.MethodInfo cm : scanner.getMethods(chatDesc)) {
+                        if (cm.isStatic) continue;
+                        boolean callsSetupGlass = false;
+                        String calledProvider = null;
+                        for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
+                                chatDesc, cm.name, cm.paramDescs, null)) {
+                            if (abDesc.equals(ref.ownerDesc) && setupMeth.name.equals(ref.name)
+                                    && ref.paramDescs.length == 3 && factoryDesc.equals(ref.paramDescs[0])) {
+                                callsSetupGlass = true;
+                            } else if (providerImplDesc.equals(ref.ownerDesc) && ref.paramDescs.length == 1
+                                    && (colorProviderDesc.equals(ref.returnDesc)
+                                    || scanner.isSubclassOf(ref.returnDesc, colorProviderDesc))) {
+                                calledProvider = ref.name;
+                                if (rpDesc == null) rpDesc = ref.paramDescs[0];
+                            }
+                        }
+                        if (callsSetupGlass && calledProvider != null) {
+                            actionBarGlassMethod = calledProvider;
+                            break;
+                        }
+                    }
+                }
+            }
+            if (actionBarGlassMethod != null) {
+                ctx.addMethod("BlurredBackgroundProviderImpl", "actionBarGlass", actionBarGlassMethod);
+            }
+        }
+
+        String bfDesc = ctx.resolvedDescOrRaw(ClassNames.BASE_FRAGMENT);
+        if (bfDesc != null) {
+            String rpField = null;
+            if (MappingContext.hasFieldNamed(scanner, bfDesc, "resourceProvider")) {
+                rpField = "resourceProvider";
+            } else if (rpDesc != null) {
+                rpField = scanner.findSingleField(bfDesc, false, rpDesc);
+            }
+            if (rpField != null) {
+                ctx.addField("BaseFragment", "resourceProvider", rpField);
+            }
+        }
+
+        String daDesc = ctx.resolvedDescOrRaw(ClassNames.DIALOGS_ACTIVITY);
+        if (daDesc != null) {
+            String factoryGlassField = null;
+            for (DexScanner.MethodInfo m : scanner.getMethods(daDesc)) {
+                if (!"<init>".equals(m.name)) continue;
+                for (DexScanner.FieldInfo wf : scanner.getWrittenFieldsInMethod(daDesc, m.name, m.paramDescs, daDesc)) {
+                    if (factoryDesc.equals(wf.typeDesc)) {
+                        factoryGlassField = wf.name;
+                        break;
+                    }
+                }
+                if (factoryGlassField != null) break;
+            }
+            if (factoryGlassField != null) {
+                ctx.addField("DialogsActivity", "iBlur3FactoryGlass", factoryGlassField);
+            }
+        }
     }
 
     private static void resolveMessageDrawable(MappingContext ctx, DexScanner scanner) {

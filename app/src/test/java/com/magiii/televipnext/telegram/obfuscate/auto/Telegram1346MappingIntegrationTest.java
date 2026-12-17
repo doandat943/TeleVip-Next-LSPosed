@@ -46,5 +46,23 @@ public class Telegram1346MappingIntegrationTest {
         assertTrue("TL_sendMessageRecordAudioAction", MappingContext.hasClass(scanner, DexScanner.javaToDesc(ClassNames.TL_SEND_MESSAGE_RECORD_AUDIO_ACTION)));
         assertTrue("TL_sendMessageRecordVideoAction", MappingContext.hasClass(scanner, DexScanner.javaToDesc(ClassNames.TL_SEND_MESSAGE_RECORD_VIDEO_ACTION)));
         assertTrue("TL_sendMessageRecordRoundAction", MappingContext.hasClass(scanner, DexScanner.javaToDesc(ClassNames.TL_SEND_MESSAGE_RECORD_ROUND_ACTION)));
+
+        // ActionBar native floating Liquid Glass mappings
+        assertNotNull("BlurredBackgroundDrawableViewFactory", classMap.get(ClassNames.BLURRED_BACKGROUND_FACTORY));
+        assertNotNull("BlurredBackgroundColorProviderThemed", classMap.get(ClassNames.BLURRED_BACKGROUND_COLOR_PROVIDER));
+        assertNotNull("ActionBar#setupGlass", methodMap.get("ActionBar#setupGlass"));
+        assertNotNull("ActionBar#glassEnabled", fieldMap.get("ActionBar#glassEnabled"));
+        assertNotNull("ActionBar#glassTitleDrawable", fieldMap.get("ActionBar#glassTitleDrawable"));
+        assertNotNull("ActionBar#glassBackDrawable", fieldMap.get("ActionBar#glassBackDrawable"));
+        assertNotNull("ActionBar#glassMenuDrawable", fieldMap.get("ActionBar#glassMenuDrawable"));
+        assertNotNull("ActionBar#glassFactory", fieldMap.get("ActionBar#glassFactory"));
+        assertNotNull("ActionBar#glassColorProvider", fieldMap.get("ActionBar#glassColorProvider"));
+        assertNotNull("ActionBar#menu", fieldMap.get("ActionBar#menu"));
+        assertNotNull("ActionBar#backButtonImageView", fieldMap.get("ActionBar#backButtonImageView"));
+        assertNotNull("ActionBar#updateColors", methodMap.get("ActionBar#updateColors"));
+        assertNotNull("ActionBarMenu#setGlassMode", methodMap.get("ActionBarMenu#setGlassMode"));
+        assertNotNull("BlurredBackgroundProviderImpl#actionBarGlass", methodMap.get("BlurredBackgroundProviderImpl#actionBarGlass"));
+        assertNotNull("BaseFragment#resourceProvider", fieldMap.get("BaseFragment#resourceProvider"));
+        assertNotNull("DialogsActivity#iBlur3FactoryGlass", fieldMap.get("DialogsActivity#iBlur3FactoryGlass"));
     }
 }

@@ -1257,7 +1257,7 @@
   "LiquidGlassExpandAll": "Toutes les surfaces",
   "LiquidGlassExpandAllDesc": "Appliquer Liquid Glass aux menus et panneaux supplémentaires",
   "LiquidGlassHeader": "En-tête principal Liquid Glass",
-  "LiquidGlassHeaderDesc": "Utilise la source de verre clair de Telegram et un fondu doux sur la barre supérieure de la liste des chats",
+  "LiquidGlassHeaderDesc": "Utiliser les capsules flottantes natives Liquid Glass de Telegram sur la barre supérieure de la liste des discussions",
   "LiquidGlassIntensity": "Intensité de réfraction",
   "LiquidGlassIntensityDesc": "Force de distorsion de l'arrière-plan dans les lentilles",
   "LiquidGlassMode": "Mode de verre",

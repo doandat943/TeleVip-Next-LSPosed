@@ -1257,7 +1257,7 @@
   "LiquidGlassExpandAll": "모든 영역으로 확장",
   "LiquidGlassExpandAllDesc": "추가 메뉴와 플로팅 패널에도 Liquid Glass 적용",
   "LiquidGlassHeader": "Liquid Glass 기본 헤더",
-  "LiquidGlassHeaderDesc": "채팅 목록 상단 바에 Telegram의 투명 유리 소스와 부드러운 가장자리 페이드를 사용합니다",
+  "LiquidGlassHeaderDesc": "채팅 목록 상단 바에 Telegram 기본 플로팅 Liquid Glass 캡슐 사용",
   "LiquidGlassIntensity": "굴절 강도",
   "LiquidGlassIntensityDesc": "유리 렌즈 내부 배경 굴절의 세기",
   "LiquidGlassMode": "글래스 모드",

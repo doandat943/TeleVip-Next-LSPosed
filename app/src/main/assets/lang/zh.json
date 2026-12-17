@@ -1257,7 +1257,7 @@
   "LiquidGlassExpandAll": "扩展至所有界面",
   "LiquidGlassExpandAllDesc": "为更多菜单与悬浮面板启用 Liquid Glass 折射",
   "LiquidGlassHeader": "主顶栏液态玻璃",
-  "LiquidGlassHeaderDesc": "在聊天列表顶栏使用 Telegram 透明玻璃源与柔和边缘渐变",
+  "LiquidGlassHeaderDesc": "在聊天列表顶栏使用 Telegram 原生悬浮 Liquid Glass 胶囊",
   "LiquidGlassIntensity": "折射强度",
   "LiquidGlassIntensityDesc": "玻璃透镜内背景画面弯曲的强度",
   "LiquidGlassMode": "玻璃模式",

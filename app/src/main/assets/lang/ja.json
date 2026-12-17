@@ -1257,7 +1257,7 @@
   "LiquidGlassExpandAll": "すべてのUIに適用",
   "LiquidGlassExpandAllDesc": "追加のメニューやフローティングパネルにもLiquid Glassの屈折効果を適用します。",
   "LiquidGlassHeader": "メインヘッダーの Liquid Glass",
-  "LiquidGlassHeaderDesc": "チャット一覧の上部バーに Telegram 標準のクリアガラス素材と柔らかなエッジフェードを適用します",
+  "LiquidGlassHeaderDesc": "チャット一覧の上部バーに Telegram ネイティブのフローティング Liquid Glass カプセルを使用",
   "LiquidGlassIntensity": "屈折の強さ",
   "LiquidGlassIntensityDesc": "ガラスレンズ内で背景がゆがむ強さを調整します。",
   "LiquidGlassMode": "ガラスモード",

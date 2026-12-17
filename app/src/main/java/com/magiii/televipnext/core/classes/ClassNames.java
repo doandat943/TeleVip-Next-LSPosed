@@ -150,6 +150,8 @@ public class ClassNames {
     public static final String LIQUID_GLASS_EFFECT = "org.telegram.ui.Components.blur3.LiquidGlassEffect";
     public static final String BLURRED_BACKGROUND_DRAWABLE = "org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable";
     public static final String BLURRED_BACKGROUND_DRAWABLE_IMPL = "org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable$ImplRenderNode";
+    public static final String BLURRED_BACKGROUND_FACTORY = "org.telegram.ui.Components.blur3.BlurredBackgroundDrawableViewFactory";
+    public static final String BLURRED_BACKGROUND_COLOR_PROVIDER = "org.telegram.ui.Components.blur3.drawable.color.impl.BlurredBackgroundColorProviderThemed";
     public static final String BLURRED_BACKGROUND_PROVIDER_IMPL = "org.telegram.ui.Components.blur3.drawable.color.impl.BlurredBackgroundProviderImpl";
     public static final String NOISE_SUPPRESSOR = "org.telegram.ui.Components.blur3.DownscaleScrollableNoiseSuppressor";
     public static final String DOWNSCALED_RENDER_NODE = "org.telegram.ui.Components.blur3.DownscaleScrollableNoiseSuppressor$DownscaledRenderNode";

@@ -1257,7 +1257,7 @@
   "LiquidGlassExpandAll": "सभी सतहों पर लागू करें",
   "LiquidGlassExpandAllDesc": "अतिरिक्त मेनू और फ़्लोटिंग पैनल पर भी Liquid Glass लागू करें",
   "LiquidGlassHeader": "Liquid Glass मुख्य हेडर",
-  "LiquidGlassHeaderDesc": "चैट सूची के शीर्ष बार पर Telegram का स्पष्ट ग्लास स्रोत और मुलायम किनारा फ़ेड उपयोग करें",
+  "LiquidGlassHeaderDesc": "चैट सूची के शीर्ष बार पर Telegram के मूल फ्लोटिंग Liquid Glass कैप्सूल का उपयोग करें",
   "LiquidGlassIntensity": "अपवर्तन तीव्रता",
   "LiquidGlassIntensityDesc": "ग्लास लेंस के अंदर बैकग्राउंड मोड़ने की ताकत",
   "LiquidGlassMode": "ग्लास मोड",
