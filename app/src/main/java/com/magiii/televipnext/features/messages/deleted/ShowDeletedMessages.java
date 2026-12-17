@@ -228,7 +228,7 @@ public class ShowDeletedMessages {
 
     static boolean replayNativeMarkMessagesAsDeleted(MessagesStorage ms, long channelId, ArrayList<Integer> ids) {
         if (ms == null || ids == null || ids.isEmpty()) return false;
-        Object msObj = ms.getMessagesStorage();
+        Object msObj = ms.getMessagesStorageObject();
         if (msObj == null) return false;
 
         Method target = hookedMarkMessagesAsDeletedMethod;

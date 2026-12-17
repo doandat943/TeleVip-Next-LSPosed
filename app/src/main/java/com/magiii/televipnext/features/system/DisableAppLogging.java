@@ -281,7 +281,7 @@ public class DisableAppLogging {
         Class<?> cmCls = ClassLoad.getClass(ClassNames.CONNECTIONS_MANAGER, Utils.classLoader, false);
         if (cmCls == null) return false;
 
-        BaseMethodHook nativeInitHook = new BaseMethodHook() {
+        BaseMethodHook initHook = new BaseMethodHook() {
             @Override
             protected void beforeMethod(MethodHookParam param) {
                 if (isDisableLoggingEnabled(null)) {
@@ -290,10 +290,16 @@ public class DisableAppLogging {
                 }
             }
         };
+        // Hook Java ConnectionsManager.init(...) rather than JNI static native native_init(...):
+        // init() forwards logPath directly to native_init(), and hooking JNI RegisterNatives methods
+        // crashes LSPatch/Vector on Android 11 with UnsatisfiedLinkError.
         int hookedCount = 0;
         for (Method m : cmCls.getDeclaredMethods()) {
-            if ("native_init".equals(m.getName()) && !Modifier.isAbstract(m.getModifiers())) {
-                XposedCompat.hookMethod(m, nativeInitHook);
+            if ("init".equals(m.getName())
+                    && !Modifier.isNative(m.getModifiers())
+                    && !Modifier.isAbstract(m.getModifiers())
+                    && m.getParameterCount() >= 10) {
+                XposedCompat.hookMethod(m, initHook);
                 hookedCount++;
             }
         }

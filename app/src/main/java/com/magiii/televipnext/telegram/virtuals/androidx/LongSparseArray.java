@@ -57,6 +57,21 @@ public class LongSparseArray {
         }
     }
 
+    public boolean remove(long key) {
+        if (longSparseArray == null) return false;
+        Method m = findMethod("remove", long.class);
+        if (m == null) {
+            m = findMethod("delete", long.class);
+        }
+        if (m == null) return false;
+        try {
+            m.invoke(longSparseArray, key);
+            return true;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
     private Method findMethod(String rawName, Class<?>... paramTypes) {
         Class<?> cls = longSparseArray.getClass();
         String mapped = Obfuscate.getMethodName("LongSparseArray", rawName);

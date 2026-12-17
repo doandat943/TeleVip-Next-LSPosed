@@ -45,6 +45,7 @@ import com.magiii.televipnext.xposed.XposedCompat;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 
 import com.magiii.televipnext.core.utils.MainThread;
 import com.magiii.televipnext.core.utils.AndroidHelpers;
@@ -65,8 +66,12 @@ public final class LoginCompatHooks {
     private LoginCompatHooks() {}
 
     /**
-     * Installs early {@code ConnectionsManager.native_init} hook during {@code Application.onCreate}
+     * Installs early {@code ConnectionsManager.init} hook during {@code Application.onCreate}
      * whenever the user has enabled Web v12 Compatibility Mode.
+     * <p>
+     * Hooks the Java {@code init(...)} wrapper (which forwards version/layer/appVersion/userId
+     * directly to {@code native_init}) rather than the JNI {@code static native native_init}
+     * method to avoid LSPatch/Vector Android 11 {@code UnsatisfiedLinkError} crashes.
      */
     public static void initEarly(Application app) {
         if (app == null || nativeInitHookInstalled) return;
@@ -77,40 +82,54 @@ public final class LoginCompatHooks {
         if (cmCls == null) return;
 
         nativeInitHookInstalled = true;
-        BaseMethodHook nativeInitHook = new BaseMethodHook() {
+        BaseMethodHook initHook = new BaseMethodHook() {
             @Override
             protected void beforeMethod(MethodHookParam param) {
                 boolean enabled = LoginCompatStore.isV12CompatEnabled(app);
-                if (maybeApplyV12CompatToNativeInit(param.args, enabled)) {
-                    Logger.l("LoginCompat: applied Web v12 profile to native_init (account="
-                            + param.args[0] + ", version=" + LoginCompatStore.V12_VERSION_CODE
+                if (maybeApplyV12CompatToInit(param.args, enabled)) {
+                    Logger.l("LoginCompat: applied Web v12 profile to ConnectionsManager.init (version="
+                            + LoginCompatStore.V12_VERSION_CODE
                             + ", layer=" + LoginCompatStore.V12_LAYER + ")");
                 }
             }
         };
         for (Method m : cmCls.getDeclaredMethods()) {
-            if ("native_init".equals(m.getName())) {
-                HMethod.hookMethod(m, nativeInitHook);
+            if ("init".equals(m.getName())
+                    && !Modifier.isStatic(m.getModifiers())
+                    && !Modifier.isNative(m.getModifiers())
+                    && !Modifier.isAbstract(m.getModifiers())
+                    && m.getParameterCount() >= 14) {
+                HMethod.hookMethod(m, initHook);
             }
         }
     }
 
     /**
-     * Mutates {@code ConnectionsManager.native_init} arguments to Web v12 only for logged-out slots
-     * ({@code userId == 0L}) while compatibility mode is enabled.
+     * Mutates {@code ConnectionsManager.init(int version, int layer, int apiId, String deviceModel,
+     * String systemVersion, String appVersion, ..., long userId, ...)} arguments to Web v12 only
+     * for logged-out slots ({@code userId == 0L}) while compatibility mode is enabled.
      */
-    static boolean maybeApplyV12CompatToNativeInit(Object[] args, boolean enabled) {
-        if (!enabled || args == null || args.length < 17) return false;
-        if (!(args[1] instanceof Integer) || !(args[2] instanceof Integer)) return false;
-        if (!(args[6] instanceof String) || !(args[16] instanceof Long)) return false;
-
-        long userId = (Long) args[16];
-        if (userId != 0L) {
+    static boolean maybeApplyV12CompatToInit(Object[] args, boolean enabled) {
+        if (!enabled || args == null || args.length < 14) return false;
+        if (!(args[0] instanceof Integer) || !(args[1] instanceof Integer) || !(args[2] instanceof Integer)) {
             return false;
         }
-        args[1] = LoginCompatStore.V12_VERSION_CODE;
-        args[2] = LoginCompatStore.V12_LAYER;
-        args[6] = LoginCompatStore.V12_APP_VERSION;
+        if (!(args[3] instanceof String) || !(args[4] instanceof String) || !(args[5] instanceof String)) {
+            return false;
+        }
+        Long userId = null;
+        for (int i = 10; i < args.length; i++) {
+            if (args[i] instanceof Long) {
+                userId = (Long) args[i];
+                break;
+            }
+        }
+        if (userId == null || userId != 0L) {
+            return false;
+        }
+        args[0] = LoginCompatStore.V12_VERSION_CODE;
+        args[1] = LoginCompatStore.V12_LAYER;
+        args[5] = LoginCompatStore.V12_APP_VERSION;
         return true;
     }
 

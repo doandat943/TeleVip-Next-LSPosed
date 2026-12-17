@@ -381,20 +381,22 @@ public final class HiddenChatsHooks {
                 }
             }
 
-            // 2. Scrub other ArrayList fields on DialogsSearchAdapter (recentSearchObjects, etc.)
+            // 2. Scrub other ArrayList fields, LongSparseArray maps, and SearchAdapterHelper
+            Class<?> sahCls = ClassLoad.getClass(ClassNames.SEARCH_ADAPTER_HELPER, Utils.classLoader, false);
+            Class<?> lsaCls = ClassLoad.getClass(ClassNames.LONG_SPARES_ARRAY, Utils.classLoader, false);
             for (Field f : adapterObj.getClass().getDeclaredFields()) {
                 if (Modifier.isStatic(f.getModifiers())) continue;
                 if (f.equals(srFld) || f.equals(srnFld)) continue;
                 if (ArrayList.class.isAssignableFrom(f.getType())) {
                     scrubListInPlace(safeReadList(adapterObj, f), acc);
-                } else {
-                    Class<?> sahCls = ClassLoad.getClass(ClassNames.SEARCH_ADAPTER_HELPER, Utils.classLoader, false);
-                    if (sahCls != null && sahCls.isAssignableFrom(f.getType())) {
-                        f.setAccessible(true);
-                        Object sahObj = f.get(adapterObj);
-                        if (sahObj != null) {
-                            scrubAllArrayListsOfObject(sahObj, acc);
-                        }
+                } else if (isLongSparseArrayField(f.getType(), lsaCls)) {
+                    f.setAccessible(true);
+                    scrubLongSparseArray(f.get(adapterObj), acc);
+                } else if (sahCls != null && sahCls.isAssignableFrom(f.getType())) {
+                    f.setAccessible(true);
+                    Object sahObj = f.get(adapterObj);
+                    if (sahObj != null) {
+                        scrubAllArrayListsOfObject(sahObj, acc);
                     }
                 }
             }
@@ -403,19 +405,61 @@ public final class HiddenChatsHooks {
 
     private static void scrubAllArrayListsOfObject(Object obj, int acc) {
         if (obj == null) return;
+        Class<?> lsaCls = ClassLoad.getClass(ClassNames.LONG_SPARES_ARRAY, Utils.classLoader, false);
         for (Class<?> c = obj.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
             for (Field f : c.getDeclaredFields()) {
                 if (Modifier.isStatic(f.getModifiers())) continue;
-                // Handle both ArrayList and Nekogram R8-erased Object fields holding ArrayList
+                // Handle ArrayList, LongSparseArray, and Nekogram R8-erased Object fields holding ArrayList
                 if (ArrayList.class.isAssignableFrom(f.getType()) || f.getType() == Object.class) {
                     try {
                         f.setAccessible(true);
                         Object val = f.get(obj);
                         if (val instanceof ArrayList<?>) {
                             scrubListInPlace((ArrayList<?>) val, acc);
+                        } else if (val != null && isLongSparseArrayField(val.getClass(), lsaCls)) {
+                            scrubLongSparseArray(val, acc);
                         }
                     } catch (Throwable ignored) {}
+                } else if (isLongSparseArrayField(f.getType(), lsaCls)) {
+                    try {
+                        f.setAccessible(true);
+                        scrubLongSparseArray(f.get(obj), acc);
+                    } catch (Throwable ignored) {}
                 }
+            }
+        }
+    }
+
+    private static boolean isLongSparseArrayField(Class<?> type, Class<?> lsaCls) {
+        if (type == null) return false;
+        if (android.util.LongSparseArray.class.isAssignableFrom(type)) return true;
+        return lsaCls != null && lsaCls.isAssignableFrom(type);
+    }
+
+    static void scrubLongSparseArray(Object mapObj, int acc) {
+        if (mapObj == null) return;
+        if (mapObj instanceof android.util.LongSparseArray<?>) {
+            android.util.LongSparseArray<?> arr = (android.util.LongSparseArray<?>) mapObj;
+            for (int i = arr.size() - 1; i >= 0; i--) {
+                long key = arr.keyAt(i);
+                long valDid = extractDialogIdFromObject(arr.valueAt(i));
+                if ((key != 0L && HiddenChatsConfig.isHidden(acc, key))
+                        || (valDid != 0L && HiddenChatsConfig.isHidden(acc, valDid))) {
+                    arr.remove(key);
+                }
+            }
+            return;
+        }
+        com.magiii.televipnext.telegram.virtuals.androidx.LongSparseArray lsa =
+                new com.magiii.televipnext.telegram.virtuals.androidx.LongSparseArray(mapObj);
+        int size = lsa.size();
+        if (size <= 0) return;
+        for (int i = size - 1; i >= 0; i--) {
+            long key = lsa.keyAt(i);
+            long valDid = extractDialogIdFromObject(lsa.valueAt(i));
+            if ((key != 0L && HiddenChatsConfig.isHidden(acc, key))
+                    || (valDid != 0L && HiddenChatsConfig.isHidden(acc, valDid))) {
+                lsa.remove(key);
             }
         }
     }
@@ -615,7 +659,11 @@ public final class HiddenChatsHooks {
         // 4c. ChatActivity early gate (onFragmentCreate / createView) + 3-dot (-126) + FLAG_SECURE
         Class<?> chatCls = ClassLoad.getClass(ClassNames.CHAT_ACTIVITY, Utils.classLoader, false);
         if (chatCls != null) {
-            Method onCreateM = ReflectHelper.findMethodInHierarchy(chatCls, "onFragmentCreate");
+            String onCreateName = Obfuscate.getMethodName("BaseFragment", "onFragmentCreate");
+            Method onCreateM = ReflectHelper.findMethodInHierarchy(chatCls, onCreateName);
+            if (onCreateM == null && !"onFragmentCreate".equals(onCreateName)) {
+                onCreateM = ReflectHelper.findMethodInHierarchy(chatCls, "onFragmentCreate");
+            }
             if (onCreateM != null && onCreateM.getParameterCount() == 0 && onCreateM.getReturnType() == boolean.class) {
                 HMethod.hookMethod(onCreateM, new BaseMethodHook() {
                     @Override
@@ -976,13 +1024,24 @@ public final class HiddenChatsHooks {
             return new MessageObject(item).getDialogId();
         }
         // 5. Generic wrapper (RecentSearchObject / DialogSearchResult with `did` or `dialog` or `object`)
+        long uniqueLongCandidate = 0L;
+        int longFieldCount = 0;
+        int instanceFieldCount = 0;
         for (Field f : cls.getDeclaredFields()) {
             if (Modifier.isStatic(f.getModifiers())) continue;
+            instanceFieldCount++;
             try {
                 f.setAccessible(true);
-                if (f.getType() == long.class && ("did".equals(f.getName()) || "dialog_id".equals(f.getName()) || "id".equals(f.getName()))) {
+                if (f.getType() == long.class) {
+                    longFieldCount++;
                     long v = f.getLong(item);
-                    if (v != 0L) return v;
+                    if ("did".equals(f.getName()) || "dialog_id".equals(f.getName()) || "id".equals(f.getName())) {
+                        if (v != 0L) return v;
+                    }
+                    if (longFieldCount == 1) {
+                        uniqueLongCandidate = v;
+                    }
+                    continue;
                 }
                 if (f.getType().isPrimitive()) continue;
                 Object val = f.get(item);
@@ -1001,6 +1060,10 @@ public final class HiddenChatsHooks {
                     if (d != 0L) return d;
                 }
             } catch (Throwable ignored) {}
+        }
+        // R8-obfuscated small search result wrapper (e.g., RecentSearchObject with obfuscated `long did` + `int date`)
+        if (longFieldCount == 1 && instanceFieldCount <= 5 && uniqueLongCandidate != 0L) {
+            return uniqueLongCandidate;
         }
         return 0L;
     }

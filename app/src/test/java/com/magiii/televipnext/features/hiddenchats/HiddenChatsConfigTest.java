@@ -138,6 +138,18 @@ public class HiddenChatsConfigTest {
         FakeRecentSearchWrapper(Object object) { this.object = object; }
     }
 
+    @SuppressWarnings("unused")
+    private static final class FakeObfuscatedRecentSearchObject {
+        final byte a = 0;
+        final int b = 1734400000;
+        final long c;
+        final Object d = null;
+
+        FakeObfuscatedRecentSearchObject(long did) {
+            this.c = did;
+        }
+    }
+
     @Test
     public void extractDialogIdFromObjectMatchesRuntimeWrapperFieldTypes() {
         assertEquals(777L, HiddenChatsHooks.extractDialogIdFromObject(
@@ -151,6 +163,9 @@ public class HiddenChatsConfigTest {
                 FakeDialog.class, FakeUser.class, FakeChat.class, null));
         assertEquals(0L, HiddenChatsHooks.extractDialogIdFromObject(
                 new FakeRecentSearchWrapper("unrelated"),
+                FakeDialog.class, FakeUser.class, FakeChat.class, null));
+        assertEquals(-100555666L, HiddenChatsHooks.extractDialogIdFromObject(
+                new FakeObfuscatedRecentSearchObject(-100555666L),
                 FakeDialog.class, FakeUser.class, FakeChat.class, null));
     }
 

@@ -747,4 +747,38 @@ public class ShowDeletedMessagesTest {
         assertFalse(DeletedMessageStorage.shouldRepairDialogLastMid(600, deletedSet, true));
         assertFalse(DeletedMessageStorage.shouldRepairDialogLastMid(0, deletedSet, false));
     }
+
+    @SuppressWarnings("unused")
+    private static final class FakeHostMessagesStorage extends FakeBaseControllerNamed {
+        long lastChannelId;
+        ArrayList<Integer> lastIds;
+        int callCount;
+
+        FakeHostMessagesStorage(int acc) {
+            super(acc);
+        }
+
+        public void markMessagesAsDeleted(
+                long channelId, ArrayList<Integer> messages, boolean load, boolean notify, int mode) {
+            this.lastChannelId = channelId;
+            this.lastIds = new ArrayList<>(messages);
+            this.callCount++;
+        }
+    }
+
+    @Test
+    public void replayNativeMarkMessagesAsDeletedInvokesUnderlyingHostObjectNotWrapper() {
+        FakeHostMessagesStorage host = new FakeHostMessagesStorage(2);
+        MessagesStorage wrapper = new MessagesStorage(host);
+        ArrayList<Integer> ids = new ArrayList<>(Arrays.asList(42, 43));
+
+        try {
+            assertTrue(ShowDeletedMessages.replayNativeMarkMessagesAsDeleted(wrapper, 100999L, ids));
+            assertEquals(1, host.callCount);
+            assertEquals(100999L, host.lastChannelId);
+            assertEquals(ids, host.lastIds);
+        } finally {
+            ShowDeletedMessages.clearLocalDeleteAllowsForTests();
+        }
+    }
 }

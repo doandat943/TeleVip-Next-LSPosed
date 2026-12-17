@@ -23,38 +23,38 @@ public class LoginBypassAndMappingTest {
     }
 
     @Test
-    public void nativeInitSpoofAppliesOnlyWhenEnabledAndLoggedOut() {
-        Object[] loggedOutArgs = sampleNativeInitArgs(0, 74219, 237, 4, "13.4.6 (74219)", 0L);
+    public void initSpoofAppliesOnlyWhenEnabledAndLoggedOut() {
+        Object[] loggedOutArgs = sampleInitArgs(74219, 237, 4, "13.4.6 (74219)", 0L);
 
-        assertFalse(LoginCompatHooks.maybeApplyV12CompatToNativeInit(loggedOutArgs, false));
-        assertEquals(74219, loggedOutArgs[1]);
-        assertEquals(237, loggedOutArgs[2]);
-        assertEquals("13.4.6 (74219)", loggedOutArgs[6]);
+        assertFalse(LoginCompatHooks.maybeApplyV12CompatToInit(loggedOutArgs, false));
+        assertEquals(74219, loggedOutArgs[0]);
+        assertEquals(237, loggedOutArgs[1]);
+        assertEquals("13.4.6 (74219)", loggedOutArgs[5]);
 
-        assertTrue(LoginCompatHooks.maybeApplyV12CompatToNativeInit(loggedOutArgs, true));
-        assertEquals(LoginCompatStore.V12_VERSION_CODE, loggedOutArgs[1]);
-        assertEquals(LoginCompatStore.V12_LAYER, loggedOutArgs[2]);
-        assertEquals(4, loggedOutArgs[3]); // apiId untouched
-        assertEquals(LoginCompatStore.V12_APP_VERSION, loggedOutArgs[6]);
-        assertEquals(0L, loggedOutArgs[16]);
+        assertTrue(LoginCompatHooks.maybeApplyV12CompatToInit(loggedOutArgs, true));
+        assertEquals(LoginCompatStore.V12_VERSION_CODE, loggedOutArgs[0]);
+        assertEquals(LoginCompatStore.V12_LAYER, loggedOutArgs[1]);
+        assertEquals(4, loggedOutArgs[2]); // apiId untouched
+        assertEquals(LoginCompatStore.V12_APP_VERSION, loggedOutArgs[5]);
+        assertEquals(0L, loggedOutArgs[13]);
 
         // Active logged-in slot (userId != 0L) must NEVER be downgraded to v12
-        Object[] activeArgs = sampleNativeInitArgs(0, 74219, 237, 4, "13.4.6 (74219)", 987654321L);
-        assertFalse(LoginCompatHooks.maybeApplyV12CompatToNativeInit(activeArgs, true));
-        assertEquals(74219, activeArgs[1]);
-        assertEquals(237, activeArgs[2]);
-        assertEquals("13.4.6 (74219)", activeArgs[6]);
+        Object[] activeArgs = sampleInitArgs(74219, 237, 4, "13.4.6 (74219)", 987654321L);
+        assertFalse(LoginCompatHooks.maybeApplyV12CompatToInit(activeArgs, true));
+        assertEquals(74219, activeArgs[0]);
+        assertEquals(237, activeArgs[1]);
+        assertEquals("13.4.6 (74219)", activeArgs[5]);
     }
 
     @Test
-    public void nativeInitSpoofHandlesMalformedArgsSafely() {
-        assertFalse(LoginCompatHooks.maybeApplyV12CompatToNativeInit(null, true));
-        assertFalse(LoginCompatHooks.maybeApplyV12CompatToNativeInit(new Object[10], true));
+    public void initSpoofHandlesMalformedArgsSafely() {
+        assertFalse(LoginCompatHooks.maybeApplyV12CompatToInit(null, true));
+        assertFalse(LoginCompatHooks.maybeApplyV12CompatToInit(new Object[10], true));
 
-        Object[] badTypes = sampleNativeInitArgs(0, 74219, 237, 4, "13.4.6 (74219)", 0L);
-        badTypes[16] = "not_a_long";
-        assertFalse(LoginCompatHooks.maybeApplyV12CompatToNativeInit(badTypes, true));
-        assertEquals(237, badTypes[2]);
+        Object[] badTypes = sampleInitArgs(74219, 237, 4, "13.4.6 (74219)", 0L);
+        badTypes[13] = "not_a_long";
+        assertFalse(LoginCompatHooks.maybeApplyV12CompatToInit(badTypes, true));
+        assertEquals(237, badTypes[1]);
     }
 
     @Test
@@ -87,17 +87,25 @@ public class LoginBypassAndMappingTest {
         assertEquals("org.telegram.tgnet.tl.TL_update$TL_updateLoginToken", ClassNames.TL_UPDATE_LOGIN_TOKEN);
     }
 
-    private static Object[] sampleNativeInitArgs(
-            int currentAccount, int version, int layer, int apiId, String appVersion, long userId) {
-        Object[] args = new Object[22];
-        args[0] = currentAccount;
-        args[1] = version;
-        args[2] = layer;
-        args[3] = apiId;
-        args[4] = "Pixel";
-        args[5] = "Android 15";
-        args[6] = appVersion;
-        args[16] = userId;
+    private static Object[] sampleInitArgs(
+            int version, int layer, int apiId, String appVersion, long userId) {
+        Object[] args = new Object[16];
+        args[0] = version;
+        args[1] = layer;
+        args[2] = apiId;
+        args[3] = "Pixel";
+        args[4] = "Android 15";
+        args[5] = appVersion;
+        args[6] = "en";
+        args[7] = "en";
+        args[8] = "/data/user/0/org.telegram.messenger/files";
+        args[9] = "/storage/emulated/0/Android/data/org.telegram.messenger/files/logs/net.txt";
+        args[10] = "";
+        args[11] = "";
+        args[12] = 0;
+        args[13] = userId;
+        args[14] = Boolean.FALSE;
+        args[15] = Boolean.TRUE;
         return args;
     }
 }
