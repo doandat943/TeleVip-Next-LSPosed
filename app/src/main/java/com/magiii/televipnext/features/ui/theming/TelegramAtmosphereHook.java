@@ -116,6 +116,7 @@ public final class TelegramAtmosphereHook {
                 + cfg.amoledBlackTelegram + "|"
                 + cfg.telegramChatWallpaperMode + "|"
                 + cfg.telegramChatWallpaperImageVer + "|"
+                + cfg.telegramChatWallpaperBlur + "|"
                 + cfg.telegramMainWallpaperMode + "|"
                 + cfg.telegramMainWallpaperImageVer + "|"
                 + cfg.telegramMainWallpaperBlur;

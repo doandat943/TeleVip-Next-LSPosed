@@ -98,8 +98,10 @@ final class DesignWallpapersTabBuilder {
         final String mainMode = DesignConfig.normalizeMainWallpaperMode(cfg.telegramMainWallpaperMode);
         final String rawMainEffectiveMode = MainWallpaperEngine.resolveEffectiveMode(cfg);
         final boolean mainEnabled = !DesignConfig.MAIN_WALLPAPER_OFF.equals(rawMainEffectiveMode);
+        final boolean mainMatchesChat = DesignConfig.MAIN_WALLPAPER_SAME_AS_CHAT.equals(mainMode);
         final String mainEffectiveMode = mainEnabled ? rawMainEffectiveMode : null;
         final int initialScope = (wallpaperScope != null && wallpaperScope[0] == SCOPE_MAIN) ? SCOPE_MAIN : SCOPE_CHAT;
+        final UiSheetComponents.SliderRow[] mainBlurRowHolder = new UiSheetComponents.SliderRow[1];
 
         final boolean hasChatPhoto = WallpaperStorage.hasChatWallpaper(activity);
         final boolean hasMainPhoto = WallpaperStorage.hasMainWallpaper(activity);
@@ -123,7 +125,7 @@ final class DesignWallpapersTabBuilder {
         final WallpaperPreviewBanner previewBanner = new WallpaperPreviewBanner(
                 activity, p, mediumTf, rtl, isDark, amoled, activePack,
                 chatMode, mainMode, mainEffectiveMode,
-                cfg.telegramMainWallpaperBlur,
+                cfg.telegramChatWallpaperBlur, cfg.telegramMainWallpaperBlur,
                 initialScope, chatPhotoHolder, mainPhotoHolder);
         photoConsumers.add(previewBanner.backdropView);
         LinearLayout.LayoutParams previewLp = new LinearLayout.LayoutParams(
@@ -131,7 +133,7 @@ final class DesignWallpapersTabBuilder {
         previewLp.topMargin = AndroidHelpers.dp(activity, 10);
         page.addView(previewBanner, previewLp);
 
-        // 3. Chat Background Card
+        // 3. Chat Wallpaper Card
         final LinearLayout chatCard = UiSheetComponents.createCard(activity, p);
         String[] chatModes = {
                 DesignConfig.WALLPAPER_MODE_TELEGRAM,
@@ -141,9 +143,9 @@ final class DesignWallpapersTabBuilder {
         };
         String[] chatLabels = {
                 Translator.get(Keys.DesignChatWallpaperTelegram),
-                Translator.get(Keys.DesignChatWallpaperGradient),
-                Translator.get(Keys.DesignChatWallpaperPattern),
-                Translator.get(Keys.DesignChatWallpaperImage)
+                Translator.get(Keys.DesignWallpaperGradient),
+                Translator.get(Keys.DesignWallpaperPattern),
+                Translator.get(Keys.DesignWallpaperPhoto)
         };
         int chatSelectedIdx = indexOfString(chatModes, chatMode);
         chatCard.addView(DesignStudioWidgets.buildCardHeaderWithPill(
@@ -167,7 +169,7 @@ final class DesignWallpapersTabBuilder {
                 activity.runOnUiThread(() -> {
                     if (!isSheetShowing.getAsBoolean()) return;
                     if (!saved) {
-                        showSheetToast.accept(Translator.get(Keys.DesignChatWallpaperFailedToast));
+                        showSheetToast.accept(Translator.get(Keys.DesignWallpaperImageFailedToast));
                         return;
                     }
                     DesignConfig.update(s -> {
@@ -211,8 +213,8 @@ final class DesignWallpapersTabBuilder {
 
         if (DesignConfig.WALLPAPER_MODE_IMAGE.equals(chatMode)) {
             addPhotoActionRow(activity, p, mediumTf, chatModeWrap,
-                    Translator.get(Keys.DesignChatWallpaperPickImage),
-                    Translator.get(Keys.DesignChatWallpaperClearImage),
+                    Translator.get(Keys.DesignWallpaperChoosePhoto),
+                    Translator.get(Keys.DesignWallpaperClearPhoto),
                     hasChatPhoto,
                     pickCustomChatPhoto,
                     () -> {
@@ -227,6 +229,21 @@ final class DesignWallpapersTabBuilder {
         }
         chatCard.addView(chatModeWrap);
         ui.bind(chatModeWrap, DesignStudioSheet.OPT_CHAT_WALLPAPER_MODE);
+
+        ui.slider(
+                chatCard, DesignStudioSheet.OPT_CHAT_WALLPAPER_BLUR,
+                0, 25, 1, cfg.telegramChatWallpaperBlur,
+                String::valueOf,
+                (v, fromUser, finished) -> {
+                    previewBanner.setChatBlur(v);
+                    if (mainMatchesChat && mainBlurRowHolder[0] != null) {
+                        mainBlurRowHolder[0].syncValue(v);
+                    }
+                    if (finished) {
+                        DesignConfig.setTelegramChatWallpaperBlur(v);
+                    }
+                },
+                true);
 
         boolean customChatWp = !DesignConfig.WALLPAPER_MODE_TELEGRAM.equals(chatMode);
         LinearLayout overrideWrap = new LinearLayout(activity);
@@ -276,9 +293,9 @@ final class DesignWallpapersTabBuilder {
         String[] mainLabels = {
                 Translator.get(Keys.DesignMainWallpaperOff),
                 Translator.get(Keys.DesignMainWallpaperSameAsChat),
-                Translator.get(Keys.DesignMainWallpaperGradient),
-                Translator.get(Keys.DesignMainWallpaperPattern),
-                Translator.get(Keys.DesignMainWallpaperImage)
+                Translator.get(Keys.DesignWallpaperGradient),
+                Translator.get(Keys.DesignWallpaperPattern),
+                Translator.get(Keys.DesignWallpaperPhoto)
         };
         int mainSelectedIdx = indexOfString(mainModes, mainMode);
         mainCard.addView(DesignStudioWidgets.buildCardHeaderWithPill(
@@ -302,7 +319,7 @@ final class DesignWallpapersTabBuilder {
                 activity.runOnUiThread(() -> {
                     if (!isSheetShowing.getAsBoolean()) return;
                     if (!saved) {
-                        showSheetToast.accept(Translator.get(Keys.DesignMainWallpaperFailedToast));
+                        showSheetToast.accept(Translator.get(Keys.DesignWallpaperImageFailedToast));
                         return;
                     }
                     DesignConfig.update(s -> {
@@ -392,8 +409,8 @@ final class DesignWallpapersTabBuilder {
 
         if (DesignConfig.MAIN_WALLPAPER_IMAGE.equals(mainMode)) {
             addPhotoActionRow(activity, p, mediumTf, mainModeWrap,
-                    Translator.get(Keys.DesignMainWallpaperPickImage),
-                    Translator.get(Keys.DesignMainWallpaperClearImage),
+                    Translator.get(Keys.DesignWallpaperChoosePhoto),
+                    Translator.get(Keys.DesignWallpaperClearPhoto),
                     hasMainPhoto,
                     pickCustomMainPhoto,
                     () -> {
@@ -409,11 +426,13 @@ final class DesignWallpapersTabBuilder {
         mainCard.addView(mainModeWrap);
         ui.bind(mainModeWrap, DesignStudioSheet.OPT_MAIN_WALLPAPER_MODE);
 
+        int mainEffectiveBlur = MainWallpaperEngine.resolveEffectiveBlur(cfg);
+        boolean mainBlurEditable = mainEnabled && !mainMatchesChat;
         LinearLayout mainBlurWrap = new LinearLayout(activity);
         mainBlurWrap.setOrientation(LinearLayout.VERTICAL);
-        ui.slider(
+        mainBlurRowHolder[0] = ui.slider(
                 mainBlurWrap, DesignStudioSheet.OPT_MAIN_WALLPAPER_BLUR,
-                0, 25, 1, cfg.telegramMainWallpaperBlur,
+                0, 25, 1, mainEffectiveBlur,
                 String::valueOf,
                 (v, fromUser, finished) -> {
                     previewBanner.setMainBlur(v);
@@ -422,8 +441,8 @@ final class DesignWallpapersTabBuilder {
                     }
                 },
                 true);
-        mainBlurWrap.setAlpha(mainEnabled ? 1f : 0.45f);
-        UiSheetComponents.setGroupInteractive(mainBlurWrap, mainEnabled);
+        mainBlurWrap.setAlpha(mainBlurEditable ? 1f : 0.45f);
+        UiSheetComponents.setGroupInteractive(mainBlurWrap, mainBlurEditable);
         mainCard.addView(mainBlurWrap, UiSheetComponents.matchWrap());
         page.addView(mainCard, UiSheetComponents.topMarginLp(activity, 10));
 
@@ -889,6 +908,7 @@ final class DesignWallpapersTabBuilder {
         private final TextView statusPill;
 
         private int scope;
+        private int chatBlur;
         private int mainBlur;
 
         WallpaperPreviewBanner(
@@ -902,6 +922,7 @@ final class DesignWallpapersTabBuilder {
                 String chatMode,
                 String mainMode,
                 String mainEffectiveMode,
+                int chatBlur,
                 int mainBlur,
                 int initialScope,
                 Bitmap[] chatPhotoHolder,
@@ -914,6 +935,7 @@ final class DesignWallpapersTabBuilder {
             this.chatMode = chatMode;
             this.mainMode = mainMode;
             this.mainEffectiveMode = mainEffectiveMode;
+            this.chatBlur = chatBlur;
             this.mainBlur = mainBlur;
             this.scope = initialScope;
             this.chatPhotoHolder = chatPhotoHolder;
@@ -978,6 +1000,11 @@ final class DesignWallpapersTabBuilder {
             syncPreviewVisuals();
         }
 
+        void setChatBlur(int blur) {
+            this.chatBlur = blur;
+            syncPreviewVisuals();
+        }
+
         void setMainBlur(int blur) {
             this.mainBlur = blur;
             syncPreviewVisuals();
@@ -985,6 +1012,16 @@ final class DesignWallpapersTabBuilder {
 
         private String activeEffectiveMode() {
             return scope == SCOPE_MAIN ? mainEffectiveMode : chatMode;
+        }
+
+        private int activeBlur() {
+            if (scope == SCOPE_CHAT) {
+                return chatBlur;
+            }
+            if (mainEffectiveMode == null) {
+                return 0;
+            }
+            return DesignConfig.MAIN_WALLPAPER_SAME_AS_CHAT.equals(mainMode) ? chatBlur : mainBlur;
         }
 
         private Bitmap activePhoto() {
@@ -999,9 +1036,9 @@ final class DesignWallpapersTabBuilder {
 
         private void syncPreviewVisuals() {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                boolean shouldBlur = scope == SCOPE_MAIN && mainEffectiveMode != null && mainBlur > 0;
-                if (shouldBlur) {
-                    float blurPx = Math.max(1f, mainBlur * 0.65f * d);
+                int blurVal = activeBlur();
+                if (blurVal > 0) {
+                    float blurPx = Math.max(1f, blurVal * 0.65f * d);
                     backdropView.setRenderEffect(
                             RenderEffect.createBlurEffect(blurPx, blurPx, Shader.TileMode.CLAMP));
                 } else {
@@ -1014,15 +1051,8 @@ final class DesignWallpapersTabBuilder {
         }
 
         private String formatStatusPill() {
-            String baseLabel;
-            int blurVal;
-            if (scope == SCOPE_CHAT) {
-                baseLabel = labelForChatMode(chatMode);
-                blurVal = 0;
-            } else {
-                baseLabel = labelForMainMode(mainMode);
-                blurVal = mainEffectiveMode != null ? mainBlur : 0;
-            }
+            String baseLabel = scope == SCOPE_CHAT ? labelForChatMode(chatMode) : labelForMainMode(mainMode);
+            int blurVal = activeBlur();
             if (blurVal > 0) {
                 return baseLabel + " \u00B7 " + blurVal + "px";
             }
@@ -1031,13 +1061,13 @@ final class DesignWallpapersTabBuilder {
 
         private static String labelForChatMode(String mode) {
             if (DesignConfig.WALLPAPER_MODE_GRADIENT.equals(mode)) {
-                return Translator.get(Keys.DesignChatWallpaperGradient);
+                return Translator.get(Keys.DesignWallpaperGradient);
             }
             if (DesignConfig.WALLPAPER_MODE_PATTERN.equals(mode)) {
-                return Translator.get(Keys.DesignChatWallpaperPattern);
+                return Translator.get(Keys.DesignWallpaperPattern);
             }
             if (DesignConfig.WALLPAPER_MODE_IMAGE.equals(mode)) {
-                return Translator.get(Keys.DesignChatWallpaperImage);
+                return Translator.get(Keys.DesignWallpaperPhoto);
             }
             return Translator.get(Keys.DesignChatWallpaperTelegram);
         }
@@ -1047,13 +1077,13 @@ final class DesignWallpapersTabBuilder {
                 return Translator.get(Keys.DesignMainWallpaperSameAsChat);
             }
             if (DesignConfig.MAIN_WALLPAPER_GRADIENT.equals(mode)) {
-                return Translator.get(Keys.DesignMainWallpaperGradient);
+                return Translator.get(Keys.DesignWallpaperGradient);
             }
             if (DesignConfig.MAIN_WALLPAPER_PATTERN.equals(mode)) {
-                return Translator.get(Keys.DesignMainWallpaperPattern);
+                return Translator.get(Keys.DesignWallpaperPattern);
             }
             if (DesignConfig.MAIN_WALLPAPER_IMAGE.equals(mode)) {
-                return Translator.get(Keys.DesignMainWallpaperImage);
+                return Translator.get(Keys.DesignWallpaperPhoto);
             }
             return Translator.get(Keys.DesignMainWallpaperOff);
         }

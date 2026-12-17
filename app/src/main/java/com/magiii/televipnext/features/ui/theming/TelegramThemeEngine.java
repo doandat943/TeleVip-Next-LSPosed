@@ -568,7 +568,7 @@ public final class TelegramThemeEngine {
 
             // Apply immediately on cold boot if theme or custom chat wallpaper is already enabled
             boolean themeActive = isAnyTelegramThemeActive(initial, !Theme.isLight());
-            boolean wpActive = ChatWallpaperEngine.isCustomWallpaperModeActive(initial);
+            boolean wpActive = ChatWallpaperEngine.isWallpaperOverrideActive(initial);
             if (themeActive || wpActive) {
                 scheduleLiveRefresh(themeCls, themeActive);
             }
@@ -1078,12 +1078,14 @@ public final class TelegramThemeEngine {
     static String buildChatWallpaperSignature(DesignConfig.State st) {
         if (st == null) return "";
         String wpMode = DesignConfig.normalizeWallpaperMode(st.telegramChatWallpaperMode);
+        int blur = Math.max(0, Math.min(25, st.telegramChatWallpaperBlur));
         boolean hasPerChat = ChatWallpaperConfig.countOverrides() > 0;
-        if (DesignConfig.WALLPAPER_MODE_TELEGRAM.equals(wpMode) && !hasPerChat) {
+        if (DesignConfig.WALLPAPER_MODE_TELEGRAM.equals(wpMode) && blur == 0 && !hasPerChat) {
             return DesignConfig.WALLPAPER_MODE_TELEGRAM;
         }
         StringBuilder sb = new StringBuilder();
         sb.append(wpMode)
+                .append('|').append(blur)
                 .append('|').append(st.telegramChatWallpaperImageVer)
                 .append('|').append(st.amoledBlackTelegram)
                 .append('|').append(buildAccentSignature(st));

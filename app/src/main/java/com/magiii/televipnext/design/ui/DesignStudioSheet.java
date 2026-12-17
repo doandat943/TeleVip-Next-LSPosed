@@ -36,7 +36,7 @@ import java.util.List;
  *     <li><b>Tab 1 — Style:</b> Horizontal Surface Material carousel, Hide Seen-style collapsible
  *         Telegram Theme switch group, and AMOLED Pure Black toggle.</li>
  *     <li><b>Tab 2 — Wallpapers:</b> Unified Chat &amp; Main Screen switcher with live interactive
- *         preview, miniature wallpaper tiles, and main-screen blur delegated to
+ *         preview, miniature wallpaper tiles, and synchronized blur delegated to
  *         {@link DesignWallpapersTabBuilder}.</li>
  *     <li><b>Tab 3 — Atmosphere:</b> Live preview banner, Off / Auto Seasonal / 8 Cultural &amp;
  *         Holiday packs, motion &amp; explicit accent tint controls, and collapsible Telegram
@@ -69,6 +69,8 @@ public final class DesignStudioSheet {
 
     static final UiOptionSpec OPT_CHAT_WALLPAPER_MODE =
             UiOptionSpec.of("ChatWallpaperMode", Keys.DesignChatWallpaperMode);
+    static final UiOptionSpec OPT_CHAT_WALLPAPER_BLUR =
+            UiOptionSpec.of("ChatWallpaperBlur", Keys.DesignChatWallpaperBlur);
     static final UiOptionSpec OPT_WALLPAPER_OVERRIDE_GROUP_THEMES =
             UiOptionSpec.of("WallpaperOverrideGroupThemes", Keys.DesignWallpaperOverrideGroupThemes, Keys.DesignWallpaperOverrideGroupThemesDesc);
     static final UiOptionSpec OPT_MAIN_WALLPAPER_MODE =
@@ -128,6 +130,7 @@ public final class DesignStudioSheet {
                     OPT_TELEGRAM_BUBBLES,
                     OPT_AMOLED_BLACK,
                     OPT_CHAT_WALLPAPER_MODE,
+                    OPT_CHAT_WALLPAPER_BLUR,
                     OPT_WALLPAPER_OVERRIDE_GROUP_THEMES,
                     OPT_MAIN_WALLPAPER_MODE,
                     OPT_MAIN_WALLPAPER_BLUR,

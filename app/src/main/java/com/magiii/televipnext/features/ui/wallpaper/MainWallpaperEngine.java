@@ -199,7 +199,7 @@ public final class MainWallpaperEngine {
         StringBuilder sb = new StringBuilder();
         sb.append(mode)
                 .append('|').append(st.telegramMainWallpaperImageVer)
-                .append('|').append(st.telegramMainWallpaperBlur)
+                .append('|').append(resolveEffectiveBlur(st))
                 .append('|').append(st.amoledBlackTelegram)
                 .append('|').append(TelegramThemeEngine.buildAccentSignature(st));
         if (DesignConfig.MAIN_WALLPAPER_SAME_AS_CHAT.equals(mode)) {
@@ -290,7 +290,7 @@ public final class MainWallpaperEngine {
         String effectiveMode = resolveEffectiveMode(cfg);
         ColorTokens tokens = PaletteEngine.resolve(!isDark);
         boolean amoled = cfg.amoledBlackTelegram && isDark;
-        int blur = Math.max(0, Math.min(25, cfg.telegramMainWallpaperBlur));
+        int blur = resolveEffectiveBlur(cfg);
         if (DesignConfig.WALLPAPER_MODE_TELEGRAM.equals(effectiveMode)) {
             return resolveNativeTelegramSnapshot(ctx, isDark, amoled, blur);
         }
@@ -356,6 +356,18 @@ public final class MainWallpaperEngine {
             boolean amoled,
             int blur) {
         Drawable nativeWp = Theme.getCachedWallpaperNonBlocking();
+        int effectiveBlur = blur;
+        if (nativeWp instanceof ChatWallpaperEngine.TeleVipWallpaperDrawable) {
+            int bakedBlur = ((ChatWallpaperEngine.TeleVipWallpaperDrawable) nativeWp).blurRadius;
+            if (bakedBlur == blur) {
+                effectiveBlur = 0;
+            } else {
+                Drawable unblurred = ChatWallpaperEngine.getLastNativeWallpaper();
+                if (unblurred != null) {
+                    nativeWp = unblurred;
+                }
+            }
+        }
         if (nativeWp == null) {
             String preloadKey = "tg_preload|" + isDark + "|" + NATIVE_WALLPAPER_EPOCH.get();
             WallpaperBitmapSlot.LookupResult<Bitmap> lookup = BITMAP_SLOT.lookupOrClaim(preloadKey, isDark, true);
@@ -383,25 +395,26 @@ public final class MainWallpaperEngine {
                 + "|" + nativeWp.getClass().getName()
                 + "|" + NATIVE_WALLPAPER_EPOCH.get()
                 + "|" + size[0] + "x" + size[1]
-                + "|" + blur + "|" + isDark + "|" + amoled;
+                + "|" + effectiveBlur + "|" + isDark + "|" + amoled;
 
-        WallpaperBitmapSlot.LookupResult<Bitmap> lookup = BITMAP_SLOT.lookupOrClaim(key, isDark, blur > 0);
+        WallpaperBitmapSlot.LookupResult<Bitmap> lookup = BITMAP_SLOT.lookupOrClaim(key, isDark, effectiveBlur > 0);
         if (lookup.exactHit) {
             return new Snapshot(lookup.value, isDark, amoled);
         }
         Bitmap bmp = lookup.value;
-        if (blur <= 0 || lookup.shouldDispatch) {
+        if (effectiveBlur <= 0 || lookup.shouldDispatch) {
             // Rasterize on the main thread because MotionBackgroundDrawable mutates shared bounds/matrices in draw().
             Bitmap raw = rasterizeNativeWallpaperDrawable(nativeWp, size[0], size[1]);
             if (raw != null) {
-                if (blur <= 0) {
+                if (effectiveBlur <= 0) {
                     BITMAP_SLOT.putImmediate(key, isDark, raw);
                     BITMAP_READY_EPOCH.incrementAndGet();
                     bmp = raw;
                 } else {
+                    final int targetBlur = effectiveBlur;
                     WallpaperRenderer.executor().execute(() -> {
                         try {
-                            Bitmap blurred = WallpaperRenderer.blurBitmap(raw, blur);
+                            Bitmap blurred = WallpaperRenderer.blurBitmap(raw, targetBlur);
                             if (blurred != null && blurred != raw && !raw.isRecycled()) {
                                 raw.recycle();
                             }
@@ -419,14 +432,14 @@ public final class MainWallpaperEngine {
                         }
                     });
                 }
-            } else if (blur > 0) {
+            } else if (effectiveBlur > 0) {
                 BITMAP_SLOT.failInFlight(key);
             }
         }
         return new Snapshot(bmp, isDark, amoled);
     }
 
-    private static Bitmap rasterizeNativeWallpaperDrawable(Drawable nativeWp, int targetW, int targetH) {
+    static Bitmap rasterizeNativeWallpaperDrawable(Drawable nativeWp, int targetW, int targetH) {
         if (nativeWp == null || targetW <= 0 || targetH <= 0) return null;
         try {
             if (nativeWp instanceof BitmapDrawable) {
@@ -520,6 +533,16 @@ public final class MainWallpaperEngine {
             return DesignConfig.normalizeWallpaperMode(cfg.telegramChatWallpaperMode);
         }
         return m;
+    }
+
+    public static int resolveEffectiveBlur(DesignConfig.State cfg) {
+        if (cfg == null) return 0;
+        String m = DesignConfig.normalizeMainWallpaperMode(cfg.telegramMainWallpaperMode);
+        if (DesignConfig.MAIN_WALLPAPER_OFF.equals(m)) return 0;
+        if (DesignConfig.MAIN_WALLPAPER_SAME_AS_CHAT.equals(m)) {
+            return Math.max(0, Math.min(25, cfg.telegramChatWallpaperBlur));
+        }
+        return Math.max(0, Math.min(25, cfg.telegramMainWallpaperBlur));
     }
 
     private static void paintSnapshotToCanvas(Canvas canvas, int width, int height, Snapshot snap, Paint bitmapPaint, Paint overlayPaint, Matrix matrix) {

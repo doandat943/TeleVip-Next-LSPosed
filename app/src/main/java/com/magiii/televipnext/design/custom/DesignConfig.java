@@ -78,6 +78,8 @@ public final class DesignConfig {
         public String telegramChatWallpaperMode = WALLPAPER_MODE_TELEGRAM;
         /** Monotonic version counter bumped whenever user picks or clears a custom chat wallpaper photo. */
         public long telegramChatWallpaperImageVer = 0L;
+        /** Pre-blur radius ({@code 0..25}) applied to chat wallpaper bitmap. */
+        public int telegramChatWallpaperBlur = 0;
         /** Main screen ({@code DialogsActivity}) wallpaper mode ({@code off}, {@code same_as_chat}, {@code gradient}, {@code pattern}, {@code image}). */
         public String telegramMainWallpaperMode = MAIN_WALLPAPER_OFF;
         /** Monotonic version counter bumped whenever user picks or clears a custom main-screen wallpaper photo. */
@@ -103,6 +105,7 @@ public final class DesignConfig {
             c.telegramThemeBubbles = telegramThemeBubbles;
             c.telegramChatWallpaperMode = telegramChatWallpaperMode;
             c.telegramChatWallpaperImageVer = telegramChatWallpaperImageVer;
+            c.telegramChatWallpaperBlur = telegramChatWallpaperBlur;
             c.telegramMainWallpaperMode = telegramMainWallpaperMode;
             c.telegramMainWallpaperImageVer = telegramMainWallpaperImageVer;
             c.telegramMainWallpaperBlur = telegramMainWallpaperBlur;
@@ -119,6 +122,7 @@ public final class DesignConfig {
             particleIntensity = Math.max(0, Math.min(100, particleIntensity));
             telegramChatWallpaperMode = normalizeWallpaperMode(telegramChatWallpaperMode);
             if (telegramChatWallpaperImageVer < 0L) telegramChatWallpaperImageVer = 0L;
+            telegramChatWallpaperBlur = Math.max(0, Math.min(25, telegramChatWallpaperBlur));
             telegramMainWallpaperMode = normalizeMainWallpaperMode(telegramMainWallpaperMode);
             if (telegramMainWallpaperImageVer < 0L) telegramMainWallpaperImageVer = 0L;
             telegramMainWallpaperBlur = Math.max(0, Math.min(25, telegramMainWallpaperBlur));
@@ -238,6 +242,10 @@ public final class DesignConfig {
 
     public static void setTelegramChatWallpaperMode(String mode) {
         update(s -> s.telegramChatWallpaperMode = mode);
+    }
+
+    public static void setTelegramChatWallpaperBlur(int blurRadius) {
+        update(s -> s.telegramChatWallpaperBlur = blurRadius);
     }
 
     public static void setTelegramMainWallpaperMode(String mode) {

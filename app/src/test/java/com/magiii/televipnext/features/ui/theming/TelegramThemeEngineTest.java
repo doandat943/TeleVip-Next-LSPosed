@@ -490,5 +490,13 @@ public class TelegramThemeEngineTest {
 
         st.accentColor = AccentColor.ROSE.slug;
         assertNotEquals(baseSig, TelegramThemeEngine.buildChatWallpaperSignature(st));
+
+        // Chat Blur tracks Telegram native wallpaper too (0 -> bare "telegram", >0 -> distinct signature)
+        DesignConfig.State tgBlur = new DesignConfig.State();
+        tgBlur.telegramChatWallpaperMode = DesignConfig.WALLPAPER_MODE_TELEGRAM;
+        tgBlur.telegramChatWallpaperBlur = 0;
+        assertEquals(DesignConfig.WALLPAPER_MODE_TELEGRAM, TelegramThemeEngine.buildChatWallpaperSignature(tgBlur));
+        tgBlur.telegramChatWallpaperBlur = 12;
+        assertNotEquals(DesignConfig.WALLPAPER_MODE_TELEGRAM, TelegramThemeEngine.buildChatWallpaperSignature(tgBlur));
     }
 }

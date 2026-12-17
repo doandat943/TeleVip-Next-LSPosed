@@ -1866,15 +1866,16 @@ public class Keys {
     public static final String DesignTelegramBubblesDesc = "DesignTelegramBubblesDesc";
     public static final String DesignWallpaperScopeChat = "DesignWallpaperScopeChat";
     public static final String DesignWallpaperScopeMain = "DesignWallpaperScopeMain";
+    public static final String DesignWallpaperGradient = "DesignWallpaperGradient";
+    public static final String DesignWallpaperPattern = "DesignWallpaperPattern";
+    public static final String DesignWallpaperPhoto = "DesignWallpaperPhoto";
+    public static final String DesignWallpaperChoosePhoto = "DesignWallpaperChoosePhoto";
+    public static final String DesignWallpaperClearPhoto = "DesignWallpaperClearPhoto";
+    public static final String DesignWallpaperImageFailedToast = "DesignWallpaperImageFailedToast";
     public static final String DesignChatWallpaperMode = "DesignChatWallpaperMode";
     public static final String DesignChatWallpaperTelegram = "DesignChatWallpaperTelegram";
-    public static final String DesignChatWallpaperGradient = "DesignChatWallpaperGradient";
-    public static final String DesignChatWallpaperPattern = "DesignChatWallpaperPattern";
-    public static final String DesignChatWallpaperImage = "DesignChatWallpaperImage";
-    public static final String DesignChatWallpaperPickImage = "DesignChatWallpaperPickImage";
-    public static final String DesignChatWallpaperClearImage = "DesignChatWallpaperClearImage";
+    public static final String DesignChatWallpaperBlur = "DesignChatWallpaperBlur";
     public static final String DesignChatWallpaperSavedToast = "DesignChatWallpaperSavedToast";
-    public static final String DesignChatWallpaperFailedToast = "DesignChatWallpaperFailedToast";
 
     // Login SMS Fee Bypass & QR Code Login
     public static final String LoginQrButton = "LoginQrButton";
@@ -1978,7 +1979,6 @@ public class Keys {
     public static final String PerChatWallpaperTitle = "PerChatWallpaperTitle";
     public static final String PerChatWallpaperSubtitle = "PerChatWallpaperSubtitle";
     public static final String PerChatWallpaperDefault = "PerChatWallpaperDefault";
-    public static final String PerChatWallpaperPickPhoto = "PerChatWallpaperPickPhoto";
     public static final String PerChatWallpaperReset = "PerChatWallpaperReset";
     public static final String PerChatWallpaperActiveBadge = "PerChatWallpaperActiveBadge";
     public static final String DesignWallpaperOverrideGroupThemes = "DesignWallpaperOverrideGroupThemes";
@@ -2056,13 +2056,7 @@ public class Keys {
     public static final String DesignMainWallpaperMode = "DesignMainWallpaperMode";
     public static final String DesignMainWallpaperOff = "DesignMainWallpaperOff";
     public static final String DesignMainWallpaperSameAsChat = "DesignMainWallpaperSameAsChat";
-    public static final String DesignMainWallpaperGradient = "DesignMainWallpaperGradient";
-    public static final String DesignMainWallpaperPattern = "DesignMainWallpaperPattern";
-    public static final String DesignMainWallpaperImage = "DesignMainWallpaperImage";
-    public static final String DesignMainWallpaperPickImage = "DesignMainWallpaperPickImage";
-    public static final String DesignMainWallpaperClearImage = "DesignMainWallpaperClearImage";
     public static final String DesignMainWallpaperSavedToast = "DesignMainWallpaperSavedToast";
-    public static final String DesignMainWallpaperFailedToast = "DesignMainWallpaperFailedToast";
     public static final String DesignMainWallpaperBlur = "DesignMainWallpaperBlur";
     public static final String BubbleTranslateSectionTitle = "BubbleTranslateSectionTitle";
     public static final String BubbleTranslate = "BubbleTranslate";

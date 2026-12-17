@@ -75,6 +75,15 @@ public class MainWallpaperConfigTest {
 
         same.telegramChatWallpaperMode = DesignConfig.WALLPAPER_MODE_IMAGE;
         assertEquals(DesignConfig.WALLPAPER_MODE_IMAGE, MainWallpaperEngine.resolveEffectiveMode(same));
+
+        // Match Chat mirrors Chat Blur and ignores independent Main Blur
+        same.telegramChatWallpaperBlur = 11;
+        same.telegramMainWallpaperBlur = 22;
+        assertEquals(11, MainWallpaperEngine.resolveEffectiveBlur(same));
+        same.telegramMainWallpaperMode = DesignConfig.MAIN_WALLPAPER_GRADIENT;
+        assertEquals(22, MainWallpaperEngine.resolveEffectiveBlur(same));
+        same.telegramMainWallpaperMode = DesignConfig.MAIN_WALLPAPER_OFF;
+        assertEquals(0, MainWallpaperEngine.resolveEffectiveBlur(same));
     }
 
     @Test
@@ -203,5 +212,15 @@ public class MainWallpaperConfigTest {
 
         st.accentColor = "emerald";
         assertTrue(!matCleanSig.equals(MainWallpaperEngine.buildMainWallpaperSignature(st)));
+
+        // When Match Chat is active, signature tracks Chat Blur and ignores Main Blur
+        st.telegramMainWallpaperMode = DesignConfig.MAIN_WALLPAPER_SAME_AS_CHAT;
+        st.telegramChatWallpaperBlur = 6;
+        st.telegramMainWallpaperBlur = 0;
+        String matchBase = MainWallpaperEngine.buildMainWallpaperSignature(st);
+        st.telegramMainWallpaperBlur = 20;
+        assertEquals(matchBase, MainWallpaperEngine.buildMainWallpaperSignature(st));
+        st.telegramChatWallpaperBlur = 15;
+        assertTrue(!matchBase.equals(MainWallpaperEngine.buildMainWallpaperSignature(st)));
     }
 }

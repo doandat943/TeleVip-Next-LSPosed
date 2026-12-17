@@ -67,9 +67,9 @@ public final class PerChatWallpaperSheet {
                 final int[] selectedIdx = {resolveModeIndex(cur != null ? cur.mode : null)};
                 String[] modeLabels = {
                         Translator.get(Keys.PerChatWallpaperDefault),
-                        Translator.get(Keys.DesignChatWallpaperGradient),
-                        Translator.get(Keys.DesignChatWallpaperPattern),
-                        Translator.get(Keys.DesignChatWallpaperImage)
+                        Translator.get(Keys.DesignWallpaperGradient),
+                        Translator.get(Keys.DesignWallpaperPattern),
+                        Translator.get(Keys.DesignWallpaperPhoto)
                 };
 
                 final Runnable pickPhoto = () -> UiFilePicker.openDocument(activity, "image/*", null, uri -> {
@@ -85,7 +85,7 @@ public final class PerChatWallpaperSheet {
                             }
                             if (dismissed.get()) return;
                             if (!saved) {
-                                sheet.showToast(Translator.get(Keys.DesignChatWallpaperFailedToast));
+                                sheet.showToast(Translator.get(Keys.DesignWallpaperImageFailedToast));
                                 rebind[0].run();
                                 return;
                             }
@@ -135,7 +135,7 @@ public final class PerChatWallpaperSheet {
                 if (cur != null && DesignConfig.WALLPAPER_MODE_IMAGE.equals(cur.mode)) {
                     UiSheetComponents.addActionRow(
                             activity, p, mediumTf, rtl, modeCard,
-                            Translator.get(Keys.PerChatWallpaperPickPhoto),
+                            Translator.get(Keys.DesignWallpaperChoosePhoto),
                             p.tokens.accentText,
                             true,
                             pickPhoto);
