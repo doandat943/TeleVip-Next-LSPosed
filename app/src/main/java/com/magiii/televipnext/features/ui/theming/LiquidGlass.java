@@ -22,6 +22,7 @@ import com.magiii.televipnext.core.config.ConfigManager;
 import com.magiii.televipnext.core.config.ConfigPreferences;
 import com.magiii.televipnext.design.custom.DesignConfig;
 import com.magiii.televipnext.xposed.BaseMethodHook;
+import com.magiii.televipnext.xposed.ReflectHelper;
 import com.magiii.televipnext.xposed.pipelines.MessageBubblePipeline;
 import com.magiii.televipnext.xposed.HMethod;
 import com.magiii.televipnext.core.i18n.Keys;
@@ -178,9 +179,14 @@ public class LiquidGlass {
             Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<Object, int[]> LIVE_CAPTURE_POSITIONS =
             Collections.synchronizedMap(new WeakHashMap<>());
+    private static final String EXTRA_HIDDEN_HEADER_GLASS = "tv_lg_hidden_header_glass";
     private static final Map<Object, DialogsHeaderState> LIVE_DIALOGS_HEADERS =
             Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Map<View, Object> GLASS_ACTION_BAR_TO_DIALOGS =
+            Collections.synchronizedMap(new WeakHashMap<>());
     private static volatile ActionBarGlassSymbols cachedHeaderSymbols;
+    private static volatile boolean dialogsSearchProgressChecked;
+    private static volatile Field cachedDialogsSearchProgressField;
 
     private static final ThreadLocal<Boolean> IN_SHADER_VALIDATION = new ThreadLocal<>();
     private static final ThreadLocal<Boolean> IN_REAPPLY_BLUR = new ThreadLocal<>();
@@ -237,6 +243,8 @@ public class LiquidGlass {
         boolean savedActionModeBg;
         int origActionModeFirstLeftMargin;
         boolean savedActionModeFirstLeftMargin;
+        float lastHeaderGlassAlpha = 1f;
+        boolean headerGlassAlphaMutated;
 
         DialogsHeaderState(ViewGroup actionBar) {
             this.actionBarRef = new WeakReference<>(actionBar);
@@ -445,6 +453,55 @@ public class LiquidGlass {
         if (!headerGlass) return false;
         if (mode == MODE_OFF || mode == MODE_NO_BLUR) return false;
         return mode != MODE_DEFAULT || nativeCanBlur;
+    }
+
+    /**
+     * Returns the {@code [0, 1]} alpha multiplier for {@code DialogsActivity}'s native floating
+     * ActionBar glass pills, matching Telegram's own {@code DialogsActivity} title fade during
+     * search ({@code 1 - clamp(searchProgress * 2, 0, 1)}) and hiding completely when legacy
+     * ActionBar search is active.
+     */
+    public static float computeDialogsHeaderGlassAlpha(float searchProgress, boolean searchFieldVisible) {
+        if (searchFieldVisible) return 0f;
+        if (searchProgress <= 0f) return 1f;
+        float fade = 1f - searchProgress * 2f;
+        return fade <= 0f ? 0f : (fade >= 1f ? 1f : fade);
+    }
+
+    /**
+     * Suppresses Telegram's rectangular {@code DialogsActivity$ContentView#drawBlurRect} header
+     * slab only while native floating ActionBar glass owns the header, allowing Telegram's native
+     * search header backdrop to render as soon as search opens.
+     */
+    public static boolean shouldSuppressDialogsDrawBlurRect(float searchProgress, boolean searchFieldVisible) {
+        return !searchFieldVisible && searchProgress <= 0.001f;
+    }
+
+    /**
+     * Reads {@code DialogsActivity#searchProgress} ({@code 0f..1f}) without requiring Liquid Glass
+     * hooks to be active, so both {@link LiquidGlass} and {@code MainWallpaperEngine} share a
+     * single cached reflection lookup.
+     */
+    public static float getDialogsSearchProgress(Object dialogsActivity) {
+        if (dialogsActivity == null) return 0f;
+        Field f = cachedDialogsSearchProgressField;
+        if (f == null && !dialogsSearchProgressChecked) {
+            f = MappedReflect.resolveField(dialogsActivity.getClass(), "DialogsActivity", "searchProgress");
+            if (f != null && f.getType() == float.class) {
+                cachedDialogsSearchProgressField = f;
+            }
+            if (f != null || ObfuscationManager.peekCurrent() != null) {
+                dialogsSearchProgressChecked = true;
+            }
+        }
+        if (f == null) return 0f;
+        try {
+            float v = f.getFloat(dialogsActivity);
+            if (Float.isNaN(v) || v <= 0f) return 0f;
+            return Math.min(1f, v);
+        } catch (Throwable ignored) {
+            return 0f;
+        }
     }
 
     public static float computeThickness(float originalThickness, float width, float height, int thicknessPercent) {
@@ -1588,6 +1645,61 @@ public class LiquidGlass {
             });
         }
 
+        Method abDispatchDraw = ReflectHelper.findMethodInHierarchy(abCls, "dispatchDraw", false, Canvas.class);
+        if (abDispatchDraw != null) {
+            HMethod.hookMethod(abDispatchDraw, new BaseMethodHook() {
+                @Override
+                protected void beforeMethod(MethodHookParam param) {
+                    if (!(param.thisObject instanceof View)) return;
+                    View ab = (View) param.thisObject;
+                    Object da = GLASS_ACTION_BAR_TO_DIALOGS.get(ab);
+                    if (da == null) return;
+                    DialogsHeaderState state = LIVE_DIALOGS_HEADERS.get(da);
+                    if (state == null || !state.glassActive) return;
+                    try {
+                        float sp = getDialogsSearchProgress(da);
+                        boolean sfv = MappedReflect.getBoolean(ab, "ActionBar", "isSearchFieldVisible", false);
+                        float factor = computeDialogsHeaderGlassAlpha(sp, sfv);
+                        state.lastHeaderGlassAlpha = factor;
+                        if (factor <= 0.001f) {
+                            Object titleDr = syms.abGlassTitle.get(ab);
+                            Object backDr = syms.abGlassBack.get(ab);
+                            Object menuDr = syms.abGlassMenu.get(ab);
+                            if (titleDr != null || backDr != null || menuDr != null) {
+                                param.setObjectExtra(EXTRA_HIDDEN_HEADER_GLASS, new Object[]{titleDr, backDr, menuDr});
+                                if (titleDr != null) syms.abGlassTitle.set(ab, null);
+                                if (backDr != null) syms.abGlassBack.set(ab, null);
+                                if (menuDr != null) syms.abGlassMenu.set(ab, null);
+                            }
+                        } else if (factor < 0.999f || state.headerGlassAlphaMutated) {
+                            int alpha = clamp(Math.round(255f * factor), 0, 255);
+                            Object titleDr = syms.abGlassTitle.get(ab);
+                            if (titleDr instanceof Drawable) ((Drawable) titleDr).setAlpha(alpha);
+                            Object backDr = syms.abGlassBack.get(ab);
+                            if (backDr instanceof Drawable) ((Drawable) backDr).setAlpha(alpha);
+                            state.headerGlassAlphaMutated = factor < 0.999f;
+                        }
+                    } catch (Throwable ignored) {
+                    }
+                }
+
+                @Override
+                protected void afterMethod(MethodHookParam param) {
+                    Object extra = param.getObjectExtra(EXTRA_HIDDEN_HEADER_GLASS);
+                    if (!(extra instanceof Object[]) || !(param.thisObject instanceof View)) return;
+                    Object[] saved = (Object[]) extra;
+                    if (saved.length < 3) return;
+                    View ab = (View) param.thisObject;
+                    try {
+                        if (saved[0] != null) syms.abGlassTitle.set(ab, saved[0]);
+                        if (saved[1] != null) syms.abGlassBack.set(ab, saved[1]);
+                        if (saved[2] != null) syms.abGlassMenu.set(ab, saved[2]);
+                    } catch (Throwable ignored) {
+                    }
+                }
+            });
+        }
+
         final Field fDa = daField;
         final boolean isFiveArg = drawBlurMethod.getParameterTypes().length == 5;
         drawBlurMethod.setAccessible(true);
@@ -1605,7 +1717,14 @@ public class LiquidGlass {
                     if (da == null) return;
                     if (syncDialogsHeaderGlass(da, getSnapshot())) {
                         ViewGroup ab = getDialogsActionBar(syms, da);
-                        if (ab == null || !MappedReflect.getBoolean(ab, "ActionBar", "isSearchFieldVisible", false)) {
+                        float sp = getDialogsSearchProgress(da);
+                        boolean sfv = ab != null && MappedReflect.getBoolean(ab, "ActionBar", "isSearchFieldVisible", false);
+                        DialogsHeaderState state = LIVE_DIALOGS_HEADERS.get(da);
+                        if (ab != null && state != null
+                                && Math.abs(state.lastHeaderGlassAlpha - computeDialogsHeaderGlassAlpha(sp, sfv)) > 0.001f) {
+                            ab.invalidate();
+                        }
+                        if (shouldSuppressDialogsDrawBlurRect(sp, sfv)) {
                             param.setResult(null);
                         }
                     }
@@ -1787,8 +1906,20 @@ public class LiquidGlass {
                 if (syms.abUpdateColors != null) {
                     syms.abUpdateColors.invoke(ab);
                 }
+                GLASS_ACTION_BAR_TO_DIALOGS.put(ab, da);
                 state.glassActive = true;
             } else {
+                GLASS_ACTION_BAR_TO_DIALOGS.remove(ab);
+                if (state.headerGlassAlphaMutated) {
+                    if (state.glassTitleDrawable instanceof Drawable) {
+                        ((Drawable) state.glassTitleDrawable).setAlpha(255);
+                    }
+                    if (state.glassBackDrawable instanceof Drawable) {
+                        ((Drawable) state.glassBackDrawable).setAlpha(255);
+                    }
+                    state.headerGlassAlphaMutated = false;
+                }
+                state.lastHeaderGlassAlpha = 1f;
                 syms.abGlassEnabled.setBoolean(ab, false);
                 syms.abGlassTitle.set(ab, null);
                 syms.abGlassBack.set(ab, null);

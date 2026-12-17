@@ -64,5 +64,6 @@ public class Telegram1346MappingIntegrationTest {
         assertNotNull("BlurredBackgroundProviderImpl#actionBarGlass", methodMap.get("BlurredBackgroundProviderImpl#actionBarGlass"));
         assertNotNull("BaseFragment#resourceProvider", fieldMap.get("BaseFragment#resourceProvider"));
         assertNotNull("DialogsActivity#iBlur3FactoryGlass", fieldMap.get("DialogsActivity#iBlur3FactoryGlass"));
+        assertNotNull("DialogsActivity#searchProgress", fieldMap.get("DialogsActivity#searchProgress"));
     }
 }

@@ -772,6 +772,14 @@ public final class TelegramThemeEngine {
         return getLiveTelegramColorByKeyName("windowBackgroundWhite", fallback);
     }
 
+    /**
+     * Reads Telegram's live {@code Theme.key_windowBackgroundWhite} ARGB color (respecting active
+     * TeleVip theme/AMOLED overrides when enabled).
+     */
+    public static int getLiveWindowBackgroundWhiteColor(int fallback) {
+        return getLiveTelegramColorByKeyName("windowBackgroundWhite", fallback);
+    }
+
     private static int getLiveTelegramColorByKeyName(String keyName, int fallback) {
         if (keyName == null || Utils.classLoader == null) return fallback;
         try {

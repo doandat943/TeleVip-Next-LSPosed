@@ -223,4 +223,14 @@ public class MainWallpaperConfigTest {
         st.telegramChatWallpaperBlur = 15;
         assertTrue(!matchBase.equals(MainWallpaperEngine.buildMainWallpaperSignature(st)));
     }
+
+    @Test
+    public void searchOverlayAlphaTracksDialogsSearchProgress() {
+        assertEquals(0, MainWallpaperEngine.computeSearchOverlayAlpha(Float.NaN));
+        assertEquals(0, MainWallpaperEngine.computeSearchOverlayAlpha(-0.2f));
+        assertEquals(0, MainWallpaperEngine.computeSearchOverlayAlpha(0.0f));
+        assertEquals(128, MainWallpaperEngine.computeSearchOverlayAlpha(0.5f));
+        assertEquals(255, MainWallpaperEngine.computeSearchOverlayAlpha(1.0f));
+        assertEquals(255, MainWallpaperEngine.computeSearchOverlayAlpha(1.5f));
+    }
 }

@@ -275,4 +275,19 @@ public class LiquidGlassTest {
             }
         }
     }
+
+    @Test
+    public void dialogsHeaderGlassAlphaAndDrawBlurRectPolicyFollowSearchState() {
+        assertEquals(1.0f, LiquidGlass.computeDialogsHeaderGlassAlpha(0.0f, false), 0.001f);
+        assertEquals(1.0f, LiquidGlass.computeDialogsHeaderGlassAlpha(-0.5f, false), 0.001f);
+        assertEquals(0.5f, LiquidGlass.computeDialogsHeaderGlassAlpha(0.25f, false), 0.001f);
+        assertEquals(0.0f, LiquidGlass.computeDialogsHeaderGlassAlpha(0.5f, false), 0.001f);
+        assertEquals(0.0f, LiquidGlass.computeDialogsHeaderGlassAlpha(1.0f, false), 0.001f);
+        assertEquals(0.0f, LiquidGlass.computeDialogsHeaderGlassAlpha(0.0f, true), 0.001f);
+
+        assertTrue(LiquidGlass.shouldSuppressDialogsDrawBlurRect(0.0f, false));
+        assertFalse(LiquidGlass.shouldSuppressDialogsDrawBlurRect(0.05f, false));
+        assertFalse(LiquidGlass.shouldSuppressDialogsDrawBlurRect(1.0f, false));
+        assertFalse(LiquidGlass.shouldSuppressDialogsDrawBlurRect(0.0f, true));
+    }
 }

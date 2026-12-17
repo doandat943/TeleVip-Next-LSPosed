@@ -98,6 +98,8 @@ public final class MainWallpaperEngine {
     private static final Set<Class<?>> HOOKED_CAPTURE_CLASSES = Collections.synchronizedSet(new HashSet<>());
     private static final Map<View, Snapshot> CONTENT_SNAPSHOTS =
             Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Map<View, WeakReference<Object>> CONTENT_TO_DIALOGS =
+            Collections.synchronizedMap(new WeakHashMap<>());
     private static final Set<Class<?>> HOOKED_CONTENT_CLASSES = Collections.synchronizedSet(new HashSet<>());
     private static final AtomicLong NATIVE_WALLPAPER_EPOCH = new AtomicLong(0L);
     private static final AtomicLong BITMAP_READY_EPOCH = new AtomicLong(0L);
@@ -261,6 +263,7 @@ public final class MainWallpaperEngine {
 
             if (!enabled) {
                 CONTENT_SNAPSHOTS.remove(contentView);
+                CONTENT_TO_DIALOGS.remove(contentView);
                 restoreOpaqueListBackgrounds(state);
                 restoreFadeViews(state);
                 contentView.invalidate();
@@ -270,6 +273,7 @@ public final class MainWallpaperEngine {
             ensureBlurCaptureHooked(dialogsActivity);
             if (!ensureContentViewDispatchDrawHooked(contentView)) {
                 CONTENT_SNAPSHOTS.remove(contentView);
+                CONTENT_TO_DIALOGS.remove(contentView);
                 return;
             }
 
@@ -277,6 +281,7 @@ public final class MainWallpaperEngine {
             boolean isDark = !Theme.isLight();
             Snapshot snap = resolveSnapshot(ctx, cfg, isDark);
             CONTENT_SNAPSHOTS.put(contentView, snap);
+            CONTENT_TO_DIALOGS.put(contentView, new WeakReference<>(dialogsActivity));
 
             clearOpaqueListBackgrounds(contentView, state);
             suppressFadeViews(state, contentView);
@@ -545,6 +550,44 @@ public final class MainWallpaperEngine {
         return Math.max(0, Math.min(25, cfg.telegramMainWallpaperBlur));
     }
 
+    /**
+     * Returns the {@code [0, 255]} alpha of the {@code windowBackgroundWhite} backdrop painted
+     * over the main wallpaper during {@code DialogsActivity} search transitions. Telegram clears
+     * {@code SearchViewPager}'s background once the open animation ends, relying on
+     * {@code ContentView} painting {@code windowBackgroundWhite}.
+     */
+    public static int computeSearchOverlayAlpha(float searchProgress) {
+        if (Float.isNaN(searchProgress) || searchProgress <= 0f) return 0;
+        if (searchProgress >= 1f) return 255;
+        return Math.round(searchProgress * 255f);
+    }
+
+    private static int resolveSearchBackdropColor(Snapshot snap) {
+        int fallback = snap.isDark ? (snap.amoled ? 0xFF000000 : 0xFF1C242F) : 0xFFFFFFFF;
+        return TelegramThemeEngine.getLiveWindowBackgroundWhiteColor(fallback);
+    }
+
+    private static void paintContentBackground(
+            Canvas canvas,
+            int width,
+            int height,
+            Snapshot snap,
+            float searchProgress,
+            Paint bitmapPaint,
+            Paint overlayPaint,
+            Matrix matrix) {
+        if (canvas == null || width <= 0 || height <= 0 || snap == null) return;
+        int searchAlpha = computeSearchOverlayAlpha(searchProgress);
+        if (searchAlpha < 255) {
+            paintSnapshotToCanvas(canvas, width, height, snap, bitmapPaint, overlayPaint, matrix);
+        }
+        if (searchAlpha > 0) {
+            int bg = resolveSearchBackdropColor(snap);
+            overlayPaint.setColor((searchAlpha << 24) | (bg & 0x00FFFFFF));
+            canvas.drawRect(0f, 0f, width, height, overlayPaint);
+        }
+    }
+
     private static void paintSnapshotToCanvas(Canvas canvas, int width, int height, Snapshot snap, Paint bitmapPaint, Paint overlayPaint, Matrix matrix) {
         if (canvas == null || width <= 0 || height <= 0 || snap == null) return;
         if (snap.bitmap != null && !snap.bitmap.isRecycled()) {
@@ -588,7 +631,10 @@ public final class MainWallpaperEngine {
                         int w = view.getWidth();
                         int h = view.getHeight();
                         if (w <= 0 || h <= 0) return;
-                        paintSnapshotToCanvas((Canvas) param.args[0], w, h, snap, bmpPaint, overlayPaint, matrix);
+                        WeakReference<Object> dialogsRef = CONTENT_TO_DIALOGS.get(view);
+                        Object dialogs = dialogsRef != null ? dialogsRef.get() : null;
+                        float searchProgress = LiquidGlass.getDialogsSearchProgress(dialogs);
+                        paintContentBackground((Canvas) param.args[0], w, h, snap, searchProgress, bmpPaint, overlayPaint, matrix);
                     }
                 });
             }
@@ -631,12 +677,13 @@ public final class MainWallpaperEngine {
                             int h = contentView.getHeight();
                             if (w <= 0 || h <= 0) return;
 
+                            float searchProgress = LiquidGlass.getDialogsSearchProgress(dialogs);
                             Canvas canvas = (Canvas) param.args[0];
                             RectF rect = (RectF) param.args[1];
                             int sc = canvas.save();
                             try {
                                 canvas.clipRect(rect);
-                                paintSnapshotToCanvas(canvas, w, h, snap, bmpPaint, overlayPaint, matrix);
+                                paintContentBackground(canvas, w, h, snap, searchProgress, bmpPaint, overlayPaint, matrix);
                             } finally {
                                 canvas.restoreToCount(sc);
                             }

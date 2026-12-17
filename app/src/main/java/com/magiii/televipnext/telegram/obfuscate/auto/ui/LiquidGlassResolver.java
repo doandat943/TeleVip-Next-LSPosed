@@ -540,7 +540,58 @@ public final class LiquidGlassResolver {
         if (!scanDialogsHeaderBlur(ctx, scanner, daDesc, true, rpOut)) {
             scanDialogsHeaderBlur(ctx, scanner, daDesc, false, rpOut);
         }
+        resolveDialogsSearchProgress(ctx, scanner, daDesc, ctx.resolvedDescOrRaw(ClassNames.DIALOGS_CONTENT_VIEW));
         return rpOut[0];
+    }
+
+    private static void resolveDialogsSearchProgress(
+            MappingContext ctx, DexScanner scanner, String daDesc, String cvDesc) {
+        if (daDesc == null) return;
+        if (MappingContext.hasFieldNamed(scanner, daDesc, "searchProgress")) {
+            ctx.addField("DialogsActivity", "searchProgress", "searchProgress");
+            return;
+        }
+        Set<String> cvReadFloats = new HashSet<>();
+        if (cvDesc != null) {
+            for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(
+                    cvDesc, "dispatchDraw", new String[]{"Landroid/graphics/Canvas;"}, daDesc)) {
+                if ("F".equals(rf.typeDesc)) {
+                    cvReadFloats.add(rf.name);
+                }
+            }
+        }
+        String bestWithConst = null;
+        String bestSmallest = null;
+        int bestSmallestSize = Integer.MAX_VALUE;
+        for (DexScanner.MethodInfo m : scanner.getMethods(daDesc)) {
+            if (m.isStatic || !"V".equals(m.returnDesc)
+                    || m.paramDescs.length != 1 || !"F".equals(m.paramDescs[0])) {
+                continue;
+            }
+            Set<String> writtenFloats = new HashSet<>();
+            for (DexScanner.FieldInfo wf : scanner.getWrittenFieldsInMethod(
+                    daDesc, m.name, m.paramDescs, daDesc)) {
+                if ("F".equals(wf.typeDesc)) {
+                    writtenFloats.add(wf.name);
+                }
+            }
+            if (writtenFloats.size() != 1) continue;
+            String field = writtenFloats.iterator().next();
+            if (!cvReadFloats.isEmpty() && !cvReadFloats.contains(field)) continue;
+            if (m.containsConstInt(32768)) {
+                bestWithConst = field;
+                break;
+            }
+            int size = m.getInsnsSize();
+            if (size > 0 && size < bestSmallestSize) {
+                bestSmallestSize = size;
+                bestSmallest = field;
+            }
+        }
+        String resolved = bestWithConst != null ? bestWithConst : bestSmallest;
+        if (resolved != null) {
+            ctx.addField("DialogsActivity", "searchProgress", resolved);
+        }
     }
 
     private static boolean scanDialogsHeaderBlur(
