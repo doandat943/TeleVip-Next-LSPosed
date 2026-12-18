@@ -1532,6 +1532,7 @@ public class AutoResolverBugRegressionTest {
             String waveDesc = "Lorg/telegram/ui/Components/dy0;";
             String ucDesc = "Lorg/telegram/messenger/UserConfig;";
             String cmDesc = "Lorg/telegram/tgnet/ConnectionsManager;";
+            String asrDesc = "Lorg/telegram/ui/Dictation/DictationAsr;";
 
             fix.addClass(moDesc, "Ljava/lang/Object;", 0x0001);
             ClassSpec tlMsg = fix.addClass(tlMsgDesc, "Ljava/lang/Object;", 0x0001);
@@ -1546,6 +1547,11 @@ public class AutoResolverBugRegressionTest {
                     .methods.add(new MethodSpec(cmDesc, "t", new ProtoSpec("I"), 0x0001, new short[]{0x0012, 0x000f}, 2, 1));
 
             fix.addString("sending Transcription request, msg_id=");
+            fix.addString("asr_local_premium");
+
+            ClassSpec asr = fix.addClass(asrDesc, "Ljava/lang/Object;", 0x0001);
+            MethodSpec asrLocal = new MethodSpec(asrDesc, "E", new ProtoSpec("Z", "I"), 0x0009, null, 3, 1);
+            asr.methods.add(asrLocal);
 
             ClassSpec tb = fix.addClass(tbDesc, "Ljava/lang/Object;", 0x0001);
             tb.fields.add(new FieldSpec(tbDesc, "r", cellDesc, 0x0001));
@@ -1556,11 +1562,18 @@ public class AutoResolverBugRegressionTest {
             MethodSpec onTap = new MethodSpec(tbDesc, "G", new ProtoSpec("V", "Z"), 0x0001, null, 6, 2);
             MethodSpec lock = new MethodSpec(tbDesc, "R", new ProtoSpec("Z", moDesc), 0x0009, null, 3, 1);
             MethodSpec stale = new MethodSpec(tbDesc, "s", new ProtoSpec("Z", moDesc), 0x0009, null, 3, 1);
-            tb.methods.addAll(Arrays.asList(init, tp, onTap, lock, stale));
+            MethodSpec useLocal = new MethodSpec(tbDesc, "X", new ProtoSpec("Z", moDesc), 0x0009, null, 3, 1);
+            tb.methods.addAll(Arrays.asList(init, tp, onTap, lock, stale, useLocal));
 
             List<MethodSpec> mList = new ArrayList<>();
             List<short[]> cList = new ArrayList<>();
             fix.delayedCode.add(() -> {
+                mList.add(asrLocal);
+                cList.add(new short[]{
+                        0x006e, (short) (int) fix.methIdx.get(ucDesc + "#p[]->Z"), 0x0000,
+                        0x001a, (short) (int) fix.strIdx.get("asr_local_premium"),
+                        0x0012, 0x000f
+                });
                 mList.add(init);
                 cList.add(new short[]{
                         0x005c, (short) (int) fix.fieldIdx.get(tbDesc + "#z:Z"),
@@ -1591,6 +1604,11 @@ public class AutoResolverBugRegressionTest {
                         0x006e, (short) (int) fix.methIdx.get(ucDesc + "#p[]->Z"), 0x0000,
                         0x0012, 0x000f
                 });
+                mList.add(useLocal);
+                cList.add(new short[]{
+                        0x0071, (short) (int) fix.methIdx.get(asrDesc + "#E[I]->Z"), 0x0000,
+                        0x0012, 0x000f
+                });
             });
 
             DexScanner scanner = fix.buildAndOpen(mList, cList);
@@ -1609,6 +1627,9 @@ public class AutoResolverBugRegressionTest {
             assertEquals("G", ctx.methodMap.get("TranscribeButton#onTap"));
             assertEquals("R", ctx.methodMap.get("TranscribeButton#showTranscribeLock"));
             assertEquals("s", ctx.methodMap.get("TranscribeButton#isLocalStale"));
+            assertEquals("X", ctx.methodMap.get("TranscribeButton#useLocal"));
+            assertEquals("org.telegram.ui.Dictation.DictationAsr", ctx.classMap.get(ClassNames.DICTATION_ASR));
+            assertEquals("E", ctx.methodMap.get("DictationAsr#isLocalTranscription"));
             assertEquals("r", ctx.fieldMap.get("TranscribeButton#parent"));
             assertEquals("x", ctx.fieldMap.get("TranscribeButton#premium"));
             assertEquals("y0", ctx.fieldMap.get("TLRPC$Message#voiceTranscription"));
