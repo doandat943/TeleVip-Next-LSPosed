@@ -199,10 +199,88 @@ public class ShowProfileIdDcTest {
     }
 
     @Test
-    public void profileIdPositionRespectsTopPreference() {
-        assertEquals(2, ShowProfileIdDc.resolveInsertPosition(true, 2, 4, 6, 7));
-        assertEquals(5, ShowProfileIdDc.resolveInsertPosition(false, 2, 4, 6, 7));
-        assertEquals(7, ShowProfileIdDc.resolveInsertPosition(false, -1, -1, 6, 7));
+    public void resolveSectionInsertPosition_placesAfterLeadingSpacersAndSkipsSettings() {
+        // Modern Telegram 13.x user profile: emptyRow(11), bio(3), username(19), infoSection(26)
+        assertEquals(1, ShowProfileIdDc.resolveSectionInsertPosition(new int[]{11, 3, 19, 26}));
+        // Classic / Forkgram profile: emptyRow2(31), infoHeader(1), phone(2), infoSection(7)
+        assertEquals(1, ShowProfileIdDc.resolveSectionInsertPosition(new int[]{31, 1, 2, 7}));
+        // Multiple leading spacers
+        assertEquals(2, ShowProfileIdDc.resolveSectionInsertPosition(new int[]{11, 28, 2, 26}));
+        // Settings screen contains VIEW_TYPE_VERSION (14) -> never inject
+        assertEquals(-1, ShowProfileIdDc.resolveSectionInsertPosition(new int[]{11, 1, 2, 14}));
+        // Empty or padding-only list -> never inject
+        assertEquals(-1, ShowProfileIdDc.resolveSectionInsertPosition(new int[]{11, 12}));
+        assertEquals(-1, ShowProfileIdDc.resolveSectionInsertPosition(new int[0]));
+    }
+
+    @Test
+    public void buildSection_collapsesUnavailableItemsAndExpandsOnDemand() {
+        // ID & DC available, PeerInfo enabled on human user with 0 server fields -> collapsed toggle row
+        ShowProfileIdDc.InjectedRows collapsed = ShowProfileIdDc.buildSection(
+                1, true, true, true, null, null, false);
+        assertNotNull(collapsed);
+        assertEquals(4, collapsed.size());
+        assertEquals(2, collapsed.unavailableCount);
+        assertFalse(collapsed.unavailableExpanded);
+        assertEquals(ShowProfileIdDc.EntryKind.HEADER, collapsed.findByPosition(1).kind);
+        assertFalse(collapsed.findByPosition(1).isClickable());
+        assertEquals(ShowProfileIdDc.EntryKind.ID_DC, collapsed.findByPosition(2).kind);
+        assertTrue(collapsed.findByPosition(2).dividerAfter);
+        assertEquals(ShowProfileIdDc.EntryKind.UNAVAILABLE_TOGGLE, collapsed.findByPosition(3).kind);
+        assertTrue(collapsed.findByPosition(3).isClickable());
+        assertEquals(ShowProfileIdDc.EntryKind.SHADOW, collapsed.findByPosition(4).kind);
+        assertFalse(collapsed.findByPosition(4).isClickable());
+
+        // Same inputs with expanded=true -> adds UNAVAILABLE_COUNTRY & UNAVAILABLE_REG_DATE before SHADOW
+        ShowProfileIdDc.InjectedRows expanded = ShowProfileIdDc.buildSection(
+                1, true, true, true, null, null, true);
+        assertNotNull(expanded);
+        assertEquals(6, expanded.size());
+        assertEquals(2, expanded.unavailableCount);
+        assertTrue(expanded.unavailableExpanded);
+        assertEquals(ShowProfileIdDc.EntryKind.UNAVAILABLE_TOGGLE, expanded.findByPosition(3).kind);
+        assertEquals(ShowProfileIdDc.EntryKind.UNAVAILABLE_COUNTRY, expanded.findByPosition(4).kind);
+        assertEquals(ShowProfileIdDc.EntryKind.UNAVAILABLE_REG_DATE, expanded.findByPosition(5).kind);
+        assertEquals(ShowProfileIdDc.EntryKind.SHADOW, expanded.findByPosition(6).kind);
+    }
+
+    @Test
+    public void buildSection_handlesPartialDataPeerOnlyAndNonHumanEntities() {
+        // Partial PeerInfo: country present, regDate missing -> country expanded, 1 unavailable collapsed
+        ShowProfileIdDc.InjectedRows partial = ShowProfileIdDc.buildSection(
+                1, false, true, true, "\uD83C\uDDFA\uD83C\uDDE6 Ukraine", null, false);
+        assertNotNull(partial);
+        assertEquals(4, partial.size());
+        assertEquals(1, partial.unavailableCount);
+        assertEquals(ShowProfileIdDc.EntryKind.HEADER, partial.findByPosition(1).kind);
+        assertEquals(ShowProfileIdDc.EntryKind.PEER_COUNTRY, partial.findByPosition(2).kind);
+        assertTrue(partial.findByPosition(2).dividerAfter);
+        assertEquals(ShowProfileIdDc.EntryKind.UNAVAILABLE_TOGGLE, partial.findByPosition(3).kind);
+        assertEquals(ShowProfileIdDc.EntryKind.SHADOW, partial.findByPosition(4).kind);
+
+        // PeerInfo only (ShowUserID OFF), human user with 0 server fields -> compact 1-row collapsed card
+        ShowProfileIdDc.InjectedRows peerOnlyUnavailable = ShowProfileIdDc.buildSection(
+                1, false, true, true, null, null, false);
+        assertNotNull(peerOnlyUnavailable);
+        assertEquals(3, peerOnlyUnavailable.size());
+        assertEquals(2, peerOnlyUnavailable.unavailableCount);
+        assertEquals(ShowProfileIdDc.EntryKind.HEADER, peerOnlyUnavailable.findByPosition(1).kind);
+        assertEquals(ShowProfileIdDc.EntryKind.UNAVAILABLE_TOGGLE, peerOnlyUnavailable.findByPosition(2).kind);
+        assertEquals(ShowProfileIdDc.EntryKind.SHADOW, peerOnlyUnavailable.findByPosition(3).kind);
+
+        // Group/channel/bot when ShowUserID is OFF and PeerInfo is ON -> no section injected
+        assertNull(ShowProfileIdDc.buildSection(1, false, true, false, null, null, false));
+
+        // Bot/group/channel when ShowUserID is ON and PeerInfo is ON -> only ID & DC, zero unavailable toggle
+        ShowProfileIdDc.InjectedRows nonHuman = ShowProfileIdDc.buildSection(
+                1, true, true, false, null, null, false);
+        assertNotNull(nonHuman);
+        assertEquals(3, nonHuman.size());
+        assertEquals(0, nonHuman.unavailableCount);
+        assertEquals(ShowProfileIdDc.EntryKind.HEADER, nonHuman.findByPosition(1).kind);
+        assertEquals(ShowProfileIdDc.EntryKind.ID_DC, nonHuman.findByPosition(2).kind);
+        assertFalse(nonHuman.findByPosition(2).dividerAfter);
+        assertEquals(ShowProfileIdDc.EntryKind.SHADOW, nonHuman.findByPosition(3).kind);
     }
 
     static class FakeR8Chat {
@@ -234,24 +312,18 @@ public class ShowProfileIdDcTest {
     @Test
     public void registerInjectedDiffPositions_assignsPositiveStableIds() {
         Map<Integer, Integer> map = new HashMap<>();
-        map.put(5, 12);
-        ShowProfileIdDc.InjectedRows rows = new ShowProfileIdDc.InjectedRows();
-        rows.idDcRow = 8;
-        rows.countryRow = 10;
-        rows.regDateRow = 11;
+        map.put(10, 12);
+        ShowProfileIdDc.InjectedRows rows = ShowProfileIdDc.buildSection(
+                1, true, true, true, "\uD83C\uDDFB\uD83C\uDDF3 Vietnam", null, true);
+        assertNotNull(rows);
 
         ShowProfileIdDc.registerInjectedDiffPositions(map::put, rows);
-        assertEquals(Integer.valueOf(12), map.get(5));
-        assertEquals(Integer.valueOf(ShowProfileIdDc.DIFF_ID_ID_DC), map.get(8));
-        assertEquals(Integer.valueOf(ShowProfileIdDc.DIFF_ID_COUNTRY), map.get(10));
-        assertEquals(Integer.valueOf(ShowProfileIdDc.DIFF_ID_REG_DATE), map.get(11));
-
-        // Negative / unset rows are ignored
-        Map<Integer, Integer> partial = new HashMap<>();
-        ShowProfileIdDc.InjectedRows onlyId = new ShowProfileIdDc.InjectedRows();
-        onlyId.idDcRow = 3;
-        ShowProfileIdDc.registerInjectedDiffPositions(partial::put, onlyId);
-        assertEquals(1, partial.size());
-        assertEquals(Integer.valueOf(ShowProfileIdDc.DIFF_ID_ID_DC), partial.get(3));
+        assertEquals(Integer.valueOf(12), map.get(10));
+        assertEquals(Integer.valueOf(ShowProfileIdDc.DIFF_ID_HEADER), map.get(1));
+        assertEquals(Integer.valueOf(ShowProfileIdDc.DIFF_ID_ID_DC), map.get(2));
+        assertEquals(Integer.valueOf(ShowProfileIdDc.DIFF_ID_COUNTRY), map.get(3));
+        assertEquals(Integer.valueOf(ShowProfileIdDc.DIFF_ID_UNAVAILABLE_TOGGLE_BASE + 1), map.get(4));
+        assertEquals(Integer.valueOf(ShowProfileIdDc.DIFF_ID_UNAVAILABLE_REG_DATE), map.get(5));
+        assertEquals(Integer.valueOf(ShowProfileIdDc.DIFF_ID_SHADOW), map.get(6));
     }
 }

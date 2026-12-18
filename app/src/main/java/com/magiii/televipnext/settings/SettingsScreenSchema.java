@@ -261,7 +261,6 @@ public final class SettingsScreenSchema {
                 section(Keys.DisplayFormattingSettings,
                         Arrays.asList(
                                 RowSpec.toggle(Keys.ShowUserID),
-                                RowSpec.toggle(Keys.ProfileIdAtTop).dependsOn(Keys.ShowUserID),
                                 RowSpec.toggle(Keys.ShowProfilePeerInfo),
                                 RowSpec.sheet(Keys.PeerBadges),
                                 RowSpec.toggle(Keys.DisableNumberRounding),

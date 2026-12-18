@@ -1470,7 +1470,6 @@ public class Keys {
     public static final String MessageTimeTimezoneHint = "MessageTimeTimezoneHint";
     public static final String MessageTimeTimezoneInvalid = "MessageTimeTimezoneInvalid";
     public static final String MessageTimePreviewLabel = "MessageTimePreviewLabel";
-    public static final String ProfileIdAtTop = "ProfileIdAtTop";
     public static final String HideStoryCameraFab = "HideStoryCameraFab";
     public static final String BottomTabsChatsFirst = "BottomTabsChatsFirst";
     public static final String BottomTabsChatsFirstDesc = "BottomTabsChatsFirstDesc";
@@ -2060,6 +2059,14 @@ public class Keys {
     public static final String ProfileFragmentNumber = "ProfileFragmentNumber";
     public static final String ProfileSatelliteNumber = "ProfileSatelliteNumber";
     public static final String ProfileGlobalNumber = "ProfileGlobalNumber";
+    public static final String ProfileTeleVipSection = "ProfileTeleVipSection";
+    public static final String ProfileUnavailableCountOne = "ProfileUnavailableCountOne";
+    public static final String ProfileUnavailableCountFew = "ProfileUnavailableCountFew";
+    public static final String ProfileUnavailableCountMany = "ProfileUnavailableCountMany";
+    public static final String ProfileTapToExpandUnavailable = "ProfileTapToExpandUnavailable";
+    public static final String ProfileTapToCollapseUnavailable = "ProfileTapToCollapseUnavailable";
+    public static final String ProfileUnavailableFromTelegram = "ProfileUnavailableFromTelegram";
+    public static final String ProfilePeerInfoUnavailableHint = "ProfilePeerInfoUnavailableHint";
     public static final String BubbleTranslateSectionTitle = "BubbleTranslateSectionTitle";
     public static final String BubbleTranslate = "BubbleTranslate";
     public static final String BubbleTranslateDesc = "BubbleTranslateDesc";

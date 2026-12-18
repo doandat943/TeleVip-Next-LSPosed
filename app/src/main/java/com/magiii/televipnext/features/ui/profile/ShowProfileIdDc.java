@@ -14,8 +14,10 @@ import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
+import android.text.SpannableString;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
+import android.text.style.ForegroundColorSpan;
 import android.text.style.StyleSpan;
 import android.util.DisplayMetrics;
 import android.util.SparseIntArray;
@@ -60,23 +62,24 @@ import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Nagram XF-style "Show ID and DC in Profile" feature:
- * injects (or replaces automatic, non-toggleable client-native ID rows with) a TextDetailCell in
- * ProfileActivity's Info Card displaying the plain numeric ID, Data Center (DC), and a blue
- * calendar icon with a floating tooltip for estimated user creation date or channel/group
- * creator/join/creation date, while suppressing automatic redundant DC rows/views (e.g. Turrit's
- * tuDCRow and Telegraph's inline DC header). Clients with a toggleable native ID setting are
- * handled via {@code NativeFeatureRegistry} and Experimental mode instead.
+ * Dedicated top-level TeleVip profile section on {@code ProfileActivity}:
+ * renders a separate rounded section card at the top of user, group, and channel profiles
+ * showing available TeleVip metadata (numeric ID, Data Center, creation/join date tooltip,
+ * and server-provided Phone Country / Registration Month), while collapsing enabled items
+ * whose data was not provided by Telegram into a single expandable disclosure row.
+ * Automatic non-toggleable native ID/DC rows (e.g. Forkgram, Turrit, Telegraph, Nicegram)
+ * are removed cleanly; toggleable native ID clients remain handled by {@code NativeFeatureRegistry}.
  */
 public class ShowProfileIdDc {
 
+    private static final int VIEW_TYPE_HEADER = 1;
     private static final int VIEW_TYPE_TEXT_DETAIL = 2;
-    private static final int VIEW_TYPE_ABOUT_LINK = 3;
     private static final int VIEW_TYPE_SHADOW = 7;
+    private static final int VIEW_TYPE_EMPTY = 11;
+    private static final int VIEW_TYPE_BOTTOM_PADDING = 12;
     private static final int VIEW_TYPE_VERSION = 14;
-    private static final int VIEW_TYPE_TEXT_DETAIL_MULTILINE = 19;
-    private static final int VIEW_TYPE_SHADOW_TEXT = 26;
-    private static final int VIEW_TYPE_TEXT_DETAIL_MULTILINE_2 = 30;
+    private static final int VIEW_TYPE_HEADER_EMPTY = 28;
+    private static final int VIEW_TYPE_EMPTY2 = 31;
 
     private static final int TAG_ID_DC_BOUND = 0x54564950;
     private static final int TAG_ORIGINAL_BG = 0x54564951;
@@ -84,6 +87,11 @@ public class ShowProfileIdDc {
     static final int DIFF_ID_ID_DC = 0x54560001;
     static final int DIFF_ID_COUNTRY = 0x54560002;
     static final int DIFF_ID_REG_DATE = 0x54560003;
+    static final int DIFF_ID_HEADER = 0x54560010;
+    static final int DIFF_ID_UNAVAILABLE_TOGGLE_BASE = 0x54560020;
+    static final int DIFF_ID_UNAVAILABLE_COUNTRY = 0x54560030;
+    static final int DIFF_ID_UNAVAILABLE_REG_DATE = 0x54560031;
+    static final int DIFF_ID_SHADOW = 0x54560040;
     private static final String[] NATIVE_ID_ROW_CANDIDATES = {
             "idRow", "tuIdRow"
     };
@@ -97,29 +105,90 @@ public class ShowProfileIdDc {
     private static volatile boolean initialized = false;
 
     private static final Map<Object, InjectedRows> INJECTED_ROWS = Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Map<Object, Boolean> EXPANDED_UNAVAILABLE = Collections.synchronizedMap(new WeakHashMap<>());
+
+    public enum EntryKind {
+        HEADER,
+        ID_DC,
+        PEER_COUNTRY,
+        PEER_REG_DATE,
+        UNAVAILABLE_TOGGLE,
+        UNAVAILABLE_COUNTRY,
+        UNAVAILABLE_REG_DATE,
+        SHADOW
+    }
+
+    public static final class SectionEntry {
+        public final EntryKind kind;
+        public int position;
+        public final int viewType;
+        public final int diffId;
+        public final String value;
+        public final boolean dividerAfter;
+
+        public SectionEntry(
+                EntryKind kind, int position, int viewType, int diffId, String value, boolean dividerAfter) {
+            this.kind = kind;
+            this.position = position;
+            this.viewType = viewType;
+            this.diffId = diffId;
+            this.value = value;
+            this.dividerAfter = dividerAfter;
+        }
+
+        public boolean isClickable() {
+            return viewType == VIEW_TYPE_TEXT_DETAIL;
+        }
+    }
 
     public static final class InjectedRows {
-        public int idDcRow = -1;
-        public int countryRow = -1;
-        public int regDateRow = -1;
-        String countryDisplay;
-        String regDateDisplay;
+        public final List<SectionEntry> entries;
+        public final int unavailableCount;
+        public final boolean unavailableExpanded;
+
+        public InjectedRows(List<SectionEntry> entries, int unavailableCount, boolean unavailableExpanded) {
+            this.entries = entries;
+            this.unavailableCount = unavailableCount;
+            this.unavailableExpanded = unavailableExpanded;
+        }
+
+        public SectionEntry findByPosition(int pos) {
+            if (pos < 0 || entries == null) return null;
+            for (SectionEntry entry : entries) {
+                if (entry.position == pos) {
+                    return entry;
+                }
+            }
+            return null;
+        }
 
         public boolean contains(int pos) {
-            return pos >= 0 && (pos == idDcRow || pos == countryRow || pos == regDateRow);
+            return findByPosition(pos) != null;
         }
 
         public boolean hasAny() {
-            return idDcRow >= 0 || countryRow >= 0 || regDateRow >= 0;
+            return entries != null && !entries.isEmpty();
+        }
+
+        public int size() {
+            return entries != null ? entries.size() : 0;
         }
 
         public void onRowRemoved(int removedPos) {
-            idDcRow = adjustIndexAfterRemoval(idDcRow, removedPos);
-            countryRow = adjustIndexAfterRemoval(countryRow, removedPos);
-            regDateRow = adjustIndexAfterRemoval(regDateRow, removedPos);
+            if (entries == null || removedPos < 0) return;
+            for (int i = entries.size() - 1; i >= 0; i--) {
+                SectionEntry entry = entries.get(i);
+                int adjusted = adjustIndexAfterRemoval(entry.position, removedPos);
+                if (adjusted < 0) {
+                    entries.remove(i);
+                } else {
+                    entry.position = adjusted;
+                }
+            }
         }
     }
     private static final ConcurrentHashMap<Class<?>, Method[]> CHAR_SEQ_ACCESSOR_CACHE = new ConcurrentHashMap<>();
+    private static final ConcurrentHashMap<Class<?>, Method> HEADER_SET_TEXT_CACHE = new ConcurrentHashMap<>();
     private static final ThreadLocal<Boolean> IN_SCAN = new ThreadLocal<>();
     private static WeakReference<PopupWindow> activeHintPopup = new WeakReference<>(null);
 
@@ -136,6 +205,8 @@ public class ShowProfileIdDc {
     private static Field[] diffOuterThisFields;
     private static volatile Field cachedViewHolderItemViewField;
 
+    private static Method updateRowsIdsMethod;
+    private static Method updateListAnimatedMethod;
     private static Method getItemViewTypeMethod;
     private static Method setTextAndValueMethod;
     private static Method setImageMethod;
@@ -172,6 +243,23 @@ public class ShowProfileIdDc {
             rowCountField = ReflectHelper.findFieldIfExists(profileClass, rowCountName);
             listAdapterField = ReflectHelper.findFieldIfExists(profileClass, listAdapterFieldName);
             Method updRowsMethod = ReflectHelper.findMethodExactIfExists(profileClass, updRowsName);
+            String updAnimName = Obfuscate.getMethodName("ProfileActivity", "updateListAnimated");
+            if (updAnimName != null && !updAnimName.isEmpty()) {
+                updateListAnimatedMethod = ReflectHelper.findMethodExactIfExists(
+                        profileClass, updAnimName, boolean.class, boolean.class);
+                if (updateListAnimatedMethod == null) {
+                    updateListAnimatedMethod = ReflectHelper.findMethodExactIfExists(
+                            profileClass, updAnimName, boolean.class);
+                }
+            }
+            if (updateListAnimatedMethod == null && !"updateListAnimated".equals(updAnimName)) {
+                updateListAnimatedMethod = ReflectHelper.findMethodExactIfExists(
+                        profileClass, "updateListAnimated", boolean.class, boolean.class);
+                if (updateListAnimatedMethod == null) {
+                    updateListAnimatedMethod = ReflectHelper.findMethodExactIfExists(
+                            profileClass, "updateListAnimated", boolean.class);
+                }
+            }
 
             getItemViewTypeMethod = ReflectHelper.findMethodExactIfExists(listAdapterClass, getTypeName, int.class);
             setTextAndValueMethod = ReflectHelper.findMethodExactIfExists(
@@ -236,6 +324,9 @@ public class ShowProfileIdDc {
                 return;
             }
 
+            updateRowsIdsMethod = updRowsMethod;
+            updateRowsIdsMethod.setAccessible(true);
+            if (updateListAnimatedMethod != null) updateListAnimatedMethod.setAccessible(true);
             rowCountField.setAccessible(true);
             listAdapterField.setAccessible(true);
             getItemViewTypeMethod.setAccessible(true);
@@ -259,8 +350,11 @@ public class ShowProfileIdDc {
                     if (Boolean.TRUE.equals(IN_SCAN.get()) || !isAnyFeatureEnabled()) return;
                     Object profileObj = resolveProfileObj(param.thisObject);
                     InjectedRows rows = getInjectedRows(profileObj);
-                    if (rows != null && param.args[0] instanceof Integer && rows.contains((Integer) param.args[0])) {
-                        param.setResult(VIEW_TYPE_TEXT_DETAIL);
+                    if (rows != null && param.args[0] instanceof Integer) {
+                        SectionEntry entry = rows.findByPosition((Integer) param.args[0]);
+                        if (entry != null) {
+                            param.setResult(entry.viewType);
+                        }
                     }
                 }
             });
@@ -274,10 +368,11 @@ public class ShowProfileIdDc {
                         InjectedRows rows = getInjectedRows(profileObj);
                         if (rows == null || !rows.hasAny()) return;
                         View itemView = extractHolderItemView(param.args[0]);
-                        if (itemView != null && Boolean.TRUE.equals(itemView.getTag(TAG_ID_DC_BOUND))
-                                && itemView.getTag() instanceof Integer
-                                && rows.contains((Integer) itemView.getTag())) {
-                            param.setResult(Boolean.TRUE);
+                        if (itemView != null && itemView.getTag() instanceof Integer) {
+                            SectionEntry entry = rows.findByPosition((Integer) itemView.getTag());
+                            if (entry != null) {
+                                param.setResult(entry.isClickable());
+                            }
                         }
                     }
                 });
@@ -292,21 +387,47 @@ public class ShowProfileIdDc {
                     View itemView = extractHolderItemView(param.args[0]);
                     int pos = (int) param.args[1];
                     InjectedRows rows = isAnyFeatureEnabled() ? getInjectedRows(profileObj) : null;
+                    SectionEntry entry = rows != null ? rows.findByPosition(pos) : null;
 
-                    if (rows == null || !rows.contains(pos)) {
+                    if (entry == null) {
                         cleanupRecycledCell(itemView);
                         return;
                     }
-                    if (itemView == null || !textDetailCellClass.isInstance(itemView)) {
+                    if (itemView == null) {
+                        return;
+                    }
+                    if (entry.viewType == VIEW_TYPE_TEXT_DETAIL && !textDetailCellClass.isInstance(itemView)) {
                         return;
                     }
 
-                    if (pos == rows.idDcRow) {
-                        bindIdDcCell(profileObj, itemView, pos);
-                    } else if (pos == rows.countryRow) {
-                        bindPeerInfoCell(itemView, pos, rows.countryDisplay, Translator.get(Keys.ProfilePhoneCountryLabel));
-                    } else if (pos == rows.regDateRow) {
-                        bindPeerInfoCell(itemView, pos, rows.regDateDisplay, Translator.get(Keys.ProfileRegDateLabel));
+                    switch (entry.kind) {
+                        case HEADER:
+                            bindHeaderCell(itemView, pos);
+                            break;
+                        case SHADOW:
+                            itemView.setTag(pos);
+                            break;
+                        case ID_DC:
+                            bindIdDcCell(profileObj, itemView, pos, entry.dividerAfter);
+                            break;
+                        case PEER_COUNTRY:
+                            bindPeerInfoCell(itemView, pos, entry.value,
+                                    Translator.get(Keys.ProfilePhoneCountryLabel), entry.dividerAfter);
+                            break;
+                        case PEER_REG_DATE:
+                            bindPeerInfoCell(itemView, pos, entry.value,
+                                    Translator.get(Keys.ProfileRegDateLabel), entry.dividerAfter);
+                            break;
+                        case UNAVAILABLE_TOGGLE:
+                            bindUnavailableToggleCell(profileObj, itemView, pos,
+                                    rows.unavailableCount, rows.unavailableExpanded);
+                            break;
+                        case UNAVAILABLE_COUNTRY:
+                            bindUnavailableItemCell(itemView, pos, Translator.get(Keys.ProfilePhoneCountryLabel));
+                            break;
+                        case UNAVAILABLE_REG_DATE:
+                            bindUnavailableItemCell(itemView, pos, Translator.get(Keys.ProfileRegDateLabel));
+                            break;
                     }
                     param.setResult(null);
                 }
@@ -375,10 +496,12 @@ public class ShowProfileIdDc {
     }
 
     static void registerInjectedDiffPositions(DiffPositionSink sink, InjectedRows rows) {
-        if (sink == null || rows == null) return;
-        if (rows.idDcRow >= 0) sink.put(rows.idDcRow, DIFF_ID_ID_DC);
-        if (rows.countryRow >= 0) sink.put(rows.countryRow, DIFF_ID_COUNTRY);
-        if (rows.regDateRow >= 0) sink.put(rows.regDateRow, DIFF_ID_REG_DATE);
+        if (sink == null || rows == null || rows.entries == null) return;
+        for (SectionEntry entry : rows.entries) {
+            if (entry.position >= 0) {
+                sink.put(entry.position, entry.diffId);
+            }
+        }
     }
 
     private static Field resolveNativeRowField(Class<?> profileCls, String mappedKey, String[] candidates) {
@@ -540,142 +663,240 @@ public class ShowProfileIdDc {
             int rc = rowCountField.getInt(profileObj);
             if (adapter == null || rc <= 0) return;
 
-            int infoSectionPos = -1;
-            int firstInfoPos = -1;
-            int usernamePos = -1;
-            int lastInfoPos = -1;
-            int firstShadowAfterInfo = -1;
-            InjectedRows rows = new InjectedRows();
-
+            int insertPos;
             IN_SCAN.set(Boolean.TRUE);
             try {
-                for (int i = 0; i < rc; i++) {
-                    int vt = (int) getItemViewTypeMethod.invoke(adapter, i);
-                    if (vt == VIEW_TYPE_VERSION) {
-                        // Settings screen opened via ProfileActivity: never inject rows here.
-                        return;
-                    }
-                    if (infoSectionPos < 0) {
-                        if (vt == VIEW_TYPE_SHADOW_TEXT) {
-                            infoSectionPos = i;
-                        } else {
-                            if (vt == VIEW_TYPE_TEXT_DETAIL_MULTILINE && usernamePos < 0) {
-                                usernamePos = i;
-                            }
-                            if (vt == VIEW_TYPE_TEXT_DETAIL
-                                    || vt == VIEW_TYPE_ABOUT_LINK
-                                    || vt == VIEW_TYPE_TEXT_DETAIL_MULTILINE
-                                    || vt == VIEW_TYPE_TEXT_DETAIL_MULTILINE_2) {
-                                if (firstInfoPos < 0) {
-                                    firstInfoPos = i;
-                                }
-                                lastInfoPos = i;
-                            } else if (vt == VIEW_TYPE_SHADOW && lastInfoPos >= 0 && firstShadowAfterInfo < 0) {
-                                firstShadowAfterInfo = i;
-                            }
-                        }
-                    }
+                int[] initialViewTypes = scanViewTypes(adapter, rc);
+                if (containsSettingsVersionRow(initialViewTypes)) {
+                    return;
                 }
-                if (infoSectionPos < 0) {
-                    infoSectionPos = firstShadowAfterInfo;
-                }
-
                 if (showIdDc) {
-                    int nativeRowBefore = nativeIdRowField != null ? nativeIdRowField.getInt(profileObj) : -1;
-                    boolean hasActiveNativeId = nativeRowBefore >= 0 && nativeRowBefore < rc;
-                    if (hasActiveNativeId || infoSectionPos >= 0) {
-                        int removedDcRow = removeRowField(profileObj, nativeDcRowField, rowFields, rowCountField, rc);
-                        if (removedDcRow >= 0) {
-                            rc--;
-                            infoSectionPos = adjustIndexAfterRemoval(infoSectionPos, removedDcRow);
-                            firstInfoPos = adjustIndexAfterRemoval(firstInfoPos, removedDcRow);
-                            usernamePos = adjustIndexAfterRemoval(usernamePos, removedDcRow);
-                            lastInfoPos = adjustIndexAfterRemoval(lastInfoPos, removedDcRow);
-                        }
-                        boolean placeAtTop = isProfileIdAtTopEnabled();
-                        if (hasActiveNativeId) {
-                            if (placeAtTop && firstInfoPos >= 0) {
-                                int removedNativeId = removeRowField(profileObj, nativeIdRowField, rowFields, rowCountField, rc);
-                                if (removedNativeId >= 0) {
-                                    rc--;
-                                    infoSectionPos = adjustIndexAfterRemoval(infoSectionPos, removedNativeId);
-                                    firstInfoPos = adjustIndexAfterRemoval(firstInfoPos, removedNativeId);
-                                    usernamePos = adjustIndexAfterRemoval(usernamePos, removedNativeId);
-                                    lastInfoPos = adjustIndexAfterRemoval(lastInfoPos, removedNativeId);
-                                }
-                            } else if (nativeIdRowField != null) {
-                                int nativeRow = nativeIdRowField.getInt(profileObj);
-                                if (nativeRow >= 0 && nativeRow < rc) {
-                                    nativeIdRowField.setInt(profileObj, -1);
-                                    rows.idDcRow = nativeRow;
-                                    if (nativeRow > lastInfoPos) {
-                                        lastInfoPos = nativeRow;
-                                    }
-                                }
-                            }
-                        }
+                    if (removeRowField(profileObj, nativeDcRowField, rowFields, rowCountField, rc) >= 0) {
+                        rc--;
+                    }
+                    if (removeRowField(profileObj, nativeIdRowField, rowFields, rowCountField, rc) >= 0) {
+                        rc--;
                     }
                 }
+                int[] viewTypes = rc == initialViewTypes.length ? initialViewTypes : scanViewTypes(adapter, rc);
+                insertPos = resolveSectionInsertPosition(viewTypes);
             } finally {
                 IN_SCAN.remove();
             }
 
-            if (showIdDc && rows.idDcRow < 0 && (infoSectionPos >= 0 || firstInfoPos >= 0)) {
-                int insertPos = resolveInsertPosition(
-                        isProfileIdAtTopEnabled(), firstInfoPos, usernamePos, lastInfoPos, infoSectionPos);
-                if (insertPos >= 0) {
-                    shiftRowFields(profileObj, insertPos, 1);
-                    rc++;
-                    rowCountField.setInt(profileObj, rc);
-                    rows.idDcRow = insertPos;
-                    infoSectionPos = adjustIndexAfterInsertion(infoSectionPos, insertPos, 1);
-                    firstInfoPos = adjustIndexAfterInsertion(firstInfoPos, insertPos, 1);
-                    usernamePos = adjustIndexAfterInsertion(usernamePos, insertPos, 1);
-                    lastInfoPos = adjustIndexAfterInsertion(lastInfoPos, insertPos, 1);
-                    if (lastInfoPos < insertPos && (infoSectionPos < 0 || insertPos <= infoSectionPos)) {
-                        lastInfoPos = insertPos;
-                    }
-                }
-            }
+            if (insertPos < 0 || insertPos > rc) return;
 
-            if (showPeerInfo && userId > 0L && (infoSectionPos >= 0 || firstInfoPos >= 0)) {
+            boolean isHumanUser = isHumanUserAccount(pa, userId);
+            String countryDisp = null;
+            String regDisp = null;
+            if (showPeerInfo && isHumanUser) {
                 ProfilePeerInfoHelper.PeerInfoData peerInfo =
                         ProfilePeerInfoHelper.extractPeerInfo(profileObj, userId, pa.getCurrentAccount());
-                if (peerInfo != null && peerInfo.hasVisibleMetadata()) {
+                if (peerInfo != null) {
                     Locale tgLocale = ProfilePeerInfoHelper.resolveTelegramLocale();
-                    String countryDisp = peerInfo.hasPhoneCountry()
-                            ? ProfilePeerInfoHelper.formatCountryDisplay(peerInfo.phoneCountryCode, tgLocale)
-                            : null;
-                    String regDisp = peerInfo.hasRegistrationMonth()
-                            ? ProfilePeerInfoHelper.formatRegistrationMonth(peerInfo.registrationMonth, tgLocale)
-                            : null;
-                    if (countryDisp != null && countryDisp.isEmpty()) countryDisp = null;
-                    if (regDisp != null && regDisp.isEmpty()) regDisp = null;
-
-                    int peerCount = (countryDisp != null ? 1 : 0) + (regDisp != null ? 1 : 0);
-                    int peerInsertPos = lastInfoPos >= 0 ? lastInfoPos + 1 : infoSectionPos;
-                    if (peerCount > 0 && peerInsertPos >= 0 && peerInsertPos <= rc) {
-                        shiftRowFields(profileObj, peerInsertPos, peerCount);
-                        if (rows.idDcRow >= peerInsertPos) {
-                            rows.idDcRow += peerCount;
-                        }
-                        rc += peerCount;
-                        rowCountField.setInt(profileObj, rc);
-                        int cursor = peerInsertPos;
-                        if (countryDisp != null) {
-                            rows.countryRow = cursor++;
-                            rows.countryDisplay = countryDisp;
-                        }
-                        if (regDisp != null) {
-                            rows.regDateRow = cursor;
-                            rows.regDateDisplay = regDisp;
-                        }
+                    if (peerInfo.hasPhoneCountry()) {
+                        countryDisp = ProfilePeerInfoHelper.formatCountryDisplay(peerInfo.phoneCountryCode, tgLocale);
+                    }
+                    if (peerInfo.hasRegistrationMonth()) {
+                        regDisp = ProfilePeerInfoHelper.formatRegistrationMonth(peerInfo.registrationMonth, tgLocale);
                     }
                 }
             }
 
-            if (rows.hasAny()) {
-                setInjectedRows(profileObj, rows);
+            boolean expanded = isUnavailableExpanded(profileObj);
+            InjectedRows section = buildSection(
+                    insertPos, showIdDc, showPeerInfo, isHumanUser, countryDisp, regDisp, expanded);
+            if (section == null || !section.hasAny()) {
+                return;
+            }
+
+            shiftRowFields(profileObj, insertPos, section.size());
+            rc += section.size();
+            rowCountField.setInt(profileObj, rc);
+            setInjectedRows(profileObj, section);
+        } catch (Throwable t) {
+            Logger.e(t);
+        }
+    }
+
+    private static int[] scanViewTypes(Object adapter, int rc) throws Exception {
+        int[] types = new int[rc];
+        for (int i = 0; i < rc; i++) {
+            types[i] = (int) getItemViewTypeMethod.invoke(adapter, i);
+        }
+        return types;
+    }
+
+    private static boolean containsSettingsVersionRow(int[] viewTypes) {
+        for (int vt : viewTypes) {
+            if (vt == VIEW_TYPE_VERSION) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean isHumanUserAccount(ProfileActivity pa, long userId) {
+        if (userId <= 0L) return false;
+        if (userId == 777000L || userId == 42777L || userId == 333000L) return false;
+        try {
+            MessagesController mc = pa.getMessagesController();
+            Object user = mc != null ? mc.getUser(userId) : null;
+            if (user != null && MappedReflect.getBoolean(user, "TLRPC$User", "bot", false)) {
+                return false;
+            }
+        } catch (Throwable ignored) {
+        }
+        return true;
+    }
+
+    /**
+     * Resolves the top-of-profile insertion position right after leading empty spacer rows,
+     * returning {@code -1} on Settings screens or profiles with no content rows.
+     */
+    public static int resolveSectionInsertPosition(int[] viewTypes) {
+        if (viewTypes == null || viewTypes.length == 0) return -1;
+        for (int vt : viewTypes) {
+            if (vt == VIEW_TYPE_VERSION) {
+                return -1;
+            }
+        }
+        for (int i = 0; i < viewTypes.length; i++) {
+            int vt = viewTypes[i];
+            if (vt == VIEW_TYPE_EMPTY || vt == VIEW_TYPE_EMPTY2 || vt == VIEW_TYPE_HEADER_EMPTY) {
+                continue;
+            }
+            if (vt == VIEW_TYPE_BOTTOM_PADDING) {
+                return -1;
+            }
+            return i;
+        }
+        return -1;
+    }
+
+    /**
+     * Builds the ordered TeleVip profile section card starting at {@code insertPos}:
+     * header, all available metadata rows, an optional collapsible disclosure row for enabled
+     * items without server data (plus those rows when expanded), and a trailing section shadow.
+     */
+    public static InjectedRows buildSection(
+            int insertPos,
+            boolean showIdDc,
+            boolean showPeerInfo,
+            boolean isHumanUser,
+            String countryDisp,
+            String regDisp,
+            boolean unavailableExpanded) {
+        if (insertPos < 0) return null;
+        String safeCountry = countryDisp != null && !countryDisp.trim().isEmpty() ? countryDisp.trim() : null;
+        String safeReg = regDisp != null && !regDisp.trim().isEmpty() ? regDisp.trim() : null;
+
+        List<SectionEntry> available = new ArrayList<>();
+        List<SectionEntry> unavailable = new ArrayList<>();
+
+        if (showIdDc) {
+            available.add(new SectionEntry(EntryKind.ID_DC, -1, VIEW_TYPE_TEXT_DETAIL, DIFF_ID_ID_DC, null, false));
+        }
+        if (showPeerInfo && isHumanUser) {
+            if (safeCountry != null) {
+                available.add(new SectionEntry(
+                        EntryKind.PEER_COUNTRY, -1, VIEW_TYPE_TEXT_DETAIL, DIFF_ID_COUNTRY, safeCountry, false));
+            } else {
+                unavailable.add(new SectionEntry(
+                        EntryKind.UNAVAILABLE_COUNTRY, -1, VIEW_TYPE_TEXT_DETAIL, DIFF_ID_UNAVAILABLE_COUNTRY, null, false));
+            }
+            if (safeReg != null) {
+                available.add(new SectionEntry(
+                        EntryKind.PEER_REG_DATE, -1, VIEW_TYPE_TEXT_DETAIL, DIFF_ID_REG_DATE, safeReg, false));
+            } else {
+                unavailable.add(new SectionEntry(
+                        EntryKind.UNAVAILABLE_REG_DATE, -1, VIEW_TYPE_TEXT_DETAIL, DIFF_ID_UNAVAILABLE_REG_DATE, null, false));
+            }
+        }
+
+        if (available.isEmpty() && unavailable.isEmpty()) {
+            return null;
+        }
+
+        List<SectionEntry> out = new ArrayList<>();
+        int cursor = insertPos;
+        out.add(new SectionEntry(EntryKind.HEADER, cursor++, VIEW_TYPE_HEADER, DIFF_ID_HEADER, null, false));
+
+        for (int i = 0; i < available.size(); i++) {
+            SectionEntry src = available.get(i);
+            boolean dividerAfter = (i == available.size() - 1) && !unavailable.isEmpty();
+            out.add(new SectionEntry(src.kind, cursor++, src.viewType, src.diffId, src.value, dividerAfter));
+        }
+
+        if (!unavailable.isEmpty()) {
+            int toggleDiffId = DIFF_ID_UNAVAILABLE_TOGGLE_BASE + unavailable.size();
+            out.add(new SectionEntry(
+                    EntryKind.UNAVAILABLE_TOGGLE, cursor++, VIEW_TYPE_TEXT_DETAIL, toggleDiffId, null, false));
+            if (unavailableExpanded) {
+                for (SectionEntry src : unavailable) {
+                    out.add(new SectionEntry(src.kind, cursor++, src.viewType, src.diffId, src.value, false));
+                }
+            }
+        }
+
+        out.add(new SectionEntry(EntryKind.SHADOW, cursor, VIEW_TYPE_SHADOW, DIFF_ID_SHADOW, null, false));
+        return new InjectedRows(out, unavailable.size(), unavailableExpanded && !unavailable.isEmpty());
+    }
+
+    private static boolean isUnavailableExpanded(Object profileObj) {
+        if (profileObj == null) return false;
+        synchronized (EXPANDED_UNAVAILABLE) {
+            return Boolean.TRUE.equals(EXPANDED_UNAVAILABLE.get(profileObj));
+        }
+    }
+
+    private static boolean toggleUnavailableExpanded(Object profileObj) {
+        if (profileObj == null) return false;
+        synchronized (EXPANDED_UNAVAILABLE) {
+            boolean next = !Boolean.TRUE.equals(EXPANDED_UNAVAILABLE.get(profileObj));
+            if (next) {
+                EXPANDED_UNAVAILABLE.put(profileObj, Boolean.TRUE);
+            } else {
+                EXPANDED_UNAVAILABLE.remove(profileObj);
+            }
+            return next;
+        }
+    }
+
+    private static void refreshProfileRows(Object profileObj) {
+        if (profileObj == null) return;
+        try {
+            Method updAnim = updateListAnimatedMethod;
+            if (updAnim != null) {
+                int pCount = updAnim.getParameterTypes().length;
+                if (pCount == 2) {
+                    updAnim.invoke(profileObj, false, false);
+                    return;
+                }
+                if (pCount == 1) {
+                    updAnim.invoke(profileObj, false);
+                    return;
+                }
+            }
+        } catch (Throwable t) {
+            Logger.e(t);
+        }
+        try {
+            if (updateRowsIdsMethod != null) {
+                updateRowsIdsMethod.invoke(profileObj);
+            }
+            Object adapter = listAdapterField != null ? listAdapterField.get(profileObj) : null;
+            if (adapter != null) {
+                String mapped = Obfuscate.getMethodName("RecyclerView$Adapter", "notifyDataSetChanged");
+                Method notify = mapped != null && !mapped.isEmpty()
+                        ? ReflectHelper.findMethodInHierarchy(adapter.getClass(), mapped, false)
+                        : null;
+                if (notify == null && !"notifyDataSetChanged".equals(mapped)) {
+                    notify = ReflectHelper.findMethodInHierarchy(adapter.getClass(), "notifyDataSetChanged", false);
+                }
+                if (notify != null) {
+                    notify.invoke(adapter);
+                }
             }
         } catch (Throwable t) {
             Logger.e(t);
@@ -689,10 +910,6 @@ public class ShowProfileIdDc {
                 f.setInt(profileObj, val + delta);
             }
         }
-    }
-
-    private static int adjustIndexAfterInsertion(int index, int insertPos, int delta) {
-        return index >= insertPos && index >= 0 ? index + delta : index;
     }
 
     /**
@@ -727,31 +944,52 @@ public class ShowProfileIdDc {
         return row;
     }
 
-    public static boolean isProfileIdAtTopEnabled() {
-        return ConfigManager.profileIdAtTop == null || ConfigManager.profileIdAtTop.isEnable();
-    }
-
-    public static int resolveInsertPosition(
-            boolean placeAtTop, int firstInfoPos, int usernamePos, int lastInfoPos, int infoSectionPos) {
-        if (placeAtTop && firstInfoPos >= 0) {
-            return firstInfoPos;
-        }
-        if (usernamePos >= 0) {
-            return usernamePos + 1;
-        }
-        if (lastInfoPos >= 0) {
-            return lastInfoPos + 1;
-        }
-        return infoSectionPos;
-    }
-
     private static int adjustIndexAfterRemoval(int index, int removedPos) {
         if (index > removedPos) return index - 1;
         if (index == removedPos) return -1;
         return index;
     }
 
-    private static void bindIdDcCell(Object profileObj, View itemView, int pos) {
+    private static void bindHeaderCell(View itemView, int pos) {
+        try {
+            itemView.setTag(pos);
+            String title = Translator.get(Keys.ProfileTeleVipSection);
+            if (title == null || title.isEmpty()) {
+                title = "TeleVip";
+            }
+            Method setText = resolveHeaderSetTextMethod(itemView.getClass());
+            if (setText != null) {
+                setText.invoke(itemView, title);
+                return;
+            }
+            if (itemView instanceof ViewGroup) {
+                ViewGroup vg = (ViewGroup) itemView;
+                for (int i = 0; i < vg.getChildCount(); i++) {
+                    View child = vg.getChildAt(i);
+                    if (child instanceof TextView) {
+                        ((TextView) child).setText(title);
+                        return;
+                    }
+                }
+            }
+        } catch (Throwable t) {
+            Logger.e(t);
+        }
+    }
+
+    private static Method resolveHeaderSetTextMethod(Class<?> cls) {
+        if (cls == null) return null;
+        Method cached = HEADER_SET_TEXT_CACHE.get(cls);
+        if (cached != null) return cached;
+        Method found = ReflectHelper.findMethodInHierarchy(cls, "setText", false, CharSequence.class);
+        if (found != null) {
+            found.setAccessible(true);
+            HEADER_SET_TEXT_CACHE.putIfAbsent(cls, found);
+        }
+        return found;
+    }
+
+    private static void bindIdDcCell(Object profileObj, View itemView, int pos, boolean needDivider) {
         try {
             ProfileActivity pa = new ProfileActivity(profileObj);
             final long userId = pa.getUserId();
@@ -771,7 +1009,7 @@ public class ShowProfileIdDc {
             }
             final String dcLine = formatDcLine(dcId);
 
-            setTextAndValueMethod.invoke(itemView, titleText, dcLine, false);
+            setTextAndValueMethod.invoke(itemView, titleText, dcLine, needDivider);
 
             if (setImageMethod != null) {
                 final long chatJoinDateSec = userId == 0 && chat != null ? MappedReflect.getInt(chat, "TLRPC$Chat", "date") : 0;
@@ -782,13 +1020,8 @@ public class ShowProfileIdDc {
                 if (showCalendar) {
                     int iconColor = resolveCalendarAccentColor(itemView);
                     Drawable calDrawable = new CalendarIconDrawable(itemView.getContext(), iconColor);
-                    if (setImageTakesDesc) {
-                        setImageMethod.invoke(itemView, calDrawable, Translator.get(Keys.ApproximateCreationDate));
-                    } else {
-                        setImageMethod.invoke(itemView, calDrawable);
-                    }
                     final boolean isSelf = userId > 0 && userId == resolveClientUserId(pa);
-                    applyImageClickListener(itemView, v -> {
+                    applyCellImage(itemView, calDrawable, Translator.get(Keys.ApproximateCreationDate), v -> {
                         CharSequence hint = userId > 1
                                 ? buildUserCreationHint(userId, isSelf)
                                 : buildChatDateHint(chatTitle, chatJoinDateSec, chatIsCreator, chatIsLeft);
@@ -808,11 +1041,12 @@ public class ShowProfileIdDc {
         }
     }
 
-    private static void bindPeerInfoCell(View itemView, int pos, String titleValue, String subtitleLabel) {
+    private static void bindPeerInfoCell(
+            View itemView, int pos, String titleValue, String subtitleLabel, boolean needDivider) {
         try {
             String safeTitle = titleValue != null ? titleValue : "";
             String safeSubtitle = subtitleLabel != null ? subtitleLabel : "";
-            setTextAndValueMethod.invoke(itemView, safeTitle, safeSubtitle, false);
+            setTextAndValueMethod.invoke(itemView, safeTitle, safeSubtitle, needDivider);
             clearCellImage(itemView);
             finalizeCellInteraction(itemView, pos, safeTitle, safeTitle);
         } catch (Throwable t) {
@@ -820,15 +1054,99 @@ public class ShowProfileIdDc {
         }
     }
 
+    private static void bindUnavailableToggleCell(
+            Object profileObj, View itemView, int pos, int unavailableCount, boolean expanded) {
+        try {
+            String title = Translator.getPlural("ProfileUnavailableCount", unavailableCount, unavailableCount);
+            String subtitle = Translator.get(expanded
+                    ? Keys.ProfileTapToCollapseUnavailable
+                    : Keys.ProfileTapToExpandUnavailable);
+            int mutedColor = resolveSecondaryIconColor(itemView);
+            SpannableString styledTitle = new SpannableString(title != null ? title : "");
+            styledTitle.setSpan(new ForegroundColorSpan(mutedColor), 0, styledTitle.length(),
+                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+
+            setTextAndValueMethod.invoke(itemView, styledTitle, subtitle != null ? subtitle : "", false);
+
+            final View.OnClickListener toggleListener = v -> {
+                boolean next = toggleUnavailableExpanded(profileObj);
+                v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                dismissActiveHint();
+                bindUnavailableToggleCell(profileObj, itemView, pos, unavailableCount, next);
+                refreshProfileRows(profileObj);
+            };
+
+            if (setImageMethod != null) {
+                Drawable chevron = new ChevronIconDrawable(itemView.getContext(), mutedColor, expanded);
+                applyCellImage(itemView, chevron, subtitle, toggleListener);
+            } else {
+                clearCellImage(itemView);
+            }
+
+            finalizeCustomInteraction(itemView, pos, toggleListener, null);
+        } catch (Throwable t) {
+            Logger.e(t);
+        }
+    }
+
+    private static void bindUnavailableItemCell(View itemView, int pos, String subtitleLabel) {
+        try {
+            String unavailableText = Translator.get(Keys.ProfileUnavailableFromTelegram);
+            String safeSubtitle = subtitleLabel != null ? subtitleLabel : "";
+            int mutedColor = resolveSecondaryIconColor(itemView);
+            SpannableString styledTitle = new SpannableString(unavailableText != null ? unavailableText : "");
+            styledTitle.setSpan(new ForegroundColorSpan(mutedColor), 0, styledTitle.length(),
+                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+
+            setTextAndValueMethod.invoke(itemView, styledTitle, safeSubtitle, false);
+
+            final View.OnClickListener hintListener = v -> {
+                v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                showFloatingHint(v, Translator.get(Keys.ProfilePeerInfoUnavailableHint));
+            };
+
+            if (setImageMethod != null) {
+                Drawable infoIcon = new InfoIconDrawable(itemView.getContext(), mutedColor);
+                applyCellImage(itemView, infoIcon, safeSubtitle, hintListener);
+            } else {
+                clearCellImage(itemView);
+            }
+
+            finalizeCustomInteraction(itemView, pos, hintListener, null);
+        } catch (Throwable t) {
+            Logger.e(t);
+        }
+    }
+
+    private static void applyCellImage(
+            View itemView, Drawable drawable, CharSequence contentDesc, View.OnClickListener listener) throws Exception {
+        if (setImageTakesDesc) {
+            setImageMethod.invoke(itemView, drawable, contentDesc);
+        } else {
+            setImageMethod.invoke(itemView, drawable);
+        }
+        applyImageClickListener(itemView, listener);
+    }
+
     private static void finalizeCellInteraction(View itemView, int pos, String clickCopyVal, String longCopyVal) {
+        finalizeCustomInteraction(
+                itemView,
+                pos,
+                v -> copyWithFeedback(v, clickCopyVal, false),
+                v -> {
+                    copyWithFeedback(v, longCopyVal, true);
+                    return true;
+                });
+    }
+
+    private static void finalizeCustomInteraction(
+            View itemView, int pos, View.OnClickListener clickListener, View.OnLongClickListener longClickListener) {
         itemView.setTag(pos);
         itemView.setTag(TAG_ID_DC_BOUND, Boolean.TRUE);
         applySelectableBackground(itemView);
-        itemView.setOnClickListener(v -> copyWithFeedback(v, clickCopyVal, false));
-        itemView.setOnLongClickListener(v -> {
-            copyWithFeedback(v, longCopyVal, true);
-            return true;
-        });
+        itemView.setOnClickListener(clickListener);
+        itemView.setOnLongClickListener(longClickListener);
+        itemView.setLongClickable(longClickListener != null);
     }
 
     private static void clearCellImage(View itemView) throws Exception {
@@ -1401,6 +1719,135 @@ public class ShowProfileIdDc {
             canvas.drawCircle(c3, r1, r, fillPaint);
             canvas.drawCircle(c1, r2, r, fillPaint);
             canvas.drawCircle(c2, r2, r, fillPaint);
+        }
+
+        @Override
+        public void setAlpha(int alpha) {
+            strokePaint.setAlpha(alpha);
+            fillPaint.setAlpha(alpha);
+        }
+
+        @Override
+        public void setColorFilter(ColorFilter colorFilter) {
+            strokePaint.setColorFilter(colorFilter);
+            fillPaint.setColorFilter(colorFilter);
+        }
+
+        @Override
+        public int getOpacity() {
+            return PixelFormat.TRANSLUCENT;
+        }
+    }
+
+    /**
+     * Self-contained 24dp expand/collapse chevron drawable (no R$drawable dependency on R8 builds).
+     */
+    private static final class ChevronIconDrawable extends Drawable {
+        private final int sizePx;
+        private final boolean expanded;
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Path path = new Path();
+
+        ChevronIconDrawable(Context ctx, int color, boolean expanded) {
+            float d = ctx.getResources().getDisplayMetrics().density;
+            this.sizePx = Math.round(24f * d);
+            this.expanded = expanded;
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(1.9f * d);
+            paint.setStrokeCap(Paint.Cap.ROUND);
+            paint.setStrokeJoin(Paint.Join.ROUND);
+            paint.setColor(color);
+        }
+
+        @Override
+        public int getIntrinsicWidth() {
+            return sizePx;
+        }
+
+        @Override
+        public int getIntrinsicHeight() {
+            return sizePx;
+        }
+
+        @Override
+        public void draw(Canvas canvas) {
+            android.graphics.Rect b = getBounds();
+            float w = b.width();
+            float h = b.height();
+            float cx = b.left + w * 0.50f;
+            float halfSpan = w * 0.23f;
+            float yTop = b.top + h * 0.40f;
+            float yBot = b.top + h * 0.62f;
+            path.reset();
+            if (expanded) {
+                path.moveTo(cx - halfSpan, yBot);
+                path.lineTo(cx, yTop);
+                path.lineTo(cx + halfSpan, yBot);
+            } else {
+                path.moveTo(cx - halfSpan, yTop);
+                path.lineTo(cx, yBot);
+                path.lineTo(cx + halfSpan, yTop);
+            }
+            canvas.drawPath(path, paint);
+        }
+
+        @Override
+        public void setAlpha(int alpha) {
+            paint.setAlpha(alpha);
+        }
+
+        @Override
+        public void setColorFilter(ColorFilter colorFilter) {
+            paint.setColorFilter(colorFilter);
+        }
+
+        @Override
+        public int getOpacity() {
+            return PixelFormat.TRANSLUCENT;
+        }
+    }
+
+    /**
+     * Self-contained 24dp info-circle drawable for unavailable metadata hints.
+     */
+    private static final class InfoIconDrawable extends Drawable {
+        private final int sizePx;
+        private final Paint strokePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint fillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+        InfoIconDrawable(Context ctx, int color) {
+            float d = ctx.getResources().getDisplayMetrics().density;
+            this.sizePx = Math.round(24f * d);
+            strokePaint.setStyle(Paint.Style.STROKE);
+            strokePaint.setStrokeWidth(1.7f * d);
+            strokePaint.setStrokeCap(Paint.Cap.ROUND);
+            strokePaint.setColor(color);
+
+            fillPaint.setStyle(Paint.Style.FILL);
+            fillPaint.setColor(color);
+        }
+
+        @Override
+        public int getIntrinsicWidth() {
+            return sizePx;
+        }
+
+        @Override
+        public int getIntrinsicHeight() {
+            return sizePx;
+        }
+
+        @Override
+        public void draw(Canvas canvas) {
+            android.graphics.Rect b = getBounds();
+            float w = b.width();
+            float h = b.height();
+            float cx = b.left + w * 0.50f;
+            float cy = b.top + h * 0.50f;
+            float r = Math.min(w, h) * 0.34f;
+            canvas.drawCircle(cx, cy, r, strokePaint);
+            canvas.drawCircle(cx, cy - r * 0.36f, Math.min(w, h) * 0.048f, fillPaint);
+            canvas.drawLine(cx, cy - r * 0.04f, cx, cy + r * 0.44f, strokePaint);
         }
 
         @Override

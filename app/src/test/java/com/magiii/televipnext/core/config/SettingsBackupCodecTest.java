@@ -477,7 +477,7 @@ public class SettingsBackupCodecTest {
         Set<String> resetKeys = SettingsBackupCodec.getAllSettingsResetKeys();
         assertTrue(resetKeys.contains(Keys.MessageTimeFormat));
         assertTrue(resetKeys.contains(Keys.MessageTimeFormatData));
-        assertTrue(resetKeys.contains(Keys.ProfileIdAtTop));
+        assertTrue(resetKeys.contains(Keys.ShowProfilePeerInfo));
         assertTrue(resetKeys.contains(Keys.HideStoryCameraFab));
         assertTrue(resetKeys.contains(Keys.BottomTabsChatsFirst));
         assertFalse(resetKeys.contains(Keys.MessageBookmarksData));

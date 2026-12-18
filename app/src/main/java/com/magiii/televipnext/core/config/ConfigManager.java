@@ -186,7 +186,6 @@ public class ConfigManager {
     // Tab 2 — Appearance: Display & Profiles
     public static volatile ConfigItem customFont;
     public static volatile ConfigItem showUserID;
-    public static volatile ConfigItem profileIdAtTop;
     public static volatile ConfigItem showProfilePeerInfo;
     public static volatile ConfigItem disableNumberRounding;
     public static volatile ConfigItem calendar;
@@ -501,11 +500,6 @@ public class ConfigManager {
         // =====================================================================
         showUserID = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.ShowUserID, ConfigPreferences.getBoolean(Keys.ShowUserID), ShowProfileIdDc::init));
         built.add(showUserID);
-
-        profileIdAtTop = new ConfigItem(ConfigItem.SWITCH, Keys.ProfileIdAtTop,
-                !ConfigPreferences.contains(Keys.ProfileIdAtTop) || ConfigPreferences.getBoolean(Keys.ProfileIdAtTop),
-                ShowProfileIdDc::init);
-        built.add(profileIdAtTop);
 
         showProfilePeerInfo = new ConfigItem(ConfigItem.SWITCH, Keys.ShowProfilePeerInfo,
                 ConfigPreferences.getBoolean(Keys.ShowProfilePeerInfo), ShowProfileIdDc::init);

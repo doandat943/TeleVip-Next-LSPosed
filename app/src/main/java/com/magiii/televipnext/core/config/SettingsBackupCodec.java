@@ -205,7 +205,6 @@ public final class SettingsBackupCodec {
         allow(Keys.DisableNextTopic, ValueType.BOOLEAN, CAT_APPEARANCE);
         allow(Keys.DisablePredictiveBack, ValueType.BOOLEAN, CAT_APPEARANCE);
         allow(Keys.ShowUserID, ValueType.BOOLEAN, CAT_APPEARANCE);
-        allow(Keys.ProfileIdAtTop, ValueType.BOOLEAN, CAT_APPEARANCE);
         allow(Keys.ShowProfilePeerInfo, ValueType.BOOLEAN, CAT_APPEARANCE);
         allow(Keys.PeerBadges, ValueType.BOOLEAN, CAT_APPEARANCE);
         allow(Keys.PeerBadgesMask, ValueType.INT, CAT_APPEARANCE);

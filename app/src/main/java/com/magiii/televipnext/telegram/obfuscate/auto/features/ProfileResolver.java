@@ -421,6 +421,44 @@ public final class ProfileResolver {
         }
         if (updRows == null) return;
 
+        // 1b. Resolve ProfileActivity#updateListAnimated(Z,Z) or (Z) for smooth DiffUtil section updates
+        if (!ctx.methodMap.containsKey("ProfileActivity#updateListAnimated")) {
+            String updAnim = null;
+            if (MappingContext.hasMethodNamed(scanner, profileDesc, "updateListAnimated")) {
+                updAnim = "updateListAnimated";
+            } else {
+                String fallbackSingle = null;
+                for (DexScanner.MethodInfo m : scanner.getMethods(profileDesc)) {
+                    if (m.codeOff == 0 || m.isStatic || !"V".equals(m.returnDesc)) continue;
+                    boolean isTwoBool = m.paramDescs.length == 2
+                            && "Z".equals(m.paramDescs[0]) && "Z".equals(m.paramDescs[1]);
+                    boolean isOneBool = m.paramDescs.length == 1 && "Z".equals(m.paramDescs[0]);
+                    if (!isTwoBool && !isOneBool) continue;
+                    boolean callsUpdRows = false;
+                    for (DexScanner.MethodRef mr : scanner.getCalledMethodsInMethod(
+                            profileDesc, m.name, m.paramDescs, profileDesc)) {
+                        if (updRows.equals(mr.name) && mr.paramDescs.length == 0) {
+                            callsUpdRows = true;
+                            break;
+                        }
+                    }
+                    if (!callsUpdRows) continue;
+                    if (isTwoBool) {
+                        updAnim = m.name;
+                        break;
+                    } else if (fallbackSingle == null) {
+                        fallbackSingle = m.name;
+                    }
+                }
+                if (updAnim == null) {
+                    updAnim = fallbackSingle;
+                }
+            }
+            if (updAnim != null) {
+                ctx.addMethod("ProfileActivity", "updateListAnimated", updAnim);
+            }
+        }
+
         // 2. Resolve ProfileActivity#rowCount (most frequently incremented int field in updateRowsIds) & rowFields
         Map<String, Integer> writeCounts = new HashMap<>();
         List<DexScanner.FieldInfo> writtenInUpd = scanner.getWrittenFieldsInMethod(profileDesc, updRows, new String[0], profileDesc);

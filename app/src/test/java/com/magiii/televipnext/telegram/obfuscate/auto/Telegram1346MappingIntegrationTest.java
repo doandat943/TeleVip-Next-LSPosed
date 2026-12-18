@@ -158,6 +158,9 @@ public class Telegram1346MappingIntegrationTest {
         assertNotNull("GroupedMessagePosition#flags", fieldMap.get("GroupedMessagePosition#flags"));
         assertNotNull("RecyclerView#invalidateItemDecorations",
                 methodMap.get("RecyclerView#invalidateItemDecorations"));
+        // Schema 220 ProfileActivity dedicated TeleVip section refresh mapping
+        assertNotNull("ProfileActivity#updateListAnimated",
+                methodMap.get("ProfileActivity#updateListAnimated"));
     }
 
     @Test
@@ -226,5 +229,8 @@ public class Telegram1346MappingIntegrationTest {
         assertNotNull("GroupedMessagePosition#flags", fieldMap.get("GroupedMessagePosition#flags"));
         assertNotNull("RecyclerView#invalidateItemDecorations",
                 methodMap.get("RecyclerView#invalidateItemDecorations"));
+        // Schema 220 ProfileActivity dedicated TeleVip section refresh mapping on Forkgram Classic
+        assertNotNull("ProfileActivity#updateListAnimated",
+                methodMap.get("ProfileActivity#updateListAnimated"));
     }
 }

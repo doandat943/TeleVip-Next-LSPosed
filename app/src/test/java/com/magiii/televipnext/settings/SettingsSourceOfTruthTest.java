@@ -301,7 +301,6 @@ public class SettingsSourceOfTruthTest {
         String rowBuilderSrc = new String(
                 Files.readAllBytes(resolveRepoFile("src/main/java/com/magiii/televipnext/settings/ui/SettingsRowBuilder.java").toPath()),
                 StandardCharsets.UTF_8);
-        assertFalse(rowBuilderSrc.contains("Keys.ProfileIdAtTop"));
         assertFalse(rowBuilderSrc.contains("Keys.LocalPremiumServerGuard"));
         assertFalse(rowBuilderSrc.contains("Keys.PauseTeleVipHooks"));
         assertFalse(rowBuilderSrc.contains("Keys.Calendar"));

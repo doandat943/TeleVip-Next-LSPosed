@@ -63,25 +63,29 @@ public class ProfilePeerInfoHelperTest {
 
     @Test
     public void injectedRowsShiftAndClearOnRowRemoval() {
-        ShowProfileIdDc.InjectedRows rows = new ShowProfileIdDc.InjectedRows();
-        rows.idDcRow = 2;
-        rows.countryRow = 5;
-        rows.regDateRow = 6;
+        ShowProfileIdDc.InjectedRows rows = ShowProfileIdDc.buildSection(
+                2, true, true, true, "\uD83C\uDDF7\uD83C\uDDFA Russia", "April 2023", false);
+        assertTrue(rows != null && rows.hasAny());
+        // HEADER=2, ID_DC=3, PEER_COUNTRY=4, PEER_REG_DATE=5, SHADOW=6
+        assertEquals(5, rows.size());
         assertTrue(rows.contains(2));
+        assertTrue(rows.contains(4));
         assertTrue(rows.contains(5));
         assertTrue(rows.contains(6));
-        assertFalse(rows.contains(3));
+        assertFalse(rows.contains(1));
 
-        // Remove phoneRow at position 3 (between idDcRow and countryRow)
+        // Remove row at position 1 (before section) -> entire section shifts up by 1
+        rows.onRowRemoved(1);
+        assertEquals(1, rows.entries.get(0).position);
+        assertEquals(2, rows.entries.get(1).position);
+        assertEquals(3, rows.entries.get(2).position);
+        assertEquals(4, rows.entries.get(3).position);
+        assertEquals(5, rows.entries.get(4).position);
+
+        // Remove row directly at position 3 (PEER_COUNTRY) -> removed, subsequent rows shift down
         rows.onRowRemoved(3);
-        assertEquals(2, rows.idDcRow);
-        assertEquals(4, rows.countryRow);
-        assertEquals(5, rows.regDateRow);
-
-        // Remove row directly at countryRow
-        rows.onRowRemoved(4);
-        assertEquals(2, rows.idDcRow);
-        assertEquals(-1, rows.countryRow);
-        assertEquals(4, rows.regDateRow);
+        assertEquals(4, rows.size());
+        assertEquals(ShowProfileIdDc.EntryKind.PEER_REG_DATE, rows.findByPosition(3).kind);
+        assertEquals(ShowProfileIdDc.EntryKind.SHADOW, rows.findByPosition(4).kind);
     }
 }
