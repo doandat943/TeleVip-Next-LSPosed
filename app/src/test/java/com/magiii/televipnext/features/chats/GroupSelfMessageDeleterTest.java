@@ -120,6 +120,31 @@ public class GroupSelfMessageDeleterTest {
     }
 
     @Test
+    public void filterOwnDeletableMessagesInRange_enforcesInclusiveBoundsAndStopsEarlyBelowMinDate() {
+        long selfId = 42000L;
+        List<GroupSelfMessageDeleter.MessageCandidate> page = Arrays.asList(
+                new GroupSelfMessageDeleter.MessageCandidate(520, selfId, 2000, false),
+                new GroupSelfMessageDeleter.MessageCandidate(510, selfId, 1500, false),
+                new GroupSelfMessageDeleter.MessageCandidate(505, 99999L, 1400, false),
+                new GroupSelfMessageDeleter.MessageCandidate(500, selfId, 1000, false),
+                new GroupSelfMessageDeleter.MessageCandidate(490, selfId, 800, false)
+        );
+
+        // Inclusive [1000, 1500] keeps 510 and 500, skips 520 (>1500), 505 (other), 490 (<1000),
+        // and stops pagination early (nextOffsetId == 0) because 490 crossed below minDateSec=1000.
+        GroupSelfMessageDeleter.PageFilterResult rangeRes =
+                GroupSelfMessageDeleter.filterOwnDeletableMessagesInRange(page, selfId, 0, 1000, 1500, true);
+        assertEquals(Arrays.asList(510, 500), rangeRes.deletableIds);
+        assertEquals(0, rangeRes.nextOffsetId);
+
+        // When all messages are still >= minDateSec=700, pagination continues cleanly.
+        GroupSelfMessageDeleter.PageFilterResult contRes =
+                GroupSelfMessageDeleter.filterOwnDeletableMessagesInRange(page, selfId, 0, 700, 1500, true);
+        assertEquals(Arrays.asList(510, 500, 490), contRes.deletableIds);
+        assertEquals(490, contRes.nextOffsetId);
+    }
+
+    @Test
     public void chunkMessageIds_splitsAtMaxBatchSize() {
         List<Integer> ids = new ArrayList<>();
         for (int i = 1; i <= 205; i++) {

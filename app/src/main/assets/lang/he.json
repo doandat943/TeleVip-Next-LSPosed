@@ -693,6 +693,8 @@
   "DeleteAllFromSelfConfirmBody": "פעולה זו תמחק לצמיתות את כל ההודעות ששלחת ב-%s עבור כולם. לא ניתן לבטל פעולה זו.",
   "DeleteAllFromSelfConfirmBodyBefore": "פעולה זו תמחק לצמיתות את כל ההודעות ששלחת לפני %1$s ב-%2$s עבור כולם. לא ניתן לבטל פעולה זו.",
   "DeleteAllFromSelfConfirmBodyBeforeTopic": "פעולה זו תמחק לצמיתות את כל ההודעות ששלחת לפני %1$s בנושא זה של %2$s עבור כולם. לא ניתן לבטל פעולה זו.",
+  "DeleteAllFromSelfConfirmBodyRange": "פעולה זו תמחק לצמיתות את כל ההודעות ששלחת בין %1$s ל-%2$s בקבוצה %3$s עבור כולם. לא ניתן לבטל פעולה זו.",
+  "DeleteAllFromSelfConfirmBodyRangeTopic": "פעולה זו תמחק לצמיתות את כל ההודעות ששלחת בין %1$s ל-%2$s בנושא זה של %3$s עבור כולם. לא ניתן לבטל פעולה זו.",
   "DeleteAllFromSelfConfirmBodyTopic": "פעולה זו תמחק לצמיתות את כל ההודעות ששלחת בנושא זה של %s עבור כולם. לא ניתן לבטל פעולה זו.",
   "DeleteAllFromSelfConfirmBtn": "מחק הכול",
   "DeleteAllFromSelfConfirmTitle": "למחוק את כל ההודעות שלך?",

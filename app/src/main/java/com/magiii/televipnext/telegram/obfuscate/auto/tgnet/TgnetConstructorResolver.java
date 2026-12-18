@@ -779,6 +779,7 @@ public final class TgnetConstructorResolver {
             if (!MappingContext.hasFieldNamed(scanner, tlSearchDesc, "flags")
                     || !MappingContext.hasFieldNamed(scanner, tlSearchDesc, "limit")
                     || !MappingContext.hasFieldNamed(scanner, tlSearchDesc, "offset_id")
+                    || !MappingContext.hasFieldNamed(scanner, tlSearchDesc, "min_date")
                     || !MappingContext.hasFieldNamed(scanner, tlSearchDesc, "max_date")
                     || !MappingContext.hasFieldNamed(scanner, tlSearchDesc, "top_msg_id")) {
                 // Wire order in TL_messages_search.serializeToStream:
@@ -788,6 +789,7 @@ public final class TgnetConstructorResolver {
                 if (ints.size() >= 7) {
                     ctx.addField("TLRPC$TL_messages_search", "flags", ints.get(0));
                     ctx.addField("TLRPC$TL_messages_search", "top_msg_id", ints.get(1));
+                    ctx.addField("TLRPC$TL_messages_search", "min_date", ints.get(2));
                     ctx.addField("TLRPC$TL_messages_search", "max_date", ints.get(3));
                     ctx.addField("TLRPC$TL_messages_search", "offset_id", ints.get(4));
                     ctx.addField("TLRPC$TL_messages_search", "limit", ints.get(6));

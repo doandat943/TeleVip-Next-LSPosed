@@ -693,6 +693,8 @@
   "DeleteAllFromSelfConfirmBody": "Bu %s guruhida yuborgan barcha xabarlaringizni hamma uchun butunlay oʻchiradi. Bu amalni bekor qilib boʻlmaydi.",
   "DeleteAllFromSelfConfirmBodyBefore": "Bu %2$s guruhida %1$s sanasidan oldin yuborgan barcha xabarlaringizni hamma uchun butunlay oʻchiradi. Bu amalni bekor qilib boʻlmaydi.",
   "DeleteAllFromSelfConfirmBodyBeforeTopic": "Bu %2$s guruhining ushbu mavzusida %1$s sanasidan oldin yuborgan barcha xabarlaringizni hamma uchun butunlay oʻchiradi. Bu amalni bekor qilib boʻlmaydi.",
+  "DeleteAllFromSelfConfirmBodyRange": "Bu %3$s guruhida %1$s dan %2$s gacha yuborgan barcha xabarlaringizni hamma uchun butunlay o‘chiradi. Buni bekor qilib bo‘lmaydi.",
+  "DeleteAllFromSelfConfirmBodyRangeTopic": "Bu %3$s guruhining ushbu mavzusida %1$s dan %2$s gacha yuborgan barcha xabarlaringizni hamma uchun butunlay o‘chiradi. Buni bekor qilib bo‘lmaydi.",
   "DeleteAllFromSelfConfirmBodyTopic": "Bu %s guruhining ushbu mavzusida yuborgan barcha xabarlaringizni hamma uchun butunlay oʻchiradi. Bu amalni bekor qilib boʻlmaydi.",
   "DeleteAllFromSelfConfirmBtn": "Barchasini oʻchirish",
   "DeleteAllFromSelfConfirmTitle": "Barcha xabarlaringiz oʻchirilsinmi?",

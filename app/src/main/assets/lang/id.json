@@ -693,6 +693,8 @@
   "DeleteAllFromSelfConfirmBody": "Ini akan menghapus secara permanen semua pesan yang Anda kirim di %s untuk semua orang. Tindakan ini tidak dapat dibatalkan.",
   "DeleteAllFromSelfConfirmBodyBefore": "Ini akan menghapus secara permanen semua pesan yang Anda kirim sebelum %1$s di %2$s untuk semua orang. Tindakan ini tidak dapat dibatalkan.",
   "DeleteAllFromSelfConfirmBodyBeforeTopic": "Ini akan menghapus secara permanen semua pesan yang Anda kirim sebelum %1$s di topik ini pada %2$s untuk semua orang. Tindakan ini tidak dapat dibatalkan.",
+  "DeleteAllFromSelfConfirmBodyRange": "Ini akan menghapus secara permanen semua pesan yang Anda kirim dari %1$s hingga %2$s di %3$s untuk semua orang. Tindakan ini tidak dapat dibatalkan.",
+  "DeleteAllFromSelfConfirmBodyRangeTopic": "Ini akan menghapus secara permanen semua pesan yang Anda kirim dari %1$s hingga %2$s di topik ini pada %3$s untuk semua orang. Tindakan ini tidak dapat dibatalkan.",
   "DeleteAllFromSelfConfirmBodyTopic": "Ini akan menghapus secara permanen semua pesan yang Anda kirim di topik ini pada %s untuk semua orang. Tindakan ini tidak dapat dibatalkan.",
   "DeleteAllFromSelfConfirmBtn": "Hapus semua",
   "DeleteAllFromSelfConfirmTitle": "Hapus semua pesan Anda?",

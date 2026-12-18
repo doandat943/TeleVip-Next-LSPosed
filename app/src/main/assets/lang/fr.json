@@ -693,6 +693,8 @@
   "DeleteAllFromSelfConfirmBody": "Cela supprimera définitivement tous les messages que vous avez envoyés dans %s pour tout le monde. Cette action est irréversible.",
   "DeleteAllFromSelfConfirmBodyBefore": "Cela supprimera définitivement tous les messages que vous avez envoyés avant %1$s dans %2$s pour tout le monde. Cette action est irréversible.",
   "DeleteAllFromSelfConfirmBodyBeforeTopic": "Cela supprimera définitivement tous les messages que vous avez envoyés avant %1$s dans ce sujet de %2$s pour tout le monde. Cette action est irréversible.",
+  "DeleteAllFromSelfConfirmBodyRange": "Cela supprimera définitivement pour tout le monde tous les messages que vous avez envoyés du %1$s au %2$s dans %3$s. Cette action est irréversible.",
+  "DeleteAllFromSelfConfirmBodyRangeTopic": "Cela supprimera définitivement pour tout le monde tous les messages que vous avez envoyés du %1$s au %2$s dans ce sujet de %3$s. Cette action est irréversible.",
   "DeleteAllFromSelfConfirmBodyTopic": "Cela supprimera définitivement tous les messages que vous avez envoyés dans ce sujet de %s pour tout le monde. Cette action est irréversible.",
   "DeleteAllFromSelfConfirmBtn": "Tout supprimer",
   "DeleteAllFromSelfConfirmTitle": "Supprimer tous vos messages ?",

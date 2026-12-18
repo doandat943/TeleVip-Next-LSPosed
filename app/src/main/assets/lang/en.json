@@ -693,6 +693,8 @@
   "DeleteAllFromSelfConfirmBody": "This will permanently delete all messages you sent in %s for everyone. This cannot be undone.",
   "DeleteAllFromSelfConfirmBodyBefore": "This will permanently delete all messages you sent before %1$s in %2$s for everyone. This cannot be undone.",
   "DeleteAllFromSelfConfirmBodyBeforeTopic": "This will permanently delete all messages you sent before %1$s in this topic of %2$s for everyone. This cannot be undone.",
+  "DeleteAllFromSelfConfirmBodyRange": "This will permanently delete all messages you sent from %1$s to %2$s in %3$s for everyone. This cannot be undone.",
+  "DeleteAllFromSelfConfirmBodyRangeTopic": "This will permanently delete all messages you sent from %1$s to %2$s in this topic of %3$s for everyone. This cannot be undone.",
   "DeleteAllFromSelfConfirmBodyTopic": "This will permanently delete all messages you sent in this topic of %s for everyone. This cannot be undone.",
   "DeleteAllFromSelfConfirmBtn": "Delete all",
   "DeleteAllFromSelfConfirmTitle": "Delete all your messages?",

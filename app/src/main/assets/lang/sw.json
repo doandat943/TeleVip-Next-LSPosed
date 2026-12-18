@@ -693,6 +693,8 @@
   "DeleteAllFromSelfConfirmBody": "Hii itafuta kabisa ujumbe wote uliotuma katika %s kwa kila mtu. Haiwezi kutenduliwa.",
   "DeleteAllFromSelfConfirmBodyBefore": "Hii itafuta kabisa ujumbe wote uliotuma kabla ya %1$s katika %2$s kwa kila mtu. Haiwezi kutenduliwa.",
   "DeleteAllFromSelfConfirmBodyBeforeTopic": "Hii itafuta kabisa ujumbe wote uliotuma kabla ya %1$s katika mada hii ya %2$s kwa kila mtu. Haiwezi kutenduliwa.",
+  "DeleteAllFromSelfConfirmBodyRange": "Hii itafuta kabisa ujumbe wote uliotuma kuanzia %1$s hadi %2$s katika %3$s kwa kila mtu. Hatua hii haiwezi kutenduliwa.",
+  "DeleteAllFromSelfConfirmBodyRangeTopic": "Hii itafuta kabisa ujumbe wote uliotuma kuanzia %1$s hadi %2$s katika mada hii ya %3$s kwa kila mtu. Hatua hii haiwezi kutenduliwa.",
   "DeleteAllFromSelfConfirmBodyTopic": "Hii itafuta kabisa ujumbe wote uliotuma katika mada hii ya %s kwa kila mtu. Haiwezi kutenduliwa.",
   "DeleteAllFromSelfConfirmBtn": "Futa yote",
   "DeleteAllFromSelfConfirmTitle": "Futa ujumbe wako wote?",

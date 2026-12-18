@@ -693,6 +693,8 @@
   "DeleteAllFromSelfConfirmBody": "سيؤدي هذا إلى حذف جميع الرسائل التي أرسلتها في %s نهائياً لدى الجميع ولا يمكن التراجع عنه.",
   "DeleteAllFromSelfConfirmBodyBefore": "سيؤدي هذا إلى حذف جميع الرسائل التي أرسلتها قبل %1$s في %2$s نهائياً لدى الجميع ولا يمكن التراجع عنه.",
   "DeleteAllFromSelfConfirmBodyBeforeTopic": "سيؤدي هذا إلى حذف جميع الرسائل التي أرسلتها قبل %1$s في هذا الموضوع من %2$s نهائياً لدى الجميع ولا يمكن التراجع عنه.",
+  "DeleteAllFromSelfConfirmBodyRange": "سيؤدي هذا إلى حذف جميع الرسائل التي أرسلتها من %1$s إلى %2$s في %3$s نهائيًا للجميع. لا يمكن التراجع عن ذلك.",
+  "DeleteAllFromSelfConfirmBodyRangeTopic": "سيؤدي هذا إلى حذف جميع الرسائل التي أرسلتها من %1$s إلى %2$s في هذا الموضوع من %3$s نهائيًا للجميع. لا يمكن التراجع عن ذلك.",
   "DeleteAllFromSelfConfirmBodyTopic": "سيؤدي هذا إلى حذف جميع الرسائل التي أرسلتها في هذا الموضوع من %s نهائياً لدى الجميع ولا يمكن التراجع عنه.",
   "DeleteAllFromSelfConfirmBtn": "حذف الكل",
   "DeleteAllFromSelfConfirmTitle": "حذف جميع رسائلك؟",

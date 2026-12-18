@@ -693,6 +693,8 @@
   "DeleteAllFromSelfConfirmBody": "Tämä poistaa pysyvästi kaikki ryhmään %s lähettämäsi viestit kaikilta. Toimintoa ei voi perua.",
   "DeleteAllFromSelfConfirmBodyBefore": "Tämä poistaa pysyvästi kaikki ennen ajankohtaa %1$s ryhmään %2$s lähettämäsi viestit kaikilta. Toimintoa ei voi perua.",
   "DeleteAllFromSelfConfirmBodyBeforeTopic": "Tämä poistaa pysyvästi kaikki ennen ajankohtaa %1$s tämän %2$s-ryhmän aiheeseen lähettämäsi viestit kaikilta. Toimintoa ei voi perua.",
+  "DeleteAllFromSelfConfirmBodyRange": "Tämä poistaa pysyvästi kaikki viestit, jotka lähetit välillä %1$s–%2$s ryhmässä %3$s kaikilta. Tätä ei voi kumota.",
+  "DeleteAllFromSelfConfirmBodyRangeTopic": "Tämä poistaa pysyvästi kaikki viestit, jotka lähetit välillä %1$s–%2$s tässä ryhmän %3$s aiheessa kaikilta. Tätä ei voi kumota.",
   "DeleteAllFromSelfConfirmBodyTopic": "Tämä poistaa pysyvästi kaikki tämän %s-ryhmän aiheeseen lähettämäsi viestit kaikilta. Toimintoa ei voi perua.",
   "DeleteAllFromSelfConfirmBtn": "Poista kaikki",
   "DeleteAllFromSelfConfirmTitle": "Poistetaanko kaikki viestisi?",

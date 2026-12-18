@@ -693,6 +693,8 @@
   "DeleteAllFromSelfConfirmBody": "Isso apagará permanentemente todas as mensagens que você enviou em %s para todos. Esta ação não pode ser desfeita.",
   "DeleteAllFromSelfConfirmBodyBefore": "Isso apagará permanentemente todas as mensagens que você enviou antes de %1$s em %2$s para todos. Esta ação não pode ser desfeita.",
   "DeleteAllFromSelfConfirmBodyBeforeTopic": "Isso apagará permanentemente todas as mensagens que você enviou antes de %1$s neste tópico de %2$s para todos. Esta ação não pode ser desfeita.",
+  "DeleteAllFromSelfConfirmBodyRange": "Isso excluirá permanentemente para todos as mensagens que você enviou de %1$s a %2$s em %3$s. Esta ação não pode ser desfeita.",
+  "DeleteAllFromSelfConfirmBodyRangeTopic": "Isso excluirá permanentemente para todos as mensagens que você enviou de %1$s a %2$s neste tópico de %3$s. Esta ação não pode ser desfeita.",
   "DeleteAllFromSelfConfirmBodyTopic": "Isso apagará permanentemente todas as mensagens que você enviou neste tópico de %s para todos. Esta ação não pode ser desfeita.",
   "DeleteAllFromSelfConfirmBtn": "Apagar tudo",
   "DeleteAllFromSelfConfirmTitle": "Apagar todas as suas mensagens?",

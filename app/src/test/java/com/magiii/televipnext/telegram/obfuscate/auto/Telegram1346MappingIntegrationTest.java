@@ -136,6 +136,8 @@ public class Telegram1346MappingIntegrationTest {
         assertEquals(ClassNames.TL_CHAT_ADMIN_RIGHTS, tlClasses.get(ClassNames.TL_CHAT_ADMIN_RIGHTS));
         assertTrue("TLRPC$ChatFull#migrated_from_chat_id",
                 MappingContext.hasFieldNamed(scanner, DexScanner.javaToDesc(ClassNames.TLRPC_CHAT_FULL), "migrated_from_chat_id"));
+        assertTrue("TLRPC$TL_messages_search#min_date",
+                MappingContext.hasFieldNamed(scanner, DexScanner.javaToDesc(ClassNames.TL_MESSAGES_SEARCH), "min_date"));
         assertTrue("TLRPC$TL_messages_search#max_date",
                 MappingContext.hasFieldNamed(scanner, DexScanner.javaToDesc(ClassNames.TL_MESSAGES_SEARCH), "max_date"));
     }

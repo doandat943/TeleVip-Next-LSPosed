@@ -693,6 +693,8 @@
   "DeleteAllFromSelfConfirmBody": "这将为所有人永久删除您在 %s 中发送的所有消息，且无法撤销。",
   "DeleteAllFromSelfConfirmBodyBefore": "这将为所有人永久删除您在 %2$s 中于 %1$s 之前发送的所有消息，且无法撤销。",
   "DeleteAllFromSelfConfirmBodyBeforeTopic": "这将为所有人永久删除您在 %2$s 此话题中于 %1$s 之前发送的所有消息，且无法撤销。",
+  "DeleteAllFromSelfConfirmBodyRange": "这将为所有人永久删除你在 %3$s 中自 %1$s 至 %2$s 发送的所有消息。此操作无法撤销。",
+  "DeleteAllFromSelfConfirmBodyRangeTopic": "这将为所有人永久删除你在 %3$s 此话题中自 %1$s 至 %2$s 发送的所有消息。此操作无法撤销。",
   "DeleteAllFromSelfConfirmBodyTopic": "这将为所有人永久删除您在 %s 此话题中发送的所有消息，且无法撤销。",
   "DeleteAllFromSelfConfirmBtn": "全部删除",
   "DeleteAllFromSelfConfirmTitle": "删除您的所有消息？",

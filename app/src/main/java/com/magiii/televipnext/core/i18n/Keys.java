@@ -2142,6 +2142,8 @@ public class Keys {
     public static final String DeleteAllFromSelfConfirmBodyTopic = "DeleteAllFromSelfConfirmBodyTopic";
     public static final String DeleteAllFromSelfConfirmBodyBefore = "DeleteAllFromSelfConfirmBodyBefore";
     public static final String DeleteAllFromSelfConfirmBodyBeforeTopic = "DeleteAllFromSelfConfirmBodyBeforeTopic";
+    public static final String DeleteAllFromSelfConfirmBodyRange = "DeleteAllFromSelfConfirmBodyRange";
+    public static final String DeleteAllFromSelfConfirmBodyRangeTopic = "DeleteAllFromSelfConfirmBodyRangeTopic";
     public static final String DeleteAllFromSelfAdminFast = "DeleteAllFromSelfAdminFast";
     public static final String DeleteAllFromSelfAdminFastDesc = "DeleteAllFromSelfAdminFastDesc";
     public static final String DeleteAllFromSelfBefore = "DeleteAllFromSelfBefore";

@@ -693,6 +693,8 @@
   "DeleteAllFromSelfConfirmBody": "%s에 보낸 내 모든 메시지가 모든 사용자에게서 영구적으로 삭제됩니다. 이 작업은 되돌릴 수 없습니다.",
   "DeleteAllFromSelfConfirmBodyBefore": "%2$s에서 %1$s 이전에 보낸 내 모든 메시지가 모든 사용자에게서 영구적으로 삭제됩니다. 이 작업은 되돌릴 수 없습니다.",
   "DeleteAllFromSelfConfirmBodyBeforeTopic": "%2$s의 이 토픽에서 %1$s 이전에 보낸 내 모든 메시지가 모든 사용자에게서 영구적으로 삭제됩니다. 이 작업은 되돌릴 수 없습니다.",
+  "DeleteAllFromSelfConfirmBodyRange": "%3$s에서 %1$s부터 %2$s까지 보낸 모든 메시지를 모두에게서 영구적으로 삭제합니다. 이 작업은 취소할 수 없습니다.",
+  "DeleteAllFromSelfConfirmBodyRangeTopic": "%3$s의 이 토픽에서 %1$s부터 %2$s까지 보낸 모든 메시지를 모두에게서 영구적으로 삭제합니다. 이 작업은 취소할 수 없습니다.",
   "DeleteAllFromSelfConfirmBodyTopic": "%s의 이 토픽에 보낸 내 모든 메시지가 모든 사용자에게서 영구적으로 삭제됩니다. 이 작업은 되돌릴 수 없습니다.",
   "DeleteAllFromSelfConfirmBtn": "모두 삭제",
   "DeleteAllFromSelfConfirmTitle": "내 메시지를 모두 삭제할까요?",

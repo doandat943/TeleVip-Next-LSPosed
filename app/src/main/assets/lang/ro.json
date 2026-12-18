@@ -693,6 +693,8 @@
   "DeleteAllFromSelfConfirmBody": "Această acțiune va șterge permanent toate mesajele trimise de tine în %s pentru toată lumea și nu poate fi anulată.",
   "DeleteAllFromSelfConfirmBodyBefore": "Această acțiune va șterge permanent toate mesajele trimise de tine înainte de %1$s în %2$s pentru toată lumea și nu poate fi anulată.",
   "DeleteAllFromSelfConfirmBodyBeforeTopic": "Această acțiune va șterge permanent toate mesajele trimise de tine înainte de %1$s în acest subiect din %2$s pentru toată lumea și nu poate fi anulată.",
+  "DeleteAllFromSelfConfirmBodyRange": "Aceasta va șterge definitiv pentru toată lumea toate mesajele pe care le-ai trimis între %1$s și %2$s în %3$s. Acțiunea nu poate fi anulată.",
+  "DeleteAllFromSelfConfirmBodyRangeTopic": "Aceasta va șterge definitiv pentru toată lumea toate mesajele pe care le-ai trimis între %1$s și %2$s în acest subiect din %3$s. Acțiunea nu poate fi anulată.",
   "DeleteAllFromSelfConfirmBodyTopic": "Această acțiune va șterge permanent toate mesajele trimise de tine în acest subiect din %s pentru toată lumea și nu poate fi anulată.",
   "DeleteAllFromSelfConfirmBtn": "Șterge tot",
   "DeleteAllFromSelfConfirmTitle": "Ștergi toate mesajele tale?",

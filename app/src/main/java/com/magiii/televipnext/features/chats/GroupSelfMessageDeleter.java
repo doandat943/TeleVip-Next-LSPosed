@@ -215,12 +215,30 @@ public final class GroupSelfMessageDeleter {
      */
     public static PageFilterResult filterOwnDeletableMessages(
             List<MessageCandidate> candidates, long selfUserId, int previousOffsetId, int beforeDateSec) {
+        return filterOwnDeletableMessagesInRange(candidates, selfUserId, previousOffsetId, 0, beforeDateSec, false);
+    }
+
+    /**
+     * Filters a raw {@code TL_messages_search} page strictly to non-service messages authored by
+     * {@code selfUserId} within {@code [minDateSec, maxDateSec]} (when positive), computing a
+     * strictly decreasing {@code nextOffsetId} cursor and terminating early once messages cross
+     * below {@code minDateSec}.
+     */
+    public static PageFilterResult filterOwnDeletableMessagesInRange(
+            List<MessageCandidate> candidates,
+            long selfUserId,
+            int previousOffsetId,
+            int minDateSec,
+            int maxDateSec,
+            boolean maxDateInclusive) {
         if (candidates == null || candidates.isEmpty() || selfUserId <= 0L) {
             return new PageFilterResult(Collections.emptyList(), 0, 0);
         }
         Set<Integer> seen = new LinkedHashSet<>();
         List<Integer> deletable = new ArrayList<>();
         int minRawId = Integer.MAX_VALUE;
+        int minRawDateSec = Integer.MAX_VALUE;
+        boolean seenPositiveDate = false;
         int validRawCount = 0;
 
         for (MessageCandidate c : candidates) {
@@ -229,15 +247,27 @@ public final class GroupSelfMessageDeleter {
             if (c.msgId < minRawId) {
                 minRawId = c.msgId;
             }
+            if (c.dateSec > 0) {
+                seenPositiveDate = true;
+                if (c.dateSec < minRawDateSec) {
+                    minRawDateSec = c.dateSec;
+                }
+            }
             if (c.isServiceMessage || c.senderUserId != selfUserId) continue;
-            if (beforeDateSec > 0 && (c.dateSec <= 0 || c.dateSec >= beforeDateSec)) continue;
+            if (minDateSec > 0 && (c.dateSec <= 0 || c.dateSec < minDateSec)) continue;
+            if (maxDateSec > 0) {
+                if (c.dateSec <= 0) continue;
+                if (maxDateInclusive ? (c.dateSec > maxDateSec) : (c.dateSec >= maxDateSec)) continue;
+            }
             if (seen.add(c.msgId)) {
                 deletable.add(c.msgId);
             }
         }
 
         int nextOffset = 0;
-        if (validRawCount > 0 && minRawId < Integer.MAX_VALUE
+        boolean crossedLowerBound = minDateSec > 0 && seenPositiveDate && minRawDateSec < minDateSec;
+        if (!crossedLowerBound
+                && validRawCount > 0 && minRawId < Integer.MAX_VALUE
                 && (previousOffsetId <= 0 || minRawId < previousOffsetId)) {
             nextOffset = minRawId;
         }
@@ -398,24 +428,30 @@ public final class GroupSelfMessageDeleter {
         final View finalAdminToggleWrap = adminToggleWrap;
 
         Runnable syncWarningAndAdmin = () -> {
-            int cutoffSec = chosenWindow[0].resolveCutoffBeforeSec(nowSec);
-            if (cutoffSec > 0) {
-                String dateLabel = formatCutoffDate(cutoffSec);
-                warningTv.setText(topicId > 0L
-                        ? Translator.get(Keys.DeleteAllFromSelfConfirmBodyBeforeTopic, dateLabel, chatTitle)
-                        : Translator.get(Keys.DeleteAllFromSelfConfirmBodyBefore, dateLabel, chatTitle));
-            } else {
+            UiTimeRangeSelection sel = chosenWindow[0];
+            if (sel == null || sel.isAll()) {
                 warningTv.setText(topicId > 0L
                         ? Translator.get(Keys.DeleteAllFromSelfConfirmBodyTopic, chatTitle)
                         : Translator.get(Keys.DeleteAllFromSelfConfirmBody, chatTitle));
+                if (finalAdminToggleWrap != null) {
+                    finalAdminToggleWrap.setVisibility(View.VISIBLE);
+                }
+                return;
             }
+            int fromSec = sel.resolveMinDateSec(nowSec);
+            int toSec = sel.resolveMaxDateSec();
+            String fromLabel = formatCutoffDate(fromSec);
+            String toLabel = formatCutoffDate(toSec > 0 ? toSec : nowSec);
+            warningTv.setText(topicId > 0L
+                    ? Translator.get(Keys.DeleteAllFromSelfConfirmBodyRangeTopic, fromLabel, toLabel, chatTitle)
+                    : Translator.get(Keys.DeleteAllFromSelfConfirmBodyRange, fromLabel, toLabel, chatTitle));
             if (finalAdminToggleWrap != null) {
-                finalAdminToggleWrap.setVisibility(cutoffSec <= 0 ? View.VISIBLE : View.GONE);
+                finalAdminToggleWrap.setVisibility(View.GONE);
             }
         };
 
         UiTimeRangePicker.Config pickerCfg = UiTimeRangePicker.Config
-                .builder(UiTimeRangePicker.Mode.BEFORE_POINT)
+                .builder(UiTimeRangePicker.Mode.TIME_RANGE)
                 .nowSec(nowSec)
                 .bounds(UiTimeRangeSelection.TELEGRAM_MIN_TIMESTAMP_SEC, nowSec)
                 .initialSelection(UiTimeRangeSelection.all())
@@ -428,14 +464,14 @@ public final class GroupSelfMessageDeleter {
                                 UiTimeRangePicker.formatDurationAmount(1, DurationUnit.HOURS),
                                 UiTimeRangeSelection.relative(1, DurationUnit.HOURS)),
                         new UiTimeRangePicker.Preset(
-                                Translator.get(Keys.DeleteAllFromSelfBeforeDay),
-                                UiTimeRangeSelection.relative(1, DurationUnit.DAYS)),
+                                UiTimeRangePicker.formatDurationAmount(24, DurationUnit.HOURS),
+                                UiTimeRangeSelection.relative(24, DurationUnit.HOURS)),
                         new UiTimeRangePicker.Preset(
-                                Translator.get(Keys.DeleteAllFromSelfBeforeWeek),
-                                UiTimeRangeSelection.relative(1, DurationUnit.WEEKS)),
+                                Translator.get(Keys.ExportTimeRangeDays, 7),
+                                UiTimeRangeSelection.relative(7, DurationUnit.DAYS)),
                         new UiTimeRangePicker.Preset(
-                                Translator.get(Keys.DeleteAllFromSelfBeforeMonth),
-                                UiTimeRangeSelection.relative(1, DurationUnit.MONTHS)))
+                                Translator.get(Keys.ExportTimeRangeDays, 30),
+                                UiTimeRangeSelection.relative(30, DurationUnit.DAYS)))
                 .onSelectionChanged(sel -> {
                     chosenWindow[0] = sel;
                     syncWarningAndAdmin.run();
@@ -467,10 +503,19 @@ public final class GroupSelfMessageDeleter {
                 UiSheetComponents.BUTTON_DANGER);
         deleteBtn.setOnClickListener(v -> {
             UiTimeRangeSelection sel = pickerHandle.getSelection();
-            int resolvedBefore = sel.resolveCutoffBeforeSec(resolveCurrentServerTimeSec(account));
-            boolean allowAdmin = adminRightsAvailable && resolvedBefore <= 0 && useAdminFastPath[0];
+            int liveNowSec = resolveCurrentServerTimeSec(account);
+            int resolvedMinSec = sel.resolveMinDateSec(liveNowSec);
+            int rawMaxSec = sel.resolveMaxDateSec();
+            // Include the full selected end minute (HH:mm:00..HH:mm:59) for wheel ranges
+            int resolvedMaxSec = rawMaxSec > 0
+                    ? Math.min(liveNowSec, rawMaxSec % 60 == 0 ? rawMaxSec + 59 : rawMaxSec)
+                    : 0;
+            boolean hasDateFilter = resolvedMinSec > 0 || resolvedMaxSec > 0;
+            boolean allowAdmin = adminRightsAvailable && !hasDateFilter && useAdminFastPath[0];
             sheet.dismiss();
-            startBulkDelete(account, dialogId, topicId, resolvedBefore, allowAdmin, migratedFromChatId);
+            startBulkDelete(
+                    account, dialogId, topicId, resolvedMinSec, resolvedMaxSec,
+                    allowAdmin, migratedFromChatId);
         });
 
         LinearLayout.LayoutParams cLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
@@ -571,7 +616,8 @@ public final class GroupSelfMessageDeleter {
     private static final class DeleteSession {
         final int account;
         final long selfUserId;
-        final int beforeDateSec;
+        final int minDateSec;
+        final int maxDateSec;
         final MessagesController mc;
         final ConnectionsManager cm;
         final Object fromInput;
@@ -599,7 +645,8 @@ public final class GroupSelfMessageDeleter {
                 long dialogId,
                 long topicId,
                 long selfUserId,
-                int beforeDateSec,
+                int minDateSec,
+                int maxDateSec,
                 boolean isChannelGroup,
                 long migratedFromChatId,
                 MessagesController mc,
@@ -609,7 +656,8 @@ public final class GroupSelfMessageDeleter {
                 Object inputChannel) {
             this.account = account;
             this.selfUserId = selfUserId;
-            this.beforeDateSec = beforeDateSec;
+            this.minDateSec = minDateSec;
+            this.maxDateSec = maxDateSec;
             this.mc = mc;
             this.cm = cm;
             this.fromInput = fromInput;
@@ -662,7 +710,8 @@ public final class GroupSelfMessageDeleter {
             int account,
             long dialogId,
             long topicId,
-            int beforeDateSec,
+            int minDateSec,
+            int maxDateSec,
             boolean useAdminFastPath,
             long migratedFromChatId) {
         if (!RUNNING.compareAndSet(false, true)) return;
@@ -703,12 +752,12 @@ public final class GroupSelfMessageDeleter {
             }
 
             DeleteSession session = new DeleteSession(
-                    account, dialogId, topicId, selfUserId, beforeDateSec,
+                    account, dialogId, topicId, selfUserId, minDateSec, maxDateSec,
                     isChannelGroup, isChannelGroup && topicId <= 0L ? migratedFromChatId : 0L,
                     mc, cm, peerInput, fromInput, inputChannel);
 
             showProgressDialog(session);
-            if (useAdminFastPath && isChannelGroup && topicId <= 0L && beforeDateSec <= 0) {
+            if (useAdminFastPath && isChannelGroup && topicId <= 0L && minDateSec <= 0 && maxDateSec <= 0) {
                 session.updateStatus(Translator.get(Keys.DeleteAllFromSelfDeleting, 0));
                 deleteParticipantHistoryStep(session);
             } else {
@@ -946,8 +995,9 @@ public final class GroupSelfMessageDeleter {
                 }
 
                 List<MessageCandidate> candidates = extractCandidates(rawMsgs);
-                PageFilterResult page = filterOwnDeletableMessages(
-                        candidates, session.selfUserId, offsetId, session.beforeDateSec);
+                PageFilterResult page = filterOwnDeletableMessagesInRange(
+                        candidates, session.selfUserId, offsetId,
+                        session.minDateSec, session.maxDateSec, true);
                 if (page.rawCount == 0) {
                     transitionToMigratedOrComplete(session);
                     return;
@@ -1171,8 +1221,12 @@ public final class GroupSelfMessageDeleter {
         MappedReflect.setObjectOptional(req, "TLRPC$TL_messages_search", "saved_reaction", null);
         MappedReflect.setInt(req, "TLRPC$TL_messages_search", "limit", SEARCH_PAGE_SIZE);
         MappedReflect.setInt(req, "TLRPC$TL_messages_search", "offset_id", offsetId);
-        if (session.beforeDateSec > 0) {
-            MappedReflect.setInt(req, "TLRPC$TL_messages_search", "max_date", session.beforeDateSec);
+        if (session.minDateSec > 0) {
+            MappedReflect.setInt(req, "TLRPC$TL_messages_search", "min_date", Math.max(1, session.minDateSec - 1));
+        }
+        if (session.maxDateSec > 0) {
+            int wireMaxDate = session.maxDateSec < Integer.MAX_VALUE ? session.maxDateSec + 1 : Integer.MAX_VALUE;
+            MappedReflect.setInt(req, "TLRPC$TL_messages_search", "max_date", wireMaxDate);
         }
         MappedReflect.setInt(req, "TLRPC$TL_messages_search", "flags",
                 ChatSenderSearchHelper.computeSearchFlags(session.activeTopicId));

@@ -693,6 +693,8 @@
   "DeleteAllFromSelfConfirmBody": "Spowoduje to trwałe usunięcie wszystkich wiadomości wysłanych przez Ciebie w %s dla wszystkich. Tej operacji nie można cofnąć.",
   "DeleteAllFromSelfConfirmBodyBefore": "Spowoduje to trwałe usunięcie wszystkich wiadomości wysłanych przez Ciebie przed %1$s w %2$s dla wszystkich. Tej operacji nie można cofnąć.",
   "DeleteAllFromSelfConfirmBodyBeforeTopic": "Spowoduje to trwałe usunięcie wszystkich wiadomości wysłanych przez Ciebie przed %1$s w tym temacie grupy %2$s dla wszystkich. Tej operacji nie można cofnąć.",
+  "DeleteAllFromSelfConfirmBodyRange": "Spowoduje to trwałe usunięcie dla wszystkich Twoich wiadomości wysłanych od %1$s do %2$s w grupie %3$s. Tej operacji nie można cofnąć.",
+  "DeleteAllFromSelfConfirmBodyRangeTopic": "Spowoduje to trwałe usunięcie dla wszystkich Twoich wiadomości wysłanych od %1$s do %2$s w tym temacie grupy %3$s. Tej operacji nie można cofnąć.",
   "DeleteAllFromSelfConfirmBodyTopic": "Spowoduje to trwałe usunięcie wszystkich wiadomości wysłanych przez Ciebie w tym temacie grupy %s dla wszystkich. Tej operacji nie można cofnąć.",
   "DeleteAllFromSelfConfirmBtn": "Usuń wszystko",
   "DeleteAllFromSelfConfirmTitle": "Usunąć wszystkie Twoje wiadomości?",

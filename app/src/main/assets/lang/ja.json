@@ -693,6 +693,8 @@
   "DeleteAllFromSelfConfirmBody": "%s で送信した自分のメッセージを全員の履歴から完全に削除します。この操作は取り消せません。",
   "DeleteAllFromSelfConfirmBodyBefore": "%2$s で %1$s より前に送信した自分のメッセージを全員の履歴から完全に削除します。この操作は取り消せません。",
   "DeleteAllFromSelfConfirmBodyBeforeTopic": "%2$s のこのトピックで %1$s より前に送信した自分のメッセージを全員の履歴から完全に削除します。この操作は取り消せません。",
+  "DeleteAllFromSelfConfirmBodyRange": "%3$s で %1$s から %2$s までに送信した自分のメッセージを全員から完全に削除します。この操作は取り消せません。",
+  "DeleteAllFromSelfConfirmBodyRangeTopic": "%3$s のこのトピックで %1$s から %2$s までに送信した自分のメッセージを全員から完全に削除します。この操作は取り消せません。",
   "DeleteAllFromSelfConfirmBodyTopic": "%s のこのトピックで送信した自分のメッセージを全員の履歴から完全に削除します。この操作は取り消せません。",
   "DeleteAllFromSelfConfirmBtn": "すべて削除",
   "DeleteAllFromSelfConfirmTitle": "自分のメッセージをすべて削除しますか？",

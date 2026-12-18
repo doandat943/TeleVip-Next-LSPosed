@@ -693,6 +693,8 @@
   "DeleteAllFromSelfConfirmBody": "Questo eliminerà definitivamente tutti i messaggi che hai inviato in %s per tutti. Questa azione non può essere annullata.",
   "DeleteAllFromSelfConfirmBodyBefore": "Questo eliminerà definitivamente tutti i messaggi che hai inviato prima del %1$s in %2$s per tutti. Questa azione non può essere annullata.",
   "DeleteAllFromSelfConfirmBodyBeforeTopic": "Questo eliminerà definitivamente tutti i messaggi che hai inviato prima del %1$s in questo argomento di %2$s per tutti. Questa azione non può essere annullata.",
+  "DeleteAllFromSelfConfirmBodyRange": "Questo eliminerà definitivamente per tutti i messaggi che hai inviato dal %1$s al %2$s in %3$s. Questa azione non può essere annullata.",
+  "DeleteAllFromSelfConfirmBodyRangeTopic": "Questo eliminerà definitivamente per tutti i messaggi che hai inviato dal %1$s al %2$s in questo argomento di %3$s. Questa azione non può essere annullata.",
   "DeleteAllFromSelfConfirmBodyTopic": "Questo eliminerà definitivamente tutti i messaggi che hai inviato in questo argomento di %s per tutti. Questa azione non può essere annullata.",
   "DeleteAllFromSelfConfirmBtn": "Elimina tutto",
   "DeleteAllFromSelfConfirmTitle": "Eliminare tutti i tuoi messaggi?",

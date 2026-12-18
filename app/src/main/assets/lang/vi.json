@@ -693,6 +693,8 @@
   "DeleteAllFromSelfConfirmBody": "Thao tác này sẽ xóa vĩnh viễn tất cả tin nhắn bạn đã gửi trong %s đối với mọi người và không thể hoàn tác.",
   "DeleteAllFromSelfConfirmBodyBefore": "Thao tác này sẽ xóa vĩnh viễn tất cả tin nhắn bạn đã gửi trước %1$s trong %2$s đối với mọi người và không thể hoàn tác.",
   "DeleteAllFromSelfConfirmBodyBeforeTopic": "Thao tác này sẽ xóa vĩnh viễn tất cả tin nhắn bạn đã gửi trước %1$s trong chủ đề này của %2$s đối với mọi người và không thể hoàn tác.",
+  "DeleteAllFromSelfConfirmBodyRange": "Hành động này sẽ xóa vĩnh viễn tất cả tin nhắn bạn đã gửi từ %1$s đến %2$s trong %3$s cho mọi người. Không thể hoàn tác.",
+  "DeleteAllFromSelfConfirmBodyRangeTopic": "Hành động này sẽ xóa vĩnh viễn tất cả tin nhắn bạn đã gửi từ %1$s đến %2$s trong chủ đề này của %3$s cho mọi người. Không thể hoàn tác.",
   "DeleteAllFromSelfConfirmBodyTopic": "Thao tác này sẽ xóa vĩnh viễn tất cả tin nhắn bạn đã gửi trong chủ đề này của %s đối với mọi người và không thể hoàn tác.",
   "DeleteAllFromSelfConfirmBtn": "Xóa tất cả",
   "DeleteAllFromSelfConfirmTitle": "Xóa toàn bộ tin nhắn của bạn?",

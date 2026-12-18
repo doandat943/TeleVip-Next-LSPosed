@@ -693,6 +693,8 @@
   "DeleteAllFromSelfConfirmBody": "Permanenteng buburahin nito ang lahat ng mensaheng ipinadala mo sa %s para sa lahat. Hindi na ito maibabalik.",
   "DeleteAllFromSelfConfirmBodyBefore": "Permanenteng buburahin nito ang lahat ng mensaheng ipinadala mo bago ang %1$s sa %2$s para sa lahat. Hindi na ito maibabalik.",
   "DeleteAllFromSelfConfirmBodyBeforeTopic": "Permanenteng buburahin nito ang lahat ng mensaheng ipinadala mo bago ang %1$s sa paksang ito ng %2$s para sa lahat. Hindi na ito maibabalik.",
+  "DeleteAllFromSelfConfirmBodyRange": "Permanenteng mabubura nito para sa lahat ang lahat ng mensaheng ipinadala mo mula %1$s hanggang %2$s sa %3$s. Hindi na ito maibabalik.",
+  "DeleteAllFromSelfConfirmBodyRangeTopic": "Permanenteng mabubura nito para sa lahat ang lahat ng mensaheng ipinadala mo mula %1$s hanggang %2$s sa paksang ito ng %3$s. Hindi na ito maibabalik.",
   "DeleteAllFromSelfConfirmBodyTopic": "Permanenteng buburahin nito ang lahat ng mensaheng ipinadala mo sa paksang ito ng %s para sa lahat. Hindi na ito maibabalik.",
   "DeleteAllFromSelfConfirmBtn": "Burahin lahat",
   "DeleteAllFromSelfConfirmTitle": "Burahin lahat ng mensahe mo?",

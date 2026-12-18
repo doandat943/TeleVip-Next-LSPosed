@@ -693,6 +693,8 @@
   "DeleteAllFromSelfConfirmBody": "Bu işlem %s grubunda gönderdiğiniz tüm mesajları herkes için kalıcı olarak silecektir. Bu işlem geri alınamaz.",
   "DeleteAllFromSelfConfirmBodyBefore": "Bu işlem %2$s grubunda %1$s tarihinden önce gönderdiğiniz tüm mesajları herkes için kalıcı olarak silecektir. Bu işlem geri alınamaz.",
   "DeleteAllFromSelfConfirmBodyBeforeTopic": "Bu işlem %2$s grubunun bu konusunda %1$s tarihinden önce gönderdiğiniz tüm mesajları herkes için kalıcı olarak silecektir. Bu işlem geri alınamaz.",
+  "DeleteAllFromSelfConfirmBodyRange": "Bu işlem, %3$s grubunda %1$s ile %2$s arasında gönderdiğiniz tüm mesajları herkes için kalıcı olarak siler. Bu işlem geri alınamaz.",
+  "DeleteAllFromSelfConfirmBodyRangeTopic": "Bu işlem, %3$s grubunun bu konusunda %1$s ile %2$s arasında gönderdiğiniz tüm mesajları herkes için kalıcı olarak siler. Bu işlem geri alınamaz.",
   "DeleteAllFromSelfConfirmBodyTopic": "Bu işlem %s grubunun bu konusunda gönderdiğiniz tüm mesajları herkes için kalıcı olarak silecektir. Bu işlem geri alınamaz.",
   "DeleteAllFromSelfConfirmBtn": "Tümünü sil",
   "DeleteAllFromSelfConfirmTitle": "Tüm mesajlarınız silinsin mi?",

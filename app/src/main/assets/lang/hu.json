@@ -693,6 +693,8 @@
   "DeleteAllFromSelfConfirmBody": "Ez véglegesen törli az összes %s csoportban küldött üzenetét mindenkinél. Ez nem vonható vissza.",
   "DeleteAllFromSelfConfirmBodyBefore": "Ez véglegesen törli az összes %1$s előtt a(z) %2$s csoportban küldött üzenetét mindenkinél. Ez nem vonható vissza.",
   "DeleteAllFromSelfConfirmBodyBeforeTopic": "Ez véglegesen törli az összes %1$s előtt a(z) %2$s csoport ezen témájában küldött üzenetét mindenkinél. Ez nem vonható vissza.",
+  "DeleteAllFromSelfConfirmBodyRange": "Ez véglegesen törli mindenki számára az összes üzenetet, amelyet %1$s és %2$s között küldtél itt: %3$s. Ez nem vonható vissza.",
+  "DeleteAllFromSelfConfirmBodyRangeTopic": "Ez véglegesen törli mindenki számára az összes üzenetet, amelyet %1$s és %2$s között küldtél a(z) %3$s ezen témájában. Ez nem vonható vissza.",
   "DeleteAllFromSelfConfirmBodyTopic": "Ez véglegesen törli az összes %s csoport ezen témájában küldött üzenetét mindenkinél. Ez nem vonható vissza.",
   "DeleteAllFromSelfConfirmBtn": "Összes törlése",
   "DeleteAllFromSelfConfirmTitle": "Törli az összes üzenetét?",

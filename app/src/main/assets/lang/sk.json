@@ -693,6 +693,8 @@
   "DeleteAllFromSelfConfirmBody": "Týmto natrvalo odstránite všetky správy, ktoré ste poslali v %s, pre všetkých. Túto akciu nemožno vrátiť späť.",
   "DeleteAllFromSelfConfirmBodyBefore": "Týmto natrvalo odstránite všetky správy, ktoré ste poslali pred %1$s v %2$s, pre všetkých. Túto akciu nemožno vrátiť späť.",
   "DeleteAllFromSelfConfirmBodyBeforeTopic": "Týmto natrvalo odstránite všetky správy, ktoré ste poslali pred %1$s v tejto téme skupiny %2$s, pre všetkých. Túto akciu nemožno vrátiť späť.",
+  "DeleteAllFromSelfConfirmBodyRange": "Týmto natrvalo odstránite všetky svoje správy odoslané od %1$s do %2$s v skupine %3$s pre všetkých. Túto akciu nemožno vrátiť späť.",
+  "DeleteAllFromSelfConfirmBodyRangeTopic": "Týmto natrvalo odstránite všetky svoje správy odoslané od %1$s do %2$s v tejto téme skupiny %3$s pre všetkých. Túto akciu nemožno vrátiť späť.",
   "DeleteAllFromSelfConfirmBodyTopic": "Týmto natrvalo odstránite všetky správy, ktoré ste poslali v tejto téme skupiny %s, pre všetkých. Túto akciu nemožno vrátiť späť.",
   "DeleteAllFromSelfConfirmBtn": "Odstrániť všetko",
   "DeleteAllFromSelfConfirmTitle": "Odstrániť všetky vaše správy?",

@@ -693,6 +693,8 @@
   "DeleteAllFromSelfConfirmBody": "Dadurch werden alle Nachrichten, die du in %s gesendet hast, dauerhaft für alle gelöscht. Dies kann nicht rückgängig gemacht werden.",
   "DeleteAllFromSelfConfirmBodyBefore": "Dadurch werden alle Nachrichten, die du vor %1$s in %2$s gesendet hast, dauerhaft für alle gelöscht. Dies kann nicht rückgängig gemacht werden.",
   "DeleteAllFromSelfConfirmBodyBeforeTopic": "Dadurch werden alle Nachrichten, die du vor %1$s in diesem Thema von %2$s gesendet hast, dauerhaft für alle gelöscht. Dies kann nicht rückgängig gemacht werden.",
+  "DeleteAllFromSelfConfirmBodyRange": "Dadurch werden alle Nachrichten, die du zwischen %1$s und %2$s in %3$s gesendet hast, für alle dauerhaft gelöscht. Dies kann nicht rückgängig gemacht werden.",
+  "DeleteAllFromSelfConfirmBodyRangeTopic": "Dadurch werden alle Nachrichten, die du zwischen %1$s und %2$s in diesem Thema von %3$s gesendet hast, für alle dauerhaft gelöscht. Dies kann nicht rückgängig gemacht werden.",
   "DeleteAllFromSelfConfirmBodyTopic": "Dadurch werden alle Nachrichten, die du in diesem Thema von %s gesendet hast, dauerhaft für alle gelöscht. Dies kann nicht rückgängig gemacht werden.",
   "DeleteAllFromSelfConfirmBtn": "Alle löschen",
   "DeleteAllFromSelfConfirmTitle": "Alle deine Nachrichten löschen?",
