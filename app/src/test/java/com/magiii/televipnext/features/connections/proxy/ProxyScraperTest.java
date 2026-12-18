@@ -449,6 +449,68 @@ public class ProxyScraperTest {
         }
     }
 
+    @SuppressWarnings("unused")
+    private static final class MockTelegram1346ProxyListActivity {
+        final List<String> localProxyList = new ArrayList<>();
+        int useProxyRow;
+        int useProxyDetailRow;
+        int connectionsHeaderRow;
+        int proxyStartRow = -1;
+        int proxyEndRow = -1;
+        int proxyAddRow;
+        int rowCount;
+
+        void updateRows(boolean update, List<String> sharedProxyList) {
+            rowCount = 0;
+            useProxyRow = rowCount++;
+            useProxyDetailRow = rowCount++;
+            connectionsHeaderRow = rowCount++;
+            if (update) {
+                localProxyList.clear();
+                localProxyList.addAll(sharedProxyList);
+            }
+            if (!localProxyList.isEmpty()) {
+                proxyStartRow = rowCount;
+                rowCount += localProxyList.size();
+                proxyEndRow = rowCount;
+            } else {
+                proxyStartRow = -1;
+                proxyEndRow = -1;
+            }
+            proxyAddRow = rowCount++;
+        }
+    }
+
+    @Test
+    public void updateRowsHookPreservesUpdateArgSoLocalProxyListReloadsAndRowsShiftCleanly() throws Exception {
+        Object[] args = new Object[]{Boolean.TRUE};
+        assertTrue(ProxyScraper.shouldRenotifyAfterUpdateRows(args));
+        // Critical regression guard: args[0] MUST remain TRUE so ProxyListActivity.updateRows(true)
+        // copies SharedConfig.proxyList into its local proxyList instead of staying empty.
+        assertEquals(Boolean.TRUE, args[0]);
+        assertFalse(ProxyScraper.shouldRenotifyAfterUpdateRows(new Object[]{Boolean.FALSE}));
+        assertFalse(ProxyScraper.shouldRenotifyAfterUpdateRows(new Object[0]));
+        assertFalse(ProxyScraper.shouldRenotifyAfterUpdateRows(null));
+
+        MockTelegram1346ProxyListActivity act = new MockTelegram1346ProxyListActivity();
+        List<String> shared = Arrays.asList("p1", "p2", "p3");
+        act.updateRows((Boolean) args[0], shared);
+        assertEquals(3, act.localProxyList.size());
+
+        List<java.lang.reflect.Field> rowFields = ProxyScraperReflect.resolveRowFields(act.getClass());
+        java.lang.reflect.Field useProxyField = act.getClass().getDeclaredField("useProxyRow");
+        useProxyField.setAccessible(true);
+        ProxyScraper.shiftRowsAfterUseProxy(act, rowFields, useProxyField, act.useProxyRow);
+
+        assertEquals(0, act.useProxyRow);
+        assertEquals(3, act.useProxyDetailRow);
+        assertEquals(4, act.connectionsHeaderRow);
+        assertEquals(5, act.proxyStartRow);
+        assertEquals(8, act.proxyEndRow);
+        assertEquals(8, act.proxyAddRow);
+        assertEquals(9, act.rowCount);
+    }
+
     @Test
     public void percentDecodeHandlesMultiByteUtf8SurrogateEmojiAndPercentEscapes() {
         String input = "\uD83D\uDE80%2F%C4%91\u0103ng%20nh%E1%BA%ADp+\uD83D\uDD11";

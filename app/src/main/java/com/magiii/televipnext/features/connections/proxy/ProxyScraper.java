@@ -583,6 +583,34 @@ public final class ProxyScraper {
     // Hooks on ProxyListActivity & its ListAdapter
     // -------------------------------------------------------------------------
 
+    /**
+     * Checks whether the outermost {@code ProxyListActivity.updateRows(boolean, ...)} call
+     * requested an update+notify without mutating {@code args[0]}.
+     *
+     * <p>Telegram's {@code ProxyListActivity.updateRows(boolean update)} gates reloading its local
+     * {@code proxyList} from {@code SharedConfig.proxyList}, sorting, and starting ping checks on
+     * {@code args[0] == true} — not only {@code listAdapter.notifyDataSetChanged()}. Rewriting
+     * {@code args[0]} to {@code false} leaves the activity's local {@code proxyList} permanently
+     * empty until the hook is disabled.
+     */
+    static boolean shouldRenotifyAfterUpdateRows(Object[] args) {
+        return args != null && args.length > 0 && Boolean.TRUE.equals(args[0]);
+    }
+
+    static void shiftRowsAfterUseProxy(
+            Object activity, List<Field> rowFields, Field useProxyRowField, int useRow) {
+        if (activity == null || rowFields == null || useRow < 0) return;
+        for (Field f : rowFields) {
+            if (f.equals(useProxyRowField)) continue;
+            try {
+                int val = f.getInt(activity);
+                if (val > useRow) {
+                    f.setInt(activity, val + INJECTED_ROW_COUNT);
+                }
+            } catch (Throwable ignored) {}
+        }
+    }
+
     private static void hookUpdateRows(Method updateRowsMethod) {
         HMethod.hookMethod(updateRowsMethod, new BaseMethodHook() {
             @Override
@@ -590,12 +618,7 @@ public final class ProxyScraper {
                 Integer d = UPDATE_ROWS_DEPTH.get();
                 int depth = d != null ? d : 0;
                 if (depth == 0) {
-                    boolean origNotify = param.args != null && param.args.length > 0
-                            && Boolean.TRUE.equals(param.args[0]);
-                    UPDATE_ROWS_ORIG_NOTIFY.set(origNotify);
-                    if (origNotify) {
-                        param.args[0] = Boolean.FALSE;
-                    }
+                    UPDATE_ROWS_ORIG_NOTIFY.set(shouldRenotifyAfterUpdateRows(param.args));
                 }
                 UPDATE_ROWS_DEPTH.set(depth + 1);
             }
@@ -609,47 +632,38 @@ public final class ProxyScraper {
 
                 boolean origNotify = Boolean.TRUE.equals(UPDATE_ROWS_ORIG_NOTIFY.get());
                 UPDATE_ROWS_ORIG_NOTIFY.remove();
+                if (param.hasThrowable()) return;
 
                 Object activity = param.thisObject;
                 if (activity == null) return;
                 ActivityState state = getOrCreateState(activity);
-                try {
-                    if (!isEnabled()) {
-                        state.scrapeRow = -1;
-                        state.cleanDeadRow = -1;
-                        return;
-                    }
+                if (!isEnabled()) {
+                    state.scrapeRow = -1;
+                    state.cleanDeadRow = -1;
+                    return;
+                }
 
-                    int useRow = readUseProxyRow(activity);
-                    if (useRow < 0) {
-                        state.scrapeRow = -1;
-                        state.cleanDeadRow = -1;
-                        return;
-                    }
+                int useRow = readUseProxyRow(activity);
+                if (useRow < 0) {
+                    state.scrapeRow = -1;
+                    state.cleanDeadRow = -1;
+                    return;
+                }
 
-                    // Shift every row/count field after useProxyRow down by +2 for scrapeRow & cleanDeadRow
-                    for (Field f : cachedRowFields) {
-                        if (f.equals(cachedUseProxyRowField)) continue;
-                        try {
-                            int val = f.getInt(activity);
-                            if (val > useRow) {
-                                f.setInt(activity, val + INJECTED_ROW_COUNT);
-                            }
-                        } catch (Throwable ignored) {}
-                    }
+                // Shift every row/count field after useProxyRow down by +2 for scrapeRow & cleanDeadRow
+                shiftRowsAfterUseProxy(activity, cachedRowFields, cachedUseProxyRowField, useRow);
 
-                    state.useProxyRow = useRow;
-                    state.scrapeRow = useRow + 1;
-                    state.cleanDeadRow = useRow + 2;
-                    state.lastDeadCount = ProxyScraperStore.countDeadProxies();
-                } finally {
-                    if (origNotify) {
-                        Object adapter = state.getListAdapter();
-                        if (adapter == null) adapter = ProxyScraperReflect.findListAdapter(activity);
-                        if (adapter != null) {
-                            state.setListAdapter(adapter);
-                            ProxyScraperReflect.invokeNotifyDataSetChanged(adapter);
-                        }
+                state.useProxyRow = useRow;
+                state.scrapeRow = useRow + 1;
+                state.cleanDeadRow = useRow + 2;
+                state.lastDeadCount = ProxyScraperStore.countDeadProxies();
+
+                if (origNotify) {
+                    Object adapter = state.getListAdapter();
+                    if (adapter == null) adapter = ProxyScraperReflect.findListAdapter(activity);
+                    if (adapter != null) {
+                        state.setListAdapter(adapter);
+                        ProxyScraperReflect.invokeNotifyDataSetChanged(adapter);
                     }
                 }
             }
