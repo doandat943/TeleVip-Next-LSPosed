@@ -46,6 +46,7 @@ import com.magiii.televipnext.design.uikit.UiOptionSpec;
 import com.magiii.televipnext.design.uikit.UiSheetComponents;
 import com.magiii.televipnext.design.uikit.UiSheetScope;
 import com.magiii.televipnext.design.uikit.UiSheetSpec;
+import com.magiii.televipnext.design.uikit.UiValuePickerRow;
 import com.magiii.televipnext.design.components.UiVectorIcons;
 /**
  * Hidden Chats Vault bottom sheet ({@code FLAG_SECURE} protected):
@@ -644,15 +645,28 @@ public final class HiddenChatsSheet {
                     if (onMutated != null) onMutated.run();
                 }, true);
 
-        String[] lockLabels = {
-                Translator.get(Keys.HiddenChatsAutoLockNow), "30s", "1m", "5m"
-        };
-        refreshLockChips[0] = ui.chips(secCard, OPT_AUTO_LOCK, lockLabels,
-                () -> indexOfInt(HiddenChatsConfig.AUTO_LOCK_PRESETS, targetState.autoLockSeconds, 0),
-                idx -> {
-                    targetState.autoLockSeconds = HiddenChatsConfig.AUTO_LOCK_PRESETS[idx];
-                    if (onMutated != null) onMutated.run();
-                }, true);
+        ui.sheet.enableKeyboardInsets();
+        final String nowLbl = Translator.get(Keys.HiddenChatsAutoLockNow);
+        String[] lockLabels = {nowLbl, "30s", "1m", "5m"};
+        UiValuePickerRow.Spec lockSpec = UiValuePickerRow.Spec
+                .builder(Translator.get(Keys.HiddenChatsAutoLock), 0, 3600,
+                        Math.max(0, Math.min(3600, targetState.autoLockSeconds)))
+                .step(30)
+                .presets(HiddenChatsConfig.AUTO_LOCK_PRESETS, lockLabels)
+                .equalWidthPresets(true)
+                .stepper(true)
+                .directEdit(true)
+                .slider(false)
+                .inputHint("0 \u2013 3600s")
+                .formatter(sec -> formatAutoLockSeconds(sec, nowLbl))
+                .onChanged((val, fromUser, finished) -> {
+                    if (!fromUser) return;
+                    targetState.autoLockSeconds = val;
+                    if (finished && onMutated != null) onMutated.run();
+                })
+                .build();
+        UiValuePickerRow.Handle lockHandle = ui.valuePicker(secCard, OPT_AUTO_LOCK, lockSpec, true);
+        refreshLockChips[0] = () -> lockHandle.setValue(Math.max(0, Math.min(3600, targetState.autoLockSeconds)));
 
         ui.toggle(secCard, OPT_TRIGGER_SEARCH,
                 () -> targetState.triggerSearchLongPress, v -> targetState.triggerSearchLongPress = v, onMutated);
@@ -677,8 +691,10 @@ public final class HiddenChatsSheet {
         }
     }
 
-    private static int indexOfInt(int[] arr, int val, int fallback) {
-        for (int i = 0; i < arr.length; i++) if (arr[i] == val) return i;
-        return fallback;
+    private static String formatAutoLockSeconds(int sec, String nowLabel) {
+        if (sec <= 0) return nowLabel;
+        if (sec >= 60 && sec % 60 == 0) return (sec / 60) + "m";
+        if (sec > 60) return (sec / 60) + "m " + (sec % 60) + "s";
+        return sec + "s";
     }
 }

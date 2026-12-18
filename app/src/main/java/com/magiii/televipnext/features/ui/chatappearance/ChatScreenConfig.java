@@ -95,17 +95,12 @@ public final class ChatScreenConfig {
         STORE.invalidateCache();
     }
 
+    public static final int MIN_STICKER_SCALE = 50;
+    public static final int MAX_STICKER_SCALE = 150;
+
     public static int normalizeStickerScale(int pct) {
-        int best = 100;
-        int bestDist = Integer.MAX_VALUE;
-        for (int p : STICKER_SCALE_PRESETS) {
-            int d = Math.abs(p - pct);
-            if (d < bestDist) {
-                bestDist = d;
-                best = p;
-            }
-        }
-        return best;
+        if (pct <= 0) return 100;
+        return Math.max(MIN_STICKER_SCALE, Math.min(MAX_STICKER_SCALE, pct));
     }
 
     public static String serialize(State s) {

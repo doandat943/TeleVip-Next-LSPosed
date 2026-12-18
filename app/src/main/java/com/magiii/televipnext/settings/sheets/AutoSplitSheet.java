@@ -23,12 +23,14 @@ public final class AutoSplitSheet {
             .state(() -> AutoSplitConfig.load().copy(), AutoSplitConfig::save)
             .inlineMasterCard(Keys.AutoSplitHint, s -> s.enabled, (s, v) -> s.enabled = v)
             .card(Keys.AutoSplitOptionsSection, 0xFF007AFF, UiVectorIcons.ICON_MESSAGES, c -> c
-                    .intPresets("ChunkSize", Keys.AutoSplitChunkSize, null,
-                            AutoSplitConfig.CHUNK_SIZE_PRESETS, 3,
+                    .intValue("ChunkSize", Keys.AutoSplitChunkSize, null,
+                            AutoSplitConfig.MIN_CHUNK_LENGTH, AutoSplitConfig.MAX_CHUNK_LENGTH, 100,
+                            AutoSplitConfig.CHUNK_SIZE_PRESETS, true,
                             String::valueOf,
                             s -> s.maxChunkLength, (s, v) -> s.maxChunkLength = v)
-                    .intPresets("ChunkDelay", Keys.AutoSplitChunkDelay, null,
-                            AutoSplitConfig.DELAY_MS_PRESETS, 1,
+                    .intValue("ChunkDelay", Keys.AutoSplitChunkDelay, null,
+                            0, AutoSplitConfig.MAX_CHUNK_DELAY_MS, 50,
+                            AutoSplitConfig.DELAY_MS_PRESETS, true,
                             ms -> ms <= 0
                                     ? Translator.get(Keys.AutoSplitDelayInstant)
                                     : (ms >= 1000 && ms % 1000 == 0 ? (ms / 1000) + "s" : ms + "ms"),

@@ -252,6 +252,24 @@ public final class ChatContextCollector {
         return formatTranscript(filterAndLimitEntries(raw, filterSenderId, cap), maxChars);
     }
 
+    public static CollectedBatch collectMessagesInTimeRangeFiltered(
+            int account,
+            long dialogId,
+            long topicId,
+            int minDateSec,
+            int maxDateSec,
+            int maxCap,
+            int maxChars,
+            long filterSenderId) {
+        if (dialogId == 0L || PrivacyContext.isAiEntryBlocked(account, dialogId)) {
+            return new CollectedBatch(Collections.emptyList(), "");
+        }
+        int cap = Math.min(Math.max(10, maxCap), 500);
+        int queryCap = filterSenderId != 0L ? 500 : cap;
+        List<ChatEntry> raw = queryMessagesByTimeRange(account, dialogId, topicId, minDateSec, maxDateSec, queryCap);
+        return formatTranscript(filterAndLimitEntries(raw, filterSenderId, cap), maxChars);
+    }
+
     private static UnreadInfo queryUnreadInfoUnchecked(int account, long dialogId) {
         final UnreadInfo[] holder = {new UnreadInfo(0, 0)};
         TelegramMessageStore.runOnStorageQueue(account, SQLITE_TIMEOUT_MS, db -> {
@@ -314,6 +332,43 @@ public final class ChatContextCollector {
             snapshot = new ArrayList<>(entries);
         }
         // Reverse from DESC query order to chronological (oldest -> newest)
+        Collections.reverse(snapshot);
+        return snapshot;
+    }
+
+    private static List<ChatEntry> queryMessagesByTimeRange(
+            int account, long dialogId, long topicId, int minDateSec, int maxDateSec, int limit) {
+        final Object entriesLock = new Object();
+        final List<ChatEntry> entries = new ArrayList<>();
+        Map<Long, String> senderCache = new HashMap<>();
+        MessagesController mc = null;
+        try {
+            mc = MessagesController.getInstance(account);
+        } catch (Throwable ignored) {}
+        final MessagesController controller = mc;
+        long selfUid = 0L;
+        try {
+            UserConfig uc = UserConfig.getInstance(account);
+            if (uc != null) selfUid = uc.getClientUserId();
+        } catch (Throwable ignored) {}
+        final long selfUserId = selfUid;
+
+        TelegramMessageStore.queryMessagesInTimeRange(
+                account, dialogId, topicId, minDateSec, maxDateSec, limit, SQLITE_TIMEOUT_MS,
+                (mid, dateSec, msg) -> {
+                    String text = msg.getMessage();
+                    if (text == null || text.trim().isEmpty()) return;
+                    long senderId = TelegramMessageStore.extractSenderPeerId(msg, dialogId, selfUserId);
+                    String sender = TelegramMessageStore.resolveSenderName(controller, senderCache, senderId);
+                    synchronized (entriesLock) {
+                        entries.add(new ChatEntry(mid, senderId, sender, text));
+                    }
+                });
+
+        List<ChatEntry> snapshot;
+        synchronized (entriesLock) {
+            snapshot = new ArrayList<>(entries);
+        }
         Collections.reverse(snapshot);
         return snapshot;
     }

@@ -28,6 +28,10 @@ public class PlaybackHooksTest {
         assertEquals(40_000L, PlaybackConfig.adjustSeekTargetMs(10_000L, 20_000L, 30));
         // Backward 10s tap with 5s configured -> -5s
         assertEquals(25_000L, PlaybackConfig.adjustSeekTargetMs(30_000L, 20_000L, 5));
+        // Custom non-preset value (7s) works and clamps cleanly to 1..60s
+        assertEquals(17_000L, PlaybackConfig.adjustSeekTargetMs(10_000L, 20_000L, 7));
+        assertEquals(60, PlaybackConfig.sanitizeSkipSeconds(120));
+        assertEquals(10, PlaybackConfig.sanitizeSkipSeconds(0));
         // Scrubber jump of 45s -> NOT treated as double-tap, left untouched
         assertEquals(55_000L, PlaybackConfig.adjustSeekTargetMs(10_000L, 55_000L, 3));
 

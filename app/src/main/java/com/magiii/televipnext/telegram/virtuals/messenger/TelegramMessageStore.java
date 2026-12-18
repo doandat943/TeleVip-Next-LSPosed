@@ -196,6 +196,63 @@ public final class TelegramMessageStore {
     }
 
     /**
+     * Visits local messages for {@code (dialogId, topicId)} within {@code [minDateSec, maxDateSec]}
+     * (inclusive when {@code > 0}) in DESC {@code date, mid} order, stopping on the first table
+     * that yields rows.
+     */
+    public static void queryMessagesInTimeRange(
+            int account,
+            long dialogId,
+            long topicId,
+            int minDateSec,
+            int maxDateSec,
+            int limit,
+            long timeoutMs,
+            MessageVisitor visitor) {
+        if (dialogId == 0L || limit <= 0 || visitor == null) return;
+        runOnStorageQueue(account, timeoutMs, db -> {
+            String[] tables = topicId > 0L
+                    ? new String[]{"messages_topics", "messages_v2"}
+                    : new String[]{"messages_v2", "messages_topics"};
+            boolean yieldedAny = false;
+            for (String table : tables) {
+                if (yieldedAny) break;
+                StringBuilder where = new StringBuilder("WHERE uid = ").append(dialogId);
+                if (topicId > 0L && "messages_topics".equals(table)) {
+                    where.append(" AND topic_id = ").append(topicId);
+                }
+                if (minDateSec > 0) {
+                    where.append(" AND date >= ").append(minDateSec);
+                }
+                if (maxDateSec > 0) {
+                    where.append(" AND date <= ").append(maxDateSec);
+                }
+                where.append(" ORDER BY date DESC, mid DESC LIMIT ").append(limit);
+
+                SQLiteCursor cursor = null;
+                try {
+                    cursor = db.queryFinalized(
+                            "SELECT data, mid, date FROM " + table + " " + where + ";",
+                            new Object[]{});
+                    if (cursor == null) continue;
+                    while (cursor.next()) {
+                        int mid = cursor.intValue(1);
+                        int dateSec = cursor.intValue(2);
+                        TLRPC.Message msg = deserializeCursorBlob(cursor, 0);
+                        if (msg != null && msg.get_Message() != null) {
+                            yieldedAny = true;
+                            visitor.onMessage(mid, dateSec, msg);
+                        }
+                    }
+                } catch (Throwable ignored) {
+                } finally {
+                    disposeQuietly(cursor);
+                }
+            }
+        });
+    }
+
+    /**
      * Scans recent local messages in {@code (dialogId, topicId)} and summarizes the top senders
      * by message count without applying AI-only privacy blocks (safe for general chat search).
      */

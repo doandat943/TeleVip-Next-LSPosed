@@ -49,7 +49,7 @@ public class ChatComposerTest {
         ap.hideSendAsButton = true;
         ap.hideReactionsUnderMessages = true;
         ap.hideTimeOnStickers = true;
-        ap.stickerScalePercent = 72; // clamps to nearest preset 75
+        ap.stickerScalePercent = 72; // preserved verbatim within continuous 50..150 range
         ap.keepDownloadedStickers = true;
 
         ChatScreenConfig.State restoredAp = ChatScreenConfig.deserialize(ChatScreenConfig.serialize(ap));
@@ -62,7 +62,10 @@ public class ChatComposerTest {
         assertTrue(restoredAp.hideSendAsButton);
         assertTrue(restoredAp.hideReactionsUnderMessages);
         assertTrue(restoredAp.hideTimeOnStickers);
-        assertEquals(75, restoredAp.stickerScalePercent);
+        assertEquals(72, restoredAp.stickerScalePercent);
+        assertEquals(50, ChatScreenConfig.normalizeStickerScale(20));
+        assertEquals(150, ChatScreenConfig.normalizeStickerScale(240));
+        assertEquals(100, ChatScreenConfig.normalizeStickerScale(0));
         assertTrue(restoredAp.keepDownloadedStickers);
         assertEquals(10, restoredAp.activeCount());
         assertEquals("On (10)", ChatScreenConfig.formatSummaryLabel(restoredAp, "On", "Off"));

@@ -24,6 +24,10 @@ import com.magiii.televipnext.design.components.UiVectorIcons;
 import com.magiii.televipnext.design.uikit.UiBottomSheet;
 import com.magiii.televipnext.design.uikit.UiDesign;
 import com.magiii.televipnext.design.uikit.UiSheetComponents;
+import com.magiii.televipnext.design.uikit.UiTimeRangePicker;
+import com.magiii.televipnext.design.uikit.UiTimeRangeSelection;
+import com.magiii.televipnext.design.uikit.UiTimeRangeSelection.DurationUnit;
+import com.magiii.televipnext.design.uikit.UiValuePickerRow;
 import com.magiii.televipnext.design.uikit.UiWrapFlowLayout;
 import com.magiii.televipnext.features.ai.context.ChatContextCollector;
 import com.magiii.televipnext.features.ai.core.AiConfig;
@@ -35,7 +39,6 @@ import com.magiii.televipnext.features.ai.core.AiTaskSlot;
 import com.magiii.televipnext.features.ai.ui.AiLanguagePickerPage;
 import com.magiii.televipnext.features.ai.ui.AiModelPickerPage;
 import com.magiii.televipnext.features.ai.ui.AiResponseSheet;
-import com.magiii.televipnext.features.ai.ui.AiSettingsSheet;
 import com.magiii.televipnext.features.translator.ChatTranslatePrefs;
 import com.magiii.televipnext.features.translator.ComposeTranslateHooks;
 import com.magiii.televipnext.features.translator.TranslatorConfig;
@@ -235,60 +238,91 @@ public final class AiChatCatchupHooks {
 
         int padH = AndroidHelpers.dp(activity, 16);
 
-        // Range selection: 0 = Unread, else 50 / 100 / 200 / 500
+        // Scope mode switcher: By count (UiValuePickerRow) | By time (UiTimeRangePicker)
+        final int[] scopeMode = {0}; // 0 = message count, 1 = time window
+        String[] scopeTabs = {
+                Translator.get(Keys.PickerModeMessages),
+                Translator.get(Keys.PickerModeTime)
+        };
+        UiDesign.SegmentedTabBar scopeTabBar = new UiDesign.SegmentedTabBar(activity, scopeTabs, p, 0);
+        LinearLayout.LayoutParams stbLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, AndroidHelpers.dp(activity, 36));
+        stbLp.setMargins(padH, AndroidHelpers.dp(activity, 4), padH, AndroidHelpers.dp(activity, 6));
+        card.addView(scopeTabBar, stbLp);
+
+        // Panel A: Message count via unified UiValuePickerRow (Unread / 50 / 100 / 200 / 500 + slider + tap-to-edit)
         boolean hasUnread = unread != null && unread.unreadCount > 0;
         final int[] selectedRange = {(preferUnread || hasUnread) ? 0 : 100};
+        final String unreadLabel = hasUnread
+                ? Translator.get(Keys.AiCatchupUnreadCount, unread.unreadCount)
+                : Translator.get(Keys.AiCatchupUnread);
         int[] rangeVals = new int[]{0, 50, 100, 200, 500};
-        String[] rangeLabels = new String[]{
-                hasUnread
-                        ? Translator.get(Keys.AiCatchupUnreadCount, unread.unreadCount)
-                        : Translator.get(Keys.AiCatchupUnread),
-                "50", "100", "200", "500"
-        };
+        String[] rangeLabels = new String[]{unreadLabel, "50", "100", "200", "500"};
 
-        UiWrapFlowLayout rangeGroup = new UiWrapFlowLayout(activity, 8f, 8f, rtl);
-        TextView[] rangeChips = new TextView[rangeVals.length];
-        final TextView[] customRangeChipRef = new TextView[1];
-        Runnable refreshRangeChips = () -> {
-            boolean matchesPreset = false;
-            for (int k = 0; k < rangeVals.length; k++) {
-                boolean sel = rangeVals[k] == selectedRange[0];
-                if (sel) matchesPreset = true;
-                UiSheetComponents.styleSelectChip(activity, p, mediumTf, rangeChips[k], sel);
-            }
-            if (customRangeChipRef[0] != null) {
-                boolean customSel = !matchesPreset && selectedRange[0] > 0;
-                customRangeChipRef[0].setText(customSel
-                        ? Translator.get(Keys.AiContextCustomCountValue, selectedRange[0])
-                        : Translator.get(Keys.AiContextCustomCount));
-                UiSheetComponents.styleSelectChip(activity, p, mediumTf, customRangeChipRef[0], customSel);
-            }
-        };
-        for (int i = 0; i < rangeVals.length; i++) {
-            final int val = rangeVals[i];
-            TextView ch = UiSheetComponents.createSelectChip(
-                    activity, p, mediumTf, rangeLabels[i], val == selectedRange[0]);
-            rangeChips[i] = ch;
-            ch.setOnClickListener(v -> {
-                selectedRange[0] = val;
-                refreshRangeChips.run();
-            });
-            rangeGroup.addView(ch);
-        }
-        customRangeChipRef[0] = UiSheetComponents.createSelectChip(
-                activity, p, mediumTf, Translator.get(Keys.AiContextCustomCount), false);
-        customRangeChipRef[0].setOnClickListener(v -> AiSettingsSheet.promptCustomMessageCount(
-                activity,
-                selectedRange[0] > 0 ? selectedRange[0] : 100,
-                chosen -> {
-                    selectedRange[0] = chosen;
-                    refreshRangeChips.run();
-                }));
-        rangeGroup.addView(customRangeChipRef[0]);
+        LinearLayout countPanel = new LinearLayout(activity);
+        countPanel.setOrientation(LinearLayout.VERTICAL);
+        UiValuePickerRow.Spec countSpec = UiValuePickerRow.Spec
+                .builder(null, 1, 500, selectedRange[0])
+                .step(10)
+                .sentinel(0, true)
+                .presets(rangeVals, rangeLabels)
+                .sliderBounds(10, 500, 10)
+                .stepper(true)
+                .directEdit(true)
+                .inputHint(Translator.get(Keys.AiContextCustomCountHint))
+                .formatter(v -> v <= 0 ? unreadLabel : String.valueOf(v))
+                .onChanged((val, fromUser, finished) -> {
+                    if (fromUser) selectedRange[0] = val;
+                })
+                .build();
+        UiValuePickerRow.Handle countHandle = UiValuePickerRow.addTo(
+                activity, p, mediumTf, rtl, countPanel, countSpec, false);
+        countHandle.container.setPadding(
+                padH, AndroidHelpers.dp(activity, 4), padH, AndroidHelpers.dp(activity, 10));
+        card.addView(countPanel, UiSheetComponents.matchWrap());
 
-        LinearLayout.LayoutParams rgLp = UiSheetComponents.matchWrap();
-        rgLp.setMargins(padH, AndroidHelpers.dp(activity, 4), padH, AndroidHelpers.dp(activity, 12));
-        card.addView(rangeGroup, rgLp);
+        // Panel B: Time range via unified UiTimeRangePicker (1h / 6h / 24h / 3d / 7d + custom duration + iOS Wheels)
+        int nowSec = (int) Math.max(1L, System.currentTimeMillis() / 1000L);
+        final UiTimeRangeSelection[] selectedTimeWindow = {
+                UiTimeRangeSelection.relative(24, DurationUnit.HOURS)
+        };
+        LinearLayout timePanel = new LinearLayout(activity);
+        timePanel.setOrientation(LinearLayout.VERTICAL);
+        timePanel.setPadding(padH, AndroidHelpers.dp(activity, 6), padH, AndroidHelpers.dp(activity, 12));
+        timePanel.setVisibility(View.GONE);
+        UiTimeRangePicker.Config timeCfg = UiTimeRangePicker.Config
+                .builder(UiTimeRangePicker.Mode.TIME_RANGE)
+                .nowSec(nowSec)
+                .bounds(UiTimeRangeSelection.TELEGRAM_MIN_TIMESTAMP_SEC, nowSec)
+                .initialSelection(selectedTimeWindow[0])
+                .allSummaryLabel(Translator.get(Keys.ExportTimeRangeAll))
+                .quickPresets(
+                        new UiTimeRangePicker.Preset(
+                                UiTimeRangePicker.formatDurationAmount(1, DurationUnit.HOURS),
+                                UiTimeRangeSelection.relative(1, DurationUnit.HOURS)),
+                        new UiTimeRangePicker.Preset(
+                                UiTimeRangePicker.formatDurationAmount(6, DurationUnit.HOURS),
+                                UiTimeRangeSelection.relative(6, DurationUnit.HOURS)),
+                        new UiTimeRangePicker.Preset(
+                                UiTimeRangePicker.formatDurationAmount(24, DurationUnit.HOURS),
+                                UiTimeRangeSelection.relative(24, DurationUnit.HOURS)),
+                        new UiTimeRangePicker.Preset(
+                                Translator.get(Keys.ExportTimeRangeDays, 3),
+                                UiTimeRangeSelection.relative(3, DurationUnit.DAYS)),
+                        new UiTimeRangePicker.Preset(
+                                Translator.get(Keys.ExportTimeRangeDays, 7),
+                                UiTimeRangeSelection.relative(7, DurationUnit.DAYS)))
+                .onSelectionChanged(sel -> selectedTimeWindow[0] = sel)
+                .build();
+        UiTimeRangePicker.Handle timeHandle = UiTimeRangePicker.create(activity, p, mediumTf, rtl, timeCfg);
+        timePanel.addView(timeHandle.root, UiSheetComponents.matchWrap());
+        card.addView(timePanel, UiSheetComponents.matchWrap());
+
+        scopeTabBar.setOnTabSelectedListener(idx -> {
+            scopeMode[0] = idx;
+            countPanel.setVisibility(idx == 0 ? View.VISIBLE : View.GONE);
+            timePanel.setVisibility(idx == 1 ? View.VISIBLE : View.GONE);
+        });
 
         final long[] selectedSenderId = {0L};
         if (recentSenders != null && recentSenders.size() >= 2) {
@@ -394,14 +428,15 @@ public final class AiChatCatchupHooks {
         blp.setMargins(padH, 0, padH, AndroidHelpers.dp(activity, 16));
         runBtn.setOnClickListener(v -> {
             String focus = focusEt.getText() != null ? focusEt.getText().toString().trim() : "";
-            int chosenRange = selectedRange[0];
+            int chosenRange = countHandle.getValue();
+            UiTimeRangeSelection chosenTime = scopeMode[0] == 1 ? timeHandle.getSelection() : null;
             String chosenStyle = selectedStyle[0];
             long chosenSenderId = selectedSenderId[0];
             AiModelRef chosenModel = selectedModelRef[0];
             String chosenLang = selectedLangCode[0];
             sheet.dismiss();
             executeCatchup(activity, chatFrag, account, dialogId, topicId,
-                    chosenRange, chosenStyle, chosenSenderId, focus, chosenModel, chosenLang);
+                    chosenRange, chosenTime, chosenStyle, chosenSenderId, focus, chosenModel, chosenLang);
         });
         card.addView(runBtn, blp);
 
@@ -416,6 +451,7 @@ public final class AiChatCatchupHooks {
             long dialogId,
             long topicId,
             int range,
+            UiTimeRangeSelection timeWindow,
             String style,
             long filterSenderId,
             String focusQuestion,
@@ -424,11 +460,21 @@ public final class AiChatCatchupHooks {
         final WeakReference<Activity> actRef = new WeakReference<>(activity);
         final WeakReference<Object> chatRef = new WeakReference<>(chatFrag);
         AiExecutors.io().execute(() -> {
-            ChatContextCollector.CollectedBatch batch = (range == 0)
-                    ? ChatContextCollector.collectUnreadMessagesFiltered(
-                            account, dialogId, topicId, 300, ChatContextCollector.DEFAULT_MAX_CHARS, filterSenderId)
-                    : ChatContextCollector.collectLastMessagesFiltered(
-                            account, dialogId, topicId, range, ChatContextCollector.DEFAULT_MAX_CHARS, filterSenderId);
+            ChatContextCollector.CollectedBatch batch;
+            if (timeWindow != null && !timeWindow.isAll()) {
+                long nowSec = System.currentTimeMillis() / 1000L;
+                int minSec = timeWindow.resolveMinDateSec(nowSec);
+                int maxSec = timeWindow.resolveMaxDateSec();
+                batch = ChatContextCollector.collectMessagesInTimeRangeFiltered(
+                        account, dialogId, topicId, minSec, maxSec, 500,
+                        ChatContextCollector.DEFAULT_MAX_CHARS, filterSenderId);
+            } else if (range == 0) {
+                batch = ChatContextCollector.collectUnreadMessagesFiltered(
+                        account, dialogId, topicId, 300, ChatContextCollector.DEFAULT_MAX_CHARS, filterSenderId);
+            } else {
+                batch = ChatContextCollector.collectLastMessagesFiltered(
+                        account, dialogId, topicId, range, ChatContextCollector.DEFAULT_MAX_CHARS, filterSenderId);
+            }
 
             if (batch.entries.isEmpty() || TextUtils.isEmpty(batch.formattedTranscript)) {
                 AndroidHelpers.showToast(actRef.get(), Translator.get(Keys.AiCatchupNoMessages));

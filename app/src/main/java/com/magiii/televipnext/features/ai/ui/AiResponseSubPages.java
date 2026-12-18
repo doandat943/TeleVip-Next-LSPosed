@@ -136,7 +136,7 @@ final class AiResponseSubPages {
         reasonSection.addView(reasonGroup, UiSheetComponents.topMarginLp(host.activity, 8));
         card.addView(reasonSection, UiSheetComponents.matchWrap());
 
-        // 2. Temperature Apple-style slider (0 = Auto, 1..20 = 0.1..2.0)
+        // 2. Temperature Apple-style slider (0 = Auto, 1..20 = 0.1..2.0) with inline decimal entry
         final String autoLbl = Translator.get(Keys.AiReasoningAuto);
         int initTempStep = host.sessionTemperatureOverride != null
                 ? Math.max(1, Math.min(20, Math.round(host.sessionTemperatureOverride * 10f)))
@@ -147,10 +147,14 @@ final class AiResponseSubPages {
                 Translator.get(Keys.AiTemperatureLabel), null,
                 0, 20, 1, initTempStep,
                 v -> v <= 0 ? autoLbl : String.format(Locale.US, "%.1f", v / 10f),
+                v -> v <= 0 ? "0" : String.format(Locale.US, "%.1f", v / 10f),
+                AiResponseSubPages::parseTemperatureStepInput,
+                true,
+                "0.0 \u2013 2.0",
                 (v, fromUser, finished) -> chosenTempStep[0] = v,
                 true);
 
-        // 3. Max Tokens Apple-style slider across clean stops (Auto, 512..32k)
+        // 3. Max Tokens Apple-style slider across clean stops (Auto, 512..32k) with inline token entry
         int initTokIdx = nearestMaxTokenStopIndex(host.sessionMaxTokensOverride);
         final int[] chosenTokIdx = {initTokIdx};
         UiSheetComponents.SliderRow tokRow = UiSheetComponents.addSliderRow(
@@ -158,6 +162,10 @@ final class AiResponseSubPages {
                 Translator.get(Keys.AiMaxTokensLabel), null,
                 0, MAX_TOKEN_STOPS.length - 1, 1, initTokIdx,
                 idx -> formatMaxTokensStop(idx, autoLbl),
+                idx -> (idx <= 0 || idx >= MAX_TOKEN_STOPS.length) ? "0" : String.valueOf(MAX_TOKEN_STOPS[idx]),
+                AiResponseSubPages::parseMaxTokensStopInput,
+                false,
+                "0 = " + autoLbl,
                 (idx, fromUser, finished) -> chosenTokIdx[0] = idx,
                 true);
 
@@ -290,6 +298,35 @@ final class AiResponseSubPages {
         if (index <= 0 || index >= MAX_TOKEN_STOPS.length) return autoLabel;
         int tok = MAX_TOKEN_STOPS[index];
         return tok >= 1024 ? ((tok / 1024) + "k") : String.valueOf(tok);
+    }
+
+    static Integer parseTemperatureStepInput(String raw) {
+        if (raw == null || raw.trim().isEmpty()) return null;
+        String clean = raw.trim().replace(',', '.');
+        try {
+            float v = Float.parseFloat(clean);
+            if (v <= 0f) return 0;
+            return Math.max(1, Math.min(20, Math.round(v * 10f)));
+        } catch (NumberFormatException ignored) {
+            return null;
+        }
+    }
+
+    static Integer parseMaxTokensStopInput(String raw) {
+        if (raw == null || raw.trim().isEmpty()) return null;
+        String clean = raw.trim().toLowerCase(Locale.US).replace(",", "").replace(" ", "");
+        try {
+            int tokens;
+            if (clean.endsWith("k")) {
+                float k = Float.parseFloat(clean.substring(0, clean.length() - 1));
+                tokens = Math.round(k * 1024f);
+            } else {
+                tokens = Integer.parseInt(clean);
+            }
+            return tokens <= 0 ? 0 : nearestMaxTokenStopIndex(tokens);
+        } catch (NumberFormatException ignored) {
+            return null;
+        }
     }
 
     static Float normalizeSessionTemperature(String raw) {

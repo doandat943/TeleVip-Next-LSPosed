@@ -32,6 +32,7 @@ import com.magiii.televipnext.design.uikit.UiOptionSpec;
 import com.magiii.televipnext.design.uikit.UiSheetComponents;
 import com.magiii.televipnext.design.uikit.UiSheetScope;
 import com.magiii.televipnext.design.uikit.UiSheetSpec;
+import com.magiii.televipnext.design.uikit.UiValuePickerRow;
 import com.magiii.televipnext.features.ai.core.AiConfig;
 import com.magiii.televipnext.features.ai.core.AiExecutors;
 import com.magiii.televipnext.features.ai.core.AiModelRef;
@@ -62,7 +63,7 @@ public final class TranslatorSheet {
 
     private static final String SAMPLE_DEFAULT = "TeleVip Next is awesome!";
     private static final String SAMPLE_FOR_ENGLISH = "Bonjour, TeleVip Next fonctionne tr\u00E8s bien !";
-    private static final int[] CONTEXT_WINDOW_VALUES = {0, 3, 5, 10};
+    private static final int[] CONTEXT_WINDOW_PRESETS = {0, 3, 5, 10, 20};
 
     private static final UiOptionSpec OPT_ENABLE =
             UiOptionSpec.of("Enable", Keys.TranslatorEnable, Keys.TranslatorEnableDesc);
@@ -806,16 +807,28 @@ public final class TranslatorSheet {
 
             LinearLayout ctxWindowWrap = new LinearLayout(activity);
             ctxWindowWrap.setOrientation(LinearLayout.VERTICAL);
-            String[] ctxLabels = {Translator.get(Keys.CopyAttrOff), "3", "5", "10"};
-            ui.chips(
-                    ctxWindowWrap, OPT_CONTEXT_WINDOW, ctxLabels,
-                    () -> contextWindowIndex(working.contextWindow),
-                    idx -> {
+            final String offLbl = Translator.get(Keys.CopyAttrOff);
+            String[] ctxLabels = {offLbl, "3", "5", "10", "20"};
+            UiValuePickerRow.Spec ctxSpec = UiValuePickerRow.Spec
+                    .builder(Translator.get(Keys.TranslatorContextWindow), 0, 20, working.contextWindow)
+                    .desc(Translator.get(Keys.TranslatorContextWindowDesc))
+                    .step(1)
+                    .presets(CONTEXT_WINDOW_PRESETS, ctxLabels)
+                    .equalWidthPresets(true)
+                    .slider(true)
+                    .stepper(true)
+                    .directEdit(true)
+                    .formatter(v -> v <= 0 ? offLbl : String.valueOf(v))
+                    .onChanged((val, fromUser, finished) -> {
+                        if (!fromUser) return;
                         captureCredentialEdits.getAsBoolean();
-                        working.contextWindow = CONTEXT_WINDOW_VALUES[Math.max(0, Math.min(idx, CONTEXT_WINDOW_VALUES.length - 1))];
-                        persistStateAsync.run();
-                    },
-                    true);
+                        working.contextWindow = val;
+                        if (finished) {
+                            persistStateAsync.run();
+                        }
+                    })
+                    .build();
+            ui.valuePicker(ctxWindowWrap, OPT_CONTEXT_WINDOW, ctxSpec, true);
             optionsCard.addView(ctxWindowWrap, UiSheetComponents.matchWrap());
             ctxWindowWrapRef[0] = ctxWindowWrap;
 
@@ -863,13 +876,6 @@ public final class TranslatorSheet {
             }
         }
         return SAMPLE_DEFAULT;
-    }
-
-    private static int contextWindowIndex(int count) {
-        for (int i = 0; i < CONTEXT_WINDOW_VALUES.length; i++) {
-            if (CONTEXT_WINDOW_VALUES[i] == count) return i;
-        }
-        return count <= 0 ? 0 : (count <= 3 ? 1 : (count <= 5 ? 2 : 3));
     }
 
     private static String providerDescription(String provider) {

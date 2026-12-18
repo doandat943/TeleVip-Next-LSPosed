@@ -34,12 +34,12 @@ public final class PlaybackSheet {
                             s -> s.keepVideosMutedOnVolumeKeys, (s, v) -> s.keepVideosMutedOnVolumeKeys = v)
                     .toggle("BackgroundVideo", Keys.PlaybackBackgroundVideo, Keys.PlaybackBackgroundVideoDesc,
                             s -> s.backgroundVideoPlayback, (s, v) -> s.backgroundVideoPlayback = v)
-                    .intPresets("DoubleTapSkip", Keys.PlaybackDoubleTapSkip, Keys.PlaybackDoubleTapSkipHint,
-                            PlaybackConfig.SKIP_SECOND_OPTIONS, 2,
+                    .intValue("DoubleTapSkip", Keys.PlaybackDoubleTapSkip, Keys.PlaybackDoubleTapSkipHint,
+                            PlaybackConfig.MIN_SKIP_SECONDS, PlaybackConfig.MAX_SKIP_SECONDS, 1,
+                            PlaybackConfig.SKIP_SECOND_OPTIONS, true,
                             sec -> sec + "s",
-                            s -> s.doubleTapSkipSeconds,
-                            (s, v) -> s.doubleTapSkipSeconds = v)
-                    .hint(Keys.PlaybackDoubleTapSkipHint))
+                            s -> PlaybackConfig.sanitizeSkipSeconds(s.doubleTapSkipSeconds),
+                            (s, v) -> s.doubleTapSkipSeconds = v))
             .card(Keys.PlaybackDownloadsSection, 0xFF34C759, UiVectorIcons.ICON_MEDIA, c -> c
                     .toggle("BestQualityMedia", Keys.PlaybackBestQualityMedia, Keys.PlaybackBestQualityMediaDesc,
                             s -> s.sendBestQualityMedia, (s, v) -> s.sendBestQualityMedia = v)

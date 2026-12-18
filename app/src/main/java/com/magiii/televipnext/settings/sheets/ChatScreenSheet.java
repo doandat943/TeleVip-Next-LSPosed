@@ -42,8 +42,9 @@ public final class ChatScreenSheet {
                             s -> s.hideTimeOnStickers, (s, v) -> s.hideTimeOnStickers = v)
                     .toggle("KeepStickersCache", Keys.ChatScreenKeepStickersCache, Keys.ChatScreenKeepStickersCacheDesc,
                             s -> s.keepDownloadedStickers, (s, v) -> s.keepDownloadedStickers = v)
-                    .intPresets("StickerScale", Keys.ChatScreenStickerScale, null,
-                            ChatScreenConfig.STICKER_SCALE_PRESETS, 2,
+                    .intValue("StickerScale", Keys.ChatScreenStickerScale, null,
+                            ChatScreenConfig.MIN_STICKER_SCALE, ChatScreenConfig.MAX_STICKER_SCALE, 5,
+                            ChatScreenConfig.STICKER_SCALE_PRESETS, true,
                             v -> v + "%",
                             s -> ChatScreenConfig.normalizeStickerScale(s.stickerScalePercent),
                             (s, v) -> s.stickerScalePercent = v))

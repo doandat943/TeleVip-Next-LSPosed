@@ -75,6 +75,20 @@ public class AiResponseSubPagesTest {
         assertEquals(Integer.valueOf(131072), AiResponseSubPages.normalizeSessionMaxTokens("999999"));
         assertNull(AiResponseSubPages.normalizeSessionMaxTokens("0"));
         assertNull(AiResponseSubPages.normalizeSessionMaxTokens("-5"));
+
+        // Inline tap-to-edit step parsers for Temperature & Max Tokens sliders
+        assertEquals(Integer.valueOf(0), AiResponseSubPages.parseTemperatureStepInput("0"));
+        assertEquals(Integer.valueOf(7), AiResponseSubPages.parseTemperatureStepInput("0.7"));
+        assertEquals(Integer.valueOf(12), AiResponseSubPages.parseTemperatureStepInput("1,2"));
+        assertEquals(Integer.valueOf(20), AiResponseSubPages.parseTemperatureStepInput("4.5"));
+        assertNull(AiResponseSubPages.parseTemperatureStepInput("abc"));
+
+        assertEquals(Integer.valueOf(0), AiResponseSubPages.parseMaxTokensStopInput("0"));
+        assertEquals(Integer.valueOf(AiResponseSubPages.nearestMaxTokenStopIndex(4096)),
+                AiResponseSubPages.parseMaxTokensStopInput("4k"));
+        assertEquals(Integer.valueOf(AiResponseSubPages.nearestMaxTokenStopIndex(8192)),
+                AiResponseSubPages.parseMaxTokensStopInput("8,192"));
+        assertNull(AiResponseSubPages.parseMaxTokensStopInput(""));
     }
 
     @Test

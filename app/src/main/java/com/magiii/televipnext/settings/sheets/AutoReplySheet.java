@@ -28,6 +28,7 @@ import com.magiii.televipnext.design.uikit.UiOptionSpec;
 import com.magiii.televipnext.design.uikit.UiSheetComponents;
 import com.magiii.televipnext.design.uikit.UiSheetScope;
 import com.magiii.televipnext.design.uikit.UiSheetSpec;
+import com.magiii.televipnext.design.uikit.UiValuePickerRow;
 /**
  * Settings sheet for Auto-Reply / Out of Office with customizable message, per-user cooldown,
  * bot guard, and excluded chat picker.
@@ -168,20 +169,27 @@ public final class AutoReplySheet {
             sheet.content.addView(msgCard, mlp);
 
             String[] cdLabels = {"5m", "15m", "1h", "4h", "24h"};
-            int curIdx = 2;
-            for (int i = 0; i < COOLDOWN_OPTIONS.length; i++) {
-                if (COOLDOWN_OPTIONS[i] == state.cooldownMinutes) { curIdx = i; break; }
-            }
-            final int[] sel = {curIdx};
-            ui.chips(cdCard, OPT_COOLDOWN, cdLabels,
-                    () -> sel[0],
-                    idx -> {
-                        sel[0] = idx;
-                        state.cooldownMinutes = COOLDOWN_OPTIONS[idx];
-                        ensureMasterEnabled.run();
-                        persist.run();
-                    },
-                    false);
+            UiValuePickerRow.Spec cdSpec = UiValuePickerRow.Spec
+                    .builder(Translator.get(Keys.AutoReplyCooldownLabel), 1, 1440,
+                            Math.max(1, Math.min(1440, state.cooldownMinutes)))
+                    .step(5)
+                    .presets(COOLDOWN_OPTIONS, cdLabels)
+                    .equalWidthPresets(true)
+                    .stepper(true)
+                    .directEdit(true)
+                    .slider(false)
+                    .inputHint("1 \u2013 1440 min")
+                    .formatter(AutoReplySheet::formatCooldownMinutes)
+                    .onChanged((val, fromUser, finished) -> {
+                        if (!fromUser) return;
+                        state.cooldownMinutes = val;
+                        if (finished) {
+                            ensureMasterEnabled.run();
+                            persist.run();
+                        }
+                    })
+                    .build();
+            ui.valuePicker(cdCard, OPT_COOLDOWN, cdSpec, false);
             LinearLayout.LayoutParams clp = UiSheetComponents.matchWrap();
             clp.bottomMargin = UiSheetComponents.dp(activity, 10);
             sheet.content.addView(cdCard, clp);
@@ -230,6 +238,12 @@ public final class AutoReplySheet {
         } catch (Throwable t) {
             Logger.e(t);
         }
+    }
+
+    private static String formatCooldownMinutes(int minutes) {
+        if (minutes < 60) return minutes + "m";
+        if (minutes % 60 == 0) return (minutes / 60) + "h";
+        return (minutes / 60) + "h " + (minutes % 60) + "m";
     }
 
     private static int countVisibleExcluded(Map<Long, String> excludedChats) {

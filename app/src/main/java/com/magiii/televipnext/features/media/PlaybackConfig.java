@@ -99,11 +99,12 @@ public final class PlaybackConfig {
         STORE.invalidateCache();
     }
 
+    public static final int MIN_SKIP_SECONDS = 1;
+    public static final int MAX_SKIP_SECONDS = 60;
+
     public static int sanitizeSkipSeconds(int sec) {
-        for (int opt : SKIP_SECOND_OPTIONS) {
-            if (opt == sec) return opt;
-        }
-        return DEFAULT_SKIP_SECONDS;
+        if (sec <= 0) return DEFAULT_SKIP_SECONDS;
+        return Math.max(MIN_SKIP_SECONDS, Math.min(MAX_SKIP_SECONDS, sec));
     }
 
     public static long adjustSeekTargetMs(long currentPosMs, long requestedTargetMs, int configuredSkipSec) {

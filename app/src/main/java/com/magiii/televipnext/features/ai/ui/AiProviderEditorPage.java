@@ -554,7 +554,7 @@ final class AiProviderEditorPage {
         card.addView(reasonWrap, UiSheetComponents.matchWrap());
         syncReasoningState.run();
 
-        // Temperature & Max Tokens sliders (matching Session Parameters UX)
+        // Temperature & Max Tokens sliders (matching Session Parameters UX with inline direct typing)
         final String autoLbl = Translator.get(Keys.AiReasoningAuto);
         int initTempStep = draft.temperature != null
                 ? Math.max(1, Math.min(20, Math.round(draft.temperature * 10f)))
@@ -565,6 +565,10 @@ final class AiProviderEditorPage {
                 Translator.get(Keys.AiTemperatureLabel), null,
                 0, 20, 1, initTempStep,
                 v -> v <= 0 ? autoLbl : String.format(Locale.US, "%.1f", v / 10f),
+                v -> v <= 0 ? "0" : String.format(Locale.US, "%.1f", v / 10f),
+                AiResponseSubPages::parseTemperatureStepInput,
+                true,
+                "0.0 \u2013 2.0",
                 (v, fromUser, finished) -> chosenTempStep[0] = v,
                 true);
 
@@ -575,6 +579,11 @@ final class AiProviderEditorPage {
                 Translator.get(Keys.AiMaxTokensLabel), null,
                 0, AiResponseSubPages.MAX_TOKEN_STOPS.length - 1, 1, initTokIdx,
                 idx -> AiResponseSubPages.formatMaxTokensStop(idx, autoLbl),
+                idx -> (idx <= 0 || idx >= AiResponseSubPages.MAX_TOKEN_STOPS.length)
+                        ? "0" : String.valueOf(AiResponseSubPages.MAX_TOKEN_STOPS[idx]),
+                AiResponseSubPages::parseMaxTokensStopInput,
+                false,
+                "0 = " + autoLbl,
                 (idx, fromUser, finished) -> chosenTokIdx[0] = idx,
                 true);
 

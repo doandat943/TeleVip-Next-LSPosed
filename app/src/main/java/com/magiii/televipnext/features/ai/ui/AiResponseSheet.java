@@ -44,6 +44,7 @@ import com.magiii.televipnext.design.tokens.ContrastGuard;
 import com.magiii.televipnext.design.uikit.UiBottomSheet;
 import com.magiii.televipnext.design.uikit.UiDesign;
 import com.magiii.televipnext.design.uikit.UiSheetComponents;
+import com.magiii.televipnext.design.uikit.UiValuePickerRow;
 import com.magiii.televipnext.features.ai.core.AiCallHandle;
 import com.magiii.televipnext.features.ai.core.AiConfig;
 import com.magiii.televipnext.features.ai.core.AiExecutors;
@@ -431,10 +432,8 @@ public final class AiResponseSheet {
 
         // Thumb-zone Composer Dock + 1-tap Inline Context Tray
         LinearLayout inlineContextTray;
-        TextView ctxTrayBadgeTv;
         TextView ctxTrayApplyBtn;
-        UiDesign.UiSliderView ctxTraySlider;
-        TextView[] ctxPresetChips;
+        UiValuePickerRow.Handle ctxPickerHandle;
         LinearLayout ctxSenderRow;
         TextView ctxSenderAllChip;
         TextView ctxSenderOnlyChip;
@@ -1083,11 +1082,13 @@ public final class AiResponseSheet {
 
         private LinearLayout buildInlineContextTray() {
             final int[] presets = {0, 5, 10, 20, 50};
+            final String offLabel = Translator.get(Keys.CopyAttrOff);
+            final String[] presetLabels = {offLabel, "5", "10", "20", "50"};
             LinearLayout tray = UiSheetComponents.createCard(activity, p);
             tray.setOrientation(LinearLayout.VERTICAL);
             tray.setPadding(dp(14), dp(10), dp(14), dp(12));
 
-            // Row 1: Title + live count pill + optional Apply + close ×
+            // Row 1: Title + optional Apply/Retry + close ×
             LinearLayout head = new LinearLayout(activity);
             head.setOrientation(LinearLayout.HORIZONTAL);
             head.setGravity(Gravity.CENTER_VERTICAL);
@@ -1101,20 +1102,6 @@ public final class AiResponseSheet {
             titleTv.setEllipsize(TextUtils.TruncateAt.END);
             AiSettingsSheet.applyRtlGravity(titleTv, rtl);
             head.addView(titleTv, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-
-            ctxTrayBadgeTv = new TextView(activity);
-            ctxTrayBadgeTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
-            ctxTrayBadgeTv.setTypeface(mediumTf);
-            ctxTrayBadgeTv.setSingleLine(true);
-            GradientDrawable badgeBg = new GradientDrawable();
-            badgeBg.setCornerRadius(dp(9));
-            badgeBg.setColor(p.accentSoft);
-            ctxTrayBadgeTv.setBackground(badgeBg);
-            ctxTrayBadgeTv.setTextColor(p.tokens.accentText);
-            ctxTrayBadgeTv.setPadding(dp(8), dp(3), dp(8), dp(3));
-            LinearLayout.LayoutParams bLp = UiSheetComponents.wrapWrap();
-            bLp.setMarginStart(dp(6));
-            head.addView(ctxTrayBadgeTv, bLp);
 
             ctxTrayApplyBtn = UiSheetComponents.createActionButton(
                     activity, p, mediumTf, Translator.get(Keys.AiRetry), UiSheetComponents.BUTTON_PRIMARY);
@@ -1145,48 +1132,31 @@ public final class AiResponseSheet {
             head.addView(closeBtn, clLp);
             tray.addView(head, UiSheetComponents.matchWrap());
 
-            // Row 2: 1-tap quick preset pills (Off / 5 / 10 / 20 / 50)
-            LinearLayout presetRow = new LinearLayout(activity);
-            presetRow.setOrientation(LinearLayout.HORIZONTAL);
-            presetRow.setGravity(Gravity.CENTER_VERTICAL);
-            ctxPresetChips = new TextView[presets.length];
-            for (int i = 0; i < presets.length; i++) {
-                final int val = presets[i];
-                String lbl = val == 0 ? Translator.get(Keys.CopyAttrOff) : String.valueOf(val);
-                TextView ch = UiSheetComponents.createCompactChip(
-                        activity, p, mediumTf, lbl, selectedContextCount == val);
-                ch.setGravity(Gravity.CENTER);
-                ch.setOnClickListener(v -> {
-                    v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
-                    selectedContextCount = val;
-                    if (val == 0) selectedContextSenderId = 0L;
-                    if (ctxTraySlider != null) ctxTraySlider.setValue(Math.min(100, val));
-                    persistPreferredContextCount(val);
-                    syncControlBar();
-                });
-                ctxPresetChips[i] = ch;
-                LinearLayout.LayoutParams pLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-                if (i > 0) pLp.setMarginStart(dp(6));
-                presetRow.addView(ch, pLp);
-            }
-            tray.addView(presetRow, UiSheetComponents.topMarginLp(activity, 10));
-
-            // Row 3: Smooth Apple-style Canvas Slider (0..100)
-            ctxTraySlider = new UiDesign.UiSliderView(
-                    activity, p, 0, 100, 1, Math.min(100, selectedContextCount), rtl);
-            ctxTraySlider.setOnValueChangeListener((value, fromUser, finished) -> {
-                if (!fromUser) return;
-                selectedContextCount = value;
-                if (value == 0) selectedContextSenderId = 0L;
-                if (finished) {
-                    persistPreferredContextCount(value);
-                }
-                syncControlBar();
-            });
-            LinearLayout.LayoutParams slLp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, dp(38));
-            slLp.topMargin = dp(4);
-            tray.addView(ctxTraySlider, slLp);
+            // Row 2: Unified UiValuePickerRow (precision - [value tap-to-edit 0..500] +, presets, smooth slider 0..100)
+            UiValuePickerRow.Spec ctxSpec = UiValuePickerRow.Spec
+                    .builder(null, 0, 500, selectedContextCount)
+                    .step(1)
+                    .presets(presets, presetLabels)
+                    .equalWidthPresets(true)
+                    .sliderBounds(0, 100, 1)
+                    .stepper(true)
+                    .directEdit(true)
+                    .compactPadding(true)
+                    .inputHint(Translator.get(Keys.AiContextCustomCountHint))
+                    .formatter(v -> v > 0 ? ("+" + v) : offLabel)
+                    .editTextFormatter(v -> v > 0 ? String.valueOf(v) : "0")
+                    .onChanged((value, fromUser, finished) -> {
+                        if (!fromUser) return;
+                        selectedContextCount = value;
+                        if (value == 0) selectedContextSenderId = 0L;
+                        if (finished) {
+                            persistPreferredContextCount(value);
+                        }
+                        syncControlBar();
+                    })
+                    .build();
+            ctxPickerHandle = UiValuePickerRow.addTo(activity, p, mediumTf, rtl, tray, ctxSpec, false);
+            ctxPickerHandle.container.setPadding(0, dp(6), 0, dp(2));
 
             // Row 4: Clear labeled sender scope toggle (only when message sender known)
             if (spec.contextConfig != null && spec.contextConfig.messageSenderId != 0L) {
@@ -1234,23 +1204,14 @@ public final class AiResponseSheet {
             inlineContextTray.setVisibility(contextTrayExpanded ? View.VISIBLE : View.GONE);
             if (!contextTrayExpanded) return;
 
-            if (ctxTrayBadgeTv != null) {
-                ctxTrayBadgeTv.setText(selectedContextCount > 0
-                        ? ("+" + selectedContextCount)
-                        : Translator.get(Keys.CopyAttrOff));
+            if (ctxPickerHandle != null && ctxPickerHandle.getValue() != selectedContextCount) {
+                ctxPickerHandle.setValue(selectedContextCount);
             }
             if (ctxTrayApplyBtn != null) {
                 boolean dirty = sessionStarted
                         && (selectedContextCount != appliedContextCount
                         || selectedContextSenderId != appliedContextSenderId);
                 ctxTrayApplyBtn.setVisibility(dirty ? View.VISIBLE : View.GONE);
-            }
-            if (ctxPresetChips != null) {
-                int[] presets = {0, 5, 10, 20, 50};
-                for (int i = 0; i < presets.length && i < ctxPresetChips.length; i++) {
-                    UiSheetComponents.styleSelectChip(
-                            activity, p, mediumTf, ctxPresetChips[i], selectedContextCount == presets[i]);
-                }
             }
             if (ctxSenderRow != null) {
                 ctxSenderRow.setVisibility(selectedContextCount > 0 ? View.VISIBLE : View.GONE);

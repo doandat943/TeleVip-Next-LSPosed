@@ -145,7 +145,7 @@ public final class TranslatorConfig {
             deeplCustomUrl = safeTrim(deeplCustomUrl);
             openaiPrompt = safeTrim(openaiPrompt);
             if (contextWindow < 0) contextWindow = 0;
-            if (contextWindow > 10) contextWindow = 10;
+            if (contextWindow > 20) contextWindow = 20;
             if (bubbleTranslateHoldMs <= 0) {
                 bubbleTranslateHoldMs = 450;
             } else {

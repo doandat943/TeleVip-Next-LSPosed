@@ -51,6 +51,7 @@ import com.magiii.televipnext.design.uikit.UiDialog;
 import com.magiii.televipnext.design.uikit.UiFilePicker;
 import com.magiii.televipnext.design.uikit.UiSheetComponents;
 import com.magiii.televipnext.design.uikit.UiSheetScope;
+import com.magiii.televipnext.design.uikit.UiValuePickerRow;
 
 /**
  * Manage tab page for {@link VaultSheet}: storage overview, portable {@code .zip}/{@code .json}
@@ -216,7 +217,7 @@ final class VaultManageTabPage {
         final UiDesign.PillSwitchView[] lockSwHolder = new UiDesign.PillSwitchView[1];
         final UiDesign.PillSwitchView[] bioSwHolder = new UiDesign.PillSwitchView[1];
         final UiDesign.PillSwitchView[] secureSwHolder = new UiDesign.PillSwitchView[1];
-        final UiWrapFlowLayout autoLockGroup = new UiWrapFlowLayout(activity, 8f, 8f, rtl);
+        final UiValuePickerRow.Handle[] autoLockHandle = new UiValuePickerRow.Handle[1];
 
         final Runnable[] renderSecurityControls = new Runnable[1];
         renderSecurityControls[0] = () -> {
@@ -227,23 +228,8 @@ final class VaultManageTabPage {
             if (secureSwHolder[0] != null) secureSwHolder[0].setChecked(st.flagSecureEnabled, false);
             lockDetailsWrap.setVisibility(enabled ? View.VISIBLE : View.GONE);
 
-            autoLockGroup.removeAllViews();
-            if (enabled) {
-                for (final int sec : VaultLockConfig.AUTO_LOCK_PRESETS) {
-                    String lbl = sec <= 0
-                            ? Translator.get(Keys.VaultLockAutoLockImmediate)
-                            : ((sec >= 60 && sec % 60 == 0) ? ((sec / 60) + "m") : (sec + "s"));
-                    TextView chip = VaultSheet.createSelectableChip(
-                            activity, p, mediumTf, lbl, st.autoLockSeconds == sec);
-                    chip.setOnClickListener(v -> {
-                        v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
-                        VaultLockConfig.State updated = VaultLockConfig.load(activity).copy();
-                        updated.autoLockSeconds = sec;
-                        VaultLockConfig.save(activity, updated);
-                        renderSecurityControls[0].run();
-                    });
-                    autoLockGroup.addView(chip, UiSheetComponents.wrapWrap());
-                }
+            if (autoLockHandle[0] != null) {
+                autoLockHandle[0].setValue(Math.max(0, Math.min(3600, st.autoLockSeconds)));
             }
         };
 
@@ -304,22 +290,37 @@ final class VaultManageTabPage {
                 null,
                 true);
 
-        lockDetailsWrap.addView(UiSheetComponents.createDivider(activity, p));
-        LinearLayout autoLockBox = new LinearLayout(activity);
-        autoLockBox.setOrientation(LinearLayout.VERTICAL);
-        autoLockBox.setPadding(
-                UiSheetComponents.dp(activity, 16),
-                UiSheetComponents.dp(activity, 12),
-                UiSheetComponents.dp(activity, 16),
-                UiSheetComponents.dp(activity, 12));
-        autoLockBox.addView(
-                VaultSheet.createSectionCaption(activity, p, mediumTf, rtl, Translator.get(Keys.VaultLockAutoLock)),
-                UiSheetComponents.matchWrap());
-        LinearLayout.LayoutParams agLp = UiSheetComponents.matchWrap();
-        agLp.topMargin = UiSheetComponents.dp(activity, 8);
-        autoLockBox.addView(autoLockGroup, agLp);
-        lockDetailsWrap.addView(autoLockBox, UiSheetComponents.matchWrap());
-        ui.bind(autoLockBox, VaultSheet.OPT_LOCK_AUTO_LOCK);
+        sheet.enableKeyboardInsets();
+        final String immLbl = Translator.get(Keys.VaultLockAutoLockImmediate);
+        String[] vaultLockLabels = new String[VaultLockConfig.AUTO_LOCK_PRESETS.length];
+        for (int i = 0; i < VaultLockConfig.AUTO_LOCK_PRESETS.length; i++) {
+            int s = VaultLockConfig.AUTO_LOCK_PRESETS[i];
+            vaultLockLabels[i] = s <= 0 ? immLbl : ((s >= 60 && s % 60 == 0) ? ((s / 60) + "m") : (s + "s"));
+        }
+        UiValuePickerRow.Spec vaultLockSpec = UiValuePickerRow.Spec
+                .builder(Translator.get(Keys.VaultLockAutoLock), 0, 3600,
+                        Math.max(0, Math.min(3600, VaultLockConfig.load(activity).autoLockSeconds)))
+                .step(30)
+                .presets(VaultLockConfig.AUTO_LOCK_PRESETS, vaultLockLabels)
+                .equalWidthPresets(true)
+                .stepper(true)
+                .directEdit(true)
+                .slider(false)
+                .inputHint("0 \u2013 3600s")
+                .formatter(sec -> {
+                    if (sec <= 0) return immLbl;
+                    if (sec >= 60 && sec % 60 == 0) return (sec / 60) + "m";
+                    if (sec > 60) return (sec / 60) + "m " + (sec % 60) + "s";
+                    return sec + "s";
+                })
+                .onChanged((val, fromUser, finished) -> {
+                    if (!fromUser || !finished) return;
+                    VaultLockConfig.State updated = VaultLockConfig.load(activity).copy();
+                    updated.autoLockSeconds = val;
+                    VaultLockConfig.save(activity, updated);
+                })
+                .build();
+        autoLockHandle[0] = ui.valuePicker(lockDetailsWrap, VaultSheet.OPT_LOCK_AUTO_LOCK, vaultLockSpec, true);
 
         TextView changePinRow = ui.action(
                 lockDetailsWrap, VaultSheet.OPT_LOCK_CHANGE_PIN,

@@ -35,7 +35,6 @@ import com.magiii.televipnext.design.uikit.UiOptionSpec;
 import com.magiii.televipnext.design.uikit.UiSheetComponents;
 import com.magiii.televipnext.design.uikit.UiSheetScope;
 import com.magiii.televipnext.design.uikit.UiSheetSpec;
-import com.magiii.televipnext.features.ai.context.ChatContextCollector;
 import com.magiii.televipnext.features.ai.core.AiConfig;
 import com.magiii.televipnext.features.ai.core.AiModelEntry;
 import com.magiii.televipnext.features.ai.core.AiModelRef;
@@ -46,7 +45,6 @@ import com.magiii.televipnext.telegram.virtuals.actionbar.Theme;
 
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
-import java.util.function.IntConsumer;
 
 /**
  * 4-tab AI Settings Sheet coordinator built directly on {@link UiSheetScope} and UIKit primitives:
@@ -490,31 +488,6 @@ public final class AiSettingsSheet {
     // =========================================================================
     // Shared form, localization, and dialog helpers
     // =========================================================================
-
-    public static void promptCustomMessageCount(
-            Activity activity, int currentValue, IntConsumer onSelected) {
-        if (activity == null || activity.isFinishing() || activity.isDestroyed() || onSelected == null) return;
-        EditText input = UiDialog.createEditText(
-                activity,
-                Translator.get(Keys.AiContextCustomCountHint),
-                InputType.TYPE_CLASS_NUMBER);
-        if (currentValue > 0) {
-            String v = String.valueOf(Math.max(1, Math.min(500, currentValue)));
-            input.setText(v);
-            input.setSelection(v.length());
-        }
-        new UiDialog.Builder(activity)
-                .setTitle(Translator.get(Keys.AiContextCustomCountTitle))
-                .setView(input)
-                .setPositiveButton(Translator.get(Keys.Done), () -> {
-                    int val = ChatContextCollector.parseClampedMessageCount(trimmedText(input), 1, 500, -1);
-                    if (val > 0) {
-                        onSelected.accept(val);
-                    }
-                })
-                .setNegativeButton(Translator.get(Keys.Cancel), null)
-                .show();
-    }
 
     static void confirmDelete(
             Activity activity, String title, String message, String confirmLabel, Runnable onConfirm) {
