@@ -312,7 +312,7 @@ public final class TelegramMessageStore {
         return sb.toString();
     }
 
-    private static TLRPC.Message deserializeCursorBlob(SQLiteCursor cursor, int columnIndex) {
+    public static TLRPC.Message deserializeCursorBlob(SQLiteCursor cursor, int columnIndex) {
         NativeByteBuffer data = cursor.byteBufferValue(columnIndex);
         if (data == null || data.nativeByteBuffer == null) return null;
         try {

@@ -240,6 +240,7 @@ public final class PrivacyShieldHooks {
                 || matches(req, ClassNames.TL_MESSAGES_SEND_ENCRYPTED_FILE, "TL_messages_sendEncryptedFile")
                 || matches(req, ClassNames.TL_MESSAGES_DELETE_MESSAGES, "TL_messages_deleteMessages")
                 || matches(req, ClassNames.TL_CHANNELS_DELETE_MESSAGES, "TL_channels_deleteMessages")
+                || matches(req, ClassNames.TL_CHANNELS_DELETE_PARTICIPANT_HISTORY, "TL_channels_deleteParticipantHistory")
                 || matches(req, ClassNames.TL_MESSAGES_DELETE_HISTORY, "TL_messages_deleteHistory")
                 || matches(req, ClassNames.TL_CHANNELS_LEAVE_CHANNEL, "TL_channels_leaveChannel")
                 || matches(req, ClassNames.TL_ACCOUNT_RESET_AUTHORIZATION, "resetAuthorization")

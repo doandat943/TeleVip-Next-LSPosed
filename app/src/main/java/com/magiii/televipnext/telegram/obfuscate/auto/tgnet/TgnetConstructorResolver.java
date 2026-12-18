@@ -123,6 +123,8 @@ public final class TgnetConstructorResolver {
         ctorTargets.put(0x3ebee86a, ClassNames.TL_MESSAGES_SEND_INLINE_BOT_RESULT);
         ctorTargets.put(0xe58e95d2, ClassNames.TL_MESSAGES_DELETE_MESSAGES);
         ctorTargets.put(0x84c1fd4e, ClassNames.TL_CHANNELS_DELETE_MESSAGES);
+        ctorTargets.put(0x367544db, ClassNames.TL_CHANNELS_DELETE_PARTICIPANT_HISTORY);
+        ctorTargets.put(0x5fb224d5, ClassNames.TL_CHAT_ADMIN_RIGHTS);
         ctorTargets.put(0xe40370a3, ClassNames.TL_UPDATE_EDIT_MESSAGE);
         ctorTargets.put(0xe403abec, ClassNames.TL_UPDATE_EDIT_MESSAGE);
         ctorTargets.put(0x1b3f4df7, ClassNames.TL_UPDATE_EDIT_CHANNEL_MESSAGE);
@@ -777,6 +779,7 @@ public final class TgnetConstructorResolver {
             if (!MappingContext.hasFieldNamed(scanner, tlSearchDesc, "flags")
                     || !MappingContext.hasFieldNamed(scanner, tlSearchDesc, "limit")
                     || !MappingContext.hasFieldNamed(scanner, tlSearchDesc, "offset_id")
+                    || !MappingContext.hasFieldNamed(scanner, tlSearchDesc, "max_date")
                     || !MappingContext.hasFieldNamed(scanner, tlSearchDesc, "top_msg_id")) {
                 // Wire order in TL_messages_search.serializeToStream:
                 // [0]=flags, [1]=top_msg_id, [2]=min_date, [3]=max_date,
@@ -785,6 +788,7 @@ public final class TgnetConstructorResolver {
                 if (ints.size() >= 7) {
                     ctx.addField("TLRPC$TL_messages_search", "flags", ints.get(0));
                     ctx.addField("TLRPC$TL_messages_search", "top_msg_id", ints.get(1));
+                    ctx.addField("TLRPC$TL_messages_search", "max_date", ints.get(3));
                     ctx.addField("TLRPC$TL_messages_search", "offset_id", ints.get(4));
                     ctx.addField("TLRPC$TL_messages_search", "limit", ints.get(6));
                 }

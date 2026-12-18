@@ -128,9 +128,16 @@ public class Telegram1346MappingIntegrationTest {
         assertEquals(ClassNames.TL_UPDATE_NEW_CHANNEL_MESSAGE, tlClasses.get(ClassNames.TL_UPDATE_NEW_CHANNEL_MESSAGE));
         assertEquals(ClassNames.TL_UPDATE_NEW_SCHEDULED_MESSAGE, tlClasses.get(ClassNames.TL_UPDATE_NEW_SCHEDULED_MESSAGE));
         assertEquals(ClassNames.TLRPC_UPDATES, tlClasses.get(ClassNames.TLRPC_UPDATES));
-        // Schema 215 group self-message deletion TL constructors
+        // Schema 215-216 group self-message deletion TL constructors
         assertEquals(ClassNames.TL_CHANNELS_DELETE_MESSAGES, tlClasses.get(ClassNames.TL_CHANNELS_DELETE_MESSAGES));
         assertEquals(ClassNames.TL_MESSAGES_DELETE_MESSAGES, tlClasses.get(ClassNames.TL_MESSAGES_DELETE_MESSAGES));
+        assertEquals(ClassNames.TL_CHANNELS_DELETE_PARTICIPANT_HISTORY,
+                tlClasses.get(ClassNames.TL_CHANNELS_DELETE_PARTICIPANT_HISTORY));
+        assertEquals(ClassNames.TL_CHAT_ADMIN_RIGHTS, tlClasses.get(ClassNames.TL_CHAT_ADMIN_RIGHTS));
+        assertTrue("TLRPC$ChatFull#migrated_from_chat_id",
+                MappingContext.hasFieldNamed(scanner, DexScanner.javaToDesc(ClassNames.TLRPC_CHAT_FULL), "migrated_from_chat_id"));
+        assertTrue("TLRPC$TL_messages_search#max_date",
+                MappingContext.hasFieldNamed(scanner, DexScanner.javaToDesc(ClassNames.TL_MESSAGES_SEARCH), "max_date"));
     }
 
     @Test

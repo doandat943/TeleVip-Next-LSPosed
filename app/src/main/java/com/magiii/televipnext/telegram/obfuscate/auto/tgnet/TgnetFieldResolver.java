@@ -687,6 +687,7 @@ final class TgnetFieldResolver {
                 && (!MappingContext.hasFieldNamed(scanner, chatFullBaseDesc, "read_inbox_max_id")
                 || !MappingContext.hasFieldNamed(scanner, chatFullBaseDesc, "unread_count")
                 || !MappingContext.hasFieldNamed(scanner, chatFullBaseDesc, "id")
+                || !MappingContext.hasFieldNamed(scanner, chatFullBaseDesc, "migrated_from_chat_id")
                 || !MappingContext.hasFieldNamed(scanner, chatFullBaseDesc, "linked_chat_id"))) {
             resolveChannelFullReadFields(ctx, scanner, channelFullSubDesc, chatFullBaseDesc);
         }
@@ -776,6 +777,44 @@ final class TgnetFieldResolver {
             if (!MappingContext.hasFieldNamed(scanner, delMsgDesc, "revoke")) {
                 String rf = scanner.findSingleField(delMsgDesc, false, "Z");
                 if (rf != null) ctx.addField("TLRPC$TL_messages_deleteMessages", "revoke", rf);
+            }
+        }
+
+        // 7c. TL_channels_deleteParticipantHistory (channel, participant) & TL_chatAdminRights (delete_messages, anonymous)
+        String delPartDesc = ctx.classMap.containsKey(ClassNames.TL_CHANNELS_DELETE_PARTICIPANT_HISTORY)
+                ? found.get(ClassNames.TL_CHANNELS_DELETE_PARTICIPANT_HISTORY) : null;
+        if (delPartDesc != null) {
+            if (inputChannelBaseDesc != null && !MappingContext.hasFieldNamed(scanner, delPartDesc, "channel")) {
+                String cf = scanner.findSingleField(delPartDesc, false, inputChannelBaseDesc);
+                if (cf != null) ctx.addField("TLRPC$TL_channels_deleteParticipantHistory", "channel", cf);
+            }
+            if (inputPeerDesc != null && !MappingContext.hasFieldNamed(scanner, delPartDesc, "participant")) {
+                String pf = scanner.findSingleField(delPartDesc, false, inputPeerDesc);
+                if (pf != null) ctx.addField("TLRPC$TL_channels_deleteParticipantHistory", "participant", pf);
+            }
+        }
+        String adminRightsDesc = ctx.classMap.containsKey(ClassNames.TL_CHAT_ADMIN_RIGHTS)
+                ? found.get(ClassNames.TL_CHAT_ADMIN_RIGHTS) : null;
+        if (adminRightsDesc != null) {
+            if (!MappingContext.hasFieldNamed(scanner, adminRightsDesc, "delete_messages")
+                    || !MappingContext.hasFieldNamed(scanner, adminRightsDesc, "anonymous")) {
+                // MTProto TL_chatAdminRights serializeToStream Z order:
+                // [0]=change_info, [1]=post_messages, [2]=edit_messages, [3]=delete_messages,
+                // [4]=ban_users, [5]=invite_users, [6]=pin_messages, [7]=add_admins, [8]=anonymous
+                List<String> bools = TgnetConstructorResolver.collectDistinctReadFieldsInSerialize(
+                        scanner, adminRightsDesc, adminRightsDesc, "Z");
+                if (bools.size() >= 4 && !MappingContext.hasFieldNamed(scanner, adminRightsDesc, "delete_messages")) {
+                    ctx.addField("TLRPC$TL_chatAdminRights", "delete_messages", bools.get(3));
+                }
+                if (bools.size() >= 9 && !MappingContext.hasFieldNamed(scanner, adminRightsDesc, "anonymous")) {
+                    ctx.addField("TLRPC$TL_chatAdminRights", "anonymous", bools.get(8));
+                }
+            }
+            String chatDesc = ctx.resolvedDescOrRaw(ClassNames.TLRPC_CHAT);
+            if (chatDesc != null && MappingContext.hasClass(scanner, chatDesc)
+                    && !MappingContext.hasFieldNamed(scanner, chatDesc, "admin_rights")) {
+                String arf = scanner.findSingleField(chatDesc, false, adminRightsDesc);
+                if (arf != null) ctx.addField("TLRPC$Chat", "admin_rights", arf);
             }
         }
 
@@ -881,6 +920,11 @@ final class TgnetFieldResolver {
         List<String> longs = TgnetConstructorResolver.collectDistinctReadFieldsInSerialize(
                 scanner, channelFullSubDesc, chatFullBaseDesc, "J");
         // MTProto TL_channelFull serializeToStream J order: [0]=id, [1]=migrated_from_chat_id, [2]=linked_chat_id
+        if (MappingContext.hasFieldNamed(scanner, chatFullBaseDesc, "migrated_from_chat_id")) {
+            ctx.addField("TLRPC$ChatFull", "migrated_from_chat_id", "migrated_from_chat_id");
+        } else if (longs.size() >= 2) {
+            ctx.addField("TLRPC$ChatFull", "migrated_from_chat_id", longs.get(1));
+        }
         if (MappingContext.hasFieldNamed(scanner, chatFullBaseDesc, "linked_chat_id")) {
             ctx.addField("TLRPC$ChatFull", "linked_chat_id", "linked_chat_id");
         } else if (longs.size() >= 3) {

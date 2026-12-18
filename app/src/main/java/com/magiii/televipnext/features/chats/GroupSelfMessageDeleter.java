@@ -1,14 +1,19 @@
 package com.magiii.televipnext.features.chats;
 
 import android.app.Activity;
+import android.app.DatePickerDialog;
 import android.app.Dialog;
+import android.app.TimePickerDialog;
 import android.content.Context;
+import android.graphics.Color;
 import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.TextView;
@@ -23,8 +28,10 @@ import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.core.utils.AndroidHelpers;
 import com.magiii.televipnext.core.utils.MainThread;
 import com.magiii.televipnext.core.utils.Utils;
+import com.magiii.televipnext.design.components.UiVectorIcons;
 import com.magiii.televipnext.design.uikit.UiDesign;
 import com.magiii.televipnext.design.uikit.UiDialog;
+import com.magiii.televipnext.design.uikit.UiSheetComponents;
 import com.magiii.televipnext.features.chats.export.ChatHistoryExporter;
 import com.magiii.televipnext.features.messages.deleted.ShowDeletedMessages;
 import com.magiii.televipnext.features.privacy.PrivacyShieldHooks;
@@ -33,14 +40,19 @@ import com.magiii.televipnext.telegram.virtuals.actionbar.Theme;
 import com.magiii.televipnext.telegram.virtuals.messenger.MessagesController;
 import com.magiii.televipnext.telegram.virtuals.messenger.MessagesStorage;
 import com.magiii.televipnext.telegram.virtuals.messenger.NotificationCenter;
+import com.magiii.televipnext.telegram.virtuals.messenger.TelegramMessageStore;
 import com.magiii.televipnext.telegram.virtuals.messenger.UserConfig;
+import com.magiii.televipnext.telegram.virtuals.sqlite.SQLiteCursor;
 import com.magiii.televipnext.telegram.virtuals.tgnet.ConnectionsManager;
 import com.magiii.televipnext.telegram.virtuals.tgnet.RequestDelegate;
 import com.magiii.televipnext.telegram.virtuals.tgnet.TLRPC;
 import com.magiii.televipnext.telegram.virtuals.ui.ChatActivity;
 
+import java.text.DateFormat;
 import java.util.ArrayList;
+import java.util.Calendar;
 import java.util.Collections;
+import java.util.Date;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -49,31 +61,48 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * Deletes all messages sent by the current account in a basic group or supergroup by paginating
- * {@code TL_messages_search} ({@code from_id = self}) and invoking {@code TL_channels_deleteMessages}
- * or {@code TL_messages_deleteMessages(revoke=true)} in batches of up to 100 IDs, followed by
- * local SQLite and {@code NotificationCenter} synchronization.
+ * Deletes all messages sent by the current account in a basic group or supergroup:
+ * <ul>
+ *     <li>Supports an optional server-side Admin fast-path ({@code TL_channels_deleteParticipantHistory})
+ *     when the user has non-anonymous delete rights in a supergroup without topic/date filters.</li>
+ *     <li>Otherwise paginates {@code TL_messages_search} ({@code from_id = self}, optional {@code max_date}
+ *     and {@code top_msg_id}) and deletes in batches of 100 via {@code TL_channels_deleteMessages}
+ *     or {@code TL_messages_deleteMessages(revoke=true)}.</li>
+ *     <li>Also scans {@code migrated_from_chat_id} when a supergroup was upgraded from a basic group.</li>
+ *     <li>Synchronizes local SQLite and {@code NotificationCenter} cleanly even when
+ *     {@code ShowDeletedMessages} is enabled.</li>
+ * </ul>
  */
 public final class GroupSelfMessageDeleter {
 
     static final int SEARCH_PAGE_SIZE = 100;
     static final int DELETE_BATCH_SIZE = 100;
+    static final int LOCAL_SYNC_CHUNK_SIZE = 500;
+    public static final int PRESET_ALL = 0;
+    public static final int PRESET_1_DAY = 1;
+    public static final int PRESET_1_WEEK = 2;
+    public static final int PRESET_1_MONTH = 3;
+
     private static final long BATCH_PACING_MS = 400L;
     private static final long RPC_TIMEOUT_MS = 30_000L;
+    private static final long LOCAL_SCAN_TIMEOUT_MS = 8_000L;
     private static final int MAX_FLOOD_WAIT_AUTO_RETRY_SEC = 15;
     private static final int MAX_FLOOD_WAIT_RETRIES = 3;
     private static final long SHOW_DELETED_ALLOW_TTL_MS = 15_000L;
+    private static final long TELEGRAM_LAUNCH_MIN_DATE_MS = 1375315200000L;
 
     private static final AtomicBoolean RUNNING = new AtomicBoolean(false);
 
     public static final class MessageCandidate {
         public final int msgId;
         public final long senderUserId;
+        public final int dateSec;
         public final boolean isServiceMessage;
 
-        public MessageCandidate(int msgId, long senderUserId, boolean isServiceMessage) {
+        public MessageCandidate(int msgId, long senderUserId, int dateSec, boolean isServiceMessage) {
             this.msgId = msgId;
             this.senderUserId = senderUserId;
+            this.dateSec = dateSec;
             this.isServiceMessage = isServiceMessage;
         }
     }
@@ -97,7 +126,8 @@ public final class GroupSelfMessageDeleter {
     // -------------------------------------------------------------------------
 
     /**
-     * Hides this option on clients that already ship a native "Delete all from self" group action.
+     * Hides this option only on clients verified to ship a native "Delete all from self" group action.
+     * Official Telegram, exteraGram, AyuGram, Plus, iMe, etc. do not ship it natively.
      */
     public static boolean isSupportedClient(ClientManager.Client client) {
         if (client == null) return true;
@@ -107,8 +137,6 @@ public final class GroupSelfMessageDeleter {
                 && client != ClientManager.Client.NagramXF
                 && client != ClientManager.Client.NagramXTurbo
                 && client != ClientManager.Client.Momogram
-                && client != ClientManager.Client.ExteraGram
-                && client != ClientManager.Client.AyuGram
                 && client != ClientManager.Client.Cherrygram;
     }
 
@@ -133,12 +161,60 @@ public final class GroupSelfMessageDeleter {
     }
 
     /**
+     * Determines whether server-side {@code TL_channels_deleteParticipantHistory} can be offered.
+     * Restricted to whole-supergroup non-dated deletion by a non-anonymous admin with delete rights.
+     */
+    public static boolean canUseAdminFastPath(
+            boolean isChannelGroup,
+            long topicId,
+            int beforeDateSec,
+            boolean isCreator,
+            boolean hasDeleteRights,
+            boolean isAnonymousAdmin) {
+        return isChannelGroup
+                && topicId <= 0L
+                && beforeDateSec <= 0
+                && !isAnonymousAdmin
+                && (isCreator || hasDeleteRights);
+    }
+
+    /**
+     * Returns {@code true} when an admin participant-history delete error indicates missing/revoked
+     * channel-admin rights and we should fall back seamlessly to paginated {@code TL_messages_search}.
+     */
+    public static boolean shouldFallbackFromAdminDeleteError(String errorText) {
+        if (errorText == null) return false;
+        String upper = errorText.trim().toUpperCase(Locale.ROOT);
+        return upper.contains("CHAT_ADMIN_REQUIRED")
+                || upper.contains("USER_ADMIN_INVALID")
+                || upper.contains("RIGHT_FORBIDDEN")
+                || upper.contains("CHANNEL_INVALID");
+    }
+
+    /**
+     * Computes an epoch-second cutoff timestamp for a relative "Before..." preset.
+     */
+    public static int computeCutoffTimestampSec(int nowSec, int preset) {
+        if (nowSec <= 0) return 0;
+        switch (preset) {
+            case PRESET_1_DAY:
+                return Math.max(1, nowSec - 86_400);
+            case PRESET_1_WEEK:
+                return Math.max(1, nowSec - 7 * 86_400);
+            case PRESET_1_MONTH:
+                return Math.max(1, nowSec - 30 * 86_400);
+            default:
+                return 0;
+        }
+    }
+
+    /**
      * Filters a raw {@code TL_messages_search} page strictly to non-service messages authored by
-     * {@code selfUserId}, and computes a strictly decreasing {@code nextOffsetId} cursor (or {@code 0}
-     * to stop pagination if the server returned no strictly older message ID).
+     * {@code selfUserId} (and strictly earlier than {@code beforeDateSec} when {@code > 0}),
+     * computing a strictly decreasing {@code nextOffsetId} cursor (or {@code 0} to stop).
      */
     public static PageFilterResult filterOwnDeletableMessages(
-            List<MessageCandidate> candidates, long selfUserId, int previousOffsetId) {
+            List<MessageCandidate> candidates, long selfUserId, int previousOffsetId, int beforeDateSec) {
         if (candidates == null || candidates.isEmpty() || selfUserId <= 0L) {
             return new PageFilterResult(Collections.emptyList(), 0, 0);
         }
@@ -153,7 +229,9 @@ public final class GroupSelfMessageDeleter {
             if (c.msgId < minRawId) {
                 minRawId = c.msgId;
             }
-            if (!c.isServiceMessage && c.senderUserId == selfUserId && seen.add(c.msgId)) {
+            if (c.isServiceMessage || c.senderUserId != selfUserId) continue;
+            if (beforeDateSec > 0 && (c.dateSec <= 0 || c.dateSec >= beforeDateSec)) continue;
+            if (seen.add(c.msgId)) {
                 deletable.add(c.msgId);
             }
         }
@@ -240,40 +318,330 @@ public final class GroupSelfMessageDeleter {
             chatTitle = String.valueOf(dialogId);
         }
 
-        String body = topicId > 0L
-                ? Translator.get(Keys.DeleteAllFromSelfConfirmBodyTopic, chatTitle)
-                : Translator.get(Keys.DeleteAllFromSelfConfirmBody, chatTitle);
+        MessagesController mc = MessagesController.getInstance(account);
+        Object chat = mc != null ? mc.getChat(-dialogId) : null;
+        boolean isChannelGroup = isChannelLikeGroup(chat);
+        boolean adminRightsAvailable = canChatUseAdminFastPath(chat, isChannelGroup, topicId);
+        long migratedFromChatId = isChannelGroup && topicId <= 0L
+                ? resolveMigratedFromChatId(chatActivityObj, mc, dialogId)
+                : 0L;
 
-        new UiDialog.Builder(activity)
+        showConfirmDialog(
+                activity, account, dialogId, topicId, chatTitle,
+                adminRightsAvailable, migratedFromChatId, 0, true);
+    }
+
+    private static void showConfirmDialog(
+            Activity activity,
+            int account,
+            long dialogId,
+            long topicId,
+            String chatTitle,
+            boolean adminRightsAvailable,
+            long migratedFromChatId,
+            int beforeDateSec,
+            boolean initialUseAdminFastPath) {
+        if (activity == null || activity.isFinishing()) return;
+
+        boolean offerAdminToggle = adminRightsAvailable && beforeDateSec <= 0;
+        final boolean[] useAdminFastPath = { offerAdminToggle && initialUseAdminFastPath };
+
+        String body;
+        if (beforeDateSec > 0) {
+            String dateLabel = formatCutoffDate(beforeDateSec);
+            body = topicId > 0L
+                    ? Translator.get(Keys.DeleteAllFromSelfConfirmBodyBeforeTopic, dateLabel, chatTitle)
+                    : Translator.get(Keys.DeleteAllFromSelfConfirmBodyBefore, dateLabel, chatTitle);
+        } else {
+            body = topicId > 0L
+                    ? Translator.get(Keys.DeleteAllFromSelfConfirmBodyTopic, chatTitle)
+                    : Translator.get(Keys.DeleteAllFromSelfConfirmBody, chatTitle);
+        }
+
+        UiDialog.Builder builder = new UiDialog.Builder(activity)
                 .setTitle(Translator.get(Keys.DeleteAllFromSelfConfirmTitle))
                 .setMessage(body)
                 .setPositiveButton(Translator.get(Keys.DeleteAllFromSelfConfirmBtn),
-                        () -> startBulkDelete(account, dialogId, topicId))
+                        () -> startBulkDelete(
+                                account, dialogId, topicId, beforeDateSec,
+                                offerAdminToggle && useAdminFastPath[0], migratedFromChatId))
                 .setPositiveDestructive(true)
                 .setNegativeButton(Translator.get(Keys.Cancel), null)
+                .setNeutralButton(
+                        Translator.get(beforeDateSec > 0
+                                ? Keys.DeleteAllFromSelfBeforeChange
+                                : Keys.DeleteAllFromSelfBefore),
+                        () -> showBeforeDatePickerDialog(
+                                activity, account, dialogId, topicId, chatTitle,
+                                adminRightsAvailable, migratedFromChatId, beforeDateSec, useAdminFastPath[0]));
+
+        if (offerAdminToggle) {
+            builder.setView(buildAdminFastPathToggle(activity, useAdminFastPath));
+        }
+        builder.show();
+    }
+
+    private static View buildAdminFastPathToggle(Activity activity, boolean[] checkedHolder) {
+        UiDesign.Palette p = UiDesign.Palette.of(Theme.isLight());
+        Typeface mediumTf = AndroidHelpers.mediumTypeface();
+        boolean rtl = Translator.isRtl();
+
+        LinearLayout row = new LinearLayout(activity);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        float radius = AndroidHelpers.dp(activity, 12f);
+        row.setBackground(UiDesign.createPillDrawable(p, radius));
+        row.setForeground(UiDesign.createPillRippleOverlay(p.ripple, radius));
+        row.setPadding(
+                AndroidHelpers.dp(activity, 12),
+                AndroidHelpers.dp(activity, 10),
+                AndroidHelpers.dp(activity, 12),
+                AndroidHelpers.dp(activity, 10));
+
+        int boxSize = AndroidHelpers.dp(activity, 22);
+        ImageView checkBox = new ImageView(activity);
+        checkBox.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+        int checkPad = AndroidHelpers.dp(activity, 4);
+        checkBox.setPadding(checkPad, checkPad, checkPad, checkPad);
+        LinearLayout.LayoutParams cbLp = new LinearLayout.LayoutParams(boxSize, boxSize);
+
+        LinearLayout texts = new LinearLayout(activity);
+        texts.setOrientation(LinearLayout.VERTICAL);
+
+        TextView titleTv = new TextView(activity);
+        titleTv.setText(Translator.get(Keys.DeleteAllFromSelfAdminFast));
+        titleTv.setTextColor(p.textPrimary);
+        titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
+        titleTv.setTypeface(mediumTf);
+        titleTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
+        titleTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+        texts.addView(titleTv, UiSheetComponents.matchWrap());
+
+        TextView descTv = new TextView(activity);
+        descTv.setText(Translator.get(Keys.DeleteAllFromSelfAdminFastDesc));
+        descTv.setTextColor(p.textSecondary);
+        descTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+        descTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
+        descTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+        LinearLayout.LayoutParams dLp = UiSheetComponents.matchWrap();
+        dLp.topMargin = AndroidHelpers.dp(activity, 2);
+        texts.addView(descTv, dLp);
+
+        LinearLayout.LayoutParams tLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        int gap = AndroidHelpers.dp(activity, 10);
+        if (rtl) {
+            cbLp.leftMargin = gap;
+            row.addView(texts, tLp);
+            row.addView(checkBox, cbLp);
+        } else {
+            cbLp.rightMargin = gap;
+            row.addView(checkBox, cbLp);
+            row.addView(texts, tLp);
+        }
+
+        Runnable syncVisual = () -> {
+            GradientDrawable bg = new GradientDrawable();
+            bg.setCornerRadius(AndroidHelpers.dp(activity, 6f));
+            if (checkedHolder[0]) {
+                bg.setColor(p.accentBlue);
+                checkBox.setImageDrawable(UiVectorIcons.checkIcon(p.tokens.onAccentText));
+            } else {
+                bg.setColor(Color.TRANSPARENT);
+                bg.setStroke(Math.max(1, AndroidHelpers.dp(activity, 1.5f)), p.textSecondary);
+                checkBox.setImageDrawable(null);
+            }
+            checkBox.setBackground(bg);
+        };
+        syncVisual.run();
+
+        row.setOnClickListener(v -> {
+            checkedHolder[0] = !checkedHolder[0];
+            syncVisual.run();
+        });
+        return row;
+    }
+
+    private static void showBeforeDatePickerDialog(
+            Activity activity,
+            int account,
+            long dialogId,
+            long topicId,
+            String chatTitle,
+            boolean adminRightsAvailable,
+            long migratedFromChatId,
+            int currentBeforeSec,
+            boolean useAdminFastPath) {
+        if (activity == null || activity.isFinishing()) return;
+
+        UiDesign.Palette p = UiDesign.Palette.of(Theme.isLight());
+        Typeface mediumTf = AndroidHelpers.mediumTypeface();
+        boolean rtl = Translator.isRtl();
+        int nowSec = resolveCurrentServerTimeSec(account);
+
+        LinearLayout list = new LinearLayout(activity);
+        list.setOrientation(LinearLayout.VERTICAL);
+
+        final Dialog[] pickerHolder = new Dialog[1];
+        Runnable reopenWithCurrent = () -> showConfirmDialog(
+                activity, account, dialogId, topicId, chatTitle,
+                adminRightsAvailable, migratedFromChatId, currentBeforeSec, useAdminFastPath);
+
+        if (currentBeforeSec > 0) {
+            addDatePresetRow(activity, list, p, mediumTf, rtl,
+                    Translator.get(Keys.DeleteAllFromSelfBeforeAll), () -> {
+                        dismissQuietly(pickerHolder[0]);
+                        showConfirmDialog(
+                                activity, account, dialogId, topicId, chatTitle,
+                                adminRightsAvailable, migratedFromChatId, 0, useAdminFastPath);
+                    });
+        }
+        addDatePresetRow(activity, list, p, mediumTf, rtl,
+                Translator.get(Keys.DeleteAllFromSelfBeforeDay), () -> {
+                    dismissQuietly(pickerHolder[0]);
+                    showConfirmDialog(
+                            activity, account, dialogId, topicId, chatTitle,
+                            adminRightsAvailable, migratedFromChatId,
+                            computeCutoffTimestampSec(nowSec, PRESET_1_DAY), useAdminFastPath);
+                });
+        addDatePresetRow(activity, list, p, mediumTf, rtl,
+                Translator.get(Keys.DeleteAllFromSelfBeforeWeek), () -> {
+                    dismissQuietly(pickerHolder[0]);
+                    showConfirmDialog(
+                            activity, account, dialogId, topicId, chatTitle,
+                            adminRightsAvailable, migratedFromChatId,
+                            computeCutoffTimestampSec(nowSec, PRESET_1_WEEK), useAdminFastPath);
+                });
+        addDatePresetRow(activity, list, p, mediumTf, rtl,
+                Translator.get(Keys.DeleteAllFromSelfBeforeMonth), () -> {
+                    dismissQuietly(pickerHolder[0]);
+                    showConfirmDialog(
+                            activity, account, dialogId, topicId, chatTitle,
+                            adminRightsAvailable, migratedFromChatId,
+                            computeCutoffTimestampSec(nowSec, PRESET_1_MONTH), useAdminFastPath);
+                });
+        addDatePresetRow(activity, list, p, mediumTf, rtl,
+                Translator.get(Keys.DeleteAllFromSelfBeforeCustom), () -> {
+                    dismissQuietly(pickerHolder[0]);
+                    showCustomDateTimePicker(activity, currentBeforeSec, chosenSec -> showConfirmDialog(
+                            activity, account, dialogId, topicId, chatTitle,
+                            adminRightsAvailable, migratedFromChatId, chosenSec, useAdminFastPath),
+                            reopenWithCurrent);
+                });
+
+        pickerHolder[0] = new UiDialog.Builder(activity)
+                .setTitle(Translator.get(Keys.DeleteAllFromSelfBefore))
+                .setView(list)
+                .setNegativeButton(Translator.get(Keys.Cancel), reopenWithCurrent)
                 .show();
     }
 
+    private static void addDatePresetRow(
+            Activity activity,
+            LinearLayout parent,
+            UiDesign.Palette p,
+            Typeface mediumTf,
+            boolean rtl,
+            String label,
+            Runnable onClick) {
+        TextView tv = new TextView(activity);
+        tv.setText(label);
+        tv.setTextColor(p.textPrimary);
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f);
+        tv.setTypeface(mediumTf);
+        tv.setGravity((rtl ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL);
+        tv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+        tv.setMinimumHeight(AndroidHelpers.dp(activity, 44));
+        tv.setPadding(
+                AndroidHelpers.dp(activity, 14),
+                AndroidHelpers.dp(activity, 10),
+                AndroidHelpers.dp(activity, 14),
+                AndroidHelpers.dp(activity, 10));
+        float r = AndroidHelpers.dp(activity, 10f);
+        tv.setBackground(UiDesign.createPillDrawable(p, r));
+        tv.setForeground(UiDesign.createPillRippleOverlay(p.ripple, r));
+        UiDesign.attachPressScale(tv);
+        tv.setOnClickListener(v -> onClick.run());
+
+        LinearLayout.LayoutParams lp = UiSheetComponents.matchWrap();
+        if (parent.getChildCount() > 0) {
+            lp.topMargin = AndroidHelpers.dp(activity, 8);
+        }
+        parent.addView(tv, lp);
+    }
+
+    private static void showCustomDateTimePicker(
+            Activity activity,
+            int initialSec,
+            java.util.function.IntConsumer onChosen,
+            Runnable onCancel) {
+        Calendar cal = Calendar.getInstance();
+        if (initialSec > 0) {
+            cal.setTimeInMillis(initialSec * 1000L);
+        }
+        final boolean[] pickedDate = { false };
+        DatePickerDialog dateDialog = new DatePickerDialog(
+                activity,
+                (view, year, month, dayOfMonth) -> {
+                    pickedDate[0] = true;
+                    cal.set(Calendar.YEAR, year);
+                    cal.set(Calendar.MONTH, month);
+                    cal.set(Calendar.DAY_OF_MONTH, dayOfMonth);
+                    final boolean[] pickedTime = { false };
+                    TimePickerDialog timeDialog = new TimePickerDialog(
+                            activity,
+                            (tView, hourOfDay, minute) -> {
+                                pickedTime[0] = true;
+                                cal.set(Calendar.HOUR_OF_DAY, hourOfDay);
+                                cal.set(Calendar.MINUTE, minute);
+                                cal.set(Calendar.SECOND, 0);
+                                int chosenSec = (int) Math.max(1L, cal.getTimeInMillis() / 1000L);
+                                onChosen.accept(chosenSec);
+                            },
+                            cal.get(Calendar.HOUR_OF_DAY),
+                            cal.get(Calendar.MINUTE),
+                            true);
+                    timeDialog.setOnCancelListener(d -> {
+                        if (!pickedTime[0] && onCancel != null) onCancel.run();
+                    });
+                    timeDialog.show();
+                },
+                cal.get(Calendar.YEAR),
+                cal.get(Calendar.MONTH),
+                cal.get(Calendar.DAY_OF_MONTH));
+        dateDialog.getDatePicker().setMinDate(TELEGRAM_LAUNCH_MIN_DATE_MS);
+        dateDialog.getDatePicker().setMaxDate(System.currentTimeMillis());
+        dateDialog.setOnCancelListener(d -> {
+            if (!pickedDate[0] && onCancel != null) onCancel.run();
+        });
+        dateDialog.show();
+    }
+
     // -------------------------------------------------------------------------
-    // Sequential MTProto search + batch delete execution
+    // Sequential MTProto execution (Admin fast-path + Search/Batch + Migrated group)
     // -------------------------------------------------------------------------
 
     private static final class DeleteSession {
         final int account;
-        final long dialogId;
-        final long topicId;
         final long selfUserId;
-        final boolean isChannelGroup;
-        final long storageChannelId;
+        final int beforeDateSec;
         final MessagesController mc;
         final ConnectionsManager cm;
-        final Object peerInput;
         final Object fromInput;
-        final Object inputChannel;
         final AtomicBoolean cancelled = new AtomicBoolean(false);
         final AtomicBoolean finished = new AtomicBoolean(false);
         final AtomicInteger deletedCount = new AtomicInteger(0);
+
+        long activeDialogId;
+        long activeTopicId;
+        boolean activeIsChannelGroup;
+        long activeStorageChannelId;
+        Object activePeerInput;
+        Object activeInputChannel;
+        long pendingMigratedChatId;
+        boolean inMigratedPhase = false;
         int floodWaitRetries = 0;
+
         Dialog progressDialog;
         TextView statusView;
         Runnable activeTimeout;
@@ -284,23 +652,27 @@ public final class GroupSelfMessageDeleter {
                 long dialogId,
                 long topicId,
                 long selfUserId,
+                int beforeDateSec,
                 boolean isChannelGroup,
+                long migratedFromChatId,
                 MessagesController mc,
                 ConnectionsManager cm,
                 Object peerInput,
                 Object fromInput,
                 Object inputChannel) {
             this.account = account;
-            this.dialogId = dialogId;
-            this.topicId = topicId;
             this.selfUserId = selfUserId;
-            this.isChannelGroup = isChannelGroup;
-            this.storageChannelId = isChannelGroup ? -dialogId : 0L;
+            this.beforeDateSec = beforeDateSec;
             this.mc = mc;
             this.cm = cm;
-            this.peerInput = peerInput;
             this.fromInput = fromInput;
-            this.inputChannel = inputChannel;
+            this.activeDialogId = dialogId;
+            this.activeTopicId = topicId;
+            this.activeIsChannelGroup = isChannelGroup;
+            this.activeStorageChannelId = isChannelGroup ? -dialogId : 0L;
+            this.activePeerInput = peerInput;
+            this.activeInputChannel = inputChannel;
+            this.pendingMigratedChatId = migratedFromChatId;
         }
 
         void cancelPendingTimers() {
@@ -329,11 +701,7 @@ public final class GroupSelfMessageDeleter {
             cancelPendingTimers();
             RUNNING.set(false);
             MainThread.runOrPost(() -> {
-                try {
-                    if (progressDialog != null && progressDialog.isShowing()) {
-                        progressDialog.dismiss();
-                    }
-                } catch (Throwable ignored) {}
+                dismissQuietly(progressDialog);
                 progressDialog = null;
                 statusView = null;
                 if (!TextUtils.isEmpty(toastMessage)) {
@@ -343,7 +711,13 @@ public final class GroupSelfMessageDeleter {
         }
     }
 
-    private static void startBulkDelete(int account, long dialogId, long topicId) {
+    private static void startBulkDelete(
+            int account,
+            long dialogId,
+            long topicId,
+            int beforeDateSec,
+            boolean useAdminFastPath,
+            long migratedFromChatId) {
         if (!RUNNING.compareAndSet(false, true)) return;
 
         try {
@@ -371,10 +745,7 @@ public final class GroupSelfMessageDeleter {
                 return;
             }
 
-            boolean isMegagroup = MappedReflect.getBoolean(chat, "TLRPC$Chat", "megagroup", false);
-            boolean isBroadcast = MappedReflect.getBoolean(chat, "TLRPC$Chat", "broadcast", false);
-            long accessHash = MappedReflect.getLong(chat, "TLRPC$Chat", "access_hash", 0L);
-            boolean isChannelGroup = isMegagroup || isBroadcast || accessHash != 0L;
+            boolean isChannelGroup = isChannelLikeGroup(chat);
             Object inputChannel = isChannelGroup
                     ? MessagesController.getInputChannel(new TLRPC.InputPeer(peerInput))
                     : null;
@@ -385,11 +756,17 @@ public final class GroupSelfMessageDeleter {
             }
 
             DeleteSession session = new DeleteSession(
-                    account, dialogId, topicId, selfUserId, isChannelGroup,
+                    account, dialogId, topicId, selfUserId, beforeDateSec,
+                    isChannelGroup, isChannelGroup && topicId <= 0L ? migratedFromChatId : 0L,
                     mc, cm, peerInput, fromInput, inputChannel);
 
             showProgressDialog(session);
-            searchNextPage(session, 0);
+            if (useAdminFastPath && isChannelGroup && topicId <= 0L && beforeDateSec <= 0) {
+                session.updateStatus(Translator.get(Keys.DeleteAllFromSelfDeleting, 0));
+                deleteParticipantHistoryStep(session);
+            } else {
+                searchNextPage(session, 0);
+            }
         } catch (Throwable t) {
             RUNNING.set(false);
             Logger.e(t);
@@ -465,12 +842,132 @@ public final class GroupSelfMessageDeleter {
         MainThread.postDelayed(guard, RPC_TIMEOUT_MS);
     }
 
+    private static void deleteParticipantHistoryStep(DeleteSession session) {
+        if (session.cancelled.get() || session.finished.get()) return;
+
+        Object req = buildDeleteParticipantHistoryRequest(session);
+        if (req == null) {
+            searchNextPage(session, 0);
+            return;
+        }
+
+        final AtomicBoolean handled = new AtomicBoolean(false);
+        armTimeout(session, handled);
+
+        int reqId = session.cm.sendRequestWithId(req, RequestDelegate.run((res, err) -> {
+            if (!handled.compareAndSet(false, true)) return;
+            MainThread.post(() -> {
+                session.cancelPendingTimers();
+                if (session.cancelled.get() || session.finished.get()) return;
+
+                if (err != null || res == null) {
+                    String errText = extractErrorText(err);
+                    int waitSec = parseFloodWaitSeconds(errText);
+                    if (waitSec >= 0) {
+                        handleFloodWait(session, waitSec, () -> deleteParticipantHistoryStep(session));
+                        return;
+                    }
+                    if (shouldFallbackFromAdminDeleteError(errText)) {
+                        Logger.w("GroupSelfMessageDeleter: admin fast-path rejected (" + errText
+                                + "), falling back to paginated search");
+                        session.updateStatus(Translator.get(Keys.DeleteAllFromSelfSearching));
+                        searchNextPage(session, 0);
+                        return;
+                    }
+                    Logger.w("GroupSelfMessageDeleter: admin delete failed (" + errText + ")");
+                    session.finish(Translator.get(Keys.DeleteAllFromSelfFailed, errText));
+                    return;
+                }
+
+                int ptsCount = MappedReflect.getInt(res, "TLRPC$TL_messages_affectedHistory", "pts_count", 0);
+                int offset = MappedReflect.getInt(res, "TLRPC$TL_messages_affectedHistory", "offset", 0);
+                if (ptsCount > 0) {
+                    int total = session.deletedCount.addAndGet(ptsCount);
+                    session.updateStatus(Translator.get(Keys.DeleteAllFromSelfDeleting, total));
+                }
+
+                if (offset > 0) {
+                    scheduleStep(session, BATCH_PACING_MS, () -> deleteParticipantHistoryStep(session));
+                } else {
+                    syncLocalAdminDeletionAsync(session, () -> transitionToMigratedOrComplete(session));
+                }
+            });
+        }));
+
+        if (reqId < 0 && handled.compareAndSet(false, true)) {
+            searchNextPage(session, 0);
+        }
+    }
+
+    private static void syncLocalAdminDeletionAsync(DeleteSession session, Runnable onDone) {
+        final long targetDialogId = session.activeDialogId;
+        final long targetChannelId = session.activeStorageChannelId;
+        final long selfUserId = session.selfUserId;
+        final int account = session.account;
+
+        new Thread(() -> {
+            List<Integer> localIds = new ArrayList<>();
+            try {
+                TelegramMessageStore.runOnStorageQueue(account, LOCAL_SCAN_TIMEOUT_MS, db -> {
+                    Set<Integer> seen = new LinkedHashSet<>();
+                    for (String table : new String[]{"messages_v2", "messages_topics"}) {
+                        SQLiteCursor cursor = null;
+                        try {
+                            cursor = db.queryFinalized(
+                                    "SELECT data, mid FROM " + table + " WHERE uid = " + targetDialogId + ";",
+                                    new Object[]{});
+                            if (cursor == null) continue;
+                            while (cursor.next()) {
+                                int mid = cursor.intValue(1);
+                                if (mid <= 1 || seen.contains(mid)) continue;
+                                TLRPC.Message msg = TelegramMessageStore.deserializeCursorBlob(cursor, 0);
+                                if (msg == null || msg.get_Message() == null) continue;
+                                TLRPC.Peer fromPeer = msg.getFrom_id();
+                                long senderId = fromPeer != null ? fromPeer.getUser_id() : 0L;
+                                if (senderId != selfUserId) continue;
+                                Object raw = msg.get_Message();
+                                boolean isService = MappedReflect.getObject(raw, "TLRPC$Message", "action") != null
+                                        || raw.getClass().getSimpleName().contains("messageService");
+                                if (!isService && seen.add(mid)) {
+                                    localIds.add(mid);
+                                }
+                            }
+                        } catch (Throwable ignored) {
+                        } finally {
+                            if (cursor != null) {
+                                try {
+                                    cursor.dispose();
+                                } catch (Throwable ignored) {}
+                            }
+                        }
+                    }
+                });
+            } catch (Throwable t) {
+                Logger.e(t);
+            }
+
+            MainThread.post(() -> {
+                if (!localIds.isEmpty()) {
+                    if (session.deletedCount.get() == 0) {
+                        session.deletedCount.set(localIds.size());
+                    }
+                    for (ArrayList<Integer> chunk : chunkMessageIds(localIds, LOCAL_SYNC_CHUNK_SIZE)) {
+                        syncLocalDeletionForScope(session, targetChannelId, chunk);
+                    }
+                }
+                if (!session.cancelled.get() && !session.finished.get()) {
+                    onDone.run();
+                }
+            });
+        }, "TeleVip-AdminSelfDeleteSync").start();
+    }
+
     private static void searchNextPage(DeleteSession session, int offsetId) {
         if (session.cancelled.get() || session.finished.get()) return;
 
         Object req = buildSearchRequest(session, offsetId);
         if (req == null) {
-            session.finish(Translator.get(Keys.DeleteAllFromSelfFailed, "search_req"));
+            finishOrCompleteMigrated(session, "search_req");
             return;
         }
 
@@ -491,20 +988,21 @@ public final class GroupSelfMessageDeleter {
                         return;
                     }
                     Logger.w("GroupSelfMessageDeleter: search failed (" + errText + ")");
-                    session.finish(Translator.get(Keys.DeleteAllFromSelfFailed, errText));
+                    finishOrCompleteMigrated(session, errText);
                     return;
                 }
 
                 ArrayList<Object> rawMsgs = new TLRPC.messages_Messages(res).getMessages();
                 if (rawMsgs == null || rawMsgs.isEmpty()) {
-                    completeSession(session);
+                    transitionToMigratedOrComplete(session);
                     return;
                 }
 
                 List<MessageCandidate> candidates = extractCandidates(rawMsgs);
-                PageFilterResult page = filterOwnDeletableMessages(candidates, session.selfUserId, offsetId);
+                PageFilterResult page = filterOwnDeletableMessages(
+                        candidates, session.selfUserId, offsetId, session.beforeDateSec);
                 if (page.rawCount == 0) {
-                    completeSession(session);
+                    transitionToMigratedOrComplete(session);
                     return;
                 }
 
@@ -512,7 +1010,7 @@ public final class GroupSelfMessageDeleter {
                     if (page.nextOffsetId > 0) {
                         scheduleStep(session, BATCH_PACING_MS, () -> searchNextPage(session, page.nextOffsetId));
                     } else {
-                        completeSession(session);
+                        transitionToMigratedOrComplete(session);
                     }
                     return;
                 }
@@ -523,7 +1021,7 @@ public final class GroupSelfMessageDeleter {
         }));
 
         if (reqId < 0 && handled.compareAndSet(false, true)) {
-            session.finish(Translator.get(Keys.DeleteAllFromSelfFailed, "dispatch"));
+            finishOrCompleteMigrated(session, "dispatch");
         }
     }
 
@@ -537,7 +1035,7 @@ public final class GroupSelfMessageDeleter {
             if (nextOffsetId > 0) {
                 scheduleStep(session, BATCH_PACING_MS, () -> searchNextPage(session, nextOffsetId));
             } else {
-                completeSession(session);
+                transitionToMigratedOrComplete(session);
             }
             return;
         }
@@ -545,7 +1043,7 @@ public final class GroupSelfMessageDeleter {
         final ArrayList<Integer> batchIds = batches.get(batchIndex);
         Object req = buildDeleteRequest(session, batchIds);
         if (req == null) {
-            session.finish(Translator.get(Keys.DeleteAllFromSelfFailed, "delete_req"));
+            finishOrCompleteMigrated(session, "delete_req");
             return;
         }
 
@@ -569,7 +1067,7 @@ public final class GroupSelfMessageDeleter {
                         return;
                     }
                     Logger.w("GroupSelfMessageDeleter: delete failed (" + errText + ")");
-                    session.finish(Translator.get(Keys.DeleteAllFromSelfFailed, errText));
+                    finishOrCompleteMigrated(session, errText);
                     return;
                 }
 
@@ -578,14 +1076,43 @@ public final class GroupSelfMessageDeleter {
                 int totalDeleted = session.deletedCount.addAndGet(batchDeleted);
                 session.updateStatus(Translator.get(Keys.DeleteAllFromSelfDeleting, totalDeleted));
 
-                syncLocalDeletion(session, batchIds);
+                syncLocalDeletionForScope(session, session.activeStorageChannelId, batchIds);
                 scheduleStep(session, BATCH_PACING_MS,
                         () -> deleteBatchAt(session, batches, batchIndex + 1, nextOffsetId));
             });
         }));
 
         if (reqId < 0 && handled.compareAndSet(false, true)) {
-            session.finish(Translator.get(Keys.DeleteAllFromSelfFailed, "dispatch"));
+            finishOrCompleteMigrated(session, "dispatch");
+        }
+    }
+
+    private static void transitionToMigratedOrComplete(DeleteSession session) {
+        if (session.cancelled.get() || session.finished.get()) return;
+        if (session.pendingMigratedChatId > 0L) {
+            long oldChatId = session.pendingMigratedChatId;
+            session.pendingMigratedChatId = 0L;
+            Object oldPeer = session.mc.getInputPeer(-oldChatId);
+            if (oldPeer != null) {
+                session.activeDialogId = -oldChatId;
+                session.activeTopicId = 0L;
+                session.activeIsChannelGroup = false;
+                session.activeStorageChannelId = 0L;
+                session.activePeerInput = oldPeer;
+                session.activeInputChannel = null;
+                session.inMigratedPhase = true;
+                scheduleStep(session, BATCH_PACING_MS, () -> searchNextPage(session, 0));
+                return;
+            }
+        }
+        completeSession(session);
+    }
+
+    private static void finishOrCompleteMigrated(DeleteSession session, String errText) {
+        if (session.inMigratedPhase && session.deletedCount.get() > 0) {
+            completeSession(session);
+        } else {
+            session.finish(Translator.get(Keys.DeleteAllFromSelfFailed, errText));
         }
     }
 
@@ -621,50 +1148,98 @@ public final class GroupSelfMessageDeleter {
         }
     }
 
-    private static void syncLocalDeletion(DeleteSession session, ArrayList<Integer> batchIds) {
+    private static void syncLocalDeletionForScope(
+            DeleteSession session, long storageChannelId, ArrayList<Integer> batchIds) {
         if (batchIds == null || batchIds.isEmpty()) return;
         try {
             ShowDeletedMessages.allowLocalDeleteIds(
-                    session.account, session.storageChannelId, batchIds, SHOW_DELETED_ALLOW_TTL_MS);
+                    session.account, storageChannelId, batchIds, SHOW_DELETED_ALLOW_TTL_MS);
             MessagesStorage ms = session.mc.getMessagesStorage();
             if (ms != null) {
-                ShowDeletedMessages.replayNativeMarkMessagesAsDeleted(ms, session.storageChannelId, batchIds);
+                ShowDeletedMessages.replayNativeMarkMessagesAsDeleted(ms, storageChannelId, batchIds);
             }
-            NotificationCenter.postMessagesDeleted(session.account, batchIds, session.storageChannelId);
+            NotificationCenter.postMessagesDeleted(session.account, batchIds, storageChannelId);
         } catch (Throwable t) {
             Logger.e(t);
         }
     }
 
     // -------------------------------------------------------------------------
-    // TL builders & extractors
+    // Chat capability & TL builders
     // -------------------------------------------------------------------------
+
+    private static boolean isChannelLikeGroup(Object chat) {
+        if (chat == null) return false;
+        boolean isMegagroup = MappedReflect.getBoolean(chat, "TLRPC$Chat", "megagroup", false);
+        boolean isBroadcast = MappedReflect.getBoolean(chat, "TLRPC$Chat", "broadcast", false);
+        long accessHash = MappedReflect.getLong(chat, "TLRPC$Chat", "access_hash", 0L);
+        return isMegagroup || isBroadcast || accessHash != 0L;
+    }
+
+    private static boolean canChatUseAdminFastPath(Object chat, boolean isChannelGroup, long topicId) {
+        if (chat == null || !isChannelGroup || topicId > 0L) return false;
+        boolean creator = MappedReflect.getBoolean(chat, "TLRPC$Chat", "creator", false);
+        Object adminRights = MappedReflect.getObject(chat, "TLRPC$Chat", "admin_rights");
+        boolean deleteMessages = adminRights != null
+                && MappedReflect.getBoolean(adminRights, "TLRPC$TL_chatAdminRights", "delete_messages", false);
+        boolean anonymous = adminRights != null
+                && MappedReflect.getBoolean(adminRights, "TLRPC$TL_chatAdminRights", "anonymous", false);
+        return canUseAdminFastPath(true, topicId, 0, creator, deleteMessages, anonymous);
+    }
+
+    private static long resolveMigratedFromChatId(Object chatActivityObj, MessagesController mc, long dialogId) {
+        try {
+            Object chatFull = chatActivityObj != null
+                    ? MappedReflect.getObject(chatActivityObj, "ChatActivity", "currentChatInfo")
+                    : null;
+            if (chatFull == null && mc != null && dialogId < 0L) {
+                chatFull = mc.getChatFull(-dialogId);
+            }
+            if (chatFull != null) {
+                long migrated = MappedReflect.getLong(chatFull, "TLRPC$ChatFull", "migrated_from_chat_id", 0L);
+                return Math.max(0L, migrated);
+            }
+        } catch (Throwable ignored) {}
+        return 0L;
+    }
+
+    private static Object buildDeleteParticipantHistoryRequest(DeleteSession session) {
+        if (!session.activeIsChannelGroup || session.activeInputChannel == null) return null;
+        Object req = ClassLoad.newTlInstance(ClassNames.TL_CHANNELS_DELETE_PARTICIPANT_HISTORY);
+        if (req == null) return null;
+        MappedReflect.setObject(req, "TLRPC$TL_channels_deleteParticipantHistory", "channel", session.activeInputChannel);
+        MappedReflect.setObject(req, "TLRPC$TL_channels_deleteParticipantHistory", "participant", session.fromInput);
+        return req;
+    }
 
     private static Object buildSearchRequest(DeleteSession session, int offsetId) {
         Object req = ClassLoad.newTlInstance(ClassNames.TL_MESSAGES_SEARCH);
         Object filterObj = ClassLoad.newTlInstance(ClassNames.TL_INPUT_MESSAGES_FILTER_EMPTY);
         if (req == null || filterObj == null) return null;
 
-        MappedReflect.setObject(req, "TLRPC$TL_messages_search", "peer", session.peerInput);
+        MappedReflect.setObject(req, "TLRPC$TL_messages_search", "peer", session.activePeerInput);
         MappedReflect.setObject(req, "TLRPC$TL_messages_search", "from_id", session.fromInput);
         MappedReflect.setObject(req, "TLRPC$TL_messages_search", "filter", filterObj);
         MappedReflect.setObject(req, "TLRPC$TL_messages_search", "q", "");
         MappedReflect.setObjectOptional(req, "TLRPC$TL_messages_search", "saved_reaction", null);
         MappedReflect.setInt(req, "TLRPC$TL_messages_search", "limit", SEARCH_PAGE_SIZE);
         MappedReflect.setInt(req, "TLRPC$TL_messages_search", "offset_id", offsetId);
+        if (session.beforeDateSec > 0) {
+            MappedReflect.setInt(req, "TLRPC$TL_messages_search", "max_date", session.beforeDateSec);
+        }
         MappedReflect.setInt(req, "TLRPC$TL_messages_search", "flags",
-                ChatSenderSearchHelper.computeSearchFlags(session.topicId));
-        if (session.topicId > 0L) {
-            MappedReflect.setInt(req, "TLRPC$TL_messages_search", "top_msg_id", (int) session.topicId);
+                ChatSenderSearchHelper.computeSearchFlags(session.activeTopicId));
+        if (session.activeTopicId > 0L) {
+            MappedReflect.setInt(req, "TLRPC$TL_messages_search", "top_msg_id", (int) session.activeTopicId);
         }
         return req;
     }
 
     private static Object buildDeleteRequest(DeleteSession session, ArrayList<Integer> batchIds) {
-        if (session.isChannelGroup) {
+        if (session.activeIsChannelGroup) {
             Object req = ClassLoad.newTlInstance(ClassNames.TL_CHANNELS_DELETE_MESSAGES);
             if (req == null) return null;
-            MappedReflect.setObject(req, "TLRPC$TL_channels_deleteMessages", "channel", session.inputChannel);
+            MappedReflect.setObject(req, "TLRPC$TL_channels_deleteMessages", "channel", session.activeInputChannel);
             MappedReflect.setObject(req, "TLRPC$TL_channels_deleteMessages", "id", new ArrayList<>(batchIds));
             return req;
         }
@@ -685,11 +1260,29 @@ public final class GroupSelfMessageDeleter {
             if (msgId <= 0) continue;
             TLRPC.Peer fromPeer = msg.getFrom_id();
             long senderUserId = fromPeer != null ? fromPeer.getUser_id() : 0L;
+            int dateSec = msg.getDate();
             boolean isService = MappedReflect.getObject(rawMsg, "TLRPC$Message", "action") != null
                     || rawMsg.getClass().getSimpleName().contains("messageService");
-            out.add(new MessageCandidate(msgId, senderUserId, isService));
+            out.add(new MessageCandidate(msgId, senderUserId, dateSec, isService));
         }
         return out;
+    }
+
+    private static int resolveCurrentServerTimeSec(int account) {
+        try {
+            ConnectionsManager cm = ConnectionsManager.getInstance(account);
+            if (cm != null) {
+                int serverTime = cm.getCurrentTime();
+                if (serverTime > 1_500_000_000) return serverTime;
+            }
+        } catch (Throwable ignored) {}
+        return (int) (System.currentTimeMillis() / 1000L);
+    }
+
+    private static String formatCutoffDate(int epochSec) {
+        DateFormat fmt = DateFormat.getDateTimeInstance(
+                DateFormat.MEDIUM, DateFormat.SHORT, Translator.getCurrentLocale());
+        return fmt.format(new Date(epochSec * 1000L));
     }
 
     private static String extractErrorText(Object err) {
@@ -698,6 +1291,14 @@ public final class GroupSelfMessageDeleter {
         if (!TextUtils.isEmpty(text)) return text;
         int code = MappedReflect.getInt(err, "TL_error", "code", 0);
         return code != 0 ? ("HTTP_" + code) : "unknown";
+    }
+
+    private static void dismissQuietly(Dialog dialog) {
+        try {
+            if (dialog != null && dialog.isShowing()) {
+                dialog.dismiss();
+            }
+        } catch (Throwable ignored) {}
     }
 
     private static void showToast(String message) {

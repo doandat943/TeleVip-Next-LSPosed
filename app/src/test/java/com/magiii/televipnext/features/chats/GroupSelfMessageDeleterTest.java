@@ -16,19 +16,19 @@ import static org.junit.Assert.assertTrue;
 public class GroupSelfMessageDeleterTest {
 
     @Test
-    public void isSupportedClient_hidesClientsWithNativeDeleteAllFromSelf() {
+    public void isSupportedClient_hidesOnlyVerifiedNativeClientsAndAllowsExteraAndAyu() {
         assertFalse(GroupSelfMessageDeleter.isSupportedClient(ClientManager.Client.Nekogram));
         assertFalse(GroupSelfMessageDeleter.isSupportedClient(ClientManager.Client.Nagram));
         assertFalse(GroupSelfMessageDeleter.isSupportedClient(ClientManager.Client.NagramXF));
         assertFalse(GroupSelfMessageDeleter.isSupportedClient(ClientManager.Client.NagramXTurbo));
         assertFalse(GroupSelfMessageDeleter.isSupportedClient(ClientManager.Client.Momogram));
-        assertFalse(GroupSelfMessageDeleter.isSupportedClient(ClientManager.Client.ExteraGram));
-        assertFalse(GroupSelfMessageDeleter.isSupportedClient(ClientManager.Client.AyuGram));
         assertFalse(GroupSelfMessageDeleter.isSupportedClient(ClientManager.Client.Cherrygram));
         assertFalse(GroupSelfMessageDeleter.isSupportedClient(ClientManager.Client.forkgram));
         assertFalse(GroupSelfMessageDeleter.isSupportedClient(ClientManager.Client.forkgramBeta));
         assertFalse(GroupSelfMessageDeleter.isSupportedClient(ClientManager.Client.ForkgramClassic));
 
+        assertTrue(GroupSelfMessageDeleter.isSupportedClient(ClientManager.Client.ExteraGram));
+        assertTrue(GroupSelfMessageDeleter.isSupportedClient(ClientManager.Client.AyuGram));
         assertTrue(GroupSelfMessageDeleter.isSupportedClient(ClientManager.Client.Telegram));
         assertTrue(GroupSelfMessageDeleter.isSupportedClient(ClientManager.Client.TelegramWeb));
         assertTrue(GroupSelfMessageDeleter.isSupportedClient(ClientManager.Client.TelegramBeta));
@@ -39,57 +39,82 @@ public class GroupSelfMessageDeleterTest {
 
     @Test
     public void isEligibleGroup_allowsGroupsAndSupergroupsAndExcludesChannelsDmsAndLeftChats() {
-        // Basic group (negative dialogId, not broadcast, not megagroup)
         assertTrue(GroupSelfMessageDeleter.isEligibleGroup(-123456L, true, false, false, false, false));
-        // Supergroup / megagroup
         assertTrue(GroupSelfMessageDeleter.isEligibleGroup(-1001234567890L, true, false, true, false, false));
-        // Broadcast-flagged megagroup
         assertTrue(GroupSelfMessageDeleter.isEligibleGroup(-1001234567890L, true, true, true, false, false));
 
-        // Pure broadcast channel excluded
         assertFalse(GroupSelfMessageDeleter.isEligibleGroup(-1001234567890L, true, true, false, false, false));
-        // 1-on-1 DM / Saved Messages excluded
         assertFalse(GroupSelfMessageDeleter.isEligibleGroup(123456789L, true, false, false, false, false));
         assertFalse(GroupSelfMessageDeleter.isEligibleGroup(0L, true, false, false, false, false));
-        // Missing chat object excluded
         assertFalse(GroupSelfMessageDeleter.isEligibleGroup(-123456L, false, false, false, false, false));
-        // Left or kicked group excluded
         assertFalse(GroupSelfMessageDeleter.isEligibleGroup(-123456L, true, false, true, true, false));
         assertFalse(GroupSelfMessageDeleter.isEligibleGroup(-123456L, true, false, true, false, true));
     }
 
     @Test
-    public void filterOwnDeletableMessages_filtersStrictlyToSelfNonServiceAndAdvancesCursor() {
+    public void canUseAdminFastPath_enforcesSupergroupNoTopicNoDateAndNonAnonymousAdminRights() {
+        assertTrue(GroupSelfMessageDeleter.canUseAdminFastPath(true, 0L, 0, true, false, false));
+        assertTrue(GroupSelfMessageDeleter.canUseAdminFastPath(true, 0L, 0, false, true, false));
+
+        assertFalse(GroupSelfMessageDeleter.canUseAdminFastPath(false, 0L, 0, true, true, false));
+        assertFalse(GroupSelfMessageDeleter.canUseAdminFastPath(true, 42L, 0, true, true, false));
+        assertFalse(GroupSelfMessageDeleter.canUseAdminFastPath(true, 0L, 1700000000, true, true, false));
+        assertFalse(GroupSelfMessageDeleter.canUseAdminFastPath(true, 0L, 0, true, true, true));
+        assertFalse(GroupSelfMessageDeleter.canUseAdminFastPath(true, 0L, 0, false, false, false));
+    }
+
+    @Test
+    public void shouldFallbackFromAdminDeleteError_detectsPermissionErrorsOnly() {
+        assertTrue(GroupSelfMessageDeleter.shouldFallbackFromAdminDeleteError("CHAT_ADMIN_REQUIRED"));
+        assertTrue(GroupSelfMessageDeleter.shouldFallbackFromAdminDeleteError("400 USER_ADMIN_INVALID"));
+        assertTrue(GroupSelfMessageDeleter.shouldFallbackFromAdminDeleteError("RIGHT_FORBIDDEN"));
+        assertTrue(GroupSelfMessageDeleter.shouldFallbackFromAdminDeleteError("CHANNEL_INVALID"));
+        assertFalse(GroupSelfMessageDeleter.shouldFallbackFromAdminDeleteError("FLOOD_WAIT_10"));
+        assertFalse(GroupSelfMessageDeleter.shouldFallbackFromAdminDeleteError("NETWORK_ERROR"));
+        assertFalse(GroupSelfMessageDeleter.shouldFallbackFromAdminDeleteError(null));
+    }
+
+    @Test
+    public void computeCutoffTimestampSec_computesRelativePresetsAccurately() {
+        int now = 1_750_000_000;
+        assertEquals(0, GroupSelfMessageDeleter.computeCutoffTimestampSec(now, GroupSelfMessageDeleter.PRESET_ALL));
+        assertEquals(now - 86_400, GroupSelfMessageDeleter.computeCutoffTimestampSec(now, GroupSelfMessageDeleter.PRESET_1_DAY));
+        assertEquals(now - 7 * 86_400, GroupSelfMessageDeleter.computeCutoffTimestampSec(now, GroupSelfMessageDeleter.PRESET_1_WEEK));
+        assertEquals(now - 30 * 86_400, GroupSelfMessageDeleter.computeCutoffTimestampSec(now, GroupSelfMessageDeleter.PRESET_1_MONTH));
+    }
+
+    @Test
+    public void filterOwnDeletableMessages_filtersSelfNonServiceDateCutoffAndAdvancesCursor() {
         long selfId = 42000L;
         List<GroupSelfMessageDeleter.MessageCandidate> page = Arrays.asList(
-                new GroupSelfMessageDeleter.MessageCandidate(500, selfId, false),
-                new GroupSelfMessageDeleter.MessageCandidate(490, 99999L, false),  // another user
-                new GroupSelfMessageDeleter.MessageCandidate(480, selfId, true),   // own service message
-                new GroupSelfMessageDeleter.MessageCandidate(470, selfId, false),
-                new GroupSelfMessageDeleter.MessageCandidate(470, selfId, false),  // duplicate ID
-                new GroupSelfMessageDeleter.MessageCandidate(460, 0L, false),      // anonymous channel post
-                new GroupSelfMessageDeleter.MessageCandidate(-5, selfId, false)    // invalid local ID
+                new GroupSelfMessageDeleter.MessageCandidate(500, selfId, 2000, false),
+                new GroupSelfMessageDeleter.MessageCandidate(490, 99999L, 1900, false),
+                new GroupSelfMessageDeleter.MessageCandidate(480, selfId, 1800, true),
+                new GroupSelfMessageDeleter.MessageCandidate(470, selfId, 1500, false),
+                new GroupSelfMessageDeleter.MessageCandidate(470, selfId, 1500, false),
+                new GroupSelfMessageDeleter.MessageCandidate(465, selfId, 1000, false),
+                new GroupSelfMessageDeleter.MessageCandidate(460, 0L, 900, false),
+                new GroupSelfMessageDeleter.MessageCandidate(-5, selfId, 800, false)
         );
 
-        GroupSelfMessageDeleter.PageFilterResult res =
-                GroupSelfMessageDeleter.filterOwnDeletableMessages(page, selfId, 0);
-        assertEquals(Arrays.asList(500, 470), res.deletableIds);
-        assertEquals(460, res.nextOffsetId);
-        assertEquals(6, res.rawCount);
+        // Without date filter
+        GroupSelfMessageDeleter.PageFilterResult allRes =
+                GroupSelfMessageDeleter.filterOwnDeletableMessages(page, selfId, 0, 0);
+        assertEquals(Arrays.asList(500, 470, 465), allRes.deletableIds);
+        assertEquals(460, allRes.nextOffsetId);
+        assertEquals(7, allRes.rawCount);
 
-        // Next page with strictly older min ID advances cursor
-        List<GroupSelfMessageDeleter.MessageCandidate> page2 = Collections.singletonList(
-                new GroupSelfMessageDeleter.MessageCandidate(400, selfId, false));
-        GroupSelfMessageDeleter.PageFilterResult res2 =
-                GroupSelfMessageDeleter.filterOwnDeletableMessages(page2, selfId, 460);
-        assertEquals(Collections.singletonList(400), res2.deletableIds);
-        assertEquals(400, res2.nextOffsetId);
+        // With beforeDateSec = 1500 (strictly < 1500) -> only 465 qualifies
+        GroupSelfMessageDeleter.PageFilterResult datedRes =
+                GroupSelfMessageDeleter.filterOwnDeletableMessages(page, selfId, 0, 1500);
+        assertEquals(Collections.singletonList(465), datedRes.deletableIds);
+        assertEquals(460, datedRes.nextOffsetId);
 
-        // Non-decreasing cursor returns nextOffsetId = 0 to prevent infinite loops
+        // Non-decreasing cursor terminates cleanly
         List<GroupSelfMessageDeleter.MessageCandidate> stuckPage = Collections.singletonList(
-                new GroupSelfMessageDeleter.MessageCandidate(400, selfId, true));
+                new GroupSelfMessageDeleter.MessageCandidate(460, selfId, 800, true));
         GroupSelfMessageDeleter.PageFilterResult resStuck =
-                GroupSelfMessageDeleter.filterOwnDeletableMessages(stuckPage, selfId, 400);
+                GroupSelfMessageDeleter.filterOwnDeletableMessages(stuckPage, selfId, 460, 0);
         assertTrue(resStuck.deletableIds.isEmpty());
         assertEquals(0, resStuck.nextOffsetId);
     }

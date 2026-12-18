@@ -2140,6 +2140,17 @@ public class Keys {
     public static final String DeleteAllFromSelfConfirmTitle = "DeleteAllFromSelfConfirmTitle";
     public static final String DeleteAllFromSelfConfirmBody = "DeleteAllFromSelfConfirmBody";
     public static final String DeleteAllFromSelfConfirmBodyTopic = "DeleteAllFromSelfConfirmBodyTopic";
+    public static final String DeleteAllFromSelfConfirmBodyBefore = "DeleteAllFromSelfConfirmBodyBefore";
+    public static final String DeleteAllFromSelfConfirmBodyBeforeTopic = "DeleteAllFromSelfConfirmBodyBeforeTopic";
+    public static final String DeleteAllFromSelfAdminFast = "DeleteAllFromSelfAdminFast";
+    public static final String DeleteAllFromSelfAdminFastDesc = "DeleteAllFromSelfAdminFastDesc";
+    public static final String DeleteAllFromSelfBefore = "DeleteAllFromSelfBefore";
+    public static final String DeleteAllFromSelfBeforeChange = "DeleteAllFromSelfBeforeChange";
+    public static final String DeleteAllFromSelfBeforeAll = "DeleteAllFromSelfBeforeAll";
+    public static final String DeleteAllFromSelfBeforeDay = "DeleteAllFromSelfBeforeDay";
+    public static final String DeleteAllFromSelfBeforeWeek = "DeleteAllFromSelfBeforeWeek";
+    public static final String DeleteAllFromSelfBeforeMonth = "DeleteAllFromSelfBeforeMonth";
+    public static final String DeleteAllFromSelfBeforeCustom = "DeleteAllFromSelfBeforeCustom";
     public static final String DeleteAllFromSelfConfirmBtn = "DeleteAllFromSelfConfirmBtn";
     public static final String DeleteAllFromSelfSearching = "DeleteAllFromSelfSearching";
     public static final String DeleteAllFromSelfDeleting = "DeleteAllFromSelfDeleting";
