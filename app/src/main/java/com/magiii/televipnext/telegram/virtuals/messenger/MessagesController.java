@@ -59,21 +59,61 @@ public class MessagesController {
         }
     }
 
+    /** Resolves a native {@code TLRPC$InputChannel} from an {@code InputPeer}, falling back to channel ID and cached {@code Chat}. */
     public static Object getInputChannel(TLRPC.InputPeer peer) {
         if (peer == null || peer.getInputPeer() == null) return null;
-        Object rawPeer = peer.getInputPeer();
         Class<?> mcCls = ClassLoad.getClass(ClassNames.MESSAGES_CONTROLLER);
-        if (mcCls == null) return null;
+        Class<?> channelType = ClassLoad.getClass(ClassNames.TL_INPUT_CHANNEL_BASE);
         String mPeer = Obfuscate.getMethodName("MessagesController", "getInputChannelFromPeer");
         String mCompat = Obfuscate.getMethodName("MessagesController", "getInputChannel");
-        for (String name : new String[]{mPeer, mCompat, "getInputChannel"}) {
+        Object direct = invokeCompatibleInputChannel(
+                mcCls, channelType, new String[]{mPeer, mCompat, "getInputChannel"}, peer.getInputPeer());
+        if (direct != null) return direct;
+        long channelId = MappedReflect.getLong(peer.getInputPeer(), "TLRPC$InputPeer", "channel_id", 0L);
+        return getInputChannel(channelId);
+    }
+
+    /** Resolves a native {@code TLRPC$InputChannel} from a positive channel ID or its cached {@code TLRPC$Chat}. */
+    public static Object getInputChannel(long channelId) {
+        if (channelId <= 0L) return null;
+        Class<?> mcCls = ClassLoad.getClass(ClassNames.MESSAGES_CONTROLLER);
+        Class<?> channelType = ClassLoad.getClass(ClassNames.TL_INPUT_CHANNEL_BASE);
+        String mCompat = Obfuscate.getMethodName("MessagesController", "getInputChannel");
+        String[] names = new String[]{mCompat, "getInputChannel"};
+        Object fromId = invokeCompatibleInputChannel(mcCls, channelType, names, Long.valueOf(channelId));
+        if (fromId != null) return fromId;
+        try {
+            MessagesController inst = getMessagesController();
+            Object chat = inst != null ? inst.getChat(channelId) : null;
+            return invokeCompatibleInputChannel(mcCls, channelType, names, chat);
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    static Object invokeCompatibleInputChannel(
+            Class<?> controller, Class<?> expectedReturn, String[] candidateNames, Object argument) {
+        if (controller == null || argument == null || candidateNames == null) return null;
+        for (String name : candidateNames) {
             if (name == null || name.isEmpty()) continue;
-            for (Method m : mcCls.getDeclaredMethods()) {
-                if (Modifier.isStatic(m.getModifiers()) && name.equals(m.getName())
-                        && m.getParameterCount() == 1 && m.getParameterTypes()[0].isInstance(rawPeer)) {
+            for (Class<?> type = controller; type != null && type != Object.class; type = type.getSuperclass()) {
+                for (Method method : type.getDeclaredMethods()) {
+                    if (!Modifier.isStatic(method.getModifiers())
+                            || !name.equals(method.getName())
+                            || method.getParameterCount() != 1) {
+                        continue;
+                    }
+                    if (expectedReturn != null && !expectedReturn.isAssignableFrom(method.getReturnType())) {
+                        continue;
+                    }
+                    Class<?> parameter = method.getParameterTypes()[0];
+                    if (!parameter.isInstance(argument)
+                            && !(parameter == long.class && argument instanceof Long)) {
+                        continue;
+                    }
                     try {
-                        m.setAccessible(true);
-                        return m.invoke(null, rawPeer);
+                        method.setAccessible(true);
+                        return method.invoke(null, argument);
                     } catch (Throwable ignored) {
                         return null;
                     }

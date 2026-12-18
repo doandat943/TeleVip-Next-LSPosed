@@ -5,6 +5,7 @@ import com.magiii.televipnext.telegram.obfuscate.auto.DexScanner;
 import com.magiii.televipnext.telegram.obfuscate.auto.MappingContext;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 /**
@@ -38,13 +39,13 @@ public final class MessagesStorageResolver {
 
     public static void resolveDispatchQueueAndStorageQueue(
             MappingContext ctx, DexScanner scanner, String msgStorageDesc) {
-        String dqDesc = null;
+        String storageQueueDesc = null;
 
         // 1. Check non-inlined MessagesStorage#getStorageQueue() returning a Thread-backed queue
         for (DexScanner.MethodInfo m : scanner.getMethods(msgStorageDesc)) {
             if (!m.isStatic && m.paramDescs.length == 0 && isDispatchQueueClass(scanner, m.returnDesc)) {
                 ctx.addMethod("MessagesStorage", "getStorageQueue", m.name);
-                dqDesc = m.returnDesc;
+                storageQueueDesc = m.returnDesc;
                 break;
             }
         }
@@ -58,8 +59,8 @@ public final class MessagesStorageResolver {
                 if (storageQueueField == null || "storageQueue".equals(f.name)) {
                     storageQueueField = f.name;
                 }
-                if (dqDesc == null) {
-                    dqDesc = f.typeDesc;
+                if (storageQueueDesc == null || "storageQueue".equals(f.name)) {
+                    storageQueueDesc = f.typeDesc;
                 }
                 if ("storageQueue".equals(f.name)) break;
             }
@@ -70,19 +71,29 @@ public final class MessagesStorageResolver {
 
         // 3. Resolve Utilities#stageQueue directly via "stageQueue" literal in Utilities.<clinit>
         String utilDesc = DexScanner.javaToDesc(ClassNames.UTILITIES);
-        String stageQueueField = MappingContext.hasFieldNamed(scanner, utilDesc, "stageQueue")
-                ? "stageQueue" : null;
+        String stageQueueField = null;
+        String stageQueueDesc = null;
+        for (DexScanner.FieldInfo f : scanner.getFields(utilDesc)) {
+            if (f.isStatic && "stageQueue".equals(f.name)) {
+                stageQueueField = f.name;
+                if (isDispatchQueueClass(scanner, f.typeDesc)) {
+                    stageQueueDesc = f.typeDesc;
+                }
+                break;
+            }
+        }
         DexScanner.FieldInfo stageWritten = scanner.findStaticFieldWrittenAfterString(
                 utilDesc, "<clinit>", new String[0], "stageQueue", utilDesc, null, 12);
         if (stageWritten != null) {
             if (stageQueueField == null) {
                 stageQueueField = stageWritten.name;
             }
-            if (dqDesc == null && isDispatchQueueClass(scanner, stageWritten.typeDesc)) {
-                dqDesc = stageWritten.typeDesc;
+            if (stageQueueDesc == null && isDispatchQueueClass(scanner, stageWritten.typeDesc)) {
+                stageQueueDesc = stageWritten.typeDesc;
             }
         }
 
+        String dqDesc = storageQueueDesc != null ? storageQueueDesc : stageQueueDesc;
         if (dqDesc == null) return;
 
         ctx.addClass("org.telegram.messenger.DispatchQueue", dqDesc);
@@ -97,12 +108,29 @@ public final class MessagesStorageResolver {
                         || scanner.isSubclassOf(wf.typeDesc, dqDesc)
                         || scanner.isSubclassOf(dqDesc, wf.typeDesc)) {
                     stageQueueField = wf.name;
+                    if (stageQueueDesc == null && isDispatchQueueClass(scanner, wf.typeDesc)) {
+                        stageQueueDesc = wf.typeDesc;
+                    }
                     break;
                 }
             }
         }
         if (stageQueueField != null) {
             ctx.addField("Utilities", "stageQueue", stageQueueField);
+        }
+
+        // If R8 split or retyped stageQueue/storageQueue into a distinct queue class, record fixed owner keys.
+        if (stageQueueDesc != null && !stageQueueDesc.equals(dqDesc)) {
+            String stagePost = resolveDispatchQueuePostRunnable(scanner, stageQueueDesc);
+            if (stagePost != null && !stagePost.equals(postRunName)) {
+                ctx.addMethod("Utilities.stageQueue", "postRunnable", stagePost);
+            }
+        }
+        if (storageQueueDesc != null && !storageQueueDesc.equals(dqDesc)) {
+            String storagePost = resolveDispatchQueuePostRunnable(scanner, storageQueueDesc);
+            if (storagePost != null && !storagePost.equals(postRunName)) {
+                ctx.addMethod("MessagesStorage.storageQueue", "postRunnable", storagePost);
+            }
         }
     }
 
@@ -129,16 +157,12 @@ public final class MessagesStorageResolver {
         return false;
     }
 
-    private static String resolveDispatchQueuePostRunnable(DexScanner scanner, String dqDesc) {
-        String delayedName = null;
+    public static String resolveDispatchQueuePostRunnable(DexScanner scanner, String dqDesc) {
+        if (scanner == null || dqDesc == null) return null;
         List<DexScanner.MethodInfo> singleArg = new ArrayList<>();
         for (DexScanner.MethodInfo dm : scanner.getMethods(dqDesc)) {
             if (dm.isStatic || !("Z".equals(dm.returnDesc) || "V".equals(dm.returnDesc))) continue;
-            if (dm.paramDescs.length == 2
-                    && "Ljava/lang/Runnable;".equals(dm.paramDescs[0])
-                    && "J".equals(dm.paramDescs[1])) {
-                delayedName = dm.name;
-            } else if (dm.paramDescs.length == 1 && "Ljava/lang/Runnable;".equals(dm.paramDescs[0])) {
+            if (dm.paramDescs.length == 1 && "Ljava/lang/Runnable;".equals(dm.paramDescs[0])) {
                 if ("postRunnable".equals(dm.name)) {
                     return "postRunnable";
                 }
@@ -146,24 +170,48 @@ public final class MessagesStorageResolver {
             }
         }
         if (singleArg.isEmpty()) return null;
-        if (delayedName != null) {
-            for (DexScanner.MethodInfo dm : singleArg) {
-                for (DexScanner.MethodRef mr : scanner.getCalledMethodsInMethod(dqDesc, dm.name, dm.paramDescs, dqDesc)) {
-                    if (delayedName.equals(mr.name) && mr.paramDescs.length == 2
-                            && "Ljava/lang/Runnable;".equals(mr.paramDescs[0])
-                            && "J".equals(mr.paramDescs[1])) {
-                        return dm.name;
-                    }
+
+        String poster = null;
+        for (DexScanner.MethodInfo dm : singleArg) {
+            boolean invokesPost = false;
+            for (DexScanner.MethodRef mr : scanner.getCalledMethodsInMethod(dqDesc, dm.name, dm.paramDescs, null)) {
+                if (isQueueDelayedPost(scanner, dqDesc, mr) || isHandlerPost(mr)) {
+                    invokesPost = true;
+                    break;
                 }
             }
+            if (!invokesPost) continue;
+            if (poster != null && !poster.equals(dm.name)) {
+                return null;
+            }
+            poster = dm.name;
         }
-        DexScanner.MethodInfo shortest = singleArg.get(0);
-        for (int i = 1; i < singleArg.size(); i++) {
-            if (singleArg.get(i).getInsnsSize() < shortest.getInsnsSize()) {
-                shortest = singleArg.get(i);
+        return poster;
+    }
+
+    private static boolean isQueueDelayedPost(DexScanner scanner, String dqDesc, DexScanner.MethodRef mr) {
+        if (!Arrays.equals(mr.paramDescs, new String[]{"Ljava/lang/Runnable;", "J"})
+                || (!"V".equals(mr.returnDesc) && !"Z".equals(mr.returnDesc))) {
+            return false;
+        }
+        if (!dqDesc.equals(mr.ownerDesc) && !scanner.isSubclassOf(dqDesc, mr.ownerDesc)) {
+            return false;
+        }
+        for (DexScanner.MethodInfo m : scanner.getMethods(mr.ownerDesc)) {
+            if (!m.isStatic && m.name.equals(mr.name)
+                    && m.returnDesc.equals(mr.returnDesc)
+                    && Arrays.equals(m.paramDescs, mr.paramDescs)) {
+                return true;
             }
         }
-        return shortest.name;
+        return false;
+    }
+
+    private static boolean isHandlerPost(DexScanner.MethodRef mr) {
+        return "Landroid/os/Handler;".equals(mr.ownerDesc)
+                && "post".equals(mr.name)
+                && "Z".equals(mr.returnDesc)
+                && Arrays.equals(mr.paramDescs, new String[]{"Ljava/lang/Runnable;"});
     }
 
     public static void resolveMessagesStorageSecretMediaCleanup(

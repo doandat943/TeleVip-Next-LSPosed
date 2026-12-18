@@ -517,9 +517,94 @@ public final class TgnetStorageResolver {
         }
     }
 
+    private static void resolvePinnedDialogRequestFields(MappingContext ctx, DexScanner scanner) {
+        String getDialogsDesc = ctx.resolvedDescOrRaw(ClassNames.TL_MESSAGES_GET_DIALOGS);
+        if (MappingContext.hasClass(scanner, getDialogsDesc)) {
+            if (MappingContext.hasFieldNamed(scanner, getDialogsDesc, "folder_id")) {
+                ctx.addField("TLRPC$TL_messages_getDialogs", "folder_id", "folder_id");
+            } else {
+                List<String> ints = TgnetConstructorResolver.collectDistinctReadFieldsInSerialize(
+                        scanner, getDialogsDesc, getDialogsDesc, "I");
+                if (ints.size() >= 5) {
+                    ctx.addField("TLRPC$TL_messages_getDialogs", "folder_id", ints.get(1));
+                }
+            }
+        }
+
+        String getPinnedDesc = ctx.resolvedDescOrRaw(ClassNames.TL_MESSAGES_GET_PINNED_DIALOGS);
+        if (MappingContext.hasClass(scanner, getPinnedDesc)) {
+            if (MappingContext.hasFieldNamed(scanner, getPinnedDesc, "folder_id")) {
+                ctx.addField("TLRPC$TL_messages_getPinnedDialogs", "folder_id", "folder_id");
+            } else {
+                String folderFld = scanner.findSingleField(getPinnedDesc, false, "I");
+                if (folderFld != null) {
+                    ctx.addField("TLRPC$TL_messages_getPinnedDialogs", "folder_id", folderFld);
+                }
+            }
+        }
+
+        String reorderDesc = ctx.resolvedDescOrRaw(ClassNames.TL_MESSAGES_REORDER_PINNED_DIALOGS);
+        if (MappingContext.hasClass(scanner, reorderDesc)) {
+            if (MappingContext.hasFieldNamed(scanner, reorderDesc, "folder_id")) {
+                ctx.addField("TLRPC$TL_messages_reorderPinnedDialogs", "folder_id", "folder_id");
+            } else {
+                List<String> ints = TgnetConstructorResolver.collectDistinctReadFieldsInSerialize(
+                        scanner, reorderDesc, reorderDesc, "I");
+                if (ints.size() >= 2) {
+                    ctx.addField("TLRPC$TL_messages_reorderPinnedDialogs", "folder_id", ints.get(1));
+                }
+            }
+            if (MappingContext.hasFieldNamed(scanner, reorderDesc, "order")) {
+                ctx.addField("TLRPC$TL_messages_reorderPinnedDialogs", "order", "order");
+            } else {
+                String orderFld = scanner.findSingleField(reorderDesc, false, "Ljava/util/ArrayList;");
+                if (orderFld == null) {
+                    orderFld = scanner.findSingleField(reorderDesc, false, "Ljava/lang/Object;");
+                }
+                if (orderFld != null) {
+                    ctx.addField("TLRPC$TL_messages_reorderPinnedDialogs", "order", orderFld);
+                }
+            }
+        }
+    }
+
+    private static void resolveDialogPinnedNumField(
+            MappingContext ctx,
+            DexScanner scanner,
+            String controllerDesc,
+            DexScanner.MethodInfo pinMethod) {
+        String dialogDesc = ctx.resolvedDescOrRaw(ClassNames.TLRPC_DIALOG);
+        if (!MappingContext.hasClass(scanner, dialogDesc)) return;
+        if (MappingContext.hasFieldNamed(scanner, dialogDesc, "pinnedNum")) {
+            ctx.addField("TLRPC$Dialog", "pinnedNum", "pinnedNum");
+            return;
+        }
+
+        // pinnedNum is client-local (never serialized in TL_dialog.serializeToStream).
+        // Exclude any already-mapped TLRPC$Dialog fields so writes to flags/folder_id cannot collide.
+        java.util.Set<String> knownDialogFields = new java.util.HashSet<>();
+        for (java.util.Map.Entry<String, String> e : ctx.fieldMap.entrySet()) {
+            if (e.getKey().startsWith("TLRPC$Dialog#") && e.getValue() != null) {
+                knownDialogFields.add(e.getValue());
+            }
+        }
+        java.util.Set<String> candidates = new java.util.HashSet<>();
+        for (DexScanner.FieldInfo f : scanner.getWrittenFieldsInMethod(
+                controllerDesc, pinMethod.name, pinMethod.paramDescs, dialogDesc)) {
+            if ("I".equals(f.typeDesc) && !knownDialogFields.contains(f.name)) {
+                candidates.add(f.name);
+            }
+        }
+        if (candidates.size() == 1) {
+            ctx.addField("TLRPC$Dialog", "pinnedNum", candidates.iterator().next());
+        }
+    }
+
     public static void resolvePinnedDialogsMappings(
             MappingContext ctx, DexScanner scanner, String msgCtrlDesc, String msgStorageDesc) {
         if (msgCtrlDesc == null) return;
+
+        resolvePinnedDialogRequestFields(ctx, scanner);
 
         String togglePinDesc = ctx.resolvedDescOrRaw(ClassNames.TL_MESSAGES_TOGGLE_DIALOG_PIN);
         String reorderPinDesc = ctx.resolvedDescOrRaw(ClassNames.TL_MESSAGES_REORDER_PINNED_DIALOGS);
@@ -546,6 +631,7 @@ public final class TgnetStorageResolver {
         }
         if (pinDialogMethod != null) {
             ctx.addMethod("MessagesController", "pinDialog", pinDialogMethod.name);
+            resolveDialogPinnedNumField(ctx, scanner, msgCtrlDesc, pinDialogMethod);
 
             // dialogs_dict
             if (MappingContext.hasFieldNamed(scanner, msgCtrlDesc, "dialogs_dict")) {

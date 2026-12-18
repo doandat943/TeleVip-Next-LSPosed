@@ -169,8 +169,10 @@ public final class GhostPeerResolver {
             long accessHash = MappedReflect.getLong(rawPeer, "TLRPC$InputPeer", "access_hash");
             Object ic = ClassLoad.newTlInstance(ClassNames.TL_INPUT_CHANNEL);
             if (ic == null) return null;
-            setMappedLong(ic, "TLRPC$InputChannel", "channel_id", channelId);
-            setMappedLong(ic, "TLRPC$InputChannel", "access_hash", accessHash);
+            if (!MappedReflect.setLong(ic, "TLRPC$InputChannel", "channel_id", channelId)
+                    || !MappedReflect.setLong(ic, "TLRPC$InputChannel", "access_hash", accessHash)) {
+                return null;
+            }
             return ic;
         } catch (Throwable ignored) {
             return null;
@@ -182,8 +184,10 @@ public final class GhostPeerResolver {
         try {
             Object peer = ClassLoad.newTlInstance(ClassNames.TL_INPUT_ENCRYPTED_CHAT);
             if (peer == null) return null;
-            setMappedInt(peer, "TLRPC$TL_inputEncryptedChat", "chat_id", chatId);
-            setMappedLong(peer, "TLRPC$TL_inputEncryptedChat", "access_hash", accessHash);
+            if (!MappedReflect.setInt(peer, "TLRPC$TL_inputEncryptedChat", "chat_id", chatId)
+                    || !MappedReflect.setLong(peer, "TLRPC$TL_inputEncryptedChat", "access_hash", accessHash)) {
+                return null;
+            }
             return peer;
         } catch (Throwable ignored) {
             return null;

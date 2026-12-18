@@ -20,11 +20,6 @@ import java.util.List;
  */
 final class LocalPinnedChatsRpc {
 
-    private static volatile Class<?> cachedGetPinnedClass;
-    private static volatile Class<?> cachedGetDialogsClass;
-    private static volatile Class<?> cachedLeaveChannelClass;
-    private static volatile Class<?> cachedDeleteHistoryClass;
-
     private interface DelegateInterceptor {
         void onResponse(Object response, Object error);
     }
@@ -43,10 +38,6 @@ final class LocalPinnedChatsRpc {
         // intercept pin/reorder RPCs before they are posted to Utilities.stageQueue.
         Method hubMethod = findSendRequestHubMethod(cmCls, tlObjCls, reqDelCls);
         if (hubMethod == null) return;
-        cachedGetPinnedClass = ClassLoad.getClass(ClassNames.TL_MESSAGES_GET_PINNED_DIALOGS, Utils.classLoader, false);
-        cachedGetDialogsClass = ClassLoad.getClass(ClassNames.TL_MESSAGES_GET_DIALOGS, Utils.classLoader, false);
-        cachedLeaveChannelClass = ClassLoad.getClass(ClassNames.TL_CHANNELS_LEAVE_CHANNEL, Utils.classLoader, false);
-        cachedDeleteHistoryClass = ClassLoad.getClass(ClassNames.TL_MESSAGES_DELETE_HISTORY, Utils.classLoader, false);
         HMethod.hookMethod(hubMethod, new BaseMethodHook() {
             @Override
             protected void beforeMethod(MethodHookParam param) {
@@ -97,7 +88,9 @@ final class LocalPinnedChatsRpc {
 
             // 2. Reorder pinned dialogs RPC (folder_id == 0)
             if (ClassLoad.isTlInstance(req, ClassNames.TL_MESSAGES_REORDER_PINNED_DIALOGS, "TL_messages_reorderPinnedDialogs")) {
-                if (MappedReflect.getInt(req, "TLRPC$TL_messages_reorderPinnedDialogs", "folder_id", 0) != 0) return;
+                Integer folder = LocalPinnedChatsReflect.getRequestFolderId(
+                        req, "TLRPC$TL_messages_reorderPinnedDialogs");
+                if (folder == null || folder != 0) return;
                 if (Boolean.TRUE.equals(LocalPinnedChats.SUPPRESS_REORDER_PIN_RPC.get())) {
                     param.setResult(0);
                     invokeDelegateWithBoolTrue(origDelegate);
@@ -112,8 +105,11 @@ final class LocalPinnedChatsRpc {
             }
 
             // 3. Get pinned dialogs RPC (folder_id == 0)
-            if (cachedGetPinnedClass != null && cachedGetPinnedClass.isInstance(req) && origDelegate != null) {
-                if (MappedReflect.getInt(req, "TLRPC$TL_messages_getPinnedDialogs", "folder_id", 0) == 0) {
+            if (origDelegate != null && ClassLoad.isTlInstance(
+                    req, ClassNames.TL_MESSAGES_GET_PINNED_DIALOGS, "TL_messages_getPinnedDialogs")) {
+                Integer folder = LocalPinnedChatsReflect.getRequestFolderId(
+                        req, "TLRPC$TL_messages_getPinnedDialogs");
+                if (folder != null && folder == 0) {
                     Object wrapped = wrapGetPinnedDelegate(origDelegate, account);
                     if (wrapped != null) param.args[1] = wrapped;
                 }
@@ -121,8 +117,11 @@ final class LocalPinnedChatsRpc {
             }
 
             // 4. Get dialogs RPC (folder_id == 0)
-            if (cachedGetDialogsClass != null && cachedGetDialogsClass.isInstance(req) && origDelegate != null) {
-                if (MappedReflect.getInt(req, "TLRPC$TL_messages_getDialogs", "folder_id", 0) == 0) {
+            if (origDelegate != null && ClassLoad.isTlInstance(
+                    req, ClassNames.TL_MESSAGES_GET_DIALOGS, "TL_messages_getDialogs")) {
+                Integer folder = LocalPinnedChatsReflect.getRequestFolderId(
+                        req, "TLRPC$TL_messages_getDialogs");
+                if (folder != null && folder == 0) {
                     Object wrapped = wrapGetDialogsDelegate(origDelegate, account);
                     if (wrapped != null) param.args[1] = wrapped;
                 }
@@ -130,14 +129,14 @@ final class LocalPinnedChatsRpc {
             }
 
             // 5. Leave channel / delete history cleanup (preserve pin on just_clear Clear History)
-            if (cachedLeaveChannelClass != null && cachedLeaveChannelClass.isInstance(req)) {
+            if (ClassLoad.isTlInstance(req, ClassNames.TL_CHANNELS_LEAVE_CHANNEL, "TL_channels_leaveChannel")) {
                 Object channelObj = MappedReflect.getObject(req, "TLRPC$TL_channels_leaveChannel", "channel");
                 long chId = MappedReflect.getLong(channelObj, "TLRPC$InputChannel", "channel_id", 0L);
                 if (chId > 0L) LocalPinnedChats.removeLocalExtraPin(account, -chId);
                 return;
             }
 
-            if (cachedDeleteHistoryClass != null && cachedDeleteHistoryClass.isInstance(req)) {
+            if (ClassLoad.isTlInstance(req, ClassNames.TL_MESSAGES_DELETE_HISTORY, "TL_messages_deleteHistory")) {
                 if (MappedReflect.getBoolean(req, "TLRPC$TL_messages_deleteHistory", "just_clear", false)) {
                     return;
                 }
@@ -151,10 +150,9 @@ final class LocalPinnedChatsRpc {
     }
 
     private static Object wrapGetPinnedDelegate(Object origDelegate, int account) {
-        Class<?> peerDialogsCls = ClassLoad.getClass(ClassNames.TL_MESSAGES_PEER_DIALOGS, Utils.classLoader, false);
         return createDelegateProxy(origDelegate, (response, error) -> {
             if (response != null && LocalPinnedChats.isEnabled()
-                    && peerDialogsCls != null && peerDialogsCls.isInstance(response)) {
+                    && ClassLoad.isTlInstance(response, ClassNames.TL_MESSAGES_PEER_DIALOGS, "TL_messages_peerDialogs")) {
                 Object dlgsObj = MappedReflect.getObject(response, "TLRPC$TL_messages_peerDialogs", "dialogs");
                 if (dlgsObj instanceof List<?>) {
                     List<Long> serverCloudIds = LocalPinnedChatsReflect.extractNonFolderDialogIds((List<?>) dlgsObj);
@@ -210,9 +208,8 @@ final class LocalPinnedChatsRpc {
     private static void invokeDelegateWithBoolTrue(Object origDelegate) {
         if (origDelegate == null) return;
         try {
-            Class<?> boolTrueCls = ClassLoad.getClass(ClassNames.TL_BOOL_TRUE, Utils.classLoader, false);
-            if (boolTrueCls == null) return;
-            Object resp = boolTrueCls.getDeclaredConstructor().newInstance();
+            Object resp = ClassLoad.newTlInstance(ClassNames.TL_BOOL_TRUE);
+            if (resp == null) return;
             String runName = Obfuscate.getMethodName("RequestDelegate", "run");
             for (Method m : origDelegate.getClass().getMethods()) {
                 if ((runName == null || runName.equals(m.getName())) && m.getParameterCount() == 2) {

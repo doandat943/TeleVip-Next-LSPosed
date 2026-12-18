@@ -21,13 +21,13 @@ public class Utilities {
             if (mapped != null) {
                 try {
                     Object q = ReflectHelper.getStaticObjectField(utilCls, mapped);
-                    if (q != null) return new DispatchQueue(q);
+                    if (q != null) return new DispatchQueue(q, "Utilities.stageQueue");
                 } catch (Throwable ignored) {}
             }
             if (!"stageQueue".equals(mapped)) {
                 try {
                     Object q = ReflectHelper.getStaticObjectField(utilCls, "stageQueue");
-                    if (q != null) return new DispatchQueue(q);
+                    if (q != null) return new DispatchQueue(q, "Utilities.stageQueue");
                 } catch (Throwable ignored) {}
             }
 
@@ -37,7 +37,7 @@ public class Utilities {
                     if (Modifier.isStatic(f.getModifiers()) && f.getType() == dqCls) {
                         f.setAccessible(true);
                         Object q = f.get(null);
-                        if (q != null) return new DispatchQueue(q);
+                        if (q != null) return new DispatchQueue(q, "Utilities.stageQueue");
                     }
                 }
             }

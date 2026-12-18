@@ -332,8 +332,22 @@ final class LocalPinnedChatsReflect {
         return LocalPinnedChats.DEFAULT_SERVER_PIN_LIMIT;
     }
 
+    static Integer getRequestFolderId(Object request, String mappingOwner) {
+        if (request == null) return null;
+        try {
+            Field folder = MappedReflect.resolveField(request.getClass(), mappingOwner, "folder_id");
+            if (folder == null || folder.getType() != int.class) return null;
+            return folder.getInt(request);
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
     static int getAccountIndex(Object baseController) {
-        return MappedReflect.getInt(baseController, "BaseController", "currentAccount", 0);
+        int resolved = MessagesStorage.resolveAccountFromController(baseController);
+        if (resolved >= 0) return resolved;
+        return MappedReflect.getInt(baseController, "BaseController", "currentAccount",
+                UserConfig.getSelectedAccount());
     }
 
     static List<Long> castLongList(List<?> raw) {

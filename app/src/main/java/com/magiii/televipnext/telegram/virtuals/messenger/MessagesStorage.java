@@ -146,12 +146,12 @@ public class MessagesStorage {
             String mName = Obfuscate.getMethodName("MessagesStorage", "getStorageQueue");
             if (mName != null && ReflectHelper.findMethodExactIfExists(messagesStorage.getClass(), mName) != null) {
                 Object q = ReflectHelper.callMethod(messagesStorage, mName);
-                if (q != null) return new DispatchQueue(q);
+                if (q != null) return new DispatchQueue(q, "MessagesStorage.storageQueue");
             }
             if (!"getStorageQueue".equals(mName)
                     && ReflectHelper.findMethodExactIfExists(messagesStorage.getClass(), "getStorageQueue") != null) {
                 Object q = ReflectHelper.callMethod(messagesStorage, "getStorageQueue");
-                if (q != null) return new DispatchQueue(q);
+                if (q != null) return new DispatchQueue(q, "MessagesStorage.storageQueue");
             }
         } catch (Throwable ignored) {}
 
@@ -161,7 +161,7 @@ public class MessagesStorage {
             Field f = ReflectHelper.findFieldIfExists(messagesStorage.getClass(), sqField);
             if (f != null && !Modifier.isStatic(f.getModifiers())) {
                 Object val = f.get(messagesStorage);
-                if (val != null) return new DispatchQueue(val);
+                if (val != null) return new DispatchQueue(val, "MessagesStorage.storageQueue");
             }
         } catch (Throwable ignored) {}
 
@@ -173,7 +173,7 @@ public class MessagesStorage {
                         if (!Modifier.isStatic(f.getModifiers()) && dqCls.isAssignableFrom(f.getType())) {
                             f.setAccessible(true);
                             Object val = f.get(messagesStorage);
-                            if (val != null) return new DispatchQueue(val);
+                            if (val != null) return new DispatchQueue(val, "MessagesStorage.storageQueue");
                         }
                     }
                 }

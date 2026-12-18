@@ -140,6 +140,19 @@ public class Telegram1346MappingIntegrationTest {
                 MappingContext.hasFieldNamed(scanner, DexScanner.javaToDesc(ClassNames.TL_MESSAGES_SEARCH), "min_date"));
         assertTrue("TLRPC$TL_messages_search#max_date",
                 MappingContext.hasFieldNamed(scanner, DexScanner.javaToDesc(ClassNames.TL_MESSAGES_SEARCH), "max_date"));
+        // Schema 218 LocalPinnedChats & DispatchQueue mappings
+        assertNotNull("TLRPC$Dialog#pinnedNum", fieldMap.get("TLRPC$Dialog#pinnedNum"));
+        assertNotNull("TLRPC$TL_messages_getDialogs#folder_id",
+                fieldMap.get("TLRPC$TL_messages_getDialogs#folder_id"));
+        assertNotNull("TLRPC$TL_messages_getPinnedDialogs#folder_id",
+                fieldMap.get("TLRPC$TL_messages_getPinnedDialogs#folder_id"));
+        assertNotNull("TLRPC$TL_messages_reorderPinnedDialogs#folder_id",
+                fieldMap.get("TLRPC$TL_messages_reorderPinnedDialogs#folder_id"));
+        assertNotNull("TLRPC$TL_messages_reorderPinnedDialogs#order",
+                fieldMap.get("TLRPC$TL_messages_reorderPinnedDialogs#order"));
+        assertNotNull("DispatchQueue#postRunnable", methodMap.get("DispatchQueue#postRunnable"));
+        assertTrue("No dynamic FQCN DispatchQueue keys",
+                methodMap.keySet().stream().noneMatch(k -> k.startsWith("DispatchQueue:")));
     }
 
     @Test
@@ -191,5 +204,17 @@ public class Telegram1346MappingIntegrationTest {
         assertNotNull("FileLoadOperation#currentDownloadChunkSize", fieldMap.get("FileLoadOperation#currentDownloadChunkSize"));
         assertNotNull("FileLoadOperation#isStory", fieldMap.get("FileLoadOperation#isStory"));
         assertNotNull("FileLoadOperation#forceSmallChunk", fieldMap.get("FileLoadOperation#forceSmallChunk"));
+
+        // Schema 218 LocalPinnedChats & DispatchQueue mappings on Forkgram Classic
+        assertNotNull("TLRPC$Dialog#pinnedNum", fieldMap.get("TLRPC$Dialog#pinnedNum"));
+        assertNotNull("TLRPC$TL_messages_getDialogs#folder_id",
+                fieldMap.get("TLRPC$TL_messages_getDialogs#folder_id"));
+        assertNotNull("TLRPC$TL_messages_getPinnedDialogs#folder_id",
+                fieldMap.get("TLRPC$TL_messages_getPinnedDialogs#folder_id"));
+        assertNotNull("TLRPC$TL_messages_reorderPinnedDialogs#folder_id",
+                fieldMap.get("TLRPC$TL_messages_reorderPinnedDialogs#folder_id"));
+        assertNotNull("TLRPC$TL_messages_reorderPinnedDialogs#order",
+                fieldMap.get("TLRPC$TL_messages_reorderPinnedDialogs#order"));
+        assertNotNull("DispatchQueue#postRunnable", methodMap.get("DispatchQueue#postRunnable"));
     }
 }
