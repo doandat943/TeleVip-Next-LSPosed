@@ -14,6 +14,7 @@ import android.widget.TextView;
 import com.magiii.televipnext.xposed.BaseMethodHook;
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
+import com.magiii.televipnext.design.components.GhostDrawable;
 import com.magiii.televipnext.design.components.UiVectorIcons;
 import com.magiii.televipnext.xposed.HMethod;
 import com.magiii.televipnext.core.i18n.Translator;
@@ -424,6 +425,36 @@ public final class PopupMenuStyler {
                 container.addView(child, lp);
             } else {
                 container.addView(child);
+            }
+        }
+    }
+
+    /**
+     * Replaces the leading icon on a direct-to-TeleVip-Next popup menu entry with TeleVip Next's
+     * monochrome outline ghost while leaving the multi-tool Hub grid icon untouched.
+     */
+    public static void applySubItemGhostIcon(View subItem) {
+        if (subItem == null) return;
+        Context ctx = subItem.getContext();
+        if (ctx == null) return;
+        Drawable ghost = GhostDrawable.createMonochromeOutline(UiSheetComponents.dp(ctx, 24));
+        SubItemMethods m = resolveSubItemMethods(subItem.getClass());
+        if (m != null && m.setIcon != null) {
+            try {
+                m.setIcon.invoke(subItem, ghost);
+                return;
+            } catch (Throwable t) {
+                Logger.e(t);
+            }
+        }
+        if (subItem instanceof ViewGroup) {
+            ViewGroup vg = (ViewGroup) subItem;
+            for (int i = 0; i < vg.getChildCount(); i++) {
+                View child = vg.getChildAt(i);
+                if (child instanceof ImageView) {
+                    ((ImageView) child).setImageDrawable(ghost);
+                    return;
+                }
             }
         }
     }

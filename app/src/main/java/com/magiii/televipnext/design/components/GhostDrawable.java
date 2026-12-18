@@ -38,7 +38,11 @@ public class GhostDrawable extends Drawable {
      * outline and eyes natively across Day, Night, and custom themes.
      */
     public static GhostDrawable createMonochromeOutline(int sizePx) {
-        return new GhostDrawable(Color.WHITE, Color.WHITE, true, sizePx);
+        return createMonochromeOutline(sizePx, Color.WHITE);
+    }
+
+    public static GhostDrawable createMonochromeOutline(int sizePx, int color) {
+        return new GhostDrawable(color, color, true, sizePx);
     }
 
     private GhostDrawable(int bodyColor, int eyeColor, boolean outlineOnly, int intrinsicSizePx) {
@@ -150,6 +154,17 @@ public class GhostDrawable extends Drawable {
         paint.setAlpha(alpha);
         eyePaint.setAlpha(alpha);
         invalidateSelf();
+    }
+
+    @Override
+    public void setTint(int tintColor) {
+        if (outlineOnly) {
+            paint.setColor(tintColor);
+            eyePaint.setColor(tintColor);
+            invalidateSelf();
+        } else {
+            super.setTint(tintColor);
+        }
     }
 
     @Override

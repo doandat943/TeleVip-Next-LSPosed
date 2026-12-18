@@ -609,7 +609,7 @@ public class SettingsHook {
         } catch (Throwable ignored) {}
     }
 
-    static void restoreBannerCell(ViewGroup cell) {
+    private static void restoreBannerCell(ViewGroup cell) {
         cell.setTag(TAG_BANNER_ACTIVE, Boolean.FALSE);
         View existing = cell.findViewWithTag(TAG_BANNER_VIEW);
         if (existing != null) {
@@ -642,7 +642,7 @@ public class SettingsHook {
         cell.requestLayout();
     }
 
-    static void syncTeleVipNextEntryBanner(Object cellObj, boolean isTeleVipNextRow) {
+    private static void syncTeleVipNextEntryBanner(Object cellObj, boolean isTeleVipNextRow) {
         if (!(cellObj instanceof ViewGroup)) return;
         try {
             ViewGroup cell = (ViewGroup) cellObj;

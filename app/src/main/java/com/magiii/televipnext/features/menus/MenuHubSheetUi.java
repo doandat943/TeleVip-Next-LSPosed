@@ -31,6 +31,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import com.magiii.televipnext.design.components.GhostDrawable;
 import com.magiii.televipnext.design.components.UiVectorIcons;
 
 /**
@@ -51,6 +52,7 @@ final class MenuHubSheetUi {
         final int directIconRes;
         final String[] iconNames;
         final int fallbackVectorIcon;
+        final boolean useBrandGhost;
         final int accentColor;
         final boolean danger;
         final boolean isTelegramNative;
@@ -72,6 +74,7 @@ final class MenuHubSheetUi {
             this.directIconRes = b.directIconRes;
             this.iconNames = b.iconNames;
             this.fallbackVectorIcon = b.fallbackVectorIcon;
+            this.useBrandGhost = b.useBrandGhost;
             this.accentColor = b.accentColor;
             this.danger = b.danger;
             this.isTelegramNative = b.isTelegramNative;
@@ -99,6 +102,7 @@ final class MenuHubSheetUi {
             private int directIconRes;
             private String[] iconNames;
             private int fallbackVectorIcon;
+            private boolean useBrandGhost;
             private boolean danger;
             private boolean isTelegramNative;
             private boolean canMoveEarlier;
@@ -131,6 +135,11 @@ final class MenuHubSheetUi {
             Builder icons(String[] iconNames, int fallbackVectorIcon) {
                 this.iconNames = iconNames;
                 this.fallbackVectorIcon = fallbackVectorIcon;
+                return this;
+            }
+
+            Builder brandGhost(boolean useBrandGhost) {
+                this.useBrandGhost = useBrandGhost;
                 return this;
             }
 
@@ -897,6 +906,10 @@ final class MenuHubSheetUi {
 
     private static Drawable resolveActionDrawable(
             Activity activity, HubActionItem item, int tintColor) {
+        if (item.useBrandGhost) {
+            int sizePx = activity != null ? UiSheetComponents.dp(activity, 20) : -1;
+            return GhostDrawable.createMonochromeOutline(sizePx, tintColor);
+        }
         int resId = item.directIconRes;
         if (resId == 0 && item.iconNames != null && item.iconNames.length > 0) {
             resId = TelegramDrawableResolver.resolveDrawableId(activity, item.iconNames);

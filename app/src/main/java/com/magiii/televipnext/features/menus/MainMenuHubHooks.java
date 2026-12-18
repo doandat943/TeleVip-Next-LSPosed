@@ -139,7 +139,7 @@ public final class MainMenuHubHooks {
         // 1. Tools & Quick Access
         list.add(new MainMenuAction(
                 MenuHubConfig.MAIN_TELEVIP_SETTINGS, -89, MenuHubConfig.GROUP_MAIN_TOOLS, Keys.SettingsTitle,
-                new String[]{"msg_settings", "msg_info"},
+                null,
                 null, UiVectorIcons.ICON_UI, 0xFF3B82F6,
                 ctx -> true,
                 null, null,
@@ -299,6 +299,13 @@ public final class MainMenuHubHooks {
                                 Logger.e(t);
                             }
                         }));
+                if (MenuHubConfig.MAIN_TELEVIP_SETTINGS.equals(directId)) {
+                    LinearLayout addedContainer = PopupMenuStyler.findItemOptionsContainer(itemOptions);
+                    if (addedContainer != null && addedContainer.getChildCount() > 0) {
+                        PopupMenuStyler.applySubItemGhostIcon(
+                                addedContainer.getChildAt(addedContainer.getChildCount() - 1));
+                    }
+                }
             }
 
             if (routing.showHubEntry) {
@@ -451,6 +458,7 @@ public final class MainMenuHubHooks {
                 actionItems.add(MenuHubSheetUi.HubActionItem.builder(action.resolveLabel(ctx), action.accentColor)
                         .badge(action.resolveBadge(ctx))
                         .icons(action.resolveIconNames(ctx), action.vectorIcon)
+                        .brandGhost(MenuHubConfig.MAIN_TELEVIP_SETTINGS.equals(action.id))
                         .pinning(
                                 () -> MenuHubConfig.isMainPinned(hubHolder[0], action.id),
                                 () -> {
@@ -505,6 +513,7 @@ public final class MainMenuHubHooks {
                 hiddenItems.add(MenuHubSheetUi.HubActionItem.builder(action.resolveLabel(ctx), action.accentColor)
                         .badge(action.resolveBadge(ctx))
                         .icons(action.resolveIconNames(ctx), action.vectorIcon)
+                        .brandGhost(MenuHubConfig.MAIN_TELEVIP_SETTINGS.equals(action.id))
                         .onRestore(editMode[0] ? () -> {
                             MenuHubConfig.setMainHidden(hubHolder[0], action.id, false);
                             MenuHubConfig.save(hubHolder[0]);
