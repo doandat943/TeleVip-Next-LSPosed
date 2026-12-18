@@ -609,7 +609,7 @@ public class SettingsHook {
         } catch (Throwable ignored) {}
     }
 
-    private static void restoreBannerCell(ViewGroup cell) {
+    static void restoreBannerCell(ViewGroup cell) {
         cell.setTag(TAG_BANNER_ACTIVE, Boolean.FALSE);
         View existing = cell.findViewWithTag(TAG_BANNER_VIEW);
         if (existing != null) {
@@ -643,6 +643,11 @@ public class SettingsHook {
     }
 
     private static void syncTeleVipNextEntryBanner(Object cellObj, boolean isTeleVipNextRow) {
+        syncTeleVipNextEntryBanner(cellObj, isTeleVipNextRow, false);
+    }
+
+    static void syncTeleVipNextEntryBanner(
+            Object cellObj, boolean isTeleVipNextRow, boolean flatFullWidth) {
         if (!(cellObj instanceof ViewGroup)) return;
         try {
             ViewGroup cell = (ViewGroup) cellObj;
@@ -695,8 +700,9 @@ public class SettingsHook {
             TeleVipNextSettingsBannerView banner;
             if (existing instanceof TeleVipNextSettingsBannerView) {
                 banner = (TeleVipNextSettingsBannerView) existing;
+                banner.setFlatFullWidth(flatFullWidth);
             } else {
-                banner = new TeleVipNextSettingsBannerView(cell.getContext());
+                banner = new TeleVipNextSettingsBannerView(cell.getContext(), flatFullWidth);
                 banner.setTag(TAG_BANNER_VIEW);
                 ViewGroup.LayoutParams bLp;
                 if (cell instanceof LinearLayout) {

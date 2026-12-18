@@ -56,25 +56,46 @@ public final class TeleVipNextSettingsBannerView extends FrameLayout {
     private final Runnable configListener = () -> mainHandler.post(this::refreshFromConfig);
 
     private boolean listenerRegistered = false;
+    private boolean flatFullWidth = false;
     private String lastRenderSignature = "";
 
     public TeleVipNextSettingsBannerView(Context context) {
+        this(context, false);
+    }
+
+    public TeleVipNextSettingsBannerView(Context context, boolean flatFullWidth) {
         super(context);
+        this.flatFullWidth = flatFullWidth;
         setClickable(false);
         setFocusable(false);
         setClipChildren(true);
         setClipToPadding(true);
-
-        final float radiusPx = dp(CARD_RADIUS_DP);
-        setClipToOutline(true);
-        setOutlineProvider(new ViewOutlineProvider() {
-            @Override
-            public void getOutline(View view, Outline outline) {
-                outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), radiusPx);
-            }
-        });
+        applyOutlineMode();
 
         refreshFromConfig();
+    }
+
+    public void setFlatFullWidth(boolean flatFullWidth) {
+        if (this.flatFullWidth == flatFullWidth) return;
+        this.flatFullWidth = flatFullWidth;
+        applyOutlineMode();
+        refreshFromConfig();
+    }
+
+    private void applyOutlineMode() {
+        if (flatFullWidth) {
+            setClipToOutline(false);
+            setOutlineProvider(ViewOutlineProvider.BACKGROUND);
+        } else {
+            final float radiusPx = dp(CARD_RADIUS_DP);
+            setClipToOutline(true);
+            setOutlineProvider(new ViewOutlineProvider() {
+                @Override
+                public void getOutline(View view, Outline outline) {
+                    outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), radiusPx);
+                }
+            });
+        }
     }
 
     @Override
@@ -134,6 +155,7 @@ public final class TeleVipNextSettingsBannerView extends FrameLayout {
                 + "|" + light
                 + "|" + rtl
                 + "|" + safeMode
+                + "|" + flatFullWidth
                 + "|" + activePack.id
                 + "|" + Translator.getCurrentLangCode()
                 + "|" + Integer.toHexString(p.accentBlue)
@@ -162,24 +184,29 @@ public final class TeleVipNextSettingsBannerView extends FrameLayout {
             endFill = ContrastGuard.compositeOver(subtleEndWash, cardBase);
         }
 
+        float cornerRadius = flatFullWidth ? 0f : dp(CARD_RADIUS_DP);
         GradientDrawable bg = new GradientDrawable(
                 GradientDrawable.Orientation.LEFT_RIGHT, new int[]{cardBase, startFill, endFill});
-        bg.setCornerRadius(dp(CARD_RADIUS_DP));
+        bg.setCornerRadius(cornerRadius);
         setBackground(bg);
 
-        int borderColor;
-        if (tintBanner) {
-            borderColor = ContrastGuard.withAlpha(accent, light ? 44 : 56);
-        } else if (light) {
-            borderColor = p.cardBorderTop;
+        if (flatFullWidth) {
+            setForeground(null);
         } else {
-            borderColor = ContrastGuard.withAlpha(accent, amoledDark ? 48 : 56);
+            int borderColor;
+            if (tintBanner) {
+                borderColor = ContrastGuard.withAlpha(accent, light ? 44 : 56);
+            } else if (light) {
+                borderColor = p.cardBorderTop;
+            } else {
+                borderColor = ContrastGuard.withAlpha(accent, amoledDark ? 48 : 56);
+            }
+            GradientDrawable borderOverlay = new GradientDrawable();
+            borderOverlay.setColor(Color.TRANSPARENT);
+            borderOverlay.setCornerRadius(cornerRadius);
+            borderOverlay.setStroke(Math.max(1, dp(0.85f)), borderColor);
+            setForeground(borderOverlay);
         }
-        GradientDrawable borderOverlay = new GradientDrawable();
-        borderOverlay.setColor(Color.TRANSPARENT);
-        borderOverlay.setCornerRadius(dp(CARD_RADIUS_DP));
-        borderOverlay.setStroke(Math.max(1, dp(0.85f)), borderColor);
-        setForeground(borderOverlay);
 
         removeAllViews();
 
