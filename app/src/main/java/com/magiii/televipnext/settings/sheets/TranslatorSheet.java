@@ -41,6 +41,7 @@ import com.magiii.televipnext.features.ai.core.AiTaskSlot;
 import com.magiii.televipnext.features.ai.ui.AiLanguagePickerPage;
 import com.magiii.televipnext.features.ai.ui.AiModelPickerPage;
 import com.magiii.televipnext.features.ai.ui.AiSettingsSheet;
+import com.magiii.televipnext.features.translator.TargetLanguageCatalog;
 import com.magiii.televipnext.features.translator.TranslatorConfig;
 import com.magiii.televipnext.features.translator.TranslatorConfig.State;
 import com.magiii.televipnext.features.translator.TranslatorEngine;
@@ -774,6 +775,12 @@ public final class TranslatorSheet {
                                 autoText,
                                 picked -> {
                                     working.targetLangOverride = picked != null ? picked : "";
+                                    if (!working.targetLangOverride.isEmpty()) {
+                                        working.recentTargetLangs = TargetLanguageCatalog.updateRecentList(
+                                                working.recentTargetLangs,
+                                                working.targetLangOverride,
+                                                TargetLanguageCatalog.MAX_RECENT_LANGS);
+                                    }
                                     targetLangValRef[0].setText(
                                             TranslatorConfig.getTargetLangLabel(working.targetLangOverride, autoText));
                                     String curSample = testEt.getText().toString().trim();

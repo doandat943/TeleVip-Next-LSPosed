@@ -397,27 +397,8 @@ public final class TranslatorEngine {
                 return (dash > 0 ? lower.substring(0, dash) : lower).toUpperCase(Locale.US);
             }
             case TranslatorConfig.PROVIDER_OPENAI: {
-                if ("zh".equals(lower) || "zh-cn".equals(lower) || "zh-hans".equals(lower)) return "Simplified Chinese (zh-CN)";
-                if ("zh-tw".equals(lower) || "zh-hant".equals(lower)) return "Traditional Chinese (zh-TW)";
-                if ("vi".equals(lower)) return "Vietnamese";
-                if ("en".equals(lower)) return "English";
-                if ("ru".equals(lower)) return "Russian";
-                if ("uk".equals(lower)) return "Ukrainian";
-                if ("bg".equals(lower)) return "Bulgarian";
-                if ("ja".equals(lower)) return "Japanese";
-                if ("ko".equals(lower)) return "Korean";
-                if ("es".equals(lower)) return "Spanish";
-                if ("fr".equals(lower)) return "French";
-                if ("de".equals(lower)) return "German";
-                if ("ar".equals(lower)) return "Arabic";
-                if ("fa".equals(lower)) return "Persian";
-                if ("id".equals(lower)) return "Indonesian";
-                if ("tr".equals(lower)) return "Turkish";
-                if ("pt".equals(lower) || "pt-br".equals(lower)) return "Portuguese";
-                if ("it".equals(lower)) return "Italian";
-                if ("th".equals(lower)) return "Thai";
-                if ("hi".equals(lower)) return "Hindi";
-                return code;
+                String promptName = TargetLanguageCatalog.resolvePromptName(code);
+                return !promptName.isEmpty() ? promptName : code;
             }
             default:
                 return code;

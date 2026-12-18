@@ -427,8 +427,6 @@ public final class ComposeTranslateHooks {
     // 3. In-Chat Translation Control Sheet (Engine + AI Model + Incoming/Outgoing)
     // -------------------------------------------------------------------------
 
-    private static final String[] QUICK_LANG_CODES = {"vi", "en", "zh-CN", "ja", "ko", "ru"};
-
     private static void showOutgoingTranslateSheet(Object chatFrag, int account, long dialogId) {
         Activity activity = AndroidHelpers.resolveActivityOrCurrent(null);
         if (activity == null) return;
@@ -517,37 +515,6 @@ public final class ComposeTranslateHooks {
                     Color.rgb(16, 185, 129), UiVectorIcons.ICON_LANGUAGE));
 
             UiWrapFlowLayout inLangGroup = new UiWrapFlowLayout(activity, 7f, 7f, rtl);
-            List<TextView> inQuickChips = new ArrayList<>(QUICK_LANG_CODES.length + 1);
-            TextView inDefaultChip = UiSheetComponents.createSelectChip(activity, p, mediumTf, "", false);
-            inDefaultChip.setOnClickListener(v -> {
-                draft.inLang = "";
-                persistDraft.run();
-            });
-            inQuickChips.add(inDefaultChip);
-            inLangGroup.addView(inDefaultChip);
-
-            for (String code : QUICK_LANG_CODES) {
-                TextView ch = UiSheetComponents.createSelectChip(
-                        activity, p, mediumTf, TranslatorConfig.getTargetLangLabel(code, code), false);
-                ch.setOnClickListener(v -> {
-                    draft.inLang = code;
-                    persistDraft.run();
-                });
-                inQuickChips.add(ch);
-                inLangGroup.addView(ch);
-            }
-            TextView inMoreChip = UiSheetComponents.createSelectChip(activity, p, mediumTf, "", false);
-            inMoreChip.setOnClickListener(v -> AiLanguagePickerPage.push(
-                    activity, sheet, p, mediumTf, rtl,
-                    Translator.get(Keys.TranslatorChatIncomingLang),
-                    draft.inLang,
-                    Translator.get(Keys.TranslatorTargetLangAuto),
-                    picked -> {
-                        draft.inLang = picked != null ? picked : "";
-                        persistDraft.run();
-                    }));
-            inLangGroup.addView(inMoreChip);
-
             LinearLayout.LayoutParams ilp = UiSheetComponents.matchWrap();
             ilp.setMargins(padH, AndroidHelpers.dp(activity, 4), padH, AndroidHelpers.dp(activity, 14));
             inLangCard.addView(inLangGroup, ilp);
@@ -618,31 +585,6 @@ public final class ComposeTranslateHooks {
 
             draftCard.addView(UiSheetComponents.createDivider(activity, p));
             UiWrapFlowLayout outLangGroup = new UiWrapFlowLayout(activity, 7f, 7f, rtl);
-            List<TextView> outQuickChips = new ArrayList<>(QUICK_LANG_CODES.length);
-            for (String code : QUICK_LANG_CODES) {
-                TextView ch = UiSheetComponents.createSelectChip(
-                        activity, p, mediumTf, TranslatorConfig.getTargetLangLabel(code, code), false);
-                ch.setOnClickListener(v -> {
-                    draft.lang = code;
-                    persistDraft.run();
-                });
-                outQuickChips.add(ch);
-                outLangGroup.addView(ch);
-            }
-            TextView outMoreChip = UiSheetComponents.createSelectChip(activity, p, mediumTf, "", false);
-            outMoreChip.setOnClickListener(v -> AiLanguagePickerPage.push(
-                    activity, sheet, p, mediumTf, rtl,
-                    Translator.get(Keys.TranslatorBeforeSendLang),
-                    ChatTranslatePrefs.resolveOutgoingLang(account, dialogId, TranslatorConfig.getState()),
-                    null,
-                    picked -> {
-                        if (picked != null && !picked.isEmpty()) {
-                            draft.lang = picked;
-                            persistDraft.run();
-                        }
-                    }));
-            outLangGroup.addView(outMoreChip);
-
             LinearLayout.LayoutParams olp = UiSheetComponents.matchWrap();
             olp.setMargins(padH, AndroidHelpers.dp(activity, 10), padH, AndroidHelpers.dp(activity, 14));
             draftCard.addView(outLangGroup, olp);
@@ -732,35 +674,85 @@ public final class ComposeTranslateHooks {
                             : Translator.get(Keys.AiStatusUnconfigured));
                 }
 
+                String uiLangCode = Translator.getCurrentLangCode();
+                String deviceLangCode = Locale.getDefault().getLanguage();
+
                 String globalInLbl = TranslatorConfig.getTargetLangLabel(
                         globalSt.targetLangOverride, Translator.get(Keys.TranslatorTargetLangAuto));
-                inDefaultChip.setText(Translator.get(Keys.AiInheritDefault) + " (" + globalInLbl + ")");
-                boolean inMatchedQuick = draft.inLang.isEmpty();
-                UiSheetComponents.styleSelectChip(activity, p, mediumTf, inDefaultChip, draft.inLang.isEmpty());
-                for (int i = 0; i < QUICK_LANG_CODES.length; i++) {
-                    boolean sel = QUICK_LANG_CODES[i].equalsIgnoreCase(draft.inLang);
-                    if (sel) inMatchedQuick = true;
-                    UiSheetComponents.styleSelectChip(activity, p, mediumTf, inQuickChips.get(i + 1), sel);
+                inLangGroup.removeAllViews();
+                TextView inDefaultChip = UiSheetComponents.createSelectChip(
+                        activity, p, mediumTf,
+                        Translator.get(Keys.AiInheritDefault) + " (" + globalInLbl + ")",
+                        draft.inLang.isEmpty());
+                inDefaultChip.setOnClickListener(v -> {
+                    draft.inLang = "";
+                    persistDraft.run();
+                });
+                inLangGroup.addView(inDefaultChip);
+
+                List<String> inQuickCodes = TargetLanguageCatalog.resolveQuickLangCodes(
+                        globalSt.recentTargetLangs, uiLangCode, deviceLangCode,
+                        globalSt.targetLangOverride, draft.inLang,
+                        TargetLanguageCatalog.DEFAULT_MAX_QUICK_CHIPS);
+                String canonicalIn = TargetLanguageCatalog.canonicalizeCode(draft.inLang);
+                for (String code : inQuickCodes) {
+                    boolean sel = !canonicalIn.isEmpty() && code.equalsIgnoreCase(canonicalIn);
+                    TextView ch = UiSheetComponents.createSelectChip(
+                            activity, p, mediumTf, TranslatorConfig.getTargetLangLabel(code, code), sel);
+                    ch.setOnClickListener(v -> {
+                        draft.inLang = code;
+                        TranslatorConfig.recordRecentTargetLang(code);
+                        persistDraft.run();
+                    });
+                    inLangGroup.addView(ch);
                 }
-                boolean inCustom = !inMatchedQuick && !draft.inLang.isEmpty();
-                inMoreChip.setText(inCustom
-                        ? (TranslatorConfig.getTargetLangLabel(draft.inLang, draft.inLang) + " \u25BE")
-                        : (Translator.get(Keys.AiContextCustomCount) + " \u25BE"));
-                UiSheetComponents.styleSelectChip(activity, p, mediumTf, inMoreChip, inCustom);
+                TextView inMoreChip = UiSheetComponents.createSelectChip(
+                        activity, p, mediumTf, Translator.get(Keys.AiContextCustomCount) + " \u25BE", false);
+                inMoreChip.setOnClickListener(v -> AiLanguagePickerPage.push(
+                        activity, sheet, p, mediumTf, rtl,
+                        Translator.get(Keys.TranslatorChatIncomingLang),
+                        draft.inLang,
+                        Translator.get(Keys.TranslatorTargetLangAuto),
+                        picked -> {
+                            draft.inLang = picked != null ? picked : "";
+                            persistDraft.run();
+                        }));
+                inLangGroup.addView(inMoreChip);
 
                 String effOut = ChatTranslatePrefs.resolveOutgoingLang(account, dialogId, globalSt);
                 draftRow.setText(Translator.get(Keys.CommonLabelParen,
                         Translator.get(draftActionKey), effOut.toUpperCase(Locale.US)));
-                boolean outMatchedQuick = false;
-                for (int i = 0; i < QUICK_LANG_CODES.length; i++) {
-                    boolean sel = QUICK_LANG_CODES[i].equalsIgnoreCase(effOut);
-                    if (sel) outMatchedQuick = true;
-                    UiSheetComponents.styleSelectChip(activity, p, mediumTf, outQuickChips.get(i), sel);
+                outLangGroup.removeAllViews();
+                List<String> outQuickCodes = TargetLanguageCatalog.resolveQuickLangCodes(
+                        globalSt.recentTargetLangs, uiLangCode, deviceLangCode,
+                        globalSt.targetLangOverride, effOut,
+                        TargetLanguageCatalog.DEFAULT_MAX_QUICK_CHIPS);
+                String canonicalOut = TargetLanguageCatalog.canonicalizeCode(effOut);
+                for (String code : outQuickCodes) {
+                    boolean sel = !canonicalOut.isEmpty() && code.equalsIgnoreCase(canonicalOut);
+                    TextView ch = UiSheetComponents.createSelectChip(
+                            activity, p, mediumTf, TranslatorConfig.getTargetLangLabel(code, code), sel);
+                    ch.setOnClickListener(v -> {
+                        draft.lang = code;
+                        TranslatorConfig.recordRecentTargetLang(code);
+                        persistDraft.run();
+                    });
+                    outLangGroup.addView(ch);
                 }
-                outMoreChip.setText(!outMatchedQuick
-                        ? (TranslatorConfig.getTargetLangLabel(effOut, effOut) + " \u25BE")
-                        : (Translator.get(Keys.AiContextCustomCount) + " \u25BE"));
-                UiSheetComponents.styleSelectChip(activity, p, mediumTf, outMoreChip, !outMatchedQuick);
+                TextView outMoreChip = UiSheetComponents.createSelectChip(
+                        activity, p, mediumTf, Translator.get(Keys.AiContextCustomCount) + " \u25BE", false);
+                outMoreChip.setOnClickListener(v -> AiLanguagePickerPage.push(
+                        activity, sheet, p, mediumTf, rtl,
+                        Translator.get(Keys.TranslatorBeforeSendLang),
+                        ChatTranslatePrefs.resolveOutgoingLang(account, dialogId, TranslatorConfig.getState()),
+                        null,
+                        picked -> {
+                            if (picked != null && !picked.isEmpty()) {
+                                draft.lang = picked;
+                                persistDraft.run();
+                            }
+                        }));
+                outLangGroup.addView(outMoreChip);
 
                 boolean hasAnyOverride = !draft.isEmpty();
                 resetBtn.setEnabled(hasAnyOverride);

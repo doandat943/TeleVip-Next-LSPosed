@@ -1,6 +1,7 @@
 package com.magiii.televipnext.features.ai.core;
 
 import com.magiii.televipnext.core.i18n.Translator;
+import com.magiii.televipnext.features.translator.TargetLanguageCatalog;
 
 import java.net.URI;
 import java.security.SecureRandom;
@@ -145,20 +146,8 @@ public final class AiModelUtil {
     }
 
     private static String formatLanguageCode(String rawCode) {
-        String clean = safeTrim(rawCode);
-        if (clean.isEmpty() || Translator.LANG_AUTO.equalsIgnoreCase(clean)) return null;
-        String tag = clean.replace("-r", "-").replace('_', '-');
-        if ("zh-CN".equalsIgnoreCase(tag) || "zh-Hans".equalsIgnoreCase(tag)) {
-            return "Simplified Chinese";
-        }
-        if ("zh-TW".equalsIgnoreCase(tag) || "zh-Hant".equalsIgnoreCase(tag)) {
-            return "Traditional Chinese";
-        }
-        String name = Locale.forLanguageTag(tag).getDisplayLanguage(Locale.ENGLISH);
-        if (name != null && !name.trim().isEmpty() && !name.equalsIgnoreCase("und")) {
-            return name;
-        }
-        return tag;
+        String resolved = TargetLanguageCatalog.resolvePromptName(rawCode);
+        return resolved.isEmpty() ? null : resolved;
     }
 
     public static String stripLeakedNonceTags(String raw) {

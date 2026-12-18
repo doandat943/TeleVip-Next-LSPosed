@@ -9,6 +9,8 @@ import com.magiii.televipnext.features.ai.core.AiModelRef;
 import com.magiii.televipnext.features.ai.core.AiModelUtil;
 import com.magiii.televipnext.core.i18n.Keys;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 
 /**
@@ -31,31 +33,6 @@ public final class TranslatorConfig {
             PROVIDER_YANDEX,
             PROVIDER_DEEPL,
             PROVIDER_OPENAI
-    };
-
-    /** Supported explicit target language override options (empty = Auto / Telegram). */
-    public static final String[][] TARGET_LANG_OPTIONS = new String[][]{
-            {"", "Auto"},
-            {"en", "English"},
-            {"vi", "Tiếng Việt"},
-            {"zh-CN", "简体中文"},
-            {"zh-TW", "繁體中文"},
-            {"ru", "Русский"},
-            {"uk", "Українська"},
-            {"bg", "Български"},
-            {"ja", "日本語"},
-            {"ko", "한국어"},
-            {"es", "Español"},
-            {"fr", "Français"},
-            {"de", "Deutsch"},
-            {"pt", "Português"},
-            {"it", "Italiano"},
-            {"ar", "العربية"},
-            {"fa", "فارسی"},
-            {"id", "Bahasa Indonesia"},
-            {"tr", "Türkçe"},
-            {"hi", "हिन्दी"},
-            {"th", "ไทย"}
     };
 
     private static final Gson GSON = new GsonBuilder().disableHtmlEscaping().create();
@@ -102,6 +79,7 @@ public final class TranslatorConfig {
         public boolean bubbleTranslateSmartLangFilter = true;
         public boolean bubbleTranslateOutgoing = false;
         public int bubbleTranslateHoldMs = 450;
+        public List<String> recentTargetLangs = new ArrayList<>();
         /** Ephemeral per-chat AI model override applied at runtime; never persisted in global JSON. */
         public transient AiModelRef aiModelOverride;
 
@@ -133,6 +111,7 @@ public final class TranslatorConfig {
             s.bubbleTranslateSmartLangFilter = bubbleTranslateSmartLangFilter;
             s.bubbleTranslateOutgoing = bubbleTranslateOutgoing;
             s.bubbleTranslateHoldMs = bubbleTranslateHoldMs;
+            s.recentTargetLangs = recentTargetLangs != null ? new ArrayList<>(recentTargetLangs) : new ArrayList<>();
             s.aiModelOverride = aiModelOverride != null ? new AiModelRef(aiModelOverride.providerId, aiModelOverride.modelId) : null;
             return s;
         }
@@ -152,6 +131,8 @@ public final class TranslatorConfig {
                 if (bubbleTranslateHoldMs < 300) bubbleTranslateHoldMs = 300;
                 if (bubbleTranslateHoldMs > 1000) bubbleTranslateHoldMs = 1000;
             }
+            recentTargetLangs = TargetLanguageCatalog.updateRecentList(
+                    recentTargetLangs, "", TargetLanguageCatalog.MAX_RECENT_LANGS);
         }
     }
 
@@ -190,6 +171,18 @@ public final class TranslatorConfig {
     public static void saveState(State newState) {
         if (newState == null) return;
         STORE.save(newState);
+    }
+
+    public static void recordRecentTargetLang(String rawCode) {
+        String canonical = TargetLanguageCatalog.canonicalizeCode(rawCode);
+        if (canonical.isEmpty()) return;
+        State cur = getState();
+        List<String> next = TargetLanguageCatalog.updateRecentList(
+                cur.recentTargetLangs, canonical, TargetLanguageCatalog.MAX_RECENT_LANGS);
+        if (next.equals(cur.recentTargetLangs)) return;
+        State copy = cur.copy();
+        copy.recentTargetLangs = next;
+        saveState(copy);
     }
 
     public static void reloadFromPrefs() {
@@ -238,16 +231,7 @@ public final class TranslatorConfig {
     }
 
     public static String getTargetLangLabel(String code, String autoLabel) {
-        if (code == null || code.trim().isEmpty()) {
-            return autoLabel;
-        }
-        String clean = code.trim();
-        for (String[] opt : TARGET_LANG_OPTIONS) {
-            if (opt[0].equalsIgnoreCase(clean)) {
-                return opt[1];
-            }
-        }
-        return clean.toUpperCase(Locale.US);
+        return TargetLanguageCatalog.getDisplayLabel(code, autoLabel);
     }
 
     /**
@@ -255,22 +239,8 @@ public final class TranslatorConfig {
      * {@code "Vietnamese"}, {@code ""} -> user's preferred Telegram language).
      */
     public static String resolveLanguagePromptName(String code) {
-        if (code == null || code.trim().isEmpty()) {
-            return AiModelUtil.resolvePreferredLanguageName();
-        }
-        String clean = code.trim();
-        String mapped = TranslatorEngine.normalizeLangCode(PROVIDER_OPENAI, clean);
-        if (mapped != null && !mapped.equalsIgnoreCase(clean)) {
-            return mapped;
-        }
-        try {
-            Locale loc = Locale.forLanguageTag(clean.replace('_', '-'));
-            String display = loc.getDisplayName(Locale.ENGLISH);
-            if (display != null && !display.trim().isEmpty() && !"und".equalsIgnoreCase(display)) {
-                return display;
-            }
-        } catch (Throwable ignored) {}
-        return clean;
+        String resolved = TargetLanguageCatalog.resolvePromptName(code);
+        return !resolved.isEmpty() ? resolved : AiModelUtil.resolvePreferredLanguageName();
     }
 
     public static String formatSummaryLabel(State state, String offLabel) {
