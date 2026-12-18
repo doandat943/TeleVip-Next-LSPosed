@@ -67,6 +67,8 @@ public class ClassNames {
     public static final String ANDROID_UTILITIES = "org.telegram.messenger.AndroidUtilities";
     public static final String FAST_DATE_FORMAT = "org.telegram.messenger.time.FastDateFormat";
     public static final String BROWSER = "org.telegram.messenger.browser.Browser";
+    public static final String BROWSER_PROGRESS = "org.telegram.messenger.browser.Browser$Progress";
+    public static final String LOCALE_INFO = "org.telegram.messenger.LocaleController$LocaleInfo";
     public static final String ACTION_BAR_MENU_ON_ITEM_CLICK = "org.telegram.ui.ActionBar.ActionBar$ActionBarMenuOnItemClick";
     public static final String UITEM = "org.telegram.ui.Components.UItem";
     public static final String SETTINGS_ACTIVITY_SETTING_CELL = "org.telegram.ui.SettingsActivity$SettingCell";
@@ -251,6 +253,7 @@ public class ClassNames {
     public static final String TLRPC_TL_DOCUMENT_ATTRIBUTE_FILENAME = "org.telegram.tgnet.TLRPC$TL_documentAttributeFilename";
     public static final String VOIP_HELPER = "org.telegram.ui.Components.voip.VoIPHelper";
     public static final String VOIP_SERVICE = "org.telegram.messenger.voip.VoIPService";
+    public static final String VOIP_SERVICE_STATE_LISTENER = "org.telegram.messenger.voip.VoIPService$StateListener";
     public static final String CHAT_ACTIVITY_ENTER_VIEW_EMOJI_DELEGATE = "org.telegram.ui.Components.ChatActivityEnterView$EmojiViewDelegate";
     public static final String EMPTY_MESSAGES_MEDIA_RUNNABLE = "org.telegram.messenger.MessagesStorage$EmptyMessagesMediaRunnable";
     public static final String TL_SEND_MESSAGE_TYPING_ACTION = "org.telegram.tgnet.TLRPC$TL_sendMessageTypingAction";

@@ -781,4 +781,44 @@ public class ShowDeletedMessagesTest {
             ShowDeletedMessages.clearLocalDeleteAllowsForTests();
         }
     }
+
+    @Test
+    public void negativeLocalPendingUploadIdsAreNeverBlocked() {
+        ShowDeletedMessages.clearLocalDeleteAllowsForTests();
+        try {
+            assertFalse(ShowDeletedMessages.hasPositiveId(Arrays.asList(-210001, -210002, 0)));
+            assertTrue(ShowDeletedMessages.hasPositiveId(Arrays.asList(-210001, 42)));
+            assertFalse(ShowDeletedMessages.hasPositiveId(Collections.emptyList()));
+            assertFalse(ShowDeletedMessages.hasPositiveId(null));
+
+            assertEquals(Arrays.asList(-210001, 0),
+                    ShowDeletedMessages.extractNonPositiveIds(Arrays.asList(-210001, 42, 0, "bad", null)));
+            assertEquals(Collections.emptyList(),
+                    ShowDeletedMessages.extractNonPositiveIds(Arrays.asList(1, 2)));
+
+            // Pure negative pending/upload cancel IDs are allowed even without prior allowLocalDeleteIds
+            assertTrue(ShowDeletedMessages.areAllIdsAllowed(0, 0L, Collections.singletonList(-210001)));
+            assertTrue(ShowDeletedMessages.areAllIdsAllowed(0, 12345L, Arrays.asList(-210001, -210002)));
+            assertTrue(ShowDeletedMessages.areAllIdsAllowed(-1, 0L, Collections.singletonList(-210001)));
+
+            // Mixed negative + disallowed positive must NOT allow the protected positive ID
+            assertFalse(ShowDeletedMessages.areAllIdsAllowed(0, 12345L, Arrays.asList(-210001, 99)));
+            assertFalse(ShowDeletedMessages.areAllIdsAllowed(-1, 0L, Collections.singletonList(99)));
+
+            // Mixed negative + allowed positive allows both
+            ShowDeletedMessages.allowLocalDeleteIds(0, 12345L, Collections.singletonList(99), 5_000L);
+            assertTrue(ShowDeletedMessages.areAllIdsAllowed(0, 12345L, Arrays.asList(-210001, 99)));
+
+            // NotificationCenter / NotificationsController delete maps containing only local pending IDs pass through
+            FakeLongSparseArray localCancelNotif = new FakeLongSparseArray(
+                    new long[]{-10012345L, 555L},
+                    new Object[]{
+                            new ArrayList<>(Collections.singletonList(-210001)),
+                            new ArrayList<>(Collections.singletonList(-210002))
+                    });
+            assertTrue(ShowDeletedMessages.isNotificationDeleteAllowed(0, new LongSparseArray(localCancelNotif)));
+        } finally {
+            ShowDeletedMessages.clearLocalDeleteAllowsForTests();
+        }
+    }
 }

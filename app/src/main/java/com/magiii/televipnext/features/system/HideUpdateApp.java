@@ -229,7 +229,7 @@ public class HideUpdateApp {
                 "com.exteragram.messenger.updater.UpdaterUtils", Utils.classLoader);
         if (exteraUpdater == null) return false;
         boolean hooked = false;
-        for (Method m : exteraUpdater.getDeclaredMethods()) {
+        for (Method m : ReflectHelper.getDeclaredMethodsSafe(exteraUpdater)) {
             if ("getAppUpdate".equals(m.getName()) && !Modifier.isAbstract(m.getModifiers())) {
                 XposedCompat.hookMethod(m, SUPPRESS_HOOK);
                 hooked = true;
@@ -254,7 +254,7 @@ public class HideUpdateApp {
     static List<Method> findNekogramUpdateMethods(Class<?> cls, String mappedCheck, String mappedInternal) {
         if (cls == null) return Collections.emptyList();
         Set<Method> found = new LinkedHashSet<>();
-        for (Method m : cls.getDeclaredMethods()) {
+        for (Method m : ReflectHelper.getDeclaredMethodsSafe(cls)) {
             if (Modifier.isStatic(m.getModifiers()) || Modifier.isAbstract(m.getModifiers())
                     || m.getReturnType() != void.class) {
                 continue;
@@ -287,20 +287,52 @@ public class HideUpdateApp {
     static List<Method> findCheckAppUpdateMethods(Class<?> launchCls, String mappedName) {
         if (launchCls == null) return Collections.emptyList();
         Set<Method> found = new LinkedHashSet<>();
+        ClassLoader cl = launchCls.getClassLoader();
+        Class<?> progressCls = ClassLoad.getClass(ClassNames.BROWSER_PROGRESS, cl, false);
+        if (progressCls == null) {
+            progressCls = ReflectHelper.findClassIfExists(ClassNames.BROWSER_PROGRESS, cl);
+        }
         for (String name : new String[]{mappedName, "checkAppUpdate"}) {
             if (name == null || name.isEmpty()) continue;
             Method oneArg = ReflectHelper.findMethodInHierarchy(launchCls, name, boolean.class);
-            if (oneArg != null && oneArg.getReturnType() == void.class) {
+            if (oneArg != null && !Modifier.isStatic(oneArg.getModifiers()) && oneArg.getReturnType() == void.class) {
                 oneArg.setAccessible(true);
                 found.add(oneArg);
             }
-            for (Class<?> c = launchCls; c != null && c != Object.class; c = c.getSuperclass()) {
-                for (Method m : c.getDeclaredMethods()) {
-                    if (!m.getName().equals(name) || m.getReturnType() != void.class) continue;
-                    Class<?>[] pt = m.getParameterTypes();
-                    if (pt.length == 2 && pt[0] == boolean.class && !pt[1].isPrimitive()) {
-                        m.setAccessible(true);
-                        found.add(m);
+            Method twoBoolArg = ReflectHelper.findMethodInHierarchy(launchCls, name, boolean.class, boolean.class);
+            if (twoBoolArg != null && !Modifier.isStatic(twoBoolArg.getModifiers()) && twoBoolArg.getReturnType() == void.class) {
+                twoBoolArg.setAccessible(true);
+                found.add(twoBoolArg);
+            }
+            boolean foundRefOverload = false;
+            if (progressCls != null) {
+                Method twoArg = ReflectHelper.findMethodInHierarchy(launchCls, name, boolean.class, progressCls);
+                if (twoArg != null && !Modifier.isStatic(twoArg.getModifiers()) && twoArg.getReturnType() == void.class) {
+                    twoArg.setAccessible(true);
+                    found.add(twoArg);
+                    foundRefOverload = true;
+                }
+                Method threeArg = ReflectHelper.findMethodInHierarchy(
+                        launchCls, name, boolean.class, progressCls, boolean.class);
+                if (threeArg != null && !Modifier.isStatic(threeArg.getModifiers()) && threeArg.getReturnType() == void.class) {
+                    threeArg.setAccessible(true);
+                    found.add(threeArg);
+                    foundRefOverload = true;
+                }
+            }
+            if (!foundRefOverload) {
+                for (Class<?> c = launchCls; c != null && c != Object.class; c = c.getSuperclass()) {
+                    for (Method m : ReflectHelper.getDeclaredMethodsSafe(c)) {
+                        if (Modifier.isStatic(m.getModifiers()) || !m.getName().equals(name)
+                                || m.getReturnType() != void.class) {
+                            continue;
+                        }
+                        Class<?>[] pt = m.getParameterTypes();
+                        if ((pt.length == 2 && pt[0] == boolean.class && !pt[1].isPrimitive())
+                                || (pt.length == 3 && pt[0] == boolean.class && !pt[1].isPrimitive() && pt[2] == boolean.class)) {
+                            m.setAccessible(true);
+                            found.add(m);
+                        }
                     }
                 }
             }

@@ -453,18 +453,24 @@ public final class BaseFragmentResolver {
         String exactMain = null;
         String structuralMain = null;
         String exactInternal = null;
+        String exactInternalLocaleInfo = null;
         String structuralInternal = null;
+        String structuralInternalLocaleInfo = null;
         for (DexScanner.MethodInfo m : scanner.getMethods(launchActDesc)) {
             if (m.isStatic || !"V".equals(m.returnDesc) || m.codeOff == 0) continue;
-            if (m.paramDescs.length == 3
+            boolean isInternalShape = (m.paramDescs.length == 3
+                    || (m.paramDescs.length == 4 && "I".equals(m.paramDescs[3])))
                     && m.paramDescs[0].equals(m.paramDescs[1])
-                    && !m.paramDescs[0].isEmpty()
-                    && "Ljava/lang/String;".equals(m.paramDescs[2])) {
+                    && m.paramDescs[0].startsWith("L")
+                    && "Ljava/lang/String;".equals(m.paramDescs[2]);
+            if (isInternalShape) {
                 if ("showLanguageAlertInternal".equals(m.name)) {
                     exactInternal = m.name;
+                    exactInternalLocaleInfo = m.paramDescs[0];
                 } else if (structuralInternal == null
                         && (m.usesString("ChooseYourLanguage") || m.usesString("ChangeLanguageLater"))) {
                     structuralInternal = m.name;
+                    structuralInternalLocaleInfo = m.paramDescs[0];
                 }
             } else if (m.paramDescs.length == 0
                     || (m.paramDescs.length == 1 && "Z".equals(m.paramDescs[0]))) {
@@ -479,8 +485,12 @@ public final class BaseFragmentResolver {
             }
         }
         String resolvedInternal = exactInternal != null ? exactInternal : structuralInternal;
+        String resolvedLocaleInfo = exactInternal != null ? exactInternalLocaleInfo : structuralInternalLocaleInfo;
         if (resolvedInternal != null) {
             ctx.addMethod("LaunchActivity", "showLanguageAlertInternal", resolvedInternal);
+        }
+        if (resolvedLocaleInfo != null) {
+            ctx.addClass(ClassNames.LOCALE_INFO, resolvedLocaleInfo);
         }
         String resolvedMain = exactMain != null ? exactMain : structuralMain;
         if (resolvedMain != null) {

@@ -71,7 +71,7 @@ public class FixTLError {
             if (raw != null) return raw;
         }
         Method unique = null;
-        for (Method m : launchCls.getDeclaredMethods()) {
+        for (Method m : ReflectHelper.getDeclaredMethodsSafe(launchCls)) {
             if (!Modifier.isStatic(m.getModifiers()) && m.getReturnType() == void.class) {
                 Class<?>[] p = m.getParameterTypes();
                 if (p.length == 3 && p[0] == int.class && p[1] == int.class && p[2] == Object[].class) {

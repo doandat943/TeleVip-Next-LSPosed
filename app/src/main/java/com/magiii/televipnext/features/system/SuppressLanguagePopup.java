@@ -149,27 +149,55 @@ public final class SuppressLanguagePopup {
             Class<?> launchCls, String mappedMain, String mappedInternal) {
         if (launchCls == null) return java.util.Collections.emptyList();
         Set<Method> found = new LinkedHashSet<>();
-        for (Method m : launchCls.getDeclaredMethods()) {
-            if (Modifier.isStatic(m.getModifiers()) || Modifier.isAbstract(m.getModifiers())
-                    || m.getReturnType() != void.class) {
-                continue;
+        for (String name : new String[]{mappedMain, "showLanguageAlert"}) {
+            if (name == null || name.isEmpty()) continue;
+            addIfVoidInstanceMethod(found, ReflectHelper.findMethodInHierarchy(launchCls, name));
+            addIfVoidInstanceMethod(found, ReflectHelper.findMethodInHierarchy(launchCls, name, boolean.class));
+        }
+        boolean foundInternal = false;
+        ClassLoader cl = launchCls.getClassLoader();
+        Class<?> localeInfoCls = ClassLoad.getClass(ClassNames.LOCALE_INFO, cl, false);
+        if (localeInfoCls == null) {
+            localeInfoCls = ReflectHelper.findClassIfExists(ClassNames.LOCALE_INFO, cl);
+        }
+        if (localeInfoCls != null) {
+            for (String name : new String[]{mappedInternal, "showLanguageAlertInternal"}) {
+                if (name == null || name.isEmpty()) continue;
+                foundInternal |= addIfVoidInstanceMethod(found, ReflectHelper.findMethodInHierarchy(
+                        launchCls, name, localeInfoCls, localeInfoCls, String.class));
+                foundInternal |= addIfVoidInstanceMethod(found, ReflectHelper.findMethodInHierarchy(
+                        launchCls, name, localeInfoCls, localeInfoCls, String.class, int.class));
             }
-            String name = m.getName();
-            Class<?>[] pt = m.getParameterTypes();
-            boolean isMainName = (mappedMain != null && !mappedMain.isEmpty() && mappedMain.equals(name))
-                    || "showLanguageAlert".equals(name);
-            boolean isInternalName = (mappedInternal != null && !mappedInternal.isEmpty() && mappedInternal.equals(name))
-                    || "showLanguageAlertInternal".equals(name);
-            if (isMainName && (pt.length == 0 || (pt.length == 1 && pt[0] == boolean.class))) {
-                m.setAccessible(true);
-                found.add(m);
-            } else if (isInternalName && pt.length == 3 && pt[0] == pt[1]
-                    && !pt[0].isPrimitive() && pt[2] == String.class) {
-                m.setAccessible(true);
-                found.add(m);
+        }
+        if (!foundInternal) {
+            for (Method m : ReflectHelper.getDeclaredMethodsSafe(launchCls)) {
+                if (Modifier.isStatic(m.getModifiers()) || Modifier.isAbstract(m.getModifiers())
+                        || m.getReturnType() != void.class) {
+                    continue;
+                }
+                String name = m.getName();
+                boolean isInternalName = (mappedInternal != null && !mappedInternal.isEmpty() && mappedInternal.equals(name))
+                        || "showLanguageAlertInternal".equals(name);
+                if (!isInternalName) continue;
+                Class<?>[] pt = m.getParameterTypes();
+                if ((pt.length == 3 || (pt.length == 4 && pt[3] == int.class))
+                        && pt[0] == pt[1] && !pt[0].isPrimitive() && pt[2] == String.class) {
+                    m.setAccessible(true);
+                    found.add(m);
+                }
             }
         }
         return new ArrayList<>(found);
+    }
+
+    private static boolean addIfVoidInstanceMethod(Set<Method> out, Method m) {
+        if (m == null || Modifier.isStatic(m.getModifiers()) || Modifier.isAbstract(m.getModifiers())
+                || m.getReturnType() != void.class) {
+            return false;
+        }
+        m.setAccessible(true);
+        out.add(m);
+        return true;
     }
 
     static List<String> buildMainConfigPrefNames(int maxAccounts) {

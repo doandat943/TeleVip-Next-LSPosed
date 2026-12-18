@@ -1115,52 +1115,7 @@ public class ShowMediaFileSize {
     }
 
     private static long extractInMemoryPhotoSize(Object photo) {
-        long bestArea = -1L;
-        Object bestPs = null;
-
-        Object sizesObj = MappedReflect.getObject(photo, "TLRPC$Photo", "sizes");
-        if (sizesObj instanceof ArrayList<?>) {
-            ArrayList<?> sizes = (ArrayList<?>) sizesObj;
-            for (Object ps : sizes) {
-                if (ps == null) continue;
-                String sn = ps.getClass().getSimpleName();
-                if (!ClientManager.isTgnetObfuscated() && (sn.contains("Empty") || sn.contains("Stripped"))) continue;
-                int w = MappedReflect.getInt(ps, "TLRPC$PhotoSize", "w", 0);
-                int h = MappedReflect.getInt(ps, "TLRPC$PhotoSize", "h", 0);
-                int psSize = MappedReflect.getInt(ps, "TLRPC$PhotoSize", "size", 0);
-                // Stripped/path preview PhotoSizes have w==0, h==0, size==0; skip them cleanly under R8 too.
-                if ((w <= 0 || h <= 0) && psSize <= 0) continue;
-                long area = (long) w * h;
-                if (bestPs == null || area > bestArea) {
-                    bestArea = area;
-                    bestPs = ps;
-                }
-            }
-        }
-
-        if (bestPs != null) {
-            int size = MappedReflect.getInt(bestPs, "TLRPC$PhotoSize", "size", 0);
-            if (size > 0) return size;
-
-            Object progSizes = MappedReflect.getObject(bestPs, "TLRPC$TL_photoSizeProgressive", "sizes");
-            if (progSizes instanceof ArrayList<?>) {
-                ArrayList<?> list = (ArrayList<?>) progSizes;
-                for (int i = list.size() - 1; i >= 0; i--) {
-                    Object item = list.get(i);
-                    if (item instanceof Number) {
-                        long v = ((Number) item).longValue();
-                        if (v > 0) return v;
-                    }
-                }
-            }
-
-            Object cachedBytes = MappedReflect.getObject(bestPs, "TLRPC$PhotoSize", "bytes");
-            if (cachedBytes instanceof byte[] && ((byte[]) cachedBytes).length > 0) {
-                return ((byte[]) cachedBytes).length;
-            }
-        }
-
-        return 0L;
+        return MediaFileSizeConfig.extractInMemoryPhotoSize(photo);
     }
 
     private static CachedMediaInfo resolveDocumentInfo(

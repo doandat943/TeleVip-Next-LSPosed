@@ -4,6 +4,7 @@ import android.app.Notification;
 import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
+import android.graphics.Bitmap;
 import android.media.AudioRecord;
 import android.media.AudioTrack;
 import android.os.Build;
@@ -24,8 +25,12 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.nio.ByteBuffer;
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.WeakHashMap;
 
 /**
@@ -145,7 +150,7 @@ public final class CallRecordingHooks {
         if (arField == null) return;
         arField.setAccessible(true);
 
-        for (Method m : cls.getDeclaredMethods()) {
+        for (Method m : ReflectHelper.getDeclaredMethodsSafe(cls)) {
             if (Modifier.isStatic(m.getModifiers())) continue;
             String name = m.getName();
             Class<?>[] params = m.getParameterTypes();
@@ -187,7 +192,7 @@ public final class CallRecordingHooks {
         if (atField == null) return;
         atField.setAccessible(true);
 
-        for (Method m : cls.getDeclaredMethods()) {
+        for (Method m : ReflectHelper.getDeclaredMethodsSafe(cls)) {
             if (Modifier.isStatic(m.getModifiers())) continue;
             String name = m.getName();
             Class<?>[] params = m.getParameterTypes();
@@ -310,34 +315,27 @@ public final class CallRecordingHooks {
             });
         }
 
-        for (String name : new String[]{"hangUp", "callEnded", "onDestroy"}) {
-            for (Method m : voipCls.getDeclaredMethods()) {
-                if (!Modifier.isStatic(m.getModifiers()) && name.equals(m.getName())) {
-                    HMethod.hookMethod(m, new BaseMethodHook() {
-                        @Override
-                        protected void beforeMethod(MethodHookParam param) {
-                            if (param.thisObject != null) {
-                                CallRecorderEngine.onServiceEnding(param.thisObject);
-                            }
-                        }
-                    });
+        for (Method m : findVoipEndMethods(voipCls)) {
+            HMethod.hookMethod(m, new BaseMethodHook() {
+                @Override
+                protected void beforeMethod(MethodHookParam param) {
+                    if (param.thisObject != null) {
+                        CallRecorderEngine.onServiceEnding(param.thisObject);
+                    }
                 }
-            }
+            });
         }
 
-        for (Method m : voipCls.getDeclaredMethods()) {
-            if (!Modifier.isStatic(m.getModifiers())
-                    && "registerStateListener".equals(m.getName())
-                    && m.getParameterTypes().length == 1) {
-                HMethod.hookMethod(m, new BaseMethodHook() {
-                    @Override
-                    protected void afterMethod(MethodHookParam param) {
-                        if (param.thisObject != null && param.args != null && param.args.length > 0) {
-                            CallRecordOverlayController.onStateListenerRegistered(param.thisObject, param.args[0]);
-                        }
+        Method registerListener = findVoipRegisterStateListenerMethod(voipCls);
+        if (registerListener != null) {
+            HMethod.hookMethod(registerListener, new BaseMethodHook() {
+                @Override
+                protected void afterMethod(MethodHookParam param) {
+                    if (param.thisObject != null && param.args != null && param.args.length > 0) {
+                        CallRecordOverlayController.onStateListenerRegistered(param.thisObject, param.args[0]);
                     }
-                });
-            }
+                }
+            });
         }
 
         Method handleNotif = ReflectHelper.findMethodExactIfExists(voipCls, "handleNotificationAction", Intent.class);
@@ -355,25 +353,22 @@ public final class CallRecordingHooks {
             });
         }
 
-        for (Method m : voipCls.getDeclaredMethods()) {
-            if (!Modifier.isStatic(m.getModifiers()) && "showNotification".equals(m.getName())) {
-                m.setAccessible(true);
-                final Method showM = m;
-                HMethod.hookMethod(showM, new BaseMethodHook() {
-                    @Override
-                    protected void beforeMethod(MethodHookParam param) {
-                        lastNotifyService = new WeakReference<>(param.thisObject);
-                        lastShowNotifyMethod = showM;
-                        lastShowNotifyArgs = param.args != null ? param.args.clone() : new Object[0];
-                        IN_VOIP_SHOW_NOTIFY.set(Boolean.TRUE);
-                    }
+        for (Method showM : findVoipShowNotificationMethods(voipCls)) {
+            showM.setAccessible(true);
+            HMethod.hookMethod(showM, new BaseMethodHook() {
+                @Override
+                protected void beforeMethod(MethodHookParam param) {
+                    lastNotifyService = new WeakReference<>(param.thisObject);
+                    lastShowNotifyMethod = showM;
+                    lastShowNotifyArgs = param.args != null ? param.args.clone() : new Object[0];
+                    IN_VOIP_SHOW_NOTIFY.set(Boolean.TRUE);
+                }
 
-                    @Override
-                    protected void afterMethod(MethodHookParam param) {
-                        IN_VOIP_SHOW_NOTIFY.remove();
-                    }
-                });
-            }
+                @Override
+                protected void afterMethod(MethodHookParam param) {
+                    IN_VOIP_SHOW_NOTIFY.remove();
+                }
+            });
         }
 
         Method buildM = ReflectHelper.findMethodExactIfExists(Notification.Builder.class, "build");
@@ -416,6 +411,73 @@ public final class CallRecordingHooks {
             return new Notification.Action.Builder(iconRes, label, pi).build();
         } catch (Throwable ignored) {
             return null;
+        }
+    }
+
+    static List<Method> findVoipEndMethods(Class<?> voipCls) {
+        if (voipCls == null) return Collections.emptyList();
+        Set<Method> found = new LinkedHashSet<>();
+        addInstanceMethod(found, ReflectHelper.findMethodExactIfExists(voipCls, "hangUp"));
+        addInstanceMethod(found, ReflectHelper.findMethodExactIfExists(voipCls, "hangUp", int.class));
+        addInstanceMethod(found, ReflectHelper.findMethodExactIfExists(voipCls, "hangUp", Runnable.class));
+        addInstanceMethod(found, ReflectHelper.findMethodExactIfExists(voipCls, "hangUp", int.class, Runnable.class));
+        addInstanceMethod(found, ReflectHelper.findMethodExactIfExists(voipCls, "callEnded"));
+        addInstanceMethod(found, ReflectHelper.findMethodExactIfExists(voipCls, "onDestroy"));
+        if (found.isEmpty()) {
+            for (Method m : ReflectHelper.getDeclaredMethodsSafe(voipCls)) {
+                if (!Modifier.isStatic(m.getModifiers())) {
+                    String name = m.getName();
+                    if ("hangUp".equals(name) || "callEnded".equals(name) || "onDestroy".equals(name)) {
+                        found.add(m);
+                    }
+                }
+            }
+        }
+        return new ArrayList<>(found);
+    }
+
+    static Method findVoipRegisterStateListenerMethod(Class<?> voipCls) {
+        if (voipCls == null) return null;
+        ClassLoader cl = voipCls.getClassLoader();
+        Class<?> listenerCls = ClassLoad.getClass(ClassNames.VOIP_SERVICE_STATE_LISTENER, cl, false);
+        if (listenerCls == null) {
+            listenerCls = ReflectHelper.findClassIfExists(ClassNames.VOIP_SERVICE_STATE_LISTENER, cl);
+        }
+        if (listenerCls != null) {
+            Method exact = ReflectHelper.findMethodExactIfExists(voipCls, "registerStateListener", listenerCls);
+            if (exact != null && !Modifier.isStatic(exact.getModifiers())) {
+                return exact;
+            }
+        }
+        for (Method m : ReflectHelper.getDeclaredMethodsSafe(voipCls)) {
+            if (!Modifier.isStatic(m.getModifiers())
+                    && "registerStateListener".equals(m.getName())
+                    && m.getParameterTypes().length == 1) {
+                return m;
+            }
+        }
+        return null;
+    }
+
+    static List<Method> findVoipShowNotificationMethods(Class<?> voipCls) {
+        if (voipCls == null) return Collections.emptyList();
+        Set<Method> found = new LinkedHashSet<>();
+        addInstanceMethod(found, ReflectHelper.findMethodExactIfExists(voipCls, "showNotification"));
+        addInstanceMethod(found, ReflectHelper.findMethodExactIfExists(
+                voipCls, "showNotification", String.class, Bitmap.class));
+        if (found.isEmpty()) {
+            for (Method m : ReflectHelper.getDeclaredMethodsSafe(voipCls)) {
+                if (!Modifier.isStatic(m.getModifiers()) && "showNotification".equals(m.getName())) {
+                    found.add(m);
+                }
+            }
+        }
+        return new ArrayList<>(found);
+    }
+
+    private static void addInstanceMethod(Set<Method> out, Method m) {
+        if (m != null && !Modifier.isStatic(m.getModifiers())) {
+            out.add(m);
         }
     }
 

@@ -127,7 +127,7 @@ public final class XposedCompat {
     public static void hookAllMethods(Class<?> hookClass, String methodName, BaseMethodHook callback) {
         Backend b = backend;
         if (b == null || hookClass == null || methodName == null || callback == null) return;
-        for (Method method : hookClass.getDeclaredMethods()) {
+        for (Method method : ReflectHelper.getDeclaredMethodsSafe(hookClass)) {
             if (method.getName().equals(methodName) && !Modifier.isAbstract(method.getModifiers())) {
                 b.hookMethod(method, callback);
             }

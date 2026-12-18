@@ -27,7 +27,9 @@ public class HideUpdateAppTest {
 
     static class OverloadedLaunch {
         public void checkAppUpdate(boolean force) {}
+        public void checkAppUpdate(boolean force, boolean beta) {}
         public void checkAppUpdate(boolean force, DummyProgress progress) {}
+        public void checkAppUpdate(boolean force, DummyProgress progress, boolean beta) {}
         public void checkAppUpdate(int unrelated) {}
         public int checkAppUpdate(boolean force, DummyProgress progress, int extra) { return 0; }
     }
@@ -85,9 +87,15 @@ public class HideUpdateAppTest {
     @Test
     public void collectsAllMatchingCheckAppUpdateOverloadsWithoutDuplicates() {
         List<Method> methods = HideUpdateApp.findCheckAppUpdateMethods(OverloadedLaunch.class, "A");
-        assertEquals(2, methods.size());
+        assertEquals(4, methods.size());
         assertTrue(methods.stream().anyMatch(m -> m.getParameterCount() == 1));
-        assertTrue(methods.stream().anyMatch(m -> m.getParameterCount() == 2));
+        assertTrue(methods.stream().anyMatch(m -> m.getParameterCount() == 2
+                && m.getParameterTypes()[1] == boolean.class));
+        assertTrue(methods.stream().anyMatch(m -> m.getParameterCount() == 2
+                && m.getParameterTypes()[1] == DummyProgress.class));
+        assertTrue(methods.stream().anyMatch(m -> m.getParameterCount() == 3
+                && m.getParameterTypes()[1] == DummyProgress.class
+                && m.getParameterTypes()[2] == boolean.class));
     }
 
     @SuppressWarnings("unused")

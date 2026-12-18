@@ -16,6 +16,7 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class ReflectHelper {
 
     private static final Object[] EMPTY_ARGS = new Object[0];
+    private static final Method[] EMPTY_METHODS = new Method[0];
     private static final ConcurrentHashMap<String, Optional<Field>> FIELD_CACHE = new ConcurrentHashMap<>();
     private static final ConcurrentHashMap<String, Optional<Method>> METHOD_CACHE = new ConcurrentHashMap<>();
     private static final ConcurrentHashMap<String, Optional<Constructor<?>>> CTOR_CACHE = new ConcurrentHashMap<>();
@@ -80,6 +81,20 @@ public final class ReflectHelper {
             throw new NoSuchFieldError(clazz.getName() + "#" + fieldName);
         }
         return f;
+    }
+
+    /**
+     * Safely enumerates declared methods of {@code clazz}, returning an empty array when ART throws
+     * {@link LinkageError} (for example {@link NoClassDefFoundError} on Android 11/13 for unrelated
+     * API 31+/34+ method signatures on {@code LaunchActivity}, {@code VoIPService}, or {@code PhotoViewer}).
+     */
+    public static Method[] getDeclaredMethodsSafe(Class<?> clazz) {
+        if (clazz == null) return EMPTY_METHODS;
+        try {
+            return clazz.getDeclaredMethods();
+        } catch (LinkageError ignored) {
+            return EMPTY_METHODS;
+        }
     }
 
     public static Method findMethodInHierarchy(Class<?> clazz, String methodName, Class<?>... parameterTypes) {
@@ -366,7 +381,19 @@ public final class ReflectHelper {
         Method bestMatch = null;
         int bestScore = Integer.MAX_VALUE;
         for (Class<?> cur = clazz; cur != null; cur = cur.getSuperclass()) {
-            for (Method m : cur.getDeclaredMethods()) {
+            Method[] declared;
+            try {
+                declared = cur.getDeclaredMethods();
+            } catch (LinkageError ignored) {
+                Method direct = findDirectDeclaredMethod(cur, methodName, argTypes, onlyStatic);
+                if (direct != null) {
+                    bestMatch = direct;
+                    bestScore = 0;
+                    break;
+                }
+                continue;
+            }
+            for (Method m : declared) {
                 if (!m.getName().equals(methodName)) continue;
                 if (onlyStatic && !Modifier.isStatic(m.getModifiers())) continue;
                 int score = scoreMatch(m.getParameterTypes(), argTypes);
@@ -386,6 +413,36 @@ public final class ReflectHelper {
         }
         METHOD_CACHE.putIfAbsent(key, Optional.empty());
         throw new NoSuchMethodError(clazz.getName() + "#" + methodName);
+    }
+
+    private static Method findDirectDeclaredMethod(
+            Class<?> cur, String methodName, Class<?>[] argTypes, boolean onlyStatic) {
+        for (Class<?> t : argTypes) {
+            if (t == null) return null;
+        }
+        try {
+            Method m = cur.getDeclaredMethod(methodName, argTypes);
+            if (!onlyStatic || Modifier.isStatic(m.getModifiers())) return m;
+        } catch (NoSuchMethodException | LinkageError ignored) {}
+
+        boolean hasWrapper = false;
+        Class<?>[] unboxed = new Class<?>[argTypes.length];
+        for (int i = 0; i < argTypes.length; i++) {
+            Class<?> prim = WRAPPER_TO_PRIMITIVE.get(argTypes[i]);
+            if (prim != null) {
+                unboxed[i] = prim;
+                hasWrapper = true;
+            } else {
+                unboxed[i] = argTypes[i];
+            }
+        }
+        if (hasWrapper) {
+            try {
+                Method m = cur.getDeclaredMethod(methodName, unboxed);
+                if (!onlyStatic || Modifier.isStatic(m.getModifiers())) return m;
+            } catch (NoSuchMethodException | LinkageError ignored) {}
+        }
+        return null;
     }
 
     private static Constructor<?> findConstructorBestMatch(Class<?> clazz, Class<?>[] argTypes) {

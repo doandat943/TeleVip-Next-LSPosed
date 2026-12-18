@@ -569,7 +569,7 @@ public final class ChatComposerHooks {
     private static void hookPhotoCropAndCaptionGuard() {
         Class<?> pvCls = ClassLoad.getClass(ClassNames.PHOTO_VIEWER, Utils.classLoader, false);
         if (pvCls != null) {
-            for (Method m : pvCls.getDeclaredMethods()) {
+            for (Method m : ReflectHelper.getDeclaredMethodsSafe(pvCls)) {
                 if (Modifier.isStatic(m.getModifiers())) continue;
                 Class<?>[] pt = m.getParameterTypes();
                 // PhotoViewer#createCroppedBitmap(Bitmap, MediaController$CropState, int[], boolean) -> Bitmap

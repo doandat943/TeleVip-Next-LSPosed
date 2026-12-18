@@ -90,27 +90,25 @@ public final class CallPeerInfoHook {
 
             final Method getDebugMethod = findGetDebugStringMethod(voipCls);
 
-            // Capture debug string right before call teardown
-            for (String endMethodName : new String[]{"hangUp", "onDestroy"}) {
-                for (Method m : voipCls.getDeclaredMethods()) {
-                    if (!Modifier.isStatic(m.getModifiers()) && endMethodName.equals(m.getName())) {
-                        HMethod.hookMethod(m, new BaseMethodHook() {
-                            @Override
-                            protected void beforeMethod(MethodHookParam param) {
-                                if (!isEnabled() || param.thisObject == null) return;
-                                captureFromService(param.thisObject, getDebugMethod);
-                            }
-
-                            @Override
-                            protected void afterMethod(MethodHookParam param) {
-                                if (!isEnabled()) return;
-                                if ("onDestroy".equals(endMethodName)) {
-                                    presentCapturedSummary();
-                                }
-                            }
-                        });
+            // Capture debug string right before call teardown (avoid getDeclaredMethods() on VoIPService
+            // because API 31+ return types throw NoClassDefFoundError on Android <= 11).
+            for (Method m : findVoipTeardownMethods(voipCls)) {
+                final boolean isOnDestroy = "onDestroy".equals(m.getName());
+                HMethod.hookMethod(m, new BaseMethodHook() {
+                    @Override
+                    protected void beforeMethod(MethodHookParam param) {
+                        if (!isEnabled() || param.thisObject == null) return;
+                        captureFromService(param.thisObject, getDebugMethod);
                     }
-                }
+
+                    @Override
+                    protected void afterMethod(MethodHookParam param) {
+                        if (!isEnabled()) return;
+                        if (isOnDestroy) {
+                            presentCapturedSummary();
+                        }
+                    }
+                });
             }
         } catch (Throwable t) {
             loaded = false;
@@ -276,6 +274,33 @@ public final class CallPeerInfoHook {
             }
         } catch (Throwable ignored) {}
         return false;
+    }
+
+    static List<Method> findVoipTeardownMethods(Class<?> voipCls) {
+        if (voipCls == null) return java.util.Collections.emptyList();
+        Set<Method> found = new LinkedHashSet<>();
+        addInstanceMethod(found, ReflectHelper.findMethodExactIfExists(voipCls, "hangUp"));
+        addInstanceMethod(found, ReflectHelper.findMethodExactIfExists(voipCls, "hangUp", int.class));
+        addInstanceMethod(found, ReflectHelper.findMethodExactIfExists(voipCls, "hangUp", Runnable.class));
+        addInstanceMethod(found, ReflectHelper.findMethodExactIfExists(voipCls, "hangUp", int.class, Runnable.class));
+        addInstanceMethod(found, ReflectHelper.findMethodExactIfExists(voipCls, "onDestroy"));
+        if (found.isEmpty()) {
+            for (Method m : ReflectHelper.getDeclaredMethodsSafe(voipCls)) {
+                if (!Modifier.isStatic(m.getModifiers())) {
+                    String name = m.getName();
+                    if ("hangUp".equals(name) || "onDestroy".equals(name)) {
+                        found.add(m);
+                    }
+                }
+            }
+        }
+        return new ArrayList<>(found);
+    }
+
+    private static void addInstanceMethod(Set<Method> out, Method m) {
+        if (m != null && !Modifier.isStatic(m.getModifiers())) {
+            out.add(m);
+        }
     }
 
     private static Method findGetDebugStringMethod(Class<?> voipCls) {

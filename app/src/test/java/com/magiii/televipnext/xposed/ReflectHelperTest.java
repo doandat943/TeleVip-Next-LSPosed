@@ -159,4 +159,10 @@ public class ReflectHelperTest {
         assertEquals("charseq:hi", ReflectHelper.callStaticMethod(ChildSample.class, "ifaceOrObj", "hi"));
         assertEquals("str:null", ReflectHelper.callStaticMethod(ChildSample.class, "nullRejectPrim", (Object) null));
     }
+
+    @Test
+    public void getDeclaredMethodsSafeHandlesNullAndNormalClasses() {
+        assertEquals(0, ReflectHelper.getDeclaredMethodsSafe(null).length);
+        assertTrue(ReflectHelper.getDeclaredMethodsSafe(ChildSample.class).length > 0);
+    }
 }

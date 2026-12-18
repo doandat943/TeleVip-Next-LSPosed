@@ -33,7 +33,7 @@ public class PhotoViewer {
             ReflectHelper.callMethod(photoViewer, methodName, activity);
             return;
         }
-        for (Method m : pvClass.getDeclaredMethods()) {
+        for (Method m : ReflectHelper.getDeclaredMethodsSafe(pvClass)) {
             Class<?>[] pt = m.getParameterTypes();
             if (m.getName().equals(methodName) && pt.length >= 1 && pt.length <= 3) {
                 int actIdx = -1;
@@ -62,7 +62,7 @@ public class PhotoViewer {
         Class<?> pvClass = photoViewer.getClass();
         Object rawMsg = messageObject.getMessageObject();
         Object rawProv = provider != null ? provider.getPhotoViewerProvider() : null;
-        for (Method m : pvClass.getDeclaredMethods()) {
+        for (Method m : ReflectHelper.getDeclaredMethodsSafe(pvClass)) {
             Class<?>[] pt = m.getParameterTypes();
             if (m.getName().equals(methodName) && pt.length == 6 && pt[0].isInstance(rawMsg)) {
                 try {

@@ -44,6 +44,7 @@ public class SuppressLanguagePopupTest {
         void a() {}
         void showLanguageAlert(boolean afterInit) {}
         void b(Object d1, Object d2, String lang) {}
+        void showLanguageAlertInternal(Object d1, Object d2, String lang, int mode) {}
         void showLanguageAlertInternal(String d1, String d2, int wrongType) {}
         void showLanguageAlertInternal(Object a, String b, String c) {}
         static void a(boolean staticIgnored) {}
@@ -55,10 +56,11 @@ public class SuppressLanguagePopupTest {
     public void findLanguageAlertMethodsMatchesMainAndInternalVariants() {
         List<Method> methods = SuppressLanguagePopup.findLanguageAlertMethods(
                 FakeLaunchActivity.class, "a", "b");
-        assertEquals(3, methods.size());
+        assertEquals(4, methods.size());
         assertTrue(methods.stream().anyMatch(m -> "a".equals(m.getName()) && m.getParameterCount() == 0));
         assertTrue(methods.stream().anyMatch(m -> "showLanguageAlert".equals(m.getName()) && m.getParameterCount() == 1));
         assertTrue(methods.stream().anyMatch(m -> "b".equals(m.getName()) && m.getParameterCount() == 3));
+        assertTrue(methods.stream().anyMatch(m -> "showLanguageAlertInternal".equals(m.getName()) && m.getParameterCount() == 4));
         assertTrue(SuppressLanguagePopup.findLanguageAlertMethods(null, "a", "b").isEmpty());
     }
 }

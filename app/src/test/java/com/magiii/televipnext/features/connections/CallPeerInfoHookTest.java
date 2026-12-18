@@ -2,6 +2,9 @@ package com.magiii.televipnext.features.connections;
 
 import org.junit.Test;
 
+import java.lang.reflect.Method;
+import java.util.List;
+
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
@@ -56,5 +59,24 @@ public class CallPeerInfoHookTest {
         assertFalse(CallPeerInfoHook.isIgnorableLocalIp("100.128.0.1"));
         assertFalse(CallPeerInfoHook.isIgnorableLocalIp("[2606:4700::1]:599"));
         assertFalse(CallPeerInfoHook.isIgnorableLocalIp("2001:4860:4860::8888"));
+    }
+
+    @SuppressWarnings("unused")
+    private static class FakeVoipService {
+        public void hangUp() {}
+        public void hangUp(int discardReason) {}
+        public void hangUp(Runnable onDone) {}
+        public void hangUp(int discardReason, Runnable onDone) {}
+        public void onDestroy() {}
+        public static void hangUp(String staticIgnored) {}
+    }
+
+    @Test
+    public void findVoipTeardownMethodsFindsExactSignaturesWithoutScanning() {
+        List<Method> methods = CallPeerInfoHook.findVoipTeardownMethods(FakeVoipService.class);
+        assertEquals(5, methods.size());
+        assertTrue(methods.stream().anyMatch(m -> "onDestroy".equals(m.getName()) && m.getParameterCount() == 0));
+        assertEquals(4, methods.stream().filter(m -> "hangUp".equals(m.getName())).count());
+        assertTrue(CallPeerInfoHook.findVoipTeardownMethods(null).isEmpty());
     }
 }

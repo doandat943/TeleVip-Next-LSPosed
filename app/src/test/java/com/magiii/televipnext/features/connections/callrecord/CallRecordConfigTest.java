@@ -1,5 +1,7 @@
 package com.magiii.televipnext.features.connections.callrecord;
 
+import android.graphics.Bitmap;
+
 import com.magiii.televipnext.core.config.SettingsBackupCodec;
 import com.magiii.televipnext.core.i18n.Keys;
 
@@ -7,11 +9,14 @@ import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 
+import java.lang.reflect.Method;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
 public class CallRecordConfigTest {
@@ -104,5 +109,41 @@ public class CallRecordConfigTest {
         assertTrue(res.validFormat);
         assertEquals(Boolean.TRUE, res.flatSettings.get(Keys.CallRecording));
         assertEquals(jsonPayload, res.flatSettings.get(Keys.CallRecordingData));
+    }
+
+    @SuppressWarnings("unused")
+    private static class FakeVoipService {
+        public void hangUp() {}
+        public void hangUp(int reason) {}
+        public void hangUp(Runnable onDone) {}
+        public void hangUp(int reason, Runnable onDone) {}
+        public void callEnded() {}
+        public void onDestroy() {}
+        public void registerStateListener(Object listener) {}
+        public void showNotification() {}
+        public void showNotification(String name, Bitmap photo) {}
+        public static void callEnded(int staticIgnored) {}
+    }
+
+    @Test
+    public void callRecordingHooksResolveExactVoipServiceMethodsWithoutScanning() {
+        List<Method> endMethods = CallRecordingHooks.findVoipEndMethods(FakeVoipService.class);
+        assertEquals(6, endMethods.size());
+        assertEquals(4, endMethods.stream().filter(m -> "hangUp".equals(m.getName())).count());
+        assertTrue(endMethods.stream().anyMatch(m -> "callEnded".equals(m.getName()) && m.getParameterCount() == 0));
+        assertTrue(endMethods.stream().anyMatch(m -> "onDestroy".equals(m.getName()) && m.getParameterCount() == 0));
+
+        Method reg = CallRecordingHooks.findVoipRegisterStateListenerMethod(FakeVoipService.class);
+        assertNotNull(reg);
+        assertEquals("registerStateListener", reg.getName());
+        assertEquals(1, reg.getParameterCount());
+
+        List<Method> showMethods = CallRecordingHooks.findVoipShowNotificationMethods(FakeVoipService.class);
+        assertEquals(2, showMethods.size());
+        assertTrue(showMethods.stream().anyMatch(m -> m.getParameterCount() == 0));
+        assertTrue(showMethods.stream().anyMatch(m -> m.getParameterCount() == 2));
+
+        assertTrue(CallRecordingHooks.findVoipEndMethods(null).isEmpty());
+        assertTrue(CallRecordingHooks.findVoipShowNotificationMethods(null).isEmpty());
     }
 }

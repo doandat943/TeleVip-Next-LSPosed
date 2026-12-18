@@ -653,7 +653,7 @@ public final class SharedConfigResolver {
             boolean ambiguous = false;
             for (DexScanner.MethodInfo m : scanner.getMethods(launchActDesc)) {
                 if (m.isStatic || !"V".equals(m.returnDesc)) continue;
-                if ((m.paramDescs.length != 1 && m.paramDescs.length != 2)
+                if (m.paramDescs.length < 1 || m.paramDescs.length > 3
                         || !"Z".equals(m.paramDescs[0])) {
                     continue;
                 }
@@ -680,6 +680,15 @@ public final class SharedConfigResolver {
         }
         if (checkUpd != null) {
             ctx.addMethod("LaunchActivity", "checkAppUpdate", checkUpd);
+            for (DexScanner.MethodInfo m : scanner.getMethods(launchActDesc)) {
+                if (!m.isStatic && checkUpd.equals(m.name) && "V".equals(m.returnDesc)
+                        && m.paramDescs.length >= 2 && m.paramDescs.length <= 3
+                        && "Z".equals(m.paramDescs[0])
+                        && m.paramDescs[1].startsWith("L")) {
+                    ctx.addClass(ClassNames.BROWSER_PROGRESS, m.paramDescs[1]);
+                    break;
+                }
+            }
         }
     }
 

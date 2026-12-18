@@ -147,15 +147,41 @@ public class ShowDeletedMessages {
         allowedScopedDialogWipes.merge(new ScopedDialogKey(account, dialogId), expiry, Math::max);
     }
 
+    static boolean hasPositiveId(Collection<?> ids) {
+        if (ids == null || ids.isEmpty()) return false;
+        for (Object item : ids) {
+            if (item instanceof Integer && (Integer) item > 0) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    static ArrayList<Integer> extractNonPositiveIds(List<?> rawIds) {
+        ArrayList<Integer> out = new ArrayList<>();
+        if (rawIds == null) return out;
+        for (Object item : rawIds) {
+            if (item instanceof Integer) {
+                int id = (Integer) item;
+                if (id <= 0) out.add(id);
+            }
+        }
+        return out;
+    }
+
     static boolean areAllIdsAllowed(int account, long scopeId, List<?> ids) {
-        if (account < 0 || ids == null || ids.isEmpty()) return false;
+        if (ids == null || ids.isEmpty()) return false;
         long now = monotonicMs();
         long normalizedScope = Math.abs(scopeId);
         boolean sawInt = false;
         for (Object item : ids) {
             if (!(item instanceof Integer)) continue;
             sawInt = true;
-            Long exp = allowedScopedDeleteIds.get(new ScopedMsgKey(account, normalizedScope, (Integer) item));
+            int id = (Integer) item;
+            // Local unsent, uploading, or failed messages always have id <= 0 and are never remote deletes.
+            if (id <= 0) continue;
+            if (account < 0) return false;
+            Long exp = allowedScopedDeleteIds.get(new ScopedMsgKey(account, normalizedScope, id));
             if (exp == null || exp < now) return false;
         }
         return sawInt;
@@ -665,7 +691,7 @@ public class ShowDeletedMessages {
                                             return;
                                         }
                                         DeletedMessagesConfig.Snapshot cfg = DeletedMessagesConfig.load();
-                                        setBlockedStorageDeleteResult(param);
+                                        blockStorageDeleteKeepingLocalIds(param, ids);
                                         if (!cfg.ignoreBots && !cfg.ignoreOwnMessages) {
                                             markInMemoryChannelMessages(mc, channelId, intIds);
                                         }
@@ -679,7 +705,7 @@ public class ShowDeletedMessages {
                                         if (!shouldKeepDialogByScope(mc, classifiedDialogId)) {
                                             return;
                                         }
-                                        setBlockedStorageDeleteResult(param);
+                                        blockStorageDeleteKeepingLocalIds(param, ids);
                                         DeletedMessageStorage.markMessagesDeleted(ms, classifiedDialogId, intIds);
                                     }
                                     return;
@@ -693,7 +719,7 @@ public class ShowDeletedMessages {
                                 if (!privOn && !grpOn) {
                                     return;
                                 }
-                                setBlockedStorageDeleteResult(param);
+                                blockStorageDeleteKeepingLocalIds(param, ids);
                                 DeletedMessageStorage.markMessagesDeleted(ms, 0L, intIds, privOn, grpOn);
                             }
                         }
@@ -783,12 +809,16 @@ public class ShowDeletedMessages {
                     }
                     if (id == NotificationCenter.getMessagesDeleted()) {
                         Object[] notifArgs = (rawArgs instanceof Object[]) ? (Object[]) rawArgs : null;
+                        ArrayList<?> rawIds = (notifArgs != null && notifArgs.length >= 1
+                                && notifArgs[0] instanceof ArrayList)
+                                ? (ArrayList<?>) notifArgs[0] : null;
+                        if (rawIds != null && !rawIds.isEmpty() && !hasPositiveId(rawIds)) {
+                            return;
+                        }
                         int account = NotificationCenter.resolveAccount(param.thisObject);
                         long scopeChannelId = (notifArgs != null && notifArgs.length >= 2 && notifArgs[1] instanceof Long)
                                 ? (Long) notifArgs[1] : 0L;
-                        if (notifArgs != null && notifArgs.length >= 1
-                                && notifArgs[0] instanceof ArrayList
-                                && areAllIdsAllowed(account, scopeChannelId, (ArrayList<?>) notifArgs[0])) {
+                        if (rawIds != null && areAllIdsAllowed(account, scopeChannelId, rawIds)) {
                             return;
                         }
                         if (scopeChannelId != 0L && isDialogWipeAllowed(account, -Math.abs(scopeChannelId))) {
@@ -807,11 +837,16 @@ public class ShowDeletedMessages {
                                 if (!privOn && !grpOn) {
                                     return;
                                 }
-                                if (notifArgs[0] instanceof ArrayList
-                                        && areAllNonChannelIdsDisallowed(mc, (ArrayList<?>) notifArgs[0], privOn, grpOn)) {
+                                if (rawIds != null
+                                        && areAllNonChannelIdsDisallowed(mc, rawIds, privOn, grpOn)) {
                                     return;
                                 }
                             }
+                        }
+                        ArrayList<Integer> localOnlyIds = extractNonPositiveIds(rawIds);
+                        if (!localOnlyIds.isEmpty()) {
+                            notifArgs[0] = localOnlyIds;
+                            return;
                         }
                         param.setResult(null);
                     }
@@ -956,6 +991,15 @@ public class ShowDeletedMessages {
             }
         }
         return null;
+    }
+
+    private static void blockStorageDeleteKeepingLocalIds(BaseMethodHook.MethodHookParam param, List<?> rawIds) {
+        ArrayList<Integer> localOnlyIds = extractNonPositiveIds(rawIds);
+        if (!localOnlyIds.isEmpty() && param.args != null && param.args.length > 1) {
+            param.args[1] = localOnlyIds;
+            return;
+        }
+        setBlockedStorageDeleteResult(param);
     }
 
     private static void setBlockedStorageDeleteResult(BaseMethodHook.MethodHookParam param) {
