@@ -955,7 +955,7 @@ public class ShowProfileIdDc {
             itemView.setTag(pos);
             String title = Translator.get(Keys.ProfileTeleVipSection);
             if (title == null || title.isEmpty()) {
-                title = "TeleVip";
+                title = "TeleVip Next";
             }
             Method setText = resolveHeaderSetTextMethod(itemView.getClass());
             if (setText != null) {

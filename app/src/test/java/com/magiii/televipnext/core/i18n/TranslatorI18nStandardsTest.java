@@ -50,7 +50,7 @@ public class TranslatorI18nStandardsTest {
 
     private static final Set<String> ALLOW_VERBATIM_MULTIWORD_KEYS = Collections.unmodifiableSet(
             new HashSet<>(Arrays.asList(
-                    "SettingsTitle", "LiquidGlass", "LiquidGlassPresetIos",
+                    "SettingsTitle", "ProfileTeleVipSection", "LiquidGlass", "LiquidGlassPresetIos",
                     "ExportFormatBoth", "AiMetaLatency", "AiMetaTokens",
                     "MenuHubTabChat", "StoragePresetAccessible",
                     "NotificationGuardDndBadge", "TranslatorDeepLUrlHint",
