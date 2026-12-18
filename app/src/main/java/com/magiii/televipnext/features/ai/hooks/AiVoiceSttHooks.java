@@ -407,9 +407,43 @@ public final class AiVoiceSttHooks {
                     }
                 });
             }
+
+            hookDictationAsrLocalToggle();
         } catch (Throwable t) {
             transcribeButtonHooked = false;
             Logger.e(t);
+        }
+    }
+
+    private static void hookDictationAsrLocalToggle() {
+        try {
+            Class<?> asrCls = ClassLoad.getClass(ClassNames.DICTATION_ASR, Utils.classLoader, false);
+            if (asrCls == null) return;
+            String mName = Obfuscate.getMethodName("DictationAsr", "isLocalTranscription");
+            if (mName == null || mName.isEmpty()) return;
+            Method target = ReflectHelper.findMethodExactIfExists(asrCls, mName, int.class);
+            if (target == null || !Modifier.isStatic(target.getModifiers())
+                    || target.getReturnType() != boolean.class) {
+                return;
+            }
+            HMethod.hookMethod(target, new BaseMethodHook() {
+                @Override
+                protected void beforeMethod(MethodHookParam param) {
+                    if (!isTranscribeAiPremiumScopeActive() && TelePremium.isLocalPremiumEnabled()) {
+                        TelePremium.enterRealPremiumScope();
+                        param.setObjectExtra(EXTRA_PREMIUM_MODE, TranscribePremiumMode.USE_REAL_PREMIUM);
+                    }
+                }
+
+                @Override
+                protected void afterMethod(MethodHookParam param) {
+                    if (param.getObjectExtra(EXTRA_PREMIUM_MODE) == TranscribePremiumMode.USE_REAL_PREMIUM) {
+                        TelePremium.exitRealPremiumScope();
+                    }
+                }
+            });
+        } catch (Throwable t) {
+            Logger.w("AiVoiceSttHooks.hookDictationAsrLocalToggle failed", t);
         }
     }
 

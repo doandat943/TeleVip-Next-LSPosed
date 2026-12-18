@@ -102,6 +102,68 @@ public final class VoiceTranscribeResolver {
         if (tpMethod != null && tlMsgDesc != null) {
             resolveMessageVoiceFields(ctx, scanner, tbDesc, tpMethod, tlMsgDesc);
         }
+
+        resolveLocalTranscriptionTargets(ctx, scanner, tbDesc, moDesc, ucDesc, ucIsPrem);
+    }
+
+    private static void resolveLocalTranscriptionTargets(
+            MappingContext ctx,
+            DexScanner scanner,
+            String tbDesc,
+            String moDesc,
+            String ucDesc,
+            String ucIsPrem) {
+        for (DexScanner.MethodInfo m : scanner.getMethods(tbDesc)) {
+            if (!m.isStatic || !"Z".equals(m.returnDesc) || m.paramDescs.length != 1
+                    || !moDesc.equals(m.paramDescs[0])) {
+                continue;
+            }
+            for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(tbDesc, m.name, m.paramDescs, null)) {
+                if (!"Z".equals(ref.returnDesc) || ref.paramDescs.length != 1 || !"I".equals(ref.paramDescs[0])
+                        || ref.ownerDesc.equals(tbDesc) || ref.ownerDesc.equals(ucDesc)) {
+                    continue;
+                }
+                if (isDictationAsrLocalToggle(scanner, ref.ownerDesc, ref.name, ucDesc, ucIsPrem)) {
+                    ctx.addMethod("TranscribeButton", "useLocal", m.name);
+                    ctx.addClass(ClassNames.DICTATION_ASR, ref.ownerDesc);
+                    ctx.addMethod("DictationAsr", "isLocalTranscription", ref.name);
+                    return;
+                }
+            }
+        }
+    }
+
+    private static boolean isDictationAsrLocalToggle(
+            DexScanner scanner, String ownerDesc, String methodName, String ucDesc, String ucIsPrem) {
+        boolean classHasAsrKey = false;
+        DexScanner.MethodInfo target = null;
+        for (DexScanner.MethodInfo m : scanner.getMethods(ownerDesc)) {
+            if (m.usesString("asr_local_premium")) {
+                classHasAsrKey = true;
+            }
+            if (m.isStatic && methodName.equals(m.name) && "Z".equals(m.returnDesc)
+                    && m.paramDescs.length == 1 && "I".equals(m.paramDescs[0])) {
+                target = m;
+            }
+        }
+        if (target == null) return false;
+        if (target.usesString("asr_local_premium")) return true;
+        if (!classHasAsrKey) return false;
+        for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
+                ownerDesc, target.name, target.paramDescs, ucDesc)) {
+            if (ucIsPrem.equals(ref.name) || "isPremiumReal".equals(ref.name)) {
+                return true;
+            }
+        }
+        for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
+                ownerDesc, target.name, target.paramDescs, ownerDesc)) {
+            for (DexScanner.MethodInfo helper : scanner.getMethods(ownerDesc)) {
+                if (helper.name.equals(ref.name) && helper.usesString("asr_local_premium")) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private static DexScanner.MethodInfo findTranscribePressed(

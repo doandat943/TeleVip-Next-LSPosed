@@ -128,6 +128,9 @@ public class Telegram1346MappingIntegrationTest {
         assertNotNull("TranscribeButton#premium", fieldMap.get("TranscribeButton#premium"));
         assertNotNull("TLRPC$Message#voiceTranscription", fieldMap.get("TLRPC$Message#voiceTranscription"));
         assertNotNull("TLRPC$Message#voiceTranscriptionFinal", fieldMap.get("TLRPC$Message#voiceTranscriptionFinal"));
+        assertNotNull("TranscribeButton#useLocal", methodMap.get("TranscribeButton#useLocal"));
+        assertNotNull("DictationAsr class", classMap.get(ClassNames.DICTATION_ASR));
+        assertNotNull("DictationAsr#isLocalTranscription", methodMap.get("DictationAsr#isLocalTranscription"));
         assertEquals(ClassNames.TL_MESSAGES_MESSAGES_CONCRETE, tlClasses.get(ClassNames.TL_MESSAGES_MESSAGES_CONCRETE));
         assertEquals(ClassNames.TL_MESSAGES_MESSAGES, tlClasses.get(ClassNames.TL_MESSAGES_MESSAGES));
         // Schema 211 server fast-forward + edit TL constructors
