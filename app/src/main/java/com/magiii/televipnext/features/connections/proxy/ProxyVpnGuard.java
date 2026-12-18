@@ -7,14 +7,16 @@ import android.net.Network;
 import android.net.NetworkCapabilities;
 import android.net.NetworkRequest;
 
-import com.magiii.televipnext.core.utils.HostApplicationContext;
-import com.magiii.televipnext.core.utils.MainThread;
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.config.ConfigManager;
 import com.magiii.televipnext.core.logging.Logger;
-import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
+import com.magiii.televipnext.core.reflect.MappedReflect;
+import com.magiii.televipnext.core.utils.HostApplicationContext;
+import com.magiii.televipnext.core.utils.MainThread;
 import com.magiii.televipnext.core.utils.Utils;
+import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
+import com.magiii.televipnext.telegram.virtuals.messenger.NotificationCenter;
 import com.magiii.televipnext.telegram.virtuals.messenger.UserConfig;
 import com.magiii.televipnext.xposed.ReflectHelper;
 
@@ -199,27 +201,6 @@ public final class ProxyVpnGuard {
 
     private static boolean readProxyEnabled() {
         try {
-            Class<?> scCls = ClassLoad.getClass(ClassNames.SHARED_CONFIG, Utils.classLoader, false);
-            if (scCls != null) {
-                String mName = Obfuscate.getMethodName("SharedConfig", "isProxyEnabled");
-                for (String n : new String[]{mName, "isProxyEnabled"}) {
-                    if (n == null || n.isEmpty()) continue;
-                    Method m = ReflectHelper.findMethodExactIfExists(scCls, n);
-                    if (m != null && Modifier.isStatic(m.getModifiers()) && m.getReturnType() == boolean.class) {
-                        return Boolean.TRUE.equals(m.invoke(null));
-                    }
-                }
-                String fName = Obfuscate.getFieldName("SharedConfig", "proxyEnabled");
-                Field f = ReflectHelper.findFieldIfExists(scCls, fName);
-                if (f == null) f = ReflectHelper.findFieldIfExists(scCls, "proxyEnabled");
-                if (f != null && f.getType() == boolean.class) {
-                    f.setAccessible(true);
-                    return f.getBoolean(null);
-                }
-            }
-        } catch (Throwable ignored) {}
-        // R8-proof fallback: Telegram persists proxy_enabled in global mainconfig SharedPreferences
-        try {
             Context ctx = HostApplicationContext.getApplicationContext();
             if (ctx != null) {
                 return ctx.getSharedPreferences("mainconfig", Context.MODE_PRIVATE)
@@ -231,51 +212,22 @@ public final class ProxyVpnGuard {
 
     private static boolean applyProxyEnabled(boolean enabled) {
         try {
-            boolean wroteState = false;
-            // 1. Update SharedConfig.proxyEnabled + mainconfig SharedPreferences so UI & reconnect state stay in sync
-            Class<?> scCls = ClassLoad.getClass(ClassNames.SHARED_CONFIG, Utils.classLoader, false);
-            if (scCls != null) {
-                String fName = Obfuscate.getFieldName("SharedConfig", "proxyEnabled");
-                Field f = ReflectHelper.findFieldIfExists(scCls, fName);
-                if (f == null) f = ReflectHelper.findFieldIfExists(scCls, "proxyEnabled");
-                if (f != null && f.getType() == boolean.class) {
-                    f.setAccessible(true);
-                    f.setBoolean(null, enabled);
-                    wroteState = true;
-                }
-            }
             Context ctx = HostApplicationContext.getApplicationContext();
-            String addr = "";
-            int port = 0;
-            String user = "";
-            String pass = "";
-            String secret = "";
-            if (ctx != null) {
-                SharedPreferences sp = ctx.getSharedPreferences("mainconfig", Context.MODE_PRIVATE);
-                sp.edit().putBoolean("proxy_enabled", enabled).apply();
-                wroteState = true;
-                if (enabled) {
-                    addr = sp.getString("proxy_ip", "");
-                    port = sp.getInt("proxy_port", 1080);
-                    user = sp.getString("proxy_user", "");
-                    pass = sp.getString("proxy_pass", "");
-                    secret = sp.getString("proxy_secret", "");
-                }
-            }
+            SharedPreferences mainPrefs = ctx != null
+                    ? ctx.getSharedPreferences("mainconfig", Context.MODE_PRIVATE)
+                    : null;
+            Class<?> cmCls = ClassLoad.getClass(ClassNames.CONNECTIONS_MANAGER, Utils.classLoader, false);
+            Class<?> scCls = ClassLoad.getClass(ClassNames.SHARED_CONFIG, Utils.classLoader, false);
 
-            // 2. Apply live to native MTProto sockets via ConnectionsManager.setProxySettings / native_setProxySettings
-            boolean nativeApplied = applyNativeProxySettings(scCls, enabled, addr, port, user, pass, secret);
-
-            if (scCls != null) {
-                String saveName = Obfuscate.getMethodName("SharedConfig", "saveConfig");
-                Method saveM = ReflectHelper.findMethodExactIfExists(scCls, saveName);
-                if (saveM == null) saveM = ReflectHelper.findMethodExactIfExists(scCls, "saveConfig");
-                if (saveM != null) {
-                    saveM.setAccessible(true);
-                    saveM.invoke(null);
-                }
+            boolean nativeApplied = applyNativeProxySettings(cmCls, scCls, mainPrefs, enabled);
+            if (!nativeApplied) {
+                return false;
             }
-            return nativeApplied || wroteState;
+            if (mainPrefs != null) {
+                mainPrefs.edit().putBoolean("proxy_enabled", enabled).apply();
+            }
+            NotificationCenter.postProxySettingsChanged();
+            return true;
         } catch (Throwable t) {
             Logger.e(t);
             return false;
@@ -283,18 +235,14 @@ public final class ProxyVpnGuard {
     }
 
     static boolean applyNativeProxySettings(
-            Class<?> scCls, boolean enabled, String addr, int port, String user, String pass, String secret) {
-        Class<?> cmCls = ClassLoad.getClass(ClassNames.CONNECTIONS_MANAGER, Utils.classLoader, false);
+            Class<?> cmCls, Class<?> scCls, SharedPreferences mainPrefs, boolean enabled) {
         if (cmCls == null) return false;
-        String safeAddr = enabled && addr != null ? addr : "";
-        int safePort = enabled ? port : 0;
-        String safeUser = enabled && user != null ? user : "";
-        String safePass = enabled && pass != null ? pass : "";
-        String safeSecret = enabled && secret != null ? secret : "";
 
-        // Path A: Telegram 13.4+ static ConnectionsManager.setProxySettings(boolean, ProxyInfo)
+        // Path A: Telegram ConnectionsManager.setProxySettings(boolean, ProxyData|ProxyInfo) or legacy 6-arg overload
         try {
             String mappedSetProxy = Obfuscate.getMethodName("ConnectionsManager", "setProxySettings");
+            Method twoArg = null;
+            Method sixArg = null;
             for (Method m : cmCls.getDeclaredMethods()) {
                 if (!Modifier.isStatic(m.getModifiers())) continue;
                 String name = m.getName();
@@ -304,35 +252,53 @@ public final class ProxyVpnGuard {
                 }
                 Class<?>[] pt = m.getParameterTypes();
                 if (pt.length == 2 && pt[0] == boolean.class && !pt[1].isPrimitive()) {
-                    Object currentProxy = enabled ? resolveSharedConfigCurrentProxy(scCls, pt[1]) : null;
-                    if (!enabled || currentProxy != null) {
-                        m.setAccessible(true);
-                        m.invoke(null, enabled, currentProxy);
-                        return true;
-                    }
+                    twoArg = m;
                 } else if (pt.length == 6 && pt[0] == boolean.class && pt[1] == String.class
                         && pt[2] == int.class && pt[3] == String.class
                         && pt[4] == String.class && pt[5] == String.class) {
-                    m.setAccessible(true);
-                    m.invoke(null, enabled, safeAddr, safePort, safeUser, safePass, safeSecret);
+                    sixArg = m;
+                }
+            }
+            if (twoArg != null) {
+                Object proxyArg = enabled ? resolveProxySettingsArg(scCls, mainPrefs, twoArg.getParameterTypes()[1]) : null;
+                if (!enabled || proxyArg != null) {
+                    twoArg.setAccessible(true);
+                    twoArg.invoke(null, enabled, proxyArg);
                     return true;
                 }
             }
-        } catch (Throwable ignored) {}
+            if (sixArg != null) {
+                String addr = enabled && mainPrefs != null ? safePref(mainPrefs, "proxy_ip") : "";
+                int port = enabled && mainPrefs != null ? mainPrefs.getInt("proxy_port", 1080) : 0;
+                String user = enabled && mainPrefs != null ? safePref(mainPrefs, "proxy_user") : "";
+                String pass = enabled && mainPrefs != null ? safePref(mainPrefs, "proxy_pass") : "";
+                String secret = enabled && mainPrefs != null ? safePref(mainPrefs, "proxy_secret") : "";
+                sixArg.setAccessible(true);
+                sixArg.invoke(null, enabled, addr, port, user, pass, secret);
+                return true;
+            }
+        } catch (Throwable t) {
+            Logger.e(t);
+        }
 
-        // Path B: Direct JNI native_setProxySettings(int account, String addr, int port, String user, String pass, String secret)
+        // Path B: Legacy JNI native_setProxySettings(int account, String addr, int port, String user, String pass, String secret)
         try {
             Method nativeM = ReflectHelper.findMethodExactIfExists(
                     cmCls, "native_setProxySettings",
                     int.class, String.class, int.class, String.class, String.class, String.class);
             if (nativeM != null && Modifier.isStatic(nativeM.getModifiers())) {
+                String addr = enabled && mainPrefs != null ? safePref(mainPrefs, "proxy_ip") : "";
+                int port = enabled && mainPrefs != null ? mainPrefs.getInt("proxy_port", 1080) : 0;
+                String user = enabled && mainPrefs != null ? safePref(mainPrefs, "proxy_user") : "";
+                String pass = enabled && mainPrefs != null ? safePref(mainPrefs, "proxy_pass") : "";
+                String secret = enabled && mainPrefs != null ? safePref(mainPrefs, "proxy_secret") : "";
                 nativeM.setAccessible(true);
                 int maxAccounts = Math.min(128, Math.max(4, UserConfig.getMaxAccountCount()));
                 for (int account = 0; account < maxAccounts; account++) {
                     if (account >= 4 && !UserConfig.isAccountSlotAllocated(account)) {
                         continue;
                     }
-                    nativeM.invoke(null, account, safeAddr, safePort, safeUser, safePass, safeSecret);
+                    nativeM.invoke(null, account, addr, port, user, pass, secret);
                 }
                 return true;
             }
@@ -340,26 +306,75 @@ public final class ProxyVpnGuard {
         return false;
     }
 
-    private static Object resolveSharedConfigCurrentProxy(Class<?> scCls, Class<?> proxyInfoCls) {
-        if (scCls == null || proxyInfoCls == null) return null;
-        try {
-            String mapped = Obfuscate.getFieldName("SharedConfig", "currentProxy");
-            for (String n : new String[]{mapped, "currentProxy"}) {
-                if (n == null || n.isEmpty()) continue;
-                Field f = ReflectHelper.findFieldIfExists(scCls, n);
-                if (f != null && Modifier.isStatic(f.getModifiers()) && proxyInfoCls.isAssignableFrom(f.getType())) {
-                    f.setAccessible(true);
-                    return f.get(null);
+    /**
+     * Resolves the object expected by {@code ConnectionsManager.setProxySettings(boolean, T)}:
+     * unwraps {@code SharedConfig.currentProxy.proxy} when {@code T} is Telegram 13.4+'s
+     * {@code ProxyData}/{@code ProxySettings}, passes {@code currentProxy} directly when {@code T}
+     * is {@code ProxyInfo}, and falls back to {@code ProxyData.fromSharedPreferences(mainconfig)}
+     * on cold start before {@code SharedConfig.loadProxyList()} has run.
+     */
+    static Object resolveProxySettingsArg(
+            Class<?> scCls, SharedPreferences mainPrefs, Class<?> expectedType) {
+        if (expectedType == null) return null;
+        if (scCls != null) {
+            try {
+                Field curField = MappedReflect.resolveField(scCls, "SharedConfig", "currentProxy");
+                if (curField != null && Modifier.isStatic(curField.getModifiers())) {
+                    Object curProxy = curField.get(null);
+                    if (curProxy != null) {
+                        if (expectedType.isInstance(curProxy)) {
+                            return curProxy;
+                        }
+                        Field dataField = MappedReflect.resolveField(curProxy.getClass(), "ProxyInfo", "proxy");
+                        if (dataField != null && !Modifier.isStatic(dataField.getModifiers())) {
+                            Object unwrapped = dataField.get(curProxy);
+                            if (expectedType.isInstance(unwrapped)) {
+                                return unwrapped;
+                            }
+                        }
+                        for (Field f : curProxy.getClass().getDeclaredFields()) {
+                            if (!Modifier.isStatic(f.getModifiers()) && expectedType.isAssignableFrom(f.getType())) {
+                                f.setAccessible(true);
+                                Object unwrapped = f.get(curProxy);
+                                if (unwrapped != null) {
+                                    return unwrapped;
+                                }
+                            }
+                        }
+                    }
                 }
-            }
-            for (Field f : scCls.getDeclaredFields()) {
-                if (Modifier.isStatic(f.getModifiers()) && f.getType() == proxyInfoCls) {
-                    f.setAccessible(true);
-                    Object v = f.get(null);
-                    if (v != null) return v;
+            } catch (Throwable ignored) {}
+        }
+
+        if (mainPrefs != null) {
+            try {
+                Method fromPrefs = MappedReflect.resolveMethod(
+                        expectedType, "ProxyData", "fromSharedPreferences", SharedPreferences.class);
+                if (fromPrefs == null) {
+                    for (Method m : expectedType.getDeclaredMethods()) {
+                        if (Modifier.isStatic(m.getModifiers())
+                                && expectedType.isAssignableFrom(m.getReturnType())
+                                && m.getParameterTypes().length == 1
+                                && m.getParameterTypes()[0] == SharedPreferences.class) {
+                            fromPrefs = m;
+                            break;
+                        }
+                    }
                 }
-            }
-        } catch (Throwable ignored) {}
+                if (fromPrefs != null && Modifier.isStatic(fromPrefs.getModifiers())) {
+                    fromPrefs.setAccessible(true);
+                    Object parsed = fromPrefs.invoke(null, mainPrefs);
+                    if (expectedType.isInstance(parsed)) {
+                        return parsed;
+                    }
+                }
+            } catch (Throwable ignored) {}
+        }
         return null;
+    }
+
+    private static String safePref(SharedPreferences sp, String key) {
+        String v = sp.getString(key, "");
+        return v != null ? v : "";
     }
 }

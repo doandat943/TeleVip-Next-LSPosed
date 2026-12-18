@@ -31,12 +31,6 @@ public final class SharedConfigResolver {
             if (checkPassM != null) {
                 ctx.addMethod("SharedConfig", "checkPasscode", checkPassM);
             }
-            if (MappingContext.hasFieldNamed(scanner, sharedConfigDesc, "proxyEnabled")) {
-                ctx.addField("SharedConfig", "proxyEnabled", "proxyEnabled");
-            }
-            if (MappingContext.hasStaticZeroArgMethodNamed(scanner, sharedConfigDesc, "isProxyEnabled")) {
-                ctx.addMethod("SharedConfig", "isProxyEnabled", "isProxyEnabled");
-            }
         }
         LiquidGlassResolver.resolveLiquidGlass(ctx, scanner, sharedConfigDesc);
 
@@ -301,6 +295,8 @@ public final class SharedConfigResolver {
             for (DexScanner.FieldInfo rf : scanner.getReadStaticFieldsInMethod(
                     sharedConfigDesc, m.name, m.paramDescs, sharedConfigDesc)) {
                 if ("Ljava/util/ArrayList;".equals(rf.typeDesc)
+                        || "Ljava/util/LinkedList;".equals(rf.typeDesc)
+                        || "Ljava/util/List;".equals(rf.typeDesc)
                         || "Ljava/util/concurrent/CopyOnWriteArrayList;".equals(rf.typeDesc)) {
                     listField = rf.name;
                     break;
@@ -335,14 +331,14 @@ public final class SharedConfigResolver {
         }
 
         // Locate SharedConfig.deleteProxy(ProxyInfo) -> void
-        String deleteProxyMethod = null;
-        if (MappingContext.hasMethodNamed(scanner, sharedConfigDesc, "deleteProxy")) {
-            deleteProxyMethod = "deleteProxy";
-        } else {
-            deleteProxyMethod = scanner.findSingleMethod(sharedConfigDesc, true, "V", proxyInfoDesc);
-        }
+        String deleteProxyMethod = resolveDeleteProxyMethod(scanner, sharedConfigDesc, proxyInfoDesc, proxyListField);
         if (deleteProxyMethod != null) {
             ctx.addMethod("SharedConfig", "deleteProxy", deleteProxyMethod);
+        }
+
+        // ExteraGram / AyuGram delegate addProxy & deleteProxy to a singleton ProxyController
+        if (addProxyMethod == null || deleteProxyMethod == null) {
+            resolveProxyController(ctx, scanner, sharedConfigDesc, proxyInfoDesc);
         }
 
         // Resolve ProxyInfo#checking, available, availableCheckTime
@@ -381,6 +377,7 @@ public final class SharedConfigResolver {
         if (checkTimeField != null) ctx.addField("ProxyInfo", "availableCheckTime", checkTimeField);
 
         // Telegram 13.4+ wraps address/port/secret inside a ProxyData value object parsed from Uri
+        String proxyDataDesc = null;
         for (DexScanner.MethodInfo m : scanner.getMethods(proxyInfoDesc)) {
             if (!"<init>".equals(m.name) || m.paramDescs.length != 1) continue;
             String candidateDataDesc = m.paramDescs[0];
@@ -392,14 +389,201 @@ public final class SharedConfigResolver {
             String parseUriMethod = scanner.findSingleMethod(
                     candidateDataDesc, true, candidateDataDesc, "Landroid/net/Uri;");
             if (parseUriMethod != null) {
+                proxyDataDesc = candidateDataDesc;
                 ctx.addClass(ClassNames.PROXY_DATA, candidateDataDesc);
                 ctx.addMethod("ProxyData", "parse", parseUriMethod);
                 String dataField = scanner.findSingleField(proxyInfoDesc, false, candidateDataDesc);
                 if (dataField != null) {
                     ctx.addField("ProxyInfo", "proxy", dataField);
                 }
+                String fromPrefsMethod = scanner.findSingleMethod(
+                        candidateDataDesc, true, candidateDataDesc, "Landroid/content/SharedPreferences;");
+                if (fromPrefsMethod != null) {
+                    ctx.addMethod("ProxyData", "fromSharedPreferences", fromPrefsMethod);
+                }
+                String getLinkMethod = resolveProxyDataGetLink(scanner, candidateDataDesc);
+                if (getLinkMethod != null) {
+                    ctx.addMethod("ProxyData", "getLink", getLinkMethod);
+                }
                 break;
             }
+        }
+
+        resolveConnectionsManagerSetProxy(ctx, scanner, proxyDataDesc, proxyInfoDesc);
+    }
+
+    private static String resolveProxyDataGetLink(DexScanner scanner, String proxyDataDesc) {
+        String longCand = null;
+        boolean longAmbig = false;
+        for (DexScanner.MethodInfo m : scanner.getMethods(proxyDataDesc)) {
+            if (m.isStatic || m.paramDescs.length != 0 || !"Ljava/lang/String;".equals(m.returnDesc)
+                    || "toString".equals(m.name)) {
+                continue;
+            }
+            if ("getLink".equals(m.name)) {
+                return m.name;
+            }
+            if (m.getInsnsSize() >= 20) {
+                if (longCand == null) {
+                    longCand = m.name;
+                } else if (!longCand.equals(m.name)) {
+                    longAmbig = true;
+                }
+            }
+        }
+        return !longAmbig ? longCand : null;
+    }
+
+    private static String resolveDeleteProxyMethod(
+            DexScanner scanner, String sharedConfigDesc, String proxyInfoDesc, String proxyListField) {
+        if (MappingContext.hasMethodNamed(scanner, sharedConfigDesc, "deleteProxy")) {
+            return "deleteProxy";
+        }
+        String singleCand = null;
+        int totalCount = 0;
+        String structCand = null;
+        int structCount = 0;
+        for (DexScanner.MethodInfo m : scanner.getMethods(sharedConfigDesc)) {
+            if (!m.isStatic || !"V".equals(m.returnDesc)
+                    || m.paramDescs.length != 1 || !proxyInfoDesc.equals(m.paramDescs[0])) {
+                continue;
+            }
+            singleCand = m.name;
+            totalCount++;
+
+            boolean readsList = proxyListField == null;
+            if (!readsList) {
+                for (DexScanner.FieldInfo rf : scanner.getReadStaticFieldsInMethod(
+                        sharedConfigDesc, m.name, m.paramDescs, sharedConfigDesc)) {
+                    if (proxyListField.equals(rf.name)) {
+                        readsList = true;
+                        break;
+                    }
+                }
+            }
+            if (readsList && methodCallsCollectionRemove(scanner, sharedConfigDesc, m)) {
+                structCand = m.name;
+                structCount++;
+            }
+        }
+        if (structCount == 1) return structCand;
+        return totalCount == 1 ? singleCand : null;
+    }
+
+    private static boolean methodCallsCollectionRemove(
+            DexScanner scanner, String ownerDesc, DexScanner.MethodInfo m) {
+        for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(ownerDesc, m.name, m.paramDescs, null)) {
+            if ("remove".equals(ref.name)
+                    && ref.paramDescs.length == 1
+                    && "Ljava/lang/Object;".equals(ref.paramDescs[0])) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static void resolveProxyController(
+            MappingContext ctx, DexScanner scanner, String sharedConfigDesc, String proxyInfoDesc) {
+        String pcDesc = null;
+        String knownDesc = "Lcom/exteragram/messenger/proxy/ProxyController;";
+        if (MappingContext.hasClass(scanner, knownDesc)) {
+            pcDesc = knownDesc;
+        } else {
+            for (DexScanner.MethodInfo m : scanner.getMethods(sharedConfigDesc)) {
+                if (!m.isStatic || !"V".equals(m.returnDesc) || m.paramDescs.length != 0) continue;
+                for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
+                        sharedConfigDesc, m.name, m.paramDescs, null)) {
+                    if (ref.paramDescs.length != 0 || !ref.ownerDesc.equals(ref.returnDesc)) continue;
+                    String cand = ref.ownerDesc;
+                    if (cand.equals(sharedConfigDesc)
+                            || cand.startsWith("Ljava/")
+                            || cand.startsWith("Landroid/")) {
+                        continue;
+                    }
+                    if (scanner.findSingleMethod(cand, false, proxyInfoDesc, proxyInfoDesc) != null) {
+                        pcDesc = cand;
+                        break;
+                    }
+                }
+                if (pcDesc != null) break;
+            }
+        }
+        if (pcDesc == null) return;
+
+        String getInst = MappingContext.hasMethodNamed(scanner, pcDesc, "getInstance")
+                ? "getInstance"
+                : scanner.findSingleMethod(pcDesc, true, pcDesc);
+        if (getInst == null) return;
+
+        String addMethod = null;
+        String deleteMethod = null;
+        String deleteStruct = null;
+        int deleteStructCount = 0;
+        String deleteAny = null;
+        int deleteAnyCount = 0;
+        for (DexScanner.MethodInfo m : scanner.getMethods(pcDesc)) {
+            if (m.isStatic || m.paramDescs.length != 1 || !proxyInfoDesc.equals(m.paramDescs[0])) continue;
+            if (proxyInfoDesc.equals(m.returnDesc)) {
+                if ("addProxy".equals(m.name) || addMethod == null) {
+                    addMethod = m.name;
+                }
+            } else if ("V".equals(m.returnDesc)) {
+                if ("deleteProxy".equals(m.name)) {
+                    deleteMethod = m.name;
+                }
+                deleteAny = m.name;
+                deleteAnyCount++;
+                if (methodCallsCollectionRemove(scanner, pcDesc, m)) {
+                    deleteStruct = m.name;
+                    deleteStructCount++;
+                }
+            }
+        }
+        if (deleteMethod == null) {
+            deleteMethod = deleteStructCount == 1 ? deleteStruct : (deleteAnyCount == 1 ? deleteAny : null);
+        }
+        if (addMethod == null && deleteMethod == null) return;
+
+        ctx.addClass(ClassNames.PROXY_CONTROLLER, pcDesc);
+        ctx.addMethod("ProxyController", "getInstance", getInst);
+        if (addMethod != null) {
+            ctx.addMethod("ProxyController", "addProxy", addMethod);
+        }
+        if (deleteMethod != null) {
+            ctx.addMethod("ProxyController", "deleteProxy", deleteMethod);
+        }
+    }
+
+    private static void resolveConnectionsManagerSetProxy(
+            MappingContext ctx, DexScanner scanner, String proxyDataDesc, String proxyInfoDesc) {
+        String cmDesc = ctx.resolvedDescOrRaw(ClassNames.CONNECTIONS_MANAGER);
+        if (cmDesc == null) return;
+        String matched = null;
+        for (DexScanner.MethodInfo m : scanner.getMethods(cmDesc)) {
+            if (!m.isStatic || !"V".equals(m.returnDesc)) continue;
+            if (m.paramDescs.length == 2 && "Z".equals(m.paramDescs[0])
+                    && (m.paramDescs[1].equals(proxyDataDesc) || m.paramDescs[1].equals(proxyInfoDesc))) {
+                matched = m.name;
+                if ("setProxySettings".equals(m.name)) break;
+            }
+        }
+        if (matched == null) {
+            for (DexScanner.MethodInfo m : scanner.getMethods(cmDesc)) {
+                if (!m.isStatic || !"V".equals(m.returnDesc)) continue;
+                if (m.paramDescs.length == 6
+                        && "Z".equals(m.paramDescs[0])
+                        && "Ljava/lang/String;".equals(m.paramDescs[1])
+                        && "I".equals(m.paramDescs[2])
+                        && "Ljava/lang/String;".equals(m.paramDescs[3])
+                        && "Ljava/lang/String;".equals(m.paramDescs[4])
+                        && "Ljava/lang/String;".equals(m.paramDescs[5])) {
+                    matched = m.name;
+                    if ("setProxySettings".equals(m.name)) break;
+                }
+            }
+        }
+        if (matched != null) {
+            ctx.addMethod("ConnectionsManager", "setProxySettings", matched);
         }
     }
 

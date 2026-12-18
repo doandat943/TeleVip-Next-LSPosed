@@ -31,7 +31,6 @@ final class ProxyScraperReflect {
         Method isEnabled;
         Method onBindViewHolder;
         Method notifyDataSetChanged;
-        Method notifyItemChanged;
     }
 
     private static final Map<Class<?>, AdapterMethods> ADAPTER_METHOD_CACHE =
@@ -237,14 +236,12 @@ final class ProxyScraperReflect {
         }
         if (rvAdapterCls != null) {
             am.notifyDataSetChanged = resolveRvAdapterNotifyAll(rvAdapterCls);
-            am.notifyItemChanged = resolveRvAdapterNotifyItem(rvAdapterCls);
         }
         if (am.getItemViewType != null) am.getItemViewType.setAccessible(true);
         if (am.getItemId != null) am.getItemId.setAccessible(true);
         if (am.isEnabled != null) am.isEnabled.setAccessible(true);
         if (am.onBindViewHolder != null) am.onBindViewHolder.setAccessible(true);
         if (am.notifyDataSetChanged != null) am.notifyDataSetChanged.setAccessible(true);
-        if (am.notifyItemChanged != null) am.notifyItemChanged.setAccessible(true);
         return am;
     }
 
@@ -254,19 +251,6 @@ final class ProxyScraperReflect {
         for (String name : new String[]{mapped, "notifyDataSetChanged"}) {
             if (name == null || name.isEmpty()) continue;
             Method m = ReflectHelper.findMethodExactIfExists(rvAdapterCls, name);
-            if (m != null && !Modifier.isStatic(m.getModifiers()) && m.getReturnType() == void.class) {
-                return m;
-            }
-        }
-        return null;
-    }
-
-    static Method resolveRvAdapterNotifyItem(Class<?> rvAdapterCls) {
-        if (rvAdapterCls == null) return null;
-        String mapped = Obfuscate.getMethodName("RecyclerView$Adapter", "notifyItemChanged");
-        for (String name : new String[]{mapped, "notifyItemChanged"}) {
-            if (name == null || name.isEmpty()) continue;
-            Method m = ReflectHelper.findMethodExactIfExists(rvAdapterCls, name, int.class);
             if (m != null && !Modifier.isStatic(m.getModifiers()) && m.getReturnType() == void.class) {
                 return m;
             }

@@ -22,6 +22,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 
 public class ProxyScraperTest {
@@ -421,7 +422,6 @@ public class ProxyScraperTest {
     private static final class MockObfuscatedRvAdapter {
         public void a() {}
         public void f() {}
-        public void g(int pos) {}
     }
 
     @Test
@@ -430,20 +430,53 @@ public class ProxyScraperTest {
         try {
             Map<String, String> methods = new LinkedHashMap<>();
             methods.put("RecyclerView$Adapter#notifyDataSetChanged", "f");
-            methods.put("RecyclerView$Adapter#notifyItemChanged", "g");
             ObfuscationManager.setCurrentForTest(ClientObfuscationData.fromMaps(null, null, methods, null));
 
             Method notifyAll = ProxyScraperReflect.resolveRvAdapterNotifyAll(MockObfuscatedRvAdapter.class);
             assertNotNull(notifyAll);
             assertEquals("f", notifyAll.getName());
 
-            Method notifyItem = ProxyScraperReflect.resolveRvAdapterNotifyItem(MockObfuscatedRvAdapter.class);
-            assertNotNull(notifyItem);
-            assertEquals("g", notifyItem.getName());
-
             // Without mapping, must NOT randomly grab unrelated a()
             ObfuscationManager.setCurrentForTest(ClientObfuscationData.fromMaps(null, null, null, null));
             assertNull(ProxyScraperReflect.resolveRvAdapterNotifyAll(MockObfuscatedRvAdapter.class));
+        } finally {
+            ObfuscationManager.setCurrentForTest(prev);
+        }
+    }
+
+    @SuppressWarnings("unused")
+    private static final class MockObfuscatedProxyData {
+        boolean dangerousSideEffectCalled = false;
+
+        public String a() {
+            dangerousSideEffectCalled = true;
+            return "not-a-link";
+        }
+
+        public String e() {
+            return "https://t.me/proxy?server=1.2.3.4&port=443&secret=dd00112233";
+        }
+    }
+
+    @Test
+    public void resolveProxyLinkMethodUsesMappedGetLinkWithoutBlindInvocation() throws Exception {
+        ClientObfuscationData prev = ObfuscationManager.peekCurrent();
+        try {
+            Map<String, String> methods = new LinkedHashMap<>();
+            methods.put("ProxyData#getLink", "e");
+            ObfuscationManager.setCurrentForTest(ClientObfuscationData.fromMaps(null, null, methods, null));
+
+            MockObfuscatedProxyData data = new MockObfuscatedProxyData();
+            Method m = ProxyScraperStore.resolveProxyLinkMethod(MockObfuscatedProxyData.class);
+            assertNotNull(m);
+            assertEquals("e", m.getName());
+            assertEquals("https://t.me/proxy?server=1.2.3.4&port=443&secret=dd00112233", m.invoke(data));
+            assertFalse("Must never blindly invoke unrelated zero-arg String methods", data.dangerousSideEffectCalled);
+
+            // Without mapping, returns null cleanly instead of invoking unknown methods
+            ObfuscationManager.setCurrentForTest(ClientObfuscationData.fromMaps(null, null, null, null));
+            assertNull(ProxyScraperStore.resolveProxyLinkMethod(MockObfuscatedProxyData.class));
+            assertFalse(data.dangerousSideEffectCalled);
         } finally {
             ObfuscationManager.setCurrentForTest(prev);
         }
@@ -515,5 +548,69 @@ public class ProxyScraperTest {
     public void percentDecodeHandlesMultiByteUtf8SurrogateEmojiAndPercentEscapes() {
         String input = "\uD83D\uDE80%2F%C4%91\u0103ng%20nh%E1%BA%ADp+\uD83D\uDD11";
         assertEquals("\uD83D\uDE80/đăng nhập+\uD83D\uDD11", ProxyScraperParser.percentDecode(input));
+    }
+
+    public static final class DummyProxyInfo {
+        final String id;
+        DummyProxyInfo(String id) { this.id = id; }
+    }
+
+    public static final class AmbiguousSharedConfig {
+        public static void setCurrent(DummyProxyInfo p) {}
+        public static void deleteReal(DummyProxyInfo p) {}
+    }
+
+    public static final class ExteraStyleSharedConfig {
+        // ExteraGram / AyuGram moved addProxy and deleteProxy out of SharedConfig
+    }
+
+    public static final class FakeProxyController {
+        static final FakeProxyController INSTANCE = new FakeProxyController();
+        DummyProxyInfo lastAdded;
+        DummyProxyInfo lastDeleted;
+
+        public static FakeProxyController getInstance() {
+            return INSTANCE;
+        }
+
+        public DummyProxyInfo addProxy(DummyProxyInfo p) {
+            lastAdded = p;
+            return p;
+        }
+
+        public void removeProxy(DummyProxyInfo p) {
+            // metadata-only sibling method that must not be confused with deleteProxy
+        }
+
+        public void deleteProxy(DummyProxyInfo p) {
+            lastDeleted = p;
+        }
+    }
+
+    @Test
+    public void resolveProxyOpRefusesAmbiguousStaticMethodsAndDelegatesToProxyController() throws Exception {
+        // Ambiguous unmapped SharedConfig (two static (ProxyInfo)->void methods) must fail closed
+        ProxyScraperStore.ProxyOp ambiguous = ProxyScraperStore.resolveProxyOp(
+                AmbiguousSharedConfig.class, null, "deleteProxy", void.class, DummyProxyInfo.class);
+        assertNull("must not blindly pick setCurrentProxy over deleteProxy", ambiguous);
+
+        // ExteraGram/AyuGram layout delegates cleanly to ProxyController.getInstance()
+        FakeProxyController.INSTANCE.lastAdded = null;
+        FakeProxyController.INSTANCE.lastDeleted = null;
+
+        ProxyScraperStore.ProxyOp addOp = ProxyScraperStore.resolveProxyOp(
+                ExteraStyleSharedConfig.class, FakeProxyController.class,
+                "addProxy", DummyProxyInfo.class, DummyProxyInfo.class);
+        assertNotNull(addOp);
+        DummyProxyInfo sample = new DummyProxyInfo("p1");
+        assertSame(sample, addOp.invoke(sample));
+        assertSame(sample, FakeProxyController.INSTANCE.lastAdded);
+
+        ProxyScraperStore.ProxyOp delOp = ProxyScraperStore.resolveProxyOp(
+                ExteraStyleSharedConfig.class, FakeProxyController.class,
+                "deleteProxy", void.class, DummyProxyInfo.class);
+        assertNotNull(delOp);
+        delOp.invoke(sample);
+        assertSame(sample, FakeProxyController.INSTANCE.lastDeleted);
     }
 }

@@ -48,6 +48,18 @@ public class ConnectionsManager {
         return -1;
     }
 
+    public void cancelRequest(int reqId, boolean notifyServer) {
+        if (connectionsManager == null || reqId <= 0) return;
+        Method m = MappedReflect.resolveMethod(
+                connectionsManager.getClass(), "ConnectionsManager", "cancelRequest", int.class, boolean.class);
+        if (m != null && !Modifier.isStatic(m.getModifiers())) {
+            try {
+                m.setAccessible(true);
+                m.invoke(connectionsManager, reqId, notifyServer);
+            } catch (Throwable ignored) {}
+        }
+    }
+
     public int getCurrentTime() {
         return callZeroArgInt("getCurrentTime");
     }

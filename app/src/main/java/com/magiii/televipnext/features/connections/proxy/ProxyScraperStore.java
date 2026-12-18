@@ -4,10 +4,9 @@ import android.net.Uri;
 
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
-import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.core.logging.Logger;
+import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.core.utils.MainThread;
-import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
 import com.magiii.televipnext.core.utils.Utils;
 import com.magiii.televipnext.xposed.ReflectHelper;
 
@@ -30,7 +29,6 @@ final class ProxyScraperStore {
 
     private static final Object MISSING_MEMBER = new Object();
     private static final Map<Class<?>, Object> PROXY_DATA_FIELD_CACHE = new ConcurrentHashMap<>();
-    private static final Map<Class<?>, Method> LINK_METHOD_CACHE = new ConcurrentHashMap<>();
 
     interface CleanCallback {
         void onComplete(CleanResult result);
@@ -70,13 +68,12 @@ final class ProxyScraperStore {
                 return;
             }
 
-            final Method deleteMethod = resolveDeleteProxyMethod(sharedConfigCls, proxyInfoCls);
-            if (deleteMethod == null) {
-                Logger.w("ProxyScraper: SharedConfig.deleteProxy not found");
+            final ProxyOp deleteOp = resolveProxyOp(sharedConfigCls, "deleteProxy", void.class, proxyInfoCls);
+            if (deleteOp == null) {
+                Logger.w("ProxyScraper: deleteProxy not found on SharedConfig or ProxyController");
                 if (callback != null) callback.onComplete(new CleanResult(true, false, 0));
                 return;
             }
-            deleteMethod.setAccessible(true);
 
             final int[] cursor = {0};
             final int[] removed = {0};
@@ -86,7 +83,7 @@ final class ProxyScraperStore {
                     int end = Math.min(cursor[0] + stepSize, deadProxies.size());
                     for (int i = cursor[0]; i < end; i++) {
                         try {
-                            deleteMethod.invoke(null, deadProxies.get(i));
+                            deleteOp.invoke(deadProxies.get(i));
                             removed[0]++;
                         } catch (Throwable err) {
                             Logger.w("ProxyScraper: deleteProxy failed -> " + err);
@@ -108,46 +105,10 @@ final class ProxyScraperStore {
     }
 
     static int countDeadProxies() {
-        try {
-            Class<?> sharedConfigCls = ClassLoad.getClass(ClassNames.SHARED_CONFIG, Utils.classLoader, false);
-            Class<?> proxyInfoCls = ClassLoad.getClass(ClassNames.PROXY_INFO, Utils.classLoader, false);
-            if (sharedConfigCls == null || proxyInfoCls == null) return 0;
-
-            Field listField = MappedReflect.resolveField(sharedConfigCls, "SharedConfig", "proxyList");
-            if (listField == null) return 0;
-            Object rawList = listField.get(null);
-            if (!(rawList instanceof List)) return 0;
-            List<?> list = (List<?>) rawList;
-
-            Field curField = MappedReflect.resolveField(sharedConfigCls, "SharedConfig", "currentProxy");
-            Object currentProxy = curField != null ? curField.get(null) : null;
-
-            Field checkingF = MappedReflect.resolveField(proxyInfoCls, "ProxyInfo", "checking");
-            Field availableF = MappedReflect.resolveField(proxyInfoCls, "ProxyInfo", "available");
-            Field checkTimeF = MappedReflect.resolveField(proxyInfoCls, "ProxyInfo", "availableCheckTime");
-            if (checkingF == null || availableF == null || checkTimeF == null) return 0;
-
-            int deadCount = 0;
-            int size = list.size();
-            for (int i = 0; i < size; i++) {
-                Object item;
-                try {
-                    item = list.get(i);
-                } catch (IndexOutOfBoundsException ignored) {
-                    break;
-                }
-                if (item == null || item == currentProxy) continue;
-                boolean checking = checkingF.getBoolean(item);
-                boolean available = availableF.getBoolean(item);
-                long checkTime = checkTimeF.getLong(item);
-                if (ProxyScraperParser.isProxyDead(false, checking, available, checkTime)) {
-                    deadCount++;
-                }
-            }
-            return deadCount;
-        } catch (Throwable ignored) {
-            return 0;
-        }
+        Class<?> sharedConfigCls = ClassLoad.getClass(ClassNames.SHARED_CONFIG, Utils.classLoader, false);
+        Class<?> proxyInfoCls = ClassLoad.getClass(ClassNames.PROXY_INFO, Utils.classLoader, false);
+        if (sharedConfigCls == null || proxyInfoCls == null) return 0;
+        return collectDeadProxies(sharedConfigCls, proxyInfoCls).size();
     }
 
     private static List<Object> collectDeadProxies(Class<?> sharedConfigCls, Class<?> proxyInfoCls) {
@@ -201,7 +162,7 @@ final class ProxyScraperStore {
                     Object data = proxyDataField.get(item);
                     if (data != null) linkHolder = data;
                 }
-                Method linkMethod = resolveProxyLinkMethod(linkHolder);
+                Method linkMethod = resolveProxyLinkMethod(linkHolder.getClass());
                 String dedupKey = null;
                 if (linkMethod != null && linkMethod.getDeclaringClass().isInstance(linkHolder)) {
                     Object rawUrl = linkMethod.invoke(linkHolder);
@@ -221,6 +182,22 @@ final class ProxyScraperStore {
         return keys;
     }
 
+    static Method resolveProxyLinkMethod(Class<?> holderCls) {
+        if (holderCls == null) return null;
+        Method m = MappedReflect.resolveMethodInHierarchy(holderCls, "ProxyData", "getLink");
+        if (m != null && !Modifier.isStatic(m.getModifiers())
+                && m.getReturnType() == String.class && m.getParameterTypes().length == 0) {
+            return m;
+        }
+        Method fallback = ReflectHelper.findMethodExactIfExists(holderCls, "getUrl");
+        if (fallback != null && !Modifier.isStatic(fallback.getModifiers())
+                && fallback.getReturnType() == String.class) {
+            fallback.setAccessible(true);
+            return fallback;
+        }
+        return null;
+    }
+
     private static Field resolveProxyDataField(Class<?> itemCls, Class<?> proxyDataCls) {
         if (itemCls == null) return null;
         Object cached = PROXY_DATA_FIELD_CACHE.get(itemCls);
@@ -229,80 +206,19 @@ final class ProxyScraperStore {
 
         Field f = MappedReflect.resolveField(itemCls, "ProxyInfo", "proxy");
         if (f == null && proxyDataCls != null) {
-            f = findInstanceFieldOfType(itemCls, proxyDataCls);
+            for (Class<?> c = itemCls; c != null && c != Object.class; c = c.getSuperclass()) {
+                for (Field cand : c.getDeclaredFields()) {
+                    if (!Modifier.isStatic(cand.getModifiers()) && cand.getType() == proxyDataCls) {
+                        cand.setAccessible(true);
+                        f = cand;
+                        break;
+                    }
+                }
+                if (f != null) break;
+            }
         }
         PROXY_DATA_FIELD_CACHE.put(itemCls, f != null ? f : MISSING_MEMBER);
         return f;
-    }
-
-    private static Method resolveProxyLinkMethod(Object holder) {
-        if (holder == null) return null;
-        Class<?> holderCls = holder.getClass();
-        Method cached = LINK_METHOD_CACHE.get(holderCls);
-        if (cached != null) return cached;
-
-        for (String name : new String[]{"getLink", "getUrl"}) {
-            Method direct = findZeroArgStringMethod(holderCls, name);
-            if (direct != null) {
-                direct.setAccessible(true);
-                LINK_METHOD_CACHE.put(holderCls, direct);
-                return direct;
-            }
-        }
-
-        // Probe declared zero-arg String methods; recognize both MTProto and SOCKS links so item 0
-        // being SOCKS5 never suppresses method discovery or falsely latches missing.
-        for (Class<?> c = holderCls; c != null && c != Object.class; c = c.getSuperclass()) {
-            for (Method m : c.getDeclaredMethods()) {
-                if (Modifier.isStatic(m.getModifiers())
-                        || m.getReturnType() != String.class
-                        || m.getParameterTypes().length != 0
-                        || "toString".equals(m.getName())) {
-                    continue;
-                }
-                try {
-                    m.setAccessible(true);
-                    Object res = m.invoke(holder);
-                    if (res instanceof String && isRecognizedProxyOrSocksUrl((String) res)) {
-                        LINK_METHOD_CACHE.put(holderCls, m);
-                        return m;
-                    }
-                } catch (Throwable ignored) {}
-            }
-        }
-        return null;
-    }
-
-    private static Method findZeroArgStringMethod(Class<?> cls, String name) {
-        for (Class<?> c = cls; c != null && c != Object.class; c = c.getSuperclass()) {
-            Method m = ReflectHelper.findMethodExactIfExists(c, name);
-            if (m != null && !Modifier.isStatic(m.getModifiers()) && m.getReturnType() == String.class) {
-                return m;
-            }
-        }
-        return null;
-    }
-
-    private static boolean isRecognizedProxyOrSocksUrl(String raw) {
-        if (raw == null || raw.isEmpty()) return false;
-        String lower = raw.trim().toLowerCase(java.util.Locale.US);
-        return lower.startsWith("https://t.me/proxy")
-                || lower.startsWith("https://t.me/socks")
-                || lower.startsWith("tg://proxy")
-                || lower.startsWith("tg://socks")
-                || ProxyScraperParser.parseProxyUrl(raw) != null;
-    }
-
-    private static Field findInstanceFieldOfType(Class<?> cls, Class<?> targetType) {
-        for (Class<?> c = cls; c != null && c != Object.class; c = c.getSuperclass()) {
-            for (Field f : c.getDeclaredFields()) {
-                if (!Modifier.isStatic(f.getModifiers()) && f.getType() == targetType) {
-                    f.setAccessible(true);
-                    return f;
-                }
-            }
-        }
-        return null;
     }
 
     private static String extractDedupKeyFromClassicProxyInfo(Object item) {
@@ -338,21 +254,19 @@ final class ProxyScraperStore {
                 return;
             }
 
-            final Method addProxyMethod = resolveAddProxyMethod(sharedConfigCls, proxyInfoCls);
-            if (addProxyMethod == null) {
-                Logger.w("ProxyScraper: SharedConfig.addProxy not found");
+            final ProxyOp addProxyOp = resolveProxyOp(sharedConfigCls, "addProxy", proxyInfoCls, proxyInfoCls);
+            if (addProxyOp == null) {
+                Logger.w("ProxyScraper: addProxy not found on SharedConfig or ProxyController");
                 if (callback != null) callback.onComplete(0);
                 return;
             }
-            addProxyMethod.setAccessible(true);
 
-            // Detect Telegram 13.4+ ProxyData(Uri) vs classic 5-arg ProxyInfo constructor
+            // Detect Telegram 13.4+ ProxyData.parse(Uri) vs classic 5-arg ProxyInfo constructor
             Class<?> proxyDataCls = ClassLoad.getClass(ClassNames.PROXY_DATA, Utils.classLoader, false);
             Method resolvedParseUri = null;
             Constructor<?> resolvedDataCtor = null;
             if (proxyDataCls != null) {
-                String parseName = Obfuscate.getMethodName("ProxyData", "parse");
-                resolvedParseUri = ReflectHelper.findMethodExactIfExists(proxyDataCls, parseName, Uri.class);
+                resolvedParseUri = MappedReflect.resolveMethod(proxyDataCls, "ProxyData", "parse", Uri.class);
                 if (resolvedParseUri == null) {
                     for (Method m : proxyDataCls.getDeclaredMethods()) {
                         if (Modifier.isStatic(m.getModifiers())
@@ -394,7 +308,7 @@ final class ProxyScraperStore {
             final int[] cursor = {items.size() - 1};
             final int[] added = {0};
 
-            // Iterate oldest-to-newest across frames so SharedConfig.addProxy (which prepends at 0)
+            // Iterate oldest-to-newest across frames so addProxy (which prepends at 0)
             // leaves newest scraped proxies at the top without blocking the UI thread.
             Runnable batchRunner = new Runnable() {
                 @Override
@@ -411,7 +325,7 @@ final class ProxyScraperStore {
                             } else {
                                 candidate = classicCtor.newInstance(sp.server, sp.port, "", "", sp.secret);
                             }
-                            Object returned = addProxyMethod.invoke(null, candidate);
+                            Object returned = addProxyOp.invoke(candidate);
                             if (returned == candidate) {
                                 added[0]++;
                             }
@@ -434,41 +348,101 @@ final class ProxyScraperStore {
         }
     }
 
-    private static Method resolveAddProxyMethod(Class<?> sharedConfigCls, Class<?> proxyInfoCls) {
-        String mapped = Obfuscate.getMethodName("SharedConfig", "addProxy");
-        Method m = ReflectHelper.findMethodExactIfExists(sharedConfigCls, mapped, proxyInfoCls);
-        if (m != null && Modifier.isStatic(m.getModifiers())) return m;
-        if (!"addProxy".equals(mapped)) {
-            m = ReflectHelper.findMethodExactIfExists(sharedConfigCls, "addProxy", proxyInfoCls);
-            if (m != null && Modifier.isStatic(m.getModifiers())) return m;
+    static final class ProxyOp {
+        final Object receiver;
+        final Method method;
+
+        ProxyOp(Object receiver, Method method) {
+            this.receiver = receiver;
+            this.method = method;
+            this.method.setAccessible(true);
         }
-        for (Method cand : sharedConfigCls.getDeclaredMethods()) {
-            if (Modifier.isStatic(cand.getModifiers())
-                    && cand.getReturnType() == proxyInfoCls
-                    && cand.getParameterTypes().length == 1
-                    && cand.getParameterTypes()[0] == proxyInfoCls) {
-                return cand;
+
+        Object invoke(Object proxyInfo) throws Exception {
+            return method.invoke(receiver, proxyInfo);
+        }
+    }
+
+    private static ProxyOp resolveProxyOp(
+            Class<?> sharedConfigCls, String logicalName, Class<?> returnType, Class<?> paramType) {
+        Class<?> controllerCls = ClassLoad.getClass(ClassNames.PROXY_CONTROLLER, Utils.classLoader, false);
+        return resolveProxyOp(sharedConfigCls, controllerCls, logicalName, returnType, paramType);
+    }
+
+    static ProxyOp resolveProxyOp(
+            Class<?> sharedConfigCls,
+            Class<?> proxyControllerCls,
+            String logicalName,
+            Class<?> returnType,
+            Class<?> paramType) {
+        if (sharedConfigCls != null) {
+            Method m = MappedReflect.resolveMethod(sharedConfigCls, "SharedConfig", logicalName, paramType);
+            if (m != null && Modifier.isStatic(m.getModifiers()) && m.getReturnType() == returnType) {
+                return new ProxyOp(null, m);
+            }
+            Method unique = findUniqueSingleArgMethod(sharedConfigCls, true, returnType, paramType);
+            if (unique != null) {
+                return new ProxyOp(null, unique);
+            }
+        }
+        if (proxyControllerCls != null) {
+            Object controller = resolveProxyControllerInstance(proxyControllerCls);
+            if (controller != null) {
+                Method m = MappedReflect.resolveMethod(proxyControllerCls, "ProxyController", logicalName, paramType);
+                if (m != null && !Modifier.isStatic(m.getModifiers()) && m.getReturnType() == returnType) {
+                    return new ProxyOp(controller, m);
+                }
+                Method exact = ReflectHelper.findMethodExactIfExists(proxyControllerCls, logicalName, paramType);
+                if (exact != null && !Modifier.isStatic(exact.getModifiers()) && exact.getReturnType() == returnType) {
+                    return new ProxyOp(controller, exact);
+                }
+                Method unique = findUniqueSingleArgMethod(proxyControllerCls, false, returnType, paramType);
+                if (unique != null) {
+                    return new ProxyOp(controller, unique);
+                }
             }
         }
         return null;
     }
 
-    private static Method resolveDeleteProxyMethod(Class<?> sharedConfigCls, Class<?> proxyInfoCls) {
-        String mapped = Obfuscate.getMethodName("SharedConfig", "deleteProxy");
-        Method m = ReflectHelper.findMethodExactIfExists(sharedConfigCls, mapped, proxyInfoCls);
-        if (m != null && Modifier.isStatic(m.getModifiers())) return m;
-        if (!"deleteProxy".equals(mapped)) {
-            m = ReflectHelper.findMethodExactIfExists(sharedConfigCls, "deleteProxy", proxyInfoCls);
-            if (m != null && Modifier.isStatic(m.getModifiers())) return m;
+    private static Object resolveProxyControllerInstance(Class<?> proxyControllerCls) {
+        try {
+            Method getInst = MappedReflect.resolveMethod(proxyControllerCls, "ProxyController", "getInstance");
+            if (getInst == null || !Modifier.isStatic(getInst.getModifiers())
+                    || getInst.getReturnType() != proxyControllerCls) {
+                getInst = null;
+                int matches = 0;
+                for (Method cand : proxyControllerCls.getDeclaredMethods()) {
+                    if (Modifier.isStatic(cand.getModifiers())
+                            && cand.getParameterTypes().length == 0
+                            && cand.getReturnType() == proxyControllerCls) {
+                        getInst = cand;
+                        matches++;
+                    }
+                }
+                if (matches != 1) return null;
+            }
+            getInst.setAccessible(true);
+            return getInst.invoke(null);
+        } catch (Throwable t) {
+            Logger.w("ProxyScraper: ProxyController.getInstance failed -> " + t);
+            return null;
         }
-        for (Method cand : sharedConfigCls.getDeclaredMethods()) {
-            if (Modifier.isStatic(cand.getModifiers())
-                    && cand.getReturnType() == void.class
+    }
+
+    private static Method findUniqueSingleArgMethod(
+            Class<?> cls, boolean wantStatic, Class<?> returnType, Class<?> paramType) {
+        Method found = null;
+        int count = 0;
+        for (Method cand : cls.getDeclaredMethods()) {
+            if (Modifier.isStatic(cand.getModifiers()) != wantStatic) continue;
+            if (cand.getReturnType() == returnType
                     && cand.getParameterTypes().length == 1
-                    && cand.getParameterTypes()[0] == proxyInfoCls) {
-                return cand;
+                    && cand.getParameterTypes()[0] == paramType) {
+                found = cand;
+                count++;
             }
         }
-        return null;
+        return count == 1 ? found : null;
     }
 }

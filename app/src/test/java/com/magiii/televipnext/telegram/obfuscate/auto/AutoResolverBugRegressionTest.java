@@ -32,8 +32,10 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import com.magiii.televipnext.telegram.clients.ClientManager;
 import com.magiii.televipnext.telegram.obfuscate.auto.core.ControllersResolver;
+import com.magiii.televipnext.telegram.obfuscate.auto.core.CoreUtilitiesResolver;
 import com.magiii.televipnext.telegram.obfuscate.auto.core.ChatActivityResolver;
 import com.magiii.televipnext.telegram.obfuscate.auto.core.MessageObjectResolver;
+import com.magiii.televipnext.telegram.obfuscate.auto.core.SharedConfigResolver;
 import com.magiii.televipnext.telegram.obfuscate.auto.features.ClientNativeSettingsResolver;
 import com.magiii.televipnext.telegram.obfuscate.auto.features.HiddenChatsResolver;
 import com.magiii.televipnext.telegram.obfuscate.auto.features.LoginAuthResolver;
@@ -1244,5 +1246,186 @@ public class AutoResolverBugRegressionTest {
             assertNull("Must not map shouldBeOpen as TranscribeButton#premium",
                     ctx.fieldMap.get("TranscribeButton#premium"));
         }
+    }
+
+    @Test
+    public void sharedConfigAndNotificationCenterResolveLinkedListProxyListProxyDataAndProxySettingsChanged() throws Exception {
+        TinyDexFixture fix = new TinyDexFixture();
+        String scDesc = "Lorg/telegram/messenger/feb;";
+        String piDesc = "Leeb;";
+        String pdDesc = "Lnv9;";
+        String cmDesc = "Lorg/telegram/tgnet/ConnectionsManager;";
+        String ncDesc = "Lzk7;";
+        String plaDesc = "Lorg/telegram/ui/ProxyListActivity;";
+
+        fix.addString("mainconfig");
+        fix.addString("saveIncomingPhotos");
+        fix.addString("addObserver allowed only in MAIN thread");
+
+        // ProxyData (nv9): static parse(Uri), static fromPrefs(SharedPreferences), short getter + long getLink()
+        ClassSpec pd = fix.addClass(pdDesc, "Ljava/lang/Object;", 0x0001);
+        MethodSpec pdParse = new MethodSpec(pdDesc, "d", new ProtoSpec(pdDesc, "Landroid/net/Uri;"), 0x0009, null, 2, 1);
+        MethodSpec pdFromPrefs = new MethodSpec(pdDesc, "c", new ProtoSpec(pdDesc, "Landroid/content/SharedPreferences;"), 0x0009, null, 2, 1);
+        MethodSpec pdShortGetter = new MethodSpec(pdDesc, "a", new ProtoSpec("Ljava/lang/String;"), 0x0001, null, 2, 1);
+        MethodSpec pdGetLink = new MethodSpec(pdDesc, "e", new ProtoSpec("Ljava/lang/String;"), 0x0001, null, 2, 1);
+        pd.methods.addAll(Arrays.asList(pdParse, pdFromPrefs, pdShortGetter, pdGetLink));
+
+        // ProxyInfo (eeb): field a:Lnv9;, ctor(Lnv9;)
+        ClassSpec pi = fix.addClass(piDesc, "Ljava/lang/Object;", 0x0001);
+        pi.fields.add(new FieldSpec(piDesc, "a", pdDesc, 0x0001));
+        pi.methods.add(new MethodSpec(piDesc, "<init>", new ProtoSpec("V", pdDesc), 0x10001, null, 2, 2));
+
+        // SharedConfig (feb): LinkedList proxyList (Nagram style), currentProxy, addProxy(eeb)->eeb,
+        // PLUS two static (ProxyInfo)->V methods: E (setCurrentProxy) and i (deleteProxy calling LinkedList.remove)
+        ClassSpec sc = fix.addClass(scDesc, "Ljava/lang/Object;", 0x0001);
+        sc.fields.add(new FieldSpec(scDesc, "w1", "Ljava/util/LinkedList;", 0x0009));
+        sc.fields.add(new FieldSpec(scDesc, "y1", piDesc, 0x0009));
+        MethodSpec scMarker = new MethodSpec(scDesc, "m", new ProtoSpec("V"), 0x0009, null, 2, 0);
+        MethodSpec scAdd = new MethodSpec(scDesc, "a", new ProtoSpec(piDesc, piDesc), 0x0009, null, 3, 1);
+        MethodSpec scSetCur = new MethodSpec(scDesc, "E", new ProtoSpec("V", piDesc), 0x0009, null, 2, 1);
+        MethodSpec scDel = new MethodSpec(scDesc, "i", new ProtoSpec("V", piDesc), 0x0009, null, 3, 1);
+        sc.methods.addAll(Arrays.asList(scMarker, scAdd, scSetCur, scDel));
+        ClassSpec llStub = fix.addClass("Ljava/util/LinkedList;", "Ljava/lang/Object;", 0x0001);
+        llStub.methods.add(new MethodSpec("Ljava/util/LinkedList;", "remove", new ProtoSpec("Z", "Ljava/lang/Object;"), 0x0001, null, 2, 2));
+
+        // ConnectionsManager: setProxySettings(Z, Lnv9;)V
+        ClassSpec cm = fix.addClass(cmDesc, "Ljava/lang/Object;", 0x0001);
+        cm.methods.add(new MethodSpec(cmDesc, "setProxySettings", new ProtoSpec("V", "Z", pdDesc), 0x0009, null, 2, 2));
+
+        // NotificationCenter (zk7): getGlobalInstance() e(), getInstance(I) f(I), postNotificationName k(I,[Obj;)V, F4/G4
+        ClassSpec nc = fix.addClass(ncDesc, "Ljava/lang/Object;", 0x0001);
+        nc.fields.add(new FieldSpec(ncDesc, "F4", "I", 0x0009));
+        nc.fields.add(new FieldSpec(ncDesc, "G4", "I", 0x0009));
+        for (int k = 0; k < 100; k++) {
+            nc.fields.add(new FieldSpec(ncDesc, "c" + k, "I", 0x0009));
+        }
+        MethodSpec ncMarker = new MethodSpec(ncDesc, "b", new ProtoSpec("V"), 0x0001, null, 2, 1);
+        MethodSpec ncGlob = new MethodSpec(ncDesc, "e", new ProtoSpec(ncDesc), 0x0009, null, 1, 0);
+        MethodSpec ncInst = new MethodSpec(ncDesc, "f", new ProtoSpec(ncDesc, "I"), 0x0009, null, 2, 1);
+        MethodSpec ncPost = new MethodSpec(ncDesc, "k", new ProtoSpec("V", "I", "[Ljava/lang/Object;"), 0x0001, null, 4, 3);
+        nc.methods.addAll(Arrays.asList(ncMarker, ncGlob, ncInst, ncPost));
+
+        // ProxyListActivity: lambda posting F4 (proxySettingsChanged) + check callback taking ProxyInfo posting G4 (proxyCheckDone)
+        ClassSpec pla = fix.addClass(plaDesc, "Ljava/lang/Object;", 0x0001);
+        MethodSpec plaToggle = new MethodSpec(plaDesc, "g0", new ProtoSpec("V"), 0x0001, null, 4, 1);
+        MethodSpec plaCheckCb = new MethodSpec(plaDesc, "cb", new ProtoSpec("V", piDesc, "J"), 0x0009, null, 4, 3);
+        pla.methods.addAll(Arrays.asList(plaToggle, plaCheckCb));
+
+        List<MethodSpec> mList = new ArrayList<>();
+        List<short[]> cList = new ArrayList<>();
+        fix.delayedCode.add(() -> {
+            mList.add(pdShortGetter);
+            cList.add(new short[]{0x0012, 0x0011}); // 2 insns
+            mList.add(pdGetLink);
+            short[] longLink = new short[24];
+            longLink[23] = 0x0011; // return-object
+            cList.add(longLink);
+            mList.add(scMarker);
+            cList.add(insnsConstStrings(new int[]{fix.strIdx.get("mainconfig"), fix.strIdx.get("saveIncomingPhotos")}));
+            mList.add(scAdd);
+            cList.add(new short[]{
+                    0x0062, (short) (int) fix.fieldIdx.get(scDesc + "#w1:Ljava/util/LinkedList;"),
+                    0x0011
+            });
+            mList.add(scSetCur);
+            cList.add(new short[]{
+                    0x0069, (short) (int) fix.fieldIdx.get(scDesc + "#y1:" + piDesc),
+                    0x000e
+            });
+            int llRemoveIdx = fix.methIdx.get("Ljava/util/LinkedList;#remove[Ljava/lang/Object;]->Z");
+            mList.add(scDel);
+            cList.add(new short[]{
+                    0x0062, (short) (int) fix.fieldIdx.get(scDesc + "#w1:Ljava/util/LinkedList;"),
+                    0x006e, (short) llRemoveIdx, 0x0000,
+                    0x000e
+            });
+            mList.add(ncMarker);
+            cList.add(insnsConstStrings(new int[]{fix.strIdx.get("addObserver allowed only in MAIN thread")}));
+            mList.add(ncPost);
+            cList.add(bigNopBody(5));
+            int postIdx = fix.methIdx.get(ncDesc + "#k[I, [Ljava/lang/Object;]->V");
+            mList.add(plaToggle);
+            cList.add(new short[]{
+                    0x0060, (short) (int) fix.fieldIdx.get(ncDesc + "#F4:I"),
+                    0x006e, (short) postIdx, 0x0000,
+                    0x000e
+            });
+            mList.add(plaCheckCb);
+            cList.add(new short[]{
+                    0x0060, (short) (int) fix.fieldIdx.get(ncDesc + "#G4:I"),
+                    0x006e, (short) postIdx, 0x0000,
+                    0x000e
+            });
+        });
+
+        DexScanner scanner = fix.buildAndOpen(mList, cList);
+        MappingContext ctx = new MappingContext(new HashMap<>(), new HashMap<>(), new HashMap<>(), new HashMap<>());
+        SharedConfigResolver.resolveSharedConfigAndBrowser(ctx, scanner, null);
+        CoreUtilitiesResolver.resolveCoreUtilities(ctx, scanner);
+
+        assertEquals("eeb", ctx.classMap.get(ClassNames.PROXY_INFO));
+        assertEquals("nv9", ctx.classMap.get(ClassNames.PROXY_DATA));
+        assertEquals("w1", ctx.fieldMap.get("SharedConfig#proxyList"));
+        assertEquals("y1", ctx.fieldMap.get("SharedConfig#currentProxy"));
+        assertEquals("a", ctx.methodMap.get("SharedConfig#addProxy"));
+        assertEquals("i", ctx.methodMap.get("SharedConfig#deleteProxy"));
+        assertEquals("a", ctx.fieldMap.get("ProxyInfo#proxy"));
+        assertEquals("d", ctx.methodMap.get("ProxyData#parse"));
+        assertEquals("c", ctx.methodMap.get("ProxyData#fromSharedPreferences"));
+        assertEquals("e", ctx.methodMap.get("ProxyData#getLink"));
+        assertEquals("setProxySettings", ctx.methodMap.get("ConnectionsManager#setProxySettings"));
+        assertEquals("e", ctx.methodMap.get("NotificationCenter#getGlobalInstance"));
+        assertEquals("F4", ctx.fieldMap.get("NotificationCenter#proxySettingsChanged"));
+    }
+
+    @Test
+    public void sharedConfigResolverFindsExteraProxyControllerWhenSharedConfigDelegates() throws Exception {
+        TinyDexFixture fix = new TinyDexFixture();
+        String scDesc = "Lorg/telegram/messenger/SharedConfig;";
+        String piDesc = "Lorg/telegram/messenger/SharedConfig$ProxyInfo;";
+        String pcDesc = "Lcom/exteragram/messenger/proxy/ProxyController;";
+
+        fix.addString("mainconfig");
+        fix.addString("saveIncomingPhotos");
+
+        ClassSpec pi = fix.addClass(piDesc, "Ljava/lang/Object;", 0x0001);
+        pi.fields.add(new FieldSpec(piDesc, "checking", "Z", 0x0001));
+        pi.fields.add(new FieldSpec(piDesc, "available", "Z", 0x0001));
+        pi.fields.add(new FieldSpec(piDesc, "availableCheckTime", "J", 0x0001));
+
+        // SharedConfig has proxyList & currentProxy, but NO addProxy or deleteProxy (ExteraGram/AyuGram layout)
+        ClassSpec sc = fix.addClass(scDesc, "Ljava/lang/Object;", 0x0001);
+        sc.fields.add(new FieldSpec(scDesc, "proxyList", "Ljava/util/ArrayList;", 0x0009));
+        sc.fields.add(new FieldSpec(scDesc, "currentProxy", piDesc, 0x0009));
+        MethodSpec scLoad = new MethodSpec(scDesc, "loadProxyList", new ProtoSpec("V"), 0x0009, null, 2, 0);
+        sc.methods.add(scLoad);
+
+        // ProxyController singleton with addProxy, removeProxy (metadata-only), and deleteProxy
+        ClassSpec pc = fix.addClass(pcDesc, "Ljava/lang/Object;", 0x0001);
+        pc.methods.add(new MethodSpec(pcDesc, "getInstance", new ProtoSpec(pcDesc), 0x0009, null, 1, 0));
+        pc.methods.add(new MethodSpec(pcDesc, "addProxy", new ProtoSpec(piDesc, piDesc), 0x0001, null, 2, 2));
+        pc.methods.add(new MethodSpec(pcDesc, "removeProxy", new ProtoSpec("V", piDesc), 0x0001, null, 2, 2));
+        pc.methods.add(new MethodSpec(pcDesc, "deleteProxy", new ProtoSpec("V", piDesc), 0x0001, null, 2, 2));
+
+        List<MethodSpec> mList = new ArrayList<>();
+        List<short[]> cList = new ArrayList<>();
+        fix.delayedCode.add(() -> {
+            mList.add(scLoad);
+            cList.add(insnsConstStrings(new int[]{fix.strIdx.get("mainconfig"), fix.strIdx.get("saveIncomingPhotos")}));
+        });
+
+        DexScanner scanner = fix.buildAndOpen(mList, cList);
+        MappingContext ctx = new MappingContext(new HashMap<>(), new HashMap<>(), new HashMap<>(), new HashMap<>());
+        SharedConfigResolver.resolveSharedConfigAndBrowser(ctx, scanner, null);
+
+        assertEquals("org.telegram.messenger.SharedConfig$ProxyInfo", ctx.classMap.get(ClassNames.PROXY_INFO));
+        assertEquals("proxyList", ctx.fieldMap.get("SharedConfig#proxyList"));
+        assertEquals("currentProxy", ctx.fieldMap.get("SharedConfig#currentProxy"));
+        assertNull(ctx.methodMap.get("SharedConfig#addProxy"));
+        assertNull(ctx.methodMap.get("SharedConfig#deleteProxy"));
+        assertEquals("com.exteragram.messenger.proxy.ProxyController", ctx.classMap.get(ClassNames.PROXY_CONTROLLER));
+        assertEquals("getInstance", ctx.methodMap.get("ProxyController#getInstance"));
+        assertEquals("addProxy", ctx.methodMap.get("ProxyController#addProxy"));
+        assertEquals("deleteProxy", ctx.methodMap.get("ProxyController#deleteProxy"));
     }
 }

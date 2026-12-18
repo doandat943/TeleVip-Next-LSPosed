@@ -23,6 +23,7 @@ public class NotificationCenter {
     private static volatile int messagesDeleted = -1;
     private static volatile int tlSchemeParseException = -1;
     private static volatile int dialogsNeedReload = -1;
+    private static volatile int proxySettingsChanged = -1;
     private static volatile Object cachedMappingEpoch;
     private static volatile Class<?> cachedAccountLookupClass;
     private static volatile Field cachedCurrentAccountField;
@@ -36,6 +37,7 @@ public class NotificationCenter {
                     messagesDeleted = -1;
                     tlSchemeParseException = -1;
                     dialogsNeedReload = -1;
+                    proxySettingsChanged = -1;
                     cachedAccountLookupClass = null;
                     cachedCurrentAccountField = null;
                     cachedInstanceArrayField = null;
@@ -153,6 +155,14 @@ public class NotificationCenter {
         return dialogsNeedReload;
     }
 
+    public static int getProxySettingsChanged() {
+        syncMappingEpoch();
+        if (proxySettingsChanged == -1) {
+            proxySettingsChanged = resolveStaticIntConstant("proxySettingsChanged");
+        }
+        return proxySettingsChanged;
+    }
+
     private static int resolveStaticIntConstant(String rawFieldName) {
         try {
             Class<?> cls = ClassLoad.getClass(ClassNames.NOTIFICATION_CENTER, Utils.classLoader, false);
@@ -196,6 +206,35 @@ public class NotificationCenter {
         });
     }
 
+    /**
+     * Posts Telegram's global {@code proxySettingsChanged} notification on the main thread
+     * so top-bar proxy icons and open {@code ProxyListActivity} instances refresh immediately.
+     */
+    public static void postProxySettingsChanged() {
+        int notifId = getProxySettingsChanged();
+        if (notifId < 0) return;
+        Runnable task = () -> postGlobalNotificationOnCurrentThread(notifId, new Object[0]);
+        if (MainThread.isMainThread()) {
+            task.run();
+        } else {
+            MainThread.post(task);
+        }
+    }
+
+    private static void postGlobalNotificationOnCurrentThread(int notifId, Object[] payload) {
+        try {
+            Class<?> cls = ClassLoad.getClass(ClassNames.NOTIFICATION_CENTER, Utils.classLoader, false);
+            if (cls == null) return;
+            Method getGlobal = MappedReflect.resolveMethod(cls, "NotificationCenter", "getGlobalInstance");
+            if (getGlobal == null || !Modifier.isStatic(getGlobal.getModifiers())) return;
+            Object instance = getGlobal.invoke(null);
+            if (instance == null) return;
+            invokePostNotification(cls, instance, notifId, payload);
+        } catch (Throwable t) {
+            Logger.e(t);
+        }
+    }
+
     private static void postNotificationOnCurrentThread(int account, int notifId, Object[] payload) {
         try {
             Class<?> cls = ClassLoad.getClass(ClassNames.NOTIFICATION_CENTER, Utils.classLoader, false);
@@ -208,31 +247,35 @@ public class NotificationCenter {
                 instance = ReflectHelper.callStaticMethod(cls, "getInstance", account);
             }
             if (instance == null) return;
-
-            String postName = Obfuscate.getMethodName("NotificationCenter", "postNotificationName");
-            Method postMethod = postName != null
-                    ? ReflectHelper.findMethodExactIfExists(cls, postName, int.class, Object[].class)
-                    : null;
-            boolean reversed = false;
-            if (postMethod == null && postName != null) {
-                postMethod = ReflectHelper.findMethodExactIfExists(cls, postName, Object[].class, int.class);
-                if (postMethod != null) {
-                    reversed = true;
-                }
-            }
-            if (postMethod == null && !"postNotificationName".equals(postName)) {
-                postMethod = ReflectHelper.findMethodExactIfExists(cls, "postNotificationName", int.class, Object[].class);
-            }
-            if (postMethod == null) return;
-            postMethod.setAccessible(true);
-            Object[] safePayload = payload != null ? payload : new Object[0];
-            if (reversed) {
-                postMethod.invoke(instance, (Object) safePayload, notifId);
-            } else {
-                postMethod.invoke(instance, notifId, (Object) safePayload);
-            }
+            invokePostNotification(cls, instance, notifId, payload);
         } catch (Throwable t) {
             Logger.e(t);
+        }
+    }
+
+    private static void invokePostNotification(Class<?> cls, Object instance, int notifId, Object[] payload)
+            throws Exception {
+        String postName = Obfuscate.getMethodName("NotificationCenter", "postNotificationName");
+        Method postMethod = postName != null
+                ? ReflectHelper.findMethodExactIfExists(cls, postName, int.class, Object[].class)
+                : null;
+        boolean reversed = false;
+        if (postMethod == null && postName != null) {
+            postMethod = ReflectHelper.findMethodExactIfExists(cls, postName, Object[].class, int.class);
+            if (postMethod != null) {
+                reversed = true;
+            }
+        }
+        if (postMethod == null && !"postNotificationName".equals(postName)) {
+            postMethod = ReflectHelper.findMethodExactIfExists(cls, "postNotificationName", int.class, Object[].class);
+        }
+        if (postMethod == null) return;
+        postMethod.setAccessible(true);
+        Object[] safePayload = payload != null ? payload : new Object[0];
+        if (reversed) {
+            postMethod.invoke(instance, (Object) safePayload, notifId);
+        } else {
+            postMethod.invoke(instance, notifId, (Object) safePayload);
         }
     }
 }

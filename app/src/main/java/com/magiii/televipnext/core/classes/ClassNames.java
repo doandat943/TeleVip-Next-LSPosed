@@ -357,4 +357,5 @@ public class ClassNames {
     public static final String TL_INPUT_MESSAGES_FILTER_MUSIC = "org.telegram.tgnet.TLRPC$TL_inputMessagesFilterMusic";
     public static final String TL_INPUT_MESSAGES_FILTER_ROUND_VOICE = "org.telegram.tgnet.TLRPC$TL_inputMessagesFilterRoundVoice";
     public static final String TL_INPUT_MESSAGES_FILTER_GIF = "org.telegram.tgnet.TLRPC$TL_inputMessagesFilterGif";
+    public static final String PROXY_CONTROLLER = "com.exteragram.messenger.proxy.ProxyController";
 }

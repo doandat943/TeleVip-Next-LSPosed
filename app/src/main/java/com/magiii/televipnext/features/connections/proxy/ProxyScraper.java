@@ -16,8 +16,8 @@ import com.magiii.televipnext.core.i18n.Translator;
 import com.magiii.televipnext.core.logging.Logger;
 import com.magiii.televipnext.settings.sheets.ProxyScraperSheet;
 import com.magiii.televipnext.core.utils.Utils;
-import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
 import com.magiii.televipnext.telegram.virtuals.actionbar.Theme;
+import com.magiii.televipnext.telegram.virtuals.tgnet.ConnectionsManager;
 import com.magiii.televipnext.telegram.virtuals.tgnet.RequestDelegate;
 import com.magiii.televipnext.xposed.ReflectHelper;
 
@@ -195,7 +195,7 @@ public final class ProxyScraper {
     private static final class ScrapeSession {
         final int account;
         final long userId;
-        final Object connMgr;
+        final ConnectionsManager connMgr;
         final WeakReference<Object> activityRef;
         final ActivityState state;
         final List<String> channels;
@@ -220,7 +220,7 @@ public final class ProxyScraper {
         ScrapeSession(
                 int account,
                 long userId,
-                Object connMgr,
+                ConnectionsManager connMgr,
                 Object activity,
                 ActivityState state,
                 List<String> channels,
@@ -266,7 +266,7 @@ public final class ProxyScraper {
                 }
             }
             if (shouldCancel) {
-                ProxyScraperMtproto.cancelMtprotoRequest(connMgr, reqId);
+                connMgr.cancelRequest(reqId, true);
             }
         }
 
@@ -284,7 +284,7 @@ public final class ProxyScraper {
                 activeReqIds.clear();
             }
             for (int id : ids) {
-                ProxyScraperMtproto.cancelMtprotoRequest(connMgr, id);
+                connMgr.cancelRequest(id, true);
             }
         }
 
@@ -452,7 +452,7 @@ public final class ProxyScraper {
                 if (!done.compareAndSet(false, true)) return;
                 int id = currentReqId.getAndSet(0);
                 session.untrackRequest(id);
-                ProxyScraperMtproto.cancelMtprotoRequest(session.connMgr, id);
+                session.connMgr.cancelRequest(id, true);
                 // Per-channel timeout is transient — never mark channel dead
                 session.onChannelSettled(index, null, false, false);
             };
@@ -461,7 +461,7 @@ public final class ProxyScraper {
         void setActiveRequest(int reqId) {
             if (reqId <= 0) return;
             if (done.get()) {
-                ProxyScraperMtproto.cancelMtprotoRequest(session.connMgr, reqId);
+                session.connMgr.cancelRequest(reqId, true);
                 return;
             }
             int prev = currentReqId.getAndSet(reqId);
@@ -471,7 +471,7 @@ public final class ProxyScraper {
             session.trackRequest(reqId);
             if (done.get() && currentReqId.compareAndSet(reqId, 0)) {
                 session.untrackRequest(reqId);
-                ProxyScraperMtproto.cancelMtprotoRequest(session.connMgr, reqId);
+                session.connMgr.cancelRequest(reqId, true);
             }
         }
 
@@ -530,15 +530,23 @@ public final class ProxyScraper {
     }
 
     public static void refreshActiveInstances() {
-        List<ActivityState> snapshot;
+        List<Map.Entry<Object, ActivityState>> snapshot;
         synchronized (ACTIVITY_STATES) {
-            snapshot = new ArrayList<>(ACTIVITY_STATES.values());
+            snapshot = new ArrayList<>(ACTIVITY_STATES.entrySet());
         }
-        for (ActivityState state : snapshot) {
-            if (state == null || state.scrapeRow < 0) continue;
-            Object lv = state.getListView();
-            if (lv instanceof View && ((View) lv).isAttachedToWindow()) {
-                refreshRowUi(state, state.scrapeRow);
+        boolean enabled = isEnabled();
+        for (Map.Entry<Object, ActivityState> entry : snapshot) {
+            Object act = entry.getKey();
+            ActivityState state = entry.getValue();
+            if (act == null || state == null) continue;
+            boolean currentlyInjected = state.scrapeRow >= 0;
+            if (enabled != currentlyInjected) {
+                refreshProxyListActivity(act, state);
+            } else if (currentlyInjected) {
+                Object lv = state.getListView();
+                if (lv instanceof View && ((View) lv).isAttachedToWindow()) {
+                    refreshRowUi(state, state.scrapeRow);
+                }
             }
         }
     }
@@ -720,18 +728,9 @@ public final class ProxyScraper {
     }
 
     private static Method resolveDidReceivedNotificationMethod(Class<?> proxyListCls) {
-        String mapped = Obfuscate.getMethodName(
-                "NotificationCenter$NotificationCenterDelegate", "didReceivedNotification");
-        if (mapped != null && !mapped.isEmpty()) {
-            Method m = ReflectHelper.findMethodExactIfExists(
-                    proxyListCls, mapped, int.class, int.class, Object[].class);
-            if (m != null) return m;
-        }
-        if (!"didReceivedNotification".equals(mapped)) {
-            Method raw = ReflectHelper.findMethodExactIfExists(
-                    proxyListCls, "didReceivedNotification", int.class, int.class, Object[].class);
-            if (raw != null) return raw;
-        }
+        Method raw = ReflectHelper.findMethodExactIfExists(
+                proxyListCls, "didReceivedNotification", int.class, int.class, Object[].class);
+        if (raw != null) return raw;
         Method unique = null;
         for (Method m : proxyListCls.getDeclaredMethods()) {
             if (!Modifier.isStatic(m.getModifiers()) && m.getReturnType() == void.class) {
@@ -869,7 +868,7 @@ public final class ProxyScraper {
                         state.primaryTextColor = tv.getCurrentTextColor();
                     }
                     if (itemView.willNotDraw()) {
-                        ensureUseProxyDivider(itemView, tv);
+                        ensureUseProxyDivider(itemView);
                     }
                 }
             });
@@ -972,37 +971,15 @@ public final class ProxyScraper {
         } catch (Throwable ignored) {}
     }
 
-    private static void ensureUseProxyDivider(View checkCell, TextView titleTv) {
+    private static void ensureUseProxyDivider(View checkCell) {
         try {
-            CharSequence title = titleTv != null ? titleTv.getText() : null;
-            if (title == null) return;
-
-            Boolean checked = readCheckCellState(checkCell);
-            if (checked == null) return;
-
-            Method setTextAndCheck = ProxyScraperReflect.findMethodByParamTypes(
-                    checkCell.getClass(), CharSequence.class, boolean.class, boolean.class);
-            if (setTextAndCheck != null) {
-                setTextAndCheck.invoke(checkCell, title, checked.booleanValue(), true);
+            Method setDivider = ReflectHelper.findMethodExactIfExists(
+                    checkCell.getClass(), "setDivider", boolean.class);
+            if (setDivider != null) {
+                setDivider.setAccessible(true);
+                setDivider.invoke(checkCell, true);
             }
         } catch (Throwable ignored) {}
-    }
-
-    private static Boolean readCheckCellState(View checkCell) {
-        try {
-            Method getCheckBox = ReflectHelper.findMethodExactIfExists(checkCell.getClass(), "getCheckBox");
-            if (getCheckBox != null) {
-                Object sw = getCheckBox.invoke(checkCell);
-                if (sw != null) {
-                    Method isChecked = ReflectHelper.findMethodExactIfExists(sw.getClass(), "isChecked");
-                    if (isChecked != null) {
-                        Object res = isChecked.invoke(sw);
-                        if (res instanceof Boolean) return (Boolean) res;
-                    }
-                }
-            }
-        } catch (Throwable ignored) {}
-        return null;
     }
 
     private static void wrapItemClickListener(Object listView, Object activity, ActivityState state) {
@@ -1233,8 +1210,8 @@ public final class ProxyScraper {
 
         final int account = ProxyScraperMtproto.resolveAccountIndex(null);
         final long userId = ProxyScraperMtproto.resolveUserId(account);
-        final Object connMgr = ProxyScraperMtproto.getConnectionsManagerInstance(account);
-        if (connMgr == null) {
+        final ConnectionsManager connMgr = ConnectionsManager.getInstance(account);
+        if (connMgr.getInstanceObject() == null) {
             MainThread.post(() -> {
                 if (callback != null) {
                     callback.onResult(new ChannelVerifyResult(cleaned, VerifyStatus.NETWORK_ERROR, 0));
@@ -1247,7 +1224,7 @@ public final class ProxyScraper {
         final AtomicInteger activeReqId = new AtomicInteger(0);
         final Runnable timeoutTask = () -> {
             if (!done.compareAndSet(false, true)) return;
-            ProxyScraperMtproto.cancelMtprotoRequest(connMgr, activeReqId.get());
+            connMgr.cancelRequest(activeReqId.get(), true);
             if (callback != null) {
                 callback.onResult(new ChannelVerifyResult(cleaned, VerifyStatus.NETWORK_ERROR, 0));
             }
@@ -1256,7 +1233,7 @@ public final class ProxyScraper {
         final VerifyHandle handle = () -> {
             if (done.compareAndSet(false, true)) {
                 MainThread.removeCallbacks(timeoutTask);
-                ProxyScraperMtproto.cancelMtprotoRequest(connMgr, activeReqId.get());
+                connMgr.cancelRequest(activeReqId.get(), true);
             }
         };
 
@@ -1281,7 +1258,7 @@ public final class ProxyScraper {
 
     private static void verifyChannelResolve(
             long userId,
-            Object connMgr,
+            ConnectionsManager connMgr,
             String cleaned,
             AtomicBoolean done,
             AtomicInteger activeReqId,
@@ -1317,7 +1294,7 @@ public final class ProxyScraper {
                 }
                 verifyChannelHistory(userId, connMgr, resolvedName, channel, false, done, activeReqId, complete);
             });
-            int reqId = ProxyScraperMtproto.sendMtprotoRequest(connMgr, resolveReq, resolveDelegate);
+            int reqId = connMgr.sendRequestWithId(resolveReq, resolveDelegate);
             if (reqId < 0) {
                 complete.onResult(new ChannelVerifyResult(cleaned, VerifyStatus.NETWORK_ERROR, 0));
             } else {
@@ -1331,7 +1308,7 @@ public final class ProxyScraper {
 
     private static void verifyChannelHistory(
             long userId,
-            Object connMgr,
+            ConnectionsManager connMgr,
             String username,
             ResolvedChannel channel,
             boolean allowCacheRetry,
@@ -1371,7 +1348,7 @@ public final class ProxyScraper {
                     complete.onResult(new ChannelVerifyResult(resolvedName, VerifyStatus.OK, scraped.size()));
                 }
             });
-            int histReqId = ProxyScraperMtproto.sendMtprotoRequest(connMgr, histReq, histDelegate);
+            int histReqId = connMgr.sendRequestWithId(histReq, histDelegate);
             if (histReqId < 0) {
                 complete.onResult(new ChannelVerifyResult(resolvedName, VerifyStatus.NETWORK_ERROR, 0));
             } else {
@@ -1384,15 +1361,15 @@ public final class ProxyScraper {
     }
 
     private static void trackVerifyRequest(
-            Object connMgr, AtomicBoolean done, AtomicInteger activeReqId, int reqId) {
+            ConnectionsManager connMgr, AtomicBoolean done, AtomicInteger activeReqId, int reqId) {
         if (reqId <= 0) return;
         if (done.get()) {
-            ProxyScraperMtproto.cancelMtprotoRequest(connMgr, reqId);
+            connMgr.cancelRequest(reqId, true);
             return;
         }
         activeReqId.set(reqId);
         if (done.get() && activeReqId.compareAndSet(reqId, 0)) {
-            ProxyScraperMtproto.cancelMtprotoRequest(connMgr, reqId);
+            connMgr.cancelRequest(reqId, true);
         }
     }
 
@@ -1403,8 +1380,8 @@ public final class ProxyScraper {
     private static void onScrapeClicked(Object activity, ActivityState state) {
         if (state.scraping || state.cleaning) return;
         int account = ProxyScraperMtproto.resolveAccountIndex(activity);
-        Object connMgr = ProxyScraperMtproto.getConnectionsManagerInstance(account);
-        if (connMgr == null) {
+        ConnectionsManager connMgr = ConnectionsManager.getInstance(account);
+        if (connMgr.getInstanceObject() == null) {
             if (resolveToastContext(state) != null) AndroidHelpers.showToast(resolveToastContext(state), Translator.get(Keys.ProxyScraperFailed));
             return;
         }
@@ -1465,7 +1442,7 @@ public final class ProxyScraper {
                 saveCachedChannel(task.session.userId, task.username, channel);
                 fetchChannelHistory(task, channel, false);
             });
-            int reqId = ProxyScraperMtproto.sendMtprotoRequest(task.session.connMgr, req, delegate);
+            int reqId = task.session.connMgr.sendRequestWithId(req, delegate);
             if (reqId < 0) {
                 task.settle(null, false, false);
             } else {
@@ -1511,7 +1488,7 @@ public final class ProxyScraper {
                 }
                 task.settle(scraped, true, shouldPrune);
             });
-            int reqId = ProxyScraperMtproto.sendMtprotoRequest(task.session.connMgr, req, delegate);
+            int reqId = task.session.connMgr.sendRequestWithId(req, delegate);
             if (reqId < 0) {
                 task.settle(null, false, false);
             } else {
@@ -1528,7 +1505,7 @@ public final class ProxyScraper {
             if (cachedUpdateRowsMethod != null && activity != null) {
                 cachedUpdateRowsMethod.setAccessible(true);
                 if (cachedUpdateRowsMethod.getParameterTypes().length == 2) {
-                    cachedUpdateRowsMethod.invoke(activity, Boolean.TRUE, Boolean.FALSE);
+                    cachedUpdateRowsMethod.invoke(activity, Boolean.TRUE, Boolean.TRUE);
                 } else {
                     cachedUpdateRowsMethod.invoke(activity, Boolean.TRUE);
                 }
@@ -1563,14 +1540,7 @@ public final class ProxyScraper {
             }
         }
         if (adapter == null) return;
-        try {
-            ProxyScraperReflect.AdapterMethods am = ProxyScraperReflect.getCachedAdapterMethods(adapter.getClass());
-            if (am != null && am.notifyItemChanged != null) {
-                am.notifyItemChanged.invoke(adapter, rowPos);
-                return;
-            }
-            ProxyScraperReflect.invokeNotifyDataSetChanged(adapter);
-        } catch (Throwable ignored) {}
+        ProxyScraperReflect.invokeNotifyDataSetChanged(adapter);
     }
 
     private static Context resolveToastContext(ActivityState state) {

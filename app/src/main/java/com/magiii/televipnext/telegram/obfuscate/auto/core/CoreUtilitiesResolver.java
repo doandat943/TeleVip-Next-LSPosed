@@ -27,6 +27,10 @@ public final class CoreUtilitiesResolver {
             if (notifGetInst != null) {
                 ctx.addMethod("NotificationCenter", "getInstance", notifGetInst);
             }
+            String notifGlobalInst = scanner.findSingleMethod(notifCenterDesc, true, notifCenterDesc);
+            if (notifGlobalInst != null) {
+                ctx.addMethod("NotificationCenter", "getGlobalInstance", notifGlobalInst);
+            }
             String bestPost = null;
             int bestPostSize = -1;
             for (DexScanner.MethodInfo m : scanner.getMethods(notifCenterDesc)) {
@@ -102,6 +106,46 @@ public final class CoreUtilitiesResolver {
                             break;
                         }
                     }
+                }
+            }
+            if (MappingContext.hasFieldNamed(scanner, notifCenterDesc, "proxySettingsChanged")) {
+                ctx.addField("NotificationCenter", "proxySettingsChanged", "proxySettingsChanged");
+            } else {
+                String plaDesc = ctx.resolvedDescOrRaw(ClassNames.PROXY_LIST_ACTIVITY);
+                String piDesc = ctx.resolvedDescOrRaw(ClassNames.PROXY_INFO);
+                String uniqueProxyNotif = null;
+                boolean multiProxyNotif = false;
+                for (DexScanner.MethodInfo m : scanner.getMethods(plaDesc)) {
+                    if (m.codeOff == 0) continue;
+                    boolean takesProxyInfo = false;
+                    for (String pd : m.paramDescs) {
+                        if (pd.equals(piDesc)) {
+                            takesProxyInfo = true;
+                            break;
+                        }
+                    }
+                    if (takesProxyInfo) continue;
+                    boolean callsPost = false;
+                    for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
+                            plaDesc, m.name, m.paramDescs, notifCenterDesc)) {
+                        if (ref.name.equals(bestPost) || "postNotificationName".equals(ref.name)) {
+                            callsPost = true;
+                            break;
+                        }
+                    }
+                    if (!callsPost) continue;
+                    for (DexScanner.FieldInfo rf : scanner.getReadStaticFieldsInMethod(
+                            plaDesc, m.name, m.paramDescs, notifCenterDesc)) {
+                        if (!"I".equals(rf.typeDesc)) continue;
+                        if (uniqueProxyNotif == null) {
+                            uniqueProxyNotif = rf.name;
+                        } else if (!uniqueProxyNotif.equals(rf.name)) {
+                            multiProxyNotif = true;
+                        }
+                    }
+                }
+                if (!multiProxyNotif && uniqueProxyNotif != null) {
+                    ctx.addField("NotificationCenter", "proxySettingsChanged", uniqueProxyNotif);
                 }
             }
         }

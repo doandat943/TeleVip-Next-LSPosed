@@ -1,22 +1,20 @@
 package com.magiii.televipnext.features.connections.proxy;
 
 import com.magiii.televipnext.core.classes.ClassLoad;
-import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.logging.Logger;
-import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
+import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.core.utils.Utils;
+import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
 import com.magiii.televipnext.telegram.virtuals.messenger.UserConfig;
-import com.magiii.televipnext.xposed.ReflectHelper;
 
 import java.lang.reflect.Field;
-import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.Collections;
 import java.util.List;
 
 /**
- * MTProto TL request builders, response extractors, and ConnectionsManager invocation helpers for {@link ProxyScraper}.
+ * MTProto TL request builders and response extractors for {@link ProxyScraper}.
  */
 final class ProxyScraperMtproto {
 
@@ -49,20 +47,8 @@ final class ProxyScraperMtproto {
                 if (v instanceof List) chats = (List<?>) v;
             }
             if (chats == null || chats.isEmpty()) {
-                // Fallback: find any non-empty List containing a TLRPC$Chat instance
                 Class<?> chatCls = ClassLoad.getClass(ClassNames.TLRPC_CHAT, Utils.classLoader, false);
-                for (Field f : cls.getDeclaredFields()) {
-                    if (Modifier.isStatic(f.getModifiers()) || !List.class.isAssignableFrom(f.getType())) continue;
-                    f.setAccessible(true);
-                    Object v = f.get(resolvedPeer);
-                    if (v instanceof List && !((List<?>) v).isEmpty()) {
-                        Object first = ((List<?>) v).get(0);
-                        if (chatCls == null || chatCls.isInstance(first)) {
-                            chats = (List<?>) v;
-                            break;
-                        }
-                    }
-                }
+                chats = findFirstTypedListField(resolvedPeer, chatCls);
             }
             if (chats == null || chats.isEmpty()) return null;
 
@@ -125,94 +111,18 @@ final class ProxyScraperMtproto {
     static List<?> extractMessagesList(Object response) {
         if (response == null) return Collections.emptyList();
         try {
-            Class<?> cls = response.getClass();
-            Field f = MappedReflect.resolveField(cls, "TLRPC$messages_Messages", "messages");
+            Field f = MappedReflect.resolveField(response.getClass(), "TLRPC$messages_Messages", "messages");
             if (f != null) {
                 Object v = f.get(response);
                 if (v instanceof List) return (List<?>) v;
             }
             Class<?> msgCls = ClassLoad.getClass(ClassNames.MESSAGE, Utils.classLoader, false);
-            for (Class<?> c = cls; c != null && c != Object.class; c = c.getSuperclass()) {
-                for (Field cand : c.getDeclaredFields()) {
-                    if (Modifier.isStatic(cand.getModifiers()) || !List.class.isAssignableFrom(cand.getType())) {
-                        continue;
-                    }
-                    cand.setAccessible(true);
-                    Object v = cand.get(response);
-                    if (v instanceof List && !((List<?>) v).isEmpty()) {
-                        Object first = ((List<?>) v).get(0);
-                        if (msgCls == null || msgCls.isInstance(first)) {
-                            return (List<?>) v;
-                        }
-                    }
-                }
-            }
+            List<?> found = findFirstTypedListField(response, msgCls);
+            if (found != null) return found;
         } catch (Throwable t) {
             Logger.e(t);
         }
         return Collections.emptyList();
-    }
-
-    static Object getConnectionsManagerInstance(int account) {
-        try {
-            Class<?> cmCls = ClassLoad.getClass(ClassNames.CONNECTIONS_MANAGER, Utils.classLoader, false);
-            if (cmCls == null) return null;
-            String getInst = Obfuscate.getMethodName("ConnectionsManager", "getInstance");
-            Method m = ReflectHelper.findMethodExactIfExists(cmCls, getInst, int.class);
-            if (m == null && !"getInstance".equals(getInst)) {
-                m = ReflectHelper.findMethodExactIfExists(cmCls, "getInstance", int.class);
-            }
-            if (m == null) return null;
-            m.setAccessible(true);
-            return m.invoke(null, account);
-        } catch (Throwable t) {
-            Logger.e(t);
-            return null;
-        }
-    }
-
-    static int sendMtprotoRequest(Object connMgr, Object req, Object delegate) {
-        if (connMgr == null || req == null || delegate == null) return -1;
-        try {
-            Class<?> tlObjCls = ClassLoad.getClass(ClassNames.TL_OBJECT, Utils.classLoader, false);
-            Class<?> delCls = ClassLoad.getClass(ClassNames.REQUEST_DELEGATE, Utils.classLoader, false);
-            String sendName = Obfuscate.getMethodName("ConnectionsManager", "sendRequest");
-            Method m = null;
-            if (tlObjCls != null && delCls != null) {
-                m = ReflectHelper.findMethodExactIfExists(connMgr.getClass(), sendName, tlObjCls, delCls);
-                if (m == null && !"sendRequest".equals(sendName)) {
-                    m = ReflectHelper.findMethodExactIfExists(connMgr.getClass(), "sendRequest", tlObjCls, delCls);
-                }
-            }
-            if (m == null) {
-                Object res = ReflectHelper.callMethod(connMgr, sendName, req, delegate);
-                return res instanceof Integer ? (Integer) res : 0;
-            }
-            m.setAccessible(true);
-            Object res = m.invoke(connMgr, req, delegate);
-            return res instanceof Integer ? (Integer) res : 0;
-        } catch (Throwable t) {
-            Logger.e(t);
-            return -1;
-        }
-    }
-
-    static void cancelMtprotoRequest(Object connMgr, int reqId) {
-        if (connMgr == null || reqId <= 0) return;
-        try {
-            String mapped = Obfuscate.getMethodName("ConnectionsManager", "cancelRequest");
-            Method cancel = (mapped != null && !mapped.isEmpty())
-                    ? ReflectHelper.findMethodExactIfExists(connMgr.getClass(), mapped, int.class, boolean.class)
-                    : null;
-            if (cancel == null && !"cancelRequest".equals(mapped)) {
-                cancel = ReflectHelper.findMethodExactIfExists(
-                        connMgr.getClass(), "cancelRequest", int.class, boolean.class);
-            }
-            if (cancel != null) {
-                cancel.setAccessible(true);
-                cancel.invoke(connMgr, reqId, true);
-            }
-        } catch (Throwable ignored) {}
     }
 
     static String extractTlErrorText(Object error) {
@@ -238,18 +148,8 @@ final class ProxyScraperMtproto {
 
     static int resolveAccountIndex(Object activity) {
         if (activity != null) {
-            String mapped = Obfuscate.getFieldName("BaseFragment", "currentAccount");
-            for (String fieldName : new String[]{mapped, "currentAccount"}) {
-                if (fieldName == null || fieldName.isEmpty()) continue;
-                Field f = ReflectHelper.findFieldIfExists(activity.getClass(), fieldName);
-                if (f != null && f.getType() == int.class && !Modifier.isStatic(f.getModifiers())) {
-                    try {
-                        f.setAccessible(true);
-                        int acct = f.getInt(activity);
-                        if (acct >= 0) return acct;
-                    } catch (Throwable ignored) {}
-                }
-            }
+            int acct = MappedReflect.getInt(activity, "BaseFragment", "currentAccount", -1);
+            if (acct >= 0) return acct;
         }
         try {
             return UserConfig.getSelectedAccount();
@@ -269,4 +169,24 @@ final class ProxyScraperMtproto {
         return account;
     }
 
+    private static List<?> findFirstTypedListField(Object owner, Class<?> elemCls) {
+        for (Class<?> c = owner.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+            for (Field cand : c.getDeclaredFields()) {
+                if (Modifier.isStatic(cand.getModifiers()) || !List.class.isAssignableFrom(cand.getType())) {
+                    continue;
+                }
+                try {
+                    cand.setAccessible(true);
+                    Object v = cand.get(owner);
+                    if (v instanceof List && !((List<?>) v).isEmpty()) {
+                        Object first = ((List<?>) v).get(0);
+                        if (elemCls == null || elemCls.isInstance(first)) {
+                            return (List<?>) v;
+                        }
+                    }
+                } catch (Throwable ignored) {}
+            }
+        }
+        return null;
+    }
 }

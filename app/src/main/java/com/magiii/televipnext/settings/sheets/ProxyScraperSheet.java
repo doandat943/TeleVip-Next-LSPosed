@@ -4,20 +4,16 @@ import android.app.Activity;
 import android.content.Context;
 import android.graphics.Color;
 import android.graphics.Typeface;
-import android.graphics.drawable.GradientDrawable;
 import android.text.Editable;
 import android.text.InputType;
 import android.text.TextUtils;
 import android.text.TextWatcher;
 import android.util.TypedValue;
 import android.view.Gravity;
-import android.view.HapticFeedbackConstants;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.inputmethod.EditorInfo;
 import android.widget.EditText;
-import android.widget.FrameLayout;
-import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -299,39 +295,35 @@ public final class ProxyScraperSheet {
                 statusTv.setVisibility(View.GONE);
             };
 
-            optionsCard.addView(UiSheetComponents.createDivider(activity, p));
             String[] countTitles = new String[ProxyScraperConfig.MAX_COUNT_OPTIONS.length];
             for (int i = 0; i < ProxyScraperConfig.MAX_COUNT_OPTIONS.length; i++) {
                 countTitles[i] = String.valueOf(ProxyScraperConfig.MAX_COUNT_OPTIONS[i]);
             }
-            chipSyncTasks.add(buildChipRow(
-                    ui, optionsCard, OPT_MAX_COUNT,
-                    countTitles,
-                    ProxyScraperConfig.MAX_COUNT_OPTIONS,
-                    ProxyScraperConfig::getMaxCount,
-                    v -> {
-                        ensureMasterEnabled.run();
-                        ProxyScraperConfig.setMaxCount(v);
+            chipSyncTasks.add(ui.chips(
+                    optionsCard, OPT_MAX_COUNT, countTitles,
+                    () -> indexOfMaxCount(ProxyScraperConfig.getMaxCount()),
+                    idx -> {
+                        if (idx >= 0 && idx < ProxyScraperConfig.MAX_COUNT_OPTIONS.length) {
+                            ensureMasterEnabled.run();
+                            ProxyScraperConfig.setMaxCount(ProxyScraperConfig.MAX_COUNT_OPTIONS[idx]);
+                            notifyChanged.run();
+                        }
                     },
-                    notifyChanged));
+                    true));
 
-            optionsCard.addView(UiSheetComponents.createDivider(activity, p));
-            chipSyncTasks.add(buildChipRow(
-                    ui, optionsCard, OPT_FETCH_MODE,
+            chipSyncTasks.add(ui.chips(
+                    optionsCard, OPT_FETCH_MODE,
                     new String[]{
                             Translator.get(Keys.ProxyScraperModeRoundRobin),
                             Translator.get(Keys.ProxyScraperModeSequential)
                     },
-                    new int[]{
-                            ProxyScraperConfig.MODE_ROUND_ROBIN,
-                            ProxyScraperConfig.MODE_SEQUENTIAL
-                    },
                     ProxyScraperConfig::getFetchMode,
-                    v -> {
+                    mode -> {
                         ensureMasterEnabled.run();
-                        ProxyScraperConfig.setFetchMode(v);
+                        ProxyScraperConfig.setFetchMode(mode);
+                        notifyChanged.run();
                     },
-                    notifyChanged));
+                    true));
 
             renderUiHolder[0] = () -> {
                 for (Runnable sync : chipSyncTasks) {
@@ -603,7 +595,10 @@ public final class ProxyScraperSheet {
 
             masterSwRef[0] = ui.masterInline(toggleCard, Keys.ProxyScraper, null,
                     ProxyScraperConfig::isEnabled,
-                    ProxyScraperConfig::setEnabled,
+                    v -> {
+                        ProxyScraperConfig.setEnabled(v);
+                        ProxyScraper.refreshActiveInstances();
+                    },
                     notifyChanged);
             ui.hint(toggleCard, Keys.ProxyScraper + "Desc");
 
@@ -765,108 +760,10 @@ public final class ProxyScraperSheet {
         return row;
     }
 
-    private static Runnable buildChipRow(
-            UiSheetScope ui,
-            LinearLayout parent,
-            UiOptionSpec opt,
-            String[] titles,
-            int[] values,
-            UiSheetComponents.IntGetter getter,
-            UiSheetComponents.IntSetter setter,
-            Runnable onUpdate) {
-        Activity activity = ui.activity;
-        UiDesign.Palette p = ui.palette;
-        Typeface mediumTf = ui.mediumTf;
-        boolean rtl = ui.rtl;
-        String label = Translator.get(opt.titleKey);
-        LinearLayout section = new LinearLayout(activity);
-        section.setOrientation(LinearLayout.VERTICAL);
-        section.setPadding(UiSheetComponents.dp(activity, 16), UiSheetComponents.dp(activity, 11),
-                UiSheetComponents.dp(activity, 16), UiSheetComponents.dp(activity, 12));
-
-        if (!TextUtils.isEmpty(label)) {
-            TextView lblTv = new TextView(activity);
-            lblTv.setText(label);
-            lblTv.setTextColor(p.textSecondary);
-            lblTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
-            lblTv.setTypeface(mediumTf);
-            lblTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
-            lblTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-            LinearLayout.LayoutParams lblLp = UiSheetComponents.matchWrap();
-            lblLp.bottomMargin = UiSheetComponents.dp(activity, 8);
-            section.addView(lblTv, lblLp);
+    private static int indexOfMaxCount(int count) {
+        for (int i = 0; i < ProxyScraperConfig.MAX_COUNT_OPTIONS.length; i++) {
+            if (ProxyScraperConfig.MAX_COUNT_OPTIONS[i] == count) return i;
         }
-
-        HorizontalScrollView scroll = new HorizontalScrollView(activity);
-        scroll.setHorizontalScrollBarEnabled(false);
-        scroll.setFillViewport(true);
-        scroll.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
-        LinearLayout chipRow = new LinearLayout(activity);
-        chipRow.setOrientation(LinearLayout.HORIZONTAL);
-        chipRow.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
-        chipRow.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
-
-        final TextView[] chipViews = new TextView[titles.length];
-        final float chipRadius = UiSheetComponents.dp(activity, 14);
-
-        for (int i = 0; i < titles.length; i++) {
-            final int val = values[i];
-            TextView chip = new TextView(activity);
-            chip.setText(titles[i]);
-            chip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
-            chip.setTypeface(mediumTf);
-            chip.setGravity(Gravity.CENTER);
-            chip.setSingleLine(true);
-            chip.setEllipsize(TextUtils.TruncateAt.END);
-            chip.setMinimumHeight(UiSheetComponents.dp(activity, 40));
-            chip.setPadding(UiSheetComponents.dp(activity, 14), UiSheetComponents.dp(activity, 8),
-                    UiSheetComponents.dp(activity, 14), UiSheetComponents.dp(activity, 8));
-            chip.setForeground(UiDesign.createPillRippleOverlay(p.ripple, chipRadius));
-            chip.setClipToOutline(true);
-            UiDesign.attachPressScale(chip);
-
-            LinearLayout.LayoutParams cLp = UiSheetComponents.wrapWrap();
-            if (i > 0) cLp.setMarginStart(UiSheetComponents.dp(activity, 8));
-            chipRow.addView(chip, cLp);
-
-            chipViews[i] = chip;
-            chip.setOnClickListener(v -> {
-                if (getter.get() == val) return;
-                v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
-                setter.set(val);
-                onUpdate.run();
-            });
-        }
-
-        scroll.addView(chipRow, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        section.addView(scroll, UiSheetComponents.matchWrap());
-        parent.addView(section, UiSheetComponents.matchWrap());
-        ui.bind(section, opt);
-
-        final int selectedFg = ContrastGuard.ensureContrast(
-                p.tokens.accentText,
-                ContrastGuard.compositeOver(p.accentSoft, p.cardFillTop),
-                ContrastGuard.MIN_TEXT_CONTRAST);
-
-        return () -> {
-            int cur = getter.get();
-            for (int i = 0; i < chipViews.length; i++) {
-                boolean selected = (values[i] == cur);
-                if (selected) {
-                    GradientDrawable bg = new GradientDrawable();
-                    bg.setCornerRadius(chipRadius);
-                    bg.setColor(p.accentSoft);
-                    bg.setStroke(
-                            Math.max(1, UiSheetComponents.dp(activity, 0.8f)),
-                            ContrastGuard.withAlpha(p.accentBlue, 90));
-                    chipViews[i].setBackground(bg);
-                    chipViews[i].setTextColor(selectedFg);
-                } else {
-                    chipViews[i].setBackground(UiDesign.createPillDrawable(p, chipRadius));
-                    chipViews[i].setTextColor(p.textPrimary);
-                }
-            }
-        };
+        return 0;
     }
 }
