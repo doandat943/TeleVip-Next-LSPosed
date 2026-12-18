@@ -22,6 +22,8 @@ import com.magiii.televipnext.telegram.virtuals.messenger.UserConfig;
 
 import com.magiii.televipnext.core.utils.AndroidHelpers;
 import com.magiii.televipnext.features.messages.menu.MessageBookmarksSheet;
+import com.magiii.televipnext.features.messages.menu.MessageMenuHooks;
+import com.magiii.televipnext.features.messages.menu.ReadingCheckpointRenderer;
 import com.magiii.televipnext.design.uikit.UiBottomSheet;
 import com.magiii.televipnext.design.uikit.UiDesign;
 import com.magiii.televipnext.design.uikit.UiDialog;
@@ -183,7 +185,9 @@ public final class ContextMenusSheet {
                         Translator.get(OPT_BOOKMARKS.titleKey),
                         count == 0 ? Translator.get(Keys.BookmarksEmpty) : null,
                         String.valueOf(count),
-                        () -> MessageBookmarksSheet.show(activity, acc, 0L, null, renderSaved[0]),
+                        () -> MessageBookmarksSheet.show(activity, acc, 0L, 0L,
+                                entry -> MessageMenuHooks.openChatAtMessage(null, entry.dialogId, entry.topicId, entry.messageId),
+                                renderSaved[0]),
                         true);
 
                 if (count > 0) {
@@ -197,6 +201,7 @@ public final class ContextMenusSheet {
                                             Translator.get(Keys.Bookmarks), count))
                                     .setPositiveButton(Translator.get(Keys.ClearAction), () -> {
                                         MessageBookmarksStore.clearAll();
+                                        ReadingCheckpointRenderer.notifyCheckpointChanged(acc, 0L, 0L);
                                         renderSaved[0].run();
                                     })
                                     .setNegativeButton(Translator.get(Keys.Cancel), null)

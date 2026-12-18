@@ -290,11 +290,17 @@ public final class ChatMenuHubHooks {
                 MenuHubConfig.CHAT_BOOKMARKS, -114, MenuHubConfig.GROUP_CHAT_TOOLS, Keys.Bookmarks,
                 new String[]{"msg_fave", "msg_saved", "msg_pin"},
                 null, UiVectorIcons.ICON_MESSAGES, 0xFFEC4899,
-                ctx -> !MenuHubConfig.isMessageHidden(MenuHubConfig.load(), MenuHubConfig.MSG_BOOKMARK)
-                        || !MessageBookmarksStore.getForChat(ctx.account, ctx.dialogId).isEmpty(),
+                ctx -> {
+                    MenuHubConfig.State cfg = MenuHubConfig.load();
+                    long topicId = ctx.chatActivityObj != null ? new ChatActivity(ctx.chatActivityObj).getTopicId() : 0L;
+                    return !MenuHubConfig.isMessageHidden(cfg, MenuHubConfig.MSG_BOOKMARK)
+                            || !MenuHubConfig.isMessageHidden(cfg, MenuHubConfig.MSG_READING_CHECKPOINT)
+                            || MessageBookmarksStore.countForChat(ctx.account, ctx.dialogId, topicId) > 0;
+                },
                 null,
                 ctx -> {
-                    int c = MessageBookmarksStore.getForChat(ctx.account, ctx.dialogId).size();
+                    long topicId = ctx.chatActivityObj != null ? new ChatActivity(ctx.chatActivityObj).getTopicId() : 0L;
+                    int c = MessageBookmarksStore.countForChat(ctx.account, ctx.dialogId, topicId);
                     return c > 0 ? String.valueOf(c) : null;
                 },
                 ctx -> MessageMenuHooks.openBookmarksForChat(ctx.chatActivityObj)));

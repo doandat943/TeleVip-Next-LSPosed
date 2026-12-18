@@ -78,7 +78,7 @@ public final class MenuHubConfig {
     public static final String CHAT_DELETE_ALL_FROM_SELF = "chat.delete_all_from_self";
 
     // -------------------------------------------------------------------------
-    // 23 Message context menu action IDs
+    // 24 Message context menu action IDs
     // -------------------------------------------------------------------------
 
     public static final String MSG_SAVE_TO_SAVED = "msg.save_to_saved";
@@ -88,6 +88,7 @@ public final class MenuHubConfig {
     public static final String MSG_COPY_PART = "msg.copy_part";
     public static final String MSG_REPLY_IN_PRIVATE = "msg.reply_in_private";
     public static final String MSG_BOOKMARK = "msg.bookmark";
+    public static final String MSG_READING_CHECKPOINT = "msg.reading_checkpoint";
     public static final String MSG_SAVE_COVER_ART = "msg.save_cover_art";
     public static final String MSG_AI_ACTIONS = "msg.ai_actions";
     public static final String MSG_VOICE_STT = "msg.voice_stt";
@@ -206,6 +207,7 @@ public final class MenuHubConfig {
         msg.add(new ActionMeta(MSG_COPY_PART, 8353913, GROUP_MSG_SAVE_FORWARD, false, false, Keys.MsgMenuCopyPart));
         msg.add(new ActionMeta(MSG_REPLY_IN_PRIVATE, 8353914, GROUP_MSG_SAVE_FORWARD, false, true, Keys.MsgMenuReplyInPrivate));
         msg.add(new ActionMeta(MSG_BOOKMARK, 8353916, GROUP_MSG_SAVE_FORWARD, false, false, Keys.MsgMenuBookmark));
+        msg.add(new ActionMeta(MSG_READING_CHECKPOINT, 8353925, GROUP_MSG_SAVE_FORWARD, false, false, Keys.MsgMenuReadingCheckpoint));
         msg.add(new ActionMeta(MSG_SAVE_COVER_ART, 8353919, GROUP_MSG_SAVE_FORWARD, false, true, Keys.MsgMenuSaveCoverArt));
         // AI & Filtering
         msg.add(new ActionMeta(MSG_AI_ACTIONS, 8353904, GROUP_MSG_AI_FILTER, false, false, Keys.AiMessageMenuTitle));

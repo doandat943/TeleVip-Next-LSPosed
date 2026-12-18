@@ -222,6 +222,20 @@ public final class MessageMenuHubHooks {
                                 ? Keys.MsgMenuRemoveBookmark : Keys.MsgMenuBookmark)));
 
         list.add(packAction(
+                MenuHubConfig.MSG_READING_CHECKPOINT, MessageMenuHooks.OPTION_READING_CHECKPOINT,
+                MenuHubConfig.GROUP_MSG_SAVE_FORWARD, Keys.MsgMenuReadingCheckpoint,
+                new String[]{"msg_saved", "msg_fave", "msg_pin"},
+                UiVectorIcons.ICON_MESSAGES, 0xFF0EA5E9,
+                ctx -> {
+                    long topicId = ctx.chatFrag != null ? new ChatActivity(ctx.chatFrag).getTopicId() : 0L;
+                    long groupedId = MessageMenuHooks.resolveGroupedId(ctx.rawMsgObj);
+                    return Translator.get(
+                            MessageBookmarksStore.isReadingCheckpoint(
+                                    ctx.account, ctx.dialogId, topicId, ctx.msgId, groupedId)
+                                    ? Keys.MsgMenuRemoveReadingCheckpoint : Keys.MsgMenuReadingCheckpoint);
+                }));
+
+        list.add(packAction(
                 MenuHubConfig.MSG_SAVE_COVER_ART, MessageMenuHooks.OPTION_SAVE_COVER_ART,
                 MenuHubConfig.GROUP_MSG_SAVE_FORWARD, Keys.MsgMenuSaveCoverArt,
                 new String[]{"msg_gallery", "msg_download"},

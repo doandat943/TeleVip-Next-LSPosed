@@ -1411,6 +1411,12 @@ public class Keys {
     public static final String MsgMenuRemoveBookmark = "MsgMenuRemoveBookmark";
     public static final String MsgMenuBookmarkedToast = "MsgMenuBookmarkedToast";
     public static final String MsgMenuBookmarkRemovedToast = "MsgMenuBookmarkRemovedToast";
+    public static final String MsgMenuReadingCheckpoint = "MsgMenuReadingCheckpoint";
+    public static final String MsgMenuRemoveReadingCheckpoint = "MsgMenuRemoveReadingCheckpoint";
+    public static final String MsgMenuReadingCheckpointSavedToast = "MsgMenuReadingCheckpointSavedToast";
+    public static final String MsgMenuReadingCheckpointRemovedToast = "MsgMenuReadingCheckpointRemovedToast";
+    public static final String ReadingCheckpointDivider = "ReadingCheckpointDivider";
+    public static final String ReadingCheckpointSection = "ReadingCheckpointSection";
     public static final String MsgMenuSavedToSavedToast = "MsgMenuSavedToSavedToast";
     public static final String MsgMenuForwardedToast = "MsgMenuForwardedToast";
     public static final String MsgMenuActionFailed = "MsgMenuActionFailed";

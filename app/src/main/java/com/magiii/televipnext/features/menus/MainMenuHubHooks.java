@@ -162,8 +162,12 @@ public final class MainMenuHubHooks {
                 MenuHubConfig.MAIN_BOOKMARKS, -83, MenuHubConfig.GROUP_MAIN_TOOLS, Keys.Bookmarks,
                 new String[]{"msg_fave", "msg_saved", "msg_pin"},
                 null, UiVectorIcons.ICON_MESSAGES, 0xFFEC4899,
-                ctx -> !MenuHubConfig.isMessageHidden(MenuHubConfig.load(), MenuHubConfig.MSG_BOOKMARK)
-                        || MessageBookmarksStore.countVisibleForAccount(ctx.account) > 0,
+                ctx -> {
+                    MenuHubConfig.State cfg = MenuHubConfig.load();
+                    return !MenuHubConfig.isMessageHidden(cfg, MenuHubConfig.MSG_BOOKMARK)
+                            || !MenuHubConfig.isMessageHidden(cfg, MenuHubConfig.MSG_READING_CHECKPOINT)
+                            || MessageBookmarksStore.countVisibleForAccount(ctx.account) > 0;
+                },
                 null,
                 ctx -> {
                     int c = MessageBookmarksStore.countVisibleForAccount(ctx.account);
@@ -172,8 +176,8 @@ public final class MainMenuHubHooks {
                 ctx -> {
                     Activity act = Utils.getCurrentActivity();
                     if (act == null || act.isFinishing()) return;
-                    MessageBookmarksSheet.show(act, ctx.account, 0L, entry ->
-                            MessageMenuHooks.openChatAtMessage(null, entry.dialogId, entry.messageId));
+                    MessageBookmarksSheet.show(act, ctx.account, 0L, 0L, entry ->
+                            MessageMenuHooks.openChatAtMessage(null, entry.dialogId, entry.topicId, entry.messageId), null);
                 }));
 
         list.add(new MainMenuAction(

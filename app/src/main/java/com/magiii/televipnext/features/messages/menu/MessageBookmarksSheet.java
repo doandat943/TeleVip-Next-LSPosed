@@ -11,26 +11,29 @@ import android.view.ViewGroup;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
-import com.magiii.televipnext.features.messages.menu.MessageBookmarksStore.BookmarkEntry;
 import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.i18n.Translator;
 import com.magiii.televipnext.core.logging.Logger;
-import com.magiii.televipnext.core.utils.Utils;
-import com.magiii.televipnext.telegram.virtuals.actionbar.Theme;
-
-import java.text.SimpleDateFormat;
-import java.util.Date;
-import java.util.List;
-import java.util.Locale;
-
 import com.magiii.televipnext.core.utils.AndroidHelpers;
+import com.magiii.televipnext.core.utils.Utils;
+import com.magiii.televipnext.design.components.UiVectorIcons;
 import com.magiii.televipnext.design.uikit.UiBottomSheet;
 import com.magiii.televipnext.design.uikit.UiDesign;
 import com.magiii.televipnext.design.uikit.UiDialog;
 import com.magiii.televipnext.design.uikit.UiSheetComponents;
+import com.magiii.televipnext.features.messages.menu.MessageBookmarksStore.BookmarkEntry;
+import com.magiii.televipnext.features.messages.menu.MessageBookmarksStore.ReadingCheckpoint;
+import com.magiii.televipnext.telegram.virtuals.actionbar.Theme;
+
+import java.text.SimpleDateFormat;
+import java.util.Collections;
+import java.util.Date;
+import java.util.List;
+
 /**
- * Bottom sheet displaying bookmarked messages (FR-125) for the active chat or across all chats,
- * with swipeable fixed-height tabs, 1-tap jump to message, and quick deletion.
+ * Bottom sheet displaying reading checkpoints ("Read up to here") and bookmarked messages
+ * for the active chat/topic or across all chats, with swipeable fixed-height tabs,
+ * 1-tap jump to message, and quick deletion.
  */
 public final class MessageBookmarksSheet {
 
@@ -41,13 +44,23 @@ public final class MessageBookmarksSheet {
     private MessageBookmarksSheet() {}
 
     public static void show(Context context, int account, long currentDialogId, JumpCallback onJump) {
-        show(context, account, currentDialogId, onJump, null);
+        show(context, account, currentDialogId, 0L, onJump, null);
     }
 
     public static void show(
             Context context,
             int account,
             long currentDialogId,
+            JumpCallback onJump,
+            Runnable onMutated) {
+        show(context, account, currentDialogId, 0L, onJump, onMutated);
+    }
+
+    public static void show(
+            Context context,
+            int account,
+            long currentDialogId,
+            long currentTopicId,
             JumpCallback onJump,
             Runnable onMutated) {
         Activity activity = context instanceof Activity ? (Activity) context : Utils.getCurrentActivity();
@@ -70,16 +83,25 @@ public final class MessageBookmarksSheet {
                 UiBottomSheet.TabController tc = sheet.setupTabs(tabs, 0);
                 final Runnable[] refreshBoth = new Runnable[1];
                 refreshBoth[0] = () -> {
-                    renderList(activity, p, mediumTf, rtl, sheet, tc.pages[0],
-                            MessageBookmarksStore.getForChat(account, currentDialogId), sdf, onJump, refreshBoth[0], onMutated);
-                    renderList(activity, p, mediumTf, rtl, sheet, tc.pages[1],
-                            MessageBookmarksStore.getVisibleForAccount(account), sdf, onJump, refreshBoth[0], onMutated);
+                    ReadingCheckpoint chatCp = MessageBookmarksStore.getCheckpoint(account, currentDialogId, currentTopicId);
+                    List<ReadingCheckpoint> chatCps = chatCp != null
+                            ? Collections.singletonList(chatCp) : Collections.emptyList();
+                    renderTab(activity, p, mediumTf, rtl, sheet, tc.pages[0],
+                            chatCps,
+                            MessageBookmarksStore.getForChat(account, currentDialogId, currentTopicId),
+                            sdf, onJump, refreshBoth[0], onMutated);
+                    renderTab(activity, p, mediumTf, rtl, sheet, tc.pages[1],
+                            MessageBookmarksStore.getVisibleCheckpointsForAccount(account),
+                            MessageBookmarksStore.getVisibleForAccount(account),
+                            sdf, onJump, refreshBoth[0], onMutated);
                 };
                 refreshBoth[0].run();
             } else {
                 final Runnable[] refresh = new Runnable[1];
-                refresh[0] = () -> renderList(activity, p, mediumTf, rtl, sheet, sheet.content,
-                        MessageBookmarksStore.getVisibleForAccount(account), sdf, onJump, refresh[0], onMutated);
+                refresh[0] = () -> renderTab(activity, p, mediumTf, rtl, sheet, sheet.content,
+                        MessageBookmarksStore.getVisibleCheckpointsForAccount(account),
+                        MessageBookmarksStore.getVisibleForAccount(account),
+                        sdf, onJump, refresh[0], onMutated);
                 refresh[0].run();
             }
 
@@ -89,20 +111,24 @@ public final class MessageBookmarksSheet {
         }
     }
 
-    private static void renderList(
+    private static void renderTab(
             Activity activity,
             UiDesign.Palette p,
             Typeface mediumTf,
             boolean rtl,
             UiBottomSheet sheet,
             LinearLayout host,
+            List<ReadingCheckpoint> checkpoints,
             List<BookmarkEntry> entries,
             SimpleDateFormat sdf,
             JumpCallback onJump,
             Runnable refresh,
             Runnable onMutated) {
         host.removeAllViews();
-        if (entries == null || entries.isEmpty()) {
+        boolean hasCheckpoints = checkpoints != null && !checkpoints.isEmpty();
+        boolean hasEntries = entries != null && !entries.isEmpty();
+
+        if (!hasCheckpoints && !hasEntries) {
             LinearLayout emptyCard = UiSheetComponents.createCard(activity, p);
             int pad = UiSheetComponents.dp(activity, 20);
             emptyCard.setPadding(pad, pad, pad, pad);
@@ -116,80 +142,148 @@ public final class MessageBookmarksSheet {
             return;
         }
 
-        LinearLayout card = UiSheetComponents.createCard(activity, p);
-        for (int i = 0; i < entries.size(); i++) {
-            final BookmarkEntry e = entries.get(i);
-            if (i > 0) card.addView(UiSheetComponents.createDivider(activity, p));
+        if (hasCheckpoints) {
+            LinearLayout cpCard = UiSheetComponents.createCard(activity, p);
+            cpCard.addView(UiSheetComponents.createSectionHeaderRow(
+                    activity, p, mediumTf,
+                    Translator.get(Keys.ReadingCheckpointSection),
+                    0xFF0EA5E9, UiVectorIcons.ICON_MESSAGES), UiSheetComponents.matchWrap());
+            for (int i = 0; i < checkpoints.size(); i++) {
+                final ReadingCheckpoint cp = checkpoints.get(i);
+                cpCard.addView(UiSheetComponents.createDivider(activity, p));
+                final String snippetLabel = !TextUtils.isEmpty(cp.snippet) ? cp.snippet : ("#" + cp.messageId);
+                String meta = Translator.get(Keys.ReadingCheckpointDivider)
+                        + (!TextUtils.isEmpty(cp.chatTitle) ? " \u00B7 " + cp.chatTitle : "")
+                        + " \u00B7 #" + cp.messageId
+                        + (cp.savedAtMs > 0L ? " \u00B7 " + sdf.format(new Date(cp.savedAtMs)) : "");
 
-            LinearLayout row = new LinearLayout(activity);
-            row.setOrientation(LinearLayout.HORIZONTAL);
-            row.setGravity(Gravity.CENTER_VERTICAL);
-            int padH = UiSheetComponents.dp(activity, 14);
-            int padV = UiSheetComponents.dp(activity, 10);
-            row.setPadding(padH, padV, padH, padV);
-            row.setBackground(UiDesign.createRowRipple(p.ripple));
-
-            LinearLayout textCol = new LinearLayout(activity);
-            textCol.setOrientation(LinearLayout.VERTICAL);
-
-            final String snippetLabel = !TextUtils.isEmpty(e.snippet) ? e.snippet : ("#" + e.messageId);
-            TextView snippetTv = new TextView(activity);
-            snippetTv.setText(snippetLabel);
-            snippetTv.setTextColor(p.textPrimary);
-            snippetTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
-            snippetTv.setTypeface(mediumTf);
-            snippetTv.setMaxLines(2);
-            snippetTv.setEllipsize(TextUtils.TruncateAt.END);
-            snippetTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
-            snippetTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-            textCol.addView(snippetTv, UiSheetComponents.matchWrap());
-
-            String meta = (!TextUtils.isEmpty(e.chatTitle) ? e.chatTitle + " \u00B7 " : "")
-                    + "#" + e.messageId
-                    + (e.savedAtMs > 0L ? " \u00B7 " + sdf.format(new Date(e.savedAtMs)) : "");
-            TextView metaTv = new TextView(activity);
-            metaTv.setText(meta);
-            metaTv.setTextColor(p.textSecondary);
-            metaTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
-            metaTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
-            metaTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-            textCol.addView(metaTv, UiSheetComponents.matchWrap());
-
-            LinearLayout.LayoutParams textLp = new LinearLayout.LayoutParams(
-                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-            textLp.setMarginEnd(UiSheetComponents.dp(activity, 8));
-            row.addView(textCol, textLp);
-
-            TextView delBtn = new TextView(activity);
-            delBtn.setText("\u00D7");
-            delBtn.setTextColor(p.textMuted);
-            delBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f);
-            delBtn.setGravity(Gravity.CENTER);
-            int delSz = UiSheetComponents.dp(activity, 40);
-            delBtn.setMinimumWidth(delSz);
-            delBtn.setMinimumHeight(delSz);
-            int delPad = UiSheetComponents.dp(activity, 8);
-            delBtn.setPadding(delPad, delPad, delPad, delPad);
-            delBtn.setBackground(UiDesign.createPillRippleOverlay(p.ripple, delSz / 2f));
-            UiDesign.attachPressScale(delBtn);
-            delBtn.setOnClickListener(v -> new UiDialog.Builder(activity)
-                    .setTitle(Translator.get(Keys.MsgMenuRemoveBookmark))
-                    .setMessage(snippetLabel)
-                    .setPositiveButton(Translator.get(Keys.MsgMenuRemoveBookmark), () -> {
-                        MessageBookmarksStore.remove(e.account, e.dialogId, e.messageId);
-                        if (refresh != null) refresh.run();
-                        if (onMutated != null) onMutated.run();
-                    })
-                    .setNegativeButton(Translator.get(Keys.Cancel), null)
-                    .show());
-            row.addView(delBtn);
-
-            row.setOnClickListener(v -> {
-                sheet.dismiss();
-                if (onJump != null) onJump.onJump(e);
-            });
-            card.addView(row, UiSheetComponents.matchWrap());
+                LinearLayout row = buildEntryRow(activity, p, mediumTf, rtl, snippetLabel, meta, true,
+                        () -> {
+                            sheet.dismiss();
+                            if (onJump != null) {
+                                onJump.onJump(new BookmarkEntry(
+                                        cp.account, cp.dialogId, cp.topicId, cp.messageId,
+                                        cp.chatTitle, "", cp.snippet, cp.savedAtMs));
+                            }
+                        },
+                        () -> new UiDialog.Builder(activity)
+                                .setTitle(Translator.get(Keys.MsgMenuRemoveReadingCheckpoint))
+                                .setMessage(snippetLabel)
+                                .setPositiveButton(Translator.get(Keys.MsgMenuRemoveReadingCheckpoint), () -> {
+                                    MessageBookmarksStore.clearCheckpoint(cp.account, cp.dialogId, cp.topicId);
+                                    ReadingCheckpointRenderer.notifyCheckpointChanged(cp.account, cp.dialogId, cp.topicId);
+                                    if (refresh != null) refresh.run();
+                                    if (onMutated != null) onMutated.run();
+                                })
+                                .setNegativeButton(Translator.get(Keys.Cancel), null)
+                                .show());
+                cpCard.addView(row, UiSheetComponents.matchWrap());
+            }
+            LinearLayout.LayoutParams cpLp = UiSheetComponents.matchWrap();
+            if (hasEntries) {
+                cpLp.bottomMargin = UiSheetComponents.dp(activity, 12);
+            }
+            host.addView(cpCard, cpLp);
         }
-        host.addView(card, UiSheetComponents.matchWrap());
+
+        if (hasEntries) {
+            LinearLayout card = UiSheetComponents.createCard(activity, p);
+            if (hasCheckpoints) {
+                card.addView(UiSheetComponents.createSectionHeaderRow(
+                        activity, p, mediumTf,
+                        Translator.get(Keys.Bookmarks),
+                        0xFFEC4899, UiVectorIcons.ICON_MESSAGES), UiSheetComponents.matchWrap());
+            }
+            for (int i = 0; i < entries.size(); i++) {
+                final BookmarkEntry e = entries.get(i);
+                if (i > 0 || hasCheckpoints) card.addView(UiSheetComponents.createDivider(activity, p));
+                final String snippetLabel = !TextUtils.isEmpty(e.snippet) ? e.snippet : ("#" + e.messageId);
+                String meta = (!TextUtils.isEmpty(e.chatTitle) ? e.chatTitle + " \u00B7 " : "")
+                        + "#" + e.messageId
+                        + (e.savedAtMs > 0L ? " \u00B7 " + sdf.format(new Date(e.savedAtMs)) : "");
+
+                LinearLayout row = buildEntryRow(activity, p, mediumTf, rtl, snippetLabel, meta, false,
+                        () -> {
+                            sheet.dismiss();
+                            if (onJump != null) onJump.onJump(e);
+                        },
+                        () -> new UiDialog.Builder(activity)
+                                .setTitle(Translator.get(Keys.MsgMenuRemoveBookmark))
+                                .setMessage(snippetLabel)
+                                .setPositiveButton(Translator.get(Keys.MsgMenuRemoveBookmark), () -> {
+                                    MessageBookmarksStore.remove(e.account, e.dialogId, e.messageId);
+                                    if (refresh != null) refresh.run();
+                                    if (onMutated != null) onMutated.run();
+                                })
+                                .setNegativeButton(Translator.get(Keys.Cancel), null)
+                                .show());
+                card.addView(row, UiSheetComponents.matchWrap());
+            }
+            host.addView(card, UiSheetComponents.matchWrap());
+        }
+    }
+
+    private static LinearLayout buildEntryRow(
+            Activity activity,
+            UiDesign.Palette p,
+            Typeface mediumTf,
+            boolean rtl,
+            String snippetLabel,
+            String meta,
+            boolean accentMeta,
+            Runnable onTap,
+            Runnable onDelete) {
+        LinearLayout row = new LinearLayout(activity);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        int padH = UiSheetComponents.dp(activity, 14);
+        int padV = UiSheetComponents.dp(activity, 10);
+        row.setPadding(padH, padV, padH, padV);
+        row.setBackground(UiDesign.createRowRipple(p.ripple));
+
+        LinearLayout textCol = new LinearLayout(activity);
+        textCol.setOrientation(LinearLayout.VERTICAL);
+
+        TextView snippetTv = new TextView(activity);
+        snippetTv.setText(snippetLabel);
+        snippetTv.setTextColor(p.textPrimary);
+        snippetTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
+        snippetTv.setTypeface(mediumTf);
+        snippetTv.setMaxLines(2);
+        snippetTv.setEllipsize(TextUtils.TruncateAt.END);
+        snippetTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
+        snippetTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+        textCol.addView(snippetTv, UiSheetComponents.matchWrap());
+
+        TextView metaTv = new TextView(activity);
+        metaTv.setText(meta);
+        metaTv.setTextColor(accentMeta ? p.tokens.accentText : p.textSecondary);
+        metaTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+        metaTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
+        metaTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+        textCol.addView(metaTv, UiSheetComponents.matchWrap());
+
+        LinearLayout.LayoutParams textLp = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        textLp.setMarginEnd(UiSheetComponents.dp(activity, 8));
+        row.addView(textCol, textLp);
+
+        TextView delBtn = new TextView(activity);
+        delBtn.setText("\u00D7");
+        delBtn.setTextColor(p.textMuted);
+        delBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f);
+        delBtn.setGravity(Gravity.CENTER);
+        int delSz = UiSheetComponents.dp(activity, 40);
+        delBtn.setMinimumWidth(delSz);
+        delBtn.setMinimumHeight(delSz);
+        int delPad = UiSheetComponents.dp(activity, 8);
+        delBtn.setPadding(delPad, delPad, delPad, delPad);
+        delBtn.setBackground(UiDesign.createPillRippleOverlay(p.ripple, delSz / 2f));
+        UiDesign.attachPressScale(delBtn);
+        delBtn.setOnClickListener(v -> onDelete.run());
+        row.addView(delBtn);
+
+        row.setOnClickListener(v -> onTap.run());
+        return row;
     }
 }

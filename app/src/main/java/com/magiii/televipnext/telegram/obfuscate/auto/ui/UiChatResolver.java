@@ -423,6 +423,7 @@ public final class UiChatResolver {
         }
         if (listViewFld[0] != null) {
             ctx.addField("ChatActivity", "chatListView", listViewFld[0]);
+            resolveRecyclerViewInvalidateItemDecorations(ctx, scanner, chatActDesc, listViewFld[0]);
         }
         if (isTopicFld[0] != null) {
             ctx.addField("ChatActivity", "isTopic", isTopicFld[0]);
@@ -468,6 +469,32 @@ public final class UiChatResolver {
             if (animMth != null) {
                 ctx.addMethod("ChatActivity", "animateToNextChat", animMth);
             }
+        }
+    }
+
+    private static void resolveRecyclerViewInvalidateItemDecorations(
+            MappingContext ctx, DexScanner scanner, String chatActDesc, String chatListViewField) {
+        if (chatActDesc == null || chatListViewField == null) return;
+        String listTypeDesc = null;
+        for (DexScanner.FieldInfo f : scanner.getFields(chatActDesc)) {
+            if (!f.isStatic && chatListViewField.equals(f.name)) {
+                listTypeDesc = f.typeDesc;
+                break;
+            }
+        }
+        String cur = listTypeDesc;
+        for (int hop = 0; hop < 8 && cur != null; hop++) {
+            if (MappingContext.hasZeroArgMethodNamed(scanner, cur, "invalidateItemDecorations")) {
+                ctx.addMethod("RecyclerView", "invalidateItemDecorations", "invalidateItemDecorations");
+                return;
+            }
+            String m = scanner.findMethodByString(
+                    cur, "Cannot invalidate item decorations during a scroll or layout", false, "V");
+            if (m != null) {
+                ctx.addMethod("RecyclerView", "invalidateItemDecorations", m);
+                return;
+            }
+            cur = scanner.getSuperClass(cur);
         }
     }
 

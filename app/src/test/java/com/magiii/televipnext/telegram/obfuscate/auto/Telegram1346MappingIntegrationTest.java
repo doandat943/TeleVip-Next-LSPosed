@@ -153,6 +153,11 @@ public class Telegram1346MappingIntegrationTest {
         assertNotNull("DispatchQueue#postRunnable", methodMap.get("DispatchQueue#postRunnable"));
         assertTrue("No dynamic FQCN DispatchQueue keys",
                 methodMap.keySet().stream().noneMatch(k -> k.startsWith("DispatchQueue:")));
+        // Schema 219 Reading Checkpoint divider & album bottom-row mappings
+        assertNotNull("ChatMessageCell#currentPosition", fieldMap.get("ChatMessageCell#currentPosition"));
+        assertNotNull("GroupedMessagePosition#flags", fieldMap.get("GroupedMessagePosition#flags"));
+        assertNotNull("RecyclerView#invalidateItemDecorations",
+                methodMap.get("RecyclerView#invalidateItemDecorations"));
     }
 
     @Test
@@ -216,5 +221,10 @@ public class Telegram1346MappingIntegrationTest {
         assertNotNull("TLRPC$TL_messages_reorderPinnedDialogs#order",
                 fieldMap.get("TLRPC$TL_messages_reorderPinnedDialogs#order"));
         assertNotNull("DispatchQueue#postRunnable", methodMap.get("DispatchQueue#postRunnable"));
+        // Schema 219 Reading Checkpoint divider & album bottom-row mappings on Forkgram Classic
+        assertNotNull("ChatMessageCell#currentPosition", fieldMap.get("ChatMessageCell#currentPosition"));
+        assertNotNull("GroupedMessagePosition#flags", fieldMap.get("GroupedMessagePosition#flags"));
+        assertNotNull("RecyclerView#invalidateItemDecorations",
+                methodMap.get("RecyclerView#invalidateItemDecorations"));
     }
 }

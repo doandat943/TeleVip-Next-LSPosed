@@ -157,39 +157,151 @@ public final class ChatCellResolver {
     public static void resolveChatMessageCellGroup(
             MappingContext ctx, DexScanner scanner, String chatMsgCellDesc, String msgObjDesc) {
         if (chatMsgCellDesc == null || msgObjDesc == null) return;
+        String groupDesc = null;
         if (MappingContext.hasFieldNamed(scanner, chatMsgCellDesc, "currentMessagesGroup")) {
             ctx.addField("ChatMessageCell", "currentMessagesGroup", "currentMessagesGroup");
-            return;
-        }
-        // 1. Identify GroupedMessages descriptor from setMessageObject(MessageObject, GroupedMessages, Z, Z, ...)
-        String groupDesc = null;
-        for (DexScanner.MethodInfo m : scanner.getMethods(chatMsgCellDesc)) {
-            if (m.isStatic || !"V".equals(m.returnDesc) || m.paramDescs.length < 5
-                    || !msgObjDesc.equals(m.paramDescs[0])
-                    || !"Z".equals(m.paramDescs[2]) || !"Z".equals(m.paramDescs[3])) {
-                continue;
+            for (DexScanner.FieldInfo f : scanner.getFields(chatMsgCellDesc)) {
+                if (!f.isStatic && "currentMessagesGroup".equals(f.name)) {
+                    groupDesc = f.typeDesc;
+                    break;
+                }
             }
-            String cand = m.paramDescs[1];
-            if (cand != null && cand.startsWith("L") && !cand.startsWith("Ljava/") && !cand.startsWith("Landroid/")) {
-                groupDesc = cand;
-                break;
+        } else {
+            // 1. Identify GroupedMessages descriptor from setMessageObject(MessageObject, GroupedMessages, Z, Z, ...)
+            for (DexScanner.MethodInfo m : scanner.getMethods(chatMsgCellDesc)) {
+                if (m.isStatic || !"V".equals(m.returnDesc) || m.paramDescs.length < 5
+                        || !msgObjDesc.equals(m.paramDescs[0])
+                        || !"Z".equals(m.paramDescs[2]) || !"Z".equals(m.paramDescs[3])) {
+                    continue;
+                }
+                String cand = m.paramDescs[1];
+                if (cand != null && cand.startsWith("L") && !cand.startsWith("Ljava/") && !cand.startsWith("Landroid/")) {
+                    groupDesc = cand;
+                    break;
+                }
             }
-        }
-        if (groupDesc == null) return;
-
-        // 2. Disambiguate via zero-arg getter returning GroupedMessages (e.g. getCurrentMessagesGroup())
-        for (DexScanner.MethodInfo m : scanner.getMethods(chatMsgCellDesc)) {
-            if (!m.isStatic && m.paramDescs.length == 0 && groupDesc.equals(m.returnDesc)) {
-                List<DexScanner.FieldInfo> reads = scanner.getReadInstanceFieldsInMethod(
-                        chatMsgCellDesc, m.name, m.paramDescs, chatMsgCellDesc);
-                for (DexScanner.FieldInfo rf : reads) {
-                    if (groupDesc.equals(rf.typeDesc)) {
-                        ctx.addField("ChatMessageCell", "currentMessagesGroup", rf.name);
-                        return;
+            // 2. Disambiguate via zero-arg getter returning GroupedMessages (e.g. getCurrentMessagesGroup())
+            if (groupDesc != null) {
+                for (DexScanner.MethodInfo m : scanner.getMethods(chatMsgCellDesc)) {
+                    if (!m.isStatic && m.paramDescs.length == 0 && groupDesc.equals(m.returnDesc)) {
+                        List<DexScanner.FieldInfo> reads = scanner.getReadInstanceFieldsInMethod(
+                                chatMsgCellDesc, m.name, m.paramDescs, chatMsgCellDesc);
+                        for (DexScanner.FieldInfo rf : reads) {
+                            if (groupDesc.equals(rf.typeDesc)) {
+                                ctx.addField("ChatMessageCell", "currentMessagesGroup", rf.name);
+                                break;
+                            }
+                        }
+                        if (ctx.fieldMap.containsKey("ChatMessageCell#currentMessagesGroup")) break;
                     }
                 }
             }
         }
+
+        resolveGroupedMessagePosition(ctx, scanner, chatMsgCellDesc, msgObjDesc, groupDesc);
+    }
+
+    private static void resolveGroupedMessagePosition(
+            MappingContext ctx,
+            DexScanner scanner,
+            String chatMsgCellDesc,
+            String msgObjDesc,
+            String groupDesc) {
+        String posDesc = null;
+        String posField = null;
+        for (DexScanner.FieldInfo f : scanner.getFields(chatMsgCellDesc)) {
+            if (!f.isStatic && "currentPosition".equals(f.name)) {
+                posField = f.name;
+                posDesc = f.typeDesc;
+                break;
+            }
+        }
+        if (posDesc == null && groupDesc != null) {
+            for (DexScanner.MethodInfo m : scanner.getMethods(groupDesc)) {
+                if (!m.isStatic && m.paramDescs.length == 1 && msgObjDesc.equals(m.paramDescs[0])
+                        && m.returnDesc != null && m.returnDesc.startsWith("L")
+                        && !m.returnDesc.startsWith("Ljava/") && !m.returnDesc.startsWith("Landroid/")
+                        && hasGroupedPositionSetMethod(scanner, m.returnDesc)) {
+                    posDesc = m.returnDesc;
+                    break;
+                }
+            }
+        }
+        if (posDesc == null) {
+            for (DexScanner.FieldInfo f : scanner.getFields(chatMsgCellDesc)) {
+                if (f.isStatic || f.typeDesc == null || !f.typeDesc.startsWith("L")
+                        || f.typeDesc.startsWith("Ljava/") || f.typeDesc.startsWith("Landroid/")) {
+                    continue;
+                }
+                if (hasGroupedPositionSetMethod(scanner, f.typeDesc)) {
+                    posDesc = f.typeDesc;
+                    break;
+                }
+            }
+        }
+        if (posDesc == null) return;
+
+        if (posField == null) {
+            for (DexScanner.MethodInfo m : scanner.getMethods(chatMsgCellDesc)) {
+                if (!m.isStatic && m.paramDescs.length == 0 && posDesc.equals(m.returnDesc)) {
+                    for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(
+                            chatMsgCellDesc, m.name, m.paramDescs, chatMsgCellDesc)) {
+                        if (posDesc.equals(rf.typeDesc)) {
+                            posField = rf.name;
+                            break;
+                        }
+                    }
+                    if (posField != null) break;
+                }
+            }
+        }
+        if (posField == null) {
+            posField = scanner.findSingleField(chatMsgCellDesc, false, posDesc);
+        }
+        if (posField != null) {
+            ctx.addField("ChatMessageCell", "currentPosition", posField);
+        }
+
+        if (MappingContext.hasFieldNamed(scanner, posDesc, "flags")) {
+            ctx.addField("GroupedMessagePosition", "flags", "flags");
+            return;
+        }
+        for (DexScanner.MethodInfo m : scanner.getMethods(posDesc)) {
+            if (isGroupedPositionSetMethod(m)) {
+                List<String> intWrites = new ArrayList<>();
+                for (DexScanner.FieldInfo wf : scanner.getWrittenFieldsInMethod(
+                        posDesc, m.name, m.paramDescs, posDesc)) {
+                    if ("I".equals(wf.typeDesc) && !intWrites.contains(wf.name)) {
+                        intWrites.add(wf.name);
+                    }
+                }
+                // GroupedMessagePosition.set writes pw, spanSize, and finally flags (all int fields)
+                if (intWrites.size() >= 3) {
+                    ctx.addField("GroupedMessagePosition", "flags", intWrites.get(intWrites.size() - 1));
+                }
+                break;
+            }
+        }
+    }
+
+    private static boolean hasGroupedPositionSetMethod(DexScanner scanner, String desc) {
+        if (!MappingContext.hasClass(scanner, desc)) return false;
+        for (DexScanner.MethodInfo m : scanner.getMethods(desc)) {
+            if (isGroupedPositionSetMethod(m)) return true;
+        }
+        return false;
+    }
+
+    private static boolean isGroupedPositionSetMethod(DexScanner.MethodInfo m) {
+        if (m.isStatic || !"V".equals(m.returnDesc) || m.paramDescs.length != 7) return false;
+        int ints = 0;
+        int floats = 0;
+        for (String p : m.paramDescs) {
+            if ("I".equals(p)) ints++;
+            else if ("F".equals(p)) floats++;
+            else return false;
+        }
+        return ints == 6 && floats == 1;
     }
 
     public static void resolveChatMessageCellMediaOverlays(

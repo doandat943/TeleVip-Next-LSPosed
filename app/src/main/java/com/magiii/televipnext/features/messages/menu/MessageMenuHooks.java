@@ -74,6 +74,7 @@ public final class MessageMenuHooks {
     public static final int OPTION_SAVE_COVER_ART = 8353919;
     public static final int OPTION_HIDE_FOR_ME = 8353920;
     public static final int OPTION_SEND_READ_HERE = 8353921;
+    public static final int OPTION_READING_CHECKPOINT = 8353925;
 
     private static final ExecutorService MENU_IO_EXECUTOR = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "TeleVipNext-MsgMenuIO");
@@ -118,6 +119,7 @@ public final class MessageMenuHooks {
             case MenuHubConfig.MSG_DELETE_FROM_CACHE:
                 return hasMedia;
             case MenuHubConfig.MSG_BOOKMARK:
+            case MenuHubConfig.MSG_READING_CHECKPOINT:
             case MenuHubConfig.MSG_HIDE_FOR_ME:
                 return dialogId != 0L && msgId > 0;
             case MenuHubConfig.MSG_DETAILS:
@@ -142,16 +144,17 @@ public final class MessageMenuHooks {
         ChatActivity chat = new ChatActivity(chatFrag);
         int account = chat.getCurrentAccount();
         long dialogId = chat.getDialogId();
+        long topicId = chat.getTopicId();
         Activity act = Utils.getCurrentActivity();
         if (act == null || act.isFinishing()) return;
-        MainThread.post(() -> MessageBookmarksSheet.show(act, account, dialogId,
+        MainThread.post(() -> MessageBookmarksSheet.show(act, account, dialogId, topicId,
                 entry -> {
-                    if (entry.dialogId == dialogId) {
+                    if (entry.dialogId == dialogId && entry.topicId == topicId) {
                         chat.scrollToMessageId(entry.messageId, 0, true, 0, true, 0);
                     } else {
-                        openChatAtMessage(chatFrag, entry.dialogId, entry.messageId);
+                        openChatAtMessage(chatFrag, entry.dialogId, entry.topicId, entry.messageId);
                     }
-                }));
+                }, null));
     }
 
     private static void handleOption(int opt, Object chatFrag, Object rawMsgObj, int account, long dialogId) {
@@ -219,15 +222,35 @@ public final class MessageMenuHooks {
             case OPTION_BOOKMARK_MESSAGE: {
                 int msgId = resolveMessageId(rawMsgObj);
                 if (dialogId == 0L || msgId <= 0) return;
+                long topicId = chatFrag != null ? new ChatActivity(chatFrag).getTopicId() : 0L;
                 String chatTitle = resolveDialogTitle(account, dialogId);
                 String text = MessageObject.extractText(rawMsgObj);
                 String snippet = !TextUtils.isEmpty(text)
                         ? truncateCodePointSafe(text, 140)
                         : ("[Media #" + msgId + "]");
                 MessageBookmarksStore.BookmarkEntry entry = new MessageBookmarksStore.BookmarkEntry(
-                        account, dialogId, msgId, chatTitle, "", snippet, System.currentTimeMillis());
+                        account, dialogId, topicId, msgId, chatTitle, "", snippet, System.currentTimeMillis());
                 boolean added = MessageBookmarksStore.toggle(entry);
                 AndroidHelpers.showToast(act, Translator.get(added ? Keys.MsgMenuBookmarkedToast : Keys.MsgMenuBookmarkRemovedToast));
+                break;
+            }
+            case OPTION_READING_CHECKPOINT: {
+                int msgId = resolveMessageId(rawMsgObj);
+                if (dialogId == 0L || msgId <= 0) return;
+                long topicId = chatFrag != null ? new ChatActivity(chatFrag).getTopicId() : 0L;
+                long groupedId = resolveGroupedId(rawMsgObj);
+                String chatTitle = resolveDialogTitle(account, dialogId);
+                String text = MessageObject.extractText(rawMsgObj);
+                String snippet = !TextUtils.isEmpty(text)
+                        ? truncateCodePointSafe(text, 140)
+                        : ("[Media #" + msgId + "]");
+                MessageBookmarksStore.ReadingCheckpoint cp = new MessageBookmarksStore.ReadingCheckpoint(
+                        account, dialogId, topicId, msgId, groupedId, chatTitle, snippet, System.currentTimeMillis());
+                boolean saved = MessageBookmarksStore.toggleCheckpoint(cp);
+                ReadingCheckpointRenderer.notifyCheckpointChanged(account, dialogId, topicId);
+                AndroidHelpers.showToast(act, saved
+                        ? Translator.get(Keys.MsgMenuReadingCheckpointSavedToast, msgId)
+                        : Translator.get(Keys.MsgMenuReadingCheckpointRemovedToast));
                 break;
             }
             case OPTION_MESSAGE_DETAILS: {
@@ -505,6 +528,10 @@ public final class MessageMenuHooks {
     }
 
     public static void openChatAtMessage(Object currentFragment, long dialogId, int messageId) {
+        openChatAtMessage(currentFragment, dialogId, 0L, messageId);
+    }
+
+    public static void openChatAtMessage(Object currentFragment, long dialogId, long topicId, int messageId) {
         if (dialogId == 0L) return;
         try {
             Class<?> chatCls = ClassLoad.getClass(ClassNames.CHAT_ACTIVITY, Utils.classLoader, false);
@@ -516,6 +543,9 @@ public final class MessageMenuHooks {
                 args.putLong("user_id", dialogId);
             } else {
                 args.putLong("chat_id", -dialogId);
+            }
+            if (topicId > 0L) {
+                args.putLong("topic_id", topicId);
             }
             if (messageId > 0) {
                 args.putInt("message_id", messageId);
@@ -577,6 +607,12 @@ public final class MessageMenuHooks {
         if (rawMsgObj == null) return 0;
         Object owner = MappedReflect.getObject(rawMsgObj, "MessageObject", "messageOwner");
         return owner != null ? MappedReflect.getInt(owner, "TLRPC$Message", "id", 0) : 0;
+    }
+
+    public static long resolveGroupedId(Object rawMsgObj) {
+        if (rawMsgObj == null) return 0L;
+        Object owner = MappedReflect.getObject(rawMsgObj, "MessageObject", "messageOwner");
+        return owner != null ? MappedReflect.getLong(owner, "TLRPC$Message", "grouped_id", 0L) : 0L;
     }
 
     public static long resolveSenderUserId(Object rawMsgObj) {

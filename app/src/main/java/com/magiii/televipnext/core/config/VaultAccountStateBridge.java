@@ -177,14 +177,20 @@ public final class VaultAccountStateBridge {
             }
         }
 
-        // Keys.MessageBookmarksData (scoped to this account)
+        // Keys.MessageBookmarksData (scoped to this account: bookmarks + reading checkpoints)
         String bookmarksJson = "";
         try {
             List<MessageBookmarksStore.BookmarkEntry> accBookmarks =
                     MessageBookmarksStore.getVisibleForAccount(account);
-            if (!accBookmarks.isEmpty()) {
+            List<MessageBookmarksStore.ReadingCheckpoint> accCheckpoints =
+                    MessageBookmarksStore.getVisibleCheckpointsForAccount(account);
+            if (!accBookmarks.isEmpty() || !accCheckpoints.isEmpty()) {
                 MessageBookmarksStore.State bmState = new MessageBookmarksStore.State();
                 bmState.entries.addAll(accBookmarks);
+                for (MessageBookmarksStore.ReadingCheckpoint cp : accCheckpoints) {
+                    bmState.checkpoints.put(
+                            MessageBookmarksStore.checkpointKey(cp.account, cp.dialogId, cp.topicId), cp);
+                }
                 bookmarksJson = MessageBookmarksStore.serialize(bmState);
             }
         } catch (Throwable t) {
@@ -350,11 +356,11 @@ public final class VaultAccountStateBridge {
             }
         }
 
-        // Merge Message Bookmarks (remapped onto targetAccount)
+        // Merge Message Bookmarks & Reading Checkpoints (remapped onto targetAccount)
         if (!state.messageBookmarksJson.isEmpty()) {
             try {
                 MessageBookmarksStore.State incoming = MessageBookmarksStore.deserialize(state.messageBookmarksJson);
-                if (!incoming.entries.isEmpty()) {
+                if (!incoming.entries.isEmpty() || !incoming.checkpoints.isEmpty()) {
                     MessageBookmarksStore.State existing = MessageBookmarksStore.load();
                     Set<String> existingKeys = new LinkedHashSet<>();
                     for (MessageBookmarksStore.BookmarkEntry e : existing.entries) {
@@ -365,7 +371,7 @@ public final class VaultAccountStateBridge {
                         String key = targetAccount + ":" + e.dialogId + ":" + e.messageId;
                         if (existingKeys.add(key)) {
                             existing.entries.add(new MessageBookmarksStore.BookmarkEntry(
-                                    targetAccount, e.dialogId, e.messageId,
+                                    targetAccount, e.dialogId, e.topicId, e.messageId,
                                     e.chatTitle, e.senderName, e.snippet, e.savedAtMs));
                             applied++;
                             changed = true;
@@ -373,6 +379,18 @@ public final class VaultAccountStateBridge {
                     }
                     while (existing.entries.size() > MessageBookmarksStore.MAX_BOOKMARKS) {
                         existing.entries.remove(existing.entries.size() - 1);
+                    }
+                    for (MessageBookmarksStore.ReadingCheckpoint cp : incoming.checkpoints.values()) {
+                        if (cp == null) continue;
+                        String cpKey = MessageBookmarksStore.checkpointKey(targetAccount, cp.dialogId, cp.topicId);
+                        if (!existing.checkpoints.containsKey(cpKey)
+                                && existing.checkpoints.size() < MessageBookmarksStore.MAX_CHECKPOINTS) {
+                            existing.checkpoints.put(cpKey, new MessageBookmarksStore.ReadingCheckpoint(
+                                    targetAccount, cp.dialogId, cp.topicId, cp.messageId, cp.groupedId,
+                                    cp.chatTitle, cp.snippet, cp.savedAtMs));
+                            applied++;
+                            changed = true;
+                        }
                     }
                     if (changed) {
                         MessageBookmarksStore.save(existing);

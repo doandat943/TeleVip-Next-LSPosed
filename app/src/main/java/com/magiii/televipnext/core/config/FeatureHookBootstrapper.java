@@ -40,6 +40,7 @@ import com.magiii.televipnext.features.media.ShowMediaFileSize;
 import com.magiii.televipnext.features.menus.ChatMenuHubHooks;
 import com.magiii.televipnext.features.menus.MainMenuHubHooks;
 import com.magiii.televipnext.features.menus.MessageMenuHubHooks;
+import com.magiii.televipnext.features.messages.menu.ReadingCheckpointRenderer;
 import com.magiii.televipnext.features.messages.autosplit.AutoSplitConfig;
 import com.magiii.televipnext.features.messages.autosplit.AutoSplitHooks;
 import com.magiii.televipnext.features.messages.confirm.ConfirmSendingConfig;
@@ -190,6 +191,7 @@ public final class FeatureHookBootstrapper {
             ensureHooked("MainMenuHubHooks", MainMenuHubHooks::init);
             ensureHooked("ChatMenuHubHooks", ChatMenuHubHooks::init);
             ensureHooked("MessageMenuHubHooks", MessageMenuHubHooks::init);
+            ensureHooked("ReadingCheckpointRenderer", ReadingCheckpointRenderer::init);
             ensureHooked("SettingsDeepLinkHooks", SettingsDeepLinkHooks::init);
             if (ClientManager.is(ClientManager.Client.Telegraph)) {
                 ensureHooked("Telegraph.removeAd", Telegraph::removeAd);
