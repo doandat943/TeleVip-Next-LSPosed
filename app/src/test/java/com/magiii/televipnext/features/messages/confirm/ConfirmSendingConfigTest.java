@@ -2,11 +2,13 @@ package com.magiii.televipnext.features.messages.confirm;
 
 import org.junit.Test;
 
+import java.lang.reflect.Method;
 import java.util.Arrays;
 import java.util.List;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
 public class ConfirmSendingConfigTest {
@@ -49,7 +51,7 @@ public class ConfirmSendingConfigTest {
     @Test
     public void configRespectsMasterAndPerActionToggles() {
         ConfirmSendingConfig.Config disabled = new ConfirmSendingConfig.Config(
-                false, true, true, true, true, true, true);
+                false, true, true, true, true, true, true, true);
         assertFalse(disabled.isKindEnabled(ConfirmSendingConfig.KIND_STICKER));
         assertFalse(disabled.isKindEnabled(ConfirmSendingConfig.KIND_GIF));
         assertFalse(disabled.isKindEnabled(ConfirmSendingConfig.KIND_VOICE));
@@ -58,10 +60,11 @@ public class ConfirmSendingConfigTest {
         assertFalse(disabled.isKindEnabled(ConfirmSendingConfig.KIND_CALL_VIDEO));
         assertFalse(disabled.isKindEnabled(ConfirmSendingConfig.KIND_PAID_REACTION));
         assertFalse(disabled.isKindEnabled(ConfirmSendingConfig.KIND_REACTION));
+        assertFalse(disabled.isKindEnabled(ConfirmSendingConfig.KIND_BOT_COMMAND));
         assertFalse(disabled.isKindEnabled(ConfirmSendingConfig.KIND_NONE));
 
         ConfirmSendingConfig.Config partial = new ConfirmSendingConfig.Config(
-                true, true, false, true, false, true, false);
+                true, true, false, true, false, true, false, true);
         assertTrue(partial.isKindEnabled(ConfirmSendingConfig.KIND_STICKER));
         assertFalse(partial.isKindEnabled(ConfirmSendingConfig.KIND_GIF));
         assertTrue(partial.isKindEnabled(ConfirmSendingConfig.KIND_VOICE));
@@ -70,12 +73,14 @@ public class ConfirmSendingConfigTest {
         assertTrue(partial.isKindEnabled(ConfirmSendingConfig.KIND_CALL_VIDEO));
         assertFalse(partial.isKindEnabled(ConfirmSendingConfig.KIND_PAID_REACTION));
         assertFalse(partial.isKindEnabled(ConfirmSendingConfig.KIND_REACTION));
+        assertTrue(partial.isKindEnabled(ConfirmSendingConfig.KIND_BOT_COMMAND));
         assertFalse(partial.isKindEnabled(ConfirmSendingConfig.KIND_NONE));
-        assertEquals(3, partial.enabledTypeCount());
+        assertEquals(4, partial.enabledTypeCount());
         ConfirmSendingConfig.Config reactionOnly = new ConfirmSendingConfig.Config(
-                true, false, false, false, false, false, true);
+                true, false, false, false, false, false, true, false);
         assertTrue(reactionOnly.isKindEnabled(ConfirmSendingConfig.KIND_PAID_REACTION));
         assertTrue(reactionOnly.isKindEnabled(ConfirmSendingConfig.KIND_REACTION));
+        assertFalse(reactionOnly.isKindEnabled(ConfirmSendingConfig.KIND_BOT_COMMAND));
     }
 
     @Test
@@ -83,20 +88,20 @@ public class ConfirmSendingConfigTest {
         assertEquals("Off", ConfirmSendingConfig.formatSummaryLabel(null, "On", "Off"));
 
         ConfirmSendingConfig.Config off = new ConfirmSendingConfig.Config(
-                false, true, true, true, true, true, true);
+                false, true, true, true, true, true, true, true);
         assertEquals("Off", ConfirmSendingConfig.formatSummaryLabel(off, "On", "Off"));
 
         ConfirmSendingConfig.Config noneSelected = new ConfirmSendingConfig.Config(
-                true, false, false, false, false, false, false);
+                true, false, false, false, false, false, false, false);
         assertEquals("Off", ConfirmSendingConfig.formatSummaryLabel(noneSelected, "On", "Off"));
 
         ConfirmSendingConfig.Config allSelected = new ConfirmSendingConfig.Config(
-                true, true, true, true, true, true, true);
+                true, true, true, true, true, true, true, true);
         assertEquals("On", ConfirmSendingConfig.formatSummaryLabel(allSelected, "On", "Off"));
 
         ConfirmSendingConfig.Config partial = new ConfirmSendingConfig.Config(
-                true, true, true, false, false, true, true);
-        assertEquals("4/6", ConfirmSendingConfig.formatSummaryLabel(partial, "On", "Off"));
+                true, true, true, false, false, true, true, false);
+        assertEquals("4/7", ConfirmSendingConfig.formatSummaryLabel(partial, "On", "Off"));
     }
 
     @Test
@@ -292,5 +297,59 @@ public class ConfirmSendingConfigTest {
                 story, new FakeVisibleReaction("😍", 0L)));
         assertFalse(ConfirmSendingHooks.isStoryReactionAlreadySent(
                 story, new FakeVisibleReaction("👍", 0L)));
+    }
+
+    @SuppressWarnings("unused")
+    private static final class FakeEnterView {
+        public void K1(Object msg, String cmd, boolean longPress, boolean username) {}
+        public void other(Object msg, String cmd, boolean flag) {}
+    }
+
+    @Test
+    public void botCommandDetectionFormattingAndSetCommandLookupWork() {
+        assertTrue(ConfirmSendingConfig.isBotCommandMessage("/start"));
+        assertTrue(ConfirmSendingConfig.isBotCommandMessage(" /check@CheatrChecker_Bot "));
+        assertTrue(ConfirmSendingConfig.isBotCommandMessage("/cmd_123@My_Bot_1"));
+
+        assertFalse(ConfirmSendingConfig.isBotCommandMessage(null));
+        assertFalse(ConfirmSendingConfig.isBotCommandMessage(""));
+        assertFalse(ConfirmSendingConfig.isBotCommandMessage("/"));
+        assertFalse(ConfirmSendingConfig.isBotCommandMessage("hello"));
+        assertFalse(ConfirmSendingConfig.isBotCommandMessage("/check 5787885650"));
+        assertFalse(ConfirmSendingConfig.isBotCommandMessage("/sdcard/Download"));
+        assertFalse(ConfirmSendingConfig.isBotCommandMessage("//comment"));
+        assertFalse(ConfirmSendingConfig.isBotCommandMessage("/cmd@ab"));
+        assertFalse(ConfirmSendingConfig.isBotCommandMessage("/cmd@bot@extra"));
+        assertFalse(ConfirmSendingConfig.isBotCommandMessage("/cmd\nline2"));
+
+        assertEquals(
+                "Send command /check@CheatrChecker_Bot to 100% Group?",
+                ConfirmSendingConfig.formatBotCommandPromptMessage(
+                        "Send command %1$s to %2$s?",
+                        "Send command %s?",
+                        "/check@CheatrChecker_Bot",
+                        "100% Group"));
+        // Reversed placeholder order (Chinese/Korean) + literal token safety
+        assertEquals(
+                "向 TeleVip Next 发送指令 /start?",
+                ConfirmSendingConfig.formatBotCommandPromptMessage(
+                        "向 %2$s 发送指令 %1$s?",
+                        "发送指令 %s?",
+                        "/start",
+                        "TeleVip Next"));
+        assertEquals(
+                "Send command /help?",
+                ConfirmSendingConfig.formatBotCommandPromptMessage(
+                        "Send command %1$s to %2$s?",
+                        "Send command %s?",
+                        "/help",
+                        ""));
+
+        Method found = ConfirmSendingHooks.findSetCommandMethod(FakeEnterView.class, "K1");
+        assertNotNull(found);
+        assertEquals("K1", found.getName());
+        Method fallback = ConfirmSendingHooks.findSetCommandMethod(FakeEnterView.class, "setCommand");
+        assertNotNull(fallback);
+        assertEquals("K1", fallback.getName());
     }
 }

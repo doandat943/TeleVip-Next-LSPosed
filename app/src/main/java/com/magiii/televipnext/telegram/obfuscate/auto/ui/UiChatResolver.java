@@ -908,6 +908,29 @@ public final class UiChatResolver {
             ctx.addMethod("ChatActivityEnterView", "onStickerSelected", stickerMethod.name);
         }
 
+        // ChatActivityEnterView#setCommand(MessageObject, String, boolean, boolean)V
+        String msgObjDesc = ctx.resolvedDescOrRaw(ClassNames.MESSAGE_OBJECT);
+        if (msgObjDesc != null) {
+            DexScanner.MethodInfo setCmdMethod = null;
+            for (DexScanner.MethodInfo m : scanner.getMethods(enterViewDesc)) {
+                if (m.isStatic || !"V".equals(m.returnDesc)
+                        || m.name.startsWith("lambda$") || m.name.startsWith("$r8$lambda")) {
+                    continue;
+                }
+                if (m.paramDescs.length == 4
+                        && msgObjDesc.equals(m.paramDescs[0])
+                        && "Ljava/lang/String;".equals(m.paramDescs[1])
+                        && "Z".equals(m.paramDescs[2])
+                        && "Z".equals(m.paramDescs[3])) {
+                    setCmdMethod = m;
+                    if ("setCommand".equals(m.name)) break;
+                }
+            }
+            if (setCmdMethod != null) {
+                ctx.addMethod("ChatActivityEnterView", "setCommand", setCmdMethod.name);
+            }
+        }
+
         // ChatActivityEnterView#dialog_id (long)
         String dialogIdField = MappingContext.hasFieldNamed(scanner, enterViewDesc, "dialog_id")
                 ? "dialog_id" : null;

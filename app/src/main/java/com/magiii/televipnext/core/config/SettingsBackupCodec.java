@@ -170,6 +170,7 @@ public final class SettingsBackupCodec {
         allow(Keys.ConfirmSendRoundVideo, ValueType.BOOLEAN, CAT_CHATS);
         allow(Keys.ConfirmSendCall, ValueType.BOOLEAN, CAT_CHATS);
         allow(Keys.ConfirmSendPaidReaction, ValueType.BOOLEAN, CAT_CHATS);
+        allow(Keys.ConfirmSendBotCommand, ValueType.BOOLEAN, CAT_CHATS);
         allow(Keys.AutoSplit, ValueType.BOOLEAN, CAT_CHATS);
         allow(Keys.AutoSplitData, ValueType.STRING, CAT_CHATS);
         allow(Keys.AutoReply, ValueType.BOOLEAN, CAT_CHATS);

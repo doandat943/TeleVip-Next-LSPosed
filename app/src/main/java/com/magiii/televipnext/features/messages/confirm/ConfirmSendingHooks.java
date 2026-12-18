@@ -134,6 +134,7 @@ public final class ConfirmSendingHooks {
     private static final List<BypassEntry> BYPASSED_OBJECTS = new ArrayList<>();
     private static final ThreadLocal<Boolean> UI_STICKER_BYPASS = new ThreadLocal<>();
     private static final ThreadLocal<Boolean> UI_GIF_BYPASS = new ThreadLocal<>();
+    private static final ThreadLocal<Boolean> UI_BOT_COMMAND_BYPASS = new ThreadLocal<>();
     private static final ThreadLocal<Boolean> CALL_BYPASS = new ThreadLocal<>();
     private static final ThreadLocal<Boolean> MESSAGE_REACTION_BYPASS = new ThreadLocal<>();
     private static final ThreadLocal<Boolean> STORY_REACTION_BYPASS = new ThreadLocal<>();
@@ -159,6 +160,7 @@ public final class ConfirmSendingHooks {
             initialized = true;
             installEnterViewStickerHook();
             installEnterViewGifHook();
+            installEnterViewBotCommandHook();
             installSendMessageHook();
             installVoipCallHook();
             installMessageReactionHook();
@@ -450,6 +452,127 @@ public final class ConfirmSendingHooks {
     }
 
     // =========================================================================
+    // 2B. UI-layer Bot Command hook (ChatActivityEnterView#setCommand)
+    // =========================================================================
+
+    private static void installEnterViewBotCommandHook() {
+        try {
+            Class<?> enterCls = ClassLoad.getClass(ClassNames.CHAT_ACTIVITY_ENTER_VIEW, Utils.classLoader, false);
+            if (enterCls == null) return;
+
+            String methodName = Obfuscate.getMethodName("ChatActivityEnterView", "setCommand");
+            Method target = findSetCommandMethod(enterCls, methodName);
+            if (target == null) return;
+
+            XposedCompat.hookMethod(target, new BaseMethodHook() {
+                @Override
+                protected void beforeMethod(MethodHookParam param) {
+                    if (Boolean.TRUE.equals(UI_BOT_COMMAND_BYPASS.get())) return;
+                    ConfirmSendingConfig.Config cfg = ConfirmSendingConfig.load();
+                    if (!cfg.isKindEnabled(ConfirmSendingConfig.KIND_BOT_COMMAND)) return;
+                    if (param.args == null || param.args.length != 4) return;
+                    if (!(param.args[1] instanceof String) || !(param.args[2] instanceof Boolean)) return;
+                    // Long-press only fills the composer input box and does not send a message.
+                    if (Boolean.TRUE.equals(param.args[2])) return;
+
+                    String rawCommand = ((String) param.args[1]).trim();
+                    if (!ConfirmSendingConfig.isBotCommandMessage(rawCommand)) return;
+                    if (param.thisObject instanceof View
+                            && ((View) param.thisObject).getVisibility() != View.VISIBLE) {
+                        return;
+                    }
+
+                    if (isConfirmDialogShowing()) {
+                        param.setResult(null);
+                        return;
+                    }
+
+                    Activity activity = AndroidHelpers.resolveActivityFromView(param.thisObject);
+                    if (activity == null || activity.isFinishing() || activity.isDestroyed()) {
+                        activity = Utils.getCurrentActivity();
+                    }
+                    if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
+
+                    long dialogId = MappedReflect.getLong(param.thisObject, "ChatActivityEnterView", "dialog_id");
+                    boolean includeUsername = Boolean.TRUE.equals(param.args[3]);
+                    String displayCommand = resolveDisplayedBotCommand(
+                            param.args[0], rawCommand, dialogId, includeUsername);
+                    Object enterView = param.thisObject;
+                    Object[] argsCopy = param.args.clone();
+                    Method hookedMethod = param.method instanceof Method ? (Method) param.method : target;
+                    param.setResult(null);
+
+                    showUiConfirmedPrompt(
+                            activity,
+                            ConfirmSendingConfig.KIND_BOT_COMMAND,
+                            dialogId,
+                            displayCommand,
+                            () -> {
+                                markUiConfirmedKind(dialogId, ConfirmSendingConfig.KIND_BOT_COMMAND);
+                                replayMethodWithBypass(UI_BOT_COMMAND_BYPASS, hookedMethod, enterView, argsCopy);
+                            },
+                            null);
+                }
+            });
+        } catch (Throwable t) {
+            Logger.e(t);
+        }
+    }
+
+    static Method findSetCommandMethod(Class<?> enterCls, String methodName) {
+        if (enterCls == null) return null;
+        Class<?> msgObjCls = ClassLoad.getClass(ClassNames.MESSAGE_OBJECT, Utils.classLoader, false);
+        Method exact = null;
+        Method fallback = null;
+        for (Method m : enterCls.getDeclaredMethods()) {
+            if (Modifier.isStatic(m.getModifiers()) || m.getReturnType() != void.class) continue;
+            if (m.getParameterCount() != 4) continue;
+            Class<?>[] pt = m.getParameterTypes();
+            if (msgObjCls != null ? pt[0] != msgObjCls : pt[0].isPrimitive()) continue;
+            if (pt[1] != String.class || pt[2] != boolean.class || pt[3] != boolean.class) continue;
+            if ((methodName != null && m.getName().equals(methodName)) || "setCommand".equals(m.getName())) {
+                exact = m;
+                break;
+            }
+            if (fallback == null) {
+                fallback = m;
+            }
+        }
+        Method chosen = exact != null ? exact : fallback;
+        if (chosen != null) {
+            chosen.setAccessible(true);
+        }
+        return chosen;
+    }
+
+    private static String resolveDisplayedBotCommand(
+            Object messageObject, String rawCommand, long dialogId, boolean includeUsername) {
+        if (rawCommand == null) return "";
+        String cmd = rawCommand.trim();
+        if (cmd.contains("@") || messageObject == null || dialogId >= 0L || !includeUsername) {
+            return cmd;
+        }
+        try {
+            Object owner = MappedReflect.getObject(messageObject, "MessageObject", "messageOwner");
+            Object fromId = MappedReflect.getObject(owner, "TLRPC$Message", "from_id");
+            long fromUserId = MappedReflect.getLong(fromId, "TLRPC$Peer", "user_id");
+            if (fromUserId > 0L) {
+                Object mcRaw = getMessagesControllerRaw(UserConfig.getSelectedAccount());
+                if (mcRaw != null) {
+                    Object user = new MessagesController(mcRaw).getUser(fromUserId);
+                    if (user != null && MappedReflect.getBoolean(user, "TLRPC$User", "bot", false)) {
+                        String botUsername = MappedReflect.getString(user, "TLRPC$User", "username");
+                        if (botUsername != null && !botUsername.trim().isEmpty()) {
+                            return cmd + "@" + botUsername.trim();
+                        }
+                    }
+                }
+            }
+        } catch (Throwable ignored) {}
+        return cmd;
+    }
+
+    // =========================================================================
     // 3. Transport-layer safety net (SendMessagesHelper#sendMessage(SendMessageParams))
     // =========================================================================
 
@@ -467,7 +590,10 @@ public final class ConfirmSendingHooks {
                 }
 
                 Object document = MappedReflect.getObject(sendParams, "SendMessageParams", "document");
-                if (document == null) return;
+                if (document == null) {
+                    handleOneTapBotCommandSend(ctx, cfg, sendParams);
+                    return;
+                }
 
                 boolean hasVideoEditedInfo =
                         MappedReflect.getObject(sendParams, "SendMessageParams", "videoEditedInfo") != null;
@@ -518,6 +644,56 @@ public final class ConfirmSendingHooks {
             });
         } catch (Throwable t) {
             Logger.e(t);
+        }
+    }
+
+    /**
+     * Transport safety net for one-tap bot command sends (Bot Commands Menu, '/' autocomplete
+     * popup, and clients where {@code ChatActivityEnterView#setCommand} was not hooked).
+     * Manual typing + Send button populates {@code sendAnimationData}, so manually typed commands
+     * pass through without prompting.
+     */
+    private static void handleOneTapBotCommandSend(
+            SendMessagePipeline.SendContext ctx,
+            ConfirmSendingConfig.Config cfg,
+            Object sendParams) {
+        if (!cfg.isKindEnabled(ConfirmSendingConfig.KIND_BOT_COMMAND)) return;
+        if (MappedReflect.getObject(sendParams, "SendMessageParams", "photo") != null
+                || MappedReflect.getObject(sendParams, "SendMessageParams", "location") != null
+                || MappedReflect.getObject(sendParams, "SendMessageParams", "user") != null) {
+            return;
+        }
+        if (MappedReflect.getObject(sendParams, "SendMessageParams", "sendAnimationData") != null) {
+            return;
+        }
+        String rawMsg = MappedReflect.getString(sendParams, "SendMessageParams", "message");
+        if (!ConfirmSendingConfig.isBotCommandMessage(rawMsg)) return;
+
+        long peerId = MappedReflect.getLong(sendParams, "SendMessageParams", "peer");
+        if (consumeUiConfirmedKind(peerId, ConfirmSendingConfig.KIND_BOT_COMMAND)) {
+            return;
+        }
+        if (isConfirmDialogShowing()) {
+            ctx.cancel();
+            return;
+        }
+        Activity activity = Utils.getCurrentActivity();
+        if (activity == null || activity.isFinishing() || activity.isDestroyed()) {
+            return;
+        }
+
+        String commandText = rawMsg.trim();
+        Object smhInstance = ctx.helper;
+        Method hookedMethod = ctx.targetMethod != null ? ctx.targetMethod : SendMessagePipeline.getTargetMethod();
+        ctx.cancel();
+
+        Runnable showPrompt = () -> presentSendConfirmation(
+                ConfirmSendingConfig.KIND_BOT_COMMAND, peerId, commandText, null,
+                smhInstance, hookedMethod, sendParams);
+        if (MainThread.isMainThread()) {
+            showPrompt.run();
+        } else {
+            MainThread.post(showPrompt);
         }
     }
 
@@ -953,6 +1129,12 @@ public final class ConfirmSendingHooks {
                 return ConfirmSendingConfig.formatReactionPromptMessage(
                         Translator.get(Keys.ConfirmSendReactionPromptTo),
                         Translator.get(Keys.ConfirmSendReactionPrompt),
+                        durationText,
+                        recipientName);
+            case ConfirmSendingConfig.KIND_BOT_COMMAND:
+                return ConfirmSendingConfig.formatBotCommandPromptMessage(
+                        Translator.get(Keys.ConfirmSendBotCommandPromptTo),
+                        Translator.get(Keys.ConfirmSendBotCommandPrompt),
                         durationText,
                         recipientName);
             default:

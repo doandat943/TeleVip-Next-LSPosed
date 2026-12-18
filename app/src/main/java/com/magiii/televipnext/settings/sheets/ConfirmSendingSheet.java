@@ -17,8 +17,8 @@ public final class ConfirmSendingSheet {
 
     private static final UiSheetSchema<Void> SCHEMA = UiSheetSchema
             .<Void>row(Keys.ConfirmSending, UiSheetSpec.TAB_CHATS, Keys.SendingInteractionSettings)
-            .keywords("confirm ask send sticker gif voice round video call star stars paid reaction accidental")
-            .sheetHeight(0.82f, 580)
+            .keywords("confirm ask send sticker gif voice round video call star stars paid reaction bot command slash accidental")
+            .sheetHeight(0.84f, 620)
             .inlineMasterCard(Keys.ConfirmSendingHint,
                     ignored -> ConfirmSendingConfig.isEnabled(),
                     (ignored, v) -> ConfirmSendingConfig.setEnabled(v))
@@ -40,7 +40,10 @@ public final class ConfirmSendingSheet {
                             (ignored, v) -> ConfirmSendingConfig.setCallEnabled(v))
                     .toggle("PaidReaction", Keys.ConfirmSendPaidReaction, null,
                             ignored -> ConfirmSendingConfig.getPaidReactionEnabled(),
-                            (ignored, v) -> ConfirmSendingConfig.setPaidReactionEnabled(v)))
+                            (ignored, v) -> ConfirmSendingConfig.setPaidReactionEnabled(v))
+                    .toggle("BotCommand", Keys.ConfirmSendBotCommand, null,
+                            ignored -> ConfirmSendingConfig.getBotCommandEnabled(),
+                            (ignored, v) -> ConfirmSendingConfig.setBotCommandEnabled(v)))
             .build();
 
     public static final UiSheetSpec SPEC = SCHEMA.toSpec();

@@ -65,6 +65,7 @@ public class SettingsBackupCodecTest {
         prefs.put(Keys.ConfirmSendVoice, true);
         prefs.put(Keys.ConfirmSendRoundVideo, true);
         prefs.put(Keys.ConfirmSendCall, false);
+        prefs.put(Keys.ConfirmSendBotCommand, true);
         prefs.put(Keys.AutoSplit, true);
         prefs.put(Keys.AutoSplitData, "{\"enabled\":true,\"maxChunkLength\":3000,\"replyFirstChunkOnly\":true,\"silentFollowUpChunks\":true,\"chunkDelayMs\":500}");
         prefs.put(Keys.StoragePath, true);
@@ -171,6 +172,7 @@ public class SettingsBackupCodecTest {
         assertEquals(Boolean.TRUE, parsed.flatSettings.get(Keys.ConfirmSendVoice));
         assertEquals(Boolean.TRUE, parsed.flatSettings.get(Keys.ConfirmSendRoundVideo));
         assertEquals(Boolean.FALSE, parsed.flatSettings.get(Keys.ConfirmSendCall));
+        assertEquals(Boolean.TRUE, parsed.flatSettings.get(Keys.ConfirmSendBotCommand));
         assertEquals(Boolean.TRUE, parsed.flatSettings.get(Keys.AutoSplit));
         assertTrue(String.valueOf(parsed.flatSettings.get(Keys.AutoSplitData)).contains("\"maxChunkLength\":3000"));
         assertEquals(Boolean.TRUE, parsed.flatSettings.get(Keys.StoragePath));

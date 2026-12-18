@@ -22,7 +22,8 @@ public final class ConfirmSendingConfig {
     public static final int KIND_CALL_VIDEO = 6;
     public static final int KIND_PAID_REACTION = 7;
     public static final int KIND_REACTION = 8;
-    public static final int TOTAL_TYPES = 6;
+    public static final int KIND_BOT_COMMAND = 9;
+    public static final int TOTAL_TYPES = 7;
 
     private ConfirmSendingConfig() {}
 
@@ -37,6 +38,7 @@ public final class ConfirmSendingConfig {
         public final boolean roundVideo;
         public final boolean call;
         public final boolean paidReaction;
+        public final boolean botCommand;
 
         public Config(
                 boolean enabled,
@@ -45,7 +47,8 @@ public final class ConfirmSendingConfig {
                 boolean voice,
                 boolean roundVideo,
                 boolean call,
-                boolean paidReaction) {
+                boolean paidReaction,
+                boolean botCommand) {
             this.enabled = enabled;
             this.sticker = sticker;
             this.gif = gif;
@@ -53,6 +56,7 @@ public final class ConfirmSendingConfig {
             this.roundVideo = roundVideo;
             this.call = call;
             this.paidReaction = paidReaction;
+            this.botCommand = botCommand;
         }
 
         public boolean isKindEnabled(int kind) {
@@ -72,6 +76,8 @@ public final class ConfirmSendingConfig {
                 case KIND_PAID_REACTION:
                 case KIND_REACTION:
                     return paidReaction;
+                case KIND_BOT_COMMAND:
+                    return botCommand;
                 default:
                     return false;
             }
@@ -85,6 +91,7 @@ public final class ConfirmSendingConfig {
             if (roundVideo) count++;
             if (call) count++;
             if (paidReaction) count++;
+            if (botCommand) count++;
             return count;
         }
     }
@@ -97,7 +104,8 @@ public final class ConfirmSendingConfig {
                 getVoiceEnabled(),
                 getRoundVideoEnabled(),
                 getCallEnabled(),
-                getPaidReactionEnabled()
+                getPaidReactionEnabled(),
+                getBotCommandEnabled()
         );
     }
 
@@ -128,6 +136,9 @@ public final class ConfirmSendingConfig {
 
     public static boolean getPaidReactionEnabled() { return getBoolDefaultTrue(Keys.ConfirmSendPaidReaction); }
     public static void setPaidReactionEnabled(boolean v) { putBool(Keys.ConfirmSendPaidReaction, v); }
+
+    public static boolean getBotCommandEnabled() { return getBoolDefaultTrue(Keys.ConfirmSendBotCommand); }
+    public static void setBotCommandEnabled(boolean v) { putBool(Keys.ConfirmSendBotCommand, v); }
 
     private static boolean getBoolDefaultTrue(String key) {
         if (!ConfigPreferences.isInitialized()) return true;
@@ -294,6 +305,86 @@ public final class ConfirmSendingConfig {
             return base + "\n" + durationTemplate.replace("%s", dur);
         }
         return base;
+    }
+
+    /**
+     * Returns {@code true} iff {@code message} is a standalone Telegram bot command token
+     * ({@code /command} or {@code /command@bot_username}), excluding multi-word messages with
+     * arguments, file paths containing additional slashes, or malformed strings.
+     */
+    public static boolean isBotCommandMessage(String message) {
+        if (message == null) return false;
+        String s = message.trim();
+        int len = s.length();
+        if (len < 2 || s.charAt(0) != '/') return false;
+        int at = s.indexOf('@');
+        if (at >= 0) {
+            if (s.indexOf('@', at + 1) >= 0) return false;
+            int cmdLen = at - 1;
+            int userLen = len - (at + 1);
+            if (cmdLen < 1 || cmdLen > 64 || userLen < 3 || userLen > 64) return false;
+            return isAsciiWordRange(s, 1, at) && isAsciiWordRange(s, at + 1, len);
+        }
+        int cmdLen = len - 1;
+        if (cmdLen < 1 || cmdLen > 64) return false;
+        return isAsciiWordRange(s, 1, len);
+    }
+
+    private static boolean isAsciiWordRange(String s, int start, int end) {
+        for (int i = start; i < end; i++) {
+            char c = s.charAt(i);
+            boolean ok = (c >= 'a' && c <= 'z')
+                    || (c >= 'A' && c <= 'Z')
+                    || (c >= '0' && c <= '9')
+                    || c == '_';
+            if (!ok) return false;
+        }
+        return true;
+    }
+
+    /**
+     * Builds the bot command confirmation prompt using safe single-pass literal substitution
+     * ({@code %1$s} = command, {@code %2$s} = recipient; generic fallback uses {@code %s} = command).
+     */
+    public static String formatBotCommandPromptMessage(
+            String templateWithRecipient,
+            String fallbackWithoutRecipient,
+            String commandText,
+            String recipientName) {
+        String cmd = commandText != null ? commandText.trim() : "";
+        String recipient = recipientName != null ? recipientName.trim() : "";
+        if (!cmd.isEmpty() && !recipient.isEmpty()
+                && templateWithRecipient != null
+                && templateWithRecipient.contains("%1$s")
+                && templateWithRecipient.contains("%2$s")) {
+            return replaceTwoTokens(templateWithRecipient, "%1$s", cmd, "%2$s", recipient);
+        }
+        if (!cmd.isEmpty() && fallbackWithoutRecipient != null && fallbackWithoutRecipient.contains("%s")) {
+            return fallbackWithoutRecipient.replace("%s", cmd);
+        }
+        return fallbackWithoutRecipient != null ? fallbackWithoutRecipient : "";
+    }
+
+    private static String replaceTwoTokens(
+            String template, String tokenA, String valA, String tokenB, String valB) {
+        int idxA = template.indexOf(tokenA);
+        int idxB = template.indexOf(tokenB);
+        if (idxA < 0 || idxB < 0) return template;
+        StringBuilder sb = new StringBuilder(template.length() + valA.length() + valB.length());
+        if (idxA < idxB) {
+            sb.append(template, 0, idxA)
+                    .append(valA)
+                    .append(template, idxA + tokenA.length(), idxB)
+                    .append(valB)
+                    .append(template, idxB + tokenB.length(), template.length());
+        } else {
+            sb.append(template, 0, idxB)
+                    .append(valB)
+                    .append(template, idxB + tokenB.length(), idxA)
+                    .append(valA)
+                    .append(template, idxA + tokenA.length(), template.length());
+        }
+        return sb.toString();
     }
 
     /**
