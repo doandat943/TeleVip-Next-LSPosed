@@ -34,11 +34,13 @@ import com.magiii.televipnext.telegram.clients.ClientManager;
 import com.magiii.televipnext.telegram.obfuscate.auto.core.ControllersResolver;
 import com.magiii.televipnext.telegram.obfuscate.auto.core.CoreUtilitiesResolver;
 import com.magiii.televipnext.telegram.obfuscate.auto.core.ChatActivityResolver;
+import com.magiii.televipnext.telegram.obfuscate.auto.core.LocaleResolver;
 import com.magiii.televipnext.telegram.obfuscate.auto.core.MessageObjectResolver;
 import com.magiii.televipnext.telegram.obfuscate.auto.core.SharedConfigResolver;
 import com.magiii.televipnext.telegram.obfuscate.auto.features.ClientNativeSettingsResolver;
 import com.magiii.televipnext.telegram.obfuscate.auto.features.HiddenChatsResolver;
 import com.magiii.televipnext.telegram.obfuscate.auto.features.LoginAuthResolver;
+import com.magiii.televipnext.telegram.obfuscate.auto.features.ProfileResolver;
 import com.magiii.televipnext.telegram.obfuscate.auto.features.VoiceTranscribeResolver;
 import com.magiii.televipnext.telegram.obfuscate.auto.tgnet.TgnetConstructorResolver;
 import com.magiii.televipnext.telegram.obfuscate.auto.tgnet.TgnetCoreResolver;
@@ -1427,5 +1429,84 @@ public class AutoResolverBugRegressionTest {
         assertEquals("getInstance", ctx.methodMap.get("ProxyController#getInstance"));
         assertEquals("addProxy", ctx.methodMap.get("ProxyController#addProxy"));
         assertEquals("deleteProxy", ctx.methodMap.get("ProxyController#deleteProxy"));
+    }
+
+    @Test
+    public void localeAndProfileResolversFindStatusFormattersSwappedDateAndProfileStatusText() throws Exception {
+        TinyDexFixture fix = new TinyDexFixture();
+        String lcDesc = "Ljw5;";
+        String userDesc = "Lorg/telegram/tgnet/TLRPC$User;";
+        String stvDesc = "Lorg/telegram/ui/ActionBar/SimpleTextView;";
+        String animStvDesc = "Lkn8;";
+        String paDesc = "Lorg/telegram/ui/ProfileActivity;";
+
+        fix.addString("LanguageName");
+        fix.addString("Online");
+        fix.addString("Lately");
+        fix.addClass(userDesc, "Ljava/lang/Object;", 0x0001);
+
+        // LocaleController (Telegraph-style swapped formatDateOnline([Z, J) + Cherrygram-style dual formatUserStatus)
+        ClassSpec lc = fix.addClass(lcDesc, "Ljava/lang/Object;", 0x0001);
+        MethodSpec lcInst = new MethodSpec(lcDesc, "D0", new ProtoSpec(lcDesc), 0x0009, null, 1, 0);
+        MethodSpec lcMarker = new MethodSpec(lcDesc, "m0", new ProtoSpec("V"), 0x0001, null, 2, 1);
+        MethodSpec lcFmtDate = new MethodSpec(lcDesc, "u", new ProtoSpec("Ljava/lang/String;", "[Z", "J"), 0x0009, null, 4, 3);
+        MethodSpec lcFmtStatusAlt = new MethodSpec(lcDesc, "c0", new ProtoSpec("Ljava/lang/String;", "I", userDesc, "[Z", "[Z"), 0x0009, null, 5, 4);
+        MethodSpec lcFmtStatusMain = new MethodSpec(lcDesc, "b0", new ProtoSpec("Ljava/lang/String;", "I", userDesc, "[Z", "[Z"), 0x0009, null, 5, 4);
+        lc.methods.addAll(Arrays.asList(lcInst, lcMarker, lcFmtDate, lcFmtStatusAlt, lcFmtStatusMain));
+
+        // SimpleTextView + Animated subclass + ProfileActivity with [t6, S6, R6] CharSequence reads in n4()
+        ClassSpec stv = fix.addClass(stvDesc, "Landroid/view/View;", 0x0001);
+        stv.fields.add(new FieldSpec(stvDesc, "textPaint", "Landroid/text/TextPaint;", 0x0001));
+        stv.methods.add(new MethodSpec(stvDesc, "getText", new ProtoSpec("Ljava/lang/CharSequence;"), 0x0001, null, 1, 1));
+        stv.methods.add(new MethodSpec(stvDesc, "setText", new ProtoSpec("Z", "Ljava/lang/CharSequence;"), 0x0001, null, 2, 2));
+        stv.methods.add(new MethodSpec(stvDesc, "setTextColor", new ProtoSpec("V", "I"), 0x0001, null, 2, 2));
+
+        ClassSpec animStv = fix.addClass(animStvDesc, stvDesc, 0x0001);
+        MethodSpec animSet = new MethodSpec(animStvDesc, "o", new ProtoSpec("Z", "Ljava/lang/CharSequence;", "Z"), 0x0001, null, 3, 3);
+        animStv.methods.add(animSet);
+
+        ClassSpec pa = fix.addClass(paDesc, "Ljava/lang/Object;", 0x0001);
+        pa.fields.add(new FieldSpec(paDesc, "r", animStvDesc, 0x0001));
+        pa.fields.add(new FieldSpec(paDesc, "t6", "Ljava/lang/CharSequence;", 0x0001));
+        pa.fields.add(new FieldSpec(paDesc, "S6", "Ljava/lang/CharSequence;", 0x0001));
+        pa.fields.add(new FieldSpec(paDesc, "R6", "Ljava/lang/CharSequence;", 0x0001));
+        MethodSpec paUpdOnline = new MethodSpec(paDesc, "n4", new ProtoSpec("V"), 0x0001, null, 4, 1);
+        pa.methods.add(paUpdOnline);
+
+        List<MethodSpec> mList = new ArrayList<>();
+        List<short[]> cList = new ArrayList<>();
+        fix.delayedCode.add(() -> {
+            mList.add(lcMarker);
+            cList.add(insnsConstStrings(new int[]{fix.strIdx.get("LanguageName")}));
+            int uIdx = fix.methIdx.get(lcDesc + "#u[[Z, J]->Ljava/lang/String;");
+            mList.add(lcFmtStatusMain);
+            cList.add(new short[]{
+                    0x001a, (short) (int) fix.strIdx.get("Online"),
+                    0x001a, (short) (int) fix.strIdx.get("Lately"),
+                    0x0071, (short) uIdx, 0x0000,
+                    0x0011
+            });
+            int animSetIdx = fix.methIdx.get(animStvDesc + "#o[Ljava/lang/CharSequence;, Z]->Z");
+            mList.add(paUpdOnline);
+            cList.add(new short[]{
+                    0x0054, (short) (int) fix.fieldIdx.get(paDesc + "#r:" + animStvDesc),
+                    0x0054, (short) (int) fix.fieldIdx.get(paDesc + "#t6:Ljava/lang/CharSequence;"),
+                    0x0054, (short) (int) fix.fieldIdx.get(paDesc + "#S6:Ljava/lang/CharSequence;"),
+                    0x0054, (short) (int) fix.fieldIdx.get(paDesc + "#R6:Ljava/lang/CharSequence;"),
+                    0x006e, (short) animSetIdx, 0x0000,
+                    0x000e
+            });
+        });
+
+        DexScanner scanner = fix.buildAndOpen(mList, cList);
+        MappingContext ctx = new MappingContext(new HashMap<>(), new HashMap<>(), new HashMap<>(), new HashMap<>());
+        LocaleResolver.resolveLocaleController(ctx, scanner, null);
+        ProfileResolver.resolveProfileActivity(ctx, scanner, null);
+
+        assertEquals("b0", ctx.methodMap.get("LocaleController#formatUserStatus"));
+        assertEquals("u", ctx.methodMap.get("LocaleController#formatDateOnline"));
+        assertEquals("r", ctx.fieldMap.get("ProfileActivity#onlineTextView"));
+        assertEquals("n4", ctx.methodMap.get("ProfileActivity#updateOnlineTextView"));
+        assertEquals("R6", ctx.fieldMap.get("ProfileActivity#profileStatusText"));
     }
 }

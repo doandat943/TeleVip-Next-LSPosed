@@ -1524,6 +1524,8 @@
   "NotificationGuardSilenceNonContacts": "Kontakt olmayanları susdur",
   "NotificationGuardSilenceNonContactsDesc": "Naməlum şəxsi söhbətlərdən gələn bildirişləri səssizləşdirin (kontaktlar, botlar və Telegram kodları saxlanılır)",
   "NotificationsMuteSettings": "Bildirişlər və Səssiz",
+  "ObservedLastSeen": "Müşahidə olunan son görülmə",
+  "ObservedLastSeenDesc": "Digər istifadəçilərin son fəaliyyətini (mesajlar, yazma, onlayn) yerli yadda saxlayın və son görülmə gizli olduqda (~) ilə göstərin",
   "OfflineVisibilityInfo": "Telegram-ın daxili «Son görünmə» ayarından fərqli olaraq, Onlayn statusunu gizlət başqalarının dəqiq son görünmə vaxtını gizlətmədən gəzinərkən sizi oflayn saxlayır (Premium tələb olunmur). Mesaj göndərdikdə, reaksiya verdikdə və ya söhbətləri oxunmuş kimi işarələdikdə Telegram serverləri sizi yenə də qısa müddətə onlayn göstərə bilər (TeleVip Next göndərdikdən və ya reaksiya verdikdən qısa müddət sonra oflayn siqnalı göndərir). Ən yaxşı nəticə üçün Kabus rejiminin bütün seçimlərini aktivləşdirin.",
   "OriginalVersion": "Orijinal",
   "OutgoingReadAfterLabel": "Oxunma müddəti",

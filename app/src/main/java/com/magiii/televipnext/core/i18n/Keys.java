@@ -2054,6 +2054,8 @@ public class Keys {
     public static final String LauncherSafeModeDisabledToast = "LauncherSafeModeDisabledToast";
     public static final String ShowProfilePeerInfo = "ShowProfilePeerInfo";
     public static final String ShowProfilePeerInfoDesc = "ShowProfilePeerInfoDesc";
+    public static final String ObservedLastSeen = "ObservedLastSeen";
+    public static final String ObservedLastSeenDesc = "ObservedLastSeenDesc";
     public static final String ProfilePhoneCountryLabel = "ProfilePhoneCountryLabel";
     public static final String ProfileRegDateLabel = "ProfileRegDateLabel";
     public static final String ProfileFragmentNumber = "ProfileFragmentNumber";

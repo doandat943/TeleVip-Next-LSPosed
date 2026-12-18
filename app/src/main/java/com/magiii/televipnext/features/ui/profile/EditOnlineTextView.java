@@ -1,32 +1,50 @@
 package com.magiii.televipnext.features.ui.profile;
 
-import android.text.TextPaint;
 import android.text.TextUtils;
 import android.view.View;
 
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
+import com.magiii.televipnext.core.config.ConfigManager;
 import com.magiii.televipnext.core.config.ConfigPreferences;
-import com.magiii.televipnext.xposed.BaseMethodHook;
-import com.magiii.televipnext.features.ghost.GhostPolicy;
-import com.magiii.televipnext.xposed.HMethod;
 import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.i18n.Translator;
 import com.magiii.televipnext.core.logging.Logger;
 import com.magiii.televipnext.core.reflect.MappedReflect;
+import com.magiii.televipnext.core.utils.Utils;
+import com.magiii.televipnext.features.ghost.GhostPolicy;
 import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
 import com.magiii.televipnext.telegram.virtuals.actionbar.SimpleTextView;
-import com.magiii.televipnext.telegram.virtuals.actionbar.Theme;
 import com.magiii.televipnext.telegram.virtuals.messenger.LocaleController;
 import com.magiii.televipnext.telegram.virtuals.messenger.MessagesController;
+import com.magiii.televipnext.telegram.virtuals.messenger.MessagesStorage;
 import com.magiii.televipnext.telegram.virtuals.messenger.UserConfig;
 import com.magiii.televipnext.telegram.virtuals.tgnet.TLRPC;
 import com.magiii.televipnext.telegram.virtuals.ui.ProfileActivity;
-import com.magiii.televipnext.xposed.ReflectHelper;
+import com.magiii.televipnext.xposed.BaseMethodHook;
+import com.magiii.televipnext.xposed.HMethod;
+import com.magiii.televipnext.xposed.XposedCompat;
 
+import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.util.List;
 import java.util.concurrent.ConcurrentHashMap;
 
+/**
+ * Flicker-free Last Seen status handler:
+ * <ul>
+ *     <li><b>Own status (Hide Online):</b> intercepts {@code ProfileActivity#updateOnlineTextView}
+ *     <i>before</i> {@code setTextAnimated} runs (writing {@code ProfileActivity#profileStatusText}
+ *     directly) and hooks {@code LocaleController#formatUserStatus} so Telegram never flashes
+ *     {@code "online"} or runs conflicting crossfade/color resets. Classic {@code SimpleTextView[]}
+ *     builds without {@code updateOnlineTextView} fall back to synchronous post-update patching.</li>
+ *     <li><b>Other users (Observed Last Seen):</b> passively records activity from incoming
+ *     {@code MessagesController#processUpdateArray} packets (online/offline transitions, typing,
+ *     new/edited messages) and fills hidden Last Seen statuses ({@code recently}, {@code within a
+ *     week}, {@code within a month}, {@code long time ago}) with the locally observed timestamp
+ *     inside Telegram's own {@code LocaleController#formatUserStatus}.</li>
+ * </ul>
+ */
 public class EditOnlineTextView {
     public static boolean isEnable = false;
 
@@ -35,7 +53,7 @@ public class EditOnlineTextView {
     static final int STATUS_USE_OFFLINE_FALLBACK = 3;
 
     private static final String PREF_LAST_OFFLINE_PREFIX = "hideOnlineLastOfflineSec_";
-    private static final ThreadLocal<Boolean> IN_APPLY = new ThreadLocal<>();
+    private static final ThreadLocal<Boolean> IN_FORMAT = new ThreadLocal<>();
     private static final ConcurrentHashMap<Integer, Integer> LAST_KNOWN_OFFLINE_SEC =
             new ConcurrentHashMap<>();
 
@@ -67,176 +85,367 @@ public class EditOnlineTextView {
         LAST_KNOWN_OFFLINE_SEC.clear();
     }
 
+    public static boolean isObservedLastSeenEnabled() {
+        if (ConfigManager.observedLastSeen != null) {
+            return ConfigManager.observedLastSeen.isEnable();
+        }
+        return !ConfigPreferences.contains(Keys.ObservedLastSeen)
+                || ConfigPreferences.getBoolean(Keys.ObservedLastSeen);
+    }
+
+    static String formatObservedInline(String formattedLastSeen) {
+        if (formattedLastSeen == null || formattedLastSeen.isEmpty()) return null;
+        return formattedLastSeen + " (~)";
+    }
+
     public static void init() {
         try {
-            if (!isEnable) {
-                isEnable = true;
-                Class<?> profileClass = ClassLoad.getClass(ClassNames.PROFILE_ACTIVITY);
-                if (profileClass == null) return;
-
-                Method updData = MappedReflect.resolveMethod(
-                        profileClass, "ProfileActivity", "updateProfileData", boolean.class);
-                if (updData != null) {
-                    HMethod.hookMethod(updData, new BaseMethodHook() {
-                        @Override
-                        protected void afterMethod(MethodHookParam param) {
-                            applyToProfile(param.thisObject);
-                        }
-                    });
-                }
-
-                Method updOnline = MappedReflect.probeInstanceMethod(
-                        profileClass, "ProfileActivity", "updateOnlineTextView");
-                if (updOnline == null) {
-                    updOnline = MappedReflect.probeInstanceMethod(
-                            profileClass, "ProfileActivity", "updateOnlineTextView", boolean.class);
-                }
-                if (updOnline != null) {
-                    HMethod.hookMethod(updOnline, new BaseMethodHook() {
-                        @Override
-                        protected void afterMethod(MethodHookParam param) {
-                            applyToProfile(param.thisObject);
-                        }
-                    });
-                }
-            }
+            if (isEnable) return;
+            isEnable = true;
+            installProfileHooks();
+            installFormatUserStatusHooks();
+            installProcessUpdatesObserver();
         } catch (Throwable t) {
             Logger.e(t);
         }
     }
 
-    private static void applyToProfile(Object profileObj) {
-        if (profileObj == null || Boolean.TRUE.equals(IN_APPLY.get())) return;
-        IN_APPLY.set(Boolean.TRUE);
-        try {
-            if (!GhostPolicy.shouldHideOnline()) {
-                return;
+    private static void installProfileHooks() {
+        Class<?> profileClass = ClassLoad.getClass(ClassNames.PROFILE_ACTIVITY);
+        if (profileClass == null) return;
+
+        Method updOnline = MappedReflect.probeInstanceMethod(
+                profileClass, "ProfileActivity", "updateOnlineTextView");
+        if (updOnline == null) {
+            updOnline = MappedReflect.probeInstanceMethod(
+                    profileClass, "ProfileActivity", "updateOnlineTextView", boolean.class);
+        }
+        Field statusTextField = MappedReflect.resolveField(
+                profileClass, "ProfileActivity", "profileStatusText");
+
+        if (updOnline != null && statusTextField != null) {
+            // Modern AnimatedClickableSmallTextView builds: rewrite profileStatusText BEFORE
+            // updateOnlineTextView runs setTextAnimated, eliminating double-animation flicker.
+            final Field targetField = statusTextField;
+            HMethod.hookMethod(updOnline, new BaseMethodHook() {
+                @Override
+                protected void beforeMethod(MethodHookParam param) {
+                    applyOwnStatusBeforeUpdateOnline(param.thisObject, targetField);
+                }
+            });
+            return;
+        }
+
+        // Classic SimpleTextView[] builds (no updateOnlineTextView / AnimatedTextView)
+        Method updData = MappedReflect.resolveMethod(
+                profileClass, "ProfileActivity", "updateProfileData", boolean.class);
+        if (updData != null) {
+            HMethod.hookMethod(updData, new BaseMethodHook() {
+                @Override
+                protected void afterMethod(MethodHookParam param) {
+                    applyClassicProfileFallback(param.thisObject);
+                }
+            });
+        }
+    }
+
+    private static void installFormatUserStatusHooks() {
+        List<Method> formatMethods = LocaleController.getFormatUserStatusMethods();
+        if (formatMethods.isEmpty()) return;
+
+        BaseMethodHook hook = new BaseMethodHook() {
+            @Override
+            protected void beforeMethod(MethodHookParam param) {
+                if (Boolean.TRUE.equals(IN_FORMAT.get())) return;
+                if (param.args == null || param.args.length < 4 || param.args[1] == null) return;
+                if (!(param.args[0] instanceof Integer)) return;
+                int account = (Integer) param.args[0];
+                Object tlUser = param.args[1];
+                long uid = MappedReflect.getLong(tlUser, "TLRPC$User", "id", 0L);
+                if (uid <= 0L) return;
+
+                UserConfig uc = UserConfig.getInstance(account);
+                long selfId = uc != null ? uc.getClientUserId() : 0L;
+                if (uid != selfId || !GhostPolicy.shouldHideOnline()) return;
+
+                IN_FORMAT.set(Boolean.TRUE);
+                try {
+                    String target = resolveOwnOfflineStatusText(account, uc, tlUser, uid);
+                    if (target != null && !target.isEmpty()) {
+                        if (param.args[2] instanceof boolean[] && ((boolean[]) param.args[2]).length > 0) {
+                            ((boolean[]) param.args[2])[0] = false;
+                        }
+                        if (param.args[3] instanceof boolean[] && ((boolean[]) param.args[3]).length > 0) {
+                            ((boolean[]) param.args[3])[0] = false;
+                        }
+                        param.setResult(target);
+                    }
+                } finally {
+                    IN_FORMAT.remove();
+                }
             }
-            final ProfileActivity profileActivity = new ProfileActivity(profileObj);
-            Object[] onlineTextViewArray = profileActivity.getOnlineTextView();
-            if (onlineTextViewArray == null || onlineTextViewArray.length == 0) return;
 
-            Object hideTarget = onlineTextViewArray.length > 1 ? onlineTextViewArray[1] : onlineTextViewArray[0];
-            if (hideTarget == null) return;
+            @Override
+            protected void afterMethod(MethodHookParam param) {
+                if (Boolean.TRUE.equals(IN_FORMAT.get())) return;
+                if (!isObservedLastSeenEnabled()) return;
+                if (param.args == null || param.args.length < 4 || param.args[1] == null) return;
+                if (!(param.args[0] instanceof Integer)) return;
 
-            SimpleTextView primaryStv = new SimpleTextView(hideTarget);
-            View primaryView = primaryStv.getSimpleTextView();
-            if (primaryView == null) return;
+                int account = (Integer) param.args[0];
+                Object tlUser = param.args[1];
+                long uid = MappedReflect.getLong(tlUser, "TLRPC$User", "id", 0L);
+                if (uid <= 0L || isExcludedOtherUser(tlUser, uid)) return;
 
-            long uid = profileActivity.getUserId();
-            UserConfig userConfig = profileActivity.getUserConfig();
-            if (uid == 0 || uid != userConfig.getClientUserId()) {
-                return;
+                UserConfig uc = UserConfig.getInstance(account);
+                long selfId = uc != null ? uc.getClientUserId() : 0L;
+                if (uid == selfId) return;
+
+                boolean online = param.args[2] instanceof boolean[]
+                        && ((boolean[]) param.args[2]).length > 0
+                        && ((boolean[]) param.args[2])[0];
+                long nowSec = System.currentTimeMillis() / 1000L;
+                Object status = MappedReflect.getObject(tlUser, "TLRPC$User", "status");
+                int expires = status != null
+                        ? MappedReflect.getInt(status, "TLRPC$UserStatus", "expires", 0)
+                        : 0;
+
+                if (online) {
+                    ObservedLastSeenStore.record(uid, (int) nowSec, ObservedLastSeenStore.SOURCE_ONLINE, nowSec);
+                    return;
+                }
+                if (expires > 0) {
+                    ObservedLastSeenStore.record(
+                            uid, (int) Math.min((long) expires, nowSec), ObservedLastSeenStore.SOURCE_OFFLINE, nowSec);
+                    return;
+                }
+                if (!ObservedLastSeenStore.isHiddenStatusBucket(expires)) {
+                    return;
+                }
+                int observedSec = ObservedLastSeenStore.getObservedEpochForStatus(uid, expires, nowSec);
+                if (observedSec <= 0) return;
+
+                IN_FORMAT.set(Boolean.TRUE);
+                try {
+                    String formatted = LocaleController.formatDateOnline(observedSec);
+                    String inline = formatObservedInline(formatted);
+                    if (inline != null) {
+                        param.setResult(inline);
+                    }
+                } finally {
+                    IN_FORMAT.remove();
+                }
             }
+        };
 
-            CharSequence originalText = safeGetText(primaryStv);
-            String targetText = resolveOwnOfflineStatusText(profileActivity, userConfig, uid);
-            if (targetText == null || targetText.isEmpty()) {
-                return;
+        for (Method m : formatMethods) {
+            HMethod.hookMethod(m, hook);
+        }
+    }
+
+    private static void installProcessUpdatesObserver() {
+        Class<?> mcCls = ClassLoad.getClass(ClassNames.MESSAGES_CONTROLLER, Utils.classLoader, false);
+        if (mcCls == null) return;
+        String methodName = Obfuscate.getMethodName("MessagesController", "processUpdateArray");
+        if (methodName == null || methodName.isEmpty()) return;
+
+        XposedCompat.hookAllMethods(mcCls, methodName, new BaseMethodHook() {
+            @Override
+            protected void afterMethod(MethodHookParam param) {
+                if (!isObservedLastSeenEnabled()) return;
+                if (param.args == null || param.args.length == 0) return;
+                try {
+                    int account = MessagesStorage.resolveAccountFromController(param.thisObject);
+                    if (account < 0) account = UserConfig.getSelectedAccount();
+                    UserConfig uc = UserConfig.getInstance(account);
+                    long selfId = uc != null ? uc.getClientUserId() : 0L;
+                    MessagesController mc = param.thisObject != null
+                            ? new MessagesController(param.thisObject)
+                            : MessagesController.getInstance(account);
+                    long nowSec = System.currentTimeMillis() / 1000L;
+
+                    if (param.args[0] instanceof List) {
+                        observeUpdates((List<?>) param.args[0], mc, selfId, nowSec);
+                    }
+                    if (param.args.length > 1 && param.args[1] instanceof List) {
+                        observeUsers((List<?>) param.args[1], selfId, nowSec);
+                    }
+                } catch (Throwable ignored) {
+                }
             }
+        });
+    }
 
-            int mutedOfflineColor = resolveMutedOfflineColor();
-            boolean changed = applyTextToView(primaryStv, primaryView, targetText, mutedOfflineColor);
-            // Update ALL onlineTextViewArray slots (including [0] and [2..n] on newer Telegram builds)
-            for (int i = 0; i < onlineTextViewArray.length; i++) {
-                Object slot = onlineTextViewArray[i];
-                if (slot == null || slot == hideTarget) continue;
-                SimpleTextView slotStv = new SimpleTextView(slot);
-                View slotView = slotStv.getSimpleTextView();
-                if (slotView == null) continue;
-                CharSequence slotCur = safeGetText(slotStv);
-                if (slotCur != null && (TextUtils.equals(slotCur, originalText) || TextUtils.equals(slotCur, targetText))) {
-                    if (applyTextToView(slotStv, slotView, targetText, mutedOfflineColor)) {
-                        changed = true;
+    private static void observeUpdates(List<?> updates, MessagesController mc, long selfId, long nowSec) {
+        for (int i = 0, n = updates.size(); i < n; i++) {
+            Object upd = updates.get(i);
+            if (upd == null) continue;
+
+            if (ClassLoad.isTlInstance(upd, ClassNames.TL_UPDATE_USER_STATUS, "TL_updateUserStatus")) {
+                long uid = MappedReflect.getLong(upd, "TL_updateUserStatus", "user_id", 0L);
+                if (uid > 0L && uid != selfId && !isCachedUserExcluded(mc, uid)) {
+                    Object st = MappedReflect.getObject(upd, "TL_updateUserStatus", "status");
+                    recordFromStatusObject(uid, st, nowSec);
+                }
+            } else if (ClassLoad.isTlInstance(upd, ClassNames.TL_UPDATE_USER_TYPING, "TL_updateUserTyping")) {
+                long uid = MappedReflect.getLong(upd, "TL_updateUserTyping", "user_id", 0L);
+                if (uid > 0L && uid != selfId && !isCachedUserExcluded(mc, uid)) {
+                    ObservedLastSeenStore.record(uid, (int) nowSec, ObservedLastSeenStore.SOURCE_TYPING, nowSec);
+                }
+            } else if (ClassLoad.isTlInstance(upd, ClassNames.TL_UPDATE_CHAT_USER_TYPING, "TL_updateChatUserTyping")) {
+                Object peer = MappedReflect.getObject(upd, "TL_updateChatUserTyping", "from_id");
+                long uid = extractPeerUserId(peer);
+                if (uid > 0L && uid != selfId && !isCachedUserExcluded(mc, uid)) {
+                    ObservedLastSeenStore.record(uid, (int) nowSec, ObservedLastSeenStore.SOURCE_TYPING, nowSec);
+                }
+            } else if (ClassLoad.isTlInstance(upd, ClassNames.TL_UPDATE_CHANNEL_USER_TYPING, "TL_updateChannelUserTyping")) {
+                Object peer = MappedReflect.getObject(upd, "TL_updateChannelUserTyping", "from_id");
+                long uid = extractPeerUserId(peer);
+                if (uid > 0L && uid != selfId && !isCachedUserExcluded(mc, uid)) {
+                    ObservedLastSeenStore.record(uid, (int) nowSec, ObservedLastSeenStore.SOURCE_TYPING, nowSec);
+                }
+            } else {
+                boolean isEdit = false;
+                Object msg = null;
+                if (ClassLoad.isTlInstance(upd, ClassNames.TL_UPDATE_EDIT_MESSAGE, "TL_updateEditMessage")) {
+                    isEdit = true;
+                    msg = MappedReflect.getObject(upd, "TL_update$TL_updateEditMessage", "message");
+                } else if (ClassLoad.isTlInstance(upd, ClassNames.TL_UPDATE_EDIT_CHANNEL_MESSAGE, "TL_updateEditChannelMessage")) {
+                    isEdit = true;
+                    msg = MappedReflect.getObject(upd, "TL_update$TL_updateEditChannelMessage", "message");
+                } else if (ClassLoad.isTlInstance(upd, ClassNames.TL_UPDATE_NEW_MESSAGE, "TL_updateNewMessage")) {
+                    msg = MappedReflect.getObject(upd, "TL_update$TL_updateNewMessage", "message");
+                } else if (ClassLoad.isTlInstance(upd, ClassNames.TL_UPDATE_NEW_CHANNEL_MESSAGE, "TL_updateNewChannelMessage")) {
+                    msg = MappedReflect.getObject(upd, "TL_update$TL_updateNewChannelMessage", "message");
+                }
+                if (msg != null && !MappedReflect.getBoolean(msg, "TLRPC$Message", "out", false)) {
+                    long senderUid = extractPeerUserId(MappedReflect.getObject(msg, "TLRPC$Message", "from_id"));
+                    if (senderUid <= 0L) {
+                        senderUid = extractPeerUserId(MappedReflect.getObject(msg, "TLRPC$Message", "peer_id"));
+                    }
+                    if (senderUid > 0L && senderUid != selfId && !isCachedUserExcluded(mc, senderUid)) {
+                        int msgDate = isEdit
+                                ? (int) nowSec
+                                : MappedReflect.getInt(msg, "TLRPC$Message", "date", (int) nowSec);
+                        int ts = msgDate > 0 ? (int) Math.min((long) msgDate, nowSec) : (int) nowSec;
+                        ObservedLastSeenStore.record(senderUid, ts, ObservedLastSeenStore.SOURCE_MESSAGE, nowSec);
                     }
                 }
             }
-
-            if (changed) {
-                if (primaryView.isInLayout()) {
-                    primaryView.post(() -> {
-                        try {
-                            profileActivity.needLayout(false);
-                        } catch (Throwable ignored) {}
-                    });
-                } else {
-                    profileActivity.needLayout(false);
-                }
-            }
-        } finally {
-            IN_APPLY.remove();
         }
     }
 
-    private static boolean applyTextToView(SimpleTextView stv, View view, String targetText, int offlineColor) {
-        CharSequence current = safeGetText(stv);
-        boolean textChanged = !TextUtils.equals(current, targetText);
-        if (textChanged) {
-            stv.setText(targetText);
+    private static void observeUsers(List<?> users, long selfId, long nowSec) {
+        for (int i = 0, n = users.size(); i < n; i++) {
+            Object u = users.get(i);
+            if (u == null) continue;
+            long uid = MappedReflect.getLong(u, "TLRPC$User", "id", 0L);
+            if (uid <= 0L || uid == selfId || isExcludedOtherUser(u, uid)) continue;
+            Object st = MappedReflect.getObject(u, "TLRPC$User", "status");
+            recordFromStatusObject(uid, st, nowSec);
         }
-        boolean colorChanged = applyOfflineTextColor(stv, offlineColor);
-        if (!textChanged && !colorChanged) {
+    }
+
+    private static void recordFromStatusObject(long uid, Object status, long nowSec) {
+        if (status == null) return;
+        int expires = MappedReflect.getInt(status, "TLRPC$UserStatus", "expires", 0);
+        if (ClassLoad.isTlInstance(status, ClassNames.TL_USER_STATUS_ONLINE, "TL_userStatusOnline")) {
+            if (expires > nowSec) {
+                ObservedLastSeenStore.record(uid, (int) nowSec, ObservedLastSeenStore.SOURCE_ONLINE, nowSec);
+            } else if (expires > 0) {
+                ObservedLastSeenStore.record(uid, expires, ObservedLastSeenStore.SOURCE_OFFLINE, nowSec);
+            }
+        } else if (ClassLoad.isTlInstance(status, ClassNames.TL_USER_STATUS_OFFLINE, "TL_userStatusOffline")) {
+            if (expires > 0) {
+                ObservedLastSeenStore.record(
+                        uid, (int) Math.min((long) expires, nowSec), ObservedLastSeenStore.SOURCE_OFFLINE, nowSec);
+            }
+        }
+    }
+
+    private static long extractPeerUserId(Object peer) {
+        if (peer == null) return 0L;
+        return MappedReflect.getLong(peer, "TLRPC$Peer", "user_id", 0L);
+    }
+
+    private static boolean isExcludedOtherUser(Object tlUser, long uid) {
+        if (ObservedLastSeenStore.isTelegramServiceUserId(uid)) return true;
+        if (tlUser == null) return false;
+        return MappedReflect.getBoolean(tlUser, "TLRPC$User", "bot", false)
+                || MappedReflect.getBoolean(tlUser, "TLRPC$User", "deleted", false)
+                || MappedReflect.getBoolean(tlUser, "TLRPC$User", "support", false)
+                || MappedReflect.getBoolean(tlUser, "TLRPC$User", "self", false);
+    }
+
+    private static boolean isCachedUserExcluded(MessagesController mc, long uid) {
+        if (ObservedLastSeenStore.isTelegramServiceUserId(uid)) return true;
+        if (mc == null) return false;
+        try {
+            Object u = mc.getUser(uid);
+            return u != null && isExcludedOtherUser(u, uid);
+        } catch (Throwable ignored) {
             return false;
         }
-        if (textChanged) {
-            if (view.isInLayout()) {
-                view.post(view::requestLayout);
-            } else {
-                view.requestLayout();
-            }
-        }
-        view.invalidate();
-        return true;
     }
 
-    static int resolveMutedOfflineColor() {
+    private static void applyOwnStatusBeforeUpdateOnline(Object profileObj, Field statusTextField) {
+        if (profileObj == null || !GhostPolicy.shouldHideOnline()) return;
         try {
-            boolean light = Theme.isLight();
-            return light ? 0xFF707579 : 0xFF8E99A4;
+            ProfileActivity pa = new ProfileActivity(profileObj);
+            long uid = pa.getUserId();
+            UserConfig uc = pa.getUserConfig();
+            if (uid == 0L || uc == null || uid != uc.getClientUserId()) return;
+
+            String targetText = resolveOwnOfflineStatusText(pa.getCurrentAccount(), uc, null, uid);
+            if (targetText == null || targetText.isEmpty()) return;
+
+            Object current = statusTextField.get(profileObj);
+            if (!TextUtils.equals(current instanceof CharSequence ? (CharSequence) current : null, targetText)) {
+                statusTextField.set(profileObj, targetText);
+            }
         } catch (Throwable ignored) {
-            return 0xFF8E99A4;
         }
     }
 
-    private static boolean applyOfflineTextColor(SimpleTextView stv, int targetColor) {
+    private static void applyClassicProfileFallback(Object profileObj) {
+        if (profileObj == null || !GhostPolicy.shouldHideOnline()) return;
         try {
-            TextPaint paint = stv.getTextPaint();
-            if (paint != null && paint.getColor() == targetColor) {
-                return false;
-            }
-            View rawView = stv.getSimpleTextView();
-            if (rawView != null) {
-                Method m = MappedReflect.resolveMethod(
-                        rawView.getClass(), "SimpleTextView", "setTextColor", int.class);
-                if (m != null) {
-                    m.invoke(rawView, targetColor);
-                    return true;
+            ProfileActivity pa = new ProfileActivity(profileObj);
+            long uid = pa.getUserId();
+            UserConfig uc = pa.getUserConfig();
+            if (uid == 0L || uc == null || uid != uc.getClientUserId()) return;
+
+            Object[] slots = pa.getOnlineTextView();
+            if (slots == null || slots.length == 0) return;
+
+            String targetText = resolveOwnOfflineStatusText(pa.getCurrentAccount(), uc, null, uid);
+            if (targetText == null || targetText.isEmpty()) return;
+
+            for (Object slot : slots) {
+                if (slot == null) continue;
+                SimpleTextView stv = new SimpleTextView(slot);
+                View view = stv.getSimpleTextView();
+                if (view == null) continue;
+                CharSequence cur = null;
+                try {
+                    cur = stv.getText();
+                } catch (Throwable ignored) {
+                }
+                if (!TextUtils.equals(cur, targetText)) {
+                    stv.setText(targetText);
                 }
             }
-            if (paint != null) {
-                paint.setColor(targetColor);
-                return true;
-            }
-        } catch (Throwable ignored) {}
-        return false;
-    }
-
-    private static CharSequence safeGetText(SimpleTextView stv) {
-        try {
-            return stv.getText();
         } catch (Throwable ignored) {
-            return null;
         }
     }
 
     private static String resolveOwnOfflineStatusText(
-            ProfileActivity profileActivity, UserConfig userConfig, long uid) {
+            int currentAccount, UserConfig userConfig, Object directUser, long uid) {
         long nowSec = System.currentTimeMillis() / 1000L;
-        int currentAccount = profileActivity != null
-                ? profileActivity.getCurrentAccount()
-                : UserConfig.getSelectedAccount();
-        MessagesController mc = MessagesController.getInstance(currentAccount);
+        String formatted = tryFormatLastSeenForUser(currentAccount, directUser, nowSec);
+        if (formatted != null) return formatted;
 
+        MessagesController mc = MessagesController.getInstance(currentAccount);
         Object mcUser = null;
         if (mc != null) {
             try {
@@ -244,17 +453,20 @@ public class EditOnlineTextView {
             } catch (Throwable ignored) {
             }
         }
-        Object ucUser = null;
-        try {
-            TLRPC.User cur = userConfig.getCurrentUser();
-            if (cur != null) ucUser = cur.getUser();
-        } catch (Throwable ignored) {
+        if (mcUser != null && mcUser != directUser) {
+            formatted = tryFormatLastSeenForUser(currentAccount, mcUser, nowSec);
+            if (formatted != null) return formatted;
         }
 
-        String formatted = tryFormatLastSeenForUser(currentAccount, mcUser, nowSec);
-        if (formatted != null) return formatted;
-
-        if (ucUser != null && ucUser != mcUser) {
+        Object ucUser = null;
+        if (userConfig != null) {
+            try {
+                TLRPC.User cur = userConfig.getCurrentUser();
+                if (cur != null) ucUser = cur.getUser();
+            } catch (Throwable ignored) {
+            }
+        }
+        if (ucUser != null && ucUser != mcUser && ucUser != directUser) {
             formatted = tryFormatLastSeenForUser(currentAccount, ucUser, nowSec);
             if (formatted != null) return formatted;
         }
@@ -302,7 +514,16 @@ public class EditOnlineTextView {
         } else if (action == STATUS_USE_FORMAT_USER_STATUS
                 || (!isOnlineClass && action == STATUS_USE_OFFLINE_FALLBACK)) {
             boolean[] isOnline = new boolean[1];
-            String formatted = LocaleController.formatUserStatus(currentAccount, tlUser, isOnline);
+            boolean alreadyInFormat = Boolean.TRUE.equals(IN_FORMAT.get());
+            IN_FORMAT.set(Boolean.TRUE);
+            String formatted;
+            try {
+                formatted = LocaleController.formatUserStatus(currentAccount, tlUser, isOnline);
+            } finally {
+                if (!alreadyInFormat) {
+                    IN_FORMAT.remove();
+                }
+            }
             if (!isOnline[0] && formatted != null && !formatted.isEmpty()) {
                 return formatted;
             }

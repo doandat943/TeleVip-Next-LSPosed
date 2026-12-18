@@ -1524,6 +1524,8 @@
   "NotificationGuardSilenceNonContacts": "Silenzia non contatti",
   "NotificationGuardSilenceNonContactsDesc": "Silenzia le notifiche da chat private sconosciute (mantiene contatti, bot e codici Telegram)",
   "NotificationsMuteSettings": "Notifiche e silenziamento",
+  "ObservedLastSeen": "Ultimo accesso osservato",
+  "ObservedLastSeenDesc": "Memorizza localmente l'attività recente degli altri utenti (messaggi, scrittura, online) e la mostra con (~) quando il loro stato è nascosto",
   "OfflineVisibilityInfo": "A differenza dell'impostazione «Ultimo accesso» integrata in Telegram, Nascondi stato online ti mantiene offline durante la navigazione senza nascondere l'ultimo accesso esatto degli altri (Premium non necessario). I server di Telegram potrebbero comunque mostrarti brevemente online quando invii messaggi, reagisci o segni le chat come lette (TeleVip Next invia un segnale offline poco dopo l'invio o la reazione). Per risultati ottimali, attiva tutte le opzioni della Modalità fantasma.",
   "OriginalVersion": "Originale",
   "OutgoingReadAfterLabel": "Letto dopo",

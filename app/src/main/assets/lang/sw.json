@@ -1524,6 +1524,8 @@
   "NotificationGuardSilenceNonContacts": "Nyamazisha Wasio Wawasiliani",
   "NotificationGuardSilenceNonContactsDesc": "Nyamazisha arifa kutoka gumzo za faragha zisizojulikana (huhifadhi wawasiliani, boti na misimbo ya Telegram)",
   "NotificationsMuteSettings": "Arifa na Kunyamazisha",
+  "ObservedLastSeen": "Muda wa Mwisho Uliobainika",
+  "ObservedLastSeenDesc": "Hifadhi kienyeji shughuli za hivi karibuni za watumiaji wengine (ujumbe, kuandika, mtandaoni) na uonyeshe na (~) wanapoficha hali yao",
   "OfflineVisibilityInfo": "Tofauti na mpangilio wa Mara ya Mwisho Kuonekana uliojengwa ndani ya Telegram, Ficha Hali ya Mtandaoni hukuweka nje ya mtandao unapovinjari bila kuficha muda kamili wa mwisho wa kuonekana wa wengine (hakuna Premium inayohitajika). Seva za Telegram bado zinaweza kukuonyesha uko mtandaoni kwa muda mfupi unapotuma ujumbe, kutoa mwitikio, au kuweka gumzo alama kuwa zimesomwa (TeleVip Next hutuma ishara ya nje ya mtandao muda mfupi baada ya kutuma au kutoa mwitikio). Kwa matokeo bora, washa chaguo zote za Hali ya Kujificha.",
   "OriginalVersion": "Asili",
   "OutgoingReadAfterLabel": "Imesomwa baada ya",

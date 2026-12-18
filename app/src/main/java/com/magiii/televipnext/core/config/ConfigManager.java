@@ -59,6 +59,7 @@ import com.magiii.televipnext.features.system.LocalPremiumServerGuard;
 import com.magiii.televipnext.features.chats.LocalFolderOrder;
 import com.magiii.televipnext.features.chats.pinned.LocalPinnedChats;
 import com.magiii.televipnext.features.media.UnlockContentSaving;
+import com.magiii.televipnext.features.ui.profile.EditOnlineTextView;
 import com.magiii.televipnext.features.ui.profile.ShowProfileIdDc;
 import com.magiii.televipnext.features.system.SuppressLanguagePopup;
 import com.magiii.televipnext.features.system.TelePremium;
@@ -187,6 +188,7 @@ public class ConfigManager {
     public static volatile ConfigItem customFont;
     public static volatile ConfigItem showUserID;
     public static volatile ConfigItem showProfilePeerInfo;
+    public static volatile ConfigItem observedLastSeen;
     public static volatile ConfigItem disableNumberRounding;
     public static volatile ConfigItem calendar;
 
@@ -504,6 +506,13 @@ public class ConfigManager {
         showProfilePeerInfo = new ConfigItem(ConfigItem.SWITCH, Keys.ShowProfilePeerInfo,
                 ConfigPreferences.getBoolean(Keys.ShowProfilePeerInfo), ShowProfileIdDc::init);
         built.add(showProfilePeerInfo);
+
+        if (!ConfigPreferences.contains(Keys.ObservedLastSeen)) {
+            ConfigPreferences.putBoolean(Keys.ObservedLastSeen, true);
+        }
+        observedLastSeen = new ConfigItem(ConfigItem.SWITCH, Keys.ObservedLastSeen,
+                ConfigPreferences.getBoolean(Keys.ObservedLastSeen), EditOnlineTextView::init);
+        built.add(observedLastSeen);
 
         built.add(new ConfigItem(ConfigItem.SHEET, Keys.PeerBadges, PeerBadgesConfig.isEnabled(), PeerBadges::init));
 

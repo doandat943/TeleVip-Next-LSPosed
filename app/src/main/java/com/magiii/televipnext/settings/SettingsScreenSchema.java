@@ -262,6 +262,7 @@ public final class SettingsScreenSchema {
                         Arrays.asList(
                                 RowSpec.toggle(Keys.ShowUserID),
                                 RowSpec.toggle(Keys.ShowProfilePeerInfo),
+                                RowSpec.toggle(Keys.ObservedLastSeen),
                                 RowSpec.sheet(Keys.PeerBadges),
                                 RowSpec.toggle(Keys.DisableNumberRounding),
                                 RowSpec.picker(Keys.Calendar,

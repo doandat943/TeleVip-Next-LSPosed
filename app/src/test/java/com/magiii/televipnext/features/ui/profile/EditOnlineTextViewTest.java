@@ -66,4 +66,88 @@ public class EditOnlineTextViewTest {
             EditOnlineTextView.clearRecordedOfflineTimestampsForTest();
         }
     }
+
+    @Test
+    public void observedLastSeenStoreEnforcesMonotonicityFreshnessWindowsAndServiceExclusions() {
+        ObservedLastSeenStore.clearForTest();
+        try {
+            long now = 1_796_480_000L;
+            long uid = 123_456_789L;
+
+            // Service IDs and invalid timestamps are ignored
+            ObservedLastSeenStore.record(777000L, (int) (now - 10), ObservedLastSeenStore.SOURCE_MESSAGE, now);
+            ObservedLastSeenStore.record(42777L, (int) (now - 10), ObservedLastSeenStore.SOURCE_MESSAGE, now);
+            ObservedLastSeenStore.record(uid, (int) (now + 300), ObservedLastSeenStore.SOURCE_ONLINE, now);
+            ObservedLastSeenStore.record(uid, 0, ObservedLastSeenStore.SOURCE_ONLINE, now);
+            assertEquals(0, ObservedLastSeenStore.sizeForTest());
+
+            // Monotonic update: newer timestamp wins, older timestamp is ignored
+            int firstTs = (int) (now - 3600);
+            int newerTs = (int) (now - 120);
+            int olderTs = (int) (now - 7200);
+            ObservedLastSeenStore.record(uid, firstTs, ObservedLastSeenStore.SOURCE_TYPING, now);
+            ObservedLastSeenStore.record(uid, olderTs, ObservedLastSeenStore.SOURCE_MESSAGE, now);
+            assertEquals(firstTs, ObservedLastSeenStore.getObservedEpochForStatus(
+                    uid, ObservedLastSeenStore.EXPIRES_RECENTLY, now));
+
+            ObservedLastSeenStore.record(uid, newerTs, ObservedLastSeenStore.SOURCE_MESSAGE, now);
+            assertEquals(newerTs, ObservedLastSeenStore.getObservedEpochForStatus(
+                    uid, ObservedLastSeenStore.EXPIRES_RECENTLY, now));
+            assertEquals(newerTs, ObservedLastSeenStore.getObservedEpochForStatus(
+                    uid, ObservedLastSeenStore.EXPIRES_RECENTLY_BY_ME, now));
+
+            // Positive exact server timestamps and Invisible (-1) are never overridden
+            assertEquals(0, ObservedLastSeenStore.getObservedEpochForStatus(uid, (int) (now - 60), now));
+            assertEquals(0, ObservedLastSeenStore.getObservedEpochForStatus(
+                    uid, ObservedLastSeenStore.EXPIRES_INVISIBLE, now));
+
+            // Freshness window per Telegram server bucket: 5-day-old observation rejected for Recently (3d),
+            // accepted for LastWeek (7d), LastMonth (30d), and Empty (0)
+            long uidOld = 987_654_321L;
+            int fiveDaysAgo = (int) (now - 5L * 86_400L);
+            ObservedLastSeenStore.record(uidOld, fiveDaysAgo, ObservedLastSeenStore.SOURCE_OFFLINE, now);
+            assertEquals(0, ObservedLastSeenStore.getObservedEpochForStatus(
+                    uidOld, ObservedLastSeenStore.EXPIRES_RECENTLY, now));
+            assertEquals(fiveDaysAgo, ObservedLastSeenStore.getObservedEpochForStatus(
+                    uidOld, ObservedLastSeenStore.EXPIRES_LAST_WEEK, now));
+            assertEquals(fiveDaysAgo, ObservedLastSeenStore.getObservedEpochForStatus(
+                    uidOld, ObservedLastSeenStore.EXPIRES_LAST_MONTH, now));
+            assertEquals(fiveDaysAgo, ObservedLastSeenStore.getObservedEpochForStatus(uidOld, 0, now));
+
+            // Round-trip serialization skips malformed chunks and preserves valid records
+            String serialized = ObservedLastSeenStore.serialize(now);
+            ObservedLastSeenStore.clearForTest();
+            ObservedLastSeenStore.deserializeIntoStore(serialized + ";bad:entry;999:notanint:1", now);
+            assertEquals(newerTs, ObservedLastSeenStore.getObservedEpochForStatus(
+                    uid, ObservedLastSeenStore.EXPIRES_RECENTLY, now));
+            assertEquals(fiveDaysAgo, ObservedLastSeenStore.getObservedEpochForStatus(
+                    uidOld, ObservedLastSeenStore.EXPIRES_LAST_WEEK, now));
+        } finally {
+            ObservedLastSeenStore.clearForTest();
+        }
+    }
+
+    @Test
+    public void observedLastSeenStoreEvictsOldestBeyondCapAndFormatsInlineLabel() {
+        ObservedLastSeenStore.clearForTest();
+        try {
+            long now = 1_796_480_000L;
+            int base = (int) (now - 10_000);
+            for (int i = 1; i <= ObservedLastSeenStore.MAX_ENTRIES + 25; i++) {
+                ObservedLastSeenStore.record(100_000L + i, base + i, ObservedLastSeenStore.SOURCE_MESSAGE, now);
+            }
+            assertEquals(ObservedLastSeenStore.MAX_ENTRIES, ObservedLastSeenStore.sizeForTest());
+            // Oldest entry (100_001) evicted; newest entry retained
+            assertEquals(0, ObservedLastSeenStore.getObservedEpochForStatus(100_001L, 0, now));
+            assertEquals(base + ObservedLastSeenStore.MAX_ENTRIES + 25,
+                    ObservedLastSeenStore.getObservedEpochForStatus(
+                            100_000L + ObservedLastSeenStore.MAX_ENTRIES + 25, 0, now));
+
+            assertEquals("last seen at 18:10 (~)", EditOnlineTextView.formatObservedInline("last seen at 18:10"));
+            assertEquals(null, EditOnlineTextView.formatObservedInline(""));
+            assertEquals(null, EditOnlineTextView.formatObservedInline(null));
+        } finally {
+            ObservedLastSeenStore.clearForTest();
+        }
+    }
 }

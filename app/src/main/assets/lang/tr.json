@@ -1524,6 +1524,8 @@
   "NotificationGuardSilenceNonContacts": "Kişi Olmayanları Sustur",
   "NotificationGuardSilenceNonContactsDesc": "Bilinmeyen özel sohbetlerden gelen bildirimleri sessize alın (kişiler, botlar ve Telegram kodları korunur)",
   "NotificationsMuteSettings": "Bildirimler ve Sessize Alma",
+  "ObservedLastSeen": "Gözlemlenen Son Görülme",
+  "ObservedLastSeenDesc": "Diğer kullanıcıların son etkinliklerini (mesaj, yazma, çevrimiçi) yerel olarak kaydeder ve son görülme gizliyse (~) ile gösterir",
   "OfflineVisibilityInfo": "Telegram'ın yerleşik Son Görülme ayarının aksine, Çevrimiçi Durumunu Gizle seçeneği başkalarının tam Son Görülme bilgisini gizlemeden gezinirken çevrimdışı kalmanızı sağlar (Premium gerekmez). Mesaj gönderdiğinizde, tepki verdiğinizde veya sohbetleri okundu olarak işaretlediğinizde Telegram sunucuları sizi yine de kısa süreliğine çevrimiçi gösterebilir (TeleVip Next gönderdikten veya tepki verdikten kısa süre sonra çevrimdışı sinyali gönderir). En iyi sonuç için tüm Hayalet Modu seçeneklerini etkinleştirin.",
   "OriginalVersion": "Orijinal",
   "OutgoingReadAfterLabel": "Okunma süresi",

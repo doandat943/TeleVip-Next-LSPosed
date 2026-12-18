@@ -1524,6 +1524,8 @@
   "NotificationGuardSilenceNonContacts": "Mykistä muut kuin yhteystiedot",
   "NotificationGuardSilenceNonContactsDesc": "Mykistä tuntemattomien yksityiskeskustelujen ilmoitukset (säilyttää yhteystiedot, botit ja Telegram-koodit)",
   "NotificationsMuteSettings": "Ilmoitukset ja mykistys",
+  "ObservedLastSeen": "Havaittu viimeksi paikalla",
+  "ObservedLastSeenDesc": "Tallentaa paikallisesti muiden käyttäjien viimeisimmän aktiivisuuden (viestit, kirjoitus, paikallaolo) ja näyttää sen (~)-merkillä, kun tila on piilotettu",
   "OfflineVisibilityInfo": "Toisin kuin Telegramin sisäänrakennettu ”viimeksi paikalla” -asetus, Piilota paikalla-tila pitää sinut offline-tilassa selatessasi piilottamatta muiden tarkkaa ”viimeksi paikalla” -tietoa (Premiumia ei tarvita). Telegramin palvelimet voivat silti näyttää sinut hetkellisesti paikalla olevana, kun lähetät viestejä, reagoit tai merkitset keskusteluja luetuiksi (TeleVip Next lähettää offline-signaalin pian lähettämisen tai reagoimisen jälkeen). Saat parhaan tuloksen ottamalla käyttöön kaikki Haamutilan vaihtoehdot.",
   "OriginalVersion": "Alkuperäinen",
   "OutgoingReadAfterLabel": "Luettu ajassa",

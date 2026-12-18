@@ -1524,6 +1524,8 @@
   "NotificationGuardSilenceNonContacts": "静音非联系人通知",
   "NotificationGuardSilenceNonContactsDesc": "静音来自陌生私聊的通知（保留联系人、机器人与 Telegram 官方验证码）",
   "NotificationsMuteSettings": "通知与静音",
+  "ObservedLastSeen": "本地记录最后上线",
+  "ObservedLastSeenDesc": "被动记录其他用户的最近活动（消息、输入中、在线），并在对方隐藏上线时间时附带 (~) 显示",
   "OfflineVisibilityInfo": "与 Telegram 内置的“最后上线时间”设置不同，“隐藏在线状态”可在浏览时让您保持离线，同时不会隐藏他人的精确最后上线时间（无需 Premium）。当您发送消息、添加回应或将对话标记为已读时，Telegram 服务器仍可能短暂显示您在线（TeleVip Next 会在发送或回应后随即发送离线信号）。为获得最佳效果，建议启用所有幽灵模式选项。",
   "OriginalVersion": "原版",
   "OutgoingReadAfterLabel": "阅读耗时",

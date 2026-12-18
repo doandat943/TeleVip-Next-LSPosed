@@ -1524,6 +1524,8 @@
   "NotificationGuardSilenceNonContacts": "Couper les non-contacts",
   "NotificationGuardSilenceNonContactsDesc": "Met en sourdine les discussions privées inconnues (conserve contacts, bots et codes Telegram)",
   "NotificationsMuteSettings": "Notifications et sourdine",
+  "ObservedLastSeen": "Dernière activité observée",
+  "ObservedLastSeenDesc": "Mémorise localement l'activité récente des autres utilisateurs (messages, saisie, en ligne) et l'affiche avec (~) lorsque leur statut est masqué",
   "OfflineVisibilityInfo": "Contrairement au réglage intégré « Dernière connexion » de Telegram, Masquer le statut en ligne vous maintient hors ligne pendant votre navigation sans masquer l'heure exacte de dernière connexion des autres (sans Premium requis). Les serveurs Telegram peuvent toutefois vous afficher brièvement en ligne lorsque vous envoyez des messages, réagissez ou marquez des discussions comme lues (TeleVip Next envoie un signal hors ligne peu après l'envoi ou la réaction). Pour un résultat optimal, activez toutes les options du Mode fantôme.",
   "OriginalVersion": "Originale",
   "OutgoingReadAfterLabel": "Lu après",

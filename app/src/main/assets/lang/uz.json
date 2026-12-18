@@ -1524,6 +1524,8 @@
   "NotificationGuardSilenceNonContacts": "Kontaktsizlarni jim qilish",
   "NotificationGuardSilenceNonContactsDesc": "Noma’lum shaxsiy chatlardan keladigan bildirishnomalarni o‘chirish (kontaktlar, botlar va Telegram kodlari saqlanadi)",
   "NotificationsMuteSettings": "Bildirishnomalar va ovozsiz",
+  "ObservedLastSeen": "Kuzatilgan oxirgi faollik",
+  "ObservedLastSeenDesc": "Boshqa foydalanuvchilarning so'nggi faolligini (xabarlar, yozish, onlayn) mahalliy saqlab, holati yashirilganda (~) bilan ko'rsatadi",
   "OfflineVisibilityInfo": "Telegramning oʻrnatilgan «Oxirgi koʻrilgan vaqt» sozlamasidan farqli oʻlaroq, «Onlayn holatini yashirish» ilovani koʻrish paytida sizni oflayn saqlaydi va boshqalarning aniq oxirgi koʻrilgan vaqtini yashirmaydi (Premium shart emas). Xabar yuborganingizda, reaksiya qoʻyganingizda yoki chatlarni oʻqilgan deb belgilaganingizda Telegram serverlari sizni qisqa muddatga onlayn koʻrsatishi mumkin (TeleVip Next yuborish yoki reaksiya qoʻyishdan koʻp oʻtmay oflayn signalini yuboradi). Eng yaxshi natija uchun Sharpa rejimining barcha sozlamalarini yoqing.",
   "OriginalVersion": "Asl nusxa",
   "OutgoingReadAfterLabel": "O'qilgan muddat",

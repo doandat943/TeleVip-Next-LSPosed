@@ -100,6 +100,7 @@ public class LocaleController {
     private static volatile Object cachedMappingEpoch;
     private static volatile boolean statusFormattersResolved;
     private static Method formatDateOnlineMethod;
+    private static boolean formatDateOnlineSwapped;
     private static Method formatUserStatus4Method;
     private static Method formatUserStatus3Method;
     private static Method formatUserStatus2Method;
@@ -120,6 +121,7 @@ public class LocaleController {
                 if (cur != cachedMappingEpoch) {
                     statusFormattersResolved = false;
                     formatDateOnlineMethod = null;
+                    formatDateOnlineSwapped = false;
                     formatUserStatus4Method = null;
                     formatUserStatus3Method = null;
                     formatUserStatus2Method = null;
@@ -362,10 +364,21 @@ public class LocaleController {
             Class<?> userCls = ClassLoad.getClass(ClassNames.TLRPC_USER, Utils.classLoader, false);
             if (lcCls == null || userCls == null) return;
             try {
-                formatDateOnlineMethod = findUniqueStaticMethod(
-                        lcCls, "formatDateOnline", String.class, long.class, boolean[].class);
-                formatUserStatus4Method = findUniqueStaticMethod(
-                        lcCls, "formatUserStatus", String.class,
+                String mappedFdo = Obfuscate.getMethodName("LocaleController", "formatDateOnline");
+                Method fdo = findStaticByMappedOrUnique(
+                        lcCls, mappedFdo, "formatDateOnline", String.class, long.class, boolean[].class);
+                boolean swapped = false;
+                if (fdo == null) {
+                    fdo = findStaticByMappedOrUnique(
+                            lcCls, mappedFdo, "formatDateOnline", String.class, boolean[].class, long.class);
+                    swapped = fdo != null;
+                }
+                formatDateOnlineMethod = fdo;
+                formatDateOnlineSwapped = swapped;
+
+                String mappedFus = Obfuscate.getMethodName("LocaleController", "formatUserStatus");
+                formatUserStatus4Method = findStaticByMappedOrUnique(
+                        lcCls, mappedFus, "formatUserStatus", String.class,
                         int.class, userCls, boolean[].class, boolean[].class);
                 formatUserStatus3Method = findUniqueStaticMethod(
                         lcCls, "formatUserStatus", String.class,
@@ -377,6 +390,42 @@ public class LocaleController {
             }
             statusFormattersResolved = true;
         }
+    }
+
+    private static Method findStaticByMappedOrUnique(
+            Class<?> cls, String mappedName, String fallbackName, Class<?> retType, Class<?>... paramTypes) {
+        if (mappedName != null && !mappedName.isEmpty()) {
+            Method mapped = ReflectHelper.findMethodExactIfExists(cls, mappedName, (Object[]) paramTypes);
+            if (mapped != null && Modifier.isStatic(mapped.getModifiers()) && mapped.getReturnType() == retType) {
+                mapped.setAccessible(true);
+                return mapped;
+            }
+        }
+        return findUniqueStaticMethod(cls, fallbackName, retType, paramTypes);
+    }
+
+    /**
+     * Returns all static {@code formatUserStatus(int, TLRPC$User, boolean[], boolean[]) -> String}
+     * methods on {@code LocaleController} (1 on standard/R8 clients, 2 on Cherrygram).
+     */
+    public static java.util.List<Method> getFormatUserStatusMethods() {
+        Class<?> lcCls = ClassLoad.getClass(ClassNames.LOCALE_CONTROLLER, Utils.classLoader, false);
+        Class<?> userCls = ClassLoad.getClass(ClassNames.TLRPC_USER, Utils.classLoader, false);
+        if (lcCls == null || userCls == null) return java.util.Collections.emptyList();
+        java.util.List<Method> out = new java.util.ArrayList<>();
+        for (Method m : lcCls.getDeclaredMethods()) {
+            if (!Modifier.isStatic(m.getModifiers()) || m.getReturnType() != String.class) continue;
+            Class<?>[] pts = m.getParameterTypes();
+            if (pts.length == 4
+                    && pts[0] == int.class
+                    && pts[1] == userCls
+                    && pts[2] == boolean[].class
+                    && pts[3] == boolean[].class) {
+                m.setAccessible(true);
+                out.add(m);
+            }
+        }
+        return out;
     }
 
     private static Method findUniqueStaticMethod(
@@ -421,7 +470,9 @@ public class LocaleController {
         Method m = formatDateOnlineMethod;
         if (m == null) return null;
         try {
-            Object res = m.invoke(null, unixSeconds, new boolean[1]);
+            Object res = formatDateOnlineSwapped
+                    ? m.invoke(null, new boolean[1], unixSeconds)
+                    : m.invoke(null, unixSeconds, new boolean[1]);
             return res instanceof String ? (String) res : null;
         } catch (Throwable ignored) {
             return null;

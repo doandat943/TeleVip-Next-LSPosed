@@ -1524,6 +1524,8 @@
   "NotificationGuardSilenceNonContacts": "Nem névjegyek elnémítása",
   "NotificationGuardSilenceNonContactsDesc": "Ismeretlen privát csevegések értesítéseinek némítása (névjegyek, botok és Telegram-kódok megmaradnak)",
   "NotificationsMuteSettings": "Értesítések és némítás",
+  "ObservedLastSeen": "Észlelt utolsó aktivitás",
+  "ObservedLastSeenDesc": "Helyben megjegyzi más felhasználók legutóbbi aktivitását (üzenetek, gépelés, online) és (~) jelzéssel megjeleníti, ha elrejtik az állapotukat",
   "OfflineVisibilityInfo": "A Telegram beépített „Utoljára látva” beállításától eltérően az Online állapot elrejtése böngészés közben offline tart anélkül, hogy elrejtené mások pontos utoljára látva idejét (Premium nélkül). A Telegram szerverei azonban rövid időre még mindig online-ként mutathatnak, amikor üzenetet küldesz, reagálsz vagy olvasottnak jelölsz csevegéseket (a TeleVip Next küldés vagy reakció után röviddel offline jelzést küld). A legjobb eredményért kapcsold be a Szellemmód összes opcióját.",
   "OriginalVersion": "Eredeti",
   "OutgoingReadAfterLabel": "Olvasva ennyi idő múlva",

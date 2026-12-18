@@ -1524,6 +1524,8 @@
   "NotificationGuardSilenceNonContacts": "Tắt tiếng người không trong danh bạ",
   "NotificationGuardSilenceNonContactsDesc": "Tắt thông báo từ tin nhắn riêng của người lạ (giữ nguyên danh bạ, bot & mã Telegram)",
   "NotificationsMuteSettings": "Thông báo & tắt tiếng",
+  "ObservedLastSeen": "Ghi nhận lần truy cập cuối",
+  "ObservedLastSeenDesc": "Tự lưu cục bộ hoạt động gần nhất của người khác (nhắn tin, đang gõ, trực tuyến) và hiển thị kèm (~) khi họ ẩn trạng thái",
   "OfflineVisibilityInfo": "Khác với tùy chọn quyền riêng tư 'Lần truy cập cuối' của Telegram, Ẩn trạng thái trực tuyến giúp bạn luôn ngoại tuyến khi lướt xem mà vẫn thấy giờ truy cập chính xác của người khác (không cần Premium). Máy chủ Telegram vẫn có thể tạm hiển thị bạn trực tuyến trong chốc lát khi bạn nhắn tin, thả cảm xúc hoặc đánh dấu đã đọc (TeleVip Next tự gửi tín hiệu ngoại tuyến ngay sau khi gửi tin hoặc thả cảm xúc). Để đạt hiệu quả tốt nhất, hãy bật tất cả tùy chọn Chế độ ẩn danh.",
   "OriginalVersion": "Bản gốc",
   "OutgoingReadAfterLabel": "Đọc sau",

@@ -1524,6 +1524,8 @@
   "NotificationGuardSilenceNonContacts": "Silence Non-Contacts",
   "NotificationGuardSilenceNonContactsDesc": "Mute notifications from unknown private chats (keeps contacts, bots & Telegram codes)",
   "NotificationsMuteSettings": "Notifications & Mute",
+  "ObservedLastSeen": "Observed Last Seen",
+  "ObservedLastSeenDesc": "Passively remember other users' recent activity (messages, typing, online) and display it with (~) when their Last Seen is hidden",
   "OfflineVisibilityInfo": "Unlike Telegram's built-in Last Seen setting, Hide Online Status keeps you offline while browsing without hiding others' exact Last Seen (no Premium needed). Telegram's servers may still briefly show you online when you send messages, react, or mark chats as read (TeleVip Next sends an offline signal shortly after sending or reacting). For best results, enable all Ghost Mode options.",
   "OriginalVersion": "Original",
   "OutgoingReadAfterLabel": "Read after",

@@ -190,6 +190,63 @@ public final class LocaleResolver {
                 ctx.addMethod("FastDateFormat", "format", fmtMeth);
             }
         }
+
+        resolveStatusFormatters(ctx, scanner, localeCtrlDesc);
+    }
+
+    private static void resolveStatusFormatters(MappingContext ctx, DexScanner scanner, String localeCtrlDesc) {
+        String userDesc = ctx.resolvedDescOrRaw(ClassNames.TLRPC_USER);
+        if (userDesc == null) return;
+
+        DexScanner.MethodInfo formatUserStatus = null;
+        int f4Count = 0;
+        DexScanner.MethodInfo singleF4 = null;
+        for (DexScanner.MethodInfo m : scanner.getMethods(localeCtrlDesc)) {
+            if (!m.isStatic || !"Ljava/lang/String;".equals(m.returnDesc)) continue;
+            if (m.paramDescs.length == 4
+                    && "I".equals(m.paramDescs[0])
+                    && userDesc.equals(m.paramDescs[1])
+                    && "[Z".equals(m.paramDescs[2])
+                    && "[Z".equals(m.paramDescs[3])) {
+                singleF4 = m;
+                f4Count++;
+                if ("formatUserStatus".equals(m.name)) {
+                    formatUserStatus = m;
+                    break;
+                }
+                if (m.usesString("Online") && (m.usesString("Lately") || m.usesString("ALongTimeAgo"))) {
+                    formatUserStatus = m;
+                }
+            }
+        }
+        if (formatUserStatus == null && f4Count == 1) {
+            formatUserStatus = singleF4;
+        }
+        if (formatUserStatus != null) {
+            ctx.addMethod("LocaleController", "formatUserStatus", formatUserStatus.name);
+            String fmtDateOnline = null;
+            for (DexScanner.MethodRef mr : scanner.getCalledMethodsInMethod(
+                    localeCtrlDesc, formatUserStatus.name, formatUserStatus.paramDescs, localeCtrlDesc)) {
+                if (!"Ljava/lang/String;".equals(mr.returnDesc) || mr.paramDescs.length != 2) continue;
+                boolean normalOrder = "J".equals(mr.paramDescs[0]) && "[Z".equals(mr.paramDescs[1]);
+                boolean swappedOrder = "[Z".equals(mr.paramDescs[0]) && "J".equals(mr.paramDescs[1]);
+                if (normalOrder || swappedOrder) {
+                    fmtDateOnline = mr.name;
+                    if ("formatDateOnline".equals(mr.name)) break;
+                }
+            }
+            if (fmtDateOnline == null) {
+                fmtDateOnline = MappingContext.hasMethodNamed(scanner, localeCtrlDesc, "formatDateOnline")
+                        ? "formatDateOnline"
+                        : scanner.findSingleMethod(localeCtrlDesc, true, "Ljava/lang/String;", "J", "[Z");
+                if (fmtDateOnline == null) {
+                    fmtDateOnline = scanner.findSingleMethod(localeCtrlDesc, true, "Ljava/lang/String;", "[Z", "J");
+                }
+            }
+            if (fmtDateOnline != null) {
+                ctx.addMethod("LocaleController", "formatDateOnline", fmtDateOnline);
+            }
+        }
     }
 
 }

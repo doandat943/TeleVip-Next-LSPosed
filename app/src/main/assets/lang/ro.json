@@ -1524,6 +1524,8 @@
   "NotificationGuardSilenceNonContacts": "Silențiază non-contactele",
   "NotificationGuardSilenceNonContactsDesc": "Dezactivează notificările din conversațiile private necunoscute (păstrează contactele, boții și codurile Telegram)",
   "NotificationsMuteSettings": "Notificări și dezactivare sunet",
+  "ObservedLastSeen": "Ultima activitate observată",
+  "ObservedLastSeenDesc": "Reține local activitatea recentă a altor utilizatori (mesaje, tastare, online) și o afișează cu (~) când starea lor este ascunsă",
   "OfflineVisibilityInfo": "Spre deosebire de setarea „Ultima vizită” integrată în Telegram, Ascunde starea online te menține offline în timp ce navighezi, fără să ascundă ultima vizită exactă a altora (fără Premium necesar). Serverele Telegram te pot afișa totuși scurt ca online atunci când trimiți mesaje, reacționezi sau marchezi conversațiile ca citite (TeleVip Next trimite un semnal offline la scurt timp după trimitere sau reacție). Pentru rezultate optime, activează toate opțiunile Modului Fantomă.",
   "OriginalVersion": "Originală",
   "OutgoingReadAfterLabel": "Citit după",

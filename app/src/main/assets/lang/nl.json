@@ -1524,6 +1524,8 @@
   "NotificationGuardSilenceNonContacts": "Niet-contacten dempen",
   "NotificationGuardSilenceNonContactsDesc": "Demp meldingen van onbekende privéchats (behoudt contacten, bots & Telegram-codes)",
   "NotificationsMuteSettings": "Meldingen & dempen",
+  "ObservedLastSeen": "Waargenomen laatst gezien",
+  "ObservedLastSeenDesc": "Onthoudt passief de recente activiteit van andere gebruikers (berichten, typen, online) en toont deze met (~) wanneer hun status verborgen is",
   "OfflineVisibilityInfo": "In tegenstelling tot de ingebouwde instelling ‘Laatst gezien’ van Telegram houdt Onlinestatus verbergen je offline tijdens het bladeren zonder de exacte ‘Laatst gezien’-tijd van anderen te verbergen (geen Premium nodig). De servers van Telegram kunnen je nog kort als online tonen wanneer je berichten verstuurt, reageert of chats als gelezen markeert (TeleVip Next stuurt kort na het verzenden of reageren een offlinesignaal). Schakel voor het beste resultaat alle Spookmodus-opties in.",
   "OriginalVersion": "Origineel",
   "OutgoingReadAfterLabel": "Gelezen na",

@@ -46,7 +46,9 @@ public final class ProfileResolver {
             }
             return hasGetText && hasSetText1 && hasSetText2 && hasVoidInt;
         };
-        String simpleTextViewDesc = scanner.findClassByPredicate("Lorg/telegram/ui/ActionBar/", "Landroid/view/View;", simpleTvPred);
+        String simpleTextViewDesc = MappingContext.hasClass(scanner, "Lorg/telegram/ui/ActionBar/SimpleTextView;")
+                ? "Lorg/telegram/ui/ActionBar/SimpleTextView;"
+                : scanner.findClassByPredicate("Lorg/telegram/ui/ActionBar/", "Landroid/view/View;", simpleTvPred);
         if (simpleTextViewDesc == null) {
             simpleTextViewDesc = scanner.findClassByPredicate(null, "Landroid/view/View;", simpleTvPred);
         }
@@ -199,6 +201,10 @@ public final class ProfileResolver {
                 if (onlineField != null) {
                     ctx.addField("ProfileActivity", "onlineTextView", onlineField);
                     ctx.addMethod("ProfileActivity", "updateOnlineTextView", updateOnlineMethod);
+                    String statusTextField = resolveProfileStatusTextField(scanner, profileDesc, profileMethods, updateOnlineMethod);
+                    if (statusTextField != null) {
+                        ctx.addField("ProfileActivity", "profileStatusText", statusTextField);
+                    }
                     String nameField = null;
                     for (DexScanner.FieldInfo sf : stvFields) {
                         if (!onlineField.equals(sf.name) && "nameTextView".equals(sf.name)) {
@@ -927,6 +933,30 @@ public final class ProfileResolver {
             }
         }
         return false;
+    }
+
+    private static String resolveProfileStatusTextField(
+            DexScanner scanner,
+            String profileDesc,
+            List<DexScanner.MethodInfo> profileMethods,
+            String updateOnlineMethod) {
+        if (MappingContext.hasFieldNamed(scanner, profileDesc, "profileStatusText")) {
+            return "profileStatusText";
+        }
+        if (updateOnlineMethod == null) return null;
+        String lastCharSeqField = null;
+        for (DexScanner.MethodInfo m : profileMethods) {
+            if (m.isStatic || !updateOnlineMethod.equals(m.name) || !"V".equals(m.returnDesc)) continue;
+            if (m.paramDescs.length > 1 || (m.paramDescs.length == 1 && !"Z".equals(m.paramDescs[0]))) continue;
+            for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(
+                    profileDesc, m.name, m.paramDescs, profileDesc)) {
+                if ("Ljava/lang/CharSequence;".equals(rf.typeDesc)) {
+                    lastCharSeqField = rf.name;
+                }
+            }
+            if (lastCharSeqField != null) break;
+        }
+        return lastCharSeqField;
     }
 
 }

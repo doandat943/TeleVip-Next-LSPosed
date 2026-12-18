@@ -132,6 +132,11 @@ public final class TgnetConstructorResolver {
         ctorTargets.put(0x1f2b0afd, ClassNames.TL_UPDATE_NEW_MESSAGE);
         ctorTargets.put(0x62ba04d9, ClassNames.TL_UPDATE_NEW_CHANNEL_MESSAGE);
         ctorTargets.put(0x39a51dfb, ClassNames.TL_UPDATE_NEW_SCHEDULED_MESSAGE);
+        ctorTargets.put(0xe5bdf8de, ClassNames.TL_UPDATE_USER_STATUS);
+        ctorTargets.put(0x2a17bf5c, ClassNames.TL_UPDATE_USER_TYPING);
+        ctorTargets.put(0xc01e857f, ClassNames.TL_UPDATE_USER_TYPING);
+        ctorTargets.put(0x83487af0, ClassNames.TL_UPDATE_CHAT_USER_TYPING);
+        ctorTargets.put(0x8c88c923, ClassNames.TL_UPDATE_CHANNEL_USER_TYPING);
         ctorTargets.put(0xfef48f62, ClassNames.TL_MESSAGES_SEND_MESSAGE);
         ctorTargets.put(0x545cd15a, ClassNames.TL_MESSAGES_SEND_MESSAGE);
         ctorTargets.put(0x983f9745, ClassNames.TL_MESSAGES_SEND_MESSAGE);
@@ -666,10 +671,11 @@ public final class TgnetConstructorResolver {
         if (ctx.classMap.containsKey(ClassNames.TL_STORIES_INCREMENT_STORY_VIEWS)) {
             resolveReadPeerField(ctx, scanner, found.get(ClassNames.TL_STORIES_INCREMENT_STORY_VIEWS), "TL_stories$TL_stories_incrementStoryViews");
         }
+        String userStatusBase = null;
         String statusOnlineDesc = ctx.classMap.containsKey(ClassNames.TL_USER_STATUS_ONLINE)
                 ? found.get(ClassNames.TL_USER_STATUS_ONLINE) : null;
         if (statusOnlineDesc != null) {
-            String userStatusBase = findTlBaseClass(scanner, statusOnlineDesc, tlObjectDesc);
+            userStatusBase = findTlBaseClass(scanner, statusOnlineDesc, tlObjectDesc);
             if (userStatusBase != null) {
                 ctx.addClass(ClassNames.TLRPC_USER_STATUS, userStatusBase);
                 if (!MappingContext.hasFieldNamed(scanner, userStatusBase, "expires")) {
@@ -678,6 +684,34 @@ public final class TgnetConstructorResolver {
                         ctx.addField("TLRPC$UserStatus", "expires", expFld);
                     }
                 }
+            }
+        }
+        String updStatusDesc = found.get(ClassNames.TL_UPDATE_USER_STATUS);
+        if (updStatusDesc != null) {
+            if (!MappingContext.hasFieldNamed(scanner, updStatusDesc, "user_id")) {
+                String uidFld = scanner.findSingleField(updStatusDesc, false, "J");
+                if (uidFld != null) ctx.addField("TL_updateUserStatus", "user_id", uidFld);
+            }
+            if (userStatusBase != null && !MappingContext.hasFieldNamed(scanner, updStatusDesc, "status")) {
+                String stFld = scanner.findSingleField(updStatusDesc, false, userStatusBase);
+                if (stFld != null) ctx.addField("TL_updateUserStatus", "status", stFld);
+            }
+        }
+        String updTypingDesc = found.get(ClassNames.TL_UPDATE_USER_TYPING);
+        if (updTypingDesc != null && !MappingContext.hasFieldNamed(scanner, updTypingDesc, "user_id")) {
+            String uidFld = scanner.findSingleField(updTypingDesc, false, "J");
+            if (uidFld != null) ctx.addField("TL_updateUserTyping", "user_id", uidFld);
+        }
+        if (peerDesc != null) {
+            String updChatTypDesc = found.get(ClassNames.TL_UPDATE_CHAT_USER_TYPING);
+            if (updChatTypDesc != null && !MappingContext.hasFieldNamed(scanner, updChatTypDesc, "from_id")) {
+                String fromFld = scanner.findSingleField(updChatTypDesc, false, peerDesc);
+                if (fromFld != null) ctx.addField("TL_updateChatUserTyping", "from_id", fromFld);
+            }
+            String updChanTypDesc = found.get(ClassNames.TL_UPDATE_CHANNEL_USER_TYPING);
+            if (updChanTypDesc != null && !MappingContext.hasFieldNamed(scanner, updChanTypDesc, "from_id")) {
+                String fromFld = scanner.findSingleField(updChanTypDesc, false, peerDesc);
+                if (fromFld != null) ctx.addField("TL_updateChannelUserTyping", "from_id", fromFld);
             }
         }
         String affectedDesc = ctx.classMap.containsKey(ClassNames.TL_MESSAGES_AFFECTED)
@@ -847,6 +881,18 @@ public final class TgnetConstructorResolver {
         if (editChUpdDesc != null) {
             ctx.addField("TL_update$TL_updateEditChannelMessage", "message",
                     scanner.findSingleField(editChUpdDesc, false, msgDescResolved));
+        }
+        String newMsgUpdDesc = ctx.classMap.containsKey(ClassNames.TL_UPDATE_NEW_MESSAGE)
+                ? found.get(ClassNames.TL_UPDATE_NEW_MESSAGE) : null;
+        if (newMsgUpdDesc != null) {
+            ctx.addField("TL_update$TL_updateNewMessage", "message",
+                    scanner.findSingleField(newMsgUpdDesc, false, msgDescResolved));
+        }
+        String newChUpdDesc = ctx.classMap.containsKey(ClassNames.TL_UPDATE_NEW_CHANNEL_MESSAGE)
+                ? found.get(ClassNames.TL_UPDATE_NEW_CHANNEL_MESSAGE) : null;
+        if (newChUpdDesc != null) {
+            ctx.addField("TL_update$TL_updateNewChannelMessage", "message",
+                    scanner.findSingleField(newChUpdDesc, false, msgDescResolved));
         }
 
         String resolvedInputPeerForSend = ctx.resolvedDescOrRaw("org.telegram.tgnet.TLRPC$InputPeer");

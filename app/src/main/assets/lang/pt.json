@@ -1524,6 +1524,8 @@
   "NotificationGuardSilenceNonContacts": "Silenciar não contatos",
   "NotificationGuardSilenceNonContactsDesc": "Silencia notificações de conversas privadas desconhecidas (mantém contatos, bots e códigos do Telegram)",
   "NotificationsMuteSettings": "Notificações e Silenciar",
+  "ObservedLastSeen": "Última vez observada",
+  "ObservedLastSeenDesc": "Registra localmente a atividade recente de outros usuários (mensagens, digitando, online) e exibe com (~) quando o visto por último estiver oculto",
   "OfflineVisibilityInfo": "Ao contrário da configuração integrada Visto por último do Telegram, Ocultar Status Online mantém você offline enquanto navega sem ocultar o horário exato em que outros ficaram online (sem precisar de Premium). Os servidores do Telegram ainda podem mostrar você brevemente online ao enviar mensagens, reagir ou marcar conversas como lidas (o TeleVip Next envia um sinal de offline logo após enviar ou reagir). Para melhores resultados, ative todas as opções do Modo Fantasma.",
   "OriginalVersion": "Original",
   "OutgoingReadAfterLabel": "Lido após",

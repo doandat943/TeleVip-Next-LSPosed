@@ -1524,6 +1524,8 @@
   "NotificationGuardSilenceNonContacts": "Wyciszaj nieznajomych",
   "NotificationGuardSilenceNonContactsDesc": "Wycisz powiadomienia z nieznanych czatów prywatnych (przepuszcza kontakty, boty i kody Telegrama)",
   "NotificationsMuteSettings": "Powiadomienia i wyciszenie",
+  "ObservedLastSeen": "Zaobserwowana ostatnia aktywność",
+  "ObservedLastSeenDesc": "Lokalnie zapisuje ostatnią aktywność innych użytkowników (wiadomości, pisanie, online) i wyświetla ją z (~), gdy ukrywają swój status",
   "OfflineVisibilityInfo": "W przeciwieństwie do wbudowanego ustawienia Telegrama „Ostatnia aktywność”, funkcja Ukryj status online utrzymuje Cię offline podczas przeglądania, nie ukrywając dokładnego czasu ostatniej aktywności innych osób (bez potrzeby Premium). Serwery Telegrama mogą jednak krótko pokazać Cię jako online, gdy wyślesz wiadomość, zareagujesz lub oznaczysz czat jako przeczytany (TeleVip Next wysyła sygnał offline wkrótce po wysłaniu lub reakcji). Aby uzyskać najlepszy efekt, włącz wszystkie opcje trybu ducha.",
   "OriginalVersion": "Oryginał",
   "OutgoingReadAfterLabel": "Odczytano po",

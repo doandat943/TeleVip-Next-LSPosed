@@ -1524,6 +1524,8 @@
   "NotificationGuardSilenceNonContacts": "Tysta icke-kontakter",
   "NotificationGuardSilenceNonContactsDesc": "Tysta aviseringar från okända privata chattar (behåller kontakter, bottar & Telegram-koder)",
   "NotificationsMuteSettings": "Aviseringar & tystnad",
+  "ObservedLastSeen": "Observerad senast sedd",
+  "ObservedLastSeenDesc": "Sparar lokalt andra användares senaste aktivitet (meddelanden, skriver, online) och visar den med (~) när deras status är dold",
   "OfflineVisibilityInfo": "Till skillnad från Telegrams inbyggda inställning för ”senast sett” håller Dölj onlinestatus dig offline medan du bläddrar, utan att dölja andras exakta ”senast sett” (inget Premium behövs). Telegrams servrar kan ändå kort visa dig som online när du skickar meddelanden, reagerar eller markerar chattar som lästa (TeleVip Next skickar en offline-signal strax efter att du skickat eller reagerat). För bästa resultat, aktivera alla alternativ i Spökläge.",
   "OriginalVersion": "Original",
   "OutgoingReadAfterLabel": "Läst efter",

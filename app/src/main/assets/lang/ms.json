@@ -1524,6 +1524,8 @@
   "NotificationGuardSilenceNonContacts": "Senyapkan Bukan Kenalan",
   "NotificationGuardSilenceNonContactsDesc": "Senyapkan pemberitahuan daripada sembang peribadi tidak dikenali (kekalkan kenalan, bot & kod Telegram)",
   "NotificationsMuteSettings": "Pemberitahuan & Senyap",
+  "ObservedLastSeen": "Terakhir Dilihat Dikesan",
+  "ObservedLastSeenDesc": "Simpan secara setempat aktiviti terkini pengguna lain (mesej, menaip, dalam talian) dan paparkan dengan (~) apabila status mereka disembunyikan",
   "OfflineVisibilityInfo": "Berbeza dengan tetapan Kali Terakhir Dilihat terbina dalam Telegram, Sembunyikan Status Dalam Talian membuat anda kekal luar talian semasa melayari tanpa menyembunyikan Kali Terakhir Dilihat yang tepat milik orang lain (tidak perlu Premium). Pelayan Telegram mungkin masih memaparkan anda dalam talian buat seketika apabila anda menghantar mesej, memberi reaksi atau menanda sembang sebagai dibaca (TeleVip Next menghantar isyarat luar talian sejurus selepas menghantar atau bereaksi). Untuk hasil terbaik, aktifkan semua pilihan Mod Hantu.",
   "OriginalVersion": "Asal",
   "OutgoingReadAfterLabel": "Dibaca selepas",

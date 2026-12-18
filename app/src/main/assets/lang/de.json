@@ -1524,6 +1524,8 @@
   "NotificationGuardSilenceNonContacts": "Nicht-Kontakte stummschalten",
   "NotificationGuardSilenceNonContactsDesc": "Schaltet Benachrichtigungen unbekannter privater Chats stumm (behält Kontakte, Bots & Telegram-Codes)",
   "NotificationsMuteSettings": "Benachrichtigungen & Stumm",
+  "ObservedLastSeen": "Beobachtetes Zuletzt online",
+  "ObservedLastSeenDesc": "Merkt sich passiv die letzte Aktivität anderer Nutzer (Nachrichten, Tippen, Online) und zeigt sie mit (~) an, wenn ihr Status verborgen ist",
   "OfflineVisibilityInfo": "Anders als Telegrams eingebaute Option „Zuletzt online“ hält dich Online-Status verbergen beim Stöbern offline, ohne die genaue „Zuletzt online“-Zeit anderer zu verbergen (kein Premium nötig). Telegrams Server zeigen dich beim Senden von Nachrichten, Reagieren oder Als-gelesen-Markieren möglicherweise kurz online an (TeleVip Next sendet kurz nach dem Senden oder Reagieren ein Offline-Signal). Für beste Ergebnisse aktiviere alle Geistmodus-Optionen.",
   "OriginalVersion": "Original",
   "OutgoingReadAfterLabel": "Gelesen nach",

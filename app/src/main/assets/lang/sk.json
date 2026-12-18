@@ -1524,6 +1524,8 @@
   "NotificationGuardSilenceNonContacts": "Stlmiť neznáme kontakty",
   "NotificationGuardSilenceNonContactsDesc": "Stlmiť upozornenia z neznámych súkromných chatov (ponechá kontakty, botov a kódy Telegramu)",
   "NotificationsMuteSettings": "Upozornenia a stlmenie",
+  "ObservedLastSeen": "Zaznamenané naposledy videný",
+  "ObservedLastSeenDesc": "Pasívne ukladá nedávnu aktivitu ostatných používateľov (správy, písanie, online) a zobrazuje ju s (~), keď majú skrytý stav",
   "OfflineVisibilityInfo": "Na rozdiel od vstavaného nastavenia „Naposledy online“ v Telegrame vás voľba Skryť stav online udržiava offline počas prehliadania bez toho, aby skryla presný čas naposledy online ostatných (bez potreby Premium). Servery Telegramu vás stále môžu krátko zobraziť online, keď odošlete správu, zareagujete alebo označíte chaty ako prečítané (TeleVip Next krátko po odoslaní alebo reakcii odošle signál offline). Pre najlepší výsledok zapnite všetky voľby Režimu ducha.",
   "OriginalVersion": "Pôvodná",
   "OutgoingReadAfterLabel": "Prečítané po",

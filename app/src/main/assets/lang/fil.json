@@ -1524,6 +1524,8 @@
   "NotificationGuardSilenceNonContacts": "Patahimikin ang Hindi Mga Contact",
   "NotificationGuardSilenceNonContactsDesc": "I-mute ang mga abiso mula sa hindi kilalang pribadong chat (pinapanatili ang mga contact, bot at code ng Telegram)",
   "NotificationsMuteSettings": "Mga Abiso at Mute",
+  "ObservedLastSeen": "Naobserbahang Huling Nakita",
+  "ObservedLastSeenDesc": "Lokal na itala ang kamakailang aktibidad ng ibang user (mensahe, pag-type, online) at ipakita ito na may (~) kapag nakatago ang kanilang Last Seen",
   "OfflineVisibilityInfo": "Hindi katulad ng naka-built-in na setting ng Last Seen ng Telegram, pinapanatili ng Itago ang Online Status na offline ka habang nagba-browse nang hindi itinatago ang eksaktong Last Seen ng iba (hindi kailangan ng Premium). Maaari ka pa ring saglit na ipakita ng mga server ng Telegram na online kapag nagpadala ka ng mga mensahe, nag-react, o nagmarka ng mga chat bilang nabasa (nagpapadala ang TeleVip Next ng signal na offline sandali pagkatapos magpadala o mag-react). Para sa pinakamainam na resulta, i-enable ang lahat ng opsyon ng Ghost Mode.",
   "OriginalVersion": "Orihinal",
   "OutgoingReadAfterLabel": "Nabasa pagkatapos ng",
