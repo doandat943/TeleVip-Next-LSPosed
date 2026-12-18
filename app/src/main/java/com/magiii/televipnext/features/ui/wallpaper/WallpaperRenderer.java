@@ -9,8 +9,13 @@ import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RadialGradient;
+import android.graphics.Rect;
 import android.graphics.Shader;
+import android.graphics.drawable.BitmapDrawable;
+import android.graphics.drawable.Drawable;
 
+import com.magiii.televipnext.core.logging.Logger;
+import com.magiii.televipnext.core.utils.MainThread;
 import com.magiii.televipnext.design.atmosphere.AtmospherePack;
 import com.magiii.televipnext.design.atmosphere.AtmospherePacks;
 import com.magiii.televipnext.design.custom.DesignConfig;
@@ -23,7 +28,7 @@ import java.util.concurrent.Executors;
 
 /**
  * Pure bitmap, mesh gradient, and procedural pattern rendering pipeline used by
- * {@link ChatWallpaperEngine} and {@link MainWallpaperEngine}.
+ * {@link ChatWallpaperEngine}.
  */
 public final class WallpaperRenderer {
 
@@ -229,6 +234,69 @@ public final class WallpaperRenderer {
         matrix.setScale(scale, scale);
         matrix.postTranslate(dx, dy);
         canvas.drawBitmap(bitmap, matrix, bitmapPaint);
+    }
+
+    static int[] computeNativeCaptureSize(int viewW, int viewH, int displayW, int displayH) {
+        int rawW = viewW > 0 ? viewW : (displayW > 0 ? displayW : 720);
+        int rawH = viewH > 0 ? viewH : (displayH > 0 ? displayH : 1600);
+        int rawShort = Math.min(rawW, rawH);
+        int rawLong = Math.max(rawW, rawH);
+        float scale = Math.min(1f, Math.min(720f / rawShort, 1600f / rawLong));
+        int w = Math.max(256, Math.round(rawW * scale));
+        int h = Math.max(256, Math.round(rawH * scale));
+        return new int[]{w, h};
+    }
+
+    static Bitmap rasterizeNativeWallpaperDrawable(Drawable nativeWp, int targetW, int targetH) {
+        if (nativeWp == null || targetW <= 0 || targetH <= 0) return null;
+        try {
+            if (nativeWp instanceof BitmapDrawable) {
+                Bitmap src = ((BitmapDrawable) nativeWp).getBitmap();
+                if (src != null && !src.isRecycled() && src.getWidth() > 0 && src.getHeight() > 0) {
+                    Bitmap softwareCopy = null;
+                    try {
+                        Bitmap drawSrc = src;
+                        if (src.getConfig() == Bitmap.Config.HARDWARE) {
+                            softwareCopy = src.copy(Bitmap.Config.ARGB_8888, false);
+                            if (softwareCopy == null || softwareCopy.isRecycled()) {
+                                return null;
+                            }
+                            drawSrc = softwareCopy;
+                        }
+                        int bw = drawSrc.getWidth();
+                        int bh = drawSrc.getHeight();
+                        if (bw <= 0 || bh <= 0) return null;
+                        Bitmap out = Bitmap.createBitmap(targetW, targetH, Bitmap.Config.ARGB_8888);
+                        Canvas canvas = new Canvas(out);
+                        Paint bmpPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+                        Matrix matrix = new Matrix();
+                        drawCenterCroppedBitmap(canvas, drawSrc, targetW, targetH, bmpPaint, matrix);
+                        return out;
+                    } finally {
+                        if (softwareCopy != null && !softwareCopy.isRecycled()) {
+                            softwareCopy.recycle();
+                        }
+                    }
+                }
+            }
+
+            if (!MainThread.isMainThread()) {
+                return null;
+            }
+            Bitmap out = Bitmap.createBitmap(targetW, targetH, Bitmap.Config.ARGB_8888);
+            Canvas canvas = new Canvas(out);
+            Rect prevBounds = new Rect(nativeWp.getBounds());
+            try {
+                nativeWp.setBounds(0, 0, targetW, targetH);
+                nativeWp.draw(canvas);
+            } finally {
+                nativeWp.setBounds(prevBounds);
+            }
+            return out;
+        } catch (Throwable t) {
+            Logger.e(t);
+            return null;
+        }
     }
 
     private static void boxBlurPass(int[] pixels, int[] tmp, int w, int h, int radius) {

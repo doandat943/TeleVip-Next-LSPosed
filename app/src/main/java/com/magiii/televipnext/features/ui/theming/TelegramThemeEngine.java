@@ -32,7 +32,6 @@ import java.util.Set;
 import com.magiii.televipnext.core.utils.MainThread;
 import com.magiii.televipnext.features.ui.wallpaper.ChatWallpaperConfig;
 import com.magiii.televipnext.features.ui.wallpaper.ChatWallpaperEngine;
-import com.magiii.televipnext.features.ui.wallpaper.MainWallpaperEngine;
 /**
  * Unified live Theme &amp; Surface Engine projecting TeleVip Next's active Design Studio style
  * ({@link SurfaceMaterial}, optional Atmosphere accent tint, and Pure AMOLED Black) directly onto
@@ -770,14 +769,6 @@ public final class TelegramThemeEngine {
         return getLiveTelegramColorByKeyName("windowBackgroundWhite", fallback);
     }
 
-    /**
-     * Reads Telegram's live {@code Theme.key_windowBackgroundWhite} ARGB color (respecting active
-     * TeleVip theme/AMOLED overrides when enabled).
-     */
-    public static int getLiveWindowBackgroundWhiteColor(int fallback) {
-        return getLiveTelegramColorByKeyName("windowBackgroundWhite", fallback);
-    }
-
     private static int getLiveTelegramColorByKeyName(String keyName, int fallback) {
         if (keyName == null || Utils.classLoader == null) return fallback;
         try {
@@ -825,7 +816,6 @@ public final class TelegramThemeEngine {
                             applyOverridesToCurrentColors(themeCls);
                             Theme.reloadWallpaper();
                         }
-                        MainWallpaperEngine.syncMainTabsAndGlass();
                     } else {
                         Theme.reloadWallpaper();
                     }

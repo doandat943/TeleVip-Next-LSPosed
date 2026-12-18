@@ -5,6 +5,7 @@ import org.junit.Test;
 import java.util.ArrayList;
 import java.util.List;
 
+import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
@@ -75,5 +76,14 @@ public class WallpaperBitmapSlotTest {
         assertEquals("immediateBmp", slot.peekExact("k3"));
         assertEquals(2, disposed.size());
         assertEquals("lateBmp", disposed.get(1));
+    }
+
+    @Test
+    public void computeNativeCaptureSizePreservesAspectRatioAndCapsEdges() {
+        assertArrayEquals(new int[]{720, 1600}, WallpaperRenderer.computeNativeCaptureSize(1080, 2400, 1080, 2400));
+        assertArrayEquals(new int[]{720, 1600}, WallpaperRenderer.computeNativeCaptureSize(1440, 3200, 1440, 3200));
+        assertArrayEquals(new int[]{720, 1280}, WallpaperRenderer.computeNativeCaptureSize(720, 1280, 720, 1280));
+        assertArrayEquals(new int[]{1600, 720}, WallpaperRenderer.computeNativeCaptureSize(2400, 1080, 2400, 1080));
+        assertArrayEquals(new int[]{720, 1600}, WallpaperRenderer.computeNativeCaptureSize(0, 0, 0, 0));
     }
 }

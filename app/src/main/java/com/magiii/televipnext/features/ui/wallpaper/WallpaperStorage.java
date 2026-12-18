@@ -16,14 +16,13 @@ import java.io.FileOutputStream;
 import java.io.InputStream;
 
 /**
- * Storage and image-import pipeline for chat, dialogs main-screen, and per-chat wallpapers.
+ * Storage and image-import pipeline for global chat and per-chat wallpapers.
  * Enforces EXIF orientation correction, bounded WebP compression, atomic writes, and symmetric
  * memory cache invalidation on mutation.
  */
 public final class WallpaperStorage {
 
     private static final String CHAT_WALLPAPER_FILE = "televipnext_chat_wallpaper.webp";
-    private static final String MAIN_WALLPAPER_FILE = "televipnext_dialogs_wallpaper.webp";
     private static final int MAX_CUSTOM_PHOTO_EDGE = 1440;
 
     private WallpaperStorage() {}
@@ -43,7 +42,6 @@ public final class WallpaperStorage {
         File outFile = getChatWallpaperFile(app);
         if (!saveImageUriToFile(app, uri, outFile)) return false;
         ChatWallpaperEngine.invalidateCache();
-        MainWallpaperEngine.invalidateCache();
         return true;
     }
 
@@ -51,32 +49,6 @@ public final class WallpaperStorage {
         try {
             deleteFileQuietly(getChatWallpaperFile(ctx));
             ChatWallpaperEngine.invalidateCache();
-            MainWallpaperEngine.invalidateCache();
-        } catch (Throwable ignored) {}
-    }
-
-    public static File getMainWallpaperFile(Context ctx) {
-        Context app = AndroidHelpers.resolveContext(ctx);
-        if (app == null) return null;
-        return new File(app.getFilesDir(), MAIN_WALLPAPER_FILE);
-    }
-
-    public static boolean hasMainWallpaper(Context ctx) {
-        return hasNonEmptyFile(getMainWallpaperFile(ctx));
-    }
-
-    public static boolean saveMainWallpaperFromUri(Context ctx, Uri uri) {
-        Context app = AndroidHelpers.resolveContext(ctx);
-        File outFile = getMainWallpaperFile(app);
-        if (!saveImageUriToFile(app, uri, outFile)) return false;
-        MainWallpaperEngine.invalidateCache();
-        return true;
-    }
-
-    public static void clearMainWallpaper(Context ctx) {
-        try {
-            deleteFileQuietly(getMainWallpaperFile(ctx));
-            MainWallpaperEngine.invalidateCache();
         } catch (Throwable ignored) {}
     }
 

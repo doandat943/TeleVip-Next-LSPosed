@@ -22,7 +22,6 @@ import com.magiii.televipnext.core.logging.Logger;
 import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.core.utils.MainThread;
 import com.magiii.televipnext.core.utils.Utils;
-import com.magiii.televipnext.design.custom.DesignConfig;
 import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
 import com.magiii.televipnext.telegram.obfuscate.ObfuscationManager;
 import com.magiii.televipnext.xposed.BaseMethodHook;
@@ -386,15 +385,6 @@ public class LiquidGlass {
      */
     public static boolean shouldSuppressDialogsDrawBlurRect(float searchProgress, boolean searchFieldVisible) {
         return !searchFieldVisible && searchProgress <= 0.001f;
-    }
-
-    /**
-     * Reads {@code DialogsActivity#searchProgress} ({@code 0f..1f}) without requiring Liquid Glass
-     * hooks to be active, so both {@link DialogsHeaderGlass} and {@code MainWallpaperEngine} share
-     * a single cached reflection lookup.
-     */
-    public static float getDialogsSearchProgress(Object dialogsActivity) {
-        return DialogsHeaderGlass.getDialogsSearchProgress(dialogsActivity);
     }
 
     public static float computeThickness(float originalThickness, float width, float height, int thicknessPercent) {
@@ -1450,8 +1440,7 @@ public class LiquidGlass {
             @Override
             protected void beforeMethod(MethodHookParam param) {
                 TuningSnapshot snap = getSnapshot();
-                if (snap.mode == MODE_OFF || snap.mode == MODE_NO_BLUR
-                        || (!snap.hasActiveOverride && !DesignConfig.isMainWallpaperEnabled())) {
+                if (snap.mode == MODE_OFF || snap.mode == MODE_NO_BLUR || !snap.hasActiveOverride) {
                     return;
                 }
                 if (param.thisObject == null || param.args == null || param.args.length < 2) {

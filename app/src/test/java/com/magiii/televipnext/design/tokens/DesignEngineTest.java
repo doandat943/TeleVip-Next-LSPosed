@@ -226,6 +226,14 @@ public class DesignEngineTest {
 
         DesignConfig.setTelegramChatWallpaperMode("invalid_mode");
         assertEquals(DesignConfig.WALLPAPER_MODE_TELEGRAM, DesignConfig.getState().telegramChatWallpaperMode);
+
+        // Legacy main-screen wallpaper keys in older backups must deserialize cleanly without failing
+        String legacyJson = "{\"telegramChatWallpaperMode\":\"gradient\",\"telegramChatWallpaperBlur\":9,"
+                + "\"telegramMainWallpaperMode\":\"same_as_chat\",\"telegramMainWallpaperBlur\":12,"
+                + "\"telegramMainWallpaperImageVer\":12345}";
+        DesignConfig.State fromLegacy = DesignConfig.parseFromJson(legacyJson);
+        assertEquals(DesignConfig.WALLPAPER_MODE_GRADIENT, fromLegacy.telegramChatWallpaperMode);
+        assertEquals(9, fromLegacy.telegramChatWallpaperBlur);
     }
 
     @Test

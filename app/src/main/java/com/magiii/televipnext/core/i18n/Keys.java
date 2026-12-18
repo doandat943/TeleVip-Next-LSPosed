@@ -1867,8 +1867,6 @@ public class Keys {
     public static final String DesignTelegramSurfacesDesc = "DesignTelegramSurfacesDesc";
     public static final String DesignTelegramBubbles = "DesignTelegramBubbles";
     public static final String DesignTelegramBubblesDesc = "DesignTelegramBubblesDesc";
-    public static final String DesignWallpaperScopeChat = "DesignWallpaperScopeChat";
-    public static final String DesignWallpaperScopeMain = "DesignWallpaperScopeMain";
     public static final String DesignWallpaperGradient = "DesignWallpaperGradient";
     public static final String DesignWallpaperPattern = "DesignWallpaperPattern";
     public static final String DesignWallpaperPhoto = "DesignWallpaperPhoto";
@@ -2056,11 +2054,6 @@ public class Keys {
     public static final String ProfileFragmentNumber = "ProfileFragmentNumber";
     public static final String ProfileSatelliteNumber = "ProfileSatelliteNumber";
     public static final String ProfileGlobalNumber = "ProfileGlobalNumber";
-    public static final String DesignMainWallpaperMode = "DesignMainWallpaperMode";
-    public static final String DesignMainWallpaperOff = "DesignMainWallpaperOff";
-    public static final String DesignMainWallpaperSameAsChat = "DesignMainWallpaperSameAsChat";
-    public static final String DesignMainWallpaperSavedToast = "DesignMainWallpaperSavedToast";
-    public static final String DesignMainWallpaperBlur = "DesignMainWallpaperBlur";
     public static final String BubbleTranslateSectionTitle = "BubbleTranslateSectionTitle";
     public static final String BubbleTranslate = "BubbleTranslate";
     public static final String BubbleTranslateDesc = "BubbleTranslateDesc";

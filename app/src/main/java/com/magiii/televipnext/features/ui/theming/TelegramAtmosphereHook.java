@@ -24,7 +24,6 @@ import com.magiii.televipnext.design.atmosphere.ParticleOverlayView;
 import com.magiii.televipnext.design.custom.DesignConfig;
 import com.magiii.televipnext.design.uikit.UiDesign;
 import com.magiii.televipnext.features.ui.wallpaper.ChatWallpaperEngine;
-import com.magiii.televipnext.features.ui.wallpaper.MainWallpaperEngine;
 import com.magiii.televipnext.telegram.virtuals.actionbar.Theme;
 import com.magiii.televipnext.xposed.BaseMethodHook;
 import com.magiii.televipnext.xposed.HMethod;
@@ -116,10 +115,7 @@ public final class TelegramAtmosphereHook {
                 + cfg.amoledBlackTelegram + "|"
                 + cfg.telegramChatWallpaperMode + "|"
                 + cfg.telegramChatWallpaperImageVer + "|"
-                + cfg.telegramChatWallpaperBlur + "|"
-                + cfg.telegramMainWallpaperMode + "|"
-                + cfg.telegramMainWallpaperImageVer + "|"
-                + cfg.telegramMainWallpaperBlur;
+                + cfg.telegramChatWallpaperBlur;
     }
 
     /**
@@ -186,7 +182,6 @@ public final class TelegramAtmosphereHook {
             for (Activity act : acts) {
                 if (act != null && !act.isFinishing()) syncDrawerOverlay(act);
             }
-            MainWallpaperEngine.syncMainTabsAndGlass();
         });
     }
 
@@ -289,7 +284,6 @@ public final class TelegramAtmosphereHook {
         try {
             ViewGroup actionBar = resolveActionBar(dialogsActivity);
             ViewGroup fragView = TelegramUiViewHelper.resolveFragmentView(dialogsActivity, fallbackFragmentView);
-            MainWallpaperEngine.syncDialogs(dialogsActivity, fragView);
             ViewGroup host = fragView != null ? fragView : actionBar;
             if (host == null) return;
 

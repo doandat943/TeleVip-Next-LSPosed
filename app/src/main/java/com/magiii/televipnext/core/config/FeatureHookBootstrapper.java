@@ -78,7 +78,6 @@ import com.magiii.televipnext.features.ui.peerbadges.PeerBadgesConfig;
 import com.magiii.televipnext.features.ui.theming.TelegramAtmosphereHook;
 import com.magiii.televipnext.features.ui.theming.TelegramThemeEngine;
 import com.magiii.televipnext.features.ui.wallpaper.ChatWallpaperEngine;
-import com.magiii.televipnext.features.ui.wallpaper.MainWallpaperEngine;
 import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.logging.DiagnosticLogBuffer;
 import com.magiii.televipnext.core.logging.Logger;
@@ -307,7 +306,6 @@ public final class FeatureHookBootstrapper {
         ensureHooked("AiComposerCopilotHooks", AiComposerCopilotHooks::init);
         ensureHooked("TelegramThemeEngine", TelegramThemeEngine::init);
         ensureHooked("ChatWallpaperEngine", ChatWallpaperEngine::init);
-        ensureHooked("MainWallpaperEngine", MainWallpaperEngine::init);
         ensureHooked("TelegramAtmosphereHook", TelegramAtmosphereHook::init);
         if (ConfigManager.liquidGlass != null && LiquidGlass.isSupported() && !liquidGlassInited) {
             liquidGlassInited = true;

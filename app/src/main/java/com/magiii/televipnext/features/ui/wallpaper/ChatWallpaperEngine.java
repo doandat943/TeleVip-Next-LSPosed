@@ -69,21 +69,12 @@ public final class ChatWallpaperEngine {
     private static final Map<String, BitmapDrawable> perChatDrawableCache =
             new LinkedHashMap<>(8, 0.75f, true);
     private static final Set<String> inFlightPerChatKeys = new HashSet<>();
-    private static volatile WeakReference<Drawable> sLastNativeWallpaper;
 
-    /** Tagged drawable returned by TeleVip so MainWallpaperEngine never double-blurs it. */
-    static final class TeleVipWallpaperDrawable extends BitmapDrawable {
-        final int blurRadius;
-
-        TeleVipWallpaperDrawable(Resources res, Bitmap bitmap, int blurRadius) {
+    /** Tagged drawable returned by TeleVip so native-wallpaper blur never double-blurs it. */
+    private static final class TeleVipWallpaperDrawable extends BitmapDrawable {
+        TeleVipWallpaperDrawable(Resources res, Bitmap bitmap) {
             super(res, bitmap);
-            this.blurRadius = blurRadius;
         }
-    }
-
-    static Drawable getLastNativeWallpaper() {
-        WeakReference<Drawable> ref = sLastNativeWallpaper;
-        return ref != null ? ref.get() : null;
     }
 
     private static final class GlobalWallpaperSpec {
@@ -312,7 +303,7 @@ public final class ChatWallpaperEngine {
             if (finalBmp != bmp && !bmp.isRecycled()) {
                 bmp.recycle();
             }
-            BitmapDrawable drawable = new TeleVipWallpaperDrawable(res, finalBmp, blur);
+            BitmapDrawable drawable = new TeleVipWallpaperDrawable(res, finalBmp);
             if (!putPerChatCache(cacheKey, drawable)) {
                 return;
             }
@@ -455,9 +446,6 @@ public final class ChatWallpaperEngine {
                 if (Boolean.TRUE.equals(param.getObjectExtra(EXTRA_BEFORE_HIT))) return;
                 DesignConfig.State st = DesignConfig.getState();
                 Object rawRes = param.getResult();
-                if (rawRes instanceof Drawable && !(rawRes instanceof TeleVipWallpaperDrawable)) {
-                    sLastNativeWallpaper = new WeakReference<>((Drawable) rawRes);
-                }
                 if (isCustomWallpaperModeActive(st)) {
                     try {
                         boolean isDark = !Theme.isLight();
@@ -541,7 +529,7 @@ public final class ChatWallpaperEngine {
         Resources res = ctx != null ? ctx.getResources() : Resources.getSystem();
         boolean amoled = st != null && st.amoledBlackTelegram && isDark;
         android.util.DisplayMetrics dm = res != null ? res.getDisplayMetrics() : null;
-        int[] size = MainWallpaperEngine.computeNativeCaptureSize(
+        int[] size = WallpaperRenderer.computeNativeCaptureSize(
                 0, 0, dm != null ? dm.widthPixels : 0, dm != null ? dm.heightPixels : 0);
         String key = "tg_chat_blur|" + System.identityHashCode(nativeWp)
                 + "|" + nativeWp.getClass().getName()
@@ -553,7 +541,7 @@ public final class ChatWallpaperEngine {
             return lookup.value;
         }
         if (lookup.shouldDispatch) {
-            Bitmap raw = MainWallpaperEngine.rasterizeNativeWallpaperDrawable(nativeWp, size[0], size[1]);
+            Bitmap raw = WallpaperRenderer.rasterizeNativeWallpaperDrawable(nativeWp, size[0], size[1]);
             if (raw != null) {
                 WallpaperRenderer.executor().execute(() -> {
                     try {
@@ -562,7 +550,7 @@ public final class ChatWallpaperEngine {
                             raw.recycle();
                         }
                         Bitmap finalBmp = blurred != null ? blurred : raw;
-                        BitmapDrawable drawable = new TeleVipWallpaperDrawable(res, finalBmp, blur);
+                        BitmapDrawable drawable = new TeleVipWallpaperDrawable(res, finalBmp);
                         if (GLOBAL_SLOT.completeInFlight(key, isDark, drawable)) {
                             MainThread.post(Theme::reloadWallpaper);
                         }
@@ -615,7 +603,7 @@ public final class ChatWallpaperEngine {
         if (finalBmp != bmp && !bmp.isRecycled()) {
             bmp.recycle();
         }
-        BitmapDrawable drawable = new TeleVipWallpaperDrawable(res, finalBmp, spec.blur);
+        BitmapDrawable drawable = new TeleVipWallpaperDrawable(res, finalBmp);
         GLOBAL_SLOT.putImmediate(spec.key, isDark, drawable);
         return drawable;
     }
@@ -633,7 +621,7 @@ public final class ChatWallpaperEngine {
             if (finalBmp != bmp && !bmp.isRecycled()) {
                 bmp.recycle();
             }
-            BitmapDrawable drawable = new TeleVipWallpaperDrawable(res, finalBmp, spec.blur);
+            BitmapDrawable drawable = new TeleVipWallpaperDrawable(res, finalBmp);
             if (GLOBAL_SLOT.completeInFlight(spec.key, isDark, drawable)) {
                 MainThread.post(Theme::reloadWallpaper);
             }

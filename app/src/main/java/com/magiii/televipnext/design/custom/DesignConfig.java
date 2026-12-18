@@ -20,29 +20,11 @@ public final class DesignConfig {
     public static final String WALLPAPER_MODE_PATTERN = "pattern";
     public static final String WALLPAPER_MODE_IMAGE = "image";
 
-    public static final String MAIN_WALLPAPER_OFF = "off";
-    public static final String MAIN_WALLPAPER_SAME_AS_CHAT = "same_as_chat";
-    public static final String MAIN_WALLPAPER_GRADIENT = WALLPAPER_MODE_GRADIENT;
-    public static final String MAIN_WALLPAPER_PATTERN = WALLPAPER_MODE_PATTERN;
-    public static final String MAIN_WALLPAPER_IMAGE = WALLPAPER_MODE_IMAGE;
-
     public static String normalizeWallpaperMode(String mode) {
         if (WALLPAPER_MODE_GRADIENT.equals(mode)) return WALLPAPER_MODE_GRADIENT;
         if (WALLPAPER_MODE_PATTERN.equals(mode)) return WALLPAPER_MODE_PATTERN;
         if (WALLPAPER_MODE_IMAGE.equals(mode)) return WALLPAPER_MODE_IMAGE;
         return WALLPAPER_MODE_TELEGRAM;
-    }
-
-    public static String normalizeMainWallpaperMode(String mode) {
-        if (MAIN_WALLPAPER_SAME_AS_CHAT.equals(mode)) return MAIN_WALLPAPER_SAME_AS_CHAT;
-        if (MAIN_WALLPAPER_GRADIENT.equals(mode)) return MAIN_WALLPAPER_GRADIENT;
-        if (MAIN_WALLPAPER_PATTERN.equals(mode)) return MAIN_WALLPAPER_PATTERN;
-        if (MAIN_WALLPAPER_IMAGE.equals(mode)) return MAIN_WALLPAPER_IMAGE;
-        return MAIN_WALLPAPER_OFF;
-    }
-
-    public static boolean isMainWallpaperEnabled() {
-        return !MAIN_WALLPAPER_OFF.equals(getState().telegramMainWallpaperMode);
     }
 
     public static final class State {
@@ -80,12 +62,6 @@ public final class DesignConfig {
         public long telegramChatWallpaperImageVer = 0L;
         /** Pre-blur radius ({@code 0..25}) applied to chat wallpaper bitmap. */
         public int telegramChatWallpaperBlur = 0;
-        /** Main screen ({@code DialogsActivity}) wallpaper mode ({@code off}, {@code same_as_chat}, {@code gradient}, {@code pattern}, {@code image}). */
-        public String telegramMainWallpaperMode = MAIN_WALLPAPER_OFF;
-        /** Monotonic version counter bumped whenever user picks or clears a custom main-screen wallpaper photo. */
-        public long telegramMainWallpaperImageVer = 0L;
-        /** Pre-blur radius ({@code 0..25}) applied to main-screen wallpaper bitmap. */
-        public int telegramMainWallpaperBlur = 0;
 
         public State copy() {
             State c = new State();
@@ -106,9 +82,6 @@ public final class DesignConfig {
             c.telegramChatWallpaperMode = telegramChatWallpaperMode;
             c.telegramChatWallpaperImageVer = telegramChatWallpaperImageVer;
             c.telegramChatWallpaperBlur = telegramChatWallpaperBlur;
-            c.telegramMainWallpaperMode = telegramMainWallpaperMode;
-            c.telegramMainWallpaperImageVer = telegramMainWallpaperImageVer;
-            c.telegramMainWallpaperBlur = telegramMainWallpaperBlur;
             return c;
         }
 
@@ -123,9 +96,6 @@ public final class DesignConfig {
             telegramChatWallpaperMode = normalizeWallpaperMode(telegramChatWallpaperMode);
             if (telegramChatWallpaperImageVer < 0L) telegramChatWallpaperImageVer = 0L;
             telegramChatWallpaperBlur = Math.max(0, Math.min(25, telegramChatWallpaperBlur));
-            telegramMainWallpaperMode = normalizeMainWallpaperMode(telegramMainWallpaperMode);
-            if (telegramMainWallpaperImageVer < 0L) telegramMainWallpaperImageVer = 0L;
-            telegramMainWallpaperBlur = Math.max(0, Math.min(25, telegramMainWallpaperBlur));
         }
 
         public SurfaceMaterial resolveMaterial() {
@@ -246,14 +216,6 @@ public final class DesignConfig {
 
     public static void setTelegramChatWallpaperBlur(int blurRadius) {
         update(s -> s.telegramChatWallpaperBlur = blurRadius);
-    }
-
-    public static void setTelegramMainWallpaperMode(String mode) {
-        update(s -> s.telegramMainWallpaperMode = mode);
-    }
-
-    public static void setTelegramMainWallpaperBlur(int blurRadius) {
-        update(s -> s.telegramMainWallpaperBlur = blurRadius);
     }
 
     public static State parseFromJson(String json) {

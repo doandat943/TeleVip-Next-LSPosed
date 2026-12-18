@@ -5,7 +5,7 @@ import java.util.function.Predicate;
 
 /**
  * Thread-safe single-slot async cache with same-polarity fallback and in-flight key deduplication
- * shared by {@link MainWallpaperEngine} and {@link ChatWallpaperEngine}.
+ * used by {@link ChatWallpaperEngine}.
  */
 final class WallpaperBitmapSlot<T> {
 

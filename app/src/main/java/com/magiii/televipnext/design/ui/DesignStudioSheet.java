@@ -73,10 +73,6 @@ public final class DesignStudioSheet {
             UiOptionSpec.of("ChatWallpaperBlur", Keys.DesignChatWallpaperBlur);
     static final UiOptionSpec OPT_WALLPAPER_OVERRIDE_GROUP_THEMES =
             UiOptionSpec.of("WallpaperOverrideGroupThemes", Keys.DesignWallpaperOverrideGroupThemes, Keys.DesignWallpaperOverrideGroupThemesDesc);
-    static final UiOptionSpec OPT_MAIN_WALLPAPER_MODE =
-            UiOptionSpec.of("MainWallpaperMode", Keys.DesignMainWallpaperMode);
-    static final UiOptionSpec OPT_MAIN_WALLPAPER_BLUR =
-            UiOptionSpec.of("MainWallpaperBlur", Keys.DesignMainWallpaperBlur);
 
     static final UiOptionSpec OPT_ATMOSPHERE =
             UiOptionSpec.of("Atmosphere", Keys.DesignAtmosphere);
@@ -118,7 +114,7 @@ public final class DesignStudioSheet {
 
     public static final UiSheetSpec SPEC = UiSheetSpec
             .card(Keys.DesignStudio, UiSheetSpec.TAB_APPEARANCE, Keys.DesignStudio)
-            .keywords("amoled black snow santa hat non la holiday wallpaper vietnam tet trung thu sakura korea halloween fireworks theme clean 2 frosted glass aurora monet atmosphere color palette emerald amber rose cyan bubble blur main screen chat list accent surface background gradient pattern photo liquid glass refraction chromatic aberration rim opacity ios translucent")
+            .keywords("amoled black snow santa hat non la holiday wallpaper vietnam tet trung thu sakura korea halloween fireworks theme clean 2 frosted glass aurora monet atmosphere color palette emerald amber rose cyan bubble blur chat list accent surface background gradient pattern photo liquid glass refraction chromatic aberration rim opacity ios translucent")
             .options(
                     OPT_SURFACE_MATERIAL,
                     OPT_ACCENT_COLOR,
@@ -130,8 +126,6 @@ public final class DesignStudioSheet {
                     OPT_CHAT_WALLPAPER_MODE,
                     OPT_CHAT_WALLPAPER_BLUR,
                     OPT_WALLPAPER_OVERRIDE_GROUP_THEMES,
-                    OPT_MAIN_WALLPAPER_MODE,
-                    OPT_MAIN_WALLPAPER_BLUR,
                     OPT_ATMOSPHERE,
                     OPT_ATMOSPHERE_INTENSITY,
                     OPT_ATMOSPHERE_TELEGRAM_OVERLAY,
@@ -187,7 +181,6 @@ public final class DesignStudioSheet {
             }
 
             final int[] savedMaterialScrollX = {-1};
-            final int[] wallpaperScope = {0};
             final boolean[] tgThemeExpanded = {false};
             final boolean[] tgAtmosphereExpanded = {false};
             final Runnable[] rebindAll = new Runnable[1];
@@ -220,7 +213,7 @@ public final class DesignStudioSheet {
                 populateStyleTab(activity, tabs.pages[TAB_STYLE], fresh, mediumTf, rtl,
                         savedMaterialScrollX, tgThemeExpanded, onDesignChanged, notifyAndRebind, freshUi);
                 DesignWallpapersTabBuilder.populateWallpapersTab(activity, tabs.pages[TAB_WALLPAPERS],
-                        fresh, mediumTf, rtl, wallpaperScope, notifyAndRebind, showSheetToast, isSheetShowing, freshUi);
+                        fresh, mediumTf, rtl, notifyAndRebind, showSheetToast, isSheetShowing, freshUi);
                 DesignAtmosphereTabBuilder.populateAtmosphereTab(activity, tabs.pages[TAB_ATMOSPHERE],
                         fresh, mediumTf, rtl, tgAtmosphereExpanded, notifyAndRebind, freshUi);
                 if (glassSupported) {
@@ -236,7 +229,7 @@ public final class DesignStudioSheet {
             populateStyleTab(activity, tabs.pages[TAB_STYLE], initialPalette, mediumTf, rtl,
                     savedMaterialScrollX, tgThemeExpanded, onDesignChanged, notifyAndRebind, initialUi);
             DesignWallpapersTabBuilder.populateWallpapersTab(activity, tabs.pages[TAB_WALLPAPERS],
-                    initialPalette, mediumTf, rtl, wallpaperScope, notifyAndRebind, showSheetToast, isSheetShowing, initialUi);
+                    initialPalette, mediumTf, rtl, notifyAndRebind, showSheetToast, isSheetShowing, initialUi);
             DesignAtmosphereTabBuilder.populateAtmosphereTab(activity, tabs.pages[TAB_ATMOSPHERE],
                     initialPalette, mediumTf, rtl, tgAtmosphereExpanded, notifyAndRebind, initialUi);
             if (glassSupported) {
