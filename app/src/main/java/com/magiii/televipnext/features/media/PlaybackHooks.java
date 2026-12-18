@@ -66,10 +66,50 @@ public final class PlaybackHooks {
     private static final ThreadLocal<int[]> IN_LAUNCH_ON_PAUSE = ThreadLocal.withInitial(() -> new int[]{0});
 
     private static final class SequentialFrame {
+        final Object queue;
         final List<Object> deferred;
 
-        SequentialFrame(List<Object> deferred) {
+        SequentialFrame(Object queue, List<Object> deferred) {
+            this.queue = queue;
             this.deferred = deferred;
+        }
+    }
+
+    static final class SequentialQueueBinding {
+        final Class<?> queueClass;
+        final Method hookMethod;
+        final Field allOpsField;
+        final Field runnableQueueField;
+        final Field checkOpsRunnableField;
+
+        SequentialQueueBinding(
+                Class<?> queueClass,
+                Method hookMethod,
+                Field allOpsField,
+                Field runnableQueueField,
+                Field checkOpsRunnableField) {
+            this.queueClass = queueClass;
+            this.hookMethod = hookMethod;
+            this.allOpsField = allOpsField;
+            this.runnableQueueField = runnableQueueField;
+            this.checkOpsRunnableField = checkOpsRunnableField;
+        }
+
+        Object extractActiveQueue(Object hookThis) {
+            if (hookThis == null) return null;
+            if (runnableQueueField == null) {
+                return queueClass.isInstance(hookThis) ? hookThis : null;
+            }
+            try {
+                Object queue = runnableQueueField.get(hookThis);
+                if (queue == null || !queueClass.isInstance(queue)) return null;
+                if (checkOpsRunnableField != null && checkOpsRunnableField.get(queue) != hookThis) {
+                    return null;
+                }
+                return queue;
+            } catch (Throwable ignored) {
+                return null;
+            }
         }
     }
 
@@ -672,37 +712,33 @@ public final class PlaybackHooks {
 
     /**
      * Wires {@link PlaybackConfig.State#sequentialDownloadQueue}:
-     * limits {@code FileLoaderPriorityQueue#checkLoadingOperationInternal()} to start only the head
-     * (oldest/highest-priority) download at a time while preserving the full queued list for UI &amp; cancel.
+     * limits {@code FileLoaderPriorityQueue#checkLoadingOperationInternal()} (or its R8-inlined
+     * {@code checkOperationsRunnable.run()}) to start only the head (oldest/highest-priority)
+     * download at a time while preserving the full queued list for UI &amp; cancel.
      */
     private static void hookSequentialDownloadQueue() {
-        Class<?> queueCls = resolvePriorityQueueClass();
-        if (queueCls == null) return;
+        final SequentialQueueBinding binding = resolveSequentialQueueBinding();
+        if (binding == null) return;
 
-        Field allOpsField = findQueueOperationsListField(queueCls);
-        Method checkInternal = findCheckLoadingInternalMethod(queueCls);
-        if (allOpsField == null || checkInternal == null) return;
-        allOpsField.setAccessible(true);
-        checkInternal.setAccessible(true);
-
-        HMethod.hookMethod(checkInternal, new BaseMethodHook() {
+        HMethod.hookMethod(binding.hookMethod, new BaseMethodHook() {
             @Override
             @SuppressWarnings("unchecked")
             protected void beforeMethod(MethodHookParam param) {
                 PlaybackConfig.State cfg = PlaybackConfig.load();
-                Object queue = param.thisObject;
-                if (!cfg.enabled || !cfg.sequentialDownloadQueue || queue == null) return;
+                if (!cfg.enabled || !cfg.sequentialDownloadQueue) return;
+                Object queue = binding.extractActiveQueue(param.thisObject);
+                if (queue == null) return;
                 Set<Object> active = ACTIVE_SEQUENTIAL_QUEUES.get();
                 if (active.contains(queue)) return;
                 active.add(queue);
                 try {
-                    Object raw = allOpsField.get(queue);
+                    Object raw = binding.allOpsField.get(queue);
                     if (raw instanceof List<?>) {
                         List<Object> deferred = trimQueueToSingleHead((List<Object>) raw);
                         if (deferred != null) {
                             pauseDisplacedOperations(deferred);
                         }
-                        param.setObjectExtra(EXTRA_SEQUENTIAL_FRAME, new SequentialFrame(deferred));
+                        param.setObjectExtra(EXTRA_SEQUENTIAL_FRAME, new SequentialFrame(queue, deferred));
                     } else {
                         active.remove(queue);
                     }
@@ -714,20 +750,17 @@ public final class PlaybackHooks {
             @Override
             @SuppressWarnings("unchecked")
             protected void afterMethod(MethodHookParam param) {
-                Object queue = param.thisObject;
                 Object extra = param.getObjectExtra(EXTRA_SEQUENTIAL_FRAME);
                 if (!(extra instanceof SequentialFrame)) {
-                    if (queue != null) {
-                        ACTIVE_SEQUENTIAL_QUEUES.get().remove(queue);
-                    }
                     return;
                 }
                 SequentialFrame frame = (SequentialFrame) extra;
+                Object queue = frame.queue;
                 boolean needRecheck = false;
                 try {
                     List<Object> deferred = frame.deferred;
                     if (deferred != null && !deferred.isEmpty() && queue != null) {
-                        Object raw = allOpsField.get(queue);
+                        Object raw = binding.allOpsField.get(queue);
                         if (raw instanceof List<?>) {
                             List<Object> allOps = (List<Object>) raw;
                             needRecheck = allOps.isEmpty();
@@ -740,9 +773,9 @@ public final class PlaybackHooks {
                         ACTIVE_SEQUENTIAL_QUEUES.get().remove(queue);
                     }
                 }
-                if (needRecheck && queue != null) {
+                if (needRecheck && param.thisObject != null) {
                     try {
-                        checkInternal.invoke(queue);
+                        binding.hookMethod.invoke(param.thisObject);
                     } catch (Throwable ignored) {}
                 }
             }
@@ -804,10 +837,45 @@ public final class PlaybackHooks {
         }
     }
 
+    private static SequentialQueueBinding resolveSequentialQueueBinding() {
+        Class<?> queueCls = resolvePriorityQueueClass();
+        if (queueCls == null) return null;
+
+        Field allOpsField = findQueueOperationsListField(queueCls);
+        if (allOpsField == null) return null;
+        allOpsField.setAccessible(true);
+
+        Method checkInternal = findCheckLoadingInternalMethod(queueCls);
+        if (checkInternal != null) {
+            checkInternal.setAccessible(true);
+            return new SequentialQueueBinding(queueCls, checkInternal, allOpsField, null, null);
+        }
+
+        Class<?> runnableCls = ClassLoad.getClass(
+                ClassNames.FILE_LOADER_PRIORITY_QUEUE_RUNNABLE, Utils.classLoader, false);
+        if (runnableCls == null) return null;
+        Method runMethod = ReflectHelper.findMethodExactIfExists(runnableCls, "run");
+        if (runMethod == null || Modifier.isStatic(runMethod.getModifiers())
+                || runMethod.getReturnType() != void.class) {
+            return null;
+        }
+        Field runnableQueueField = findRunnableQueueField(runnableCls, queueCls);
+        if (runnableQueueField == null) return null;
+        runnableQueueField.setAccessible(true);
+
+        Field checkOpsRunnableField = findCheckOpsRunnableField(queueCls, runnableCls);
+        if (checkOpsRunnableField != null) {
+            checkOpsRunnableField.setAccessible(true);
+        }
+        runMethod.setAccessible(true);
+        return new SequentialQueueBinding(
+                queueCls, runMethod, allOpsField, runnableQueueField, checkOpsRunnableField);
+    }
+
     private static Class<?> resolvePriorityQueueClass() {
-        Class<?> direct = ClassLoad.getClass("org.telegram.messenger.FileLoaderPriorityQueue", Utils.classLoader, false);
-        if (direct != null) return direct;
-        // R8 fallback: FileLoader holds FileLoaderPriorityQueue[] arrays (largeFilesQueue / smallFilesQueue)
+        Class<?> mapped = ClassLoad.getClass(ClassNames.FILE_LOADER_PRIORITY_QUEUE, Utils.classLoader, false);
+        if (mapped != null) return mapped;
+        // Fallback when AutoMap didn't map the queue class: FileLoader holds FileLoaderPriorityQueue[] arrays
         Class<?> flCls = ClassLoad.getClass(ClassNames.FILE_LOADER, Utils.classLoader, false);
         if (flCls == null) return null;
         for (Field f : flCls.getDeclaredFields()) {
@@ -822,8 +890,19 @@ public final class PlaybackHooks {
     }
 
     private static Field findQueueOperationsListField(Class<?> queueCls) {
+        String mapped = Obfuscate.getFieldName("FileLoaderPriorityQueue", "allOperations");
+        if (mapped != null && !mapped.isEmpty()) {
+            Field f = ReflectHelper.findFieldIfExists(queueCls, mapped);
+            if (f != null && !Modifier.isStatic(f.getModifiers())
+                    && (List.class.isAssignableFrom(f.getType()) || f.getType() == Object.class)) {
+                return f;
+            }
+        }
         Field direct = ReflectHelper.findFieldIfExists(queueCls, "allOperations");
-        if (direct != null && List.class.isAssignableFrom(direct.getType())) return direct;
+        if (direct != null && !Modifier.isStatic(direct.getModifiers())
+                && (List.class.isAssignableFrom(direct.getType()) || direct.getType() == Object.class)) {
+            return direct;
+        }
         for (Field f : queueCls.getDeclaredFields()) {
             if (!Modifier.isStatic(f.getModifiers()) && ArrayList.class.isAssignableFrom(f.getType())) {
                 return f;
@@ -833,14 +912,57 @@ public final class PlaybackHooks {
     }
 
     private static Method findCheckLoadingInternalMethod(Class<?> queueCls) {
+        String mapped = Obfuscate.getMethodName("FileLoaderPriorityQueue", "checkLoadingOperationInternal");
+        if (mapped != null && !mapped.isEmpty()) {
+            Method m = ReflectHelper.findMethodExactIfExists(queueCls, mapped);
+            if (m != null && !Modifier.isStatic(m.getModifiers()) && m.getReturnType() == void.class) {
+                return m;
+            }
+        }
         Method direct = ReflectHelper.findMethodExactIfExists(queueCls, "checkLoadingOperationInternal");
-        if (direct != null && !Modifier.isStatic(direct.getModifiers())) return direct;
-        // In FileLoaderPriorityQueue, checkLoadingOperationInternal() is the unique private ()V method
+        if (direct != null && !Modifier.isStatic(direct.getModifiers()) && direct.getReturnType() == void.class) {
+            return direct;
+        }
+        // In un-inlined FileLoaderPriorityQueue, checkLoadingOperationInternal() is the unique private ()V method
         for (Method m : queueCls.getDeclaredMethods()) {
             if (Modifier.isPrivate(m.getModifiers()) && !Modifier.isStatic(m.getModifiers())
                     && m.getParameterCount() == 0 && m.getReturnType() == void.class) {
                 return m;
             }
+        }
+        return null;
+    }
+
+    private static Field findRunnableQueueField(Class<?> runnableCls, Class<?> queueCls) {
+        String mapped = Obfuscate.getFieldName("FileLoaderPriorityQueue$CheckOperationsRunnable", "queue");
+        if (mapped != null && !mapped.isEmpty()) {
+            Field f = ReflectHelper.findFieldIfExists(runnableCls, mapped);
+            if (f != null && !Modifier.isStatic(f.getModifiers())
+                    && (f.getType().isAssignableFrom(queueCls) || f.getType() == Object.class)) {
+                return f;
+            }
+        }
+        for (Field f : runnableCls.getDeclaredFields()) {
+            if (!Modifier.isStatic(f.getModifiers()) && f.getType() == queueCls) {
+                return f;
+            }
+        }
+        return null;
+    }
+
+    private static Field findCheckOpsRunnableField(Class<?> queueCls, Class<?> runnableCls) {
+        String mapped = Obfuscate.getFieldName("FileLoaderPriorityQueue", "checkOperationsRunnable");
+        if (mapped != null && !mapped.isEmpty()) {
+            Field f = ReflectHelper.findFieldIfExists(queueCls, mapped);
+            if (f != null && !Modifier.isStatic(f.getModifiers())
+                    && (f.getType().isAssignableFrom(runnableCls) || f.getType() == Object.class)) {
+                return f;
+            }
+        }
+        Field direct = ReflectHelper.findFieldIfExists(queueCls, "checkOperationsRunnable");
+        if (direct != null && !Modifier.isStatic(direct.getModifiers())
+                && (direct.getType().isAssignableFrom(runnableCls) || direct.getType() == Object.class)) {
+            return direct;
         }
         return null;
     }

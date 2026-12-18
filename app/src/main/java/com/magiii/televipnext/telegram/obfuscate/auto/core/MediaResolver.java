@@ -814,6 +814,8 @@ public final class MediaResolver {
 
         String calcMethod = null;
         String startMethod = null;
+        boolean exactStartMethod = false;
+        int bestStartInsns = -1;
         String[] initParams = null;
         String uploadChunkField = null;
 
@@ -824,7 +826,10 @@ public final class MediaResolver {
             }
             if (!m.isStatic && "V".equals(m.returnDesc) && m.paramDescs.length == 0) {
                 int insns = m.getInsnsSize();
-                if (calcMethod == null && insns >= 40 && insns <= 80) {
+                if ("startUploadRequest".equals(m.name)) {
+                    startMethod = m.name;
+                    exactStartMethod = true;
+                } else if (calcMethod == null && insns >= 40 && insns <= 80) {
                     List<String> intReads = new ArrayList<>();
                     for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(fuoDesc, m.name, m.paramDescs, fuoDesc)) {
                         if ("I".equals(rf.typeDesc)) {
@@ -844,14 +849,18 @@ public final class MediaResolver {
                             uploadChunkField = intReads.get(0);
                         }
                     }
-                } else if (startMethod == null && insns > 400) {
+                } else if (!exactStartMethod && insns > 400 && insns > bestStartInsns) {
                     startMethod = m.name;
+                    bestStartInsns = insns;
                 }
             }
         }
 
         if (calcMethod != null) {
             ctx.addMethod("FileUploadOperation", "calcTotalPartsCount", calcMethod);
+        }
+        if (startMethod != null) {
+            ctx.addMethod("FileUploadOperation", "startUploadRequest", startMethod);
         }
 
         String readBufferField = MappingContext.hasFieldNamed(scanner, fuoDesc, "readBuffer") ? "readBuffer" : null;

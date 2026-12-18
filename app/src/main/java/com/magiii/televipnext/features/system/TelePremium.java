@@ -17,14 +17,18 @@ import com.magiii.televipnext.core.utils.Utils;
 import com.magiii.televipnext.xposed.ReflectHelper;
 
 import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 
 public class TelePremium {
+
+    private static final String EXTRA_FILE_TRANSFER_REAL_PREMIUM = "televip.fileTransfer.realPremiumEntered";
 
     private static final ThreadLocal<int[]> REAL_PREMIUM_SCOPE_DEPTH =
             ThreadLocal.withInitial(() -> new int[1]);
 
     private static volatile boolean userConfigHookInstalled = false;
     private static volatile boolean forkPremiumHookInstalled = false;
+    private static volatile boolean fileTransferScopeHooksInstalled = false;
 
     public static void enterRealPremiumScope() {
         int[] depth = REAL_PREMIUM_SCOPE_DEPTH.get();
@@ -107,6 +111,7 @@ public class TelePremium {
         StoryPostingPremiumGuard.init();
         LocalPremiumServerGuard.init();
         UnlockAccountLimit.init();
+        hookFileTransferRealPremiumScopes();
         if (forkPremiumHookInstalled) return;
         try {
             boolean isIMeClient = ClientManager.is(ClientManager.Client.iMe)
@@ -136,6 +141,84 @@ public class TelePremium {
             forkPremiumHookInstalled = false;
             Logger.e(t);
         }
+    }
+
+    /**
+     * Isolates Telegram's server-enforced file transfer checks from Local Premium spoofing:
+     * <ul>
+     *     <li>{@code FileLoader#checkUploadFileSize(int, long)}: prevents non-Premium accounts from
+     *     starting 2-4 GB uploads that Telegram servers reject.</li>
+     *     <li>{@code FileUploadOperation#startUploadRequest()}: keeps server-enforced upload part
+     *     limits and default upload connections aligned with real account status (explicit
+     *     {@code UploadSpeed} boosts still apply cleanly in {@code calcTotalPartsCount()}).</li>
+     *     <li>{@code FileLoadOperation#updateDownloadByteBudget()}: keeps default download budget
+     *     aligned with tgnet's native {@code DownloadRequestBudget} when Download Boost is Off,
+     *     while explicit {@code DownloadSpeed} overrides still apply in its after-hook.</li>
+     * </ul>
+     */
+    private static void hookFileTransferRealPremiumScopes() {
+        if (fileTransferScopeHooksInstalled) return;
+        fileTransferScopeHooksInstalled = true;
+        try {
+            Class<?> fileLoaderCls = ClassLoad.getClass(ClassNames.FILE_LOADER, Utils.classLoader, false);
+            hookRealPremiumScopeMethod(resolveFileTransferMethod(
+                    fileLoaderCls, "FileLoader", "checkUploadFileSize", "checkUploadFileSize",
+                    true, boolean.class, int.class, long.class));
+
+            Class<?> uploadOpCls = ClassLoad.getClass(ClassNames.FILE_UPLOAD_OPERATION, Utils.classLoader, false);
+            hookRealPremiumScopeMethod(resolveFileTransferMethod(
+                    uploadOpCls, "FileUploadOperation", "startUploadRequest", "startUploadRequest",
+                    false, void.class));
+
+            Class<?> loadOpCls = ClassLoad.getClass(ClassNames.FILE_LOAD_OPERATION, Utils.classLoader, false);
+            hookRealPremiumScopeMethod(resolveFileTransferMethod(
+                    loadOpCls, "FileLoadOperation", "updateDownloadByteBudget", "updateDownloadByteBudget",
+                    false, void.class));
+        } catch (Throwable t) {
+            fileTransferScopeHooksInstalled = false;
+            Logger.e(t);
+        }
+    }
+
+    static Method resolveFileTransferMethod(
+            Class<?> cls,
+            String owner,
+            String mappedKey,
+            String fallbackName,
+            boolean expectStatic,
+            Class<?> returnType,
+            Class<?>... paramTypes) {
+        if (cls == null) return null;
+        String mapped = Obfuscate.getMethodName(owner, mappedKey);
+        Method target = (mapped != null && !mapped.isEmpty())
+                ? ReflectHelper.findMethodExactIfExists(cls, mapped, (Object[]) paramTypes)
+                : null;
+        if (target == null && fallbackName != null && !fallbackName.equals(mapped)) {
+            target = ReflectHelper.findMethodExactIfExists(cls, fallbackName, (Object[]) paramTypes);
+        }
+        if (target == null) return null;
+        if (Modifier.isStatic(target.getModifiers()) != expectStatic) return null;
+        if (returnType != null && target.getReturnType() != returnType) return null;
+        return target;
+    }
+
+    private static void hookRealPremiumScopeMethod(Method target) {
+        if (target == null) return;
+        HMethod.hookMethod(target, new BaseMethodHook() {
+            @Override
+            protected void beforeMethod(MethodHookParam param) {
+                if (!isLocalPremiumEnabled()) return;
+                enterRealPremiumScope();
+                param.setObjectExtra(EXTRA_FILE_TRANSFER_REAL_PREMIUM, Boolean.TRUE);
+            }
+
+            @Override
+            protected void afterMethod(MethodHookParam param) {
+                if (Boolean.TRUE.equals(param.getObjectExtra(EXTRA_FILE_TRANSFER_REAL_PREMIUM))) {
+                    exitRealPremiumScope();
+                }
+            }
+        });
     }
 
 }

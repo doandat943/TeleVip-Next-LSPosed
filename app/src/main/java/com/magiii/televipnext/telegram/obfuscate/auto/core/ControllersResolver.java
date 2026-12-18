@@ -732,6 +732,11 @@ public final class ControllersResolver {
         DexScanner.MethodInfo bestGetDir = null;
         String fileLoaderDocDesc = ctx.resolvedDescOrRaw("org.telegram.tgnet.TLRPC$Document");
         String imgLocDesc = null;
+        String userConfigDesc = ctx.resolvedDescOrRaw(ClassNames.USER_CONFIG);
+        String isPremiumMethod = ctx.methodMap.get("UserConfig#isPremium");
+        String exactCheckUpload = null;
+        String premiumCheckUpload = null;
+        List<String> staticIJZMethods = new ArrayList<>();
         for (DexScanner.MethodInfo m : scanner.getMethods(fileLoaderDesc)) {
             if ("Ljava/io/File;".equals(m.returnDesc) && m.paramDescs.length == 1
                     && tlMessageDesc.equals(m.paramDescs[0])) {
@@ -743,6 +748,23 @@ public final class ControllersResolver {
                     && "I".equals(m.paramDescs[0])) {
                 if (bestGetDir == null || m.getInsnsSize() > bestGetDir.getInsnsSize()) {
                     bestGetDir = m;
+                }
+            } else if (m.isStatic && "Z".equals(m.returnDesc) && m.paramDescs.length == 2
+                    && "I".equals(m.paramDescs[0]) && "J".equals(m.paramDescs[1])) {
+                if ("checkUploadFileSize".equals(m.name)) {
+                    exactCheckUpload = m.name;
+                } else {
+                    staticIJZMethods.add(m.name);
+                    if (premiumCheckUpload == null && userConfigDesc != null) {
+                        for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
+                                fileLoaderDesc, m.name, m.paramDescs, userConfigDesc)) {
+                            if ("Z".equals(ref.returnDesc) && ref.paramDescs.length == 0
+                                    && (ref.name.equals(isPremiumMethod) || "isPremium".equals(ref.name))) {
+                                premiumCheckUpload = m.name;
+                                break;
+                            }
+                        }
+                    }
                 }
             } else if (!m.isStatic && "V".equals(m.returnDesc) && m.paramDescs.length == 4
                     && fileLoaderDocDesc.equals(m.paramDescs[0])
@@ -759,6 +781,12 @@ public final class ControllersResolver {
                 ctx.addMethod("FileLoader", "loadFileImage", m.name);
                 imgLocDesc = m.paramDescs[0];
             }
+        }
+        String checkUpload = exactCheckUpload != null ? exactCheckUpload
+                : (premiumCheckUpload != null ? premiumCheckUpload
+                : (staticIJZMethods.size() == 1 ? staticIJZMethods.get(0) : null));
+        if (checkUpload != null) {
+            ctx.addMethod("FileLoader", "checkUploadFileSize", checkUpload);
         }
         if (bestGetDir != null) {
             ctx.addMethod("FileLoader", "getDirectory", bestGetDir.name);

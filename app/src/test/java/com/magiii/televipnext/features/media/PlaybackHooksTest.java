@@ -185,4 +185,57 @@ public class PlaybackHooksTest {
         };
         assertEquals("abcd", LrclibLyricsClient.readUtf8Bounded(zeroChunkStream, 16));
     }
+
+    @SuppressWarnings("unused")
+    private static final class FakeMergedPriorityQueue {
+        Object d; // widened allOperations (ArrayList) or unrelated UI state
+        Object g; // checkVisibleStoryRunnable
+        Object h; // checkOperationsRunnable
+
+        void checkLoadingOperationInternal() {}
+    }
+
+    @SuppressWarnings("unused")
+    private static final class FakeMergedQueueRunnable implements Runnable {
+        final byte a;
+        final FakeMergedPriorityQueue b;
+
+        FakeMergedQueueRunnable(FakeMergedPriorityQueue b, byte a) {
+            this.b = b;
+            this.a = a;
+        }
+
+        @Override
+        public void run() {}
+    }
+
+    @Test
+    public void sequentialQueueBindingHandlesDirectAndR8InlinedMergedRunnables() throws Exception {
+        FakeMergedPriorityQueue queue = new FakeMergedPriorityQueue();
+        queue.d = new ArrayList<>(Arrays.asList("op1", "op2"));
+        FakeMergedQueueRunnable visibleStoryRunner = new FakeMergedQueueRunnable(queue, (byte) 0);
+        FakeMergedQueueRunnable checkOpsRunner = new FakeMergedQueueRunnable(queue, (byte) 1);
+        queue.g = visibleStoryRunner;
+        queue.h = checkOpsRunner;
+
+        PlaybackHooks.SequentialQueueBinding directBinding = new PlaybackHooks.SequentialQueueBinding(
+                FakeMergedPriorityQueue.class,
+                FakeMergedPriorityQueue.class.getDeclaredMethod("checkLoadingOperationInternal"),
+                FakeMergedPriorityQueue.class.getDeclaredField("d"),
+                null,
+                null);
+        assertEquals(queue, directBinding.extractActiveQueue(queue));
+        assertNull(directBinding.extractActiveQueue("not-a-queue"));
+
+        PlaybackHooks.SequentialQueueBinding inlinedBinding = new PlaybackHooks.SequentialQueueBinding(
+                FakeMergedPriorityQueue.class,
+                FakeMergedQueueRunnable.class.getDeclaredMethod("run"),
+                FakeMergedPriorityQueue.class.getDeclaredField("d"),
+                FakeMergedQueueRunnable.class.getDeclaredField("b"),
+                FakeMergedPriorityQueue.class.getDeclaredField("h"));
+        // Only checkOperationsRunnable (queue.h) activates sequential trimming; checkVisibleStoryRunnable (queue.g) is ignored
+        assertEquals(queue, inlinedBinding.extractActiveQueue(checkOpsRunner));
+        assertNull(inlinedBinding.extractActiveQueue(visibleStoryRunner));
+        assertNull(inlinedBinding.extractActiveQueue(null));
+    }
 }

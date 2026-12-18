@@ -60,6 +60,8 @@ public class ClassNames {
     public static final String TLRPC_USER_FULL = "org.telegram.tgnet.TLRPC$UserFull";
     public static final String CHAT_MESSAGE_CELL_DELEGATE = "org.telegram.ui.ChatActivity$ChatMessageCellDelegate";
     public static final String FILE_LOADER = "org.telegram.messenger.FileLoader";
+    public static final String FILE_LOADER_PRIORITY_QUEUE = "org.telegram.messenger.FileLoaderPriorityQueue";
+    public static final String FILE_LOADER_PRIORITY_QUEUE_RUNNABLE = "org.telegram.messenger.FileLoaderPriorityQueue$CheckOperationsRunnable";
     public static final String IMAGE_LOADER = "org.telegram.messenger.ImageLoader";
     public static final String MEDIA_CONTROLLER = "org.telegram.messenger.MediaController";
     public static final String IMAGE_RECEIVER = "org.telegram.messenger.ImageReceiver";

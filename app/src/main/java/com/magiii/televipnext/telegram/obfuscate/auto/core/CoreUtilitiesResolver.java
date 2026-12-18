@@ -357,6 +357,256 @@ public final class CoreUtilitiesResolver {
                 }
             }
         }
+
+        resolveFileLoadOperationPause(ctx, scanner, fileLoadOpDesc, methods, paramsMethod, budgetMethod);
+        resolveFileLoaderPriorityQueue(ctx, scanner, fileLoadOpDesc);
+    }
+
+    private static void resolveFileLoadOperationPause(
+            MappingContext ctx,
+            DexScanner scanner,
+            String fileLoadOpDesc,
+            List<DexScanner.MethodInfo> methods,
+            DexScanner.MethodInfo paramsMethod,
+            DexScanner.MethodInfo budgetMethod) {
+        for (DexScanner.MethodInfo m : methods) {
+            if (!m.isStatic && "V".equals(m.returnDesc) && m.paramDescs.length == 0 && "pause".equals(m.name)) {
+                ctx.addMethod("FileLoadOperation", "pause", "pause");
+                return;
+            }
+        }
+        String utilitiesDesc = ctx.resolvedDescOrRaw(ClassNames.UTILITIES);
+        for (DexScanner.MethodInfo m : methods) {
+            if (m.isStatic || !"V".equals(m.returnDesc) || m.paramDescs.length != 0) continue;
+            if (paramsMethod != null && m.name.equals(paramsMethod.name)) continue;
+            if (budgetMethod != null && m.name.equals(budgetMethod.name)) continue;
+            int insns = m.getInsnsSize();
+            if (insns < 10 || insns > 80) continue;
+            if (scanner.getReadStaticFieldsInMethod(fileLoadOpDesc, m.name, m.paramDescs, utilitiesDesc).isEmpty()) {
+                continue;
+            }
+            boolean writesBool = false;
+            boolean writesLong = false;
+            for (DexScanner.FieldInfo wf : scanner.getWrittenFieldsInMethod(
+                    fileLoadOpDesc, m.name, m.paramDescs, fileLoadOpDesc)) {
+                if ("Z".equals(wf.typeDesc)) writesBool = true;
+                else if ("J".equals(wf.typeDesc)) writesLong = true;
+            }
+            if (writesBool && writesLong) {
+                ctx.addMethod("FileLoadOperation", "pause", m.name);
+                return;
+            }
+        }
+    }
+
+    private static void resolveFileLoaderPriorityQueue(
+            MappingContext ctx, DexScanner scanner, String fileLoadOpDesc) {
+        String queueDesc = null;
+        String rawQueueDesc = DexScanner.javaToDesc(ClassNames.FILE_LOADER_PRIORITY_QUEUE);
+        if (!scanner.getMethods(rawQueueDesc).isEmpty()) {
+            queueDesc = rawQueueDesc;
+        } else {
+            String fileLoaderDesc = ctx.resolvedDescOrRaw(ClassNames.FILE_LOADER);
+            if (fileLoaderDesc != null) {
+                for (DexScanner.FieldInfo f : scanner.getFields(fileLoaderDesc)) {
+                    if (f.isStatic || f.typeDesc == null || !f.typeDesc.startsWith("[L")) continue;
+                    if (f.typeDesc.startsWith("[Ljava/") || f.typeDesc.startsWith("[Landroid/")) continue;
+                    String compDesc = f.typeDesc.substring(1);
+                    if (hasFileLoadOpVoidMethod(scanner, compDesc, fileLoadOpDesc)) {
+                        queueDesc = compDesc;
+                        break;
+                    }
+                }
+            }
+        }
+        if (queueDesc == null) return;
+        ctx.addClass(ClassNames.FILE_LOADER_PRIORITY_QUEUE, queueDesc);
+
+        String allOpsField = MappingContext.hasFieldNamed(scanner, queueDesc, "allOperations")
+                ? "allOperations" : null;
+        if (allOpsField == null) {
+            for (DexScanner.MethodInfo m : scanner.getMethods(queueDesc)) {
+                if (m.isStatic || !"V".equals(m.returnDesc)
+                        || m.paramDescs.length != 1 || !fileLoadOpDesc.equals(m.paramDescs[0])) {
+                    continue;
+                }
+                for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(
+                        queueDesc, m.name, m.paramDescs, queueDesc)) {
+                    if ("Ljava/util/ArrayList;".equals(rf.typeDesc)
+                            || "Ljava/util/List;".equals(rf.typeDesc)
+                            || "Ljava/lang/Object;".equals(rf.typeDesc)) {
+                        allOpsField = rf.name;
+                        break;
+                    }
+                }
+                if (allOpsField != null) break;
+            }
+        }
+        if (allOpsField != null) {
+            ctx.addField("FileLoaderPriorityQueue", "allOperations", allOpsField);
+        }
+
+        String directCheck = null;
+        for (DexScanner.MethodInfo m : scanner.getMethods(queueDesc)) {
+            if (m.isStatic || !"V".equals(m.returnDesc) || m.paramDescs.length != 0) continue;
+            if ("checkLoadingOperationInternal".equals(m.name)) {
+                directCheck = m.name;
+                break;
+            }
+            if (directCheck == null && !scanner.getCalledMethodsInMethod(
+                    queueDesc, m.name, m.paramDescs, fileLoadOpDesc).isEmpty()) {
+                directCheck = m.name;
+            }
+        }
+        if (directCheck != null) {
+            ctx.addMethod("FileLoaderPriorityQueue", "checkLoadingOperationInternal", directCheck);
+            maybeResolvePauseFromMethodCalls(ctx, scanner, queueDesc, directCheck, new String[0], fileLoadOpDesc);
+            return;
+        }
+
+        // R8 may inline checkLoadingOperationInternal() directly into checkOperationsRunnable.run().
+        DexScanner.MethodInfo checkOpsMethod = null;
+        String runnableDesc = null;
+        for (DexScanner.MethodInfo m : scanner.getMethods(queueDesc)) {
+            if (m.isStatic || !"V".equals(m.returnDesc)
+                    || m.paramDescs.length != 1 || !"Z".equals(m.paramDescs[0])) {
+                continue;
+            }
+            for (DexScanner.MethodRef call : scanner.getCalledMethodsInMethod(
+                    queueDesc, m.name, m.paramDescs, null)) {
+                if ("run".equals(call.name) && call.paramDescs.length == 0 && "V".equals(call.returnDesc)
+                        && call.ownerDesc != null && !call.ownerDesc.startsWith("Ljava/")
+                        && !call.ownerDesc.startsWith("Landroid/")) {
+                    if (!scanner.getCalledMethodsInMethod(
+                            call.ownerDesc, "run", new String[0], fileLoadOpDesc).isEmpty()) {
+                        checkOpsMethod = m;
+                        runnableDesc = call.ownerDesc;
+                        break;
+                    }
+                }
+            }
+            if (runnableDesc != null) break;
+        }
+        if (runnableDesc == null) {
+            for (DexScanner.MethodInfo m : scanner.getMethods(queueDesc)) {
+                if (!"<init>".equals(m.name)) continue;
+                for (DexScanner.MethodRef call : scanner.getCalledMethodsInMethod(
+                        queueDesc, m.name, m.paramDescs, null)) {
+                    if ("<init>".equals(call.name) && call.ownerDesc != null
+                            && !call.ownerDesc.startsWith("Ljava/") && !call.ownerDesc.startsWith("Landroid/")) {
+                        if (!scanner.getCalledMethodsInMethod(
+                                call.ownerDesc, "run", new String[0], fileLoadOpDesc).isEmpty()) {
+                            runnableDesc = call.ownerDesc;
+                            break;
+                        }
+                    }
+                }
+                if (runnableDesc != null) break;
+            }
+            if (runnableDesc != null) {
+                for (DexScanner.MethodInfo m : scanner.getMethods(queueDesc)) {
+                    if (m.isStatic || !"V".equals(m.returnDesc)
+                            || m.paramDescs.length != 1 || !"Z".equals(m.paramDescs[0])) {
+                        continue;
+                    }
+                    for (DexScanner.MethodRef call : scanner.getCalledMethodsInMethod(
+                            queueDesc, m.name, m.paramDescs, null)) {
+                        if ("run".equals(call.name) && call.paramDescs.length == 0 && "V".equals(call.returnDesc)) {
+                            checkOpsMethod = m;
+                            break;
+                        }
+                    }
+                    if (checkOpsMethod != null) break;
+                }
+            }
+        }
+        if (runnableDesc == null) return;
+
+        ctx.addClass(ClassNames.FILE_LOADER_PRIORITY_QUEUE_RUNNABLE, runnableDesc);
+        maybeResolvePauseFromMethodCalls(ctx, scanner, runnableDesc, "run", new String[0], fileLoadOpDesc);
+
+        String runnableQueueField = null;
+        List<String> runnableObjFields = new ArrayList<>();
+        for (DexScanner.FieldInfo rf : scanner.getFields(runnableDesc)) {
+            if (rf.isStatic) continue;
+            if (queueDesc.equals(rf.typeDesc)) {
+                runnableQueueField = rf.name;
+                break;
+            }
+            if ("Ljava/lang/Object;".equals(rf.typeDesc)) {
+                runnableObjFields.add(rf.name);
+            }
+        }
+        if (runnableQueueField == null && runnableObjFields.size() == 1) {
+            runnableQueueField = runnableObjFields.get(0);
+        }
+        if (runnableQueueField != null) {
+            ctx.addField("FileLoaderPriorityQueue$CheckOperationsRunnable", "queue", runnableQueueField);
+        }
+
+        String checkOpsRunnableField = MappingContext.hasFieldNamed(scanner, queueDesc, "checkOperationsRunnable")
+                ? "checkOperationsRunnable" : null;
+        if (checkOpsRunnableField == null && checkOpsMethod != null) {
+            List<DexScanner.FieldInfo> readInCheckOps = scanner.getReadInstanceFieldsInMethod(
+                    queueDesc, checkOpsMethod.name, checkOpsMethod.paramDescs, queueDesc);
+            List<DexScanner.FieldInfo> readInRun = scanner.getReadInstanceFieldsInMethod(
+                    runnableDesc, "run", new String[0], queueDesc);
+            List<String> readInRunNames = new ArrayList<>();
+            for (DexScanner.FieldInfo f : readInRun) {
+                readInRunNames.add(f.name);
+            }
+            for (DexScanner.FieldInfo f : readInCheckOps) {
+                if (runnableDesc.equals(f.typeDesc) || "Ljava/lang/Runnable;".equals(f.typeDesc)) {
+                    checkOpsRunnableField = f.name;
+                    break;
+                }
+            }
+            if (checkOpsRunnableField == null) {
+                List<String> candidates = new ArrayList<>();
+                for (DexScanner.FieldInfo f : readInCheckOps) {
+                    if (f.typeDesc == null || !f.typeDesc.startsWith("L")) continue;
+                    if (!readInRunNames.contains(f.name) && !candidates.contains(f.name)) {
+                        candidates.add(f.name);
+                    }
+                }
+                if (candidates.size() == 1) {
+                    checkOpsRunnableField = candidates.get(0);
+                }
+            }
+        }
+        if (checkOpsRunnableField != null) {
+            ctx.addField("FileLoaderPriorityQueue", "checkOperationsRunnable", checkOpsRunnableField);
+        }
+    }
+
+    private static boolean hasFileLoadOpVoidMethod(
+            DexScanner scanner, String ownerDesc, String fileLoadOpDesc) {
+        for (DexScanner.MethodInfo m : scanner.getMethods(ownerDesc)) {
+            if (!m.isStatic && "V".equals(m.returnDesc)
+                    && m.paramDescs.length == 1 && fileLoadOpDesc.equals(m.paramDescs[0])) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static void maybeResolvePauseFromMethodCalls(
+            MappingContext ctx,
+            DexScanner scanner,
+            String ownerDesc,
+            String methodName,
+            String[] paramDescs,
+            String fileLoadOpDesc) {
+        if (ctx.methodMap.containsKey("FileLoadOperation#pause")) return;
+        for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
+                ownerDesc, methodName, paramDescs, fileLoadOpDesc)) {
+            if (!"V".equals(ref.returnDesc) || ref.paramDescs.length != 0) continue;
+            DexScanner.MethodInfo target = findMethodExact(scanner, fileLoadOpDesc, false, ref.name, ref.paramDescs);
+            if (target != null && target.getInsnsSize() > 0 && target.getInsnsSize() < 100) {
+                ctx.addMethod("FileLoadOperation", "pause", target.name);
+                return;
+            }
+        }
     }
 
     private static boolean isNumericIntLike(String typeDesc) {

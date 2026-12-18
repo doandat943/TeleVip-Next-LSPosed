@@ -17,9 +17,16 @@ public class DownloadSpeedTest {
     @Test
     public void modePoliciesAndByteBudgetFlagStrippingWorkAcrossConnectionIndices() {
         assertEquals(512 * 1024, DownloadSpeed.chunkSizeForMode(DownloadSpeed.MODE_FAST));
-        assertEquals(1024 * 1024, DownloadSpeed.chunkSizeForMode(DownloadSpeed.MODE_ULTRA));
-        assertEquals(8, DownloadSpeed.maxRequestsForMode(DownloadSpeed.MODE_FAST));
-        assertEquals(12, DownloadSpeed.maxRequestsForMode(DownloadSpeed.MODE_ULTRA));
+        assertEquals(512 * 1024, DownloadSpeed.chunkSizeForMode(DownloadSpeed.MODE_ULTRA));
+        assertEquals(16, DownloadSpeed.maxRequestsForMode(DownloadSpeed.MODE_FAST));
+        assertEquals(32, DownloadSpeed.maxRequestsForMode(DownloadSpeed.MODE_ULTRA));
+        // Proven server burst ceiling: 8 MB for Fast, 16 MB for Ultra (matches tgnet MAX_DOWNLOAD_REQUESTS=32)
+        assertEquals(8 * 1024 * 1024,
+                DownloadSpeed.chunkSizeForMode(DownloadSpeed.MODE_FAST)
+                        * DownloadSpeed.maxRequestsForMode(DownloadSpeed.MODE_FAST));
+        assertEquals(16 * 1024 * 1024,
+                DownloadSpeed.chunkSizeForMode(DownloadSpeed.MODE_ULTRA)
+                        * DownloadSpeed.maxRequestsForMode(DownloadSpeed.MODE_ULTRA));
 
         int baseFlags = 0x10 | DownloadSpeed.FLAG_BYTE_BUDGET;
         // Download connection with index 0 and index 5 in upper 16 bits strips FLAG_BYTE_BUDGET when boosted

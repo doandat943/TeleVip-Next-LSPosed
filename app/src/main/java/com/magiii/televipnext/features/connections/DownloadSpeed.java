@@ -29,11 +29,11 @@ public class DownloadSpeed {
     public static volatile boolean isEnable = false;
 
     static int chunkSizeForMode(int mode) {
-        return mode == MODE_ULTRA ? (1024 * 1024) : (1024 * 512);
+        return 1024 * 512;
     }
 
     static int maxRequestsForMode(int mode) {
-        return mode == MODE_ULTRA ? 12 : 8;
+        return mode == MODE_ULTRA ? 32 : 16;
     }
 
     static int computeMaxCdnParts(int downloadChunkSizeBig) {

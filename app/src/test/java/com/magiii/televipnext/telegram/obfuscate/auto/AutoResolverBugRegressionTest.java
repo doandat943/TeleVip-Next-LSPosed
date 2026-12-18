@@ -35,6 +35,7 @@ import com.magiii.televipnext.telegram.obfuscate.auto.core.ControllersResolver;
 import com.magiii.televipnext.telegram.obfuscate.auto.core.CoreUtilitiesResolver;
 import com.magiii.televipnext.telegram.obfuscate.auto.core.ChatActivityResolver;
 import com.magiii.televipnext.telegram.obfuscate.auto.core.LocaleResolver;
+import com.magiii.televipnext.telegram.obfuscate.auto.core.MediaResolver;
 import com.magiii.televipnext.telegram.obfuscate.auto.core.MessageObjectResolver;
 import com.magiii.televipnext.telegram.obfuscate.auto.core.SharedConfigResolver;
 import com.magiii.televipnext.telegram.obfuscate.auto.features.ClientNativeSettingsResolver;
@@ -1508,5 +1509,159 @@ public class AutoResolverBugRegressionTest {
         assertEquals("r", ctx.fieldMap.get("ProfileActivity#onlineTextView"));
         assertEquals("n4", ctx.methodMap.get("ProfileActivity#updateOnlineTextView"));
         assertEquals("R6", ctx.fieldMap.get("ProfileActivity#profileStatusText"));
+    }
+
+    @Test
+    public void resolvesFileTransferGuardsAndR8InlinedMergedPriorityQueue() throws Exception {
+        TinyDexFixture fix = new TinyDexFixture();
+        String bcDesc = "Lpg0;";
+        String ucDesc = "Lnic;";
+        String flDesc = "Lze4;";
+        String floDesc = "Lje4;";
+        String fuoDesc = "Lqg4;";
+        String pqDesc = "Lbf4;";
+        String runDesc = "Laf4;";
+        String utilDesc = "Lorg/telegram/messenger/Utilities;";
+        String dqDesc = "Lvq3;";
+        String tlMsgDesc = "Lorg/telegram/tgnet/TLRPC$Message;";
+        String tlObjDesc = "Lorg/telegram/tgnet/TLObject;";
+
+        fix.addString("create load operation fileName=");
+        fix.addString("_uploaded");
+        fix.addString("_size");
+
+        fix.addClass(bcDesc, "Ljava/lang/Object;", 0x0001);
+        fix.addClass(tlMsgDesc, "Ljava/lang/Object;", 0x0001);
+        fix.addClass(tlObjDesc, "Ljava/lang/Object;", 0x0001);
+        fix.addClass(dqDesc, "Ljava/lang/Object;", 0x0001);
+
+        ClassSpec util = fix.addClass(utilDesc, "Ljava/lang/Object;", 0x0001);
+        util.fields.add(new FieldSpec(utilDesc, "d", dqDesc, 0x0009));
+
+        ClassSpec uc = fix.addClass(ucDesc, bcDesc, 0x0001);
+        MethodSpec ucIsPrem = new MethodSpec(ucDesc, "p", new ProtoSpec("Z"), 0x0001, null, 2, 1);
+        uc.methods.add(ucIsPrem);
+
+        // FileLoader (ze4) with checkUploadFileSize(IJ)Z = n and [Lbf4; queue array
+        ClassSpec fl = fix.addClass(flDesc, bcDesc, 0x0001);
+        fl.fields.add(new FieldSpec(flDesc, "b", "[" + pqDesc, 0x0001));
+        MethodSpec flInst = new MethodSpec(flDesc, "H", new ProtoSpec(flDesc, "I"), 0x0009, null, 2, 1);
+        MethodSpec flMarker = new MethodSpec(flDesc, "m0", new ProtoSpec("V"), 0x0001, null, 2, 1);
+        MethodSpec flCheckSize = new MethodSpec(flDesc, "n", new ProtoSpec("Z", "I", "J"), 0x0009, null, 4, 3);
+        fl.methods.addAll(Arrays.asList(flInst, flMarker, flCheckSize));
+
+        // FileLoadOperation (je4): >=15 ints, >=4 Files, >=20 methods, pause() = j()V
+        ClassSpec flo = fix.addClass(floDesc, "Ljava/lang/Object;", 0x0001);
+        for (int i = 0; i < 16; i++) {
+            flo.fields.add(new FieldSpec(floDesc, "i" + i, "I", 0x0001));
+        }
+        for (int i = 0; i < 4; i++) {
+            flo.fields.add(new FieldSpec(floDesc, "f" + i, "Ljava/io/File;", 0x0001));
+        }
+        flo.fields.add(new FieldSpec(floDesc, "Z", "Z", 0x0001));
+        flo.fields.add(new FieldSpec(floDesc, "g1", "J", 0x0001));
+        MethodSpec floPause = new MethodSpec(floDesc, "j", new ProtoSpec("V"), 0x0001, null, 4, 1);
+        flo.methods.add(floPause);
+        for (int i = 0; i < 20; i++) {
+            flo.methods.add(new MethodSpec(floDesc, "dummy" + i, new ProtoSpec("V", "I"), 0x0001, null, 2, 2));
+        }
+
+        // FileUploadOperation (qg4): startUploadRequest() = d()V (>400 insns)
+        ClassSpec fuo = fix.addClass(fuoDesc, "Ljava/lang/Object;", 0x0001);
+        fuo.fields.add(new FieldSpec(fuoDesc, "h", "I", 0x0001));
+        MethodSpec fuoMarker = new MethodSpec(fuoDesc, "f", new ProtoSpec("V"), 0x0001, null, 2, 1);
+        MethodSpec fuoStart = new MethodSpec(fuoDesc, "d", new ProtoSpec("V"), 0x0001, null, 2, 1);
+        fuo.methods.addAll(Arrays.asList(fuoMarker, fuoStart));
+
+        // R8 horizontally merged FileLoaderPriorityQueue (bf4) with widened Object fields
+        ClassSpec pq = fix.addClass(pqDesc, "Ljava/lang/Object;", 0x0001);
+        pq.fields.add(new FieldSpec(pqDesc, "d", "Ljava/lang/Object;", 0x0001)); // allOperations
+        pq.fields.add(new FieldSpec(pqDesc, "f", "Ljava/lang/Object;", 0x0001)); // workerQueue
+        pq.fields.add(new FieldSpec(pqDesc, "g", "Ljava/lang/Object;", 0x0001)); // checkVisibleStoryRunnable
+        pq.fields.add(new FieldSpec(pqDesc, "h", "Ljava/lang/Object;", 0x0001)); // checkOperationsRunnable
+        MethodSpec pqAdd = new MethodSpec(pqDesc, "a", new ProtoSpec("V", floDesc), 0x0001, null, 3, 2);
+        MethodSpec pqCheckOps = new MethodSpec(pqDesc, "b", new ProtoSpec("V", "Z"), 0x0001, null, 3, 2);
+        pq.methods.addAll(Arrays.asList(pqAdd, pqCheckOps));
+
+        // R8-inlined CheckOperationsRunnable (af4)
+        ClassSpec runner = fix.addClass(runDesc, "Ljava/lang/Object;", 0x0001);
+        runner.fields.add(new FieldSpec(runDesc, "a", "B", 0x0001));
+        runner.fields.add(new FieldSpec(runDesc, "b", pqDesc, 0x0001));
+        MethodSpec runnerRun = new MethodSpec(runDesc, "run", new ProtoSpec("V"), 0x0001, null, 3, 1);
+        runner.methods.add(runnerRun);
+
+        List<MethodSpec> mList = new ArrayList<>();
+        List<short[]> cList = new ArrayList<>();
+        fix.delayedCode.add(() -> {
+            mList.add(flMarker);
+            cList.add(insnsConstStrings(new int[]{fix.strIdx.get("create load operation fileName=")}));
+
+            mList.add(flCheckSize);
+            cList.add(new short[]{
+                    0x006e, (short) (int) fix.methIdx.get(ucDesc + "#p[]->Z"), 0x0000,
+                    0x000f
+            });
+
+            // pause() body: reads Utilities.d, writes Z (Z) and g1 (J), 12 code units
+            mList.add(floPause);
+            cList.add(new short[]{
+                    0x0062, (short) (int) fix.fieldIdx.get(utilDesc + "#d:" + dqDesc),
+                    0x005c, (short) (int) fix.fieldIdx.get(floDesc + "#Z:Z"),
+                    0x005a, (short) (int) fix.fieldIdx.get(floDesc + "#g1:J"),
+                    0x0000, 0x0000, 0x0000, 0x0000, 0x0000,
+                    0x000e
+            });
+
+            mList.add(fuoMarker);
+            cList.add(insnsConstStrings(new int[]{fix.strIdx.get("_uploaded"), fix.strIdx.get("_size")}));
+
+            mList.add(fuoStart);
+            cList.add(bigNopBody(420));
+
+            // pq.a(FileLoadOperation) reads ONLY d (allOperations)
+            mList.add(pqAdd);
+            cList.add(new short[]{
+                    0x0054, (short) (int) fix.fieldIdx.get(pqDesc + "#d:Ljava/lang/Object;"),
+                    0x000e
+            });
+
+            // pq.b(Z) reads f (workerQueue) and h (checkOperationsRunnable) and invokes af4.run()
+            mList.add(pqCheckOps);
+            cList.add(new short[]{
+                    0x0054, (short) (int) fix.fieldIdx.get(pqDesc + "#f:Ljava/lang/Object;"),
+                    0x0054, (short) (int) fix.fieldIdx.get(pqDesc + "#h:Ljava/lang/Object;"),
+                    0x006e, (short) (int) fix.methIdx.get(runDesc + "#run[]->V"), 0x0000,
+                    0x000e
+            });
+
+            // af4.run() reads b, queue.d, queue.f, queue.g (NOT queue.h) and invokes je4.j()
+            mList.add(runnerRun);
+            cList.add(new short[]{
+                    0x0054, (short) (int) fix.fieldIdx.get(runDesc + "#b:" + pqDesc),
+                    0x0054, (short) (int) fix.fieldIdx.get(pqDesc + "#d:Ljava/lang/Object;"),
+                    0x0054, (short) (int) fix.fieldIdx.get(pqDesc + "#f:Ljava/lang/Object;"),
+                    0x0054, (short) (int) fix.fieldIdx.get(pqDesc + "#g:Ljava/lang/Object;"),
+                    0x006e, (short) (int) fix.methIdx.get(floDesc + "#j[]->V"), 0x0000,
+                    0x000e
+            });
+        });
+
+        DexScanner scanner = fix.buildAndOpen(mList, cList);
+        MappingContext ctx = new MappingContext(new HashMap<>(), new HashMap<>(), new HashMap<>(), new HashMap<>());
+        ctx.addClass(ClassNames.USER_CONFIG, ucDesc);
+        ctx.addMethod("UserConfig", "isPremium", "p");
+
+        ControllersResolver.resolveControllers(ctx, scanner, bcDesc, null, null, null);
+        CoreUtilitiesResolver.resolveCoreUtilities(ctx, scanner);
+        MediaResolver.resolveFileUploadOperation(ctx, scanner);
+
+        assertEquals("n", ctx.methodMap.get("FileLoader#checkUploadFileSize"));
+        assertEquals("d", ctx.methodMap.get("FileUploadOperation#startUploadRequest"));
+        assertEquals("j", ctx.methodMap.get("FileLoadOperation#pause"));
+        assertEquals("bf4", ctx.classMap.get(ClassNames.FILE_LOADER_PRIORITY_QUEUE));
+        assertEquals("d", ctx.fieldMap.get("FileLoaderPriorityQueue#allOperations"));
+        assertEquals("af4", ctx.classMap.get(ClassNames.FILE_LOADER_PRIORITY_QUEUE_RUNNABLE));
+        assertEquals("b", ctx.fieldMap.get("FileLoaderPriorityQueue$CheckOperationsRunnable#queue"));
+        assertEquals("h", ctx.fieldMap.get("FileLoaderPriorityQueue#checkOperationsRunnable"));
     }
 }
