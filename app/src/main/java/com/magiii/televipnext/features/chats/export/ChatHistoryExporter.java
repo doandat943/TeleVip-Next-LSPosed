@@ -19,6 +19,7 @@ import com.magiii.televipnext.core.logging.Logger;
 import com.magiii.televipnext.design.uikit.UiBottomSheet;
 import com.magiii.televipnext.design.uikit.UiDesign;
 import com.magiii.televipnext.design.uikit.UiSheetComponents;
+import com.magiii.televipnext.design.uikit.UiTimeRangeSelection;
 import com.magiii.televipnext.core.utils.DownloadsFileWriter;
 import com.magiii.televipnext.core.utils.Utils;
 import com.magiii.televipnext.telegram.virtuals.actionbar.Theme;
@@ -137,11 +138,12 @@ public final class ChatHistoryExporter {
             boolean rtl = Translator.isRtl();
             String subtitle = topicId > 0L ? (chatTitle + " \u00B7 #" + topicId) : chatTitle;
             UiBottomSheet sheet = UiBottomSheet.create(
-                    activity, p, mediumTf, Translator.get(Keys.ExportChatHistory), subtitle, 0.78f, 580);
+                    activity, p, mediumTf, Translator.get(Keys.ExportChatHistory), subtitle, 0.84f, 660);
+            sheet.enableKeyboardInsets();
 
             LinearLayout optionsCard = UiSheetComponents.createCard(activity, p);
             final int[] limitHolder = {ChatExportOptions.DEFAULT_PER_CHAT_LIMIT};
-            final ChatExportOptions.TimeRange[] rangeHolder = {ChatExportOptions.TimeRange.ALL};
+            final UiTimeRangeSelection[] windowHolder = {UiTimeRangeSelection.all()};
             final ChatExportOptions.ExportFormat[] formatHolder = {ChatExportOptions.ExportFormat.HTML_AND_JSON};
             final boolean[] topicOnly = {topicId > 0L};
 
@@ -152,9 +154,9 @@ public final class ChatHistoryExporter {
                     limitHolder,
                     null,
                     false);
-            ChatExportSheetUi.addTimeRangeSection(
+            ChatExportSheetUi.addTimeWindowSection(
                     activity, p, mediumTf, rtl, optionsCard,
-                    rangeHolder,
+                    windowHolder,
                     null,
                     true);
             ChatExportSheetUi.addFormatSection(
@@ -183,7 +185,7 @@ public final class ChatHistoryExporter {
                 long chosenTopicId = (topicId > 0L && topicOnly[0]) ? topicId : 0L;
                 ChatExportOptions opts = ChatExportOptions.builder()
                         .maxMessagesPerChat(limitHolder[0])
-                        .timeRange(rangeHolder[0])
+                        .timeWindow(windowHolder[0])
                         .format(formatHolder[0])
                         .build();
                 runExportAsync(activity, account, dialogId, chosenTopicId, chatTitle, opts);
@@ -272,12 +274,28 @@ public final class ChatHistoryExporter {
             int minDateSec,
             int chunkSize,
             boolean hasCursor) {
+        return buildSelectMessagesChunkSql(
+                table, dialogId, beforeDate, beforeMid, minDateSec, 0, chunkSize, hasCursor);
+    }
+
+    static String buildSelectMessagesChunkSql(
+            String table,
+            long dialogId,
+            int beforeDate,
+            int beforeMid,
+            int minDateSec,
+            int maxDateSec,
+            int chunkSize,
+            boolean hasCursor) {
         int safeChunk = chunkSize > 0 ? chunkSize : SQLITE_CHUNK_SIZE;
         StringBuilder sql = new StringBuilder();
         sql.append("SELECT data, mid, date, out FROM ").append(table)
                 .append(" WHERE uid = ").append(dialogId);
         if (minDateSec > 0) {
             sql.append(" AND date >= ").append(minDateSec);
+        }
+        if (maxDateSec > 0) {
+            sql.append(" AND date <= ").append(maxDateSec);
         }
         if (hasCursor) {
             sql.append(" AND (date < ").append(beforeDate)
@@ -321,7 +339,8 @@ public final class ChatHistoryExporter {
 
         final ChatExportOptions cfg = options != null ? options : ChatExportOptions.defaults();
         final int targetLimit = cfg.isUnlimited() ? Integer.MAX_VALUE : cfg.maxMessagesPerChat;
-        final int minDateSec = cfg.timeRange.resolveMinDateSec(nowSec);
+        final int minDateSec = cfg.resolveMinDateSec(nowSec);
+        final int maxDateSec = cfg.resolveMaxDateSec();
         final Set<Integer> seenMids = new HashSet<>();
         final List<ExportedMessage> out = new ArrayList<>();
         String[] tables = topicId > 0L
@@ -342,7 +361,7 @@ public final class ChatHistoryExporter {
                         : Math.min(SQLITE_CHUNK_SIZE, Math.max(SQLITE_CHUNK_SIZE, (targetLimit - tableCollected) * 2));
                 final int chunkCap = Math.min(SQLITE_CHUNK_SIZE, remainingNeeded);
                 final String query = buildSelectMessagesChunkSql(
-                        table, dialogId, cursorDate, cursorMid, minDateSec, chunkCap, hasCursor);
+                        table, dialogId, cursorDate, cursorMid, minDateSec, maxDateSec, chunkCap, hasCursor);
                 final int[] chunkStats = new int[4]; // [rowsRead, lastDate, lastMid, addedCount]
                 final CountDownLatch latch = new CountDownLatch(1);
                 final int limitRemaining = targetLimit == Integer.MAX_VALUE

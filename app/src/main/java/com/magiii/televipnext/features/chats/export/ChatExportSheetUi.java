@@ -4,22 +4,21 @@ import android.app.Activity;
 import android.content.Context;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
-import android.text.InputType;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
-import android.view.HapticFeedbackConstants;
 import android.view.View;
-import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.i18n.Translator;
 import com.magiii.televipnext.design.uikit.UiDesign;
-import com.magiii.televipnext.design.uikit.UiDialog;
 import com.magiii.televipnext.design.uikit.UiSheetComponents;
-import com.magiii.televipnext.design.uikit.UiWrapFlowLayout;
+import com.magiii.televipnext.design.uikit.UiTimeRangePicker;
+import com.magiii.televipnext.design.uikit.UiTimeRangeSelection;
+import com.magiii.televipnext.design.uikit.UiTimeRangeSelection.DurationUnit;
+import com.magiii.televipnext.design.uikit.UiValuePickerRow;
 import com.magiii.televipnext.features.chats.export.ChatExportOptions.ExportFormat;
 import com.magiii.televipnext.features.chats.export.ChatExportOptions.TimeRange;
 
@@ -27,8 +26,9 @@ import java.text.NumberFormat;
 import java.util.Locale;
 
 /**
- * Shared option-row builders (per-chat limit + custom dialog, time range, output format) and
- * pure summary label formatters shared by single-chat and multi-account export sheets.
+ * Shared option-row builders (per-chat limit via {@link UiValuePickerRow}, flexible time window via
+ * {@link UiTimeRangePicker}, and output format) and summary label formatters shared by single-chat
+ * and multi-account export sheets.
  */
 final class ChatExportSheetUi {
 
@@ -36,14 +36,6 @@ final class ChatExportSheetUi {
             ExportFormat.HTML_AND_JSON,
             ExportFormat.HTML_ONLY,
             ExportFormat.JSON_ONLY
-    };
-
-    private static final TimeRange[] TIME_RANGE_ORDER = {
-            TimeRange.ALL,
-            TimeRange.DAYS_7,
-            TimeRange.DAYS_30,
-            TimeRange.DAYS_90,
-            TimeRange.YEAR_1
     };
 
     private ChatExportSheetUi() {}
@@ -135,124 +127,85 @@ final class ChatExportSheetUi {
             int[] limitHolder,
             Runnable onChanged,
             boolean withDivider) {
-        LinearLayout box = createSectionBox(activity, withDivider, card, p);
-        addSectionTitleAndHint(activity, p, mediumTf, rtl, box, label, hint);
-
-        UiWrapFlowLayout flow = new UiWrapFlowLayout(activity, 6f, 6f, rtl);
-        LinearLayout.LayoutParams fLp = UiSheetComponents.matchWrap();
-        fLp.topMargin = UiSheetComponents.dp(activity, 8);
-        box.addView(flow, fLp);
-
         final NumberFormat numFmt = NumberFormat.getIntegerInstance();
         final int[] presets = ChatExportOptions.LIMIT_PRESETS;
-        final TextView[] presetChips = new TextView[presets.length];
-        final TextView customChip = makeChip(activity, p, mediumTf, Translator.get(Keys.ExportLimitCustom));
-
-        final Runnable sync = () -> {
-            int val = limitHolder[0];
-            boolean matchedPreset = false;
-            for (int i = 0; i < presets.length; i++) {
-                boolean active = (val == presets[i]);
-                if (active) matchedPreset = true;
-                styleChip(activity, p, presetChips[i], active);
-            }
-            if (!matchedPreset && val > 0) {
-                customChip.setText(numFmt.format(val) + " \u270E");
-                styleChip(activity, p, customChip, true);
-            } else {
-                customChip.setText(Translator.get(Keys.ExportLimitCustom));
-                styleChip(activity, p, customChip, false);
-            }
-        };
-
+        final String[] presetLabels = new String[presets.length];
         for (int i = 0; i < presets.length; i++) {
-            final int preset = presets[i];
-            String text = preset <= 0
+            presetLabels[i] = presets[i] <= 0
                     ? Translator.get(Keys.ExportChatHistoryLimitAll)
-                    : numFmt.format(preset);
-            TextView chip = makeChip(activity, p, mediumTf, text);
-            chip.setOnClickListener(v -> {
-                if (limitHolder[0] != preset) {
-                    v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
-                    limitHolder[0] = preset;
-                    sync.run();
-                    if (onChanged != null) onChanged.run();
-                }
-            });
-            presetChips[i] = chip;
-            flow.addView(chip);
+                    : numFmt.format(presets[i]);
         }
 
-        customChip.setOnClickListener(v -> {
-            v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
-            final EditText input = UiDialog.createEditText(
-                    activity, Translator.get(Keys.ExportLimitCustomHint), InputType.TYPE_CLASS_NUMBER);
-            if (limitHolder[0] > 0) {
-                input.setText(String.valueOf(limitHolder[0]));
-                input.setSelection(input.getText().length());
-            }
-            new UiDialog.Builder(activity)
-                    .setTitle(Translator.get(Keys.ExportLimitCustomTitle))
-                    .setMessage(Translator.get(Keys.ExportLimitCustomHint))
-                    .setView(input)
-                    .setPositiveButton(Translator.get(Keys.Done), () -> {
-                        String raw = input.getText() != null ? input.getText().toString().trim() : "";
-                        if (raw.isEmpty()) return;
-                        try {
-                            long parsed = Long.parseLong(raw);
-                            limitHolder[0] = parsed <= 0L
-                                    ? ChatExportOptions.UNLIMITED
-                                    : (int) Math.min(10_000_000L, parsed);
-                            sync.run();
-                            if (onChanged != null) onChanged.run();
-                        } catch (NumberFormatException ignored) {}
-                    })
-                    .setNegativeButton(Translator.get(Keys.Cancel), null)
-                    .show();
-        });
-        flow.addView(customChip);
-        sync.run();
+        UiValuePickerRow.Spec spec = UiValuePickerRow.Spec
+                .builder(label, 50, 10_000_000, limitHolder[0])
+                .desc(hint)
+                .step(500)
+                .sentinel(ChatExportOptions.UNLIMITED, true)
+                .presets(presets, presetLabels)
+                .stepper(true)
+                .directEdit(true)
+                .slider(false)
+                .inputHint(Translator.get(Keys.ExportLimitCustomHint))
+                .formatter(v -> v <= 0
+                        ? Translator.get(Keys.ExportChatHistoryLimitAll)
+                        : numFmt.format(v))
+                .onChanged((val, fromUser, finished) -> {
+                    if (!fromUser) return;
+                    limitHolder[0] = val <= 0 ? ChatExportOptions.UNLIMITED : val;
+                    if (finished && onChanged != null) {
+                        onChanged.run();
+                    }
+                })
+                .build();
+        UiValuePickerRow.addTo(activity, p, mediumTf, rtl, card, spec, withDivider);
     }
 
-    static void addTimeRangeSection(
+    static void addTimeWindowSection(
             Activity activity,
             UiDesign.Palette p,
             Typeface mediumTf,
             boolean rtl,
             LinearLayout card,
-            TimeRange[] rangeHolder,
+            UiTimeRangeSelection[] windowHolder,
             Runnable onChanged,
             boolean withDivider) {
         LinearLayout box = createSectionBox(activity, withDivider, card, p);
         addSectionTitleAndHint(activity, p, mediumTf, rtl, box, Translator.get(Keys.ExportTimeRangeLabel), null);
 
-        UiWrapFlowLayout flow = new UiWrapFlowLayout(activity, 6f, 6f, rtl);
-        LinearLayout.LayoutParams fLp = UiSheetComponents.matchWrap();
-        fLp.topMargin = UiSheetComponents.dp(activity, 8);
-        box.addView(flow, fLp);
-
-        final TextView[] chips = new TextView[TIME_RANGE_ORDER.length];
-        final Runnable sync = () -> {
-            for (int i = 0; i < TIME_RANGE_ORDER.length; i++) {
-                styleChip(activity, p, chips[i], rangeHolder[0] == TIME_RANGE_ORDER[i]);
-            }
-        };
-
-        for (int i = 0; i < TIME_RANGE_ORDER.length; i++) {
-            final TimeRange tr = TIME_RANGE_ORDER[i];
-            TextView chip = makeChip(activity, p, mediumTf, formatTimeRangeLabel(tr));
-            chip.setOnClickListener(v -> {
-                if (rangeHolder[0] != tr) {
-                    v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
-                    rangeHolder[0] = tr;
-                    sync.run();
+        int nowSec = (int) Math.max(1L, System.currentTimeMillis() / 1000L);
+        UiTimeRangeSelection initial = windowHolder[0] != null ? windowHolder[0] : UiTimeRangeSelection.all();
+        UiTimeRangePicker.Config cfg = UiTimeRangePicker.Config
+                .builder(UiTimeRangePicker.Mode.TIME_RANGE)
+                .nowSec(nowSec)
+                .bounds(UiTimeRangeSelection.TELEGRAM_MIN_TIMESTAMP_SEC, nowSec)
+                .initialSelection(initial)
+                .allSummaryLabel(Translator.get(Keys.ExportTimeRangeAll))
+                .quickPresets(
+                        new UiTimeRangePicker.Preset(
+                                Translator.get(Keys.ExportTimeRangeAll),
+                                UiTimeRangeSelection.all()),
+                        new UiTimeRangePicker.Preset(
+                                Translator.get(Keys.ExportTimeRangeDays, 7),
+                                UiTimeRangeSelection.relative(7, DurationUnit.DAYS)),
+                        new UiTimeRangePicker.Preset(
+                                Translator.get(Keys.ExportTimeRangeDays, 30),
+                                UiTimeRangeSelection.relative(30, DurationUnit.DAYS)),
+                        new UiTimeRangePicker.Preset(
+                                Translator.get(Keys.ExportTimeRangeDays, 90),
+                                UiTimeRangeSelection.relative(90, DurationUnit.DAYS)),
+                        new UiTimeRangePicker.Preset(
+                                Translator.get(Keys.ExportTimeRangeYear),
+                                UiTimeRangeSelection.relative(365, DurationUnit.DAYS)))
+                .onSelectionChanged(sel -> {
+                    windowHolder[0] = sel;
                     if (onChanged != null) onChanged.run();
-                }
-            });
-            chips[i] = chip;
-            flow.addView(chip);
-        }
-        sync.run();
+                })
+                .build();
+
+        UiTimeRangePicker.Handle handle = UiTimeRangePicker.create(activity, p, mediumTf, rtl, cfg);
+        LinearLayout.LayoutParams lp = UiSheetComponents.matchWrap();
+        lp.topMargin = UiSheetComponents.dp(activity, 8);
+        box.addView(handle.root, lp);
     }
 
     static void addFormatSection(
@@ -264,42 +217,52 @@ final class ChatExportSheetUi {
             ExportFormat[] formatHolder,
             Runnable onChanged,
             boolean withDivider) {
-        String[] labels = {
-                Translator.get(Keys.ExportFormatBoth),
-                Translator.get(Keys.ExportFormatHtml),
-                Translator.get(Keys.ExportFormatJson)
-        };
+        String[] labels = new String[FORMAT_ORDER.length];
+        for (int i = 0; i < FORMAT_ORDER.length; i++) {
+            labels[i] = formatFormatLabel(FORMAT_ORDER[i]);
+        }
         UiSheetComponents.addChipSelectorRow(
                 activity, p, mediumTf, rtl, card,
                 Translator.get(Keys.ExportFormatLabel),
                 labels,
-                () -> {
-                    for (int i = 0; i < FORMAT_ORDER.length; i++) {
-                        if (FORMAT_ORDER[i] == formatHolder[0]) return i;
-                    }
-                    return 0;
-                },
+                () -> indexOfFormat(formatHolder[0]),
                 idx -> {
-                    if (idx >= 0 && idx < FORMAT_ORDER.length) {
-                        formatHolder[0] = FORMAT_ORDER[idx];
-                        if (onChanged != null) onChanged.run();
-                    }
+                    formatHolder[0] = FORMAT_ORDER[Math.max(0, Math.min(idx, FORMAT_ORDER.length - 1))];
+                    if (onChanged != null) onChanged.run();
                 },
                 withDivider);
+    }
+
+    private static int indexOfFormat(ExportFormat fmt) {
+        for (int i = 0; i < FORMAT_ORDER.length; i++) {
+            if (FORMAT_ORDER[i] == fmt) return i;
+        }
+        return 0;
     }
 
     static String formatLimitShort(int maxPerChat) {
         if (maxPerChat <= 0) {
             return Translator.get(Keys.ExportChatHistoryLimitAll);
         }
-        String formatted = NumberFormat.getIntegerInstance(Translator.getCurrentLocale()).format(maxPerChat);
-        return Translator.get(Keys.FullExportLimitPerChatShort, formatted);
+        String num = maxPerChat >= 10_000 && maxPerChat % 1_000 == 0
+                ? String.format(Locale.US, "%dk", maxPerChat / 1_000)
+                : NumberFormat.getIntegerInstance().format(maxPerChat);
+        return Translator.get(Keys.FullExportLimitPerChatShort, num);
     }
 
     static String formatTimeRangeLabel(TimeRange tr) {
         if (tr == null || tr == TimeRange.ALL) return Translator.get(Keys.ExportTimeRangeAll);
         if (tr == TimeRange.YEAR_1) return Translator.get(Keys.ExportTimeRangeYear);
         return Translator.get(Keys.ExportTimeRangeDays, tr.days);
+    }
+
+    static String formatTimeWindowLabel(UiTimeRangeSelection sel) {
+        if (sel == null || sel.isAll()) {
+            return Translator.get(Keys.ExportTimeRangeAll);
+        }
+        int nowSec = (int) Math.max(1L, System.currentTimeMillis() / 1000L);
+        return UiTimeRangePicker.formatSummary(
+                sel, UiTimeRangePicker.Mode.TIME_RANGE, nowSec, Translator.get(Keys.ExportTimeRangeAll));
     }
 
     static String formatFormatLabel(ExportFormat fmt) {

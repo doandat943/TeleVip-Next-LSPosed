@@ -1,5 +1,7 @@
 package com.magiii.televipnext.features.chats.export;
 
+import com.magiii.televipnext.design.uikit.UiTimeRangeSelection;
+import com.magiii.televipnext.design.uikit.UiTimeRangeSelection.DurationUnit;
 import com.magiii.televipnext.features.chats.export.ChatExportOptions.ChatCategory;
 import com.magiii.televipnext.features.chats.export.ChatExportOptions.ExportFormat;
 import com.magiii.televipnext.features.chats.export.ChatExportOptions.FilterMode;
@@ -29,6 +31,24 @@ public class ChatExportOptionsTest {
         assertEquals((int) (now - 30L * 86_400L), TimeRange.DAYS_30.resolveMinDateSec(now));
         assertEquals((int) (now - 90L * 86_400L), TimeRange.DAYS_90.resolveMinDateSec(now));
         assertEquals((int) (now - 365L * 86_400L), TimeRange.YEAR_1.resolveMinDateSec(now));
+
+        // Custom relative duration & exact From -> To range bounds + SQL generation
+        ChatExportOptions relOpts = ChatExportOptions.builder()
+                .timeWindow(UiTimeRangeSelection.relative(12, DurationUnit.HOURS))
+                .build();
+        assertEquals((int) (now - 12L * 3_600L), relOpts.resolveMinDateSec(now));
+        assertEquals(0, relOpts.resolveMaxDateSec());
+
+        ChatExportOptions exactOpts = ChatExportOptions.builder()
+                .timeWindow(UiTimeRangeSelection.exactRange(1_740_000_000, 1_745_000_000))
+                .build();
+        assertEquals(1_740_000_000, exactOpts.resolveMinDateSec(now));
+        assertEquals(1_745_000_000, exactOpts.resolveMaxDateSec());
+
+        String sql = ChatHistoryExporter.buildSelectMessagesChunkSql(
+                "messages_v2", -100123L, 0, 0, 1_740_000_000, 1_745_000_000, 500, false);
+        assertTrue(sql.contains("AND date >= 1740000000"));
+        assertTrue(sql.contains("AND date <= 1745000000"));
     }
 
     @Test

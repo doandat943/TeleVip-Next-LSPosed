@@ -34,6 +34,7 @@ import com.magiii.televipnext.design.uikit.UiOptionSpec;
 import com.magiii.televipnext.design.uikit.UiSheetComponents;
 import com.magiii.televipnext.design.uikit.UiSheetScope;
 import com.magiii.televipnext.design.uikit.UiSheetSpec;
+import com.magiii.televipnext.design.uikit.UiTimeRangeSelection;
 import com.magiii.televipnext.design.uikit.UiWrapFlowLayout;
 import com.magiii.televipnext.core.utils.DownloadsFileWriter;
 import com.magiii.televipnext.core.utils.Utils;
@@ -411,7 +412,13 @@ public final class FullAccountHistoryExporter {
         jw.name("exported_at_ms").value(exportedAtMs);
         jw.name("options").beginObject();
         jw.name("max_per_chat").value(cfg.maxMessagesPerChat);
-        jw.name("time_range_days").value(cfg.timeRange.days);
+        jw.name("time_range_days").value(cfg.timeWindow != null
+                ? cfg.timeWindow.approxDurationDays(exportedAtMs / 1000L)
+                : cfg.timeRange.days);
+        int fromSec = cfg.resolveMinDateSec(exportedAtMs / 1000L);
+        int toSec = cfg.resolveMaxDateSec();
+        if (fromSec > 0) jw.name("from_date_sec").value(fromSec);
+        if (toSec > 0) jw.name("to_date_sec").value(toSec);
         jw.name("file_format").value(cfg.format.id);
         jw.name("include_hidden").value(cfg.includeHidden);
         jw.endObject();
@@ -486,7 +493,16 @@ public final class FullAccountHistoryExporter {
         out.write(Integer.toString(totalMsgs));
         out.write(" messages");
         out.write(cfg.isUnlimited() ? " · All cached/chat" : (" · Max " + cfg.maxMessagesPerChat + "/chat"));
-        if (cfg.timeRange.days > 0) {
+        if (cfg.timeWindow != null && !cfg.timeWindow.isAll()) {
+            if (cfg.timeWindow.kind == UiTimeRangeSelection.Kind.EXACT_RANGE) {
+                out.write(" · " + ChatHistoryExporter.escapeHtml(
+                        UiTimeRangeSelection.formatCompactEndpoint(cfg.timeWindow.fromSec)
+                                + " -> "
+                                + UiTimeRangeSelection.formatCompactEndpoint(cfg.timeWindow.toSec)));
+            } else {
+                out.write(" · Last " + cfg.timeWindow.approxDurationDays(exportedAtMs / 1000L) + "d");
+            }
+        } else if (cfg.timeRange.days > 0) {
             out.write(" · Last " + cfg.timeRange.days + "d");
         }
         out.write(" · ");
@@ -639,7 +655,8 @@ public final class FullAccountHistoryExporter {
                     activity, p, mediumTf,
                     Translator.get(Keys.FullExport),
                     Translator.get(Keys.FullExportSubtitle),
-                    0.85f, 640);
+                    0.88f, 680);
+            sheet.enableKeyboardInsets();
             final UiSheetScope ui = UiSheetScope.of(sheet, mediumTf);
 
             final Set<Integer> selectedAccounts = new LinkedHashSet<>();
@@ -650,7 +667,7 @@ public final class FullAccountHistoryExporter {
             final FilterMode[] filterMode = {FilterMode.BY_CATEGORY};
             final Map<Integer, LinkedHashMap<Long, String>> specificChatsByAcc = new LinkedHashMap<>();
             final int[] limitHolder = {ChatExportOptions.DEFAULT_PER_CHAT_LIMIT};
-            final TimeRange[] rangeHolder = {TimeRange.ALL};
+            final UiTimeRangeSelection[] windowHolder = {UiTimeRangeSelection.all()};
             final ExportFormat[] formatHolder = {ExportFormat.HTML_AND_JSON};
             final boolean[] includeHidden = {false};
             final AtomicReference<List<CatalogDialog>> catalogRef = new AtomicReference<>(null);
@@ -673,7 +690,7 @@ public final class FullAccountHistoryExporter {
                 if (running.get()) return;
                 ChatExportOptions opts = buildOptionsFromState(
                         categoryMask[0], filterMode[0], specificChatsByAcc,
-                        limitHolder[0], rangeHolder[0], formatHolder[0], includeHidden[0]);
+                        limitHolder[0], windowHolder[0], formatHolder[0], includeHidden[0]);
                 if (!opts.hasValidDialogScope()) {
                     statusTv.setText(Translator.get(Keys.FullExportPreviewNone));
                     statusTv.setTextColor(p.tokens.dangerRed);
@@ -694,7 +711,7 @@ public final class FullAccountHistoryExporter {
                         Keys.FullExportPreviewReady,
                         matched,
                         ChatExportSheetUi.formatLimitShort(opts.maxMessagesPerChat),
-                        ChatExportSheetUi.formatTimeRangeLabel(opts.timeRange),
+                        ChatExportSheetUi.formatTimeWindowLabel(opts.timeWindow),
                         ChatExportSheetUi.formatFormatLabel(opts.format)));
                 statusTv.setTextColor(p.tokens.accentText);
             };
@@ -733,9 +750,9 @@ public final class FullAccountHistoryExporter {
                     syncPreview,
                     false);
             ui.bind(exportCard.getChildAt(exportCard.getChildCount() - 1), OPT_LIMIT);
-            ChatExportSheetUi.addTimeRangeSection(
+            ChatExportSheetUi.addTimeWindowSection(
                     activity, p, mediumTf, rtl, exportCard,
-                    rangeHolder,
+                    windowHolder,
                     syncPreview,
                     true);
             ui.bind(exportCard.getChildAt(exportCard.getChildCount() - 1), OPT_TIME_RANGE);
@@ -766,7 +783,7 @@ public final class FullAccountHistoryExporter {
                 }
                 final ChatExportOptions options = buildOptionsFromState(
                         categoryMask[0], filterMode[0], specificChatsByAcc,
-                        limitHolder[0], rangeHolder[0], formatHolder[0], includeHidden[0]);
+                        limitHolder[0], windowHolder[0], formatHolder[0], includeHidden[0]);
                 final Context appCtx = activity.getApplicationContext();
 
                 Thread worker = new Thread(() -> runFullExportWorker(
@@ -842,14 +859,14 @@ public final class FullAccountHistoryExporter {
             FilterMode filterMode,
             Map<Integer, LinkedHashMap<Long, String>> specificChatsByAcc,
             int maxPerChat,
-            TimeRange range,
+            UiTimeRangeSelection timeWindow,
             ExportFormat format,
             boolean includeHidden) {
         ChatExportOptions.Builder b = ChatExportOptions.builder()
                 .chatCategoryMask(categoryMask)
                 .filterMode(filterMode)
                 .maxMessagesPerChat(maxPerChat)
-                .timeRange(range)
+                .timeWindow(timeWindow)
                 .format(format)
                 .includeHidden(includeHidden);
         for (Map.Entry<Integer, LinkedHashMap<Long, String>> e : specificChatsByAcc.entrySet()) {

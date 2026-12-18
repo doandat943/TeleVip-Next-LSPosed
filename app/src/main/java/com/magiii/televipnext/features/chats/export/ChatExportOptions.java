@@ -1,6 +1,8 @@
 package com.magiii.televipnext.features.chats.export;
 
 import com.magiii.televipnext.core.reflect.MappedReflect;
+import com.magiii.televipnext.design.uikit.UiTimeRangeSelection;
+import com.magiii.televipnext.design.uikit.UiTimeRangeSelection.DurationUnit;
 import com.magiii.televipnext.telegram.virtuals.messenger.LocalDialogCatalog;
 import com.magiii.televipnext.telegram.virtuals.messenger.MessagesController;
 
@@ -63,6 +65,12 @@ public final class ChatExportOptions {
             long cutoff = nowSec - (days * 86_400L);
             return cutoff <= 1L ? 1 : (int) Math.min(Integer.MAX_VALUE, cutoff);
         }
+
+        public UiTimeRangeSelection toSelection() {
+            return days <= 0
+                    ? UiTimeRangeSelection.all()
+                    : UiTimeRangeSelection.relative(days, DurationUnit.DAYS);
+        }
     }
 
     public enum ChatCategory {
@@ -93,6 +101,7 @@ public final class ChatExportOptions {
 
     public final int maxMessagesPerChat;
     public final TimeRange timeRange;
+    public final UiTimeRangeSelection timeWindow;
     public final ExportFormat format;
     public final int chatCategoryMask;
     public final FilterMode filterMode;
@@ -102,6 +111,7 @@ public final class ChatExportOptions {
     private ChatExportOptions(Builder b) {
         this.maxMessagesPerChat = Math.max(0, b.maxMessagesPerChat);
         this.timeRange = b.timeRange != null ? b.timeRange : TimeRange.ALL;
+        this.timeWindow = b.timeWindow != null ? b.timeWindow : this.timeRange.toSelection();
         this.format = b.format != null ? b.format : ExportFormat.HTML_AND_JSON;
         this.chatCategoryMask = b.chatCategoryMask & CATEGORY_ALL;
         Map<Integer, Set<Long>> copy = new LinkedHashMap<>();
@@ -134,6 +144,16 @@ public final class ChatExportOptions {
 
     public boolean isUnlimited() {
         return maxMessagesPerChat <= 0;
+    }
+
+    public int resolveMinDateSec(long nowSec) {
+        return timeWindow != null
+                ? timeWindow.resolveMinDateSec(nowSec)
+                : timeRange.resolveMinDateSec(nowSec);
+    }
+
+    public int resolveMaxDateSec() {
+        return timeWindow != null ? timeWindow.resolveMaxDateSec() : 0;
     }
 
     public int totalSpecificDialogs() {
@@ -186,6 +206,7 @@ public final class ChatExportOptions {
     public static final class Builder {
         private int maxMessagesPerChat = DEFAULT_PER_CHAT_LIMIT;
         private TimeRange timeRange = TimeRange.ALL;
+        private UiTimeRangeSelection timeWindow;
         private ExportFormat format = ExportFormat.HTML_AND_JSON;
         private int chatCategoryMask = CATEGORY_ALL;
         private FilterMode filterMode = FilterMode.BY_CATEGORY;
@@ -198,8 +219,25 @@ public final class ChatExportOptions {
         }
 
         public Builder timeRange(TimeRange timeRange) {
-            this.timeRange = timeRange;
+            this.timeRange = timeRange != null ? timeRange : TimeRange.ALL;
+            this.timeWindow = this.timeRange.toSelection();
             return this;
+        }
+
+        public Builder timeWindow(UiTimeRangeSelection timeWindow) {
+            this.timeWindow = timeWindow != null ? timeWindow : UiTimeRangeSelection.all();
+            this.timeRange = matchLegacyTimeRange(this.timeWindow);
+            return this;
+        }
+
+        private static TimeRange matchLegacyTimeRange(UiTimeRangeSelection w) {
+            if (w == null || w.isAll()) return TimeRange.ALL;
+            if (w.kind == UiTimeRangeSelection.Kind.RELATIVE && w.relativeUnit == DurationUnit.DAYS) {
+                for (TimeRange tr : TimeRange.values()) {
+                    if (tr.days == w.relativeAmount) return tr;
+                }
+            }
+            return TimeRange.ALL;
         }
 
         public Builder format(ExportFormat format) {

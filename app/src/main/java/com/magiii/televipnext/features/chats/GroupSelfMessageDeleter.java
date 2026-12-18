@@ -1,9 +1,7 @@
 package com.magiii.televipnext.features.chats;
 
 import android.app.Activity;
-import android.app.DatePickerDialog;
 import android.app.Dialog;
-import android.app.TimePickerDialog;
 import android.content.Context;
 import android.graphics.Color;
 import android.graphics.Typeface;
@@ -29,9 +27,13 @@ import com.magiii.televipnext.core.utils.AndroidHelpers;
 import com.magiii.televipnext.core.utils.MainThread;
 import com.magiii.televipnext.core.utils.Utils;
 import com.magiii.televipnext.design.components.UiVectorIcons;
+import com.magiii.televipnext.design.uikit.UiBottomSheet;
 import com.magiii.televipnext.design.uikit.UiDesign;
 import com.magiii.televipnext.design.uikit.UiDialog;
 import com.magiii.televipnext.design.uikit.UiSheetComponents;
+import com.magiii.televipnext.design.uikit.UiTimeRangePicker;
+import com.magiii.televipnext.design.uikit.UiTimeRangeSelection;
+import com.magiii.televipnext.design.uikit.UiTimeRangeSelection.DurationUnit;
 import com.magiii.televipnext.features.chats.export.ChatHistoryExporter;
 import com.magiii.televipnext.features.messages.deleted.ShowDeletedMessages;
 import com.magiii.televipnext.features.privacy.PrivacyShieldHooks;
@@ -50,7 +52,6 @@ import com.magiii.televipnext.telegram.virtuals.ui.ChatActivity;
 
 import java.text.DateFormat;
 import java.util.ArrayList;
-import java.util.Calendar;
 import java.util.Collections;
 import java.util.Date;
 import java.util.LinkedHashSet;
@@ -89,7 +90,6 @@ public final class GroupSelfMessageDeleter {
     private static final int MAX_FLOOD_WAIT_AUTO_RETRY_SEC = 15;
     private static final int MAX_FLOOD_WAIT_RETRIES = 3;
     private static final long SHOW_DELETED_ALLOW_TTL_MS = 15_000L;
-    private static final long TELEGRAM_LAUNCH_MIN_DATE_MS = 1375315200000L;
 
     private static final AtomicBoolean RUNNING = new AtomicBoolean(false);
 
@@ -326,59 +326,161 @@ public final class GroupSelfMessageDeleter {
                 ? resolveMigratedFromChatId(chatActivityObj, mc, dialogId)
                 : 0L;
 
-        showConfirmDialog(
+        showDeleteSelfSheet(
                 activity, account, dialogId, topicId, chatTitle,
-                adminRightsAvailable, migratedFromChatId, 0, true);
+                adminRightsAvailable, migratedFromChatId);
     }
 
-    private static void showConfirmDialog(
+    private static void showDeleteSelfSheet(
             Activity activity,
             int account,
             long dialogId,
             long topicId,
             String chatTitle,
             boolean adminRightsAvailable,
-            long migratedFromChatId,
-            int beforeDateSec,
-            boolean initialUseAdminFastPath) {
+            long migratedFromChatId) {
         if (activity == null || activity.isFinishing()) return;
 
-        boolean offerAdminToggle = adminRightsAvailable && beforeDateSec <= 0;
-        final boolean[] useAdminFastPath = { offerAdminToggle && initialUseAdminFastPath };
+        UiDesign.Palette p = UiDesign.Palette.of(Theme.isLight());
+        Typeface mediumTf = AndroidHelpers.mediumTypeface();
+        boolean rtl = Translator.isRtl();
+        int nowSec = resolveCurrentServerTimeSec(account);
 
-        String body;
-        if (beforeDateSec > 0) {
-            String dateLabel = formatCutoffDate(beforeDateSec);
-            body = topicId > 0L
-                    ? Translator.get(Keys.DeleteAllFromSelfConfirmBodyBeforeTopic, dateLabel, chatTitle)
-                    : Translator.get(Keys.DeleteAllFromSelfConfirmBodyBefore, dateLabel, chatTitle);
-        } else {
-            body = topicId > 0L
-                    ? Translator.get(Keys.DeleteAllFromSelfConfirmBodyTopic, chatTitle)
-                    : Translator.get(Keys.DeleteAllFromSelfConfirmBody, chatTitle);
+        String subtitle = topicId > 0L ? (chatTitle + " \u00B7 #" + topicId) : chatTitle;
+        UiBottomSheet sheet = UiBottomSheet.create(
+                activity, p, mediumTf,
+                Translator.get(Keys.DeleteAllFromSelfConfirmTitle),
+                subtitle, 0.86f, 680);
+        sheet.enableKeyboardInsets();
+
+        final boolean[] useAdminFastPath = {adminRightsAvailable};
+        final UiTimeRangeSelection[] chosenWindow = {UiTimeRangeSelection.all()};
+
+        // Card 1: Unified Time Range Picker (Quick relative presets + custom duration + iOS Wheels)
+        LinearLayout rangeCard = UiSheetComponents.createCard(activity, p);
+        rangeCard.addView(UiSheetComponents.createSectionHeaderRow(
+                activity, p, mediumTf, Translator.get(Keys.ExportTimeRangeLabel),
+                p.tokens.dangerRed, UiVectorIcons.ICON_MESSAGES));
+
+        LinearLayout pickerHost = new LinearLayout(activity);
+        pickerHost.setOrientation(LinearLayout.VERTICAL);
+        pickerHost.setPadding(
+                AndroidHelpers.dp(activity, 14), AndroidHelpers.dp(activity, 6),
+                AndroidHelpers.dp(activity, 14), AndroidHelpers.dp(activity, 14));
+
+        // Card 2: Dynamic destructive warning + optional admin fast-path toggle
+        LinearLayout infoCard = UiSheetComponents.createCard(activity, p);
+        TextView warningTv = new TextView(activity);
+        warningTv.setTextColor(p.textSecondary);
+        warningTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.4f);
+        warningTv.setLineSpacing(AndroidHelpers.dp(activity, 2.5f), 1f);
+        warningTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
+        warningTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+        warningTv.setPadding(
+                AndroidHelpers.dp(activity, 16), AndroidHelpers.dp(activity, 13),
+                AndroidHelpers.dp(activity, 16), AndroidHelpers.dp(activity, 13));
+        infoCard.addView(warningTv, UiSheetComponents.matchWrap());
+
+        View adminToggleWrap = null;
+        if (adminRightsAvailable) {
+            LinearLayout toggleHolder = new LinearLayout(activity);
+            toggleHolder.setOrientation(LinearLayout.VERTICAL);
+            toggleHolder.addView(UiSheetComponents.createDivider(activity, p));
+            View toggleRow = buildAdminFastPathToggle(activity, useAdminFastPath);
+            LinearLayout.LayoutParams tlp = UiSheetComponents.matchWrap();
+            tlp.setMargins(
+                    AndroidHelpers.dp(activity, 12), AndroidHelpers.dp(activity, 10),
+                    AndroidHelpers.dp(activity, 12), AndroidHelpers.dp(activity, 12));
+            toggleHolder.addView(toggleRow, tlp);
+            infoCard.addView(toggleHolder, UiSheetComponents.matchWrap());
+            adminToggleWrap = toggleHolder;
         }
+        final View finalAdminToggleWrap = adminToggleWrap;
 
-        UiDialog.Builder builder = new UiDialog.Builder(activity)
-                .setTitle(Translator.get(Keys.DeleteAllFromSelfConfirmTitle))
-                .setMessage(body)
-                .setPositiveButton(Translator.get(Keys.DeleteAllFromSelfConfirmBtn),
-                        () -> startBulkDelete(
-                                account, dialogId, topicId, beforeDateSec,
-                                offerAdminToggle && useAdminFastPath[0], migratedFromChatId))
-                .setPositiveDestructive(true)
-                .setNegativeButton(Translator.get(Keys.Cancel), null)
-                .setNeutralButton(
-                        Translator.get(beforeDateSec > 0
-                                ? Keys.DeleteAllFromSelfBeforeChange
-                                : Keys.DeleteAllFromSelfBefore),
-                        () -> showBeforeDatePickerDialog(
-                                activity, account, dialogId, topicId, chatTitle,
-                                adminRightsAvailable, migratedFromChatId, beforeDateSec, useAdminFastPath[0]));
+        Runnable syncWarningAndAdmin = () -> {
+            int cutoffSec = chosenWindow[0].resolveCutoffBeforeSec(nowSec);
+            if (cutoffSec > 0) {
+                String dateLabel = formatCutoffDate(cutoffSec);
+                warningTv.setText(topicId > 0L
+                        ? Translator.get(Keys.DeleteAllFromSelfConfirmBodyBeforeTopic, dateLabel, chatTitle)
+                        : Translator.get(Keys.DeleteAllFromSelfConfirmBodyBefore, dateLabel, chatTitle));
+            } else {
+                warningTv.setText(topicId > 0L
+                        ? Translator.get(Keys.DeleteAllFromSelfConfirmBodyTopic, chatTitle)
+                        : Translator.get(Keys.DeleteAllFromSelfConfirmBody, chatTitle));
+            }
+            if (finalAdminToggleWrap != null) {
+                finalAdminToggleWrap.setVisibility(cutoffSec <= 0 ? View.VISIBLE : View.GONE);
+            }
+        };
 
-        if (offerAdminToggle) {
-            builder.setView(buildAdminFastPathToggle(activity, useAdminFastPath));
-        }
-        builder.show();
+        UiTimeRangePicker.Config pickerCfg = UiTimeRangePicker.Config
+                .builder(UiTimeRangePicker.Mode.BEFORE_POINT)
+                .nowSec(nowSec)
+                .bounds(UiTimeRangeSelection.TELEGRAM_MIN_TIMESTAMP_SEC, nowSec)
+                .initialSelection(UiTimeRangeSelection.all())
+                .allSummaryLabel(Translator.get(Keys.DeleteAllFromSelfBeforeAll))
+                .quickPresets(
+                        new UiTimeRangePicker.Preset(
+                                Translator.get(Keys.DeleteAllFromSelfBeforeAll),
+                                UiTimeRangeSelection.all()),
+                        new UiTimeRangePicker.Preset(
+                                UiTimeRangePicker.formatDurationAmount(1, DurationUnit.HOURS),
+                                UiTimeRangeSelection.relative(1, DurationUnit.HOURS)),
+                        new UiTimeRangePicker.Preset(
+                                Translator.get(Keys.DeleteAllFromSelfBeforeDay),
+                                UiTimeRangeSelection.relative(1, DurationUnit.DAYS)),
+                        new UiTimeRangePicker.Preset(
+                                Translator.get(Keys.DeleteAllFromSelfBeforeWeek),
+                                UiTimeRangeSelection.relative(1, DurationUnit.WEEKS)),
+                        new UiTimeRangePicker.Preset(
+                                Translator.get(Keys.DeleteAllFromSelfBeforeMonth),
+                                UiTimeRangeSelection.relative(1, DurationUnit.MONTHS)))
+                .onSelectionChanged(sel -> {
+                    chosenWindow[0] = sel;
+                    syncWarningAndAdmin.run();
+                })
+                .build();
+        UiTimeRangePicker.Handle pickerHandle = UiTimeRangePicker.create(activity, p, mediumTf, rtl, pickerCfg);
+        pickerHost.addView(pickerHandle.root, UiSheetComponents.matchWrap());
+        rangeCard.addView(pickerHost, UiSheetComponents.matchWrap());
+        syncWarningAndAdmin.run();
+
+        sheet.content.addView(rangeCard, UiSheetComponents.matchWrap());
+        sheet.content.addView(infoCard, UiSheetComponents.topMarginLp(activity, 10));
+
+        // Pinned footer: Cancel + Destructive Delete CTA
+        LinearLayout footer = new LinearLayout(activity);
+        footer.setOrientation(LinearLayout.HORIZONTAL);
+        footer.setGravity(Gravity.CENTER_VERTICAL);
+        footer.setPadding(
+                AndroidHelpers.dp(activity, 16), AndroidHelpers.dp(activity, 10),
+                AndroidHelpers.dp(activity, 16), AndroidHelpers.dp(activity, 12));
+
+        TextView cancelBtn = UiSheetComponents.createActionButton(
+                activity, p, mediumTf, Translator.get(Keys.Cancel), UiSheetComponents.BUTTON_SECONDARY);
+        cancelBtn.setOnClickListener(v -> sheet.dismiss());
+
+        TextView deleteBtn = UiSheetComponents.createActionButton(
+                activity, p, mediumTf,
+                Translator.get(Keys.DeleteAllFromSelfConfirmBtn),
+                UiSheetComponents.BUTTON_DANGER);
+        deleteBtn.setOnClickListener(v -> {
+            UiTimeRangeSelection sel = pickerHandle.getSelection();
+            int resolvedBefore = sel.resolveCutoffBeforeSec(resolveCurrentServerTimeSec(account));
+            boolean allowAdmin = adminRightsAvailable && resolvedBefore <= 0 && useAdminFastPath[0];
+            sheet.dismiss();
+            startBulkDelete(account, dialogId, topicId, resolvedBefore, allowAdmin, migratedFromChatId);
+        });
+
+        LinearLayout.LayoutParams cLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        cLp.setMarginEnd(AndroidHelpers.dp(activity, 8));
+        LinearLayout.LayoutParams dLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.35f);
+        footer.addView(cancelBtn, cLp);
+        footer.addView(deleteBtn, dLp);
+        sheet.addPinnedFooter(footer, UiSheetComponents.matchWrap());
+
+        sheet.present(p.light);
     }
 
     private static View buildAdminFastPathToggle(Activity activity, boolean[] checkedHolder) {
@@ -460,161 +562,6 @@ public final class GroupSelfMessageDeleter {
             syncVisual.run();
         });
         return row;
-    }
-
-    private static void showBeforeDatePickerDialog(
-            Activity activity,
-            int account,
-            long dialogId,
-            long topicId,
-            String chatTitle,
-            boolean adminRightsAvailable,
-            long migratedFromChatId,
-            int currentBeforeSec,
-            boolean useAdminFastPath) {
-        if (activity == null || activity.isFinishing()) return;
-
-        UiDesign.Palette p = UiDesign.Palette.of(Theme.isLight());
-        Typeface mediumTf = AndroidHelpers.mediumTypeface();
-        boolean rtl = Translator.isRtl();
-        int nowSec = resolveCurrentServerTimeSec(account);
-
-        LinearLayout list = new LinearLayout(activity);
-        list.setOrientation(LinearLayout.VERTICAL);
-
-        final Dialog[] pickerHolder = new Dialog[1];
-        Runnable reopenWithCurrent = () -> showConfirmDialog(
-                activity, account, dialogId, topicId, chatTitle,
-                adminRightsAvailable, migratedFromChatId, currentBeforeSec, useAdminFastPath);
-
-        if (currentBeforeSec > 0) {
-            addDatePresetRow(activity, list, p, mediumTf, rtl,
-                    Translator.get(Keys.DeleteAllFromSelfBeforeAll), () -> {
-                        dismissQuietly(pickerHolder[0]);
-                        showConfirmDialog(
-                                activity, account, dialogId, topicId, chatTitle,
-                                adminRightsAvailable, migratedFromChatId, 0, useAdminFastPath);
-                    });
-        }
-        addDatePresetRow(activity, list, p, mediumTf, rtl,
-                Translator.get(Keys.DeleteAllFromSelfBeforeDay), () -> {
-                    dismissQuietly(pickerHolder[0]);
-                    showConfirmDialog(
-                            activity, account, dialogId, topicId, chatTitle,
-                            adminRightsAvailable, migratedFromChatId,
-                            computeCutoffTimestampSec(nowSec, PRESET_1_DAY), useAdminFastPath);
-                });
-        addDatePresetRow(activity, list, p, mediumTf, rtl,
-                Translator.get(Keys.DeleteAllFromSelfBeforeWeek), () -> {
-                    dismissQuietly(pickerHolder[0]);
-                    showConfirmDialog(
-                            activity, account, dialogId, topicId, chatTitle,
-                            adminRightsAvailable, migratedFromChatId,
-                            computeCutoffTimestampSec(nowSec, PRESET_1_WEEK), useAdminFastPath);
-                });
-        addDatePresetRow(activity, list, p, mediumTf, rtl,
-                Translator.get(Keys.DeleteAllFromSelfBeforeMonth), () -> {
-                    dismissQuietly(pickerHolder[0]);
-                    showConfirmDialog(
-                            activity, account, dialogId, topicId, chatTitle,
-                            adminRightsAvailable, migratedFromChatId,
-                            computeCutoffTimestampSec(nowSec, PRESET_1_MONTH), useAdminFastPath);
-                });
-        addDatePresetRow(activity, list, p, mediumTf, rtl,
-                Translator.get(Keys.DeleteAllFromSelfBeforeCustom), () -> {
-                    dismissQuietly(pickerHolder[0]);
-                    showCustomDateTimePicker(activity, currentBeforeSec, chosenSec -> showConfirmDialog(
-                            activity, account, dialogId, topicId, chatTitle,
-                            adminRightsAvailable, migratedFromChatId, chosenSec, useAdminFastPath),
-                            reopenWithCurrent);
-                });
-
-        pickerHolder[0] = new UiDialog.Builder(activity)
-                .setTitle(Translator.get(Keys.DeleteAllFromSelfBefore))
-                .setView(list)
-                .setNegativeButton(Translator.get(Keys.Cancel), reopenWithCurrent)
-                .show();
-    }
-
-    private static void addDatePresetRow(
-            Activity activity,
-            LinearLayout parent,
-            UiDesign.Palette p,
-            Typeface mediumTf,
-            boolean rtl,
-            String label,
-            Runnable onClick) {
-        TextView tv = new TextView(activity);
-        tv.setText(label);
-        tv.setTextColor(p.textPrimary);
-        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f);
-        tv.setTypeface(mediumTf);
-        tv.setGravity((rtl ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL);
-        tv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-        tv.setMinimumHeight(AndroidHelpers.dp(activity, 44));
-        tv.setPadding(
-                AndroidHelpers.dp(activity, 14),
-                AndroidHelpers.dp(activity, 10),
-                AndroidHelpers.dp(activity, 14),
-                AndroidHelpers.dp(activity, 10));
-        float r = AndroidHelpers.dp(activity, 10f);
-        tv.setBackground(UiDesign.createPillDrawable(p, r));
-        tv.setForeground(UiDesign.createPillRippleOverlay(p.ripple, r));
-        UiDesign.attachPressScale(tv);
-        tv.setOnClickListener(v -> onClick.run());
-
-        LinearLayout.LayoutParams lp = UiSheetComponents.matchWrap();
-        if (parent.getChildCount() > 0) {
-            lp.topMargin = AndroidHelpers.dp(activity, 8);
-        }
-        parent.addView(tv, lp);
-    }
-
-    private static void showCustomDateTimePicker(
-            Activity activity,
-            int initialSec,
-            java.util.function.IntConsumer onChosen,
-            Runnable onCancel) {
-        Calendar cal = Calendar.getInstance();
-        if (initialSec > 0) {
-            cal.setTimeInMillis(initialSec * 1000L);
-        }
-        final boolean[] pickedDate = { false };
-        DatePickerDialog dateDialog = new DatePickerDialog(
-                activity,
-                (view, year, month, dayOfMonth) -> {
-                    pickedDate[0] = true;
-                    cal.set(Calendar.YEAR, year);
-                    cal.set(Calendar.MONTH, month);
-                    cal.set(Calendar.DAY_OF_MONTH, dayOfMonth);
-                    final boolean[] pickedTime = { false };
-                    TimePickerDialog timeDialog = new TimePickerDialog(
-                            activity,
-                            (tView, hourOfDay, minute) -> {
-                                pickedTime[0] = true;
-                                cal.set(Calendar.HOUR_OF_DAY, hourOfDay);
-                                cal.set(Calendar.MINUTE, minute);
-                                cal.set(Calendar.SECOND, 0);
-                                int chosenSec = (int) Math.max(1L, cal.getTimeInMillis() / 1000L);
-                                onChosen.accept(chosenSec);
-                            },
-                            cal.get(Calendar.HOUR_OF_DAY),
-                            cal.get(Calendar.MINUTE),
-                            true);
-                    timeDialog.setOnCancelListener(d -> {
-                        if (!pickedTime[0] && onCancel != null) onCancel.run();
-                    });
-                    timeDialog.show();
-                },
-                cal.get(Calendar.YEAR),
-                cal.get(Calendar.MONTH),
-                cal.get(Calendar.DAY_OF_MONTH));
-        dateDialog.getDatePicker().setMinDate(TELEGRAM_LAUNCH_MIN_DATE_MS);
-        dateDialog.getDatePicker().setMaxDate(System.currentTimeMillis());
-        dateDialog.setOnCancelListener(d -> {
-            if (!pickedDate[0] && onCancel != null) onCancel.run();
-        });
-        dateDialog.show();
     }
 
     // -------------------------------------------------------------------------
