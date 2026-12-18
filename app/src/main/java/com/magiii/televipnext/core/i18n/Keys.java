@@ -2160,4 +2160,28 @@ public class Keys {
     public static final String DeleteAllFromSelfCancelled = "DeleteAllFromSelfCancelled";
     public static final String DeleteAllFromSelfRateLimited = "DeleteAllFromSelfRateLimited";
     public static final String DeleteAllFromSelfFailed = "DeleteAllFromSelfFailed";
+
+    // Unified range, duration, and wheel date/time pickers
+    public static final String PickerModeQuick = "PickerModeQuick";
+    public static final String PickerModeDateTime = "PickerModeDateTime";
+    public static final String PickerModeMessages = "PickerModeMessages";
+    public static final String PickerModeTime = "PickerModeTime";
+    public static final String PickerCustomDuration = "PickerCustomDuration";
+    public static final String PickerUnitHours = "PickerUnitHours";
+    public static final String PickerUnitDays = "PickerUnitDays";
+    public static final String PickerUnitWeeks = "PickerUnitWeeks";
+    public static final String PickerUnitMonths = "PickerUnitMonths";
+    public static final String PickerColDay = "PickerColDay";
+    public static final String PickerColMonth = "PickerColMonth";
+    public static final String PickerColYear = "PickerColYear";
+    public static final String PickerColHour = "PickerColHour";
+    public static final String PickerColMinute = "PickerColMinute";
+    public static final String PickerFromLabel = "PickerFromLabel";
+    public static final String PickerToLabel = "PickerToLabel";
+    public static final String PickerBeforeSummary = "PickerBeforeSummary";
+    public static final String PickerOlderThan = "PickerOlderThan";
+    public static final String PickerLastDuration = "PickerLastDuration";
+    public static final String PickerRelativeHours = "PickerRelativeHours";
+    public static final String PickerRelativeWeeks = "PickerRelativeWeeks";
+    public static final String PickerRelativeMonths = "PickerRelativeMonths";
 }

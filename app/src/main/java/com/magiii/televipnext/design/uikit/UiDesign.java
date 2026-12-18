@@ -1532,6 +1532,9 @@ public final class UiDesign {
                 int next = valueForX(event.getX());
                 if (next != value) {
                     value = next;
+                    if (((max - min) / step) <= 60) {
+                        performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK);
+                    }
                     invalidate();
                     if (listener != null) {
                         listener.onChanged(value, true, false);

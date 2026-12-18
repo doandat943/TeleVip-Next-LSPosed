@@ -157,26 +157,21 @@ public final class UiSheetComponents {
         public final LinearLayout container;
         public final UiDesign.UiSliderView slider;
         public final TextView valuePill;
-        private final IntFormatter formatter;
+        private final UiValuePickerRow.Handle handle;
 
-        SliderRow(
-                LinearLayout container,
-                UiDesign.UiSliderView slider,
-                TextView valuePill,
-                IntFormatter formatter) {
-            this.container = container;
-            this.slider = slider;
-            this.valuePill = valuePill;
-            this.formatter = formatter;
+        SliderRow(UiValuePickerRow.Handle handle) {
+            this.handle = handle;
+            this.container = handle.container;
+            this.slider = handle.slider;
+            this.valuePill = handle.valuePill;
         }
 
         public void syncValue(int value) {
-            slider.setValue(value);
-            valuePill.setText(formatter.format(value));
+            handle.setValue(value);
         }
 
         public void setInteractive(boolean interactive) {
-            slider.setEnabledState(interactive);
+            handle.setInteractive(interactive);
         }
     }
 
@@ -933,8 +928,9 @@ public final class UiSheetComponents {
     }
 
     /**
-     * Adds a standardized labeled slider row (title, optional description, live accent-tinted
-     * value pill, and {@link UiDesign.UiSliderView}) to {@code card}.
+     * Adds a standardized labeled slider row backed by {@link UiValuePickerRow}, providing a live
+     * tappable value pill, {@code - / +} precision stepper buttons, inline numeric entry, and a
+     * smooth {@link UiDesign.UiSliderView}.
      */
     public static SliderRow addSliderRow(
             Context ctx,
@@ -951,86 +947,75 @@ public final class UiSheetComponents {
             IntFormatter formatter,
             OnSliderChanged onChanged,
             boolean withDivider) {
-        if (withDivider) {
-            card.addView(createDivider(ctx, p));
-        }
+        return addSliderRow(
+                ctx, p, mediumTf, rtl, card, title, desc,
+                min, max, step, initialValue, formatter,
+                null, null, false, null, onChanged, withDivider);
+    }
+
+    /**
+     * Adds a standardized labeled slider row with custom inline direct-input parsing/formatting
+     * (for decimal ranges such as temperature or stop-indexed ranges such as max tokens).
+     */
+    public static SliderRow addSliderRow(
+            Context ctx,
+            UiDesign.Palette p,
+            Typeface mediumTf,
+            boolean rtl,
+            LinearLayout card,
+            String title,
+            String desc,
+            int min,
+            int max,
+            int step,
+            int initialValue,
+            IntFormatter formatter,
+            java.util.function.IntFunction<String> editTextFormatter,
+            UiValuePickerRow.DirectInputParser directParser,
+            boolean decimalKeyboard,
+            String inputHint,
+            OnSliderChanged onChanged,
+            boolean withDivider) {
         final IntFormatter safeFmt = formatter != null ? formatter : String::valueOf;
-
-        LinearLayout row = new LinearLayout(ctx);
-        row.setOrientation(LinearLayout.VERTICAL);
-        row.setPadding(dp(ctx, 16), dp(ctx, 12), dp(ctx, 16), dp(ctx, 10));
-
-        LinearLayout topRow = new LinearLayout(ctx);
-        topRow.setOrientation(LinearLayout.HORIZONTAL);
-        topRow.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
-        topRow.setGravity(Gravity.CENTER_VERTICAL);
-
-        LinearLayout textCol = new LinearLayout(ctx);
-        textCol.setOrientation(LinearLayout.VERTICAL);
-
-        TextView titleTv = new TextView(ctx);
-        titleTv.setText(title);
-        titleTv.setTextColor(p.textPrimary);
-        titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f);
-        titleTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
-        titleTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-        textCol.addView(titleTv, matchWrap());
-
-        if (desc != null && !desc.isEmpty()) {
-            TextView subTv = new TextView(ctx);
-            subTv.setText(desc);
-            subTv.setTextColor(p.textSecondary);
-            subTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.2f);
-            subTv.setLineSpacing(dp(ctx, 1.5f), 1f);
-            subTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
-            subTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-            LinearLayout.LayoutParams sLp = matchWrap();
-            sLp.topMargin = dp(ctx, 2);
-            textCol.addView(subTv, sLp);
+        UiValuePickerRow.Spec.Builder specBuilder = UiValuePickerRow.Spec
+                .builder(title, min, max, initialValue)
+                .desc(desc)
+                .step(step)
+                .slider(true)
+                .stepper(true)
+                .directEdit(true)
+                .decimalKeyboard(decimalKeyboard)
+                .inputHint(inputHint)
+                .formatter(safeFmt::format)
+                .onChanged((value, fromUser, finished) -> {
+                    if (onChanged != null) {
+                        onChanged.onChange(value, fromUser, finished);
+                    }
+                });
+        if (editTextFormatter != null) {
+            specBuilder.editTextFormatter(editTextFormatter);
         }
-
-        final TextView valPill = new TextView(ctx);
-        valPill.setText(safeFmt.format(initialValue));
-        valPill.setTextColor(p.tokens.accentText);
-        valPill.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
-        valPill.setTypeface(mediumTf);
-        valPill.setSingleLine(true);
-        GradientDrawable pillBg = new GradientDrawable();
-        pillBg.setColor(p.accentSoft);
-        pillBg.setCornerRadius(dp(ctx, 10));
-        valPill.setBackground(pillBg);
-        valPill.setPadding(dp(ctx, 10), dp(ctx, 4), dp(ctx, 10), dp(ctx, 4));
-
-        LinearLayout.LayoutParams textLp = new LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        if (rtl) {
-            LinearLayout.LayoutParams vLp = wrapWrap();
-            vLp.rightMargin = dp(ctx, 12);
-            topRow.addView(valPill, vLp);
-            topRow.addView(textCol, textLp);
-        } else {
-            textLp.rightMargin = dp(ctx, 12);
-            topRow.addView(textCol, textLp);
-            topRow.addView(valPill);
+        if (directParser != null) {
+            specBuilder.directParser(directParser);
         }
-        row.addView(topRow, matchWrap());
+        UiValuePickerRow.Handle handle = UiValuePickerRow.addTo(
+                ctx, p, mediumTf, rtl, card, specBuilder.build(), withDivider);
+        return new SliderRow(handle);
+    }
 
-        final UiDesign.UiSliderView slider = new UiDesign.UiSliderView(
-                ctx, p, min, max, step, initialValue, rtl);
-        LinearLayout.LayoutParams slLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(ctx, 42));
-        slLp.topMargin = dp(ctx, 4);
-        row.addView(slider, slLp);
-
-        slider.setOnValueChangeListener((value, fromUser, finished) -> {
-            valPill.setText(safeFmt.format(value));
-            if (onChanged != null) {
-                onChanged.onChange(value, fromUser, finished);
-            }
-        });
-
-        card.addView(row, matchWrap());
-        return new SliderRow(row, slider, valPill, safeFmt);
+    /**
+     * Adds a unified {@link UiValuePickerRow} (precision {@code - [value] +} stepper with inline
+     * direct edit, optional 1-tap presets, and optional slider) to {@code card}.
+     */
+    public static UiValuePickerRow.Handle addValuePickerRow(
+            Context ctx,
+            UiDesign.Palette p,
+            Typeface mediumTf,
+            boolean rtl,
+            LinearLayout card,
+            UiValuePickerRow.Spec spec,
+            boolean withDivider) {
+        return UiValuePickerRow.addTo(ctx, p, mediumTf, rtl, card, spec, withDivider);
     }
 
     /**

@@ -219,6 +219,19 @@ public final class UiSheetScope {
         return row;
     }
 
+    public UiValuePickerRow.Handle valuePicker(
+            LinearLayout card,
+            UiOptionSpec opt,
+            UiValuePickerRow.Spec spec,
+            boolean withDivider) {
+        UiValuePickerRow.Handle handle = UiValuePickerRow.addTo(
+                activity, palette, mediumTf, rtl, card, spec, withDivider);
+        if (opt != null) {
+            sheet.bindOption(handle.container, opt.id, Translator.get(opt.titleKey));
+        }
+        return handle;
+    }
+
     public TextView value(
             LinearLayout card,
             UiOptionSpec opt,

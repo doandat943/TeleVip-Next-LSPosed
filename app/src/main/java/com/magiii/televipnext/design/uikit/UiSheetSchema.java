@@ -583,6 +583,85 @@ public final class UiSheetSchema<S> {
                     withDivider);
         }
 
+        /**
+         * Adds a unified {@link UiValuePickerRow} combining 1-tap presets, {@code - [value] +}
+         * fine stepper, inline numeric typing, and an optional smooth slider.
+         */
+        public CardBuilder<S> intValue(
+                String optionId,
+                String titleKey,
+                String descKey,
+                int min,
+                int max,
+                int step,
+                int[] presets,
+                boolean showSlider,
+                IntFunction<String> labelFormatter,
+                ToIntFunction<S> valueGetter,
+                ObjIntConsumer<S> valueSetter) {
+            return intValue(
+                    optionId, titleKey, descKey, min, max, step, presets, showSlider,
+                    labelFormatter, valueGetter, valueSetter, defaultDivider());
+        }
+
+        public CardBuilder<S> intValue(
+                String optionId,
+                String titleKey,
+                String descKey,
+                int min,
+                int max,
+                int step,
+                int[] presets,
+                boolean showSlider,
+                IntFunction<String> labelFormatter,
+                ToIntFunction<S> valueGetter,
+                ObjIntConsumer<S> valueSetter,
+                boolean withDivider) {
+            final UiOptionSpec opt = UiOptionSpec.of(optionId, titleKey, descKey);
+            final int[] presetsCopy = presets != null ? presets.clone() : null;
+            items.add(new ItemSpec<S>() {
+                @Override
+                public UiOptionSpec optionSpec() {
+                    return opt;
+                }
+
+                @Override
+                public void render(
+                        UiSheetScope ui,
+                        LinearLayout card,
+                        S state,
+                        Runnable ensureMasterEnabled,
+                        Runnable persist,
+                        Runnable onChanged,
+                        List<Runnable> refreshHooks) {
+                    ui.sheet.enableKeyboardInsets();
+                    String title = Translator.get(opt.titleKey);
+                    String desc = opt.descKey != null ? Translator.get(opt.descKey) : null;
+                    UiValuePickerRow.Spec spec = UiValuePickerRow.Spec
+                            .builder(title, min, max, valueGetter.applyAsInt(state))
+                            .desc(desc)
+                            .step(step)
+                            .presets(presetsCopy)
+                            .slider(showSlider)
+                            .stepper(true)
+                            .directEdit(true)
+                            .formatter(labelFormatter)
+                            .onChanged((val, fromUser, finished) -> {
+                                if (!fromUser) return;
+                                valueSetter.accept(state, val);
+                                if (finished) {
+                                    ensureMasterEnabled.run();
+                                    persist.run();
+                                }
+                            })
+                            .build();
+                    UiValuePickerRow.Handle handle = ui.valuePicker(card, opt, spec, withDivider);
+                    refreshHooks.add(() -> handle.setValue(valueGetter.applyAsInt(state)));
+                }
+            });
+            return this;
+        }
+
         public CardBuilder<S> value(
                 String optionId,
                 String titleKey,
