@@ -136,6 +136,7 @@ public final class ChatToolsHubSheet {
             for (int i = 0; i < active.size(); i++) {
                 final ChatMenuHubHooks.ChatMenuAction action = active.get(i);
                 actionItems.add(MenuHubSheetUi.HubActionItem.builder(action.resolveLabel(ctx), action.accentColor)
+                        .danger(action.danger)
                         .badge(action.resolveBadge(ctx))
                         .icons(action.resolveIconNames(ctx), action.vectorIcon)
                         .pinning(
@@ -196,6 +197,7 @@ public final class ChatToolsHubSheet {
             List<MenuHubSheetUi.HubActionItem> hiddenItems = new ArrayList<>(hidden.size());
             for (ChatMenuHubHooks.ChatMenuAction action : hidden) {
                 hiddenItems.add(MenuHubSheetUi.HubActionItem.builder(action.resolveLabel(ctx), action.accentColor)
+                        .danger(action.danger)
                         .badge(action.resolveBadge(ctx))
                         .icons(action.resolveIconNames(ctx), action.vectorIcon)
                         .onRestore(editMode[0] ? () -> {

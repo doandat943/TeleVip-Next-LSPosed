@@ -179,7 +179,7 @@ public class MenuHubTest {
             assertFalse(MenuHubConfig.isMainHidden(s, meta.id));
         }
 
-        assertEquals(17, MenuHubConfig.CHAT_ACTION_META.size());
+        assertEquals(18, MenuHubConfig.CHAT_ACTION_META.size());
         for (MenuHubConfig.ActionMeta meta : MenuHubConfig.CHAT_ACTION_META) {
             assertFalse("Expected unpinned default for " + meta.id, meta.defaultPinned);
             assertFalse("Expected visible default for " + meta.id, meta.defaultHidden);
@@ -457,8 +457,8 @@ public class MenuHubTest {
             assertTrue("Signed-byte violation for " + meta.id + ": " + meta.numericId,
                     meta.numericId >= -128 && meta.numericId <= -2);
         }
-        assertEquals(17, chatIds.size());
-        assertEquals(19, chatMenuIds.size());
+        assertEquals(18, chatIds.size());
+        assertEquals(20, chatMenuIds.size());
 
         for (Integer mainMenuId : mainMenuIds) {
             assertFalse("Main menu ID collides with chat menu ID: " + mainMenuId,
@@ -466,7 +466,7 @@ public class MenuHubTest {
         }
 
         List<ChatMenuHubHooks.ChatMenuAction> registeredChat = ChatMenuHubHooks.getRegisteredActions();
-        assertEquals(17, registeredChat.size());
+        assertEquals(18, registeredChat.size());
 
         Set<String> msgIds = new HashSet<>();
         Set<Integer> msgOptIds = new HashSet<>();

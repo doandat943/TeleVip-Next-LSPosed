@@ -15,6 +15,7 @@ import com.magiii.televipnext.features.chats.export.ChatHistoryExporter;
 import com.magiii.televipnext.features.chats.ChatNavigationHelper;
 import com.magiii.televipnext.features.chats.ChatSenderSearchHelper;
 import com.magiii.televipnext.features.chats.ChatComposerHooks;
+import com.magiii.televipnext.features.chats.GroupSelfMessageDeleter;
 import com.magiii.televipnext.features.filters.MessageFilterHooks;
 import com.magiii.televipnext.features.ghost.GhostActions;
 import com.magiii.televipnext.features.ghost.GhostChatMenu;
@@ -93,6 +94,7 @@ public final class ChatMenuHubHooks {
         public final String titleKey;
         public final int vectorIcon;
         public final int accentColor;
+        public final boolean danger;
         private final String[] iconNames;
         private final Function<ChatMenuContext, String[]> dynamicIconNames;
         public final Predicate<ChatMenuContext> isAvailable;
@@ -113,6 +115,24 @@ public final class ChatMenuHubHooks {
                 Function<ChatMenuContext, String> labelResolver,
                 Function<ChatMenuContext, String> badgeResolver,
                 Consumer<ChatMenuContext> executor) {
+            this(id, menuId, group, titleKey, iconNames, dynamicIconNames,
+                    vectorIcon, accentColor, false, isAvailable, labelResolver, badgeResolver, executor);
+        }
+
+        ChatMenuAction(
+                String id,
+                int menuId,
+                String group,
+                String titleKey,
+                String[] iconNames,
+                Function<ChatMenuContext, String[]> dynamicIconNames,
+                int vectorIcon,
+                int accentColor,
+                boolean danger,
+                Predicate<ChatMenuContext> isAvailable,
+                Function<ChatMenuContext, String> labelResolver,
+                Function<ChatMenuContext, String> badgeResolver,
+                Consumer<ChatMenuContext> executor) {
             this.id = id;
             this.menuId = menuId;
             this.group = group;
@@ -121,6 +141,7 @@ public final class ChatMenuHubHooks {
             this.dynamicIconNames = dynamicIconNames;
             this.vectorIcon = vectorIcon;
             this.accentColor = accentColor;
+            this.danger = danger;
             this.isAvailable = isAvailable;
             this.labelResolver = labelResolver;
             this.badgeResolver = badgeResolver;
@@ -310,6 +331,14 @@ public final class ChatMenuHubHooks {
                 null,
                 ctx -> PerChatWallpaperSheet.badgeLabelForChat(ctx.account, ctx.dialogId),
                 ctx -> PerChatWallpaperSheet.show(ctx.chatActivityObj, ctx.account, ctx.dialogId)));
+
+        list.add(new ChatMenuAction(
+                MenuHubConfig.CHAT_DELETE_ALL_FROM_SELF, -103, MenuHubConfig.GROUP_CHAT_TOOLS, Keys.DeleteAllFromSelf,
+                new String[]{"msg_delete", "msg_clear"},
+                null, UiVectorIcons.ICON_VAULT, 0xFFEF4444, true,
+                ctx -> GroupSelfMessageDeleter.isAvailableForChat(ctx.account, ctx.dialogId),
+                null, null,
+                ctx -> GroupSelfMessageDeleter.promptDeleteAllFromSelf(ctx.chatActivityObj, ctx.account, ctx.dialogId)));
 
         ACTIONS = Collections.unmodifiableList(list);
         Map<String, ChatMenuAction> byId = new LinkedHashMap<>();

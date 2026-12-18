@@ -84,6 +84,12 @@ public final class PrivacyShieldHooks {
         }
     }
 
+    public static boolean isReceiveOnlyActive() {
+        if (duressSessionActive) return true;
+        PrivacyShieldConfig.State cfg = PrivacyShieldConfig.load();
+        return cfg != null && cfg.enabled && cfg.receiveOnlyMode;
+    }
+
     public static long getTotalBlockedCount() {
         return BLOCKED_ANALYTICS.get()
                 + BLOCKED_CALL_DEBUG.get()

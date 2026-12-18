@@ -55,7 +55,7 @@ public final class MenuHubConfig {
     public static final String MAIN_HIDDEN_CHATS = "main.hidden_chats";
 
     // -------------------------------------------------------------------------
-    // 17 Chat ⋮ overflow action IDs
+    // 18 Chat ⋮ overflow action IDs
     // -------------------------------------------------------------------------
 
     public static final String CHAT_GHOST_MODE = "chat.ghost_mode";
@@ -75,6 +75,7 @@ public final class MenuHubConfig {
     public static final String CHAT_MESSAGE_FILTERS = "chat.message_filters";
     public static final String CHAT_EXPORT_HISTORY = "chat.export_history";
     public static final String CHAT_WALLPAPER = "chat.wallpaper";
+    public static final String CHAT_DELETE_ALL_FROM_SELF = "chat.delete_all_from_self";
 
     // -------------------------------------------------------------------------
     // 23 Message context menu action IDs
@@ -184,6 +185,7 @@ public final class MenuHubConfig {
         chat.add(new ActionMeta(CHAT_MESSAGE_FILTERS, -119, GROUP_CHAT_TOOLS, false, false, Keys.MessageFilters));
         chat.add(new ActionMeta(CHAT_EXPORT_HISTORY, -113, GROUP_CHAT_TOOLS, false, false, Keys.ExportChatHistory));
         chat.add(new ActionMeta(CHAT_WALLPAPER, -105, GROUP_CHAT_TOOLS, false, false, Keys.PerChatWallpaperTitle));
+        chat.add(new ActionMeta(CHAT_DELETE_ALL_FROM_SELF, -103, GROUP_CHAT_TOOLS, false, false, Keys.DeleteAllFromSelf));
         CHAT_ACTION_META = Collections.unmodifiableList(chat);
 
         Map<String, ActionMeta> chatMap = new LinkedHashMap<>();

@@ -128,6 +128,9 @@ public class Telegram1346MappingIntegrationTest {
         assertEquals(ClassNames.TL_UPDATE_NEW_CHANNEL_MESSAGE, tlClasses.get(ClassNames.TL_UPDATE_NEW_CHANNEL_MESSAGE));
         assertEquals(ClassNames.TL_UPDATE_NEW_SCHEDULED_MESSAGE, tlClasses.get(ClassNames.TL_UPDATE_NEW_SCHEDULED_MESSAGE));
         assertEquals(ClassNames.TLRPC_UPDATES, tlClasses.get(ClassNames.TLRPC_UPDATES));
+        // Schema 215 group self-message deletion TL constructors
+        assertEquals(ClassNames.TL_CHANNELS_DELETE_MESSAGES, tlClasses.get(ClassNames.TL_CHANNELS_DELETE_MESSAGES));
+        assertEquals(ClassNames.TL_MESSAGES_DELETE_MESSAGES, tlClasses.get(ClassNames.TL_MESSAGES_DELETE_MESSAGES));
     }
 
     @Test

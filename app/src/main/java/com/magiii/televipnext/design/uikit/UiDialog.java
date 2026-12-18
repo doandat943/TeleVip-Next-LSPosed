@@ -87,6 +87,7 @@ public final class UiDialog {
         private boolean customViewScrollable = false;
         private CharSequence positiveText;
         private Runnable positiveAction;
+        private boolean positiveDestructive = false;
         private CharSequence negativeText;
         private Runnable negativeAction;
         private CharSequence neutralText;
@@ -132,6 +133,11 @@ public final class UiDialog {
         public Builder setPositiveButton(CharSequence text, Runnable onClick) {
             this.positiveText = text;
             this.positiveAction = onClick;
+            return this;
+        }
+
+        public Builder setPositiveDestructive(boolean destructive) {
+            this.positiveDestructive = destructive;
             return this;
         }
 
@@ -252,13 +258,13 @@ public final class UiDialog {
                     btnRow.setGravity(Gravity.CENTER_VERTICAL);
 
                     if (hasPos && hasNeg) {
-                        TextView posBtn = createActionPill(activity, p, mediumTf, positiveText, true, AndroidHelpers.dp(activity, 42));
+                        TextView posBtn = createActionPill(activity, p, mediumTf, positiveText, true, positiveDestructive, AndroidHelpers.dp(activity, 42));
                         posBtn.setOnClickListener(v -> {
                             dialog.dismiss();
                             if (positiveAction != null) positiveAction.run();
                         });
 
-                        TextView negBtn = createActionPill(activity, p, mediumTf, negativeText, false, AndroidHelpers.dp(activity, 42));
+                        TextView negBtn = createActionPill(activity, p, mediumTf, negativeText, false, false, AndroidHelpers.dp(activity, 42));
                         negBtn.setOnClickListener(v -> {
                             dialog.dismiss();
                             if (negativeAction != null) negativeAction.run();
@@ -276,7 +282,7 @@ public final class UiDialog {
                             btnRow.addView(posBtn, secondLp);
                         }
                     } else if (hasPos) {
-                        TextView posBtn = createActionPill(activity, p, mediumTf, positiveText, true, AndroidHelpers.dp(activity, 42));
+                        TextView posBtn = createActionPill(activity, p, mediumTf, positiveText, true, positiveDestructive, AndroidHelpers.dp(activity, 42));
                         posBtn.setOnClickListener(v -> {
                             dialog.dismiss();
                             if (positiveAction != null) positiveAction.run();
@@ -284,7 +290,7 @@ public final class UiDialog {
                         btnRow.addView(posBtn, new LinearLayout.LayoutParams(
                                 ViewGroup.LayoutParams.MATCH_PARENT, AndroidHelpers.dp(activity, 42)));
                     } else {
-                        TextView negBtn = createActionPill(activity, p, mediumTf, negativeText, false, AndroidHelpers.dp(activity, 42));
+                        TextView negBtn = createActionPill(activity, p, mediumTf, negativeText, false, false, AndroidHelpers.dp(activity, 42));
                         negBtn.setOnClickListener(v -> {
                             dialog.dismiss();
                             if (negativeAction != null) negativeAction.run();
@@ -421,7 +427,7 @@ public final class UiDialog {
     }
 
     private static TextView createActionPill(
-            Context ctx, UiDesign.Palette p, Typeface mediumTf, CharSequence label, boolean primary, int heightPx) {
+            Context ctx, UiDesign.Palette p, Typeface mediumTf, CharSequence label, boolean primary, boolean destructive, int heightPx) {
         TextView btn = new TextView(ctx);
         btn.setText(label);
         btn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f);
@@ -433,7 +439,16 @@ public final class UiDialog {
         btn.setMinHeight(heightPx);
 
         float pillRadius = AndroidHelpers.dp(ctx, p.usesFloatingChrome ? 14f : 10f);
-        if (primary) {
+        if (primary && destructive) {
+            int dangerBg = p.tokens.dangerRed;
+            int onDanger = ContrastGuard.bestOnColor(dangerBg);
+            android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+            bg.setCornerRadius(pillRadius);
+            bg.setColor(dangerBg);
+            btn.setBackground(bg);
+            btn.setForeground(UiDesign.createPillRippleOverlay(ContrastGuard.withAlpha(onDanger, 46), pillRadius));
+            btn.setTextColor(onDanger);
+        } else if (primary) {
             int onAccent = p.tokens.onAccentText;
             btn.setBackground(UiDesign.createPrimaryButtonDrawable(p, pillRadius));
             btn.setForeground(UiDesign.createPillRippleOverlay(ContrastGuard.withAlpha(onAccent, 46), pillRadius));

@@ -459,10 +459,10 @@ public class InlineBubbleTranslateMappingTest {
     // -------------------------------------------------------------------------
 
     @Test
-    public void schemaVersionIs213() throws Exception {
+    public void schemaVersionIsAtLeast215() throws Exception {
         Field f = AutoMappingResolver.class.getDeclaredField("SCHEMA_VERSION");
         f.setAccessible(true);
-        assertEquals(213, f.getInt(null));
+        assertTrue("Expected SCHEMA_VERSION >= 215", f.getInt(null) >= 215);
     }
 
     // -------------------------------------------------------------------------

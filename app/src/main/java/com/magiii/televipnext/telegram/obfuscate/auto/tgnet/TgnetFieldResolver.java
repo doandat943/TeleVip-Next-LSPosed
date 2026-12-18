@@ -749,6 +749,36 @@ final class TgnetFieldResolver {
             if (cf != null) ctx.addField("TLRPC$TL_channels_leaveChannel", "channel", cf);
         }
 
+        // 7b. TL_channels_deleteMessages (channel, id) & TL_messages_deleteMessages (flags, id, revoke)
+        String delChDesc = ctx.classMap.containsKey(ClassNames.TL_CHANNELS_DELETE_MESSAGES)
+                ? found.get(ClassNames.TL_CHANNELS_DELETE_MESSAGES) : null;
+        if (delChDesc != null) {
+            if (inputChannelBaseDesc != null && !MappingContext.hasFieldNamed(scanner, delChDesc, "channel")) {
+                String cf = scanner.findSingleField(delChDesc, false, inputChannelBaseDesc);
+                if (cf != null) ctx.addField("TLRPC$TL_channels_deleteMessages", "channel", cf);
+            }
+            if (!MappingContext.hasFieldNamed(scanner, delChDesc, "id")) {
+                String idf = scanner.findSingleField(delChDesc, false, "Ljava/util/ArrayList;");
+                if (idf != null) ctx.addField("TLRPC$TL_channels_deleteMessages", "id", idf);
+            }
+        }
+        String delMsgDesc = ctx.classMap.containsKey(ClassNames.TL_MESSAGES_DELETE_MESSAGES)
+                ? found.get(ClassNames.TL_MESSAGES_DELETE_MESSAGES) : null;
+        if (delMsgDesc != null) {
+            if (!MappingContext.hasFieldNamed(scanner, delMsgDesc, "flags")) {
+                String ff = scanner.findSingleField(delMsgDesc, false, "I");
+                if (ff != null) ctx.addField("TLRPC$TL_messages_deleteMessages", "flags", ff);
+            }
+            if (!MappingContext.hasFieldNamed(scanner, delMsgDesc, "id")) {
+                String idf = scanner.findSingleField(delMsgDesc, false, "Ljava/util/ArrayList;");
+                if (idf != null) ctx.addField("TLRPC$TL_messages_deleteMessages", "id", idf);
+            }
+            if (!MappingContext.hasFieldNamed(scanner, delMsgDesc, "revoke")) {
+                String rf = scanner.findSingleField(delMsgDesc, false, "Z");
+                if (rf != null) ctx.addField("TLRPC$TL_messages_deleteMessages", "revoke", rf);
+            }
+        }
+
         // 8. Outgoing message read time tracking & display:
         //    TL_updateReadHistoryOutbox, TL_updateReadChannelOutbox, TL_updateEncryptedMessagesRead,
         //    TL_messages_getOutboxReadDate, TL_outboxReadDate

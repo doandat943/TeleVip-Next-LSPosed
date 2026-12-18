@@ -226,7 +226,7 @@ public class ShowDeletedMessages {
         return null;
     }
 
-    static boolean replayNativeMarkMessagesAsDeleted(MessagesStorage ms, long channelId, ArrayList<Integer> ids) {
+    public static boolean replayNativeMarkMessagesAsDeleted(MessagesStorage ms, long channelId, ArrayList<Integer> ids) {
         if (ms == null || ids == null || ids.isEmpty()) return false;
         Object msObj = ms.getMessagesStorageObject();
         if (msObj == null) return false;

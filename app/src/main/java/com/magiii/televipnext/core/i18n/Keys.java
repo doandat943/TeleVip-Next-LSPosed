@@ -2134,4 +2134,19 @@ public class Keys {
     public static final String SpecialContactsUserOnlyToast = "SpecialContactsUserOnlyToast";
     public static final String UpdateWhatsNewDesc = "UpdateWhatsNewDesc";
     public static final String VaultLockBiometricSubtitle = "VaultLockBiometricSubtitle";
+
+    // Delete all messages from yourself in groups
+    public static final String DeleteAllFromSelf = "DeleteAllFromSelf";
+    public static final String DeleteAllFromSelfConfirmTitle = "DeleteAllFromSelfConfirmTitle";
+    public static final String DeleteAllFromSelfConfirmBody = "DeleteAllFromSelfConfirmBody";
+    public static final String DeleteAllFromSelfConfirmBodyTopic = "DeleteAllFromSelfConfirmBodyTopic";
+    public static final String DeleteAllFromSelfConfirmBtn = "DeleteAllFromSelfConfirmBtn";
+    public static final String DeleteAllFromSelfSearching = "DeleteAllFromSelfSearching";
+    public static final String DeleteAllFromSelfDeleting = "DeleteAllFromSelfDeleting";
+    public static final String DeleteAllFromSelfWaiting = "DeleteAllFromSelfWaiting";
+    public static final String DeleteAllFromSelfDone = "DeleteAllFromSelfDone";
+    public static final String DeleteAllFromSelfNoneFound = "DeleteAllFromSelfNoneFound";
+    public static final String DeleteAllFromSelfCancelled = "DeleteAllFromSelfCancelled";
+    public static final String DeleteAllFromSelfRateLimited = "DeleteAllFromSelfRateLimited";
+    public static final String DeleteAllFromSelfFailed = "DeleteAllFromSelfFailed";
 }
