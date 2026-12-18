@@ -89,6 +89,16 @@ public class Telegram1346MappingIntegrationTest {
         assertEquals("SendingMediaInfo#hasMediaSpoilers", "u", fieldMap.get("SendingMediaInfo#hasMediaSpoilers"));
         assertNotNull("TLRPC$MessageMedia#spoiler", fieldMap.get("TLRPC$MessageMedia#spoiler"));
 
+        // Schema 214 DownloadSpeed byte-budget & FileLoadOperation mappings (PR #14 hardened)
+        assertEquals("FileLoadOperation#updateParams", "r", methodMap.get("FileLoadOperation#updateParams"));
+        assertEquals("FileLoadOperation#updateDownloadByteBudget", "q", methodMap.get("FileLoadOperation#updateDownloadByteBudget"));
+        assertEquals("FileLoadOperation#useDownloadByteBudget", "f", fieldMap.get("FileLoadOperation#useDownloadByteBudget"));
+        assertEquals("FileLoadOperation#downloadConnectionsCount", "g", fieldMap.get("FileLoadOperation#downloadConnectionsCount"));
+        assertEquals("FileLoadOperation#currentMaxDownloadRequests", "k0", fieldMap.get("FileLoadOperation#currentMaxDownloadRequests"));
+        assertEquals("FileLoadOperation#currentDownloadChunkSize", "j0", fieldMap.get("FileLoadOperation#currentDownloadChunkSize"));
+        assertEquals("FileLoadOperation#isStory", "j", fieldMap.get("FileLoadOperation#isStory"));
+        assertEquals("FileLoadOperation#forceSmallChunk", "e", fieldMap.get("FileLoadOperation#forceSmallChunk"));
+
         // Verify TgnetConstructorResolver resolves all new R8-tgnet constructor IDs directly on TG 13.4.6 DEX
         Map<String, String> tlClasses = new HashMap<>();
         Map<String, String> tlFields = new HashMap<>();
@@ -160,5 +170,14 @@ public class Telegram1346MappingIntegrationTest {
         assertNotNull("ProfileActivity#updateRowsIds", methodMap.get("ProfileActivity#updateRowsIds"));
         assertNotNull("ProfileActivity$ListAdapter", classMap.get(ClassNames.PROFILE_LIST_ADAPTER));
         assertNotNull("ProfileActivity$DiffCallback", classMap.get(ClassNames.PROFILE_DIFF_CALLBACK));
+
+        // Schema 214 DownloadSpeed byte-budget mappings on Forkgram Classic
+        assertNotNull("FileLoadOperation#updateDownloadByteBudget", methodMap.get("FileLoadOperation#updateDownloadByteBudget"));
+        assertNotNull("FileLoadOperation#useDownloadByteBudget", fieldMap.get("FileLoadOperation#useDownloadByteBudget"));
+        assertNotNull("FileLoadOperation#downloadConnectionsCount", fieldMap.get("FileLoadOperation#downloadConnectionsCount"));
+        assertNotNull("FileLoadOperation#currentMaxDownloadRequests", fieldMap.get("FileLoadOperation#currentMaxDownloadRequests"));
+        assertNotNull("FileLoadOperation#currentDownloadChunkSize", fieldMap.get("FileLoadOperation#currentDownloadChunkSize"));
+        assertNotNull("FileLoadOperation#isStory", fieldMap.get("FileLoadOperation#isStory"));
+        assertNotNull("FileLoadOperation#forceSmallChunk", fieldMap.get("FileLoadOperation#forceSmallChunk"));
     }
 }

@@ -123,47 +123,200 @@ public final class CoreUtilitiesResolver {
         // FileLoadOperation (exact field names first to avoid ExteraGram write-order swap!)
         String fileLoadOpDesc = findFileLoadOperation(scanner);
         if (fileLoadOpDesc != null) {
-            ctx.addClass(ClassNames.FILE_LOAD_OPERATION, fileLoadOpDesc);
-            boolean hasExactChunk = MappingContext.hasFieldNamed(scanner, fileLoadOpDesc, "downloadChunkSizeBig");
-            boolean hasExactMaxReq = MappingContext.hasFieldNamed(scanner, fileLoadOpDesc, "maxDownloadRequests");
-            boolean hasExactMaxReqBig = MappingContext.hasFieldNamed(scanner, fileLoadOpDesc, "maxDownloadRequestsBig");
-            boolean hasExactMaxCdn = MappingContext.hasFieldNamed(scanner, fileLoadOpDesc, "maxCdnParts");
-            if (hasExactChunk) ctx.addField("FileLoadOperation", "downloadChunkSizeBig", "downloadChunkSizeBig");
-            if (hasExactMaxReq) ctx.addField("FileLoadOperation", "maxDownloadRequests", "maxDownloadRequests");
-            if (hasExactMaxReqBig) ctx.addField("FileLoadOperation", "maxDownloadRequestsBig", "maxDownloadRequestsBig");
-            if (hasExactMaxCdn) ctx.addField("FileLoadOperation", "maxCdnParts", "maxCdnParts");
+            resolveFileLoadOperation(ctx, scanner, fileLoadOpDesc);
+        }
+    }
 
-            for (DexScanner.MethodInfo m : scanner.getMethods(fileLoadOpDesc)) {
-                if (!m.isStatic && "V".equals(m.returnDesc) && m.paramDescs.length == 0
-                        && m.getInsnsSize() > 15 && m.getInsnsSize() < 200) {
-                    List<DexScanner.FieldInfo> writes = scanner.getWrittenFieldsInMethod(
-                            fileLoadOpDesc, m.name, new String[0], fileLoadOpDesc);
-                    int intWrites = 0;
+    private static void resolveFileLoadOperation(
+            MappingContext ctx, DexScanner scanner, String fileLoadOpDesc) {
+        ctx.addClass(ClassNames.FILE_LOAD_OPERATION, fileLoadOpDesc);
+        boolean hasExactChunk = MappingContext.hasFieldNamed(scanner, fileLoadOpDesc, "downloadChunkSizeBig");
+        boolean hasExactMaxReq = MappingContext.hasFieldNamed(scanner, fileLoadOpDesc, "maxDownloadRequests");
+        boolean hasExactMaxReqBig = MappingContext.hasFieldNamed(scanner, fileLoadOpDesc, "maxDownloadRequestsBig");
+        boolean hasExactMaxCdn = MappingContext.hasFieldNamed(scanner, fileLoadOpDesc, "maxCdnParts");
+        boolean hasExactUseBudget = MappingContext.hasFieldNamed(scanner, fileLoadOpDesc, "useDownloadByteBudget");
+        boolean hasExactConnCount = MappingContext.hasFieldNamed(scanner, fileLoadOpDesc, "downloadConnectionsCount");
+        boolean hasExactCurMaxReq = MappingContext.hasFieldNamed(scanner, fileLoadOpDesc, "currentMaxDownloadRequests");
+        boolean hasExactCurChunk = MappingContext.hasFieldNamed(scanner, fileLoadOpDesc, "currentDownloadChunkSize");
+        boolean hasExactIsStory = MappingContext.hasFieldNamed(scanner, fileLoadOpDesc, "isStory");
+        boolean hasExactForceSmall = MappingContext.hasFieldNamed(scanner, fileLoadOpDesc, "forceSmallChunk");
+
+        if (hasExactChunk) ctx.addField("FileLoadOperation", "downloadChunkSizeBig", "downloadChunkSizeBig");
+        if (hasExactMaxReq) ctx.addField("FileLoadOperation", "maxDownloadRequests", "maxDownloadRequests");
+        if (hasExactMaxReqBig) ctx.addField("FileLoadOperation", "maxDownloadRequestsBig", "maxDownloadRequestsBig");
+        if (hasExactMaxCdn) ctx.addField("FileLoadOperation", "maxCdnParts", "maxCdnParts");
+        if (hasExactUseBudget) ctx.addField("FileLoadOperation", "useDownloadByteBudget", "useDownloadByteBudget");
+        if (hasExactConnCount) ctx.addField("FileLoadOperation", "downloadConnectionsCount", "downloadConnectionsCount");
+        if (hasExactCurMaxReq) ctx.addField("FileLoadOperation", "currentMaxDownloadRequests", "currentMaxDownloadRequests");
+        if (hasExactCurChunk) ctx.addField("FileLoadOperation", "currentDownloadChunkSize", "currentDownloadChunkSize");
+        if (hasExactIsStory) ctx.addField("FileLoadOperation", "isStory", "isStory");
+        if (hasExactForceSmall) ctx.addField("FileLoadOperation", "forceSmallChunk", "forceSmallChunk");
+
+        List<DexScanner.MethodInfo> methods = scanner.getMethods(fileLoadOpDesc);
+        List<DexScanner.FieldInfo> declared = scanner.getFields(fileLoadOpDesc);
+
+        DexScanner.MethodInfo paramsMethod = null;
+        List<String> paramsFields = new ArrayList<>();
+        for (DexScanner.MethodInfo m : methods) {
+            if (!m.isStatic && "V".equals(m.returnDesc) && m.paramDescs.length == 0
+                    && m.getInsnsSize() > 15 && m.getInsnsSize() < 200) {
+                List<DexScanner.FieldInfo> writes = scanner.getWrittenFieldsInMethod(
+                        fileLoadOpDesc, m.name, new String[0], fileLoadOpDesc);
+                int intWrites = 0;
+                for (DexScanner.FieldInfo wf : writes) {
+                    if (isNumericIntLike(wf.typeDesc)) intWrites++;
+                }
+                if (intWrites >= 4) {
+                    paramsMethod = m;
+                    ctx.addMethod("FileLoadOperation", "updateParams", m.name);
+                    List<String> uniqInts = new ArrayList<>();
                     for (DexScanner.FieldInfo wf : writes) {
-                        if ("I".equals(wf.typeDesc) || "B".equals(wf.typeDesc) || "S".equals(wf.typeDesc)) intWrites++;
-                    }
-                    if (intWrites >= 4) {
-                        ctx.addMethod("FileLoadOperation", "updateParams", m.name);
-                        if (!(hasExactChunk && hasExactMaxReq && hasExactMaxReqBig && hasExactMaxCdn)) {
-                            List<String> uniqInts = new ArrayList<>();
-                            for (DexScanner.FieldInfo wf : writes) {
-                                if (("I".equals(wf.typeDesc) || "B".equals(wf.typeDesc) || "S".equals(wf.typeDesc))
-                                        && !uniqInts.contains(wf.name)) {
-                                    uniqInts.add(wf.name);
-                                }
-                            }
-                            if (uniqInts.size() >= 4) {
-                                if (!hasExactChunk) ctx.addField("FileLoadOperation", "downloadChunkSizeBig", uniqInts.get(0));
-                                if (!hasExactMaxReq) ctx.addField("FileLoadOperation", "maxDownloadRequests", uniqInts.get(1));
-                                if (!hasExactMaxReqBig) ctx.addField("FileLoadOperation", "maxDownloadRequestsBig", uniqInts.get(2));
-                                if (!hasExactMaxCdn) ctx.addField("FileLoadOperation", "maxCdnParts", uniqInts.get(3));
-                            }
+                        if (isNumericIntLike(wf.typeDesc) && !uniqInts.contains(wf.name)) {
+                            uniqInts.add(wf.name);
                         }
-                        break;
                     }
+                    if (uniqInts.size() >= 4) {
+                        if (!hasExactChunk) ctx.addField("FileLoadOperation", "downloadChunkSizeBig", uniqInts.get(0));
+                        if (!hasExactMaxReq) ctx.addField("FileLoadOperation", "maxDownloadRequests", uniqInts.get(1));
+                        if (!hasExactMaxReqBig) ctx.addField("FileLoadOperation", "maxDownloadRequestsBig", uniqInts.get(2));
+                        if (!hasExactMaxCdn) ctx.addField("FileLoadOperation", "maxCdnParts", uniqInts.get(3));
+                        paramsFields.addAll(uniqInts.subList(0, 4));
+                    }
+                    break;
                 }
             }
         }
+
+        // Resolve updateDownloadByteBudget() and its budget/connection/chunk fields
+        DexScanner.MethodInfo budgetMethod = null;
+        String resolvedUseBudget = hasExactUseBudget ? "useDownloadByteBudget" : null;
+        for (DexScanner.MethodInfo m : methods) {
+            if (m.isStatic || !"V".equals(m.returnDesc) || m.paramDescs.length != 0) continue;
+            if (paramsMethod != null && m.name.equals(paramsMethod.name)) continue;
+            boolean exactName = "updateDownloadByteBudget".equals(m.name);
+            if (!exactName && (m.getInsnsSize() < 5 || m.getInsnsSize() > 200)) continue;
+
+            List<DexScanner.FieldInfo> writes = scanner.getWrittenFieldsInMethod(
+                    fileLoadOpDesc, m.name, new String[0], fileLoadOpDesc);
+            List<String> numeric = new ArrayList<>();
+            List<String> bools = new ArrayList<>();
+            boolean overlapsParams = false;
+            for (DexScanner.FieldInfo wf : writes) {
+                if ("Z".equals(wf.typeDesc)) {
+                    if (!bools.contains(wf.name)) bools.add(wf.name);
+                } else if (isNumericIntLike(wf.typeDesc)) {
+                    if (paramsFields.contains(wf.name)) {
+                        overlapsParams = true;
+                        break;
+                    }
+                    if (!numeric.contains(wf.name)) numeric.add(wf.name);
+                }
+            }
+            if (!exactName) {
+                if (overlapsParams || bools.size() != 1 || numeric.size() != 2) continue;
+                if (!m.containsConstInt(2) && !m.containsConstInt(8)) continue;
+            }
+            budgetMethod = m;
+            ctx.addMethod("FileLoadOperation", "updateDownloadByteBudget", m.name);
+            if (!hasExactUseBudget && bools.size() == 1) {
+                resolvedUseBudget = bools.get(0);
+                ctx.addField("FileLoadOperation", "useDownloadByteBudget", resolvedUseBudget);
+            }
+            if ((!hasExactConnCount || !hasExactCurMaxReq) && numeric.size() == 2) {
+                String a = numeric.get(0);
+                String b = numeric.get(1);
+                String typeA = null;
+                String typeB = null;
+                int indexA = -1;
+                int indexB = -1;
+                for (int i = 0; i < declared.size(); i++) {
+                    DexScanner.FieldInfo f = declared.get(i);
+                    if (f.name.equals(a)) {
+                        typeA = f.typeDesc;
+                        indexA = i;
+                    } else if (f.name.equals(b)) {
+                        typeB = f.typeDesc;
+                        indexB = i;
+                    }
+                }
+                boolean byteA = "B".equals(typeA) || "S".equals(typeA);
+                boolean byteB = "B".equals(typeB) || "S".equals(typeB);
+                String connections = null;
+                String currentMax = null;
+                if (byteA != byteB) {
+                    connections = byteA ? a : b;
+                    currentMax = byteA ? b : a;
+                } else if (indexA >= 0 && indexB >= 0) {
+                    connections = indexA < indexB ? a : b;
+                    currentMax = indexA < indexB ? b : a;
+                }
+                if (connections != null && currentMax != null) {
+                    if (!hasExactConnCount) ctx.addField("FileLoadOperation", "downloadConnectionsCount", connections);
+                    if (!hasExactCurMaxReq) ctx.addField("FileLoadOperation", "currentMaxDownloadRequests", currentMax);
+                }
+            }
+            break;
+        }
+
+        // currentDownloadChunkSize: unique instance int read in updateDownloadByteBudget() but not in updateParams()
+        if (!hasExactCurChunk && budgetMethod != null && paramsMethod != null) {
+            List<DexScanner.FieldInfo> budgetWrites = scanner.getWrittenFieldsInMethod(
+                    fileLoadOpDesc, budgetMethod.name, new String[0], fileLoadOpDesc);
+            List<String> candidates = new ArrayList<>();
+            for (DexScanner.FieldInfo f : declared) {
+                if (f.isStatic || !"I".equals(f.typeDesc)) continue;
+                if (paramsFields.contains(f.name)) continue;
+                boolean writtenInBudget = false;
+                for (DexScanner.FieldInfo bw : budgetWrites) {
+                    if (f.name.equals(bw.name)) {
+                        writtenInBudget = true;
+                        break;
+                    }
+                }
+                if (writtenInBudget) continue;
+                if (budgetMethod.readsFieldNamed(f.name) && !paramsMethod.readsFieldNamed(f.name)) {
+                    candidates.add(f.name);
+                }
+            }
+            if (candidates.size() == 1) {
+                ctx.addField("FileLoadOperation", "currentDownloadChunkSize", candidates.get(0));
+            }
+        }
+
+        // isStory (written in <init>) & forceSmallChunk (written only outside <init>): the two non-budget booleans read in updateParams()
+        if ((!hasExactIsStory || !hasExactForceSmall) && paramsMethod != null) {
+            List<String> paramBools = new ArrayList<>();
+            for (DexScanner.FieldInfo f : declared) {
+                if (f.isStatic || !"Z".equals(f.typeDesc)) continue;
+                if (f.name.equals(resolvedUseBudget)) continue;
+                if (paramsMethod.readsFieldNamed(f.name)) {
+                    paramBools.add(f.name);
+                }
+            }
+            if (paramBools.size() == 2) {
+                List<String> ctorWritten = new ArrayList<>();
+                for (DexScanner.MethodInfo m : methods) {
+                    if (!"<init>".equals(m.name)) continue;
+                    for (DexScanner.FieldInfo wf : scanner.getWrittenFieldsInMethod(
+                            fileLoadOpDesc, m.name, m.paramDescs, fileLoadOpDesc)) {
+                        if (paramBools.contains(wf.name) && !ctorWritten.contains(wf.name)) {
+                            ctorWritten.add(wf.name);
+                        }
+                    }
+                }
+                if (ctorWritten.size() == 1) {
+                    String storyField = ctorWritten.get(0);
+                    String forceSmallField = paramBools.get(0).equals(storyField)
+                            ? paramBools.get(1) : paramBools.get(0);
+                    if (!hasExactIsStory) ctx.addField("FileLoadOperation", "isStory", storyField);
+                    if (!hasExactForceSmall) ctx.addField("FileLoadOperation", "forceSmallChunk", forceSmallField);
+                }
+            }
+        }
+    }
+
+    private static boolean isNumericIntLike(String typeDesc) {
+        return "I".equals(typeDesc) || "B".equals(typeDesc) || "S".equals(typeDesc);
     }
 
     private static String findNotificationCenter(DexScanner scanner) {
