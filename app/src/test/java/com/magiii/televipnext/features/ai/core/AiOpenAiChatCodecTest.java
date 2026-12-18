@@ -11,10 +11,9 @@ import java.util.List;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
-public class AiOpenAiChatAndKeyStoreTest {
+public class AiOpenAiChatCodecTest {
 
     private static AiResolvedModel makeChatResolved(String reasoningMode, Float temp, Integer maxTokens) {
         AiProvider p = AiProvider.createBlank("or", AiProtocol.OPENAI_CHAT_COMPLETIONS);
@@ -138,30 +137,6 @@ public class AiOpenAiChatAndKeyStoreTest {
         assertEquals("step1", parsed.thinking);
         assertEquals(21, parsed.promptTokens);
         assertEquals(8, parsed.completionTokens);
-    }
-
-    @Test
-    public void aiKeyStoreHandlesPlaintextStrictFailClosedAndPreservationOnJvm() {
-        assertFalse(AiKeyStore.isProtected(null));
-        assertFalse(AiKeyStore.isProtected("sk-plain"));
-        assertFalse(AiKeyStore.isProtected("enc:v1:abc:def\nsk-new"));
-        assertFalse(AiKeyStore.isProtected("enc:v1:abc:def:extra"));
-        assertTrue(AiKeyStore.isProtected("enc:v1:abc:def"));
-
-        assertEquals("", AiKeyStore.protect(null));
-        assertEquals("", AiKeyStore.protect(""));
-        assertEquals("enc:v1:abc:def", AiKeyStore.protect("enc:v1:abc:def"));
-        // On JVM without AndroidKeyStore, protect falls back cleanly without losing plaintext
-        assertEquals("sk-test-1234", AiKeyStore.protect("sk-test-1234"));
-        assertEquals("enc:v1:abc:def\nsk-new", AiKeyStore.protect("enc:v1:abc:def\nsk-new"));
-
-        assertEquals("", AiKeyStore.unprotectStrict(null));
-        assertEquals("", AiKeyStore.unprotectStrict(""));
-        assertEquals("sk-plain", AiKeyStore.unprotectStrict("sk-plain"));
-        assertEquals("", AiKeyStore.unprotectStrict("enc:v1:malformed"));
-        // Valid-shaped enc:v1 ciphertext returns null on unprotectStrict so passive saves never erase secrets
-        assertNull(AiKeyStore.unprotectStrict("enc:v1:AAAA:BBBB"));
-        assertEquals("enc:v1:AAAA:BBBB", AiKeyStore.unprotectOrKeep("enc:v1:AAAA:BBBB"));
     }
 
     @Test

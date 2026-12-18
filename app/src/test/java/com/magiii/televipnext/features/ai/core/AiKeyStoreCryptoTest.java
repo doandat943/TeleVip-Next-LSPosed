@@ -102,4 +102,28 @@ public class AiKeyStoreCryptoTest {
         assertFalse(AiKeyStore.isProtected("enc:v1:abc:"));
         assertFalse(AiKeyStore.isProtected("enc:v1:abc:def!"));
     }
+
+    @Test
+    public void aiKeyStoreHandlesPlaintextStrictFailClosedAndPreservationOnJvm() {
+        assertFalse(AiKeyStore.isProtected(null));
+        assertFalse(AiKeyStore.isProtected("sk-plain"));
+        assertFalse(AiKeyStore.isProtected("enc:v1:abc:def\nsk-new"));
+        assertFalse(AiKeyStore.isProtected("enc:v1:abc:def:extra"));
+        assertTrue(AiKeyStore.isProtected("enc:v1:abc:def"));
+
+        assertEquals("", AiKeyStore.protect(null));
+        assertEquals("", AiKeyStore.protect(""));
+        assertEquals("enc:v1:abc:def", AiKeyStore.protect("enc:v1:abc:def"));
+        // On JVM without AndroidKeyStore, protect falls back cleanly without losing plaintext
+        assertEquals("sk-test-1234", AiKeyStore.protect("sk-test-1234"));
+        assertEquals("enc:v1:abc:def\nsk-new", AiKeyStore.protect("enc:v1:abc:def\nsk-new"));
+
+        assertEquals("", AiKeyStore.unprotectStrict(null));
+        assertEquals("", AiKeyStore.unprotectStrict(""));
+        assertEquals("sk-plain", AiKeyStore.unprotectStrict("sk-plain"));
+        assertEquals("", AiKeyStore.unprotectStrict("enc:v1:malformed"));
+        // Valid-shaped enc:v1 ciphertext returns null on unprotectStrict so passive saves never erase secrets
+        assertNull(AiKeyStore.unprotectStrict("enc:v1:AAAA:BBBB"));
+        assertEquals("enc:v1:AAAA:BBBB", AiKeyStore.unprotectOrKeep("enc:v1:AAAA:BBBB"));
+    }
 }

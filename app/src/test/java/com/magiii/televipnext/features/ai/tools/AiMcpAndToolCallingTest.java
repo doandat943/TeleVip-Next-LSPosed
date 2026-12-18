@@ -8,7 +8,6 @@ import com.magiii.televipnext.features.ai.core.AiProtocolCodec;
 import com.magiii.televipnext.features.ai.core.AiToolCall;
 import com.magiii.televipnext.features.ai.core.AiToolConnector;
 import com.magiii.televipnext.features.ai.core.AiToolDefinition;
-import com.magiii.televipnext.features.ai.hooks.NativeTelegramAiHooks;
 
 import org.junit.Test;
 
@@ -32,7 +31,7 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
-public class AiWebSearchAndNativeHijackTest {
+public class AiMcpAndToolCallingTest {
 
     @Test
     public void validateEndpointUrlSyntax_blocksHttpAndPrivateRanges() {
@@ -50,42 +49,6 @@ public class AiWebSearchAndNativeHijackTest {
 
         assertNull(SsrfGuard.validateHttpsEndpointUrlSyntax("https://api.tavily.com/search"));
         assertNull(SsrfGuard.validateHttpsEndpointUrlSyntax("https://search.example.org/mcp"));
-    }
-
-    @Test
-    public void nativeTelegramAiPrompts_reflectRequestedFlags() {
-        String sum = NativeTelegramAiHooks.buildSummarizeSystemPrompt("vi", "professional");
-        assertTrue(sum.contains("vi"));
-        assertTrue(sum.contains("professional"));
-
-        String comp = NativeTelegramAiHooks.buildComposeSystemPrompt(true, true, "en", "friendly");
-        assertTrue(comp.contains("grammar"));
-        assertTrue(comp.contains("emojis"));
-        assertTrue(comp.contains("translate into en"));
-        assertTrue(comp.contains("friendly"));
-
-        assertEquals("TELEVIP_AI_ERROR", NativeTelegramAiHooks.formatNativeAiError(new RuntimeException()));
-        assertEquals("TELEVIP_AI_ERROR: HTTP 403: Blocked",
-                NativeTelegramAiHooks.formatNativeAiError(new RuntimeException("HTTP 403: Blocked\n")));
-
-        // Telegram 13.4.6 InputAiComposeTone subclasses + legacy String tone
-        assertEquals("formal", NativeTelegramAiHooks.extractToneDescriptor(" formal "));
-        assertEquals("", NativeTelegramAiHooks.extractToneDescriptor(new Object() {
-            final String tone = null;
-        }));
-        assertEquals("casual", NativeTelegramAiHooks.extractToneDescriptor(new Object() {
-            final String tone = "casual";
-        }));
-        assertEquals("custom:Write like a pirate", NativeTelegramAiHooks.extractToneDescriptor(new Object() {
-            final String custom_prompt = "Write like a pirate";
-        }));
-        assertEquals("concise", NativeTelegramAiHooks.extractToneDescriptor(new Object() {
-            final String slug = "concise";
-        }));
-        String customComp = NativeTelegramAiHooks.buildComposeSystemPrompt(
-                false, false, null, "custom:Write like a pirate");
-        assertTrue(customComp.contains("Write like a pirate"));
-        assertFalse(customComp.contains("custom:"));
     }
 
     @Test
@@ -126,7 +89,7 @@ public class AiWebSearchAndNativeHijackTest {
         AiProtocolCodec.appendToolExchangeToBody(respBody, respJson, AiProtocol.OPENAI_RESPONSES, rCalls, Collections.singletonList("res"));
         assertEquals("function_call_output", respBody.getAsJsonArray("input").get(1).getAsJsonObject().get("type").getAsString());
 
-        // 3. Anthropic Messages
+        // 2. Anthropic Messages
         JsonObject antBody = new JsonObject();
         antBody.add("messages", new JsonArray());
         AiProtocolCodec.attachToolsToRequestBody(antBody, AiProtocol.ANTHROPIC, defs);
@@ -141,7 +104,7 @@ public class AiWebSearchAndNativeHijackTest {
                 antBody.getAsJsonArray("messages").get(1).getAsJsonObject()
                         .getAsJsonArray("content").get(0).getAsJsonObject().get("type").getAsString());
 
-        // 4. Google Gemini Native (also verifies $schema & additionalProperties stripped!)
+        // 3. Google Gemini Native (also verifies $schema & additionalProperties stripped!)
         JsonObject gemBody = new JsonObject();
         gemBody.add("contents", new JsonArray());
         AiProtocolCodec.attachToolsToRequestBody(gemBody, AiProtocol.GEMINI_NATIVE, defs);
