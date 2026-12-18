@@ -687,6 +687,14 @@ public class LiquidGlass {
         return supported;
     }
 
+    public static boolean isHeaderStyleSupported() {
+        return isSupported() && DialogsHeaderGlass.isSupported();
+    }
+
+    public static boolean isHeaderBarStyleSupported() {
+        return isSupported() && DialogsHeaderGlass.isBarStyleSupported();
+    }
+
     private static boolean hasLiquidGlassConstant(Class<?> liteModeCls) {
         try {
             for (Field f : liteModeCls.getDeclaredFields()) {

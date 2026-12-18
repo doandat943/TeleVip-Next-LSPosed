@@ -673,6 +673,19 @@ public class DexScanner {
             return getType(supIdx);
         }
 
+        List<String> getInterfaces(int clsDefIdx) {
+            int ifOff = buf.getInt(clsOff + clsDefIdx * 32 + 12);
+            if (ifOff <= 0 || ifOff + 4 > buf.capacity()) return Collections.emptyList();
+            int count = buf.getInt(ifOff);
+            if (count <= 0 || ifOff + 4 + count * 2 > buf.capacity()) return Collections.emptyList();
+            List<String> out = new ArrayList<>(count);
+            for (int i = 0; i < count; i++) {
+                String t = getType(buf.getShort(ifOff + 4 + i * 2) & 0xFFFF);
+                if (t != null) out.add(t);
+            }
+            return out;
+        }
+
         public int findStringIndex(String target) {
             if (target == null) return -1;
             Integer cached = strIndexCache.get(target);
@@ -1418,6 +1431,35 @@ public class DexScanner {
         for (int hop = 0; hop < 8 && cur != null; hop++) {
             if (targetSuperDesc.equals(cur)) return true;
             cur = getSuperClass(cur);
+        }
+        return false;
+    }
+
+    public List<String> getInterfaces(String classDesc) {
+        if (classDesc == null) return Collections.emptyList();
+        Long packed = classIndex.get(classDesc);
+        if (packed == null) return Collections.emptyList();
+        return parts.get((int) (packed >>> 32)).getInterfaces((int) (long) packed);
+    }
+
+    public boolean isAssignableTo(String classDesc, String targetDesc) {
+        if (classDesc == null || targetDesc == null) return false;
+        if (targetDesc.equals(classDesc)) return true;
+        Set<String> visited = new HashSet<>();
+        java.util.ArrayDeque<String> queue = new java.util.ArrayDeque<>();
+        queue.add(classDesc);
+        visited.add(classDesc);
+        while (!queue.isEmpty() && visited.size() <= 64) {
+            String cur = queue.poll();
+            String sup = getSuperClass(cur);
+            if (sup != null) {
+                if (targetDesc.equals(sup)) return true;
+                if (visited.add(sup)) queue.add(sup);
+            }
+            for (String iface : getInterfaces(cur)) {
+                if (targetDesc.equals(iface)) return true;
+                if (visited.add(iface)) queue.add(iface);
+            }
         }
         return false;
     }

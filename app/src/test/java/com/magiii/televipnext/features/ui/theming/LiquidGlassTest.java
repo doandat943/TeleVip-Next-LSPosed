@@ -304,4 +304,39 @@ public class LiquidGlassTest {
         assertFalse(LiquidGlass.shouldSuppressDialogsDrawBlurRect(1.0f, false));
         assertFalse(LiquidGlass.shouldSuppressDialogsDrawBlurRect(0.0f, true));
     }
+
+    private interface FakeColorProvider {}
+    private interface FakeBackgroundProvider extends FakeColorProvider {}
+    private static final class FakeBbd {
+        FakeBbd setFluent(FakeColorProvider cp) { return this; }
+        void setVoid(FakeColorProvider cp) {}
+    }
+    private static final class FakeFactorySingleArg {
+        FakeBbd create(android.view.View v) { return new FakeBbd(); }
+    }
+    private static final class FakeFactoryBothArgs {
+        FakeBbd create(android.view.View v) { return new FakeBbd(); }
+        FakeBbd create(android.view.View v, FakeColorProvider cp, boolean b) { return new FakeBbd(); }
+    }
+    private static final class FakeProviderImpl {
+        static FakeBackgroundProvider topPanelChatActivity(Object rp) { return null; }
+    }
+
+    @Test
+    public void dialogsHeaderGlassReflectionSupportsSingleArgFactoryFluentSettersAndInterfaces() {
+        java.lang.reflect.Method single = DialogsHeaderGlass.findFactoryCreateMethod(
+                FakeFactorySingleArg.class, "create", FakeColorProvider.class, FakeBbd.class);
+        assertNotNull(single);
+        assertEquals(1, single.getParameterTypes().length);
+
+        java.lang.reflect.Method both = DialogsHeaderGlass.findFactoryCreateMethod(
+                FakeFactoryBothArgs.class, "create", FakeColorProvider.class, FakeBbd.class);
+        assertNotNull(both);
+        assertEquals(3, both.getParameterTypes().length);
+
+        assertNotNull(DialogsHeaderGlass.findSingleArgSetter(FakeBbd.class, "setFluent", FakeColorProvider.class));
+        assertNotNull(DialogsHeaderGlass.findSingleArgSetter(FakeBbd.class, "setVoid", FakeColorProvider.class));
+        assertNotNull(DialogsHeaderGlass.findStaticSingleArgMethod(
+                FakeProviderImpl.class, "topPanelChatActivity", FakeColorProvider.class));
+    }
 }

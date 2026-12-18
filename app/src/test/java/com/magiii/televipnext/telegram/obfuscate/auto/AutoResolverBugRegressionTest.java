@@ -39,6 +39,7 @@ import com.magiii.televipnext.telegram.obfuscate.auto.features.LoginAuthResolver
 import com.magiii.televipnext.telegram.obfuscate.auto.tgnet.TgnetConstructorResolver;
 import com.magiii.televipnext.telegram.obfuscate.auto.tgnet.TgnetCoreResolver;
 import com.magiii.televipnext.telegram.obfuscate.auto.ui.ChatCellResolver;
+import com.magiii.televipnext.telegram.obfuscate.auto.ui.LiquidGlassResolver;
 import com.magiii.televipnext.telegram.obfuscate.auto.ui.UiCoreResolver;
 import com.magiii.televipnext.telegram.obfuscate.auto.ui.UiMainTabsResolver;
 import com.magiii.televipnext.telegram.obfuscate.struct.ClientObfuscationData;
@@ -98,6 +99,7 @@ public class AutoResolverBugRegressionTest {
         final String desc;
         final String superDesc;
         final int access;
+        final List<String> interfaces = new ArrayList<>();
         final List<FieldSpec> fields = new ArrayList<>();
         final List<MethodSpec> methods = new ArrayList<>();
 
@@ -154,6 +156,7 @@ public class AutoResolverBugRegressionTest {
             for (ClassSpec c : classes) {
                 allTypes.add(c.desc);
                 if (c.superDesc != null) allTypes.add(c.superDesc);
+                allTypes.addAll(c.interfaces);
                 for (FieldSpec f : c.fields) {
                     allStrings.add(f.name);
                     allTypes.add(f.owner);
@@ -255,6 +258,18 @@ public class AutoResolverBugRegressionTest {
                 writeIntLE(data, p.params.length);
                 for (String param : p.params) {
                     writeShortLE(data, typeIdx.get(param));
+                }
+            }
+
+            // TypeLists for class interfaces (4-byte aligned at dataOff)
+            Map<ClassSpec, Integer> classInterfacesOffs = new HashMap<>();
+            for (ClassSpec c : classes) {
+                if (c.interfaces.isEmpty()) continue;
+                align4(data, dataOff);
+                classInterfacesOffs.put(c, dataOff + data.size());
+                writeIntLE(data, c.interfaces.size());
+                for (String iface : c.interfaces) {
+                    writeShortLE(data, typeIdx.get(iface));
                 }
             }
 
@@ -409,7 +424,7 @@ public class AutoResolverBugRegressionTest {
                 out.putInt(typeIdx.get(c.desc));
                 out.putInt(c.access);
                 out.putInt(c.superDesc != null ? typeIdx.get(c.superDesc) : -1);
-                out.putInt(0);
+                out.putInt(classInterfacesOffs.getOrDefault(c, 0));
                 out.putInt(-1);
                 out.putInt(0);
                 out.putInt(classDataOffs.getOrDefault(c, 0));
@@ -1193,5 +1208,262 @@ public class AutoResolverBugRegressionTest {
         assertTrue(ClientNativeSettingsResolver.hasNativeSettingsMappings(ClientManager.Client.iMeWeb));
         assertFalse(ClientNativeSettingsResolver.hasNativeSettingsMappings(null));
         assertFalse(ClientNativeSettingsResolver.hasNativeSettingsMappings(ClientManager.Client.Telegram));
+    }
+
+    @Test
+    public void resolveActionBarGlassHandlesInterfacesFluentSettersInlinedMenuBackSubclassAndTwoArgSearch() throws Exception {
+        TinyDexFixture fix = new TinyDexFixture();
+        String abDesc = "Lorg/telegram/ui/ActionBar/ActionBar;";
+        String abmDesc = "Lorg/telegram/ui/ActionBar/ActionBarMenu;";
+        String daDesc = "Lorg/telegram/ui/DialogsActivity;";
+        String cvDesc = "Lorg/telegram/ui/DialogsActivity$ContentView;";
+        String bfDesc = "Lorg/telegram/ui/ActionBar/BaseFragment;";
+        String rpDesc = "Lorg/telegram/ui/ActionBar/Theme$ResourcesProvider;";
+        String facDesc = "Lorg/telegram/ui/Components/blur3/BlurredBackgroundDrawableViewFactory;";
+        String bbdDesc = "Lorg/telegram/ui/Components/blur3/drawable/BlurredBackgroundDrawable;";
+        String cpIface = "Lorg/telegram/ui/Components/blur3/drawable/color/BlurredBackgroundColorProvider;";
+        String provIface = "Lorg/telegram/ui/Components/blur3/drawable/color/BlurredBackgroundProvider;";
+        String provImpl = "Lorg/telegram/ui/Components/blur3/drawable/color/impl/BlurredBackgroundProviderImpl;";
+        String builderBase = "Lorg/telegram/ui/Components/blur3/drawable/color/BlurredBackgroundProviderBuilder;";
+        String builderSub = "Lorg/telegram/ui/Components/blur3/drawable/color/impl/BlurredBackgroundProviderImpl$1;";
+        String backSubDesc = "Lorg/telegram/ui/Components/CustomBackImageView;";
+        String srcDesc = "Lorg/telegram/ui/Components/blur3/source/GlassSource;";
+
+        ClassSpec cpCls = fix.addClass(cpIface, "Ljava/lang/Object;", 0x0601);
+        ClassSpec provIfaceCls = fix.addClass(provIface, "Ljava/lang/Object;", 0x0601);
+        provIfaceCls.interfaces.add(cpIface);
+
+        ClassSpec bBase = fix.addClass(builderBase, "Ljava/lang/Object;", 0x0001);
+        MethodSpec bBaseInit = new MethodSpec(builderBase, "<init>", new ProtoSpec("V", rpDesc), 0x0001, new short[]{0x000e}, 2, 2);
+        bBase.methods.add(bBaseInit);
+
+        ClassSpec bSub = fix.addClass(builderSub, builderBase, 0x0001);
+        MethodSpec bSubInit = new MethodSpec(builderSub, "<init>", new ProtoSpec("V", rpDesc), 0x0001, new short[]{0x000e}, 2, 2);
+        bSub.methods.add(bSubInit);
+
+        ClassSpec pImplCls = fix.addClass(provImpl, "Ljava/lang/Object;", 0x0001);
+        MethodSpec checkBlur = new MethodSpec(provImpl, "checkBlurEnabled", new ProtoSpec("Z", "I", rpDesc), 0x0009, new short[]{0x000f}, 3, 2);
+        MethodSpec mOther = new MethodSpec(provImpl, "a", new ProtoSpec(provIface, rpDesc), 0x0009, null, 2, 1);
+        MethodSpec mTop = new MethodSpec(provImpl, "z", new ProtoSpec(provIface, rpDesc), 0x0009, null, 2, 1);
+        pImplCls.methods.add(checkBlur);
+        pImplCls.methods.add(mOther);
+        pImplCls.methods.add(mTop);
+
+        ClassSpec facCls = fix.addClass(facDesc, "Ljava/lang/Object;", 0x0001);
+        MethodSpec facCreate1 = new MethodSpec(facDesc, "create", new ProtoSpec(bbdDesc, "Landroid/view/View;"), 0x0001, new short[]{0x000f}, 2, 2);
+        facCls.methods.add(facCreate1);
+
+        ClassSpec bbdCls = fix.addClass(bbdDesc, "Landroid/graphics/drawable/Drawable;", 0x0001);
+        MethodSpec bbdSetCp = new MethodSpec(bbdDesc, "setColorProvider", new ProtoSpec(bbdDesc, cpIface), 0x0001, new short[]{0x000f}, 2, 2);
+        MethodSpec bbdSetPad = new MethodSpec(bbdDesc, "setPadding", new ProtoSpec(bbdDesc, "I"), 0x0001, new short[]{0x000f}, 2, 2);
+        MethodSpec bbdSetRad = new MethodSpec(bbdDesc, "setRadius", new ProtoSpec(bbdDesc, "F"), 0x0001, new short[]{0x000f}, 2, 2);
+        bbdCls.methods.add(bbdSetCp);
+        bbdCls.methods.add(bbdSetPad);
+        bbdCls.methods.add(bbdSetRad);
+
+        ClassSpec abmCls = fix.addClass(abmDesc, "Landroid/widget/LinearLayout;", 0x0001);
+        abmCls.fields.add(new FieldSpec(abmDesc, "n", "Z", 0x0001));
+
+        ClassSpec backSubCls = fix.addClass(backSubDesc, "Landroid/widget/ImageView;", 0x0001);
+        fix.addClass("Landroid/view/ViewGroup;", "Landroid/view/View;", 0x0001)
+                .methods.add(new MethodSpec("Landroid/view/ViewGroup;", "setClipChildren", new ProtoSpec("V", "Z"), 0x0001, new short[]{0x000e}, 2, 2));
+
+        ClassSpec abCls = fix.addClass(abDesc, "Landroid/widget/FrameLayout;", 0x0001);
+        abCls.fields.add(new FieldSpec(abDesc, "glassMode", "Z", 0x0001));
+        abCls.fields.add(new FieldSpec(abDesc, "glassDrawable", bbdDesc, 0x0001));
+        abCls.fields.add(new FieldSpec(abDesc, "glassDrawableBack", bbdDesc, 0x0001));
+        abCls.fields.add(new FieldSpec(abDesc, "glassDrawableMenu", bbdDesc, 0x0001));
+        abCls.fields.add(new FieldSpec(abDesc, "menu", abmDesc, 0x0001));
+        abCls.fields.add(new FieldSpec(abDesc, "backBtn", backSubDesc, 0x0001));
+        MethodSpec setupGlass = new MethodSpec(abDesc, "setupGlass", new ProtoSpec("V", facDesc, cpIface, "Z"), 0x0001, null, 5, 4);
+        MethodSpec onAttach = new MethodSpec(abDesc, "onAttachedToWindow", new ProtoSpec("V"), 0x0001, null, 2, 1);
+        abCls.methods.add(setupGlass);
+        abCls.methods.add(onAttach);
+
+        ClassSpec bfCls = fix.addClass(bfDesc, "Ljava/lang/Object;", 0x0001);
+        bfCls.fields.add(new FieldSpec(bfDesc, "resourceProvider", rpDesc, 0x0001));
+
+        ClassSpec srcCls = fix.addClass(srcDesc, "Ljava/lang/Object;", 0x0001);
+        MethodSpec srcDraw = new MethodSpec(srcDesc, "draw", new ProtoSpec("V", "Landroid/graphics/Canvas;", "F", "F", "F", "F"), 0x0001, new short[]{0x000e}, 6, 6);
+        srcCls.methods.add(srcDraw);
+
+        ClassSpec daCls = fix.addClass(daDesc, bfDesc, 0x0001);
+        daCls.fields.add(new FieldSpec(daDesc, "iBlur3FactoryLiquidGlass", facDesc, 0x0001));
+        daCls.fields.add(new FieldSpec(daDesc, "slideFragmentProgress", "F", 0x0001));
+        daCls.fields.add(new FieldSpec(daDesc, "scrollYOffset", "F", 0x0001));
+        daCls.fields.add(new FieldSpec(daDesc, "searchAnimationProgress", "F", 0x0001));
+        MethodSpec daInit = new MethodSpec(daDesc, "<init>", new ProtoSpec("V"), 0x0001, null, 2, 1);
+        MethodSpec setSlide = new MethodSpec(daDesc, "setSlideTransitionProgress", new ProtoSpec("V", "F"), 0x0001, null, 3, 2);
+        MethodSpec setScroll = new MethodSpec(daDesc, "setScrollY", new ProtoSpec("V", "F"), 0x0001, null, 3, 2);
+        MethodSpec setSearch2 = new MethodSpec(daDesc, "setSearchAnimationProgress", new ProtoSpec("V", "F", "Z"), 0x0001, null, 4, 3);
+        daCls.methods.add(daInit);
+        daCls.methods.add(setSlide);
+        daCls.methods.add(setScroll);
+        daCls.methods.add(setSearch2);
+
+        ClassSpec cvCls = fix.addClass(cvDesc, "Landroid/widget/FrameLayout;", 0x0001);
+        cvCls.fields.add(new FieldSpec(cvDesc, "this$0", daDesc, 0x0001));
+        MethodSpec drawBlur = new MethodSpec(cvDesc, "drawBlurRect",
+                new ProtoSpec("V", "Landroid/graphics/Canvas;", "F", "Landroid/graphics/Rect;", "Landroid/graphics/Paint;"),
+                0x0001, null, 6, 5);
+        MethodSpec cvDispatch = new MethodSpec(cvDesc, "dispatchDraw", new ProtoSpec("V", "Landroid/graphics/Canvas;"), 0x0001, null, 3, 2);
+        cvCls.methods.add(drawBlur);
+        cvCls.methods.add(cvDispatch);
+
+        List<MethodSpec> mList = new ArrayList<>();
+        List<short[]> cList = new ArrayList<>();
+        fix.delayedCode.add(() -> {
+            for (MethodSpec ms : Arrays.asList(bBaseInit, bSubInit, checkBlur, facCreate1, bbdSetCp, bbdSetPad, bbdSetRad, srcDraw)) {
+                mList.add(ms);
+                cList.add(ms.insns);
+            }
+            mList.add(mOther);
+            cList.add(new short[]{
+                    0x0070, (short) (int) fix.methIdx.get(builderBase + "#<init>[" + rpDesc + "]->V"), 0x0000,
+                    0x0011
+            });
+            mList.add(mTop);
+            cList.add(new short[]{
+                    0x0070, (short) (int) fix.methIdx.get(builderSub + "#<init>[" + rpDesc + "]->V"), 0x0000,
+                    0x0011
+            });
+            int mSetClip = fix.methIdx.get("Landroid/view/ViewGroup;#setClipChildren[Z]->V");
+            int mFacCreate = fix.methIdx.get(facDesc + "#create[Landroid/view/View;]->" + bbdDesc);
+            int mSetCp = fix.methIdx.get(bbdDesc + "#setColorProvider[" + cpIface + "]->" + bbdDesc);
+            int mSetPad = fix.methIdx.get(bbdDesc + "#setPadding[I]->" + bbdDesc);
+            int mSetRad = fix.methIdx.get(bbdDesc + "#setRadius[F]->" + bbdDesc);
+            int fGlassMode = fix.fieldIdx.get(abDesc + "#glassMode:Z");
+            int fTitle = fix.fieldIdx.get(abDesc + "#glassDrawable:" + bbdDesc);
+            int fBack = fix.fieldIdx.get(abDesc + "#glassDrawableBack:" + bbdDesc);
+            int fMenuDr = fix.fieldIdx.get(abDesc + "#glassDrawableMenu:" + bbdDesc);
+            int fMenu = fix.fieldIdx.get(abDesc + "#menu:" + abmDesc);
+            int fBackBtn = fix.fieldIdx.get(abDesc + "#backBtn:" + backSubDesc);
+            int fAbmGlass = fix.fieldIdx.get(abmDesc + "#n:Z");
+
+            mList.add(setupGlass);
+            cList.add(new short[]{
+                    0x006e, (short) mSetClip, 0x0000,
+                    0x006e, (short) mFacCreate, 0x0000,
+                    0x006e, (short) mSetCp, 0x0000,
+                    0x006e, (short) mSetPad, 0x0000,
+                    0x006e, (short) mSetRad, 0x0000,
+                    0x005b, (short) fTitle,
+                    0x005b, (short) fBack,
+                    0x005b, (short) fMenuDr,
+                    0x005c, (short) fGlassMode,
+                    0x0054, (short) fMenu,
+                    0x005c, (short) fAbmGlass,
+                    0x0054, (short) fBackBtn,
+                    0x000e
+            });
+            mList.add(onAttach);
+            cList.add(new short[]{0x0055, (short) fGlassMode, 0x000e});
+
+            mList.add(daInit);
+            cList.add(new short[]{0x005b, (short) (int) fix.fieldIdx.get(daDesc + "#iBlur3FactoryLiquidGlass:" + facDesc), 0x000e});
+
+            short[] slideBody = new short[20];
+            slideBody[0] = 0x0014;
+            slideBody[1] = (short) 0x8000;
+            slideBody[2] = 0x0000;
+            slideBody[3] = 0x0059;
+            slideBody[4] = (short) (int) fix.fieldIdx.get(daDesc + "#slideFragmentProgress:F");
+            slideBody[19] = 0x000e;
+            mList.add(setSlide);
+            cList.add(slideBody);
+
+            mList.add(setScroll);
+            cList.add(new short[]{0x0059, (short) (int) fix.fieldIdx.get(daDesc + "#scrollYOffset:F"), 0x000e});
+
+            mList.add(setSearch2);
+            cList.add(new short[]{
+                    0x0014, (short) 0x8000, 0x0000,
+                    0x0059, (short) (int) fix.fieldIdx.get(daDesc + "#searchAnimationProgress:F"),
+                    0x000e
+            });
+
+            mList.add(drawBlur);
+            cList.add(new short[]{
+                    0x0013, 216,
+                    0x0071, (short) (int) fix.methIdx.get(provImpl + "#checkBlurEnabled[I, " + rpDesc + "]->Z"), 0x0000,
+                    0x006e, (short) (int) fix.methIdx.get(srcDesc + "#draw[Landroid/graphics/Canvas;, F, F, F, F]->V"), 0x0000,
+                    0x000e
+            });
+            mList.add(cvDispatch);
+            cList.add(new short[]{0x0052, (short) (int) fix.fieldIdx.get(daDesc + "#scrollYOffset:F"), 0x000e});
+        });
+
+        DexScanner scanner = fix.buildAndOpen(mList, cList);
+        MappingContext ctx = new MappingContext(new HashMap<>(), new HashMap<>(), new HashMap<>(), new HashMap<>());
+        ctx.addClass(ClassNames.ACTION_BAR, abDesc);
+        ctx.addClass(ClassNames.ACTION_BAR_MENU, abmDesc);
+        ctx.addClass(ClassNames.DIALOGS_ACTIVITY, daDesc);
+        ctx.addClass(ClassNames.BASE_FRAGMENT, bfDesc);
+        ctx.addClass(ClassNames.BLURRED_BACKGROUND_DRAWABLE, bbdDesc);
+
+        LiquidGlassResolver.resolveLiquidGlass(ctx, scanner, null);
+
+        assertEquals("setupGlass", ctx.methodMap.get("ActionBar#setupGlass"));
+        assertEquals("z", ctx.methodMap.get("BlurredBackgroundProviderImpl#actionBarGlass"));
+        assertEquals("create", ctx.methodMap.get("BlurredBackgroundDrawableViewFactory#create"));
+        assertEquals("setColorProvider", ctx.methodMap.get("BlurredBackgroundDrawable#setColorProvider"));
+        assertEquals("setPadding", ctx.methodMap.get("BlurredBackgroundDrawable#setPadding"));
+        assertEquals("setRadius", ctx.methodMap.get("BlurredBackgroundDrawable#setRadius"));
+        assertEquals("backBtn", ctx.fieldMap.get("ActionBar#backButtonImageView"));
+        assertEquals("n", ctx.fieldMap.get("ActionBarMenu#glassMode"));
+        assertEquals("searchAnimationProgress", ctx.fieldMap.get("DialogsActivity#searchProgress"));
+        assertEquals("iBlur3FactoryLiquidGlass", ctx.fieldMap.get("DialogsActivity#iBlur3FactoryGlass"));
+    }
+
+    @Test
+    public void resolveActionBarGlassSupportsFourArgSetupGlassAndFourBbdDrawables() throws Exception {
+        TinyDexFixture fix = new TinyDexFixture();
+        String abDesc = "Lorg/telegram/ui/ActionBar/ActionBar;";
+        String facDesc = "Lorg/telegram/ui/Components/blur3/Factory;";
+        String cpDesc = "Lorg/telegram/ui/Components/blur3/ColorProvider;";
+        String bbdDesc = "Lorg/telegram/ui/Components/blur3/Bbd;";
+
+        fix.addClass(facDesc, "Ljava/lang/Object;", 0x0001);
+        fix.addClass(cpDesc, "Ljava/lang/Object;", 0x0001);
+        fix.addClass(bbdDesc, "Landroid/graphics/drawable/Drawable;", 0x0001);
+        fix.addClass("Landroid/view/ViewGroup;", "Landroid/view/View;", 0x0001)
+                .methods.add(new MethodSpec("Landroid/view/ViewGroup;", "setClipChildren", new ProtoSpec("V", "Z"), 0x0001, new short[]{0x000e}, 2, 2));
+
+        ClassSpec abCls = fix.addClass(abDesc, "Landroid/widget/FrameLayout;", 0x0001);
+        abCls.fields.add(new FieldSpec(abDesc, "glassMode", "Z", 0x0001));
+        abCls.fields.add(new FieldSpec(abDesc, "d", bbdDesc, 0x0001));
+        abCls.fields.add(new FieldSpec(abDesc, "e", bbdDesc, 0x0001));
+        abCls.fields.add(new FieldSpec(abDesc, "f", bbdDesc, 0x0001));
+        abCls.fields.add(new FieldSpec(abDesc, "g", bbdDesc, 0x0001));
+        MethodSpec setup4 = new MethodSpec(abDesc, "setupGlass", new ProtoSpec("V", facDesc, cpDesc, "Z", "Z"), 0x0001, null, 6, 5);
+        abCls.methods.add(setup4);
+
+        List<MethodSpec> mList = new ArrayList<>();
+        List<short[]> cList = new ArrayList<>();
+        fix.delayedCode.add(() -> {
+            mList.add(setup4);
+            cList.add(new short[]{
+                    0x006e, (short) (int) fix.methIdx.get("Landroid/view/ViewGroup;#setClipChildren[Z]->V"), 0x0000,
+                    0x005b, (short) (int) fix.fieldIdx.get(abDesc + "#d:" + bbdDesc),
+                    0x005b, (short) (int) fix.fieldIdx.get(abDesc + "#e:" + bbdDesc),
+                    0x005b, (short) (int) fix.fieldIdx.get(abDesc + "#f:" + bbdDesc),
+                    0x005b, (short) (int) fix.fieldIdx.get(abDesc + "#g:" + bbdDesc),
+                    0x005c, (short) (int) fix.fieldIdx.get(abDesc + "#glassMode:Z"),
+                    0x000e
+            });
+        });
+
+        DexScanner scanner = fix.buildAndOpen(mList, cList);
+        MappingContext ctx = new MappingContext(new HashMap<>(), new HashMap<>(), new HashMap<>(), new HashMap<>());
+        ctx.addClass(ClassNames.ACTION_BAR, abDesc);
+        ctx.addClass(ClassNames.BLURRED_BACKGROUND_DRAWABLE, bbdDesc);
+
+        LiquidGlassResolver.resolveLiquidGlass(ctx, scanner, null);
+
+        assertEquals("setupGlass", ctx.methodMap.get("ActionBar#setupGlass"));
+        assertEquals("d", ctx.fieldMap.get("ActionBar#glassTitleDrawable"));
+        assertEquals("e", ctx.fieldMap.get("ActionBar#glassBackDrawable"));
+        assertEquals("f", ctx.fieldMap.get("ActionBar#glassMenuDrawable"));
+        assertEquals("g", ctx.fieldMap.get("ActionBar#glassExtraDrawables"));
     }
 }

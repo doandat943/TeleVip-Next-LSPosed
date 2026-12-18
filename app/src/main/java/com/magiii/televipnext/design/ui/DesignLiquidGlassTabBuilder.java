@@ -184,25 +184,41 @@ final class DesignLiquidGlassTabBuilder {
                     if (onGlassChanged != null) onGlassChanged.run();
                 },
                 true);
-        final String[] headerStyleLabels = new String[]{
-                Translator.get(Keys.LiquidGlassOff),
-                Translator.get(Keys.LiquidGlassHeaderPills),
-                Translator.get(Keys.LiquidGlassHeaderBar)
-        };
-        final UiSheetComponents.ChipGridRow headerStyleRow = ui.chipGrid(
-                coverageCard,
-                DesignStudioSheet.OPT_GLASS_HEADER,
-                headerStyleLabels,
-                new int[]{3},
-                LiquidGlass::getHeaderStyle,
-                idx -> {
-                    LiquidGlass.setHeaderStyle(idx);
-                    refreshUiState[0].run();
-                    if (onGlassChanged != null) onGlassChanged.run();
-                },
-                true);
-        UiSheetComponents.addCardHint(activity, p, rtl, coverageCard,
-                Translator.getOrDefault(Keys.LiquidGlassHeaderDesc, ""));
+        final UiSheetComponents.ChipGridRow headerStyleRow;
+        if (LiquidGlass.isHeaderStyleSupported()) {
+            final boolean barSupported = LiquidGlass.isHeaderBarStyleSupported();
+            final String[] headerStyleLabels = barSupported
+                    ? new String[]{
+                            Translator.get(Keys.LiquidGlassOff),
+                            Translator.get(Keys.LiquidGlassHeaderPills),
+                            Translator.get(Keys.LiquidGlassHeaderBar)
+                    }
+                    : new String[]{
+                            Translator.get(Keys.LiquidGlassOff),
+                            Translator.get(Keys.LiquidGlassHeaderPills)
+                    };
+            headerStyleRow = ui.chipGrid(
+                    coverageCard,
+                    DesignStudioSheet.OPT_GLASS_HEADER,
+                    headerStyleLabels,
+                    new int[]{headerStyleLabels.length},
+                    () -> {
+                        int s = LiquidGlass.getHeaderStyle();
+                        return (!barSupported && s == LiquidGlass.HEADER_STYLE_BAR)
+                                ? LiquidGlass.HEADER_STYLE_OFF
+                                : s;
+                    },
+                    idx -> {
+                        LiquidGlass.setHeaderStyle(idx);
+                        refreshUiState[0].run();
+                        if (onGlassChanged != null) onGlassChanged.run();
+                    },
+                    true);
+            UiSheetComponents.addCardHint(activity, p, rtl, coverageCard,
+                    Translator.getOrDefault(Keys.LiquidGlassHeaderDesc, ""));
+        } else {
+            headerStyleRow = null;
+        }
         page.addView(coverageCard, UiSheetComponents.topMarginLp(activity, 12));
 
         // 4. Translucency Card
@@ -287,8 +303,10 @@ final class DesignLiquidGlassTabBuilder {
             presetGridRow.syncSelection();
             coverageCard.setAlpha(activeAlpha);
             expandSw.setChecked(LiquidGlass.isExpandAll(), false);
-            headerStyleRow.setInteractive(tuningActive);
-            headerStyleRow.syncSelection();
+            if (headerStyleRow != null) {
+                headerStyleRow.setInteractive(tuningActive);
+                headerStyleRow.syncSelection();
+            }
             UiSheetComponents.setGroupInteractive(coverageCard, tuningActive);
             translucencyCard.setAlpha(activeAlpha);
             opticsCard.setAlpha(activeAlpha);
