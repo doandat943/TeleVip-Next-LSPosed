@@ -578,4 +578,55 @@ public class AiCoreTest {
         assertFalse(AiProtocolCodec.isToolsUnsupportedError("{\"error\":{\"message\":\"Invalid tool parameter schema at properties.query\"}}"));
         assertTrue(AiProtocolCodec.isStreamOptionsError("{\"error\":{\"message\":\"Unknown field: stream_options\"}}"));
     }
+
+    @Test
+    public void sttAutoRouting_excludesOpenAiMultimodalChatModelsAndAcceptsDedicatedSttModels() {
+        // OpenRouter multimodal chat model with CAP_AUDIO must NOT auto-route to /audio/transcriptions (HTTP 404)
+        AiProvider openRouter = AiProvider.createBlank("prov_or", AiProtocol.OPENAI_CHAT_COMPLETIONS);
+        openRouter.name = "OpenRouter";
+        openRouter.baseUrl = "https://openrouter.ai/api/v1";
+        openRouter.apiKeys = "sk-or";
+        AiModelEntry orGemini = AiModelEntry.create("google/gemini-2.5-flash");
+        orGemini.setCapability(AiModelEntry.CAP_AUDIO, true);
+        openRouter.upsertModel(orGemini);
+
+        // OpenAI multimodal audio-preview chat model and substring-trap models must NOT auto-route to /audio/transcriptions
+        AiModelEntry audioPreview = AiModelEntry.create("openai/gpt-4o-audio-preview");
+        audioPreview.setCapability(AiModelEntry.CAP_AUDIO, true);
+        openRouter.upsertModel(audioPreview);
+        openRouter.upsertModel(AiModelEntry.create("fasttext-embeddings"));
+        openRouter.upsertModel(AiModelEntry.create("kasra-chat"));
+
+        AiConfig.State st = new AiConfig.State();
+        st.providers.add(openRouter);
+        st.normalize();
+        assertNull("OpenAI-compatible CAP_AUDIO chat models must not auto-route into /audio/transcriptions",
+                st.resolveModel(AiTaskSlot.AUDIO_STT));
+
+        // Dedicated transcription models on OpenAI-compatible endpoints MUST auto-route
+        for (String modelId : new String[]{
+                "gpt-4o-transcribe", "gpt-4o-mini-transcribe",
+                "whisper-large-v3-turbo", "parakeet-asr", "nova-stt"}) {
+            AiProvider prov = AiProvider.createBlank("prov_stt", AiProtocol.OPENAI_CHAT_COMPLETIONS);
+            prov.apiKeys = "sk-test";
+            prov.upsertModel(AiModelEntry.create(modelId));
+            AiConfig.State s = new AiConfig.State();
+            s.providers.add(prov);
+            s.normalize();
+            AiResolvedModel resolved = s.resolveModel(AiTaskSlot.AUDIO_STT);
+            assertNotNull("Expected STT auto-route for " + modelId, resolved);
+            assertEquals(modelId, resolved.getModelId());
+        }
+
+        // Gemini Native models MUST auto-route via :generateContent inlineData
+        AiProvider gemini = AiProvider.createBlank("prov_gem", AiProtocol.GEMINI_NATIVE);
+        gemini.apiKeys = "AIza-test";
+        gemini.upsertModel(AiModelEntry.create("gemini-2.5-flash"));
+        AiConfig.State gState = new AiConfig.State();
+        gState.providers.add(gemini);
+        gState.normalize();
+        AiResolvedModel gResolved = gState.resolveModel(AiTaskSlot.AUDIO_STT);
+        assertNotNull(gResolved);
+        assertEquals("gemini-2.5-flash", gResolved.getModelId());
+    }
 }

@@ -85,8 +85,17 @@ public final class AiSttEngine {
         if (lower.endsWith(".ogg") || lower.endsWith(".oga") || lower.endsWith(".opus")) {
             return "audio/ogg";
         }
-        if (lower.endsWith(".m4a") || lower.endsWith(".mp4")) {
+        if (lower.endsWith(".m4a")) {
             return "audio/mp4";
+        }
+        if (lower.endsWith(".mp4")) {
+            return "video/mp4";
+        }
+        if (lower.endsWith(".mov")) {
+            return "video/quicktime";
+        }
+        if (lower.endsWith(".mkv")) {
+            return "video/x-matroska";
         }
         if (lower.endsWith(".mp3")) {
             return "audio/mpeg";
@@ -97,7 +106,43 @@ public final class AiSttEngine {
         if (lower.endsWith(".webm")) {
             return "audio/webm";
         }
+        if (lower.endsWith(".flac")) {
+            return "audio/flac";
+        }
         return "audio/ogg";
+    }
+
+    public static String normalizeOpenAiUploadFileName(String rawName, String mimeType) {
+        String trimmed = rawName != null ? rawName.trim() : "";
+        if (trimmed.isEmpty()) {
+            return "voice" + extensionForMime(mimeType);
+        }
+        String lower = trimmed.toLowerCase(Locale.US);
+        if (lower.endsWith(".ogg") || lower.endsWith(".m4a") || lower.endsWith(".mp4")
+                || lower.endsWith(".mp3") || lower.endsWith(".wav") || lower.endsWith(".webm")
+                || lower.endsWith(".flac") || lower.endsWith(".mpeg") || lower.endsWith(".mpga")) {
+            return trimmed;
+        }
+        if (lower.endsWith(".oga")) {
+            return trimmed.substring(0, trimmed.length() - 4) + ".ogg";
+        }
+        if (lower.endsWith(".opus")) {
+            return trimmed.substring(0, trimmed.length() - 5) + ".ogg";
+        }
+        int dot = trimmed.lastIndexOf('.');
+        String base = dot > 0 ? trimmed.substring(0, dot) : trimmed;
+        return base + extensionForMime(mimeType);
+    }
+
+    private static String extensionForMime(String mimeType) {
+        String lower = mimeType != null ? mimeType.trim().toLowerCase(Locale.US) : "";
+        if ("video/mp4".equals(lower)) return ".mp4";
+        if ("audio/mp4".equals(lower)) return ".m4a";
+        if ("audio/mpeg".equals(lower)) return ".mp3";
+        if ("audio/wav".equals(lower)) return ".wav";
+        if ("audio/webm".equals(lower)) return ".webm";
+        if ("audio/flac".equals(lower)) return ".flac";
+        return ".ogg";
     }
 
     public static boolean isVideoContainerFile(File file) {
@@ -253,13 +298,14 @@ public final class AiSttEngine {
         OkHttpClient client = AiHttpClient.getAudioHttpClient();
 
         return AiHttpClient.executeWithKeyRotation(resolved.provider, handle, false, apiKey -> {
+            String uploadName = normalizeOpenAiUploadFileName(audioFile.getName(), safeMime);
             RequestBody body = isGemini
                     ? createStreamingGeminiAudioRequestBody(safeMime, audioFile, handle)
                     : new MultipartBody.Builder()
                             .setType(MultipartBody.FORM)
                             .addFormDataPart("model", model)
                             .addFormDataPart("response_format", "json")
-                            .addFormDataPart("file", audioFile.getName(),
+                            .addFormDataPart("file", uploadName,
                                     RequestBody.create(audioFile, MediaType.parse(safeMime)))
                             .build();
 

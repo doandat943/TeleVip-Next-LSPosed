@@ -118,6 +118,16 @@ public class Telegram1346MappingIntegrationTest {
         assertEquals(ClassNames.TL_CONTACTS_SPONSORED_PEERS_EMPTY, tlClasses.get(ClassNames.TL_CONTACTS_SPONSORED_PEERS_EMPTY));
         assertEquals(ClassNames.TL_MESSAGES_SPONSORED_MESSAGES_EMPTY, tlClasses.get(ClassNames.TL_MESSAGES_SPONSORED_MESSAGES_EMPTY));
         assertEquals(ClassNames.TL_CONTACTS_FOUND, tlClasses.get(ClassNames.TL_CONTACTS_FOUND));
+
+        // Schema 222 Voice Transcription & TranscribeButton mappings
+        assertNotNull("TranscribeButton class", classMap.get(ClassNames.TRANSCRIBE_BUTTON));
+        assertNotNull("TranscribeButton#transcribePressed", methodMap.get("TranscribeButton#transcribePressed"));
+        assertNotNull("TranscribeButton#onTap", methodMap.get("TranscribeButton#onTap"));
+        assertNotNull("TranscribeButton#showTranscribeLock", methodMap.get("TranscribeButton#showTranscribeLock"));
+        assertNotNull("TranscribeButton#parent", fieldMap.get("TranscribeButton#parent"));
+        assertNotNull("TranscribeButton#premium", fieldMap.get("TranscribeButton#premium"));
+        assertNotNull("TLRPC$Message#voiceTranscription", fieldMap.get("TLRPC$Message#voiceTranscription"));
+        assertNotNull("TLRPC$Message#voiceTranscriptionFinal", fieldMap.get("TLRPC$Message#voiceTranscriptionFinal"));
         assertEquals(ClassNames.TL_MESSAGES_MESSAGES_CONCRETE, tlClasses.get(ClassNames.TL_MESSAGES_MESSAGES_CONCRETE));
         assertEquals(ClassNames.TL_MESSAGES_MESSAGES, tlClasses.get(ClassNames.TL_MESSAGES_MESSAGES));
         // Schema 211 server fast-forward + edit TL constructors

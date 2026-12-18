@@ -35,10 +35,25 @@ public class AiSttEngineTest {
     @Test
     public void inferAudioMimeType_andVideoContainerDetection() {
         assertEquals("audio/ogg", AiSttEngine.inferAudioMimeType("voice_123.ogg"));
+        assertEquals("audio/ogg", AiSttEngine.inferAudioMimeType("voice_123.oga"));
+        assertEquals("audio/ogg", AiSttEngine.inferAudioMimeType("voice_123.opus"));
         assertEquals("audio/mp4", AiSttEngine.inferAudioMimeType("track.m4a"));
+        assertEquals("video/mp4", AiSttEngine.inferAudioMimeType("round_note.mp4"));
         assertEquals("audio/mpeg", AiSttEngine.inferAudioMimeType("clip.mp3"));
         assertTrue(AiSttEngine.isVideoContainerFile(new File("/tmp/round_note.mp4")));
         assertFalse(AiSttEngine.isVideoContainerFile(new File("/tmp/voice.ogg")));
+    }
+
+    @Test
+    public void normalizeOpenAiUploadFileName_rewritesUnsupportedExtensionsAndMissingExtensions() {
+        assertEquals("voice_123.ogg", AiSttEngine.normalizeOpenAiUploadFileName("voice_123.ogg", "audio/ogg"));
+        assertEquals("voice_123.ogg", AiSttEngine.normalizeOpenAiUploadFileName("voice_123.oga", "audio/ogg"));
+        assertEquals("voice_123.ogg", AiSttEngine.normalizeOpenAiUploadFileName("voice_123.opus", "audio/ogg"));
+        assertEquals("539182736_1.ogg", AiSttEngine.normalizeOpenAiUploadFileName("539182736_1", "audio/ogg"));
+        assertEquals("cached_audio.m4a", AiSttEngine.normalizeOpenAiUploadFileName("cached_audio.bin", "audio/mp4"));
+        assertEquals("round_note.mp4", AiSttEngine.normalizeOpenAiUploadFileName("round_note.mp4", "video/mp4"));
+        assertEquals("voice.ogg", AiSttEngine.normalizeOpenAiUploadFileName("", "audio/ogg"));
+        assertEquals("voice.mp3", AiSttEngine.normalizeOpenAiUploadFileName(null, "audio/mpeg"));
     }
 
     @Test

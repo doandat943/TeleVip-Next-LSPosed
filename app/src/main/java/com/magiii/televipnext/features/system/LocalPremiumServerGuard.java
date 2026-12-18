@@ -13,6 +13,7 @@ import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.i18n.Translator;
 import com.magiii.televipnext.core.logging.Logger;
 import com.magiii.televipnext.core.utils.Utils;
+import com.magiii.televipnext.features.ai.hooks.AiVoiceSttHooks;
 import com.magiii.televipnext.telegram.clients.ClientManager;
 import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
 import com.magiii.televipnext.telegram.obfuscate.ObfuscationManager;
@@ -183,6 +184,10 @@ public final class LocalPremiumServerGuard {
                 boolean shouldWrap = !matchesAnyRule(ctx.request, rules.skipErrorExplainerRules)
                         && (ClientManager.isTgnetObfuscated() || shouldWrapDelegateForErrorExplainer(reqClassName));
                 if (origDelegate != null && shouldWrap) {
+                    final boolean isTranscribeReq = ClassLoad.isTlInstance(
+                            ctx.request, ClassNames.TL_MESSAGES_TRANSCRIBE_AUDIO, "TL_messages_transcribeAudio");
+                    final int reqAccount = ctx.account;
+                    final Object reqObj = ctx.request;
                     Object wrapped = RequestDelegate.run((res, err) -> {
                         if (err != null) {
                             String errText = MappedReflect.getString(err, "TL_error", "text");
@@ -190,6 +195,10 @@ public final class LocalPremiumServerGuard {
                                 postRateLimitedToast(Translator.get(
                                         Keys.LocalPremiumServerErrorToast,
                                         humanizePremiumError(errText)));
+                                if (isTranscribeReq) {
+                                    AiVoiceSttHooks.cancelNativeTranscribeForRpc(reqAccount, reqObj);
+                                    return;
+                                }
                             }
                         }
                         new RequestDelegate(origDelegate).run(res, err);

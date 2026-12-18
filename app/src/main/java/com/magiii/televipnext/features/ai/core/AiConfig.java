@@ -374,12 +374,32 @@ public final class AiConfig {
     private static boolean isSttCapableEntry(AiProtocol proto, AiModelEntry model) {
         if (proto == AiProtocol.ANTHROPIC) return false;
         if (proto == AiProtocol.GEMINI_NATIVE) return true;
-        if (model.hasCapability(AiModelEntry.CAP_AUDIO)) return true;
+        if (model == null || model.id == null) return false;
         String lower = model.id.toLowerCase(Locale.US);
         return lower.contains("whisper")
                 || lower.contains("transcribe")
-                || lower.contains("audio")
-                || lower.contains("stt");
+                || containsAlphaToken(lower, "stt")
+                || containsAlphaToken(lower, "asr");
+    }
+
+    private static boolean containsAlphaToken(String text, String token) {
+        int from = 0;
+        int tLen = token.length();
+        int len = text.length();
+        while (from <= len - tLen) {
+            int idx = text.indexOf(token, from);
+            if (idx < 0) return false;
+            boolean leftOk = idx == 0 || !isAsciiLetter(text.charAt(idx - 1));
+            int end = idx + tLen;
+            boolean rightOk = end >= len || !isAsciiLetter(text.charAt(end));
+            if (leftOk && rightOk) return true;
+            from = idx + 1;
+        }
+        return false;
+    }
+
+    private static boolean isAsciiLetter(char c) {
+        return c >= 'a' && c <= 'z';
     }
 
     public static boolean isSttCapableModel(AiResolvedModel resolved) {

@@ -36,6 +36,7 @@ import com.magiii.televipnext.telegram.obfuscate.auto.core.MessageObjectResolver
 import com.magiii.televipnext.telegram.obfuscate.auto.features.ClientNativeSettingsResolver;
 import com.magiii.televipnext.telegram.obfuscate.auto.features.HiddenChatsResolver;
 import com.magiii.televipnext.telegram.obfuscate.auto.features.LoginAuthResolver;
+import com.magiii.televipnext.telegram.obfuscate.auto.features.VoiceTranscribeResolver;
 import com.magiii.televipnext.telegram.obfuscate.auto.tgnet.TgnetConstructorResolver;
 import com.magiii.televipnext.telegram.obfuscate.auto.tgnet.TgnetCoreResolver;
 import com.magiii.televipnext.telegram.obfuscate.auto.ui.ChatCellResolver;
@@ -1465,5 +1466,200 @@ public class AutoResolverBugRegressionTest {
         assertEquals("e", ctx.fieldMap.get("ActionBar#glassBackDrawable"));
         assertEquals("f", ctx.fieldMap.get("ActionBar#glassMenuDrawable"));
         assertEquals("g", ctx.fieldMap.get("ActionBar#glassExtraDrawables"));
+    }
+
+    @Test
+    public void tlMessagesTranscribedAudio_resolvesFlagsAcrossThreeIntFieldsViaReadParams() throws Exception {
+        TinyDexFixture fix = new TinyDexFixture();
+        String tlObjDesc = "Lorg/telegram/tgnet/TLObject;";
+        String streamDesc = "Lorg/telegram/tgnet/InputSerializedData;";
+        String respDesc = "Lhuc;";
+
+        fix.addClass(tlObjDesc, "Ljava/lang/Object;", 0x0001);
+        fix.addClass(streamDesc, "Ljava/lang/Object;", 0x0001);
+
+        ClassSpec respCls = fix.addClass(respDesc, tlObjDesc, 0x0001);
+        respCls.fields.add(new FieldSpec(respDesc, "a", "I", 0x0001));
+        respCls.fields.add(new FieldSpec(respDesc, "b", "Z", 0x0001));
+        respCls.fields.add(new FieldSpec(respDesc, "c", "J", 0x0001));
+        respCls.fields.add(new FieldSpec(respDesc, "d", "Ljava/lang/String;", 0x0001));
+        respCls.fields.add(new FieldSpec(respDesc, "e", "I", 0x0001));
+        respCls.fields.add(new FieldSpec(respDesc, "f", "I", 0x0001));
+        MethodSpec serialize = new MethodSpec(respDesc, "serializeToStream", new ProtoSpec("V", streamDesc), 0x0001, null, 2, 2);
+        MethodSpec readParams = new MethodSpec(respDesc, "readParams", new ProtoSpec("V", streamDesc, "Z"), 0x0001, null, 4, 3);
+        respCls.methods.add(serialize);
+        respCls.methods.add(readParams);
+
+        List<MethodSpec> mList = new ArrayList<>();
+        List<short[]> cList = new ArrayList<>();
+        fix.delayedCode.add(() -> {
+            mList.add(serialize);
+            cList.add(constIntMethod(0xcfb9d957));
+            mList.add(readParams);
+            cList.add(new short[]{
+                    0x0059, (short) (int) fix.fieldIdx.get(respDesc + "#a:I"),
+                    0x005c, (short) (int) fix.fieldIdx.get(respDesc + "#b:Z"),
+                    0x005a, (short) (int) fix.fieldIdx.get(respDesc + "#c:J"),
+                    0x005b, (short) (int) fix.fieldIdx.get(respDesc + "#d:Ljava/lang/String;"),
+                    0x0059, (short) (int) fix.fieldIdx.get(respDesc + "#e:I"),
+                    0x0059, (short) (int) fix.fieldIdx.get(respDesc + "#f:I"),
+                    0x000e
+            });
+        });
+
+        DexScanner scanner = fix.buildAndOpen(mList, cList);
+        MappingContext ctx = new MappingContext(new HashMap<>(), new HashMap<>(), new HashMap<>(), new HashMap<>());
+
+        TgnetConstructorResolver.resolveObfuscatedTgnetConstructors(ctx, scanner, tlObjDesc);
+
+        assertEquals("huc", ctx.classMap.get(ClassNames.TL_MESSAGES_TRANSCRIBED_AUDIO));
+        assertEquals("a", ctx.fieldMap.get("TL_messages_transcribedAudio#flags"));
+        assertEquals("b", ctx.fieldMap.get("TL_messages_transcribedAudio#pending"));
+        assertEquals("c", ctx.fieldMap.get("TL_messages_transcribedAudio#transcription_id"));
+        assertEquals("d", ctx.fieldMap.get("TL_messages_transcribedAudio#text"));
+    }
+
+    @Test
+    public void voiceTranscribeResolver_resolvesFiveArgIMeAndAvoidsPremiumFalsePositiveWhenInitSkipsPremium() throws Exception {
+        // Case A: iMe-style 5-arg transcribePressed + obfuscated TLRPC$Message voice fields
+        {
+            TinyDexFixture fix = new TinyDexFixture();
+            String tbDesc = "Lorg/telegram/ui/Components/lf1;";
+            String moDesc = "Lorg/telegram/messenger/MessageObject;";
+            String tlMsgDesc = "Lorg/telegram/tgnet/TLRPC$Message;";
+            String cellDesc = "Lorg/telegram/ui/Cells/s2;";
+            String delDesc = "Lorg/telegram/ui/Cells/m2;";
+            String waveDesc = "Lorg/telegram/ui/Components/dy0;";
+            String ucDesc = "Lorg/telegram/messenger/UserConfig;";
+            String cmDesc = "Lorg/telegram/tgnet/ConnectionsManager;";
+
+            fix.addClass(moDesc, "Ljava/lang/Object;", 0x0001);
+            ClassSpec tlMsg = fix.addClass(tlMsgDesc, "Ljava/lang/Object;", 0x0001);
+            tlMsg.fields.add(new FieldSpec(tlMsgDesc, "y0", "Ljava/lang/String;", 0x0001));
+            tlMsg.fields.add(new FieldSpec(tlMsgDesc, "B0", "Z", 0x0001));
+            fix.addClass(cellDesc, "Landroid/view/View;", 0x0001);
+            fix.addClass(delDesc, "Ljava/lang/Object;", 0x0001);
+            fix.addClass(waveDesc, "Ljava/lang/Object;", 0x0001);
+            fix.addClass(ucDesc, "Ljava/lang/Object;", 0x0001)
+                    .methods.add(new MethodSpec(ucDesc, "p", new ProtoSpec("Z"), 0x0001, new short[]{0x0012, 0x000f}, 2, 1));
+            fix.addClass(cmDesc, "Ljava/lang/Object;", 0x0001)
+                    .methods.add(new MethodSpec(cmDesc, "t", new ProtoSpec("I"), 0x0001, new short[]{0x0012, 0x000f}, 2, 1));
+
+            fix.addString("sending Transcription request, msg_id=");
+
+            ClassSpec tb = fix.addClass(tbDesc, "Ljava/lang/Object;", 0x0001);
+            tb.fields.add(new FieldSpec(tbDesc, "r", cellDesc, 0x0001));
+            tb.fields.add(new FieldSpec(tbDesc, "z", "Z", 0x0001));
+            tb.fields.add(new FieldSpec(tbDesc, "x", "Z", 0x0001));
+            MethodSpec init = new MethodSpec(tbDesc, "<init>", new ProtoSpec("V", cellDesc, waveDesc), 0x10001, null, 4, 3);
+            MethodSpec tp = new MethodSpec(tbDesc, "W", new ProtoSpec("V", moDesc, "Z", delDesc, "Z", cellDesc), 0x0009, null, 6, 5);
+            MethodSpec onTap = new MethodSpec(tbDesc, "G", new ProtoSpec("V", "Z"), 0x0001, null, 6, 2);
+            MethodSpec lock = new MethodSpec(tbDesc, "R", new ProtoSpec("Z", moDesc), 0x0009, null, 3, 1);
+            MethodSpec stale = new MethodSpec(tbDesc, "s", new ProtoSpec("Z", moDesc), 0x0009, null, 3, 1);
+            tb.methods.addAll(Arrays.asList(init, tp, onTap, lock, stale));
+
+            List<MethodSpec> mList = new ArrayList<>();
+            List<short[]> cList = new ArrayList<>();
+            fix.delayedCode.add(() -> {
+                mList.add(init);
+                cList.add(new short[]{
+                        0x005c, (short) (int) fix.fieldIdx.get(tbDesc + "#z:Z"),
+                        0x006e, (short) (int) fix.methIdx.get(ucDesc + "#p[]->Z"), 0x0000,
+                        0x005c, (short) (int) fix.fieldIdx.get(tbDesc + "#x:Z"),
+                        0x000e
+                });
+                mList.add(tp);
+                cList.add(new short[]{
+                        0x001a, (short) (int) fix.strIdx.get("sending Transcription request, msg_id="),
+                        0x0054, (short) (int) fix.fieldIdx.get(tlMsgDesc + "#y0:Ljava/lang/String;"),
+                        0x0055, (short) (int) fix.fieldIdx.get(tlMsgDesc + "#B0:Z"),
+                        0x000e
+                });
+                mList.add(onTap);
+                cList.add(new short[]{
+                        0x0071, (short) (int) fix.methIdx.get(tbDesc + "#W[" + moDesc + ", Z, " + delDesc + ", Z, " + cellDesc + "]->V"), 0x0000,
+                        0x000e
+                });
+                mList.add(lock);
+                cList.add(new short[]{
+                        0x006e, (short) (int) fix.methIdx.get(ucDesc + "#p[]->Z"), 0x0000,
+                        0x006e, (short) (int) fix.methIdx.get(cmDesc + "#t[]->I"), 0x0000,
+                        0x0012, 0x000f
+                });
+                mList.add(stale);
+                cList.add(new short[]{
+                        0x006e, (short) (int) fix.methIdx.get(ucDesc + "#p[]->Z"), 0x0000,
+                        0x0012, 0x000f
+                });
+            });
+
+            DexScanner scanner = fix.buildAndOpen(mList, cList);
+            MappingContext ctx = new MappingContext(new HashMap<>(), new HashMap<>(), new HashMap<>(), new HashMap<>());
+            ctx.addClass(ClassNames.MESSAGE_OBJECT, moDesc);
+            ctx.addClass(ClassNames.MESSAGE, tlMsgDesc);
+            ctx.addClass(ClassNames.CHAT_MESSAGE_CELL, cellDesc);
+            ctx.addClass(ClassNames.USER_CONFIG, ucDesc);
+            ctx.addMethod("UserConfig", "isPremium", "p");
+            ctx.addClass(ClassNames.CONNECTIONS_MANAGER, cmDesc);
+
+            VoiceTranscribeResolver.resolveTranscribeButton(ctx, scanner);
+
+            assertEquals("org.telegram.ui.Components.lf1", ctx.classMap.get(ClassNames.TRANSCRIBE_BUTTON));
+            assertEquals("W", ctx.methodMap.get("TranscribeButton#transcribePressed"));
+            assertEquals("G", ctx.methodMap.get("TranscribeButton#onTap"));
+            assertEquals("R", ctx.methodMap.get("TranscribeButton#showTranscribeLock"));
+            assertEquals("s", ctx.methodMap.get("TranscribeButton#isLocalStale"));
+            assertEquals("r", ctx.fieldMap.get("TranscribeButton#parent"));
+            assertEquals("x", ctx.fieldMap.get("TranscribeButton#premium"));
+            assertEquals("y0", ctx.fieldMap.get("TLRPC$Message#voiceTranscription"));
+            assertEquals("B0", ctx.fieldMap.get("TLRPC$Message#voiceTranscriptionFinal"));
+        }
+
+        // Case B: entinygram-style TranscribeButton whose <init> does NOT call UserConfig#isPremium
+        // must NOT falsely map shouldBeOpen as TranscribeButton#premium
+        {
+            TinyDexFixture fix = new TinyDexFixture();
+            String tbDesc = "Lorg/telegram/ui/Components/TranscribeButton;";
+            String cellDesc = "Lorg/telegram/ui/Cells/ChatMessageCell;";
+            String waveDesc = "Lorg/telegram/ui/Components/SeekBarWaveform;";
+            String ucDesc = "Lorg/telegram/messenger/UserConfig;";
+
+            fix.addClass(cellDesc, "Landroid/view/View;", 0x0001);
+            fix.addClass(waveDesc, "Ljava/lang/Object;", 0x0001);
+            fix.addClass(ucDesc, "Ljava/lang/Object;", 0x0001);
+            fix.addString("sending Transcription request, msg_id=");
+
+            ClassSpec tb = fix.addClass(tbDesc, "Ljava/lang/Object;", 0x0001);
+            tb.fields.add(new FieldSpec(tbDesc, "parent", cellDesc, 0x0001));
+            tb.fields.add(new FieldSpec(tbDesc, "shouldBeOpen", "Z", 0x0001));
+            MethodSpec init = new MethodSpec(tbDesc, "<init>", new ProtoSpec("V", cellDesc, waveDesc), 0x10001, null, 4, 3);
+            MethodSpec marker = new MethodSpec(tbDesc, "marker", new ProtoSpec("V"), 0x0009, null, 2, 0);
+            tb.methods.addAll(Arrays.asList(init, marker));
+
+            List<MethodSpec> mList = new ArrayList<>();
+            List<short[]> cList = new ArrayList<>();
+            fix.delayedCode.add(() -> {
+                mList.add(init);
+                cList.add(new short[]{
+                        0x005c, (short) (int) fix.fieldIdx.get(tbDesc + "#shouldBeOpen:Z"),
+                        0x000e
+                });
+                mList.add(marker);
+                cList.add(new short[]{
+                        0x001a, (short) (int) fix.strIdx.get("sending Transcription request, msg_id="),
+                        0x000e
+                });
+            });
+
+            DexScanner scanner = fix.buildAndOpen(mList, cList);
+            MappingContext ctx = new MappingContext(new HashMap<>(), new HashMap<>(), new HashMap<>(), new HashMap<>());
+            ctx.addClass(ClassNames.CHAT_MESSAGE_CELL, cellDesc);
+            ctx.addClass(ClassNames.USER_CONFIG, ucDesc);
+
+            VoiceTranscribeResolver.resolveTranscribeButton(ctx, scanner);
+
+            assertNull("Must not map shouldBeOpen as TranscribeButton#premium",
+                    ctx.fieldMap.get("TranscribeButton#premium"));
+        }
     }
 }

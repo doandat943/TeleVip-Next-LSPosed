@@ -467,7 +467,10 @@ final class TgnetFieldResolver {
         String tlTransRespDesc = found.get(ClassNames.TL_MESSAGES_TRANSCRIBED_AUDIO);
         if (tlTransRespDesc != null) {
             if (!MappingContext.hasFieldNamed(scanner, tlTransRespDesc, "flags")) {
-                String f = scanner.findSingleField(tlTransRespDesc, false, "I");
+                String f = findFirstWrittenIntInReadParams(scanner, tlTransRespDesc);
+                if (f == null) {
+                    f = scanner.findSingleField(tlTransRespDesc, false, "I");
+                }
                 if (f != null) ctx.addField("TL_messages_transcribedAudio", "flags", f);
             }
             if (!MappingContext.hasFieldNamed(scanner, tlTransRespDesc, "pending")) {
@@ -483,6 +486,22 @@ final class TgnetFieldResolver {
                 if (f != null) ctx.addField("TL_messages_transcribedAudio", "text", f);
             }
         }
+    }
+
+    private static String findFirstWrittenIntInReadParams(DexScanner scanner, String classDesc) {
+        for (DexScanner.MethodInfo m : scanner.getMethods(classDesc)) {
+            if (m.isStatic || !"V".equals(m.returnDesc) || m.paramDescs.length != 2
+                    || !"Z".equals(m.paramDescs[1])) {
+                continue;
+            }
+            for (DexScanner.FieldInfo wf : scanner.getWrittenFieldsInMethod(
+                    classDesc, m.name, m.paramDescs, classDesc)) {
+                if ("I".equals(wf.typeDesc)) {
+                    return wf.name;
+                }
+            }
+        }
+        return null;
     }
 
     private static void resolveUserFullNoForwardsFields(
