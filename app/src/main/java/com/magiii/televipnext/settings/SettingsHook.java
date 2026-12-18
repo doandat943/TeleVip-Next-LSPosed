@@ -59,7 +59,7 @@ public class SettingsHook {
     private static final int TAG_SAVED_HEIGHT = 0x5456_5304;
     private static final int TAG_SAVED_CHILD_VIS = 0x5456_5305;
 
-    private static final Set<Class<?>> HOOKED_CELL_CLASSES =
+    private static final Set<Method> HOOKED_CELL_METHODS =
             Collections.synchronizedSet(new HashSet<>());
     private static volatile Method setMeasuredDimensionMethod;
 
@@ -701,6 +701,11 @@ public class SettingsHook {
             if (existing instanceof TeleVipNextSettingsBannerView) {
                 banner = (TeleVipNextSettingsBannerView) existing;
                 banner.setFlatFullWidth(flatFullWidth);
+                ViewGroup.LayoutParams bLp = banner.getLayoutParams();
+                if (bLp != null && bLp.height != bannerH) {
+                    bLp.height = bannerH;
+                    banner.setLayoutParams(bLp);
+                }
             } else {
                 banner = new TeleVipNextSettingsBannerView(cell.getContext(), flatFullWidth);
                 banner.setTag(TAG_BANNER_VIEW);
@@ -724,14 +729,29 @@ public class SettingsHook {
         }
     }
 
+    static Method findCustomCellLifecycleMethod(
+            Class<?> cellCls, String methodName, Class<?>... paramTypes) {
+        if (cellCls == null || methodName == null) return null;
+        for (Class<?> c = cellCls; c != null && c != Object.class; c = c.getSuperclass()) {
+            String name = c.getName();
+            if (name.startsWith("android.")) {
+                break;
+            }
+            Method m = ReflectHelper.findMethodExactIfExists(c, methodName, (Object[]) paramTypes);
+            if (m != null) {
+                return m;
+            }
+        }
+        return null;
+    }
+
     private static void ensureSettingCellLayoutHooks(Class<?> cellCls) {
         if (cellCls == null || XposedCompat.getBackend() == null) return;
-        if (cellCls == LinearLayout.class || cellCls == FrameLayout.class || cellCls == ViewGroup.class) return;
-        if (!HOOKED_CELL_CLASSES.add(cellCls)) return;
+        if (cellCls.getName().startsWith("android.")) return;
 
         try {
-            Method onMeasure = ReflectHelper.findMethodExactIfExists(cellCls, "onMeasure", int.class, int.class);
-            if (onMeasure != null) {
+            Method onMeasure = findCustomCellLifecycleMethod(cellCls, "onMeasure", int.class, int.class);
+            if (onMeasure != null && HOOKED_CELL_METHODS.add(onMeasure)) {
                 XposedCompat.hookMethod(onMeasure, new BaseMethodHook() {
                     @Override
                     protected void afterMethod(MethodHookParam param) {
@@ -757,9 +777,9 @@ public class SettingsHook {
                 });
             }
 
-            Method onLayout = ReflectHelper.findMethodExactIfExists(
+            Method onLayout = findCustomCellLifecycleMethod(
                     cellCls, "onLayout", boolean.class, int.class, int.class, int.class, int.class);
-            if (onLayout != null) {
+            if (onLayout != null && HOOKED_CELL_METHODS.add(onLayout)) {
                 XposedCompat.hookMethod(onLayout, new BaseMethodHook() {
                     @Override
                     protected void afterMethod(MethodHookParam param) {

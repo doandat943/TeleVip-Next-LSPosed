@@ -48,7 +48,7 @@ import com.magiii.televipnext.design.components.UiVectorIcons;
  */
 public final class TeleVipNextSettingsBannerView extends FrameLayout {
 
-    public static final int BANNER_HEIGHT_DP = 58;
+    public static final int BANNER_HEIGHT_DP = 50;
     private static final float CARD_RADIUS_DP = 16f;
 
     private final Handler mainHandler = new Handler(Looper.getMainLooper());

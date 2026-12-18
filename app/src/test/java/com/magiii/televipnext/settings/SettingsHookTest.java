@@ -1,6 +1,8 @@
 package com.magiii.televipnext.settings;
 
+import android.content.Context;
 import android.view.View;
+import android.widget.FrameLayout;
 
 import org.junit.Test;
 
@@ -231,5 +233,38 @@ public class SettingsHookTest {
 
         assertNull(SettingsHook.resolveDrawerBindMethod(FakeAmbiguousDrawerLayoutAdapter.class));
         assertNull(SettingsHook.resolveDrawerBindMethod(null));
+    }
+
+    private static class FakeTextDetailCell extends FrameLayout {
+        FakeTextDetailCell(Context context) {
+            super(context);
+        }
+
+        @Override
+        protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+            super.onMeasure(widthMeasureSpec, heightMeasureSpec);
+        }
+    }
+
+    private static class FakeAnonymousTextDetailCell extends FakeTextDetailCell {
+        FakeAnonymousTextDetailCell(Context context) {
+            super(context);
+        }
+    }
+
+    @Test
+    public void findCustomCellLifecycleMethod_walksAnonymousSubclassAndStopsBeforeAndroid() {
+        Method onMeasure = SettingsHook.findCustomCellLifecycleMethod(
+                FakeAnonymousTextDetailCell.class, "onMeasure", int.class, int.class);
+        assertNotNull(onMeasure);
+        assertEquals(FakeTextDetailCell.class, onMeasure.getDeclaringClass());
+
+        Method onLayout = SettingsHook.findCustomCellLifecycleMethod(
+                FakeAnonymousTextDetailCell.class, "onLayout",
+                boolean.class, int.class, int.class, int.class, int.class);
+        assertNull(onLayout);
+
+        assertNull(SettingsHook.findCustomCellLifecycleMethod(
+                FrameLayout.class, "onMeasure", int.class, int.class));
     }
 }
