@@ -16,6 +16,7 @@ public final class ChatScreenConfig {
 
     public static final class State {
         public boolean enabled = false;
+        public boolean hidePinnedBar = false;
         public boolean hideGreetingStickers = false;
         public boolean hideChannelShareButton = false;
         public boolean hideChannelBarButtons = false;
@@ -30,6 +31,7 @@ public final class ChatScreenConfig {
         public State copy() {
             State c = new State();
             c.enabled = this.enabled;
+            c.hidePinnedBar = this.hidePinnedBar;
             c.hideGreetingStickers = this.hideGreetingStickers;
             c.hideChannelShareButton = this.hideChannelShareButton;
             c.hideChannelBarButtons = this.hideChannelBarButtons;
@@ -45,6 +47,7 @@ public final class ChatScreenConfig {
 
         public int activeCount() {
             int n = 0;
+            if (hidePinnedBar) n++;
             if (hideGreetingStickers) n++;
             if (hideChannelShareButton) n++;
             if (hideChannelBarButtons) n++;
@@ -107,6 +110,7 @@ public final class ChatScreenConfig {
         if (s == null) s = new State();
         JsonObject o = new JsonObject();
         o.addProperty("enabled", s.enabled);
+        o.addProperty("hidePinnedBar", s.hidePinnedBar);
         o.addProperty("hideGreetingStickers", s.hideGreetingStickers);
         o.addProperty("hideChannelShareButton", s.hideChannelShareButton);
         o.addProperty("hideChannelBarButtons", s.hideChannelBarButtons);
@@ -125,6 +129,7 @@ public final class ChatScreenConfig {
         JsonObject o = JsonConfigStore.parseObject(json);
         if (o == null) return s;
         s.enabled = JsonConfigStore.optBool(o, "enabled", false);
+        s.hidePinnedBar = JsonConfigStore.optBool(o, "hidePinnedBar", false);
         s.hideGreetingStickers = JsonConfigStore.optBool(o, "hideGreetingStickers", false);
         s.hideChannelShareButton = JsonConfigStore.optBool(o, "hideChannelShareButton", false);
         s.hideChannelBarButtons = JsonConfigStore.optBool(o, "hideChannelBarButtons", false);

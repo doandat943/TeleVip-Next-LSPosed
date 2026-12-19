@@ -39,6 +39,7 @@ public class ChatComposerTest {
 
         ChatScreenConfig.State ap = new ChatScreenConfig.State();
         ap.enabled = true;
+        ap.hidePinnedBar = true;
         ap.disableDoubleTapReaction = true;
         ap.turnOffReactionEffects = true;
         ap.hideGreetingStickers = true;
@@ -52,6 +53,7 @@ public class ChatComposerTest {
 
         ChatScreenConfig.State restoredAp = ChatScreenConfig.deserialize(ChatScreenConfig.serialize(ap));
         assertTrue(restoredAp.enabled);
+        assertTrue(restoredAp.hidePinnedBar);
         assertTrue(restoredAp.disableDoubleTapReaction);
         assertTrue(restoredAp.turnOffReactionEffects);
         assertTrue(restoredAp.hideGreetingStickers);
@@ -65,8 +67,8 @@ public class ChatComposerTest {
         assertEquals(150, ChatScreenConfig.normalizeStickerScale(240));
         assertEquals(100, ChatScreenConfig.normalizeStickerScale(0));
         assertTrue(restoredAp.keepDownloadedStickers);
-        assertEquals(10, restoredAp.activeCount());
-        assertEquals("On (10)", ChatScreenConfig.formatSummaryLabel(restoredAp, "On", "Off"));
+        assertEquals(11, restoredAp.activeCount());
+        assertEquals("On (11)", ChatScreenConfig.formatSummaryLabel(restoredAp, "On", "Off"));
     }
 
     @Test

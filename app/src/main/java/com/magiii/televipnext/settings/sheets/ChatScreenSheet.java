@@ -17,11 +17,13 @@ public final class ChatScreenSheet {
 
     private static final UiSheetSchema<ChatScreenConfig.State> SCHEMA = UiSheetSchema
             .<ChatScreenConfig.State>row(Keys.ChatScreen, UiSheetSpec.TAB_APPEARANCE, Keys.InterfaceLayoutSettings)
-            .keywords("chat appearance declutter greeting stickers channel share bar buttons send as reactions double tap effect sticker scale size cache time")
+            .keywords("chat appearance declutter pinned bar message greeting stickers channel share bar buttons send as reactions double tap effect sticker scale size cache time")
             .sheetHeight(0.90f, 660)
             .state(ChatScreenConfig::loadCopy, ChatScreenConfig::save)
             .pinnedMaster(s -> s.enabled, (s, v) -> s.enabled = v)
             .card(Keys.ChatScreenElementsSection, 0xFFAF52DE, UiVectorIcons.ICON_UI, c -> c
+                    .toggle("HidePinnedBar", Keys.HidePinnedMessages, Keys.HidePinnedMessagesDesc,
+                            s -> s.hidePinnedBar, (s, v) -> s.hidePinnedBar = v)
                     .toggle("HideGreetingStickers", Keys.ChatScreenHideGreetingStickers, Keys.ChatScreenHideGreetingStickersDesc,
                             s -> s.hideGreetingStickers, (s, v) -> s.hideGreetingStickers = v)
                     .toggle("HideChannelShare", Keys.ChatScreenHideChannelShare, Keys.ChatScreenHideChannelShareDesc,

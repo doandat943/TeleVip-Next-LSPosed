@@ -487,7 +487,7 @@
   "ChatListStyledSearchDesc": "Match decorative bold, italic, script, circled or fullwidth Unicode names when searching plain text",
   "ChatListTitleEmojiHint": "Optional trailing emoji (e.g. ✨)",
   "ChatScreen": "Chat Screen",
-  "ChatScreenDesc": "Reactions, sticker size & time, channel buttons, greeting stickers and clean chat UI",
+  "ChatScreenDesc": "Pinned bar, reactions, sticker size & time, channel buttons & clean chat UI",
   "ChatScreenDisableDoubleTapReaction": "Disable Double-Tap Reactions",
   "ChatScreenDisableDoubleTapReactionDesc": "Prevent double-tapping a message from accidentally sending a quick reaction",
   "ChatScreenElementsSection": "Chat Elements",

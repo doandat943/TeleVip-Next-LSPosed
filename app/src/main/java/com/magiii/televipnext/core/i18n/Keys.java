@@ -134,6 +134,7 @@ public class Keys {
     public static final String MarkReadAfterSend = "MarkReadAfterSend";
     public static final String OfflineVisibilityInfo = "OfflineVisibilityInfo";
     public static final String HidePinnedMessages = "HidePinnedMessages";
+    public static final String HidePinnedMessagesDesc = "HidePinnedMessagesDesc";
     public static final String DisableNextChannel = "DisableNextChannel";
     public static final String DisablePredictiveBack = "DisablePredictiveBack";
     public static final String SecretMediaSave = "SecretMediaSave";

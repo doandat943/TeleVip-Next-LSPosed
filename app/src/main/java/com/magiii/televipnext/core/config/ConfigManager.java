@@ -86,7 +86,6 @@ import com.magiii.televipnext.features.ui.declutter.DisableNumberRounding;
 import com.magiii.televipnext.features.ui.chatlist.DisablePredictiveBack;
 import com.magiii.televipnext.features.ui.chatlist.HideBottomBarTabs;
 import com.magiii.televipnext.features.ui.declutter.HideNewChatButton;
-import com.magiii.televipnext.features.ui.declutter.HidePinnedMessages;
 import com.magiii.televipnext.features.ui.declutter.HidePremiumClutter;
 import com.magiii.televipnext.features.ui.declutter.HideProxySponsor;
 import com.magiii.televipnext.features.ui.declutter.HideSponsoredAds;
@@ -202,7 +201,6 @@ public class ConfigManager {
     public static volatile ConfigItem hideFloatingButtons;
     public static volatile ConfigItem hideNewChatButton;
     public static volatile ConfigItem hideStoryCameraFab;
-    public static volatile ConfigItem hidePinnedMessages;
     public static volatile ConfigItem chatScreen;
     public static volatile ConfigItem topBarShortcuts;
     public static volatile ConfigItem alwaysShowProxy;
@@ -496,10 +494,6 @@ public class ConfigManager {
         chatScreen = new ConfigItem(ConfigItem.SHEET, Keys.ChatScreen,
                 ChatScreenConfig.isEnabled(), ChatScreenHooks::init);
         built.add(chatScreen);
-
-        hidePinnedMessages = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.HidePinnedMessages,
-                ConfigPreferences.getBoolean(Keys.HidePinnedMessages), HidePinnedMessages::init));
-        built.add(hidePinnedMessages);
 
         // =====================================================================
         // APPEARANCE: Display & Profiles

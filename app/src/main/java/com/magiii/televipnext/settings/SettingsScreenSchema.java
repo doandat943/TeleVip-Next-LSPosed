@@ -244,12 +244,11 @@ public final class SettingsScreenSchema {
                         CoreFeatureCatalog.BadgeIcon.PALETTE, Visibility.ALWAYS),
                 section(Keys.InterfaceLayoutSettings,
                         Arrays.asList(
+                                RowSpec.sheet(Keys.ChatScreen),
                                 RowSpec.sheet(Keys.ChatList),
                                 RowSpec.sheet(Keys.BottomBarTabs).visibleWhen(Visibility.BOTTOM_BAR_TABS_SUPPORTED),
-                                RowSpec.group(Keys.HideStories),
                                 RowSpec.group(Keys.HideFloatingButtons),
-                                RowSpec.sheet(Keys.ChatScreen),
-                                RowSpec.toggle(Keys.HidePinnedMessages)
+                                RowSpec.group(Keys.HideStories)
                         )),
                 section(Keys.DisplayFormattingSettings,
                         Arrays.asList(

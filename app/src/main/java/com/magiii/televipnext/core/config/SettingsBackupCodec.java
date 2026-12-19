@@ -199,7 +199,6 @@ public final class SettingsBackupCodec {
         allow(Keys.DisableStoriesPosting, ValueType.BOOLEAN, CAT_APPEARANCE);
         allow(Keys.HideNewChatButton, ValueType.BOOLEAN, CAT_APPEARANCE);
         allow(Keys.HideStoryCameraFab, ValueType.BOOLEAN, CAT_APPEARANCE);
-        allow(Keys.HidePinnedMessages, ValueType.BOOLEAN, CAT_APPEARANCE);
         allow(Keys.ChatScreen, ValueType.BOOLEAN, CAT_APPEARANCE);
         allow(Keys.ChatScreenData, ValueType.STRING, CAT_APPEARANCE);
         allow(Keys.DisableNextChannel, ValueType.BOOLEAN, CAT_APPEARANCE);

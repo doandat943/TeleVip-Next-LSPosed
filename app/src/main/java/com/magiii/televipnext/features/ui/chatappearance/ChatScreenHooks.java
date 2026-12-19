@@ -9,6 +9,7 @@ import com.magiii.televipnext.core.logging.Logger;
 import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.core.utils.Utils;
 import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
+import com.magiii.televipnext.telegram.virtuals.ui.ChatActivity;
 import com.magiii.televipnext.xposed.BaseMethodHook;
 import com.magiii.televipnext.xposed.HMethod;
 import com.magiii.televipnext.xposed.ReflectHelper;
@@ -353,6 +354,32 @@ public final class ChatScreenHooks {
                         }
                     }
                 });
+            }
+
+            BaseMethodHook hidePinnedHook = new BaseMethodHook() {
+                @Override
+                protected void afterMethod(MethodHookParam param) {
+                    ChatScreenConfig.State cfg = ChatScreenConfig.load();
+                    if (!cfg.enabled || !cfg.hidePinnedBar || param.thisObject == null) return;
+                    View pinnedView = new ChatActivity(param.thisObject).getPinnedMessageView();
+                    if (pinnedView != null && pinnedView.getVisibility() != View.GONE) {
+                        pinnedView.setVisibility(View.GONE);
+                    }
+                }
+            };
+            Method createPinnedM = MappedReflect.resolveMethod(
+                    chatCls, "ChatActivity", "createPinnedMessageView");
+            if (createPinnedM != null) {
+                HMethod.hookMethod(createPinnedM, hidePinnedHook);
+            }
+            Method updatePinnedM = MappedReflect.probeInstanceMethod(
+                    chatCls, "ChatActivity", "updatePinnedMessageView", boolean.class, int.class);
+            if (updatePinnedM == null) {
+                updatePinnedM = MappedReflect.probeInstanceMethod(
+                        chatCls, "ChatActivity", "updatePinnedMessageView", int.class, boolean.class);
+            }
+            if (updatePinnedM != null) {
+                HMethod.hookMethod(updatePinnedM, hidePinnedHook);
             }
         }
     }

@@ -962,9 +962,6 @@ public final class NativeFeatureRegistry {
         put(c, Keys.HideNewChatButton, entiny("dialogs-fab-hide",
                 "entinyGram > Chat List",
                 inuBool("dialogs_fab_hide")));
-        put(c, Keys.HidePinnedMessages, entiny("hide-bottom-bar",
-                "entinyGram > Hide the Clutter",
-                inuBool("hide_bottom_bar_pinned")));
         put(c, Keys.HideProxySponsor, entiny("hide-proxy-sponsor-chat",
                 "entinyGram > Restricted Features",
                 inuBool("hide_proxy_sponsor_chat")));
