@@ -2027,6 +2027,7 @@
   "TranslatorTabQuick": "Pantas & Sembang",
   "TranslatorTargetLang": "Bahasa Sasaran",
   "TranslatorTargetLangAuto": "Automatik (Telegram)",
+  "TranslatorTelegramDesc": "Pelayan rasmi · Pantas & mengekalkan format · Terjemahan keseluruhan sembang memerlukan Premium",
   "TranslatorTestBtn": "Ujian",
   "TranslatorTestError": "Ralat: %s",
   "TranslatorTestHint": "Masukkan teks untuk menguji terjemahan...",

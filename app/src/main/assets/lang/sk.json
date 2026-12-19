@@ -2027,6 +2027,7 @@
   "TranslatorTabQuick": "Rýchly a chat",
   "TranslatorTargetLang": "Cieľový jazyk",
   "TranslatorTargetLangAuto": "Automaticky (Telegram)",
+  "TranslatorTelegramDesc": "Oficiálny server · Rýchly a zachováva formátovanie · Preklad celého chatu vyžaduje Premium",
   "TranslatorTestBtn": "Otestovať",
   "TranslatorTestError": "Chyba: %s",
   "TranslatorTestHint": "Zadajte text na testovanie prekladu...",

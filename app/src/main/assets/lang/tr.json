@@ -2027,6 +2027,7 @@
   "TranslatorTabQuick": "Hızlı ve Sohbet",
   "TranslatorTargetLang": "Hedef Dil",
   "TranslatorTargetLangAuto": "Otomatik (Telgraf)",
+  "TranslatorTelegramDesc": "Resmî sunucu · Hızlı ve biçimlendirmeyi korur · Tüm sohbet çevirisi Premium gerektirir",
   "TranslatorTestBtn": "Test Et",
   "TranslatorTestError": "Hata: %s",
   "TranslatorTestHint": "Çeviriyi test etmek için metni girin...",

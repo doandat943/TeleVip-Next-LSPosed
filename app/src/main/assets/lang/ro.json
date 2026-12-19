@@ -2027,6 +2027,7 @@
   "TranslatorTabQuick": "Rapid & chat",
   "TranslatorTargetLang": "Limba țintă",
   "TranslatorTargetLangAuto": "Auto (Telegramă)",
+  "TranslatorTelegramDesc": "Server oficial · Rapid și păstrează formatarea · Traducerea întregului chat necesită Premium",
   "TranslatorTestBtn": "Testează",
   "TranslatorTestError": "Eroare: %s",
   "TranslatorTestHint": "Introduceți text pentru a testa traducerea...",

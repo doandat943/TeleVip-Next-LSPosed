@@ -2027,6 +2027,7 @@
   "TranslatorTabQuick": "দ্রুত ও চ্যাট",
   "TranslatorTargetLang": "লক্ষ্য ভাষা",
   "TranslatorTargetLangAuto": "অটো (টেলিগ্রাম)",
+  "TranslatorTelegramDesc": "অফিশিয়াল সার্ভার · দ্রুত ও ফরম্যাটিং অক্ষুণ্ণ রাখে · পুরো চ্যাট অনুবাদের জন্য Premium প্রয়োজন",
   "TranslatorTestBtn": "পরীক্ষা",
   "TranslatorTestError": "ত্রুটি: %s",
   "TranslatorTestHint": "অনুবাদ পরীক্ষা করতে পাঠ্য লিখুন...",

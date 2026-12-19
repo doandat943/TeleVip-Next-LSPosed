@@ -2027,6 +2027,7 @@
   "TranslatorTabQuick": "Pika & chat",
   "TranslatorTargetLang": "Kohdekieli",
   "TranslatorTargetLangAuto": "Auto (Sähkö)",
+  "TranslatorTelegramDesc": "Virallinen palvelin · Nopea ja säilyttää muotoilun · Koko keskustelun käännös vaatii Premiumin",
   "TranslatorTestBtn": "Testata",
   "TranslatorTestError": "Virhe: %s",
   "TranslatorTestHint": "Kirjoita tekstiä testataksesi käännöksen...",

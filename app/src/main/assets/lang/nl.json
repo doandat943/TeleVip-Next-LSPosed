@@ -2027,6 +2027,7 @@
   "TranslatorTabQuick": "Snel & chat",
   "TranslatorTargetLang": "Doeltaal",
   "TranslatorTargetLangAuto": "Automatisch (telegram)",
+  "TranslatorTelegramDesc": "Officiële server · Snel met behoud van opmaak · Hele chat vertalen vereist Premium",
   "TranslatorTestBtn": "Testen",
   "TranslatorTestError": "Fout: %s",
   "TranslatorTestHint": "Voer tekst in om de vertaling te testen...",

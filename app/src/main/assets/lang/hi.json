@@ -2027,6 +2027,7 @@
   "TranslatorTabQuick": "त्वरित और चैट",
   "TranslatorTargetLang": "लक्ष्य भाषा",
   "TranslatorTargetLangAuto": "ऑटो (टेलीग्राम)",
+  "TranslatorTelegramDesc": "आधिकारिक सर्वर · तेज़ और फ़ॉर्मेटिंग सुरक्षित · पूरी चैट अनुवाद के लिए Premium आवश्यक है",
   "TranslatorTestBtn": "परीक्षा",
   "TranslatorTestError": "त्रुटि: %s",
   "TranslatorTestHint": "अनुवाद का परीक्षण करने के लिए पाठ दर्ज करें...",

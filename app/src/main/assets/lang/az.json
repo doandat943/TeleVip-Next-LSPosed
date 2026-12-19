@@ -2027,6 +2027,7 @@
   "TranslatorTabQuick": "Sürətli və çat",
   "TranslatorTargetLang": "Hədəf Dili",
   "TranslatorTargetLangAuto": "Avto (Telegram)",
+  "TranslatorTelegramDesc": "Rəsmi server · Sürətli və formatı qoruyur · Bütün söhbətin tərcüməsi Premium tələb edir",
   "TranslatorTestBtn": "Test et",
   "TranslatorTestError": "Xəta: %s",
   "TranslatorTestHint": "Tərcüməni sınamaq üçün mətn daxil edin...",

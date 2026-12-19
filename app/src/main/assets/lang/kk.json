@@ -2027,6 +2027,7 @@
   "TranslatorTabQuick": "Жылдам және чат",
   "TranslatorTargetLang": "Мақсатты тіл",
   "TranslatorTargetLangAuto": "Авто (Telegram)",
+  "TranslatorTelegramDesc": "Ресми сервер · Жылдам әрі пішімдеуді сақтайды · Бүкіл чатты аудару үшін Premium қажет",
   "TranslatorTestBtn": "Сынақ",
   "TranslatorTestError": "Қате: %s",
   "TranslatorTestHint": "Аударманы тексеру үшін мәтінді енгізіңіз...",

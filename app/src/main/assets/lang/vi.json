@@ -2027,6 +2027,7 @@
   "TranslatorTabQuick": "Nhanh & Chat",
   "TranslatorTargetLang": "Ngôn ngữ đích",
   "TranslatorTargetLangAuto": "Tự động (Telegram)",
+  "TranslatorTelegramDesc": "Máy chủ chính thức · Nhanh & giữ nguyên định dạng · Dịch cả đoạn chat cần Premium",
   "TranslatorTestBtn": "Dịch thử",
   "TranslatorTestError": "Lỗi: %s",
   "TranslatorTestHint": "Nhập câu bất kỳ để kiểm tra dịch...",

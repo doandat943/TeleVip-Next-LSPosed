@@ -2027,6 +2027,7 @@
   "TranslatorTabQuick": "سريع ومحادثة",
   "TranslatorTargetLang": "اللغة المستهدفة",
   "TranslatorTargetLangAuto": "تلقائي (برقية)",
+  "TranslatorTelegramDesc": "الخادم الرسمي · سريع ويحافظ على التنسيق · ترجمة المحادثة بالكامل تتطلب Premium",
   "TranslatorTestBtn": "امتحان",
   "TranslatorTestError": "خطأ: %s",
   "TranslatorTestHint": "أدخل النص لاختبار الترجمة...",

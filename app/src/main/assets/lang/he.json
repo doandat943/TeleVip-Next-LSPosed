@@ -2027,6 +2027,7 @@
   "TranslatorTabQuick": "מהיר וצ׳אט",
   "TranslatorTargetLang": "שפת היעד",
   "TranslatorTargetLangAuto": "אוטומטי (טלגרם)",
+  "TranslatorTelegramDesc": "שרת רשמי · מהיר ושומר על עיצוב · תרגום צ'אט מלא דורש Premium",
   "TranslatorTestBtn": "מִבְחָן",
   "TranslatorTestError": "שגיאה: %s",
   "TranslatorTestHint": "הזן טקסט כדי לבדוק את התרגום...",

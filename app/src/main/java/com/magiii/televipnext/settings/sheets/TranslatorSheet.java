@@ -113,7 +113,7 @@ public final class TranslatorSheet {
 
     public static final UiSheetSpec SPEC = UiSheetSpec.row(
             Keys.Translator, UiSheetSpec.TAB_CHATS, Keys.MessagesSettings)
-            .keywords("google bing yandex deepl deeplx openai chatgpt gemini deepseek translate compose outgoing banner hide bar bubble quick inline deep")
+            .keywords("telegram official native google bing yandex deepl deeplx openai chatgpt gemini deepseek translate compose outgoing banner hide bar bubble quick inline deep")
             .options(
                     OPT_ENABLE,
                     OPT_HIDE_TRANSLATE_BAR,
@@ -887,6 +887,8 @@ public final class TranslatorSheet {
 
     private static String providerDescription(String provider) {
         switch (TranslatorConfig.normalizeProvider(provider)) {
+            case TranslatorConfig.PROVIDER_TELEGRAM:
+                return Translator.get(Keys.TranslatorTelegramDesc);
             case TranslatorConfig.PROVIDER_BING:
                 return Translator.get(Keys.TranslatorBingDesc);
             case TranslatorConfig.PROVIDER_YANDEX:

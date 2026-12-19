@@ -2027,6 +2027,7 @@
   "TranslatorTabQuick": "Tezkor va chat",
   "TranslatorTargetLang": "Maqsadli til",
   "TranslatorTargetLangAuto": "Avtomatik (Telegram)",
+  "TranslatorTelegramDesc": "Rasmiy server · Tez va formatlashni saqlaydi · Butun chatni tarjima qilish uchun Premium kerak",
   "TranslatorTestBtn": "Sinov",
   "TranslatorTestError": "Xato: %s",
   "TranslatorTestHint": "Tarjimani sinash uchun matn kiriting...",

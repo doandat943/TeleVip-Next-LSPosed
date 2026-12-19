@@ -21,6 +21,7 @@ public final class TranslatorConfig {
 
     public static final int SCHEMA_VERSION = 1;
 
+    public static final String PROVIDER_TELEGRAM = "telegram";
     public static final String PROVIDER_GOOGLE = "google";
     public static final String PROVIDER_BING = "bing";
     public static final String PROVIDER_YANDEX = "yandex";
@@ -28,6 +29,7 @@ public final class TranslatorConfig {
     public static final String PROVIDER_OPENAI = "openai";
 
     public static final String[] ALL_PROVIDERS = new String[]{
+            PROVIDER_TELEGRAM,
             PROVIDER_GOOGLE,
             PROVIDER_BING,
             PROVIDER_YANDEX,
@@ -200,6 +202,8 @@ public final class TranslatorConfig {
 
     public static String getProviderDisplayName(String provider) {
         switch (normalizeProvider(provider)) {
+            case PROVIDER_TELEGRAM:
+                return "Telegram";
             case PROVIDER_BING:
                 return "Microsoft Bing";
             case PROVIDER_YANDEX:
@@ -216,6 +220,8 @@ public final class TranslatorConfig {
 
     public static String getProviderShortName(String provider) {
         switch (normalizeProvider(provider)) {
+            case PROVIDER_TELEGRAM:
+                return "Telegram";
             case PROVIDER_BING:
                 return "Bing";
             case PROVIDER_YANDEX:

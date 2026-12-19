@@ -609,6 +609,7 @@ public class Keys {
     public static final String TranslatorEnable = "TranslatorEnable";
     public static final String TranslatorEnableDesc = "TranslatorEnableDesc";
     public static final String TranslatorSectionProvider = "TranslatorSectionProvider";
+    public static final String TranslatorTelegramDesc = "TranslatorTelegramDesc";
     public static final String TranslatorGoogleDesc = "TranslatorGoogleDesc";
     public static final String TranslatorBingDesc = "TranslatorBingDesc";
     public static final String TranslatorYandexDesc = "TranslatorYandexDesc";

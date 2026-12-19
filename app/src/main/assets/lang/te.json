@@ -2027,6 +2027,7 @@
   "TranslatorTabQuick": "త్వరిత & చాట్",
   "TranslatorTargetLang": "లక్ష్య భాష",
   "TranslatorTargetLangAuto": "ఆటో (టెలిగ్రామ్)",
+  "TranslatorTelegramDesc": "అధికారిక సర్వర్ · వేగవంతమైనది మరియు ఫార్మాటింగ్ నిలుపుతుంది · పూర్తి చాట్ అనువాదానికి Premium అవసరం",
   "TranslatorTestBtn": "పరీక్ష",
   "TranslatorTestError": "లోపం: %s",
   "TranslatorTestHint": "అనువాదాన్ని పరీక్షించడానికి వచనాన్ని నమోదు చేయండి...",

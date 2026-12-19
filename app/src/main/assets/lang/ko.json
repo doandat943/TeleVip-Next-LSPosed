@@ -2027,6 +2027,7 @@
   "TranslatorTabQuick": "빠른 번역 및 채팅",
   "TranslatorTargetLang": "대상 언어",
   "TranslatorTargetLangAuto": "자동 (Telegram)",
+  "TranslatorTelegramDesc": "공식 서버 · 빠른 속도와 서식 유지 · 전체 채팅 일괄 번역은 Premium 필요",
   "TranslatorTestBtn": "테스트",
   "TranslatorTestError": "오류: %s",
   "TranslatorTestHint": "번역을 테스트할 텍스트 입력...",

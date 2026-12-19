@@ -2027,6 +2027,7 @@
   "TranslatorTabQuick": "ด่วนและแชท",
   "TranslatorTargetLang": "ภาษาเป้าหมาย",
   "TranslatorTargetLangAuto": "อัตโนมัติ (โทรเลข)",
+  "TranslatorTelegramDesc": "เซิร์ฟเวอร์ทางการ · รวดเร็วและคงรูปแบบข้อความ · การแปลทั้งแชทต้องใช้ Premium",
   "TranslatorTestBtn": "ทดสอบ",
   "TranslatorTestError": "ข้อผิดพลาด: %s",
   "TranslatorTestHint": "ป้อนข้อความเพื่อทดสอบการแปล...",

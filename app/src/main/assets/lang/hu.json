@@ -2027,6 +2027,7 @@
   "TranslatorTabQuick": "Gyors és chat",
   "TranslatorTargetLang": "Célnyelv",
   "TranslatorTargetLangAuto": "Automatikus (távirat)",
+  "TranslatorTelegramDesc": "Hivatalos szerver · Gyors és megőrzi a formázást · A teljes csevegés fordításához Premium szükséges",
   "TranslatorTestBtn": "Teszt",
   "TranslatorTestError": "Hiba: %s",
   "TranslatorTestHint": "Írjon be szöveget a fordítás teszteléséhez...",

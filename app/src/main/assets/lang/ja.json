@@ -2027,6 +2027,7 @@
   "TranslatorTabQuick": "クイックとチャット",
   "TranslatorTargetLang": "翻訳先の言語",
   "TranslatorTargetLangAuto": "自動 (Telegram)",
+  "TranslatorTelegramDesc": "公式サーバー · 高速で書式を保持 · チャット一括翻訳には Premium が必要",
   "TranslatorTestBtn": "テスト",
   "TranslatorTestError": "エラー: %s",
   "TranslatorTestHint": "翻訳をテストするテキストを入力…",

@@ -2027,6 +2027,7 @@
   "TranslatorTabQuick": "Mabilis at Chat",
   "TranslatorTargetLang": "Target na Wika",
   "TranslatorTargetLangAuto": "Awtomatiko (Telegram)",
+  "TranslatorTelegramDesc": "Opisyal na server · Mabilis at pinapanatili ang format · Kailangan ng Premium sa buong chat",
   "TranslatorTestBtn": "Pagsubok",
   "TranslatorTestError": "Kamalian: %s",
   "TranslatorTestHint": "Maglagay ng text para subukan ang pagsasalin...",

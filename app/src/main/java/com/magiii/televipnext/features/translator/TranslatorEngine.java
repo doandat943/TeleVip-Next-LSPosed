@@ -43,6 +43,7 @@ import okhttp3.Response;
 /**
  * Pure-JVM multi-provider translation engine supporting:
  * <ol>
+ *   <li>Telegram Native MTProto (via pluggable {@link TelegramNativeTranslator} bridge)</li>
  *   <li>Google Translate (native batch via clients5 + gtx mirror fallback)</li>
  *   <li>Microsoft Bing Translator (cached web session + LLM-backed ttranslatev3)</li>
  *   <li>Yandex Translate (native multi-text Android endpoint)</li>
@@ -51,6 +52,13 @@ import okhttp3.Response;
  * </ol>
  */
 public final class TranslatorEngine {
+
+    @FunctionalInterface
+    public interface TelegramNativeTranslator {
+        List<String> translateTexts(List<String> texts, String toLang) throws Exception;
+    }
+
+    private static volatile TelegramNativeTranslator telegramNativeTranslator;
 
     private static final int MAX_CACHE_ENTRIES = 1200;
     private static final long BING_SESSION_TTL_MS = 20L * 60L * 1000L;
@@ -139,6 +147,10 @@ public final class TranslatorEngine {
     }
 
     private TranslatorEngine() {}
+
+    public static void setTelegramNativeTranslator(TelegramNativeTranslator translator) {
+        telegramNativeTranslator = translator;
+    }
 
     public static void clearCache() {
         TRANSLATION_CACHE.clear();
@@ -360,6 +372,21 @@ public final class TranslatorEngine {
         String lower = code.toLowerCase(Locale.US);
 
         switch (p) {
+            case TranslatorConfig.PROVIDER_TELEGRAM: {
+                if ("zh-cn".equals(lower) || "zh-hans".equals(lower) || "zh-sg".equals(lower)
+                        || "zh-hans-cn".equals(lower) || "zh-hans-sg".equals(lower)) return "zh-cn";
+                if ("zh-tw".equals(lower) || "zh-hant".equals(lower) || "zh-hk".equals(lower)
+                        || "zh-mo".equals(lower) || "zh-hant-tw".equals(lower) || "zh-hant-hk".equals(lower)) return "zh-tw";
+                if ("zh".equals(lower)) return "zh";
+                if ("pt-br".equals(lower)) return "pt-br";
+                if ("iw".equals(lower)) return "he";
+                if ("in".equals(lower)) return "id";
+                if ("ji".equals(lower)) return "yi";
+                if ("nb".equals(lower)) return "no";
+                if ("fil".equals(lower)) return "tl";
+                int dash = lower.indexOf('-');
+                return dash > 0 ? lower.substring(0, dash) : lower;
+            }
             case TranslatorConfig.PROVIDER_GOOGLE: {
                 if ("zh".equals(lower) || "zh-hans".equals(lower) || "zh-sg".equals(lower)) return "zh-CN";
                 if ("zh-hant".equals(lower) || "zh-hk".equals(lower) || "zh-tw".equals(lower)) return "zh-TW";
@@ -448,6 +475,8 @@ public final class TranslatorEngine {
             String provider, State st, List<String> texts, String rawTarget, List<String> contextLines, boolean localOnly) throws Exception {
         String lang = normalizeLangCode(provider, rawTarget);
         switch (provider) {
+            case TranslatorConfig.PROVIDER_TELEGRAM:
+                return translateTelegram(texts, lang, localOnly);
             case TranslatorConfig.PROVIDER_BING:
                 return translateBing(texts, lang);
             case TranslatorConfig.PROVIDER_YANDEX:
@@ -460,6 +489,21 @@ public final class TranslatorEngine {
             default:
                 return translateGoogle(texts, lang);
         }
+    }
+
+    // -------------------------------------------------------------------------
+    // 0. Telegram Official MTProto Bridge
+    // -------------------------------------------------------------------------
+
+    private static List<String> translateTelegram(List<String> texts, String toLang, boolean localOnly) throws Exception {
+        if (localOnly) {
+            throw new IOException("Telegram cloud translation blocked in local-only mode");
+        }
+        TelegramNativeTranslator bridge = telegramNativeTranslator;
+        if (bridge == null) {
+            throw new IOException("Telegram native translator unavailable");
+        }
+        return bridge.translateTexts(texts, toLang);
     }
 
     // -------------------------------------------------------------------------

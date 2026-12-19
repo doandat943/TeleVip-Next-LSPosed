@@ -2027,6 +2027,7 @@
   "TranslatorTabQuick": "Брзо и чет",
   "TranslatorTargetLang": "Циљни језик",
   "TranslatorTargetLangAuto": "аутоматски (телеграм)",
+  "TranslatorTelegramDesc": "Званични сервер · Брз и чува форматирање · Превод целог ћаскања захтева Premium",
   "TranslatorTestBtn": "Тест",
   "TranslatorTestError": "Грешка: %s",
   "TranslatorTestHint": "Унесите текст да бисте тестирали превод...",

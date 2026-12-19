@@ -40,11 +40,13 @@ import com.magiii.televipnext.telegram.virtuals.messenger.MessageObject;
 import com.magiii.televipnext.telegram.virtuals.messenger.MessagesStorage;
 import com.magiii.televipnext.telegram.virtuals.messenger.TelegramMessageStore;
 import com.magiii.televipnext.telegram.virtuals.messenger.UserConfig;
+import com.magiii.televipnext.telegram.virtuals.tgnet.ConnectionsManager;
 import com.magiii.televipnext.telegram.virtuals.tgnet.RequestDelegate;
 import com.magiii.televipnext.telegram.virtuals.tgnet.TLRPC;
 import com.magiii.televipnext.xposed.ReflectHelper;
 import com.magiii.televipnext.xposed.XposedCompat;
 
+import java.io.IOException;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
@@ -59,8 +61,11 @@ import java.util.Map;
 import java.util.Set;
 import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * Translator 2.0 MTProto &amp; TranslateController interceptor powered by TeleVip AI Core:
@@ -81,8 +86,16 @@ public final class TranslatorHooks {
     private static final int MAX_CONTEXT_DIALOGS = 40;
     private static final int MAX_CONTEXT_PER_DIALOG = 16;
     private static final long SQLITE_FALLBACK_TIMEOUT_MS = 1800L;
+    private static final long TELEGRAM_RPC_TIMEOUT_MS = 15_000L;
+    private static final int TELEGRAM_MAX_BATCH_ITEMS = 20;
+    private static final int TELEGRAM_MAX_BATCH_CHARS = 20_000;
 
     private static volatile boolean initialized = false;
+
+    private static final Map<Object, Boolean> BYPASS_TRANSLATOR_REQS =
+            Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Map<Object, Boolean> SUPPRESS_PREMIUM_GUARD_REQS =
+            Collections.synchronizedMap(new WeakHashMap<>());
 
     private static final int MAX_INLINE_STATE = 500;
     private static final String EXTRA_PREV_INLINE_SCOPE = "tv_prev_inline_scope";
@@ -197,6 +210,7 @@ public final class TranslatorHooks {
         if (initialized) return;
         initialized = true;
         try {
+            TranslatorEngine.setTelegramNativeTranslator(TranslatorHooks::translatePlainTextsViaTelegram);
             TranslatorConfig.addListener(TranslatorEngine::clearCache);
             AiConfig.addListener(TranslatorEngine::clearCache);
             hookConnectionsManager();
@@ -209,6 +223,15 @@ public final class TranslatorHooks {
         } catch (Throwable t) {
             Logger.e(t);
         }
+    }
+
+    /**
+     * Consumes the one-shot marker indicating {@link TranslatorHooks} is actively handling
+     * {@code autoFallback} for this outgoing translate RPC so {@code LocalPremiumServerGuard}
+     * does not flash a spurious Premium rejection toast during seamless fallback.
+     */
+    public static boolean consumeSuppressPremiumGuard(Object req) {
+        return req != null && SUPPRESS_PREMIUM_GUARD_REQS.remove(req) != null;
     }
 
     static boolean isFeatureEnabled() {
@@ -239,10 +262,11 @@ public final class TranslatorHooks {
     private static void hookConnectionsManager() {
         OutgoingRpcPipeline.register("translator", OutgoingRpcPipeline.PRIORITY_TRANSLATOR, ctx -> {
             try {
-                if (!isFeatureEnabled()) return;
                 Object req = ctx.request;
                 Object delegate = ctx.getDelegate();
                 if (req == null || delegate == null) return;
+                if (BYPASS_TRANSLATOR_REQS.remove(req) != null) return;
+                if (!isFeatureEnabled()) return;
 
                 boolean isPlainTranslate = isTranslateTextRequest(req);
                 boolean isRichTranslate = !isPlainTranslate && isTranslateRichRequest(req);
@@ -289,10 +313,40 @@ public final class TranslatorHooks {
                     ? GhostPeerResolver.dialogIdFromInputPeer(peerObj, account)
                     : resolveForegroundChatDialogId(account);
             final boolean protectedUi = HiddenChatsSession.hasActiveProtectedUi();
+            final State withChat = directDid != 0L
+                    ? ChatTranslatePrefs.applyToState(account, directDid, snapshotState) : snapshotState;
+            final State effectiveState = prepareDirectTextPrivacySafeState(
+                    account, directDid, peerWasPresent, protectedUi, withChat);
+            if (effectiveState == null) {
+                Logger.w("TranslatorHooks: cloud translation blocked by privacy guard dialogId=" + directDid);
+                ctx.cancelWithSyntheticId();
+                new RequestDelegate(delegate).run(null, buildTlError(403, "TELEVIP_AI_PRIVACY_BLOCKED"));
+                return;
+            }
+            if (TranslatorConfig.PROVIDER_TELEGRAM.equals(effectiveState.provider)) {
+                applyTelegramTargetLangOverride(req, "TL_messages_translateText", effectiveState, reqToLang);
+                if (effectiveState.autoFallback) {
+                    SUPPRESS_PREMIUM_GUARD_REQS.put(req, Boolean.TRUE);
+                    Object wrapped = RequestDelegate.run((res, err) -> {
+                        if (err != null) {
+                            State fallbackState = buildTelegramFallbackState(effectiveState);
+                            EXECUTOR.execute(() -> runPlainTranslationBatch(
+                                    account, directDid, null, directItems, false,
+                                    peerWasPresent, protectedUi, fallbackState, reqToLang, delegate));
+                            return;
+                        }
+                        new RequestDelegate(delegate).run(res, null);
+                    });
+                    if (wrapped != null) {
+                        ctx.setDelegate(wrapped);
+                    }
+                }
+                return;
+            }
             ctx.cancelWithSyntheticId();
             EXECUTOR.execute(() -> runPlainTranslationBatch(
                     account, directDid, null, directItems, false,
-                    peerWasPresent, protectedUi, snapshotState, reqToLang, delegate));
+                    peerWasPresent, protectedUi, effectiveState, reqToLang, delegate));
             return;
         }
 
@@ -320,9 +374,63 @@ public final class TranslatorHooks {
             }
         }
 
-        // Intercept unconditionally — never fall back to Telegram server (PREMIUM_ACCOUNT_REQUIRED)
-        ctx.cancelWithSyntheticId();
+        final State withChat = ChatTranslatePrefs.applyToState(account, dialogId, snapshotState);
+        final State effectiveState = preparePrivacySafeState(account, dialogId, withChat);
+        if (effectiveState == null) {
+            Logger.w("TranslatorHooks: cloud translation blocked by privacy guard dialogId=" + dialogId);
+            ctx.cancelWithSyntheticId();
+            new RequestDelegate(delegate).run(null, buildTlError(403, "TELEVIP_AI_PRIVACY_BLOCKED"));
+            return;
+        }
 
+        if (TranslatorConfig.PROVIDER_TELEGRAM.equals(effectiveState.provider)) {
+            applyTelegramTargetLangOverride(req, "TL_messages_translateText", effectiveState, reqToLang);
+            if (effectiveState.autoFallback) {
+                SUPPRESS_PREMIUM_GUARD_REQS.put(req, Boolean.TRUE);
+            }
+            if (effectiveState.bilingualMode || effectiveState.autoFallback) {
+                Object wrapped = RequestDelegate.run((res, err) -> {
+                    if (err != null) {
+                        if (effectiveState.autoFallback) {
+                            State fallbackState = buildTelegramFallbackState(effectiveState);
+                            dispatchPeerTranslationBatch(
+                                    account, dialogId, msgIds, initialItems, missingIds,
+                                    fallbackState, reqToLang, delegate);
+                            return;
+                        }
+                        new RequestDelegate(delegate).run(res, err);
+                        return;
+                    }
+                    if (res != null && effectiveState.bilingualMode) {
+                        applyBilingualToNativeResult(
+                                account, dialogId, msgIds, initialItems, res, delegate);
+                        return;
+                    }
+                    new RequestDelegate(delegate).run(res, null);
+                });
+                if (wrapped != null) {
+                    ctx.setDelegate(wrapped);
+                }
+            }
+            return;
+        }
+
+        // Intercept unconditionally for third-party providers — never hit Telegram server
+        ctx.cancelWithSyntheticId();
+        dispatchPeerTranslationBatch(
+                account, dialogId, msgIds, initialItems, missingIds,
+                effectiveState, reqToLang, delegate);
+    }
+
+    private static void dispatchPeerTranslationBatch(
+            int account,
+            long dialogId,
+            List<Integer> msgIds,
+            List<CachedMessage> initialItems,
+            List<Integer> missingIds,
+            State effectiveState,
+            String reqToLang,
+            Object delegate) {
         EXECUTOR.execute(() -> {
             if (!missingIds.isEmpty()) {
                 Map<Integer, CachedMessage> fromDb = loadMessagesFromStorage(account, dialogId, missingIds);
@@ -345,8 +453,256 @@ public final class TranslatorHooks {
             }
             runPlainTranslationBatch(
                     account, dialogId, msgIds, initialItems, true,
-                    true, false, snapshotState, reqToLang, delegate);
+                    true, false, effectiveState, reqToLang, delegate);
         });
+    }
+
+    private static void applyBilingualToNativeResult(
+            int account,
+            long dialogId,
+            List<Integer> msgIds,
+            List<CachedMessage> initialItems,
+            Object nativeRes,
+            Object delegate) {
+        Object rawListObj = MappedReflect.getObject(nativeRes, "TL_messages_translateResult", "result");
+        if (!(rawListObj instanceof List) || ((List<?>) rawListObj).size() != msgIds.size()) {
+            new RequestDelegate(delegate).run(nativeRes, null);
+            return;
+        }
+        final List<?> translatedList = (List<?>) rawListObj;
+        final List<Integer> stillMissing = new ArrayList<>();
+        for (int i = 0; i < msgIds.size(); i++) {
+            if (initialItems.get(i) == null) {
+                CachedMessage recached = MESSAGE_CACHE.get(msgCacheKey(account, dialogId, msgIds.get(i)));
+                if (recached != null) {
+                    initialItems.set(i, recached);
+                } else {
+                    stillMissing.add(msgIds.get(i));
+                }
+            }
+        }
+        if (stillMissing.isEmpty()) {
+            Object merged = buildBilingualNativeResponse(translatedList, initialItems);
+            new RequestDelegate(delegate).run(merged != null ? merged : nativeRes, null);
+            return;
+        }
+        EXECUTOR.execute(() -> {
+            try {
+                Map<Integer, CachedMessage> fromDb = loadMessagesFromStorage(account, dialogId, stillMissing);
+                for (int i = 0; i < msgIds.size(); i++) {
+                    if (initialItems.get(i) == null) {
+                        CachedMessage loaded = fromDb.get(msgIds.get(i));
+                        if (loaded != null) {
+                            initialItems.set(i, loaded);
+                        }
+                    }
+                }
+                Object merged = buildBilingualNativeResponse(translatedList, initialItems);
+                new RequestDelegate(delegate).run(merged != null ? merged : nativeRes, null);
+            } catch (Throwable err) {
+                Logger.e(err);
+                new RequestDelegate(delegate).run(nativeRes, null);
+            }
+        });
+    }
+
+    private static Object buildBilingualNativeResponse(List<?> translatedList, List<CachedMessage> originals) {
+        List<DecodedText> payloads = new ArrayList<>(translatedList.size());
+        for (int i = 0; i < translatedList.size(); i++) {
+            Object item = translatedList.get(i);
+            String trText = item != null ? MappedReflect.getString(item, "TL_textWithEntities", "text") : "";
+            List<EntitySpan> trSpans = item != null
+                    ? extractEntitySpans(MappedReflect.getObject(item, "TL_textWithEntities", "entities"))
+                    : Collections.emptyList();
+            String safeTr = trText != null ? trText : "";
+            CachedMessage orig = i < originals.size() ? originals.get(i) : null;
+            if (orig != null && !orig.text.isEmpty()) {
+                payloads.add(TranslationEntityCodec.buildBilingual(orig.text, orig.entities, safeTr, trSpans));
+            } else {
+                payloads.add(new DecodedText(safeTr, trSpans));
+            }
+        }
+        return buildPlainTranslateResponse(payloads);
+    }
+
+    private static void applyTelegramTargetLangOverride(
+            Object req, String ownerKey, State effectiveState, String reqToLang) {
+        String resolved = TranslatorEngine.normalizeLangCode(
+                TranslatorConfig.PROVIDER_TELEGRAM,
+                TranslatorEngine.resolveTargetLang(effectiveState, reqToLang));
+        if (!resolved.isEmpty() && !resolved.equals(reqToLang)) {
+            MappedReflect.setObject(req, ownerKey, "to_lang", resolved);
+        }
+    }
+
+    static State buildTelegramFallbackState(State telegramState) {
+        State fallback = telegramState != null ? telegramState.copy() : TranslatorConfig.getMutableCopy();
+        fallback.provider = TranslatorConfig.PROVIDER_GOOGLE;
+        fallback.autoFallback = true;
+        return fallback;
+    }
+
+    private static List<String> translatePlainTextsViaTelegram(List<String> texts, String normToLang) throws Exception {
+        if (texts == null || texts.isEmpty()) {
+            return Collections.emptyList();
+        }
+        int account = UserConfig.getSelectedAccount();
+        if (account < 0) account = 0;
+
+        List<String> allResults = new ArrayList<>(texts.size());
+        int idx = 0;
+        while (idx < texts.size()) {
+            List<Object> tweBatch = new ArrayList<>();
+            int chars = 0;
+            int batchStart = idx;
+            while (idx < texts.size() && tweBatch.size() < TELEGRAM_MAX_BATCH_ITEMS) {
+                String t = texts.get(idx) != null ? texts.get(idx) : "";
+                if (!tweBatch.isEmpty() && chars + t.length() > TELEGRAM_MAX_BATCH_CHARS) {
+                    break;
+                }
+                Object twe = buildTlTextWithEntities(new DecodedText(t, Collections.emptyList()));
+                if (twe == null) {
+                    throw new IOException("TL_textWithEntities unavailable");
+                }
+                tweBatch.add(twe);
+                chars += t.length();
+                idx++;
+            }
+            List<?> resItems = sendTelegramTranslateTextRpc(account, tweBatch, normToLang, true);
+            for (int i = 0; i < resItems.size(); i++) {
+                Object item = resItems.get(i);
+                String tr = item != null ? MappedReflect.getString(item, "TL_textWithEntities", "text") : null;
+                allResults.add(tr != null ? tr : texts.get(batchStart + i));
+            }
+        }
+        return allResults;
+    }
+
+    private static DecodedText translateBubbleViaTelegramWithFallback(
+            int account,
+            String srcText,
+            List<EntitySpan> srcSpans,
+            String targetLang,
+            State effectiveState,
+            boolean localOnly) throws Exception {
+        try {
+            return translateSingleWithEntitiesViaTelegram(
+                    account, srcText, srcSpans, targetLang, effectiveState.autoFallback);
+        } catch (Exception tgErr) {
+            if (!effectiveState.autoFallback || localOnly) {
+                throw tgErr;
+            }
+            State fallbackState = buildTelegramFallbackState(effectiveState);
+            EncodedText enc = TranslationEntityCodec.encode(srcText, srcSpans);
+            TranslationResponse res = TranslatorEngine.translateBatch(
+                    fallbackState,
+                    Collections.singletonList(enc.markedText),
+                    targetLang,
+                    true,
+                    null,
+                    false);
+            String translatedRaw = (!res.texts.isEmpty() && res.texts.get(0) != null)
+                    ? res.texts.get(0) : srcText;
+            return TranslationEntityCodec.decode(translatedRaw, enc.indexedSpans, srcText);
+        }
+    }
+
+    private static DecodedText translateSingleWithEntitiesViaTelegram(
+            int account,
+            String srcText,
+            List<EntitySpan> srcSpans,
+            String targetLang,
+            boolean suppressGuard) throws Exception {
+        String normLang = TranslatorEngine.normalizeLangCode(TranslatorConfig.PROVIDER_TELEGRAM, targetLang);
+        Object twe = buildTlTextWithEntities(new DecodedText(srcText, srcSpans));
+        if (twe == null) {
+            throw new IOException("TL_textWithEntities unavailable");
+        }
+        List<?> resItems = sendTelegramTranslateTextRpc(
+                account, Collections.singletonList(twe), normLang, suppressGuard);
+        Object first = resItems.get(0);
+        String trText = first != null ? MappedReflect.getString(first, "TL_textWithEntities", "text") : null;
+        List<EntitySpan> trSpans = first != null
+                ? extractEntitySpans(MappedReflect.getObject(first, "TL_textWithEntities", "entities"))
+                : Collections.emptyList();
+        return new DecodedText(trText != null ? trText : srcText, trSpans);
+    }
+
+    private static List<?> sendTelegramTranslateTextRpc(
+            int account, List<Object> tweList, String normToLang, boolean suppressGuard) throws Exception {
+        Object req = ClassLoad.newTlInstance(ClassNames.TL_MESSAGES_TRANSLATE_TEXT);
+        if (req == null) {
+            throw new IOException("TL_messages_translateText unavailable");
+        }
+        MappedReflect.setInt(req, "TL_messages_translateText", "flags", 2);
+        MappedReflect.setObject(req, "TL_messages_translateText", "text", new ArrayList<>(tweList));
+        MappedReflect.setObject(req, "TL_messages_translateText", "to_lang", normToLang);
+
+        ConnectionsManager cm = ConnectionsManager.getInstance(account);
+        if (cm.getInstanceObject() == null) {
+            throw new IOException("ConnectionsManager unavailable");
+        }
+
+        final CountDownLatch latch = new CountDownLatch(1);
+        final AtomicReference<Object> respRef = new AtomicReference<>();
+        final AtomicReference<Object> errRef = new AtomicReference<>();
+        Object callback = RequestDelegate.run((res, err) -> {
+            BYPASS_TRANSLATOR_REQS.remove(req);
+            SUPPRESS_PREMIUM_GUARD_REQS.remove(req);
+            respRef.set(res);
+            errRef.set(err);
+            latch.countDown();
+        });
+        if (callback == null) {
+            throw new IOException("RequestDelegate unavailable");
+        }
+
+        BYPASS_TRANSLATOR_REQS.put(req, Boolean.TRUE);
+        if (suppressGuard) {
+            SUPPRESS_PREMIUM_GUARD_REQS.put(req, Boolean.TRUE);
+        }
+        int reqId = cm.sendRequestWithId(req, callback);
+        if (reqId < 0) {
+            BYPASS_TRANSLATOR_REQS.remove(req);
+            SUPPRESS_PREMIUM_GUARD_REQS.remove(req);
+            throw new IOException("Failed to send Telegram translate request");
+        }
+
+        boolean completed;
+        try {
+            completed = latch.await(TELEGRAM_RPC_TIMEOUT_MS, TimeUnit.MILLISECONDS);
+        } catch (InterruptedException ie) {
+            Thread.currentThread().interrupt();
+            BYPASS_TRANSLATOR_REQS.remove(req);
+            SUPPRESS_PREMIUM_GUARD_REQS.remove(req);
+            cm.cancelRequest(reqId, true);
+            throw new IOException("Telegram translate interrupted");
+        }
+        if (!completed) {
+            BYPASS_TRANSLATOR_REQS.remove(req);
+            SUPPRESS_PREMIUM_GUARD_REQS.remove(req);
+            cm.cancelRequest(reqId, true);
+            throw new IOException("Telegram translate timeout");
+        }
+
+        Object errObj = errRef.get();
+        if (errObj != null) {
+            String errText = MappedReflect.getString(errObj, "TL_error", "text");
+            int errCode = MappedReflect.getInt(errObj, "TL_error", "code", 0);
+            String label = (errText != null && !errText.trim().isEmpty())
+                    ? errText.trim()
+                    : ("ERR_" + errCode);
+            throw new IOException("Telegram: " + label);
+        }
+
+        Object resObj = respRef.get();
+        Object resListObj = resObj != null
+                ? MappedReflect.getObject(resObj, "TL_messages_translateResult", "result")
+                : null;
+        if (!(resListObj instanceof List) || ((List<?>) resListObj).size() != tweList.size()) {
+            throw new IOException("Telegram translate response mismatch");
+        }
+        return (List<?>) resListObj;
     }
 
     private static void runPlainTranslationBatch(
@@ -357,17 +713,16 @@ public final class TranslatorHooks {
             boolean isChatBatch,
             boolean peerWasPresent,
             boolean activeProtectedUi,
-            State snapshotState,
+            State resolvedState,
             String reqToLang,
             Object delegate) {
         try {
-            State withChatOverrides = dialogId != 0L
-                    ? ChatTranslatePrefs.applyToState(account, dialogId, snapshotState) : snapshotState;
-            // Privacy guard (fail-closed): NEVER send Secret Chat or Hidden Chat content to cloud endpoints
+            // Re-verify privacy guard (fail-closed) on the already chat-resolved state without
+            // re-applying ChatTranslatePrefs (so Telegram->Google autoFallback is never overridden).
             State effectiveState = isChatBatch
-                    ? preparePrivacySafeState(account, dialogId, withChatOverrides)
+                    ? preparePrivacySafeState(account, dialogId, resolvedState)
                     : prepareDirectTextPrivacySafeState(
-                            account, dialogId, peerWasPresent, activeProtectedUi, withChatOverrides);
+                            account, dialogId, peerWasPresent, activeProtectedUi, resolvedState);
             if (effectiveState == null) {
                 Logger.w("TranslatorHooks: cloud translation blocked by privacy guard dialogId=" + dialogId);
                 new RequestDelegate(delegate).run(null, buildTlError(403, "TELEVIP_AI_PRIVACY_BLOCKED"));
@@ -902,18 +1257,54 @@ public final class TranslatorHooks {
                 if (item == null) return;
                 direct.add(item);
             }
-            RichMessageTranslator.PreparedBatch batch = RichMessageTranslator.prepare(direct, richMessageCls);
-            if (batch == null) return;
             Object peerObj = MappedReflect.getObject(req, "TL_messages_translateRichMessage", "peer");
             final boolean peerWasPresent = (peerObj != null && !GhostPeerResolver.isEmptyInputPeer(peerObj));
             final long directDid = peerWasPresent
                     ? GhostPeerResolver.dialogIdFromInputPeer(peerObj, account)
                     : resolveForegroundChatDialogId(account);
             final boolean protectedUi = HiddenChatsSession.hasActiveProtectedUi();
+            final State withChat = directDid != 0L
+                    ? ChatTranslatePrefs.applyToState(account, directDid, snapshotState) : snapshotState;
+            final State effectiveState = prepareDirectTextPrivacySafeState(
+                    account, directDid, peerWasPresent, protectedUi, withChat);
+            if (effectiveState == null) {
+                Logger.w("TranslatorHooks: rich cloud translation blocked by privacy guard dialogId=" + directDid);
+                ctx.cancelWithSyntheticId();
+                new RequestDelegate(delegate).run(null, buildTlError(403, "TELEVIP_AI_PRIVACY_BLOCKED"));
+                return;
+            }
+            if (TranslatorConfig.PROVIDER_TELEGRAM.equals(effectiveState.provider)) {
+                applyTelegramTargetLangOverride(req, "TL_messages_translateRichMessage", effectiveState, reqToLang);
+                if (effectiveState.autoFallback) {
+                    SUPPRESS_PREMIUM_GUARD_REQS.put(req, Boolean.TRUE);
+                    Object wrapped = RequestDelegate.run((res, err) -> {
+                        if (err != null) {
+                            RichMessageTranslator.PreparedBatch fbBatch =
+                                    RichMessageTranslator.prepare(direct, richMessageCls);
+                            if (fbBatch == null) {
+                                new RequestDelegate(delegate).run(res, err);
+                                return;
+                            }
+                            State fallbackState = buildTelegramFallbackState(effectiveState);
+                            EXECUTOR.execute(() -> executeRichBatch(
+                                    account, directDid, true, peerWasPresent, protectedUi,
+                                    fbBatch, translatedRichCls, fallbackState, reqToLang, delegate));
+                            return;
+                        }
+                        new RequestDelegate(delegate).run(res, null);
+                    });
+                    if (wrapped != null) {
+                        ctx.setDelegate(wrapped);
+                    }
+                }
+                return;
+            }
+            RichMessageTranslator.PreparedBatch batch = RichMessageTranslator.prepare(direct, richMessageCls);
+            if (batch == null) return;
             ctx.cancelWithSyntheticId();
             EXECUTOR.execute(() -> executeRichBatch(
                     account, directDid, true, peerWasPresent, protectedUi,
-                    batch, translatedRichCls, snapshotState, reqToLang, delegate));
+                    batch, translatedRichCls, effectiveState, reqToLang, delegate));
             return;
         }
 
@@ -939,29 +1330,77 @@ public final class TranslatorHooks {
             if (cached == null) missingIds.add(mid);
         }
 
+        final State withChat = ChatTranslatePrefs.applyToState(account, dialogId, snapshotState);
+        final State effectiveState = preparePrivacySafeState(account, dialogId, withChat);
+        if (effectiveState == null) {
+            Logger.w("TranslatorHooks: rich cloud translation blocked by privacy guard dialogId=" + dialogId);
+            ctx.cancelWithSyntheticId();
+            new RequestDelegate(delegate).run(null, buildTlError(403, "TELEVIP_AI_PRIVACY_BLOCKED"));
+            return;
+        }
+
+        if (TranslatorConfig.PROVIDER_TELEGRAM.equals(effectiveState.provider)) {
+            applyTelegramTargetLangOverride(req, "TL_messages_translateRichMessage", effectiveState, reqToLang);
+            if (effectiveState.autoFallback) {
+                SUPPRESS_PREMIUM_GUARD_REQS.put(req, Boolean.TRUE);
+                Object wrapped = RequestDelegate.run((res, err) -> {
+                    if (err != null) {
+                        State fallbackState = buildTelegramFallbackState(effectiveState);
+                        dispatchPeerRichBatch(
+                                account, dialogId, msgIds, initialRich, missingIds,
+                                richMessageCls, translatedRichCls, fallbackState, reqToLang, delegate);
+                        return;
+                    }
+                    new RequestDelegate(delegate).run(res, null);
+                });
+                if (wrapped != null) {
+                    ctx.setDelegate(wrapped);
+                }
+            }
+            return;
+        }
+
         if (missingIds.isEmpty()) {
             RichMessageTranslator.PreparedBatch batch = RichMessageTranslator.prepare(initialRich, richMessageCls);
             if (batch == null) return;
             ctx.cancelWithSyntheticId();
             EXECUTOR.execute(() -> executeRichBatch(
                     account, dialogId, false, true, false,
-                    batch, translatedRichCls, snapshotState, reqToLang, delegate));
+                    batch, translatedRichCls, effectiveState, reqToLang, delegate));
             return;
         }
 
         // Has misses -> load from MessagesStorage SQLite on worker thread
         ctx.cancelWithSyntheticId();
+        dispatchPeerRichBatch(
+                account, dialogId, msgIds, initialRich, missingIds,
+                richMessageCls, translatedRichCls, effectiveState, reqToLang, delegate);
+    }
+
+    private static void dispatchPeerRichBatch(
+            int account,
+            long dialogId,
+            List<Integer> msgIds,
+            List<Object> initialRich,
+            List<Integer> missingIds,
+            Class<?> richMessageCls,
+            Class<?> translatedRichCls,
+            State effectiveState,
+            String reqToLang,
+            Object delegate) {
         EXECUTOR.execute(() -> {
             try {
-                loadMessagesFromStorage(account, dialogId, missingIds);
-                for (int i = 0; i < msgIds.size(); i++) {
-                    if (initialRich.get(i) == null) {
-                        Object loaded = MESSAGE_RICH_CACHE.get(msgCacheKey(account, dialogId, msgIds.get(i)));
-                        if (loaded == null) {
-                            new RequestDelegate(delegate).run(null, buildTlError(500, "RICH_CACHE_MISS"));
-                            return;
+                if (!missingIds.isEmpty()) {
+                    loadMessagesFromStorage(account, dialogId, missingIds);
+                    for (int i = 0; i < msgIds.size(); i++) {
+                        if (initialRich.get(i) == null) {
+                            Object loaded = MESSAGE_RICH_CACHE.get(msgCacheKey(account, dialogId, msgIds.get(i)));
+                            if (loaded == null) {
+                                new RequestDelegate(delegate).run(null, buildTlError(500, "RICH_CACHE_MISS"));
+                                return;
+                            }
+                            initialRich.set(i, loaded);
                         }
-                        initialRich.set(i, loaded);
                     }
                 }
                 RichMessageTranslator.PreparedBatch batch = RichMessageTranslator.prepare(initialRich, richMessageCls);
@@ -971,7 +1410,7 @@ public final class TranslatorHooks {
                 }
                 executeRichBatch(
                         account, dialogId, false, true, false,
-                        batch, translatedRichCls, snapshotState, reqToLang, delegate);
+                        batch, translatedRichCls, effectiveState, reqToLang, delegate);
             } catch (Throwable err) {
                 Logger.e(err);
                 new RequestDelegate(delegate).run(null, buildTlError(500,
@@ -988,16 +1427,14 @@ public final class TranslatorHooks {
             boolean activeProtectedUi,
             RichMessageTranslator.PreparedBatch batch,
             Class<?> translatedRichCls,
-            State snapshotState,
+            State resolvedState,
             String reqToLang,
             Object delegate) {
         try {
-            State withChatOverrides = dialogId != 0L
-                    ? ChatTranslatePrefs.applyToState(account, dialogId, snapshotState) : snapshotState;
             State effectiveState = isDirectText
                     ? prepareDirectTextPrivacySafeState(
-                            account, dialogId, peerWasPresent, activeProtectedUi, withChatOverrides)
-                    : preparePrivacySafeState(account, dialogId, withChatOverrides);
+                            account, dialogId, peerWasPresent, activeProtectedUi, resolvedState)
+                    : preparePrivacySafeState(account, dialogId, resolvedState);
             if (effectiveState == null) {
                 Logger.w("TranslatorHooks: rich cloud translation blocked by privacy guard dialogId=" + dialogId);
                 new RequestDelegate(delegate).run(null, buildTlError(403, "TELEVIP_AI_PRIVACY_BLOCKED"));
@@ -1070,7 +1507,10 @@ public final class TranslatorHooks {
             Class<?> tweCls = ClassLoad.getClass(ClassNames.TL_TEXT_WITH_ENTITIES, Utils.classLoader, false);
             if (respCls == null || tweCls == null) return null;
 
-            Object respObj = ReflectHelper.allocateInstance(respCls);
+            Object respObj = ClassLoad.newTlInstance(ClassNames.TL_MESSAGES_TRANSLATE_RESULT);
+            if (respObj == null) {
+                respObj = ReflectHelper.allocateInstance(respCls);
+            }
             if (respObj == null) return null;
             ArrayList<Object> resultList = new ArrayList<>(payloads.size());
             for (DecodedText payload : payloads) {
@@ -1092,7 +1532,10 @@ public final class TranslatorHooks {
 
     private static Object buildTlTextWithEntities(Class<?> tweCls, DecodedText payload) {
         if (tweCls == null || payload == null) return null;
-        Object twe = ReflectHelper.allocateInstance(tweCls);
+        Object twe = ClassLoad.newTlInstance(ClassNames.TL_TEXT_WITH_ENTITIES);
+        if (twe == null) {
+            twe = ReflectHelper.allocateInstance(tweCls);
+        }
         if (twe == null) return null;
         MappedReflect.setObject(twe, "TL_textWithEntities", "text",
                 payload.plainText != null ? payload.plainText : "");
@@ -1259,7 +1702,7 @@ public final class TranslatorHooks {
 
     static int extractMessageAccount(Object rawMsgObj) {
         int account = MappedReflect.getInt(rawMsgObj, "MessageObject", "currentAccount", -1);
-        if (account < 0) {
+        if (account < 0 || account >= 16) {
             try {
                 account = UserConfig.getSelectedAccount();
             } catch (Throwable ignored) {
@@ -1413,26 +1856,32 @@ public final class TranslatorHooks {
 
         EXECUTOR.execute(() -> {
             try {
-                List<String> contextLines = null;
-                if (TranslatorConfig.PROVIDER_OPENAI.equals(effectiveState.provider)
-                        && effectiveState.contextWindow > 0
-                        && !PrivacyContext.isExternalAiBlocked(id.account, id.dialogId)) {
-                    contextLines = collectRecentContext(
-                            id.account, id.dialogId, id.msgId > 0 ? id.msgId : Integer.MAX_VALUE, effectiveState.contextWindow);
-                }
+                DecodedText decoded;
+                if (TranslatorConfig.PROVIDER_TELEGRAM.equals(effectiveState.provider)) {
+                    decoded = translateBubbleViaTelegramWithFallback(
+                            id.account, finalSrcText, finalSrcSpans, effectiveTargetLang, effectiveState, localOnly);
+                } else {
+                    List<String> contextLines = null;
+                    if (TranslatorConfig.PROVIDER_OPENAI.equals(effectiveState.provider)
+                            && effectiveState.contextWindow > 0
+                            && !PrivacyContext.isExternalAiBlocked(id.account, id.dialogId)) {
+                        contextLines = collectRecentContext(
+                                id.account, id.dialogId, id.msgId > 0 ? id.msgId : Integer.MAX_VALUE, effectiveState.contextWindow);
+                    }
 
-                EncodedText enc = TranslationEntityCodec.encode(finalSrcText, finalSrcSpans);
-                TranslationResponse res = TranslatorEngine.translateBatch(
-                        effectiveState,
-                        Collections.singletonList(enc.markedText),
-                        effectiveTargetLang,
-                        true,
-                        contextLines,
-                        localOnly);
-                String translatedRaw = (!res.texts.isEmpty() && res.texts.get(0) != null)
-                        ? res.texts.get(0) : finalSrcText;
-                DecodedText decoded = TranslationEntityCodec.decode(
-                        translatedRaw, enc.indexedSpans, finalSrcText);
+                    EncodedText enc = TranslationEntityCodec.encode(finalSrcText, finalSrcSpans);
+                    TranslationResponse res = TranslatorEngine.translateBatch(
+                            effectiveState,
+                            Collections.singletonList(enc.markedText),
+                            effectiveTargetLang,
+                            true,
+                            contextLines,
+                            localOnly);
+                    String translatedRaw = (!res.texts.isEmpty() && res.texts.get(0) != null)
+                            ? res.texts.get(0) : finalSrcText;
+                    decoded = TranslationEntityCodec.decode(
+                            translatedRaw, enc.indexedSpans, finalSrcText);
+                }
                 DecodedText finalPayload = effectiveState.bilingualMode
                         ? TranslationEntityCodec.buildBilingual(
                                 finalSrcText, finalSrcSpans, decoded.plainText, decoded.spans)

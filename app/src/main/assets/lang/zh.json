@@ -2027,6 +2027,7 @@
   "TranslatorTabQuick": "快捷与对话",
   "TranslatorTargetLang": "目标语言",
   "TranslatorTargetLangAuto": "自动（跟随 Telegram）",
+  "TranslatorTelegramDesc": "官方服务器 · 原生速度与格式保留 · 整段聊天批量翻译需要 Premium",
   "TranslatorTestBtn": "测试",
   "TranslatorTestError": "错误：%s",
   "TranslatorTestHint": "输入文本以测试翻译...",

@@ -2027,6 +2027,7 @@
   "TranslatorTabQuick": "Rápido e chat",
   "TranslatorTargetLang": "Idioma alvo",
   "TranslatorTargetLangAuto": "Automático (Telegrama)",
+  "TranslatorTelegramDesc": "Servidor oficial · Rápido e preserva formatação · Tradução em lote do chat requer Premium",
   "TranslatorTestBtn": "Teste",
   "TranslatorTestError": "Erro: %s",
   "TranslatorTestHint": "Digite o texto para testar a tradução...",

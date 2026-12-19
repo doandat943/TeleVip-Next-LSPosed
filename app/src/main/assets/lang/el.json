@@ -2027,6 +2027,7 @@
   "TranslatorTabQuick": "Γρήγορη & chat",
   "TranslatorTargetLang": "Γλώσσα Στόχου",
   "TranslatorTargetLangAuto": "Αυτόματο (Telegram)",
+  "TranslatorTelegramDesc": "Επίσημος διακομιστής · Γρήγορος με διατήρηση μορφοποίησης · Η μετάφραση όλης της συνομιλίας απαιτεί Premium",
   "TranslatorTestBtn": "Δοκιμή",
   "TranslatorTestError": "Σφάλμα: %s",
   "TranslatorTestHint": "Εισαγάγετε κείμενο για δοκιμή μετάφρασης...",

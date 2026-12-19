@@ -34,6 +34,7 @@ public class TranslatorEngineTest {
 
     @After
     public void tearDown() {
+        TranslatorEngine.setTelegramNativeTranslator(null);
         TranslatorEngine.clearCache();
         TranslatorConfig.resetForTests(null);
         AiConfig.resetForTests(null);
@@ -599,5 +600,93 @@ public class TranslatorEngineTest {
         assertTrue(GhostPeerResolver.isEmptyInputPeer(null));
         assertTrue(GhostPeerResolver.isEmptyInputPeer(new TL_inputPeerEmpty()));
         assertFalse(GhostPeerResolver.isEmptyInputPeer(new TL_inputPeerUserFake()));
+    }
+
+    @Test
+    public void telegramProvider_configLangNormalizationBridgeCachingFallbackAndPrivacy() throws Exception {
+        // 1. Config normalization, display/short names, and summary formatting
+        State st = new State();
+        st.provider = "  TELEGRAM  ";
+        st.targetLangOverride = "vi";
+        st.enabled = true;
+        st.normalize();
+        assertEquals(TranslatorConfig.PROVIDER_TELEGRAM, st.provider);
+        assertEquals("Telegram", TranslatorConfig.getProviderDisplayName(st.provider));
+        assertEquals("Telegram", TranslatorConfig.getProviderShortName(st.provider));
+        assertEquals("Telegram \u00B7 VI", TranslatorConfig.formatSummaryLabel(st, "Off"));
+
+        // 2. Language code normalization matches Telegram TranslateController rules
+        assertEquals("zh-cn", TranslatorEngine.normalizeLangCode(TranslatorConfig.PROVIDER_TELEGRAM, "zh-CN"));
+        assertEquals("zh-cn", TranslatorEngine.normalizeLangCode(TranslatorConfig.PROVIDER_TELEGRAM, "zh-Hans"));
+        assertEquals("zh-tw", TranslatorEngine.normalizeLangCode(TranslatorConfig.PROVIDER_TELEGRAM, "zh-TW"));
+        assertEquals("zh-tw", TranslatorEngine.normalizeLangCode(TranslatorConfig.PROVIDER_TELEGRAM, "zh-Hant"));
+        assertEquals("zh", TranslatorEngine.normalizeLangCode(TranslatorConfig.PROVIDER_TELEGRAM, "zh"));
+        assertEquals("pt-br", TranslatorEngine.normalizeLangCode(TranslatorConfig.PROVIDER_TELEGRAM, "pt-BR"));
+        assertEquals("pt", TranslatorEngine.normalizeLangCode(TranslatorConfig.PROVIDER_TELEGRAM, "pt-PT"));
+        assertEquals("he", TranslatorEngine.normalizeLangCode(TranslatorConfig.PROVIDER_TELEGRAM, "iw"));
+        assertEquals("id", TranslatorEngine.normalizeLangCode(TranslatorConfig.PROVIDER_TELEGRAM, "in"));
+        assertEquals("no", TranslatorEngine.normalizeLangCode(TranslatorConfig.PROVIDER_TELEGRAM, "nb"));
+        assertEquals("tl", TranslatorEngine.normalizeLangCode(TranslatorConfig.PROVIDER_TELEGRAM, "fil"));
+        assertEquals("en", TranslatorEngine.normalizeLangCode(TranslatorConfig.PROVIDER_TELEGRAM, "en-US"));
+
+        // 3. Fallback chain: telegram falls back to free engines, never added as fallback for other engines
+        State tgNoFb = new State();
+        tgNoFb.provider = TranslatorConfig.PROVIDER_TELEGRAM;
+        tgNoFb.autoFallback = false;
+        assertEquals(List.of("telegram"), TranslatorEngine.buildProviderChain(tgNoFb));
+
+        State tgWithFb = new State();
+        tgWithFb.provider = TranslatorConfig.PROVIDER_TELEGRAM;
+        tgWithFb.autoFallback = true;
+        assertEquals(Arrays.asList("telegram", "google", "yandex", "bing"),
+                TranslatorEngine.buildProviderChain(tgWithFb));
+
+        State fallbackCopy = TranslatorHooks.buildTelegramFallbackState(tgNoFb);
+        assertEquals(TranslatorConfig.PROVIDER_GOOGLE, fallbackCopy.provider);
+        assertTrue(fallbackCopy.autoFallback);
+        assertEquals(TranslatorConfig.PROVIDER_TELEGRAM, tgNoFb.provider);
+
+        // 4. Native bridge dispatch + LRU cache hit + localOnly fail-closed
+        int[] calls = new int[]{0};
+        String[] seenLang = new String[]{null};
+        TranslatorEngine.setTelegramNativeTranslator((texts, toLang) -> {
+            calls[0]++;
+            seenLang[0] = toLang;
+            return Collections.singletonList("Xin ch\u00E0o t\u1EEB Telegram");
+        });
+
+        TranslatorEngine.TranslationResponse first = TranslatorEngine.translateBatch(
+                tgNoFb, Collections.singletonList("Hello from Telegram"), "vi", true, null, false);
+        assertEquals(1, calls[0]);
+        assertEquals("vi", seenLang[0]);
+        assertFalse(first.fromCache);
+        assertFalse(first.usedFallback);
+        assertEquals(TranslatorConfig.PROVIDER_TELEGRAM, first.usedProvider);
+        assertEquals(List.of("Xin ch\u00E0o t\u1EEB Telegram"), first.texts);
+
+        TranslatorEngine.TranslationResponse cached = TranslatorEngine.translateBatch(
+                tgNoFb, Collections.singletonList("Hello from Telegram"), "vi", true, null, false);
+        assertEquals(1, calls[0]);
+        assertTrue(cached.fromCache);
+        assertEquals(List.of("Xin ch\u00E0o t\u1EEB Telegram"), cached.texts);
+
+        boolean blockedLocalOnly = false;
+        try {
+            TranslatorEngine.translateBatch(
+                    tgNoFb, Collections.singletonList("Secret message"), "vi", false, null, true);
+        } catch (Exception expected) {
+            blockedLocalOnly = true;
+        }
+        assertTrue("Telegram bridge must fail closed when localOnly=true", blockedLocalOnly);
+        assertEquals(1, calls[0]);
+
+        // 5. Privacy guard treats Telegram as cloud provider (blocked on Secret chats)
+        AiConfig.State aiState = new AiConfig.State();
+        aiState.blockSecretChats = true;
+        AiConfig.resetForTests(aiState);
+        long secretDid = GhostPeerResolver.makeEncryptedDialogId(55);
+        long normalDid = 445566L;
+        assertNull(TranslatorHooks.preparePrivacySafeState(0, secretDid, tgWithFb));
+        assertEquals(tgWithFb, TranslatorHooks.preparePrivacySafeState(0, normalDid, tgWithFb));
     }
 }

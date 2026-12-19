@@ -2027,6 +2027,7 @@
   "TranslatorTabQuick": "فوری اور چیٹ",
   "TranslatorTargetLang": "ہدف کی زبان",
   "TranslatorTargetLangAuto": "آٹو (ٹیلیگرام)",
+  "TranslatorTelegramDesc": "آفیشل سرور · تیز اور فارمیٹنگ محفوظ رکھتا ہے · مکمل چیٹ ترجمے کے لیے Premium درکار ہے",
   "TranslatorTestBtn": "ٹیسٹ",
   "TranslatorTestError": "خرابی: %s",
   "TranslatorTestHint": "ترجمہ کی جانچ کے لیے متن درج کریں...",

@@ -2027,6 +2027,7 @@
   "TranslatorTabQuick": "വേഗം & ചാറ്റ്",
   "TranslatorTargetLang": "ലക്ഷ്യ ഭാഷ",
   "TranslatorTargetLangAuto": "ഓട്ടോ (ടെലിഗ്രാം)",
+  "TranslatorTelegramDesc": "ഔദ്യോഗിക സെർവർ · വേഗതയേറിയതും ഫോർമാറ്റിംഗ് നിലനിർത്തുന്നതും · മുഴുവൻ ചാറ്റ് വിവർത്തനത്തിന് Premium ആവശ്യമാണ്",
   "TranslatorTestBtn": "ടെസ്റ്റ്",
   "TranslatorTestError": "പിശക്: %s",
   "TranslatorTestHint": "വിവർത്തനം പരിശോധിക്കാൻ ടെക്സ്റ്റ് നൽകുക...",

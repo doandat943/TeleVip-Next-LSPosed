@@ -2027,6 +2027,7 @@
   "TranslatorTabQuick": "Quick & Chat",
   "TranslatorTargetLang": "Target Language",
   "TranslatorTargetLangAuto": "Auto (Telegram)",
+  "TranslatorTelegramDesc": "Official server · Native speed & entities · Whole-chat batch requires Premium",
   "TranslatorTestBtn": "Test",
   "TranslatorTestError": "Error: %s",
   "TranslatorTestHint": "Enter text to test translation...",

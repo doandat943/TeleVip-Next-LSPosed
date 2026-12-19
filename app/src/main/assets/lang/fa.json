@@ -2027,6 +2027,7 @@
   "TranslatorTabQuick": "سریع و گفتگو",
   "TranslatorTargetLang": "زبان مقصد",
   "TranslatorTargetLangAuto": "خودکار (تلگرام)",
+  "TranslatorTelegramDesc": "سرور رسمی · سریع با حفظ قالب‌بندی · ترجمه کل گفتگو نیازمند Premium است",
   "TranslatorTestBtn": "تست کنید",
   "TranslatorTestError": "خطا: %s",
   "TranslatorTestHint": "برای تست ترجمه متن را وارد کنید...",
