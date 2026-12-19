@@ -155,13 +155,19 @@ public class MessageObject {
     }
 
     /**
-     * Extracts trimmed display text from a {@code MessageObject}, checking {@code messageOwner.message}
-     * first and falling back to {@code caption} and {@code messageText}.
+     * Extracts trimmed user-authored text or caption from a {@code MessageObject}.
+     *
+     * <p>Checks {@code messageOwner.message} first, then {@code caption}. Only falls back to
+     * {@code messageText} when {@code messageOwner} (or its {@code message} field) is unavailable,
+     * because Telegram populates {@code messageText} with localized media placeholders such as
+     * {@code "Photo"} or {@code "Video"} on captionless media messages.</p>
      */
     public static String extractText(Object rawMsgObj) {
         if (rawMsgObj == null) return "";
         Object owner = MappedReflect.getObject(rawMsgObj, "MessageObject", "messageOwner");
+        boolean hasResolvableOwnerMessage = false;
         if (owner != null) {
+            hasResolvableOwnerMessage = MappedReflect.probeField(owner.getClass(), "TLRPC$Message", "message") != null;
             String msg = MappedReflect.getString(owner, "TLRPC$Message", "message");
             if (msg != null && !msg.trim().isEmpty()) return msg.trim();
         }
@@ -169,6 +175,9 @@ public class MessageObject {
         if (cap instanceof CharSequence) {
             String s = cap.toString().trim();
             if (!s.isEmpty()) return s;
+        }
+        if (hasResolvableOwnerMessage) {
+            return "";
         }
         Object txt = MappedReflect.getObject(rawMsgObj, "MessageObject", "messageText");
         if (txt instanceof CharSequence) {

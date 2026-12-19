@@ -198,7 +198,50 @@ public final class ChatCellResolver {
             }
         }
 
+        if (groupDesc != null) {
+            resolveGroupedMessagesMembers(ctx, scanner, groupDesc, msgObjDesc);
+        }
+
         resolveGroupedMessagePosition(ctx, scanner, chatMsgCellDesc, msgObjDesc, groupDesc);
+    }
+
+    private static void resolveGroupedMessagesMembers(
+            MappingContext ctx, DexScanner scanner, String groupDesc, String msgObjDesc) {
+        if (!MappingContext.hasClass(scanner, groupDesc)) return;
+
+        String captionMsg = findInstanceFieldNamed(scanner, groupDesc, "captionMessage", msgObjDesc);
+        if (captionMsg == null && msgObjDesc != null) {
+            captionMsg = scanner.findSingleField(groupDesc, false, msgObjDesc);
+        }
+        if (captionMsg != null) {
+            ctx.addField("GroupedMessages", "captionMessage", captionMsg);
+        }
+
+        String messagesField = findInstanceFieldNamed(scanner, groupDesc, "messages", "Ljava/util/ArrayList;");
+        if (messagesField == null && msgObjDesc != null) {
+            for (DexScanner.MethodInfo m : scanner.getMethods(groupDesc)) {
+                if (m.isStatic || m.paramDescs.length != 1 || !"I".equals(m.paramDescs[0])
+                        || !msgObjDesc.equals(m.returnDesc)) {
+                    continue;
+                }
+                for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(
+                        groupDesc, m.name, m.paramDescs, groupDesc)) {
+                    if ("Ljava/util/ArrayList;".equals(rf.typeDesc)) {
+                        messagesField = rf.name;
+                        break;
+                    }
+                }
+                if (messagesField != null) break;
+            }
+        }
+        if (messagesField != null) {
+            ctx.addField("GroupedMessages", "messages", messagesField);
+        }
+
+        String isDocs = findInstanceFieldNamed(scanner, groupDesc, "isDocuments", "Z");
+        if (isDocs != null) {
+            ctx.addField("GroupedMessages", "isDocuments", isDocs);
+        }
     }
 
     private static void resolveGroupedMessagePosition(
@@ -262,6 +305,12 @@ public final class ChatCellResolver {
             ctx.addField("ChatMessageCell", "currentPosition", posField);
         }
 
+        if (MappingContext.hasFieldNamed(scanner, posDesc, "last")) {
+            String lastField = findInstanceFieldNamed(scanner, posDesc, "last", "Z");
+            if (lastField != null) {
+                ctx.addField("GroupedMessagePosition", "last", lastField);
+            }
+        }
         if (MappingContext.hasFieldNamed(scanner, posDesc, "flags")) {
             ctx.addField("GroupedMessagePosition", "flags", "flags");
             return;
@@ -1157,15 +1206,15 @@ public final class ChatCellResolver {
         resolveChatMessageCellForwardHeader(ctx, scanner, chatMsgCellDesc, msgObjDesc);
         resolveChatMessageCellDelegate(ctx, scanner, chatActDesc, chatMsgCellDesc);
         LiquidGlassResolver.resolveChatMessageCellBgDrawMethods(ctx, scanner, chatMsgCellDesc);
-        resolveChatMessageCellBubbleTranslateAndBounds(ctx, scanner, chatMsgCellDesc, msgObjDesc);
+        resolveChatMessageCellBubbleTranslateAndBounds(ctx, scanner, chatMsgCellDesc, msgObjDesc, themeDesc);
     }
 
     private static void resolveChatMessageCellBubbleTranslateAndBounds(
-            MappingContext ctx, DexScanner scanner, String chatMsgCellDesc, String msgObjDesc) {
+            MappingContext ctx, DexScanner scanner, String chatMsgCellDesc, String msgObjDesc, String themeDesc) {
         if (chatMsgCellDesc == null) return;
         resolveSetMessageObject6Arg(ctx, scanner, chatMsgCellDesc, msgObjDesc);
         resolveDrawMessageText(ctx, scanner, chatMsgCellDesc);
-        resolveSideButtonAndCoords(ctx, scanner, chatMsgCellDesc);
+        resolveSideButtonAndCoords(ctx, scanner, chatMsgCellDesc, themeDesc);
         resolveBackgroundDrawableBounds(ctx, scanner, chatMsgCellDesc);
     }
 
@@ -1293,7 +1342,7 @@ public final class ChatCellResolver {
     }
 
     private static void resolveSideButtonAndCoords(
-            MappingContext ctx, DexScanner scanner, String chatMsgCellDesc) {
+            MappingContext ctx, DexScanner scanner, String chatMsgCellDesc, String themeDesc) {
         DexScanner.MethodInfo drawSideBtn = null;
         DexScanner.MethodInfo exactDrawSideBtn = null;
         for (DexScanner.MethodInfo m : scanner.getMethods(chatMsgCellDesc)) {
@@ -1439,6 +1488,275 @@ public final class ChatCellResolver {
         if (getSideY != null) {
             ctx.addMethod("ChatMessageCell", "getSideButtonStartY", getSideY);
         }
+
+        resolveNativeSideButtonRuntimeMembers(
+                ctx, scanner, chatMsgCellDesc, themeDesc, drawSideBtn,
+                sideButtonVisible, sideStartX, sideStartY);
+    }
+
+    private static void resolveNativeSideButtonRuntimeMembers(
+            MappingContext ctx,
+            DexScanner scanner,
+            String chatMsgCellDesc,
+            String themeDesc,
+            DexScanner.MethodInfo drawSideBtn,
+            String sideButtonVisible,
+            String sideStartX,
+            String sideStartY) {
+        List<DexScanner.FieldInfo> cellReads = drawSideBtn != null
+                ? scanner.getReadInstanceFieldsInMethod(
+                        chatMsgCellDesc, drawSideBtn.name, drawSideBtn.paramDescs, chatMsgCellDesc)
+                : java.util.Collections.emptyList();
+
+        // 1. hideSideButtonByQuickShare (Z): first Z read on ChatMessageCell in drawSideButton
+        String hideByQuickShare = findInstanceFieldNamed(scanner, chatMsgCellDesc, "hideSideButtonByQuickShare", "Z");
+        if (hideByQuickShare == null) {
+            for (DexScanner.FieldInfo rf : cellReads) {
+                if ("Z".equals(rf.typeDesc)) {
+                    hideByQuickShare = rf.name;
+                    break;
+                }
+            }
+        }
+        if (hideByQuickShare != null) {
+            ctx.addField("ChatMessageCell", "hideSideButtonByQuickShare", hideByQuickShare);
+        }
+
+        // 2. drawSideButton (I or R8-narrowed B): first I/B read on ChatMessageCell in drawSideButton
+        String drawSideTypeField = findInstanceFieldNamedAnyType(scanner, chatMsgCellDesc, "drawSideButton", "I", "B");
+        if (drawSideTypeField == null) {
+            for (DexScanner.FieldInfo rf : cellReads) {
+                if ("I".equals(rf.typeDesc) || "B".equals(rf.typeDesc)) {
+                    drawSideTypeField = rf.name;
+                    break;
+                }
+            }
+        }
+        if (drawSideTypeField != null) {
+            ctx.addField("ChatMessageCell", "drawSideButton", drawSideTypeField);
+        }
+
+        // 3. drawSideButton2 (I or R8-narrowed B): last I/B read in drawSideButton when sponsored More exists
+        String drawSideType2Field = findInstanceFieldNamedAnyType(scanner, chatMsgCellDesc, "drawSideButton2", "I", "B");
+        if (drawSideType2Field == null && drawSideBtn != null && drawSideBtn.usesString("drawableMoreIcon")) {
+            for (int i = cellReads.size() - 1; i >= 0; i--) {
+                DexScanner.FieldInfo rf = cellReads.get(i);
+                if (("I".equals(rf.typeDesc) || "B".equals(rf.typeDesc))
+                        && !rf.name.equals(drawSideTypeField)) {
+                    drawSideType2Field = rf.name;
+                    break;
+                }
+            }
+        }
+        if (drawSideType2Field != null) {
+            ctx.addField("ChatMessageCell", "drawSideButton2", drawSideType2Field);
+        }
+
+        // 4. applyServiceShaderMatrix()V & hasGradientService()Z from drawSideButton self-calls
+        String applyShader = null;
+        String hasGradient = null;
+        for (DexScanner.MethodInfo m : scanner.getMethods(chatMsgCellDesc)) {
+            if (m.isStatic || m.paramDescs.length != 0) continue;
+            if ("applyServiceShaderMatrix".equals(m.name) && "V".equals(m.returnDesc)) {
+                applyShader = m.name;
+            } else if ("hasGradientService".equals(m.name) && "Z".equals(m.returnDesc)) {
+                hasGradient = m.name;
+            }
+        }
+        if ((applyShader == null || hasGradient == null) && drawSideBtn != null) {
+            List<DexScanner.MethodRef> selfCalls = scanner.getCalledMethodsInMethod(
+                    chatMsgCellDesc, drawSideBtn.name, drawSideBtn.paramDescs, chatMsgCellDesc);
+            if (applyShader == null) {
+                String uniqueVoid = null;
+                boolean ambiguous = false;
+                for (DexScanner.MethodRef ref : selfCalls) {
+                    if (ref.paramDescs.length == 0 && "V".equals(ref.returnDesc)) {
+                        if (uniqueVoid == null) {
+                            uniqueVoid = ref.name;
+                        } else if (!uniqueVoid.equals(ref.name)) {
+                            ambiguous = true;
+                            break;
+                        }
+                    }
+                }
+                if (!ambiguous && uniqueVoid != null) {
+                    applyShader = uniqueVoid;
+                }
+            }
+            if (hasGradient == null && applyShader != null) {
+                boolean seenApply = false;
+                for (DexScanner.MethodRef ref : selfCalls) {
+                    if (applyShader.equals(ref.name) && ref.paramDescs.length == 0 && "V".equals(ref.returnDesc)) {
+                        seenApply = true;
+                        continue;
+                    }
+                    if (seenApply && ref.paramDescs.length == 0 && "Z".equals(ref.returnDesc)) {
+                        hasGradient = ref.name;
+                        break;
+                    }
+                }
+            }
+        }
+        if (applyShader != null) {
+            ctx.addMethod("ChatMessageCell", "applyServiceShaderMatrix", applyShader);
+        }
+        if (hasGradient != null) {
+            ctx.addMethod("ChatMessageCell", "hasGradientService", hasGradient);
+        }
+
+        // 5. Theme#chat_actionBackgroundGradientDarkenPaint (unique static Paint read on Theme in drawSideButton)
+        String resolvedThemeDesc = themeDesc != null ? themeDesc : ctx.resolvedDescOrRaw(ClassNames.THEME);
+        if (resolvedThemeDesc != null && MappingContext.hasClass(scanner, resolvedThemeDesc)
+                && !ctx.fieldMap.containsKey("Theme#chat_actionBackgroundGradientDarkenPaint")) {
+            String darkenPaint = null;
+            for (DexScanner.FieldInfo f : scanner.getFields(resolvedThemeDesc)) {
+                if (f.isStatic && "chat_actionBackgroundGradientDarkenPaint".equals(f.name)
+                        && "Landroid/graphics/Paint;".equals(f.typeDesc)) {
+                    darkenPaint = f.name;
+                    break;
+                }
+            }
+            if (darkenPaint == null && drawSideBtn != null) {
+                String uniquePaint = null;
+                boolean ambiguous = false;
+                for (DexScanner.FieldInfo sf : scanner.getReadStaticFieldsInMethod(
+                        chatMsgCellDesc, drawSideBtn.name, drawSideBtn.paramDescs, resolvedThemeDesc)) {
+                    if ("Landroid/graphics/Paint;".equals(sf.typeDesc)) {
+                        if (uniquePaint == null) {
+                            uniquePaint = sf.name;
+                        } else if (!uniquePaint.equals(sf.name)) {
+                            ambiguous = true;
+                            break;
+                        }
+                    }
+                }
+                if (!ambiguous && uniquePaint != null) {
+                    darkenPaint = uniquePaint;
+                }
+            }
+            if (darkenPaint != null) {
+                ctx.addField("Theme", "chat_actionBackgroundGradientDarkenPaint", darkenPaint);
+            }
+        }
+
+        // 6. GroupedMessages#isDocuments & GroupedMessagePosition#last via drawSideButton reads
+        if (drawSideBtn != null) {
+            String groupFieldName = ctx.fieldMap.get("ChatMessageCell#currentMessagesGroup");
+            String posFieldName = ctx.fieldMap.get("ChatMessageCell#currentPosition");
+            String groupDesc = groupFieldName != null
+                    ? findInstanceFieldTypeDesc(scanner, chatMsgCellDesc, groupFieldName) : null;
+            String posDesc = posFieldName != null
+                    ? findInstanceFieldTypeDesc(scanner, chatMsgCellDesc, posFieldName) : null;
+
+            if (groupDesc != null && !ctx.fieldMap.containsKey("GroupedMessages#isDocuments")) {
+                String isDocs = findUniqueReadBoolField(scanner, chatMsgCellDesc, drawSideBtn, groupDesc);
+                if (isDocs != null) {
+                    ctx.addField("GroupedMessages", "isDocuments", isDocs);
+                }
+            }
+            if (posDesc != null && !ctx.fieldMap.containsKey("GroupedMessagePosition#last")) {
+                String posLast = findUniqueReadBoolField(scanner, chatMsgCellDesc, drawSideBtn, posDesc);
+                if (posLast != null) {
+                    ctx.addField("GroupedMessagePosition", "last", posLast);
+                }
+            }
+        }
+
+        // 7. Native AI summarize button (drawSummarizeButton, summarizeButtonX, summarizeButtonY)
+        resolveSummarizeButtonFields(
+                ctx, scanner, chatMsgCellDesc,
+                sideButtonVisible, hideByQuickShare, sideStartX, sideStartY);
+    }
+
+    private static void resolveSummarizeButtonFields(
+            MappingContext ctx,
+            DexScanner scanner,
+            String chatMsgCellDesc,
+            String sideButtonVisible,
+            String hideByQuickShare,
+            String sideStartX,
+            String sideStartY) {
+        String drawSum = findInstanceFieldNamed(scanner, chatMsgCellDesc, "drawSummarizeButton", "Z");
+        String sumX = findInstanceFieldNamed(scanner, chatMsgCellDesc, "summarizeButtonX", "F");
+        String sumY = findInstanceFieldNamed(scanner, chatMsgCellDesc, "summarizeButtonY", "F");
+
+        if ((drawSum == null || sumX == null || sumY == null) && sideButtonVisible != null) {
+            // In ChatMessageCell#onTouchEvent:
+            //   sideButtonVisible && drawSummarizeButton
+            //   && x >= summarizeButtonX - dp(4) && x <= summarizeButtonX + dp(40)
+            //   && y >= summarizeButtonY - dp(4) && y <= summarizeButtonY + dp(40)
+            List<DexScanner.FieldInfo> touchReads = scanner.getReadInstanceFieldsInMethod(
+                    chatMsgCellDesc, "onTouchEvent", new String[]{"Landroid/view/MotionEvent;"}, chatMsgCellDesc);
+            for (int i = 0; i + 5 < touchReads.size(); i++) {
+                DexScanner.FieldInfo r0 = touchReads.get(i);
+                DexScanner.FieldInfo r1 = touchReads.get(i + 1);
+                DexScanner.FieldInfo r2 = touchReads.get(i + 2);
+                DexScanner.FieldInfo r3 = touchReads.get(i + 3);
+                DexScanner.FieldInfo r4 = touchReads.get(i + 4);
+                DexScanner.FieldInfo r5 = touchReads.get(i + 5);
+                if (!"Z".equals(r0.typeDesc) || !sideButtonVisible.equals(r0.name)) continue;
+                if (!"Z".equals(r1.typeDesc) || sideButtonVisible.equals(r1.name)
+                        || r1.name.equals(hideByQuickShare)) {
+                    continue;
+                }
+                if (!"F".equals(r2.typeDesc) || !"F".equals(r3.typeDesc) || !r2.name.equals(r3.name)) continue;
+                if (!"F".equals(r4.typeDesc) || !"F".equals(r5.typeDesc) || !r4.name.equals(r5.name)) continue;
+                if (r2.name.equals(r4.name)) continue;
+                if (r2.name.equals(sideStartX) || r2.name.equals(sideStartY)
+                        || r4.name.equals(sideStartX) || r4.name.equals(sideStartY)) {
+                    continue;
+                }
+                if (drawSum == null) drawSum = r1.name;
+                if (sumX == null) sumX = r2.name;
+                if (sumY == null) sumY = r4.name;
+                break;
+            }
+        }
+
+        if (drawSum != null) {
+            ctx.addField("ChatMessageCell", "drawSummarizeButton", drawSum);
+        }
+        if (sumX != null) {
+            ctx.addField("ChatMessageCell", "summarizeButtonX", sumX);
+        }
+        if (sumY != null) {
+            ctx.addField("ChatMessageCell", "summarizeButtonY", sumY);
+        }
+    }
+
+    private static String findInstanceFieldNamedAnyType(
+            DexScanner scanner, String classDesc, String name, String typeA, String typeB) {
+        for (DexScanner.FieldInfo f : scanner.getFields(classDesc)) {
+            if (!f.isStatic && name.equals(f.name)
+                    && (typeA.equals(f.typeDesc) || typeB.equals(f.typeDesc))) {
+                return f.name;
+            }
+        }
+        return null;
+    }
+
+    private static String findInstanceFieldTypeDesc(DexScanner scanner, String classDesc, String fieldName) {
+        for (DexScanner.FieldInfo f : scanner.getFields(classDesc)) {
+            if (!f.isStatic && fieldName.equals(f.name)) {
+                return f.typeDesc;
+            }
+        }
+        return null;
+    }
+
+    private static String findUniqueReadBoolField(
+            DexScanner scanner, String callerDesc, DexScanner.MethodInfo method, String targetDesc) {
+        String unique = null;
+        for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(
+                callerDesc, method.name, method.paramDescs, targetDesc)) {
+            if (!"Z".equals(rf.typeDesc)) continue;
+            if (unique == null) {
+                unique = rf.name;
+            } else if (!unique.equals(rf.name)) {
+                return null;
+            }
+        }
+        return unique;
     }
 
     private static void resolveBackgroundDrawableBounds(

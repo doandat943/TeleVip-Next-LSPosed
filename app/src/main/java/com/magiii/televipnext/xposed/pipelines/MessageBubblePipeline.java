@@ -213,8 +213,6 @@ public final class MessageBubblePipeline {
     private static volatile boolean overlaysHookInstalled = false;
     private static volatile boolean clientHasDrawOverlays = false;
     private static volatile boolean externalDrawHookInstalled = false;
-    private static volatile boolean sideButtonDrawHookInstalled = false;
-    private static volatile Method sideButtonHookedMethod = null;
     private static volatile boolean boundsHookInstalled = false;
     private static volatile boolean touchHookInstalled = false;
     private static volatile boolean bindHookInstalled = false;
@@ -331,12 +329,32 @@ public final class MessageBubblePipeline {
         BubbleSideButtonHost.register(action);
     }
 
+    /** Installs the minimal hook set needed by {@link BubbleSideButtonHost} (post-onDraw, touch, bind). */
+    static void ensureSideButtonPipelineHooks() {
+        ensureOnDrawHook();
+        ensureTouchHook();
+        ensureSetMessageObjectHook();
+    }
+
     // -------------------------------------------------------------------------
     // Shared helpers (eliminating duplicate reflection & math across features)
     // -------------------------------------------------------------------------
 
     public static Object getCellMessageObject(View cell) {
         return MessageBubbleReflect.getCellMessageObject(cell);
+    }
+
+    /** Returns {@code ChatMessageCell#currentMessagesGroup} (or {@code null} when standalone). */
+    public static Object getCellMessagesGroup(View cell) {
+        return MessageBubbleReflect.getCellMessagesGroup(cell);
+    }
+
+    /**
+     * Resolves the message carrying the real caption/text for an album cell; returns {@code rawMsgObj}
+     * unchanged for standalone messages and document groups.
+     */
+    public static Object resolveAlbumPrimaryTextMessage(View cell, Object rawMsgObj) {
+        return MessageBubbleReflect.resolveAlbumPrimaryTextMessage(cell, rawMsgObj);
     }
 
     /** Populates {@code out} with {@code ChatMessageCell}'s background bounds; returns {@code true} if non-empty. */
@@ -1017,6 +1035,7 @@ public final class MessageBubblePipeline {
                 protected void beforeMethod(MethodHookParam param) {
                     if (!(param.thisObject instanceof View)) return;
                     View cell = (View) param.thisObject;
+                    registerLiveCellOnce(cell);
                     Canvas origCanvas = (param.args != null && param.args.length > 0 && param.args[0] instanceof Canvas)
                             ? (Canvas) param.args[0] : null;
 
@@ -1083,6 +1102,14 @@ public final class MessageBubblePipeline {
                                 } catch (Throwable ignored) {}
                             }
                         }
+                    }
+
+                    // Render native-phase side buttons LAST: after ChatMessageCell#drawSideButton,
+                    // drawSummarizeButton, and any CellRenderInterceptor#onAfterDraw compositing.
+                    if (activeCanvas != null && BubbleSideButtonHost.hasRegisteredActions()) {
+                        try {
+                            BubbleSideButtonHost.onAfterCellDraw(cell, activeCanvas);
+                        } catch (Throwable ignored) {}
                     }
                 }
             });
@@ -1160,27 +1187,6 @@ public final class MessageBubblePipeline {
     // Hook group 6: External Canvas draws (non-bgDraw methods called by parent)
     // -------------------------------------------------------------------------
 
-    static synchronized void ensureSideButtonDrawHook() {
-        if (sideButtonDrawHookInstalled || externalDrawHookInstalled) return;
-        Class<?> cellCls = ClassLoad.getClass(ClassNames.CHAT_MESSAGE_CELL, Utils.classLoader, false);
-        if (cellCls == null) return;
-        String mapped = Obfuscate.getMethodName("ChatMessageCell", "drawSideButton");
-        Method m = ReflectHelper.findMethodInHierarchy(cellCls, mapped, Canvas.class, boolean.class);
-        if (m == null && !"drawSideButton".equals(mapped)) {
-            m = ReflectHelper.findMethodInHierarchy(cellCls, "drawSideButton", Canvas.class, boolean.class);
-        }
-        if (m == null || Modifier.isStatic(m.getModifiers()) || m.getReturnType() != void.class) {
-            return;
-        }
-        try {
-            HMethod.hookMethod(m, createExternalDrawHook(false));
-            sideButtonHookedMethod = m;
-            sideButtonDrawHookInstalled = true;
-        } catch (Throwable t) {
-            Logger.e(t);
-        }
-    }
-
     private static synchronized void ensureExternalDrawHooks() {
         if (externalDrawHookInstalled) return;
         Class<?> cellCls = ClassLoad.getClass(ClassNames.CHAT_MESSAGE_CELL, Utils.classLoader, false);
@@ -1194,7 +1200,6 @@ public final class MessageBubblePipeline {
 
         for (Class<?> c = cellCls; c != null && c != View.class && c != android.view.ViewGroup.class && c != Object.class; c = c.getSuperclass()) {
             for (Method m : c.getDeclaredMethods()) {
-                if (m.equals(sideButtonHookedMethod)) continue;
                 int mod = m.getModifiers();
                 if (Modifier.isStatic(mod) || Modifier.isAbstract(mod) || !Modifier.isPublic(mod)
                         || m.isSynthetic() || m.isBridge() || m.getParameterCount() > 4) {
@@ -1325,7 +1330,10 @@ public final class MessageBubblePipeline {
             HMethod.hookMethod(onTouch, new BaseMethodHook() {
                 @Override
                 protected void beforeMethod(MethodHookParam param) {
-                    if (RENDER_INTERCEPTORS.isEmpty() || !(param.thisObject instanceof View)) return;
+                    boolean hasSideBtns = BubbleSideButtonHost.hasRegisteredActions();
+                    if ((RENDER_INTERCEPTORS.isEmpty() && !hasSideBtns) || !(param.thisObject instanceof View)) {
+                        return;
+                    }
                     if (param.args == null || param.args.length == 0 || !(param.args[0] instanceof MotionEvent)) {
                         return;
                     }
@@ -1337,6 +1345,14 @@ public final class MessageBubblePipeline {
                             if (handled != null) {
                                 param.setResult(handled);
                                 return;
+                            }
+                        } catch (Throwable ignored) {}
+                    }
+                    if (hasSideBtns) {
+                        try {
+                            Boolean handled = BubbleSideButtonHost.onTouchEvent(cell, ev);
+                            if (handled != null) {
+                                param.setResult(handled);
                             }
                         } catch (Throwable ignored) {}
                     }

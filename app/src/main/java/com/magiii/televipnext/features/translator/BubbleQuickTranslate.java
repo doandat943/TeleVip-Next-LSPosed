@@ -36,7 +36,8 @@ public final class BubbleQuickTranslate {
     private static final WeakHashMap<View, EvalCache> EVAL_CACHE = new WeakHashMap<>();
 
     private static final class EvalCache {
-        Object msgObj;
+        Object cellMsgObj;
+        Object targetMsgObj;
         int configStamp;
         String msgKey;
         boolean privacyAllowed;
@@ -71,30 +72,35 @@ public final class BubbleQuickTranslate {
                     return null;
                 }
 
+                Object targetMsgObj = MessageBubblePipeline.resolveAlbumPrimaryTextMessage(cell, rawMsgObj);
+                if (targetMsgObj == null) return null;
+
                 int configStamp = TranslatorConfig.getVersion() * 961
                         + AiConfig.getVersion() * 31
                         + ChatTranslatePrefs.getVersion();
                 EvalCache cache = cell != null ? EVAL_CACHE.get(cell) : null;
-                if (cache == null || cache.msgObj != rawMsgObj || cache.configStamp != configStamp) {
+                if (cache == null || cache.cellMsgObj != rawMsgObj
+                        || cache.targetMsgObj != targetMsgObj
+                        || cache.configStamp != configStamp) {
                     if (cache == null && cell != null) {
                         cache = new EvalCache();
                         EVAL_CACHE.put(cell, cache);
                     }
-                    boolean outgoingBlocked = MessageBubblePipeline.isMessageOutgoing(rawMsgObj)
+                    boolean outgoingBlocked = MessageBubblePipeline.isMessageOutgoing(targetMsgObj)
                             && !state.bubbleTranslateOutgoing;
                     String msgKey = null;
                     boolean privacyAllowed = false;
                     boolean textEligible = false;
                     if (!outgoingBlocked) {
-                        Object tlMsg = MappedReflect.getObject(rawMsgObj, "MessageObject", "messageOwner");
-                        int account = TranslatorHooks.extractMessageAccount(rawMsgObj);
-                        long dialogId = MessageObject.resolveDialogId(rawMsgObj, tlMsg);
+                        Object tlMsg = MappedReflect.getObject(targetMsgObj, "MessageObject", "messageOwner");
+                        int account = TranslatorHooks.extractMessageAccount(targetMsgObj);
+                        long dialogId = MessageObject.resolveDialogId(targetMsgObj, tlMsg);
                         int msgId = tlMsg != null ? MappedReflect.getInt(tlMsg, "TLRPC$Message", "id") : 0;
                         msgKey = (dialogId != 0L && msgId != 0)
                                 ? (account + ":" + dialogId + ":" + msgId) : null;
                         privacyAllowed = TranslatorHooks.preparePrivacySafeState(account, dialogId, state) != null;
                         if (privacyAllowed) {
-                            String rawText = MessageObject.extractText(rawMsgObj);
+                            String rawText = MessageObject.extractText(targetMsgObj);
                             String origLang = tlMsg != null
                                     ? MappedReflect.getString(tlMsg, "TLRPC$Message", "originalLanguage") : null;
                             String targetLang = TranslatorHooks.resolveBubbleTargetLang(account, dialogId, state);
@@ -103,14 +109,15 @@ public final class BubbleQuickTranslate {
                         }
                     }
                     if (cache != null) {
-                        cache.msgObj = rawMsgObj;
+                        cache.cellMsgObj = rawMsgObj;
+                        cache.targetMsgObj = targetMsgObj;
                         cache.configStamp = configStamp;
                         cache.msgKey = msgKey;
                         cache.privacyAllowed = privacyAllowed;
                         cache.textEligible = textEligible;
                     } else {
                         if (!privacyAllowed) return null;
-                        boolean inlineTranslated = TranslatorHooks.isMessageInlineTranslatedByKey(msgKey, rawMsgObj);
+                        boolean inlineTranslated = TranslatorHooks.isMessageInlineTranslatedByKey(msgKey, targetMsgObj);
                         boolean inFlight = TranslatorHooks.isMessageInlineInFlightByKey(msgKey);
                         if (!inlineTranslated && !inFlight && !textEligible) return null;
                         return BubbleSideButton.ButtonState.of(inlineTranslated, inFlight);
@@ -118,7 +125,7 @@ public final class BubbleQuickTranslate {
                 }
 
                 boolean inFlight = TranslatorHooks.isMessageInlineInFlightByKey(cache.msgKey);
-                boolean inlineTranslated = TranslatorHooks.isMessageInlineTranslatedByKey(cache.msgKey, rawMsgObj);
+                boolean inlineTranslated = TranslatorHooks.isMessageInlineTranslatedByKey(cache.msgKey, targetMsgObj);
                 if (!inlineTranslated && !inFlight) {
                     if (!cache.privacyAllowed || !cache.textEligible) {
                         return null;
@@ -141,7 +148,8 @@ public final class BubbleQuickTranslate {
 
             @Override
             public void onTap(View cell, Object rawMsgObj) {
-                TranslatorHooks.toggleInlineMessageTranslation(cell, rawMsgObj);
+                Object targetMsgObj = MessageBubblePipeline.resolveAlbumPrimaryTextMessage(cell, rawMsgObj);
+                TranslatorHooks.toggleInlineMessageTranslation(cell, targetMsgObj);
             }
 
             @Override
@@ -151,7 +159,8 @@ public final class BubbleQuickTranslate {
 
             @Override
             public void onLongPress(View cell, Object rawMsgObj) {
-                TranslatorHooks.openDeepTranslateSheet(cell, rawMsgObj);
+                Object targetMsgObj = MessageBubblePipeline.resolveAlbumPrimaryTextMessage(cell, rawMsgObj);
+                TranslatorHooks.openDeepTranslateSheet(cell, targetMsgObj);
             }
         };
     }

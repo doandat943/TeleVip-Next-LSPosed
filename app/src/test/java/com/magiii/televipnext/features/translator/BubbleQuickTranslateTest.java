@@ -1,6 +1,7 @@
 package com.magiii.televipnext.features.translator;
 
 import com.magiii.televipnext.features.translator.TranslatorConfig.State;
+import com.magiii.televipnext.telegram.virtuals.messenger.MessageObject;
 
 import org.junit.Test;
 
@@ -9,6 +10,56 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 public class BubbleQuickTranslateTest {
+
+    static final class StubTlMessage {
+        public String message;
+    }
+
+    static final class StubMessageObject {
+        public StubTlMessage messageOwner;
+        public CharSequence caption;
+        public CharSequence messageText;
+    }
+
+    @Test
+    public void extractText_ignoresTelegramMediaPlaceholderWhenMessageOwnerHasEmptyMessage() {
+        // 1. Captionless photo (like album sub-item ID 208): messageOwner.message == "", messageText == "Photo"
+        StubMessageObject captionlessPhoto = new StubMessageObject();
+        captionlessPhoto.messageOwner = new StubTlMessage();
+        captionlessPhoto.messageOwner.message = "";
+        captionlessPhoto.caption = null;
+        captionlessPhoto.messageText = "Photo";
+        assertEquals("", MessageObject.extractText(captionlessPhoto));
+
+        // 2. Service message: messageOwner.message == null, messageText == "Alice joined the group"
+        StubMessageObject serviceMsg = new StubMessageObject();
+        serviceMsg.messageOwner = new StubTlMessage();
+        serviceMsg.messageOwner.message = null;
+        serviceMsg.caption = null;
+        serviceMsg.messageText = "Alice joined the group";
+        assertEquals("", MessageObject.extractText(serviceMsg));
+
+        // 3. Captioned photo: returns the real caption
+        StubMessageObject captionedPhoto = new StubMessageObject();
+        captionedPhoto.messageOwner = new StubTlMessage();
+        captionedPhoto.messageOwner.message = "  React if you like it.  ";
+        captionedPhoto.caption = "React if you like it.";
+        captionedPhoto.messageText = "Photo";
+        assertEquals("React if you like it.", MessageObject.extractText(captionedPhoto));
+
+        // 4. Caption field populated even if raw message empty -> returns caption
+        StubMessageObject captionOnly = new StubMessageObject();
+        captionOnly.messageOwner = new StubTlMessage();
+        captionOnly.messageOwner.message = "";
+        captionOnly.caption = "Album caption";
+        captionOnly.messageText = "Photo";
+        assertEquals("Album caption", MessageObject.extractText(captionOnly));
+
+        // 5. Fallback when messageOwner is absent (unmapped/stub)
+        StubMessageObject noOwner = new StubMessageObject();
+        noOwner.messageText = "Fallback text";
+        assertEquals("Fallback text", MessageObject.extractText(noOwner));
+    }
 
     @Test
     public void langDetector_identifiesScriptsAndLatinLanguages() {

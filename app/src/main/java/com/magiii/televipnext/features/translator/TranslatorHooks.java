@@ -1859,7 +1859,7 @@ public final class TranslatorHooks {
             if (isNativeTranslatingDialog(id.account, id.dialogId)) {
                 INLINE_REVERTED_KEYS.add(id.key);
             }
-            refreshCellsForMessageKey(id.key);
+            refreshCellsForMessageKey(id.key, rawMsgObj, cell);
             return;
         }
 
@@ -1876,7 +1876,7 @@ public final class TranslatorHooks {
                 && existingLang != null && existingLang.equalsIgnoreCase(effectiveTargetLang)) {
             INLINE_REVERTED_KEYS.remove(id.key);
             INLINE_TRANSLATED_KEYS.put(id.key, existingLang);
-            refreshCellsForMessageKey(id.key);
+            refreshCellsForMessageKey(id.key, rawMsgObj, cell);
             return;
         }
 
@@ -1903,7 +1903,7 @@ public final class TranslatorHooks {
         final List<EntitySpan> finalSrcSpans = srcSpans;
         final int cfgVersionAtStart = curCfgVer;
         INFLIGHT_KEYS.add(id.key);
-        invalidateCellsForMessageKey(id.key);
+        invalidateCellsForMessageKey(id.key, cell);
 
         EXECUTOR.execute(() -> {
             try {
@@ -1947,9 +1947,9 @@ public final class TranslatorHooks {
                         MappedReflect.setObject(id.tlMsg, "TLRPC$Message", "translatedToLanguage", effectiveTargetLang);
                         INLINE_TRANSLATED_KEYS.put(id.key, effectiveTargetLang);
                         INLINE_CONFIG_VERSIONS.put(id.key, cfgVersionAtStart);
-                        refreshCellsForMessageKey(id.key);
+                        refreshCellsForMessageKey(id.key, rawMsgObj, cell);
                     } else {
-                        invalidateCellsForMessageKey(id.key);
+                        invalidateCellsForMessageKey(id.key, cell);
                         showShortToast(cell, Translator.get(Keys.BubbleTranslateFailedToast, "TL build failed"));
                     }
                 });
@@ -1960,39 +1960,90 @@ public final class TranslatorHooks {
                         : err.getClass().getSimpleName();
                 MainThread.post(() -> {
                     INFLIGHT_KEYS.remove(id.key);
-                    invalidateCellsForMessageKey(id.key);
+                    invalidateCellsForMessageKey(id.key, cell);
                     showShortToast(cell, Translator.get(Keys.BubbleTranslateFailedToast, msg));
                 });
             }
         });
     }
 
-    private static void invalidateCellsForMessageKey(String targetKey) {
-        forEachCellMatchingKey(targetKey, (cell, msg) -> cell.invalidate());
+    private static void invalidateCellsForMessageKey(String targetKey, View anchorCell) {
+        forEachCellMatchingKeyOrGroup(targetKey, anchorCell, (cell, msg, isPrimary) -> cell.invalidate());
     }
 
-    private static void refreshCellsForMessageKey(String targetKey) {
-        forEachCellMatchingKey(targetKey, TranslatorHooks::rebindCellForMessage);
+    private static void refreshCellsForMessageKey(String targetKey, Object primaryMsgObj, View anchorCell) {
+        // Ensure the primary message updates its own spanned text/caption even if its tile is offscreen
+        if (primaryMsgObj != null) {
+            try {
+                Method upd = getOrResolveUpdateTranslationMethod(primaryMsgObj.getClass());
+                if (upd != null) {
+                    upd.invoke(primaryMsgObj, true);
+                }
+            } catch (Throwable t) {
+                Logger.e(t);
+            }
+        }
+        forEachCellMatchingKeyOrGroup(targetKey, anchorCell, (cell, msg, isPrimary) ->
+                rebindCellForMessage(cell, msg, isPrimary && msg != primaryMsgObj));
     }
 
-    private static void forEachCellMatchingKey(
-            String targetKey, java.util.function.BiConsumer<View, Object> action) {
+    private interface CellMatchCallback {
+        void accept(View cell, Object msg, boolean isPrimary);
+    }
+
+    private static void forEachCellMatchingKeyOrGroup(
+            String targetKey, View anchorCell, CellMatchCallback action) {
         if (targetKey == null) return;
-        for (View cell : MessageBubblePipeline.snapshotLiveCells()) {
+        List<View> live = MessageBubblePipeline.snapshotLiveCells();
+        List<Object> matchedGroups = null;
+        if (anchorCell != null && anchorCell.isAttachedToWindow()) {
+            Object anchorGrp = MessageBubblePipeline.getCellMessagesGroup(anchorCell);
+            if (anchorGrp != null) {
+                matchedGroups = new ArrayList<>(2);
+                matchedGroups.add(anchorGrp);
+            }
+        }
+        List<View> primaryCells = null;
+        for (View cell : live) {
             if (cell == null || !cell.isAttachedToWindow()) continue;
             Object msg = MessageBubblePipeline.getCellMessageObject(cell);
             if (targetKey.equals(extractMessageKey(msg))) {
-                action.accept(cell, msg);
+                if (primaryCells == null) primaryCells = new ArrayList<>(2);
+                primaryCells.add(cell);
+                Object grp = MessageBubblePipeline.getCellMessagesGroup(cell);
+                if (grp != null) {
+                    if (matchedGroups == null) matchedGroups = new ArrayList<>(2);
+                    if (!matchedGroups.contains(grp)) {
+                        matchedGroups.add(grp);
+                    }
+                }
+                action.accept(cell, msg, true);
+            }
+        }
+        // Also update album sibling cells (e.g. the anchor tile hosting the 文A side button)
+        if (matchedGroups != null) {
+            for (View cell : live) {
+                if (cell == null || !cell.isAttachedToWindow()) continue;
+                if (primaryCells != null && primaryCells.contains(cell)) continue;
+                Object grp = MessageBubblePipeline.getCellMessagesGroup(cell);
+                if (grp != null && matchedGroups.contains(grp)) {
+                    Object msg = MessageBubblePipeline.getCellMessageObject(cell);
+                    if (msg != null) {
+                        action.accept(cell, msg, false);
+                    }
+                }
             }
         }
     }
 
-    private static void rebindCellForMessage(View cell, Object rawMsgObj) {
+    private static void rebindCellForMessage(View cell, Object rawMsgObj, boolean invokeUpdateTranslation) {
         if (cell == null || rawMsgObj == null) return;
         try {
-            Method upd = getOrResolveUpdateTranslationMethod(rawMsgObj.getClass());
-            if (upd != null) {
-                upd.invoke(rawMsgObj, true);
+            if (invokeUpdateTranslation) {
+                Method upd = getOrResolveUpdateTranslationMethod(rawMsgObj.getClass());
+                if (upd != null) {
+                    upd.invoke(rawMsgObj, true);
+                }
             }
             Object[] savedArgs = LAST_BIND_ARGS.get(cell);
             Method setMsg = cachedCellSetMessageObject;

@@ -22,8 +22,34 @@ public final class BubbleSideButton {
     public static final int PRIORITY_TRANSLATE = 10;
     public static final int PRIORITY_FILTER_REHIDE = 20;
 
+    public static final int POSITION_FLAG_LEFT = 1;
+    public static final int POSITION_FLAG_RIGHT = 2;
+    public static final int POSITION_FLAG_TOP = 4;
+    public static final int POSITION_FLAG_BOTTOM = 8;
+
     static final float WIDE_OUTER_GUTTER_RATIO = 0.65f;
     static final float NATIVE_SIDE_SPAN_RATIO = 1.15f;
+
+    /**
+     * Mirrors Telegram's {@code ChatMessageCell#checkNeedDrawShareButton} / {@code drawSideButton}
+     * album anchor rule: only the bottom-outer corner cell of a media album (or the {@code last}
+     * cell of a document group) hosts side buttons.
+     */
+    public static boolean isGroupSideButtonAnchor(
+            boolean inGroup,
+            boolean isDocuments,
+            int positionFlags,
+            boolean positionLast,
+            boolean isOutgoing) {
+        if (!inGroup) {
+            return true;
+        }
+        if (isDocuments || positionFlags == 0) {
+            return positionLast;
+        }
+        int outerHoriz = isOutgoing ? POSITION_FLAG_LEFT : POSITION_FLAG_RIGHT;
+        return (positionFlags & POSITION_FLAG_BOTTOM) != 0 && (positionFlags & outerHoriz) != 0;
+    }
 
     private static final Comparator<Action> ACTION_ORDER =
             Comparator.comparingInt(Action::getPriority).thenComparing(Action::getId);
@@ -188,6 +214,45 @@ public final class BubbleSideButton {
             float minBubbleWidthPx,
             float minBubbleHeightPx,
             boolean rtl) {
+        return computeStackedLayouts(
+                slotCount,
+                cellWidth, cellHeight,
+                bgLeft, bgTop, bgRight, bgBottom,
+                isOutgoing,
+                sideButtonVisible, sideStartX, sideStartY, btnSizePx,
+                false, -1f, -1f,
+                btnSizePx, hGapPx, vGapPx, edgePadPx, minBubbleWidthPx, minBubbleHeightPx,
+                rtl);
+    }
+
+    /**
+     * Full native-aware stacked layout solver accounting for variable-height native side buttons
+     * (e.g. {@code 64dp} sponsored close+more or {@code 50dp} sticker comment counter) and
+     * Telegram's secondary native side button ({@code drawSummarizeButton}).
+     */
+    public static SlotLayout[] computeStackedLayouts(
+            int slotCount,
+            int cellWidth,
+            int cellHeight,
+            int bgLeft,
+            int bgTop,
+            int bgRight,
+            int bgBottom,
+            boolean isOutgoing,
+            boolean sideButtonVisible,
+            float sideStartX,
+            float sideStartY,
+            float nativeSideHeightPx,
+            boolean nativeSecondVisible,
+            float secondStartX,
+            float secondStartY,
+            float btnSizePx,
+            float hGapPx,
+            float vGapPx,
+            float edgePadPx,
+            float minBubbleWidthPx,
+            float minBubbleHeightPx,
+            boolean rtl) {
         if (slotCount <= 0) {
             return new SlotLayout[0];
         }
@@ -218,11 +283,20 @@ public final class BubbleSideButton {
                 && sideStartX + btnSizePx <= cellWidth + edgePadPx
                 && sideStartY >= 0f
                 && sideStartY < cellHeight;
+        float effNativeHeightPx = Math.max(btnSizePx, nativeSideHeightPx);
         float sideButtonSpanPx = Math.max(btnSizePx, btnSizePx * NATIVE_SIDE_SPAN_RATIO);
+        boolean hasNativeSecondBtn = hasNativeSideBtn
+                && nativeSecondVisible
+                && secondStartX > 0f
+                && secondStartX + btnSizePx <= cellWidth + edgePadPx
+                && secondStartY >= 0f
+                && secondStartY < cellHeight;
 
         out[0] = computeSlotZero(
                 cellWidth, bgLeft, bgRight, anchorTop, anchorBottom,
-                isOutgoing, hasNativeSideBtn, sideStartX, sideStartY, sideButtonSpanPx,
+                isOutgoing,
+                hasNativeSideBtn, sideStartX, sideStartY, sideButtonSpanPx, effNativeHeightPx,
+                hasNativeSecondBtn, secondStartX, secondStartY,
                 btnSizePx, radius, hGapPx, vGapPx, edgePadPx, minCx, maxCx, minCy, maxCy, rtl);
 
         if (slotCount == 1) {
@@ -245,8 +319,20 @@ public final class BubbleSideButton {
             if (!prev.insideBubble && aboveCy >= minTopCy - 2f) {
                 float candCy = Math.max(minCy, aboveCy);
                 if (!overlapsAny(prev.cx, candCy, btnSizePx, radius, out, i,
-                        hasNativeSideBtn, sideStartX, sideStartY, sideButtonSpanPx)) {
+                        hasNativeSideBtn, sideStartX, sideStartY, sideButtonSpanPx, effNativeHeightPx,
+                        hasNativeSecondBtn, secondStartX, secondStartY)) {
                     next = new SlotLayout(true, prev.cx, candCy, radius, false);
+                } else if (hasNativeSecondBtn) {
+                    // Jump cleanly above Telegram's native summarize button when Slot i - 1 sat just below it
+                    float aboveSecondCy = secondStartY - vGapPx - radius;
+                    if (aboveSecondCy >= minTopCy - 2f) {
+                        float cand2Cy = Math.max(minCy, aboveSecondCy);
+                        if (!overlapsAny(prev.cx, cand2Cy, btnSizePx, radius, out, i,
+                                hasNativeSideBtn, sideStartX, sideStartY, sideButtonSpanPx, effNativeHeightPx,
+                                hasNativeSecondBtn, secondStartX, secondStartY)) {
+                            next = new SlotLayout(true, prev.cx, cand2Cy, radius, false);
+                        }
+                    }
                 }
             }
 
@@ -258,13 +344,15 @@ public final class BubbleSideButton {
                 if (!prev.insideBubble) {
                     next = findOuterColumnSlot(
                             prev, i, out, bgLeft, bgRight, isOutgoing,
-                            hasNativeSideBtn, sideStartX, sideStartY, sideButtonSpanPx, nativeRowCy,
-                            btnSizePx, radius, hGapPx, edgePadPx, stepX, resetCy, minCx, maxCx);
+                            hasNativeSideBtn, sideStartX, sideStartY, sideButtonSpanPx, effNativeHeightPx,
+                            hasNativeSecondBtn, secondStartX, secondStartY,
+                            nativeRowCy, btnSizePx, radius, hGapPx, edgePadPx, stepX, resetCy, minCx, maxCx);
                 }
                 if (next == null) {
                     next = findInsideBubbleSlot(
                             prev, i, out, bgLeft, bgRight, anchorTop, isOutgoing,
-                            hasNativeSideBtn, sideStartX, sideStartY, sideButtonSpanPx,
+                            hasNativeSideBtn, sideStartX, sideStartY, sideButtonSpanPx, effNativeHeightPx,
+                            hasNativeSecondBtn, secondStartX, secondStartY,
                             btnSizePx, radius, hGapPx, vGapPx, edgePadPx, stepX,
                             minCx, maxCx, minCy, maxCy, rtl);
                 }
@@ -286,6 +374,10 @@ public final class BubbleSideButton {
             float sideStartX,
             float sideStartY,
             float sideButtonSpanPx,
+            float nativeSideHeightPx,
+            boolean hasNativeSecondBtn,
+            float secondStartX,
+            float secondStartY,
             float btnSizePx,
             float radius,
             float hGapPx,
@@ -297,23 +389,43 @@ public final class BubbleSideButton {
             float maxCy,
             boolean rtl) {
         float cx;
-        float cy;
+        float cy = 0f;
         boolean insideBubble = false;
 
         if (hasNativeSideBtn) {
             cx = sideStartX + radius;
             float aboveCy = sideStartY - vGapPx - radius;
             float minTopCy = Math.max(edgePadPx, anchorTop) + radius;
-            if (aboveCy >= minTopCy - 2f) {
+            boolean placed = false;
+
+            if (aboveCy >= minTopCy - 2f
+                    && !overlapsRect(cx, aboveCy, radius, hasNativeSecondBtn, secondStartX, secondStartY, btnSizePx, btnSizePx)) {
                 cy = aboveCy;
-            } else if (sideStartX + sideButtonSpanPx + btnSizePx + hGapPx <= cellWidth - edgePadPx) {
-                cx = sideStartX + sideButtonSpanPx + hGapPx + radius;
-                cy = sideStartY + radius;
-            } else if (bgLeft > sideStartX && sideStartX - hGapPx - btnSizePx >= edgePadPx) {
-                cx = sideStartX - hGapPx - radius;
-                cy = sideStartY + radius;
-            } else {
-                cy = Math.max(radius + edgePadPx, aboveCy);
+                placed = true;
+            } else if (hasNativeSecondBtn) {
+                float aboveSecondCy = Math.min(sideStartY, secondStartY) - vGapPx - radius;
+                if (aboveSecondCy >= minTopCy - 2f
+                        && !overlapsRect(cx, aboveSecondCy, radius, true, sideStartX, sideStartY, sideButtonSpanPx, nativeSideHeightPx)
+                        && !overlapsRect(cx, aboveSecondCy, radius, true, secondStartX, secondStartY, btnSizePx, btnSizePx)) {
+                    cy = aboveSecondCy;
+                    placed = true;
+                }
+            }
+
+            if (!placed) {
+                float belowCy = sideStartY + nativeSideHeightPx + vGapPx + radius;
+                if (belowCy + radius <= anchorBottom + 2f && belowCy <= maxCy
+                        && !overlapsRect(cx, belowCy, radius, hasNativeSecondBtn, secondStartX, secondStartY, btnSizePx, btnSizePx)) {
+                    cy = belowCy;
+                } else if (sideStartX + sideButtonSpanPx + btnSizePx + hGapPx <= cellWidth - edgePadPx) {
+                    cx = sideStartX + sideButtonSpanPx + hGapPx + radius;
+                    cy = sideStartY + radius;
+                } else if (bgLeft > sideStartX && sideStartX - hGapPx - btnSizePx >= edgePadPx) {
+                    cx = sideStartX - hGapPx - radius;
+                    cy = sideStartY + radius;
+                } else {
+                    cy = Math.max(radius + edgePadPx, aboveCy);
+                }
             }
         } else {
             cy = Math.max(anchorTop + radius + edgePadPx, anchorBottom - edgePadPx - radius);
@@ -355,6 +467,10 @@ public final class BubbleSideButton {
             float sideStartX,
             float sideStartY,
             float sideButtonSpanPx,
+            float nativeSideHeightPx,
+            boolean hasNativeSecondBtn,
+            float secondStartX,
+            float secondStartY,
             float nativeRowCy,
             float btnSizePx,
             float radius,
@@ -366,27 +482,31 @@ public final class BubbleSideButton {
             float maxCx) {
         if (!isOutgoing) {
             SlotLayout right = tryOuterRightColumn(
-                    prev, placedCount, placed, bgRight, hasNativeSideBtn,
-                    sideStartX, sideStartY, sideButtonSpanPx, nativeRowCy,
-                    btnSizePx, radius, hGapPx, stepX, resetCy, maxCx);
+                    prev, placedCount, placed, bgRight,
+                    hasNativeSideBtn, sideStartX, sideStartY, sideButtonSpanPx, nativeSideHeightPx,
+                    hasNativeSecondBtn, secondStartX, secondStartY,
+                    nativeRowCy, btnSizePx, radius, hGapPx, stepX, resetCy, maxCx);
             if (right != null) return right;
 
             return tryOuterLeftColumn(
-                    null, placedCount, placed, bgLeft, hasNativeSideBtn,
-                    sideStartX, sideStartY, sideButtonSpanPx,
+                    null, placedCount, placed, bgLeft,
+                    hasNativeSideBtn, sideStartX, sideStartY, sideButtonSpanPx, nativeSideHeightPx,
+                    hasNativeSecondBtn, secondStartX, secondStartY,
                     btnSizePx, radius, hGapPx, edgePadPx, stepX, resetCy, minCx);
         }
 
         SlotLayout left = tryOuterLeftColumn(
-                prev, placedCount, placed, bgLeft, hasNativeSideBtn,
-                sideStartX, sideStartY, sideButtonSpanPx,
+                prev, placedCount, placed, bgLeft,
+                hasNativeSideBtn, sideStartX, sideStartY, sideButtonSpanPx, nativeSideHeightPx,
+                hasNativeSecondBtn, secondStartX, secondStartY,
                 btnSizePx, radius, hGapPx, edgePadPx, stepX, resetCy, minCx);
         if (left != null) return left;
 
         return tryOuterRightColumn(
-                null, placedCount, placed, bgRight, hasNativeSideBtn,
-                sideStartX, sideStartY, sideButtonSpanPx, nativeRowCy,
-                btnSizePx, radius, hGapPx, stepX, resetCy, maxCx);
+                null, placedCount, placed, bgRight,
+                hasNativeSideBtn, sideStartX, sideStartY, sideButtonSpanPx, nativeSideHeightPx,
+                hasNativeSecondBtn, secondStartX, secondStartY,
+                nativeRowCy, btnSizePx, radius, hGapPx, stepX, resetCy, maxCx);
     }
 
     private static SlotLayout tryOuterRightColumn(
@@ -398,6 +518,10 @@ public final class BubbleSideButton {
             float sideStartX,
             float sideStartY,
             float sideButtonSpanPx,
+            float nativeSideHeightPx,
+            boolean hasNativeSecondBtn,
+            float secondStartX,
+            float secondStartY,
             float nativeRowCy,
             float btnSizePx,
             float radius,
@@ -412,7 +536,7 @@ public final class BubbleSideButton {
             float maxRight = maxOuterRightCx(placed, placedCount, bgRight);
             candCx = Float.isNaN(maxRight) ? (bgRight + hGapPx + radius) : (maxRight + stepX);
         }
-        if (hasNativeSideBtn && Math.abs(resetCy - nativeRowCy) < btnSizePx) {
+        if (hasNativeSideBtn && Math.abs(resetCy - nativeRowCy) < Math.max(btnSizePx, nativeSideHeightPx)) {
             float minClearNative = sideStartX + sideButtonSpanPx + hGapPx + radius;
             if (candCx > sideStartX - radius && candCx < minClearNative) {
                 candCx = minClearNative;
@@ -421,7 +545,8 @@ public final class BubbleSideButton {
         if (candCx <= maxCx
                 && candCx - radius >= bgRight - 1f
                 && !overlapsAny(candCx, resetCy, btnSizePx, radius, placed, placedCount,
-                        hasNativeSideBtn, sideStartX, sideStartY, sideButtonSpanPx)) {
+                        hasNativeSideBtn, sideStartX, sideStartY, sideButtonSpanPx, nativeSideHeightPx,
+                        hasNativeSecondBtn, secondStartX, secondStartY)) {
             return new SlotLayout(true, candCx, resetCy, radius, false);
         }
         return null;
@@ -436,6 +561,10 @@ public final class BubbleSideButton {
             float sideStartX,
             float sideStartY,
             float sideButtonSpanPx,
+            float nativeSideHeightPx,
+            boolean hasNativeSecondBtn,
+            float secondStartX,
+            float secondStartY,
             float btnSizePx,
             float radius,
             float hGapPx,
@@ -460,7 +589,8 @@ public final class BubbleSideButton {
         if (candCx >= minCx
                 && candCx + radius <= bgLeft + 1f
                 && !overlapsAny(candCx, resetCy, btnSizePx, radius, placed, placedCount,
-                        hasNativeSideBtn, sideStartX, sideStartY, sideButtonSpanPx)) {
+                        hasNativeSideBtn, sideStartX, sideStartY, sideButtonSpanPx, nativeSideHeightPx,
+                        hasNativeSecondBtn, secondStartX, secondStartY)) {
             return new SlotLayout(true, candCx, resetCy, radius, false);
         }
         return null;
@@ -478,6 +608,10 @@ public final class BubbleSideButton {
             float sideStartX,
             float sideStartY,
             float sideButtonSpanPx,
+            float nativeSideHeightPx,
+            boolean hasNativeSecondBtn,
+            float secondStartX,
+            float secondStartY,
             float btnSizePx,
             float radius,
             float hGapPx,
@@ -510,7 +644,8 @@ public final class BubbleSideButton {
             for (int col = 0; col < 6; col++) {
                 float candCx = clamp(rowStartCx + dir * col * stepX, minCx, maxCx);
                 if (!overlapsAny(candCx, cy, btnSizePx, radius, placed, placedCount,
-                        hasNativeSideBtn, sideStartX, sideStartY, sideButtonSpanPx)) {
+                        hasNativeSideBtn, sideStartX, sideStartY, sideButtonSpanPx, nativeSideHeightPx,
+                        hasNativeSecondBtn, secondStartX, secondStartY)) {
                     return new SlotLayout(true, candCx, cy, radius, true);
                 }
             }
@@ -554,7 +689,11 @@ public final class BubbleSideButton {
             boolean hasNativeSideBtn,
             float sideStartX,
             float sideStartY,
-            float sideButtonSpanPx) {
+            float sideButtonSpanPx,
+            float nativeSideHeightPx,
+            boolean hasNativeSecondBtn,
+            float secondStartX,
+            float secondStartY) {
         float minDistSq = (btnSizePx - 1f) * (btnSizePx - 1f);
         for (int i = 0; i < count; i++) {
             SlotLayout s = placed[i];
@@ -565,25 +704,36 @@ public final class BubbleSideButton {
                 return true;
             }
         }
-        if (hasNativeSideBtn) {
-            float dx = 0f;
-            if (cx < sideStartX) {
-                dx = sideStartX - cx;
-            } else if (cx > sideStartX + sideButtonSpanPx) {
-                dx = cx - (sideStartX + sideButtonSpanPx);
-            }
-            float dy = 0f;
-            if (cy < sideStartY) {
-                dy = sideStartY - cy;
-            } else if (cy > sideStartY + btnSizePx) {
-                dy = cy - (sideStartY + btnSizePx);
-            }
-            float clearR = Math.max(0f, radius - 1f);
-            if (dx * dx + dy * dy < clearR * clearR) {
-                return true;
-            }
+        if (overlapsRect(cx, cy, radius, hasNativeSideBtn, sideStartX, sideStartY, sideButtonSpanPx, nativeSideHeightPx)) {
+            return true;
         }
-        return false;
+        return overlapsRect(cx, cy, radius, hasNativeSecondBtn, secondStartX, secondStartY, btnSizePx, btnSizePx);
+    }
+
+    private static boolean overlapsRect(
+            float cx,
+            float cy,
+            float radius,
+            boolean active,
+            float left,
+            float top,
+            float width,
+            float height) {
+        if (!active) return false;
+        float dx = 0f;
+        if (cx < left) {
+            dx = left - cx;
+        } else if (cx > left + width) {
+            dx = cx - (left + width);
+        }
+        float dy = 0f;
+        if (cy < top) {
+            dy = top - cy;
+        } else if (cy > top + height) {
+            dy = cy - (top + height);
+        }
+        float clearR = Math.max(0f, radius - 1f);
+        return dx * dx + dy * dy < clearR * clearR;
     }
 
     private static float clamp(float val, float min, float max) {

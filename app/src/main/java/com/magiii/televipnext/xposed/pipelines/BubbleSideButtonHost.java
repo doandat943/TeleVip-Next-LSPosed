@@ -9,6 +9,7 @@ import android.graphics.RectF;
 import android.os.SystemClock;
 import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
+import android.view.SoundEffectConstants;
 import android.view.View;
 import android.view.ViewConfiguration;
 
@@ -22,20 +23,28 @@ import java.util.WeakHashMap;
  * Single Source of Truth runtime orchestrator for all floating {@code 32dp} side buttons
  * rendered beside Telegram {@code ChatMessageCell} bubbles.
  *
- * <p>Features register a lightweight {@link BubbleSideButton.Action} via
- * {@link MessageBubblePipeline#registerSideButton(BubbleSideButton.Action)} instead of
- * managing separate overlays, cell accessors, geometry math, or touch state machines.</p>
+ * <p>Renders directly after {@code ChatMessageCell#onDraw} (once Telegram's own
+ * {@code drawSideButton} and {@code drawSummarizeButton} have already run for the current frame),
+ * uses Telegram's native {@code applyServiceShaderMatrix()} + {@code paintChatActionBackground}
+ * + {@code chat_actionBackgroundGradientDarkenPaint} pipeline, and restricts album side buttons
+ * to the exact same bottom-outer corner anchor cell as Telegram's native Forward button.</p>
  */
 final class BubbleSideButtonHost {
 
     private static final float BUTTON_SIZE_DP = 32f;
     private static final float ICON_SIZE_DP = 19f;
-    private static final float H_GAP_DP = 6f;
+    private static final float H_GAP_DP = 8f;
     private static final float V_GAP_DP = 6f;
     private static final float EDGE_PAD_DP = 4f;
     private static final float MIN_BUBBLE_WIDTH_DP = 36f;
     private static final float MIN_BUBBLE_HEIGHT_DP = 20f;
     private static final float HIT_EXTRA_SLOP_DP = 5f;
+    private static final float COMMENT_SIDE_HEIGHT_DP = 50f;
+    private static final float SPONSORED_DUAL_HEIGHT_DP = 64f;
+
+    private static final int DRAW_SIDE_COMMENT = 3;
+    private static final int DRAW_SIDE_SPONSORED_CLOSE = 4;
+    private static final int DRAW_SIDE2_SPONSORED_MORE = 5;
 
     private static final Object LOCK = new Object();
     private static volatile List<BubbleSideButton.Action> ACTIONS = Collections.emptyList();
@@ -45,20 +54,11 @@ final class BubbleSideButtonHost {
     private static final WeakHashMap<View, CellState> CELL_STATES = new WeakHashMap<>();
     private static DrawResources drawResources;
 
-    private static final MessageBubblePipeline.CellRenderInterceptor RENDER_INTERCEPTOR =
-            new MessageBubblePipeline.CellRenderInterceptor() {
-                @Override
-                public void onAfterExternalDraw(View cell) {
-                    BubbleSideButtonHost.onAfterExternalDraw(cell);
-                }
-
-                @Override
-                public Boolean onTouchEvent(View cell, MotionEvent ev) {
-                    return BubbleSideButtonHost.onTouchEvent(cell, ev);
-                }
-            };
-
     private BubbleSideButtonHost() {}
+
+    static boolean hasRegisteredActions() {
+        return !ACTIONS.isEmpty();
+    }
 
     static void register(BubbleSideButton.Action action) {
         if (action == null || action.getId() == null || action.getId().trim().isEmpty()) {
@@ -76,9 +76,7 @@ final class BubbleSideButtonHost {
             if (pipelineRegistered) return;
             pipelineRegistered = true;
             MessageBubblePipeline.registerCellBindObserver(BubbleSideButtonHost::onMessageBound);
-            MessageBubblePipeline.registerOverlayDecorator(BubbleSideButtonHost::onDrawOverlays);
-            MessageBubblePipeline.registerRenderInterceptor(RENDER_INTERCEPTOR);
-            MessageBubblePipeline.ensureSideButtonDrawHook();
+            MessageBubblePipeline.ensureSideButtonPipelineHooks();
         }
     }
 
@@ -91,30 +89,10 @@ final class BubbleSideButtonHost {
         if (st.lastMsgObj != rawMsgObj) {
             st.clearRenderedSlots();
             st.lastMsgObj = rawMsgObj;
-            st.lastSyncHeight = -1;
-            st.hasObservedSide = false;
-            st.lastObservedSideVisible = false;
         }
     }
 
-    private static void onAfterExternalDraw(View cell) {
-        if (cell == null || ACTIONS.isEmpty()) return;
-        CellState st = CELL_STATES.get(cell);
-        if (st == null || !st.hasObservedSide || st.slotCount == 0) return;
-
-        float[] xy = res().sideXY;
-        boolean visible = MessageBubbleReflect.readNativeSideButton(cell, xy);
-        if (visible != st.lastObservedSideVisible
-                || (visible && (Math.abs(xy[0] - st.lastObservedSideX) > 1f
-                        || Math.abs(xy[1] - st.lastObservedSideY) > 1f))) {
-            st.lastObservedSideVisible = visible;
-            st.lastObservedSideX = xy[0];
-            st.lastObservedSideY = xy[1];
-            cell.postOnAnimation(cell::invalidate);
-        }
-    }
-
-    private static void onDrawOverlays(View cell, Canvas canvas) {
+    static void onAfterCellDraw(View cell, Canvas canvas) {
         List<BubbleSideButton.Action> snapshot = ACTIONS;
         if (snapshot.isEmpty() || cell == null || canvas == null) return;
         if (MessageBubblePipeline.isOverlaysSuppressed(cell)) {
@@ -123,6 +101,12 @@ final class BubbleSideButtonHost {
         }
 
         DrawResources r = res();
+        MessageBubbleReflect.readNativeSideButtonInfo(cell, r.sideInfo);
+        if (r.sideInfo.hideByQuickShare) {
+            clearCellSlots(cell);
+            return;
+        }
+
         MessageBubbleReflect.getCellBackgroundBounds(cell, r.bgRect);
         Context ctx = cell.getContext();
         int w = cell.getWidth();
@@ -138,6 +122,17 @@ final class BubbleSideButtonHost {
 
         Object rawMsgObj = MessageBubblePipeline.getCellMessageObject(cell);
         if (rawMsgObj == null) {
+            clearCellSlots(cell);
+            return;
+        }
+
+        boolean isOutgoing = MessageBubbleReflect.isMessageOutgoing(rawMsgObj);
+        if (!BubbleSideButton.isGroupSideButtonAnchor(
+                r.sideInfo.inGroup,
+                r.sideInfo.groupIsDocuments,
+                r.sideInfo.positionFlags,
+                r.sideInfo.positionLast,
+                isOutgoing)) {
             clearCellSlots(cell);
             return;
         }
@@ -160,11 +155,8 @@ final class BubbleSideButtonHost {
             return;
         }
 
-        boolean sideVisible = MessageBubbleReflect.readNativeSideButton(cell, r.sideXY);
-        float sideX = r.sideXY[0];
-        float sideY = r.sideXY[1];
-        boolean isOutgoing = MessageBubbleReflect.isMessageOutgoing(rawMsgObj);
-
+        float btnSizePx = MessageBubblePipeline.dpf(ctx, BUTTON_SIZE_DP);
+        float nativeHeightPx = resolveNativeHeightPx(ctx, r.sideInfo, btnSizePx);
         boolean isRtl = cell.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL;
 
         BubbleSideButton.SlotLayout[] layouts = BubbleSideButton.computeStackedLayouts(
@@ -172,8 +164,14 @@ final class BubbleSideButtonHost {
                 w, h,
                 r.bgRect.left, r.bgRect.top, r.bgRect.right, r.bgRect.bottom,
                 isOutgoing,
-                sideVisible, sideX, sideY,
-                MessageBubblePipeline.dpf(ctx, BUTTON_SIZE_DP),
+                r.sideInfo.nativeVisible,
+                r.sideInfo.sideStartX,
+                r.sideInfo.sideStartY,
+                nativeHeightPx,
+                r.sideInfo.summarizeVisible,
+                r.sideInfo.summarizeX,
+                r.sideInfo.summarizeY,
+                btnSizePx,
                 MessageBubblePipeline.dpf(ctx, H_GAP_DP),
                 MessageBubblePipeline.dpf(ctx, V_GAP_DP),
                 MessageBubblePipeline.dpf(ctx, EDGE_PAD_DP),
@@ -182,23 +180,15 @@ final class BubbleSideButtonHost {
 
         CellState st = getOrCreateCellState(cell);
         st.lastMsgObj = rawMsgObj;
-        st.hasObservedSide = true;
-        st.lastObservedSideVisible = sideVisible;
-        st.lastObservedSideX = sideX;
-        st.lastObservedSideY = sideY;
-        if (st.lastSyncHeight != h) {
-            boolean hadPreviousHeight = st.lastSyncHeight > 0;
-            st.lastSyncHeight = h;
-            if (hadPreviousHeight && sideVisible) {
-                cell.postOnAnimation(cell::invalidate);
-            }
-        }
 
         boolean light = MessageBubblePipeline.isLightThemeSafe();
         Paint nativeActionPaint = null;
         Paint nativePressedPaint = null;
+        Paint gradientDarkenPaint = null;
         boolean nativePaintScanned = false;
         boolean nativePressedScanned = false;
+        boolean serviceShaderApplied = false;
+        boolean gradientChecked = false;
         float iconSizePx = MessageBubblePipeline.dpf(ctx, ICON_SIZE_DP);
         boolean anyLoading = false;
 
@@ -213,7 +203,7 @@ final class BubbleSideButtonHost {
 
             if (pressed) {
                 canvas.save();
-                canvas.scale(0.90f, 0.90f, layout.cx, layout.cy);
+                canvas.scale(0.94f, 0.94f, layout.cx, layout.cy);
             }
 
             if (state.active) {
@@ -246,7 +236,20 @@ final class BubbleSideButtonHost {
                     }
                 }
                 if (chosenPaint != null) {
+                    if (!serviceShaderApplied) {
+                        serviceShaderApplied = true;
+                        MessageBubbleReflect.applyServiceShaderMatrix(cell);
+                    }
                     canvas.drawCircle(layout.cx, layout.cy, layout.radius, chosenPaint);
+                    if (!gradientChecked) {
+                        gradientChecked = true;
+                        if (MessageBubbleReflect.hasGradientService(cell)) {
+                            gradientDarkenPaint = MessageBubbleReflect.getChatActionGradientDarkenPaint();
+                        }
+                    }
+                    if (gradientDarkenPaint != null) {
+                        canvas.drawCircle(layout.cx, layout.cy, layout.radius, gradientDarkenPaint);
+                    }
                     if (pressed && chosenPaint == nativeActionPaint) {
                         r.bgPaint.setColor(Color.argb(46, 0, 0, 0));
                         canvas.drawCircle(layout.cx, layout.cy, layout.radius, r.bgPaint);
@@ -291,7 +294,19 @@ final class BubbleSideButtonHost {
         }
     }
 
-    private static Boolean onTouchEvent(View cell, MotionEvent ev) {
+    private static float resolveNativeHeightPx(
+            Context ctx, MessageBubbleReflect.NativeSideButtonInfo info, float btnSizePx) {
+        if (info.drawSideType == DRAW_SIDE_SPONSORED_CLOSE
+                && info.drawSideType2 == DRAW_SIDE2_SPONSORED_MORE) {
+            return MessageBubblePipeline.dpf(ctx, SPONSORED_DUAL_HEIGHT_DP);
+        }
+        if (info.drawSideType == DRAW_SIDE_COMMENT) {
+            return MessageBubblePipeline.dpf(ctx, COMMENT_SIDE_HEIGHT_DP);
+        }
+        return btnSizePx;
+    }
+
+    static Boolean onTouchEvent(View cell, MotionEvent ev) {
         if (cell == null || ev == null || ACTIONS.isEmpty()) return null;
         if (MessageBubblePipeline.isOverlaysSuppressed(cell)) {
             cancelTouchIfTracking(cell);
@@ -303,6 +318,10 @@ final class BubbleSideButtonHost {
 
         if (action == MotionEvent.ACTION_DOWN) {
             if (st == null || st.slotCount == 0) {
+                return null;
+            }
+            Object boundMsg = MessageBubblePipeline.getCellMessageObject(cell);
+            if (boundMsg == null || st.lastMsgObj != boundMsg) {
                 return null;
             }
             float slopPad = MessageBubblePipeline.dpf(cell.getContext(), HIT_EXTRA_SLOP_DP);
@@ -327,7 +346,8 @@ final class BubbleSideButtonHost {
             }
 
             BubbleSideButton.Action hitAction = st.slotActions[hitIdx];
-            if (hitAction == null) {
+            BubbleSideButton.SlotLayout hitSlot = st.slotLayouts[hitIdx];
+            if (hitAction == null || hitSlot == null) {
                 return null;
             }
 
@@ -338,13 +358,13 @@ final class BubbleSideButtonHost {
             st.downX = x;
             st.downY = y;
             st.touchedAction = hitAction;
+            st.touchedSlot = hitSlot;
             cell.invalidate();
 
-            Object boundMsg = MessageBubblePipeline.getCellMessageObject(cell);
             Object fallbackMsg = st.lastMsgObj;
             int holdMs = 0;
             try {
-                holdMs = hitAction.getLongPressTimeoutMs(cell, boundMsg != null ? boundMsg : fallbackMsg);
+                holdMs = hitAction.getLongPressTimeoutMs(cell, boundMsg);
             } catch (Throwable ignored) {}
 
             if (holdMs > 0) {
@@ -360,7 +380,7 @@ final class BubbleSideButtonHost {
                     } catch (Throwable ignored) {}
                     Object curMsg = MessageBubblePipeline.getCellMessageObject(cell);
                     try {
-                        hitAction.onLongPress(cell, curMsg != null ? curMsg : (boundMsg != null ? boundMsg : fallbackMsg));
+                        hitAction.onLongPress(cell, curMsg != null ? curMsg : fallbackMsg);
                     } catch (Throwable ignored) {}
                 };
                 st.pendingLongPress = lp;
@@ -375,16 +395,20 @@ final class BubbleSideButtonHost {
 
         if (action == MotionEvent.ACTION_MOVE) {
             if (!st.movedOutOfSlop) {
-                int slop = ViewConfiguration.get(cell.getContext()).getScaledTouchSlop();
+                Context ctx = cell.getContext();
+                int slop = ViewConfiguration.get(ctx).getScaledTouchSlop();
                 float dx = ev.getX() - st.downX;
                 float dy = ev.getY() - st.downY;
-                if (dx * dx + dy * dy > slop * slop) {
+                boolean outsideSlop = dx * dx + dy * dy > slop * slop;
+                boolean outsideButton = false;
+                if (!outsideSlop && st.touchedSlot != null) {
+                    float exitR = st.touchedSlot.radius + MessageBubblePipeline.dpf(ctx, HIT_EXTRA_SLOP_DP * 2f);
+                    float bdx = ev.getX() - st.touchedSlot.cx;
+                    float bdy = ev.getY() - st.touchedSlot.cy;
+                    outsideButton = bdx * bdx + bdy * bdy > exitR * exitR;
+                }
+                if (outsideSlop || outsideButton) {
                     cancelPendingLongPress(cell, st);
-                    if (!st.longPressFired) {
-                        st.resetTouch();
-                        cell.invalidate();
-                        return null;
-                    }
                     st.movedOutOfSlop = true;
                     cell.invalidate();
                 }
@@ -400,6 +424,9 @@ final class BubbleSideButtonHost {
             st.resetTouch();
             cell.invalidate();
             if (shouldTap && tappedAction != null) {
+                try {
+                    cell.playSoundEffect(SoundEffectConstants.CLICK);
+                } catch (Throwable ignored) {}
                 try {
                     cell.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
                 } catch (Throwable ignored) {}
@@ -467,7 +494,7 @@ final class BubbleSideButtonHost {
         final Paint pulsePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         final RectF arcRect = new RectF();
         final Rect bgRect = new Rect();
-        final float[] sideXY = new float[2];
+        final MessageBubbleReflect.NativeSideButtonInfo sideInfo = new MessageBubbleReflect.NativeSideButtonInfo();
         final List<BubbleSideButton.Action> visibleActions = new ArrayList<>(4);
         final List<BubbleSideButton.ButtonState> visibleStates = new ArrayList<>(4);
 
@@ -484,11 +511,6 @@ final class BubbleSideButtonHost {
         BubbleSideButton.Action[] slotActions = new BubbleSideButton.Action[4];
 
         Object lastMsgObj;
-        int lastSyncHeight = -1;
-        boolean hasObservedSide;
-        boolean lastObservedSideVisible;
-        float lastObservedSideX;
-        float lastObservedSideY;
 
         boolean trackingTouch;
         boolean longPressFired;
@@ -496,6 +518,7 @@ final class BubbleSideButtonHost {
         float downX;
         float downY;
         BubbleSideButton.Action touchedAction;
+        BubbleSideButton.SlotLayout touchedSlot;
         Runnable pendingLongPress;
 
         void clearRenderedSlots() {
@@ -522,6 +545,7 @@ final class BubbleSideButtonHost {
             longPressFired = false;
             movedOutOfSlop = false;
             touchedAction = null;
+            touchedSlot = null;
             pendingLongPress = null;
         }
     }

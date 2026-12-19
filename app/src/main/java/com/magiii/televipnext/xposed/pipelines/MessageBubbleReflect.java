@@ -15,6 +15,7 @@ import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
 import com.magiii.televipnext.telegram.obfuscate.ObfuscationManager;
+import com.magiii.televipnext.telegram.virtuals.messenger.MessageObject;
 import com.magiii.televipnext.core.utils.Utils;
 import com.magiii.televipnext.xposed.ReflectHelper;
 
@@ -22,6 +23,7 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -66,6 +68,46 @@ final class MessageBubbleReflect {
             new ConcurrentHashMap<>();
     private static final ConcurrentHashMap<Class<?>, MsgObjOutAccessors> MSG_OUT_ACCESSORS =
             new ConcurrentHashMap<>();
+    private static final ConcurrentHashMap<Class<?>, GroupAccessors> GROUP_ACCESSORS =
+            new ConcurrentHashMap<>();
+    private static final ConcurrentHashMap<Class<?>, PosAccessors> POS_ACCESSORS =
+            new ConcurrentHashMap<>();
+    private static volatile Field cachedThemeGradientDarkenPaintField;
+    private static volatile boolean themeGradientDarkenPaintScanned = false;
+
+    static final class NativeSideButtonInfo {
+        boolean hideByQuickShare;
+        int drawSideType;
+        int drawSideType2;
+        boolean nativeVisible;
+        float sideStartX;
+        float sideStartY;
+        boolean summarizeVisible;
+        float summarizeX;
+        float summarizeY;
+        boolean inGroup;
+        boolean groupIsDocuments;
+        int positionFlags;
+        boolean positionLast;
+        Object group;
+
+        void reset() {
+            hideByQuickShare = false;
+            drawSideType = 0;
+            drawSideType2 = 0;
+            nativeVisible = false;
+            sideStartX = -1f;
+            sideStartY = -1f;
+            summarizeVisible = false;
+            summarizeX = -1f;
+            summarizeY = -1f;
+            inGroup = false;
+            groupIsDocuments = false;
+            positionFlags = 0;
+            positionLast = false;
+            group = null;
+        }
+    }
 
     // Lazy UI-thread scratch objects for native bubble shell rendering & shader luminance sampling
     // (never allocated in <clinit> so pure-JVM unit tests can load this class cleanly)
@@ -114,29 +156,123 @@ final class MessageBubbleReflect {
     }
 
     /**
-     * Reads {@code ChatMessageCell}'s native {@code sideButtonVisible} flag and, when visible,
-     * copies {@code (sideStartX, sideStartY)} into {@code outXY}.
+     * Populates {@code out} with {@code ChatMessageCell}'s live native side-button state
+     * ({@code drawSideButton}, {@code sideButtonVisible}, {@code hideSideButtonByQuickShare},
+     * {@code sideStartX/Y}, {@code drawSummarizeButton}, and {@code GroupedMessages}/{@code currentPosition}).
      */
-    static boolean readNativeSideButton(View cell, float[] outXY) {
-        if (cell == null) {
-            if (outXY != null && outXY.length >= 2) {
-                outXY[0] = -1f;
-                outXY[1] = -1f;
-            }
-            return false;
-        }
+    static void readNativeSideButtonInfo(View cell, NativeSideButtonInfo out) {
+        if (out == null) return;
+        out.reset();
+        if (cell == null) return;
+
         CellBgSideAccessors acc = resolveCellBgSideAccessors(cell.getClass());
-        boolean visible = acc.isSideButtonVisible(cell);
-        if (outXY != null && outXY.length >= 2) {
-            if (visible) {
-                outXY[0] = acc.getSideStartX(cell);
-                outXY[1] = acc.getSideStartY(cell);
-            } else {
-                outXY[0] = -1f;
-                outXY[1] = -1f;
+        out.hideByQuickShare = acc.isHiddenByQuickShare(cell);
+        out.drawSideType = acc.getDrawSideButtonType(cell);
+        out.drawSideType2 = acc.getDrawSideButton2Type(cell);
+
+        boolean rawSideVis = acc.isSideButtonVisible(cell);
+        // Telegram never clears sideButtonVisible when recycling a cell to drawSideButton == 0;
+        // mirror Telegram's own guard (`!hideSideButtonByQuickShare && drawSideButton != 0 && sideButtonVisible`).
+        boolean effectiveNativeVis = !out.hideByQuickShare
+                && rawSideVis
+                && (!acc.hasDrawSideButtonField() || out.drawSideType != 0);
+        out.nativeVisible = effectiveNativeVis;
+        if (effectiveNativeVis) {
+            out.sideStartX = acc.getSideStartX(cell);
+            out.sideStartY = acc.getSideStartY(cell);
+            if (acc.isDrawSummarizeButton(cell)) {
+                out.summarizeVisible = true;
+                out.summarizeX = acc.getSummarizeX(cell);
+                out.summarizeY = acc.getSummarizeY(cell);
             }
         }
-        return visible;
+
+        Object group = acc.getCurrentMessagesGroup(cell);
+        Object pos = acc.getCurrentPosition(cell);
+        out.group = group;
+        if (group != null && pos != null) {
+            out.inGroup = true;
+            GroupAccessors ga = resolveGroupAccessors(group.getClass());
+            PosAccessors pa = resolvePosAccessors(pos.getClass());
+            out.groupIsDocuments = ga.isDocuments(group);
+            out.positionFlags = pa.getFlags(pos);
+            out.positionLast = pa.isLast(pos);
+        }
+    }
+
+    /** Calls {@code ChatMessageCell#applyServiceShaderMatrix()} so action-button shaders align with wallpaper/scroll. */
+    static void applyServiceShaderMatrix(View cell) {
+        if (cell == null) return;
+        CellBgSideAccessors acc = resolveCellBgSideAccessors(cell.getClass());
+        acc.invokeApplyServiceShaderMatrix(cell);
+    }
+
+    /** Returns {@code ChatMessageCell#hasGradientService()} for matching Telegram's gradient darken overlay pass. */
+    static boolean hasGradientService(View cell) {
+        if (cell == null) return false;
+        CellBgSideAccessors acc = resolveCellBgSideAccessors(cell.getClass());
+        return acc.invokeHasGradientService(cell);
+    }
+
+    /** Returns Telegram's static {@code Theme.chat_actionBackgroundGradientDarkenPaint}, or {@code null}. */
+    static Paint getChatActionGradientDarkenPaint() {
+        syncAccessorMappingEpoch();
+        if (!themeGradientDarkenPaintScanned) {
+            themeGradientDarkenPaintScanned = true;
+            Class<?> themeCls = ClassLoad.getClass(ClassNames.THEME, Utils.classLoader, false);
+            if (themeCls != null) {
+                Field f = MappedReflect.resolveField(themeCls, "Theme", "chat_actionBackgroundGradientDarkenPaint");
+                if (f != null && Modifier.isStatic(f.getModifiers()) && Paint.class.isAssignableFrom(f.getType())) {
+                    cachedThemeGradientDarkenPaintField = f;
+                }
+            }
+        }
+        Field f = cachedThemeGradientDarkenPaintField;
+        if (f == null) return null;
+        try {
+            Object v = f.get(null);
+            return v instanceof Paint ? (Paint) v : null;
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    /** Returns {@code ChatMessageCell#currentMessagesGroup} (or {@code null} when not part of a grouped album). */
+    static Object getCellMessagesGroup(View cell) {
+        if (cell == null) return null;
+        return resolveCellBgSideAccessors(cell.getClass()).getCurrentMessagesGroup(cell);
+    }
+
+    /**
+     * Resolves the message holding the real caption/text for an album cell.
+     * For standalone messages or document groups, returns {@code rawMsgObj} unchanged.
+     */
+    static Object resolveAlbumPrimaryTextMessage(View cell, Object rawMsgObj) {
+        if (cell == null || rawMsgObj == null) return rawMsgObj;
+        Object group = getCellMessagesGroup(cell);
+        if (group == null) return rawMsgObj;
+
+        GroupAccessors ga = resolveGroupAccessors(group.getClass());
+        if (ga.isDocuments(group)) {
+            return rawMsgObj;
+        }
+        Object captionMsg = ga.getCaptionMessage(group);
+        if (captionMsg != null && !MessageObject.extractText(captionMsg).isEmpty()) {
+            return captionMsg;
+        }
+        if (!MessageObject.extractText(rawMsgObj).isEmpty()) {
+            return rawMsgObj;
+        }
+        List<?> siblings = ga.getMessages(group, rawMsgObj.getClass());
+        if (siblings != null) {
+            for (int i = 0, n = siblings.size(); i < n; i++) {
+                Object m = siblings.get(i);
+                if (m != null && m != rawMsgObj && !MessageObject.extractText(m).isEmpty()) {
+                    return m;
+                }
+            }
+        }
+        return rawMsgObj;
     }
 
     /** Returns {@code true} when {@code rawMsgObj} represents an outgoing message. */
@@ -153,6 +289,10 @@ final class MessageBubbleReflect {
                 if (cur != cachedAccessorMappingRef) {
                     CELL_BG_SIDE_ACCESSORS.clear();
                     MSG_OUT_ACCESSORS.clear();
+                    GROUP_ACCESSORS.clear();
+                    POS_ACCESSORS.clear();
+                    cachedThemeGradientDarkenPaintField = null;
+                    themeGradientDarkenPaintScanned = false;
                     cachedAccessorMappingRef = cur;
                 }
             }
@@ -174,6 +314,24 @@ final class MessageBubbleReflect {
         if (acc != null) return acc;
         MsgObjOutAccessors created = new MsgObjOutAccessors(msgCls);
         MsgObjOutAccessors prev = MSG_OUT_ACCESSORS.putIfAbsent(msgCls, created);
+        return prev != null ? prev : created;
+    }
+
+    private static GroupAccessors resolveGroupAccessors(Class<?> groupCls) {
+        syncAccessorMappingEpoch();
+        GroupAccessors acc = GROUP_ACCESSORS.get(groupCls);
+        if (acc != null) return acc;
+        GroupAccessors created = new GroupAccessors(groupCls);
+        GroupAccessors prev = GROUP_ACCESSORS.putIfAbsent(groupCls, created);
+        return prev != null ? prev : created;
+    }
+
+    private static PosAccessors resolvePosAccessors(Class<?> posCls) {
+        syncAccessorMappingEpoch();
+        PosAccessors acc = POS_ACCESSORS.get(posCls);
+        if (acc != null) return acc;
+        PosAccessors created = new PosAccessors(posCls);
+        PosAccessors prev = POS_ACCESSORS.putIfAbsent(posCls, created);
         return prev != null ? prev : created;
     }
 
@@ -669,30 +827,62 @@ final class MessageBubbleReflect {
         final Method bgRight;
         final Method bgBottom;
         final Field sideButtonVisibleField;
+        final Field hideByQuickShareField;
+        final Field drawSideButtonField;
+        final Field drawSideButton2Field;
         final Field sideStartXField;
         final Field sideStartYField;
         final Method getSideStartXMethod;
         final Method getSideStartYMethod;
+        final Field drawSummarizeField;
+        final Field summarizeXField;
+        final Field summarizeYField;
+        final Method applyServiceShaderMatrixMethod;
+        final Method hasGradientServiceMethod;
+        final Field currentMessagesGroupField;
+        final Field currentPositionField;
 
         CellBgSideAccessors(Class<?> cellCls) {
             bgLeft = resolveZeroArg(cellCls, "getBackgroundDrawableLeft", int.class);
             bgTop = resolveZeroArg(cellCls, "getBackgroundDrawableTop", int.class);
             bgRight = resolveZeroArg(cellCls, "getBackgroundDrawableRight", int.class);
             bgBottom = resolveZeroArg(cellCls, "getBackgroundDrawableBottom", int.class);
-            Field vis = MappedReflect.resolveField(cellCls, "ChatMessageCell", "sideButtonVisible");
-            sideButtonVisibleField = (vis != null && (vis.getType() == boolean.class || vis.getType() == Boolean.class))
-                    ? vis : null;
-            Field sx = MappedReflect.resolveField(cellCls, "ChatMessageCell", "sideStartX");
-            sideStartXField = (sx != null && sx.getType() == float.class) ? sx : null;
-            Field sy = MappedReflect.resolveField(cellCls, "ChatMessageCell", "sideStartY");
-            sideStartYField = (sy != null && sy.getType() == float.class) ? sy : null;
+            sideButtonVisibleField = resolveBoolField(cellCls, "sideButtonVisible");
+            hideByQuickShareField = resolveBoolField(cellCls, "hideSideButtonByQuickShare");
+            drawSideButtonField = resolveIntOrByteField(cellCls, "drawSideButton");
+            drawSideButton2Field = resolveIntOrByteField(cellCls, "drawSideButton2");
+            sideStartXField = resolveFloatField(cellCls, "sideStartX");
+            sideStartYField = resolveFloatField(cellCls, "sideStartY");
             getSideStartXMethod = resolveZeroArg(cellCls, "getSideButtonStartX", float.class);
             getSideStartYMethod = resolveZeroArg(cellCls, "getSideButtonStartY", float.class);
+            drawSummarizeField = resolveBoolField(cellCls, "drawSummarizeButton");
+            summarizeXField = resolveFloatField(cellCls, "summarizeButtonX");
+            summarizeYField = resolveFloatField(cellCls, "summarizeButtonY");
+            applyServiceShaderMatrixMethod = resolveZeroArg(cellCls, "applyServiceShaderMatrix", void.class);
+            hasGradientServiceMethod = resolveZeroArg(cellCls, "hasGradientService", boolean.class);
+            currentMessagesGroupField = MappedReflect.resolveField(cellCls, "ChatMessageCell", "currentMessagesGroup");
+            currentPositionField = MappedReflect.resolveField(cellCls, "ChatMessageCell", "currentPosition");
         }
 
         private static Method resolveZeroArg(Class<?> cls, String rawName, Class<?> returnType) {
             Method m = MappedReflect.resolveMethodInHierarchy(cls, "ChatMessageCell", rawName);
             return (m != null && m.getReturnType() == returnType) ? m : null;
+        }
+
+        private static Field resolveBoolField(Class<?> cls, String rawName) {
+            Field f = MappedReflect.resolveField(cls, "ChatMessageCell", rawName);
+            return (f != null && (f.getType() == boolean.class || f.getType() == Boolean.class)) ? f : null;
+        }
+
+        private static Field resolveFloatField(Class<?> cls, String rawName) {
+            Field f = MappedReflect.resolveField(cls, "ChatMessageCell", rawName);
+            return (f != null && f.getType() == float.class) ? f : null;
+        }
+
+        private static Field resolveIntOrByteField(Class<?> cls, String rawName) {
+            Field f = MappedReflect.resolveField(cls, "ChatMessageCell", rawName);
+            return (f != null && (f.getType() == int.class || f.getType() == byte.class || f.getType() == short.class))
+                    ? f : null;
         }
 
         int getBgLeft(View cell) {
@@ -712,34 +902,117 @@ final class MessageBubbleReflect {
         }
 
         boolean isSideButtonVisible(View cell) {
-            if (sideButtonVisibleField == null) return false;
-            try {
-                if (sideButtonVisibleField.getType() == boolean.class) {
-                    return sideButtonVisibleField.getBoolean(cell);
-                }
-                Object val = sideButtonVisibleField.get(cell);
-                return val instanceof Boolean && (Boolean) val;
-            } catch (Throwable ignored) {
-                return false;
-            }
+            return readBool(sideButtonVisibleField, cell);
+        }
+
+        boolean isHiddenByQuickShare(View cell) {
+            return readBool(hideByQuickShareField, cell);
+        }
+
+        boolean hasDrawSideButtonField() {
+            return drawSideButtonField != null;
+        }
+
+        int getDrawSideButtonType(View cell) {
+            return readIntOrByte(drawSideButtonField, cell);
+        }
+
+        int getDrawSideButton2Type(View cell) {
+            return readIntOrByte(drawSideButton2Field, cell);
+        }
+
+        boolean isDrawSummarizeButton(View cell) {
+            return readBool(drawSummarizeField, cell);
+        }
+
+        float getSummarizeX(View cell) {
+            return readFloat(summarizeXField, cell, -1f);
+        }
+
+        float getSummarizeY(View cell) {
+            return readFloat(summarizeYField, cell, -1f);
         }
 
         float getSideStartX(View cell) {
             if (sideStartXField != null) {
-                try {
-                    return sideStartXField.getFloat(cell);
-                } catch (Throwable ignored) {}
+                return readFloat(sideStartXField, cell, -1f);
             }
             return invokeFloat(getSideStartXMethod, cell, -1f);
         }
 
         float getSideStartY(View cell) {
             if (sideStartYField != null) {
-                try {
-                    return sideStartYField.getFloat(cell);
-                } catch (Throwable ignored) {}
+                return readFloat(sideStartYField, cell, -1f);
             }
             return invokeFloat(getSideStartYMethod, cell, -1f);
+        }
+
+        void invokeApplyServiceShaderMatrix(View cell) {
+            if (applyServiceShaderMatrixMethod == null) return;
+            try {
+                applyServiceShaderMatrixMethod.invoke(cell);
+            } catch (Throwable ignored) {}
+        }
+
+        boolean invokeHasGradientService(View cell) {
+            if (hasGradientServiceMethod == null) return false;
+            try {
+                Object v = hasGradientServiceMethod.invoke(cell);
+                return v instanceof Boolean && (Boolean) v;
+            } catch (Throwable ignored) {
+                return false;
+            }
+        }
+
+        Object getCurrentMessagesGroup(View cell) {
+            if (currentMessagesGroupField == null) return null;
+            try {
+                return currentMessagesGroupField.get(cell);
+            } catch (Throwable ignored) {
+                return null;
+            }
+        }
+
+        Object getCurrentPosition(View cell) {
+            if (currentPositionField == null) return null;
+            try {
+                return currentPositionField.get(cell);
+            } catch (Throwable ignored) {
+                return null;
+            }
+        }
+
+        private static boolean readBool(Field f, Object target) {
+            if (f == null || target == null) return false;
+            try {
+                if (f.getType() == boolean.class) {
+                    return f.getBoolean(target);
+                }
+                Object val = f.get(target);
+                return val instanceof Boolean && (Boolean) val;
+            } catch (Throwable ignored) {
+                return false;
+            }
+        }
+
+        private static int readIntOrByte(Field f, Object target) {
+            if (f == null || target == null) return 0;
+            try {
+                Class<?> t = f.getType();
+                if (t == int.class) return f.getInt(target);
+                if (t == byte.class) return f.getByte(target);
+                if (t == short.class) return f.getShort(target);
+            } catch (Throwable ignored) {}
+            return 0;
+        }
+
+        private static float readFloat(Field f, Object target, float def) {
+            if (f == null || target == null) return def;
+            try {
+                return f.getFloat(target);
+            } catch (Throwable ignored) {
+                return def;
+            }
         }
 
         private static int invokeInt(Method m, Object target, int def) {
@@ -759,6 +1032,98 @@ final class MessageBubbleReflect {
                 return v instanceof Number ? ((Number) v).floatValue() : def;
             } catch (Throwable ignored) {
                 return def;
+            }
+        }
+    }
+
+    private static final class GroupAccessors {
+        final Field isDocumentsField;
+        final Field captionMessageField;
+        final Field messagesField;
+
+        GroupAccessors(Class<?> groupCls) {
+            Field docs = MappedReflect.resolveField(groupCls, "GroupedMessages", "isDocuments");
+            isDocumentsField = (docs != null && docs.getType() == boolean.class) ? docs : null;
+            captionMessageField = MappedReflect.resolveField(groupCls, "GroupedMessages", "captionMessage");
+            Field msgs = MappedReflect.resolveField(groupCls, "GroupedMessages", "messages");
+            messagesField = (msgs != null && List.class.isAssignableFrom(msgs.getType())) ? msgs : null;
+        }
+
+        boolean isDocuments(Object group) {
+            if (isDocumentsField == null || group == null) return false;
+            try {
+                return isDocumentsField.getBoolean(group);
+            } catch (Throwable ignored) {
+                return false;
+            }
+        }
+
+        Object getCaptionMessage(Object group) {
+            if (captionMessageField == null || group == null) return null;
+            try {
+                return captionMessageField.get(group);
+            } catch (Throwable ignored) {
+                return null;
+            }
+        }
+
+        List<?> getMessages(Object group, Class<?> msgCls) {
+            if (group == null) return null;
+            if (messagesField != null) {
+                try {
+                    Object v = messagesField.get(group);
+                    if (v instanceof List<?>) return (List<?>) v;
+                } catch (Throwable ignored) {}
+            }
+            // Fallback scan if GroupedMessages#messages was not mapped on an unusual fork
+            if (msgCls != null) {
+                for (Field f : group.getClass().getDeclaredFields()) {
+                    if (Modifier.isStatic(f.getModifiers()) || !List.class.isAssignableFrom(f.getType())) continue;
+                    try {
+                        f.setAccessible(true);
+                        Object v = f.get(group);
+                        if (v instanceof List<?>) {
+                            List<?> list = (List<?>) v;
+                            if (!list.isEmpty() && msgCls.isInstance(list.get(0))) {
+                                return list;
+                            }
+                        }
+                    } catch (Throwable ignored) {}
+                }
+            }
+            return null;
+        }
+    }
+
+    private static final class PosAccessors {
+        final Field flagsField;
+        final Field lastField;
+
+        PosAccessors(Class<?> posCls) {
+            Field fl = MappedReflect.resolveField(posCls, "GroupedMessagePosition", "flags");
+            flagsField = (fl != null && (fl.getType() == int.class || fl.getType() == byte.class || fl.getType() == short.class))
+                    ? fl : null;
+            Field lf = MappedReflect.resolveField(posCls, "GroupedMessagePosition", "last");
+            lastField = (lf != null && lf.getType() == boolean.class) ? lf : null;
+        }
+
+        int getFlags(Object pos) {
+            if (flagsField == null || pos == null) return 0;
+            try {
+                Class<?> t = flagsField.getType();
+                if (t == int.class) return flagsField.getInt(pos);
+                if (t == byte.class) return flagsField.getByte(pos) & 0xFF;
+                if (t == short.class) return flagsField.getShort(pos) & 0xFFFF;
+            } catch (Throwable ignored) {}
+            return 0;
+        }
+
+        boolean isLast(Object pos) {
+            if (lastField == null || pos == null) return false;
+            try {
+                return lastField.getBoolean(pos);
+            } catch (Throwable ignored) {
+                return false;
             }
         }
     }

@@ -41,10 +41,10 @@ public class InlineBubbleTranslateMappingTest {
     // -------------------------------------------------------------------------
 
     @Test
-    public void schemaVersionIsAtLeast216() throws Exception {
+    public void schemaVersionIsAtLeast231() throws Exception {
         Field f = AutoMappingResolver.class.getDeclaredField("SCHEMA_VERSION");
         f.setAccessible(true);
-        assertTrue("Expected SCHEMA_VERSION >= 216", f.getInt(null) >= 216);
+        assertTrue("Expected SCHEMA_VERSION >= 231", f.getInt(null) >= 231);
     }
 
     // -------------------------------------------------------------------------
@@ -263,14 +263,38 @@ public class InlineBubbleTranslateMappingTest {
         String tcDesc = "Ltc1;";
         String moDesc = "Lmo1;";
         String grpDesc = "Lmo1$grp;";
+        String posDesc = "Lmo1$pos;";
+        String themeDesc = "Lth1;";
         String cellDesc = "Lorg/telegram/ui/Cells/cmc1;";
 
         fix.addClass("Landroid/view/View;", "Ljava/lang/Object;", 0x0001);
         fix.addClass("Landroid/view/ViewGroup;", "Landroid/view/View;", 0x0001);
+        fix.addClass("Landroid/view/MotionEvent;", "Ljava/lang/Object;", 0x0001);
         fix.addClass("Landroid/graphics/Canvas;", "Ljava/lang/Object;", 0x0001);
+        fix.addClass("Landroid/graphics/Paint;", "Ljava/lang/Object;", 0x0001);
         fix.addClass("Ljava/util/ArrayList;", "Ljava/lang/Object;", 0x0001);
-        fix.addClass(grpDesc, "Ljava/lang/Object;", 0x0001);
         fix.addClass(moDesc, "Ljava/lang/Object;", 0x0001);
+
+        ClassSpec posCls = fix.addClass(posDesc, "Ljava/lang/Object;", 0x0001);
+        posCls.fields.add(new FieldSpec(posDesc, "pw", "I", 0x0001));
+        posCls.fields.add(new FieldSpec(posDesc, "sp", "I", 0x0001));
+        posCls.fields.add(new FieldSpec(posDesc, "fl", "I", 0x0001));
+        posCls.fields.add(new FieldSpec(posDesc, "ls", "Z", 0x0001));
+        MethodSpec posSet = new MethodSpec(posDesc, "a",
+                new ProtoSpec("V", "I", "I", "I", "I", "I", "F", "I"), 0x0001, null, 9, 8);
+        posCls.methods.add(posSet);
+
+        ClassSpec grpCls = fix.addClass(grpDesc, "Ljava/lang/Object;", 0x0001);
+        grpCls.fields.add(new FieldSpec(grpDesc, "ms", "Ljava/util/ArrayList;", 0x0001));
+        grpCls.fields.add(new FieldSpec(grpDesc, "cm", moDesc, 0x0001));
+        grpCls.fields.add(new FieldSpec(grpDesc, "dc", "Z", 0x0001));
+        MethodSpec grpGetPos = new MethodSpec(grpDesc, "gp", new ProtoSpec(posDesc, moDesc), 0x0001,
+                new short[]{0x0012, 0x0011}, 2, 2);
+        MethodSpec grpFindByFlags = new MethodSpec(grpDesc, "fb", new ProtoSpec(moDesc, "I"), 0x0001, null, 2, 2);
+        grpCls.methods.addAll(Arrays.asList(grpGetPos, grpFindByFlags));
+
+        ClassSpec themeCls = fix.addClass(themeDesc, "Ljava/lang/Object;", 0x0001);
+        themeCls.fields.add(new FieldSpec(themeDesc, "dp", "Landroid/graphics/Paint;", 0x0009));
 
         ClassSpec tc = fix.addClass(tcDesc, "Ljava/lang/Object;", 0x0001);
         MethodSpec tcIsTrDlg = new MethodSpec(tcDesc, "z", new ProtoSpec("Z", "J"), 0x0001,
@@ -279,16 +303,31 @@ public class InlineBubbleTranslateMappingTest {
 
         ClassSpec cell = fix.addClass(cellDesc, "Landroid/view/ViewGroup;", 0x0001);
         cell.fields.add(new FieldSpec(cellDesc, "cmg", grpDesc, 0x0001));
+        cell.fields.add(new FieldSpec(cellDesc, "cpos", posDesc, 0x0001));
+        cell.fields.add(new FieldSpec(cellDesc, "hq", "Z", 0x0001)); // hideSideButtonByQuickShare
+        cell.fields.add(new FieldSpec(cellDesc, "sb1", "B", 0x0001)); // R8-narrowed drawSideButton
+        cell.fields.add(new FieldSpec(cellDesc, "sb2", "B", 0x0001)); // R8-narrowed drawSideButton2
         cell.fields.add(new FieldSpec(cellDesc, "vis", "Z", 0x0001));
+        cell.fields.add(new FieldSpec(cellDesc, "ds", "Z", 0x0001)); // drawSummarizeButton
         cell.fields.add(new FieldSpec(cellDesc, "ex", "F", 0x0001));
         cell.fields.add(new FieldSpec(cellDesc, "sx", "F", 0x0001));
         cell.fields.add(new FieldSpec(cellDesc, "sy", "F", 0x0001));
+        cell.fields.add(new FieldSpec(cellDesc, "ux", "F", 0x0001)); // summarizeButtonX
+        cell.fields.add(new FieldSpec(cellDesc, "uy", "F", 0x0001)); // summarizeButtonY
         for (int i = 0; i < 305; i++) {
             cell.fields.add(new FieldSpec(cellDesc, "padF" + i, "I", 0x0001));
         }
         fix.addString("drawableShareIcon");
+        fix.addString("drawableMoreIcon");
 
         MethodSpec cellGetGroup = new MethodSpec(cellDesc, "getCmg", new ProtoSpec(grpDesc), 0x0001, null, 2, 1);
+        MethodSpec cellGetPos = new MethodSpec(cellDesc, "getCpos", new ProtoSpec(posDesc), 0x0001, null, 2, 1);
+        MethodSpec cellApplyShader = new MethodSpec(cellDesc, "as", new ProtoSpec("V"), 0x0001,
+                new short[]{0x000e}, 1, 1);
+        MethodSpec cellHasGrad = new MethodSpec(cellDesc, "hg", new ProtoSpec("Z"), 0x0001,
+                new short[]{0x0012, 0x000f}, 1, 1);
+        MethodSpec cellOnTouch = new MethodSpec(cellDesc, "onTouchEvent",
+                new ProtoSpec("Z", "Landroid/view/MotionEvent;"), 0x0001, null, 3, 2);
         MethodSpec cellSetMsgBig = new MethodSpec(cellDesc, "v3",
                 new ProtoSpec("V", moDesc, grpDesc, "Z", "Z", "Z", "Z"), 0x0001,
                 padInsns(new short[]{0x000e}, 150), 8, 7);
@@ -313,9 +352,9 @@ public class InlineBubbleTranslateMappingTest {
         MethodSpec cellBgTop = new MethodSpec(cellDesc, "i2", new ProtoSpec("I"), 0x0001,
                 padInsns(new short[]{0x0012, 0x000f}, 46), 2, 1);
         MethodSpec cellBgBottom = new MethodSpec(cellDesc, "f2", new ProtoSpec("I"), 0x0001, null, 2, 1);
-        cell.methods.addAll(Arrays.asList(cellGetGroup, cellSetMsgBig, cellSetMsgWrap,
-                cellDrawMsgText10, cellDrawMsgText11, cellDrawSideBtn, cellSetVisiblePart,
-                cellGetSbX, cellGetSbY, cellBgLeft, cellBgRight, cellBgTop, cellBgBottom));
+        cell.methods.addAll(Arrays.asList(cellGetGroup, cellGetPos, cellApplyShader, cellHasGrad, cellOnTouch,
+                cellSetMsgBig, cellSetMsgWrap, cellDrawMsgText10, cellDrawMsgText11, cellDrawSideBtn,
+                cellSetVisiblePart, cellGetSbX, cellGetSbY, cellBgLeft, cellBgRight, cellBgTop, cellBgBottom));
         for (int i = 0; i < 200; i++) {
             cell.methods.add(new MethodSpec(cellDesc, "padM" + i, new ProtoSpec("V"), 0x0001,
                     new short[]{0x000e}, 1, 1));
@@ -323,21 +362,50 @@ public class InlineBubbleTranslateMappingTest {
 
         fix.delayedCode.add(() -> {
             int mTcIsTrDlg = fix.methIdx.get(tcDesc + "#z" + TinyDexFixture.protoKey(tcIsTrDlg.proto));
+            int fPosPw = fix.fieldIdx.get(posDesc + "#pw:I");
+            int fPosSp = fix.fieldIdx.get(posDesc + "#sp:I");
+            int fPosFl = fix.fieldIdx.get(posDesc + "#fl:I");
+            int fPosLs = fix.fieldIdx.get(posDesc + "#ls:Z");
+            int fGrpMs = fix.fieldIdx.get(grpDesc + "#ms:Ljava/util/ArrayList;");
+            int fGrpDc = fix.fieldIdx.get(grpDesc + "#dc:Z");
+            int fThemeDp = fix.fieldIdx.get(themeDesc + "#dp:Landroid/graphics/Paint;");
+
             int fCmg = fix.fieldIdx.get(cellDesc + "#cmg:" + grpDesc);
+            int fCpos = fix.fieldIdx.get(cellDesc + "#cpos:" + posDesc);
+            int fHq = fix.fieldIdx.get(cellDesc + "#hq:Z");
+            int fSb1 = fix.fieldIdx.get(cellDesc + "#sb1:B");
+            int fSb2 = fix.fieldIdx.get(cellDesc + "#sb2:B");
             int fVis = fix.fieldIdx.get(cellDesc + "#vis:Z");
+            int fDs = fix.fieldIdx.get(cellDesc + "#ds:Z");
             int fEx = fix.fieldIdx.get(cellDesc + "#ex:F");
             int fSx = fix.fieldIdx.get(cellDesc + "#sx:F");
             int fSy = fix.fieldIdx.get(cellDesc + "#sy:F");
+            int fUx = fix.fieldIdx.get(cellDesc + "#ux:F");
+            int fUy = fix.fieldIdx.get(cellDesc + "#uy:F");
             int sShare = fix.strIdx.get("drawableShareIcon");
+            int sMore = fix.strIdx.get("drawableMoreIcon");
+            int mApplyShader = fix.methIdx.get(cellDesc + "#as" + TinyDexFixture.protoKey(cellApplyShader.proto));
+            int mHasGrad = fix.methIdx.get(cellDesc + "#hg" + TinyDexFixture.protoKey(cellHasGrad.proto));
             int mBigSet = fix.methIdx.get(cellDesc + "#v3" + TinyDexFixture.protoKey(cellSetMsgBig.proto));
             int mBgLeft = fix.methIdx.get(cellDesc + "#g2" + TinyDexFixture.protoKey(cellBgLeft.proto));
             int mBgTop = fix.methIdx.get(cellDesc + "#i2" + TinyDexFixture.protoKey(cellBgTop.proto));
 
+            posSet.insns = new short[]{
+                    0x0059, (short) fPosPw,
+                    0x0059, (short) fPosSp,
+                    0x0059, (short) fPosFl,
+                    0x000e
+            };
+            grpFindByFlags.insns = new short[]{0x0054, (short) fGrpMs, 0x0012, 0x0011};
             cellGetGroup.insns = new short[]{0x0054, (short) fCmg, 0x0011};
+            cellGetPos.insns = new short[]{0x0054, (short) fCpos, 0x0011};
             cellSetMsgWrap.insns = new short[]{0x006e, (short) mBigSet, 0x0000, 0x000e};
             cellDrawMsgText11.insns = new short[]{0x206e, (short) mTcIsTrDlg, 0x0000, 0x000e};
             cellDrawSideBtn.insns = new short[]{
-                    0x001a, (short) sShare,
+                    0x0055, (short) fHq,
+                    0x0056, (short) fSb1,
+                    0x0055, (short) fGrpDc,
+                    0x0055, (short) fPosLs,
                     0x005c, (short) fVis,
                     0x0059, (short) fEx,
                     0x0059, (short) fSx,
@@ -345,7 +413,22 @@ public class InlineBubbleTranslateMappingTest {
                     0x0059, (short) fSy,
                     0x0059, (short) fSy,
                     0x0059, (short) fSy,
+                    0x106e, (short) mApplyShader, 0x0000,
+                    0x106e, (short) mHasGrad, 0x0000,
+                    0x0062, (short) fThemeDp,
+                    0x0056, (short) fSb2,
+                    0x001a, (short) sMore,
+                    0x001a, (short) sShare,
                     0x000e
+            };
+            cellOnTouch.insns = new short[]{
+                    0x0055, (short) fVis,
+                    0x0055, (short) fDs,
+                    0x0052, (short) fUx,
+                    0x0052, (short) fUx,
+                    0x0052, (short) fUy,
+                    0x0052, (short) fUy,
+                    0x0012, 0x000f
             };
             cellSetVisiblePart.insns = new short[]{0x0052, (short) fSy, 0x000e};
             cellGetSbX.insns = new short[]{0x0052, (short) fSx, 0x000f};
@@ -367,12 +450,26 @@ public class InlineBubbleTranslateMappingTest {
         ctx.addClass(ClassNames.TRANSLATE_CONTROLLER, tcDesc);
         ctx.addMethod("TranslateController", "isTranslatingDialog", "z");
 
-        ChatCellResolver.resolveChatMessageCell(ctx, scanner, null, moDesc, null);
+        ChatCellResolver.resolveChatMessageCell(ctx, scanner, null, moDesc, themeDesc);
 
         assertEquals("w3", ctx.methodMap.get("ChatMessageCell#setMessageObject"));
         assertEquals("e1", ctx.methodMap.get("ChatMessageCell#drawMessageText"));
         assertEquals("w1", ctx.methodMap.get("ChatMessageCell#drawSideButton"));
         assertEquals("vis", ctx.fieldMap.get("ChatMessageCell#sideButtonVisible"));
+        assertEquals("hq", ctx.fieldMap.get("ChatMessageCell#hideSideButtonByQuickShare"));
+        assertEquals("sb1", ctx.fieldMap.get("ChatMessageCell#drawSideButton"));
+        assertEquals("sb2", ctx.fieldMap.get("ChatMessageCell#drawSideButton2"));
+        assertEquals("as", ctx.methodMap.get("ChatMessageCell#applyServiceShaderMatrix"));
+        assertEquals("hg", ctx.methodMap.get("ChatMessageCell#hasGradientService"));
+        assertEquals("dp", ctx.fieldMap.get("Theme#chat_actionBackgroundGradientDarkenPaint"));
+        assertEquals("ds", ctx.fieldMap.get("ChatMessageCell#drawSummarizeButton"));
+        assertEquals("ux", ctx.fieldMap.get("ChatMessageCell#summarizeButtonX"));
+        assertEquals("uy", ctx.fieldMap.get("ChatMessageCell#summarizeButtonY"));
+        assertEquals("dc", ctx.fieldMap.get("GroupedMessages#isDocuments"));
+        assertEquals("cm", ctx.fieldMap.get("GroupedMessages#captionMessage"));
+        assertEquals("ms", ctx.fieldMap.get("GroupedMessages#messages"));
+        assertEquals("fl", ctx.fieldMap.get("GroupedMessagePosition#flags"));
+        assertEquals("ls", ctx.fieldMap.get("GroupedMessagePosition#last"));
         assertEquals("sx", ctx.fieldMap.get("ChatMessageCell#sideStartX"));
         assertEquals("sy", ctx.fieldMap.get("ChatMessageCell#sideStartY"));
         assertEquals("gx", ctx.methodMap.get("ChatMessageCell#getSideButtonStartX"));

@@ -239,6 +239,80 @@ public class BubbleSideButtonLayoutTest {
         assertSame(ButtonState.ACTIVE_LOADING, ButtonState.of(true, true));
     }
 
+    @Test
+    public void groupAnchorRule_restrictsAlbumsToSingleBottomOuterCell() {
+        // Standalone messages always allowed
+        assertTrue(BubbleSideButton.isGroupSideButtonAnchor(false, false, 0, false, false));
+        assertTrue(BubbleSideButton.isGroupSideButtonAnchor(false, false, 0, false, true));
+
+        int leftOnly = BubbleSideButton.POSITION_FLAG_LEFT | BubbleSideButton.POSITION_FLAG_TOP | BubbleSideButton.POSITION_FLAG_BOTTOM;
+        int rightOnly = BubbleSideButton.POSITION_FLAG_RIGHT | BubbleSideButton.POSITION_FLAG_TOP | BubbleSideButton.POSITION_FLAG_BOTTOM;
+        int topRight = BubbleSideButton.POSITION_FLAG_RIGHT | BubbleSideButton.POSITION_FLAG_TOP;
+        int bottomLeft = BubbleSideButton.POSITION_FLAG_LEFT | BubbleSideButton.POSITION_FLAG_BOTTOM;
+        int bottomRight = BubbleSideButton.POSITION_FLAG_RIGHT | BubbleSideButton.POSITION_FLAG_BOTTOM;
+
+        // Incoming 2-photo side-by-side album: ONLY right cell anchors side buttons
+        assertFalse(BubbleSideButton.isGroupSideButtonAnchor(true, false, leftOnly, false, false));
+        assertTrue(BubbleSideButton.isGroupSideButtonAnchor(true, false, rightOnly, true, false));
+
+        // Outgoing 2-photo side-by-side album: ONLY left cell anchors side buttons
+        assertTrue(BubbleSideButton.isGroupSideButtonAnchor(true, false, leftOnly, false, true));
+        assertFalse(BubbleSideButton.isGroupSideButtonAnchor(true, false, rightOnly, true, true));
+
+        // 2x2 incoming grid: top-right & bottom-left rejected, ONLY bottom-right accepted
+        assertFalse(BubbleSideButton.isGroupSideButtonAnchor(true, false, topRight, false, false));
+        assertFalse(BubbleSideButton.isGroupSideButtonAnchor(true, false, bottomLeft, false, false));
+        assertTrue(BubbleSideButton.isGroupSideButtonAnchor(true, false, bottomRight, true, false));
+
+        // Document groups follow position.last regardless of flags
+        assertFalse(BubbleSideButton.isGroupSideButtonAnchor(true, true, bottomRight, false, false));
+        assertTrue(BubbleSideButton.isGroupSideButtonAnchor(true, true, topRight, true, false));
+
+        // Missing flags fallback uses position.last
+        assertFalse(BubbleSideButton.isGroupSideButtonAnchor(true, false, 0, false, false));
+        assertTrue(BubbleSideButton.isGroupSideButtonAnchor(true, false, 0, true, false));
+    }
+
+    @Test
+    public void nativeObstacles_avoidsSponsoredDualButtonAndSummarizeButton() {
+        // 1. Sponsored dual button (64dp = 160px tall at top-right of bubble): places slot cleanly BELOW
+        float sponsoredH = BTN * 2f;
+        SlotLayout[] sponsoredSlots = BubbleSideButton.computeStackedLayouts(
+                1, 1080, 440, 120, 20, 600, 420,
+                false, true, 620f, 15f, sponsoredH,
+                false, -1f, -1f,
+                BTN, H_GAP, V_GAP, EDGE, MIN_W, MIN_H, false);
+        assertTrue(sponsoredSlots[0].visible);
+        assertFalse(sponsoredSlots[0].insideBubble);
+        assertEquals(620f + RADIUS, sponsoredSlots[0].cx, 0.01f);
+        assertEquals(15f + sponsoredH + V_GAP + RADIUS, sponsoredSlots[0].cy, 0.01f);
+
+        // 2. Native Forward + native Summarize stacked right above it -> slot jumps cleanly above Summarize
+        float fwdY = 360f;
+        float sumY = 260f; // 42dp above forward
+        SlotLayout[] sumSlots = BubbleSideButton.computeStackedLayouts(
+                1, 1080, 480, 120, 20, 600, 460,
+                false, true, 620f, fwdY, BTN,
+                true, 620f, sumY,
+                BTN, H_GAP, V_GAP, EDGE, MIN_W, MIN_H, false);
+        assertTrue(sumSlots[0].visible);
+        assertFalse(sumSlots[0].insideBubble);
+        assertEquals(620f + RADIUS, sumSlots[0].cx, 0.01f);
+        assertEquals(sumY - V_GAP - RADIUS, sumSlots[0].cy, 0.01f);
+
+        // 3. Tall message: Forward at bottom, sticky Summarize at top, 2 TeleVip slots -> zero overlap
+        SlotLayout[] tallSticky = BubbleSideButton.computeStackedLayouts(
+                2, 1080, 600, 120, 20, 600, 580,
+                false, true, 620f, 480f, BTN,
+                true, 620f, 40f,
+                BTN, H_GAP, V_GAP, EDGE, MIN_W, MIN_H, false);
+        assertValidAndNonOverlapping(tallSticky, 1080, 600, true, 620f, 480f);
+        for (SlotLayout s : tallSticky) {
+            double distSum = Math.hypot(s.cx - (620f + RADIUS), s.cy - (40f + RADIUS));
+            assertTrue("Slot must not overlap sticky summarize button: " + distSum, distSum >= BTN - 1f);
+        }
+    }
+
     private static Action dummyAction(String id, int priority) {
         return new Action() {
             @Override public String getId() { return id; }
