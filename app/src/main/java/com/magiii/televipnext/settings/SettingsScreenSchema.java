@@ -298,7 +298,8 @@ public final class SettingsScreenSchema {
                         Arrays.asList(
                                 RowSpec.picker(Keys.DownloadSpeed,
                                         Keys.SpeedOff, Keys.SpeedFast, Keys.SpeedUltra),
-                                RowSpec.toggle(Keys.UploadSpeed),
+                                RowSpec.picker(Keys.UploadSpeed,
+                                        Keys.SpeedOff, Keys.SpeedFast, Keys.SpeedUltra),
                                 RowSpec.sheet(Keys.ProxyScraper),
                                 RowSpec.toggle(Keys.ProxyPauseOnVpn)
                         )),

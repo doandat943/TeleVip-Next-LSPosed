@@ -2064,7 +2064,7 @@
   "UpdateWhatsNewViewFull": "Lihat lengkap",
   "UpdatesSettings": "Pembaruan",
   "UploadSpeed": "Peningkat Unggahan",
-  "UploadSpeedDesc": "Perbesar ukuran potongan berkas dan tambah koneksi paralel untuk mempercepat unggahan.",
+  "UploadSpeedDesc": "Pilih tingkat percepatan unggahan (Nonaktif, Cepat, atau Ultra).",
   "UserOffline": "Kamu sedang offline",
   "Vault": "Brankas",
   "VaultAccountMismatchMsg": "Cadangan Brankas ini milik %1$s, sedangkan Anda masuk sebagai %2$s.\n\nData Brankas terikat pada akun asli. Tetap impor?",

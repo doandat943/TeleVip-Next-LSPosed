@@ -2064,7 +2064,7 @@
   "UpdateWhatsNewViewFull": "Visa hela",
   "UpdatesSettings": "Uppdateringar",
   "UploadSpeed": "Uppladdningsboost",
-  "UploadSpeedDesc": "Ökar uppladdningsblockens storlek och antalet parallella anslutningar för snabbare filuppladdning",
+  "UploadSpeedDesc": "Välj nivå för snabbare uppladdning (Av / Snabb / Ultra)",
   "UserOffline": "Du är för närvarande offline",
   "Vault": "Valv",
   "VaultAccountMismatchMsg": "Den här Valv-säkerhetskopian tillhör %1$s, medan du är inloggad som %2$s.\n\nValvdata (meddelanden, lokala fästningar, mappordning, chattlistor) är knuten till det ursprungliga kontot. Importera ändå?",

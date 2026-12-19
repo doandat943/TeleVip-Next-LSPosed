@@ -2064,7 +2064,7 @@
   "UpdateWhatsNewViewFull": "Volledig bekijken",
   "UpdatesSettings": "Updates",
   "UploadSpeed": "Uploadboost",
-  "UploadSpeedDesc": "Vergroot de chunkgrootte en het aantal parallelle verbindingen voor sneller uploaden van bestanden",
+  "UploadSpeedDesc": "Kies het niveau van uploadsnelheidsverhoging (Uit / Snel / Ultra)",
   "UserOffline": "Je bent momenteel offline",
   "Vault": "Kluis",
   "VaultAccountMismatchMsg": "Deze Kluis-back-up hoort bij %1$s, terwijl je bent ingelogd als %2$s.\n\nKluisgegevens (berichten, lokale vastgezette chats, mapvolgorde, chatlijsten) zijn gekoppeld aan het oorspronkelijke account. Toch importeren?",

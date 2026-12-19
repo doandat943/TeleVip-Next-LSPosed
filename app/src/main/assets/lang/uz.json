@@ -2064,7 +2064,7 @@
   "UpdateWhatsNewViewFull": "To‘liq ko‘rish",
   "UpdatesSettings": "Yangilanishlar",
   "UploadSpeed": "Yuklashni tezlashtirish",
-  "UploadSpeedDesc": "Fayllarni tezroq yuklash uchun blok oʻlchamini va parallel ulanishlar sonini oshiradi",
+  "UploadSpeedDesc": "Yuklash tezligi darajasini tanlang (Oʻchirilgan / Tez / Ultra)",
   "UserOffline": "Siz hozir onlayn emassiz",
   "Vault": "Ombor",
   "VaultAccountMismatchMsg": "Ushbu Ombor zaxirasi %1$s hisobiga tegishli, siz esa %2$s sifatida kirgansiz.\n\nOmbor ma’lumotlari (xabarlar, mahalliy qadashlar, jild tartibi, chat ro‘yxatlari) asl hisobga bog‘langan. Baribir import qilinsinmi?",

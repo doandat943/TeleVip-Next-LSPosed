@@ -2064,7 +2064,7 @@
   "UpdateWhatsNewViewFull": "Vezi complet",
   "UpdatesSettings": "Actualizări",
   "UploadSpeed": "Accelerare încărcare",
-  "UploadSpeedDesc": "Mărește dimensiunea segmentelor și numărul de conexiuni paralele pentru încărcări mai rapide de fișiere",
+  "UploadSpeedDesc": "Alege nivelul de accelerare a încărcării (Dezactivat / Rapid / Ultra)",
   "UserOffline": "Ești în prezent deconectat",
   "Vault": "Seif",
   "VaultAccountMismatchMsg": "Acest backup Seif aparține contului %1$s, în timp ce ești conectat ca %2$s.\n\nDatele din Seif (mesaje, fixări locale, ordinea dosarelor, liste de chat) sunt legate de contul original. Imporți oricum?",

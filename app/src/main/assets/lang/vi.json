@@ -2064,7 +2064,7 @@
   "UpdateWhatsNewViewFull": "Xem đầy đủ",
   "UpdatesSettings": "Cập nhật",
   "UploadSpeed": "Tăng tốc tải lên",
-  "UploadSpeedDesc": "Tăng kích thước gói tải lên và luồng kết nối song song giúp gửi tệp nhanh hơn",
+  "UploadSpeedDesc": "Chọn mức tăng tốc độ tải lên (Tắt / Nhanh / Siêu tốc)",
   "UserOffline": "Bạn hiện đang ngoại tuyến",
   "Vault": "Két lưu",
   "VaultAccountMismatchMsg": "Bản sao lưu Két lưu này thuộc về %1$s, nhưng bạn đang đăng nhập tài khoản %2$s.\n\nDữ liệu Két lưu (tin nhắn, ghim cục bộ, thư mục, danh sách chat) chỉ khớp với tài khoản gốc. Vẫn muốn nhập?",

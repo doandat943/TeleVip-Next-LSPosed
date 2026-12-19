@@ -2064,7 +2064,7 @@
   "UpdateWhatsNewViewFull": "Näytä kaikki",
   "UpdatesSettings": "Päivitykset",
   "UploadSpeed": "Lähetysnopeuden tehostus",
-  "UploadSpeedDesc": "Suurentaa lähetyspalojen kokoa ja rinnakkaisten yhteyksien määrää nopeampaa tiedostojen lähetystä varten",
+  "UploadSpeedDesc": "Valitse lähetysnopeuden tehostustaso (Pois / Nopea / Ultra)",
   "UserOffline": "Olet tällä hetkellä offline-tilassa",
   "Vault": "Holvi",
   "VaultAccountMismatchMsg": "Tämä Holvin varmuuskopio kuuluu tilille %1$s, kun taas olet kirjautuneena tilillä %2$s.\n\nHolvin tiedot (viestit, paikalliset kiinnitykset, kansiojärjestys, keskustelulistat) on sidottu alkuperäiseen tiliin. Tuodaanko silti?",

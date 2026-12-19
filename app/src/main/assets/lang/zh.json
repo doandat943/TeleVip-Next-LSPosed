@@ -2064,7 +2064,7 @@
   "UpdateWhatsNewViewFull": "查看完整内容",
   "UpdatesSettings": "更新",
   "UploadSpeed": "上传加速",
-  "UploadSpeedDesc": "增大上传分块并增加并行连接以加快文件上传速度",
+  "UploadSpeedDesc": "选择上传加速档位（关闭 / 快速 / 极速）",
   "UserOffline": "您当前处于离线状态",
   "Vault": "保险库",
   "VaultAccountMismatchMsg": "此保险库备份属于 %1$s，而您当前登录的是 %2$s。\n\n保险库数据（消息、本地置顶、文件夹顺序、对话列表）仅适用于原账号。仍要导入吗？",

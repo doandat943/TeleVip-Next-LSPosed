@@ -624,4 +624,29 @@ public class SettingsBackupCodecTest {
         assertEquals(SettingsBackupCodec.FORMAT_ID,
                 com.google.gson.JsonParser.parseString(exported.json).getAsJsonObject().get("format").getAsString());
     }
+
+    @Test
+    public void uploadSpeedIntExportsAndLegacyBooleanMigratesOnImport() {
+        // New int tier exports and imports directly
+        Map<String, Object> prefs = new LinkedHashMap<>();
+        prefs.put(Keys.UploadSpeed + "Int", 2);
+        SettingsBackupCodec.ExportOutcome out = SettingsBackupCodec.exportToJson(prefs, "2.0.0", false);
+        SettingsBackupCodec.ParseResult parsedNew = SettingsBackupCodec.parseFromJson(out.json);
+        assertTrue(parsedNew.validFormat);
+        assertEquals(2, parsedNew.flatSettings.get(Keys.UploadSpeed + "Int"));
+
+        // Legacy boolean backup migrates UploadSpeed=true -> UploadSpeedInt=1 (Fast)
+        String legacyOn = "{\"format\":\"televipnext_settings\",\"version\":1,\"settings\":{\""
+                + Keys.UploadSpeed + "\":true}}";
+        SettingsBackupCodec.ParseResult parsedLegacyOn = SettingsBackupCodec.parseFromJson(legacyOn);
+        assertTrue(parsedLegacyOn.validFormat);
+        assertEquals(1, parsedLegacyOn.flatSettings.get(Keys.UploadSpeed + "Int"));
+
+        // When both legacy boolean and UploadSpeedInt exist, explicit int wins
+        String both = "{\"format\":\"televipnext_settings\",\"version\":1,\"settings\":{\""
+                + Keys.UploadSpeed + "\":true,\"" + Keys.UploadSpeed + "Int\":2}}";
+        SettingsBackupCodec.ParseResult parsedBoth = SettingsBackupCodec.parseFromJson(both);
+        assertTrue(parsedBoth.validFormat);
+        assertEquals(2, parsedBoth.flatSettings.get(Keys.UploadSpeed + "Int"));
+    }
 }

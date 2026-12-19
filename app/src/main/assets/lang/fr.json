@@ -2064,7 +2064,7 @@
   "UpdateWhatsNewViewFull": "Voir en entier",
   "UpdatesSettings": "Mises à jour",
   "UploadSpeed": "Accélération des envois",
-  "UploadSpeedDesc": "Augmente la taille des blocs et le nombre de connexions parallèles pour envoyer les fichiers plus rapidement",
+  "UploadSpeedDesc": "Choisissez le niveau d'accélération de l'envoi (Désactivé / Rapide / Ultra)",
   "UserOffline": "Vous êtes actuellement hors ligne",
   "Vault": "Coffre-fort",
   "VaultAccountMismatchMsg": "Cette sauvegarde du Coffre appartient à %1$s, alors que vous êtes connecté en tant que %2$s.\n\nLes données du Coffre sont liées au compte d'origine. Importer quand même ?",

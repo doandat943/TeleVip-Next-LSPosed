@@ -70,6 +70,14 @@ public class FileUploadOperation {
         return ReflectHelper.getBooleanField(fileOperation, fieldName);
     }
 
+    public Boolean getSlowNetwork() {
+        String fieldName = Obfuscate.getFieldName("FileUploadOperation", "slowNetwork");
+        if (fieldName == null || ReflectHelper.findFieldIfExists(fileOperation.getClass(), fieldName) == null) {
+            return null;
+        }
+        return ReflectHelper.getBooleanField(fileOperation, fieldName);
+    }
+
     public void setSlowNetwork(boolean slow) {
         String fieldName = Obfuscate.getFieldName("FileUploadOperation", "slowNetwork");
         if (fieldName == null || ReflectHelper.findFieldIfExists(fileOperation.getClass(), fieldName) == null) {

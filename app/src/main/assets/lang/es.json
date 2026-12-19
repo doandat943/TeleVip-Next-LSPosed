@@ -2064,7 +2064,7 @@
   "UpdateWhatsNewViewFull": "Ver completo",
   "UpdatesSettings": "Actualizaciones",
   "UploadSpeed": "Acelerar subidas",
-  "UploadSpeedDesc": "Aumenta el tamaño de bloque y las conexiones paralelas para subir archivos más rápido",
+  "UploadSpeedDesc": "Elige el nivel de aceleración de subida (Desactivado / Rápido / Ultra)",
   "UserOffline": "Actualmente estás sin conexión",
   "Vault": "Bóveda",
   "VaultAccountMismatchMsg": "Esta copia de la Bóveda pertenece a %1$s, mientras que has iniciado sesión como %2$s.\n\nLos datos de la Bóveda están vinculados a la cuenta original. ¿Importar de todos modos?",

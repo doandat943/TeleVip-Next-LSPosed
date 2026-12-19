@@ -2064,7 +2064,7 @@
   "UpdateWhatsNewViewFull": "Vedi tutto",
   "UpdatesSettings": "Aggiornamenti",
   "UploadSpeed": "Accelerazione upload",
-  "UploadSpeedDesc": "Aumenta la dimensione dei chunk e le connessioni parallele per caricare i file più velocemente",
+  "UploadSpeedDesc": "Scegli il livello di accelerazione del caricamento (Disattivato / Veloce / Ultra)",
   "UserOffline": "Sei attualmente offline",
   "Vault": "Cassaforte",
   "VaultAccountMismatchMsg": "Questo backup del Vault appartiene a %1$s, ma hai effettuato l'accesso come %2$s.\n\nI dati del Vault sono legati all'account originale. Importare comunque?",

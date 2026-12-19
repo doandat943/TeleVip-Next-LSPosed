@@ -2064,7 +2064,7 @@
   "UpdateWhatsNewViewFull": "Teljes megtekintése",
   "UpdatesSettings": "Frissítések",
   "UploadSpeed": "Feltöltésgyorsítás",
-  "UploadSpeedDesc": "Megnöveli a feltöltési blokk méretét és a párhuzamos kapcsolatok számát a gyorsabb fájlfeltöltéshez",
+  "UploadSpeedDesc": "Válaszd ki a feltöltési sebesség gyorsításának szintjét (Ki / Gyors / Ultra)",
   "UserOffline": "Jelenleg offline vagy",
   "Vault": "Széf",
   "VaultAccountMismatchMsg": "Ez a Széf mentés a(z) %1$s fiókhoz tartozik, miközben jelenleg %2$s fiókkal vagy bejelentkezve.\n\nA Széf adatai (üzenetek, helyi rögzítések, mappasorrend, csevegéslisták) az eredeti fiókhoz kötöttek. Mindenképp importálod?",

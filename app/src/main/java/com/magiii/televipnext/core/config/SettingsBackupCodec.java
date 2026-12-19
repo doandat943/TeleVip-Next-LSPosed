@@ -240,7 +240,7 @@ public final class SettingsBackupCodec {
         allow(Keys.UnlockAccountLimit, ValueType.BOOLEAN, CAT_TOOLS);
         allow(Keys.BypassPlayStoreRestrictions, ValueType.BOOLEAN, CAT_TOOLS);
         allow(Keys.DownloadSpeed + "Int", ValueType.INT, CAT_TOOLS);
-        allow(Keys.UploadSpeed, ValueType.BOOLEAN, CAT_TOOLS);
+        allow(Keys.UploadSpeed + "Int", ValueType.INT, CAT_TOOLS);
         allow(Keys.ProxyScraper, ValueType.BOOLEAN, CAT_TOOLS);
         allow(Keys.ProxyScraperMaxCount, ValueType.INT, CAT_TOOLS);
         allow(Keys.ProxyScraperFetchMode, ValueType.INT, CAT_TOOLS);
@@ -579,7 +579,18 @@ public final class SettingsBackupCodec {
             JsonObject settingsObj = settingsEl.getAsJsonObject();
             for (Map.Entry<String, JsonElement> entry : settingsObj.entrySet()) {
                 PrefSpec spec = ALLOWLIST.get(entry.getKey());
-                if (spec == null) continue;
+                if (spec == null) {
+                    // Migrate legacy boolean "UploadSpeed" backups into "UploadSpeedInt" (Fast/Off)
+                    if (Keys.UploadSpeed.equals(entry.getKey())
+                            && !settingsObj.has(Keys.UploadSpeed + "Int")
+                            && entry.getValue() != null && entry.getValue().isJsonPrimitive()
+                            && entry.getValue().getAsJsonPrimitive().isBoolean()) {
+                        boolean legacyEnabled = entry.getValue().getAsJsonPrimitive().getAsBoolean();
+                        flat.put(Keys.UploadSpeed + "Int", legacyEnabled ? 1 : 0);
+                        incrementCount(catCounts, CAT_TOOLS);
+                    }
+                    continue;
+                }
                 JsonElement valEl = entry.getValue();
                 if (valEl == null || !valEl.isJsonPrimitive()) continue;
                 JsonPrimitive prim = valEl.getAsJsonPrimitive();

@@ -2064,7 +2064,7 @@
   "UpdateWhatsNewViewFull": "Tingnan nang buo",
   "UpdatesSettings": "Mga Update",
   "UploadSpeed": "Bilis ng Pag-upload",
-  "UploadSpeedDesc": "Pinapalaki ang laki ng chunk at mga parallel na koneksyon para sa mas mabilis na pag-upload ng file",
+  "UploadSpeedDesc": "Piliin ang antas ng pagpapabilis ng upload (Off / Mabilis / Ultra)",
   "UserOffline": "Offline ka sa ngayon",
   "Vault": "Kaha ng Vault",
   "VaultAccountMismatchMsg": "Ang backup ng Vault na ito ay pagmamay-ari ni %1$s, habang naka-sign in ka bilang %2$s.\n\nAng data ng Vault (mga mensahe, lokal na pin, ayos ng folder, listahan ng chat) ay nakatali sa orihinal na account. I-import pa rin?",

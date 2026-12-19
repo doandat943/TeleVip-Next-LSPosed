@@ -2064,7 +2064,7 @@
   "UpdateWhatsNewViewFull": "Zobacz całość",
   "UpdatesSettings": "Aktualizacje",
   "UploadSpeed": "Przyspieszenie wysyłania",
-  "UploadSpeedDesc": "Zwiększa rozmiar fragmentów wysyłania i liczbę połączeń równoległych, aby szybciej wysyłać pliki",
+  "UploadSpeedDesc": "Wybierz poziom przyspieszenia wysyłania (Wył. / Szybko / Ultra)",
   "UserOffline": "Jesteś obecnie offline",
   "Vault": "Sejf",
   "VaultAccountMismatchMsg": "Ta kopia Sejfu należy do %1$s, a jesteś zalogowany jako %2$s.\n\nDane Sejfu są powiązane z oryginalnym kontem. Zaimportować mimo to?",

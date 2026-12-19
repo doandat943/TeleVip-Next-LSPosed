@@ -2064,7 +2064,7 @@
   "UpdateWhatsNewViewFull": "View full",
   "UpdatesSettings": "Updates",
   "UploadSpeed": "Upload Boost",
-  "UploadSpeedDesc": "Increases upload chunk size and parallel connections for faster file uploads",
+  "UploadSpeedDesc": "Choose upload speed boost level (Off / Fast / Ultra)",
   "UserOffline": "You are currently offline",
   "Vault": "Vault",
   "VaultAccountMismatchMsg": "This Vault backup belongs to %1$s, while you are signed in as %2$s.\n\nVault data (messages, local pins, folder order, chat lists) is bound to the original account. Import anyway?",

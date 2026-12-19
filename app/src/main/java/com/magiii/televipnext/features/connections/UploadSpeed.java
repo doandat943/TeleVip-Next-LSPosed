@@ -3,6 +3,8 @@ package com.magiii.televipnext.features.connections;
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.config.ConfigManager;
+import com.magiii.televipnext.core.config.ConfigPreferences;
+import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.logging.Logger;
 import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
 import com.magiii.televipnext.telegram.virtuals.messenger.FileUploadOperation;
@@ -20,24 +22,29 @@ import java.util.Set;
 import java.util.WeakHashMap;
 
 /**
- * Maximizes Telegram upload throughput within MTProto and {@code tgnet} hard ceilings:
+ * Boosts Telegram upload throughput with Off / Fast / Ultra modes matching {@link DownloadSpeed}:
  * <ul>
- *     <li>Raises upload chunk size up to 512 KB (MTProto max part size for both regular and big files).</li>
- *     <li>Raises in-flight requests from 16 (8 MB) to 30 (15 MB, matching {@code tgnet} {@code MAX_UPLOAD_REQUESTS}),
- *     safely topping up {@code freeRequestIvs} for encrypted Secret Chat uploads.</li>
- *     <li>Uses all 8 upload connections (bounded by {@code uploadRequestsPerConnection.length}).</li>
- *     <li>Bypasses {@code slowNetwork} throttling and mid-upload restart-from-zero on cellular/VPN.</li>
- *     <li>Pumps {@code FileLoader#uploadSmallOperationQueue} up to 4 concurrent small uploads on {@code fileLoaderQueue}.</li>
+ *     <li>{@link #MODE_FAST}: 512 KB chunks, 16 in-flight requests (8 MB window), 8 upload connections,
+ *     2 concurrent small uploads, while preserving {@code slowNetwork} fallback on weak 2G/EDGE links.</li>
+ *     <li>{@link #MODE_ULTRA}: 512 KB chunks, 30 in-flight requests (15 MB window matching {@code tgnet}
+ *     {@code MAX_UPLOAD_REQUESTS}, topping up {@code freeRequestIvs} for Secret Chats), 8 upload connections,
+ *     4 concurrent small uploads, and full {@code slowNetwork} bypass ({@code isConnectionSlow() -> false}).</li>
  * </ul>
  */
 public class UploadSpeed {
 
+    public static final int MODE_OFF = 0;
+    public static final int MODE_FAST = 1;
+    public static final int MODE_ULTRA = 2;
+
     static final int MAX_CHUNK_BYTES = 512 * 1024;
     static final int MIN_VALID_CHUNK_BYTES = 32 * 1024;
-    static final int MAX_INFLIGHT_REQUESTS = 30;
+    static final int FAST_INFLIGHT_REQUESTS = 16;
+    static final int ULTRA_INFLIGHT_REQUESTS = 30;
     static final int MAX_UPLOAD_CONNECTIONS = 8;
     static final int FALLBACK_UPLOAD_CONNECTIONS = 4;
-    static final int MAX_CONCURRENT_SMALL_UPLOADS = 4;
+    static final int FAST_CONCURRENT_SMALL_UPLOADS = 2;
+    static final int ULTRA_CONCURRENT_SMALL_UPLOADS = 4;
     private static final int SECRET_CHAT_IV_BYTES = 32;
 
     public static volatile boolean isEnable = false;
@@ -66,6 +73,35 @@ public class UploadSpeed {
         }
     }
 
+    /**
+     * Returns the selected upload boost mode (0=Off, 1=Fast, 2=Ultra).
+     */
+    public static int getMode() {
+        if (ConfigManager.uploadSpeed == null) {
+            return MODE_OFF;
+        }
+        int mode = ConfigPreferences.getInt(Keys.UploadSpeed + "Int");
+        if (mode < MODE_OFF) return MODE_OFF;
+        if (mode > MODE_ULTRA) return MODE_ULTRA;
+        return mode;
+    }
+
+    static int maxRequestsForMode(int mode) {
+        if (mode >= MODE_ULTRA) return ULTRA_INFLIGHT_REQUESTS;
+        if (mode == MODE_FAST) return FAST_INFLIGHT_REQUESTS;
+        return 0;
+    }
+
+    static int maxConcurrentSmallUploadsForMode(int mode) {
+        if (mode >= MODE_ULTRA) return ULTRA_CONCURRENT_SMALL_UPLOADS;
+        if (mode == MODE_FAST) return FAST_CONCURRENT_SMALL_UPLOADS;
+        return 1;
+    }
+
+    static boolean shouldBypassSlowNetwork(int mode) {
+        return mode >= MODE_ULTRA;
+    }
+
     public static synchronized void init() {
         if (isEnable) return;
         try {
@@ -80,10 +116,10 @@ public class UploadSpeed {
                     new BaseMethodHook() {
                         @Override
                         protected void beforeMethod(MethodHookParam param) {
-                            if (param.thisObject == null || !isUploadBoostEnabled()) {
-                                return;
-                            }
-                            applyBoostToOperation(new FileUploadOperation(param.thisObject));
+                            if (param.thisObject == null) return;
+                            int mode = getMode();
+                            if (mode <= MODE_OFF) return;
+                            applyBoostToOperation(new FileUploadOperation(param.thisObject), mode);
                         }
                     }
             );
@@ -95,10 +131,6 @@ public class UploadSpeed {
         } catch (Throwable t) {
             Logger.e(t);
         }
-    }
-
-    private static boolean isUploadBoostEnabled() {
-        return ConfigManager.uploadSpeed != null && ConfigManager.uploadSpeed.isEnable();
     }
 
     private static Method resolveZeroArgMethod(Class<?> owner, String classKey, String methodKey) {
@@ -136,7 +168,7 @@ public class UploadSpeed {
                     new BaseMethodHook() {
                         @Override
                         protected void beforeMethod(MethodHookParam param) {
-                            if (isUploadBoostEnabled()) {
+                            if (shouldBypassSlowNetwork(getMode())) {
                                 param.setResult(Boolean.FALSE);
                             }
                         }
@@ -193,7 +225,7 @@ public class UploadSpeed {
                             synchronized (trackedFileLoaders) {
                                 trackedFileLoaders.add(fileLoader);
                             }
-                            if (!isUploadBoostEnabled()) return;
+                            if (getMode() <= MODE_OFF) return;
                             if (param.args == null || param.args.length < 3 || !Boolean.TRUE.equals(param.args[2])) {
                                 return;
                             }
@@ -207,7 +239,7 @@ public class UploadSpeed {
                     new BaseMethodHook() {
                         @Override
                         protected void afterMethod(MethodHookParam param) {
-                            if (!isUploadBoostEnabled()) return;
+                            if (getMode() <= MODE_OFF) return;
                             postOnFileLoaderQueue(bindings, () -> pumpAllTrackedSmallUploadQueues(bindings));
                         }
                     }
@@ -236,7 +268,7 @@ public class UploadSpeed {
     }
 
     private static void pumpAllTrackedSmallUploadQueues(SmallQueueBindings bindings) {
-        if (!isUploadBoostEnabled()) return;
+        if (getMode() <= MODE_OFF) return;
         List<Object> snapshot;
         synchronized (trackedFileLoaders) {
             if (trackedFileLoaders.isEmpty()) return;
@@ -250,7 +282,9 @@ public class UploadSpeed {
     }
 
     private static void pumpSmallUploadQueue(Object fileLoader, SmallQueueBindings bindings) {
-        if (!isUploadBoostEnabled() || fileLoader == null) return;
+        int mode = getMode();
+        if (mode <= MODE_OFF || fileLoader == null) return;
+        int maxConcurrent = maxConcurrentSmallUploadsForMode(mode);
         try {
             Object rawQueue = bindings.smallQueueField.get(fileLoader);
             if (!(rawQueue instanceof LinkedList<?>)) return;
@@ -260,7 +294,7 @@ public class UploadSpeed {
             int updatedCount = pumpSmallUploadQueueCore(
                     queue,
                     currentCount,
-                    MAX_CONCURRENT_SMALL_UPLOADS,
+                    maxConcurrent,
                     newCount -> {
                         try {
                             bindings.smallCountField.setInt(fileLoader, newCount);
@@ -342,35 +376,45 @@ public class UploadSpeed {
     }
 
     /**
-     * Computes target {@code maxRequestsCount} and safely tops up {@code freeRequestIvs} when
-     * handling encrypted Secret Chat uploads. Never exceeds {@code oldMaxReq} if encrypted state
-     * is active or unknown without an accessible IV pool.
+     * Computes target {@code maxRequestsCount} for {@code mode} and safely tops up
+     * {@code freeRequestIvs} when handling encrypted Secret Chat uploads. Never exceeds
+     * {@code oldMaxReq} if encrypted state is active or unknown without an accessible IV pool.
      */
     static int resolveTargetMaxRequests(
             int oldMaxReq,
+            int mode,
             Boolean isEncrypted,
             ArrayList<byte[]> freeRequestIvs) {
+        int desired = maxRequestsForMode(mode);
+        if (desired <= 0) {
+            return oldMaxReq;
+        }
         if (freeRequestIvs != null) {
-            while (freeRequestIvs.size() < MAX_INFLIGHT_REQUESTS) {
+            while (freeRequestIvs.size() < desired) {
                 freeRequestIvs.add(new byte[SECRET_CHAT_IV_BYTES]);
             }
-            return MAX_INFLIGHT_REQUESTS;
+            return desired;
         }
         if (Boolean.FALSE.equals(isEncrypted)) {
-            return MAX_INFLIGHT_REQUESTS;
+            return desired;
         }
         // Encrypted with unresolved IV pool, or unknown encryption flag: never risk IV pool underflow.
-        return oldMaxReq > 0 ? Math.min(oldMaxReq, MAX_INFLIGHT_REQUESTS) : oldMaxReq;
+        return oldMaxReq > 0 ? Math.min(oldMaxReq, desired) : oldMaxReq;
     }
 
-    static void applyBoostToOperation(FileUploadOperation op) {
-        if (op == null) return;
+    static void applyBoostToOperation(FileUploadOperation op, int mode) {
+        if (op == null || mode <= MODE_OFF) return;
         // Never mutate uploadChunkSize or maxRequestsCount after readBuffer has already been allocated.
         if (op.getReadBuffer() != null) {
             return;
         }
 
-        op.setSlowNetwork(false);
+        if (shouldBypassSlowNetwork(mode)) {
+            op.setSlowNetwork(false);
+        } else if (Boolean.TRUE.equals(op.getSlowNetwork())) {
+            // Fast mode respects genuine 2G/EDGE slowNetwork fallback to prevent timeout storms.
+            return;
+        }
 
         int chunkBytes = op.getUploadChunkSize();
         int targetChunkBytes = resolveTargetChunkBytes(chunkBytes);
@@ -379,7 +423,7 @@ public class UploadSpeed {
         }
 
         int oldMaxReq = op.getMaxRequestsCount();
-        int targetMaxReq = resolveTargetMaxRequests(oldMaxReq, op.getIsEncrypted(), op.getFreeRequestIvs());
+        int targetMaxReq = resolveTargetMaxRequests(oldMaxReq, mode, op.getIsEncrypted(), op.getFreeRequestIvs());
         if (targetMaxReq > 0 && targetMaxReq != oldMaxReq) {
             op.setMaxRequestsCount(targetMaxReq);
         }

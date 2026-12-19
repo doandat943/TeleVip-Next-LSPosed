@@ -585,7 +585,8 @@ public class ConfigManager {
         downloadSpeed = bindNative(new ConfigItem(ConfigItem.PICKER, Keys.DownloadSpeed, false, DownloadSpeed::init));
         built.add(downloadSpeed);
 
-        uploadSpeed = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.UploadSpeed, ConfigPreferences.getBoolean(Keys.UploadSpeed), UploadSpeed::init));
+        migrateLegacyUploadSpeedPref();
+        uploadSpeed = bindNative(new ConfigItem(ConfigItem.PICKER, Keys.UploadSpeed, false, UploadSpeed::init));
         built.add(uploadSpeed);
 
         if (!ConfigPreferences.contains(Keys.ProxyScraper)) {
@@ -755,5 +756,13 @@ public class ConfigManager {
         return (showDeletedPrivate != null && showDeletedPrivate.isEnable()) ||
                 (showDeletedGroups != null && showDeletedGroups.isEnable()) ||
                 (showDeletedChannels != null && showDeletedChannels.isEnable());
+    }
+
+    private static void migrateLegacyUploadSpeedPref() {
+        String intKey = Keys.UploadSpeed + "Int";
+        if (!ConfigPreferences.contains(intKey) && ConfigPreferences.contains(Keys.UploadSpeed)) {
+            boolean legacyEnabled = ConfigPreferences.getBoolean(Keys.UploadSpeed);
+            ConfigPreferences.putInt(intKey, legacyEnabled ? UploadSpeed.MODE_FAST : UploadSpeed.MODE_OFF);
+        }
     }
 }

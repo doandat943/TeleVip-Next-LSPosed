@@ -31,6 +31,7 @@ import com.magiii.televipnext.features.chats.automation.AutoForwardConfig;
 import com.magiii.televipnext.features.chats.automation.AutoReplyConfig;
 import com.magiii.televipnext.features.chats.automation.NotificationGuardConfig;
 import com.magiii.televipnext.features.connections.DownloadSpeed;
+import com.magiii.televipnext.features.connections.UploadSpeed;
 import com.magiii.televipnext.features.connections.callrecord.CallRecordConfig;
 import com.magiii.televipnext.features.connections.proxy.ProxyScraperConfig;
 import com.magiii.televipnext.features.filters.MessageFilterConfig;
@@ -1161,6 +1162,10 @@ public final class DiagnosticReportBuilder {
                 int mode = item.getIntValue();
                 if (mode == DownloadSpeed.MODE_FAST) active.add(key + " (Fast)");
                 else if (mode == DownloadSpeed.MODE_ULTRA) active.add(key + " (Ultra)");
+            } else if (Keys.UploadSpeed.equals(key)) {
+                int mode = item.getIntValue();
+                if (mode == UploadSpeed.MODE_FAST) active.add(key + " (Fast)");
+                else if (mode == UploadSpeed.MODE_ULTRA) active.add(key + " (Ultra)");
             } else if (Keys.Calendar.equals(key)) {
                 int mode = item.getIntValue();
                 if (mode == 1) active.add(key + " (Hijri)");

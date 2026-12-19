@@ -2064,7 +2064,7 @@
   "UpdateWhatsNewViewFull": "Tamamını gör",
   "UpdatesSettings": "Güncellemeler",
   "UploadSpeed": "Yükleme Hızlandırma",
-  "UploadSpeedDesc": "Dosyaların daha hızlı yüklenmesi için yükleme parça boyutunu ve paralel bağlantıları artırır",
+  "UploadSpeedDesc": "Yükleme hızlandırma düzeyini seçin (Kapalı / Hızlı / Ultra)",
   "UserOffline": "Şu anda çevrimdışısınız",
   "Vault": "Kasa",
   "VaultAccountMismatchMsg": "Bu Kasa yedeği %1$s hesabına ait, ancak şu anda %2$s ile oturum açtınız.\n\nKasa verileri orijinal hesaba bağlıdır. Yine de içe aktarılsın mı?",

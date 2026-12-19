@@ -2064,7 +2064,7 @@
   "UpdateWhatsNewViewFull": "Tam bax",
   "UpdatesSettings": "Yeniləmələr",
   "UploadSpeed": "Yükləmə sürətləndirməsi",
-  "UploadSpeedDesc": "Faylları daha sürətli yükləmək üçün yükləmə blokunun ölçüsünü və paralel bağlantıları artırır",
+  "UploadSpeedDesc": "Yükləmə sürəti artımı səviyyəsini seçin (Bağlı / Sürətli / Ultra)",
   "UserOffline": "Hal-hazırda oflaynsınız",
   "Vault": "Kassa",
   "VaultAccountMismatchMsg": "Bu Kassa ehtiyat nüsxəsi %1$s hesabına aiddir, siz isə %2$s kimi daxil olmusunuz.\n\nKassa məlumatları (mesajlar, yerli bərkitmələr, qovluq sırası, söhbət siyahıları) orijinal hesaba bağlıdır. Yenə də idxal edilsin?",

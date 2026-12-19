@@ -2064,7 +2064,7 @@
   "UpdateWhatsNewViewFull": "Ver completo",
   "UpdatesSettings": "Atualizações",
   "UploadSpeed": "Acelerar Envios",
-  "UploadSpeedDesc": "Aumenta o tamanho dos blocos de upload e as conexões paralelas para enviar arquivos com mais rapidez",
+  "UploadSpeedDesc": "Escolha o nível de aceleração de upload (Desativado / Rápido / Ultra)",
   "UserOffline": "Você está offline no momento",
   "Vault": "Cofre",
   "VaultAccountMismatchMsg": "Este backup do Cofre pertence a %1$s, mas você está conectado como %2$s.\n\nOs dados do Cofre pertencem à conta original. Importar mesmo assim?",

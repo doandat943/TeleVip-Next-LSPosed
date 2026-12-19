@@ -2064,7 +2064,7 @@
   "UpdateWhatsNewViewFull": "Zobrazit vše",
   "UpdatesSettings": "Aktualizace",
   "UploadSpeed": "Zrychlení nahrávání",
-  "UploadSpeedDesc": "Zvětšuje velikost bloku nahrávání a počet paralelních spojení pro rychlejší nahrávání souborů",
+  "UploadSpeedDesc": "Zvolte úroveň zrychlení nahrávání (Vypnuto / Rychle / Ultra)",
   "UserOffline": "Momentálně jste offline",
   "Vault": "Trezor",
   "VaultAccountMismatchMsg": "Tato záloha Trezoru patří účtu %1$s, zatímco jste přihlášeni jako %2$s.\n\nData Trezoru (zprávy, lokální připnutí, pořadí složek, seznamy chatů) jsou svázána s původním účtem. Přesto importovat?",

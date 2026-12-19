@@ -2064,7 +2064,7 @@
   "UpdateWhatsNewViewFull": "전체 보기",
   "UpdatesSettings": "업데이트",
   "UploadSpeed": "업로드 속도 향상",
-  "UploadSpeedDesc": "청크 크기와 병렬 연결 수를 늘려 파일 업로드 속도를 높입니다",
+  "UploadSpeedDesc": "업로드 속도 부스트 수준을 선택하세요 (끄기 / 빠름 / 울트라)",
   "UserOffline": "현재 오프라인 상태입니다",
   "Vault": "보관함",
   "VaultAccountMismatchMsg": "이 보관함 백업은 %1$s 계정의 데이터이지만, 현재 %2$s 계정으로 로그인되어 있습니다.\n\n보관함 데이터는 원래 계정에 종속됩니다. 그래도 가져오시겠습니까?",

@@ -2064,7 +2064,7 @@
   "UpdateWhatsNewViewFull": "Vollständig ansehen",
   "UpdatesSettings": "Updates",
   "UploadSpeed": "Upload-Boost",
-  "UploadSpeedDesc": "Erhöht die Chunk-Größe und die Anzahl paralleler Verbindungen, um Dateien schneller hochzuladen",
+  "UploadSpeedDesc": "Wähle die Stufe der Upload-Beschleunigung (Aus / Schnell / Ultra)",
   "UserOffline": "Du bist derzeit offline",
   "Vault": "Tresor",
   "VaultAccountMismatchMsg": "Dieses Tresor-Backup gehört zu %1$s, Sie sind jedoch als %2$s angemeldet.\n\nTresordaten sind an das ursprüngliche Konto gebunden. Trotzdem importieren?",
