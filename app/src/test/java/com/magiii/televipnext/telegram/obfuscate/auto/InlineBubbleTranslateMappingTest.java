@@ -835,4 +835,60 @@ public class InlineBubbleTranslateMappingTest {
         assertEquals("k2", ctx.methodMap.get("ChatMessageCell#hasOutboundsContent"));
         assertEquals("q3", ctx.methodMap.get("ChatMessageCell#getPaddingTopAnimated"));
     }
+
+    @Test
+    public void resolvesObfuscatedLanguageDetectorFromTranslateController() throws Exception {
+        Field schemaF = AutoMappingResolver.class.getDeclaredField("SCHEMA_VERSION");
+        schemaF.setAccessible(true);
+        assertTrue("Expected SCHEMA_VERSION >= 236", schemaF.getInt(null) >= 236);
+
+        TinyDexFixture fix = new TinyDexFixture();
+        String baseCtrlDesc = "Lbc0;";
+        String tcDesc = "Le0c;";
+        String ldDesc = "Lsle;";
+        String strCbDesc = "Ldv5;";
+        String errCbDesc = "Lcv5;";
+        String taskDesc = "Lcom/google/android/gms/tasks/Task;";
+
+        fix.addClass(baseCtrlDesc, "Ljava/lang/Object;", 0x0001);
+        fix.addString("translating_dialog_languages2");
+
+        ClassSpec strCb = fix.addClass(strCbDesc, "Ljava/lang/Object;", 0x0601);
+        strCb.methods.add(new MethodSpec(strCbDesc, "a", new ProtoSpec("V", "Ljava/lang/String;"), 0x0401, null, 2, 2));
+        ClassSpec errCb = fix.addClass(errCbDesc, "Ljava/lang/Object;", 0x0601);
+        errCb.methods.add(new MethodSpec(errCbDesc, "k", new ProtoSpec("V", "Ljava/lang/Exception;"), 0x0401, null, 2, 2));
+
+        ClassSpec taskCls = fix.addClass(taskDesc, "Ljava/lang/Object;", 0x0001);
+        MethodSpec addSuccess = new MethodSpec(taskDesc, "addOnSuccessListener",
+                new ProtoSpec(taskDesc, "Ljava/lang/Object;"), 0x0001, new short[]{0x0011}, 2, 2);
+        taskCls.methods.add(addSuccess);
+
+        ClassSpec ldCls = fix.addClass(ldDesc, "Ljava/lang/Object;", 0x0401);
+        MethodSpec ldDetect4 = new MethodSpec(ldDesc, "b",
+                new ProtoSpec("V", "Ljava/lang/String;", strCbDesc, errCbDesc, "Z"), 0x0009, null, 4, 4);
+        ldCls.methods.add(ldDetect4);
+
+        ClassSpec tcCls = fix.addClass(tcDesc, baseCtrlDesc, 0x0001);
+        MethodSpec tcInit = new MethodSpec(tcDesc, "init", new ProtoSpec("V"), 0x0001, null, 2, 1);
+        MethodSpec tcDetect = new MethodSpec(tcDesc, "k", new ProtoSpec("V"), 0x0001, null, 5, 1);
+        tcCls.methods.addAll(Arrays.asList(tcInit, tcDetect));
+
+        fix.delayedCode.add(() -> {
+            int sLangs = fix.strIdx.get("translating_dialog_languages2");
+            int mAddSucc = fix.methIdx.get(taskDesc + "#addOnSuccessListener" + TinyDexFixture.protoKey(addSuccess.proto));
+            int mDetect4 = fix.methIdx.get(ldDesc + "#b" + TinyDexFixture.protoKey(ldDetect4.proto));
+
+            tcInit.insns = new short[]{0x001a, (short) sLangs, 0x000e};
+            ldDetect4.insns = new short[]{0x206e, (short) mAddSucc, 0x0000, 0x000e};
+            tcDetect.insns = new short[]{0x4071, (short) mDetect4, 0x0000, 0x000e};
+        });
+
+        DexScanner scanner = fix.buildAndOpen();
+        MappingContext ctx = new MappingContext(
+                new LinkedHashMap<>(), new LinkedHashMap<>(), new LinkedHashMap<>(), new LinkedHashMap<>());
+        TranslateResolver.resolveTranslateController(ctx, scanner, baseCtrlDesc, null, null);
+
+        assertEquals("sle", ctx.classMap.get(ClassNames.LANGUAGE_DETECTOR));
+        assertEquals("b", ctx.methodMap.get("LanguageDetector#detectLanguage"));
+    }
 }

@@ -16,6 +16,7 @@ import com.magiii.televipnext.telegram.virtuals.messenger.MessageObject;
 import com.magiii.televipnext.xposed.pipelines.BubbleSideButton;
 import com.magiii.televipnext.xposed.pipelines.MessageBubblePipeline;
 
+import java.lang.ref.WeakReference;
 import java.util.Objects;
 import java.util.WeakHashMap;
 
@@ -46,8 +47,11 @@ public final class BubbleQuickTranslate {
         String msgKey;
         boolean privacyAllowed;
         String rawText;
+        String textKey;
         String origLang;
+        String detectedLang;
         String targetLang;
+        boolean pendingDetect;
         boolean textEligible;
     }
 
@@ -101,8 +105,11 @@ public final class BubbleQuickTranslate {
                     String msgKey = null;
                     boolean privacyAllowed = false;
                     String rawText = "";
+                    String textKey = "";
                     String origLang = null;
+                    String detectedLang = null;
                     String targetLang = null;
+                    boolean pendingDetect = false;
                     boolean textEligible = false;
                     if (!outgoingBlocked) {
                         tlMsg = MappedReflect.getObject(targetMsgObj, "MessageObject", "messageOwner");
@@ -114,11 +121,18 @@ public final class BubbleQuickTranslate {
                         privacyAllowed = TranslatorHooks.preparePrivacySafeState(account, dialogId, state) != null;
                         if (privacyAllowed) {
                             rawText = MessageObject.extractText(targetMsgObj);
+                            textKey = BubbleLangDetector.normalizeForDetectionKey(rawText);
                             origLang = tlMsg != null
                                     ? MappedReflect.getString(tlMsg, "TLRPC$Message", "originalLanguage") : null;
+                            detectedLang = textKey.isEmpty() ? null : OnDeviceLangDetector.peekCached(textKey);
                             targetLang = TranslatorHooks.resolveBubbleTargetLang(account, dialogId, state);
-                            textEligible = BubbleLangDetector.shouldOfferBubbleButton(
-                                    state, rawText, origLang, targetLang);
+                            BubbleLangDetector.OfferDecision dec = BubbleLangDetector.evaluateOffer(
+                                    state, rawText, origLang, detectedLang, targetLang);
+                            textEligible = (dec == BubbleLangDetector.OfferDecision.OFFER);
+                            pendingDetect = (dec == BubbleLangDetector.OfferDecision.PENDING);
+                            if (pendingDetect && cell != null && !textKey.isEmpty()) {
+                                requestOnDeviceDetection(cell, textKey);
+                            }
                         }
                     }
                     if (cache != null) {
@@ -131,8 +145,11 @@ public final class BubbleQuickTranslate {
                         cache.msgKey = msgKey;
                         cache.privacyAllowed = privacyAllowed;
                         cache.rawText = rawText;
+                        cache.textKey = textKey;
                         cache.origLang = origLang;
+                        cache.detectedLang = detectedLang;
                         cache.targetLang = targetLang;
+                        cache.pendingDetect = pendingDetect;
                         cache.textEligible = textEligible;
                     } else {
                         if (!privacyAllowed) return null;
@@ -146,12 +163,22 @@ public final class BubbleQuickTranslate {
                             ? MappedReflect.getString(cache.tlMsg, "TLRPC$Message", "originalLanguage") : null;
                     String curTargetLang = TranslatorHooks.resolveBubbleTargetLang(
                             cache.account, cache.dialogId, state);
+                    String curDetectedLang = (cache.pendingDetect && cache.textKey != null && !cache.textKey.isEmpty())
+                            ? OnDeviceLangDetector.peekCached(cache.textKey)
+                            : cache.detectedLang;
                     if (!Objects.equals(curOrigLang, cache.origLang)
-                            || !Objects.equals(curTargetLang, cache.targetLang)) {
+                            || !Objects.equals(curTargetLang, cache.targetLang)
+                            || !Objects.equals(curDetectedLang, cache.detectedLang)) {
                         cache.origLang = curOrigLang;
                         cache.targetLang = curTargetLang;
-                        cache.textEligible = BubbleLangDetector.shouldOfferBubbleButton(
-                                state, cache.rawText, curOrigLang, curTargetLang);
+                        cache.detectedLang = curDetectedLang;
+                        BubbleLangDetector.OfferDecision dec = BubbleLangDetector.evaluateOffer(
+                                state, cache.rawText, curOrigLang, curDetectedLang, curTargetLang);
+                        cache.textEligible = (dec == BubbleLangDetector.OfferDecision.OFFER);
+                        cache.pendingDetect = (dec == BubbleLangDetector.OfferDecision.PENDING);
+                        if (cache.pendingDetect && cache.textKey != null && !cache.textKey.isEmpty()) {
+                            requestOnDeviceDetection(cell, cache.textKey);
+                        }
                     }
                 }
 
@@ -194,6 +221,17 @@ public final class BubbleQuickTranslate {
                 TranslatorHooks.openDeepTranslateSheet(cell, targetMsgObj);
             }
         };
+    }
+
+    private static void requestOnDeviceDetection(View cell, String textKey) {
+        if (cell == null || textKey == null || textKey.isEmpty()) return;
+        final WeakReference<View> cellRef = new WeakReference<>(cell);
+        OnDeviceLangDetector.requestDetect(cell.getContext(), textKey, () -> {
+            View live = cellRef.get();
+            if (live != null && live.isAttachedToWindow()) {
+                MessageBubblePipeline.invalidateCellWithParent(live);
+            }
+        });
     }
 
     private static void drawTranslateIcon(

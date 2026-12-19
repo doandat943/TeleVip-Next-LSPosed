@@ -227,6 +227,7 @@ public final class TranslateResolver {
 
         resolveBubbleTranslationMethods(ctx, scanner, tcDesc, msgObjDesc);
         resolveRestrictedLanguagesSelectActivity(ctx, scanner, tcDesc, isLangRestricted);
+        resolveLanguageDetector(ctx, scanner, tcDesc);
     }
 
     private static void resolveBubbleTranslationMethods(
@@ -472,6 +473,118 @@ public final class TranslateResolver {
             ctx.addClass(ClassNames.RESTRICTED_LANGUAGES_SELECT_ACTIVITY, rlsaDesc);
             ctx.addMethod("RestrictedLanguagesSelectActivity", "getRestrictedLanguages", rlsaMethod);
         }
+    }
+
+    /**
+     * Resolves Telegram's on-device MLKit {@code LanguageDetector} class and its static
+     * {@code detectLanguage(String, StringCallback, ExceptionCallback[, boolean])} entry point.
+     * FOSS clients without bundled MLKit cleanly leave this unmapped and fall back to Android's
+     * built-in {@code TextClassifier#detectLanguage} at runtime.
+     */
+    private static void resolveLanguageDetector(
+            MappingContext ctx,
+            DexScanner scanner,
+            String tcDesc) {
+        String ldDesc = null;
+        String detectMethod = null;
+
+        String exactDesc = "Lorg/telegram/messenger/LanguageDetector;";
+        if (MappingContext.hasClass(scanner, exactDesc)) {
+            DexScanner.MethodInfo best = findLanguageDetectorMethod(scanner, exactDesc);
+            if (best != null) {
+                ldDesc = exactDesc;
+                detectMethod = best.name;
+            }
+        }
+
+        if (ldDesc == null && tcDesc != null) {
+            int bestParams = Integer.MAX_VALUE;
+            for (DexScanner.MethodInfo m : scanner.getMethods(tcDesc)) {
+                for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
+                        tcDesc, m.name, m.paramDescs, null)) {
+                    if (!"V".equals(ref.returnDesc)
+                            || (ref.paramDescs.length != 3 && ref.paramDescs.length != 4)
+                            || !"Ljava/lang/String;".equals(ref.paramDescs[0])
+                            || (ref.paramDescs.length == 4 && !"Z".equals(ref.paramDescs[3]))) {
+                        continue;
+                    }
+                    if (!isSingleMethodCallback(scanner, ref.paramDescs[1], "Ljava/lang/String;")
+                            || !isSingleMethodCallback(scanner, ref.paramDescs[2], "Ljava/lang/Exception;")) {
+                        continue;
+                    }
+                    DexScanner.MethodInfo target = findStaticMethod(
+                            scanner, ref.ownerDesc, ref.name, ref.paramDescs);
+                    if (target == null) continue;
+                    boolean verified = false;
+                    for (DexScanner.MethodRef inner : scanner.getCalledMethodsInMethod(
+                            ref.ownerDesc, target.name, target.paramDescs, null)) {
+                        if ("addOnSuccessListener".equals(inner.name)
+                                || ref.ownerDesc.equals(inner.ownerDesc)) {
+                            verified = true;
+                            break;
+                        }
+                    }
+                    if (verified && ref.paramDescs.length < bestParams) {
+                        ldDesc = ref.ownerDesc;
+                        detectMethod = ref.name;
+                        bestParams = ref.paramDescs.length;
+                        if (bestParams == 3) break;
+                    }
+                }
+                if (bestParams == 3) break;
+            }
+        }
+
+        if (ldDesc != null && detectMethod != null) {
+            ctx.addClass(ClassNames.LANGUAGE_DETECTOR, ldDesc);
+            ctx.addMethod("LanguageDetector", "detectLanguage", detectMethod);
+        }
+    }
+
+    private static DexScanner.MethodInfo findLanguageDetectorMethod(DexScanner scanner, String ldDesc) {
+        DexScanner.MethodInfo best = null;
+        for (DexScanner.MethodInfo m : scanner.getMethods(ldDesc)) {
+            if (!m.isStatic || !"V".equals(m.returnDesc)
+                    || (m.paramDescs.length != 3 && m.paramDescs.length != 4)
+                    || !"Ljava/lang/String;".equals(m.paramDescs[0])
+                    || (m.paramDescs.length == 4 && !"Z".equals(m.paramDescs[3]))) {
+                continue;
+            }
+            if (!isSingleMethodCallback(scanner, m.paramDescs[1], "Ljava/lang/String;")
+                    || !isSingleMethodCallback(scanner, m.paramDescs[2], "Ljava/lang/Exception;")) {
+                continue;
+            }
+            if ("detectLanguage".equals(m.name) && m.paramDescs.length == 3) {
+                return m;
+            }
+            if (best == null || m.paramDescs.length < best.paramDescs.length) {
+                best = m;
+            }
+        }
+        return best;
+    }
+
+    private static boolean isSingleMethodCallback(
+            DexScanner scanner, String typeDesc, String expectedParamDesc) {
+        if (typeDesc == null || !typeDesc.startsWith("L")
+                || typeDesc.startsWith("Ljava/") || typeDesc.startsWith("Landroid/")) {
+            return false;
+        }
+        List<DexScanner.MethodInfo> ms = scanner.getMethods(typeDesc);
+        if (ms.size() != 1) return false;
+        DexScanner.MethodInfo cb = ms.get(0);
+        return !cb.isStatic && "V".equals(cb.returnDesc)
+                && cb.paramDescs.length == 1 && expectedParamDesc.equals(cb.paramDescs[0]);
+    }
+
+    private static DexScanner.MethodInfo findStaticMethod(
+            DexScanner scanner, String ownerDesc, String name, String[] paramDescs) {
+        for (DexScanner.MethodInfo m : scanner.getMethods(ownerDesc)) {
+            if (m.isStatic && name.equals(m.name) && java.util.Arrays.equals(m.paramDescs, paramDescs)) {
+                return m;
+            }
+        }
+        return null;
     }
 
     private static boolean callsSetContains(

@@ -212,6 +212,7 @@ public class ClassNames {
     public static final String DIALOG_CELL = "org.telegram.ui.Cells.DialogCell";
     public static final String DOWNLOAD_CONTROLLER = "org.telegram.messenger.DownloadController";
     public static final String TRANSLATE_CONTROLLER = "org.telegram.messenger.TranslateController";
+    public static final String LANGUAGE_DETECTOR = "org.telegram.messenger.LanguageDetector";
     public static final String RESTRICTED_LANGUAGES_SELECT_ACTIVITY = "org.telegram.ui.RestrictedLanguagesSelectActivity";
     public static final String TL_MESSAGES_TRANSLATE_TEXT = "org.telegram.tgnet.TLRPC$TL_messages_translateText";
     public static final String TL_MESSAGES_TRANSLATE_RESULT = "org.telegram.tgnet.TLRPC$TL_messages_translateResult";
