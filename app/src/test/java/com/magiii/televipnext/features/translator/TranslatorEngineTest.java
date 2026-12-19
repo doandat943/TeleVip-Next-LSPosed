@@ -20,6 +20,7 @@ import java.util.List;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
@@ -36,6 +37,7 @@ public class TranslatorEngineTest {
     public void tearDown() {
         TranslatorEngine.setTelegramNativeTranslator(null);
         TranslatorEngine.clearCache();
+        TranslatorHooks.clearDialogContextForTests();
         TranslatorConfig.resetForTests(null);
         AiConfig.resetForTests(null);
         HiddenChatsConfig.save(new HiddenChatsConfig.State());
@@ -727,5 +729,59 @@ public class TranslatorEngineTest {
         long normalDid = 445566L;
         assertNull(TranslatorHooks.preparePrivacySafeState(0, secretDid, tgWithFb));
         assertEquals(tgWithFb, TranslatorHooks.preparePrivacySafeState(0, normalDid, tgWithFb));
+    }
+
+    @Test
+    public void buildContextFingerprint_distinguishesPerChatAiModelOverride() {
+        AiConfig.State aiState = new AiConfig.State();
+        AiProvider prov = AiProvider.createBlank("prov_1", AiProtocol.OPENAI_RESPONSES);
+        prov.name = "OpenAI";
+        prov.baseUrl = "https://api.openai.com/v1";
+        prov.apiKeys = "sk-test";
+        prov.enabled = true;
+        prov.upsertModel(AiModelEntry.create("gpt-4o-mini"));
+        prov.upsertModel(AiModelEntry.create("gpt-4.1"));
+        aiState.providers.add(prov);
+        aiState.taskRoutes.put(AiTaskSlot.FAST_TRANSLATE.id, new AiModelRef("prov_1", "gpt-4o-mini"));
+        AiConfig.resetForTests(aiState);
+
+        State globalState = new State();
+        globalState.provider = TranslatorConfig.PROVIDER_OPENAI;
+
+        State overrideState = new State();
+        overrideState.provider = TranslatorConfig.PROVIDER_OPENAI;
+        overrideState.aiModelOverride = new AiModelRef("prov_1", "gpt-4.1");
+
+        List<String> ctx = Collections.singletonList("Previous line");
+        String fpGlobal = TranslatorEngine.buildContextFingerprint(globalState, ctx);
+        String fpOverride = TranslatorEngine.buildContextFingerprint(overrideState, ctx);
+        assertFalse(fpGlobal.isEmpty());
+        assertFalse(fpOverride.isEmpty());
+        assertNotEquals(fpGlobal, fpOverride);
+    }
+
+    @Test
+    public void dialogContextRing_retainsFullTwentyMessageWindow() {
+        TranslatorHooks.clearDialogContextForTests();
+        long dialogId = 998877L;
+        for (int id = 1; id <= 22; id++) {
+            TranslatorHooks.recordDialogContext(0, dialogId, id, "msg-" + id);
+        }
+        List<String> ctx = TranslatorHooks.collectRecentContext(0, dialogId, 22, 20);
+        assertEquals(20, ctx.size());
+        assertEquals("msg-2", ctx.get(0));
+        assertEquals("msg-21", ctx.get(19));
+    }
+
+    @Test
+    public void deepTranslatePrompt_appliesCustomInstructionsWhenProvided() {
+        String withCustom = TranslatorHooks.buildDeepTranslateSystemPrompt(
+                "data-abc123", "Vietnamese", "Keep dev terms in English when translating to {{to}}");
+        assertTrue(withCustom.contains("<USER_INSTRUCTIONS>"));
+        assertTrue(withCustom.contains("Keep dev terms in English when translating to Vietnamese"));
+
+        String withoutCustom = TranslatorHooks.buildDeepTranslateSystemPrompt(
+                "data-abc123", "Vietnamese", "   ");
+        assertFalse(withoutCustom.contains("<USER_INSTRUCTIONS>"));
     }
 }

@@ -7,10 +7,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.magiii.televipnext.core.config.ConfigPreferences;
 import com.magiii.televipnext.core.i18n.Keys;
-import com.magiii.televipnext.features.ai.core.AiConfig;
 import com.magiii.televipnext.features.ai.core.AiModelRef;
-import com.magiii.televipnext.features.ai.core.AiResolvedModel;
-import com.magiii.televipnext.features.ai.core.AiTaskSlot;
 
 import java.util.LinkedHashMap;
 import java.util.Locale;
@@ -38,7 +35,7 @@ public final class ChatTranslatePrefs {
         public String inLang;
         /** Translation provider override (empty = inherit default; google/bing/yandex/deepl/openai). */
         public String provider;
-        /** AI provider ID override when using AI Core or Deep AI Translate (empty = inherit slot). */
+        /** AI provider ID override when using AI Core (empty = inherit Fast Translate slot). */
         public String aiProv;
         /** AI model ID override paired with {@link #aiProv}. */
         public String aiModel;
@@ -179,18 +176,6 @@ public final class ChatTranslatePrefs {
             return base.targetLangOverride.trim();
         }
         return "en";
-    }
-
-    public static AiResolvedModel resolveDeepTranslateModel(int account, long dialogId) {
-        Entry entry = get(account, dialogId);
-        AiModelRef ref = entry.getAiModelRef();
-        if (ref != null) {
-            AiResolvedModel resolved = AiConfig.getState().resolveRef(ref);
-            if (resolved != null && resolved.isReady()) {
-                return resolved;
-            }
-        }
-        return AiConfig.resolveModel(AiTaskSlot.DEEP_TRANSLATE);
     }
 
     static LinkedHashMap<String, Entry> parseJson(String raw) {

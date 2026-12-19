@@ -42,6 +42,7 @@ import com.magiii.televipnext.features.ai.media.AiImagePreprocessor.ImagePayload
 import com.magiii.televipnext.features.ai.media.AiMediaResolver;
 import com.magiii.televipnext.features.ai.ui.AiResponseSheet;
 import com.magiii.televipnext.features.menus.PopupMenuStyler;
+import com.magiii.televipnext.features.translator.ChatTranslatePrefs;
 import com.magiii.televipnext.features.translator.TranslatorConfig;
 import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
 import com.magiii.televipnext.telegram.virtuals.actionbar.TelegramDrawableResolver;
@@ -220,8 +221,9 @@ public final class AiPhotoViewerHooks {
             }
 
             String lang = AiModelUtil.resolvePreferredLanguageName();
-            String translateLang = AiModelUtil.resolveLanguageDisplayName(
-                    TranslatorConfig.getState().targetLangOverride);
+            String translateLangCode = ChatTranslatePrefs.resolveIncomingLang(
+                    account, dialogId, TranslatorConfig.getState());
+            String translateLang = TranslatorConfig.resolveLanguagePromptName(translateLangCode);
             Map<String, String> vars = new LinkedHashMap<>();
             vars.put("text", caption != null ? caption : "");
             vars.put("lang", lang);

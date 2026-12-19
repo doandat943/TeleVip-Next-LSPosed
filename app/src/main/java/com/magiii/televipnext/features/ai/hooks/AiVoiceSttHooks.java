@@ -25,6 +25,7 @@ import com.magiii.televipnext.features.ai.media.AiSttEngine;
 import com.magiii.televipnext.features.ai.ui.AiResponseSheet;
 import com.magiii.televipnext.features.ghost.GhostPeerResolver;
 import com.magiii.televipnext.features.system.TelePremium;
+import com.magiii.televipnext.features.translator.ChatTranslatePrefs;
 import com.magiii.televipnext.features.translator.ComposeTranslateHooks;
 import com.magiii.televipnext.features.translator.TranslatorConfig;
 import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
@@ -892,8 +893,8 @@ public final class AiVoiceSttHooks {
                     return;
                 }
 
-                String lang = AiModelUtil.resolveLanguageDisplayName(
-                        TranslatorConfig.getState().targetLangOverride);
+                String langCode = ChatTranslatePrefs.resolveIncomingLang(account, did, TranslatorConfig.getState());
+                String lang = TranslatorConfig.resolveLanguagePromptName(langCode);
                 AiResponseSheet.ActionOption optSummary = new AiResponseSheet.ActionOption(
                         "voice_summarize",
                         Translator.get(Keys.AiVoiceSummarizeAction),

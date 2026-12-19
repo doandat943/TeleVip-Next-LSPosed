@@ -432,12 +432,14 @@ public final class TranslatorEngine {
         }
     }
 
-    private static String buildContextFingerprint(State st, List<String> contextLines) {
+    static String buildContextFingerprint(State st, List<String> contextLines) {
         if (st == null || !TranslatorConfig.PROVIDER_OPENAI.equals(st.provider)) {
             return "";
         }
-        AiResolvedModel m = AiConfig.resolveModel(AiTaskSlot.FAST_TRANSLATE);
-        String modelTag = m != null ? m.toRef().toString() : "";
+        AiResolvedModel m = resolveTranslationAiModel(st);
+        String modelTag = m != null
+                ? m.toRef().toString()
+                : (st.aiModelOverride != null ? st.aiModelOverride.toString() : "");
         String prompt = st.openaiPrompt != null ? st.openaiPrompt.trim() : "";
         StringBuilder sb = new StringBuilder(modelTag).append('|').append(prompt).append('#');
         if (contextLines != null) {
@@ -1063,15 +1065,21 @@ public final class TranslatorEngine {
         }
         sb.append("</NON_OVERRIDABLE_RULES>");
 
-        if (customPrompt != null && !customPrompt.trim().isEmpty()) {
-            String resolved = customPrompt.trim()
-                    .replace("{{to}}", targetName)
-                    .replace("{{lang}}", targetName)
-                    .replace("{target_language}", targetName)
-                    .replace("@toLang", targetName);
-            sb.append("\n\n<USER_INSTRUCTIONS>\n").append(resolved).append("\n</USER_INSTRUCTIONS>");
-        }
+        appendCustomInstructions(sb, customPrompt, targetName);
         return sb.toString();
+    }
+
+    public static void appendCustomInstructions(StringBuilder sb, String customPrompt, String targetName) {
+        if (sb == null || customPrompt == null || customPrompt.trim().isEmpty()) {
+            return;
+        }
+        String resolvedLang = targetName != null ? targetName : "";
+        String resolved = customPrompt.trim()
+                .replace("{{to}}", resolvedLang)
+                .replace("{{lang}}", resolvedLang)
+                .replace("{target_language}", resolvedLang)
+                .replace("@toLang", resolvedLang);
+        sb.append("\n\n<USER_INSTRUCTIONS>\n").append(resolved).append("\n</USER_INSTRUCTIONS>");
     }
 
     static String buildAiUserPayload(String dataTag, String payload, List<String> contextLines) {

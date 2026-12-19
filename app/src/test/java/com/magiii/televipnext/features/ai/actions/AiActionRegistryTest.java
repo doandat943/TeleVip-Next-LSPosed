@@ -96,11 +96,15 @@ public class AiActionRegistryTest {
     @Test
     public void metaGeneratorAndTaskSlotAlias_resolveCanonicalAndEnumNames() {
         AiRequest req = AiActionRegistry.buildMetaGeneratorRequest("Summarize links");
-        assertTrue(req.systemPrompt.contains("\"taskSlotId\": \"default\"|\"translate\"|\"summary\"|\"vision\""));
+        assertTrue(req.systemPrompt.contains("\"taskSlotId\": \"default\"|\"deep_translate\"|\"summary\"|\"vision\""));
 
         AiAction enumNamed = new AiAction();
         enumNamed.taskSlotId = "DEEP_SUMMARY";
         assertEquals(AiTaskSlot.DEEP_SUMMARY, enumNamed.resolveTaskSlot());
+
+        AiAction deepTr = new AiAction();
+        deepTr.taskSlotId = "deep_translate";
+        assertEquals(AiTaskSlot.DEEP_TRANSLATE, deepTr.resolveTaskSlot());
 
         AiAction idNamed = new AiAction();
         idNamed.taskSlotId = "translate";

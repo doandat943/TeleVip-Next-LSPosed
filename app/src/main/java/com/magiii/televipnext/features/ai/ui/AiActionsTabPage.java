@@ -428,6 +428,18 @@ final class AiActionsTabPage {
         return Translator.get(Keys.AiScopeMessage);
     }
 
+    private static AiTaskSlot normalizeEditorSlot(AiTaskSlot slot) {
+        if (slot == AiTaskSlot.FAST_TRANSLATE) {
+            return AiTaskSlot.DEEP_TRANSLATE;
+        }
+        for (AiTaskSlot allowed : ACTION_SLOTS) {
+            if (allowed == slot) {
+                return slot;
+            }
+        }
+        return AiTaskSlot.DEFAULT_CHAT;
+    }
+
     private static void openActionEditor(AiSettingsSheet.SettingsHost host, AiAction draft, boolean isNew) {
         LinearLayout sub = host.sheet.pushPage(
                 Translator.get(isNew ? Keys.AiAddAction : Keys.AiEditAction), null);
@@ -450,12 +462,7 @@ final class AiActionsTabPage {
                 (AiAction.SCOPE_MEDIA.equals(draft.scope) || AiAction.SCOPE_ALL.equals(draft.scope))
                         ? draft.scope : AiAction.SCOPE_MESSAGE
         };
-        AiTaskSlot initSlot = draft.resolveTaskSlot();
-        if (initSlot != AiTaskSlot.DEFAULT_CHAT && initSlot != AiTaskSlot.DEEP_SUMMARY
-                && initSlot != AiTaskSlot.VISION_OCR && initSlot != AiTaskSlot.DEEP_TRANSLATE) {
-            initSlot = AiTaskSlot.DEFAULT_CHAT;
-        }
-        final AiTaskSlot[] selectedSlot = {initSlot};
+        final AiTaskSlot[] selectedSlot = {normalizeEditorSlot(draft.resolveTaskSlot())};
         final boolean[] slotTouchedByUser = {!isNew};
         final Runnable[] syncSlotUiRef = new Runnable[1];
 

@@ -35,11 +35,9 @@ import com.magiii.televipnext.design.uikit.UiSheetSpec;
 import com.magiii.televipnext.design.uikit.UiValuePickerRow;
 import com.magiii.televipnext.features.ai.core.AiConfig;
 import com.magiii.televipnext.features.ai.core.AiExecutors;
-import com.magiii.televipnext.features.ai.core.AiModelRef;
 import com.magiii.televipnext.features.ai.core.AiResolvedModel;
 import com.magiii.televipnext.features.ai.core.AiTaskSlot;
 import com.magiii.televipnext.features.ai.ui.AiLanguagePickerPage;
-import com.magiii.televipnext.features.ai.ui.AiModelPickerPage;
 import com.magiii.televipnext.features.ai.ui.AiSettingsSheet;
 import com.magiii.televipnext.features.translator.TargetLanguageCatalog;
 import com.magiii.televipnext.features.translator.TranslatorConfig;
@@ -54,10 +52,10 @@ import java.util.concurrent.atomic.AtomicBoolean;
 /**
  * 2-tab configuration bottom sheet for TeleVip Next's Translator subsystem:
  * <ul>
- *     <li><b>Quick &amp; Chat</b>: Independent chat display options (Bilingual, Hide Bar, Force Global,
- *         Always Show), Quick Bubble Translate (文A), and Translate Before Send</li>
- *     <li><b>Engine &amp; Test</b>: Telegram Translator Override, provider picker, credentials/AI Core
- *         routing, target language, auto-fallback, context window, and Live Test sandbox</li>
+ *     <li><b>Quick &amp; Chat</b>: Independent chat display options (Bilingual, Force Global,
+ *         Always Show), Composer Draft Translate badge, and Quick Bubble Translate (文A)</li>
+ *     <li><b>Engine &amp; Test</b>: Telegram Translator Override, provider picker, credentials /
+ *         AI Core link, target language, auto-fallback, AI context &amp; prompt, and Live Test</li>
  * </ul>
  */
 public final class TranslatorSheet {
@@ -74,12 +72,8 @@ public final class TranslatorSheet {
             UiOptionSpec.of("BubbleTranslateOutgoing", Keys.BubbleTranslateOutgoing, Keys.BubbleTranslateOutgoingDesc);
     private static final UiOptionSpec OPT_BUBBLE_TRANSLATE_HOLD_MS =
             UiOptionSpec.of("BubbleTranslateHoldMs", Keys.BubbleTranslateHoldMs, Keys.BubbleTranslateHoldMsDesc);
-    private static final UiOptionSpec OPT_DEEP_AI_MODEL =
-            UiOptionSpec.of("DeepAiModel", Keys.AiSlotDeepTranslate, Keys.AiSlotDeepTranslateDesc);
     private static final UiOptionSpec OPT_PROVIDER =
             UiOptionSpec.of("Provider", Keys.TranslatorSectionProvider);
-    private static final UiOptionSpec OPT_FAST_AI_MODEL =
-            UiOptionSpec.of("FastAiModel", Keys.AiSlotTranslate, Keys.AiSlotTranslateDesc);
     private static final UiOptionSpec OPT_CONFIGURE_AI =
             UiOptionSpec.of("ConfigureAi", Keys.TranslatorConfigureAi);
     private static final UiOptionSpec OPT_AI_PROMPT =
@@ -112,15 +106,13 @@ public final class TranslatorSheet {
                     OPT_BUBBLE_TRANSLATE,
                     OPT_BUBBLE_TRANSLATE_OUTGOING,
                     OPT_BUBBLE_TRANSLATE_HOLD_MS,
-                    OPT_DEEP_AI_MODEL,
                     OPT_ENABLE,
                     OPT_PROVIDER,
-                    OPT_FAST_AI_MODEL,
                     OPT_CONFIGURE_AI,
-                    OPT_AI_PROMPT,
                     OPT_TARGET_LANG,
                     OPT_AUTO_FALLBACK,
                     OPT_CONTEXT_WINDOW,
+                    OPT_AI_PROMPT,
                     OPT_LIVE_TEST)
             .build();
 
@@ -252,50 +244,15 @@ public final class TranslatorSheet {
             LinearLayout testCard = UiSheetComponents.createCard(activity, p);
             enginePage.addView(testCard, UiSheetComponents.topMarginLp(activity, 12));
 
-            final LinearLayout[] ctxWindowWrapRef = new LinearLayout[1];
-            final TextView[] bubbleDeepValRef = new TextView[1];
+            final LinearLayout[] aiOptionsWrapRef = new LinearLayout[1];
             final Runnable[] rebuildProviderAndCreds = new Runnable[1];
 
             Runnable syncContextualState = () -> {
-                if (ctxWindowWrapRef[0] != null) {
-                    boolean showCtx = TranslatorConfig.PROVIDER_OPENAI.equals(working.provider)
+                if (aiOptionsWrapRef[0] != null) {
+                    boolean showAiOpts = TranslatorConfig.PROVIDER_OPENAI.equals(working.provider)
                             || working.bubbleTranslateEnabled;
-                    ctxWindowWrapRef[0].setVisibility(showCtx ? View.VISIBLE : View.GONE);
+                    aiOptionsWrapRef[0].setVisibility(showAiOpts ? View.VISIBLE : View.GONE);
                 }
-                if (bubbleDeepValRef[0] != null) {
-                    bubbleDeepValRef[0].setText(formatSlotPillLabel(AiTaskSlot.DEEP_TRANSLATE));
-                }
-            };
-
-            java.util.function.BiConsumer<AiTaskSlot, String> openSlotPicker = (slot, pickerTitle) -> {
-                sheet.hideKeyboard();
-                flushCredentialEdits.run();
-                if (!AiConfig.isConfigured()) {
-                    AiSettingsSheet.show(activity, p, () -> {
-                        notifyChanged.run();
-                        if (rebuildProviderAndCreds[0] != null) rebuildProviderAndCreds[0].run();
-                        syncContextualState.run();
-                    });
-                    return;
-                }
-                AiModelRef currentRef = AiConfig.getState().taskRoutes.get(slot.id);
-                AiModelPickerPage.push(
-                        activity, sheet, p, mediumTf, rtl, pickerTitle,
-                        currentRef,
-                        Translator.get(Keys.AiInheritDefault),
-                        false,
-                        picked -> {
-                            AiConfig.update(nextAi -> {
-                                if (picked == null || picked.isEmpty()) {
-                                    nextAi.taskRoutes.remove(slot.id);
-                                } else {
-                                    nextAi.taskRoutes.put(slot.id, picked);
-                                }
-                            });
-                            notifyChanged.run();
-                            if (rebuildProviderAndCreds[0] != null) rebuildProviderAndCreds[0].run();
-                            syncContextualState.run();
-                        });
             };
 
             // =================================================================
@@ -378,13 +335,6 @@ public final class TranslatorSheet {
                             persistBubbleStateAsync.run();
                         }
                     },
-                    true);
-            bubbleDeepValRef[0] = ui.value(
-                    bubbleSubCard, OPT_DEEP_AI_MODEL,
-                    formatSlotPillLabel(AiTaskSlot.DEEP_TRANSLATE),
-                    () -> openSlotPicker.accept(
-                            AiTaskSlot.DEEP_TRANSLATE,
-                            Translator.get(Keys.AiSlotDeepTranslate)),
                     true);
             bubbleCard.addView(bubbleSubCard, UiSheetComponents.matchWrap());
 
@@ -547,7 +497,6 @@ public final class TranslatorSheet {
                 credsCard.removeAllViews();
                 deeplKeyEtRef[0] = null;
                 deeplUrlEtRef[0] = null;
-                openaiPromptEtRef[0] = null;
 
                 if (TranslatorConfig.PROVIDER_DEEPL.equals(st.provider)) {
                     credsCard.setVisibility(View.VISIBLE);
@@ -590,49 +539,24 @@ public final class TranslatorSheet {
                     credsCard.addView(UiSheetComponents.createSectionHeaderRow(
                             activity, p, mediumTf, Translator.get(Keys.TranslatorAiCoreTitle),
                             Color.rgb(124, 77, 255), UiVectorIcons.ICON_SPARKLES));
-
-                    AiResolvedModel activeModel = AiConfig.resolveModel(AiTaskSlot.FAST_TRANSLATE);
-                    boolean aiReady = activeModel != null && activeModel.isReady();
-                    TextView fastVal = ui.value(
-                            credsCard, OPT_FAST_AI_MODEL,
-                            formatSlotPillLabel(AiTaskSlot.FAST_TRANSLATE),
-                            () -> openSlotPicker.accept(
-                                    AiTaskSlot.FAST_TRANSLATE,
-                                    Translator.get(Keys.AiSlotTranslate)),
-                            true);
-                    if (!aiReady) {
-                        fastVal.setTextColor(errorColor);
-                    }
-
                     credsCard.addView(UiSheetComponents.createDivider(activity, p));
+
                     LinearLayout body = new LinearLayout(activity);
                     body.setOrientation(LinearLayout.VERTICAL);
                     body.setPadding(AndroidHelpers.dp(activity, 14), AndroidHelpers.dp(activity, 12),
                             AndroidHelpers.dp(activity, 14), AndroidHelpers.dp(activity, 14));
 
-                    LinearLayout promptSection = new LinearLayout(activity);
-                    promptSection.setOrientation(LinearLayout.VERTICAL);
-                    promptSection.addView(makeFieldLabel(activity, p, mediumTf, rtl, Translator.get(Keys.TranslatorOpenAIPromptLabel)));
-                    EditText promptEt = createInputField(activity, p, rtl,
-                            Translator.get(Keys.TranslatorPromptHint), false);
-                    promptEt.setSingleLine(false);
-                    promptEt.setEllipsize(null);
-                    promptEt.setInputType(InputType.TYPE_CLASS_TEXT
-                            | InputType.TYPE_TEXT_FLAG_MULTI_LINE
-                            | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
-                    promptEt.setMinLines(2);
-                    promptEt.setMaxLines(3);
-                    promptEt.setGravity(Gravity.TOP | (rtl ? Gravity.RIGHT : Gravity.LEFT));
-                    promptEt.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-                    promptEt.setText(st.openaiPrompt);
-                    openaiPromptEtRef[0] = promptEt;
-                    promptSection.addView(promptEt, UiSheetComponents.topMarginLp(activity, 6));
-                    body.addView(promptSection, UiSheetComponents.matchWrap());
-                    ui.bind(promptSection, OPT_AI_PROMPT);
-
-                    LinearLayout btnRow = new LinearLayout(activity);
-                    btnRow.setOrientation(LinearLayout.HORIZONTAL);
-                    btnRow.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+                    AiResolvedModel activeModel = AiConfig.resolveModel(AiTaskSlot.FAST_TRANSLATE);
+                    boolean aiReady = activeModel != null && activeModel.isReady();
+                    TextView statusTv = new TextView(activity);
+                    statusTv.setText(aiReady
+                            ? (Translator.get(Keys.AiSlotTranslate) + " · " + activeModel.getModelDisplayName())
+                            : Translator.get(Keys.AiStatusUnconfigured));
+                    statusTv.setTextColor(aiReady ? p.textSecondary : errorColor);
+                    statusTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+                    statusTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
+                    statusTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+                    body.addView(statusTv, UiSheetComponents.matchWrap());
 
                     TextView openAiBtn = UiSheetComponents.createActionButton(
                             activity, p, mediumTf, Translator.get(Keys.TranslatorConfigureAi),
@@ -646,27 +570,7 @@ public final class TranslatorSheet {
                         });
                     });
                     ui.bind(openAiBtn, OPT_CONFIGURE_AI);
-
-                    TextView saveBtn = UiSheetComponents.createActionButton(
-                            activity, p, mediumTf, Translator.get(Keys.TranslatorSaveConfig),
-                            aiReady ? UiSheetComponents.BUTTON_PRIMARY : UiSheetComponents.BUTTON_SECONDARY);
-                    saveBtn.setOnClickListener(v -> {
-                        sheet.hideKeyboard();
-                        flushCredentialEdits.run();
-                        showToast.accept(Translator.get(Keys.TranslatorConfigSaved), false);
-                    });
-
-                    LinearLayout.LayoutParams leftLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-                    LinearLayout.LayoutParams rightLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-                    leftLp.rightMargin = AndroidHelpers.dp(activity, 8);
-                    if (rtl) {
-                        btnRow.addView(saveBtn, leftLp);
-                        btnRow.addView(openAiBtn, rightLp);
-                    } else {
-                        btnRow.addView(openAiBtn, leftLp);
-                        btnRow.addView(saveBtn, rightLp);
-                    }
-                    body.addView(btnRow, UiSheetComponents.topMarginLp(activity, 12));
+                    body.addView(openAiBtn, UiSheetComponents.topMarginLp(activity, 10));
                     credsCard.addView(body, UiSheetComponents.matchWrap());
                 } else {
                     credsCard.setVisibility(View.GONE);
@@ -720,8 +624,8 @@ public final class TranslatorSheet {
                     persistStateAsync,
                     true);
 
-            LinearLayout ctxWindowWrap = new LinearLayout(activity);
-            ctxWindowWrap.setOrientation(LinearLayout.VERTICAL);
+            LinearLayout aiOptionsWrap = new LinearLayout(activity);
+            aiOptionsWrap.setOrientation(LinearLayout.VERTICAL);
             final String offLbl = Translator.get(Keys.CopyAttrOff);
             String[] ctxLabels = {offLbl, "3", "5", "10", "20"};
             UiValuePickerRow.Spec ctxSpec = UiValuePickerRow.Spec
@@ -743,9 +647,44 @@ public final class TranslatorSheet {
                         }
                     })
                     .build();
-            ui.valuePicker(ctxWindowWrap, OPT_CONTEXT_WINDOW, ctxSpec, true);
-            optionsCard.addView(ctxWindowWrap, UiSheetComponents.matchWrap());
-            ctxWindowWrapRef[0] = ctxWindowWrap;
+            ui.valuePicker(aiOptionsWrap, OPT_CONTEXT_WINDOW, ctxSpec, true);
+
+            aiOptionsWrap.addView(UiSheetComponents.createDivider(activity, p));
+            LinearLayout promptSection = new LinearLayout(activity);
+            promptSection.setOrientation(LinearLayout.VERTICAL);
+            promptSection.setPadding(AndroidHelpers.dp(activity, 14), AndroidHelpers.dp(activity, 12),
+                    AndroidHelpers.dp(activity, 14), AndroidHelpers.dp(activity, 14));
+            promptSection.addView(makeFieldLabel(activity, p, mediumTf, rtl,
+                    Translator.get(Keys.TranslatorOpenAIPromptLabel)));
+            EditText promptEt = createInputField(activity, p, rtl,
+                    Translator.get(Keys.TranslatorPromptHint), false);
+            promptEt.setSingleLine(false);
+            promptEt.setEllipsize(null);
+            promptEt.setInputType(InputType.TYPE_CLASS_TEXT
+                    | InputType.TYPE_TEXT_FLAG_MULTI_LINE
+                    | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+            promptEt.setMinLines(2);
+            promptEt.setMaxLines(3);
+            promptEt.setGravity(Gravity.TOP | (rtl ? Gravity.RIGHT : Gravity.LEFT));
+            promptEt.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+            promptEt.setText(working.openaiPrompt);
+            openaiPromptEtRef[0] = promptEt;
+            promptSection.addView(promptEt, UiSheetComponents.topMarginLp(activity, 6));
+
+            TextView savePromptBtn = UiSheetComponents.createActionButton(
+                    activity, p, mediumTf, Translator.get(Keys.TranslatorSaveConfig),
+                    UiSheetComponents.BUTTON_SECONDARY);
+            savePromptBtn.setOnClickListener(v -> {
+                sheet.hideKeyboard();
+                flushCredentialEdits.run();
+                showToast.accept(Translator.get(Keys.TranslatorConfigSaved), false);
+            });
+            promptSection.addView(savePromptBtn, UiSheetComponents.topMarginLp(activity, 10));
+            aiOptionsWrap.addView(promptSection, UiSheetComponents.matchWrap());
+            ui.bind(promptSection, OPT_AI_PROMPT);
+
+            optionsCard.addView(aiOptionsWrap, UiSheetComponents.matchWrap());
+            aiOptionsWrapRef[0] = aiOptionsWrap;
 
             syncBubbleSubState.run();
             rebuildProviderAndCreds[0].run();
@@ -759,20 +698,6 @@ public final class TranslatorSheet {
         } catch (Throwable t) {
             Logger.e(t);
         }
-    }
-
-    private static String formatSlotPillLabel(AiTaskSlot slot) {
-        AiConfig.State aiState = AiConfig.getState();
-        AiModelRef explicit = aiState.taskRoutes.get(slot.id);
-        AiResolvedModel assigned = aiState.resolveRef(explicit);
-        if (assigned != null && assigned.isReady()) {
-            return assigned.getModelDisplayName();
-        }
-        AiResolvedModel effective = aiState.resolveModel(slot);
-        if (effective != null && effective.isReady()) {
-            return Translator.get(Keys.AiInheritDefault) + " (" + effective.getModelDisplayName() + ")";
-        }
-        return Translator.get(Keys.AiStatusUnconfigured);
     }
 
     private static String resolveEffectiveTestTargetLang(State state) {
