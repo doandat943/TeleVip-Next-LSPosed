@@ -6,7 +6,9 @@ import com.magiii.televipnext.telegram.obfuscate.auto.MappingContext;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * Resolves {@code NotificationCenter}, {@code AndroidUtilities} (fonts/dp/runOnUIThread), and {@code FileLoadOperation}.
@@ -79,6 +81,23 @@ public final class CoreUtilitiesResolver {
                         "didReceivedNotification",
                         new String[]{"I", "I", "[Ljava/lang/Object;"},
                         notifCenterDesc, "I", "TL Error");
+                if (tlErrField == null) {
+                    // Fallback (e.g. Plus Messenger): TLParseException#lambda$doThrowOrLog$0 reads tlSchemeParseException
+                    String tlParseExDesc = "Lorg/telegram/tgnet/TLParseException;";
+                    Set<String> exReads = new LinkedHashSet<>();
+                    for (DexScanner.MethodInfo em : scanner.getMethods(tlParseExDesc)) {
+                        if (em.codeOff == 0) continue;
+                        for (DexScanner.FieldInfo sf : scanner.getReadStaticFieldsInMethod(
+                                tlParseExDesc, em.name, em.paramDescs, notifCenterDesc)) {
+                            if ("I".equals(sf.typeDesc)) {
+                                exReads.add(sf.name);
+                            }
+                        }
+                    }
+                    if (exReads.size() == 1) {
+                        tlErrField = exReads.iterator().next();
+                    }
+                }
                 if (tlErrField != null) {
                     ctx.addField("NotificationCenter", "tlSchemeParseException", tlErrField);
                 }
@@ -330,11 +349,12 @@ public final class CoreUtilitiesResolver {
         // isStory (written in <init>) & forceSmallChunk (written only outside <init>): the two non-budget booleans read in updateParams()
         if ((!hasExactIsStory || !hasExactForceSmall) && paramsMethod != null) {
             List<String> paramBools = new ArrayList<>();
-            for (DexScanner.FieldInfo f : declared) {
-                if (f.isStatic || !"Z".equals(f.typeDesc)) continue;
-                if (f.name.equals(resolvedUseBudget)) continue;
-                if (paramsMethod.readsFieldNamed(f.name)) {
-                    paramBools.add(f.name);
+            for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(
+                    fileLoadOpDesc, paramsMethod.name, paramsMethod.paramDescs, fileLoadOpDesc)) {
+                if (!"Z".equals(rf.typeDesc)) continue;
+                if (rf.name.equals(resolvedUseBudget)) continue;
+                if (!paramBools.contains(rf.name)) {
+                    paramBools.add(rf.name);
                 }
             }
             if (paramBools.size() == 2) {

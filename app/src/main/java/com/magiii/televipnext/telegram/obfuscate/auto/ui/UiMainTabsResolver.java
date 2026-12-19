@@ -19,6 +19,27 @@ public final class UiMainTabsResolver {
     private UiMainTabsResolver() {}
 
     public static void resolveMainTabs(MappingContext ctx, DexScanner scanner, String userConfigDesc) {
+        if (userConfigDesc != null) {
+            String showCallsTabField = null;
+            if (MappingContext.hasFieldNamed(scanner, userConfigDesc, "showCallsTab")) {
+                showCallsTabField = "showCallsTab";
+            }
+            if (showCallsTabField == null) {
+                for (DexScanner.MethodInfo m : scanner.getMethods(userConfigDesc)) {
+                    if (m.codeOff == 0 || !m.usesString("showCallsTab")) continue;
+                    DexScanner.FieldInfo fi = scanner.findInstanceFieldWrittenAfterString(
+                            userConfigDesc, m.name, m.paramDescs, "showCallsTab", userConfigDesc, "Z", 12);
+                    if (fi != null) {
+                        showCallsTabField = fi.name;
+                        break;
+                    }
+                }
+            }
+            if (showCallsTabField != null) {
+                ctx.addField("UserConfig", "showCallsTab", showCallsTabField);
+            }
+        }
+
         String mainTabsDesc = MappingContext.findClassByStringsWithFallback(
                 scanner, "Lorg/telegram/ui/", null, "askAboutContacts2", "my_profile");
         if ((mainTabsDesc == null || "Lorg/telegram/ui/ContactsActivity;".equals(mainTabsDesc))
@@ -26,6 +47,8 @@ public final class UiMainTabsResolver {
             mainTabsDesc = "Lorg/telegram/ui/MainTabsActivity;";
         }
         if (mainTabsDesc == null || "Lorg/telegram/ui/ContactsActivity;".equals(mainTabsDesc)) {
+            // Classic-UI forks (e.g. Nullgram) still ship ViewPagerFixed without MainTabsActivity
+            resolveStandaloneViewPagerFixed(ctx, scanner);
             return;
         }
         ctx.addClass(ClassNames.MAIN_TABS_ACTIVITY, mainTabsDesc);
@@ -81,8 +104,18 @@ public final class UiMainTabsResolver {
 
         String checkCallTabMethod = null;
         String[] checkCallTabParams = null;
+        if (MappingContext.hasMethodNamed(scanner, mainTabsDesc, "checkUi_callTabVisible")) {
+            for (DexScanner.MethodInfo m : scanner.getMethods(mainTabsDesc)) {
+                if (!m.isStatic && "V".equals(m.returnDesc) && "checkUi_callTabVisible".equals(m.name)) {
+                    checkCallTabMethod = m.name;
+                    checkCallTabParams = m.paramDescs;
+                    break;
+                }
+            }
+        }
         String selectTabMethod = null;
-        String tabsPosMethod = null;
+        String tabsPosMethod = MappingContext.hasZeroArgMethodNamed(scanner, mainTabsDesc, "checkUi_tabsPosition")
+                ? "checkUi_tabsPosition" : null;
         String fadeViewMethod = null;
 
         for (DexScanner.MethodInfo m : scanner.getMethods(mainTabsDesc)) {
@@ -180,6 +213,7 @@ public final class UiMainTabsResolver {
                 if (m.isStatic || !"V".equals(m.returnDesc) || m.paramDescs.length != 0) continue;
                 if ("<init>".equals(m.name) || "<clinit>".equals(m.name)
                         || "onResume".equals(m.name)
+                        || "rebuildTabs".equals(m.name)
                         || (mappedOnResume != null && mappedOnResume.equals(m.name))
                         || (tabsPosMethod != null && tabsPosMethod.equals(m.name))
                         || (fadeViewMethod != null && fadeViewMethod.equals(m.name))) {
@@ -247,6 +281,7 @@ public final class UiMainTabsResolver {
                 if ("<init>".equals(m.name) || "<clinit>".equals(m.name)
                         || "onResume".equals(m.name)
                         || "prepareFragmentToSlide".equals(m.name)
+                        || "rebuildTabs".equals(m.name)
                         || (mappedOnResume != null && mappedOnResume.equals(m.name))
                         || (mappedOptTabs != null && mappedOptTabs.equals(m.name))
                         || (tabsPosMethod != null && tabsPosMethod.equals(m.name))
@@ -322,7 +357,7 @@ public final class UiMainTabsResolver {
                         } else if ("canScrollForward".equals(m.name)) {
                             forwardMeth = m.name;
                             exactForward = true;
-                        } else if (m.containsConstInt(1)) {
+                        } else if (m.containsConstInt(1) || delegatesToMainTabsWithConstInt1(scanner, vpLayoutDesc, vpaDesc, mainTabsDesc, m)) {
                             if (!exactForward && forwardMeth == null) {
                                 forwardMeth = m.name;
                             }
@@ -349,7 +384,10 @@ public final class UiMainTabsResolver {
                         if (!ref.ownerDesc.equals(vpFixedDesc) && !ref.ownerDesc.equals(vpLayoutDesc)) continue;
                         if (getPosMeth == null && ref.paramDescs.length == 0 && "I".equals(ref.returnDesc)) {
                             getPosMeth = ref.name;
-                        } else if (scrollToPosMeth == null && ref.paramDescs.length == 1 && "I".equals(ref.paramDescs[0])
+                        } else if (scrollToPosMeth == null
+                                && ((ref.paramDescs.length == 1 && "I".equals(ref.paramDescs[0]))
+                                        || (ref.paramDescs.length == 2 && "I".equals(ref.paramDescs[0])
+                                                && "Ljava/lang/Boolean;".equals(ref.paramDescs[1])))
                                 && ("Z".equals(ref.returnDesc) || "V".equals(ref.returnDesc))) {
                             scrollToPosMeth = ref.name;
                         }
@@ -374,26 +412,69 @@ public final class UiMainTabsResolver {
                 if (scrollToPosMeth != null) ctx.addMethod("ViewPagerFixed", "scrollToPosition", scrollToPosMeth);
             }
         }
+    }
 
-        if (userConfigDesc != null) {
-            String showCallsTabField = null;
-            if (MappingContext.hasFieldNamed(scanner, userConfigDesc, "showCallsTab")) {
-                showCallsTabField = "showCallsTab";
+    private static boolean delegatesToMainTabsWithConstInt1(
+            DexScanner scanner,
+            String vpLayoutDesc,
+            String vpaDesc,
+            String mainTabsDesc,
+            DexScanner.MethodInfo m) {
+        if (m.codeOff == 0) return false;
+        for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(vpLayoutDesc, m.name, m.paramDescs, vpaDesc)) {
+            if ("Z".equals(ref.returnDesc) && ref.paramDescs.length == 1
+                    && "Landroid/view/MotionEvent;".equals(ref.paramDescs[0])) {
+                for (DexScanner.MethodInfo tm : scanner.getMethods(mainTabsDesc)) {
+                    if (!tm.isStatic && ref.name.equals(tm.name) && "Z".equals(tm.returnDesc)
+                            && tm.paramDescs.length == 1
+                            && "Landroid/view/MotionEvent;".equals(tm.paramDescs[0])
+                            && tm.containsConstInt(1)) {
+                        return true;
+                    }
+                }
             }
-            if (showCallsTabField == null) {
-                for (DexScanner.MethodInfo m : scanner.getMethods(userConfigDesc)) {
-                    if (m.codeOff == 0 || !m.usesString("showCallsTab")) continue;
-                    DexScanner.FieldInfo fi = scanner.findInstanceFieldWrittenAfterString(
-                            userConfigDesc, m.name, m.paramDescs, "showCallsTab", userConfigDesc, "Z", 12);
-                    if (fi != null) {
-                        showCallsTabField = fi.name;
+        }
+        return false;
+    }
+
+    private static void resolveStandaloneViewPagerFixed(MappingContext ctx, DexScanner scanner) {
+        String vpFixedDesc = MappingContext.hasClass(scanner, "Lorg/telegram/ui/Components/ViewPagerFixed;")
+                ? "Lorg/telegram/ui/Components/ViewPagerFixed;" : null;
+        if (vpFixedDesc == null) {
+            vpFixedDesc = scanner.findClassByPredicate(null, "Landroid/widget/FrameLayout;", (desc, fields, methods) -> {
+                if (fields.size() < 20 || methods.size() < 40) return false;
+                boolean hasVel = false;
+                boolean hasViewArr = false;
+                for (DexScanner.FieldInfo f : fields) {
+                    if (f.isStatic) continue;
+                    if ("Landroid/view/VelocityTracker;".equals(f.typeDesc)) hasVel = true;
+                    else if ("[Landroid/view/View;".equals(f.typeDesc)) hasViewArr = true;
+                }
+                return hasVel && hasViewArr;
+            });
+        }
+        if (vpFixedDesc == null) return;
+        if (MappingContext.hasZeroArgMethodNamed(scanner, vpFixedDesc, "getCurrentPosition")) {
+            ctx.addMethod("ViewPagerFixed", "getCurrentPosition", "getCurrentPosition");
+        }
+        String scrollM = null;
+        for (DexScanner.MethodInfo m : scanner.getMethods(vpFixedDesc)) {
+            if (m.isStatic || m.paramDescs.length != 1 || !"I".equals(m.paramDescs[0])) continue;
+            if ("scrollToPosition".equals(m.name)) {
+                scrollM = "scrollToPosition";
+                break;
+            }
+            if ("Z".equals(m.returnDesc) && m.getInsnsSize() >= 80 && scrollM == null) {
+                for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(vpFixedDesc, m.name, m.paramDescs, vpFixedDesc)) {
+                    if ("Landroid/animation/ValueAnimator;".equals(rf.typeDesc) || "currentPosition".equals(rf.name)) {
+                        scrollM = m.name;
                         break;
                     }
                 }
             }
-            if (showCallsTabField != null) {
-                ctx.addField("UserConfig", "showCallsTab", showCallsTabField);
-            }
+        }
+        if (scrollM != null) {
+            ctx.addMethod("ViewPagerFixed", "scrollToPosition", scrollM);
         }
     }
 

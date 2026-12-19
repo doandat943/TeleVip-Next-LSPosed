@@ -40,6 +40,9 @@ public final class SystemHooksResolver {
             initMethod = MappingContext.hasZeroArgMethodNamed(scanner, fileLogDesc, "init")
                     ? "init"
                     : scanner.findMethodByString(fileLogDesc, "-----start log ", false, "V");
+            if (initMethod == null) {
+                initMethod = scanner.findMethodByString(fileLogDesc, "logQueue", false, "V");
+            }
             if (initMethod != null) {
                 ctx.addMethod("FileLog", "init", initMethod);
             }

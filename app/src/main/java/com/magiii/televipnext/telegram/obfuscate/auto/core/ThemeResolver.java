@@ -223,7 +223,7 @@ public final class ThemeResolver {
             ctx.addMethod("Theme", "getColorFromTable", getColorFromTableM);
         }
 
-        // Theme.getColorCore: static (I, [Z, Z) -> I or R8-reordered ([Z, I, Z) -> I (largest insns >= 35)
+        // Theme.getColorCore: static (I, [Z, Z) -> I or R8-reordered ([Z, I, Z) -> I (insns >= 20, calls getColorFromTable or reads SparseIntArray)
         DexScanner.MethodInfo bestColorCore = null;
         for (DexScanner.MethodInfo m : scanner.getMethods(themeDesc)) {
             if (!m.isStatic || !"I".equals(m.returnDesc) || m.paramDescs.length != 3 || m.name.contains("$")) {
@@ -231,14 +231,35 @@ public final class ThemeResolver {
             }
             boolean sigStandard = "I".equals(m.paramDescs[0]) && "[Z".equals(m.paramDescs[1]) && "Z".equals(m.paramDescs[2]);
             boolean sigReordered = "[Z".equals(m.paramDescs[0]) && "I".equals(m.paramDescs[1]) && "Z".equals(m.paramDescs[2]);
-            if ((sigStandard || sigReordered) && m.getInsnsSize() >= 35) {
-                if ("getColor".equals(m.name)) {
-                    bestColorCore = m;
-                    break;
+            if (!(sigStandard || sigReordered) || m.getInsnsSize() < 20) {
+                continue;
+            }
+            boolean isCore = m.getInsnsSize() >= 35;
+            if (!isCore && getColorFromTableM != null) {
+                for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
+                        themeDesc, m.name, m.paramDescs, themeDesc)) {
+                    if (getColorFromTableM.equals(ref.name)) {
+                        isCore = true;
+                        break;
+                    }
                 }
-                if (bestColorCore == null || m.getInsnsSize() > bestColorCore.getInsnsSize()) {
-                    bestColorCore = m;
+            }
+            if (!isCore) {
+                for (DexScanner.FieldInfo rf : scanner.getReadStaticFieldsInMethod(
+                        themeDesc, m.name, m.paramDescs, themeDesc)) {
+                    if ("Landroid/util/SparseIntArray;".equals(rf.typeDesc)) {
+                        isCore = true;
+                        break;
+                    }
                 }
+            }
+            if (!isCore) continue;
+            if ("getColor".equals(m.name) && m.getInsnsSize() >= 35) {
+                bestColorCore = m;
+                break;
+            }
+            if (bestColorCore == null || m.getInsnsSize() > bestColorCore.getInsnsSize()) {
+                bestColorCore = m;
             }
         }
         if (bestColorCore != null) {
@@ -275,35 +296,98 @@ public final class ThemeResolver {
             ctx.addMethod("Theme", "getColor", getColor1M);
         }
 
-        // ResourcesProvider#isDark()Z & Theme#isCurrentThemeDarkWithProvider(ResourcesProvider)Z
+        // ResourcesProvider#isDark()Z (never conflate with Theme#isCompactMode(RP) / RP#isCompactMode())
         if (resourcesProviderDesc == null
                 && MappingContext.hasClass(scanner, "Lorg/telegram/ui/ActionBar/Theme$ResourcesProvider;")) {
             resourcesProviderDesc = "Lorg/telegram/ui/ActionBar/Theme$ResourcesProvider;";
         }
-        if (resourcesProviderDesc != null) {
-            String rpIsDark = MappingContext.hasZeroArgMethodNamed(scanner, resourcesProviderDesc, "isDark")
-                    ? "isDark" : null;
-            String themeDarkWithRp = null;
+        if (resourcesProviderDesc == null) {
+            // Derive ResourcesProvider from Theme.getColor(int, ResourcesProvider) -> int
             for (DexScanner.MethodInfo m : scanner.getMethods(themeDesc)) {
-                if (m.isStatic && "Z".equals(m.returnDesc) && m.paramDescs.length == 1
-                        && resourcesProviderDesc.equals(m.paramDescs[0])
-                        && m.getInsnsSize() >= 5 && m.getInsnsSize() <= 25) {
-                    if ("isCurrentThemeDark".equals(m.name)) {
-                        themeDarkWithRp = m.name;
+                if (!m.isStatic || !"I".equals(m.returnDesc) || m.paramDescs.length != 2
+                        || !"I".equals(m.paramDescs[0])) {
+                    continue;
+                }
+                String p1 = m.paramDescs[1];
+                if (p1 != null && p1.startsWith("L") && !p1.startsWith("Ljava/") && !p1.startsWith("Landroid/")
+                        && !p1.equals(themeInfoDesc) && m.getInsnsSize() >= 5 && m.getInsnsSize() <= 40) {
+                    resourcesProviderDesc = p1;
+                    break;
+                }
+            }
+        }
+        if (resourcesProviderDesc != null) {
+            final String fRpDesc = resourcesProviderDesc;
+            final String fThemeDesc = themeDesc;
+            final String fThemeInfoDesc = themeInfoDesc;
+            final String fIsDark = isDark;
+            final String fInfoIsDark = infoIsDark;
+            String rpIsDark = MappingContext.hasZeroArgMethodNamed(scanner, fRpDesc, "isDark")
+                    ? "isDark" : null;
+            if (rpIsDark == null) {
+                // 1. Check default/bridge ()Z methods on ResourcesProvider itself calling Theme.isCurrentThemeDark / ThemeInfo.isDark
+                for (DexScanner.MethodInfo m : scanner.getMethods(fRpDesc)) {
+                    if (m.isStatic || !"Z".equals(m.returnDesc) || m.paramDescs.length != 0 || m.codeOff == 0) {
+                        continue;
                     }
-                    for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
-                            themeDesc, m.name, m.paramDescs, resourcesProviderDesc)) {
-                        if ("Z".equals(ref.returnDesc) && ref.paramDescs.length == 0) {
-                            if (rpIsDark == null) rpIsDark = ref.name;
-                            if (themeDarkWithRp == null) themeDarkWithRp = m.name;
-                            break;
+                    if (callsDarkCheck(scanner, fRpDesc, m, fThemeDesc, fIsDark, fThemeInfoDesc, fInfoIsDark)) {
+                        rpIsDark = m.name;
+                        break;
+                    }
+                }
+            }
+            if (rpIsDark == null) {
+                // 2. Majority-vote ()Z method across ResourcesProvider implementors calling Theme.isCurrentThemeDark / ThemeInfo.isDark
+                final java.util.Map<String, Integer> votes = new java.util.HashMap<>();
+                scanner.findClassByPredicate(null, (desc, fields, methods) -> {
+                    if (!scanner.getInterfaces(desc).contains(fRpDesc)) return false;
+                    for (DexScanner.MethodInfo m : methods) {
+                        if (m.isStatic || !"Z".equals(m.returnDesc) || m.paramDescs.length != 0 || m.codeOff == 0) {
+                            continue;
+                        }
+                        if (callsDarkCheck(scanner, desc, m, fThemeDesc, fIsDark, fThemeInfoDesc, fInfoIsDark)) {
+                            votes.put(m.name, votes.getOrDefault(m.name, 0) + 1);
                         }
                     }
-                    if (rpIsDark != null && themeDarkWithRp != null) break;
+                    return false;
+                });
+                int bestVotes = 0;
+                for (java.util.Map.Entry<String, Integer> e : votes.entrySet()) {
+                    if (e.getValue() > bestVotes) {
+                        bestVotes = e.getValue();
+                        rpIsDark = e.getKey();
+                    }
                 }
             }
             if (rpIsDark != null) {
                 ctx.addMethod("ResourcesProvider", "isDark", rpIsDark);
+            }
+
+            // Only map Theme#isCurrentThemeDarkWithProvider if Theme actually has a static (RP)Z calling rpIsDark + dark check
+            String themeDarkWithRp = null;
+            if (rpIsDark != null) {
+                for (DexScanner.MethodInfo m : scanner.getMethods(themeDesc)) {
+                    if (m.isStatic && "Z".equals(m.returnDesc) && m.paramDescs.length == 1
+                            && fRpDesc.equals(m.paramDescs[0])
+                            && m.getInsnsSize() >= 5 && m.getInsnsSize() <= 25) {
+                        if ("isCurrentThemeDark".equals(m.name)) {
+                            themeDarkWithRp = m.name;
+                            break;
+                        }
+                        boolean callsRpDark = false;
+                        for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
+                                themeDesc, m.name, m.paramDescs, fRpDesc)) {
+                            if (rpIsDark.equals(ref.name) && "Z".equals(ref.returnDesc) && ref.paramDescs.length == 0) {
+                                callsRpDark = true;
+                                break;
+                            }
+                        }
+                        if (callsRpDark && callsDarkCheck(scanner, themeDesc, m, fThemeDesc, fIsDark, fThemeInfoDesc, fInfoIsDark)) {
+                            themeDarkWithRp = m.name;
+                            break;
+                        }
+                    }
+                }
             }
             if (themeDarkWithRp != null) {
                 ctx.addMethod("Theme", "isCurrentThemeDarkWithProvider", themeDarkWithRp);
@@ -374,6 +458,28 @@ public final class ThemeResolver {
      * {@code Walker#end}) and {@code ActionBarLayout} ({@code notifyFragmentsThemeColorsChanged},
      * {@code getFragmentStack}) so live theme refreshes also update detached fragment/tab View trees.
      */
+    private static boolean callsDarkCheck(
+            DexScanner scanner,
+            String ownerDesc,
+            DexScanner.MethodInfo m,
+            String themeDesc,
+            String isDarkName,
+            String themeInfoDesc,
+            String infoIsDarkName) {
+        for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(ownerDesc, m.name, m.paramDescs, null)) {
+            if (!"Z".equals(ref.returnDesc) || ref.paramDescs.length != 0) continue;
+            if (themeDesc != null && isDarkName != null
+                    && themeDesc.equals(ref.ownerDesc) && isDarkName.equals(ref.name)) {
+                return true;
+            }
+            if (themeInfoDesc != null && infoIsDarkName != null
+                    && themeInfoDesc.equals(ref.ownerDesc) && infoIsDarkName.equals(ref.name)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public static void resolveThemeBind(
             MappingContext ctx,
             DexScanner scanner,

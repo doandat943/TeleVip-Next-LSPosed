@@ -62,10 +62,17 @@ public class DisableNextChannel {
                         isTopicField, visAnimField, visAnimSetMethodName);
             }
 
-            // Secondary belt-and-suspenders guard on ChatActivity#animateToNextChat()V when resolved
+            // Secondary belt-and-suspenders guard on ChatActivity#animateToNextChat()V (or R8-staticized (ChatActivity)V)
             boolean hookedSecondary = false;
             String animateName = Obfuscate.getMethodName("ChatActivity", "animateToNextChat");
             Method animateMethod = findZeroArgVoidMethod(chatActClass, animateName);
+            if (animateMethod == null && animateName != null && !animateName.isEmpty()) {
+                Method staticAnim = ReflectHelper.findMethodExactIfExists(chatActClass, animateName, chatActClass);
+                if (staticAnim != null && Modifier.isStatic(staticAnim.getModifiers())
+                        && staticAnim.getReturnType() == void.class) {
+                    animateMethod = staticAnim;
+                }
+            }
             if (animateMethod != null) {
                 HMethod.hookMethod(animateMethod, new BaseMethodHook() {
                     @Override
@@ -76,7 +83,9 @@ public class DisableNextChannel {
                         if (!channelOff && !topicOff) {
                             return;
                         }
-                        Object chatActivity = param.thisObject;
+                        Object chatActivity = param.thisObject != null
+                                ? param.thisObject
+                                : (param.args != null && param.args.length > 0 ? param.args[0] : null);
                         if (chatActivity == null) return;
                         try {
                             boolean isTopic = isTopicField != null && isTopicField.getBoolean(chatActivity);

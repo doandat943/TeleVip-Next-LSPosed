@@ -30,6 +30,12 @@ public class SimpleTextView {
             if (res instanceof TextPaint) return (TextPaint) res;
         } catch (Throwable ignored) {
         }
+        try {
+            String f = Obfuscate.getFieldName("SimpleTextView", "textPaint");
+            Object res = ReflectHelper.getObjectField(simpleTextView, f);
+            if (res instanceof TextPaint) return (TextPaint) res;
+        } catch (Throwable ignored) {
+        }
         return null;
     }
 

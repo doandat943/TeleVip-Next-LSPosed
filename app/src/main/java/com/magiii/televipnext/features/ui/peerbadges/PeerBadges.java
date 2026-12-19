@@ -334,6 +334,12 @@ public final class PeerBadges {
                         && m.getParameterTypes()[0] == Canvas.class
                         && !m.getParameterTypes()[1].isPrimitive());
         if (drawCanvas == null) {
+            drawCanvas = resolveImageReceiverMethod(
+                    irCls, "draw", m -> m.getReturnType() == boolean.class
+                            && m.getParameterCount() == 1
+                            && m.getParameterTypes()[0] == Canvas.class);
+        }
+        if (drawCanvas == null) {
             drawCanvas = findDrawCanvasMethod(irCls);
         }
         if (setForUserOrChat == null || drawCanvas == null) return;

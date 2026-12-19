@@ -104,7 +104,9 @@ public final class MappingContext {
     }
 
     public static boolean hasClass(DexScanner scanner, String desc) {
-        return !scanner.getMethods(desc).isEmpty() || !scanner.getFields(desc).isEmpty();
+        return scanner.getSuperClass(desc) != null
+                || !scanner.getMethods(desc).isEmpty()
+                || !scanner.getFields(desc).isEmpty();
     }
 
     public static boolean hasFieldNamed(DexScanner scanner, String classDesc, String fieldName) {

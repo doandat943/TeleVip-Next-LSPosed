@@ -36,14 +36,24 @@ public final class LiquidGlassResolver {
 
         // Locate LiteMode.onFlagsUpdate(int, int) and follow its call to GlassEngine.getCurrentGlassSettings().
         DexScanner.MethodInfo onFlagsUpdate = null;
+        DexScanner.MethodInfo onFlagsFallback256 = null;
         for (DexScanner.MethodInfo m : scanner.getMethods(liteModeDesc)) {
             if (m.isStatic && "V".equals(m.returnDesc)
                     && m.paramDescs.length == 2
                     && "I".equals(m.paramDescs[0]) && "I".equals(m.paramDescs[1])
-                    && m.containsConstInt(256) && m.containsConstInt(262144)) {
-                onFlagsUpdate = m;
-                break;
+                    && m.containsConstInt(256)) {
+                if (m.containsConstInt(262144)) {
+                    onFlagsUpdate = m;
+                    break;
+                }
+                if (onFlagsFallback256 == null || "onFlagsUpdate".equals(m.name)) {
+                    onFlagsFallback256 = m;
+                }
             }
+        }
+        boolean has262144 = onFlagsUpdate != null;
+        if (onFlagsUpdate == null) {
+            onFlagsUpdate = onFlagsFallback256;
         }
         if (onFlagsUpdate != null) {
             for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
@@ -60,7 +70,9 @@ public final class LiquidGlassResolver {
                 if (targetMeth == null) {
                     continue;
                 }
-                if (targetMeth.containsConstInt(256) && targetMeth.containsConstInt(262144)) {
+                if (targetMeth.containsConstInt(256)
+                        && (targetMeth.containsConstInt(262144)
+                                || (!has262144 && callsLiteModeIsEnabled(scanner, ref.ownerDesc, targetMeth, liteModeDesc)))) {
                     glassEngineDesc = ref.ownerDesc;
                     getCurrentGlassSettings = ref.name;
                     glassCheckMeth = targetMeth;
@@ -216,6 +228,16 @@ public final class LiquidGlassResolver {
         }
     }
 
+    private static boolean callsLiteModeIsEnabled(
+            DexScanner scanner, String ownerDesc, DexScanner.MethodInfo m, String liteModeDesc) {
+        for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(ownerDesc, m.name, m.paramDescs, liteModeDesc)) {
+            if (ref.paramDescs.length == 1 && "I".equals(ref.paramDescs[0]) && "Z".equals(ref.returnDesc)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public static void resolveLiquidGlass(MappingContext ctx, DexScanner scanner, String sharedConfigDesc) {
         resolveLiteModeGlass(ctx, scanner, sharedConfigDesc);
 
@@ -238,6 +260,9 @@ public final class LiquidGlassResolver {
         }
 
         String bbdImplDesc = scanner.findClassByStrings(null, null, "BlurredNode", "BlurredFill");
+        if (bbdImplDesc == null) {
+            bbdImplDesc = scanner.findClassByStrings(null, null, "BlurredNode");
+        }
         if (bbdImplDesc != null) {
             ctx.addClass(ClassNames.BLURRED_BACKGROUND_DRAWABLE_IMPL, bbdImplDesc);
             if (lgeDesc != null && lgeUpdateName != null) {
@@ -288,6 +313,14 @@ public final class LiquidGlassResolver {
                         }
                     }
                     if (bbdDesc != null) break;
+                }
+            }
+            if (bbdDesc == null) {
+                // Pre-13.4 hierarchy (e.g. AyuGram): BlurredBackgroundDrawableRenderNode extends BlurredBackgroundDrawable
+                String implSuperCand = scanner.getSuperClass(bbdImplDesc);
+                if (implSuperCand != null && !implSuperCand.startsWith("Landroid/") && !implSuperCand.startsWith("Ljava/")
+                        && scanner.isSubclassOf(implSuperCand, "Landroid/graphics/drawable/Drawable;")) {
+                    bbdDesc = implSuperCand;
                 }
             }
             if (bbdDesc != null) {
@@ -470,14 +503,7 @@ public final class LiquidGlassResolver {
                 if (!match1 && !match2 && !match3) continue;
                 if (match1) match1Candidates.add(m);
 
-                boolean callsCreateBlur = false;
-                for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
-                        desc, m.name, m.paramDescs, renderEffectDesc)) {
-                    if ("createBlurEffect".equals(ref.name)) {
-                        callsCreateBlur = true;
-                        break;
-                    }
-                }
+                boolean callsCreateBlur = callsCreateBlurEffect(scanner, desc, m, renderEffectDesc);
                 if (!callsCreateBlur) continue;
                 if (match1 && oneArgBlur == null) oneArgBlur = m;
                 else if (match2 && twoArgBlur == null) twoArgBlur = m;
@@ -677,7 +703,41 @@ public final class LiquidGlassResolver {
         return matched != null;
     }
 
+    private static boolean callsCreateBlurEffect(
+            DexScanner scanner, String desc, DexScanner.MethodInfo m, String renderEffectDesc) {
+        for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(desc, m.name, m.paramDescs, null)) {
+            if (renderEffectDesc.equals(ref.ownerDesc) && "createBlurEffect".equals(ref.name)) {
+                return true;
+            }
+            // R8 API-31 outlining (e.g. Nullgram, Turrit): 1-hop static helper returning RenderEffect
+            if (renderEffectDesc.equals(ref.returnDesc)
+                    && !ref.ownerDesc.startsWith("Landroid/") && !ref.ownerDesc.startsWith("Ljava/")
+                    && ref.paramDescs.length >= 2
+                    && "F".equals(ref.paramDescs[0]) && "F".equals(ref.paramDescs[1])) {
+                for (DexScanner.MethodRef inner : scanner.getCalledMethodsInMethod(
+                        ref.ownerDesc, ref.name, ref.paramDescs, renderEffectDesc)) {
+                    if ("createBlurEffect".equals(inner.name)) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
     private static void resolveActionBarGlass(MappingContext ctx, DexScanner scanner, String rpDescHint) {
+        String bfDescEarly = ctx.resolvedDescOrRaw(ClassNames.BASE_FRAGMENT);
+        if (bfDescEarly != null && !ctx.fieldMap.containsKey("BaseFragment#resourceProvider")) {
+            if (MappingContext.hasFieldNamed(scanner, bfDescEarly, "resourceProvider")) {
+                ctx.addField("BaseFragment", "resourceProvider", "resourceProvider");
+            } else if (rpDescHint != null) {
+                String rpFieldEarly = scanner.findSingleField(bfDescEarly, false, rpDescHint);
+                if (rpFieldEarly != null) {
+                    ctx.addField("BaseFragment", "resourceProvider", rpFieldEarly);
+                }
+            }
+        }
+
         String abDesc = ctx.resolvedDescOrRaw(ClassNames.ACTION_BAR);
         String bbdDesc = ctx.resolvedDescOrRaw(ClassNames.BLURRED_BACKGROUND_DRAWABLE);
         if (abDesc == null || bbdDesc == null) return;
@@ -720,7 +780,12 @@ public final class LiquidGlassResolver {
                 }
             }
         }
-        if (setupMeth == null) return;
+        if (setupMeth == null) {
+            // Forks with BlurredBackgroundDrawable but without ActionBar#setupGlass (e.g. Nullgram):
+            // resolve BBD setPadding/setRadius/setColorProvider and Factory#create directly from bbdDesc.
+            resolveStandaloneBbdMethods(ctx, scanner, bbdDesc);
+            return;
+        }
 
         String factoryDesc = setupMeth.paramDescs[0];
         String colorProviderDesc = setupMeth.paramDescs[1];
@@ -937,7 +1002,7 @@ public final class LiquidGlassResolver {
         }
 
         String bfDesc = ctx.resolvedDescOrRaw(ClassNames.BASE_FRAGMENT);
-        if (bfDesc != null) {
+        if (bfDesc != null && !ctx.fieldMap.containsKey("BaseFragment#resourceProvider")) {
             String rpField = null;
             if (MappingContext.hasFieldNamed(scanner, bfDesc, "resourceProvider")) {
                 rpField = "resourceProvider";
@@ -966,6 +1031,57 @@ public final class LiquidGlassResolver {
                 ctx.addField("DialogsActivity", "iBlur3FactoryGlass", factoryGlassField);
             }
         }
+    }
+
+    private static void resolveStandaloneBbdMethods(MappingContext ctx, DexScanner scanner, String bbdDesc) {
+        final String fBbd = bbdDesc;
+        final String[] foundFactory = new String[2];
+        final String[] foundColorProv = new String[1];
+        scanner.findClassByPredicate(null, (desc, fields, methods) -> {
+            if (desc.equals(fBbd)) return false;
+            for (DexScanner.MethodInfo m : methods) {
+                if (!m.isStatic && fBbd.equals(m.returnDesc) && m.paramDescs.length == 3
+                        && "Landroid/view/View;".equals(m.paramDescs[0])
+                        && "Z".equals(m.paramDescs[2])
+                        && m.paramDescs[1].startsWith("L")
+                        && !m.paramDescs[1].startsWith("Landroid/") && !m.paramDescs[1].startsWith("Ljava/")) {
+                    foundFactory[0] = desc;
+                    foundFactory[1] = m.name;
+                    foundColorProv[0] = m.paramDescs[1];
+                    return true;
+                }
+            }
+            return false;
+        });
+        if (foundFactory[0] != null) {
+            ctx.addClass(ClassNames.BLURRED_BACKGROUND_FACTORY, foundFactory[0]);
+            ctx.addMethod("BlurredBackgroundDrawableViewFactory", "create", foundFactory[1]);
+        }
+        if (foundColorProv[0] != null) {
+            ctx.addClass(ClassNames.BLURRED_BACKGROUND_COLOR_PROVIDER, foundColorProv[0]);
+            for (DexScanner.MethodInfo m : scanner.getMethods(bbdDesc)) {
+                if (m.isStatic || m.paramDescs.length != 1) continue;
+                if (!"V".equals(m.returnDesc) && !bbdDesc.equals(m.returnDesc)) continue;
+                if (foundColorProv[0].equals(m.paramDescs[0])) {
+                    ctx.addMethod("BlurredBackgroundDrawable", "setColorProvider", m.name);
+                    break;
+                }
+            }
+        }
+        String setPadding = MappingContext.hasMethodNamed(scanner, bbdDesc, "setPadding") ? "setPadding" : null;
+        String setRadius = MappingContext.hasMethodNamed(scanner, bbdDesc, "setRadius") ? "setRadius" : null;
+        for (DexScanner.MethodInfo m : scanner.getMethods(bbdDesc)) {
+            if (m.isStatic || m.paramDescs.length != 1) continue;
+            if (!"V".equals(m.returnDesc) && !bbdDesc.equals(m.returnDesc)) continue;
+            if (setPadding == null && "I".equals(m.paramDescs[0]) && m.getInsnsSize() >= 4 && m.getInsnsSize() <= 25
+                    && !"setAlpha".equals(m.name)) {
+                setPadding = m.name;
+            } else if (setRadius == null && "F".equals(m.paramDescs[0]) && m.getInsnsSize() >= 4 && m.getInsnsSize() <= 25) {
+                setRadius = m.name;
+            }
+        }
+        if (setPadding != null) ctx.addMethod("BlurredBackgroundDrawable", "setPadding", setPadding);
+        if (setRadius != null) ctx.addMethod("BlurredBackgroundDrawable", "setRadius", setRadius);
     }
 
     private static void resolveMessageDrawable(MappingContext ctx, DexScanner scanner) {

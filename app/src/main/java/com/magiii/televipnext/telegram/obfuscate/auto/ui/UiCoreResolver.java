@@ -179,7 +179,19 @@ public final class UiCoreResolver {
             });
         }
 
-        if (factoryDesc == null || uItemDescHolder[0] == null) return;
+        if (factoryDesc == null || uItemDescHolder[0] == null) {
+            // Classic-UI forks rebased on TG 13.4+ (e.g. Nullgram) still ship UItem without SettingsActivity
+            String fallbackUItem = MappingContext.hasClass(scanner, "Lorg/telegram/ui/Components/UItem;")
+                    ? "Lorg/telegram/ui/Components/UItem;"
+                    : scanner.findClassByStrings(null, null, "UItemFactory was not setuped: ");
+            if (fallbackUItem != null) {
+                ctx.addClass(ClassNames.UITEM, fallbackUItem);
+                if (MappingContext.hasFieldNamed(scanner, fallbackUItem, "id")) ctx.addField("UItem", "id", "id");
+                if (MappingContext.hasFieldNamed(scanner, fallbackUItem, "text")) ctx.addField("UItem", "text", "text");
+                if (MappingContext.hasFieldNamed(scanner, fallbackUItem, "subtext")) ctx.addField("UItem", "subtext", "subtext");
+            }
+            return;
+        }
         final String resolvedFactoryDesc = factoryDesc;
         String uItemDesc = uItemDescHolder[0];
 
@@ -188,12 +200,14 @@ public final class UiCoreResolver {
         ctx.addClass(ClassNames.UITEM, uItemDesc);
 
         // Find bindView on Factory: (View, UItem, Z, ...) -> V
+        String[] factoryBindParams = null;
         for (DexScanner.MethodInfo m : scanner.getMethods(factoryDesc)) {
             if (!m.isStatic && "V".equals(m.returnDesc) && m.paramDescs.length >= 3
                     && "Landroid/view/View;".equals(m.paramDescs[0])
                     && uItemDesc.equals(m.paramDescs[1])
                     && "Z".equals(m.paramDescs[2])) {
                 factoryBindName[0] = m.name;
+                factoryBindParams = m.paramDescs;
                 break;
             }
         }
@@ -201,24 +215,37 @@ public final class UiCoreResolver {
             ctx.addMethod("SettingsActivity$SettingCell$Factory", "bindView", factoryBindName[0]);
         }
 
-        // Primary (Telegram 13.4+ R8-repackaged & standard): resolve SettingCell from Factory#createView constructor call
+        // Primary (Telegram 13.4+ R8-repackaged & standard): check covariant createView return type first
+        // (avoids Java synthetic bridge collision on Telegraph), then fall back to createView <init> scan.
         String settingCellDesc = null;
         for (DexScanner.MethodInfo m : scanner.getMethods(factoryDesc)) {
-            if (m.isStatic
-                    || (!"Landroid/view/View;".equals(m.returnDesc) && !MappingContext.isViewSubclass(scanner, m.returnDesc))
-                    || m.paramDescs.length < 1 || !"Landroid/content/Context;".equals(m.paramDescs[0])) {
+            if (m.isStatic || m.paramDescs.length < 1 || !"Landroid/content/Context;".equals(m.paramDescs[0])) {
                 continue;
             }
-            for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
-                    factoryDesc, m.name, m.paramDescs, null)) {
-                if ("<init>".equals(ref.name)
-                        && MappingContext.isViewSubclass(scanner, ref.ownerDesc)
-                        && !scanner.getFields(ref.ownerDesc).isEmpty()) {
-                    settingCellDesc = ref.ownerDesc;
-                    break;
-                }
+            if (MappingContext.isViewSubclass(scanner, m.returnDesc)
+                    && !scanner.getFields(m.returnDesc).isEmpty()) {
+                settingCellDesc = m.returnDesc;
+                break;
             }
-            if (settingCellDesc != null) break;
+        }
+        if (settingCellDesc == null) {
+            for (DexScanner.MethodInfo m : scanner.getMethods(factoryDesc)) {
+                if (m.isStatic
+                        || (!"Landroid/view/View;".equals(m.returnDesc) && !MappingContext.isViewSubclass(scanner, m.returnDesc))
+                        || m.paramDescs.length < 1 || !"Landroid/content/Context;".equals(m.paramDescs[0])) {
+                    continue;
+                }
+                for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
+                        factoryDesc, m.name, m.paramDescs, null)) {
+                    if ("<init>".equals(ref.name)
+                            && MappingContext.isViewSubclass(scanner, ref.ownerDesc)
+                            && !scanner.getFields(ref.ownerDesc).isEmpty()) {
+                        settingCellDesc = ref.ownerDesc;
+                        break;
+                    }
+                }
+                if (settingCellDesc != null) break;
+            }
         }
         // Fallback for nested Factory subclasses when createView delegates indirectly
         if (settingCellDesc == null) {
@@ -263,6 +290,17 @@ public final class UiCoreResolver {
                     }
                 }
 
+                if (iconField == null && factoryBindName[0] != null && factoryBindParams != null) {
+                    // When SettingCell#set is R8-inlined into Factory#bindView (e.g. iMe), read iconView directly there
+                    for (DexScanner.FieldInfo f : scanner.getReadInstanceFieldsInMethod(
+                            factoryDesc, factoryBindName[0], factoryBindParams, settingCellDesc)) {
+                        if (!f.isStatic && ("Landroid/widget/ImageView;".equals(f.typeDesc)
+                                || scanner.isSubclassOf(f.typeDesc, "Landroid/widget/ImageView;"))) {
+                            iconField = f.name;
+                            break;
+                        }
+                    }
+                }
                 if (iconField == null) {
                     String uniqueImgField = null;
                     int imgCount = 0;
@@ -912,12 +950,13 @@ public final class UiCoreResolver {
         }
         ctx.addField("RecyclerView", "mLayout", mLayoutField);
 
-        // LinearLayoutManager & scrollToPositionWithOffset
+        // LinearLayoutManager & scrollToPositionWithOffset (supports R8 vertical merge into LayoutManager)
         String llmDesc = "Landroidx/recyclerview/widget/LinearLayoutManager;";
-        if (!MappingContext.hasClass(scanner, llmDesc)) {
-            llmDesc = lmDesc != null
-                    ? scanner.findClassByStrings(null, lmDesc, "invalid orientation:")
-                    : null;
+        if (!MappingContext.hasClass(scanner, llmDesc) && lmDesc != null) {
+            llmDesc = scanner.findClassByStrings(null, lmDesc, "invalid orientation:");
+            if (llmDesc == null && scanner.findMethodByString(lmDesc, "invalid orientation:", false, "V", "I") != null) {
+                llmDesc = lmDesc;
+            }
         }
         if (llmDesc != null) {
             ctx.addClass("androidx.recyclerview.widget.LinearLayoutManager", llmDesc);

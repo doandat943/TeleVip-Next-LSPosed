@@ -628,6 +628,7 @@ public final class PrivacyShieldHooks {
                 if (!cfg.enabled || !cfg.dontShareNumberByDefault) return;
                 if (param.thisObject == null) return;
                 try {
+                    Class<?> checkBoxCls = ClassLoad.getClass("org.telegram.ui.Cells.CheckBoxCell", Utils.classLoader, false);
                     String setCheckedMapped = Obfuscate.getMethodName("CheckBoxCell", "setChecked");
                     for (Field f : param.thisObject.getClass().getDeclaredFields()) {
                         if (Modifier.isStatic(f.getModifiers())) continue;
@@ -635,10 +636,11 @@ public final class PrivacyShieldHooks {
                         f.setAccessible(true);
                         Object cell = f.get(param.thisObject);
                         if (cell == null) continue;
+                        boolean isCheckBox = (checkBoxCls != null && checkBoxCls.isInstance(cell))
+                                || cell.getClass().getSimpleName().contains("CheckBoxCell");
+                        if (!isCheckBox) continue;
                         Method setChecked = findSetCheckedMethod(cell.getClass(), setCheckedMapped);
-                        if (setChecked != null
-                                && (f.getType().getSimpleName().contains("CheckBoxCell")
-                                        || setCheckedMapped != null && setCheckedMapped.equals(setChecked.getName()))) {
+                        if (setChecked != null) {
                             setChecked.invoke(cell, false, false);
                         }
                     }
@@ -799,6 +801,17 @@ public final class PrivacyShieldHooks {
             Method m = ReflectHelper.findMethodExactIfExists(scCls, name, String.class);
             if (m != null && Modifier.isStatic(m.getModifiers()) && m.getReturnType() == boolean.class) {
                 return m;
+            }
+        }
+        if (mapped != null && !mapped.isEmpty()) {
+            for (Method m : scCls.getDeclaredMethods()) {
+                if (mapped.equals(m.getName())
+                        && Modifier.isStatic(m.getModifiers())
+                        && m.getReturnType() == boolean.class
+                        && m.getParameterCount() >= 1
+                        && m.getParameterTypes()[0] == String.class) {
+                    return m;
+                }
             }
         }
         Method unique = null;

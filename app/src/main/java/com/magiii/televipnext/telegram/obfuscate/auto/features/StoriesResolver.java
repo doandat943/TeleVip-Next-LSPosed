@@ -220,8 +220,12 @@ public final class StoriesResolver {
             String isPremMethod = ctx.methodMap.getOrDefault("UserConfig#isPremium", "isPremium");
             if (currentStoryField != null && ucDesc != null) {
                 for (DexScanner.MethodInfo m : scanner.getMethods(psvDesc)) {
-                    if (m.isStatic || !"V".equals(m.returnDesc) || m.paramDescs.length != 1
-                            || !menuParamDescHolder[0].equals(m.paramDescs[0])) {
+                    boolean inst1 = !m.isStatic && "V".equals(m.returnDesc) && m.paramDescs.length == 1
+                            && menuParamDescHolder[0].equals(m.paramDescs[0]);
+                    boolean stat2 = m.isStatic && "V".equals(m.returnDesc) && m.paramDescs.length == 2
+                            && psvDesc.equals(m.paramDescs[0])
+                            && menuParamDescHolder[0].equals(m.paramDescs[1]);
+                    if (!inst1 && !stat2) {
                         continue;
                     }
                     if (!m.readsFieldNamed(currentStoryField)) continue;
@@ -236,7 +240,7 @@ public final class StoriesResolver {
                     }
                     if (callsPrem) {
                         ctx.addMethod("PeerStoriesView", "createStealthModeItem", m.name);
-                        break;
+                        if (inst1) break;
                     }
                 }
             }
@@ -259,10 +263,15 @@ public final class StoriesResolver {
 
         String chatDesc = ctx.resolvedDescOrRaw(ClassNames.TLRPC_CHAT);
         String storyItemDesc = ctx.resolvedDescOrRaw("org.telegram.tgnet.tl.TL_stories$StoryItem");
+        String tlPeerDesc = ctx.resolvedDescOrRaw("org.telegram.tgnet.TLRPC$Peer");
+        String tlObjDesc = ctx.resolvedDescOrRaw(ClassNames.TL_OBJECT);
+        String ucDesc = ctx.resolvedDescOrRaw(ClassNames.USER_CONFIG);
         String exactCanPostLong = null;
         String fallbackCanPostLong = null;
         String exactCanPostChat = null;
         List<DexScanner.MethodInfo> canPostChatCands = new ArrayList<>();
+        DexScanner.MethodInfo fallbackHasSelf = null;
+        DexScanner.MethodInfo fallbackHasForDialog = null;
 
         for (DexScanner.MethodInfo m : scMethods) {
             if (m.isStatic) continue;
@@ -291,8 +300,25 @@ public final class StoriesResolver {
                     } else if (readsStories) {
                         ctx.addMethod("StoriesController", "hasSelfStories", m.name);
                         hasZeroMethods.add(m.name);
-                    } else if (sz >= 40) {
-                        hasZeroMethods.add(m.name);
+                    } else {
+                        if (ucDesc != null && fallbackHasSelf == null && sz >= 25 && sz <= 90) {
+                            boolean readsUcLong = false;
+                            boolean readsPeerStoriesList = false;
+                            for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(storiesCtrlDesc, m.name, new String[0], null)) {
+                                if (ucDesc.equals(rf.ownerDesc) && "J".equals(rf.typeDesc)) {
+                                    readsUcLong = true;
+                                } else if ("Ljava/util/ArrayList;".equals(rf.typeDesc)
+                                        && isPeerStoriesDesc(ctx, scanner, rf.ownerDesc)) {
+                                    readsPeerStoriesList = true;
+                                }
+                            }
+                            if (readsUcLong && readsPeerStoriesList) {
+                                fallbackHasSelf = m;
+                            }
+                        }
+                        if (sz >= 40) {
+                            hasZeroMethods.add(m.name);
+                        }
                     }
                 } else if (m.paramDescs.length == 1 && "J".equals(m.paramDescs[0])) {
                     if ("canPostStories".equals(m.name)) {
@@ -302,16 +328,34 @@ public final class StoriesResolver {
                         if (bestHasForDialog == null || sz < bestHasForDialog.getInsnsSize()) {
                             bestHasForDialog = m;
                         }
-                    } else if (exactCanPostLong == null && fallbackCanPostLong == null && !getPeerSet.isEmpty()
-                            && sz >= 60 && sz <= 90 && !m.readsFieldNamed("stories")) {
+                    } else {
                         boolean callsGetPeer = false;
-                        for (DexScanner.MethodRef mr : scanner.getCalledMethodsInMethod(storiesCtrlDesc, m.name, m.paramDescs, storiesCtrlDesc)) {
-                            if (getPeerSet.contains(mr.name)) {
-                                callsGetPeer = true;
-                                break;
+                        int selfLongBoolCalls = 0;
+                        if (!getPeerSet.isEmpty()) {
+                            for (DexScanner.MethodRef mr : scanner.getCalledMethodsInMethod(storiesCtrlDesc, m.name, m.paramDescs, storiesCtrlDesc)) {
+                                if (getPeerSet.contains(mr.name)) {
+                                    callsGetPeer = true;
+                                } else if ("Z".equals(mr.returnDesc) && mr.paramDescs.length == 1 && "J".equals(mr.paramDescs[0])
+                                        && !m.name.equals(mr.name)) {
+                                    selfLongBoolCalls++;
+                                }
                             }
                         }
-                        if (!callsGetPeer) {
+                        if (callsGetPeer && selfLongBoolCalls >= 2) {
+                            // Obfuscated PeerStories#stories fallback (e.g. iMe, Nekogram)
+                            boolean readsPeerStoriesList = false;
+                            for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(storiesCtrlDesc, m.name, m.paramDescs, null)) {
+                                if ("Ljava/util/ArrayList;".equals(rf.typeDesc) && isPeerStoriesDesc(ctx, scanner, rf.ownerDesc)) {
+                                    readsPeerStoriesList = true;
+                                    break;
+                                }
+                            }
+                            if (readsPeerStoriesList
+                                    && (fallbackHasForDialog == null || sz < fallbackHasForDialog.getInsnsSize())) {
+                                fallbackHasForDialog = m;
+                            }
+                        } else if (exactCanPostLong == null && fallbackCanPostLong == null && !getPeerSet.isEmpty()
+                                && sz >= 60 && sz <= 90 && !m.readsFieldNamed("stories") && !callsGetPeer) {
                             fallbackCanPostLong = m.name;
                         }
                     }
@@ -347,7 +391,9 @@ public final class StoriesResolver {
                         && !m.paramDescs[2].startsWith("Ljava/")
                         && !m.paramDescs[2].startsWith("Lorg/telegram/tgnet/")) {
                     ctx.addMethod("StoriesController", "sendReaction", m.name);
-                } else if (m.paramDescs.length == 1 && m.paramDescs[0].contains("TL_updateStory")) {
+                } else if (m.paramDescs.length == 1
+                        && (m.paramDescs[0].contains("TL_updateStory")
+                                || isUpdateStoryDesc(scanner, m.paramDescs[0], tlObjDesc, tlPeerDesc, storyItemDesc))) {
                     ctx.addMethod("StoriesController", "processUpdate", m.name);
                 } else if (m.paramDescs.length == 1 && isPeerStoriesDesc(ctx, scanner, m.paramDescs[0])
                         && sz >= 40 && sz <= 300) {
@@ -373,6 +419,15 @@ public final class StoriesResolver {
                     storiesListDesc = m.returnDesc;
                 }
             }
+        }
+        if (!ctx.methodMap.containsKey("StoriesController#hasSelfStories") && fallbackHasSelf != null) {
+            ctx.addMethod("StoriesController", "hasSelfStories", fallbackHasSelf.name);
+            if (!hasZeroMethods.contains(fallbackHasSelf.name)) {
+                hasZeroMethods.add(fallbackHasSelf.name);
+            }
+        }
+        if (bestHasForDialog == null && fallbackHasForDialog != null) {
+            bestHasForDialog = fallbackHasForDialog;
         }
 
         String chosenCanPostLong = exactCanPostLong != null ? exactCanPostLong : fallbackCanPostLong;
@@ -456,33 +511,44 @@ public final class StoriesResolver {
             });
             if (smlDesc != null) {
                 ctx.addClass(ClassNames.SHARED_MEDIA_LAYOUT, smlDesc);
-                for (DexScanner.MethodInfo m : scanner.getMethods(smlDesc)) {
-                    if (m.isStatic || !"V".equals(m.returnDesc) || m.paramDescs.length != 1
-                            || !"Z".equals(m.paramDescs[0]) || m.getInsnsSize() <= 1000) continue;
-                    List<String> zc = new ArrayList<>();
-                    for (DexScanner.MethodRef mr : scanner.getCalledMethodsInMethod(smlDesc, m.name, m.paramDescs, smlDesc)) {
-                        if ("Z".equals(mr.returnDesc) && mr.paramDescs.length == 0) {
-                            zc.add(mr.name);
-                        }
-                    }
-                    if (zc.size() >= 8 && zc.size() <= 15) {
-                        String m0 = zc.get(0);
-                        String m1 = zc.get(1);
-                        if (!m0.equals(m1) && !zc.get(2).equals(m0)) {
-                            int m0Count = 0;
-                            for (String z : zc) if (m0.equals(z)) m0Count++;
-                            boolean repeatedPair = false;
-                            for (int i = 3; i + 1 < zc.size(); i++) {
-                                if (m0.equals(zc.get(i)) && m1.equals(zc.get(i + 1))) {
-                                    repeatedPair = true;
-                                    break;
+                if (MappingContext.hasZeroArgMethodNamed(scanner, smlDesc, "includeStories")) {
+                    ctx.addMethod("SharedMediaLayout", "includeStories", "includeStories");
+                } else {
+                    String matchedIncludeStories = null;
+                    for (int pass = 0; pass < 2 && matchedIncludeStories == null; pass++) {
+                        int maxZc = pass == 0 ? 15 : 25;
+                        for (DexScanner.MethodInfo m : scanner.getMethods(smlDesc)) {
+                            if (m.isStatic || !"V".equals(m.returnDesc) || m.paramDescs.length != 1
+                                    || !"Z".equals(m.paramDescs[0]) || m.getInsnsSize() <= 1000) continue;
+                            List<String> zc = new ArrayList<>();
+                            for (DexScanner.MethodRef mr : scanner.getCalledMethodsInMethod(smlDesc, m.name, m.paramDescs, smlDesc)) {
+                                if ("Z".equals(mr.returnDesc) && mr.paramDescs.length == 0) {
+                                    zc.add(mr.name);
                                 }
                             }
-                            if (m0Count >= 4 && repeatedPair) {
-                                ctx.addMethod("SharedMediaLayout", "includeStories", m1);
-                                break;
+                            if (zc.size() >= 8 && zc.size() <= maxZc) {
+                                String m0 = zc.get(0);
+                                String m1 = zc.get(1);
+                                if (!m0.equals(m1) && !zc.get(2).equals(m0)) {
+                                    int m0Count = 0;
+                                    for (String z : zc) if (m0.equals(z)) m0Count++;
+                                    boolean repeatedPair = false;
+                                    for (int i = 3; i + 1 < zc.size(); i++) {
+                                        if (m0.equals(zc.get(i)) && m1.equals(zc.get(i + 1))) {
+                                            repeatedPair = true;
+                                            break;
+                                        }
+                                    }
+                                    if (m0Count >= 4 && repeatedPair) {
+                                        matchedIncludeStories = m1;
+                                        break;
+                                    }
+                                }
                             }
                         }
+                    }
+                    if (matchedIncludeStories != null) {
+                        ctx.addMethod("SharedMediaLayout", "includeStories", matchedIncludeStories);
                     }
                 }
 
@@ -556,7 +622,10 @@ public final class StoriesResolver {
                 } else if ("V".equals(m.returnDesc) && m.paramDescs.length == 1 && "F".equals(m.paramDescs[0])) {
                     if ("setOverscroll".equals(m.name)) {
                         dscSetOverscroll = "setOverscroll";
-                    } else if (dscSetOverscroll == null) {
+                    } else if (dscSetOverscroll == null
+                            && !isAndroidViewFloatOverride(m.name)
+                            && m.getInsnsSize() >= 10
+                            && callsInvalidate(scanner, dscDesc, m)) {
                         dscSetOverscroll = m.name;
                     }
                 }
@@ -593,16 +662,42 @@ public final class StoriesResolver {
                         ? "titleView" : null;
                 String animSetValueMethod = null;
                 String animFloatFld = null;
+                List<DexScanner.MethodRef> dscSelfHelpers = new ArrayList<>();
                 for (DexScanner.MethodRef mr : scanner.getCalledMethodsInMethod(
                         dscDesc, dscUpdateItems, new String[]{"Z", "Z"}, null)) {
-                    if (dscDesc.equals(mr.ownerDesc)) continue;
-                    if ("V".equals(mr.returnDesc) && mr.paramDescs.length == 3
+                    if (dscDesc.equals(mr.ownerDesc)) {
+                        if ("V".equals(mr.returnDesc)
+                                && ((mr.paramDescs.length == 2 && "Ljava/lang/CharSequence;".equals(mr.paramDescs[0]) && "Z".equals(mr.paramDescs[1]))
+                                        || (mr.paramDescs.length == 1 && "Z".equals(mr.paramDescs[0])))) {
+                            dscSelfHelpers.add(mr);
+                        }
+                        continue;
+                    }
+                    boolean isSetText3 = "V".equals(mr.returnDesc) && mr.paramDescs.length == 3
                             && "Ljava/lang/CharSequence;".equals(mr.paramDescs[0])
                             && "Z".equals(mr.paramDescs[1])
-                            && "Z".equals(mr.paramDescs[2])) {
-                        ctx.addMethod("AnimatedTextView", "setText", mr.name);
+                            && "Z".equals(mr.paramDescs[2]);
+                    boolean isSetText2 = "V".equals(mr.returnDesc) && mr.paramDescs.length == 2
+                            && "Ljava/lang/CharSequence;".equals(mr.paramDescs[0])
+                            && "Z".equals(mr.paramDescs[1]);
+                    if (isSetText3 || isSetText2) {
+                        if (isSetText3 || !ctx.methodMap.containsKey("AnimatedTextView#setText")) {
+                            ctx.addMethod("AnimatedTextView", "setText", mr.name);
+                        }
                         if (titleViewFld == null) {
                             titleViewFld = scanner.findSingleField(dscDesc, false, mr.ownerDesc);
+                            if (titleViewFld == null) {
+                                Set<String> readMatches = new LinkedHashSet<>();
+                                for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(
+                                        dscDesc, dscUpdateItems, new String[]{"Z", "Z"}, dscDesc)) {
+                                    if (mr.ownerDesc.equals(rf.typeDesc)) {
+                                        readMatches.add(rf.name);
+                                    }
+                                }
+                                if (readMatches.size() == 1) {
+                                    titleViewFld = readMatches.iterator().next();
+                                }
+                            }
                         }
                     } else if (animFloatFld == null && "V".equals(mr.returnDesc)
                             && mr.paramDescs.length == 2
@@ -615,6 +710,27 @@ public final class StoriesResolver {
                         }
                     }
                 }
+                if (animFloatFld == null && !dscSelfHelpers.isEmpty()) {
+                    // 1-hop helper fallback (e.g. Turrit DialogStoriesCell#updateTitleVisibility)
+                    for (DexScanner.MethodRef helper : dscSelfHelpers) {
+                        for (DexScanner.MethodRef mr : scanner.getCalledMethodsInMethod(
+                                dscDesc, helper.name, helper.paramDescs, null)) {
+                            if (dscDesc.equals(mr.ownerDesc)) continue;
+                            if ("V".equals(mr.returnDesc) && mr.paramDescs.length == 2
+                                    && "Z".equals(mr.paramDescs[0]) && "Z".equals(mr.paramDescs[1])
+                                    && mr.ownerDesc.startsWith("L")
+                                    && !mr.ownerDesc.startsWith("Landroid/") && !mr.ownerDesc.startsWith("Ljava/")) {
+                                String candFld = scanner.findSingleField(dscDesc, false, mr.ownerDesc);
+                                if (candFld != null) {
+                                    animFloatFld = candFld;
+                                    animSetValueMethod = mr.name;
+                                    break;
+                                }
+                            }
+                        }
+                        if (animFloatFld != null) break;
+                    }
+                }
                 if (titleViewFld != null) {
                     ctx.addField("DialogStoriesCell", "titleView", titleViewFld);
                 }
@@ -624,26 +740,31 @@ public final class StoriesResolver {
                 }
 
                 String setTitleOverlayName = null;
+                String[] setTitleOverlayParams = null;
                 for (DexScanner.MethodInfo m : scanner.getMethods(daDesc)) {
-                    if (!m.isStatic && "V".equals(m.returnDesc)
-                            && m.paramDescs.length == 3
-                            && "Ljava/lang/String;".equals(m.paramDescs[0])
-                            && "I".equals(m.paramDescs[1])
-                            && "Ljava/lang/Runnable;".equals(m.paramDescs[2])) {
-                        if ("setTitleOverlayText".equals(m.name)) {
-                            setTitleOverlayName = m.name;
-                            break;
+                    if (m.isStatic || !"V".equals(m.returnDesc) || m.paramDescs.length != 3) continue;
+                    boolean hasStr = false, hasInt = false, hasRun = false;
+                    for (String p : m.paramDescs) {
+                        if ("Ljava/lang/String;".equals(p)) hasStr = true;
+                        else if ("I".equals(p)) hasInt = true;
+                        else if ("Ljava/lang/Runnable;".equals(p)) hasRun = true;
+                    }
+                    if (!hasStr || !hasInt || !hasRun) continue;
+                    if ("setTitleOverlayText".equals(m.name)) {
+                        setTitleOverlayName = m.name;
+                        setTitleOverlayParams = m.paramDescs;
+                        break;
+                    }
+                    if (setTitleOverlayName == null) {
+                        boolean touchesDsc = !scanner.getWrittenFieldsInMethod(
+                                daDesc, m.name, m.paramDescs, dscDesc).isEmpty();
+                        if (!touchesDsc && !scanner.getCalledMethodsInMethod(
+                                daDesc, m.name, m.paramDescs, dscDesc).isEmpty()) {
+                            touchesDsc = true;
                         }
-                        if (setTitleOverlayName == null) {
-                            boolean touchesDsc = !scanner.getWrittenFieldsInMethod(
-                                    daDesc, m.name, m.paramDescs, dscDesc).isEmpty();
-                            if (!touchesDsc && !scanner.getCalledMethodsInMethod(
-                                    daDesc, m.name, m.paramDescs, dscDesc).isEmpty()) {
-                                touchesDsc = true;
-                            }
-                            if (touchesDsc) {
-                                setTitleOverlayName = m.name;
-                            }
+                        if (touchesDsc) {
+                            setTitleOverlayName = m.name;
+                            setTitleOverlayParams = m.paramDescs;
                         }
                     }
                 }
@@ -653,10 +774,9 @@ public final class StoriesResolver {
 
                 String hasOverlayFld = MappingContext.hasFieldNamed(scanner, dscDesc, "hasOverlayText")
                         ? "hasOverlayText" : null;
-                if (hasOverlayFld == null && setTitleOverlayName != null) {
+                if (hasOverlayFld == null && setTitleOverlayName != null && setTitleOverlayParams != null) {
                     for (DexScanner.FieldInfo wf : scanner.getWrittenFieldsInMethod(
-                            daDesc, setTitleOverlayName,
-                            new String[]{"Ljava/lang/String;", "I", "Ljava/lang/Runnable;"}, dscDesc)) {
+                            daDesc, setTitleOverlayName, setTitleOverlayParams, dscDesc)) {
                         if ("Z".equals(wf.typeDesc)) {
                             hasOverlayFld = wf.name;
                             break;
@@ -725,6 +845,33 @@ public final class StoriesResolver {
                             ctx.addMethod("DialogsActivity", "getStoriesController", getSc);
                         }
 
+                        if (autoMethodName == null && maxScroll != null) {
+                            // Classic-UI forks (e.g. Nullgram): checkAutoscrollToStories does not read dialogStoriesCell directly
+                            for (DexScanner.MethodInfo m : scanner.getMethods(daDesc)) {
+                                if (m.isStatic || !"Z".equals(m.returnDesc) || m.paramDescs.length != 1
+                                        || !m.paramDescs[0].startsWith("L")) continue;
+                                int sz = m.getInsnsSize();
+                                if (sz <= 50 || sz >= 200) continue;
+                                boolean callsMax = false;
+                                boolean callsCanScroll = false;
+                                for (DexScanner.MethodRef mr : scanner.getCalledMethodsInMethod(daDesc, m.name, m.paramDescs, null)) {
+                                    if (daDesc.equals(mr.ownerDesc) && maxScroll.equals(mr.name)
+                                            && mr.paramDescs.length == 0 && "I".equals(mr.returnDesc)) {
+                                        callsMax = true;
+                                    } else if ("canScrollVertically".equals(mr.name) && mr.paramDescs.length == 1
+                                            && "I".equals(mr.paramDescs[0]) && "Z".equals(mr.returnDesc)) {
+                                        callsCanScroll = true;
+                                    }
+                                }
+                                if (callsMax && callsCanScroll) {
+                                    autoMethodName = m.name;
+                                    autoParamDescs = m.paramDescs;
+                                    ctx.addMethod("DialogsActivity", "checkAutoscrollToStories", m.name);
+                                    break;
+                                }
+                            }
+                        }
+
                         String maxScrollNoSearch = null;
                         if (autoMethodName != null && autoParamDescs != null) {
                             for (DexScanner.MethodRef mr : scanner.getCalledMethodsInMethod(daDesc, autoMethodName, autoParamDescs, daDesc)) {
@@ -741,6 +888,9 @@ public final class StoriesResolver {
                                     break;
                                 }
                             }
+                        }
+                        if (maxScrollNoSearch == null && maxScroll != null && autoMethodName != null) {
+                            maxScrollNoSearch = maxScroll;
                         }
 
                         String hasStFld = null;
@@ -1240,7 +1390,7 @@ public final class StoriesResolver {
         final String[] linkClickMethodHolder = new String[1];
         String linkClickDesc = scanner.findClassByPredicate(null, (desc, fields, methods) -> {
             for (DexScanner.MethodInfo m : methods) {
-                if (!m.isStatic && m.paramDescs.length >= 1
+                if (m.paramDescs.length >= 1
                         && m.usesString("StoryLinkLimitMessage")
                         && callsZeroArgBoolean(scanner, desc, m, ucDesc, isPremMethod)) {
                     linkClickMethodHolder[0] = m.name;
@@ -1253,6 +1403,44 @@ public final class StoriesResolver {
             ctx.addClass(ClassNames.STORY_PAINT_LINK_CLICK, linkClickDesc);
             ctx.addMethod("PaintView$LinkClick", "run", linkClickMethodHolder[0]);
         }
+    }
+
+    private static boolean isAndroidViewFloatOverride(String name) {
+        return "setTranslationY".equals(name)
+                || "setTranslationX".equals(name)
+                || "setAlpha".equals(name)
+                || "setScaleX".equals(name)
+                || "setScaleY".equals(name)
+                || "setRotation".equals(name)
+                || "setElevation".equals(name)
+                || "setMenuItemsOffset".equals(name);
+    }
+
+    private static boolean callsInvalidate(DexScanner scanner, String ownerDesc, DexScanner.MethodInfo m) {
+        if (m.codeOff == 0) return false;
+        for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(ownerDesc, m.name, m.paramDescs, null)) {
+            if ("invalidate".equals(ref.name) && "V".equals(ref.returnDesc) && ref.paramDescs.length == 0) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean isUpdateStoryDesc(
+            DexScanner scanner, String desc, String tlObjDesc, String peerDesc, String storyItemDesc) {
+        if (desc == null || !desc.startsWith("L") || desc.startsWith("Ljava/") || desc.startsWith("Landroid/")) {
+            return false;
+        }
+        if (tlObjDesc == null || peerDesc == null || storyItemDesc == null) return false;
+        if (!scanner.isSubclassOf(desc, tlObjDesc)) return false;
+        int peerCnt = 0, storyCnt = 0, other = 0;
+        for (DexScanner.FieldInfo f : scanner.getFields(desc)) {
+            if (f.isStatic) continue;
+            if (peerDesc.equals(f.typeDesc)) peerCnt++;
+            else if (storyItemDesc.equals(f.typeDesc)) storyCnt++;
+            else other++;
+        }
+        return peerCnt == 1 && storyCnt == 1 && other == 0;
     }
 
     private static boolean isPeerStoriesDesc(MappingContext ctx, DexScanner scanner, String desc) {

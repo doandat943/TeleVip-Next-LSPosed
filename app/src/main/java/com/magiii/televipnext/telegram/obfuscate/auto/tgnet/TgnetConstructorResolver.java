@@ -78,6 +78,8 @@ public final class TgnetConstructorResolver {
         ctorTargets.put(0x570d6f6f, ClassNames.TL_ACCOUNT_GET_WEB_PAGE_PREVIEW);
         ctorTargets.put(0x05f58d0f, ClassNames.TL_CONTACTS_SEARCH);
         ctorTargets.put(0x2c800be5, ClassNames.TL_CONTACTS_IMPORT_CONTACTS);
+        ctorTargets.put(0x2e2e8734, "org.telegram.tgnet.TLRPC$TL_contacts_block");
+        ctorTargets.put(0x68cc1411, "org.telegram.tgnet.TLRPC$TL_contacts_block");
         ctorTargets.put(0x6126a43c, ClassNames.TL_MESSAGES_SEARCH_GLOBAL);
         ctorTargets.put(0xf2c4f24d, ClassNames.TL_CHANNELS_SEARCH_POSTS);
         ctorTargets.put(0xa677244f, ClassNames.TL_AUTH_SEND_CODE);

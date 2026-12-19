@@ -161,6 +161,7 @@ public final class UiDialogsResolver {
                     if (!scanner.isSubclassOf(desc, "Landroid/widget/FrameLayout;")) return false;
                     boolean hasSetEditing = false;
                     boolean hasTabId = false;
+                    boolean hasAddTab = false;
                     for (DexScanner.MethodInfo m : methods) {
                         if (!m.isStatic && "setIsEditing".equals(m.name)
                                 && m.paramDescs.length == 1 && "Z".equals(m.paramDescs[0])) {
@@ -170,9 +171,11 @@ public final class UiDialogsResolver {
                                     || "getFirstTabId".equals(m.name)
                                     || "getCurrentTabId".equals(m.name))) {
                             hasTabId = true;
+                        } else if (isFilterTabsAddTabSig(m)) {
+                            hasAddTab = true;
                         }
                     }
-                    return hasSetEditing && hasTabId;
+                    return hasSetEditing && hasTabId && hasAddTab;
                 };
                 filterTabsDesc = scanner.findClassByPredicate(null, ftPred);
             }
@@ -461,10 +464,16 @@ public final class UiDialogsResolver {
                         continue;
                     }
                     for (DexScanner.MethodInfo m : scanner.getMethods(ref.returnDesc)) {
-                        if (!m.isStatic && m.paramDescs.length == 2
+                        if (m.isStatic || m.returnDesc == null) continue;
+                        boolean sig2 = m.paramDescs.length == 2
+                                && "I".equals(m.paramDescs[0])
+                                && "Landroid/graphics/drawable/Drawable;".equals(m.paramDescs[1]);
+                        boolean sig4 = m.paramDescs.length == 4
                                 && "I".equals(m.paramDescs[0])
                                 && "Landroid/graphics/drawable/Drawable;".equals(m.paramDescs[1])
-                                && m.returnDesc != null) {
+                                && "I".equals(m.paramDescs[2])
+                                && ("Ljava/lang/String;".equals(m.paramDescs[3]) || "Ljava/lang/CharSequence;".equals(m.paramDescs[3]));
+                        if (sig2 || sig4) {
                             boolean itemPkgOk = requireActionBarPkg
                                     ? m.returnDesc.startsWith("Lorg/telegram/ui/ActionBar/")
                                     : (m.returnDesc.startsWith("L")
@@ -483,21 +492,16 @@ public final class UiDialogsResolver {
                     if (menuItemDesc != null) break;
                 }
             }
-            // Fallback (e.g. Telegraph): scan ActionBar's own methods for ActionBarMenu (LinearLayout with addItem(int, Drawable[, int, String/CharSequence]))
+            // Fallback (e.g. Telegraph): scan ActionBar's own methods for ActionBarMenu (never pick getMenu!)
             if (menuItemDesc == null) {
                 for (DexScanner.MethodInfo abm : scanner.getMethods(actionBarDesc)) {
                     if (abm.isStatic || abm.paramDescs.length != 0 || abm.returnDesc == null) continue;
-                    if ("getActionMode".equals(abm.name)) continue;
+                    if ("getActionMode".equals(abm.name) || "getMenu".equals(abm.name)) continue;
                     if (!abm.returnDesc.startsWith("L") || abm.returnDesc.startsWith("Landroid/") || abm.returnDesc.startsWith("Ljava/")) continue;
                     if (!scanner.isSubclassOf(abm.returnDesc, "Landroid/widget/LinearLayout;")) continue;
-                    String createMenuName = ("createMenu".equals(abm.name) || "getMenu".equals(abm.name)) ? abm.name : null;
-                    if (createMenuName == null) {
-                        if (MappingContext.hasMethodNamed(scanner, actionBarDesc, "createMenu")) {
-                            createMenuName = "createMenu";
-                        } else if (MappingContext.hasMethodNamed(scanner, actionBarDesc, "getMenu")) {
-                            createMenuName = "getMenu";
-                        }
-                    }
+                    if (!"createMenu".equals(abm.name) && abm.getInsnsSize() < 15) continue;
+                    String createMenuName = MappingContext.hasZeroArgMethodNamed(scanner, actionBarDesc, "createMenu")
+                            ? "createMenu" : abm.name;
                     for (DexScanner.MethodInfo m : scanner.getMethods(abm.returnDesc)) {
                         if (m.isStatic || m.returnDesc == null) continue;
                         boolean sig2 = m.paramDescs.length == 2
@@ -511,7 +515,7 @@ public final class UiDialogsResolver {
                         if ((sig2 || sig4)
                                 && (scanner.isSubclassOf(m.returnDesc, "Landroid/widget/FrameLayout;")
                                     || scanner.isSubclassOf(m.returnDesc, "Landroid/view/View;"))) {
-                            ctx.addMethod("ActionBar", "createMenu", createMenuName != null ? createMenuName : abm.name);
+                            ctx.addMethod("ActionBar", "createMenu", createMenuName);
                             ctx.addClass(ClassNames.ACTION_BAR_MENU, abm.returnDesc);
                             ctx.addMethod("ActionBarMenu", "addItemDrawable", m.name);
                             menuItemDesc = m.returnDesc;
@@ -652,7 +656,8 @@ public final class UiDialogsResolver {
                         daPerf4 = dm.name;
                     }
                     if (daSelDialogs == null && "Z".equals(dm.returnDesc) && dm.paramDescs.length == 2
-                            && "J".equals(dm.paramDescs[0]) && "Landroid/view/View;".equals(dm.paramDescs[1])) {
+                            && (("J".equals(dm.paramDescs[0]) && "Landroid/view/View;".equals(dm.paramDescs[1]))
+                                    || ("Landroid/view/View;".equals(dm.paramDescs[0]) && "J".equals(dm.paramDescs[1])))) {
                         for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(
                                 dialogsActDesc, dm.name, dm.paramDescs, dialogsActDesc)) {
                             if ("Ljava/util/ArrayList;".equals(rf.typeDesc)) {
@@ -905,6 +910,35 @@ public final class UiDialogsResolver {
                         ctx.addField("DialogsActivity", "proxySubItem", rf.name);
                         break;
                     }
+                }
+            }
+            if (subItemFieldName == null) {
+                if (MappingContext.hasFieldNamed(scanner, dialogsActDesc, "proxySubItem")) {
+                    subItemFieldName = "proxySubItem";
+                } else if (MappingContext.hasFieldNamed(scanner, dialogsActDesc, "proxyMenuSubItem")) {
+                    subItemFieldName = "proxyMenuSubItem";
+                } else {
+                    String updProxyName = ctx.methodMap.get("DialogsActivity#updateProxyButton");
+                    if (updProxyName != null) {
+                        for (DexScanner.MethodInfo dm : scanner.getMethods(dialogsActDesc)) {
+                            if (dm.isStatic || !updProxyName.equals(dm.name) || dm.codeOff == 0) continue;
+                            for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(
+                                    dialogsActDesc, dm.name, dm.paramDescs, dialogsActDesc)) {
+                                if (rf.typeDesc != null && rf.typeDesc.startsWith("L")
+                                        && !rf.typeDesc.startsWith("Landroid/") && !rf.typeDesc.startsWith("Ljava/")
+                                        && scanner.isSubclassOf(rf.typeDesc, "Landroid/widget/FrameLayout;")
+                                        && isActionBarMenuSubItem(scanner, rf.typeDesc)) {
+                                    subItemFieldName = rf.name;
+                                    subItemDesc = rf.typeDesc;
+                                    break;
+                                }
+                            }
+                            if (subItemFieldName != null) break;
+                        }
+                    }
+                }
+                if (subItemFieldName != null) {
+                    ctx.addField("DialogsActivity", "proxySubItem", subItemFieldName);
                 }
             }
             if (overflowItemName == null) {
@@ -1162,6 +1196,35 @@ public final class UiDialogsResolver {
         }
     }
 
+    private static boolean isActionBarMenuSubItem(DexScanner scanner, String desc) {
+        int csVoid = 0;
+        boolean hasDrawable = false;
+        for (DexScanner.MethodInfo m : scanner.getMethods(desc)) {
+            if (m.isStatic || !"V".equals(m.returnDesc) || m.paramDescs.length != 1) continue;
+            if ("Ljava/lang/CharSequence;".equals(m.paramDescs[0])) csVoid++;
+            else if ("Landroid/graphics/drawable/Drawable;".equals(m.paramDescs[0])) hasDrawable = true;
+        }
+        return csVoid >= 2 && hasDrawable;
+    }
+
+    private static boolean isFilterTabsAddTabSig(DexScanner.MethodInfo m) {
+        if (m.isStatic || !"V".equals(m.returnDesc)) return false;
+        if (m.paramDescs.length == 7) {
+            return "I".equals(m.paramDescs[0]) && "I".equals(m.paramDescs[1])
+                    && "Ljava/lang/String;".equals(m.paramDescs[2])
+                    && "Ljava/util/ArrayList;".equals(m.paramDescs[3])
+                    && "Z".equals(m.paramDescs[4]) && "Z".equals(m.paramDescs[5]) && "Z".equals(m.paramDescs[6]);
+        }
+        if (m.paramDescs.length == 8) {
+            return "I".equals(m.paramDescs[0]) && "I".equals(m.paramDescs[1])
+                    && "Ljava/lang/String;".equals(m.paramDescs[2])
+                    && "Ljava/lang/String;".equals(m.paramDescs[3])
+                    && "Ljava/util/ArrayList;".equals(m.paramDescs[4])
+                    && "Z".equals(m.paramDescs[5]) && "Z".equals(m.paramDescs[6]) && "Z".equals(m.paramDescs[7]);
+        }
+        return false;
+    }
+
     private static String registerFilterTabsViewMembers(
             MappingContext ctx, DexScanner scanner, String filterTabsDesc) {
         ctx.addClass(ClassNames.FILTER_TABS_VIEW, filterTabsDesc);
@@ -1172,9 +1235,15 @@ public final class UiDialogsResolver {
             ctx.addField("FilterTabsView", "tabs", ftvTabsField);
         }
         String ftvAddTab = MappingContext.hasMethodNamed(scanner, filterTabsDesc, "addTab")
-                ? "addTab"
-                : scanner.findSingleMethod(filterTabsDesc, false, "V",
-                "I", "I", "Ljava/lang/String;", "Ljava/util/ArrayList;", "Z", "Z", "Z");
+                ? "addTab" : null;
+        if (ftvAddTab == null) {
+            for (DexScanner.MethodInfo m : scanner.getMethods(filterTabsDesc)) {
+                if (isFilterTabsAddTabSig(m)) {
+                    ftvAddTab = m.name;
+                    break;
+                }
+            }
+        }
         String ftvHasTab = MappingContext.hasMethodNamed(scanner, filterTabsDesc, "hasTab")
                 ? "hasTab"
                 : scanner.findSingleMethod(filterTabsDesc, false, "Z", "I");
@@ -1289,41 +1358,96 @@ public final class UiDialogsResolver {
             String updTabsMeta) {
         if (filterTabsDesc == null || dialogsActDesc == null) return;
         String delDesc = findFilterTabsDelegateType(scanner, filterTabsDesc);
-        if (delDesc == null) return;
-
         String getTabCounterName = null;
         Set<String> ifaceSigs = new HashSet<>();
-        for (DexScanner.MethodInfo m : scanner.getMethods(delDesc)) {
-            if (m.isStatic || m.name.startsWith("<")) continue;
-            ifaceSigs.add(methodSig(m));
-            if (m.paramDescs.length == 1 && "I".equals(m.paramDescs[0]) && "I".equals(m.returnDesc)) {
-                getTabCounterName = m.name;
+        if (delDesc != null) {
+            for (DexScanner.MethodInfo m : scanner.getMethods(delDesc)) {
+                if (m.isStatic || m.name.startsWith("<")) continue;
+                ifaceSigs.add(methodSig(m));
+                if (m.paramDescs.length == 1 && "I".equals(m.paramDescs[0]) && "I".equals(m.returnDesc)) {
+                    getTabCounterName = m.name;
+                }
             }
         }
-        if (ifaceSigs.isEmpty()) return;
 
         List<String> implMatches = new ArrayList<>();
-        scanner.findClassByPredicate(null, (desc, fields, methods) -> {
-            if (desc.equals(delDesc)) return false;
-            boolean hasDialogsField = false;
-            for (DexScanner.FieldInfo fi : fields) {
-                if (!fi.isStatic && dialogsActDesc.equals(fi.typeDesc)) {
-                    hasDialogsField = true;
-                    break;
+        if (delDesc != null && !ifaceSigs.isEmpty()) {
+            final String fDel = delDesc;
+            scanner.findClassByPredicate(null, (desc, fields, methods) -> {
+                if (desc.equals(fDel)) return false;
+                boolean hasDialogsField = false;
+                for (DexScanner.FieldInfo fi : fields) {
+                    if (!fi.isStatic && dialogsActDesc.equals(fi.typeDesc)) {
+                        hasDialogsField = true;
+                        break;
+                    }
+                }
+                if (!hasDialogsField) return false;
+                Set<String> haveSigs = new HashSet<>();
+                for (DexScanner.MethodInfo m : methods) {
+                    if (!m.isStatic && m.codeOff != 0) {
+                        haveSigs.add(methodSig(m));
+                    }
+                }
+                if (haveSigs.containsAll(ifaceSigs)) {
+                    implMatches.add(desc);
+                }
+                return false;
+            });
+            // R8 horizontal class merge fallback (e.g. Nekogram Lg0g;): implements delDesc + getTabCounter calls MessagesController.()ArrayList
+            if (implMatches.isEmpty() && getTabCounterName != null && msgCtrlDesc != null) {
+                final String fTabCounter = getTabCounterName;
+                scanner.findClassByPredicate(null, (desc, fields, methods) -> {
+                    if (desc.equals(fDel) || !scanner.getInterfaces(desc).contains(fDel)) return false;
+                    for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
+                            desc, fTabCounter, new String[]{"I"}, msgCtrlDesc)) {
+                        if (ref.paramDescs.length == 0 && "Ljava/util/ArrayList;".equals(ref.returnDesc)) {
+                            implMatches.add(desc);
+                            break;
+                        }
+                    }
+                    return false;
+                });
+            }
+        } else {
+            // R8 devirtualized delegate fallback (e.g. Nicegram): FilterTabsView invokes (I)I & (F)V directly on concrete impl holding DialogsActivity
+            Set<String> calledOwners = new LinkedHashSet<>();
+            for (DexScanner.MethodInfo fm : scanner.getMethods(filterTabsDesc)) {
+                if (fm.codeOff == 0) continue;
+                for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
+                        filterTabsDesc, fm.name, fm.paramDescs, null)) {
+                    if (ref.ownerDesc != null && !ref.ownerDesc.equals(filterTabsDesc)
+                            && !ref.ownerDesc.startsWith("Landroid/") && !ref.ownerDesc.startsWith("Ljava/")
+                            && "I".equals(ref.returnDesc) && ref.paramDescs.length == 1 && "I".equals(ref.paramDescs[0])) {
+                        calledOwners.add(ref.ownerDesc);
+                    }
                 }
             }
-            if (!hasDialogsField) return false;
-            Set<String> haveSigs = new HashSet<>();
-            for (DexScanner.MethodInfo m : methods) {
-                if (!m.isStatic && m.codeOff != 0) {
-                    haveSigs.add(methodSig(m));
+            for (String cand : calledOwners) {
+                boolean hasDialogsField = false;
+                for (DexScanner.FieldInfo fi : scanner.getFields(cand)) {
+                    if (!fi.isStatic && dialogsActDesc.equals(fi.typeDesc)) {
+                        hasDialogsField = true;
+                        break;
+                    }
+                }
+                if (!hasDialogsField) continue;
+                boolean hasFloatVoid = false;
+                String candCounter = null;
+                for (DexScanner.MethodInfo m : scanner.getMethods(cand)) {
+                    if (m.isStatic || m.codeOff == 0) continue;
+                    if ("V".equals(m.returnDesc) && m.paramDescs.length == 1 && "F".equals(m.paramDescs[0])) {
+                        hasFloatVoid = true;
+                    } else if ("I".equals(m.returnDesc) && m.paramDescs.length == 1 && "I".equals(m.paramDescs[0])) {
+                        candCounter = m.name;
+                    }
+                }
+                if (hasFloatVoid && candCounter != null) {
+                    implMatches.add(cand);
+                    getTabCounterName = candCounter;
                 }
             }
-            if (haveSigs.containsAll(ifaceSigs)) {
-                implMatches.add(desc);
-            }
-            return false;
-        });
+        }
         if (implMatches.size() != 1) return;
 
         String implDesc = implMatches.get(0);

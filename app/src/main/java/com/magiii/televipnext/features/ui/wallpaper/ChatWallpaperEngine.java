@@ -180,10 +180,11 @@ public final class ChatWallpaperEngine {
         String loadWpName = Obfuscate.getMethodName("ChatActivity$ThemeDelegate", "loadWallpaper");
         if (loadWpName != null && !loadWpName.isEmpty()) {
             for (Method m : tdCls.getDeclaredMethods()) {
-                if (!Modifier.isStatic(m.getModifiers()) && loadWpName.equals(m.getName()) && m.getParameterCount() == 3) {
+                if (!Modifier.isStatic(m.getModifiers()) && loadWpName.equals(m.getName())
+                        && (m.getParameterCount() == 3 || m.getParameterCount() == 4)) {
                     m.setAccessible(true);
                     cachedLoadWpMethod = m;
-                    break;
+                    if (m.getParameterCount() == 3) break;
                 }
             }
         }
@@ -191,7 +192,11 @@ public final class ChatWallpaperEngine {
     }
 
     private static Object resolveChatActivityFromDelegate(Object themeDelegate) {
-        return MappedReflect.getObject(themeDelegate, "ChatActivity$ThemeDelegate", "this$0");
+        Object ref = MappedReflect.getObject(themeDelegate, "ChatActivity$ThemeDelegate", "this$0");
+        if (ref instanceof java.lang.ref.WeakReference) {
+            return ((java.lang.ref.WeakReference<?>) ref).get();
+        }
+        return ref;
     }
 
     private static void writeCurrentWallpaperField(Object themeDelegate, Object drawable) {

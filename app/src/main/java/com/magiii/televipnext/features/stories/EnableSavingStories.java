@@ -181,6 +181,9 @@ public class EnableSavingStories {
         if (psvCls == null) return;
         String stealthName = Obfuscate.getMethodName("PeerStoriesView", "createStealthModeItem");
         Method stealthMethod = ReflectHelper.findMethodExactIfExists(psvCls, stealthName, popupLayoutCls);
+        if (stealthMethod == null) {
+            stealthMethod = ReflectHelper.findMethodExactIfExists(psvCls, stealthName, psvCls, popupLayoutCls);
+        }
         if (stealthMethod == null) return;
 
         HMethod.hookMethod(stealthMethod, new BaseMethodHook() {

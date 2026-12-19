@@ -1077,10 +1077,16 @@ public class HideBottomBarTabs {
             if (!scrollToPositionChecked) {
                 scrollToPositionChecked = true;
                 scrollToPositionMethodObj = ReflectHelper.findMethodInHierarchy(vp.getClass(), scrollToPositionMethod, int.class);
+                if (scrollToPositionMethodObj == null) {
+                    scrollToPositionMethodObj = ReflectHelper.findMethodInHierarchy(
+                            vp.getClass(), scrollToPositionMethod, int.class, Boolean.class);
+                }
             }
             if (scrollToPositionMethodObj != null) {
                 try {
-                    Object res = scrollToPositionMethodObj.invoke(vp, pos);
+                    Object res = scrollToPositionMethodObj.getParameterCount() == 2
+                            ? scrollToPositionMethodObj.invoke(vp, pos, null)
+                            : scrollToPositionMethodObj.invoke(vp, pos);
                     scrolled = !(res instanceof Boolean) || (Boolean) res;
                 } catch (Throwable ignored) {
                 }

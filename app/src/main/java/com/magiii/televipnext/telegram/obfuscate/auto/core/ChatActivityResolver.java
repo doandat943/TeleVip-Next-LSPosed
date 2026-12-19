@@ -85,9 +85,10 @@ public final class ChatActivityResolver {
             }
             boolean ttlObf = !MappingContext.hasFieldNamed(scanner, DexScanner.javaToDesc(ClassNames.MESSAGE), "ttl");
             for (DexScanner.MethodInfo m : scanner.getMethods(chatActDesc)) {
-                if (!m.isStatic && !"V".equals(m.returnDesc)) {
-                    boolean nonStdRet = m.returnDesc.startsWith("L")
-                            && !m.returnDesc.startsWith("Ljava/") && !m.returnDesc.startsWith("Landroid/");
+                if ("V".equals(m.returnDesc)) continue;
+                boolean nonStdRet = m.returnDesc.startsWith("L")
+                        && !m.returnDesc.startsWith("Ljava/") && !m.returnDesc.startsWith("Landroid/");
+                if (!m.isStatic) {
                     if (m.paramDescs.length == 2 && msgObjDesc.equals(m.paramDescs[0]) && "Z".equals(m.paramDescs[1])
                             && ((m.readsFieldNamed("ttl") && m.readsFieldNamed("destroyTime"))
                                 || (ttlObf && m.containsConstInt(0x7FFFFFFF) && nonStdRet))) {
@@ -97,6 +98,13 @@ public final class ChatActivityResolver {
                             && (m.readsFieldNamed("ttl") || (ttlObf && nonStdRet))) {
                         ctx.addMethod("ChatActivity", "sendSecretMediaDelete", m.name);
                     }
+                } else if (!ctx.methodMap.containsKey("ChatActivity#sendSecretMediaDelete")
+                        && m.paramDescs.length == 2
+                        && chatActDesc.equals(m.paramDescs[0])
+                        && msgObjDesc.equals(m.paramDescs[1])
+                        && m.containsConstInt(0x7FFFFFFF)
+                        && (m.readsFieldNamed("ttl") || (ttlObf && nonStdRet))) {
+                    ctx.addMethod("ChatActivity", "sendSecretMediaDelete", m.name);
                 }
             }
         }
@@ -232,31 +240,49 @@ public final class ChatActivityResolver {
 
         String getTopicIdM = MappingContext.hasZeroArgMethodNamed(scanner, chatActDesc, "getTopicId")
                 ? "getTopicId" : null;
-        String topicIdFld = MappingContext.hasFieldNamed(scanner, chatActDesc, "topic_id") ? "topic_id" : null;
+        String topicIdFld = MappingContext.hasFieldNamed(scanner, chatActDesc, "topic_id")
+                ? "topic_id"
+                : (MappingContext.hasFieldNamed(scanner, chatActDesc, "threadMessageId") ? "threadMessageId" : null);
         String threadMsgFld = MappingContext.hasFieldNamed(scanner, chatActDesc, "threadMessageObject")
                 ? "threadMessageObject" : null;
+        String isTopicFld = ctx.fieldMap.get("ChatActivity#isTopic");
 
         if (getTopicIdM == null) {
             DexScanner.MethodInfo bestTopicMeth = null;
+            DexScanner.MethodInfo fallbackTopicMeth = null;
             for (DexScanner.MethodInfo m : scanner.getMethods(chatActDesc)) {
                 if (m.isStatic || !"J".equals(m.returnDesc) || m.paramDescs.length != 0) continue;
                 boolean readsTopicLong = false;
+                boolean readsKnownTopicFld = false;
                 boolean readsThreadObj = false;
+                boolean readsIsTopic = false;
                 for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(chatActDesc, m.name, m.paramDescs, chatActDesc)) {
                     if ("J".equals(rf.typeDesc) && !rf.name.equals(dialogIdFld)) {
                         readsTopicLong = true;
+                        if (topicIdFld != null && topicIdFld.equals(rf.name)) {
+                            readsKnownTopicFld = true;
+                        }
                     } else if (msgObjDesc != null && msgObjDesc.equals(rf.typeDesc) && !rf.name.equals(selectedObjFld)) {
                         readsThreadObj = true;
+                    } else if ("Z".equals(rf.typeDesc)
+                            && ("isTopic".equals(rf.name) || (isTopicFld != null && isTopicFld.equals(rf.name)))) {
+                        readsIsTopic = true;
                     }
                 }
                 if (readsTopicLong && (msgObjDesc == null || readsThreadObj)) {
                     if (bestTopicMeth == null || m.getInsnsSize() < bestTopicMeth.getInsnsSize()) {
                         bestTopicMeth = m;
                     }
+                } else if (readsTopicLong && readsIsTopic && (readsKnownTopicFld || m.getInsnsSize() <= 40)) {
+                    if (fallbackTopicMeth == null || m.getInsnsSize() < fallbackTopicMeth.getInsnsSize()) {
+                        fallbackTopicMeth = m;
+                    }
                 }
             }
             if (bestTopicMeth != null) {
                 getTopicIdM = bestTopicMeth.name;
+            } else if (fallbackTopicMeth != null) {
+                getTopicIdM = fallbackTopicMeth.name;
             }
         }
         if (getTopicIdM != null) {
@@ -367,7 +393,18 @@ public final class ChatActivityResolver {
 
         for (String cand : candidateFields.keySet()) {
             String fThis = scanner.findSingleField(cand, false, chatActDesc);
-            String fCurWp = scanner.findSingleField(cand, false, "Landroid/graphics/drawable/Drawable;");
+            if (fThis == null && MappingContext.hasFieldNamed(scanner, cand, "activity")) {
+                // ExteraGram/AyuGram leak fix: WeakReference<ChatActivity> activity field
+                for (DexScanner.FieldInfo f : scanner.getFields(cand)) {
+                    if (!f.isStatic && "activity".equals(f.name) && "Ljava/lang/ref/WeakReference;".equals(f.typeDesc)) {
+                        fThis = "activity";
+                        break;
+                    }
+                }
+            }
+            String fCurWp = MappingContext.hasFieldNamed(scanner, cand, "backgroundDrawable")
+                    ? "backgroundDrawable"
+                    : scanner.findSingleField(cand, false, "Landroid/graphics/drawable/Drawable;");
             if (fThis == null || fCurWp == null) continue;
 
             String mGet = MappingContext.hasZeroArgMethodNamed(scanner, cand, "getWallpaperDrawable")
@@ -378,12 +415,13 @@ public final class ChatActivityResolver {
 
             DexScanner.MethodInfo exactNamed = null;
             DexScanner.MethodInfo bestLoad = null;
+            DexScanner.MethodInfo bestLoad4 = null;
             int matchCount = 0;
             for (DexScanner.MethodInfo m : scanner.getMethods(cand)) {
-                if (m.isStatic || !"V".equals(m.returnDesc) || m.paramDescs.length != 3
-                        || !"Z".equals(m.paramDescs[2])) {
-                    continue;
-                }
+                if (m.isStatic || !"V".equals(m.returnDesc)) continue;
+                boolean is3 = m.paramDescs.length == 3 && "Z".equals(m.paramDescs[2]);
+                boolean is4 = m.paramDescs.length == 4 && "Z".equals(m.paramDescs[2]) && "Z".equals(m.paramDescs[3]);
+                if (!is3 && !is4) continue;
                 String themeCand = m.paramDescs[0];
                 String wpCand = m.paramDescs[1];
                 if (hasKnownWp) {
@@ -394,28 +432,42 @@ public final class ChatActivityResolver {
                         continue;
                     }
                     if (hasTlObject && !scanner.isSubclassOf(wpCand, tlObjectDesc)) continue;
-                    if (scanner.findSingleField(cand, false, wpCand) == null) continue;
+                    if (!MappingContext.hasFieldNamed(scanner, cand, "wallpaper")
+                            && scanner.findSingleField(cand, false, wpCand) == null) continue;
                     if (themeCand == null || !themeCand.startsWith("L")
-                            || scanner.findSingleField(cand, false, themeCand) == null) {
+                            || (!MappingContext.hasFieldNamed(scanner, cand, "chatTheme")
+                                    && scanner.findSingleField(cand, false, themeCand) == null)) {
                         continue;
                     }
                 }
-                matchCount++;
-                if ("loadWallpaper".equals(m.name)) {
-                    exactNamed = m;
-                    break;
-                }
-                if (bestLoad == null || m.getInsnsSize() > bestLoad.getInsnsSize()) {
-                    bestLoad = m;
+                if (is3) {
+                    matchCount++;
+                    if ("loadWallpaper".equals(m.name)) {
+                        exactNamed = m;
+                        break;
+                    }
+                    if (bestLoad == null || m.getInsnsSize() > bestLoad.getInsnsSize()) {
+                        bestLoad = m;
+                    }
+                } else if (is4) {
+                    if ("setupChatTheme".equals(m.name)) {
+                        bestLoad4 = m;
+                    } else if (bestLoad4 == null
+                            || (!"setupChatTheme".equals(bestLoad4.name) && m.getInsnsSize() > bestLoad4.getInsnsSize())) {
+                        bestLoad4 = m;
+                    }
                 }
             }
-            DexScanner.MethodInfo chosenLoad = exactNamed != null ? exactNamed : bestLoad;
+            DexScanner.MethodInfo chosenLoad = exactNamed != null ? exactNamed
+                    : (bestLoad != null ? bestLoad : bestLoad4);
             if (chosenLoad == null) continue;
-            if (exactNamed == null && matchCount > 1 && chosenLoad.getInsnsSize() < 100) {
+            if (exactNamed == null && bestLoad != null && matchCount > 1 && chosenLoad.getInsnsSize() < 100) {
                 continue;
             }
             String wpCand = chosenLoad.paramDescs[1];
-            String fWp = scanner.findSingleField(cand, false, wpCand);
+            String fWp = MappingContext.hasFieldNamed(scanner, cand, "wallpaper")
+                    ? "wallpaper"
+                    : scanner.findSingleField(cand, false, wpCand);
             if (fWp == null) continue;
 
             tdDesc = cand;
@@ -444,7 +496,9 @@ public final class ChatActivityResolver {
         ctx.addMethod("ChatActivity$ThemeDelegate", "loadWallpaper", loadWpM);
 
         if (themeFldType != null && themeFldType.startsWith("L")) {
-            String curThemeFld = scanner.findSingleField(tdDesc, false, themeFldType);
+            String curThemeFld = MappingContext.hasFieldNamed(scanner, tdDesc, "chatTheme")
+                    ? "chatTheme"
+                    : scanner.findSingleField(tdDesc, false, themeFldType);
             if (curThemeFld != null) {
                 ctx.addField("ChatActivity$ThemeDelegate", "currentTheme", curThemeFld);
             }

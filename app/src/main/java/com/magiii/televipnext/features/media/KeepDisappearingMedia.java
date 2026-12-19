@@ -45,12 +45,16 @@ public class KeepDisappearingMedia {
                                 });
                             }
                             String deleteMethod = Obfuscate.getMethodName("ChatActivity", "sendSecretMediaDelete");
-                            if (deleteMethod != null && hasMethodWithArgCount(chatActivityClass, deleteMethod, 1)) {
+                            if (deleteMethod != null
+                                    && (hasMethodWithArgCount(chatActivityClass, deleteMethod, 1)
+                                            || hasMethodWithArgCount(chatActivityClass, deleteMethod, 2))) {
                                 XposedCompat.hookAllMethods(chatActivityClass, deleteMethod, new BaseMethodHook() {
                                     @Override
                                     protected void beforeMethod(MethodHookParam param) {
+                                        boolean matchArgs = param.args.length == 1
+                                                || (param.args.length == 2 && chatActivityClass.isInstance(param.args[0]));
                                         if (shouldBlockLocalDestruction(isPreventMediaEnabled(), isReportViewedKeepLocalEnabled())
-                                                && param.args.length == 1) {
+                                                && matchArgs) {
                                             param.setResult(null);
                                         }
                                     }

@@ -470,19 +470,23 @@ public final class MessageObjectResolver {
     private static String resolveApplyNewTextMethod(
             DexScanner scanner, String msgObjDesc, String updTrName) {
         String[] sig = new String[]{"Ljava/lang/CharSequence;"};
+        String[] sig2 = new String[]{"Ljava/lang/CharSequence;", "Ljava/lang/String;"};
         List<DexScanner.MethodInfo> cands = new ArrayList<>();
         for (DexScanner.MethodInfo m : scanner.getMethods(msgObjDesc)) {
-            if (!m.isStatic && "V".equals(m.returnDesc) && Arrays.equals(m.paramDescs, sig)) {
-                if ("applyNewText".equals(m.name)) {
-                    return m.name;
-                }
+            if (m.isStatic || !"V".equals(m.returnDesc)) continue;
+            if ("applyNewText".equals(m.name)
+                    && (Arrays.equals(m.paramDescs, sig) || Arrays.equals(m.paramDescs, sig2))) {
+                return m.name;
+            }
+            if (Arrays.equals(m.paramDescs, sig) && !m.name.startsWith("applyTimestamps")) {
                 cands.add(m);
             }
         }
         if (updTrName != null) {
             for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
                     msgObjDesc, updTrName, new String[]{"Z"}, msgObjDesc)) {
-                if ("V".equals(ref.returnDesc) && Arrays.equals(ref.paramDescs, sig)) {
+                if ("V".equals(ref.returnDesc)
+                        && (Arrays.equals(ref.paramDescs, sig) || Arrays.equals(ref.paramDescs, sig2))) {
                     return ref.name;
                 }
             }

@@ -8,6 +8,7 @@ import com.magiii.televipnext.core.classes.ClassNames;
 
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -608,19 +609,16 @@ public final class MediaResolver {
                     ? "hasMediaSpoilers" : null;
             if (smiSpoilerField == null && sendParamsMethod != null) {
                 String paramsDesc = sendParamsMethod.paramDescs[0];
-                DexScanner.MethodInfo mf = null;
+                Set<String> factoryKeys = new HashSet<>();
                 for (DexScanner.MethodInfo pm : scanner.getMethods(paramsDesc)) {
-                    if (pm.isStatic && paramsDesc.equals(pm.returnDesc) && pm.paramDescs.length >= 20
-                            && (mf == null || pm.paramDescs.length > mf.paramDescs.length)) {
-                        mf = pm;
+                    if (pm.isStatic && paramsDesc.equals(pm.returnDesc) && pm.paramDescs.length >= 12) {
+                        factoryKeys.add(pm.name + ":" + pm.paramDescs.length);
                     }
                 }
-                if (mf != null) {
+                if (!factoryKeys.isEmpty()) {
                     final String targetParamsDesc = paramsDesc;
-                    final String targetMasterName = mf.name;
-                    final int targetMasterLen = mf.paramDescs.length;
                     final String targetSmiDesc = smiDesc;
-                    final String[] foundSpoiler = new String[1];
+                    final Set<String> spoilerVotes = new LinkedHashSet<>();
                     scanner.findClassByPredicate(null, (cls, flds, mths) -> {
                         boolean holdsSmi = false;
                         for (DexScanner.FieldInfo f : flds) {
@@ -634,15 +632,15 @@ public final class MediaResolver {
                             if (m.codeOff == 0 || m.isStatic || !"run".equals(m.name) || m.paramDescs.length != 0) {
                                 continue;
                             }
-                            boolean callsMaster = false;
+                            boolean callsFactory = false;
                             for (DexScanner.MethodRef mr : scanner.getCalledMethodsInMethod(
                                     cls, m.name, m.paramDescs, targetParamsDesc)) {
-                                if (targetMasterName.equals(mr.name) && mr.paramDescs.length == targetMasterLen) {
-                                    callsMaster = true;
+                                if (factoryKeys.contains(mr.name + ":" + mr.paramDescs.length)) {
+                                    callsFactory = true;
                                     break;
                                 }
                             }
-                            if (!callsMaster) continue;
+                            if (!callsFactory) continue;
                             Set<String> readBools = new HashSet<>();
                             for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(
                                     cls, m.name, m.paramDescs, targetSmiDesc)) {
@@ -651,13 +649,38 @@ public final class MediaResolver {
                                 }
                             }
                             if (readBools.size() == 1) {
-                                foundSpoiler[0] = readBools.iterator().next();
-                                return true;
+                                spoilerVotes.add(readBools.iterator().next());
                             }
                         }
                         return false;
                     });
-                    smiSpoilerField = foundSpoiler[0];
+                    if (spoilerVotes.isEmpty()) {
+                        for (DexScanner.MethodInfo m : scanner.getMethods(smhDesc)) {
+                            if (m.codeOff == 0) continue;
+                            boolean callsFactory = false;
+                            for (DexScanner.MethodRef mr : scanner.getCalledMethodsInMethod(
+                                    smhDesc, m.name, m.paramDescs, targetParamsDesc)) {
+                                if (factoryKeys.contains(mr.name + ":" + mr.paramDescs.length)) {
+                                    callsFactory = true;
+                                    break;
+                                }
+                            }
+                            if (!callsFactory) continue;
+                            Set<String> readBools = new HashSet<>();
+                            for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(
+                                    smhDesc, m.name, m.paramDescs, targetSmiDesc)) {
+                                if ("Z".equals(rf.typeDesc)) {
+                                    readBools.add(rf.name);
+                                }
+                            }
+                            if (readBools.size() == 1) {
+                                spoilerVotes.add(readBools.iterator().next());
+                            }
+                        }
+                    }
+                    if (spoilerVotes.size() == 1) {
+                        smiSpoilerField = spoilerVotes.iterator().next();
+                    }
                 }
             }
             if (smiSpoilerField != null) {
@@ -770,12 +793,16 @@ public final class MediaResolver {
             for (DexScanner.MethodInfo m : scanner.getMethods(mcDesc)) {
                 if (!m.isStatic) continue;
                 if (saveInternal == null && "Landroid/net/Uri;".equals(m.returnDesc)
-                        && m.paramDescs.length >= 3
-                        && "I".equals(m.paramDescs[0])
-                        && "Ljava/io/File;".equals(m.paramDescs[1])
-                        && "Ljava/lang/String;".equals(m.paramDescs[2])
-                        && m.usesString("relative_path")) {
-                    saveInternal = m.name;
+                        && m.paramDescs.length >= 3 && m.usesString("relative_path")) {
+                    boolean hasInt = false, hasFile = false, hasStr = false;
+                    for (String p : m.paramDescs) {
+                        if ("I".equals(p)) hasInt = true;
+                        else if ("Ljava/io/File;".equals(p)) hasFile = true;
+                        else if ("Ljava/lang/String;".equals(p)) hasStr = true;
+                    }
+                    if (hasInt && hasFile && hasStr) {
+                        saveInternal = m.name;
+                    }
                 }
                 if (saveFromMsgs == null && "V".equals(m.returnDesc)
                         && m.paramDescs.length >= 3 && m.paramDescs.length <= 5

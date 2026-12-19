@@ -120,6 +120,36 @@ public final class ChatCellResolver {
             }
             if (best != null) {
                 ctx.addMethod("DialogCell", "buildLayout", best.name);
+            } else {
+                // iMe/forks with buildLayout(boolean): find >=2000-insn (Z)V and its 0-arg wrapper ()V
+                DexScanner.MethodInfo bestBool = null;
+                for (DexScanner.MethodInfo m : scanner.getMethods(dialogCellDesc)) {
+                    if (!m.isStatic && "V".equals(m.returnDesc) && m.paramDescs.length == 1
+                            && "Z".equals(m.paramDescs[0]) && m.getInsnsSize() >= 2000) {
+                        if (bestBool == null || m.getInsnsSize() > bestBool.getInsnsSize()) {
+                            bestBool = m;
+                        }
+                    }
+                }
+                if (bestBool != null) {
+                    String wrapper0 = null;
+                    for (DexScanner.MethodInfo m : scanner.getMethods(dialogCellDesc)) {
+                        if (m.isStatic || !"V".equals(m.returnDesc) || m.paramDescs.length != 0
+                                || m.getInsnsSize() > 20) {
+                            continue;
+                        }
+                        for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
+                                dialogCellDesc, m.name, m.paramDescs, dialogCellDesc)) {
+                            if (bestBool.name.equals(ref.name) && ref.paramDescs.length == 1
+                                    && "Z".equals(ref.paramDescs[0])) {
+                                wrapper0 = m.name;
+                                break;
+                            }
+                        }
+                        if (wrapper0 != null) break;
+                    }
+                    ctx.addMethod("DialogCell", "buildLayout", wrapper0 != null ? wrapper0 : bestBool.name);
+                }
             }
         }
 
@@ -411,6 +441,31 @@ public final class ChatCellResolver {
             String setCoordsM = MappingContext.hasMethodNamed(scanner, imageReceiverDesc, "setImageCoords")
                     ? "setImageCoords"
                     : scanner.findSingleMethod(imageReceiverDesc, false, "V", "F", "F", "F", "F");
+            if (setCoordsM == null) {
+                DexScanner.MethodInfo bestCoords = null;
+                for (DexScanner.MethodInfo m : scanner.getMethods(imageReceiverDesc)) {
+                    if (m.isStatic || !"V".equals(m.returnDesc) || m.paramDescs.length != 4
+                            || !"F".equals(m.paramDescs[0]) || !"F".equals(m.paramDescs[1])
+                            || !"F".equals(m.paramDescs[2]) || !"F".equals(m.paramDescs[3])) {
+                        continue;
+                    }
+                    Set<String> fWrites = new HashSet<>();
+                    boolean writesBool = false;
+                    for (DexScanner.FieldInfo wf : scanner.getWrittenFieldsInMethod(
+                            imageReceiverDesc, m.name, m.paramDescs, imageReceiverDesc)) {
+                        if ("F".equals(wf.typeDesc)) fWrites.add(wf.name);
+                        else if ("Z".equals(wf.typeDesc)) writesBool = true;
+                    }
+                    if (fWrites.size() >= 4 && !writesBool) {
+                        if (bestCoords == null || m.getInsnsSize() < bestCoords.getInsnsSize()) {
+                            bestCoords = m;
+                        }
+                    }
+                }
+                if (bestCoords != null) {
+                    setCoordsM = bestCoords.name;
+                }
+            }
             if (setCoordsM != null) {
                 ctx.addMethod("ImageReceiver", "setImageCoords", setCoordsM);
             }
@@ -512,6 +567,18 @@ public final class ChatCellResolver {
                         && m.paramDescs[1].startsWith("L")) {
                     if (coreDrawM == null || m.paramDescs.length > coreDrawM.paramDescs.length) {
                         coreDrawM = m;
+                    }
+                }
+            }
+            if (coreDrawM == null) {
+                // Telegram 13.4.7+ removed BackgroundThreadDrawHolder, leaving 1-arg draw(Canvas)Z as core
+                for (DexScanner.MethodInfo m : scanner.getMethods(imageReceiverDesc)) {
+                    if (!m.isStatic && "Z".equals(m.returnDesc) && m.paramDescs.length == 1
+                            && "Landroid/graphics/Canvas;".equals(m.paramDescs[0])
+                            && m.getInsnsSize() >= 200) {
+                        if (coreDrawM == null || m.getInsnsSize() > coreDrawM.getInsnsSize()) {
+                            coreDrawM = m;
+                        }
                     }
                 }
             }
@@ -1095,7 +1162,8 @@ public final class ChatCellResolver {
                     Map<String, Integer> paintReads = new HashMap<>();
                     for (DexScanner.FieldInfo rf : scanner.getReadStaticFieldsInMethod(
                             chatMsgCellDesc, measureTimeMeth.name, new String[]{msgObjDesc}, themeDesc)) {
-                        if ("Landroid/text/TextPaint;".equals(rf.typeDesc)) {
+                        if ("Landroid/text/TextPaint;".equals(rf.typeDesc)
+                                || scanner.isSubclassOf(rf.typeDesc, "Landroid/text/TextPaint;")) {
                             Integer c = paintReads.get(rf.name);
                             paintReads.put(rf.name, c == null ? 1 : c + 1);
                         }

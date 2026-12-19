@@ -112,7 +112,9 @@ public final class HiddenChatsResolver {
                                 actionBarDesc, ref.name, ref.paramDescs, actionBarDesc)) {
                             if (lastTitleFld == null && "Ljava/lang/CharSequence;".equals(wf.typeDesc)) {
                                 lastTitleFld = wf.name;
-                            } else if (lastRightDrawableFld == null && ref.paramDescs[1].equals(wf.typeDesc)) {
+                            } else if (lastRightDrawableFld == null
+                                    && (ref.paramDescs[1].equals(wf.typeDesc)
+                                            || scanner.isAssignableTo(ref.paramDescs[1], wf.typeDesc))) {
                                 lastRightDrawableFld = wf.name;
                             }
                         }

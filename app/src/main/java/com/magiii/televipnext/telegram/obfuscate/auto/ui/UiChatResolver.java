@@ -10,6 +10,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -22,61 +23,79 @@ public final class UiChatResolver {
     private UiChatResolver() {}
 
     public static void resolveChatPinnedMessageView(MappingContext ctx, DexScanner scanner, String chatActDesc) {
-        String createPinnedName = null;
-        String pinnedFieldName = null;
-        for (DexScanner.MethodInfo m : scanner.getMethods(chatActDesc)) {
-            if (m.isStatic || !"V".equals(m.returnDesc) || m.paramDescs.length != 0) continue;
-            List<DexScanner.FieldInfo> writes = scanner.getWrittenFieldsInMethod(chatActDesc, m.name, new String[0], chatActDesc);
-            boolean hasNumberTv = false;
-            String frameField = null;
-            for (DexScanner.FieldInfo wf : writes) {
-                if ("Lorg/telegram/ui/Components/NumberTextView;".equals(wf.typeDesc)
-                        || (MappingContext.isViewSubclass(scanner, wf.typeDesc)
-                                && hasNumberTextViewMethod(scanner, wf.typeDesc))) {
-                    hasNumberTv = true;
-                } else if (frameField == null && scanner.isSubclassOf(wf.typeDesc, "Landroid/widget/FrameLayout;")) {
-                    frameField = wf.name;
-                }
-            }
-            if (hasNumberTv && frameField != null) {
-                createPinnedName = m.name;
-                pinnedFieldName = frameField;
-                break;
-            }
-        }
-        if (createPinnedName == null) return;
-
-        ctx.addMethod("ChatActivity", "createPinnedMessageView", createPinnedName);
-        ctx.addField("ChatActivity", "pinnedMessageView", pinnedFieldName);
-
+        // Resolve updatePinnedMessageView first: unique ~3600-3800 insn (I,Z)V or (Z,I)V method on ChatActivity.
         DexScanner.MethodInfo bestUpdate = null;
         for (DexScanner.MethodInfo m : scanner.getMethods(chatActDesc)) {
             if (m.isStatic || !"V".equals(m.returnDesc) || m.paramDescs.length != 2) continue;
             boolean matchSig = ("I".equals(m.paramDescs[0]) && "Z".equals(m.paramDescs[1]))
                     || ("Z".equals(m.paramDescs[0]) && "I".equals(m.paramDescs[1]));
             if (!matchSig) continue;
-            for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(chatActDesc, m.name, m.paramDescs, chatActDesc)) {
-                if (pinnedFieldName.equals(rf.name)) {
-                    if (bestUpdate == null || m.getInsnsSize() > bestUpdate.getInsnsSize()) {
-                        bestUpdate = m;
+            if ("updatePinnedMessageView".equals(m.name)) {
+                bestUpdate = m;
+                break;
+            }
+            if (m.getInsnsSize() >= 1000
+                    && (bestUpdate == null || m.getInsnsSize() > bestUpdate.getInsnsSize())) {
+                bestUpdate = m;
+            }
+        }
+        if (bestUpdate == null) return;
+
+        ctx.addMethod("ChatActivity", "updatePinnedMessageView", bestUpdate.name);
+
+        Set<String> updFlReads = new LinkedHashSet<>();
+        for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(
+                chatActDesc, bestUpdate.name, bestUpdate.paramDescs, chatActDesc)) {
+            if (!rf.isStatic && scanner.isSubclassOf(rf.typeDesc, "Landroid/widget/FrameLayout;")) {
+                updFlReads.add(rf.name);
+            }
+        }
+
+        Set<String> upd0VCalls = new LinkedHashSet<>();
+        for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
+                chatActDesc, bestUpdate.name, bestUpdate.paramDescs, chatActDesc)) {
+            if ("V".equals(ref.returnDesc) && ref.paramDescs.length == 0) {
+                upd0VCalls.add(ref.name);
+            }
+        }
+
+        String createPinnedName = null;
+        String pinnedFieldName = null;
+        for (DexScanner.MethodInfo m : scanner.getMethods(chatActDesc)) {
+            if (m.isStatic || !"V".equals(m.returnDesc) || m.paramDescs.length != 0) continue;
+            if (!upd0VCalls.contains(m.name)) continue;
+            String matchedField = null;
+            for (DexScanner.FieldInfo wf : scanner.getWrittenFieldsInMethod(chatActDesc, m.name, new String[0], chatActDesc)) {
+                if (updFlReads.contains(wf.name)) {
+                    if ("pinnedMessageView".equals(wf.name)) {
+                        matchedField = wf.name;
+                        break;
                     }
-                    break;
+                    if (matchedField == null) {
+                        matchedField = wf.name;
+                    }
+                }
+            }
+            if (matchedField != null) {
+                boolean preferThis = createPinnedName == null
+                        || "createPinnedMessageView".equals(m.name)
+                        || ("pinnedMessageView".equals(matchedField) && !"pinnedMessageView".equals(pinnedFieldName));
+                if (preferThis) {
+                    createPinnedName = m.name;
+                    pinnedFieldName = matchedField;
+                    if ("createPinnedMessageView".equals(m.name) && "pinnedMessageView".equals(matchedField)) {
+                        break;
+                    }
                 }
             }
         }
-        if (bestUpdate != null) {
-            ctx.addMethod("ChatActivity", "updatePinnedMessageView", bestUpdate.name);
-        }
-    }
 
-    private static boolean hasNumberTextViewMethod(DexScanner scanner, String desc) {
-        for (DexScanner.MethodInfo m : scanner.getMethods(desc)) {
-            if (!m.isStatic && "V".equals(m.returnDesc) && m.paramDescs.length == 2
-                    && "I".equals(m.paramDescs[0]) && "Z".equals(m.paramDescs[1])) {
-                return true;
-            }
+        if (createPinnedName != null) {
+            ctx.addMethod("ChatActivity", "createPinnedMessageView", createPinnedName);
         }
-        return false;
+        if (pinnedFieldName != null) {
+            ctx.addField("ChatActivity", "pinnedMessageView", pinnedFieldName);
+        }
     }
 
     public static void resolveChatForwardPanelTargets(MappingContext ctx, DexScanner scanner, String chatActDesc) {
@@ -440,7 +459,10 @@ public final class UiChatResolver {
                 animMth = "animateToNextChat";
             } else {
                 for (DexScanner.MethodInfo m : scanner.getMethods(chatActDesc)) {
-                    if (m.isStatic || !"V".equals(m.returnDesc) || m.paramDescs.length != 0) continue;
+                    boolean isInst0 = !m.isStatic && "V".equals(m.returnDesc) && m.paramDescs.length == 0;
+                    boolean isStatic1 = m.isStatic && "V".equals(m.returnDesc) && m.paramDescs.length == 1
+                            && chatActDesc.equals(m.paramDescs[0]);
+                    if (!isInst0 && !isStatic1) continue;
                     boolean readsPull = false;
                     for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(
                             chatActDesc, m.name, m.paramDescs, chatActDesc)) {
@@ -462,7 +484,7 @@ public final class UiChatResolver {
                     }
                     if (callsPresent) {
                         animMth = m.name;
-                        break;
+                        if (isInst0) break;
                     }
                 }
             }
@@ -891,16 +913,18 @@ public final class UiChatResolver {
                 continue;
             }
             int len = m.paramDescs.length;
-            if (len != 8 && len != 9) continue;
+            if (len != 7 && len != 8 && len != 9) continue;
             if (docDesc.equals(m.paramDescs[0])
                     && "Ljava/lang/String;".equals(m.paramDescs[1])
                     && "Ljava/lang/Object;".equals(m.paramDescs[2])
                     && "Z".equals(m.paramDescs[4])
                     && "Z".equals(m.paramDescs[5])
                     && "I".equals(m.paramDescs[6])
-                    && "I".equals(m.paramDescs[7])
-                    && (len == 8 || "Z".equals(m.paramDescs[8]))) {
-                stickerMethod = m;
+                    && (len == 7 || ("I".equals(m.paramDescs[7]) && (len == 8 || "Z".equals(m.paramDescs[8]))))) {
+                if (stickerMethod == null || "onStickerSelected".equals(m.name)
+                        || (len > stickerMethod.paramDescs.length && !"onStickerSelected".equals(stickerMethod.name))) {
+                    stickerMethod = m;
+                }
                 if ("onStickerSelected".equals(m.name)) break;
             }
         }
@@ -963,6 +987,7 @@ public final class UiChatResolver {
             if (outerFld == null) return false;
 
             DexScanner.MethodInfo bestLeaf = null;
+            DexScanner.MethodInfo fallback6 = null;
             for (DexScanner.MethodInfo m : methods) {
                 if (m.isStatic || !"V".equals(m.returnDesc)
                         || m.name.startsWith("lambda$") || m.name.startsWith("$r8$lambda")
@@ -970,16 +995,23 @@ public final class UiChatResolver {
                     continue;
                 }
                 int len = m.paramDescs.length;
-                if (len != 9 && len != 10) continue;
+                if (len != 6 && len != 9 && len != 10) continue;
                 if (!"Landroid/view/View;".equals(m.paramDescs[0])
                         || !"Ljava/lang/Object;".equals(m.paramDescs[1])
                         || !"Ljava/lang/String;".equals(m.paramDescs[2])
                         || !"Ljava/lang/Object;".equals(m.paramDescs[3])
                         || !"Z".equals(m.paramDescs[4])
-                        || !"I".equals(m.paramDescs[5])
-                        || !"I".equals(m.paramDescs[6])) {
+                        || !"I".equals(m.paramDescs[5])) {
                     continue;
                 }
+                if (len == 6) {
+                    if (fallback6 == null || "onGifSelected".equals(m.name)
+                            || (!"onGifSelected".equals(fallback6.name) && m.getInsnsSize() > fallback6.getInsnsSize())) {
+                        fallback6 = m;
+                    }
+                    continue;
+                }
+                if (!"I".equals(m.paramDescs[6])) continue;
                 boolean isLeaf9 = (len == 9 && m.paramDescs[7].startsWith("L") && "Z".equals(m.paramDescs[8]));
                 boolean isLeaf10 = (len == 10 && "Z".equals(m.paramDescs[7])
                         && m.paramDescs[8].startsWith("L") && "Z".equals(m.paramDescs[9]));
@@ -995,6 +1027,11 @@ public final class UiChatResolver {
                 foundOuterField[0] = outerFld;
                 foundGifMethod[0] = bestLeaf.name;
                 return true;
+            }
+            if (fallback6 != null && foundDelegate[0] == null) {
+                foundDelegate[0] = desc;
+                foundOuterField[0] = outerFld;
+                foundGifMethod[0] = fallback6.name;
             }
             return false;
         });
@@ -1137,7 +1174,7 @@ public final class UiChatResolver {
                             && mr.paramDescs.length == 2
                             && "Ljava/lang/CharSequence;".equals(mr.paramDescs[0])
                             && "[I".equals(mr.paramDescs[1])) {
-                        for (int j = i + 1; j < Math.min(allCalls.size(), i + 6); j++) {
+                        for (int j = i + 1; j < Math.min(allCalls.size(), i + 30); j++) {
                             DexScanner.MethodRef next = allCalls.get(j);
                             if (enterViewDesc.equals(next.ownerDesc)
                                     && next.paramDescs.length == 0
@@ -1204,12 +1241,14 @@ public final class UiChatResolver {
             DexScanner.MethodInfo m,
             String paramsDesc,
             String ofTextName) {
-        if (m.isStatic || m.codeOff == 0 || m.getInsnsSize() < 150 || !m.containsConstInt(300)) {
+        if (m.isStatic || m.codeOff == 0 || m.getInsnsSize() < 150) {
             return false;
         }
+        boolean has300 = m.containsConstInt(300);
         boolean callsSubSeq = false;
         boolean callsWhitespace = false;
         boolean callsOfText = false;
+        List<DexScanner.MethodRef> selfHelpers = null;
         for (DexScanner.MethodRef mr : scanner.getCalledMethodsInMethod(ownerDesc, m.name, m.paramDescs, null)) {
             if (!callsSubSeq && "subSequence".equals(mr.name)) {
                 callsSubSeq = true;
@@ -1219,9 +1258,34 @@ public final class UiChatResolver {
             } else if (!callsOfText && paramsDesc.equals(mr.ownerDesc)
                     && (ofTextName != null ? ofTextName.equals(mr.name) : "of".equals(mr.name))) {
                 callsOfText = true;
+            } else if (ownerDesc.equals(mr.ownerDesc) && "I".equals(mr.returnDesc)
+                    && mr.paramDescs.length >= 2 && "Ljava/lang/CharSequence;".equals(mr.paramDescs[0])) {
+                if (selfHelpers == null) selfHelpers = new ArrayList<>();
+                selfHelpers.add(mr);
             }
-            if (callsSubSeq && callsWhitespace && callsOfText) {
+            if (has300 && callsSubSeq && callsWhitespace && callsOfText) {
                 return true;
+            }
+        }
+        if (callsSubSeq && callsOfText && selfHelpers != null) {
+            for (DexScanner.MethodRef h : selfHelpers) {
+                for (DexScanner.MethodInfo hm : scanner.getMethods(ownerDesc)) {
+                    if (!hm.name.equals(h.name) || !Arrays.equals(hm.paramDescs, h.paramDescs) || hm.codeOff == 0) {
+                        continue;
+                    }
+                    boolean h300 = has300 || hm.containsConstInt(300);
+                    boolean hWs = callsWhitespace;
+                    if (!hWs) {
+                        for (DexScanner.MethodRef hmr : scanner.getCalledMethodsInMethod(
+                                ownerDesc, hm.name, hm.paramDescs, "Ljava/lang/Character;")) {
+                            if ("isWhitespace".equals(hmr.name)) {
+                                hWs = true;
+                                break;
+                            }
+                        }
+                    }
+                    if (h300 && hWs) return true;
+                }
             }
         }
         return false;

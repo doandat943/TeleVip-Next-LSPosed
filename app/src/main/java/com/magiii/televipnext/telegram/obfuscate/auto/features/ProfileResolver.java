@@ -79,6 +79,12 @@ public final class ProfileResolver {
             if (getPaintM != null) {
                 ctx.addMethod("SimpleTextView", "getTextPaint", getPaintM);
             }
+            String textPaintFld = MappingContext.hasFieldNamed(scanner, simpleTextViewDesc, "textPaint")
+                    ? "textPaint"
+                    : scanner.findSingleField(simpleTextViewDesc, false, "Landroid/text/TextPaint;");
+            if (textPaintFld != null) {
+                ctx.addField("SimpleTextView", "textPaint", textPaintFld);
+            }
         }
 
         String profileDesc = DexScanner.javaToDesc(ClassNames.PROFILE_ACTIVITY);
@@ -545,8 +551,11 @@ public final class ProfileResolver {
             if (m.isStatic || !"V".equals(m.returnDesc)) continue;
             if (m.paramDescs.length == 1 && "Landroid/graphics/drawable/Drawable;".equals(m.paramDescs[0])) {
                 if (mSetImg1 == null || "setImage".equals(m.name)) mSetImg1 = m.name;
-            } else if (m.paramDescs.length == 2 && "Landroid/graphics/drawable/Drawable;".equals(m.paramDescs[0])
-                    && ("Ljava/lang/CharSequence;".equals(m.paramDescs[1]) || "Ljava/lang/String;".equals(m.paramDescs[1]))) {
+            } else if (m.paramDescs.length == 2
+                    && (("Landroid/graphics/drawable/Drawable;".equals(m.paramDescs[0])
+                            && ("Ljava/lang/CharSequence;".equals(m.paramDescs[1]) || "Ljava/lang/String;".equals(m.paramDescs[1])))
+                        || (("Ljava/lang/CharSequence;".equals(m.paramDescs[0]) || "Ljava/lang/String;".equals(m.paramDescs[0]))
+                            && "Landroid/graphics/drawable/Drawable;".equals(m.paramDescs[1])))) {
                 if (mSetImg2 == null || "setImage".equals(m.name)) mSetImg2 = m.name;
             } else if (m.paramDescs.length == 1 && "Landroid/view/View$OnClickListener;".equals(m.paramDescs[0])
                     && !"setOnClickListener".equals(m.name)) {

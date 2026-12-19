@@ -1000,13 +1000,30 @@ public final class ControllersResolver {
         return matchCount == 1 ? matched : null;
     }
 
+    private static boolean isLongSparseIntArrayDesc(DexScanner scanner, String typeDesc) {
+        if ("Lorg/telegram/messenger/support/LongSparseIntArray;".equals(typeDesc)) return true;
+        if (typeDesc == null || !typeDesc.startsWith("L")
+                || typeDesc.startsWith("Ljava/") || typeDesc.startsWith("Landroid/")) {
+            return false;
+        }
+        int longArr = 0, intArr = 0, intFld = 0, other = 0;
+        for (DexScanner.FieldInfo f : scanner.getFields(typeDesc)) {
+            if (f.isStatic) continue;
+            if ("[J".equals(f.typeDesc)) longArr++;
+            else if ("[I".equals(f.typeDesc)) intArr++;
+            else if ("I".equals(f.typeDesc)) intFld++;
+            else other++;
+        }
+        return longArr == 1 && intArr == 1 && intFld == 1 && other == 0;
+    }
+
     private static void resolveBlockedPeersField(MappingContext ctx, DexScanner scanner, String msgCtrlDesc) {
         if (msgCtrlDesc == null) return;
         if (MappingContext.hasFieldNamed(scanner, msgCtrlDesc, "blockePeers")) {
             ctx.addField("MessagesController", "blockePeers", "blockePeers");
             return;
         }
-        final String LSIA = "Lorg/telegram/messenger/support/LongSparseIntArray;";
+        String blockReqDesc = ctx.resolvedDescOrRaw("org.telegram.tgnet.TLRPC$TL_contacts_block");
         for (DexScanner.MethodInfo m : scanner.getMethods(msgCtrlDesc)) {
             if (m.isStatic || !"V".equals(m.returnDesc) || m.paramDescs.length != 1 || !"J".equals(m.paramDescs[0])) {
                 continue;
@@ -1016,7 +1033,7 @@ public final class ControllersResolver {
             String lsiaField = null;
             int lsiaCount = 0;
             for (DexScanner.FieldInfo rf : reads) {
-                if (LSIA.equals(rf.typeDesc)) {
+                if (isLongSparseIntArrayDesc(scanner, rf.typeDesc)) {
                     if (!rf.name.equals(lsiaField)) {
                         lsiaField = rf.name;
                         lsiaCount++;
@@ -1025,7 +1042,7 @@ public final class ControllersResolver {
             }
             if (lsiaCount != 1 || lsiaField == null) continue;
             List<DexScanner.MethodRef> blockCalls = scanner.getCalledMethodsInMethod(
-                    msgCtrlDesc, m.name, m.paramDescs, ctx.resolvedDescOrRaw("org.telegram.tgnet.TLRPC$TL_contacts_block"));
+                    msgCtrlDesc, m.name, m.paramDescs, blockReqDesc);
             if (!blockCalls.isEmpty()) {
                 ctx.addField("MessagesController", "blockePeers", lsiaField);
                 return;

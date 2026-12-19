@@ -1656,4 +1656,129 @@ public class AutoResolverBugRegressionTest {
 
         assertEquals("pq5", ctx.classMap.get("top.qwq2333.nullgram.activity.GeneralSettingActivity"));
     }
+
+    @Test
+    public void schemaVersionBumpedFor25ClientAuditFixes() throws Exception {
+        java.lang.reflect.Field f = AutoMappingResolver.class.getDeclaredField("SCHEMA_VERSION");
+        f.setAccessible(true);
+        assertTrue("Expected SCHEMA_VERSION >= 243", f.getInt(null) >= 243);
+    }
+
+    @Test
+    public void mappingContextHasClassAcceptsEmptyR8StrippedInterface() throws Exception {
+        TinyDexFixture fix = new TinyDexFixture();
+        String emptyIface = "Lj99;";
+        fix.addClass(emptyIface, "Ljava/lang/Object;", 0x0601);
+        DexScanner scanner = fix.buildAndOpen(new ArrayList<>(), new ArrayList<>());
+        assertTrue(MappingContext.hasClass(scanner, emptyIface));
+        assertFalse(MappingContext.hasClass(scanner, "Lmissing/NoSuchClass;"));
+    }
+
+    @Test
+    public void loginAuthResolverRejectsSafetyNetKeyAndSupportsCharAppIdAndOneHopGetter() throws Exception {
+        TinyDexFixture fix = new TinyDexFixture();
+        String baseFrag = "Lorg/telegram/ui/ActionBar/BaseFragment;";
+        String loginAct = "Lorg/telegram/ui/LoginActivity;";
+        String payView = "Lorg/telegram/ui/LoginActivity$LoginActivitySmsView;";
+        String phoneView = "Lorg/telegram/ui/LoginActivity$PhoneView;";
+        String buildVars = "Lorg/telegram/messenger/BuildVars;";
+        String sendCode = "Lorg/telegram/tgnet/TLRPC$TL_auth_sendCode;";
+
+        fix.addClass(baseFrag, "Ljava/lang/Object;", 0x0001);
+        ClassSpec la = fix.addClass(loginAct, baseFrag, 0x0001);
+        MethodSpec laCtor = new MethodSpec(loginAct, "<init>", new ProtoSpec("V"), 0x10001, new short[]{0x000e}, 1, 1);
+        la.methods.add(laCtor);
+        ClassSpec pv = fix.addClass(payView, "Landroid/widget/LinearLayout;", 0x0001);
+        MethodSpec pvCtor = new MethodSpec(payView, "<init>", new ProtoSpec("V", loginAct, "Landroid/content/Context;"), 0x10001, new short[]{0x000e}, 3, 3);
+        pv.methods.add(pvCtor);
+        ClassSpec ph = fix.addClass(phoneView, "Landroid/widget/LinearLayout;", 0x0001);
+        MethodSpec phCtor = new MethodSpec(phoneView, "<init>", new ProtoSpec("V", loginAct, "Landroid/content/Context;"), 0x10001, new short[]{0x000e}, 3, 3);
+        ph.methods.add(phCtor);
+
+        ClassSpec bv = fix.addClass(buildVars, "Ljava/lang/Object;", 0x0001);
+        bv.fields.add(new FieldSpec(buildVars, "SAFETYNET_KEY", "Ljava/lang/String;", 0x0009));
+        bv.fields.add(new FieldSpec(buildVars, "c", "C", 0x0009));
+        bv.fields.add(new FieldSpec(buildVars, "d", "Ljava/lang/String;", 0x0009));
+
+        ClassSpec sc = fix.addClass(sendCode, "Ljava/lang/Object;", 0x0001);
+        sc.fields.add(new FieldSpec(sendCode, "api_id", "I", 0x0001));
+
+        // Only reads SAFETYNET_KEY + char c + String d, writes TL_auth_sendCode.api_id
+        MethodSpec onNext = new MethodSpec(phoneView, "onNextPressed", new ProtoSpec("V"), 0x0001, null, 2, 1);
+        ph.methods.add(onNext);
+
+        List<MethodSpec> mList = new ArrayList<>();
+        List<short[]> cList = new ArrayList<>();
+        fix.delayedCode.add(() -> {
+            mList.add(laCtor); cList.add(laCtor.insns);
+            mList.add(pvCtor); cList.add(pvCtor.insns);
+            mList.add(phCtor); cList.add(phCtor.insns);
+            int fSafety = fix.fieldIdx.get(buildVars + "#SAFETYNET_KEY:Ljava/lang/String;");
+            int fC = fix.fieldIdx.get(buildVars + "#c:C");
+            int fD = fix.fieldIdx.get(buildVars + "#d:Ljava/lang/String;");
+            int fApiId = fix.fieldIdx.get(sendCode + "#api_id:I");
+            mList.add(onNext);
+            cList.add(new short[]{
+                    0x0062, (short) fSafety,
+                    0x0065, (short) fC,
+                    0x0062, (short) fD,
+                    0x1059, (short) fApiId,
+                    0x000e
+            });
+        });
+
+        DexScanner scanner = fix.buildAndOpen(mList, cList);
+        MappingContext ctx = new MappingContext(new HashMap<>(), new HashMap<>(), new HashMap<>(), new HashMap<>());
+        ctx.addClass(ClassNames.TL_AUTH_SEND_CODE, sendCode);
+        LoginAuthResolver.resolveLoginAndAuth(ctx, scanner, baseFrag, buildVars);
+        assertEquals("c", ctx.fieldMap.get("BuildVars#APP_ID"));
+        assertEquals("d", ctx.fieldMap.get("BuildVars#APP_HASH"));
+    }
+
+    @Test
+    public void chatPinnedMessageViewAnchorsFromUpdateAndIgnoresEarlierFalseFrameLayout() throws Exception {
+        TinyDexFixture fix = new TinyDexFixture();
+        String chatAct = "Lorg/telegram/ui/ChatActivity;";
+        String fakeFl = "Lorg/telegram/ui/FakeFrame;";
+        String pinnedFl = "Lorg/telegram/ui/PinnedFrame;";
+        fix.addClass(fakeFl, "Landroid/widget/FrameLayout;", 0x0001);
+        fix.addClass(pinnedFl, "Landroid/widget/FrameLayout;", 0x0001);
+        ClassSpec ca = fix.addClass(chatAct, "Ljava/lang/Object;", 0x0001);
+        ca.fields.add(new FieldSpec(chatAct, "hashtagHistoryView", fakeFl, 0x0002));
+        ca.fields.add(new FieldSpec(chatAct, "pinnedMessageView", pinnedFl, 0x0002));
+
+        // Alphabetically earlier method writing hashtagHistoryView
+        MethodSpec fakeCreate = new MethodSpec(chatAct, "a", new ProtoSpec("V"), 0x0002, null, 2, 1);
+        // Real createPinnedMessageView called by updatePinnedMessageView
+        MethodSpec realCreate = new MethodSpec(chatAct, "z", new ProtoSpec("V"), 0x0002, null, 2, 1);
+        MethodSpec upd = new MethodSpec(chatAct, "updatePinnedMessageView", new ProtoSpec("V", "Z", "I"), 0x0002, null, 3, 3);
+        ca.methods.add(fakeCreate);
+        ca.methods.add(realCreate);
+        ca.methods.add(upd);
+
+        List<MethodSpec> mList = new ArrayList<>();
+        List<short[]> cList = new ArrayList<>();
+        fix.delayedCode.add(() -> {
+            int fFake = fix.fieldIdx.get(chatAct + "#hashtagHistoryView:" + fakeFl);
+            int fPinned = fix.fieldIdx.get(chatAct + "#pinnedMessageView:" + pinnedFl);
+            int mRealCreate = fix.methIdx.get(chatAct + "#z" + TinyDexFixture.protoKey(realCreate.proto));
+            mList.add(fakeCreate);
+            cList.add(new short[]{0x105b, (short) fFake, 0x000e});
+            mList.add(realCreate);
+            cList.add(new short[]{0x105b, (short) fPinned, 0x000e});
+            mList.add(upd);
+            cList.add(new short[]{
+                    0x1054, (short) fPinned,
+                    0x1070, (short) mRealCreate, 0x0000,
+                    0x000e
+            });
+        });
+
+        DexScanner scanner = fix.buildAndOpen(mList, cList);
+        MappingContext ctx = new MappingContext(new HashMap<>(), new HashMap<>(), new HashMap<>(), new HashMap<>());
+        com.magiii.televipnext.telegram.obfuscate.auto.ui.UiChatResolver.resolveChatPinnedMessageView(ctx, scanner, chatAct);
+        assertEquals("updatePinnedMessageView", ctx.methodMap.get("ChatActivity#updatePinnedMessageView"));
+        assertEquals("z", ctx.methodMap.get("ChatActivity#createPinnedMessageView"));
+        assertEquals("pinnedMessageView", ctx.fieldMap.get("ChatActivity#pinnedMessageView"));
+    }
 }

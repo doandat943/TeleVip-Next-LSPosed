@@ -22,6 +22,16 @@ public final class TranslateResolver {
             String userConfigDesc) {
         String tcDesc = MappingContext.findClassByStringsWithFallback(
                 scanner, "Lorg/telegram/messenger/", baseControllerDesc, "translating_dialog_languages2");
+        if (tcDesc == null && baseControllerDesc != null) {
+            // Forks extending BaseController via an intermediate subclass (e.g. Turrit DialogsTranslateController)
+            tcDesc = scanner.findClassByPredicate(null, (desc, fields, methods) -> {
+                if (!scanner.isSubclassOf(desc, baseControllerDesc)) return false;
+                for (DexScanner.MethodInfo m : methods) {
+                    if (m.usesString("translating_dialog_languages2")) return true;
+                }
+                return false;
+            });
+        }
         if (tcDesc == null) return;
         ctx.addClass(ClassNames.TRANSLATE_CONTROLLER, tcDesc);
 
@@ -61,6 +71,7 @@ public final class TranslateResolver {
                     feat1 = m.name;
                 } else if (feat1 == null && isChatEnabled != null
                         && callsMethodNamed(scanner, tcDesc, m, tcDesc, isChatEnabled)
+                        && !readsInstanceFieldOfType(scanner, tcDesc, m, "Landroid/util/LongSparseArray;")
                         && !(userConfigDesc != null && getClientUidMethod != null
                                 && callsMethodNamed(scanner, tcDesc, m, userConfigDesc, getClientUidMethod))
                         && (m.readsFieldNamed("autotranslation")
@@ -97,7 +108,7 @@ public final class TranslateResolver {
         if (isLangRestricted == null) {
             List<DexScanner.MethodInfo> strBoolCands = new ArrayList<>();
             for (DexScanner.MethodInfo m : scanner.getMethods(tcDesc)) {
-                if (!m.isStatic && "Z".equals(m.returnDesc)
+                if ("Z".equals(m.returnDesc)
                         && m.paramDescs.length == 1 && "Ljava/lang/String;".equals(m.paramDescs[0])) {
                     strBoolCands.add(m);
                 }
@@ -106,7 +117,7 @@ public final class TranslateResolver {
                 isLangRestricted = strBoolCands.get(0).name;
             } else {
                 for (DexScanner.MethodInfo m : strBoolCands) {
-                    if (callsAndroidTextUtilsEquals(scanner, tcDesc, m)) {
+                    if (callsAndroidTextUtilsEquals(scanner, tcDesc, m) || callsSetContains(scanner, tcDesc, m)) {
                         isLangRestricted = m.name;
                         break;
                     }
@@ -241,8 +252,7 @@ public final class TranslateResolver {
                 isTranslatingDialog = m.name;
                 break;
             }
-            if (isTranslatingDialog == null && m.getInsnsSize() <= 45
-                    && !m.readsFieldNamed("autotranslation")
+            if (isTranslatingDialog == null && m.getInsnsSize() <= 80
                     && readsInstanceFieldOfType(scanner, tcDesc, m, "Landroid/util/LongSparseArray;")) {
                 isTranslatingDialog = m.name;
             }

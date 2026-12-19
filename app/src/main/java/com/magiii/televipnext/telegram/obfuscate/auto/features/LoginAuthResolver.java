@@ -41,6 +41,9 @@ public final class LoginAuthResolver {
                 String setParams = MappingContext.hasMethodNamed(scanner, payViewDesc, "setParams")
                         ? "setParams"
                         : scanner.findSingleMethod(payViewDesc, false, "V", "Landroid/os/Bundle;", "Z");
+                if (setParams == null) {
+                    setParams = scanner.findSingleMethod(payViewDesc, false, "V", "Z", "Landroid/os/Bundle;");
+                }
                 if (setParams != null) {
                     ctx.addMethod("LoginPayView", "setParams", setParams);
                 }
@@ -133,6 +136,21 @@ public final class LoginAuthResolver {
         return null;
     }
 
+    private static boolean isIgnoredBuildVarsField(String name) {
+        return "BUILD_VERSION".equals(name)
+                || "BUILD_VERSION_STRING".equals(name)
+                || "SMS_HASH".equals(name)
+                || "SAFETYNET_KEY".equals(name)
+                || "PLAYSTORE_APP_URL".equals(name)
+                || "HUAWEI_STORE_URL".equals(name)
+                || "GOOGLE_AUTH_CLIENT_ID".equals(name)
+                || "APPCENTER_HASH".equals(name);
+    }
+
+    private static boolean isIntLikePrimitive(String typeDesc) {
+        return "I".equals(typeDesc) || "B".equals(typeDesc) || "S".equals(typeDesc) || "C".equals(typeDesc);
+    }
+
     private static void resolveBuildVarsCredentials(
             MappingContext ctx, DexScanner scanner, String phoneViewDesc, String buildVarsDesc) {
         if (buildVarsDesc == null) return;
@@ -146,25 +164,24 @@ public final class LoginAuthResolver {
             return;
         }
 
+        // Identify SAFETYNET_KEY-like obfuscated fields (assigned "AIza..." in BuildVars.<clinit>)
+        java.util.Set<String> safetyNetFields = new java.util.HashSet<>();
+        for (DexScanner.MethodInfo cm : scanner.getMethods(buildVarsDesc)) {
+            if ("<clinit>".equals(cm.name) && cm.codeOff != 0) {
+                for (DexScanner.FieldInfo wf : scanner.getWrittenStaticFieldsInMethod(buildVarsDesc, cm.name, cm.paramDescs, buildVarsDesc)) {
+                    if ("SAFETYNET_KEY".equals(wf.name)) {
+                        safetyNetFields.add(wf.name);
+                    }
+                }
+            }
+        }
+
         String sendCodeDesc = ctx.resolvedDescOrRaw(ClassNames.TL_AUTH_SEND_CODE);
         for (DexScanner.MethodInfo m : scanner.getMethods(phoneViewDesc)) {
             if (m.isStatic) continue;
             if (scanner.getWrittenFieldsInMethod(phoneViewDesc, m.name, m.paramDescs, sendCodeDesc).isEmpty()) {
                 continue;
             }
-            List<DexScanner.FieldInfo> reads = scanner.getReadStaticFieldsInMethod(
-                    phoneViewDesc, m.name, m.paramDescs, buildVarsDesc);
-            List<DexScanner.FieldInfo> filteredReads = new java.util.ArrayList<>(reads.size());
-            for (DexScanner.FieldInfo rf : reads) {
-                if ("BUILD_VERSION".equals(rf.name)
-                        || "BUILD_VERSION_STRING".equals(rf.name)
-                        || "SMS_HASH".equals(rf.name)) {
-                    continue;
-                }
-                filteredReads.add(rf);
-            }
-            if (filteredReads.isEmpty()) continue;
-
             boolean hasId = ctx.fieldMap.containsKey("BuildVars#APP_ID");
             boolean hasHash = ctx.fieldMap.containsKey("BuildVars#APP_HASH");
             String existingId = ctx.fieldMap.get("BuildVars#APP_ID");
@@ -172,21 +189,40 @@ public final class LoginAuthResolver {
             String chosenId = null;
             String chosenHash = null;
 
-            // Prefer adjacent (I|B|S, String) / (String, I|B|S) pair closest to TL_auth_sendCode writes (end of method).
+            // 1. Direct adjacent (I|B|S|C, String) / (String, I|B|S|C) pair on BuildVars in onNextPressed
+            List<DexScanner.FieldInfo> reads = scanner.getReadStaticFieldsInMethod(
+                    phoneViewDesc, m.name, m.paramDescs, buildVarsDesc);
+            List<DexScanner.FieldInfo> filteredReads = new java.util.ArrayList<>(reads.size());
+            for (DexScanner.FieldInfo rf : reads) {
+                if (isIgnoredBuildVarsField(rf.name) || safetyNetFields.contains(rf.name)) {
+                    continue;
+                }
+                filteredReads.add(rf);
+            }
+            String fallbackPairId = null;
+            String fallbackPairHash = null;
             for (int i = filteredReads.size() - 1; i >= 1; i--) {
                 DexScanner.FieldInfo a = filteredReads.get(i - 1);
                 DexScanner.FieldInfo b = filteredReads.get(i);
-                boolean aInt = "I".equals(a.typeDesc) || "B".equals(a.typeDesc) || "S".equals(a.typeDesc);
-                boolean bInt = "I".equals(b.typeDesc) || "B".equals(b.typeDesc) || "S".equals(b.typeDesc);
+                boolean aInt = isIntLikePrimitive(a.typeDesc);
+                boolean bInt = isIntLikePrimitive(b.typeDesc);
                 boolean aStr = "Ljava/lang/String;".equals(a.typeDesc);
                 boolean bStr = "Ljava/lang/String;".equals(b.typeDesc);
                 if (aInt && bStr) {
+                    if (fallbackPairId == null) {
+                        fallbackPairId = a.name;
+                        fallbackPairHash = b.name;
+                    }
                     if ((!hasId || a.name.equals(existingId)) && (!hasHash || b.name.equals(existingHash))) {
                         chosenId = a.name;
                         chosenHash = b.name;
                         break;
                     }
                 } else if (aStr && bInt) {
+                    if (fallbackPairId == null) {
+                        fallbackPairId = b.name;
+                        fallbackPairHash = a.name;
+                    }
                     if ((!hasId || b.name.equals(existingId)) && (!hasHash || a.name.equals(existingHash))) {
                         chosenId = b.name;
                         chosenHash = a.name;
@@ -194,24 +230,38 @@ public final class LoginAuthResolver {
                     }
                 }
             }
-            if (!hasId && chosenId == null) {
-                for (int i = filteredReads.size() - 1; i >= 0; i--) {
-                    DexScanner.FieldInfo rf = filteredReads.get(i);
-                    if ("I".equals(rf.typeDesc) || "B".equals(rf.typeDesc) || "S".equals(rf.typeDesc)) {
-                        chosenId = rf.name;
-                        break;
+            if (chosenId == null && fallbackPairId != null) chosenId = fallbackPairId;
+            if (chosenHash == null && fallbackPairHash != null) chosenHash = fallbackPairHash;
+
+            // 2. 1-hop static getters called in onNextPressed (ExteraGram/AyuGram/Nagram/Momogram)
+            if ((!hasId && chosenId == null) || (!hasHash && chosenHash == null)) {
+                List<DexScanner.MethodRef> calls = scanner.getCalledMethodsInMethod(
+                        phoneViewDesc, m.name, m.paramDescs, null);
+                for (int i = calls.size() - 1; i >= 0; i--) {
+                    DexScanner.MethodRef ref = calls.get(i);
+                    if (ref.paramDescs.length != 0 || ref.ownerDesc == null
+                            || ref.ownerDesc.startsWith("Ljava/") || ref.ownerDesc.startsWith("Landroid/")) {
+                        continue;
+                    }
+                    boolean retInt = "I".equals(ref.returnDesc);
+                    boolean retStr = "Ljava/lang/String;".equals(ref.returnDesc);
+                    if (!retInt && !retStr) continue;
+                    if (retInt && (hasId || chosenId != null)) continue;
+                    if (retStr && (hasHash || chosenHash != null)) continue;
+                    for (DexScanner.FieldInfo hf : scanner.getReadStaticFieldsInMethod(
+                            ref.ownerDesc, ref.name, ref.paramDescs, buildVarsDesc)) {
+                        if (isIgnoredBuildVarsField(hf.name) || safetyNetFields.contains(hf.name)) continue;
+                        if (retInt && isIntLikePrimitive(hf.typeDesc)) {
+                            chosenId = hf.name;
+                            break;
+                        } else if (retStr && "Ljava/lang/String;".equals(hf.typeDesc)) {
+                            chosenHash = hf.name;
+                            break;
+                        }
                     }
                 }
             }
-            if (!hasHash && chosenHash == null) {
-                for (int i = filteredReads.size() - 1; i >= 0; i--) {
-                    DexScanner.FieldInfo rf = filteredReads.get(i);
-                    if ("Ljava/lang/String;".equals(rf.typeDesc)) {
-                        chosenHash = rf.name;
-                        break;
-                    }
-                }
-            }
+
             if (!hasId && chosenId != null) {
                 ctx.addField("BuildVars", "APP_ID", chosenId);
             }
