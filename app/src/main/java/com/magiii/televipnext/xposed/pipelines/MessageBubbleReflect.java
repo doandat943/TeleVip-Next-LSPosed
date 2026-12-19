@@ -207,6 +207,27 @@ final class MessageBubbleReflect {
         acc.invokeApplyServiceShaderMatrix(cell);
     }
 
+    /** Returns {@code ChatMessageCell#getPaddingTopAnimated()} (top content offset used by {@code drawOutboundsContent} and {@code onTouchEvent}). */
+    static float getPaddingTopAnimated(View cell) {
+        if (cell == null) return 0f;
+        CellBgSideAccessors acc = resolveCellBgSideAccessors(cell.getClass());
+        return acc.getPaddingTopAnimated(cell);
+    }
+
+    static Method resolveDrawOutboundsMethod(Class<?> cellCls) {
+        if (cellCls == null) return null;
+        Method m = MappedReflect.probeInstanceMethod(
+                cellCls, "ChatMessageCell", "drawOutboundsContent", Canvas.class);
+        return (m != null && m.getReturnType() == void.class) ? m : null;
+    }
+
+    static Method resolveHasOutboundsMethod(Class<?> cellCls) {
+        if (cellCls == null) return null;
+        Method m = MappedReflect.probeInstanceMethod(
+                cellCls, "ChatMessageCell", "hasOutboundsContent");
+        return (m != null && m.getReturnType() == boolean.class) ? m : null;
+    }
+
     /** Returns {@code ChatMessageCell#hasGradientService()} for matching Telegram's gradient darken overlay pass. */
     static boolean hasGradientService(View cell) {
         if (cell == null) return false;
@@ -839,6 +860,7 @@ final class MessageBubbleReflect {
         final Field summarizeYField;
         final Method applyServiceShaderMatrixMethod;
         final Method hasGradientServiceMethod;
+        final Method paddingTopAnimatedMethod;
         final Field currentMessagesGroupField;
         final Field currentPositionField;
 
@@ -860,6 +882,7 @@ final class MessageBubbleReflect {
             summarizeYField = resolveFloatField(cellCls, "summarizeButtonY");
             applyServiceShaderMatrixMethod = resolveZeroArg(cellCls, "applyServiceShaderMatrix", void.class);
             hasGradientServiceMethod = resolveZeroArg(cellCls, "hasGradientService", boolean.class);
+            paddingTopAnimatedMethod = resolveZeroArgNumber(cellCls, "getPaddingTopAnimated");
             currentMessagesGroupField = MappedReflect.resolveField(cellCls, "ChatMessageCell", "currentMessagesGroup");
             currentPositionField = MappedReflect.resolveField(cellCls, "ChatMessageCell", "currentPosition");
         }
@@ -867,6 +890,13 @@ final class MessageBubbleReflect {
         private static Method resolveZeroArg(Class<?> cls, String rawName, Class<?> returnType) {
             Method m = MappedReflect.resolveMethodInHierarchy(cls, "ChatMessageCell", rawName);
             return (m != null && m.getReturnType() == returnType) ? m : null;
+        }
+
+        private static Method resolveZeroArgNumber(Class<?> cls, String rawName) {
+            Method m = MappedReflect.resolveMethodInHierarchy(cls, "ChatMessageCell", rawName);
+            if (m == null) return null;
+            Class<?> rt = m.getReturnType();
+            return (rt == float.class || rt == int.class) ? m : null;
         }
 
         private static Field resolveBoolField(Class<?> cls, String rawName) {
@@ -962,6 +992,10 @@ final class MessageBubbleReflect {
             } catch (Throwable ignored) {
                 return false;
             }
+        }
+
+        float getPaddingTopAnimated(View cell) {
+            return invokeFloat(paddingTopAnimatedMethod, cell, 0f);
         }
 
         Object getCurrentMessagesGroup(View cell) {

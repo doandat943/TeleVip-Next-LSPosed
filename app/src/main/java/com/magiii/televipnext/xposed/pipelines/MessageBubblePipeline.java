@@ -210,6 +210,8 @@ public final class MessageBubblePipeline {
     private static volatile boolean bgDrawHookInstalled = false;
     private static volatile boolean measureHookInstalled = false;
     private static volatile boolean onDrawHookInstalled = false;
+    private static volatile boolean outboundsHookInstalled = false;
+    private static volatile boolean clientHasOutboundsDraw = false;
     private static volatile boolean overlaysHookInstalled = false;
     private static volatile boolean clientHasDrawOverlays = false;
     private static volatile boolean externalDrawHookInstalled = false;
@@ -226,6 +228,7 @@ public final class MessageBubblePipeline {
 
     // Thread-local draw pipeline state (pooled, zero-allocation on UI thread)
     private static final ThreadLocal<Boolean> IN_BUBBLE_PAINT_DRAW = new ThreadLocal<>();
+    private static final ThreadLocal<View> LAST_ONDRAW_OUTBOUNDS_CELL = new ThreadLocal<>();
     private static final ThreadLocal<int[]> CELL_ON_DRAW_DEPTH = new ThreadLocal<int[]>() {
         @Override
         protected int[] initialValue() {
@@ -329,11 +332,30 @@ public final class MessageBubblePipeline {
         BubbleSideButtonHost.register(action);
     }
 
-    /** Installs the minimal hook set needed by {@link BubbleSideButtonHost} (post-onDraw, touch, bind). */
+    /** Installs the minimal hook set needed by {@link BubbleSideButtonHost} (outbounds draw, touch, bind). */
     static void ensureSideButtonPipelineHooks() {
+        ensureOutboundsHooks();
         ensureOnDrawHook();
         ensureTouchHook();
         ensureSetMessageObjectHook();
+    }
+
+    /** Invalidates {@code cell} and its parent list container so {@code drawOutboundsContent} repaints immediately. */
+    public static void invalidateCellWithParent(View cell) {
+        if (cell == null) return;
+        cell.invalidate();
+        if (cell.getParent() instanceof View) {
+            ((View) cell.getParent()).invalidate();
+        }
+    }
+
+    /** Schedules an animation-frame repaint on {@code cell} and its parent list container. */
+    public static void postInvalidateCellWithParentOnAnimation(View cell) {
+        if (cell == null) return;
+        cell.postInvalidateOnAnimation();
+        if (cell.getParent() instanceof View) {
+            ((View) cell.getParent()).postInvalidateOnAnimation();
+        }
     }
 
     // -------------------------------------------------------------------------
@@ -1068,6 +1090,9 @@ public final class MessageBubblePipeline {
                         }
                     }
 
+                    if (CELL_ON_DRAW_DEPTH.get()[0] == 0) {
+                        LAST_ONDRAW_OUTBOUNDS_CELL.set(null);
+                    }
                     CELL_ON_DRAW_DEPTH.get()[0]++;
                 }
 
@@ -1104,11 +1129,10 @@ public final class MessageBubblePipeline {
                         }
                     }
 
-                    // Render native-phase side buttons LAST: after ChatMessageCell#drawSideButton,
-                    // drawSummarizeButton, and any CellRenderInterceptor#onAfterDraw compositing.
-                    if (activeCanvas != null && BubbleSideButtonHost.hasRegisteredActions()) {
+                    // Fallback side-button draw ONLY when this client has no ChatMessageCell#drawOutboundsContent
+                    if (!clientHasOutboundsDraw && activeCanvas != null && BubbleSideButtonHost.hasRegisteredActions()) {
                         try {
-                            BubbleSideButtonHost.onAfterCellDraw(cell, activeCanvas);
+                            BubbleSideButtonHost.onAfterCellDraw(cell, activeCanvas, false);
                         } catch (Throwable ignored) {}
                     }
                 }
@@ -1116,6 +1140,67 @@ public final class MessageBubblePipeline {
             onDrawHookInstalled = true;
         } catch (Throwable t) {
             Logger.e(t);
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // Hook group 4B: ChatMessageCell#hasOutboundsContent & drawOutboundsContent
+    // -------------------------------------------------------------------------
+
+    private static synchronized void ensureOutboundsHooks() {
+        if (outboundsHookInstalled) return;
+        Class<?> cellCls = ClassLoad.getClass(ClassNames.CHAT_MESSAGE_CELL, Utils.classLoader, false);
+        if (cellCls == null) return;
+
+        Method drawOutbounds = MessageBubbleReflect.resolveDrawOutboundsMethod(cellCls);
+        Method hasOutbounds = MessageBubbleReflect.resolveHasOutboundsMethod(cellCls);
+        if (drawOutbounds == null || hasOutbounds == null) {
+            outboundsHookInstalled = true;
+            clientHasOutboundsDraw = false;
+            return;
+        }
+
+        try {
+            HMethod.hookMethod(hasOutbounds, new BaseMethodHook() {
+                @Override
+                protected void afterMethod(MethodHookParam param) {
+                    if (Boolean.TRUE.equals(param.getResult())) return;
+                    if (!BubbleSideButtonHost.hasRegisteredActions()) return;
+                    if (!(param.thisObject instanceof View)) return;
+                    View cell = (View) param.thisObject;
+                    if (cell == LAST_ONDRAW_OUTBOUNDS_CELL.get()) return;
+                    if (cell.getAlpha() != 1f) return;
+                    if (isOverlaysSuppressed(cell)) return;
+                    if (getCellMessageObject(cell) == null) return;
+                    param.setResult(Boolean.TRUE);
+                }
+            });
+
+            HMethod.hookMethod(drawOutbounds, new BaseMethodHook() {
+                @Override
+                protected void afterMethod(MethodHookParam param) {
+                    if (!BubbleSideButtonHost.hasRegisteredActions()) return;
+                    if (!(param.thisObject instanceof View)) return;
+                    if (param.args == null || param.args.length != 1 || !(param.args[0] instanceof Canvas)) {
+                        return;
+                    }
+                    View cell = (View) param.thisObject;
+                    registerLiveCellOnce(cell);
+                    if (CELL_ON_DRAW_DEPTH.get()[0] > 0) {
+                        LAST_ONDRAW_OUTBOUNDS_CELL.set(cell);
+                    }
+                    try {
+                        BubbleSideButtonHost.onAfterCellDraw(cell, (Canvas) param.args[0], true);
+                    } catch (Throwable ignored) {}
+                }
+            });
+
+            clientHasOutboundsDraw = true;
+            outboundsHookInstalled = true;
+        } catch (Throwable t) {
+            Logger.e(t);
+            clientHasOutboundsDraw = false;
+            outboundsHookInstalled = true;
         }
     }
 

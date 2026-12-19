@@ -1666,6 +1666,144 @@ public final class ChatCellResolver {
         resolveSummarizeButtonFields(
                 ctx, scanner, chatMsgCellDesc,
                 sideButtonVisible, hideByQuickShare, sideStartX, sideStartY);
+
+        // 8. Native outbounds draw lifecycle (drawOutboundsContent, hasOutboundsContent, getPaddingTopAnimated)
+        resolveOutboundsDrawMethods(ctx, scanner, chatMsgCellDesc, drawSideBtn);
+    }
+
+    private static void resolveOutboundsDrawMethods(
+            MappingContext ctx,
+            DexScanner scanner,
+            String chatMsgCellDesc,
+            DexScanner.MethodInfo drawSideBtn) {
+        String drawOutbounds = null;
+        String hasOutbounds = null;
+        String paddingTopAnim = null;
+
+        for (DexScanner.MethodInfo m : scanner.getMethods(chatMsgCellDesc)) {
+            if (m.isStatic) continue;
+            if ("drawOutboundsContent".equals(m.name)
+                    && "V".equals(m.returnDesc)
+                    && m.paramDescs.length == 1
+                    && "Landroid/graphics/Canvas;".equals(m.paramDescs[0])) {
+                drawOutbounds = m.name;
+            } else if ("hasOutboundsContent".equals(m.name)
+                    && "Z".equals(m.returnDesc)
+                    && m.paramDescs.length == 0) {
+                hasOutbounds = m.name;
+            } else if ("getPaddingTopAnimated".equals(m.name)
+                    && ("F".equals(m.returnDesc) || "I".equals(m.returnDesc))
+                    && m.paramDescs.length == 0) {
+                paddingTopAnim = m.name;
+            }
+        }
+
+        if (drawOutbounds == null && drawSideBtn != null) {
+            DexScanner.MethodInfo directCaller = findUniqueCanvasCaller(
+                    scanner, chatMsgCellDesc, drawSideBtn.name, drawSideBtn.paramDescs);
+            if (directCaller != null) {
+                if (directCaller.getInsnsSize() <= 10) {
+                    // 1-arg wrapper drawSideButton(Canvas) -> drawSideButton(Canvas, false) (e.g. Cherrygram)
+                    DexScanner.MethodInfo outer = findUniqueCanvasCaller(
+                            scanner, chatMsgCellDesc, directCaller.name, directCaller.paramDescs);
+                    drawOutbounds = outer != null ? outer.name : directCaller.name;
+                } else {
+                    drawOutbounds = directCaller.name;
+                }
+            }
+        }
+
+        if (drawOutbounds != null && (hasOutbounds == null || paddingTopAnim == null)) {
+            final String obName = drawOutbounds;
+            final String[] resolved = new String[]{hasOutbounds, paddingTopAnim};
+            scanner.findClassByPredicate(null, (cls, fields, methods) -> {
+                for (DexScanner.MethodInfo m : methods) {
+                    if (m.isStatic || !"drawChild".equals(m.name) || m.paramDescs.length != 3) continue;
+                    List<DexScanner.MethodRef> allCalls = scanner.getCalledMethodsInMethod(
+                            cls, m.name, m.paramDescs, null);
+                    for (int i = 0; i < allCalls.size(); i++) {
+                        DexScanner.MethodRef r = allCalls.get(i);
+                        if (!chatMsgCellDesc.equals(r.ownerDesc) || !obName.equals(r.name)
+                                || r.paramDescs.length != 1
+                                || !"Landroid/graphics/Canvas;".equals(r.paramDescs[0])) {
+                            continue;
+                        }
+                        int translateIdx = -1;
+                        for (int j = i - 1; j >= Math.max(0, i - 2); j--) {
+                            DexScanner.MethodRef c = allCalls.get(j);
+                            if ("Landroid/graphics/Canvas;".equals(c.ownerDesc)
+                                    && "translate".equals(c.name) && c.paramDescs.length == 2) {
+                                translateIdx = j;
+                                break;
+                            }
+                        }
+                        if (translateIdx < 0) continue;
+                        int saveIdx = -1;
+                        for (int j = translateIdx - 1; j >= Math.max(0, translateIdx - 6); j--) {
+                            DexScanner.MethodRef c = allCalls.get(j);
+                            if ("Landroid/graphics/Canvas;".equals(c.ownerDesc)
+                                    && "save".equals(c.name) && c.paramDescs.length == 0) {
+                                saveIdx = j;
+                                break;
+                            }
+                            if (resolved[1] == null && chatMsgCellDesc.equals(c.ownerDesc)
+                                    && c.paramDescs.length == 0
+                                    && ("F".equals(c.returnDesc) || "I".equals(c.returnDesc))
+                                    && !"getPaddingTop".equals(c.name)
+                                    && !"getX".equals(c.name) && !"getY".equals(c.name)
+                                    && !"getAlpha".equals(c.name)) {
+                                resolved[1] = c.name;
+                            }
+                        }
+                        if (saveIdx > 0 && resolved[0] == null) {
+                            for (int j = saveIdx - 1; j >= Math.max(0, saveIdx - 2); j--) {
+                                DexScanner.MethodRef c = allCalls.get(j);
+                                if (chatMsgCellDesc.equals(c.ownerDesc)
+                                        && c.paramDescs.length == 0 && "Z".equals(c.returnDesc)) {
+                                    resolved[0] = c.name;
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                }
+                return resolved[0] != null && resolved[1] != null;
+            });
+            hasOutbounds = resolved[0];
+            paddingTopAnim = resolved[1];
+        }
+
+        if (drawOutbounds != null) {
+            ctx.addMethod("ChatMessageCell", "drawOutboundsContent", drawOutbounds);
+        }
+        if (hasOutbounds != null) {
+            ctx.addMethod("ChatMessageCell", "hasOutboundsContent", hasOutbounds);
+        }
+        if (paddingTopAnim != null) {
+            ctx.addMethod("ChatMessageCell", "getPaddingTopAnimated", paddingTopAnim);
+        }
+    }
+
+    private static DexScanner.MethodInfo findUniqueCanvasCaller(
+            DexScanner scanner, String classDesc, String targetName, String[] targetParams) {
+        DexScanner.MethodInfo found = null;
+        for (DexScanner.MethodInfo m : scanner.getMethods(classDesc)) {
+            if (m.isStatic || !"V".equals(m.returnDesc) || m.paramDescs.length != 1
+                    || !"Landroid/graphics/Canvas;".equals(m.paramDescs[0])) {
+                continue;
+            }
+            for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
+                    classDesc, m.name, m.paramDescs, classDesc)) {
+                if (targetName.equals(ref.name) && java.util.Arrays.equals(targetParams, ref.paramDescs)) {
+                    if (found != null) {
+                        return null;
+                    }
+                    found = m;
+                    break;
+                }
+            }
+        }
+        return found;
     }
 
     private static void resolveSummarizeButtonFields(

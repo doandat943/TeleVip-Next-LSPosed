@@ -16,6 +16,7 @@ import com.magiii.televipnext.telegram.virtuals.messenger.MessageObject;
 import com.magiii.televipnext.xposed.pipelines.BubbleSideButton;
 import com.magiii.televipnext.xposed.pipelines.MessageBubblePipeline;
 
+import java.util.Objects;
 import java.util.WeakHashMap;
 
 /**
@@ -38,9 +39,15 @@ public final class BubbleQuickTranslate {
     private static final class EvalCache {
         Object cellMsgObj;
         Object targetMsgObj;
+        Object tlMsg;
+        int account;
+        long dialogId;
         int configStamp;
         String msgKey;
         boolean privacyAllowed;
+        String rawText;
+        String origLang;
+        String targetLang;
         boolean textEligible;
     }
 
@@ -88,22 +95,28 @@ public final class BubbleQuickTranslate {
                     }
                     boolean outgoingBlocked = MessageBubblePipeline.isMessageOutgoing(targetMsgObj)
                             && !state.bubbleTranslateOutgoing;
+                    Object tlMsg = null;
+                    int account = 0;
+                    long dialogId = 0L;
                     String msgKey = null;
                     boolean privacyAllowed = false;
+                    String rawText = "";
+                    String origLang = null;
+                    String targetLang = null;
                     boolean textEligible = false;
                     if (!outgoingBlocked) {
-                        Object tlMsg = MappedReflect.getObject(targetMsgObj, "MessageObject", "messageOwner");
-                        int account = TranslatorHooks.extractMessageAccount(targetMsgObj);
-                        long dialogId = MessageObject.resolveDialogId(targetMsgObj, tlMsg);
+                        tlMsg = MappedReflect.getObject(targetMsgObj, "MessageObject", "messageOwner");
+                        account = TranslatorHooks.extractMessageAccount(targetMsgObj);
+                        dialogId = MessageObject.resolveDialogId(targetMsgObj, tlMsg);
                         int msgId = tlMsg != null ? MappedReflect.getInt(tlMsg, "TLRPC$Message", "id") : 0;
                         msgKey = (dialogId != 0L && msgId != 0)
                                 ? (account + ":" + dialogId + ":" + msgId) : null;
                         privacyAllowed = TranslatorHooks.preparePrivacySafeState(account, dialogId, state) != null;
                         if (privacyAllowed) {
-                            String rawText = MessageObject.extractText(targetMsgObj);
-                            String origLang = tlMsg != null
+                            rawText = MessageObject.extractText(targetMsgObj);
+                            origLang = tlMsg != null
                                     ? MappedReflect.getString(tlMsg, "TLRPC$Message", "originalLanguage") : null;
-                            String targetLang = TranslatorHooks.resolveBubbleTargetLang(account, dialogId, state);
+                            targetLang = TranslatorHooks.resolveBubbleTargetLang(account, dialogId, state);
                             textEligible = BubbleLangDetector.shouldOfferBubbleButton(
                                     state, rawText, origLang, targetLang);
                         }
@@ -111,9 +124,15 @@ public final class BubbleQuickTranslate {
                     if (cache != null) {
                         cache.cellMsgObj = rawMsgObj;
                         cache.targetMsgObj = targetMsgObj;
+                        cache.tlMsg = tlMsg;
+                        cache.account = account;
+                        cache.dialogId = dialogId;
                         cache.configStamp = configStamp;
                         cache.msgKey = msgKey;
                         cache.privacyAllowed = privacyAllowed;
+                        cache.rawText = rawText;
+                        cache.origLang = origLang;
+                        cache.targetLang = targetLang;
                         cache.textEligible = textEligible;
                     } else {
                         if (!privacyAllowed) return null;
@@ -121,6 +140,18 @@ public final class BubbleQuickTranslate {
                         boolean inFlight = TranslatorHooks.isMessageInlineInFlightByKey(msgKey);
                         if (!inlineTranslated && !inFlight && !textEligible) return null;
                         return BubbleSideButton.ButtonState.of(inlineTranslated, inFlight);
+                    }
+                } else if (cache.privacyAllowed) {
+                    String curOrigLang = cache.tlMsg != null
+                            ? MappedReflect.getString(cache.tlMsg, "TLRPC$Message", "originalLanguage") : null;
+                    String curTargetLang = TranslatorHooks.resolveBubbleTargetLang(
+                            cache.account, cache.dialogId, state);
+                    if (!Objects.equals(curOrigLang, cache.origLang)
+                            || !Objects.equals(curTargetLang, cache.targetLang)) {
+                        cache.origLang = curOrigLang;
+                        cache.targetLang = curTargetLang;
+                        cache.textEligible = BubbleLangDetector.shouldOfferBubbleButton(
+                                state, cache.rawText, curOrigLang, curTargetLang);
                     }
                 }
 

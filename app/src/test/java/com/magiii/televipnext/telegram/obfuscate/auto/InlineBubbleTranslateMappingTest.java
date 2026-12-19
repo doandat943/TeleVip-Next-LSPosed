@@ -736,4 +736,103 @@ public class InlineBubbleTranslateMappingTest {
         assertEquals("getBackgroundDrawableRight", ctx.methodMap.get("ChatMessageCell#getBackgroundDrawableRight"));
         assertEquals("getBackgroundDrawableBottom", ctx.methodMap.get("ChatMessageCell#getBackgroundDrawableBottom"));
     }
+
+    @Test
+    public void resolvesObfuscatedOutboundsDrawHasOutboundsAndPaddingTopAnimated() throws Exception {
+        Field schemaF = AutoMappingResolver.class.getDeclaredField("SCHEMA_VERSION");
+        schemaF.setAccessible(true);
+        assertTrue("Expected SCHEMA_VERSION >= 235", schemaF.getInt(null) >= 235);
+
+        TinyDexFixture fix = new TinyDexFixture();
+        String cellDesc = "Lf92;";
+        String moDesc = "Ls07;";
+        String grpDesc = "Ln07;";
+        String listViewDesc = "Lrn1;";
+
+        ClassSpec viewCls = fix.addClass("Landroid/view/View;", "Ljava/lang/Object;", 0x0001);
+        MethodSpec viewGetX = new MethodSpec("Landroid/view/View;", "getX", new ProtoSpec("F"), 0x0001,
+                new short[]{0x0012, 0x000f}, 1, 1);
+        MethodSpec viewGetY = new MethodSpec("Landroid/view/View;", "getY", new ProtoSpec("F"), 0x0001,
+                new short[]{0x0012, 0x000f}, 1, 1);
+        viewCls.methods.addAll(Arrays.asList(viewGetX, viewGetY));
+
+        fix.addClass("Landroid/view/ViewGroup;", "Landroid/view/View;", 0x0001);
+        ClassSpec canvasCls = fix.addClass("Landroid/graphics/Canvas;", "Ljava/lang/Object;", 0x0001);
+        MethodSpec canvasSave = new MethodSpec("Landroid/graphics/Canvas;", "save", new ProtoSpec("I"), 0x0001,
+                new short[]{0x0012, 0x000f}, 1, 1);
+        MethodSpec canvasTranslate = new MethodSpec("Landroid/graphics/Canvas;", "translate", new ProtoSpec("V", "F", "F"), 0x0001,
+                new short[]{0x000e}, 3, 3);
+        canvasCls.methods.addAll(Arrays.asList(canvasSave, canvasTranslate));
+
+        fix.addClass(moDesc, "Ljava/lang/Object;", 0x0001);
+        fix.addClass(grpDesc, "Ljava/lang/Object;", 0x0001);
+        fix.addString("drawableShareIcon");
+
+        ClassSpec cell = fix.addClass(cellDesc, "Landroid/view/ViewGroup;", 0x0001);
+        for (int i = 0; i < 305; i++) cell.fields.add(new FieldSpec(cellDesc, "f" + i, "I", 0x0001));
+        MethodSpec measureTime = new MethodSpec(cellDesc, "X2",
+                new ProtoSpec("V", moDesc), 0x0001, padInsns(new short[]{0x000e}, 1050), 2, 2);
+        MethodSpec setMsg = new MethodSpec(cellDesc, "w3",
+                new ProtoSpec("V", moDesc, grpDesc, "Z", "Z", "Z", "Z"), 0x0001,
+                new short[]{0x000e}, 7, 7);
+        MethodSpec drawSide = new MethodSpec(cellDesc, "w1",
+                new ProtoSpec("V", "Landroid/graphics/Canvas;", "Z"), 0x0001, null, 3, 3);
+        // 1-arg tiny wrapper (Cherrygram style) -> called by real drawOutboundsContent
+        MethodSpec drawSideWrap = new MethodSpec(cellDesc, "s0",
+                new ProtoSpec("V", "Landroid/graphics/Canvas;"), 0x0001, null, 3, 2);
+        MethodSpec drawOutbounds = new MethodSpec(cellDesc, "h1",
+                new ProtoSpec("V", "Landroid/graphics/Canvas;"), 0x0001, null, 3, 2);
+        MethodSpec hasOutbounds = new MethodSpec(cellDesc, "k2", new ProtoSpec("Z"), 0x0001,
+                new short[]{0x0012, 0x000f}, 1, 1);
+        MethodSpec padTopAnim = new MethodSpec(cellDesc, "q3", new ProtoSpec("I"), 0x0001,
+                new short[]{0x0012, 0x000f}, 1, 1);
+        cell.methods.addAll(Arrays.asList(measureTime, setMsg, drawSide, drawSideWrap, drawOutbounds, hasOutbounds, padTopAnim));
+        for (int i = 0; i < 200; i++) {
+            cell.methods.add(new MethodSpec(cellDesc, "m" + i, new ProtoSpec("V"), 0x0001,
+                    new short[]{0x000e}, 1, 1));
+        }
+
+        ClassSpec listView = fix.addClass(listViewDesc, "Landroid/view/ViewGroup;", 0x0001);
+        MethodSpec drawChild = new MethodSpec(listViewDesc, "drawChild",
+                new ProtoSpec("Z", "Landroid/graphics/Canvas;", "Landroid/view/View;", "J"), 0x0001,
+                null, 6, 5);
+        listView.methods.add(drawChild);
+
+        fix.delayedCode.add(() -> {
+            int sShare = fix.strIdx.get("drawableShareIcon");
+            int mDrawSide = fix.methIdx.get(cellDesc + "#w1" + TinyDexFixture.protoKey(drawSide.proto));
+            int mDrawSideWrap = fix.methIdx.get(cellDesc + "#s0" + TinyDexFixture.protoKey(drawSideWrap.proto));
+            int mDrawOb = fix.methIdx.get(cellDesc + "#h1" + TinyDexFixture.protoKey(drawOutbounds.proto));
+            int mHasOb = fix.methIdx.get(cellDesc + "#k2" + TinyDexFixture.protoKey(hasOutbounds.proto));
+            int mPadTop = fix.methIdx.get(cellDesc + "#q3" + TinyDexFixture.protoKey(padTopAnim.proto));
+            int mSave = fix.methIdx.get("Landroid/graphics/Canvas;#save" + TinyDexFixture.protoKey(canvasSave.proto));
+            int mTrans = fix.methIdx.get("Landroid/graphics/Canvas;#translate" + TinyDexFixture.protoKey(canvasTranslate.proto));
+            int mGetX = fix.methIdx.get("Landroid/view/View;#getX" + TinyDexFixture.protoKey(viewGetX.proto));
+            int mGetY = fix.methIdx.get("Landroid/view/View;#getY" + TinyDexFixture.protoKey(viewGetY.proto));
+
+            drawSide.insns = padInsns(new short[]{0x001a, (short) sShare}, 20);
+            drawSideWrap.insns = new short[]{0x306e, (short) mDrawSide, 0x0000, 0x000e};
+            drawOutbounds.insns = padInsns(new short[]{0x206e, (short) mDrawSideWrap, 0x0000}, 24);
+            drawChild.insns = new short[]{
+                    0x106e, (short) mHasOb, 0x0000,
+                    0x106e, (short) mSave, 0x0000,
+                    0x106e, (short) mGetX, 0x0000,
+                    0x106e, (short) mGetY, 0x0000,
+                    0x106e, (short) mPadTop, 0x0000,
+                    0x306e, (short) mTrans, 0x0000,
+                    0x206e, (short) mDrawOb, 0x0000,
+                    0x0012, 0x000f
+            };
+        });
+
+        DexScanner scanner = fix.buildAndOpen();
+        MappingContext ctx = new MappingContext(
+                new LinkedHashMap<>(), new LinkedHashMap<>(), new LinkedHashMap<>(), new LinkedHashMap<>());
+        ChatCellResolver.resolveChatMessageCell(ctx, scanner, null, moDesc, null);
+
+        assertEquals("w1", ctx.methodMap.get("ChatMessageCell#drawSideButton"));
+        assertEquals("h1", ctx.methodMap.get("ChatMessageCell#drawOutboundsContent"));
+        assertEquals("k2", ctx.methodMap.get("ChatMessageCell#hasOutboundsContent"));
+        assertEquals("q3", ctx.methodMap.get("ChatMessageCell#getPaddingTopAnimated"));
+    }
 }

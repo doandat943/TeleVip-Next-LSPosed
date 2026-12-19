@@ -23,9 +23,10 @@ import java.util.WeakHashMap;
  * Single Source of Truth runtime orchestrator for all floating {@code 32dp} side buttons
  * rendered beside Telegram {@code ChatMessageCell} bubbles.
  *
- * <p>Renders directly after {@code ChatMessageCell#onDraw} (once Telegram's own
- * {@code drawSideButton} and {@code drawSummarizeButton} have already run for the current frame),
- * uses Telegram's native {@code applyServiceShaderMatrix()} + {@code paintChatActionBackground}
+ * <p>Renders directly after {@code ChatMessageCell#drawOutboundsContent} (once Telegram's own
+ * {@code drawSideButton} and {@code drawSummarizeButton} have already computed and drawn for the
+ * current frame on the translated, unclipped parent canvas), uses Telegram's native
+ * {@code applyServiceShaderMatrix()} + {@code paintChatActionBackground}
  * + {@code chat_actionBackgroundGradientDarkenPaint} pipeline, and restricts album side buttons
  * to the exact same bottom-outer corner anchor cell as Telegram's native Forward button.</p>
  */
@@ -92,7 +93,7 @@ final class BubbleSideButtonHost {
         }
     }
 
-    static void onAfterCellDraw(View cell, Canvas canvas) {
+    static void onAfterCellDraw(View cell, Canvas canvas, boolean inOutboundsCanvas) {
         List<BubbleSideButton.Action> snapshot = ACTIONS;
         if (snapshot.isEmpty() || cell == null || canvas == null) return;
         if (MessageBubblePipeline.isOverlaysSuppressed(cell)) {
@@ -110,7 +111,8 @@ final class BubbleSideButtonHost {
         MessageBubbleReflect.getCellBackgroundBounds(cell, r.bgRect);
         Context ctx = cell.getContext();
         int w = cell.getWidth();
-        int h = cell.getHeight();
+        float padTop = MessageBubbleReflect.getPaddingTopAnimated(cell);
+        int h = Math.max(0, cell.getHeight() - Math.round(padTop));
         float minW = MessageBubblePipeline.dpf(ctx, MIN_BUBBLE_WIDTH_DP);
         float minH = MessageBubblePipeline.dpf(ctx, MIN_BUBBLE_HEIGHT_DP);
         if (w <= 0 || h <= 0
@@ -192,105 +194,117 @@ final class BubbleSideButtonHost {
         float iconSizePx = MessageBubblePipeline.dpf(ctx, ICON_SIZE_DP);
         boolean anyLoading = false;
 
+        boolean translatedFallback = !inOutboundsCanvas && padTop != 0f;
+        if (translatedFallback) {
+            canvas.save();
+            canvas.translate(0f, padTop);
+        }
+
         st.clearRenderedSlots();
-        for (int i = 0; i < count; i++) {
-            BubbleSideButton.SlotLayout layout = layouts[i];
-            if (layout == null || !layout.visible) continue;
+        try {
+            for (int i = 0; i < count; i++) {
+                BubbleSideButton.SlotLayout layout = layouts[i];
+                if (layout == null || !layout.visible) continue;
 
-            BubbleSideButton.Action action = r.visibleActions.get(i);
-            BubbleSideButton.ButtonState state = r.visibleStates.get(i);
-            boolean pressed = st.trackingTouch && !st.movedOutOfSlop && st.touchedAction == action;
+                BubbleSideButton.Action action = r.visibleActions.get(i);
+                BubbleSideButton.ButtonState state = r.visibleStates.get(i);
+                boolean pressed = st.trackingTouch && !st.movedOutOfSlop && st.touchedAction == action;
 
-            if (pressed) {
-                canvas.save();
-                canvas.scale(0.94f, 0.94f, layout.cx, layout.cy);
-            }
-
-            if (state.active) {
-                int accent = MessageBubblePipeline.getThemeAccentColorSafe(light);
-                int activeBg = (accent & 0x00FFFFFF) | ((pressed ? 242 : 218) << 24);
-                r.bgPaint.setColor(activeBg);
-                canvas.drawCircle(layout.cx, layout.cy, layout.radius, r.bgPaint);
-            } else {
-                Paint chosenPaint = null;
-                if (!layout.insideBubble) {
-                    if (pressed) {
-                        if (!nativePressedScanned) {
-                            nativePressedScanned = true;
-                            nativePressedPaint = MessageBubblePipeline.getCellThemedPaint(
-                                    cell, "paintChatActionBackgroundSelected");
-                        }
-                        if (nativePressedPaint != null && nativePressedPaint.getAlpha() > 16) {
-                            chosenPaint = nativePressedPaint;
-                        }
-                    }
-                    if (chosenPaint == null) {
-                        if (!nativePaintScanned) {
-                            nativePaintScanned = true;
-                            nativeActionPaint = MessageBubblePipeline.getCellThemedPaint(
-                                    cell, "paintChatActionBackground");
-                        }
-                        if (nativeActionPaint != null && nativeActionPaint.getAlpha() > 16) {
-                            chosenPaint = nativeActionPaint;
-                        }
-                    }
+                if (pressed) {
+                    canvas.save();
+                    canvas.scale(0.94f, 0.94f, layout.cx, layout.cy);
                 }
-                if (chosenPaint != null) {
-                    if (!serviceShaderApplied) {
-                        serviceShaderApplied = true;
-                        MessageBubbleReflect.applyServiceShaderMatrix(cell);
-                    }
-                    canvas.drawCircle(layout.cx, layout.cy, layout.radius, chosenPaint);
-                    if (!gradientChecked) {
-                        gradientChecked = true;
-                        if (MessageBubbleReflect.hasGradientService(cell)) {
-                            gradientDarkenPaint = MessageBubbleReflect.getChatActionGradientDarkenPaint();
+
+                if (state.active) {
+                    int accent = MessageBubblePipeline.getThemeAccentColorSafe(light);
+                    int activeBg = (accent & 0x00FFFFFF) | ((pressed ? 242 : 218) << 24);
+                    r.bgPaint.setColor(activeBg);
+                    canvas.drawCircle(layout.cx, layout.cy, layout.radius, r.bgPaint);
+                } else {
+                    Paint chosenPaint = null;
+                    if (!layout.insideBubble) {
+                        if (pressed) {
+                            if (!nativePressedScanned) {
+                                nativePressedScanned = true;
+                                nativePressedPaint = MessageBubblePipeline.getCellThemedPaint(
+                                        cell, "paintChatActionBackgroundSelected");
+                            }
+                            if (nativePressedPaint != null && nativePressedPaint.getAlpha() > 16) {
+                                chosenPaint = nativePressedPaint;
+                            }
+                        }
+                        if (chosenPaint == null) {
+                            if (!nativePaintScanned) {
+                                nativePaintScanned = true;
+                                nativeActionPaint = MessageBubblePipeline.getCellThemedPaint(
+                                        cell, "paintChatActionBackground");
+                            }
+                            if (nativeActionPaint != null && nativeActionPaint.getAlpha() > 16) {
+                                chosenPaint = nativeActionPaint;
+                            }
                         }
                     }
-                    if (gradientDarkenPaint != null) {
-                        canvas.drawCircle(layout.cx, layout.cy, layout.radius, gradientDarkenPaint);
-                    }
-                    if (pressed && chosenPaint == nativeActionPaint) {
-                        r.bgPaint.setColor(Color.argb(46, 0, 0, 0));
+                    if (chosenPaint != null) {
+                        if (!serviceShaderApplied) {
+                            serviceShaderApplied = true;
+                            MessageBubbleReflect.applyServiceShaderMatrix(cell);
+                        }
+                        canvas.drawCircle(layout.cx, layout.cy, layout.radius, chosenPaint);
+                        if (!gradientChecked) {
+                            gradientChecked = true;
+                            if (MessageBubbleReflect.hasGradientService(cell)) {
+                                gradientDarkenPaint = MessageBubbleReflect.getChatActionGradientDarkenPaint();
+                            }
+                        }
+                        if (gradientDarkenPaint != null) {
+                            canvas.drawCircle(layout.cx, layout.cy, layout.radius, gradientDarkenPaint);
+                        }
+                        if (pressed && chosenPaint == nativeActionPaint) {
+                            r.bgPaint.setColor(Color.argb(46, 0, 0, 0));
+                            canvas.drawCircle(layout.cx, layout.cy, layout.radius, r.bgPaint);
+                        }
+                    } else {
+                        int alpha = layout.insideBubble
+                                ? (pressed ? 168 : 128)
+                                : (light ? (pressed ? 104 : 66) : (pressed ? 144 : 104));
+                        r.bgPaint.setColor(Color.argb(alpha, 0, 0, 0));
                         canvas.drawCircle(layout.cx, layout.cy, layout.radius, r.bgPaint);
                     }
-                } else {
-                    int alpha = layout.insideBubble
-                            ? (pressed ? 168 : 128)
-                            : (light ? (pressed ? 104 : 66) : (pressed ? 144 : 104));
-                    r.bgPaint.setColor(Color.argb(alpha, 0, 0, 0));
-                    canvas.drawCircle(layout.cx, layout.cy, layout.radius, r.bgPaint);
                 }
+
+                if (state.loading) {
+                    float strokeW = Math.max(1.8f, MessageBubblePipeline.dpf(ctx, 1.85f));
+                    r.pulsePaint.setColor(Color.WHITE);
+                    r.pulsePaint.setStrokeWidth(strokeW);
+                    float inset = strokeW * 0.5f + MessageBubblePipeline.dpf(ctx, 1.4f);
+                    r.arcRect.set(
+                            layout.cx - layout.radius + inset,
+                            layout.cy - layout.radius + inset,
+                            layout.cx + layout.radius - inset,
+                            layout.cy + layout.radius - inset);
+                    float startAngle = ((SystemClock.uptimeMillis() % 850L) / 850f) * 360f;
+                    canvas.drawArc(r.arcRect, startAngle, 150f, false, r.pulsePaint);
+                    anyLoading = true;
+                }
+
+                try {
+                    action.drawIcon(ctx, canvas, layout.cx, layout.cy, iconSizePx, state);
+                } catch (Throwable ignored) {}
+
+                if (pressed) {
+                    canvas.restore();
+                }
+
+                st.addRenderedSlot(layout, action);
             }
-
-            if (state.loading) {
-                float strokeW = Math.max(1.8f, MessageBubblePipeline.dpf(ctx, 1.85f));
-                r.pulsePaint.setColor(Color.WHITE);
-                r.pulsePaint.setStrokeWidth(strokeW);
-                float inset = strokeW * 0.5f + MessageBubblePipeline.dpf(ctx, 1.4f);
-                r.arcRect.set(
-                        layout.cx - layout.radius + inset,
-                        layout.cy - layout.radius + inset,
-                        layout.cx + layout.radius - inset,
-                        layout.cy + layout.radius - inset);
-                float startAngle = ((SystemClock.uptimeMillis() % 850L) / 850f) * 360f;
-                canvas.drawArc(r.arcRect, startAngle, 150f, false, r.pulsePaint);
-                anyLoading = true;
-            }
-
-            try {
-                action.drawIcon(ctx, canvas, layout.cx, layout.cy, iconSizePx, state);
-            } catch (Throwable ignored) {}
-
-            if (pressed) {
+        } finally {
+            if (translatedFallback) {
                 canvas.restore();
             }
-
-            st.addRenderedSlot(layout, action);
         }
 
         if (anyLoading) {
-            cell.postInvalidateOnAnimation();
+            MessageBubblePipeline.postInvalidateCellWithParentOnAnimation(cell);
         }
     }
 
@@ -325,8 +339,9 @@ final class BubbleSideButtonHost {
                 return null;
             }
             float slopPad = MessageBubblePipeline.dpf(cell.getContext(), HIT_EXTRA_SLOP_DP);
+            float padTop = MessageBubbleReflect.getPaddingTopAnimated(cell);
             float x = ev.getX();
-            float y = ev.getY();
+            float y = ev.getY() - padTop;
             int hitIdx = -1;
             float bestDistSq = Float.MAX_VALUE;
             for (int i = 0; i < st.slotCount; i++) {
@@ -359,7 +374,7 @@ final class BubbleSideButtonHost {
             st.downY = y;
             st.touchedAction = hitAction;
             st.touchedSlot = hitSlot;
-            cell.invalidate();
+            MessageBubblePipeline.invalidateCellWithParent(cell);
 
             Object fallbackMsg = st.lastMsgObj;
             int holdMs = 0;
@@ -397,20 +412,21 @@ final class BubbleSideButtonHost {
             if (!st.movedOutOfSlop) {
                 Context ctx = cell.getContext();
                 int slop = ViewConfiguration.get(ctx).getScaledTouchSlop();
+                float curY = ev.getY() - MessageBubbleReflect.getPaddingTopAnimated(cell);
                 float dx = ev.getX() - st.downX;
-                float dy = ev.getY() - st.downY;
+                float dy = curY - st.downY;
                 boolean outsideSlop = dx * dx + dy * dy > slop * slop;
                 boolean outsideButton = false;
                 if (!outsideSlop && st.touchedSlot != null) {
                     float exitR = st.touchedSlot.radius + MessageBubblePipeline.dpf(ctx, HIT_EXTRA_SLOP_DP * 2f);
                     float bdx = ev.getX() - st.touchedSlot.cx;
-                    float bdy = ev.getY() - st.touchedSlot.cy;
+                    float bdy = curY - st.touchedSlot.cy;
                     outsideButton = bdx * bdx + bdy * bdy > exitR * exitR;
                 }
                 if (outsideSlop || outsideButton) {
                     cancelPendingLongPress(cell, st);
                     st.movedOutOfSlop = true;
-                    cell.invalidate();
+                    MessageBubblePipeline.invalidateCellWithParent(cell);
                 }
             }
             return Boolean.TRUE;
@@ -422,7 +438,7 @@ final class BubbleSideButtonHost {
             BubbleSideButton.Action tappedAction = st.touchedAction;
             Object fallbackMsg = st.lastMsgObj;
             st.resetTouch();
-            cell.invalidate();
+            MessageBubblePipeline.invalidateCellWithParent(cell);
             if (shouldTap && tappedAction != null) {
                 try {
                     cell.playSoundEffect(SoundEffectConstants.CLICK);
@@ -441,7 +457,7 @@ final class BubbleSideButtonHost {
         if (action == MotionEvent.ACTION_CANCEL) {
             cancelPendingLongPress(cell, st);
             st.resetTouch();
-            cell.invalidate();
+            MessageBubblePipeline.invalidateCellWithParent(cell);
             return Boolean.TRUE;
         }
 
@@ -453,7 +469,7 @@ final class BubbleSideButtonHost {
         if (st != null && st.trackingTouch) {
             cancelPendingLongPress(cell, st);
             st.resetTouch();
-            cell.invalidate();
+            MessageBubblePipeline.invalidateCellWithParent(cell);
         }
     }
 

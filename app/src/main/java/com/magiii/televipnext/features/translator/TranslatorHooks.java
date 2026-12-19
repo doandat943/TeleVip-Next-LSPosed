@@ -248,7 +248,7 @@ public final class TranslatorHooks {
             for (View cell : cells) {
                 if (cell != null && cell.isAttachedToWindow()) {
                     try {
-                        cell.invalidate();
+                        MessageBubblePipeline.invalidateCellWithParent(cell);
                     } catch (Throwable ignored) {}
                 }
             }
@@ -951,6 +951,7 @@ public final class TranslatorHooks {
         hookTcBool(tcCls, "isLanguageRestricted", "isLanguageRestricted", new BaseMethodHook() {
             @Override
             protected void beforeMethod(MethodHookParam param) {
+                recordTranslateControllerInstance(param.thisObject);
                 State st = TranslatorConfig.getState();
                 if (!st.alwaysShowTranslate && !st.forceGlobalTranslate) return;
                 String lang = (param.args != null && param.args.length > 0 && param.args[0] instanceof String)
@@ -969,6 +970,7 @@ public final class TranslatorHooks {
         hookTcBool(tcCls, "isContextTranslateEnabled", "isContextTranslateEnabled", new BaseMethodHook() {
             @Override
             protected void beforeMethod(MethodHookParam param) {
+                recordTranslateControllerInstance(param.thisObject);
                 State st = TranslatorConfig.getState();
                 if (st.alwaysShowTranslate || st.forceGlobalTranslate) {
                     param.setResult(Boolean.TRUE);
@@ -979,6 +981,7 @@ public final class TranslatorHooks {
         hookTcBool(tcCls, "isDialogTranslatable", "isDialogTranslatable", new BaseMethodHook() {
             @Override
             protected void beforeMethod(MethodHookParam param) {
+                recordTranslateControllerInstance(param.thisObject);
                 State st = TranslatorConfig.getState();
                 if (!st.enabled && !st.forceGlobalTranslate) return;
                 if (isDialogPrivacyBlockedFromHook(param, st)) {
@@ -1080,6 +1083,7 @@ public final class TranslatorHooks {
         BaseMethodHook cacheMsgHook = new BaseMethodHook() {
             @Override
             protected void beforeMethod(MethodHookParam param) {
+                recordTranslateControllerInstance(param.thisObject);
                 if (!isMessageCacheNeeded() || param.args == null || param.args.length == 0) return;
                 cacheRawMessageObject(param.args[0]);
             }
@@ -1815,11 +1819,9 @@ public final class TranslatorHooks {
             }
         }
         try {
-            String appLang = Translator.getCurrentLangCode();
-            if (appLang != null && !appLang.trim().isEmpty()
-                    && !Translator.LANG_AUTO.equalsIgnoreCase(appLang.trim())
-                    && !"und".equalsIgnoreCase(appLang.trim())) {
-                return appLang.trim();
+            Locale tgLocale = new com.magiii.televipnext.telegram.virtuals.messenger.LocaleController().getCurrentLocale();
+            if (tgLocale != null && tgLocale.getLanguage() != null && !tgLocale.getLanguage().trim().isEmpty()) {
+                return tgLocale.getLanguage().trim();
             }
         } catch (Throwable ignored) {}
         String sysLang = Locale.getDefault().getLanguage();
@@ -1968,7 +1970,8 @@ public final class TranslatorHooks {
     }
 
     private static void invalidateCellsForMessageKey(String targetKey, View anchorCell) {
-        forEachCellMatchingKeyOrGroup(targetKey, anchorCell, (cell, msg, isPrimary) -> cell.invalidate());
+        forEachCellMatchingKeyOrGroup(targetKey, anchorCell,
+                (cell, msg, isPrimary) -> MessageBubblePipeline.invalidateCellWithParent(cell));
     }
 
     private static void refreshCellsForMessageKey(String targetKey, Object primaryMsgObj, View anchorCell) {

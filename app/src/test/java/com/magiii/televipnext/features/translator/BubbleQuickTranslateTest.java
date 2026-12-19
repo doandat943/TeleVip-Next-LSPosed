@@ -145,4 +145,45 @@ public class BubbleQuickTranslateTest {
         st.bubbleTranslateSmartLangFilter = false;
         assertTrue(BubbleLangDetector.shouldOfferBubbleButton(st, "The weather is nice today", "en", "en-US"));
     }
+
+    @Test
+    public void langDetector_handlesScreenshotRegressionsFilenamesEnglishTiesAndMultilingualPosts() {
+        State st = new State();
+        st.bubbleTranslateEnabled = true;
+        st.bubbleTranslateSmartLangFilter = true;
+
+        // 1. Filenames, handles, hashtags, and commands are never offered for translation
+        assertFalse(BubbleLangDetector.shouldOfferBubbleButton(st, "ChangeDPI_GZ.zip", "", "en"));
+        assertFalse(BubbleLangDetector.shouldOfferBubbleButton(st, "ChangeDPI_GZ.zip", "", "vi"));
+        assertFalse(BubbleLangDetector.shouldOfferBubbleButton(st, "org.telegram.messenger", "", "vi"));
+        assertFalse(BubbleLangDetector.shouldOfferBubbleButton(st, "@FogSourcebot", "", "vi"));
+        assertFalse(BubbleLangDetector.shouldOfferBubbleButton(st, "/start", "", "vi"));
+        st.bubbleTranslateSmartLangFilter = false;
+        assertFalse(BubbleLangDetector.shouldOfferBubbleButton(st, "ChangeDPI_GZ.zip", "", "en"));
+        st.bubbleTranslateSmartLangFilter = true;
+        // Prose containing a filename is still translatable
+        assertTrue(BubbleLangDetector.shouldOfferBubbleButton(st, "Please install ChangeDPI_GZ.zip now", "", "vi"));
+
+        // 2. Casual English sentences (including "to"/"do" without Polish tie) classify cleanly as "en"
+        assertEquals("en", BubbleLangDetector.detectLanguage("People writes me about putting ads into group/channel directly 😭"));
+        assertEquals("en", BubbleLangDetector.detectLanguage("Ok send me"));
+        assertEquals("en", BubbleLangDetector.detectLanguage("I'm waiting. Please send it to me."));
+        assertEquals("en", BubbleLangDetector.detectLanguage("It used to display the message \"Sending file\" before."));
+
+        assertFalse(BubbleLangDetector.shouldOfferBubbleButton(
+                st, "People writes me about putting ads into group/channel directly 😭", "", "en"));
+        assertFalse(BubbleLangDetector.shouldOfferBubbleButton(st, "Ok send me", "", "en"));
+        assertFalse(BubbleLangDetector.shouldOfferBubbleButton(st, "I'm waiting. Please send it to me.", "", "en"));
+        assertTrue(BubbleLangDetector.shouldOfferBubbleButton(st, "I'm waiting. Please send it to me.", "", "vi"));
+
+        // 3. Multilingual posts containing Chinese/Arabic stay eligible even when Telegram tags originalLanguage="en"
+        String multilingualPost = "Re: TeleVIP 2.2.0 — Faster Premium sign-in.\n"
+                + "中文: Re: TeleVIP 2.2.0 — 迄今最流畅的版本!\n"
+                + "العربية: أسرع إصدار حتى الآن\n"
+                + "Trusted seller in China: @FogSourcebot (https://t.me/FogSourcebot)";
+        assertTrue(BubbleLangDetector.shouldOfferBubbleButton(st, multilingualPost, "en", "en"));
+        assertTrue(BubbleLangDetector.shouldOfferBubbleButton(st, multilingualPost, "en", "vi"));
+        // Conversely, Chinese target still offers translation when substantial English prose is mixed in
+        assertTrue(BubbleLangDetector.shouldOfferBubbleButton(st, multilingualPost, "zh", "zh"));
+    }
 }

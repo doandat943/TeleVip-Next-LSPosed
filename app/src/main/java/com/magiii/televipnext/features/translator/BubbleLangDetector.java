@@ -16,6 +16,8 @@ public final class BubbleLangDetector {
 
     private static final int MAX_LATIN_CACHE = 256;
     private static final Pattern URL_STRIP_RE = Pattern.compile("https?://\\S+", Pattern.CASE_INSENSITIVE);
+    private static final Pattern DOTTED_IDENT_RE = Pattern.compile("^[A-Za-z0-9_-]+(\\.[A-Za-z0-9_-]+)+$");
+    private static final Pattern TECH_TOKEN_RE = Pattern.compile("^[A-Za-z0-9._:/@#+-]+$");
 
     private static final int IDX_VI = 0;
     private static final int IDX_FR = 1;
@@ -50,13 +52,27 @@ public final class BubbleLangDetector {
                     "nasılsın", "bugün", "teşekkürler", "güzel", "gün", "ben", "sen"),
             wordSet("the", "and", "is", "are", "you", "that", "this", "with", "have", "for",
                     "what", "from", "your", "they", "would", "could", "should", "hello", "thanks",
-                    "please", "morning", "good", "just", "here", "doing", "today", "how", "not"),
+                    "please", "morning", "good", "just", "here", "doing", "today", "how", "not",
+                    "to", "of", "it", "me", "my", "we", "us", "he", "she", "him", "her", "our",
+                    "his", "its", "was", "were", "been", "being", "will", "can", "did", "does",
+                    "had", "has", "but", "about", "into", "over", "after", "before", "between",
+                    "under", "again", "then", "there", "when", "where", "why", "who", "which",
+                    "while", "all", "any", "both", "each", "more", "most", "other", "some", "such",
+                    "only", "very", "also", "now", "still", "already", "really", "actually", "maybe",
+                    "because", "though", "even", "ever", "never", "always", "something", "anything",
+                    "nothing", "everything", "someone", "everyone", "people", "know", "think", "want",
+                    "need", "make", "take", "give", "send", "wait", "waiting", "look", "looking",
+                    "work", "working", "like", "used", "using", "trying", "saying", "going", "getting",
+                    "putting", "coming", "yes", "yeah", "okay", "sure", "sorry", "thank", "file",
+                    "message", "update", "check", "issue", "problem", "help", "directly", "i'm",
+                    "you're", "we're", "they're", "it's", "that's", "don't", "doesn't", "didn't",
+                    "can't", "won't", "isn't", "aren't", "haven't", "hasn't", "i've", "you've", "i'll"),
             wordSet("yang", "dan", "tidak", "ini", "itu", "untuk", "dengan", "saya", "kamu",
                     "terima", "kasih", "selamat", "pagi", "sudah", "bisa", "akan", "dari", "ada"),
             wordSet("het", "een", "van", "dat", "niet", "voor", "met", "zijn", "maar",
                     "dank", "goed", "hallo", "vandaag", "hoe", "gaat", "ik", "wij", "ook"),
             wordSet("jest", "nie", "tak", "się", "że", "dla", "jak", "cześć", "dziękuję",
-                    "bardzo", "dobrze", "dzisiaj", "czy", "to", "na", "do", "proszę"),
+                    "bardzo", "dobrze", "dzisiaj", "czy", "proszę", "gdzie", "kiedy", "tutaj", "teraz", "tylko"),
             wordSet("ang", "mga", "hindi", "ako", "ikaw", "salamat", "kumusta", "magandang",
                     "umaga", "naman", "lang", "para", "dito", "iyan", "yung", "po", "kasi")
     };
@@ -355,6 +371,9 @@ public final class BubbleLangDetector {
         if (TranslatorEngine.shouldSkipTranslation(rawText)) {
             return false;
         }
+        if (isNonTranslatableIdentifier(rawText)) {
+            return false;
+        }
         if (!state.bubbleTranslateSmartLangFilter) {
             return true;
         }
@@ -371,6 +390,12 @@ public final class BubbleLangDetector {
             return true;
         }
 
+        // Multilingual posts (e.g. English + Chinese + Arabic) carry a single Telegram originalLanguage;
+        // if substantial text in a foreign script is present, always offer the translate button.
+        if (containsSubstantialForeignScript(rawText, targetBase)) {
+            return true;
+        }
+
         String orig = telegramOrigLang != null ? telegramOrigLang.trim() : "";
         String detected = (!orig.isEmpty() && !"und".equalsIgnoreCase(orig))
                 ? orig
@@ -380,6 +405,125 @@ public final class BubbleLangDetector {
             return true;
         }
         return !detectedBase.equals(targetBase);
+    }
+
+    /**
+     * Returns {@code true} when the message consists solely of technical tokens such as filenames
+     * ({@code ChangeDPI_GZ.zip}), {@code @mentions}, {@code #hashtags}, {@code /commands}, or
+     * dotted package/version identifiers with no translatable prose.
+     */
+    static boolean isNonTranslatableIdentifier(String rawText) {
+        if (rawText == null) return true;
+        String stripped = URL_STRIP_RE.matcher(rawText).replaceAll(" ").trim();
+        if (stripped.isEmpty()) return true;
+        int len = stripped.length();
+        int i = 0;
+        int tokenCount = 0;
+        while (i < len) {
+            while (i < len && Character.isWhitespace(stripped.charAt(i))) i++;
+            if (i >= len) break;
+            int start = i;
+            while (i < len && !Character.isWhitespace(stripped.charAt(i))) i++;
+            String tok = stripped.substring(start, i);
+            tokenCount++;
+            if (!isTechnicalIdentifierToken(tok)) {
+                return false;
+            }
+        }
+        return tokenCount > 0;
+    }
+
+    private static boolean isTechnicalIdentifierToken(String tok) {
+        if (tok.isEmpty() || !TECH_TOKEN_RE.matcher(tok).matches()) {
+            return false;
+        }
+        char first = tok.charAt(0);
+        if (first == '@' || first == '#' || first == '/') {
+            return tok.length() > 1;
+        }
+        if (tok.indexOf('_') >= 0) {
+            return true;
+        }
+        return DOTTED_IDENT_RE.matcher(tok).matches();
+    }
+
+    /**
+     * Returns {@code true} when {@code rawText} (excluding URLs) contains substantial text written
+     * in a Unicode script that does not match {@code targetBase}'s primary writing system.
+     */
+    static boolean containsSubstantialForeignScript(String rawText, String targetBase) {
+        if (rawText == null || targetBase == null || targetBase.isEmpty()) return false;
+        String stripped = URL_STRIP_RE.matcher(rawText).replaceAll(" ");
+        int latin = 0, han = 0, kana = 0, hangul = 0, cyrillic = 0;
+        int arabic = 0, thai = 0, devanagari = 0, hebrew = 0, greek = 0;
+        for (int i = 0; i < stripped.length(); ) {
+            int cp = stripped.codePointAt(i);
+            i += Character.charCount(cp);
+            if (!Character.isLetter(cp)) continue;
+            switch (Character.UnicodeScript.of(cp)) {
+                case LATIN: latin++; break;
+                case HAN: han++; break;
+                case HIRAGANA:
+                case KATAKANA: kana++; break;
+                case HANGUL: hangul++; break;
+                case CYRILLIC: cyrillic++; break;
+                case ARABIC: arabic++; break;
+                case THAI: thai++; break;
+                case DEVANAGARI: devanagari++; break;
+                case HEBREW: hebrew++; break;
+                case GREEK: greek++; break;
+                default: break;
+            }
+        }
+        switch (targetBase) {
+            case "zh":
+                return kana >= 3 || hangul >= 3 || cyrillic >= 4 || arabic >= 4 || thai >= 4
+                        || devanagari >= 4 || hebrew >= 4 || greek >= 4 || latin >= 8;
+            case "ja":
+                return hangul >= 3 || cyrillic >= 4 || arabic >= 4 || thai >= 4
+                        || devanagari >= 4 || hebrew >= 4 || greek >= 4 || latin >= 8;
+            case "ko":
+                return han >= 4 || kana >= 3 || cyrillic >= 4 || arabic >= 4 || thai >= 4
+                        || devanagari >= 4 || hebrew >= 4 || greek >= 4 || latin >= 8;
+            case "ru":
+            case "uk":
+            case "bg":
+            case "sr":
+            case "be":
+            case "mk":
+            case "kk":
+            case "ky":
+            case "mn":
+            case "tg":
+            case "tt":
+                return (han + kana) >= 4 || hangul >= 3 || arabic >= 4 || thai >= 4
+                        || devanagari >= 4 || hebrew >= 4 || greek >= 4 || latin >= 8;
+            case "ar":
+            case "fa":
+            case "ur":
+            case "ps":
+            case "ku":
+                return (han + kana) >= 4 || hangul >= 3 || cyrillic >= 4 || thai >= 4
+                        || devanagari >= 4 || hebrew >= 4 || greek >= 4 || latin >= 8;
+            case "th":
+                return (han + kana) >= 4 || hangul >= 3 || cyrillic >= 4 || arabic >= 4
+                        || devanagari >= 4 || hebrew >= 4 || greek >= 4 || latin >= 8;
+            case "hi":
+            case "mr":
+            case "ne":
+                return (han + kana) >= 4 || hangul >= 3 || cyrillic >= 4 || arabic >= 4
+                        || thai >= 4 || hebrew >= 4 || greek >= 4 || latin >= 8;
+            case "he":
+                return (han + kana) >= 4 || hangul >= 3 || cyrillic >= 4 || arabic >= 4
+                        || thai >= 4 || devanagari >= 4 || greek >= 4 || latin >= 8;
+            case "el":
+                return (han + kana) >= 4 || hangul >= 3 || cyrillic >= 4 || arabic >= 4
+                        || thai >= 4 || devanagari >= 4 || hebrew >= 4 || latin >= 8;
+            default:
+                // Latin-script target language (en, vi, fr, es, pt, de, it, tr, id, nl, pl, fil, ...)
+                return (han + kana) >= 4 || hangul >= 3 || cyrillic >= 4 || arabic >= 4
+                        || thai >= 4 || devanagari >= 4 || hebrew >= 4 || greek >= 4;
+        }
     }
 
     static String toBaseLangCode(String rawLang) {
