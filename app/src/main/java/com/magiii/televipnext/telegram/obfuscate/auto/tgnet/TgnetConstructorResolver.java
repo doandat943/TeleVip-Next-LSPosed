@@ -1417,7 +1417,7 @@ public final class TgnetConstructorResolver {
         }
     }
 
-    private static DexScanner.MethodInfo findSerializeToStreamMethod(
+    static DexScanner.MethodInfo findSerializeToStreamMethod(
             DexScanner scanner, String classDesc, Integer ctorId) {
         DexScanner.MethodInfo named = null;
         DexScanner.MethodInfo byCtor = null;

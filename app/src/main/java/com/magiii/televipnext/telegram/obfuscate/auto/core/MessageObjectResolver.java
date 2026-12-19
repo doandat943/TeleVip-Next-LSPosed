@@ -81,20 +81,30 @@ public final class MessageObjectResolver {
             if (MappingContext.hasFieldNamed(scanner, msgObjDesc, MappingKeys.FIELD_CURRENT_ACCOUNT)) {
                 ctx.addField(MappingKeys.OWNER_MESSAGE_OBJECT, MappingKeys.FIELD_CURRENT_ACCOUNT, MappingKeys.FIELD_CURRENT_ACCOUNT);
             } else {
+                // Skip field-initializer int writes (e.g. type = 1000, contentType = -1):
+                // in every MessageObject.<init>(int accountNum, TLRPC$Message message, ...),
+                // `this.currentAccount = accountNum` is the last int written before `this.messageOwner = message`.
+                String resolvedAcc = null;
                 for (DexScanner.MethodInfo m : scanner.getMethods(msgObjDesc)) {
                     if (!m.isStatic && "<init>".equals(m.name) && m.paramDescs.length >= 2
                             && "I".equals(m.paramDescs[0]) && tlMessageDesc.equals(m.paramDescs[1])) {
+                        String lastIntBeforeMsgOwner = null;
                         for (DexScanner.FieldInfo wf : scanner.getWrittenFieldsInMethod(
                                 msgObjDesc, "<init>", m.paramDescs, msgObjDesc)) {
                             if ("I".equals(wf.typeDesc)) {
-                                ctx.addField(MappingKeys.OWNER_MESSAGE_OBJECT, MappingKeys.FIELD_CURRENT_ACCOUNT, wf.name);
+                                lastIntBeforeMsgOwner = wf.name;
+                            } else if (tlMessageDesc.equals(wf.typeDesc) && lastIntBeforeMsgOwner != null) {
+                                resolvedAcc = lastIntBeforeMsgOwner;
                                 break;
                             }
                         }
-                        if (ctx.fieldMap.containsKey(accKey)) {
+                        if (resolvedAcc != null) {
                             break;
                         }
                     }
+                }
+                if (resolvedAcc != null) {
+                    ctx.addField(MappingKeys.OWNER_MESSAGE_OBJECT, MappingKeys.FIELD_CURRENT_ACCOUNT, resolvedAcc);
                 }
             }
         }

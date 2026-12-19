@@ -285,58 +285,18 @@ final class TgnetFieldResolver {
             }
         }
 
-        // 10. Translate TL request/response & TL_error fields (for R8 tgnetObfuscated clients)
+        // 10. Translate TL request/response & TL_error fields (for R8 tgnetObfuscated & horizontally-merged clients)
         String inputPeerBase = ctx.resolvedDescOrRaw("org.telegram.tgnet.TLRPC$InputPeer");
         String tlTranslateDesc = found.get(ClassNames.TL_MESSAGES_TRANSLATE_TEXT);
         if (tlTranslateDesc != null) {
-            if (inputPeerBase != null && !MappingContext.hasFieldNamed(scanner, tlTranslateDesc, "peer")) {
-                String peerF = scanner.findSingleField(tlTranslateDesc, false, inputPeerBase);
-                if (peerF != null) ctx.addField("TL_messages_translateText", "peer", peerF);
-            }
-            if (!MappingContext.hasFieldNamed(scanner, tlTranslateDesc, "id")
-                    || !MappingContext.hasFieldNamed(scanner, tlTranslateDesc, "text")) {
-                List<String> lists = TgnetConstructorResolver.collectDistinctReadFieldsInSerialize(
-                        scanner, tlTranslateDesc, tlTranslateDesc, "Ljava/util/ArrayList;");
-                if (lists.size() >= 2) {
-                    if (!MappingContext.hasFieldNamed(scanner, tlTranslateDesc, "id")) {
-                        ctx.addField("TL_messages_translateText", "id", lists.get(0));
-                    }
-                    if (!MappingContext.hasFieldNamed(scanner, tlTranslateDesc, "text")) {
-                        ctx.addField("TL_messages_translateText", "text", lists.get(1));
-                    }
-                }
-            }
-            if (!MappingContext.hasFieldNamed(scanner, tlTranslateDesc, "to_lang")) {
-                List<String> strs = TgnetConstructorResolver.collectDistinctReadFieldsInSerialize(
-                        scanner, tlTranslateDesc, tlTranslateDesc, "Ljava/lang/String;");
-                if (!strs.isEmpty()) ctx.addField("TL_messages_translateText", "to_lang", strs.get(0));
-            }
+            resolveTranslateRequestFields(
+                    ctx, scanner, tlTranslateDesc, "TL_messages_translateText", 0xa5eec345, inputPeerBase);
         }
 
         String tlTranslateRichDesc = found.get(ClassNames.TL_MESSAGES_TRANSLATE_RICH_MESSAGE);
         if (tlTranslateRichDesc != null) {
-            if (inputPeerBase != null && !MappingContext.hasFieldNamed(scanner, tlTranslateRichDesc, "peer")) {
-                String peerF = scanner.findSingleField(tlTranslateRichDesc, false, inputPeerBase);
-                if (peerF != null) ctx.addField("TL_messages_translateRichMessage", "peer", peerF);
-            }
-            if (!MappingContext.hasFieldNamed(scanner, tlTranslateRichDesc, "id")
-                    || !MappingContext.hasFieldNamed(scanner, tlTranslateRichDesc, "text")) {
-                List<String> lists = TgnetConstructorResolver.collectDistinctReadFieldsInSerialize(
-                        scanner, tlTranslateRichDesc, tlTranslateRichDesc, "Ljava/util/ArrayList;");
-                if (lists.size() >= 2) {
-                    if (!MappingContext.hasFieldNamed(scanner, tlTranslateRichDesc, "id")) {
-                        ctx.addField("TL_messages_translateRichMessage", "id", lists.get(0));
-                    }
-                    if (!MappingContext.hasFieldNamed(scanner, tlTranslateRichDesc, "text")) {
-                        ctx.addField("TL_messages_translateRichMessage", "text", lists.get(1));
-                    }
-                }
-            }
-            if (!MappingContext.hasFieldNamed(scanner, tlTranslateRichDesc, "to_lang")) {
-                List<String> strs = TgnetConstructorResolver.collectDistinctReadFieldsInSerialize(
-                        scanner, tlTranslateRichDesc, tlTranslateRichDesc, "Ljava/lang/String;");
-                if (!strs.isEmpty()) ctx.addField("TL_messages_translateRichMessage", "to_lang", strs.get(0));
-            }
+            resolveTranslateRequestFields(
+                    ctx, scanner, tlTranslateRichDesc, "TL_messages_translateRichMessage", 0x1a542004, inputPeerBase);
         }
 
         String tlTweDesc = found.get(ClassNames.TL_TEXT_WITH_ENTITIES);
@@ -485,6 +445,70 @@ final class TgnetFieldResolver {
                 String f = scanner.findSingleField(tlTransRespDesc, false, "Ljava/lang/String;");
                 if (f != null) ctx.addField("TL_messages_transcribedAudio", "text", f);
             }
+        }
+    }
+
+    private static void resolveTranslateRequestFields(
+            MappingContext ctx,
+            DexScanner scanner,
+            String desc,
+            String ownerKey,
+            int ctorId,
+            String inputPeerBase) {
+        DexScanner.MethodInfo ser = TgnetConstructorResolver.findSerializeToStreamMethod(scanner, desc, ctorId);
+        if (!MappingContext.hasFieldNamed(scanner, desc, "flags")) {
+            String flagsF = null;
+            if (ser != null) {
+                List<String> ints = scanner.getReadIntFieldsAfterConstInt(
+                        desc, ser.name, ser.paramDescs, desc, ctorId, 1);
+                if (!ints.isEmpty()) flagsF = ints.get(0);
+            }
+            if (flagsF == null) {
+                flagsF = scanner.findSingleField(desc, false, "I");
+            }
+            if (flagsF != null) ctx.addField(ownerKey, "flags", flagsF);
+        }
+        // MTProto wire order after constructor ID in TL_messages_translateText / translateRichMessage:
+        // [0]=peer, [1]=id, [2]=text, [3]=to_lang (handles R8 horizontal merges widening ArrayList -> Object)
+        List<String> objs = ser != null
+                ? scanner.getReadObjectFieldsAfterConstInt(desc, ser.name, ser.paramDescs, desc, ctorId, 5)
+                : java.util.Collections.emptyList();
+        if (objs.size() >= 4) {
+            if (!MappingContext.hasFieldNamed(scanner, desc, "peer")) {
+                ctx.addField(ownerKey, "peer", objs.get(0));
+            }
+            if (!MappingContext.hasFieldNamed(scanner, desc, "id")) {
+                ctx.addField(ownerKey, "id", objs.get(1));
+            }
+            if (!MappingContext.hasFieldNamed(scanner, desc, "text")) {
+                ctx.addField(ownerKey, "text", objs.get(2));
+            }
+            if (!MappingContext.hasFieldNamed(scanner, desc, "to_lang")) {
+                ctx.addField(ownerKey, "to_lang", objs.get(3));
+            }
+            return;
+        }
+        if (inputPeerBase != null && !MappingContext.hasFieldNamed(scanner, desc, "peer")) {
+            String peerF = scanner.findSingleField(desc, false, inputPeerBase);
+            if (peerF != null) ctx.addField(ownerKey, "peer", peerF);
+        }
+        if (!MappingContext.hasFieldNamed(scanner, desc, "id")
+                || !MappingContext.hasFieldNamed(scanner, desc, "text")) {
+            List<String> lists = TgnetConstructorResolver.collectDistinctReadFieldsInSerialize(
+                    scanner, desc, desc, "Ljava/util/ArrayList;");
+            if (lists.size() >= 2) {
+                if (!MappingContext.hasFieldNamed(scanner, desc, "id")) {
+                    ctx.addField(ownerKey, "id", lists.get(0));
+                }
+                if (!MappingContext.hasFieldNamed(scanner, desc, "text")) {
+                    ctx.addField(ownerKey, "text", lists.get(1));
+                }
+            }
+        }
+        if (!MappingContext.hasFieldNamed(scanner, desc, "to_lang")) {
+            List<String> strs = TgnetConstructorResolver.collectDistinctReadFieldsInSerialize(
+                    scanner, desc, desc, "Ljava/lang/String;");
+            if (!strs.isEmpty()) ctx.addField(ownerKey, "to_lang", strs.get(0));
         }
     }
 
