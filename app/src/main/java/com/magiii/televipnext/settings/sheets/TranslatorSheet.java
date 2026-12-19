@@ -108,11 +108,11 @@ public final class TranslatorSheet {
                     OPT_BILINGUAL_MODE,
                     OPT_FORCE_GLOBAL,
                     OPT_ALWAYS_SHOW,
+                    OPT_COMPOSE_BUTTON,
                     OPT_BUBBLE_TRANSLATE,
                     OPT_BUBBLE_TRANSLATE_OUTGOING,
                     OPT_BUBBLE_TRANSLATE_HOLD_MS,
                     OPT_DEEP_AI_MODEL,
-                    OPT_COMPOSE_BUTTON,
                     OPT_ENABLE,
                     OPT_PROVIDER,
                     OPT_FAST_AI_MODEL,
@@ -236,10 +236,10 @@ public final class TranslatorSheet {
             // Card placeholders across the 2 tabs
             LinearLayout chatCard = UiSheetComponents.createCard(activity, p);
             quickPage.addView(chatCard, UiSheetComponents.matchWrap());
-            LinearLayout bubbleCard = UiSheetComponents.createCard(activity, p);
-            quickPage.addView(bubbleCard, UiSheetComponents.topMarginLp(activity, 12));
             LinearLayout composeCard = UiSheetComponents.createCard(activity, p);
             quickPage.addView(composeCard, UiSheetComponents.topMarginLp(activity, 12));
+            LinearLayout bubbleCard = UiSheetComponents.createCard(activity, p);
+            quickPage.addView(bubbleCard, UiSheetComponents.topMarginLp(activity, 12));
 
             LinearLayout overrideCard = UiSheetComponents.createCard(activity, p);
             enginePage.addView(overrideCard, UiSheetComponents.matchWrap());
