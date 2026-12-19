@@ -19,7 +19,6 @@ import android.widget.TextView;
 
 import com.magiii.televipnext.core.calendar.ConverterCalendar;
 import com.magiii.televipnext.features.messages.time.MessageTimeConfig;
-import com.magiii.televipnext.features.messages.time.MessageTimeModifier;
 import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.i18n.Translator;
 import com.magiii.televipnext.core.logging.Logger;
@@ -108,11 +107,10 @@ public final class MessageTimeFormatSheet {
                 MessageTimeConfig.State tmp = working.copy();
                 tmp.enabled = true;
                 String sample = MessageTimeConfig.formatEpochSeconds(
-                        tmp, nowSec, MessageTimeModifier.isSecondsEnabled(), Locale.getDefault());
+                        tmp, nowSec, Locale.getDefault());
                 if (sample == null || sample.isEmpty()) {
                     sample = MessageTimeConfig.formatEpochSeconds(
-                            createPreviewFallback(working.timezoneId), nowSec,
-                            MessageTimeModifier.isSecondsEnabled(), Locale.getDefault());
+                            createPreviewFallback(working.timezoneId), nowSec, Locale.getDefault());
                 }
                 String tzName = MessageTimeConfig.resolveTimeZone(tmp).getID();
                 previewTv.setText((sample != null ? sample : "--:--") + "  \u00B7  " + tzName);
@@ -145,6 +143,7 @@ public final class MessageTimeFormatSheet {
                             "HH:mm",
                             "HH:mm:ss",
                             "hh:mm a",
+                            "hh:mm:ss a",
                             "dd/MM HH:mm",
                             "yyyy-MM-dd HH:mm"
                     },

@@ -28,6 +28,7 @@ public final class MessageTimeConfig {
             "HH:mm",
             "HH:mm:ss",
             "hh:mm a",
+            "hh:mm:ss a",
             "dd/MM HH:mm",
             "yyyy-MM-dd HH:mm"
     };
@@ -61,6 +62,10 @@ public final class MessageTimeConfig {
 
         public boolean hasCustomPattern() {
             return enabled && pattern != null && !pattern.trim().isEmpty();
+        }
+
+        public boolean hasSecondsInPattern() {
+            return hasCustomPattern() && patternIncludesSeconds(pattern);
         }
 
         public boolean hasCustomTimezone() {
@@ -245,17 +250,29 @@ public final class MessageTimeConfig {
         return tz != null ? tz.getID() : "";
     }
 
+    public static boolean patternIncludesSeconds(String pattern) {
+        if (pattern == null || pattern.isEmpty()) return false;
+        boolean inQuote = false;
+        for (int i = 0; i < pattern.length(); i++) {
+            char c = pattern.charAt(i);
+            if (c == '\'') {
+                inQuote = !inQuote;
+            } else if (!inQuote && c == 's') {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /**
      * Formats an epoch timestamp (in seconds) according to {@code state}, respecting custom
-     * pattern, seconds toggle fallback, and timezone override.
+     * pattern and timezone override.
      */
     public static String formatEpochSeconds(
-            State state, long epochSeconds, boolean showSecondsFallback, Locale locale) {
+            State state, long epochSeconds, Locale locale) {
         if (state == null || (!state.hasCustomPattern() && !state.hasCustomTimezone())) return null;
         if (epochSeconds <= 0L || epochSeconds >= 0x7ffffff0L) return null;
-        String pat = state.hasCustomPattern()
-                ? state.pattern.trim()
-                : (showSecondsFallback ? "HH:mm:ss" : "HH:mm");
+        String pat = state.hasCustomPattern() ? state.pattern.trim() : "HH:mm";
         Locale safeLocale = locale != null ? locale : Locale.getDefault();
         TimeZone tz = resolveTimeZone(state);
         try {

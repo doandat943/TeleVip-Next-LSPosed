@@ -79,10 +79,18 @@ public class MessageTimeModifierTest {
 
         // 2026-01-01 00:00:00 UTC -> 09:00 in Asia/Tokyo
         long epochSec = 1767225600L;
-        assertEquals("09:00", MessageTimeConfig.formatEpochSeconds(st, epochSec, false, Locale.US));
+        assertEquals("09:00", MessageTimeConfig.formatEpochSeconds(st, epochSec, Locale.US));
 
         st.pattern = "";
-        assertEquals("09:00:00", MessageTimeConfig.formatEpochSeconds(st, epochSec, true, Locale.US));
+        assertEquals("09:00", MessageTimeConfig.formatEpochSeconds(st, epochSec, Locale.US));
+
+        st.pattern = "HH:mm:ss";
+        assertEquals("09:00:00", MessageTimeConfig.formatEpochSeconds(st, epochSec, Locale.US));
+        assertTrue(st.hasSecondsInPattern());
+        assertTrue(MessageTimeConfig.patternIncludesSeconds("hh:mm:ss a"));
+        assertTrue(MessageTimeConfig.patternIncludesSeconds("dd/MM HH:mm:ss"));
+        assertFalse(MessageTimeConfig.patternIncludesSeconds("HH:mm"));
+        assertFalse(MessageTimeConfig.patternIncludesSeconds("'sec' HH:mm"));
     }
 
     @Test
@@ -105,12 +113,12 @@ public class MessageTimeModifierTest {
         st.pattern = "HH:mm";
         st.timezoneId = "Asia/Tokyo";
         long epochSec = 1767225600L; // 2026-01-01 00:00:00 UTC
-        assertEquals("09:00", MessageTimeConfig.formatEpochSeconds(st, epochSec, false, Locale.US));
-        assertEquals("09:00", MessageTimeConfig.formatEpochSeconds(st, epochSec, false, Locale.US));
+        assertEquals("09:00", MessageTimeConfig.formatEpochSeconds(st, epochSec, Locale.US));
+        assertEquals("09:00", MessageTimeConfig.formatEpochSeconds(st, epochSec, Locale.US));
 
         st.timezoneId = "UTC";
         assertEquals("UTC", MessageTimeConfig.resolveTimeZone(st).getID());
-        assertEquals("00:00", MessageTimeConfig.formatEpochSeconds(st, epochSec, false, Locale.US));
+        assertEquals("00:00", MessageTimeConfig.formatEpochSeconds(st, epochSec, Locale.US));
 
         st.timezoneId = "Invalid/Zone";
         assertEquals(TimeZone.getDefault(), MessageTimeConfig.resolveTimeZone(st));
@@ -126,7 +134,7 @@ public class MessageTimeModifierTest {
         st.calendarType = ConverterCalendar.CALENDAR_PERSIAN;
         assertTrue(st.hasCustomCalendar());
         assertTrue(st.isEffective());
-        assertNull(MessageTimeConfig.formatEpochSeconds(st, 1767225600L, false, Locale.US));
+        assertNull(MessageTimeConfig.formatEpochSeconds(st, 1767225600L, Locale.US));
 
         MessageTimeConfig.State parsed = MessageTimeConfig.deserialize(MessageTimeConfig.serialize(st));
         assertTrue(parsed.enabled);

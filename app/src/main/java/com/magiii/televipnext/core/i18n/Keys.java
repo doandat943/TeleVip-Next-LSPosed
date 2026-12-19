@@ -337,7 +337,6 @@ public class Keys {
     public static final String CreditsCopiedInfo = "CreditsCopiedInfo";
     public static final String CreditsContributors = "CreditsContributors";
     public static final String CreditsSpecialThanks = "CreditsSpecialThanks";
-    public static final String ShowTimeSeconds = "ShowTimeSeconds";
     public static final String AlwaysShowProxy = "AlwaysShowProxy";
     public static final String ProxyScraper = "ProxyScraper";
     public static final String ProxyScraperOff = "ProxyScraperOff";

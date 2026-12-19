@@ -72,8 +72,7 @@ public class MessageTimeModifier {
     }
 
     public static boolean isSecondsEnabled() {
-        return ConfigManager.showTimeSeconds != null
-                && ConfigManager.showTimeSeconds.isEnable();
+        return MessageTimeConfig.load().hasSecondsInPattern();
     }
 
     public static void init() {
@@ -545,7 +544,6 @@ public class MessageTimeModifier {
         boolean id =
                 ConfigManager.showMessageId != null &&
                         ConfigManager.showMessageId.isEnable();
-        boolean showSeconds = isSecondsEnabled();
         MessageTimeConfig.State customTimeState = MessageTimeConfig.load();
         boolean customTimeActive = customTimeState != null
                 && (customTimeState.hasCustomPattern() || customTimeState.hasCustomTimezone());
@@ -559,22 +557,17 @@ public class MessageTimeModifier {
                 return;
 
             boolean hasDeletedFlag = (message.getFlags() & ShowDeletedMessages.FLAG_DELETED) != 0;
-            if (!id && !hasDeletedFlag && !showSeconds && !customTimeActive)
+            if (!id && !hasDeletedFlag && !customTimeActive)
                 return;
 
             if (customTimeActive) {
                 int date = message.getDate();
                 if (date > 0 && date < 0x7ffffff0) {
                     String formatted = MessageTimeConfig.formatEpochSeconds(
-                            customTimeState, date, showSeconds, java.util.Locale.getDefault());
+                            customTimeState, date, java.util.Locale.getDefault());
                     if (formatted != null && !formatted.isEmpty()) {
                         replaceBaseTimeToken(cellObject, formatted);
                     }
-                }
-            } else if (showSeconds) {
-                int date = message.getDate();
-                if (date > 0 && date < 0x7ffffff0) {
-                    appendSecondsToTime(cellObject, ((date % 60) + 60) % 60);
                 }
             }
 
@@ -661,58 +654,6 @@ public class MessageTimeModifier {
             return hourStart;
         }
         return -1;
-    }
-
-    /**
-     * Inserts two-digit seconds after the HH:mm portion of the message timestamp and expands time widths.
-     */
-    private static void appendSecondsToTime(Object object, int seconds) {
-        ChatMessageCell cell = new ChatMessageCell(object);
-        SpannableStringBuilder time = convertToStringBuilder(cell.getCurrentTimeString());
-        if (time == null || time.length() < 4)
-            return;
-
-        for (int colonIdx = time.length() - 3; colonIdx >= 1; colonIdx--) {
-            if (time.charAt(colonIdx) != ':') continue;
-            char base = digitZeroBase(time.charAt(colonIdx - 1));
-            if (base == 0) continue;
-            if (digitZeroBase(time.charAt(colonIdx + 1)) != base
-                    || digitZeroBase(time.charAt(colonIdx + 2)) != base) {
-                continue;
-            }
-            int hourStart = colonIdx - 1;
-            if (hourStart > 0 && digitZeroBase(time.charAt(hourStart - 1)) == base) {
-                hourStart--;
-            }
-            if (hourStart > 0 && time.charAt(hourStart - 1) == ':') {
-                continue;
-            }
-            if (colonIdx + 3 < time.length() && time.charAt(colonIdx + 3) == ':') {
-                return;
-            }
-            if (colonIdx + 3 < time.length() && digitZeroBase(time.charAt(colonIdx + 3)) != 0) {
-                continue;
-            }
-
-            String secStr = new String(new char[]{
-                    ':',
-                    (char) (base + (seconds / 10)),
-                    (char) (base + (seconds % 10))
-            });
-            time.insert(colonIdx + 3, secStr);
-            cell.setCurrentTimeString(time);
-
-            TextPaint paint = Theme.getTextPaint();
-            if (paint == null) {
-                paint = getFallbackTimePaint(object);
-            }
-            if (paint != null) {
-                int ceil = (int) Math.ceil(paint.measureText(secStr));
-                cell.setTimeTextWidth(ceil + cell.getTimeTextWidth());
-                cell.setTimeWidth(ceil + cell.getTimeWidth());
-            }
-            return;
-        }
     }
 
     private static char digitZeroBase(char c) {

@@ -153,7 +153,6 @@ public class ConfigManager {
     public static volatile ConfigItem messageFilters;
     public static volatile ConfigItem translator;
     public static volatile ConfigItem showMessageId;
-    public static volatile ConfigItem showTimeSeconds;
     public static volatile ConfigItem showForwardedDate;
     public static volatile ConfigItem showOutgoingReadTime;
 
@@ -375,12 +374,10 @@ public class ConfigManager {
 
         List<ConfigItem> childrenMetadata = new ArrayList<>();
         showMessageId = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.ShowMessageID, ConfigPreferences.getBoolean(Keys.ShowMessageID), MessageTimeModifier::init));
-        showTimeSeconds = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.ShowTimeSeconds, ConfigPreferences.getBoolean(Keys.ShowTimeSeconds), MessageTimeModifier::init));
         showForwardedDate = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.ShowForwardedDate, ConfigPreferences.getBoolean(Keys.ShowForwardedDate), ForwardedMessageDate::init));
         showOutgoingReadTime = new ConfigItem(ConfigItem.SWITCH, Keys.ShowOutgoingReadTime,
                 ConfigPreferences.getBoolean(Keys.ShowOutgoingReadTime), OutgoingReadTimeHook::init);
         childrenMetadata.add(showMessageId);
-        childrenMetadata.add(showTimeSeconds);
         childrenMetadata.add(showForwardedDate);
         childrenMetadata.add(showOutgoingReadTime);
         built.add(new ConfigItem(ConfigItem.EXPANDABLE_SWITCH, Keys.MessageMetadata, childrenMetadata));

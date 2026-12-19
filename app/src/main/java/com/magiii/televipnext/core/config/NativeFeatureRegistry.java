@@ -148,13 +148,6 @@ public final class NativeFeatureRegistry {
                 .nativeConfig(NativeConfigBinding.cherrygramDelegate(NativeMappingKeys.CG_SHOW_ID_DC))
                 .build());
 
-        put(c, Keys.ShowTimeSeconds, NativeFeatureTarget.fragment(msgProf)
-                .nativeScroll(NativeScrollMode.CHERRYGRAM_SLUG, "showSeconds")
-                .texts("Format time with seconds")
-                .hint("Cherrygram > Messages & Profiles")
-                .nativeConfig(NativeConfigBinding.cherrygramDelegate(NativeMappingKeys.CG_SHOW_SECONDS))
-                .build());
-
         put(c, Keys.DisableNextChannel, NativeFeatureTarget.fragment(chats)
                 .nativeScroll(NativeScrollMode.CHERRYGRAM_SLUG, "swipeToNext")
                 .texts("Disable transition to the next channel", "Disable swipe to next")
@@ -199,10 +192,6 @@ public final class NativeFeatureRegistry {
         put(c, Keys.ShowUserID, extera("showIdAndDc", general,
                 "ShowIdAndDc", "Show ID and DC", "exteraGram > General",
                 NativeConfigBinding.staticIntDisable(EXTERA_CONFIG, "getShowIdAndDc", "setShowIdAndDc", 0)));
-
-        put(c, Keys.ShowTimeSeconds, extera("formatTimeWithSeconds", general,
-                "FormatTimeWithSeconds", "Format Time with Seconds", "exteraGram > General",
-                exteraBool("getFormatTimeWithSeconds", "setFormatTimeWithSeconds")));
 
         put(c, Keys.DisableNumberRounding, extera("disableNumberRounding", general,
                 "DisableNumberRounding", "Disable Number Rounding", "exteraGram > General",
@@ -347,9 +336,6 @@ public final class NativeFeatureRegistry {
         put(c, Keys.ShowUserID, nagramNeko(general, "ShowIdAndDc",
                 "Show ID / DC in Profile", "Nagram > General"));
 
-        put(c, Keys.ShowTimeSeconds, nagramNeko(chat, "showSeconds",
-                "Show timestamp in seconds", "Nagram > Chats"));
-
         put(c, Keys.DisableNumberRounding, nagramNeko(general, "DisableNumberRounding",
                 "Disable number rounding", "Nagram > General"));
 
@@ -468,9 +454,6 @@ public final class NativeFeatureRegistry {
         put(c, Keys.ShowUserID, nagramNeko(general, "ShowIdAndDc",
                 "Show ID / DC in Profile", "Nagram XF > General"));
 
-        put(c, Keys.ShowTimeSeconds, nagramNeko(chat, "showSeconds",
-                "Show Timestamp in Seconds", "Nagram XF > Chats"));
-
         put(c, Keys.DisableNumberRounding, nagramNeko(general, "DisableNumberRounding",
                 "Disable Number Rounding", "Nagram XF > General"));
 
@@ -501,15 +484,6 @@ public final class NativeFeatureRegistry {
                 .hint("Nekogram > General")
                 .nativeConfig(NativeConfigBinding.sharedPrefsIntDisable("nekoconfig", "idType", 1, 0)
                         .withStaticCache(NativeMappingKeys.NEKO_ID_TYPE))
-                .build());
-
-        put(c, Keys.ShowTimeSeconds, NativeFeatureTarget.fragment(appearance)
-                .nativeScroll(NativeScrollMode.NEKOGRAM_SCROLL_TO_ROW, "formatTimeWithSeconds")
-                .resKeys("FormatTimeWithSeconds")
-                .texts("Format time with seconds")
-                .hint("Nekogram > Appearance")
-                .nativeConfig(NativeConfigBinding.sharedPrefsBool("nekoconfig", "formatTimeWithSeconds", false)
-                        .withStaticCache(NativeMappingKeys.NEKO_FORMAT_TIME_WITH_SECONDS))
                 .build());
 
         put(c, Keys.DisableNumberRounding, NativeFeatureTarget.fragment(appearance)
@@ -617,9 +591,6 @@ public final class NativeFeatureRegistry {
         put(c, Keys.ShowUserID, momoItem(appearance, "showIdAndDc", "showIdAndDcRow",
                 "Show ID / DC in profile", "Momogram > Appearance", "ShowIdAndDc"));
 
-        put(c, Keys.ShowTimeSeconds, momoItem(appearance, "showSeconds", "showSeconds",
-                "Show timestamp in seconds", "Momogram > Appearance", "showSeconds"));
-
         put(c, Keys.DisableNumberRounding, momoItem(appearance, "disableNumberRounding",
                 "disableNumberRoundingRow", "Disable number rounding", "Momogram > Appearance", null));
 
@@ -668,12 +639,6 @@ public final class NativeFeatureRegistry {
                 .hint("Forkgram > Fork Settings")
                 .nativeConfig(NativeConfigBinding.sharedPrefsBool("mainconfig", "hideSensitivePhone", true)
                         .withGate("hideSensitiveData", false))
-                .build());
-
-        map.put(Keys.ShowTimeSeconds, NativeFeatureTarget.fragment(forkSettings)
-                .texts("Format Message Time with Seconds")
-                .hint("Forkgram > Fork Settings")
-                .nativeConfig(NativeConfigBinding.sharedPrefsBool("mainconfig", "formatWithSeconds", false))
                 .build());
 
         map.put(Keys.HideUpdateApp, NativeFeatureTarget.fragment(forkSettings)
@@ -729,11 +694,6 @@ public final class NativeFeatureRegistry {
                 "Telegraph > General", "boost_upload_speed", false,
                 NativeMappingKeys.TG_BOOST_UPLOAD_SPEED, false));
 
-        put(c, Keys.ShowTimeSeconds, telegraphBool(general,
-                new String[]{"formatTimeWithSecondsRow"}, new String[]{"Format time with seconds"},
-                "Telegraph > General", "time_with_seconds", false,
-                NativeMappingKeys.TG_TIME_WITH_SECONDS, false));
-
         put(c, Keys.HidePhone, telegraphBool(general,
                 new String[]{"scratchNumberRow"}, new String[]{"Scratch phone number"},
                 "Telegraph > General", "scratch_number", false,
@@ -784,12 +744,6 @@ public final class NativeFeatureRegistry {
                 .hint("iMe > Tools > Profile")
                 .nativeConfig(NativeConfigBinding.imeAccountEnumDisable(
                         ACCOUNT_INSTANCE, "getProfileSettings", "getProfileManager", "DISABLED"))
-                .build());
-
-        map.put(Keys.ShowTimeSeconds, NativeFeatureTarget.fragment(messages)
-                .resKeys("settings_show_seconds")
-                .texts("Seconds in message time")
-                .hint("iMe > Tools > Messages")
                 .build());
 
         map.put(Keys.BottomBarTabs, NativeFeatureTarget.fragment(mainTabs)
@@ -971,9 +925,6 @@ public final class NativeFeatureRegistry {
         put(c, Keys.ShowUserID, entiny("profile-id-mode",
                 "entinyGram > Profile & Accounts",
                 NativeConfigBinding.inuIntDisable(INU_CONFIG, "profile_id_mode", 0)));
-        put(c, Keys.ShowTimeSeconds, entiny("show-seconds",
-                "entinyGram > Chats & Messages",
-                inuBool("show_seconds")));
         put(c, Keys.DisableNumberRounding, entiny("disable-rounding",
                 "entinyGram > Chats & Messages",
                 inuBool("disable_rounding")));
@@ -1110,9 +1061,6 @@ public final class NativeFeatureRegistry {
 
         put(c, Keys.ShowMessageID, nagramNa(chat, "ShowMessageID",
                 "Show Message ID", "Nagram X Turbo > Chats"));
-
-        put(c, Keys.ShowTimeSeconds, nagramNeko(chat, "showSeconds",
-                "Show Timestamp in Seconds", "Nagram X Turbo > Chats"));
 
         put(c, Keys.DisableNextChannel, nagramNeko(chat, "disableSwipeToNextChannel",
                 "Disable Swipe to Next Channel", "Nagram X Turbo > Chats"));

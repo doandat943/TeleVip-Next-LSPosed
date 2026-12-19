@@ -119,7 +119,6 @@ public final class SettingsBackupCodec {
         allow(Keys.ShowDeletedGroups, ValueType.BOOLEAN, CAT_CHATS);
         allow(Keys.ShowDeletedChannels, ValueType.BOOLEAN, CAT_CHATS);
         allow(Keys.ShowMessageID, ValueType.BOOLEAN, CAT_CHATS);
-        allow(Keys.ShowTimeSeconds, ValueType.BOOLEAN, CAT_CHATS);
         allow(Keys.ShowForwardedDate, ValueType.BOOLEAN, CAT_CHATS);
         allow(Keys.ShowOutgoingReadTime, ValueType.BOOLEAN, CAT_CHATS);
         allow(Keys.EditHistory, ValueType.BOOLEAN, CAT_CHATS);

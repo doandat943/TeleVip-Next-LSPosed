@@ -221,7 +221,7 @@ public class ConfigItemNativeOverrideTest {
                 Keys.HidePhone, Keys.HideStoriesChatList, Keys.HideStoriesRings,
                 Keys.HideStoriesProfile, Keys.DisableStoriesPosting, Keys.ShowMessageID,
                 Keys.DownloadSpeed, Keys.UploadSpeed, Keys.HideNewChatButton,
-                Keys.HideProxySponsor, Keys.ShowUserID, Keys.ShowTimeSeconds,
+                Keys.HideProxySponsor, Keys.ShowUserID,
                 Keys.DisableNumberRounding, Keys.AlwaysShowDownloads, Keys.DisableNextChannel
         };
         for (String key : allNagramKeys) {
