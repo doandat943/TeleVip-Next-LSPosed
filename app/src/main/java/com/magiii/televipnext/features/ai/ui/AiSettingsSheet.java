@@ -85,10 +85,6 @@ public final class AiSettingsSheet {
             UiOptionSpec.of("AddToolConnector", Keys.AiAddToolConnector);
     static final UiOptionSpec OPT_REPLACE_NATIVE_TELEGRAM =
             UiOptionSpec.of("ReplaceNativeTelegram", Keys.AiReplaceNativeTelegram, Keys.AiReplaceNativeTelegramDesc);
-    static final UiOptionSpec OPT_STT_CLEANUP_PASS =
-            UiOptionSpec.of("SttCleanupPass", Keys.AiSttCleanupPass, Keys.AiSttCleanupPassDesc);
-    static final UiOptionSpec OPT_VOICE_DICTATION =
-            UiOptionSpec.of("VoiceDictation", Keys.AiVoiceDictation, Keys.AiVoiceDictationDesc);
     static final UiOptionSpec OPT_PRIVACY_SECRET_CHATS =
             UiOptionSpec.of("PrivacySecretChats", Keys.AiPrivacySecretChats, Keys.AiPrivacySecretChatsDesc);
     static final UiOptionSpec OPT_PRIVACY_HIDDEN_CHATS =
@@ -96,7 +92,7 @@ public final class AiSettingsSheet {
 
     public static final UiSheetSpec SPEC = UiSheetSpec.card(
                     Keys.AiSettings, UiSheetSpec.TAB_TOOLS, Keys.AiSettings)
-            .keywords("ai llm openai claude anthropic gemini deepseek groq openrouter xai mistral ollama local model api key provider routing mcp transcribe dictation voice catchup copilot vision web search")
+            .keywords("ai llm openai claude anthropic gemini deepseek groq openrouter xai mistral ollama local model api key provider routing mcp transcribe voice catchup vision web search")
             .options(
                     OPT_ADD_PROVIDER,
                     OPT_SLOT_DEFAULT,
@@ -112,8 +108,6 @@ public final class AiSettingsSheet {
                     OPT_IMPORT_ACTIONS,
                     OPT_ADD_TOOL_CONNECTOR,
                     OPT_REPLACE_NATIVE_TELEGRAM,
-                    OPT_STT_CLEANUP_PASS,
-                    OPT_VOICE_DICTATION,
                     OPT_PRIVACY_SECRET_CHATS,
                     OPT_PRIVACY_HIDDEN_CHATS)
             .build();

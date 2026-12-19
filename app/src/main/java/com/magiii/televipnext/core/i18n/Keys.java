@@ -1233,8 +1233,6 @@ public class Keys {
     public static final String AiWebSearchSaved = "AiWebSearchSaved";
 
     // Voice & Video Note AI Transcription (STT)
-    public static final String AiSttCleanupPass = "AiSttCleanupPass";
-    public static final String AiSttCleanupPassDesc = "AiSttCleanupPassDesc";
     public static final String AiVoiceTranscribeMenu = "AiVoiceTranscribeMenu";
     public static final String AiVoiceTranscribingToast = "AiVoiceTranscribingToast";
     public static final String AiVoiceNotDownloaded = "AiVoiceNotDownloaded";
@@ -1247,12 +1245,6 @@ public class Keys {
     public static final String AiVisionPreparing = "AiVisionPreparing";
     public static final String AiVisionReadFailed = "AiVisionReadFailed";
     public static final String AiVisionTranslateAction = "AiVisionTranslateAction";
-
-    // Outgoing Voice Dictation
-    public static final String AiVoiceDictation = "AiVoiceDictation";
-    public static final String AiVoiceDictationDesc = "AiVoiceDictationDesc";
-    public static final String AiVoiceDictatingToast = "AiVoiceDictatingToast";
-    public static final String AiVoiceDictatedReady = "AiVoiceDictatedReady";
 
     // Vault Deleted-Message AI Actions
     public static final String AiVaultTranslate = "AiVaultTranslate";

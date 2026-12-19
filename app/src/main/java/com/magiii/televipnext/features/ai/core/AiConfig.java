@@ -54,10 +54,8 @@ public final class AiConfig {
         public boolean blockHiddenChats = true;
         public int defaultContextMessages = 20;
 
-        // Native Telegram & input integrations
+        // Native Telegram integration
         public boolean replaceNativeTelegramAi = true;
-        public boolean sttCleanupPass = false;
-        public boolean enableVoiceDictation = false;
 
         public State copy() {
             State c = new State();
@@ -80,8 +78,6 @@ public final class AiConfig {
             c.blockHiddenChats = blockHiddenChats;
             c.defaultContextMessages = defaultContextMessages;
             c.replaceNativeTelegramAi = replaceNativeTelegramAi;
-            c.sttCleanupPass = sttCleanupPass;
-            c.enableVoiceDictation = enableVoiceDictation;
             return c;
         }
 

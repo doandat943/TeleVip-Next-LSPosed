@@ -24,7 +24,6 @@ import com.magiii.televipnext.xposed.HMethod;
 public final class SendMessagePipeline {
 
     public static final int PRIORITY_PHOTO_CROP_GUARD = 100;
-    public static final int PRIORITY_VOICE_DICTATION = 150;
     public static final int PRIORITY_CONFIRM_SENDING = 200;
     public static final int PRIORITY_SAVE_EDITS = 250;
     public static final int PRIORITY_MENTION_BY_ID = 300;

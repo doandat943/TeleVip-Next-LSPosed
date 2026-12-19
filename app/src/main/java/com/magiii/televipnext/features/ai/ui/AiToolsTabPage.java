@@ -30,7 +30,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Remote MCP connectors, Telegram &amp; Voice integrations, and Privacy guardrails tab
+ * Remote MCP connectors, Telegram integration, and Privacy guardrails tab
  * built directly on {@link AiSettingsSheet.SettingsHost} with zero cross-layer hook imports.
  */
 final class AiToolsTabPage {
@@ -140,7 +140,7 @@ final class AiToolsTabPage {
         tcLp.bottomMargin = host.dp(10);
         page.addView(toolsCard, tcLp);
 
-        // Card 2: Telegram & Voice Integrations
+        // Card 2: Telegram Integration
         LinearLayout intCard = UiSheetComponents.createCard(host.activity, host.p);
         intCard.addView(UiSheetComponents.createSectionHeaderRow(
                 host.activity, host.p, host.mediumTf, Translator.get(Keys.AiIntegrationsSection),
@@ -149,16 +149,6 @@ final class AiToolsTabPage {
         host.ui.toggle(intCard, AiSettingsSheet.OPT_REPLACE_NATIVE_TELEGRAM,
                 () -> AiConfig.getState().replaceNativeTelegramAi,
                 val -> AiConfig.update(st -> st.replaceNativeTelegramAi = val),
-                host.callbacks::onExternalChanged, true);
-
-        host.ui.toggle(intCard, AiSettingsSheet.OPT_VOICE_DICTATION,
-                () -> AiConfig.getState().enableVoiceDictation,
-                val -> AiConfig.update(st -> st.enableVoiceDictation = val),
-                host.callbacks::onExternalChanged, true);
-
-        host.ui.toggle(intCard, AiSettingsSheet.OPT_STT_CLEANUP_PASS,
-                () -> AiConfig.getState().sttCleanupPass,
-                val -> AiConfig.update(st -> st.sttCleanupPass = val),
                 host.callbacks::onExternalChanged, true);
 
         LinearLayout.LayoutParams icLp = UiSheetComponents.matchWrap();

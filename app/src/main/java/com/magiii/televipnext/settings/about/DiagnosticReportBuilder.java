@@ -1016,7 +1016,7 @@ public final class DiagnosticReportBuilder {
             int models = st.countTotalEnabledModels();
             int tools = st.getEnabledToolConnectors().size();
             boolean ready = st.hasAnyReadyModel();
-            if (!ready && totalProviders == 0 && tools == 0 && !st.enableVoiceDictation) {
+            if (!ready && totalProviders == 0 && tools == 0) {
                 return "Not configured";
             }
             StringBuilder routes = new StringBuilder();
@@ -1029,9 +1029,9 @@ public final class DiagnosticReportBuilder {
                 }
             }
             return String.format(Locale.US,
-                    "Ready=%s · Providers=%d/%d · Models=%d · Tools=%d · Routes=[%s] · NativeAI=%s · Dictate=%s · Guards(sec=%s,hid=%s)",
+                    "Ready=%s · Providers=%d/%d · Models=%d · Tools=%d · Routes=[%s] · NativeAI=%s · Guards(sec=%s,hid=%s)",
                     ready, enabledProviders, totalProviders, models, tools, routes,
-                    st.replaceNativeTelegramAi, st.enableVoiceDictation,
+                    st.replaceNativeTelegramAi,
                     st.blockSecretChats, st.blockHiddenChats);
         } catch (Throwable ignored) {
             return "";

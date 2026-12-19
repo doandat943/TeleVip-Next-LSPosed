@@ -87,7 +87,7 @@ public class AiSttEngineTest {
             try (FileOutputStream fos = new FileOutputStream(tmpFile)) {
                 fos.write(payload);
             }
-            RequestBody body = AiSttEngine.createStreamingGeminiAudioRequestBody("audio/ogg", tmpFile, null);
+            RequestBody body = AiSttEngine.createStreamingGeminiAudioRequestBody("audio/ogg", tmpFile);
             Buffer buf = new Buffer();
             body.writeTo(buf);
             String streamedJson = buf.readUtf8();

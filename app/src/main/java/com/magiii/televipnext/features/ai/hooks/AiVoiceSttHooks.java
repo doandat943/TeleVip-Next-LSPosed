@@ -609,7 +609,7 @@ public final class AiVoiceSttHooks {
 
                 Activity curAct = actRef.get();
                 File cacheDir = curAct != null ? curAct.getCacheDir() : mediaFile.getParentFile();
-                AiSttEngine.SttResult res = AiSttEngine.transcribeFile(mediaFile, cacheDir, true, localOnly);
+                AiSttEngine.SttResult res = AiSttEngine.transcribeFile(mediaFile, cacheDir, localOnly);
 
                 if (TextUtils.isEmpty(res.transcript)) {
                     AndroidHelpers.showToast(actRef.get(), Translator.get(Keys.AiVoiceEmptyResult));
