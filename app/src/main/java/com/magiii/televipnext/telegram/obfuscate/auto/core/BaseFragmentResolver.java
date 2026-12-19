@@ -136,8 +136,32 @@ public final class BaseFragmentResolver {
                 }
             }
             ctx.addField("ApplicationLoader", "applicationContext", appCtxField);
+            resolveIsConnectionSlow(ctx, scanner, applicationLoaderDesc);
         }
         return applicationLoaderDesc;
+    }
+
+    private static void resolveIsConnectionSlow(
+            MappingContext ctx, DexScanner scanner, String applicationLoaderDesc) {
+        String resolved = null;
+        for (DexScanner.MethodInfo m : scanner.getMethods(applicationLoaderDesc)) {
+            if (!m.isStatic || !"Z".equals(m.returnDesc) || m.paramDescs.length != 0) continue;
+            if ("isConnectionSlow".equals(m.name)) {
+                resolved = m.name;
+                break;
+            }
+            for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
+                    applicationLoaderDesc, m.name, m.paramDescs, "Landroid/net/NetworkInfo;")) {
+                if ("getSubtype".equals(ref.name) && "I".equals(ref.returnDesc) && ref.paramDescs.length == 0) {
+                    resolved = m.name;
+                    break;
+                }
+            }
+            if (resolved != null) break;
+        }
+        if (resolved != null) {
+            ctx.addMethod("ApplicationLoader", "isConnectionSlow", resolved);
+        }
     }
 
     private static void resolveBaseFragmentMethods(MappingContext ctx, DexScanner scanner, String baseFragmentDesc) {

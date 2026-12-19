@@ -914,6 +914,272 @@ public final class MediaResolver {
         if (maxReqField != null) ctx.addField("FileUploadOperation", "maxRequestsCount", maxReqField);
         if (uploadConnField != null) ctx.addField("FileUploadOperation", "uploadConnectionsCount", uploadConnField);
         if (reqPerConnField != null) ctx.addField("FileUploadOperation", "uploadRequestsPerConnection", reqPerConnField);
+
+        resolveFileUploadExtendedMembers(ctx, scanner, fuoDesc, startMethod, calcMethod, initParams);
+    }
+
+    private static void resolveFileUploadExtendedMembers(
+            MappingContext ctx,
+            DexScanner scanner,
+            String fuoDesc,
+            String startMethod,
+            String calcMethod,
+            String[] initParams) {
+        // 1. freeRequestIvs (ArrayList<byte[]>): unique ArrayList written in startUploadRequest
+        String freeIvsField = MappingContext.hasFieldNamed(scanner, fuoDesc, "freeRequestIvs") ? "freeRequestIvs" : null;
+        if (freeIvsField == null && startMethod != null) {
+            for (DexScanner.FieldInfo wf : scanner.getWrittenFieldsInMethod(fuoDesc, startMethod, new String[0], fuoDesc)) {
+                if ("Ljava/util/ArrayList;".equals(wf.typeDesc)) {
+                    freeIvsField = wf.name;
+                    break;
+                }
+            }
+        }
+        if (freeIvsField != null) {
+            ctx.addField("FileUploadOperation", "freeRequestIvs", freeIvsField);
+        }
+
+        // 2. isEncrypted & slowNetwork booleans
+        String isEncryptedField = MappingContext.hasFieldNamed(scanner, fuoDesc, "isEncrypted") ? "isEncrypted" : null;
+        String slowNetworkField = MappingContext.hasFieldNamed(scanner, fuoDesc, "slowNetwork") ? "slowNetwork" : null;
+        if (startMethod != null && (isEncryptedField == null || slowNetworkField == null)) {
+            Set<String> initBoolWrites = new java.util.LinkedHashSet<>();
+            if (initParams != null) {
+                for (DexScanner.FieldInfo wf : scanner.getWrittenFieldsInMethod(fuoDesc, "<init>", initParams, fuoDesc)) {
+                    if ("Z".equals(wf.typeDesc)) initBoolWrites.add(wf.name);
+                }
+            }
+            Set<String> startBoolWrites = new HashSet<>();
+            for (DexScanner.FieldInfo wf : scanner.getWrittenFieldsInMethod(fuoDesc, startMethod, new String[0], fuoDesc)) {
+                if ("Z".equals(wf.typeDesc)) startBoolWrites.add(wf.name);
+            }
+            if (isEncryptedField == null) {
+                for (String bw : initBoolWrites) {
+                    if (!startBoolWrites.contains(bw)) {
+                        isEncryptedField = bw;
+                        break;
+                    }
+                }
+            }
+            if (slowNetworkField == null) {
+                java.util.Map<String, Integer> readCounts = new java.util.LinkedHashMap<>();
+                for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(fuoDesc, startMethod, new String[0], fuoDesc)) {
+                    if ("Z".equals(rf.typeDesc) && !startBoolWrites.contains(rf.name) && !initBoolWrites.contains(rf.name)) {
+                        readCounts.merge(rf.name, 1, Integer::sum);
+                    }
+                }
+                int bestCount = 0;
+                for (java.util.Map.Entry<String, Integer> e : readCounts.entrySet()) {
+                    if (e.getValue() > bestCount) {
+                        bestCount = e.getValue();
+                        slowNetworkField = e.getKey();
+                    }
+                }
+            }
+        }
+        if (isEncryptedField != null) {
+            ctx.addField("FileUploadOperation", "isEncrypted", isEncryptedField);
+        }
+        if (slowNetworkField != null) {
+            ctx.addField("FileUploadOperation", "slowNetwork", slowNetworkField);
+        }
+
+        // 3. cleanup()V: uses both "uploadinfo" and "_uploaded"
+        String cleanupMethod = null;
+        for (DexScanner.MethodInfo m : scanner.getMethods(fuoDesc)) {
+            if (m.isStatic || !"V".equals(m.returnDesc) || m.paramDescs.length != 0) continue;
+            if ("cleanup".equals(m.name)) {
+                cleanupMethod = m.name;
+                break;
+            }
+            if (m.usesString("uploadinfo") && m.usesString("_uploaded")) {
+                cleanupMethod = m.name;
+            }
+        }
+        if (cleanupMethod != null) {
+            ctx.addMethod("FileUploadOperation", "cleanup", cleanupMethod);
+        }
+
+        // 4. FileLoader uploadFile(String,ZZJIZ)V, fileLoaderQueue, uploadSmallOperationQueue,
+        //    currentUploadSmallOperationsCount, and FileUploadOperation#start()V
+        String startOpMethod = MappingContext.hasZeroArgMethodNamed(scanner, fuoDesc, "start") ? "start" : null;
+        String fileLoaderDesc = ctx.resolvedDescOrRaw(ClassNames.FILE_LOADER);
+        if (fileLoaderDesc != null && MappingContext.hasClass(scanner, fileLoaderDesc)) {
+            DexScanner.MethodInfo uploadFile6 = null;
+            for (DexScanner.MethodInfo m : scanner.getMethods(fileLoaderDesc)) {
+                if (!m.isStatic && "V".equals(m.returnDesc) && m.paramDescs.length == 6
+                        && "Ljava/lang/String;".equals(m.paramDescs[0])
+                        && "Z".equals(m.paramDescs[1]) && "Z".equals(m.paramDescs[2])
+                        && "J".equals(m.paramDescs[3]) && "I".equals(m.paramDescs[4])
+                        && "Z".equals(m.paramDescs[5])) {
+                    uploadFile6 = m;
+                    if ("uploadFile".equals(m.name)) break;
+                }
+            }
+            if (uploadFile6 != null) {
+                ctx.addMethod("FileLoader", "uploadFile", uploadFile6.name);
+
+                String queueField = null;
+                String queueTypeDesc = null;
+                for (DexScanner.FieldInfo f : scanner.getFields(fileLoaderDesc)) {
+                    if (f.isStatic && "fileLoaderQueue".equals(f.name)) {
+                        queueField = f.name;
+                        queueTypeDesc = f.typeDesc;
+                        break;
+                    }
+                }
+                if (queueField == null) {
+                    for (DexScanner.FieldInfo sf : scanner.getReadStaticFieldsInMethod(
+                            fileLoaderDesc, uploadFile6.name, uploadFile6.paramDescs, fileLoaderDesc)) {
+                        if (sf.typeDesc != null && sf.typeDesc.startsWith("L")
+                                && !sf.typeDesc.startsWith("Ljava/") && !sf.typeDesc.startsWith("Landroid/")) {
+                            queueField = sf.name;
+                            queueTypeDesc = sf.typeDesc;
+                            break;
+                        }
+                    }
+                }
+                if (queueField != null) {
+                    ctx.addField("FileLoader", "fileLoaderQueue", queueField);
+                }
+                if (queueTypeDesc != null) {
+                    String postMethod = null;
+                    for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
+                            fileLoaderDesc, uploadFile6.name, uploadFile6.paramDescs, queueTypeDesc)) {
+                        if (ref.paramDescs.length == 1 && "Ljava/lang/Runnable;".equals(ref.paramDescs[0])
+                                && ("V".equals(ref.returnDesc) || "Z".equals(ref.returnDesc))) {
+                            postMethod = ref.name;
+                            break;
+                        }
+                    }
+                    if (postMethod != null) {
+                        ctx.addMethod("FileLoader", "postFileLoaderQueue", postMethod);
+                    }
+                }
+
+                String smallQueueField = MappingContext.hasFieldNamed(scanner, fileLoaderDesc, "uploadSmallOperationQueue")
+                        ? "uploadSmallOperationQueue" : null;
+                String smallCountField = MappingContext.hasFieldNamed(scanner, fileLoaderDesc, "currentUploadSmallOperationsCount")
+                        ? "currentUploadSmallOperationsCount" : null;
+
+                if (smallQueueField == null || smallCountField == null || startOpMethod == null) {
+                    // Inspect the Runnable created inside uploadFile (handles both R8-inlined run()
+                    // and D8 synthetic lambdas delegating to a helper method on FileLoader).
+                    List<String> runnableOwners = new ArrayList<>();
+                    for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
+                            fileLoaderDesc, uploadFile6.name, uploadFile6.paramDescs, null)) {
+                        if ("<init>".equals(ref.name) && ref.ownerDesc != null
+                                && !ref.ownerDesc.startsWith("Ljava/") && !ref.ownerDesc.startsWith("Landroid/")
+                                && !runnableOwners.contains(ref.ownerDesc)) {
+                            runnableOwners.add(ref.ownerDesc);
+                        }
+                    }
+                    for (String rDesc : runnableOwners) {
+                        if (!MappingContext.hasClass(scanner, rDesc)) continue;
+                        DexScanner.MethodInfo runM = null;
+                        for (DexScanner.MethodInfo rm : scanner.getMethods(rDesc)) {
+                            if (!rm.isStatic && "run".equals(rm.name) && "V".equals(rm.returnDesc) && rm.paramDescs.length == 0) {
+                                runM = rm;
+                                break;
+                            }
+                        }
+                        if (runM == null) continue;
+
+                        String bodyOwner = rDesc;
+                        String bodyMethod = runM.name;
+                        String[] bodyParams = runM.paramDescs;
+                        String calledStart = findCalledStartOpMethod(
+                                scanner, bodyOwner, bodyMethod, bodyParams, fuoDesc, calcMethod, startMethod, cleanupMethod);
+                        if (calledStart == null) {
+                            // D8 lambda wrapper: run() -> FileLoader.$r8$lambda$... [-> FileLoader.lambda$...]
+                            // Follow up to 2 hops inside FileLoader to handle both 1-hop and 2-hop synthetic bridges.
+                            for (DexScanner.MethodRef hop1 : scanner.getCalledMethodsInMethod(
+                                    rDesc, runM.name, runM.paramDescs, fileLoaderDesc)) {
+                                if ("<init>".equals(hop1.name)) continue;
+                                String viaHop1 = findCalledStartOpMethod(
+                                        scanner, fileLoaderDesc, hop1.name, hop1.paramDescs,
+                                        fuoDesc, calcMethod, startMethod, cleanupMethod);
+                                if (viaHop1 != null) {
+                                    calledStart = viaHop1;
+                                    bodyOwner = fileLoaderDesc;
+                                    bodyMethod = hop1.name;
+                                    bodyParams = hop1.paramDescs;
+                                    break;
+                                }
+                                for (DexScanner.MethodRef hop2 : scanner.getCalledMethodsInMethod(
+                                        fileLoaderDesc, hop1.name, hop1.paramDescs, fileLoaderDesc)) {
+                                    if ("<init>".equals(hop2.name) || hop2.name.equals(hop1.name)) continue;
+                                    String viaHop2 = findCalledStartOpMethod(
+                                            scanner, fileLoaderDesc, hop2.name, hop2.paramDescs,
+                                            fuoDesc, calcMethod, startMethod, cleanupMethod);
+                                    if (viaHop2 != null) {
+                                        calledStart = viaHop2;
+                                        bodyOwner = fileLoaderDesc;
+                                        bodyMethod = hop2.name;
+                                        bodyParams = hop2.paramDescs;
+                                        break;
+                                    }
+                                }
+                                if (calledStart != null) break;
+                            }
+                        }
+                        if (calledStart == null) continue;
+                        if (startOpMethod == null) startOpMethod = calledStart;
+
+                        if (smallCountField == null) {
+                            // Use written I fields (skipping read-only BaseController#currentAccount)
+                            for (DexScanner.FieldInfo wf : scanner.getWrittenFieldsInMethod(
+                                    bodyOwner, bodyMethod, bodyParams, fileLoaderDesc)) {
+                                if ("I".equals(wf.typeDesc)) {
+                                    smallCountField = wf.name;
+                                    break;
+                                }
+                            }
+                        }
+                        if (smallQueueField == null) {
+                            for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(
+                                    bodyOwner, bodyMethod, bodyParams, fileLoaderDesc)) {
+                                if ("Ljava/util/LinkedList;".equals(rf.typeDesc)) {
+                                    smallQueueField = rf.name;
+                                    break;
+                                }
+                            }
+                        }
+                        break;
+                    }
+                }
+                if (smallQueueField != null) {
+                    ctx.addField("FileLoader", "uploadSmallOperationQueue", smallQueueField);
+                }
+                if (smallCountField != null) {
+                    ctx.addField("FileLoader", "currentUploadSmallOperationsCount", smallCountField);
+                }
+            }
+        }
+        if (startOpMethod != null) {
+            ctx.addMethod("FileUploadOperation", "start", startOpMethod);
+        }
+    }
+
+    private static String findCalledStartOpMethod(
+            DexScanner scanner,
+            String ownerDesc,
+            String methodName,
+            String[] paramDescs,
+            String fuoDesc,
+            String calcMethod,
+            String startUploadReqMethod,
+            String cleanupMethod) {
+        for (DexScanner.MethodRef mr : scanner.getCalledMethodsInMethod(ownerDesc, methodName, paramDescs, fuoDesc)) {
+            if ("V".equals(mr.returnDesc) && mr.paramDescs.length == 0
+                    && !"<init>".equals(mr.name)
+                    && !mr.name.equals(calcMethod)
+                    && !mr.name.equals(startUploadReqMethod)
+                    && !mr.name.equals(cleanupMethod)) {
+                return mr.name;
+            }
+        }
+        return null;
     }
 
 }

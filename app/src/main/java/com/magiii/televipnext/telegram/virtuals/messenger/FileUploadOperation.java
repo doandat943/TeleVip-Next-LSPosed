@@ -4,6 +4,7 @@ import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
 import com.magiii.televipnext.xposed.ReflectHelper;
 
 import java.lang.reflect.Field;
+import java.util.ArrayList;
 
 /**
  * Virtual wrapper around Telegram's obfuscated FileUploadOperation instance.
@@ -55,6 +56,36 @@ public class FileUploadOperation {
             return null;
         }
         return (int[]) ReflectHelper.getObjectField(fileOperation, fieldName);
+    }
+
+    /**
+     * Returns whether this operation is an encrypted Secret Chat upload, or {@code null} if
+     * the {@code isEncrypted} field cannot be resolved on this client.
+     */
+    public Boolean getIsEncrypted() {
+        String fieldName = Obfuscate.getFieldName("FileUploadOperation", "isEncrypted");
+        if (fieldName == null || ReflectHelper.findFieldIfExists(fileOperation.getClass(), fieldName) == null) {
+            return null;
+        }
+        return ReflectHelper.getBooleanField(fileOperation, fieldName);
+    }
+
+    public void setSlowNetwork(boolean slow) {
+        String fieldName = Obfuscate.getFieldName("FileUploadOperation", "slowNetwork");
+        if (fieldName == null || ReflectHelper.findFieldIfExists(fileOperation.getClass(), fieldName) == null) {
+            return;
+        }
+        ReflectHelper.setBooleanField(fileOperation, fieldName, slow);
+    }
+
+    @SuppressWarnings("unchecked")
+    public ArrayList<byte[]> getFreeRequestIvs() {
+        String fieldName = Obfuscate.getFieldName("FileUploadOperation", "freeRequestIvs");
+        if (fieldName == null || ReflectHelper.findFieldIfExists(fileOperation.getClass(), fieldName) == null) {
+            return null;
+        }
+        Object raw = ReflectHelper.getObjectField(fileOperation, fieldName);
+        return (raw instanceof ArrayList<?>) ? (ArrayList<byte[]>) raw : null;
     }
 
     static int readSmallIntField(Object target, String fieldName) {
