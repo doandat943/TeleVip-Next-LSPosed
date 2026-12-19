@@ -1040,7 +1040,9 @@ public class Keys {
     public static final String SecretMedia = "SecretMedia";
     public static final String ExtraMediaSaving = "ExtraMediaSaving";
     public static final String HideStories = "HideStories";
+    public static final String HideFloatingButtons = "HideFloatingButtons";
     public static final String DisableGestures = "DisableGestures";
+    public static final String DisableHapticFeedback = "DisableHapticFeedback";
 
     public static final String GhostMode = "GhostMode";
     public static final String GhostTabOptions = "GhostTabOptions";
@@ -1486,6 +1488,7 @@ public class Keys {
 
     // Privacy, Restrictions, Burn-After-Reading & Call Info
     public static final String SuppressLanguagePopup = "SuppressLanguagePopup";
+    public static final String QuietContactsNag = "QuietContactsNag";
     public static final String FixStuckMentions = "FixStuckMentions";
     public static final String BypassPlayStoreRestrictions = "BypassPlayStoreRestrictions";
     public static final String SecretMediaReportViewedKeepLocal = "SecretMediaReportViewedKeepLocal";
@@ -1731,8 +1734,6 @@ public class Keys {
     public static final String ChatListDisplaySection = "ChatListDisplaySection";
     public static final String ChatListDisableSwipe = "ChatListDisableSwipe";
     public static final String ChatListDisableSwipeDesc = "ChatListDisableSwipeDesc";
-    public static final String ChatListDisableHaptics = "ChatListDisableHaptics";
-    public static final String ChatListDisableHapticsDesc = "ChatListDisableHapticsDesc";
     public static final String ChatListHideFolderCounters = "ChatListHideFolderCounters";
     public static final String ChatListHideFolderCountersDesc = "ChatListHideFolderCountersDesc";
     public static final String ChatListHideAllChatsTab = "ChatListHideAllChatsTab";
@@ -1790,8 +1791,6 @@ public class Keys {
     public static final String ChatListDisablePullArchiveDesc = "ChatListDisablePullArchiveDesc";
     public static final String ChatListHideContactsRow = "ChatListHideContactsRow";
     public static final String ChatListHideContactsRowDesc = "ChatListHideContactsRowDesc";
-    public static final String ChatListQuietContactsNag = "ChatListQuietContactsNag";
-    public static final String ChatListQuietContactsNagDesc = "ChatListQuietContactsNagDesc";
     public static final String ChatListStyledSearch = "ChatListStyledSearch";
     public static final String ChatListStyledSearchDesc = "ChatListStyledSearchDesc";
     public static final String ChatListPreviewButtons = "ChatListPreviewButtons";

@@ -60,6 +60,7 @@ import com.magiii.televipnext.features.chats.pinned.LocalPinnedChats;
 import com.magiii.televipnext.features.media.UnlockContentSaving;
 import com.magiii.televipnext.features.ui.profile.EditOnlineTextView;
 import com.magiii.televipnext.features.ui.profile.ShowProfileIdDc;
+import com.magiii.televipnext.features.system.QuietContactsNag;
 import com.magiii.televipnext.features.system.SuppressLanguagePopup;
 import com.magiii.televipnext.features.system.TelePremium;
 import com.magiii.televipnext.features.privacy.BypassRestrictionsHook;
@@ -81,6 +82,7 @@ import com.magiii.televipnext.features.ui.chatlist.ChatListConfig;
 import com.magiii.televipnext.features.ui.chatlist.ChatListHooks;
 import com.magiii.televipnext.features.ui.font.CustomFont;
 import com.magiii.televipnext.features.ui.font.CustomFontConfig;
+import com.magiii.televipnext.features.ui.chatlist.DisableHapticFeedback;
 import com.magiii.televipnext.features.ui.chatlist.DisableNextChannel;
 import com.magiii.televipnext.features.ui.declutter.DisableNumberRounding;
 import com.magiii.televipnext.features.ui.chatlist.DisablePredictiveBack;
@@ -200,6 +202,8 @@ public class ConfigManager {
     public static volatile ConfigItem disableNextChannel;
     public static volatile ConfigItem disableNextTopic;
     public static volatile ConfigItem disablePredictiveBack;
+    public static volatile ConfigItem disableHapticFeedback;
+    public static volatile ConfigItem hideFloatingButtons;
     public static volatile ConfigItem hideNewChatButton;
     public static volatile ConfigItem hideStoryCameraFab;
     public static volatile ConfigItem hidePinnedMessages;
@@ -234,6 +238,7 @@ public class ConfigManager {
     }
     public static volatile ConfigItem hideUpdateApp;
     public static volatile ConfigItem suppressLanguagePopup;
+    public static volatile ConfigItem quietContactsNag;
     public static volatile ConfigItem fixStuckMentions;
     public static volatile ConfigItem fixTLError;
 
@@ -479,20 +484,23 @@ public class ConfigManager {
         childrenHideStories.add(disableStoriesPosting);
         built.add(new ConfigItem(ConfigItem.EXPANDABLE_SWITCH, Keys.HideStories, childrenHideStories));
 
+        List<ConfigItem> childrenFloatingButtons = new ArrayList<>();
         hideNewChatButton = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.HideNewChatButton,
                 ConfigPreferences.getBoolean(Keys.HideNewChatButton), HideNewChatButton::init));
-        built.add(hideNewChatButton);
-
         hideStoryCameraFab = new ConfigItem(ConfigItem.SWITCH, Keys.HideStoryCameraFab,
                 ConfigPreferences.getBoolean(Keys.HideStoryCameraFab), HideNewChatButton::init);
-        built.add(hideStoryCameraFab);
-
-        hidePinnedMessages = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.HidePinnedMessages, ConfigPreferences.getBoolean(Keys.HidePinnedMessages), HidePinnedMessages::init));
-        built.add(hidePinnedMessages);
+        childrenFloatingButtons.add(hideNewChatButton);
+        childrenFloatingButtons.add(hideStoryCameraFab);
+        hideFloatingButtons = new ConfigItem(ConfigItem.EXPANDABLE_SWITCH, Keys.HideFloatingButtons, childrenFloatingButtons);
+        built.add(hideFloatingButtons);
 
         chatScreen = new ConfigItem(ConfigItem.SHEET, Keys.ChatScreen,
                 ChatScreenConfig.isEnabled(), ChatScreenHooks::init);
         built.add(chatScreen);
+
+        hidePinnedMessages = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.HidePinnedMessages,
+                ConfigPreferences.getBoolean(Keys.HidePinnedMessages), HidePinnedMessages::init));
+        built.add(hidePinnedMessages);
 
         // =====================================================================
         // APPEARANCE: Display & Profiles
@@ -531,9 +539,12 @@ public class ConfigManager {
                 ConfigPreferences.getBoolean(Keys.DisableNextTopic), DisableNextChannel::init);
         disablePredictiveBack = new ConfigItem(ConfigItem.SWITCH, Keys.DisablePredictiveBack, true,
                 ConfigPreferences.getBoolean(Keys.DisablePredictiveBack), DisablePredictiveBack::init);
+        disableHapticFeedback = new ConfigItem(ConfigItem.SWITCH, Keys.DisableHapticFeedback,
+                ConfigPreferences.getBoolean(Keys.DisableHapticFeedback), DisableHapticFeedback::init);
         childrenGestures.add(disableNextChannel);
         childrenGestures.add(disableNextTopic);
         childrenGestures.add(disablePredictiveBack);
+        childrenGestures.add(disableHapticFeedback);
         built.add(new ConfigItem(ConfigItem.EXPANDABLE_SWITCH, Keys.DisableGestures, childrenGestures));
 
         alwaysShowProxy = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.AlwaysShowProxy,
@@ -610,12 +621,15 @@ public class ConfigManager {
         fixTLError = new ConfigItem(ConfigItem.SWITCH, Keys.FixTLError, ConfigPreferences.getBoolean(Keys.FixTLError), FixTLError::init);
         suppressLanguagePopup = new ConfigItem(ConfigItem.SWITCH, Keys.SuppressLanguagePopup,
                 ConfigPreferences.getBoolean(Keys.SuppressLanguagePopup), SuppressLanguagePopup::init);
+        quietContactsNag = new ConfigItem(ConfigItem.SWITCH, Keys.QuietContactsNag,
+                ConfigPreferences.getBoolean(Keys.QuietContactsNag), QuietContactsNag::init);
         pauseTeleVipHooks = new ConfigItem(ConfigItem.SWITCH, Keys.PauseTeleVipHooks, true,
                 ConfigPreferences.getBoolean(Keys.PauseTeleVipHooks), null);
         built.add(hideUpdateApp);
         built.add(fixStuckMentions);
         built.add(fixTLError);
         built.add(suppressLanguagePopup);
+        built.add(quietContactsNag);
         built.add(pauseTeleVipHooks);
 
         // Ensure auto-update check defaults to enabled (controlled in Credits sheet)

@@ -157,6 +157,10 @@ public final class CoreFeatureCatalog {
                     HideNewChatButton::refreshAll));
 
             reg.register(FeatureSpec.liveRefresh(
+                    Keys.HideStoryCameraFab, FeatureSpec.Tab.APPEARANCE, Keys.InterfaceLayoutSettings,
+                    HideNewChatButton::refreshAll));
+
+            reg.register(FeatureSpec.liveRefresh(
                     Keys.AlwaysShowProxy, FeatureSpec.Tab.APPEARANCE, Keys.NavigationShortcutsSettings,
                     AlwaysShowProxy::refreshAll));
 

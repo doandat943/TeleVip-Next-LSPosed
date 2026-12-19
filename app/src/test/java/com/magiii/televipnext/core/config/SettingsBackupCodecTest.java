@@ -6,6 +6,7 @@ import com.magiii.televipnext.features.chats.automation.AutoForwardConfig;
 import com.magiii.televipnext.features.chats.automation.AutoReplyConfig;
 import com.magiii.televipnext.features.filters.MessageFilterConfig;
 import com.magiii.televipnext.features.privacy.PrivacyShieldConfig;
+import com.magiii.televipnext.features.system.QuietContactsNag;
 import com.magiii.televipnext.features.translator.TranslatorConfig;
 import com.magiii.televipnext.features.ui.chatappearance.ChatScreenConfig;
 import com.magiii.televipnext.core.i18n.Keys;
@@ -480,7 +481,11 @@ public class SettingsBackupCodecTest {
         assertTrue(resetKeys.contains(Keys.MessageTimeFormat));
         assertTrue(resetKeys.contains(Keys.MessageTimeFormatData));
         assertTrue(resetKeys.contains(Keys.ShowProfilePeerInfo));
+        assertTrue(resetKeys.contains(Keys.HideFloatingButtons));
         assertTrue(resetKeys.contains(Keys.HideStoryCameraFab));
+        assertTrue(resetKeys.contains(Keys.DisableHapticFeedback));
+        assertTrue(resetKeys.contains(Keys.QuietContactsNag));
+        assertTrue(resetKeys.contains(QuietContactsNag.PREF_CONTACTS_PROMPT_SEEN));
         assertTrue(resetKeys.contains(Keys.BottomTabsChatsFirst));
         assertFalse(resetKeys.contains(Keys.MessageBookmarksData));
     }

@@ -6,10 +6,9 @@ import com.magiii.televipnext.core.config.JsonConfigStore;
 import com.magiii.televipnext.core.i18n.Keys;
 
 /**
- * Configuration store for Chat List &amp; Navigation UX enhancements:
- * swipe/haptics guards, folder tab counters, custom main-header title/emoji,
- * disable pull-to-archive, hide "Your contacts on Telegram",
- * quiet contacts permission nag, styled Unicode name search, chat preview buttons, and unread pinning.
+ * Configuration store for Chat List UX enhancements:
+ * swipe/pull-to-archive guards, folder tab counters, custom main-header title/emoji,
+ * hide "Your contacts on Telegram", styled Unicode name search, chat preview buttons, and unread pinning.
  */
 public final class ChatListConfig {
 
@@ -19,14 +18,12 @@ public final class ChatListConfig {
     public static final class State {
         public boolean enabled = false;
         public boolean disableChatSwipeActions = false;
-        public boolean disableHapticFeedback = false;
         public boolean hideFolderTabCounters = false;
         public boolean hideAllChatsTab = false;
         public String customTitle = "";
         public String titleEmoji = "";
         public boolean disablePullToArchive = false;
         public boolean hideContactsOnTelegram = false;
-        public boolean quietContactsNag = false;
         public boolean findStyledUnicodeNames = false;
         public boolean chatPreviewActionButtons = false;
         public boolean pinUnreadChatsOnTop = false;
@@ -35,14 +32,12 @@ public final class ChatListConfig {
             State c = new State();
             c.enabled = this.enabled;
             c.disableChatSwipeActions = this.disableChatSwipeActions;
-            c.disableHapticFeedback = this.disableHapticFeedback;
             c.hideFolderTabCounters = this.hideFolderTabCounters;
             c.hideAllChatsTab = this.hideAllChatsTab;
             c.customTitle = sanitizeTitle(this.customTitle);
             c.titleEmoji = sanitizeEmoji(this.titleEmoji);
             c.disablePullToArchive = this.disablePullToArchive;
             c.hideContactsOnTelegram = this.hideContactsOnTelegram;
-            c.quietContactsNag = this.quietContactsNag;
             c.findStyledUnicodeNames = this.findStyledUnicodeNames;
             c.chatPreviewActionButtons = this.chatPreviewActionButtons;
             c.pinUnreadChatsOnTop = this.pinUnreadChatsOnTop;
@@ -52,13 +47,11 @@ public final class ChatListConfig {
         public int activeCount() {
             int n = 0;
             if (disableChatSwipeActions) n++;
-            if (disableHapticFeedback) n++;
             if (hideFolderTabCounters) n++;
             if (hideAllChatsTab) n++;
             if (!customTitle.isEmpty() || !titleEmoji.isEmpty()) n++;
             if (disablePullToArchive) n++;
             if (hideContactsOnTelegram) n++;
-            if (quietContactsNag) n++;
             if (findStyledUnicodeNames) n++;
             if (chatPreviewActionButtons) n++;
             if (pinUnreadChatsOnTop) n++;
@@ -139,14 +132,12 @@ public final class ChatListConfig {
         JsonObject o = new JsonObject();
         o.addProperty("enabled", s.enabled);
         o.addProperty("disableChatSwipeActions", s.disableChatSwipeActions);
-        o.addProperty("disableHapticFeedback", s.disableHapticFeedback);
         o.addProperty("hideFolderTabCounters", s.hideFolderTabCounters);
         o.addProperty("hideAllChatsTab", s.hideAllChatsTab);
         o.addProperty("customTitle", sanitizeTitle(s.customTitle));
         o.addProperty("titleEmoji", sanitizeEmoji(s.titleEmoji));
         o.addProperty("disablePullToArchive", s.disablePullToArchive);
         o.addProperty("hideContactsOnTelegram", s.hideContactsOnTelegram);
-        o.addProperty("quietContactsNag", s.quietContactsNag);
         o.addProperty("findStyledUnicodeNames", s.findStyledUnicodeNames);
         o.addProperty("chatPreviewActionButtons", s.chatPreviewActionButtons);
         o.addProperty("pinUnreadChatsOnTop", s.pinUnreadChatsOnTop);
@@ -159,14 +150,12 @@ public final class ChatListConfig {
         if (o == null) return s;
         s.enabled = JsonConfigStore.optBool(o, "enabled", false);
         s.disableChatSwipeActions = JsonConfigStore.optBool(o, "disableChatSwipeActions", false);
-        s.disableHapticFeedback = JsonConfigStore.optBool(o, "disableHapticFeedback", false);
         s.hideFolderTabCounters = JsonConfigStore.optBool(o, "hideFolderTabCounters", false);
         s.hideAllChatsTab = JsonConfigStore.optBool(o, "hideAllChatsTab", false);
         s.customTitle = sanitizeTitle(JsonConfigStore.optString(o, "customTitle", ""));
         s.titleEmoji = sanitizeEmoji(JsonConfigStore.optString(o, "titleEmoji", ""));
         s.disablePullToArchive = JsonConfigStore.optBool(o, "disablePullToArchive", false);
         s.hideContactsOnTelegram = JsonConfigStore.optBool(o, "hideContactsOnTelegram", false);
-        s.quietContactsNag = JsonConfigStore.optBool(o, "quietContactsNag", false);
         s.findStyledUnicodeNames = JsonConfigStore.optBool(o, "findStyledUnicodeNames", false);
         s.chatPreviewActionButtons = JsonConfigStore.optBool(o, "chatPreviewActionButtons", false);
         s.pinUnreadChatsOnTop = JsonConfigStore.optBool(o, "pinUnreadChatsOnTop", false);

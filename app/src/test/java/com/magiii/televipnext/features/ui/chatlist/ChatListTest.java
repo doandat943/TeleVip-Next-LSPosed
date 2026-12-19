@@ -40,17 +40,16 @@ public class ChatListTest {
 
         st.disablePullToArchive = true;
         st.hideContactsOnTelegram = true;
-        st.quietContactsNag = true;
         st.findStyledUnicodeNames = true;
         st.chatPreviewActionButtons = true;
         st.pinUnreadChatsOnTop = true;
         ChatListConfig.State restoredUx = ChatListConfig.deserialize(ChatListConfig.serialize(st));
         assertTrue(restoredUx.disablePullToArchive);
         assertTrue(restoredUx.hideContactsOnTelegram);
-        assertTrue(restoredUx.quietContactsNag);
         assertTrue(restoredUx.findStyledUnicodeNames);
         assertTrue(restoredUx.chatPreviewActionButtons);
         assertTrue(restoredUx.pinUnreadChatsOnTop);
+        assertEquals(6, restoredUx.activeCount());
     }
 
     @Test

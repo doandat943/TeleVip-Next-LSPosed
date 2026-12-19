@@ -42,7 +42,8 @@ public class HideNewChatButton {
     }
 
     public static boolean isHideStoryCameraEnabled() {
-        return ConfigManager.hideStoryCameraFab != null && ConfigManager.hideStoryCameraFab.isEnable();
+        return (ConfigManager.hideStoryCameraFab != null && ConfigManager.hideStoryCameraFab.isEnable())
+                || (ConfigManager.disableStoriesPosting != null && ConfigManager.disableStoriesPosting.isEnable());
     }
 
     private static boolean isAnyFabHidden() {

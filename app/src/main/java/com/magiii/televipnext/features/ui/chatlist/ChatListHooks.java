@@ -16,7 +16,6 @@ import android.widget.TextView;
 import com.magiii.televipnext.xposed.BaseMethodHook;
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
-import com.magiii.televipnext.core.config.ConfigPreferences;
 import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.features.chats.automation.NotificationGuardHooks;
 import com.magiii.televipnext.features.ghost.GhostPeerResolver;
@@ -57,15 +56,13 @@ import java.util.function.Predicate;
 import com.magiii.televipnext.core.utils.MainThread;
 import com.magiii.televipnext.core.utils.AndroidHelpers;
 /**
- * Runtime hooks for Chat List &amp; Navigation UX enhancements:
+ * Runtime hooks for Chat List UX enhancements:
  * <ul>
  *     <li>Disable Chat Swipe Actions ({@code SharedConfig#getChatSwipeAction})</li>
- *     <li>Turn off View haptic feedback</li>
  *     <li>Custom Chat List Title / Emoji</li>
  *     <li>Hide Folder Tab Unread Counters</li>
  *     <li>Disable Pull-to-Archive gesture</li>
  *     <li>Hide "Your contacts on Telegram" section in short chat lists</li>
- *     <li>Quiet Contacts permission nag after first decline</li>
  *     <li>Find names written in styled Unicode letters via {@link StyledTextNormalizer}</li>
  *     <li>Pin unmuted unread chats on top &amp; Chat Preview action buttons</li>
  *     <li>Edge-swipe right Side Menu drawer on modern tab-only Telegram clients</li>
@@ -77,7 +74,6 @@ public final class ChatListHooks {
     private static final int TAG_EDGE_SWIPE_GUARD = 0x5456534D;
     private static final int TAG_EDGE_SWIPE_STATE = 0x5456534E;
     private static final int TAG_PREVIEW_ACTIONS_BAR = 0x54565042;
-    private static final String PREF_CONTACTS_PROMPT_SEEN = "televipnext_contacts_prompt_seen";
     /** Telegram {@code DialogsActivity.SWIPE_ACTION_NONE} (checked as {@code == 5} in {@code SwipeController#getMovementFlags}). */
     static final int SWIPE_ACTION_NONE = 5;
 
@@ -116,13 +112,11 @@ public final class ChatListHooks {
         initialized = true;
         try {
             hookDisableSwipeActions();
-            hookDisableHaptics();
             hookDialogsUxAndShortcuts();
             hookDialogStoriesTitle();
             hookFolderTabCounters();
             hookHideAllChatsFolderTab();
             hookHideContactsOnTelegram();
-            hookQuietContactsNag();
             hookStyledUnicodeSearch();
             hookChatPreviewActionButtons();
         } catch (Throwable t) {
@@ -149,26 +143,6 @@ public final class ChatListHooks {
                     }
                 }
             });
-        }
-    }
-
-    private static void hookDisableHaptics() {
-        try {
-            BaseMethodHook suppressHook = new BaseMethodHook() {
-                @Override
-                protected void beforeMethod(MethodHookParam param) {
-                    ChatListConfig.State cfg = ChatListConfig.load();
-                    if (cfg.enabled && cfg.disableHapticFeedback) {
-                        param.setResult(Boolean.FALSE);
-                    }
-                }
-            };
-            Method m1 = ReflectHelper.findMethodExactIfExists(View.class, "performHapticFeedback", int.class);
-            if (m1 != null) HMethod.hookMethod(m1, suppressHook);
-            Method m2 = ReflectHelper.findMethodExactIfExists(View.class, "performHapticFeedback", int.class, int.class);
-            if (m2 != null) HMethod.hookMethod(m2, suppressHook);
-        } catch (Throwable t) {
-            Logger.e(t);
         }
     }
 
@@ -466,38 +440,6 @@ public final class ChatListHooks {
                 } catch (Throwable ignored) {}
             }
         });
-    }
-
-    private static void hookQuietContactsNag() {
-        try {
-            Method reqPerm = ReflectHelper.findMethodExactIfExists(
-                    Activity.class, "requestPermissions", String[].class, int.class);
-            if (reqPerm == null) return;
-            HMethod.hookMethod(reqPerm, new BaseMethodHook() {
-                @Override
-                protected void beforeMethod(MethodHookParam param) {
-                    ChatListConfig.State cfg = ChatListConfig.load();
-                    if (!cfg.enabled || !cfg.quietContactsNag) return;
-                    if (param.args == null || param.args.length == 0 || !(param.args[0] instanceof String[])) return;
-                    String[] perms = (String[]) param.args[0];
-                    boolean isContactsOnly = perms.length > 0;
-                    for (String p : perms) {
-                        if (!android.Manifest.permission.READ_CONTACTS.equals(p)
-                                && !android.Manifest.permission.WRITE_CONTACTS.equals(p)) {
-                            isContactsOnly = false;
-                            break;
-                        }
-                    }
-                    if (!isContactsOnly) return;
-                    if (ConfigPreferences.isInitialized()
-                            && ConfigPreferences.getBoolean(PREF_CONTACTS_PROMPT_SEEN)) {
-                        param.setResult(null);
-                    } else if (ConfigPreferences.isInitialized()) {
-                        ConfigPreferences.putBoolean(PREF_CONTACTS_PROMPT_SEEN, true);
-                    }
-                }
-            });
-        } catch (Throwable ignored) {}
     }
 
     private static void hookStyledUnicodeSearch() {

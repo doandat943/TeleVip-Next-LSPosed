@@ -17,6 +17,7 @@ import com.magiii.televipnext.features.filters.MessageFilterConfig;
 import com.magiii.televipnext.features.ghost.GhostConfig;
 import com.magiii.televipnext.features.login.LoginCompatStore;
 import com.magiii.televipnext.features.privacy.PrivacyShieldConfig;
+import com.magiii.televipnext.features.system.QuietContactsNag;
 import com.magiii.televipnext.features.translator.TranslatorConfig;
 import com.magiii.televipnext.core.i18n.Keys;
 
@@ -205,6 +206,7 @@ public final class SettingsBackupCodec {
         allow(Keys.DisableNextChannel, ValueType.BOOLEAN, CAT_APPEARANCE);
         allow(Keys.DisableNextTopic, ValueType.BOOLEAN, CAT_APPEARANCE);
         allow(Keys.DisablePredictiveBack, ValueType.BOOLEAN, CAT_APPEARANCE);
+        allow(Keys.DisableHapticFeedback, ValueType.BOOLEAN, CAT_APPEARANCE);
         allow(Keys.ShowUserID, ValueType.BOOLEAN, CAT_APPEARANCE);
         allow(Keys.ShowProfilePeerInfo, ValueType.BOOLEAN, CAT_APPEARANCE);
         allow(Keys.ObservedLastSeen, ValueType.BOOLEAN, CAT_APPEARANCE);
@@ -249,6 +251,7 @@ public final class SettingsBackupCodec {
         allow(Keys.CallRecordingData, ValueType.STRING, CAT_TOOLS);
         allow(Keys.HideUpdateApp, ValueType.BOOLEAN, CAT_TOOLS);
         allow(Keys.SuppressLanguagePopup, ValueType.BOOLEAN, CAT_TOOLS);
+        allow(Keys.QuietContactsNag, ValueType.BOOLEAN, CAT_TOOLS);
         allow(Keys.FixStuckMentions, ValueType.BOOLEAN, CAT_TOOLS);
         allow(Keys.FixTLError, ValueType.BOOLEAN, CAT_TOOLS);
 
@@ -270,10 +273,12 @@ public final class SettingsBackupCodec {
      */
     public static Set<String> getAllSettingsResetKeys() {
         Set<String> keys = new LinkedHashSet<>(ALLOWLIST.keySet());
+        keys.add(Keys.HideFloatingButtons);
         keys.add(Keys.LocalPremiumGroup);
         keys.add("LocalPremiumServerGuard");
         keys.add("UnlockAccountLimit");
         keys.add(Keys.PauseTeleVipHooks);
+        keys.add(QuietContactsNag.PREF_CONTACTS_PROMPT_SEEN);
         keys.add(Keys.TranslatorOutgoingData);
         keys.add(Keys.MessageFilters);
         keys.add(Keys.MessageFiltersData);

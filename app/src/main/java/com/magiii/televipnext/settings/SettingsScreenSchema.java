@@ -253,10 +253,9 @@ public final class SettingsScreenSchema {
                                 RowSpec.sheet(Keys.ChatList),
                                 RowSpec.sheet(Keys.BottomBarTabs).visibleWhen(Visibility.BOTTOM_BAR_TABS_SUPPORTED),
                                 RowSpec.group(Keys.HideStories),
-                                RowSpec.toggle(Keys.HideNewChatButton),
-                                RowSpec.toggle(Keys.HideStoryCameraFab),
-                                RowSpec.toggle(Keys.HidePinnedMessages),
-                                RowSpec.sheet(Keys.ChatScreen)
+                                RowSpec.group(Keys.HideFloatingButtons),
+                                RowSpec.sheet(Keys.ChatScreen),
+                                RowSpec.toggle(Keys.HidePinnedMessages)
                         )),
                 section(Keys.DisplayFormattingSettings,
                         Arrays.asList(
@@ -310,6 +309,7 @@ public final class SettingsScreenSchema {
                                 RowSpec.toggle(Keys.FixStuckMentions),
                                 RowSpec.toggle(Keys.FixTLError),
                                 RowSpec.toggle(Keys.SuppressLanguagePopup),
+                                RowSpec.toggle(Keys.QuietContactsNag),
                                 RowSpec.toggle(Keys.PauseTeleVipHooks).confirmBeforeEnable(
                                         Keys.SafeModeConfirmTitle,
                                         Keys.SafeModeConfirmMessage,

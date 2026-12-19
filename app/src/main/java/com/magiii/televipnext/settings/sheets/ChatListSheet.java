@@ -25,7 +25,7 @@ public final class ChatListSheet {
 
     private static final UiSheetSchema<ChatListConfig.State> SCHEMA = UiSheetSchema
             .<ChatListConfig.State>row(Keys.ChatList, UiSheetSpec.TAB_APPEARANCE, Keys.InterfaceLayoutSettings)
-            .keywords("chat list swipe haptic vibration folder tab counter unread pin title emoji pull archive styled unicode search preview buttons")
+            .keywords("chat list swipe folder tab counter unread pin title emoji pull archive styled unicode search preview buttons contacts")
             .sheetHeight(0.90f, 660)
             .keyboardInsets()
             .state(ChatListConfig::loadCopy, ChatListConfig::save)
@@ -38,9 +38,7 @@ public final class ChatListSheet {
                     .toggle("DisableSwipe", Keys.ChatListDisableSwipe, Keys.ChatListDisableSwipeDesc,
                             s -> s.disableChatSwipeActions, (s, v) -> s.disableChatSwipeActions = v)
                     .toggle("DisablePullArchive", Keys.ChatListDisablePullArchive, Keys.ChatListDisablePullArchiveDesc,
-                            s -> s.disablePullToArchive, (s, v) -> s.disablePullToArchive = v)
-                    .toggle("DisableHaptics", Keys.ChatListDisableHaptics, Keys.ChatListDisableHapticsDesc,
-                            s -> s.disableHapticFeedback, (s, v) -> s.disableHapticFeedback = v))
+                            s -> s.disablePullToArchive, (s, v) -> s.disablePullToArchive = v))
             .card(Keys.ChatListFoldersSection, 0xFF0EA5E9, UiVectorIcons.ICON_UI, c -> c
                     .toggle("PinUnreadTop", Keys.ChatListPinUnreadTop, Keys.ChatListPinUnreadTopDesc,
                             s -> s.pinUnreadChatsOnTop, (s, v) -> s.pinUnreadChatsOnTop = v)
@@ -63,9 +61,7 @@ public final class ChatListSheet {
                     .toggle("StyledSearch", Keys.ChatListStyledSearch, Keys.ChatListStyledSearchDesc,
                             s -> s.findStyledUnicodeNames, (s, v) -> s.findStyledUnicodeNames = v)
                     .toggle("HideContactsRow", Keys.ChatListHideContactsRow, Keys.ChatListHideContactsRowDesc,
-                            s -> s.hideContactsOnTelegram, (s, v) -> s.hideContactsOnTelegram = v)
-                    .toggle("QuietContactsNag", Keys.ChatListQuietContactsNag, Keys.ChatListQuietContactsNagDesc,
-                            s -> s.quietContactsNag, (s, v) -> s.quietContactsNag = v))
+                            s -> s.hideContactsOnTelegram, (s, v) -> s.hideContactsOnTelegram = v))
             .build();
 
     public static final UiSheetSpec SPEC = SCHEMA.toSpec();
