@@ -2020,8 +2020,6 @@
   "TranslatorForceGlobal": "บังคับแปลภาษาแชททั้งหมด",
   "TranslatorForceGlobalDesc": "ปลดล็อกการแปลสำหรับทุกกลุ่มและช่องโดยไม่สนข้อจำกัดด้านภาษาหรือภูมิภาค",
   "TranslatorGoogleDesc": "ฟรี · รวดเร็ว · รองรับการแปลแชทเป็นกลุ่ม",
-  "TranslatorHideTranslateBar": "ซ่อนแถบแปลภาษาด้านบน",
-  "TranslatorHideTranslateBarDesc": "ซ่อนแบนเนอร์แปลภาษาด้านบนในแชทภาษาต่างประเทศ (คำสั่งแปลยังคงอยู่ในเมนู)",
   "TranslatorOpenAIDesc": "ChatGPT, Gemini, DeepSeek, OpenRouter หรือ Ollama ในพื้นที่",
   "TranslatorOpenAIPromptLabel": "พรอมต์ระบบแบบกำหนดเอง (ไม่บังคับ)",
   "TranslatorPromptHint": "คำสั่งเพิ่มเติม (ใช้ {{to}} แทนภาษาเป้าหมาย)",

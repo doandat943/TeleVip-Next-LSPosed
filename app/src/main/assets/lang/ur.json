@@ -2020,8 +2020,6 @@
   "TranslatorForceGlobal": "عالمی چیٹ ترجمہ لازمی کریں",
   "TranslatorForceGlobalDesc": "زبان یا علاقائی پابندیوں سے قطع نظر تمام گروپس اور چینلز کے لیے ترجمہ کھولیں",
   "TranslatorGoogleDesc": "مفت · تیز · بیچ چیٹ ترجمہ کی حمایت کرتا ہے۔",
-  "TranslatorHideTranslateBar": "مستقل ترجمہ بار چھپائیں",
-  "TranslatorHideTranslateBarDesc": "غیر ملکی زبان کی چیٹس میں بالائی ترجمہ بینر چھپائیں (ترجمہ مینو میں موجود رہے گا)",
   "TranslatorOpenAIDesc": "چیٹ جی پی ٹی، جیمنی، ڈیپ سیک، اوپن راؤٹر، یا مقامی اولاما",
   "TranslatorOpenAIPromptLabel": "حسب ضرورت سسٹم پرامپٹ (اختیاری)",
   "TranslatorPromptHint": "اختیاری ہدایات (ہدف زبان کے لیے {{to}} استعمال کریں)",

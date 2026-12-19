@@ -2020,8 +2020,6 @@
   "TranslatorForceGlobal": "Pakota yleinen keskustelukäännös",
   "TranslatorForceGlobalDesc": "Avaa käännös kaikille ryhmille ja kanaville kieli- tai aluerajoituksista huolimatta",
   "TranslatorGoogleDesc": "Ilmainen · Nopea · Tukee eräajon chat-käännöstä",
-  "TranslatorHideTranslateBar": "Piilota pysyvä käännöspalkki",
-  "TranslatorHideTranslateBarDesc": "Piilota ylin käännösbanneri vieraskielisissä keskusteluissa (Käännä säilyy valikoissa)",
   "TranslatorOpenAIDesc": "ChatGPT, Gemini, DeepSeek, OpenRouter tai paikallinen Ollama",
   "TranslatorOpenAIPromptLabel": "Mukautettu järjestelmäkehote (valinnainen)",
   "TranslatorPromptHint": "Valinnaiset ohjeet (käytä {{to}} kohdekielelle)",

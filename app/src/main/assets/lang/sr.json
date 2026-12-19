@@ -2020,8 +2020,6 @@
   "TranslatorForceGlobal": "Присилно глобално превођење",
   "TranslatorForceGlobalDesc": "Откључајте превод за све групе и канале без обзира на језичка или регионална ограничења",
   "TranslatorGoogleDesc": "Бесплатно · Брзо · Подржава групни превод разговора",
-  "TranslatorHideTranslateBar": "Скриј сталну траку за превод",
-  "TranslatorHideTranslateBarDesc": "Скрива горњи банер за превод у ћаскањима на страним језицима (Преведи остаје у менијима)",
   "TranslatorOpenAIDesc": "ЦхатГПТ, Гемини, ДеепСеек, ОпенРоутер или локални Оллама",
   "TranslatorOpenAIPromptLabel": "Прилагођени системски упит (опционо)",
   "TranslatorPromptHint": "Опциона упутства (користите {{to}} за циљни језик)",

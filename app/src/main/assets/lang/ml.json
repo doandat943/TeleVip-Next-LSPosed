@@ -2020,8 +2020,6 @@
   "TranslatorForceGlobal": "ഗ്ലോബൽ ചാറ്റ് വിവർത്തനം നിർബന്ധമാക്കുക",
   "TranslatorForceGlobalDesc": "ഭാഷാ അല്ലെങ്കിൽ പ്രാദേശിക നിയന്ത്രണങ്ങളില്ലാതെ എല്ലാ ഗ്രൂപ്പുകളിലും ചാനലുകളിലും വിവർത്തനം തുറക്കുക",
   "TranslatorGoogleDesc": "സൗജന്യം · ഫാസ്റ്റ് · ബാച്ച് ചാറ്റ് വിവർത്തനം പിന്തുണയ്ക്കുന്നു",
-  "TranslatorHideTranslateBar": "സ്ഥിരമായ വിവർത്തന ബാർ മറയ്ക്കുക",
-  "TranslatorHideTranslateBarDesc": "വിദേശ ഭാഷാ ചാറ്റുകളിലെ മുകളിലെ വിവർത്തന ബാനർ മറയ്ക്കുക (വിവർത്തനം മെനുകളിൽ തുടരും)",
   "TranslatorOpenAIDesc": "ChatGPT, Gemini, DeepSeek, OpenRouter, അല്ലെങ്കിൽ ലോക്കൽ ഒല്ലാമ",
   "TranslatorOpenAIPromptLabel": "കസ്റ്റം സിസ്റ്റം പ്രോംപ്റ്റ് (ഓപ്ഷണൽ)",
   "TranslatorPromptHint": "ഐച്ഛിക നിർദ്ദേശങ്ങൾ (ലക്ഷ്യ ഭാഷയ്ക്കായി {{to}} ഉപയോഗിക്കുക)",

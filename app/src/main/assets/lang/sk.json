@@ -2020,8 +2020,6 @@
   "TranslatorForceGlobal": "Vynútiť globálny preklad chatov",
   "TranslatorForceGlobalDesc": "Odomknúť preklad pre všetky skupiny a kanály bez ohľadu na jazykové či regionálne obmedzenia",
   "TranslatorGoogleDesc": "Zadarmo · Rýchly · Podporuje dávkový preklad chatu",
-  "TranslatorHideTranslateBar": "Skryť trvalú lištu prekladu",
-  "TranslatorHideTranslateBarDesc": "Skryť hornú lištu prekladu v cudzojazyčných chatoch (Preložiť zostáva v ponukách)",
   "TranslatorOpenAIDesc": "ChatGPT, Gemini, DeepSeek, OpenRouter alebo miestna Ollama",
   "TranslatorOpenAIPromptLabel": "Vlastná systémová výzva (voliteľné)",
   "TranslatorPromptHint": "Voliteľné pokyny (použite {{to}} pre cieľový jazyk)",

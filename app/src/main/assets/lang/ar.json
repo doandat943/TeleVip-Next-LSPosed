@@ -2020,8 +2020,6 @@
   "TranslatorForceGlobal": "فرض الترجمة الشاملة للدردشات",
   "TranslatorForceGlobalDesc": "تفعيل الترجمة لجميع المجموعات والقنوات بغض النظر عن قيود اللغة أو المنطقة",
   "TranslatorGoogleDesc": "مجاني · سريع · يدعم ترجمة الدردشة الجماعية",
-  "TranslatorHideTranslateBar": "إخفاء شريط الترجمة الدائم",
-  "TranslatorHideTranslateBarDesc": "إخفاء لافتة الترجمة العلوية في محادثات اللغات الأجنبية (تبقى الترجمة في القوائم)",
   "TranslatorOpenAIDesc": "ChatGPT أو Gemini أو DeepSeek أو OpenRouter أو Ollama المحلي",
   "TranslatorOpenAIPromptLabel": "موجه النظام المخصص (اختياري)",
   "TranslatorPromptHint": "تعليمات اختيارية (استخدم {{to}} للغة المستهدفة)",

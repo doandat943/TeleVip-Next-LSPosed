@@ -2020,8 +2020,6 @@
   "TranslatorForceGlobal": "গ্লোবাল চ্যাট অনুবাদ বাধ্যতামূলক করুন",
   "TranslatorForceGlobalDesc": "ভাষা বা আঞ্চলিক সীমাবদ্ধতা ছাড়াই সব গ্রুপ এবং চ্যানেলের জন্য অনুবাদ আনলক করুন",
   "TranslatorGoogleDesc": "বিনামূল্যে · দ্রুত · ব্যাচ চ্যাট অনুবাদ সমর্থন করে",
-  "TranslatorHideTranslateBar": "স্থায়ী অনুবাদ বার লুকান",
-  "TranslatorHideTranslateBarDesc": "বিদেশী ভাষার চ্যাটে শীর্ষ অনুবাদ ব্যানার লুকান (মেনুতে অনুবাদ থাকবে)",
   "TranslatorOpenAIDesc": "চ্যাটজিপিটি, জেমিনি, ডিপসিক, ওপেনরাউটার বা স্থানীয় ওলামা",
   "TranslatorOpenAIPromptLabel": "কাস্টম সিস্টেম প্রম্পট (ঐচ্ছিক)",
   "TranslatorPromptHint": "ঐচ্ছিক নির্দেশনা (লক্ষ্য ভাষার জন্য {{to}} ব্যবহার করুন)",

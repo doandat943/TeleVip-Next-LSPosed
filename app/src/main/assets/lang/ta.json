@@ -2020,8 +2020,6 @@
   "TranslatorForceGlobal": "உலகளாவிய அரட்டை மொழிபெயர்ப்பை கட்டாயமாக்கு",
   "TranslatorForceGlobalDesc": "மொழி அல்லது பிராந்திய கட்டுப்பாடுகள் இன்றி அனைத்து குழுக்கள் மற்றும் சேனல்களுக்கும் மொழிபெயர்ப்பை திற",
   "TranslatorGoogleDesc": "இலவசம் · விரைவானது · தொகுதி அரட்டை மொழிபெயர்ப்பை ஆதரிக்கிறது",
-  "TranslatorHideTranslateBar": "நிலையான மொழிபெயர்ப்புப் பட்டியை மறை",
-  "TranslatorHideTranslateBarDesc": "வெளிநாட்டு மொழி அரட்டைகளில் மேல் மொழிபெயர்ப்பு பேனரை மறைக்கும் (மெனுக்களில் மொழிபெயர் தொடரும்)",
   "TranslatorOpenAIDesc": "ChatGPT, Gemini, DeepSeek, OpenRouter அல்லது உள்ளூர் ஒல்லாமா",
   "TranslatorOpenAIPromptLabel": "பிரத்தியேக சிஸ்டம் ப்ராம்ட் (விரும்பினால்)",
   "TranslatorPromptHint": "விருப்ப வழிமுறைகள் (இலக்கு மொழிக்கு {{to}} பயன்படுத்தவும்)",

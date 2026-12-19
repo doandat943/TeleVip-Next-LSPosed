@@ -2020,8 +2020,6 @@
   "TranslatorForceGlobal": "Forțează traducerea globală",
   "TranslatorForceGlobalDesc": "Deblochează traducerea pentru toate grupurile și canalele indiferent de restricțiile de limbă sau regiune",
   "TranslatorGoogleDesc": "Gratuit · Rapid · Acceptă traducerea loturilor de chat",
-  "TranslatorHideTranslateBar": "Ascunde bara persistentă de traducere",
-  "TranslatorHideTranslateBarDesc": "Ascunde bannerul de traducere din partea de sus în conversațiile în limbi străine (Traducere rămâne în meniuri)",
   "TranslatorOpenAIDesc": "ChatGPT, Gemini, DeepSeek, OpenRouter sau Ollama local",
   "TranslatorOpenAIPromptLabel": "Prompt personalizat de sistem (opțional)",
   "TranslatorPromptHint": "Instrucțiuni opționale (folosește {{to}} pentru limba țintă)",

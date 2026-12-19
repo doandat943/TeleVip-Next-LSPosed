@@ -2020,8 +2020,6 @@
   "TranslatorForceGlobal": "Algemene chatvertaling forceren",
   "TranslatorForceGlobalDesc": "Vertaling ontgrendelen voor alle groepen en kanalen ongeacht regio- of taalbeperkingen",
   "TranslatorGoogleDesc": "Gratis · Snel · Ondersteunt batch-chatvertaling",
-  "TranslatorHideTranslateBar": "Blijvende vertaalbalk verbergen",
-  "TranslatorHideTranslateBarDesc": "Verberg de bovenste vertaalbalk in anderstalige chats (Vertalen blijft beschikbaar in menu's)",
   "TranslatorOpenAIDesc": "ChatGPT, Gemini, DeepSeek, OpenRouter of lokale Ollama",
   "TranslatorOpenAIPromptLabel": "Aangepaste systeemprompt (optioneel)",
   "TranslatorPromptHint": "Optionele instructies (gebruik {{to}} voor doeltaal)",

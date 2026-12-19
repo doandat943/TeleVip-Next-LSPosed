@@ -2020,8 +2020,6 @@
   "TranslatorForceGlobal": "כפיית תרגום גלובלי לצ'אטים",
   "TranslatorForceGlobalDesc": "פתיחת התרגום לכל הקבוצות והערוצים ללא קשר להגבלות שפה או אזור",
   "TranslatorGoogleDesc": "חינם · מהיר · תומך בתרגום צ'אט אצווה",
-  "TranslatorHideTranslateBar": "הסתר סרגל תרגום קבוע",
-  "TranslatorHideTranslateBarDesc": "הסתר את באנר התרגום העליון בצ'אטים בשפה זרה (אפשרות התרגום נשארת בתפריטים)",
   "TranslatorOpenAIDesc": "ChatGPT, Gemini, DeepSeek, OpenRouter או Ollama מקומי",
   "TranslatorOpenAIPromptLabel": "הודעת מערכת מותאמת אישית (אופציונלי)",
   "TranslatorPromptHint": "הוראות אופציונליות (השתמש ב-{{to}} עבור שפת היעד)",

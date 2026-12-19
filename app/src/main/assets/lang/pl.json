@@ -2020,8 +2020,6 @@
   "TranslatorForceGlobal": "Wymuś globalne tłumaczenie czatów",
   "TranslatorForceGlobalDesc": "Odblokuj tłumaczenie dla wszystkich grup i kanałów niezależnie od ograniczeń języka czy regionu",
   "TranslatorGoogleDesc": "Bezpłatny · Szybki · Obsługuje tłumaczenie czatu wsadowego",
-  "TranslatorHideTranslateBar": "Ukryj stały pasek tłumaczenia",
-  "TranslatorHideTranslateBarDesc": "Ukryj górny baner tłumaczenia na czatach w obcym języku (Tłumacz pozostaje w menu)",
   "TranslatorOpenAIDesc": "ChatGPT, Gemini, DeepSeek, OpenRouter lub lokalny Ollama",
   "TranslatorOpenAIPromptLabel": "Niestandardowy monit systemowy (opcjonalnie)",
   "TranslatorPromptHint": "Opcjonalne instrukcje (użyj {{to}} jako języka docelowego)",

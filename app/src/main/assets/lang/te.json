@@ -2020,8 +2020,6 @@
   "TranslatorForceGlobal": "గ్లోబల్ చాట్ అనువాదాన్ని తప్పనిసరి చేయి",
   "TranslatorForceGlobalDesc": "భాష లేదా ప్రాంత పరిమితులతో సంబంధం లేకుండా అన్ని గ్రూపులు మరియు ఛానెల్‌లకు అనువాదాన్ని అన్‌లాక్ చేయి",
   "TranslatorGoogleDesc": "ఉచిత · వేగవంతమైన · బ్యాచ్ చాట్ అనువాదానికి మద్దతు ఇస్తుంది",
-  "TranslatorHideTranslateBar": "స్థిరమైన అనువాద బార్ దాచు",
-  "TranslatorHideTranslateBarDesc": "విదేశీ భాషా చాట్‌లలో ఎగువ అనువాద బ్యానర్‌ను దాస్తుంది (అనువదించు మెనూలలో ఉంటుంది)",
   "TranslatorOpenAIDesc": "ChatGPT, జెమిని, డీప్‌సీక్, ఓపెన్‌రూటర్ లేదా స్థానిక ఒల్లామా",
   "TranslatorOpenAIPromptLabel": "అనుకూల సిస్టమ్ ప్రాంప్ట్ (ఐచ్ఛికం)",
   "TranslatorPromptHint": "ఐచ్ఛిక సూచనలు (లక్ష్య భాష కోసం {{to}} ఉపయోగించండి)",

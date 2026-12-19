@@ -68,8 +68,6 @@ public final class TranslatorSheet {
 
     private static final UiOptionSpec OPT_ENABLE =
             UiOptionSpec.of("Enable", Keys.TranslatorEnable, Keys.TranslatorEnableDesc);
-    private static final UiOptionSpec OPT_HIDE_TRANSLATE_BAR =
-            UiOptionSpec.of("HideTranslateBar", Keys.TranslatorHideTranslateBar, Keys.TranslatorHideTranslateBarDesc);
     private static final UiOptionSpec OPT_BUBBLE_TRANSLATE =
             UiOptionSpec.of("BubbleTranslate", Keys.BubbleTranslate, Keys.BubbleTranslateDesc);
     private static final UiOptionSpec OPT_BUBBLE_TRANSLATE_SMART_FILTER =
@@ -111,10 +109,9 @@ public final class TranslatorSheet {
 
     public static final UiSheetSpec SPEC = UiSheetSpec.row(
             Keys.Translator, UiSheetSpec.TAB_CHATS, Keys.MessagesSettings)
-            .keywords("telegram official native google bing yandex deepl deeplx openai chatgpt gemini deepseek translate compose outgoing banner hide bar bubble quick inline deep bilingual")
+            .keywords("telegram official native google bing yandex deepl deeplx openai chatgpt gemini deepseek translate compose outgoing bubble quick inline deep bilingual")
             .options(
                     OPT_BILINGUAL_MODE,
-                    OPT_HIDE_TRANSLATE_BAR,
                     OPT_FORCE_GLOBAL,
                     OPT_ALWAYS_SHOW,
                     OPT_BUBBLE_TRANSLATE,
@@ -321,15 +318,6 @@ public final class TranslatorSheet {
                     next -> {
                         captureCredentialEdits.getAsBoolean();
                         working.bilingualMode = next;
-                    },
-                    persistBubbleStateAsync,
-                    true);
-            ui.toggle(
-                    chatCard, OPT_HIDE_TRANSLATE_BAR,
-                    () -> working.hideTranslateBar,
-                    next -> {
-                        captureCredentialEdits.getAsBoolean();
-                        working.hideTranslateBar = next;
                     },
                     persistBubbleStateAsync,
                     true);

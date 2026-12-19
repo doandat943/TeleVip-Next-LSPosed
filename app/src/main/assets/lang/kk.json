@@ -2020,8 +2020,6 @@
   "TranslatorForceGlobal": "Жалпы аударманы мәжбүрлеу",
   "TranslatorForceGlobalDesc": "Тіл немесе аймақ шектеулеріне қарамастан барлық топтар мен арналар үшін аударманы ашу",
   "TranslatorGoogleDesc": "Тегін · Жылдам · Пакеттік чатты аударуды қолдайды",
-  "TranslatorHideTranslateBar": "Тұрақты аударма панелін жасыру",
-  "TranslatorHideTranslateBarDesc": "Шет тіліндегі чаттардағы жоғарғы аударма баннерін жасыру («Аудару» мәзірлерде қалады)",
   "TranslatorOpenAIDesc": "ChatGPT, Gemini, DeepSeek, OpenRouter немесе жергілікті Ollama",
   "TranslatorOpenAIPromptLabel": "Арнаулы жүйе сұрауы (қосымша)",
   "TranslatorPromptHint": "Қосымша нұсқаулар (мақсатты тіл үшін {{to}} пайдаланыңыз)",

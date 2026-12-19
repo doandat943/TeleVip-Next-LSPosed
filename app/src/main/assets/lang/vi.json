@@ -2020,8 +2020,6 @@
   "TranslatorForceGlobal": "Bắt buộc dịch toàn bộ trò chuyện",
   "TranslatorForceGlobalDesc": "Mở khóa dịch thuật cho mọi nhóm và kênh bất kể giới hạn ngôn ngữ hay khu vực",
   "TranslatorGoogleDesc": "Miễn phí · Nhanh · Hỗ trợ dịch hàng loạt cả đoạn chat",
-  "TranslatorHideTranslateBar": "Ẩn thanh dịch cố định đầu đoạn chat",
-  "TranslatorHideTranslateBarDesc": "Ẩn thanh gợi ý dịch tự động trên đầu chat ngoại ngữ (vẫn dịch thủ công trong menu)",
   "TranslatorOpenAIDesc": "ChatGPT, Gemini, DeepSeek, OpenRouter hoặc Ollama nội bộ",
   "TranslatorOpenAIPromptLabel": "Prompt hệ thống tùy chỉnh (Tùy chọn)",
   "TranslatorPromptHint": "Chỉ dẫn bổ sung (dùng {{to}} cho ngôn ngữ đích)",

@@ -2020,8 +2020,6 @@
   "TranslatorForceGlobal": "Umumiy tarjimani majburlash",
   "TranslatorForceGlobalDesc": "Til yoki mintaqa cheklovlaridan qat'i nazar barcha guruh va kanallar uchun tarjimani ochish",
   "TranslatorGoogleDesc": "Bepul · Tez · Ommaviy chat tarjimasini qo'llab-quvvatlaydi",
-  "TranslatorHideTranslateBar": "Doimiy tarjima panelini yashirish",
-  "TranslatorHideTranslateBarDesc": "Chet tilidagi chatlardagi yuqori tarjima bannerini yashirish («Tarjima qilish» menyularda qoladi)",
   "TranslatorOpenAIDesc": "ChatGPT, Gemini, DeepSeek, OpenRouter yoki mahalliy Ollama",
   "TranslatorOpenAIPromptLabel": "Shaxsiy tizim soʻrovi (ixtiyoriy)",
   "TranslatorPromptHint": "Ixtiyoriy ko‘rsatmalar (maqsadli til uchun {{to}} dan foydalaning)",

@@ -2020,8 +2020,6 @@
   "TranslatorForceGlobal": "Forcer la traduction globale",
   "TranslatorForceGlobalDesc": "Débloquer la traduction pour tous les groupes et canaux sans restriction de langue ou de région",
   "TranslatorGoogleDesc": "Gratuit · Rapide · Prend en charge la traduction de chat par lots",
-  "TranslatorHideTranslateBar": "Masquer la barre de traduction persistante",
-  "TranslatorHideTranslateBarDesc": "Masque la bannière de traduction en haut des discussions en langue étrangère (Traduire reste dans les menus)",
   "TranslatorOpenAIDesc": "ChatGPT, Gemini, DeepSeek, OpenRouter ou Ollama local",
   "TranslatorOpenAIPromptLabel": "Invite système personnalisée (facultatif)",
   "TranslatorPromptHint": "Instructions facultatives (utilisez {{to}} pour la langue cible)",

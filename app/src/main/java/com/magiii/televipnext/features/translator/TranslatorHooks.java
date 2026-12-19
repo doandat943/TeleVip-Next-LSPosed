@@ -923,7 +923,7 @@ public final class TranslatorHooks {
         if (tcCls == null) return;
 
         // Automatically unlock real-time whole-chat translation whenever Engine Override is enabled
-        // (respecting Secret/Hidden chat privacy guards); users who want no top banner use HideTranslateBar.
+        // (respecting Secret/Hidden chat privacy guards).
         BaseMethodHook unlockHook = new BaseMethodHook() {
             @Override
             protected void beforeMethod(MethodHookParam param) {
@@ -1008,10 +1008,6 @@ public final class TranslatorHooks {
                         param.setResult(Boolean.TRUE);
                         return;
                     }
-                }
-                if (isHideTranslateBarActive()) {
-                    param.setResult(Boolean.TRUE);
-                    return;
                 }
                 State st = TranslatorConfig.getState();
                 if (!st.enabled && !st.forceGlobalTranslate) return;
@@ -1172,10 +1168,6 @@ public final class TranslatorHooks {
             return PrivacyContext.isExternalAiBlocked(acc, did);
         }
         return preparePrivacySafeState(acc, did, st) == null;
-    }
-
-    private static boolean isHideTranslateBarActive() {
-        return TranslatorConfig.isHideTranslateBarActive();
     }
 
     // -------------------------------------------------------------------------

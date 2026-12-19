@@ -2020,8 +2020,6 @@
   "TranslatorForceGlobal": "Tvinga global chattöversättning",
   "TranslatorForceGlobalDesc": "Lås upp översättning för alla grupper och kanaler oavsett språk- eller regionbegränsningar",
   "TranslatorGoogleDesc": "Gratis · Snabb · Stöder batchchattöversättning",
-  "TranslatorHideTranslateBar": "Dölj fast översättningsrad",
-  "TranslatorHideTranslateBarDesc": "Dölj den övre översättningsbanderollen i främmande språkchattar (Översätt finns kvar i menyer)",
   "TranslatorOpenAIDesc": "ChatGPT, Gemini, DeepSeek, OpenRouter eller lokal Ollama",
   "TranslatorOpenAIPromptLabel": "Anpassad systemuppmaning (valfritt)",
   "TranslatorPromptHint": "Valfria instruktioner (använd {{to}} för målspråk)",

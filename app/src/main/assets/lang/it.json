@@ -2020,8 +2020,6 @@
   "TranslatorForceGlobal": "Forza traduzione globale chat",
   "TranslatorForceGlobalDesc": "Sblocca la traduzione per tutti i gruppi e canali senza limiti di lingua o area geografica",
   "TranslatorGoogleDesc": "Gratuito · Veloce · Supporta la traduzione di chat in batch",
-  "TranslatorHideTranslateBar": "Nascondi barra di traduzione fissa",
-  "TranslatorHideTranslateBarDesc": "Nasconde il banner di traduzione in cima alle chat in lingua straniera (Traduci resta nei menu)",
   "TranslatorOpenAIDesc": "ChatGPT, Gemini, DeepSeek, OpenRouter o Ollama locale",
   "TranslatorOpenAIPromptLabel": "Prompt di sistema personalizzato (facoltativo)",
   "TranslatorPromptHint": "Istruzioni facoltative (usa {{to}} per la lingua di destinazione)",

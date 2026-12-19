@@ -2020,8 +2020,6 @@
   "TranslatorForceGlobal": "Примусовий глобальний переклад",
   "TranslatorForceGlobalDesc": "Розблокувати переклад для всіх груп і каналів незалежно від мовних і регіональних обмежень",
   "TranslatorGoogleDesc": "Безкоштовно · Швидко · Пакетний переклад чатів",
-  "TranslatorHideTranslateBar": "Приховати постійну панель перекладу",
-  "TranslatorHideTranslateBarDesc": "Приховати верхній банер перекладу в іншомовних чатах (переклад залишається в меню)",
   "TranslatorOpenAIDesc": "ChatGPT, Gemini, DeepSeek, OpenRouter або локальна Ollama",
   "TranslatorOpenAIPromptLabel": "Власний системний промпт (необов’язково)",
   "TranslatorPromptHint": "Додаткові вказівки (використовуйте {{to}} для цільової мови)",

@@ -1157,7 +1157,6 @@ public final class SettingsBackupCodec {
         obj.addProperty("translate_before_send_review", state.translateBeforeSendReview);
         obj.addProperty("force_global_translate", state.forceGlobalTranslate);
         obj.addProperty("show_compose_translate_button", state.showComposeTranslateButton);
-        obj.addProperty("hide_translate_bar", state.hideTranslateBar);
         obj.addProperty("bubble_translate_enabled", state.bubbleTranslateEnabled);
         obj.addProperty("bubble_translate_smart_lang_filter", state.bubbleTranslateSmartLangFilter);
         obj.addProperty("bubble_translate_outgoing", state.bubbleTranslateOutgoing);
@@ -1191,7 +1190,6 @@ public final class SettingsBackupCodec {
             s.forceGlobalTranslate = false;
             s.showComposeTranslateButton = false;
         }
-        s.hideTranslateBar = getBoolean(obj, "hide_translate_bar", false);
         s.bubbleTranslateEnabled = getBoolean(obj, "bubble_translate_enabled", false);
         s.bubbleTranslateSmartLangFilter = getBoolean(obj, "bubble_translate_smart_lang_filter", true);
         s.bubbleTranslateOutgoing = getBoolean(obj, "bubble_translate_outgoing", false);

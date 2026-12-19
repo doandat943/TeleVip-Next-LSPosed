@@ -2020,8 +2020,6 @@
   "TranslatorForceGlobal": "チャット翻訳をグローバルに強制",
   "TranslatorForceGlobalDesc": "地域や言語の制限にかかわらず、すべてのグループとチャンネルで翻訳を解除します",
   "TranslatorGoogleDesc": "無料・高速・チャット内のメッセージの一括翻訳に対応",
-  "TranslatorHideTranslateBar": "常時表示の翻訳バーを非表示",
-  "TranslatorHideTranslateBarDesc": "外国語チャット上部の翻訳バナーを隠します（メニューからの翻訳は利用可能）",
   "TranslatorOpenAIDesc": "ChatGPT、Gemini、DeepSeek、OpenRouter、またはローカル環境のOllama",
   "TranslatorOpenAIPromptLabel": "カスタムシステムプロンプト (任意)",
   "TranslatorPromptHint": "任意の指示 (翻訳先言語には {{to}} を使用)",

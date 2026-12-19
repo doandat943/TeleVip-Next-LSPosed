@@ -2020,8 +2020,6 @@
   "TranslatorForceGlobal": "Qlobal söhbət tərcüməsini məcbur et",
   "TranslatorForceGlobalDesc": "Dil və ya region məhdudiyyətlərindən asılı olmayaraq bütün qrup və kanallar üçün tərcüməni aç",
   "TranslatorGoogleDesc": "Pulsuz · Sürətli · Toplu söhbət tərcüməsini dəstəkləyir",
-  "TranslatorHideTranslateBar": "Sabit tərcümə panelini gizlət",
-  "TranslatorHideTranslateBarDesc": "Xarici dilli söhbətlərdə yuxarı tərcümə zolağını gizlədin (Tərcümə menyularda qalır)",
   "TranslatorOpenAIDesc": "ChatGPT, Gemini, DeepSeek, OpenRouter və ya yerli Ollama",
   "TranslatorOpenAIPromptLabel": "Fərdi Sistem Soruşu (İstəyə görə)",
   "TranslatorPromptHint": "İstəyə bağlı təlimatlar (hədəf dil üçün {{to}} istifadə edin)",

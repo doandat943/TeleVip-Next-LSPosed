@@ -1183,7 +1183,6 @@ public final class DiagnosticReportBuilder {
                     if (st.bubbleTranslateEnabled) parts.add("bubble");
                     if (st.isComposeFeatureActive()) parts.add("compose");
                     if (st.bilingualMode) parts.add("bilingual");
-                    if (st.hideTranslateBar) parts.add("hideBar");
                     if (st.forceGlobalTranslate) parts.add("forceGlobal");
                     if (st.alwaysShowTranslate) parts.add("alwaysShow");
                     active.add(key + " (" + String.join(",", parts) + ")");

@@ -2020,8 +2020,6 @@
   "TranslatorForceGlobal": "Εξαναγκασμός καθολικής μετάφρασης",
   "TranslatorForceGlobalDesc": "Ξεκλείδωμα μετάφρασης για όλες τις ομάδες και τα κανάλια ανεξάρτητα από περιορισμούς γλώσσας ή περιοχής",
   "TranslatorGoogleDesc": "Δωρεάν · Γρήγορη · Υποστηρίζει ομαδική μετάφραση συνομιλίας",
-  "TranslatorHideTranslateBar": "Απόκρυψη μόνιμης γραμμής μετάφρασης",
-  "TranslatorHideTranslateBarDesc": "Απόκρυψη της επάνω μπάρας μετάφρασης σε ξενόγλωσσες συνομιλίες (η Μετάφραση παραμένει στα μενού)",
   "TranslatorOpenAIDesc": "ChatGPT, Gemini, DeepSeek, OpenRouter ή τοπικό Ollama",
   "TranslatorOpenAIPromptLabel": "Προσαρμοσμένο μήνυμα συστήματος (προαιρετικό)",
   "TranslatorPromptHint": "Προαιρετικές οδηγίες (χρησιμοποιήστε {{to}} για τη γλώσσα-στόχο)",

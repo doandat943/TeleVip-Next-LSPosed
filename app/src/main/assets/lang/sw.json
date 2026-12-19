@@ -2020,8 +2020,6 @@
   "TranslatorForceGlobal": "Lazimisha tafsiri ya kimataifa",
   "TranslatorForceGlobalDesc": "Fungua tafsiri kwa vikundi na chaneli zote bila kujali vikwazo vya lugha au eneo",
   "TranslatorGoogleDesc": "Bila malipo · Haraka · Inaauni tafsiri ya gumzo la kundi",
-  "TranslatorHideTranslateBar": "Ficha Upau wa Kudumu wa Tafsiri",
-  "TranslatorHideTranslateBarDesc": "Ficha bango la juu la tafsiri katika gumzo za lugha ya kigeni (Tafsiri hubaki kwenye menyu)",
   "TranslatorOpenAIDesc": "ChatGPT, Gemini, DeepSeek, OpenRouter, au Ollama ya karibu",
   "TranslatorOpenAIPromptLabel": "Agizo Maalum la Mfumo (Si lazima)",
   "TranslatorPromptHint": "Maagizo ya hiari (tumia {{to}} kwa lugha lengwa)",

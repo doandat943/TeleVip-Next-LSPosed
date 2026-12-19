@@ -74,7 +74,6 @@ public final class TranslatorConfig {
         public boolean translateBeforeSendReview = true;
         public boolean forceGlobalTranslate = false;
         public boolean showComposeTranslateButton = false;
-        public boolean hideTranslateBar = false;
         public boolean bubbleTranslateEnabled = false;
         public boolean bubbleTranslateSmartLangFilter = true;
         public boolean bubbleTranslateOutgoing = false;
@@ -97,7 +96,6 @@ public final class TranslatorConfig {
         public boolean hasAnyActiveFeature() {
             return isEngineActive()
                     || bilingualMode
-                    || hideTranslateBar
                     || forceGlobalTranslate
                     || alwaysShowTranslate;
         }
@@ -119,7 +117,6 @@ public final class TranslatorConfig {
             s.translateBeforeSendReview = translateBeforeSendReview;
             s.forceGlobalTranslate = forceGlobalTranslate;
             s.showComposeTranslateButton = showComposeTranslateButton;
-            s.hideTranslateBar = hideTranslateBar;
             s.bubbleTranslateEnabled = bubbleTranslateEnabled;
             s.bubbleTranslateSmartLangFilter = bubbleTranslateSmartLangFilter;
             s.bubbleTranslateOutgoing = bubbleTranslateOutgoing;
@@ -167,10 +164,6 @@ public final class TranslatorConfig {
 
     public static boolean isBubbleFeatureActive() {
         return getState().bubbleTranslateEnabled;
-    }
-
-    public static boolean isHideTranslateBarActive() {
-        return getState().hideTranslateBar;
     }
 
     public static State getState() {

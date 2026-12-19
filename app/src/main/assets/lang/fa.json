@@ -2020,8 +2020,6 @@
   "TranslatorForceGlobal": "اجباری کردن ترجمه سراسری گفتگوها",
   "TranslatorForceGlobalDesc": "باز کردن ترجمه برای همه گروه‌ها و کانال‌ها بدون محدودیت زبان یا منطقه",
   "TranslatorGoogleDesc": "رایگان · سریع · پشتیبانی از ترجمه چت دسته ای",
-  "TranslatorHideTranslateBar": "مخفی کردن نوار ثابت ترجمه",
-  "TranslatorHideTranslateBarDesc": "پنهان کردن بنر ترجمه بالایی در گفتگوهای زبان خارجی (گزینه ترجمه در منوها باقی می‌ماند)",
   "TranslatorOpenAIDesc": "ChatGPT، Gemini، DeepSeek، OpenRouter، یا Ollama محلی",
   "TranslatorOpenAIPromptLabel": "درخواست سیستم سفارشی (اختیاری)",
   "TranslatorPromptHint": "دستورالعمل اختیاری (از {{to}} برای زبان مقصد استفاده کنید)",

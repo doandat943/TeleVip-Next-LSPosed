@@ -2020,8 +2020,6 @@
   "TranslatorForceGlobal": "ग्लोबल चैट अनुवाद लागू करें",
   "TranslatorForceGlobalDesc": "भाषा या क्षेत्रीय प्रतिबंधों के बिना सभी समूहों और चैनलों के लिए अनुवाद अनलॉक करें",
   "TranslatorGoogleDesc": "मुफ़्त · तेज़ · बैच चैट अनुवाद का समर्थन करता है",
-  "TranslatorHideTranslateBar": "स्थायी अनुवाद बार छिपाएँ",
-  "TranslatorHideTranslateBarDesc": "विदेशी भाषा की चैट में शीर्ष अनुवाद बैनर छिपाएँ (मेनू में अनुवाद उपलब्ध रहेगा)",
   "TranslatorOpenAIDesc": "चैटजीपीटी, जेमिनी, डीपसीक, ओपनराउटर, या स्थानीय ओलामा",
   "TranslatorOpenAIPromptLabel": "कस्टम सिस्टम प्रॉम्प्ट (वैकल्पिक)",
   "TranslatorPromptHint": "वैकल्पिक निर्देश (लक्ष्य भाषा के लिए {{to}} उपयोग करें)",

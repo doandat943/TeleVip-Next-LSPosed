@@ -2020,8 +2020,6 @@
   "TranslatorForceGlobal": "Paksa terjemahan sembang global",
   "TranslatorForceGlobalDesc": "Buka kunci terjemahan untuk semua kumpulan dan saluran tanpa sekatan bahasa atau wilayah",
   "TranslatorGoogleDesc": "Percuma · Cepat · Menyokong terjemahan sembang kelompok",
-  "TranslatorHideTranslateBar": "Sembunyikan Bar Terjemahan Berterusan",
-  "TranslatorHideTranslateBarDesc": "Sembunyikan sepanduk terjemahan teratas dalam sembang bahasa asing (Terjemah kekal dalam menu)",
   "TranslatorOpenAIDesc": "ChatGPT, Gemini, DeepSeek, OpenRouter atau Ollama tempatan",
   "TranslatorOpenAIPromptLabel": "Gesaan Sistem Tersuai (Pilihan)",
   "TranslatorPromptHint": "Arahan pilihan (gunakan {{to}} untuk bahasa sasaran)",

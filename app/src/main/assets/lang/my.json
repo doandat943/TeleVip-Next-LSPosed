@@ -2020,8 +2020,6 @@
   "TranslatorForceGlobal": "စကားပြောခန်းအားလုံး ဘာသာပြန်မှု ဖွင့်ထားမည်",
   "TranslatorForceGlobalDesc": "ဘာသာစကား သို့မဟုတ် ဒေသကန့်သတ်ချက်မရှိဘဲ Group နှင့် Channel အားလုံးတွင် ဘာသာပြန်စနစ်ဖွင့်ပေးမည်",
   "TranslatorGoogleDesc": "အခမဲ့ · မြန်ဆန် · batch chat ဘာသာပြန်ခြင်းကို ပံ့ပိုးပေးသည်။",
-  "TranslatorHideTranslateBar": "အမြဲပေါ် ဘာသာပြန်ဘား ဝှက်မည်",
-  "TranslatorHideTranslateBarDesc": "နိုင်ငံခြားဘာသာချတ်များရှိ ထိပ်ပိုင်း ဘာသာပြန်ဘားကို ဝှက်မည် (ဘာသာပြန်ရန်မှာ မီနူးများတွင် ဆက်ရှိနေမည်)",
   "TranslatorOpenAIDesc": "ChatGPT၊ Gemini၊ DeepSeek၊ OpenRouter သို့မဟုတ် ဒေသတွင်း Ollama",
   "TranslatorOpenAIPromptLabel": "စိတ်ကြိုက်စနစ်အမှာစာ (ချန်လှပ်ထားနိုင်သည်)",
   "TranslatorPromptHint": "စိတ်ကြိုက် ညွှန်ကြားချက်များ (ပစ်မှတ်ဘာသာစကားအတွက် {{to}} သုံးပါ)",

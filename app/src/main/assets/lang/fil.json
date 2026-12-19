@@ -2020,8 +2020,6 @@
   "TranslatorForceGlobal": "Ipilit ang global na pagsasalin",
   "TranslatorForceGlobalDesc": "I-unlock ang pagsasalin para sa lahat ng group at channel anuman ang limitasyon sa wika o rehiyon",
   "TranslatorGoogleDesc": "Libre · Mabilis · Sinusuportahan ang pagsasalin ng batch chat",
-  "TranslatorHideTranslateBar": "Itago ang Nakapirming Bar ng Pagsasalin",
-  "TranslatorHideTranslateBarDesc": "Itago ang itaas na banner ng pagsasalin sa mga chat na may banyagang wika (mananatili ang Isalin sa mga menu)",
   "TranslatorOpenAIDesc": "ChatGPT, Gemini, DeepSeek, OpenRouter, o lokal na Ollama",
   "TranslatorOpenAIPromptLabel": "Pasadyang System Prompt (Opsyonal)",
   "TranslatorPromptHint": "Opsyonal na tagubilin (gamitin ang {{to}} para sa target na wika)",

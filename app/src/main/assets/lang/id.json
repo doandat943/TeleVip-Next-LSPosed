@@ -2020,8 +2020,6 @@
   "TranslatorForceGlobal": "Paksa terjemahan obrolan global",
   "TranslatorForceGlobalDesc": "Buka terjemahan untuk semua grup dan channel tanpa batasan bahasa atau wilayah",
   "TranslatorGoogleDesc": "Gratis · Cepat · Mendukung terjemahan obrolan batch",
-  "TranslatorHideTranslateBar": "Sembunyikan Bilah Terjemahan Persisten",
-  "TranslatorHideTranslateBarDesc": "Sembunyikan spanduk terjemahan di atas obrolan berbahasa asing (Terjemahkan tetap ada di menu)",
   "TranslatorOpenAIDesc": "ChatGPT, Gemini, DeepSeek, OpenRouter, atau Ollama lokal",
   "TranslatorOpenAIPromptLabel": "Perintah Sistem Kustom (Opsional)",
   "TranslatorPromptHint": "Instruksi opsional (gunakan {{to}} untuk bahasa sasaran)",

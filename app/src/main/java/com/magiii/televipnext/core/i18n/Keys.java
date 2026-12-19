@@ -1818,8 +1818,6 @@ public class Keys {
     public static final String ChatScreenTurnOffReactionEffectsDesc = "ChatScreenTurnOffReactionEffectsDesc";
     public static final String ChatScreenHideGreetingStickers = "ChatScreenHideGreetingStickers";
     public static final String ChatScreenHideGreetingStickersDesc = "ChatScreenHideGreetingStickersDesc";
-    public static final String TranslatorHideTranslateBar = "TranslatorHideTranslateBar";
-    public static final String TranslatorHideTranslateBarDesc = "TranslatorHideTranslateBarDesc";
     public static final String ChatScreenHideChannelBarButtons = "ChatScreenHideChannelBarButtons";
     public static final String ChatScreenHideChannelBarButtonsDesc = "ChatScreenHideChannelBarButtonsDesc";
     public static final String ChatScreenHideSendAs = "ChatScreenHideSendAs";

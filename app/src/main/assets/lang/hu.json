@@ -2020,8 +2020,6 @@
   "TranslatorForceGlobal": "Globális fordítás kényszerítése",
   "TranslatorForceGlobalDesc": "Fordítás feloldása minden csoportban és csatornán nyelvi vagy területi korlátozás nélkül",
   "TranslatorGoogleDesc": "Ingyenes · Gyors · Támogatja a kötegelt chat-fordítást",
-  "TranslatorHideTranslateBar": "Állandó fordítósáv elrejtése",
-  "TranslatorHideTranslateBarDesc": "Elrejti a felső fordítási sávot az idegen nyelvű csevegésekben (a Fordítás megmarad a menükben)",
   "TranslatorOpenAIDesc": "ChatGPT, Gemini, DeepSeek, OpenRouter vagy helyi Ollama",
   "TranslatorOpenAIPromptLabel": "Egyéni rendszerparancs (opcionális)",
   "TranslatorPromptHint": "Opcionális utasítások (használd a {{to}} változót a célnyelvhez)",

@@ -2020,8 +2020,6 @@
   "TranslatorForceGlobal": "强制全局聊天翻译",
   "TranslatorForceGlobalDesc": "无视地区或语言限制，为所有群组和频道解锁翻译功能",
   "TranslatorGoogleDesc": "免费 · 快速 · 支持整段聊天批量翻译",
-  "TranslatorHideTranslateBar": "隐藏顶部持久翻译栏",
-  "TranslatorHideTranslateBarDesc": "隐藏外语对话顶部的翻译横幅（仍可通过消息菜单使用翻译）",
   "TranslatorOpenAIDesc": "ChatGPT、Gemini、DeepSeek、OpenRouter 或本地 Ollama",
   "TranslatorOpenAIPromptLabel": "自定义系统提示词（可选）",
   "TranslatorPromptHint": "自定义提示词（可用 {{to}} 代表目标语言）",

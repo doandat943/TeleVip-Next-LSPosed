@@ -574,7 +574,6 @@ public class SettingsBackupCodecTest {
     public void backupRoundTripPreservesBubbleTranslateSettings() {
         TranslatorConfig.State tr = new TranslatorConfig.State();
         tr.enabled = false;
-        tr.hideTranslateBar = true;
         tr.bubbleTranslateEnabled = true;
         tr.bubbleTranslateSmartLangFilter = false;
         tr.bubbleTranslateOutgoing = true;
@@ -589,7 +588,6 @@ public class SettingsBackupCodecTest {
         assertTrue(parsed.validFormat);
         assertNotNull(parsed.translator);
         assertFalse(parsed.translator.enabled);
-        assertTrue(parsed.translator.hideTranslateBar);
         assertTrue(parsed.translator.bubbleTranslateEnabled);
         assertFalse(parsed.translator.bubbleTranslateSmartLangFilter);
         assertTrue(parsed.translator.bubbleTranslateOutgoing);
@@ -599,7 +597,6 @@ public class SettingsBackupCodecTest {
         TranslatorConfig.State applied = TranslatorConfig.parseFromStorageJson(
                 (String) plan.valuesToWrite.get(Keys.TranslatorData));
         assertNotNull(applied);
-        assertTrue(applied.hideTranslateBar);
         assertTrue(applied.bubbleTranslateEnabled);
         assertFalse(applied.bubbleTranslateSmartLangFilter);
         assertTrue(applied.bubbleTranslateOutgoing);

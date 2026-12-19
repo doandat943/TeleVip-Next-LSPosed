@@ -2020,8 +2020,6 @@
   "TranslatorForceGlobal": "전체 채팅 번역 강제 활성화",
   "TranslatorForceGlobalDesc": "언어 또는 지역 제한에 관계없이 모든 그룹 및 채널의 번역을 잠금 해제합니다",
   "TranslatorGoogleDesc": "무료 · 빠름 · 전체 채팅 일괄 번역 지원",
-  "TranslatorHideTranslateBar": "상단 번역 바 숨기기",
-  "TranslatorHideTranslateBarDesc": "외국어 채팅 상단의 번역 배너를 숨깁니다 (번역 기능은 메뉴에서 계속 사용 가능)",
   "TranslatorOpenAIDesc": "ChatGPT, Gemini, DeepSeek, OpenRouter 또는 로컬 Ollama",
   "TranslatorOpenAIPromptLabel": "사용자 지정 시스템 프롬프트 (선택)",
   "TranslatorPromptHint": "선택 지침 (대상 언어에는 {{to}} 사용)",

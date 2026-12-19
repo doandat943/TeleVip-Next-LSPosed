@@ -2020,8 +2020,6 @@
   "TranslatorForceGlobal": "Genel sohbet çevirisini zorla",
   "TranslatorForceGlobalDesc": "Dil veya bölge kısıtlaması olmaksızın tüm grup ve kanallar için çeviriyi aç",
   "TranslatorGoogleDesc": "Ücretsiz · Hızlı · Toplu sohbet çevirisini destekler",
-  "TranslatorHideTranslateBar": "Sabit Çeviri Çubuğunu Gizle",
-  "TranslatorHideTranslateBarDesc": "Yabancı dildeki sohbetlerde üst çeviri afişini gizleyin (Çevir seçeneği menülerde kalır)",
   "TranslatorOpenAIDesc": "ChatGPT, Gemini, DeepSeek, OpenRouter veya yerel Ollama",
   "TranslatorOpenAIPromptLabel": "Özel Sistem İstemi (İsteğe Bağlı)",
   "TranslatorPromptHint": "İsteğe bağlı yönergeler (hedef dil için {{to}} kullanın)",
