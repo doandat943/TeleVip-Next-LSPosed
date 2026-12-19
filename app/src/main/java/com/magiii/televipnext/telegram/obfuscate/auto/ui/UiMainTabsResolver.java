@@ -21,10 +21,6 @@ public final class UiMainTabsResolver {
     public static void resolveMainTabs(MappingContext ctx, DexScanner scanner, String userConfigDesc) {
         String mainTabsDesc = MappingContext.findClassByStringsWithFallback(
                 scanner, "Lorg/telegram/ui/", null, "askAboutContacts2", "my_profile");
-        if (mainTabsDesc == null || "Lorg/telegram/ui/ContactsActivity;".equals(mainTabsDesc)) {
-            mainTabsDesc = MappingContext.findClassByStringsWithFallback(
-                    scanner, "Lorg/telegram/ui/", null, "askAboutContacts2", "SwitchAccountHint");
-        }
         if ((mainTabsDesc == null || "Lorg/telegram/ui/ContactsActivity;".equals(mainTabsDesc))
                 && !scanner.getMethods("Lorg/telegram/ui/MainTabsActivity;").isEmpty()) {
             mainTabsDesc = "Lorg/telegram/ui/MainTabsActivity;";
@@ -245,7 +241,6 @@ public final class UiMainTabsResolver {
             String mappedOnResume = ctx.methodMap.get("MainTabsActivity#onResume");
             String exactContactsFeed = null;
             String oneBoolCand = null;
-            String twoBoolCand = null;
             String zeroArgCand = null;
             for (DexScanner.MethodInfo m : scanner.getMethods(mainTabsDesc)) {
                 if (m.isStatic || !"V".equals(m.returnDesc) || m.name.equals(checkCallTabMethod)) continue;
@@ -260,8 +255,7 @@ public final class UiMainTabsResolver {
                 }
                 boolean isZero = m.paramDescs.length == 0;
                 boolean isOneBool = m.paramDescs.length == 1 && "Z".equals(m.paramDescs[0]);
-                boolean isTwoBool = m.paramDescs.length == 2 && "Z".equals(m.paramDescs[0]) && "Z".equals(m.paramDescs[1]);
-                if (!isZero && !isOneBool && !isTwoBool) continue;
+                if (!isZero && !isOneBool) continue;
 
                 boolean callsSetVis = false;
                 for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(mainTabsDesc, m.name, m.paramDescs, null)) {
@@ -277,15 +271,12 @@ public final class UiMainTabsResolver {
                     break;
                 } else if (isOneBool && oneBoolCand == null) {
                     oneBoolCand = m.name;
-                } else if (isTwoBool && twoBoolCand == null) {
-                    twoBoolCand = m.name;
                 } else if (isZero && zeroArgCand == null) {
                     zeroArgCand = m.name;
                 }
             }
             String chosenContactsFeed = exactContactsFeed != null ? exactContactsFeed
-                    : (oneBoolCand != null ? oneBoolCand
-                    : (twoBoolCand != null ? twoBoolCand : zeroArgCand));
+                    : (oneBoolCand != null ? oneBoolCand : zeroArgCand);
             if (chosenContactsFeed != null) {
                 ctx.addMethod("MainTabsActivity", "checkUi_contactsOrFeedTabVisible", chosenContactsFeed);
             }

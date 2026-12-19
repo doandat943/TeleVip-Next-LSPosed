@@ -42,7 +42,6 @@ final class SpoilerRenderer {
     private static Constructor<?> spoilersTextViewCtor;
     private static Class<?> textStyleSpanClass;
     private static Constructor<?> textStyleSpanCtor;
-    private static int textStyleSpanCtorArity;
     private static Class<?> textStyleRunClass;
     private static Field runFlagsField;
 
@@ -162,26 +161,15 @@ final class SpoilerRenderer {
                 Class<?> runCls = ClassLoad.getClass(ClassNames.TEXT_STYLE_RUN, Utils.classLoader, false);
                 if (tssCls != null && runCls != null) {
                     Constructor<?> spanCtor = null;
-                    int arity = 0;
-                    Class<?>[][] candidates = new Class<?>[][]{
-                            {runCls},
-                            {runCls, int.class},
-                            {runCls, int.class, int.class}
-                    };
-                    for (int i = 0; i < candidates.length; i++) {
-                        try {
-                            spanCtor = tssCls.getDeclaredConstructor(candidates[i]);
-                            arity = i + 1;
-                            break;
-                        } catch (NoSuchMethodException ignored) {
-                        }
+                    try {
+                        spanCtor = tssCls.getDeclaredConstructor(runCls, int.class);
+                    } catch (NoSuchMethodException ignored) {
                     }
                     Field flags = HidePhone.findFieldWithFallback(runCls, "TextStyleRun", "flags", "flags");
                     if (spanCtor != null && flags != null) {
                         spanCtor.setAccessible(true);
                         textStyleSpanClass = tssCls;
                         textStyleSpanCtor = spanCtor;
-                        textStyleSpanCtorArity = arity;
                         textStyleRunClass = runCls;
                         runFlagsField = flags;
                     }
@@ -219,13 +207,7 @@ final class SpoilerRenderer {
                 return null;
             }
             runFlagsField.setInt(run, FLAG_STYLE_SPOILER);
-            if (textStyleSpanCtorArity == 2) {
-                return textStyleSpanCtor.newInstance(run, 0);
-            }
-            if (textStyleSpanCtorArity == 3) {
-                return textStyleSpanCtor.newInstance(run, 0, 0);
-            }
-            return textStyleSpanCtor.newInstance(run);
+            return textStyleSpanCtor.newInstance(run, 0);
         } catch (Throwable t) {
             if (!loggedSpoilerSpanError) {
                 loggedSpoilerSpanError = true;

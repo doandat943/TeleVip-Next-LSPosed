@@ -515,16 +515,6 @@ public class ForwardAsCopyHelperTest {
         HashMap<String, String> y;
     }
 
-    private static final class LegacyDirectGroupSendMessageParams {
-        long groupId;
-        boolean finalGroupMessage;
-    }
-
-    private static final class MappedDirectGroupSendMessageParams {
-        long g;
-        boolean f;
-    }
-
     private static final class AmbiguousMapSendMessageParams {
         @SuppressWarnings("unused")
         HashMap<String, String> a;
@@ -543,16 +533,13 @@ public class ForwardAsCopyHelperTest {
     public void albumGroupingWorksOnModernR8ParamsMapMappedAndUnmapped() {
         // 1. Mapped params field ("y")
         ForwardSendBridge.AlbumGroupingBinding mappedBinding =
-                ForwardSendBridge.resolveAlbumGroupingBinding(
-                        ModernR8SendMessageParams.class, "groupId", "finalGroupMessage", "y");
+                ForwardSendBridge.resolveAlbumGroupingBinding(ModernR8SendMessageParams.class, "y");
         assertNotNull(mappedBinding);
-        assertFalse(mappedBinding.hasDirectFields());
         assertTrue(mappedBinding.hasParamsMap());
 
         // 2. Unmapped R8 fallback (unique HashMap field on SendMessageParams)
         ForwardSendBridge.AlbumGroupingBinding fallbackBinding =
-                ForwardSendBridge.resolveAlbumGroupingBinding(
-                        ModernR8SendMessageParams.class, "groupId", "finalGroupMessage", "params");
+                ForwardSendBridge.resolveAlbumGroupingBinding(ModernR8SendMessageParams.class, "params");
         assertNotNull(fallbackBinding);
         assertTrue(fallbackBinding.hasParamsMap());
 
@@ -577,32 +564,16 @@ public class ForwardAsCopyHelperTest {
     }
 
     @Test
-    public void albumGroupingSupportsDirectFieldsRawAndMappedAndRejectsAmbiguousClasses() {
-        ForwardSendBridge.AlbumGroupingBinding rawDirect =
-                ForwardSendBridge.resolveAlbumGroupingBinding(LegacyDirectGroupSendMessageParams.class);
-        assertNotNull(rawDirect);
-        assertTrue(rawDirect.hasDirectFields());
-        LegacyDirectGroupSendMessageParams legacy = new LegacyDirectGroupSendMessageParams();
-        assertTrue(ForwardSendBridge.applyAlbumGrouping(rawDirect, legacy, 424242L, true));
-        assertEquals(424242L, legacy.groupId);
-        assertTrue(legacy.finalGroupMessage);
-
-        ForwardSendBridge.AlbumGroupingBinding mappedDirect =
-                ForwardSendBridge.resolveAlbumGroupingBinding(
-                        MappedDirectGroupSendMessageParams.class, "g", "f", "params");
-        assertNotNull(mappedDirect);
-        assertTrue(mappedDirect.hasDirectFields());
-        MappedDirectGroupSendMessageParams obf = new MappedDirectGroupSendMessageParams();
-        assertTrue(ForwardSendBridge.applyAlbumGrouping(mappedDirect, obf, 77777L, false));
-        assertEquals(77777L, obf.g);
-        assertFalse(obf.f);
+    public void albumGroupingRejectsZeroGroupIdAmbiguousAndIncompatibleClasses() {
+        ForwardSendBridge.AlbumGroupingBinding binding =
+                ForwardSendBridge.resolveAlbumGroupingBinding(ModernR8SendMessageParams.class, "y");
+        assertNotNull(binding);
 
         // Zero groupId rejected
-        assertFalse(ForwardSendBridge.applyAlbumGrouping(mappedDirect, obf, 0L, true));
+        assertFalse(ForwardSendBridge.applyAlbumGrouping(binding, new ModernR8SendMessageParams(), 0L, true));
 
         // Ambiguous HashMap fields without mapped name -> null
-        assertNull(ForwardSendBridge.resolveAlbumGroupingBinding(
-                AmbiguousMapSendMessageParams.class, "groupId", "finalGroupMessage", "params"));
+        assertNull(ForwardSendBridge.resolveAlbumGroupingBinding(AmbiguousMapSendMessageParams.class, "params"));
 
         // Incompatible class -> null
         assertNull(ForwardSendBridge.resolveAlbumGroupingBinding(IncompatibleSendMessageParams.class));

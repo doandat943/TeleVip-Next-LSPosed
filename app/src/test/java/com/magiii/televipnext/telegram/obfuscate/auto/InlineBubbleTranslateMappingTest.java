@@ -509,7 +509,7 @@ public class InlineBubbleTranslateMappingTest {
 
         ClassSpec tc = fix.addClass(tcDesc, baseCtrlDesc, 0x0001);
         tc.fields.add(new FieldSpec(tcDesc, "lsa", "Landroid/util/LongSparseArray;", 0x0001));
-        fix.addString("translating_dialog_languages");
+        fix.addString("translating_dialog_languages2");
         fix.addString("voiceTranscriptionOpen");
         fix.addString("summary_from_language");
 
@@ -539,7 +539,7 @@ public class InlineBubbleTranslateMappingTest {
         }
 
         fix.delayedCode.add(() -> {
-            int sTc = fix.strIdx.get("translating_dialog_languages");
+            int sTc = fix.strIdx.get("translating_dialog_languages2");
             int sSum = fix.strIdx.get("summary_from_language");
             int mMoGetMedia = fix.methIdx.get(moDesc + "#m1" + TinyDexFixture.protoKey(moGetMedia.proto));
 

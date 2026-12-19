@@ -51,29 +51,22 @@ public class NagramHiddenFeatureTest {
     }
 
     @SuppressWarnings("unused")
-    private static class DirectFieldNaConfig {
-        static final FakeConfigItem OTHER = new FakeConfigItem("DisableStories", false);
-        static final FakeConfigItem HIDDEN = new FakeConfigItem("ShowHiddenFeature", false);
-    }
-
-    @SuppressWarnings("unused")
     private static class MissingItemNaConfig {
         static final List<FakeConfigItem> CONFIGS =
                 new ArrayList<>(Arrays.asList(new FakeConfigItem("DisableStories", false)));
     }
 
     @SuppressWarnings("unused")
-    private static class AmbiguousSetterItem {
+    private static class UnmappedSetterItem {
         private final String key = "ShowHiddenFeature";
 
         public void a(boolean v) {}
-
-        public void b(boolean v) {}
     }
 
     @SuppressWarnings("unused")
-    private static class AmbiguousNaConfig {
-        static final AmbiguousSetterItem HIDDEN = new AmbiguousSetterItem();
+    private static class UnmappedNaConfig {
+        static final List<UnmappedSetterItem> CONFIGS =
+                new ArrayList<>(Arrays.asList(new UnmappedSetterItem()));
     }
 
     @Test
@@ -87,20 +80,10 @@ public class NagramHiddenFeatureTest {
     }
 
     @Test
-    public void unlocksShowHiddenFeatureFromDirectStaticField() {
-        DirectFieldNaConfig.HIDDEN.value = false;
-        DirectFieldNaConfig.OTHER.value = false;
-
-        assertTrue(Nagram.enableHiddenFeatureOnConfigClass(DirectFieldNaConfig.class));
-        assertTrue(DirectFieldNaConfig.HIDDEN.value);
-        assertFalse(DirectFieldNaConfig.OTHER.value);
-    }
-
-    @Test
-    public void returnsFalseWhenMissingNullOrAmbiguous() {
+    public void returnsFalseWhenMissingNullOrUnmapped() {
         assertFalse(Nagram.enableHiddenFeatureOnConfigClass(null));
         assertFalse(Nagram.enableHiddenFeatureOnConfigClass(MissingItemNaConfig.class));
-        assertFalse(Nagram.enableHiddenFeatureOnConfigClass(AmbiguousNaConfig.class));
+        assertFalse(Nagram.enableHiddenFeatureOnConfigClass(UnmappedNaConfig.class));
     }
 
     private static class BaseStub {

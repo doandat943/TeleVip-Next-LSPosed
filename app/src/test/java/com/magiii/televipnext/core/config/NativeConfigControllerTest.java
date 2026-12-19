@@ -622,37 +622,21 @@ public class NativeConfigControllerTest {
     }
 
     @Test
-    public void nekoItemDirectFieldLookupHierarchyAndFallbackSetter() {
-        FakeDirectFieldNekoConfig.SUB_ITEM.d = true;
-        FakeDirectFieldNekoConfig.SUB_ITEM.toggleCalls = 0;
+    public void nekoItemRejectsUnmappedSetterWithoutBlindFallback() {
+        FakeNekoConfig.HIDE_PHONE.d = true;
+        FakeNekoConfig.HIDE_PHONE.toggleCalls = 0;
 
         getObfMap("methodMap").put("NekoConfigItem#Bool", "a");
-        // Omit NekoConfigItem#setConfigBool so unique (boolean)->void fallback on superclass is used
         getObfMap("methodMap").remove("NekoConfigItem#setConfigBool");
 
         NativeConfigBinding b = NativeConfigBinding.nekoConfigItem(
-                FakeDirectFieldNekoConfig.class.getName(), "DirectKey");
-        ClassLoader cl = NativeConfigControllerTest.class.getClassLoader();
-
-        assertEquals(Boolean.TRUE, NativeConfigController.readBinding((android.content.Context) null, b, cl));
-        assertTrue(NativeConfigController.writeBinding((android.content.Context) null, b, false, cl));
-        assertFalse(FakeDirectFieldNekoConfig.SUB_ITEM.d);
-        assertEquals(Boolean.FALSE, NativeConfigController.readBinding((android.content.Context) null, b, cl));
-        assertEquals(0, FakeDirectFieldNekoConfig.SUB_ITEM.toggleCalls);
-    }
-
-    @Test
-    public void nekoItemRejectsAmbiguousFallbackSetter() {
-        FakeDirectFieldNekoConfig.AMBIG_ITEM.value = true;
-        getObfMap("methodMap").remove("NekoConfigItem#setConfigBool");
-
-        NativeConfigBinding b = NativeConfigBinding.nekoConfigItem(
-                FakeDirectFieldNekoConfig.class.getName(), "AmbigKey");
+                FakeNekoConfig.class.getName(), "HidePhone");
         ClassLoader cl = NativeConfigControllerTest.class.getClassLoader();
 
         assertEquals(Boolean.TRUE, NativeConfigController.readBinding((android.content.Context) null, b, cl));
         assertFalse(NativeConfigController.writeBinding((android.content.Context) null, b, false, cl));
-        assertTrue(FakeDirectFieldNekoConfig.AMBIG_ITEM.value);
+        assertTrue(FakeNekoConfig.HIDE_PHONE.d);
+        assertEquals(0, FakeNekoConfig.HIDE_PHONE.toggleCalls);
     }
 
     @Test
@@ -907,26 +891,6 @@ public class NativeConfigControllerTest {
     }
 
     @Test
-    public void sharedPrefsSupportsDirectClassHashFieldCacheSpec() {
-        Map<String, Object> nekoXPrefs = new HashMap<>();
-        nekoXPrefs.put("disable_status_update", false);
-        SharedPreferences prefs = fakeSharedPrefs(nekoXPrefs);
-        NativeConfigController.PrefsLookup lookup = singlePrefs("nekox_cfg", prefs);
-
-        FakeMomoNekoXConfig.disableStatusUpdate = false;
-        String directSpec = FakeMomoNekoXConfig.class.getName() + "#disableStatusUpdate";
-        NativeConfigBinding b = NativeConfigBinding.sharedPrefsBool("nekox_cfg", "disable_status_update", false)
-                .withStaticCache(directSpec);
-        ClassLoader cl = NativeConfigControllerTest.class.getClassLoader();
-
-        assertEquals(Boolean.FALSE, NativeConfigController.readBinding(lookup, b, cl));
-        assertTrue(NativeConfigController.writeBinding(lookup, b, true, cl));
-        assertTrue(FakeMomoNekoXConfig.disableStatusUpdate);
-        assertEquals(Boolean.TRUE, nekoXPrefs.get("disable_status_update"));
-        assertEquals(Boolean.TRUE, NativeConfigController.readBinding(lookup, b, cl));
-    }
-
-    @Test
     public void inuConfigItemReadsWritesInvertsAndRespectsGate() {
         ClassLoader cl = NativeConfigControllerTest.class.getClassLoader();
         String cls = FakeInuConfig.class.getName();
@@ -1045,68 +1009,7 @@ public class NativeConfigControllerTest {
     }
 
     @Test
-    public void imeAccountEnumDisablePreservesOtherFieldsAndRefusesQuickEnable() {
-        ClassLoader cl = NativeConfigControllerTest.class.getClassLoader();
-        Set<String> hiddenData = new HashSet<>(Collections.singletonList("BIRTHDAY"));
-        Set<String> hiddenFeatures = new HashSet<>(Collections.singletonList("GIFTS"));
-        FakeIMeProfileSettings initial = new FakeIMeProfileSettings(
-                FakeIMeProfileIdType.BOT_API, true, hiddenData, hiddenFeatures);
-        FakeIMeAccountInstance.MANAGERS[1].e = initial;
-        FakeIMeAccountInstance.MANAGERS[1].setCalls = 0;
-
-        NativeConfigBinding b = NativeConfigBinding.imeAccountEnumDisable(
-                FakeIMeAccountInstance.class.getName(),
-                "getProfileSettings",
-                "getProfileManager",
-                "DISABLED");
-        assertFalse(b.supportsEnable());
-        assertEquals(Boolean.TRUE, NativeConfigController.readBinding((android.content.Context) null, b, cl, 1));
-
-        // Disabling copies settings with idType=DISABLED while preserving b, c, d untouched
-        assertTrue(NativeConfigController.writeBinding((android.content.Context) null, b, false, cl, 1));
-        assertEquals(1, FakeIMeAccountInstance.MANAGERS[1].setCalls);
-        FakeIMeProfileSettings updated = FakeIMeAccountInstance.getInstance(1).getProfileSettings();
-        assertEquals(FakeIMeProfileIdType.DISABLED, updated.a);
-        assertTrue(updated.b);
-        assertSame(hiddenData, updated.c);
-        assertSame(hiddenFeatures, updated.d);
-        assertEquals(Boolean.FALSE, NativeConfigController.readBinding((android.content.Context) null, b, cl, 1));
-
-        // Calling disable again when already DISABLED is a safe no-op
-        assertTrue(NativeConfigController.writeBinding((android.content.Context) null, b, false, cl, 1));
-        assertEquals(1, FakeIMeAccountInstance.MANAGERS[1].setCalls);
-
-        // Enabling must return false and not mutate settings
-        assertFalse(NativeConfigController.writeBinding((android.content.Context) null, b, true, cl, 1));
-        assertEquals(FakeIMeProfileIdType.DISABLED, FakeIMeAccountInstance.getInstance(1).getProfileSettings().a);
-        assertEquals(1, FakeIMeAccountInstance.MANAGERS[1].setCalls);
-    }
-
-    @Test
-    public void imeAccountEnumDisableSupportsUnshrunkCopyDefaultAndStaticManagerSave() {
-        ClassLoader cl = NativeConfigControllerTest.class.getClassLoader();
-        FakeUnshrunkIMeAccountInstance.MANAGER.settings =
-                new FakeUnshrunkIMeSettings(true, FakeIMeProfileIdType.TELEGRAM_API);
-        FakeUnshrunkIMeAccountInstance.MANAGER.staticSaves = 0;
-
-        NativeConfigBinding b = NativeConfigBinding.imeAccountEnumDisable(
-                FakeUnshrunkIMeAccountInstance.class.getName(),
-                "getProfileSettings",
-                "getProfileManager",
-                "DISABLED");
-
-        assertEquals(Boolean.TRUE, NativeConfigController.readBinding((android.content.Context) null, b, cl, 0));
-        assertTrue(NativeConfigController.writeBinding((android.content.Context) null, b, false, cl, 0));
-        assertEquals(1, FakeUnshrunkIMeAccountInstance.MANAGER.staticSaves);
-
-        FakeUnshrunkIMeSettings updated = FakeUnshrunkIMeAccountInstance.getInstance(0).getProfileSettings();
-        assertTrue(updated.flag);
-        assertEquals(FakeIMeProfileIdType.DISABLED, updated.idType);
-        assertEquals(Boolean.FALSE, NativeConfigController.readBinding((android.content.Context) null, b, cl, 0));
-    }
-
-    @Test
-    public void imeAccountEnumDisableSupportsObfuscatedForkControllerChain() {
+    public void imeAccountEnumDisableSupportsObfuscatedForkControllerChainAndRefusesQuickEnable() {
         ClassLoader cl = NativeConfigControllerTest.class.getClassLoader();
         Set<String> hiddenData = new HashSet<>(Collections.singletonList("BIRTHDAY"));
         Set<String> hiddenFeatures = new HashSet<>(Collections.singletonList("GIFTS"));
@@ -1124,6 +1027,7 @@ public class NativeConfigControllerTest {
                 "getProfileManager",
                 "DISABLED");
 
+        assertFalse(b.supportsEnable());
         assertEquals(Boolean.TRUE, NativeConfigController.readBinding((android.content.Context) null, b, cl, 1));
         assertTrue(NativeConfigController.writeBinding((android.content.Context) null, b, false, cl, 1));
         assertEquals(1, FakeIMeAccountInstance.MANAGERS[1].setCalls);
@@ -1134,6 +1038,15 @@ public class NativeConfigControllerTest {
         assertSame(hiddenData, updated.c);
         assertSame(hiddenFeatures, updated.d);
         assertEquals(Boolean.FALSE, NativeConfigController.readBinding((android.content.Context) null, b, cl, 1));
+
+        // Calling disable again when already DISABLED is a safe no-op
+        assertTrue(NativeConfigController.writeBinding((android.content.Context) null, b, false, cl, 1));
+        assertEquals(1, FakeIMeAccountInstance.MANAGERS[1].setCalls);
+
+        // Enabling must return false and not mutate settings
+        assertFalse(NativeConfigController.writeBinding((android.content.Context) null, b, true, cl, 1));
+        assertEquals(FakeIMeProfileIdType.DISABLED, ((FakeIMeProfileSettings) FakeIMeAccountInstance.MANAGERS[1].e).a);
+        assertEquals(1, FakeIMeAccountInstance.MANAGERS[1].setCalls);
     }
 
     @Test

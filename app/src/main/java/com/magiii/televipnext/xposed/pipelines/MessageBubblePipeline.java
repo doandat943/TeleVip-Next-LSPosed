@@ -211,9 +211,7 @@ public final class MessageBubblePipeline {
     private static volatile boolean measureHookInstalled = false;
     private static volatile boolean onDrawHookInstalled = false;
     private static volatile boolean outboundsHookInstalled = false;
-    private static volatile boolean clientHasOutboundsDraw = false;
     private static volatile boolean overlaysHookInstalled = false;
-    private static volatile boolean clientHasDrawOverlays = false;
     private static volatile boolean externalDrawHookInstalled = false;
     private static volatile boolean boundsHookInstalled = false;
     private static volatile boolean touchHookInstalled = false;
@@ -315,9 +313,6 @@ public final class MessageBubblePipeline {
             OVERLAY_DECORATORS.add(decorator);
         }
         ensureOverlaysHook();
-        if (!clientHasDrawOverlays) {
-            ensureOnDrawHook();
-        }
     }
 
     public static void registerCellBindObserver(CellBindObserver observer) {
@@ -1117,24 +1112,6 @@ public final class MessageBubblePipeline {
                             RENDER_INTERCEPTORS.get(i).onAfterDraw(cell, activeCanvas);
                         } catch (Throwable ignored) {}
                     }
-
-                    // Fallback overlay dispatch when this client has no ChatMessageCell#drawOverlays
-                    if (!clientHasDrawOverlays && activeCanvas != null && !OVERLAY_DECORATORS.isEmpty()) {
-                        if (!isOverlaysSuppressed(cell)) {
-                            for (int i = 0, n = OVERLAY_DECORATORS.size(); i < n; i++) {
-                                try {
-                                    OVERLAY_DECORATORS.get(i).onDrawOverlays(cell, activeCanvas);
-                                } catch (Throwable ignored) {}
-                            }
-                        }
-                    }
-
-                    // Fallback side-button draw ONLY when this client has no ChatMessageCell#drawOutboundsContent
-                    if (!clientHasOutboundsDraw && activeCanvas != null && BubbleSideButtonHost.hasRegisteredActions()) {
-                        try {
-                            BubbleSideButtonHost.onAfterCellDraw(cell, activeCanvas, false);
-                        } catch (Throwable ignored) {}
-                    }
                 }
             });
             onDrawHookInstalled = true;
@@ -1156,7 +1133,6 @@ public final class MessageBubblePipeline {
         Method hasOutbounds = MessageBubbleReflect.resolveHasOutboundsMethod(cellCls);
         if (drawOutbounds == null || hasOutbounds == null) {
             outboundsHookInstalled = true;
-            clientHasOutboundsDraw = false;
             return;
         }
 
@@ -1190,16 +1166,14 @@ public final class MessageBubblePipeline {
                         LAST_ONDRAW_OUTBOUNDS_CELL.set(cell);
                     }
                     try {
-                        BubbleSideButtonHost.onAfterCellDraw(cell, (Canvas) param.args[0], true);
+                        BubbleSideButtonHost.onAfterCellDraw(cell, (Canvas) param.args[0]);
                     } catch (Throwable ignored) {}
                 }
             });
 
-            clientHasOutboundsDraw = true;
             outboundsHookInstalled = true;
         } catch (Throwable t) {
             Logger.e(t);
-            clientHasOutboundsDraw = false;
             outboundsHookInstalled = true;
         }
     }
@@ -1218,7 +1192,6 @@ public final class MessageBubblePipeline {
                 ? ReflectHelper.findMethodExactIfExists(cellCls, drawOverlaysName, Canvas.class)
                 : null;
         boolean hasExactVoid = drawOverlaysMethod != null && drawOverlaysMethod.getReturnType() == void.class;
-        clientHasDrawOverlays = hasExactVoid;
         if (!hasExactVoid) {
             overlaysHookInstalled = true;
             return;
@@ -1464,12 +1437,12 @@ public final class MessageBubblePipeline {
         for (Method m : cellCls.getDeclaredMethods()) {
             if (Modifier.isStatic(m.getModifiers()) || m.getReturnType() != void.class) continue;
             Class<?>[] pts = m.getParameterTypes();
-            if ((pts.length == 5 || pts.length == 6)
+            if (pts.length == 6
                     && pts[0] == msgObjCls
                     && pts[2] == boolean.class
                     && pts[3] == boolean.class
                     && pts[4] == boolean.class
-                    && (pts.length == 5 || pts[5] == boolean.class)) {
+                    && pts[5] == boolean.class) {
                 m.setAccessible(true);
                 anyMatches.add(m);
                 if (Modifier.isPublic(m.getModifiers())) {

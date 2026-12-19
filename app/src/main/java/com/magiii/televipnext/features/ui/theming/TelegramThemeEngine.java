@@ -920,11 +920,7 @@ public final class TelegramThemeEngine {
 
     private static void hookGetColorCore(final Class<?> themeCls) {
         Method target = MappedReflect.probeStaticMethod(
-                themeCls, "Theme", "getColorCore", boolean[].class, int.class, boolean.class);
-        if (target == null) {
-            target = MappedReflect.probeStaticMethod(
-                    themeCls, "Theme", "getColorCore", int.class, boolean[].class, boolean.class);
-        }
+                themeCls, "Theme", "getColorCore", int.class, boolean[].class, boolean.class);
         if (target == null) {
             target = MappedReflect.probeStaticMethod(
                     themeCls, null, "getColor", int.class, boolean[].class, boolean.class);
@@ -932,13 +928,10 @@ public final class TelegramThemeEngine {
         if (target == null) {
             return;
         }
-        Class<?>[] pts = target.getParameterTypes();
-        final int keyArgIdx = pts[0] == int.class ? 0 : 1;
-        final int defArgIdx = keyArgIdx == 0 ? 1 : 0;
         HMethod.hookMethod(target, new BaseMethodHook() {
             @Override
             protected void beforeMethod(MethodHookParam param) {
-                applyActiveColorOverride(param, (Integer) param.args[keyArgIdx], param.args[defArgIdx]);
+                applyActiveColorOverride(param, (Integer) param.args[0], param.args[1]);
             }
         });
     }

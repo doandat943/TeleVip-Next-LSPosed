@@ -319,37 +319,6 @@ public final class NativeConfigController {
                 setMethod = findInstanceMethodInHierarchy(itemCls, mapped, boolean.class);
             }
         }
-        if (setMethod == null) {
-            Method unique = null;
-            boolean ambiguous = false;
-            Set<String> seenNames = new HashSet<>();
-            for (Class<?> cur = itemCls; cur != null && cur != Object.class && !ambiguous; cur = cur.getSuperclass()) {
-                for (Method m : cur.getDeclaredMethods()) {
-                    if (Modifier.isStatic(m.getModifiers())
-                            || m.isSynthetic()
-                            || m.isBridge()
-                            || m.getReturnType() != void.class) {
-                        continue;
-                    }
-                    Class<?>[] params = m.getParameterTypes();
-                    if (params.length == 1 && params[0] == boolean.class) {
-                        if (!seenNames.add(m.getName())) {
-                            continue;
-                        }
-                        if (unique != null) {
-                            unique = null;
-                            ambiguous = true;
-                            break;
-                        }
-                        unique = m;
-                    }
-                }
-            }
-            if (!ambiguous && unique != null) {
-                unique.setAccessible(true);
-                setMethod = unique;
-            }
-        }
         if (setMethod == null || Modifier.isStatic(setMethod.getModifiers())) return false;
         setMethod.invoke(item, value);
         return true;
@@ -382,35 +351,6 @@ public final class NativeConfigController {
                 setMethod = findInstanceMethodInHierarchy(itemCls, mapped, int.class);
             }
         }
-        if (setMethod == null) {
-            Method unique = null;
-            boolean ambiguous = false;
-            Set<String> seenNames = new HashSet<>();
-            for (Class<?> cur = itemCls; cur != null && cur != Object.class && !ambiguous; cur = cur.getSuperclass()) {
-                for (Method m : cur.getDeclaredMethods()) {
-                    if (Modifier.isStatic(m.getModifiers())
-                            || m.isSynthetic()
-                            || m.isBridge()
-                            || m.getReturnType() != void.class) {
-                        continue;
-                    }
-                    Class<?>[] params = m.getParameterTypes();
-                    if (params.length == 1 && params[0] == int.class) {
-                        if (!seenNames.add(m.getName())) continue;
-                        if (unique != null) {
-                            unique = null;
-                            ambiguous = true;
-                            break;
-                        }
-                        unique = m;
-                    }
-                }
-            }
-            if (!ambiguous && unique != null) {
-                unique.setAccessible(true);
-                setMethod = unique;
-            }
-        }
         if (setMethod == null || Modifier.isStatic(setMethod.getModifiers())) return false;
         setMethod.invoke(item, b.offIntValue);
         return true;
@@ -423,8 +363,7 @@ public final class NativeConfigController {
         Object cached = NEKO_ITEM_CACHE.get(cacheKey);
         if (cached != null) return cached;
 
-        Field[] fields = cfgCls.getDeclaredFields();
-        for (Field f : fields) {
+        for (Field f : cfgCls.getDeclaredFields()) {
             if (!Modifier.isStatic(f.getModifiers()) || !Collection.class.isAssignableFrom(f.getType())) {
                 continue;
             }
@@ -442,22 +381,6 @@ public final class NativeConfigController {
                     NEKO_ITEM_CACHE.putIfAbsent(cacheKey, item);
                     return item;
                 }
-            }
-        }
-        for (Field f : fields) {
-            Class<?> ft = f.getType();
-            if (!Modifier.isStatic(f.getModifiers())
-                    || ft.isPrimitive()
-                    || ft == String.class
-                    || ft.isArray()
-                    || Collection.class.isAssignableFrom(ft)) {
-                continue;
-            }
-            f.setAccessible(true);
-            Object val = f.get(null);
-            if (val != null && hasMatchingStringField(val, b.prefKey)) {
-                NEKO_ITEM_CACHE.putIfAbsent(cacheKey, val);
-                return val;
             }
         }
         return null;
@@ -572,9 +495,6 @@ public final class NativeConfigController {
         Method getItemsMethod = instance != null
                 ? findInstanceMethodInHierarchy(cfgCls, "getItems")
                 : null;
-        if (getItemsMethod == null) {
-            getItemsMethod = ReflectHelper.findMethodInHierarchy(cfgCls, "getItems", true);
-        }
         if (getItemsMethod != null) {
             Object itemsObj = getItemsMethod.invoke(instance);
             if (itemsObj instanceof Collection<?>) {
@@ -593,22 +513,6 @@ public final class NativeConfigController {
                 }
             }
         }
-
-        for (Field f : cfgCls.getDeclaredFields()) {
-            Class<?> ft = f.getType();
-            if (!Modifier.isStatic(f.getModifiers())
-                    || ft.isPrimitive()
-                    || ft == String.class
-                    || ft.isArray()
-                    || Collection.class.isAssignableFrom(ft)) {
-                continue;
-            }
-            Object val = readStaticField(f);
-            if (val != null && key.equals(getInuItemKey(val))) {
-                INU_ITEM_CACHE.putIfAbsent(cacheKey, val);
-                return val;
-            }
-        }
         return null;
     }
 
@@ -623,19 +527,6 @@ public final class NativeConfigController {
             } catch (Throwable ignored) {
             }
         }
-        for (Class<?> cur = item.getClass(); cur != null && cur != Object.class; cur = cur.getSuperclass()) {
-            try {
-                Field f = cur.getDeclaredField("key");
-                if (!Modifier.isStatic(f.getModifiers()) && f.getType() == String.class) {
-                    f.setAccessible(true);
-                    Object val = f.get(item);
-                    if (val instanceof String) {
-                        return (String) val;
-                    }
-                }
-            } catch (Throwable ignored) {
-            }
-        }
         return null;
     }
 
@@ -645,7 +536,7 @@ public final class NativeConfigController {
     }
 
     private static boolean writeInuBoolValue(Object item, boolean value) throws Throwable {
-        return writeInuRawValue(item, Boolean.valueOf(value), boolean.class);
+        return writeInuRawValue(item, Boolean.valueOf(value));
     }
 
     private static Boolean readInuIntDisable(NativeConfigBinding b, ClassLoader loader) throws Throwable {
@@ -662,7 +553,7 @@ public final class NativeConfigController {
 
     private static boolean writeInuIntDisable(NativeConfigBinding b, ClassLoader loader) throws Throwable {
         Object item = findInuConfigItem(b.className, b.prefKey, loader);
-        return writeInuRawValue(item, Integer.valueOf(b.offIntValue), int.class);
+        return writeInuRawValue(item, Integer.valueOf(b.offIntValue));
     }
 
     private static Object readInuRawValue(Object item) throws Throwable {
@@ -671,14 +562,9 @@ public final class NativeConfigController {
         return getMethod != null ? getMethod.invoke(item) : null;
     }
 
-    private static boolean writeInuRawValue(
-            Object item, Object boxedValue, Class<?> primitiveType) throws Throwable {
+    private static boolean writeInuRawValue(Object item, Object boxedValue) throws Throwable {
         if (item == null) return false;
-        Class<?> itemCls = item.getClass();
-        Method setMethod = findInstanceMethodInHierarchy(itemCls, "setValue", Object.class);
-        if (setMethod == null) {
-            setMethod = findInstanceMethodInHierarchy(itemCls, "setValue", primitiveType);
-        }
+        Method setMethod = findInstanceMethodInHierarchy(item.getClass(), "setValue", Object.class);
         if (setMethod == null) return false;
         setMethod.invoke(item, boxedValue);
         return true;
@@ -687,9 +573,9 @@ public final class NativeConfigController {
     private static Boolean readIMeAccountEnumDisable(
             NativeConfigBinding b, ClassLoader loader, int accountOverride) throws Throwable {
         Object accountInstance = resolveIMeAccountInstance(b, loader, accountOverride);
-        if (accountInstance == null || isEmpty(b.getterMethod) || isEmpty(b.prefKey)) return null;
-        Object manager = resolveIMeProfileManager(accountInstance, b);
-        Object settings = resolveIMeProfileSettings(accountInstance, manager, b);
+        if (accountInstance == null || isEmpty(b.prefKey)) return null;
+        Object manager = resolveIMeProfileManager(accountInstance);
+        Object settings = resolveIMeProfileSettings(manager);
         if (settings == null) return null;
         Field enumField = findUniqueMatchingEnumField(settings.getClass(), b.prefKey);
         if (enumField == null) return null;
@@ -701,12 +587,12 @@ public final class NativeConfigController {
     private static boolean writeIMeAccountEnumDisable(
             NativeConfigBinding b, ClassLoader loader, int accountOverride) throws Throwable {
         Object accountInstance = resolveIMeAccountInstance(b, loader, accountOverride);
-        if (accountInstance == null || isEmpty(b.getterMethod) || isEmpty(b.setterMethod) || isEmpty(b.prefKey)) {
+        if (accountInstance == null || isEmpty(b.prefKey)) {
             return false;
         }
-        Object manager = resolveIMeProfileManager(accountInstance, b);
+        Object manager = resolveIMeProfileManager(accountInstance);
         if (manager == null) return false;
-        Object settings = resolveIMeProfileSettings(accountInstance, manager, b);
+        Object settings = resolveIMeProfileSettings(manager);
         if (settings == null) return false;
 
         Field enumField = findUniqueMatchingEnumField(settings.getClass(), b.prefKey);
@@ -723,12 +609,7 @@ public final class NativeConfigController {
         return invokeIMeSetSettings(manager, updatedSettings);
     }
 
-    private static Object resolveIMeProfileManager(
-            Object accountInstance, NativeConfigBinding b) throws Throwable {
-        Method direct = findInstanceMethodInHierarchy(accountInstance.getClass(), b.setterMethod);
-        if (direct != null) {
-            return direct.invoke(accountInstance);
-        }
+    private static Object resolveIMeProfileManager(Object accountInstance) throws Throwable {
         String fcMethodName = Obfuscate.getMethodName(NativeMappingKeys.IME_FORK_CONTROLLER, "fromAccount");
         String pmMethodName = Obfuscate.getMethodName(NativeMappingKeys.IME_FORK_CONTROLLER, "profileManager");
         if ("fromAccount".equals(fcMethodName) || "profileManager".equals(pmMethodName)) {
@@ -742,12 +623,7 @@ public final class NativeConfigController {
         return getPm != null ? getPm.invoke(fc) : null;
     }
 
-    private static Object resolveIMeProfileSettings(
-            Object accountInstance, Object manager, NativeConfigBinding b) throws Throwable {
-        Method direct = findInstanceMethodInHierarchy(accountInstance.getClass(), b.getterMethod);
-        if (direct != null) {
-            return direct.invoke(accountInstance);
-        }
+    private static Object resolveIMeProfileSettings(Object manager) throws Throwable {
         if (manager == null) return null;
         String gsMethodName = Obfuscate.getMethodName(NativeMappingKeys.IME_PROFILE_MANAGER, "getSettings");
         if ("getSettings".equals(gsMethodName)) {
@@ -833,22 +709,13 @@ public final class NativeConfigController {
         }
         int mask = ((1 << matchedFieldCount) - 1) & ~(1 << matchedEnumIdx);
         args[1 + matchedFieldCount] = Integer.valueOf(mask);
-        if (params.length == matchedFieldCount + 3) {
-            args[matchedFieldCount + 2] = null;
-        }
         matched.setAccessible(true);
         return matched.invoke(null, args);
     }
 
     private static int resolveKotlinCopyFieldCount(Class<?>[] params) {
         int len = params.length;
-        if (params[len - 1] == int.class) {
-            return len - 2;
-        }
-        if (len >= 4 && params[len - 2] == int.class && params[len - 1] == Object.class) {
-            return len - 3;
-        }
-        return -1;
+        return params[len - 1] == int.class ? len - 2 : -1;
     }
 
     private static int findUniqueParamIndex(
@@ -894,45 +761,12 @@ public final class NativeConfigController {
                 }
             }
         }
-        if (ambiguousInstance) {
+        if (ambiguousInstance || uniqueInstance == null) {
             return false;
         }
-        if (uniqueInstance != null) {
-            uniqueInstance.setAccessible(true);
-            uniqueInstance.invoke(manager, newSettings);
-            return true;
-        }
-
-        Method uniqueStatic = null;
-        boolean ambiguousStatic = false;
-        for (Class<?> cur = managerCls; cur != null && cur != Object.class && !ambiguousStatic; cur = cur.getSuperclass()) {
-            for (Method m : cur.getDeclaredMethods()) {
-                if (!Modifier.isStatic(m.getModifiers())
-                        || m.isBridge()
-                        || m.getReturnType() != void.class) {
-                    continue;
-                }
-                Class<?>[] params = m.getParameterTypes();
-                if (params.length == 2
-                        && params[0] != Object.class
-                        && params[1] != Object.class
-                        && params[0].isAssignableFrom(managerCls)
-                        && params[1].isAssignableFrom(settingsCls)) {
-                    if (uniqueStatic != null) {
-                        uniqueStatic = null;
-                        ambiguousStatic = true;
-                        break;
-                    }
-                    uniqueStatic = m;
-                }
-            }
-        }
-        if (!ambiguousStatic && uniqueStatic != null) {
-            uniqueStatic.setAccessible(true);
-            uniqueStatic.invoke(null, manager, newSettings);
-            return true;
-        }
-        return false;
+        uniqueInstance.setAccessible(true);
+        uniqueInstance.invoke(manager, newSettings);
+        return true;
     }
 
     private static Object defaultArgValue(Class<?> type) {
@@ -1201,20 +1035,11 @@ public final class NativeConfigController {
     private static Field resolveStaticCacheField(
             String cacheSpec, Class<?> expectedType, ClassLoader loader) {
         if (isEmpty(cacheSpec)) return null;
-        Class<?> cls;
-        String fieldName;
-        int hashIdx = cacheSpec.indexOf('#');
-        if (hashIdx > 0 && hashIdx < cacheSpec.length() - 1) {
-            cls = resolveClass(cacheSpec.substring(0, hashIdx), loader);
-            fieldName = cacheSpec.substring(hashIdx + 1);
-        } else {
-            cls = resolveMappedOnlyClass(cacheSpec, loader);
-            fieldName = Obfuscate.getFieldName(cacheSpec, "field");
-            if ("field".equals(fieldName)) {
-                return null;
-            }
+        Class<?> cls = resolveMappedOnlyClass(cacheSpec, loader);
+        String fieldName = Obfuscate.getFieldName(cacheSpec, "field");
+        if (cls == null || isEmpty(fieldName) || "field".equals(fieldName)) {
+            return null;
         }
-        if (cls == null || isEmpty(fieldName)) return null;
         Field f = ReflectHelper.findFieldIfExists(cls, fieldName);
         if (f != null && Modifier.isStatic(f.getModifiers()) && f.getType() == expectedType) {
             return f;
@@ -1223,7 +1048,7 @@ public final class NativeConfigController {
     }
 
     private static Field resolveStaticObjectCacheField(String cacheSpec, ClassLoader loader) {
-        if (isEmpty(cacheSpec) || cacheSpec.indexOf('#') > 0) return null;
+        if (isEmpty(cacheSpec)) return null;
         Class<?> cls = resolveMappedOnlyClass(cacheSpec, loader);
         String fieldName = Obfuscate.getFieldName(cacheSpec, "field");
         if (cls == null || isEmpty(fieldName) || "field".equals(fieldName)) {

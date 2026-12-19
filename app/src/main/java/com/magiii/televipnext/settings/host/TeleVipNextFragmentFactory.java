@@ -83,9 +83,6 @@ public final class TeleVipNextFragmentFactory {
         if (fragment == null) return;
         try {
             String field = Obfuscate.getFieldName("BaseFragment", "fragmentView");
-            if (ReflectHelper.findFieldIfExists(fragment.getClass(), field) == null) {
-                field = "fragmentView";
-            }
             ReflectHelper.setObjectField(fragment, field, view);
         } catch (Throwable t) {
             Logger.e(t);
@@ -98,14 +95,7 @@ public final class TeleVipNextFragmentFactory {
             String finishVoid = Obfuscate.getMethodName("BaseFragment", "finishFragment");
             if (ReflectHelper.findMethodInHierarchy(fragment.getClass(), finishVoid, false) != null) {
                 ReflectHelper.callMethod(fragment, finishVoid);
-                return;
             }
-            String finishBool = Obfuscate.getMethodName("BaseFragment", "finishFragmentBool");
-            if (ReflectHelper.findMethodInHierarchy(fragment.getClass(), finishBool, false, boolean.class) != null) {
-                ReflectHelper.callMethod(fragment, finishBool, true);
-                return;
-            }
-            ReflectHelper.callMethod(fragment, "finishFragment", true);
         } catch (Throwable t) {
             Logger.e(t);
         }
@@ -132,11 +122,6 @@ public final class TeleVipNextFragmentFactory {
         String createAbM = actionBarCls != null
                 ? fragmentMethodExists(cl, baseFragName, "createActionBar", actionBarCls, Context.class) : null;
         String onBackM = fragmentMethodExists(cl, baseFragName, "onBackPressed", boolean.class, boolean.class);
-        boolean onBackZeroArg = false;
-        if (onBackM == null) {
-            onBackM = fragmentMethodExists(cl, baseFragName, "onBackPressed", boolean.class);
-            onBackZeroArg = onBackM != null;
-        }
 
         MinimalDexBuilder.HostFragmentSpec spec = new MinimalDexBuilder.HostFragmentSpec(
                 HOST_CLASS_DESC,
@@ -149,8 +134,7 @@ public final class TeleVipNextFragmentFactory {
                 fragmentMethodExists(cl, baseFragName, "onResume", void.class),
                 fragmentMethodExists(cl, baseFragName, "onFragmentDestroy", void.class),
                 fragmentMethodExists(cl, baseFragName, "isSupportEdgeToEdge", boolean.class),
-                fragmentMethodExists(cl, baseFragName, "drawEdgeNavigationBar", boolean.class),
-                onBackZeroArg
+                fragmentMethodExists(cl, baseFragName, "drawEdgeNavigationBar", boolean.class)
         );
 
         byte[] dexBytes = MinimalDexBuilder.buildHostFragmentDex(spec);

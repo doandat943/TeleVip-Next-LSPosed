@@ -541,9 +541,6 @@ public final class TelegramAtmosphereHook {
             if (arr.length > 0 && arr[0] != null && arr[0].getVisibility() == View.VISIBLE && arr[0].getAlpha() > 0.2f) {
                 return arr[0];
             }
-        } else if (tv instanceof View) {
-            View v = (View) tv;
-            if (v.getVisibility() == View.VISIBLE && v.getAlpha() > 0.2f) return v;
         }
         // 2. Scan direct children for SimpleTextView or TextView displaying the title
         Class<?> simpleTvCls = ClassLoad.getClass(ClassNames.SIMPLE_TEXT_VIEW, Utils.classLoader, false);

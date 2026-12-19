@@ -1,7 +1,6 @@
 package com.magiii.televipnext.features.ui.declutter;
 
 import android.content.Context;
-import android.graphics.Canvas;
 import android.view.View;
 
 import com.magiii.televipnext.core.classes.ClassLoad;
@@ -78,11 +77,7 @@ public class AlwaysShowDownloads {
                             ensureIdleIcon(downloadProgressIconField.get(dialogs), true);
                         }
                     } else if (updateProxyMethod != null) {
-                        if (updateProxyMethod.getParameterTypes().length == 2) {
-                            updateProxyMethod.invoke(dialogs, false, false);
-                        } else {
-                            updateProxyMethod.invoke(dialogs, false);
-                        }
+                        updateProxyMethod.invoke(dialogs, false, false);
                     }
                 } catch (Throwable t) {
                     Logger.e(t);
@@ -120,9 +115,6 @@ public class AlwaysShowDownloads {
             }
 
             updateProxyMethod = ReflectHelper.findMethodExactIfExists(dialogsCls, updProxyName, boolean.class, boolean.class);
-            if (updateProxyMethod == null) {
-                updateProxyMethod = ReflectHelper.findMethodExactIfExists(dialogsCls, updProxyName, boolean.class);
-            }
             if (updateProxyMethod != null) {
                 updateProxyMethod.setAccessible(true);
             }
@@ -206,17 +198,6 @@ public class AlwaysShowDownloads {
                         ensureIdleIcon(param.thisObject, true);
                     }
                 });
-            } else {
-                Method onDrawMethod = ReflectHelper.findMethodExactIfExists(dpiCls, "onDraw", Canvas.class);
-                if (onDrawMethod != null) {
-                    onDrawMethod.setAccessible(true);
-                    HMethod.hookMethod(onDrawMethod, new BaseMethodHook() {
-                        @Override
-                        protected void beforeMethod(MethodHookParam param) {
-                            ensureIdleIcon(param.thisObject, false);
-                        }
-                    });
-                }
             }
         } catch (Throwable t) {
             Logger.e(t);

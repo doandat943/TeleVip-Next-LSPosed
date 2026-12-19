@@ -77,8 +77,7 @@ public class MessageObject {
         Class<?> cls = ClassLoad.getClass(ClassNames.MESSAGE_OBJECT);
         if (cls != null) {
             String mStatic = Obfuscate.getMethodName("MessageObject", "getDialogIdStatic");
-            String mCompat = Obfuscate.getMethodName("MessageObject", "getDialogId");
-            for (String candidate : new String[]{mStatic, mCompat, "getDialogId"}) {
+            for (String candidate : new String[]{mStatic, "getDialogId"}) {
                 if (candidate == null || candidate.isEmpty()) continue;
                 for (Class<?> c = cls; c != null && c != Object.class; c = c.getSuperclass()) {
                     for (Method m : c.getDeclaredMethods()) {

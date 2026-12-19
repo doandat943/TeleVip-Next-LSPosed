@@ -370,29 +370,25 @@ final class TgnetFieldResolver {
                     ctx.addField("TL_messages_composeMessageWithAI", "emojify", bools.get(1));
                 }
             }
-            if (!MappingContext.hasFieldNamed(scanner, tlCompDesc, "translate_to_lang")
-                    || !MappingContext.hasFieldNamed(scanner, tlCompDesc, "tone")) {
+            if (!MappingContext.hasFieldNamed(scanner, tlCompDesc, "translate_to_lang")) {
                 List<String> strs = TgnetConstructorResolver.collectDistinctReadFieldsInSerialize(
                         scanner, tlCompDesc, tlCompDesc, "Ljava/lang/String;");
-                if (strs.size() >= 1 && !MappingContext.hasFieldNamed(scanner, tlCompDesc, "translate_to_lang")) {
+                if (!strs.isEmpty()) {
                     ctx.addField("TL_messages_composeMessageWithAI", "translate_to_lang", strs.get(0));
                 }
-                if (strs.size() >= 2 && !MappingContext.hasFieldNamed(scanner, tlCompDesc, "tone")) {
-                    ctx.addField("TL_messages_composeMessageWithAI", "tone", strs.get(1));
-                } else if (!MappingContext.hasFieldNamed(scanner, tlCompDesc, "tone")) {
-                    // Layer 225+ (Telegram 13.4.6+): tone is TL_aicompose$InputAiComposeTone object
-                    String toneCandidate = null;
-                    int objCount = 0;
-                    for (DexScanner.FieldInfo fi : scanner.getFields(tlCompDesc)) {
-                        if (fi.isStatic || fi.typeDesc == null || !fi.typeDesc.startsWith("L")) continue;
-                        if ("Ljava/lang/String;".equals(fi.typeDesc)) continue;
-                        if (tlTweDesc != null && tlTweDesc.equals(fi.typeDesc)) continue;
-                        toneCandidate = fi.name;
-                        objCount++;
-                    }
-                    if (objCount == 1 && toneCandidate != null) {
-                        ctx.addField("TL_messages_composeMessageWithAI", "tone", toneCandidate);
-                    }
+            }
+            if (!MappingContext.hasFieldNamed(scanner, tlCompDesc, "tone")) {
+                String toneCandidate = null;
+                int objCount = 0;
+                for (DexScanner.FieldInfo fi : scanner.getFields(tlCompDesc)) {
+                    if (fi.isStatic || fi.typeDesc == null || !fi.typeDesc.startsWith("L")) continue;
+                    if ("Ljava/lang/String;".equals(fi.typeDesc)) continue;
+                    if (tlTweDesc != null && tlTweDesc.equals(fi.typeDesc)) continue;
+                    toneCandidate = fi.name;
+                    objCount++;
+                }
+                if (objCount == 1 && toneCandidate != null) {
+                    ctx.addField("TL_messages_composeMessageWithAI", "tone", toneCandidate);
                 }
             }
         }
@@ -532,8 +528,7 @@ final class TgnetFieldResolver {
             MappingContext ctx,
             DexScanner scanner,
             String dialogSubDesc,
-            String dialogBase,
-            Integer matchedCtor) {
+            String dialogBase) {
         if (dialogSubDesc == null || dialogBase == null) return;
         if (!MappingContext.hasFieldNamed(scanner, dialogBase, "pinned")
                 || !MappingContext.hasFieldNamed(scanner, dialogBase, "unread_mark")) {
@@ -594,7 +589,7 @@ final class TgnetFieldResolver {
             ctx.addField("TLRPC$Dialog", "unread_count", ints.get(4));
             ctx.addField("TLRPC$Dialog", "unread_mentions_count", ints.get(5));
             ctx.addField("TLRPC$Dialog", "unread_reactions_count", ints.get(6));
-            if (matchedCtor != null && matchedCtor == 0xfc89f7f3 && ints.size() >= 8) {
+            if (ints.size() >= 8) {
                 ctx.addField("TLRPC$Dialog", "unread_poll_votes_count", ints.get(7));
             }
         }

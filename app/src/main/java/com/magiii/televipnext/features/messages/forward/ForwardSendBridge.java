@@ -31,24 +31,15 @@ final class ForwardSendBridge {
     private ForwardSendBridge() {}
 
     /**
-     * Resolved album-grouping targets on {@code SendMessagesHelper$SendMessageParams}.
-     * Modern Telegram 12/13+ groups server-ref albums via the {@code params} {@link HashMap}
-     * ({@code "groupId"} + {@code "final"}), while legacy/custom builds may expose direct
-     * {@code long groupId} and {@code boolean finalGroupMessage} fields.
+     * Resolved album-grouping target on {@code SendMessagesHelper$SendMessageParams}.
+     * Groups server-ref albums via the {@code params} {@link HashMap}
+     * ({@code "groupId"} + {@code "final"}).
      */
     static final class AlbumGroupingBinding {
-        final Field groupIdField;
-        final Field finalGroupField;
         final Field paramsMapField;
 
-        AlbumGroupingBinding(Field groupIdField, Field finalGroupField, Field paramsMapField) {
-            this.groupIdField = groupIdField;
-            this.finalGroupField = finalGroupField;
+        AlbumGroupingBinding(Field paramsMapField) {
             this.paramsMapField = paramsMapField;
-        }
-
-        boolean hasDirectFields() {
-            return groupIdField != null && finalGroupField != null;
         }
 
         boolean hasParamsMap() {
@@ -64,72 +55,49 @@ final class ForwardSendBridge {
         if (paramsCls == null) return null;
         return resolveAlbumGroupingBinding(
                 paramsCls,
-                Obfuscate.getFieldName("SendMessageParams", "groupId"),
-                Obfuscate.getFieldName("SendMessageParams", "finalGroupMessage"),
                 Obfuscate.getFieldName("SendMessageParams", "params"));
     }
 
     static AlbumGroupingBinding resolveAlbumGroupingBinding(
             Class<?> paramsCls,
-            String mappedGroupId,
-            String mappedFinalGroup,
             String mappedParamsMap) {
         if (paramsCls == null) return null;
-
-        Field groupIdField = findTypedField(paramsCls, mappedGroupId, "groupId", long.class);
-        Field finalGroupField = findTypedField(paramsCls, mappedFinalGroup, "finalGroupMessage", boolean.class);
-        if (groupIdField == null || finalGroupField == null) {
-            groupIdField = null;
-            finalGroupField = null;
-        }
 
         Field paramsMapField = findMapField(paramsCls, mappedParamsMap, "params");
         if (paramsMapField == null) {
             paramsMapField = findUniqueHashMapField(paramsCls);
         }
-
-        if (groupIdField == null && paramsMapField == null) {
+        if (paramsMapField == null) {
             return null;
         }
-        if (groupIdField != null) groupIdField.setAccessible(true);
-        if (finalGroupField != null) finalGroupField.setAccessible(true);
-        if (paramsMapField != null) paramsMapField.setAccessible(true);
-        return new AlbumGroupingBinding(groupIdField, finalGroupField, paramsMapField);
+        paramsMapField.setAccessible(true);
+        return new AlbumGroupingBinding(paramsMapField);
     }
 
     @SuppressWarnings("unchecked")
     static boolean applyAlbumGrouping(
             AlbumGroupingBinding binding, Object params, long groupId, boolean isFinal) {
-        if (binding == null || params == null || groupId == 0L) return false;
-        boolean applied = false;
+        if (binding == null || !binding.hasParamsMap() || params == null || groupId == 0L) return false;
         try {
-            if (binding.hasDirectFields()) {
-                binding.groupIdField.setLong(params, groupId);
-                binding.finalGroupField.setBoolean(params, isFinal);
-                applied = true;
+            Object existing = binding.paramsMapField.get(params);
+            HashMap<String, String> map;
+            if (existing instanceof HashMap) {
+                map = (HashMap<String, String>) existing;
+            } else {
+                map = new HashMap<>();
+                binding.paramsMapField.set(params, map);
             }
-            if (binding.hasParamsMap()) {
-                Object existing = binding.paramsMapField.get(params);
-                HashMap<String, String> map;
-                if (existing instanceof HashMap) {
-                    map = (HashMap<String, String>) existing;
-                } else {
-                    map = new HashMap<>();
-                    binding.paramsMapField.set(params, map);
-                }
-                map.put("groupId", Long.toString(groupId));
-                if (isFinal) {
-                    map.put("final", "1");
-                } else {
-                    map.remove("final");
-                }
-                applied = true;
+            map.put("groupId", Long.toString(groupId));
+            if (isFinal) {
+                map.put("final", "1");
+            } else {
+                map.remove("final");
             }
+            return true;
         } catch (Throwable t) {
             Logger.e(t);
             return false;
         }
-        return applied;
     }
 
     static boolean shouldAssignTopicReply(int msgObjIdx) {
@@ -653,7 +621,6 @@ final class ForwardSendBridge {
         if (!MappedReflect.setObject(smi, "SendingMediaInfo", "path", absPath)) {
             return null;
         }
-        MappedReflect.setObject(smi, "SendingMediaInfo", "originalPath", absPath);
         MappedReflect.setBoolean(smi, "SendingMediaInfo", "isVideo", isVideo);
         if (hasMediaSpoiler) {
             MappedReflect.setBoolean(smi, "SendingMediaInfo", "hasMediaSpoilers", true);
@@ -977,22 +944,6 @@ final class ForwardSendBridge {
         if (moCls != null && t == moCls) return true;
         if (t.getName().contains("MessageObject")) return true;
         return replyToTopMsg != null && t.isInstance(replyToTopMsg);
-    }
-
-    private static Field findTypedField(Class<?> cls, String mappedName, String rawName, Class<?> expectedType) {
-        if (!ForwardAsCopyAttribution.isEmptyStr(mappedName)) {
-            Field f = ReflectHelper.findFieldIfExists(cls, mappedName);
-            if (f != null && !Modifier.isStatic(f.getModifiers()) && f.getType() == expectedType) {
-                return f;
-            }
-        }
-        if (!rawName.equals(mappedName)) {
-            Field f = ReflectHelper.findFieldIfExists(cls, rawName);
-            if (f != null && !Modifier.isStatic(f.getModifiers()) && f.getType() == expectedType) {
-                return f;
-            }
-        }
-        return null;
     }
 
     private static Field findMapField(Class<?> cls, String mappedName, String rawName) {

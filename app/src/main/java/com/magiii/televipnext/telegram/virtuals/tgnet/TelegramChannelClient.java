@@ -937,22 +937,17 @@ public final class TelegramChannelClient {
             if (updatesCls == null) return;
 
             Object updates = null;
-            if (updatesCls.isInstance(response)) {
-                updates = response;
-            } else {
-                // Telegram 13.4+ wraps TLRPC$Updates inside ChatInviteJoinResult
-                for (Class<?> c = response.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
-                    for (Field f : c.getDeclaredFields()) {
-                        if (Modifier.isStatic(f.getModifiers())) continue;
-                        f.setAccessible(true);
-                        Object v = f.get(response);
-                        if (v != null && updatesCls.isInstance(v)) {
-                            updates = v;
-                            break;
-                        }
+            for (Class<?> c = response.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+                for (Field f : c.getDeclaredFields()) {
+                    if (Modifier.isStatic(f.getModifiers())) continue;
+                    f.setAccessible(true);
+                    Object v = f.get(response);
+                    if (v != null && updatesCls.isInstance(v)) {
+                        updates = v;
+                        break;
                     }
-                    if (updates != null) break;
                 }
+                if (updates != null) break;
             }
             if (updates == null) return;
 

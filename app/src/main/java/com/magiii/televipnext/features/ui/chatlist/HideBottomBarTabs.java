@@ -624,9 +624,6 @@ public class HideBottomBarTabs {
             m = ReflectHelper.findMethodExactIfExists(
                     cls, name, int.class, CharSequence.class, Runnable.class, boolean.class);
             if (m != null) return m;
-            m = ReflectHelper.findMethodExactIfExists(
-                    cls, name, int.class, CharSequence.class, boolean.class, Runnable.class);
-            if (m != null) return m;
         }
         return null;
     }
@@ -709,7 +706,7 @@ public class HideBottomBarTabs {
         showCallsTabField = Obfuscate.getFieldName("UserConfig", "showCallsTab");
         showOverflowMenuMethod = resolveExistingNoArgMethodName(
                 dialogsCls, Obfuscate.getMethodName("DialogsActivity", "showOverflowMenu"),
-                "showItemOptions", "showOverflowMenu");
+                "showItemOptions");
 
         itemOptionsCls = ClassLoad.getClass(ClassNames.ITEM_OPTIONS, Utils.classLoader, false);
         itemOptionsAddIconMethod = Obfuscate.getMethodName("ItemOptions", "addIconItem");
@@ -734,10 +731,10 @@ public class HideBottomBarTabs {
         fadeViewField = Obfuscate.getFieldName("MainTabsActivity", "fadeView");
         mainTabsShowFeedTabField = resolveExistingFieldName(
                 mainTabsCls, Obfuscate.getFieldName("MainTabsActivity", "showFeedTab"),
-                "newsTabShown", "showFeedTab");
+                "newsTabShown");
         mainTabsShowCallsTabField = resolveExistingFieldName(
                 mainTabsCls, Obfuscate.getFieldName("MainTabsActivity", "showCallsTab"),
-                "callsTabShown", "showCallsTab");
+                "callsTabShown");
         checkOptionalTabsMethod = mainTabsCls != null
                 ? resolveExistingNoArgMethodName(
                         mainTabsCls, Obfuscate.getMethodName("MainTabsActivity", "checkOptionalTabs"),

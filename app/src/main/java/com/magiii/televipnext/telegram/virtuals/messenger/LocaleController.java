@@ -102,8 +102,6 @@ public class LocaleController {
     private static Method formatDateOnlineMethod;
     private static boolean formatDateOnlineSwapped;
     private static Method formatUserStatus4Method;
-    private static Method formatUserStatus3Method;
-    private static Method formatUserStatus2Method;
 
     private static final String STRING_RESOURCE_IDS_ASSET = "string_resource_ids.bin";
     private static final int MAX_BINARY_STRING_ENTRIES = 200_000;
@@ -123,8 +121,6 @@ public class LocaleController {
                     formatDateOnlineMethod = null;
                     formatDateOnlineSwapped = false;
                     formatUserStatus4Method = null;
-                    formatUserStatus3Method = null;
-                    formatUserStatus2Method = null;
                     binaryResIdsLoaded = false;
                     binaryHashToResId = null;
                     GET_STRING_METHOD_CACHE.clear();
@@ -228,17 +224,6 @@ public class LocaleController {
                     localeCls, "si", methodName, String.class, int.class);
             if (strInt != null) {
                 Object res = strInt.invoke(null, key, resId);
-                if (res instanceof String && isValidLocalizedString((String) res)) {
-                    return (String) res;
-                }
-            }
-        } catch (Throwable ignored) {
-        }
-        try {
-            Method intStr = findCachedStaticStringMethod(
-                    localeCls, "is", methodName, int.class, String.class);
-            if (intStr != null) {
-                Object res = intStr.invoke(null, resId, key);
                 if (res instanceof String && isValidLocalizedString((String) res)) {
                     return (String) res;
                 }
@@ -380,12 +365,6 @@ public class LocaleController {
                 formatUserStatus4Method = findStaticByMappedOrUnique(
                         lcCls, mappedFus, "formatUserStatus", String.class,
                         int.class, userCls, boolean[].class, boolean[].class);
-                formatUserStatus3Method = findUniqueStaticMethod(
-                        lcCls, "formatUserStatus", String.class,
-                        int.class, userCls, boolean[].class);
-                formatUserStatus2Method = findUniqueStaticMethod(
-                        lcCls, "formatUserStatus", String.class,
-                        int.class, userCls);
             } catch (Throwable ignored) {
             }
             statusFormattersResolved = true;
@@ -515,14 +494,6 @@ public class LocaleController {
         try {
             if (formatUserStatus4Method != null) {
                 Object res = formatUserStatus4Method.invoke(null, currentAccount, tlUser, onlineFlag, null);
-                return res instanceof String ? (String) res : null;
-            }
-            if (formatUserStatus3Method != null) {
-                Object res = formatUserStatus3Method.invoke(null, currentAccount, tlUser, onlineFlag);
-                return res instanceof String ? (String) res : null;
-            }
-            if (formatUserStatus2Method != null) {
-                Object res = formatUserStatus2Method.invoke(null, currentAccount, tlUser);
                 return res instanceof String ? (String) res : null;
             }
         } catch (Throwable ignored) {

@@ -18,10 +18,6 @@ public final class MappingContext {
     public final Map<String, String> tlDiscriminatorMap;
     public final Set<String> missedSymbols = new LinkedHashSet<>();
 
-    public MappingContext(Map<String, String> classMap, Map<String, String> fieldMap, Map<String, String> methodMap) {
-        this(classMap, fieldMap, methodMap, new HashMap<>());
-    }
-
     public MappingContext(
             Map<String, String> classMap,
             Map<String, String> fieldMap,

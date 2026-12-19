@@ -38,8 +38,7 @@ public final class ThemeResolver {
                                     && !m.returnDesc.startsWith("Landroid/")
                                     && "Ljava/lang/Object;".equals(scanner.getSuperClass(m.returnDesc))
                                     && scanner.getFields(m.returnDesc).size() >= 10
-                                    && (scanner.findSingleMethod(themeDesc, true, "V", m.returnDesc, "Z", "Z") != null
-                                        || scanner.findSingleMethod(themeDesc, true, "V", m.returnDesc, "Z", "I", "Landroid/view/View;") != null)))
+                                    && scanner.findSingleMethod(themeDesc, true, "V", m.returnDesc, "Z", "Z") != null))
                         && m.getInsnsSize() > 0 && m.getInsnsSize() < 30) {
                     getThemeMethod = m.name;
                     themeInfoDesc = m.returnDesc;

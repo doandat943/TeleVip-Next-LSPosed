@@ -241,61 +241,8 @@ public final class ProfileResolver {
                         arrNames.add(f.name);
                     }
                 }
-                for (DexScanner.MethodInfo m : profileMethods) {
-                    if (m.isStatic || !"V".equals(m.returnDesc)) continue;
-                    boolean okSig = m.paramDescs.length == 0
-                            || (m.paramDescs.length == 1 && "Z".equals(m.paramDescs[0]));
-                    if (!okSig) continue;
-                    int sz = m.getInsnsSize();
-                    if (sz <= 0 || sz >= 350) continue;
-
-                    String matchedArr = null;
-                    for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(
-                            profileDesc, m.name, m.paramDescs, profileDesc)) {
-                        if (arrDesc.equals(rf.typeDesc)) {
-                            matchedArr = rf.name;
-                            break;
-                        }
-                    }
-                    if (matchedArr == null) continue;
-                    for (DexScanner.MethodRef mr : scanner.getCalledMethodsInMethod(profileDesc, m.name, m.paramDescs, null)) {
-                        boolean isSetText = "Z".equals(mr.returnDesc)
-                                && ((mr.paramDescs.length == 2
-                                        && "Ljava/lang/CharSequence;".equals(mr.paramDescs[0])
-                                        && "Z".equals(mr.paramDescs[1]))
-                                    || (mr.paramDescs.length == 1
-                                        && "Ljava/lang/CharSequence;".equals(mr.paramDescs[0])))
-                                && scanner.isSubclassOf(simpleTextViewDesc, mr.ownerDesc);
-                        if (isSetText) {
-                            onlineField = matchedArr;
-                            updateOnlineMethod = m.name;
-                            break;
-                        }
-                    }
-                    if (updateOnlineMethod != null) {
-                        ctx.addMethod("ProfileActivity", "updateOnlineTextView", updateOnlineMethod);
-                        break;
-                    }
-                }
-                if (updateOnlineMethod == null && MappingContext.hasMethodNamed(scanner, profileDesc, "updateOnlineText")) {
-                    ctx.addMethod("ProfileActivity", "updateOnlineTextView", "updateOnlineText");
-                }
-                String resolvedOnlineArr = arrNames.contains("onlineTextView") ? "onlineTextView" : onlineField;
-                String resolvedNameArr = null;
-                if (arrNames.contains("nameTextView")) {
-                    resolvedNameArr = "nameTextView";
-                } else if (resolvedOnlineArr != null) {
-                    if (arrNames.size() == 2) {
-                        resolvedNameArr = resolvedOnlineArr.equals(arrNames.get(0)) ? arrNames.get(1) : arrNames.get(0);
-                    } else if (bestUpdateData != null) {
-                        for (String cand : arrNames) {
-                            if (!resolvedOnlineArr.equals(cand) && bestUpdateData.readsFieldNamed(cand)) {
-                                resolvedNameArr = cand;
-                                break;
-                            }
-                        }
-                    }
-                }
+                String resolvedOnlineArr = arrNames.contains("onlineTextView") ? "onlineTextView" : null;
+                String resolvedNameArr = arrNames.contains("nameTextView") ? "nameTextView" : null;
                 // Classic / Forkgram fallback: nameTextView[] is uniquely the SimpleTextView[] queried for
                 // right-drawable badge coordinates (getRightDrawableX / getRightDrawableWidth).
                 if (resolvedNameArr == null && arrNames.size() >= 2) {
@@ -378,7 +325,6 @@ public final class ProfileResolver {
     public static void resolveProfileIdDc(MappingContext ctx, DexScanner scanner) {
         String profileDesc = DexScanner.javaToDesc(ClassNames.PROFILE_ACTIVITY);
         resolveProfileRowTargets(ctx, scanner, profileDesc);
-        resolveTextDetailCellFallback(ctx, scanner);
 
         // 5. Resolve photo + dc_id on User / UserProfilePhoto and Chat / ChatPhoto
         resolveEntityPhotoDc(ctx, scanner, ctx.resolvedDescOrRaw(ClassNames.TLRPC_USER), "TLRPC$User",
@@ -427,19 +373,16 @@ public final class ProfileResolver {
         }
         if (updRows == null) return;
 
-        // 1b. Resolve ProfileActivity#updateListAnimated(Z,Z) or (Z) for smooth DiffUtil section updates
+        // 1b. Resolve ProfileActivity#updateListAnimated(Z,Z) for smooth DiffUtil section updates
         if (!ctx.methodMap.containsKey("ProfileActivity#updateListAnimated")) {
             String updAnim = null;
             if (MappingContext.hasMethodNamed(scanner, profileDesc, "updateListAnimated")) {
                 updAnim = "updateListAnimated";
             } else {
-                String fallbackSingle = null;
                 for (DexScanner.MethodInfo m : scanner.getMethods(profileDesc)) {
                     if (m.codeOff == 0 || m.isStatic || !"V".equals(m.returnDesc)) continue;
-                    boolean isTwoBool = m.paramDescs.length == 2
-                            && "Z".equals(m.paramDescs[0]) && "Z".equals(m.paramDescs[1]);
-                    boolean isOneBool = m.paramDescs.length == 1 && "Z".equals(m.paramDescs[0]);
-                    if (!isTwoBool && !isOneBool) continue;
+                    if (m.paramDescs.length != 2
+                            || !"Z".equals(m.paramDescs[0]) || !"Z".equals(m.paramDescs[1])) continue;
                     boolean callsUpdRows = false;
                     for (DexScanner.MethodRef mr : scanner.getCalledMethodsInMethod(
                             profileDesc, m.name, m.paramDescs, profileDesc)) {
@@ -448,16 +391,10 @@ public final class ProfileResolver {
                             break;
                         }
                     }
-                    if (!callsUpdRows) continue;
-                    if (isTwoBool) {
+                    if (callsUpdRows) {
                         updAnim = m.name;
                         break;
-                    } else if (fallbackSingle == null) {
-                        fallbackSingle = m.name;
                     }
-                }
-                if (updAnim == null) {
-                    updAnim = fallbackSingle;
                 }
             }
             if (updAnim != null) {
@@ -589,21 +526,6 @@ public final class ProfileResolver {
         resolveAutomaticNativeIdDc(
                 ctx, scanner, profileDesc, laDesc, rowFieldSet,
                 bindCandidate, getTypeCandidate, syntheticRowGetters);
-    }
-
-    private static void resolveTextDetailCellFallback(MappingContext ctx, DexScanner scanner) {
-        if (ctx.classMap.containsKey(ClassNames.TEXT_DETAIL_CELL)) {
-            return;
-        }
-        String rawTdc = "Lorg/telegram/ui/Cells/TextDetailCell;";
-        if (!MappingContext.hasClass(scanner, rawTdc)) {
-            return;
-        }
-        String setTv = MappingContext.hasMethodNamed(scanner, rawTdc, "setTextAndValue")
-                ? "setTextAndValue"
-                : scanner.findSingleMethod(rawTdc, false, "V",
-                        "Ljava/lang/CharSequence;", "Ljava/lang/CharSequence;", "Z");
-        resolveTextDetailCellDetails(ctx, scanner, rawTdc, setTv);
     }
 
     private static void resolveTextDetailCellDetails(

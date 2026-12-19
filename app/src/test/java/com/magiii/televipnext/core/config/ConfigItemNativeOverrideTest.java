@@ -242,8 +242,7 @@ public class ConfigItemNativeOverrideTest {
                 ClientManager.Client.Nagram, Keys.MarkReadAfterSend);
         assertEquals("MarkReadAfterAction", markReadTarget.rowStringResKeys[0]);
         assertEquals("Nagram > Experimental > Ghost Mode", markReadTarget.sectionHint);
-        assertTrue(Arrays.asList(markReadTarget.fallbackClassNames)
-                .contains("tw.nekomimi.nekogram.settings.NekoGhostModeActivity"));
+        assertEquals("tw.nekomimi.nekogram.settings.GhostModeActivity", markReadTarget.targetClassName);
     }
 
     @Test
@@ -382,10 +381,9 @@ public class ConfigItemNativeOverrideTest {
     }
 
     @Test
-    public void resolveAvailableTargetFiltersMissingFlavorFragmentClasses() {
+    public void resolveAvailableTargetFiltersMissingFragmentClassesAndFallsBack() {
         ClassLoader cl = ConfigItemNativeOverrideTest.class.getClassLoader();
         NativeFeatureTarget missingOnly = NativeFeatureTarget.fragment("com.example.DoesNotExist")
-                .optionalInFlavor()
                 .build();
         assertNull(NativeMutualExclusionEngine.resolveAvailableTarget(missingOnly, cl));
 
@@ -394,7 +392,6 @@ public class ConfigItemNativeOverrideTest {
         assertEquals(present, NativeMutualExclusionEngine.resolveAvailableTarget(present, cl));
 
         NativeFeatureTarget fallbackToPresent = NativeFeatureTarget.fragment("com.example.DoesNotExist")
-                .optionalInFlavor()
                 .fallback(present)
                 .build();
         assertEquals(present, NativeMutualExclusionEngine.resolveAvailableTarget(fallbackToPresent, cl));
@@ -404,14 +401,6 @@ public class ConfigItemNativeOverrideTest {
                 .fallback(present)
                 .build();
         assertEquals(present, NativeMutualExclusionEngine.resolveAvailableTarget(missingRegistry, cl));
-
-        // Optional target with an unmapped static cache key is skipped on older client builds
-        NativeFeatureTarget optionalUnmappedCache = NativeFeatureTarget.fragment(ConfigItemNativeOverrideTest.class.getName())
-                .optionalInFlavor()
-                .nativeConfig(NativeConfigBinding.sharedPrefsBool("globalConfig", "alwaysShowDownloadIcon", false)
-                        .withStaticCache(NativeMappingKeys.NULLGRAM_ALWAYS_SHOW_DOWNLOAD_ICON))
-                .build();
-        assertNull(NativeMutualExclusionEngine.resolveAvailableTarget(optionalUnmappedCache, cl));
     }
 
     @Test

@@ -9,7 +9,6 @@ import com.magiii.televipnext.core.config.ConfigManager;
 import com.magiii.televipnext.xposed.BaseMethodHook;
 import com.magiii.televipnext.core.calendar.ConverterCalendar;
 import com.magiii.televipnext.xposed.pipelines.OutgoingRpcPipeline;
-import com.magiii.televipnext.xposed.pipelines.SendMessagePipeline;
 import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.i18n.Translator;
 import com.magiii.televipnext.core.logging.Logger;
@@ -290,41 +289,6 @@ public class EditHistory {
                     }
                 });
             }
-
-            SendMessagePipeline.register("save_edits_send_params", SendMessagePipeline.PRIORITY_SAVE_EDITS, ctx -> {
-                try {
-                    if (ConfigManager.editHistory == null || !ConfigManager.editHistory.isEnable()) {
-                        return;
-                    }
-                    Object params = ctx.sendParams;
-                    Object editingMsgObj = MappedReflect.getObjectOptional(params, "SendMessageParams", "editingMessageObject");
-                    if (editingMsgObj == null) return;
-
-                    TLRPC.Message owner = new MessageObject(editingMsgObj).getMessageOwner();
-                    if (owner == null || owner.get_Message() == null) return;
-
-                    Object rawOwner = owner.get_Message();
-                    int msgId = owner.getId();
-                    long dialogId = resolveDialogId(rawOwner);
-                    String oldText = safeString(getMsgText(rawOwner));
-                    String oldMediaSummary = DeletedMessageStorage.describeMessageMedia(rawOwner);
-                    String oldMediaFp = computeMediaFingerprint(rawOwner, oldMediaSummary);
-                    String newText = MappedReflect.getString(params, "SendMessageParams", "message");
-                    if (newText == null) {
-                        newText = MappedReflect.getString(params, "SendMessageParams", "caption");
-                    }
-                    String safeNewText = newText != null ? newText : "";
-
-                    if (msgId > 0 && dialogId != 0L && shouldRecordEdit(oldText, safeNewText, oldMediaFp, oldMediaFp)) {
-                        long senderId = resolveSenderId(ctx.account, rawOwner, dialogId);
-                        persistEditToVault(ctx.account, dialogId, msgId, senderId,
-                                oldText, safeNewText, isChannelMessage(rawOwner),
-                                oldMediaSummary, oldMediaSummary, "");
-                    }
-                } catch (Throwable t) {
-                    Logger.e(t);
-                }
-            });
 
             Class<?> smhClass = ClassLoad.getClass(ClassNames.SEND_MESSAGES_HELPER, Utils.classLoader, false);
             if (smhClass != null) {

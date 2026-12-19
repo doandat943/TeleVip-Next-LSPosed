@@ -37,16 +37,6 @@ public final class ControllersResolver {
                 String msgCtrlDesc,
                 String tlObjectDesc,
                 String sponsoredReqDescHint,
-                boolean tgnetObfuscated) {
-            this(userConfigDesc, msgStorageDesc, msgCtrlDesc, tlObjectDesc, sponsoredReqDescHint, tgnetObfuscated, null);
-        }
-
-        public ControllerTargets(
-                String userConfigDesc,
-                String msgStorageDesc,
-                String msgCtrlDesc,
-                String tlObjectDesc,
-                String sponsoredReqDescHint,
                 boolean tgnetObfuscated,
                 String[] deleteMessagesParamDescs) {
             this.userConfigDesc = userConfigDesc;
@@ -272,27 +262,6 @@ public final class ControllersResolver {
         MessagesStorageResolver.resolveMessagesStorageSecretMediaCleanup(ctx, scanner, msgStorageDesc);
 
         String tlMsgsDesc = ctx.resolvedDescOrRaw(ClassNames.TL_MESSAGES_MESSAGES);
-        if (!MappingContext.hasClass(scanner, tlMsgsDesc) && tlObjectDesc != null) {
-            final String tlObjForMsgs = tlObjectDesc;
-            String resolvedMsgsSuper = scanner.findClassByPredicate(null, (desc, fields, methods) -> {
-                if (!scanner.isSubclassOf(desc, tlObjForMsgs)) return false;
-                for (DexScanner.MethodInfo m : methods) {
-                    if (m.codeOff == 0) continue;
-                    if (m.containsConstInt(0x8c718e87) || m.containsConstInt(0xc776ba4e)) {
-                        String sup = scanner.getSuperClass(desc);
-                        return sup != null && !tlObjForMsgs.equals(sup) && scanner.isSubclassOf(sup, tlObjForMsgs);
-                    }
-                }
-                return false;
-            });
-            if (resolvedMsgsSuper != null) {
-                String sup = scanner.getSuperClass(resolvedMsgsSuper);
-                if (sup != null) {
-                    tlMsgsDesc = sup;
-                    ctx.addClass(ClassNames.TL_MESSAGES_MESSAGES, tlMsgsDesc);
-                }
-            }
-        }
         DexScanner.MethodInfo bestPutMsgs = null;
         boolean rawPutMsgs = false;
         for (DexScanner.MethodInfo m : scanner.getMethods(msgStorageDesc)) {
@@ -431,21 +400,11 @@ public final class ControllersResolver {
             String getChatBoxed = scanner.findSingleMethod(msgCtrlDesc, false, tlChatDesc, "Ljava/lang/Long;");
             if (getChatBoxed != null) {
                 ctx.addMethod("MessagesController", "getChat", getChatBoxed);
-            } else {
-                String getChatPrim = scanner.findSingleMethod(msgCtrlDesc, false, tlChatDesc, "J");
-                if (getChatPrim != null) {
-                    ctx.addMethod("MessagesController", "getChat", getChatPrim);
-                }
             }
         }
         String getUserBoxed = scanner.findSingleMethod(msgCtrlDesc, false, tlUserDesc, "Ljava/lang/Long;");
         if (getUserBoxed != null) {
             ctx.addMethod("MessagesController", "getUser", getUserBoxed);
-        } else {
-            String getUserPrim = scanner.findSingleMethod(msgCtrlDesc, false, tlUserDesc, "J");
-            if (getUserPrim != null) {
-                ctx.addMethod("MessagesController", "getUser", getUserPrim);
-            }
         }
 
         String inputUserDesc = ctx.resolvedDescOrRaw(ClassNames.TLRPC_INPUT_USER);
@@ -469,13 +428,6 @@ public final class ControllersResolver {
         }
 
         String userFullDesc = ctx.resolvedDescOrRaw(ClassNames.TLRPC_USER_FULL);
-        if (!MappingContext.hasClass(scanner, userFullDesc)) {
-            String resolvedUf = TgnetCoreResolver.resolveObfuscatedUserFull(
-                    ctx, scanner, msgCtrlDesc, tlObjectDesc);
-            if (resolvedUf != null) {
-                userFullDesc = resolvedUf;
-            }
-        }
         String getUserFullM = ctx.methodMap.get("MessagesController#getUserFull");
         String isUserNoForwardsM = null;
         if (MappingContext.hasClass(scanner, userFullDesc)) {
@@ -638,9 +590,6 @@ public final class ControllersResolver {
         String inputChanChat = scanner.findSingleMethod(msgCtrlDesc, true, inputChanDesc, chatDescResolved);
         if (inputChanChat != null) {
             ctx.addMethod("MessagesController", "getInputChannel", inputChanChat);
-        } else {
-            ctx.addMethod("MessagesController", "getInputChannel",
-                    scanner.findSingleMethod(msgCtrlDesc, true, inputChanDesc, "J"));
         }
         if (inputPeerDesc != null) {
             String inputChanPeer = scanner.findSingleMethod(msgCtrlDesc, true, inputChanDesc, inputPeerDesc);
@@ -661,9 +610,6 @@ public final class ControllersResolver {
         String getEncChatMeth = MappingContext.hasMethodNamed(scanner, msgCtrlDesc, "getEncryptedChat")
                 ? "getEncryptedChat"
                 : scanner.findSingleMethod(msgCtrlDesc, false, resolvedEncChatDesc, "Ljava/lang/Integer;");
-        if (getEncChatMeth == null) {
-            getEncChatMeth = scanner.findSingleMethod(msgCtrlDesc, false, resolvedEncChatDesc, "I");
-        }
         if (getEncChatMeth != null) {
             ctx.addMethod("MessagesController", "getEncryptedChat", getEncChatMeth);
         }

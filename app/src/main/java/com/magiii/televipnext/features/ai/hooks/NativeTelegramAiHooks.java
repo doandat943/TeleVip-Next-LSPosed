@@ -109,16 +109,13 @@ public final class NativeTelegramAiHooks {
     }
 
     /**
-     * Extracts a normalized tone or custom-prompt instruction from either a legacy {@link String}
-     * or Telegram 13.4.6+ {@code TL_aicompose$InputAiComposeTone} subclass
+     * Extracts a normalized tone or custom-prompt instruction from a
+     * {@code TL_aicompose$InputAiComposeTone} subclass
      * ({@code inputAiComposeToneDefault}, {@code inputAiComposeToneSingleUse},
      * {@code inputAiComposeToneSlug}).
      */
     public static String extractToneDescriptor(Object rawTone) {
         if (rawTone == null) return "";
-        if (rawTone instanceof String) {
-            return ((String) rawTone).trim();
-        }
         String customPrompt = readDirectStringField(rawTone, "custom_prompt");
         if (!customPrompt.isEmpty()) {
             return CUSTOM_TONE_PREFIX + customPrompt;

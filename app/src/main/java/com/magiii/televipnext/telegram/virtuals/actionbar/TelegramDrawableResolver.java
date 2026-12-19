@@ -14,13 +14,7 @@ public class TelegramDrawableResolver {
 
     public static int getIconSettings() {
         if (cachedIcon != null) return cachedIcon;
-        int resolved = resolveDrawableId(
-                "msg_settings",
-                "msg_settings_old",
-                "msg_settings_ny",
-                "msg_settings_14",
-                "msg_settings_hw"
-        );
+        int resolved = resolveDrawableId("msg_settings");
         if (resolved != 0) {
             cachedIcon = resolved;
         }

@@ -232,21 +232,13 @@ public class MessagesController {
         if (messagesController == null || chatId == 0) return null;
         Class<?> cls = messagesController.getClass();
         String mapped = Obfuscate.getMethodName("MessagesController", "getEncryptedChat");
-        if (mapped != null && !mapped.isEmpty()) {
-            if (ReflectHelper.findMethodExactIfExists(cls, mapped, Integer.class) != null) {
-                return ReflectHelper.callMethod(messagesController, mapped, Integer.valueOf(chatId));
-            }
-            if (ReflectHelper.findMethodExactIfExists(cls, mapped, int.class) != null) {
-                return ReflectHelper.callMethod(messagesController, mapped, chatId);
-            }
+        if (mapped != null && !mapped.isEmpty()
+                && ReflectHelper.findMethodExactIfExists(cls, mapped, Integer.class) != null) {
+            return ReflectHelper.callMethod(messagesController, mapped, Integer.valueOf(chatId));
         }
-        if (!"getEncryptedChat".equals(mapped)) {
-            if (ReflectHelper.findMethodExactIfExists(cls, "getEncryptedChat", Integer.class) != null) {
-                return ReflectHelper.callMethod(messagesController, "getEncryptedChat", Integer.valueOf(chatId));
-            }
-            if (ReflectHelper.findMethodExactIfExists(cls, "getEncryptedChat", int.class) != null) {
-                return ReflectHelper.callMethod(messagesController, "getEncryptedChat", chatId);
-            }
+        if (!"getEncryptedChat".equals(mapped)
+                && ReflectHelper.findMethodExactIfExists(cls, "getEncryptedChat", Integer.class) != null) {
+            return ReflectHelper.callMethod(messagesController, "getEncryptedChat", Integer.valueOf(chatId));
         }
         return null;
     }

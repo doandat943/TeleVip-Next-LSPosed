@@ -15,7 +15,6 @@ public final class LoginAuthResolver {
 
     private static final String ANCHOR_ON_AUTH_SUCCESS = "onAuthSuccess future_auth_token is empty";
     private static final String ANCHOR_SMS_FEE = "SMSFee3TextDays";
-    private static final String ANCHOR_SMS_FEE_ALT = "SMSFeePurchaseTextDays";
 
     private LoginAuthResolver() {}
 
@@ -62,13 +61,8 @@ public final class LoginAuthResolver {
             return raw;
         }
         if (baseFragmentDesc == null) return null;
-        String found = MappingContext.findClassByStringsWithFallback(
+        return MappingContext.findClassByStringsWithFallback(
                 scanner, "Lorg/telegram/ui/", baseFragmentDesc, ANCHOR_ON_AUTH_SUCCESS);
-        if (found == null) {
-            found = MappingContext.findClassByStringsWithFallback(
-                    scanner, "Lorg/telegram/ui/", baseFragmentDesc, "saved_tokens_login");
-        }
-        return found;
     }
 
     private static void resolveLoginActivityMethods(
@@ -133,24 +127,10 @@ public final class LoginAuthResolver {
             superDesc = null;
         }
         String byStr = scanner.findClassByStrings(null, superDesc, ANCHOR_SMS_FEE);
-        if (byStr == null) {
-            byStr = scanner.findClassByStrings(null, superDesc, ANCHOR_SMS_FEE_ALT);
-        }
         if (byStr != null && hasLoginActivityCtor(scanner.getMethods(byStr), loginActDesc)) {
             return byStr;
         }
-        AtomicReference<String> matched = new AtomicReference<>();
-        scanner.findClassByPredicate(null, superDesc, (desc, fields, methods) -> {
-            if (!hasLoginActivityCtor(methods, loginActDesc)) return false;
-            for (DexScanner.MethodInfo m : methods) {
-                if (m.usesString(ANCHOR_SMS_FEE) || m.usesString(ANCHOR_SMS_FEE_ALT)) {
-                    matched.set(desc);
-                    return true;
-                }
-            }
-            return false;
-        });
-        return matched.get();
+        return null;
     }
 
     private static void resolveBuildVarsCredentials(

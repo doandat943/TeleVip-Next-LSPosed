@@ -11,15 +11,11 @@ import com.magiii.televipnext.telegram.obfuscate.auto.MappingContext;
 public final class VoiceTranscribeResolver {
 
     private static final String ANCHOR_SENDING_TRANSCRIPTION = "sending Transcription request, msg_id=";
-    private static final String ANCHOR_TRANSCRIPTION_SENT = "Transcription request sent, received final=";
 
     private VoiceTranscribeResolver() {}
 
     public static void resolveTranscribeButton(MappingContext ctx, DexScanner scanner) {
         String tbDesc = scanner.findClassByStrings(null, null, ANCHOR_SENDING_TRANSCRIPTION);
-        if (tbDesc == null) {
-            tbDesc = scanner.findClassByStrings(null, null, ANCHOR_TRANSCRIPTION_SENT);
-        }
         if (tbDesc == null) return;
 
         ctx.addClass(ClassNames.TRANSCRIBE_BUTTON, tbDesc);
@@ -29,9 +25,8 @@ public final class VoiceTranscribeResolver {
         String ucDesc = ctx.resolvedDescOrRaw(ClassNames.USER_CONFIG);
         String ucIsPrem = ctx.methodMap.getOrDefault("UserConfig#isPremium", "isPremium");
         String cmDesc = ctx.resolvedDescOrRaw(ClassNames.CONNECTIONS_MANAGER);
-        String cmSend = ctx.methodMap.getOrDefault("ConnectionsManager#sendRequest", "sendRequest");
 
-        DexScanner.MethodInfo tpMethod = findTranscribePressed(scanner, tbDesc, moDesc, cmDesc, cmSend);
+        DexScanner.MethodInfo tpMethod = findTranscribePressed(scanner, tbDesc, moDesc);
         if (tpMethod != null) {
             ctx.addMethod("TranscribeButton", "transcribePressed", tpMethod.name);
         }
@@ -159,23 +154,12 @@ public final class VoiceTranscribeResolver {
     }
 
     private static DexScanner.MethodInfo findTranscribePressed(
-            DexScanner scanner, String tbDesc, String moDesc, String cmDesc, String cmSend) {
+            DexScanner scanner, String tbDesc, String moDesc) {
         for (DexScanner.MethodInfo m : scanner.getMethods(tbDesc)) {
             if (m.isStatic && "V".equals(m.returnDesc) && m.paramDescs.length >= 3
                     && moDesc.equals(m.paramDescs[0]) && "Z".equals(m.paramDescs[1])
                     && m.usesString(ANCHOR_SENDING_TRANSCRIPTION)) {
                 return m;
-            }
-        }
-        for (DexScanner.MethodInfo m : scanner.getMethods(tbDesc)) {
-            if (!m.isStatic || !"V".equals(m.returnDesc) || m.paramDescs.length < 3
-                    || !moDesc.equals(m.paramDescs[0]) || !"Z".equals(m.paramDescs[1])) {
-                continue;
-            }
-            for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(tbDesc, m.name, m.paramDescs, cmDesc)) {
-                if (cmSend.equals(ref.name)) {
-                    return m;
-                }
             }
         }
         return null;

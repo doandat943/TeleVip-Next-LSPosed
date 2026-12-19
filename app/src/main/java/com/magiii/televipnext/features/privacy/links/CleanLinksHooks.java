@@ -674,14 +674,7 @@ public final class CleanLinksHooks {
             try {
                 m.setAccessible(true);
                 BYPASS_PREVIEW.set(Boolean.TRUE);
-                int pc = m.getParameterCount();
-                if (pc == 4) {
-                    m.invoke(null, ctx, url, Boolean.FALSE, null);
-                } else if (pc == 3) {
-                    m.invoke(null, ctx, url, Boolean.FALSE);
-                } else {
-                    m.invoke(null, ctx, url);
-                }
+                m.invoke(null, ctx, url, Boolean.FALSE, null);
                 return true;
             } catch (Throwable ignored) {
             } finally {
@@ -712,12 +705,6 @@ public final class CleanLinksHooks {
             Method m4 = ReflectHelper.findMethodExactIfExists(
                     browserCls, name, Context.class, String.class, boolean.class, String.class);
             if (m4 != null && Modifier.isStatic(m4.getModifiers())) return m4;
-            Method m3 = ReflectHelper.findMethodExactIfExists(
-                    browserCls, name, Context.class, String.class, boolean.class);
-            if (m3 != null && Modifier.isStatic(m3.getModifiers())) return m3;
-            Method m2 = ReflectHelper.findMethodExactIfExists(
-                    browserCls, name, Context.class, String.class);
-            if (m2 != null && Modifier.isStatic(m2.getModifiers())) return m2;
         }
         return null;
     }

@@ -49,7 +49,6 @@ final class MessageBubbleReflect {
     private static volatile Method cachedThemeGetDrawable;
     private static volatile boolean themeGetDrawableScanned = false;
     private static volatile Method cachedMdSetTop8;
-    private static volatile Method cachedMdSetTop5;
     private static volatile boolean mdSetTopScanned = false;
     private static volatile Field cachedMdPaintField;
     private static volatile boolean mdPaintFieldScanned = false;
@@ -710,19 +709,13 @@ final class MessageBubbleReflect {
                         && pts[6] == boolean.class && pts[7] == boolean.class) {
                     m.setAccessible(true);
                     cachedMdSetTop8 = m;
-                } else if (pts.length == 5
-                        && pts[0] == int.class && pts[1] == int.class && pts[2] == int.class
-                        && pts[3] == boolean.class && pts[4] == boolean.class) {
-                    m.setAccessible(true);
-                    cachedMdSetTop5 = m;
+                    break;
                 }
             }
         }
         try {
             if (cachedMdSetTop8 != null) {
                 cachedMdSetTop8.invoke(md, topY, displayW, displayH, displayH, 0, 0, isTopNear, isBottomNear);
-            } else if (cachedMdSetTop5 != null) {
-                cachedMdSetTop5.invoke(md, topY, displayW, displayH, isTopNear, isBottomNear);
             }
         } catch (Throwable ignored) {}
     }
@@ -807,22 +800,6 @@ final class MessageBubbleReflect {
                 mdCls, "MessageDrawable", "overrideRoundRadius", int.class);
         cachedMdOverrideColorField = findMutableInstanceField(
                 mdCls, "MessageDrawable", "overrideColor", Integer.class);
-        if (cachedMdOverrideColorField == null) {
-            // Fallback: single non-static Integer field on MessageDrawable
-            Field single = null;
-            int count = 0;
-            for (Field f : mdCls.getDeclaredFields()) {
-                int mod = f.getModifiers();
-                if (!Modifier.isStatic(mod) && !Modifier.isFinal(mod) && f.getType() == Integer.class) {
-                    single = f;
-                    count++;
-                }
-            }
-            if (count == 1 && single != null) {
-                single.setAccessible(true);
-                cachedMdOverrideColorField = single;
-            }
-        }
     }
 
     private static Field findMutableInstanceField(

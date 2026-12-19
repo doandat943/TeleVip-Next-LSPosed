@@ -551,10 +551,6 @@ public final class LiquidGlassResolver {
             ctx.addField("DialogsActivity", "searchProgress", "searchAnimationProgress");
             return;
         }
-        if (MappingContext.hasFieldNamed(scanner, daDesc, "searchProgress")) {
-            ctx.addField("DialogsActivity", "searchProgress", "searchProgress");
-            return;
-        }
         Set<String> cvReadFloats = new HashSet<>();
         if (cvDesc != null) {
             for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(

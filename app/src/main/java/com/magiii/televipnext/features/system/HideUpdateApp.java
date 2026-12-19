@@ -203,9 +203,6 @@ public class HideUpdateApp {
             String setNewVer = Obfuscate.getMethodName("SharedConfig", "setNewAppVersionAvailable");
             Method setter = ReflectHelper.findMethodExactIfExists(
                     sharedConfigClass, setNewVer, tlAppUpdateClass);
-            if (setter == null) {
-                setter = findVoidOrBoolUpdateSetter(sharedConfigClass, setNewVer, tlAppUpdateClass);
-            }
             if (setter != null) {
                 XposedCompat.hookMethod(setter, hideUpdateHook);
                 hooked = true;
@@ -264,24 +261,12 @@ public class HideUpdateApp {
             String name = m.getName();
             if ((mappedCheck != null && !mappedCheck.isEmpty() && mappedCheck.equals(name))
                     || (mappedInternal != null && !mappedInternal.isEmpty() && mappedInternal.equals(name))
-                    || "checkUpdate".equals(name)
-                    || "checkAppUpdate".equals(name)) {
+                    || "checkUpdate".equals(name)) {
                 m.setAccessible(true);
                 found.add(m);
             }
         }
         return new ArrayList<>(found);
-    }
-
-    private static Method findVoidOrBoolUpdateSetter(Class<?> cls, String mappedName, Class<?> tlAppUpdateCls) {
-        for (String name : new String[]{mappedName, "setNewAppVersionAvailable"}) {
-            if (name == null || name.isEmpty()) continue;
-            Method m = ReflectHelper.findMethodInHierarchy(cls, name, tlAppUpdateCls);
-            if (m != null) return m;
-            m = ReflectHelper.findMethodInHierarchy(cls, name, tlAppUpdateCls, boolean.class);
-            if (m != null) return m;
-        }
-        return null;
     }
 
     static List<Method> findCheckAppUpdateMethods(Class<?> launchCls, String mappedName) {

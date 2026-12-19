@@ -158,13 +158,6 @@ public class AlwaysShowProxy {
                         }
                         ProxyEntry entry = ENTRIES.get(param.thisObject);
                         if (entry != null) {
-                            Object topBarDrawable = entry.topBarDrawableRef != null ? entry.topBarDrawableRef.get() : null;
-                            if (setConnectedMethod == null && topBarDrawable != null) {
-                                Object nativeDrawable = ReflectHelper.getObjectField(param.thisObject, proxyDrawableField);
-                                if (nativeDrawable != null) {
-                                    syncDrawableStateByFields(nativeDrawable, topBarDrawable);
-                                }
-                            }
                             syncVisibility(param.thisObject);
                         }
                     }
@@ -257,8 +250,6 @@ public class AlwaysShowProxy {
         proxySubItemField = Obfuscate.getFieldName("DialogsActivity", "proxySubItem");
 
         if (proxyDrawableCls == null || ReflectHelper.findFieldIfExists(dialogsCls, proxyDrawableField) == null) {
-            Class<?> fallbackDrawableCls = null;
-            String fallbackFieldName = null;
             for (Field f : dialogsCls.getDeclaredFields()) {
                 if (Modifier.isStatic(f.getModifiers())) continue;
                 Class<?> ft = f.getType();
@@ -271,51 +262,12 @@ public class AlwaysShowProxy {
                     setConnectedMethod = m.getName();
                     break;
                 }
-                if (fallbackDrawableCls == null && isLikelyInlinedProxyDrawable(ft)) {
-                    fallbackDrawableCls = ft;
-                    fallbackFieldName = f.getName();
-                }
-            }
-            if (proxyDrawableCls == null && fallbackDrawableCls != null) {
-                proxyDrawableCls = fallbackDrawableCls;
-                proxyDrawableField = fallbackFieldName;
-                setConnectedMethod = null;
             }
         } else if (setConnectedMethod == null
                 || ReflectHelper.findMethodExactIfExists(
                         proxyDrawableCls, setConnectedMethod, boolean.class, boolean.class, boolean.class) == null) {
             Method m = findTripleBooleanVoidMethod(proxyDrawableCls);
             setConnectedMethod = m != null ? m.getName() : null;
-        }
-    }
-
-    private static boolean isLikelyInlinedProxyDrawable(Class<?> cls) {
-        boolean hasDrawableSetter = false;
-        int nonSyntheticMethods = 0;
-        for (Method m : cls.getDeclaredMethods()) {
-            if (Modifier.isStatic(m.getModifiers()) || m.isSynthetic()) continue;
-            nonSyntheticMethods++;
-            Class<?>[] p = m.getParameterTypes();
-            if (m.getReturnType() == void.class && p.length == 1 && p[0] == Drawable.class) {
-                hasDrawableSetter = true;
-            }
-        }
-        return hasDrawableSetter && nonSyntheticMethods <= 10;
-    }
-
-    private static void syncDrawableStateByFields(Object src, Object dst) {
-        if (src == null || dst == null || proxyDrawableCls == null) return;
-        for (Field f : proxyDrawableCls.getDeclaredFields()) {
-            if (Modifier.isStatic(f.getModifiers())) continue;
-            Class<?> ft = f.getType();
-            if (!ft.isPrimitive()) continue;
-            try {
-                f.setAccessible(true);
-                f.set(dst, f.get(src));
-            } catch (Throwable ignored) {}
-        }
-        if (dst instanceof Drawable) {
-            ((Drawable) dst).invalidateSelf();
         }
     }
 
@@ -400,8 +352,6 @@ public class AlwaysShowProxy {
                 boolean enabled = state != null && state[0];
                 boolean connected = state != null && state[1];
                 ReflectHelper.callMethod(topBarDrawable, setConnectedMethod, enabled, connected, false);
-            } else {
-                syncDrawableStateByFields(nativeDrawable, topBarDrawable);
             }
 
             Method addItemMethod = resolveAddItemDrawableMethod(actionBarMenu.getClass());

@@ -93,7 +93,7 @@ final class BubbleSideButtonHost {
         }
     }
 
-    static void onAfterCellDraw(View cell, Canvas canvas, boolean inOutboundsCanvas) {
+    static void onAfterCellDraw(View cell, Canvas canvas) {
         List<BubbleSideButton.Action> snapshot = ACTIONS;
         if (snapshot.isEmpty() || cell == null || canvas == null) return;
         if (MessageBubblePipeline.isOverlaysSuppressed(cell)) {
@@ -194,15 +194,8 @@ final class BubbleSideButtonHost {
         float iconSizePx = MessageBubblePipeline.dpf(ctx, ICON_SIZE_DP);
         boolean anyLoading = false;
 
-        boolean translatedFallback = !inOutboundsCanvas && padTop != 0f;
-        if (translatedFallback) {
-            canvas.save();
-            canvas.translate(0f, padTop);
-        }
-
         st.clearRenderedSlots();
-        try {
-            for (int i = 0; i < count; i++) {
+        for (int i = 0; i < count; i++) {
                 BubbleSideButton.SlotLayout layout = layouts[i];
                 if (layout == null || !layout.visible) continue;
 
@@ -295,12 +288,7 @@ final class BubbleSideButtonHost {
                     canvas.restore();
                 }
 
-                st.addRenderedSlot(layout, action);
-            }
-        } finally {
-            if (translatedFallback) {
-                canvas.restore();
-            }
+            st.addRenderedSlot(layout, action);
         }
 
         if (anyLoading) {

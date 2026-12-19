@@ -4,7 +4,6 @@ import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.features.chats.LocalFolderOrder;
 import com.magiii.televipnext.features.stories.StoryPostingPremiumGuard;
 import com.magiii.televipnext.core.classes.ClassNames;
-import com.magiii.televipnext.telegram.clients.ClientManager;
 import com.magiii.televipnext.core.config.ConfigManager;
 import com.magiii.televipnext.xposed.BaseMethodHook;
 import com.magiii.televipnext.features.stories.EnableSavingStories;
@@ -125,11 +124,8 @@ public class TelePremium {
     private static void hookIMeForkPremiumPreference() {
         if (forkPremiumHookInstalled) return;
         try {
-            boolean isIMeClient = ClientManager.is(ClientManager.Client.iMe)
-                    || ClientManager.is(ClientManager.Client.iMeWeb);
             Class<?> forkPremiumPrefCls = ClassLoad.getMappedClass(
-                    MappingKeys.OWNER_IME_FORK_PREMIUM_PREFERENCE,
-                    isIMeClient ? "com.iMe.storage.data.locale.prefs.impl.ForkPremiumPreference" : null);
+                    MappingKeys.OWNER_IME_FORK_PREMIUM_PREFERENCE, null);
             if (forkPremiumPrefCls == null) return;
 
             Method isPremMethod = resolveBooleanMethod(
@@ -161,11 +157,8 @@ public class TelePremium {
     private static void hookIMeForkPremiumHelper() {
         if (iMeAnyAccountHookInstalled) return;
         try {
-            boolean isIMeClient = ClientManager.is(ClientManager.Client.iMe)
-                    || ClientManager.is(ClientManager.Client.iMeWeb);
             Class<?> helperCls = ClassLoad.getMappedClass(
-                    MappingKeys.OWNER_IME_FORK_PREMIUM_HELPER,
-                    isIMeClient ? "com.iMe.utils.helper.ForkPremiumHelper" : null);
+                    MappingKeys.OWNER_IME_FORK_PREMIUM_HELPER, null);
             if (helperCls == null) return;
 
             Method target = resolveBooleanMethod(

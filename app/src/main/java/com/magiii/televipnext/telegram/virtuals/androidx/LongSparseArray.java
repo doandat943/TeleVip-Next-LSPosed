@@ -60,9 +60,6 @@ public class LongSparseArray {
     public boolean remove(long key) {
         if (longSparseArray == null) return false;
         Method m = findMethod("remove", long.class);
-        if (m == null) {
-            m = findMethod("delete", long.class);
-        }
         if (m == null) return false;
         try {
             m.invoke(longSparseArray, key);

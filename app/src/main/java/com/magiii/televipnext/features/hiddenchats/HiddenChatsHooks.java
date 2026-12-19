@@ -233,14 +233,6 @@ public final class HiddenChatsHooks {
         // Propagate pinned drag-reorder swaps from filtered copy back to Telegram's backing dialogs ArrayList
         Class<?> moveOwnerCls = ClassLoad.getClass(ClassNames.DIALOGS_MOVE_OWNER, Utils.classLoader, false);
         String moveName = Obfuscate.getMethodName("DialogsMoveOwner", "moveDialogs");
-        if (moveOwnerCls == null || moveName == null || moveName.isEmpty()) {
-            Class<?> legacyAdapterCls = ClassLoad.getClass(ClassNames.DIALOGS_ADAPTER, Utils.classLoader, false);
-            String legacyMoveName = Obfuscate.getMethodName("DialogsAdapter", "moveDialogs");
-            if (legacyAdapterCls != null && legacyMoveName != null && !legacyMoveName.isEmpty()) {
-                moveOwnerCls = legacyAdapterCls;
-                moveName = legacyMoveName;
-            }
-        }
         if (moveOwnerCls != null && moveName != null && !moveName.isEmpty()) {
             XposedCompat.hookAllMethods(moveOwnerCls, moveName, new BaseMethodHook() {
                 @Override

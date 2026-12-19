@@ -163,19 +163,12 @@ final class ProxyScraperStore {
                     if (data != null) linkHolder = data;
                 }
                 Method linkMethod = resolveProxyLinkMethod(linkHolder.getClass());
-                String dedupKey = null;
                 if (linkMethod != null && linkMethod.getDeclaringClass().isInstance(linkHolder)) {
                     Object rawUrl = linkMethod.invoke(linkHolder);
                     if (rawUrl instanceof String) {
                         ProxyScraper.ScrapedProxy parsed = ProxyScraperParser.parseProxyUrl((String) rawUrl);
-                        if (parsed != null) dedupKey = parsed.dedupKey();
+                        if (parsed != null) keys.add(parsed.dedupKey());
                     }
-                }
-                if (dedupKey == null) {
-                    dedupKey = extractDedupKeyFromClassicProxyInfo(item);
-                }
-                if (dedupKey != null) {
-                    keys.add(dedupKey);
                 }
             }
         } catch (Throwable ignored) {}
@@ -188,12 +181,6 @@ final class ProxyScraperStore {
         if (m != null && !Modifier.isStatic(m.getModifiers())
                 && m.getReturnType() == String.class && m.getParameterTypes().length == 0) {
             return m;
-        }
-        Method fallback = ReflectHelper.findMethodExactIfExists(holderCls, "getUrl");
-        if (fallback != null && !Modifier.isStatic(fallback.getModifiers())
-                && fallback.getReturnType() == String.class) {
-            fallback.setAccessible(true);
-            return fallback;
         }
         return null;
     }
@@ -221,22 +208,6 @@ final class ProxyScraperStore {
         return f;
     }
 
-    private static String extractDedupKeyFromClassicProxyInfo(Object item) {
-        try {
-            Object addr = MappedReflect.getObject(item, "ProxyInfo", "address");
-            int port = MappedReflect.getInt(item, "ProxyInfo", "port", 0);
-            Object secret = MappedReflect.getObject(item, "ProxyInfo", "secret");
-            if (addr instanceof String && secret instanceof String && !((String) addr).isEmpty() && port > 0) {
-                String cleanHost = ((String) addr).trim();
-                while (cleanHost.endsWith(".")) {
-                    cleanHost = cleanHost.substring(0, cleanHost.length() - 1);
-                }
-                return ProxyScraper.ScrapedProxy.buildDedupKey(cleanHost, port, ((String) secret).trim());
-            }
-        } catch (Throwable ignored) {}
-        return null;
-    }
-
     static void addProxiesToSharedConfigChunked(
             List<ProxyScraper.ScrapedProxy> newestFirst, int chunkSize, AddCallback callback) {
         final int stepSize = chunkSize > 0 ? chunkSize : 5;
@@ -261,7 +232,7 @@ final class ProxyScraperStore {
                 return;
             }
 
-            // Detect Telegram 13.4+ ProxyData.parse(Uri) vs classic 5-arg ProxyInfo constructor
+            // Resolve ProxyData.parse(Uri) and ProxyInfo(ProxyData)
             Class<?> proxyDataCls = ClassLoad.getClass(ClassNames.PROXY_DATA, Utils.classLoader, false);
             Method resolvedParseUri = null;
             Constructor<?> resolvedDataCtor = null;
@@ -287,24 +258,14 @@ final class ProxyScraperStore {
                 } catch (NoSuchMethodException ignored) {}
             }
 
-            Constructor<?> resolvedClassicCtor = null;
             if (resolvedDataCtor == null || resolvedParseUri == null) {
-                try {
-                    resolvedClassicCtor = proxyInfoCls.getDeclaredConstructor(
-                            String.class, int.class, String.class, String.class, String.class);
-                    resolvedClassicCtor.setAccessible(true);
-                } catch (NoSuchMethodException ignored) {}
-            }
-
-            if ((resolvedDataCtor == null || resolvedParseUri == null) && resolvedClassicCtor == null) {
-                Logger.w("ProxyScraper: no supported ProxyInfo constructor found");
+                Logger.w("ProxyScraper: ProxyData.parse(Uri) or ProxyInfo(ProxyData) not found");
                 if (callback != null) callback.onComplete(0);
                 return;
             }
 
             final Method parseUriMethod = resolvedParseUri;
             final Constructor<?> dataCtor = resolvedDataCtor;
-            final Constructor<?> classicCtor = resolvedClassicCtor;
             final int[] cursor = {items.size() - 1};
             final int[] added = {0};
 
@@ -317,14 +278,9 @@ final class ProxyScraperStore {
                     for (int i = cursor[0]; i >= lower; i--) {
                         ProxyScraper.ScrapedProxy sp = items.get(i);
                         try {
-                            Object candidate;
-                            if (dataCtor != null && parseUriMethod != null) {
-                                Object proxyData = parseUriMethod.invoke(null, Uri.parse(sp.canonicalUrl));
-                                if (proxyData == null) continue;
-                                candidate = dataCtor.newInstance(proxyData);
-                            } else {
-                                candidate = classicCtor.newInstance(sp.server, sp.port, "", "", sp.secret);
-                            }
+                            Object proxyData = parseUriMethod.invoke(null, Uri.parse(sp.canonicalUrl));
+                            if (proxyData == null) continue;
+                            Object candidate = dataCtor.newInstance(proxyData);
                             Object returned = addProxyOp.invoke(candidate);
                             if (returned == candidate) {
                                 added[0]++;

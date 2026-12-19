@@ -101,13 +101,6 @@ public class Theme {
                 applyDirect3.invoke(null, targetTheme, false, false);
                 return true;
             }
-
-            Method applyDirect2 = MappedReflect.resolveStaticMethod(
-                    themeCls, "Theme", "applyTheme", themeInfoCls, boolean.class);
-            if (applyDirect2 != null) {
-                applyDirect2.invoke(null, targetTheme, false);
-                return true;
-            }
         } catch (Throwable t) {
             Logger.e(t);
         }
@@ -129,21 +122,6 @@ public class Theme {
             if (refreshM != null) {
                 refreshM.invoke(null, false, false);
                 return true;
-            }
-
-            // Fallback: re-apply current ThemeInfo via applyTheme(currentTheme, isDark, false)
-            Method getCurM = MappedReflect.resolveStaticMethod(themeCls, "Theme", "getCurrentTheme");
-            if (getCurM != null) {
-                Object curTheme = getCurM.invoke(null);
-                if (curTheme != null) {
-                    boolean dark = !isLight();
-                    Method apply3 = MappedReflect.resolveStaticMethod(
-                            themeCls, "Theme", "applyTheme", curTheme.getClass(), boolean.class, boolean.class);
-                    if (apply3 != null) {
-                        apply3.invoke(null, curTheme, dark, false);
-                        return true;
-                    }
-                }
             }
         } catch (Throwable t) {
             Logger.e(t);

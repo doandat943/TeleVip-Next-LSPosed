@@ -714,13 +714,7 @@ public class ShowDeletedMessagesTest {
     public void buildNativeReplayArgsAndDialogLastMidRepairHandleAllSignaturesAndTopDeletes() {
         ArrayList<Integer> ids = new ArrayList<>(Arrays.asList(101, 102));
 
-        // 5-arg, 6-arg, 7-arg valid signatures
-        Object[] args5 = ShowDeletedMessages.buildNativeReplayArgs(
-                new Class<?>[]{long.class, ArrayList.class, boolean.class, boolean.class, int.class},
-                777L, ids);
-        assertNotNull(args5);
-        assertArrayEquals(new Object[]{777L, ids, Boolean.FALSE, Boolean.TRUE, 0}, args5);
-
+        // 6-arg and 7-arg valid signatures
         Object[] args6 = ShowDeletedMessages.buildNativeReplayArgs(
                 new Class<?>[]{long.class, ArrayList.class, boolean.class, boolean.class, int.class, int.class},
                 0L, ids);
@@ -733,11 +727,14 @@ public class ShowDeletedMessagesTest {
         assertNotNull(args7);
         assertArrayEquals(new Object[]{99L, ids, Boolean.FALSE, Boolean.TRUE, 0, 0, null}, args7);
 
-        // Invalid signatures / empty inputs return null
+        // Legacy 5-arg / invalid signatures / empty inputs return null
+        assertNull(ShowDeletedMessages.buildNativeReplayArgs(
+                new Class<?>[]{long.class, ArrayList.class, boolean.class, boolean.class, int.class},
+                777L, ids));
         assertNull(ShowDeletedMessages.buildNativeReplayArgs(
                 new Class<?>[]{long.class, int.class, boolean.class, boolean.class}, 0L, ids));
         assertNull(ShowDeletedMessages.buildNativeReplayArgs(
-                new Class<?>[]{long.class, ArrayList.class, boolean.class, boolean.class, int.class},
+                new Class<?>[]{long.class, ArrayList.class, boolean.class, boolean.class, int.class, int.class},
                 0L, new ArrayList<>()));
 
         // Deleted top message or missing last_mid triggers dialog last_mid repair; surviving older deletes do not
@@ -759,7 +756,7 @@ public class ShowDeletedMessagesTest {
         }
 
         public void markMessagesAsDeleted(
-                long channelId, ArrayList<Integer> messages, boolean load, boolean notify, int mode) {
+                long channelId, ArrayList<Integer> messages, boolean load, boolean notify, int mode, int isScheduled) {
             this.lastChannelId = channelId;
             this.lastIds = new ArrayList<>(messages);
             this.callCount++;

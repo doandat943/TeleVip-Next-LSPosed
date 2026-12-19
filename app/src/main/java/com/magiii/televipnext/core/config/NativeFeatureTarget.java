@@ -35,7 +35,6 @@ public final class NativeFeatureTarget {
 
     public final LaunchMode launchMode;
     public final String targetClassName;
-    public final String[] fallbackClassNames;
     public final NativeScrollMode nativeScrollMode;
     public final String nativeScrollKey;
     public final String[] rowStringResKeys;
@@ -44,12 +43,10 @@ public final class NativeFeatureTarget {
     public final String sectionHint;
     public final NativeFeatureTarget fallbackTarget;
     public final NativeConfigBinding nativeConfigBinding;
-    public final boolean optionalInFlavor;
 
     private NativeFeatureTarget(Builder b) {
         this.launchMode = b.launchMode != null ? b.launchMode : LaunchMode.INFO_ONLY;
         this.targetClassName = b.targetClassName;
-        this.fallbackClassNames = b.fallbackClassNames != null ? b.fallbackClassNames.clone() : EMPTY_STRINGS;
         this.nativeScrollMode = b.nativeScrollMode != null ? b.nativeScrollMode : NativeScrollMode.NONE;
         this.nativeScrollKey = b.nativeScrollKey;
         this.rowStringResKeys = b.rowStringResKeys != null ? b.rowStringResKeys.clone() : EMPTY_STRINGS;
@@ -58,7 +55,6 @@ public final class NativeFeatureTarget {
         this.sectionHint = b.sectionHint;
         this.fallbackTarget = b.fallbackTarget;
         this.nativeConfigBinding = b.nativeConfigBinding;
-        this.optionalInFlavor = b.optionalInFlavor;
     }
 
     public boolean isJumpable() {
@@ -105,7 +101,6 @@ public final class NativeFeatureTarget {
     public static final class Builder {
         private final LaunchMode launchMode;
         private final String targetClassName;
-        private String[] fallbackClassNames;
         private NativeScrollMode nativeScrollMode = NativeScrollMode.NONE;
         private String nativeScrollKey;
         private String[] rowStringResKeys;
@@ -114,16 +109,10 @@ public final class NativeFeatureTarget {
         private String sectionHint;
         private NativeFeatureTarget fallbackTarget;
         private NativeConfigBinding nativeConfigBinding;
-        private boolean optionalInFlavor;
 
         private Builder(LaunchMode launchMode, String targetClassName) {
             this.launchMode = launchMode;
             this.targetClassName = targetClassName;
-        }
-
-        public Builder fallbackClasses(String... classes) {
-            this.fallbackClassNames = classes;
-            return this;
         }
 
         public Builder nativeScroll(NativeScrollMode mode, String key) {
@@ -159,11 +148,6 @@ public final class NativeFeatureTarget {
 
         public Builder nativeConfig(NativeConfigBinding binding) {
             this.nativeConfigBinding = binding;
-            return this;
-        }
-
-        public Builder optionalInFlavor() {
-            this.optionalInFlavor = true;
             return this;
         }
 

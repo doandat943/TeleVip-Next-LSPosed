@@ -174,9 +174,6 @@ public final class SharedConfigResolver {
         if (setVer == null) {
             setVer = scanner.findSingleMethod(sharedConfigDesc, true, "Z", tlAppUpdateDesc);
         }
-        if (setVer == null) {
-            setVer = scanner.findSingleMethod(sharedConfigDesc, true, "Z", tlAppUpdateDesc, "Z");
-        }
         if (setVer == null && appUpdateField != null) {
             DexScanner.MethodInfo bestVoidSetter = null;
             for (DexScanner.MethodInfo m : scanner.getMethods(sharedConfigDesc)) {
@@ -565,21 +562,6 @@ public final class SharedConfigResolver {
                     && (m.paramDescs[1].equals(proxyDataDesc) || m.paramDescs[1].equals(proxyInfoDesc))) {
                 matched = m.name;
                 if ("setProxySettings".equals(m.name)) break;
-            }
-        }
-        if (matched == null) {
-            for (DexScanner.MethodInfo m : scanner.getMethods(cmDesc)) {
-                if (!m.isStatic || !"V".equals(m.returnDesc)) continue;
-                if (m.paramDescs.length == 6
-                        && "Z".equals(m.paramDescs[0])
-                        && "Ljava/lang/String;".equals(m.paramDescs[1])
-                        && "I".equals(m.paramDescs[2])
-                        && "Ljava/lang/String;".equals(m.paramDescs[3])
-                        && "Ljava/lang/String;".equals(m.paramDescs[4])
-                        && "Ljava/lang/String;".equals(m.paramDescs[5])) {
-                    matched = m.name;
-                    if ("setProxySettings".equals(m.name)) break;
-                }
             }
         }
         if (matched != null) {

@@ -737,8 +737,7 @@ public final class CoreUtilitiesResolver {
         for (DexScanner.FieldInfo rf : scanner.getReadStaticFieldsInMethod(
                 auDesc, method.name, method.paramDescs, auDesc)) {
             if ("Ljava/util/Hashtable;".equals(rf.typeDesc)
-                    || "Ljava/util/concurrent/ConcurrentHashMap;".equals(rf.typeDesc)
-                    || "Ljava/util/HashMap;".equals(rf.typeDesc)) {
+                    || "Ljava/util/concurrent/ConcurrentHashMap;".equals(rf.typeDesc)) {
                 return rf.name;
             }
         }

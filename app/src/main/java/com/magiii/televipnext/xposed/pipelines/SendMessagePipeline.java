@@ -25,7 +25,6 @@ public final class SendMessagePipeline {
 
     public static final int PRIORITY_PHOTO_CROP_GUARD = 100;
     public static final int PRIORITY_CONFIRM_SENDING = 200;
-    public static final int PRIORITY_SAVE_EDITS = 250;
     public static final int PRIORITY_MENTION_BY_ID = 300;
     public static final int PRIORITY_CLEAN_LINKS = 350;
     public static final int PRIORITY_AUTO_SPLIT = 500;

@@ -264,62 +264,6 @@ public final class TgnetCoreResolver {
         }
     }
 
-    public static String resolveObfuscatedUserFull(
-            MappingContext ctx, DexScanner scanner, String msgCtrlDesc, String tlObjectDesc) {
-        if (msgCtrlDesc == null) return null;
-        String resolvedDesc = null;
-        String resolvedMethod = null;
-        for (DexScanner.MethodInfo m : scanner.getMethods(msgCtrlDesc)) {
-            if (m.isStatic || m.paramDescs.length != 1 || !"J".equals(m.paramDescs[0])
-                    || m.getInsnsSize() > 25 || m.returnDesc == null || !m.returnDesc.startsWith("L")
-                    || m.returnDesc.startsWith("Ljava/") || m.returnDesc.startsWith("Landroid/")) {
-                continue;
-            }
-            if (tlObjectDesc != null && !scanner.isSubclassOf(m.returnDesc, tlObjectDesc)) continue;
-            List<DexScanner.FieldInfo> rfs = scanner.getFields(m.returnDesc);
-            if (rfs == null || rfs.size() < 50 || rfs.size() > 72) continue;
-
-            final String candDesc = m.returnDesc;
-            final AtomicReference<List<String>> bestUfBools = new AtomicReference<>();
-            scanner.findClassByPredicate(null, candDesc, (desc, fields, methods) -> {
-                for (DexScanner.MethodInfo sm : methods) {
-                    if (!sm.isStatic && "V".equals(sm.returnDesc) && sm.paramDescs.length == 1
-                            && sm.getInsnsSize() > 300) {
-                        List<String> bools = new ArrayList<>();
-                        for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(desc, sm.name, sm.paramDescs, candDesc)) {
-                            if ("Z".equals(rf.typeDesc) && !bools.contains(rf.name)) {
-                                bools.add(rf.name);
-                            }
-                        }
-                        List<String> cur = bestUfBools.get();
-                        if (bools.size() >= 18 && bools.size() <= 24 && (cur == null || bools.size() > cur.size())) {
-                            bestUfBools.set(bools);
-                        }
-                    }
-                }
-                return false;
-            });
-            List<String> ufBools = bestUfBools.get();
-            if (ufBools != null && ufBools.size() >= 19) {
-                resolvedDesc = candDesc;
-                resolvedMethod = m.name;
-                ctx.addClass(ClassNames.TLRPC_USER_FULL, candDesc);
-                ctx.addMethod("MessagesController", "getUserFull", resolvedMethod);
-                if (!MappingContext.hasFieldNamed(scanner, candDesc, "voice_messages_forbidden")) {
-                    ctx.addField("TLRPC$UserFull", "blocked", ufBools.get(0));
-                    ctx.addField("TLRPC$UserFull", "voice_messages_forbidden", ufBools.get(6));
-                    ctx.addField("TLRPC$UserFull", "contact_require_premium", ufBools.get(11));
-                    ctx.addField("TLRPC$UserFull", "read_dates_private", ufBools.get(12));
-                    if (!ctx.fieldMap.containsKey("TLRPC$UserFull#noforwards_peer_enabled")) {
-                        ctx.addField("TLRPC$UserFull", "noforwards_peer_enabled", ufBools.get(18));
-                    }
-                }
-                break;
-            }
-        }
-        return resolvedDesc;
-    }
-
     private static final int CTOR_CHANNEL_PARTICIPANT_CREATOR = 0x2fe601d3;
     private static final int CTOR_CHANNEL_PARTICIPANT_ADMIN   = 0x34c3bb53;
     private static final int CTOR_CHAT_PARTICIPANT_CREATOR    = 0xe46bcee4;

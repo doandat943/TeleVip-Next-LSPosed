@@ -134,10 +134,6 @@ public class ChatActivity {
             m = ReflectHelper.findMethodInHierarchy(
                     cls, name, int.class, int.class, int.class, int.class, boolean.class, boolean.class);
             if (m != null) return m;
-            m = ReflectHelper.findMethodInHierarchy(
-                    cls, name, int.class, int.class, boolean.class, int.class, boolean.class, int.class,
-                    Integer.class, byte[].class, Runnable.class);
-            if (m != null) return m;
         }
         return null;
     }
@@ -157,9 +153,6 @@ public class ChatActivity {
         if (isReorderedSixArg(pt)) {
             return new Object[]{id, fromMessageId, loadIndex, forcePinnedMessageId, select, forceScroll};
         }
-        if (isNineArgCore(pt)) {
-            return new Object[]{id, fromMessageId, select, loadIndex, forceScroll, forcePinnedMessageId, null, null, null};
-        }
         return null;
     }
 
@@ -175,14 +168,5 @@ public class ChatActivity {
                 && pt[0] == int.class && pt[1] == int.class
                 && pt[2] == int.class && pt[3] == int.class
                 && pt[4] == boolean.class && pt[5] == boolean.class;
-    }
-
-    private static boolean isNineArgCore(Class<?>[] pt) {
-        return pt.length == 9
-                && pt[0] == int.class && pt[1] == int.class
-                && pt[2] == boolean.class && pt[3] == int.class
-                && pt[4] == boolean.class && pt[5] == int.class
-                && pt[6] == Integer.class && pt[7] == byte[].class
-                && pt[8] == Runnable.class;
     }
 }

@@ -248,18 +248,10 @@ public class ShowProfileIdDc {
             if (updAnimName != null && !updAnimName.isEmpty()) {
                 updateListAnimatedMethod = ReflectHelper.findMethodExactIfExists(
                         profileClass, updAnimName, boolean.class, boolean.class);
-                if (updateListAnimatedMethod == null) {
-                    updateListAnimatedMethod = ReflectHelper.findMethodExactIfExists(
-                            profileClass, updAnimName, boolean.class);
-                }
             }
             if (updateListAnimatedMethod == null && !"updateListAnimated".equals(updAnimName)) {
                 updateListAnimatedMethod = ReflectHelper.findMethodExactIfExists(
                         profileClass, "updateListAnimated", boolean.class, boolean.class);
-                if (updateListAnimatedMethod == null) {
-                    updateListAnimatedMethod = ReflectHelper.findMethodExactIfExists(
-                            profileClass, "updateListAnimated", boolean.class);
-                }
             }
 
             getItemViewTypeMethod = ReflectHelper.findMethodExactIfExists(listAdapterClass, getTypeName, int.class);
@@ -904,15 +896,8 @@ public class ShowProfileIdDc {
         try {
             Method updAnim = updateListAnimatedMethod;
             if (updAnim != null) {
-                int pCount = updAnim.getParameterTypes().length;
-                if (pCount == 2) {
-                    updAnim.invoke(profileObj, false, false);
-                    return;
-                }
-                if (pCount == 1) {
-                    updAnim.invoke(profileObj, false);
-                    return;
-                }
+                updAnim.invoke(profileObj, false, false);
+                return;
             }
         } catch (Throwable t) {
             Logger.e(t);

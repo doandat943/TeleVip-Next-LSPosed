@@ -24,8 +24,7 @@ public class NativeTelegramAiHooksTest {
         assertEquals("TELEVIP_AI_ERROR: HTTP 403: Blocked",
                 NativeTelegramAiHooks.formatNativeAiError(new RuntimeException("HTTP 403: Blocked\n")));
 
-        // Telegram 13.4.6 InputAiComposeTone subclasses + legacy String tone
-        assertEquals("formal", NativeTelegramAiHooks.extractToneDescriptor(" formal "));
+        // InputAiComposeTone subclasses
         assertEquals("", NativeTelegramAiHooks.extractToneDescriptor(new Object() {
             final String tone = null;
         }));

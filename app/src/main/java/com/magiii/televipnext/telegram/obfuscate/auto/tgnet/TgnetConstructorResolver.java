@@ -54,14 +54,11 @@ public final class TgnetConstructorResolver {
         ctorTargets.put(0xb2028afb, ClassNames.TL_STORIES_INCREMENT_STORY_VIEWS);
         ctorTargets.put(0x8f9e6898, ClassNames.TL_STORIES_SEND_STORY);
         ctorTargets.put(0x3d6ce850, ClassNames.TL_MESSAGES_GET_SPONSORED_MESSAGES);
-        ctorTargets.put(0x9bd2f439, ClassNames.TL_MESSAGES_GET_SPONSORED_MESSAGES);
-        ctorTargets.put(0xec210fbf, ClassNames.TL_MESSAGES_GET_SPONSORED_MESSAGES);
         ctorTargets.put(0xb6c8c393, ClassNames.TL_CONTACTS_GET_SPONSORED_PEERS);
         ctorTargets.put(0xea32b4b1, ClassNames.TL_CONTACTS_SPONSORED_PEERS_EMPTY);
         ctorTargets.put(0x1839490f, ClassNames.TL_MESSAGES_SPONSORED_MESSAGES_EMPTY);
         ctorTargets.put(0xb3134d9d, ClassNames.TL_CONTACTS_FOUND);
         ctorTargets.put(0x1d73e7ea, ClassNames.TL_MESSAGES_MESSAGES_CONCRETE);
-        ctorTargets.put(0x8c718e87, ClassNames.TL_MESSAGES_MESSAGES_CONCRETE);
         ctorTargets.put(0x29ee847a, ClassNames.TL_MESSAGES_SEARCH);
         ctorTargets.put(0x57e2f66c, ClassNames.TL_INPUT_MESSAGES_FILTER_EMPTY);
         ctorTargets.put(0x56e9f0e4, ClassNames.TL_INPUT_MESSAGES_FILTER_PHOTO_VIDEO);
@@ -70,25 +67,18 @@ public final class TgnetConstructorResolver {
         ctorTargets.put(0x3751b49e, ClassNames.TL_INPUT_MESSAGES_FILTER_MUSIC);
         ctorTargets.put(0x7a7c17a4, ClassNames.TL_INPUT_MESSAGES_FILTER_ROUND_VOICE);
         ctorTargets.put(0xffc86587, ClassNames.TL_INPUT_MESSAGES_FILTER_GIF);
-        ctorTargets.put(0xdfd14005, ClassNames.TL_MESSAGES_EDIT_MESSAGE);
         ctorTargets.put(0xb106e66c, ClassNames.TL_MESSAGES_EDIT_MESSAGE);
+        ctorTargets.put(0x56a3cbbd, ClassNames.TL_MESSAGES_EDIT_MESSAGE);
         ctorTargets.put(0x6f02f748, ClassNames.TL_HELP_SAVE_APP_LOG);
         ctorTargets.put(0x277add7e, ClassNames.TL_PHONE_SAVE_CALL_DEBUG);
         ctorTargets.put(0x41248786, ClassNames.TL_PHONE_SAVE_CALL_LOG);
         ctorTargets.put(0xa1405817, ClassNames.TL_MESSAGES_SEND_SCREENSHOT_NOTIFICATION);
         ctorTargets.put(0x8ac1f475, ClassNames.TL_DECRYPTED_MESSAGE_ACTION_SCREENSHOT_MESSAGES);
         ctorTargets.put(0xad0fa15c, ClassNames.TL_MESSAGES_SAVE_DRAFT);
-        ctorTargets.put(0x7ff3b806, ClassNames.TL_MESSAGES_SAVE_DRAFT);
-        ctorTargets.put(0xbc39e14b, ClassNames.TL_MESSAGES_SAVE_DRAFT);
         ctorTargets.put(0x570d6f6f, ClassNames.TL_ACCOUNT_GET_WEB_PAGE_PREVIEW);
-        ctorTargets.put(0x8b68b0cc, ClassNames.TL_ACCOUNT_GET_WEB_PAGE_PREVIEW);
-        ctorTargets.put(0x25223e24, ClassNames.TL_ACCOUNT_GET_WEB_PAGE_PREVIEW);
-        ctorTargets.put(0x8c9bdf80, ClassNames.TL_ACCOUNT_GET_WEB_PAGE_PREVIEW);
         ctorTargets.put(0x05f58d0f, ClassNames.TL_CONTACTS_SEARCH);
-        ctorTargets.put(0x11f812d8, ClassNames.TL_CONTACTS_SEARCH);
         ctorTargets.put(0x2c800be5, ClassNames.TL_CONTACTS_IMPORT_CONTACTS);
         ctorTargets.put(0x6126a43c, ClassNames.TL_MESSAGES_SEARCH_GLOBAL);
-        ctorTargets.put(0x4bc6589a, ClassNames.TL_MESSAGES_SEARCH_GLOBAL);
         ctorTargets.put(0xf2c4f24d, ClassNames.TL_CHANNELS_SEARCH_POSTS);
         ctorTargets.put(0xa677244f, ClassNames.TL_AUTH_SEND_CODE);
         ctorTargets.put(0xb7e085fe, ClassNames.TL_AUTH_EXPORT_LOGIN_TOKEN);
@@ -101,32 +91,23 @@ public final class TgnetConstructorResolver {
         ctorTargets.put(0x548a30f5, ClassNames.TL_ACCOUNT_GET_PASSWORD);
         ctorTargets.put(0x564fe691, ClassNames.TL_UPDATE_LOGIN_TOKEN);
         ctorTargets.put(0x894cc99c, ClassNames.TL_MESSAGES_REQUEST_URL_AUTH);
-        ctorTargets.put(0xe33f5613, ClassNames.TL_MESSAGES_REQUEST_URL_AUTH);
         ctorTargets.put(0x18dd4e92, ClassNames.TL_MESSAGES_ACCEPT_URL_AUTH);
-        ctorTargets.put(0xb12c7125, ClassNames.TL_MESSAGES_ACCEPT_URL_AUTH);
         ctorTargets.put(0x3dbc0415, ClassNames.TL_MESSAGES_ACCEPT_ENCRYPTION);
         ctorTargets.put(0x48f1d94c, ClassNames.TL_ENCRYPTED_CHAT_REQUESTED);
-        ctorTargets.put(0x62718a82, ClassNames.TL_ENCRYPTED_CHAT_REQUESTED);
-        ctorTargets.put(0xc878527e, ClassNames.TL_ENCRYPTED_CHAT_REQUESTED);
         ctorTargets.put(0xc0977421, ClassNames.TL_HELP_GET_PROMO_DATA);
         ctorTargets.put(0x98f6ac75, ClassNames.TL_HELP_PROMO_DATA_EMPTY);
         ctorTargets.put(0x25a71742, ClassNames.TL_CHANNELS_GET_CHANNEL_RECOMMENDATIONS);
-        ctorTargets.put(0x83b70d97, ClassNames.TL_CHANNELS_GET_CHANNEL_RECOMMENDATIONS);
         ctorTargets.put(0xa1b70815, ClassNames.TL_BOTS_GET_BOT_RECOMMENDATIONS);
         ctorTargets.put(0xc2510192, ClassNames.TL_BOTS_GET_POPULAR_APP_BOTS);
         ctorTargets.put(0x64ff9fd5, ClassNames.TL_MESSAGES_CHATS);
         ctorTargets.put(0x1991b13b, ClassNames.TL_BOTS_POPULAR_APP_BOTS);
         ctorTargets.put(0x13704a7c, ClassNames.TL_MESSAGES_FORWARD_MESSAGES);
-        ctorTargets.put(0x978928ca, ClassNames.TL_MESSAGES_FORWARD_MESSAGES);
-        ctorTargets.put(0xd5039208, ClassNames.TL_MESSAGES_FORWARD_MESSAGES);
         ctorTargets.put(0xc0cf7646, ClassNames.TL_MESSAGES_SEND_INLINE_BOT_RESULT);
-        ctorTargets.put(0x3ebee86a, ClassNames.TL_MESSAGES_SEND_INLINE_BOT_RESULT);
         ctorTargets.put(0xe58e95d2, ClassNames.TL_MESSAGES_DELETE_MESSAGES);
         ctorTargets.put(0x84c1fd4e, ClassNames.TL_CHANNELS_DELETE_MESSAGES);
         ctorTargets.put(0x367544db, ClassNames.TL_CHANNELS_DELETE_PARTICIPANT_HISTORY);
         ctorTargets.put(0x5fb224d5, ClassNames.TL_CHAT_ADMIN_RIGHTS);
         ctorTargets.put(0xe40370a3, ClassNames.TL_UPDATE_EDIT_MESSAGE);
-        ctorTargets.put(0xe403abec, ClassNames.TL_UPDATE_EDIT_MESSAGE);
         ctorTargets.put(0x1b3f4df7, ClassNames.TL_UPDATE_EDIT_CHANNEL_MESSAGE);
         ctorTargets.put(0x4e90bfd6, ClassNames.TL_UPDATE_MESSAGE_ID);
         ctorTargets.put(0x1f2b0afd, ClassNames.TL_UPDATE_NEW_MESSAGE);
@@ -134,31 +115,25 @@ public final class TgnetConstructorResolver {
         ctorTargets.put(0x39a51dfb, ClassNames.TL_UPDATE_NEW_SCHEDULED_MESSAGE);
         ctorTargets.put(0xe5bdf8de, ClassNames.TL_UPDATE_USER_STATUS);
         ctorTargets.put(0x2a17bf5c, ClassNames.TL_UPDATE_USER_TYPING);
-        ctorTargets.put(0xc01e857f, ClassNames.TL_UPDATE_USER_TYPING);
         ctorTargets.put(0x83487af0, ClassNames.TL_UPDATE_CHAT_USER_TYPING);
         ctorTargets.put(0x8c88c923, ClassNames.TL_UPDATE_CHANNEL_USER_TYPING);
         ctorTargets.put(0xfef48f62, ClassNames.TL_MESSAGES_SEND_MESSAGE);
-        ctorTargets.put(0x545cd15a, ClassNames.TL_MESSAGES_SEND_MESSAGE);
-        ctorTargets.put(0x983f9745, ClassNames.TL_MESSAGES_SEND_MESSAGE);
-        ctorTargets.put(0xfe05dc9a, ClassNames.TL_MESSAGES_SEND_MESSAGE);
         ctorTargets.put(0x0330e77f, ClassNames.TL_MESSAGES_SEND_MEDIA);
-        ctorTargets.put(0x7852834e, ClassNames.TL_MESSAGES_SEND_MEDIA);
-        ctorTargets.put(0xac55d9c1, ClassNames.TL_MESSAGES_SEND_MEDIA);
+        ctorTargets.put(0x57af76ca, ClassNames.TL_MESSAGES_SEND_MEDIA);
         ctorTargets.put(0xd30d78d4, ClassNames.TL_MESSAGES_SEND_REACTION);
         ctorTargets.put(0x58bbcb50, ClassNames.TL_MESSAGES_SEND_PAID_REACTION);
         ctorTargets.put(0x1bf89d74, ClassNames.TL_MESSAGES_SEND_MULTI_MEDIA);
-        ctorTargets.put(0x37b74355, ClassNames.TL_MESSAGES_SEND_MULTI_MEDIA);
-        ctorTargets.put(0xcc0110cb, ClassNames.TL_MESSAGES_SEND_MULTI_MEDIA);
         ctorTargets.put(0x725afbbc, ClassNames.TL_CONTACTS_RESOLVE_USERNAME);
-        ctorTargets.put(0xf93ccba3, ClassNames.TL_CONTACTS_RESOLVE_USERNAME);
         ctorTargets.put(0x7f077ad9, ClassNames.TL_CONTACTS_RESOLVED_PEER);
         ctorTargets.put(0x4423e6c5, ClassNames.TL_MESSAGES_GET_HISTORY);
-        ctorTargets.put(0x416cbc0c, ClassNames.TL_CHANNELS_JOIN_CHANNEL);
-        ctorTargets.put(0x24b524c5, ClassNames.TL_CHANNELS_JOIN_CHANNEL);
+        ctorTargets.put(0x416cb50c, ClassNames.TL_CHANNELS_JOIN_CHANNEL);
+        ctorTargets.put(0x7f6a1e22, ClassNames.TL_CHANNELS_JOIN_CHANNEL);
         ctorTargets.put(0xf35aec28, ClassNames.TL_INPUT_CHANNEL);
         ctorTargets.put(0xa5eec345, ClassNames.TL_MESSAGES_TRANSLATE_TEXT);
+        ctorTargets.put(0xf635d2ef, ClassNames.TL_MESSAGES_TRANSLATE_TEXT);
         ctorTargets.put(0x33db32f8, ClassNames.TL_MESSAGES_TRANSLATE_RESULT);
         ctorTargets.put(0x1a542004, ClassNames.TL_MESSAGES_TRANSLATE_RICH_MESSAGE);
+        ctorTargets.put(0x0fa72139, ClassNames.TL_MESSAGES_TRANSLATE_RICH_MESSAGE);
         ctorTargets.put(0xabbbd346, ClassNames.TL_MESSAGES_SUMMARIZE_TEXT);
         ctorTargets.put(0xdaecc589, ClassNames.TL_MESSAGES_COMPOSE_MESSAGE_WITH_AI);
         ctorTargets.put(0x90d7adfa, ClassNames.TL_COMPOSED_MESSAGE_WITH_AI);
@@ -178,7 +153,6 @@ public final class TgnetConstructorResolver {
         ctorTargets.put(0x15b37781, ClassNames.TL_UPDATES_CHANNEL_DIFFERENCE_TOO_LONG);
         ctorTargets.put(0x08736a09, ClassNames.TL_CHANNELS_GET_FULL_CHANNEL);
         ctorTargets.put(0xe5d7d19c, ClassNames.TL_MESSAGES_CHAT_FULL);
-        ctorTargets.put(0x9c974fdf, ClassNames.TL_UPDATE_READ_HISTORY_INBOX);
         ctorTargets.put(0x9e84bc99, ClassNames.TL_UPDATE_READ_HISTORY_INBOX);
         ctorTargets.put(0x922e6e10, ClassNames.TL_UPDATE_READ_CHANNEL_INBOX);
         ctorTargets.put(0x2f2f21bf, ClassNames.TL_UPDATE_READ_HISTORY_OUTBOX);
@@ -198,7 +172,6 @@ public final class TgnetConstructorResolver {
         // Personal server-only Premium RPCs (LocalPremiumServerGuard)
         ctorTargets.put(0xfbd3de6b, "org.telegram.tgnet.tl.TL_account$updateEmojiStatus");
         ctorTargets.put(0x684d214e, "org.telegram.tgnet.tl.TL_account$updateColor");
-        ctorTargets.put(0x7cefa15d, "org.telegram.tgnet.tl.TL_account$updateColor");
         ctorTargets.put(0xd94305e0, "org.telegram.tgnet.tl.TL_account$updatePersonalChannel");
         ctorTargets.put(0xfd2dda49, "org.telegram.tgnet.TLRPC$TL_messages_toggleDialogFilterTags");
         ctorTargets.put(0x4b00e066, "org.telegram.tgnet.tl.TL_account$updateBusinessWorkHours");
@@ -220,10 +193,8 @@ public final class TgnetConstructorResolver {
         final String TL_CHANNEL_FULL_KEY = "_TL_channelFull";
         final String TL_USER_FULL_134_KEY = "_TL_userFull_134";
         final String TL_USER_FULL_132_KEY = "_TL_userFull_132";
-        final String TL_USER_FULL_OLD_KEY = "_TL_userFull_old";
         final String TL_PHOTO_KEY = "_TL_photo";
-        final String TL_REPLY_HEADER_NEW_KEY = "_TL_messageReplyHeader_new";
-        final String TL_REPLY_HEADER_OLD_KEY = "_TL_messageReplyHeader_old";
+        final String TL_REPLY_HEADER_KEY = "_TL_messageReplyHeader";
         final String TL_INPUT_USER_KEY = "_TL_inputUser";
         final String TL_PEER_SETTINGS_NEW_KEY = "_TL_peerSettings_new";
         final String TL_PEER_SETTINGS_200_KEY = "_TL_peerSettings_200";
@@ -234,7 +205,6 @@ public final class TgnetConstructorResolver {
         ctorTargets.put(0xa2a5371e, PEER_CHANNEL_KEY);
         ctorTargets.put(0xdde8a54c, INPUT_PEER_USER_KEY);
         ctorTargets.put(0x35a95cb9, INPUT_PEER_CHAT_KEY);
-        ctorTargets.put(0xd58a08c6, TL_DIALOG_KEY);
         ctorTargets.put(0xfc89f7f3, TL_DIALOG_KEY);
         ctorTargets.put(0x15ba6c40, TL_MESSAGES_DIALOGS_KEY);
         ctorTargets.put(0x2dfdd993, TL_MESSAGES_DIALOGS_KEY);
@@ -244,15 +214,11 @@ public final class TgnetConstructorResolver {
         ctorTargets.put(0x8fd4c4d8, ClassNames.TLRPC_TL_DOCUMENT);
         ctorTargets.put(0x12c774ad, TL_USER_FULL_134_KEY);
         ctorTargets.put(0xb90c2afd, TL_USER_FULL_132_KEY);
-        ctorTargets.put(0xa02bc13e, TL_USER_FULL_OLD_KEY);
-        ctorTargets.put(0xcc997720, TL_USER_FULL_OLD_KEY);
-        ctorTargets.put(0x262135a4, TL_USER_FULL_OLD_KEY);
         ctorTargets.put(0xfb197a65, TL_PHOTO_KEY);
         ctorTargets.put(0x75c78e60, ClassNames.TLRPC_TL_PHOTO_SIZE);
         ctorTargets.put(0xfa3efb95, ClassNames.TLRPC_TL_PHOTO_SIZE_PROGRESSIVE);
         ctorTargets.put(0xb4073647, ClassNames.TLRPC_TL_USERNAME);
-        ctorTargets.put(0xddb5ab75, TL_REPLY_HEADER_NEW_KEY);
-        ctorTargets.put(0xafbc09db, TL_REPLY_HEADER_OLD_KEY);
+        ctorTargets.put(0xddb5ab75, TL_REPLY_HEADER_KEY);
         ctorTargets.put(0xf21158c6, TL_INPUT_USER_KEY);
         ctorTargets.put(0xf7c1b13f, ClassNames.TLRPC_TL_INPUT_USER_SELF);
         ctorTargets.put(0x826f8b60, ClassNames.TLRPC_TL_MESSAGE_ENTITY_ITALIC);
@@ -965,7 +931,7 @@ public final class TgnetConstructorResolver {
                     ctx.addField("TLRPC$Dialog", "peer", dialogPeer);
                 }
             }
-            TgnetFieldResolver.resolveDialogSyncFields(ctx, scanner, dialogSubDesc, dialogBase, targetMatchedCtor.get(TL_DIALOG_KEY));
+            TgnetFieldResolver.resolveDialogSyncFields(ctx, scanner, dialogSubDesc, dialogBase);
         }
         TgnetFieldResolver.resolveDialogSyncContainersAndUpdates(
                 ctx, scanner, tlObjectDesc, found, peerDesc,
@@ -979,9 +945,7 @@ public final class TgnetConstructorResolver {
 
         String userFullSubDesc = found.get(TL_USER_FULL_134_KEY);
         if (userFullSubDesc == null) userFullSubDesc = found.get(TL_USER_FULL_132_KEY);
-        if (userFullSubDesc == null) userFullSubDesc = found.get(TL_USER_FULL_OLD_KEY);
-        String replyHeaderSubDesc = found.get(TL_REPLY_HEADER_NEW_KEY);
-        if (replyHeaderSubDesc == null) replyHeaderSubDesc = found.get(TL_REPLY_HEADER_OLD_KEY);
+        String replyHeaderSubDesc = found.get(TL_REPLY_HEADER_KEY);
         String peerSettingsSubDesc = found.get(TL_PEER_SETTINGS_NEW_KEY);
         if (peerSettingsSubDesc == null) peerSettingsSubDesc = found.get(TL_PEER_SETTINGS_200_KEY);
         TgnetFieldResolver.resolveCopyForwardTlFields(

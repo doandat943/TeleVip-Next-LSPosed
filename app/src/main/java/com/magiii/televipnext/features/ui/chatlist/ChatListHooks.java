@@ -676,9 +676,7 @@ public final class ChatListHooks {
     public static void bindDialogsTitleLongPressTargets(Object dialogsActivity, Object actionBar) {
         if (actionBar == null) return;
         Object tvObj = MappedReflect.getObject(actionBar, "ActionBar", "titleTextView");
-        if (tvObj instanceof View && tvObj != actionBar) {
-            attachUnifiedTitleLongPress((View) tvObj);
-        } else if (tvObj instanceof Object[]) {
+        if (tvObj instanceof Object[]) {
             for (Object el : (Object[]) tvObj) {
                 if (el instanceof View && el != actionBar) {
                     attachUnifiedTitleLongPress((View) el);

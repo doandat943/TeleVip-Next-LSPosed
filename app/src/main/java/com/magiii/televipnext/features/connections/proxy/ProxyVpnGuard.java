@@ -17,8 +17,6 @@ import com.magiii.televipnext.core.utils.MainThread;
 import com.magiii.televipnext.core.utils.Utils;
 import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
 import com.magiii.televipnext.telegram.virtuals.messenger.NotificationCenter;
-import com.magiii.televipnext.telegram.virtuals.messenger.UserConfig;
-import com.magiii.televipnext.xposed.ReflectHelper;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
@@ -238,11 +236,9 @@ public final class ProxyVpnGuard {
             Class<?> cmCls, Class<?> scCls, SharedPreferences mainPrefs, boolean enabled) {
         if (cmCls == null) return false;
 
-        // Path A: Telegram ConnectionsManager.setProxySettings(boolean, ProxyData|ProxyInfo) or legacy 6-arg overload
         try {
             String mappedSetProxy = Obfuscate.getMethodName("ConnectionsManager", "setProxySettings");
             Method twoArg = null;
-            Method sixArg = null;
             for (Method m : cmCls.getDeclaredMethods()) {
                 if (!Modifier.isStatic(m.getModifiers())) continue;
                 String name = m.getName();
@@ -253,10 +249,7 @@ public final class ProxyVpnGuard {
                 Class<?>[] pt = m.getParameterTypes();
                 if (pt.length == 2 && pt[0] == boolean.class && !pt[1].isPrimitive()) {
                     twoArg = m;
-                } else if (pt.length == 6 && pt[0] == boolean.class && pt[1] == String.class
-                        && pt[2] == int.class && pt[3] == String.class
-                        && pt[4] == String.class && pt[5] == String.class) {
-                    sixArg = m;
+                    break;
                 }
             }
             if (twoArg != null) {
@@ -267,51 +260,17 @@ public final class ProxyVpnGuard {
                     return true;
                 }
             }
-            if (sixArg != null) {
-                String addr = enabled && mainPrefs != null ? safePref(mainPrefs, "proxy_ip") : "";
-                int port = enabled && mainPrefs != null ? mainPrefs.getInt("proxy_port", 1080) : 0;
-                String user = enabled && mainPrefs != null ? safePref(mainPrefs, "proxy_user") : "";
-                String pass = enabled && mainPrefs != null ? safePref(mainPrefs, "proxy_pass") : "";
-                String secret = enabled && mainPrefs != null ? safePref(mainPrefs, "proxy_secret") : "";
-                sixArg.setAccessible(true);
-                sixArg.invoke(null, enabled, addr, port, user, pass, secret);
-                return true;
-            }
         } catch (Throwable t) {
             Logger.e(t);
         }
-
-        // Path B: Legacy JNI native_setProxySettings(int account, String addr, int port, String user, String pass, String secret)
-        try {
-            Method nativeM = ReflectHelper.findMethodExactIfExists(
-                    cmCls, "native_setProxySettings",
-                    int.class, String.class, int.class, String.class, String.class, String.class);
-            if (nativeM != null && Modifier.isStatic(nativeM.getModifiers())) {
-                String addr = enabled && mainPrefs != null ? safePref(mainPrefs, "proxy_ip") : "";
-                int port = enabled && mainPrefs != null ? mainPrefs.getInt("proxy_port", 1080) : 0;
-                String user = enabled && mainPrefs != null ? safePref(mainPrefs, "proxy_user") : "";
-                String pass = enabled && mainPrefs != null ? safePref(mainPrefs, "proxy_pass") : "";
-                String secret = enabled && mainPrefs != null ? safePref(mainPrefs, "proxy_secret") : "";
-                nativeM.setAccessible(true);
-                int maxAccounts = Math.min(128, Math.max(4, UserConfig.getMaxAccountCount()));
-                for (int account = 0; account < maxAccounts; account++) {
-                    if (account >= 4 && !UserConfig.isAccountSlotAllocated(account)) {
-                        continue;
-                    }
-                    nativeM.invoke(null, account, addr, port, user, pass, secret);
-                }
-                return true;
-            }
-        } catch (Throwable ignored) {}
         return false;
     }
 
     /**
-     * Resolves the object expected by {@code ConnectionsManager.setProxySettings(boolean, T)}:
-     * unwraps {@code SharedConfig.currentProxy.proxy} when {@code T} is Telegram 13.4+'s
-     * {@code ProxyData}/{@code ProxySettings}, passes {@code currentProxy} directly when {@code T}
-     * is {@code ProxyInfo}, and falls back to {@code ProxyData.fromSharedPreferences(mainconfig)}
-     * on cold start before {@code SharedConfig.loadProxyList()} has run.
+     * Resolves the {@code ProxyData}/{@code ProxySettings} argument expected by
+     * {@code ConnectionsManager.setProxySettings(boolean, T)}, unwrapping
+     * {@code SharedConfig.currentProxy.proxy} or falling back to
+     * {@code ProxyData.fromSharedPreferences(mainconfig)} on cold start.
      */
     static Object resolveProxySettingsArg(
             Class<?> scCls, SharedPreferences mainPrefs, Class<?> expectedType) {
@@ -322,9 +281,6 @@ public final class ProxyVpnGuard {
                 if (curField != null && Modifier.isStatic(curField.getModifiers())) {
                     Object curProxy = curField.get(null);
                     if (curProxy != null) {
-                        if (expectedType.isInstance(curProxy)) {
-                            return curProxy;
-                        }
                         Field dataField = MappedReflect.resolveField(curProxy.getClass(), "ProxyInfo", "proxy");
                         if (dataField != null && !Modifier.isStatic(dataField.getModifiers())) {
                             Object unwrapped = dataField.get(curProxy);
@@ -371,10 +327,5 @@ public final class ProxyVpnGuard {
             } catch (Throwable ignored) {}
         }
         return null;
-    }
-
-    private static String safePref(SharedPreferences sp, String key) {
-        String v = sp.getString(key, "");
-        return v != null ? v : "";
     }
 }

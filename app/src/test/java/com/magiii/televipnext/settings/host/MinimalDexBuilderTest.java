@@ -153,43 +153,4 @@ public class MinimalDexBuilderTest {
         List<DexScanner.MethodInfo> ms = scanner.getMethods("Ltelevipnext/HostFragment;");
         assertEquals(5, ms.size()); // <init>, v0, t1, s1, z0
     }
-
-    @Test
-    public void buildsValidDexWithZeroArgOnBackPressedBridge() throws Exception {
-        byte[] dex = MinimalDexBuilder.buildHostFragmentDex(new MinimalDexBuilder.HostFragmentSpec(
-                "Ltelevipnext/HostFragment;",
-                "Lorg/telegram/ui/ActionBar/BaseFragment;",
-                null,
-                "createView",
-                null,
-                "onBackPressed",
-                null,
-                null,
-                null,
-                null,
-                null,
-                true
-        ));
-        verifyHeaderAndChecksums(dex);
-
-        DexScanner scanner = scanDexBytes(dex);
-        Map<String, DexScanner.MethodInfo> methods = new HashMap<>();
-        for (DexScanner.MethodInfo m : scanner.getMethods("Ltelevipnext/HostFragment;")) {
-            methods.put(m.name, m);
-        }
-        DexScanner.MethodInfo onBack = methods.get("onBackPressed");
-        assertNotNull(onBack);
-        assertEquals("Z", onBack.returnDesc);
-        assertArrayEquals(new String[0], onBack.paramDescs);
-
-        List<DexScanner.MethodRef> predCalls = scanner.getCalledMethodsInMethod(
-                "Ltelevipnext/HostFragment;", "onBackPressed", new String[0], "Ljava/util/function/IntPredicate;");
-        assertEquals(1, predCalls.size());
-        assertEquals("test", predCalls.get(0).name);
-
-        List<DexScanner.MethodRef> superCalls = scanner.getCalledMethodsInMethod(
-                "Ltelevipnext/HostFragment;", "onBackPressed", new String[0], "Lorg/telegram/ui/ActionBar/BaseFragment;");
-        assertEquals(1, superCalls.size());
-        assertEquals("onBackPressed", superCalls.get(0).name);
-    }
 }

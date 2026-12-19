@@ -17,7 +17,6 @@ public final class IMeAdsResolver {
     private static final String DESC_ENUM = "Ljava/lang/Enum;";
     private static final String DESC_FRAME_LAYOUT = "Landroid/widget/FrameLayout;";
     private static final String DESC_ADS_RENDERER = "Lcom/iMe/manager/ads/AdsRenderer;";
-    private static final String DESC_FORK_PREF_RAW = "Lcom/iMe/storage/data/locale/prefs/impl/ForkPremiumPreference;";
     private static final String DESC_DIALOGS_INTEGRATOR = "Lcom/iMe/fork/integrator/DialogsActivityIntegrator;";
 
     private IMeAdsResolver() {}
@@ -25,7 +24,6 @@ public final class IMeAdsResolver {
     public static void resolveIMeAds(MappingContext ctx, DexScanner scanner) {
         if (ctx == null || scanner == null) return;
         if (!MappingContext.hasClass(scanner, DESC_ADS_RENDERER)
-                && !MappingContext.hasClass(scanner, DESC_FORK_PREF_RAW)
                 && !MappingContext.hasClass(scanner, DESC_DIALOGS_INTEGRATOR)) {
             return;
         }
@@ -340,16 +338,14 @@ public final class IMeAdsResolver {
     }
 
     private static void resolveForkPremiumPreference(MappingContext ctx, DexScanner scanner) {
-        String desc = MappingContext.hasClass(scanner, DESC_FORK_PREF_RAW)
-                ? DESC_FORK_PREF_RAW
-                : findClassWithPkgFallback(
-                        scanner,
-                        "Lcom/iMe/storage/data/locale/prefs/impl/",
-                        null,
-                        (d, fs, ms) -> !hasMethodMatchingStrings(ms, "<clinit>", "Premium Helper")
-                                && findMethod(ms, false, null, "V", new String[]{"Z"}, "ime_lite_enabled") != null
-                                && findMethod(ms, false, null, null, new String[0], "tier") != null
-                                && hasZeroArgInstanceBooleanMethod(ms));
+        String desc = findClassWithPkgFallback(
+                scanner,
+                "Lcom/iMe/storage/data/locale/prefs/impl/",
+                null,
+                (d, fs, ms) -> !hasMethodMatchingStrings(ms, "<clinit>", "Premium Helper")
+                        && findMethod(ms, false, null, "V", new String[]{"Z"}, "ime_lite_enabled") != null
+                        && findMethod(ms, false, null, null, new String[0], "tier") != null
+                        && hasZeroArgInstanceBooleanMethod(ms));
         ctx.addClass(MappingKeys.OWNER_IME_FORK_PREMIUM_PREFERENCE, desc);
         if (desc == null) return;
 

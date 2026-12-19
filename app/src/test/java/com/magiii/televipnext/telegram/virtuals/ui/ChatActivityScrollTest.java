@@ -19,13 +19,8 @@ public class ChatActivityScrollTest {
         public void H(int id, int fromId, int loadIdx, int pinned, boolean select, boolean forceScroll) {}
     }
 
-    static class NineArgCoreChat {
-        public void sb(int id, int fromId, boolean select, int loadIdx, boolean forceScroll, int pinned,
-                       Integer topic, byte[] extra, Runnable cb) {}
-    }
-
     @Test
-    public void findsStandardAndReorderedAndNineArgScrollMethods() {
+    public void findsStandardAndReorderedSixArgScrollMethods() {
         Method m1 = ChatActivity.findScrollToMessageIdMethod(StandardChat.class, "scrollToMessageId");
         assertNotNull(m1);
         assertEquals("scrollToMessageId", m1.getName());
@@ -39,13 +34,6 @@ public class ChatActivityScrollTest {
         assertArrayEquals(
                 new Object[]{42, 10, 2, 99, true, false},
                 ChatActivity.buildScrollToMessageIdArgs(m2.getParameterTypes(), 42, 10, true, 2, false, 99));
-
-        Method m3 = ChatActivity.findScrollToMessageIdMethod(NineArgCoreChat.class, "sb");
-        assertNotNull(m3);
-        assertEquals("sb", m3.getName());
-        assertArrayEquals(
-                new Object[]{1, 0, true, 0, true, 0, null, null, null},
-                ChatActivity.buildScrollToMessageIdArgs(m3.getParameterTypes(), 1, 0, true, 0, true, 0));
 
         assertNull(ChatActivity.findScrollToMessageIdMethod(ReorderedChat.class, "missingMethod"));
     }

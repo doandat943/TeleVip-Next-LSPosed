@@ -44,29 +44,13 @@ public final class NativeMutualExclusionEngine {
         if (loader == null || target.launchMode == NativeFeatureTarget.LaunchMode.INFO_ONLY) {
             return target;
         }
-        if (target.optionalInFlavor && !isOptionalBindingAvailable(target)) {
-            return resolveAvailableTarget(target.fallbackTarget, loader);
-        }
         if (hasTargetClass(target.targetClassName, loader)) {
             return target;
-        }
-        for (String fb : target.fallbackClassNames) {
-            if (hasTargetClass(fb, loader)) {
-                return target;
-            }
         }
         if (target.fallbackTarget != null) {
             return resolveAvailableTarget(target.fallbackTarget, loader);
         }
         return null;
-    }
-
-    private static boolean isOptionalBindingAvailable(NativeFeatureTarget target) {
-        if (target.nativeConfigBinding == null) return true;
-        String key = target.nativeConfigBinding.cacheMappingKey;
-        if (key == null || key.isEmpty() || key.contains("#")) return true;
-        String mapped = Obfuscate.getClassName(key);
-        return mapped != null && !mapped.equals(key);
     }
 
     private static boolean hasTargetClass(String className, ClassLoader loader) {

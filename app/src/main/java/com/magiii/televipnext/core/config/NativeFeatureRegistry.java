@@ -284,7 +284,6 @@ public final class NativeFeatureRegistry {
             binding = binding.inverted();
         }
         return NativeFeatureTarget.fragment("tw.nekomimi.nekogram.settings.GhostModeActivity")
-                .fallbackClasses("tw.nekomimi.nekogram.settings.NekoGhostModeActivity")
                 .nativeScroll(NativeScrollMode.NEKO_SCROLL_TO_ROW, prefKey)
                 .resKeys(resKeys)
                 .texts(texts)
@@ -325,38 +324,38 @@ public final class NativeFeatureRegistry {
                 "sendReadMessagePackets",
                 NativeMappingKeys.NAGRAM_SEND_READ_MESSAGE_PACKETS,
                 true,
-                new String[]{"DontReadMessages", "DontSendReadMessagePackets"},
-                "Don't Read Messages", "Do Not Mark Messages as Read", "Don't read messages"),
+                new String[]{"DontReadMessages"},
+                "Do Not Mark Messages as Read"),
                 Keys.HideSeenPrivateChat, Keys.HideSeenGroups, Keys.HideSeenChannel);
 
         put(c, Keys.MarkReadAfterSend, nagramGhost(
                 "markReadAfterSend",
                 NativeMappingKeys.NAGRAM_MARK_READ_AFTER_SEND,
                 false,
-                new String[]{"MarkReadAfterAction", "MarkReadAfterSend"},
-                "Mark as read after action", "Mark as Read After Sending", "Read on Interact", "Mark Read After Send"));
+                new String[]{"MarkReadAfterAction"},
+                "Mark as read after action"));
 
         putAll(c, nagramGhost(
                 "sendUploadProgress",
                 NativeMappingKeys.NAGRAM_SEND_UPLOAD_PROGRESS,
                 true,
                 new String[]{"DontSendUploadProgress"},
-                "Disable Typing Indicator", "Don't Send Typing"),
+                "Disable Typing Indicator"),
                 Keys.HideTyping, Keys.HideTypingText, Keys.HideTypingRecording, Keys.HideTypingMedia);
 
         put(c, Keys.HideStoryView, nagramGhost(
                 "sendReadStoryPackets",
                 NativeMappingKeys.NAGRAM_SEND_READ_STORY_PACKETS,
                 true,
-                new String[]{"DontReadStories", "DontReadStoriesPackets"},
-                "Do Not Mark Stories as Read", "Don't Read Stories"));
+                new String[]{"DontReadStories"},
+                "Do Not Mark Stories as Read"));
 
         put(c, Keys.HideOnline, nagramGhost(
                 "sendOnlinePackets",
                 NativeMappingKeys.NAGRAM_SEND_ONLINE_PACKETS,
                 true,
                 new String[]{"DontSendOnlinePackets"},
-                "Disable Online Status", "Don't Send Online"));
+                "Disable Online Status"));
 
         put(c, Keys.HidePhone, nagramNeko(general, "HidePhone", "Hide my phone number", "Nagram > General"));
 
@@ -373,7 +372,6 @@ public final class NativeFeatureRegistry {
                 Keys.DownloadSpeed, Keys.UploadSpeed);
 
         put(c, Keys.HideNewChatButton, NativeFeatureTarget.fragment(homeLayout)
-                .fallbackClasses(general)
                 .nativeScroll(NativeScrollMode.NEKO_SCROLL_TO_ROW, "DisableDialogsFloatingButton")
                 .resKeys("DisableDialogsFloatingButton")
                 .texts("Disable Dialogs Floating Button")
@@ -391,10 +389,9 @@ public final class NativeFeatureRegistry {
                 "Local Premium", "Nagram > Experimental"));
 
         put(c, Keys.MessageFilters, NativeFeatureTarget.fragment(experimental)
-                .fallbackClasses("tw.nekomimi.nekogram.settings.RegexFiltersSettingActivity")
                 .nativeScroll(NativeScrollMode.NEKO_SCROLL_TO_ROW, "RegexFilters")
-                .resKeys("RegexFilters", "RegexFiltersEnabled")
-                .texts("Regex Filters", "Message Filters")
+                .resKeys("RegexFilters")
+                .texts("Message Filters")
                 .hint("Nagram > Experimental")
                 .nativeConfig(NativeConfigBinding.nekoConfigItem(NA_CONFIG, "RegexFilters"))
                 .build());
@@ -406,10 +403,9 @@ public final class NativeFeatureRegistry {
                 "Disable number rounding", "Nagram > General"));
 
         put(c, Keys.AlwaysShowDownloads, NativeFeatureTarget.fragment(homeLayout)
-                .fallbackClasses(general)
                 .nativeScroll(NativeScrollMode.NEKO_SCROLL_TO_ROW, "HomeLayoutDownloadButton")
-                .resKeys("HomeLayoutDownloadButton", "AlwaysShowDownloadIcon")
-                .texts("Downloads Button", "Always Show Download Icon")
+                .resKeys("HomeLayoutDownloadButton")
+                .texts("Downloads Button")
                 .hint("Nagram > Home Layout")
                 .build());
 
@@ -558,7 +554,6 @@ public final class NativeFeatureRegistry {
                 "Save Edits History", label + " > AyuSpy"));
 
         put(c, Keys.MessageFilters, NativeFeatureTarget.fragment("tw.nekomimi.nekogram.filters.RegexFiltersSettingActivity")
-                .fallbackClasses(ayuMoments)
                 .nativeScroll(NativeScrollMode.NEKO_SCROLL_TO_ROW, "RegexFilters")
                 .resKeys("RegexFilters", "RegexFiltersEnabled")
                 .texts("Regex Filters", "Message Filters")
@@ -710,8 +705,8 @@ public final class NativeFeatureRegistry {
 
         put(c, Keys.BypassPlayStoreRestrictions, NativeFeatureTarget.fragment(experimental)
                 .nativeScroll(NativeScrollMode.NEKOGRAM_SCROLL_TO_ROW, "contentRestriction")
-                .resKeys("IgnoreContentRestrictions", "IgnoreContentRestriction")
-                .texts("Ignore content restrictions", "Ignore content restriction")
+                .resKeys("IgnoreContentRestriction")
+                .texts("Ignore content restriction")
                 .hint("Nekogram > Experimental")
                 .nativeConfig(NativeConfigBinding.sharedPrefsBool("nekoconfig", "ignoreContentRestriction", false)
                         .withStaticCache(NativeMappingKeys.NEKO_IGNORE_CONTENT_RESTRICTION))
@@ -1333,7 +1328,6 @@ public final class NativeFeatureRegistry {
             binding = binding.inverted();
         }
         return NativeFeatureTarget.fragment("tw.nekomimi.nekogram.settings.GhostModeActivity")
-                .optionalInFlavor()
                 .nativeScroll(NativeScrollMode.NEKO_SCROLL_TO_ROW, prefKey)
                 .resKeys(resKeys)
                 .texts(texts)
@@ -1350,18 +1344,18 @@ public final class NativeFeatureRegistry {
         final String turbo = "tw.nekomimi.nekogram.settings.TurboSettingsActivity";
 
         putAll(c, nxtGhost("sendReadMessagePackets", true,
-                new String[]{"DontSendReadMessagePackets", "DontReadMessages"}, "Don't Read Messages"),
+                new String[]{"DontSendReadMessagePackets"}, "Don't Read Messages"),
                 Keys.HideSeenPrivateChat, Keys.HideSeenGroups, Keys.HideSeenChannel);
 
         put(c, Keys.MarkReadAfterSend, nxtGhost("markReadAfterSend", false,
-                new String[]{"MarkReadAfterSend", "MarkReadAfterAction"}, "Read on Interact", "Mark Read After Send"));
+                new String[]{"MarkReadAfterSend"}, "Read on Interact", "Mark Read After Send"));
 
         putAll(c, nxtGhost("sendUploadProgress", true,
                 new String[]{"DontSendUploadProgress"}, "Don't Send Typing"),
                 Keys.HideTyping, Keys.HideTypingText, Keys.HideTypingRecording, Keys.HideTypingMedia);
 
         put(c, Keys.HideStoryView, nxtGhost("sendReadStoriesPackets", true,
-                new String[]{"DontReadStoriesPackets", "DontReadStories"}, "Don't Read Stories"));
+                new String[]{"DontReadStoriesPackets"}, "Don't Read Stories"));
 
         put(c, Keys.HideOnline, nxtGhost("sendOnlinePackets", true,
                 new String[]{"DontSendOnlinePackets"}, "Don't Send Online"));
@@ -1371,8 +1365,8 @@ public final class NativeFeatureRegistry {
 
         put(c, Keys.ShowUserID, NativeFeatureTarget.fragment(general)
                 .nativeScroll(NativeScrollMode.NEKO_SCROLL_TO_ROW, "IdDcType")
-                .resKeys("IdDcType", "ShowIdAndDc")
-                .texts("Show ID / DC in Profile", "ID / DC Type")
+                .resKeys("ShowIdAndDc")
+                .texts("Show ID / DC in Profile")
                 .hint("Nagram X Turbo > General")
                 .nativeConfig(NativeConfigBinding.nekoConfigIntDisable(NA_CONFIG, "IdDcType", 0))
                 .build());
@@ -1407,7 +1401,7 @@ public final class NativeFeatureRegistry {
 
         put(c, Keys.DisableNextTopic, NativeFeatureTarget.fragment(chat)
                 .nativeScroll(NativeScrollMode.NEKO_SCROLL_TO_ROW, "disableSwipeToNextTopic")
-                .resKeys("disableSwipeToNextTopic", "Topics")
+                .resKeys("Topics")
                 .texts("Topics", "Disable Swipe to Next Topic")
                 .hint("Nagram X Turbo > Chats")
                 .nativeConfig(NativeConfigBinding.nekoConfigItem(NEKO_CONFIG, "disableSwipeToNextTopic"))
@@ -1452,10 +1446,9 @@ public final class NativeFeatureRegistry {
                 "Save Edits History", "Nagram X Turbo > Turbo"));
 
         put(c, Keys.MessageFilters, NativeFeatureTarget.fragment(experimental)
-                .fallbackClasses("tw.nekomimi.nekogram.filters.RegexFiltersSettingActivity")
                 .nativeScroll(NativeScrollMode.NEKO_SCROLL_TO_ROW, "RegexFilters")
-                .resKeys("RegexFilters", "RegexFiltersEnabled")
-                .texts("Regex Filters", "Message Filters")
+                .resKeys("RegexFilters")
+                .texts("Message Filters")
                 .hint("Nagram X Turbo > Experimental")
                 .nativeConfig(NativeConfigBinding.nekoConfigItem(NA_CONFIG, "RegexFilters"))
                 .build());
@@ -1467,22 +1460,13 @@ public final class NativeFeatureRegistry {
     private static NativeFeatureTarget nullgramBool(
             String fragment, String resKey, String text, String hint,
             String prefKey, String cacheKey) {
-        return nullgramBool(fragment, resKey, text, hint, prefKey, cacheKey, false);
-    }
-
-    private static NativeFeatureTarget nullgramBool(
-            String fragment, String resKey, String text, String hint,
-            String prefKey, String cacheKey, boolean optionalInFlavor) {
-        NativeFeatureTarget.Builder b = NativeFeatureTarget.fragment(fragment)
+        return NativeFeatureTarget.fragment(fragment)
                 .resKeys(resKey)
                 .texts(text)
                 .hint(hint)
                 .nativeConfig(NativeConfigBinding.sharedPrefsBool("globalConfig", prefKey, false)
-                        .withStaticCache(cacheKey));
-        if (optionalInFlavor) {
-            b.optionalInFlavor();
-        }
-        return b.build();
+                        .withStaticCache(cacheKey))
+                .build();
     }
 
     private static void registerNullgram() {
@@ -1504,7 +1488,7 @@ public final class NativeFeatureRegistry {
 
         put(c, Keys.AlwaysShowDownloads, nullgramBool(general, "AlwaysShowDownloadIcon",
                 "Always Show Download Icon", "Nullgram > General",
-                "alwaysShowDownloadIcon", NativeMappingKeys.NULLGRAM_ALWAYS_SHOW_DOWNLOAD_ICON, true));
+                "alwaysShowDownloadIcon", NativeMappingKeys.NULLGRAM_ALWAYS_SHOW_DOWNLOAD_ICON));
 
         put(c, Keys.DisableHapticFeedback, nullgramBool(general, "disableVibration",
                 "Disable Vibration", "Nullgram > General",
@@ -1600,7 +1584,6 @@ public final class NativeFeatureRegistry {
         final String bandwidth = "com.turrit.premium.BandwidthSettingFragment";
         final String general = "com.turrit.general.GeneralFragment";
         final String blockMsg = "com.turrit.chatmanage.BlockMessageFragment";
-        final String shieldPlans = "com.turrit.shield.PlanListFragment";
 
         putAll(c, NativeFeatureTarget.fragment(bandwidth)
                 .resKeys("bandwidth_setting", "speed_rate")
@@ -1628,7 +1611,6 @@ public final class NativeFeatureRegistry {
                 .build());
 
         put(c, Keys.MessageFilters, NativeFeatureTarget.fragment(blockMsg)
-                .fallbackClasses(shieldPlans)
                 .resKeys("BlockMessages")
                 .texts("Block Messages")
                 .hint("Turrit > Block Messages")

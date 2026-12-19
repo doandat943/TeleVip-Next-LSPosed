@@ -147,10 +147,6 @@ public class HideNewChatButton {
             if (updateFabVisMethodObj != null) {
                 HMethod.hookMethod(updateFabVisMethodObj, syncHook);
             }
-            if ("floatingButtonContainer".equals(resolvedFabField)
-                    && ReflectHelper.findMethodExactIfExists(dialogsCls, "hideFloatingButton", boolean.class, boolean.class) != null) {
-                HMethod.hookMethod(dialogsCls, "hideFloatingButton", boolean.class, boolean.class, syncHook);
-            }
         } catch (Throwable t) {
             Logger.e(t);
         }

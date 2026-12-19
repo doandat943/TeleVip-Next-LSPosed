@@ -228,25 +228,21 @@ public class ShowDeletedMessages {
     }
 
     static Object[] buildNativeReplayArgs(Class<?>[] paramTypes, long channelId, ArrayList<Integer> ids) {
-        if (paramTypes == null || paramTypes.length < 5 || ids == null || ids.isEmpty()) {
+        if (paramTypes == null || paramTypes.length < 6 || ids == null || ids.isEmpty()) {
             return null;
         }
         if (paramTypes[0] != long.class
                 || !ArrayList.class.isAssignableFrom(paramTypes[1])
                 || paramTypes[2] != boolean.class
                 || paramTypes[3] != boolean.class
-                || paramTypes[4] != int.class) {
+                || paramTypes[4] != int.class
+                || paramTypes[5] != int.class) {
             return null;
         }
-        if (paramTypes.length == 5) {
-            return new Object[]{channelId, ids, Boolean.FALSE, Boolean.TRUE, 0};
-        }
-        if (paramTypes.length == 6 && paramTypes[5] == int.class) {
+        if (paramTypes.length == 6) {
             return new Object[]{channelId, ids, Boolean.FALSE, Boolean.TRUE, 0, 0};
         }
-        if (paramTypes.length == 7
-                && paramTypes[5] == int.class
-                && ArrayList.class.isAssignableFrom(paramTypes[6])) {
+        if (paramTypes.length == 7 && ArrayList.class.isAssignableFrom(paramTypes[6])) {
             return new Object[]{channelId, ids, Boolean.FALSE, Boolean.TRUE, 0, 0, null};
         }
         return null;

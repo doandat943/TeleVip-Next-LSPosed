@@ -148,26 +148,12 @@ public class SettingsHook {
                                             ? Translator.get(Keys.SafeModeBadge) : null;
                                     String entryTitle = formatEntryTitle("TeleVip Next", LocaleController.isRTL());
                                     int iconArg = android.R.color.transparent;
-                                    Method m6 = ReflectHelper.findMethodExactIfExists(SettingsActivity$SettingCell$FactoryClass, ofName,
-                                            int.class, int.class, int.class, int.class, CharSequence.class, CharSequence.class);
-                                    if (m6 != null) {
-                                        uItem = m6.invoke(null, TELEVIPNEXT_ITEM_ID, color1, color2, iconArg,
-                                                entryTitle, safeSub);
-                                    } else {
-                                        for (Method fm : SettingsActivity$SettingCell$FactoryClass.getDeclaredMethods()) {
-                                            Class<?>[] pt = fm.getParameterTypes();
-                                            if (Modifier.isStatic(fm.getModifiers()) && fm.getName().equals(ofName) && pt.length == 7
-                                                    && pt[0] == int.class && pt[1] == int.class
-                                                    && pt[2] == int.class && pt[3] == int.class
-                                                    && pt[4] == CharSequence.class && pt[5] == CharSequence.class) {
-                                                fm.setAccessible(true);
-                                                Object arg6 = pt[6] == boolean.class ? Boolean.FALSE
-                                                        : (pt[6] == int.class ? Integer.valueOf(0) : null);
-                                                uItem = fm.invoke(null, TELEVIPNEXT_ITEM_ID, color1, color2, iconArg,
-                                                        entryTitle, safeSub, arg6);
-                                                break;
-                                            }
-                                        }
+                                    Method m7 = ReflectHelper.findMethodExactIfExists(SettingsActivity$SettingCell$FactoryClass, ofName,
+                                            int.class, int.class, int.class, int.class,
+                                            CharSequence.class, CharSequence.class, CharSequence.class);
+                                    if (m7 != null) {
+                                        uItem = m7.invoke(null, TELEVIPNEXT_ITEM_ID, color1, color2, iconArg,
+                                                entryTitle, safeSub, null);
                                     }
                                 } catch (Throwable t) {
                                     Logger.e(t);
@@ -957,8 +943,6 @@ public class SettingsHook {
                     Class<?> dlcClass = drawerLayoutContainer.getClass();
                     if (ReflectHelper.findMethodExactIfExists(dlcClass, closeMethod, boolean.class) != null) {
                         ReflectHelper.callMethod(drawerLayoutContainer, closeMethod, false);
-                    } else if (ReflectHelper.findMethodExactIfExists(dlcClass, closeMethod) != null) {
-                        ReflectHelper.callMethod(drawerLayoutContainer, closeMethod);
                     }
                 }
 

@@ -437,31 +437,6 @@ public final class UiCoreResolver {
                         ctx.addMethod("SettingsActivity$OnClickLambda", "onClick", bestClickMeth.name);
                     }
                 }
-                return;
-            }
-
-            String directSettingsDesc = "Lorg/telegram/ui/SettingsActivity;";
-            String fill = null, click = null;
-            for (DexScanner.MethodInfo m : scanner.getMethods(directSettingsDesc)) {
-                if (!m.isStatic && "V".equals(m.returnDesc) && m.paramDescs.length == 2
-                        && "Ljava/util/ArrayList;".equals(m.paramDescs[0])
-                        && m.paramDescs[1].startsWith("Lorg/telegram/ui/Components/")) {
-                    fill = m.name;
-                } else if (!m.isStatic && "V".equals(m.returnDesc) && m.paramDescs.length == 5
-                        && uItemDesc.equals(m.paramDescs[0])
-                        && "Landroid/view/View;".equals(m.paramDescs[1])
-                        && "I".equals(m.paramDescs[2])
-                        && "F".equals(m.paramDescs[3])
-                        && "F".equals(m.paramDescs[4])) {
-                    if (click == null || "onClick".equals(m.name)) {
-                        click = m.name;
-                    }
-                }
-            }
-            if (fill != null || click != null) {
-                ctx.addClass("org.telegram.ui.SettingsActivity", directSettingsDesc);
-                if (fill != null) ctx.addMethod("SettingsActivity", "fillItems", fill);
-                if (click != null) ctx.addMethod("SettingsActivity", "onClick", click);
             }
         }
     }

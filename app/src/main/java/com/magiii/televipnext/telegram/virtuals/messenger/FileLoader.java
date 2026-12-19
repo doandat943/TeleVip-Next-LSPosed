@@ -40,24 +40,18 @@ public class FileLoader {
             return cached;
         }
         String mapped = Obfuscate.getMethodName("FileLoader", "loadFileDocument");
-        Method fallbackByName = null;
-        Method fallbackBySig = null;
+        if (mapped == null || mapped.isEmpty()) return null;
         for (Method m : flCls.getDeclaredMethods()) {
             if (Modifier.isStatic(m.getModifiers()) || m.getReturnType() != void.class) continue;
+            if (!m.getName().equals(mapped)) continue;
             Class<?>[] pt = m.getParameterTypes();
             if (pt.length == 4 && pt[0].isAssignableFrom(docCls) && pt[1] == Object.class
                     && pt[2] == int.class && pt[3] == int.class) {
-                if (mapped != null && m.getName().equals(mapped)) {
-                    cachedLoadDocumentMethod = m;
-                    return m;
-                }
-                if ("loadFile".equals(m.getName()) && fallbackByName == null) fallbackByName = m;
-                if (fallbackBySig == null) fallbackBySig = m;
+                cachedLoadDocumentMethod = m;
+                return m;
             }
         }
-        Method res = fallbackByName != null ? fallbackByName : fallbackBySig;
-        if (res != null) cachedLoadDocumentMethod = res;
-        return res;
+        return null;
     }
 
     public File getPathToMessage(Object rawTlMsg) {

@@ -2051,12 +2051,8 @@ public final class TranslatorHooks {
                 Object[] callArgs = savedArgs.clone();
                 callArgs[0] = rawMsgObj;
                 setMsg.invoke(cell, callArgs);
-            } else if (setMsg != null) {
-                if (setMsg.getParameterCount() == 6) {
-                    setMsg.invoke(cell, rawMsgObj, null, false, false, false, false);
-                } else if (setMsg.getParameterCount() == 5) {
-                    setMsg.invoke(cell, rawMsgObj, null, false, false, false);
-                }
+            } else if (setMsg != null && setMsg.getParameterCount() == 6) {
+                setMsg.invoke(cell, rawMsgObj, null, false, false, false, false);
             }
             cell.requestLayout();
             cell.invalidate();

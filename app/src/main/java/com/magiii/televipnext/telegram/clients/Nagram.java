@@ -4,7 +4,10 @@ import android.content.Context;
 import android.content.SharedPreferences;
 
 import com.magiii.televipnext.core.classes.ClassLoad;
+import com.magiii.televipnext.core.config.NativeMappingKeys;
 import com.magiii.televipnext.core.logging.Logger;
+import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
+import com.magiii.televipnext.xposed.ReflectHelper;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
@@ -35,7 +38,6 @@ public class Nagram {
         if (naConfigCls == null) return false;
         try {
             Field[] fields = naConfigCls.getDeclaredFields();
-            // Pass 1: inspect collection fields (e.g. NaConfig.configs) holding all ConfigItems.
             for (Field f : fields) {
                 if (!Modifier.isStatic(f.getModifiers())
                         || !Collection.class.isAssignableFrom(f.getType())) {
@@ -48,19 +50,6 @@ public class Nagram {
                     if (item != null && isShowHiddenFeatureConfigItem(item)) {
                         return invokeSetConfigBoolTrue(item);
                     }
-                }
-            }
-            // Pass 2: inspect direct static ConfigItem fields if no collection was found.
-            for (Field f : fields) {
-                if (!Modifier.isStatic(f.getModifiers())
-                        || f.getType().isPrimitive()
-                        || Collection.class.isAssignableFrom(f.getType())) {
-                    continue;
-                }
-                f.setAccessible(true);
-                Object val = f.get(null);
-                if (val != null && isShowHiddenFeatureConfigItem(val)) {
-                    return invokeSetConfigBoolTrue(val);
                 }
             }
         } catch (Throwable t) {
@@ -86,24 +75,18 @@ public class Nagram {
     }
 
     private static boolean invokeSetConfigBoolTrue(Object configItem) {
-        Method unique = null;
-        int hits = 0;
-        for (Class<?> cur = configItem.getClass(); cur != null && cur != Object.class; cur = cur.getSuperclass()) {
-            for (Method m : cur.getDeclaredMethods()) {
-                if (Modifier.isStatic(m.getModifiers())) continue;
-                if (m.getReturnType() != void.class) continue;
-                Class<?>[] params = m.getParameterTypes();
-                if (params.length == 1 && params[0] == boolean.class) {
-                    unique = m;
-                    hits++;
-                }
+        Class<?> itemCls = configItem.getClass();
+        Method setMethod = ReflectHelper.findMethodInHierarchy(itemCls, "setConfigBool", false, boolean.class);
+        if (setMethod == null) {
+            String mapped = Obfuscate.getMethodName(NativeMappingKeys.NEKO_CONFIG_ITEM, "setConfigBool");
+            if (mapped != null && !mapped.isEmpty() && !"setConfigBool".equals(mapped)) {
+                setMethod = ReflectHelper.findMethodInHierarchy(itemCls, mapped, false, boolean.class);
             }
-            if (hits > 0) break;
         }
-        if (hits != 1 || unique == null) return false;
+        if (setMethod == null || Modifier.isStatic(setMethod.getModifiers())) return false;
         try {
-            unique.setAccessible(true);
-            unique.invoke(configItem, Boolean.TRUE);
+            setMethod.setAccessible(true);
+            setMethod.invoke(configItem, Boolean.TRUE);
             return true;
         } catch (Throwable t) {
             Logger.e(t);

@@ -663,9 +663,6 @@ final class NativeFeatureRowLocator {
         try {
             String mapped = Obfuscate.getMethodName("BaseFragment", "getFragmentView");
             Method m = mapped != null ? ReflectHelper.findMethodInHierarchy(fragment.getClass(), mapped, false) : null;
-            if (m == null && !"getFragmentView".equals(mapped)) {
-                m = ReflectHelper.findMethodInHierarchy(fragment.getClass(), "getFragmentView", false);
-            }
             if (m != null && View.class.isAssignableFrom(m.getReturnType())) {
                 Object res = m.invoke(fragment);
                 if (res instanceof View) return (View) res;
@@ -673,7 +670,8 @@ final class NativeFeatureRowLocator {
         } catch (Throwable ignored) {}
 
         try {
-            Field f = ReflectHelper.findFieldIfExists(fragment.getClass(), "fragmentView");
+            String fvField = Obfuscate.getFieldName("BaseFragment", "fragmentView");
+            Field f = fvField != null ? ReflectHelper.findFieldIfExists(fragment.getClass(), fvField) : null;
             if (f != null && View.class.isAssignableFrom(f.getType())) {
                 Object res = f.get(fragment);
                 if (res instanceof View) return (View) res;

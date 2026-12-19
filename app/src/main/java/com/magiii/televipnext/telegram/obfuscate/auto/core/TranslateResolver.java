@@ -22,10 +22,6 @@ public final class TranslateResolver {
             String userConfigDesc) {
         String tcDesc = MappingContext.findClassByStringsWithFallback(
                 scanner, "Lorg/telegram/messenger/", baseControllerDesc, "translating_dialog_languages2");
-        if (tcDesc == null) {
-            tcDesc = MappingContext.findClassByStringsWithFallback(
-                    scanner, "Lorg/telegram/messenger/", baseControllerDesc, "translating_dialog_languages");
-        }
         if (tcDesc == null) return;
         ctx.addClass(ClassNames.TRANSLATE_CONTROLLER, tcDesc);
 

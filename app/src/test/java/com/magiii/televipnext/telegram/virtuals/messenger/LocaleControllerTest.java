@@ -19,11 +19,7 @@ public class LocaleControllerTest {
     private static final class MockR8LocaleController {
         static String currentSettings = "Налаштування";
 
-        public static String L0(int resId) {
-            return M0(resId, null);
-        }
-
-        public static String M0(int resId, String key) {
+        public static String M0(String key, int resId) {
             if ("Settings".equals(key)) {
                 return currentSettings;
             }
@@ -31,6 +27,10 @@ public class LocaleControllerTest {
                 return currentSettings;
             }
             return "LOC_ERR:" + key;
+        }
+
+        public static String L0(int resId) {
+            return M0(null, resId);
         }
     }
 
@@ -94,19 +94,19 @@ public class LocaleControllerTest {
     }
 
     @Test
-    public void getStringFromLocaleClass_resolvesR8IntStringOrderWithoutResId() {
+    public void getStringFromLocaleClass_reflectsLiveLanguageSwitchWithoutStaleCache() {
         MockR8LocaleController.currentSettings = "Налаштування";
         assertEquals(
                 "Налаштування",
                 LocaleController.getStringFromLocaleClass(
-                        MockR8LocaleController.class, "M0", "L0", "Settings", 0));
+                        MockR8LocaleController.class, "M0", "L0", "Settings", 0x7f0fd9b7));
 
         // Live language switch must take effect immediately without stale string caching.
         MockR8LocaleController.currentSettings = "Налаштуваннячка";
         assertEquals(
                 "Налаштуваннячка",
                 LocaleController.getStringFromLocaleClass(
-                        MockR8LocaleController.class, "M0", "L0", "Settings", 0));
+                        MockR8LocaleController.class, "M0", "L0", "Settings", 0x7f0fd9b7));
     }
 
     @Test

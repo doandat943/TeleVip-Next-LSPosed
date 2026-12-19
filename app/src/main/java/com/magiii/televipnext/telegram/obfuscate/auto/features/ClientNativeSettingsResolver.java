@@ -275,9 +275,7 @@ public final class ClientNativeSettingsResolver {
         if (!MappingContext.hasClass(scanner, momoConfigDesc)) {
             return;
         }
-        if (!resolveConfigItemMethods(ctx, scanner, momoConfigDesc, "HidePhone")) {
-            resolveConfigItemMethods(ctx, scanner, momoConfigDesc, "DisableStories");
-        }
+        resolveConfigItemMethods(ctx, scanner, momoConfigDesc, "HidePhone");
     }
 
     private static boolean resolveConfigItemMethods(
@@ -489,10 +487,6 @@ public final class ClientNativeSettingsResolver {
             String mappingKey,
             String cfgDesc,
             String prefKey) {
-        resolveStaticBoolCache(ctx, scanner, mappingKey, cfgDesc, prefKey);
-        if (ctx.classMap.containsKey(mappingKey)) {
-            return;
-        }
         for (DexScanner.MethodInfo m : scanner.getMethods(cfgDesc)) {
             if (!m.usesString(prefKey)) continue;
             DexScanner.FieldInfo fi = scanner.findStaticFieldWrittenAfterString(
@@ -614,14 +608,7 @@ public final class ClientNativeSettingsResolver {
         if (!MappingContext.hasClass(scanner, accDesc)) {
             return;
         }
-        if (MappingContext.hasMethodNamed(scanner, accDesc, "getProfileManager")
-                && MappingContext.hasMethodNamed(scanner, accDesc, "getProfileSettings")) {
-            return;
-        }
         String enumDesc = scanner.findClassByStrings("Lcom/iMe/", null, "DISABLED", "TELEGRAM_API");
-        if (enumDesc == null) {
-            enumDesc = scanner.findClassByStrings("Lcom/iMe/", null, "DISABLED", "BOT_API");
-        }
         if (enumDesc == null) return;
 
         final String idTypeDesc = enumDesc;

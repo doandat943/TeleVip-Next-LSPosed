@@ -435,9 +435,6 @@ public final class MediaResolver {
                     // masterFactory writes [replyToMsg, replyToTopMsg, retryMessageObject]
                     ctx.addField("SendMessageParams", "retryMessageObject", writtenMsgObjs.get(2));
                 }
-                if (MappingContext.hasFieldNamed(scanner, paramsDesc, "editingMessageObject")) {
-                    ctx.addField("SendMessageParams", "editingMessageObject", "editingMessageObject");
-                }
                 if (writtenBools.size() >= 4) {
                     // Tail order is stable across forks (Nagram prepends canSendGames):
                     // [..., searchLinks, notify, updateStickersOrder, hasMediaSpoilers]
@@ -577,9 +574,6 @@ public final class MediaResolver {
                         ? "entities" : firstList;
                 if (smiPath != null) ctx.addField("SendingMediaInfo", "path", smiPath);
                 if (smiThumbPath != null) ctx.addField("SendingMediaInfo", "thumbPath", smiThumbPath);
-                if (MappingContext.hasFieldNamed(scanner, smiDesc, "originalPath")) {
-                    ctx.addField("SendingMediaInfo", "originalPath", "originalPath");
-                }
                 if (smiCaption != null) ctx.addField("SendingMediaInfo", "caption", smiCaption);
                 if (smiEntities != null) ctx.addField("SendingMediaInfo", "entities", smiEntities);
             }

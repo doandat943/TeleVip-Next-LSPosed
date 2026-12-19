@@ -339,10 +339,8 @@ public final class MainMenuHubHooks {
         Class<?>[] pt = addIconItemMethod.getParameterTypes();
         if (pt.length == 3) {
             addIconItemMethod.invoke(itemOptions, iconRes, label, action);
-        } else if (pt[2] == Runnable.class) {
-            addIconItemMethod.invoke(itemOptions, iconRes, label, action, false);
         } else {
-            addIconItemMethod.invoke(itemOptions, iconRes, label, false, action);
+            addIconItemMethod.invoke(itemOptions, iconRes, label, action, false);
         }
     }
 
