@@ -10,12 +10,10 @@ import android.provider.Settings;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
-import android.view.HapticFeedbackConstants;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.animation.DecelerateInterpolator;
 import android.widget.FrameLayout;
-import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.TextView;
@@ -68,19 +66,18 @@ public final class ContributorsSheet {
             page.addView(bodyContainer, new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-            final int[] activeFilter = {-1};
             final boolean[] shareBarAnimated = {false};
             renderBody(
                     activity, p, mediumTf, boldTf, bodyContainer,
                     ContributorsRepository.getCached(), contributorMeta, specialThanks,
-                    ContributorsRepository.isLoading(), activeFilter, shareBarAnimated,
+                    ContributorsRepository.isLoading(), shareBarAnimated,
                     sheet.dialog);
 
             listenerHolder[0] = (contributors, loading) -> {
                 if (sheet.dialog.isShowing() && bodyContainer.isAttachedToWindow()) {
                     renderBody(
                             activity, p, mediumTf, boldTf, bodyContainer,
-                            contributors, contributorMeta, specialThanks, loading, activeFilter,
+                            contributors, contributorMeta, specialThanks, loading,
                             shareBarAnimated, sheet.dialog);
                 }
             };
@@ -101,156 +98,85 @@ public final class ContributorsSheet {
             Map<String, JSONObject> contributorMeta,
             List<JSONObject> specialThanks,
             boolean loading,
-            int[] activeFilter,
             boolean[] shareBarAnimated,
             Dialog dialog) {
         bodyContainer.removeAllViews();
 
-        if (activeFilter[0] == 1 && specialThanks.isEmpty()) {
-            activeFilter[0] = -1;
-        }
-
         final boolean rtl = Translator.isRtl();
-        int totalCount = ghContributors.size() + specialThanks.size();
-        if (!ghContributors.isEmpty() && !specialThanks.isEmpty() && totalCount >= 6) {
-            HorizontalScrollView filterScroll = new HorizontalScrollView(activity);
-            filterScroll.setHorizontalScrollBarEnabled(false);
-            filterScroll.setFillViewport(true);
-            LinearLayout filterRow = new LinearLayout(activity);
-            filterRow.setOrientation(LinearLayout.HORIZONTAL);
-            filterRow.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
-            filterRow.setGravity((rtl ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL);
+        LinearLayout ghCard = new LinearLayout(activity);
+        ghCard.setOrientation(LinearLayout.VERTICAL);
+        ghCard.setBackground(UiDesign.createCardDrawable(p, UiSheetComponents.dp(activity, p.cardRadiusDp)));
+        ghCard.setClipToOutline(true);
 
-            String[] labels = new String[]{
-                    Translator.get(Keys.CommonCountBadge, Translator.get(Keys.DeletedFilterAll), totalCount),
-                    Translator.get(Keys.CreditsContributors),
-                    Translator.get(Keys.CreditsSpecialThanks)
-            };
-            float chipR = UiSheetComponents.dp(activity, 14);
-            for (int i = 0; i < labels.length; i++) {
-                final int target = i - 1;
-                boolean selected = target == activeFilter[0];
-                TextView chip = new TextView(activity);
-                chip.setText(labels[i]);
-                chip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
-                chip.setTypeface(mediumTf);
-                chip.setGravity(Gravity.CENTER);
-                chip.setSingleLine(true);
-                chip.setMinHeight(UiSheetComponents.dp(activity, 40));
-                chip.setPadding(UiSheetComponents.dp(activity, 14), UiSheetComponents.dp(activity, 9),
-                        UiSheetComponents.dp(activity, 14), UiSheetComponents.dp(activity, 9));
-                chip.setTextColor(selected ? p.tokens.accentText : p.textSecondary);
-                if (selected) {
-                    GradientDrawable bg = new GradientDrawable();
-                    bg.setCornerRadius(chipR);
-                    bg.setColor(p.accentSoft);
-                    chip.setBackground(bg);
-                } else {
-                    chip.setBackground(UiDesign.createPillDrawable(p, chipR));
-                }
-                chip.setForeground(UiDesign.createPillRippleOverlay(p.ripple, chipR));
-                UiDesign.attachPressScale(chip);
-                chip.setOnClickListener(v -> {
-                    if (activeFilter[0] != target) {
-                        v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
-                        activeFilter[0] = target;
-                        renderBody(
-                                activity, p, mediumTf, boldTf, bodyContainer,
-                                ghContributors, contributorMeta, specialThanks, loading, activeFilter,
-                                shareBarAnimated, dialog);
-                    }
-                });
-                LinearLayout.LayoutParams chipLp = new LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                if (i > 0) chipLp.setMarginStart(UiSheetComponents.dp(activity, 8));
-                filterRow.addView(chip, chipLp);
-            }
-            filterScroll.addView(filterRow, new ViewGroup.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-            LinearLayout.LayoutParams fsLp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            fsLp.bottomMargin = UiSheetComponents.dp(activity, 12);
-            bodyContainer.addView(filterScroll, fsLp);
-        }
-
-        boolean addedCard = false;
-        if (activeFilter[0] == -1 || activeFilter[0] == 0) {
-            LinearLayout ghCard = new LinearLayout(activity);
-            ghCard.setOrientation(LinearLayout.VERTICAL);
-            ghCard.setBackground(UiDesign.createCardDrawable(p, UiSheetComponents.dp(activity, p.cardRadiusDp)));
-            ghCard.setClipToOutline(true);
-
-            LinearLayout headerRow = UiSheetComponents.createSectionHeaderRow(
-                    activity, p, mediumTf,
-                    Translator.get(Keys.CreditsContributors),
-                    CreditsItemRenderer.parseColorSafe("#2A85FF", p.accentBlue),
-                    UiVectorIcons.ICON_CODE);
-            if (!ghContributors.isEmpty()) {
-                TextView countPill = new TextView(activity);
-                countPill.setText(String.valueOf(ghContributors.size()));
-                countPill.setTextColor(p.tokens.accentText);
-                countPill.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
-                countPill.setTypeface(mediumTf);
-                countPill.setSingleLine(true);
-                countPill.setPadding(UiSheetComponents.dp(activity, 9), UiSheetComponents.dp(activity, 3),
-                        UiSheetComponents.dp(activity, 9), UiSheetComponents.dp(activity, 3));
-                GradientDrawable pillBg = new GradientDrawable();
-                pillBg.setColor(p.accentSoft);
-                pillBg.setCornerRadius(UiSheetComponents.dp(activity, 10));
-                countPill.setBackground(pillBg);
-                View spacer = new View(activity);
-                if (rtl) {
-                    headerRow.addView(countPill, 0, new LinearLayout.LayoutParams(
-                            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-                    headerRow.addView(spacer, 1, new LinearLayout.LayoutParams(0, 1, 1f));
-                } else {
-                    headerRow.addView(spacer, new LinearLayout.LayoutParams(0, 1, 1f));
-                    headerRow.addView(countPill, new LinearLayout.LayoutParams(
-                            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-                }
-                ghCard.addView(headerRow);
-
-                boolean shouldAnimateBar = !shareBarAnimated[0];
-                shareBarAnimated[0] = true;
-                ghCard.addView(buildContributionShareBar(activity, p, ghContributors, rtl, shouldAnimateBar));
-                ghCard.addView(UiSheetComponents.createDivider(activity, p));
-                ghCard.addView(buildContributorsBentoGrid(
-                        activity, p, mediumTf, boldTf, ghContributors, contributorMeta, dialog));
+        LinearLayout headerRow = UiSheetComponents.createSectionHeaderRow(
+                activity, p, mediumTf,
+                Translator.get(Keys.CreditsContributors),
+                CreditsItemRenderer.parseColorSafe("#2A85FF", p.accentBlue),
+                UiVectorIcons.ICON_CODE);
+        if (!ghContributors.isEmpty()) {
+            TextView countPill = new TextView(activity);
+            countPill.setText(String.valueOf(ghContributors.size()));
+            countPill.setTextColor(p.tokens.accentText);
+            countPill.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+            countPill.setTypeface(mediumTf);
+            countPill.setSingleLine(true);
+            countPill.setPadding(UiSheetComponents.dp(activity, 9), UiSheetComponents.dp(activity, 3),
+                    UiSheetComponents.dp(activity, 9), UiSheetComponents.dp(activity, 3));
+            GradientDrawable pillBg = new GradientDrawable();
+            pillBg.setColor(p.accentSoft);
+            pillBg.setCornerRadius(UiSheetComponents.dp(activity, 10));
+            countPill.setBackground(pillBg);
+            View spacer = new View(activity);
+            if (rtl) {
+                headerRow.addView(countPill, 0, new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+                headerRow.addView(spacer, 1, new LinearLayout.LayoutParams(0, 1, 1f));
             } else {
-                ghCard.addView(headerRow);
-                if (loading) {
-                    ghCard.addView(UiSheetComponents.createDivider(activity, p));
-                    FrameLayout spinnerBox = new FrameLayout(activity);
-                    spinnerBox.setPadding(0, UiSheetComponents.dp(activity, 16), 0, UiSheetComponents.dp(activity, 16));
-                    ProgressBar progress = new ProgressBar(activity);
-                    progress.setIndeterminateTintList(ColorStateList.valueOf(p.accentBlue));
-                    FrameLayout.LayoutParams pbLp = new FrameLayout.LayoutParams(
-                            UiSheetComponents.dp(activity, 22), UiSheetComponents.dp(activity, 22));
-                    pbLp.gravity = Gravity.CENTER;
-                    spinnerBox.addView(progress, pbLp);
-                    ghCard.addView(spinnerBox, new LinearLayout.LayoutParams(
-                            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-                } else {
-                    ghCard.addView(UiSheetComponents.createDivider(activity, p));
-                    JSONObject fallback = new JSONObject();
-                    try {
-                        fallback.put("name", Translator.get(Keys.CreditsContributors));
-                        fallback.put("role", "github.com/doandat943/TeleVip-Next-LSPosed");
-                        fallback.put("icon", "code");
-                        fallback.put("avatarBg", "#2A85FF");
-                        fallback.put("url", ContributorsRepository.CONTRIBUTORS_WEB_URL);
-                    } catch (Throwable ignored) {}
-                    ghCard.addView(CreditsItemRenderer.buildItemRow(
-                            activity, p, mediumTf, boldTf, fallback, dialog));
-                }
+                headerRow.addView(spacer, new LinearLayout.LayoutParams(0, 1, 1f));
+                headerRow.addView(countPill, new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             }
+            ghCard.addView(headerRow);
 
-            bodyContainer.addView(ghCard, new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-            addedCard = true;
+            boolean shouldAnimateBar = !shareBarAnimated[0];
+            shareBarAnimated[0] = true;
+            ghCard.addView(buildContributionShareBar(activity, p, ghContributors, rtl, shouldAnimateBar));
+            ghCard.addView(UiSheetComponents.createDivider(activity, p));
+            ghCard.addView(buildContributorsBentoGrid(
+                    activity, p, mediumTf, boldTf, ghContributors, contributorMeta, dialog));
+        } else {
+            ghCard.addView(headerRow);
+            if (loading) {
+                ghCard.addView(UiSheetComponents.createDivider(activity, p));
+                FrameLayout spinnerBox = new FrameLayout(activity);
+                spinnerBox.setPadding(0, UiSheetComponents.dp(activity, 16), 0, UiSheetComponents.dp(activity, 16));
+                ProgressBar progress = new ProgressBar(activity);
+                progress.setIndeterminateTintList(ColorStateList.valueOf(p.accentBlue));
+                FrameLayout.LayoutParams pbLp = new FrameLayout.LayoutParams(
+                        UiSheetComponents.dp(activity, 22), UiSheetComponents.dp(activity, 22));
+                pbLp.gravity = Gravity.CENTER;
+                spinnerBox.addView(progress, pbLp);
+                ghCard.addView(spinnerBox, new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            } else {
+                ghCard.addView(UiSheetComponents.createDivider(activity, p));
+                JSONObject fallback = new JSONObject();
+                try {
+                    fallback.put("name", Translator.get(Keys.CreditsContributors));
+                    fallback.put("role", "github.com/doandat943/TeleVip-Next-LSPosed");
+                    fallback.put("icon", "code");
+                    fallback.put("avatarBg", "#2A85FF");
+                    fallback.put("url", ContributorsRepository.CONTRIBUTORS_WEB_URL);
+                } catch (Throwable ignored) {}
+                ghCard.addView(CreditsItemRenderer.buildItemRow(
+                        activity, p, mediumTf, boldTf, fallback, dialog));
+            }
         }
 
-        if (!specialThanks.isEmpty() && (activeFilter[0] == -1 || activeFilter[0] == 1)) {
+        bodyContainer.addView(ghCard, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        if (!specialThanks.isEmpty()) {
             LinearLayout specialCard = new LinearLayout(activity);
             specialCard.setOrientation(LinearLayout.VERTICAL);
             specialCard.setBackground(UiDesign.createCardDrawable(p, UiSheetComponents.dp(activity, p.cardRadiusDp)));
@@ -267,7 +193,7 @@ public final class ContributorsSheet {
             }
             LinearLayout.LayoutParams spLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            if (addedCard) spLp.topMargin = UiSheetComponents.dp(activity, 12);
+            spLp.topMargin = UiSheetComponents.dp(activity, 12);
             bodyContainer.addView(specialCard, spLp);
         }
     }

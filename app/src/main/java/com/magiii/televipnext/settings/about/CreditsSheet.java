@@ -347,7 +347,7 @@ public final class CreditsSheet {
         }
 
         LinearLayout.LayoutParams nameLp = new LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         LinearLayout.LayoutParams verLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         if (rtl) {
@@ -371,8 +371,10 @@ public final class CreditsSheet {
                 titleLine.addView(devPill, devLp);
             }
         }
-        infoCol.addView(titleLine, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        LinearLayout.LayoutParams titleLineLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        titleLineLp.gravity = rtl ? Gravity.RIGHT : Gravity.LEFT;
+        infoCol.addView(titleLine, titleLineLp);
 
         TextView tagTv = new TextView(activity);
         tagTv.setText(tagline);

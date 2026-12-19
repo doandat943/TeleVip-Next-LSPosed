@@ -170,7 +170,7 @@ public final class SupportedClientsSheet {
                 : null;
 
         LinearLayout.LayoutParams nameLp = new LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         nameTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
         nameTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
 
@@ -203,8 +203,10 @@ public final class SupportedClientsSheet {
                 titleLine.addView(checkBadge, cLp);
             }
         }
-        textCol.addView(titleLine, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        LinearLayout.LayoutParams titleLineLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        titleLineLp.gravity = rtl ? Gravity.RIGHT : Gravity.LEFT;
+        textCol.addView(titleLine, titleLineLp);
 
         TextView pkgTv = new TextView(activity);
         pkgTv.setText(pkg);

@@ -535,7 +535,7 @@ final class CreditsItemRenderer {
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         }
         LinearLayout.LayoutParams nameLp = new LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         if (rtl) {
             if (handleTv != null) {
                 hLp.rightMargin = UiSheetComponents.dp(activity, 8);
@@ -549,8 +549,10 @@ final class CreditsItemRenderer {
                 nameLine.addView(handleTv, hLp);
             }
         }
-        textCol.addView(nameLine, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        LinearLayout.LayoutParams nameLineLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        nameLineLp.gravity = rtl ? Gravity.RIGHT : Gravity.LEFT;
+        textCol.addView(nameLine, nameLineLp);
 
         if (!role.isEmpty()) {
             TextView roleTv = new TextView(activity);
