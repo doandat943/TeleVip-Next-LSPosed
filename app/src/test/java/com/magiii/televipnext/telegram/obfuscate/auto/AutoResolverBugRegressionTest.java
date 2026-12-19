@@ -1036,64 +1036,12 @@ public class AutoResolverBugRegressionTest {
     }
 
     @Test
-    public void tlMessagesTranscribedAudio_resolvesFlagsAcrossThreeIntFieldsViaReadParams() throws Exception {
-        TinyDexFixture fix = new TinyDexFixture();
-        String tlObjDesc = "Lorg/telegram/tgnet/TLObject;";
-        String streamDesc = "Lorg/telegram/tgnet/InputSerializedData;";
-        String respDesc = "Lhuc;";
-
-        fix.addClass(tlObjDesc, "Ljava/lang/Object;", 0x0001);
-        fix.addClass(streamDesc, "Ljava/lang/Object;", 0x0001);
-
-        ClassSpec respCls = fix.addClass(respDesc, tlObjDesc, 0x0001);
-        respCls.fields.add(new FieldSpec(respDesc, "a", "I", 0x0001));
-        respCls.fields.add(new FieldSpec(respDesc, "b", "Z", 0x0001));
-        respCls.fields.add(new FieldSpec(respDesc, "c", "J", 0x0001));
-        respCls.fields.add(new FieldSpec(respDesc, "d", "Ljava/lang/String;", 0x0001));
-        respCls.fields.add(new FieldSpec(respDesc, "e", "I", 0x0001));
-        respCls.fields.add(new FieldSpec(respDesc, "f", "I", 0x0001));
-        MethodSpec serialize = new MethodSpec(respDesc, "serializeToStream", new ProtoSpec("V", streamDesc), 0x0001, null, 2, 2);
-        MethodSpec readParams = new MethodSpec(respDesc, "readParams", new ProtoSpec("V", streamDesc, "Z"), 0x0001, null, 4, 3);
-        respCls.methods.add(serialize);
-        respCls.methods.add(readParams);
-
-        List<MethodSpec> mList = new ArrayList<>();
-        List<short[]> cList = new ArrayList<>();
-        fix.delayedCode.add(() -> {
-            mList.add(serialize);
-            cList.add(constIntMethod(0xcfb9d957));
-            mList.add(readParams);
-            cList.add(new short[]{
-                    0x0059, (short) (int) fix.fieldIdx.get(respDesc + "#a:I"),
-                    0x005c, (short) (int) fix.fieldIdx.get(respDesc + "#b:Z"),
-                    0x005a, (short) (int) fix.fieldIdx.get(respDesc + "#c:J"),
-                    0x005b, (short) (int) fix.fieldIdx.get(respDesc + "#d:Ljava/lang/String;"),
-                    0x0059, (short) (int) fix.fieldIdx.get(respDesc + "#e:I"),
-                    0x0059, (short) (int) fix.fieldIdx.get(respDesc + "#f:I"),
-                    0x000e
-            });
-        });
-
-        DexScanner scanner = fix.buildAndOpen(mList, cList);
-        MappingContext ctx = new MappingContext(new HashMap<>(), new HashMap<>(), new HashMap<>(), new HashMap<>());
-
-        TgnetConstructorResolver.resolveObfuscatedTgnetConstructors(ctx, scanner, tlObjDesc);
-
-        assertEquals("huc", ctx.classMap.get(ClassNames.TL_MESSAGES_TRANSCRIBED_AUDIO));
-        assertEquals("a", ctx.fieldMap.get("TL_messages_transcribedAudio#flags"));
-        assertEquals("b", ctx.fieldMap.get("TL_messages_transcribedAudio#pending"));
-        assertEquals("c", ctx.fieldMap.get("TL_messages_transcribedAudio#transcription_id"));
-        assertEquals("d", ctx.fieldMap.get("TL_messages_transcribedAudio#text"));
-    }
-
-    @Test
     public void voiceTranscribeResolver_resolvesFiveArgIMeAndAvoidsPremiumFalsePositiveWhenInitSkipsPremium() throws Exception {
-        // Case A: iMe-style 5-arg transcribePressed + obfuscated TLRPC$Message voice fields
+        // Case A: iMe-style 5-arg transcribePressed + DictationAsr#isLocalTranscription
         {
             TinyDexFixture fix = new TinyDexFixture();
             String tbDesc = "Lorg/telegram/ui/Components/lf1;";
             String moDesc = "Lorg/telegram/messenger/MessageObject;";
-            String tlMsgDesc = "Lorg/telegram/tgnet/TLRPC$Message;";
             String cellDesc = "Lorg/telegram/ui/Cells/s2;";
             String delDesc = "Lorg/telegram/ui/Cells/m2;";
             String waveDesc = "Lorg/telegram/ui/Components/dy0;";
@@ -1102,9 +1050,6 @@ public class AutoResolverBugRegressionTest {
             String asrDesc = "Lorg/telegram/ui/Dictation/DictationAsr;";
 
             fix.addClass(moDesc, "Ljava/lang/Object;", 0x0001);
-            ClassSpec tlMsg = fix.addClass(tlMsgDesc, "Ljava/lang/Object;", 0x0001);
-            tlMsg.fields.add(new FieldSpec(tlMsgDesc, "y0", "Ljava/lang/String;", 0x0001));
-            tlMsg.fields.add(new FieldSpec(tlMsgDesc, "B0", "Z", 0x0001));
             fix.addClass(cellDesc, "Landroid/view/View;", 0x0001);
             fix.addClass(delDesc, "Ljava/lang/Object;", 0x0001);
             fix.addClass(waveDesc, "Ljava/lang/Object;", 0x0001);
@@ -1151,8 +1096,6 @@ public class AutoResolverBugRegressionTest {
                 mList.add(tp);
                 cList.add(new short[]{
                         0x001a, (short) (int) fix.strIdx.get("sending Transcription request, msg_id="),
-                        0x0054, (short) (int) fix.fieldIdx.get(tlMsgDesc + "#y0:Ljava/lang/String;"),
-                        0x0055, (short) (int) fix.fieldIdx.get(tlMsgDesc + "#B0:Z"),
                         0x000e
                 });
                 mList.add(onTap);
@@ -1181,7 +1124,6 @@ public class AutoResolverBugRegressionTest {
             DexScanner scanner = fix.buildAndOpen(mList, cList);
             MappingContext ctx = new MappingContext(new HashMap<>(), new HashMap<>(), new HashMap<>(), new HashMap<>());
             ctx.addClass(ClassNames.MESSAGE_OBJECT, moDesc);
-            ctx.addClass(ClassNames.MESSAGE, tlMsgDesc);
             ctx.addClass(ClassNames.CHAT_MESSAGE_CELL, cellDesc);
             ctx.addClass(ClassNames.USER_CONFIG, ucDesc);
             ctx.addMethod("UserConfig", "isPremium", "p");
@@ -1194,13 +1136,10 @@ public class AutoResolverBugRegressionTest {
             assertEquals("G", ctx.methodMap.get("TranscribeButton#onTap"));
             assertEquals("R", ctx.methodMap.get("TranscribeButton#showTranscribeLock"));
             assertEquals("s", ctx.methodMap.get("TranscribeButton#isLocalStale"));
-            assertEquals("X", ctx.methodMap.get("TranscribeButton#useLocal"));
             assertEquals("org.telegram.ui.Dictation.DictationAsr", ctx.classMap.get(ClassNames.DICTATION_ASR));
             assertEquals("E", ctx.methodMap.get("DictationAsr#isLocalTranscription"));
             assertEquals("r", ctx.fieldMap.get("TranscribeButton#parent"));
             assertEquals("x", ctx.fieldMap.get("TranscribeButton#premium"));
-            assertEquals("y0", ctx.fieldMap.get("TLRPC$Message#voiceTranscription"));
-            assertEquals("B0", ctx.fieldMap.get("TLRPC$Message#voiceTranscriptionFinal"));
         }
 
         // Case B: entinygram-style TranscribeButton whose <init> does NOT call UserConfig#isPremium

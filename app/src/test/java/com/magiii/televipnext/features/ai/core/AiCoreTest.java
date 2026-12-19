@@ -225,10 +225,9 @@ public class AiCoreTest {
 
     @Test
     public void aiConfig_providerToModelsRoutingFallbackRecentAndBackupRedaction() {
-        // Native Telegram AI & Voice Transcribe hijacks are enabled by default
+        // Native Telegram AI hijack is enabled by default
         AiConfig.State defaults = new AiConfig.State();
         assertTrue(defaults.replaceNativeTelegramAi);
-        assertTrue(defaults.hijackNativeTranscribe);
 
         // Provider (1) -> Models (N) + Fallback + ToolConnector + Backup redaction/merge
         AiProvider multi = AiProvider.createBlank("prov_multi", AiProtocol.OPENAI_RESPONSES);

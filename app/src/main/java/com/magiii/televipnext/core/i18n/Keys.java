@@ -1233,8 +1233,6 @@ public class Keys {
     public static final String AiWebSearchSaved = "AiWebSearchSaved";
 
     // Voice & Video Note AI Transcription (STT)
-    public static final String AiHijackNativeTranscribe = "AiHijackNativeTranscribe";
-    public static final String AiHijackNativeTranscribeDesc = "AiHijackNativeTranscribeDesc";
     public static final String AiSttCleanupPass = "AiSttCleanupPass";
     public static final String AiSttCleanupPassDesc = "AiSttCleanupPassDesc";
     public static final String AiVoiceTranscribeMenu = "AiVoiceTranscribeMenu";
@@ -1936,7 +1934,6 @@ public class Keys {
     public static final String AiContextCustomCountHint = "AiContextCustomCountHint";
     public static final String AiCatchupSenderFilterLabel = "AiCatchupSenderFilterLabel";
     public static final String AiVoiceAnthropicUnsupported = "AiVoiceAnthropicUnsupported";
-    public static final String AiVoiceAnthropicNote = "AiVoiceAnthropicNote";
 
     // Unified Menus & Shortcuts Hub
     public static final String MenuHubData = "MenuHubData";

@@ -276,7 +276,6 @@ public class ClassNames {
     public static final String TL_MESSAGES_COMPOSE_MESSAGE_WITH_AI = "org.telegram.tgnet.TLRPC$TL_messages_composeMessageWithAI";
     public static final String TL_COMPOSED_MESSAGE_WITH_AI = "org.telegram.tgnet.TLRPC$TL_composedMessageWithAI";
     public static final String TL_MESSAGES_TRANSCRIBE_AUDIO = "org.telegram.tgnet.TLRPC$TL_messages_transcribeAudio";
-    public static final String TL_MESSAGES_TRANSCRIBED_AUDIO = "org.telegram.tgnet.TLRPC$TL_messages_transcribedAudio";
     public static final String TRANSCRIBE_BUTTON = "org.telegram.ui.Components.TranscribeButton";
     public static final String DICTATION_ASR = "org.telegram.ui.Dictation.DictationAsr";
     public static final String RECYCLER_VIEW = "androidx.recyclerview.widget.RecyclerView";

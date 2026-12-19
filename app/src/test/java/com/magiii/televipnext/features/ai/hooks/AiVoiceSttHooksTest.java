@@ -14,22 +14,6 @@ import static org.junit.Assert.assertTrue;
 public class AiVoiceSttHooksTest {
 
     @Test
-    public void decideTranscribePremiumMode_isolatesLocalPremiumAndUnlocksActiveAiHijack() {
-        assertEquals(
-                AiVoiceSttHooks.TranscribePremiumMode.FORCE_AI_PREMIUM,
-                AiVoiceSttHooks.decideTranscribePremiumMode(true, false));
-        assertEquals(
-                AiVoiceSttHooks.TranscribePremiumMode.FORCE_AI_PREMIUM,
-                AiVoiceSttHooks.decideTranscribePremiumMode(true, true));
-        assertEquals(
-                AiVoiceSttHooks.TranscribePremiumMode.USE_REAL_PREMIUM,
-                AiVoiceSttHooks.decideTranscribePremiumMode(false, true));
-        assertEquals(
-                AiVoiceSttHooks.TranscribePremiumMode.PASSTHROUGH,
-                AiVoiceSttHooks.decideTranscribePremiumMode(false, false));
-    }
-
-    @Test
     public void isDownloadedFileComplete_rejectsMissingTempAndTruncatedFiles() throws Exception {
         assertFalse(AiVoiceSttHooks.isDownloadedFileComplete(null, 10L));
 
@@ -71,16 +55,6 @@ public class AiVoiceSttHooksTest {
         assertTrue(AiVoiceSttHooks.isWithinAutoDownloadCeiling(thirtyMb, true));
         assertFalse(AiVoiceSttHooks.isWithinAutoDownloadCeiling(60L * 1024L * 1024L, true));
         assertTrue(AiVoiceSttHooks.isWithinAutoDownloadCeiling(0L, false));
-    }
-
-    @Test
-    public void activeTaskCancel_marksCancelledAndCancelsHttpHandle() {
-        AiVoiceSttHooks.ActiveTranscribeTask task = new AiVoiceSttHooks.ActiveTranscribeTask();
-        assertFalse(task.cancelled);
-        assertFalse(task.handle.isCancelled());
-        task.cancel();
-        assertTrue(task.cancelled);
-        assertTrue(task.handle.isCancelled());
     }
 
     @Test

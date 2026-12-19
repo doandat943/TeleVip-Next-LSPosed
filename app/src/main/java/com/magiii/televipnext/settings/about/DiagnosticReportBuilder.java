@@ -1029,9 +1029,9 @@ public final class DiagnosticReportBuilder {
                 }
             }
             return String.format(Locale.US,
-                    "Ready=%s · Providers=%d/%d · Models=%d · Tools=%d · Routes=[%s] · NativeAI=%s · Transcribe=%s · Dictate=%s · Guards(sec=%s,hid=%s)",
+                    "Ready=%s · Providers=%d/%d · Models=%d · Tools=%d · Routes=[%s] · NativeAI=%s · Dictate=%s · Guards(sec=%s,hid=%s)",
                     ready, enabledProviders, totalProviders, models, tools, routes,
-                    st.replaceNativeTelegramAi, st.hijackNativeTranscribe, st.enableVoiceDictation,
+                    st.replaceNativeTelegramAi, st.enableVoiceDictation,
                     st.blockSecretChats, st.blockHiddenChats);
         } catch (Throwable ignored) {
             return "";

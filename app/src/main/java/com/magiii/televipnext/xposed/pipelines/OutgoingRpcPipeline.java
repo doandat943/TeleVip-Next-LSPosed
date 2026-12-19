@@ -34,7 +34,6 @@ public final class OutgoingRpcPipeline {
     public static final int PRIORITY_SPONSORED_ADS = 250;
     public static final int PRIORITY_TRANSLATOR = 300;
     public static final int PRIORITY_NATIVE_AI = 310;
-    public static final int PRIORITY_VOICE_STT = 320;
     public static final int PRIORITY_CHAT_UX = 400;
     public static final int PRIORITY_STORY_GUARD = 410;
     public static final int PRIORITY_LOCAL_PREMIUM_GUARD = 415;

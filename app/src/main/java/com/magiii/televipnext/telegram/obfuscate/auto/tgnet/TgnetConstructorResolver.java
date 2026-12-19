@@ -163,7 +163,6 @@ public final class TgnetConstructorResolver {
         ctorTargets.put(0xdaecc589, ClassNames.TL_MESSAGES_COMPOSE_MESSAGE_WITH_AI);
         ctorTargets.put(0x90d7adfa, ClassNames.TL_COMPOSED_MESSAGE_WITH_AI);
         ctorTargets.put(0x269e9a49, ClassNames.TL_MESSAGES_TRANSCRIBE_AUDIO);
-        ctorTargets.put(0xcfb9d957, ClassNames.TL_MESSAGES_TRANSCRIBED_AUDIO);
         ctorTargets.put(0x4203998f, ClassNames.TL_MESSAGES_TRANSLATED_RICH_MESSAGE);
         ctorTargets.put(0x751f3146, ClassNames.TL_TEXT_WITH_ENTITIES);
         ctorTargets.put(0xc4b9f9bb, ClassNames.TL_ERROR);

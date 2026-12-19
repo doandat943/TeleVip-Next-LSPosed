@@ -1,7 +1,6 @@
 package com.magiii.televipnext.features.system;
 
 import com.magiii.televipnext.core.classes.ClassLoad;
-import com.magiii.televipnext.features.ai.hooks.AiVoiceSttHooks;
 import com.magiii.televipnext.features.chats.LocalFolderOrder;
 import com.magiii.televipnext.features.stories.StoryPostingPremiumGuard;
 import com.magiii.televipnext.core.classes.ClassNames;
@@ -91,8 +90,7 @@ public class TelePremium {
                     }
                     if (isLocalPremiumEnabled()
                             || (LocalFolderOrder.isEnabled() && LocalFolderOrder.isFolderReorderContextActive())
-                            || EnableSavingStories.isStorySaveMenuContextActive()
-                            || AiVoiceSttHooks.isTranscribeAiPremiumScopeActive()) {
+                            || EnableSavingStories.isStorySaveMenuContextActive()) {
                         param.setResult(true);
                     }
                 }

@@ -4,10 +4,8 @@ import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.telegram.obfuscate.auto.DexScanner;
 import com.magiii.televipnext.telegram.obfuscate.auto.MappingContext;
 
-import java.util.List;
-
 /**
- * Resolves {@code TranscribeButton} and {@code TLRPC$Message} voice-transcription fields
+ * Resolves {@code TranscribeButton} and {@code DictationAsr} members for Local Premium isolation
  * across standard, R8-obfuscated, iMe (5-arg {@code transcribePressed}), and AyuGram clients.
  */
 public final class VoiceTranscribeResolver {
@@ -27,7 +25,6 @@ public final class VoiceTranscribeResolver {
         ctx.addClass(ClassNames.TRANSCRIBE_BUTTON, tbDesc);
 
         String moDesc = ctx.resolvedDescOrRaw(ClassNames.MESSAGE_OBJECT);
-        String tlMsgDesc = ctx.resolvedDescOrRaw(ClassNames.MESSAGE);
         String cellDesc = ctx.resolvedDescOrRaw(ClassNames.CHAT_MESSAGE_CELL);
         String ucDesc = ctx.resolvedDescOrRaw(ClassNames.USER_CONFIG);
         String ucIsPrem = ctx.methodMap.getOrDefault("UserConfig#isPremium", "isPremium");
@@ -99,10 +96,6 @@ public final class VoiceTranscribeResolver {
             ctx.addField("TranscribeButton", "premium", premiumField);
         }
 
-        if (tpMethod != null && tlMsgDesc != null) {
-            resolveMessageVoiceFields(ctx, scanner, tbDesc, tpMethod, tlMsgDesc);
-        }
-
         resolveLocalTranscriptionTargets(ctx, scanner, tbDesc, moDesc, ucDesc, ucIsPrem);
     }
 
@@ -124,7 +117,6 @@ public final class VoiceTranscribeResolver {
                     continue;
                 }
                 if (isDictationAsrLocalToggle(scanner, ref.ownerDesc, ref.name, ucDesc, ucIsPrem)) {
-                    ctx.addMethod("TranscribeButton", "useLocal", m.name);
                     ctx.addClass(ClassNames.DICTATION_ASR, ref.ownerDesc);
                     ctx.addMethod("DictationAsr", "isLocalTranscription", ref.name);
                     return;
@@ -215,35 +207,5 @@ public final class VoiceTranscribeResolver {
             }
         }
         return null;
-    }
-
-    private static void resolveMessageVoiceFields(
-            MappingContext ctx,
-            DexScanner scanner,
-            String tbDesc,
-            DexScanner.MethodInfo tpMethod,
-            String tlMsgDesc) {
-        String textField = MappingContext.hasFieldNamed(scanner, tlMsgDesc, "voiceTranscription")
-                ? "voiceTranscription" : null;
-        String finalField = MappingContext.hasFieldNamed(scanner, tlMsgDesc, "voiceTranscriptionFinal")
-                ? "voiceTranscriptionFinal" : null;
-        if (textField == null || finalField == null) {
-            List<DexScanner.FieldInfo> reads = scanner.getReadInstanceFieldsInMethod(
-                    tbDesc, tpMethod.name, tpMethod.paramDescs, tlMsgDesc);
-            for (DexScanner.FieldInfo f : reads) {
-                if (textField == null && "Ljava/lang/String;".equals(f.typeDesc)) {
-                    textField = f.name;
-                } else if (textField != null && finalField == null && "Z".equals(f.typeDesc)) {
-                    finalField = f.name;
-                    break;
-                }
-            }
-        }
-        if (textField != null) {
-            ctx.addField("TLRPC$Message", "voiceTranscription", textField);
-        }
-        if (finalField != null) {
-            ctx.addField("TLRPC$Message", "voiceTranscriptionFinal", finalField);
-        }
     }
 }

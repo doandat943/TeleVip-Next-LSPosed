@@ -23,7 +23,6 @@ import com.magiii.televipnext.features.ai.core.AiConfig;
 import com.magiii.televipnext.features.ai.core.AiExecutors;
 import com.magiii.televipnext.features.ai.core.AiKeyStore;
 import com.magiii.televipnext.features.ai.core.AiToolConnector;
-import com.magiii.televipnext.features.ai.media.AiSttEngine;
 import com.magiii.televipnext.features.ai.tools.AiMcpClient;
 
 import java.net.URI;
@@ -152,39 +151,15 @@ final class AiToolsTabPage {
                 val -> AiConfig.update(st -> st.replaceNativeTelegramAi = val),
                 host.callbacks::onExternalChanged, true);
 
-        final View[] cleanupRowRef = new View[1];
-        Runnable syncCleanupDim = () -> {
-            AiConfig.State cur = AiConfig.getState();
-            host.ui.applyEnabledAlpha(cur.hijackNativeTranscribe || cur.enableVoiceDictation, cleanupRowRef[0]);
-        };
-
-        String sttDesc = Translator.get(Keys.AiHijackNativeTranscribeDesc);
-        if (AiSttEngine.isAudioSttAnthropic()) {
-            sttDesc = sttDesc + "\n" + Translator.get(Keys.AiVoiceAnthropicNote);
-        }
-        host.ui.toggleText(intCard, AiSettingsSheet.OPT_HIJACK_NATIVE_TRANSCRIBE.id,
-                Translator.get(Keys.AiHijackNativeTranscribe), sttDesc,
-                () -> AiConfig.getState().hijackNativeTranscribe,
-                val -> {
-                    AiConfig.update(st -> st.hijackNativeTranscribe = val);
-                    syncCleanupDim.run();
-                },
-                host.callbacks::onExternalChanged, true);
-
         host.ui.toggle(intCard, AiSettingsSheet.OPT_VOICE_DICTATION,
                 () -> AiConfig.getState().enableVoiceDictation,
-                val -> {
-                    AiConfig.update(st -> st.enableVoiceDictation = val);
-                    syncCleanupDim.run();
-                },
+                val -> AiConfig.update(st -> st.enableVoiceDictation = val),
                 host.callbacks::onExternalChanged, true);
 
         host.ui.toggle(intCard, AiSettingsSheet.OPT_STT_CLEANUP_PASS,
                 () -> AiConfig.getState().sttCleanupPass,
                 val -> AiConfig.update(st -> st.sttCleanupPass = val),
                 host.callbacks::onExternalChanged, true);
-        cleanupRowRef[0] = intCard.getChildAt(intCard.getChildCount() - 1);
-        syncCleanupDim.run();
 
         LinearLayout.LayoutParams icLp = UiSheetComponents.matchWrap();
         icLp.bottomMargin = host.dp(10);

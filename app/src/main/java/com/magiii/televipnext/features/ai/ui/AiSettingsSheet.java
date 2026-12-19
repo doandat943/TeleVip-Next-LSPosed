@@ -85,8 +85,6 @@ public final class AiSettingsSheet {
             UiOptionSpec.of("AddToolConnector", Keys.AiAddToolConnector);
     static final UiOptionSpec OPT_REPLACE_NATIVE_TELEGRAM =
             UiOptionSpec.of("ReplaceNativeTelegram", Keys.AiReplaceNativeTelegram, Keys.AiReplaceNativeTelegramDesc);
-    static final UiOptionSpec OPT_HIJACK_NATIVE_TRANSCRIBE =
-            UiOptionSpec.of("HijackNativeTranscribe", Keys.AiHijackNativeTranscribe, Keys.AiHijackNativeTranscribeDesc);
     static final UiOptionSpec OPT_STT_CLEANUP_PASS =
             UiOptionSpec.of("SttCleanupPass", Keys.AiSttCleanupPass, Keys.AiSttCleanupPassDesc);
     static final UiOptionSpec OPT_VOICE_DICTATION =
@@ -114,7 +112,6 @@ public final class AiSettingsSheet {
                     OPT_IMPORT_ACTIONS,
                     OPT_ADD_TOOL_CONNECTOR,
                     OPT_REPLACE_NATIVE_TELEGRAM,
-                    OPT_HIJACK_NATIVE_TRANSCRIBE,
                     OPT_STT_CLEANUP_PASS,
                     OPT_VOICE_DICTATION,
                     OPT_PRIVACY_SECRET_CHATS,
