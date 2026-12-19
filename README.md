@@ -59,7 +59,7 @@ Take full control of Telegram — more privacy, AI tools, cleaner menus, fewer l
 
 ---
 
-## 📱 Supported Clients (23)
+## 📱 Supported Clients (25)
 
 ### Official Telegram (3)
 
@@ -69,7 +69,7 @@ Take full control of Telegram — more privacy, AI tools, cleaner menus, fewer l
 | **Telegram** `Web` | `org.telegram.messenger.web` | Up to `v13.4.6` |
 | **Telegram** `Beta` | `org.telegram.messenger.beta` | Up to `v13.4.7` |
 
-### Third-Party Clients (20)
+### Third-Party Clients (22)
 
 | Client | Package | Tested |
 |---|---|---|
@@ -80,6 +80,7 @@ Take full control of Telegram — more privacy, AI tools, cleaner menus, fewer l
 | **Forkgram** | `org.forkgram.messenger` | Up to `v13.4.5.0` |
 | **Forkgram** `Beta` | `org.forkclient.messenger.beta` | Up to `v13.4.7.0` |
 | **Forkgram Classic** | `org.forkgram.classic` | Up to `v13.3.10.0` |
+| **Hihigram** | `app.hihigram.messenger` | Up to `v13.4.6` |
 | **iMe** | `com.iMe.android` | Up to `v13.4.4` |
 | **iMe** `Web` | `com.iMe.android.web` | Up to `v13.4.6` |
 | **Mercurygram** | `it.belloworld.mercurygram` | Up to `v13.4.3.0.2` |
@@ -89,12 +90,13 @@ Take full control of Telegram — more privacy, AI tools, cleaner menus, fewer l
 | **Nagram XF** | `fork.risin42.nagramx` | Up to `v13.4.6` |
 | **Nekogram** | `tw.nekomimi.nekogram` | Up to `v13.4.6` |
 | **Nicegram** | `app.nicegram` | Up to `v1.66.1` |
+| **Nullgram** | `top.qwq2333.nullgram` | Up to `v13.4.0` |
 | **Plus Messenger** | `org.telegram.plus` | Up to `v13.4.6.0` |
 | **Telegraph** | `ir.ilmili.telegraph` | Up to `v13.4.6.1` |
 | **Turrit** | `org.telegram.group` | Up to `v1.9.0.5.1` |
 | **XPlus** | `com.xplus.messenger` | Up to `v13.3.2` |
 
-> Note: Dynamic DEX mapping and R8 signature adaptation keep all 23 official and third-party clients working across obfuscated Telegram updates.
+> Note: Dynamic DEX mapping and R8 signature adaptation keep all 25 official and third-party clients working across obfuscated Telegram updates.
 
 ---
 

@@ -37,7 +37,9 @@ public class ClientManager {
         ExteraGram("com.exteragram.messenger", "exteraGram", false, false, "", "13.2.2"),
         EntinyGram("ua.entaytion.entinygram", "entinyGram", false, false, "", "13.4.6"),
         AyuGram("com.radolyn.ayugram", "AyuGram", false, false, "", "13.1.1"),
-        NagramXTurbo("nu.gpu.nagramxturbo", "Nagram X Turbo", false, false, "", "13.2.2");
+        NagramXTurbo("nu.gpu.nagramxturbo", "Nagram X Turbo", false, false, "", "13.2.2"),
+        Hihigram("app.hihigram.messenger", "Hihigram", false, false, "", "13.4.6"),
+        Nullgram("top.qwq2333.nullgram", "Nullgram", false, false, "", "13.4.0");
 
         private final boolean tgnetObfuscated;
         private final String pkg;
@@ -147,7 +149,8 @@ public class ClientManager {
 
     public static boolean isNagramXFamily(Client client) {
         return client == Client.NagramXF
-                || client == Client.NagramXTurbo;
+                || client == Client.NagramXTurbo
+                || client == Client.Hihigram;
     }
 
     public static boolean isNagramFamily(Client client) {

@@ -646,6 +646,13 @@ public final class NativeFeatureNavigator {
             return zeroArg.newInstance();
         } catch (Throwable ignored) {}
 
+        // Fallback for settings fragments requiring boolean feature flags (e.g. Nullgram ExperimentSettingActivity(boolean, boolean))
+        try {
+            Constructor<?> twoBool = cls.getDeclaredConstructor(boolean.class, boolean.class);
+            twoBool.setAccessible(true);
+            return twoBool.newInstance(false, false);
+        } catch (Throwable ignored) {}
+
         try {
             return ReflectHelper.newInstance(cls);
         } catch (Throwable directError) {

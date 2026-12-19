@@ -42,6 +42,8 @@ public final class NativeFeatureRegistry {
         registerPlusMessenger();
         registerAyuGram();
         registerNagramXTurbo();
+        registerHihigram();
+        registerNullgram();
         // Official Telegram, Nicegram (legacy HidePhoneNumber toggle does not affect Telegram 13.x SettingsActivity#setInfo),
         // Turrit, XPlus, and unlisted forks have 0 native entries.
         for (Map.Entry<ClientManager.Client, Map<String, NativeFeatureTarget>> entry : REGISTRY.entrySet()) {
@@ -347,10 +349,10 @@ public final class NativeFeatureRegistry {
     }
 
     // =========================================================================
-    // 4. NagramXF (fork.risin42.nagramx)
+    // 4. NagramXF (fork.risin42.nagramx) & Hihigram (app.hihigram.messenger)
     // =========================================================================
     private static NativeFeatureTarget nxfGhost(
-            String scrollKey, String getter, String setter, boolean inverted,
+            String clientLabel, String scrollKey, String getter, String setter, boolean inverted,
             String[] resKeys, String... texts) {
         NativeConfigBinding binding = NativeConfigBinding.accountStaticAccessor(
                 AYU_GHOST_CONFIG, getter, setter);
@@ -361,13 +363,20 @@ public final class NativeFeatureRegistry {
                 .nativeScroll(NativeScrollMode.NEKO_SCROLL_TO_ROW, scrollKey)
                 .resKeys(resKeys)
                 .texts(texts)
-                .hint("Nagram XF > Ghost Mode")
+                .hint(clientLabel + " > Ghost Mode")
                 .nativeConfig(binding)
                 .build();
     }
 
     private static void registerNagramXF() {
-        final ClientManager.Client c = ClientManager.Client.NagramXF;
+        registerNagramXFBase(ClientManager.Client.NagramXF, "Nagram XF");
+    }
+
+    private static void registerHihigram() {
+        registerNagramXFBase(ClientManager.Client.Hihigram, "Hihigram");
+    }
+
+    private static void registerNagramXFBase(ClientManager.Client c, String label) {
         final String general = "tw.nekomimi.nekogram.settings.NekoGeneralSettingsActivity";
         final String chat = "tw.nekomimi.nekogram.settings.NekoChatSettingsActivity";
         final String experimental = "tw.nekomimi.nekogram.settings.NekoExperimentalSettingsActivity";
@@ -376,95 +385,95 @@ public final class NativeFeatureRegistry {
         final String ayuMoments = "tw.nekomimi.nekogram.settings.NekoAyuMomentsSettingsActivity";
         final String mainTabs = "tw.nekomimi.nekogram.settings.MainTabsCustomizeActivity";
 
-        putAll(c, nxfGhost("inv_sendReadMessagePackets",
+        putAll(c, nxfGhost(label, "inv_sendReadMessagePackets",
                 "isSendReadMessagePackets", "setSendReadMessagePackets", true,
                 new String[]{"DontSendReadMessagePackets"}, "Don't Read Messages"),
                 Keys.HideSeenPrivateChat, Keys.HideSeenGroups, Keys.HideSeenChannel);
 
-        put(c, Keys.MarkReadAfterSend, nxfGhost("MarkReadAfterSend",
+        put(c, Keys.MarkReadAfterSend, nxfGhost(label, "MarkReadAfterSend",
                 "isMarkReadAfterSend", "setMarkReadAfterSend", false,
                 new String[]{"MarkReadAfterSend"}, "Read on Interact"));
 
-        putAll(c, nxfGhost("inv_sendUploadProgress",
+        putAll(c, nxfGhost(label, "inv_sendUploadProgress",
                 "isSendUploadProgress", "setSendUploadProgress", true,
                 new String[]{"DontSendUploadProgress"}, "Don't Send Typing"),
                 Keys.HideTyping, Keys.HideTypingText, Keys.HideTypingRecording, Keys.HideTypingMedia);
 
-        put(c, Keys.HideStoryView, nxfGhost("inv_sendReadStoriesPackets",
+        put(c, Keys.HideStoryView, nxfGhost(label, "inv_sendReadStoriesPackets",
                 "isSendReadStoriesPackets", "setSendReadStoriesPackets", true,
                 new String[]{"DontReadStoriesPackets"}, "Don't Read Stories"));
 
-        put(c, Keys.HideOnline, nxfGhost("inv_sendOnlinePackets",
+        put(c, Keys.HideOnline, nxfGhost(label, "inv_sendOnlinePackets",
                 "isSendOnlinePackets", "setSendOnlinePackets", true,
                 new String[]{"DontSendOnlinePackets", "SendOfflinePacketAfterOnline"},
                 "Don't Send Online", "Go Offline Automatically"));
 
         put(c, Keys.HidePhone, nagramNeko(general, "HidePhone",
-                "Hide Phone Number", "Nagram XF > General"));
+                "Hide Phone Number", label + " > General"));
 
         putAll(c, nagramNa(experimental, "DisableStories",
-                "Disable Stories", "Nagram XF > Experimental"),
+                "Disable Stories", label + " > Experimental"),
                 Keys.HideStoriesChatList,
                 Keys.HideStoriesRings,
                 Keys.HideStoriesProfile,
                 Keys.DisableStoriesPosting);
 
         putAll(c, nagramNa(ayuSpy, "EnableSaveDeletedMessages",
-                "Save Deleted Messages", "Nagram XF > AyuSpy"),
+                "Save Deleted Messages", label + " > AyuSpy"),
                 Keys.DeletedMessages,
                 Keys.ShowDeletedPrivate,
                 Keys.ShowDeletedGroups,
                 Keys.ShowDeletedChannels);
 
         put(c, Keys.EditHistory, nagramNa(ayuSpy, "EnableSaveEditsHistory",
-                "Save Edits History", "Nagram XF > AyuSpy"));
+                "Save Edits History", label + " > AyuSpy"));
 
         put(c, Keys.MessageFilters, NativeFeatureTarget.fragment("tw.nekomimi.nekogram.filters.RegexFiltersSettingActivity")
                 .fallbackClasses(ayuMoments)
                 .nativeScroll(NativeScrollMode.NEKO_SCROLL_TO_ROW, "RegexFilters")
                 .resKeys("RegexFilters", "RegexFiltersEnabled")
                 .texts("Regex Filters", "Message Filters")
-                .hint("Nagram XF > AyuMoments > Regex Filters")
+                .hint(label + " > AyuMoments > Regex Filters")
                 .nativeConfig(NativeConfigBinding.nekoConfigItem(NA_CONFIG, "RegexFilters"))
                 .build());
 
         put(c, Keys.ShowMessageID, nagramNa(chat, "ShowMessageID",
-                "Show Message ID", "Nagram XF > Chats"));
+                "Show Message ID", label + " > Chats"));
 
         put(c, Keys.DownloadSpeed, nagramNeko(experimental, "enhancedFileLoader",
-                "Download Speed Boost", "Nagram XF > Experimental"));
+                "Download Speed Boost", label + " > Experimental"));
 
         put(c, Keys.UploadSpeed, nagramNeko(experimental, "uploadBoost",
-                "Upload Speed Boost", "Nagram XF > Experimental"));
+                "Upload Speed Boost", label + " > Experimental"));
 
         NativeFeatureTarget nxfTabs = NativeFeatureTarget.fragment(mainTabs)
                 .nativeScroll(NativeScrollMode.NEKO_SCROLL_TO_ROW, "MainTabsDisplayMode")
                 .resKeys("MainTabsDisplayMode", "MainTabsCustomize")
                 .texts("Bottom Bar Display Mode", "Customize Bottom Tabs")
-                .hint("Nagram XF > Customize Bottom Tabs")
+                .hint(label + " > Customize Bottom Tabs")
                 .build();
         put(c, Keys.BottomBarTabs, nxfTabs);
 
         put(c, Keys.HideNewChatButton, nagramNa(appearance, "DisableDialogsFloatingButton",
-                "Hide Floating Button", "Nagram XF > Appearance"));
+                "Hide Floating Button", label + " > Appearance"));
 
         put(c, Keys.HideSponsoredAds, nagramNeko(ayuMoments, "DisableAds",
-                "Disable ads", "Nagram XF > AyuMoments"));
+                "Disable ads", label + " > AyuMoments"));
 
         put(c, Keys.ShowUserID, nagramNeko(general, "ShowIdAndDc",
-                "Show ID / DC in Profile", "Nagram XF > General"));
+                "Show ID / DC in Profile", label + " > General"));
 
         put(c, Keys.DisableNumberRounding, nagramNeko(general, "DisableNumberRounding",
-                "Disable Number Rounding", "Nagram XF > General"));
+                "Disable Number Rounding", label + " > General"));
 
         put(c, Keys.AlwaysShowDownloads, nagramNa(appearance, "AlwaysShowDownloadIcon",
-                "Always Show Download Icon", "Nagram XF > Appearance"));
+                "Always Show Download Icon", label + " > Appearance"));
 
         put(c, Keys.LocalPremium, nagramNeko(ayuMoments, "localPremium",
-                "Local Premium", "Nagram XF > AyuMoments"));
+                "Local Premium", label + " > AyuMoments"));
 
         put(c, Keys.DisableNextChannel, nagramNeko(chat, "disableSwipeToNextChannel",
-                "Disable Swipe to Next Channel", "Nagram XF > Chats"));
+                "Disable Swipe to Next Channel", label + " > Chats"));
     }
 
     // =========================================================================
@@ -1098,6 +1107,89 @@ public final class NativeFeatureRegistry {
                 .texts("Regex Filters", "Message Filters")
                 .hint("Nagram X Turbo > Regex Filters")
                 .nativeConfig(NativeConfigBinding.nekoConfigItem(NA_CONFIG, "RegexFilters"))
+                .build());
+    }
+
+    // =========================================================================
+    // 15. Nullgram (top.qwq2333.nullgram)
+    // =========================================================================
+    private static NativeFeatureTarget nullgramBool(
+            String fragment, String resKey, String text, String hint,
+            String prefKey, String cacheKey) {
+        return NativeFeatureTarget.fragment(fragment)
+                .resKeys(resKey)
+                .texts(text)
+                .hint(hint)
+                .nativeConfig(NativeConfigBinding.sharedPrefsBool("globalConfig", prefKey, false)
+                        .withStaticCache(cacheKey))
+                .build();
+    }
+
+    private static void registerNullgram() {
+        final ClientManager.Client c = ClientManager.Client.Nullgram;
+        final String general = "top.qwq2333.nullgram.activity.GeneralSettingActivity";
+        final String chat = "top.qwq2333.nullgram.activity.ChatSettingActivity";
+        final String experimental = "top.qwq2333.nullgram.activity.ExperimentSettingActivity";
+
+        put(c, Keys.HidePhone, nullgramBool(general, "hidePhone",
+                "Hide phone number", "Nullgram > General",
+                "hidePhone", NativeMappingKeys.NULLGRAM_HIDE_PHONE));
+
+        putAll(c, nullgramBool(general, "HideStories",
+                "Hide Stories", "Nullgram > General",
+                "hideStories", NativeMappingKeys.NULLGRAM_HIDE_STORIES),
+                Keys.HideStoriesChatList,
+                Keys.HideStoriesRings,
+                Keys.HideStoriesProfile,
+                Keys.DisableStoriesPosting);
+
+        put(c, Keys.DisableNumberRounding, nullgramBool(general, "showExactNumber",
+                "Show Exact Number", "Nullgram > General",
+                "showExactNumber", NativeMappingKeys.NULLGRAM_SHOW_EXACT_NUMBER));
+
+        put(c, Keys.AlwaysShowDownloads, nullgramBool(general, "AlwaysShowDownloadIcon",
+                "Always Show Download Icon", "Nullgram > General",
+                "alwaysShowDownloadIcon", NativeMappingKeys.NULLGRAM_ALWAYS_SHOW_DOWNLOAD_ICON));
+
+        put(c, Keys.ShowMessageID, nullgramBool(chat, "showMessageID",
+                "Show Message ID", "Nullgram > Chat",
+                "showMessageID", NativeMappingKeys.NULLGRAM_SHOW_MESSAGE_ID));
+
+        put(c, Keys.DisableNextChannel, nullgramBool(chat, "disableJumpToNextChannel",
+                "Disable Jump to Next Channel", "Nullgram > Chat",
+                "disableJumpToNextChannel", NativeMappingKeys.NULLGRAM_DISABLE_JUMP_TO_NEXT));
+
+        put(c, Keys.MessageFilters, NativeFeatureTarget.fragment(chat)
+                .resKeys("MessageFilter")
+                .texts("Message Filter")
+                .hint("Nullgram > Chat")
+                .build());
+
+        putAll(c, nullgramBool(experimental, "disableSendTyping",
+                "Disable Sending Type Status", "Nullgram > Experimental",
+                "disableSendTyping", NativeMappingKeys.NULLGRAM_DISABLE_SEND_TYPING),
+                Keys.HideTyping, Keys.HideTypingText, Keys.HideTypingRecording, Keys.HideTypingMedia);
+
+        put(c, Keys.HideOnline, NativeFeatureTarget.fragment(experimental)
+                .resKeys("keepOnlineStatusAs")
+                .texts("Keep online status as")
+                .hint("Nullgram > Experimental")
+                .nativeConfig(NativeConfigBinding.sharedPrefsIntDisable("globalConfig", "keepOnlineStatusAs", 0, 0))
+                .build());
+
+        put(c, Keys.HideSponsoredAds, nullgramBool(experimental, "blockSponsorAds",
+                "Block Sponsor Ads", "Nullgram > Experimental",
+                "blockSponsorMessages", NativeMappingKeys.NULLGRAM_BLOCK_SPONSOR_ADS));
+
+        put(c, Keys.HideProxySponsor, nullgramBool(experimental, "hideProxySponsorChannel",
+                "Hide Proxy Sponsor Channel", "Nullgram > Experimental",
+                "hideProxySponsorChannel", NativeMappingKeys.NULLGRAM_HIDE_PROXY_SPONSOR));
+
+        put(c, Keys.DownloadSpeed, NativeFeatureTarget.fragment(experimental)
+                .resKeys("modifyDownloadSpeed")
+                .texts("Modify Download Speed")
+                .hint("Nullgram > Experimental")
+                .nativeConfig(NativeConfigBinding.sharedPrefsIntDisable("globalConfig", "modifyDownloadSpeed", 512, 512))
                 .build());
     }
 }

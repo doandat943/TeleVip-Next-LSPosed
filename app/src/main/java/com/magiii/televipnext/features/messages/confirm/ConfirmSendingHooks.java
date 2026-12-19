@@ -1433,7 +1433,8 @@ public final class ConfirmSendingHooks {
         if (ctx == null) return false;
         try {
             if (ClientManager.is(ClientManager.Client.Nagram)
-                    || ClientManager.is(ClientManager.Client.NagramXF)) {
+                    || ClientManager.is(ClientManager.Client.NagramXF)
+                    || ClientManager.is(ClientManager.Client.Hihigram)) {
                 return Boolean.TRUE.equals(NativeConfigController.getNativeEnabled(ctx, NEKO_ASK_BEFORE_CALL));
             }
             if (ClientManager.is(ClientManager.Client.Nekogram)) {

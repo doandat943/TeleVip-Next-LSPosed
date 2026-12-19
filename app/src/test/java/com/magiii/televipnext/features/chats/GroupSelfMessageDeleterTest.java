@@ -21,6 +21,8 @@ public class GroupSelfMessageDeleterTest {
         assertFalse(GroupSelfMessageDeleter.isSupportedClient(ClientManager.Client.Nagram));
         assertFalse(GroupSelfMessageDeleter.isSupportedClient(ClientManager.Client.NagramXF));
         assertFalse(GroupSelfMessageDeleter.isSupportedClient(ClientManager.Client.NagramXTurbo));
+        assertFalse(GroupSelfMessageDeleter.isSupportedClient(ClientManager.Client.Hihigram));
+        assertFalse(GroupSelfMessageDeleter.isSupportedClient(ClientManager.Client.Nullgram));
         assertFalse(GroupSelfMessageDeleter.isSupportedClient(ClientManager.Client.Momogram));
         assertFalse(GroupSelfMessageDeleter.isSupportedClient(ClientManager.Client.Cherrygram));
         assertFalse(GroupSelfMessageDeleter.isSupportedClient(ClientManager.Client.forkgram));

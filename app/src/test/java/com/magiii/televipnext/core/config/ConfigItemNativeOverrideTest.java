@@ -105,7 +105,11 @@ public class ConfigItemNativeOverrideTest {
                 ClientManager.Client.iMe,
                 ClientManager.Client.iMeWeb,
                 ClientManager.Client.Mercurygram,
-                ClientManager.Client.EntinyGram
+                ClientManager.Client.EntinyGram,
+                ClientManager.Client.AyuGram,
+                ClientManager.Client.NagramXTurbo,
+                ClientManager.Client.Hihigram,
+                ClientManager.Client.Nullgram
         };
         for (ClientManager.Client client : nativeClients) {
             assertTrue("Expected native features for " + client,

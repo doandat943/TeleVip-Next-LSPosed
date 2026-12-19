@@ -87,7 +87,11 @@ public class ClientManagerTest {
         assertEquals("13.4.6", ClientManager.Client.EntinyGram.getMaxTestedVersion());
         assertEquals("13.1.1", ClientManager.Client.AyuGram.getMaxTestedVersion());
         assertEquals("13.2.2", ClientManager.Client.NagramXTurbo.getMaxTestedVersion());
+        assertEquals("13.4.6", ClientManager.Client.Hihigram.getMaxTestedVersion());
+        assertEquals("13.4.0", ClientManager.Client.Nullgram.getMaxTestedVersion());
         assertEquals("ua.entaytion.entinygram", ClientManager.Client.EntinyGram.getPackageName());
+        assertEquals("app.hihigram.messenger", ClientManager.Client.Hihigram.getPackageName());
+        assertEquals("top.qwq2333.nullgram", ClientManager.Client.Nullgram.getPackageName());
     }
 
     @Test
@@ -97,6 +101,8 @@ public class ClientManagerTest {
         assertTrue(ClientManager.Client.iMeWeb.isTgnetObfuscated());
         assertFalse(ClientManager.Client.Cherrygram.isTgnetObfuscated());
         assertFalse(ClientManager.Client.Telegram.isTgnetObfuscated());
+        assertFalse(ClientManager.Client.Hihigram.isTgnetObfuscated());
+        assertFalse(ClientManager.Client.Nullgram.isTgnetObfuscated());
     }
 
     @Test
@@ -135,11 +141,24 @@ public class ClientManagerTest {
     public void newClientsRegisteredWithNativeFeatureCollisionProtection() {
         assertTrue(ClientManager.Client.AyuGram.hasPackage("com.radolyn.ayugram"));
         assertTrue(ClientManager.Client.NagramXTurbo.hasPackage("nu.gpu.nagramxturbo"));
+        assertTrue(ClientManager.Client.Hihigram.hasPackage("app.hihigram.messenger"));
+        assertTrue(ClientManager.Client.Nullgram.hasPackage("top.qwq2333.nullgram"));
+        assertEquals(ClientManager.Client.Hihigram,
+                ClientManager.findClient("app.hihigram.messenger.clone"));
+        assertEquals(ClientManager.Client.Nullgram,
+                ClientManager.findClient("top.qwq2333.nullgram.clone"));
 
         assertTrue(NativeFeatureRegistry.hasAnyForClient(ClientManager.Client.AyuGram));
         assertNotNull(NativeFeatureRegistry.resolve(ClientManager.Client.AyuGram, Keys.HideSeenPrivateChat));
         assertNotNull(NativeFeatureRegistry.resolve(ClientManager.Client.AyuGram, Keys.DeletedMessages));
         assertNotNull(NativeFeatureRegistry.resolve(ClientManager.Client.NagramXTurbo, Keys.HideSeenPrivateChat));
+        assertTrue(NativeFeatureRegistry.hasAnyForClient(ClientManager.Client.Hihigram));
+        assertNotNull(NativeFeatureRegistry.resolve(ClientManager.Client.Hihigram, Keys.HideSeenPrivateChat));
+        assertNotNull(NativeFeatureRegistry.resolve(ClientManager.Client.Hihigram, Keys.LocalPremium));
+        assertTrue(NativeFeatureRegistry.hasAnyForClient(ClientManager.Client.Nullgram));
+        assertNotNull(NativeFeatureRegistry.resolve(ClientManager.Client.Nullgram, Keys.HidePhone));
+        assertNotNull(NativeFeatureRegistry.resolve(ClientManager.Client.Nullgram, Keys.DownloadSpeed));
+        assertNull(NativeFeatureRegistry.resolve(ClientManager.Client.Nullgram, Keys.UploadSpeed));
     }
 
     @Test
@@ -156,6 +175,8 @@ public class ClientManagerTest {
     public void nagramFamilyHelpersClassifyCorrectly() {
         assertTrue(ClientManager.isNagramXFamily(ClientManager.Client.NagramXF));
         assertTrue(ClientManager.isNagramXFamily(ClientManager.Client.NagramXTurbo));
+        assertTrue(ClientManager.isNagramXFamily(ClientManager.Client.Hihigram));
+        assertFalse(ClientManager.isNagramXFamily(ClientManager.Client.Nullgram));
         assertFalse(ClientManager.isNagramXFamily(ClientManager.Client.Nagram));
         assertFalse(ClientManager.isNagramXFamily(ClientManager.Client.Telegram));
         assertFalse(ClientManager.isNagramXFamily(null));
@@ -163,6 +184,8 @@ public class ClientManagerTest {
         assertTrue(ClientManager.isNagramFamily(ClientManager.Client.Nagram));
         assertTrue(ClientManager.isNagramFamily(ClientManager.Client.NagramXF));
         assertTrue(ClientManager.isNagramFamily(ClientManager.Client.NagramXTurbo));
+        assertTrue(ClientManager.isNagramFamily(ClientManager.Client.Hihigram));
+        assertFalse(ClientManager.isNagramFamily(ClientManager.Client.Nullgram));
         assertFalse(ClientManager.isNagramFamily(ClientManager.Client.Telegram));
         assertFalse(ClientManager.isNagramFamily(null));
     }

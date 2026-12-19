@@ -71,7 +71,9 @@ public class ForwardAsCopyHelper {
 
     private static boolean hasNativeRestrictedForwardSupport() {
         ClientManager.Client current = ClientManager.getCurrent();
-        if (current == ClientManager.Client.NagramXF || current == ClientManager.Client.AyuGram) {
+        if (current == ClientManager.Client.NagramXF
+                || current == ClientManager.Client.Hihigram
+                || current == ClientManager.Client.AyuGram) {
             return true;
         }
         return ConfigManager.unlockContentSaving != null

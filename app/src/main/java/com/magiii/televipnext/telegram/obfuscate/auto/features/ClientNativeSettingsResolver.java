@@ -10,8 +10,8 @@ import java.util.List;
 
 /**
  * Resolves obfuscated client-native settings classes and config bindings for
- * Nagram, NagramXF, Nekogram, Momogram, Cherrygram, Forkgram, Telegraph, Mercurygram,
- * and Plus Messenger.
+ * Nagram family (including Hihigram), Nekogram, Momogram, Cherrygram, Forkgram,
+ * Telegraph, Mercurygram, Plus Messenger, iMe, and Nullgram.
  */
 public final class ClientNativeSettingsResolver {
 
@@ -36,6 +36,7 @@ public final class ClientNativeSettingsResolver {
             case TelegramPlus:
             case iMe:
             case iMeWeb:
+            case Nullgram:
                 return true;
             default:
                 return false;
@@ -176,6 +177,9 @@ public final class ClientNativeSettingsResolver {
         }
         if (current == null || current == ClientManager.Client.iMe || current == ClientManager.Client.iMeWeb) {
             resolveIMeNativeConfigs(ctx, scanner);
+        }
+        if (current == null || current == ClientManager.Client.Nullgram) {
+            resolveNullgramNativeConfigs(ctx, scanner, baseFragmentDesc);
         }
     }
 
@@ -595,6 +599,64 @@ public final class ClientNativeSettingsResolver {
                 null, baseFragmentDesc, "showIdInProfile", "plusShowPrefix");
         if (plusSettingsDesc != null) {
             ctx.addClass("org.telegram.plus.PlusSettingsActivity", plusSettingsDesc);
+        }
+    }
+
+    private static void resolveNullgramNativeConfigs(
+            MappingContext ctx, DexScanner scanner, String baseFragmentDesc) {
+        String generalDesc = "Ltop/qwq2333/nullgram/activity/GeneralSettingActivity;";
+        if (!MappingContext.hasClass(scanner, generalDesc)) {
+            String cand = scanner.findClassByStrings(null, null, "hidePhone", "showExactNumber", "hideStories");
+            generalDesc = (cand != null && scanner.isSubclassOf(cand, baseFragmentDesc)) ? cand : null;
+        }
+        if (generalDesc != null) {
+            ctx.addClass("top.qwq2333.nullgram.activity.GeneralSettingActivity", generalDesc);
+        }
+
+        String chatDesc = "Ltop/qwq2333/nullgram/activity/ChatSettingActivity;";
+        if (!MappingContext.hasClass(scanner, chatDesc)) {
+            String cand = scanner.findClassByStrings(
+                    null, null, "allowScreenshotOnNoForwardChat", "showMessageID", "disableJumpToNextChannel");
+            chatDesc = (cand != null && scanner.isSubclassOf(cand, baseFragmentDesc)) ? cand : null;
+        }
+        if (chatDesc != null) {
+            ctx.addClass("top.qwq2333.nullgram.activity.ChatSettingActivity", chatDesc);
+        }
+
+        String expDesc = "Ltop/qwq2333/nullgram/activity/ExperimentSettingActivity;";
+        if (!MappingContext.hasClass(scanner, expDesc)) {
+            String cand = scanner.findClassByStrings(
+                    null, null, "blockSponsorAds", "disableSendTyping", "modifyDownloadSpeed");
+            expDesc = (cand != null && scanner.isSubclassOf(cand, baseFragmentDesc)) ? cand : null;
+        }
+        if (expDesc != null) {
+            ctx.addClass("top.qwq2333.nullgram.activity.ExperimentSettingActivity", expDesc);
+        }
+
+        String cfgDesc = "Ltop/qwq2333/gen/Config;";
+        if (!MappingContext.hasClass(scanner, cfgDesc)) {
+            cfgDesc = scanner.findClassByStrings(
+                    null, null, "hidePhone", "blockSponsorMessages", "modifyDownloadSpeed");
+        }
+        if (cfgDesc != null) {
+            resolveStaticBoolCache(ctx, scanner, NativeMappingKeys.NULLGRAM_HIDE_PHONE,
+                    cfgDesc, "hidePhone");
+            resolveStaticBoolCache(ctx, scanner, NativeMappingKeys.NULLGRAM_HIDE_STORIES,
+                    cfgDesc, "hideStories");
+            resolveStaticBoolCache(ctx, scanner, NativeMappingKeys.NULLGRAM_DISABLE_SEND_TYPING,
+                    cfgDesc, "disableSendTyping");
+            resolveStaticBoolCache(ctx, scanner, NativeMappingKeys.NULLGRAM_BLOCK_SPONSOR_ADS,
+                    cfgDesc, "blockSponsorMessages");
+            resolveStaticBoolCache(ctx, scanner, NativeMappingKeys.NULLGRAM_HIDE_PROXY_SPONSOR,
+                    cfgDesc, "hideProxySponsorChannel");
+            resolveStaticBoolCache(ctx, scanner, NativeMappingKeys.NULLGRAM_SHOW_MESSAGE_ID,
+                    cfgDesc, "showMessageID");
+            resolveStaticBoolCache(ctx, scanner, NativeMappingKeys.NULLGRAM_SHOW_EXACT_NUMBER,
+                    cfgDesc, "showExactNumber");
+            resolveStaticBoolCache(ctx, scanner, NativeMappingKeys.NULLGRAM_ALWAYS_SHOW_DOWNLOAD_ICON,
+                    cfgDesc, "alwaysShowDownloadIcon");
+            resolveStaticBoolCache(ctx, scanner, NativeMappingKeys.NULLGRAM_DISABLE_JUMP_TO_NEXT,
+                    cfgDesc, "disableJumpToNextChannel");
         }
     }
 

@@ -55,4 +55,15 @@ public final class NativeMappingKeys {
     // iMe R8-obfuscated ForkController -> ProfileManager -> getSettings() chain
     public static final String IME_FORK_CONTROLLER = "native.ime.ForkController";
     public static final String IME_PROFILE_MANAGER = "native.ime.ProfileManager";
+
+    // Nullgram KSP-generated top.qwq2333.gen.Config static boolean caches
+    public static final String NULLGRAM_HIDE_PHONE = "native.nullgram.HidePhone";
+    public static final String NULLGRAM_HIDE_STORIES = "native.nullgram.HideStories";
+    public static final String NULLGRAM_DISABLE_SEND_TYPING = "native.nullgram.DisableSendTyping";
+    public static final String NULLGRAM_BLOCK_SPONSOR_ADS = "native.nullgram.BlockSponsorAds";
+    public static final String NULLGRAM_HIDE_PROXY_SPONSOR = "native.nullgram.HideProxySponsor";
+    public static final String NULLGRAM_SHOW_MESSAGE_ID = "native.nullgram.ShowMessageID";
+    public static final String NULLGRAM_SHOW_EXACT_NUMBER = "native.nullgram.ShowExactNumber";
+    public static final String NULLGRAM_ALWAYS_SHOW_DOWNLOAD_ICON = "native.nullgram.AlwaysShowDownloadIcon";
+    public static final String NULLGRAM_DISABLE_JUMP_TO_NEXT = "native.nullgram.DisableJumpToNext";
 }

@@ -136,6 +136,8 @@ public final class GroupSelfMessageDeleter {
                 && client != ClientManager.Client.Nagram
                 && client != ClientManager.Client.NagramXF
                 && client != ClientManager.Client.NagramXTurbo
+                && client != ClientManager.Client.Hihigram
+                && client != ClientManager.Client.Nullgram
                 && client != ClientManager.Client.Momogram
                 && client != ClientManager.Client.Cherrygram;
     }

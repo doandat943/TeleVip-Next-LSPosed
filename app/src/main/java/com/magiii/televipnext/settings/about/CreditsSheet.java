@@ -86,7 +86,7 @@ public final class CreditsSheet {
             "bug report diagnostics logs export issue crash");
     private static final UiOptionSpec OPT_SUPPORTED_CLIENTS = UiOptionSpec.of(
             "SupportedClients", Keys.SupportedClients, Keys.SupportedClientsSubtitle,
-            "supported clients telegram nekogram ayugram forkgram cherrygram nagramx exteragram");
+            "supported clients telegram nekogram ayugram forkgram cherrygram nagramx exteragram hihigram nullgram");
     static final UiOptionSpec OPT_CONTRIBUTORS = UiOptionSpec.of(
             "Contributors", Keys.CreditsContributors, Keys.CreditsTagline,
             "credits about contributors authors github source code license");

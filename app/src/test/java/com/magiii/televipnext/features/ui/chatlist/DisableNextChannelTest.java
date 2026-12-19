@@ -166,6 +166,19 @@ public class DisableNextChannelTest {
         assertNotNull(nagramXf);
         assertEquals("disableSwipeToNextChannel", nagramXf.nativeScrollKey);
 
+        NativeFeatureTarget hihi = NativeFeatureRegistry.resolve(
+                ClientManager.Client.Hihigram, Keys.DisableNextChannel);
+        assertNotNull(hihi);
+        assertEquals("disableSwipeToNextChannel", hihi.nativeScrollKey);
+
+        NativeFeatureTarget nullgram = NativeFeatureRegistry.resolve(
+                ClientManager.Client.Nullgram, Keys.DisableNextChannel);
+        assertNotNull(nullgram);
+        assertEquals("disableJumpToNextChannel", nullgram.nativeConfigBinding.prefKey);
+        assertEquals(NativeMappingKeys.NULLGRAM_DISABLE_JUMP_TO_NEXT,
+                nullgram.nativeConfigBinding.cacheMappingKey);
+        assertFalse(nullgram.nativeConfigBinding.inverted);
+
         NativeFeatureTarget neko = NativeFeatureRegistry.resolve(
                 ClientManager.Client.Nekogram, Keys.DisableNextChannel);
         assertNotNull(neko);
