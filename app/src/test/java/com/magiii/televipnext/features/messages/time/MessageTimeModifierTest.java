@@ -120,16 +120,22 @@ public class MessageTimeModifierTest {
         assertEquals("09:00:00",
                 DateTimeFormatHooks.formatAppTimestamp(st, epochMs, "12:00\u202FAM", false, Locale.US));
 
-        // Date+time pattern strips date on TIME_ONLY slots (Last Seen / Chat List) so date never doubles
-        st.pattern = "dd/MM HH:mm:ss";
-        assertEquals("09:00:00",
+        // Date+time pattern strips date on TIME_ONLY slots while preserving exact time format
+        st.pattern = "dd/MM H:mm:ss";
+        assertEquals("9:00:00",
                 DateTimeFormatHooks.formatAppTimestamp(st, epochMs, "00:00", true, Locale.US));
-        st.pattern = "dd/MM hh:mm a";
-        assertEquals("09:00 AM",
+        st.pattern = "yyyy-MM-dd HH.mm";
+        assertEquals("09.00",
+                DateTimeFormatHooks.formatAppTimestamp(st, epochMs, "00:00", true, Locale.US));
+        st.pattern = "HH'h'mm dd/MM";
+        assertEquals("09h00",
+                DateTimeFormatHooks.formatAppTimestamp(st, epochMs, "00:00", true, Locale.US));
+        st.pattern = "dd/MM h:mm a";
+        assertEquals("9:00 AM",
                 DateTimeFormatHooks.formatAppTimestamp(st, epochMs, "00:00", true, Locale.US));
 
         // Message bubble still receives the full date+time pattern
-        assertEquals("01/01 09:00 AM",
+        assertEquals("01/01 9:00 AM",
                 MessageTimeConfig.formatEpochSeconds(st, epochMs / 1000L, true, Locale.US));
 
         // Timezone-only respects device 12h/24h setting

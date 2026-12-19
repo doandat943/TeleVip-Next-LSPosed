@@ -293,12 +293,38 @@ public final class MessageTimeConfig {
         if (!patternIncludesDate(pat)) {
             return pat;
         }
+        String extracted = extractTimeFormatSpan(pat);
+        if (extracted != null) {
+            return extracted;
+        }
         boolean is12 = patternUses12Hour(pat);
         boolean sec = patternIncludesSeconds(pat);
         if (is12) {
             return sec ? "hh:mm:ss a" : "hh:mm a";
         }
         return sec ? "HH:mm:ss" : "HH:mm";
+    }
+
+    private static String extractTimeFormatSpan(String pattern) {
+        if (pattern == null || pattern.isEmpty()) return null;
+        int first = -1;
+        int last = -1;
+        boolean inQuote = false;
+        for (int i = 0; i < pattern.length(); i++) {
+            char c = pattern.charAt(i);
+            if (c == '\'') {
+                inQuote = !inQuote;
+            } else if (!inQuote && "HhKkmsSazZX".indexOf(c) >= 0) {
+                if (first < 0) first = i;
+                last = i;
+            }
+        }
+        if (first < 0) return null;
+        String span = pattern.substring(first, last + 1).trim();
+        if (span.isEmpty() || patternIncludesDate(span) || !isValidPattern(span)) {
+            return null;
+        }
+        return span;
     }
 
     /**
