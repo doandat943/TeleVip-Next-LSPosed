@@ -5,14 +5,17 @@ import android.content.Context;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.text.Editable;
 import android.text.InputType;
 import android.text.TextUtils;
+import android.text.TextWatcher;
 import android.text.format.DateFormat;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.inputmethod.EditorInfo;
 import android.widget.EditText;
 import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
@@ -100,6 +103,7 @@ public final class MessageTimeFormatSheet {
 
             final Runnable[] syncChipsRef = new Runnable[3];
             final UiDesign.PillSwitchView[] masterSwRef = new UiDesign.PillSwitchView[1];
+            final boolean[] syncingInput = {false};
 
             Runnable syncDimming = () -> ui.applyEnabledAlpha(working.enabled, previewCard, patternCard, tzCard, calendarCard);
 
@@ -153,23 +157,37 @@ public final class MessageTimeFormatSheet {
                     val -> {
                         working.pattern = val;
                         if (!val.isEmpty()) working.enabled = true;
-                        patternEt.setText(val);
+                        syncingInput[0] = true;
+                        try {
+                            patternEt.setText(val);
+                            patternEt.setSelection(val.length());
+                        } finally {
+                            syncingInput[0] = false;
+                        }
                         persist.run();
                     });
 
-            addInputWithApplyRow(activity, p, mediumTf, patternCard, patternEt, () -> {
-                String raw = patternEt.getText() != null ? patternEt.getText().toString().trim() : "";
-                if (!MessageTimeConfig.isValidPattern(raw)) {
-                    sheet.showToast(Translator.get(Keys.MessageTimePatternInvalid));
-                    return;
-                }
-                working.pattern = raw;
-                if (!raw.isEmpty()) working.enabled = true;
-                persist.run();
-                if (patternEt != null) patternEt.clearFocus();
-                AndroidHelpers.hideKeyboard(activity, patternEt);
-                sheet.showToast(Translator.get(Keys.Done));
-            });
+            addInputRow(activity, patternCard, patternEt, syncingInput,
+                    raw -> {
+                        if (!raw.equals(working.pattern) && MessageTimeConfig.isValidPattern(raw)) {
+                            working.pattern = raw;
+                            if (!raw.isEmpty()) working.enabled = true;
+                            persist.run();
+                        }
+                    },
+                    raw -> {
+                        if (!MessageTimeConfig.isValidPattern(raw)) {
+                            sheet.showToast(Translator.get(Keys.MessageTimePatternInvalid));
+                            return;
+                        }
+                        if (!raw.equals(working.pattern)) {
+                            working.pattern = raw;
+                            if (!raw.isEmpty()) working.enabled = true;
+                            persist.run();
+                        }
+                        patternEt.clearFocus();
+                        AndroidHelpers.hideKeyboard(activity, patternEt);
+                    });
             ui.bind(patternCard, OPT_PATTERN);
             content.addView(patternCard, UiSheetComponents.topMarginLp(activity, 12));
 
@@ -188,24 +206,48 @@ public final class MessageTimeFormatSheet {
                     val -> {
                         working.timezoneId = val;
                         if (!val.isEmpty()) working.enabled = true;
-                        tzEt.setText(val);
+                        syncingInput[0] = true;
+                        try {
+                            tzEt.setText(val);
+                            tzEt.setSelection(val.length());
+                        } finally {
+                            syncingInput[0] = false;
+                        }
                         persist.run();
                     });
 
-            addInputWithApplyRow(activity, p, mediumTf, tzCard, tzEt, () -> {
-                String raw = tzEt.getText() != null ? tzEt.getText().toString().trim() : "";
-                if (!raw.isEmpty() && MessageTimeConfig.parseTimeZoneId(raw) == null) {
-                    sheet.showToast(Translator.get(Keys.MessageTimeTimezoneInvalid));
-                    return;
-                }
-                working.timezoneId = MessageTimeConfig.sanitizeTimezoneId(raw);
-                tzEt.setText(working.timezoneId);
-                if (!working.timezoneId.isEmpty()) working.enabled = true;
-                persist.run();
-                if (tzEt != null) tzEt.clearFocus();
-                AndroidHelpers.hideKeyboard(activity, tzEt);
-                sheet.showToast(Translator.get(Keys.Done));
-            });
+            addInputRow(activity, tzCard, tzEt, syncingInput,
+                    raw -> {
+                        if (raw.isEmpty() || MessageTimeConfig.parseTimeZoneId(raw) != null) {
+                            String norm = MessageTimeConfig.sanitizeTimezoneId(raw);
+                            if (!norm.equals(working.timezoneId)) {
+                                working.timezoneId = norm;
+                                if (!norm.isEmpty()) working.enabled = true;
+                                persist.run();
+                            }
+                        }
+                    },
+                    raw -> {
+                        if (!raw.isEmpty() && MessageTimeConfig.parseTimeZoneId(raw) == null) {
+                            sheet.showToast(Translator.get(Keys.MessageTimeTimezoneInvalid));
+                            return;
+                        }
+                        String norm = MessageTimeConfig.sanitizeTimezoneId(raw);
+                        working.timezoneId = norm;
+                        if (!norm.equals(raw)) {
+                            syncingInput[0] = true;
+                            try {
+                                tzEt.setText(norm);
+                                tzEt.setSelection(norm.length());
+                            } finally {
+                                syncingInput[0] = false;
+                            }
+                        }
+                        if (!norm.isEmpty()) working.enabled = true;
+                        persist.run();
+                        tzEt.clearFocus();
+                        AndroidHelpers.hideKeyboard(activity, tzEt);
+                    });
             ui.bind(tzCard, OPT_TIMEZONE);
             content.addView(tzCard, UiSheetComponents.topMarginLp(activity, 12));
 
@@ -287,33 +329,46 @@ public final class MessageTimeFormatSheet {
     private static EditText createStyledInput(Context ctx, UiDesign.Palette p, boolean rtl, String hint, String initial) {
         EditText et = UiSheetComponents.createInput(ctx, p, rtl, hint);
         et.setText(initial != null ? initial : "");
+        et.setSingleLine(true);
+        et.setImeOptions(EditorInfo.IME_ACTION_DONE);
         et.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         return et;
     }
 
-    private static void addInputWithApplyRow(
+    private static void addInputRow(
             Activity activity,
-            UiDesign.Palette p,
-            Typeface mediumTf,
             LinearLayout parent,
             EditText input,
-            Runnable onApply) {
-        LinearLayout row = new LinearLayout(activity);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(UiSheetComponents.dp(activity, 16), UiSheetComponents.dp(activity, 4),
+            boolean[] syncingInput,
+            StringSetter onLiveChange,
+            StringSetter onImeDone) {
+        input.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {}
+
+            @Override
+            public void afterTextChanged(Editable s) {
+                if (syncingInput[0]) return;
+                onLiveChange.set(s != null ? s.toString().trim() : "");
+            }
+        });
+        input.setOnEditorActionListener((v, actionId, event) -> {
+            if (actionId == EditorInfo.IME_ACTION_DONE) {
+                String raw = input.getText() != null ? input.getText().toString().trim() : "";
+                onImeDone.set(raw);
+                return true;
+            }
+            return false;
+        });
+
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.setMargins(UiSheetComponents.dp(activity, 16), UiSheetComponents.dp(activity, 4),
                 UiSheetComponents.dp(activity, 16), UiSheetComponents.dp(activity, 14));
-
-        LinearLayout.LayoutParams etLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        etLp.setMarginEnd(UiSheetComponents.dp(activity, 8));
-        row.addView(input, etLp);
-
-        TextView applyBtn = UiSheetComponents.createActionButton(
-                activity, p, mediumTf, Translator.get(Keys.Done), UiSheetComponents.BUTTON_PRIMARY);
-        applyBtn.setOnClickListener(v -> onApply.run());
-        row.addView(applyBtn, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        parent.addView(row);
+        parent.addView(input, lp);
     }
 
     @FunctionalInterface
