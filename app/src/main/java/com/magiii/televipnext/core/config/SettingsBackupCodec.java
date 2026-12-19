@@ -234,10 +234,8 @@ public final class SettingsBackupCodec {
         // Tab 3 — Tools (Limits & Local Premium, Speed & Network, Calls, System & Fixes)
         // (ProxyScraperPeerCache, LocalPinnedDialogIds_*, LocalAllChatsIndex_* are strictly excluded)
         allow(Keys.LocalPremium, ValueType.BOOLEAN, CAT_TOOLS);
-        allow(Keys.LocalPremiumServerGuard, ValueType.BOOLEAN, CAT_TOOLS);
         allow(Keys.CustomDefaultFolder, ValueType.BOOLEAN, CAT_TOOLS);
         allow(Keys.UnlimitedPinnedChats, ValueType.BOOLEAN, CAT_TOOLS);
-        allow(Keys.UnlockAccountLimit, ValueType.BOOLEAN, CAT_TOOLS);
         allow(Keys.BypassPlayStoreRestrictions, ValueType.BOOLEAN, CAT_TOOLS);
         allow(Keys.DownloadSpeed + "Int", ValueType.INT, CAT_TOOLS);
         allow(Keys.UploadSpeed + "Int", ValueType.INT, CAT_TOOLS);
@@ -272,6 +270,9 @@ public final class SettingsBackupCodec {
      */
     public static Set<String> getAllSettingsResetKeys() {
         Set<String> keys = new LinkedHashSet<>(ALLOWLIST.keySet());
+        keys.add(Keys.LocalPremiumGroup);
+        keys.add("LocalPremiumServerGuard");
+        keys.add("UnlockAccountLimit");
         keys.add(Keys.PauseTeleVipHooks);
         keys.add(Keys.TranslatorOutgoingData);
         keys.add(Keys.MessageFilters);

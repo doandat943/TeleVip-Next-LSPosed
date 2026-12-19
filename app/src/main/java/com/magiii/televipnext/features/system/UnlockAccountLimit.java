@@ -2,7 +2,6 @@ package com.magiii.televipnext.features.system;
 
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
-import com.magiii.televipnext.core.config.ConfigManager;
 import com.magiii.televipnext.core.logging.Logger;
 import com.magiii.televipnext.core.utils.Utils;
 import com.magiii.televipnext.telegram.clients.ClientManager;
@@ -16,8 +15,8 @@ import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 
 /**
- * Live-toggleable bypass for client-side soft multi-account tier locks up to each host
- * client's built-in compiled capacity:
+ * Unlocks client-side soft multi-account Premium tier locks up to each host client's built-in
+ * compiled capacity whenever Local Premium is enabled:
  * <ul>
  *     <li>Telegram / forks: {@code UserConfig#hasPremiumOnAccounts()}</li>
  *     <li>iMe Play &amp; Web: {@code ForkPremiumHelper#anyAccountHasPremium()}</li>
@@ -32,25 +31,19 @@ public final class UnlockAccountLimit {
 
     private UnlockAccountLimit() {}
 
-    public static boolean isEnabled() {
-        return ConfigManager.unlockAccountLimit != null
-                && ConfigManager.unlockAccountLimit.isEnable();
-    }
-
     /**
-     * Pure policy deciding whether Telegram/iMe multi-account Premium tier gates should unlock.
+     * Pure policy deciding whether client-side multi-account Premium tier gates should unlock.
      * Suppressed inside {@code TelePremium.isInRealPremiumScope()} so server-truth checks stay accurate.
      */
     public static boolean shouldUnlockAccountGates(
-            boolean unlockFeatureEnabled,
             boolean localPremiumEnabled,
             boolean inRealPremiumScope) {
-        return !inRealPremiumScope && (unlockFeatureEnabled || localPremiumEnabled);
+        return localPremiumEnabled && !inRealPremiumScope;
     }
 
     /**
      * Idempotently installs lightweight runtime hooks for multi-account gate checks.
-     * Live UI toggles take effect immediately via {@link #isEnabled()} inside {@code beforeMethod}.
+     * Live toggles take effect immediately via {@link TelePremium#isLocalPremiumEnabled()}.
      */
     public static synchronized void init() {
         hookHasPremiumOnAccounts();
@@ -74,7 +67,6 @@ public final class UnlockAccountLimit {
                 @Override
                 protected void beforeMethod(MethodHookParam param) {
                     if (shouldUnlockAccountGates(
-                            isEnabled(),
                             TelePremium.isLocalPremiumEnabled(),
                             TelePremium.isInRealPremiumScope())) {
                         param.setResult(true);
@@ -109,7 +101,6 @@ public final class UnlockAccountLimit {
                 @Override
                 protected void beforeMethod(MethodHookParam param) {
                     if (shouldUnlockAccountGates(
-                            isEnabled(),
                             TelePremium.isLocalPremiumEnabled(),
                             TelePremium.isInRealPremiumScope())) {
                         param.setResult(true);
@@ -140,7 +131,9 @@ public final class UnlockAccountLimit {
             HMethod.hookMethod(target, new BaseMethodHook() {
                 @Override
                 protected void beforeMethod(MethodHookParam param) {
-                    if (isEnabled()) {
+                    if (shouldUnlockAccountGates(
+                            TelePremium.isLocalPremiumEnabled(),
+                            TelePremium.isInRealPremiumScope())) {
                         param.setResult(true);
                     }
                 }

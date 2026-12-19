@@ -5,8 +5,6 @@ import android.widget.Toast;
 
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
-import com.magiii.televipnext.core.config.ConfigManager;
-import com.magiii.televipnext.core.config.ConfigPreferences;
 import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.xposed.pipelines.OutgoingRpcPipeline;
 import com.magiii.televipnext.core.i18n.Keys;
@@ -155,7 +153,7 @@ public final class LocalPremiumServerGuard {
         if (initialized) return;
         OutgoingRpcPipeline.register("local_premium_server_guard", OutgoingRpcPipeline.PRIORITY_LOCAL_PREMIUM_GUARD, ctx -> {
             try {
-                if (!isEnabled() || !TelePremium.isLocalPremiumEnabled() || ctx.request == null) {
+                if (!TelePremium.isLocalPremiumEnabled() || ctx.request == null) {
                     return;
                 }
                 // Bail out before consulting account state for file-transfer/push non-generic connections.
@@ -214,14 +212,6 @@ public final class LocalPremiumServerGuard {
             }
         });
         initialized = true;
-    }
-
-    public static boolean isEnabled() {
-        if (ConfigManager.localPremiumServerGuard != null) {
-            return ConfigManager.localPremiumServerGuard.isEnable();
-        }
-        return !ConfigPreferences.contains(Keys.LocalPremiumServerGuard)
-                || ConfigPreferences.getBoolean(Keys.LocalPremiumServerGuard);
     }
 
     // -------------------------------------------------------------------------

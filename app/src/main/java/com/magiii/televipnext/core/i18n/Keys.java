@@ -11,10 +11,10 @@ public class Keys {
     public static final String HideStoryView = "HideStoryView";
     public static final String HideTyping = "HideTyping";
     public static final String PremiumSettings = "PremiumSettings";
+    public static final String LocalPremiumGroup = "LocalPremiumGroup";
     public static final String LocalPremium = "LocalPremium";
     public static final String CustomDefaultFolder = "CustomDefaultFolder";
     public static final String UnlimitedPinnedChats = "UnlimitedPinnedChats";
-    public static final String UnlockAccountLimit = "UnlockAccountLimit";
     public static final String UnlockContentSaving = "UnlockContentSaving";
     public static final String EnableSavingStories = "EnableSavingStories";
     public static final String GhostModeSettings = "GhostModeSettings";
@@ -2009,7 +2009,6 @@ public class Keys {
     public static final String SearchMediaFilterVoice = "SearchMediaFilterVoice";
     public static final String SearchMediaFilterGifs = "SearchMediaFilterGifs";
     public static final String SearchBySenderNotResolvedToast = "SearchBySenderNotResolvedToast";
-    public static final String LocalPremiumServerGuard = "LocalPremiumServerGuard";
     public static final String LocalPremiumServerOnlyToast = "LocalPremiumServerOnlyToast";
     public static final String LocalPremiumServerErrorToast = "LocalPremiumServerErrorToast";
     public static final String FullExport = "FullExport";

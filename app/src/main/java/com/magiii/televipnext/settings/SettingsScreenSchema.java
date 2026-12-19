@@ -287,11 +287,7 @@ public final class SettingsScreenSchema {
                         CoreFeatureCatalog.BadgeIcon.MESSAGES, Visibility.ALWAYS),
                 section(Keys.PremiumSettings,
                         Arrays.asList(
-                                RowSpec.toggle(Keys.LocalPremium),
-                                RowSpec.toggle(Keys.LocalPremiumServerGuard).dependsOn(Keys.LocalPremium),
-                                RowSpec.toggle(Keys.UnlimitedPinnedChats),
-                                RowSpec.toggle(Keys.CustomDefaultFolder),
-                                RowSpec.toggle(Keys.UnlockAccountLimit),
+                                RowSpec.group(Keys.LocalPremiumGroup),
                                 RowSpec.toggle(Keys.BypassPlayStoreRestrictions)
                         )),
                 section(Keys.ConnectionsSettings,

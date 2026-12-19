@@ -30,51 +30,28 @@ import static org.junit.Assert.assertTrue;
 
 public class UnlockAccountLimitTest {
 
-    private ConfigItem savedUnlockItem;
     private ConfigItem savedLocalPremiumItem;
 
     @Before
     public void setUp() {
-        savedUnlockItem = ConfigManager.unlockAccountLimit;
         savedLocalPremiumItem = ConfigManager.localPremium;
         ObfuscationManager.setCurrentForTest(null);
     }
 
     @After
     public void tearDown() {
-        ConfigManager.unlockAccountLimit = savedUnlockItem;
         ConfigManager.localPremium = savedLocalPremiumItem;
         ObfuscationManager.setCurrentForTest(null);
     }
 
     @Test
     public void shouldUnlockAccountGatesCoversFullTruthTable() {
-        assertFalse(UnlockAccountLimit.shouldUnlockAccountGates(false, false, false));
-        assertTrue(UnlockAccountLimit.shouldUnlockAccountGates(true, false, false));
-        assertTrue(UnlockAccountLimit.shouldUnlockAccountGates(false, true, false));
-        assertTrue(UnlockAccountLimit.shouldUnlockAccountGates(true, true, false));
+        assertFalse(UnlockAccountLimit.shouldUnlockAccountGates(false, false));
+        assertTrue(UnlockAccountLimit.shouldUnlockAccountGates(true, false));
 
-        // Real-premium probe scope suppresses overrides regardless of feature toggles
-        assertFalse(UnlockAccountLimit.shouldUnlockAccountGates(false, false, true));
-        assertFalse(UnlockAccountLimit.shouldUnlockAccountGates(true, false, true));
-        assertFalse(UnlockAccountLimit.shouldUnlockAccountGates(false, true, true));
-        assertFalse(UnlockAccountLimit.shouldUnlockAccountGates(true, true, true));
-    }
-
-    @Test
-    public void isEnabledReflectsLiveConfigItemState() {
-        ConfigManager.unlockAccountLimit = null;
-        assertFalse(UnlockAccountLimit.isEnabled());
-
-        ConfigItem item = new ConfigItem(ConfigItem.SWITCH, Keys.UnlockAccountLimit, false, null);
-        ConfigManager.unlockAccountLimit = item;
-        assertFalse(UnlockAccountLimit.isEnabled());
-
-        item.setEnable(true);
-        assertTrue(UnlockAccountLimit.isEnabled());
-
-        item.setEnable(false);
-        assertFalse(UnlockAccountLimit.isEnabled());
+        // Real-premium probe scope suppresses overrides even when Local Premium is enabled
+        assertFalse(UnlockAccountLimit.shouldUnlockAccountGates(false, true));
+        assertFalse(UnlockAccountLimit.shouldUnlockAccountGates(true, true));
     }
 
     @SuppressWarnings("unused")
@@ -250,12 +227,9 @@ public class UnlockAccountLimitTest {
     }
 
     @Test
-    public void unlockAccountLimitPersistsThroughSettingsBackupCodec() {
-        String json = SettingsBackupCodec.exportToJson(
-                Collections.singletonMap(Keys.UnlockAccountLimit, Boolean.TRUE), "1.5.2", false).json;
-        SettingsBackupCodec.ParseResult parsed = SettingsBackupCodec.parseFromJson(json);
-        assertTrue(parsed.validFormat);
-        assertEquals(Boolean.TRUE, parsed.flatSettings.get(Keys.UnlockAccountLimit));
-        assertTrue(SettingsBackupCodec.getAllSettingsResetKeys().contains(Keys.UnlockAccountLimit));
+    public void resetKeysScrubLegacyAccountLimitAndServerGuardPrefs() {
+        assertTrue(SettingsBackupCodec.getAllSettingsResetKeys().contains(Keys.LocalPremiumGroup));
+        assertTrue(SettingsBackupCodec.getAllSettingsResetKeys().contains("UnlockAccountLimit"));
+        assertTrue(SettingsBackupCodec.getAllSettingsResetKeys().contains("LocalPremiumServerGuard"));
     }
 }

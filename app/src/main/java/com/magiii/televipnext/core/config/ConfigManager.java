@@ -55,7 +55,6 @@ import com.magiii.televipnext.features.system.DisableAppLogging;
 import com.magiii.televipnext.features.system.FixTLError;
 import com.magiii.televipnext.features.messages.forward.ForwardAsCopyHelper;
 import com.magiii.televipnext.features.system.HideUpdateApp;
-import com.magiii.televipnext.features.system.LocalPremiumServerGuard;
 import com.magiii.televipnext.features.chats.LocalFolderOrder;
 import com.magiii.televipnext.features.chats.pinned.LocalPinnedChats;
 import com.magiii.televipnext.features.media.UnlockContentSaving;
@@ -63,7 +62,6 @@ import com.magiii.televipnext.features.ui.profile.EditOnlineTextView;
 import com.magiii.televipnext.features.ui.profile.ShowProfileIdDc;
 import com.magiii.televipnext.features.system.SuppressLanguagePopup;
 import com.magiii.televipnext.features.system.TelePremium;
-import com.magiii.televipnext.features.system.UnlockAccountLimit;
 import com.magiii.televipnext.features.privacy.BypassRestrictionsHook;
 import com.magiii.televipnext.features.privacy.links.CleanLinksConfig;
 import com.magiii.televipnext.features.privacy.links.CleanLinksHooks;
@@ -218,11 +216,10 @@ public class ConfigManager {
     public static volatile ConfigItem callRecording;
 
     // Tab 3 — Tools: Telegram Premium
+    public static volatile ConfigItem localPremiumGroup;
     public static volatile ConfigItem localPremium;
-    public static volatile ConfigItem localPremiumServerGuard;
     public static volatile ConfigItem customDefaultFolder;
     public static volatile ConfigItem unlimitedPinnedChats;
-    public static volatile ConfigItem unlockAccountLimit;
 
     // Tab 3 — Tools: System & Fixes
     public static volatile ConfigItem pauseTeleVipHooks;
@@ -552,28 +549,18 @@ public class ConfigManager {
         // =====================================================================
         // TOOLS: Limits & Local Premium
         // =====================================================================
+        List<ConfigItem> childrenLocalPremium = new ArrayList<>();
         localPremium = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.LocalPremium,
                 ConfigPreferences.getBoolean(Keys.LocalPremium), TelePremium::init));
-        built.add(localPremium);
-
-        if (!ConfigPreferences.contains(Keys.LocalPremiumServerGuard)) {
-            ConfigPreferences.putBoolean(Keys.LocalPremiumServerGuard, true);
-        }
-        localPremiumServerGuard = new ConfigItem(ConfigItem.SWITCH, Keys.LocalPremiumServerGuard,
-                ConfigPreferences.getBoolean(Keys.LocalPremiumServerGuard), LocalPremiumServerGuard::init);
-        built.add(localPremiumServerGuard);
-
         unlimitedPinnedChats = new ConfigItem(ConfigItem.SWITCH, Keys.UnlimitedPinnedChats,
                 ConfigPreferences.getBoolean(Keys.UnlimitedPinnedChats), LocalPinnedChats::init);
-        built.add(unlimitedPinnedChats);
-
         customDefaultFolder = new ConfigItem(ConfigItem.SWITCH, Keys.CustomDefaultFolder,
                 ConfigPreferences.getBoolean(Keys.CustomDefaultFolder), LocalFolderOrder::init);
-        built.add(customDefaultFolder);
-
-        unlockAccountLimit = new ConfigItem(ConfigItem.SWITCH, Keys.UnlockAccountLimit,
-                ConfigPreferences.getBoolean(Keys.UnlockAccountLimit), UnlockAccountLimit::init);
-        built.add(unlockAccountLimit);
+        childrenLocalPremium.add(localPremium);
+        childrenLocalPremium.add(unlimitedPinnedChats);
+        childrenLocalPremium.add(customDefaultFolder);
+        localPremiumGroup = new ConfigItem(ConfigItem.EXPANDABLE_SWITCH, Keys.LocalPremiumGroup, childrenLocalPremium);
+        built.add(localPremiumGroup);
 
         bypassPlayStoreRestrictions = new ConfigItem(ConfigItem.SWITCH, Keys.BypassPlayStoreRestrictions,
                 ConfigPreferences.getBoolean(Keys.BypassPlayStoreRestrictions), BypassRestrictionsHook::init);
