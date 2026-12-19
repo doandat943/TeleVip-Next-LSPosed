@@ -385,9 +385,6 @@ public class ConfigManager {
         childrenMetadata.add(showOutgoingReadTime);
         built.add(new ConfigItem(ConfigItem.EXPANDABLE_SWITCH, Keys.MessageMetadata, childrenMetadata));
 
-        built.add(new ConfigItem(ConfigItem.SHEET, Keys.MessageTimeFormat,
-                MessageTimeConfig.isEnabled(), MessageTimeModifier::init));
-
         // =====================================================================
         // CHATS: Media & Saving
         // =====================================================================
@@ -518,6 +515,9 @@ public class ConfigManager {
 
         disableNumberRounding = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.DisableNumberRounding, "5.3K -> 5300", ConfigPreferences.getBoolean(Keys.DisableNumberRounding), DisableNumberRounding::init));
         built.add(disableNumberRounding);
+
+        built.add(new ConfigItem(ConfigItem.SHEET, Keys.MessageTimeFormat,
+                MessageTimeConfig.isEnabled(), MessageTimeModifier::init));
 
         customFont = new ConfigItem(ConfigItem.SHEET, Keys.CustomFont, true, CustomFontConfig.isEnabled(), CustomFont::init);
         built.add(customFont);

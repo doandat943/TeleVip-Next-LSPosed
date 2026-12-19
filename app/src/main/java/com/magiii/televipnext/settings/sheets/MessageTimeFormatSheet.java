@@ -49,7 +49,7 @@ public final class MessageTimeFormatSheet {
             UiOptionSpec.of("Calendar", Keys.Calendar);
 
     public static final UiSheetSpec SPEC = UiSheetSpec.row(
-            Keys.MessageTimeFormat, UiSheetSpec.TAB_CHATS, Keys.MessagesSettings)
+            Keys.MessageTimeFormat, UiSheetSpec.TAB_APPEARANCE, Keys.DisplayFormattingSettings)
             .keywords("time date timestamp seconds 24h 12h timezone utc format clock calendar gregorian hijri persian lunisolar")
             .options(
                     OPT_PATTERN,

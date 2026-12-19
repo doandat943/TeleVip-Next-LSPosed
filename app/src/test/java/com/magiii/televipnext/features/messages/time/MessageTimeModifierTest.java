@@ -126,6 +126,7 @@ public class MessageTimeModifierTest {
         st.calendarType = ConverterCalendar.CALENDAR_PERSIAN;
         assertTrue(st.hasCustomCalendar());
         assertTrue(st.isEffective());
+        assertNull(MessageTimeConfig.formatEpochSeconds(st, 1767225600L, false, Locale.US));
 
         MessageTimeConfig.State parsed = MessageTimeConfig.deserialize(MessageTimeConfig.serialize(st));
         assertTrue(parsed.enabled);

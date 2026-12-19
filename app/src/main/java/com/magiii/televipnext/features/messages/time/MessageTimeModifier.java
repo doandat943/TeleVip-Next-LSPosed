@@ -547,7 +547,8 @@ public class MessageTimeModifier {
                         ConfigManager.showMessageId.isEnable();
         boolean showSeconds = isSecondsEnabled();
         MessageTimeConfig.State customTimeState = MessageTimeConfig.load();
-        boolean customTimeActive = customTimeState != null && customTimeState.isEffective();
+        boolean customTimeActive = customTimeState != null
+                && (customTimeState.hasCustomPattern() || customTimeState.hasCustomTimezone());
 
         try {
             MessageObject msg = new MessageObject(messageObject);

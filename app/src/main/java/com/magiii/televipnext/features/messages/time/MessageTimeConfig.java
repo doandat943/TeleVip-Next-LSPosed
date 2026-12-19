@@ -251,7 +251,7 @@ public final class MessageTimeConfig {
      */
     public static String formatEpochSeconds(
             State state, long epochSeconds, boolean showSecondsFallback, Locale locale) {
-        if (state == null || !state.isEffective()) return null;
+        if (state == null || (!state.hasCustomPattern() && !state.hasCustomTimezone())) return null;
         if (epochSeconds <= 0L || epochSeconds >= 0x7ffffff0L) return null;
         String pat = state.hasCustomPattern()
                 ? state.pattern.trim()

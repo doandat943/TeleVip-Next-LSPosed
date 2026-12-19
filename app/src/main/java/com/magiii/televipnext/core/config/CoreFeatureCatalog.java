@@ -124,7 +124,7 @@ public final class CoreFeatureCatalog {
                     MessageFilterHooks::refreshVisibleViews));
 
             reg.register(FeatureSpec.liveRefresh(
-                    Keys.MessageTimeFormat, FeatureSpec.Tab.CHATS, Keys.MessagesSettings,
+                    Keys.MessageTimeFormat, FeatureSpec.Tab.APPEARANCE, Keys.DisplayFormattingSettings,
                     MessageTimeModifier::refreshAllVisibleDeletedCells));
 
             reg.register(FeatureSpec.liveRefresh(

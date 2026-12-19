@@ -213,8 +213,7 @@ public final class SettingsScreenSchema {
                                 RowSpec.toggle(Keys.EditHistory),
                                 RowSpec.sheet(Keys.Translator),
                                 RowSpec.toggle(Keys.RevealSpoilers),
-                                RowSpec.group(Keys.MessageMetadata),
-                                RowSpec.sheet(Keys.MessageTimeFormat)
+                                RowSpec.group(Keys.MessageMetadata)
                         )),
                 section(Keys.MediaSettings,
                         Arrays.asList(
@@ -255,6 +254,7 @@ public final class SettingsScreenSchema {
                                 RowSpec.group(Keys.ProfileInfo),
                                 RowSpec.sheet(Keys.PeerBadges),
                                 RowSpec.toggle(Keys.DisableNumberRounding),
+                                RowSpec.sheet(Keys.MessageTimeFormat),
                                 RowSpec.sheet(Keys.CustomFont)
                         )),
                 section(Keys.NavigationShortcutsSettings,

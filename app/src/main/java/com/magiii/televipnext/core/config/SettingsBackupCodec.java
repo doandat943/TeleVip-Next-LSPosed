@@ -179,8 +179,6 @@ public final class SettingsBackupCodec {
         allow(Keys.AutoForwardData, ValueType.STRING, CAT_CHATS);
         allow(Keys.ChatComposer, ValueType.BOOLEAN, CAT_CHATS);
         allow(Keys.ChatComposerData, ValueType.STRING, CAT_CHATS);
-        allow(Keys.MessageTimeFormat, ValueType.BOOLEAN, CAT_CHATS);
-        allow(Keys.MessageTimeFormatData, ValueType.STRING, CAT_CHATS);
 
         // Tab 2 — Appearance (Design, Liquid Glass, Chat List & Layout, Display & Profiles, Navigation & Shortcuts)
         allow(Keys.DesignEngineData, ValueType.STRING, CAT_APPEARANCE);
@@ -213,6 +211,8 @@ public final class SettingsBackupCodec {
         allow(Keys.PeerBadgesKnownMask, ValueType.INT, CAT_APPEARANCE);
         allow(Keys.PeerBadgesSurfaces, ValueType.INT, CAT_APPEARANCE);
         allow(Keys.DisableNumberRounding, ValueType.BOOLEAN, CAT_APPEARANCE);
+        allow(Keys.MessageTimeFormat, ValueType.BOOLEAN, CAT_APPEARANCE);
+        allow(Keys.MessageTimeFormatData, ValueType.STRING, CAT_APPEARANCE);
         allow(Keys.AlwaysShowProxy, ValueType.BOOLEAN, CAT_APPEARANCE);
         allow(Keys.AlwaysShowDownloads, ValueType.BOOLEAN, CAT_APPEARANCE);
         allow(Keys.ContextMenus, ValueType.BOOLEAN, CAT_APPEARANCE);
