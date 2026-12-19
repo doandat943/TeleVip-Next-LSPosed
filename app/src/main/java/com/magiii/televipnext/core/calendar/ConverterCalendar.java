@@ -1,7 +1,10 @@
 package com.magiii.televipnext.core.calendar;
 
+import android.content.Context;
+import android.text.format.DateFormat;
+
+import com.magiii.televipnext.core.utils.HostApplicationContext;
 import com.magiii.televipnext.features.messages.time.MessageTimeConfig;
-import com.magiii.televipnext.features.messages.time.MessageTimeModifier;
 import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.i18n.Translator;
 
@@ -122,7 +125,12 @@ public class ConverterCalendar {
             yesterday.add(Calendar.DAY_OF_YEAR, -1);
             CalendarDate yesterdayDate = ConverterCalendar.toCalendar(yesterday);
 
-            String timePattern = MessageTimeModifier.isSecondsEnabled() ? "hh:mm:ss a" : "hh:mm a";
+            boolean is24 = true;
+            try {
+                Context ctx = HostApplicationContext.getApplicationContext();
+                if (ctx != null) is24 = DateFormat.is24HourFormat(ctx);
+            } catch (Throwable ignored) {}
+            String timePattern = MessageTimeConfig.resolveAppTimePattern(MessageTimeConfig.load(), is24);
             SimpleDateFormat sdf = new SimpleDateFormat(timePattern, Translator.getCurrentLocale());
             sdf.setTimeZone(tz);
             String dateHour = sdf.format(new Date(date));

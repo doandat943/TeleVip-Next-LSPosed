@@ -22,6 +22,8 @@ public final class MessageTimeConfig {
 
     public static final int MAX_PATTERN_LENGTH = 40;
     public static final int MAX_TIMEZONE_LENGTH = 48;
+    /** Minimum epoch millis (2000-01-01 UTC) treated as a wall-clock timestamp rather than a duration. */
+    public static final long MIN_WALL_CLOCK_MILLIS = 946_684_800_000L;
 
     public static final String[] PRESET_PATTERNS = {
             "",
@@ -251,13 +253,25 @@ public final class MessageTimeConfig {
     }
 
     public static boolean patternIncludesSeconds(String pattern) {
+        return patternContainsUnquoted(pattern, "s");
+    }
+
+    public static boolean patternIncludesDate(String pattern) {
+        return patternContainsUnquoted(pattern, "yMdDwWFEu");
+    }
+
+    public static boolean patternUses12Hour(String pattern) {
+        return patternContainsUnquoted(pattern, "hKa");
+    }
+
+    private static boolean patternContainsUnquoted(String pattern, String symbols) {
         if (pattern == null || pattern.isEmpty()) return false;
         boolean inQuote = false;
         for (int i = 0; i < pattern.length(); i++) {
             char c = pattern.charAt(i);
             if (c == '\'') {
                 inQuote = !inQuote;
-            } else if (!inQuote && c == 's') {
+            } else if (!inQuote && symbols.indexOf(c) >= 0) {
                 return true;
             }
         }
@@ -265,31 +279,82 @@ public final class MessageTimeConfig {
     }
 
     /**
-     * Formats an epoch timestamp (in seconds) according to {@code state}, respecting custom
-     * pattern and timezone override.
+     * Resolves the pure time-of-day pattern (without date fields) for app-wide {@code TIME_ONLY}
+     * surfaces (Chat List, Last Seen, Call History, Calendar date+time).
+     * When the user chose a time-only custom pattern, it is used verbatim; when the user chose a
+     * date+time pattern (e.g. {@code dd/MM HH:mm:ss}), its 12h/24h style and seconds preference
+     * are preserved without duplicating the date.
+     */
+    public static String resolveAppTimePattern(State state, boolean is24HourDevice) {
+        if (state == null || !state.hasCustomPattern()) {
+            return is24HourDevice ? "HH:mm" : "hh:mm a";
+        }
+        String pat = state.pattern.trim();
+        if (!patternIncludesDate(pat)) {
+            return pat;
+        }
+        boolean is12 = patternUses12Hour(pat);
+        boolean sec = patternIncludesSeconds(pat);
+        if (is12) {
+            return sec ? "hh:mm:ss a" : "hh:mm a";
+        }
+        return sec ? "HH:mm:ss" : "HH:mm";
+    }
+
+    /**
+     * Formats an app-wide {@code TIME_ONLY} timestamp (in millis) using {@link #resolveAppTimePattern}
+     * and {@link #resolveTimeZone(State)}. Returns {@code null} when neither custom pattern nor
+     * custom timezone is active.
+     */
+    public static String formatTimeOnlyMillis(
+            State state, long millis, boolean is24HourDevice, Locale locale) {
+        if (state == null || (!state.hasCustomPattern() && !state.hasCustomTimezone())) return null;
+        if (millis < MIN_WALL_CLOCK_MILLIS) return null;
+        return formatMillisWithPattern(
+                resolveAppTimePattern(state, is24HourDevice), resolveTimeZone(state), millis, locale);
+    }
+
+    /** Formats a time-of-day component unconditionally (used when rendering custom calendar date+time). */
+    public static String formatAppTimeMillisUnconditional(
+            State state, long millis, boolean is24HourDevice, Locale locale) {
+        if (millis < MIN_WALL_CLOCK_MILLIS) return null;
+        return formatMillisWithPattern(
+                resolveAppTimePattern(state, is24HourDevice), resolveTimeZone(state), millis, locale);
+    }
+
+    /**
+     * Formats a message-bubble epoch timestamp (in seconds) according to {@code state}, respecting
+     * the full custom pattern (including date tokens when configured) and timezone override.
      */
     public static String formatEpochSeconds(
-            State state, long epochSeconds, Locale locale) {
+            State state, long epochSeconds, boolean is24HourDevice, Locale locale) {
         if (state == null || (!state.hasCustomPattern() && !state.hasCustomTimezone())) return null;
         if (epochSeconds <= 0L || epochSeconds >= 0x7ffffff0L) return null;
-        String pat = state.hasCustomPattern() ? state.pattern.trim() : "HH:mm";
+        String pat = state.hasCustomPattern()
+                ? state.pattern.trim()
+                : (is24HourDevice ? "HH:mm" : "hh:mm a");
+        return formatMillisWithPattern(pat, resolveTimeZone(state), epochSeconds * 1000L, locale);
+    }
+
+    private static String formatMillisWithPattern(
+            String pattern, TimeZone tz, long millis, Locale locale) {
         Locale safeLocale = locale != null ? locale : Locale.getDefault();
-        TimeZone tz = resolveTimeZone(state);
+        TimeZone safeTz = tz != null ? tz : TimeZone.getDefault();
         try {
-            String key = pat + "|" + safeLocale.toLanguageTag() + "|" + tz.getID();
+            String key = pattern + "|" + safeLocale.toLanguageTag() + "|" + safeTz.getID();
             CachedSdf cached = SDF_CACHE.get();
             SimpleDateFormat sdf;
             if (cached != null && cached.key.equals(key)) {
                 sdf = cached.sdf;
-                if (!tz.equals(sdf.getTimeZone())) {
-                    sdf.setTimeZone(tz);
+                if (!safeTz.equals(sdf.getTimeZone())) {
+                    sdf.setTimeZone(safeTz);
                 }
             } else {
-                sdf = new SimpleDateFormat(pat, safeLocale);
-                sdf.setTimeZone(tz);
+                sdf = new SimpleDateFormat(pattern, safeLocale);
+                sdf.setTimeZone(safeTz);
                 SDF_CACHE.set(new CachedSdf(key, sdf));
             }
-            return sdf.format(new Date(epochSeconds * 1000L));
+            return sdf.format(new Date(millis));
         } catch (Throwable ignored) {
             return null;
         }

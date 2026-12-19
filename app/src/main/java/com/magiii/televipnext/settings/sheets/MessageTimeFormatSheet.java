@@ -7,6 +7,7 @@ import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.text.InputType;
 import android.text.TextUtils;
+import android.text.format.DateFormat;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
@@ -104,13 +105,14 @@ public final class MessageTimeFormatSheet {
 
             Runnable updatePreview = () -> {
                 long nowSec = System.currentTimeMillis() / 1000L;
+                boolean is24 = DateFormat.is24HourFormat(activity);
                 MessageTimeConfig.State tmp = working.copy();
                 tmp.enabled = true;
                 String sample = MessageTimeConfig.formatEpochSeconds(
-                        tmp, nowSec, Locale.getDefault());
+                        tmp, nowSec, is24, Locale.getDefault());
                 if (sample == null || sample.isEmpty()) {
                     sample = MessageTimeConfig.formatEpochSeconds(
-                            createPreviewFallback(working.timezoneId), nowSec, Locale.getDefault());
+                            createPreviewFallback(working.timezoneId), nowSec, is24, Locale.getDefault());
                 }
                 String tzName = MessageTimeConfig.resolveTimeZone(tmp).getID();
                 previewTv.setText((sample != null ? sample : "--:--") + "  \u00B7  " + tzName);

@@ -49,7 +49,7 @@ import com.magiii.televipnext.features.messages.confirm.ConfirmSendingHooks;
 import com.magiii.televipnext.features.messages.forward.ForwardAttributionConfig;
 import com.magiii.televipnext.features.messages.forward.ForwardAsCopyHelper;
 import com.magiii.televipnext.features.messages.menu.MessageMenuConfig;
-import com.magiii.televipnext.features.messages.time.HijriDate;
+import com.magiii.televipnext.features.messages.time.DateTimeFormatHooks;
 import com.magiii.televipnext.features.messages.time.MessageTimeConfig;
 import com.magiii.televipnext.features.messages.time.MessageTimeModifier;
 import com.magiii.televipnext.features.privacy.PrivacyShieldConfig;
@@ -411,10 +411,8 @@ public final class SettingsSheetRouter {
                     item.setEnable(enabled);
                     cb.onLabelChanged(resolveSummaryLabel(ctx, item.getKey()));
                     if (enabled) {
+                        DateTimeFormatHooks.init();
                         MessageTimeModifier.init();
-                        if (MessageTimeConfig.getEffectiveCalendarType() != ConverterCalendar.CALENDAR_GREGORIAN) {
-                            HijriDate.init();
-                        }
                     }
                 }));
 

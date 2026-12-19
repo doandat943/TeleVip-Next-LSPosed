@@ -1,10 +1,12 @@
 package com.magiii.televipnext.features.messages.time;
 
+import android.content.Context;
 import android.content.res.Resources;
 import android.graphics.Canvas;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
 import android.text.TextPaint;
+import android.text.format.DateFormat;
 import android.view.View;
 
 import com.magiii.televipnext.core.classes.ClassLoad;
@@ -46,9 +48,7 @@ import com.magiii.televipnext.features.messages.deleted.ShowDeletedMessages;
 public class MessageTimeModifier {
 
     public static boolean loaded;
-    private static boolean formatterHooked;
     private static boolean pendingRefreshHooked;
-    private static final ThreadLocal<Boolean> IN_FORMATTER_HOOK = new ThreadLocal<>();
     private static final ThreadLocal<Boolean> IN_PENDING_REBIND = new ThreadLocal<>();
     private static final Map<Object, PendingBind> PENDING_ID_CELLS =
             Collections.synchronizedMap(new WeakHashMap<>());
@@ -69,10 +69,6 @@ public class MessageTimeModifier {
             this.msgObj = msgObj;
             this.args = args;
         }
-    }
-
-    public static boolean isSecondsEnabled() {
-        return MessageTimeConfig.load().hasSecondsInPattern();
     }
 
     public static void init() {
@@ -102,10 +98,6 @@ public class MessageTimeModifier {
             } catch (Throwable e) {
                 Logger.e(e);
             }
-        }
-
-        if (!formatterHooked && isSecondsEnabled()) {
-            initFormatterHook();
         }
     }
 
@@ -463,82 +455,6 @@ public class MessageTimeModifier {
         return showIdEnabled && !hasDeletedFlag && messageId <= 0;
     }
 
-    /**
-     * Hooks LocaleController.getFormatterDay() so Telegram renders timestamps with seconds across the app.
-     */
-    private static void initFormatterHook() {
-        if (formatterHooked) return;
-        try {
-            Class<?> localeCls = ClassLoad.getClass(ClassNames.LOCALE_CONTROLLER, Utils.classLoader, false);
-            if (localeCls == null) return;
-
-            String dayName = resolveLocaleMethod(localeCls, "getFormatterDay", false);
-            String daySecName = resolveLocaleMethod(localeCls, "getFormatterDayWithSeconds", true);
-            if (dayName == null || daySecName == null || dayName.equals(daySecName)) {
-                return;
-            }
-
-            final String targetSecMethod = daySecName;
-            formatterHooked = true;
-            HMethod.hookMethod(localeCls, dayName, new BaseMethodHook() {
-                @Override
-                protected void beforeMethod(MethodHookParam param) {
-                    if (!isSecondsEnabled() || Boolean.TRUE.equals(IN_FORMATTER_HOOK.get())) {
-                        return;
-                    }
-                    IN_FORMATTER_HOOK.set(Boolean.TRUE);
-                    try {
-                        Object secFmt = ReflectHelper.callMethod(param.thisObject, targetSecMethod);
-                        if (secFmt != null) {
-                            param.setResult(secFmt);
-                        }
-                    } catch (Throwable t) {
-                        Logger.e(t);
-                    } finally {
-                        IN_FORMATTER_HOOK.remove();
-                    }
-                }
-            });
-        } catch (Throwable t) {
-            Logger.e(t);
-        }
-    }
-
-    private static String resolveLocaleMethod(Class<?> localeCls, String mappingKey, boolean withSeconds) {
-        String mapped = Obfuscate.getMethodName("LocaleController", mappingKey);
-        if (mapped != null && ReflectHelper.findMethodExactIfExists(localeCls, mapped) != null) {
-            return mapped;
-        }
-        try {
-            String getInstName = Obfuscate.getMethodName("LocaleController", "getInstance");
-            Object instance = null;
-            if (getInstName != null && ReflectHelper.findMethodExactIfExists(localeCls, getInstName) != null) {
-                instance = ReflectHelper.callStaticMethod(localeCls, getInstName);
-            }
-            if (instance == null) return null;
-
-            for (Method m : localeCls.getDeclaredMethods()) {
-                if (Modifier.isStatic(m.getModifiers()) || m.getParameterTypes().length != 0) continue;
-                String fastDateFmtName = Obfuscate.getClassName(ClassNames.FAST_DATE_FORMAT);
-                if (!fastDateFmtName.equals(m.getReturnType().getName())) continue;
-                m.setAccessible(true);
-                Object fmt = m.invoke(instance);
-                if (fmt == null) continue;
-                String pattern = (String) ReflectHelper.callMethod(fmt, "getPattern");
-                if (pattern == null || !pattern.contains("mm")) continue;
-                if (pattern.indexOf('d') >= 0 || pattern.indexOf('M') >= 0
-                        || pattern.indexOf('y') >= 0 || pattern.indexOf('E') >= 0) {
-                    continue;
-                }
-                boolean hasSec = pattern.contains("ss");
-                if (hasSec == withSeconds) {
-                    return m.getName();
-                }
-            }
-        } catch (Throwable ignored) {}
-        return null;
-    }
-
     private static void apply(Object cellObject, Object messageObject)
     {
         boolean id =
@@ -563,8 +479,13 @@ public class MessageTimeModifier {
             if (customTimeActive) {
                 int date = message.getDate();
                 if (date > 0 && date < 0x7ffffff0) {
+                    boolean is24Hour = true;
+                    try {
+                        Context ctx = cellObject instanceof View ? ((View) cellObject).getContext() : Utils.getCurrentActivity();
+                        if (ctx != null) is24Hour = DateFormat.is24HourFormat(ctx);
+                    } catch (Throwable ignored) {}
                     String formatted = MessageTimeConfig.formatEpochSeconds(
-                            customTimeState, date, java.util.Locale.getDefault());
+                            customTimeState, date, is24Hour, java.util.Locale.getDefault());
                     if (formatted != null && !formatted.isEmpty()) {
                         replaceBaseTimeToken(cellObject, formatted);
                     }
@@ -608,6 +529,7 @@ public class MessageTimeModifier {
         ChatMessageCell cell = new ChatMessageCell(object);
         SpannableStringBuilder time = convertToStringBuilder(cell.getCurrentTimeString());
         if (time == null || time.length() == 0) return;
+        if (time.toString().endsWith(replacement)) return;
 
         int replaceStart = findTrailingTimeStart(time);
         if (replaceStart < 0) replaceStart = 0;

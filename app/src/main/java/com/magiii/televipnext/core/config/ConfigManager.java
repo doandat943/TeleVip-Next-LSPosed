@@ -44,6 +44,7 @@ import com.magiii.televipnext.features.messages.autosplit.AutoSplitHooks;
 import com.magiii.televipnext.features.messages.confirm.ConfirmSendingConfig;
 import com.magiii.televipnext.features.messages.confirm.ConfirmSendingHooks;
 import com.magiii.televipnext.features.messages.time.ForwardedMessageDate;
+import com.magiii.televipnext.features.messages.time.DateTimeFormatHooks;
 import com.magiii.televipnext.features.messages.time.MessageTimeConfig;
 import com.magiii.televipnext.features.messages.time.MessageTimeModifier;
 import com.magiii.televipnext.features.messages.RevealSpoilers;
@@ -514,7 +515,10 @@ public class ConfigManager {
         built.add(disableNumberRounding);
 
         built.add(new ConfigItem(ConfigItem.SHEET, Keys.MessageTimeFormat,
-                MessageTimeConfig.isEnabled(), MessageTimeModifier::init));
+                MessageTimeConfig.isEnabled(), () -> {
+                    DateTimeFormatHooks.init();
+                    MessageTimeModifier.init();
+                }));
 
         customFont = new ConfigItem(ConfigItem.SHEET, Keys.CustomFont, true, CustomFontConfig.isEnabled(), CustomFont::init);
         built.add(customFont);

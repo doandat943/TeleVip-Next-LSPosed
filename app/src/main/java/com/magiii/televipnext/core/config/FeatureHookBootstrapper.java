@@ -1,6 +1,5 @@
 package com.magiii.televipnext.core.config;
 
-import com.magiii.televipnext.core.calendar.ConverterCalendar;
 import com.magiii.televipnext.telegram.clients.ClientManager;
 import com.magiii.televipnext.telegram.clients.Telegraph;
 import com.magiii.televipnext.features.ai.hooks.AiChatCatchupHooks;
@@ -47,7 +46,7 @@ import com.magiii.televipnext.features.messages.autosplit.AutoSplitConfig;
 import com.magiii.televipnext.features.messages.autosplit.AutoSplitHooks;
 import com.magiii.televipnext.features.messages.confirm.ConfirmSendingConfig;
 import com.magiii.televipnext.features.messages.confirm.ConfirmSendingHooks;
-import com.magiii.televipnext.features.messages.time.HijriDate;
+import com.magiii.televipnext.features.messages.time.DateTimeFormatHooks;
 import com.magiii.televipnext.features.messages.time.MessageTimeConfig;
 import com.magiii.televipnext.features.messages.time.MessageTimeModifier;
 import com.magiii.televipnext.features.messages.deleted.ShowDeletedMessages;
@@ -256,10 +255,8 @@ public final class FeatureHookBootstrapper {
             ensureHooked("HideNewChatButton", HideNewChatButton::init);
         }
         if (MessageTimeConfig.isEnabled()) {
+            ensureHooked("DateTimeFormatHooks", DateTimeFormatHooks::init);
             ensureHooked("MessageTimeModifier", MessageTimeModifier::init);
-            if (MessageTimeConfig.getEffectiveCalendarType() != ConverterCalendar.CALENDAR_GREGORIAN) {
-                ensureHooked("HijriDate", HijriDate::init);
-            }
         }
         if (ConfigManager.hideSponsoredAds != null) ensureHooked("HideSponsoredAds", HideSponsoredAds::init);
         if (ConfigManager.deletedMessages != null) {

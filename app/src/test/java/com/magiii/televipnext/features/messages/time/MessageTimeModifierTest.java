@@ -79,18 +79,22 @@ public class MessageTimeModifierTest {
 
         // 2026-01-01 00:00:00 UTC -> 09:00 in Asia/Tokyo
         long epochSec = 1767225600L;
-        assertEquals("09:00", MessageTimeConfig.formatEpochSeconds(st, epochSec, Locale.US));
+        assertEquals("09:00", MessageTimeConfig.formatEpochSeconds(st, epochSec, true, Locale.US));
 
         st.pattern = "";
-        assertEquals("09:00", MessageTimeConfig.formatEpochSeconds(st, epochSec, Locale.US));
+        assertEquals("09:00", MessageTimeConfig.formatEpochSeconds(st, epochSec, true, Locale.US));
+        assertEquals("09:00 AM", MessageTimeConfig.formatEpochSeconds(st, epochSec, false, Locale.US));
 
         st.pattern = "HH:mm:ss";
-        assertEquals("09:00:00", MessageTimeConfig.formatEpochSeconds(st, epochSec, Locale.US));
+        assertEquals("09:00:00", MessageTimeConfig.formatEpochSeconds(st, epochSec, true, Locale.US));
         assertTrue(st.hasSecondsInPattern());
         assertTrue(MessageTimeConfig.patternIncludesSeconds("hh:mm:ss a"));
         assertTrue(MessageTimeConfig.patternIncludesSeconds("dd/MM HH:mm:ss"));
         assertFalse(MessageTimeConfig.patternIncludesSeconds("HH:mm"));
         assertFalse(MessageTimeConfig.patternIncludesSeconds("'sec' HH:mm"));
+        assertTrue(MessageTimeConfig.patternIncludesDate("dd/MM HH:mm"));
+        assertFalse(MessageTimeConfig.patternIncludesDate("HH:mm:ss"));
+        assertFalse(MessageTimeConfig.patternIncludesDate("'day' HH:mm"));
     }
 
     @Test
@@ -102,23 +106,52 @@ public class MessageTimeModifierTest {
     }
 
     @Test
-    public void hijriDateTimePatternAndCachedTimeZonesBehaveAccurately() {
-        assertEquals("HH:mm", HijriDate.resolveTimePattern(true, false));
-        assertEquals("HH:mm:ss", HijriDate.resolveTimePattern(true, true));
-        assertEquals("hh:mm a", HijriDate.resolveTimePattern(false, false));
-        assertEquals("hh:mm:ss a", HijriDate.resolveTimePattern(false, true));
-
+    public void unifiedDateTimeFormatterHandlesTimeOnlyTimezoneCalendarAndGuards() {
         MessageTimeConfig.State st = new MessageTimeConfig.State();
         st.enabled = true;
-        st.pattern = "HH:mm";
+        st.pattern = "HH:mm:ss";
         st.timezoneId = "Asia/Tokyo";
-        long epochSec = 1767225600L; // 2026-01-01 00:00:00 UTC
-        assertEquals("09:00", MessageTimeConfig.formatEpochSeconds(st, epochSec, Locale.US));
-        assertEquals("09:00", MessageTimeConfig.formatEpochSeconds(st, epochSec, Locale.US));
+        long epochMs = 1767225600_000L; // 2026-01-01 00:00:00 UTC -> 09:00:00 Tokyo
 
+        // App-wide TIME_ONLY formatting honors both pattern (24h+seconds) and timezone even on 12h phone
+        assertEquals("09:00:00",
+                DateTimeFormatHooks.formatAppTimestamp(st, epochMs, "12:00 AM", false, Locale.US));
+        // Narrow no-break space before AM/PM (Android 14+ ICU) is recognized as TIME_ONLY
+        assertEquals("09:00:00",
+                DateTimeFormatHooks.formatAppTimestamp(st, epochMs, "12:00\u202FAM", false, Locale.US));
+
+        // Date+time pattern strips date on TIME_ONLY slots (Last Seen / Chat List) so date never doubles
+        st.pattern = "dd/MM HH:mm:ss";
+        assertEquals("09:00:00",
+                DateTimeFormatHooks.formatAppTimestamp(st, epochMs, "00:00", true, Locale.US));
+        st.pattern = "dd/MM hh:mm a";
+        assertEquals("09:00 AM",
+                DateTimeFormatHooks.formatAppTimestamp(st, epochMs, "00:00", true, Locale.US));
+
+        // Message bubble still receives the full date+time pattern
+        assertEquals("01/01 09:00 AM",
+                MessageTimeConfig.formatEpochSeconds(st, epochMs / 1000L, true, Locale.US));
+
+        // Timezone-only respects device 12h/24h setting
+        st.pattern = "";
+        assertEquals("09:00",
+                DateTimeFormatHooks.formatAppTimestamp(st, epochMs, "00:00", true, Locale.US));
+        assertEquals("09:00 AM",
+                DateTimeFormatHooks.formatAppTimestamp(st, epochMs, "12:00 AM", false, Locale.US));
+
+        // Durations (< year 2000) are never rewritten
+        assertNull(DateTimeFormatHooks.formatAppTimestamp(st, 5_000L, "00:05", true, Locale.US));
+
+        // Calendar-only mode leaves TIME_ONLY untouched
+        MessageTimeConfig.State calOnly = new MessageTimeConfig.State();
+        calOnly.enabled = true;
+        calOnly.calendarType = ConverterCalendar.CALENDAR_PERSIAN;
+        assertNull(DateTimeFormatHooks.formatAppTimestamp(calOnly, epochMs, "12:00", true, Locale.US));
+
+        // Timezone cache updates accurately
         st.timezoneId = "UTC";
         assertEquals("UTC", MessageTimeConfig.resolveTimeZone(st).getID());
-        assertEquals("00:00", MessageTimeConfig.formatEpochSeconds(st, epochSec, Locale.US));
+        assertEquals("00:00", MessageTimeConfig.formatEpochSeconds(st, epochMs / 1000L, true, Locale.US));
 
         st.timezoneId = "Invalid/Zone";
         assertEquals(TimeZone.getDefault(), MessageTimeConfig.resolveTimeZone(st));
@@ -134,7 +167,7 @@ public class MessageTimeModifierTest {
         st.calendarType = ConverterCalendar.CALENDAR_PERSIAN;
         assertTrue(st.hasCustomCalendar());
         assertTrue(st.isEffective());
-        assertNull(MessageTimeConfig.formatEpochSeconds(st, 1767225600L, Locale.US));
+        assertNull(MessageTimeConfig.formatEpochSeconds(st, 1767225600L, true, Locale.US));
 
         MessageTimeConfig.State parsed = MessageTimeConfig.deserialize(MessageTimeConfig.serialize(st));
         assertTrue(parsed.enabled);

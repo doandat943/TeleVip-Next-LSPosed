@@ -41,6 +41,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import com.magiii.televipnext.core.utils.MainThread;
 import com.magiii.televipnext.core.utils.ModuleStorage;
 import com.magiii.televipnext.features.messages.deleted.DeletedMessageStorage;
+import com.magiii.televipnext.features.messages.time.MessageTimeConfig;
 import com.magiii.televipnext.features.messages.time.MessageTimeModifier;
 public class EditHistory {
 
@@ -584,10 +585,12 @@ public class EditHistory {
         } catch (Throwable ignored) {}
         boolean seconds = false;
         try {
-            seconds = MessageTimeModifier.isSecondsEnabled();
+            seconds = MessageTimeConfig.load().hasSecondsInPattern();
         } catch (Throwable ignored) {}
         String pattern = seconds ? "yyyy-MM-dd HH:mm:ss" : "yyyy-MM-dd HH:mm";
-        return new SimpleDateFormat(pattern, Translator.getCurrentLocale()).format(new Date(millis));
+        SimpleDateFormat sdf = new SimpleDateFormat(pattern, Translator.getCurrentLocale());
+        sdf.setTimeZone(MessageTimeConfig.resolveTimeZone());
+        return sdf.format(new Date(millis));
     }
 
     private static void persistEditToVault(
