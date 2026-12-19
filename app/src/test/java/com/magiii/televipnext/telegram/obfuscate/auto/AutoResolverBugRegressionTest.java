@@ -1606,4 +1606,54 @@ public class AutoResolverBugRegressionTest {
         assertEquals("b", ctx.fieldMap.get("FileLoaderPriorityQueue$CheckOperationsRunnable#queue"));
         assertEquals("h", ctx.fieldMap.get("FileLoaderPriorityQueue#checkOperationsRunnable"));
     }
+
+    @Test
+    public void resolveNullgramGeneralSettingActivitySkipsEarlierConfigClassShadow() throws Exception {
+        TinyDexFixture fix = new TinyDexFixture();
+        String sHidePhone = fix.addString("hidePhone");
+        String sShowExact = fix.addString("showExactNumber");
+        String sHideStories = fix.addString("hideStories");
+
+        String bfDesc = "Lorg/telegram/ui/ActionBar/BaseFrag;";
+        String baseActDesc = "Lbase/NullBase;";
+        // Lny2; sorts BEFORE Lpq5; and carries the exact same strings without extending BaseFragment
+        String cfgDesc = "Lny2;";
+        String genDesc = "Lpq5;";
+
+        fix.addClass(bfDesc, "Ljava/lang/Object;", 0x0001);
+        fix.addClass(baseActDesc, bfDesc, 0x0001);
+        ClassSpec cfgCls = fix.addClass(cfgDesc, "Ljava/lang/Object;", 0x0001);
+        ClassSpec genCls = fix.addClass(genDesc, baseActDesc, 0x0001);
+
+        MethodSpec cfgInit = new MethodSpec(cfgDesc, "<clinit>", new ProtoSpec("V"), 0x10008, null, 2, 0);
+        MethodSpec genRows = new MethodSpec(genDesc, "a", new ProtoSpec("V"), 0x0001, null, 2, 1);
+        cfgCls.methods.add(cfgInit);
+        genCls.methods.add(genRows);
+
+        List<MethodSpec> mList = new ArrayList<>();
+        List<short[]> cList = new ArrayList<>();
+        fix.delayedCode.add(() -> {
+            int[] idx = new int[]{
+                    fix.strIdx.get(sHidePhone),
+                    fix.strIdx.get(sShowExact),
+                    fix.strIdx.get(sHideStories)
+            };
+            mList.add(cfgInit);
+            cList.add(insnsConstStrings(idx));
+            mList.add(genRows);
+            cList.add(insnsConstStrings(idx));
+        });
+
+        DexScanner scanner = fix.buildAndOpen(mList, cList);
+        MappingContext ctx = new MappingContext(new HashMap<>(), new HashMap<>(), new HashMap<>(), new HashMap<>());
+        String savedPkg = com.magiii.televipnext.core.utils.Utils.pkgName;
+        try {
+            com.magiii.televipnext.core.utils.Utils.pkgName = "top.qwq2333.nullgram";
+            ClientNativeSettingsResolver.resolveClientNativeSettings(ctx, scanner, bfDesc);
+        } finally {
+            com.magiii.televipnext.core.utils.Utils.pkgName = savedPkg;
+        }
+
+        assertEquals("pq5", ctx.classMap.get("top.qwq2333.nullgram.activity.GeneralSettingActivity"));
+    }
 }

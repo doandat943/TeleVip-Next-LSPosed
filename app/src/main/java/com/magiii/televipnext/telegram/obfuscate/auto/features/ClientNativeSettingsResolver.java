@@ -158,14 +158,9 @@ public final class ClientNativeSettingsResolver {
 
             String regexFilters = "Ltw/nekomimi/nekogram/filters/RegexFiltersSettingActivity;";
             if (!MappingContext.hasClass(scanner, regexFilters)) {
-                String cand = MappingContext.findClassByStringsWithFallback(
-                        scanner, "Ltw/nekomimi/nekogram/", null,
+                regexFilters = findSubclassByStrings(
+                        scanner, baseFragmentDesc,
                         "RegexFiltersEnableInChats", "RegexFiltersImport");
-                if (cand != null && scanner.isSubclassOf(cand, baseFragmentDesc)) {
-                    regexFilters = cand;
-                } else {
-                    regexFilters = null;
-                }
             }
             if (regexFilters != null) {
                 ctx.addClass("tw.nekomimi.nekogram.filters.RegexFiltersSettingActivity", regexFilters);
@@ -753,8 +748,8 @@ public final class ClientNativeSettingsResolver {
             MappingContext ctx, DexScanner scanner, String baseFragmentDesc) {
         String generalDesc = "Ltop/qwq2333/nullgram/activity/GeneralSettingActivity;";
         if (!MappingContext.hasClass(scanner, generalDesc)) {
-            String cand = scanner.findClassByStrings(null, null, "hidePhone", "showExactNumber", "hideStories");
-            generalDesc = (cand != null && scanner.isSubclassOf(cand, baseFragmentDesc)) ? cand : null;
+            generalDesc = findSubclassByStrings(
+                    scanner, baseFragmentDesc, "hidePhone", "showExactNumber", "hideStories");
         }
         if (generalDesc != null) {
             ctx.addClass("top.qwq2333.nullgram.activity.GeneralSettingActivity", generalDesc);
@@ -762,9 +757,9 @@ public final class ClientNativeSettingsResolver {
 
         String chatDesc = "Ltop/qwq2333/nullgram/activity/ChatSettingActivity;";
         if (!MappingContext.hasClass(scanner, chatDesc)) {
-            String cand = scanner.findClassByStrings(
-                    null, null, "allowScreenshotOnNoForwardChat", "showMessageID", "disableJumpToNextChannel");
-            chatDesc = (cand != null && scanner.isSubclassOf(cand, baseFragmentDesc)) ? cand : null;
+            chatDesc = findSubclassByStrings(
+                    scanner, baseFragmentDesc,
+                    "allowScreenshotOnNoForwardChat", "showMessageID", "disableJumpToNextChannel");
         }
         if (chatDesc != null) {
             ctx.addClass("top.qwq2333.nullgram.activity.ChatSettingActivity", chatDesc);
@@ -772,9 +767,9 @@ public final class ClientNativeSettingsResolver {
 
         String expDesc = "Ltop/qwq2333/nullgram/activity/ExperimentSettingActivity;";
         if (!MappingContext.hasClass(scanner, expDesc)) {
-            String cand = scanner.findClassByStrings(
-                    null, null, "blockSponsorAds", "disableSendTyping", "modifyDownloadSpeed");
-            expDesc = (cand != null && scanner.isSubclassOf(cand, baseFragmentDesc)) ? cand : null;
+            expDesc = findSubclassByStrings(
+                    scanner, baseFragmentDesc,
+                    "blockSponsorAds", "disableSendTyping", "modifyDownloadSpeed");
         }
         if (expDesc != null) {
             ctx.addClass("top.qwq2333.nullgram.activity.ExperimentSettingActivity", expDesc);
@@ -813,6 +808,27 @@ public final class ClientNativeSettingsResolver {
             resolveStaticBoolCache(ctx, scanner, NativeMappingKeys.NULLGRAM_SHOW_HIDDEN_SETTINGS,
                     cfgDesc, "showHiddenSettings");
         }
+    }
+
+    private static String findSubclassByStrings(
+            DexScanner scanner, String superDesc, String... requiredStrings) {
+        if (requiredStrings == null || requiredStrings.length == 0) return null;
+        return scanner.findClassByPredicate(null, (d, fs, ms) -> {
+            if (superDesc != null && !scanner.isSubclassOf(d, superDesc)) {
+                return false;
+            }
+            for (String req : requiredStrings) {
+                boolean found = false;
+                for (DexScanner.MethodInfo m : ms) {
+                    if (m.usesString(req)) {
+                        found = true;
+                        break;
+                    }
+                }
+                if (!found) return false;
+            }
+            return true;
+        });
     }
 
     private static void resolveCherrygramBoolDelegate(
