@@ -52,12 +52,12 @@ import java.util.Locale;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * 3-tab configuration bottom sheet for TeleVip Next's Third-Party Translator Provider and Quick
- * Bubble Translate:
+ * 2-tab configuration bottom sheet for TeleVip Next's Translator subsystem:
  * <ul>
- *     <li><b>Quick &amp; Chat</b>: Master toggle, bar visibility, native unlock, Quick Bubble (文A), Deep AI model</li>
- *     <li><b>Engine &amp; Lang</b>: Provider picker, credentials/AI Core routing, target language, bilingual &amp; context</li>
- *     <li><b>Compose &amp; Test</b>: Composer translate controls and Live Test sandbox</li>
+ *     <li><b>Quick &amp; Chat</b>: Independent chat display options (Bilingual, Hide Bar, Force Global,
+ *         Always Show), Quick Bubble Translate (文A), and Translate Before Send</li>
+ *     <li><b>Engine &amp; Test</b>: Telegram Translator Override, provider picker, credentials/AI Core
+ *         routing, target language, auto-fallback, context window, and Live Test sandbox</li>
  * </ul>
  */
 public final class TranslatorSheet {
@@ -96,8 +96,6 @@ public final class TranslatorSheet {
             UiOptionSpec.of("AutoFallback", Keys.TranslatorAutoFallback, Keys.TranslatorAutoFallbackDesc);
     private static final UiOptionSpec OPT_CONTEXT_WINDOW =
             UiOptionSpec.of("ContextWindow", Keys.TranslatorContextWindow, Keys.TranslatorContextWindowDesc);
-    private static final UiOptionSpec OPT_UNLOCK_CHAT =
-            UiOptionSpec.of("UnlockChat", Keys.TranslatorUnlockChat, Keys.TranslatorUnlockChatDesc);
     private static final UiOptionSpec OPT_FORCE_GLOBAL =
             UiOptionSpec.of("ForceGlobal", Keys.TranslatorForceGlobal, Keys.TranslatorForceGlobalDesc);
     private static final UiOptionSpec OPT_ALWAYS_SHOW =
@@ -113,29 +111,28 @@ public final class TranslatorSheet {
 
     public static final UiSheetSpec SPEC = UiSheetSpec.row(
             Keys.Translator, UiSheetSpec.TAB_CHATS, Keys.MessagesSettings)
-            .keywords("telegram official native google bing yandex deepl deeplx openai chatgpt gemini deepseek translate compose outgoing banner hide bar bubble quick inline deep")
+            .keywords("telegram official native google bing yandex deepl deeplx openai chatgpt gemini deepseek translate compose outgoing banner hide bar bubble quick inline deep bilingual")
             .options(
-                    OPT_ENABLE,
+                    OPT_BILINGUAL_MODE,
                     OPT_HIDE_TRANSLATE_BAR,
+                    OPT_FORCE_GLOBAL,
+                    OPT_ALWAYS_SHOW,
                     OPT_BUBBLE_TRANSLATE,
                     OPT_BUBBLE_TRANSLATE_SMART_FILTER,
                     OPT_BUBBLE_TRANSLATE_OUTGOING,
                     OPT_BUBBLE_TRANSLATE_HOLD_MS,
                     OPT_DEEP_AI_MODEL,
+                    OPT_COMPOSE_BUTTON,
+                    OPT_BEFORE_SEND,
+                    OPT_BEFORE_SEND_REVIEW,
+                    OPT_ENABLE,
                     OPT_PROVIDER,
                     OPT_FAST_AI_MODEL,
                     OPT_CONFIGURE_AI,
                     OPT_AI_PROMPT,
                     OPT_TARGET_LANG,
-                    OPT_BILINGUAL_MODE,
                     OPT_AUTO_FALLBACK,
                     OPT_CONTEXT_WINDOW,
-                    OPT_UNLOCK_CHAT,
-                    OPT_FORCE_GLOBAL,
-                    OPT_ALWAYS_SHOW,
-                    OPT_COMPOSE_BUTTON,
-                    OPT_BEFORE_SEND,
-                    OPT_BEFORE_SEND_REVIEW,
                     OPT_LIVE_TEST)
             .build();
 
@@ -184,11 +181,9 @@ public final class TranslatorSheet {
 
             UiBottomSheet.TabController tabs = ui.tabs(
                     Keys.TranslatorTabQuick,
-                    Keys.TranslatorTabEngine,
-                    Keys.TranslatorTabCompose);
+                    Keys.TranslatorTabEngine);
             LinearLayout quickPage = tabs.pages[0];
             LinearLayout enginePage = tabs.pages[1];
-            LinearLayout composePage = tabs.pages[2];
 
             Runnable notifyChanged = () -> {
                 if (onChanged != null) onChanged.run();
@@ -235,7 +230,7 @@ public final class TranslatorSheet {
                 ModuleStorage.getStorage().post(() -> {
                     TranslatorConfig.saveState(snap);
                     MainThread.post(() -> {
-                        if (snap.bubbleTranslateEnabled || snap.hideTranslateBar) {
+                        if (snap.hasAnyActiveFeature()) {
                             TranslatorHooks.init();
                         }
                         TranslatorHooks.refreshVisibleBubbleCells();
@@ -250,44 +245,30 @@ public final class TranslatorSheet {
                 }
             };
 
-            // Card placeholders across the 3 tabs
-            LinearLayout toggleCard = UiSheetComponents.createCard(activity, p);
-            quickPage.addView(toggleCard, UiSheetComponents.matchWrap());
+            // Card placeholders across the 2 tabs
+            LinearLayout chatCard = UiSheetComponents.createCard(activity, p);
+            quickPage.addView(chatCard, UiSheetComponents.matchWrap());
             LinearLayout bubbleCard = UiSheetComponents.createCard(activity, p);
             quickPage.addView(bubbleCard, UiSheetComponents.topMarginLp(activity, 12));
+            LinearLayout composeCard = UiSheetComponents.createCard(activity, p);
+            quickPage.addView(composeCard, UiSheetComponents.topMarginLp(activity, 12));
 
-            GatedCardLayout providerCard = createGatedCard(activity, p);
-            enginePage.addView(providerCard, UiSheetComponents.matchWrap());
-            GatedCardLayout credsCard = createGatedCard(activity, p);
+            LinearLayout overrideCard = UiSheetComponents.createCard(activity, p);
+            enginePage.addView(overrideCard, UiSheetComponents.matchWrap());
+            LinearLayout providerCard = UiSheetComponents.createCard(activity, p);
+            enginePage.addView(providerCard, UiSheetComponents.topMarginLp(activity, 12));
+            LinearLayout credsCard = UiSheetComponents.createCard(activity, p);
             enginePage.addView(credsCard, UiSheetComponents.topMarginLp(activity, 12));
-            GatedCardLayout optionsCard = createGatedCard(activity, p);
+            LinearLayout optionsCard = UiSheetComponents.createCard(activity, p);
             enginePage.addView(optionsCard, UiSheetComponents.topMarginLp(activity, 12));
+            LinearLayout testCard = UiSheetComponents.createCard(activity, p);
+            enginePage.addView(testCard, UiSheetComponents.topMarginLp(activity, 12));
 
-            GatedCardLayout composeCard = createGatedCard(activity, p);
-            composePage.addView(composeCard, UiSheetComponents.matchWrap());
-            GatedCardLayout testCard = createGatedCard(activity, p);
-            composePage.addView(testCard, UiSheetComponents.topMarginLp(activity, 12));
-
-            final GatedCardLayout[] nativeOptionsGroupRef = new GatedCardLayout[1];
-            final GatedCardLayout[] unlockChatGroupRef = new GatedCardLayout[1];
             final LinearLayout[] ctxWindowWrapRef = new LinearLayout[1];
             final TextView[] bubbleDeepValRef = new TextView[1];
             final Runnable[] rebuildProviderAndCreds = new Runnable[1];
 
             Runnable syncContextualState = () -> {
-                boolean engineActive = working.isEngineActive();
-                boolean nativeActive = working.enabled;
-                providerCard.setInteractionEnabled(engineActive);
-                credsCard.setInteractionEnabled(engineActive);
-                optionsCard.setInteractionEnabled(engineActive);
-                composeCard.setInteractionEnabled(nativeActive);
-                testCard.setInteractionEnabled(engineActive);
-                if (nativeOptionsGroupRef[0] != null) {
-                    nativeOptionsGroupRef[0].setInteractionEnabled(nativeActive);
-                }
-                if (unlockChatGroupRef[0] != null) {
-                    unlockChatGroupRef[0].setInteractionEnabled(nativeActive && !working.hideTranslateBar);
-                }
                 if (ctxWindowWrapRef[0] != null) {
                     boolean showCtx = TranslatorConfig.PROVIDER_OPENAI.equals(working.provider)
                             || working.bubbleTranslateEnabled;
@@ -330,49 +311,30 @@ public final class TranslatorSheet {
             };
 
             // =================================================================
-            // TAB 0: QUICK & CHAT
+            // TAB 0: QUICK & CHAT (all cards independent)
             // =================================================================
+            ui.sectionHeader(chatCard, Keys.TranslatorChatSheetTitle,
+                    Color.rgb(59, 130, 246), UiVectorIcons.ICON_LANGUAGE);
             ui.toggle(
-                    toggleCard, OPT_ENABLE,
-                    () -> working.enabled,
+                    chatCard, OPT_BILINGUAL_MODE,
+                    () -> working.bilingualMode,
                     next -> {
                         captureCredentialEdits.getAsBoolean();
-                        working.enabled = next;
-                        syncContextualState.run();
+                        working.bilingualMode = next;
                     },
-                    persistStateAsync,
-                    false);
+                    persistBubbleStateAsync,
+                    true);
             ui.toggle(
-                    toggleCard, OPT_HIDE_TRANSLATE_BAR,
+                    chatCard, OPT_HIDE_TRANSLATE_BAR,
                     () -> working.hideTranslateBar,
                     next -> {
                         captureCredentialEdits.getAsBoolean();
                         working.hideTranslateBar = next;
-                        syncContextualState.run();
                     },
                     persistBubbleStateAsync,
                     true);
-
-            GatedCardLayout nativeOptionsGroup = new GatedCardLayout(activity);
-            nativeOptionsGroup.setOrientation(LinearLayout.VERTICAL);
-            nativeOptionsGroupRef[0] = nativeOptionsGroup;
-
-            GatedCardLayout unlockChatGroup = new GatedCardLayout(activity);
-            unlockChatGroup.setOrientation(LinearLayout.VERTICAL);
-            unlockChatGroupRef[0] = unlockChatGroup;
             ui.toggle(
-                    unlockChatGroup, OPT_UNLOCK_CHAT,
-                    () -> working.unlockChatTranslate,
-                    next -> {
-                        captureCredentialEdits.getAsBoolean();
-                        working.unlockChatTranslate = next;
-                    },
-                    persistStateAsync,
-                    true);
-            nativeOptionsGroup.addView(unlockChatGroup, UiSheetComponents.matchWrap());
-
-            ui.toggle(
-                    nativeOptionsGroup, OPT_FORCE_GLOBAL,
+                    chatCard, OPT_FORCE_GLOBAL,
                     () -> working.forceGlobalTranslate,
                     next -> {
                         captureCredentialEdits.getAsBoolean();
@@ -381,7 +343,7 @@ public final class TranslatorSheet {
                     persistStateAsync,
                     true);
             ui.toggle(
-                    nativeOptionsGroup, OPT_ALWAYS_SHOW,
+                    chatCard, OPT_ALWAYS_SHOW,
                     () -> working.alwaysShowTranslate,
                     next -> {
                         captureCredentialEdits.getAsBoolean();
@@ -389,7 +351,6 @@ public final class TranslatorSheet {
                     },
                     persistStateAsync,
                     true);
-            toggleCard.addView(nativeOptionsGroup, UiSheetComponents.matchWrap());
 
             // Quick Bubble Translate Card
             ui.sectionHeader(bubbleCard, Keys.BubbleTranslateSectionTitle,
@@ -457,9 +418,7 @@ public final class TranslatorSheet {
                     true);
             bubbleCard.addView(bubbleSubCard, UiSheetComponents.matchWrap());
 
-            // =================================================================
-            // TAB 2 (built early so testEt is available to language sync)
-            // =================================================================
+            // Translate Before Send Card (Tab 0)
             ui.sectionHeader(composeCard, Keys.TranslatorBeforeSend,
                     Color.rgb(120, 92, 246), UiVectorIcons.ICON_MESSAGES);
             ui.toggle(
@@ -497,7 +456,21 @@ public final class TranslatorSheet {
                     true);
             composeCard.addView(reviewWrap, UiSheetComponents.matchWrap());
 
-            // Live Test Card
+            // =================================================================
+            // TAB 1: ENGINE & TEST
+            // =================================================================
+            ui.toggle(
+                    overrideCard, OPT_ENABLE,
+                    () -> working.enabled,
+                    next -> {
+                        captureCredentialEdits.getAsBoolean();
+                        working.enabled = next;
+                        syncContextualState.run();
+                    },
+                    persistStateAsync,
+                    false);
+
+            // Live Test Card (built before optionsCard so target-lang changes refresh sample text)
             testCard.addView(UiSheetComponents.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.TranslatorSectionTest),
                     Color.rgb(16, 185, 129), UiVectorIcons.ICON_MESSAGES));
@@ -793,16 +766,6 @@ public final class TranslatorSheet {
                     true);
 
             ui.toggle(
-                    optionsCard, OPT_BILINGUAL_MODE,
-                    () -> working.bilingualMode,
-                    next -> {
-                        captureCredentialEdits.getAsBoolean();
-                        working.bilingualMode = next;
-                    },
-                    persistStateAsync,
-                    true);
-
-            ui.toggle(
                     optionsCard, OPT_AUTO_FALLBACK,
                     () -> working.autoFallback,
                     next -> {
@@ -901,14 +864,6 @@ public final class TranslatorSheet {
             default:
                 return Translator.get(Keys.TranslatorGoogleDesc);
         }
-    }
-
-    private static GatedCardLayout createGatedCard(Activity activity, UiDesign.Palette p) {
-        GatedCardLayout card = new GatedCardLayout(activity);
-        card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackground(UiDesign.createCardDrawable(p, AndroidHelpers.dp(activity, p.cardRadiusDp)));
-        card.setClipToOutline(true);
-        return card;
     }
 
     private static View buildProviderRow(

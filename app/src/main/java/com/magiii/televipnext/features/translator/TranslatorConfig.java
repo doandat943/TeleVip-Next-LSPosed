@@ -14,12 +14,11 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Persistent configuration and provider definitions for TeleVip Next's
- * Third-Party Translator Provider engine.
+ * Persistent configuration and provider definitions for TeleVip Next's Translator subsystem.
  */
 public final class TranslatorConfig {
 
-    public static final int SCHEMA_VERSION = 1;
+    public static final int SCHEMA_VERSION = 2;
 
     public static final String PROVIDER_TELEGRAM = "telegram";
     public static final String PROVIDER_GOOGLE = "google";
@@ -63,7 +62,6 @@ public final class TranslatorConfig {
         public int schemaVersion = SCHEMA_VERSION;
         public boolean enabled = false;
         public String provider = PROVIDER_GOOGLE;
-        public boolean unlockChatTranslate = true;
         public boolean autoFallback = true;
         public String targetLangOverride = "";
         public String deeplApiKey = "";
@@ -74,8 +72,8 @@ public final class TranslatorConfig {
         public int contextWindow = 5;
         public boolean translateBeforeSend = false;
         public boolean translateBeforeSendReview = true;
-        public boolean forceGlobalTranslate = true;
-        public boolean showComposeTranslateButton = true;
+        public boolean forceGlobalTranslate = false;
+        public boolean showComposeTranslateButton = false;
         public boolean hideTranslateBar = false;
         public boolean bubbleTranslateEnabled = false;
         public boolean bubbleTranslateSmartLangFilter = true;
@@ -85,9 +83,23 @@ public final class TranslatorConfig {
         /** Ephemeral per-chat AI model override applied at runtime; never persisted in global JSON. */
         public transient AiModelRef aiModelOverride;
 
-        /** Returns {@code true} when either global third-party translation or Quick Bubble Translate is active. */
+        /** Returns {@code true} when any compose-bar or auto-send translation feature is active. */
+        public boolean isComposeFeatureActive() {
+            return showComposeTranslateButton || translateBeforeSend;
+        }
+
+        /** Returns {@code true} when any feature that invokes the translation engine is active. */
         public boolean isEngineActive() {
-            return enabled || bubbleTranslateEnabled;
+            return enabled || bubbleTranslateEnabled || isComposeFeatureActive();
+        }
+
+        /** Returns {@code true} when any Translator option (engine or chat display tweak) is active. */
+        public boolean hasAnyActiveFeature() {
+            return isEngineActive()
+                    || bilingualMode
+                    || hideTranslateBar
+                    || forceGlobalTranslate
+                    || alwaysShowTranslate;
         }
 
         public State copy() {
@@ -95,7 +107,6 @@ public final class TranslatorConfig {
             s.schemaVersion = SCHEMA_VERSION;
             s.enabled = enabled;
             s.provider = provider;
-            s.unlockChatTranslate = unlockChatTranslate;
             s.autoFallback = autoFallback;
             s.targetLangOverride = targetLangOverride;
             s.deeplApiKey = deeplApiKey;
@@ -250,8 +261,15 @@ public final class TranslatorConfig {
     }
 
     public static String formatSummaryLabel(State state, String offLabel) {
-        if (state == null || !state.isEngineActive()) {
+        return formatSummaryLabel(state, offLabel, "On");
+    }
+
+    public static String formatSummaryLabel(State state, String offLabel, String onLabel) {
+        if (state == null || !state.hasAnyActiveFeature()) {
             return offLabel;
+        }
+        if (!state.isEngineActive()) {
+            return (onLabel != null && !onLabel.isEmpty()) ? onLabel : offLabel;
         }
         String name = getProviderShortName(state.provider);
         String prefix = state.enabled ? name : ("\u6587A \u00B7 " + name);
@@ -301,6 +319,13 @@ public final class TranslatorConfig {
         try {
             State s = GSON.fromJson(rawJson, State.class);
             if (s == null) return null;
+            // Schema v1 -> v2 migration: forceGlobalTranslate and showComposeTranslateButton
+            // previously defaulted to true while gated behind enabled=false; preserve inactive
+            // behavior for users who had Translator disabled before the decoupling.
+            if (s.schemaVersion < 2 && !s.enabled) {
+                s.forceGlobalTranslate = false;
+                s.showComposeTranslateButton = false;
+            }
             if (s.deeplApiKey != null && !s.deeplApiKey.isEmpty()) {
                 String stored = s.deeplApiKey;
                 String unprot = AiKeyStore.unprotectOrKeep(stored);

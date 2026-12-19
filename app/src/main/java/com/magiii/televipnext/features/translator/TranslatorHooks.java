@@ -259,6 +259,11 @@ public final class TranslatorHooks {
     // 1. ConnectionsManager#sendRequestInternal: Intercept all translate calls
     // -------------------------------------------------------------------------
 
+    private static boolean isMessageCacheNeeded() {
+        State st = TranslatorConfig.getState();
+        return st.enabled || st.bilingualMode || st.bubbleTranslateEnabled;
+    }
+
     private static void hookConnectionsManager() {
         OutgoingRpcPipeline.register("translator", OutgoingRpcPipeline.PRIORITY_TRANSLATOR, ctx -> {
             try {
@@ -266,7 +271,16 @@ public final class TranslatorHooks {
                 Object delegate = ctx.getDelegate();
                 if (req == null || delegate == null) return;
                 if (BYPASS_TRANSLATOR_REQS.remove(req) != null) return;
-                if (!isFeatureEnabled()) return;
+
+                State snapshotState = TranslatorConfig.getMutableCopy();
+                if (!snapshotState.enabled) {
+                    // When Engine Override is off, still honor independent Bilingual Display on native
+                    // Telegram peer+id[] translate responses without altering provider or target language.
+                    if (snapshotState.bilingualMode && isTranslateTextRequest(req)) {
+                        attachNativeBilingualPassThrough(ctx, req, delegate);
+                    }
+                    return;
+                }
 
                 boolean isPlainTranslate = isTranslateTextRequest(req);
                 boolean isRichTranslate = !isPlainTranslate && isTranslateRichRequest(req);
@@ -282,6 +296,43 @@ public final class TranslatorHooks {
                 Logger.e(t);
             }
         });
+    }
+
+    private static void attachNativeBilingualPassThrough(
+            OutgoingRpcPipeline.RpcContext ctx, Object req, Object delegate) {
+        Object textFieldVal = MappedReflect.getObject(req, "TL_messages_translateText", "text");
+        if (textFieldVal instanceof List && !((List<?>) textFieldVal).isEmpty()) {
+            return;
+        }
+        Object peerObj = MappedReflect.getObject(req, "TL_messages_translateText", "peer");
+        Object idsObj = MappedReflect.getObject(req, "TL_messages_translateText", "id");
+        if (peerObj == null || !(idsObj instanceof List) || ((List<?>) idsObj).isEmpty()) {
+            return;
+        }
+        final int account = ctx.account;
+        final long dialogId = GhostPeerResolver.dialogIdFromInputPeer(peerObj, account);
+        if (dialogId == 0L) return;
+
+        List<?> rawIds = (List<?>) idsObj;
+        final List<Integer> msgIds = new ArrayList<>(rawIds.size());
+        final List<CachedMessage> initialItems = new ArrayList<>(rawIds.size());
+        for (Object idEl : rawIds) {
+            if (!(idEl instanceof Number)) return;
+            int mid = ((Number) idEl).intValue();
+            msgIds.add(mid);
+            initialItems.add(MESSAGE_CACHE.get(msgCacheKey(account, dialogId, mid)));
+        }
+
+        Object wrapped = RequestDelegate.run((res, err) -> {
+            if (err == null && res != null) {
+                applyBilingualToNativeResult(account, dialogId, msgIds, initialItems, res, delegate);
+                return;
+            }
+            new RequestDelegate(delegate).run(res, err);
+        });
+        if (wrapped != null) {
+            ctx.setDelegate(wrapped);
+        }
     }
 
     private static void handlePlainTranslateRequest(
@@ -871,11 +922,12 @@ public final class TranslatorHooks {
         Class<?> tcCls = ClassLoad.getClass(ClassNames.TRANSLATE_CONTROLLER, Utils.classLoader, false);
         if (tcCls == null) return;
 
+        // Automatically unlock real-time whole-chat translation whenever Engine Override is enabled
+        // (respecting Secret/Hidden chat privacy guards); users who want no top banner use HideTranslateBar.
         BaseMethodHook unlockHook = new BaseMethodHook() {
             @Override
             protected void beforeMethod(MethodHookParam param) {
-                if (!isFeatureEnabled()) return;
-                if (TranslatorConfig.getState().unlockChatTranslate) {
+                if (isFeatureEnabled()) {
                     param.setResult(Boolean.TRUE);
                 }
             }
@@ -892,17 +944,15 @@ public final class TranslatorHooks {
                     param.setResult(Boolean.FALSE);
                     return;
                 }
-                if (st.unlockChatTranslate) {
-                    param.setResult(Boolean.TRUE);
-                }
+                param.setResult(Boolean.TRUE);
             }
         }, long.class);
 
         hookTcBool(tcCls, "isLanguageRestricted", "isLanguageRestricted", new BaseMethodHook() {
             @Override
             protected void beforeMethod(MethodHookParam param) {
-                if (!isFeatureEnabled()) return;
                 State st = TranslatorConfig.getState();
+                if (!st.alwaysShowTranslate && !st.forceGlobalTranslate) return;
                 String lang = (param.args != null && param.args.length > 0 && param.args[0] instanceof String)
                         ? (String) param.args[0] : null;
                 String appLang = "";
@@ -919,7 +969,6 @@ public final class TranslatorHooks {
         hookTcBool(tcCls, "isContextTranslateEnabled", "isContextTranslateEnabled", new BaseMethodHook() {
             @Override
             protected void beforeMethod(MethodHookParam param) {
-                if (!isFeatureEnabled()) return;
                 State st = TranslatorConfig.getState();
                 if (st.alwaysShowTranslate || st.forceGlobalTranslate) {
                     param.setResult(Boolean.TRUE);
@@ -930,8 +979,8 @@ public final class TranslatorHooks {
         hookTcBool(tcCls, "isDialogTranslatable", "isDialogTranslatable", new BaseMethodHook() {
             @Override
             protected void beforeMethod(MethodHookParam param) {
-                if (!isFeatureEnabled()) return;
                 State st = TranslatorConfig.getState();
+                if (!st.enabled && !st.forceGlobalTranslate) return;
                 if (isDialogPrivacyBlockedFromHook(param, st)) {
                     param.setResult(Boolean.FALSE);
                     return;
@@ -961,8 +1010,8 @@ public final class TranslatorHooks {
                     param.setResult(Boolean.TRUE);
                     return;
                 }
-                if (!isFeatureEnabled()) return;
                 State st = TranslatorConfig.getState();
+                if (!st.enabled && !st.forceGlobalTranslate) return;
                 if (isDialogPrivacyBlockedFromHook(param, st)) {
                     param.setResult(Boolean.TRUE);
                     return;
@@ -1031,7 +1080,7 @@ public final class TranslatorHooks {
         BaseMethodHook cacheMsgHook = new BaseMethodHook() {
             @Override
             protected void beforeMethod(MethodHookParam param) {
-                if (!isFeatureEnabled() || param.args == null || param.args.length == 0) return;
+                if (!isMessageCacheNeeded() || param.args == null || param.args.length == 0) return;
                 cacheRawMessageObject(param.args[0]);
             }
         };
@@ -1065,7 +1114,6 @@ public final class TranslatorHooks {
             HMethod.hookMethod(mRestricted, new BaseMethodHook() {
                 @Override
                 protected void beforeMethod(MethodHookParam param) {
-                    if (!isFeatureEnabled()) return;
                     if (TranslatorConfig.getState().alwaysShowTranslate) {
                         param.setResult(new HashSet<String>());
                     }
@@ -1116,6 +1164,9 @@ public final class TranslatorHooks {
                 ? ((Number) param.args[0]).longValue() : 0L;
         int acc = MessagesStorage.resolveAccountFromController(param.thisObject);
         if (acc < 0) acc = UserConfig.getSelectedAccount();
+        if (st != null && !st.enabled) {
+            return PrivacyContext.isExternalAiBlocked(acc, did);
+        }
         return preparePrivacySafeState(acc, did, st) == null;
     }
 
@@ -1129,7 +1180,7 @@ public final class TranslatorHooks {
 
     private static void hookChatMessageCellCache() {
         MessageBubblePipeline.registerCellBindObserver((cell, rawMsgObj) -> {
-            if ((!isFeatureEnabled() && !isBubbleFeatureActive()) || rawMsgObj == null) return;
+            if (!isMessageCacheNeeded() || rawMsgObj == null) return;
             cacheRawMessageObject(rawMsgObj);
         });
     }

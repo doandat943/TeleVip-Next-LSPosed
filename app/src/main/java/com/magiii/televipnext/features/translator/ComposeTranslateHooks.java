@@ -187,7 +187,7 @@ public final class ComposeTranslateHooks {
     }
 
     private static boolean isActive() {
-        return TranslatorHooks.isFeatureEnabled() && TranslatorConfig.getState().translateBeforeSend;
+        return TranslatorConfig.getState().translateBeforeSend;
     }
 
     private static String resolveEffectiveOutgoingLang(int account, long dialogId) {
@@ -213,18 +213,17 @@ public final class ComposeTranslateHooks {
 
     private static void hookChatActivityMenu() {
         ActiveChatTracker.registerCreateViewListener((chatFragRef, account, dialogId) -> {
-            if (!isActive() && !(TranslatorHooks.isFeatureEnabled() && TranslatorConfig.getState().showComposeTranslateButton)) {
+            State st = TranslatorConfig.getState();
+            if (!st.showComposeTranslateButton) {
                 return;
             }
-            if (TranslatorHooks.preparePrivacySafeState(account, dialogId, TranslatorConfig.getState()) == null) {
+            if (TranslatorHooks.preparePrivacySafeState(account, dialogId, st) == null) {
                 return;
             }
-            if (TranslatorConfig.getState().showComposeTranslateButton) {
-                Object enterView = MappedReflect.getObject(chatFragRef, "ChatActivity", "chatActivityEnterView");
-                if (enterView instanceof View) {
-                    ((View) enterView).post(() ->
-                            attachComposeTranslateButton((View) enterView, chatFragRef, account, dialogId));
-                }
+            Object enterView = MappedReflect.getObject(chatFragRef, "ChatActivity", "chatActivityEnterView");
+            if (enterView instanceof View) {
+                ((View) enterView).post(() ->
+                        attachComposeTranslateButton((View) enterView, chatFragRef, account, dialogId));
             }
         });
     }
@@ -948,10 +947,9 @@ public final class ComposeTranslateHooks {
             ViewGroup parent = parent();
             if (btn == null || et == null || parent == null) return;
 
-            boolean allowed = TranslatorHooks.isFeatureEnabled()
-                    && TranslatorConfig.getState().showComposeTranslateButton
-                    && TranslatorHooks.preparePrivacySafeState(
-                            account, dialogId, TranslatorConfig.getState()) != null;
+            State curState = TranslatorConfig.getState();
+            boolean allowed = curState.showComposeTranslateButton
+                    && TranslatorHooks.preparePrivacySafeState(account, dialogId, curState) != null;
             Editable editable = et.getText();
             String currentText = editable != null ? editable.toString() : "";
             boolean show = allowed && !currentText.trim().isEmpty();

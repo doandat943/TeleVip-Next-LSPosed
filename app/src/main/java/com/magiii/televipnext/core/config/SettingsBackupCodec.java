@@ -1127,9 +1127,9 @@ public final class SettingsBackupCodec {
 
     private static JsonObject serializePortableTranslator(TranslatorConfig.State state, boolean includeApiKeys) {
         JsonObject obj = new JsonObject();
+        obj.addProperty("schema_version", TranslatorConfig.SCHEMA_VERSION);
         obj.addProperty("enabled", state.enabled);
         obj.addProperty("provider", state.provider);
-        obj.addProperty("unlock_chat_translate", state.unlockChatTranslate);
         obj.addProperty("auto_fallback", state.autoFallback);
         obj.addProperty("target_lang_override", state.targetLangOverride);
         obj.addProperty("deepl_custom_url", state.deeplCustomUrl);
@@ -1156,9 +1156,9 @@ public final class SettingsBackupCodec {
 
     private static TranslatorConfig.State parsePortableTranslator(JsonObject obj) {
         TranslatorConfig.State s = new TranslatorConfig.State();
+        int ver = getInt(obj, "schema_version", 1);
         s.enabled = getBoolean(obj, "enabled", false);
         s.provider = getString(obj, "provider", TranslatorConfig.PROVIDER_GOOGLE);
-        s.unlockChatTranslate = getBoolean(obj, "unlock_chat_translate", true);
         s.autoFallback = getBoolean(obj, "auto_fallback", true);
         s.targetLangOverride = getString(obj, "target_lang_override", "");
         s.deeplCustomUrl = getString(obj, "deepl_custom_url", "");
@@ -1168,8 +1168,13 @@ public final class SettingsBackupCodec {
         s.contextWindow = getInt(obj, "context_window", 5);
         s.translateBeforeSend = getBoolean(obj, "translate_before_send", false);
         s.translateBeforeSendReview = getBoolean(obj, "translate_before_send_review", true);
-        s.forceGlobalTranslate = getBoolean(obj, "force_global_translate", true);
-        s.showComposeTranslateButton = getBoolean(obj, "show_compose_translate_button", true);
+        boolean legacyFallbackDefault = (ver < 2 && s.enabled);
+        s.forceGlobalTranslate = getBoolean(obj, "force_global_translate", legacyFallbackDefault);
+        s.showComposeTranslateButton = getBoolean(obj, "show_compose_translate_button", legacyFallbackDefault);
+        if (ver < 2 && !s.enabled) {
+            s.forceGlobalTranslate = false;
+            s.showComposeTranslateButton = false;
+        }
         s.hideTranslateBar = getBoolean(obj, "hide_translate_bar", false);
         s.bubbleTranslateEnabled = getBoolean(obj, "bubble_translate_enabled", false);
         s.bubbleTranslateSmartLangFilter = getBoolean(obj, "bubble_translate_smart_lang_filter", true);

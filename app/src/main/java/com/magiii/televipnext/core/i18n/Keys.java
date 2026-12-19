@@ -624,8 +624,6 @@ public class Keys {
     public static final String TranslatorSaveConfig = "TranslatorSaveConfig";
     public static final String TranslatorConfigSaved = "TranslatorConfigSaved";
     public static final String TranslatorSectionOptions = "TranslatorSectionOptions";
-    public static final String TranslatorUnlockChat = "TranslatorUnlockChat";
-    public static final String TranslatorUnlockChatDesc = "TranslatorUnlockChatDesc";
     public static final String TranslatorAutoFallback = "TranslatorAutoFallback";
     public static final String TranslatorAutoFallbackDesc = "TranslatorAutoFallbackDesc";
     public static final String TranslatorTargetLang = "TranslatorTargetLang";
@@ -1143,7 +1141,6 @@ public class Keys {
     public static final String TranslatorComposeBtnDesc = "TranslatorComposeBtnDesc";
     public static final String TranslatorTabQuick = "TranslatorTabQuick";
     public static final String TranslatorTabEngine = "TranslatorTabEngine";
-    public static final String TranslatorTabCompose = "TranslatorTabCompose";
     public static final String TranslatorChatSheetTitle = "TranslatorChatSheetTitle";
     public static final String TranslatorChatIncomingLang = "TranslatorChatIncomingLang";
     public static final String TranslatorChatSaveDefault = "TranslatorChatSaveDefault";

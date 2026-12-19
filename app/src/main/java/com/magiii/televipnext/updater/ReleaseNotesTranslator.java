@@ -81,7 +81,7 @@ public final class ReleaseNotesTranslator {
     }
 
     static String resolveTargetLang(TranslatorConfig.State state, String uiLangCode) {
-        if (state != null && state.enabled && state.targetLangOverride != null) {
+        if (state != null && state.isEngineActive() && state.targetLangOverride != null) {
             String override = state.targetLangOverride.trim();
             if (!override.isEmpty()) {
                 return override;
@@ -163,7 +163,7 @@ public final class ReleaseNotesTranslator {
      */
     static TranslatorConfig.State buildEffectiveState(TranslatorConfig.State configured) {
         TranslatorConfig.State effective;
-        if (configured != null && configured.enabled) {
+        if (configured != null && configured.isEngineActive()) {
             effective = configured.copy();
         } else {
             effective = new TranslatorConfig.State();

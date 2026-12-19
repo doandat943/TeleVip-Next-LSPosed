@@ -1175,18 +1175,18 @@ public final class DiagnosticReportBuilder {
                 }
             } else if (Keys.Translator.equals(key)) {
                 TranslatorConfig.State st = TranslatorConfig.getState();
-                boolean provOn = TranslatorConfig.isEnabled();
-                boolean bubbleOn = st != null && st.bubbleTranslateEnabled;
-                boolean hideBarOn = st != null && st.hideTranslateBar;
-                if (provOn || bubbleOn || hideBarOn) {
+                if (st != null && st.hasAnyActiveFeature()) {
                     List<String> parts = new ArrayList<>();
-                    if (provOn) {
-                        String prov = (st != null && st.provider != null && !st.provider.isEmpty())
-                                ? st.provider : "google";
+                    if (st.enabled) {
+                        String prov = (st.provider != null && !st.provider.isEmpty()) ? st.provider : "google";
                         parts.add(prov);
                     }
-                    if (bubbleOn) parts.add("bubble");
-                    if (hideBarOn) parts.add("hideBar");
+                    if (st.bubbleTranslateEnabled) parts.add("bubble");
+                    if (st.isComposeFeatureActive()) parts.add("compose");
+                    if (st.bilingualMode) parts.add("bilingual");
+                    if (st.hideTranslateBar) parts.add("hideBar");
+                    if (st.forceGlobalTranslate) parts.add("forceGlobal");
+                    if (st.alwaysShowTranslate) parts.add("alwaysShow");
                     active.add(key + " (" + String.join(",", parts) + ")");
                 }
             } else if (Keys.ProxyScraper.equals(key)) {

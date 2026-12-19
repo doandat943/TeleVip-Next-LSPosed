@@ -239,12 +239,13 @@ public final class SettingsSheetRouter {
         reg(m, Keys.Translator,
                 ctx -> TranslatorConfig.formatSummaryLabel(
                         TranslatorConfig.getState(),
-                        Translator.get(Keys.TranslatorStatusOff)),
+                        Translator.get(Keys.TranslatorStatusOff),
+                        Translator.get(Keys.CopyAttrOn)),
                 (ctx, item, p, cb) -> TranslatorSheet.show(ctx, p, () -> {
                     boolean enabled = TranslatorConfig.isEnabled();
                     item.setEnable(enabled);
                     cb.onLabelChanged(resolveSummaryLabel(ctx, item.getKey()));
-                    if (enabled || TranslatorConfig.isBubbleFeatureActive()) {
+                    if (TranslatorConfig.getState().hasAnyActiveFeature()) {
                         TranslatorHooks.init();
                     }
                     TranslatorHooks.refreshVisibleBubbleCells();

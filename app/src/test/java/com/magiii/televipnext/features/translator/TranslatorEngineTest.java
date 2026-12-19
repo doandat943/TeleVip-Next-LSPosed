@@ -358,16 +358,56 @@ public class TranslatorEngineTest {
     }
 
     @Test
-    public void stateDefaultsAndCopyPreserveGlobalAndComposeTranslateToggles() {
+    public void stateDefaultsMigrationAndSummaryCoverDecoupledFeatures() {
         State def = new State();
-        assertTrue(def.forceGlobalTranslate);
-        assertTrue(def.showComposeTranslateButton);
+        assertEquals(TranslatorConfig.SCHEMA_VERSION, def.schemaVersion);
+        assertFalse(def.enabled);
+        assertFalse(def.forceGlobalTranslate);
+        assertFalse(def.showComposeTranslateButton);
+        assertFalse(def.bilingualMode);
+        assertFalse(def.isEngineActive());
+        assertFalse(def.hasAnyActiveFeature());
+        assertEquals("Off", TranslatorConfig.formatSummaryLabel(def, "Off", "On"));
 
-        def.forceGlobalTranslate = false;
-        def.showComposeTranslateButton = false;
+        // Independent chat display tweak (without engine override/bubble/compose) -> "On"
+        def.bilingualMode = true;
+        assertFalse(def.isEngineActive());
+        assertTrue(def.hasAnyActiveFeature());
+        assertEquals("On", TranslatorConfig.formatSummaryLabel(def, "Off", "On"));
+
+        // Independent compose feature activates engine summary even with Override disabled
+        def.bilingualMode = false;
+        def.showComposeTranslateButton = true;
+        assertTrue(def.isComposeFeatureActive());
+        assertTrue(def.isEngineActive());
+        assertEquals("\u6587A \u00B7 Google", TranslatorConfig.formatSummaryLabel(def, "Off", "On"));
+
+        def.forceGlobalTranslate = true;
+        def.showComposeTranslateButton = true;
         State copied = def.copy();
-        assertFalse(copied.forceGlobalTranslate);
-        assertFalse(copied.showComposeTranslateButton);
+        assertTrue(copied.forceGlobalTranslate);
+        assertTrue(copied.showComposeTranslateButton);
+
+        // Schema v1 -> v2 migration: disabled v1 state clears legacy default-true flags
+        String legacyDisabled = "{\"schemaVersion\":1,\"enabled\":false,\"provider\":\"google\","
+                + "\"forceGlobalTranslate\":true,\"showComposeTranslateButton\":true,\"unlockChatTranslate\":true}";
+        State migratedOff = TranslatorConfig.parseFromStorageJson(legacyDisabled);
+        assertNotNull(migratedOff);
+        assertEquals(TranslatorConfig.SCHEMA_VERSION, migratedOff.schemaVersion);
+        assertFalse(migratedOff.enabled);
+        assertFalse(migratedOff.forceGlobalTranslate);
+        assertFalse(migratedOff.showComposeTranslateButton);
+
+        // Schema v1 -> v2 migration: enabled v1 state preserves user's active flags
+        String legacyEnabled = "{\"schemaVersion\":1,\"enabled\":true,\"provider\":\"telegram\","
+                + "\"forceGlobalTranslate\":true,\"showComposeTranslateButton\":true}";
+        State migratedOn = TranslatorConfig.parseFromStorageJson(legacyEnabled);
+        assertNotNull(migratedOn);
+        assertEquals(TranslatorConfig.SCHEMA_VERSION, migratedOn.schemaVersion);
+        assertTrue(migratedOn.enabled);
+        assertEquals(TranslatorConfig.PROVIDER_TELEGRAM, migratedOn.provider);
+        assertTrue(migratedOn.forceGlobalTranslate);
+        assertTrue(migratedOn.showComposeTranslateButton);
     }
 
     @Test
