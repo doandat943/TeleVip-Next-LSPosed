@@ -493,7 +493,11 @@ public class MessageFilterTest {
         assertEquals("RegexFilters", nxf.nativeConfigBinding.prefKey);
 
         assertNull(NativeFeatureRegistry.resolve(ClientManager.Client.Telegram, Keys.MessageFilters));
-        assertNull(NativeFeatureRegistry.resolve(ClientManager.Client.Nagram, Keys.MessageFilters));
+        assertNotNull(NativeFeatureRegistry.resolve(ClientManager.Client.Nagram, Keys.MessageFilters));
+        assertNotNull(NativeFeatureRegistry.resolve(ClientManager.Client.Momogram, Keys.MessageFilters));
+        assertNotNull(NativeFeatureRegistry.resolve(ClientManager.Client.EntinyGram, Keys.MessageFilters));
+        assertNotNull(NativeFeatureRegistry.resolve(ClientManager.Client.Turrit, Keys.MessageFilters));
+        assertNull(NativeFeatureRegistry.resolve(ClientManager.Client.ExteraGram, Keys.MessageFilters));
     }
 
     @Test

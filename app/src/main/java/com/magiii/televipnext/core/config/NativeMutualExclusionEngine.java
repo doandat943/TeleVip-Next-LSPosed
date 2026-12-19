@@ -7,7 +7,7 @@ import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
 import com.magiii.televipnext.core.utils.Utils;
 import com.magiii.televipnext.xposed.ReflectHelper;
 import com.magiii.televipnext.features.filters.MessageFilterConfig;
-import com.magiii.televipnext.features.translator.TranslatorConfig;
+import com.magiii.televipnext.features.storage.StoragePathConfig;
 import com.magiii.televipnext.features.ui.chatlist.BottomBarTabsConfig;
 import com.magiii.televipnext.core.i18n.Keys;
 
@@ -41,8 +41,11 @@ public final class NativeMutualExclusionEngine {
 
     public static NativeFeatureTarget resolveAvailableTarget(NativeFeatureTarget target, ClassLoader loader) {
         if (target == null) return null;
-        if (loader == null || target.launchMode != NativeFeatureTarget.LaunchMode.FRAGMENT) {
+        if (loader == null || target.launchMode == NativeFeatureTarget.LaunchMode.INFO_ONLY) {
             return target;
+        }
+        if (target.optionalInFlavor && !isOptionalBindingAvailable(target)) {
+            return resolveAvailableTarget(target.fallbackTarget, loader);
         }
         if (hasTargetClass(target.targetClassName, loader)) {
             return target;
@@ -56,6 +59,14 @@ public final class NativeMutualExclusionEngine {
             return resolveAvailableTarget(target.fallbackTarget, loader);
         }
         return null;
+    }
+
+    private static boolean isOptionalBindingAvailable(NativeFeatureTarget target) {
+        if (target.nativeConfigBinding == null) return true;
+        String key = target.nativeConfigBinding.cacheMappingKey;
+        if (key == null || key.isEmpty() || key.contains("#")) return true;
+        String mapped = Obfuscate.getClassName(key);
+        return mapped != null && !mapped.equals(key);
     }
 
     private static boolean hasTargetClass(String className, ClassLoader loader) {
@@ -124,8 +135,8 @@ public final class NativeMutualExclusionEngine {
             if (Keys.MessageFilters.equals(key)) {
                 return MessageFilterConfig.isEnabled();
             }
-            if (Keys.Translator.equals(key)) {
-                return TranslatorConfig.isEnabled();
+            if (Keys.StoragePath.equals(key)) {
+                return StoragePathConfig.isEnabled();
             }
             return item.isEnable();
         }
@@ -180,15 +191,21 @@ public final class NativeMutualExclusionEngine {
     }
 
     public static boolean disableTeleVipItem(ConfigItem item) {
+        return disableTeleVipItem(item, true);
+    }
+
+    static boolean disableTeleVipItem(ConfigItem item, boolean runHooks) {
         if (item == null) return false;
         int type = item.getType();
         if (type == ConfigItem.SWITCH) {
             if (!item.isEnable()) return false;
             item.setEnable(false);
-            item.run();
+            if (runHooks) {
+                item.run();
+                FeatureHookBootstrapper.refreshLiveUiForKey(item.getKey());
+            }
             syncExpandableParents();
             syncShowDeletedMaster();
-            FeatureHookBootstrapper.refreshLiveUiForKey(item.getKey());
             return true;
         }
         if (type == ConfigItem.EXPANDABLE_SWITCH) {
@@ -198,8 +215,10 @@ public final class NativeMutualExclusionEngine {
                 for (ConfigItem c : children) {
                     if (c != null && c.getType() == ConfigItem.SWITCH && c.isEnable()) {
                         c.setEnable(false);
-                        c.run();
-                        FeatureHookBootstrapper.refreshLiveUiForKey(c.getKey());
+                        if (runHooks) {
+                            c.run();
+                            FeatureHookBootstrapper.refreshLiveUiForKey(c.getKey());
+                        }
                         changed = true;
                     }
                 }
@@ -214,8 +233,10 @@ public final class NativeMutualExclusionEngine {
         if (type == ConfigItem.PICKER) {
             if (item.getIntValue() <= 0) return false;
             item.setIntValue(0);
-            item.run();
-            FeatureHookBootstrapper.refreshLiveUiForKey(item.getKey());
+            if (runHooks) {
+                item.run();
+                FeatureHookBootstrapper.refreshLiveUiForKey(item.getKey());
+            }
             return true;
         }
         if (type == ConfigItem.SHEET) {
@@ -241,28 +262,34 @@ public final class NativeMutualExclusionEngine {
                 if (!BottomBarTabsConfig.isCustomized() && !item.isEnable()) return false;
                 BottomBarTabsConfig.resetToDefaults();
                 item.setEnable(false);
-                FeatureHookBootstrapper.refreshLiveUiForKey(key);
+                if (runHooks) {
+                    FeatureHookBootstrapper.refreshLiveUiForKey(key);
+                }
                 return true;
             }
             if (Keys.MessageFilters.equals(key)) {
                 if (!MessageFilterConfig.isEnabled() && !item.isEnable()) return false;
                 MessageFilterConfig.setEnabled(false);
                 item.setEnable(false);
-                FeatureHookBootstrapper.refreshLiveUiForKey(key);
+                if (runHooks) {
+                    FeatureHookBootstrapper.refreshLiveUiForKey(key);
+                }
                 return true;
             }
-            if (Keys.Translator.equals(key)) {
-                if (!TranslatorConfig.isEnabled() && !item.isEnable()) return false;
-                TranslatorConfig.State st = TranslatorConfig.getMutableCopy();
+            if (Keys.StoragePath.equals(key)) {
+                if (!StoragePathConfig.isEnabled() && !item.isEnable()) return false;
+                StoragePathConfig.State st = StoragePathConfig.load().copy();
                 st.enabled = false;
-                TranslatorConfig.saveState(st);
+                StoragePathConfig.save(st);
                 item.setEnable(false);
                 return true;
             }
             if (item.isEnable()) {
                 item.setEnable(false);
-                item.run();
-                FeatureHookBootstrapper.refreshLiveUiForKey(key);
+                if (runHooks) {
+                    item.run();
+                    FeatureHookBootstrapper.refreshLiveUiForKey(key);
+                }
                 return true;
             }
         }
@@ -340,10 +367,16 @@ public final class NativeMutualExclusionEngine {
      * duplicate and returns the affected item keys for UI sync.
      */
     public static Set<String> reconcileMutualExclusion(Context context) {
+        return reconcileMutualExclusion(context, true);
+    }
+
+    static Set<String> reconcileMutualExclusion(Context context, boolean runHooks) {
         if (allowNativeClientFeatures || context == null) return new LinkedHashSet<>();
         Set<String> affectedKeys = reconcileMutualExclusion(
-                ConfigManager.getItems(), target -> NativeConfigController.getNativeEnabled(context, target));
-        if (!affectedKeys.isEmpty()) {
+                ConfigManager.getItems(),
+                target -> NativeConfigController.getNativeEnabled(context, target),
+                runHooks);
+        if (runHooks && !affectedKeys.isEmpty()) {
             for (String key : affectedKeys) {
                 FeatureHookBootstrapper.refreshLiveUiForKey(key);
             }
@@ -353,6 +386,13 @@ public final class NativeMutualExclusionEngine {
 
     public static Set<String> reconcileMutualExclusion(
             List<ConfigItem> rootItems, Function<NativeFeatureTarget, Boolean> nativeReader) {
+        return reconcileMutualExclusion(rootItems, nativeReader, true);
+    }
+
+    private static Set<String> reconcileMutualExclusion(
+            List<ConfigItem> rootItems,
+            Function<NativeFeatureTarget, Boolean> nativeReader,
+            boolean runHooks) {
         Set<String> affectedKeys = new LinkedHashSet<>();
         if (allowNativeClientFeatures || rootItems == null || nativeReader == null) {
             return affectedKeys;
@@ -366,9 +406,22 @@ public final class NativeMutualExclusionEngine {
                     for (ConfigItem child : children) {
                         if (child != null && child.hasNativeEquivalent() && isItemActive(child)
                                 && Boolean.TRUE.equals(nativeReader.apply(child.getNativeTarget()))) {
-                            if (disableTeleVipItem(child)) {
+                            if (disableTeleVipItem(child, runHooks)) {
                                 if (child.getKey() != null) affectedKeys.add(child.getKey());
                                 childDisabled = true;
+                            }
+                        }
+                    }
+                }
+                if (item.hasNativeEquivalent() && isItemActive(item)
+                        && Boolean.TRUE.equals(nativeReader.apply(item.getNativeTarget()))) {
+                    if (disableTeleVipItem(item, runHooks)) {
+                        childDisabled = true;
+                        if (children != null) {
+                            for (ConfigItem child : children) {
+                                if (child != null && child.getKey() != null) {
+                                    affectedKeys.add(child.getKey());
+                                }
                             }
                         }
                     }
@@ -379,7 +432,7 @@ public final class NativeMutualExclusionEngine {
                 }
             } else if (item.hasNativeEquivalent() && isItemActive(item)
                     && Boolean.TRUE.equals(nativeReader.apply(item.getNativeTarget()))) {
-                if (disableTeleVipItem(item) && item.getKey() != null) {
+                if (disableTeleVipItem(item, runHooks) && item.getKey() != null) {
                     affectedKeys.add(item.getKey());
                 }
             }
@@ -391,7 +444,7 @@ public final class NativeMutualExclusionEngine {
                 ConfigManager.showDeletedChannels}) {
             if (scope != null && scope.hasNativeEquivalent() && isItemActive(scope)
                     && Boolean.TRUE.equals(nativeReader.apply(scope.getNativeTarget()))) {
-                if (disableTeleVipItem(scope)) {
+                if (disableTeleVipItem(scope, runHooks)) {
                     deletedChanged = true;
                 }
             }
@@ -403,7 +456,7 @@ public final class NativeMutualExclusionEngine {
         if (ConfigManager.markReadAfterSend != null && ConfigManager.markReadAfterSend.hasNativeEquivalent()
                 && isItemActive(ConfigManager.markReadAfterSend)
                 && Boolean.TRUE.equals(nativeReader.apply(ConfigManager.markReadAfterSend.getNativeTarget()))) {
-            if (disableTeleVipItem(ConfigManager.markReadAfterSend)) {
+            if (disableTeleVipItem(ConfigManager.markReadAfterSend, runHooks)) {
                 affectedKeys.add(Keys.GhostMode);
             }
         }

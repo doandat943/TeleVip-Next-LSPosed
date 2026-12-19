@@ -24,21 +24,23 @@ public class ChatNavigationHelper {
     private static final int FIRST_MESSAGE_DATE = 86400;
 
     public static boolean isNavigationSupported() {
-        return !ClientManager.is(ClientManager.Client.Nagram)
+        return !ClientManager.isNagramFamily(ClientManager.getCurrent())
                 && !ClientManager.is(ClientManager.Client.TelegramPlus)
                 && !ClientManager.is(ClientManager.Client.EntinyGram)
-                && !ClientManager.is(ClientManager.Client.Telegraph)
-                && !ClientManager.is(ClientManager.Client.Nekogram)
-                && !ClientManager.is(ClientManager.Client.Cherrygram);
+                && !ClientManager.is(ClientManager.Client.Telegraph);
     }
 
     public static boolean isToBeginningSupported() {
         return isNavigationSupported()
+                && !ClientManager.is(ClientManager.Client.Cherrygram)
                 && !ClientManager.is(ClientManager.Client.iMe)
                 && !ClientManager.is(ClientManager.Client.iMeWeb)
                 && !ClientManager.is(ClientManager.Client.XPlus)
-                && !ClientManager.is(ClientManager.Client.forkgram)
-                && !ClientManager.is(ClientManager.Client.forkgramBeta);
+                && !ClientManager.isForkgramFamily(ClientManager.getCurrent());
+    }
+
+    public static boolean isLinkedChannelSupported() {
+        return !ClientManager.is(ClientManager.Client.Momogram);
     }
 
     public static void jumpToBeginning(Object chatActivityObj) {

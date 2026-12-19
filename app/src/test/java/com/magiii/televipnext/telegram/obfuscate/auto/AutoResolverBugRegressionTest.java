@@ -774,6 +774,7 @@ public class AutoResolverBugRegressionTest {
         assertTrue(ClientNativeSettingsResolver.hasNativeSettingsMappings(ClientManager.Client.NagramXTurbo));
         assertTrue(ClientNativeSettingsResolver.hasNativeSettingsMappings(ClientManager.Client.Hihigram));
         assertTrue(ClientNativeSettingsResolver.hasNativeSettingsMappings(ClientManager.Client.Nullgram));
+        assertTrue(ClientNativeSettingsResolver.hasNativeSettingsMappings(ClientManager.Client.Nicegram));
         assertTrue(ClientNativeSettingsResolver.hasNativeSettingsMappings(ClientManager.Client.iMe));
         assertTrue(ClientNativeSettingsResolver.hasNativeSettingsMappings(ClientManager.Client.iMeWeb));
         assertFalse(ClientNativeSettingsResolver.hasNativeSettingsMappings(null));

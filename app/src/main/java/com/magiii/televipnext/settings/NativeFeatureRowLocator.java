@@ -111,7 +111,7 @@ final class NativeFeatureRowLocator {
                         if (id != 0) uItemIdCandidates.add(id);
                     } else {
                         int pos = f.getInt(fragment);
-                        if (pos >= 0 && (itemCount <= 0 || pos < itemCount)) {
+                        if (pos > 0 && (itemCount <= 0 || pos < itemCount)) {
                             targetPos = pos;
                             break;
                         }
@@ -138,7 +138,7 @@ final class NativeFeatureRowLocator {
                     if (activity.isFinishing() || activity.isDestroyed() || !rv.isAttachedToWindow()) return;
                     View matched = !expectedLabels.isEmpty()
                             ? findMatchingChild(rv, expectedLabels) : null;
-                    if (matched == null) {
+                    if (matched == null && expectedLabels.isEmpty()) {
                         matched = findChildClosestToY(rv, desiredTop);
                     }
                     if (matched != null) {
@@ -553,7 +553,8 @@ final class NativeFeatureRowLocator {
         String clsName = row.getClass().getSimpleName();
         if (clsName.contains("HeaderCell")
                 || clsName.contains("TextInfoPrivacyCell")
-                || clsName.contains("ShadowSectionCell")) {
+                || clsName.contains("ShadowSectionCell")
+                || (!row.isClickable() && !row.isEnabled())) {
             best = Math.max(1, best - 50);
         }
         return best;
@@ -568,7 +569,7 @@ final class NativeFeatureRowLocator {
             int score = 0;
             if (norm.equals(target)) {
                 score = 100;
-            } else if (norm.startsWith(target) || target.startsWith(norm)) {
+            } else if (norm.startsWith(target) || (norm.length() >= 4 && target.startsWith(norm))) {
                 score = 70;
             } else if (norm.contains(target)) {
                 score = 40;

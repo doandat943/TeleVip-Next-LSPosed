@@ -2,6 +2,8 @@ package com.magiii.televipnext.core.config;
 
 import android.content.Context;
 
+import com.magiii.televipnext.core.utils.HostApplicationContext;
+
 import com.magiii.televipnext.features.chats.automation.AutoForwardConfig;
 import com.magiii.televipnext.features.chats.automation.AutoForwardHooks;
 import com.magiii.televipnext.features.chats.automation.AutoReplyConfig;
@@ -336,8 +338,8 @@ public class ConfigManager {
                 ConfigPreferences.getBoolean(Keys.HidePromoBanners), HideSponsoredAds::init);
         hideRecommendations = new ConfigItem(ConfigItem.SWITCH, Keys.HideRecommendations,
                 ConfigPreferences.getBoolean(Keys.HideRecommendations), HideSponsoredAds::init);
-        hidePremiumClutter = new ConfigItem(ConfigItem.SWITCH, Keys.HidePremiumClutter,
-                ConfigPreferences.getBoolean(Keys.HidePremiumClutter), HidePremiumClutter::init);
+        hidePremiumClutter = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.HidePremiumClutter,
+                ConfigPreferences.getBoolean(Keys.HidePremiumClutter), HidePremiumClutter::init));
         childrenBlockAds.add(hideSponsoredAds);
         childrenBlockAds.add(hideProxySponsor);
         childrenBlockAds.add(hidePromoBanners);
@@ -370,14 +372,14 @@ public class ConfigManager {
         translator = new ConfigItem(ConfigItem.SHEET, Keys.Translator, TranslatorConfig.isEnabled(), TranslatorHooks::init);
         built.add(translator);
 
-        revealSpoilers = new ConfigItem(ConfigItem.SWITCH, Keys.RevealSpoilers, ConfigPreferences.getBoolean(Keys.RevealSpoilers), RevealSpoilers::init);
+        revealSpoilers = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.RevealSpoilers, ConfigPreferences.getBoolean(Keys.RevealSpoilers), RevealSpoilers::init));
         built.add(revealSpoilers);
 
         List<ConfigItem> childrenMetadata = new ArrayList<>();
         showMessageId = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.ShowMessageID, ConfigPreferences.getBoolean(Keys.ShowMessageID), MessageTimeModifier::init));
         showForwardedDate = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.ShowForwardedDate, ConfigPreferences.getBoolean(Keys.ShowForwardedDate), ForwardedMessageDate::init));
-        showOutgoingReadTime = new ConfigItem(ConfigItem.SWITCH, Keys.ShowOutgoingReadTime,
-                ConfigPreferences.getBoolean(Keys.ShowOutgoingReadTime), OutgoingReadTimeHook::init);
+        showOutgoingReadTime = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.ShowOutgoingReadTime,
+                ConfigPreferences.getBoolean(Keys.ShowOutgoingReadTime), OutgoingReadTimeHook::init));
         childrenMetadata.add(showMessageId);
         childrenMetadata.add(showForwardedDate);
         childrenMetadata.add(showOutgoingReadTime);
@@ -414,7 +416,7 @@ public class ConfigManager {
 
         built.add(new ConfigItem(ConfigItem.SHEET, Keys.MediaFileSize, MediaFileSizeConfig.isEnabled(), ShowMediaFileSize::init));
 
-        storagePath = new ConfigItem(ConfigItem.SHEET, Keys.StoragePath, StoragePathConfig.isEnabled(), StoragePathHooks::init);
+        storagePath = bindNative(new ConfigItem(ConfigItem.SHEET, Keys.StoragePath, StoragePathConfig.isEnabled(), StoragePathHooks::init));
         built.add(storagePath);
 
         // =====================================================================
@@ -501,8 +503,8 @@ public class ConfigManager {
         if (!ConfigPreferences.contains(Keys.ObservedLastSeen)) {
             ConfigPreferences.putBoolean(Keys.ObservedLastSeen, true);
         }
-        observedLastSeen = new ConfigItem(ConfigItem.SWITCH, Keys.ObservedLastSeen,
-                ConfigPreferences.getBoolean(Keys.ObservedLastSeen), EditOnlineTextView::init);
+        observedLastSeen = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.ObservedLastSeen,
+                ConfigPreferences.getBoolean(Keys.ObservedLastSeen), EditOnlineTextView::init));
         childrenProfileInfo.add(showUserID);
         childrenProfileInfo.add(showProfilePeerInfo);
         childrenProfileInfo.add(observedLastSeen);
@@ -528,12 +530,12 @@ public class ConfigManager {
         // =====================================================================
         List<ConfigItem> childrenGestures = new ArrayList<>();
         disableNextChannel = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.DisableNextChannel, ConfigPreferences.getBoolean(Keys.DisableNextChannel), DisableNextChannel::init));
-        disableNextTopic = new ConfigItem(ConfigItem.SWITCH, Keys.DisableNextTopic,
-                ConfigPreferences.getBoolean(Keys.DisableNextTopic), DisableNextChannel::init);
-        disablePredictiveBack = new ConfigItem(ConfigItem.SWITCH, Keys.DisablePredictiveBack, true,
-                ConfigPreferences.getBoolean(Keys.DisablePredictiveBack), DisablePredictiveBack::init);
-        disableHapticFeedback = new ConfigItem(ConfigItem.SWITCH, Keys.DisableHapticFeedback,
-                ConfigPreferences.getBoolean(Keys.DisableHapticFeedback), DisableHapticFeedback::init);
+        disableNextTopic = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.DisableNextTopic,
+                ConfigPreferences.getBoolean(Keys.DisableNextTopic), DisableNextChannel::init));
+        disablePredictiveBack = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.DisablePredictiveBack, true,
+                ConfigPreferences.getBoolean(Keys.DisablePredictiveBack), DisablePredictiveBack::init));
+        disableHapticFeedback = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.DisableHapticFeedback,
+                ConfigPreferences.getBoolean(Keys.DisableHapticFeedback), DisableHapticFeedback::init));
         childrenGestures.add(disableNextChannel);
         childrenGestures.add(disableNextTopic);
         childrenGestures.add(disablePredictiveBack);
@@ -558,8 +560,8 @@ public class ConfigManager {
         List<ConfigItem> childrenLocalPremium = new ArrayList<>();
         localPremium = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.LocalPremium,
                 ConfigPreferences.getBoolean(Keys.LocalPremium), TelePremium::init));
-        unlimitedPinnedChats = new ConfigItem(ConfigItem.SWITCH, Keys.UnlimitedPinnedChats,
-                ConfigPreferences.getBoolean(Keys.UnlimitedPinnedChats), LocalPinnedChats::init);
+        unlimitedPinnedChats = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.UnlimitedPinnedChats,
+                ConfigPreferences.getBoolean(Keys.UnlimitedPinnedChats), LocalPinnedChats::init));
         customDefaultFolder = new ConfigItem(ConfigItem.SWITCH, Keys.CustomDefaultFolder,
                 ConfigPreferences.getBoolean(Keys.CustomDefaultFolder), LocalFolderOrder::init);
         childrenLocalPremium.add(localPremium);
@@ -568,8 +570,8 @@ public class ConfigManager {
         localPremiumGroup = new ConfigItem(ConfigItem.EXPANDABLE_SWITCH, Keys.LocalPremiumGroup, childrenLocalPremium);
         built.add(localPremiumGroup);
 
-        bypassPlayStoreRestrictions = new ConfigItem(ConfigItem.SWITCH, Keys.BypassPlayStoreRestrictions,
-                ConfigPreferences.getBoolean(Keys.BypassPlayStoreRestrictions), BypassRestrictionsHook::init);
+        bypassPlayStoreRestrictions = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.BypassPlayStoreRestrictions,
+                ConfigPreferences.getBoolean(Keys.BypassPlayStoreRestrictions), BypassRestrictionsHook::init));
         built.add(bypassPlayStoreRestrictions);
 
         // =====================================================================
@@ -601,8 +603,8 @@ public class ConfigManager {
                 ProxyScraper::init);
         built.add(proxyScraper);
 
-        proxyPauseOnVpn = new ConfigItem(ConfigItem.SWITCH, Keys.ProxyPauseOnVpn,
-                ConfigPreferences.getBoolean(Keys.ProxyPauseOnVpn), ProxyVpnGuard::init);
+        proxyPauseOnVpn = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.ProxyPauseOnVpn,
+                ConfigPreferences.getBoolean(Keys.ProxyPauseOnVpn), ProxyVpnGuard::init));
         built.add(proxyPauseOnVpn);
 
         // =====================================================================
@@ -666,9 +668,12 @@ public class ConfigManager {
 
         if (!NativeMutualExclusionEngine.isAllowNativeClientFeatures()) {
             try {
-                Context ctx = Utils.getCurrentActivity();
+                Context ctx = HostApplicationContext.getApplicationContext();
+                if (ctx == null) {
+                    ctx = Utils.getCurrentActivity();
+                }
                 if (ctx != null) {
-                    NativeMutualExclusionEngine.reconcileMutualExclusion(ctx);
+                    NativeMutualExclusionEngine.reconcileMutualExclusion(ctx, false);
                 }
             } catch (Throwable t) {
                 Logger.e(t);

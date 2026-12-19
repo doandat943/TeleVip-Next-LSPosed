@@ -1432,14 +1432,12 @@ public final class ConfirmSendingHooks {
     private static boolean isForkNativeCallConfirmEnabled(Context ctx) {
         if (ctx == null) return false;
         try {
-            if (ClientManager.is(ClientManager.Client.Nagram)
-                    || ClientManager.is(ClientManager.Client.NagramXF)
-                    || ClientManager.is(ClientManager.Client.Hihigram)) {
+            if (ClientManager.isNagramFamily(ClientManager.getCurrent())) {
                 return Boolean.TRUE.equals(NativeConfigController.getNativeEnabled(ctx, NEKO_ASK_BEFORE_CALL));
             }
             if (ClientManager.is(ClientManager.Client.Nekogram)) {
                 SharedPreferences sp = ctx.getSharedPreferences("nekoconfig", Context.MODE_PRIVATE);
-                return sp != null && sp.getBoolean("askBeforeCall", false);
+                return sp != null && sp.getBoolean("askBeforeCall", true);
             }
             if (ClientManager.is(ClientManager.Client.Momogram)) {
                 return Boolean.TRUE.equals(NativeConfigController.getNativeEnabled(ctx, MOMO_ASK_BEFORE_CALL));

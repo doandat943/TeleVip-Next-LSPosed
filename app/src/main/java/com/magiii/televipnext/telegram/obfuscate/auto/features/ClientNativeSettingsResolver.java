@@ -36,6 +36,7 @@ public final class ClientNativeSettingsResolver {
             case TelegramPlus:
             case iMe:
             case iMeWeb:
+            case Nicegram:
             case Nullgram:
                 return true;
             default:
@@ -133,6 +134,41 @@ public final class ClientNativeSettingsResolver {
                 if (ghostAct != null) {
                     ctx.addClass("tw.nekomimi.nekogram.settings.GhostModeActivity", ghostAct);
                 }
+
+                String homeLayout = "Ltw/nekomimi/nekogram/settings/HomeLayoutSettingsActivity;";
+                if (!MappingContext.hasClass(scanner, homeLayout)) {
+                    homeLayout = MappingContext.findClassByStringsWithFallback(
+                            scanner, nekoPkg, baseNekoXDesc,
+                            "HomeLayoutBottomVisibility", "HomeLayoutDownloadButton");
+                }
+                if (homeLayout != null) {
+                    ctx.addClass("tw.nekomimi.nekogram.settings.HomeLayoutSettingsActivity", homeLayout);
+                }
+
+                String turboAct = "Ltw/nekomimi/nekogram/settings/TurboSettingsActivity;";
+                if (!MappingContext.hasClass(scanner, turboAct)) {
+                    turboAct = MappingContext.findClassByStringsWithFallback(
+                            scanner, nekoPkg, baseNekoXDesc,
+                            "HidePinnedMessagesBar", "DownloadSpeedBoost");
+                }
+                if (turboAct != null) {
+                    ctx.addClass("tw.nekomimi.nekogram.settings.TurboSettingsActivity", turboAct);
+                }
+            }
+
+            String regexFilters = "Ltw/nekomimi/nekogram/filters/RegexFiltersSettingActivity;";
+            if (!MappingContext.hasClass(scanner, regexFilters)) {
+                String cand = MappingContext.findClassByStringsWithFallback(
+                        scanner, "Ltw/nekomimi/nekogram/", null,
+                        "RegexFiltersEnableInChats", "RegexFiltersImport");
+                if (cand != null && scanner.isSubclassOf(cand, baseFragmentDesc)) {
+                    regexFilters = cand;
+                } else {
+                    regexFilters = null;
+                }
+            }
+            if (regexFilters != null) {
+                ctx.addClass("tw.nekomimi.nekogram.filters.RegexFiltersSettingActivity", regexFilters);
             }
 
             String naConfigDesc = "Lxyz/nextalone/nagram/NaConfig;";
@@ -153,7 +189,7 @@ public final class ClientNativeSettingsResolver {
             resolveCherrygramNativeConfigs(ctx, scanner);
         }
         if (current == null || current == ClientManager.Client.Telegraph) {
-            resolveTelegraphNativeConfigs(ctx, scanner);
+            resolveTelegraphNativeConfigs(ctx, scanner, baseFragmentDesc);
         }
         if (current == null || current == ClientManager.Client.Nekogram) {
             resolveNekogramNativeConfigs(ctx, scanner);
@@ -163,7 +199,7 @@ public final class ClientNativeSettingsResolver {
         if (current == null || ClientManager.isForkgramFamily(current)) {
             String forkSettingsDesc = MappingContext.findClassByStringsWithFallback(
                     scanner, "Lorg/telegram/ui/", baseFragmentDesc,
-                    "hideSensitivePhone", "formatWithSeconds", "updateForkCheckInterval");
+                    "hideSensitivePhone", "formatWithSeconds", "disableSlideToNextChannel");
             if (forkSettingsDesc != null) {
                 ctx.addClass("org.forkgram.messenger.ForkSettingsActivity", forkSettingsDesc);
             }
@@ -177,6 +213,9 @@ public final class ClientNativeSettingsResolver {
         }
         if (current == null || current == ClientManager.Client.iMe || current == ClientManager.Client.iMeWeb) {
             resolveIMeNativeConfigs(ctx, scanner);
+        }
+        if (current == null || current == ClientManager.Client.Nicegram) {
+            resolveNicegramNativeConfigs(ctx, scanner, baseFragmentDesc);
         }
         if (current == null || current == ClientManager.Client.Nullgram) {
             resolveNullgramNativeConfigs(ctx, scanner, baseFragmentDesc);
@@ -262,6 +301,12 @@ public final class ClientNativeSettingsResolver {
         String setBoolMethod = null;
         String uniqueVoidBool = null;
         boolean multipleVoidBool = false;
+        String intMethod = null;
+        String uniqueInt = null;
+        boolean multipleInt = false;
+        String setIntMethod = null;
+        String uniqueVoidInt = null;
+        boolean multipleVoidInt = false;
 
         for (DexScanner.MethodInfo m : scanner.getMethods(configItemDesc)) {
             if (m.isStatic) continue;
@@ -296,6 +341,37 @@ public final class ClientNativeSettingsResolver {
                         multipleVoidBool = true;
                     }
                 }
+            } else if ("I".equals(m.returnDesc) && m.paramDescs.length == 0) {
+                if ("Int".equals(m.name)) {
+                    intMethod = m.name;
+                } else if (scanner.getWrittenFieldsInMethod(
+                        configItemDesc, m.name, m.paramDescs, configItemDesc).isEmpty()) {
+                    boolean callsIntValue = false;
+                    for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
+                            configItemDesc, m.name, m.paramDescs, "Ljava/lang/Integer;")) {
+                        if ("intValue".equals(ref.name)) {
+                            callsIntValue = true;
+                            break;
+                        }
+                    }
+                    if (callsIntValue) {
+                        if (uniqueInt == null) {
+                            uniqueInt = m.name;
+                        } else if (!uniqueInt.equals(m.name)) {
+                            multipleInt = true;
+                        }
+                    }
+                }
+            } else if ("V".equals(m.returnDesc) && m.paramDescs.length == 1 && "I".equals(m.paramDescs[0])) {
+                if ("setConfigInt".equals(m.name)) {
+                    setIntMethod = m.name;
+                } else {
+                    if (uniqueVoidInt == null) {
+                        uniqueVoidInt = m.name;
+                    } else if (!uniqueVoidInt.equals(m.name)) {
+                        multipleVoidInt = true;
+                    }
+                }
             }
         }
         if (boolMethod == null && !multipleBool) {
@@ -304,13 +380,25 @@ public final class ClientNativeSettingsResolver {
         if (setBoolMethod == null && !multipleVoidBool) {
             setBoolMethod = uniqueVoidBool;
         }
+        if (intMethod == null && !multipleInt) {
+            intMethod = uniqueInt;
+        }
+        if (setIntMethod == null && !multipleVoidInt) {
+            setIntMethod = uniqueVoidInt;
+        }
         if (boolMethod != null) {
             ctx.addMethod(NativeMappingKeys.NEKO_CONFIG_ITEM, "Bool", boolMethod);
         }
         if (setBoolMethod != null) {
             ctx.addMethod(NativeMappingKeys.NEKO_CONFIG_ITEM, "setConfigBool", setBoolMethod);
         }
-        return boolMethod != null || setBoolMethod != null;
+        if (intMethod != null) {
+            ctx.addMethod(NativeMappingKeys.NEKO_CONFIG_ITEM, "Int", intMethod);
+        }
+        if (setIntMethod != null) {
+            ctx.addMethod(NativeMappingKeys.NEKO_CONFIG_ITEM, "setConfigInt", setIntMethod);
+        }
+        return boolMethod != null || setBoolMethod != null || intMethod != null || setIntMethod != null;
     }
 
     private static void resolveCherrygramNativeConfigs(MappingContext ctx, DexScanner scanner) {
@@ -325,27 +413,36 @@ public final class ClientNativeSettingsResolver {
                 ctx, scanner, NativeMappingKeys.CG_SHOW_ID_DC,
                 "AP_ShowID_DC_new", "getShowIDDC()Z");
         resolveCherrygramBoolDelegate(
-                ctx, scanner, NativeMappingKeys.CG_SHOW_SECONDS,
-                "CP_ShowSeconds", "getShowSeconds()Z");
-        resolveCherrygramBoolDelegate(
                 ctx, scanner, NativeMappingKeys.CG_HIDE_STORIES,
                 "CP_HideStories", "getHideStories()Z");
-        resolveCherrygramBoolDelegate(
-                ctx, scanner, NativeMappingKeys.CG_UPLOAD_SPEED,
-                "EP_UploadSpeedBoost", "getUploadSpeedBoost()Z");
         resolveCherrygramBoolDelegate(
                 ctx, scanner, NativeMappingKeys.CG_DISABLE_SWIPE_TO_NEXT,
                 "CP_DisableSwipeToNext", "getDisableSwipeToNext()Z");
     }
 
-    private static void resolveTelegraphNativeConfigs(MappingContext ctx, DexScanner scanner) {
+    private static void resolveTelegraphNativeConfigs(
+            MappingContext ctx, DexScanner scanner, String baseFragmentDesc) {
+        resolveTelegraphSettingsActivity(
+                ctx, scanner, baseFragmentDesc,
+                "org.telegram.ui.TelegraphSettingsGeneralActivity",
+                "boostDownloadSpeedSelectorRow", "scratchNumberRow",
+                "boost_upload_speed", "scratch_number");
+        resolveTelegraphSettingsActivity(
+                ctx, scanner, baseFragmentDesc,
+                "org.telegram.ui.TelegraphSettingsDialogsActivity",
+                "activeDownloadsButtonRow", "showStoriesRow",
+                "main_page_show_downloads", "main_page_show_stories");
+        resolveTelegraphSettingsActivity(
+                ctx, scanner, baseFragmentDesc,
+                "org.telegram.ui.TelegraphSettingsChatActivity",
+                "showShortMemberRow", "jumpToNextChannelRow",
+                "show_short_member", "chat_jump_next_channel");
+
         String tgCfgDesc = MappingContext.findClassByStringsWithFallback(
-                scanner, "Lorg/telegram/messenger/", null, "scratch_number", "time_with_seconds");
+                scanner, "Lorg/telegram/messenger/", null, "scratch_number", "boost_upload_speed");
         if (tgCfgDesc == null) return;
         resolveStaticBoolCacheOrWrapper(ctx, scanner, NativeMappingKeys.TG_SCRATCH_NUMBER,
                 tgCfgDesc, "scratch_number");
-        resolveStaticBoolCacheOrWrapper(ctx, scanner, NativeMappingKeys.TG_TIME_WITH_SECONDS,
-                tgCfgDesc, "time_with_seconds");
         resolveStaticBoolCacheOrWrapper(ctx, scanner, NativeMappingKeys.TG_BOOST_UPLOAD_SPEED,
                 tgCfgDesc, "boost_upload_speed");
         resolveStaticBoolCacheOrWrapper(ctx, scanner, NativeMappingKeys.TG_MAIN_PAGE_SHOW_DOWNLOADS,
@@ -356,6 +453,39 @@ public final class ClientNativeSettingsResolver {
                 tgCfgDesc, "show_short_member");
         resolveStaticBoolCacheOrWrapper(ctx, scanner, NativeMappingKeys.TG_JUMP_NEXT_CHANNEL,
                 tgCfgDesc, "chat_jump_next_channel");
+    }
+
+    private static void resolveTelegraphSettingsActivity(
+            MappingContext ctx,
+            DexScanner scanner,
+            String baseFragmentDesc,
+            String logicalName,
+            String rowFieldA,
+            String rowFieldB,
+            String prefA,
+            String prefB) {
+        String rawDesc = "L" + logicalName.replace('.', '/') + ";";
+        if (MappingContext.hasClass(scanner, rawDesc)) {
+            ctx.addClass(logicalName, rawDesc);
+            return;
+        }
+        String found = MappingContext.findClassByStringsWithFallback(
+                scanner, "Lorg/telegram/ui/", baseFragmentDesc, prefA, prefB);
+        if (found == null) {
+            found = scanner.findClassByPredicate("Lorg/telegram/ui/", baseFragmentDesc, (desc, fields, methods) -> {
+                boolean hasA = false;
+                boolean hasB = false;
+                for (DexScanner.FieldInfo f : fields) {
+                    if (f.isStatic || !"I".equals(f.typeDesc)) continue;
+                    if (rowFieldA.equals(f.name)) hasA = true;
+                    else if (rowFieldB.equals(f.name)) hasB = true;
+                }
+                return hasA && hasB;
+            });
+        }
+        if (found != null) {
+            ctx.addClass(logicalName, found);
+        }
     }
 
     private static void resolveStaticBoolCacheOrWrapper(
@@ -436,16 +566,20 @@ public final class ClientNativeSettingsResolver {
         }
 
         String nekoCfgDesc = scanner.findClassByStrings(
-                null, null, "nekoconfig", "formatTimeWithSeconds", "hideStories");
+                null, null, "nekoconfig", "hideStories", "disableNumberRounding");
         if (nekoCfgDesc != null) {
             resolveStaticIntCache(ctx, scanner, NativeMappingKeys.NEKO_ID_TYPE,
                     nekoCfgDesc, "idType");
-            resolveStaticBoolCache(ctx, scanner, NativeMappingKeys.NEKO_FORMAT_TIME_WITH_SECONDS,
-                    nekoCfgDesc, "formatTimeWithSeconds");
+            resolveStaticIntCache(ctx, scanner, NativeMappingKeys.NEKO_DOWNLOAD_SPEED_BOOST,
+                    nekoCfgDesc, "downloadSpeedBoost2");
             resolveStaticBoolCache(ctx, scanner, NativeMappingKeys.NEKO_DISABLE_NUMBER_ROUNDING,
                     nekoCfgDesc, "disableNumberRounding");
             resolveStaticBoolCache(ctx, scanner, NativeMappingKeys.NEKO_HIDE_STORIES,
                     nekoCfgDesc, "hideStories");
+            resolveStaticBoolCache(ctx, scanner, NativeMappingKeys.NEKO_HIDE_BOTTOM_NAV,
+                    nekoCfgDesc, "hideBottomNavigationBar");
+            resolveStaticBoolCache(ctx, scanner, NativeMappingKeys.NEKO_PREDICTIVE_BACK,
+                    nekoCfgDesc, "predictiveBackAnimation");
             resolveStaticBoolCache(ctx, scanner, NativeMappingKeys.NEKO_IGNORE_CONTENT_RESTRICTION,
                     nekoCfgDesc, "ignoreContentRestriction");
             resolveStaticBoolCache(ctx, scanner, NativeMappingKeys.NEKO_DISABLE_JUMP_TO_NEXT_CHANNEL,
@@ -602,6 +736,19 @@ public final class ClientNativeSettingsResolver {
         }
     }
 
+    private static void resolveNicegramNativeConfigs(
+            MappingContext ctx, DexScanner scanner, String baseFragmentDesc) {
+        String ngSettingsDesc = "Lapp/nicegram/NicegramSettingsActivity;";
+        if (!MappingContext.hasClass(scanner, ngSettingsDesc)) {
+            ngSettingsDesc = scanner.findClassByStrings(
+                    null, baseFragmentDesc,
+                    "HidePhoneNumber", "ShowProfileId", "ShowRegistrationDate");
+        }
+        if (ngSettingsDesc != null) {
+            ctx.addClass("app.nicegram.NicegramSettingsActivity", ngSettingsDesc);
+        }
+    }
+
     private static void resolveNullgramNativeConfigs(
             MappingContext ctx, DexScanner scanner, String baseFragmentDesc) {
         String generalDesc = "Ltop/qwq2333/nullgram/activity/GeneralSettingActivity;";
@@ -639,10 +786,10 @@ public final class ClientNativeSettingsResolver {
                     null, null, "hidePhone", "blockSponsorMessages", "modifyDownloadSpeed");
         }
         if (cfgDesc != null) {
-            resolveStaticBoolCache(ctx, scanner, NativeMappingKeys.NULLGRAM_HIDE_PHONE,
-                    cfgDesc, "hidePhone");
             resolveStaticBoolCache(ctx, scanner, NativeMappingKeys.NULLGRAM_HIDE_STORIES,
                     cfgDesc, "hideStories");
+            resolveStaticBoolCache(ctx, scanner, NativeMappingKeys.NULLGRAM_STORY_STEALTH_MODE,
+                    cfgDesc, "storyStealthMode");
             resolveStaticBoolCache(ctx, scanner, NativeMappingKeys.NULLGRAM_DISABLE_SEND_TYPING,
                     cfgDesc, "disableSendTyping");
             resolveStaticBoolCache(ctx, scanner, NativeMappingKeys.NULLGRAM_BLOCK_SPONSOR_ADS,
@@ -651,12 +798,20 @@ public final class ClientNativeSettingsResolver {
                     cfgDesc, "hideProxySponsorChannel");
             resolveStaticBoolCache(ctx, scanner, NativeMappingKeys.NULLGRAM_SHOW_MESSAGE_ID,
                     cfgDesc, "showMessageID");
+            resolveStaticBoolCache(ctx, scanner, NativeMappingKeys.NULLGRAM_DATE_OF_FORWARDED_MSG,
+                    cfgDesc, "dateOfForwardedMsg");
             resolveStaticBoolCache(ctx, scanner, NativeMappingKeys.NULLGRAM_SHOW_EXACT_NUMBER,
                     cfgDesc, "showExactNumber");
             resolveStaticBoolCache(ctx, scanner, NativeMappingKeys.NULLGRAM_ALWAYS_SHOW_DOWNLOAD_ICON,
                     cfgDesc, "alwaysShowDownloadIcon");
             resolveStaticBoolCache(ctx, scanner, NativeMappingKeys.NULLGRAM_DISABLE_JUMP_TO_NEXT,
                     cfgDesc, "disableJumpToNextChannel");
+            resolveStaticBoolCache(ctx, scanner, NativeMappingKeys.NULLGRAM_DISPLAY_SPOILER_DIRECTLY,
+                    cfgDesc, "displaySpoilerMsgDirectly");
+            resolveStaticBoolCache(ctx, scanner, NativeMappingKeys.NULLGRAM_DISABLE_VIBRATION,
+                    cfgDesc, "disableVibration");
+            resolveStaticBoolCache(ctx, scanner, NativeMappingKeys.NULLGRAM_SHOW_HIDDEN_SETTINGS,
+                    cfgDesc, "showHiddenSettings");
         }
     }
 

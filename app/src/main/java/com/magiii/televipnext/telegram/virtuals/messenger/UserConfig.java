@@ -229,9 +229,6 @@ public class UserConfig {
     }
 
     private static int resolveSparseArrayAccountCount(Field sparseField, ClientManager.Client client) {
-        if (client == ClientManager.Client.Momogram) {
-            return MIN_ACCOUNT_COUNT;
-        }
         if (client == ClientManager.Client.Nagram || isNagramExtendedAccountsMapped()) {
             return MAX_ACCOUNT_COUNT_CAP;
         }

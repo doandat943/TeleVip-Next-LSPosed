@@ -80,6 +80,7 @@ public class UnlockContentSaving {
                         Class<?> chatActCls = ClassLoad.getClass(ClassNames.CHAT_ACTIVITY);
                         if (chatActCls != null
                                 && !ClientManager.is(ClientManager.Client.NagramXF)
+                                && !ClientManager.is(ClientManager.Client.NagramXTurbo)
                                 && !ClientManager.is(ClientManager.Client.Hihigram)) {
                             String hasNfMethod = Obfuscate.getMethodName("ChatActivity", "hasSelectedNoforwardsMessage");
                             if (hasNfMethod != null) {

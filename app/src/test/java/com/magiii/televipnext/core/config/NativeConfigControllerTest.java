@@ -98,6 +98,7 @@ public class NativeConfigControllerTest {
     public static class FakeObfNekoItem {
         private final String a; // key
         boolean d; // value
+        int e; // int value
         int toggleCalls = 0;
 
         FakeObfNekoItem(String key, boolean value) {
@@ -105,8 +106,17 @@ public class NativeConfigControllerTest {
             this.d = value;
         }
 
+        FakeObfNekoItem(String key, int intValue) {
+            this.a = key;
+            this.e = intValue;
+        }
+
         public boolean a() { // obfuscated Bool()
             return d;
+        }
+
+        public int b() { // obfuscated Int()
+            return e;
         }
 
         public boolean i() { // obfuscated toggleConfigBool() — must NEVER be invoked on read!
@@ -117,6 +127,10 @@ public class NativeConfigControllerTest {
 
         public void f(boolean v) { // obfuscated setConfigBool(Z)
             d = v;
+        }
+
+        public void g(int v) { // obfuscated setConfigInt(I)
+            e = v;
         }
     }
 
@@ -154,7 +168,8 @@ public class NativeConfigControllerTest {
     public static final class FakeNekoConfig {
         static final FakeObfNekoItem HIDE_PHONE = new FakeObfNekoItem("HidePhone", true);
         static final FakeObfNekoItem OTHER = new FakeObfNekoItem("Other", false);
-        static final List<FakeObfNekoItem> ITEMS = new ArrayList<>(Arrays.asList(OTHER, HIDE_PHONE));
+        static final FakeObfNekoItem ID_DC_TYPE = new FakeObfNekoItem("IdDcType", 2);
+        static final List<FakeObfNekoItem> ITEMS = new ArrayList<>(Arrays.asList(OTHER, HIDE_PHONE, ID_DC_TYPE));
     }
 
     @SuppressWarnings("unused")
@@ -463,8 +478,9 @@ public class NativeConfigControllerTest {
         static final FakeInuBoolItem GHOST_HIDE_READ = new FakeInuBoolItem("ghost_hide_read", true);
         static final FakeInuBoolItem UPDATES_ENABLED = new FakeInuBoolItem("updates_enabled", true);
         static final FakeInuIntItem PROFILE_ID_MODE = new FakeInuIntItem("profile_id_mode", 2);
-        private static final List<Object> ITEMS =
-                Arrays.asList(GHOST_MASTER, GHOST_HIDE_READ, UPDATES_ENABLED, PROFILE_ID_MODE);
+        static final FakeInuIntItem GHOST_PRESENCE_MODE = new FakeInuIntItem("ghost_presence_mode", 1);
+        private static final List<Object> ITEMS = Arrays.asList(
+                GHOST_MASTER, GHOST_HIDE_READ, UPDATES_ENABLED, PROFILE_ID_MODE, GHOST_PRESENCE_MODE);
 
         public List<Object> getItems() {
             return ITEMS;
@@ -489,6 +505,12 @@ public class NativeConfigControllerTest {
                             Object v = data.get(k);
                             return v instanceof Integer ? (Integer) v : def;
                         }
+                        case "getString": {
+                            String k = (String) args[0];
+                            String def = (String) args[1];
+                            Object v = data.get(k);
+                            return v instanceof String ? (String) v : def;
+                        }
                         case "edit":
                             return fakeEditor(data);
                         default:
@@ -508,6 +530,9 @@ public class NativeConfigControllerTest {
                             pending.put((String) args[0], args[1]);
                             return proxy;
                         case "putInt":
+                            pending.put((String) args[0], args[1]);
+                            return proxy;
+                        case "putString":
                             pending.put((String) args[0], args[1]);
                             return proxy;
                         case "apply":
@@ -1164,6 +1189,7 @@ public class NativeConfigControllerTest {
                 NativeFeatureTarget target = featEntry.getValue();
                 assertNotNull(target);
                 if ((clientEntry.getKey() == ClientManager.Client.ExteraGram
+                        || clientEntry.getKey() == ClientManager.Client.AyuGram
                         || clientEntry.getKey() == ClientManager.Client.EntinyGram)
                         && target.fallbackTarget != null) {
                     assertEquals(target.nativeConfigBinding, target.fallbackTarget.nativeConfigBinding);
@@ -1183,6 +1209,11 @@ public class NativeConfigControllerTest {
                         assertNonEmpty(b.className);
                         assertNonEmpty(b.prefKey);
                         break;
+                    case NEKO_CONFIG_INT_DISABLE:
+                        assertNonEmpty(b.className);
+                        assertNonEmpty(b.prefKey);
+                        assertFalse(b.supportsEnable());
+                        break;
                     case CHERRYGRAM_DELEGATE:
                         assertNonEmpty(b.mappingKey);
                         break;
@@ -1190,6 +1221,17 @@ public class NativeConfigControllerTest {
                         assertNonEmpty(b.prefsName);
                         assertNonEmpty(b.prefKey);
                         assertFalse("gateKey + inverted must not coexist", b.gateKey != null && b.inverted);
+                        break;
+                    case ACCOUNT_SHARED_PREFS_BOOL:
+                        assertNonEmpty(b.prefsName);
+                        assertNonEmpty(b.accountPrefsPrefix);
+                        assertNonEmpty(b.prefKey);
+                        assertTrue(b.supportsEnable());
+                        break;
+                    case SHARED_PREFS_STRING_CLEAR:
+                        assertNonEmpty(b.prefsName);
+                        assertNonEmpty(b.prefKey);
+                        assertFalse(b.supportsEnable());
                         break;
                     case INU_CONFIG_ITEM:
                         assertNonEmpty(b.className);
@@ -1223,6 +1265,114 @@ public class NativeConfigControllerTest {
             }
         }
         assertTrue("Expected registered native config bindings", bindingCount > 30);
+    }
+
+    @Test
+    public void nekoConfigIntDisableReadsAndResetsToOffValue() {
+        FakeNekoConfig.ID_DC_TYPE.e = 2;
+        getObfMap("classMap").put("xyz.nextalone.nagram.NaConfig", FakeNekoConfig.class.getName());
+        getObfMap("methodMap").put("NekoConfigItem#Int", "b");
+        getObfMap("methodMap").put("NekoConfigItem#setConfigInt", "g");
+
+        NativeConfigBinding b = NativeConfigBinding.nekoConfigIntDisable(
+                "xyz.nextalone.nagram.NaConfig", "IdDcType", 0);
+        ClassLoader cl = NativeConfigControllerTest.class.getClassLoader();
+
+        assertFalse(b.supportsEnable());
+        assertEquals(Boolean.TRUE, NativeConfigController.readBinding((android.content.Context) null, b, cl));
+        assertFalse(NativeConfigController.writeBinding((android.content.Context) null, b, true, cl));
+        assertTrue(NativeConfigController.writeBinding((android.content.Context) null, b, false, cl));
+        assertEquals(0, FakeNekoConfig.ID_DC_TYPE.e);
+        assertEquals(Boolean.FALSE, NativeConfigController.readBinding((android.content.Context) null, b, cl));
+    }
+
+    @Test
+    public void sharedPrefsIntMatchDisableMatchesOnlyActiveValueAndClearsToOff() {
+        Map<String, Object> globalConfig = new HashMap<>();
+        NativeConfigController.PrefsLookup lookup = singlePrefs("globalConfig", fakeSharedPrefs(globalConfig));
+        NativeConfigBinding b = NativeConfigBinding.sharedPrefsIntMatchDisable(
+                "globalConfig", "keepOnlineStatusAs", 0, 2, 0);
+        ClassLoader cl = NativeConfigControllerTest.class.getClassLoader();
+
+        // 0 = Default -> false; 1 = Always Online -> must NOT report Hide Online as active!
+        globalConfig.put("keepOnlineStatusAs", 0);
+        assertEquals(Boolean.FALSE, NativeConfigController.readBinding(lookup, b, cl));
+        globalConfig.put("keepOnlineStatusAs", 1);
+        assertEquals(Boolean.FALSE, NativeConfigController.readBinding(lookup, b, cl));
+
+        // 2 = Offline (Hide Online) -> true; disable resets to 0
+        globalConfig.put("keepOnlineStatusAs", 2);
+        assertEquals(Boolean.TRUE, NativeConfigController.readBinding(lookup, b, cl));
+        assertFalse(NativeConfigController.writeBinding(lookup, b, true, cl));
+        assertTrue(NativeConfigController.writeBinding(lookup, b, false, cl));
+        assertEquals(0, globalConfig.get("keepOnlineStatusAs"));
+        assertEquals(Boolean.FALSE, NativeConfigController.readBinding(lookup, b, cl));
+    }
+
+    @Test
+    public void sharedPrefsStringClearReadsNonEmptyAndClearsOnDisable() {
+        Map<String, Object> globalConfig = new HashMap<>();
+        NativeConfigController.PrefsLookup lookup = singlePrefs("globalConfig", fakeSharedPrefs(globalConfig));
+        NativeConfigBinding b = NativeConfigBinding.sharedPrefsStringClear("globalConfig", "messageFilter1");
+        ClassLoader cl = NativeConfigControllerTest.class.getClassLoader();
+
+        assertEquals(Boolean.FALSE, NativeConfigController.readBinding(lookup, b, cl));
+        globalConfig.put("messageFilter1", "   ");
+        assertEquals(Boolean.FALSE, NativeConfigController.readBinding(lookup, b, cl));
+
+        globalConfig.put("messageFilter1", "spam|promo");
+        assertEquals(Boolean.TRUE, NativeConfigController.readBinding(lookup, b, cl));
+        assertFalse(NativeConfigController.writeBinding(lookup, b, true, cl));
+        assertTrue(NativeConfigController.writeBinding(lookup, b, false, cl));
+        assertEquals("", globalConfig.get("messageFilter1"));
+        assertEquals(Boolean.FALSE, NativeConfigController.readBinding(lookup, b, cl));
+    }
+
+    @Test
+    public void accountSharedPrefsBoolSelectsAccountFileAndWrites() {
+        Map<String, Object> acc0 = new HashMap<>();
+        Map<String, Object> acc1 = new HashMap<>();
+        acc0.put("ShowProfileId", true);
+        acc1.put("ShowProfileId", false);
+        NativeConfigController.PrefsLookup lookup = name -> {
+            if ("nicegram".equals(name)) return fakeSharedPrefs(acc0);
+            if ("nicegram1".equals(name)) return fakeSharedPrefs(acc1);
+            return null;
+        };
+        NativeConfigBinding b = NativeConfigBinding.accountSharedPrefsBool(
+                "nicegram", "nicegram", "ShowProfileId", true);
+        ClassLoader cl = NativeConfigControllerTest.class.getClassLoader();
+
+        assertEquals(Boolean.TRUE, NativeConfigController.readBinding(lookup, b, cl, 0));
+        assertEquals(Boolean.FALSE, NativeConfigController.readBinding(lookup, b, cl, 1));
+
+        assertTrue(NativeConfigController.writeBinding(lookup, b, false, cl, 0));
+        assertEquals(Boolean.FALSE, acc0.get("ShowProfileId"));
+        assertEquals(Boolean.FALSE, NativeConfigController.readBinding(lookup, b, cl, 0));
+
+        assertTrue(NativeConfigController.writeBinding(lookup, b, true, cl, 1));
+        assertEquals(Boolean.TRUE, acc1.get("ShowProfileId"));
+        assertEquals(Boolean.TRUE, NativeConfigController.readBinding(lookup, b, cl, 1));
+    }
+
+    @Test
+    public void inuIntDisableRespectsGateKey() {
+        FakeInuConfig.GHOST_MASTER.setValue(Boolean.FALSE);
+        FakeInuConfig.GHOST_PRESENCE_MODE.setValue(Integer.valueOf(1));
+        NativeConfigBinding b = NativeConfigBinding.inuIntDisable(
+                FakeInuConfig.class.getName(), "ghost_presence_mode", 0)
+                .withGate("ghost_mode_enabled", false);
+        ClassLoader cl = NativeConfigControllerTest.class.getClassLoader();
+
+        // Master gate closed -> false even though presence_mode == 1
+        assertEquals(Boolean.FALSE, NativeConfigController.readBinding((android.content.Context) null, b, cl));
+
+        // Master gate open -> true; disable resets presence_mode to 0
+        FakeInuConfig.GHOST_MASTER.setValue(Boolean.TRUE);
+        assertEquals(Boolean.TRUE, NativeConfigController.readBinding((android.content.Context) null, b, cl));
+        assertTrue(NativeConfigController.writeBinding((android.content.Context) null, b, false, cl));
+        assertEquals(Integer.valueOf(0), FakeInuConfig.GHOST_PRESENCE_MODE.getValue());
+        assertEquals(Boolean.FALSE, NativeConfigController.readBinding((android.content.Context) null, b, cl));
     }
 
     private static void assertNonEmpty(String s) {

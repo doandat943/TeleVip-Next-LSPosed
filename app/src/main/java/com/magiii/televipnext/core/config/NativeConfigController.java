@@ -97,11 +97,17 @@ public final class NativeConfigController {
                 case NEKO_CONFIG_ITEM:
                     raw = readNekoConfigItem(binding, loader);
                     break;
+                case NEKO_CONFIG_INT_DISABLE:
+                    raw = readNekoConfigIntDisable(binding, loader);
+                    break;
                 case CHERRYGRAM_DELEGATE:
                     raw = readCherrygramDelegate(binding, loader);
                     break;
                 case SHARED_PREFS_BOOL:
                     raw = readSharedPrefsBool(prefsLookup, binding, loader);
+                    break;
+                case ACCOUNT_SHARED_PREFS_BOOL:
+                    raw = readAccountSharedPrefsBool(prefsLookup, binding, loader, accountOverride);
                     break;
                 case INU_CONFIG_ITEM:
                     raw = readInuConfigItem(binding, loader);
@@ -111,6 +117,9 @@ public final class NativeConfigController {
                     break;
                 case SHARED_PREFS_INT_DISABLE:
                     raw = readSharedPrefsIntDisable(prefsLookup, binding, loader);
+                    break;
+                case SHARED_PREFS_STRING_CLEAR:
+                    raw = readSharedPrefsStringClear(prefsLookup, binding);
                     break;
                 case INU_INT_DISABLE:
                     raw = readInuIntDisable(binding, loader);
@@ -123,7 +132,7 @@ public final class NativeConfigController {
                     break;
             }
             if (raw == null) return null;
-            return binding.inverted ? !raw : raw;
+            return (binding.inverted && isEmpty(binding.gateKey)) ? !raw : raw;
         } catch (Throwable t) {
             Logger.e(t);
             return null;
@@ -162,16 +171,22 @@ public final class NativeConfigController {
                     return writeAccountStaticAccessor(binding, effectiveValue, loader, accountOverride);
                 case NEKO_CONFIG_ITEM:
                     return writeNekoConfigItem(binding, effectiveValue, loader);
+                case NEKO_CONFIG_INT_DISABLE:
+                    return writeNekoConfigIntDisable(binding, loader);
                 case CHERRYGRAM_DELEGATE:
                     return writeCherrygramDelegate(binding, effectiveValue, loader);
                 case SHARED_PREFS_BOOL:
                     return writeSharedPrefsBool(prefsLookup, binding, effectiveValue, loader);
+                case ACCOUNT_SHARED_PREFS_BOOL:
+                    return writeAccountSharedPrefsBool(prefsLookup, binding, effectiveValue, loader, accountOverride);
                 case INU_CONFIG_ITEM:
                     return writeInuConfigItem(binding, effectiveValue, loader);
                 case STATIC_INT_DISABLE:
                     return writeStaticIntDisable(binding, loader);
                 case SHARED_PREFS_INT_DISABLE:
                     return writeSharedPrefsIntDisable(prefsLookup, binding, loader);
+                case SHARED_PREFS_STRING_CLEAR:
+                    return writeSharedPrefsStringClear(prefsLookup, binding);
                 case INU_INT_DISABLE:
                     return writeInuIntDisable(binding, loader);
                 case IME_ACCOUNT_ENUM_DISABLE:
@@ -340,6 +355,67 @@ public final class NativeConfigController {
         return true;
     }
 
+    private static Boolean readNekoConfigIntDisable(NativeConfigBinding b, ClassLoader loader) throws Throwable {
+        Object item = findNekoConfigItem(b, loader);
+        if (item == null) return null;
+        Class<?> itemCls = item.getClass();
+        Method intMethod = findInstanceMethodInHierarchy(itemCls, "Int");
+        if (intMethod == null) {
+            String mapped = Obfuscate.getMethodName(NativeMappingKeys.NEKO_CONFIG_ITEM, "Int");
+            if (!isEmpty(mapped) && !"Int".equals(mapped)) {
+                intMethod = findInstanceMethodInHierarchy(itemCls, mapped);
+            }
+        }
+        if (intMethod == null) return null;
+        Object res = intMethod.invoke(item);
+        return (res instanceof Integer) ? Boolean.valueOf(((Integer) res).intValue() != b.offIntValue) : null;
+    }
+
+    private static boolean writeNekoConfigIntDisable(NativeConfigBinding b, ClassLoader loader) throws Throwable {
+        Object item = findNekoConfigItem(b, loader);
+        if (item == null) return false;
+        Class<?> itemCls = item.getClass();
+        Method setMethod = findInstanceMethodInHierarchy(itemCls, "setConfigInt", int.class);
+        if (setMethod == null) {
+            String mapped = Obfuscate.getMethodName(NativeMappingKeys.NEKO_CONFIG_ITEM, "setConfigInt");
+            if (!isEmpty(mapped) && !"setConfigInt".equals(mapped)) {
+                setMethod = findInstanceMethodInHierarchy(itemCls, mapped, int.class);
+            }
+        }
+        if (setMethod == null) {
+            Method unique = null;
+            boolean ambiguous = false;
+            Set<String> seenNames = new HashSet<>();
+            for (Class<?> cur = itemCls; cur != null && cur != Object.class && !ambiguous; cur = cur.getSuperclass()) {
+                for (Method m : cur.getDeclaredMethods()) {
+                    if (Modifier.isStatic(m.getModifiers())
+                            || m.isSynthetic()
+                            || m.isBridge()
+                            || m.getReturnType() != void.class) {
+                        continue;
+                    }
+                    Class<?>[] params = m.getParameterTypes();
+                    if (params.length == 1 && params[0] == int.class) {
+                        if (!seenNames.add(m.getName())) continue;
+                        if (unique != null) {
+                            unique = null;
+                            ambiguous = true;
+                            break;
+                        }
+                        unique = m;
+                    }
+                }
+            }
+            if (!ambiguous && unique != null) {
+                unique.setAccessible(true);
+                setMethod = unique;
+            }
+        }
+        if (setMethod == null || Modifier.isStatic(setMethod.getModifiers())) return false;
+        setMethod.invoke(item, b.offIntValue);
+        return true;
+    }
+
     private static Object findNekoConfigItem(NativeConfigBinding b, ClassLoader loader) throws Throwable {
         Class<?> cfgCls = resolveClass(b.className, loader);
         if (cfgCls == null || isEmpty(b.prefKey)) return null;
@@ -475,16 +551,14 @@ public final class NativeConfigController {
     private static boolean writeInuConfigItem(
             NativeConfigBinding b, boolean value, ClassLoader loader) throws Throwable {
         Object item = findInuConfigItem(b.className, b.prefKey, loader);
-        if (item == null || !writeInuBoolValue(item, value)) {
-            return false;
-        }
+        if (item == null) return false;
         if (value && !isEmpty(b.gateKey)) {
             Object gateItem = findInuConfigItem(b.className, b.gateKey, loader);
-            if (gateItem != null) {
-                writeInuBoolValue(gateItem, true);
+            if (gateItem == null || !writeInuBoolValue(gateItem, true)) {
+                return false;
             }
         }
-        return true;
+        return writeInuBoolValue(item, value);
     }
 
     private static Object findInuConfigItem(String configClassName, String key, ClassLoader loader) throws Throwable {
@@ -575,6 +649,12 @@ public final class NativeConfigController {
     }
 
     private static Boolean readInuIntDisable(NativeConfigBinding b, ClassLoader loader) throws Throwable {
+        if (!isEmpty(b.gateKey)) {
+            Object gateItem = findInuConfigItem(b.className, b.gateKey, loader);
+            Boolean gate = readInuBoolValue(gateItem);
+            if (gate == null) return null;
+            if (!gate) return Boolean.FALSE;
+        }
         Object item = findInuConfigItem(b.className, b.prefKey, loader);
         Object res = readInuRawValue(item);
         return (res instanceof Integer) ? Boolean.valueOf(((Integer) res).intValue() != b.offIntValue) : null;
@@ -939,13 +1019,20 @@ public final class NativeConfigController {
         }
         SharedPreferences prefs = resolvePrefs(prefsLookup, b);
         if (prefs != null) {
-            return Boolean.valueOf(prefs.getInt(b.prefKey, b.defaultIntValue) != b.offIntValue);
+            int cur = prefs.getInt(b.prefKey, b.defaultIntValue);
+            return Boolean.valueOf(isIntBindingActive(cur, b));
         }
         if (!isEmpty(b.cacheMappingKey)) {
             Integer cached = readStaticIntCache(b.cacheMappingKey, loader);
-            return cached != null ? Boolean.valueOf(cached.intValue() != b.offIntValue) : null;
+            return cached != null ? Boolean.valueOf(isIntBindingActive(cached.intValue(), b)) : null;
         }
         return null;
+    }
+
+    private static boolean isIntBindingActive(int value, NativeConfigBinding b) {
+        return b.activeIntValue != null
+                ? value == b.activeIntValue.intValue()
+                : value != b.offIntValue;
     }
 
     private static boolean writeSharedPrefsIntDisable(
@@ -961,6 +1048,106 @@ public final class NativeConfigController {
             }
         }
         return true;
+    }
+
+    private static Boolean readSharedPrefsStringClear(PrefsLookup prefsLookup, NativeConfigBinding b) {
+        SharedPreferences prefs = resolvePrefs(prefsLookup, b);
+        if (prefs == null || b == null || isEmpty(b.prefKey)) {
+            return null;
+        }
+        String raw = prefs.getString(b.prefKey, "");
+        return Boolean.valueOf(raw != null && !raw.trim().isEmpty());
+    }
+
+    private static boolean writeSharedPrefsStringClear(PrefsLookup prefsLookup, NativeConfigBinding b) {
+        SharedPreferences prefs = resolvePrefs(prefsLookup, b);
+        if (prefs == null || b == null || isEmpty(b.prefKey)) {
+            return false;
+        }
+        prefs.edit().putString(b.prefKey, "").apply();
+        return true;
+    }
+
+    private static Boolean readAccountSharedPrefsBool(
+            PrefsLookup prefsLookup, NativeConfigBinding b, ClassLoader loader, int accountOverride) {
+        if (b == null || isEmpty(b.prefKey)) return null;
+        Integer account = accountOverride >= 0 ? Integer.valueOf(accountOverride) : resolveCurrentAccount(loader);
+        int acc = account != null ? account.intValue() : 0;
+        if (!isEmpty(b.userConfigSubField) && !isEmpty(b.userConfigBoolField)) {
+            Boolean live = readUserConfigSubBool(loader, acc, b.userConfigSubField, b.userConfigBoolField);
+            if (live != null) {
+                return live;
+            }
+        }
+        SharedPreferences prefs = resolveAccountPrefs(prefsLookup, b, acc);
+        return prefs != null ? Boolean.valueOf(prefs.getBoolean(b.prefKey, b.defaultValue)) : null;
+    }
+
+    private static boolean writeAccountSharedPrefsBool(
+            PrefsLookup prefsLookup, NativeConfigBinding b, boolean value, ClassLoader loader, int accountOverride) {
+        if (b == null || isEmpty(b.prefKey)) return false;
+        Integer account = accountOverride >= 0 ? Integer.valueOf(accountOverride) : resolveCurrentAccount(loader);
+        int acc = account != null ? account.intValue() : 0;
+        SharedPreferences prefs = resolveAccountPrefs(prefsLookup, b, acc);
+        if (prefs == null) return false;
+        prefs.edit().putBoolean(b.prefKey, value).apply();
+        if (!isEmpty(b.userConfigSubField) && !isEmpty(b.userConfigBoolField)) {
+            writeUserConfigSubBool(loader, acc, b.userConfigSubField, b.userConfigBoolField, value);
+        }
+        return true;
+    }
+
+    private static SharedPreferences resolveAccountPrefs(
+            PrefsLookup prefsLookup, NativeConfigBinding b, int account) {
+        if (prefsLookup == null || b == null) return null;
+        String name = account == 0
+                ? b.prefsName
+                : (!isEmpty(b.accountPrefsPrefix) ? b.accountPrefsPrefix + account : b.prefsName);
+        return !isEmpty(name) ? prefsLookup.get(name) : null;
+    }
+
+    private static Boolean readUserConfigSubBool(
+            ClassLoader loader, int account, String subFieldName, String boolFieldName) {
+        try {
+            Object sub = resolveUserConfigSubObject(loader, account, subFieldName);
+            if (sub == null) return null;
+            Field f = ReflectHelper.findFieldIfExists(sub.getClass(), boolFieldName);
+            if (f != null && f.getType() == boolean.class) {
+                f.setAccessible(true);
+                return Boolean.valueOf(f.getBoolean(sub));
+            }
+        } catch (Throwable ignored) {}
+        return null;
+    }
+
+    private static void writeUserConfigSubBool(
+            ClassLoader loader, int account, String subFieldName, String boolFieldName, boolean value) {
+        try {
+            Object sub = resolveUserConfigSubObject(loader, account, subFieldName);
+            if (sub == null) return;
+            Field f = ReflectHelper.findFieldIfExists(sub.getClass(), boolFieldName);
+            if (f != null && f.getType() == boolean.class) {
+                f.setAccessible(true);
+                f.setBoolean(sub, value);
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    private static Object resolveUserConfigSubObject(ClassLoader loader, int account, String subFieldName) {
+        try {
+            Class<?> ucCls = resolveClass(ClassNames.USER_CONFIG, loader);
+            if (ucCls == null) return null;
+            Method getInst = ReflectHelper.findMethodInHierarchy(ucCls, "getInstance", true, int.class);
+            if (getInst == null) return null;
+            Object uc = getInst.invoke(null, account);
+            if (uc == null) return null;
+            Field sub = ReflectHelper.findFieldIfExists(uc.getClass(), subFieldName);
+            if (sub == null) return null;
+            sub.setAccessible(true);
+            return sub.get(uc);
+        } catch (Throwable ignored) {
+            return null;
+        }
     }
 
     private static Boolean readStaticBooleanCache(String cacheSpec, ClassLoader loader) {

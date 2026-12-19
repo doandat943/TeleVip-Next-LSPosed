@@ -127,7 +127,7 @@ public final class GroupSelfMessageDeleter {
 
     /**
      * Hides this option only on clients verified to ship a native "Delete all from self" group action.
-     * Official Telegram, exteraGram, AyuGram, Plus, iMe, etc. do not ship it natively.
+     * Official Telegram, exteraGram, AyuGram, Plus, Nicegram, Telegraph, etc. do not ship it natively.
      */
     public static boolean isSupportedClient(ClientManager.Client client) {
         if (client == null) return true;
@@ -139,7 +139,11 @@ public final class GroupSelfMessageDeleter {
                 && client != ClientManager.Client.Hihigram
                 && client != ClientManager.Client.Nullgram
                 && client != ClientManager.Client.Momogram
-                && client != ClientManager.Client.Cherrygram;
+                && client != ClientManager.Client.Cherrygram
+                && client != ClientManager.Client.iMe
+                && client != ClientManager.Client.iMeWeb
+                && client != ClientManager.Client.Turrit
+                && client != ClientManager.Client.EntinyGram;
     }
 
     public static boolean isSupportedOnCurrentClient() {

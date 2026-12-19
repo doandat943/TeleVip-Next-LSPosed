@@ -132,7 +132,7 @@ public class ConfigItem {
             }
             if (unified == null) {
                 unified = childTarget;
-            } else if (!unified.hasSameDestination(childTarget)) {
+            } else if (!NativeMutualExclusionEngine.sameNativeTarget(unified, childTarget)) {
                 return null;
             }
         }

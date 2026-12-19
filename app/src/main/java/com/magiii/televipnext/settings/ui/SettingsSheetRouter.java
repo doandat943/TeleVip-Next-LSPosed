@@ -258,11 +258,6 @@ public final class SettingsSheetRouter {
                         TranslatorHooks.init();
                     }
                     TranslatorHooks.refreshVisibleBubbleCells();
-                    if (enabled) {
-                        cb.onNativeItemEnabled(item);
-                    } else {
-                        cb.onRefreshNativeChips();
-                    }
                 }));
 
         reg(m, Keys.DeletedMessages,
@@ -480,7 +475,12 @@ public final class SettingsSheetRouter {
                     boolean enabled = StoragePathConfig.isEnabled();
                     item.setEnable(enabled);
                     cb.onLabelChanged(resolveSummaryLabel(ctx, item.getKey()));
-                    if (enabled) StoragePathHooks.init();
+                    if (enabled) {
+                        StoragePathHooks.init();
+                        cb.onNativeItemEnabled(item);
+                    } else {
+                        cb.onRefreshNativeChips();
+                    }
                 }));
 
         reg(m, Keys.HiddenChats,
@@ -542,16 +542,7 @@ public final class SettingsSheetRouter {
         // Entry-card sheets (5) + Credits (1)
         reg(m, Keys.DesignStudio,
                 ctx -> Translator.get(DesignConfig.getState().resolveMaterial().labelKey),
-                (ctx, item, p, cb) -> DesignStudioSheet.show(ctx, cb::onDesignChanged, () -> {
-                    ConfigItem lgItem = ConfigManager.liquidGlass;
-                    if (lgItem != null) {
-                        if (LiquidGlass.hasActiveOverride()) {
-                            cb.onNativeItemEnabled(lgItem);
-                        } else {
-                            cb.onRefreshNativeChips();
-                        }
-                    }
-                }));
+                (ctx, item, p, cb) -> DesignStudioSheet.show(ctx, cb::onDesignChanged, null));
 
         reg(m, Keys.AiSettings,
                 ctx -> AiConfig.formatSummaryLabel(AiConfig.getState(), Translator.get(Keys.VaultOpenBtn)),

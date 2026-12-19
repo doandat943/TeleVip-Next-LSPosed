@@ -1,5 +1,7 @@
 package com.magiii.televipnext.features.messages.forward;
 
+import android.content.Context;
+
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.config.ConfigManager;
@@ -9,6 +11,7 @@ import com.magiii.televipnext.core.i18n.Translator;
 import com.magiii.televipnext.core.logging.Logger;
 import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.core.utils.AndroidHelpers;
+import com.magiii.televipnext.core.utils.HostApplicationContext;
 import com.magiii.televipnext.core.utils.Utils;
 import com.magiii.televipnext.features.messages.deleted.ShowDeletedMessages;
 import com.magiii.televipnext.features.vault.VaultDatabase;
@@ -72,14 +75,19 @@ public class ForwardAsCopyHelper {
     private static boolean hasNativeRestrictedForwardSupport() {
         ClientManager.Client current = ClientManager.getCurrent();
         if (current == ClientManager.Client.NagramXF
+                || current == ClientManager.Client.NagramXTurbo
                 || current == ClientManager.Client.Hihigram
                 || current == ClientManager.Client.AyuGram) {
             return true;
         }
+        Context ctx = HostApplicationContext.getApplicationContext();
+        if (ctx == null) {
+            ctx = Utils.getCurrentActivity();
+        }
         return ConfigManager.unlockContentSaving != null
                 && ConfigManager.unlockContentSaving.hasNativeEquivalent()
                 && Boolean.TRUE.equals(NativeConfigController.getNativeEnabled(
-                        Utils.getCurrentActivity(),
+                        ctx,
                         ConfigManager.unlockContentSaving.getNativeTarget()));
     }
 

@@ -207,17 +207,20 @@ public class DisableNextChannelTest {
         assertTrue(tg.nativeConfigBinding.inverted);
         assertEquals(NativeMappingKeys.TG_JUMP_NEXT_CHANNEL, tg.nativeConfigBinding.cacheMappingKey);
 
+        assertNotNull(NativeFeatureRegistry.resolve(ClientManager.Client.iMe, Keys.DisableNextChannel));
+        assertNotNull(NativeFeatureRegistry.resolve(ClientManager.Client.iMeWeb, Keys.DisableNextChannel));
+        assertNotNull(NativeFeatureRegistry.resolve(ClientManager.Client.Turrit, Keys.DisableNextChannel));
+        assertNotNull(NativeFeatureRegistry.resolve(ClientManager.Client.EntinyGram, Keys.DisableNextChannel));
+        assertNotNull(NativeFeatureRegistry.resolve(ClientManager.Client.AyuGram, Keys.DisableNextChannel));
+
         // Clients without native equivalents remain hook-active
         ClientManager.Client[] hookActiveClients = {
                 ClientManager.Client.Telegram,
                 ClientManager.Client.TelegramWeb,
                 ClientManager.Client.TelegramBeta,
-                ClientManager.Client.iMe,
-                ClientManager.Client.iMeWeb,
                 ClientManager.Client.Mercurygram,
                 ClientManager.Client.Nicegram,
-                ClientManager.Client.Turrit,
-                ClientManager.Client.EntinyGram
+                ClientManager.Client.XPlus
         };
         for (ClientManager.Client client : hookActiveClients) {
             assertNull("Expected TeleVip hook active for " + client,

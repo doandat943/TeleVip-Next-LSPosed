@@ -351,6 +351,14 @@ public final class FeatureHookBootstrapper {
                 if (item.hasNativeEquivalent() || Keys.BottomBarTabs.equals(item.getKey())) {
                     reg.refreshLiveUi(item.getKey());
                 }
+                List<ConfigItem> children = item.getChildren();
+                if (children != null) {
+                    for (ConfigItem child : children) {
+                        if (child != null && child.getKey() != null && child.hasNativeEquivalent()) {
+                            reg.refreshLiveUi(child.getKey());
+                        }
+                    }
+                }
             }
         } catch (Throwable e) {
             Logger.e(e);

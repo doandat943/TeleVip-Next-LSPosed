@@ -28,6 +28,10 @@ public class GroupSelfMessageDeleterTest {
         assertFalse(GroupSelfMessageDeleter.isSupportedClient(ClientManager.Client.forkgram));
         assertFalse(GroupSelfMessageDeleter.isSupportedClient(ClientManager.Client.forkgramBeta));
         assertFalse(GroupSelfMessageDeleter.isSupportedClient(ClientManager.Client.ForkgramClassic));
+        assertFalse(GroupSelfMessageDeleter.isSupportedClient(ClientManager.Client.iMe));
+        assertFalse(GroupSelfMessageDeleter.isSupportedClient(ClientManager.Client.iMeWeb));
+        assertFalse(GroupSelfMessageDeleter.isSupportedClient(ClientManager.Client.Turrit));
+        assertFalse(GroupSelfMessageDeleter.isSupportedClient(ClientManager.Client.EntinyGram));
 
         assertTrue(GroupSelfMessageDeleter.isSupportedClient(ClientManager.Client.ExteraGram));
         assertTrue(GroupSelfMessageDeleter.isSupportedClient(ClientManager.Client.AyuGram));
@@ -35,7 +39,7 @@ public class GroupSelfMessageDeleterTest {
         assertTrue(GroupSelfMessageDeleter.isSupportedClient(ClientManager.Client.TelegramWeb));
         assertTrue(GroupSelfMessageDeleter.isSupportedClient(ClientManager.Client.TelegramBeta));
         assertTrue(GroupSelfMessageDeleter.isSupportedClient(ClientManager.Client.TelegramPlus));
-        assertTrue(GroupSelfMessageDeleter.isSupportedClient(ClientManager.Client.iMe));
+        assertTrue(GroupSelfMessageDeleter.isSupportedClient(ClientManager.Client.Nicegram));
         assertTrue(GroupSelfMessageDeleter.isSupportedClient(null));
     }
 

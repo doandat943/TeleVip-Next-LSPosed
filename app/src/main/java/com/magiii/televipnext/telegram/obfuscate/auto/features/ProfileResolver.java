@@ -656,9 +656,10 @@ public final class ProfileResolver {
         } else if (rowFieldSet.contains("tuIdRow")) {
             nativeIdRow = "tuIdRow";
         }
-        // Forkgram family: obfuscated TextDetailCell row bound with literal subtitle "ID"
+        // Forkgram family & Mercurygram: obfuscated TextDetailCell row bound with literal subtitle "ID"
         if (nativeIdRow == null && bindCandidate != null
-                && (current == null || ClientManager.isForkgramFamily(current))) {
+                && (current == null || ClientManager.isForkgramFamily(current)
+                || current == ClientManager.Client.Mercurygram)) {
             if (syntheticRowGetters == null) {
                 syntheticRowGetters = buildSyntheticRowGetters(scanner, profileDesc, rowFieldSet);
             }
@@ -685,6 +686,9 @@ public final class ProfileResolver {
         }
         if (current == null || current == ClientManager.Client.Telegraph) {
             resolveTelegraphInlineDc(ctx, scanner, profileDesc);
+        }
+        if (current == null || current == ClientManager.Client.Nullgram) {
+            resolveNullgramInlineId(ctx, scanner, profileDesc);
         }
     }
 
@@ -727,6 +731,48 @@ public final class ProfileResolver {
                 }
             }
         }
+    }
+
+    private static void resolveNullgramInlineId(MappingContext ctx, DexScanner scanner, String profileDesc) {
+        for (DexScanner.MethodInfo m : scanner.getMethods(profileDesc)) {
+            if (m.isStatic || !"V".equals(m.returnDesc)) continue;
+            if (m.paramDescs.length != 2
+                    || !"Z".equals(m.paramDescs[0])
+                    || !"Z".equals(m.paramDescs[1])) {
+                continue;
+            }
+            if (!m.usesString("ID: ") || !m.usesString(", DC: ")) continue;
+            String idViewField = null;
+            for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(
+                    profileDesc, m.name, m.paramDescs, profileDesc)) {
+                if (isAndroidViewDesc(scanner, rf.typeDesc)) {
+                    idViewField = rf.name;
+                    break;
+                }
+            }
+            if (idViewField != null) {
+                ctx.addMethod("ProfileActivity", "nullgramIdUpdate", m.name);
+                ctx.addField("ProfileActivity", "nullgramIdView", idViewField);
+                return;
+            }
+        }
+    }
+
+    private static boolean isAndroidViewDesc(DexScanner scanner, String typeDesc) {
+        if (typeDesc == null || !typeDesc.startsWith("L") || typeDesc.startsWith("Ljava/")) return false;
+        String cur = typeDesc;
+        for (int hop = 0; hop < 8 && cur != null; hop++) {
+            if ("Landroid/view/View;".equals(cur)
+                    || "Landroid/view/ViewGroup;".equals(cur)
+                    || "Landroid/widget/FrameLayout;".equals(cur)
+                    || "Landroid/widget/ViewAnimator;".equals(cur)
+                    || "Landroid/widget/ViewSwitcher;".equals(cur)
+                    || "Landroid/widget/TextView;".equals(cur)) {
+                return true;
+            }
+            cur = scanner.getSuperClass(cur);
+        }
+        return false;
     }
 
     public static boolean hasCharSeqGetterAndSetter(DexScanner scanner, String clsDesc) {

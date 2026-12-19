@@ -256,7 +256,8 @@ public final class ChatMenuHubHooks {
                 MenuHubConfig.CHAT_LINKED_CHANNEL, -112, MenuHubConfig.GROUP_CHAT_NAVIGATION, Keys.GoToLinkedChannel,
                 new String[]{"msg_channel", "msg_link2", "msg_go_up"},
                 null, UiVectorIcons.ICON_TELEGRAM, 0xFF3B82F6,
-                ctx -> ChatNavigationHelper.resolveLinkedChatId(ctx.chatActivityObj, ctx.account, ctx.dialogId) != 0L,
+                ctx -> ChatNavigationHelper.isLinkedChannelSupported()
+                        && ChatNavigationHelper.resolveLinkedChatId(ctx.chatActivityObj, ctx.account, ctx.dialogId) != 0L,
                 null, null,
                 ctx -> ChatNavigationHelper.openLinkedChannel(ctx.chatActivityObj)));
 

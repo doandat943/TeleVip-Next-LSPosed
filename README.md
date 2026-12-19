@@ -77,13 +77,13 @@ Take full control of Telegram — more privacy, AI tools, cleaner menus, fewer l
 | **Cherrygram** | `uz.unnarsx.cherrygram` | Up to `v13.4.6` |
 | **entinyGram** | `ua.entaytion.entinygram` | Up to `v13.4.6` |
 | **exteraGram** | `com.exteragram.messenger` | Up to `v13.2.2` |
-| **Forkgram** | `org.forkgram.messenger` | Up to `v13.4.5.0` |
+| **Forkgram** | `org.forkgram.messenger` | Up to `v13.4.7.0` |
 | **Forkgram** `Beta` | `org.forkclient.messenger.beta` | Up to `v13.4.7.0` |
-| **Forkgram Classic** | `org.forkgram.classic` | Up to `v13.3.10.0` |
+| **Forkgram Classic** | `org.forkgram.classic` | Up to `v13.3.15.0` |
 | **Hihigram** | `app.hihigram.messenger` | Up to `v13.4.6` |
 | **iMe** | `com.iMe.android` | Up to `v13.4.4` |
 | **iMe** `Web` | `com.iMe.android.web` | Up to `v13.4.6` |
-| **Mercurygram** | `it.belloworld.mercurygram` | Up to `v13.4.3.0.2` |
+| **Mercurygram** | `it.belloworld.mercurygram` | Up to `v13.4.6.0.1` |
 | **Momogram** | `momo.gram` | Up to `v13.4.6` |
 | **Nagram** | `xyz.nextalone.nagram` | Up to `v13.4.6` |
 | **Nagram X Turbo** | `nu.gpu.nagramxturbo` | Up to `v13.2.2` |
@@ -93,7 +93,7 @@ Take full control of Telegram — more privacy, AI tools, cleaner menus, fewer l
 | **Nullgram** | `top.qwq2333.nullgram` | Up to `v13.4.0` |
 | **Plus Messenger** | `org.telegram.plus` | Up to `v13.4.6.0` |
 | **Telegraph** | `ir.ilmili.telegraph` | Up to `v13.4.6.1` |
-| **Turrit** | `org.telegram.group` | Up to `v1.9.0.5.1` |
+| **Turrit** | `org.telegram.group` | Up to `v1.9.0.5.2` |
 | **XPlus** | `com.xplus.messenger` | Up to `v13.3.2` |
 
 > Note: Dynamic DEX mapping and R8 signature adaptation keep all 25 official and third-party clients working across obfuscated Telegram updates.

@@ -13,9 +13,12 @@ import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.telegram.clients.ClientManager;
 import com.magiii.televipnext.telegram.clients.Nagram;
+import com.magiii.televipnext.core.config.NativeConfigBinding;
+import com.magiii.televipnext.core.config.NativeConfigController;
 import com.magiii.televipnext.core.config.NativeFeatureTarget;
 import com.magiii.televipnext.core.config.NativeFeatureTarget.LaunchMode;
 import com.magiii.televipnext.core.config.NativeFeatureTarget.NativeScrollMode;
+import com.magiii.televipnext.core.config.NativeMappingKeys;
 import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.i18n.Translator;
 import com.magiii.televipnext.core.logging.Logger;
@@ -40,6 +43,12 @@ public final class NativeFeatureNavigator {
 
     private static final String BASE_FRAGMENT_CLASS = "org.telegram.ui.ActionBar.BaseFragment";
     private static final String RECYCLER_VIEW_CLASS = "androidx.recyclerview.widget.RecyclerView";
+    private static final String NULLGRAM_EXPERIMENT_CLASS = "top.qwq2333.nullgram.activity.ExperimentSettingActivity";
+    private static final NativeFeatureTarget NULLGRAM_HIDDEN_SETTINGS_TARGET =
+            NativeFeatureTarget.fragment(NULLGRAM_EXPERIMENT_CLASS)
+                    .nativeConfig(NativeConfigBinding.sharedPrefsBool("globalConfig", "showHiddenSettings", false)
+                            .withStaticCache(NativeMappingKeys.NULLGRAM_SHOW_HIDDEN_SETTINGS))
+                    .build();
 
     private static final long[] POLL_DELAYS_MS = {40L, 90L, 150L, 230L, 340L, 480L, 680L, 950L};
 
@@ -111,6 +120,14 @@ public final class NativeFeatureNavigator {
                     return;
                 }
                 handleFailure(activity, target, clientName, depth);
+                return;
+            }
+
+            if (allowNagramHiddenPrompt
+                    && ClientManager.is(ClientManager.Client.Nullgram)
+                    && NULLGRAM_EXPERIMENT_CLASS.equals(target.targetClassName)
+                    && Boolean.FALSE.equals(NativeConfigController.getNativeEnabled(activity, NULLGRAM_HIDDEN_SETTINGS_TARGET))) {
+                showNullgramHiddenSettingsDialog(activity, target, clientName);
                 return;
             }
 
@@ -186,7 +203,11 @@ public final class NativeFeatureNavigator {
             Method handleLink = ReflectHelper.findMethodInHierarchy(
                     instance.getClass(), "handleLink", false, String.class, String.class);
             if (handleLink == null) return false;
-            handleLink.invoke(instance, target.nativeScrollKey, null);
+            Object res = handleLink.invoke(instance, target.nativeScrollKey, null);
+            Class<?> rt = handleLink.getReturnType();
+            if (rt == boolean.class || rt == Boolean.class) {
+                return Boolean.TRUE.equals(res);
+            }
             return true;
         } catch (Throwable t) {
             Logger.e(t);
@@ -543,6 +564,13 @@ public final class NativeFeatureNavigator {
                 }
             } else if (target.nativeScrollMode == NativeScrollMode.NEKOGRAM_SCROLL_TO_ROW) {
                 String mapped = Obfuscate.getMethodName("BaseNekoSettingsActivity", "scrollToRow");
+                if (invokeScrollToRowWithRunnable(fragment, mapped, target.nativeScrollKey, fallbackRunner)) {
+                    return true;
+                }
+                if (!"scrollToRow".equals(mapped)
+                        && invokeScrollToRowWithRunnable(fragment, "scrollToRow", target.nativeScrollKey, fallbackRunner)) {
+                    return true;
+                }
                 Method m = findStringPlusOneArgMethod(fragment.getClass(), mapped);
                 if (m == null && !"scrollToRow".equals(mapped)) {
                     m = findStringPlusOneArgMethod(fragment.getClass(), "scrollToRow");
@@ -567,6 +595,25 @@ public final class NativeFeatureNavigator {
                 .setPositiveButton(Translator.get(Keys.NagramHiddenFeatureEnableAndOpen), () -> {
                     if (Nagram.enableHiddenFeatures()) {
                         navigateInternal(activity, target, clientName, 0, true, false);
+                    } else {
+                        showFailureToast(activity, target, clientName);
+                    }
+                })
+                .show();
+    }
+
+    private static void showNullgramHiddenSettingsDialog(
+            Activity activity, NativeFeatureTarget target, String clientName) {
+        String label = (clientName != null && !clientName.isEmpty()) ? clientName : "Nullgram";
+        String title = Translator.get(Keys.NagramHiddenFeatureTitle).replace("Nagram", label);
+        String msg = Translator.get(Keys.NagramHiddenFeatureMessage).replace("Nagram", label);
+        new UiDialog.Builder(activity)
+                .setTitle(title)
+                .setMessage(msg)
+                .setNegativeButton(Translator.get(Keys.Cancel), null)
+                .setPositiveButton(Translator.get(Keys.NagramHiddenFeatureEnableAndOpen), () -> {
+                    if (NativeConfigController.setNativeEnabled(activity, NULLGRAM_HIDDEN_SETTINGS_TARGET, true)) {
+                        navigateInternal(activity, target, clientName, 0, false, false);
                     } else {
                         showFailureToast(activity, target, clientName);
                     }
@@ -651,6 +698,13 @@ public final class NativeFeatureNavigator {
             Constructor<?> twoBool = cls.getDeclaredConstructor(boolean.class, boolean.class);
             twoBool.setAccessible(true);
             return twoBool.newInstance(false, false);
+        } catch (Throwable ignored) {}
+
+        // Fallback for fragments requiring a single int type arg (e.g. ThemeActivity(0))
+        try {
+            Constructor<?> oneInt = cls.getDeclaredConstructor(int.class);
+            oneInt.setAccessible(true);
+            return oneInt.newInstance(0);
         } catch (Throwable ignored) {}
 
         try {

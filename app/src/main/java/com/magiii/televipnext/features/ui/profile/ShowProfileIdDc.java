@@ -67,8 +67,9 @@ import java.util.concurrent.ConcurrentHashMap;
  * showing available TeleVip metadata (numeric ID, Data Center, creation/join date tooltip,
  * and server-provided Phone Country / Registration Month), while collapsing enabled items
  * whose data was not provided by Telegram into a single expandable disclosure row.
- * Automatic non-toggleable native ID/DC rows (e.g. Forkgram, Turrit, Telegraph, Nicegram)
- * are removed cleanly; toggleable native ID clients remain handled by {@code NativeFeatureRegistry}.
+ * Automatic non-toggleable native ID/DC rows (e.g. Forkgram, Turrit, Telegraph, Nullgram)
+ * are removed cleanly; toggleable native ID clients (including Nicegram) remain handled by
+ * {@code NativeFeatureRegistry}.
  */
 public class ShowProfileIdDc {
 
@@ -435,6 +436,7 @@ public class ShowProfileIdDc {
 
             if (suppressAutomaticNative) {
                 hookTelegraphNativeDcView();
+                hookNullgramNativeIdView();
             }
             hookProfileDiffCallback();
         } catch (Throwable t) {
@@ -544,6 +546,40 @@ public class ShowProfileIdDc {
                         Object val = dcViewField.get(param.thisObject);
                         if (val instanceof View) {
                             sanitizeInlineDcView((View) val);
+                        }
+                    } catch (Throwable ignored) {
+                    }
+                }
+            });
+        } catch (Throwable t) {
+            Logger.e(t);
+        }
+    }
+
+    private static void hookNullgramNativeIdView() {
+        try {
+            String updName = Obfuscate.getMethodName("ProfileActivity", "nullgramIdUpdate");
+            String viewFieldName = Obfuscate.getFieldName("ProfileActivity", "nullgramIdView");
+            if (updName == null || "nullgramIdUpdate".equals(updName)
+                    || viewFieldName == null || "nullgramIdView".equals(viewFieldName)) {
+                return;
+            }
+            Method updMethod = ReflectHelper.findMethodExactIfExists(
+                    profileClass, updName, boolean.class, boolean.class);
+            final Field idViewField = ReflectHelper.findFieldIfExists(profileClass, viewFieldName);
+            if (updMethod == null || idViewField == null) return;
+            idViewField.setAccessible(true);
+
+            HMethod.hookMethod(updMethod, new BaseMethodHook() {
+                @Override
+                protected void afterMethod(MethodHookParam param) {
+                    if (!isShowIdDcEnabled() || param.thisObject == null) return;
+                    boolean showDate = param.args != null && param.args.length > 0
+                            && Boolean.TRUE.equals(param.args[0]);
+                    try {
+                        Object val = idViewField.get(param.thisObject);
+                        if (val instanceof View) {
+                            ((View) val).setVisibility(showDate ? View.VISIBLE : View.GONE);
                         }
                     } catch (Throwable ignored) {
                     }

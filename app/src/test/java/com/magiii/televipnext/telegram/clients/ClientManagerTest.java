@@ -66,10 +66,10 @@ public class ClientManagerTest {
         assertEquals("13.4.6", ClientManager.Client.Cherrygram.getMaxTestedVersion());
         assertEquals("13.4.6", ClientManager.Client.Nekogram.getMaxTestedVersion());
         assertEquals("13.4.6.1", ClientManager.Client.Telegraph.getMaxTestedVersion());
-        assertEquals("13.4.5.0", ClientManager.Client.forkgram.getMaxTestedVersion());
+        assertEquals("13.4.7.0", ClientManager.Client.forkgram.getMaxTestedVersion());
         assertEquals("13.4.7.0", ClientManager.Client.forkgramBeta.getMaxTestedVersion());
         assertEquals("org.forkclient.messenger.beta", ClientManager.Client.forkgramBeta.getPackageName());
-        assertEquals("13.3.10.0", ClientManager.Client.ForkgramClassic.getMaxTestedVersion());
+        assertEquals("13.3.15.0", ClientManager.Client.ForkgramClassic.getMaxTestedVersion());
         assertEquals("org.forkgram.classic", ClientManager.Client.ForkgramClassic.getPackageName());
         assertTrue(ClientManager.isForkgramFamily(ClientManager.Client.forkgram));
         assertTrue(ClientManager.isForkgramFamily(ClientManager.Client.forkgramBeta));
@@ -81,8 +81,8 @@ public class ClientManagerTest {
         assertEquals("13.4.6", ClientManager.Client.NagramXF.getMaxTestedVersion());
         assertEquals("1.66.1", ClientManager.Client.Nicegram.getMaxTestedVersion());
         assertEquals("13.3.2", ClientManager.Client.XPlus.getMaxTestedVersion());
-        assertEquals("1.9.0.5.1", ClientManager.Client.Turrit.getMaxTestedVersion());
-        assertEquals("13.4.3.0.2", ClientManager.Client.Mercurygram.getMaxTestedVersion());
+        assertEquals("1.9.0.5.2", ClientManager.Client.Turrit.getMaxTestedVersion());
+        assertEquals("13.4.6.0.1", ClientManager.Client.Mercurygram.getMaxTestedVersion());
         assertEquals("13.2.2", ClientManager.Client.ExteraGram.getMaxTestedVersion());
         assertEquals("13.4.6", ClientManager.Client.EntinyGram.getMaxTestedVersion());
         assertEquals("13.1.1", ClientManager.Client.AyuGram.getMaxTestedVersion());
@@ -156,9 +156,16 @@ public class ClientManagerTest {
         assertNotNull(NativeFeatureRegistry.resolve(ClientManager.Client.Hihigram, Keys.HideSeenPrivateChat));
         assertNotNull(NativeFeatureRegistry.resolve(ClientManager.Client.Hihigram, Keys.LocalPremium));
         assertTrue(NativeFeatureRegistry.hasAnyForClient(ClientManager.Client.Nullgram));
-        assertNotNull(NativeFeatureRegistry.resolve(ClientManager.Client.Nullgram, Keys.HidePhone));
+        assertNull(NativeFeatureRegistry.resolve(ClientManager.Client.Nullgram, Keys.HidePhone));
+        assertNotNull(NativeFeatureRegistry.resolve(ClientManager.Client.Nullgram, Keys.ShowForwardedDate));
+        assertNotNull(NativeFeatureRegistry.resolve(ClientManager.Client.Nullgram, Keys.HideStoryView));
         assertNotNull(NativeFeatureRegistry.resolve(ClientManager.Client.Nullgram, Keys.DownloadSpeed));
         assertNull(NativeFeatureRegistry.resolve(ClientManager.Client.Nullgram, Keys.UploadSpeed));
+        assertTrue(NativeFeatureRegistry.hasAnyForClient(ClientManager.Client.Nicegram));
+        assertNotNull(NativeFeatureRegistry.resolve(ClientManager.Client.Nicegram, Keys.HidePhone));
+        assertNotNull(NativeFeatureRegistry.resolve(ClientManager.Client.Nicegram, Keys.ShowUserID));
+        assertTrue(NativeFeatureRegistry.hasAnyForClient(ClientManager.Client.Turrit));
+        assertNotNull(NativeFeatureRegistry.resolve(ClientManager.Client.Turrit, Keys.DownloadSpeed));
     }
 
     @Test

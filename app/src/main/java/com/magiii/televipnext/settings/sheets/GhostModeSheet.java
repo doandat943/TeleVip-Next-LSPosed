@@ -7,12 +7,16 @@ import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.HapticFeedbackConstants;
 import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import com.magiii.televipnext.core.config.ConfigItem;
 import com.magiii.televipnext.core.config.ConfigManager;
+import com.magiii.televipnext.core.config.NativeConfigController;
+import com.magiii.televipnext.core.config.NativeFeatureTarget;
 import com.magiii.televipnext.features.ghost.GhostChatMenu;
 import com.magiii.televipnext.features.ghost.GhostConfig;
 import com.magiii.televipnext.features.ghost.GhostMode;
@@ -22,6 +26,8 @@ import com.magiii.televipnext.core.i18n.Translator;
 import com.magiii.televipnext.core.logging.Logger;
 import com.magiii.televipnext.design.uikit.UiWrapFlowLayout;
 import com.magiii.televipnext.core.utils.Utils;
+import com.magiii.televipnext.settings.NativeFeatureNavigator;
+import com.magiii.televipnext.telegram.clients.ClientManager;
 import com.magiii.televipnext.telegram.virtuals.messenger.UserConfig;
 
 import java.util.Map;
@@ -95,10 +101,12 @@ public final class GhostModeSheet {
             LinearLayout exceptionsPage = tabs.pages[1];
 
             final Runnable[] refreshExceptionsHolder = new Runnable[1];
+            final Runnable[] refreshNativeChipHolder = new Runnable[1];
             Runnable notifyAll = () -> {
                 GhostMode.init();
                 GhostConfig.notifyUiStateChanged();
                 if (refreshExceptionsHolder[0] != null) refreshExceptionsHolder[0].run();
+                if (refreshNativeChipHolder[0] != null) refreshNativeChipHolder[0].run();
                 if (onChanged != null) onChanged.run();
             };
 
@@ -107,6 +115,8 @@ public final class GhostModeSheet {
                     Color.rgb(52, 199, 89), UiVectorIcons.ICON_MESSAGES);
 
             addConfigToggleRow(ui, autoReadCard, ConfigManager.markReadAfterSend, OPT_MARK_READ_AFTER_SEND, notifyAll);
+            refreshNativeChipHolder[0] = attachNativeMarkReadChipIfPresent(
+                    activity, autoReadCard, ConfigManager.markReadAfterSend, p, rtl, notifyAll);
             addConfigToggleRow(ui, autoReadCard, ConfigManager.markReadOnReaction, OPT_MARK_READ_ON_REACTION, notifyAll);
             optionsPage.addView(autoReadCard, UiSheetComponents.matchWrap());
 
@@ -172,6 +182,95 @@ public final class GhostModeSheet {
                 },
                 onChanged,
                 true);
+    }
+
+    private static Runnable attachNativeMarkReadChipIfPresent(
+            Activity activity,
+            LinearLayout card,
+            ConfigItem item,
+            UiDesign.Palette p,
+            boolean rtl,
+            Runnable notifyAll) {
+        if (item == null || !item.hasNativeEquivalent()) {
+            return null;
+        }
+        NativeFeatureTarget target = item.getNativeTarget();
+        if (target == null) return null;
+        boolean jumpable = target.isJumpable();
+        boolean hasBinding = target.nativeConfigBinding != null;
+        String clientName = ClientManager.getCurrentDisplayName(activity);
+
+        LinearLayout chipHolder = new LinearLayout(activity);
+        chipHolder.setOrientation(LinearLayout.HORIZONTAL);
+        chipHolder.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
+        int padH = AndroidHelpers.dp(activity, 16);
+        chipHolder.setPadding(padH, 0, padH, AndroidHelpers.dp(activity, 10));
+
+        UiDesign.InlineBadge badge = UiDesign.createInlineBadge(
+                activity,
+                jumpable ? UiVectorIcons.openInClientIcon(p.nativeChipText, rtl) : null,
+                null,
+                rtl);
+        chipHolder.addView(badge.root, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        card.addView(chipHolder, UiSheetComponents.matchWrap());
+
+        Runnable refresh = () -> {
+            if (!jumpable && !hasBinding) {
+                badge.label.setText(Translator.get(Keys.NativeBuiltInHintNoJump, clientName));
+                badge.applyColors(p.nativeMutedPillBg, Color.TRANSPARENT, p.textMuted);
+                return;
+            }
+            Boolean nativeOn = NativeConfigController.getNativeEnabled(activity, target);
+            if (Boolean.TRUE.equals(nativeOn)) {
+                badge.label.setText(Translator.get(Keys.NativeBuiltInHintOn, clientName));
+                if (item.isEnable()) {
+                    badge.applyColors(p.nativeChipConflictBg, p.nativeChipConflictBorder, p.nativeChipConflictText);
+                } else {
+                    badge.applyColors(p.nativeChipOnBg, p.nativeChipOnBorder, p.nativeChipOnText);
+                }
+            } else if (Boolean.FALSE.equals(nativeOn)) {
+                badge.label.setText(Translator.get(Keys.NativeBuiltInHintOff, clientName));
+                badge.applyColors(p.nativeChipOffBg, p.nativeChipOffBorder, p.nativeChipOffText);
+            } else {
+                badge.label.setText(Translator.get(Keys.NativeBuiltInHint, clientName));
+                badge.applyColors(p.nativeChipBg, p.nativeChipBorder, p.nativeChipText);
+            }
+        };
+        refresh.run();
+
+        if (jumpable || hasBinding) {
+            badge.root.setForeground(UiDesign.createPillRippleOverlay(p.ripple, AndroidHelpers.dp(activity, 7)));
+            UiDesign.attachPressScale(badge.root);
+            badge.root.setOnClickListener(v -> {
+                Boolean current = hasBinding ? NativeConfigController.getNativeEnabled(activity, target) : null;
+                if (current != null) {
+                    boolean next = !current;
+                    if (NativeConfigController.setNativeEnabled(activity, target, next)) {
+                        if (next && !ConfigManager.isAllowNativeClientFeatures() && item.isEnable()) {
+                            item.setEnable(false);
+                        }
+                        v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+                        Toast.makeText(activity,
+                                Translator.get(next ? Keys.NativeQuickToggledOn : Keys.NativeQuickToggledOff, clientName),
+                                Toast.LENGTH_SHORT).show();
+                        notifyAll.run();
+                        return;
+                    }
+                }
+                if (jumpable) {
+                    NativeFeatureNavigator.navigate(activity, target, clientName);
+                }
+            });
+            badge.root.setOnLongClickListener(v -> {
+                if (jumpable) {
+                    NativeFeatureNavigator.navigate(activity, target, clientName);
+                    return true;
+                }
+                return false;
+            });
+        }
+        return refresh;
     }
 
     private static LinearLayout buildModeCard(

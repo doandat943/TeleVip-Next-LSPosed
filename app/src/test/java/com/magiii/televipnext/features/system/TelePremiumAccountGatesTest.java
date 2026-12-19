@@ -132,10 +132,10 @@ public class TelePremiumAccountGatesTest {
                 FakeObfuscatedArrayUserConfig.class, ClientManager.Client.iMeWeb));
         ObfuscationManager.setCurrentForTest(null);
 
-        // SparseArray clients: Nagram=128, Momogram=4, Telegraph=16 (fallback when null/unreadable), mapped Nagram=128
+        // SparseArray clients: Nagram=128, Momogram=16 (dynamic), Telegraph=16 (dynamic), mapped Nagram=128
         assertEquals(128, UserConfig.resolveMaxAccountCountFromClass(
                 FakeSparseArrayUserConfig.class, ClientManager.Client.Nagram));
-        assertEquals(4, UserConfig.resolveMaxAccountCountFromClass(
+        assertEquals(16, UserConfig.resolveMaxAccountCountFromClass(
                 FakeSparseArrayUserConfig.class, ClientManager.Client.Momogram));
         assertEquals(16, UserConfig.resolveMaxAccountCountFromClass(
                 FakeSparseArrayUserConfig.class, ClientManager.Client.Telegraph));
@@ -146,9 +146,6 @@ public class TelePremiumAccountGatesTest {
                 ClientObfuscationData.fromMaps(nagramClasses, null, null, null));
         assertEquals(128, UserConfig.resolveMaxAccountCountFromClass(
                 FakeSparseArrayUserConfig.class, null));
-        // Momogram explicitly stays at 4 even if tested directly
-        assertEquals(4, UserConfig.resolveMaxAccountCountFromClass(
-                FakeSparseArrayUserConfig.class, ClientManager.Client.Momogram));
         ObfuscationManager.setCurrentForTest(null);
 
         // MAX_ACCOUNT_COUNT and empty fallbacks

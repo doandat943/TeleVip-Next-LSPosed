@@ -81,9 +81,7 @@ public class ConfigItemNativeOverrideTest {
                 ClientManager.Client.Telegram,
                 ClientManager.Client.TelegramWeb,
                 ClientManager.Client.TelegramBeta,
-                ClientManager.Client.Nicegram,
-                ClientManager.Client.XPlus,
-                ClientManager.Client.Turrit
+                ClientManager.Client.XPlus
         };
         for (ClientManager.Client client : noNativeClients) {
             assertFalse("Expected no native features for " + client,
@@ -109,7 +107,9 @@ public class ConfigItemNativeOverrideTest {
                 ClientManager.Client.AyuGram,
                 ClientManager.Client.NagramXTurbo,
                 ClientManager.Client.Hihigram,
-                ClientManager.Client.Nullgram
+                ClientManager.Client.Nullgram,
+                ClientManager.Client.Nicegram,
+                ClientManager.Client.Turrit
         };
         for (ClientManager.Client client : nativeClients) {
             assertTrue("Expected native features for " + client,
@@ -247,10 +247,10 @@ public class ConfigItemNativeOverrideTest {
     }
 
     @Test
-    public void nagramXfMarksOnlyLocalPremiumAsNative() {
+    public void nagramXfMarksLocalPremiumAndUnlimitedPinnedAsNative() {
         assertNotNull(NativeFeatureRegistry.resolve(ClientManager.Client.NagramXF, Keys.LocalPremium));
+        assertNotNull(NativeFeatureRegistry.resolve(ClientManager.Client.NagramXF, Keys.UnlimitedPinnedChats));
         assertNull(NativeFeatureRegistry.resolve(ClientManager.Client.NagramXF, Keys.CustomDefaultFolder));
-        assertNull(NativeFeatureRegistry.resolve(ClientManager.Client.NagramXF, Keys.UnlimitedPinnedChats));
     }
 
     @Test
@@ -286,7 +286,9 @@ public class ConfigItemNativeOverrideTest {
                 Keys.HideSeenPrivateChat, Keys.HideSeenChannel,
                 Keys.ShowDeletedPrivate, Keys.HideUpdateApp,
                 Keys.LocalPremium, Keys.UnlockContentSaving,
-                Keys.BottomBarTabs, Keys.AlwaysShowDownloads
+                Keys.BottomBarTabs, Keys.AlwaysShowDownloads,
+                Keys.MessageFilters, Keys.DisableNextChannel,
+                Keys.DisableNextTopic, Keys.RevealSpoilers
         };
         for (String key : nativeKeys) {
             NativeFeatureTarget target = NativeFeatureRegistry.resolve(ClientManager.Client.EntinyGram, key);
@@ -297,7 +299,7 @@ public class ConfigItemNativeOverrideTest {
 
         String[] exclusiveKeys = {
                 Keys.MediaFileSize, Keys.ShowMessageID,
-                Keys.DisableNextChannel, Keys.AlwaysShowProxy, Keys.Calendar,
+                Keys.DisableStoriesPosting, Keys.AlwaysShowProxy, Keys.Calendar,
                 Keys.ForwardAttribution, Keys.FixTLError,
                 Keys.CustomDefaultFolder
         };
@@ -312,14 +314,18 @@ public class ConfigItemNativeOverrideTest {
         ClientManager.Client[] toggleableClients = {
                 ClientManager.Client.Cherrygram,
                 ClientManager.Client.ExteraGram,
+                ClientManager.Client.AyuGram,
                 ClientManager.Client.Nagram,
                 ClientManager.Client.NagramXF,
+                ClientManager.Client.NagramXTurbo,
+                ClientManager.Client.Hihigram,
                 ClientManager.Client.Nekogram,
                 ClientManager.Client.Momogram,
                 ClientManager.Client.iMe,
                 ClientManager.Client.iMeWeb,
                 ClientManager.Client.TelegramPlus,
-                ClientManager.Client.EntinyGram
+                ClientManager.Client.EntinyGram,
+                ClientManager.Client.Nicegram
         };
         for (ClientManager.Client client : toggleableClients) {
             NativeFeatureTarget target = NativeFeatureRegistry.resolve(client, Keys.ShowUserID);
@@ -331,9 +337,9 @@ public class ConfigItemNativeOverrideTest {
         for (ClientManager.Client client : new ClientManager.Client[]{
                 ClientManager.Client.Cherrygram,
                 ClientManager.Client.Nagram,
-                ClientManager.Client.NagramXF,
                 ClientManager.Client.Momogram,
-                ClientManager.Client.TelegramPlus
+                ClientManager.Client.TelegramPlus,
+                ClientManager.Client.Nicegram
         }) {
             NativeFeatureTarget target = NativeFeatureRegistry.resolve(client, Keys.ShowUserID);
             assertNotNull("Expected NativeConfigBinding for " + client, target.nativeConfigBinding);
@@ -343,6 +349,10 @@ public class ConfigItemNativeOverrideTest {
         // Multi-mode (int/enum) clients support read + quick-disable (tap-to-open when OFF)
         for (ClientManager.Client client : new ClientManager.Client[]{
                 ClientManager.Client.ExteraGram,
+                ClientManager.Client.AyuGram,
+                ClientManager.Client.NagramXF,
+                ClientManager.Client.NagramXTurbo,
+                ClientManager.Client.Hihigram,
                 ClientManager.Client.Nekogram,
                 ClientManager.Client.iMe,
                 ClientManager.Client.iMeWeb,
@@ -359,11 +369,11 @@ public class ConfigItemNativeOverrideTest {
                 ClientManager.Client.TelegramWeb,
                 ClientManager.Client.TelegramBeta,
                 ClientManager.Client.forkgram,
-                ClientManager.Client.Nicegram,
                 ClientManager.Client.Turrit,
                 ClientManager.Client.Telegraph,
                 ClientManager.Client.XPlus,
-                ClientManager.Client.Mercurygram
+                ClientManager.Client.Mercurygram,
+                ClientManager.Client.Nullgram
         };
         for (ClientManager.Client client : activeClients) {
             assertNull("Expected ShowUserID active (not native-locked) for " + client,
@@ -388,5 +398,39 @@ public class ConfigItemNativeOverrideTest {
                 .fallback(present)
                 .build();
         assertEquals(present, NativeMutualExclusionEngine.resolveAvailableTarget(fallbackToPresent, cl));
+
+        // Registry launch modes also validate registry class existence and fall back cleanly
+        NativeFeatureTarget missingRegistry = NativeFeatureTarget.exteraRegistry("hideStories")
+                .fallback(present)
+                .build();
+        assertEquals(present, NativeMutualExclusionEngine.resolveAvailableTarget(missingRegistry, cl));
+
+        // Optional target with an unmapped static cache key is skipped on older client builds
+        NativeFeatureTarget optionalUnmappedCache = NativeFeatureTarget.fragment(ConfigItemNativeOverrideTest.class.getName())
+                .optionalInFlavor()
+                .nativeConfig(NativeConfigBinding.sharedPrefsBool("globalConfig", "alwaysShowDownloadIcon", false)
+                        .withStaticCache(NativeMappingKeys.NULLGRAM_ALWAYS_SHOW_DOWNLOAD_ICON))
+                .build();
+        assertNull(NativeMutualExclusionEngine.resolveAvailableTarget(optionalUnmappedCache, cl));
+    }
+
+    @Test
+    public void unifiedNativeChildrenTargetRejectsDistinctBindingsSharingSameDestination() {
+        NativeFeatureTarget child1Target = NativeFeatureTarget.entinyRegistry("hide-stories")
+                .nativeConfig(NativeConfigBinding.inuConfigItem("desu.inugram.InuConfig", "hide_stories"))
+                .build();
+        NativeFeatureTarget child2Target = NativeFeatureTarget.entinyRegistry("hide-stories")
+                .nativeConfig(NativeConfigBinding.inuConfigItem("desu.inugram.InuConfig", "hide_story_avatars"))
+                .build();
+
+        ConfigItem child1 = new ConfigItem(ConfigItem.SWITCH, Keys.HideStoriesChatList, true, null)
+                .setNativeTarget(child1Target);
+        ConfigItem child2 = new ConfigItem(ConfigItem.SWITCH, Keys.HideStoriesRings, true, null)
+                .setNativeTarget(child2Target);
+        ConfigItem parent = new ConfigItem(ConfigItem.EXPANDABLE_SWITCH, Keys.HideStories,
+                Arrays.asList(child1, child2));
+
+        assertTrue(child1Target.hasSameDestination(child2Target));
+        assertNull(parent.getUnifiedNativeEquivalentChildrenTarget());
     }
 }

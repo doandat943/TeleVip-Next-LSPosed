@@ -143,7 +143,7 @@ final class NativeFeatureChipController {
         }
         refreshNativeChipStates();
         if (disabledAnyNative) {
-            ConfigManager.refreshLiveUiForKey(item.getKey());
+            refreshLiveUiForItemAndChildren(item);
             host.showToast(
                     Translator.get(Keys.NativeQuickToggledOff, getClientDisplayName()),
                     1600L);
@@ -248,12 +248,25 @@ final class NativeFeatureChipController {
                     .start();
         }
         refreshNativeChipStates();
-        ConfigManager.refreshLiveUiForKey(handle.item != null ? handle.item.getKey() : null);
+        refreshLiveUiForItemAndChildren(handle.item);
         host.showToast(
                 Translator.get(next ? Keys.NativeQuickToggledOn : Keys.NativeQuickToggledOff,
                         getClientDisplayName()),
                 1600L);
         return true;
+    }
+
+    private static void refreshLiveUiForItemAndChildren(ConfigItem item) {
+        if (item == null) return;
+        ConfigManager.refreshLiveUiForKey(item.getKey());
+        List<ConfigItem> children = item.getChildren();
+        if (children != null) {
+            for (ConfigItem child : children) {
+                if (child != null && child.getKey() != null) {
+                    ConfigManager.refreshLiveUiForKey(child.getKey());
+                }
+            }
+        }
     }
 
     private String getClientDisplayName() {
