@@ -29,7 +29,6 @@ public final class SendMessagePipeline {
     public static final int PRIORITY_SAVE_EDITS = 250;
     public static final int PRIORITY_MENTION_BY_ID = 300;
     public static final int PRIORITY_CLEAN_LINKS = 350;
-    public static final int PRIORITY_COMPOSE_TRANSLATE = 400;
     public static final int PRIORITY_AUTO_SPLIT = 500;
 
     private static final AtomicLong NEXT_SEQ = new AtomicLong(0L);

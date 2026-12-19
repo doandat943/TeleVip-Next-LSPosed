@@ -70,8 +70,6 @@ public final class TranslatorConfig {
         public boolean bilingualMode = false;
         public boolean alwaysShowTranslate = false;
         public int contextWindow = 5;
-        public boolean translateBeforeSend = false;
-        public boolean translateBeforeSendReview = true;
         public boolean forceGlobalTranslate = false;
         public boolean showComposeTranslateButton = false;
         public boolean bubbleTranslateEnabled = false;
@@ -81,9 +79,9 @@ public final class TranslatorConfig {
         /** Ephemeral per-chat AI model override applied at runtime; never persisted in global JSON. */
         public transient AiModelRef aiModelOverride;
 
-        /** Returns {@code true} when any compose-bar or auto-send translation feature is active. */
+        /** Returns {@code true} when the compose-bar quick translate button is enabled. */
         public boolean isComposeFeatureActive() {
-            return showComposeTranslateButton || translateBeforeSend;
+            return showComposeTranslateButton;
         }
 
         /** Returns {@code true} when any feature that invokes the translation engine is active. */
@@ -112,8 +110,6 @@ public final class TranslatorConfig {
             s.bilingualMode = bilingualMode;
             s.alwaysShowTranslate = alwaysShowTranslate;
             s.contextWindow = contextWindow;
-            s.translateBeforeSend = translateBeforeSend;
-            s.translateBeforeSendReview = translateBeforeSendReview;
             s.forceGlobalTranslate = forceGlobalTranslate;
             s.showComposeTranslateButton = showComposeTranslateButton;
             s.bubbleTranslateEnabled = bubbleTranslateEnabled;

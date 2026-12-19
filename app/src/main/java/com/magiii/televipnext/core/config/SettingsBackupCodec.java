@@ -1153,8 +1153,6 @@ public final class SettingsBackupCodec {
         obj.addProperty("bilingual_mode", state.bilingualMode);
         obj.addProperty("always_show_translate", state.alwaysShowTranslate);
         obj.addProperty("context_window", state.contextWindow);
-        obj.addProperty("translate_before_send", state.translateBeforeSend);
-        obj.addProperty("translate_before_send_review", state.translateBeforeSendReview);
         obj.addProperty("force_global_translate", state.forceGlobalTranslate);
         obj.addProperty("show_compose_translate_button", state.showComposeTranslateButton);
         obj.addProperty("bubble_translate_enabled", state.bubbleTranslateEnabled);
@@ -1180,8 +1178,6 @@ public final class SettingsBackupCodec {
         s.bilingualMode = getBoolean(obj, "bilingual_mode", false);
         s.alwaysShowTranslate = getBoolean(obj, "always_show_translate", false);
         s.contextWindow = getInt(obj, "context_window", 5);
-        s.translateBeforeSend = getBoolean(obj, "translate_before_send", false);
-        s.translateBeforeSendReview = getBoolean(obj, "translate_before_send_review", true);
         boolean legacyFallbackDefault = (ver < 2 && s.enabled);
         s.forceGlobalTranslate = getBoolean(obj, "force_global_translate", legacyFallbackDefault);
         s.showComposeTranslateButton = getBoolean(obj, "show_compose_translate_button", legacyFallbackDefault);

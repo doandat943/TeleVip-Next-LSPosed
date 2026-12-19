@@ -1138,10 +1138,6 @@ public class Keys {
     public static final String TranslatorContextWindowDesc = "TranslatorContextWindowDesc";
     public static final String TranslatorPromptHint = "TranslatorPromptHint";
     public static final String TranslatorBeforeSend = "TranslatorBeforeSend";
-    public static final String TranslatorBeforeSendDesc = "TranslatorBeforeSendDesc";
-    public static final String TranslatorBeforeSendReview = "TranslatorBeforeSendReview";
-    public static final String TranslatorBeforeSendReviewDesc = "TranslatorBeforeSendReviewDesc";
-    public static final String TranslatorBeforeSendAuto = "TranslatorBeforeSendAuto";
     public static final String TranslatorBeforeSendDraft = "TranslatorBeforeSendDraft";
     public static final String TranslatorBeforeSendSelection = "TranslatorBeforeSendSelection";
     public static final String TranslatorBeforeSendSelectionToast = "TranslatorBeforeSendSelectionToast";
@@ -2110,8 +2106,6 @@ public class Keys {
     public static final String ChatComposerCropFailedToast = "ChatComposerCropFailedToast";
     public static final String CleanLinksClearUrlsResetConfirm = "CleanLinksClearUrlsResetConfirm";
     public static final String CommonConfirm = "CommonConfirm";
-    public static final String ComposeTranslateEmptyToast = "ComposeTranslateEmptyToast";
-    public static final String ComposeTranslateFailedNotSentToast = "ComposeTranslateFailedNotSentToast";
     public static final String ComposeTranslateFailedToast = "ComposeTranslateFailedToast";
     public static final String CustomFontImportingToast = "CustomFontImportingToast";
     public static final String CustomFontResetConfirm = "CustomFontResetConfirm";

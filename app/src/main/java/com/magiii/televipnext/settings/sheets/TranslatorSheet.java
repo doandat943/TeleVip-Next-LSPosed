@@ -98,10 +98,6 @@ public final class TranslatorSheet {
             UiOptionSpec.of("AlwaysShow", Keys.TranslatorAlwaysShow, Keys.TranslatorAlwaysShowDesc);
     private static final UiOptionSpec OPT_COMPOSE_BUTTON =
             UiOptionSpec.of("ComposeButton", Keys.TranslatorComposeButton, Keys.TranslatorComposeBtnDesc);
-    private static final UiOptionSpec OPT_BEFORE_SEND =
-            UiOptionSpec.of("BeforeSend", Keys.TranslatorBeforeSend, Keys.TranslatorBeforeSendDesc);
-    private static final UiOptionSpec OPT_BEFORE_SEND_REVIEW =
-            UiOptionSpec.of("BeforeSendReview", Keys.TranslatorBeforeSendReview, Keys.TranslatorBeforeSendReviewDesc);
     private static final UiOptionSpec OPT_LIVE_TEST =
             UiOptionSpec.of("LiveTest", Keys.TranslatorSectionTest);
 
@@ -117,8 +113,6 @@ public final class TranslatorSheet {
                     OPT_BUBBLE_TRANSLATE_HOLD_MS,
                     OPT_DEEP_AI_MODEL,
                     OPT_COMPOSE_BUTTON,
-                    OPT_BEFORE_SEND,
-                    OPT_BEFORE_SEND_REVIEW,
                     OPT_ENABLE,
                     OPT_PROVIDER,
                     OPT_FAST_AI_MODEL,
@@ -394,7 +388,7 @@ public final class TranslatorSheet {
                     true);
             bubbleCard.addView(bubbleSubCard, UiSheetComponents.matchWrap());
 
-            // Translate Before Send Card (Tab 0)
+            // Composer Draft Translate Card (Tab 0)
             ui.sectionHeader(composeCard, Keys.TranslatorBeforeSend,
                     Color.rgb(120, 92, 246), UiVectorIcons.ICON_MESSAGES);
             ui.toggle(
@@ -404,33 +398,8 @@ public final class TranslatorSheet {
                         captureCredentialEdits.getAsBoolean();
                         working.showComposeTranslateButton = next;
                     },
-                    persistStateAsync,
+                    persistBubbleStateAsync,
                     true);
-
-            LinearLayout reviewWrap = new LinearLayout(activity);
-            reviewWrap.setOrientation(LinearLayout.VERTICAL);
-            ui.toggle(
-                    reviewWrap, OPT_BEFORE_SEND_REVIEW,
-                    () -> working.translateBeforeSendReview,
-                    next -> {
-                        captureCredentialEdits.getAsBoolean();
-                        working.translateBeforeSendReview = next;
-                    },
-                    persistStateAsync,
-                    true);
-            reviewWrap.setVisibility(working.translateBeforeSend ? View.VISIBLE : View.GONE);
-
-            ui.toggle(
-                    composeCard, OPT_BEFORE_SEND,
-                    () -> working.translateBeforeSend,
-                    next -> {
-                        captureCredentialEdits.getAsBoolean();
-                        working.translateBeforeSend = next;
-                        reviewWrap.setVisibility(next ? View.VISIBLE : View.GONE);
-                    },
-                    persistStateAsync,
-                    true);
-            composeCard.addView(reviewWrap, UiSheetComponents.matchWrap());
 
             // =================================================================
             // TAB 1: ENGINE & TEST

@@ -37,27 +37,9 @@ public class ComposeTranslateSelectionTest {
 
     @Test
     public void shouldApplyAsyncDraftGuardsConcurrentUserEdits() {
-        assertTrue(ComposeTranslateHooks.shouldApplyAsyncDraft("hello", "hello", false));
-        assertFalse(ComposeTranslateHooks.shouldApplyAsyncDraft("hello", "hello world", false));
-        assertFalse(ComposeTranslateHooks.shouldApplyAsyncDraft("hello", "", false));
-        assertTrue(ComposeTranslateHooks.shouldApplyAsyncDraft("hello", "", true));
-        assertFalse(ComposeTranslateHooks.shouldApplyAsyncDraft(null, "", true));
-    }
-
-    @Test
-    public void isAlreadyTranslatedDraftNormalizesWhitespaceAndNewlines() {
-        assertTrue(ComposeTranslateHooks.isAlreadyTranslatedDraft("Hello world  ", "Hello world"));
-        assertTrue(ComposeTranslateHooks.isAlreadyTranslatedDraft("Line 1\r\nLine 2\n", "Line 1\nLine 2"));
-        assertFalse(ComposeTranslateHooks.isAlreadyTranslatedDraft("   ", "Hello"));
-        assertFalse(ComposeTranslateHooks.isAlreadyTranslatedDraft(null, "Hello"));
-        assertFalse(ComposeTranslateHooks.isAlreadyTranslatedDraft("Hello", "Hola"));
-    }
-
-    @Test
-    public void shouldDispatchImmediatelyOnReviewDetectsNoOpOrEmptyTranslations() {
-        assertTrue(ComposeTranslateHooks.shouldDispatchImmediatelyOnReview("Hello", "Hello "));
-        assertTrue(ComposeTranslateHooks.shouldDispatchImmediatelyOnReview("Hello", ""));
-        assertTrue(ComposeTranslateHooks.shouldDispatchImmediatelyOnReview("Hello", null));
-        assertFalse(ComposeTranslateHooks.shouldDispatchImmediatelyOnReview("Xin chào", "Hello"));
+        assertTrue(ComposeTranslateHooks.shouldApplyAsyncDraft("hello", "hello"));
+        assertFalse(ComposeTranslateHooks.shouldApplyAsyncDraft("hello", "hello world"));
+        assertFalse(ComposeTranslateHooks.shouldApplyAsyncDraft("hello", ""));
+        assertFalse(ComposeTranslateHooks.shouldApplyAsyncDraft(null, ""));
     }
 }

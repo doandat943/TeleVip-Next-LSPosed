@@ -16,14 +16,13 @@ import static org.junit.Assert.assertTrue;
 public class ChatTranslatePrefsTest {
 
     @Test
-    public void parsesLegacyAutoAndLangEntriesCleanly() {
+    public void parsesScopedAndUnscopedLangEntriesCleanly() {
         Map<String, ChatTranslatePrefs.Entry> map = ChatTranslatePrefs.parseJson(
-                "{\"12345\":{\"auto\":true,\"lang\":\"es\"},\"0:-100999\":{\"auto\":false,\"lang\":\"vi\"}}");
+                "{\"12345\":{\"lang\":\"es\"},\"0:-100999\":{\"lang\":\"vi\"}}");
         assertEquals(2, map.size());
 
         ChatTranslatePrefs.Entry legacy = map.get("12345");
         assertNotNull(legacy);
-        assertTrue(legacy.auto);
         assertEquals("es", legacy.lang);
         assertEquals("", legacy.inLang);
         assertEquals("", legacy.provider);
@@ -32,14 +31,13 @@ public class ChatTranslatePrefsTest {
 
         ChatTranslatePrefs.Entry scoped = map.get("0:-100999");
         assertNotNull(scoped);
-        assertFalse(scoped.auto);
         assertEquals("vi", scoped.lang);
     }
 
     @Test
     public void roundTripsFullPerChatOverrideWithProviderAndAiModel() {
         ChatTranslatePrefs.Entry entry = new ChatTranslatePrefs.Entry(
-                true, "en", "vi", TranslatorConfig.PROVIDER_OPENAI, "prov_1", "gpt-5-mini");
+                "en", "vi", TranslatorConfig.PROVIDER_OPENAI, "prov_1", "gpt-5-mini");
         assertTrue(entry.hasIncomingOrEngineOverride());
         assertEquals(new AiModelRef("prov_1", "gpt-5-mini"), entry.getAiModelRef());
 
@@ -50,7 +48,6 @@ public class ChatTranslatePrefsTest {
 
         ChatTranslatePrefs.Entry out = parsed.get("0:-100123");
         assertNotNull(out);
-        assertTrue(out.auto);
         assertEquals("en", out.lang);
         assertEquals("vi", out.inLang);
         assertEquals(TranslatorConfig.PROVIDER_OPENAI, out.provider);
@@ -60,20 +57,20 @@ public class ChatTranslatePrefsTest {
     @Test
     public void dropsInvalidProviderAndPartialAiRef() {
         ChatTranslatePrefs.Entry bad = new ChatTranslatePrefs.Entry(
-                false, "", "ja", "nonexistent_engine", "prov_only", "");
+                "", "ja", "nonexistent_engine", "prov_only", "");
         assertEquals("", bad.provider);
         assertNull(bad.getAiModelRef());
         assertEquals("ja", bad.inLang);
         assertFalse(bad.isEmpty());
 
-        ChatTranslatePrefs.Entry empty = new ChatTranslatePrefs.Entry(false, "", "", "bad", "", "orphan_model");
+        ChatTranslatePrefs.Entry empty = new ChatTranslatePrefs.Entry("", "", "bad", "", "orphan_model");
         assertTrue(empty.isEmpty());
     }
 
     @Test
     public void roundTripsTelegramPerChatProviderOverride() {
         ChatTranslatePrefs.Entry entry = new ChatTranslatePrefs.Entry(
-                false, "", "vi", TranslatorConfig.PROVIDER_TELEGRAM, "", "");
+                "", "vi", TranslatorConfig.PROVIDER_TELEGRAM, "", "");
         assertTrue(entry.hasIncomingOrEngineOverride());
         assertEquals(TranslatorConfig.PROVIDER_TELEGRAM, entry.provider);
 

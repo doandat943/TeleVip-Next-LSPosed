@@ -19,9 +19,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * Single source of truth for per-chat translation overrides (incoming target language, outgoing
- * target language, auto-translate before send, engine provider, and AI model override).
- * Persisted under {@link Keys#TranslatorOutgoingData} with full compatibility for existing
- * {@code {"auto":...,"lang":...}} entries.
+ * target language, engine provider, and AI model override).
+ * Persisted under {@link Keys#TranslatorOutgoingData}.
  */
 public final class ChatTranslatePrefs {
 
@@ -33,7 +32,6 @@ public final class ChatTranslatePrefs {
     private static volatile LinkedHashMap<String, Entry> cache;
 
     public static final class Entry {
-        public boolean auto;
         /** Outgoing target language code (empty = inherit default). */
         public String lang;
         /** Incoming target language code for chat/bubble/deep translate (empty = inherit default). */
@@ -46,11 +44,10 @@ public final class ChatTranslatePrefs {
         public String aiModel;
 
         public Entry() {
-            this(false, "", "", "", "", "");
+            this("", "", "", "", "");
         }
 
-        public Entry(boolean auto, String lang, String inLang, String provider, String aiProv, String aiModel) {
-            this.auto = auto;
+        public Entry(String lang, String inLang, String provider, String aiProv, String aiModel) {
             this.lang = trim(lang);
             this.inLang = trim(inLang);
             this.provider = normalizeProviderOverride(provider);
@@ -63,7 +60,7 @@ public final class ChatTranslatePrefs {
         }
 
         public Entry copy() {
-            return new Entry(auto, lang, inLang, provider, aiProv, aiModel);
+            return new Entry(lang, inLang, provider, aiProv, aiModel);
         }
 
         public AiModelRef getAiModelRef() {
@@ -81,8 +78,7 @@ public final class ChatTranslatePrefs {
         }
 
         public boolean isEmpty() {
-            return !auto
-                    && lang.isEmpty()
+            return lang.isEmpty()
                     && inLang.isEmpty()
                     && provider.isEmpty()
                     && (aiProv.isEmpty() || aiModel.isEmpty());
@@ -209,7 +205,6 @@ public final class ChatTranslatePrefs {
                     if (!isValidKey(key) || !e.getValue().isJsonObject()) continue;
                     JsonObject obj = e.getValue().getAsJsonObject();
                     Entry parsed = new Entry(
-                            getBool(obj, "auto"),
                             getStr(obj, "lang"),
                             getStr(obj, "inLang"),
                             getStr(obj, "provider"),
@@ -230,7 +225,6 @@ public final class ChatTranslatePrefs {
             Entry v = e.getValue();
             if (v == null || v.isEmpty()) continue;
             JsonObject obj = new JsonObject();
-            if (v.auto) obj.addProperty("auto", true);
             if (!v.lang.isEmpty()) obj.addProperty("lang", v.lang);
             if (!v.inLang.isEmpty()) obj.addProperty("inLang", v.inLang);
             if (!v.provider.isEmpty()) obj.addProperty("provider", v.provider);
@@ -286,10 +280,6 @@ public final class ChatTranslatePrefs {
             if (p.equals(clean)) return p;
         }
         return "";
-    }
-
-    private static boolean getBool(JsonObject obj, String key) {
-        return obj.has(key) && obj.get(key).isJsonPrimitive() && obj.get(key).getAsBoolean();
     }
 
     private static String getStr(JsonObject obj, String key) {
