@@ -28,6 +28,8 @@ public class TelePremium {
 
     private static volatile boolean userConfigHookInstalled = false;
     private static volatile boolean forkPremiumHookInstalled = false;
+    private static volatile boolean iMeAnyAccountHookInstalled = false;
+    private static volatile boolean nagramExtendedHookInstalled = false;
     private static volatile boolean fileTransferScopeHooksInstalled = false;
 
     public static void enterRealPremiumScope() {
@@ -106,12 +108,23 @@ public class TelePremium {
                 && ConfigManager.localPremium.isEnable();
     }
 
+    public static boolean shouldUnlockForkAccountGate(
+            boolean localPremiumEnabled,
+            boolean inRealPremiumScope) {
+        return localPremiumEnabled && !inRealPremiumScope;
+    }
+
     public static void init() {
         ensureUserConfigHookInstalled();
         StoryPostingPremiumGuard.init();
         LocalPremiumServerGuard.init();
-        UnlockAccountLimit.init();
         hookFileTransferRealPremiumScopes();
+        hookIMeForkPremiumPreference();
+        hookIMeForkPremiumHelper();
+        hookNagramExtendedAccounts();
+    }
+
+    private static void hookIMeForkPremiumPreference() {
         if (forkPremiumHookInstalled) return;
         try {
             boolean isIMeClient = ClientManager.is(ClientManager.Client.iMe)
@@ -121,7 +134,7 @@ public class TelePremium {
                     isIMeClient ? "com.iMe.storage.data.locale.prefs.impl.ForkPremiumPreference" : null);
             if (forkPremiumPrefCls == null) return;
 
-            Method isPremMethod = UnlockAccountLimit.resolveBooleanMethod(
+            Method isPremMethod = resolveBooleanMethod(
                     forkPremiumPrefCls,
                     MappingKeys.OWNER_IME_FORK_PREMIUM_PREFERENCE,
                     MappingKeys.METHOD_IS_PREMIUM,
@@ -131,7 +144,7 @@ public class TelePremium {
                 HMethod.hookMethod(isPremMethod, new BaseMethodHook() {
                     @Override
                     protected void beforeMethod(MethodHookParam param) {
-                        if (isLocalPremiumEnabled()) {
+                        if (shouldUnlockForkAccountGate(isLocalPremiumEnabled(), isInRealPremiumScope())) {
                             param.setResult(true);
                         }
                     }
@@ -141,6 +154,105 @@ public class TelePremium {
             forkPremiumHookInstalled = false;
             Logger.e(t);
         }
+    }
+
+    /**
+     * Hooks iMe's {@code ForkPremiumHelper#anyAccountHasPremium()}, which reads an in-memory
+     * per-user {@code ConcurrentHashMap} cache before falling back to {@code ForkPremiumPreference#isPremium()}.
+     */
+    private static void hookIMeForkPremiumHelper() {
+        if (iMeAnyAccountHookInstalled) return;
+        try {
+            boolean isIMeClient = ClientManager.is(ClientManager.Client.iMe)
+                    || ClientManager.is(ClientManager.Client.iMeWeb);
+            Class<?> helperCls = ClassLoad.getMappedClass(
+                    MappingKeys.OWNER_IME_FORK_PREMIUM_HELPER,
+                    isIMeClient ? "com.iMe.utils.helper.ForkPremiumHelper" : null);
+            if (helperCls == null) return;
+
+            Method target = resolveBooleanMethod(
+                    helperCls,
+                    MappingKeys.OWNER_IME_FORK_PREMIUM_HELPER,
+                    MappingKeys.METHOD_IME_ANY_ACCOUNT_HAS_PREMIUM,
+                    null);
+            if (target == null) return;
+
+            iMeAnyAccountHookInstalled = true;
+            HMethod.hookMethod(target, new BaseMethodHook() {
+                @Override
+                protected void beforeMethod(MethodHookParam param) {
+                    if (shouldUnlockForkAccountGate(isLocalPremiumEnabled(), isInRealPremiumScope())) {
+                        param.setResult(true);
+                    }
+                }
+            });
+        } catch (Throwable t) {
+            iMeAnyAccountHookInstalled = false;
+            Logger.e(t);
+        }
+    }
+
+    /**
+     * Hooks Nagram's {@code NagramExtendedAccounts#check(boolean)} gate (checks {@code nekoremoteconfig}
+     * {@code "extended"} independently of {@code UserConfig#isPremium()}).
+     */
+    private static void hookNagramExtendedAccounts() {
+        if (nagramExtendedHookInstalled) return;
+        try {
+            Class<?> extCls = ClassLoad.getMappedClass(MappingKeys.OWNER_NAGRAM_EXTENDED_ACCOUNTS, null);
+            if (extCls == null) return;
+
+            Method target = resolveBooleanMethod(
+                    extCls,
+                    MappingKeys.OWNER_NAGRAM_EXTENDED_ACCOUNTS,
+                    MappingKeys.METHOD_CHECK,
+                    null,
+                    boolean.class);
+            if (target == null) return;
+
+            nagramExtendedHookInstalled = true;
+            HMethod.hookMethod(target, new BaseMethodHook() {
+                @Override
+                protected void beforeMethod(MethodHookParam param) {
+                    if (shouldUnlockForkAccountGate(isLocalPremiumEnabled(), isInRealPremiumScope())) {
+                        param.setResult(true);
+                    }
+                }
+            });
+        } catch (Throwable t) {
+            nagramExtendedHookInstalled = false;
+            Logger.e(t);
+        }
+    }
+
+    static Method resolveBooleanMethod(
+            Class<?> cls,
+            String ownerKey,
+            String rawMethodName,
+            Boolean requireStatic,
+            Class<?>... paramTypes) {
+        if (cls == null || rawMethodName == null || rawMethodName.isEmpty()) return null;
+        String mapped = Obfuscate.getMethodName(ownerKey, rawMethodName);
+        Method target = findBooleanMethodExact(cls, mapped, requireStatic, paramTypes);
+        if (target == null && !rawMethodName.equals(mapped)) {
+            target = findBooleanMethodExact(cls, rawMethodName, requireStatic, paramTypes);
+        }
+        return target;
+    }
+
+    private static Method findBooleanMethodExact(
+            Class<?> cls,
+            String methodName,
+            Boolean requireStatic,
+            Class<?>... paramTypes) {
+        if (methodName == null || methodName.isEmpty()) return null;
+        Object[] sig = paramTypes != null ? paramTypes : new Object[0];
+        Method m = ReflectHelper.findMethodExactIfExists(cls, methodName, sig);
+        if (m == null || m.getReturnType() != boolean.class) return null;
+        if (requireStatic != null && Modifier.isStatic(m.getModifiers()) != requireStatic) {
+            return null;
+        }
+        return m;
     }
 
     /**

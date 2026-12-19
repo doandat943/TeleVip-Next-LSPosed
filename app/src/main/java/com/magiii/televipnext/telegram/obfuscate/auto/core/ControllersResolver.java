@@ -227,9 +227,6 @@ public final class ControllersResolver {
                 }
             }
         }
-        String hasPremAccounts = resolveHasPremiumOnAccounts(
-                ctx, scanner, userConfigDesc, getInstName, instField);
-        ctx.addMethod(MappingKeys.OWNER_USER_CONFIG, MappingKeys.METHOD_HAS_PREMIUM_ON_ACCOUNTS, hasPremAccounts);
         String resolvedUserDesc = ctx.resolvedDescOrRaw(ClassNames.TLRPC_USER);
         if (!MappingContext.hasFieldNamed(scanner, resolvedUserDesc, "phone")) {
             TgnetCoreResolver.resolveUserStringFields(ctx, scanner, resolvedUserDesc);
@@ -1203,92 +1200,6 @@ public final class ControllersResolver {
             }
         }
         return hasLiteralInstance ? MappingKeys.FIELD_INSTANCE : null;
-    }
-
-    private static String resolveHasPremiumOnAccounts(
-            MappingContext ctx,
-            DexScanner scanner,
-            String userConfigDesc,
-            String getInstName,
-            String instField) {
-        if (scanner == null || userConfigDesc == null) return null;
-        List<DexScanner.MethodInfo> staticZeroArgBools = new ArrayList<>();
-        for (DexScanner.MethodInfo m : scanner.getMethods(userConfigDesc)) {
-            if (!m.isStatic || !"Z".equals(m.returnDesc) || m.paramDescs.length != 0) continue;
-            if (MappingKeys.METHOD_HAS_PREMIUM_ON_ACCOUNTS.equals(m.name)) {
-                return m.name;
-            }
-            if (m.codeOff != 0) {
-                staticZeroArgBools.add(m);
-            }
-        }
-        if (staticZeroArgBools.isEmpty()) return null;
-
-        String isPremName = ctx.methodMap.get(
-                MappingKeys.memberKey(MappingKeys.OWNER_USER_CONFIG, MappingKeys.METHOD_IS_PREMIUM));
-        if (isPremName != null) {
-            List<DexScanner.MethodInfo> callingIsPrem = new ArrayList<>();
-            for (DexScanner.MethodInfo m : staticZeroArgBools) {
-                for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
-                        userConfigDesc, m.name, m.paramDescs, userConfigDesc)) {
-                    if (isPremName.equals(ref.name) && "Z".equals(ref.returnDesc) && ref.paramDescs.length == 0) {
-                        callingIsPrem.add(m);
-                        break;
-                    }
-                }
-            }
-            if (callingIsPrem.size() == 1) {
-                return callingIsPrem.get(0).name;
-            }
-            if (callingIsPrem.size() > 1) {
-                String preferred = pickAccountLoopCandidate(scanner, userConfigDesc, getInstName, instField, callingIsPrem);
-                if (preferred != null) return preferred;
-            }
-        }
-
-        return pickAccountLoopCandidate(scanner, userConfigDesc, getInstName, instField, staticZeroArgBools);
-    }
-
-    private static String pickAccountLoopCandidate(
-            DexScanner scanner,
-            String userConfigDesc,
-            String getInstName,
-            String instField,
-            List<DexScanner.MethodInfo> candidates) {
-        String best = null;
-        int bestMatches = 0;
-        for (DexScanner.MethodInfo m : candidates) {
-            boolean accessesInstance = false;
-            if (instField != null) {
-                for (DexScanner.FieldInfo rf : scanner.getReadStaticFieldsInMethod(
-                        userConfigDesc, m.name, m.paramDescs, userConfigDesc)) {
-                    if (instField.equals(rf.name)) {
-                        accessesInstance = true;
-                        break;
-                    }
-                }
-            }
-            Set<String> zeroArgBoolCalls = new HashSet<>();
-            boolean callsAccountLookup = false;
-            for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
-                    userConfigDesc, m.name, m.paramDescs, null)) {
-                if (userConfigDesc.equals(ref.ownerDesc)) {
-                    if (getInstName != null && getInstName.equals(ref.name)) {
-                        accessesInstance = true;
-                    } else if ("Z".equals(ref.returnDesc) && ref.paramDescs.length == 0) {
-                        zeroArgBoolCalls.add(ref.name);
-                    }
-                } else if (ref.paramDescs.length == 1 && "I".equals(ref.paramDescs[0])
-                        && ref.returnDesc != null && ref.returnDesc.startsWith("L")) {
-                    callsAccountLookup = true;
-                }
-            }
-            if ((accessesInstance || callsAccountLookup) && zeroArgBoolCalls.size() >= 2) {
-                best = m.name;
-                bestMatches++;
-            }
-        }
-        return bestMatches == 1 ? best : null;
     }
 
     /**

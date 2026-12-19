@@ -37,7 +37,6 @@ public final class MappingKeys {
     public static final String METHOD_CREATE_VIEW = "createView";
     public static final String METHOD_GET_INSTANCE = "getInstance";
     public static final String METHOD_IS_PREMIUM = "isPremium";
-    public static final String METHOD_HAS_PREMIUM_ON_ACCOUNTS = "hasPremiumOnAccounts";
     public static final String METHOD_CHECK = "check";
 
     public static final String METHOD_IME_IS_PLACEMENT_ENABLED = "isPlacementEnabled";

@@ -4,11 +4,11 @@ import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.core.logging.Logger;
+import com.magiii.televipnext.features.system.TelePremium;
 import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
 import com.magiii.televipnext.core.utils.Utils;
 import com.magiii.televipnext.telegram.virtuals.messenger.MessagesStorage;
 import com.magiii.televipnext.telegram.virtuals.messenger.UserConfig;
-import com.magiii.televipnext.telegram.virtuals.tgnet.TLRPC;
 import com.magiii.televipnext.xposed.ReflectHelper;
 
 import java.lang.reflect.Field;
@@ -322,14 +322,9 @@ final class LocalPinnedChatsReflect {
     }
 
     static int getRealServerPinLimit(int account) {
-        try {
-            TLRPC.User user = UserConfig.getInstance(account).getCurrentUser();
-            Object rawUser = user != null ? user.getUser() : null;
-            if (rawUser != null && MappedReflect.getBoolean(rawUser, "TLRPC$User", "premium", false)) {
-                return LocalPinnedChats.PREMIUM_SERVER_PIN_LIMIT;
-            }
-        } catch (Throwable ignored) {}
-        return LocalPinnedChats.DEFAULT_SERVER_PIN_LIMIT;
+        return TelePremium.isRealServerPremium(account)
+                ? LocalPinnedChats.PREMIUM_SERVER_PIN_LIMIT
+                : LocalPinnedChats.DEFAULT_SERVER_PIN_LIMIT;
     }
 
     static Integer getRequestFolderId(Object request, String mappingOwner) {

@@ -23,7 +23,7 @@ import static org.junit.Assert.assertEquals;
 public class AccountCapacityResolverTest {
 
     @Test
-    public void resolvesUserConfigInstanceArrayAndHasPremiumOnAccountsOnObfuscatedBuilds() throws Exception {
+    public void resolvesUserConfigInstanceArrayAndIsPremiumOnObfuscatedBuilds() throws Exception {
         TinyDexFixture fix = new TinyDexFixture();
         String baseCtrl = "Lvc0;";
         String ucDesc = "La6c;";
@@ -96,7 +96,6 @@ public class AccountCapacityResolverTest {
 
         assertEquals("u0", ctx.fieldMap.get(MappingKeys.memberKey(MappingKeys.OWNER_USER_CONFIG, MappingKeys.FIELD_INSTANCE)));
         assertEquals("r", ctx.methodMap.get(MappingKeys.memberKey(MappingKeys.OWNER_USER_CONFIG, MappingKeys.METHOD_IS_PREMIUM)));
-        assertEquals("p", ctx.methodMap.get(MappingKeys.memberKey(MappingKeys.OWNER_USER_CONFIG, MappingKeys.METHOD_HAS_PREMIUM_ON_ACCOUNTS)));
     }
 
     @Test

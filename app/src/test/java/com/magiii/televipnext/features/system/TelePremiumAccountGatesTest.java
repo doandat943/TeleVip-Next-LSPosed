@@ -28,7 +28,7 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
-public class UnlockAccountLimitTest {
+public class TelePremiumAccountGatesTest {
 
     private ConfigItem savedLocalPremiumItem;
 
@@ -45,13 +45,13 @@ public class UnlockAccountLimitTest {
     }
 
     @Test
-    public void shouldUnlockAccountGatesCoversFullTruthTable() {
-        assertFalse(UnlockAccountLimit.shouldUnlockAccountGates(false, false));
-        assertTrue(UnlockAccountLimit.shouldUnlockAccountGates(true, false));
+    public void shouldUnlockForkAccountGateCoversFullTruthTable() {
+        assertFalse(TelePremium.shouldUnlockForkAccountGate(false, false));
+        assertTrue(TelePremium.shouldUnlockForkAccountGate(true, false));
 
         // Real-premium probe scope suppresses overrides even when Local Premium is enabled
-        assertFalse(UnlockAccountLimit.shouldUnlockAccountGates(false, true));
-        assertFalse(UnlockAccountLimit.shouldUnlockAccountGates(true, true));
+        assertFalse(TelePremium.shouldUnlockForkAccountGate(false, true));
+        assertFalse(TelePremium.shouldUnlockForkAccountGate(true, true));
     }
 
     @SuppressWarnings("unused")
@@ -204,7 +204,7 @@ public class UnlockAccountLimitTest {
         Class<?> prefCls = ClassLoad.getMappedClass(
                 MappingKeys.OWNER_IME_FORK_PREMIUM_PREFERENCE, null);
         assertEquals(FakeObfForkPremiumPref.class, prefCls);
-        Method isPrem = UnlockAccountLimit.resolveBooleanMethod(
+        Method isPrem = TelePremium.resolveBooleanMethod(
                 prefCls, MappingKeys.OWNER_IME_FORK_PREMIUM_PREFERENCE, MappingKeys.METHOD_IS_PREMIUM, Boolean.FALSE);
         assertNotNull(isPrem);
         assertEquals("h", isPrem.getName());
@@ -212,7 +212,7 @@ public class UnlockAccountLimitTest {
         Class<?> helperCls = ClassLoad.getMappedClass(
                 MappingKeys.OWNER_IME_FORK_PREMIUM_HELPER, null);
         assertEquals(FakeObfForkPremiumHelper.class, helperCls);
-        Method anyAcc = UnlockAccountLimit.resolveBooleanMethod(
+        Method anyAcc = TelePremium.resolveBooleanMethod(
                 helperCls, MappingKeys.OWNER_IME_FORK_PREMIUM_HELPER, MappingKeys.METHOD_IME_ANY_ACCOUNT_HAS_PREMIUM, null);
         assertNotNull(anyAcc);
         assertEquals("j", anyAcc.getName());
@@ -220,7 +220,7 @@ public class UnlockAccountLimitTest {
         Class<?> extCls = ClassLoad.getMappedClass(
                 MappingKeys.OWNER_NAGRAM_EXTENDED_ACCOUNTS, null);
         assertEquals(FakeObfNagramExtended.class, extCls);
-        Method check = UnlockAccountLimit.resolveBooleanMethod(
+        Method check = TelePremium.resolveBooleanMethod(
                 extCls, MappingKeys.OWNER_NAGRAM_EXTENDED_ACCOUNTS, MappingKeys.METHOD_CHECK, null, boolean.class);
         assertNotNull(check);
         assertEquals("i", check.getName());

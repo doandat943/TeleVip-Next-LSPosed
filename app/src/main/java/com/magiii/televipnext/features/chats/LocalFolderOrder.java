@@ -15,7 +15,6 @@ import com.magiii.televipnext.core.logging.Logger;
 import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
 import com.magiii.televipnext.core.utils.Utils;
 import com.magiii.televipnext.telegram.virtuals.messenger.UserConfig;
-import com.magiii.televipnext.telegram.virtuals.tgnet.TLRPC;
 import com.magiii.televipnext.xposed.ReflectHelper;
 
 import java.lang.reflect.Method;
@@ -254,12 +253,7 @@ public final class LocalFolderOrder {
     }
 
     private static boolean isRealServerPremium(int account) {
-        try {
-            TLRPC.User user = UserConfig.getInstance(account).getCurrentUser();
-            Object rawUser = user != null ? user.getUser() : null;
-            return rawUser != null && MappedReflect.getBoolean(rawUser, "TLRPC$User", "premium", false);
-        } catch (Throwable ignored) {}
-        return false;
+        return TelePremium.isRealServerPremium(account);
     }
 
     @SuppressWarnings("unchecked")
