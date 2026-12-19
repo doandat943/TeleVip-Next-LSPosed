@@ -24,6 +24,7 @@ public final class SharedConfigResolver {
             ctx.addClass(ClassNames.SHARED_CONFIG, sharedConfigDesc);
             resolveSharedConfigUpdate(ctx, scanner, sharedConfigDesc, launchActDesc);
             resolveSharedConfigProxy(ctx, scanner, sharedConfigDesc);
+            resolvePhotoHighQualityDefault(ctx, scanner, sharedConfigDesc);
 
             String checkPassM = MappingContext.hasMethodNamed(scanner, sharedConfigDesc, "checkPasscode")
                     ? "checkPasscode"
@@ -670,6 +671,68 @@ public final class SharedConfigResolver {
                     ctx.addClass(ClassNames.BROWSER_PROGRESS, m.paramDescs[1]);
                     break;
                 }
+            }
+        }
+    }
+
+    private static void resolvePhotoHighQualityDefault(
+            MappingContext ctx, DexScanner scanner, String sharedConfigDesc) {
+        String hdField = null;
+        for (DexScanner.MethodInfo m : scanner.getMethods(sharedConfigDesc)) {
+            if (!m.usesString("photoHighQualityDefault")) continue;
+            DexScanner.FieldInfo fi = scanner.findStaticFieldWrittenAfterString(
+                    sharedConfigDesc, m.name, m.paramDescs,
+                    "photoHighQualityDefault", sharedConfigDesc, "Z", 12);
+            if (fi != null) {
+                hdField = fi.name;
+                break;
+            }
+        }
+        if (hdField == null) return;
+        ctx.addField("SharedConfig", "photoHighQualityDefault", hdField);
+
+        final String targetHd = hdField;
+        final String[] isHqMethodHolder = new String[1];
+        final String[] hqFieldHolder = new String[1];
+        String editStateDesc = scanner.findClassByPredicate(null, (desc, fields, methods) -> {
+            boolean hasBoolObjField = false;
+            for (DexScanner.FieldInfo f : fields) {
+                if (!f.isStatic && "Ljava/lang/Boolean;".equals(f.typeDesc)) {
+                    hasBoolObjField = true;
+                    break;
+                }
+            }
+            if (!hasBoolObjField) return false;
+            for (DexScanner.MethodInfo m : methods) {
+                if (m.isStatic || !"Z".equals(m.returnDesc) || m.paramDescs.length != 0
+                        || m.getInsnsSize() > 50) {
+                    continue;
+                }
+                boolean readsHd = false;
+                for (DexScanner.FieldInfo rf : scanner.getReadStaticFieldsInMethod(
+                        desc, m.name, m.paramDescs, sharedConfigDesc)) {
+                    if (targetHd.equals(rf.name)) {
+                        readsHd = true;
+                        break;
+                    }
+                }
+                if (!readsHd) continue;
+                for (DexScanner.FieldInfo ifi : scanner.getReadInstanceFieldsInMethod(
+                        desc, m.name, m.paramDescs, desc)) {
+                    if ("Ljava/lang/Boolean;".equals(ifi.typeDesc)) {
+                        isHqMethodHolder[0] = m.name;
+                        hqFieldHolder[0] = ifi.name;
+                        return true;
+                    }
+                }
+            }
+            return false;
+        });
+        if (editStateDesc != null && isHqMethodHolder[0] != null) {
+            ctx.addClass(ClassNames.MEDIA_EDIT_STATE, editStateDesc);
+            ctx.addMethod("MediaController$MediaEditState", "isHighQuality", isHqMethodHolder[0]);
+            if (hqFieldHolder[0] != null) {
+                ctx.addField("MediaController$MediaEditState", "highQuality", hqFieldHolder[0]);
             }
         }
     }

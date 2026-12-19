@@ -119,6 +119,7 @@ public class ClassNames {
     public static final String SEND_MESSAGES_HELPER = "org.telegram.messenger.SendMessagesHelper";
     public static final String SEND_MESSAGE_PARAMS = "org.telegram.messenger.SendMessagesHelper$SendMessageParams";
     public static final String SENDING_MEDIA_INFO = "org.telegram.messenger.SendMessagesHelper$SendingMediaInfo";
+    public static final String MEDIA_EDIT_STATE = "org.telegram.messenger.MediaController$MediaEditState";
     public static final String ACCOUNT_INSTANCE = "org.telegram.messenger.AccountInstance";
     public static final String PLUS_FORWARD_HELPER = "org.telegram.plus.PlusForwardHelper";
     public static final String DIALOGS_ACTIVITY = "org.telegram.ui.DialogsActivity";
@@ -143,6 +144,7 @@ public class ClassNames {
     public static final String BUTTON_WITH_COUNTER_VIEW = "org.telegram.ui.Stories.recorder.ButtonWithCounterView";
     public static final String STORIES_UTILITIES = "org.telegram.ui.Stories.StoriesUtilities";
     public static final String AVATAR_STORY_PARAMS = "org.telegram.ui.Stories.StoriesUtilities$AvatarStoryParams";
+    public static final String PREMIUM_FEATURE_BOTTOM_SHEET = "org.telegram.ui.Components.Premium.PremiumFeatureBottomSheet";
     public static final String MAIN_TABS_ACTIVITY = "org.telegram.ui.MainTabsActivity";
     public static final String VIEW_PAGER_ACTIVITY_PAGER_LAYOUT = "org.telegram.ui.ViewPagerActivity$ViewPagerActivityPagerLayout";
     public static final String PROFILE_LIST_ADAPTER = "org.telegram.ui.ProfileActivity$ListAdapter";

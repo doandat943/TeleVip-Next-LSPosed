@@ -1,13 +1,18 @@
 package com.magiii.televipnext.features.stories;
 
+import android.content.Context;
+
 import com.magiii.televipnext.features.system.TelePremium;
 
 import org.junit.Test;
 
+import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
+import java.lang.reflect.Method;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
 public class StoryPostingPremiumGuardTest {
@@ -106,5 +111,29 @@ public class StoryPostingPremiumGuardTest {
         assertTrue(StoryPostingPremiumGuard.holdsInstanceOf(storyClick, fields, FakeCaptionStory.class));
 
         assertFalse(StoryPostingPremiumGuard.holdsInstanceOf(null, fields, FakeCaptionStory.class));
+    }
+
+    @SuppressWarnings("unused")
+    static class FakePremiumFeatureBottomSheet {
+        FakePremiumFeatureBottomSheet(Context ctx, int type, boolean onlySelected) {}
+
+        FakePremiumFeatureBottomSheet(
+                Object baseFragment, Context ctx, int account, boolean forcePremium,
+                int startType, boolean onlySelected, Object tier, Object resourcesProvider) {}
+
+        public void a(int id, int account, Object[] args) {}
+    }
+
+    @Test
+    public void locatesPrimaryPremiumFeatureBottomSheetCtorAndNotificationMethodEvenWhenObfuscated() {
+        Constructor<?> ctor = StoryPostingPremiumGuard.findPrimaryPremiumSheetConstructor(
+                FakePremiumFeatureBottomSheet.class);
+        assertNotNull(ctor);
+        assertEquals(8, ctor.getParameterTypes().length);
+
+        Method notif = StoryPostingPremiumGuard.findDidReceivedNotificationMethod(
+                FakePremiumFeatureBottomSheet.class);
+        assertNotNull(notif);
+        assertEquals("a", notif.getName());
     }
 }

@@ -16,6 +16,7 @@ import com.magiii.televipnext.core.i18n.Translator;
 import com.magiii.televipnext.core.logging.Logger;
 import com.magiii.televipnext.settings.sheets.ProxyScraperSheet;
 import com.magiii.televipnext.core.utils.Utils;
+import com.magiii.televipnext.features.ui.theming.TelegramThemeEngine;
 import com.magiii.televipnext.telegram.virtuals.actionbar.Theme;
 import com.magiii.televipnext.telegram.virtuals.tgnet.ConnectionsManager;
 import com.magiii.televipnext.telegram.virtuals.tgnet.RequestDelegate;
@@ -168,7 +169,6 @@ public final class ProxyScraper {
         volatile boolean cleaning = false;
         volatile String scrapingLabel = null;
         volatile int lastDeadCount = -1;
-        volatile Integer primaryTextColor = null;
         volatile WeakReference<Object> listAdapterRef;
         volatile WeakReference<Object> listViewRef;
         Runnable deadRefreshRunnable;
@@ -863,10 +863,6 @@ public final class ProxyScraper {
                     View itemView = ProxyScraperReflect.extractViewHolderItemView(param.args[0]);
                     if (itemView == null) return;
 
-                    TextView tv = ProxyScraperReflect.findFirstTextView(itemView);
-                    if (tv != null) {
-                        state.primaryTextColor = tv.getCurrentTextColor();
-                    }
                     if (itemView.willNotDraw()) {
                         ensureUseProxyDivider(itemView);
                     }
@@ -916,9 +912,10 @@ public final class ProxyScraper {
                     cell.setTag(TAG_ORIG_TEXT_COLOR, origTv.getCurrentTextColor());
                 }
             }
-            int primaryColor = state.primaryTextColor != null
-                    ? state.primaryTextColor
-                    : (Theme.isLight() ? 0xFF222222 : 0xFFFFFFFF);
+            boolean isLight = Theme.isLight();
+            int fallback = isLight ? 0xFF222222 : 0xFFFFFFFF;
+            int liveColor = TelegramThemeEngine.getLiveColor("windowBackgroundWhiteBlackText", 0);
+            int primaryColor = resolveInjectedPrimaryTextColor(liveColor, isLight, fallback);
             applyCellTextColor(cell, primaryColor);
 
             Method set4 = ProxyScraperReflect.findMethodByParamTypes(cell.getClass(),
@@ -947,6 +944,23 @@ public final class ProxyScraper {
         } catch (Throwable t) {
             Logger.e(t);
         }
+    }
+
+    static int resolveInjectedPrimaryTextColor(int liveThemeColor, boolean isLight, int fallback) {
+        if (((liveThemeColor >>> 24) & 0xFF) != 0xFF) {
+            return fallback;
+        }
+        int r = (liveThemeColor >> 16) & 0xFF;
+        int g = (liveThemeColor >> 8) & 0xFF;
+        int b = liveThemeColor & 0xFF;
+        int luma = (299 * r + 587 * g + 114 * b) / 1000;
+        if (isLight && luma > 215) {
+            return fallback;
+        }
+        if (!isLight && luma < 40) {
+            return fallback;
+        }
+        return liveThemeColor;
     }
 
     private static void restoreInjectedCellState(View itemView) {

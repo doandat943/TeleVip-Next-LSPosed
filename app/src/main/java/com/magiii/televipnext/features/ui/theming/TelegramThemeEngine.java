@@ -1004,6 +1004,10 @@ public final class TelegramThemeEngine {
         return getLiveTelegramColorByKeyName("windowBackgroundWhite", fallback);
     }
 
+    public static int getLiveColor(String keyName, int fallback) {
+        return getLiveTelegramColorByKeyName(keyName, fallback);
+    }
+
     private static int getLiveTelegramColorByKeyName(String keyName, int fallback) {
         if (keyName == null || Utils.classLoader == null) return fallback;
         try {

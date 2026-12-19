@@ -16,7 +16,7 @@ public final class PlaybackSheet {
 
     private static final UiSheetSchema<PlaybackConfig.State> SCHEMA = UiSheetSchema
             .<PlaybackConfig.State>row(Keys.Playback, UiSheetSpec.TAB_CHATS, Keys.MediaSettings)
-            .keywords("playback voice audio lock screen muted video background screen off pause double tap skip seek volume key hd quality music player")
+            .keywords("playback voice audio lock screen muted video background screen off pause double tap skip seek volume key hd photo image quality music player")
             .sheetHeight(0.88f, 640)
             .state(PlaybackConfig::loadCopy, PlaybackConfig::save)
             .pinnedMaster(s -> s.enabled, (s, v) -> s.enabled = v)
@@ -39,7 +39,10 @@ public final class PlaybackSheet {
                             PlaybackConfig.SKIP_SECOND_OPTIONS, true,
                             sec -> sec + "s",
                             s -> PlaybackConfig.sanitizeSkipSeconds(s.doubleTapSkipSeconds),
-                            (s, v) -> s.doubleTapSkipSeconds = v)
+                            (s, v) -> s.doubleTapSkipSeconds = v))
+            .card(Keys.PlaybackQualitySection, 0xFF10B981, UiVectorIcons.ICON_MEDIA, c -> c
+                    .toggle("SendHdPhotos", Keys.PlaybackSendHdPhotos, Keys.PlaybackSendHdPhotosDesc,
+                            s -> s.sendHdPhotos, (s, v) -> s.sendHdPhotos = v)
                     .toggle("BestQualityMedia", Keys.PlaybackBestQualityMedia, Keys.PlaybackBestQualityMediaDesc,
                             s -> s.sendBestQualityMedia, (s, v) -> s.sendBestQualityMedia = v))
             .build();

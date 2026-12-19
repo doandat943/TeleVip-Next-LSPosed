@@ -1837,6 +1837,9 @@ public class Keys {
     public static final String PlaybackVoiceFullPlayerDesc = "PlaybackVoiceFullPlayerDesc";
     public static final String PlaybackBestQualityMedia = "PlaybackBestQualityMedia";
     public static final String PlaybackBestQualityMediaDesc = "PlaybackBestQualityMediaDesc";
+    public static final String PlaybackQualitySection = "PlaybackQualitySection";
+    public static final String PlaybackSendHdPhotos = "PlaybackSendHdPhotos";
+    public static final String PlaybackSendHdPhotosDesc = "PlaybackSendHdPhotosDesc";
     public static final String PlaybackBackgroundVideo = "PlaybackBackgroundVideo";
     public static final String PlaybackBackgroundVideoDesc = "PlaybackBackgroundVideoDesc";
 

@@ -297,10 +297,10 @@ public final class TgnetCoreResolver {
         String grCreator = partDescs[2];
         String grAdmin   = partDescs[3];
 
-        if (chCreator != null) ctx.addClass(ClassNames.TL_CHANNEL_PARTICIPANT_CREATOR, chCreator);
-        if (chAdmin != null)   ctx.addClass(ClassNames.TL_CHANNEL_PARTICIPANT_ADMIN, chAdmin);
-        if (grCreator != null) ctx.addClass(ClassNames.TL_CHAT_PARTICIPANT_CREATOR, grCreator);
-        if (grAdmin != null)   ctx.addClass(ClassNames.TL_CHAT_PARTICIPANT_ADMIN, grAdmin);
+        recordTlParticipantClass(ctx, scanner, ClassNames.TL_CHANNEL_PARTICIPANT_CREATOR, chCreator, CTOR_CHANNEL_PARTICIPANT_CREATOR);
+        recordTlParticipantClass(ctx, scanner, ClassNames.TL_CHANNEL_PARTICIPANT_ADMIN, chAdmin, CTOR_CHANNEL_PARTICIPANT_ADMIN);
+        recordTlParticipantClass(ctx, scanner, ClassNames.TL_CHAT_PARTICIPANT_CREATOR, grCreator, CTOR_CHAT_PARTICIPANT_CREATOR);
+        recordTlParticipantClass(ctx, scanner, ClassNames.TL_CHAT_PARTICIPANT_ADMIN, grAdmin, CTOR_CHAT_PARTICIPANT_ADMIN);
 
         if (msgCtrlDesc != null && chCreator != null && chAdmin != null) {
             for (DexScanner.MethodInfo m : scanner.getMethods(msgCtrlDesc)) {
@@ -831,6 +831,33 @@ public final class TgnetCoreResolver {
         }
         if (postAuthorFieldHolder[0] != null) {
             ctx.addField("TLRPC$MessageFwdHeader", "post_author", postAuthorFieldHolder[0]);
+        }
+    }
+
+    private static void recordTlParticipantClass(
+            MappingContext ctx, DexScanner scanner, String key, String desc, int ctorId) {
+        if (desc == null) return;
+        ctx.addClass(key, desc);
+        DexScanner.MethodInfo ser = null;
+        for (DexScanner.MethodInfo m : scanner.getMethods(desc)) {
+            if (m.isStatic || !"V".equals(m.returnDesc) || m.paramDescs.length != 1
+                    || m.name.startsWith("<")) continue;
+            if ("serializeToStream".equals(m.name)) {
+                ser = m;
+                break;
+            }
+            if (ser == null && m.containsConstInt(ctorId)) {
+                ser = m;
+            }
+        }
+        if (ser != null) {
+            DexScanner.TlSwitchInfo sw = ser.extractTlSwitchInfo();
+            if (sw != null) {
+                Integer discVal = sw.ctorToDisc.get(ctorId);
+                if (discVal != null) {
+                    ctx.addTlDiscriminator(key, sw.discriminatorField, discVal);
+                }
+            }
         }
     }
 

@@ -466,6 +466,17 @@ public final class ControllersResolver {
         if (isPeerNoForwardsM != null) {
             ctx.addMethod("MessagesController", "isPeerNoForwards", isPeerNoForwardsM);
         }
+        String getChatM = ctx.methodMap.getOrDefault("MessagesController#getChat", "getChat");
+        String isChatNoForwardsByIdM = NoForwardsResolver.resolveIsChatNoForwardsById(
+                scanner, msgCtrlDesc, isChatNoForwardsM, getChatM, isUserNoForwardsM);
+        if (isChatNoForwardsByIdM != null) {
+            ctx.addMethod("MessagesController", "isChatNoForwardsById", isChatNoForwardsByIdM);
+        }
+        String isUserNoForwardsByIdM = NoForwardsResolver.resolveIsUserNoForwardsById(
+                scanner, msgCtrlDesc, isUserNoForwardsM, getUserFullM, isChatNoForwardsM);
+        if (isUserNoForwardsByIdM != null) {
+            ctx.addMethod("MessagesController", "isUserNoForwardsById", isUserNoForwardsByIdM);
+        }
 
         // MessagesController#getDialog(J) -> TLRPC$Dialog
         String tlDialogDesc = ctx.resolvedDescOrRaw(ClassNames.TLRPC_DIALOG);

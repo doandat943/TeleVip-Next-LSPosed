@@ -1403,6 +1403,32 @@ public final class StoriesResolver {
             ctx.addClass(ClassNames.STORY_PAINT_LINK_CLICK, linkClickDesc);
             ctx.addMethod("PaintView$LinkClick", "run", linkClickMethodHolder[0]);
         }
+
+        // 6. PremiumFeatureBottomSheet (8-arg primary ctor: BaseFragment, Context, int, boolean, int, boolean, SubscriptionTier, ResourcesProvider)
+        String pfbRaw = DexScanner.javaToDesc(ClassNames.PREMIUM_FEATURE_BOTTOM_SHEET);
+        String pfbDesc = MappingContext.hasClass(scanner, pfbRaw) ? pfbRaw : null;
+        if (pfbDesc == null) {
+            String bfDesc = ctx.resolvedDescOrRaw(ClassNames.BASE_FRAGMENT);
+            if (bfDesc != null) {
+                pfbDesc = scanner.findClassByPredicate(null, (desc, fields, methods) -> {
+                    for (DexScanner.MethodInfo m : methods) {
+                        if ("<init>".equals(m.name) && m.paramDescs.length == 8
+                                && bfDesc.equals(m.paramDescs[0])
+                                && "Landroid/content/Context;".equals(m.paramDescs[1])
+                                && "I".equals(m.paramDescs[2])
+                                && "Z".equals(m.paramDescs[3])
+                                && "I".equals(m.paramDescs[4])
+                                && "Z".equals(m.paramDescs[5])) {
+                            return true;
+                        }
+                    }
+                    return false;
+                });
+            }
+        }
+        if (pfbDesc != null) {
+            ctx.addClass(ClassNames.PREMIUM_FEATURE_BOTTOM_SHEET, pfbDesc);
+        }
     }
 
     private static boolean isAndroidViewFloatOverride(String name) {

@@ -10,6 +10,8 @@ import com.magiii.televipnext.core.utils.Utils;
 
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
+import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashSet;
@@ -36,6 +38,9 @@ public class ClassLoad {
     private static final ConcurrentHashMap<Class<?>, ConcurrentHashMap<String, Object>> DISC_FIELD_CACHE =
             new ConcurrentHashMap<>();
     private static final Object MISSING_DISC_FIELD = new Object();
+    private static volatile Object cachedUnsafe;
+    private static volatile Method cachedAllocateInstance;
+    private static volatile boolean unsafeInitAttempted;
 
     public static List<String> getRuntimeMissesSnapshot() {
         synchronized (RUNTIME_CLASS_MISSES) {
@@ -248,7 +253,7 @@ public class ClassLoad {
     public static Object instantiateTlClass(Class<?> cls, String disc) {
         if (cls == null) return null;
         if (disc == null) {
-            return ReflectHelper.newInstance(cls);
+            return instantiateNoArgOrR8Stripped(cls);
         }
         TlDiscriminator parsed = parseTlDiscriminator(disc);
         if (parsed == null) return null;
@@ -259,7 +264,7 @@ public class ClassLoad {
         if (inst != null && matchesTlDiscriminator(inst, cls, disc)) return inst;
 
         try {
-            inst = ReflectHelper.newInstance(cls);
+            inst = instantiateNoArgOrR8Stripped(cls);
             Field f = resolveDiscriminatorField(cls, parsed.fieldName);
             if (inst != null && f != null) {
                 if (f.getType() == byte.class) {
@@ -274,6 +279,74 @@ public class ClassLoad {
             Logger.e(e);
         }
         return null;
+    }
+
+    static Object instantiateNoArgOrR8Stripped(Class<?> cls) {
+        if (cls == null) return null;
+        try {
+            Constructor<?> c = cls.getDeclaredConstructor();
+            c.setAccessible(true);
+            return c.newInstance();
+        } catch (NoSuchMethodException ignored) {
+            int mods = cls.getModifiers();
+            if (!Modifier.isAbstract(mods) && !cls.isInterface()
+                    && cls.getDeclaredConstructors().length == 0) {
+                Object allocated = allocateViaUnsafe(cls);
+                if (allocated != null) {
+                    initSuperArrayListFields(allocated, cls);
+                    return allocated;
+                }
+            }
+            return ReflectHelper.newInstance(cls);
+        } catch (Throwable t) {
+            Logger.e(t);
+            return null;
+        }
+    }
+
+    private static Object allocateViaUnsafe(Class<?> cls) {
+        if (!unsafeInitAttempted) {
+            synchronized (ClassLoad.class) {
+                if (!unsafeInitAttempted) {
+                    try {
+                        Class<?> unsafeCls = Class.forName("sun.misc.Unsafe");
+                        Field f = unsafeCls.getDeclaredField("theUnsafe");
+                        f.setAccessible(true);
+                        Object u = f.get(null);
+                        Method alloc = unsafeCls.getMethod("allocateInstance", Class.class);
+                        cachedUnsafe = u;
+                        cachedAllocateInstance = alloc;
+                    } catch (Throwable ignored) {
+                    } finally {
+                        unsafeInitAttempted = true;
+                    }
+                }
+            }
+        }
+        Object u = cachedUnsafe;
+        Method alloc = cachedAllocateInstance;
+        if (u == null || alloc == null) return null;
+        try {
+            return alloc.invoke(u, cls);
+        } catch (Throwable t) {
+            Logger.e(t);
+            return null;
+        }
+    }
+
+    private static void initSuperArrayListFields(Object instance, Class<?> cls) {
+        for (Class<?> cur = cls.getSuperclass(); cur != null && cur != Object.class; cur = cur.getSuperclass()) {
+            for (Field f : cur.getDeclaredFields()) {
+                if (Modifier.isStatic(f.getModifiers()) || f.getType() != ArrayList.class) continue;
+                try {
+                    f.setAccessible(true);
+                    if (f.get(instance) == null) {
+                        f.set(instance, new ArrayList<>());
+                    }
+                } catch (Throwable ignored) {
+                }
+            }
+        }
     }
 
     private static Object tryConstructWithArg(Class<?> cls, Class<?> paramType, Object arg) {

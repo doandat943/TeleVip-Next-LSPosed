@@ -161,4 +161,68 @@ public final class NoForwardsResolver {
         }
         return best != null ? best.name : null;
     }
+
+    public static String resolveIsChatNoForwardsById(
+            DexScanner scanner,
+            String msgCtrlDesc,
+            String isChatNoForwardsM,
+            String getChatM,
+            String isUserNoForwardsM) {
+        if (msgCtrlDesc == null || isChatNoForwardsM == null || getChatM == null) return null;
+        DexScanner.MethodInfo best = null;
+        for (DexScanner.MethodInfo m : scanner.getMethods(msgCtrlDesc)) {
+            if (m.isStatic || !"Z".equals(m.returnDesc) || m.paramDescs.length != 1
+                    || !"J".equals(m.paramDescs[0]) || m.getInsnsSize() > 35) {
+                continue;
+            }
+            boolean callsChatNf = false;
+            boolean callsGetChat = false;
+            boolean callsUserNf = false;
+            for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
+                    msgCtrlDesc, m.name, m.paramDescs, msgCtrlDesc)) {
+                if (isChatNoForwardsM.equals(ref.name)) callsChatNf = true;
+                if (getChatM.equals(ref.name)) callsGetChat = true;
+                if (isUserNoForwardsM != null && isUserNoForwardsM.equals(ref.name)) callsUserNf = true;
+            }
+            if (callsChatNf && callsGetChat && !callsUserNf) {
+                if ("isChatNoForwards".equals(m.name)) return m.name;
+                if (best == null || m.getInsnsSize() < best.getInsnsSize()) {
+                    best = m;
+                }
+            }
+        }
+        return best != null ? best.name : null;
+    }
+
+    public static String resolveIsUserNoForwardsById(
+            DexScanner scanner,
+            String msgCtrlDesc,
+            String isUserNoForwardsM,
+            String getUserFullM,
+            String isChatNoForwardsM) {
+        if (msgCtrlDesc == null || isUserNoForwardsM == null || getUserFullM == null) return null;
+        DexScanner.MethodInfo best = null;
+        for (DexScanner.MethodInfo m : scanner.getMethods(msgCtrlDesc)) {
+            if (m.isStatic || !"Z".equals(m.returnDesc) || m.paramDescs.length != 1
+                    || !"J".equals(m.paramDescs[0]) || m.getInsnsSize() > 35) {
+                continue;
+            }
+            boolean callsUserNf = false;
+            boolean callsGetUserFull = false;
+            boolean callsChatNf = false;
+            for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
+                    msgCtrlDesc, m.name, m.paramDescs, msgCtrlDesc)) {
+                if (isUserNoForwardsM.equals(ref.name)) callsUserNf = true;
+                if (getUserFullM.equals(ref.name)) callsGetUserFull = true;
+                if (isChatNoForwardsM != null && isChatNoForwardsM.equals(ref.name)) callsChatNf = true;
+            }
+            if (callsUserNf && callsGetUserFull && !callsChatNf) {
+                if ("isUserNoForwards".equals(m.name)) return m.name;
+                if (best == null || m.getInsnsSize() < best.getInsnsSize()) {
+                    best = m;
+                }
+            }
+        }
+        return best != null ? best.name : null;
+    }
 }

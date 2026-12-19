@@ -45,13 +45,14 @@ public class PlaybackHooksTest {
         st.keepVideosMutedOnVolumeKeys = true;
         st.voiceInFullMusicPlayer = true;
         st.sendBestQualityMedia = true;
+        st.sendHdPhotos = true;
         st.backgroundVideoPlayback = true;
         PlaybackConfig.State parsed = PlaybackConfig.deserialize(PlaybackConfig.serialize(st));
         assertTrue(parsed.enabled && parsed.voicePlayOneAtATime && parsed.startVideosMuted);
         assertTrue(parsed.keepVideosMutedOnVolumeKeys && parsed.voiceInFullMusicPlayer
-                && parsed.sendBestQualityMedia && parsed.backgroundVideoPlayback);
+                && parsed.sendBestQualityMedia && parsed.sendHdPhotos && parsed.backgroundVideoPlayback);
         assertEquals(5, parsed.doubleTapSkipSeconds);
-        assertEquals("On (8)", PlaybackConfig.formatSummaryLabel(parsed, "On", "Off"));
+        assertEquals("On (9)", PlaybackConfig.formatSummaryLabel(parsed, "On", "Off"));
         assertTrue(PlaybackHooks.shouldKeepVideoPlayingInBackground(parsed));
         parsed.backgroundVideoPlayback = false;
         assertFalse(PlaybackHooks.shouldKeepVideoPlayingInBackground(parsed));
@@ -234,5 +235,34 @@ public class PlaybackHooksTest {
         assertEquals(queue, inlinedBinding.extractActiveQueue(checkOpsRunner));
         assertNull(inlinedBinding.extractActiveQueue(visibleStoryRunner));
         assertNull(inlinedBinding.extractActiveQueue(null));
+    }
+
+    @SuppressWarnings("unused")
+    private static final class FakeSharedConfig {
+        static boolean c1 = false;
+        static int other = 0;
+    }
+
+    @Test
+    public void hdPhotoDefaultRespectsExplicitOverrideAndUpdatesSharedConfigField() {
+        PlaybackConfig.State cfg = new PlaybackConfig.State();
+        assertFalse(PlaybackHooks.shouldForceHdPhoto(cfg, null));
+
+        cfg.enabled = true;
+        cfg.sendHdPhotos = true;
+        assertTrue(PlaybackHooks.shouldForceHdPhoto(cfg, null));
+        assertFalse(PlaybackHooks.shouldForceHdPhoto(cfg, Boolean.FALSE));
+        assertFalse(PlaybackHooks.shouldForceHdPhoto(cfg, Boolean.TRUE));
+
+        cfg.enabled = false;
+        assertFalse(PlaybackHooks.shouldForceHdPhoto(cfg, null));
+
+        FakeSharedConfig.c1 = false;
+        assertTrue(PlaybackHooks.setSharedConfigPhotoHighQuality(FakeSharedConfig.class, "c1", true));
+        assertTrue(FakeSharedConfig.c1);
+        assertTrue(PlaybackHooks.setSharedConfigPhotoHighQuality(FakeSharedConfig.class, "c1", false));
+        assertFalse(FakeSharedConfig.c1);
+        assertFalse(PlaybackHooks.setSharedConfigPhotoHighQuality(FakeSharedConfig.class, "other", true));
+        assertFalse(PlaybackHooks.setSharedConfigPhotoHighQuality(FakeSharedConfig.class, "missing", true));
     }
 }

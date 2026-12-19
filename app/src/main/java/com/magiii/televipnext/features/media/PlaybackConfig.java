@@ -26,6 +26,7 @@ public final class PlaybackConfig {
         public boolean keepVideosMutedOnVolumeKeys = false;
         public boolean voiceInFullMusicPlayer = false;
         public boolean sendBestQualityMedia = false;
+        public boolean sendHdPhotos = false;
         public boolean backgroundVideoPlayback = false;
 
         public State copy() {
@@ -38,6 +39,7 @@ public final class PlaybackConfig {
             c.keepVideosMutedOnVolumeKeys = this.keepVideosMutedOnVolumeKeys;
             c.voiceInFullMusicPlayer = this.voiceInFullMusicPlayer;
             c.sendBestQualityMedia = this.sendBestQualityMedia;
+            c.sendHdPhotos = this.sendHdPhotos;
             c.backgroundVideoPlayback = this.backgroundVideoPlayback;
             return c;
         }
@@ -51,6 +53,7 @@ public final class PlaybackConfig {
             if (keepVideosMutedOnVolumeKeys) n++;
             if (voiceInFullMusicPlayer) n++;
             if (sendBestQualityMedia) n++;
+            if (sendHdPhotos) n++;
             if (backgroundVideoPlayback) n++;
             return n;
         }
@@ -125,6 +128,7 @@ public final class PlaybackConfig {
         o.addProperty("keepVideosMutedOnVolumeKeys", s.keepVideosMutedOnVolumeKeys);
         o.addProperty("voiceInFullMusicPlayer", s.voiceInFullMusicPlayer);
         o.addProperty("sendBestQualityMedia", s.sendBestQualityMedia);
+        o.addProperty("sendHdPhotos", s.sendHdPhotos);
         o.addProperty("backgroundVideoPlayback", s.backgroundVideoPlayback);
         return o.toString();
     }
@@ -141,6 +145,7 @@ public final class PlaybackConfig {
         s.keepVideosMutedOnVolumeKeys = JsonConfigStore.optBool(o, "keepVideosMutedOnVolumeKeys", false);
         s.voiceInFullMusicPlayer = JsonConfigStore.optBool(o, "voiceInFullMusicPlayer", false);
         s.sendBestQualityMedia = JsonConfigStore.optBool(o, "sendBestQualityMedia", false);
+        s.sendHdPhotos = JsonConfigStore.optBool(o, "sendHdPhotos", false);
         s.backgroundVideoPlayback = JsonConfigStore.optBool(o, "backgroundVideoPlayback", false);
         return s;
     }

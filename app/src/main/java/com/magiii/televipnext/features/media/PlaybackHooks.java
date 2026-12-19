@@ -58,6 +58,7 @@ public final class PlaybackHooks {
     public static final int OPTION_VIEW_LYRICS = 8353922;
 
     private static final String PREF_ORIG_COMPRESS_VIDEO2 = "televipnext_orig_compress_video2";
+    private static final String PREF_ORIG_PHOTO_HD_DEFAULT = "televipnext_orig_photo_hd_default";
     private static final String EXTRA_SEQUENTIAL_FRAME = "televip_seq_frame";
     private static final String EXTRA_LAUNCH_PAUSE_INC = "televip_launch_pause_inc";
 
@@ -131,6 +132,7 @@ public final class PlaybackHooks {
             hookVolumeKeyKeepMuted();
             hookVoiceFullPlayer();
             hookBackgroundVideoPlayback();
+            hookMediaEditStateHighQuality();
             syncBestQualityPref();
             initialized = true;
         } catch (Throwable t) {
@@ -232,7 +234,7 @@ public final class PlaybackHooks {
                             }
                         } catch (Throwable ignored) {}
                     }
-                    if (cfg.sendBestQualityMedia) {
+                    if (cfg.sendBestQualityMedia || cfg.sendHdPhotos) {
                         syncBestQualityPref();
                     }
                 }
@@ -696,11 +698,75 @@ public final class PlaybackHooks {
         }
     }
 
-    /**
-     * Reconciles Telegram's {@code mainconfig.compress_video2} preference with
-     * {@link PlaybackConfig.State#sendBestQualityMedia}, restoring the user's saved original
-     * value cleanly when toggled OFF.
-     */
+    static boolean shouldForceHdPhoto(PlaybackConfig.State cfg, Object explicitHighQuality) {
+        return cfg != null && cfg.enabled && cfg.sendHdPhotos && explicitHighQuality == null;
+    }
+
+    static boolean setSharedConfigPhotoHighQuality(Class<?> sharedConfigCls, String fieldName, boolean value) {
+        if (sharedConfigCls == null || fieldName == null || fieldName.isEmpty()) return false;
+        Field f = ReflectHelper.findFieldIfExists(sharedConfigCls, fieldName);
+        if (f == null || f.getType() != boolean.class || !Modifier.isStatic(f.getModifiers())) {
+            return false;
+        }
+        try {
+            f.setAccessible(true);
+            if (f.getBoolean(null) != value) {
+                f.setBoolean(null, value);
+            }
+            return true;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    private static void applySharedConfigPhotoHighQuality(boolean value) {
+        Class<?> scCls = ClassLoad.getClass(ClassNames.SHARED_CONFIG, Utils.classLoader, false);
+        if (scCls == null) return;
+        String mapped = Obfuscate.getFieldName("SharedConfig", "photoHighQualityDefault");
+        if (!setSharedConfigPhotoHighQuality(scCls, mapped, value) && !"photoHighQualityDefault".equals(mapped)) {
+            setSharedConfigPhotoHighQuality(scCls, "photoHighQualityDefault", value);
+        }
+    }
+
+    private static void hookMediaEditStateHighQuality() {
+        Class<?> editStateCls = ClassLoad.getClass(ClassNames.MEDIA_EDIT_STATE, Utils.classLoader, false);
+        if (editStateCls == null) return;
+        String mappedMethod = Obfuscate.getMethodName("MediaController$MediaEditState", "isHighQuality");
+        Method isHqMethod = ReflectHelper.findMethodExactIfExists(editStateCls, mappedMethod);
+        if (isHqMethod == null && !"isHighQuality".equals(mappedMethod)) {
+            isHqMethod = ReflectHelper.findMethodExactIfExists(editStateCls, "isHighQuality");
+        }
+        if (isHqMethod == null || isHqMethod.getReturnType() != boolean.class) return;
+
+        String mappedField = Obfuscate.getFieldName("MediaController$MediaEditState", "highQuality");
+        Field tmpHqField = ReflectHelper.findFieldIfExists(editStateCls, mappedField);
+        if (tmpHqField == null && !"highQuality".equals(mappedField)) {
+            tmpHqField = ReflectHelper.findFieldIfExists(editStateCls, "highQuality");
+        }
+        if (tmpHqField != null && tmpHqField.getType() == Boolean.class) {
+            tmpHqField.setAccessible(true);
+        } else {
+            tmpHqField = null;
+        }
+        final Field hqField = tmpHqField;
+
+        HMethod.hookMethod(isHqMethod, new BaseMethodHook() {
+            @Override
+            protected void beforeMethod(MethodHookParam param) {
+                if (param.thisObject == null || hqField == null) return;
+                PlaybackConfig.State cfg = PlaybackConfig.load();
+                if (!cfg.enabled || !cfg.sendHdPhotos) return;
+                try {
+                    Object explicit = hqField.get(param.thisObject);
+                    if (shouldForceHdPhoto(cfg, explicit)) {
+                        applySharedConfigPhotoHighQuality(true);
+                        param.setResult(Boolean.TRUE);
+                    }
+                } catch (Throwable ignored) {}
+            }
+        });
+    }
+
     public static void syncBestQualityPref() {
         try {
             Context ctx = HostApplicationContext.getApplicationContext();
@@ -723,6 +789,26 @@ public final class PlaybackHooks {
                         .putInt("compress_video2", orig)
                         .remove(PREF_ORIG_COMPRESS_VIDEO2)
                         .apply();
+            }
+
+            if (cfg.enabled && cfg.sendHdPhotos) {
+                if (!sp.contains(PREF_ORIG_PHOTO_HD_DEFAULT)) {
+                    boolean orig = sp.getBoolean("photoHighQualityDefault", false);
+                    sp.edit()
+                            .putBoolean(PREF_ORIG_PHOTO_HD_DEFAULT, orig)
+                            .putBoolean("photoHighQualityDefault", true)
+                            .apply();
+                } else if (!sp.getBoolean("photoHighQualityDefault", false)) {
+                    sp.edit().putBoolean("photoHighQualityDefault", true).apply();
+                }
+                applySharedConfigPhotoHighQuality(true);
+            } else if (sp.contains(PREF_ORIG_PHOTO_HD_DEFAULT)) {
+                boolean orig = sp.getBoolean(PREF_ORIG_PHOTO_HD_DEFAULT, false);
+                sp.edit()
+                        .putBoolean("photoHighQualityDefault", orig)
+                        .remove(PREF_ORIG_PHOTO_HD_DEFAULT)
+                        .apply();
+                applySharedConfigPhotoHighQuality(orig);
             }
         } catch (Throwable ignored) {}
     }

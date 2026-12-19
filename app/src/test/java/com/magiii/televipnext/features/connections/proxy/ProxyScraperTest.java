@@ -613,4 +613,13 @@ public class ProxyScraperTest {
         delOp.invoke(sample);
         assertSame(sample, FakeProxyController.INSTANCE.lastDeleted);
     }
+
+    @Test
+    public void resolveInjectedPrimaryTextColorUsesNativeThemeColorAndRejectsWhiteOnLight() {
+        assertEquals(0xFF1D1B20, ProxyScraper.resolveInjectedPrimaryTextColor(0xFF1D1B20, true, 0xFF222222));
+        assertEquals(0xFF222222, ProxyScraper.resolveInjectedPrimaryTextColor(0xFFFFFFFF, true, 0xFF222222));
+        assertEquals(0xFFE6E1E5, ProxyScraper.resolveInjectedPrimaryTextColor(0xFFE6E1E5, false, 0xFFFFFFFF));
+        assertEquals(0xFFFFFFFF, ProxyScraper.resolveInjectedPrimaryTextColor(0xFF000000, false, 0xFFFFFFFF));
+        assertEquals(0xFF222222, ProxyScraper.resolveInjectedPrimaryTextColor(0, true, 0xFF222222));
+    }
 }

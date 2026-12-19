@@ -1,5 +1,6 @@
 package com.magiii.televipnext.features.stories;
 
+import android.content.Context;
 import android.view.View;
 import com.magiii.televipnext.features.system.TelePremium;
 import android.widget.FrameLayout;
@@ -14,6 +15,7 @@ import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
 import com.magiii.televipnext.core.utils.Utils;
 import com.magiii.televipnext.xposed.ReflectHelper;
 
+import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
@@ -51,6 +53,7 @@ public final class StoryPostingPremiumGuard {
             hookUploadingStoryRequest(hooked);
             hookCaptionLimitsAndPeriodPicker(hooked);
             hookPaintWidgetLimits(hooked);
+            hookPremiumFeatureBottomSheet(hooked);
             hookOutgoingSendStoryRequest();
         } catch (Throwable t) {
             initialized = false;
@@ -222,6 +225,68 @@ public final class StoryPostingPremiumGuard {
         }
     }
 
+    private static void hookPremiumFeatureBottomSheet(Set<Method> hooked) {
+        Class<?> sheetCls = ClassLoad.getClass(ClassNames.PREMIUM_FEATURE_BOTTOM_SHEET, Utils.classLoader, false);
+        if (sheetCls == null) return;
+
+        Constructor<?> primaryCtor = findPrimaryPremiumSheetConstructor(sheetCls);
+        if (primaryCtor != null) {
+            HMethod.hookConstructor(primaryCtor, createRealPremiumScopeHook(null));
+        }
+
+        Method notifMethod = findDidReceivedNotificationMethod(sheetCls);
+        if (notifMethod != null && hooked.add(notifMethod)) {
+            HMethod.hookMethod(notifMethod, createRealPremiumScopeHook(null));
+        }
+    }
+
+    static Constructor<?> findPrimaryPremiumSheetConstructor(Class<?> sheetCls) {
+        if (sheetCls == null) return null;
+        for (Constructor<?> c : sheetCls.getDeclaredConstructors()) {
+            Class<?>[] p = c.getParameterTypes();
+            if (p.length == 8
+                    && p[1] == Context.class
+                    && p[2] == int.class
+                    && p[3] == boolean.class
+                    && p[4] == int.class
+                    && p[5] == boolean.class) {
+                return c;
+            }
+        }
+        return null;
+    }
+
+    static Method findDidReceivedNotificationMethod(Class<?> sheetCls) {
+        if (sheetCls == null) return null;
+        for (Method m : sheetCls.getDeclaredMethods()) {
+            if (Modifier.isStatic(m.getModifiers()) || m.getReturnType() != void.class) continue;
+            Class<?>[] p = m.getParameterTypes();
+            if (p.length == 3 && p[0] == int.class && p[1] == int.class && p[2] == Object[].class) {
+                return m;
+            }
+        }
+        return null;
+    }
+
+    private static BaseMethodHook createRealPremiumScopeHook(Predicate<Object> receiverFilter) {
+        return new BaseMethodHook() {
+            @Override
+            protected void beforeMethod(MethodHookParam param) {
+                if (!TelePremium.isLocalPremiumEnabled()) return;
+                if (receiverFilter != null && !receiverFilter.test(param.thisObject)) return;
+                TelePremium.enterRealPremiumScope();
+                param.setObjectExtra(EXTRA_SCOPE_ENTERED, Boolean.TRUE);
+            }
+
+            @Override
+            protected void afterMethod(MethodHookParam param) {
+                if (Boolean.TRUE.equals(param.getObjectExtra(EXTRA_SCOPE_ENTERED))) {
+                    TelePremium.exitRealPremiumScope();
+                }
+            }
+        };
+    }
+
     private static void hookOutgoingSendStoryRequest() {
         OutgoingRpcPipeline.register("story_posting_guard", OutgoingRpcPipeline.PRIORITY_STORY_GUARD, ctx -> {
             try {
@@ -306,22 +371,7 @@ public final class StoryPostingPremiumGuard {
             if (methodFilter != null && !methodFilter.test(m)) continue;
             if (!hooked.add(m)) continue;
 
-            HMethod.hookMethod(m, new BaseMethodHook() {
-                @Override
-                protected void beforeMethod(MethodHookParam param) {
-                    if (!TelePremium.isLocalPremiumEnabled()) return;
-                    if (receiverFilter != null && !receiverFilter.test(param.thisObject)) return;
-                    TelePremium.enterRealPremiumScope();
-                    param.setObjectExtra(EXTRA_SCOPE_ENTERED, Boolean.TRUE);
-                }
-
-                @Override
-                protected void afterMethod(MethodHookParam param) {
-                    if (Boolean.TRUE.equals(param.getObjectExtra(EXTRA_SCOPE_ENTERED))) {
-                        TelePremium.exitRealPremiumScope();
-                    }
-                }
-            });
+            HMethod.hookMethod(m, createRealPremiumScopeHook(receiverFilter));
         }
     }
 
