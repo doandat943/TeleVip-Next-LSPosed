@@ -43,6 +43,8 @@ public final class PrivacyShieldSheet {
             UiOptionSpec.of("DisableAnalytics", Keys.PrivacyShieldDisableAnalytics, Keys.PrivacyShieldDisableAnalyticsDesc);
     private static final UiOptionSpec OPT_DISABLE_CALL_DEBUG =
             UiOptionSpec.of("DisableCallDebug", Keys.PrivacyShieldDisableCallDebug, Keys.PrivacyShieldDisableCallDebugDesc);
+    private static final UiOptionSpec OPT_DISABLE_APP_LOGGING =
+            UiOptionSpec.of("DisableAppLogging", Keys.DisableAppLogging, Keys.DisableAppLoggingDesc);
     private static final UiOptionSpec OPT_SUPPRESS_SCREENSHOT =
             UiOptionSpec.of("SuppressScreenshot", Keys.PrivacyShieldSuppressScreenshot, Keys.PrivacyShieldSuppressScreenshotDesc);
     private static final UiOptionSpec OPT_BLOCK_MINI_APP_GEO =
@@ -82,6 +84,7 @@ public final class PrivacyShieldSheet {
             .options(
                     OPT_DISABLE_ANALYTICS,
                     OPT_DISABLE_CALL_DEBUG,
+                    OPT_DISABLE_APP_LOGGING,
                     OPT_SUPPRESS_SCREENSHOT,
                     OPT_BLOCK_MINI_APP_GEO,
                     OPT_BYPASS_EMULATOR,
@@ -153,6 +156,8 @@ public final class PrivacyShieldSheet {
                     () -> state.disableAnalytics, v -> { if (v) ensureMasterEnabled.run(); state.disableAnalytics = v; }, persistAndRefresh);
             ui.toggle(telemetryCard, OPT_DISABLE_CALL_DEBUG,
                     () -> state.disableCallDebugUpload, v -> { if (v) ensureMasterEnabled.run(); state.disableCallDebugUpload = v; }, persistAndRefresh);
+            ui.toggle(telemetryCard, OPT_DISABLE_APP_LOGGING,
+                    () -> state.disableAppLogging, v -> { if (v) ensureMasterEnabled.run(); state.disableAppLogging = v; }, persistAndRefresh);
             ui.toggle(telemetryCard, OPT_SUPPRESS_SCREENSHOT,
                     () -> state.suppressScreenshotNotice, v -> { if (v) ensureMasterEnabled.run(); state.suppressScreenshotNotice = v; }, persistAndRefresh);
             ui.toggle(telemetryCard, OPT_BLOCK_MINI_APP_GEO,

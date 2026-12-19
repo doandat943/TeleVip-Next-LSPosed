@@ -21,6 +21,7 @@ public class PrivacyShieldTest {
         s.enabled = true;
         s.disableAnalytics = true;
         s.disableCallDebugUpload = false;
+        s.disableAppLogging = true;
         s.suppressScreenshotNotice = true;
         s.disableDraftLinkPreviews = true;
         s.keepDraftsLocal = true;
@@ -44,6 +45,7 @@ public class PrivacyShieldTest {
         assertTrue(parsed.enabled);
         assertTrue(parsed.disableAnalytics);
         assertFalse(parsed.disableCallDebugUpload);
+        assertTrue(parsed.disableAppLogging);
         assertTrue(parsed.suppressScreenshotNotice);
         assertTrue(parsed.disableDraftLinkPreviews);
         assertTrue(parsed.keepDraftsLocal);
@@ -62,8 +64,8 @@ public class PrivacyShieldTest {
         assertTrue(PrivacyShieldConfig.isAccountPaused(parsed, 1));
         assertTrue(PrivacyShieldConfig.matchesDuressPin(parsed, "9944"));
         assertFalse(PrivacyShieldConfig.matchesDuressPin(parsed, "0000"));
-        assertEquals(17, parsed.activeGuardCount());
-        assertEquals("On (17)", PrivacyShieldConfig.formatSummaryLabel(parsed, "On", "Off"));
+        assertEquals(18, parsed.activeGuardCount());
+        assertEquals("On (18)", PrivacyShieldConfig.formatSummaryLabel(parsed, "On", "Off"));
     }
 
     @Test

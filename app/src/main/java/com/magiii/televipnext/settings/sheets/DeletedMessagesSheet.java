@@ -622,7 +622,7 @@ public final class DeletedMessagesSheet {
             vTextCol.addView(vTitle, UiSheetComponents.matchWrap());
 
             final TextView vSub = new TextView(activity);
-            vSub.setText(Translator.get(Keys.VaultSubtitle));
+            vSub.setText(Translator.get(Keys.VaultDesc));
             vSub.setTextColor(p.textSecondary);
             vSub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
             vSub.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
@@ -650,7 +650,7 @@ public final class DeletedMessagesSheet {
                                 Keys.VaultCardSummaryFormat,
                                 st.deletedCount, st.editedMessageCount, VaultSheet.formatSize(st.totalBytes())));
                     } else {
-                        vSub.setText(Translator.get(Keys.VaultSubtitle));
+                        vSub.setText(Translator.get(Keys.VaultDesc));
                     }
                 });
             });

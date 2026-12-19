@@ -631,27 +631,47 @@ public class SettingsBackupCodecTest {
     }
 
     @Test
-    public void uploadSpeedIntExportsAndLegacyBooleanMigratesOnImport() {
-        // New int tier exports and imports directly
+    public void uploadSpeedIntAndReorganizedSettingsRoundTripWithoutLegacyShims() {
         Map<String, Object> prefs = new LinkedHashMap<>();
         prefs.put(Keys.UploadSpeed + "Int", 2);
+        prefs.put(Keys.CopyAttrHideSender, Boolean.TRUE);
+        prefs.put(Keys.SequentialDownloads, Boolean.TRUE);
+        prefs.put(Keys.DataSaverHold, Boolean.TRUE);
+
+        MessageFilterConfig.State filters = new MessageFilterConfig.State();
+        filters.enabled = true;
+        filters.filterZalgoText = true;
+        prefs.put(Keys.MessageFiltersData, new com.google.gson.Gson().toJson(filters));
+
         SettingsBackupCodec.ExportOutcome out = SettingsBackupCodec.exportToJson(prefs, "2.0.0", false);
-        SettingsBackupCodec.ParseResult parsedNew = SettingsBackupCodec.parseFromJson(out.json);
-        assertTrue(parsedNew.validFormat);
-        assertEquals(2, parsedNew.flatSettings.get(Keys.UploadSpeed + "Int"));
+        SettingsBackupCodec.ParseResult parsed = SettingsBackupCodec.parseFromJson(out.json);
+        assertTrue(parsed.validFormat);
+        assertEquals(2, parsed.flatSettings.get(Keys.UploadSpeed + "Int"));
+        assertEquals(Boolean.TRUE, parsed.flatSettings.get(Keys.CopyAttrHideSender));
+        assertEquals(Boolean.TRUE, parsed.flatSettings.get(Keys.SequentialDownloads));
+        assertEquals(Boolean.TRUE, parsed.flatSettings.get(Keys.DataSaverHold));
+        assertNotNull(parsed.messageFilters);
+        assertTrue(parsed.messageFilters.filterZalgoText);
 
-        // Legacy boolean backup migrates UploadSpeed=true -> UploadSpeedInt=1 (Fast)
-        String legacyOn = "{\"format\":\"televipnext_settings\",\"version\":1,\"settings\":{\""
-                + Keys.UploadSpeed + "\":true}}";
-        SettingsBackupCodec.ParseResult parsedLegacyOn = SettingsBackupCodec.parseFromJson(legacyOn);
-        assertTrue(parsedLegacyOn.validFormat);
-        assertEquals(1, parsedLegacyOn.flatSettings.get(Keys.UploadSpeed + "Int"));
+        // Removed legacy keys are dropped cleanly without compatibility shims
+        String legacyJson = "{\"format\":\"televipnext_settings\",\"version\":1,\"settings\":{"
+                + "\"UploadSpeed\":true,"
+                + "\"DisableAppLogging\":true,"
+                + "\"FilterZalgoText\":true,"
+                + "\"CalendarInt\":2}}";
+        SettingsBackupCodec.ParseResult parsedLegacy = SettingsBackupCodec.parseFromJson(legacyJson);
+        assertTrue(parsedLegacy.validFormat);
+        assertFalse(parsedLegacy.flatSettings.containsKey(Keys.UploadSpeed + "Int"));
+        assertFalse(parsedLegacy.flatSettings.containsKey("DisableAppLogging"));
+        assertFalse(parsedLegacy.flatSettings.containsKey("FilterZalgoText"));
+        assertFalse(parsedLegacy.flatSettings.containsKey("CalendarInt"));
 
-        // When both legacy boolean and UploadSpeedInt exist, explicit int wins
-        String both = "{\"format\":\"televipnext_settings\",\"version\":1,\"settings\":{\""
-                + Keys.UploadSpeed + "\":true,\"" + Keys.UploadSpeed + "Int\":2}}";
-        SettingsBackupCodec.ParseResult parsedBoth = SettingsBackupCodec.parseFromJson(both);
-        assertTrue(parsedBoth.validFormat);
-        assertEquals(2, parsedBoth.flatSettings.get(Keys.UploadSpeed + "Int"));
+        Set<String> resetKeys = SettingsBackupCodec.getAllSettingsResetKeys();
+        assertTrue(resetKeys.contains(Keys.MediaSaving));
+        assertTrue(resetKeys.contains(Keys.ProfileInfo));
+        assertTrue(resetKeys.contains(Keys.TopBarShortcuts));
+        assertTrue(resetKeys.contains(Keys.DownloadControls));
+        assertTrue(resetKeys.contains(Keys.HidePrompts));
+        assertTrue(resetKeys.contains(Keys.BugFixes));
     }
 }

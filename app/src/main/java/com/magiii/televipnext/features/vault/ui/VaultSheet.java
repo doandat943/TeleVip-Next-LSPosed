@@ -115,8 +115,8 @@ public final class VaultSheet {
     static final UiOptionSpec OPT_CLEAR_ALL =
             UiOptionSpec.of("ClearAll", Keys.VaultClearAll);
 
-    public static final UiSheetSpec SPEC = UiSheetSpec.card(
-                    Keys.Vault, UiSheetSpec.TAB_TOOLS, Keys.Vault)
+    public static final UiSheetSpec SPEC = UiSheetSpec.row(
+                    Keys.Vault, UiSheetSpec.TAB_TOOLS, Keys.DataBackupSettings)
             .keywords("vault archive backup export import zip json deleted edited secret media restore pin biometric kho ket")
             .options(
                     OPT_RESTORE_CHAT,
@@ -215,7 +215,7 @@ public final class VaultSheet {
             }
 
             final String headerSub = (initialDialogId != 0L && initialChatTitle != null && !initialChatTitle.isEmpty())
-                    ? initialChatTitle : Translator.get(Keys.VaultSubtitle);
+                    ? initialChatTitle : Translator.get(Keys.VaultDesc);
 
             final UiBottomSheet sheet = UiBottomSheet.create(
                     activity, p, mediumTf, Translator.get(Keys.Vault), headerSub, 0.92f, 780);

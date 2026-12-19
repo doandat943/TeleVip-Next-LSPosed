@@ -3,8 +3,8 @@ package com.magiii.televipnext.features.messages;
 import com.magiii.televipnext.xposed.BaseMethodHook;
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
-import com.magiii.televipnext.core.config.ConfigManager;
 import com.magiii.televipnext.core.reflect.MappedReflect;
+import com.magiii.televipnext.features.filters.MessageFilterConfig;
 import com.magiii.televipnext.xposed.HMethod;
 import com.magiii.televipnext.core.logging.Logger;
 import com.magiii.televipnext.core.utils.Utils;
@@ -27,7 +27,8 @@ public final class ZalgoFilterHooks {
     private ZalgoFilterHooks() {}
 
     public static boolean isEnabled() {
-        return ConfigManager.filterZalgoText != null && ConfigManager.filterZalgoText.isEnable();
+        MessageFilterConfig.State st = MessageFilterConfig.getState();
+        return st != null && st.enabled && st.filterZalgoText;
     }
 
     public static void init() {

@@ -92,6 +92,7 @@ public class Keys {
     public static final String DisableStoriesPosting = "DisableStoriesPosting";
     public static final String HideUpdateApp = "HideUpdateApp";
     public static final String DisableAppLogging = "DisableAppLogging";
+    public static final String DisableAppLoggingDesc = "DisableAppLoggingDesc";
     public static final String JoinedTeleVip = "JoinedTeleVip";
     public static final String WelcomeSubtitle = "WelcomeSubtitle";
     public static final String WelcomeNoticeHeader = "WelcomeNoticeHeader";
@@ -115,6 +116,7 @@ public class Keys {
     public static final String EditsHistory = "EditsHistory";
     public static final String EditHistory = "EditHistory";
     public static final String FilterZalgoText = "FilterZalgoText";
+    public static final String FilterZalgoTextDesc = "FilterZalgoTextDesc";
     public static final String RevealSpoilers = "RevealSpoilers";
     public static final String MessagesSettings = "MessagesSettings";
     public static final String MediaSettings = "MediaSettings";
@@ -168,6 +170,7 @@ public class Keys {
     public static final String PersianMonthBahman = "PersianMonthBahman";
     public static final String PersianMonthEsfand = "PersianMonthEsfand";
     public static final String Calendar = "Calendar";
+    public static final String CalendarDesc = "CalendarDesc";
     public static final String Hijri = "Hijri";
     public static final String Gregorian = "Gregorian";
     public static final String Persian = "Persian";
@@ -298,6 +301,8 @@ public class Keys {
     public static final String CopyAttrDefaultModeAsk = "CopyAttrDefaultModeAsk";
     public static final String CopyAttrServerFastForward = "CopyAttrServerFastForward";
     public static final String CopyAttrServerFastForwardDesc = "CopyAttrServerFastForwardDesc";
+    public static final String CopyAttrHideSender = "CopyAttrHideSender";
+    public static final String CopyAttrHideSenderDesc = "CopyAttrHideSenderDesc";
     public static final String SettingsTitle = "SettingsTitle";
     public static final String TabPrivacy = "TabPrivacy";
     public static final String TabChats = "TabChats";
@@ -685,7 +690,7 @@ public class Keys {
 
     // Centralized Vault
     public static final String Vault = "Vault";
-    public static final String VaultSubtitle = "VaultSubtitle";
+    public static final String VaultDesc = "VaultDesc";
     public static final String VaultOpenBtn = "VaultOpenBtn";
     public static final String VaultCardSummaryFormat = "VaultCardSummaryFormat";
     public static final String VaultTabDeleted = "VaultTabDeleted";
@@ -763,7 +768,7 @@ public class Keys {
 
     // Settings Configuration Backup & Restore
     public static final String BackupRestore = "BackupRestore";
-    public static final String SettingsBackupSubtitle = "SettingsBackupSubtitle";
+    public static final String BackupRestoreDesc = "BackupRestoreDesc";
     public static final String SettingsBackupScopeHint = "SettingsBackupScopeHint";
     public static final String SettingsBackupSectionExport = "SettingsBackupSectionExport";
     public static final String SettingsBackupIncludeApiKeys = "SettingsBackupIncludeApiKeys";
@@ -1026,23 +1031,30 @@ public class Keys {
 
     // Settings Reorganization — Sections, Expandable Groups, and Ghost Options Sheet
     public static final String PrivacyProtectionSettings = "PrivacyProtectionSettings";
-    public static final String AdsClutterSettings = "AdsClutterSettings";
     public static final String SendingInteractionSettings = "SendingInteractionSettings";
     public static final String FiltersAutomationSettings = "FiltersAutomationSettings";
     public static final String NotificationsMuteSettings = "NotificationsMuteSettings";
     public static final String DisplayFormattingSettings = "DisplayFormattingSettings";
     public static final String InterfaceLayoutSettings = "InterfaceLayoutSettings";
     public static final String NavigationShortcutsSettings = "NavigationShortcutsSettings";
+    public static final String DataBackupSettings = "DataBackupSettings";
     public static final String SystemFixesSettings = "SystemFixesSettings";
 
     public static final String BlockAds = "BlockAds";
     public static final String MessageMetadata = "MessageMetadata";
+    public static final String MediaSaving = "MediaSaving";
     public static final String SecretMedia = "SecretMedia";
-    public static final String ExtraMediaSaving = "ExtraMediaSaving";
     public static final String HideStories = "HideStories";
     public static final String HideFloatingButtons = "HideFloatingButtons";
+    public static final String ProfileInfo = "ProfileInfo";
     public static final String DisableGestures = "DisableGestures";
     public static final String DisableHapticFeedback = "DisableHapticFeedback";
+    public static final String TopBarShortcuts = "TopBarShortcuts";
+    public static final String DownloadControls = "DownloadControls";
+    public static final String SequentialDownloads = "SequentialDownloads";
+    public static final String DataSaverHold = "DataSaverHold";
+    public static final String HidePrompts = "HidePrompts";
+    public static final String BugFixes = "BugFixes";
 
     public static final String GhostMode = "GhostMode";
     public static final String GhostTabOptions = "GhostTabOptions";
@@ -1709,15 +1721,12 @@ public class Keys {
     public static final String PlaybackData = "PlaybackData";
     public static final String PlaybackAudioSection = "PlaybackAudioSection";
     public static final String PlaybackVideoSection = "PlaybackVideoSection";
-    public static final String PlaybackDownloadsSection = "PlaybackDownloadsSection";
     public static final String PlaybackVoiceOneAtATime = "PlaybackVoiceOneAtATime";
     public static final String PlaybackVoiceOneAtATimeDesc = "PlaybackVoiceOneAtATimeDesc";
     public static final String PlaybackVoiceQuietLocked = "PlaybackVoiceQuietLocked";
     public static final String PlaybackVoiceQuietLockedDesc = "PlaybackVoiceQuietLockedDesc";
     public static final String PlaybackStartVideosMuted = "PlaybackStartVideosMuted";
     public static final String PlaybackStartVideosMutedDesc = "PlaybackStartVideosMutedDesc";
-    public static final String PlaybackDataSaverHold = "PlaybackDataSaverHold";
-    public static final String PlaybackDataSaverHoldDesc = "PlaybackDataSaverHoldDesc";
     public static final String PlaybackDoubleTapSkip = "PlaybackDoubleTapSkip";
     public static final String PlaybackDoubleTapSkipHint = "PlaybackDoubleTapSkipHint";
     public static final String PlaybackViewLyrics = "PlaybackViewLyrics";
@@ -1820,8 +1829,6 @@ public class Keys {
     public static final String ChatScreenStickerScale = "ChatScreenStickerScale";
     public static final String ChatScreenKeepStickersCache = "ChatScreenKeepStickersCache";
     public static final String ChatScreenKeepStickersCacheDesc = "ChatScreenKeepStickersCacheDesc";
-    public static final String ChatComposerDefaultHideSenderForward = "ChatComposerDefaultHideSenderForward";
-    public static final String ChatComposerDefaultHideSenderForwardDesc = "ChatComposerDefaultHideSenderForwardDesc";
     public static final String ChatComposerTextDirectionMenu = "ChatComposerTextDirectionMenu";
     public static final String ChatComposerTextDirectionMenuDesc = "ChatComposerTextDirectionMenuDesc";
     public static final String ChatComposerTextDirRtl = "ChatComposerTextDirRtl";
@@ -1846,8 +1853,6 @@ public class Keys {
     public static final String PlaybackVoiceFullPlayerDesc = "PlaybackVoiceFullPlayerDesc";
     public static final String PlaybackBestQualityMedia = "PlaybackBestQualityMedia";
     public static final String PlaybackBestQualityMediaDesc = "PlaybackBestQualityMediaDesc";
-    public static final String PlaybackSequentialDownloads = "PlaybackSequentialDownloads";
-    public static final String PlaybackSequentialDownloadsDesc = "PlaybackSequentialDownloadsDesc";
     public static final String PlaybackBackgroundVideo = "PlaybackBackgroundVideo";
     public static final String PlaybackBackgroundVideoDesc = "PlaybackBackgroundVideoDesc";
 
@@ -2011,7 +2016,7 @@ public class Keys {
     public static final String LocalPremiumServerOnlyToast = "LocalPremiumServerOnlyToast";
     public static final String LocalPremiumServerErrorToast = "LocalPremiumServerErrorToast";
     public static final String FullExport = "FullExport";
-    public static final String FullExportSubtitle = "FullExportSubtitle";
+    public static final String FullExportDesc = "FullExportDesc";
     public static final String FullExportScopeLabel = "FullExportScopeLabel";
     public static final String FullExportScopeAllAccounts = "FullExportScopeAllAccounts";
     public static final String FullExportSingleAccount = "FullExportSingleAccount";

@@ -17,6 +17,7 @@ import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import com.magiii.televipnext.core.calendar.ConverterCalendar;
 import com.magiii.televipnext.features.messages.time.MessageTimeConfig;
 import com.magiii.televipnext.features.messages.time.MessageTimeModifier;
 import com.magiii.televipnext.core.i18n.Keys;
@@ -44,13 +45,16 @@ public final class MessageTimeFormatSheet {
             UiOptionSpec.of("Pattern", Keys.MessageTimePatternLabel);
     private static final UiOptionSpec OPT_TIMEZONE =
             UiOptionSpec.of("Timezone", Keys.MessageTimeTimezoneLabel);
+    private static final UiOptionSpec OPT_CALENDAR =
+            UiOptionSpec.of("Calendar", Keys.Calendar);
 
     public static final UiSheetSpec SPEC = UiSheetSpec.row(
             Keys.MessageTimeFormat, UiSheetSpec.TAB_CHATS, Keys.MessagesSettings)
-            .keywords("time date timestamp seconds 24h 12h timezone utc format clock")
+            .keywords("time date timestamp seconds 24h 12h timezone utc format clock calendar gregorian hijri persian lunisolar")
             .options(
                     OPT_PATTERN,
-                    OPT_TIMEZONE)
+                    OPT_TIMEZONE,
+                    OPT_CALENDAR)
             .build();
 
     private MessageTimeFormatSheet() {}
@@ -87,16 +91,17 @@ public final class MessageTimeFormatSheet {
             LinearLayout masterCard = ui.card();
             LinearLayout patternCard = ui.card();
             LinearLayout tzCard = ui.card();
+            LinearLayout calendarCard = ui.card();
 
             final EditText patternEt = createStyledInput(activity, p, rtl,
                     Translator.get(Keys.MessageTimePatternHint), working.pattern);
             final EditText tzEt = createStyledInput(activity, p, rtl,
                     Translator.get(Keys.MessageTimeTimezoneHint), working.timezoneId);
 
-            final Runnable[] syncChipsRef = new Runnable[2];
+            final Runnable[] syncChipsRef = new Runnable[3];
             final UiDesign.PillSwitchView[] masterSwRef = new UiDesign.PillSwitchView[1];
 
-            Runnable syncDimming = () -> ui.applyEnabledAlpha(working.enabled, previewCard, patternCard, tzCard);
+            Runnable syncDimming = () -> ui.applyEnabledAlpha(working.enabled, previewCard, patternCard, tzCard, calendarCard);
 
             Runnable updatePreview = () -> {
                 long nowSec = System.currentTimeMillis() / 1000L;
@@ -113,6 +118,7 @@ public final class MessageTimeFormatSheet {
                 previewTv.setText((sample != null ? sample : "--:--") + "  \u00B7  " + tzName);
                 if (syncChipsRef[0] != null) syncChipsRef[0].run();
                 if (syncChipsRef[1] != null) syncChipsRef[1].run();
+                if (syncChipsRef[2] != null) syncChipsRef[2].run();
             };
 
             Runnable persist = () -> {
@@ -201,6 +207,36 @@ public final class MessageTimeFormatSheet {
             });
             ui.bind(tzCard, OPT_TIMEZONE);
             content.addView(tzCard, UiSheetComponents.topMarginLp(activity, 12));
+
+            syncChipsRef[2] = addPresetChipRow(activity, p, mediumTf, rtl, calendarCard,
+                    Translator.get(Keys.Calendar),
+                    new String[]{
+                            String.valueOf(ConverterCalendar.CALENDAR_GREGORIAN),
+                            String.valueOf(ConverterCalendar.CALENDAR_HIJRI),
+                            String.valueOf(ConverterCalendar.CALENDAR_PERSIAN),
+                            String.valueOf(ConverterCalendar.CALENDAR_LUNISOLAR)
+                    },
+                    new String[]{
+                            Translator.get(Keys.Gregorian),
+                            Translator.get(Keys.Hijri),
+                            Translator.get(Keys.Persian),
+                            Translator.get(Keys.Lunisolar)
+                    },
+                    () -> String.valueOf(MessageTimeConfig.sanitizeCalendarType(working.calendarType)),
+                    val -> {
+                        int parsed = ConverterCalendar.CALENDAR_GREGORIAN;
+                        try {
+                            parsed = Integer.parseInt(val);
+                        } catch (NumberFormatException ignored) {}
+                        working.calendarType = MessageTimeConfig.sanitizeCalendarType(parsed);
+                        if (working.calendarType != ConverterCalendar.CALENDAR_GREGORIAN) {
+                            working.enabled = true;
+                        }
+                        persist.run();
+                    });
+            ui.hint(calendarCard, Keys.CalendarDesc);
+            ui.bind(calendarCard, OPT_CALENDAR);
+            content.addView(calendarCard, UiSheetComponents.topMarginLp(activity, 12));
 
             if (sheet.dialog != null) {
                 sheet.dialog.setOnDismissListener(d -> {

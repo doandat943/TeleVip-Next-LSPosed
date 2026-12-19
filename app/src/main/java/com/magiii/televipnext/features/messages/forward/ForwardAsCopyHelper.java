@@ -20,6 +20,7 @@ import com.magiii.televipnext.telegram.virtuals.messenger.UserConfig;
 import com.magiii.televipnext.xposed.BaseMethodHook;
 import com.magiii.televipnext.xposed.ReflectHelper;
 import com.magiii.televipnext.xposed.XposedCompat;
+import com.magiii.televipnext.xposed.pipelines.OutgoingRpcPipeline;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
@@ -27,6 +28,8 @@ import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -48,6 +51,15 @@ public class ForwardAsCopyHelper {
     static final int RESULT_SEND_FAILED = 2;
 
     private static final ThreadLocal<Boolean> BYPASS_INTERCEPT = new ThreadLocal<>();
+    private static final int MAX_PRESERVE_SENDER_FORWARDS = 64;
+    private static final long PRESERVE_SENDER_TTL_MS = 10_000L;
+    private static final Map<String, Long> PRESERVE_SENDER_FORWARDS =
+            Collections.synchronizedMap(new LinkedHashMap<String, Long>(16, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(Map.Entry<String, Long> eldest) {
+                    return size() > MAX_PRESERVE_SENDER_FORWARDS;
+                }
+            });
     private static boolean initialized = false;
     private static volatile Field cachedOwnerField = null;
     private static volatile boolean ownerFieldScanned = false;
@@ -89,11 +101,79 @@ public class ForwardAsCopyHelper {
         }
     }
 
+    /** Exempts the next outgoing native auto-forward to {@code targetDialogId} from default sender-stripping. */
+    public static void markPreserveSenderForward(int account, long targetDialogId) {
+        if (targetDialogId == 0L) return;
+        PRESERVE_SENDER_FORWARDS.put(account + ":" + targetDialogId, System.currentTimeMillis());
+    }
+
+    private static boolean consumePreserveSenderForward(int account, long targetDialogId) {
+        if (targetDialogId == 0L || PRESERVE_SENDER_FORWARDS.isEmpty()) return false;
+        long now = System.currentTimeMillis();
+        synchronized (PRESERVE_SENDER_FORWARDS) {
+            Iterator<Map.Entry<String, Long>> it = PRESERVE_SENDER_FORWARDS.entrySet().iterator();
+            while (it.hasNext()) {
+                Map.Entry<String, Long> e = it.next();
+                if (e.getValue() == null || (now - e.getValue()) > PRESERVE_SENDER_TTL_MS) {
+                    it.remove();
+                }
+            }
+            return PRESERVE_SENDER_FORWARDS.remove(account + ":" + targetDialogId) != null;
+        }
+    }
+
+    private static long resolveInputPeerDialogId(int account, Object toPeer) {
+        if (toPeer == null) return 0L;
+        long uid = MappedReflect.getLong(toPeer, "TLRPC$InputPeer", "user_id", 0L);
+        if (uid > 0L) return uid;
+        long cid = MappedReflect.getLong(toPeer, "TLRPC$InputPeer", "channel_id", 0L);
+        if (cid > 0L) return -cid;
+        long gid = MappedReflect.getLong(toPeer, "TLRPC$InputPeer", "chat_id", 0L);
+        if (gid > 0L) return -gid;
+        if (!ClientManager.isTgnetObfuscated() && toPeer.getClass().getSimpleName().contains("Self")) {
+            return UserConfig.getInstance(account).getClientUserId();
+        }
+        return 0L;
+    }
+
+    private static boolean isSelfInputPeer(int account, Object toPeer) {
+        try {
+            long selfId = UserConfig.getInstance(account).getClientUserId();
+            if (selfId <= 0L) return false;
+            return MappedReflect.getLong(toPeer, "TLRPC$InputPeer", "user_id", 0L) == selfId;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    private static void hookDefaultHideSenderForward() {
+        OutgoingRpcPipeline.register("fwd_default_hide_sender", OutgoingRpcPipeline.PRIORITY_CHAT_UX, ctx -> {
+            if (!ForwardAttributionConfig.getDefaultHideSender()) return;
+            Object req = ctx.request;
+            if (!ClassLoad.isTlInstance(req, ClassNames.TL_MESSAGES_FORWARD_MESSAGES, "TL_messages_forwardMessages")) {
+                return;
+            }
+            try {
+                Object toPeer = MappedReflect.getObject(req, "TLRPC$TL_messages_forwardMessages", "to_peer");
+                if (toPeer != null && ((!ClientManager.isTgnetObfuscated() && toPeer.getClass().getSimpleName().contains("Self"))
+                        || isSelfInputPeer(ctx.account, toPeer))) {
+                    return;
+                }
+                long targetDid = resolveInputPeerDialogId(ctx.account, toPeer);
+                if (targetDid != 0L && consumePreserveSenderForward(ctx.account, targetDid)) {
+                    return;
+                }
+                MappedReflect.setBoolean(req, "TLRPC$TL_messages_forwardMessages", "drop_author", true);
+            } catch (Throwable ignored) {}
+        });
+    }
+
     public static void init() {
         if (initialized) return;
         initialized = true;
 
         try {
+            hookDefaultHideSenderForward();
             Class<?> smhClass = ClassLoad.getClass(ClassNames.SEND_MESSAGES_HELPER, Utils.classLoader, false);
             if (smhClass == null) return;
 

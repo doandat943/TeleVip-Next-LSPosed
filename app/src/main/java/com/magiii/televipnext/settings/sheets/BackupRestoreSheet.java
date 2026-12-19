@@ -71,8 +71,8 @@ public final class BackupRestoreSheet {
             UiOptionSpec.of("FactoryReset", Keys.FactoryReset, Keys.FactoryResetDesc,
                     "reset default factory clear preferences khoi phuc mac dinh dat lai");
 
-    public static final UiSheetSpec SPEC = UiSheetSpec.card(
-                    Keys.BackupRestore, UiSheetSpec.TAB_TOOLS, Keys.BackupRestore)
+    public static final UiSheetSpec SPEC = UiSheetSpec.row(
+                    Keys.BackupRestore, UiSheetSpec.TAB_TOOLS, Keys.DataBackupSettings)
             .keywords("settings config backup restore export import json clipboard reset default factory sao luu khoi phuc mac dinh dat lai cau hinh")
             .options(
                     OPT_INCLUDE_API_KEYS,
@@ -104,7 +104,7 @@ public final class BackupRestoreSheet {
             final UiBottomSheet sheet = UiBottomSheet.create(
                     activity, p, mediumTf,
                     Translator.get(Keys.BackupRestore),
-                    Translator.get(Keys.SettingsBackupSubtitle),
+                    Translator.get(Keys.BackupRestoreDesc),
                     0.88f, 640)
                     .setFixedHeight(true);
             final UiSheetScope ui = UiSheetScope.of(sheet, mediumTf);

@@ -50,8 +50,6 @@ import com.magiii.televipnext.features.messages.RevealSpoilers;
 import com.magiii.televipnext.features.messages.edits.EditHistory;
 import com.magiii.televipnext.features.messages.deleted.ShowDeletedMessages;
 import com.magiii.televipnext.features.messages.forward.ForwardAttributionConfig;
-import com.magiii.televipnext.features.messages.ZalgoFilterHooks;
-import com.magiii.televipnext.features.system.DisableAppLogging;
 import com.magiii.televipnext.features.system.FixTLError;
 import com.magiii.televipnext.features.messages.forward.ForwardAsCopyHelper;
 import com.magiii.televipnext.features.system.HideUpdateApp;
@@ -92,7 +90,6 @@ import com.magiii.televipnext.features.ui.declutter.HidePinnedMessages;
 import com.magiii.televipnext.features.ui.declutter.HidePremiumClutter;
 import com.magiii.televipnext.features.ui.declutter.HideProxySponsor;
 import com.magiii.televipnext.features.ui.declutter.HideSponsoredAds;
-import com.magiii.televipnext.features.messages.time.HijriDate;
 import com.magiii.televipnext.features.ui.theming.LiquidGlass;
 import com.magiii.televipnext.features.ui.peerbadges.PeerBadges;
 import com.magiii.televipnext.features.ui.peerbadges.PeerBadgesConfig;
@@ -146,7 +143,6 @@ public class ConfigManager {
     public static volatile ConfigItem hideRecommendations;
     public static volatile ConfigItem hidePremiumClutter;
     public static volatile ConfigItem bypassPlayStoreRestrictions;
-    public static volatile ConfigItem disableAppLogging;
     public static volatile ConfigItem specialContacts;
 
     // Tab 1 — Chats: Messages
@@ -156,7 +152,6 @@ public class ConfigManager {
     public static volatile ConfigItem deletedMessages;
     public static volatile ConfigItem editHistory;
     public static volatile ConfigItem messageFilters;
-    public static volatile ConfigItem filterZalgoText;
     public static volatile ConfigItem translator;
     public static volatile ConfigItem showMessageId;
     public static volatile ConfigItem showTimeSeconds;
@@ -175,6 +170,7 @@ public class ConfigManager {
     public static volatile ConfigItem keepDisappearingMedia;
     public static volatile ConfigItem secretMediaSave;
     public static volatile ConfigItem secretMediaReportViewedKeepLocal;
+    public static volatile ConfigItem mediaSaving;
     public static volatile ConfigItem unlockContentSaving;
     public static volatile ConfigItem enableSavingStories;
     public static volatile ConfigItem enableVoiceMessageSaving;
@@ -186,11 +182,11 @@ public class ConfigManager {
 
     // Tab 2 — Appearance: Display & Profiles
     public static volatile ConfigItem customFont;
+    public static volatile ConfigItem profileInfo;
     public static volatile ConfigItem showUserID;
     public static volatile ConfigItem showProfilePeerInfo;
     public static volatile ConfigItem observedLastSeen;
     public static volatile ConfigItem disableNumberRounding;
-    public static volatile ConfigItem calendar;
 
     // Tab 2 — Appearance: Interface & Navigation
     public static volatile ConfigItem chatList;
@@ -208,12 +204,16 @@ public class ConfigManager {
     public static volatile ConfigItem hideStoryCameraFab;
     public static volatile ConfigItem hidePinnedMessages;
     public static volatile ConfigItem chatScreen;
+    public static volatile ConfigItem topBarShortcuts;
     public static volatile ConfigItem alwaysShowProxy;
     public static volatile ConfigItem alwaysShowDownloads;
 
     // Tab 3 — Tools: Connections
     public static volatile ConfigItem downloadSpeed;
     public static volatile ConfigItem uploadSpeed;
+    public static volatile ConfigItem downloadControls;
+    public static volatile ConfigItem sequentialDownloads;
+    public static volatile ConfigItem dataSaverHold;
     public static volatile ConfigItem proxyScraper;
     public static volatile ConfigItem proxyPauseOnVpn;
     public static volatile ConfigItem showCallPeerInfo;
@@ -236,9 +236,11 @@ public class ConfigManager {
             ConfigPreferences.putBoolean(Keys.PauseTeleVipHooks, enabled);
         }
     }
+    public static volatile ConfigItem hidePrompts;
     public static volatile ConfigItem hideUpdateApp;
     public static volatile ConfigItem suppressLanguagePopup;
     public static volatile ConfigItem quietContactsNag;
+    public static volatile ConfigItem bugFixes;
     public static volatile ConfigItem fixStuckMentions;
     public static volatile ConfigItem fixTLError;
 
@@ -324,10 +326,6 @@ public class ConfigManager {
                 SpecialContactsStore.getTrackedCount() > 0, SpecialContactsHooks::init);
         built.add(specialContacts);
 
-        disableAppLogging = new ConfigItem(ConfigItem.SWITCH, Keys.DisableAppLogging, true,
-                ConfigPreferences.getBoolean(Keys.DisableAppLogging), DisableAppLogging::init);
-        built.add(disableAppLogging);
-
         // =====================================================================
         // PRIVACY: Ads & Clutter
         // =====================================================================
@@ -395,8 +393,18 @@ public class ConfigManager {
         // =====================================================================
         // CHATS: Media & Saving
         // =====================================================================
-        unlockContentSaving = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.UnlockContentSaving, ConfigPreferences.getBoolean(Keys.UnlockContentSaving), UnlockContentSaving::init));
-        built.add(unlockContentSaving);
+        List<ConfigItem> childrenMediaSaving = new ArrayList<>();
+        unlockContentSaving = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.UnlockContentSaving,
+                ConfigPreferences.getBoolean(Keys.UnlockContentSaving), UnlockContentSaving::init));
+        enableSavingStories = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.EnableSavingStories,
+                ConfigPreferences.getBoolean(Keys.EnableSavingStories), EnableSavingStories::init));
+        enableVoiceMessageSaving = new ConfigItem(ConfigItem.SWITCH, Keys.EnableVoiceMessageSaving,
+                ConfigPreferences.getBoolean(Keys.EnableVoiceMessageSaving), VoiceToMusicHook::init);
+        childrenMediaSaving.add(unlockContentSaving);
+        childrenMediaSaving.add(enableSavingStories);
+        childrenMediaSaving.add(enableVoiceMessageSaving);
+        mediaSaving = new ConfigItem(ConfigItem.EXPANDABLE_SWITCH, Keys.MediaSaving, childrenMediaSaving);
+        built.add(mediaSaving);
 
         List<ConfigItem> childrenSecretMedia = new ArrayList<>();
         keepDisappearingMedia = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.KeepDisappearingMedia, ConfigPreferences.getBoolean(Keys.KeepDisappearingMedia), KeepDisappearingMedia::init));
@@ -407,13 +415,6 @@ public class ConfigManager {
         childrenSecretMedia.add(secretMediaSave);
         childrenSecretMedia.add(secretMediaReportViewedKeepLocal);
         built.add(new ConfigItem(ConfigItem.EXPANDABLE_SWITCH, Keys.SecretMedia, childrenSecretMedia));
-
-        List<ConfigItem> childrenExtraSaving = new ArrayList<>();
-        enableSavingStories = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.EnableSavingStories, ConfigPreferences.getBoolean(Keys.EnableSavingStories), EnableSavingStories::init));
-        enableVoiceMessageSaving = new ConfigItem(ConfigItem.SWITCH, Keys.EnableVoiceMessageSaving, ConfigPreferences.getBoolean(Keys.EnableVoiceMessageSaving), VoiceToMusicHook::init);
-        childrenExtraSaving.add(enableSavingStories);
-        childrenExtraSaving.add(enableVoiceMessageSaving);
-        built.add(new ConfigItem(ConfigItem.EXPANDABLE_SWITCH, Keys.ExtraMediaSaving, childrenExtraSaving));
 
         playback = new ConfigItem(ConfigItem.SHEET, Keys.Playback, PlaybackConfig.isEnabled(), PlaybackHooks::init);
         built.add(playback);
@@ -426,7 +427,9 @@ public class ConfigManager {
         // =====================================================================
         // CHATS: Chat & Sending
         // =====================================================================
-        built.add(new ConfigItem(ConfigItem.SHEET, Keys.ForwardAttribution, ForwardAttributionConfig.isEnabled(), ForwardAsCopyHelper::init));
+        built.add(new ConfigItem(ConfigItem.SHEET, Keys.ForwardAttribution,
+                ForwardAttributionConfig.isEnabled() || ForwardAttributionConfig.getDefaultHideSender(),
+                ForwardAsCopyHelper::init));
 
         autoSplit = new ConfigItem(ConfigItem.SHEET, Keys.AutoSplit, AutoSplitConfig.isEnabled(), AutoSplitHooks::init);
         built.add(autoSplit);
@@ -441,10 +444,6 @@ public class ConfigManager {
         // =====================================================================
         messageFilters = bindNative(new ConfigItem(ConfigItem.SHEET, Keys.MessageFilters, MessageFilterConfig.isEnabled(), MessageFilterHooks::init));
         built.add(messageFilters);
-
-        filterZalgoText = new ConfigItem(ConfigItem.SWITCH, Keys.FilterZalgoText,
-                ConfigPreferences.getBoolean(Keys.FilterZalgoText), ZalgoFilterHooks::init);
-        built.add(filterZalgoText);
 
         built.add(new ConfigItem(ConfigItem.SHEET, Keys.AutoReply, AutoReplyConfig.isEnabled(), AutoReplyHooks::init));
 
@@ -505,27 +504,26 @@ public class ConfigManager {
         // =====================================================================
         // APPEARANCE: Display & Profiles
         // =====================================================================
-        showUserID = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.ShowUserID, ConfigPreferences.getBoolean(Keys.ShowUserID), ShowProfileIdDc::init));
-        built.add(showUserID);
-
+        List<ConfigItem> childrenProfileInfo = new ArrayList<>();
+        showUserID = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.ShowUserID,
+                ConfigPreferences.getBoolean(Keys.ShowUserID), ShowProfileIdDc::init));
         showProfilePeerInfo = new ConfigItem(ConfigItem.SWITCH, Keys.ShowProfilePeerInfo,
                 ConfigPreferences.getBoolean(Keys.ShowProfilePeerInfo), ShowProfileIdDc::init);
-        built.add(showProfilePeerInfo);
-
         if (!ConfigPreferences.contains(Keys.ObservedLastSeen)) {
             ConfigPreferences.putBoolean(Keys.ObservedLastSeen, true);
         }
         observedLastSeen = new ConfigItem(ConfigItem.SWITCH, Keys.ObservedLastSeen,
                 ConfigPreferences.getBoolean(Keys.ObservedLastSeen), EditOnlineTextView::init);
-        built.add(observedLastSeen);
+        childrenProfileInfo.add(showUserID);
+        childrenProfileInfo.add(showProfilePeerInfo);
+        childrenProfileInfo.add(observedLastSeen);
+        profileInfo = new ConfigItem(ConfigItem.EXPANDABLE_SWITCH, Keys.ProfileInfo, childrenProfileInfo);
+        built.add(profileInfo);
 
         built.add(new ConfigItem(ConfigItem.SHEET, Keys.PeerBadges, PeerBadgesConfig.isEnabled(), PeerBadges::init));
 
         disableNumberRounding = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.DisableNumberRounding, "5.3K -> 5300", ConfigPreferences.getBoolean(Keys.DisableNumberRounding), DisableNumberRounding::init));
         built.add(disableNumberRounding);
-
-        calendar = new ConfigItem(ConfigItem.PICKER, Keys.Calendar, true, true, HijriDate::init);
-        built.add(calendar);
 
         customFont = new ConfigItem(ConfigItem.SHEET, Keys.CustomFont, true, CustomFontConfig.isEnabled(), CustomFont::init);
         built.add(customFont);
@@ -547,13 +545,15 @@ public class ConfigManager {
         childrenGestures.add(disableHapticFeedback);
         built.add(new ConfigItem(ConfigItem.EXPANDABLE_SWITCH, Keys.DisableGestures, childrenGestures));
 
+        List<ConfigItem> childrenTopBarShortcuts = new ArrayList<>();
         alwaysShowProxy = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.AlwaysShowProxy,
                 ConfigPreferences.getBoolean(Keys.AlwaysShowProxy), AlwaysShowProxy::init));
-        built.add(alwaysShowProxy);
-
         alwaysShowDownloads = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.AlwaysShowDownloads,
                 ConfigPreferences.getBoolean(Keys.AlwaysShowDownloads), AlwaysShowDownloads::init));
-        built.add(alwaysShowDownloads);
+        childrenTopBarShortcuts.add(alwaysShowProxy);
+        childrenTopBarShortcuts.add(alwaysShowDownloads);
+        topBarShortcuts = new ConfigItem(ConfigItem.EXPANDABLE_SWITCH, Keys.TopBarShortcuts, childrenTopBarShortcuts);
+        built.add(topBarShortcuts);
 
         built.add(new ConfigItem(ConfigItem.SHEET, Keys.ContextMenus, true, null));
 
@@ -583,9 +583,18 @@ public class ConfigManager {
         downloadSpeed = bindNative(new ConfigItem(ConfigItem.PICKER, Keys.DownloadSpeed, false, DownloadSpeed::init));
         built.add(downloadSpeed);
 
-        migrateLegacyUploadSpeedPref();
         uploadSpeed = bindNative(new ConfigItem(ConfigItem.PICKER, Keys.UploadSpeed, false, UploadSpeed::init));
         built.add(uploadSpeed);
+
+        List<ConfigItem> childrenDownloadControls = new ArrayList<>();
+        sequentialDownloads = new ConfigItem(ConfigItem.SWITCH, Keys.SequentialDownloads,
+                ConfigPreferences.getBoolean(Keys.SequentialDownloads), PlaybackHooks::initDownloadControls);
+        dataSaverHold = new ConfigItem(ConfigItem.SWITCH, Keys.DataSaverHold,
+                ConfigPreferences.getBoolean(Keys.DataSaverHold), PlaybackHooks::initDownloadControls);
+        childrenDownloadControls.add(sequentialDownloads);
+        childrenDownloadControls.add(dataSaverHold);
+        downloadControls = new ConfigItem(ConfigItem.EXPANDABLE_SWITCH, Keys.DownloadControls, childrenDownloadControls);
+        built.add(downloadControls);
 
         if (!ConfigPreferences.contains(Keys.ProxyScraper)) {
             ConfigPreferences.putBoolean(Keys.ProxyScraper, true);
@@ -613,23 +622,40 @@ public class ConfigManager {
         built.add(callRecording);
 
         // =====================================================================
+        // TOOLS: Data & Backup
+        // =====================================================================
+        built.add(new ConfigItem(ConfigItem.SHEET, Keys.Vault, false, null));
+        built.add(new ConfigItem(ConfigItem.SHEET, Keys.FullExport, false, null));
+        built.add(new ConfigItem(ConfigItem.SHEET, Keys.BackupRestore, false, null));
+
+        // =====================================================================
         // TOOLS: System & Fixes
         // =====================================================================
-        hideUpdateApp = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.HideUpdateApp, true, ConfigPreferences.getBoolean(Keys.HideUpdateApp), HideUpdateApp::init));
-        fixStuckMentions = new ConfigItem(ConfigItem.SWITCH, Keys.FixStuckMentions,
-                ConfigPreferences.getBoolean(Keys.FixStuckMentions), FixStuckMentions::init);
-        fixTLError = new ConfigItem(ConfigItem.SWITCH, Keys.FixTLError, ConfigPreferences.getBoolean(Keys.FixTLError), FixTLError::init);
+        List<ConfigItem> childrenHidePrompts = new ArrayList<>();
+        hideUpdateApp = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.HideUpdateApp, true,
+                ConfigPreferences.getBoolean(Keys.HideUpdateApp), HideUpdateApp::init));
         suppressLanguagePopup = new ConfigItem(ConfigItem.SWITCH, Keys.SuppressLanguagePopup,
                 ConfigPreferences.getBoolean(Keys.SuppressLanguagePopup), SuppressLanguagePopup::init);
         quietContactsNag = new ConfigItem(ConfigItem.SWITCH, Keys.QuietContactsNag,
                 ConfigPreferences.getBoolean(Keys.QuietContactsNag), QuietContactsNag::init);
+        childrenHidePrompts.add(hideUpdateApp);
+        childrenHidePrompts.add(suppressLanguagePopup);
+        childrenHidePrompts.add(quietContactsNag);
+        hidePrompts = new ConfigItem(ConfigItem.EXPANDABLE_SWITCH, Keys.HidePrompts, childrenHidePrompts);
+        built.add(hidePrompts);
+
+        List<ConfigItem> childrenBugFixes = new ArrayList<>();
+        fixStuckMentions = new ConfigItem(ConfigItem.SWITCH, Keys.FixStuckMentions,
+                ConfigPreferences.getBoolean(Keys.FixStuckMentions), FixStuckMentions::init);
+        fixTLError = new ConfigItem(ConfigItem.SWITCH, Keys.FixTLError,
+                ConfigPreferences.getBoolean(Keys.FixTLError), FixTLError::init);
+        childrenBugFixes.add(fixStuckMentions);
+        childrenBugFixes.add(fixTLError);
+        bugFixes = new ConfigItem(ConfigItem.EXPANDABLE_SWITCH, Keys.BugFixes, childrenBugFixes);
+        built.add(bugFixes);
+
         pauseTeleVipHooks = new ConfigItem(ConfigItem.SWITCH, Keys.PauseTeleVipHooks, true,
                 ConfigPreferences.getBoolean(Keys.PauseTeleVipHooks), null);
-        built.add(hideUpdateApp);
-        built.add(fixStuckMentions);
-        built.add(fixTLError);
-        built.add(suppressLanguagePopup);
-        built.add(quietContactsNag);
         built.add(pauseTeleVipHooks);
 
         // Ensure auto-update check defaults to enabled (controlled in Credits sheet)
@@ -757,13 +783,5 @@ public class ConfigManager {
         return (showDeletedPrivate != null && showDeletedPrivate.isEnable()) ||
                 (showDeletedGroups != null && showDeletedGroups.isEnable()) ||
                 (showDeletedChannels != null && showDeletedChannels.isEnable());
-    }
-
-    private static void migrateLegacyUploadSpeedPref() {
-        String intKey = Keys.UploadSpeed + "Int";
-        if (!ConfigPreferences.contains(intKey) && ConfigPreferences.contains(Keys.UploadSpeed)) {
-            boolean legacyEnabled = ConfigPreferences.getBoolean(Keys.UploadSpeed);
-            ConfigPreferences.putInt(intKey, legacyEnabled ? UploadSpeed.MODE_FAST : UploadSpeed.MODE_OFF);
-        }
     }
 }

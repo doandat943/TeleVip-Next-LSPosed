@@ -119,6 +119,14 @@ public final class ForwardAttributionConfig {
         ConfigPreferences.putBoolean(Keys.CopyAttrServerFastForward, v);
     }
 
+    public static boolean getDefaultHideSender() {
+        return getBoolWithDefault(Keys.CopyAttrHideSender, false);
+    }
+
+    public static void setDefaultHideSender(boolean v) {
+        ConfigPreferences.putBoolean(Keys.CopyAttrHideSender, v);
+    }
+
     public static String getForwardedPrefixLabel() {
         return Translator.getOrDefault(
                 Keys.CopyAttrPrefixForwarded,

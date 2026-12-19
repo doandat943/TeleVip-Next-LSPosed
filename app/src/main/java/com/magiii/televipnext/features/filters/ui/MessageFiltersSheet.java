@@ -76,12 +76,13 @@ public final class MessageFiltersSheet {
     private static final UiOptionSpec OPT_QUOTE_MASK = UiOptionSpec.of("QuoteMask", Keys.FilterOptQuoteMask);
     private static final UiOptionSpec OPT_BLOCK_REACTIONS = UiOptionSpec.of("BlockReactions", Keys.FilterOptBlockReactions);
     private static final UiOptionSpec OPT_PUBLIC_SEARCH = UiOptionSpec.of("PublicSearch", Keys.FilterOptPublicSearch);
+    private static final UiOptionSpec OPT_ZALGO = UiOptionSpec.of("ZalgoText", Keys.FilterZalgoText, Keys.FilterZalgoTextDesc);
     private static final UiOptionSpec OPT_WHITELISTED_CHATS = UiOptionSpec.of("WhitelistedChats", Keys.FilterWhitelistedChats);
     private static final UiOptionSpec OPT_IMPORT_EXPORT = UiOptionSpec.of("ImportExport", Keys.FilterImportExport);
 
     public static final UiSheetSpec SPEC = UiSheetSpec.row(
                     Keys.MessageFilters, UiSheetSpec.TAB_CHATS, Keys.FiltersAutomationSettings)
-            .keywords("keyword filter anti-ad shadow ban block spam quote mask reactions")
+            .keywords("keyword filter anti-ad shadow ban block spam quote mask reactions zalgo glitch text")
             .options(
                     OPT_ADD_RULE,
                     OPT_HIDE_BLOCKED,
@@ -95,6 +96,7 @@ public final class MessageFiltersSheet {
                     OPT_QUOTE_MASK,
                     OPT_BLOCK_REACTIONS,
                     OPT_PUBLIC_SEARCH,
+                    OPT_ZALGO,
                     OPT_WHITELISTED_CHATS,
                     OPT_IMPORT_EXPORT)
             .build();
@@ -753,6 +755,7 @@ public final class MessageFiltersSheet {
                 bindSwitchRow(ui, optRefs.swQuoteMask, OPT_QUOTE_MASK);
                 bindSwitchRow(ui, optRefs.swBlockReact, OPT_BLOCK_REACTIONS);
                 bindSwitchRow(ui, optRefs.swPublicSearch, OPT_PUBLIC_SEARCH);
+                bindSwitchRow(ui, optRefs.swZalgo, OPT_ZALGO);
                 ui.bind(optRefs.whitelistChatsCard, OPT_WHITELISTED_CHATS);
                 if (optRefs.ioCard.getChildCount() > 0) {
                     ui.bind(optRefs.ioCard.getChildAt(optRefs.ioCard.getChildCount() - 1), Keys.FilterClearAll);

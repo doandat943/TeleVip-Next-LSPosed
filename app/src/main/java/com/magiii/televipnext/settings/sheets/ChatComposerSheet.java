@@ -12,13 +12,13 @@ import com.magiii.televipnext.features.chats.ChatComposerConfig;
 /**
  * Declarative bottom sheet for Composer &amp; Sending UX enhancements:
  * Mention by ID, Plain-Text Paste, RTL/LTR Text Direction Menu,
- * Default Hide Sender Forward, Crop &amp; Caption Guard, and Hide Keyboard on Scroll.
+ * Crop &amp; Caption Guard, and Hide Keyboard on Scroll.
  */
 public final class ChatComposerSheet {
 
     private static final UiSheetSchema<ChatComposerConfig.State> SCHEMA = UiSheetSchema
             .<ChatComposerConfig.State>row(Keys.ChatComposer, UiSheetSpec.TAB_CHATS, Keys.SendingInteractionSettings)
-            .keywords("chat composer mention id plain paste rtl ltr text direction forward strip sender crop caption keyboard scroll")
+            .keywords("chat composer mention id plain paste rtl ltr text direction crop caption keyboard scroll")
             .sheetHeight(0.88f, 620)
             .state(ChatComposerConfig::loadCopy, ChatComposerConfig::save)
             .pinnedMaster(s -> s.enabled, (s, v) -> s.enabled = v)
@@ -29,8 +29,6 @@ public final class ChatComposerSheet {
                             s -> s.useNormalPaste, (s, v) -> s.useNormalPaste = v)
                     .toggle("TextDirectionMenu", Keys.ChatComposerTextDirectionMenu, Keys.ChatComposerTextDirectionMenuDesc,
                             s -> s.composerTextDirectionMenu, (s, v) -> s.composerTextDirectionMenu = v)
-                    .toggle("DefaultHideSenderForward", Keys.ChatComposerDefaultHideSenderForward, Keys.ChatComposerDefaultHideSenderForwardDesc,
-                            s -> s.defaultHideSenderForward, (s, v) -> s.defaultHideSenderForward = v)
                     .toggle("CropCaptionGuard", Keys.ChatComposerCropCaptionGuard, Keys.ChatComposerCropCaptionGuardDesc,
                             s -> s.guardPhotoCropAndCaptions, (s, v) -> s.guardPhotoCropAndCaptions = v)
                     .toggle("HideKeyboardScroll", Keys.ChatComposerHideKeyboardScroll, Keys.ChatComposerHideKeyboardScrollDesc,

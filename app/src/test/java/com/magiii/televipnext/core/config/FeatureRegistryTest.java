@@ -55,7 +55,7 @@ public class FeatureRegistryTest {
         assertEquals(0, registry.size());
 
         assertEquals(FeatureSpec.Tab.PRIVACY.index, CoreFeatureCatalog.resolveTabIndexForSection(Keys.GhostModeSettings));
-        assertEquals(FeatureSpec.Tab.PRIVACY.index, CoreFeatureCatalog.resolveTabIndexForSection(Keys.AdsClutterSettings));
+        assertEquals(FeatureSpec.Tab.PRIVACY.index, CoreFeatureCatalog.resolveTabIndexForSection(Keys.PrivacyProtectionSettings));
         assertEquals(FeatureSpec.Tab.PRIVACY.index, CoreFeatureCatalog.resolveTabIndexForSection(Keys.NotificationsMuteSettings));
         assertEquals(FeatureSpec.Tab.CHATS.index, CoreFeatureCatalog.resolveTabIndexForSection(Keys.MessagesSettings));
         assertEquals(FeatureSpec.Tab.CHATS.index, CoreFeatureCatalog.resolveTabIndexForSection(Keys.FiltersAutomationSettings));
@@ -63,6 +63,7 @@ public class FeatureRegistryTest {
         assertEquals(FeatureSpec.Tab.APPEARANCE.index, CoreFeatureCatalog.resolveTabIndexForSection(Keys.NavigationShortcutsSettings));
         assertEquals(FeatureSpec.Tab.TOOLS.index, CoreFeatureCatalog.resolveTabIndexForSection(Keys.ConnectionsSettings));
         assertEquals(FeatureSpec.Tab.TOOLS.index, CoreFeatureCatalog.resolveTabIndexForSection(Keys.CallsSettings));
+        assertEquals(FeatureSpec.Tab.TOOLS.index, CoreFeatureCatalog.resolveTabIndexForSection(Keys.DataBackupSettings));
         assertEquals(FeatureSpec.Tab.TOOLS.index, CoreFeatureCatalog.resolveTabIndexForSection("UnknownSection"));
     }
 }

@@ -1,5 +1,6 @@
 package com.magiii.televipnext.core.config;
 
+import com.magiii.televipnext.core.calendar.ConverterCalendar;
 import com.magiii.televipnext.telegram.clients.ClientManager;
 import com.magiii.televipnext.telegram.clients.Telegraph;
 import com.magiii.televipnext.features.ai.hooks.AiChatCatchupHooks;
@@ -41,10 +42,12 @@ import com.magiii.televipnext.features.menus.ChatMenuHubHooks;
 import com.magiii.televipnext.features.menus.MainMenuHubHooks;
 import com.magiii.televipnext.features.menus.MessageMenuHubHooks;
 import com.magiii.televipnext.features.messages.menu.ReadingCheckpointRenderer;
+import com.magiii.televipnext.features.messages.ZalgoFilterHooks;
 import com.magiii.televipnext.features.messages.autosplit.AutoSplitConfig;
 import com.magiii.televipnext.features.messages.autosplit.AutoSplitHooks;
 import com.magiii.televipnext.features.messages.confirm.ConfirmSendingConfig;
 import com.magiii.televipnext.features.messages.confirm.ConfirmSendingHooks;
+import com.magiii.televipnext.features.messages.time.HijriDate;
 import com.magiii.televipnext.features.messages.time.MessageTimeConfig;
 import com.magiii.televipnext.features.messages.time.MessageTimeModifier;
 import com.magiii.televipnext.features.messages.deleted.ShowDeletedMessages;
@@ -53,6 +56,7 @@ import com.magiii.televipnext.features.ui.profile.EditOnlineTextView;
 import com.magiii.televipnext.features.messages.forward.ForwardAsCopyHelper;
 import com.magiii.televipnext.features.chats.pinned.LocalPinnedChats;
 import com.magiii.televipnext.features.ui.profile.ShowProfileIdDc;
+import com.magiii.televipnext.features.system.DisableAppLogging;
 import com.magiii.televipnext.features.system.SuppressLanguagePopup;
 import com.magiii.televipnext.features.privacy.BypassRestrictionsHook;
 import com.magiii.televipnext.features.privacy.links.CleanLinksConfig;
@@ -251,7 +255,12 @@ public final class FeatureHookBootstrapper {
                 || (ConfigManager.hideStoryCameraFab != null && ConfigManager.hideStoryCameraFab.isEnable())) {
             ensureHooked("HideNewChatButton", HideNewChatButton::init);
         }
-        if (MessageTimeConfig.isEnabled()) ensureHooked("MessageTimeModifier", MessageTimeModifier::init);
+        if (MessageTimeConfig.isEnabled()) {
+            ensureHooked("MessageTimeModifier", MessageTimeModifier::init);
+            if (MessageTimeConfig.getEffectiveCalendarType() != ConverterCalendar.CALENDAR_GREGORIAN) {
+                ensureHooked("HijriDate", HijriDate::init);
+            }
+        }
         if (ConfigManager.hideSponsoredAds != null) ensureHooked("HideSponsoredAds", HideSponsoredAds::init);
         if (ConfigManager.deletedMessages != null) {
             if (ConfigManager.isShowDeletedAnyEnabled()) {
@@ -261,13 +270,19 @@ public final class FeatureHookBootstrapper {
             }
         }
         if (ConfigManager.messageFilters != null) ensureHooked("MessageFilterHooks", MessageFilterHooks::init);
+        if (ZalgoFilterHooks.isEnabled()) ensureHooked("ZalgoFilterHooks", ZalgoFilterHooks::init);
         if (ConfigManager.translator != null) ensureHooked("TranslatorHooks", TranslatorHooks::init);
         if (MediaFileSizeConfig.isEnabled()) ensureHooked("MediaFileSize", ShowMediaFileSize::init);
         if (PeerBadgesConfig.isEnabled()) ensureHooked("PeerBadges", PeerBadges::init);
         if (ConfirmSendingConfig.isEnabled()) ensureHooked("ConfirmSendingHooks", ConfirmSendingHooks::init);
         if (AutoSplitConfig.isEnabled()) ensureHooked("AutoSplitHooks", AutoSplitHooks::init);
         if (CleanLinksConfig.isEnabled()) ensureHooked("CleanLinksHooks", CleanLinksHooks::init);
-        if (PrivacyShieldConfig.isEnabled()) ensureHooked("PrivacyShieldHooks", PrivacyShieldHooks::init);
+        if (PrivacyShieldConfig.isEnabled()) {
+            ensureHooked("PrivacyShieldHooks", PrivacyShieldHooks::init);
+            if (PrivacyShieldConfig.load().disableAppLogging) {
+                ensureHooked("DisableAppLogging", DisableAppLogging::init);
+            }
+        }
         if (NotificationGuardConfig.isEnabled()) ensureHooked("NotificationGuardHooks", NotificationGuardHooks::init);
         if (AutoForwardConfig.isEnabled()) ensureHooked("AutoForwardHooks", AutoForwardHooks::init);
         if (ChatComposerConfig.isEnabled()) {

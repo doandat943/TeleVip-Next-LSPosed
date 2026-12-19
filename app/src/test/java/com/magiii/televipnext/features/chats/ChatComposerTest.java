@@ -25,7 +25,6 @@ public class ChatComposerTest {
         ux.mentionById = false;
         ux.useNormalPaste = true;
         ux.composerTextDirectionMenu = true;
-        ux.defaultHideSenderForward = true;
         ux.guardPhotoCropAndCaptions = true;
         ux.hideKeyboardOnScroll = true;
 
@@ -34,10 +33,9 @@ public class ChatComposerTest {
         assertFalse(restoredUx.mentionById);
         assertTrue(restoredUx.useNormalPaste);
         assertTrue(restoredUx.composerTextDirectionMenu);
-        assertTrue(restoredUx.defaultHideSenderForward);
         assertTrue(restoredUx.guardPhotoCropAndCaptions);
         assertTrue(restoredUx.hideKeyboardOnScroll);
-        assertEquals(5, restoredUx.activeCount());
+        assertEquals(4, restoredUx.activeCount());
 
         ChatScreenConfig.State ap = new ChatScreenConfig.State();
         ap.enabled = true;
@@ -181,17 +179,15 @@ public class ChatComposerTest {
         st.enabled = true;
         st.useNormalPaste = true;
         st.hideKeyboardOnScroll = true;
-        st.defaultHideSenderForward = true;
         st.composerTextDirectionMenu = true;
         st.guardPhotoCropAndCaptions = true;
         ChatComposerConfig.State parsed = ChatComposerConfig.deserialize(ChatComposerConfig.serialize(st));
         assertTrue(parsed.enabled);
         assertTrue(parsed.useNormalPaste);
         assertTrue(parsed.hideKeyboardOnScroll);
-        assertTrue(parsed.defaultHideSenderForward);
         assertTrue(parsed.composerTextDirectionMenu);
         assertTrue(parsed.guardPhotoCropAndCaptions);
-        assertEquals("On (6)", ChatComposerConfig.formatSummaryLabel(parsed, "On", "Off"));
+        assertEquals("On (5)", ChatComposerConfig.formatSummaryLabel(parsed, "On", "Off"));
     }
 
     @Test

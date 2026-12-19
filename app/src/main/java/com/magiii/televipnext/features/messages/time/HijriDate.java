@@ -5,7 +5,6 @@ import android.text.format.DateFormat;
 
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
-import com.magiii.televipnext.core.config.ConfigManager;
 import com.magiii.televipnext.core.i18n.Translator;
 import com.magiii.televipnext.core.utils.HostApplicationContext;
 import com.magiii.televipnext.xposed.BaseMethodHook;
@@ -36,7 +35,7 @@ public class HijriDate {
     private static final Pattern HAS_MONTH_TEXT_PATTERN = Pattern.compile(".*\\p{L}{2,}.*");
 
     private static boolean isCustomCalendarEnabled() {
-        return ConfigManager.calendar != null && ConfigManager.calendar.getIntValue() != 0;
+        return MessageTimeConfig.getEffectiveCalendarType() != ConverterCalendar.CALENDAR_GREGORIAN;
     }
 
     private static void enterFormat() {

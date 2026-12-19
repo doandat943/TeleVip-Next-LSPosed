@@ -101,8 +101,8 @@ public final class FullAccountHistoryExporter {
     private static final UiOptionSpec OPT_ACTION =
             UiOptionSpec.of("Action", Keys.FullExportAction);
 
-    public static final UiSheetSpec SPEC = UiSheetSpec.card(
-                    Keys.FullExport, UiSheetSpec.TAB_TOOLS, Keys.FullExport)
+    public static final UiSheetSpec SPEC = UiSheetSpec.row(
+                    Keys.FullExport, UiSheetSpec.TAB_TOOLS, Keys.DataBackupSettings)
             .keywords("export all chats accounts history zip archive html json sao luu xuat tin nhan")
             .options(
                     OPT_SCOPE,
@@ -654,7 +654,7 @@ public final class FullAccountHistoryExporter {
             final UiBottomSheet sheet = UiBottomSheet.create(
                     activity, p, mediumTf,
                     Translator.get(Keys.FullExport),
-                    Translator.get(Keys.FullExportSubtitle),
+                    Translator.get(Keys.FullExportDesc),
                     0.88f, 680);
             sheet.enableKeyboardInsets();
             final UiSheetScope ui = UiSheetScope.of(sheet, mediumTf);

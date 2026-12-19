@@ -46,7 +46,7 @@ public final class SpecialContactsSheet {
             UiOptionSpec.of("ClearLog", Keys.SpecialContactsClearLog);
 
     public static final UiSheetSpec SPEC = UiSheetSpec.row(
-            Keys.SpecialContacts, UiSheetSpec.TAB_PRIVACY, Keys.PrivacyProtectionSettings)
+            Keys.SpecialContacts, UiSheetSpec.TAB_PRIVACY, Keys.NotificationsMuteSettings)
             .keywords("special contacts tracker monitor online status username profile changes")
             .options(
                     OPT_TRACK,

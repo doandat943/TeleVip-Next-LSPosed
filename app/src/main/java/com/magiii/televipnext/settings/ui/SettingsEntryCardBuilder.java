@@ -16,8 +16,6 @@ import com.magiii.televipnext.core.config.ConfigManager;
 import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.i18n.Translator;
 import com.magiii.televipnext.core.utils.AndroidHelpers;
-import com.magiii.televipnext.core.utils.MainThread;
-import com.magiii.televipnext.core.utils.ModuleStorage;
 import com.magiii.televipnext.core.utils.Utils;
 import com.magiii.televipnext.design.atmosphere.AtmosphereArtwork;
 import com.magiii.televipnext.design.atmosphere.AtmosphereEngine;
@@ -26,13 +24,8 @@ import com.magiii.televipnext.design.custom.DesignConfig;
 import com.magiii.televipnext.design.tokens.ContrastGuard;
 import com.magiii.televipnext.design.ui.DesignStudioSheet;
 import com.magiii.televipnext.design.uikit.UiDesign;
-import com.magiii.televipnext.features.hiddenchats.HiddenChatsSession;
-import com.magiii.televipnext.features.vault.VaultDatabase;
-import com.magiii.televipnext.features.vault.VaultModels;
-import com.magiii.televipnext.features.vault.ui.VaultSheet;
 import com.magiii.televipnext.settings.SettingsDeepLinkHooks;
 import com.magiii.televipnext.settings.SettingsScreenSchema;
-import com.magiii.televipnext.telegram.virtuals.messenger.UserConfig;
 import com.magiii.televipnext.ui.RestartTrampolineActivity;
 
 /**
@@ -109,7 +102,6 @@ final class SettingsEntryCardBuilder {
         final String sheetId = block.sheetId;
         final String title = Translator.get(sheetId);
         final boolean isDesignStudio = Keys.DesignStudio.equals(sheetId);
-        final boolean isVault = Keys.Vault.equals(sheetId);
 
         LinearLayout card = host.createSurfaceCard(p);
         LinearLayout row = createEntryRow(host, p);
@@ -153,10 +145,6 @@ final class SettingsEntryCardBuilder {
         View trailingView = buildTrailingView(host, p, statusPill, activePack);
         assembleEntryRow(host, row, iconBadge, iconLp, textCol, trailingView);
 
-        final Runnable vaultRefresh = (isVault && subTv != null)
-                ? attachVaultSubtitleStats(host, subTv, block.subtitleKey)
-                : null;
-
         final Runnable refreshPill = () -> {
             String next = SettingsSheetRouter.resolveSummaryLabel(host.context, sheetId);
             if (next != null && !next.isEmpty()) {
@@ -171,8 +159,6 @@ final class SettingsEntryCardBuilder {
                     public void onLabelChanged(String newLabel) {
                         if (newLabel != null) {
                             statusPill.setText(newLabel);
-                        } else if (vaultRefresh != null) {
-                            vaultRefresh.run();
                         }
                     }
 
@@ -243,41 +229,6 @@ final class SettingsEntryCardBuilder {
             trailingBox.addView(statusPill);
         }
         return trailingBox;
-    }
-
-    private static Runnable attachVaultSubtitleStats(
-            SettingsActivity host, TextView subTv, String fallbackSubtitleKey) {
-        final Runnable refreshSummary = () -> {
-            final int account = UserConfig.getSelectedAccount();
-            ModuleStorage.getStorage().post(() -> {
-                VaultDatabase db = VaultDatabase.getInstance();
-                if (db == null) return;
-                final VaultModels.VaultStats st = db.getStats(
-                        account, HiddenChatsSession.getConcealedDialogs(account));
-                MainThread.post(() -> {
-                    if (!host.isViewAttached() || !subTv.isAttachedToWindow()) return;
-                    if (st.totalItems() > 0) {
-                        subTv.setText(Translator.get(Keys.VaultCardSummaryFormat,
-                                st.deletedCount, st.editedMessageCount, VaultSheet.formatSize(st.totalBytes())));
-                    } else {
-                        subTv.setText(Translator.get(fallbackSubtitleKey));
-                    }
-                });
-            });
-        };
-        subTv.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
-            @Override
-            public void onViewAttachedToWindow(View v) {
-                refreshSummary.run();
-            }
-
-            @Override
-            public void onViewDetachedFromWindow(View v) {}
-        });
-        if (subTv.isAttachedToWindow()) {
-            refreshSummary.run();
-        }
-        return refreshSummary;
     }
 
     private static TextView createEntryStatusPill(

@@ -67,8 +67,8 @@ public class SettingsSourceOfTruthTest {
             assertFalse("Sheet root should not have optionId: " + url, parsed.hasOption());
         }
 
-        assertEquals(27, rowCount);
-        assertEquals(5, cardCount);
+        assertEquals(30, rowCount);
+        assertEquals(2, cardCount);
         assertEquals(1, creditsCount);
     }
 

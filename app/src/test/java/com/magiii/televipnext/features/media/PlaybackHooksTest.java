@@ -42,19 +42,16 @@ public class PlaybackHooksTest {
         st.keepVoiceQuietWhileLocked = true;
         st.startVideosMuted = true;
         st.doubleTapSkipSeconds = 5;
-        st.holdAutoDownloadOnDataSaver = true;
         st.keepVideosMutedOnVolumeKeys = true;
         st.voiceInFullMusicPlayer = true;
         st.sendBestQualityMedia = true;
-        st.sequentialDownloadQueue = true;
         st.backgroundVideoPlayback = true;
         PlaybackConfig.State parsed = PlaybackConfig.deserialize(PlaybackConfig.serialize(st));
         assertTrue(parsed.enabled && parsed.voicePlayOneAtATime && parsed.startVideosMuted);
         assertTrue(parsed.keepVideosMutedOnVolumeKeys && parsed.voiceInFullMusicPlayer
-                && parsed.sendBestQualityMedia && parsed.sequentialDownloadQueue
-                && parsed.backgroundVideoPlayback);
+                && parsed.sendBestQualityMedia && parsed.backgroundVideoPlayback);
         assertEquals(5, parsed.doubleTapSkipSeconds);
-        assertEquals("On (10)", PlaybackConfig.formatSummaryLabel(parsed, "On", "Off"));
+        assertEquals("On (8)", PlaybackConfig.formatSummaryLabel(parsed, "On", "Off"));
         assertTrue(PlaybackHooks.shouldKeepVideoPlayingInBackground(parsed));
         parsed.backgroundVideoPlayback = false;
         assertFalse(PlaybackHooks.shouldKeepVideoPlayingInBackground(parsed));

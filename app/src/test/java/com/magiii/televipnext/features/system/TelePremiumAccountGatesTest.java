@@ -227,9 +227,9 @@ public class TelePremiumAccountGatesTest {
     }
 
     @Test
-    public void resetKeysScrubLegacyAccountLimitAndServerGuardPrefs() {
+    public void resetKeysIncludeLocalPremiumGroupWithoutLegacyShims() {
         assertTrue(SettingsBackupCodec.getAllSettingsResetKeys().contains(Keys.LocalPremiumGroup));
-        assertTrue(SettingsBackupCodec.getAllSettingsResetKeys().contains("UnlockAccountLimit"));
-        assertTrue(SettingsBackupCodec.getAllSettingsResetKeys().contains("LocalPremiumServerGuard"));
+        assertFalse(SettingsBackupCodec.getAllSettingsResetKeys().contains("UnlockAccountLimit"));
+        assertFalse(SettingsBackupCodec.getAllSettingsResetKeys().contains("LocalPremiumServerGuard"));
     }
 }

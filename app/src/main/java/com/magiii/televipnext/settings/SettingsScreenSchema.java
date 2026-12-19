@@ -196,17 +196,13 @@ public final class SettingsScreenSchema {
                                         .withCustomPickerDialog(),
                                 RowSpec.sheet(Keys.PrivacyShield),
                                 RowSpec.sheet(Keys.CleanLinks),
-                                RowSpec.sheet(Keys.SpecialContacts),
-                                RowSpec.toggle(Keys.DisableAppLogging)
-                        )),
-                section(Keys.AdsClutterSettings,
-                        Collections.singletonList(
                                 RowSpec.group(Keys.BlockAds)
                         )),
                 section(Keys.NotificationsMuteSettings,
                         Arrays.asList(
                                 RowSpec.sheet(Keys.NotificationGuard),
-                                RowSpec.toggle(Keys.LockMuteToggle)
+                                RowSpec.toggle(Keys.LockMuteToggle),
+                                RowSpec.sheet(Keys.SpecialContacts)
                         ))
         ));
 
@@ -222,24 +218,22 @@ public final class SettingsScreenSchema {
                         )),
                 section(Keys.MediaSettings,
                         Arrays.asList(
-                                RowSpec.toggle(Keys.UnlockContentSaving),
+                                RowSpec.group(Keys.MediaSaving),
                                 RowSpec.group(Keys.SecretMedia),
-                                RowSpec.group(Keys.ExtraMediaSaving),
                                 RowSpec.sheet(Keys.Playback),
                                 RowSpec.sheet(Keys.MediaFileSize),
                                 RowSpec.sheet(Keys.StoragePath)
                         )),
                 section(Keys.SendingInteractionSettings,
                         Arrays.asList(
+                                RowSpec.sheet(Keys.ChatComposer),
                                 RowSpec.sheet(Keys.ForwardAttribution),
-                                RowSpec.sheet(Keys.AutoSplit),
                                 RowSpec.sheet(Keys.ConfirmSending),
-                                RowSpec.sheet(Keys.ChatComposer)
+                                RowSpec.sheet(Keys.AutoSplit)
                         )),
                 section(Keys.FiltersAutomationSettings,
                         Arrays.asList(
                                 RowSpec.sheet(Keys.MessageFilters),
-                                RowSpec.toggle(Keys.FilterZalgoText),
                                 RowSpec.sheet(Keys.AutoReply),
                                 RowSpec.sheet(Keys.AutoForward)
                         ))
@@ -259,20 +253,15 @@ public final class SettingsScreenSchema {
                         )),
                 section(Keys.DisplayFormattingSettings,
                         Arrays.asList(
-                                RowSpec.toggle(Keys.ShowUserID),
-                                RowSpec.toggle(Keys.ShowProfilePeerInfo),
-                                RowSpec.toggle(Keys.ObservedLastSeen),
+                                RowSpec.group(Keys.ProfileInfo),
                                 RowSpec.sheet(Keys.PeerBadges),
                                 RowSpec.toggle(Keys.DisableNumberRounding),
-                                RowSpec.picker(Keys.Calendar,
-                                        Keys.Gregorian, Keys.Hijri, Keys.Persian, Keys.Lunisolar),
                                 RowSpec.sheet(Keys.CustomFont)
                         )),
                 section(Keys.NavigationShortcutsSettings,
                         Arrays.asList(
                                 RowSpec.group(Keys.DisableGestures),
-                                RowSpec.toggle(Keys.AlwaysShowProxy),
-                                RowSpec.toggle(Keys.AlwaysShowDownloads),
+                                RowSpec.group(Keys.TopBarShortcuts),
                                 RowSpec.sheet(Keys.ContextMenus)
                         ))
         ));
@@ -280,10 +269,6 @@ public final class SettingsScreenSchema {
         TabSpec toolsTab = new TabSpec(FeatureSpec.Tab.TOOLS.index, Arrays.asList(
                 entryCard(Keys.AiSettings, Keys.AiSettingsDesc, 0xFF7C4DFF,
                         CoreFeatureCatalog.BadgeIcon.SPARKLES, Visibility.ALWAYS),
-                entryCard(Keys.Vault, Keys.VaultSubtitle, 0xFF7C4DFF,
-                        CoreFeatureCatalog.BadgeIcon.VAULT, Visibility.ALWAYS),
-                entryCard(Keys.FullExport, Keys.FullExportSubtitle, 0xFF10B981,
-                        CoreFeatureCatalog.BadgeIcon.MESSAGES, Visibility.ALWAYS),
                 section(Keys.PremiumSettings,
                         Arrays.asList(
                                 RowSpec.group(Keys.LocalPremiumGroup),
@@ -295,6 +280,7 @@ public final class SettingsScreenSchema {
                                         Keys.SpeedOff, Keys.SpeedFast, Keys.SpeedUltra),
                                 RowSpec.picker(Keys.UploadSpeed,
                                         Keys.SpeedOff, Keys.SpeedFast, Keys.SpeedUltra),
+                                RowSpec.group(Keys.DownloadControls),
                                 RowSpec.sheet(Keys.ProxyScraper),
                                 RowSpec.toggle(Keys.ProxyPauseOnVpn)
                         )),
@@ -303,21 +289,22 @@ public final class SettingsScreenSchema {
                                 RowSpec.toggle(Keys.ShowCallPeerInfo),
                                 RowSpec.sheet(Keys.CallRecording)
                         )),
+                section(Keys.DataBackupSettings,
+                        Arrays.asList(
+                                RowSpec.sheet(Keys.Vault),
+                                RowSpec.sheet(Keys.FullExport),
+                                RowSpec.sheet(Keys.BackupRestore)
+                        )),
                 section(Keys.SystemFixesSettings,
                         Arrays.asList(
-                                RowSpec.toggle(Keys.HideUpdateApp),
-                                RowSpec.toggle(Keys.FixStuckMentions),
-                                RowSpec.toggle(Keys.FixTLError),
-                                RowSpec.toggle(Keys.SuppressLanguagePopup),
-                                RowSpec.toggle(Keys.QuietContactsNag),
+                                RowSpec.group(Keys.HidePrompts),
+                                RowSpec.group(Keys.BugFixes),
                                 RowSpec.toggle(Keys.PauseTeleVipHooks).confirmBeforeEnable(
                                         Keys.SafeModeConfirmTitle,
                                         Keys.SafeModeConfirmMessage,
                                         Keys.SafeModeConfirmEnable,
                                         true)
-                        )),
-                entryCard(Keys.BackupRestore, Keys.SettingsBackupSubtitle, 0xFF0EA5E9,
-                        CoreFeatureCatalog.BadgeIcon.BACKUP, Visibility.ALWAYS)
+                        ))
         ));
 
         TABS = Collections.unmodifiableList(Arrays.asList(privacyTab, chatsTab, appearanceTab, toolsTab));

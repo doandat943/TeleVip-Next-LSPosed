@@ -10,13 +10,13 @@ import com.magiii.televipnext.design.uikit.UiSheetSpec;
 import com.magiii.televipnext.features.media.PlaybackConfig;
 
 /**
- * Declarative bottom sheet for Media Playback, Video Double-Tap Skip, and Data Saver Guard.
+ * Declarative bottom sheet for Media Playback, Video Double-Tap Skip, and HD Video Sending.
  */
 public final class PlaybackSheet {
 
     private static final UiSheetSchema<PlaybackConfig.State> SCHEMA = UiSheetSchema
             .<PlaybackConfig.State>row(Keys.Playback, UiSheetSpec.TAB_CHATS, Keys.MediaSettings)
-            .keywords("playback voice audio lock screen muted video background screen off pause double tap skip seek data saver volume key hd quality music player sequential download")
+            .keywords("playback voice audio lock screen muted video background screen off pause double tap skip seek volume key hd quality music player")
             .sheetHeight(0.88f, 640)
             .state(PlaybackConfig::loadCopy, PlaybackConfig::save)
             .pinnedMaster(s -> s.enabled, (s, v) -> s.enabled = v)
@@ -39,14 +39,9 @@ public final class PlaybackSheet {
                             PlaybackConfig.SKIP_SECOND_OPTIONS, true,
                             sec -> sec + "s",
                             s -> PlaybackConfig.sanitizeSkipSeconds(s.doubleTapSkipSeconds),
-                            (s, v) -> s.doubleTapSkipSeconds = v))
-            .card(Keys.PlaybackDownloadsSection, 0xFF34C759, UiVectorIcons.ICON_MEDIA, c -> c
+                            (s, v) -> s.doubleTapSkipSeconds = v)
                     .toggle("BestQualityMedia", Keys.PlaybackBestQualityMedia, Keys.PlaybackBestQualityMediaDesc,
-                            s -> s.sendBestQualityMedia, (s, v) -> s.sendBestQualityMedia = v)
-                    .toggle("SequentialDownloads", Keys.PlaybackSequentialDownloads, Keys.PlaybackSequentialDownloadsDesc,
-                            s -> s.sequentialDownloadQueue, (s, v) -> s.sequentialDownloadQueue = v)
-                    .toggle("DataSaverHold", Keys.PlaybackDataSaverHold, Keys.PlaybackDataSaverHoldDesc,
-                            s -> s.holdAutoDownloadOnDataSaver, (s, v) -> s.holdAutoDownloadOnDataSaver = v))
+                            s -> s.sendBestQualityMedia, (s, v) -> s.sendBestQualityMedia = v))
             .build();
 
     public static final UiSheetSpec SPEC = SCHEMA.toSpec();

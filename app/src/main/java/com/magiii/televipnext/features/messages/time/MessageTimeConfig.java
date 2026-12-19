@@ -1,6 +1,7 @@
 package com.magiii.televipnext.features.messages.time;
 
 import com.google.gson.JsonObject;
+import com.magiii.televipnext.core.calendar.ConverterCalendar;
 import com.magiii.televipnext.core.config.JsonConfigStore;
 import com.magiii.televipnext.core.i18n.Keys;
 
@@ -47,12 +48,14 @@ public final class MessageTimeConfig {
         public boolean enabled = false;
         public String pattern = "";
         public String timezoneId = "";
+        public int calendarType = ConverterCalendar.CALENDAR_GREGORIAN;
 
         public State copy() {
             State c = new State();
             c.enabled = enabled;
             c.pattern = pattern != null ? pattern : "";
             c.timezoneId = timezoneId != null ? timezoneId : "";
+            c.calendarType = sanitizeCalendarType(calendarType);
             return c;
         }
 
@@ -64,8 +67,12 @@ public final class MessageTimeConfig {
             return enabled && timezoneId != null && !timezoneId.trim().isEmpty();
         }
 
+        public boolean hasCustomCalendar() {
+            return enabled && sanitizeCalendarType(calendarType) != ConverterCalendar.CALENDAR_GREGORIAN;
+        }
+
         public boolean isEffective() {
-            return hasCustomPattern() || hasCustomTimezone();
+            return hasCustomPattern() || hasCustomTimezone() || hasCustomCalendar();
         }
     }
 
@@ -94,6 +101,7 @@ public final class MessageTimeConfig {
         State clean = state.copy();
         clean.pattern = sanitizePattern(clean.pattern);
         clean.timezoneId = sanitizeTimezoneId(clean.timezoneId);
+        clean.calendarType = sanitizeCalendarType(clean.calendarType);
         STORE.save(clean);
     }
 
@@ -111,6 +119,21 @@ public final class MessageTimeConfig {
 
     public static boolean isEnabled() {
         return load().isEffective();
+    }
+
+    public static int sanitizeCalendarType(int type) {
+        if (type < ConverterCalendar.CALENDAR_GREGORIAN || type > ConverterCalendar.CALENDAR_LUNISOLAR) {
+            return ConverterCalendar.CALENDAR_GREGORIAN;
+        }
+        return type;
+    }
+
+    public static int getEffectiveCalendarType() {
+        State s = load();
+        if (s == null || !s.enabled) {
+            return ConverterCalendar.CALENDAR_GREGORIAN;
+        }
+        return sanitizeCalendarType(s.calendarType);
     }
 
     public static TimeZone resolveTimeZone() {
@@ -256,6 +279,11 @@ public final class MessageTimeConfig {
     }
 
     public static String formatSummaryLabel(State state, String offLabel, String systemTzLabel) {
+        return formatSummaryLabel(state, offLabel, systemTzLabel, null);
+    }
+
+    public static String formatSummaryLabel(
+            State state, String offLabel, String systemTzLabel, String calendarLabel) {
         if (state == null || !state.isEffective()) {
             return offLabel;
         }
@@ -269,6 +297,10 @@ public final class MessageTimeConfig {
             int slash = tz.lastIndexOf('/');
             sb.append(slash >= 0 ? tz.substring(slash + 1).replace('_', ' ') : tz);
         }
+        if (state.hasCustomCalendar() && calendarLabel != null && !calendarLabel.isEmpty()) {
+            if (sb.length() > 0) sb.append(" · ");
+            sb.append(calendarLabel);
+        }
         return sb.length() > 0 ? sb.toString() : systemTzLabel;
     }
 
@@ -278,7 +310,12 @@ public final class MessageTimeConfig {
         obj.addProperty("enabled", s.enabled);
         obj.addProperty("pattern", sanitizePattern(s.pattern));
         obj.addProperty("timezoneId", sanitizeTimezoneId(s.timezoneId));
+        obj.addProperty("calendarType", sanitizeCalendarType(s.calendarType));
         return obj.toString();
+    }
+
+    public static State deserialize(String raw) {
+        return parseState(raw);
     }
 
     private static State parseState(String raw) {
@@ -288,6 +325,7 @@ public final class MessageTimeConfig {
         s.enabled = JsonConfigStore.optBool(obj, "enabled", false);
         s.pattern = sanitizePattern(JsonConfigStore.optString(obj, "pattern", ""));
         s.timezoneId = sanitizeTimezoneId(JsonConfigStore.optString(obj, "timezoneId", ""));
+        s.calendarType = sanitizeCalendarType(JsonConfigStore.optInt(obj, "calendarType", ConverterCalendar.CALENDAR_GREGORIAN));
         return s;
     }
 }

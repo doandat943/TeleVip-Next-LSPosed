@@ -104,7 +104,6 @@ public final class SettingsBackupCodec {
         allow(Keys.ClearUrlsCustomRules, ValueType.STRING, CAT_PRIVACY);
         allow(Keys.PrivacyShield, ValueType.BOOLEAN, CAT_PRIVACY);
         allow(Keys.PrivacyShieldData, ValueType.STRING, CAT_PRIVACY);
-        allow(Keys.DisableAppLogging, ValueType.BOOLEAN, CAT_PRIVACY);
         allow(Keys.HideProxySponsor, ValueType.BOOLEAN, CAT_PRIVACY);
         allow(Keys.HideSponsoredAds, ValueType.BOOLEAN, CAT_PRIVACY);
         allow(Keys.HidePromoBanners, ValueType.BOOLEAN, CAT_PRIVACY);
@@ -124,7 +123,6 @@ public final class SettingsBackupCodec {
         allow(Keys.ShowForwardedDate, ValueType.BOOLEAN, CAT_CHATS);
         allow(Keys.ShowOutgoingReadTime, ValueType.BOOLEAN, CAT_CHATS);
         allow(Keys.EditHistory, ValueType.BOOLEAN, CAT_CHATS);
-        allow(Keys.FilterZalgoText, ValueType.BOOLEAN, CAT_CHATS);
         allow(Keys.RevealSpoilers, ValueType.BOOLEAN, CAT_CHATS);
         allow("showDeletedIgnoreBots", ValueType.BOOLEAN, CAT_CHATS);
         allow("showDeletedIgnoreOwn", ValueType.BOOLEAN, CAT_CHATS);
@@ -164,6 +162,7 @@ public final class SettingsBackupCodec {
         allow(Keys.CopyAttrSpacing, ValueType.INT, CAT_CHATS);
         allow(Keys.CopyAttrDefaultMode, ValueType.INT, CAT_CHATS);
         allow(Keys.CopyAttrServerFastForward, ValueType.BOOLEAN, CAT_CHATS);
+        allow(Keys.CopyAttrHideSender, ValueType.BOOLEAN, CAT_CHATS);
         allow(Keys.ConfirmSending, ValueType.BOOLEAN, CAT_CHATS);
         allow(Keys.ConfirmSendSticker, ValueType.BOOLEAN, CAT_CHATS);
         allow(Keys.ConfirmSendGif, ValueType.BOOLEAN, CAT_CHATS);
@@ -220,7 +219,6 @@ public final class SettingsBackupCodec {
         allow(Keys.ContextMenus, ValueType.BOOLEAN, CAT_APPEARANCE);
         allow(Keys.MessageMenuData, ValueType.STRING, CAT_APPEARANCE);
         allow(Keys.MenuHubData, ValueType.STRING, CAT_APPEARANCE);
-        allow(Keys.Calendar + "Int", ValueType.INT, CAT_APPEARANCE);
         allow(Keys.LiquidGlass + "Int", ValueType.INT, CAT_APPEARANCE);
         allow("LiquidGlassOpacityInt", ValueType.INT, CAT_APPEARANCE);
         allow("LiquidGlassBlurInt", ValueType.INT, CAT_APPEARANCE);
@@ -241,6 +239,8 @@ public final class SettingsBackupCodec {
         allow(Keys.BypassPlayStoreRestrictions, ValueType.BOOLEAN, CAT_TOOLS);
         allow(Keys.DownloadSpeed + "Int", ValueType.INT, CAT_TOOLS);
         allow(Keys.UploadSpeed + "Int", ValueType.INT, CAT_TOOLS);
+        allow(Keys.SequentialDownloads, ValueType.BOOLEAN, CAT_TOOLS);
+        allow(Keys.DataSaverHold, ValueType.BOOLEAN, CAT_TOOLS);
         allow(Keys.ProxyScraper, ValueType.BOOLEAN, CAT_TOOLS);
         allow(Keys.ProxyScraperMaxCount, ValueType.INT, CAT_TOOLS);
         allow(Keys.ProxyScraperFetchMode, ValueType.INT, CAT_TOOLS);
@@ -273,10 +273,14 @@ public final class SettingsBackupCodec {
      */
     public static Set<String> getAllSettingsResetKeys() {
         Set<String> keys = new LinkedHashSet<>(ALLOWLIST.keySet());
+        keys.add(Keys.MediaSaving);
         keys.add(Keys.HideFloatingButtons);
+        keys.add(Keys.ProfileInfo);
+        keys.add(Keys.TopBarShortcuts);
+        keys.add(Keys.DownloadControls);
+        keys.add(Keys.HidePrompts);
+        keys.add(Keys.BugFixes);
         keys.add(Keys.LocalPremiumGroup);
-        keys.add("LocalPremiumServerGuard");
-        keys.add("UnlockAccountLimit");
         keys.add(Keys.PauseTeleVipHooks);
         keys.add(QuietContactsNag.PREF_CONTACTS_PROMPT_SEEN);
         keys.add(Keys.TranslatorOutgoingData);
@@ -318,6 +322,7 @@ public final class SettingsBackupCodec {
         public final boolean suppressNotifications;
         public final boolean filterForwardSource;
         public final boolean neverFilterOwnMessages;
+        public final boolean filterZalgoText;
         public final List<MessageFilterConfig.FilterRule> rules;
 
         public PortableFilterConfig(
@@ -329,6 +334,7 @@ public final class SettingsBackupCodec {
                 boolean suppressNotifications,
                 boolean filterForwardSource,
                 boolean neverFilterOwnMessages,
+                boolean filterZalgoText,
                 List<MessageFilterConfig.FilterRule> rules) {
             this.enabled = enabled;
             this.displayMode = MessageFilterConfig.normalizeDisplayMode(displayMode);
@@ -338,6 +344,7 @@ public final class SettingsBackupCodec {
             this.suppressNotifications = suppressNotifications;
             this.filterForwardSource = filterForwardSource;
             this.neverFilterOwnMessages = neverFilterOwnMessages;
+            this.filterZalgoText = filterZalgoText;
             this.rules = rules != null ? Collections.unmodifiableList(new ArrayList<>(rules)) : Collections.emptyList();
         }
     }
@@ -586,15 +593,6 @@ public final class SettingsBackupCodec {
             for (Map.Entry<String, JsonElement> entry : settingsObj.entrySet()) {
                 PrefSpec spec = ALLOWLIST.get(entry.getKey());
                 if (spec == null) {
-                    // Migrate legacy boolean "UploadSpeed" backups into "UploadSpeedInt" (Fast/Off)
-                    if (Keys.UploadSpeed.equals(entry.getKey())
-                            && !settingsObj.has(Keys.UploadSpeed + "Int")
-                            && entry.getValue() != null && entry.getValue().isJsonPrimitive()
-                            && entry.getValue().getAsJsonPrimitive().isBoolean()) {
-                        boolean legacyEnabled = entry.getValue().getAsJsonPrimitive().getAsBoolean();
-                        flat.put(Keys.UploadSpeed + "Int", legacyEnabled ? 1 : 0);
-                        incrementCount(catCounts, CAT_TOOLS);
-                    }
                     continue;
                 }
                 JsonElement valEl = entry.getValue();
@@ -1030,6 +1028,7 @@ public final class SettingsBackupCodec {
         obj.addProperty("suppress_notifications", state.suppressNotifications);
         obj.addProperty("filter_forward_source", state.filterForwardSource);
         obj.addProperty("never_filter_own_messages", state.neverFilterOwnMessages);
+        obj.addProperty("filter_zalgo_text", state.filterZalgoText);
 
         JsonArray rulesArr = new JsonArray();
         if (state.rules != null) {
@@ -1066,6 +1065,7 @@ public final class SettingsBackupCodec {
         boolean suppressNotif = getBoolean(obj, "suppress_notifications", true);
         boolean filterFwd = getBoolean(obj, "filter_forward_source", true);
         boolean neverOwn = getBoolean(obj, "never_filter_own_messages", true);
+        boolean filterZalgo = getBoolean(obj, "filter_zalgo_text", false);
 
         List<MessageFilterConfig.FilterRule> rules = new ArrayList<>();
         JsonElement rulesEl = obj.get("rules");
@@ -1094,7 +1094,7 @@ public final class SettingsBackupCodec {
         }
         return new PortableFilterConfig(
                 enabled, displayMode, hideBlocked, maskChatList,
-                blockMedia, suppressNotif, filterFwd, neverOwn, rules);
+                blockMedia, suppressNotif, filterFwd, neverOwn, filterZalgo, rules);
     }
 
     private static MessageFilterConfig.State buildMergedFilterState(
@@ -1110,6 +1110,7 @@ public final class SettingsBackupCodec {
         next.suppressNotifications = incoming.suppressNotifications;
         next.filterForwardSource = incoming.filterForwardSource;
         next.neverFilterOwnMessages = incoming.neverFilterOwnMessages;
+        next.filterZalgoText = incoming.filterZalgoText;
 
         // Strictly preserve account-scoped personal lists in BOTH Merge and Reset & Apply
         next.shadowBans = copyShadowBans(existing.shadowBans);

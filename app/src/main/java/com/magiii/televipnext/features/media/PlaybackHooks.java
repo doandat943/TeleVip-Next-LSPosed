@@ -20,6 +20,7 @@ import com.magiii.televipnext.core.utils.HostApplicationContext;
 import com.magiii.televipnext.xposed.BaseMethodHook;
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
+import com.magiii.televipnext.core.config.ConfigManager;
 import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.xposed.HMethod;
 import com.magiii.televipnext.core.i18n.Keys;
@@ -61,6 +62,7 @@ public final class PlaybackHooks {
     private static final String EXTRA_LAUNCH_PAUSE_INC = "televip_launch_pause_inc";
 
     private static volatile boolean initialized = false;
+    private static volatile boolean downloadControlsInitialized = false;
     private static final ThreadLocal<Set<Object>> ACTIVE_SEQUENTIAL_QUEUES =
             ThreadLocal.withInitial(() -> Collections.newSetFromMap(new IdentityHashMap<>()));
     private static final ThreadLocal<int[]> IN_LAUNCH_ON_PAUSE = ThreadLocal.withInitial(() -> new int[]{0});
@@ -126,16 +128,33 @@ public final class PlaybackHooks {
         try {
             hookMediaController();
             hookPhotoViewer();
-            hookDownloadController();
             hookVolumeKeyKeepMuted();
             hookVoiceFullPlayer();
-            hookSequentialDownloadQueue();
             hookBackgroundVideoPlayback();
             syncBestQualityPref();
             initialized = true;
         } catch (Throwable t) {
             Logger.e(t);
         }
+    }
+
+    public static synchronized void initDownloadControls() {
+        if (downloadControlsInitialized) return;
+        try {
+            hookDownloadController();
+            hookSequentialDownloadQueue();
+            downloadControlsInitialized = true;
+        } catch (Throwable t) {
+            Logger.e(t);
+        }
+    }
+
+    private static boolean isDataSaverHoldEnabled() {
+        return ConfigManager.dataSaverHold != null && ConfigManager.dataSaverHold.isEnable();
+    }
+
+    private static boolean isSequentialDownloadsEnabled() {
+        return ConfigManager.sequentialDownloads != null && ConfigManager.sequentialDownloads.isEnable();
     }
 
     private static void hookMediaController() {
@@ -363,8 +382,7 @@ public final class PlaybackHooks {
                 HMethod.hookMethod(m, new BaseMethodHook() {
                     @Override
                     protected void beforeMethod(MethodHookParam param) {
-                        PlaybackConfig.State cfg = PlaybackConfig.load();
-                        if (cfg.enabled && cfg.holdAutoDownloadOnDataSaver && isDataSaverActiveOnMeteredNetwork()) {
+                        if (isDataSaverHoldEnabled() && isDataSaverActiveOnMeteredNetwork()) {
                             param.setResult(Boolean.FALSE);
                         }
                     }
@@ -380,8 +398,7 @@ public final class PlaybackHooks {
                 HMethod.hookMethod(m, new BaseMethodHook() {
                     @Override
                     protected void beforeMethod(MethodHookParam param) {
-                        PlaybackConfig.State cfg = PlaybackConfig.load();
-                        if (cfg.enabled && cfg.holdAutoDownloadOnDataSaver && isDataSaverActiveOnMeteredNetwork()) {
+                        if (isDataSaverHoldEnabled() && isDataSaverActiveOnMeteredNetwork()) {
                             param.setResult(0);
                         }
                     }
@@ -724,8 +741,7 @@ public final class PlaybackHooks {
             @Override
             @SuppressWarnings("unchecked")
             protected void beforeMethod(MethodHookParam param) {
-                PlaybackConfig.State cfg = PlaybackConfig.load();
-                if (!cfg.enabled || !cfg.sequentialDownloadQueue) return;
+                if (!isSequentialDownloadsEnabled()) return;
                 Object queue = binding.extractActiveQueue(param.thisObject);
                 if (queue == null) return;
                 Set<Object> active = ACTIVE_SEQUENTIAL_QUEUES.get();

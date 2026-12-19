@@ -353,7 +353,7 @@ public final class DiagnosticReportBuilder {
         boolean disableAppLog = false;
         try {
             allowNative = ConfigManager.isAllowNativeClientFeatures();
-            disableAppLog = ConfigManager.disableAppLogging != null && ConfigManager.disableAppLogging.isEnable();
+            disableAppLog = PrivacyShieldConfig.load().disableAppLogging;
         } catch (Throwable ignored) {}
         String crashStatus = DiagnosticLogBuffer.getCrashHandlerStatus();
 
@@ -1166,12 +1166,6 @@ public final class DiagnosticReportBuilder {
                 int mode = item.getIntValue();
                 if (mode == UploadSpeed.MODE_FAST) active.add(key + " (Fast)");
                 else if (mode == UploadSpeed.MODE_ULTRA) active.add(key + " (Ultra)");
-            } else if (Keys.Calendar.equals(key)) {
-                int mode = item.getIntValue();
-                if (mode == 1) active.add(key + " (Hijri)");
-                else if (mode == 2) active.add(key + " (Persian)");
-                else if (mode == 3) active.add(key + " (Lunisolar)");
-                else if (mode > 0) active.add(key + " (" + mode + ")");
             } else if (Keys.MessageFilters.equals(key)) {
                 if (MessageFilterConfig.isEnabled()) {
                     MessageFilterConfig.State st = MessageFilterConfig.getState();

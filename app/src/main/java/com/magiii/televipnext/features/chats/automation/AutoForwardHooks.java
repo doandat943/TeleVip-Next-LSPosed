@@ -248,7 +248,7 @@ public final class AutoForwardHooks {
                             final Method targetMethod = fwdMethod;
                             final Object targetSmh = smh;
                             final Throwable[] invokeErr = new Throwable[1];
-                            ChatComposerHooks.markPreserveSenderForward(account, targetDialogId);
+                            ForwardAsCopyHelper.markPreserveSenderForward(account, targetDialogId);
                             ForwardAsCopyHelper.runWithBypassIntercept(() -> {
                                 try {
                                     targetMethod.invoke(targetSmh, args);

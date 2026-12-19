@@ -1,6 +1,5 @@
 package com.magiii.televipnext.core.calendar;
 
-import com.magiii.televipnext.core.config.ConfigManager;
 import com.magiii.televipnext.features.messages.time.MessageTimeConfig;
 import com.magiii.televipnext.features.messages.time.MessageTimeModifier;
 import com.magiii.televipnext.core.i18n.Keys;
@@ -74,8 +73,7 @@ public class ConverterCalendar {
     }
 
     public static CalendarDate toCalendar(long date) {
-        return toCalendar(date, ConfigManager.calendar != null
-                ? ConfigManager.calendar.getIntValue() : CALENDAR_GREGORIAN);
+        return toCalendar(date, MessageTimeConfig.getEffectiveCalendarType());
     }
 
     public static CalendarDate toCalendar(long date, int calendarType) {
@@ -98,8 +96,7 @@ public class ConverterCalendar {
 
     public static CalendarDate toCalendar(Calendar calendar) {
         if (calendar == null) return null;
-        int mode = ConfigManager.calendar != null
-                ? ConfigManager.calendar.getIntValue() : CALENDAR_GREGORIAN;
+        int mode = MessageTimeConfig.getEffectiveCalendarType();
         if (mode == CALENDAR_HIJRI) {
             return new CalendarDate(toHijri(calendar));
         } else if (mode == CALENDAR_PERSIAN) {

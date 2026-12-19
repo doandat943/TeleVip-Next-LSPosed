@@ -31,6 +31,7 @@ public final class PrivacyShieldConfig {
         public boolean enabled = false;
         public boolean disableAnalytics = true;
         public boolean disableCallDebugUpload = true;
+        public boolean disableAppLogging = false;
         public boolean suppressScreenshotNotice = false;
         public boolean disableDraftLinkPreviews = false;
         public boolean keepDraftsLocal = false;
@@ -53,6 +54,7 @@ public final class PrivacyShieldConfig {
             c.enabled = this.enabled;
             c.disableAnalytics = this.disableAnalytics;
             c.disableCallDebugUpload = this.disableCallDebugUpload;
+            c.disableAppLogging = this.disableAppLogging;
             c.suppressScreenshotNotice = this.suppressScreenshotNotice;
             c.disableDraftLinkPreviews = this.disableDraftLinkPreviews;
             c.keepDraftsLocal = this.keepDraftsLocal;
@@ -76,6 +78,7 @@ public final class PrivacyShieldConfig {
             int n = 0;
             if (disableAnalytics) n++;
             if (disableCallDebugUpload) n++;
+            if (disableAppLogging) n++;
             if (suppressScreenshotNotice) n++;
             if (disableDraftLinkPreviews) n++;
             if (keepDraftsLocal) n++;
@@ -203,6 +206,7 @@ public final class PrivacyShieldConfig {
         o.addProperty("enabled", s.enabled);
         o.addProperty("disableAnalytics", s.disableAnalytics);
         o.addProperty("disableCallDebugUpload", s.disableCallDebugUpload);
+        o.addProperty("disableAppLogging", s.disableAppLogging);
         o.addProperty("suppressScreenshotNotice", s.suppressScreenshotNotice);
         o.addProperty("disableDraftLinkPreviews", s.disableDraftLinkPreviews);
         o.addProperty("keepDraftsLocal", s.keepDraftsLocal);
@@ -229,6 +233,7 @@ public final class PrivacyShieldConfig {
         s.enabled = JsonConfigStore.optBool(o, "enabled", false);
         s.disableAnalytics = JsonConfigStore.optBool(o, "disableAnalytics", true);
         s.disableCallDebugUpload = JsonConfigStore.optBool(o, "disableCallDebugUpload", true);
+        s.disableAppLogging = JsonConfigStore.optBool(o, "disableAppLogging", false);
         s.suppressScreenshotNotice = JsonConfigStore.optBool(o, "suppressScreenshotNotice", false);
         s.disableDraftLinkPreviews = JsonConfigStore.optBool(o, "disableDraftLinkPreviews", false);
         s.keepDraftsLocal = JsonConfigStore.optBool(o, "keepDraftsLocal", false);

@@ -3,6 +3,7 @@ package com.magiii.televipnext.settings.ui;
 import android.content.Context;
 import android.graphics.drawable.Drawable;
 
+import com.magiii.televipnext.core.calendar.ConverterCalendar;
 import com.magiii.televipnext.core.config.ConfigItem;
 import com.magiii.televipnext.core.config.ConfigManager;
 import com.magiii.televipnext.core.config.CoreFeatureCatalog;
@@ -40,6 +41,7 @@ import com.magiii.televipnext.features.media.PlaybackConfig;
 import com.magiii.televipnext.features.media.PlaybackHooks;
 import com.magiii.televipnext.features.media.ShowMediaFileSize;
 import com.magiii.televipnext.features.menus.MenuHubConfig;
+import com.magiii.televipnext.features.messages.ZalgoFilterHooks;
 import com.magiii.televipnext.features.messages.autosplit.AutoSplitConfig;
 import com.magiii.televipnext.features.messages.autosplit.AutoSplitHooks;
 import com.magiii.televipnext.features.messages.confirm.ConfirmSendingConfig;
@@ -47,6 +49,7 @@ import com.magiii.televipnext.features.messages.confirm.ConfirmSendingHooks;
 import com.magiii.televipnext.features.messages.forward.ForwardAttributionConfig;
 import com.magiii.televipnext.features.messages.forward.ForwardAsCopyHelper;
 import com.magiii.televipnext.features.messages.menu.MessageMenuConfig;
+import com.magiii.televipnext.features.messages.time.HijriDate;
 import com.magiii.televipnext.features.messages.time.MessageTimeConfig;
 import com.magiii.televipnext.features.messages.time.MessageTimeModifier;
 import com.magiii.televipnext.features.privacy.PrivacyShieldConfig;
@@ -55,6 +58,7 @@ import com.magiii.televipnext.features.privacy.links.CleanLinksConfig;
 import com.magiii.televipnext.features.privacy.links.CleanLinksHooks;
 import com.magiii.televipnext.features.storage.StoragePathConfig;
 import com.magiii.televipnext.features.storage.StoragePathHooks;
+import com.magiii.televipnext.features.system.DisableAppLogging;
 import com.magiii.televipnext.features.translator.TranslatorConfig;
 import com.magiii.televipnext.features.translator.TranslatorHooks;
 import com.magiii.televipnext.features.ui.chatappearance.ChatScreenConfig;
@@ -147,9 +151,11 @@ public final class SettingsSheetRouter {
         Map<String, SheetBinding> m = new LinkedHashMap<>();
 
         reg(m, Keys.ForwardAttribution,
-                ctx -> Translator.get(ForwardAttributionConfig.isEnabled() ? Keys.CopyAttrOn : Keys.CopyAttrOff),
+                ctx -> Translator.get(
+                        (ForwardAttributionConfig.isEnabled() || ForwardAttributionConfig.getDefaultHideSender())
+                                ? Keys.CopyAttrOn : Keys.CopyAttrOff),
                 (ctx, item, p, cb) -> ForwardAttributionSheet.show(ctx, p, () -> {
-                    item.setEnable(ForwardAttributionConfig.isEnabled());
+                    item.setEnable(ForwardAttributionConfig.isEnabled() || ForwardAttributionConfig.getDefaultHideSender());
                     cb.onLabelChanged(resolveSummaryLabel(ctx, item.getKey()));
                     ForwardAsCopyHelper.init();
                 }));
@@ -229,6 +235,9 @@ public final class SettingsSheetRouter {
                     cb.onLabelChanged(resolveSummaryLabel(ctx, item.getKey()));
                     if (enabled) {
                         MessageFilterHooks.init();
+                        if (ZalgoFilterHooks.isEnabled()) {
+                            ZalgoFilterHooks.init();
+                        }
                         cb.onNativeItemEnabled(item);
                     } else {
                         cb.onRefreshNativeChips();
@@ -382,15 +391,31 @@ public final class SettingsSheetRouter {
                 }));
 
         reg(m, Keys.MessageTimeFormat,
-                ctx -> MessageTimeConfig.formatSummaryLabel(
-                        MessageTimeConfig.load(),
-                        Translator.get(Keys.CopyAttrOff),
-                        Translator.get(Keys.MessageTimeTimezoneSystem)),
+                ctx -> {
+                    MessageTimeConfig.State st = MessageTimeConfig.load();
+                    String calLabel = null;
+                    if (st != null && st.hasCustomCalendar()) {
+                        int cal = MessageTimeConfig.sanitizeCalendarType(st.calendarType);
+                        calLabel = Translator.get(cal == ConverterCalendar.CALENDAR_HIJRI ? Keys.Hijri
+                                : cal == ConverterCalendar.CALENDAR_PERSIAN ? Keys.Persian
+                                : Keys.Lunisolar);
+                    }
+                    return MessageTimeConfig.formatSummaryLabel(
+                            st,
+                            Translator.get(Keys.CopyAttrOff),
+                            Translator.get(Keys.MessageTimeTimezoneSystem),
+                            calLabel);
+                },
                 (ctx, item, p, cb) -> MessageTimeFormatSheet.show(ctx, p, () -> {
                     boolean enabled = MessageTimeConfig.isEnabled();
                     item.setEnable(enabled);
                     cb.onLabelChanged(resolveSummaryLabel(ctx, item.getKey()));
-                    if (enabled) MessageTimeModifier.init();
+                    if (enabled) {
+                        MessageTimeModifier.init();
+                        if (MessageTimeConfig.getEffectiveCalendarType() != ConverterCalendar.CALENDAR_GREGORIAN) {
+                            HijriDate.init();
+                        }
+                    }
                 }));
 
         reg(m, Keys.PeerBadges,
@@ -424,10 +449,16 @@ public final class SettingsSheetRouter {
                         Translator.get(Keys.CopyAttrOn),
                         Translator.get(Keys.CopyAttrOff)),
                 (ctx, item, p, cb) -> PrivacyShieldSheet.show(ctx, p, () -> {
-                    boolean enabled = PrivacyShieldConfig.isEnabled();
+                    PrivacyShieldConfig.State st = PrivacyShieldConfig.load();
+                    boolean enabled = st != null && st.enabled;
                     item.setEnable(enabled);
                     cb.onLabelChanged(resolveSummaryLabel(ctx, item.getKey()));
-                    if (enabled) PrivacyShieldHooks.init();
+                    if (enabled) {
+                        PrivacyShieldHooks.init();
+                        if (st.disableAppLogging) {
+                            DisableAppLogging.init();
+                        }
+                    }
                 }));
 
         reg(m, Keys.CustomFont,

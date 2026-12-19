@@ -13,7 +13,7 @@ import java.util.regex.Pattern;
 /**
  * Configuration store for Composer &amp; Sending UX enhancements:
  * Mention by ID, Plain-Text Paste, Composer RTL/LTR Text Direction menu,
- * Default Hide Sender on Forward, Photo Crop &amp; Caption Guard, and Hide Keyboard on Scroll.
+ * Photo Crop &amp; Caption Guard, and Hide Keyboard on Scroll.
  */
 public final class ChatComposerConfig {
 
@@ -41,7 +41,6 @@ public final class ChatComposerConfig {
         public boolean mentionById = true;
         public boolean useNormalPaste = false;
         public boolean composerTextDirectionMenu = false;
-        public boolean defaultHideSenderForward = false;
         public boolean guardPhotoCropAndCaptions = false;
         public boolean hideKeyboardOnScroll = false;
 
@@ -51,7 +50,6 @@ public final class ChatComposerConfig {
             c.mentionById = this.mentionById;
             c.useNormalPaste = this.useNormalPaste;
             c.composerTextDirectionMenu = this.composerTextDirectionMenu;
-            c.defaultHideSenderForward = this.defaultHideSenderForward;
             c.guardPhotoCropAndCaptions = this.guardPhotoCropAndCaptions;
             c.hideKeyboardOnScroll = this.hideKeyboardOnScroll;
             return c;
@@ -62,7 +60,6 @@ public final class ChatComposerConfig {
             if (mentionById) n++;
             if (useNormalPaste) n++;
             if (composerTextDirectionMenu) n++;
-            if (defaultHideSenderForward) n++;
             if (guardPhotoCropAndCaptions) n++;
             if (hideKeyboardOnScroll) n++;
             return n;
@@ -137,7 +134,6 @@ public final class ChatComposerConfig {
         o.addProperty("mentionById", s.mentionById);
         o.addProperty("useNormalPaste", s.useNormalPaste);
         o.addProperty("composerTextDirectionMenu", s.composerTextDirectionMenu);
-        o.addProperty("defaultHideSenderForward", s.defaultHideSenderForward);
         o.addProperty("guardPhotoCropAndCaptions", s.guardPhotoCropAndCaptions);
         o.addProperty("hideKeyboardOnScroll", s.hideKeyboardOnScroll);
         return o.toString();
@@ -151,7 +147,6 @@ public final class ChatComposerConfig {
         s.mentionById = JsonConfigStore.optBool(o, "mentionById", true);
         s.useNormalPaste = JsonConfigStore.optBool(o, "useNormalPaste", false);
         s.composerTextDirectionMenu = JsonConfigStore.optBool(o, "composerTextDirectionMenu", false);
-        s.defaultHideSenderForward = JsonConfigStore.optBool(o, "defaultHideSenderForward", false);
         s.guardPhotoCropAndCaptions = JsonConfigStore.optBool(o, "guardPhotoCropAndCaptions", false);
         s.hideKeyboardOnScroll = JsonConfigStore.optBool(o, "hideKeyboardOnScroll", false);
         return s;

@@ -4,9 +4,9 @@ import android.content.Context;
 
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
-import com.magiii.televipnext.core.config.ConfigManager;
 import com.magiii.televipnext.core.config.ConfigPreferences;
 import com.magiii.televipnext.core.utils.HostApplicationContext;
+import com.magiii.televipnext.features.privacy.PrivacyShieldConfig;
 import com.magiii.televipnext.xposed.BaseMethodHook;
 import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.logging.Logger;
@@ -112,13 +112,16 @@ public class DisableAppLogging {
     }
 
     private static boolean isDisableLoggingEnabled(Context appContext) {
-        if (ConfigManager.disableAppLogging != null) {
-            return ConfigManager.disableAppLogging.isEnable();
+        if (ConfigPreferences.isInitialized()) {
+            PrivacyShieldConfig.State st = PrivacyShieldConfig.load();
+            return st != null && st.enabled && st.disableAppLogging;
         }
         Context ctx = resolveContext(appContext);
         if (ctx != null) {
-            return ctx.getSharedPreferences(TELEVIPNEXT_PREFS, Context.MODE_PRIVATE)
-                    .getBoolean(Keys.DisableAppLogging, false);
+            String raw = ctx.getSharedPreferences(TELEVIPNEXT_PREFS, Context.MODE_PRIVATE)
+                    .getString(Keys.PrivacyShieldData, null);
+            PrivacyShieldConfig.State st = PrivacyShieldConfig.deserialize(raw);
+            return st.enabled && st.disableAppLogging;
         }
         return false;
     }

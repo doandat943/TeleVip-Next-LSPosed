@@ -19,12 +19,10 @@ import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.features.ghost.GhostActions;
 import com.magiii.televipnext.xposed.HMethod;
-import com.magiii.televipnext.xposed.pipelines.OutgoingRpcPipeline;
 import com.magiii.televipnext.xposed.pipelines.SendMessagePipeline;
 import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.i18n.Translator;
 import com.magiii.televipnext.core.logging.Logger;
-import com.magiii.televipnext.telegram.clients.ClientManager;
 import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
 import com.magiii.televipnext.core.utils.Utils;
 import com.magiii.televipnext.telegram.virtuals.messenger.MessagesController;
@@ -38,7 +36,6 @@ import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
-import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -65,8 +62,6 @@ public final class ChatComposerHooks {
     private static final int TAG_HIDE_KB_ATTACHED = 0x54564B42;
     private static final int TAG_TEXT_DIR_ATTACHED = 0x54564452;
     private static final long CROP_FAILURE_GUARD_TTL_MS = 15_000L;
-    private static final int MAX_PRESERVE_SENDER_FORWARDS = 64;
-    private static final long PRESERVE_SENDER_TTL_MS = 10_000L;
 
     private static volatile boolean initialized = false;
     private static volatile long lastCropFailureAtMs = 0L;
@@ -83,13 +78,6 @@ public final class ChatComposerHooks {
                     return size() > 64;
                 }
             });
-    private static final Map<String, Long> PRESERVE_SENDER_FORWARDS =
-            Collections.synchronizedMap(new LinkedHashMap<String, Long>(16, 0.75f, true) {
-                @Override
-                protected boolean removeEldestEntry(Map.Entry<String, Long> eldest) {
-                    return size() > MAX_PRESERVE_SENDER_FORWARDS;
-                }
-            });
 
     private ChatComposerHooks() {}
 
@@ -100,7 +88,6 @@ public final class ChatComposerHooks {
             hookMentionById();
             hookNormalPaste();
             hookHideKeyboardOnScroll();
-            hookDefaultHideSenderForward();
             hookComposerTextDirectionMenu();
             hookPhotoCropAndCaptionGuard();
         } catch (Throwable t) {
@@ -368,75 +355,6 @@ public final class ChatComposerHooks {
         long selfId = UserConfig.getInstance(account).getClientUserId();
         if (selfId <= 0L) return;
         ChatSenderSearchHelper.triggerSearchBySender(chatFrag, account, selfId);
-    }
-
-    /** Exempts the next outgoing native auto-forward to {@code targetDialogId} from default sender-stripping. */
-    public static void markPreserveSenderForward(int account, long targetDialogId) {
-        if (targetDialogId == 0L) return;
-        PRESERVE_SENDER_FORWARDS.put(account + ":" + targetDialogId, System.currentTimeMillis());
-    }
-
-    private static boolean consumePreserveSenderForward(int account, long targetDialogId) {
-        if (targetDialogId == 0L || PRESERVE_SENDER_FORWARDS.isEmpty()) return false;
-        long now = System.currentTimeMillis();
-        synchronized (PRESERVE_SENDER_FORWARDS) {
-            Iterator<Map.Entry<String, Long>> it = PRESERVE_SENDER_FORWARDS.entrySet().iterator();
-            while (it.hasNext()) {
-                Map.Entry<String, Long> e = it.next();
-                if (e.getValue() == null || (now - e.getValue()) > PRESERVE_SENDER_TTL_MS) {
-                    it.remove();
-                }
-            }
-            return PRESERVE_SENDER_FORWARDS.remove(account + ":" + targetDialogId) != null;
-        }
-    }
-
-    private static long resolveInputPeerDialogId(int account, Object toPeer) {
-        if (toPeer == null) return 0L;
-        long uid = MappedReflect.getLong(toPeer, "TLRPC$InputPeer", "user_id", 0L);
-        if (uid > 0L) return uid;
-        long cid = MappedReflect.getLong(toPeer, "TLRPC$InputPeer", "channel_id", 0L);
-        if (cid > 0L) return -cid;
-        long gid = MappedReflect.getLong(toPeer, "TLRPC$InputPeer", "chat_id", 0L);
-        if (gid > 0L) return -gid;
-        if (!ClientManager.isTgnetObfuscated() && toPeer.getClass().getSimpleName().contains("Self")) {
-            return UserConfig.getInstance(account).getClientUserId();
-        }
-        return 0L;
-    }
-
-    private static void hookDefaultHideSenderForward() {
-        OutgoingRpcPipeline.register("chat_ux_hide_fwd_sender", OutgoingRpcPipeline.PRIORITY_CHAT_UX, ctx -> {
-            ChatComposerConfig.State cfg = ChatComposerConfig.load();
-            if (!cfg.enabled || !cfg.defaultHideSenderForward) return;
-            Object req = ctx.request;
-            if (!ClassLoad.isTlInstance(req, ClassNames.TL_MESSAGES_FORWARD_MESSAGES, "TL_messages_forwardMessages")) {
-                return;
-            }
-            try {
-                // Keep sender name when forwarding to Saved Messages or when Auto-Forward explicitly preserves sender
-                Object toPeer = MappedReflect.getObject(req, "TLRPC$TL_messages_forwardMessages", "to_peer");
-                if (toPeer != null && ((!ClientManager.isTgnetObfuscated() && toPeer.getClass().getSimpleName().contains("Self"))
-                        || isSelfInputPeer(ctx.account, toPeer))) {
-                    return;
-                }
-                long targetDid = resolveInputPeerDialogId(ctx.account, toPeer);
-                if (targetDid != 0L && consumePreserveSenderForward(ctx.account, targetDid)) {
-                    return;
-                }
-                MappedReflect.setBoolean(req, "TLRPC$TL_messages_forwardMessages", "drop_author", true);
-            } catch (Throwable ignored) {}
-        });
-    }
-
-    private static boolean isSelfInputPeer(int account, Object toPeer) {
-        try {
-            long selfId = com.magiii.televipnext.telegram.virtuals.messenger.UserConfig.getInstance(account).getClientUserId();
-            if (selfId <= 0L) return false;
-            return MappedReflect.getLong(toPeer, "TLRPC$InputPeer", "user_id", 0L) == selfId;
-        } catch (Throwable ignored) {
-            return false;
-        }
     }
 
     private static void hookComposerTextDirectionMenu() {

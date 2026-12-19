@@ -1,5 +1,7 @@
 package com.magiii.televipnext.features.messages.time;
 
+import com.magiii.televipnext.core.calendar.ConverterCalendar;
+
 import org.junit.Test;
 
 import java.util.Locale;
@@ -112,5 +114,27 @@ public class MessageTimeModifierTest {
 
         st.timezoneId = "Invalid/Zone";
         assertEquals(TimeZone.getDefault(), MessageTimeConfig.resolveTimeZone(st));
+    }
+
+    @Test
+    public void messageTimeConfigCalendarTypeRoundTripsAndSummarizes() {
+        MessageTimeConfig.State st = new MessageTimeConfig.State();
+        assertFalse(st.hasCustomCalendar());
+        assertFalse(st.isEffective());
+
+        st.enabled = true;
+        st.calendarType = ConverterCalendar.CALENDAR_PERSIAN;
+        assertTrue(st.hasCustomCalendar());
+        assertTrue(st.isEffective());
+
+        MessageTimeConfig.State parsed = MessageTimeConfig.deserialize(MessageTimeConfig.serialize(st));
+        assertTrue(parsed.enabled);
+        assertEquals(ConverterCalendar.CALENDAR_PERSIAN, parsed.calendarType);
+        assertEquals("Solar Hijri", MessageTimeConfig.formatSummaryLabel(parsed, "Off", "Default", "Solar Hijri"));
+
+        parsed.pattern = "HH:mm";
+        assertEquals("HH:mm · Solar Hijri", MessageTimeConfig.formatSummaryLabel(parsed, "Off", "Default", "Solar Hijri"));
+        assertEquals(ConverterCalendar.CALENDAR_GREGORIAN, MessageTimeConfig.sanitizeCalendarType(99));
+        assertEquals(ConverterCalendar.CALENDAR_GREGORIAN, MessageTimeConfig.sanitizeCalendarType(-1));
     }
 }

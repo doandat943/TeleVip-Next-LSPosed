@@ -66,7 +66,6 @@ public final class CoreFeatureCatalog {
         Map<String, SectionSpec> secs = new LinkedHashMap<>();
         regSec(secs, Keys.GhostModeSettings, FeatureSpec.Tab.PRIVACY, 0xFF8B6BFF, BadgeIcon.GHOST);
         regSec(secs, Keys.PrivacyProtectionSettings, FeatureSpec.Tab.PRIVACY, 0xFF5856D6, BadgeIcon.VAULT);
-        regSec(secs, Keys.AdsClutterSettings, FeatureSpec.Tab.PRIVACY, 0xFFF43F5E, BadgeIcon.SPARKLES);
         regSec(secs, Keys.NotificationsMuteSettings, FeatureSpec.Tab.PRIVACY, 0xFFF59E0B, BadgeIcon.UI);
         regSec(secs, Keys.MessagesSettings, FeatureSpec.Tab.CHATS, 0xFF34C759, BadgeIcon.MESSAGES);
         regSec(secs, Keys.MediaSettings, FeatureSpec.Tab.CHATS, 0xFFFF4D7E, BadgeIcon.MEDIA);
@@ -76,9 +75,10 @@ public final class CoreFeatureCatalog {
         regSec(secs, Keys.InterfaceLayoutSettings, FeatureSpec.Tab.APPEARANCE, 0xFFAF52DE, BadgeIcon.UI);
         regSec(secs, Keys.DisplayFormattingSettings, FeatureSpec.Tab.APPEARANCE, 0xFF2AC49B, BadgeIcon.PALETTE);
         regSec(secs, Keys.NavigationShortcutsSettings, FeatureSpec.Tab.APPEARANCE, 0xFF3B82F6, BadgeIcon.STORIES);
+        regSec(secs, Keys.PremiumSettings, FeatureSpec.Tab.TOOLS, 0xFF785CF6, BadgeIcon.PREMIUM);
         regSec(secs, Keys.ConnectionsSettings, FeatureSpec.Tab.TOOLS, 0xFF0EA5E9, BadgeIcon.CONNECTIONS);
         regSec(secs, Keys.CallsSettings, FeatureSpec.Tab.TOOLS, 0xFF10B981, BadgeIcon.CONNECTIONS);
-        regSec(secs, Keys.PremiumSettings, FeatureSpec.Tab.TOOLS, 0xFF785CF6, BadgeIcon.PREMIUM);
+        regSec(secs, Keys.DataBackupSettings, FeatureSpec.Tab.TOOLS, 0xFF0EA5E9, BadgeIcon.BACKUP);
         regSec(secs, Keys.SystemFixesSettings, FeatureSpec.Tab.TOOLS, 0xFFFF8A34, BadgeIcon.BUG);
         SECTIONS_BY_KEY = Collections.unmodifiableMap(secs);
     }
