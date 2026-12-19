@@ -11,7 +11,10 @@ import com.magiii.televipnext.design.tokens.PaletteEngine;
 
 import org.junit.Test;
 
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
+import java.util.Map;
 import java.util.Set;
 
 import static org.junit.Assert.assertEquals;
@@ -513,5 +516,41 @@ public class TelegramThemeEngineTest {
                 TelegramThemeEngine.resolveColorOverride(
                         "actionBarDefaultSearch", 0xFF222222,
                         makeTokens(SurfaceMaterial.CLEAN, true, 0xFF3390EC, 0xFF0EA5E9), st, false));
+    }
+
+    @Test
+    public void detachedThemeBindWalkSelectionSkipsAttachedAndAlreadyWalkedAncestors() {
+        Object mainTabsRoot = new Object();
+        Object viewPager = new Object();
+        Object activeSettingsTab = new Object();
+        Object detachedChatsTab = new Object();
+
+        Map<Object, Object> parents = new HashMap<>();
+        parents.put(viewPager, mainTabsRoot);
+        parents.put(activeSettingsTab, viewPager);
+        // detachedChatsTab has no parent (detached from ViewPagerFixed when switching to Settings tab)
+
+        IdentityHashMap<Object, Boolean> visited = new IdentityHashMap<>();
+
+        // Attached roots are already refreshed by Telegram's ThemeBind.updateAll(null, true)
+        assertFalse(TelegramThemeEngine.shouldWalkDetachedNode(true, mainTabsRoot, parents::get, visited));
+        assertFalse(TelegramThemeEngine.shouldWalkDetachedNode(false, null, parents::get, visited));
+
+        // Detached MainTabsActivity root must be walked once, then skipped on repeat
+        assertTrue(TelegramThemeEngine.shouldWalkDetachedNode(false, mainTabsRoot, parents::get, visited));
+        visited.put(mainTabsRoot, Boolean.TRUE);
+        assertFalse(TelegramThemeEngine.shouldWalkDetachedNode(false, mainTabsRoot, parents::get, visited));
+
+        // Active Settings tab is inside already-walked MainTabsActivity root -> skip duplicate walk
+        assertFalse(TelegramThemeEngine.shouldWalkDetachedNode(false, activeSettingsTab, parents::get, visited));
+
+        // Inactive Chats tab (DialogsActivity$ContentView) was detached from ViewPagerFixed -> MUST walk
+        assertTrue(TelegramThemeEngine.shouldWalkDetachedNode(false, detachedChatsTab, parents::get, visited));
+        visited.put(detachedChatsTab, Boolean.TRUE);
+        assertFalse(TelegramThemeEngine.shouldWalkDetachedNode(false, detachedChatsTab, parents::get, visited));
+
+        // Standalone BaseFragment#onThemeColorsChanged outside ActionBarLayout pass (visited == null)
+        assertTrue(TelegramThemeEngine.shouldWalkDetachedNode(false, detachedChatsTab, parents::get, null));
+        assertFalse(TelegramThemeEngine.shouldWalkDetachedNode(true, detachedChatsTab, parents::get, null));
     }
 }

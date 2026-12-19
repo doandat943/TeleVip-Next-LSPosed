@@ -2,6 +2,8 @@ package com.magiii.televipnext.features.ui.theming;
 
 import android.util.SparseArray;
 import android.util.SparseIntArray;
+import android.view.View;
+import android.view.ViewParent;
 
 import com.magiii.televipnext.xposed.BaseMethodHook;
 import com.magiii.televipnext.core.classes.ClassLoad;
@@ -26,6 +28,8 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -300,6 +304,9 @@ public final class TelegramThemeEngine {
     private static SparseIntArray pristineOriginalValues;
     private static SparseIntArray pristineAppliedValues;
     private static Set<Integer> pristineInsertedKeys;
+
+    private static final ThreadLocal<IdentityHashMap<View, Boolean>> DETACHED_WALK_VISITED = new ThreadLocal<>();
+    private static final ThreadLocal<Integer> DETACHED_WALK_DEPTH = new ThreadLocal<>();
 
     private TelegramThemeEngine() {}
 
@@ -649,6 +656,241 @@ public final class TelegramThemeEngine {
                     });
                     break;
                 }
+            }
+        }
+
+        installDetachedThemeBindHooks();
+    }
+
+    /**
+     * Telegram 13.2+ binds fragment backgrounds and view colors through {@code ThemeBind} and only
+     * refreshes attached window roots on {@code didSetNewTheme}. Buried fragments in
+     * {@code ActionBarLayout} and inactive tabs in {@code MainTabsActivity} ({@code ViewPagerFixed})
+     * are detached from the window while settings are open, so their {@code ThemeBind}-bound
+     * backgrounds (such as {@code DialogsActivity$ContentView}) stay stuck on the previous theme
+     * color until restart. Walk detached fragment views with Telegram's native {@code ThemeBind}
+     * walker right before {@code onThemeColorsChanged()} runs.
+     */
+    private static void installDetachedThemeBindHooks() {
+        Class<?> themeBindCls = ClassLoad.getClass(ClassNames.THEME_BIND, Utils.classLoader, false);
+        if (themeBindCls == null) return;
+        Method obtainWalkerM = MappedReflect.probeStaticMethod(
+                themeBindCls, "ThemeBind", "obtainWalker", boolean.class, int.class, HashSet.class);
+        if (obtainWalkerM == null) return;
+        Class<?> walkerCls = obtainWalkerM.getReturnType();
+        Method walkM = MappedReflect.probeInstanceMethod(walkerCls, "ThemeBindWalker", "walk", View.class);
+        Method endM = MappedReflect.probeInstanceMethod(walkerCls, "ThemeBindWalker", "end");
+        if (walkM == null || endM == null) return;
+
+        Class<?> bfCls = ClassLoad.getClass(ClassNames.BASE_FRAGMENT, Utils.classLoader, false);
+        if (bfCls == null) return;
+        final Method getFragViewM = MappedReflect.probeInstanceMethod(bfCls, "BaseFragment", "getFragmentView");
+        final Field fragViewF = MappedReflect.resolveField(bfCls, "BaseFragment", "fragmentView");
+        final Field actionBarF = MappedReflect.resolveField(bfCls, "BaseFragment", "actionBar");
+        if (getFragViewM == null && fragViewF == null) return;
+
+        final DetachedThemeBindBridge bridge = new DetachedThemeBindBridge(
+                obtainWalkerM, walkM, endM, getFragViewM, fragViewF, actionBarF);
+
+        Class<?> ablCls = ClassLoad.getClass(ClassNames.ACTION_BAR_LAYOUT, Utils.classLoader, false);
+        Method notifyThemeM = ablCls != null
+                ? MappedReflect.probeInstanceMethod(ablCls, "ActionBarLayout", "notifyFragmentsThemeColorsChanged")
+                : null;
+        final Method getStackM = ablCls != null
+                ? MappedReflect.probeInstanceMethod(ablCls, "ActionBarLayout", "getFragmentStack")
+                : null;
+        if (notifyThemeM != null && getStackM != null) {
+            HMethod.hookMethod(notifyThemeM, new BaseMethodHook() {
+                @Override
+                protected void beforeMethod(MethodHookParam param) {
+                    IdentityHashMap<View, Boolean> visited = beginDetachedWalkPass();
+                    try {
+                        Object stackObj = getStackM.invoke(param.thisObject);
+                        if (stackObj instanceof List) {
+                            bridge.refreshDetachedFragments((List<?>) stackObj, visited);
+                        }
+                    } catch (Throwable ignored) {}
+                }
+
+                @Override
+                protected void afterMethod(MethodHookParam param) {
+                    endDetachedWalkPass();
+                }
+            });
+        }
+
+        Method onThemeColorsChangedM = MappedReflect.probeInstanceMethod(
+                bfCls, "BaseFragment", "onThemeColorsChanged");
+        if (onThemeColorsChangedM != null) {
+            HMethod.hookMethod(onThemeColorsChangedM, new BaseMethodHook() {
+                @Override
+                protected void beforeMethod(MethodHookParam param) {
+                    if (param.thisObject == null) return;
+                    bridge.refreshDetachedFragment(param.thisObject, DETACHED_WALK_VISITED.get());
+                }
+            });
+        }
+    }
+
+    static boolean shouldWalkDetachedRoot(
+            boolean attachedToWindow,
+            View view,
+            IdentityHashMap<View, Boolean> visitedRoots) {
+        return shouldWalkDetachedNode(
+                attachedToWindow,
+                view,
+                v -> {
+                    ViewParent parent = v.getParent();
+                    return parent instanceof View ? (View) parent : null;
+                },
+                visitedRoots);
+    }
+
+    static <T> boolean shouldWalkDetachedNode(
+            boolean attachedToWindow,
+            T node,
+            java.util.function.Function<T, T> parentLookup,
+            IdentityHashMap<T, Boolean> visitedRoots) {
+        if (node == null || attachedToWindow) {
+            return false;
+        }
+        if (visitedRoots == null) {
+            return true;
+        }
+        if (visitedRoots.containsKey(node)) {
+            return false;
+        }
+        if (parentLookup != null) {
+            T parent = parentLookup.apply(node);
+            while (parent != null) {
+                if (visitedRoots.containsKey(parent)) {
+                    return false;
+                }
+                parent = parentLookup.apply(parent);
+            }
+        }
+        return true;
+    }
+
+    private static IdentityHashMap<View, Boolean> beginDetachedWalkPass() {
+        Integer cur = DETACHED_WALK_DEPTH.get();
+        int next = cur != null ? cur + 1 : 1;
+        DETACHED_WALK_DEPTH.set(next);
+        IdentityHashMap<View, Boolean> visited = DETACHED_WALK_VISITED.get();
+        if (visited == null) {
+            visited = new IdentityHashMap<>();
+            DETACHED_WALK_VISITED.set(visited);
+        }
+        return visited;
+    }
+
+    private static void endDetachedWalkPass() {
+        Integer cur = DETACHED_WALK_DEPTH.get();
+        int next = cur != null ? cur - 1 : 0;
+        if (next <= 0) {
+            DETACHED_WALK_DEPTH.remove();
+            DETACHED_WALK_VISITED.remove();
+        } else {
+            DETACHED_WALK_DEPTH.set(next);
+        }
+    }
+
+    private static final class DetachedThemeBindBridge {
+        final Method obtainWalkerM;
+        final Method walkM;
+        final Method endM;
+        final Method getFragViewM;
+        final Field fragViewF;
+        final Field actionBarF;
+
+        DetachedThemeBindBridge(
+                Method obtainWalkerM,
+                Method walkM,
+                Method endM,
+                Method getFragViewM,
+                Field fragViewF,
+                Field actionBarF) {
+            this.obtainWalkerM = obtainWalkerM;
+            this.walkM = walkM;
+            this.endM = endM;
+            this.getFragViewM = getFragViewM;
+            this.fragViewF = fragViewF;
+            this.actionBarF = actionBarF;
+        }
+
+        void refreshDetachedFragments(List<?> fragments, IdentityHashMap<View, Boolean> visited) {
+            if (fragments == null || fragments.isEmpty()) return;
+            Object walker = null;
+            try {
+                for (int i = 0; i < fragments.size(); i++) {
+                    Object frag = fragments.get(i);
+                    if (frag == null) continue;
+                    walker = walkIfDetached(resolveFragmentView(frag), visited, walker);
+                    walker = walkIfDetached(resolveActionBarView(frag), visited, walker);
+                }
+            } catch (Throwable ignored) {
+            } finally {
+                finishWalker(walker);
+            }
+        }
+
+        void refreshDetachedFragment(Object frag, IdentityHashMap<View, Boolean> visited) {
+            Object walker = null;
+            try {
+                walker = walkIfDetached(resolveFragmentView(frag), visited, walker);
+                walker = walkIfDetached(resolveActionBarView(frag), visited, walker);
+            } catch (Throwable ignored) {
+            } finally {
+                finishWalker(walker);
+            }
+        }
+
+        private Object walkIfDetached(
+                View view, IdentityHashMap<View, Boolean> visited, Object walker) {
+            if (view == null || !shouldWalkDetachedRoot(view.isAttachedToWindow(), view, visited)) {
+                return walker;
+            }
+            try {
+                if (walker == null) {
+                    walker = obtainWalkerM.invoke(null, Boolean.TRUE, 0, null);
+                    if (walker == null) return null;
+                }
+                walkM.invoke(walker, view);
+                if (visited != null) {
+                    visited.put(view, Boolean.TRUE);
+                }
+            } catch (Throwable ignored) {}
+            return walker;
+        }
+
+        private void finishWalker(Object walker) {
+            if (walker == null) return;
+            try {
+                endM.invoke(walker);
+            } catch (Throwable ignored) {}
+        }
+
+        private View resolveFragmentView(Object frag) {
+            try {
+                if (getFragViewM != null) {
+                    Object v = getFragViewM.invoke(frag);
+                    if (v instanceof View) return (View) v;
+                }
+                if (fragViewF != null) {
+                    Object v = fragViewF.get(frag);
+                    if (v instanceof View) return (View) v;
+                }
+            } catch (Throwable ignored) {}
+            return null;
+        }
+
+        private View resolveActionBarView(Object frag) {
+            if (actionBarF == null) return null;
+            try {
+                Object v = actionBarF.get(frag);
+                return v instanceof View ? (View) v : null;
+            } catch (Throwable ignored) {
+                return null;
             }
         }
     }

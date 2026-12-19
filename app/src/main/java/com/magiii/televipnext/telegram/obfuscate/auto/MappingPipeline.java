@@ -80,6 +80,7 @@ public final class MappingPipeline {
                 ctx, scanner, base.launchActDesc);
         SystemHooksResolver.resolveLoggingHooks(ctx, scanner);
         String themeDesc = ThemeResolver.resolveTheme(ctx, scanner);
+        ThemeResolver.resolveThemeBind(ctx, scanner, themeDesc, base.baseFragmentDesc, base.launchActDesc);
         if (pc.chatActDesc != null) {
             ChatActivityResolver.resolveChatActivityThemeDelegate(ctx, scanner, pc.chatActDesc);
         }

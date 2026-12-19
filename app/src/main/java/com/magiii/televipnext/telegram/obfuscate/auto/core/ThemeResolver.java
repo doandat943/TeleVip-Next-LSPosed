@@ -6,6 +6,8 @@ import com.magiii.televipnext.telegram.obfuscate.auto.MappingContext;
 
 import com.magiii.televipnext.telegram.obfuscate.auto.ui.UiCoreResolver;
 
+import java.util.List;
+
 /**
  * Resolves obfuscated {@code Theme}, {@code ThemeInfo}, {@code MessageDrawable}, and theme resource mappings.
  */
@@ -366,6 +368,224 @@ public final class ThemeResolver {
             }
         }
         return themeDesc;
+    }
+
+    /**
+     * Resolves Telegram 13.2+ {@code ThemeBind} ({@code obtainWalker}, {@code Walker#walk},
+     * {@code Walker#end}) and {@code ActionBarLayout} ({@code notifyFragmentsThemeColorsChanged},
+     * {@code getFragmentStack}) so live theme refreshes also update detached fragment/tab View trees.
+     */
+    public static void resolveThemeBind(
+            MappingContext ctx,
+            DexScanner scanner,
+            String themeDesc,
+            String baseFragmentDesc,
+            String launchActDesc) {
+        String ablDesc = "Lorg/telegram/ui/ActionBar/ActionBarLayout;";
+        if (!MappingContext.hasClass(scanner, ablDesc)) {
+            return;
+        }
+        ctx.addClass(ClassNames.ACTION_BAR_LAYOUT, ablDesc);
+
+        String getStackM = MappingContext.hasZeroArgMethodNamed(scanner, ablDesc, "getFragmentStack")
+                ? "getFragmentStack"
+                : scanner.findSingleMethod(ablDesc, false, "Ljava/util/List;");
+        if (getStackM == null) {
+            String tinyGetter = null;
+            int tinyCount = 0;
+            for (DexScanner.MethodInfo m : scanner.getMethods(ablDesc)) {
+                if (!m.isStatic && m.paramDescs.length == 0 && "Ljava/util/List;".equals(m.returnDesc)
+                        && m.getInsnsSize() > 0 && m.getInsnsSize() <= 6) {
+                    tinyGetter = m.name;
+                    tinyCount++;
+                }
+            }
+            if (tinyCount == 1) {
+                getStackM = tinyGetter;
+            }
+        }
+        if (getStackM != null) {
+            ctx.addMethod("ActionBarLayout", "getFragmentStack", getStackM);
+        }
+
+        // Resolve ThemeBind class via unobfuscated name or static calls inside ActionBarLayout
+        String themeBindDesc = null;
+        if (MappingContext.hasClass(scanner, "Lorg/telegram/ui/ActionBar/ThemeBind;")) {
+            themeBindDesc = "Lorg/telegram/ui/ActionBar/ThemeBind;";
+        } else {
+            for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
+                    ablDesc, "setThemeAnimationValue", new String[]{"F"}, null)) {
+                String owner = ref.ownerDesc;
+                if (owner == null || owner.equals(ablDesc) || owner.equals(themeDesc)
+                        || owner.startsWith("Ljava/") || owner.startsWith("Landroid/")) {
+                    continue;
+                }
+                if (findThemeBindObtainWalker(scanner, owner) != null) {
+                    themeBindDesc = owner;
+                    break;
+                }
+            }
+            if (themeBindDesc == null) {
+                for (DexScanner.MethodInfo m : scanner.getMethods(ablDesc)) {
+                    if (m.isStatic || m.codeOff == 0) continue;
+                    for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
+                            ablDesc, m.name, m.paramDescs, null)) {
+                        if (!"V".equals(ref.returnDesc) || ref.paramDescs.length != 3) continue;
+                        boolean viewParam = "Landroid/view/View;".equals(ref.paramDescs[0])
+                                || "Landroid/view/View;".equals(ref.paramDescs[2]);
+                        if (!viewParam) continue;
+                        String owner = ref.ownerDesc;
+                        if (owner == null || owner.equals(ablDesc) || owner.equals(themeDesc)
+                                || owner.startsWith("Ljava/") || owner.startsWith("Landroid/")) {
+                            continue;
+                        }
+                        if (findThemeBindObtainWalker(scanner, owner) != null) {
+                            themeBindDesc = owner;
+                            break;
+                        }
+                    }
+                    if (themeBindDesc != null) break;
+                }
+            }
+        }
+
+        String onThemeColorsChangedM = (baseFragmentDesc != null
+                && MappingContext.hasZeroArgMethodNamed(scanner, baseFragmentDesc, "onThemeColorsChanged"))
+                ? "onThemeColorsChanged"
+                : null;
+
+        String notifyThemeM = MappingContext.hasZeroArgMethodNamed(
+                scanner, ablDesc, "notifyFragmentsThemeColorsChanged")
+                ? "notifyFragmentsThemeColorsChanged"
+                : null;
+        if (notifyThemeM == null && onThemeColorsChangedM != null) {
+            for (DexScanner.MethodInfo m : scanner.getMethods(ablDesc)) {
+                if (m.isStatic || !"V".equals(m.returnDesc) || m.paramDescs.length != 0) continue;
+                int sz = m.getInsnsSize();
+                if (sz < 15 || sz > 120) continue;
+                for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
+                        ablDesc, m.name, m.paramDescs, baseFragmentDesc)) {
+                    if (onThemeColorsChangedM.equals(ref.name)
+                            && "V".equals(ref.returnDesc) && ref.paramDescs.length == 0) {
+                        notifyThemeM = m.name;
+                        break;
+                    }
+                }
+                if (notifyThemeM != null) break;
+            }
+        }
+        // Fallback for R8 builds that also obfuscate BaseFragment#onThemeColorsChanged (e.g. Nekogram):
+        // LaunchActivity#didReceivedNotification calls ThemeBind#updateAll(..., Z)V immediately followed
+        // by a zero-arg helper that invokes ActionBarLayout#notifyFragmentsThemeColorsChanged().
+        if (notifyThemeM == null && themeBindDesc != null && launchActDesc != null) {
+            List<DexScanner.MethodRef> laCalls = scanner.getCalledMethodsInMethod(
+                    launchActDesc,
+                    "didReceivedNotification",
+                    new String[]{"I", "I", "[Ljava/lang/Object;"},
+                    null);
+            for (int i = 0; i < laCalls.size(); i++) {
+                DexScanner.MethodRef ref = laCalls.get(i);
+                if (!themeBindDesc.equals(ref.ownerDesc) || !"V".equals(ref.returnDesc)
+                        || ref.paramDescs.length != 2 || !"Z".equals(ref.paramDescs[1])) {
+                    continue;
+                }
+                int limit = Math.min(laCalls.size(), i + 4);
+                for (int j = i + 1; j < limit; j++) {
+                    DexScanner.MethodRef next = laCalls.get(j);
+                    if (!"V".equals(next.returnDesc) || next.paramDescs.length != 0) continue;
+                    if (ablDesc.equals(next.ownerDesc)) {
+                        notifyThemeM = next.name;
+                        break;
+                    }
+                    if (launchActDesc.equals(next.ownerDesc)) {
+                        for (DexScanner.MethodRef sub : scanner.getCalledMethodsInMethod(
+                                launchActDesc, next.name, new String[0], ablDesc)) {
+                            if ("V".equals(sub.returnDesc) && sub.paramDescs.length == 0) {
+                                notifyThemeM = sub.name;
+                                break;
+                            }
+                        }
+                        if (notifyThemeM != null) break;
+                    }
+                }
+                if (notifyThemeM != null) break;
+            }
+        }
+        if (onThemeColorsChangedM == null && notifyThemeM != null && baseFragmentDesc != null) {
+            String candidate = null;
+            int candidateCount = 0;
+            for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
+                    ablDesc, notifyThemeM, new String[0], baseFragmentDesc)) {
+                if ("V".equals(ref.returnDesc) && ref.paramDescs.length == 0) {
+                    if (!ref.name.equals(candidate)) {
+                        candidate = ref.name;
+                        candidateCount++;
+                    }
+                }
+            }
+            if (candidateCount == 1) {
+                onThemeColorsChangedM = candidate;
+            }
+        }
+
+        if (onThemeColorsChangedM != null) {
+            ctx.addMethod("BaseFragment", "onThemeColorsChanged", onThemeColorsChangedM);
+        }
+        if (notifyThemeM != null) {
+            ctx.addMethod("ActionBarLayout", "notifyFragmentsThemeColorsChanged", notifyThemeM);
+        }
+
+        if (themeBindDesc == null) {
+            return;
+        }
+        ctx.addClass(ClassNames.THEME_BIND, themeBindDesc);
+
+        DexScanner.MethodInfo obtainWalker = findThemeBindObtainWalker(scanner, themeBindDesc);
+        if (obtainWalker != null) {
+            ctx.addMethod("ThemeBind", "obtainWalker", obtainWalker.name);
+            String walkerDesc = obtainWalker.returnDesc;
+            String walkM = null;
+            int bestWalkInsns = 0;
+            for (DexScanner.MethodInfo m : scanner.getMethods(walkerDesc)) {
+                if (m.isStatic || !"V".equals(m.returnDesc) || m.paramDescs.length != 1
+                        || !"Landroid/view/View;".equals(m.paramDescs[0])) {
+                    continue;
+                }
+                if ("walk".equals(m.name)) {
+                    walkM = m.name;
+                    break;
+                }
+                int sz = m.getInsnsSize();
+                if (sz > bestWalkInsns) {
+                    bestWalkInsns = sz;
+                    walkM = m.name;
+                }
+            }
+            if (walkM != null) {
+                ctx.addMethod("ThemeBindWalker", "walk", walkM);
+            }
+            String endM = MappingContext.hasZeroArgMethodNamed(scanner, walkerDesc, "end")
+                    ? "end"
+                    : scanner.findSingleMethod(walkerDesc, false, "V");
+            if (endM != null) {
+                ctx.addMethod("ThemeBindWalker", "end", endM);
+            }
+        }
+    }
+
+    private static DexScanner.MethodInfo findThemeBindObtainWalker(DexScanner scanner, String ownerDesc) {
+        for (DexScanner.MethodInfo m : scanner.getMethods(ownerDesc)) {
+            if (m.isStatic && m.paramDescs.length == 3
+                    && "Z".equals(m.paramDescs[0])
+                    && "I".equals(m.paramDescs[1])
+                    && "Ljava/util/HashSet;".equals(m.paramDescs[2])
+                    && m.returnDesc.startsWith("L")
+                    && !m.returnDesc.startsWith("Ljava/")
+                    && !m.returnDesc.startsWith("Landroid/")) {
+                return m;
+            }
+        }
+        return null;
     }
 
 }

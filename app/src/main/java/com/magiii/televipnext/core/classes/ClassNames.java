@@ -9,7 +9,9 @@ public class ClassNames {
     public static final String CONTACTS_CONTROLLER = "org.telegram.messenger.ContactsController";
     public static final String MESSAGES_STORAGE = "org.telegram.messenger.MessagesStorage";
     public static final String THEME = "org.telegram.ui.ActionBar.Theme";
+    public static final String THEME_BIND = "org.telegram.ui.ActionBar.ThemeBind";
     public static final String ACTION_BAR = "org.telegram.ui.ActionBar.ActionBar";
+    public static final String ACTION_BAR_LAYOUT = "org.telegram.ui.ActionBar.ActionBarLayout";
     public static final String APPLICATION_LOADER = "org.telegram.messenger.ApplicationLoader";
     public static final String DRAWER_LAYOUT_ADAPTER = "org.telegram.ui.Adapters.DrawerLayoutAdapter";
     public static final String LOCALE_CONTROLLER = "org.telegram.messenger.LocaleController";
