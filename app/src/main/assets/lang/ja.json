@@ -342,8 +342,6 @@
   "BubbleTranslateOutgoing": "送信メッセージにも表示",
   "BubbleTranslateOutgoingDesc": "自分が送信したメッセージの横にも 文A ボタンを表示する",
   "BubbleTranslateSectionTitle": "クイック吹き出し翻訳",
-  "BubbleTranslateSmartFilter": "同じ言語では非表示",
-  "BubbleTranslateSmartFilterDesc": "すでに翻訳先言語のメッセージには 文A を表示しない",
   "BugFixes": "Telegramの不具合修正",
   "BugFixesDesc": "残った@・リアクションバッジの解消や 'TL error' ポップアップの非表示",
   "BugReport": "バグを報告",

@@ -342,8 +342,6 @@
   "BubbleTranslateOutgoing": "إظهار للرسائل الصادرة",
   "BubbleTranslateOutgoingDesc": "عرض زر 文A أيضاً بجانب رسائلك المرسلة",
   "BubbleTranslateSectionTitle": "الترجمة السريعة للرسائل",
-  "BubbleTranslateSmartFilter": "إخفاء لنفس اللغة",
-  "BubbleTranslateSmartFilterDesc": "تجاهل إظهار 文A للرسائل المكتوبة بلغة الهدف بالفعل",
   "BugFixes": "إصلاحات أخطاء Telegram",
   "BugFixesDesc": "مسح شارات الإشارة والتفاعل العالقة وإخفاء رسائل خطأ TL",
   "BugReport": "الإبلاغ عن خطأ",

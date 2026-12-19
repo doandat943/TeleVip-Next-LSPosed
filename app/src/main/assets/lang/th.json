@@ -342,8 +342,6 @@
   "BubbleTranslateOutgoing": "แสดงบนข้อความที่ส่งออก",
   "BubbleTranslateOutgoingDesc": "แสดงปุ่ม 文A ข้างข้อความที่คุณส่งเองด้วย",
   "BubbleTranslateSectionTitle": "แปลด่วนข้างข้อความ",
-  "BubbleTranslateSmartFilter": "ซ่อนเมื่อเป็นภาษาเดียวกัน",
-  "BubbleTranslateSmartFilterDesc": "ไม่แสดงปุ่ม 文A สำหรับข้อความที่เป็นภาษาเป้าหมายของคุณอยู่แล้ว",
   "BugFixes": "แก้ไขบั๊ก Telegram",
   "BugFixesDesc": "ล้างเครื่องหมาย @/รีแอคชันที่ค้าง และซ่อนป๊อปอัป 'TL error'",
   "BugReport": "รายงานบั๊ก",

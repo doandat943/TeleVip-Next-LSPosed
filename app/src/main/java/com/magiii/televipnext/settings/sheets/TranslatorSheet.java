@@ -70,8 +70,6 @@ public final class TranslatorSheet {
             UiOptionSpec.of("Enable", Keys.TranslatorEnable, Keys.TranslatorEnableDesc);
     private static final UiOptionSpec OPT_BUBBLE_TRANSLATE =
             UiOptionSpec.of("BubbleTranslate", Keys.BubbleTranslate, Keys.BubbleTranslateDesc);
-    private static final UiOptionSpec OPT_BUBBLE_TRANSLATE_SMART_FILTER =
-            UiOptionSpec.of("BubbleTranslateSmartFilter", Keys.BubbleTranslateSmartFilter, Keys.BubbleTranslateSmartFilterDesc);
     private static final UiOptionSpec OPT_BUBBLE_TRANSLATE_OUTGOING =
             UiOptionSpec.of("BubbleTranslateOutgoing", Keys.BubbleTranslateOutgoing, Keys.BubbleTranslateOutgoingDesc);
     private static final UiOptionSpec OPT_BUBBLE_TRANSLATE_HOLD_MS =
@@ -115,7 +113,6 @@ public final class TranslatorSheet {
                     OPT_FORCE_GLOBAL,
                     OPT_ALWAYS_SHOW,
                     OPT_BUBBLE_TRANSLATE,
-                    OPT_BUBBLE_TRANSLATE_SMART_FILTER,
                     OPT_BUBBLE_TRANSLATE_OUTGOING,
                     OPT_BUBBLE_TRANSLATE_HOLD_MS,
                     OPT_DEEP_AI_MODEL,
@@ -337,7 +334,7 @@ public final class TranslatorSheet {
                         captureCredentialEdits.getAsBoolean();
                         working.alwaysShowTranslate = next;
                     },
-                    persistStateAsync,
+                    persistBubbleStateAsync,
                     true);
 
             // Quick Bubble Translate Card
@@ -364,15 +361,6 @@ public final class TranslatorSheet {
                         captureCredentialEdits.getAsBoolean();
                         working.bubbleTranslateEnabled = next;
                         syncBubbleSubState.run();
-                    },
-                    persistBubbleStateAsync,
-                    true);
-            ui.toggle(
-                    bubbleSubCard, OPT_BUBBLE_TRANSLATE_SMART_FILTER,
-                    () -> working.bubbleTranslateSmartLangFilter,
-                    next -> {
-                        captureCredentialEdits.getAsBoolean();
-                        working.bubbleTranslateSmartLangFilter = next;
                     },
                     persistBubbleStateAsync,
                     true);

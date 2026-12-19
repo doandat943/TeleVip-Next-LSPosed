@@ -342,8 +342,6 @@
   "BubbleTranslateOutgoing": "Hiện ở tin nhắn gửi đi",
   "BubbleTranslateOutgoingDesc": "Hiển thị thêm nút 文A bên cạnh tin nhắn bạn tự gửi",
   "BubbleTranslateSectionTitle": "Dịch nhanh cạnh tin nhắn",
-  "BubbleTranslateSmartFilter": "Ẩn khi cùng ngôn ngữ",
-  "BubbleTranslateSmartFilterDesc": "Không hiển thị 文A với tin nhắn đã ở đúng ngôn ngữ đích",
   "BugFixes": "Sửa lỗi Telegram",
   "BugFixesDesc": "Xóa dấu @ & cảm xúc bị kẹt và ẩn thông báo 'TL error'",
   "BugReport": "Báo lỗi",

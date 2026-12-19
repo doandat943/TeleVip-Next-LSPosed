@@ -575,7 +575,7 @@ public class SettingsBackupCodecTest {
         TranslatorConfig.State tr = new TranslatorConfig.State();
         tr.enabled = false;
         tr.bubbleTranslateEnabled = true;
-        tr.bubbleTranslateSmartLangFilter = false;
+        tr.alwaysShowTranslate = true;
         tr.bubbleTranslateOutgoing = true;
         tr.bubbleTranslateHoldMs = 700;
 
@@ -589,7 +589,7 @@ public class SettingsBackupCodecTest {
         assertNotNull(parsed.translator);
         assertFalse(parsed.translator.enabled);
         assertTrue(parsed.translator.bubbleTranslateEnabled);
-        assertFalse(parsed.translator.bubbleTranslateSmartLangFilter);
+        assertTrue(parsed.translator.alwaysShowTranslate);
         assertTrue(parsed.translator.bubbleTranslateOutgoing);
         assertEquals(700, parsed.translator.bubbleTranslateHoldMs);
 
@@ -598,7 +598,7 @@ public class SettingsBackupCodecTest {
                 (String) plan.valuesToWrite.get(Keys.TranslatorData));
         assertNotNull(applied);
         assertTrue(applied.bubbleTranslateEnabled);
-        assertFalse(applied.bubbleTranslateSmartLangFilter);
+        assertTrue(applied.alwaysShowTranslate);
         assertTrue(applied.bubbleTranslateOutgoing);
         assertEquals(700, applied.bubbleTranslateHoldMs);
     }

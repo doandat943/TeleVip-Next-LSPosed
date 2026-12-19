@@ -342,8 +342,6 @@
   "BubbleTranslateOutgoing": "Prikaži na odlaznim porukama",
   "BubbleTranslateOutgoingDesc": "Prikaži dugme 文A i pored vaših poslatih poruka",
   "BubbleTranslateSectionTitle": "Brzi prevod poruke",
-  "BubbleTranslateSmartFilter": "Sakrij za isti jezik",
-  "BubbleTranslateSmartFilterDesc": "Preskoči prikazivanje 文A na porukama koje su već na ciljnom jeziku",
   "BugFixes": "Исправке грешака Telegram-а",
   "BugFixesDesc": "Очисти заглављене @ и беџеве реакција и сакриј грешке 'TL error'",
   "BugReport": "Пријави грешку",

@@ -342,8 +342,6 @@
   "BubbleTranslateOutgoing": "Шығыс хабарламаларда көрсету",
   "BubbleTranslateOutgoingDesc": "Өзіңіз жіберген хабарламалардың жанында да 文A түймесін көрсету",
   "BubbleTranslateSectionTitle": "Жылдам хабарлама аудармасы",
-  "BubbleTranslateSmartFilter": "Бірдей тілде жасыру",
-  "BubbleTranslateSmartFilterDesc": "Мақсатты тілдегі хабарламаларда 文A белгісін көрсетпеу",
   "BugFixes": "Telegram қателерін түзету",
   "BugFixesDesc": "Тұрып қалған @ және реакция белгілерін тазалау, 'TL error' хабарларын жасыру",
   "BugReport": "Қате туралы хабарлау",

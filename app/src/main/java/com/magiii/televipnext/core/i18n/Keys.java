@@ -2074,8 +2074,6 @@ public class Keys {
     public static final String BubbleTranslateSectionTitle = "BubbleTranslateSectionTitle";
     public static final String BubbleTranslate = "BubbleTranslate";
     public static final String BubbleTranslateDesc = "BubbleTranslateDesc";
-    public static final String BubbleTranslateSmartFilter = "BubbleTranslateSmartFilter";
-    public static final String BubbleTranslateSmartFilterDesc = "BubbleTranslateSmartFilterDesc";
     public static final String BubbleTranslateOutgoing = "BubbleTranslateOutgoing";
     public static final String BubbleTranslateOutgoingDesc = "BubbleTranslateOutgoingDesc";
     public static final String BubbleTranslateHoldMs = "BubbleTranslateHoldMs";

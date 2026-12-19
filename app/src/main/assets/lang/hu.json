@@ -342,8 +342,6 @@
   "BubbleTranslateOutgoing": "Megjelenítés kimenő üzeneteknél",
   "BubbleTranslateOutgoingDesc": "A 文A gomb megjelenítése a saját küldött üzeneteid mellett is",
   "BubbleTranslateSectionTitle": "Gyors buborékfordítás",
-  "BubbleTranslateSmartFilter": "Elrejtés azonos nyelvnél",
-  "BubbleTranslateSmartFilterDesc": "Ne jelenjen meg a 文A, ha az üzenet már a célnyelven van",
   "BugFixes": "Telegram hibajavítások",
   "BugFixesDesc": "Beragadt @ és reakció jelvények törlése, 'TL error' hibák elrejtése",
   "BugReport": "Hiba jelentése",

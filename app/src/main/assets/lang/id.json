@@ -342,8 +342,6 @@
   "BubbleTranslateOutgoing": "Tampilkan di Pesan Keluar",
   "BubbleTranslateOutgoingDesc": "Tampilkan juga tombol 文A di samping pesan yang Anda kirim",
   "BubbleTranslateSectionTitle": "Terjemahan Gelembung Cepat",
-  "BubbleTranslateSmartFilter": "Sembunyikan untuk Bahasa Sama",
-  "BubbleTranslateSmartFilterDesc": "Lewati tombol 文A pada pesan yang sudah berbahasa target Anda",
   "BugFixes": "Perbaikan Bug Telegram",
   "BugFixesDesc": "Bersihkan lencana @/reaksi macet dan sembunyikan pesan 'TL error'",
   "BugReport": "Laporkan Bug",

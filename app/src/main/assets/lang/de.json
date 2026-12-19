@@ -342,8 +342,6 @@
   "BubbleTranslateOutgoing": "Bei ausgehenden Nachrichten zeigen",
   "BubbleTranslateOutgoingDesc": "Schaltfläche 文A auch neben eigenen gesendeten Nachrichten anzeigen",
   "BubbleTranslateSectionTitle": "Schnellübersetzung an Sprechblase",
-  "BubbleTranslateSmartFilter": "Bei gleicher Sprache ausblenden",
-  "BubbleTranslateSmartFilterDesc": "文A bei Nachrichten in der Zielsprache ausblenden",
   "BugFixes": "Telegram-Fehlerbehebungen",
   "BugFixesDesc": "Hängende @- und Reaktions-Badges löschen sowie 'TL error'-Popups ausblenden",
   "BugReport": "Fehler melden",

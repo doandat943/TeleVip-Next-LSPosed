@@ -342,8 +342,6 @@
   "BubbleTranslateOutgoing": "పంపిన సందేశాలపై చూపించు",
   "BubbleTranslateOutgoingDesc": "మీరు పంపిన సందేశాల పక్కన కూడా 文A బటన్‌ను చూపించు",
   "BubbleTranslateSectionTitle": "త్వరిత బబుల్ అనువాదం",
-  "BubbleTranslateSmartFilter": "అదే భాషకు దాచు",
-  "BubbleTranslateSmartFilterDesc": "ఇప్పటికే మీ లక్ష్య భాషలో ఉన్న సందేశాలపై 文A చూపించడాన్ని దాటవేయి",
   "BugFixes": "Telegram బగ్ పరిష్కారాలు",
   "BugFixesDesc": "ఇరుక్కున్న @/రియాక్షన్ బ్యాడ్జ్‌లను తొలగించి 'TL error' పాప్-అప్‌లను దాచు",
   "BugReport": "బగ్ నివేదించండి",

@@ -75,7 +75,6 @@ public final class TranslatorConfig {
         public boolean forceGlobalTranslate = false;
         public boolean showComposeTranslateButton = false;
         public boolean bubbleTranslateEnabled = false;
-        public boolean bubbleTranslateSmartLangFilter = true;
         public boolean bubbleTranslateOutgoing = false;
         public int bubbleTranslateHoldMs = 450;
         public List<String> recentTargetLangs = new ArrayList<>();
@@ -118,7 +117,6 @@ public final class TranslatorConfig {
             s.forceGlobalTranslate = forceGlobalTranslate;
             s.showComposeTranslateButton = showComposeTranslateButton;
             s.bubbleTranslateEnabled = bubbleTranslateEnabled;
-            s.bubbleTranslateSmartLangFilter = bubbleTranslateSmartLangFilter;
             s.bubbleTranslateOutgoing = bubbleTranslateOutgoing;
             s.bubbleTranslateHoldMs = bubbleTranslateHoldMs;
             s.recentTargetLangs = recentTargetLangs != null ? new ArrayList<>(recentTargetLangs) : new ArrayList<>();

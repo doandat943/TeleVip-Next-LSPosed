@@ -342,8 +342,6 @@
   "BubbleTranslateOutgoing": "نمایش برای پیام‌های ارسالی",
   "BubbleTranslateOutgoingDesc": "نمایش دکمه 文A در کنار پیام‌های ارسالی خودتان",
   "BubbleTranslateSectionTitle": "ترجمه سریع حباب پیام",
-  "BubbleTranslateSmartFilter": "پنهان کردن برای زبان یکسان",
-  "BubbleTranslateSmartFilterDesc": "عدم نمایش 文A برای پیام‌هایی که از قبل به زبان مقصد شما هستند",
   "BugFixes": "رفع خطاهای تلگرام",
   "BugFixesDesc": "پاک کردن نشان‌های @ و واکنش گیرکرده و پنهان کردن خطای TL",
   "BugReport": "گزارش خطا",

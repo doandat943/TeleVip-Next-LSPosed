@@ -342,8 +342,6 @@
   "BubbleTranslateOutgoing": "Onyesha kwenye Ujumbe Uliotuma",
   "BubbleTranslateOutgoingDesc": "Pia onyesha kitufe cha 文A kando ya ujumbe ulioutuma mwenyewe",
   "BubbleTranslateSectionTitle": "Tafsiri ya Haraka ya Ujumbe",
-  "BubbleTranslateSmartFilter": "Ficha kwa Lugha Sawa",
-  "BubbleTranslateSmartFilterDesc": "Usionyeshe 文A kwenye ujumbe ambao tayari uko katika lugha yako lengwa",
   "BugFixes": "Marekebisho ya Hitilafu",
   "BugFixesDesc": "Safisha beji za @/hisia zilizokwama na ficha ujumbe wa 'TL error'",
   "BugReport": "Ripoti Hitilafu",

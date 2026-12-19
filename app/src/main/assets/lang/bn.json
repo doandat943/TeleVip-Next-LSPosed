@@ -342,8 +342,6 @@
   "BubbleTranslateOutgoing": "প্রেরিত বার্তায় দেখান",
   "BubbleTranslateOutgoingDesc": "আপনার নিজের পাঠানো বার্তার পাশেও 文A বোতাম প্রদর্শন করুন",
   "BubbleTranslateSectionTitle": "দ্রুত বাবল অনুবাদ",
-  "BubbleTranslateSmartFilter": "একই ভাষার জন্য লুকান",
-  "BubbleTranslateSmartFilterDesc": "ইতিমধ্যে আপনার লক্ষ্য ভাষায় থাকা বার্তায় 文A দেখানো বাদ দিন",
   "BugFixes": "Telegram বাগ সমাধান",
   "BugFixesDesc": "আটকে থাকা @ ও রিঅ্যাকশন ব্যাজ মুছুন এবং 'TL error' পপ-আপ লুকান",
   "BugReport": "বাগ রিপোর্ট করুন",

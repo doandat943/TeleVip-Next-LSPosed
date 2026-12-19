@@ -342,8 +342,6 @@
   "BubbleTranslateOutgoing": "Chiquvchi xabarlarda koʻrsatish",
   "BubbleTranslateOutgoingDesc": "Oʻzingiz yuborgan xabarlar yonida ham 文A tugmasini koʻrsatish",
   "BubbleTranslateSectionTitle": "Tezkor xabar tarjimasi",
-  "BubbleTranslateSmartFilter": "Bir xil tilda yashirish",
-  "BubbleTranslateSmartFilterDesc": "Allaqachon maqsadli tilda boʻlgan xabarlarda 文A tugmasini koʻrsatmaslik",
   "BugFixes": "Telegram xatolarini tuzatish",
   "BugFixesDesc": "Qotib qolgan @ va reaksiya belgilarini tozalash hamda 'TL error' xatolarini yashirish",
   "BugReport": "Xato haqida xabar berish",

@@ -89,7 +89,7 @@ public class BubbleQuickTranslateTest {
                 BubbleLangDetector.evaluateOffer(st, "Hello world", "", null, "vi"));
 
         st.bubbleTranslateEnabled = true;
-        st.bubbleTranslateSmartLangFilter = true;
+        st.alwaysShowTranslate = false;
 
         // Skips blank, numbers, emoji, URLs, and pure technical identifiers
         assertEquals(BubbleLangDetector.OfferDecision.HIDE,
@@ -148,8 +148,8 @@ public class BubbleQuickTranslateTest {
         assertEquals(BubbleLangDetector.OfferDecision.OFFER,
                 BubbleLangDetector.evaluateOffer(st, multilingualPost, "zh", null, "zh"));
 
-        // Smart filter disabled always offers translatable prose, still skips technical identifiers
-        st.bubbleTranslateSmartLangFilter = false;
+        // Always Show Translate offers button even for same-language prose, still skips technical identifiers
+        st.alwaysShowTranslate = true;
         assertEquals(BubbleLangDetector.OfferDecision.OFFER,
                 BubbleLangDetector.evaluateOffer(st, "The weather is nice today", "en", null, "en-US"));
         assertEquals(BubbleLangDetector.OfferDecision.HIDE,

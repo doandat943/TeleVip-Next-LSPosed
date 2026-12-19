@@ -342,8 +342,6 @@
   "BubbleTranslateOutgoing": "Giden Mesajlarda Göster",
   "BubbleTranslateOutgoingDesc": "Kendi gönderdiğiniz mesajların yanında da 文A düğmesini göster",
   "BubbleTranslateSectionTitle": "Hızlı Baloncuk Çevirisi",
-  "BubbleTranslateSmartFilter": "Aynı Dil İçin Gizle",
-  "BubbleTranslateSmartFilterDesc": "Zaten hedef dilinizde olan mesajlarda 文A düğmesini gösterme",
   "BugFixes": "Telegram Hata Düzeltmeleri",
   "BugFixesDesc": "Takılı kalan @/tepki rozetlerini temizle ve 'TL error' uyarılarını gizle",
   "BugReport": "Hata Bildir",

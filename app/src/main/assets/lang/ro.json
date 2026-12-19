@@ -342,8 +342,6 @@
   "BubbleTranslateOutgoing": "Afișează la mesajele trimise",
   "BubbleTranslateOutgoingDesc": "Afișează butonul 文A și lângă propriile mesaje trimise",
   "BubbleTranslateSectionTitle": "Traducere rapidă pe bulă",
-  "BubbleTranslateSmartFilter": "Ascunde pentru aceeași limbă",
-  "BubbleTranslateSmartFilterDesc": "Omite afișarea 文A la mesajele care sunt deja în limba țintă",
   "BugFixes": "Corecții erori Telegram",
   "BugFixesDesc": "Șterge insignele @ și reacții blocate și ascunde erorile 'TL error'",
   "BugReport": "Raportează o eroare",

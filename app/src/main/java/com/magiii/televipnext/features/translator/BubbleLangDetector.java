@@ -63,7 +63,7 @@ public final class BubbleLangDetector {
         if (isNonTranslatableIdentifier(rawText)) {
             return OfferDecision.HIDE;
         }
-        if (!state.bubbleTranslateSmartLangFilter) {
+        if (state.alwaysShowTranslate) {
             return OfferDecision.OFFER;
         }
 

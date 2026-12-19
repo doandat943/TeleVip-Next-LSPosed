@@ -342,8 +342,6 @@
   "BubbleTranslateOutgoing": "Ipakita sa Papalabas na Mensahe",
   "BubbleTranslateOutgoingDesc": "Ipakita rin ang button na 文A sa tabi ng sarili mong ipinadalang mensahe",
   "BubbleTranslateSectionTitle": "Mabilisang Salin sa Bubble",
-  "BubbleTranslateSmartFilter": "Itago sa Parehong Wika",
-  "BubbleTranslateSmartFilterDesc": "Huwag ipakita ang 文A sa mga mensaheng nasa target na wika mo na",
   "BugFixes": "Mga Ayos sa Bug ng Telegram",
   "BugFixesDesc": "Linisin ang na-stuck na @/reaction badges at itago ang mga 'TL error' popup",
   "BugReport": "Mag-ulat ng Bug",

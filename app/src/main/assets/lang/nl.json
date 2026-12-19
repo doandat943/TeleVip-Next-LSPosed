@@ -342,8 +342,6 @@
   "BubbleTranslateOutgoing": "Tonen bij uitgaande berichten",
   "BubbleTranslateOutgoingDesc": "Toon de knop 文A ook naast je eigen verzonden berichten",
   "BubbleTranslateSectionTitle": "Snelle ballonvertaling",
-  "BubbleTranslateSmartFilter": "Verbergen bij zelfde taal",
-  "BubbleTranslateSmartFilterDesc": "Toon geen 文A bij berichten die al in je doeltaal staan",
   "BugFixes": "Telegram-bugfixes",
   "BugFixesDesc": "Wis vastgelopen @- en reactiebadges en verberg 'TL error'-meldingen",
   "BugReport": "Bug melden",

@@ -342,8 +342,6 @@
   "BubbleTranslateOutgoing": "Zobrazit u odchozích zpráv",
   "BubbleTranslateOutgoingDesc": "Zobrazovat tlačítko 文A také vedle vlastních odeslaných zpráv",
   "BubbleTranslateSectionTitle": "Rychlý překlad bubliny",
-  "BubbleTranslateSmartFilter": "Skrýt pro stejný jazyk",
-  "BubbleTranslateSmartFilterDesc": "Nezobrazovat 文A u zpráv, které už jsou v cílovém jazyce",
   "BugFixes": "Opravy chyb Telegramu",
   "BugFixesDesc": "Vyčistit zaseknuté odznaky @ a reakcí a skrýt chyby 'TL error'",
   "BugReport": "Nahlásit chybu",

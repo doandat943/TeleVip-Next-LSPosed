@@ -342,8 +342,6 @@
   "BubbleTranslateOutgoing": "보낸 메시지에도 표시",
   "BubbleTranslateOutgoingDesc": "내가 보낸 메시지 옆에도 文A 버튼 표시",
   "BubbleTranslateSectionTitle": "빠른 말풍선 번역",
-  "BubbleTranslateSmartFilter": "같은 언어 숨기기",
-  "BubbleTranslateSmartFilterDesc": "이미 대상 언어인 메시지에는 文A 버튼을 표시하지 않음",
   "BugFixes": "Telegram 버그 수정",
   "BugFixesDesc": "남아 있는 @·반응 배지 정리 및 'TL error' 팝업 숨기기",
   "BugReport": "버그 신고",

@@ -342,8 +342,6 @@
   "BubbleTranslateOutgoing": "在发出的消息旁显示",
   "BubbleTranslateOutgoingDesc": "也在自己发送的消息气泡旁显示 文A 按钮",
   "BubbleTranslateSectionTitle": "消息气泡快捷翻译",
-  "BubbleTranslateSmartFilter": "同语言时隐藏",
-  "BubbleTranslateSmartFilterDesc": "消息已为目标语言时跳过显示 文A 按钮",
   "BugFixes": "Telegram 错误修复",
   "BugFixesDesc": "清除卡住的 @ 与回应角标，并隐藏偶发的 'TL error' 弹窗",
   "BugReport": "报告问题",

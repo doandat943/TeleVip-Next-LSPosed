@@ -1158,7 +1158,6 @@ public final class SettingsBackupCodec {
         obj.addProperty("force_global_translate", state.forceGlobalTranslate);
         obj.addProperty("show_compose_translate_button", state.showComposeTranslateButton);
         obj.addProperty("bubble_translate_enabled", state.bubbleTranslateEnabled);
-        obj.addProperty("bubble_translate_smart_lang_filter", state.bubbleTranslateSmartLangFilter);
         obj.addProperty("bubble_translate_outgoing", state.bubbleTranslateOutgoing);
         obj.addProperty("bubble_translate_hold_ms", state.bubbleTranslateHoldMs);
         if (includeApiKeys) {
@@ -1191,7 +1190,6 @@ public final class SettingsBackupCodec {
             s.showComposeTranslateButton = false;
         }
         s.bubbleTranslateEnabled = getBoolean(obj, "bubble_translate_enabled", false);
-        s.bubbleTranslateSmartLangFilter = getBoolean(obj, "bubble_translate_smart_lang_filter", true);
         s.bubbleTranslateOutgoing = getBoolean(obj, "bubble_translate_outgoing", false);
         s.bubbleTranslateHoldMs = getInt(obj, "bubble_translate_hold_ms", 450);
         s.deeplApiKey = getString(obj, "deepl_api_key", "");

@@ -342,8 +342,6 @@
   "BubbleTranslateOutgoing": "Visa på utgående meddelanden",
   "BubbleTranslateOutgoingDesc": "Visa även knappen 文A bredvid dina egna skickade meddelanden",
   "BubbleTranslateSectionTitle": "Snabböversätt vid bubbla",
-  "BubbleTranslateSmartFilter": "Dölj för samma språk",
-  "BubbleTranslateSmartFilterDesc": "Visa inte 文A på meddelanden som redan är på ditt målspråk",
   "BugFixes": "Telegram-buggfixar",
   "BugFixesDesc": "Rensa fastnade @- och reaktionsmärken samt dölj 'TL error'-meddelanden",
   "BugReport": "Rapportera en bugg",

@@ -342,8 +342,6 @@
   "BubbleTranslateOutgoing": "Показувати на вихідних",
   "BubbleTranslateOutgoingDesc": "Також показувати кнопку 文A біля ваших власних надісланих повідомлень",
   "BubbleTranslateSectionTitle": "Швидкий переклад біля повідомлень",
-  "BubbleTranslateSmartFilter": "Приховувати для тієї ж мови",
-  "BubbleTranslateSmartFilterDesc": "Не показувати 文A для повідомлень, що вже написані цільовою мовою",
   "BugFixes": "Виправлення помилок Telegram",
   "BugFixesDesc": "Очищення завислих значків @ та реакцій і приховування помилок 'TL error'",
   "BugReport": "Повідомити про помилку",

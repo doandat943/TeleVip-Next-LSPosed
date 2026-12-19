@@ -971,8 +971,7 @@ public final class TranslatorHooks {
             @Override
             protected void beforeMethod(MethodHookParam param) {
                 recordTranslateControllerInstance(param.thisObject);
-                State st = TranslatorConfig.getState();
-                if (st.alwaysShowTranslate || st.forceGlobalTranslate) {
+                if (TranslatorConfig.getState().alwaysShowTranslate) {
                     param.setResult(Boolean.TRUE);
                 }
             }

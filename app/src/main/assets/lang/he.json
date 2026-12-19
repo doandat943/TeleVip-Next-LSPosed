@@ -342,8 +342,6 @@
   "BubbleTranslateOutgoing": "הצג בהודעות יוצאות",
   "BubbleTranslateOutgoingDesc": "הצג את כפתור 文A גם ליד הודעות שאתה שלחת",
   "BubbleTranslateSectionTitle": "תרגום מהיר ליד הבועה",
-  "BubbleTranslateSmartFilter": "הסתר באותה שפה",
-  "BubbleTranslateSmartFilterDesc": "דלג על הצגת 文A בהודעות שכבר כתובות בשפת היעד שלך",
   "BugFixes": "תיקוני באגים בטלגרם",
   "BugFixesDesc": "ניקוי תגי @ ותגובות תקועים והסתרת שגיאות 'TL error'",
   "BugReport": "דווח על באג",

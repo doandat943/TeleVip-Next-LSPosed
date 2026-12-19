@@ -342,8 +342,6 @@
   "BubbleTranslateOutgoing": "அனுப்பிய செய்திகளில் காட்டு",
   "BubbleTranslateOutgoingDesc": "நீங்கள் அனுப்பிய செய்திகளின் அருகிலும் 文A பொத்தானைக் காட்டு",
   "BubbleTranslateSectionTitle": "விரைவு குமிழ் மொழிபெயர்ப்பு",
-  "BubbleTranslateSmartFilter": "அதே மொழிக்கு மறை",
-  "BubbleTranslateSmartFilterDesc": "ஏற்கனவே உங்கள் இலக்கு மொழியில் உள்ள செய்திகளில் 文A காட்டுவதைத் தவிர்க்கவும்",
   "BugFixes": "Telegram பிழை திருத்தங்கள்",
   "BugFixesDesc": "சிக்கிய @/எதிர்வினை பேட்ஜ்களை நீக்கு மற்றும் 'TL error' பாப்-அப்களை மறை",
   "BugReport": "பிழையைப் புகாரளி",

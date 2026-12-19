@@ -342,8 +342,6 @@
   "BubbleTranslateOutgoing": "ပို့လိုက်သော စာတိုများတွင် ပြမည်",
   "BubbleTranslateOutgoingDesc": "သင်ကိုယ်တိုင် ပို့ထားသော စာတိုများဘေးတွင်လည်း 文A ခလုတ်ကို ပြသမည်",
   "BubbleTranslateSectionTitle": "အမြန်စာတို ဘာသာပြန်ခြင်း",
-  "BubbleTranslateSmartFilter": "ဘာသာစကားတူလျှင် ဝှက်ထားမည်",
-  "BubbleTranslateSmartFilterDesc": "သင့်ပစ်မှတ်ဘာသာစကားနှင့် တူညီနေပြီးသော စာတိုများတွင် 文A ကို မပြပါ",
   "BugFixes": "Telegram ချို့ယွင်းချက်ပြင်ဆင်မှု",
   "BugFixesDesc": "ကပ်နေသော @/တုံ့ပြန်မှုတံဆိပ်များ ရှင်းမည်နှင့် 'TL error' ပေါ့အပ်များ ဖျောက်မည်",
   "BugReport": "အမှားအယွင်း သတင်းပို့ရန်",

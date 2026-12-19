@@ -342,8 +342,6 @@
   "BubbleTranslateOutgoing": "Показване на изходящи съобщения",
   "BubbleTranslateOutgoingDesc": "Показвай бутона 文A и до собствените си изпратени съобщения",
   "BubbleTranslateSectionTitle": "Бърз превод до балончето",
-  "BubbleTranslateSmartFilter": "Скриване за същия език",
-  "BubbleTranslateSmartFilterDesc": "Не показвай 文A за съобщения, които вече са на целевия език",
   "BugFixes": "Поправки на грешки",
   "BugFixesDesc": "Изчиства заседнали значки за @ и реакции и скрива грешки 'TL error'",
   "BugReport": "Докладвай грешка",
