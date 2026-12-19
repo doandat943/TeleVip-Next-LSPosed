@@ -233,6 +233,30 @@ public final class AiResponseSheet {
         }
     }
 
+    /** Output of a non-chat initial turn (such as audio STT) executed inside {@link AiResponseSheet}. */
+    public static final class InitialTurnResult {
+        public final String assistantText;
+        public final String sourceUserText;
+        public final AiResponse responseMeta;
+        public final AiTaskSlot nextFollowUpSlot;
+
+        public InitialTurnResult(
+                String assistantText,
+                String sourceUserText,
+                AiResponse responseMeta,
+                AiTaskSlot nextFollowUpSlot) {
+            this.assistantText = assistantText != null ? assistantText : "";
+            this.sourceUserText = sourceUserText != null ? sourceUserText : "";
+            this.responseMeta = responseMeta;
+            this.nextFollowUpSlot = nextFollowUpSlot != null ? nextFollowUpSlot : AiTaskSlot.DEFAULT_CHAT;
+        }
+    }
+
+    /** Cancellable off-UI-thread runner for non-chat first turns executed inside {@link AiResponseSheet}. */
+    public interface InitialTurnRunner {
+        InitialTurnResult run(AiResolvedModel model, boolean localOnly, AiCallHandle handle) throws Exception;
+    }
+
     /** Immutable launch configuration for {@link AiResponseSheet#show(Context, LaunchSpec)}. */
     public static final class LaunchSpec {
         public final String title;
@@ -250,6 +274,9 @@ public final class AiResponseSheet {
         public final List<ActionOption> switchableActions;
         public final String activeActionId;
         public final Function<ActionOption, String> actionUserPromptBuilder;
+        public final String initialTurnActionId;
+        public final String initialTurnStatusText;
+        public final InitialTurnRunner initialTurnRunner;
         public final IntConsumer onCitationClick;
         public final Consumer<String> onInsertToComposer;
         public final Consumer<String> onInsertAsQuote;
@@ -269,10 +296,13 @@ public final class AiResponseSheet {
             this.contextConfig = b.contextConfig;
             this.initialMessages = Collections.unmodifiableList(new ArrayList<>(b.initialMessages));
             this.contextAttachments = Collections.unmodifiableList(new ArrayList<>(b.contextAttachments));
-            this.autoRun = b.autoRun;
+            this.autoRun = b.initialTurnRunner != null || b.autoRun;
             this.switchableActions = Collections.unmodifiableList(new ArrayList<>(b.switchableActions));
             this.activeActionId = b.activeActionId;
             this.actionUserPromptBuilder = b.actionUserPromptBuilder;
+            this.initialTurnActionId = b.initialTurnActionId;
+            this.initialTurnStatusText = b.initialTurnStatusText;
+            this.initialTurnRunner = b.initialTurnRunner;
             this.onCitationClick = b.onCitationClick;
             this.onInsertToComposer = b.onInsertToComposer;
             this.onInsertAsQuote = b.onInsertAsQuote;
@@ -301,6 +331,9 @@ public final class AiResponseSheet {
             private final List<ActionOption> switchableActions = new ArrayList<>();
             private String activeActionId;
             private Function<ActionOption, String> actionUserPromptBuilder;
+            private String initialTurnActionId;
+            private String initialTurnStatusText;
+            private InitialTurnRunner initialTurnRunner;
             private IntConsumer onCitationClick;
             private Consumer<String> onInsertToComposer;
             private Consumer<String> onInsertAsQuote;
@@ -339,6 +372,12 @@ public final class AiResponseSheet {
                 if (actions != null) this.switchableActions.addAll(actions);
                 this.activeActionId = activeId;
                 this.actionUserPromptBuilder = promptBuilder;
+                return this;
+            }
+            public Builder initialTurnRunner(String actionId, String statusText, InitialTurnRunner runner) {
+                this.initialTurnActionId = actionId;
+                this.initialTurnStatusText = statusText;
+                this.initialTurnRunner = runner;
                 return this;
             }
             public Builder onCitationClick(IntConsumer cb) { this.onCitationClick = cb; return this; }
@@ -409,6 +448,11 @@ public final class AiResponseSheet {
         Integer sessionMaxTokensOverride;
         boolean webSearchEnabled;
         boolean sessionStarted;
+        boolean initialTurnCompleted;
+        String cachedInitialTranscript;
+        String cachedInitialSourceUserText;
+        AiAssistantTurnCard.TurnMeta cachedInitialTurnMeta;
+        AiResolvedModel initialTurnModelOverride;
 
         // Dynamic chat context state (when spec.contextConfig != null)
         int selectedContextCount;
@@ -481,6 +525,16 @@ public final class AiResponseSheet {
             return !dismissed.get() && !activity.isFinishing() && !activity.isDestroyed();
         }
 
+        boolean isOnInitialTurnTab() {
+            return spec.initialTurnRunner != null
+                    && (TextUtils.isEmpty(spec.initialTurnActionId)
+                    || spec.initialTurnActionId.equals(activeActionId));
+        }
+
+        boolean isWaitingForInitialTurn() {
+            return spec.initialTurnRunner != null && !initialTurnCompleted;
+        }
+
         void present() {
             buildPinnedHeader();
             buildConversationBody();
@@ -500,7 +554,9 @@ public final class AiResponseSheet {
                 return;
             }
 
-            if (!sessionStarted) {
+            if (spec.initialTurnRunner != null) {
+                runInitialTurn(activeModel);
+            } else if (!sessionStarted) {
                 renderPreflightLauncher();
             } else {
                 renderExistingTurns();
@@ -559,7 +615,7 @@ public final class AiResponseSheet {
             pinnedHeaderWrap.addView(UiSheetComponents.createDivider(activity, p));
             rebuildActionChips();
 
-            pinnedHeaderWrap.setVisibility(sessionStarted ? View.VISIBLE : View.GONE);
+            pinnedHeaderWrap.setVisibility(sessionStarted && !isWaitingForInitialTurn() ? View.VISIBLE : View.GONE);
             sheet.addPinnedHeader(pinnedHeaderWrap, UiSheetComponents.matchWrap());
         }
 
@@ -865,7 +921,32 @@ public final class AiResponseSheet {
         }
 
         private void switchAction(ActionOption opt) {
-            if (opt == null) return;
+            if (opt == null || isWaitingForInitialTurn()) return;
+            if (spec.initialTurnRunner != null
+                    && !TextUtils.isEmpty(spec.initialTurnActionId)
+                    && spec.initialTurnActionId.equals(opt.id)) {
+                cancelActiveStream();
+                activeActionId = opt.id;
+                activeSystemPrompt = spec.systemPrompt;
+                customSystemPromptEdited = false;
+                activeSlot = AiTaskSlot.DEFAULT_CHAT;
+                syncControlBar();
+                rebuildActionChips();
+                syncComposerHint();
+                if (cachedInitialTranscript != null) {
+                    history.clear();
+                    turnMetaByIndex.clear();
+                    history.add(AiMessage.user(cachedInitialSourceUserText != null ? cachedInitialSourceUserText : ""));
+                    history.add(AiMessage.assistant(cachedInitialTranscript));
+                    if (cachedInitialTurnMeta != null) {
+                        turnMetaByIndex.put(1, cachedInitialTurnMeta);
+                    }
+                    renderExistingTurns();
+                } else {
+                    runInitialTurn(resolveInitialTurnModel());
+                }
+                return;
+            }
             AiResolvedModel slotModel = AiConfig.resolveModel(opt.taskSlot);
             AiResolvedModel candidateModel = (activeModel != null && activeModel.isReady())
                     ? activeModel
@@ -919,6 +1000,9 @@ public final class AiResponseSheet {
         private AiMessage firstInitialUserMessage() {
             for (AiMessage m : spec.initialMessages) {
                 if (AiMessage.ROLE_USER.equals(m.role)) return m;
+            }
+            if (!TextUtils.isEmpty(cachedInitialSourceUserText)) {
+                return AiMessage.user(cachedInitialSourceUserText);
             }
             return null;
         }
@@ -1235,6 +1319,11 @@ public final class AiResponseSheet {
 
         private void syncSendButton() {
             if (sendBtnWrap == null || sendBtnIv == null) return;
+            boolean waitingInitial = isWaitingForInitialTurn();
+            if (followUpEt != null) {
+                followUpEt.setEnabled(!waitingInitial);
+                followUpEt.setAlpha(waitingInitial ? 0.5f : 1f);
+            }
             float r = dp(18);
             if (streaming) {
                 int stopBgColor = p.tokens.dangerRed;
@@ -1250,7 +1339,7 @@ public final class AiResponseSheet {
                 sendBtnWrap.setEnabled(true);
                 sendBtnWrap.setContentDescription(Translator.get(Keys.AiStop));
             } else {
-                boolean hasText = !AiSettingsSheet.trimmedText(followUpEt).isEmpty();
+                boolean hasText = !waitingInitial && !AiSettingsSheet.trimmedText(followUpEt).isEmpty();
                 sendBtnIv.setImageDrawable(UiVectorIcons.arrowUpIcon(p.tokens.onAccentText));
                 sendBtnWrap.setBackground(UiDesign.createPrimaryButtonDrawable(p, r));
                 sendBtnWrap.setForeground(UiDesign.createPillRippleOverlay(
@@ -1262,7 +1351,7 @@ public final class AiResponseSheet {
         }
 
         private void submitFollowUp() {
-            if (streaming || followUpEt == null) return;
+            if (streaming || isWaitingForInitialTurn() || followUpEt == null) return;
             String q = AiSettingsSheet.trimmedText(followUpEt);
             if (q.isEmpty()) return;
 
@@ -1537,13 +1626,16 @@ public final class AiResponseSheet {
 
         void renderExistingTurns() {
             if (pinnedHeaderWrap != null) {
-                pinnedHeaderWrap.setVisibility(sessionStarted && !spec.switchableActions.isEmpty()
+                pinnedHeaderWrap.setVisibility(sessionStarted && !isWaitingForInitialTurn()
+                        && !spec.switchableActions.isEmpty()
                         ? View.VISIBLE : View.GONE);
             }
             conversationContainer.removeAllViews();
+            boolean hideHiddenInitialUserTurn = isOnInitialTurnTab();
             for (int i = 0; i < history.size(); i++) {
                 AiMessage msg = history.get(i);
                 if (AiMessage.ROLE_USER.equals(msg.role)) {
+                    if (hideHiddenInitialUserTurn && i == 0) continue;
                     conversationContainer.addView(buildUserTurnView(i, msg, i == 0));
                 } else {
                     AiAssistantTurnCard card = new AiAssistantTurnCard(this, i);
@@ -1615,6 +1707,10 @@ public final class AiResponseSheet {
                 if (resolved != null && resolved.isReady()) {
                     activeModel = resolved;
                     syncControlBar();
+                    if (isWaitingForInitialTurn()) {
+                        runInitialTurn(activeModel);
+                        return;
+                    }
                     if (!sessionStarted) {
                         renderPreflightLauncher();
                         return;
@@ -1747,6 +1843,9 @@ public final class AiResponseSheet {
                     Translator.get(Keys.AiTryAnotherModel),
                     currentRef, null, true, localOnly, picked -> {
                         if (applyPickedModel(picked)) {
+                            if (isOnInitialTurnTab() && assistantIndex <= 1) {
+                                initialTurnModelOverride = activeModel;
+                            }
                             retryFromTurn(assistantIndex);
                         }
                     });
@@ -2000,7 +2099,149 @@ public final class AiResponseSheet {
             }
         }
 
+        private AiResolvedModel resolveInitialTurnModel() {
+            if (initialTurnModelOverride != null) {
+                AiResolvedModel refreshed = AiConfig.resolveModel(initialTurnModelOverride.toRef());
+                if (refreshed != null && refreshed.isReady()) {
+                    initialTurnModelOverride = refreshed;
+                    return refreshed;
+                }
+            }
+            return AiConfig.resolveModel(spec.taskSlot);
+        }
+
+        private void runInitialTurn(AiResolvedModel modelForRun) {
+            if (spec.initialTurnRunner == null) return;
+            cancelActiveStream();
+            boolean localOnly = isDialogLocalOnly(spec.account, spec.dialogId);
+            AiResolvedModel runModel = (modelForRun != null && modelForRun.isReady())
+                    ? modelForRun
+                    : resolveInitialTurnModel();
+            if (runModel == null || !runModel.isReady()) {
+                if (localOnly) {
+                    showToast(Translator.get(Keys.AiCatchupPrivacyBlocked), true);
+                } else {
+                    renderNotConfiguredCard();
+                }
+                return;
+            }
+            if (isModelPrivacyBlocked(spec.account, spec.dialogId, runModel)) {
+                showToast(Translator.get(Keys.AiCatchupPrivacyBlocked), true);
+                return;
+            }
+
+            activeSlot = spec.taskSlot;
+            activeModel = runModel;
+            sessionStarted = true;
+            streaming = true;
+            if (pinnedHeaderWrap != null && !initialTurnCompleted) {
+                pinnedHeaderWrap.setVisibility(View.GONE);
+            }
+            syncControlBar();
+            syncComposerHint();
+            syncSendButton();
+
+            final long gen = streamGen.incrementAndGet();
+            conversationContainer.removeAllViews();
+            final AiAssistantTurnCard card = new AiAssistantTurnCard(this, 1);
+            if (!TextUtils.isEmpty(spec.initialTurnStatusText)) {
+                card.setLoadingLabel(spec.initialTurnStatusText);
+            }
+            conversationContainer.addView(card.root);
+            sheet.scrollToBottom(true);
+
+            final AiCallHandle handle = new AiCallHandle();
+            activeHandle = handle;
+            activeStreamingCard = card;
+            activeStreamingTextBuf = null;
+            activeStreamingThinkBuf = null;
+            activeStreamingHistoryIndex = 1;
+
+            final long startMs = System.currentTimeMillis();
+            final Runnable[] timerRef = new Runnable[1];
+            timerRef[0] = () -> {
+                if (dismissed.get() || !streaming || streamGen.get() != gen) {
+                    if (activeTimerRunnable == timerRef[0]) activeTimerRunnable = null;
+                    return;
+                }
+                card.updateLiveElapsed((System.currentTimeMillis() - startMs) / 1000.0);
+                main.postDelayed(timerRef[0], 200L);
+            };
+            activeTimerRunnable = timerRef[0];
+            main.postDelayed(timerRef[0], 200L);
+
+            AiExecutors.io().execute(() -> {
+                try {
+                    InitialTurnResult res = spec.initialTurnRunner.run(runModel, localOnly, handle);
+                    if (dismissed.get() || streamGen.get() != gen || handle.isCancelled()) return;
+                    if (res == null || TextUtils.isEmpty(res.assistantText)) {
+                        throw new IllegalStateException(Translator.get(Keys.AiVoiceEmptyResult));
+                    }
+                    main.post(() -> {
+                        if (dismissed.get() || streamGen.get() != gen || handle.isCancelled()) return;
+                        stopElapsedTimer();
+                        streaming = false;
+                        activeHandle = null;
+                        clearActiveStreamRefs();
+
+                        String cleanAssistant = AiModelUtil.stripLeakedNonceTags(res.assistantText).trim();
+                        initialTurnCompleted = true;
+                        cachedInitialTranscript = cleanAssistant;
+                        cachedInitialSourceUserText = res.sourceUserText;
+
+                        history.clear();
+                        turnMetaByIndex.clear();
+                        history.add(AiMessage.user(res.sourceUserText));
+                        history.add(AiMessage.assistant(cleanAssistant));
+
+                        AiTaskSlot followUpSlot = res.nextFollowUpSlot != null
+                                ? res.nextFollowUpSlot : AiTaskSlot.DEFAULT_CHAT;
+                        activeSlot = followUpSlot;
+                        AiResolvedModel followUpModel = AiConfig.resolveModel(followUpSlot);
+                        if (followUpModel != null && followUpModel.isReady()
+                                && !isModelPrivacyBlocked(spec.account, spec.dialogId, followUpModel)) {
+                            activeModel = followUpModel;
+                        }
+
+                        card.renderComplete(cleanAssistant, "", res.responseMeta);
+                        cachedInitialTurnMeta = card.snapshotMeta();
+                        turnMetaByIndex.put(1, cachedInitialTurnMeta);
+
+                        if (pinnedHeaderWrap != null && !spec.switchableActions.isEmpty()) {
+                            pinnedHeaderWrap.setVisibility(View.VISIBLE);
+                        }
+                        syncControlBar();
+                        rebuildActionChips();
+                        syncComposerHint();
+                        syncSendButton();
+                        if (sheet.isNearBottom(dp(160))) sheet.scrollToBottom(false);
+                    });
+                } catch (Throwable err) {
+                    if (dismissed.get() || streamGen.get() != gen || handle.isCancelled()) return;
+                    Logger.e(err);
+                    main.post(() -> {
+                        if (dismissed.get() || streamGen.get() != gen || handle.isCancelled()) return;
+                        stopElapsedTimer();
+                        streaming = false;
+                        activeHandle = null;
+                        clearActiveStreamRefs();
+                        syncSendButton();
+                        card.renderError("", err);
+                    });
+                }
+            });
+        }
+
         void regenerateAfterControlChange() {
+            if (isOnInitialTurnTab() && history.size() <= 2) {
+                if (!initialTurnCompleted) {
+                    initialTurnModelOverride = activeModel;
+                    runInitialTurn(activeModel);
+                } else {
+                    syncControlBar();
+                }
+                return;
+            }
             cancelActiveStream();
             if (loadedDynamicContext != null && !history.isEmpty() && AiMessage.ROLE_USER.equals(history.get(0).role)) {
                 AiMessage first = history.get(0);
@@ -2022,6 +2263,10 @@ public final class AiResponseSheet {
         }
 
         void retryFromTurn(int assistantIndex) {
+            if (isOnInitialTurnTab() && assistantIndex <= 1) {
+                runInitialTurn(resolveInitialTurnModel());
+                return;
+            }
             cancelActiveStream();
             truncateHistoryFrom(assistantIndex);
             rerunCurrentHistory();

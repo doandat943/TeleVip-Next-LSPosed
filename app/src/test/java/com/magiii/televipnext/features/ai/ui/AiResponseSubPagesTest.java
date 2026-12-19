@@ -1,8 +1,11 @@
 package com.magiii.televipnext.features.ai.ui;
 
+import com.magiii.televipnext.features.ai.core.AiCallHandle;
 import com.magiii.televipnext.features.ai.core.AiMessage;
 import com.magiii.televipnext.features.ai.core.AiModelRef;
 import com.magiii.televipnext.features.ai.core.AiModelUtil;
+import com.magiii.televipnext.features.ai.core.AiResponse;
+import com.magiii.televipnext.features.ai.core.AiTaskSlot;
 
 import org.junit.Test;
 
@@ -114,6 +117,33 @@ public class AiResponseSubPagesTest {
         assertEquals("Translate to Vietnamese", spec.languageSystemPromptBuilder.apply("Vietnamese"));
         assertEquals(10, spec.contextConfig.initialCount);
         assertEquals(42L, spec.contextConfig.messageSenderId);
+    }
+
+    @Test
+    public void launchSpecInitialTurnRunnerForcesAutoRunAndCarriesResult() throws Exception {
+        AiResponseSheet.LaunchSpec spec = AiResponseSheet.LaunchSpec.builder()
+                .title("Voice Transcript")
+                .autoRun(false)
+                .taskSlot(AiTaskSlot.AUDIO_STT)
+                .initialTurnRunner("voice_transcript", "Transcribing…", (model, localOnly, handle) ->
+                        new AiResponseSheet.InitialTurnResult(
+                                "Hello from voice",
+                                "Voice message transcript:\nHello from voice",
+                                new AiResponse("Hello from voice", "", "whisper-1", 850L, 0, 0, false),
+                                AiTaskSlot.DEFAULT_CHAT))
+                .build();
+
+        assertTrue(spec.autoRun);
+        assertEquals("voice_transcript", spec.initialTurnActionId);
+        assertEquals("Transcribing…", spec.initialTurnStatusText);
+        assertNotNull(spec.initialTurnRunner);
+
+        AiResponseSheet.InitialTurnResult res = spec.initialTurnRunner.run(null, false, new AiCallHandle());
+        assertEquals("Hello from voice", res.assistantText);
+        assertEquals("Voice message transcript:\nHello from voice", res.sourceUserText);
+        assertEquals(AiTaskSlot.DEFAULT_CHAT, res.nextFollowUpSlot);
+        assertEquals("whisper-1", res.responseMeta.model);
+        assertEquals(850L, res.responseMeta.latencyMs);
     }
 
     @Test

@@ -8,6 +8,7 @@ import android.media.MediaMuxer;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.magiii.televipnext.features.ai.core.AiCallHandle;
 import com.magiii.televipnext.features.ai.core.AiConfig;
 import com.magiii.televipnext.features.ai.core.AiHttpClient;
 import com.magiii.televipnext.features.ai.core.AiModelUtil;
@@ -181,17 +182,21 @@ public final class AiSttEngine {
     // Runtime Transcription & Video-Note Audio Demuxing
     // =========================================================================
 
-    public static boolean isAudioSttAnthropic() {
-        AiResolvedModel resolved = AiConfig.resolveModel(AiTaskSlot.AUDIO_STT);
-        return resolved != null && resolved.isReady() && resolved.resolveProtocol() == AiProtocol.ANTHROPIC;
-    }
-
     public static SttResult transcribeFile(
-            File sourceFile, File tempCacheDir, boolean localOnly) throws IOException {
+            File sourceFile,
+            File tempCacheDir,
+            AiResolvedModel modelOverride,
+            boolean localOnly,
+            AiCallHandle handle) throws IOException {
         if (sourceFile == null || !sourceFile.isFile() || sourceFile.length() <= 0L) {
             throw new IOException("Audio file is missing or not downloaded yet");
         }
-        AiResolvedModel resolved = AiConfig.resolveModel(AiTaskSlot.AUDIO_STT);
+        if (handle != null && handle.isCancelled()) {
+            throw new IOException("Cancelled");
+        }
+        AiResolvedModel resolved = (modelOverride != null && modelOverride.isReady())
+                ? modelOverride
+                : AiConfig.resolveModel(AiTaskSlot.AUDIO_STT);
         if (resolved == null || !resolved.isReady()) {
             throw new IOException("No AI model configured for Audio / STT");
         }
@@ -219,9 +224,12 @@ public final class AiSttEngine {
                         ? "Audio exceeds 14 MB Gemini inline upload limit"
                         : "Audio exceeds 24 MB upload limit");
             }
+            if (handle != null && handle.isCancelled()) {
+                throw new IOException("Cancelled");
+            }
 
             String mime = inferAudioMimeType(audioToUpload.getName());
-            String transcript = executeSttRequest(resolved, proto, audioToUpload, mime);
+            String transcript = executeSttRequest(resolved, proto, audioToUpload, mime, handle);
 
             long latencyMs = (System.nanoTime() - startNs) / 1_000_000L;
             return new SttResult(transcript, resolved.getModelId(), latencyMs);
@@ -237,7 +245,8 @@ public final class AiSttEngine {
             AiResolvedModel resolved,
             AiProtocol proto,
             File audioFile,
-            String mime) throws IOException {
+            String mime,
+            AiCallHandle handle) throws IOException {
         boolean isGemini = proto == AiProtocol.GEMINI_NATIVE;
         String url = isGemini
                 ? AiProtocolCodec.buildCompletionEndpointUrl(
@@ -247,10 +256,10 @@ public final class AiSttEngine {
         String safeMime = mime != null ? mime : "audio/ogg";
         OkHttpClient client = AiHttpClient.getAudioHttpClient();
 
-        return AiHttpClient.executeWithKeyRotation(resolved.provider, null, false, apiKey -> {
+        return AiHttpClient.executeWithKeyRotation(resolved.provider, handle, false, apiKey -> {
             String uploadName = normalizeOpenAiUploadFileName(audioFile.getName(), safeMime);
             RequestBody body = isGemini
-                    ? createStreamingGeminiAudioRequestBody(safeMime, audioFile)
+                    ? createStreamingGeminiAudioRequestBody(safeMime, audioFile, handle)
                     : new MultipartBody.Builder()
                             .setType(MultipartBody.FORM)
                             .addFormDataPart("model", model)
@@ -267,6 +276,7 @@ public final class AiSttEngine {
             AiHttpClient.applyExtraHeaders(rb, resolved.getExtraHeadersJson());
 
             Call call = client.newCall(rb.build());
+            if (handle != null) handle.attachCall(call);
             try (Response resp = call.execute()) {
                 String respStr = AiHttpClient.readBoundedBody(resp.body(), AiHttpClient.MAX_JSON_BODY_BYTES);
                 if (resp.isSuccessful()) {
@@ -288,7 +298,7 @@ public final class AiSttEngine {
      * under ~64 KB even for 24 MB audio files.
      */
     static RequestBody createStreamingGeminiAudioRequestBody(
-            final String mimeType, final File audioFile) {
+            final String mimeType, final File audioFile, final AiCallHandle handle) {
         final String escapedMime = AiProtocolCodec.GSON.toJson(mimeType != null ? mimeType : "audio/ogg");
         final String promptJson = AiProtocolCodec.GSON.toJson(GEMINI_TRANSCRIBE_PROMPT);
         final byte[] prefix = ("{\"contents\":[{\"role\":\"user\",\"parts\":[{\"text\":"
@@ -322,6 +332,9 @@ public final class AiSttEngine {
                 try (FileInputStream fis = new FileInputStream(audioFile)) {
                     int buffered = 0;
                     while (true) {
+                        if (handle != null && handle.isCancelled()) {
+                            throw new IOException("Cancelled");
+                        }
                         int read = fis.read(buf, buffered, buf.length - buffered);
                         if (read == -1) {
                             if (buffered > 0) {

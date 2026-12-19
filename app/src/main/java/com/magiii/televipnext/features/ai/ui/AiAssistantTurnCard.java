@@ -115,6 +115,7 @@ final class AiAssistantTurnCard {
     String currentText = "";
     String currentThinking = "";
     String currentMetaText = "";
+    String loadingLabel = "";
     boolean thinkingExpanded = false;
     boolean userToggledThinking = false;
     boolean autoCollapsedThinking = false;
@@ -309,6 +310,14 @@ final class AiAssistantTurnCard {
         }
     }
 
+    void setLoadingLabel(String label) {
+        loadingLabel = label != null ? label.trim() : "";
+        if (!finished && TextUtils.isEmpty(currentText) && currentThinking.isEmpty() && !loadingLabel.isEmpty()) {
+            statusTv.setSingleLine(false);
+            statusTv.setText(loadingLabel);
+        }
+    }
+
     void updateLiveElapsed(double sec) {
         if (finished) return;
         if (!currentThinking.isEmpty() && TextUtils.isEmpty(currentText)) {
@@ -316,7 +325,7 @@ final class AiAssistantTurnCard {
             updateThinkingToggleLabel();
         } else {
             String base = TextUtils.isEmpty(currentText)
-                    ? Translator.get(Keys.AiThinking)
+                    ? (!TextUtils.isEmpty(loadingLabel) ? loadingLabel : Translator.get(Keys.AiThinking))
                     : Translator.get(Keys.AiStreaming);
             statusTv.setText(String.format(Locale.US, "%s (%.1fs)", base, sec));
         }
@@ -478,6 +487,7 @@ final class AiAssistantTurnCard {
         String errorMsg = error != null && error.getMessage() != null
                 ? error.getMessage() : "Unknown error";
         statusTv.setVisibility(View.VISIBLE);
+        statusTv.setSingleLine(false);
         statusTv.setTextColor(host.errorColor);
         statusTv.setText(Translator.get(Keys.AiErrorPrefix, errorMsg));
         syncTopMetaVisibility();

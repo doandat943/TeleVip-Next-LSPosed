@@ -2,11 +2,13 @@ package com.magiii.televipnext.features.ai.media;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.magiii.televipnext.features.ai.core.AiCallHandle;
 
 import org.junit.Test;
 
 import java.io.File;
 import java.io.FileOutputStream;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.Base64;
@@ -87,7 +89,7 @@ public class AiSttEngineTest {
             try (FileOutputStream fos = new FileOutputStream(tmpFile)) {
                 fos.write(payload);
             }
-            RequestBody body = AiSttEngine.createStreamingGeminiAudioRequestBody("audio/ogg", tmpFile);
+            RequestBody body = AiSttEngine.createStreamingGeminiAudioRequestBody("audio/ogg", tmpFile, null);
             Buffer buf = new Buffer();
             body.writeTo(buf);
             String streamedJson = buf.readUtf8();
@@ -99,6 +101,18 @@ public class AiSttEngineTest {
                     .getAsJsonObject("inlineData");
             assertEquals("audio/ogg", inlineData.get("mimeType").getAsString());
             assertEquals(Base64.getEncoder().encodeToString(payload), inlineData.get("data").getAsString());
+
+            AiCallHandle cancelledHandle = new AiCallHandle();
+            cancelledHandle.cancel();
+            RequestBody cancelledBody = AiSttEngine.createStreamingGeminiAudioRequestBody(
+                    "audio/ogg", tmpFile, cancelledHandle);
+            boolean threw = false;
+            try {
+                cancelledBody.writeTo(new Buffer());
+            } catch (IOException expected) {
+                threw = "Cancelled".equals(expected.getMessage());
+            }
+            assertTrue("Cancelled handle must abort streaming upload", threw);
         } finally {
             //noinspection ResultOfMethodCallIgnored
             tmpFile.delete();

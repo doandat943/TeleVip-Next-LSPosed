@@ -4,10 +4,8 @@ import org.junit.Test;
 
 import java.io.File;
 import java.io.FileOutputStream;
-import java.io.IOException;
 import java.nio.file.Files;
 
-import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
@@ -55,18 +53,5 @@ public class AiVoiceSttHooksTest {
         assertTrue(AiVoiceSttHooks.isWithinAutoDownloadCeiling(thirtyMb, true));
         assertFalse(AiVoiceSttHooks.isWithinAutoDownloadCeiling(60L * 1024L * 1024L, true));
         assertTrue(AiVoiceSttHooks.isWithinAutoDownloadCeiling(0L, false));
-    }
-
-    @Test
-    public void formatUserToastError_sanitizesNewlinesAndTruncatesLongPayloads() {
-        assertEquals("STT HTTP 404: Not Found",
-                AiVoiceSttHooks.formatUserToastError(new IOException("STT HTTP 404:\nNot Found"), "fallback"));
-        assertEquals("fallback",
-                AiVoiceSttHooks.formatUserToastError(new IOException("   "), "fallback"));
-        StringBuilder sb = new StringBuilder();
-        for (int i = 0; i < 220; i++) sb.append('x');
-        String formatted = AiVoiceSttHooks.formatUserToastError(new IOException(sb.toString()), "fallback");
-        assertTrue(formatted.length() <= 161);
-        assertTrue(formatted.endsWith("…"));
     }
 }

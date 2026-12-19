@@ -14,10 +14,11 @@ import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.core.utils.AndroidHelpers;
 import com.magiii.televipnext.core.utils.MainThread;
 import com.magiii.televipnext.core.utils.Utils;
+import com.magiii.televipnext.features.ai.core.AiCallHandle;
 import com.magiii.televipnext.features.ai.core.AiConfig;
-import com.magiii.televipnext.features.ai.core.AiExecutors;
-import com.magiii.televipnext.features.ai.core.AiMessage;
 import com.magiii.televipnext.features.ai.core.AiModelUtil;
+import com.magiii.televipnext.features.ai.core.AiProtocol;
+import com.magiii.televipnext.features.ai.core.AiResponse;
 import com.magiii.televipnext.features.ai.core.AiTaskSlot;
 import com.magiii.televipnext.features.ai.media.AiMediaResolver;
 import com.magiii.televipnext.features.ai.media.AiSttEngine;
@@ -38,6 +39,7 @@ import com.magiii.televipnext.xposed.HMethod;
 import com.magiii.televipnext.xposed.ReflectHelper;
 
 import java.io.File;
+import java.io.IOException;
 import java.lang.ref.WeakReference;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
@@ -119,15 +121,6 @@ public final class AiVoiceSttHooks {
         if (expectedSize <= 0L) return true;
         long limit = isVideo ? MAX_AUTO_DOWNLOAD_VIDEO_BYTES : MAX_AUTO_DOWNLOAD_AUDIO_BYTES;
         return expectedSize <= limit;
-    }
-
-    static String formatUserToastError(Throwable t, String fallback) {
-        String raw = t != null && t.getMessage() != null
-                ? t.getMessage().replace('\n', ' ').trim() : "";
-        if (raw.isEmpty()) {
-            return fallback != null ? fallback : "Transcription failed";
-        }
-        return raw.length() > 160 ? (raw.substring(0, 160) + "…") : raw;
     }
 
     // =========================================================================
@@ -481,8 +474,9 @@ public final class AiVoiceSttHooks {
         return null;
     }
 
-    private static File resolveOrDownloadMediaFile(int account, Object rawMsgObj, Object rawTlMsg) {
-        if (rawTlMsg == null) return null;
+    private static File resolveOrDownloadMediaFile(
+            int account, Object rawMsgObj, Object rawTlMsg, AiCallHandle handle) {
+        if (rawTlMsg == null || (handle != null && handle.isCancelled())) return null;
         File existing = AiMediaResolver.resolveMediaFile(account, rawTlMsg);
         Object doc = extractDocument(rawTlMsg);
         long expectedSize = doc != null ? MappedReflect.getLong(doc, "TLRPC$Document", "size", 0L) : 0L;
@@ -506,17 +500,20 @@ public final class AiVoiceSttHooks {
 
         long deadline = System.currentTimeMillis() + AUTO_DOWNLOAD_TIMEOUT_MS;
         while (System.currentTimeMillis() < deadline) {
+            if (handle != null && handle.isCancelled()) return null;
             try {
                 Thread.sleep(AUTO_DOWNLOAD_POLL_MS);
             } catch (InterruptedException ie) {
                 Thread.currentThread().interrupt();
                 return null;
             }
+            if (handle != null && handle.isCancelled()) return null;
             File candidate = AiMediaResolver.resolveMediaFile(account, rawTlMsg);
             if (isDownloadedFileComplete(candidate, expectedSize)) {
                 return candidate;
             }
         }
+        if (handle != null && handle.isCancelled()) return null;
         File last = AiMediaResolver.resolveMediaFile(account, rawTlMsg);
         return isDownloadedFileComplete(last, expectedSize) ? last : null;
     }
@@ -586,79 +583,77 @@ public final class AiVoiceSttHooks {
             AndroidHelpers.showToast(act, Translator.get(Keys.AiCatchupPrivacyBlocked));
             return;
         }
-        if (AiSttEngine.isAudioSttAnthropic()) {
-            AndroidHelpers.showToast(act, Translator.get(Keys.AiVoiceAnthropicUnsupported), true);
-            return;
-        }
 
         final WeakReference<Activity> actRef = new WeakReference<>(act);
         final WeakReference<Object> chatRef = new WeakReference<>(chatFrag);
-        final boolean localOnly = PrivacyContext.isLocalOnlyRequired(account, did, true);
-        AndroidHelpers.showToast(act, Translator.get(Keys.AiVoiceTranscribingToast));
-        AiExecutors.io().execute(() -> {
-            try {
-                MessageObject msgObj = new MessageObject(rawMsgObj);
-                TLRPC.Message owner = msgObj.getMessageOwner();
-                Object rawTlMsg = owner != null ? owner.get_Message() : null;
+        final String langCode = ChatTranslatePrefs.resolveIncomingLang(account, did, TranslatorConfig.getState());
 
-                File mediaFile = resolveOrDownloadMediaFile(account, rawMsgObj, rawTlMsg);
-                if (mediaFile == null) {
-                    AndroidHelpers.showToast(actRef.get(), Translator.get(Keys.AiVoiceNotDownloaded));
-                    return;
-                }
+        AiResponseSheet.ActionOption optTranscript = new AiResponseSheet.ActionOption(
+                "voice_transcript",
+                Translator.get(Keys.AiVoiceTranscriptTitle),
+                "You are assisting the user with a transcribed Telegram voice/video note. "
+                        + "Answer follow-up questions accurately based on the transcript.",
+                AiTaskSlot.AUDIO_STT);
+        AiResponseSheet.ActionOption optSummary = new AiResponseSheet.ActionOption(
+                "voice_summarize",
+                Translator.get(Keys.AiVoiceSummarizeAction),
+                "Summarize this voice message transcript clearly using crisp bullet points and key action items.",
+                AiTaskSlot.DEEP_SUMMARY);
+        AiResponseSheet.ActionOption optTranslate = new AiResponseSheet.ActionOption(
+                "voice_translate",
+                Translator.get(Keys.AiVoiceTranslateAction),
+                "Translate this voice transcript naturally into the target output language. Output ONLY the translation.",
+                AiTaskSlot.FAST_TRANSLATE);
 
-                Activity curAct = actRef.get();
-                File cacheDir = curAct != null ? curAct.getCacheDir() : mediaFile.getParentFile();
-                AiSttEngine.SttResult res = AiSttEngine.transcribeFile(mediaFile, cacheDir, localOnly);
+        AiResponseSheet.LaunchSpec spec = AiResponseSheet.LaunchSpec.builder()
+                .title(Translator.get(Keys.AiVoiceTranscriptTitle))
+                .taskSlot(AiTaskSlot.AUDIO_STT)
+                .initialLanguageCode(langCode)
+                .systemPrompt(optTranscript.systemPrompt)
+                .account(account)
+                .dialogId(did)
+                .switchableActions(
+                        Arrays.asList(optTranscript, optSummary, optTranslate),
+                        optTranscript.id,
+                        null)
+                .initialTurnRunner(
+                        optTranscript.id,
+                        Translator.get(Keys.AiVoiceTranscribingToast),
+                        (model, localOnly, handle) -> {
+                            if (model != null && model.resolveProtocol() == AiProtocol.ANTHROPIC) {
+                                throw new IOException(Translator.get(Keys.AiVoiceAnthropicUnsupported));
+                            }
+                            MessageObject msgObj = new MessageObject(rawMsgObj);
+                            TLRPC.Message owner = msgObj.getMessageOwner();
+                            Object rawTlMsg = owner != null ? owner.get_Message() : null;
 
-                if (TextUtils.isEmpty(res.transcript)) {
-                    AndroidHelpers.showToast(actRef.get(), Translator.get(Keys.AiVoiceEmptyResult));
-                    return;
-                }
+                            File mediaFile = resolveOrDownloadMediaFile(account, rawMsgObj, rawTlMsg, handle);
+                            if (handle != null && handle.isCancelled()) {
+                                throw new IOException("Cancelled");
+                            }
+                            if (mediaFile == null) {
+                                throw new IOException(Translator.get(Keys.AiVoiceNotDownloaded));
+                            }
 
-                String langCode = ChatTranslatePrefs.resolveIncomingLang(account, did, TranslatorConfig.getState());
-                String lang = TranslatorConfig.resolveLanguagePromptName(langCode);
-                AiResponseSheet.ActionOption optSummary = new AiResponseSheet.ActionOption(
-                        "voice_summarize",
-                        Translator.get(Keys.AiVoiceSummarizeAction),
-                        "Summarize this voice message transcript clearly in " + lang
-                                + " using crisp bullet points and key action items.",
-                        AiTaskSlot.DEEP_SUMMARY);
-                AiResponseSheet.ActionOption optTranslate = new AiResponseSheet.ActionOption(
-                        "voice_translate",
-                        Translator.get(Keys.AiVoiceTranslateAction),
-                        "Translate this voice transcript naturally into " + lang
-                                + ". Output ONLY the translation.",
-                        AiTaskSlot.FAST_TRANSLATE);
+                            Activity curAct = actRef.get();
+                            File cacheDir = curAct != null ? curAct.getCacheDir() : mediaFile.getParentFile();
+                            AiSttEngine.SttResult res = AiSttEngine.transcribeFile(
+                                    mediaFile, cacheDir, model, localOnly, handle);
+                            if (TextUtils.isEmpty(res.transcript)) {
+                                throw new IOException(Translator.get(Keys.AiVoiceEmptyResult));
+                            }
 
-                String wrappedTranscript = AiModelUtil.wrapUntrustedData(res.transcript);
-                MainThread.post(() -> {
-                    Activity a = actRef.get();
-                    if (a == null || a.isFinishing()) return;
-                    AiResponseSheet.LaunchSpec spec = AiResponseSheet.LaunchSpec.builder()
-                            .title(Translator.get(Keys.AiVoiceTranscriptTitle))
-                            .subtitle(res.model + " · " + String.format(Locale.US, "%.1fs", res.latencyMs / 1000.0))
-                            .taskSlot(AiTaskSlot.DEFAULT_CHAT)
-                            .systemPrompt("You are assisting the user with a transcribed Telegram voice/video note. "
-                                    + "Answer follow-up questions accurately based on the transcript.")
-                            .addMessage(AiMessage.user("Voice transcript:\n" + wrappedTranscript))
-                            .addMessage(AiMessage.assistant(res.transcript))
-                            .autoRun(false)
-                            .account(account)
-                            .dialogId(did)
-                            .switchableActions(
-                                    Arrays.asList(optSummary, optTranslate),
-                                    null,
-                                    opt -> "Voice message transcript:\n" + wrappedTranscript)
-                            .onInsertToComposer(text -> ComposeTranslateHooks.insertIntoComposer(chatRef.get(), did, text))
-                            .build();
-                    AiResponseSheet.show(a, spec);
-                });
-            } catch (Throwable t) {
-                Logger.e(t);
-                String err = formatUserToastError(t, Translator.get(Keys.AiGenericError));
-                AndroidHelpers.showToast(actRef.get(), Translator.get(Keys.AiErrorPrefix, err), true);
-            }
-        });
+                            String wrapped = AiModelUtil.wrapUntrustedData(res.transcript);
+                            AiResponse meta = new AiResponse(
+                                    res.transcript, "", res.model, res.latencyMs, 0, 0, false);
+                            return new AiResponseSheet.InitialTurnResult(
+                                    res.transcript,
+                                    "Voice message transcript:\n" + wrapped,
+                                    meta,
+                                    AiTaskSlot.DEFAULT_CHAT);
+                        })
+                .onInsertToComposer(text -> ComposeTranslateHooks.insertIntoComposer(chatRef.get(), did, text))
+                .build();
+        AiResponseSheet.show(act, spec);
     }
 }
