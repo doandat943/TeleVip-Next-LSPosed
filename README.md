@@ -81,7 +81,7 @@ Take full control of Telegram — more privacy, AI tools, cleaner menus, fewer l
 | **Forkgram** `Beta` | `org.forkclient.messenger.beta` | Up to `v13.4.7.0` |
 | **Forkgram Classic** | `org.forkgram.classic` | Up to `v13.3.15.0` |
 | **Hihigram** | `app.hihigram.messenger` | Up to `v13.4.6` |
-| **iMe** | `com.iMe.android` | Up to `v13.4.4` |
+| **iMe** | `com.iMe.android` | Up to `v13.4.6` |
 | **iMe** `Web` | `com.iMe.android.web` | Up to `v13.4.6` |
 | **Mercurygram** | `it.belloworld.mercurygram` | Up to `v13.4.6.0.1` |
 | **Momogram** | `momo.gram` | Up to `v13.4.6` |
@@ -91,8 +91,8 @@ Take full control of Telegram — more privacy, AI tools, cleaner menus, fewer l
 | **Nekogram** | `tw.nekomimi.nekogram` | Up to `v13.4.6` |
 | **Nicegram** | `app.nicegram` | Up to `v1.66.1` |
 | **Nullgram** | `top.qwq2333.nullgram` | Up to `v13.4.0` |
-| **Plus Messenger** | `org.telegram.plus` | Up to `v13.4.6.0` |
-| **Telegraph** | `ir.ilmili.telegraph` | Up to `v13.4.6.1` |
+| **Plus Messenger** | `org.telegram.plus` | Up to `v13.4.6.1` |
+| **Telegraph** | `ir.ilmili.telegraph` | Up to `v13.4.6.2` |
 | **Turrit** | `org.telegram.group` | Up to `v1.9.0.5.2` |
 | **XPlus** | `com.xplus.messenger` | Up to `v13.3.2` |
 

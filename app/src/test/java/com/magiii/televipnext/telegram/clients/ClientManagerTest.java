@@ -61,11 +61,11 @@ public class ClientManagerTest {
         assertEquals("13.4.6", ClientManager.Client.Telegram.getMaxTestedVersion());
         assertEquals("13.4.6", ClientManager.Client.TelegramWeb.getMaxTestedVersion());
         assertEquals("13.4.7", ClientManager.Client.TelegramBeta.getMaxTestedVersion());
-        assertEquals("13.4.6.0", ClientManager.Client.TelegramPlus.getMaxTestedVersion());
+        assertEquals("13.4.6.1", ClientManager.Client.TelegramPlus.getMaxTestedVersion());
         assertEquals("13.4.6", ClientManager.Client.Nagram.getMaxTestedVersion());
         assertEquals("13.4.6", ClientManager.Client.Cherrygram.getMaxTestedVersion());
         assertEquals("13.4.6", ClientManager.Client.Nekogram.getMaxTestedVersion());
-        assertEquals("13.4.6.1", ClientManager.Client.Telegraph.getMaxTestedVersion());
+        assertEquals("13.4.6.2", ClientManager.Client.Telegraph.getMaxTestedVersion());
         assertEquals("13.4.7.0", ClientManager.Client.forkgram.getMaxTestedVersion());
         assertEquals("13.4.7.0", ClientManager.Client.forkgramBeta.getMaxTestedVersion());
         assertEquals("org.forkclient.messenger.beta", ClientManager.Client.forkgramBeta.getPackageName());
@@ -76,7 +76,7 @@ public class ClientManagerTest {
         assertTrue(ClientManager.isForkgramFamily(ClientManager.Client.ForkgramClassic));
         assertFalse(ClientManager.isForkgramFamily(ClientManager.Client.Telegram));
         assertEquals("13.4.6", ClientManager.Client.Momogram.getMaxTestedVersion());
-        assertEquals("13.4.4", ClientManager.Client.iMe.getMaxTestedVersion());
+        assertEquals("13.4.6", ClientManager.Client.iMe.getMaxTestedVersion());
         assertEquals("13.4.6", ClientManager.Client.iMeWeb.getMaxTestedVersion());
         assertEquals("13.4.6", ClientManager.Client.NagramXF.getMaxTestedVersion());
         assertEquals("1.66.1", ClientManager.Client.Nicegram.getMaxTestedVersion());

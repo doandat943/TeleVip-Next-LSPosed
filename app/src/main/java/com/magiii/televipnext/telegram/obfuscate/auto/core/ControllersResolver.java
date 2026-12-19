@@ -1181,22 +1181,18 @@ public final class ControllersResolver {
             return matchedArray;
         }
         if (getInstName != null) {
-            String sparseArrayMatch = null;
-            int sparseCount = 0;
+            String firstSparse = null;
             for (DexScanner.FieldInfo rf : scanner.getReadStaticFieldsInMethod(
                     userConfigDesc, getInstName, new String[]{"I"}, userConfigDesc)) {
                 if (arrayTypeDesc.equals(rf.typeDesc)) {
                     return rf.name;
                 }
-                if ("Landroid/util/SparseArray;".equals(rf.typeDesc)) {
-                    if (!rf.name.equals(sparseArrayMatch)) {
-                        sparseArrayMatch = rf.name;
-                        sparseCount++;
-                    }
+                if ("Landroid/util/SparseArray;".equals(rf.typeDesc) && firstSparse == null) {
+                    firstSparse = rf.name;
                 }
             }
-            if (sparseCount == 1 && sparseArrayMatch != null) {
-                return sparseArrayMatch;
+            if (firstSparse != null) {
+                return firstSparse;
             }
         }
         return hasLiteralInstance ? MappingKeys.FIELD_INSTANCE : null;
