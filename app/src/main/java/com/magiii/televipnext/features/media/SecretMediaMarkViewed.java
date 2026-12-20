@@ -10,7 +10,8 @@ import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.config.ConfigManager;
 import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.core.utils.HostApplicationContext;
-import com.magiii.televipnext.features.ghost.HideSeen;
+import com.magiii.televipnext.features.ghost.GhostPolicy;
+import com.magiii.televipnext.features.ghost.GhostRpcClassifier;
 import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.i18n.Translator;
 import com.magiii.televipnext.core.logging.Logger;
@@ -161,8 +162,8 @@ public class SecretMediaMarkViewed {
                 return;
             }
 
-            if (HideSeen.isHideSeenEnabled()) {
-                HideSeen.markAllowedReadRequest(req);
+            if (GhostPolicy.isHideReadPotentiallyActive()) {
+                GhostRpcClassifier.allowRequest(req);
             }
             ConnectionsManager.getInstance(account).sendRequest(req, RequestDelegate.run((response, error) -> {
                 if (error == null) {

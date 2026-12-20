@@ -205,7 +205,7 @@ public final class OutgoingReadTimeHook {
                                         if (local != null && local.readAtSec > 0L) {
                                             Object synth = ClassLoad.newTlInstance(ClassNames.TL_OUTBOX_READ_DATE);
                                             if (synth != null) {
-                                                GhostPeerResolver.setMappedInt(
+                                                MappedReflect.setInt(
                                                         synth, "TLRPC$TL_outboxReadDate", "date", (int) local.readAtSec);
                                                 args[0] = synth;
                                                 args[1] = null;

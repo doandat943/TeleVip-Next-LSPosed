@@ -113,16 +113,16 @@ public final class GhostActions {
                     runUi(onFailure);
                     return;
                 }
-                GhostPeerResolver.setMappedObject(req, "TLRPC$TL_channels_readHistory", "channel", inputChannel);
-                GhostPeerResolver.setMappedInt(req, "TLRPC$TL_channels_readHistory", "max_id", maxId);
+                MappedReflect.setObject(req, "TLRPC$TL_channels_readHistory", "channel", inputChannel);
+                MappedReflect.setInt(req, "TLRPC$TL_channels_readHistory", "max_id", maxId);
             } else {
                 req = ClassLoad.newTlInstance(ClassNames.TL_MESSAGES_READ_HISTORY);
                 if (req == null) {
                     runUi(onFailure);
                     return;
                 }
-                GhostPeerResolver.setMappedObject(req, "TLRPC$TL_messages_readHistory", "peer", rawPeer);
-                GhostPeerResolver.setMappedInt(req, "TLRPC$TL_messages_readHistory", "max_id", maxId);
+                MappedReflect.setObject(req, "TLRPC$TL_messages_readHistory", "peer", rawPeer);
+                MappedReflect.setInt(req, "TLRPC$TL_messages_readHistory", "max_id", maxId);
             }
 
             int subMask = LocalReadWatermark.getClearedSubCounterMask(account, dialogId);
@@ -170,7 +170,7 @@ public final class GhostActions {
         try {
             Object req = ClassLoad.newTlInstance(className);
             if (req == null) return;
-            GhostPeerResolver.setMappedObject(req, mapKey, "peer", rawPeer);
+            MappedReflect.setObject(req, mapKey, "peer", rawPeer);
             GhostRpcClassifier.allowRequest(req);
             ConnectionsManager.getInstance(account).sendRequest(req, RequestDelegate.run((res, err) -> {}));
         } catch (Throwable ignored) {}
@@ -182,9 +182,9 @@ public final class GhostActions {
         try {
             Object req = ClassLoad.newTlInstance(ClassNames.TL_MESSAGES_READ_DISCUSSION);
             if (req == null) return;
-            GhostPeerResolver.setMappedObject(req, "TLRPC$TL_messages_readDiscussion", "peer", rawPeer);
-            GhostPeerResolver.setMappedInt(req, "TLRPC$TL_messages_readDiscussion", "msg_id", topMsgId);
-            GhostPeerResolver.setMappedInt(req, "TLRPC$TL_messages_readDiscussion", "read_max_id", maxId);
+            MappedReflect.setObject(req, "TLRPC$TL_messages_readDiscussion", "peer", rawPeer);
+            MappedReflect.setInt(req, "TLRPC$TL_messages_readDiscussion", "msg_id", topMsgId);
+            MappedReflect.setInt(req, "TLRPC$TL_messages_readDiscussion", "read_max_id", maxId);
             GhostRpcClassifier.allowRequest(req);
             ConnectionsManager.getInstance(account).sendRequest(req, RequestDelegate.run((res, err) -> {}));
             GhostRpcClassifier.clearBlockedDiscussionTopic(account, dialogId);
@@ -245,8 +245,8 @@ public final class GhostActions {
                 runUi(onFailure);
                 return;
             }
-            GhostPeerResolver.setMappedObject(req, "TLRPC$TL_messages_readEncryptedHistory", "peer", encPeer);
-            GhostPeerResolver.setMappedInt(req, "TLRPC$TL_messages_readEncryptedHistory", "max_date", maxDate);
+            MappedReflect.setObject(req, "TLRPC$TL_messages_readEncryptedHistory", "peer", encPeer);
+            MappedReflect.setInt(req, "TLRPC$TL_messages_readEncryptedHistory", "max_date", maxDate);
             GhostRpcClassifier.allowRequest(req);
             ConnectionsManager.getInstance(account).sendRequest(req, RequestDelegate.run((res, err) -> {
                 if (err == null) {
@@ -270,7 +270,7 @@ public final class GhostActions {
         try {
             Object req = ClassLoad.newTlInstance(ClassNames.TL_ACCOUNT_UPDATE_STATUS);
             if (req == null) return;
-            GhostPeerResolver.setMappedBoolean(req, "TL_account$updateStatus", "offline", true);
+            MappedReflect.setBoolean(req, "TL_account$updateStatus", "offline", true);
             GhostRpcClassifier.allowRequest(req);
             com.magiii.televipnext.features.ui.profile.EditOnlineTextView.recordOfflineTimestamp(
                     account, (int) (System.currentTimeMillis() / 1000L));
@@ -391,8 +391,8 @@ public final class GhostActions {
             Object req = ClassLoad.newTlInstance(ClassNames.TL_MESSAGES_SET_TYPING);
             Object act = ClassLoad.newTlInstance(ClassNames.TL_SEND_MESSAGE_TYPING_ACTION);
             if (rawPeer == null || req == null || act == null) return;
-            GhostPeerResolver.setMappedObject(req, "TLRPC$TL_messages_setTyping", "peer", rawPeer);
-            GhostPeerResolver.setMappedObject(req, "TLRPC$TL_messages_setTyping", "action", act);
+            MappedReflect.setObject(req, "TLRPC$TL_messages_setTyping", "peer", rawPeer);
+            MappedReflect.setObject(req, "TLRPC$TL_messages_setTyping", "action", act);
             GhostRpcClassifier.allowRequest(req);
             ConnectionsManager.getInstance(account).sendRequest(req, RequestDelegate.run((res, err) -> {}));
         } catch (Throwable ignored) {}

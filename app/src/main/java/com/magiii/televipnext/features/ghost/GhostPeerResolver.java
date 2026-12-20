@@ -208,41 +208,4 @@ public final class GhostPeerResolver {
         } catch (Throwable ignored) {}
         return 0L;
     }
-
-    public static void setMappedObject(Object target, String classKey, String rawFieldName, Object value) {
-        MappedReflect.setObject(target, classKey, rawFieldName, value);
-    }
-
-    public static void setMappedInt(Object target, String classKey, String rawFieldName, int value) {
-        if (target == null) return;
-        Class<?> cls = target.getClass();
-        String field = Obfuscate.getFieldName(classKey, rawFieldName);
-        if (ReflectHelper.findFieldIfExists(cls, field) != null) {
-            ReflectHelper.setIntField(target, field, value);
-        } else if (!rawFieldName.equals(field) && ReflectHelper.findFieldIfExists(cls, rawFieldName) != null) {
-            ReflectHelper.setIntField(target, rawFieldName, value);
-        }
-    }
-
-    public static void setMappedLong(Object target, String classKey, String rawFieldName, long value) {
-        if (target == null) return;
-        Class<?> cls = target.getClass();
-        String field = Obfuscate.getFieldName(classKey, rawFieldName);
-        if (ReflectHelper.findFieldIfExists(cls, field) != null) {
-            ReflectHelper.setLongField(target, field, value);
-        } else if (!rawFieldName.equals(field) && ReflectHelper.findFieldIfExists(cls, rawFieldName) != null) {
-            ReflectHelper.setLongField(target, rawFieldName, value);
-        }
-    }
-
-    public static void setMappedBoolean(Object target, String classKey, String rawFieldName, boolean value) {
-        if (target == null) return;
-        Class<?> cls = target.getClass();
-        String field = Obfuscate.getFieldName(classKey, rawFieldName);
-        if (ReflectHelper.findFieldIfExists(cls, field) != null) {
-            ReflectHelper.setBooleanField(target, field, value);
-        } else if (!rawFieldName.equals(field) && ReflectHelper.findFieldIfExists(cls, rawFieldName) != null) {
-            ReflectHelper.setBooleanField(target, rawFieldName, value);
-        }
-    }
 }

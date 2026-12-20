@@ -6,7 +6,7 @@ import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.config.ConfigManager;
 import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.features.ghost.GhostPolicy;
-import com.magiii.televipnext.features.ghost.HideSeen;
+import com.magiii.televipnext.features.ghost.GhostRpcClassifier;
 import com.magiii.televipnext.xposed.HMethod;
 import com.magiii.televipnext.core.logging.Logger;
 import com.magiii.televipnext.telegram.obfuscate.MappingKeys;
@@ -188,8 +188,8 @@ public final class FixStuckMentions {
         Object req = ClassLoad.newTlInstance(tlClassName);
         if (req == null) return false;
         if (!assignInputPeer(req, tlClassKey, inputPeer)) return false;
-        if (HideSeen.isHideSeenEnabled()) {
-            HideSeen.markAllowedReadRequest(req);
+        if (GhostPolicy.isHideReadPotentiallyActive()) {
+            GhostRpcClassifier.allowRequest(req);
         }
         ConnectionsManager cm = ConnectionsManager.getInstance(account);
         if (cm == null) return false;
