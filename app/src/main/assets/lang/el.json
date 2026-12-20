@@ -1305,8 +1305,6 @@
   "LocalPremiumDesc": "Ενεργοποιεί την κατάσταση Premium στην εφαρμογή, ξεκλειδώνει το όριο λογαριασμών και προστατεύει αυτόματα από αιτήματα διακομιστή",
   "LocalPremiumGroup": "Τοπικό Premium",
   "LocalPremiumGroupDesc": "Ξεκλείδωμα λειτουργιών Telegram Premium από την πλευρά της εφαρμογής και τοπικών ορίων",
-  "LocalPremiumServerErrorToast": "Απαιτείται Telegram Premium στον διακομιστή (%s)",
-  "LocalPremiumServerOnlyToast": "Αυτή η ενέργεια απαιτεί συνδρομή Telegram Premium στον διακομιστή",
   "LockMuteConfirmGeneric": "Σίγαση ή κατάργηση σίγασης ειδοποιήσεων για αυτή τη συνομιλία;",
   "LockMuteConfirmMsg": "Σίγαση ή κατάργηση σίγασης ειδοποιήσεων για «%s»;",
   "LockMuteToggle": "Επιβεβαίωση αλλαγών σίγασης",

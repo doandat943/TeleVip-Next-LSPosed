@@ -1305,8 +1305,6 @@
   "LocalPremiumDesc": "Aktiverar lokal Premium-status, låser upp kontogränsen och skyddar automatiskt mot begäranden som kräver server",
   "LocalPremiumGroup": "Lokal Premium",
   "LocalPremiumGroupDesc": "Lås upp klientsidans Telegram Premium-funktioner och lokala gränser",
-  "LocalPremiumServerErrorToast": "Telegram Premium krävs på servern (%s)",
-  "LocalPremiumServerOnlyToast": "Den här åtgärden kräver en Telegram Premium-prenumeration på serversidan",
   "LockMuteConfirmGeneric": "Tysta eller slå på aviseringar för den här chatten?",
   "LockMuteConfirmMsg": "Tysta eller slå på aviseringar för \"%s\"?",
   "LockMuteToggle": "Bekräfta ändringar av ljud av/på",

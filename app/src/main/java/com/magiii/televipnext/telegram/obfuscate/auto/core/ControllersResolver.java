@@ -217,6 +217,27 @@ public final class ControllersResolver {
                 }
             }
         }
+        String isPremResolved = ctx.methodMap.getOrDefault("UserConfig#isPremium", "isPremium");
+        String hasPremOnAccounts = null;
+        for (DexScanner.MethodInfo m : scanner.getMethods(userConfigDesc)) {
+            if (!m.isStatic || !"Z".equals(m.returnDesc) || m.paramDescs.length != 0) continue;
+            if ("hasPremiumOnAccounts".equals(m.name)) {
+                hasPremOnAccounts = m.name;
+                break;
+            }
+            if (hasPremOnAccounts == null) {
+                for (DexScanner.MethodRef mr : scanner.getCalledMethodsInMethod(
+                        userConfigDesc, m.name, m.paramDescs, userConfigDesc)) {
+                    if (isPremResolved.equals(mr.name) && mr.paramDescs.length == 0 && "Z".equals(mr.returnDesc)) {
+                        hasPremOnAccounts = m.name;
+                        break;
+                    }
+                }
+            }
+        }
+        if (hasPremOnAccounts != null) {
+            ctx.addMethod("UserConfig", "hasPremiumOnAccounts", hasPremOnAccounts);
+        }
         String resolvedUserDesc = ctx.resolvedDescOrRaw(ClassNames.TLRPC_USER);
         if (!MappingContext.hasFieldNamed(scanner, resolvedUserDesc, "phone")) {
             TgnetCoreResolver.resolveUserStringFields(ctx, scanner, resolvedUserDesc);

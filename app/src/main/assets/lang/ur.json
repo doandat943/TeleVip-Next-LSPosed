@@ -1305,8 +1305,6 @@
   "LocalPremiumDesc": "ایپ میں پریمیم اسٹیٹس فعال کرتا ہے، اکاؤنٹ کی حد ان لاک کرتا ہے اور سرور کے محتاج مطالبات کو خودکار روکتا ہے",
   "LocalPremiumGroup": "مقامی پریمیم",
   "LocalPremiumGroupDesc": "ایپ کی طرف Telegram Premium خصوصیات اور مقامی حدود ان لاک کریں",
-  "LocalPremiumServerErrorToast": "سرور پر Telegram Premium درکار ہے (%s)",
-  "LocalPremiumServerOnlyToast": "اس عمل کے لیے سرور سائیڈ Telegram Premium سبسکرپشن درکار ہے",
   "LockMuteConfirmGeneric": "کیا اس چیٹ کی اطلاعات میوٹ یا ان میوٹ کی جائیں؟",
   "LockMuteConfirmMsg": "کیا \"%s\" کی اطلاعات میوٹ یا ان میوٹ کی جائیں؟",
   "LockMuteToggle": "میوٹ تبدیلیوں کی تصدیق کریں",

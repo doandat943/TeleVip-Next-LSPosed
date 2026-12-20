@@ -2,7 +2,6 @@ package com.magiii.televipnext.features.ui.chatlist;
 
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
-import com.magiii.televipnext.features.system.TelePremium;
 import com.magiii.televipnext.xposed.BaseMethodHook;
 import com.magiii.televipnext.xposed.HMethod;
 import com.magiii.televipnext.core.logging.Logger;
@@ -12,11 +11,6 @@ import com.magiii.televipnext.xposed.ReflectHelper;
 
 import java.lang.reflect.Method;
 
-/**
- * Controls Telegram 13.4+ optional bottom-bar tab gates ({@code newsFeedAllowed} and
- * {@code callsTabShown}) and isolates {@code newsFeedAllowed} from {@code LocalPremiumStatus}
- * when Slot 2 is set to Auto.
- */
 public class EnableNewsFeed {
 
     private static final String KEY_NEWS_FEED_AVAILABLE = "isNewsFeedAvailable";
@@ -58,16 +52,6 @@ public class EnableNewsFeed {
                         if (mode == BottomBarTabsConfig.SLOT2_CONTACTS
                                 || mode == BottomBarTabsConfig.SLOT2_HIDE) {
                             param.setResult(false);
-                            return;
-                        }
-                        TelePremium.enterRealPremiumScope();
-                        param.setObjectExtra("tv_enf_scope", Boolean.TRUE);
-                    }
-
-                    @Override
-                    protected void afterMethod(MethodHookParam param) {
-                        if (Boolean.TRUE.equals(param.getObjectExtra("tv_enf_scope"))) {
-                            TelePremium.exitRealPremiumScope();
                         }
                     }
                 });

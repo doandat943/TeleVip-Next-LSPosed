@@ -1305,8 +1305,6 @@
   "LocalPremiumDesc": "クライアント側のPremium状態を有効化し、アカウント上限の解除とサーバー専用リクエストの自動保護を行います",
   "LocalPremiumGroup": "ローカルPremium",
   "LocalPremiumGroupDesc": "クライアント側のTelegram Premium機能とローカル制限を解除します",
-  "LocalPremiumServerErrorToast": "サーバー側で Telegram Premium が必要です (%s)",
-  "LocalPremiumServerOnlyToast": "この操作にはサーバー側の Telegram Premium サブスクリプションが必要です",
   "LockMuteConfirmGeneric": "このチャットの通知をミュートまたはミュート解除しますか？",
   "LockMuteConfirmMsg": "「%s」の通知をミュートまたはミュート解除しますか？",
   "LockMuteToggle": "ミュート変更の確認",

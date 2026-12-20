@@ -1305,8 +1305,6 @@
   "LocalPremiumDesc": "Aktifkan status Premium di aplikasi, buka batas akun klien, dan lindungi otomatis permintaan khusus server",
   "LocalPremiumGroup": "Premium Lokal",
   "LocalPremiumGroupDesc": "Buka fitur Telegram Premium sisi aplikasi dan batas lokal",
-  "LocalPremiumServerErrorToast": "Telegram Premium diperlukan di server (%s)",
-  "LocalPremiumServerOnlyToast": "Aksi ini memerlukan langganan Telegram Premium di sisi server",
   "LockMuteConfirmGeneric": "Bisukan atau bunyikan notifikasi untuk obrolan ini?",
   "LockMuteConfirmMsg": "Bisukan atau bunyikan notifikasi untuk \"%s\"?",
   "LockMuteToggle": "Konfirmasi perubahan bisu",

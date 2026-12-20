@@ -1305,8 +1305,6 @@
   "LocalPremiumDesc": "启用客户端 Premium 状态、解锁客户端账号数量上限，并自动拦截仅限服务器的请求",
   "LocalPremiumGroup": "本地 Premium",
   "LocalPremiumGroupDesc": "解锁客户端侧 Telegram Premium 功能与本地限制",
-  "LocalPremiumServerErrorToast": "服务端需要 Telegram Premium 订阅 (%s)",
-  "LocalPremiumServerOnlyToast": "此操作需要服务端有效的 Telegram Premium 订阅",
   "LockMuteConfirmGeneric": "确定静音或取消静音此对话的通知吗？",
   "LockMuteConfirmMsg": "确定静音或取消静音“%s”的通知吗？",
   "LockMuteToggle": "更改静音状态前确认",

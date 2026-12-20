@@ -1305,8 +1305,6 @@
   "LocalPremiumDesc": "Włącza status Premium w aplikacji, znosi limit kont i automatycznie chroni przed żądaniami wymagającymi serwera",
   "LocalPremiumGroup": "Lokalne Premium",
   "LocalPremiumGroupDesc": "Odblokuj funkcje Telegram Premium po stronie klienta i lokalne limity",
-  "LocalPremiumServerErrorToast": "Wymagany Telegram Premium na serwerze (%s)",
-  "LocalPremiumServerOnlyToast": "Ta funkcja wymaga subskrypcji Telegram Premium na serwerze",
   "LockMuteConfirmGeneric": "Wyciszyć lub wyłączyć wyciszenie powiadomień dla tego czatu?",
   "LockMuteConfirmMsg": "Wyciszyć lub wyłączyć wyciszenie powiadomień dla „%s”?",
   "LockMuteToggle": "Potwierdzaj zmiany wyciszenia",

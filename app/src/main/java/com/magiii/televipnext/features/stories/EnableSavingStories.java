@@ -19,13 +19,16 @@ public class EnableSavingStories {
     private static final String EXTRA_ORIG_ALLOW_SHARE = "televip.story.origAllowShare";
     private static final String EXTRA_TARGET_PSV = "televip.story.targetPsv";
     private static final String EXTRA_MENU_ENTERED = "televip.story.menuEntered";
-    private static final String EXTRA_STEALTH_ENTERED = "televip.story.stealthEntered";
+    private static final String EXTRA_LOCAL_PREM_ENTERED = "televip.story.localPremEntered";
+    private static final String EXTRA_REAL_PREM_ENTERED = "televip.story.realPremEntered";
 
-    // [0] = PeerStoriesView$8#onCreate depth, [1] = PeerStoriesView#createStealthModeItem depth
-    private static final ThreadLocal<int[]> MENU_SCOPE_DEPTH =
-            ThreadLocal.withInitial(() -> new int[2]);
+    private static final ThreadLocal<int[]> SAVE_MENU_DEPTH =
+            ThreadLocal.withInitial(() -> new int[1]);
+    private static final ThreadLocal<int[]> STEALTH_ITEM_DEPTH =
+            ThreadLocal.withInitial(() -> new int[1]);
 
     public static volatile boolean isEnable = false;
+    private static volatile boolean storyMenuHooked = false;
 
     static boolean isEnabled() {
         return ConfigManager.enableSavingStories != null
@@ -37,9 +40,7 @@ public class EnableSavingStories {
      * so Telegram renders an unlocked "Save to gallery" item even when Local Premium is off.
      */
     public static boolean isStorySaveMenuContextActive() {
-        if (!isEnabled()) return false;
-        int[] depth = MENU_SCOPE_DEPTH.get();
-        return depth != null && depth[0] > 0 && depth[1] == 0;
+        return isEnabled() && isScopeActiveForTesting();
     }
 
     static boolean isSaveableStoryItem(Object storyItem, String mediaField) {
@@ -61,28 +62,30 @@ public class EnableSavingStories {
     }
 
     static void enterSaveMenuScope() {
-        int[] depth = MENU_SCOPE_DEPTH.get();
+        int[] depth = SAVE_MENU_DEPTH.get();
         if (depth != null) depth[0]++;
     }
 
     static void exitSaveMenuScope() {
-        int[] depth = MENU_SCOPE_DEPTH.get();
+        int[] depth = SAVE_MENU_DEPTH.get();
         if (depth != null && depth[0] > 0) depth[0]--;
     }
 
     static void enterStealthItemScope() {
-        int[] depth = MENU_SCOPE_DEPTH.get();
-        if (depth != null) depth[1]++;
+        int[] depth = STEALTH_ITEM_DEPTH.get();
+        if (depth != null) depth[0]++;
     }
 
     static void exitStealthItemScope() {
-        int[] depth = MENU_SCOPE_DEPTH.get();
-        if (depth != null && depth[1] > 0) depth[1]--;
+        int[] depth = STEALTH_ITEM_DEPTH.get();
+        if (depth != null && depth[0] > 0) depth[0]--;
     }
 
     static boolean isScopeActiveForTesting() {
-        int[] depth = MENU_SCOPE_DEPTH.get();
-        return depth != null && depth[0] > 0 && depth[1] == 0;
+        int[] saveDepth = SAVE_MENU_DEPTH.get();
+        int[] stealthDepth = STEALTH_ITEM_DEPTH.get();
+        return saveDepth != null && saveDepth[0] > 0
+                && (stealthDepth == null || stealthDepth[0] == 0);
     }
 
     public static void init() {
@@ -105,22 +108,34 @@ public class EnableSavingStories {
                         }
                     });
 
-            hookStoryPopupMenu();
+            ensureStoryMenuScopeHookInstalled();
         } catch (Throwable t) {
             isEnable = false;
             Logger.e(t);
         }
     }
 
-    private static void hookStoryPopupMenu() {
+    public static void ensureStoryMenuScopeHookInstalled() {
+        TelePremium.ensureUserConfigHookInstalled();
+        if (storyMenuHooked) return;
+        try {
+            if (hookStoryPopupMenu()) {
+                storyMenuHooked = true;
+            }
+        } catch (Throwable t) {
+            Logger.e(t);
+        }
+    }
+
+    private static boolean hookStoryPopupMenu() {
         Class<?> menuCls = ClassLoad.getClass(ClassNames.PEER_STORIES_VIEW_MENU, Utils.classLoader, false);
         Class<?> popupLayoutCls = ClassLoad.getClass(
                 ClassNames.ACTION_BAR_POPUP_WINDOW_LAYOUT, Utils.classLoader, false);
-        if (menuCls == null || popupLayoutCls == null) return;
+        if (menuCls == null || popupLayoutCls == null) return false;
 
         String onCreateName = Obfuscate.getMethodName("PeerStoriesView$8", "onCreate");
         Method onCreateMethod = ReflectHelper.findMethodExactIfExists(menuCls, onCreateName, popupLayoutCls);
-        if (onCreateMethod == null) return;
+        if (onCreateMethod == null) return false;
 
         final String menuPsvField = Obfuscate.getFieldName("PeerStoriesView$8", "this$0");
         final String allowShareField = Obfuscate.getFieldName("PeerStoriesView", "allowShare");
@@ -131,9 +146,19 @@ public class EnableSavingStories {
         HMethod.hookMethod(onCreateMethod, new BaseMethodHook() {
             @Override
             protected void beforeMethod(MethodHookParam param) {
-                if (!isEnabled() || param.thisObject == null) return;
-                enterSaveMenuScope();
-                param.setObjectExtra(EXTRA_MENU_ENTERED, Boolean.TRUE);
+                if (param.thisObject == null) return;
+                boolean saveEnabled = isEnabled();
+                boolean localPremEnabled = TelePremium.isLocalPremiumEnabled();
+                if (!saveEnabled && !localPremEnabled) return;
+
+                if (saveEnabled) {
+                    enterSaveMenuScope();
+                    param.setObjectExtra(EXTRA_MENU_ENTERED, Boolean.TRUE);
+                } else {
+                    TelePremium.enterLocalPremiumScope();
+                    param.setObjectExtra(EXTRA_LOCAL_PREM_ENTERED, Boolean.TRUE);
+                    return;
+                }
                 try {
                     Object psv = ReflectHelper.getObjectField(param.thisObject, menuPsvField);
                     if (psv == null) return;
@@ -173,33 +198,38 @@ public class EnableSavingStories {
                     if (Boolean.TRUE.equals(param.getObjectExtra(EXTRA_MENU_ENTERED))) {
                         exitSaveMenuScope();
                     }
+                    if (Boolean.TRUE.equals(param.getObjectExtra(EXTRA_LOCAL_PREM_ENTERED))) {
+                        TelePremium.exitLocalPremiumScope();
+                    }
                 }
             }
         });
 
         Class<?> psvCls = ClassLoad.getClass(ClassNames.PEER_STORIES_VIEW, Utils.classLoader, false);
-        if (psvCls == null) return;
+        if (psvCls == null) return true;
         String stealthName = Obfuscate.getMethodName("PeerStoriesView", "createStealthModeItem");
         Method stealthMethod = ReflectHelper.findMethodExactIfExists(psvCls, stealthName, popupLayoutCls);
         if (stealthMethod == null) {
             stealthMethod = ReflectHelper.findMethodExactIfExists(psvCls, stealthName, psvCls, popupLayoutCls);
         }
-        if (stealthMethod == null) return;
+        if (stealthMethod == null) return true;
 
         HMethod.hookMethod(stealthMethod, new BaseMethodHook() {
             @Override
             protected void beforeMethod(MethodHookParam param) {
-                if (!isEnabled()) return;
-                enterStealthItemScope();
-                param.setObjectExtra(EXTRA_STEALTH_ENTERED, Boolean.TRUE);
+                if (isEnabled() || TelePremium.isLocalPremiumEnabled()) {
+                    TelePremium.enterRealPremiumScope();
+                    param.setObjectExtra(EXTRA_REAL_PREM_ENTERED, Boolean.TRUE);
+                }
             }
 
             @Override
             protected void afterMethod(MethodHookParam param) {
-                if (Boolean.TRUE.equals(param.getObjectExtra(EXTRA_STEALTH_ENTERED))) {
-                    exitStealthItemScope();
+                if (Boolean.TRUE.equals(param.getObjectExtra(EXTRA_REAL_PREM_ENTERED))) {
+                    TelePremium.exitRealPremiumScope();
                 }
             }
         });
+        return true;
     }
 }

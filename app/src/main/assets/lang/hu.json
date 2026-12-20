@@ -1305,8 +1305,6 @@
   "LocalPremiumDesc": "Bekapcsolja a kliensoldali Premium állapotot, feloldja a fiókkorlátot és automatikusan védi a csak szerveres kéréseket",
   "LocalPremiumGroup": "Helyi Premium",
   "LocalPremiumGroupDesc": "Kliensoldali Telegram Premium funkciók és helyi korlátok feloldása",
-  "LocalPremiumServerErrorToast": "Telegram Premium szükséges a szerveren (%s)",
-  "LocalPremiumServerOnlyToast": "Ehhez a művelethez szerveroldali Telegram Premium előfizetés szükséges",
   "LockMuteConfirmGeneric": "Elnémítod vagy visszaállítod az értesítéseket ennél a csevegésnél?",
   "LockMuteConfirmMsg": "Elnémítod vagy visszaállítod az értesítéseket ennél: „%s”?",
   "LockMuteToggle": "Némítás módosításának megerősítése",

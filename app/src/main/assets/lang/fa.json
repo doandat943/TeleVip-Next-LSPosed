@@ -1305,8 +1305,6 @@
   "LocalPremiumDesc": "فعال‌سازی وضعیت پریمیوم در کلاینت، باز کردن محدودیت حساب‌ها و مسدودسازی خودکار درخواست‌های نیازمند سرور",
   "LocalPremiumGroup": "پریمیوم محلی",
   "LocalPremiumGroupDesc": "باز کردن قابلیت‌های کلاینت تلگرام پریمیوم و محدودیت‌های محلی",
-  "LocalPremiumServerErrorToast": "برای این قابلیت اشتراک سرور Telegram Premium لازم است (%s)",
-  "LocalPremiumServerOnlyToast": "این اقدام نیازمند اشتراک رسمی Telegram Premium روی سرور است",
   "LockMuteConfirmGeneric": "اعلان‌های این گفتگو بی‌صدا یا باصدا شوند؟",
   "LockMuteConfirmMsg": "اعلان‌های «%s» بی‌صدا یا باصدا شوند؟",
   "LockMuteToggle": "تأیید تغییرات بی‌صدا",

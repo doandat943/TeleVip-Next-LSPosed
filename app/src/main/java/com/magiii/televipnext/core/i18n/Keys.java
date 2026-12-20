@@ -1999,8 +1999,6 @@ public class Keys {
     public static final String SearchMediaFilterVoice = "SearchMediaFilterVoice";
     public static final String SearchMediaFilterGifs = "SearchMediaFilterGifs";
     public static final String SearchBySenderNotResolvedToast = "SearchBySenderNotResolvedToast";
-    public static final String LocalPremiumServerOnlyToast = "LocalPremiumServerOnlyToast";
-    public static final String LocalPremiumServerErrorToast = "LocalPremiumServerErrorToast";
     public static final String FullExport = "FullExport";
     public static final String FullExportDesc = "FullExportDesc";
     public static final String FullExportScopeLabel = "FullExportScopeLabel";

@@ -1305,8 +1305,6 @@
   "LocalPremiumDesc": "အက်ပ်ဘက် Premium အခြေအနေကို ဖွင့်ပေးပြီး အကောင့်ကန့်သတ်ချက်ဖွင့်ကာ ဆာဗာလိုအပ်သော တောင်းဆိုမှုများကို အလိုအလျောက် ကာကွယ်သည်",
   "LocalPremiumGroup": "လိုကယ် Premium",
   "LocalPremiumGroupDesc": "အက်ပ်ဘက်ရှိ Telegram Premium လုပ်ဆောင်ချက်များနှင့် လိုကယ်ကန့်သတ်ချက်များကို ဖွင့်ပါ",
-  "LocalPremiumServerErrorToast": "ဆာဗာတွင် Telegram Premium လိုအပ်သည် (%s)",
-  "LocalPremiumServerOnlyToast": "ဤလုပ်ဆောင်ချက်အတွက် ဆာဗာဘက် Telegram Premium စာရင်းသွင်းမှု လိုအပ်သည်",
   "LockMuteConfirmGeneric": "ဤချတ်အတွက် အသိပေးချက်များကို အသံပိတ်မလား သို့မဟုတ် အသံပြန်ဖွင့်မလား?",
   "LockMuteConfirmMsg": "\"%s\" အတွက် အသိပေးချက်များကို အသံပိတ်မလား သို့မဟုတ် အသံပြန်ဖွင့်မလား?",
   "LockMuteToggle": "အသံပိတ်/ဖွင့် ပြောင်းလဲမှု အတည်ပြုမည်",

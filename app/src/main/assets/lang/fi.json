@@ -1305,8 +1305,6 @@
   "LocalPremiumDesc": "Ottaa käyttöön sovelluspuolen Premium-tilan, avaa tilirajan ja estää automaattisesti vain palvelimella toimivat pyynnöt",
   "LocalPremiumGroup": "Paikallinen Premium",
   "LocalPremiumGroupDesc": "Avaa sovelluspuolen Telegram Premium -ominaisuudet ja paikalliset rajoitukset",
-  "LocalPremiumServerErrorToast": "Telegram Premium vaaditaan palvelimella (%s)",
-  "LocalPremiumServerOnlyToast": "Tämä toiminto vaatii palvelinpuolen Telegram Premium -tilauksen",
   "LockMuteConfirmGeneric": "Mykistetäänkö tämän keskustelun ilmoitukset tai poistetaanko mykistys?",
   "LockMuteConfirmMsg": "Mykistetäänkö kohteen \"%s\" ilmoitukset tai poistetaanko mykistys?",
   "LockMuteToggle": "Vahvista mykistyksen muutokset",

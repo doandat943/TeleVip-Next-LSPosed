@@ -1305,8 +1305,6 @@
   "LocalPremiumDesc": "Schakelt client-side Premium-status in, ontgrendelt de accountlimiet en blokkeert automatisch niet-ondersteunde serververzoeken",
   "LocalPremiumGroup": "Lokaal Premium",
   "LocalPremiumGroupDesc": "Ontgrendel client-side Telegram Premium-functies en lokale limieten",
-  "LocalPremiumServerErrorToast": "Telegram Premium vereist op server (%s)",
-  "LocalPremiumServerOnlyToast": "Deze actie vereist een serverzijdig Telegram Premium-abonnement",
   "LockMuteConfirmGeneric": "Meldingen voor deze chat dempen of weer inschakelen?",
   "LockMuteConfirmMsg": "Meldingen voor \"%s\" dempen of weer inschakelen?",
   "LockMuteToggle": "Wijzigingen in dempen bevestigen",

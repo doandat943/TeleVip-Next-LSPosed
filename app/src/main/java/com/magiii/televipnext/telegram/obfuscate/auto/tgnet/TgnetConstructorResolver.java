@@ -139,7 +139,6 @@ public final class TgnetConstructorResolver {
         ctorTargets.put(0xabbbd346, ClassNames.TL_MESSAGES_SUMMARIZE_TEXT);
         ctorTargets.put(0xdaecc589, ClassNames.TL_MESSAGES_COMPOSE_MESSAGE_WITH_AI);
         ctorTargets.put(0x90d7adfa, ClassNames.TL_COMPOSED_MESSAGE_WITH_AI);
-        ctorTargets.put(0x269e9a49, ClassNames.TL_MESSAGES_TRANSCRIBE_AUDIO);
         ctorTargets.put(0x4203998f, ClassNames.TL_MESSAGES_TRANSLATED_RICH_MESSAGE);
         ctorTargets.put(0x751f3146, ClassNames.TL_TEXT_WITH_ENTITIES);
         ctorTargets.put(0xc4b9f9bb, ClassNames.TL_ERROR);
@@ -170,19 +169,15 @@ public final class TgnetConstructorResolver {
         ctorTargets.put(0xa5d72105, ClassNames.TL_UPDATE_DIALOG_FILTER_ORDER);
         ctorTargets.put(0x2ad93719, ClassNames.TL_MESSAGES_DIALOG_FILTERS);
         ctorTargets.put(0x363293ae, ClassNames.TL_DIALOG_FILTER_DEFAULT);
-
-        // Personal server-only Premium RPCs (LocalPremiumServerGuard)
-        ctorTargets.put(0xfbd3de6b, "org.telegram.tgnet.tl.TL_account$updateEmojiStatus");
-        ctorTargets.put(0x684d214e, "org.telegram.tgnet.tl.TL_account$updateColor");
-        ctorTargets.put(0xd94305e0, "org.telegram.tgnet.tl.TL_account$updatePersonalChannel");
-        ctorTargets.put(0xfd2dda49, "org.telegram.tgnet.TLRPC$TL_messages_toggleDialogFilterTags");
-        ctorTargets.put(0x4b00e066, "org.telegram.tgnet.tl.TL_account$updateBusinessWorkHours");
-        ctorTargets.put(0x9e6b131a, "org.telegram.tgnet.tl.TL_account$updateBusinessLocation");
-        ctorTargets.put(0x66cdafc4, "org.telegram.tgnet.tl.TL_account$updateBusinessGreetingMessage");
-        ctorTargets.put(0xa26a7fa5, "org.telegram.tgnet.tl.TL_account$updateBusinessAwayMessage");
-        ctorTargets.put(0xa614d034, "org.telegram.tgnet.tl.TL_account$updateBusinessIntro");
-        ctorTargets.put(0x646e1097, "org.telegram.tgnet.tl.TL_account$toggleConnectedBotPaused");
-        ctorTargets.put(0x66a08c7e, "org.telegram.tgnet.tl.TL_account$updateConnectedBot");
+        ctorTargets.put(0xfd2dda49, ClassNames.TL_MESSAGES_TOGGLE_DIALOG_FILTER_TAGS);
+        ctorTargets.put(0x1ad4a04a, ClassNames.TL_MESSAGES_UPDATE_DIALOG_FILTER);
+        ctorTargets.put(0xaa472651, ClassNames.TL_DIALOG_FILTER);
+        ctorTargets.put(0x96537bd7, ClassNames.TL_DIALOG_FILTER_CHATLIST);
+        ctorTargets.put(0x26ffde7d, ClassNames.TL_UPDATE_DIALOG_FILTER);
+        ctorTargets.put(0x698a9b1a, ClassNames.TL_MESSAGES_SET_SHARE_THEME);
+        ctorTargets.put(0x0388a3b5, ClassNames.TL_PHOTOS_UPLOAD_PROFILE_PHOTO);
+        ctorTargets.put(0xbdcdaec0, ClassNames.TL_INPUT_CHAT_UPLOADED_PHOTO);
+        ctorTargets.put(0x997275b5, ClassNames.TL_BOOL_TRUE);
 
         // Peer, InputPeer, Dialog, Document, UserFull, Photo, ReplyHeader, InputUser & Entity concrete subtypes
         final String PEER_USER_KEY = "_TL_peerUser";
@@ -914,6 +909,7 @@ public final class TgnetConstructorResolver {
                 ctx.addField(pair[1], pair[2], listField);
             }
         }
+        resolveFolderTagsAndAvatarTlFields(ctx, scanner, tlObjectDesc, found, targetMatchedCtor);
         // Resolve TLRPC$Dialog and TLRPC$Document base classes from concrete TL subtypes
         String dialogSubDesc = found.get(TL_DIALOG_KEY);
         String dialogBase = findTlBaseClass(scanner, dialogSubDesc, tlObjectDesc);
@@ -1407,7 +1403,133 @@ public final class TgnetConstructorResolver {
         }
         if (byCtor != null) return byCtor;
         if (named != null) return named;
-        return oneArgCount == 1 ? uniqueOneArg : null;
+        if (oneArgCount == 1) return uniqueOneArg;
+        return null;
+    }
+
+    private static void resolveFolderTagsAndAvatarTlFields(
+            MappingContext ctx,
+            DexScanner scanner,
+            String tlObjectDesc,
+            Map<String, String> found,
+            Map<String, Integer> targetMatchedCtor) {
+        String dialogFiltersDesc = found.get(ClassNames.TL_MESSAGES_DIALOG_FILTERS);
+        if (dialogFiltersDesc != null) {
+            if (!MappingContext.hasFieldNamed(scanner, dialogFiltersDesc, "tags_enabled")) {
+                String tagsField = resolveFirstSerializeFieldByType(
+                        scanner, dialogFiltersDesc, targetMatchedCtor.get(ClassNames.TL_MESSAGES_DIALOG_FILTERS),
+                        ctx.tlDiscriminatorMap.containsKey(ClassNames.TL_MESSAGES_DIALOG_FILTERS), "Z");
+                if (tagsField != null) {
+                    ctx.addField("TLRPC$TL_messages_dialogFilters", "tags_enabled", tagsField);
+                }
+            }
+            if (!MappingContext.hasFieldNamed(scanner, dialogFiltersDesc, "flags")) {
+                String flagsField = resolveFirstSerializeFieldByType(
+                        scanner, dialogFiltersDesc, targetMatchedCtor.get(ClassNames.TL_MESSAGES_DIALOG_FILTERS),
+                        ctx.tlDiscriminatorMap.containsKey(ClassNames.TL_MESSAGES_DIALOG_FILTERS), "I");
+                if (flagsField != null) {
+                    ctx.addField("TLRPC$TL_messages_dialogFilters", "flags", flagsField);
+                }
+            }
+        }
+
+        String toggleTagsDesc = found.get(ClassNames.TL_MESSAGES_TOGGLE_DIALOG_FILTER_TAGS);
+        if (toggleTagsDesc != null && !MappingContext.hasFieldNamed(scanner, toggleTagsDesc, "enabled")) {
+            String enabledField = resolveFirstSerializeFieldByType(
+                    scanner, toggleTagsDesc, targetMatchedCtor.get(ClassNames.TL_MESSAGES_TOGGLE_DIALOG_FILTER_TAGS),
+                    ctx.tlDiscriminatorMap.containsKey(ClassNames.TL_MESSAGES_TOGGLE_DIALOG_FILTER_TAGS), "Z");
+            if (enabledField != null) {
+                ctx.addField("TLRPC$TL_messages_toggleDialogFilterTags", "enabled", enabledField);
+            }
+        }
+
+        String tlFilterDesc = found.get(ClassNames.TL_DIALOG_FILTER);
+        String filterBase = findTlBaseClass(scanner, tlFilterDesc, tlObjectDesc);
+        if (filterBase == null) filterBase = tlFilterDesc;
+        if (filterBase != null) {
+            ctx.addClass(ClassNames.TL_DIALOG_FILTER_BASE, filterBase);
+            if (!MappingContext.hasFieldNamed(scanner, filterBase, "color")
+                    || !MappingContext.hasFieldNamed(scanner, filterBase, "flags")
+                    || !MappingContext.hasFieldNamed(scanner, filterBase, "id")) {
+                List<String> ints = collectDistinctReadFieldsInSerialize(scanner, tlFilterDesc, filterBase, "I");
+                if (ints.size() >= 3) {
+                    ctx.addField("TLRPC$DialogFilter", "flags", ints.get(0));
+                    ctx.addField("TLRPC$DialogFilter", "id", ints.get(1));
+                    ctx.addField("TLRPC$DialogFilter", "color", ints.get(2));
+                }
+            }
+        }
+
+        String[][] filterCarrierTargets = {
+                {ClassNames.TL_MESSAGES_UPDATE_DIALOG_FILTER, "TLRPC$TL_messages_updateDialogFilter"},
+                {ClassNames.TL_UPDATE_DIALOG_FILTER, "TLRPC$TL_updateDialogFilter"}
+        };
+        for (String[] pair : filterCarrierTargets) {
+            String carrierDesc = found.get(pair[0]);
+            if (carrierDesc == null) continue;
+            if (!MappingContext.hasFieldNamed(scanner, carrierDesc, "flags")
+                    || !MappingContext.hasFieldNamed(scanner, carrierDesc, "id")) {
+                List<String> ints = collectDistinctReadFieldsInSerialize(scanner, carrierDesc, carrierDesc, "I");
+                if (ints.size() >= 2) {
+                    ctx.addField(pair[1], "flags", ints.get(0));
+                    ctx.addField(pair[1], "id", ints.get(1));
+                }
+            }
+            if (!MappingContext.hasFieldNamed(scanner, carrierDesc, "filter")) {
+                String filterField = null;
+                if (tlFilterDesc != null) {
+                    filterField = resolveFirstSerializeFieldByType(
+                            scanner, carrierDesc, targetMatchedCtor.get(pair[0]),
+                            ctx.tlDiscriminatorMap.containsKey(pair[0]), tlFilterDesc);
+                }
+                if (filterField == null && filterBase != null) {
+                    filterField = resolveFirstSerializeFieldByType(
+                            scanner, carrierDesc, targetMatchedCtor.get(pair[0]),
+                            ctx.tlDiscriminatorMap.containsKey(pair[0]), filterBase);
+                }
+                if (filterField == null && tlObjectDesc != null) {
+                    filterField = resolveFirstSerializeFieldByType(
+                            scanner, carrierDesc, targetMatchedCtor.get(pair[0]),
+                            ctx.tlDiscriminatorMap.containsKey(pair[0]), tlObjectDesc);
+                }
+                if (filterField != null) {
+                    ctx.addField(pair[1], "filter", filterField);
+                }
+            }
+        }
+
+        String[][] photoMarkupTargets = {
+                {ClassNames.TL_PHOTOS_UPLOAD_PROFILE_PHOTO, "TLRPC$TL_photos_uploadProfilePhoto"},
+                {ClassNames.TL_INPUT_CHAT_UPLOADED_PHOTO, "TLRPC$TL_inputChatUploadedPhoto"}
+        };
+        for (String[] pair : photoMarkupTargets) {
+            String photoDesc = found.get(pair[0]);
+            if (photoDesc == null) continue;
+            if (!MappingContext.hasFieldNamed(scanner, photoDesc, "flags")) {
+                String flagsField = resolveFirstSerializeFieldByType(
+                        scanner, photoDesc, targetMatchedCtor.get(pair[0]),
+                        ctx.tlDiscriminatorMap.containsKey(pair[0]), "I");
+                if (flagsField != null) {
+                    ctx.addField(pair[1], "flags", flagsField);
+                }
+            }
+            if (!MappingContext.hasFieldNamed(scanner, photoDesc, "video_emoji_markup")) {
+                DexScanner.MethodInfo ser = findSerializeToStreamMethod(
+                        scanner, photoDesc, targetMatchedCtor.get(pair[0]));
+                if (ser != null) {
+                    String lastObjField = null;
+                    for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(
+                            photoDesc, ser.name, ser.paramDescs, photoDesc)) {
+                        if (rf.typeDesc != null && rf.typeDesc.startsWith("L")) {
+                            lastObjField = rf.name;
+                        }
+                    }
+                    if (lastObjField != null) {
+                        ctx.addField(pair[1], "video_emoji_markup", lastObjField);
+                    }
+                }
+            }
+        }
     }
 
     public static String findNthReadFieldInSerialize(

@@ -1305,8 +1305,6 @@
   "LocalPremiumDesc": "앱 내 프리미엄 상태를 활성화하고, 계정 수 제한을 해제하며, 서버 전용 요청을 자동으로 보호합니다",
   "LocalPremiumGroup": "로컬 프리미엄",
   "LocalPremiumGroupDesc": "클라이언트 측 Telegram Premium 기능과 로컬 제한을 해제합니다",
-  "LocalPremiumServerErrorToast": "서버에서 Telegram Premium이 필요합니다 (%s)",
-  "LocalPremiumServerOnlyToast": "이 작업에는 서버 측 Telegram Premium 구독이 필요합니다",
   "LockMuteConfirmGeneric": "이 채팅의 알림을 음소거하거나 해제할까요?",
   "LockMuteConfirmMsg": "\"%s\"의 알림을 음소거하거나 해제할까요?",
   "LockMuteToggle": "음소거 변경 확인",

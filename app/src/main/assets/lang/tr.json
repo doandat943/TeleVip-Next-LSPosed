@@ -1305,8 +1305,6 @@
   "LocalPremiumDesc": "Uygulama içi Premium durumunu etkinleştirir, hesap sınırını açar ve yalnızca sunucu gerektiren istekleri otomatik engeller",
   "LocalPremiumGroup": "Yerel Premium",
   "LocalPremiumGroupDesc": "Uygulama tarafı Telegram Premium özelliklerini ve yerel sınırları açın",
-  "LocalPremiumServerErrorToast": "Sunucuda Telegram Premium gerekli (%s)",
-  "LocalPremiumServerOnlyToast": "Bu eylem sunucu taraflı bir Telegram Premium aboneliği gerektirir",
   "LockMuteConfirmGeneric": "Bu sohbetin bildirimleri sessize alınsın mı veya sesi açılsın mı?",
   "LockMuteConfirmMsg": "\"%s\" sohbetinin bildirimleri sessize alınsın mı veya sesi açılsın mı?",
   "LockMuteToggle": "Sessize alma değişikliklerini onayla",

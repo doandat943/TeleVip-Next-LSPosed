@@ -4,7 +4,6 @@ import com.magiii.televipnext.telegram.clients.ClientManager;
 import com.magiii.televipnext.telegram.clients.Telegraph;
 import com.magiii.televipnext.features.ai.hooks.AiChatCatchupHooks;
 import com.magiii.televipnext.features.ai.hooks.AiPhotoViewerHooks;
-import com.magiii.televipnext.features.ai.hooks.AiVoiceSttHooks;
 import com.magiii.televipnext.features.ai.hooks.NativeTelegramAiHooks;
 import com.magiii.televipnext.features.ai.tools.AiMcpClient;
 import com.magiii.televipnext.features.chats.automation.AutoForwardConfig;
@@ -312,7 +311,6 @@ public final class FeatureHookBootstrapper {
         ensureHooked("AiMcpClient", AiMcpClient::init);
         ensureHooked("AiChatCatchupHooks", AiChatCatchupHooks::init);
         ensureHooked("NativeTelegramAiHooks", NativeTelegramAiHooks::init);
-        ensureHooked("AiVoiceSttHooks", AiVoiceSttHooks::init);
         ensureHooked("AiPhotoViewerHooks", AiPhotoViewerHooks::init);
         ensureHooked("TelegramThemeEngine", TelegramThemeEngine::init);
         ensureHooked("ChatWallpaperEngine", ChatWallpaperEngine::init);

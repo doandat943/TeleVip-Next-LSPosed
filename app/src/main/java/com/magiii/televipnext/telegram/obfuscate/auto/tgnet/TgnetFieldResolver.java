@@ -406,19 +406,6 @@ final class TgnetFieldResolver {
                 }
             }
         }
-
-        // 12. Voice Transcription TL classes (TL_messages_transcribeAudio & transcribedAudio)
-        String tlTransReqDesc = found.get(ClassNames.TL_MESSAGES_TRANSCRIBE_AUDIO);
-        if (tlTransReqDesc != null) {
-            if (inputPeerBase != null && !MappingContext.hasFieldNamed(scanner, tlTransReqDesc, "peer")) {
-                String f = scanner.findSingleField(tlTransReqDesc, false, inputPeerBase);
-                if (f != null) ctx.addField("TL_messages_transcribeAudio", "peer", f);
-            }
-            if (!MappingContext.hasFieldNamed(scanner, tlTransReqDesc, "msg_id")) {
-                String f = scanner.findSingleField(tlTransReqDesc, false, "I");
-                if (f != null) ctx.addField("TL_messages_transcribeAudio", "msg_id", f);
-            }
-        }
     }
 
     private static void resolveTranslateRequestFields(

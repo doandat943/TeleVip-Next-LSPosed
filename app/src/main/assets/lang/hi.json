@@ -1305,8 +1305,6 @@
   "LocalPremiumDesc": "ऐप में प्रीमियम स्थिति चालू करता है, खाता सीमा अनलॉक करता है और सर्वर-आधारित अनुरोधों को स्वचालित रूप से रोकता है",
   "LocalPremiumGroup": "लोकल प्रीमियम",
   "LocalPremiumGroupDesc": "क्लाइंट-साइड Telegram Premium सुविधाएँ और लोकल सीमाएँ अनलॉक करें",
-  "LocalPremiumServerErrorToast": "सर्वर पर Telegram Premium आवश्यक है (%s)",
-  "LocalPremiumServerOnlyToast": "इस कार्य के लिए सर्वर-साइड Telegram Premium सदस्यता आवश्यक है",
   "LockMuteConfirmGeneric": "क्या इस चैट की नोटिफ़िकेशन म्यूट या अनम्यूट करें?",
   "LockMuteConfirmMsg": "क्या \"%s\" की नोटिफ़िकेशन म्यूट या अनम्यूट करें?",
   "LockMuteToggle": "म्यूट बदलावों की पुष्टि करें",

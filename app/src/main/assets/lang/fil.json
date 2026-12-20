@@ -1305,8 +1305,6 @@
   "LocalPremiumDesc": "I-enable ang Premium status sa app, i-unlock ang limitasyon ng account, at awtomatikong harangan ang mga server-only na kahilingan",
   "LocalPremiumGroup": "Lokal na Premium",
   "LocalPremiumGroupDesc": "I-unlock ang mga feature ng Telegram Premium sa app at mga lokal na limitasyon",
-  "LocalPremiumServerErrorToast": "Kailangan ng Telegram Premium sa server (%s)",
-  "LocalPremiumServerOnlyToast": "Ang aksyong ito ay nangangailangan ng server-side na subscription sa Telegram Premium",
   "LockMuteConfirmGeneric": "I-mute o i-unmute ang mga abiso para sa chat na ito?",
   "LockMuteConfirmMsg": "I-mute o i-unmute ang mga abiso para sa \"%s\"?",
   "LockMuteToggle": "Kumpirmahin ang mga pagbabago sa pag-mute",

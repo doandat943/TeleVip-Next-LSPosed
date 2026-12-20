@@ -1305,8 +1305,6 @@
   "LocalPremiumDesc": "تفعيل حالة Premium من جهة التطبيق، وفتح حد الحسابات، وحظر الطلبات التي تتطلب الخادم تلقائيًا",
   "LocalPremiumGroup": "Premium المحلي",
   "LocalPremiumGroupDesc": "فتح ميزات Telegram Premium من جهة التطبيق وتجاوز القيود المحلية",
-  "LocalPremiumServerErrorToast": "مطلوب اشتراك Telegram Premium على الخادم (%s)",
-  "LocalPremiumServerOnlyToast": "يتطلب هذا الإجراء اشتراك Telegram Premium رسمياً من الخادم",
   "LockMuteConfirmGeneric": "هل تريد كتم إشعارات هذه المحادثة أو إلغاء كتمها؟",
   "LockMuteConfirmMsg": "هل تريد كتم إشعارات «%s» أو إلغاء كتمها؟",
   "LockMuteToggle": "تأكيد تغييرات الكتم",

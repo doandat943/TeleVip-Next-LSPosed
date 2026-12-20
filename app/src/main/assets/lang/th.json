@@ -1305,8 +1305,6 @@
   "LocalPremiumDesc": "เปิดใช้งานสถานะพรีเมียมฝั่งแอป ปลดล็อกขีดจำกัดบัญชี และป้องกันคำขอที่ต้องใช้เซิร์ฟเวอร์โดยอัตโนมัติ",
   "LocalPremiumGroup": "พรีเมียมภายในเครื่อง",
   "LocalPremiumGroupDesc": "ปลดล็อกฟีเจอร์ Telegram Premium ฝั่งแอปและข้อจำกัดภายในเครื่อง",
-  "LocalPremiumServerErrorToast": "ต้องใช้ Telegram Premium บนเซิร์ฟเวอร์ (%s)",
-  "LocalPremiumServerOnlyToast": "การดำเนินการนี้ต้องสมัครสมาชิก Telegram Premium ฝั่งเซิร์ฟเวอร์",
   "LockMuteConfirmGeneric": "ปิดเสียงหรือเปิดเสียงการแจ้งเตือนสำหรับแชทนี้หรือไม่?",
   "LockMuteConfirmMsg": "ปิดเสียงหรือเปิดเสียงการแจ้งเตือนสำหรับ \"%s\" หรือไม่?",
   "LockMuteToggle": "ยืนยันการเปลี่ยนสถานะปิดเสียง",

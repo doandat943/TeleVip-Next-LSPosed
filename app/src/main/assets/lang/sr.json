@@ -1305,8 +1305,6 @@
   "LocalPremiumDesc": "Активира клијентски Премијум статус, откључава ограничење налога и аутоматски штити од захтева који траже сервер",
   "LocalPremiumGroup": "Локални Премијум",
   "LocalPremiumGroupDesc": "Откључавање клијентских Telegram Premium функција и локалних ограничења",
-  "LocalPremiumServerErrorToast": "Потребан је серверски Telegram Premium (%s)",
-  "LocalPremiumServerOnlyToast": "Ова радња захтева серверску претплату на Telegram Premium",
   "LockMuteConfirmGeneric": "Утишати или укључити обавештења за ово ћаскање?",
   "LockMuteConfirmMsg": "Утишати или укључити обавештења за „%s“?",
   "LockMuteToggle": "Потврди промене утишавања",

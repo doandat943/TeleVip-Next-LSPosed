@@ -1305,8 +1305,6 @@
   "LocalPremiumDesc": "অ্যাপ-সাইড প্রিমিয়াম স্ট্যাটাস চালু করে, অ্যাকাউন্ট সীমা আনলক করে এবং সার্ভার-নির্ভর অনুরোধ স্বয়ংক্রিয়ভাবে সুরক্ষিত রাখে",
   "LocalPremiumGroup": "লোকাল প্রিমিয়াম",
   "LocalPremiumGroupDesc": "অ্যাপ-সাইড Telegram Premium ফিচার এবং লোকাল সীমা আনলক করুন",
-  "LocalPremiumServerErrorToast": "সার্ভারে Telegram Premium প্রয়োজন (%s)",
-  "LocalPremiumServerOnlyToast": "এই কাজের জন্য সার্ভার-সাইড Telegram Premium সাবস্ক্রিপশন প্রয়োজন",
   "LockMuteConfirmGeneric": "এই চ্যাটের বিজ্ঞপ্তি মিউট বা আনমিউট করবেন?",
   "LockMuteConfirmMsg": "\"%s\"-এর বিজ্ঞপ্তি মিউট বা আনমিউট করবেন?",
   "LockMuteToggle": "মিউট পরিবর্তন নিশ্চিত করুন",

@@ -1305,8 +1305,6 @@
   "LocalPremiumDesc": "యాప్‌లో ప్రీమియం స్థితిని ఆన్ చేసి, ఖాతా పరిమితిని అన్‌లాక్ చేస్తుంది మరియు సర్వర్ అవసరమైన అభ్యర్థనలను ఆటోమేటిక్‌గా నిరోధిస్తుంది",
   "LocalPremiumGroup": "లోకల్ ప్రీమియం",
   "LocalPremiumGroupDesc": "క్లయింట్-సైడ్ Telegram Premium ఫీచర్లు మరియు లోకల్ పరిమితులను అన్‌లాక్ చేయండి",
-  "LocalPremiumServerErrorToast": "సర్వర్‌లో Telegram Premium అవసరం (%s)",
-  "LocalPremiumServerOnlyToast": "ఈ చర్యకు సర్వర్-సైడ్ Telegram Premium సబ్‌స్క్రిప్షన్ అవసరం",
   "LockMuteConfirmGeneric": "ఈ చాట్ కోసం నోటిఫికేషన్లను మ్యూట్ లేదా అన్‌మ్యూట్ చేయాలా?",
   "LockMuteConfirmMsg": "\"%s\" కోసం నోటిఫికేషన్లను మ్యూట్ లేదా అన్‌మ్యూట్ చేయాలా?",
   "LockMuteToggle": "మ్యూట్ మార్పులను నిర్ధారించు",

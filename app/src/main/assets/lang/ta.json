@@ -1305,8 +1305,6 @@
   "LocalPremiumDesc": "செயலி பிரீமியம் நிலையை இயக்கி, கணக்கு வரம்பைத் திறந்து, சேவையகம் தேவைப்படும் கோரிக்கைகளை தானாகத் தடுக்கும்",
   "LocalPremiumGroup": "உள்ளூர் பிரீமியம்",
   "LocalPremiumGroupDesc": "செயலி சார்ந்த Telegram Premium அம்சங்கள் மற்றும் உள்ளூர் வரம்புகளைத் திறக்கவும்",
-  "LocalPremiumServerErrorToast": "சர்வரில் Telegram Premium தேவை (%s)",
-  "LocalPremiumServerOnlyToast": "இந்தச் செயலுக்கு சர்வர் பக்க Telegram Premium சந்தா தேவை",
   "LockMuteConfirmGeneric": "இந்த அரட்டைக்கான அறிவிப்புகளை ஒலியடக்கவா அல்லது ஒலி இயக்கவா?",
   "LockMuteConfirmMsg": "\"%s\" க்கான அறிவிப்புகளை ஒலியடக்கவா அல்லது ஒலி இயக்கவா?",
   "LockMuteToggle": "ஒலியடக்க மாற்றங்களை உறுதிசெய்",

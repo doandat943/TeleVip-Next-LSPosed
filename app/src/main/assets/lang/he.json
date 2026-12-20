@@ -1305,8 +1305,6 @@
   "LocalPremiumDesc": "מפעיל מצב פרימיום בצד האפליקציה, פותח את מגבלת החשבונות וחוסם אוטומטית בקשות הדורשות שרת",
   "LocalPremiumGroup": "פרימיום מקומי",
   "LocalPremiumGroupDesc": "פתיחת תכונות Telegram Premium בצד האפליקציה ומגבלות מקומיות",
-  "LocalPremiumServerErrorToast": "נדרש Telegram Premium בצד השרת (%s)",
-  "LocalPremiumServerOnlyToast": "פעולה זו דורשת מנוי Telegram Premium פעיל בשרת",
   "LockMuteConfirmGeneric": "להשתיק או לבטל השתקה של התראות עבור צ'אט זה?",
   "LockMuteConfirmMsg": "להשתיק או לבטל השתקה של התראות עבור \"%s\"?",
   "LockMuteToggle": "אשר שינויי השתקה",

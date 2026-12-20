@@ -1305,8 +1305,6 @@
   "LocalPremiumDesc": "Huwasha hali ya Premium kwenye programu, hufungua kikomo cha akaunti na hulinda kiotomatiki maombi yanayohitaji seva",
   "LocalPremiumGroup": "Premium ya Ndani",
   "LocalPremiumGroupDesc": "Fungua vipengele vya Telegram Premium vya programu na mipaka ya ndani",
-  "LocalPremiumServerErrorToast": "Telegram Premium inahitajika kwenye seva (%s)",
-  "LocalPremiumServerOnlyToast": "Kitendo hiki kinahitaji usajili wa Telegram Premium kwenye seva",
   "LockMuteConfirmGeneric": "Nyamazisha au rejesha sauti ya arifa kwa gumzo hili?",
   "LockMuteConfirmMsg": "Nyamazisha au rejesha sauti ya arifa kwa \"%s\"?",
   "LockMuteToggle": "Thibitisha mabadiliko ya kunyamazisha",

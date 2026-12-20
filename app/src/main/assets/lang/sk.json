@@ -1305,8 +1305,6 @@
   "LocalPremiumDesc": "Aktivuje klientsky stav Premium, odomkne limit účtov a automaticky blokuje nepodporované serverové požiadavky",
   "LocalPremiumGroup": "Lokálne Premium",
   "LocalPremiumGroupDesc": "Odomknutie klientskych funkcií Telegram Premium a lokálnych limitov",
-  "LocalPremiumServerErrorToast": "Na serveri sa vyžaduje Telegram Premium (%s)",
-  "LocalPremiumServerOnlyToast": "Táto akcia vyžaduje serverové predplatné Telegram Premium",
   "LockMuteConfirmGeneric": "Stlmiť alebo zapnúť upozornenia pre tento chat?",
   "LockMuteConfirmMsg": "Stlmiť alebo zapnúť upozornenia pre „%s“?",
   "LockMuteToggle": "Potvrdiť zmeny stlmenia",

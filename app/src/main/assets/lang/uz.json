@@ -1305,8 +1305,6 @@
   "LocalPremiumDesc": "Ilovada Premium holatini yoqadi, hisob cheklovini ochadi va faqat server talab qiladigan soʻrovlarni avtomatik himoyalaydi",
   "LocalPremiumGroup": "Mahalliy Premium",
   "LocalPremiumGroupDesc": "Ilova tomonidagi Telegram Premium funksiyalari va mahalliy cheklovlarni ochish",
-  "LocalPremiumServerErrorToast": "Serverda Telegram Premium talab qilinadi (%s)",
-  "LocalPremiumServerOnlyToast": "Ushbu amal server tomonidagi Telegram Premium obunasini talab qiladi",
   "LockMuteConfirmGeneric": "Ushbu chat bildirishnomalarining ovozini oʻchirish yoki yoqish kerakmi?",
   "LockMuteConfirmMsg": "«%s» uchun bildirishnomalar ovozini oʻchirish yoki yoqish kerakmi?",
   "LockMuteToggle": "Ovoz holati oʻzgarishini tasdiqlash",

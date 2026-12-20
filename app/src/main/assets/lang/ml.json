@@ -1305,8 +1305,6 @@
   "LocalPremiumDesc": "ആപ്പിൽ പ്രീമിയം നില സജീവമാക്കുകയും അക്കൗണ്ട് പരിധി തുറക്കുകയും സെർവർ-മാത്ര അഭ്യർത്ഥനകൾ സ്വയം തടയുകയും ചെയ്യുന്നു",
   "LocalPremiumGroup": "ലോക്കൽ പ്രീമിയം",
   "LocalPremiumGroupDesc": "ക്ലയന്റ്-സൈഡ് Telegram Premium ഫീച്ചറുകളും ലോക്കൽ പരിധികളും അൺലോക്ക് ചെയ്യുക",
-  "LocalPremiumServerErrorToast": "സെർവറിൽ Telegram Premium ആവശ്യമാണ് (%s)",
-  "LocalPremiumServerOnlyToast": "ഈ പ്രവർത്തനത്തിന് സെർവർ-സൈഡ് Telegram Premium സബ്സ്ക്രിപ്ഷൻ ആവശ്യമാണ്",
   "LockMuteConfirmGeneric": "ഈ ചാറ്റിന്റെ അറിയിപ്പുകൾ മ്യൂട്ട് ചെയ്യണോ അൺമ്യൂട്ട് ചെയ്യണോ?",
   "LockMuteConfirmMsg": "\"%s\" എന്നതിന്റെ അറിയിപ്പുകൾ മ്യൂട്ട് ചെയ്യണോ അൺമ്യൂട്ട് ചെയ്യണോ?",
   "LockMuteToggle": "മ്യൂട്ട് മാറ്റങ്ങൾ സ്ഥിരീകരിക്കുക",

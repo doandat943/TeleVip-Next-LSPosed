@@ -1305,8 +1305,6 @@
   "LocalPremiumDesc": "Қолданбадағы Premium күйін қосады, аккаунт шегін ашады және тек серверлік сұраулардан автоматты қорғайды",
   "LocalPremiumGroup": "Жергілікті Premium",
   "LocalPremiumGroupDesc": "Қолданба жағындағы Telegram Premium мүмкіндіктері мен жергілікті шектеулерді ашу",
-  "LocalPremiumServerErrorToast": "Серверде Telegram Premium қажет (%s)",
-  "LocalPremiumServerOnlyToast": "Бұл әрекет серверлік Telegram Premium жазылымын талап етеді",
   "LockMuteConfirmGeneric": "Осы чаттың хабарландыру дыбысын өшіру немесе қосу керек пе?",
   "LockMuteConfirmMsg": "«%s» чатының хабарландыру дыбысын өшіру немесе қосу керек пе?",
   "LockMuteToggle": "Дыбыс күйін өзгертуді растау",

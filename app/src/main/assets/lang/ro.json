@@ -1305,8 +1305,6 @@
   "LocalPremiumDesc": "Activează starea Premium în aplicație, deblochează limita de conturi și blochează automat cererile care necesită server",
   "LocalPremiumGroup": "Premium local",
   "LocalPremiumGroupDesc": "Deblochează funcțiile Telegram Premium pe dispozitiv și limitele locale",
-  "LocalPremiumServerErrorToast": "Telegram Premium necesar pe server (%s)",
-  "LocalPremiumServerOnlyToast": "Această acțiune necesită un abonament Telegram Premium pe server",
   "LockMuteConfirmGeneric": "Dezactivezi sau reactivezi sunetul notificărilor pentru această conversație?",
   "LockMuteConfirmMsg": "Dezactivezi sau reactivezi sunetul notificărilor pentru „%s”?",
   "LockMuteToggle": "Confirmă modificările de silențiere",
