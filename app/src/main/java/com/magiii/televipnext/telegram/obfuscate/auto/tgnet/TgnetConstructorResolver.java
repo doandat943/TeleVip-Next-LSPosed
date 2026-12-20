@@ -948,6 +948,7 @@ public final class TgnetConstructorResolver {
         if (docBase != null) {
             ctx.addClass(ClassNames.TLRPC_DOCUMENT, docBase);
         }
+        resolveTlBinaryCodecSymbols(ctx, scanner, tlObjectDesc, inputPeerDesc, found);
 
         String userFullSubDesc = found.get(TL_USER_FULL_134_KEY);
         if (userFullSubDesc == null) userFullSubDesc = found.get(TL_USER_FULL_132_KEY);
@@ -1466,6 +1467,21 @@ public final class TgnetConstructorResolver {
                     ctx.addField("TLRPC$DialogFilter", "color", ints.get(2));
                 }
             }
+            if (!MappingContext.hasFieldNamed(scanner, filterBase, "pinned_peers")
+                    || !MappingContext.hasFieldNamed(scanner, filterBase, "include_peers")
+                    || !MappingContext.hasFieldNamed(scanner, filterBase, "exclude_peers")) {
+                List<String> lists = collectDistinctReadFieldsInSerialize(
+                        scanner, tlFilterDesc, filterBase, "Ljava/util/ArrayList;");
+                if (lists.size() >= 3) {
+                    ctx.addField("TLRPC$DialogFilter", "pinned_peers", lists.get(0));
+                    ctx.addField("TLRPC$DialogFilter", "include_peers", lists.get(1));
+                    ctx.addField("TLRPC$DialogFilter", "exclude_peers", lists.get(2));
+                }
+            }
+            String dfDeser = findTlDeserializeMethod(scanner, filterBase);
+            if (dfDeser != null) {
+                ctx.addMethod("TLRPC$DialogFilter", "TLdeserialize", dfDeser);
+            }
         }
 
         String[][] filterCarrierTargets = {
@@ -1623,6 +1639,113 @@ public final class TgnetConstructorResolver {
                 if (peerFld != null) ctx.addField("TLRPC$savedDialog", "peer", peerFld);
             }
         }
+    }
+
+    private static void resolveTlBinaryCodecSymbols(
+            MappingContext ctx,
+            DexScanner scanner,
+            String tlObjectDesc,
+            String inputPeerDesc,
+            Map<String, String> found) {
+        if (tlObjectDesc == null) return;
+        String inDesc = null;
+        String outDesc = null;
+        String readParamsName = null;
+        String serializeName = null;
+        for (DexScanner.MethodInfo m : scanner.getMethods(tlObjectDesc)) {
+            if (m.isStatic || !"V".equals(m.returnDesc)) continue;
+            if (m.paramDescs.length == 2 && "Z".equals(m.paramDescs[1]) && m.paramDescs[0].startsWith("L")) {
+                if ("readParams".equals(m.name) || inDesc == null) {
+                    inDesc = m.paramDescs[0];
+                    readParamsName = m.name;
+                }
+            } else if (m.paramDescs.length == 1 && m.paramDescs[0].startsWith("L")) {
+                if ("serializeToStream".equals(m.name) || outDesc == null) {
+                    outDesc = m.paramDescs[0];
+                    serializeName = m.name;
+                }
+            }
+        }
+        if (readParamsName != null) {
+            ctx.addMethod("TLObject", "readParams", readParamsName);
+        }
+        if (serializeName != null) {
+            ctx.addMethod("TLObject", "serializeToStream", serializeName);
+        }
+
+        final String targetIn = inDesc;
+        final String targetOut = outDesc;
+        String rawSd = DexScanner.javaToDesc(ClassNames.SERIALIZED_DATA);
+        String sdDesc = MappingContext.hasClass(scanner, rawSd) ? rawSd : scanner.findClassByPredicate(null, (desc, fields, methods) -> {
+            if (targetIn != null && !scanner.isAssignableTo(desc, targetIn)) return false;
+            if (targetOut != null && !scanner.isAssignableTo(desc, targetOut)) return false;
+            boolean hasBaos = false;
+            boolean hasBais = false;
+            for (DexScanner.FieldInfo f : fields) {
+                if ("Ljava/io/ByteArrayOutputStream;".equals(f.typeDesc)) hasBaos = true;
+                if ("Ljava/io/ByteArrayInputStream;".equals(f.typeDesc)) hasBais = true;
+            }
+            return hasBaos && hasBais;
+        });
+        if (sdDesc != null) {
+            ctx.addClass(ClassNames.SERIALIZED_DATA, sdDesc);
+            for (DexScanner.FieldInfo f : scanner.getFields(sdDesc)) {
+                if (!f.isStatic && "Ljava/io/ByteArrayOutputStream;".equals(f.typeDesc)) {
+                    ctx.addField("SerializedData", "outbuf", f.name);
+                    break;
+                }
+            }
+            String readInt32 = null;
+            String writeInt32 = null;
+            for (DexScanner.MethodInfo m : scanner.getMethods(sdDesc)) {
+                if (m.isStatic) continue;
+                if ("[B".equals(m.returnDesc) && m.paramDescs.length == 0) {
+                    ctx.addMethod("SerializedData", "toByteArray", m.name);
+                } else if ("V".equals(m.returnDesc) && m.paramDescs.length == 0 && "cleanup".equals(m.name)) {
+                    ctx.addMethod("SerializedData", "cleanup", m.name);
+                } else if ("I".equals(m.returnDesc) && m.paramDescs.length == 1 && "Z".equals(m.paramDescs[0])) {
+                    if ("readInt32".equals(m.name) || (readInt32 == null && m.usesString("read int32 error"))) {
+                        readInt32 = m.name;
+                    }
+                } else if ("V".equals(m.returnDesc) && m.paramDescs.length == 1 && "I".equals(m.paramDescs[0])) {
+                    if ("writeInt32".equals(m.name) || (writeInt32 == null && m.usesString("write int32 error"))) {
+                        writeInt32 = m.name;
+                    }
+                }
+            }
+            if (readInt32 != null) ctx.addMethod("SerializedData", "readInt32", readInt32);
+            if (writeInt32 != null) ctx.addMethod("SerializedData", "writeInt32", writeInt32);
+        }
+
+        String resolvedIp = inputPeerDesc != null
+                ? inputPeerDesc
+                : ctx.resolvedDescOrRaw("org.telegram.tgnet.TLRPC$InputPeer");
+        if (resolvedIp != null) {
+            String ipDeser = findTlDeserializeMethod(scanner, resolvedIp);
+            if (ipDeser != null) {
+                ctx.addMethod("TLRPC$InputPeer", "TLdeserialize", ipDeser);
+            }
+        }
+        String docDesc = ctx.resolvedDescOrRaw(ClassNames.TLRPC_DOCUMENT);
+        if (docDesc != null) {
+            String docDeser = findTlDeserializeMethod(scanner, docDesc);
+            if (docDeser != null) {
+                ctx.addMethod("TLRPC$Document", "TLdeserialize", docDeser);
+            }
+        }
+    }
+
+    private static String findTlDeserializeMethod(DexScanner scanner, String classDesc) {
+        if (classDesc == null) return null;
+        String fallback = null;
+        for (DexScanner.MethodInfo m : scanner.getMethods(classDesc)) {
+            if (!m.isStatic || m.paramDescs.length != 3) continue;
+            if (!"I".equals(m.paramDescs[1]) || !"Z".equals(m.paramDescs[2])) continue;
+            if (!classDesc.equals(m.returnDesc)) continue;
+            if ("TLdeserialize".equals(m.name)) return m.name;
+            if (fallback == null) fallback = m.name;
+        }
+        return fallback;
     }
 
     public static String findNthReadFieldInSerialize(

@@ -880,8 +880,14 @@ public final class TgnetStorageResolver {
                 "maxFolderPinnedDialogsCountPremium",
                 "dialogFiltersPinnedLimitDefault",
                 "dialogFiltersPinnedLimitPremium",
+                "dialogFiltersLimitDefault",
+                "dialogFiltersLimitPremium",
+                "dialogFiltersChatsLimitDefault",
+                "dialogFiltersChatsLimitPremium",
                 "savedDialogsPinnedLimitDefault",
-                "savedDialogsPinnedLimitPremium"
+                "savedDialogsPinnedLimitPremium",
+                "stickersFavedLimitDefault",
+                "stickersFavedLimitPremium"
         };
         for (String key : prefKeys) {
             if (MappingContext.hasFieldNamed(scanner, msgCtrlDesc, key)) {

@@ -2023,6 +2023,8 @@
   "TranslatorTestHint": "Wpisz tekst, aby przetestować tłumaczenie...",
   "TranslatorTesting": "Tłumaczenie...",
   "TranslatorYandexDesc": "Bezpłatny · Szybki · Silny dla RU / Wielkiej Brytanii / WNP",
+  "UnlimitedFolders": "Nieograniczone foldery",
+  "UnlimitedFoldersDesc": "Twórz lokalne foldery czatów i dodawaj dodatkowe czaty ponad limit Telegrama, zachowując synchronizację folderów w chmurze",
   "UnlimitedPinnedChats": "Nielimitowane przypięte czaty",
   "UnlimitedPinnedChatsDesc": "Przypinaj lokalnie dodatkowe czaty na głównej liście ponad limit Telegrama, zachowując synchronizację głównych przypięć w chmurze",
   "UnlockContentSaving": "Odblokuj zapisywanie treści",

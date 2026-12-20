@@ -2023,6 +2023,8 @@
   "TranslatorTestHint": "Zadejte text pro testování překladu...",
   "TranslatorTesting": "Překlad...",
   "TranslatorYandexDesc": "Zdarma · Rychlý · Silný pro RU / UK / CIS",
+  "UnlimitedFolders": "Neomezené složky",
+  "UnlimitedFoldersDesc": "Vytvářejte místní složky chatů a přidávejte chaty nad limit Telegramu, zatímco cloudové složky zůstávají synchronizované",
   "UnlimitedPinnedChats": "Neomezené připnuté chaty",
   "UnlimitedPinnedChatsDesc": "Připínejte lokálně další chaty na hlavní seznam nad limit Telegramu při zachování synchronizace hlavních cloudových připnutí",
   "UnlockContentSaving": "Odemknout ukládání obsahu",

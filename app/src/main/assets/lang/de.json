@@ -2023,6 +2023,8 @@
   "TranslatorTestHint": "Geben Sie Text ein, um die Übersetzung zu testen...",
   "TranslatorTesting": "Übersetzen...",
   "TranslatorYandexDesc": "Kostenlos · Schnell · Stark für RU / UK / CIS",
+  "UnlimitedFolders": "Unbegrenzte Ordner",
+  "UnlimitedFoldersDesc": "Erstelle lokale Chat-Ordner und füge Chats über das Telegram-Limit hinaus hinzu, während deine Cloud-Ordner synchron bleiben",
   "UnlimitedPinnedChats": "Unbegrenzt angeheftete Chats",
   "UnlimitedPinnedChatsDesc": "Heftet lokal zusätzliche Chats über Telegrams Limit hinaus in der Hauptliste an, während deine obersten Cloud-Pins synchronisiert bleiben",
   "UnlockContentSaving": "Speichersperre aufheben",

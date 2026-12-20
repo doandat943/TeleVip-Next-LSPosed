@@ -2023,6 +2023,8 @@
   "TranslatorTestHint": "Enter text to test translation...",
   "TranslatorTesting": "Translating...",
   "TranslatorYandexDesc": "Free · Fast · Strong for RU / UK / CIS",
+  "UnlimitedFolders": "Unlimited Folders",
+  "UnlimitedFoldersDesc": "Create extra chat folders and add chats per folder locally beyond Telegram's limit while keeping cloud folders synced",
   "UnlimitedPinnedChats": "Unlimited Pinned Chats",
   "UnlimitedPinnedChatsDesc": "Pin extra chats locally in the main list, Archived chats, and Saved Messages beyond Telegram's limit while keeping your top cloud pins synced",
   "UnlockContentSaving": "Unlock Content Saving",

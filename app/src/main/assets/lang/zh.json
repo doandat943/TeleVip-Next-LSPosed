@@ -2023,6 +2023,8 @@
   "TranslatorTestHint": "输入文本以测试翻译...",
   "TranslatorTesting": "正在翻译...",
   "TranslatorYandexDesc": "免费 · 快速 · 擅长俄语 / 乌克兰语",
+  "UnlimitedFolders": "无限文件夹",
+  "UnlimitedFoldersDesc": "在保持云端文件夹同步的同时，在本地突破 Telegram 限制创建更多聊天文件夹并添加更多对话",
   "UnlimitedPinnedChats": "无限置顶对话",
   "UnlimitedPinnedChatsDesc": "突破 Telegram 数量限制在主对话列表中本地置顶更多对话，同时保持顶部云端置顶同步",
   "UnlockContentSaving": "解除禁止保存限制",

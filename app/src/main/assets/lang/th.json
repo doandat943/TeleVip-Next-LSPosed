@@ -2023,6 +2023,8 @@
   "TranslatorTestHint": "ป้อนข้อความเพื่อทดสอบการแปล...",
   "TranslatorTesting": "กำลังแปล...",
   "TranslatorYandexDesc": "ฟรี · รวดเร็ว · แข็งแกร่งสำหรับ RU / UK / CIS",
+  "UnlimitedFolders": "โฟลเดอร์ไม่จำกัด",
+  "UnlimitedFoldersDesc": "สร้างโฟลเดอร์แชทเพิ่มเติมและเพิ่มแชทต่อโฟลเดอร์แบบโลคอลเกินขีดจำกัดของ Telegram โดยยังคงซิงค์โฟลเดอร์บนคลาวด์ไว้",
   "UnlimitedPinnedChats": "ปักหมุดแชทได้ไม่จำกัด",
   "UnlimitedPinnedChatsDesc": "ปักหมุดแชทเพิ่มเติมในเครื่องบนรายการแชทหลักเกินขีดจำกัดของ Telegram โดยยังคงการซิงก์หมุดบนคลาวด์ด้านบนไว้",
   "UnlockContentSaving": "ปลดล็อกการบันทึกเนื้อหา",

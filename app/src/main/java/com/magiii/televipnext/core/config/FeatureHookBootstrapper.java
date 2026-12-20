@@ -51,6 +51,7 @@ import com.magiii.televipnext.features.messages.deleted.ShowDeletedMessages;
 import com.magiii.televipnext.features.ui.profile.CopyNameHook;
 import com.magiii.televipnext.features.ui.profile.EditOnlineTextView;
 import com.magiii.televipnext.features.messages.forward.ForwardAsCopyHelper;
+import com.magiii.televipnext.features.chats.LocalUnlimitedFolders;
 import com.magiii.televipnext.features.chats.pinned.LocalPinnedChats;
 import com.magiii.televipnext.features.ui.profile.ShowProfileIdDc;
 import com.magiii.televipnext.features.system.DisableAppLogging;
@@ -239,6 +240,7 @@ public final class FeatureHookBootstrapper {
         if (ConfigManager.proxyScraper != null) ensureHooked("ProxyScraper", ProxyScraper::init);
         if (ConfigManager.alwaysShowDownloads != null) ensureHooked("AlwaysShowDownloads", AlwaysShowDownloads::init);
         if (ConfigManager.unlimitedPinnedChats != null) ensureHooked("LocalPinnedChats", LocalPinnedChats::init);
+        if (ConfigManager.unlimitedFolders != null) ensureHooked("LocalUnlimitedFolders", LocalUnlimitedFolders::init);
         // Register HidePhone hooks unconditionally (no-op in MODE_OFF) so live mode toggles work without restart.
         if (ConfigManager.hidePhone != null && !hidePhoneInited) ensureHooked("HidePhone", HidePhone::init);
         if (ConfigManager.showUserID != null || ConfigManager.showProfilePeerInfo != null) {

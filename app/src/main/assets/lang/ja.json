@@ -2023,6 +2023,8 @@
   "TranslatorTestHint": "翻訳をテストするテキストを入力…",
   "TranslatorTesting": "翻訳中…",
   "TranslatorYandexDesc": "無料・高速・ロシア語、ウクライナ語、CIS諸国の言語に強い",
+  "UnlimitedFolders": "無制限フォルダー",
+  "UnlimitedFoldersDesc": "クラウドフォルダーを同期したまま、Telegramの上限を超えてローカルにチャットフォルダーや追加チャットを保存します",
   "UnlimitedPinnedChats": "ピン留めチャット上限解除",
   "UnlimitedPinnedChatsDesc": "上位のクラウドピン留めを同期したまま、Telegram の上限を超えてメインのチャット一覧にローカルで追加のチャットをピン留めできます",
   "UnlockContentSaving": "保存制限を解除",
