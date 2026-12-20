@@ -27,7 +27,16 @@ public final class MappedReflect {
     private static final Set<String> RUNTIME_MEMBER_MISSES =
             Collections.synchronizedSet(new LinkedHashSet<>());
     private static final Object MISSING_SENTINEL = new Object();
-    private static final ConcurrentHashMap<Class<?>, ConcurrentHashMap<String, Object>> FIELD_CACHE =
+    private static final String NULL_CLASS_KEY = "";
+    private static final ConcurrentHashMap<Class<?>, ConcurrentHashMap<String, ConcurrentHashMap<String, Object>>> FIELD_CACHE =
+            new ConcurrentHashMap<>();
+    private static final ConcurrentHashMap<Class<?>, ConcurrentHashMap<String, ConcurrentHashMap<String, Object>>> ZERO_ARG_HIERARCHY_METHOD_CACHE =
+            new ConcurrentHashMap<>();
+    private static final ConcurrentHashMap<Class<?>, ConcurrentHashMap<String, ConcurrentHashMap<String, Object>>> ZERO_ARG_EXACT_ANY_CACHE =
+            new ConcurrentHashMap<>();
+    private static final ConcurrentHashMap<Class<?>, ConcurrentHashMap<String, ConcurrentHashMap<String, Object>>> ZERO_ARG_EXACT_STATIC_CACHE =
+            new ConcurrentHashMap<>();
+    private static final ConcurrentHashMap<Class<?>, ConcurrentHashMap<String, ConcurrentHashMap<String, Object>>> ZERO_ARG_EXACT_INSTANCE_CACHE =
             new ConcurrentHashMap<>();
     private static volatile Object cachedMappingRef;
 
@@ -52,8 +61,32 @@ public final class MappedReflect {
         Object cur = ObfuscationManager.peekCurrent();
         if (cur != cachedMappingRef) {
             FIELD_CACHE.clear();
+            ZERO_ARG_HIERARCHY_METHOD_CACHE.clear();
+            ZERO_ARG_EXACT_ANY_CACHE.clear();
+            ZERO_ARG_EXACT_STATIC_CACHE.clear();
+            ZERO_ARG_EXACT_INSTANCE_CACHE.clear();
             cachedMappingRef = cur;
         }
+    }
+
+    private static ConcurrentHashMap<String, Object> getOrCreateNestedMap(
+            ConcurrentHashMap<Class<?>, ConcurrentHashMap<String, ConcurrentHashMap<String, Object>>> root,
+            Class<?> clazz,
+            String classKey) {
+        ConcurrentHashMap<String, ConcurrentHashMap<String, Object>> byKey = root.get(clazz);
+        if (byKey == null) {
+            ConcurrentHashMap<String, ConcurrentHashMap<String, Object>> created = new ConcurrentHashMap<>();
+            ConcurrentHashMap<String, ConcurrentHashMap<String, Object>> prev = root.putIfAbsent(clazz, created);
+            byKey = prev != null ? prev : created;
+        }
+        String normalizedKey = classKey != null ? classKey : NULL_CLASS_KEY;
+        ConcurrentHashMap<String, Object> byMember = byKey.get(normalizedKey);
+        if (byMember == null) {
+            ConcurrentHashMap<String, Object> created = new ConcurrentHashMap<>();
+            ConcurrentHashMap<String, Object> prev = byKey.putIfAbsent(normalizedKey, created);
+            byMember = prev != null ? prev : created;
+        }
+        return byMember;
     }
 
     /**
@@ -75,14 +108,8 @@ public final class MappedReflect {
             Class<?> clazz, String classKey, String rawFieldName, boolean recordMiss) {
         if (clazz == null || rawFieldName == null || rawFieldName.isEmpty()) return null;
         syncMappingEpoch();
-        String cacheKey = classKey != null ? (classKey + "#" + rawFieldName) : rawFieldName;
-        ConcurrentHashMap<String, Object> perClass = FIELD_CACHE.get(clazz);
-        if (perClass == null) {
-            ConcurrentHashMap<String, Object> created = new ConcurrentHashMap<>();
-            ConcurrentHashMap<String, Object> prev = FIELD_CACHE.putIfAbsent(clazz, created);
-            perClass = prev != null ? prev : created;
-        }
-        Object hit = perClass.get(cacheKey);
+        ConcurrentHashMap<String, Object> byMember = getOrCreateNestedMap(FIELD_CACHE, clazz, classKey);
+        Object hit = byMember.get(rawFieldName);
         if (hit != null) {
             return hit == MISSING_SENTINEL ? null : (Field) hit;
         }
@@ -98,7 +125,7 @@ public final class MappedReflect {
         if (resolved == null && recordMiss && classKey != null) {
             recordRuntimeMiss("F:", classKey, rawFieldName);
         }
-        perClass.putIfAbsent(cacheKey, resolved != null ? resolved : MISSING_SENTINEL);
+        byMember.putIfAbsent(rawFieldName, resolved != null ? resolved : MISSING_SENTINEL);
         return resolved;
     }
 
@@ -376,6 +403,25 @@ public final class MappedReflect {
     public static Method resolveMethodInHierarchy(
             Class<?> clazz, String classKey, String rawMethodName, Class<?>... parameterTypes) {
         if (clazz == null || rawMethodName == null || rawMethodName.isEmpty()) return null;
+        if (parameterTypes == null || parameterTypes.length == 0) {
+            syncMappingEpoch();
+            ConcurrentHashMap<String, Object> byMember =
+                    getOrCreateNestedMap(ZERO_ARG_HIERARCHY_METHOD_CACHE, clazz, classKey);
+            Object hit = byMember.get(rawMethodName);
+            if (hit != null) {
+                return hit == MISSING_SENTINEL ? null : (Method) hit;
+            }
+            String mapped = classKey != null ? Obfuscate.getMethodName(classKey, rawMethodName) : rawMethodName;
+            Method m = findNonStaticInHierarchy(clazz, mapped);
+            if (m == null && !rawMethodName.equals(mapped)) {
+                m = findNonStaticInHierarchy(clazz, rawMethodName);
+            }
+            if (m == null && classKey != null) {
+                recordRuntimeMiss("M:", classKey, rawMethodName);
+            }
+            byMember.putIfAbsent(rawMethodName, m != null ? m : MISSING_SENTINEL);
+            return m;
+        }
         String mapped = classKey != null ? Obfuscate.getMethodName(classKey, rawMethodName) : rawMethodName;
         Method m = findNonStaticInHierarchy(clazz, mapped, parameterTypes);
         if (m == null && !rawMethodName.equals(mapped)) {
@@ -401,6 +447,28 @@ public final class MappedReflect {
             boolean recordMiss,
             Object... parameterTypes) {
         if (clazz == null || rawMethodName == null || rawMethodName.isEmpty()) return null;
+        if (parameterTypes == null || parameterTypes.length == 0) {
+            syncMappingEpoch();
+            ConcurrentHashMap<Class<?>, ConcurrentHashMap<String, ConcurrentHashMap<String, Object>>> root =
+                    requireStatic == null
+                            ? ZERO_ARG_EXACT_ANY_CACHE
+                            : (requireStatic ? ZERO_ARG_EXACT_STATIC_CACHE : ZERO_ARG_EXACT_INSTANCE_CACHE);
+            ConcurrentHashMap<String, Object> byMember = getOrCreateNestedMap(root, clazz, classKey);
+            Object hit = byMember.get(rawMethodName);
+            if (hit != null) {
+                return hit == MISSING_SENTINEL ? null : (Method) hit;
+            }
+            String mapped = classKey != null ? Obfuscate.getMethodName(classKey, rawMethodName) : rawMethodName;
+            Method m = findExactWithModifier(clazz, mapped, requireStatic);
+            if (m == null && !rawMethodName.equals(mapped)) {
+                m = findExactWithModifier(clazz, rawMethodName, requireStatic);
+            }
+            if (m == null && recordMiss && classKey != null) {
+                recordRuntimeMiss("M:", classKey, rawMethodName);
+            }
+            byMember.putIfAbsent(rawMethodName, m != null ? m : MISSING_SENTINEL);
+            return m;
+        }
         String mapped = classKey != null ? Obfuscate.getMethodName(classKey, rawMethodName) : rawMethodName;
         Method m = findExactWithModifier(clazz, mapped, requireStatic, parameterTypes);
         if (m == null && !rawMethodName.equals(mapped)) {

@@ -11,6 +11,8 @@ import java.util.Map;
  */
 public abstract class BaseMethodHook {
 
+    private static final Object[] EMPTY_ARGS = new Object[0];
+
     public static final class MethodHookParam {
         public final Member method;
         public final Object thisObject;
@@ -28,7 +30,7 @@ public abstract class BaseMethodHook {
         public MethodHookParam(Member method, Object thisObject, Object[] args) {
             this.method = method;
             this.thisObject = thisObject;
-            this.args = args != null ? args : new Object[0];
+            this.args = args != null ? args : EMPTY_ARGS;
         }
 
         public Object getResult() {
@@ -67,14 +69,14 @@ public abstract class BaseMethodHook {
             this.returnEarly = false;
         }
 
-        public synchronized Object getObjectExtra(String key) {
+        public Object getObjectExtra(String key) {
             if (key == null) return null;
             if (key.equals(extraKey0)) return extraVal0;
             if (key.equals(extraKey1)) return extraVal1;
             return extra != null ? extra.get(key) : null;
         }
 
-        public synchronized void setObjectExtra(String key, Object value) {
+        public void setObjectExtra(String key, Object value) {
             if (key == null) return;
             if (extraKey0 == null || key.equals(extraKey0)) {
                 extraKey0 = key;

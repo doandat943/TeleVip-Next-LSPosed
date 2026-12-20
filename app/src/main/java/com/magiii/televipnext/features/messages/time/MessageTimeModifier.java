@@ -54,6 +54,10 @@ public class MessageTimeModifier {
 
     public static boolean loaded;
     private static boolean pendingRefreshHooked;
+    private static volatile boolean pendingOnDrawHooked;
+    private static volatile boolean hasPendingIdCells;
+    private static volatile boolean hasActiveCells;
+    private static volatile Class<?> cachedCellCls;
     private static final ThreadLocal<Boolean> IN_PENDING_REBIND = new ThreadLocal<>();
     private static final Map<Object, PendingBind> PENDING_ID_CELLS =
             Collections.synchronizedMap(new WeakHashMap<>());
@@ -147,6 +151,7 @@ public class MessageTimeModifier {
             List<Method> targets = !publicSetMsg.isEmpty() ? publicSetMsg : anySetMsg;
             if (targets.isEmpty()) return;
 
+            cachedCellCls = cellCls;
             for (final Method target : targets) {
                 HMethod.hookMethod(target, new BaseMethodHook() {
                     @Override
@@ -160,15 +165,30 @@ public class MessageTimeModifier {
                         boolean trackActive = ConfigManager.isShowDeletedAnyEnabled()
                                 || LocalMessageEditHooks.isEnabled();
                         if (msgObj == null) {
-                            PENDING_ID_CELLS.remove(cell);
-                            ACTIVE_CELLS.remove(cell);
+                            if (hasPendingIdCells) {
+                                PENDING_ID_CELLS.remove(cell);
+                                hasPendingIdCells = !PENDING_ID_CELLS.isEmpty();
+                            }
+                            if (hasActiveCells) {
+                                ACTIVE_CELLS.remove(cell);
+                                hasActiveCells = !ACTIVE_CELLS.isEmpty();
+                            }
+                            return;
+                        }
+                        if (!showId && !trackActive && !hasPendingIdCells && !hasActiveCells) {
                             return;
                         }
                         try {
                             TLRPC.Message owner = new MessageObject(msgObj).getMessageOwner();
                             if (owner.get_Message() == null) {
-                                PENDING_ID_CELLS.remove(cell);
-                                ACTIVE_CELLS.remove(cell);
+                                if (hasPendingIdCells) {
+                                    PENDING_ID_CELLS.remove(cell);
+                                    hasPendingIdCells = !PENDING_ID_CELLS.isEmpty();
+                                }
+                                if (hasActiveCells) {
+                                    ACTIVE_CELLS.remove(cell);
+                                    hasActiveCells = !ACTIVE_CELLS.isEmpty();
+                                }
                                 return;
                             }
                             boolean hasDeleted = (owner.getFlags() & ShowDeletedMessages.FLAG_DELETED) != 0;
@@ -180,8 +200,10 @@ public class MessageTimeModifier {
                                     snapshot[5] = Boolean.FALSE;
                                 }
                                 ACTIVE_CELLS.put(cell, new PendingBind(target, msgObj, snapshot));
-                            } else {
+                                hasActiveCells = true;
+                            } else if (hasActiveCells) {
                                 ACTIVE_CELLS.remove(cell);
+                                hasActiveCells = !ACTIVE_CELLS.isEmpty();
                             }
                             if (showId && isPendingMessageId(true, msgId, hasDeleted)) {
                                 if (snapshot == null) {
@@ -190,27 +212,15 @@ public class MessageTimeModifier {
                                         snapshot[5] = Boolean.FALSE;
                                     }
                                 }
+                                ensurePendingIdOnDrawHook(cachedCellCls);
                                 PENDING_ID_CELLS.put(cell, new PendingBind(target, msgObj, snapshot));
-                            } else {
+                                hasPendingIdCells = true;
+                            } else if (hasPendingIdCells) {
                                 PENDING_ID_CELLS.remove(cell);
+                                hasPendingIdCells = !PENDING_ID_CELLS.isEmpty();
                             }
                         } catch (Throwable ignored) {
                         }
-                    }
-                });
-            }
-
-            Method onDrawMethod = ReflectHelper.findMethodExactIfExists(cellCls, "onDraw", Canvas.class);
-            if (onDrawMethod != null) {
-                HMethod.hookMethod(onDrawMethod, new BaseMethodHook() {
-                    @Override
-                    protected void beforeMethod(MethodHookParam param) {
-                        if (PENDING_ID_CELLS.isEmpty()) return;
-                        Object cell = param.thisObject;
-                        if (!(cell instanceof View)) return;
-                        PendingBind pb = PENDING_ID_CELLS.get(cell);
-                        if (pb == null) return;
-                        checkPendingCellIdConfirmed((View) cell, pb);
                     }
                 });
             }
@@ -219,22 +229,51 @@ public class MessageTimeModifier {
         }
     }
 
+    private static void ensurePendingIdOnDrawHook(Class<?> cellCls) {
+        if (pendingOnDrawHooked || cellCls == null) return;
+        synchronized (MessageTimeModifier.class) {
+            if (pendingOnDrawHooked) return;
+            pendingOnDrawHooked = true;
+            try {
+                Method onDrawMethod = ReflectHelper.findMethodExactIfExists(cellCls, "onDraw", Canvas.class);
+                if (onDrawMethod != null) {
+                    HMethod.hookMethod(onDrawMethod, new BaseMethodHook() {
+                        @Override
+                        protected void beforeMethod(MethodHookParam param) {
+                            if (!hasPendingIdCells) return;
+                            Object cell = param.thisObject;
+                            if (!(cell instanceof View)) return;
+                            PendingBind pb = PENDING_ID_CELLS.get(cell);
+                            if (pb == null) return;
+                            checkPendingCellIdConfirmed((View) cell, pb);
+                        }
+                    });
+                }
+            } catch (Throwable t) {
+                Logger.e(t);
+            }
+        }
+    }
+
     private static void checkPendingCellIdConfirmed(View cellView, PendingBind pb) {
         try {
             Object curMsg = readCurrentMessageObject(cellView);
             if (curMsg != null && curMsg != pb.msgObj) {
                 PENDING_ID_CELLS.remove(cellView);
+                hasPendingIdCells = !PENDING_ID_CELLS.isEmpty();
                 return;
             }
             Object targetMsg = curMsg != null ? curMsg : pb.msgObj;
             TLRPC.Message owner = new MessageObject(targetMsg).getMessageOwner();
             if (owner.get_Message() == null) {
                 PENDING_ID_CELLS.remove(cellView);
+                hasPendingIdCells = !PENDING_ID_CELLS.isEmpty();
                 return;
             }
             int curId = owner.getId();
             if (curId > 0) {
                 PENDING_ID_CELLS.remove(cellView);
+                hasPendingIdCells = !PENDING_ID_CELLS.isEmpty();
                 cellView.post(() -> rebindCellForConfirmedId(cellView, pb));
             }
         } catch (Throwable ignored) {
@@ -569,11 +608,7 @@ public class MessageTimeModifier {
             if (customTimeActive) {
                 int date = message.getDate();
                 if (date > 0 && date < 0x7ffffff0) {
-                    boolean is24Hour = true;
-                    try {
-                        Context ctx = cellObject instanceof View ? ((View) cellObject).getContext() : Utils.getCurrentActivity();
-                        if (ctx != null) is24Hour = DateFormat.is24HourFormat(ctx);
-                    } catch (Throwable ignored) {}
+                    boolean is24Hour = DateTimeFormatHooks.isDevice24HourCached();
                     String formatted = MessageTimeConfig.formatEpochSeconds(
                             customTimeState, date, is24Hour, java.util.Locale.getDefault());
                     if (formatted != null && !formatted.isEmpty()) {
@@ -588,7 +623,10 @@ public class MessageTimeModifier {
             }
 
             if (shouldDisplayMessageId(id, msgId, hasDeletedFlag)) {
-                PENDING_ID_CELLS.remove(cellObject);
+                if (hasPendingIdCells) {
+                    PENDING_ID_CELLS.remove(cellObject);
+                    hasPendingIdCells = !PENDING_ID_CELLS.isEmpty();
+                }
                 prependTimeSpannable(cellObject, new SpannableStringBuilder("ID " + msgId), new IdPrefixMarker());
             } else if (hasDeletedFlag) {
                 DeletedMessagesConfig.Snapshot cfg = DeletedMessagesConfig.load();
@@ -602,7 +640,10 @@ public class MessageTimeModifier {
                 int badgeColor = DeletedMessagesConfig.resolveBadgeColor(cfg.colorPreset);
                 SpannableStringBuilder badge = DeletedBadgeRenderer.buildBadgeSpannable(
                         Translator.get(Keys.Deleted), cfg.badgeParts, deletedAtMs, badgeColor);
-                PENDING_ID_CELLS.remove(cellObject);
+                if (hasPendingIdCells) {
+                    PENDING_ID_CELLS.remove(cellObject);
+                    hasPendingIdCells = !PENDING_ID_CELLS.isEmpty();
+                }
                 prependTimeSpannable(cellObject, badge, new DeletedBadgeMarker());
             }
 

@@ -71,6 +71,9 @@ public final class PeerBadges {
 
     private static volatile boolean initialized = false;
     private static volatile int badgeCacheGen = 1;
+    private static volatile Class<?> cachedAvatarDrawableClass;
+    private static volatile boolean avatarDrawableClassChecked = false;
+    private static volatile boolean hasProfileHeaderContainers = false;
     private static final ThreadLocal<Integer> STORY_DRAW_DEPTH = new ThreadLocal<>();
     private static final ThreadLocal<Integer> SET_USER_OR_CHAT_DEPTH = new ThreadLocal<>();
     private static final ThreadLocal<Boolean> IN_PROFILE_APPLY = new ThreadLocal<>();
@@ -374,9 +377,19 @@ public final class PeerBadges {
             HMethod.hookMethod(masterSetImage, new BaseMethodHook() {
                 @Override
                 protected void beforeMethod(MethodHookParam param) {
-                    if (param.thisObject == null) return;
+                    Object ir = param.thisObject;
+                    if (ir == null) return;
                     Integer depth = SET_USER_OR_CHAT_DEPTH.get();
                     if (depth != null && depth > 0) return;
+
+                    PeerBadgeSnapshotExtractor.ensureImageReceiverReflection(ir);
+                    View parentView = PeerBadgeSnapshotExtractor.readImageReceiverParentView(ir);
+                    if (parentView != null) {
+                        Class<?> msgCellCls = PeerBadgeSnapshotExtractor.getChatMessageCellClass();
+                        if (msgCellCls != null && msgCellCls.isInstance(parentView)) {
+                            return;
+                        }
+                    }
 
                     Object imgLoc = (param.args != null && param.args.length > 0) ? param.args[0] : null;
                     Object thumbLoc = (param.args != null && param.args.length > 2) ? param.args[2] : null;
@@ -395,9 +408,9 @@ public final class PeerBadges {
                         // Covers direct avatar loads (setImage(..., thumb, userOrChat)) and
                         // ImageReceiver#setBackupImage() attach reloads where thumb is strippedBitmap
                         // (BitmapDrawable) rather than AvatarDrawable.
-                        IMAGE_RECEIVER_PEER_ID.put(param.thisObject, parentDialogId);
+                        IMAGE_RECEIVER_PEER_ID.put(ir, parentDialogId);
                     } else if (action == BIND_REMOVE) {
-                        IMAGE_RECEIVER_PEER_ID.remove(param.thisObject);
+                        IMAGE_RECEIVER_PEER_ID.remove(ir);
                     }
                 }
             });
@@ -417,6 +430,16 @@ public final class PeerBadges {
 
                 Object ir = param.thisObject;
                 if (ir == null) return;
+
+                PeerBadgeSnapshotExtractor.ensureImageReceiverReflection(ir);
+                View parentView = PeerBadgeSnapshotExtractor.readImageReceiverParentView(ir);
+                if (parentView != null) {
+                    Class<?> msgCellCls = PeerBadgeSnapshotExtractor.getChatMessageCellClass();
+                    if (msgCellCls != null && msgCellCls.isInstance(parentView)) {
+                        return;
+                    }
+                }
+
                 Long dialogIdObj = IMAGE_RECEIVER_PEER_ID.get(ir);
                 if (dialogIdObj == null) return;
                 long dialogId = dialogIdObj;
@@ -426,8 +449,6 @@ public final class PeerBadges {
                         ? (Canvas) param.args[0] : null;
                 if (canvas == null) return;
 
-                PeerBadgeSnapshotExtractor.ensureImageReceiverReflection(ir);
-                View parentView = PeerBadgeSnapshotExtractor.readImageReceiverParentView(ir);
                 if (!isDrawableAvatarHost(parentView, ir)) return;
 
                 float alpha = PeerBadgeSnapshotExtractor.readImageReceiverAlpha(ir);
@@ -542,13 +563,15 @@ public final class PeerBadges {
         if (profileCls != null && cls.getEnclosingClass() == profileCls) {
             return true;
         }
-        ViewParent vp = parentView.getParent();
-        if (vp instanceof ViewGroup && PROFILE_HEADER_CONTAINERS.containsKey(vp)) {
-            return true;
-        }
-        ViewParent vpp = vp != null ? vp.getParent() : null;
-        if (vpp instanceof ViewGroup && PROFILE_HEADER_CONTAINERS.containsKey(vpp)) {
-            return true;
+        if (hasProfileHeaderContainers) {
+            ViewParent vp = parentView.getParent();
+            if (vp instanceof ViewGroup && PROFILE_HEADER_CONTAINERS.containsKey(vp)) {
+                return true;
+            }
+            ViewParent vpp = vp != null ? vp.getParent() : null;
+            if (vpp instanceof ViewGroup && PROFILE_HEADER_CONTAINERS.containsKey(vpp)) {
+                return true;
+            }
         }
 
         // Exclude top Story bar (DialogStoriesCell$StoryCell) and ProfileStoriesView on both
@@ -650,7 +673,16 @@ public final class PeerBadges {
 
     private static boolean isAvatarDrawable(Object obj) {
         if (!(obj instanceof Drawable)) return false;
-        Class<?> adCls = ClassLoad.getClass(ClassNames.AVATAR_DRAWABLE, Utils.classLoader, false);
+        Class<?> adCls = cachedAvatarDrawableClass;
+        if (adCls == null && !avatarDrawableClassChecked) {
+            adCls = ClassLoad.getClass(ClassNames.AVATAR_DRAWABLE, Utils.classLoader, false);
+            if (adCls != null) {
+                cachedAvatarDrawableClass = adCls;
+                avatarDrawableClassChecked = true;
+            } else if (Utils.classLoader != null) {
+                avatarDrawableClassChecked = true;
+            }
+        }
         if (adCls != null) {
             return adCls.isInstance(obj);
         }
@@ -830,6 +862,7 @@ public final class PeerBadges {
             }
             ViewGroup contentView = (ViewGroup) anchorParentCandidate.getParent();
             PROFILE_HEADER_CONTAINERS.put(contentView, Boolean.TRUE);
+            hasProfileHeaderContainers = true;
 
             Config cfg = PeerBadgesConfig.getCached();
             List<ResolvedBadge> pills = resolveProfilePillsForProfile(profileObj, cfg);

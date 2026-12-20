@@ -61,6 +61,18 @@ final class BubbleSideButtonHost {
         return !ACTIONS.isEmpty();
     }
 
+    static boolean hasAnyGloballyEnabledAction() {
+        List<BubbleSideButton.Action> snapshot = ACTIONS;
+        for (int i = 0, n = snapshot.size(); i < n; i++) {
+            try {
+                if (snapshot.get(i).isGloballyEnabled()) {
+                    return true;
+                }
+            } catch (Throwable ignored) {}
+        }
+        return false;
+    }
+
     static void register(BubbleSideButton.Action action) {
         if (action == null || action.getId() == null || action.getId().trim().isEmpty()) {
             return;
@@ -96,34 +108,43 @@ final class BubbleSideButtonHost {
     static void onAfterCellDraw(View cell, Canvas canvas) {
         List<BubbleSideButton.Action> snapshot = ACTIONS;
         if (snapshot.isEmpty() || cell == null || canvas == null) return;
+        if (!hasAnyGloballyEnabledAction()) {
+            clearCellSlots(cell);
+            return;
+        }
         if (MessageBubblePipeline.isOverlaysSuppressed(cell)) {
-            clearCellSlots(cell);
-            return;
-        }
-
-        DrawResources r = res();
-        MessageBubbleReflect.readNativeSideButtonInfo(cell, r.sideInfo);
-        if (r.sideInfo.hideByQuickShare) {
-            clearCellSlots(cell);
-            return;
-        }
-
-        MessageBubbleReflect.getCellBackgroundBounds(cell, r.bgRect);
-        Context ctx = cell.getContext();
-        int w = cell.getWidth();
-        float padTop = MessageBubbleReflect.getPaddingTopAnimated(cell);
-        int h = Math.max(0, cell.getHeight() - Math.round(padTop));
-        float minW = MessageBubblePipeline.dpf(ctx, MIN_BUBBLE_WIDTH_DP);
-        float minH = MessageBubblePipeline.dpf(ctx, MIN_BUBBLE_HEIGHT_DP);
-        if (w <= 0 || h <= 0
-                || r.bgRect.right <= r.bgRect.left + minW
-                || r.bgRect.bottom <= r.bgRect.top + minH) {
             clearCellSlots(cell);
             return;
         }
 
         Object rawMsgObj = MessageBubblePipeline.getCellMessageObject(cell);
         if (rawMsgObj == null) {
+            clearCellSlots(cell);
+            return;
+        }
+
+        DrawResources r = res();
+        r.visibleActions.clear();
+        r.visibleStates.clear();
+        for (int i = 0, n = snapshot.size(); i < n; i++) {
+            BubbleSideButton.Action action = snapshot.get(i);
+            try {
+                if (!action.isGloballyEnabled()) continue;
+                BubbleSideButton.ButtonState state = action.evaluate(cell, rawMsgObj);
+                if (state != null) {
+                    r.visibleActions.add(action);
+                    r.visibleStates.add(state);
+                }
+            } catch (Throwable ignored) {}
+        }
+        int count = r.visibleActions.size();
+        if (count == 0) {
+            clearCellSlots(cell);
+            return;
+        }
+
+        MessageBubbleReflect.readNativeSideButtonInfo(cell, r.sideInfo);
+        if (r.sideInfo.hideByQuickShare) {
             clearCellSlots(cell);
             return;
         }
@@ -139,20 +160,16 @@ final class BubbleSideButtonHost {
             return;
         }
 
-        r.visibleActions.clear();
-        r.visibleStates.clear();
-        for (int i = 0, n = snapshot.size(); i < n; i++) {
-            BubbleSideButton.Action action = snapshot.get(i);
-            try {
-                BubbleSideButton.ButtonState state = action.evaluate(cell, rawMsgObj);
-                if (state != null) {
-                    r.visibleActions.add(action);
-                    r.visibleStates.add(state);
-                }
-            } catch (Throwable ignored) {}
-        }
-        int count = r.visibleActions.size();
-        if (count == 0) {
+        MessageBubbleReflect.getCellBackgroundBounds(cell, r.bgRect);
+        Context ctx = cell.getContext();
+        int w = cell.getWidth();
+        float padTop = MessageBubbleReflect.getPaddingTopAnimated(cell);
+        int h = Math.max(0, cell.getHeight() - Math.round(padTop));
+        float minW = MessageBubblePipeline.dpf(ctx, MIN_BUBBLE_WIDTH_DP);
+        float minH = MessageBubblePipeline.dpf(ctx, MIN_BUBBLE_HEIGHT_DP);
+        if (w <= 0 || h <= 0
+                || r.bgRect.right <= r.bgRect.left + minW
+                || r.bgRect.bottom <= r.bgRect.top + minH) {
             clearCellSlots(cell);
             return;
         }

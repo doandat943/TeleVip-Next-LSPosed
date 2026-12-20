@@ -33,6 +33,7 @@ public class ClassLoad {
     private static final Class<?> MISSING_CLASS = Void.TYPE;
     private static volatile ClassLoader primaryLoader;
     private static volatile ConcurrentHashMap<String, Class<?>> primaryCache;
+    private static volatile ConcurrentHashMap<String, Class<?>> primaryRawCache;
     private static volatile ClientObfuscationData lastMappingEpoch;
     private static final ConcurrentHashMap<String, TlDiscriminator> DISC_CACHE = new ConcurrentHashMap<>();
     private static final ConcurrentHashMap<Class<?>, ConcurrentHashMap<String, Object>> DISC_FIELD_CACHE =
@@ -91,14 +92,28 @@ public class ClassLoad {
 
     public static Class<?> getClass(String name, ClassLoader classLoader, boolean log) {
         if (name == null) return null;
+        syncMappingEpoch();
+        if (classLoader != null && classLoader == primaryLoader) {
+            ConcurrentHashMap<String, Class<?>> rawCache = primaryRawCache;
+            if (rawCache != null) {
+                Class<?> rawHit = rawCache.get(name);
+                if (rawHit != null) {
+                    return rawHit == MISSING_CLASS ? null : rawHit;
+                }
+            }
+        }
         String resolved = Obfuscate.getClassName(name);
         if (resolved == null) return null;
 
-        syncMappingEpoch();
         Map<String, Class<?>> loaderCache = getLoaderCache(classLoader);
+        ConcurrentHashMap<String, Class<?>> rawCache = (classLoader != null && classLoader == primaryLoader)
+                ? primaryRawCache : null;
 
         Class<?> cached = loaderCache.get(resolved);
         if (cached != null) {
+            if (rawCache != null) {
+                rawCache.putIfAbsent(name, cached);
+            }
             return cached == MISSING_CLASS ? null : cached;
         }
 
@@ -110,8 +125,14 @@ public class ClassLoad {
 
             if (cls != null) {
                 loaderCache.put(resolved, cls);
+                if (rawCache != null) {
+                    rawCache.putIfAbsent(name, cls);
+                }
             } else {
                 loaderCache.put(resolved, MISSING_CLASS);
+                if (rawCache != null) {
+                    rawCache.putIfAbsent(name, MISSING_CLASS);
+                }
                 if (log || !name.equals(resolved)) {
                     synchronized (RUNTIME_CLASS_MISSES) {
                         if (RUNTIME_CLASS_MISSES.size() < MAX_RUNTIME_MISSES) {
@@ -145,6 +166,7 @@ public class ClassLoad {
                 if (current != lastMappingEpoch) {
                     cache.clear();
                     primaryCache = null;
+                    primaryRawCache = null;
                     primaryLoader = null;
                     DISC_CACHE.clear();
                     lastMappingEpoch = current;
@@ -163,6 +185,7 @@ public class ClassLoad {
                 ConcurrentHashMap<String, Class<?>> pc = new ConcurrentHashMap<>();
                 cache.put(classLoader, pc);
                 primaryCache = pc;
+                primaryRawCache = new ConcurrentHashMap<>();
                 primaryLoader = classLoader;
                 return pc;
             }

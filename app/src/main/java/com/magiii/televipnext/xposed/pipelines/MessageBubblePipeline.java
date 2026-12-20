@@ -304,8 +304,12 @@ public final class MessageBubblePipeline {
         ensureOnDrawHook();
         ensureOverlaysHook();
         ensureBackgroundDrawHooks();
-        ensureBackgroundBoundsHooks();
         ensureTouchHook();
+    }
+
+    private static void ensureMaskingSupportHooks() {
+        if (!externalDrawHookInstalled) ensureExternalDrawHooks();
+        if (!boundsHookInstalled) ensureBackgroundBoundsHooks();
     }
 
     public static void registerOverlayDecorator(CellOverlayDecorator decorator) {
@@ -883,7 +887,7 @@ public final class MessageBubblePipeline {
                                 continue;
                             }
                             if (action == BG_SKIP) {
-                                if (!externalDrawHookInstalled) ensureExternalDrawHooks();
+                                ensureMaskingSupportHooks();
                                 param.setResult(returnsBoolean ? Boolean.FALSE : null);
                                 return;
                             }
@@ -1005,7 +1009,7 @@ public final class MessageBubblePipeline {
                             continue;
                         }
                         if (targetH >= 0) {
-                            if (!externalDrawHookInstalled) ensureExternalDrawHooks();
+                            ensureMaskingSupportHooks();
                             int w = View.MeasureSpec.getSize(wSpec);
                             if (w > 0 && MessageBubbleReflect.invokeSetMeasuredDimension(cell, w, targetH)) {
                                 // Short-circuit Telegram's heavy ChatMessageCell#onMeasure completely
@@ -1068,7 +1072,7 @@ public final class MessageBubblePipeline {
                                     continue;
                                 }
                                 if (skip) {
-                                    if (!externalDrawHookInstalled) ensureExternalDrawHooks();
+                                    ensureMaskingSupportHooks();
                                     // Do NOT increment depth: ModernXposed skips afterMethod on early return
                                     param.setResult(null);
                                     return;
@@ -1141,7 +1145,7 @@ public final class MessageBubblePipeline {
                 @Override
                 protected void afterMethod(MethodHookParam param) {
                     if (Boolean.TRUE.equals(param.getResult())) return;
-                    if (!BubbleSideButtonHost.hasRegisteredActions()) return;
+                    if (!BubbleSideButtonHost.hasAnyGloballyEnabledAction()) return;
                     if (!(param.thisObject instanceof View)) return;
                     View cell = (View) param.thisObject;
                     if (cell == LAST_ONDRAW_OUTBOUNDS_CELL.get()) return;
@@ -1155,7 +1159,7 @@ public final class MessageBubblePipeline {
             HMethod.hookMethod(drawOutbounds, new BaseMethodHook() {
                 @Override
                 protected void afterMethod(MethodHookParam param) {
-                    if (!BubbleSideButtonHost.hasRegisteredActions()) return;
+                    if (!BubbleSideButtonHost.hasAnyGloballyEnabledAction()) return;
                     if (!(param.thisObject instanceof View)) return;
                     if (param.args == null || param.args.length != 1 || !(param.args[0] instanceof Canvas)) {
                         return;
@@ -1388,7 +1392,7 @@ public final class MessageBubblePipeline {
             HMethod.hookMethod(onTouch, new BaseMethodHook() {
                 @Override
                 protected void beforeMethod(MethodHookParam param) {
-                    boolean hasSideBtns = BubbleSideButtonHost.hasRegisteredActions();
+                    boolean hasSideBtns = BubbleSideButtonHost.hasAnyGloballyEnabledAction();
                     if ((RENDER_INTERCEPTORS.isEmpty() && !hasSideBtns) || !(param.thisObject instanceof View)) {
                         return;
                     }

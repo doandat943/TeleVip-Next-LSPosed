@@ -63,14 +63,9 @@ public final class VaultMediaHooks {
                 @Override
                 protected void afterMethod(MethodHookParam param) {
                     try {
+                        if (!VaultDatabase.hasAnyCachedMedia()) return;
                         if (VaultMediaStore.isResolvingMediaPath()) return;
                         if (param.args == null || param.args.length == 0 || param.args[0] == null) return;
-
-                        Object result = param.getResult();
-                        if (result instanceof File) {
-                            File existing = (File) result;
-                            if (existing.isFile() && existing.length() > 0L) return;
-                        }
 
                         Object rawMsg = param.args[0];
                         int msgId = MappedReflect.getInt(rawMsg, "TLRPC$Message", "id", 0);
@@ -89,6 +84,12 @@ public final class VaultMediaHooks {
 
                         String cachedPath = VaultDatabase.getCachedMediaPath(account, dialogId, msgId, isChannel);
                         if (cachedPath.isEmpty()) return;
+
+                        Object result = param.getResult();
+                        if (result instanceof File) {
+                            File existing = (File) result;
+                            if (existing.isFile() && existing.length() > 0L) return;
+                        }
 
                         File vaultFile = new File(cachedPath);
                         if (vaultFile.isFile() && vaultFile.length() > 0L) {

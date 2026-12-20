@@ -31,6 +31,11 @@ import java.util.regex.Pattern;
 public final class DateTimeFormatHooks {
 
     private static volatile boolean hooked = false;
+    private static final long SYSTEM_PREF_CACHE_TTL_NS = 5_000_000_000L;
+    private static volatile long last24HourCheckNs = 0L;
+    private static volatile boolean cachedIs24Hour = true;
+    private static volatile long lastLocaleCheckNs = 0L;
+    private static volatile Locale cachedLocale = null;
 
     private static final ThreadLocal<Integer> FORMAT_DEPTH = new ThreadLocal<>();
 
@@ -115,7 +120,7 @@ public final class DateTimeFormatHooks {
                             long millis = extractMillis(param.args != null && param.args.length > 0 ? param.args[0] : null);
                             if (millis < MessageTimeConfig.MIN_WALL_CLOCK_MILLIS) return;
                             String formatted = formatAppTimestamp(
-                                    st, millis, (String) res, isDevice24Hour(), resolveFormattingLocale());
+                                    st, millis, (String) res, isDevice24HourCached(), resolveFormattingLocale());
                             if (formatted != null && !formatted.isEmpty()) {
                                 param.setResult(formatted);
                             }
@@ -139,6 +144,18 @@ public final class DateTimeFormatHooks {
         return -1L;
     }
 
+    static boolean isDevice24HourCached() {
+        long nowNs = System.nanoTime();
+        long prevNs = last24HourCheckNs;
+        if (prevNs != 0L && (nowNs - prevNs) < SYSTEM_PREF_CACHE_TTL_NS) {
+            return cachedIs24Hour;
+        }
+        boolean val = isDevice24Hour();
+        cachedIs24Hour = val;
+        last24HourCheckNs = nowNs;
+        return val;
+    }
+
     private static boolean isDevice24Hour() {
         try {
             Context ctx = HostApplicationContext.getApplicationContext();
@@ -149,11 +166,21 @@ public final class DateTimeFormatHooks {
     }
 
     private static Locale resolveFormattingLocale() {
+        long nowNs = System.nanoTime();
+        Locale prev = cachedLocale;
+        if (prev != null && (nowNs - lastLocaleCheckNs) < SYSTEM_PREF_CACHE_TTL_NS) {
+            return prev;
+        }
+        Locale resolved = null;
         try {
-            Locale loc = Translator.getCurrentLocale();
-            if (loc != null) return loc;
+            resolved = Translator.getCurrentLocale();
         } catch (Throwable ignored) {}
-        return Locale.getDefault();
+        if (resolved == null) {
+            resolved = Locale.getDefault();
+        }
+        cachedLocale = resolved;
+        lastLocaleCheckNs = nowNs;
+        return resolved;
     }
 
     /**
@@ -253,12 +280,36 @@ public final class DateTimeFormatHooks {
         if (value == null || value.isEmpty()) return DateFormatType.UNKNOWN;
 
         String v = value.trim();
-        if (NUMERIC_DATE_PATTERN.matcher(v).matches()) {
+        int len = v.length();
+        if (len == 0) return DateFormatType.UNKNOWN;
+
+        boolean hasColon = false;
+        boolean hasDotOrSlash = false;
+        boolean hasDigit = false;
+        for (int i = 0; i < len; i++) {
+            char c = v.charAt(i);
+            if (c == ':') {
+                hasColon = true;
+            } else if (c == '.' || c == '/') {
+                hasDotOrSlash = true;
+            } else if ((c >= '0' && c <= '9')
+                    || (c >= '\u0660' && c <= '\u0669')
+                    || (c >= '\u06F0' && c <= '\u06F9')) {
+                hasDigit = true;
+            }
+        }
+        if (!hasDigit) {
+            return DateFormatType.UNKNOWN;
+        }
+        if (hasColon && !hasDotOrSlash && isSimpleAsciiTimeOnly(v)) {
+            return DateFormatType.TIME_ONLY;
+        }
+        if (hasDotOrSlash && NUMERIC_DATE_PATTERN.matcher(v).matches()) {
             return DateFormatType.NUMERIC_DATE;
         }
 
-        boolean hasTime = HAS_TIME_PATTERN.matcher(v).matches();
-        String withoutTime = STRIP_TIME_PATTERN.matcher(v).replaceAll("").trim();
+        boolean hasTime = hasColon && HAS_TIME_PATTERN.matcher(v).matches();
+        String withoutTime = hasTime ? STRIP_TIME_PATTERN.matcher(v).replaceAll("").trim() : v;
 
         boolean hasYear = HAS_YEAR_PATTERN.matcher(withoutTime).matches();
         boolean hasDay = HAS_DAY_PATTERN.matcher(withoutTime).matches();
@@ -275,5 +326,36 @@ public final class DateTimeFormatHooks {
         }
 
         return DateFormatType.UNKNOWN;
+    }
+
+    private static boolean isSimpleAsciiTimeOnly(String v) {
+        int len = v.length();
+        int i = 0;
+        int hDigits = 0;
+        while (i < len && isAsciiDigit(v.charAt(i))) {
+            hDigits++;
+            i++;
+        }
+        if (hDigits < 1 || hDigits > 2 || i >= len || v.charAt(i) != ':') return false;
+        i++;
+        if (i + 2 > len || !isAsciiDigit(v.charAt(i)) || !isAsciiDigit(v.charAt(i + 1))) return false;
+        i += 2;
+        if (i < len && v.charAt(i) == ':') {
+            i++;
+            if (i + 2 > len || !isAsciiDigit(v.charAt(i)) || !isAsciiDigit(v.charAt(i + 1))) return false;
+            i += 2;
+        }
+        if (i == len) return true;
+        while (i < len && (v.charAt(i) == ' ' || v.charAt(i) == '\u00A0' || v.charAt(i) == '\u202F')) {
+            i++;
+        }
+        if (i + 2 != len) return false;
+        char c0 = v.charAt(i);
+        char c1 = v.charAt(i + 1);
+        return (c0 == 'A' || c0 == 'a' || c0 == 'P' || c0 == 'p') && (c1 == 'M' || c1 == 'm');
+    }
+
+    private static boolean isAsciiDigit(char c) {
+        return c >= '0' && c <= '9';
     }
 }

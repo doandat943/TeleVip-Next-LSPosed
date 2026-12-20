@@ -52,11 +52,25 @@ public final class ReadingCheckpointRenderer {
 
     static final int POSITION_FLAG_BOTTOM = 8;
     private static final int DIVIDER_HEIGHT_DP = 36;
+    private static final int TAG_LIST_ENTRY = 0x54565243;
 
     private static volatile boolean initialized = false;
     private static volatile Class<?> cachedMsgCellClass;
 
-    private static final Map<ViewGroup, WeakReference<Object>> LIST_TO_CHAT =
+    private static final class ListChatEntry {
+        final WeakReference<Object> chatRef;
+        int account;
+        long dialogId;
+        long topicId;
+        int cachedEpoch = Integer.MIN_VALUE;
+        ReadingCheckpoint cachedCheckpoint;
+
+        ListChatEntry(Object chat) {
+            this.chatRef = new WeakReference<>(chat);
+        }
+    }
+
+    private static final Map<ViewGroup, ListChatEntry> LIST_TO_CHAT =
             Collections.synchronizedMap(new WeakHashMap<>());
     private static final Set<Method> HOOKED_OFFSET_METHODS =
             Collections.synchronizedSet(new HashSet<>());
@@ -112,12 +126,17 @@ public final class ReadingCheckpointRenderer {
      */
     public static void notifyCheckpointChanged(int account, long dialogId, long topicId) {
         MainThread.post(() -> {
+            boolean hasAny = MessageBookmarksStore.hasAnyCheckpoints();
             List<ViewGroup> targets = new ArrayList<>();
             synchronized (LIST_TO_CHAT) {
-                for (Map.Entry<ViewGroup, WeakReference<Object>> e : LIST_TO_CHAT.entrySet()) {
+                for (Map.Entry<ViewGroup, ListChatEntry> e : LIST_TO_CHAT.entrySet()) {
                     ViewGroup lv = e.getKey();
-                    Object chat = e.getValue() != null ? e.getValue().get() : null;
+                    ListChatEntry entry = e.getValue();
+                    Object chat = entry != null ? entry.chatRef.get() : null;
                     if (lv == null || chat == null) continue;
+                    if (hasAny) {
+                        ensureListHooks(lv);
+                    }
                     try {
                         ChatActivity ca = new ChatActivity(chat);
                         if (ca.getCurrentAccount() == account
@@ -144,12 +163,21 @@ public final class ReadingCheckpointRenderer {
             Object lvObj = MappedReflect.getObject(chatActivity, "ChatActivity", "chatListView");
             if (!(lvObj instanceof ViewGroup)) return;
             ViewGroup listView = (ViewGroup) lvObj;
-            LIST_TO_CHAT.put(listView, new WeakReference<>(chatActivity));
-            hookListItemDecorationOffsets(listView);
-            hookListDispatchDraw(listView);
+            ListChatEntry entry = new ListChatEntry(chatActivity);
+            listView.setTag(TAG_LIST_ENTRY, entry);
+            LIST_TO_CHAT.put(listView, entry);
+            if (MessageBookmarksStore.hasAnyCheckpoints()) {
+                ensureListHooks(listView);
+            }
         } catch (Throwable t) {
             Logger.e(t);
         }
+    }
+
+    private static void ensureListHooks(ViewGroup listView) {
+        if (listView == null) return;
+        hookListItemDecorationOffsets(listView);
+        hookListDispatchDraw(listView);
     }
 
     private static void hookListItemDecorationOffsets(ViewGroup listView) {
@@ -209,14 +237,28 @@ public final class ReadingCheckpointRenderer {
 
     private static ReadingCheckpoint resolveCheckpointForList(ViewGroup listView) {
         if (listView == null) return null;
-        WeakReference<Object> ref = LIST_TO_CHAT.get(listView);
-        Object chat = ref != null ? ref.get() : null;
+        Object tag = listView.getTag(TAG_LIST_ENTRY);
+        ListChatEntry entry = tag instanceof ListChatEntry ? (ListChatEntry) tag : LIST_TO_CHAT.get(listView);
+        if (entry == null) return null;
+        int epoch = MessageBookmarksStore.getCheckpointEpoch();
+        if (entry.cachedEpoch == epoch && entry.dialogId != 0L) {
+            return entry.cachedCheckpoint;
+        }
+        Object chat = entry.chatRef.get();
         if (chat == null) return null;
         try {
-            ChatActivity ca = new ChatActivity(chat);
-            long dialogId = ca.getDialogId();
-            if (dialogId == 0L) return null;
-            return MessageBookmarksStore.getCheckpoint(ca.getCurrentAccount(), dialogId, ca.getTopicId());
+            if (entry.dialogId == 0L) {
+                ChatActivity ca = new ChatActivity(chat);
+                long dialogId = ca.getDialogId();
+                if (dialogId == 0L) return null;
+                entry.account = ca.getCurrentAccount();
+                entry.dialogId = dialogId;
+                entry.topicId = ca.getTopicId();
+            }
+            ReadingCheckpoint cp = MessageBookmarksStore.getCheckpoint(entry.account, entry.dialogId, entry.topicId);
+            entry.cachedCheckpoint = cp;
+            entry.cachedEpoch = epoch;
+            return cp;
         } catch (Throwable ignored) {
             return null;
         }

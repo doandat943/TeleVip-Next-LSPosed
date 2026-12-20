@@ -91,6 +91,11 @@ public final class TranslatorHooks {
     private static final int TELEGRAM_MAX_BATCH_CHARS = 20_000;
 
     private static volatile boolean initialized = false;
+    private static volatile boolean coreHooksInstalled = false;
+    private static volatile boolean composeHooksInstalled = false;
+    private static volatile boolean bubbleQuickInstalled = false;
+    private static volatile boolean setMsgBindHookInstalled = false;
+    private static volatile boolean inlineScopeHooksInstalled = false;
 
     private static final Map<Object, Boolean> BYPASS_TRANSLATOR_REQS =
             Collections.synchronizedMap(new WeakHashMap<>());
@@ -119,6 +124,14 @@ public final class TranslatorHooks {
                 }
             }));
     private static final Set<String> INFLIGHT_KEYS = ConcurrentHashMap.newKeySet();
+    private static volatile boolean hasInlineTranslated = false;
+    private static volatile boolean hasInlineReverted = false;
+    private static volatile int cachedBubbleTargetAcc = Integer.MIN_VALUE;
+    private static volatile long cachedBubbleTargetDid = 0L;
+    private static volatile int cachedBubbleTargetStamp = Integer.MIN_VALUE;
+    private static volatile long cachedBubbleTargetNs = 0L;
+    private static volatile String cachedBubbleTargetVal = null;
+    private static final long BUBBLE_TARGET_LANG_TTL_NS = 1_000_000_000L;
     private static final Map<View, Object[]> LAST_BIND_ARGS = Collections.synchronizedMap(new WeakHashMap<>());
     private static final ConcurrentHashMap<Integer, Object> TC_INSTANCES = new ConcurrentHashMap<>();
     private static final ThreadLocal<InlineScope> INLINE_SCOPE = new ThreadLocal<>();
@@ -205,21 +218,58 @@ public final class TranslatorHooks {
     private TranslatorHooks() {}
 
     public static void init() {
-        if (initialized) return;
-        initialized = true;
-        try {
-            TranslatorEngine.setTelegramNativeTranslator(TranslatorHooks::translatePlainTextsViaTelegram);
-            TranslatorConfig.addListener(TranslatorEngine::clearCache);
-            AiConfig.addListener(TranslatorEngine::clearCache);
-            hookConnectionsManager();
-            hookTranslateController();
-            hookMessageTranslationMethods();
-            ActiveChatTracker.ensureInitialized();
-            hookChatMessageCellCache();
-            ComposeTranslateHooks.init();
-            BubbleQuickTranslate.init();
-        } catch (Throwable t) {
-            Logger.e(t);
+        if (!initialized) {
+            synchronized (TranslatorHooks.class) {
+                if (!initialized) {
+                    initialized = true;
+                    TranslatorEngine.setTelegramNativeTranslator(TranslatorHooks::translatePlainTextsViaTelegram);
+                    TranslatorConfig.addListener(TranslatorHooks::onConfigChanged);
+                    AiConfig.addListener(TranslatorEngine::clearCache);
+                }
+            }
+        }
+        syncActiveHooks();
+    }
+
+    private static void onConfigChanged() {
+        TranslatorEngine.clearCache();
+        syncActiveHooks();
+    }
+
+    private static void syncActiveHooks() {
+        State st = TranslatorConfig.getState();
+        if (st == null || !st.hasAnyActiveFeature()) return;
+        boolean needCore = (st.enabled || st.bilingualMode || st.alwaysShowTranslate
+                || st.forceGlobalTranslate || st.bubbleTranslateEnabled) && !coreHooksInstalled;
+        boolean needCompose = st.isComposeFeatureActive() && !composeHooksInstalled;
+        boolean needBubble = st.bubbleTranslateEnabled && !bubbleQuickInstalled;
+        boolean needBindArgs = st.bubbleTranslateEnabled && !setMsgBindHookInstalled;
+        if (!needCore && !needCompose && !needBubble && !needBindArgs) return;
+        synchronized (TranslatorHooks.class) {
+            try {
+                if ((st.enabled || st.bilingualMode || st.alwaysShowTranslate
+                        || st.forceGlobalTranslate || st.bubbleTranslateEnabled) && !coreHooksInstalled) {
+                    coreHooksInstalled = true;
+                    hookConnectionsManager();
+                    hookTranslateController();
+                    ActiveChatTracker.ensureInitialized();
+                    hookChatMessageCellCache();
+                }
+                if (st.isComposeFeatureActive() && !composeHooksInstalled) {
+                    composeHooksInstalled = true;
+                    ComposeTranslateHooks.init();
+                }
+                if (st.bubbleTranslateEnabled && !setMsgBindHookInstalled) {
+                    setMsgBindHookInstalled = true;
+                    hookChatMessageCellSetMessageObject();
+                }
+                if (st.bubbleTranslateEnabled && !bubbleQuickInstalled) {
+                    bubbleQuickInstalled = true;
+                    BubbleQuickTranslate.init();
+                }
+            } catch (Throwable t) {
+                Logger.e(t);
+            }
         }
     }
 
@@ -259,21 +309,22 @@ public final class TranslatorHooks {
                 Object req = ctx.request;
                 Object delegate = ctx.getDelegate();
                 if (req == null || delegate == null) return;
-                if (BYPASS_TRANSLATOR_REQS.remove(req) != null) return;
-
-                State snapshotState = TranslatorConfig.getMutableCopy();
-                if (!snapshotState.enabled) {
-                    // When Engine Override is off, still honor independent Bilingual Display on native
-                    // Telegram peer+id[] translate responses without altering provider or target language.
-                    if (snapshotState.bilingualMode && isTranslateTextRequest(req)) {
-                        attachNativeBilingualPassThrough(ctx, req, delegate);
-                    }
-                    return;
-                }
 
                 boolean isPlainTranslate = isTranslateTextRequest(req);
                 boolean isRichTranslate = !isPlainTranslate && isTranslateRichRequest(req);
                 if (!isPlainTranslate && !isRichTranslate) return;
+
+                if (BYPASS_TRANSLATOR_REQS.remove(req) != null) return;
+
+                State curState = TranslatorConfig.getState();
+                if (!curState.enabled) {
+                    // When Engine Override is off, still honor independent Bilingual Display on native
+                    // Telegram peer+id[] translate responses without altering provider or target language.
+                    if (curState.bilingualMode && isPlainTranslate) {
+                        attachNativeBilingualPassThrough(ctx, req, delegate);
+                    }
+                    return;
+                }
 
                 if (isRichTranslate) {
                     handleRichTranslateRequest(ctx, req, delegate);
@@ -1581,82 +1632,45 @@ public final class TranslatorHooks {
     // 5. Single-Message Inline Bubble Translate / Revert & Deep AI Translate
     // -------------------------------------------------------------------------
 
-    private static void hookMessageTranslationMethods() {
+    private static void hookChatMessageCellSetMessageObject() {
         Class<?> msgObjCls = ClassLoad.getClass(ClassNames.MESSAGE_OBJECT, Utils.classLoader, false);
-        if (msgObjCls != null) {
-            Method upd = MappedReflect.resolveMethodInHierarchy(
-                    msgObjCls, "MessageObject", "updateTranslation", boolean.class);
-            if (upd != null) {
-                cachedMoUpdateTranslation = upd;
-                moUpdateTranslationScanned = true;
-                HMethod.hookMethod(upd, new BaseMethodHook() {
-                    @Override
-                    protected void beforeMethod(MethodHookParam param) {
-                        if (!isFeatureEnabled() && !isBubbleFeatureActive()) return;
-                        pushInlineScope(param, param.thisObject);
-                    }
+        Class<?> cellCls = ClassLoad.getClass(ClassNames.CHAT_MESSAGE_CELL, Utils.classLoader, false);
+        if (cellCls == null || msgObjCls == null) return;
 
-                    @Override
-                    protected void afterMethod(MethodHookParam param) {
-                        popInlineScope(param);
-                    }
-                });
+        String mappedSetMsg = Obfuscate.getMethodName("ChatMessageCell", "setMessageObject");
+        List<Method> namedMatches = new ArrayList<>();
+        List<Method> sigMatches = new ArrayList<>();
+        for (Method m : cellCls.getDeclaredMethods()) {
+            if (Modifier.isStatic(m.getModifiers()) || m.getReturnType() != void.class) continue;
+            Class<?>[] pts = m.getParameterTypes();
+            if ((pts.length == 5 || pts.length == 6)
+                    && pts[0] == msgObjCls
+                    && pts[2] == boolean.class
+                    && pts[3] == boolean.class
+                    && pts[4] == boolean.class
+                    && (pts.length == 5 || pts[5] == boolean.class)) {
+                m.setAccessible(true);
+                sigMatches.add(m);
+                if (m.getName().equals(mappedSetMsg) || "setMessageObject".equals(m.getName())) {
+                    namedMatches.add(m);
+                }
             }
         }
-
-        Class<?> cellCls = ClassLoad.getClass(ClassNames.CHAT_MESSAGE_CELL, Utils.classLoader, false);
-        if (cellCls != null && msgObjCls != null) {
-            String mappedSetMsg = Obfuscate.getMethodName("ChatMessageCell", "setMessageObject");
-            List<Method> namedMatches = new ArrayList<>();
-            List<Method> sigMatches = new ArrayList<>();
-            for (Method m : cellCls.getDeclaredMethods()) {
-                if (Modifier.isStatic(m.getModifiers()) || m.getReturnType() != void.class) continue;
-                Class<?>[] pts = m.getParameterTypes();
-                if ((pts.length == 5 || pts.length == 6)
-                        && pts[0] == msgObjCls
-                        && pts[2] == boolean.class
-                        && pts[3] == boolean.class
-                        && pts[4] == boolean.class
-                        && (pts.length == 5 || pts[5] == boolean.class)) {
-                    m.setAccessible(true);
-                    sigMatches.add(m);
-                    if (m.getName().equals(mappedSetMsg) || "setMessageObject".equals(m.getName())) {
-                        namedMatches.add(m);
-                    }
-                }
+        List<Method> setMsgTargets = !namedMatches.isEmpty() ? namedMatches : sigMatches;
+        for (Method m : setMsgTargets) {
+            if (cachedCellSetMessageObject == null
+                    || (m.getName().equals(mappedSetMsg) && m.getParameterCount() == 6)) {
+                cachedCellSetMessageObject = m;
             }
-            List<Method> setMsgTargets = !namedMatches.isEmpty() ? namedMatches : sigMatches;
-            for (Method m : setMsgTargets) {
-                if (cachedCellSetMessageObject == null
-                        || (m.getName().equals(mappedSetMsg) && m.getParameterCount() == 6)) {
-                    cachedCellSetMessageObject = m;
-                }
-                HMethod.hookMethod(m, new BaseMethodHook() {
-                    @Override
-                    protected void beforeMethod(MethodHookParam param) {
-                        if (!isFeatureEnabled() && !isBubbleFeatureActive()) return;
-                        if (param.thisObject instanceof View && param.args != null && param.args.length >= 5) {
-                            if (cachedCellSetMessageObject == null || param.method.equals(cachedCellSetMessageObject)) {
-                                LAST_BIND_ARGS.put((View) param.thisObject, param.args.clone());
-                            }
-                            pushInlineScope(param, param.args[0]);
-                        }
-                    }
-
-                    @Override
-                    protected void afterMethod(MethodHookParam param) {
-                        popInlineScope(param);
-                    }
-                });
-            }
-
-            String drawTextName = Obfuscate.getMethodName("ChatMessageCell", "drawMessageText");
-            BaseMethodHook drawTextHook = new BaseMethodHook() {
+            HMethod.hookMethod(m, new BaseMethodHook() {
                 @Override
                 protected void beforeMethod(MethodHookParam param) {
                     if (!isFeatureEnabled() && !isBubbleFeatureActive()) return;
-                    if (param.thisObject instanceof View) {
-                        pushInlineScope(param, MessageBubblePipeline.getCellMessageObject((View) param.thisObject));
+                    if (param.thisObject instanceof View && param.args != null && param.args.length >= 5) {
+                        if (cachedCellSetMessageObject == null || param.method.equals(cachedCellSetMessageObject)) {
+                            LAST_BIND_ARGS.put((View) param.thisObject, param.args.clone());
+                        }
+                        pushInlineScope(param, param.args[0]);
                     }
                 }
 
@@ -1664,18 +1678,70 @@ public final class TranslatorHooks {
                 protected void afterMethod(MethodHookParam param) {
                     popInlineScope(param);
                 }
-            };
-            for (Method m : cellCls.getDeclaredMethods()) {
-                if (Modifier.isStatic(m.getModifiers()) || m.getReturnType() != void.class) continue;
-                String mn = m.getName();
-                if (!mn.equals(drawTextName) && !"drawMessageText".equals(mn)) continue;
-                Class<?>[] pts = m.getParameterTypes();
-                if (pts.length >= 7
-                        && containsClass(pts, Canvas.class)
-                        && containsClass(pts, ArrayList.class)) {
-                    m.setAccessible(true);
-                    HMethod.hookMethod(m, drawTextHook);
+            });
+        }
+    }
+
+    private static void ensureInlineScopeHooks() {
+        if (inlineScopeHooksInstalled) return;
+        synchronized (TranslatorHooks.class) {
+            if (inlineScopeHooksInstalled) return;
+            inlineScopeHooksInstalled = true;
+            try {
+                Class<?> msgObjCls = ClassLoad.getClass(ClassNames.MESSAGE_OBJECT, Utils.classLoader, false);
+                if (msgObjCls != null) {
+                    Method upd = MappedReflect.resolveMethodInHierarchy(
+                            msgObjCls, "MessageObject", "updateTranslation", boolean.class);
+                    if (upd != null) {
+                        cachedMoUpdateTranslation = upd;
+                        moUpdateTranslationScanned = true;
+                        HMethod.hookMethod(upd, new BaseMethodHook() {
+                            @Override
+                            protected void beforeMethod(MethodHookParam param) {
+                                if (!isFeatureEnabled() && !isBubbleFeatureActive()) return;
+                                pushInlineScope(param, param.thisObject);
+                            }
+
+                            @Override
+                            protected void afterMethod(MethodHookParam param) {
+                                popInlineScope(param);
+                            }
+                        });
+                    }
                 }
+
+                Class<?> cellCls = ClassLoad.getClass(ClassNames.CHAT_MESSAGE_CELL, Utils.classLoader, false);
+                if (cellCls != null) {
+                    String drawTextName = Obfuscate.getMethodName("ChatMessageCell", "drawMessageText");
+                    BaseMethodHook drawTextHook = new BaseMethodHook() {
+                        @Override
+                        protected void beforeMethod(MethodHookParam param) {
+                            if (!isFeatureEnabled() && !isBubbleFeatureActive()) return;
+                            if (param.thisObject instanceof View) {
+                                pushInlineScope(param, MessageBubblePipeline.getCellMessageObject((View) param.thisObject));
+                            }
+                        }
+
+                        @Override
+                        protected void afterMethod(MethodHookParam param) {
+                            popInlineScope(param);
+                        }
+                    };
+                    for (Method m : cellCls.getDeclaredMethods()) {
+                        if (Modifier.isStatic(m.getModifiers()) || m.getReturnType() != void.class) continue;
+                        String mn = m.getName();
+                        if (!mn.equals(drawTextName) && !"drawMessageText".equals(mn)) continue;
+                        Class<?>[] pts = m.getParameterTypes();
+                        if (pts.length >= 7
+                                && containsClass(pts, Canvas.class)
+                                && containsClass(pts, ArrayList.class)) {
+                            m.setAccessible(true);
+                            HMethod.hookMethod(m, drawTextHook);
+                        }
+                    }
+                }
+            } catch (Throwable t) {
+                Logger.e(t);
             }
         }
     }
@@ -1712,16 +1778,18 @@ public final class TranslatorHooks {
     }
 
     private static InlineScope resolveInlineScopeForMessage(Object rawMsgObj) {
-        if (rawMsgObj == null || (INLINE_TRANSLATED_KEYS.isEmpty() && INLINE_REVERTED_KEYS.isEmpty())) {
+        if (rawMsgObj == null || (!hasInlineTranslated && !hasInlineReverted)) {
             return null;
         }
         String key = extractMessageKey(rawMsgObj);
         if (key == null) return null;
-        String lang = INLINE_TRANSLATED_KEYS.get(key);
-        if (lang != null) {
-            return new InlineScope(true, false, lang);
+        if (hasInlineTranslated) {
+            String lang = INLINE_TRANSLATED_KEYS.get(key);
+            if (lang != null) {
+                return new InlineScope(true, false, lang);
+            }
         }
-        if (INLINE_REVERTED_KEYS.contains(key)) {
+        if (hasInlineReverted && INLINE_REVERTED_KEYS.contains(key)) {
             return new InlineScope(false, true, null);
         }
         return null;
@@ -1768,9 +1836,28 @@ public final class TranslatorHooks {
 
     static boolean isMessageInlineTranslatedByKey(String key, Object rawMsgObj) {
         if (key == null) return false;
-        if (INLINE_TRANSLATED_KEYS.containsKey(key)) return true;
-        if (INLINE_REVERTED_KEYS.contains(key)) return false;
+        if (hasInlineTranslated && INLINE_TRANSLATED_KEYS.containsKey(key)) return true;
+        if (hasInlineReverted && INLINE_REVERTED_KEYS.contains(key)) return false;
         return rawMsgObj != null && MappedReflect.getBoolean(rawMsgObj, "MessageObject", "translated", false);
+    }
+
+    static String resolveBubbleTargetLangCached(int account, long dialogId, State state, int configStamp) {
+        long nowNs = System.nanoTime();
+        String cached = cachedBubbleTargetVal;
+        if (cached != null
+                && cachedBubbleTargetAcc == account
+                && cachedBubbleTargetDid == dialogId
+                && cachedBubbleTargetStamp == configStamp
+                && (nowNs - cachedBubbleTargetNs) < BUBBLE_TARGET_LANG_TTL_NS) {
+            return cached;
+        }
+        String resolved = resolveBubbleTargetLang(account, dialogId, state);
+        cachedBubbleTargetAcc = account;
+        cachedBubbleTargetDid = dialogId;
+        cachedBubbleTargetStamp = configStamp;
+        cachedBubbleTargetNs = nowNs;
+        cachedBubbleTargetVal = resolved;
+        return resolved;
     }
 
     static String resolveBubbleTargetLang(int account, long dialogId, State state) {
@@ -1819,6 +1906,7 @@ public final class TranslatorHooks {
 
     public static void toggleInlineMessageTranslation(View cell, Object rawMsgObj) {
         if (!isBubbleFeatureActive() || rawMsgObj == null) return;
+        ensureInlineScopeHooks();
         MessageIdentity id = extractIdentity(rawMsgObj);
         if (id == null || id.tlMsg == null || id.key == null) return;
         if (INFLIGHT_KEYS.contains(id.key)) return;
@@ -1830,8 +1918,10 @@ public final class TranslatorHooks {
         // 1. Already translated -> revert cleanly back to original text
         if (isMessageInlineTranslated(rawMsgObj)) {
             INLINE_TRANSLATED_KEYS.remove(id.key);
+            hasInlineTranslated = !INLINE_TRANSLATED_KEYS.isEmpty();
             if (isNativeTranslatingDialog(id.account, id.dialogId)) {
                 INLINE_REVERTED_KEYS.add(id.key);
+                hasInlineReverted = true;
             }
             refreshCellsForMessageKey(id.key, rawMsgObj, cell);
             return;
@@ -1849,7 +1939,9 @@ public final class TranslatorHooks {
         if (configMatches && existingTwe != null && existingText != null && !existingText.isEmpty()
                 && existingLang != null && existingLang.equalsIgnoreCase(effectiveTargetLang)) {
             INLINE_REVERTED_KEYS.remove(id.key);
+            hasInlineReverted = !INLINE_REVERTED_KEYS.isEmpty();
             INLINE_TRANSLATED_KEYS.put(id.key, existingLang);
+            hasInlineTranslated = true;
             refreshCellsForMessageKey(id.key, rawMsgObj, cell);
             return;
         }
@@ -1916,10 +2008,12 @@ public final class TranslatorHooks {
                 MainThread.post(() -> {
                     INFLIGHT_KEYS.remove(id.key);
                     INLINE_REVERTED_KEYS.remove(id.key);
+                    hasInlineReverted = !INLINE_REVERTED_KEYS.isEmpty();
                     if (twe != null) {
                         MappedReflect.setObject(id.tlMsg, "TLRPC$Message", "translatedText", twe);
                         MappedReflect.setObject(id.tlMsg, "TLRPC$Message", "translatedToLanguage", effectiveTargetLang);
                         INLINE_TRANSLATED_KEYS.put(id.key, effectiveTargetLang);
+                        hasInlineTranslated = true;
                         INLINE_CONFIG_VERSIONS.put(id.key, cfgVersionAtStart);
                         refreshCellsForMessageKey(id.key, rawMsgObj, cell);
                     } else {

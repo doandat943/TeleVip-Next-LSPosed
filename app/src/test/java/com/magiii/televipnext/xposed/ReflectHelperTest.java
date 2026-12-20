@@ -165,4 +165,26 @@ public class ReflectHelperTest {
         assertEquals(0, ReflectHelper.getDeclaredMethodsSafe(null).length);
         assertTrue(ReflectHelper.getDeclaredMethodsSafe(ChildSample.class).length > 0);
     }
+
+    @Test
+    public void repeatedFieldAndHierarchyMethodLookupsReturnSameCachedMember() {
+        Field f1 = ReflectHelper.findFieldIfExists(ChildSample.class, "secret");
+        Field f2 = ReflectHelper.findFieldIfExists(ChildSample.class, "secret");
+        assertNotNull(f1);
+        assertSame(f1, f2);
+        assertNull(ReflectHelper.findFieldIfExists(ChildSample.class, "missing_x"));
+        assertNull(ReflectHelper.findFieldIfExists(ChildSample.class, "missing_x"));
+
+        java.lang.reflect.Method m1 = ReflectHelper.findMethodInHierarchy(ChildSample.class, "throwsRuntime");
+        java.lang.reflect.Method m2 = ReflectHelper.findMethodInHierarchy(ChildSample.class, "throwsRuntime");
+        assertNotNull(m1);
+        assertSame(m1, m2);
+        assertNull(ReflectHelper.findMethodInHierarchy(ChildSample.class, "doesNotExistZeroArg"));
+        assertNull(ReflectHelper.findMethodInHierarchy(ChildSample.class, "doesNotExistZeroArg"));
+
+        java.lang.reflect.Method p1 = ReflectHelper.findMethodInHierarchy(ChildSample.class, "parentMethod", int.class);
+        java.lang.reflect.Method p2 = ReflectHelper.findMethodInHierarchy(ChildSample.class, "parentMethod", int.class);
+        assertNotNull(p1);
+        assertSame(p1, p2);
+    }
 }

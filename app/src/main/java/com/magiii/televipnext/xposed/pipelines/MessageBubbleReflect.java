@@ -35,6 +35,8 @@ import java.util.concurrent.ConcurrentHashMap;
 final class MessageBubbleReflect {
 
     // Cached reflection handles
+    private static volatile Field cachedCurrentMsgObjField;
+    private static volatile boolean currentMsgObjFieldScanned = false;
     private static volatile Method cachedGetMsgObjMethod;
     private static volatile boolean getMsgObjScanned = false;
     private static volatile Method cachedSetMeasuredDimension;
@@ -119,6 +121,12 @@ final class MessageBubbleReflect {
 
     static Object getCellMessageObject(View cell) {
         if (cell == null) return null;
+        Field f = ensureCurrentMsgObjField(cell.getClass());
+        if (f != null) {
+            try {
+                return f.get(cell);
+            } catch (Throwable ignored) {}
+        }
         Method m = ensureGetMsgObjMethod(cell.getClass());
         if (m == null) return null;
         try {
@@ -126,6 +134,17 @@ final class MessageBubbleReflect {
         } catch (Throwable ignored) {
             return null;
         }
+    }
+
+    private static Field ensureCurrentMsgObjField(Class<?> cellCls) {
+        if (currentMsgObjFieldScanned) return cachedCurrentMsgObjField;
+        currentMsgObjFieldScanned = true;
+        Field f = MappedReflect.resolveField(cellCls, "ChatMessageCell", "currentMessageObject");
+        if (f != null && !Modifier.isStatic(f.getModifiers())) {
+            f.setAccessible(true);
+            cachedCurrentMsgObjField = f;
+        }
+        return cachedCurrentMsgObjField;
     }
 
     static boolean hasVisibleAvatar(View cell) {

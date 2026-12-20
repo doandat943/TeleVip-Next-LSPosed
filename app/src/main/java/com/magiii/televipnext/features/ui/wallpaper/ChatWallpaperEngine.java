@@ -55,6 +55,7 @@ public final class ChatWallpaperEngine {
     private static final String EXTRA_BEFORE_HIT = "tv_cwe_before_hit";
     private static final ThreadLocal<Boolean> IN_INTERNAL_SET_BG = new ThreadLocal<>();
     private static volatile boolean initialized = false;
+    private static volatile boolean hooksInstalled = false;
     private static volatile boolean tdMethodsResolved = false;
     private static volatile Method cachedSetBgMethod;
     private static volatile Method cachedLoadWpMethod;
@@ -102,6 +103,24 @@ public final class ChatWallpaperEngine {
         synchronized (ChatWallpaperEngine.class) {
             if (initialized) return;
             initialized = true;
+        }
+        DesignConfig.addListener(ChatWallpaperEngine::ensureHooksIfNeeded);
+        ChatWallpaperConfig.addListener(ChatWallpaperEngine::ensureHooksIfNeeded);
+        ensureHooksIfNeeded();
+    }
+
+    public static boolean isAnyWallpaperOverrideConfigured(DesignConfig.State st) {
+        return isWallpaperOverrideActive(st) || ChatWallpaperConfig.countOverrides() > 0;
+    }
+
+    private static void ensureHooksIfNeeded() {
+        if (hooksInstalled) return;
+        if (!isAnyWallpaperOverrideConfigured(DesignConfig.getState())) {
+            return;
+        }
+        synchronized (ChatWallpaperEngine.class) {
+            if (hooksInstalled) return;
+            hooksInstalled = true;
         }
         try {
             Class<?> themeCls = ClassLoad.getClass(ClassNames.THEME, Utils.classLoader, false);
@@ -230,6 +249,16 @@ public final class ChatWallpaperEngine {
      * (per-chat override takes precedence over global {@link DesignConfig.State#telegramChatWallpaperMode}).
      */
     private static BitmapDrawable resolveEffectiveChatDrawable(Object themeDelegate) {
+        boolean hasPerChat = ChatWallpaperConfig.countOverrides() > 0;
+        if (!hasPerChat) {
+            DesignConfig.State st = DesignConfig.getState();
+            if (!ChatWallpaperConfig.isOverrideGroupThemeWallpapers() || !isCustomWallpaperModeActive(st)) {
+                return null;
+            }
+            Object caObj = resolveChatActivityFromDelegate(themeDelegate);
+            if (caObj == null || new ChatActivity(caObj).getDialogId() == 0L) return null;
+            return resolveWallpaperDrawable(st, !Theme.isLight(), false);
+        }
         Object caObj = resolveChatActivityFromDelegate(themeDelegate);
         if (caObj == null) return null;
         ChatActivity ca = new ChatActivity(caObj);
@@ -357,6 +386,7 @@ public final class ChatWallpaperEngine {
      */
     public static void applyLiveToChatActivity(Object chatActivityObj) {
         if (chatActivityObj == null) return;
+        ensureHooksIfNeeded();
         ChatActivity ca = new ChatActivity(chatActivityObj);
         long dialogId = ca.getDialogId();
         int account = ca.getCurrentAccount();

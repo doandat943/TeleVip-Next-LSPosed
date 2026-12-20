@@ -113,4 +113,5 @@ dependencies {
     implementation(libs.gson)
     implementation(libs.core)
     testImplementation(libs.junit)
+    testImplementation(libs.libxposed.api)
 }

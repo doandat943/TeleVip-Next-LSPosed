@@ -156,6 +156,10 @@ public class LiquidGlass {
                     + "  }";
 
     private static volatile boolean loaded;
+    private static volatile boolean flagHooksInstalled;
+    private static volatile boolean opticalHooksInstalled;
+    private static volatile boolean headerGlassHooksInstalled;
+    private static volatile boolean bubbleHookInstalled;
     private static volatile int configGeneration = 1;
     private static volatile int lastResumedActivityGen = 0;
     private static volatile Boolean cachedSupported;
@@ -653,8 +657,11 @@ public class LiquidGlass {
     }
 
     public static void reloadFromPrefs() {
-        if (!loaded || !isSupported()) {
-            cachedSnapshot = readSnapshotFromPrefs();
+        cachedSnapshot = readSnapshotFromPrefs();
+        if (!isSupported()) {
+            return;
+        }
+        if (!loaded && !cachedSnapshot.hasActiveOverride) {
             return;
         }
         bumpAndRefresh();
@@ -710,16 +717,52 @@ public class LiquidGlass {
         return false;
     }
 
+    static boolean needsFlagHooks(TuningSnapshot snap) {
+        return snap != null && snap.hasActiveOverride;
+    }
+
+    static boolean needsOpticalHooks(TuningSnapshot snap) {
+        return snap != null
+                && snap.mode != MODE_OFF
+                && snap.mode != MODE_NO_BLUR
+                && (snap.mode == MODE_ON || !snap.defaultTuning);
+    }
+
+    static boolean needsHeaderGlassHooks(TuningSnapshot snap) {
+        return snap != null
+                && snap.mode != MODE_OFF
+                && snap.mode != MODE_NO_BLUR
+                && snap.headerStyle != HEADER_STYLE_OFF;
+    }
+
+    static boolean needsBubbleOpacityHook(TuningSnapshot snap) {
+        return snap != null
+                && snap.mode != MODE_OFF
+                && snap.mode != MODE_NO_BLUR
+                && snap.bubbleOpacity < DEFAULT_BUBBLE_OPACITY;
+    }
+
     public static void init() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return;
-        if (loaded) return;
-        synchronized (LiquidGlass.class) {
-            if (loaded) return;
-            loaded = true;
+        TuningSnapshot snap = getSnapshot();
+        if (!snap.hasActiveOverride) {
+            return;
         }
-        installHooks();
-        if (getSnapshot().hasActiveOverride) {
-            syncGlassEngineSettings();
+        ensureHooksForSnapshot(snap);
+        syncGlassEngineSettings();
+    }
+
+    private static void ensureHooksForSnapshot(TuningSnapshot snap) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || snap == null) return;
+        boolean needFlags = needsFlagHooks(snap) && !flagHooksInstalled;
+        boolean needOptics = needsOpticalHooks(snap) && !opticalHooksInstalled;
+        boolean needHeader = needsHeaderGlassHooks(snap) && !headerGlassHooksInstalled;
+        boolean needBubble = needsBubbleOpacityHook(snap) && !bubbleHookInstalled;
+        if (!needFlags && !needOptics && !needHeader && !needBubble) {
+            return;
+        }
+        synchronized (LiquidGlass.class) {
+            installNeededHooksLocked(snap);
         }
     }
 
@@ -739,34 +782,73 @@ public class LiquidGlass {
         }
     }
 
-    private static void installHooks() {
+    private static void installNeededHooksLocked(TuningSnapshot snap) {
         try {
-            String hookedLiteMode = hookLiteMode();
-            String hookedCanBlurChat = hookSharedConfig();
-            String hookedBlurProvider = hookBlurProviderEnabled();
-            String hookedBlurNodes = hookBlurNodes();
-            boolean hookedShader = hookRuntimeShaderCtor();
-            String hookedEffect = hookLiquidGlassEffect();
-            String hookedBbd = hookBlurredBackgroundDrawable();
-            String hookedHeaderGlass = DialogsHeaderGlass.installHooks();
-            String hookedSuppressorDraw = hookNoiseSuppressorDrawInline();
-            String hookedBubble = hookMessageDrawable();
-            int hookedFragments = hookFragmentResumes();
+            String hookedLiteMode = null;
+            String hookedCanBlurChat = null;
+            String hookedBlurProvider = null;
+            int hookedFragments = 0;
+            String hookedBlurNodes = null;
+            boolean hookedShader = false;
+            String hookedEffect = null;
+            String hookedBbd = null;
+            String hookedHeaderGlass = null;
+            String hookedSuppressorDraw = null;
+            String hookedBubble = null;
+            boolean installedAny = false;
 
-            String hookMsg = "hooks mode=" + getMode()
-                    + " liteMode=" + hookedLiteMode
-                    + " canBlurChat=" + hookedCanBlurChat
-                    + " blurProvider=" + hookedBlurProvider
-                    + " blurNodes=" + hookedBlurNodes
-                    + " shader=" + hookedShader
-                    + " effect=" + hookedEffect
-                    + " bbd=" + hookedBbd
-                    + " headerGlass=" + hookedHeaderGlass
-                    + " suppressorDraw=" + hookedSuppressorDraw
-                    + " bubble=" + hookedBubble
-                    + " fragments=" + hookedFragments;
-            Logger.l("LiquidGlass: " + hookMsg);
-            DiagnosticLogBuffer.recordBreadcrumbDefault("LiquidGlass", hookMsg);
+            if (needsFlagHooks(snap) && !flagHooksInstalled) {
+                flagHooksInstalled = true;
+                loaded = true;
+                installedAny = true;
+                hookedLiteMode = hookLiteMode();
+                hookedCanBlurChat = hookSharedConfig();
+                hookedBlurProvider = hookBlurProviderEnabled();
+                hookedFragments = hookFragmentResumes();
+            }
+            if (needsOpticalHooks(snap) && !opticalHooksInstalled) {
+                opticalHooksInstalled = true;
+                loaded = true;
+                installedAny = true;
+                hookedBlurNodes = hookBlurNodes();
+                hookedShader = hookRuntimeShaderCtor();
+                hookedEffect = hookLiquidGlassEffect();
+                hookedBbd = hookBlurredBackgroundDrawable();
+                hookedSuppressorDraw = hookNoiseSuppressorDrawInline();
+            }
+            if (needsHeaderGlassHooks(snap) && !headerGlassHooksInstalled) {
+                headerGlassHooksInstalled = true;
+                loaded = true;
+                installedAny = true;
+                hookedHeaderGlass = DialogsHeaderGlass.installHooks();
+            }
+            if (needsBubbleOpacityHook(snap) && !bubbleHookInstalled) {
+                bubbleHookInstalled = true;
+                loaded = true;
+                installedAny = true;
+                hookedBubble = hookMessageDrawable();
+            }
+
+            if (installedAny) {
+                String hookMsg = "hooks mode=" + snap.mode
+                        + " flags=" + flagHooksInstalled
+                        + " optics=" + opticalHooksInstalled
+                        + " header=" + headerGlassHooksInstalled
+                        + " bubble=" + bubbleHookInstalled
+                        + " liteMode=" + hookedLiteMode
+                        + " canBlurChat=" + hookedCanBlurChat
+                        + " blurProvider=" + hookedBlurProvider
+                        + " blurNodes=" + hookedBlurNodes
+                        + " shader=" + hookedShader
+                        + " effect=" + hookedEffect
+                        + " bbd=" + hookedBbd
+                        + " headerGlass=" + hookedHeaderGlass
+                        + " suppressorDraw=" + hookedSuppressorDraw
+                        + " bubbleHook=" + hookedBubble
+                        + " fragments=" + hookedFragments;
+                Logger.l("LiquidGlass: " + hookMsg);
+                DiagnosticLogBuffer.recordBreadcrumbDefault("LiquidGlass", hookMsg);
+            }
         } catch (Throwable t) {
             Logger.e(t);
         }
@@ -1339,6 +1421,10 @@ public class LiquidGlass {
             protected void beforeMethod(MethodHookParam param) {
                 Object target = param.thisObject;
                 if (target == null) return;
+                TuningSnapshot snap = getSnapshot();
+                if (!snap.expandAll && snap.opacity == DEFAULT_OPACITY && BBD_STATES.isEmpty()) {
+                    return;
+                }
                 try {
                     BbdState state = getOrCreateBbdState(target);
                     boolean currentVal = fAllowed.getBoolean(target);
@@ -1346,7 +1432,6 @@ public class LiquidGlass {
                         state.origAllowed = currentVal;
                         state.hasOrigAllowed = true;
                     }
-                    TuningSnapshot snap = getSnapshot();
                     int mode = snap.mode;
                     boolean forceExpand = snap.expandAll && mode != MODE_OFF && mode != MODE_NO_BLUR;
                     boolean desired = forceExpand || state.origAllowed;
@@ -1577,7 +1662,11 @@ public class LiquidGlass {
     }
 
     public static void refreshAll() {
-        cachedSnapshot = readSnapshotFromPrefs();
+        TuningSnapshot snap = readSnapshotFromPrefs();
+        cachedSnapshot = snap;
+        if (isSupported() && snap.hasActiveOverride) {
+            ensureHooksForSnapshot(snap);
+        }
         if (!loaded) return;
         refreshAll(null);
     }

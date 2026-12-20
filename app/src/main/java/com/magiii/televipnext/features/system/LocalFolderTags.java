@@ -50,13 +50,14 @@ public final class LocalFolderTags {
     private static void registerRpcInterceptor() {
         OutgoingRpcPipeline.register("local_folder_tags", OutgoingRpcPipeline.PRIORITY_LOCAL_PREMIUM, ctx -> {
             try {
-                if (!TelePremium.isLocalPremiumEnabled() || TelePremium.isRealServerPremium(ctx.account)) {
+                if (!TelePremium.isLocalPremiumEnabled()) {
                     return;
                 }
                 Object req = ctx.request;
                 if (req == null) return;
 
                 if (matchesTl(req, ClassNames.TL_MESSAGES_TOGGLE_DIALOG_FILTER_TAGS)) {
+                    if (TelePremium.isRealServerPremium(ctx.account)) return;
                     boolean enabled = MappedReflect.getBoolean(
                             req, "TLRPC$TL_messages_toggleDialogFilterTags", "enabled", false);
                     saveTagsEnabled(ctx.account, enabled);
@@ -66,11 +67,13 @@ public final class LocalFolderTags {
                 }
 
                 if (matchesTl(req, ClassNames.TL_MESSAGES_UPDATE_DIALOG_FILTER)) {
+                    if (TelePremium.isRealServerPremium(ctx.account)) return;
                     handleOutgoingUpdateDialogFilter(ctx.account, req);
                     return;
                 }
 
                 if (matchesTl(req, ClassNames.TL_MESSAGES_GET_DIALOG_FILTERS)) {
+                    if (TelePremium.isRealServerPremium(ctx.account)) return;
                     Object origDelegate = ctx.getDelegate();
                     if (origDelegate != null) {
                         Object wrapped = wrapDialogFiltersDelegate(origDelegate, ctx.account);

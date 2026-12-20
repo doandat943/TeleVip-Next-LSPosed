@@ -17,7 +17,8 @@ public class ConfigItem {
             EXPANDABLE_SWITCH = 4;
 
     private final int type;
-    private String key;
+    private final String key;
+    private final String intKey;
     private String value;
     private boolean restartRequired;
     private volatile boolean enable;
@@ -28,6 +29,7 @@ public class ConfigItem {
     public ConfigItem(int type, String key, String value, boolean enable, Runnable runnable) {
         this.type = type;
         this.key = key;
+        this.intKey = key != null ? (key + "Int") : "nullInt";
         this.value = value;
         this.enable = enable;
         this.runnable = runnable;
@@ -36,6 +38,7 @@ public class ConfigItem {
     public ConfigItem(int type, String key, boolean restartRequired, boolean enable, Runnable runnable) {
         this.type = type;
         this.key = key;
+        this.intKey = key != null ? (key + "Int") : "nullInt";
         this.restartRequired = restartRequired;
         this.enable = enable;
         this.runnable = runnable;
@@ -44,6 +47,7 @@ public class ConfigItem {
     public ConfigItem(int type, String key, boolean enable, Runnable runnable) {
         this.type = type;
         this.key = key;
+        this.intKey = key != null ? (key + "Int") : "nullInt";
         this.enable = enable;
         this.runnable = runnable;
     }
@@ -51,6 +55,7 @@ public class ConfigItem {
     public ConfigItem(int type, String key, List<ConfigItem> children) {
         this.type = type;
         this.key = key;
+        this.intKey = key != null ? (key + "Int") : "nullInt";
         this.children = children;
         syncEnableFromChildren();
     }
@@ -58,6 +63,7 @@ public class ConfigItem {
     public ConfigItem(int type, String key) {
         this.type = type;
         this.key = key;
+        this.intKey = key != null ? (key + "Int") : "nullInt";
     }
 
     public int getType() { return type; }
@@ -151,11 +157,11 @@ public class ConfigItem {
     }
 
     public int getIntValue() {
-        return ConfigPreferences.getInt(key + "Int");
+        return ConfigPreferences.getInt(intKey);
     }
 
     public void setIntValue(int value) {
-        ConfigPreferences.putInt(key + "Int", value);
+        ConfigPreferences.putInt(intKey, value);
     }
 
     public String getStringValue() {

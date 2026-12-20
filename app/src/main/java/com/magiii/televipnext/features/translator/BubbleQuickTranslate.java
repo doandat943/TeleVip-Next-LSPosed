@@ -76,6 +76,11 @@ public final class BubbleQuickTranslate {
             }
 
             @Override
+            public boolean isGloballyEnabled() {
+                return TranslatorConfig.getState().bubbleTranslateEnabled;
+            }
+
+            @Override
             public BubbleSideButton.ButtonState evaluate(View cell, Object rawMsgObj) {
                 if (rawMsgObj == null) return null;
                 TranslatorConfig.State state = TranslatorConfig.getState();
@@ -125,7 +130,7 @@ public final class BubbleQuickTranslate {
                             origLang = tlMsg != null
                                     ? MappedReflect.getString(tlMsg, "TLRPC$Message", "originalLanguage") : null;
                             detectedLang = textKey.isEmpty() ? null : OnDeviceLangDetector.peekCached(textKey);
-                            targetLang = TranslatorHooks.resolveBubbleTargetLang(account, dialogId, state);
+                            targetLang = TranslatorHooks.resolveBubbleTargetLangCached(account, dialogId, state, configStamp);
                             BubbleLangDetector.OfferDecision dec = BubbleLangDetector.evaluateOffer(
                                     state, rawText, origLang, detectedLang, targetLang);
                             textEligible = (dec == BubbleLangDetector.OfferDecision.OFFER);
@@ -159,10 +164,11 @@ public final class BubbleQuickTranslate {
                         return BubbleSideButton.ButtonState.of(inlineTranslated, inFlight);
                     }
                 } else if (cache.privacyAllowed) {
-                    String curOrigLang = cache.tlMsg != null
-                            ? MappedReflect.getString(cache.tlMsg, "TLRPC$Message", "originalLanguage") : null;
-                    String curTargetLang = TranslatorHooks.resolveBubbleTargetLang(
-                            cache.account, cache.dialogId, state);
+                    String curOrigLang = (cache.origLang == null && cache.tlMsg != null)
+                            ? MappedReflect.getString(cache.tlMsg, "TLRPC$Message", "originalLanguage")
+                            : cache.origLang;
+                    String curTargetLang = TranslatorHooks.resolveBubbleTargetLangCached(
+                            cache.account, cache.dialogId, state, configStamp);
                     String curDetectedLang = (cache.pendingDetect && cache.textKey != null && !cache.textKey.isEmpty())
                             ? OnDeviceLangDetector.peekCached(cache.textKey)
                             : cache.detectedLang;

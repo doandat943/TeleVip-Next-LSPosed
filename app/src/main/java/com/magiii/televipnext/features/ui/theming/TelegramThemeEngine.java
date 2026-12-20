@@ -287,6 +287,8 @@ public final class TelegramThemeEngine {
     );
 
     private static volatile boolean initialized = false;
+    private static volatile boolean applyCommonHookInstalled = false;
+    private static volatile boolean hotColorHooksInstalled = false;
     private static volatile Class<?> resolvedThemeCls;
     private static volatile Map<Integer, String> cachedIdToName;
     private static volatile Map<String, Integer> cachedNameToId;
@@ -541,6 +543,19 @@ public final class TelegramThemeEngine {
 
     // --- Runtime Hook Wiring & Live Theme Refresh ---
 
+    private static boolean isAnyThemeConfigEnabled(DesignConfig.State st) {
+        if (st == null) return false;
+        if (st.amoledBlackTelegram) return true;
+        return st.applyThemeToTelegram
+                && (st.telegramThemeAccents || st.telegramThemeSurfaces || st.telegramThemeBubbles);
+    }
+
+    private static boolean needsApplyCommonHook(DesignConfig.State st) {
+        return isAnyThemeConfigEnabled(st)
+                || ChatWallpaperEngine.isAnyWallpaperOverrideConfigured(st)
+                || (st != null && st.applyAtmosphereToTelegram);
+    }
+
     public static void init() {
         if (initialized) return;
         synchronized (TelegramThemeEngine.class) {
@@ -555,10 +570,11 @@ public final class TelegramThemeEngine {
             DesignConfig.State initial = DesignConfig.getState();
             lastColorThemeSignature = buildColorThemeSignature(initial);
             lastWallpaperSignature = buildChatWallpaperSignature(initial);
-            installThemeHooks(themeCls);
+            ensureHooksForState(themeCls, initial);
 
             DesignConfig.addListener(() -> {
                 DesignConfig.State st = DesignConfig.getState();
+                ensureHooksForState(themeCls, st);
                 String colorSig = buildColorThemeSignature(st);
                 String wpSig = buildChatWallpaperSignature(st);
                 boolean colorChanged = !colorSig.equals(lastColorThemeSignature);
@@ -584,21 +600,36 @@ public final class TelegramThemeEngine {
     public static void refreshLive() {
         Class<?> themeCls = resolvedThemeCls;
         if (!initialized || themeCls == null) return;
+        ensureHooksForState(themeCls, DesignConfig.getState());
         scheduleLiveRefresh(themeCls, true);
     }
 
-    private static void installThemeHooks(final Class<?> themeCls) {
-        // Primary: hook Theme.applyCommonTheme() in BEFORE so currentColors is already
-        // populated by Telegram and our overrides flow cleanly into ALL Paints, Drawables & Bubbles!
-        Method commonM = MappedReflect.resolveStaticMethod(themeCls, "Theme", "applyCommonTheme");
-        if (commonM != null) {
-            HMethod.hookMethod(commonM, new BaseMethodHook() {
-                @Override
-                protected void beforeMethod(MethodHookParam param) {
-                    applyOverridesToCurrentColors(themeCls);
+    private static void ensureHooksForState(final Class<?> themeCls, DesignConfig.State st) {
+        if (themeCls == null) return;
+        boolean needCommon = needsApplyCommonHook(st) && !applyCommonHookInstalled;
+        boolean needHotColors = isAnyThemeConfigEnabled(st) && !hotColorHooksInstalled;
+        if (!needCommon && !needHotColors) return;
+        synchronized (TelegramThemeEngine.class) {
+            if (needsApplyCommonHook(st) && !applyCommonHookInstalled) {
+                applyCommonHookInstalled = true;
+                Method commonM = MappedReflect.resolveStaticMethod(themeCls, "Theme", "applyCommonTheme");
+                if (commonM != null) {
+                    HMethod.hookMethod(commonM, new BaseMethodHook() {
+                        @Override
+                        protected void beforeMethod(MethodHookParam param) {
+                            applyOverridesToCurrentColors(themeCls);
+                        }
+                    });
                 }
-            });
+            }
+            if (isAnyThemeConfigEnabled(st) && !hotColorHooksInstalled) {
+                hotColorHooksInstalled = true;
+                installHotColorHooks(themeCls);
+            }
         }
+    }
+
+    private static void installHotColorHooks(final Class<?> themeCls) {
 
         // Telegram 13.4+ Light-mode Day-theme short-circuit fix:
         // In Telegram's Theme.getColorFromTable(SparseIntArray colors, int key, boolean[] isDefault)

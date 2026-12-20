@@ -43,7 +43,17 @@ final class PeerBadgeSnapshotExtractor {
     private static final ConcurrentHashMap<Class<?>, Field> CHAT_CHANNEL_PARTICIPANT_CACHE = new ConcurrentHashMap<>();
     private static final ConcurrentHashMap<Class<?>, Field> RV_CHAT_ACTIVITY_FIELD_CACHE = new ConcurrentHashMap<>();
     private static final ConcurrentHashMap<Class<?>, Boolean> STORY_BAR_CLASS_CACHE = new ConcurrentHashMap<>();
+    private static final ConcurrentHashMap<Class<?>, Boolean> STORY_BAR_PARENT_CLASS_CACHE = new ConcurrentHashMap<>();
     private static final Field NO_FIELD_SENTINEL = resolveNoFieldSentinel();
+
+    private static volatile Class<?> cachedChatMessageCellClass;
+    private static volatile Class<?> cachedRecyclerViewClass;
+    private static volatile Class<?> cachedProfileActivityClass;
+    private static volatile Class<?> cachedDialogStoriesCellClass;
+    private static volatile Class<?> cachedProfileStoriesViewClass;
+    private static volatile Class<?> cachedUserClass;
+    private static volatile Class<?> cachedChatClass;
+    private static volatile Class<?> cachedChatActivityClass;
 
     // Hot-path ImageReceiver & AvatarStoryParams draw() field caches
     private static volatile boolean imageReceiverScanned = false;
@@ -272,7 +282,7 @@ final class PeerBadgeSnapshotExtractor {
         if (parentView == null || out == null) return false;
         Class<?> rvCls = getRecyclerViewClass();
         if (rvCls == null || !rvCls.isInstance(parentView)) return false;
-        Class<?> caCls = ClassLoad.getClass(ClassNames.CHAT_ACTIVITY, Utils.classLoader, false);
+        Class<?> caCls = getChatActivityClass();
         if (caCls == null) return false;
         try {
             // ChatActivity's anonymous chatListView extends ChatActivityListView; both carry
@@ -488,9 +498,16 @@ final class PeerBadgeSnapshotExtractor {
         if (cached) return true;
         ViewParent p = view.getParent();
         for (int hops = 0; p != null && hops < 4; hops++, p = p.getParent()) {
-            if ((dscCls != null && dscCls.isInstance(p))
-                    || (psvCls != null && psvCls.isInstance(p))
-                    || isStoryBarClassName(p.getClass().getName())) {
+            Class<?> pCls = p.getClass();
+            Boolean parentMatch = STORY_BAR_PARENT_CLASS_CACHE.get(pCls);
+            if (parentMatch == null) {
+                boolean m = (dscCls != null && dscCls.isAssignableFrom(pCls))
+                        || (psvCls != null && psvCls.isAssignableFrom(pCls))
+                        || isStoryBarClassName(pCls.getName());
+                STORY_BAR_PARENT_CLASS_CACHE.putIfAbsent(pCls, m);
+                parentMatch = m;
+            }
+            if (parentMatch) {
                 return true;
             }
         }
@@ -523,31 +540,75 @@ final class PeerBadgeSnapshotExtractor {
     }
 
     static Class<?> getChatMessageCellClass() {
-        return ClassLoad.getClass(ClassNames.CHAT_MESSAGE_CELL, Utils.classLoader, false);
+        Class<?> c = cachedChatMessageCellClass;
+        if (c == null) {
+            c = ClassLoad.getClass(ClassNames.CHAT_MESSAGE_CELL, Utils.classLoader, false);
+            if (c != null) cachedChatMessageCellClass = c;
+        }
+        return c;
     }
 
     static Class<?> getRecyclerViewClass() {
-        return ClassLoad.getClass(ClassNames.RECYCLER_VIEW, Utils.classLoader, false);
+        Class<?> c = cachedRecyclerViewClass;
+        if (c == null) {
+            c = ClassLoad.getClass(ClassNames.RECYCLER_VIEW, Utils.classLoader, false);
+            if (c != null) cachedRecyclerViewClass = c;
+        }
+        return c;
     }
 
     static Class<?> getProfileActivityClass() {
-        return ClassLoad.getClass(ClassNames.PROFILE_ACTIVITY, Utils.classLoader, false);
+        Class<?> c = cachedProfileActivityClass;
+        if (c == null) {
+            c = ClassLoad.getClass(ClassNames.PROFILE_ACTIVITY, Utils.classLoader, false);
+            if (c != null) cachedProfileActivityClass = c;
+        }
+        return c;
     }
 
     private static Class<?> getDialogStoriesCellClass() {
-        return ClassLoad.getClass(ClassNames.DIALOG_STORIES_CELL, Utils.classLoader, false);
+        Class<?> c = cachedDialogStoriesCellClass;
+        if (c == null) {
+            c = ClassLoad.getClass(ClassNames.DIALOG_STORIES_CELL, Utils.classLoader, false);
+            if (c != null) cachedDialogStoriesCellClass = c;
+        }
+        return c;
     }
 
     private static Class<?> getProfileStoriesViewClass() {
-        return ClassLoad.getClass(ClassNames.PROFILE_STORIES_VIEW, Utils.classLoader, false);
+        Class<?> c = cachedProfileStoriesViewClass;
+        if (c == null) {
+            c = ClassLoad.getClass(ClassNames.PROFILE_STORIES_VIEW, Utils.classLoader, false);
+            if (c != null) cachedProfileStoriesViewClass = c;
+        }
+        return c;
     }
 
     static Class<?> getUserClass() {
-        return ClassLoad.getClass(ClassNames.TLRPC_USER, Utils.classLoader, false);
+        Class<?> c = cachedUserClass;
+        if (c == null) {
+            c = ClassLoad.getClass(ClassNames.TLRPC_USER, Utils.classLoader, false);
+            if (c != null) cachedUserClass = c;
+        }
+        return c;
     }
 
     private static Class<?> getChatClass() {
-        return ClassLoad.getClass(ClassNames.TLRPC_CHAT, Utils.classLoader, false);
+        Class<?> c = cachedChatClass;
+        if (c == null) {
+            c = ClassLoad.getClass(ClassNames.TLRPC_CHAT, Utils.classLoader, false);
+            if (c != null) cachedChatClass = c;
+        }
+        return c;
+    }
+
+    private static Class<?> getChatActivityClass() {
+        Class<?> c = cachedChatActivityClass;
+        if (c == null) {
+            c = ClassLoad.getClass(ClassNames.CHAT_ACTIVITY, Utils.classLoader, false);
+            if (c != null) cachedChatActivityClass = c;
+        }
+        return c;
     }
 
     private static boolean isUserInstance(Object obj) {

@@ -40,8 +40,7 @@ public final class LocalPremiumClientRpc {
                     OutgoingRpcPipeline.PRIORITY_LOCAL_PREMIUM + 1,
                     ctx -> {
                         try {
-                            if (!TelePremium.isLocalPremiumEnabled()
-                                    || TelePremium.isRealServerPremium(ctx.account)) {
+                            if (!TelePremium.isLocalPremiumEnabled()) {
                                 return;
                             }
                             Object req = ctx.request;
@@ -49,6 +48,7 @@ public final class LocalPremiumClientRpc {
                             if (req == null || origDelegate == null) return;
 
                             if (LocalFolderTags.matchesTl(req, ClassNames.TL_MESSAGES_SET_SHARE_THEME)) {
+                                if (TelePremium.isRealServerPremium(ctx.account)) return;
                                 Object wrapped = wrapShareThemeDelegate(origDelegate, ctx.account);
                                 if (wrapped != null) {
                                     ctx.setDelegate(wrapped);
@@ -57,6 +57,7 @@ public final class LocalPremiumClientRpc {
                             }
 
                             if (LocalFolderTags.matchesTl(req, ClassNames.TL_PHOTOS_UPLOAD_PROFILE_PHOTO)) {
+                                if (TelePremium.isRealServerPremium(ctx.account)) return;
                                 wrapAvatarMarkupFallbackIfNeeded(
                                         ctx, origDelegate, req,
                                         "TLRPC$TL_photos_uploadProfilePhoto",
@@ -66,7 +67,7 @@ public final class LocalPremiumClientRpc {
                             }
 
                             Object chatPhoto = extractEmbeddedChatUploadedPhoto(req);
-                            if (chatPhoto != null) {
+                            if (chatPhoto != null && !TelePremium.isRealServerPremium(ctx.account)) {
                                 wrapAvatarMarkupFallbackIfNeeded(
                                         ctx, origDelegate, chatPhoto,
                                         "TLRPC$TL_inputChatUploadedPhoto",
@@ -181,12 +182,11 @@ public final class LocalPremiumClientRpc {
     }
 
     private static Object extractEmbeddedChatUploadedPhoto(Object req) {
-        Class<?> chatPhotoCls = ClassLoad.getClass(ClassNames.TL_INPUT_CHAT_UPLOADED_PHOTO, Utils.classLoader, false);
-        if (chatPhotoCls == null) return null;
-
         Class<?> reqCls = req.getClass();
         Field[] fields = CHAT_PHOTO_FIELD_CACHE.get(reqCls);
         if (fields == null) {
+            Class<?> chatPhotoCls = ClassLoad.getClass(ClassNames.TL_INPUT_CHAT_UPLOADED_PHOTO, Utils.classLoader, false);
+            if (chatPhotoCls == null) return null;
             fields = findCandidatePhotoFields(reqCls, chatPhotoCls);
             CHAT_PHOTO_FIELD_CACHE.putIfAbsent(reqCls, fields);
         }

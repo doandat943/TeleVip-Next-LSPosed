@@ -446,7 +446,14 @@ final class MessageFilterBubbleRenderer {
             }
 
             @Override
+            public boolean isGloballyEnabled() {
+                return MessageFilterHooks.hasRevealedMessages()
+                        && MessageFilterHooks.isRuntimeActive(MessageFilterConfig.getState());
+            }
+
+            @Override
             public BubbleSideButton.ButtonState evaluate(View cell, Object rawMsgObj) {
+                if (!MessageFilterHooks.hasRevealedMessages()) return null;
                 State st = MessageFilterConfig.getState();
                 if (!MessageFilterHooks.isRuntimeActive(st)) return null;
                 CellFilterDecision dec = evaluateCell(cell);

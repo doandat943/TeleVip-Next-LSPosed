@@ -91,6 +91,11 @@ public final class BubbleSideButton {
         /** Lower priority sits closest to the bubble bottom anchor; higher stacks cleanly above. */
         int getPriority();
 
+        /** Fast O(1) global check letting the pipeline skip per-cell draw work when the feature is inactive. */
+        default boolean isGloballyEnabled() {
+            return true;
+        }
+
         /** Evaluates visibility and visual state on {@code cell}; {@code null} hides the button. */
         ButtonState evaluate(View cell, Object rawMsgObj);
 

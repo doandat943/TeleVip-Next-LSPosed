@@ -43,6 +43,9 @@ public class TelePremium {
     private static final ConcurrentHashMap<Class<?>, Field[]> INSTANCE_REF_FIELDS =
             new ConcurrentHashMap<>();
     private static volatile boolean userConfigHookInstalled = false;
+    private static volatile Method cachedUcGetInstance;
+    private static volatile Method cachedUcIsPremium;
+    private static volatile boolean ucPremiumMethodsResolved = false;
 
     static final class OwnerGuard {
         final Class<?> requiredOwnerType;
@@ -122,13 +125,30 @@ public class TelePremium {
     public static boolean isRealServerPremium(int account) {
         enterRealPremiumScope();
         try {
-            Class<?> ucCls = ClassLoad.getClass(ClassNames.USER_CONFIG, Utils.classLoader, false);
-            if (ucCls == null) return false;
-            Object uc = ReflectHelper.callStaticMethod(
-                    ucCls, Obfuscate.getMethodName("UserConfig", "getInstance"), account);
+            if (!ucPremiumMethodsResolved) {
+                Class<?> ucCls = ClassLoad.getClass(ClassNames.USER_CONFIG, Utils.classLoader, false);
+                if (ucCls != null) {
+                    String getInstName = Obfuscate.getMethodName("UserConfig", "getInstance");
+                    Method gi = ReflectHelper.findMethodExactIfExists(ucCls, getInstName, int.class);
+                    if (gi == null && !"getInstance".equals(getInstName)) {
+                        gi = ReflectHelper.findMethodExactIfExists(ucCls, "getInstance", int.class);
+                    }
+                    String isPremName = Obfuscate.getMethodName("UserConfig", "isPremium");
+                    Method ip = ReflectHelper.findMethodExactIfExists(ucCls, isPremName);
+                    if (ip == null && !"isPremium".equals(isPremName)) {
+                        ip = ReflectHelper.findMethodExactIfExists(ucCls, "isPremium");
+                    }
+                    cachedUcGetInstance = gi;
+                    cachedUcIsPremium = ip;
+                    ucPremiumMethodsResolved = true;
+                }
+            }
+            Method gi = cachedUcGetInstance;
+            Method ip = cachedUcIsPremium;
+            if (gi == null || ip == null) return false;
+            Object uc = gi.invoke(null, account);
             if (uc == null) return false;
-            Object res = ReflectHelper.callMethod(
-                    uc, Obfuscate.getMethodName("UserConfig", "isPremium"));
+            Object res = ip.invoke(uc);
             return Boolean.TRUE.equals(res);
         } catch (Throwable ignored) {
             return false;

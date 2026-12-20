@@ -3,9 +3,7 @@ package com.magiii.televipnext.features.connections;
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.config.ConfigManager;
-import com.magiii.televipnext.core.config.ConfigPreferences;
 import com.magiii.televipnext.xposed.BaseMethodHook;
-import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.logging.Logger;
 import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
 import com.magiii.televipnext.telegram.virtuals.messenger.FileLoadOperation;
@@ -54,7 +52,7 @@ public class DownloadSpeed {
         if (ConfigManager.downloadSpeed == null) {
             return MODE_OFF;
         }
-        int mode = ConfigPreferences.getInt(Keys.DownloadSpeed + "Int");
+        int mode = ConfigManager.downloadSpeed.getIntValue();
         if (mode < MODE_OFF) return MODE_OFF;
         if (mode > MODE_ULTRA) return MODE_ULTRA;
         return mode;

@@ -49,6 +49,8 @@ final class DialogsHeaderGlass {
             Collections.synchronizedMap(new WeakHashMap<>());
 
     private static volatile Symbols cachedSymbols;
+    private static volatile boolean symbolsResolved;
+    private static volatile boolean hooksInstalled;
     private static volatile boolean searchProgressChecked;
     private static volatile Field cachedSearchProgressField;
 
@@ -221,20 +223,39 @@ final class DialogsHeaderGlass {
         }
     }
 
+    private static Symbols getOrResolveSymbols() {
+        Symbols syms = cachedSymbols;
+        if (syms != null) return syms;
+        if (symbolsResolved) return null;
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return null;
+        syms = Symbols.resolve();
+        if (syms != null) {
+            cachedSymbols = syms;
+            symbolsResolved = true;
+        } else if (ObfuscationManager.peekCurrent() != null) {
+            symbolsResolved = true;
+        }
+        return syms;
+    }
+
     static boolean isSupported() {
-        return cachedSymbols != null;
+        return getOrResolveSymbols() != null;
     }
 
     static boolean isBarStyleSupported() {
-        Symbols syms = cachedSymbols;
+        Symbols syms = getOrResolveSymbols();
         return syms != null && syms.canBuildBarDrawable();
     }
 
     @RequiresApi(Build.VERSION_CODES.S)
-    static String installHooks() {
-        final Symbols syms = Symbols.resolve();
+    static synchronized String installHooks() {
+        final Symbols syms = getOrResolveSymbols();
         if (syms == null) return null;
-        cachedSymbols = syms;
+        if (hooksInstalled) {
+            return syms.actionBarCls.getName() + "#" + syms.abSetupGlass.getName()
+                    + "(already)";
+        }
+        hooksInstalled = true;
 
         Method daCreateView = MappedReflect.probeInstanceMethod(
                 syms.dialogsActivityCls, "DialogsActivity", "createView", Context.class);

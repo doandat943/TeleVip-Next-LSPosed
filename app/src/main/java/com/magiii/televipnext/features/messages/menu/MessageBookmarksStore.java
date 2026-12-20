@@ -104,8 +104,13 @@ public final class MessageBookmarksStore {
             .build();
 
     private static volatile Map<String, ReadingCheckpoint> checkpointIndex;
+    private static volatile int checkpointEpoch = 1;
 
     private MessageBookmarksStore() {}
+
+    public static int getCheckpointEpoch() {
+        return checkpointEpoch;
+    }
 
     public static String checkpointKey(int account, long dialogId, long topicId) {
         return account + ":" + dialogId + ":" + Math.max(0L, topicId);
@@ -128,14 +133,17 @@ public final class MessageBookmarksStore {
     public static void invalidateCache() {
         STORE.invalidateCache();
         checkpointIndex = null;
+        checkpointEpoch++;
     }
 
     private static void rebuildCheckpointIndex(State state) {
         if (state == null || state.checkpoints.isEmpty()) {
             checkpointIndex = Collections.emptyMap();
+            checkpointEpoch++;
             return;
         }
         checkpointIndex = Collections.unmodifiableMap(new HashMap<>(state.checkpoints));
+        checkpointEpoch++;
     }
 
     private static Map<String, ReadingCheckpoint> getCheckpointIndex() {

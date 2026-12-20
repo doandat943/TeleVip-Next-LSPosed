@@ -36,7 +36,18 @@ public final class ChatScreenHooks {
 
     private static final int TAG_STICKER_SCALE_STATE = 0x54565353;
 
-    private static volatile boolean initialized = false;
+    private static volatile boolean listenerRegistered = false;
+    private static volatile boolean shareButtonHooked = false;
+    private static volatile boolean reactionsHideHooked = false;
+    private static volatile boolean doubleTapHooked = false;
+    private static volatile boolean reactionEffectsHooked = false;
+    private static volatile boolean sendAsHooked = false;
+    private static volatile boolean greetingHooked = false;
+    private static volatile boolean channelBarHooked = false;
+    private static volatile boolean pinnedBarHooked = false;
+    private static volatile boolean stickerTimeHooked = false;
+    private static volatile boolean stickerScaleHooked = false;
+    private static volatile boolean stickerDeleteHooked = false;
     private static final Set<Class<?>> HOOKED_DOUBLE_TAP_CLASSES =
             Collections.synchronizedSet(new HashSet<>());
     private static final ConcurrentHashMap<Class<?>, ImageReceiverAccess> IR_ACCESS_CACHE =
@@ -103,21 +114,73 @@ public final class ChatScreenHooks {
     private ChatScreenHooks() {}
 
     public static void init() {
-        if (initialized) return;
-        initialized = true;
-        try {
-            hookChatCellDeclutter();
-            hookDoubleTapReactionGuard();
-            hookReactionGuards();
-            hookChannelAndStickerDeclutter();
-            hookStickerTimeScaleAndCache();
-        } catch (Throwable t) {
-            initialized = false;
-            Logger.e(t);
+        if (!listenerRegistered) {
+            synchronized (ChatScreenHooks.class) {
+                if (!listenerRegistered) {
+                    listenerRegistered = true;
+                    ChatScreenConfig.addListener(ChatScreenHooks::syncHooksForCurrentConfig);
+                }
+            }
+        }
+        syncHooksForCurrentConfig();
+    }
+
+    private static void syncHooksForCurrentConfig() {
+        ChatScreenConfig.State cfg = ChatScreenConfig.load();
+        if (cfg == null || !cfg.enabled) return;
+        synchronized (ChatScreenHooks.class) {
+            try {
+                if (cfg.hideChannelShareButton && !shareButtonHooked) {
+                    shareButtonHooked = true;
+                    hookShareButtonDeclutter();
+                }
+                if (cfg.hideReactionsUnderMessages && !reactionsHideHooked) {
+                    reactionsHideHooked = true;
+                    hookReactionsVisibilityDeclutter();
+                }
+                if (cfg.disableDoubleTapReaction && !doubleTapHooked) {
+                    doubleTapHooked = true;
+                    hookDoubleTapReactionGuard();
+                }
+                if (cfg.turnOffReactionEffects && !reactionEffectsHooked) {
+                    reactionEffectsHooked = true;
+                    hookReactionGuards();
+                }
+                if (cfg.hideSendAsButton && !sendAsHooked) {
+                    sendAsHooked = true;
+                    hookSendAsDeclutter();
+                }
+                if (cfg.hideGreetingStickers && !greetingHooked) {
+                    greetingHooked = true;
+                    hookGreetingDeclutter();
+                }
+                if (cfg.hideChannelBarButtons && !channelBarHooked) {
+                    channelBarHooked = true;
+                    hookChannelBarDeclutter();
+                }
+                if (cfg.hidePinnedBar && !pinnedBarHooked) {
+                    pinnedBarHooked = true;
+                    hookPinnedBarDeclutter();
+                }
+                if (cfg.hideTimeOnStickers && !stickerTimeHooked) {
+                    stickerTimeHooked = true;
+                    hookStickerTimeDeclutter();
+                }
+                if (ChatScreenConfig.normalizeStickerScale(cfg.stickerScalePercent) != 100 && !stickerScaleHooked) {
+                    stickerScaleHooked = true;
+                    hookStickerScaleMeasure();
+                }
+                if (cfg.keepDownloadedStickers && !stickerDeleteHooked) {
+                    stickerDeleteHooked = true;
+                    hookStickerFileDeleteGuard();
+                }
+            } catch (Throwable t) {
+                Logger.e(t);
+            }
         }
     }
 
-    private static void hookChatCellDeclutter() {
+    private static void hookShareButtonDeclutter() {
         Class<?> cellCls = ClassLoad.getClass(ClassNames.CHAT_MESSAGE_CELL, Utils.classLoader, false);
         if (cellCls == null) return;
 
@@ -140,6 +203,11 @@ public final class ChatScreenHooks {
                 });
             }
         }
+    }
+
+    private static void hookReactionsVisibilityDeclutter() {
+        Class<?> cellCls = ClassLoad.getClass(ClassNames.CHAT_MESSAGE_CELL, Utils.classLoader, false);
+        if (cellCls == null) return;
 
         String reactM = Obfuscate.getMethodName("ChatMessageCell", "hasReactionsToDraw");
         if (reactM != null) {
@@ -289,174 +357,187 @@ public final class ChatScreenHooks {
         }
     }
 
-    private static void hookChannelAndStickerDeclutter() {
+    private static void hookSendAsDeclutter() {
         Class<?> enterCls = ClassLoad.getClass(ClassNames.CHAT_ACTIVITY_ENTER_VIEW, Utils.classLoader, false);
-        if (enterCls != null) {
-            String sendAsName = Obfuscate.getMethodName("ChatActivityEnterView", "updateSendAsButton");
-            Method m = ReflectHelper.findMethodExactIfExists(enterCls, sendAsName, boolean.class, boolean.class);
-            if (m == null && !"updateSendAsButton".equals(sendAsName)) {
-                m = ReflectHelper.findMethodExactIfExists(enterCls, "updateSendAsButton", boolean.class, boolean.class);
-            }
-            if (m != null) {
-                HMethod.hookMethod(m, new BaseMethodHook() {
-                    @Override
-                    protected void afterMethod(MethodHookParam param) {
-                        ChatScreenConfig.State cfg = ChatScreenConfig.load();
-                        if (!cfg.enabled || !cfg.hideSendAsButton || param.thisObject == null) return;
+        if (enterCls == null) return;
+        String sendAsName = Obfuscate.getMethodName("ChatActivityEnterView", "updateSendAsButton");
+        Method m = ReflectHelper.findMethodExactIfExists(enterCls, sendAsName, boolean.class, boolean.class);
+        if (m == null && !"updateSendAsButton".equals(sendAsName)) {
+            m = ReflectHelper.findMethodExactIfExists(enterCls, "updateSendAsButton", boolean.class, boolean.class);
+        }
+        if (m != null) {
+            HMethod.hookMethod(m, new BaseMethodHook() {
+                @Override
+                protected void afterMethod(MethodHookParam param) {
+                    ChatScreenConfig.State cfg = ChatScreenConfig.load();
+                    if (!cfg.enabled || !cfg.hideSendAsButton || param.thisObject == null) return;
+                    try {
+                        Object btn = MappedReflect.getObject(param.thisObject, "ChatActivityEnterView", "senderSelectView");
+                        if (btn instanceof View) {
+                            ((View) btn).setVisibility(View.GONE);
+                        }
+                    } catch (Throwable ignored) {}
+                }
+            });
+        }
+    }
+
+    private static void hookGreetingDeclutter() {
+        Class<?> chatCls = ClassLoad.getClass(ClassNames.CHAT_ACTIVITY, Utils.classLoader, false);
+        if (chatCls == null) return;
+        Method greetM = ReflectHelper.findMethodExactIfExists(chatCls, "updateGreetingLock");
+        if (greetM != null) {
+            HMethod.hookMethod(greetM, new BaseMethodHook() {
+                @Override
+                protected void afterMethod(MethodHookParam param) {
+                    ChatScreenConfig.State cfg = ChatScreenConfig.load();
+                    if (!cfg.enabled || !cfg.hideGreetingStickers || param.thisObject == null) return;
+                    try {
+                        Object greet = MappedReflect.getObject(param.thisObject, "ChatActivity", "greetingsViewContainer");
+                        if (greet instanceof View) {
+                            ((View) greet).setVisibility(View.GONE);
+                        }
+                    } catch (Throwable ignored) {}
+                }
+            });
+        }
+    }
+
+    private static void hookChannelBarDeclutter() {
+        Class<?> chatCls = ClassLoad.getClass(ClassNames.CHAT_ACTIVITY, Utils.classLoader, false);
+        if (chatCls == null) return;
+        Method bottomOverlayM = ReflectHelper.findMethodExactIfExists(chatCls, "updateBottomOverlay", boolean.class);
+        if (bottomOverlayM != null) {
+            HMethod.hookMethod(bottomOverlayM, new BaseMethodHook() {
+                @Override
+                protected void afterMethod(MethodHookParam param) {
+                    ChatScreenConfig.State cfg = ChatScreenConfig.load();
+                    if (!cfg.enabled || !cfg.hideChannelBarButtons || param.thisObject == null) return;
+                    String[] clutterFields = new String[]{
+                            "channelSearchButton", "channelDirectMessagesButton",
+                            "channelInfoButton", "bottomOverlayGiftButton"
+                    };
+                    for (String fn : clutterFields) {
                         try {
-                            Object btn = MappedReflect.getObject(param.thisObject, "ChatActivityEnterView", "senderSelectView");
+                            Object btn = ReflectHelper.getObjectField(param.thisObject, fn);
                             if (btn instanceof View) {
                                 ((View) btn).setVisibility(View.GONE);
                             }
                         } catch (Throwable ignored) {}
                     }
-                });
-            }
-        }
-
-        Class<?> chatCls = ClassLoad.getClass(ClassNames.CHAT_ACTIVITY, Utils.classLoader, false);
-        if (chatCls != null) {
-            Method greetM = ReflectHelper.findMethodExactIfExists(chatCls, "updateGreetingLock");
-            if (greetM != null) {
-                HMethod.hookMethod(greetM, new BaseMethodHook() {
-                    @Override
-                    protected void afterMethod(MethodHookParam param) {
-                        ChatScreenConfig.State cfg = ChatScreenConfig.load();
-                        if (!cfg.enabled || !cfg.hideGreetingStickers || param.thisObject == null) return;
-                        try {
-                            Object greet = MappedReflect.getObject(param.thisObject, "ChatActivity", "greetingsViewContainer");
-                            if (greet instanceof View) {
-                                ((View) greet).setVisibility(View.GONE);
-                            }
-                        } catch (Throwable ignored) {}
-                    }
-                });
-            }
-
-            Method bottomOverlayM = ReflectHelper.findMethodExactIfExists(chatCls, "updateBottomOverlay", boolean.class);
-            if (bottomOverlayM != null) {
-                HMethod.hookMethod(bottomOverlayM, new BaseMethodHook() {
-                    @Override
-                    protected void afterMethod(MethodHookParam param) {
-                        ChatScreenConfig.State cfg = ChatScreenConfig.load();
-                        if (!cfg.enabled || !cfg.hideChannelBarButtons || param.thisObject == null) return;
-                        String[] clutterFields = new String[]{
-                                "channelSearchButton", "channelDirectMessagesButton",
-                                "channelInfoButton", "bottomOverlayGiftButton"
-                        };
-                        for (String fn : clutterFields) {
-                            try {
-                                Object btn = ReflectHelper.getObjectField(param.thisObject, fn);
-                                if (btn instanceof View) {
-                                    ((View) btn).setVisibility(View.GONE);
-                                }
-                            } catch (Throwable ignored) {}
-                        }
-                    }
-                });
-            }
-
-            BaseMethodHook hidePinnedHook = new BaseMethodHook() {
-                @Override
-                protected void afterMethod(MethodHookParam param) {
-                    ChatScreenConfig.State cfg = ChatScreenConfig.load();
-                    if (!cfg.enabled || !cfg.hidePinnedBar || param.thisObject == null) return;
-                    View pinnedView = new ChatActivity(param.thisObject).getPinnedMessageView();
-                    if (pinnedView != null && pinnedView.getVisibility() != View.GONE) {
-                        pinnedView.setVisibility(View.GONE);
-                    }
                 }
-            };
-            Method createPinnedM = MappedReflect.resolveMethod(
-                    chatCls, "ChatActivity", "createPinnedMessageView");
-            if (createPinnedM != null) {
-                HMethod.hookMethod(createPinnedM, hidePinnedHook);
-            }
-            Method updatePinnedM = MappedReflect.probeInstanceMethod(
-                    chatCls, "ChatActivity", "updatePinnedMessageView", boolean.class, int.class);
-            if (updatePinnedM == null) {
-                updatePinnedM = MappedReflect.probeInstanceMethod(
-                        chatCls, "ChatActivity", "updatePinnedMessageView", int.class, boolean.class);
-            }
-            if (updatePinnedM != null) {
-                HMethod.hookMethod(updatePinnedM, hidePinnedHook);
-            }
+            });
         }
     }
 
-    private static void hookStickerTimeScaleAndCache() {
-        Class<?> cellCls = ClassLoad.getClass(ClassNames.CHAT_MESSAGE_CELL, Utils.classLoader, false);
-        if (cellCls != null) {
-            BaseMethodHook hideStickerTimeHook = new BaseMethodHook() {
-                @Override
-                protected void beforeMethod(MethodHookParam param) {
-                    ChatScreenConfig.State cfg = ChatScreenConfig.load();
-                    if (!cfg.enabled || !cfg.hideTimeOnStickers || param.thisObject == null) return;
-                    if (isStickerOrAnimatedEmojiCell(param.thisObject)) {
-                        param.setResult(null);
-                    }
+    private static void hookPinnedBarDeclutter() {
+        Class<?> chatCls = ClassLoad.getClass(ClassNames.CHAT_ACTIVITY, Utils.classLoader, false);
+        if (chatCls == null) return;
+        BaseMethodHook hidePinnedHook = new BaseMethodHook() {
+            @Override
+            protected void afterMethod(MethodHookParam param) {
+                ChatScreenConfig.State cfg = ChatScreenConfig.load();
+                if (!cfg.enabled || !cfg.hidePinnedBar || param.thisObject == null) return;
+                View pinnedView = new ChatActivity(param.thisObject).getPinnedMessageView();
+                if (pinnedView != null && pinnedView.getVisibility() != View.GONE) {
+                    pinnedView.setVisibility(View.GONE);
                 }
-            };
-            String drawTimeName = Obfuscate.getMethodName("ChatMessageCell", "drawTime");
-            Method drawTimeM = ReflectHelper.findMethodExactIfExists(
-                    cellCls, drawTimeName, Canvas.class, float.class, boolean.class);
-            if (drawTimeM == null && !"drawTime".equals(drawTimeName)) {
-                drawTimeM = ReflectHelper.findMethodExactIfExists(
-                        cellCls, "drawTime", Canvas.class, float.class, boolean.class);
             }
-            if (drawTimeM != null) {
-                HMethod.hookMethod(drawTimeM, hideStickerTimeHook);
+        };
+        Method createPinnedM = MappedReflect.resolveMethod(
+                chatCls, "ChatActivity", "createPinnedMessageView");
+        if (createPinnedM != null) {
+            HMethod.hookMethod(createPinnedM, hidePinnedHook);
+        }
+        Method updatePinnedM = MappedReflect.probeInstanceMethod(
+                chatCls, "ChatActivity", "updatePinnedMessageView", boolean.class, int.class);
+        if (updatePinnedM == null) {
+            updatePinnedM = MappedReflect.probeInstanceMethod(
+                    chatCls, "ChatActivity", "updatePinnedMessageView", int.class, boolean.class);
+        }
+        if (updatePinnedM != null) {
+            HMethod.hookMethod(updatePinnedM, hidePinnedHook);
+        }
+    }
+
+    private static void hookStickerTimeDeclutter() {
+        Class<?> cellCls = ClassLoad.getClass(ClassNames.CHAT_MESSAGE_CELL, Utils.classLoader, false);
+        if (cellCls == null) return;
+        BaseMethodHook hideStickerTimeHook = new BaseMethodHook() {
+            @Override
+            protected void beforeMethod(MethodHookParam param) {
+                ChatScreenConfig.State cfg = ChatScreenConfig.load();
+                if (!cfg.enabled || !cfg.hideTimeOnStickers || param.thisObject == null) return;
+                if (isStickerOrAnimatedEmojiCell(param.thisObject)) {
+                    param.setResult(null);
+                }
             }
-            String drawTimeIntName = Obfuscate.getMethodName("ChatMessageCell", "drawTimeInternal");
-            Method drawTimeIntM = ReflectHelper.findMethodExactIfExists(
-                    cellCls, drawTimeIntName,
+        };
+        String drawTimeName = Obfuscate.getMethodName("ChatMessageCell", "drawTime");
+        Method drawTimeM = ReflectHelper.findMethodExactIfExists(
+                cellCls, drawTimeName, Canvas.class, float.class, boolean.class);
+        if (drawTimeM == null && !"drawTime".equals(drawTimeName)) {
+            drawTimeM = ReflectHelper.findMethodExactIfExists(
+                    cellCls, "drawTime", Canvas.class, float.class, boolean.class);
+        }
+        if (drawTimeM != null) {
+            HMethod.hookMethod(drawTimeM, hideStickerTimeHook);
+        }
+        String drawTimeIntName = Obfuscate.getMethodName("ChatMessageCell", "drawTimeInternal");
+        Method drawTimeIntM = ReflectHelper.findMethodExactIfExists(
+                cellCls, drawTimeIntName,
+                Canvas.class, float.class, boolean.class, float.class,
+                android.text.StaticLayout.class, float.class, boolean.class);
+        if (drawTimeIntM == null && !"drawTimeInternal".equals(drawTimeIntName)) {
+            drawTimeIntM = ReflectHelper.findMethodExactIfExists(
+                    cellCls, "drawTimeInternal",
                     Canvas.class, float.class, boolean.class, float.class,
                     android.text.StaticLayout.class, float.class, boolean.class);
-            if (drawTimeIntM == null && !"drawTimeInternal".equals(drawTimeIntName)) {
-                drawTimeIntM = ReflectHelper.findMethodExactIfExists(
-                        cellCls, "drawTimeInternal",
-                        Canvas.class, float.class, boolean.class, float.class,
-                        android.text.StaticLayout.class, float.class, boolean.class);
-            }
-            if (drawTimeIntM != null) {
-                HMethod.hookMethod(drawTimeIntM, hideStickerTimeHook);
-            }
-
-            Method onMeasureM = ReflectHelper.findMethodExactIfExists(cellCls, "onMeasure", int.class, int.class);
-            if (onMeasureM != null) {
-                HMethod.hookMethod(onMeasureM, new BaseMethodHook() {
-                    @Override
-                    protected void afterMethod(MethodHookParam param) {
-                        if (!(param.thisObject instanceof View)) return;
-                        View cell = (View) param.thisObject;
-                        ChatScreenConfig.State cfg = ChatScreenConfig.load();
-                        float scale = (cfg.enabled && cfg.stickerScalePercent != 100)
-                                ? ChatScreenConfig.normalizeStickerScale(cfg.stickerScalePercent) / 100f
-                                : 1.0f;
-                        StickerScaleState existing = cell.getTag(TAG_STICKER_SCALE_STATE) instanceof StickerScaleState
-                                ? (StickerScaleState) cell.getTag(TAG_STICKER_SCALE_STATE) : null;
-                        if (scale == 1.0f && existing == null) return;
-                        Object msgObj = readCellMessageObject(cell);
-                        if (msgObj == null || !isPureStickerMessage(msgObj)) return;
-                        try {
-                            Object img = MappedReflect.getObject(cell, "ChatMessageCell", "photoImage");
-                            if (img == null) return;
-                            float[] xywh = readImageReceiverBounds(img);
-                            if (xywh == null || xywh[2] <= 40f || xywh[3] <= 40f) return;
-                            if (existing == null) {
-                                existing = new StickerScaleState();
-                                cell.setTag(TAG_STICKER_SCALE_STATE, existing);
-                            }
-                            float[] targetWh = computeScaledStickerSize(existing, msgObj, xywh[2], xywh[3], scale);
-                            if (targetWh != null) {
-                                writeImageReceiverBounds(img, xywh[0], xywh[1], targetWh[0], targetWh[1]);
-                            }
-                        } catch (Throwable ignored) {}
-                    }
-                });
-            }
         }
+        if (drawTimeIntM != null) {
+            HMethod.hookMethod(drawTimeIntM, hideStickerTimeHook);
+        }
+    }
 
+    private static void hookStickerScaleMeasure() {
+        Class<?> cellCls = ClassLoad.getClass(ClassNames.CHAT_MESSAGE_CELL, Utils.classLoader, false);
+        if (cellCls == null) return;
+        Method onMeasureM = ReflectHelper.findMethodExactIfExists(cellCls, "onMeasure", int.class, int.class);
+        if (onMeasureM != null) {
+            HMethod.hookMethod(onMeasureM, new BaseMethodHook() {
+                @Override
+                protected void afterMethod(MethodHookParam param) {
+                    if (!(param.thisObject instanceof View)) return;
+                    View cell = (View) param.thisObject;
+                    ChatScreenConfig.State cfg = ChatScreenConfig.load();
+                    float scale = (cfg.enabled && cfg.stickerScalePercent != 100)
+                            ? ChatScreenConfig.normalizeStickerScale(cfg.stickerScalePercent) / 100f
+                            : 1.0f;
+                    StickerScaleState existing = cell.getTag(TAG_STICKER_SCALE_STATE) instanceof StickerScaleState
+                            ? (StickerScaleState) cell.getTag(TAG_STICKER_SCALE_STATE) : null;
+                    if (scale == 1.0f && existing == null) return;
+                    Object msgObj = readCellMessageObject(cell);
+                    if (msgObj == null || !isPureStickerMessage(msgObj)) return;
+                    try {
+                        Object img = MappedReflect.getObject(cell, "ChatMessageCell", "photoImage");
+                        if (img == null) return;
+                        float[] xywh = readImageReceiverBounds(img);
+                        if (xywh == null || xywh[2] <= 40f || xywh[3] <= 40f) return;
+                        if (existing == null) {
+                            existing = new StickerScaleState();
+                            cell.setTag(TAG_STICKER_SCALE_STATE, existing);
+                        }
+                        float[] targetWh = computeScaledStickerSize(existing, msgObj, xywh[2], xywh[3], scale);
+                        if (targetWh != null) {
+                            writeImageReceiverBounds(img, xywh[0], xywh[1], targetWh[0], targetWh[1]);
+                        }
+                    } catch (Throwable ignored) {}
+                }
+            });
+        }
+    }
+
+    private static void hookStickerFileDeleteGuard() {
         try {
             Method deleteM = ReflectHelper.findMethodExactIfExists(File.class, "delete");
             if (deleteM != null) {

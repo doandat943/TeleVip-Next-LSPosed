@@ -46,7 +46,8 @@ public final class MessageFilterExtensions {
     private static final String EXTRA_REACTIONS_BACKUP = "tvf_ext_reactions_backup";
     private static final String FALLBACK_QUOTE_PLACEHOLDER = "[Quote hidden]";
 
-    private static volatile boolean initialized = false;
+    private static volatile boolean quoteAndReactionsHooked = false;
+    private static volatile boolean publicSearchHooked = false;
 
     // Cached structural R8 field resolutions per MessageObject runtime class
     private static final ConcurrentHashMap<Class<?>, Field> CACHED_REPLY_FIELD = new ConcurrentHashMap<>();
@@ -135,13 +136,27 @@ public final class MessageFilterExtensions {
     private MessageFilterExtensions() {}
 
     public static void init() {
-        if (initialized) return;
-        initialized = true;
-        try {
-            hookQuoteMaskAndReactions();
-            hookPublicSearchResponses();
-        } catch (Throwable t) {
-            Logger.e(t);
+        syncHooks(MessageFilterConfig.getState());
+    }
+
+    static void syncHooks(State st) {
+        if (st == null || !st.enabled) return;
+        boolean needQuoteOrReact = (st.quoteMaskEnabled || st.blockShadowBannedReactions) && !quoteAndReactionsHooked;
+        boolean needPublicSearch = st.filterPublicSearchChannels && !publicSearchHooked;
+        if (!needQuoteOrReact && !needPublicSearch) return;
+        synchronized (MessageFilterExtensions.class) {
+            try {
+                if ((st.quoteMaskEnabled || st.blockShadowBannedReactions) && !quoteAndReactionsHooked) {
+                    quoteAndReactionsHooked = true;
+                    hookQuoteMaskAndReactions();
+                }
+                if (st.filterPublicSearchChannels && !publicSearchHooked) {
+                    publicSearchHooked = true;
+                    hookPublicSearchResponses();
+                }
+            } catch (Throwable t) {
+                Logger.e(t);
+            }
         }
     }
 

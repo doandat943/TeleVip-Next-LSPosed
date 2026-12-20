@@ -108,6 +108,10 @@ public final class ChatWallpaperConfig {
         return STORE.get();
     }
 
+    public static void addListener(Runnable listener) {
+        STORE.addListener(listener);
+    }
+
     public static boolean isOverrideGroupThemeWallpapers() {
         return STORE.get().overrideGroupThemeWallpapers;
     }

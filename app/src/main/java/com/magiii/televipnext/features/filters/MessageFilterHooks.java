@@ -59,6 +59,9 @@ public final class MessageFilterHooks {
     public static final int OPTION_FILTER_MESSAGE = 8353901;
 
     private static volatile boolean initialized = false;
+    private static volatile boolean coreRuntimeHooksInstalled = false;
+    private static volatile boolean dialogCellHookInstalled = false;
+    private static volatile boolean downloadHookInstalled = false;
 
     // Live weak registry for instant DialogCell refresh when rules change
     private static final Map<View, Boolean> LIVE_DIALOG_CELLS = Collections.synchronizedMap(new WeakHashMap<>());
@@ -106,22 +109,54 @@ public final class MessageFilterHooks {
     private MessageFilterHooks() {}
 
     public static void init() {
-        if (initialized) return;
-        initialized = true;
-        try {
-            MessageFilterConfig.addListener(MessageFilterHooks::refreshVisibleViews);
-            MessageFilterFeedController.hookChatActivityFeed();
-            hookChatMessageCell();
-            MessageBubblePipeline.registerSideButton(
-                    MessageFilterBubbleRenderer.createRehideSideButtonAction());
-            hookDialogCell();
-            hookDownloadController();
-            hookNotificationsController();
-            hookChatActivityMenus();
-            MessageFilterExtensions.init();
-        } catch (Throwable t) {
-            Logger.e(t);
+        if (!initialized) {
+            synchronized (MessageFilterHooks.class) {
+                if (!initialized) {
+                    initialized = true;
+                    MessageFilterConfig.addListener(MessageFilterHooks::onConfigChanged);
+                }
+            }
         }
+        syncRuntimeHooks(MessageFilterConfig.getState());
+    }
+
+    private static void onConfigChanged() {
+        syncRuntimeHooks(MessageFilterConfig.getState());
+        refreshVisibleViews();
+    }
+
+    private static void syncRuntimeHooks(State st) {
+        if (st == null) return;
+        boolean runtimeActive = isRuntimeActive(st);
+        boolean needCore = runtimeActive && !coreRuntimeHooksInstalled;
+        boolean needDialog = runtimeActive && st.maskChatListPreview && !dialogCellHookInstalled;
+        boolean needDownload = runtimeActive && st.blockMediaAutoDownload && !downloadHookInstalled;
+        if (needCore || needDialog || needDownload) {
+            synchronized (MessageFilterHooks.class) {
+                try {
+                    if (runtimeActive && !coreRuntimeHooksInstalled) {
+                        coreRuntimeHooksInstalled = true;
+                        MessageFilterFeedController.hookChatActivityFeed();
+                        hookChatMessageCell();
+                        MessageBubblePipeline.registerSideButton(
+                                MessageFilterBubbleRenderer.createRehideSideButtonAction());
+                        hookNotificationsController();
+                        hookChatActivityMenus();
+                    }
+                    if (runtimeActive && st.maskChatListPreview && !dialogCellHookInstalled) {
+                        dialogCellHookInstalled = true;
+                        hookDialogCell();
+                    }
+                    if (runtimeActive && st.blockMediaAutoDownload && !downloadHookInstalled) {
+                        downloadHookInstalled = true;
+                        hookDownloadController();
+                    }
+                } catch (Throwable t) {
+                    Logger.e(t);
+                }
+            }
+        }
+        MessageFilterExtensions.syncHooks(st);
     }
 
     public static boolean isFeatureEnabled() {

@@ -94,6 +94,10 @@ public final class ChatScreenConfig {
         return load().enabled;
     }
 
+    public static void addListener(Runnable listener) {
+        STORE.addListener(listener);
+    }
+
     public static void invalidateCache() {
         STORE.invalidateCache();
     }

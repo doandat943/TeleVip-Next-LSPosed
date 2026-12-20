@@ -321,6 +321,10 @@ public final class VaultDatabase extends SQLiteOpenHelper {
         }
     }
 
+    public static boolean hasAnyCachedMedia() {
+        return !MEDIA_PATH_CACHE.isEmpty();
+    }
+
     public static String getCachedMediaPath(int account, long dialogId, int msgId, boolean isChannel) {
         if (msgId <= 0) return "";
         if (dialogId != 0L) {

@@ -1,13 +1,15 @@
 package com.magiii.televipnext.features.ui.profile;
 
 import com.magiii.televipnext.core.config.ConfigPreferences;
-import com.magiii.televipnext.core.utils.MainThread;
 
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
@@ -38,7 +40,10 @@ final class ObservedLastSeenStore {
     static final int EXPIRES_LAST_MONTH_BY_ME = -1002;
 
     private static final String PREF_KEY = "observedLastSeenCache";
-    private static final long SAVE_DEBOUNCE_MS = 5_000L;
+    private static final long SAVE_DEBOUNCE_MS = 30_000L;
+
+    private static volatile ScheduledExecutorService saveExecutor;
+    private static volatile String lastSavedPayload;
 
     static final class Entry {
         final int epochSec;
@@ -200,19 +205,41 @@ final class ObservedLastSeenStore {
         }
     }
 
+    private static ScheduledExecutorService getSaveExecutor() {
+        ScheduledExecutorService ex = saveExecutor;
+        if (ex == null) {
+            synchronized (ObservedLastSeenStore.class) {
+                ex = saveExecutor;
+                if (ex == null) {
+                    ex = Executors.newSingleThreadScheduledExecutor(r -> {
+                        Thread t = new Thread(r, "tv-lastseen-io");
+                        t.setDaemon(true);
+                        return t;
+                    });
+                    saveExecutor = ex;
+                }
+            }
+        }
+        return ex;
+    }
+
     private static void scheduleSave(long nowSec) {
         if (!ConfigPreferences.isInitialized()) return;
         if (!SAVE_SCHEDULED.compareAndSet(false, true)) return;
         try {
-            MainThread.postDelayed(() -> {
+            getSaveExecutor().schedule(() -> {
                 SAVE_SCHEDULED.set(false);
                 if (!ConfigPreferences.isInitialized()) return;
                 long saveNow = Math.max(nowSec, System.currentTimeMillis() / 1000L);
                 try {
-                    ConfigPreferences.putString(PREF_KEY, serialize(saveNow));
+                    String payload = serialize(saveNow);
+                    if (!payload.equals(lastSavedPayload)) {
+                        lastSavedPayload = payload;
+                        ConfigPreferences.putString(PREF_KEY, payload);
+                    }
                 } catch (Throwable ignored) {
                 }
-            }, SAVE_DEBOUNCE_MS);
+            }, SAVE_DEBOUNCE_MS, TimeUnit.MILLISECONDS);
         } catch (Throwable ignored) {
             SAVE_SCHEDULED.set(false);
         }
@@ -226,5 +253,6 @@ final class ObservedLastSeenStore {
         ENTRIES.clear();
         LOADED.set(false);
         SAVE_SCHEDULED.set(false);
+        lastSavedPayload = null;
     }
 }
