@@ -637,6 +637,15 @@ public final class TgnetConstructorResolver {
             ctx.addField("TLRPC$TL_channels_readMessageContents", "channel",
                     scanner.findSingleField(chRmcDesc, false, inputChannelBaseDesc));
         }
+        if (chRmcDesc != null && !MappingContext.hasFieldNamed(scanner, chRmcDesc, "id")) {
+            String chRmcId = resolveFirstSerializeFieldByType(
+                    scanner, chRmcDesc, targetMatchedCtor.get(ClassNames.TL_CHANNELS_READ_MESSAGE_CONTENTS),
+                    ctx.tlDiscriminatorMap.containsKey(ClassNames.TL_CHANNELS_READ_MESSAGE_CONTENTS),
+                    "Ljava/util/ArrayList;");
+            if (chRmcId != null) {
+                ctx.addField("TLRPC$TL_channels_readMessageContents", "id", chRmcId);
+            }
+        }
         if (ctx.classMap.containsKey(ClassNames.TL_STORIES_READ_STORIES)) {
             resolveReadPeerField(ctx, scanner, found.get(ClassNames.TL_STORIES_READ_STORIES), "TL_stories$TL_stories_readStories");
         }

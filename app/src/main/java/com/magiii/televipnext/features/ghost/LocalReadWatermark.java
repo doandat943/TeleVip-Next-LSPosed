@@ -22,8 +22,10 @@ import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -46,6 +48,20 @@ public final class LocalReadWatermark {
 
     private static final Object LOCK = new Object();
     private static final Map<Integer, Map<Long, WatermarkEntry>> CACHE = new ConcurrentHashMap<>();
+    private static final Map<String, int[]> LAST_SERVER_SUBCOUNTERS =
+            Collections.synchronizedMap(new LinkedHashMap<String, int[]>(64, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(Map.Entry<String, int[]> eldest) {
+                    return size() > MAX_ENTRIES_PER_ACCOUNT;
+                }
+            });
+    private static final Map<String, Boolean> COUNTED_MENTION_MIDS =
+            Collections.synchronizedMap(new LinkedHashMap<String, Boolean>(64, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(Map.Entry<String, Boolean> eldest) {
+                    return size() > MAX_ENTRIES_PER_ACCOUNT;
+                }
+            });
 
     private static volatile boolean loaded = false;
     private static volatile int cachedDialogsNeedReloadId = Integer.MIN_VALUE;
@@ -53,6 +69,7 @@ public final class LocalReadWatermark {
     static final class WatermarkEntry {
         int readMaxId;
         int clearedMentionsAtId;
+        int clearedMentionsCount;
         int clearedReactionsAtId;
         int clearedReactionsCount;
         int clearedPollVotesAtId;
@@ -65,6 +82,7 @@ public final class LocalReadWatermark {
         boolean isEmpty() {
             return readMaxId <= 0
                     && clearedMentionsAtId <= 0
+                    && clearedMentionsCount <= 0
                     && clearedReactionsAtId <= 0
                     && clearedReactionsCount <= 0
                     && clearedPollVotesAtId <= 0;
@@ -165,7 +183,8 @@ public final class LocalReadWatermark {
                     .append(Math.max(0, wm.clearedPollVotesAtId)).append(':')
                     .append(Math.max(0, wm.lastKnownTopId)).append(':')
                     .append(Math.max(0L, wm.updatedAtMs)).append(':')
-                    .append(Math.max(0, wm.clearedReactionsCount));
+                    .append(Math.max(0, wm.clearedReactionsCount)).append(':')
+                    .append(Math.max(0, wm.clearedMentionsCount));
         }
         return sb.toString();
     }
@@ -189,6 +208,7 @@ public final class LocalReadWatermark {
                 wm.lastKnownTopId = parseNonNegInt(p, 5);
                 wm.updatedAtMs = parseNonNegLong(p, 6);
                 wm.clearedReactionsCount = parseNonNegInt(p, 7);
+                wm.clearedMentionsCount = parseNonNegInt(p, 8);
                 if (!wm.isEmpty()) {
                     out.put(did, wm);
                 }
@@ -288,13 +308,26 @@ public final class LocalReadWatermark {
             }
         }
 
-        if (wm.clearedMentionsAtId > 0) {
-            if (allowPrune && serverMentions <= 0 && serverReadId >= wm.clearedMentionsAtId) {
+        if (wm.clearedMentionsAtId > 0 || wm.clearedMentionsCount > 0) {
+            if (allowPrune && serverMentions <= 0) {
                 wm.clearedMentionsAtId = 0;
+                wm.clearedMentionsCount = 0;
                 pruned = true;
-            } else if (serverMentions > 0 && serverTopId > 0 && serverTopId <= wm.clearedMentionsAtId) {
-                outMentions = 0;
-                modified = true;
+            } else if (serverMentions > 0) {
+                if (wm.clearedMentionsAtId > 0 && serverTopId > 0 && serverTopId <= wm.clearedMentionsAtId) {
+                    if (serverMentions > wm.clearedMentionsCount) {
+                        wm.clearedMentionsCount = serverMentions;
+                        pruned = true;
+                    }
+                    outMentions = 0;
+                    modified = true;
+                } else if (wm.clearedMentionsCount > 0) {
+                    int remaining = Math.max(0, serverMentions - wm.clearedMentionsCount);
+                    if (remaining != outMentions) {
+                        outMentions = remaining;
+                        modified = true;
+                    }
+                }
             }
         }
         if (wm.clearedReactionsAtId > 0 || wm.clearedReactionsCount > 0) {
@@ -415,9 +448,16 @@ public final class LocalReadWatermark {
                 map.put(dialogId, wm);
             }
             boolean changed = false;
-            if (kind == 1 && atMsgId > wm.clearedMentionsAtId) {
-                wm.clearedMentionsAtId = atMsgId;
-                changed = true;
+            if (kind == 1) {
+                if (atMsgId > wm.clearedMentionsAtId) {
+                    wm.clearedMentionsAtId = atMsgId;
+                    changed = true;
+                }
+                int safeCount = Math.max(0, clearedCount);
+                if (safeCount > wm.clearedMentionsCount) {
+                    wm.clearedMentionsCount = safeCount;
+                    changed = true;
+                }
             } else if (kind == 2) {
                 if (atMsgId > wm.clearedReactionsAtId) {
                     wm.clearedReactionsAtId = atMsgId;
@@ -431,6 +471,46 @@ public final class LocalReadWatermark {
             } else if (kind == 3 && atMsgId > wm.clearedPollVotesAtId) {
                 wm.clearedPollVotesAtId = atMsgId;
                 changed = true;
+            }
+            if (changed) {
+                wm.updatedAtMs = System.currentTimeMillis();
+                trimAndSaveLocked(account, map);
+            }
+        }
+    }
+
+    static void recordClearedMentionsFromContentRead(
+            int account,
+            long dialogId,
+            int mentionHits,
+            boolean allClearedLocally,
+            int topMsgId,
+            int knownServerMentions) {
+        if (dialogId == 0L || GhostPeerResolver.isEncryptedDialog(dialogId) || mentionHits <= 0) {
+            return;
+        }
+        synchronized (LOCK) {
+            Map<Long, WatermarkEntry> map = getAccountMapLocked(account);
+            WatermarkEntry wm = map.get(dialogId);
+            if (wm == null) {
+                wm = new WatermarkEntry();
+                map.put(dialogId, wm);
+            }
+            boolean changed = false;
+            int nextCount = wm.clearedMentionsCount + mentionHits;
+            if (allClearedLocally && knownServerMentions > nextCount) {
+                nextCount = knownServerMentions;
+            }
+            if (nextCount > wm.clearedMentionsCount) {
+                wm.clearedMentionsCount = nextCount;
+                changed = true;
+            }
+            if (allClearedLocally && topMsgId > 0 && topMsgId < MAX_VALID_MSG_ID && topMsgId > wm.clearedMentionsAtId) {
+                wm.clearedMentionsAtId = topMsgId;
+                changed = true;
+            }
+            if (topMsgId > 0 && topMsgId < MAX_VALID_MSG_ID && topMsgId > wm.lastKnownTopId) {
+                wm.lastKnownTopId = topMsgId;
             }
             if (changed) {
                 wm.updatedAtMs = System.currentTimeMillis();
@@ -498,7 +578,7 @@ public final class LocalReadWatermark {
             WatermarkEntry wm = getAccountMapLocked(account).get(dialogId);
             if (wm == null) return 0;
             int mask = 0;
-            if (wm.clearedMentionsAtId > 0) mask |= 1;
+            if (wm.clearedMentionsAtId > 0 || wm.clearedMentionsCount > 0) mask |= 1;
             if (wm.clearedReactionsAtId > 0 || wm.clearedReactionsCount > 0) mask |= 2;
             if (wm.clearedPollVotesAtId > 0) mask |= 4;
             return mask;
@@ -514,6 +594,8 @@ public final class LocalReadWatermark {
     static void clearCacheForTest() {
         synchronized (LOCK) {
             CACHE.clear();
+            LAST_SERVER_SUBCOUNTERS.clear();
+            COUNTED_MENTION_MIDS.clear();
         }
     }
 
@@ -551,22 +633,83 @@ public final class LocalReadWatermark {
         try {
             if (info.kind == GhostRpcClassifier.Kind.READ_HISTORY) {
                 recordReadOrResolveTop(account, info.dialogId, info.maxId);
+            } else if (info.kind == GhostRpcClassifier.Kind.READ_CONTENTS) {
+                recordBlockedContentRead(account, info.dialogId, info.contentMessageIds);
             } else if (info.kind == GhostRpcClassifier.Kind.READ_SUBCOUNTER && info.subCounterKind > 0) {
                 final int finalKind = info.subCounterKind;
-                final int curReactions = (finalKind == 2)
-                        ? getInMemoryDialogUnreadReactions(account, info.dialogId)
-                        : 0;
+                final int curCount;
+                if (finalKind == 1) {
+                    curCount = Math.max(
+                            getInMemoryDialogUnreadMentions(account, info.dialogId),
+                            getKnownServerMentions(account, info.dialogId));
+                } else if (finalKind == 2) {
+                    curCount = Math.max(
+                            getInMemoryDialogUnreadReactions(account, info.dialogId),
+                            getKnownServerReactions(account, info.dialogId));
+                } else {
+                    curCount = 0;
+                }
                 int knownTop = getInMemoryDialogTopMessage(account, info.dialogId);
                 if (knownTop > 0) {
-                    recordClearedSubCounter(account, info.dialogId, knownTop, finalKind, curReactions);
+                    recordClearedSubCounter(account, info.dialogId, knownTop, finalKind, curCount);
                 } else {
                     resolveMaxMidAsync(account, info.dialogId, maxMid -> {
                         if (maxMid > 0) {
-                            recordClearedSubCounter(account, info.dialogId, maxMid, finalKind, curReactions);
+                            recordClearedSubCounter(account, info.dialogId, maxMid, finalKind, curCount);
                         }
                     });
                 }
             }
+        } catch (Throwable t) {
+            Logger.e(t);
+        }
+    }
+
+    private static void recordBlockedContentRead(int account, long dialogId, List<Integer> rawIds) {
+        if (dialogId == 0L || GhostPeerResolver.isEncryptedDialog(dialogId)
+                || rawIds == null || rawIds.isEmpty()) {
+            return;
+        }
+        List<Integer> candidateIds = new ArrayList<>(rawIds.size());
+        for (Integer midObj : rawIds) {
+            if (midObj == null || midObj <= 0 || midObj >= MAX_VALID_MSG_ID) continue;
+            if (candidateIds.contains(midObj)) continue;
+            String dedupKey = account + ":" + dialogId + ":" + midObj;
+            if (!COUNTED_MENTION_MIDS.containsKey(dedupKey)) {
+                candidateIds.add(midObj);
+            }
+        }
+        if (candidateIds.isEmpty()) return;
+
+        final int knownTop = getInMemoryDialogTopMessage(account, dialogId);
+        final int knownServerMentions = Math.max(
+                getInMemoryDialogUnreadMentions(account, dialogId),
+                getKnownServerMentions(account, dialogId));
+
+        try {
+            MessagesStorage ms = MessagesStorage.getInstance(account);
+            if (ms == null) return;
+            DispatchQueue q = ms.getStorageQueue();
+            if (q == null) return;
+            // Serialized strictly after Telegram's MessagesStorage#markMentionMessageAsRead on storageQueue.
+            q.postRunnable(() -> {
+                SQLiteDatabase db = ms.getDatabase();
+                if (db == null) return;
+                List<Integer> confirmedMentionMids = queryMentionMessageIdsInSql(db, dialogId, candidateIds);
+                if (confirmedMentionMids.isEmpty()) return;
+                int freshHits = 0;
+                for (Integer mid : confirmedMentionMids) {
+                    String dedupKey = account + ":" + dialogId + ":" + mid;
+                    if (COUNTED_MENTION_MIDS.putIfAbsent(dedupKey, Boolean.TRUE) == null) {
+                        freshHits++;
+                    }
+                }
+                if (freshHits <= 0) return;
+                int remainingSqlMentions = queryDialogUnreadMentionsInSql(db, dialogId);
+                int effectiveTop = knownTop > 0 ? knownTop : queryDialogLastMidInSql(db, dialogId);
+                recordClearedMentionsFromContentRead(
+                        account, dialogId, freshHits, remainingSqlMentions == 0, effectiveTop, knownServerMentions);
+            });
         } catch (Throwable t) {
             Logger.e(t);
         }
@@ -690,6 +833,17 @@ public final class LocalReadWatermark {
         Map<Long, List<Object>> msgsByDialog = null;
         if (messages != null && !messages.isEmpty()) {
             msgsByDialog = indexMessagesByDialog(messages);
+        }
+
+        if (allowPrune) {
+            for (Object d : dialogs) {
+                if (d == null || isFolderDialog(d)) continue;
+                long did = extractDialogId(d);
+                if (did == 0L || GhostPeerResolver.isEncryptedDialog(did)) continue;
+                int sm = MappedReflect.getInt(d, "TLRPC$Dialog", "unread_mentions_count");
+                int sr = MappedReflect.getInt(d, "TLRPC$Dialog", "unread_reactions_count");
+                rememberServerSubCounters(account, did, sm, sr);
+            }
         }
 
         List<AsyncUnreadJob> asyncJobs = null;
@@ -1010,11 +1164,20 @@ public final class LocalReadWatermark {
 
     private static final class StartupTarget {
         final int readMaxId;
+        final int clearedMentionsAtId;
+        final int clearedMentionsCount;
         final int clearedReactionsAtId;
         final int clearedReactionsCount;
 
-        StartupTarget(int readMaxId, int clearedReactionsAtId, int clearedReactionsCount) {
+        StartupTarget(
+                int readMaxId,
+                int clearedMentionsAtId,
+                int clearedMentionsCount,
+                int clearedReactionsAtId,
+                int clearedReactionsCount) {
             this.readMaxId = readMaxId;
+            this.clearedMentionsAtId = clearedMentionsAtId;
+            this.clearedMentionsCount = clearedMentionsCount;
             this.clearedReactionsAtId = clearedReactionsAtId;
             this.clearedReactionsCount = clearedReactionsCount;
         }
@@ -1025,6 +1188,8 @@ public final class LocalReadWatermark {
         final boolean repairRead;
         final int newReadMaxId;
         final int newUnread;
+        final int clearedMentionsAtId;
+        final int clearedMentionsCount;
         final int clearedReactionsAtId;
         final int clearedReactionsCount;
 
@@ -1033,27 +1198,41 @@ public final class LocalReadWatermark {
                 boolean repairRead,
                 int newReadMaxId,
                 int newUnread,
+                int clearedMentionsAtId,
+                int clearedMentionsCount,
                 int clearedReactionsAtId,
                 int clearedReactionsCount) {
             this.dialogId = dialogId;
             this.repairRead = repairRead;
             this.newReadMaxId = newReadMaxId;
             this.newUnread = newUnread;
+            this.clearedMentionsAtId = clearedMentionsAtId;
+            this.clearedMentionsCount = clearedMentionsCount;
             this.clearedReactionsAtId = clearedReactionsAtId;
             this.clearedReactionsCount = clearedReactionsCount;
         }
     }
 
+    static int computeStartupRepairedMentions(
+            int curMentions, int curTop, int clearedMentionsAtId, int clearedMentionsCount) {
+        return computeStartupRepairedSubCounter(curMentions, curTop, clearedMentionsAtId, clearedMentionsCount);
+    }
+
     static int computeStartupRepairedReactions(
             int curReactions, int curTop, int clearedReactionsAtId, int clearedReactionsCount) {
-        if (curReactions <= 0) return curReactions;
-        if (clearedReactionsAtId > 0 && curTop > 0 && curTop <= clearedReactionsAtId) {
+        return computeStartupRepairedSubCounter(curReactions, curTop, clearedReactionsAtId, clearedReactionsCount);
+    }
+
+    private static int computeStartupRepairedSubCounter(
+            int curCount, int curTop, int clearedAtId, int clearedCount) {
+        if (curCount <= 0) return curCount;
+        if (clearedAtId > 0 && curTop > 0 && curTop <= clearedAtId) {
             return 0;
         }
-        if (clearedReactionsCount > 0) {
-            return Math.max(0, curReactions - clearedReactionsCount);
+        if (clearedCount > 0) {
+            return Math.max(0, curCount - clearedCount);
         }
-        return curReactions;
+        return curCount;
     }
 
     private static void scheduleStartupRepair() {
@@ -1066,9 +1245,13 @@ public final class LocalReadWatermark {
                 for (Map.Entry<Long, WatermarkEntry> e : map.entrySet()) {
                     WatermarkEntry wm = e.getValue();
                     if (wm == null || !isDialogScopeHidden(account, e.getKey())) continue;
-                    if (wm.readMaxId > 0 || wm.clearedReactionsAtId > 0 || wm.clearedReactionsCount > 0) {
+                    if (wm.readMaxId > 0
+                            || wm.clearedMentionsAtId > 0 || wm.clearedMentionsCount > 0
+                            || wm.clearedReactionsAtId > 0 || wm.clearedReactionsCount > 0) {
                         targets.put(e.getKey(), new StartupTarget(
-                                wm.readMaxId, wm.clearedReactionsAtId, wm.clearedReactionsCount));
+                                wm.readMaxId,
+                                wm.clearedMentionsAtId, wm.clearedMentionsCount,
+                                wm.clearedReactionsAtId, wm.clearedReactionsCount));
                     }
                 }
             }
@@ -1086,30 +1269,37 @@ public final class LocalReadWatermark {
                     StartupTarget target = e.getValue();
                     boolean repairRead = false;
                     int newUnread = 0;
-                    if (target.readMaxId > 0) {
-                        int[] row = queryDialogRow(db, did);
-                        if (row != null && row[0] < target.readMaxId) {
-                            int dbInboxMax = row[0];
-                            int dbLastMid = row[1];
-                            int dbUnread = row[2];
-                            newUnread = dbUnread;
-                            if (dbLastMid <= target.readMaxId) {
-                                newUnread = 0;
-                            } else if (dbUnread > 0) {
-                                int locallyRead = queryIncomingCountBetween(db, did, dbInboxMax, target.readMaxId);
-                                if (locallyRead > 0) {
-                                    newUnread = Math.max(1, dbUnread - locallyRead);
-                                }
+                    boolean hasMentionRepair = target.clearedMentionsAtId > 0 || target.clearedMentionsCount > 0;
+                    boolean hasReactionRepair = target.clearedReactionsAtId > 0 || target.clearedReactionsCount > 0;
+                    int[] row = (target.readMaxId > 0 || hasMentionRepair) ? queryDialogRow(db, did) : null;
+                    if (target.readMaxId > 0 && row != null && row[0] < target.readMaxId) {
+                        int dbInboxMax = row[0];
+                        int dbLastMid = row[1];
+                        int dbUnread = row[2];
+                        newUnread = dbUnread;
+                        if (dbLastMid <= target.readMaxId) {
+                            newUnread = 0;
+                        } else if (dbUnread > 0) {
+                            int locallyRead = queryIncomingCountBetween(db, did, dbInboxMax, target.readMaxId);
+                            if (locallyRead > 0) {
+                                newUnread = Math.max(1, dbUnread - locallyRead);
                             }
-                            updateDialogReadAndUnreadInSql(db, did, target.readMaxId, newUnread);
-                            repairRead = true;
+                        }
+                        updateDialogReadAndUnreadInSql(db, did, target.readMaxId, newUnread);
+                        repairRead = true;
+                    }
+                    if (hasMentionRepair && row != null && row[3] > 0) {
+                        int targetMentions = computeStartupRepairedMentions(
+                                row[3], row[1], target.clearedMentionsAtId, target.clearedMentionsCount);
+                        if (targetMentions != row[3]) {
+                            updateDialogMentionsInSql(db, did, targetMentions);
                         }
                     }
-                    boolean hasReactionRepair = target.clearedReactionsAtId > 0 || target.clearedReactionsCount > 0;
-                    if (repairRead || hasReactionRepair) {
+                    if (repairRead || hasMentionRepair || hasReactionRepair) {
                         if (repaired == null) repaired = new ArrayList<>();
                         repaired.add(new StartupRepairItem(
                                 did, repairRead, target.readMaxId, newUnread,
+                                target.clearedMentionsAtId, target.clearedMentionsCount,
                                 target.clearedReactionsAtId, target.clearedReactionsCount));
                     }
                 }
@@ -1148,10 +1338,10 @@ public final class LocalReadWatermark {
         SQLiteCursor cursor = null;
         try {
             cursor = db.queryFinalized(
-                    "SELECT inbox_max, last_mid, unread_count FROM dialogs WHERE did = " + dialogId,
+                    "SELECT inbox_max, last_mid, unread_count, unread_count_i FROM dialogs WHERE did = " + dialogId,
                     new Object[]{});
             if (cursor != null && cursor.next()) {
-                return new int[]{cursor.intValue(0), cursor.intValue(1), cursor.intValue(2)};
+                return new int[]{cursor.intValue(0), cursor.intValue(1), cursor.intValue(2), cursor.intValue(3)};
             }
         } catch (Throwable t) {
             Logger.e(t);
@@ -1161,6 +1351,99 @@ public final class LocalReadWatermark {
             }
         }
         return null;
+    }
+
+    private static List<Integer> queryMentionMessageIdsInSql(
+            SQLiteDatabase db, long dialogId, List<Integer> mids) {
+        List<Integer> found = new ArrayList<>();
+        if (db == null || mids == null || mids.isEmpty()) return found;
+        StringBuilder inClause = new StringBuilder(mids.size() * 8);
+        for (int i = 0; i < mids.size(); i++) {
+            if (i > 0) inClause.append(',');
+            inClause.append(mids.get(i));
+        }
+        String inList = inClause.toString();
+        collectMentionIdsFromTable(db, "messages_v2", dialogId, inList, found);
+        if (found.size() < mids.size()) {
+            collectMentionIdsFromTable(db, "messages_topics", dialogId, inList, found);
+        }
+        return found;
+    }
+
+    private static void collectMentionIdsFromTable(
+            SQLiteDatabase db, String table, long dialogId, String inList, List<Integer> out) {
+        SQLiteCursor cursor = null;
+        try {
+            cursor = db.queryFinalized(
+                    "SELECT DISTINCT mid FROM " + table + " WHERE uid = " + dialogId
+                            + " AND mid IN (" + inList + ") AND mention = 1",
+                    new Object[]{});
+            while (cursor != null && cursor.next()) {
+                int mid = cursor.intValue(0);
+                if (mid > 0 && !out.contains(mid)) {
+                    out.add(mid);
+                }
+            }
+        } catch (Throwable ignored) {
+        } finally {
+            if (cursor != null) {
+                try { cursor.dispose(); } catch (Throwable ignored) {}
+            }
+        }
+    }
+
+    private static int queryDialogUnreadMentionsInSql(SQLiteDatabase db, long dialogId) {
+        SQLiteCursor cursor = null;
+        try {
+            cursor = db.queryFinalized(
+                    "SELECT unread_count_i FROM dialogs WHERE did = " + dialogId,
+                    new Object[]{});
+            if (cursor != null && cursor.next()) {
+                return Math.max(0, cursor.intValue(0));
+            }
+        } catch (Throwable ignored) {
+        } finally {
+            if (cursor != null) {
+                try { cursor.dispose(); } catch (Throwable ignored) {}
+            }
+        }
+        return -1;
+    }
+
+    private static int queryDialogLastMidInSql(SQLiteDatabase db, long dialogId) {
+        SQLiteCursor cursor = null;
+        try {
+            cursor = db.queryFinalized(
+                    "SELECT last_mid FROM dialogs WHERE did = " + dialogId,
+                    new Object[]{});
+            if (cursor != null && cursor.next()) {
+                return Math.max(0, cursor.intValue(0));
+            }
+        } catch (Throwable ignored) {
+        } finally {
+            if (cursor != null) {
+                try { cursor.dispose(); } catch (Throwable ignored) {}
+            }
+        }
+        return 0;
+    }
+
+    private static void updateDialogMentionsInSql(SQLiteDatabase db, long did, int mentions) {
+        SQLitePreparedStatement stmt = null;
+        try {
+            stmt = db.executeFast("UPDATE dialogs SET unread_count_i = ? WHERE did = ?");
+            if (stmt == null) return;
+            stmt.requery();
+            stmt.bindInteger(1, Math.max(0, mentions));
+            stmt.bindLong(2, did);
+            stmt.step();
+        } catch (Throwable t) {
+            Logger.e(t);
+        } finally {
+            if (stmt != null) {
+                try { stmt.dispose(); } catch (Throwable ignored) {}
+            }
+        }
     }
 
     private static void updateDialogUnreadInSql(SQLiteDatabase db, long did, int unread) {
@@ -1248,6 +1531,18 @@ public final class LocalReadWatermark {
                             MappedReflect.setInt(d, "TLRPC$Dialog", "read_inbox_max_id", item.newReadMaxId);
                             MappedReflect.setInt(d, "TLRPC$Dialog", "unread_count", item.newUnread);
                             changed = true;
+                        }
+                    }
+                    if (item.clearedMentionsAtId > 0 || item.clearedMentionsCount > 0) {
+                        int curMentions = MappedReflect.getInt(d, "TLRPC$Dialog", "unread_mentions_count");
+                        if (curMentions > 0) {
+                            int curTop = MappedReflect.getInt(d, "TLRPC$Dialog", "top_message");
+                            int targetMentions = computeStartupRepairedMentions(
+                                    curMentions, curTop, item.clearedMentionsAtId, item.clearedMentionsCount);
+                            if (targetMentions != curMentions) {
+                                MappedReflect.setInt(d, "TLRPC$Dialog", "unread_mentions_count", targetMentions);
+                                changed = true;
+                            }
                         }
                     }
                     if (item.clearedReactionsAtId > 0 || item.clearedReactionsCount > 0) {
@@ -1414,10 +1709,35 @@ public final class LocalReadWatermark {
         return d != null ? MappedReflect.getInt(d, "TLRPC$Dialog", "top_message") : 0;
     }
 
+    private static int getInMemoryDialogUnreadMentions(int account, long dialogId) {
+        Object mc = getMessagesControllerInstance(account);
+        Object d = lookupInMemoryDialog(mc, dialogId);
+        return d != null ? Math.max(0, MappedReflect.getInt(d, "TLRPC$Dialog", "unread_mentions_count")) : 0;
+    }
+
     private static int getInMemoryDialogUnreadReactions(int account, long dialogId) {
         Object mc = getMessagesControllerInstance(account);
         Object d = lookupInMemoryDialog(mc, dialogId);
         return d != null ? Math.max(0, MappedReflect.getInt(d, "TLRPC$Dialog", "unread_reactions_count")) : 0;
+    }
+
+    private static void rememberServerSubCounters(int account, long dialogId, int mentions, int reactions) {
+        String key = account + ":" + dialogId;
+        if (mentions <= 0 && reactions <= 0) {
+            LAST_SERVER_SUBCOUNTERS.remove(key);
+        } else {
+            LAST_SERVER_SUBCOUNTERS.put(key, new int[]{Math.max(0, mentions), Math.max(0, reactions)});
+        }
+    }
+
+    private static int getKnownServerMentions(int account, long dialogId) {
+        int[] pair = LAST_SERVER_SUBCOUNTERS.get(account + ":" + dialogId);
+        return pair != null ? pair[0] : 0;
+    }
+
+    private static int getKnownServerReactions(int account, long dialogId) {
+        int[] pair = LAST_SERVER_SUBCOUNTERS.get(account + ":" + dialogId);
+        return pair != null ? pair[1] : 0;
     }
 
     private static int getInMemoryDialogUnreadCount(Object mc, long dialogId) {

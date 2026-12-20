@@ -3,8 +3,10 @@ package com.magiii.televipnext.features.ghost;
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.IdentityHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -50,6 +52,7 @@ public final class GhostRpcClassifier {
         public final int maxId;
         public final boolean offlineFlag;
         public final int topMsgId;
+        public final List<Integer> contentMessageIds;
 
         RpcInfo(
                 Kind kind,
@@ -62,7 +65,7 @@ public final class GhostRpcClassifier {
                 int maxId,
                 boolean offlineFlag) {
             this(kind, dialogId, scopeHint, peer, encrypted, affectedHistoryResponse,
-                    subCounterKind, maxId, offlineFlag, 0);
+                    subCounterKind, maxId, offlineFlag, 0, null);
         }
 
         RpcInfo(
@@ -76,6 +79,22 @@ public final class GhostRpcClassifier {
                 int maxId,
                 boolean offlineFlag,
                 int topMsgId) {
+            this(kind, dialogId, scopeHint, peer, encrypted, affectedHistoryResponse,
+                    subCounterKind, maxId, offlineFlag, topMsgId, null);
+        }
+
+        RpcInfo(
+                Kind kind,
+                long dialogId,
+                GhostPolicy.ChatScope scopeHint,
+                Object peer,
+                boolean encrypted,
+                boolean affectedHistoryResponse,
+                int subCounterKind,
+                int maxId,
+                boolean offlineFlag,
+                int topMsgId,
+                List<Integer> contentMessageIds) {
             this.kind = kind;
             this.dialogId = dialogId;
             this.scopeHint = scopeHint;
@@ -86,6 +105,7 @@ public final class GhostRpcClassifier {
             this.maxId = maxId;
             this.offlineFlag = offlineFlag;
             this.topMsgId = topMsgId;
+            this.contentMessageIds = contentMessageIds;
         }
     }
 
@@ -185,12 +205,15 @@ public final class GhostRpcClassifier {
         if (ClassLoad.isTlInstance(req, ClassNames.TL_MESSAGES_READ_MESSAGE_CONTENTS, "TL_messages_readMessageContents")) {
             Object ids = MappedReflect.getObject(req, "TLRPC$TL_messages_readMessageContents", "id");
             long did = GhostPeerResolver.dialogIdFromMessageContentsIds(account, ids);
-            return new RpcInfo(Kind.READ_CONTENTS, did, GhostPolicy.ChatScope.UNKNOWN, null, false, false, 0, 0, false);
+            return new RpcInfo(Kind.READ_CONTENTS, did, GhostPolicy.ChatScope.UNKNOWN, null, false, false,
+                    0, 0, false, 0, copyPositiveIntIds(ids));
         }
         if (ClassLoad.isTlInstance(req, ClassNames.TL_CHANNELS_READ_MESSAGE_CONTENTS, "TL_channels_readMessageContents")) {
             Object ch = MappedReflect.getObject(req, "TLRPC$TL_channels_readMessageContents", "channel");
+            Object ids = MappedReflect.getObject(req, "TLRPC$TL_channels_readMessageContents", "id");
             long did = GhostPeerResolver.dialogIdFromInputChannel(ch);
-            return new RpcInfo(Kind.READ_CONTENTS, did, GhostPolicy.ChatScope.UNKNOWN, ch, false, false, 0, 0, false);
+            return new RpcInfo(Kind.READ_CONTENTS, did, GhostPolicy.ChatScope.UNKNOWN, ch, false, false,
+                    0, 0, false, 0, copyPositiveIntIds(ids));
         }
         if (ClassLoad.isTlInstance(req, ClassNames.TL_MESSAGES_READ_DISCUSSION, "TL_messages_readDiscussion")) {
             Object peer = MappedReflect.getObject(req, "TLRPC$TL_messages_readDiscussion", "peer");
@@ -293,6 +316,20 @@ public final class GhostRpcClassifier {
         }
 
         return NONE;
+    }
+
+    private static List<Integer> copyPositiveIntIds(Object idsObj) {
+        if (!(idsObj instanceof List<?>)) return null;
+        List<?> raw = (List<?>) idsObj;
+        if (raw.isEmpty()) return null;
+        List<Integer> out = new ArrayList<>(raw.size());
+        for (Object item : raw) {
+            if (item instanceof Integer) {
+                int mid = (Integer) item;
+                if (mid > 0) out.add(mid);
+            }
+        }
+        return out.isEmpty() ? null : out;
     }
 
     static Kind classifyTypingAction(Object action) {
