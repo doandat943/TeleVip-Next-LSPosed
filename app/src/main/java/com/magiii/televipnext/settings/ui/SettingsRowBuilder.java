@@ -5,6 +5,7 @@ import android.animation.AnimatorListenerAdapter;
 import android.animation.ValueAnimator;
 import android.app.Dialog;
 import android.graphics.drawable.GradientDrawable;
+import android.text.InputFilter;
 import android.text.InputType;
 import android.text.TextUtils;
 import android.util.TypedValue;
@@ -644,6 +645,102 @@ final class SettingsRowBuilder {
                 msg -> host.showFloatingToast(msg, 2100L));
         host.searchController.registerSearchEntry(key, row, Translator.get(key), subtitle, null, String.join(" ", options));
         return wrapper;
+    }
+
+    static View buildTextInputRowContainer(
+            SettingsActivity host,
+            SettingsScreenSchema.RowSpec spec,
+            ConfigItem item,
+            UiDesign.Palette p,
+            boolean hideTopDivider) {
+        LinearLayout wrapper = createRowWrapper(host, p, hideTopDivider);
+        LinearLayout row = createBaseRow(host, p);
+        String key = item.getKey();
+        String subtitle = buildSubtitleText(item);
+        LinearLayout textCol = buildRowTextColumn(host, item, subtitle, p, 2f);
+
+        final String defaultLabel = spec.defaultBadgeKey != null
+                ? Translator.get(spec.defaultBadgeKey)
+                : Translator.get(Keys.BottomTabsDefault);
+
+        TextView valTv = new TextView(host.context);
+        valTv.setTextColor(p.tokens.accentText);
+        valTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
+        valTv.setTypeface(AndroidHelpers.mediumTypeface());
+        valTv.setSingleLine(true);
+        valTv.setEllipsize(TextUtils.TruncateAt.END);
+        valTv.setMaxWidth(host.dp(145));
+        GradientDrawable pill = new GradientDrawable();
+        pill.setColor(p.accentSoft);
+        pill.setCornerRadius(host.dp(10));
+        valTv.setBackground(pill);
+        valTv.setPadding(host.dp(10), host.dp(4), host.dp(10), host.dp(4));
+
+        final Runnable syncValueLabel = () -> {
+            String cur = sanitizeTextInput(item.getStringValue(), spec.maxInputLength);
+            valTv.setText(cur.isEmpty() ? defaultLabel : cur);
+        };
+        syncValueLabel.run();
+        assembleRowWithTrailing(host, row, textCol, valTv);
+
+        if (key != null) {
+            host.rowUiSyncRunners.put(key, syncValueLabel);
+        }
+
+        row.setOnClickListener(v -> {
+            String current = sanitizeTextInput(item.getStringValue(), spec.maxInputLength);
+            String hint = spec.inputHintKey != null ? Translator.get(spec.inputHintKey) : "";
+            EditText input = UiDialog.createEditText(host.context, hint, InputType.TYPE_CLASS_TEXT);
+            if (spec.maxInputLength > 0) {
+                input.setFilters(new InputFilter[]{new InputFilter.LengthFilter(spec.maxInputLength)});
+            }
+            input.setText(current);
+            input.setSelection(current.length());
+
+            UiDialog.Builder dialogBuilder = new UiDialog.Builder(host.context)
+                    .setTitle(Translator.get(key))
+                    .setView(input)
+                    .setPositiveButton(Translator.get(Keys.Done), () -> {
+                        String raw = input.getText() != null ? input.getText().toString() : "";
+                        String cleaned = sanitizeTextInput(raw, spec.maxInputLength);
+                        item.setStringValue(cleaned);
+                        syncValueLabel.run();
+                        item.run();
+                        host.updateHeaderRestartIndicator();
+                    })
+                    .setNegativeButton(Translator.get(Keys.Cancel), null);
+            if (!current.isEmpty()) {
+                dialogBuilder.setNeutralButton(Translator.get(Keys.ClearAction), () -> {
+                    item.setStringValue("");
+                    syncValueLabel.run();
+                    item.run();
+                    host.updateHeaderRestartIndicator();
+                });
+            }
+            dialogBuilder.show();
+        });
+
+        SettingsDeepLinkHooks.attachCopyLongClick(
+                row, host.context, key, Translator.get(key),
+                msg -> host.showFloatingToast(msg, 2100L));
+        wrapper.addView(row);
+        String hintTerms = spec.inputHintKey != null ? Translator.get(spec.inputHintKey) : null;
+        host.searchController.registerSearchEntry(key, row, Translator.get(key), subtitle, null, hintTerms);
+        return wrapper;
+    }
+
+    private static String sanitizeTextInput(String raw, int maxLen) {
+        if (raw == null) return "";
+        String cleaned = raw.replace('\r', ' ').replace('\n', ' ').trim();
+        if (maxLen > 0 && cleaned.length() > maxLen) {
+            int cut = maxLen;
+            if (Character.isLowSurrogate(cleaned.charAt(cut))
+                    && Character.isHighSurrogate(cleaned.charAt(cut - 1))) {
+                cut--;
+            }
+            cleaned = cleaned.substring(0, cut).trim();
+        }
+        return cleaned;
     }
 
     static View buildSheetRowContainer(

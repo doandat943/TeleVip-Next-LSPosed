@@ -50,6 +50,7 @@ import com.magiii.televipnext.features.messages.time.MessageTimeConfig;
 import com.magiii.televipnext.features.messages.time.MessageTimeModifier;
 import com.magiii.televipnext.features.messages.RevealSpoilers;
 import com.magiii.televipnext.features.messages.edits.EditHistory;
+import com.magiii.televipnext.features.messages.edits.LocalMessageEditHooks;
 import com.magiii.televipnext.features.messages.deleted.ShowDeletedMessages;
 import com.magiii.televipnext.features.messages.forward.ForwardAttributionConfig;
 import com.magiii.televipnext.features.system.FixTLError;
@@ -82,6 +83,7 @@ import com.magiii.televipnext.features.ui.declutter.AlwaysShowProxy;
 import com.magiii.televipnext.features.ui.chatlist.BottomBarTabsConfig;
 import com.magiii.televipnext.features.ui.chatlist.ChatListConfig;
 import com.magiii.televipnext.features.ui.chatlist.ChatListHooks;
+import com.magiii.televipnext.features.ui.chatlist.CustomAppTitle;
 import com.magiii.televipnext.features.ui.font.CustomFont;
 import com.magiii.televipnext.features.ui.font.CustomFontConfig;
 import com.magiii.televipnext.features.ui.chatlist.DisableHapticFeedback;
@@ -100,6 +102,7 @@ import com.magiii.televipnext.features.ui.peerbadges.PeerBadgesConfig;
 import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.logging.Logger;
 import com.magiii.televipnext.core.utils.Utils;
+import com.magiii.televipnext.settings.SettingsHook;
 import com.magiii.televipnext.telegram.virtuals.messenger.UserConfig;
 
 import java.util.ArrayList;
@@ -139,6 +142,7 @@ public class ConfigManager {
     // Tab 0 — Privacy: Privacy & Protection
     public static volatile ConfigItem privacyShield;
     public static volatile ConfigItem hiddenChats;
+    public static volatile ConfigItem hideModuleEntry;
     public static volatile ConfigItem hidePhone;
     public static volatile ConfigItem cleanLinks;
     public static volatile ConfigItem hideSponsoredAds;
@@ -155,6 +159,7 @@ public class ConfigManager {
     public static volatile ConfigItem showDeletedChannels;
     public static volatile ConfigItem deletedMessages;
     public static volatile ConfigItem editHistory;
+    public static volatile ConfigItem localMessageEdit;
     public static volatile ConfigItem messageFilters;
     public static volatile ConfigItem translator;
     public static volatile ConfigItem showMessageId;
@@ -193,6 +198,7 @@ public class ConfigManager {
     public static volatile ConfigItem filterZalgoText;
 
     // Tab 2 — Appearance: Interface & Navigation
+    public static volatile ConfigItem customAppTitle;
     public static volatile ConfigItem chatList;
     public static volatile ConfigItem bottomBarTabs;
     public static volatile ConfigItem hideStoriesChatList;
@@ -316,6 +322,10 @@ public class ConfigManager {
         hiddenChats = new ConfigItem(ConfigItem.SHEET, Keys.HiddenChats, HiddenChatsConfig.isEnabled(), HiddenChatsHooks::init);
         built.add(hiddenChats);
 
+        hideModuleEntry = new ConfigItem(ConfigItem.SWITCH, Keys.HideModuleEntry,
+                ConfigPreferences.getBoolean(Keys.HideModuleEntry), SettingsHook::refreshActiveMenus);
+        built.add(hideModuleEntry);
+
         hidePhone = bindNative(new ConfigItem(ConfigItem.PICKER, Keys.HidePhone, false, HidePhone::init));
         built.add(hidePhone);
 
@@ -371,6 +381,14 @@ public class ConfigManager {
 
         editHistory = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.EditHistory, ConfigPreferences.getBoolean(Keys.EditHistory), EditHistory::init));
         built.add(editHistory);
+
+        localMessageEdit = new ConfigItem(ConfigItem.SWITCH, Keys.LocalMessageEdit,
+                ConfigPreferences.getBoolean(Keys.LocalMessageEdit), () -> {
+                    LocalMessageEditHooks.init();
+                    MessageTimeModifier.init();
+                    LocalMessageEditHooks.refreshLiveViews();
+                });
+        built.add(localMessageEdit);
 
         translator = new ConfigItem(ConfigItem.SHEET, Keys.Translator, TranslatorConfig.isEnabled(), TranslatorHooks::init);
         built.add(translator);
@@ -456,6 +474,11 @@ public class ConfigManager {
             liquidGlass = new ConfigItem(ConfigItem.PICKER, Keys.LiquidGlass, false, LiquidGlass::init);
             built.add(liquidGlass);
         }
+
+        CustomAppTitle.migrateLegacyFromChatListIfNeeded();
+        customAppTitle = new ConfigItem(ConfigItem.PICKER, Keys.CustomAppTitle, false,
+                ChatListHooks::refreshLiveDialogsHeaderTitle);
+        built.add(customAppTitle);
 
         chatList = new ConfigItem(ConfigItem.SHEET, Keys.ChatList, ChatListConfig.isEnabled(), ChatListHooks::init);
         built.add(chatList);

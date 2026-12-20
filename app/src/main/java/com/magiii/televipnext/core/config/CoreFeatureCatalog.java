@@ -6,6 +6,7 @@ import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.utils.Utils;
 import com.magiii.televipnext.features.filters.MessageFilterHooks;
 import com.magiii.televipnext.features.messages.ZalgoFilterHooks;
+import com.magiii.televipnext.features.messages.edits.LocalMessageEditHooks;
 import com.magiii.televipnext.features.messages.time.MessageTimeModifier;
 import com.magiii.televipnext.features.privacy.hidephone.HidePhone;
 import com.magiii.televipnext.features.ui.chatlist.ChatListHooks;
@@ -18,6 +19,7 @@ import com.magiii.televipnext.features.ui.peerbadges.PeerBadges;
 import com.magiii.televipnext.features.ui.theming.LiquidGlass;
 import com.magiii.televipnext.features.ui.theming.TelegramAtmosphereHook;
 import com.magiii.televipnext.features.ui.theming.TelegramThemeEngine;
+import com.magiii.televipnext.settings.SettingsHook;
 
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -117,8 +119,16 @@ public final class CoreFeatureCatalog {
             FeatureRegistry reg = FeatureRegistry.getDefault();
 
             reg.register(FeatureSpec.liveRefresh(
+                    Keys.HideModuleEntry, FeatureSpec.Tab.PRIVACY, Keys.PrivacyProtectionSettings,
+                    SettingsHook::refreshActiveMenus));
+
+            reg.register(FeatureSpec.liveRefresh(
                     Keys.HidePhone, FeatureSpec.Tab.PRIVACY, Keys.PrivacyProtectionSettings,
                     HidePhone::refreshAll));
+
+            reg.register(FeatureSpec.liveRefresh(
+                    Keys.LocalMessageEdit, FeatureSpec.Tab.CHATS, Keys.MessagesSettings,
+                    LocalMessageEditHooks::refreshLiveViews));
 
             reg.register(FeatureSpec.liveRefresh(
                     Keys.MessageFilters, FeatureSpec.Tab.CHATS, Keys.FiltersAutomationSettings,
@@ -174,8 +184,12 @@ public final class CoreFeatureCatalog {
                     AlwaysShowDownloads::refreshAll));
 
             reg.register(FeatureSpec.liveRefresh(
-                    Keys.ChatList, FeatureSpec.Tab.APPEARANCE, Keys.InterfaceLayoutSettings,
+                    Keys.CustomAppTitle, FeatureSpec.Tab.APPEARANCE, Keys.InterfaceLayoutSettings,
                     ChatListHooks::refreshLiveDialogsHeaderTitle));
+
+            reg.register(FeatureSpec.liveRefresh(
+                    Keys.ChatList, FeatureSpec.Tab.APPEARANCE, Keys.InterfaceLayoutSettings,
+                    ChatListHooks::refreshFolderTabsOnActiveDialogs));
 
             registered = true;
         }

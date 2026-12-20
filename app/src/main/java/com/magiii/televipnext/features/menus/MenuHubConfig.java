@@ -78,7 +78,7 @@ public final class MenuHubConfig {
     public static final String CHAT_DELETE_ALL_FROM_SELF = "chat.delete_all_from_self";
 
     // -------------------------------------------------------------------------
-    // 24 Message context menu action IDs
+    // 25 Message context menu action IDs
     // -------------------------------------------------------------------------
 
     public static final String MSG_SAVE_TO_SAVED = "msg.save_to_saved";
@@ -97,6 +97,7 @@ public final class MenuHubConfig {
     public static final String MSG_SEND_READ_HERE = "msg.send_read_here";
     public static final String MSG_OUTGOING_READ_TIME = "msg.outgoing_read_time";
     public static final String MSG_EDITS_HISTORY = "msg.edits_history";
+    public static final String MSG_LOCAL_EDIT = "msg.local_edit";
     public static final String MSG_DELETED_INFO = "msg.deleted_info";
     public static final String MSG_LOCAL_DELETE = "msg.local_delete";
     public static final String MSG_MARK_SECRET_VIEWED = "msg.mark_secret_viewed";
@@ -218,6 +219,7 @@ public final class MenuHubConfig {
         msg.add(new ActionMeta(MSG_SEND_READ_HERE, 8353921, GROUP_MSG_INSPECT, false, false, Keys.MsgMenuSendReadHere));
         msg.add(new ActionMeta(MSG_OUTGOING_READ_TIME, 8353903, GROUP_MSG_INSPECT, true, false, Keys.ShowOutgoingReadTime));
         msg.add(new ActionMeta(MSG_EDITS_HISTORY, 8353847, GROUP_MSG_INSPECT, true, false, Keys.EditsHistory));
+        msg.add(new ActionMeta(MSG_LOCAL_EDIT, 8353926, GROUP_MSG_INSPECT, false, false, Keys.LocalEditAction));
         msg.add(new ActionMeta(MSG_DELETED_INFO, 99990, GROUP_MSG_INSPECT, true, false, Keys.DeletedMessageInfo));
         msg.add(new ActionMeta(MSG_LOCAL_DELETE, 99989, GROUP_MSG_INSPECT, true, false, Keys.DeleteLocally));
         msg.add(new ActionMeta(MSG_MARK_SECRET_VIEWED, 8353902, GROUP_MSG_INSPECT, true, false, Keys.MarkAsViewed));

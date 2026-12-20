@@ -45,12 +45,15 @@ final class ClassicProfileSettingsHook {
     private static volatile boolean initialized = false;
     private static final Map<Object, ClassicRows> CLASSIC_ROWS =
             Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Map<Object, Integer> CLASSIC_VERSION_ROWS =
+            Collections.synchronizedMap(new WeakHashMap<>());
     private static final ThreadLocal<Boolean> IN_SCAN = new ThreadLocal<>();
 
     private static Class<?> profileClass;
     private static Class<?> textDetailCellClass;
     private static Field rowCountField;
     private static Field listAdapterField;
+    private static Method updateRowsIdsMethod;
     private static Field[] rowFields;
     private static Field[] adapterOuterFields;
     private static Field[] diffOuterFields;
@@ -112,6 +115,8 @@ final class ClassicProfileSettingsHook {
             rowCountField.setAccessible(true);
             listAdapterField.setAccessible(true);
             getItemViewTypeMethod.setAccessible(true);
+            updRowsMethod.setAccessible(true);
+            updateRowsIdsMethod = updRowsMethod;
             initialized = true;
 
             HMethod.hookMethod(updRowsMethod, new BaseMethodHook() {
@@ -160,7 +165,11 @@ final class ClassicProfileSettingsHook {
                     if (itemView == null) return;
 
                     ClassicRows rows = profileObj != null ? CLASSIC_ROWS.get(profileObj) : null;
+                    Integer versionRow = profileObj != null ? CLASSIC_VERSION_ROWS.get(profileObj) : null;
                     int pos = (Integer) param.args[1];
+                    if (versionRow != null && pos == versionRow) {
+                        ModuleEntryStealth.attachVersionFooterReopenTrigger(itemView, settingsController);
+                    }
                     if (rows != null && pos == rows.bannerRow) {
                         if (!textDetailCellClass.isInstance(itemView)) return;
                         SettingsHook.syncTeleVipNextEntryBanner(itemView, true, true);
@@ -227,16 +236,22 @@ final class ClassicProfileSettingsHook {
     private static void onAfterUpdateRowsIds(Object profileObj) {
         if (profileObj == null) return;
         CLASSIC_ROWS.remove(profileObj);
+        CLASSIC_VERSION_ROWS.remove(profileObj);
         try {
             Object adapter = listAdapterField.get(profileObj);
             int rc = rowCountField.getInt(profileObj);
             if (adapter == null || rc <= 0) return;
 
             int[] viewTypes = new int[rc];
+            int versionRow = -1;
             IN_SCAN.set(Boolean.TRUE);
             try {
                 for (int i = 0; i < rc; i++) {
-                    viewTypes[i] = (int) getItemViewTypeMethod.invoke(adapter, i);
+                    int vt = (int) getItemViewTypeMethod.invoke(adapter, i);
+                    viewTypes[i] = vt;
+                    if (vt == VIEW_TYPE_VERSION) {
+                        versionRow = i;
+                    }
                 }
             } finally {
                 IN_SCAN.remove();
@@ -244,6 +259,13 @@ final class ClassicProfileSettingsHook {
 
             int insertPos = computeClassicSettingsInsertPos(viewTypes);
             if (insertPos < 0 || insertPos > rc) return;
+
+            if (ModuleEntryStealth.isHidden()) {
+                if (versionRow >= 0) {
+                    CLASSIC_VERSION_ROWS.put(profileObj, versionRow);
+                }
+                return;
+            }
 
             for (Field f : rowFields) {
                 int val = f.getInt(profileObj);
@@ -253,8 +275,33 @@ final class ClassicProfileSettingsHook {
             }
             rowCountField.setInt(profileObj, rc + 2);
             CLASSIC_ROWS.put(profileObj, new ClassicRows(insertPos, insertPos + 1));
+            if (versionRow >= 0) {
+                CLASSIC_VERSION_ROWS.put(profileObj, versionRow >= insertPos ? versionRow + 2 : versionRow);
+            }
         } catch (Throwable t) {
             Logger.e(t);
+        }
+    }
+
+    static void refreshActiveClassicProfiles() {
+        if (!initialized || updateRowsIdsMethod == null || listAdapterField == null) return;
+        List<Object> profiles;
+        synchronized (CLASSIC_VERSION_ROWS) {
+            profiles = new ArrayList<>(CLASSIC_VERSION_ROWS.keySet());
+        }
+        for (Object profileObj : profiles) {
+            if (profileObj == null) continue;
+            try {
+                updateRowsIdsMethod.invoke(profileObj);
+                Object adapter = listAdapterField.get(profileObj);
+                if (adapter != null) {
+                    Method notifyM = ReflectHelper.findMethodInHierarchy(adapter.getClass(), "notifyDataSetChanged");
+                    if (notifyM != null) {
+                        notifyM.setAccessible(true);
+                        notifyM.invoke(adapter);
+                    }
+                }
+            } catch (Throwable ignored) {}
         }
     }
 

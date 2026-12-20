@@ -46,6 +46,7 @@ import com.magiii.televipnext.features.messages.time.DateTimeFormatHooks;
 import com.magiii.televipnext.features.messages.time.MessageTimeConfig;
 import com.magiii.televipnext.features.messages.time.MessageTimeModifier;
 import com.magiii.televipnext.features.messages.deleted.ShowDeletedMessages;
+import com.magiii.televipnext.features.messages.edits.LocalMessageEditHooks;
 import com.magiii.televipnext.features.ui.profile.CopyNameHook;
 import com.magiii.televipnext.features.ui.profile.EditOnlineTextView;
 import com.magiii.televipnext.features.messages.forward.ForwardAsCopyHelper;
@@ -253,6 +254,10 @@ public final class FeatureHookBootstrapper {
         if (ConfigManager.hideNewChatButton != null
                 || (ConfigManager.hideStoryCameraFab != null && ConfigManager.hideStoryCameraFab.isEnable())) {
             ensureHooked("HideNewChatButton", HideNewChatButton::init);
+        }
+        if (LocalMessageEditHooks.isEnabled()) {
+            ensureHooked("LocalMessageEditHooks", LocalMessageEditHooks::init);
+            ensureHooked("MessageTimeModifier", MessageTimeModifier::init);
         }
         if (MessageTimeConfig.isEnabled()) {
             ensureHooked("DateTimeFormatHooks", DateTimeFormatHooks::init);

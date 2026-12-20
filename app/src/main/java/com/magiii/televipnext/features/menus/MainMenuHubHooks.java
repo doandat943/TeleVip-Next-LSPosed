@@ -22,6 +22,7 @@ import com.magiii.televipnext.features.ui.chatlist.HideBottomBarTabs;
 import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.i18n.Translator;
 import com.magiii.televipnext.core.logging.Logger;
+import com.magiii.televipnext.settings.ModuleEntryStealth;
 import com.magiii.televipnext.settings.SettingsManager;
 import com.magiii.televipnext.settings.SettingsController;
 import com.magiii.televipnext.features.messages.menu.MessageBookmarksSheet;
@@ -270,6 +271,7 @@ public final class MainMenuHubHooks {
             String addGapMethod,
             Method addIconItemMethod) {
         if (itemOptions == null || addIconItemMethod == null) return;
+        if (ModuleEntryStealth.isHidden()) return;
         try {
             MainMenuContext ctx = new MainMenuContext(dialogsActivity, UserConfig.getSelectedAccount());
             MenuHubConfig.State hubState = MenuHubConfig.load();

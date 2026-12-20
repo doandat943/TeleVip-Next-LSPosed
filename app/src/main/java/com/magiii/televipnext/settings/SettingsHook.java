@@ -61,7 +61,67 @@ public class SettingsHook {
 
     private static final Set<Method> HOOKED_CELL_METHODS =
             Collections.synchronizedSet(new HashSet<>());
+    private static final Map<Object, Boolean> ACTIVE_SETTINGS_ADAPTERS =
+            Collections.synchronizedMap(new java.util.WeakHashMap<>());
+    private static final Map<Object, Boolean> ACTIVE_DRAWER_ADAPTERS =
+            Collections.synchronizedMap(new java.util.WeakHashMap<>());
+    private static volatile Field cachedUItemViewField;
+    private static volatile boolean uItemViewFieldSearched;
     private static volatile Method setMeasuredDimensionMethod;
+
+    /**
+     * Live-refreshes open Telegram Settings, Classic Settings, and Navigation Drawer adapters
+     * after toggling {@link Keys#HideModuleEntry}.
+     */
+    public static void refreshActiveMenus() {
+        com.magiii.televipnext.core.utils.MainThread.post(() -> {
+            List<Object> adapters;
+            synchronized (ACTIVE_SETTINGS_ADAPTERS) {
+                adapters = new ArrayList<>(ACTIVE_SETTINGS_ADAPTERS.keySet());
+            }
+            for (Object adapter : adapters) {
+                if (adapter == null) continue;
+                try {
+                    Method upd = ReflectHelper.findMethodInHierarchy(adapter.getClass(), "update", boolean.class);
+                    if (upd == null) {
+                        for (Method m : adapter.getClass().getDeclaredMethods()) {
+                            if (!Modifier.isStatic(m.getModifiers()) && m.getReturnType() == void.class
+                                    && m.getParameterCount() == 1 && m.getParameterTypes()[0] == boolean.class) {
+                                upd = m;
+                                break;
+                            }
+                        }
+                    }
+                    if (upd != null) {
+                        upd.setAccessible(true);
+                        upd.invoke(adapter, false);
+                    }
+                } catch (Throwable ignored) {}
+            }
+
+            List<Object> drawers;
+            synchronized (ACTIVE_DRAWER_ADAPTERS) {
+                drawers = new ArrayList<>(ACTIVE_DRAWER_ADAPTERS.keySet());
+            }
+            String resetItemsName = Obfuscate.getMethodName("DrawerLayoutAdapter", "resetItems");
+            for (Object drawer : drawers) {
+                if (drawer == null) continue;
+                try {
+                    Method rm = resetItemsName != null
+                            ? ReflectHelper.findMethodExactIfExists(drawer.getClass(), resetItemsName) : null;
+                    if (rm == null && !"resetItems".equals(resetItemsName)) {
+                        rm = ReflectHelper.findMethodExactIfExists(drawer.getClass(), "resetItems");
+                    }
+                    if (rm != null) {
+                        rm.setAccessible(true);
+                        rm.invoke(drawer);
+                    }
+                } catch (Throwable ignored) {}
+            }
+
+            ClassicProfileSettingsHook.refreshActiveClassicProfiles();
+        });
+    }
 
     public void newSettings(Class<?> SettingsActivityClass, Class<?> SettingsActivity$SettingCell$FactoryClass, SettingsController settingsController){
         try {
@@ -134,7 +194,14 @@ public class SettingsHook {
                                     adapter = arg;
                                 }
                             }
+                            if (adapter != null) {
+                                ACTIVE_SETTINGS_ADAPTERS.put(adapter, Boolean.TRUE);
+                            }
                             if (arrayList != null) {
+                                bindVersionFooterSecretTrigger(arrayList, UItemClass, settingsController);
+                                if (ModuleEntryStealth.isHidden()) {
+                                    return;
+                                }
                                 AtmospherePack pack = AtmosphereEngine.resolveActivePack();
                                 boolean tintBadge = pack.isActive()
                                         && DesignConfig.getCurrentAccentColor() == AccentColor.ATMOSPHERE;
@@ -256,6 +323,62 @@ public class SettingsHook {
             matches.clear();
         }
         return matches;
+    }
+
+    private static void bindVersionFooterSecretTrigger(
+            ArrayList<Object> arrayList, Class<?> uItemClass, SettingsController settingsController) {
+        if (arrayList == null || arrayList.isEmpty() || uItemClass == null || settingsController == null) {
+            return;
+        }
+        try {
+            Field viewField = resolveUItemViewField(uItemClass);
+            if (viewField == null) return;
+            for (int i = arrayList.size() - 1; i >= Math.max(0, arrayList.size() - 3); i--) {
+                Object elem = arrayList.get(i);
+                if (elem == null || !uItemClass.isInstance(elem)) continue;
+                Object v = viewField.get(elem);
+                if (v instanceof View && containsNonEmptyTextView((View) v)) {
+                    ModuleEntryStealth.attachVersionFooterReopenTrigger((View) v, settingsController);
+                    return;
+                }
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    private static Field resolveUItemViewField(Class<?> uItemClass) {
+        if (!uItemViewFieldSearched && uItemClass != null) {
+            uItemViewFieldSearched = true;
+            Field named = ReflectHelper.findFieldIfExists(uItemClass, "view");
+            if (named != null && !Modifier.isStatic(named.getModifiers()) && View.class.isAssignableFrom(named.getType())) {
+                named.setAccessible(true);
+                cachedUItemViewField = named;
+            } else {
+                for (Field f : uItemClass.getDeclaredFields()) {
+                    if (!Modifier.isStatic(f.getModifiers()) && f.getType() == View.class) {
+                        f.setAccessible(true);
+                        cachedUItemViewField = f;
+                        break;
+                    }
+                }
+            }
+        }
+        return cachedUItemViewField;
+    }
+
+    private static boolean containsNonEmptyTextView(View v) {
+        if (v instanceof android.widget.TextView) {
+            CharSequence cs = ((android.widget.TextView) v).getText();
+            return cs != null && cs.length() > 0;
+        }
+        if (v instanceof ViewGroup) {
+            ViewGroup vg = (ViewGroup) v;
+            for (int i = 0; i < vg.getChildCount(); i++) {
+                if (containsNonEmptyTextView(vg.getChildAt(i))) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private static String formatEntryTitle(String title, boolean telegramRtl) {
@@ -857,6 +980,12 @@ public class SettingsHook {
                         @Override
                         @SuppressWarnings("unchecked")
                         protected void afterMethod(MethodHookParam param) {
+                            if (param.thisObject != null) {
+                                ACTIVE_DRAWER_ADAPTERS.put(param.thisObject, Boolean.TRUE);
+                            }
+                            if (ModuleEntryStealth.isHidden()) {
+                                return;
+                            }
                             DrawerLayoutAdapter drawerLayoutAdapter = new DrawerLayoutAdapter(param.thisObject);
                             ArrayList<?> items = drawerLayoutAdapter.getItems();
                             if (items == null) return;

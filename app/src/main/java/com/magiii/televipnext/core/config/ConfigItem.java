@@ -158,6 +158,14 @@ public class ConfigItem {
         ConfigPreferences.putInt(key + "Int", value);
     }
 
+    public String getStringValue() {
+        return ConfigPreferences.getString(key);
+    }
+
+    public void setStringValue(String value) {
+        ConfigPreferences.putString(key, value != null ? value : "");
+    }
+
     public void run() {
         if (ConfigManager.isTeleVipPaused()) return;
         if (runnable != null) runnable.run();

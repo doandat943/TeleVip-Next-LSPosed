@@ -4,6 +4,7 @@ import com.magiii.televipnext.core.config.CoreFeatureCatalog;
 import com.magiii.televipnext.core.config.FeatureSpec;
 import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.features.hiddenchats.HiddenChatsConfig;
+import com.magiii.televipnext.features.ui.chatlist.CustomAppTitle;
 import com.magiii.televipnext.features.ui.chatlist.HideBottomBarTabs;
 
 import java.util.ArrayList;
@@ -51,6 +52,7 @@ public final class SettingsScreenSchema {
             SWITCH,
             EXPANDABLE_GROUP,
             INLINE_PICKER,
+            TEXT_INPUT,
             SHEET
         }
 
@@ -61,6 +63,9 @@ public final class SettingsScreenSchema {
         public final ConfirmSpec confirmBeforeEnable;
         public final List<String> pickerOptionKeys;
         public final boolean customPickerDialog;
+        public final String inputHintKey;
+        public final String defaultBadgeKey;
+        public final int maxInputLength;
 
         private RowSpec(
                 String key,
@@ -69,7 +74,10 @@ public final class SettingsScreenSchema {
                 String dependsOnKey,
                 ConfirmSpec confirmBeforeEnable,
                 List<String> pickerOptionKeys,
-                boolean customPickerDialog) {
+                boolean customPickerDialog,
+                String inputHintKey,
+                String defaultBadgeKey,
+                int maxInputLength) {
             this.key = key;
             this.kind = kind;
             this.visibility = visibility != null ? visibility : Visibility.ALWAYS;
@@ -79,42 +87,53 @@ public final class SettingsScreenSchema {
                     ? Collections.unmodifiableList(pickerOptionKeys)
                     : Collections.emptyList();
             this.customPickerDialog = customPickerDialog;
+            this.inputHintKey = inputHintKey;
+            this.defaultBadgeKey = defaultBadgeKey;
+            this.maxInputLength = Math.max(0, maxInputLength);
         }
 
         public static RowSpec toggle(String key) {
-            return new RowSpec(key, Kind.SWITCH, Visibility.ALWAYS, null, null, null, false);
+            return new RowSpec(key, Kind.SWITCH, Visibility.ALWAYS, null, null, null, false, null, null, 0);
         }
 
         public static RowSpec group(String key) {
-            return new RowSpec(key, Kind.EXPANDABLE_GROUP, Visibility.ALWAYS, null, null, null, false);
+            return new RowSpec(key, Kind.EXPANDABLE_GROUP, Visibility.ALWAYS, null, null, null, false, null, null, 0);
         }
 
         public static RowSpec picker(String key, String... optionKeys) {
             return new RowSpec(key, Kind.INLINE_PICKER, Visibility.ALWAYS, null, null,
-                    Arrays.asList(optionKeys), false);
+                    Arrays.asList(optionKeys), false, null, null, 0);
+        }
+
+        public static RowSpec textInput(String key, String inputHintKey, String defaultBadgeKey, int maxInputLength) {
+            return new RowSpec(key, Kind.TEXT_INPUT, Visibility.ALWAYS, null, null,
+                    null, false, inputHintKey, defaultBadgeKey, maxInputLength);
         }
 
         public static RowSpec sheet(String sheetId) {
-            return new RowSpec(sheetId, Kind.SHEET, Visibility.ALWAYS, null, null, null, false);
+            return new RowSpec(sheetId, Kind.SHEET, Visibility.ALWAYS, null, null, null, false, null, null, 0);
         }
 
         public RowSpec visibleWhen(Visibility v) {
-            return new RowSpec(key, kind, v, dependsOnKey, confirmBeforeEnable, pickerOptionKeys, customPickerDialog);
+            return new RowSpec(key, kind, v, dependsOnKey, confirmBeforeEnable, pickerOptionKeys,
+                    customPickerDialog, inputHintKey, defaultBadgeKey, maxInputLength);
         }
 
         public RowSpec dependsOn(String parentKey) {
-            return new RowSpec(key, kind, visibility, parentKey, confirmBeforeEnable, pickerOptionKeys, customPickerDialog);
+            return new RowSpec(key, kind, visibility, parentKey, confirmBeforeEnable, pickerOptionKeys,
+                    customPickerDialog, inputHintKey, defaultBadgeKey, maxInputLength);
         }
 
         public RowSpec confirmBeforeEnable(
                 String titleKey, String messageKey, String confirmBtnKey, boolean restartHostAfterConfirm) {
             return new RowSpec(key, kind, visibility, dependsOnKey,
                     new ConfirmSpec(titleKey, messageKey, confirmBtnKey, restartHostAfterConfirm),
-                    pickerOptionKeys, customPickerDialog);
+                    pickerOptionKeys, customPickerDialog, inputHintKey, defaultBadgeKey, maxInputLength);
         }
 
         public RowSpec withCustomPickerDialog() {
-            return new RowSpec(key, kind, visibility, dependsOnKey, confirmBeforeEnable, pickerOptionKeys, true);
+            return new RowSpec(key, kind, visibility, dependsOnKey, confirmBeforeEnable, pickerOptionKeys,
+                    true, inputHintKey, defaultBadgeKey, maxInputLength);
         }
     }
 
@@ -191,6 +210,11 @@ public final class SettingsScreenSchema {
                 section(Keys.PrivacyProtectionSettings,
                         Arrays.asList(
                                 RowSpec.sheet(Keys.HiddenChats).visibleWhen(Visibility.HIDDEN_CHATS_VISIBLE),
+                                RowSpec.toggle(Keys.HideModuleEntry).confirmBeforeEnable(
+                                        Keys.HideModuleEntryConfirmTitle,
+                                        Keys.HideModuleEntryConfirmMessage,
+                                        Keys.HideModuleEntryConfirmEnable,
+                                        false),
                                 RowSpec.picker(Keys.HidePhone,
                                         Keys.HidePhoneOff, Keys.HidePhoneHide, Keys.HidePhoneSpoiler, Keys.HidePhoneCustom)
                                         .withCustomPickerDialog(),
@@ -211,6 +235,7 @@ public final class SettingsScreenSchema {
                         Arrays.asList(
                                 RowSpec.sheet(Keys.DeletedMessages),
                                 RowSpec.toggle(Keys.EditHistory),
+                                RowSpec.toggle(Keys.LocalMessageEdit),
                                 RowSpec.sheet(Keys.Translator),
                                 RowSpec.toggle(Keys.RevealSpoilers),
                                 RowSpec.group(Keys.MessageMetadata)
@@ -243,6 +268,8 @@ public final class SettingsScreenSchema {
                         CoreFeatureCatalog.BadgeIcon.PALETTE, Visibility.ALWAYS),
                 section(Keys.InterfaceLayoutSettings,
                         Arrays.asList(
+                                RowSpec.textInput(Keys.CustomAppTitle, Keys.CustomAppTitleHint,
+                                        Keys.BottomTabsDefault, CustomAppTitle.MAX_LENGTH),
                                 RowSpec.sheet(Keys.ChatScreen),
                                 RowSpec.sheet(Keys.ChatList),
                                 RowSpec.sheet(Keys.BottomBarTabs).visibleWhen(Visibility.BOTTOM_BAR_TABS_SUPPORTED),

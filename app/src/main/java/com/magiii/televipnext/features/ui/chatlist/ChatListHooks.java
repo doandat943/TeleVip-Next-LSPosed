@@ -27,6 +27,7 @@ import com.magiii.televipnext.core.i18n.Translator;
 import com.magiii.televipnext.core.logging.Logger;
 import com.magiii.televipnext.telegram.obfuscate.MappingKeys;
 import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
+import com.magiii.televipnext.settings.ModuleEntryStealth;
 import com.magiii.televipnext.settings.NativeFeatureNavigator;
 import com.magiii.televipnext.settings.SettingsManager;
 import com.magiii.televipnext.settings.SettingsController;
@@ -220,7 +221,7 @@ public final class ChatListHooks {
                         ACTIVE_DIALOGS_ACTION_BARS.put(actionBar, Boolean.TRUE);
                         bindDialogsTitleLongPressTargets(param.thisObject, actionBar);
                     }
-                    if (ChatListConfig.hasCustomHeaderTitle(ChatListConfig.load())) {
+                    if (CustomAppTitle.isCustomized()) {
                         applyHeaderTitleToDialogs(param.thisObject, false);
                     }
                 }
@@ -303,13 +304,13 @@ public final class ChatListHooks {
             @Override
             protected void afterMethod(MethodHookParam param) {
                 if (!isMainStoriesCell(param.thisObject)) return;
-                ChatListConfig.State cfg = ChatListConfig.load();
-                if (!ChatListConfig.hasCustomHeaderTitle(cfg)) {
+                String customTitle = CustomAppTitle.get();
+                if (customTitle.isEmpty()) {
                     CUSTOM_APPLIED_STORIES_CELLS.remove(param.thisObject);
                     return;
                 }
                 boolean animated = param.args != null && param.args.length > 0 && Boolean.TRUE.equals(param.args[0]);
-                applyStoriesCellHeaderTitle(param.thisObject, cfg, animated);
+                applyStoriesCellHeaderTitle(param.thisObject, customTitle, animated);
             }
         });
     }
@@ -897,13 +898,15 @@ public final class ChatListHooks {
             });
             list.addView(savedBtn, UiSheetComponents.matchWrap());
 
-            TextView settingsBtn = UiSheetComponents.createActionButton(
-                    activity, p, mediumTf, Translator.get(Keys.SettingsTitle), UiSheetComponents.BUTTON_PRIMARY);
-            settingsBtn.setOnClickListener(v -> {
-                sheet.dismiss();
-                openTeleVipNextSettings();
-            });
-            list.addView(settingsBtn, UiSheetComponents.topMarginLp(activity, 8));
+            if (!ModuleEntryStealth.isHidden()) {
+                TextView settingsBtn = UiSheetComponents.createActionButton(
+                        activity, p, mediumTf, Translator.get(Keys.SettingsTitle), UiSheetComponents.BUTTON_PRIMARY);
+                settingsBtn.setOnClickListener(v -> {
+                    sheet.dismiss();
+                    openTeleVipNextSettings();
+                });
+                list.addView(settingsBtn, UiSheetComponents.topMarginLp(activity, 8));
+            }
 
             card.addView(list, UiSheetComponents.matchWrap());
             sheet.content.addView(card, UiSheetComponents.matchWrap());
@@ -976,7 +979,7 @@ public final class ChatListHooks {
                 return;
             }
             String title = readActionBarTitle(actionBar);
-            if (title != null && !ChatListConfig.isTransientHeaderTitle(title)) {
+            if (title != null && !CustomAppTitle.isTransientHeaderTitle(title)) {
                 ORIGINAL_ACTION_BAR_TITLES.put(actionBar, title);
             }
         } catch (Throwable ignored) {}
@@ -984,8 +987,8 @@ public final class ChatListHooks {
 
     private static void applyHeaderTitleToDialogs(Object dialogsActivity, boolean animated) {
         if (dialogsActivity == null) return;
-        ChatListConfig.State cfg = ChatListConfig.load();
-        boolean active = ChatListConfig.hasCustomHeaderTitle(cfg);
+        String customTitle = CustomAppTitle.get();
+        boolean active = !customTitle.isEmpty();
 
         Object actionBar = MappedReflect.getObject(dialogsActivity, "BaseFragment", "actionBar");
         if (actionBar != null && !(actionBar instanceof ViewGroup
@@ -993,9 +996,8 @@ public final class ChatListHooks {
             captureOriginalActionBarTitle(actionBar);
             if (active) {
                 String cur = readActionBarTitle(actionBar);
-                if (!ChatListConfig.isTransientHeaderTitle(cur)) {
-                    String custom = ChatListConfig.formatCustomChatListTitle(cfg, "Telegram");
-                    applyActionBarTitlePreservingRightDrawable(actionBar, custom);
+                if (!CustomAppTitle.isTransientHeaderTitle(cur)) {
+                    applyActionBarTitlePreservingRightDrawable(actionBar, customTitle);
                 }
             } else {
                 CharSequence orig = ORIGINAL_ACTION_BAR_TITLES.get(actionBar);
@@ -1009,7 +1011,7 @@ public final class ChatListHooks {
         if (storiesCell != null) {
             MAIN_STORIES_CELLS.put(storiesCell, Boolean.TRUE);
             if (active) {
-                applyStoriesCellHeaderTitle(storiesCell, cfg, animated);
+                applyStoriesCellHeaderTitle(storiesCell, customTitle, animated);
             } else {
                 clearStoriesCellCustomTitle(storiesCell, animated);
             }
@@ -1017,17 +1019,16 @@ public final class ChatListHooks {
     }
 
     private static void applyStoriesCellHeaderTitle(
-            Object storiesCell, ChatListConfig.State cfg, boolean animated) {
+            Object storiesCell, String custom, boolean animated) {
         if (storiesCell == null) return;
         try {
             if (MappedReflect.getBoolean(storiesCell, "DialogStoriesCell", "hasOverlayText", false)) {
                 return;
             }
             Object curObj = MappedReflect.getObject(storiesCell, "DialogStoriesCell", "currentTitle");
-            if (curObj instanceof CharSequence && ChatListConfig.isTransientHeaderTitle((CharSequence) curObj)) {
+            if (curObj instanceof CharSequence && CustomAppTitle.isTransientHeaderTitle((CharSequence) curObj)) {
                 return;
             }
-            String custom = ChatListConfig.formatCustomChatListTitle(cfg, "Telegram");
             CUSTOM_APPLIED_STORIES_CELLS.put(storiesCell, Boolean.TRUE);
             Object titleView = MappedReflect.getObject(storiesCell, "DialogStoriesCell", "titleView");
             if (curObj instanceof CharSequence && custom.contentEquals((CharSequence) curObj) && titleView != null) {

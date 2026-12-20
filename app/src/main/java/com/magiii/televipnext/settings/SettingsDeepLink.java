@@ -19,6 +19,7 @@ public final class SettingsDeepLink {
 
     public static final String CANONICAL_PREFIX = "https://t.me/televipnext?setting=";
     public static final String QUERY_PARAM_SETTING = "setting";
+    public static final String KEY_OPEN_ROOT = "open";
 
     private static final int MAX_KEY_LENGTH = 100;
 

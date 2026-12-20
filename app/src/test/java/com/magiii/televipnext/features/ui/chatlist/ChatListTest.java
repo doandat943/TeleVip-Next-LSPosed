@@ -9,35 +9,37 @@ import static org.junit.Assert.assertTrue;
 public class ChatListTest {
 
     @Test
-    public void chatListUxHeaderTitleAndConfigRoundTrip() {
+    public void customAppTitleSanitizesMigratesAndDetectsTransientHeaders() {
+        assertEquals("Telegram", CustomAppTitle.resolveDisplayTitle("", "Telegram"));
+        assertEquals("Telegram", CustomAppTitle.resolveDisplayTitle("   \n ", "Telegram"));
+        assertEquals("My TeleVip ⚡", CustomAppTitle.resolveDisplayTitle("  My TeleVip ⚡ ", "Telegram"));
+        assertEquals("GayGram 🏳️‍🌈", CustomAppTitle.resolveDisplayTitle("GayGram\n🏳️‍🌈", "Telegram"));
+
+        // Surrogate-safe max length truncation
+        StringBuilder longEmojis = new StringBuilder();
+        for (int i = 0; i < 20; i++) longEmojis.append("\uD83D\uDE80"); // 40 UTF-16 chars
+        String truncated = CustomAppTitle.sanitize(longEmojis.toString());
+        assertTrue(truncated.length() <= CustomAppTitle.MAX_LENGTH);
+        assertFalse(Character.isHighSurrogate(truncated.charAt(truncated.length() - 1)));
+
+        // One-shot legacy migration from old ChatListData JSON
+        assertEquals("My TeleVip ⚡", CustomAppTitle.extractLegacyTitleFromChatListJson(
+                "{\"enabled\":true,\"customTitle\":\"My TeleVip\",\"titleEmoji\":\"⚡\"}"));
+        assertEquals("Telegram ✨", CustomAppTitle.extractLegacyTitleFromChatListJson(
+                "{\"enabled\":true,\"customTitle\":\"\",\"titleEmoji\":\"✨\"}"));
+        assertEquals("", CustomAppTitle.extractLegacyTitleFromChatListJson(
+                "{\"enabled\":false,\"customTitle\":\"My TeleVip\",\"titleEmoji\":\"⚡\"}"));
+
+        assertTrue(CustomAppTitle.isTransientHeaderTitle("Connecting..."));
+        assertTrue(CustomAppTitle.isTransientHeaderTitle("Waiting for network..."));
+        assertTrue(CustomAppTitle.isTransientHeaderTitle("Uploading\u2026"));
+        assertFalse(CustomAppTitle.isTransientHeaderTitle("Telegram"));
+        assertFalse(CustomAppTitle.isTransientHeaderTitle("My TeleVip ⚡"));
+        assertFalse(CustomAppTitle.isTransientHeaderTitle(""));
+        assertFalse(CustomAppTitle.isTransientHeaderTitle(null));
+
         ChatListConfig.State st = new ChatListConfig.State();
-        assertFalse(ChatListConfig.hasCustomHeaderTitle(st));
         st.enabled = true;
-        assertFalse(ChatListConfig.hasCustomHeaderTitle(st));
-        st.customTitle = "My TeleVip";
-        st.titleEmoji = "⚡";
-        assertTrue(ChatListConfig.hasCustomHeaderTitle(st));
-        assertEquals("My TeleVip ⚡", ChatListConfig.formatCustomChatListTitle(st, "Telegram"));
-
-        ChatListConfig.State emojiOnly = new ChatListConfig.State();
-        emojiOnly.enabled = true;
-        emojiOnly.titleEmoji = "✨";
-        assertTrue(ChatListConfig.hasCustomHeaderTitle(emojiOnly));
-        assertEquals("Telegram ✨", ChatListConfig.formatCustomChatListTitle(emojiOnly, "Telegram"));
-
-        ChatListConfig.State disabled = st.copy();
-        disabled.enabled = false;
-        assertFalse(ChatListConfig.hasCustomHeaderTitle(disabled));
-        assertEquals("Telegram", ChatListConfig.formatCustomChatListTitle(disabled, "Telegram"));
-
-        assertTrue(ChatListConfig.isTransientHeaderTitle("Connecting..."));
-        assertTrue(ChatListConfig.isTransientHeaderTitle("Waiting for network..."));
-        assertTrue(ChatListConfig.isTransientHeaderTitle("Uploading\u2026"));
-        assertFalse(ChatListConfig.isTransientHeaderTitle("Telegram"));
-        assertFalse(ChatListConfig.isTransientHeaderTitle("My TeleVip ⚡"));
-        assertFalse(ChatListConfig.isTransientHeaderTitle(""));
-        assertFalse(ChatListConfig.isTransientHeaderTitle(null));
-
         st.disablePullToArchive = true;
         st.hideContactsOnTelegram = true;
         st.findStyledUnicodeNames = true;
@@ -49,7 +51,7 @@ public class ChatListTest {
         assertTrue(restoredUx.findStyledUnicodeNames);
         assertTrue(restoredUx.chatPreviewActionButtons);
         assertTrue(restoredUx.pinUnreadChatsOnTop);
-        assertEquals(6, restoredUx.activeCount());
+        assertEquals(5, restoredUx.activeCount());
     }
 
     @Test

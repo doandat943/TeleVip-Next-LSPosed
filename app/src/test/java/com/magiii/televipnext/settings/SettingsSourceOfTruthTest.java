@@ -254,6 +254,13 @@ public class SettingsSourceOfTruthTest {
                     for (String optKey : row.pickerOptionKeys) {
                         assertTrue("Missing en.json picker option: " + optKey, en.containsKey(optKey));
                     }
+                } else if (row.kind == SettingsScreenSchema.RowSpec.Kind.TEXT_INPUT) {
+                    if (row.inputHintKey != null) {
+                        assertTrue("Missing en.json input hint: " + row.inputHintKey, en.containsKey(row.inputHintKey));
+                    }
+                    if (row.defaultBadgeKey != null) {
+                        assertTrue("Missing en.json default badge: " + row.defaultBadgeKey, en.containsKey(row.defaultBadgeKey));
+                    }
                 }
                 if (row.dependsOnKey != null) {
                     assertTrue("Missing en.json dependency key: " + row.dependsOnKey, en.containsKey(row.dependsOnKey));

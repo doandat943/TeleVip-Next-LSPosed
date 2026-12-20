@@ -21,6 +21,7 @@ import com.magiii.televipnext.features.messages.menu.MessageBookmarksStore;
 import com.magiii.televipnext.features.messages.menu.MessageMenuConfig;
 import com.magiii.televipnext.features.messages.menu.MessageMenuHooks;
 import com.magiii.televipnext.features.messages.edits.EditHistory;
+import com.magiii.televipnext.features.messages.edits.LocalMessageEditHooks;
 import com.magiii.televipnext.features.messages.deleted.ShowDeletedMessages;
 import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.i18n.Translator;
@@ -301,6 +302,15 @@ public final class MessageMenuHubHooks {
                 ctx -> EditHistory.hasEditHistoryForMessage(ctx.rawMsgObj, ctx.account),
                 null,
                 ctx -> EditHistory.openEditHistoryForMessage(ctx.rawMsgObj, ctx.account)));
+
+        list.add(new MessageMenuAction(
+                MenuHubConfig.MSG_LOCAL_EDIT, LocalMessageEditHooks.OPTION_LOCAL_EDIT,
+                MenuHubConfig.GROUP_MSG_INSPECT, Keys.LocalEditAction,
+                new String[]{"msg_edit", "msg_info"},
+                UiVectorIcons.ICON_MESSAGES, 0xFFF59E0B, false,
+                ctx -> LocalMessageEditHooks.isAvailableForMessage(ctx.rawMsgObj, ctx.account, ctx.dialogId, ctx.msgId),
+                null,
+                ctx -> LocalMessageEditHooks.openLocalEditDialog(ctx.chatFrag, ctx.rawMsgObj, ctx.account, ctx.dialogId)));
 
         list.add(new MessageMenuAction(
                 MenuHubConfig.MSG_DELETED_INFO, ShowDeletedMessages.OPTION_DELETED_INFO,

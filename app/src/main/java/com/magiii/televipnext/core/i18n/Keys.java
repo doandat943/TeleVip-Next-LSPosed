@@ -1652,6 +1652,17 @@ public class Keys {
 
     // Message Menu Pack Expansion & Message Inspector / Raw JSON
     public static final String LocalHiddenMessagesData = "LocalHiddenMessagesData";
+    public static final String LocalMessageEdit = "LocalMessageEdit";
+    public static final String LocalMessageEditDesc = "LocalMessageEditDesc";
+    public static final String LocalMessageEditsData = "LocalMessageEditsData";
+    public static final String LocalEditAction = "LocalEditAction";
+    public static final String LocalEditBadge = "LocalEditBadge";
+    public static final String LocalEditDialogNote = "LocalEditDialogNote";
+    public static final String LocalEditInputHint = "LocalEditInputHint";
+    public static final String LocalEditRestore = "LocalEditRestore";
+    public static final String LocalEditSavedToast = "LocalEditSavedToast";
+    public static final String LocalEditRestoredToast = "LocalEditRestoredToast";
+    public static final String LocalEditEmptyToast = "LocalEditEmptyToast";
     public static final String MsgMenuDetails = "MsgMenuDetails";
     public static final String MsgMenuDetailsTitle = "MsgMenuDetailsTitle";
     public static final String MsgMenuDetailsSummary = "MsgMenuDetailsSummary";
@@ -1733,11 +1744,16 @@ public class Keys {
     public static final String ChatListHideFolderCountersDesc = "ChatListHideFolderCountersDesc";
     public static final String ChatListHideAllChatsTab = "ChatListHideAllChatsTab";
     public static final String ChatListHideAllChatsTabDesc = "ChatListHideAllChatsTabDesc";
-    public static final String ChatListCustomTitle = "ChatListCustomTitle";
-    public static final String ChatListCustomTitleHint = "ChatListCustomTitleHint";
-    public static final String ChatListTitleEmojiHint = "ChatListTitleEmojiHint";
+    public static final String CustomAppTitle = "CustomAppTitle";
+    public static final String CustomAppTitleDesc = "CustomAppTitleDesc";
+    public static final String CustomAppTitleHint = "CustomAppTitleHint";
 
-    // Proxy VPN Guard & Safe Mode (Pause TeleVip)
+    // Proxy VPN Guard, Stealth Menu Entry & Safe Mode (Pause TeleVip)
+    public static final String HideModuleEntry = "HideModuleEntry";
+    public static final String HideModuleEntryDesc = "HideModuleEntryDesc";
+    public static final String HideModuleEntryConfirmTitle = "HideModuleEntryConfirmTitle";
+    public static final String HideModuleEntryConfirmMessage = "HideModuleEntryConfirmMessage";
+    public static final String HideModuleEntryConfirmEnable = "HideModuleEntryConfirmEnable";
     public static final String ProxyPauseOnVpn = "ProxyPauseOnVpn";
     public static final String PauseTeleVipHooks = "PauseTeleVipHooks";
     public static final String SafeModeActiveTitle = "SafeModeActiveTitle";

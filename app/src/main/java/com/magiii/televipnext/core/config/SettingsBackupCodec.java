@@ -122,6 +122,7 @@ public final class SettingsBackupCodec {
         allow(Keys.ShowForwardedDate, ValueType.BOOLEAN, CAT_CHATS);
         allow(Keys.ShowOutgoingReadTime, ValueType.BOOLEAN, CAT_CHATS);
         allow(Keys.EditHistory, ValueType.BOOLEAN, CAT_CHATS);
+        allow(Keys.LocalMessageEdit, ValueType.BOOLEAN, CAT_CHATS);
         allow(Keys.RevealSpoilers, ValueType.BOOLEAN, CAT_CHATS);
         allow("showDeletedIgnoreBots", ValueType.BOOLEAN, CAT_CHATS);
         allow("showDeletedIgnoreOwn", ValueType.BOOLEAN, CAT_CHATS);
@@ -181,6 +182,7 @@ public final class SettingsBackupCodec {
 
         // Tab 2 — Appearance (Design, Liquid Glass, Chat List & Layout, Display & Profiles, Navigation & Shortcuts)
         allow(Keys.DesignEngineData, ValueType.STRING, CAT_APPEARANCE);
+        allow(Keys.CustomAppTitle, ValueType.STRING, CAT_APPEARANCE);
         allow(Keys.ChatList, ValueType.BOOLEAN, CAT_APPEARANCE);
         allow(Keys.ChatListData, ValueType.STRING, CAT_APPEARANCE);
         allow(Keys.CustomFont, ValueType.BOOLEAN, CAT_APPEARANCE);
@@ -280,6 +282,7 @@ public final class SettingsBackupCodec {
         keys.add(Keys.DownloadControls);
         keys.add(Keys.HidePrompts);
         keys.add(Keys.LocalPremiumGroup);
+        keys.add(Keys.HideModuleEntry);
         keys.add(Keys.PauseTeleVipHooks);
         keys.add(QuietContactsNag.PREF_CONTACTS_PROMPT_SEEN);
         keys.add(Keys.TranslatorOutgoingData);

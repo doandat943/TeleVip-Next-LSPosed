@@ -350,6 +350,9 @@ public class SettingsActivity {
             showFloatingToast(Translator.get(Keys.SettingsLinkUnavailable), 2400L);
             return;
         }
+        if (SettingsDeepLink.KEY_OPEN_ROOT.equalsIgnoreCase(target.parentKey) && !target.hasOption()) {
+            return;
+        }
         if (!searchController.navigateToDeepLink(target, coldOpen)) {
             showFloatingToast(Translator.get(Keys.SettingsLinkUnavailable), 2400L);
         }
@@ -1194,6 +1197,9 @@ public class SettingsActivity {
                 break;
             case INLINE_PICKER:
                 card.addView(SettingsRowBuilder.buildInlinePickerContainer(this, row, item, p, hideTopDivider));
+                break;
+            case TEXT_INPUT:
+                card.addView(SettingsRowBuilder.buildTextInputRowContainer(this, row, item, p, hideTopDivider));
                 break;
             case SHEET:
                 card.addView(SettingsRowBuilder.buildSheetRowContainer(this, row, item, p, hideTopDivider));

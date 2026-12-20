@@ -187,7 +187,7 @@ public class MenuHubTest {
             assertFalse(MenuHubConfig.isChatHidden(s, meta.id));
         }
 
-        assertEquals(24, MenuHubConfig.MESSAGE_ACTION_META.size());
+        assertEquals(25, MenuHubConfig.MESSAGE_ACTION_META.size());
         Set<String> expectedPinned = new HashSet<>(Arrays.asList(
                 MenuHubConfig.MSG_OUTGOING_READ_TIME,
                 MenuHubConfig.MSG_EDITS_HISTORY,
@@ -477,11 +477,11 @@ public class MenuHubTest {
             assertTrue("Duplicate msg id: " + meta.id, msgIds.add(meta.id));
             assertTrue("Duplicate msg optionId: " + meta.numericId, msgOptIds.add(meta.numericId));
         }
-        assertEquals(24, msgIds.size());
-        assertEquals(25, msgOptIds.size());
+        assertEquals(25, msgIds.size());
+        assertEquals(26, msgOptIds.size());
 
         List<MessageMenuHubHooks.MessageMenuAction> registeredMsg = MessageMenuHubHooks.getRegisteredActions();
-        assertEquals(24, registeredMsg.size());
+        assertEquals(25, registeredMsg.size());
     }
 
     @Test

@@ -3,10 +3,13 @@ package com.magiii.televipnext.features.messages.time;
 import android.content.Context;
 import android.content.res.Resources;
 import android.graphics.Canvas;
+import android.graphics.Typeface;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
 import android.text.TextPaint;
 import android.text.format.DateFormat;
+import android.text.style.ForegroundColorSpan;
+import android.text.style.StyleSpan;
 import android.view.View;
 
 import com.magiii.televipnext.core.classes.ClassLoad;
@@ -45,6 +48,8 @@ import com.magiii.televipnext.features.messages.deleted.DeletedBadgeRenderer;
 import com.magiii.televipnext.features.messages.deleted.DeletedBubbleHighlighter;
 import com.magiii.televipnext.features.messages.deleted.DeletedMessagesConfig;
 import com.magiii.televipnext.features.messages.deleted.ShowDeletedMessages;
+import com.magiii.televipnext.features.messages.edits.LocalMessageEditHooks;
+import com.magiii.televipnext.features.messages.edits.LocalMessageEditsStore;
 public class MessageTimeModifier {
 
     public static boolean loaded;
@@ -152,7 +157,8 @@ public class MessageTimeModifier {
                         Object msgObj = param.args[0];
                         boolean showId = ConfigManager.showMessageId != null
                                 && ConfigManager.showMessageId.isEnable();
-                        boolean trackActive = ConfigManager.isShowDeletedAnyEnabled();
+                        boolean trackActive = ConfigManager.isShowDeletedAnyEnabled()
+                                || LocalMessageEditHooks.isEnabled();
                         if (msgObj == null) {
                             PENDING_ID_CELLS.remove(cell);
                             ACTIVE_CELLS.remove(cell);
@@ -352,6 +358,77 @@ public class MessageTimeModifier {
     }
 
     /**
+     * Rebinds any currently visible attached {@code ChatMessageCell} matching
+     * {@code (account, dialogId, msgId)} after a local message edit or restore.
+     */
+    public static void refreshVisibleLocalEditCell(final int account, final long dialogId, final int msgId) {
+        if (dialogId == 0L || msgId <= 0 || ACTIVE_CELLS.isEmpty()) return;
+        postOnMain(() -> {
+            if (account >= 0) {
+                try {
+                    if (account != UserConfig.getSelectedAccount()) return;
+                } catch (Throwable ignored) {}
+            }
+            List<Map.Entry<Object, PendingBind>> snapshot;
+            synchronized (ACTIVE_CELLS) {
+                if (ACTIVE_CELLS.isEmpty()) return;
+                snapshot = new ArrayList<>(ACTIVE_CELLS.entrySet());
+            }
+            for (Map.Entry<Object, PendingBind> entry : snapshot) {
+                Object cellObj = entry.getKey();
+                PendingBind pb = entry.getValue();
+                if (!(cellObj instanceof View) || pb == null) continue;
+                View cellView = (View) cellObj;
+                if (!cellView.isAttachedToWindow()) continue;
+                try {
+                    Object curMsg = readCurrentMessageObject(cellView);
+                    if (curMsg != null && curMsg != pb.msgObj) continue;
+                    MessageObject mo = new MessageObject(pb.msgObj);
+                    TLRPC.Message owner = mo.getMessageOwner();
+                    if (owner == null || owner.get_Message() == null) continue;
+                    if (owner.getId() != msgId) continue;
+                    long cellDid = mo.getDialogId();
+                    if (cellDid != 0L && cellDid != dialogId) continue;
+                    rebindCellInternal(cellView, pb);
+                } catch (Throwable ignored) {}
+            }
+        });
+    }
+
+    /**
+     * Applies or restores local edits on all currently attached visible cells after toggling
+     * {@code LocalMessageEdit} live in Settings.
+     */
+    public static void syncAllVisibleLocalEditCells(final boolean enabled) {
+        if (ACTIVE_CELLS.isEmpty()) return;
+        postOnMain(() -> {
+            int account = 0;
+            try {
+                account = UserConfig.getSelectedAccount();
+            } catch (Throwable ignored) {}
+            List<Map.Entry<Object, PendingBind>> snapshot;
+            synchronized (ACTIVE_CELLS) {
+                if (ACTIVE_CELLS.isEmpty()) return;
+                snapshot = new ArrayList<>(ACTIVE_CELLS.entrySet());
+            }
+            for (Map.Entry<Object, PendingBind> entry : snapshot) {
+                Object cellObj = entry.getKey();
+                PendingBind pb = entry.getValue();
+                if (!(cellObj instanceof View) || pb == null) continue;
+                View cellView = (View) cellObj;
+                if (!cellView.isAttachedToWindow()) continue;
+                try {
+                    Object curMsg = readCurrentMessageObject(cellView);
+                    if (curMsg != null && curMsg != pb.msgObj) continue;
+                    if (LocalMessageEditHooks.syncLiveMessageObjectForToggle(pb.msgObj, account, enabled)) {
+                        rebindCellInternal(cellView, pb);
+                    }
+                } catch (Throwable ignored) {}
+            }
+        });
+    }
+
+    /**
      * Re-measures all currently visible deleted message bubbles (e.g. after changing badge style or color).
      */
     public static void refreshAllVisibleDeletedCells() {
@@ -473,7 +550,20 @@ public class MessageTimeModifier {
                 return;
 
             boolean hasDeletedFlag = (message.getFlags() & ShowDeletedMessages.FLAG_DELETED) != 0;
-            if (!id && !hasDeletedFlag && !customTimeActive)
+            int msgId = message.getId();
+            boolean hasLocalEdit = false;
+            if (!hasDeletedFlag && msgId > 0 && LocalMessageEditHooks.isEnabled() && LocalMessageEditsStore.hasAny()) {
+                long editDid = 0L;
+                try {
+                    editDid = msg.getDialogId();
+                } catch (Throwable ignored) {}
+                int editAcc = 0;
+                try {
+                    editAcc = UserConfig.getSelectedAccount();
+                } catch (Throwable ignored) {}
+                hasLocalEdit = editDid != 0L && LocalMessageEditsStore.hasEdit(editAcc, editDid, msgId);
+            }
+            if (!id && !hasDeletedFlag && !customTimeActive && !hasLocalEdit)
                 return;
 
             if (customTimeActive) {
@@ -492,7 +582,10 @@ public class MessageTimeModifier {
                 }
             }
 
-            int msgId = message.getId();
+            if (hasLocalEdit) {
+                SpannableStringBuilder localBadge = buildLocalEditBadgeSpannable();
+                prependTimeSpannable(cellObject, localBadge, new LocalEditBadgeMarker());
+            }
 
             if (shouldDisplayMessageId(id, msgId, hasDeletedFlag)) {
                 PENDING_ID_CELLS.remove(cellObject);
@@ -594,6 +687,19 @@ public class MessageTimeModifier {
 
     static final class IdPrefixMarker {}
     static final class DeletedBadgeMarker {}
+    static final class LocalEditBadgeMarker {}
+
+    private static SpannableStringBuilder buildLocalEditBadgeSpannable() {
+        String label = Translator.get(Keys.LocalEditBadge);
+        if (label == null || label.trim().isEmpty()) {
+            label = "Fake";
+        }
+        SpannableStringBuilder ssb = new SpannableStringBuilder(label.trim());
+        int color = Theme.isLight() ? 0xFFD97706 : 0xFFF59E0B;
+        ssb.setSpan(new ForegroundColorSpan(color), 0, ssb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        ssb.setSpan(new StyleSpan(Typeface.BOLD), 0, ssb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        return ssb;
+    }
 
     private static void prependTimeSpannable(Object object, SpannableStringBuilder prefix, Object marker) {
         if (prefix == null || prefix.length() == 0) return;
