@@ -185,6 +185,9 @@ public final class TgnetConstructorResolver {
         ctorTargets.put(0xf83ae221, ClassNames.TL_MESSAGES_SAVED_DIALOGS);
         ctorTargets.put(0x44ba9dd9, ClassNames.TL_MESSAGES_SAVED_DIALOGS_SLICE);
         ctorTargets.put(0xbd87cb6c, ClassNames.TL_SAVED_DIALOG);
+        ctorTargets.put(0xb9ffc55b, ClassNames.TL_MESSAGES_FAVE_STICKER);
+        ctorTargets.put(0x04f1aaa9, ClassNames.TL_MESSAGES_GET_FAVED_STICKERS);
+        ctorTargets.put(0x2cb51097, ClassNames.TL_MESSAGES_FAVED_STICKERS);
 
         // Peer, InputPeer, Dialog, Document, UserFull, Photo, ReplyHeader, InputUser & Entity concrete subtypes
         final String PEER_USER_KEY = "_TL_peerUser";
@@ -1637,6 +1640,30 @@ public final class TgnetConstructorResolver {
                     peerFld = findNthReadFieldInSerialize(scanner, savedDlgDesc, savedDlgBase, tlObjectDesc, 0);
                 }
                 if (peerFld != null) ctx.addField("TLRPC$savedDialog", "peer", peerFld);
+            }
+        }
+
+        String getFavedDesc = found.get(ClassNames.TL_MESSAGES_GET_FAVED_STICKERS);
+        if (getFavedDesc != null && !MappingContext.hasFieldNamed(scanner, getFavedDesc, "hash")) {
+            String hashFld = resolveFirstSerializeFieldByType(
+                    scanner, getFavedDesc, targetMatchedCtor.get(ClassNames.TL_MESSAGES_GET_FAVED_STICKERS),
+                    ctx.tlDiscriminatorMap.containsKey(ClassNames.TL_MESSAGES_GET_FAVED_STICKERS), "J");
+            if (hashFld != null) {
+                ctx.addField("TLRPC$TL_messages_getFavedStickers", "hash", hashFld);
+            }
+        }
+
+        String favedDesc = found.get(ClassNames.TL_MESSAGES_FAVED_STICKERS);
+        String favedBase = findTlBaseClass(scanner, favedDesc, tlObjectDesc);
+        if (favedBase == null) favedBase = favedDesc;
+        if (favedBase != null) {
+            ctx.addClass(ClassNames.TL_MESSAGES_FAVED_STICKERS_BASE, favedBase);
+            if (!MappingContext.hasFieldNamed(scanner, favedBase, "stickers")) {
+                String stickersFld = findNthReadFieldInSerialize(
+                        scanner, favedDesc, favedBase, "Ljava/util/ArrayList;", 1);
+                if (stickersFld != null) {
+                    ctx.addField("TLRPC$messages_FavedStickers", "stickers", stickersFld);
+                }
             }
         }
     }

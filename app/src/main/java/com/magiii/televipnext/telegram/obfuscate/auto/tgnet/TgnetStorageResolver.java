@@ -832,6 +832,7 @@ public final class TgnetStorageResolver {
         }
 
         resolveSavedMessagesController(ctx, scanner);
+        resolveMediaDataControllerFaveStickers(ctx, scanner, msgCtrlDesc);
     }
 
     private static String findUnpinAllExceptNewMethod(
@@ -886,6 +887,7 @@ public final class TgnetStorageResolver {
                 "dialogFiltersChatsLimitPremium",
                 "savedDialogsPinnedLimitDefault",
                 "savedDialogsPinnedLimitPremium",
+                "maxFaveStickersCount",
                 "stickersFavedLimitDefault",
                 "stickersFavedLimitPremium"
         };
@@ -909,7 +911,8 @@ public final class TgnetStorageResolver {
                     && !m.usesString("maxFolderPinnedDialogsCountDefault")
                     && !m.usesString("dialogFiltersPinnedLimitDefault")
                     && !m.usesString("dialog_filters_pinned_limit_default")
-                    && !m.usesString("savedDialogsPinnedLimitDefault")) {
+                    && !m.usesString("savedDialogsPinnedLimitDefault")
+                    && !m.usesString("maxFaveStickersCount")) {
                 continue;
             }
             if (!"<init>".equals(m.name) && m.usesString("dialog_filters_pinned_limit_default")
@@ -977,6 +980,94 @@ public final class TgnetStorageResolver {
         }
         if (methodHolder[2] != null) {
             ctx.addField("SavedMessagesController", "currentAccount", methodHolder[2]);
+        }
+    }
+
+    private static void resolveMediaDataControllerFaveStickers(
+            MappingContext ctx, DexScanner scanner, String msgCtrlDesc) {
+        String faveReqDesc = ctx.resolvedDescOrRaw(ClassNames.TL_MESSAGES_FAVE_STICKER);
+        String docDesc = ctx.resolvedDescOrRaw(ClassNames.TLRPC_DOCUMENT);
+        if (faveReqDesc == null || docDesc == null
+                || !MappingContext.hasClass(scanner, faveReqDesc)
+                || !MappingContext.hasClass(scanner, docDesc)) {
+            return;
+        }
+
+        final String[] holder = new String[3];
+        String mdcDesc = scanner.findClassByPredicate(null, (desc, fields, methods) -> {
+            for (DexScanner.MethodInfo m : methods) {
+                if (m.isStatic || !"V".equals(m.returnDesc) || m.paramDescs.length != 5) {
+                    continue;
+                }
+                if (!"I".equals(m.paramDescs[0])
+                        || !"Ljava/lang/Object;".equals(m.paramDescs[1])
+                        || !docDesc.equals(m.paramDescs[2])
+                        || !"I".equals(m.paramDescs[3])
+                        || !"Z".equals(m.paramDescs[4])) {
+                    continue;
+                }
+                boolean callsFaveInit = false;
+                for (DexScanner.MethodRef mr : scanner.getCalledMethodsInMethod(desc, m.name, m.paramDescs, faveReqDesc)) {
+                    if ("<init>".equals(mr.name)) {
+                        callsFaveInit = true;
+                        break;
+                    }
+                }
+                if (!callsFaveInit) continue;
+                holder[0] = m.name;
+                for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(desc, m.name, m.paramDescs, desc)) {
+                    if ("[Ljava/util/ArrayList;".equals(rf.typeDesc)) {
+                        holder[1] = rf.name;
+                        break;
+                    }
+                }
+                if (msgCtrlDesc != null) {
+                    for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(
+                            desc, m.name, m.paramDescs, msgCtrlDesc)) {
+                        if ("I".equals(rf.typeDesc) || "S".equals(rf.typeDesc) || "B".equals(rf.typeDesc)) {
+                            holder[2] = rf.name;
+                            break;
+                        }
+                    }
+                }
+                return true;
+            }
+            return false;
+        });
+        if (mdcDesc == null || holder[0] == null) return;
+
+        ctx.addClass(ClassNames.MEDIA_DATA_CONTROLLER, mdcDesc);
+        ctx.addMethod("MediaDataController", "addRecentSticker", holder[0]);
+        if (holder[1] != null) {
+            ctx.addField("MediaDataController", "recentStickers", holder[1]);
+        }
+        if (holder[2] != null && !ctx.fieldMap.containsKey("MessagesController#maxFaveStickersCount")) {
+            ctx.addField("MessagesController", "maxFaveStickersCount", holder[2]);
+        }
+
+        if (MappingContext.hasFieldNamed(scanner, mdcDesc, "currentAccount")) {
+            ctx.addField("MediaDataController", "currentAccount", "currentAccount");
+        } else {
+            String cur = scanner.getSuperClass(mdcDesc);
+            for (int hop = 0; hop < 4 && cur != null && !"Ljava/lang/Object;".equals(cur); hop++) {
+                if (MappingContext.hasFieldNamed(scanner, cur, "currentAccount")) {
+                    ctx.addField("MediaDataController", "currentAccount", "currentAccount");
+                    break;
+                }
+                String singleInt = null;
+                int intCount = 0;
+                for (DexScanner.FieldInfo f : scanner.getFields(cur)) {
+                    if (!f.isStatic && "I".equals(f.typeDesc)) {
+                        singleInt = f.name;
+                        intCount++;
+                    }
+                }
+                if (intCount == 1 && singleInt != null) {
+                    ctx.addField("MediaDataController", "currentAccount", singleInt);
+                    break;
+                }
+                cur = scanner.getSuperClass(cur);
+            }
         }
     }
 

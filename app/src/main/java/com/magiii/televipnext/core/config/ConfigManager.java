@@ -56,6 +56,7 @@ import com.magiii.televipnext.features.messages.forward.ForwardAttributionConfig
 import com.magiii.televipnext.features.system.FixTLError;
 import com.magiii.televipnext.features.messages.forward.ForwardAsCopyHelper;
 import com.magiii.televipnext.features.system.HideUpdateApp;
+import com.magiii.televipnext.features.chats.LocalFavedStickers;
 import com.magiii.televipnext.features.chats.LocalFolderOrder;
 import com.magiii.televipnext.features.chats.LocalUnlimitedFolders;
 import com.magiii.televipnext.features.chats.pinned.LocalPinnedChats;
@@ -224,6 +225,7 @@ public class ConfigManager {
     public static volatile ConfigItem localPremiumGroup;
     public static volatile ConfigItem localPremium;
     public static volatile ConfigItem customDefaultFolder;
+    public static volatile ConfigItem unlimitedFavedStickers;
     public static volatile ConfigItem unlimitedFolders;
     public static volatile ConfigItem unlimitedPinnedChats;
 
@@ -568,10 +570,13 @@ public class ConfigManager {
                 ConfigPreferences.getBoolean(Keys.CustomDefaultFolder), LocalFolderOrder::init);
         unlimitedFolders = new ConfigItem(ConfigItem.SWITCH, Keys.UnlimitedFolders,
                 ConfigPreferences.getBoolean(Keys.UnlimitedFolders), LocalUnlimitedFolders::init);
+        unlimitedFavedStickers = new ConfigItem(ConfigItem.SWITCH, Keys.UnlimitedFavedStickers,
+                ConfigPreferences.getBoolean(Keys.UnlimitedFavedStickers), LocalFavedStickers::init);
         childrenLocalPremium.add(localPremium);
         childrenLocalPremium.add(unlimitedPinnedChats);
         childrenLocalPremium.add(customDefaultFolder);
         childrenLocalPremium.add(unlimitedFolders);
+        childrenLocalPremium.add(unlimitedFavedStickers);
         localPremiumGroup = new ConfigItem(ConfigItem.EXPANDABLE_SWITCH, Keys.LocalPremiumGroup, childrenLocalPremium);
         built.add(localPremiumGroup);
 

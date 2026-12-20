@@ -233,6 +233,7 @@ public final class SettingsBackupCodec {
         // (ProxyScraperPeerCache, LocalPinnedDialogIds_*, LocalAllChatsIndex_* are strictly excluded)
         allow(Keys.LocalPremium, ValueType.BOOLEAN, CAT_TOOLS);
         allow(Keys.CustomDefaultFolder, ValueType.BOOLEAN, CAT_TOOLS);
+        allow(Keys.UnlimitedFavedStickers, ValueType.BOOLEAN, CAT_TOOLS);
         allow(Keys.UnlimitedFolders, ValueType.BOOLEAN, CAT_TOOLS);
         allow(Keys.UnlimitedPinnedChats, ValueType.BOOLEAN, CAT_TOOLS);
         allow(Keys.BypassPlayStoreRestrictions, ValueType.BOOLEAN, CAT_TOOLS);

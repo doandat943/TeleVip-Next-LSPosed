@@ -14,6 +14,7 @@ public class Keys {
     public static final String LocalPremiumGroup = "LocalPremiumGroup";
     public static final String LocalPremium = "LocalPremium";
     public static final String CustomDefaultFolder = "CustomDefaultFolder";
+    public static final String UnlimitedFavedStickers = "UnlimitedFavedStickers";
     public static final String UnlimitedFolders = "UnlimitedFolders";
     public static final String UnlimitedPinnedChats = "UnlimitedPinnedChats";
     public static final String UnlockContentSaving = "UnlockContentSaving";

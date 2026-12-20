@@ -2023,6 +2023,8 @@
   "TranslatorTestHint": "번역을 테스트할 텍스트 입력...",
   "TranslatorTesting": "번역 중...",
   "TranslatorYandexDesc": "무료 · 빠름 · 러시아어/우크라이나어 강점",
+  "UnlimitedFavedStickers": "무제한 즐겨찾기 스티커",
+  "UnlimitedFavedStickersDesc": "최신 즐겨찾기 스티커는 클라우드에 동기화하면서 Telegram 제한을 넘어 추가로 로컬에 저장합니다",
   "UnlimitedFolders": "무제한 폴더",
   "UnlimitedFoldersDesc": "클라우드 폴더 동기화를 유지하면서 Telegram 제한을 초과하는 로컬 채팅 폴더와 추가 채팅을 저장합니다",
   "UnlimitedPinnedChats": "무제한 고정 채팅",

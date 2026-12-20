@@ -394,4 +394,9 @@ public class ClassNames {
     public static final String TL_SAVED_DIALOG_BASE = "org.telegram.tgnet.TLRPC$savedDialog";
     public static final String TL_SAVED_DIALOG = "org.telegram.tgnet.TLRPC$TL_savedDialog";
     public static final String SAVED_MESSAGES_CONTROLLER = "org.telegram.messenger.SavedMessagesController";
+    public static final String TL_MESSAGES_FAVE_STICKER = "org.telegram.tgnet.TLRPC$TL_messages_faveSticker";
+    public static final String TL_MESSAGES_GET_FAVED_STICKERS = "org.telegram.tgnet.TLRPC$TL_messages_getFavedStickers";
+    public static final String TL_MESSAGES_FAVED_STICKERS = "org.telegram.tgnet.TLRPC$TL_messages_favedStickers";
+    public static final String TL_MESSAGES_FAVED_STICKERS_BASE = "org.telegram.tgnet.TLRPC$messages_FavedStickers";
+    public static final String MEDIA_DATA_CONTROLLER = "org.telegram.messenger.MediaDataController";
 }
