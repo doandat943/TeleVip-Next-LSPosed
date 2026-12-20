@@ -399,4 +399,11 @@ public class ClassNames {
     public static final String TL_MESSAGES_FAVED_STICKERS = "org.telegram.tgnet.TLRPC$TL_messages_favedStickers";
     public static final String TL_MESSAGES_FAVED_STICKERS_BASE = "org.telegram.tgnet.TLRPC$messages_FavedStickers";
     public static final String MEDIA_DATA_CONTROLLER = "org.telegram.messenger.MediaDataController";
+    public static final String TL_MESSAGES_MARK_DIALOG_UNREAD = "org.telegram.tgnet.TLRPC$TL_messages_markDialogUnread";
+    public static final String TL_MESSAGES_UPDATE_PINNED_MESSAGE = "org.telegram.tgnet.TLRPC$TL_messages_updatePinnedMessage";
+    public static final String TL_STORIES_SEND_REACTION = "org.telegram.tgnet.tl.TL_stories$TL_stories_sendReaction";
+    public static final String TL_PHONE_ACCEPT_CALL = "org.telegram.tgnet.tl.TL_phone$acceptCall";
+    public static final String TL_PHONE_CONFIRM_CALL = "org.telegram.tgnet.tl.TL_phone$confirmCall";
+    public static final String TL_MESSAGES_CREATE_CHAT = "org.telegram.tgnet.TLRPC$TL_messages_createChat";
+    public static final String TL_CHANNELS_CREATE_CHANNEL = "org.telegram.tgnet.TLRPC$TL_channels_createChannel";
 }

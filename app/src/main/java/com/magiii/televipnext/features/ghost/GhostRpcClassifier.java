@@ -37,6 +37,7 @@ public final class GhostRpcClassifier {
         STORY_VIEW,
         OUTGOING_MESSAGE,
         OUTGOING_REACTION,
+        ONLINE_ACTIVITY,
         DIALOG_SYNC,
         DIALOG_CLEANUP
     }
@@ -53,6 +54,7 @@ public final class GhostRpcClassifier {
         public final boolean offlineFlag;
         public final int topMsgId;
         public final List<Integer> contentMessageIds;
+        public final boolean triggersServerOnline;
 
         RpcInfo(
                 Kind kind,
@@ -106,6 +108,32 @@ public final class GhostRpcClassifier {
             this.offlineFlag = offlineFlag;
             this.topMsgId = topMsgId;
             this.contentMessageIds = contentMessageIds;
+            this.triggersServerOnline = doesKindTriggerServerOnline(kind);
+        }
+    }
+
+    static boolean doesKindTriggerServerOnline(Kind kind) {
+        if (kind == null) return false;
+        switch (kind) {
+            case READ_HISTORY:
+            case READ_ENCRYPTED_HISTORY:
+            case READ_CONTENTS:
+            case READ_SUBCOUNTER:
+            case TYPING_TEXT:
+            case TYPING_RECORDING:
+            case TYPING_MEDIA:
+            case STORY_VIEW:
+            case OUTGOING_MESSAGE:
+            case OUTGOING_REACTION:
+            case ONLINE_ACTIVITY:
+            case DIALOG_CLEANUP:
+                return true;
+            case NONE:
+            case ONLINE_STATUS:
+            case TYPING_CANCEL:
+            case DIALOG_SYNC:
+            default:
+                return false;
         }
     }
 
@@ -315,6 +343,11 @@ public final class GhostRpcClassifier {
             return new RpcInfo(Kind.DIALOG_SYNC, 0L, GhostPolicy.ChatScope.UNKNOWN, null, false, false, 0, 0, false);
         }
 
+        // 8. Other server-side online-triggering activities (never blocked, only bounced offline when HideOnline is ON)
+        if (isOnlineActivityRequest(req)) {
+            return new RpcInfo(Kind.ONLINE_ACTIVITY, 0L, GhostPolicy.ChatScope.UNKNOWN, null, false, false, 0, 0, false);
+        }
+
         return NONE;
     }
 
@@ -395,6 +428,18 @@ public final class GhostRpcClassifier {
                 || ClassLoad.isTlInstance(req, ClassNames.TL_MESSAGES_GET_PEER_DIALOGS, "TL_messages_getPeerDialogs")
                 || ClassLoad.isTlInstance(req, ClassNames.TL_UPDATES_GET_CHANNEL_DIFFERENCE, "TL_updates_getChannelDifference")
                 || ClassLoad.isTlInstance(req, ClassNames.TL_CHANNELS_GET_FULL_CHANNEL, "TL_channels_getFullChannel");
+    }
+
+    private static boolean isOnlineActivityRequest(Object req) {
+        return ClassLoad.isTlInstance(req, ClassNames.TL_MESSAGES_MARK_DIALOG_UNREAD, "TL_messages_markDialogUnread")
+                || ClassLoad.isTlInstance(req, ClassNames.TL_MESSAGES_UPDATE_PINNED_MESSAGE, "TL_messages_updatePinnedMessage")
+                || ClassLoad.isTlInstance(req, ClassNames.TL_STORIES_SEND_STORY, "TL_stories_sendStory")
+                || ClassLoad.isTlInstance(req, ClassNames.TL_STORIES_SEND_REACTION, "TL_stories_sendReaction")
+                || ClassLoad.isTlInstance(req, ClassNames.TL_PHONE_REQUEST_CALL, "TL_phone$requestCall")
+                || ClassLoad.isTlInstance(req, ClassNames.TL_PHONE_ACCEPT_CALL, "TL_phone$acceptCall")
+                || ClassLoad.isTlInstance(req, ClassNames.TL_PHONE_CONFIRM_CALL, "TL_phone$confirmCall")
+                || ClassLoad.isTlInstance(req, ClassNames.TL_MESSAGES_CREATE_CHAT, "TL_messages_createChat")
+                || ClassLoad.isTlInstance(req, ClassNames.TL_CHANNELS_CREATE_CHANNEL, "TL_channels_createChannel");
     }
 
     static void recordBlockedDiscussionTopic(int account, long dialogId, int topMsgId) {

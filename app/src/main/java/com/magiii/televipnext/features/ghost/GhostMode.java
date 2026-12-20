@@ -32,9 +32,7 @@ public class GhostMode {
             OutgoingRpcPipeline.register("ghost_mode", OutgoingRpcPipeline.PRIORITY_GHOST_MODE, ctx -> {
                 try {
                     Object object = ctx.request;
-                    if (GhostRpcClassifier.consumeAllowedRequest(object)) {
-                        return;
-                    }
+                    boolean allowlisted = GhostRpcClassifier.consumeAllowedRequest(object);
                     if (!GhostPolicy.isAnyGhostActive()) {
                         return;
                     }
@@ -45,104 +43,16 @@ public class GhostMode {
                         return;
                     }
 
-                    switch (info.kind) {
-                        case ONLINE_STATUS:
-                            if (GhostPolicy.shouldHideOnline()) {
-                                // Drop un-allowlisted online & background offline pings so lurking
-                                // never bumps Last Seen; real sends trigger an allowed offline ping.
-                                ctx.cancelVoid();
-                                return;
-                            }
-                            break;
+                    if (allowlisted) {
+                        if (shouldScheduleOfflineAfterPassThrough(GhostPolicy.shouldHideOnline(), false, info)) {
+                            sendOfflineDebounced(account);
+                        }
+                        return;
+                    }
 
-                        case READ_HISTORY:
-                        case READ_ENCRYPTED_HISTORY:
-                        case READ_CONTENTS:
-                        case READ_SUBCOUNTER:
-                            if (info.dialogId != 0L && GhostRpcClassifier.isDialogReadAllowedBriefly(account, info.dialogId)) {
-                                if (!info.encrypted) {
-                                    LocalReadWatermark.removeWatermark(account, info.dialogId);
-                                }
-                                break;
-                            }
-                            if (GhostPolicy.shouldHideWithScope(
-                                    account, info.dialogId, info.scopeHint, GhostPolicy.Capability.READ_RECEIPT)) {
-                                if (!info.encrypted) {
-                                    LocalReadWatermark.recordBlockedRead(account, info);
-                                    if (info.topMsgId > 0 && info.dialogId != 0L) {
-                                        GhostRpcClassifier.recordBlockedDiscussionTopic(account, info.dialogId, info.topMsgId);
-                                    }
-                                }
-                                HideSeen.sendFakeReadResponse(object, ctx.getDelegate());
-                                ctx.cancelVoid();
-                                return;
-                            }
-                            break;
-
-                        case TYPING_TEXT:
-                            handleTypingRpc(ctx, account, info, GhostPolicy.Capability.TYPING_TEXT);
-                            return;
-
-                        case TYPING_RECORDING:
-                            handleTypingRpc(ctx, account, info, GhostPolicy.Capability.TYPING_RECORDING);
-                            return;
-
-                        case TYPING_MEDIA:
-                            handleTypingRpc(ctx, account, info, GhostPolicy.Capability.TYPING_MEDIA);
-                            return;
-
-                        case TYPING_CANCEL:
-                            if (shouldBlockTypingCancel(account, info)) {
-                                ctx.cancelVoid();
-                                return;
-                            }
-                            break;
-
-                        case STORY_VIEW:
-                            if (GhostPolicy.shouldHideWithScope(
-                                    account, info.dialogId, info.scopeHint, GhostPolicy.Capability.STORY_VIEW)) {
-                                ctx.cancelVoid();
-                                return;
-                            }
-                            break;
-
-                        case OUTGOING_MESSAGE:
-                            if (info.dialogId != 0L && GhostPolicy.shouldHideWithScope(
-                                    account, info.dialogId, info.scopeHint, GhostPolicy.Capability.MARK_READ_AFTER_SEND)) {
-                                int topicId = info.topMsgId > 0
-                                        ? info.topMsgId
-                                        : GhostRpcClassifier.getBlockedDiscussionTopic(account, info.dialogId);
-                                GhostActions.markDialogReadNow(account, info.dialogId, info.peer, topicId, null, null);
-                            }
-                            if (GhostPolicy.shouldHideOnline()) {
-                                sendOfflineDebounced(account);
-                            }
-                            break;
-
-                        case OUTGOING_REACTION:
-                            if (info.dialogId != 0L && GhostPolicy.shouldHideWithScope(
-                                    account, info.dialogId, info.scopeHint, GhostPolicy.Capability.MARK_READ_ON_REACTION)) {
-                                int topicId = GhostRpcClassifier.getBlockedDiscussionTopic(account, info.dialogId);
-                                GhostActions.markDialogReadNow(account, info.dialogId, info.peer, topicId, null, null);
-                            }
-                            if (GhostPolicy.shouldHideOnline()) {
-                                sendOfflineDebounced(account);
-                            }
-                            break;
-
-                        case DIALOG_CLEANUP:
-                            if (info.dialogId != 0L) {
-                                LocalReadWatermark.removeWatermark(account, info.dialogId);
-                                GhostRpcClassifier.clearBlockedDiscussionTopic(account, info.dialogId);
-                            }
-                            break;
-
-                        case DIALOG_SYNC:
-                            LocalReadWatermark.wrapDialogSyncIfNeeded(account, ctx.args);
-                            break;
-
-                        default:
-                            break;
+                    boolean blocked = handleInterceptedRpc(ctx, account, info);
+                    if (shouldScheduleOfflineAfterPassThrough(GhostPolicy.shouldHideOnline(), blocked, info)) {
+                        sendOfflineDebounced(account);
                     }
                 } catch (Throwable e) {
                     Logger.e(e);
@@ -154,19 +64,121 @@ public class GhostMode {
         }
     }
 
-    private static void handleTypingRpc(
+    static boolean shouldScheduleOfflineAfterPassThrough(
+            boolean hideOnlineEnabled,
+            boolean blocked,
+            GhostRpcClassifier.RpcInfo info) {
+        return hideOnlineEnabled && !blocked && info != null && info.triggersServerOnline;
+    }
+
+    private static boolean handleInterceptedRpc(
+            OutgoingRpcPipeline.RpcContext ctx,
+            int account,
+            GhostRpcClassifier.RpcInfo info) {
+        switch (info.kind) {
+            case ONLINE_STATUS:
+                if (GhostPolicy.shouldHideOnline()) {
+                    // Drop un-allowlisted online & background offline pings so lurking
+                    // never bumps Last Seen; real online-triggering RPCs bounce offline below.
+                    ctx.cancelVoid();
+                    return true;
+                }
+                return false;
+
+            case READ_HISTORY:
+            case READ_ENCRYPTED_HISTORY:
+            case READ_CONTENTS:
+            case READ_SUBCOUNTER:
+                if (info.dialogId != 0L && GhostRpcClassifier.isDialogReadAllowedBriefly(account, info.dialogId)) {
+                    if (!info.encrypted) {
+                        LocalReadWatermark.removeWatermark(account, info.dialogId);
+                    }
+                    return false;
+                }
+                if (GhostPolicy.shouldHideWithScope(
+                        account, info.dialogId, info.scopeHint, GhostPolicy.Capability.READ_RECEIPT)) {
+                    if (!info.encrypted) {
+                        LocalReadWatermark.recordBlockedRead(account, info);
+                        if (info.topMsgId > 0 && info.dialogId != 0L) {
+                            GhostRpcClassifier.recordBlockedDiscussionTopic(account, info.dialogId, info.topMsgId);
+                        }
+                    }
+                    HideSeen.sendFakeReadResponse(ctx.request, ctx.getDelegate());
+                    ctx.cancelVoid();
+                    return true;
+                }
+                return false;
+
+            case TYPING_TEXT:
+                return handleTypingRpc(ctx, account, info, GhostPolicy.Capability.TYPING_TEXT);
+
+            case TYPING_RECORDING:
+                return handleTypingRpc(ctx, account, info, GhostPolicy.Capability.TYPING_RECORDING);
+
+            case TYPING_MEDIA:
+                return handleTypingRpc(ctx, account, info, GhostPolicy.Capability.TYPING_MEDIA);
+
+            case TYPING_CANCEL:
+                if (shouldBlockTypingCancel(account, info)) {
+                    ctx.cancelVoid();
+                    return true;
+                }
+                return false;
+
+            case STORY_VIEW:
+                if (GhostPolicy.shouldHideWithScope(
+                        account, info.dialogId, info.scopeHint, GhostPolicy.Capability.STORY_VIEW)) {
+                    ctx.cancelVoid();
+                    return true;
+                }
+                return false;
+
+            case OUTGOING_MESSAGE:
+                if (info.dialogId != 0L && GhostPolicy.shouldHideWithScope(
+                        account, info.dialogId, info.scopeHint, GhostPolicy.Capability.MARK_READ_AFTER_SEND)) {
+                    int topicId = info.topMsgId > 0
+                            ? info.topMsgId
+                            : GhostRpcClassifier.getBlockedDiscussionTopic(account, info.dialogId);
+                    GhostActions.markDialogReadNow(account, info.dialogId, info.peer, topicId, null, null);
+                }
+                return false;
+
+            case OUTGOING_REACTION:
+                if (info.dialogId != 0L && GhostPolicy.shouldHideWithScope(
+                        account, info.dialogId, info.scopeHint, GhostPolicy.Capability.MARK_READ_ON_REACTION)) {
+                    int topicId = GhostRpcClassifier.getBlockedDiscussionTopic(account, info.dialogId);
+                    GhostActions.markDialogReadNow(account, info.dialogId, info.peer, topicId, null, null);
+                }
+                return false;
+
+            case DIALOG_CLEANUP:
+                if (info.dialogId != 0L) {
+                    LocalReadWatermark.removeWatermark(account, info.dialogId);
+                    GhostRpcClassifier.clearBlockedDiscussionTopic(account, info.dialogId);
+                }
+                return false;
+
+            case DIALOG_SYNC:
+                LocalReadWatermark.wrapDialogSyncIfNeeded(account, ctx.args);
+                return false;
+
+            case ONLINE_ACTIVITY:
+            default:
+                return false;
+        }
+    }
+
+    private static boolean handleTypingRpc(
             OutgoingRpcPipeline.RpcContext ctx,
             int account,
             GhostRpcClassifier.RpcInfo info,
             GhostPolicy.Capability capability) {
         if (GhostPolicy.shouldHideWithScope(account, info.dialogId, info.scopeHint, capability)) {
             ctx.cancelVoid();
-            return;
+            return true;
         }
         markAllowedTyping(account, info.dialogId);
-        if (GhostPolicy.shouldHideOnline()) {
-            sendOfflineDebounced(account);
-        }
+        return false;
     }
 
     private static void markAllowedTyping(int account, long dialogId) {

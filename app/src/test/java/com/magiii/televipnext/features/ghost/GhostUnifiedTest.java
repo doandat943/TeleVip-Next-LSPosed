@@ -705,4 +705,70 @@ public class GhostUnifiedTest {
         assertTrue(GhostMode.shouldBlockTypingCancel(false, true, false, now - 20_000L, now));
         assertTrue(GhostMode.shouldBlockTypingCancel(false, true, false, null, now));
     }
+
+    @SuppressWarnings("unused")
+    private static class TL_messages_readHistory {
+        FakeInputPeer peer;
+        int max_id;
+        TL_messages_readHistory(FakeInputPeer peer, int maxId) { this.peer = peer; this.max_id = maxId; }
+    }
+    @SuppressWarnings("unused")
+    private static class TL_account$updateStatus {
+        boolean offline;
+        TL_account$updateStatus(boolean offline) { this.offline = offline; }
+    }
+    @SuppressWarnings("unused") private static class TL_messages_markDialogUnread {}
+    @SuppressWarnings("unused") private static class TL_messages_updatePinnedMessage {}
+    @SuppressWarnings("unused") private static class TL_stories_sendStory {}
+    @SuppressWarnings("unused") private static class TL_stories_sendReaction {}
+    @SuppressWarnings("unused") private static class TL_phone$requestCall {}
+    @SuppressWarnings("unused") private static class TL_phone$acceptCall {}
+    @SuppressWarnings("unused") private static class TL_phone$confirmCall {}
+    @SuppressWarnings("unused") private static class TL_messages_createChat {}
+    @SuppressWarnings("unused") private static class TL_channels_createChannel {}
+
+    @Test
+    public void unifiedServerOnlineDetectionCoversReadsStoriesAndOnlineActivitiesWithoutRecursing() {
+        GhostRpcClassifier.RpcInfo readHist = GhostRpcClassifier.classify(
+                new TL_messages_readHistory(FakeInputPeer.user(10L), 55), 0);
+        assertEquals(GhostRpcClassifier.Kind.READ_HISTORY, readHist.kind);
+        assertTrue(readHist.triggersServerOnline);
+        assertTrue(GhostMode.shouldScheduleOfflineAfterPassThrough(true, false, readHist));
+        assertFalse(GhostMode.shouldScheduleOfflineAfterPassThrough(true, true, readHist));
+        assertFalse(GhostMode.shouldScheduleOfflineAfterPassThrough(false, false, readHist));
+
+        GhostRpcClassifier.RpcInfo readContents = GhostRpcClassifier.classify(
+                new TL_messages_readMessageContents(), 0);
+        assertTrue(readContents.triggersServerOnline);
+        assertTrue(GhostMode.shouldScheduleOfflineAfterPassThrough(true, false, readContents));
+
+        GhostRpcClassifier.RpcInfo statusUpdate = GhostRpcClassifier.classify(
+                new TL_account$updateStatus(true), 0);
+        assertEquals(GhostRpcClassifier.Kind.ONLINE_STATUS, statusUpdate.kind);
+        assertFalse(statusUpdate.triggersServerOnline);
+        assertFalse(GhostMode.shouldScheduleOfflineAfterPassThrough(true, false, statusUpdate));
+
+        assertFalse(GhostRpcClassifier.doesKindTriggerServerOnline(GhostRpcClassifier.Kind.DIALOG_SYNC));
+        assertFalse(GhostRpcClassifier.doesKindTriggerServerOnline(GhostRpcClassifier.Kind.TYPING_CANCEL));
+        assertTrue(GhostRpcClassifier.doesKindTriggerServerOnline(GhostRpcClassifier.Kind.STORY_VIEW));
+        assertTrue(GhostRpcClassifier.doesKindTriggerServerOnline(GhostRpcClassifier.Kind.DIALOG_CLEANUP));
+
+        Object[] onlineActivities = {
+                new TL_messages_markDialogUnread(),
+                new TL_messages_updatePinnedMessage(),
+                new TL_stories_sendStory(),
+                new TL_stories_sendReaction(),
+                new TL_phone$requestCall(),
+                new TL_phone$acceptCall(),
+                new TL_phone$confirmCall(),
+                new TL_messages_createChat(),
+                new TL_channels_createChannel(),
+        };
+        for (Object req : onlineActivities) {
+            GhostRpcClassifier.RpcInfo info = GhostRpcClassifier.classify(req, 0);
+            assertEquals(req.getClass().getSimpleName(), GhostRpcClassifier.Kind.ONLINE_ACTIVITY, info.kind);
+            assertTrue(req.getClass().getSimpleName(), info.triggersServerOnline);
+            assertTrue(GhostMode.shouldScheduleOfflineAfterPassThrough(true, false, info));
+        }
+    }
 }

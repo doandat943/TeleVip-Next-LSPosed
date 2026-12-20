@@ -188,6 +188,17 @@ public final class TgnetConstructorResolver {
         ctorTargets.put(0xb9ffc55b, ClassNames.TL_MESSAGES_FAVE_STICKER);
         ctorTargets.put(0x04f1aaa9, ClassNames.TL_MESSAGES_GET_FAVED_STICKERS);
         ctorTargets.put(0x2cb51097, ClassNames.TL_MESSAGES_FAVED_STICKERS);
+        ctorTargets.put(0x8c5006f8, ClassNames.TL_MESSAGES_MARK_DIALOG_UNREAD);
+        ctorTargets.put(0xc286d98f, ClassNames.TL_MESSAGES_MARK_DIALOG_UNREAD);
+        ctorTargets.put(0xd2aaf7ec, ClassNames.TL_MESSAGES_UPDATE_PINNED_MESSAGE);
+        ctorTargets.put(0x7fd736b2, ClassNames.TL_STORIES_SEND_REACTION);
+        ctorTargets.put(0x42ff96ed, ClassNames.TL_PHONE_REQUEST_CALL);
+        ctorTargets.put(0x3bd2b4a0, ClassNames.TL_PHONE_ACCEPT_CALL);
+        ctorTargets.put(0x2efe1722, ClassNames.TL_PHONE_CONFIRM_CALL);
+        ctorTargets.put(0x0034a818, ClassNames.TL_MESSAGES_CREATE_CHAT);
+        ctorTargets.put(0x92ceddd4, ClassNames.TL_MESSAGES_CREATE_CHAT);
+        ctorTargets.put(0x91006707, ClassNames.TL_CHANNELS_CREATE_CHANNEL);
+        ctorTargets.put(0x3d5fb10f, ClassNames.TL_CHANNELS_CREATE_CHANNEL);
 
         // Peer, InputPeer, Dialog, Document, UserFull, Photo, ReplyHeader, InputUser & Entity concrete subtypes
         final String PEER_USER_KEY = "_TL_peerUser";
