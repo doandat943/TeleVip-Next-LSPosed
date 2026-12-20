@@ -252,7 +252,6 @@ public final class SettingsBackupCodec {
         allow(Keys.HideUpdateApp, ValueType.BOOLEAN, CAT_TOOLS);
         allow(Keys.SuppressLanguagePopup, ValueType.BOOLEAN, CAT_TOOLS);
         allow(Keys.QuietContactsNag, ValueType.BOOLEAN, CAT_TOOLS);
-        allow(Keys.FixStuckMentions, ValueType.BOOLEAN, CAT_TOOLS);
         allow(Keys.FixTLError, ValueType.BOOLEAN, CAT_TOOLS);
 
         // About & Credits (Language, Updates, Native Coexistence) + AI Custom Actions
@@ -279,7 +278,6 @@ public final class SettingsBackupCodec {
         keys.add(Keys.TopBarShortcuts);
         keys.add(Keys.DownloadControls);
         keys.add(Keys.HidePrompts);
-        keys.add(Keys.BugFixes);
         keys.add(Keys.LocalPremiumGroup);
         keys.add(Keys.PauseTeleVipHooks);
         keys.add(QuietContactsNag.PREF_CONTACTS_PROMPT_SEEN);

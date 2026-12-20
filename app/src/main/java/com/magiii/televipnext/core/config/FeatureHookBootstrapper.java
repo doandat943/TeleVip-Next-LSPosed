@@ -13,7 +13,6 @@ import com.magiii.televipnext.features.chats.automation.AutoReplyHooks;
 import com.magiii.televipnext.features.chats.automation.ChatMuteGuardHooks;
 import com.magiii.televipnext.features.chats.ChatComposerConfig;
 import com.magiii.televipnext.features.chats.ChatComposerHooks;
-import com.magiii.televipnext.features.chats.FixStuckMentions;
 import com.magiii.televipnext.features.chats.automation.NotificationGuardConfig;
 import com.magiii.televipnext.features.chats.automation.NotificationGuardHooks;
 import com.magiii.televipnext.features.chats.automation.SpecialContactsHooks;
@@ -307,7 +306,6 @@ public final class FeatureHookBootstrapper {
             ensureHooked("ChatMuteGuardHooks", ChatMuteGuardHooks::init);
         }
         if (SuppressLanguagePopup.isEnabled()) ensureHooked("SuppressLanguagePopup", SuppressLanguagePopup::init);
-        if (FixStuckMentions.isEnabled()) ensureHooked("FixStuckMentions", FixStuckMentions::init);
         if (BypassRestrictionsHook.isEnabled()) ensureHooked("BypassRestrictionsHook", BypassRestrictionsHook::init);
         if (CallPeerInfoHook.isEnabled()) ensureHooked("CallPeerInfoHook", CallPeerInfoHook::init);
         if (ConfigManager.callRecording != null) ensureHooked("CallRecordingHooks", CallRecordingHooks::init);

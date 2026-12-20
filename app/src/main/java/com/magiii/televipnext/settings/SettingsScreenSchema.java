@@ -297,7 +297,7 @@ public final class SettingsScreenSchema {
                 section(Keys.SystemFixesSettings,
                         Arrays.asList(
                                 RowSpec.group(Keys.HidePrompts),
-                                RowSpec.group(Keys.BugFixes),
+                                RowSpec.toggle(Keys.FixTLError),
                                 RowSpec.toggle(Keys.PauseTeleVipHooks).confirmBeforeEnable(
                                         Keys.SafeModeConfirmTitle,
                                         Keys.SafeModeConfirmMessage,

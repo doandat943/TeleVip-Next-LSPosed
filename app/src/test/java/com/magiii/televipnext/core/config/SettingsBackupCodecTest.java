@@ -669,6 +669,8 @@ public class SettingsBackupCodecTest {
         assertTrue(resetKeys.contains(Keys.TopBarShortcuts));
         assertTrue(resetKeys.contains(Keys.DownloadControls));
         assertTrue(resetKeys.contains(Keys.HidePrompts));
-        assertTrue(resetKeys.contains(Keys.BugFixes));
+        assertTrue(resetKeys.contains(Keys.FixTLError));
+        assertFalse(resetKeys.contains("FixStuckMentions"));
+        assertFalse(resetKeys.contains("BugFixes"));
     }
 }

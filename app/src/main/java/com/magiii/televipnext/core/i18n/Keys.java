@@ -1056,7 +1056,6 @@ public class Keys {
     public static final String SequentialDownloads = "SequentialDownloads";
     public static final String DataSaverHold = "DataSaverHold";
     public static final String HidePrompts = "HidePrompts";
-    public static final String BugFixes = "BugFixes";
 
     public static final String GhostMode = "GhostMode";
     public static final String GhostTabOptions = "GhostTabOptions";
@@ -1489,7 +1488,6 @@ public class Keys {
     // Privacy, Restrictions, Burn-After-Reading & Call Info
     public static final String SuppressLanguagePopup = "SuppressLanguagePopup";
     public static final String QuietContactsNag = "QuietContactsNag";
-    public static final String FixStuckMentions = "FixStuckMentions";
     public static final String BypassPlayStoreRestrictions = "BypassPlayStoreRestrictions";
     public static final String SecretMediaReportViewedKeepLocal = "SecretMediaReportViewedKeepLocal";
     public static final String ShowCallPeerInfo = "ShowCallPeerInfo";

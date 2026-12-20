@@ -11,7 +11,6 @@ import com.magiii.televipnext.features.chats.automation.AutoReplyHooks;
 import com.magiii.televipnext.features.chats.automation.ChatMuteGuardHooks;
 import com.magiii.televipnext.features.chats.ChatComposerConfig;
 import com.magiii.televipnext.features.chats.ChatComposerHooks;
-import com.magiii.televipnext.features.chats.FixStuckMentions;
 import com.magiii.televipnext.features.chats.automation.NotificationGuardConfig;
 import com.magiii.televipnext.features.chats.automation.NotificationGuardHooks;
 import com.magiii.televipnext.features.chats.automation.SpecialContactsHooks;
@@ -244,8 +243,6 @@ public class ConfigManager {
     public static volatile ConfigItem hideUpdateApp;
     public static volatile ConfigItem suppressLanguagePopup;
     public static volatile ConfigItem quietContactsNag;
-    public static volatile ConfigItem bugFixes;
-    public static volatile ConfigItem fixStuckMentions;
     public static volatile ConfigItem fixTLError;
 
     public static void loadAndRead() {
@@ -651,15 +648,9 @@ public class ConfigManager {
         hidePrompts = new ConfigItem(ConfigItem.EXPANDABLE_SWITCH, Keys.HidePrompts, childrenHidePrompts);
         built.add(hidePrompts);
 
-        List<ConfigItem> childrenBugFixes = new ArrayList<>();
-        fixStuckMentions = new ConfigItem(ConfigItem.SWITCH, Keys.FixStuckMentions,
-                ConfigPreferences.getBoolean(Keys.FixStuckMentions), FixStuckMentions::init);
         fixTLError = new ConfigItem(ConfigItem.SWITCH, Keys.FixTLError,
                 ConfigPreferences.getBoolean(Keys.FixTLError), FixTLError::init);
-        childrenBugFixes.add(fixStuckMentions);
-        childrenBugFixes.add(fixTLError);
-        bugFixes = new ConfigItem(ConfigItem.EXPANDABLE_SWITCH, Keys.BugFixes, childrenBugFixes);
-        built.add(bugFixes);
+        built.add(fixTLError);
 
         pauseTeleVipHooks = new ConfigItem(ConfigItem.SWITCH, Keys.PauseTeleVipHooks, true,
                 ConfigPreferences.getBoolean(Keys.PauseTeleVipHooks), null);
