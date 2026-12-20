@@ -41,20 +41,25 @@ public class LocalPinnedChatsTest {
     }
 
     @Test
-    public void isMainPinLimitKeyMatchesOnlyMainChatLimitKeys() {
+    public void isMainPinLimitKeyMatchesMainArchivedAndSavedLimitKeysOnly() {
         assertTrue(LocalPinnedChats.isMainPinLimitKey("maxPinnedDialogsCountDefault"));
         assertTrue(LocalPinnedChats.isMainPinLimitKey("maxPinnedDialogsCountPremium"));
         assertTrue(LocalPinnedChats.isMainPinLimitKey("pinned_dialogs_count_max_default"));
         assertTrue(LocalPinnedChats.isMainPinLimitKey("pinned_dialogs_count_max_premium"));
+        assertTrue(LocalPinnedChats.isMainPinLimitKey("maxFolderPinnedDialogsCountDefault"));
+        assertTrue(LocalPinnedChats.isMainPinLimitKey("maxFolderPinnedDialogsCountPremium"));
         assertTrue(LocalPinnedChats.isMainPinLimitKey("dialogFiltersPinnedLimitDefault"));
         assertTrue(LocalPinnedChats.isMainPinLimitKey("dialogFiltersPinnedLimitPremium"));
         assertTrue(LocalPinnedChats.isMainPinLimitKey("dialog_filters_pinned_limit_default"));
         assertTrue(LocalPinnedChats.isMainPinLimitKey("dialog_filters_pinned_limit_premium"));
+        assertTrue(LocalPinnedChats.isMainPinLimitKey("savedDialogsPinnedLimitDefault"));
+        assertTrue(LocalPinnedChats.isMainPinLimitKey("savedDialogsPinnedLimitPremium"));
+        assertTrue(LocalPinnedChats.isMainPinLimitKey("saved_dialogs_pinned_limit_default"));
+        assertTrue(LocalPinnedChats.isMainPinLimitKey("saved_dialogs_pinned_limit_premium"));
 
         assertFalse(LocalPinnedChats.isMainPinLimitKey(null));
-        assertFalse(LocalPinnedChats.isMainPinLimitKey("maxFolderPinnedDialogsCountDefault"));
-        assertFalse(LocalPinnedChats.isMainPinLimitKey("saved_dialogs_pinned_limit_default"));
         assertFalse(LocalPinnedChats.isMainPinLimitKey("stories_pinned_to_top_count_max"));
+        assertFalse(LocalPinnedChats.isMainPinLimitKey("topics_pinned_limit"));
     }
 
     @Test
@@ -260,5 +265,34 @@ public class LocalPinnedChatsTest {
         assertFalse(reorder.shouldSendCloudRpc);
         assertEquals(cloudFive, reorder.newCloud);
         assertEquals(Arrays.asList(6L, 7L), reorder.newLocal);
+    }
+
+    @Test
+    public void archivedFolderScopeKeysAndPrefsStayIsolatedFromMainFolder() {
+        assertTrue(LocalPinnedChats.isSupportedFolderId(0));
+        assertTrue(LocalPinnedChats.isSupportedFolderId(1));
+        assertFalse(LocalPinnedChats.isSupportedFolderId(2));
+        assertFalse(LocalPinnedChats.isSupportedFolderId(-1));
+
+        assertEquals("LocalPinnedDialogIds_0", LocalPinnedChats.prefKeyForFolder(0, 0));
+        assertEquals("LocalPinnedDialogIds_0_f1", LocalPinnedChats.prefKeyForFolder(0, 1));
+        assertFalse(LocalPinnedChats.folderScopeKey(0, 0) == LocalPinnedChats.folderScopeKey(0, 1));
+        assertFalse(LocalPinnedChats.folderScopeKey(0, 1) == LocalPinnedChats.folderScopeKey(1, 1));
+    }
+
+    @Test
+    public void savedPinnedChatsMergeRemoteOrderAndReorderResponseCleanly() {
+        LocalSavedPinnedChats.RemoteMergePlan merged = LocalSavedPinnedChats.mergeRemoteSavedOrderWithLocal(
+                Arrays.asList(10L, 20L, 60L), Arrays.asList(60L, 70L, 80L));
+        assertEquals(Arrays.asList(70L, 80L), merged.newLocal);
+        assertEquals(Arrays.asList(10L, 20L, 60L, 70L, 80L), merged.mergedOrder);
+
+        LocalSavedPinnedChats.SavedDialogsResponsePlan plan =
+                LocalSavedPinnedChats.buildSavedDialogsResponseReorder(
+                        Arrays.asList(1L, 2L, 3L, 4L, 5L),
+                        Arrays.asList(true, true, false, false, false),
+                        Arrays.asList(5L, 3L));
+        assertEquals(Arrays.asList(0, 1, 4, 2, 3), plan.targetOrder);
+        assertEquals(new HashSet<>(Arrays.asList(2, 4)), plan.indicesToMarkPinned);
     }
 }

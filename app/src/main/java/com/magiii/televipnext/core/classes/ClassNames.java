@@ -385,4 +385,13 @@ public class ClassNames {
     public static final String QR_EMOJI_DELEGATE = "org.telegram.ui.QrShare.QrShareActivity$4";
     public static final String QR_EMOJI_PICK_OWNER = "org.telegram.ui.QrShare.QrEmojiPickCallback";
     public static final String CHAT_ACTIVITY_ENTER_VIEW_DELEGATE = "org.telegram.ui.ChatActivity$ChatActivityEnterViewDelegate";
+    public static final String TL_INPUT_DIALOG_PEER = "org.telegram.tgnet.TLRPC$TL_inputDialogPeer";
+    public static final String TL_MESSAGES_GET_SAVED_DIALOGS = "org.telegram.tgnet.TLRPC$TL_messages_getSavedDialogs";
+    public static final String TL_MESSAGES_GET_PINNED_SAVED_DIALOGS = "org.telegram.tgnet.TLRPC$TL_messages_getPinnedSavedDialogs";
+    public static final String TL_MESSAGES_REORDER_PINNED_SAVED_DIALOGS = "org.telegram.tgnet.TLRPC$TL_messages_reorderPinnedSavedDialogs";
+    public static final String TL_MESSAGES_SAVED_DIALOGS = "org.telegram.tgnet.TLRPC$TL_messages_savedDialogs";
+    public static final String TL_MESSAGES_SAVED_DIALOGS_SLICE = "org.telegram.tgnet.TLRPC$TL_messages_savedDialogsSlice";
+    public static final String TL_SAVED_DIALOG_BASE = "org.telegram.tgnet.TLRPC$savedDialog";
+    public static final String TL_SAVED_DIALOG = "org.telegram.tgnet.TLRPC$TL_savedDialog";
+    public static final String SAVED_MESSAGES_CONTROLLER = "org.telegram.messenger.SavedMessagesController";
 }

@@ -830,6 +830,8 @@ public final class TgnetStorageResolver {
                 }
             }
         }
+
+        resolveSavedMessagesController(ctx, scanner);
     }
 
     private static String findUnpinAllExceptNewMethod(
@@ -871,40 +873,46 @@ public final class TgnetStorageResolver {
 
     private static void resolveLegacyPinnedLimitFields(
             MappingContext ctx, DexScanner scanner, String msgCtrlDesc) {
-        if (MappingContext.hasFieldNamed(scanner, msgCtrlDesc, "maxPinnedDialogsCountDefault")) {
-            ctx.addField("MessagesController", "maxPinnedDialogsCountDefault", "maxPinnedDialogsCountDefault");
-            if (MappingContext.hasFieldNamed(scanner, msgCtrlDesc, "maxPinnedDialogsCountPremium")) {
-                ctx.addField("MessagesController", "maxPinnedDialogsCountPremium", "maxPinnedDialogsCountPremium");
-            }
-            if (MappingContext.hasFieldNamed(scanner, msgCtrlDesc, "dialogFiltersPinnedLimitDefault")) {
-                ctx.addField("MessagesController", "dialogFiltersPinnedLimitDefault", "dialogFiltersPinnedLimitDefault");
-            }
-            if (MappingContext.hasFieldNamed(scanner, msgCtrlDesc, "dialogFiltersPinnedLimitPremium")) {
-                ctx.addField("MessagesController", "dialogFiltersPinnedLimitPremium", "dialogFiltersPinnedLimitPremium");
-            }
-            if (MappingContext.hasMethodNamed(scanner, msgCtrlDesc, "applyAppConfig")) {
-                ctx.addMethod("MessagesController", "applyAppConfig", "applyAppConfig");
-            }
-            return;
-        }
-
         String[] prefKeys = {
                 "maxPinnedDialogsCountDefault",
                 "maxPinnedDialogsCountPremium",
+                "maxFolderPinnedDialogsCountDefault",
+                "maxFolderPinnedDialogsCountPremium",
                 "dialogFiltersPinnedLimitDefault",
-                "dialogFiltersPinnedLimitPremium"
+                "dialogFiltersPinnedLimitPremium",
+                "savedDialogsPinnedLimitDefault",
+                "savedDialogsPinnedLimitPremium"
         };
+        for (String key : prefKeys) {
+            if (MappingContext.hasFieldNamed(scanner, msgCtrlDesc, key)) {
+                ctx.addField("MessagesController", key, key);
+            }
+        }
+        if (MappingContext.hasMethodNamed(scanner, msgCtrlDesc, "applyAppConfig")) {
+            ctx.addMethod("MessagesController", "applyAppConfig", "applyAppConfig");
+        }
+        if (MappingContext.hasMethodNamed(scanner, msgCtrlDesc, "updateConfig")) {
+            ctx.addMethod("MessagesController", "updateConfig", "updateConfig");
+        }
+
         for (DexScanner.MethodInfo m : scanner.getMethods(msgCtrlDesc)) {
             if (m.isStatic || m.codeOff == 0) continue;
             if (!"<init>".equals(m.name) && !"V".equals(m.returnDesc)) continue;
             if (!m.usesString("maxPinnedDialogsCountDefault")
                     && !m.usesString("maxPinnedDialogsCountPremium")
+                    && !m.usesString("maxFolderPinnedDialogsCountDefault")
                     && !m.usesString("dialogFiltersPinnedLimitDefault")
-                    && !m.usesString("dialog_filters_pinned_limit_default")) {
+                    && !m.usesString("dialog_filters_pinned_limit_default")
+                    && !m.usesString("savedDialogsPinnedLimitDefault")) {
                 continue;
             }
-            if (!"<init>".equals(m.name) && m.usesString("dialog_filters_pinned_limit_default")) {
+            if (!"<init>".equals(m.name) && m.usesString("dialog_filters_pinned_limit_default")
+                    && !ctx.methodMap.containsKey("MessagesController#applyAppConfig")) {
                 ctx.addMethod("MessagesController", "applyAppConfig", m.name);
+            }
+            if (!"<init>".equals(m.name) && m.usesString("maxFolderPinnedDialogsCountDefault")
+                    && !ctx.methodMap.containsKey("MessagesController#updateConfig")) {
+                ctx.addMethod("MessagesController", "updateConfig", m.name);
             }
             for (String prefKey : prefKeys) {
                 if (ctx.fieldMap.containsKey("MessagesController#" + prefKey)) continue;
@@ -914,6 +922,55 @@ public final class TgnetStorageResolver {
                     ctx.addField("MessagesController", prefKey, fi.name);
                 }
             }
+        }
+    }
+
+    private static void resolveSavedMessagesController(MappingContext ctx, DexScanner scanner) {
+        String reorderDesc = ctx.resolvedDescOrRaw(ClassNames.TL_MESSAGES_REORDER_PINNED_SAVED_DIALOGS);
+        if (reorderDesc == null || !MappingContext.hasClass(scanner, reorderDesc)) return;
+
+        final String[] methodHolder = new String[3];
+        String smcDesc = scanner.findClassByPredicate(null, (desc, fields, methods) -> {
+            for (DexScanner.MethodInfo m : methods) {
+                if (m.isStatic || !"V".equals(m.returnDesc)
+                        || m.paramDescs.length != 1 || !"Ljava/util/ArrayList;".equals(m.paramDescs[0])) {
+                    continue;
+                }
+                boolean callsReorderInit = false;
+                for (DexScanner.MethodRef mr : scanner.getCalledMethodsInMethod(desc, m.name, m.paramDescs, reorderDesc)) {
+                    if ("<init>".equals(mr.name)) {
+                        callsReorderInit = true;
+                        break;
+                    }
+                }
+                if (!callsReorderInit) continue;
+                methodHolder[0] = m.name;
+                for (DexScanner.MethodRef inner : scanner.getCalledMethodsInMethod(desc, m.name, m.paramDescs, desc)) {
+                    if ("Z".equals(inner.returnDesc) && inner.paramDescs.length == 2
+                            && "Ljava/util/ArrayList;".equals(inner.paramDescs[0])
+                            && "Ljava/util/ArrayList;".equals(inner.paramDescs[1])) {
+                        methodHolder[1] = inner.name;
+                        break;
+                    }
+                }
+                for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(desc, m.name, m.paramDescs, desc)) {
+                    if ("I".equals(rf.typeDesc)) {
+                        methodHolder[2] = rf.name;
+                        break;
+                    }
+                }
+                return true;
+            }
+            return false;
+        });
+        if (smcDesc == null || methodHolder[0] == null) return;
+        ctx.addClass(ClassNames.SAVED_MESSAGES_CONTROLLER, smcDesc);
+        ctx.addMethod("SavedMessagesController", "updatePinnedOrderToServer", methodHolder[0]);
+        if (methodHolder[1] != null) {
+            ctx.addMethod("SavedMessagesController", "updatePinnedOrder", methodHolder[1]);
+        }
+        if (methodHolder[2] != null) {
+            ctx.addField("SavedMessagesController", "currentAccount", methodHolder[2]);
         }
     }
 

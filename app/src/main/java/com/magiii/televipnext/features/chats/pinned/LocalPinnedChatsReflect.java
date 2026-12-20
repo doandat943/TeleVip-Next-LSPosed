@@ -69,8 +69,8 @@ final class LocalPinnedChatsReflect {
         return false;
     }
 
-    static boolean hasPinnedNumCollision(Object mc, Set<Long> localSet, int localCount) {
-        List<?> dialogs = getFolderZeroDialogsOrDict(mc);
+    static boolean hasPinnedNumCollision(Object mc, int folderId, Set<Long> localSet, int localCount) {
+        List<?> dialogs = getDialogsForFolderOrDict(mc, folderId);
         if (dialogs == null || localCount <= 0) return false;
         List<Integer> cloudPinnedNums = new ArrayList<>();
         for (Object d : dialogs) {
@@ -82,9 +82,9 @@ final class LocalPinnedChatsReflect {
         return LocalPinnedChats.detectPinnedNumCollision(cloudPinnedNums, localCount);
     }
 
-    static List<Long> collectCloudPinnedIds(Object mc, List<Long> localIds) {
+    static List<Long> collectCloudPinnedIds(Object mc, int folderId, List<Long> localIds) {
         Set<Long> localSet = new HashSet<>(localIds);
-        List<Long> all = collectAllPinnedIdsInDisplayOrder(mc);
+        List<Long> all = collectAllPinnedIdsInDisplayOrder(mc, folderId);
         List<Long> cloud = new ArrayList<>();
         for (Long id : all) {
             if (!localSet.contains(id)) {
@@ -94,8 +94,8 @@ final class LocalPinnedChatsReflect {
         return cloud;
     }
 
-    static List<Long> collectAllPinnedIdsInDisplayOrder(Object mc) {
-        List<?> dialogs = getFolderZeroDialogsOrDict(mc);
+    static List<Long> collectAllPinnedIdsInDisplayOrder(Object mc, int folderId) {
+        List<?> dialogs = getDialogsForFolderOrDict(mc, folderId);
         if (dialogs == null || dialogs.isEmpty()) return new ArrayList<>();
         List<Object> pinned = new ArrayList<>();
         for (Object d : dialogs) {
@@ -114,8 +114,8 @@ final class LocalPinnedChatsReflect {
         return ids;
     }
 
-    private static List<?> getFolderZeroDialogsOrDict(Object mc) {
-        List<?> dialogs = getFolderZeroDialogs(mc);
+    private static List<?> getDialogsForFolderOrDict(Object mc, int folderId) {
+        List<?> dialogs = getDialogsForFolder(mc, folderId);
         if (dialogs != null && !dialogs.isEmpty()) {
             return dialogs;
         }
@@ -130,7 +130,7 @@ final class LocalPinnedChatsReflect {
             List<Object> out = new ArrayList<>(size);
             for (int i = 0; i < size; i++) {
                 Object d = valAtM.invoke(dict, i);
-                if (d != null && getDialogFolderId(d) == 0) {
+                if (d != null && getDialogFolderId(d) == folderId) {
                     out.add(d);
                 }
             }
@@ -150,11 +150,11 @@ final class LocalPinnedChatsReflect {
         }
     }
 
-    static List<?> getFolderZeroDialogs(Object mc) {
+    static List<?> getDialogsForFolder(Object mc, int folderId) {
         try {
             Method m = getGetDialogsMethod(mc.getClass());
             if (m == null) return null;
-            Object res = m.invoke(mc, 0);
+            Object res = m.invoke(mc, folderId);
             return res instanceof List<?> ? (List<?>) res : null;
         } catch (Throwable t) {
             return null;
@@ -293,6 +293,12 @@ final class LocalPinnedChatsReflect {
         return extractPeerDialogIdByKey(inputPeer, "TLRPC$InputPeer");
     }
 
+    static long extractInputDialogPeerId(Object inputDialogPeer) {
+        if (inputDialogPeer == null) return 0L;
+        Object inputPeer = MappedReflect.getObject(inputDialogPeer, "TLRPC$TL_inputDialogPeer", "peer");
+        return extractInputPeerDialogId(inputPeer);
+    }
+
     private static long extractPeerDialogIdByKey(Object peer, String classKey) {
         if (peer == null) return 0L;
         long uid = MappedReflect.getLong(peer, classKey, "user_id", 0L);
@@ -321,8 +327,14 @@ final class LocalPinnedChatsReflect {
         MappedReflect.setInt(d, "TLRPC$Dialog", "pinnedNum", pinnedNum);
     }
 
-    static int getRealServerPinLimit(int account) {
-        return TelePremium.isRealServerPremium(account)
+    static int getRealServerPinLimit(int account, int folderId) {
+        boolean premium = TelePremium.isRealServerPremium(account);
+        if (folderId == LocalPinnedChats.FOLDER_ARCHIVED) {
+            return premium
+                    ? LocalPinnedChats.PREMIUM_ARCHIVED_SERVER_PIN_LIMIT
+                    : LocalPinnedChats.DEFAULT_ARCHIVED_SERVER_PIN_LIMIT;
+        }
+        return premium
                 ? LocalPinnedChats.PREMIUM_SERVER_PIN_LIMIT
                 : LocalPinnedChats.DEFAULT_SERVER_PIN_LIMIT;
     }

@@ -86,11 +86,11 @@ final class LocalPinnedChatsRpc {
                 return;
             }
 
-            // 2. Reorder pinned dialogs RPC (folder_id == 0)
+            // 2. Reorder pinned dialogs RPC (main folder 0 or archived folder 1)
             if (ClassLoad.isTlInstance(req, ClassNames.TL_MESSAGES_REORDER_PINNED_DIALOGS, "TL_messages_reorderPinnedDialogs")) {
                 Integer folder = LocalPinnedChatsReflect.getRequestFolderId(
                         req, "TLRPC$TL_messages_reorderPinnedDialogs");
-                if (folder == null || folder != 0) return;
+                if (folder == null || !LocalPinnedChats.isSupportedFolderId(folder)) return;
                 if (Boolean.TRUE.equals(LocalPinnedChats.SUPPRESS_REORDER_PIN_RPC.get())) {
                     param.setResult(0);
                     invokeDelegateWithBoolTrue(origDelegate);
@@ -98,33 +98,57 @@ final class LocalPinnedChatsRpc {
                 }
                 Object orderObj = MappedReflect.getObject(req, "TLRPC$TL_messages_reorderPinnedDialogs", "order");
                 if (orderObj instanceof List<?>) {
-                    int limit = LocalPinnedChatsReflect.getRealServerPinLimit(account);
+                    int limit = LocalPinnedChatsReflect.getRealServerPinLimit(account, folder);
                     LocalPinnedChats.trimListToLimit((List<?>) orderObj, limit);
                 }
                 return;
             }
 
-            // 3. Get pinned dialogs RPC (folder_id == 0)
+            // 3. Get pinned dialogs RPC (main folder 0 or archived folder 1)
             if (origDelegate != null && ClassLoad.isTlInstance(
                     req, ClassNames.TL_MESSAGES_GET_PINNED_DIALOGS, "TL_messages_getPinnedDialogs")) {
                 Integer folder = LocalPinnedChatsReflect.getRequestFolderId(
                         req, "TLRPC$TL_messages_getPinnedDialogs");
-                if (folder != null && folder == 0) {
-                    Object wrapped = wrapGetPinnedDelegate(origDelegate, account);
+                if (folder != null && LocalPinnedChats.isSupportedFolderId(folder)) {
+                    Object wrapped = wrapGetPinnedDelegate(origDelegate, account, folder);
                     if (wrapped != null) param.args[1] = wrapped;
                 }
                 return;
             }
 
-            // 4. Get dialogs RPC (folder_id == 0)
+            // 4. Get dialogs RPC (main folder 0 or archived folder 1)
             if (origDelegate != null && ClassLoad.isTlInstance(
                     req, ClassNames.TL_MESSAGES_GET_DIALOGS, "TL_messages_getDialogs")) {
                 Integer folder = LocalPinnedChatsReflect.getRequestFolderId(
                         req, "TLRPC$TL_messages_getDialogs");
-                if (folder != null && folder == 0) {
+                if (folder != null && LocalPinnedChats.isSupportedFolderId(folder)) {
                     Object wrapped = wrapGetDialogsDelegate(origDelegate, account);
                     if (wrapped != null) param.args[1] = wrapped;
                 }
+                return;
+            }
+
+            if (ClassLoad.isTlInstance(
+                    req, ClassNames.TL_MESSAGES_REORDER_PINNED_SAVED_DIALOGS, "TL_messages_reorderPinnedSavedDialogs")) {
+                if (LocalSavedPinnedChats.handleOutgoingReorderPinnedSavedDialogs(account, req)) {
+                    param.setResult(0);
+                    invokeDelegateWithBoolTrue(origDelegate);
+                }
+                return;
+            }
+
+            if (origDelegate != null && ClassLoad.isTlInstance(
+                    req, ClassNames.TL_MESSAGES_GET_PINNED_SAVED_DIALOGS, "TL_messages_getPinnedSavedDialogs")) {
+                Object wrapped = wrapGetSavedDialogsDelegate(origDelegate, account, true);
+                if (wrapped != null) param.args[1] = wrapped;
+                return;
+            }
+
+            if (origDelegate != null && ClassLoad.isTlInstance(
+                    req, ClassNames.TL_MESSAGES_GET_SAVED_DIALOGS, "TL_messages_getSavedDialogs")) {
+                boolean firstPage = LocalSavedPinnedChats.isFirstPageSavedDialogsRequest(req);
+                Object wrapped = wrapGetSavedDialogsDelegate(origDelegate, account, firstPage);
+                if (wrapped != null) param.args[1] = wrapped;
                 return;
             }
 
@@ -149,22 +173,32 @@ final class LocalPinnedChatsRpc {
         }
     }
 
-    private static Object wrapGetPinnedDelegate(Object origDelegate, int account) {
+    private static Object wrapGetPinnedDelegate(Object origDelegate, int account, int folderId) {
         return createDelegateProxy(origDelegate, (response, error) -> {
             if (response != null && LocalPinnedChats.isEnabled()
                     && ClassLoad.isTlInstance(response, ClassNames.TL_MESSAGES_PEER_DIALOGS, "TL_messages_peerDialogs")) {
                 Object dlgsObj = MappedReflect.getObject(response, "TLRPC$TL_messages_peerDialogs", "dialogs");
                 if (dlgsObj instanceof List<?>) {
                     List<Long> serverCloudIds = LocalPinnedChatsReflect.extractNonFolderDialogIds((List<?>) dlgsObj);
+                    long scopeKey = LocalPinnedChats.folderScopeKey(account, folderId);
                     synchronized (LocalPinnedChats.LOCK) {
-                        LocalPinnedChats.LAST_CLOUD_ORDER.put(account, serverCloudIds);
-                        List<Long> curLocal = LocalPinnedChats.loadLocalExtraPinsLocked(account);
+                        LocalPinnedChats.LAST_CLOUD_ORDER.put(scopeKey, serverCloudIds);
+                        List<Long> curLocal = LocalPinnedChats.loadLocalExtraPinsLocked(account, folderId);
                         List<Long> reconciled = LocalPinnedChats.reconcileRemoteCloudPins(serverCloudIds, curLocal);
                         if (!reconciled.equals(curLocal)) {
-                            LocalPinnedChats.saveLocalExtraPinsLocked(account, reconciled);
+                            LocalPinnedChats.saveLocalExtraPinsLocked(account, folderId, reconciled);
                         }
                     }
                 }
+            }
+        });
+    }
+
+    private static Object wrapGetSavedDialogsDelegate(
+            Object origDelegate, int account, boolean reconcileCloud) {
+        return createDelegateProxy(origDelegate, (response, error) -> {
+            if (response != null && LocalPinnedChats.isEnabled()) {
+                LocalSavedPinnedChats.handleSavedDialogsResponse(account, response, reconcileCloud);
             }
         });
     }

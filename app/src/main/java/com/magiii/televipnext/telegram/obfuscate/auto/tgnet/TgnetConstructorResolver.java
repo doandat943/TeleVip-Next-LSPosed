@@ -178,6 +178,13 @@ public final class TgnetConstructorResolver {
         ctorTargets.put(0x0388a3b5, ClassNames.TL_PHOTOS_UPLOAD_PROFILE_PHOTO);
         ctorTargets.put(0xbdcdaec0, ClassNames.TL_INPUT_CHAT_UPLOADED_PHOTO);
         ctorTargets.put(0x997275b5, ClassNames.TL_BOOL_TRUE);
+        ctorTargets.put(0xfcaafeb7, ClassNames.TL_INPUT_DIALOG_PEER);
+        ctorTargets.put(0x1e91fc99, ClassNames.TL_MESSAGES_GET_SAVED_DIALOGS);
+        ctorTargets.put(0xd63d94e0, ClassNames.TL_MESSAGES_GET_PINNED_SAVED_DIALOGS);
+        ctorTargets.put(0x8b716587, ClassNames.TL_MESSAGES_REORDER_PINNED_SAVED_DIALOGS);
+        ctorTargets.put(0xf83ae221, ClassNames.TL_MESSAGES_SAVED_DIALOGS);
+        ctorTargets.put(0x44ba9dd9, ClassNames.TL_MESSAGES_SAVED_DIALOGS_SLICE);
+        ctorTargets.put(0xbd87cb6c, ClassNames.TL_SAVED_DIALOG);
 
         // Peer, InputPeer, Dialog, Document, UserFull, Photo, ReplyHeader, InputUser & Entity concrete subtypes
         final String PEER_USER_KEY = "_TL_peerUser";
@@ -910,6 +917,7 @@ public final class TgnetConstructorResolver {
             }
         }
         resolveFolderTagsAndAvatarTlFields(ctx, scanner, tlObjectDesc, found, targetMatchedCtor);
+        resolveSavedDialogTlFields(ctx, scanner, tlObjectDesc, peerDesc, inputPeerDesc, found, targetMatchedCtor);
         // Resolve TLRPC$Dialog and TLRPC$Document base classes from concrete TL subtypes
         String dialogSubDesc = found.get(TL_DIALOG_KEY);
         String dialogBase = findTlBaseClass(scanner, dialogSubDesc, tlObjectDesc);
@@ -1528,6 +1536,91 @@ public final class TgnetConstructorResolver {
                         ctx.addField(pair[1], "video_emoji_markup", lastObjField);
                     }
                 }
+            }
+        }
+    }
+
+    private static void resolveSavedDialogTlFields(
+            MappingContext ctx,
+            DexScanner scanner,
+            String tlObjectDesc,
+            String peerDesc,
+            String inputPeerDesc,
+            Map<String, String> found,
+            Map<String, Integer> targetMatchedCtor) {
+        String idpDesc = found.get(ClassNames.TL_INPUT_DIALOG_PEER);
+        if (idpDesc != null && !MappingContext.hasFieldNamed(scanner, idpDesc, "peer")) {
+            String pFld = inputPeerDesc != null
+                    ? resolveFirstSerializeFieldByType(
+                            scanner, idpDesc, targetMatchedCtor.get(ClassNames.TL_INPUT_DIALOG_PEER),
+                            ctx.tlDiscriminatorMap.containsKey(ClassNames.TL_INPUT_DIALOG_PEER), inputPeerDesc)
+                    : null;
+            if (pFld == null && tlObjectDesc != null) {
+                pFld = resolveFirstSerializeFieldByType(
+                        scanner, idpDesc, targetMatchedCtor.get(ClassNames.TL_INPUT_DIALOG_PEER),
+                        ctx.tlDiscriminatorMap.containsKey(ClassNames.TL_INPUT_DIALOG_PEER), tlObjectDesc);
+            }
+            if (pFld != null) {
+                ctx.addField("TLRPC$TL_inputDialogPeer", "peer", pFld);
+            }
+        }
+
+        String reorderSavedDesc = found.get(ClassNames.TL_MESSAGES_REORDER_PINNED_SAVED_DIALOGS);
+        if (reorderSavedDesc != null && !MappingContext.hasFieldNamed(scanner, reorderSavedDesc, "order")) {
+            String orderFld = resolveFirstSerializeFieldByType(
+                    scanner, reorderSavedDesc, targetMatchedCtor.get(ClassNames.TL_MESSAGES_REORDER_PINNED_SAVED_DIALOGS),
+                    ctx.tlDiscriminatorMap.containsKey(ClassNames.TL_MESSAGES_REORDER_PINNED_SAVED_DIALOGS),
+                    "Ljava/util/ArrayList;");
+            if (orderFld != null) {
+                ctx.addField("TLRPC$TL_messages_reorderPinnedSavedDialogs", "order", orderFld);
+            }
+        }
+
+        String getSavedDesc = found.get(ClassNames.TL_MESSAGES_GET_SAVED_DIALOGS);
+        if (getSavedDesc != null && !MappingContext.hasFieldNamed(scanner, getSavedDesc, "offset_id")) {
+            List<String> ints = collectDistinctReadFieldsInSerialize(scanner, getSavedDesc, getSavedDesc, "I");
+            if (ints.size() >= 3) {
+                ctx.addField("TLRPC$TL_messages_getSavedDialogs", "offset_id", ints.get(2));
+            }
+        }
+
+        String[][] savedDialogsTargets = {
+                {ClassNames.TL_MESSAGES_SAVED_DIALOGS, "TLRPC$TL_messages_savedDialogs"},
+                {ClassNames.TL_MESSAGES_SAVED_DIALOGS_SLICE, "TLRPC$TL_messages_savedDialogsSlice"}
+        };
+        for (String[] pair : savedDialogsTargets) {
+            String sdListDesc = found.get(pair[0]);
+            if (sdListDesc != null && !MappingContext.hasFieldNamed(scanner, sdListDesc, "dialogs")) {
+                String dlgsFld = resolveFirstSerializeFieldByType(
+                        scanner, sdListDesc, targetMatchedCtor.get(pair[0]),
+                        ctx.tlDiscriminatorMap.containsKey(pair[0]), "Ljava/util/ArrayList;");
+                if (dlgsFld != null) {
+                    ctx.addField(pair[1], "dialogs", dlgsFld);
+                }
+            }
+        }
+
+        String savedDlgDesc = found.get(ClassNames.TL_SAVED_DIALOG);
+        String savedDlgBase = findTlBaseClass(scanner, savedDlgDesc, tlObjectDesc);
+        if (savedDlgBase == null) savedDlgBase = savedDlgDesc;
+        if (savedDlgBase != null) {
+            ctx.addClass(ClassNames.TL_SAVED_DIALOG_BASE, savedDlgBase);
+            if (!MappingContext.hasFieldNamed(scanner, savedDlgBase, "flags")) {
+                String fFld = findNthReadFieldInSerialize(scanner, savedDlgDesc, savedDlgBase, "I", 0);
+                if (fFld != null) ctx.addField("TLRPC$savedDialog", "flags", fFld);
+            }
+            if (!MappingContext.hasFieldNamed(scanner, savedDlgBase, "pinned")) {
+                String pFld = findNthReadFieldInSerialize(scanner, savedDlgDesc, savedDlgBase, "Z", 0);
+                if (pFld != null) ctx.addField("TLRPC$savedDialog", "pinned", pFld);
+            }
+            if (!MappingContext.hasFieldNamed(scanner, savedDlgBase, "peer")) {
+                String peerFld = peerDesc != null
+                        ? findNthReadFieldInSerialize(scanner, savedDlgDesc, savedDlgBase, peerDesc, 0)
+                        : null;
+                if (peerFld == null && tlObjectDesc != null) {
+                    peerFld = findNthReadFieldInSerialize(scanner, savedDlgDesc, savedDlgBase, tlObjectDesc, 0);
+                }
+                if (peerFld != null) ctx.addField("TLRPC$savedDialog", "peer", peerFld);
             }
         }
     }

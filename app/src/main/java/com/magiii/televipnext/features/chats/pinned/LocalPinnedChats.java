@@ -41,14 +41,19 @@ public final class LocalPinnedChats {
 
     static final int UNLOCKED_PIN_LIMIT = 1000;
     static final int CLOUD_PIN_BASE = 100_000;
+    static final int FOLDER_MAIN = 0;
+    static final int FOLDER_ARCHIVED = 1;
     static final int DEFAULT_SERVER_PIN_LIMIT = 5;
     static final int PREMIUM_SERVER_PIN_LIMIT = 10;
+    static final int DEFAULT_ARCHIVED_SERVER_PIN_LIMIT = 100;
+    static final int PREMIUM_ARCHIVED_SERVER_PIN_LIMIT = 200;
 
     private static final String PREF_KEY_PREFIX = "LocalPinnedDialogIds_";
     private static final String EXTRA_PIN_PLAN = "tv_local_pin_plan";
     private static final String EXTRA_REORDER_PLAN = "tv_local_reorder_plan";
     private static final String EXTRA_FROM_USER = "tv_local_pin_from_user";
     private static final String EXTRA_DID = "tv_local_pin_did";
+    private static final String EXTRA_FOLDER_ID = "tv_local_pin_folder_id";
     private static final String EXTRA_CALLER_KIND = "tv_local_pin_caller_kind";
 
     static final Object LOCK = new Object();
@@ -57,8 +62,8 @@ public final class LocalPinnedChats {
     static final ThreadLocal<Boolean> IN_INTERNAL_SORT = new ThreadLocal<>();
     private static final ThreadLocal<Boolean> IN_USER_PIN_DIALOG = new ThreadLocal<>();
 
-    static final Map<Integer, List<Long>> LAST_CLOUD_ORDER = new ConcurrentHashMap<>();
-    private static final Set<Integer> CLOUD_DIRTY_ACCOUNTS = ConcurrentHashMap.newKeySet();
+    static final Map<Long, List<Long>> LAST_CLOUD_ORDER = new ConcurrentHashMap<>();
+    private static final Set<Long> CLOUD_DIRTY_SCOPES = ConcurrentHashMap.newKeySet();
     private static final Map<Object, Boolean> APP_CONFIG_MATCH_CACHE =
             Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<Object, int[]> LEGACY_ORIGINAL_LIMITS =
@@ -132,6 +137,7 @@ public final class LocalPinnedChats {
                 hookDeleteDialog();
                 hookMessagesStorage();
                 LocalPinnedChatsRpc.hookConnectionsManager();
+                LocalSavedPinnedChats.init();
             } catch (Throwable t) {
                 loaded = false;
                 Logger.e(t);
@@ -148,6 +154,20 @@ public final class LocalPinnedChats {
         return (did & 0x4000000000000000L) != 0L && (did & 0x8000000000000000L) == 0L;
     }
 
+    static boolean isSupportedFolderId(int folderId) {
+        return folderId == FOLDER_MAIN || folderId == FOLDER_ARCHIVED;
+    }
+
+    static long folderScopeKey(int account, int folderId) {
+        return (((long) account) << 8) | (folderId & 0xFFL);
+    }
+
+    static String prefKeyForFolder(int account, int folderId) {
+        return folderId == FOLDER_MAIN
+                ? (PREF_KEY_PREFIX + account)
+                : (PREF_KEY_PREFIX + account + "_f" + folderId);
+    }
+
     static boolean isMainPinLimitKey(String key) {
         if (key == null) return false;
         switch (key) {
@@ -155,12 +175,16 @@ public final class LocalPinnedChats {
             case "maxPinnedDialogsCountPremium":
             case "pinned_dialogs_count_max_default":
             case "pinned_dialogs_count_max_premium":
-            // Telegram's DialogsActivity also reads dialogFiltersPinnedLimit* (default 5/10)
-            // when checking the pin cap in folderId == 0 && dialogFilter == null (main chat list).
+            case "maxFolderPinnedDialogsCountDefault":
+            case "maxFolderPinnedDialogsCountPremium":
             case "dialogFiltersPinnedLimitDefault":
             case "dialogFiltersPinnedLimitPremium":
             case "dialog_filters_pinned_limit_default":
             case "dialog_filters_pinned_limit_premium":
+            case "savedDialogsPinnedLimitDefault":
+            case "savedDialogsPinnedLimitPremium":
+            case "saved_dialogs_pinned_limit_default":
+            case "saved_dialogs_pinned_limit_premium":
                 return true;
             default:
                 return false;
@@ -419,6 +443,17 @@ public final class LocalPinnedChats {
                     }
                 });
             }
+            String updateCfg = Obfuscate.getMethodName("MessagesController", "updateConfig");
+            if (updateCfg != null && !updateCfg.equals(applyAppCfg)) {
+                for (Method m : findApplyAppConfigMethods(mcCls, updateCfg)) {
+                    HMethod.hookMethod(m, new BaseMethodHook() {
+                        @Override
+                        protected void afterMethod(MethodHookParam param) {
+                            applyLimitFieldsToInstance(param.thisObject);
+                        }
+                    });
+                }
+            }
         }
     }
 
@@ -447,8 +482,16 @@ public final class LocalPinnedChats {
     private static final String[] LEGACY_LIMIT_FIELD_KEYS = {
             "maxPinnedDialogsCountDefault",
             "maxPinnedDialogsCountPremium",
+            "maxFolderPinnedDialogsCountDefault",
+            "maxFolderPinnedDialogsCountPremium",
             "dialogFiltersPinnedLimitDefault",
-            "dialogFiltersPinnedLimitPremium"
+            "dialogFiltersPinnedLimitPremium",
+            "savedDialogsPinnedLimitDefault",
+            "savedDialogsPinnedLimitPremium"
+    };
+
+    private static final int[] LEGACY_LIMIT_FALLBACK_DEFAULTS = {
+            5, 10, 100, 200, 5, 10, 5, 10
     };
 
     private static boolean hasAnyLegacyLimitField(Class<?> mcCls) {
@@ -484,7 +527,7 @@ public final class LocalPinnedChats {
         boolean enabled = isEnabled();
         if (enabled) {
             if (saved == null) {
-                saved = new int[]{5, 10, 5, 10};
+                saved = LEGACY_LIMIT_FALLBACK_DEFAULTS.clone();
                 for (int i = 0; i < fieldKeys.length; i++) {
                     String fName = Obfuscate.getFieldName("MessagesController", fieldKeys[i]);
                     if (ReflectHelper.findFieldIfExists(mc.getClass(), fName) != null) {
@@ -569,10 +612,13 @@ public final class LocalPinnedChats {
                 if (isEncryptedDialog(did)) return;
 
                 Object dialog = LocalPinnedChatsReflect.lookupDialog(param.thisObject, did);
-                if (dialog == null || LocalPinnedChatsReflect.getDialogFolderId(dialog) != 0) return;
+                if (dialog == null) return;
+                int folderId = LocalPinnedChatsReflect.getDialogFolderId(dialog);
+                if (!isSupportedFolderId(folderId)) return;
                 if (LocalPinnedChatsReflect.isDialogPinned(dialog) == pin) return;
 
                 param.setObjectExtra(EXTRA_DID, did);
+                param.setObjectExtra(EXTRA_FOLDER_ID, folderId);
 
                 boolean fromMsgCtrl = taskId == -1L && LocalPinnedChatsReflect.isCalledFromMessagesController(
                         param.thisObject.getClass(), target.getName());
@@ -587,13 +633,14 @@ public final class LocalPinnedChats {
                 IN_USER_PIN_DIALOG.set(Boolean.TRUE);
 
                 int account = LocalPinnedChatsReflect.getAccountIndex(param.thisObject);
-                int serverLimit = LocalPinnedChatsReflect.getRealServerPinLimit(account);
+                int serverLimit = LocalPinnedChatsReflect.getRealServerPinLimit(account, folderId);
                 synchronized (LOCK) {
-                    List<Long> localIds = loadLocalExtraPinsLocked(account);
-                    List<Long> cloudIds = LocalPinnedChatsReflect.collectCloudPinnedIds(param.thisObject, localIds);
+                    List<Long> localIds = loadLocalExtraPinsLocked(account, folderId);
+                    List<Long> cloudIds = LocalPinnedChatsReflect.collectCloudPinnedIds(
+                            param.thisObject, folderId, localIds);
                     if (pin) {
                         PinActionPlan plan = planPin(cloudIds, localIds, did, serverLimit);
-                        saveLocalExtraPinsLocked(account, plan.localIds);
+                        saveLocalExtraPinsLocked(account, folderId, plan.localIds);
                         param.setObjectExtra(EXTRA_PIN_PLAN, plan);
                         if (plan.action == RpcAction.SUPPRESS_RPC) {
                             SUPPRESS_TOGGLE_PIN_RPC.set(Boolean.TRUE);
@@ -601,7 +648,7 @@ public final class LocalPinnedChats {
                     } else {
                         UnpinActionPlan plan = planUnpin(
                                 cloudIds, localIds, did, serverLimit, HiddenChatsConfig.getHiddenSet(account));
-                        saveLocalExtraPinsLocked(account, plan.localIds);
+                        saveLocalExtraPinsLocked(account, folderId, plan.localIds);
                         param.setObjectExtra(EXTRA_PIN_PLAN, plan);
                         if (plan.action != RpcAction.NORMAL_RPC) {
                             SUPPRESS_TOGGLE_PIN_RPC.set(Boolean.TRUE);
@@ -617,27 +664,31 @@ public final class LocalPinnedChats {
                         return;
                     }
                     Object didObj = param.getObjectExtra(EXTRA_DID);
-                    if (!(didObj instanceof Long)) return;
+                    Object folderObj = param.getObjectExtra(EXTRA_FOLDER_ID);
+                    if (!(didObj instanceof Long) || !(folderObj instanceof Integer)) return;
                     long did = (Long) didObj;
+                    int folderId = (Integer) folderObj;
                     boolean fromUser = Boolean.TRUE.equals(param.getObjectExtra(EXTRA_FROM_USER));
                     PinCallerKind kind = param.getObjectExtra(EXTRA_CALLER_KIND) instanceof PinCallerKind
                             ? (PinCallerKind) param.getObjectExtra(EXTRA_CALLER_KIND)
                             : PinCallerKind.SERVER_OR_REPLAY;
                     int account = LocalPinnedChatsReflect.getAccountIndex(param.thisObject);
+                    long scopeKey = folderScopeKey(account, folderId);
 
                     if (!fromUser) {
                         synchronized (LOCK) {
-                            List<Long> localIds = loadLocalExtraPinsLocked(account);
+                            List<Long> localIds = loadLocalExtraPinsLocked(account, folderId);
                             boolean changed = localIds.remove(did);
                             if (changed) {
-                                saveLocalExtraPinsLocked(account, localIds);
+                                saveLocalExtraPinsLocked(account, folderId, localIds);
                             }
                             if (!localIds.isEmpty()) {
-                                List<Long> cloudIds = LocalPinnedChatsReflect.collectCloudPinnedIds(param.thisObject, localIds);
-                                if (!cloudIds.isEmpty() && !CLOUD_DIRTY_ACCOUNTS.contains(account)) {
-                                    LAST_CLOUD_ORDER.put(account, cloudIds);
+                                List<Long> cloudIds = LocalPinnedChatsReflect.collectCloudPinnedIds(
+                                        param.thisObject, folderId, localIds);
+                                if (!cloudIds.isEmpty() && !CLOUD_DIRTY_SCOPES.contains(scopeKey)) {
+                                    LAST_CLOUD_ORDER.put(scopeKey, cloudIds);
                                 }
-                                applyCanonicalOrderAndSort(param.thisObject, account, cloudIds, localIds);
+                                applyCanonicalOrderAndSort(param.thisObject, account, folderId, cloudIds, localIds);
                             }
                         }
                         return;
@@ -649,44 +700,45 @@ public final class LocalPinnedChats {
                         List<Long> cloudIds;
                         List<Long> localIds;
                         synchronized (LOCK) {
-                            localIds = loadLocalExtraPinsLocked(account);
-                            cloudIds = LocalPinnedChatsReflect.collectCloudPinnedIds(param.thisObject, localIds);
+                            localIds = loadLocalExtraPinsLocked(account, folderId);
+                            cloudIds = LocalPinnedChatsReflect.collectCloudPinnedIds(
+                                    param.thisObject, folderId, localIds);
                             if (kind == PinCallerKind.USER_BATCHED_UI) {
                                 if (plan.action == RpcAction.NORMAL_RPC) {
-                                    CLOUD_DIRTY_ACCOUNTS.add(account);
-                                } else if (!CLOUD_DIRTY_ACCOUNTS.contains(account)
-                                        && LAST_CLOUD_ORDER.get(account) == null
+                                    CLOUD_DIRTY_SCOPES.add(scopeKey);
+                                } else if (!CLOUD_DIRTY_SCOPES.contains(scopeKey)
+                                        && LAST_CLOUD_ORDER.get(scopeKey) == null
                                         && !cloudIds.isEmpty()) {
-                                    LAST_CLOUD_ORDER.put(account, new ArrayList<>(cloudIds));
+                                    LAST_CLOUD_ORDER.put(scopeKey, new ArrayList<>(cloudIds));
                                 }
                             } else if (!cloudIds.isEmpty()) {
-                                LAST_CLOUD_ORDER.put(account, new ArrayList<>(cloudIds));
+                                LAST_CLOUD_ORDER.put(scopeKey, new ArrayList<>(cloudIds));
                             }
                         }
                         if (!localIds.isEmpty() || !cloudIds.isEmpty()) {
-                            applyCanonicalOrderAndSort(param.thisObject, account, cloudIds, localIds);
+                            applyCanonicalOrderAndSort(param.thisObject, account, folderId, cloudIds, localIds);
                         }
                     } else if (planObj instanceof UnpinActionPlan) {
                         UnpinActionPlan plan = (UnpinActionPlan) planObj;
-                        applyCanonicalOrderAndSort(param.thisObject, account, plan.cloudIds, plan.localIds);
+                        applyCanonicalOrderAndSort(param.thisObject, account, folderId, plan.cloudIds, plan.localIds);
                         synchronized (LOCK) {
                             if (plan.action == RpcAction.REORDER_CLOUD_RPC) {
-                                CLOUD_DIRTY_ACCOUNTS.add(account);
-                                LAST_CLOUD_ORDER.remove(account);
+                                CLOUD_DIRTY_SCOPES.add(scopeKey);
+                                LAST_CLOUD_ORDER.remove(scopeKey);
                             } else if (kind == PinCallerKind.USER_BATCHED_UI && plan.action == RpcAction.NORMAL_RPC) {
-                                CLOUD_DIRTY_ACCOUNTS.add(account);
+                                CLOUD_DIRTY_SCOPES.add(scopeKey);
                             } else if (plan.action == RpcAction.SUPPRESS_RPC) {
-                                if (!CLOUD_DIRTY_ACCOUNTS.contains(account)
-                                        && LAST_CLOUD_ORDER.get(account) == null
+                                if (!CLOUD_DIRTY_SCOPES.contains(scopeKey)
+                                        && LAST_CLOUD_ORDER.get(scopeKey) == null
                                         && !plan.cloudIds.isEmpty()) {
-                                    LAST_CLOUD_ORDER.put(account, new ArrayList<>(plan.cloudIds));
+                                    LAST_CLOUD_ORDER.put(scopeKey, new ArrayList<>(plan.cloudIds));
                                 }
                             } else {
-                                LAST_CLOUD_ORDER.put(account, new ArrayList<>(plan.cloudIds));
+                                LAST_CLOUD_ORDER.put(scopeKey, new ArrayList<>(plan.cloudIds));
                             }
                         }
                         if (plan.action == RpcAction.REORDER_CLOUD_RPC && kind == PinCallerKind.USER_DIRECT) {
-                            LocalPinnedChatsReflect.invokeReorderPinnedDialogs(param.thisObject, 0);
+                            LocalPinnedChatsReflect.invokeReorderPinnedDialogs(param.thisObject, folderId);
                         }
                     }
                 } catch (Throwable t) {
@@ -716,24 +768,26 @@ public final class LocalPinnedChats {
                 }
                 int folderId = (Integer) param.args[0];
                 long taskId = (Long) param.args[taskIdx];
-                if (folderId != 0 || taskId != 0L) return;
+                if (!isSupportedFolderId(folderId) || taskId != 0L) return;
 
                 int account = LocalPinnedChatsReflect.getAccountIndex(param.thisObject);
-                int serverLimit = LocalPinnedChatsReflect.getRealServerPinLimit(account);
-                List<Long> visualPinnedIds = LocalPinnedChatsReflect.collectAllPinnedIdsInDisplayOrder(param.thisObject);
+                long scopeKey = folderScopeKey(account, folderId);
+                int serverLimit = LocalPinnedChatsReflect.getRealServerPinLimit(account, folderId);
+                List<Long> visualPinnedIds = LocalPinnedChatsReflect.collectAllPinnedIdsInDisplayOrder(
+                        param.thisObject, folderId);
 
                 ReorderPlan plan;
                 synchronized (LOCK) {
-                    boolean dirty = CLOUD_DIRTY_ACCOUNTS.remove(account);
-                    List<Long> lastCloud = dirty ? null : LAST_CLOUD_ORDER.get(account);
+                    boolean dirty = CLOUD_DIRTY_SCOPES.remove(scopeKey);
+                    List<Long> lastCloud = dirty ? null : LAST_CLOUD_ORDER.get(scopeKey);
                     plan = planReorder(visualPinnedIds, lastCloud, serverLimit, HiddenChatsConfig.getHiddenSet(account));
-                    saveLocalExtraPinsLocked(account, plan.newLocal);
-                    if (plan.shouldSendCloudRpc || LAST_CLOUD_ORDER.get(account) == null) {
-                        LAST_CLOUD_ORDER.put(account, new ArrayList<>(plan.newCloud));
+                    saveLocalExtraPinsLocked(account, folderId, plan.newLocal);
+                    if (plan.shouldSendCloudRpc || LAST_CLOUD_ORDER.get(scopeKey) == null) {
+                        LAST_CLOUD_ORDER.put(scopeKey, new ArrayList<>(plan.newCloud));
                     }
                 }
                 param.setObjectExtra(EXTRA_REORDER_PLAN, plan);
-                applyCanonicalOrderInMemory(param.thisObject, plan.newCloud, plan.newLocal);
+                applyCanonicalOrderInMemory(param.thisObject, folderId, plan.newCloud, plan.newLocal);
                 if (!plan.shouldSendCloudRpc) {
                     SUPPRESS_REORDER_PIN_RPC.set(Boolean.TRUE);
                 }
@@ -769,58 +823,65 @@ public final class LocalPinnedChats {
                     return;
                 }
                 int account = LocalPinnedChatsReflect.getAccountIndex(param.thisObject);
-                List<Long> localIds;
-                synchronized (LOCK) {
-                    localIds = loadLocalExtraPinsLocked(account);
-                }
-                if (localIds.isEmpty()) return;
-
-                boolean listChanged = false;
-                boolean needsRepair = false;
                 boolean inUserPin = Boolean.TRUE.equals(IN_USER_PIN_DIALOG.get());
-                Set<Long> localSet = new HashSet<>(localIds);
-
-                for (int i = localIds.size() - 1; i >= 0; i--) {
-                    long did = localIds.get(i);
-                    Object d = LocalPinnedChatsReflect.lookupDialog(param.thisObject, did);
-                    if (d == null) continue;
-                    if (LocalPinnedChatsReflect.getDialogFolderId(d) != 0) {
-                        localIds.remove(i);
-                        listChanged = true;
-                    } else if (!LocalPinnedChatsReflect.isDialogPinned(d)
-                            || LocalPinnedChatsReflect.getDialogPinnedNum(d) <= 0
-                            || (inUserPin && LocalPinnedChatsReflect.getDialogPinnedNum(d) > localIds.size())) {
-                        needsRepair = true;
-                    }
-                }
-
-                if (listChanged) {
-                    synchronized (LOCK) {
-                        saveLocalExtraPinsLocked(account, localIds);
-                    }
-                    if (localIds.isEmpty()) return;
-                    localSet = new HashSet<>(localIds);
-                }
-
-                boolean collision = !needsRepair
-                        && LocalPinnedChatsReflect.hasPinnedNumCollision(param.thisObject, localSet, localIds.size());
-                if (collision) {
-                    needsRepair = true;
-                }
-                if (!needsRepair) return;
-
-                List<Long> cloudIds = LocalPinnedChatsReflect.collectCloudPinnedIds(param.thisObject, localIds);
-                synchronized (LOCK) {
-                    if (!cloudIds.isEmpty() && !CLOUD_DIRTY_ACCOUNTS.contains(account)) {
-                        LAST_CLOUD_ORDER.put(account, new ArrayList<>(cloudIds));
-                    }
-                }
-                applyCanonicalOrderInMemory(param.thisObject, cloudIds, localIds);
-                if (!inUserPin) {
-                    persistPinnedState(account, cloudIds, localIds);
+                for (int folderId = FOLDER_MAIN; folderId <= FOLDER_ARCHIVED; folderId++) {
+                    repairFolderPinsBeforeSort(param.thisObject, account, folderId, inUserPin);
                 }
             }
         });
+    }
+
+    private static void repairFolderPinsBeforeSort(Object mc, int account, int folderId, boolean inUserPin) {
+        List<Long> localIds;
+        synchronized (LOCK) {
+            localIds = loadLocalExtraPinsLocked(account, folderId);
+        }
+        if (localIds.isEmpty()) return;
+
+        boolean listChanged = false;
+        boolean needsRepair = false;
+        Set<Long> localSet = new HashSet<>(localIds);
+
+        for (int i = localIds.size() - 1; i >= 0; i--) {
+            long did = localIds.get(i);
+            Object d = LocalPinnedChatsReflect.lookupDialog(mc, did);
+            if (d == null) continue;
+            if (LocalPinnedChatsReflect.getDialogFolderId(d) != folderId) {
+                localIds.remove(i);
+                listChanged = true;
+            } else if (!LocalPinnedChatsReflect.isDialogPinned(d)
+                    || LocalPinnedChatsReflect.getDialogPinnedNum(d) <= 0
+                    || (inUserPin && LocalPinnedChatsReflect.getDialogPinnedNum(d) > localIds.size())) {
+                needsRepair = true;
+            }
+        }
+
+        if (listChanged) {
+            synchronized (LOCK) {
+                saveLocalExtraPinsLocked(account, folderId, localIds);
+            }
+            if (localIds.isEmpty()) return;
+            localSet = new HashSet<>(localIds);
+        }
+
+        boolean collision = !needsRepair
+                && LocalPinnedChatsReflect.hasPinnedNumCollision(mc, folderId, localSet, localIds.size());
+        if (collision) {
+            needsRepair = true;
+        }
+        if (!needsRepair) return;
+
+        List<Long> cloudIds = LocalPinnedChatsReflect.collectCloudPinnedIds(mc, folderId, localIds);
+        long scopeKey = folderScopeKey(account, folderId);
+        synchronized (LOCK) {
+            if (!cloudIds.isEmpty() && !CLOUD_DIRTY_SCOPES.contains(scopeKey)) {
+                LAST_CLOUD_ORDER.put(scopeKey, new ArrayList<>(cloudIds));
+            }
+        }
+        applyCanonicalOrderInMemory(mc, folderId, cloudIds, localIds);
+        if (!inUserPin) {
+            persistPinnedState(account, cloudIds, localIds);
+        }
     }
 
     private static void hookDeleteDialog() {
@@ -928,11 +989,13 @@ public final class LocalPinnedChats {
 
     private static void mergeLocalPinsIntoUnpinArgs(
             Object msgStorageObj, Object[] args, int folderIdx, int listIdx) {
-        if (!(args[folderIdx] instanceof Integer) || (Integer) args[folderIdx] != 0) return;
+        if (!(args[folderIdx] instanceof Integer)) return;
+        int folderId = (Integer) args[folderIdx];
+        if (!isSupportedFolderId(folderId)) return;
         int account = LocalPinnedChatsReflect.getAccountIndex(msgStorageObj);
         List<Long> localIds;
         synchronized (LOCK) {
-            localIds = loadLocalExtraPinsLocked(account);
+            localIds = loadLocalExtraPinsLocked(account, folderId);
         }
         if (localIds.isEmpty()) return;
 
@@ -955,9 +1018,16 @@ public final class LocalPinnedChats {
         List<?> dialogs = (List<?>) listObj;
         if (dialogs.isEmpty()) return;
 
+        for (int folderId = FOLDER_MAIN; folderId <= FOLDER_ARCHIVED; folderId++) {
+            restoreLocalPinsForFolder(account, folderId, dialogs, fromStoragePut);
+        }
+    }
+
+    private static void restoreLocalPinsForFolder(
+            int account, int folderId, List<?> dialogs, boolean fromStoragePut) {
         List<Long> localIds;
         synchronized (LOCK) {
-            localIds = loadLocalExtraPinsLocked(account);
+            localIds = loadLocalExtraPinsLocked(account, folderId);
             if (localIds.isEmpty()) return;
 
             boolean changed = false;
@@ -967,16 +1037,15 @@ public final class LocalPinnedChats {
                 long did = LocalPinnedChatsReflect.extractDialogId(d);
                 if (did == 0L) continue;
                 if (localSet.contains(did)) {
-                    if (LocalPinnedChatsReflect.getDialogFolderId(d) != 0) {
+                    if (LocalPinnedChatsReflect.getDialogFolderId(d) != folderId) {
                         if (localIds.remove(did)) changed = true;
                     } else if (!fromStoragePut && LocalPinnedChatsReflect.isDialogPinned(d)) {
-                        // Server returned this chat as genuinely pinned
                         if (localIds.remove(did)) changed = true;
                     }
                 }
             }
             if (changed) {
-                saveLocalExtraPinsLocked(account, localIds);
+                saveLocalExtraPinsLocked(account, folderId, localIds);
             }
             if (localIds.isEmpty()) return;
         }
@@ -984,7 +1053,7 @@ public final class LocalPinnedChats {
         Map<Long, Integer> canonical = computeCanonicalPinnedNums(Collections.emptyList(), localIds);
         for (Object d : dialogs) {
             if (d == null || LocalPinnedChatsReflect.isFolderDialog(d)
-                    || LocalPinnedChatsReflect.getDialogFolderId(d) != 0) {
+                    || LocalPinnedChatsReflect.getDialogFolderId(d) != folderId) {
                 continue;
             }
             long did = LocalPinnedChatsReflect.extractDialogId(d);
@@ -996,9 +1065,9 @@ public final class LocalPinnedChats {
     }
 
     private static void applyCanonicalOrderAndSort(
-            Object mc, int account, List<Long> cloudIds, List<Long> localIds) {
-        boolean changed = applyCanonicalOrderInMemory(mc, cloudIds, localIds);
-        boolean needSort = changed || !isPinnedPrefixSorted(mc, cloudIds, localIds);
+            Object mc, int account, int folderId, List<Long> cloudIds, List<Long> localIds) {
+        boolean changed = applyCanonicalOrderInMemory(mc, folderId, cloudIds, localIds);
+        boolean needSort = changed || !isPinnedPrefixSorted(mc, folderId, cloudIds, localIds);
         if (needSort) {
             LocalPinnedChatsReflect.invokeSortDialogs(mc);
         }
@@ -1009,14 +1078,14 @@ public final class LocalPinnedChats {
     }
 
     private static boolean isPinnedPrefixSorted(
-            Object mc, List<Long> cloudIds, List<Long> localIds) {
+            Object mc, int folderId, List<Long> cloudIds, List<Long> localIds) {
         List<Long> expected = copyDeduplicated(cloudIds);
         for (Long id : copyDeduplicated(localIds)) {
             if (!expected.contains(id)) {
                 expected.add(id);
             }
         }
-        List<?> dialogs = LocalPinnedChatsReflect.getFolderZeroDialogs(mc);
+        List<?> dialogs = LocalPinnedChatsReflect.getDialogsForFolder(mc, folderId);
         if (dialogs == null) return false;
         int limit = expected.size() + 1;
         List<Long> ids = new ArrayList<>(limit);
@@ -1033,12 +1102,12 @@ public final class LocalPinnedChats {
     }
 
     private static boolean applyCanonicalOrderInMemory(
-            Object mc, List<Long> cloudIds, List<Long> localIds) {
+            Object mc, int folderId, List<Long> cloudIds, List<Long> localIds) {
         boolean changed = false;
         Map<Long, Integer> map = computeCanonicalPinnedNums(cloudIds, localIds);
         for (Map.Entry<Long, Integer> e : map.entrySet()) {
             Object d = LocalPinnedChatsReflect.lookupDialog(mc, e.getKey());
-            if (d != null && LocalPinnedChatsReflect.getDialogFolderId(d) == 0) {
+            if (d != null && LocalPinnedChatsReflect.getDialogFolderId(d) == folderId) {
                 int targetNum = e.getValue();
                 if (!LocalPinnedChatsReflect.isDialogPinned(d)
                         || LocalPinnedChatsReflect.getDialogPinnedNum(d) != targetNum) {
@@ -1106,37 +1175,40 @@ public final class LocalPinnedChats {
 
     public static List<Long> getLocalPinnedDialogIds(int account) {
         synchronized (LOCK) {
-            return loadLocalExtraPinsLocked(account);
+            return loadLocalExtraPinsLocked(account, FOLDER_MAIN);
         }
     }
 
     public static void setLocalPinnedDialogIds(int account, List<Long> ids) {
         synchronized (LOCK) {
-            saveLocalExtraPinsLocked(account, copyDeduplicated(ids));
+            saveLocalExtraPinsLocked(account, FOLDER_MAIN, copyDeduplicated(ids));
         }
     }
 
-    static List<Long> loadLocalExtraPinsLocked(int account) {
+    static List<Long> loadLocalExtraPinsLocked(int account, int folderId) {
         if (!ConfigPreferences.isInitialized()) return new ArrayList<>();
-        return parseDialogIdList(ConfigPreferences.getString(PREF_KEY_PREFIX + account));
+        return parseDialogIdList(ConfigPreferences.getString(prefKeyForFolder(account, folderId)));
     }
 
-    static void saveLocalExtraPinsLocked(int account, List<Long> ids) {
+    static void saveLocalExtraPinsLocked(int account, int folderId, List<Long> ids) {
         if (!ConfigPreferences.isInitialized()) return;
+        String key = prefKeyForFolder(account, folderId);
         String serialized = serializeDialogIdList(ids);
         if (serialized.isEmpty()) {
-            ConfigPreferences.remove(PREF_KEY_PREFIX + account);
+            ConfigPreferences.remove(key);
         } else {
-            ConfigPreferences.putString(PREF_KEY_PREFIX + account, serialized);
+            ConfigPreferences.putString(key, serialized);
         }
     }
 
     static void removeLocalExtraPin(int account, long did) {
         if (did == 0L) return;
         synchronized (LOCK) {
-            List<Long> ids = loadLocalExtraPinsLocked(account);
-            if (ids.remove(did)) {
-                saveLocalExtraPinsLocked(account, ids);
+            for (int folderId = FOLDER_MAIN; folderId <= FOLDER_ARCHIVED; folderId++) {
+                List<Long> ids = loadLocalExtraPinsLocked(account, folderId);
+                if (ids.remove(did)) {
+                    saveLocalExtraPinsLocked(account, folderId, ids);
+                }
             }
         }
     }
