@@ -41,7 +41,6 @@ import com.magiii.televipnext.features.media.PlaybackConfig;
 import com.magiii.televipnext.features.media.PlaybackHooks;
 import com.magiii.televipnext.features.media.ShowMediaFileSize;
 import com.magiii.televipnext.features.menus.MenuHubConfig;
-import com.magiii.televipnext.features.messages.ZalgoFilterHooks;
 import com.magiii.televipnext.features.messages.autosplit.AutoSplitConfig;
 import com.magiii.televipnext.features.messages.autosplit.AutoSplitHooks;
 import com.magiii.televipnext.features.messages.confirm.ConfirmSendingConfig;
@@ -235,9 +234,6 @@ public final class SettingsSheetRouter {
                     cb.onLabelChanged(resolveSummaryLabel(ctx, item.getKey()));
                     if (enabled) {
                         MessageFilterHooks.init();
-                        if (ZalgoFilterHooks.isEnabled()) {
-                            ZalgoFilterHooks.init();
-                        }
                         cb.onNativeItemEnabled(item);
                     } else {
                         cb.onRefreshNativeChips();

@@ -38,7 +38,6 @@ import com.magiii.televipnext.features.menus.ChatMenuHubHooks;
 import com.magiii.televipnext.features.menus.MainMenuHubHooks;
 import com.magiii.televipnext.features.menus.MessageMenuHubHooks;
 import com.magiii.televipnext.features.messages.menu.ReadingCheckpointRenderer;
-import com.magiii.televipnext.features.messages.ZalgoFilterHooks;
 import com.magiii.televipnext.features.messages.autosplit.AutoSplitConfig;
 import com.magiii.televipnext.features.messages.autosplit.AutoSplitHooks;
 import com.magiii.televipnext.features.messages.confirm.ConfirmSendingConfig;
@@ -268,7 +267,6 @@ public final class FeatureHookBootstrapper {
             }
         }
         if (ConfigManager.messageFilters != null) ensureHooked("MessageFilterHooks", MessageFilterHooks::init);
-        if (ZalgoFilterHooks.isEnabled()) ensureHooked("ZalgoFilterHooks", ZalgoFilterHooks::init);
         if (ConfigManager.translator != null) ensureHooked("TranslatorHooks", TranslatorHooks::init);
         if (MediaFileSizeConfig.isEnabled()) ensureHooked("MediaFileSize", ShowMediaFileSize::init);
         if (PeerBadgesConfig.isEnabled()) ensureHooked("PeerBadges", PeerBadges::init);

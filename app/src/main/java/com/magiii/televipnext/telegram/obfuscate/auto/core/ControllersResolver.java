@@ -924,65 +924,99 @@ public final class ControllersResolver {
 
     private static void resolveContactsController(MappingContext ctx, DexScanner scanner, String msgCtrlDesc) {
         String rawDesc = DexScanner.javaToDesc(ClassNames.CONTACTS_CONTROLLER);
+        String resolvedDesc = null;
         if (MappingContext.hasClass(scanner, rawDesc)
                 && MappingContext.hasFieldNamed(scanner, rawDesc, "contactsDict")
                 && MappingContext.hasMethodNamed(scanner, rawDesc, "getInstance")) {
             ctx.addClass(ClassNames.CONTACTS_CONTROLLER, rawDesc);
             ctx.addMethod("ContactsController", "getInstance", "getInstance");
             ctx.addField("ContactsController", "contactsDict", "contactsDict");
-            return;
-        }
-        String baseCtrlDesc = msgCtrlDesc != null ? scanner.getSuperClass(msgCtrlDesc) : null;
-        if ("Ljava/lang/Object;".equals(baseCtrlDesc)) baseCtrlDesc = null;
-        final String[] found = new String[3];
-        final int[] hits = new int[1];
-        scanner.findClassByPredicate(null, baseCtrlDesc, (desc, fields, methods) -> {
-            if (desc.equals(msgCtrlDesc)) return false;
-            int hmCount = 0;
-            int chmCount = 0;
-            for (DexScanner.FieldInfo f : fields) {
-                if (f.isStatic) continue;
-                if ("Ljava/util/HashMap;".equals(f.typeDesc)) hmCount++;
-                else if (f.typeDesc.endsWith("/ConcurrentHashMap;")) chmCount++;
-            }
-            if (hmCount < 4 || chmCount < 1) return false;
+            resolvedDesc = rawDesc;
+        } else {
+            String baseCtrlDesc = msgCtrlDesc != null ? scanner.getSuperClass(msgCtrlDesc) : null;
+            if ("Ljava/lang/Object;".equals(baseCtrlDesc)) baseCtrlDesc = null;
+            final String[] found = new String[3];
+            final int[] hits = new int[1];
+            scanner.findClassByPredicate(null, baseCtrlDesc, (desc, fields, methods) -> {
+                if (desc.equals(msgCtrlDesc)) return false;
+                int hmCount = 0;
+                int chmCount = 0;
+                for (DexScanner.FieldInfo f : fields) {
+                    if (f.isStatic) continue;
+                    if ("Ljava/util/HashMap;".equals(f.typeDesc)) hmCount++;
+                    else if (f.typeDesc.endsWith("/ConcurrentHashMap;")) chmCount++;
+                }
+                if (hmCount < 4 || chmCount < 1) return false;
 
-            String instM = null;
-            for (DexScanner.MethodInfo m : methods) {
-                if (m.isStatic && m.paramDescs.length == 1
-                        && "I".equals(m.paramDescs[0]) && desc.equals(m.returnDesc)) {
-                    instM = m.name;
+                String instM = null;
+                for (DexScanner.MethodInfo m : methods) {
+                    if (m.isStatic && m.paramDescs.length == 1
+                            && "I".equals(m.paramDescs[0]) && desc.equals(m.returnDesc)) {
+                        instM = m.name;
+                        break;
+                    }
+                }
+                if (instM == null) return false;
+
+                String dictF = null;
+                for (DexScanner.MethodInfo m : methods) {
+                    if (!m.isStatic && "Z".equals(m.returnDesc) && m.paramDescs.length == 1
+                            && "J".equals(m.paramDescs[0]) && m.getInsnsSize() >= 5 && m.getInsnsSize() <= 35) {
+                        for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(desc, m.name, m.paramDescs, desc)) {
+                            if (rf.typeDesc.endsWith("/ConcurrentHashMap;")) {
+                                dictF = rf.name;
+                                break;
+                            }
+                        }
+                        if (dictF != null) break;
+                    }
+                }
+                if (dictF != null) {
+                    hits[0]++;
+                    found[0] = desc;
+                    found[1] = instM;
+                    found[2] = dictF;
+                }
+                return false;
+            });
+            if (hits[0] == 1 && found[0] != null) {
+                ctx.addClass(ClassNames.CONTACTS_CONTROLLER, found[0]);
+                ctx.addMethod("ContactsController", "getInstance", found[1]);
+                ctx.addField("ContactsController", "contactsDict", found[2]);
+                resolvedDesc = found[0];
+            }
+        }
+        if (resolvedDesc != null) {
+            resolveFormatNameMethods(ctx, scanner, resolvedDesc);
+        }
+    }
+
+    private static void resolveFormatNameMethods(MappingContext ctx, DexScanner scanner, String ccDesc) {
+        DexScanner.MethodInfo m2 = null;
+        for (DexScanner.MethodInfo m : scanner.getMethods(ccDesc)) {
+            if (m.isStatic && "Ljava/lang/String;".equals(m.returnDesc)
+                    && m.paramDescs.length == 2
+                    && "Ljava/lang/String;".equals(m.paramDescs[0])
+                    && "Ljava/lang/String;".equals(m.paramDescs[1])) {
+                if ("formatName".equals(m.name)) {
+                    m2 = m;
                     break;
                 }
-            }
-            if (instM == null) return false;
-
-            String dictF = null;
-            for (DexScanner.MethodInfo m : methods) {
-                if (!m.isStatic && "Z".equals(m.returnDesc) && m.paramDescs.length == 1
-                        && "J".equals(m.paramDescs[0]) && m.getInsnsSize() >= 5 && m.getInsnsSize() <= 35) {
-                    for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(desc, m.name, m.paramDescs, desc)) {
-                        if (rf.typeDesc.endsWith("/ConcurrentHashMap;")) {
-                            dictF = rf.name;
-                            break;
-                        }
-                    }
-                    if (dictF != null) break;
+                if (m2 == null) {
+                    m2 = m;
                 }
             }
-            if (dictF != null) {
-                hits[0]++;
-                found[0] = desc;
-                found[1] = instM;
-                found[2] = dictF;
-            }
-            return false;
-        });
-        if (hits[0] == 1 && found[0] != null) {
-            ctx.addClass(ClassNames.CONTACTS_CONTROLLER, found[0]);
-            ctx.addMethod("ContactsController", "getInstance", found[1]);
-            ctx.addField("ContactsController", "contactsDict", found[2]);
         }
+        if (m2 == null) return;
+        ctx.addMethod("ContactsController", "formatName", m2.name);
+        List<DexScanner.MethodRef> selfCalls = scanner.getCalledMethodsInMethod(ccDesc, m2.name, m2.paramDescs, ccDesc);
+        for (DexScanner.MethodRef ref : selfCalls) {
+            if ("Ljava/lang/String;".equals(ref.returnDesc) && ref.paramDescs.length == 3) {
+                ctx.addMethod("ContactsController", "formatNameCore", ref.name);
+                return;
+            }
+        }
+        ctx.addMethod("ContactsController", "formatNameCore", m2.name);
     }
 
     public static String resolveMarkMessagesAsDeletedMaxId(DexScanner scanner, String msgStorageDesc) {

@@ -634,10 +634,10 @@ public class SettingsBackupCodecTest {
         prefs.put(Keys.CopyAttrHideSender, Boolean.TRUE);
         prefs.put(Keys.SequentialDownloads, Boolean.TRUE);
         prefs.put(Keys.DataSaverHold, Boolean.TRUE);
+        prefs.put(Keys.FilterZalgoText, Boolean.TRUE);
 
         MessageFilterConfig.State filters = new MessageFilterConfig.State();
         filters.enabled = true;
-        filters.filterZalgoText = true;
         prefs.put(Keys.MessageFiltersData, new com.google.gson.Gson().toJson(filters));
 
         SettingsBackupCodec.ExportOutcome out = SettingsBackupCodec.exportToJson(prefs, "2.0.0", false);
@@ -647,20 +647,18 @@ public class SettingsBackupCodecTest {
         assertEquals(Boolean.TRUE, parsed.flatSettings.get(Keys.CopyAttrHideSender));
         assertEquals(Boolean.TRUE, parsed.flatSettings.get(Keys.SequentialDownloads));
         assertEquals(Boolean.TRUE, parsed.flatSettings.get(Keys.DataSaverHold));
+        assertEquals(Boolean.TRUE, parsed.flatSettings.get(Keys.FilterZalgoText));
         assertNotNull(parsed.messageFilters);
-        assertTrue(parsed.messageFilters.filterZalgoText);
 
         // Removed legacy keys are dropped cleanly without compatibility shims
         String legacyJson = "{\"format\":\"televipnext_settings\",\"version\":1,\"settings\":{"
                 + "\"UploadSpeed\":true,"
                 + "\"DisableAppLogging\":true,"
-                + "\"FilterZalgoText\":true,"
                 + "\"CalendarInt\":2}}";
         SettingsBackupCodec.ParseResult parsedLegacy = SettingsBackupCodec.parseFromJson(legacyJson);
         assertTrue(parsedLegacy.validFormat);
         assertFalse(parsedLegacy.flatSettings.containsKey(Keys.UploadSpeed + "Int"));
         assertFalse(parsedLegacy.flatSettings.containsKey("DisableAppLogging"));
-        assertFalse(parsedLegacy.flatSettings.containsKey("FilterZalgoText"));
         assertFalse(parsedLegacy.flatSettings.containsKey("CalendarInt"));
 
         Set<String> resetKeys = SettingsBackupCodec.getAllSettingsResetKeys();

@@ -337,7 +337,6 @@ public final class MessageFilterConfig {
         public boolean quoteMaskEnabled = false;
         public boolean blockShadowBannedReactions = false;
         public boolean filterPublicSearchChannels = true;
-        public boolean filterZalgoText = false;
 
         public List<FilterRule> rules = new ArrayList<>();
         public List<ShadowBanEntry> shadowBans = new ArrayList<>();
@@ -357,7 +356,6 @@ public final class MessageFilterConfig {
             s.quoteMaskEnabled = quoteMaskEnabled;
             s.blockShadowBannedReactions = blockShadowBannedReactions;
             s.filterPublicSearchChannels = filterPublicSearchChannels;
-            s.filterZalgoText = filterZalgoText;
             if (rules != null) {
                 for (FilterRule r : rules) {
                     if (r != null) s.rules.add(r.copy());

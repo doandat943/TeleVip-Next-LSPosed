@@ -183,10 +183,135 @@ public final class CoreUtilitiesResolver {
             resolveAndroidUtilitiesFontTargets(ctx, scanner, androidUtilsDesc);
         }
 
+        resolveEmojiReplaceTargets(ctx, scanner);
+        resolveUserObjectTargets(ctx, scanner);
+        resolveStaticLayoutExTargets(ctx, scanner);
+
         // FileLoadOperation (exact field names first to avoid ExteraGram write-order swap!)
         String fileLoadOpDesc = findFileLoadOperation(scanner);
         if (fileLoadOpDesc != null) {
             resolveFileLoadOperation(ctx, scanner, fileLoadOpDesc);
+        }
+    }
+
+    private static void resolveEmojiReplaceTargets(MappingContext ctx, DexScanner scanner) {
+        final String[] bestCls = new String[1];
+        final String[] bestMethod = new String[1];
+        final int[] bestInsns = new int[]{-1};
+        scanner.findClassByPredicate(null, (cls, fields, methods) -> {
+            for (DexScanner.MethodInfo m : methods) {
+                if (m.isStatic && "Ljava/lang/CharSequence;".equals(m.returnDesc)
+                        && m.paramDescs.length >= 3
+                        && "Ljava/lang/CharSequence;".equals(m.paramDescs[0])
+                        && "Landroid/graphics/Paint$FontMetricsInt;".equals(m.paramDescs[1])
+                        && "Z".equals(m.paramDescs[2])) {
+                    int insns = m.getInsnsSize();
+                    if (insns > bestInsns[0]) {
+                        bestInsns[0] = insns;
+                        bestCls[0] = cls;
+                        bestMethod[0] = m.name;
+                    }
+                }
+            }
+            return false;
+        });
+        if (bestCls[0] != null && bestMethod[0] != null && bestInsns[0] > 50) {
+            ctx.addClass(ClassNames.EMOJI, bestCls[0]);
+            ctx.addMethod("Emoji", "replaceEmojiCore", bestMethod[0]);
+        }
+    }
+
+    private static void resolveUserObjectTargets(MappingContext ctx, DexScanner scanner) {
+        String userDesc = ctx.resolvedDescOrRaw(ClassNames.TLRPC_USER);
+        if (!MappingContext.hasClass(scanner, userDesc)) return;
+
+        final String[] foundCls = new String[1];
+        final String[] foundFirstName = new String[1];
+        scanner.findClassByPredicate(null, (cls, fields, methods) -> {
+            boolean hasUserStr = false;
+            boolean hasDeletedMarker = false;
+            String candidateFirstName = null;
+            for (DexScanner.MethodInfo m : methods) {
+                if (!m.isStatic || !"Ljava/lang/String;".equals(m.returnDesc)) continue;
+                if (m.paramDescs.length < 1 || !userDesc.equals(m.paramDescs[0])) continue;
+                hasUserStr = true;
+                boolean usesDeleted = m.usesString("DELETED") || m.usesString("HiddenName") || m.usesString("DeletedAccount");
+                if (usesDeleted) {
+                    hasDeletedMarker = true;
+                }
+                if (m.paramDescs.length == 2 && "Z".equals(m.paramDescs[1])
+                        && ("getFirstName".equals(m.name) || m.usesString("DELETED") || m.usesString("HiddenName"))) {
+                    candidateFirstName = m.name;
+                }
+            }
+            if (hasUserStr && hasDeletedMarker && candidateFirstName != null) {
+                foundCls[0] = cls;
+                foundFirstName[0] = candidateFirstName;
+                return true;
+            }
+            return false;
+        });
+        if (foundCls[0] != null && foundFirstName[0] != null) {
+            ctx.addClass(ClassNames.USER_OBJECT, foundCls[0]);
+            ctx.addMethod("UserObject", "getFirstName", foundFirstName[0]);
+        }
+    }
+
+    private static void resolveStaticLayoutExTargets(MappingContext ctx, DexScanner scanner) {
+        String msgObjDesc = ctx.resolvedDescOrRaw(ClassNames.MESSAGE_OBJECT);
+        final String[] foundCls = new String[1];
+        final String[] primaryMethod = new String[1];
+        final int[] primaryInsns = new int[]{-1};
+        scanner.findClassByPredicate(null, (cls, fields, methods) -> {
+            if (cls.equals(msgObjDesc)) return false;
+            for (DexScanner.MethodInfo m : methods) {
+                if (!m.isStatic || !"Landroid/text/StaticLayout;".equals(m.returnDesc)) continue;
+                if (m.paramDescs.length < 4
+                        || !"Ljava/lang/CharSequence;".equals(m.paramDescs[0])
+                        || !"Landroid/text/TextPaint;".equals(m.paramDescs[1])) {
+                    continue;
+                }
+                int insns = m.getInsnsSize();
+                if (insns < 200) continue;
+                boolean usesMarker = m.usesString("\u2026") || m.usesString("StaticLayoutEx");
+                if (!usesMarker) {
+                    for (DexScanner.MethodRef r : scanner.getCalledMethodsInMethod(
+                            cls, m.name, m.paramDescs, "Landroid/text/StaticLayout$Builder;")) {
+                        usesMarker = true;
+                        break;
+                    }
+                }
+                if (usesMarker && insns > primaryInsns[0]) {
+                    primaryInsns[0] = insns;
+                    foundCls[0] = cls;
+                    primaryMethod[0] = m.name;
+                }
+            }
+            return false;
+        });
+        if (foundCls[0] == null || primaryMethod[0] == null) return;
+
+        ctx.addClass(ClassNames.STATIC_LAYOUT_EX, foundCls[0]);
+        ctx.addMethod("StaticLayoutEx", "createStaticLayout", primaryMethod[0]);
+
+        String secondaryMethod = null;
+        int secondaryInsns = -1;
+        for (DexScanner.MethodInfo m : scanner.getMethods(foundCls[0])) {
+            if (!m.isStatic || !"Landroid/text/StaticLayout;".equals(m.returnDesc)) continue;
+            if (m.paramDescs.length < 4
+                    || !"Ljava/lang/CharSequence;".equals(m.paramDescs[0])
+                    || !"Landroid/text/TextPaint;".equals(m.paramDescs[1])) {
+                continue;
+            }
+            if (m.name.equals(primaryMethod[0])) continue;
+            int insns = m.getInsnsSize();
+            if (insns >= 40 && insns > secondaryInsns) {
+                secondaryInsns = insns;
+                secondaryMethod = m.name;
+            }
+        }
+        if (secondaryMethod != null) {
+            ctx.addMethod("StaticLayoutEx", "createStaticLayout2", secondaryMethod);
         }
     }
 

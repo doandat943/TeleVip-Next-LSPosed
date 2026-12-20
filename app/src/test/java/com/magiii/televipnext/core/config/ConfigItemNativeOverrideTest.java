@@ -422,4 +422,35 @@ public class ConfigItemNativeOverrideTest {
         assertTrue(child1Target.hasSameDestination(child2Target));
         assertNull(parent.getUnifiedNativeEquivalentChildrenTarget());
     }
+
+    @Test
+    public void nativeZalgoFilterRegisteredForAllSevenSupportingClients() {
+        ClientManager.Client[] withNativeZalgo = {
+                ClientManager.Client.ExteraGram,
+                ClientManager.Client.AyuGram,
+                ClientManager.Client.Nagram,
+                ClientManager.Client.NagramXF,
+                ClientManager.Client.Hihigram,
+                ClientManager.Client.NagramXTurbo,
+                ClientManager.Client.EntinyGram
+        };
+        for (ClientManager.Client c : withNativeZalgo) {
+            NativeFeatureTarget target = NativeFeatureRegistry.resolve(c, Keys.FilterZalgoText);
+            assertNotNull("Expected native FilterZalgoText for " + c, target);
+            assertNotNull("Expected native config binding for " + c, target.nativeConfigBinding);
+        }
+
+        ClientManager.Client[] withoutNativeZalgo = {
+                ClientManager.Client.Telegram,
+                ClientManager.Client.Cherrygram,
+                ClientManager.Client.Nekogram,
+                ClientManager.Client.Momogram,
+                ClientManager.Client.Nullgram,
+                ClientManager.Client.Telegraph
+        };
+        for (ClientManager.Client c : withoutNativeZalgo) {
+            assertNull("Unexpected native FilterZalgoText for " + c,
+                    NativeFeatureRegistry.resolve(c, Keys.FilterZalgoText));
+        }
+    }
 }

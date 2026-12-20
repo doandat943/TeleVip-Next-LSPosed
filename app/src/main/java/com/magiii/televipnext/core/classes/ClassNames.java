@@ -69,6 +69,9 @@ public class ClassNames {
     public static final String IMAGE_RECEIVER = "org.telegram.messenger.ImageReceiver";
     public static final String IMAGE_LOCATION = "org.telegram.messenger.ImageLocation";
     public static final String ANDROID_UTILITIES = "org.telegram.messenger.AndroidUtilities";
+    public static final String EMOJI = "org.telegram.messenger.Emoji";
+    public static final String USER_OBJECT = "org.telegram.messenger.UserObject";
+    public static final String STATIC_LAYOUT_EX = "org.telegram.ui.Components.StaticLayoutEx";
     public static final String FAST_DATE_FORMAT = "org.telegram.messenger.time.FastDateFormat";
     public static final String BROWSER = "org.telegram.messenger.browser.Browser";
     public static final String BROWSER_PROGRESS = "org.telegram.messenger.browser.Browser$Progress";

@@ -59,7 +59,6 @@ final class MessageFilterOptionsTab {
         final UiDesign.PillSwitchView swQuoteMask;
         final UiDesign.PillSwitchView swBlockReact;
         final UiDesign.PillSwitchView swPublicSearch;
-        final UiDesign.PillSwitchView swZalgo;
         final TextView impFileBtn;
         final AtomicBoolean fileImportBusy = new AtomicBoolean(false);
 
@@ -78,7 +77,6 @@ final class MessageFilterOptionsTab {
                 UiDesign.PillSwitchView swQuoteMask,
                 UiDesign.PillSwitchView swBlockReact,
                 UiDesign.PillSwitchView swPublicSearch,
-                UiDesign.PillSwitchView swZalgo,
                 TextView impFileBtn) {
             this.displayCard = displayCard;
             this.behaviorCard = behaviorCard;
@@ -94,7 +92,6 @@ final class MessageFilterOptionsTab {
             this.swQuoteMask = swQuoteMask;
             this.swBlockReact = swBlockReact;
             this.swPublicSearch = swPublicSearch;
-            this.swZalgo = swZalgo;
             this.impFileBtn = impFileBtn;
         }
     }
@@ -199,12 +196,6 @@ final class MessageFilterOptionsTab {
                 Translator.get(Keys.FilterOptPublicSearchDesc),
                 s -> s.filterPublicSearchChannels, (s, val) -> s.filterPublicSearchChannels = val,
                 notifyChanged, true);
-        UiDesign.PillSwitchView swZalgo = MessageFilterSheetWidgets.addStateToggleRow(
-                activity, p, rtl, behaviorCard,
-                Translator.get(Keys.FilterZalgoText),
-                Translator.get(Keys.FilterZalgoTextDesc),
-                s -> s.filterZalgoText, (s, val) -> s.filterZalgoText = val,
-                notifyChanged, true);
         optionsTab.addView(behaviorCard, UiSheetComponents.topMarginLp(activity, 12));
 
         LinearLayout whitelistChatsCard = UiSheetComponents.createCard(activity, p);
@@ -286,7 +277,7 @@ final class MessageFilterOptionsTab {
         Refs refs = new Refs(
                 displayCard, behaviorCard, whitelistChatsCard, ioCard,
                 whitelistChatsList, displayModeVals, dmChips,
-                swMaskList, swBlockMedia, swNotif, swOwn, swQuoteMask, swBlockReact, swPublicSearch, swZalgo,
+                swMaskList, swBlockMedia, swNotif, swOwn, swQuoteMask, swBlockReact, swPublicSearch,
                 impFileBtn);
         busyHolder[0] = refs.fileImportBusy;
 
@@ -422,7 +413,6 @@ final class MessageFilterOptionsTab {
         refs.swQuoteMask.setChecked(st.quoteMaskEnabled, false);
         refs.swBlockReact.setChecked(st.blockShadowBannedReactions, false);
         refs.swPublicSearch.setChecked(st.filterPublicSearchChannels, false);
-        refs.swZalgo.setChecked(st.filterZalgoText, false);
 
         refs.whitelistChatsList.removeAllViews();
         if (st.whitelistedChats.isEmpty()) {

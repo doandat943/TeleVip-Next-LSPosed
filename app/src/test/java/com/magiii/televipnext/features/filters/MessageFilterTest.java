@@ -691,19 +691,4 @@ public class MessageFilterTest {
             assertTrue("Token exceeded max length: " + tok, tok.length() >= 2 && tok.length() <= 24);
         }
     }
-
-    @Test
-    public void filterZalgoTextRoundTripsInMessageFilterState() {
-        State st = new State();
-        st.enabled = true;
-        st.hideBlockedUsers = false;
-        st.filterZalgoText = true;
-        assertFalse(st.hasAnyActiveFilterWork());
-        assertTrue(st.copy().filterZalgoText);
-
-        com.google.gson.Gson gson = new com.google.gson.Gson();
-        State parsed = gson.fromJson(gson.toJson(st), State.class);
-        assertTrue(parsed.enabled);
-        assertTrue(parsed.filterZalgoText);
-    }
 }

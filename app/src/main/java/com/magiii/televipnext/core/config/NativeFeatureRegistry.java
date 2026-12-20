@@ -227,6 +227,10 @@ public final class NativeFeatureRegistry {
                 "DisableNumberRounding", "Disable Number Rounding", label + " > General",
                 exteraBool("getDisableNumberRounding", "setDisableNumberRounding")));
 
+        put(c, Keys.FilterZalgoText, extera("filterZalgo", general,
+                "FilterZalgo", "Filter \"Zalgo\"", label + " > General",
+                exteraBool("getFilterZalgo", "setFilterZalgo")));
+
         put(c, Keys.DisableNextChannel, extera("quickTransitions", chats,
                 "QuickTransitions", "Quick Swipe Transition", label + " > Chats",
                 exteraBool("getQuickTransitionForChannels", "setQuickTransitionForChannels").inverted()));
@@ -401,6 +405,9 @@ public final class NativeFeatureRegistry {
 
         put(c, Keys.DisableNumberRounding, nagramNeko(general, "DisableNumberRounding",
                 "Disable number rounding", "Nagram > General"));
+
+        put(c, Keys.FilterZalgoText, nagramNa(chat, "ZalgoFilter",
+                "Zalgo Filter", "Nagram > Chats"));
 
         put(c, Keys.AlwaysShowDownloads, NativeFeatureTarget.fragment(homeLayout)
                 .nativeScroll(NativeScrollMode.NEKO_SCROLL_TO_ROW, "HomeLayoutDownloadButton")
@@ -594,6 +601,9 @@ public final class NativeFeatureRegistry {
 
         put(c, Keys.DisableNumberRounding, nagramNeko(general, "DisableNumberRounding",
                 "Disable Number Rounding", label + " > General"));
+
+        put(c, Keys.FilterZalgoText, nagramNa(chat, "ZalgoFilter",
+                "Zalgo Filter", label + " > Chats"));
 
         put(c, Keys.AlwaysShowDownloads, nagramNa(appearance, "AlwaysShowDownloadIcon",
                 "Always Show Download Icon", label + " > Appearance"));
@@ -1218,6 +1228,9 @@ public final class NativeFeatureRegistry {
         put(c, Keys.DisableNumberRounding, entiny("disable-rounding", msgDesign,
                 "entinyGram > Chats & Messages > Message Design",
                 inuBool("disable_rounding")));
+        put(c, Keys.FilterZalgoText, entiny("zalgo-filter",
+                "entinyGram > Chats & Messages > Filters",
+                inuBool("zalgo_filter")));
         put(c, Keys.AlwaysShowDownloads, entiny("always-show-downloads",
                 "entinyGram > Interface > Chat List",
                 inuBool("always_show_downloads")));
@@ -1373,6 +1386,9 @@ public final class NativeFeatureRegistry {
 
         put(c, Keys.DisableNumberRounding, nagramNeko(general, "DisableNumberRounding",
                 "Disable Number Rounding", "Nagram X Turbo > General"));
+
+        put(c, Keys.FilterZalgoText, nagramNa(chat, "ZalgoFilter",
+                "Zalgo Filter", "Nagram X Turbo > Chats"));
 
         put(c, Keys.HideNewChatButton, nagramNa(general, "DisableDialogsFloatingButton",
                 "Hide Floating Button", "Nagram X Turbo > General"));

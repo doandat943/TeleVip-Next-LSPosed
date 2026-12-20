@@ -5,6 +5,7 @@ import android.content.Context;
 import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.utils.Utils;
 import com.magiii.televipnext.features.filters.MessageFilterHooks;
+import com.magiii.televipnext.features.messages.ZalgoFilterHooks;
 import com.magiii.televipnext.features.messages.time.MessageTimeModifier;
 import com.magiii.televipnext.features.privacy.hidephone.HidePhone;
 import com.magiii.televipnext.features.ui.chatlist.ChatListHooks;
@@ -145,6 +146,10 @@ public final class CoreFeatureCatalog {
             reg.register(FeatureSpec.liveRefresh(
                     Keys.PeerBadges, FeatureSpec.Tab.APPEARANCE, Keys.DisplayFormattingSettings,
                     PeerBadges::refreshLiveViews));
+
+            reg.register(FeatureSpec.liveRefresh(
+                    Keys.FilterZalgoText, FeatureSpec.Tab.APPEARANCE, Keys.DisplayFormattingSettings,
+                    ZalgoFilterHooks::refreshLiveViews));
 
             reg.register(FeatureSpec.liveRefresh(
                     Keys.BottomBarTabs, FeatureSpec.Tab.APPEARANCE, Keys.InterfaceLayoutSettings,

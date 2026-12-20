@@ -210,6 +210,7 @@ public final class SettingsBackupCodec {
         allow(Keys.PeerBadgesKnownMask, ValueType.INT, CAT_APPEARANCE);
         allow(Keys.PeerBadgesSurfaces, ValueType.INT, CAT_APPEARANCE);
         allow(Keys.DisableNumberRounding, ValueType.BOOLEAN, CAT_APPEARANCE);
+        allow(Keys.FilterZalgoText, ValueType.BOOLEAN, CAT_APPEARANCE);
         allow(Keys.MessageTimeFormat, ValueType.BOOLEAN, CAT_APPEARANCE);
         allow(Keys.MessageTimeFormatData, ValueType.STRING, CAT_APPEARANCE);
         allow(Keys.AlwaysShowProxy, ValueType.BOOLEAN, CAT_APPEARANCE);
@@ -320,7 +321,6 @@ public final class SettingsBackupCodec {
         public final boolean suppressNotifications;
         public final boolean filterForwardSource;
         public final boolean neverFilterOwnMessages;
-        public final boolean filterZalgoText;
         public final List<MessageFilterConfig.FilterRule> rules;
 
         public PortableFilterConfig(
@@ -332,7 +332,6 @@ public final class SettingsBackupCodec {
                 boolean suppressNotifications,
                 boolean filterForwardSource,
                 boolean neverFilterOwnMessages,
-                boolean filterZalgoText,
                 List<MessageFilterConfig.FilterRule> rules) {
             this.enabled = enabled;
             this.displayMode = MessageFilterConfig.normalizeDisplayMode(displayMode);
@@ -342,7 +341,6 @@ public final class SettingsBackupCodec {
             this.suppressNotifications = suppressNotifications;
             this.filterForwardSource = filterForwardSource;
             this.neverFilterOwnMessages = neverFilterOwnMessages;
-            this.filterZalgoText = filterZalgoText;
             this.rules = rules != null ? Collections.unmodifiableList(new ArrayList<>(rules)) : Collections.emptyList();
         }
     }
@@ -1026,7 +1024,6 @@ public final class SettingsBackupCodec {
         obj.addProperty("suppress_notifications", state.suppressNotifications);
         obj.addProperty("filter_forward_source", state.filterForwardSource);
         obj.addProperty("never_filter_own_messages", state.neverFilterOwnMessages);
-        obj.addProperty("filter_zalgo_text", state.filterZalgoText);
 
         JsonArray rulesArr = new JsonArray();
         if (state.rules != null) {
@@ -1063,7 +1060,6 @@ public final class SettingsBackupCodec {
         boolean suppressNotif = getBoolean(obj, "suppress_notifications", true);
         boolean filterFwd = getBoolean(obj, "filter_forward_source", true);
         boolean neverOwn = getBoolean(obj, "never_filter_own_messages", true);
-        boolean filterZalgo = getBoolean(obj, "filter_zalgo_text", false);
 
         List<MessageFilterConfig.FilterRule> rules = new ArrayList<>();
         JsonElement rulesEl = obj.get("rules");
@@ -1092,7 +1088,7 @@ public final class SettingsBackupCodec {
         }
         return new PortableFilterConfig(
                 enabled, displayMode, hideBlocked, maskChatList,
-                blockMedia, suppressNotif, filterFwd, neverOwn, filterZalgo, rules);
+                blockMedia, suppressNotif, filterFwd, neverOwn, rules);
     }
 
     private static MessageFilterConfig.State buildMergedFilterState(
@@ -1108,7 +1104,6 @@ public final class SettingsBackupCodec {
         next.suppressNotifications = incoming.suppressNotifications;
         next.filterForwardSource = incoming.filterForwardSource;
         next.neverFilterOwnMessages = incoming.neverFilterOwnMessages;
-        next.filterZalgoText = incoming.filterZalgoText;
 
         // Strictly preserve account-scoped personal lists in BOTH Merge and Reset & Apply
         next.shadowBans = copyShadowBans(existing.shadowBans);

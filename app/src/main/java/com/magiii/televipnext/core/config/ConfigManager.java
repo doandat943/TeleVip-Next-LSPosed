@@ -86,6 +86,7 @@ import com.magiii.televipnext.features.ui.font.CustomFont;
 import com.magiii.televipnext.features.ui.font.CustomFontConfig;
 import com.magiii.televipnext.features.ui.chatlist.DisableHapticFeedback;
 import com.magiii.televipnext.features.ui.chatlist.DisableNextChannel;
+import com.magiii.televipnext.features.messages.ZalgoFilterHooks;
 import com.magiii.televipnext.features.ui.declutter.DisableNumberRounding;
 import com.magiii.televipnext.features.ui.chatlist.DisablePredictiveBack;
 import com.magiii.televipnext.features.ui.chatlist.HideBottomBarTabs;
@@ -189,6 +190,7 @@ public class ConfigManager {
     public static volatile ConfigItem showProfilePeerInfo;
     public static volatile ConfigItem observedLastSeen;
     public static volatile ConfigItem disableNumberRounding;
+    public static volatile ConfigItem filterZalgoText;
 
     // Tab 2 — Appearance: Interface & Navigation
     public static volatile ConfigItem chatList;
@@ -516,6 +518,10 @@ public class ConfigManager {
 
         disableNumberRounding = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.DisableNumberRounding, "5.3K -> 5300", ConfigPreferences.getBoolean(Keys.DisableNumberRounding), DisableNumberRounding::init));
         built.add(disableNumberRounding);
+
+        filterZalgoText = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.FilterZalgoText,
+                ConfigPreferences.getBoolean(Keys.FilterZalgoText), ZalgoFilterHooks::init));
+        built.add(filterZalgoText);
 
         built.add(new ConfigItem(ConfigItem.SHEET, Keys.MessageTimeFormat,
                 MessageTimeConfig.isEnabled(), () -> {

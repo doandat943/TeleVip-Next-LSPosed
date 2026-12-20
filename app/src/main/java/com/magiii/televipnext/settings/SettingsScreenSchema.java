@@ -254,6 +254,7 @@ public final class SettingsScreenSchema {
                                 RowSpec.group(Keys.ProfileInfo),
                                 RowSpec.sheet(Keys.PeerBadges),
                                 RowSpec.toggle(Keys.DisableNumberRounding),
+                                RowSpec.toggle(Keys.FilterZalgoText),
                                 RowSpec.sheet(Keys.MessageTimeFormat),
                                 RowSpec.sheet(Keys.CustomFont)
                         )),

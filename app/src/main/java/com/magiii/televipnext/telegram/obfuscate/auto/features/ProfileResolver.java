@@ -76,6 +76,8 @@ public final class ProfileResolver {
             ctx.addMethod("SimpleTextView", "getText", getTextM);
             ctx.addMethod("SimpleTextView", "setText",
                     scanner.findSingleMethod(simpleTextViewDesc, false, "Z", "Ljava/lang/CharSequence;"));
+            ctx.addMethod("SimpleTextView", "setTextForce",
+                    scanner.findSingleMethod(simpleTextViewDesc, false, "Z", "Ljava/lang/CharSequence;", "Z"));
             if (getPaintM != null) {
                 ctx.addMethod("SimpleTextView", "getTextPaint", getPaintM);
             }
