@@ -39,6 +39,15 @@ public final class VaultPaths {
         return vaultDir;
     }
 
+    public static File peekDatabaseFile() {
+        Context ctx = resolveContextSafe();
+        if (ctx == null) return null;
+        File baseParent = ctx.getFilesDir() != null ? ctx.getFilesDir().getParentFile() : null;
+        if (baseParent == null) baseParent = ctx.getFilesDir();
+        if (baseParent == null) return null;
+        return new File(new File(new File(baseParent, ROOT_DIR_NAME), VAULT_DIR_NAME), DB_FILE_NAME);
+    }
+
     public static File getDatabaseFile() {
         File dir = getVaultDir();
         return dir != null ? new File(dir, DB_FILE_NAME) : null;

@@ -172,6 +172,10 @@ public class ConfigItem {
         ConfigPreferences.putString(key, value != null ? value : "");
     }
 
+    public boolean hasRunnable() {
+        return runnable != null;
+    }
+
     public void run() {
         if (ConfigManager.isTeleVipPaused()) return;
         if (runnable != null) runnable.run();

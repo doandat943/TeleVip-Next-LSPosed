@@ -1,89 +1,32 @@
 package com.magiii.televipnext.core.config;
 
-import com.magiii.televipnext.telegram.clients.ClientManager;
-import com.magiii.televipnext.telegram.clients.Telegraph;
+import com.magiii.televipnext.core.i18n.Keys;
+import com.magiii.televipnext.core.logging.DiagnosticLogBuffer;
+import com.magiii.televipnext.core.logging.Logger;
+import com.magiii.televipnext.features.ai.core.AiConfig;
 import com.magiii.televipnext.features.ai.hooks.AiChatCatchupHooks;
 import com.magiii.televipnext.features.ai.hooks.AiPhotoViewerHooks;
 import com.magiii.televipnext.features.ai.hooks.NativeTelegramAiHooks;
 import com.magiii.televipnext.features.ai.tools.AiMcpClient;
-import com.magiii.televipnext.features.chats.automation.AutoForwardConfig;
-import com.magiii.televipnext.features.chats.automation.AutoForwardHooks;
-import com.magiii.televipnext.features.chats.automation.AutoReplyConfig;
-import com.magiii.televipnext.features.chats.automation.AutoReplyHooks;
-import com.magiii.televipnext.features.chats.automation.ChatMuteGuardHooks;
-import com.magiii.televipnext.features.chats.ChatComposerConfig;
-import com.magiii.televipnext.features.chats.ChatComposerHooks;
-import com.magiii.televipnext.features.chats.automation.NotificationGuardConfig;
-import com.magiii.televipnext.features.chats.automation.NotificationGuardHooks;
-import com.magiii.televipnext.features.chats.automation.SpecialContactsHooks;
-import com.magiii.televipnext.features.chats.automation.SpecialContactsStore;
-import com.magiii.televipnext.features.ui.chatappearance.ChatScreenConfig;
-import com.magiii.televipnext.features.ui.chatappearance.ChatScreenHooks;
-import com.magiii.televipnext.features.connections.CallPeerInfoHook;
-import com.magiii.televipnext.features.connections.callrecord.CallRecordingHooks;
-import com.magiii.televipnext.features.connections.proxy.ProxyScraper;
-import com.magiii.televipnext.features.connections.proxy.ProxyVpnGuard;
-import com.magiii.televipnext.features.filters.MessageFilterHooks;
 import com.magiii.televipnext.features.ghost.GhostMode;
-import com.magiii.televipnext.features.privacy.hidephone.HidePhone;
-import com.magiii.televipnext.features.ghost.OutgoingReadTimeHook;
-import com.magiii.televipnext.features.hiddenchats.HiddenChatsHooks;
 import com.magiii.televipnext.features.login.LoginCompatHooks;
-import com.magiii.televipnext.features.media.MediaFileSizeConfig;
-import com.magiii.televipnext.features.media.PlaybackConfig;
-import com.magiii.televipnext.features.media.PlaybackHooks;
-import com.magiii.televipnext.features.media.KeepDisappearingMedia;
-import com.magiii.televipnext.features.media.ShowMediaFileSize;
 import com.magiii.televipnext.features.menus.ChatMenuHubHooks;
 import com.magiii.televipnext.features.menus.MainMenuHubHooks;
 import com.magiii.televipnext.features.menus.MessageMenuHubHooks;
-import com.magiii.televipnext.features.messages.menu.ReadingCheckpointRenderer;
-import com.magiii.televipnext.features.messages.autosplit.AutoSplitConfig;
-import com.magiii.televipnext.features.messages.autosplit.AutoSplitHooks;
-import com.magiii.televipnext.features.messages.confirm.ConfirmSendingConfig;
-import com.magiii.televipnext.features.messages.confirm.ConfirmSendingHooks;
-import com.magiii.televipnext.features.messages.time.DateTimeFormatHooks;
-import com.magiii.televipnext.features.messages.time.MessageTimeConfig;
-import com.magiii.televipnext.features.messages.time.MessageTimeModifier;
 import com.magiii.televipnext.features.messages.deleted.ShowDeletedMessages;
-import com.magiii.televipnext.features.messages.edits.LocalMessageEditHooks;
+import com.magiii.televipnext.features.messages.menu.ReadingCheckpointRenderer;
+import com.magiii.televipnext.features.ui.chatlist.ChatListHooks;
 import com.magiii.televipnext.features.ui.profile.CopyNameHook;
 import com.magiii.televipnext.features.ui.profile.EditOnlineTextView;
-import com.magiii.televipnext.features.messages.forward.ForwardAsCopyHelper;
-import com.magiii.televipnext.features.chats.LocalFavedStickers;
-import com.magiii.televipnext.features.chats.LocalUnlimitedFolders;
-import com.magiii.televipnext.features.chats.pinned.LocalPinnedChats;
-import com.magiii.televipnext.features.ui.profile.ShowProfileIdDc;
-import com.magiii.televipnext.features.system.DisableAppLogging;
-import com.magiii.televipnext.features.system.SuppressLanguagePopup;
-import com.magiii.televipnext.features.privacy.BypassRestrictionsHook;
-import com.magiii.televipnext.features.privacy.links.CleanLinksConfig;
-import com.magiii.televipnext.features.privacy.links.CleanLinksHooks;
-import com.magiii.televipnext.features.privacy.PrivacyShieldConfig;
-import com.magiii.televipnext.features.privacy.PrivacyShieldHooks;
-import com.magiii.televipnext.features.storage.StoragePathConfig;
-import com.magiii.televipnext.features.storage.StoragePathHooks;
-import com.magiii.televipnext.features.translator.TranslatorHooks;
-import com.magiii.televipnext.features.ui.declutter.AlwaysShowDownloads;
-import com.magiii.televipnext.features.ui.declutter.AlwaysShowProxy;
-import com.magiii.televipnext.features.ui.chatlist.ChatListHooks;
-import com.magiii.televipnext.features.ui.font.CustomFont;
-import com.magiii.televipnext.features.ui.font.CustomFontConfig;
-import com.magiii.televipnext.features.ui.chatlist.DisableNextChannel;
-import com.magiii.televipnext.features.ui.chatlist.EnableNewsFeed;
-import com.magiii.televipnext.features.ui.chatlist.HideBottomBarTabs;
-import com.magiii.televipnext.features.ui.declutter.HideNewChatButton;
-import com.magiii.televipnext.features.ui.declutter.HideSponsoredAds;
 import com.magiii.televipnext.features.ui.theming.LiquidGlass;
-import com.magiii.televipnext.features.ui.peerbadges.PeerBadges;
-import com.magiii.televipnext.features.ui.peerbadges.PeerBadgesConfig;
 import com.magiii.televipnext.features.ui.theming.TelegramAtmosphereHook;
 import com.magiii.televipnext.features.ui.theming.TelegramThemeEngine;
 import com.magiii.televipnext.features.ui.wallpaper.ChatWallpaperEngine;
-import com.magiii.televipnext.core.i18n.Keys;
-import com.magiii.televipnext.core.logging.DiagnosticLogBuffer;
-import com.magiii.televipnext.core.logging.Logger;
+import com.magiii.televipnext.features.vault.VaultDatabase;
 import com.magiii.televipnext.settings.SettingsDeepLinkHooks;
+import com.magiii.televipnext.telegram.clients.ClientManager;
+import com.magiii.televipnext.telegram.clients.Telegraph;
+import com.magiii.televipnext.xposed.pipelines.ActiveDialogsTracker;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -128,6 +71,8 @@ public final class FeatureHookBootstrapper {
 
     private static volatile boolean baseHooksInstalled = false;
     private static volatile boolean initialReadCompleted = false;
+    private static volatile boolean aiListenerRegistered = false;
+    private static volatile boolean aiHooksInstalled = false;
     private static final ConcurrentHashMap<String, Boolean> HOOK_OUTCOMES = new ConcurrentHashMap<>();
 
     private FeatureHookBootstrapper() {}
@@ -176,13 +121,10 @@ public final class FeatureHookBootstrapper {
             DiagnosticLogBuffer.recordBreadcrumbDefault("Hooks", "Safe Mode ON — skipped hooks");
             return;
         }
-        syncToggleableFeatures();
         if (!baseHooksInstalled) {
             baseHooksInstalled = true;
+            ensureHooked("ActiveDialogsTracker", ActiveDialogsTracker::ensureInitialized);
             ensureHooked("GhostMode", GhostMode::init);
-            ensureHooked("OutgoingReadTimeHook", OutgoingReadTimeHook::init);
-            ensureHooked("HiddenChatsHooks", HiddenChatsHooks::init);
-            ensureHooked("EditOnlineTextView", EditOnlineTextView::init);
             if (!ClientManager.is(ClientManager.Client.Telegraph)
                     && !ClientManager.is(ClientManager.Client.Nekogram)
                     && !ClientManager.is(ClientManager.Client.Cherrygram)) {
@@ -197,131 +139,83 @@ public final class FeatureHookBootstrapper {
             if (ClientManager.is(ClientManager.Client.Telegraph)) {
                 ensureHooked("Telegraph.removeAd", Telegraph::removeAd);
             }
+            ensureAiHooksRegistered();
         }
+        syncToggleableFeatures();
         if (!initialReadCompleted) {
             initialReadCompleted = true;
             DiagnosticLogBuffer.recordBreadcrumbDefault("Hooks", getHookHealthSnapshot().formatSummary());
         }
     }
 
+    private static void ensureAiHooksRegistered() {
+        if (!aiListenerRegistered) {
+            aiListenerRegistered = true;
+            AiConfig.addListener(FeatureHookBootstrapper::syncAiHooks);
+        }
+        syncAiHooks();
+    }
+
+    private static void syncAiHooks() {
+        if (aiHooksInstalled || isTeleVipPaused() || !AiConfig.isConfigured()) {
+            return;
+        }
+        aiHooksInstalled = true;
+        ensureHooked("AiMcpClient", AiMcpClient::init);
+        ensureHooked("AiChatCatchupHooks", AiChatCatchupHooks::init);
+        ensureHooked("NativeTelegramAiHooks", NativeTelegramAiHooks::init);
+        ensureHooked("AiPhotoViewerHooks", AiPhotoViewerHooks::init);
+    }
+
     public static void syncToggleableFeatures() {
         if (isTeleVipPaused()) {
             return;
         }
-        boolean hidePhoneInited = false;
-        boolean liquidGlassInited = false;
+        boolean deferredLiquidGlass = false;
         for (ConfigItem item : ConfigManager.getItems()) {
             if (item == null) continue;
             if (item.getType() == ConfigItem.EXPANDABLE_SWITCH) {
                 if (item.getChildren() != null) {
                     for (ConfigItem child : item.getChildren()) {
-                        if (child != null && child.getType() == ConfigItem.SWITCH && child.isEnable()) {
+                        if (child != null && child.getType() == ConfigItem.SWITCH
+                                && child.isEnable() && child.hasRunnable()) {
                             ensureHooked(child.getKey(), child::run);
                         }
                     }
                 }
                 continue;
             }
-            if (item.getType() == ConfigItem.SHEET) continue;
-            if (item.getType() == ConfigItem.PICKER && item.getIntValue() == 0) continue;
-            if (item.isEnable() || (item.getType() == ConfigItem.PICKER && item.getIntValue() > 0)) {
+            if (!item.hasRunnable()) continue;
+            if (item.getType() == ConfigItem.PICKER) {
                 if (item == ConfigManager.liquidGlass) {
-                    // Defer LiquidGlass#init until after DialogsActivity hooks register below.
+                    deferredLiquidGlass = true;
                     continue;
                 }
-                ensureHooked(item.getKey(), item::run);
-                if (item == ConfigManager.hidePhone) {
-                    hidePhoneInited = true;
+                if (item.getIntValue() > 0) {
+                    ensureHooked(item.getKey(), item::run);
                 }
+                continue;
+            }
+            if (item.isEnable()) {
+                ensureHooked(item.getKey(), item::run);
             }
         }
 
-        if (ConfigManager.alwaysShowProxy != null) ensureHooked("AlwaysShowProxy", AlwaysShowProxy::init);
-        if (ConfigManager.proxyScraper != null) ensureHooked("ProxyScraper", ProxyScraper::init);
-        if (ConfigManager.alwaysShowDownloads != null) ensureHooked("AlwaysShowDownloads", AlwaysShowDownloads::init);
-        if (ConfigManager.unlimitedPinnedChats != null) ensureHooked("LocalPinnedChats", LocalPinnedChats::init);
-        if (ConfigManager.unlimitedFolders != null) ensureHooked("LocalUnlimitedFolders", LocalUnlimitedFolders::init);
-        if (ConfigManager.unlimitedFavedStickers != null) ensureHooked("LocalFavedStickers", LocalFavedStickers::init);
-        // Register HidePhone hooks unconditionally (no-op in MODE_OFF) so live mode toggles work without restart.
-        if (ConfigManager.hidePhone != null && !hidePhoneInited) ensureHooked("HidePhone", HidePhone::init);
-        if (ConfigManager.showUserID != null || ConfigManager.showProfilePeerInfo != null) {
-            ensureHooked("ShowProfileIdDc", ShowProfileIdDc::init);
+        if (ChatListHooks.isAnyFeatureEnabled()) {
+            ensureHooked("ChatListHooks", ChatListHooks::init);
         }
-        if (EnableNewsFeed.isSupported()) ensureHooked("EnableNewsFeed", EnableNewsFeed::init);
-        if (HideBottomBarTabs.isSupported()) {
-            ensureHooked("BottomBarTabs", HideBottomBarTabs::init);
+        if (ConfigManager.deletedMessages != null
+                && !ConfigManager.isShowDeletedAnyEnabled()
+                && VaultDatabase.hasExistingDatabase()) {
+            ensureHooked("ShowDeletedMessages.menu", ShowDeletedMessages::initMenuHooks);
         }
-        if (ConfigManager.hideNewChatButton != null
-                || (ConfigManager.hideStoryCameraFab != null && ConfigManager.hideStoryCameraFab.isEnable())) {
-            ensureHooked("HideNewChatButton", HideNewChatButton::init);
+        if (ConfigManager.hideOnline != null && ConfigManager.hideOnline.isEnable()) {
+            ensureHooked("EditOnlineTextView", EditOnlineTextView::init);
         }
-        if (LocalMessageEditHooks.isEnabled()) {
-            ensureHooked("LocalMessageEditHooks", LocalMessageEditHooks::init);
-            ensureHooked("MessageTimeModifier", MessageTimeModifier::init);
-        }
-        if (MessageTimeConfig.isEnabled()) {
-            ensureHooked("DateTimeFormatHooks", DateTimeFormatHooks::init);
-            ensureHooked("MessageTimeModifier", MessageTimeModifier::init);
-        }
-        if (ConfigManager.hideSponsoredAds != null) ensureHooked("HideSponsoredAds", HideSponsoredAds::init);
-        if (ConfigManager.deletedMessages != null) {
-            if (ConfigManager.isShowDeletedAnyEnabled()) {
-                ensureHooked("DeletedMessages", ShowDeletedMessages::init);
-            } else {
-                ensureHooked("ShowDeletedMessages.menu", ShowDeletedMessages::initMenuHooks);
-            }
-        }
-        if (ConfigManager.messageFilters != null) ensureHooked("MessageFilterHooks", MessageFilterHooks::init);
-        if (ConfigManager.translator != null) ensureHooked("TranslatorHooks", TranslatorHooks::init);
-        if (MediaFileSizeConfig.isEnabled()) ensureHooked("MediaFileSize", ShowMediaFileSize::init);
-        if (PeerBadgesConfig.isEnabled()) ensureHooked("PeerBadges", PeerBadges::init);
-        if (ConfirmSendingConfig.isEnabled()) ensureHooked("ConfirmSendingHooks", ConfirmSendingHooks::init);
-        if (AutoSplitConfig.isEnabled()) ensureHooked("AutoSplitHooks", AutoSplitHooks::init);
-        if (CleanLinksConfig.isEnabled()) ensureHooked("CleanLinksHooks", CleanLinksHooks::init);
-        if (PrivacyShieldConfig.isEnabled()) {
-            ensureHooked("PrivacyShieldHooks", PrivacyShieldHooks::init);
-            if (PrivacyShieldConfig.load().disableAppLogging) {
-                ensureHooked("DisableAppLogging", DisableAppLogging::init);
-            }
-        }
-        if (NotificationGuardConfig.isEnabled()) ensureHooked("NotificationGuardHooks", NotificationGuardHooks::init);
-        if (AutoForwardConfig.isEnabled()) ensureHooked("AutoForwardHooks", AutoForwardHooks::init);
-        if (ChatComposerConfig.isEnabled()) {
-            ensureHooked("ChatComposerHooks", ChatComposerHooks::init);
-        }
-        if (ChatScreenConfig.isEnabled()) {
-            ensureHooked("ChatScreenHooks", ChatScreenHooks::init);
-        }
-        if (SpecialContactsStore.getTrackedCount() > 0) {
-            ensureHooked("SpecialContactsHooks", SpecialContactsHooks::init);
-        }
-        if (ConfigManager.disableNextTopic != null && ConfigManager.disableNextTopic.isEnable()) {
-            ensureHooked(Keys.DisableNextChannel, DisableNextChannel::init);
-        }
-        if (PlaybackConfig.isEnabled()) ensureHooked("PlaybackHooks", PlaybackHooks::init);
-        ensureHooked("ChatListHooks", ChatListHooks::init);
-        if (ProxyVpnGuard.isEnabled()) ensureHooked("ProxyVpnGuard", ProxyVpnGuard::init);
-        if (CustomFontConfig.isEnabled()) ensureHooked("CustomFont", CustomFont::init);
-        if (StoragePathConfig.isEnabled()) ensureHooked("StoragePathHooks", StoragePathHooks::init);
-        ensureHooked("ForwardAsCopyHelper", ForwardAsCopyHelper::init);
-        if (AutoReplyConfig.isEnabled()) ensureHooked("AutoReplyHooks", AutoReplyHooks::init);
-        if (ChatMuteGuardHooks.isLockMuteEnabled()) {
-            ensureHooked("ChatMuteGuardHooks", ChatMuteGuardHooks::init);
-        }
-        if (SuppressLanguagePopup.isEnabled()) ensureHooked("SuppressLanguagePopup", SuppressLanguagePopup::init);
-        if (BypassRestrictionsHook.isEnabled()) ensureHooked("BypassRestrictionsHook", BypassRestrictionsHook::init);
-        if (CallPeerInfoHook.isEnabled()) ensureHooked("CallPeerInfoHook", CallPeerInfoHook::init);
-        if (ConfigManager.callRecording != null) ensureHooked("CallRecordingHooks", CallRecordingHooks::init);
-        if (KeepDisappearingMedia.isReportViewedKeepLocalEnabled()) ensureHooked("KeepDisappearingMedia", KeepDisappearingMedia::init);
-        ensureHooked("AiMcpClient", AiMcpClient::init);
-        ensureHooked("AiChatCatchupHooks", AiChatCatchupHooks::init);
-        ensureHooked("NativeTelegramAiHooks", NativeTelegramAiHooks::init);
-        ensureHooked("AiPhotoViewerHooks", AiPhotoViewerHooks::init);
         ensureHooked("TelegramThemeEngine", TelegramThemeEngine::init);
         ensureHooked("ChatWallpaperEngine", ChatWallpaperEngine::init);
         ensureHooked("TelegramAtmosphereHook", TelegramAtmosphereHook::init);
-        if (ConfigManager.liquidGlass != null && LiquidGlass.isSupported() && !liquidGlassInited) {
-            liquidGlassInited = true;
+        if ((deferredLiquidGlass || ConfigManager.liquidGlass != null) && LiquidGlass.isSupported()) {
             ensureHooked("LiquidGlass", LiquidGlass::init);
         }
     }

@@ -35,6 +35,7 @@ import com.magiii.televipnext.telegram.virtuals.actionbar.Theme;
 import com.magiii.televipnext.telegram.virtuals.actionbar.TelegramDrawableResolver;
 import com.magiii.televipnext.telegram.virtuals.messenger.UserConfig;
 import com.magiii.televipnext.xposed.ReflectHelper;
+import com.magiii.televipnext.xposed.pipelines.ActiveDialogsTracker;
 import com.magiii.televipnext.xposed.XposedCompat;
 
 import java.lang.reflect.Field;
@@ -78,8 +79,6 @@ public final class GhostQuickToggle {
 
     private static volatile boolean initialized = false;
 
-    private static final Map<Object, Boolean> ACTIVE_DIALOGS =
-            Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<Object, TopBarEntry> ENTRIES =
             Collections.synchronizedMap(new WeakHashMap<>());
     private static final Set<Class<?>> HOOKED_CLICK_CLASSES =
@@ -117,10 +116,7 @@ public final class GhostQuickToggle {
 
     public static void refreshAll() {
         MainThread.post(() -> {
-            List<Object> snapshot;
-            synchronized (ACTIVE_DIALOGS) {
-                snapshot = new ArrayList<>(ACTIVE_DIALOGS.keySet());
-            }
+            List<Object> snapshot = ActiveDialogsTracker.getLiveDialogs();
             for (Object dialogs : snapshot) {
                 if (dialogs == null) continue;
                 try {
@@ -155,7 +151,7 @@ public final class GhostQuickToggle {
 
                 @Override
                 protected void afterMethod(MethodHookParam param) {
-                    ACTIVE_DIALOGS.put(param.thisObject, Boolean.TRUE);
+                    ActiveDialogsTracker.recordDialogs(param.thisObject);
                     if (shouldShowTopBarButton()) {
                         ensureTopBarButton(param.thisObject, (Context) param.args[0]);
                     }
@@ -169,7 +165,7 @@ public final class GhostQuickToggle {
             HMethod.hookMethod(dialogsCls, updateHeaderVis, new BaseMethodHook() {
                 @Override
                 protected void afterMethod(MethodHookParam param) {
-                    ACTIVE_DIALOGS.put(param.thisObject, Boolean.TRUE);
+                    ActiveDialogsTracker.recordDialogs(param.thisObject);
                     if (shouldShowTopBarButton()) {
                         ensureTopBarButton(param.thisObject, null);
                     }
@@ -185,7 +181,7 @@ public final class GhostQuickToggle {
                 @Override
                 protected void afterMethod(MethodHookParam param) {
                     GhostConfig.checkAndAutoResumeMasterPause();
-                    ACTIVE_DIALOGS.put(param.thisObject, Boolean.TRUE);
+                    ActiveDialogsTracker.recordDialogs(param.thisObject);
                     if (shouldShowTopBarButton()) {
                         ensureTopBarButton(param.thisObject, null);
                     }

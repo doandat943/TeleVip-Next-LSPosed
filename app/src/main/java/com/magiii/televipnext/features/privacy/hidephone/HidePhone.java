@@ -16,9 +16,11 @@ import com.magiii.televipnext.xposed.HMethod;
 import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.logging.Logger;
 import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
+import com.magiii.televipnext.telegram.virtuals.messenger.UserConfig;
 import com.magiii.televipnext.core.utils.Utils;
 import com.magiii.televipnext.xposed.ReflectHelper;
 import com.magiii.televipnext.xposed.XposedCompat;
+import com.magiii.televipnext.xposed.pipelines.ActiveDialogsTracker;
 
 import java.lang.ref.WeakReference;
 import java.lang.reflect.Field;
@@ -153,34 +155,42 @@ public class HidePhone {
     }
 
     public static void refreshAll() {
-        boolean hasSettings;
+        List<Object> trackedSettings = ActiveDialogsTracker.getLiveSettings();
+        List<Object> trackedProfiles = ActiveDialogsTracker.getLiveProfiles();
+        boolean hasSettings = !trackedSettings.isEmpty();
         synchronized (SETTINGS_ACTIVITIES) {
-            hasSettings = !SETTINGS_ACTIVITIES.isEmpty();
+            hasSettings = hasSettings || !SETTINGS_ACTIVITIES.isEmpty();
         }
-        boolean hasProfiles;
+        boolean hasProfiles = !trackedProfiles.isEmpty();
         synchronized (PROFILE_ACTIVITIES) {
-            hasProfiles = !PROFILE_ACTIVITIES.isEmpty();
+            hasProfiles = hasProfiles || !PROFILE_ACTIVITIES.isEmpty();
         }
         if (!hasSettings && !hasProfiles) {
             return;
         }
 
         MainThread.post(() -> {
-            List<Object> settingsActivities;
-            List<Object> settingsUsers;
+            List<Object> settingsActivities = new ArrayList<>();
+            List<Object> settingsUsers = new ArrayList<>();
+            java.util.IdentityHashMap<Object, Boolean> seenSettings = new java.util.IdentityHashMap<>();
             synchronized (SETTINGS_ACTIVITIES) {
-                settingsActivities = new ArrayList<>(SETTINGS_ACTIVITIES.size());
-                settingsUsers = new ArrayList<>(SETTINGS_ACTIVITIES.size());
                 for (Map.Entry<Object, WeakReference<Object>> entry : SETTINGS_ACTIVITIES.entrySet()) {
                     Object sa = entry.getKey();
-                    if (sa == null) continue;
+                    if (sa == null || seenSettings.put(sa, Boolean.TRUE) != null) continue;
                     WeakReference<Object> userRef = entry.getValue();
                     Object user = userRef != null ? userRef.get() : null;
                     settingsActivities.add(sa);
                     settingsUsers.add(user);
                 }
             }
+            for (Object sa : ActiveDialogsTracker.getLiveSettings()) {
+                if (sa == null || seenSettings.put(sa, Boolean.TRUE) != null) continue;
+                settingsActivities.add(sa);
+                settingsUsers.add(null);
+            }
 
+            Object fallbackCurrentUser = null;
+            boolean fallbackUserChecked = false;
             for (int i = 0; i < settingsActivities.size(); i++) {
                 Object sa = settingsActivities.get(i);
                 Object user = settingsUsers.get(i);
@@ -188,12 +198,22 @@ public class HidePhone {
                     String m0 = Obfuscate.getMethodName("SettingsActivity", "setInfo0");
                     if (!TextUtils.isEmpty(m0) && ReflectHelper.findMethodExactIfExists(sa.getClass(), m0) != null) {
                         ReflectHelper.callMethod(sa, m0);
-                    } else if (user != null) {
-                        String m1 = Obfuscate.getMethodName("SettingsActivity", "setInfo");
-                        Class<?> userCls = ClassLoad.getClass(ClassNames.TLRPC_USER, Utils.classLoader, false);
-                        if (!TextUtils.isEmpty(m1) && userCls != null
-                                && ReflectHelper.findMethodExactIfExists(sa.getClass(), m1, userCls) != null) {
-                            ReflectHelper.callMethod(sa, m1, user);
+                    } else {
+                        if (user == null && !fallbackUserChecked) {
+                            fallbackUserChecked = true;
+                            try {
+                                fallbackCurrentUser = UserConfig.getInstance(
+                                        UserConfig.getSelectedAccount()).getCurrentUser().getUser();
+                            } catch (Throwable ignored) {}
+                        }
+                        Object effectiveUser = user != null ? user : fallbackCurrentUser;
+                        if (effectiveUser != null) {
+                            String m1 = Obfuscate.getMethodName("SettingsActivity", "setInfo");
+                            Class<?> userCls = ClassLoad.getClass(ClassNames.TLRPC_USER, Utils.classLoader, false);
+                            if (!TextUtils.isEmpty(m1) && userCls != null
+                                    && ReflectHelper.findMethodExactIfExists(sa.getClass(), m1, userCls) != null) {
+                                ReflectHelper.callMethod(sa, m1, effectiveUser);
+                            }
                         }
                     }
                 } catch (Throwable t) {
@@ -203,12 +223,21 @@ public class HidePhone {
 
             Method updateRows = profileUpdateRowsMethod;
             if (updateRows != null) {
-                List<Object> profileSnapshot;
+                List<Object> profileSnapshot = new ArrayList<>();
+                java.util.IdentityHashMap<Object, Boolean> seenProfiles = new java.util.IdentityHashMap<>();
                 synchronized (PROFILE_ACTIVITIES) {
-                    profileSnapshot = new ArrayList<>(PROFILE_ACTIVITIES.keySet());
+                    for (Object pa : PROFILE_ACTIVITIES.keySet()) {
+                        if (pa != null && seenProfiles.put(pa, Boolean.TRUE) == null) {
+                            profileSnapshot.add(pa);
+                        }
+                    }
+                }
+                for (Object pa : ActiveDialogsTracker.getLiveProfiles()) {
+                    if (pa != null && seenProfiles.put(pa, Boolean.TRUE) == null) {
+                        profileSnapshot.add(pa);
+                    }
                 }
                 for (Object pa : profileSnapshot) {
-                    if (pa == null) continue;
                     try {
                         updateRows.invoke(pa);
                         Field adapterField = profileListAdapterField;

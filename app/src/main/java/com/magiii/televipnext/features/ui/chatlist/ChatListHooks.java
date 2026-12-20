@@ -42,6 +42,7 @@ import com.magiii.televipnext.telegram.virtuals.messenger.LocaleController;
 import com.magiii.televipnext.telegram.virtuals.messenger.MessagesController;
 import com.magiii.televipnext.telegram.virtuals.messenger.UserConfig;
 import com.magiii.televipnext.xposed.ReflectHelper;
+import com.magiii.televipnext.xposed.pipelines.ActiveDialogsTracker;
 
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
@@ -78,7 +79,10 @@ public final class ChatListHooks {
     /** Telegram {@code DialogsActivity.SWIPE_ACTION_NONE} (checked as {@code == 5} in {@code SwipeController#getMovementFlags}). */
     static final int SWIPE_ACTION_NONE = 5;
 
-    private static volatile boolean initialized = false;
+    private static volatile boolean titleHooksInstalled = false;
+    private static volatile boolean edgeSwipeHooksInstalled = false;
+    private static volatile boolean chatListConfigHooksInstalled = false;
+    private static volatile boolean hiddenChatsTitleTriggerHookInstalled = false;
     private static final Set<Class<?>> HOOKED_SWIPE_VIEW_CLASSES =
             Collections.synchronizedSet(new HashSet<>());
     private static final ThreadLocal<int[]> IN_HIDE_ALL_DIALOGS_SCOPE =
@@ -95,8 +99,6 @@ public final class ChatListHooks {
             if (depth[0] > 0) depth[0]--;
         }
     };
-    private static final Map<Object, Boolean> ACTIVE_MAIN_DIALOGS =
-            Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<Object, Boolean> ACTIVE_DIALOGS_ACTION_BARS =
             Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<Object, Boolean> MAIN_STORIES_CELLS =
@@ -108,20 +110,119 @@ public final class ChatListHooks {
 
     private ChatListHooks() {}
 
+    public static boolean isAnyFeatureEnabled() {
+        return ChatListConfig.isEnabled()
+                || CustomAppTitle.isCustomized()
+                || BottomBarTabsConfig.isSwipeSideMenu();
+    }
+
     public static void init() {
-        if (initialized) return;
-        initialized = true;
+        try {
+            if (CustomAppTitle.isCustomized()) {
+                ensureTitleHooks();
+            }
+            if (BottomBarTabsConfig.isSwipeSideMenu()) {
+                ensureEdgeSwipeHooks();
+            }
+            if (ChatListConfig.isEnabled()) {
+                ensureChatListConfigHooks();
+            }
+        } catch (Throwable t) {
+            Logger.e(t);
+        }
+    }
+
+    public static synchronized void ensureTitleHooks() {
+        if (titleHooksInstalled) return;
+        titleHooksInstalled = true;
+        try {
+            hookDialogsTitleHooks();
+            hookDialogStoriesTitle();
+        } catch (Throwable t) {
+            titleHooksInstalled = false;
+            Logger.e(t);
+        }
+    }
+
+    public static synchronized void ensureEdgeSwipeHooks() {
+        if (edgeSwipeHooksInstalled) {
+            attachEdgeSwipeToLiveDialogs();
+            return;
+        }
+        edgeSwipeHooksInstalled = true;
+        try {
+            Class<?> dialogsCls = ClassLoad.getClass(ClassNames.DIALOGS_ACTIVITY, Utils.classLoader, false);
+            if (dialogsCls != null) {
+                String createViewName = Obfuscate.getMethodName("DialogsActivity", "createView");
+                Method createViewM = ReflectHelper.findMethodInHierarchy(dialogsCls, createViewName, Context.class);
+                if (createViewM == null && !"createView".equals(createViewName)) {
+                    createViewM = ReflectHelper.findMethodInHierarchy(dialogsCls, "createView", Context.class);
+                }
+                if (createViewM != null) {
+                    HMethod.hookMethod(createViewM, new BaseMethodHook() {
+                        @Override
+                        protected void afterMethod(MethodHookParam param) {
+                            if (param.getResult() instanceof ViewGroup) {
+                                attachEdgeSwipeSideMenu((ViewGroup) param.getResult());
+                            }
+                        }
+                    });
+                }
+            }
+            attachEdgeSwipeToLiveDialogs();
+        } catch (Throwable t) {
+            edgeSwipeHooksInstalled = false;
+            Logger.e(t);
+        }
+    }
+
+    private static void attachEdgeSwipeToLiveDialogs() {
+        List<Map.Entry<Object, ViewGroup>> live = ActiveDialogsTracker.getLiveDialogsWithViews();
+        if (live.isEmpty()) return;
+        MainThread.post(() -> {
+            for (Map.Entry<Object, ViewGroup> entry : live) {
+                ViewGroup root = entry.getValue();
+                if (root == null && entry.getKey() != null) {
+                    Object fv = MappedReflect.getObject(entry.getKey(), "BaseFragment", "fragmentView");
+                    if (fv instanceof ViewGroup) {
+                        root = (ViewGroup) fv;
+                    }
+                }
+                if (root != null) {
+                    attachEdgeSwipeSideMenu(root);
+                }
+            }
+        });
+    }
+
+    public static synchronized void ensureHiddenChatsTitleTriggerHook() {
+        if (hiddenChatsTitleTriggerHookInstalled) return;
+        hiddenChatsTitleTriggerHookInstalled = true;
+        try {
+            hookActionBarCreateTitleTextView();
+        } catch (Throwable t) {
+            hiddenChatsTitleTriggerHookInstalled = false;
+            Logger.e(t);
+        }
+    }
+
+    private static synchronized void ensureChatListConfigHooks() {
+        if (chatListConfigHooksInstalled) return;
+        chatListConfigHooksInstalled = true;
         try {
             hookDisableSwipeActions();
-            hookDialogsUxAndShortcuts();
-            hookDialogStoriesTitle();
+            Class<?> dialogsCls = ClassLoad.getClass(ClassNames.DIALOGS_ACTIVITY, Utils.classLoader, false);
+            if (dialogsCls != null) {
+                hookDisablePullToArchive(dialogsCls);
+                hookPinUnreadChats(dialogsCls);
+            }
             hookFolderTabCounters();
             hookHideAllChatsFolderTab();
             hookHideContactsOnTelegram();
             hookStyledUnicodeSearch();
             hookChatPreviewActionButtons();
         } catch (Throwable t) {
-            initialized = false;
+            chatListConfigHooksInstalled = false;
             Logger.e(t);
         }
     }
@@ -147,11 +248,7 @@ public final class ChatListHooks {
         }
     }
 
-    private static void hookDialogsUxAndShortcuts() {
-        Class<?> dialogsCls = ClassLoad.getClass(ClassNames.DIALOGS_ACTIVITY, Utils.classLoader, false);
-        if (dialogsCls == null) return;
-
-        // 1. Disable pull-to-archive gesture cleanly
+    private static void hookDisablePullToArchive(Class<?> dialogsCls) {
         String hasArchiveName = Obfuscate.getMethodName("DialogsActivity", "hasHiddenArchive");
         Method hasArchiveM = ReflectHelper.findMethodExactIfExists(dialogsCls, hasArchiveName);
         if (hasArchiveM == null && !"hasHiddenArchive".equals(hasArchiveName)) {
@@ -168,8 +265,13 @@ public final class ChatListHooks {
                 }
             });
         }
+    }
 
-        // 2. Title customization, Hidden Chats title trigger & edge-swipe quick Side Menu
+    private static void hookDialogsTitleHooks() {
+        Class<?> dialogsCls = ClassLoad.getClass(ClassNames.DIALOGS_ACTIVITY, Utils.classLoader, false);
+        if (dialogsCls == null) return;
+
+        // 1. Custom app header title on DialogsActivity#createView
         String createViewName = Obfuscate.getMethodName("DialogsActivity", "createView");
         Method createViewM = ReflectHelper.findMethodInHierarchy(dialogsCls, createViewName, Context.class);
         if (createViewM == null && !"createView".equals(createViewName)) {
@@ -183,7 +285,7 @@ public final class ChatListHooks {
                     try {
                         Object actionBar = MappedReflect.getObject(param.thisObject, "BaseFragment", "actionBar");
                         if (isMainDialogsActivity(param.thisObject)) {
-                            ACTIVE_MAIN_DIALOGS.put(param.thisObject, Boolean.TRUE);
+                            ActiveDialogsTracker.recordDialogs(param.thisObject);
                             Object storiesCell = findDialogStoriesCell(param.thisObject);
                             if (storiesCell != null) {
                                 MAIN_STORIES_CELLS.put(storiesCell, Boolean.TRUE);
@@ -191,20 +293,12 @@ public final class ChatListHooks {
                             captureOriginalActionBarTitle(actionBar);
                             applyHeaderTitleToDialogs(param.thisObject, false);
                         }
-                        if (actionBar != null) {
-                            ACTIVE_DIALOGS_ACTION_BARS.put(actionBar, Boolean.TRUE);
-                            bindDialogsTitleLongPressTargets(param.thisObject, actionBar);
-                        }
-                        // Edge-swipe Side Menu for tab-bar Telegram (checked live on touch, never clobbers OnTouchListener)
-                        if (param.getResult() instanceof ViewGroup) {
-                            attachEdgeSwipeSideMenu((ViewGroup) param.getResult());
-                        }
                     } catch (Throwable ignored) {}
                 }
             });
         }
 
-        // 3. Re-apply custom home header title on resume & overlay clearance ("Connecting..." -> "Telegram")
+        // 2. Re-apply custom home header title on resume & overlay clearance ("Connecting..." -> "Telegram")
         String onResumeName = Obfuscate.getMethodName("DialogsActivity", "onResume");
         Method onResumeM = ReflectHelper.findMethodInHierarchy(dialogsCls, onResumeName);
         if (onResumeM == null && !"onResume".equals(onResumeName)) {
@@ -215,12 +309,7 @@ public final class ChatListHooks {
                 @Override
                 protected void afterMethod(MethodHookParam param) {
                     if (!isMainDialogsActivity(param.thisObject)) return;
-                    ACTIVE_MAIN_DIALOGS.put(param.thisObject, Boolean.TRUE);
-                    Object actionBar = MappedReflect.getObject(param.thisObject, "BaseFragment", "actionBar");
-                    if (actionBar != null) {
-                        ACTIVE_DIALOGS_ACTION_BARS.put(actionBar, Boolean.TRUE);
-                        bindDialogsTitleLongPressTargets(param.thisObject, actionBar);
-                    }
+                    ActiveDialogsTracker.recordDialogs(param.thisObject);
                     if (CustomAppTitle.isCustomized()) {
                         applyHeaderTitleToDialogs(param.thisObject, false);
                     }
@@ -244,24 +333,13 @@ public final class ChatListHooks {
                             || !isMainDialogsActivity(param.thisObject)) {
                         return;
                     }
-                    ACTIVE_MAIN_DIALOGS.put(param.thisObject, Boolean.TRUE);
-                    Object actionBar = MappedReflect.getObject(param.thisObject, "BaseFragment", "actionBar");
-                    if (actionBar != null) {
-                        ACTIVE_DIALOGS_ACTION_BARS.put(actionBar, Boolean.TRUE);
-                        bindDialogsTitleLongPressTargets(param.thisObject, actionBar);
-                    }
+                    ActiveDialogsTracker.recordDialogs(param.thisObject);
                     if (param.args == null || param.args.length == 0 || param.args[0] == null) {
                         applyHeaderTitleToDialogs(param.thisObject, true);
                     }
                 }
             });
         }
-
-        // 4. Pin unmuted unread chats on top (preserving folder rows & pinned chats first)
-        hookPinUnreadChats(dialogsCls);
-
-        // 5. Re-bind Hidden Chats title long-press trigger whenever ActionBar creates titleTextView[0]/[1]
-        hookActionBarCreateTitleTextView();
     }
 
     private static void hookActionBarCreateTitleTextView() {
@@ -623,15 +701,12 @@ public final class ChatListHooks {
     }
 
     public static void refreshFolderTabsOnActiveDialogs() {
-        List<Object> snapshot;
-        synchronized (ACTIVE_MAIN_DIALOGS) {
-            snapshot = new ArrayList<>(ACTIVE_MAIN_DIALOGS.keySet());
-        }
+        List<Object> snapshot = ActiveDialogsTracker.getLiveDialogs();
         if (snapshot.isEmpty()) return;
         String updName = Obfuscate.getMethodName("DialogsActivity", "updateTabsMetadata");
         MainThread.post(() -> {
             for (Object dialogs : snapshot) {
-                if (dialogs == null) continue;
+                if (dialogs == null || !isMainDialogsActivity(dialogs)) continue;
                 try {
                     Method m = ReflectHelper.findMethodExactIfExists(
                             dialogs.getClass(), updName, boolean.class, boolean.class);
@@ -676,6 +751,7 @@ public final class ChatListHooks {
      */
     public static void bindDialogsTitleLongPressTargets(Object dialogsActivity, Object actionBar) {
         if (actionBar == null) return;
+        ACTIVE_DIALOGS_ACTION_BARS.put(actionBar, Boolean.TRUE);
         Object tvObj = MappedReflect.getObject(actionBar, "ActionBar", "titleTextView");
         if (tvObj instanceof Object[]) {
             for (Object el : (Object[]) tvObj) {
@@ -915,11 +991,11 @@ public final class ChatListHooks {
     }
 
     public static void refreshLiveDialogsHeaderTitle() {
+        if (CustomAppTitle.isCustomized()) {
+            ensureTitleHooks();
+        }
         MainThread.post(() -> {
-            List<Object> snapshot;
-            synchronized (ACTIVE_MAIN_DIALOGS) {
-                snapshot = new ArrayList<>(ACTIVE_MAIN_DIALOGS.keySet());
-            }
+            List<Object> snapshot = ActiveDialogsTracker.getLiveDialogs();
             for (Object d : snapshot) {
                 if (d == null || !isMainDialogsActivity(d)) continue;
                 try {

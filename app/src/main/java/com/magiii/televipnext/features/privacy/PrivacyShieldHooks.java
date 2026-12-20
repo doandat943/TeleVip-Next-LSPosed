@@ -14,6 +14,7 @@ import android.widget.Toast;
 import com.magiii.televipnext.core.privacy.PrivacyContext;
 import com.magiii.televipnext.core.utils.HostApplicationContext;
 import com.magiii.televipnext.features.ghost.HideSeen;
+import com.magiii.televipnext.features.system.DisableAppLogging;
 import com.magiii.televipnext.xposed.BaseMethodHook;
 import com.magiii.televipnext.telegram.clients.ClientManager;
 import com.magiii.televipnext.core.classes.ClassLoad;
@@ -67,6 +68,9 @@ public final class PrivacyShieldHooks {
     private PrivacyShieldHooks() {}
 
     public static void init() {
+        if (PrivacyShieldConfig.load().disableAppLogging) {
+            DisableAppLogging.init();
+        }
         if (initialized) return;
         initialized = true;
         try {

@@ -6,6 +6,7 @@ import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -70,5 +71,45 @@ public class FeatureHookBootstrapperTest {
         ConfigManager.pauseTeleVipHooks = new ConfigItem(ConfigItem.SWITCH, Keys.PauseTeleVipHooks, false, null);
         switchItem.run();
         assertEquals(1, runs.get());
+    }
+
+    @Test
+    public void syncToggleableFeaturesRunsOnlyEnabledItemsAcrossAllTypes() {
+        AtomicInteger switchOn = new AtomicInteger(0);
+        AtomicInteger switchOff = new AtomicInteger(0);
+        AtomicInteger childOn = new AtomicInteger(0);
+        AtomicInteger childOff = new AtomicInteger(0);
+        AtomicInteger sheetOn = new AtomicInteger(0);
+        AtomicInteger sheetOff = new AtomicInteger(0);
+        AtomicInteger pickerOn = new AtomicInteger(0);
+        AtomicInteger pickerOff = new AtomicInteger(0);
+
+        prefs.data.put("testPickerOnInt", 2);
+        prefs.data.put("testPickerOffInt", 0);
+
+        ConfigItem sw1 = new ConfigItem(ConfigItem.SWITCH, "testSwOn", true, switchOn::incrementAndGet);
+        ConfigItem sw2 = new ConfigItem(ConfigItem.SWITCH, "testSwOff", false, switchOff::incrementAndGet);
+        ConfigItem c1 = new ConfigItem(ConfigItem.SWITCH, "testChildOn", true, childOn::incrementAndGet);
+        ConfigItem c2 = new ConfigItem(ConfigItem.SWITCH, "testChildOff", false, childOff::incrementAndGet);
+        ConfigItem exp = new ConfigItem(ConfigItem.EXPANDABLE_SWITCH, "testGroup", Arrays.asList(c1, c2));
+        ConfigItem sh1 = new ConfigItem(ConfigItem.SHEET, "testSheetOn", true, sheetOn::incrementAndGet);
+        ConfigItem sh2 = new ConfigItem(ConfigItem.SHEET, "testSheetOff", false, sheetOff::incrementAndGet);
+        ConfigItem shNull = new ConfigItem(ConfigItem.SHEET, "testSheetNull", true, null);
+        ConfigItem pk1 = new ConfigItem(ConfigItem.PICKER, "testPickerOn", false, pickerOn::incrementAndGet);
+        ConfigItem pk2 = new ConfigItem(ConfigItem.PICKER, "testPickerOff", false, pickerOff::incrementAndGet);
+
+        ConfigManager.pauseTeleVipHooks = new ConfigItem(ConfigItem.SWITCH, Keys.PauseTeleVipHooks, false, null);
+        ConfigManager.setItemsForTests(Arrays.asList(sw1, sw2, exp, sh1, sh2, shNull, pk1, pk2));
+
+        FeatureHookBootstrapper.syncToggleableFeatures();
+
+        assertEquals(1, switchOn.get());
+        assertEquals(0, switchOff.get());
+        assertEquals(1, childOn.get());
+        assertEquals(0, childOff.get());
+        assertEquals(1, sheetOn.get());
+        assertEquals(0, sheetOff.get());
+        assertEquals(1, pickerOn.get());
+        assertEquals(0, pickerOff.get());
     }
 }

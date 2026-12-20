@@ -62,6 +62,15 @@ public final class VaultDatabase extends SQLiteOpenHelper {
         } catch (Throwable ignored) {}
     }
 
+    public static boolean hasExistingDatabase() {
+        try {
+            File db = VaultPaths.peekDatabaseFile();
+            return db != null && db.isFile();
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
     public static VaultDatabase getInstance() {
         VaultDatabase db = instance;
         if (db != null) return db;

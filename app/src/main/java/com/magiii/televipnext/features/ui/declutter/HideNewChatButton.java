@@ -13,13 +13,10 @@ import com.magiii.televipnext.core.logging.Logger;
 import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
 import com.magiii.televipnext.core.utils.Utils;
 import com.magiii.televipnext.xposed.ReflectHelper;
+import com.magiii.televipnext.xposed.pipelines.ActiveDialogsTracker;
 
 import java.lang.reflect.Method;
-import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
-import java.util.Map;
-import java.util.WeakHashMap;
 
 import com.magiii.televipnext.core.utils.MainThread;
 /**
@@ -28,9 +25,6 @@ import com.magiii.televipnext.core.utils.MainThread;
 public class HideNewChatButton {
 
     private static boolean loaded;
-
-    private static final Map<Object, Boolean> ACTIVE_DIALOGS =
-            Collections.synchronizedMap(new WeakHashMap<>());
 
     private static String resolvedFabField;
     private static String resolvedStoriesFabField;
@@ -66,10 +60,7 @@ public class HideNewChatButton {
      */
     public static void refreshAll() {
         MainThread.post(() -> {
-            List<Object> snapshot;
-            synchronized (ACTIVE_DIALOGS) {
-                snapshot = new ArrayList<>(ACTIVE_DIALOGS.keySet());
-            }
+            List<Object> snapshot = ActiveDialogsTracker.getLiveDialogs();
             boolean hideNewChat = isEnabled();
             boolean hideStoryCam = isHideStoryCameraEnabled();
             for (Object dialogs : snapshot) {
@@ -125,7 +116,7 @@ public class HideNewChatButton {
                 @Override
                 protected void afterMethod(MethodHookParam param) {
                     if (!dialogsCls.isInstance(param.thisObject)) return;
-                    ACTIVE_DIALOGS.put(param.thisObject, Boolean.TRUE);
+                    ActiveDialogsTracker.recordDialogs(param.thisObject);
                     if (isEnabled()) {
                         hideFabField(param.thisObject, resolvedFabField);
                     }

@@ -11,6 +11,7 @@ import android.view.ViewGroup;
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.config.ConfigManager;
+import com.magiii.televipnext.features.ui.declutter.HideNewChatButton;
 import com.magiii.televipnext.xposed.BaseMethodHook;
 import com.magiii.televipnext.xposed.HMethod;
 import com.magiii.televipnext.core.logging.Logger;
@@ -55,6 +56,9 @@ public class DisableStories {
     }
 
     public static void init() {
+        if (isDisablePosting()) {
+            HideNewChatButton.init();
+        }
         if (isEnable) return;
         synchronized (INIT_LOCK) {
             if (isEnable) return;

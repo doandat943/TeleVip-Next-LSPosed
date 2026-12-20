@@ -297,8 +297,11 @@ public class ConfigManager {
 
         hideOnline = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.HideOnline, false, ConfigPreferences.getBoolean(Keys.HideOnline), () -> {
             GhostMode.init();
-            if (hideOnline != null && hideOnline.isEnable() && !GhostConfig.isMasterPaused()) {
-                GhostActions.sendOfflineNow(UserConfig.getSelectedAccount());
+            if (hideOnline != null && hideOnline.isEnable()) {
+                EditOnlineTextView.init();
+                if (!GhostConfig.isMasterPaused()) {
+                    GhostActions.sendOfflineNow(UserConfig.getSelectedAccount());
+                }
             }
             GhostConfig.notifyUiStateChanged();
         }));
@@ -390,7 +393,8 @@ public class ConfigManager {
                 });
         built.add(localMessageEdit);
 
-        translator = new ConfigItem(ConfigItem.SHEET, Keys.Translator, TranslatorConfig.isEnabled(), TranslatorHooks::init);
+        translator = new ConfigItem(ConfigItem.SHEET, Keys.Translator,
+                TranslatorConfig.getState().hasAnyActiveFeature(), TranslatorHooks::init);
         built.add(translator);
 
         revealSpoilers = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.RevealSpoilers, ConfigPreferences.getBoolean(Keys.RevealSpoilers), RevealSpoilers::init));

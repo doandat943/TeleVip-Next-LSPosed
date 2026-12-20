@@ -27,6 +27,7 @@ import com.magiii.televipnext.features.ui.wallpaper.ChatWallpaperEngine;
 import com.magiii.televipnext.telegram.virtuals.actionbar.Theme;
 import com.magiii.televipnext.xposed.BaseMethodHook;
 import com.magiii.televipnext.xposed.HMethod;
+import com.magiii.televipnext.xposed.pipelines.ActiveDialogsTracker;
 
 import java.lang.ref.WeakReference;
 import java.lang.reflect.Method;
@@ -60,48 +61,69 @@ public final class TelegramAtmosphereHook {
     private static final String TAG_CHAT_BG_OVERLAY = "televipnext_tg_atmosphere_chat_bg";
     private static final String TAG_PROFILE_OVERLAY = "televipnext_tg_atmosphere_profile";
     private static final String TAG_DRAWER_OVERLAY = "televipnext_tg_atmosphere_drawer";
-    private static final Map<Object, WeakReference<ViewGroup>> ACTIVE_DIALOGS =
-            Collections.synchronizedMap(new WeakHashMap<>());
-    private static final Map<Object, WeakReference<ViewGroup>> ACTIVE_CHATS =
-            Collections.synchronizedMap(new WeakHashMap<>());
-    private static final Map<Object, WeakReference<ViewGroup>> ACTIVE_PROFILES =
-            Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<Activity, Boolean> ACTIVE_LAUNCHERS =
             Collections.synchronizedMap(new WeakHashMap<>());
 
-    private static volatile boolean hooksInstalled = false;
+    private static volatile boolean listenerRegistered = false;
+    private static volatile boolean fragmentHooksInstalled = false;
     private static volatile String lastDesignSignature = "";
 
     private TelegramAtmosphereHook() {}
 
+    static boolean isAnyAtmosphereEnabled(DesignConfig.State cfg) {
+        return cfg != null && cfg.applyAtmosphereToTelegram;
+    }
+
     public static void init() {
-        if (hooksInstalled) return;
-        synchronized (TelegramAtmosphereHook.class) {
-            if (hooksInstalled) return;
-            hooksInstalled = true;
+        if (!listenerRegistered) {
+            synchronized (TelegramAtmosphereHook.class) {
+                if (!listenerRegistered) {
+                    listenerRegistered = true;
+                    lastDesignSignature = buildDesignSignature(DesignConfig.getState());
+                    DesignConfig.addListener(TelegramAtmosphereHook::onDesignConfigChanged);
+                }
+            }
         }
-        try {
-            lastDesignSignature = buildDesignSignature(DesignConfig.getState());
-            DesignConfig.addListener(TelegramAtmosphereHook::onDesignConfigChanged);
-            installFragmentHooks();
-        } catch (Throwable t) {
-            Logger.e(t);
+        if (isAnyAtmosphereEnabled(DesignConfig.getState())) {
+            ensureFragmentHooksInstalled();
+        }
+    }
+
+    private static void ensureFragmentHooksInstalled() {
+        if (fragmentHooksInstalled) return;
+        synchronized (TelegramAtmosphereHook.class) {
+            if (fragmentHooksInstalled) return;
+            fragmentHooksInstalled = true;
+            try {
+                installFragmentHooks();
+            } catch (Throwable t) {
+                fragmentHooksInstalled = false;
+                Logger.e(t);
+            }
         }
     }
 
     public static void onLaunchActivityResumed(Activity act) {
-        if (!hooksInstalled || act == null) return;
+        if (act == null) return;
         ACTIVE_LAUNCHERS.put(act, Boolean.TRUE);
-        syncDrawerOverlay(act);
+        if (fragmentHooksInstalled || isAnyAtmosphereEnabled(DesignConfig.getState())) {
+            syncDrawerOverlay(act);
+        }
     }
 
     private static void onDesignConfigChanged() {
-        String sig = buildDesignSignature(DesignConfig.getState());
+        DesignConfig.State st = DesignConfig.getState();
+        if (isAnyAtmosphereEnabled(st)) {
+            ensureFragmentHooksInstalled();
+        }
+        String sig = buildDesignSignature(st);
         if (sig.equals(lastDesignSignature)) {
             return;
         }
         lastDesignSignature = sig;
-        refreshAll();
+        if (fragmentHooksInstalled || isAnyAtmosphereEnabled(st)) {
+            refreshAll();
+        }
     }
 
     private static String buildDesignSignature(DesignConfig.State cfg) {
@@ -128,11 +150,7 @@ public final class TelegramAtmosphereHook {
 
     public static void applyChatWallpaperLiveAll() {
         MainThread.post(() -> {
-            List<Object> chats;
-            synchronized (ACTIVE_CHATS) {
-                chats = new ArrayList<>(ACTIVE_CHATS.keySet());
-            }
-            for (Object chat : chats) {
+            for (Object chat : ActiveDialogsTracker.getLiveChats()) {
                 if (chat != null) {
                     ChatWallpaperEngine.applyLiveToChatActivity(chat);
                 }
@@ -141,37 +159,28 @@ public final class TelegramAtmosphereHook {
     }
 
     public static void refreshAll() {
+        if (isAnyAtmosphereEnabled(DesignConfig.getState())) {
+            ensureFragmentHooksInstalled();
+        }
+        if (!fragmentHooksInstalled) {
+            return;
+        }
         MainThread.post(() -> {
-            List<Map.Entry<Object, WeakReference<ViewGroup>>> dialogs;
-            synchronized (ACTIVE_DIALOGS) {
-                dialogs = new ArrayList<>(ACTIVE_DIALOGS.entrySet());
-            }
-            for (Map.Entry<Object, WeakReference<ViewGroup>> e : dialogs) {
+            for (Map.Entry<Object, ViewGroup> e : ActiveDialogsTracker.getLiveDialogsWithViews()) {
                 if (e.getKey() != null) {
-                    ViewGroup cached = e.getValue() != null ? e.getValue().get() : null;
-                    syncDialogsOverlay(e.getKey(), cached);
+                    syncDialogsOverlay(e.getKey(), e.getValue());
                 }
             }
 
-            List<Map.Entry<Object, WeakReference<ViewGroup>>> chats;
-            synchronized (ACTIVE_CHATS) {
-                chats = new ArrayList<>(ACTIVE_CHATS.entrySet());
-            }
-            for (Map.Entry<Object, WeakReference<ViewGroup>> e : chats) {
+            for (Map.Entry<Object, ViewGroup> e : ActiveDialogsTracker.getLiveChatsWithViews()) {
                 if (e.getKey() != null) {
-                    ViewGroup cached = e.getValue() != null ? e.getValue().get() : null;
-                    syncChatBackgroundOverlay(e.getKey(), cached);
+                    syncChatBackgroundOverlay(e.getKey(), e.getValue());
                 }
             }
 
-            List<Map.Entry<Object, WeakReference<ViewGroup>>> profiles;
-            synchronized (ACTIVE_PROFILES) {
-                profiles = new ArrayList<>(ACTIVE_PROFILES.entrySet());
-            }
-            for (Map.Entry<Object, WeakReference<ViewGroup>> e : profiles) {
+            for (Map.Entry<Object, ViewGroup> e : ActiveDialogsTracker.getLiveProfilesWithViews()) {
                 if (e.getKey() != null) {
-                    ViewGroup cached = e.getValue() != null ? e.getValue().get() : null;
-                    syncProfileOverlay(e.getKey(), cached);
+                    syncProfileOverlay(e.getKey(), e.getValue());
                 }
             }
 
@@ -190,9 +199,9 @@ public final class TelegramAtmosphereHook {
         final Class<?> chatCls = ClassLoad.getClass(ClassNames.CHAT_ACTIVITY, Utils.classLoader, false);
         final Class<?> profileCls = ClassLoad.getClass(ClassNames.PROFILE_ACTIVITY, Utils.classLoader, false);
 
-        hookFragmentCreateView(dialogsCls, "DialogsActivity", ACTIVE_DIALOGS, TelegramAtmosphereHook::syncDialogsOverlay);
-        hookFragmentCreateView(chatCls, "ChatActivity", ACTIVE_CHATS, TelegramAtmosphereHook::syncChatBackgroundOverlay);
-        hookFragmentCreateView(profileCls, "ProfileActivity", ACTIVE_PROFILES, TelegramAtmosphereHook::syncProfileOverlay);
+        hookFragmentCreateView(dialogsCls, "DialogsActivity", ActiveDialogsTracker::recordDialogs, TelegramAtmosphereHook::syncDialogsOverlay);
+        hookFragmentCreateView(chatCls, "ChatActivity", ActiveDialogsTracker::recordChat, TelegramAtmosphereHook::syncChatBackgroundOverlay);
+        hookFragmentCreateView(profileCls, "ProfileActivity", ActiveDialogsTracker::recordProfile, TelegramAtmosphereHook::syncProfileOverlay);
 
         Class<?> baseFragCls = ClassLoad.getClass(ClassNames.BASE_FRAGMENT, Utils.classLoader, false);
         Method onResume = MappedReflect.resolveMethodInHierarchy(baseFragCls, "BaseFragment", "onResume");
@@ -203,11 +212,11 @@ public final class TelegramAtmosphereHook {
                     Object frag = param.thisObject;
                     if (frag == null) return;
                     if (dialogsCls != null && dialogsCls.isInstance(frag)) {
-                        syncOnResume(ACTIVE_DIALOGS, frag, TelegramAtmosphereHook::syncDialogsOverlay);
+                        syncDialogsOverlay(frag, null);
                     } else if (chatCls != null && chatCls.isInstance(frag)) {
-                        syncOnResume(ACTIVE_CHATS, frag, TelegramAtmosphereHook::syncChatBackgroundOverlay);
+                        syncChatBackgroundOverlay(frag, null);
                     } else if (profileCls != null && profileCls.isInstance(frag)) {
-                        syncOnResume(ACTIVE_PROFILES, frag, TelegramAtmosphereHook::syncProfileOverlay);
+                        syncProfileOverlay(frag, null);
                     }
                 }
             });
@@ -217,7 +226,7 @@ public final class TelegramAtmosphereHook {
     private static void hookFragmentCreateView(
             Class<?> cls,
             String classKey,
-            Map<Object, WeakReference<ViewGroup>> registry,
+            BiConsumer<Object, ViewGroup> trackerRecorder,
             BiConsumer<Object, ViewGroup> syncFn) {
         if (cls == null) return;
         Method createView = MappedReflect.resolveMethod(cls, classKey, "createView", Context.class);
@@ -227,22 +236,10 @@ public final class TelegramAtmosphereHook {
             protected void afterMethod(MethodHookParam param) {
                 if (param.thisObject == null) return;
                 ViewGroup returned = param.getResult() instanceof ViewGroup ? (ViewGroup) param.getResult() : null;
-                registry.put(param.thisObject, returned != null ? new WeakReference<>(returned) : null);
+                trackerRecorder.accept(param.thisObject, returned);
                 syncFn.accept(param.thisObject, returned);
             }
         });
-    }
-
-    private static void syncOnResume(
-            Map<Object, WeakReference<ViewGroup>> registry,
-            Object fragment,
-            BiConsumer<Object, ViewGroup> syncFn) {
-        WeakReference<ViewGroup> prev = registry.get(fragment);
-        ViewGroup cached = prev != null ? prev.get() : null;
-        if (!registry.containsKey(fragment)) {
-            registry.put(fragment, prev);
-        }
-        syncFn.accept(fragment, cached);
     }
 
     public static boolean shouldShowProfileAtmosphere(DesignConfig.State cfg, boolean packActive) {

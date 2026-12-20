@@ -28,11 +28,11 @@ import com.magiii.televipnext.telegram.virtuals.actionbar.TelegramDrawableResolv
 import com.magiii.televipnext.telegram.virtuals.messenger.LocaleController;
 import com.magiii.televipnext.telegram.virtuals.messenger.UserConfig;
 import com.magiii.televipnext.xposed.ReflectHelper;
+import com.magiii.televipnext.xposed.pipelines.ActiveDialogsTracker;
 
 import java.lang.ref.WeakReference;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
-import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -120,8 +120,6 @@ public class HideBottomBarTabs {
         }
     }
 
-    private static final Map<Object, Boolean> ACTIVE_MAIN_TABS =
-            Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<Object, WeakReference<Object>> VIEWPAGER_TO_MAIN_TABS =
             Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<Object, CachedTabMeta> TAB_META_CACHE =
@@ -327,6 +325,9 @@ public class HideBottomBarTabs {
      */
     public static void init() {
         EnableNewsFeed.init();
+        if (BottomBarTabsConfig.isSwipeSideMenu()) {
+            ChatListHooks.ensureEdgeSwipeHooks();
+        }
         if (!loaded) {
             loaded = true;
             installHooks();
@@ -342,13 +343,11 @@ public class HideBottomBarTabs {
         }
         MainThread.post(() -> {
             BottomBarTabsConfig.Config liveCfg = BottomBarTabsConfig.load();
-            List<Object> snapshot;
-            synchronized (ACTIVE_MAIN_TABS) {
-                snapshot = new ArrayList<>(ACTIVE_MAIN_TABS.keySet());
-            }
+            List<Object> snapshot = ActiveDialogsTracker.getLiveMainTabs();
             for (Object mainTabs : snapshot) {
                 if (mainTabs == null) continue;
                 try {
+                    registerInstance(mainTabs);
                     if (checkOptionalTabsMethod != null) {
                         invokeNoArgIfExists(mainTabs, checkOptionalTabsMethod);
                     }
@@ -793,7 +792,7 @@ public class HideBottomBarTabs {
 
     private static void registerInstance(Object mainTabs) {
         if (mainTabs == null) return;
-        ACTIVE_MAIN_TABS.put(mainTabs, Boolean.TRUE);
+        ActiveDialogsTracker.recordMainTabs(mainTabs);
         Object vp = getFieldSafe(mainTabs, viewPagerField);
         if (vp != null) {
             VIEWPAGER_TO_MAIN_TABS.put(vp, new WeakReference<>(mainTabs));

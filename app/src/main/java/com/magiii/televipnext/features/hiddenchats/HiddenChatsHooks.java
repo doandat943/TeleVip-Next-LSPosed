@@ -36,6 +36,7 @@ import com.magiii.televipnext.telegram.virtuals.messenger.UserConfig;
 import com.magiii.televipnext.telegram.virtuals.ui.ChatActivity;
 import com.magiii.televipnext.xposed.ReflectHelper;
 import com.magiii.televipnext.xposed.XposedCompat;
+import com.magiii.televipnext.xposed.pipelines.ActiveDialogsTracker;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
@@ -44,10 +45,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Locale;
-import java.util.Map;
 import java.util.Set;
-import java.util.WeakHashMap;
 
 import com.magiii.televipnext.core.utils.MainThread;
 /**
@@ -85,8 +83,6 @@ public final class HiddenChatsHooks {
     private static volatile boolean initialized = false;
 
     private static final Set<Class<?>> HOOKED_DIALOGS_CLICK_CLASSES = Collections.synchronizedSet(new HashSet<>());
-    private static final Map<Object, Boolean> ACTIVE_DIALOGS_ACTIVITIES =
-            Collections.synchronizedMap(new WeakHashMap<>());
     private static final ThreadLocal<Boolean> BYPASS_FILTER = new ThreadLocal<>();
     private static final ThreadLocal<Boolean> IN_MOVE_DIALOGS = new ThreadLocal<>();
     private static final ThreadLocal<ArrayList<?>> MOVE_ORIG_LIST = new ThreadLocal<>();
@@ -105,6 +101,7 @@ public final class HiddenChatsHooks {
                 installLayer2SearchAndShareHooks();
                 installLayer3NotificationHooks();
                 installLayer4UiAndTriggerHooks();
+                attachTriggersToLiveDialogs();
             } catch (Throwable t) {
                 initialized = false;
                 Logger.e(t);
@@ -157,12 +154,23 @@ public final class HiddenChatsHooks {
         } catch (Throwable ignored) {}
     }
 
+    private static void attachTriggersToLiveDialogs() {
+        List<Object> live = ActiveDialogsTracker.getLiveDialogs();
+        if (live.isEmpty()) return;
+        MainThread.post(() -> {
+            for (Object da : live) {
+                if (da != null) {
+                    try {
+                        attachDiscreetTriggers(da);
+                    } catch (Throwable ignored) {}
+                }
+            }
+        });
+    }
+
     public static void refreshVisibleDialogsLists() {
         MainThread.post(() -> {
-            List<Object> list;
-            synchronized (ACTIVE_DIALOGS_ACTIVITIES) {
-                list = new ArrayList<>(ACTIVE_DIALOGS_ACTIVITIES.keySet());
-            }
+            List<Object> list = ActiveDialogsTracker.getLiveDialogs();
             for (Object da : list) {
                 if (da == null) continue;
                 try {
@@ -630,11 +638,12 @@ public final class HiddenChatsHooks {
                 HMethod.hookMethod(daCreate, new BaseMethodHook() {
                     @Override
                     protected void afterMethod(MethodHookParam param) {
-                        ACTIVE_DIALOGS_ACTIVITIES.put(param.thisObject, Boolean.TRUE);
+                        ActiveDialogsTracker.recordDialogs(param.thisObject);
                         attachDiscreetTriggers(param.thisObject);
                     }
                 });
             }
+            com.magiii.televipnext.features.ui.chatlist.ChatListHooks.ensureHiddenChatsTitleTriggerHook();
 
             // 4b. Inject "Hide Chat" (-127) into DialogsActivity ActionMode menu
             String createAmName = Obfuscate.getMethodName("DialogsActivity", "createActionMode");

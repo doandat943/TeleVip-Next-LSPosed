@@ -24,7 +24,6 @@ import java.lang.ref.WeakReference;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
-import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -32,6 +31,7 @@ import java.util.WeakHashMap;
 
 import com.magiii.televipnext.xposed.XposedCompat;
 import com.magiii.televipnext.xposed.ReflectHelper;
+import com.magiii.televipnext.xposed.pipelines.ActiveDialogsTracker;
 
 import com.magiii.televipnext.core.utils.MainThread;
 public class AlwaysShowProxy {
@@ -41,8 +41,6 @@ public class AlwaysShowProxy {
 
     private static boolean loaded;
 
-    private static final Map<Object, Boolean> ACTIVE_DIALOGS =
-            Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<Object, Boolean> CREATED_DIALOGS =
             Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<Object, ProxyEntry> ENTRIES =
@@ -138,7 +136,7 @@ public class AlwaysShowProxy {
                     @Override
                     protected void afterMethod(MethodHookParam param) {
                         CREATED_DIALOGS.put(param.thisObject, Boolean.TRUE);
-                        ACTIVE_DIALOGS.put(param.thisObject, Boolean.TRUE);
+                        ActiveDialogsTracker.recordDialogs(param.thisObject);
                         if (isEnabled()) {
                             ensureProxyButton(param.thisObject, (Context) param.args[0]);
                             syncVisibility(param.thisObject);
@@ -151,7 +149,7 @@ public class AlwaysShowProxy {
                 XposedCompat.hookAllMethods(dialogsCls, updateProxyMethod, new BaseMethodHook() {
                     @Override
                     protected void afterMethod(MethodHookParam param) {
-                        ACTIVE_DIALOGS.put(param.thisObject, Boolean.TRUE);
+                        ActiveDialogsTracker.recordDialogs(param.thisObject);
                         if (isEnabled() && (CREATED_DIALOGS.containsKey(param.thisObject)
                                 || ENTRIES.containsKey(param.thisObject))) {
                             ensureProxyButton(param.thisObject, null);
@@ -168,7 +166,7 @@ public class AlwaysShowProxy {
                 HMethod.hookMethod(dialogsCls, updateHeaderVisMethod, new BaseMethodHook() {
                     @Override
                     protected void afterMethod(MethodHookParam param) {
-                        ACTIVE_DIALOGS.put(param.thisObject, Boolean.TRUE);
+                        ActiveDialogsTracker.recordDialogs(param.thisObject);
                         if (isEnabled() && (CREATED_DIALOGS.containsKey(param.thisObject)
                                 || ENTRIES.containsKey(param.thisObject))) {
                             ensureProxyButton(param.thisObject, null);
@@ -191,10 +189,7 @@ public class AlwaysShowProxy {
      */
     public static void refreshAll() {
         MainThread.post(() -> {
-            List<Object> snapshot;
-            synchronized (ACTIVE_DIALOGS) {
-                snapshot = new ArrayList<>(ACTIVE_DIALOGS.keySet());
-            }
+            List<Object> snapshot = ActiveDialogsTracker.getLiveDialogs();
             for (Object dialogs : snapshot) {
                 if (dialogs == null) continue;
                 try {
@@ -218,7 +213,7 @@ public class AlwaysShowProxy {
         HMethod.hookMethod(dialogsCls, showOverflowMenuMethod, new BaseMethodHook() {
             @Override
             protected void beforeMethod(MethodHookParam param) {
-                ACTIVE_DIALOGS.put(param.thisObject, Boolean.TRUE);
+                ActiveDialogsTracker.recordDialogs(param.thisObject);
                 if (!isEnabled()) return;
                 Object subItem = ReflectHelper.getObjectField(param.thisObject, proxySubItemField);
                 if (subItem != null) {
