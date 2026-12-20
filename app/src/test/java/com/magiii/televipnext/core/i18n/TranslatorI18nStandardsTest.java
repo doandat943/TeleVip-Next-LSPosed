@@ -72,6 +72,8 @@ public class TranslatorI18nStandardsTest {
         Map<String, Set<String>> m = new HashMap<>();
         // Swedish singular "1 version" is genuinely identical to English "%d version".
         m.put("sv", Collections.singleton("VersionsCountOne"));
+        // French "Messages / Vault" combines the genuine cognate "Messages" with the proper noun "Vault".
+        m.put("fr", Collections.singleton("BugReportCategoryMessages"));
         return Collections.unmodifiableMap(m);
     }
 

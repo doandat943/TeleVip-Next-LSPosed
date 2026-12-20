@@ -2059,7 +2059,7 @@
   "UploadSpeed": "Bilis ng Pag-upload",
   "UploadSpeedDesc": "Piliin ang antas ng pagpapabilis ng upload",
   "UserOffline": "Offline ka sa ngayon",
-  "Vault": "Kaha ng Vault",
+  "Vault": "Vault",
   "VaultAccountMismatchMsg": "Ang backup ng Vault na ito ay pagmamay-ari ni %1$s, habang naka-sign in ka bilang %2$s.\n\nAng data ng Vault (mga mensahe, lokal na pin, ayos ng folder, listahan ng chat) ay nakatali sa orihinal na account. I-import pa rin?",
   "VaultAccountMismatchTitle": "Ibang Telegram Account",
   "VaultAccountState": "Estado ng Account",
