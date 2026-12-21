@@ -1187,6 +1187,10 @@ public class SettingsActivity {
             LinearLayout card, SettingsScreenSchema.RowSpec row, UiDesign.Palette p, boolean hideTopDivider) {
         if (row == null) return;
         ConfigItem item = ConfigManager.getItem(row.key);
+        if (row.kind == SettingsScreenSchema.RowSpec.Kind.SHEET) {
+            card.addView(SettingsRowBuilder.buildSheetRowContainer(this, row, item, p, hideTopDivider));
+            return;
+        }
         if (item == null) return;
         switch (row.kind) {
             case SWITCH:
@@ -1201,8 +1205,7 @@ public class SettingsActivity {
             case TEXT_INPUT:
                 card.addView(SettingsRowBuilder.buildTextInputRowContainer(this, row, item, p, hideTopDivider));
                 break;
-            case SHEET:
-                card.addView(SettingsRowBuilder.buildSheetRowContainer(this, row, item, p, hideTopDivider));
+            default:
                 break;
         }
     }

@@ -1,8 +1,6 @@
 package com.magiii.televipnext.settings.ui;
 
 import com.magiii.televipnext.core.config.ConfigItem;
-import com.magiii.televipnext.features.ui.font.CustomFontConfig;
-import com.magiii.televipnext.core.i18n.Keys;
 
 import java.util.HashMap;
 import java.util.List;
@@ -47,7 +45,7 @@ public final class RestartChangeTracker {
         for (ConfigItem item : items) {
             if (item == null) continue;
             if (item.isRestartRequired() && item.getKey() != null) {
-                Object val = readValue(item);
+                Object val = item.readRestartSnapshot();
                 if (val != null) {
                     baselineValues.put(item.getKey(), val);
                 }
@@ -62,7 +60,7 @@ public final class RestartChangeTracker {
         for (ConfigItem item : items) {
             if (item == null) continue;
             if (item.isRestartRequired() && item.getKey() != null) {
-                Object val = readValue(item);
+                Object val = item.readRestartSnapshot();
                 if (val != null && baselineValues.containsKey(item.getKey())
                         && !Objects.equals(baselineValues.get(item.getKey()), val)) {
                     count++;
@@ -71,18 +69,5 @@ public final class RestartChangeTracker {
             count += countChangedItems(item.getChildren());
         }
         return count;
-    }
-
-    private static Object readValue(ConfigItem item) {
-        int type = item.getType();
-        if (type == ConfigItem.SWITCH) {
-            return Boolean.valueOf(item.isEnable());
-        } else if (type == ConfigItem.PICKER || type == ConfigItem.SHEET) {
-            if (Keys.CustomFont.equals(item.getKey())) {
-                return CustomFontConfig.serialize(CustomFontConfig.load(null));
-            }
-            return Integer.valueOf(item.getIntValue());
-        }
-        return null;
     }
 }

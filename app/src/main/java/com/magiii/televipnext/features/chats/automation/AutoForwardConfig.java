@@ -3,7 +3,6 @@ package com.magiii.televipnext.features.chats.automation;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import com.magiii.televipnext.core.config.ConfigManager;
 import com.magiii.televipnext.core.config.JsonConfigStore;
 import com.magiii.televipnext.core.i18n.Keys;
 
@@ -109,9 +108,6 @@ public final class AutoForwardConfig {
     public static void save(State state) {
         State norm = state != null ? state.copy() : new State();
         STORE.save(norm);
-        if (ConfigManager.autoForward != null) {
-            ConfigManager.autoForward.setEnable(norm.enabled);
-        }
     }
 
     public static boolean isEnabled() {

@@ -25,7 +25,6 @@ import com.magiii.televipnext.features.chats.automation.AutoReplyConfig;
 import com.magiii.televipnext.features.chats.automation.AutoReplyHooks;
 import com.magiii.televipnext.features.chats.automation.NotificationGuardConfig;
 import com.magiii.televipnext.features.chats.automation.NotificationGuardHooks;
-import com.magiii.televipnext.features.chats.automation.SpecialContactsStore;
 import com.magiii.televipnext.features.connections.callrecord.CallRecordConfig;
 import com.magiii.televipnext.features.connections.callrecord.CallRecordingHooks;
 import com.magiii.televipnext.features.connections.proxy.ProxyScraper;
@@ -69,7 +68,6 @@ import com.magiii.televipnext.features.ui.chatlist.HideBottomBarTabs;
 import com.magiii.televipnext.features.ui.font.CustomFontConfig;
 import com.magiii.televipnext.features.ui.peerbadges.PeerBadges;
 import com.magiii.televipnext.features.ui.peerbadges.PeerBadgesConfig;
-import com.magiii.televipnext.features.ui.theming.LiquidGlass;
 import com.magiii.televipnext.features.vault.ui.VaultSheet;
 import com.magiii.televipnext.settings.SettingsSheetNavigationHost;
 import com.magiii.televipnext.settings.SettingsSheetRegistry;
@@ -154,8 +152,7 @@ public final class SettingsSheetRouter {
                         (ForwardAttributionConfig.isEnabled() || ForwardAttributionConfig.getDefaultHideSender())
                                 ? Keys.CopyAttrOn : Keys.CopyAttrOff),
                 (ctx, item, p, cb) -> ForwardAttributionSheet.show(ctx, p, () -> {
-                    item.setEnable(ForwardAttributionConfig.isEnabled() || ForwardAttributionConfig.getDefaultHideSender());
-                    cb.onLabelChanged(resolveSummaryLabel(ctx, item.getKey()));
+                    cb.onLabelChanged(resolveSummaryLabel(ctx, Keys.ForwardAttribution));
                     ForwardAsCopyHelper.init();
                 }));
 
@@ -165,10 +162,8 @@ public final class SettingsSheetRouter {
                         Translator.get(Keys.MediaFileSizeOn),
                         Translator.get(Keys.MediaFileSizeOff)),
                 (ctx, item, p, cb) -> MediaFileSizeSheet.show(ctx, p, () -> {
-                    boolean enabled = MediaFileSizeConfig.isEnabled();
-                    item.setEnable(enabled);
-                    cb.onLabelChanged(resolveSummaryLabel(ctx, item.getKey()));
-                    if (enabled) ShowMediaFileSize.init();
+                    cb.onLabelChanged(resolveSummaryLabel(ctx, Keys.MediaFileSize));
+                    if (MediaFileSizeConfig.isEnabled()) ShowMediaFileSize.init();
                 }));
 
         reg(m, Keys.Playback,
@@ -177,10 +172,8 @@ public final class SettingsSheetRouter {
                         Translator.get(Keys.CopyAttrOn),
                         Translator.get(Keys.CopyAttrOff)),
                 (ctx, item, p, cb) -> PlaybackSheet.show(ctx, p, () -> {
-                    boolean enabled = PlaybackConfig.isEnabled();
-                    item.setEnable(enabled);
-                    cb.onLabelChanged(resolveSummaryLabel(ctx, item.getKey()));
-                    if (enabled) PlaybackHooks.init();
+                    cb.onLabelChanged(resolveSummaryLabel(ctx, Keys.Playback));
+                    if (PlaybackConfig.isEnabled()) PlaybackHooks.init();
                 }));
 
         reg(m, Keys.ChatList,
@@ -189,10 +182,8 @@ public final class SettingsSheetRouter {
                         Translator.get(Keys.CopyAttrOn),
                         Translator.get(Keys.CopyAttrOff)),
                 (ctx, item, p, cb) -> ChatListSheet.show(ctx, p, () -> {
-                    boolean enabled = ChatListConfig.isEnabled();
-                    item.setEnable(enabled);
-                    cb.onLabelChanged(resolveSummaryLabel(ctx, item.getKey()));
-                    if (enabled) ChatListHooks.init();
+                    cb.onLabelChanged(resolveSummaryLabel(ctx, Keys.ChatList));
+                    if (ChatListConfig.isEnabled()) ChatListHooks.init();
                 }));
 
         reg(m, Keys.ProxyScraper,
@@ -201,10 +192,8 @@ public final class SettingsSheetRouter {
                         ProxyScraperConfig.getChannels(),
                         Translator.get(Keys.ProxyScraperOff)),
                 (ctx, item, p, cb) -> ProxyScraperSheet.show(ctx, p, () -> {
-                    boolean enabled = ProxyScraperConfig.isEnabled();
-                    item.setEnable(enabled);
-                    cb.onLabelChanged(resolveSummaryLabel(ctx, item.getKey()));
-                    if (enabled) ProxyScraper.init();
+                    cb.onLabelChanged(resolveSummaryLabel(ctx, Keys.ProxyScraper));
+                    if (ProxyScraperConfig.isEnabled()) ProxyScraper.init();
                 }));
 
         reg(m, Keys.CallRecording,
@@ -214,10 +203,8 @@ public final class SettingsSheetRouter {
                         Translator.get(Keys.CallRecordSummaryAuto),
                         Translator.get(Keys.CallRecordSummaryManual)),
                 (ctx, item, p, cb) -> CallRecordingSheet.show(ctx, p, () -> {
-                    boolean enabled = CallRecordConfig.isEnabled();
-                    item.setEnable(enabled);
-                    cb.onLabelChanged(resolveSummaryLabel(ctx, item.getKey()));
-                    if (enabled) CallRecordingHooks.init();
+                    cb.onLabelChanged(resolveSummaryLabel(ctx, Keys.CallRecording));
+                    if (CallRecordConfig.isEnabled()) CallRecordingHooks.init();
                 }));
 
         reg(m, Keys.MessageFilters,
@@ -230,11 +217,10 @@ public final class SettingsSheetRouter {
                         Translator.get(Keys.FilterStatusRulesBans)),
                 (ctx, item, p, cb) -> MessageFiltersSheet.show(ctx, p, () -> {
                     boolean enabled = MessageFilterConfig.isEnabled();
-                    item.setEnable(enabled);
-                    cb.onLabelChanged(resolveSummaryLabel(ctx, item.getKey()));
+                    cb.onLabelChanged(resolveSummaryLabel(ctx, Keys.MessageFilters));
                     if (enabled) {
                         MessageFilterHooks.init();
-                        cb.onNativeItemEnabled(item);
+                        if (item != null) cb.onNativeItemEnabled(item);
                     } else {
                         cb.onRefreshNativeChips();
                     }
@@ -247,9 +233,7 @@ public final class SettingsSheetRouter {
                         Translator.get(Keys.TranslatorStatusOff),
                         Translator.get(Keys.CopyAttrOn)),
                 (ctx, item, p, cb) -> TranslatorSheet.show(ctx, p, () -> {
-                    boolean enabled = TranslatorConfig.isEnabled();
-                    item.setEnable(enabled);
-                    cb.onLabelChanged(resolveSummaryLabel(ctx, item.getKey()));
+                    cb.onLabelChanged(resolveSummaryLabel(ctx, Keys.Translator));
                     if (TranslatorConfig.getState().hasAnyActiveFeature()) {
                         TranslatorHooks.init();
                     }
@@ -267,9 +251,9 @@ public final class SettingsSheetRouter {
                     return count + "/3";
                 },
                 (ctx, item, p, cb) -> DeletedMessagesSheet.show(ctx, p, () -> {
-                    cb.onLabelChanged(resolveSummaryLabel(ctx, item.getKey()));
+                    cb.onLabelChanged(resolveSummaryLabel(ctx, Keys.DeletedMessages));
                     if (ConfigManager.isShowDeletedAnyEnabled()) {
-                        cb.onNativeItemEnabled(item);
+                        if (item != null) cb.onNativeItemEnabled(item);
                     } else {
                         cb.onRefreshNativeChips();
                     }
@@ -281,10 +265,8 @@ public final class SettingsSheetRouter {
                         Translator.get(Keys.CopyAttrOn),
                         Translator.get(Keys.CopyAttrOff)),
                 (ctx, item, p, cb) -> ConfirmSendingSheet.show(ctx, p, () -> {
-                    boolean enabled = ConfirmSendingConfig.isEnabled();
-                    item.setEnable(enabled);
-                    cb.onLabelChanged(resolveSummaryLabel(ctx, item.getKey()));
-                    if (enabled) ConfirmSendingHooks.init();
+                    cb.onLabelChanged(resolveSummaryLabel(ctx, Keys.ConfirmSending));
+                    if (ConfirmSendingConfig.isEnabled()) ConfirmSendingHooks.init();
                 }));
 
         reg(m, Keys.AutoSplit,
@@ -293,10 +275,8 @@ public final class SettingsSheetRouter {
                         Translator.get(Keys.CopyAttrOff),
                         Translator.get(Keys.AutoSplitDelayInstant)),
                 (ctx, item, p, cb) -> AutoSplitSheet.show(ctx, p, () -> {
-                    boolean enabled = AutoSplitConfig.isEnabled();
-                    item.setEnable(enabled);
-                    cb.onLabelChanged(resolveSummaryLabel(ctx, item.getKey()));
-                    if (enabled) AutoSplitHooks.init();
+                    cb.onLabelChanged(resolveSummaryLabel(ctx, Keys.AutoSplit));
+                    if (AutoSplitConfig.isEnabled()) AutoSplitHooks.init();
                 }));
 
         reg(m, Keys.ContextMenus,
@@ -306,7 +286,7 @@ public final class SettingsSheetRouter {
                         Translator.get(Keys.MenuHubSummaryHub),
                         Translator.get(Keys.MenuHubSummaryFlat)),
                 (ctx, item, p, cb) -> ContextMenusSheet.show(
-                        ctx, p, () -> cb.onLabelChanged(resolveSummaryLabel(ctx, item.getKey()))));
+                        ctx, p, () -> cb.onLabelChanged(resolveSummaryLabel(ctx, Keys.ContextMenus))));
 
         reg(m, Keys.AutoReply,
                 ctx -> AutoReplyConfig.formatSummaryLabel(
@@ -314,10 +294,8 @@ public final class SettingsSheetRouter {
                         Translator.get(Keys.CopyAttrOn),
                         Translator.get(Keys.CopyAttrOff)),
                 (ctx, item, p, cb) -> AutoReplySheet.show(ctx, p, () -> {
-                    boolean enabled = AutoReplyConfig.isEnabled();
-                    item.setEnable(enabled);
-                    cb.onLabelChanged(resolveSummaryLabel(ctx, item.getKey()));
-                    if (enabled) AutoReplyHooks.init();
+                    cb.onLabelChanged(resolveSummaryLabel(ctx, Keys.AutoReply));
+                    if (AutoReplyConfig.isEnabled()) AutoReplyHooks.init();
                 }));
 
         reg(m, Keys.AutoForward,
@@ -326,10 +304,8 @@ public final class SettingsSheetRouter {
                         Translator.get(Keys.CopyAttrOn),
                         Translator.get(Keys.CopyAttrOff)),
                 (ctx, item, p, cb) -> AutoForwardSheet.show(ctx, p, () -> {
-                    boolean enabled = AutoForwardConfig.isEnabled();
-                    item.setEnable(enabled);
-                    cb.onLabelChanged(resolveSummaryLabel(ctx, item.getKey()));
-                    if (enabled) AutoForwardHooks.init();
+                    cb.onLabelChanged(resolveSummaryLabel(ctx, Keys.AutoForward));
+                    if (AutoForwardConfig.isEnabled()) AutoForwardHooks.init();
                 }));
 
         reg(m, Keys.NotificationGuard,
@@ -339,10 +315,8 @@ public final class SettingsSheetRouter {
                         Translator.get(Keys.CopyAttrOff),
                         Translator.get(Keys.NotificationGuardDndBadge)),
                 (ctx, item, p, cb) -> NotificationGuardSheet.show(ctx, p, () -> {
-                    boolean enabled = NotificationGuardConfig.isEnabled();
-                    item.setEnable(enabled);
-                    cb.onLabelChanged(resolveSummaryLabel(ctx, item.getKey()));
-                    if (enabled) NotificationGuardHooks.init();
+                    cb.onLabelChanged(resolveSummaryLabel(ctx, Keys.NotificationGuard));
+                    if (NotificationGuardConfig.isEnabled()) NotificationGuardHooks.init();
                 }));
 
         reg(m, Keys.ChatComposer,
@@ -351,10 +325,8 @@ public final class SettingsSheetRouter {
                         Translator.get(Keys.CopyAttrOn),
                         Translator.get(Keys.CopyAttrOff)),
                 (ctx, item, p, cb) -> ChatComposerSheet.show(ctx, p, () -> {
-                    boolean enabled = ChatComposerConfig.isEnabled();
-                    item.setEnable(enabled);
-                    cb.onLabelChanged(resolveSummaryLabel(ctx, item.getKey()));
-                    if (enabled) ChatComposerHooks.init();
+                    cb.onLabelChanged(resolveSummaryLabel(ctx, Keys.ChatComposer));
+                    if (ChatComposerConfig.isEnabled()) ChatComposerHooks.init();
                 }));
 
         reg(m, Keys.ChatScreen,
@@ -363,10 +335,8 @@ public final class SettingsSheetRouter {
                         Translator.get(Keys.CopyAttrOn),
                         Translator.get(Keys.CopyAttrOff)),
                 (ctx, item, p, cb) -> ChatScreenSheet.show(ctx, p, () -> {
-                    boolean enabled = ChatScreenConfig.isEnabled();
-                    item.setEnable(enabled);
-                    cb.onLabelChanged(resolveSummaryLabel(ctx, item.getKey()));
-                    if (enabled) ChatScreenHooks.init();
+                    cb.onLabelChanged(resolveSummaryLabel(ctx, Keys.ChatScreen));
+                    if (ChatScreenConfig.isEnabled()) ChatScreenHooks.init();
                 }));
 
         reg(m, Keys.SpecialContacts,
@@ -376,10 +346,8 @@ public final class SettingsSheetRouter {
                             ? Translator.get(Keys.CopyAttrOff)
                             : Translator.get(Keys.SpecialContactsTrackedCount, count);
                 },
-                (ctx, item, p, cb) -> SpecialContactsSheet.show(ctx, p, () -> {
-                    item.setEnable(SpecialContactsStore.getTrackedCount() > 0);
-                    cb.onLabelChanged(resolveSummaryLabel(ctx, item.getKey()));
-                }));
+                (ctx, item, p, cb) -> SpecialContactsSheet.show(ctx, p, () ->
+                        cb.onLabelChanged(resolveSummaryLabel(ctx, Keys.SpecialContacts))));
 
         reg(m, Keys.MessageTimeFormat,
                 ctx -> {
@@ -398,10 +366,8 @@ public final class SettingsSheetRouter {
                             calLabel);
                 },
                 (ctx, item, p, cb) -> MessageTimeFormatSheet.show(ctx, p, () -> {
-                    boolean enabled = MessageTimeConfig.isEnabled();
-                    item.setEnable(enabled);
-                    cb.onLabelChanged(resolveSummaryLabel(ctx, item.getKey()));
-                    if (enabled) {
+                    cb.onLabelChanged(resolveSummaryLabel(ctx, Keys.MessageTimeFormat));
+                    if (MessageTimeConfig.isEnabled()) {
                         DateTimeFormatHooks.init();
                         MessageTimeModifier.init();
                     }
@@ -413,10 +379,8 @@ public final class SettingsSheetRouter {
                         Translator.get(Keys.MediaFileSizeOn),
                         Translator.get(Keys.MediaFileSizeOff)),
                 (ctx, item, p, cb) -> PeerBadgesSheet.show(ctx, p, () -> {
-                    boolean enabled = PeerBadgesConfig.isEnabled();
-                    item.setEnable(enabled);
-                    cb.onLabelChanged(resolveSummaryLabel(ctx, item.getKey()));
-                    if (enabled) PeerBadges.init();
+                    cb.onLabelChanged(resolveSummaryLabel(ctx, Keys.PeerBadges));
+                    if (PeerBadgesConfig.isEnabled()) PeerBadges.init();
                     PeerBadges.refreshLiveViews();
                 }));
 
@@ -426,10 +390,8 @@ public final class SettingsSheetRouter {
                         Translator.get(Keys.CopyAttrOn),
                         Translator.get(Keys.CopyAttrOff)),
                 (ctx, item, p, cb) -> CleanLinksSheet.show(ctx, p, () -> {
-                    boolean enabled = CleanLinksConfig.isEnabled();
-                    item.setEnable(enabled);
-                    cb.onLabelChanged(resolveSummaryLabel(ctx, item.getKey()));
-                    if (enabled) CleanLinksHooks.init();
+                    cb.onLabelChanged(resolveSummaryLabel(ctx, Keys.CleanLinks));
+                    if (CleanLinksConfig.isEnabled()) CleanLinksHooks.init();
                 }));
 
         reg(m, Keys.PrivacyShield,
@@ -440,8 +402,7 @@ public final class SettingsSheetRouter {
                 (ctx, item, p, cb) -> PrivacyShieldSheet.show(ctx, p, () -> {
                     PrivacyShieldConfig.State st = PrivacyShieldConfig.load();
                     boolean enabled = st != null && st.enabled;
-                    item.setEnable(enabled);
-                    cb.onLabelChanged(resolveSummaryLabel(ctx, item.getKey()));
+                    cb.onLabelChanged(resolveSummaryLabel(ctx, Keys.PrivacyShield));
                     if (enabled) {
                         PrivacyShieldHooks.init();
                         if (st.disableAppLogging) {
@@ -456,8 +417,7 @@ public final class SettingsSheetRouter {
                         Translator.get(Keys.CopyAttrOff),
                         Translator.get(Keys.CustomFontActiveLabel)),
                 (ctx, item, p, cb) -> CustomFontSheet.show(ctx, p, () -> {
-                    item.setEnable(CustomFontConfig.isEnabled());
-                    cb.onLabelChanged(resolveSummaryLabel(ctx, item.getKey()));
+                    cb.onLabelChanged(resolveSummaryLabel(ctx, Keys.CustomFont));
                     cb.onRestartStateChanged();
                 }));
 
@@ -469,11 +429,10 @@ public final class SettingsSheetRouter {
                         Translator.get(Keys.StorageSummaryCustom)),
                 (ctx, item, p, cb) -> StoragePathSheet.show(ctx, p, () -> {
                     boolean enabled = StoragePathConfig.isEnabled();
-                    item.setEnable(enabled);
-                    cb.onLabelChanged(resolveSummaryLabel(ctx, item.getKey()));
+                    cb.onLabelChanged(resolveSummaryLabel(ctx, Keys.StoragePath));
                     if (enabled) {
                         StoragePathHooks.init();
-                        cb.onNativeItemEnabled(item);
+                        if (item != null) cb.onNativeItemEnabled(item);
                     } else {
                         cb.onRefreshNativeChips();
                     }
@@ -487,8 +446,7 @@ public final class SettingsSheetRouter {
                 (ctx, item, p, cb) -> {
                     final boolean[] lastStealth = { HiddenChatsConfig.isStealthHiddenInSettings() };
                     HiddenChatsSheet.openFromSettings(ctx, p, () -> {
-                        item.setEnable(HiddenChatsConfig.isEnabled());
-                        cb.onLabelChanged(resolveSummaryLabel(ctx, item.getKey()));
+                        cb.onLabelChanged(resolveSummaryLabel(ctx, Keys.HiddenChats));
                         boolean curStealth = HiddenChatsConfig.isStealthHiddenInSettings();
                         if (curStealth != lastStealth[0]) {
                             lastStealth[0] = curStealth;
@@ -509,7 +467,7 @@ public final class SettingsSheetRouter {
                     return GhostConfig.formatOptionsAndExceptionsSummary(active, 4, exceptions);
                 },
                 (ctx, item, p, cb) -> GhostModeSheet.show(ctx, p, () -> {
-                    cb.onLabelChanged(resolveSummaryLabel(ctx, item.getKey()));
+                    cb.onLabelChanged(resolveSummaryLabel(ctx, Keys.GhostMode));
                     if (ConfigManager.markReadAfterSend != null && ConfigManager.markReadAfterSend.isEnable()) {
                         cb.onNativeItemEnabled(ConfigManager.markReadAfterSend);
                     } else {
@@ -525,11 +483,10 @@ public final class SettingsSheetRouter {
                         Translator.get(Keys.BottomTabsHidden)),
                 (ctx, item, p, cb) -> BottomBarTabsSheet.show(ctx, p, () -> {
                     boolean customized = BottomBarTabsConfig.isCustomized();
-                    item.setEnable(customized);
-                    cb.onLabelChanged(resolveSummaryLabel(ctx, item.getKey()));
+                    cb.onLabelChanged(resolveSummaryLabel(ctx, Keys.BottomBarTabs));
                     HideBottomBarTabs.init();
                     if (customized) {
-                        cb.onNativeItemEnabled(item);
+                        if (item != null) cb.onNativeItemEnabled(item);
                     } else {
                         cb.onRefreshNativeChips();
                     }

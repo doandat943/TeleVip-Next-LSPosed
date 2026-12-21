@@ -1,10 +1,12 @@
 package com.magiii.televipnext.core.config;
 
 import java.util.List;
+import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
 
 /**
  * Pure core preference/hook descriptor backing a TeleVip Next feature toggle, choice picker,
- * sheet-configured module, or expandable switch group.
+ * custom-store feature module, or expandable switch group.
  *
  * <p>Contains zero UI layout markers (section headers, dividers, and footnotes live exclusively in
  * {@code SettingsScreenSchema}).
@@ -13,16 +15,19 @@ public class ConfigItem {
 
     public static final int SWITCH = 1,
             PICKER = 2,
-            SHEET = 3,
+            MODULE = 3,
             EXPANDABLE_SWITCH = 4;
 
     private final int type;
     private final String key;
     private final String intKey;
+    private final BooleanSupplier activeSupplier;
     private String value;
     private boolean restartRequired;
     private volatile boolean enable;
     private Runnable runnable;
+    private Runnable disableAction;
+    private Supplier<Object> restartSnapshotSupplier;
     private List<ConfigItem> children;
     private NativeFeatureTarget nativeTarget;
 
@@ -30,6 +35,7 @@ public class ConfigItem {
         this.type = type;
         this.key = key;
         this.intKey = key != null ? (key + "Int") : "nullInt";
+        this.activeSupplier = null;
         this.value = value;
         this.enable = enable;
         this.runnable = runnable;
@@ -39,6 +45,7 @@ public class ConfigItem {
         this.type = type;
         this.key = key;
         this.intKey = key != null ? (key + "Int") : "nullInt";
+        this.activeSupplier = null;
         this.restartRequired = restartRequired;
         this.enable = enable;
         this.runnable = runnable;
@@ -48,6 +55,7 @@ public class ConfigItem {
         this.type = type;
         this.key = key;
         this.intKey = key != null ? (key + "Int") : "nullInt";
+        this.activeSupplier = null;
         this.enable = enable;
         this.runnable = runnable;
     }
@@ -56,6 +64,7 @@ public class ConfigItem {
         this.type = type;
         this.key = key;
         this.intKey = key != null ? (key + "Int") : "nullInt";
+        this.activeSupplier = null;
         this.children = children;
         syncEnableFromChildren();
     }
@@ -64,6 +73,64 @@ public class ConfigItem {
         this.type = type;
         this.key = key;
         this.intKey = key != null ? (key + "Int") : "nullInt";
+        this.activeSupplier = null;
+    }
+
+    private ConfigItem(
+            int type,
+            String key,
+            boolean restartRequired,
+            BooleanSupplier activeSupplier,
+            Runnable runnable) {
+        this.type = type;
+        this.key = key;
+        this.intKey = key != null ? (key + "Int") : "nullInt";
+        this.restartRequired = restartRequired;
+        this.activeSupplier = activeSupplier;
+        this.enable = false;
+        this.runnable = runnable;
+    }
+
+    public static ConfigItem module(String key, BooleanSupplier activeSupplier, Runnable initRunnable) {
+        return module(key, false, activeSupplier, initRunnable);
+    }
+
+    public static ConfigItem module(
+            String key, boolean restartRequired, BooleanSupplier activeSupplier, Runnable initRunnable) {
+        return new ConfigItem(MODULE, key, restartRequired, activeSupplier, initRunnable);
+    }
+
+    public ConfigItem onDisable(Runnable disableAction) {
+        this.disableAction = disableAction;
+        return this;
+    }
+
+    public ConfigItem restartSnapshot(Supplier<Object> snapshotSupplier) {
+        this.restartSnapshotSupplier = snapshotSupplier;
+        return this;
+    }
+
+    public boolean hasDisableAction() {
+        return disableAction != null;
+    }
+
+    public void invokeDisableAction() {
+        if (disableAction != null) {
+            disableAction.run();
+        }
+    }
+
+    public Object readRestartSnapshot() {
+        if (restartSnapshotSupplier != null) {
+            return restartSnapshotSupplier.get();
+        }
+        if (type == SWITCH || type == MODULE) {
+            return Boolean.valueOf(isEnable());
+        }
+        if (type == PICKER) {
+            return Integer.valueOf(getIntValue());
+        }
+        return null;
     }
 
     public int getType() { return type; }
@@ -146,12 +213,18 @@ public class ConfigItem {
     }
 
     public boolean isEnable() {
+        if (activeSupplier != null) {
+            return activeSupplier.getAsBoolean();
+        }
         return enable;
     }
 
     public boolean isRestartRequired() { return restartRequired; }
 
     public void setEnable(boolean value) {
+        if (activeSupplier != null) {
+            return;
+        }
         this.enable = value;
         ConfigPreferences.putBoolean(key, value);
     }

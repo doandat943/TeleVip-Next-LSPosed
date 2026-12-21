@@ -204,7 +204,7 @@ public final class FeatureHookBootstrapper {
         if (ChatListHooks.isAnyFeatureEnabled()) {
             ensureHooked("ChatListHooks", ChatListHooks::init);
         }
-        if (ConfigManager.deletedMessages != null
+        if (ConfigManager.getItem(Keys.DeletedMessages) != null
                 && !ConfigManager.isShowDeletedAnyEnabled()
                 && VaultDatabase.hasExistingDatabase()) {
             ensureHooked("ShowDeletedMessages.menu", ShowDeletedMessages::initMenuHooks);

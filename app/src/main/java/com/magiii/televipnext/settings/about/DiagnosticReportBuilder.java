@@ -1132,7 +1132,7 @@ public final class DiagnosticReportBuilder {
                         continue;
                     }
 
-                    if (item.getType() == ConfigItem.PICKER || item.getType() == ConfigItem.SHEET) {
+                    if (item.getType() == ConfigItem.PICKER || item.getType() == ConfigItem.MODULE) {
                         addComplexFeatureSummary(active, item, key);
                     }
                 }

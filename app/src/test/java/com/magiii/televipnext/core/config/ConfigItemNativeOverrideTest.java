@@ -280,6 +280,25 @@ public class ConfigItemNativeOverrideTest {
     }
 
     @Test
+    public void moduleItemDelegatesActiveCheckAndDisableActionInMutualExclusion() {
+        NativeFeatureTarget nativeTarget = NativeFeatureTarget.fragment("com.example.MockModuleSettings").build();
+        boolean[] active = {true};
+        ConfigItem moduleItem = ConfigItem.module("MockModule", () -> active[0], null)
+                .onDisable(() -> active[0] = false)
+                .setNativeTarget(nativeTarget);
+
+        assertTrue(NativeMutualExclusionEngine.isItemActive(moduleItem));
+        assertTrue(moduleItem.isEnable());
+
+        ConfigManager.setAllowNativeClientFeatures(false);
+        Set<String> disabled = ConfigManager.reconcileMutualExclusion(
+                Collections.singletonList(moduleItem), t -> Boolean.TRUE);
+        assertTrue(disabled.contains("MockModule"));
+        assertFalse(active[0]);
+        assertFalse(NativeMutualExclusionEngine.isItemActive(moduleItem));
+    }
+
+    @Test
     public void entinyGramMarksNativeDuplicatesAndKeepsExclusiveFeaturesActive() {
         String[] nativeKeys = {
                 Keys.HideSeenPrivateChat, Keys.HideSeenChannel,

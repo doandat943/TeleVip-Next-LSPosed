@@ -1,6 +1,5 @@
 package com.magiii.televipnext.features.storage;
 
-import com.magiii.televipnext.core.config.ConfigManager;
 import com.magiii.televipnext.core.config.ConfigPreferences;
 import com.magiii.televipnext.core.config.JsonConfigStore;
 import com.magiii.televipnext.core.i18n.Keys;
@@ -73,9 +72,6 @@ public final class StoragePathConfig {
     public static void save(State state) {
         State norm = normalize(state);
         STORE.save(norm);
-        if (ConfigManager.storagePath != null) {
-            ConfigManager.storagePath.setEnable(norm.enabled);
-        }
     }
 
     public static void invalidateCache() {

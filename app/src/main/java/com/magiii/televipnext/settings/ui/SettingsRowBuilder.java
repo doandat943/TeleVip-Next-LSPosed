@@ -752,8 +752,8 @@ final class SettingsRowBuilder {
         LinearLayout wrapper = createRowWrapper(host, p, hideTopDivider);
         LinearLayout row = createBaseRow(host, p);
         String key = spec.key;
-        String subtitle = buildSubtitleText(item);
-        LinearLayout textCol = buildRowTextColumn(host, item, subtitle, p, 2f);
+        String subtitle = buildSubtitleText(key, item);
+        LinearLayout textCol = buildRowTextColumn(host, key, item, subtitle, p, 2f);
 
         TextView valTv = new TextView(host.context);
         valTv.setTextColor(p.tokens.accentText);
@@ -830,12 +830,22 @@ final class SettingsRowBuilder {
 
     private static LinearLayout buildRowTextColumn(
             SettingsActivity host, ConfigItem item, String subtitle, UiDesign.Palette p, float subTopMarginDp) {
+        return buildRowTextColumn(host, item.getKey(), item, subtitle, p, subTopMarginDp);
+    }
+
+    private static LinearLayout buildRowTextColumn(
+            SettingsActivity host,
+            String key,
+            ConfigItem item,
+            String subtitle,
+            UiDesign.Palette p,
+            float subTopMarginDp) {
         LinearLayout textCol = new LinearLayout(host.context);
         textCol.setOrientation(LinearLayout.VERTICAL);
         textCol.setGravity(host.isRtl ? Gravity.RIGHT : Gravity.LEFT);
 
         TextView titleTv = new TextView(host.context);
-        titleTv.setText(Translator.get(item.getKey()));
+        titleTv.setText(Translator.get(key));
         titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f);
         titleTv.setTextColor(p.textPrimary);
         titleTv.setGravity(host.isRtl ? Gravity.RIGHT : Gravity.LEFT);
@@ -855,10 +865,10 @@ final class SettingsRowBuilder {
             subLp.topMargin = host.dp(subTopMarginDp);
             textCol.addView(subTv, subLp);
         }
-        if (item.isRestartRequired()) {
+        if (item != null && item.isRestartRequired()) {
             attachRestartRequiredBadge(host, textCol, p);
         }
-        if (item.hasNativeEquivalent()) {
+        if (item != null && item.hasNativeEquivalent()) {
             host.nativeChipController.attachNativeHintChip(textCol, item, item.getNativeTarget(), p);
         }
         return textCol;
@@ -1042,8 +1052,12 @@ final class SettingsRowBuilder {
     }
 
     static String buildSubtitleText(ConfigItem item) {
-        String desc = Translator.getOrDefault(item.getKey() + "Desc", null);
-        if (desc == null || desc.isEmpty()) {
+        return item != null ? buildSubtitleText(item.getKey(), item) : null;
+    }
+
+    static String buildSubtitleText(String key, ConfigItem item) {
+        String desc = Translator.getOrDefault(key + "Desc", null);
+        if ((desc == null || desc.isEmpty()) && item != null) {
             desc = item.getValue();
         }
         return desc;

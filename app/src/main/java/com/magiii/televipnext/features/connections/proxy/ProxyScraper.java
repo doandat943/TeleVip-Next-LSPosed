@@ -7,7 +7,6 @@ import android.widget.TextView;
 
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
-import com.magiii.televipnext.core.config.ConfigManager;
 import com.magiii.televipnext.core.utils.HostApplicationContext;
 import com.magiii.televipnext.xposed.BaseMethodHook;
 import com.magiii.televipnext.xposed.HMethod;
@@ -1172,9 +1171,6 @@ public final class ProxyScraper {
         if (ctx == null) return;
         ProxyScraperSheet.show(ctx, () -> {
             boolean enabled = ProxyScraperConfig.isEnabled();
-            if (ConfigManager.proxyScraper != null) {
-                ConfigManager.proxyScraper.setEnable(enabled);
-            }
             if (enabled != (state.scrapeRow >= 0)) {
                 refreshProxyListActivity(activity, state);
             } else if (state.scrapeRow >= 0) {

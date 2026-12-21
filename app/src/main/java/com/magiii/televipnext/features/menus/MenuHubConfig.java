@@ -653,6 +653,18 @@ public final class MenuHubConfig {
         return countMainCustomizations(s) + countChatCustomizations(s) + countMessageCustomizations(s, msgCfg);
     }
 
+    public static boolean isCustomized() {
+        State hub = load();
+        MessageMenuConfig.State msgMenu = MessageMenuConfig.load();
+        if (countAllCustomizations(hub, msgMenu) > 0) {
+            return true;
+        }
+        return hub != null
+                && (hub.mainMenuMode != MODE_HUB
+                || hub.chatMenuMode != MODE_HUB
+                || hub.messageMenuMode != MODE_HUB);
+    }
+
     public static void resetAllCustomizations(State s, MessageMenuConfig.State msgCfg) {
         resetMainCustomizations(s);
         resetChatCustomizations(s);

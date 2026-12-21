@@ -92,14 +92,16 @@ public class FeatureHookBootstrapperTest {
         ConfigItem c1 = new ConfigItem(ConfigItem.SWITCH, "testChildOn", true, childOn::incrementAndGet);
         ConfigItem c2 = new ConfigItem(ConfigItem.SWITCH, "testChildOff", false, childOff::incrementAndGet);
         ConfigItem exp = new ConfigItem(ConfigItem.EXPANDABLE_SWITCH, "testGroup", Arrays.asList(c1, c2));
-        ConfigItem sh1 = new ConfigItem(ConfigItem.SHEET, "testSheetOn", true, sheetOn::incrementAndGet);
-        ConfigItem sh2 = new ConfigItem(ConfigItem.SHEET, "testSheetOff", false, sheetOff::incrementAndGet);
-        ConfigItem shNull = new ConfigItem(ConfigItem.SHEET, "testSheetNull", true, null);
+        boolean[] modOnBacking = {true};
+        boolean[] modOffBacking = {false};
+        ConfigItem modOn = ConfigItem.module("testModOn", () -> modOnBacking[0], sheetOn::incrementAndGet);
+        ConfigItem modOff = ConfigItem.module("testModOff", () -> modOffBacking[0], sheetOff::incrementAndGet);
+        ConfigItem modNull = ConfigItem.module("testModNull", () -> true, null);
         ConfigItem pk1 = new ConfigItem(ConfigItem.PICKER, "testPickerOn", false, pickerOn::incrementAndGet);
         ConfigItem pk2 = new ConfigItem(ConfigItem.PICKER, "testPickerOff", false, pickerOff::incrementAndGet);
 
         ConfigManager.pauseTeleVipHooks = new ConfigItem(ConfigItem.SWITCH, Keys.PauseTeleVipHooks, false, null);
-        ConfigManager.setItemsForTests(Arrays.asList(sw1, sw2, exp, sh1, sh2, shNull, pk1, pk2));
+        ConfigManager.setItemsForTests(Arrays.asList(sw1, sw2, exp, modOn, modOff, modNull, pk1, pk2));
 
         FeatureHookBootstrapper.syncToggleableFeatures();
 
@@ -111,5 +113,13 @@ public class FeatureHookBootstrapperTest {
         assertEquals(0, sheetOff.get());
         assertEquals(1, pickerOn.get());
         assertEquals(0, pickerOff.get());
+
+        // Live BooleanSupplier evaluation reflects store mutations without calling setEnable
+        modOffBacking[0] = true;
+        assertTrue(modOff.isEnable());
+        FeatureHookBootstrapper.syncToggleableFeatures();
+        assertEquals(1, sheetOff.get());
+        modOff.setEnable(false);
+        assertTrue(modOff.isEnable());
     }
 }

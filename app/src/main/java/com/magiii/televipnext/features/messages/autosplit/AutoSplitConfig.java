@@ -1,6 +1,5 @@
 package com.magiii.televipnext.features.messages.autosplit;
 
-import com.magiii.televipnext.core.config.ConfigManager;
 import com.magiii.televipnext.core.config.ConfigPreferences;
 import com.magiii.televipnext.core.config.JsonConfigStore;
 import com.magiii.televipnext.core.i18n.Keys;
@@ -65,9 +64,6 @@ public final class AutoSplitConfig {
     public static void save(State state) {
         State norm = normalize(state);
         STORE.save(norm);
-        if (ConfigManager.autoSplit != null) {
-            ConfigManager.autoSplit.setEnable(norm.enabled);
-        }
     }
 
     public static void invalidateCache() {

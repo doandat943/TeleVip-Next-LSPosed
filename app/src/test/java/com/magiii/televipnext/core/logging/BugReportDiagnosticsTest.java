@@ -399,7 +399,7 @@ public class BugReportDiagnosticsTest {
             CleanLinksConfig.setStateForTests(st);
 
             Set<String> active = new LinkedHashSet<>();
-            ConfigItem cleanItem = new ConfigItem(ConfigItem.SHEET, Keys.CleanLinks, true, null);
+            ConfigItem cleanItem = ConfigItem.module(Keys.CleanLinks, CleanLinksConfig::isEnabled, null);
             DiagnosticReportBuilder.addComplexFeatureSummary(active, cleanItem, Keys.CleanLinks);
             assertTrue(active.contains("CleanLinks (9/9)"));
 

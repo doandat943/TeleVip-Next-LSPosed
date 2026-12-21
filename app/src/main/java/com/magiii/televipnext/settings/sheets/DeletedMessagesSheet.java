@@ -164,9 +164,6 @@ public final class DeletedMessagesSheet {
                     if (scopeSwitches[i] != null) scopeSwitches[i].setChecked(enabled, true);
                 }
                 if (masterSwitchHolder[0] != null) masterSwitchHolder[0].setChecked(anyOn, true);
-                if (ConfigManager.deletedMessages != null) {
-                    ConfigManager.deletedMessages.setEnable(anyOn);
-                }
                 if (anyOn) {
                     ShowDeletedMessages.init();
                 }

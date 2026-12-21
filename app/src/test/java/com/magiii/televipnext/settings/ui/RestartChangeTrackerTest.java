@@ -111,4 +111,22 @@ public class RestartChangeTrackerTest {
         tracker.ensureBaselineCaptured(reopenedList);
         assertTrue(tracker.hasPendingChanges(reopenedList));
     }
+
+    @Test
+    public void tracksRestartRequiredModuleSnapshotChangesAndReverts() {
+        String[] snapshot = {"{\"enabled\":false}"};
+        ConfigItem customFontModule = ConfigItem.module("CustomFont", true, () -> true, null)
+                .restartSnapshot(() -> snapshot[0]);
+        List<ConfigItem> items = Collections.singletonList(customFontModule);
+
+        RestartChangeTracker tracker = new RestartChangeTracker();
+        tracker.captureBaseline(items);
+        assertFalse(tracker.hasPendingChanges(items));
+
+        snapshot[0] = "{\"enabled\":true,\"path\":\"foo.ttf\"}";
+        assertTrue(tracker.hasPendingChanges(items));
+
+        snapshot[0] = "{\"enabled\":false}";
+        assertFalse(tracker.hasPendingChanges(items));
+    }
 }

@@ -6,9 +6,6 @@ import com.magiii.televipnext.telegram.clients.ClientManager;
 import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
 import com.magiii.televipnext.core.utils.Utils;
 import com.magiii.televipnext.xposed.ReflectHelper;
-import com.magiii.televipnext.features.filters.MessageFilterConfig;
-import com.magiii.televipnext.features.storage.StoragePathConfig;
-import com.magiii.televipnext.features.ui.chatlist.BottomBarTabsConfig;
 import com.magiii.televipnext.core.i18n.Keys;
 
 import java.util.ArrayList;
@@ -102,26 +99,7 @@ public final class NativeMutualExclusionEngine {
         if (type == ConfigItem.PICKER) {
             return item.getIntValue() > 0;
         }
-        if (type == ConfigItem.SHEET) {
-            String key = item.getKey();
-            if (Keys.DeletedMessages.equals(key)) {
-                return ConfigManager.isShowDeletedAnyEnabled();
-            }
-            if (Keys.GhostMode.equals(key)) {
-                return (ConfigManager.markReadAfterSend != null && ConfigManager.markReadAfterSend.isEnable())
-                        || (ConfigManager.markReadOnReaction != null && ConfigManager.markReadOnReaction.isEnable())
-                        || (ConfigManager.ghostQuickToggle != null && ConfigManager.ghostQuickToggle.isEnable())
-                        || (ConfigManager.ghostChatIndicator != null && ConfigManager.ghostChatIndicator.isEnable());
-            }
-            if (Keys.BottomBarTabs.equals(key)) {
-                return BottomBarTabsConfig.isCustomized();
-            }
-            if (Keys.MessageFilters.equals(key)) {
-                return MessageFilterConfig.isEnabled();
-            }
-            if (Keys.StoragePath.equals(key)) {
-                return StoragePathConfig.isEnabled();
-            }
+        if (type == ConfigItem.MODULE) {
             return item.isEnable();
         }
         return false;
@@ -189,7 +167,6 @@ public final class NativeMutualExclusionEngine {
                 FeatureHookBootstrapper.refreshLiveUiForKey(item.getKey());
             }
             syncExpandableParents();
-            syncShowDeletedMaster();
             return true;
         }
         if (type == ConfigItem.EXPANDABLE_SWITCH) {
@@ -223,59 +200,21 @@ public final class NativeMutualExclusionEngine {
             }
             return true;
         }
-        if (type == ConfigItem.SHEET) {
-            String key = item.getKey();
-            if (Keys.DeletedMessages.equals(key)) {
-                boolean changed = false;
-                for (ConfigItem scope : new ConfigItem[]{
-                        ConfigManager.showDeletedPrivate,
-                        ConfigManager.showDeletedGroups,
-                        ConfigManager.showDeletedChannels}) {
-                    if (scope != null && scope.isEnable()) {
-                        scope.setEnable(false);
-                        changed = true;
-                    }
-                }
-                if (item.isEnable()) {
-                    item.setEnable(false);
-                    changed = true;
-                }
-                return changed;
-            }
-            if (Keys.BottomBarTabs.equals(key)) {
-                if (!BottomBarTabsConfig.isCustomized() && !item.isEnable()) return false;
-                BottomBarTabsConfig.resetToDefaults();
-                item.setEnable(false);
+        if (type == ConfigItem.MODULE) {
+            if (!item.isEnable()) return false;
+            if (item.hasDisableAction()) {
+                item.invokeDisableAction();
                 if (runHooks) {
-                    FeatureHookBootstrapper.refreshLiveUiForKey(key);
+                    FeatureHookBootstrapper.refreshLiveUiForKey(item.getKey());
                 }
                 return true;
             }
-            if (Keys.MessageFilters.equals(key)) {
-                if (!MessageFilterConfig.isEnabled() && !item.isEnable()) return false;
-                MessageFilterConfig.setEnabled(false);
-                item.setEnable(false);
-                if (runHooks) {
-                    FeatureHookBootstrapper.refreshLiveUiForKey(key);
-                }
-                return true;
+            item.setEnable(false);
+            if (runHooks) {
+                item.run();
+                FeatureHookBootstrapper.refreshLiveUiForKey(item.getKey());
             }
-            if (Keys.StoragePath.equals(key)) {
-                if (!StoragePathConfig.isEnabled() && !item.isEnable()) return false;
-                StoragePathConfig.State st = StoragePathConfig.load().copy();
-                st.enabled = false;
-                StoragePathConfig.save(st);
-                item.setEnable(false);
-                return true;
-            }
-            if (item.isEnable()) {
-                item.setEnable(false);
-                if (runHooks) {
-                    item.run();
-                    FeatureHookBootstrapper.refreshLiveUiForKey(key);
-                }
-                return true;
-            }
+            return true;
         }
         return false;
     }
@@ -334,7 +273,6 @@ public final class NativeMutualExclusionEngine {
             }
         }
         if (deletedScopeChanged) {
-            syncShowDeletedMaster();
             affectedKeys.add(Keys.DeletedMessages);
         }
         if (ConfigManager.markReadAfterSend != null
@@ -434,7 +372,6 @@ public final class NativeMutualExclusionEngine {
             }
         }
         if (deletedChanged) {
-            syncShowDeletedMaster();
             affectedKeys.add(Keys.DeletedMessages);
         }
         if (ConfigManager.markReadAfterSend != null && ConfigManager.markReadAfterSend.hasNativeEquivalent()
@@ -445,12 +382,6 @@ public final class NativeMutualExclusionEngine {
             }
         }
         return affectedKeys;
-    }
-
-    static void syncShowDeletedMaster() {
-        if (ConfigManager.deletedMessages != null) {
-            ConfigManager.deletedMessages.setEnable(ConfigManager.isShowDeletedAnyEnabled());
-        }
     }
 
     static void syncExpandableParents() {

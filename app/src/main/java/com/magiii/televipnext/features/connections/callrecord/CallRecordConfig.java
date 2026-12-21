@@ -1,7 +1,6 @@
 package com.magiii.televipnext.features.connections.callrecord;
 
 import com.google.gson.JsonObject;
-import com.magiii.televipnext.core.config.ConfigManager;
 import com.magiii.televipnext.core.config.JsonConfigStore;
 import com.magiii.televipnext.core.i18n.Keys;
 
@@ -80,9 +79,6 @@ public final class CallRecordConfig {
     public static void save(State state) {
         State norm = state != null ? state.copy() : new State();
         STORE.save(norm);
-        if (ConfigManager.callRecording != null) {
-            ConfigManager.callRecording.setEnable(norm.enabled);
-        }
     }
 
     public static boolean isEnabled() {

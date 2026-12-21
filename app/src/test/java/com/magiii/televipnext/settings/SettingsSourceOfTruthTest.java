@@ -295,10 +295,29 @@ public class SettingsSourceOfTruthTest {
         assertFalse("ConfigItem must not reintroduce DIVIDER", constantNames.contains("DIVIDER"));
         assertFalse("ConfigItem must not reintroduce INFO", constantNames.contains("INFO"));
         assertFalse("ConfigItem must not reintroduce TEXT", constantNames.contains("TEXT"));
+        assertFalse("ConfigItem must not reintroduce SHEET", constantNames.contains("SHEET"));
         assertTrue(constantNames.contains("SWITCH"));
         assertTrue(constantNames.contains("PICKER"));
-        assertTrue(constantNames.contains("SHEET"));
+        assertTrue(constantNames.contains("MODULE"));
         assertTrue(constantNames.contains("EXPANDABLE_SWITCH"));
+
+        String mutexSrc = new String(
+                Files.readAllBytes(resolveRepoFile("src/main/java/com/magiii/televipnext/core/config/NativeMutualExclusionEngine.java").toPath()),
+                StandardCharsets.UTF_8);
+        assertFalse("NativeMutualExclusionEngine must not import BottomBarTabsConfig",
+                mutexSrc.contains("BottomBarTabsConfig"));
+        assertFalse("NativeMutualExclusionEngine must not import MessageFilterConfig",
+                mutexSrc.contains("MessageFilterConfig"));
+        assertFalse("NativeMutualExclusionEngine must not import StoragePathConfig",
+                mutexSrc.contains("StoragePathConfig"));
+
+        String restartTrackerSrc = new String(
+                Files.readAllBytes(resolveRepoFile("src/main/java/com/magiii/televipnext/settings/ui/RestartChangeTracker.java").toPath()),
+                StandardCharsets.UTF_8);
+        assertFalse("RestartChangeTracker must not import CustomFontConfig",
+                restartTrackerSrc.contains("CustomFontConfig"));
+        assertFalse("RestartChangeTracker must not import Keys",
+                restartTrackerSrc.contains("com.magiii.televipnext.core.i18n.Keys"));
 
         String activitySrc = new String(
                 Files.readAllBytes(resolveRepoFile("src/main/java/com/magiii/televipnext/settings/ui/SettingsActivity.java").toPath()),

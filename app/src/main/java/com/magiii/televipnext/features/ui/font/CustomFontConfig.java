@@ -5,7 +5,6 @@ import android.content.SharedPreferences;
 
 import com.google.gson.Gson;
 import com.magiii.televipnext.core.utils.HostApplicationContext;
-import com.magiii.televipnext.core.config.ConfigManager;
 import com.magiii.televipnext.core.utils.MainThread;
 import com.magiii.televipnext.core.utils.Utils;
 
@@ -142,9 +141,6 @@ public final class CustomFontConfig {
                     ed.commit();
                 }
             } catch (Throwable ignored) {}
-        }
-        if (ConfigManager.customFont != null) {
-            ConfigManager.customFont.setEnable(norm.enabled && norm.hasAnyFont());
         }
     }
 

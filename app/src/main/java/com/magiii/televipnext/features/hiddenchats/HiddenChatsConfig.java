@@ -4,7 +4,6 @@ import android.content.Context;
 import android.content.SharedPreferences;
 
 import com.google.gson.Gson;
-import com.magiii.televipnext.core.config.ConfigManager;
 import com.magiii.televipnext.core.utils.Utils;
 
 import java.nio.charset.StandardCharsets;
@@ -157,9 +156,6 @@ public final class HiddenChatsConfig {
                 SharedPreferences sp = useCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
                 sp.edit().putString(KEY_STATE_JSON, GSON.toJson(norm)).apply();
             } catch (Throwable ignored) {}
-        }
-        if (ConfigManager.hiddenChats != null) {
-            ConfigManager.hiddenChats.setEnable(norm.enabled && norm.hasPinConfigured());
         }
     }
 

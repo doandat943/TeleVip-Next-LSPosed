@@ -1,7 +1,6 @@
 package com.magiii.televipnext.features.chats;
 
 import com.google.gson.JsonObject;
-import com.magiii.televipnext.core.config.ConfigManager;
 import com.magiii.televipnext.core.config.JsonConfigStore;
 import com.magiii.televipnext.core.i18n.Keys;
 
@@ -89,9 +88,6 @@ public final class ChatComposerConfig {
     public static void save(State state) {
         State norm = state != null ? state.copy() : new State();
         STORE.save(norm);
-        if (ConfigManager.chatComposer != null) {
-            ConfigManager.chatComposer.setEnable(norm.enabled);
-        }
     }
 
     public static boolean isEnabled() {

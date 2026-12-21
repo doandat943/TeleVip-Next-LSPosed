@@ -1,7 +1,6 @@
 package com.magiii.televipnext.features.media;
 
 import com.google.gson.JsonObject;
-import com.magiii.televipnext.core.config.ConfigManager;
 import com.magiii.televipnext.core.config.JsonConfigStore;
 import com.magiii.televipnext.core.i18n.Keys;
 
@@ -82,9 +81,6 @@ public final class PlaybackConfig {
     public static void save(State state) {
         State norm = state != null ? state.copy() : new State();
         STORE.save(norm);
-        if (ConfigManager.playback != null) {
-            ConfigManager.playback.setEnable(norm.enabled);
-        }
         PlaybackHooks.syncBestQualityPref();
     }
 

@@ -1,6 +1,5 @@
 package com.magiii.televipnext.features.privacy.links;
 
-import com.magiii.televipnext.core.config.ConfigManager;
 import com.magiii.televipnext.core.config.ConfigPreferences;
 import com.magiii.televipnext.core.config.JsonConfigStore;
 import com.magiii.televipnext.core.i18n.Keys;
@@ -90,9 +89,6 @@ public final class CleanLinksConfig {
     public static void save(State state) {
         State norm = state != null ? state.copy() : new State();
         STORE.save(norm);
-        if (ConfigManager.cleanLinks != null) {
-            ConfigManager.cleanLinks.setEnable(norm.enabled);
-        }
     }
 
     public static void invalidateCache() {
