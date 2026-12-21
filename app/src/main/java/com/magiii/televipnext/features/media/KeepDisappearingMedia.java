@@ -37,7 +37,7 @@ public class KeepDisappearingMedia {
                                 XposedCompat.hookAllMethods(chatActivityClass, readMethod, new BaseMethodHook() {
                                     @Override
                                     protected void beforeMethod(MethodHookParam param) {
-                                        if (shouldBlockReadReceipt(isPreventMediaEnabled(), isReportViewedKeepLocalEnabled())
+                                        if (isPreventMediaEnabled()
                                                 && param.args.length == 2 && param.args[1] instanceof Boolean) {
                                             param.setResult(null);
                                         }
@@ -53,7 +53,7 @@ public class KeepDisappearingMedia {
                                     protected void beforeMethod(MethodHookParam param) {
                                         boolean matchArgs = param.args.length == 1
                                                 || (param.args.length == 2 && chatActivityClass.isInstance(param.args[0]));
-                                        if (shouldBlockLocalDestruction(isPreventMediaEnabled(), isReportViewedKeepLocalEnabled())
+                                        if (isPreventMediaEnabled()
                                                 && matchArgs) {
                                             param.setResult(null);
                                         }
@@ -68,7 +68,7 @@ public class KeepDisappearingMedia {
                                 XposedCompat.hookAllMethods(secretViewerClass, closeMethod, new BaseMethodHook() {
                                     @Override
                                     protected void beforeMethod(MethodHookParam param) {
-                                        if (shouldBlockLocalDestruction(isPreventMediaEnabled(), isReportViewedKeepLocalEnabled())
+                                        if (isPreventMediaEnabled()
                                                 && param.args.length == 2
                                                 && param.args[0] instanceof Boolean && param.args[1] instanceof Boolean) {
                                             Object thisObject = param.thisObject;
@@ -118,27 +118,6 @@ public class KeepDisappearingMedia {
         return ConfigManager.keepDisappearingMedia != null && ConfigManager.keepDisappearingMedia.isEnable();
     }
 
-    public static boolean isReportViewedKeepLocalEnabled() {
-        return ConfigManager.secretMediaReportViewedKeepLocal != null
-                && ConfigManager.secretMediaReportViewedKeepLocal.isEnable();
-    }
-
-    /**
-     * Pure-Java policy for burn-after-reading split mode (FR-092):
-     * blocks the "viewed" read receipt only when KeepDisappearingMedia is ON and ReportViewedKeepLocal is OFF.
-     */
-    public static boolean shouldBlockReadReceipt(boolean preventMedia, boolean reportViewedKeepLocal) {
-        return preventMedia && !reportViewedKeepLocal;
-    }
-
-    /**
-     * Pure-Java policy: blocks local media deletion whenever either KeepDisappearingMedia or
-     * ReportViewedKeepLocal is active.
-     */
-    public static boolean shouldBlockLocalDestruction(boolean preventMedia, boolean reportViewedKeepLocal) {
-        return preventMedia || reportViewedKeepLocal;
-    }
-
     private static boolean hasMethodWithArgCount(Class<?> cls, String name, int argCount) {
         if (cls == null || name == null || name.isEmpty()) return false;
         for (Method m : cls.getDeclaredMethods()) {
@@ -159,7 +138,7 @@ public class KeepDisappearingMedia {
                     XposedCompat.hookAllMethods(msClass, createTaskMethod, new BaseMethodHook() {
                         @Override
                         protected void beforeMethod(MethodHookParam param) {
-                            if (shouldBlockLocalDestruction(isPreventMediaEnabled(), isReportViewedKeepLocalEnabled())
+                            if (isPreventMediaEnabled()
                                     || SecretMediaMarkViewed.filterProtectedSparseArray(param.args)) {
                                 param.setResult(null);
                             }
@@ -174,7 +153,7 @@ public class KeepDisappearingMedia {
                     XposedCompat.hookAllMethods(msClass, emptyTarget, new BaseMethodHook() {
                         @Override
                         protected void beforeMethod(MethodHookParam param) {
-                            if (shouldBlockLocalDestruction(isPreventMediaEnabled(), isReportViewedKeepLocalEnabled())
+                            if (isPreventMediaEnabled()
                                     || SecretMediaMarkViewed.filterProtectedMids(param.thisObject, param.args)) {
                                 param.setResult(null);
                             }
@@ -193,7 +172,7 @@ public class KeepDisappearingMedia {
                         @Override
                         protected void beforeMethod(MethodHookParam param) {
                             if (!matchesDiscriminator(param.thisObject, disc)) return;
-                            if (shouldBlockLocalDestruction(isPreventMediaEnabled(), isReportViewedKeepLocalEnabled())
+                            if (isPreventMediaEnabled()
                                     || SecretMediaMarkViewed.filterProtectedMids(param.thisObject, param.args)) {
                                 param.setResult(null);
                             }

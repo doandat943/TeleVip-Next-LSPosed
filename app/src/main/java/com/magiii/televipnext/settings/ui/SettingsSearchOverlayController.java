@@ -251,7 +251,6 @@ final class SettingsSearchOverlayController {
 
             for (UiOptionSpec opt : sheet.options) {
                 if (Keys.AllowNativeClientFeatures.equals(opt.titleKey) && !hasNativeForClient) continue;
-                if (Keys.DesignStudio.equals(sheet.id) && opt.id.startsWith("Glass") && !LiquidGlass.isSupported()) continue;
                 if (Keys.DesignStudio.equals(sheet.id) && "GlassHeader".equals(opt.id) && !LiquidGlass.isHeaderStyleSupported()) continue;
 
                 String canonicalKey = sheet.id + "." + opt.id;

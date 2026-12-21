@@ -173,7 +173,6 @@ public final class FeatureHookBootstrapper {
         if (isTeleVipPaused()) {
             return;
         }
-        boolean deferredLiquidGlass = false;
         for (ConfigItem item : ConfigManager.getItems()) {
             if (item == null) continue;
             if (item.getType() == ConfigItem.EXPANDABLE_SWITCH) {
@@ -189,10 +188,6 @@ public final class FeatureHookBootstrapper {
             }
             if (!item.hasRunnable()) continue;
             if (item.getType() == ConfigItem.PICKER) {
-                if (item == ConfigManager.liquidGlass) {
-                    deferredLiquidGlass = true;
-                    continue;
-                }
                 if (item.getIntValue() > 0) {
                     ensureHooked(item.getKey(), item::run);
                 }
@@ -220,7 +215,7 @@ public final class FeatureHookBootstrapper {
         ensureHooked("TelegramThemeEngine", TelegramThemeEngine::init);
         ensureHooked("ChatWallpaperEngine", ChatWallpaperEngine::init);
         ensureHooked("TelegramAtmosphereHook", TelegramAtmosphereHook::init);
-        if ((deferredLiquidGlass || ConfigManager.liquidGlass != null) && LiquidGlass.isSupported()) {
+        if (LiquidGlass.isSupported()) {
             ensureHooked("LiquidGlass", LiquidGlass::init);
         }
     }

@@ -461,6 +461,20 @@ public final class UiSheetSchema<S> {
                 ToIntFunction<S> selectedIndexGetter,
                 ObjIntConsumer<S> onSelectedIndex,
                 boolean withDivider) {
+            return chips(optionId, titleKey, descKey, null, labelsSupplier,
+                    selectedIndexGetter, onSelectedIndex, null, withDivider);
+        }
+
+        public CardBuilder<S> chips(
+                String optionId,
+                String titleKey,
+                String descKey,
+                Supplier<String> subtitleSupplier,
+                Supplier<String[]> labelsSupplier,
+                ToIntFunction<S> selectedIndexGetter,
+                ObjIntConsumer<S> onSelectedIndex,
+                java.util.function.IntPredicate isChipEnabled,
+                boolean withDivider) {
             final UiOptionSpec opt = descKey != null
                     ? UiOptionSpec.of(optionId, titleKey, descKey)
                     : UiOptionSpec.of(optionId, titleKey);
@@ -479,8 +493,9 @@ public final class UiSheetSchema<S> {
                         Runnable persist,
                         Runnable onChanged,
                         List<Runnable> refreshHooks) {
+                    String subtitle = subtitleSupplier != null ? subtitleSupplier.get() : null;
                     Runnable sync = ui.chips(
-                            card, opt,
+                            card, opt, subtitle,
                             labelsSupplier.get(),
                             () -> selectedIndexGetter.applyAsInt(state),
                             idx -> {
@@ -488,6 +503,7 @@ public final class UiSheetSchema<S> {
                                 ensureMasterEnabled.run();
                                 persist.run();
                             },
+                            isChipEnabled,
                             withDivider);
                     refreshHooks.add(sync);
                 }

@@ -26,6 +26,15 @@ public final class PrivacyShieldConfig {
     private static final int DURESS_HASH_BITS = 256;
     private static final SecureRandom SECURE_RANDOM = new SecureRandom();
 
+    public static final int GALLERY_CAMERA_DEFAULT = 0;
+    public static final int GALLERY_CAMERA_ON_TAP = 1;
+    public static final int GALLERY_CAMERA_HIDE = 2;
+
+    public static int sanitizeGalleryCameraMode(int mode) {
+        return (mode >= GALLERY_CAMERA_DEFAULT && mode <= GALLERY_CAMERA_HIDE)
+                ? mode : GALLERY_CAMERA_DEFAULT;
+    }
+
     public static final class State {
         public boolean enabled = false;
         public boolean disableAnalytics = true;
@@ -39,8 +48,7 @@ public final class PrivacyShieldConfig {
         public boolean blockMiniAppGeolocation = false;
         public boolean instantPasscodeLock = false;
         public boolean receiveOnlyMode = false;
-        public boolean galleryCameraOnTap = false;
-        public boolean hideGalleryCameraTile = false;
+        public int galleryCameraMode = GALLERY_CAMERA_DEFAULT;
         public boolean cameraRearLensDefault = false;
         public boolean dontShareNumberByDefault = false;
         public boolean dontNotifyContactsOnJoin = false;
@@ -62,8 +70,7 @@ public final class PrivacyShieldConfig {
             c.blockMiniAppGeolocation = this.blockMiniAppGeolocation;
             c.instantPasscodeLock = this.instantPasscodeLock;
             c.receiveOnlyMode = this.receiveOnlyMode;
-            c.galleryCameraOnTap = this.galleryCameraOnTap;
-            c.hideGalleryCameraTile = this.hideGalleryCameraTile;
+            c.galleryCameraMode = sanitizeGalleryCameraMode(this.galleryCameraMode);
             c.cameraRearLensDefault = this.cameraRearLensDefault;
             c.dontShareNumberByDefault = this.dontShareNumberByDefault;
             c.dontNotifyContactsOnJoin = this.dontNotifyContactsOnJoin;
@@ -86,8 +93,7 @@ public final class PrivacyShieldConfig {
             if (blockMiniAppGeolocation) n++;
             if (instantPasscodeLock) n++;
             if (receiveOnlyMode) n++;
-            if (galleryCameraOnTap) n++;
-            if (hideGalleryCameraTile) n++;
+            if (sanitizeGalleryCameraMode(galleryCameraMode) != GALLERY_CAMERA_DEFAULT) n++;
             if (cameraRearLensDefault) n++;
             if (dontShareNumberByDefault) n++;
             if (dontNotifyContactsOnJoin) n++;
@@ -211,8 +217,7 @@ public final class PrivacyShieldConfig {
         o.addProperty("blockMiniAppGeolocation", s.blockMiniAppGeolocation);
         o.addProperty("instantPasscodeLock", s.instantPasscodeLock);
         o.addProperty("receiveOnlyMode", s.receiveOnlyMode);
-        o.addProperty("galleryCameraOnTap", s.galleryCameraOnTap);
-        o.addProperty("hideGalleryCameraTile", s.hideGalleryCameraTile);
+        o.addProperty("galleryCameraMode", sanitizeGalleryCameraMode(s.galleryCameraMode));
         o.addProperty("cameraRearLensDefault", s.cameraRearLensDefault);
         o.addProperty("dontShareNumberByDefault", s.dontShareNumberByDefault);
         o.addProperty("dontNotifyContactsOnJoin", s.dontNotifyContactsOnJoin);
@@ -238,8 +243,16 @@ public final class PrivacyShieldConfig {
         s.blockMiniAppGeolocation = JsonConfigStore.optBool(o, "blockMiniAppGeolocation", false);
         s.instantPasscodeLock = JsonConfigStore.optBool(o, "instantPasscodeLock", false);
         s.receiveOnlyMode = JsonConfigStore.optBool(o, "receiveOnlyMode", false);
-        s.galleryCameraOnTap = JsonConfigStore.optBool(o, "galleryCameraOnTap", false);
-        s.hideGalleryCameraTile = JsonConfigStore.optBool(o, "hideGalleryCameraTile", false);
+        if (o.has("galleryCameraMode")) {
+            s.galleryCameraMode = sanitizeGalleryCameraMode(
+                    JsonConfigStore.optInt(o, "galleryCameraMode", GALLERY_CAMERA_DEFAULT));
+        } else if (JsonConfigStore.optBool(o, "hideGalleryCameraTile", false)) {
+            s.galleryCameraMode = GALLERY_CAMERA_HIDE;
+        } else if (JsonConfigStore.optBool(o, "galleryCameraOnTap", false)) {
+            s.galleryCameraMode = GALLERY_CAMERA_ON_TAP;
+        } else {
+            s.galleryCameraMode = GALLERY_CAMERA_DEFAULT;
+        }
         s.cameraRearLensDefault = JsonConfigStore.optBool(o, "cameraRearLensDefault", false);
         s.dontShareNumberByDefault = JsonConfigStore.optBool(o, "dontShareNumberByDefault", false);
         s.dontNotifyContactsOnJoin = JsonConfigStore.optBool(o, "dontNotifyContactsOnJoin", false);

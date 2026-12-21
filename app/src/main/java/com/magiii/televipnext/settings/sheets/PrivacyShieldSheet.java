@@ -34,6 +34,7 @@ import com.magiii.televipnext.design.uikit.UiSheetComponents;
 import com.magiii.televipnext.design.uikit.UiSheetScope;
 import com.magiii.televipnext.design.uikit.UiSheetSpec;
 import com.magiii.televipnext.design.components.UiVectorIcons;
+import android.view.View;
 /**
  * Bottom sheet for configuring TeleVip Next's Privacy Shield &amp; Anti-Telemetry suite.
  */
@@ -51,10 +52,8 @@ public final class PrivacyShieldSheet {
             UiOptionSpec.of("BlockMiniAppGeo", Keys.PrivacyShieldBlockMiniAppGeo, Keys.PrivacyShieldBlockMiniAppGeoDesc);
     private static final UiOptionSpec OPT_BYPASS_EMULATOR =
             UiOptionSpec.of("BypassEmulator", Keys.PrivacyShieldBypassEmulator, Keys.PrivacyShieldBypassEmulatorDesc);
-    private static final UiOptionSpec OPT_GALLERY_CAMERA_ON_TAP =
-            UiOptionSpec.of("GalleryCameraOnTap", Keys.PrivacyShieldGalleryCameraOnTap, Keys.PrivacyShieldGalleryCameraOnTapDesc);
-    private static final UiOptionSpec OPT_HIDE_CAMERA_TILE =
-            UiOptionSpec.of("HideCameraTile", Keys.PrivacyShieldHideCameraTile, Keys.PrivacyShieldHideCameraTileDesc);
+    private static final UiOptionSpec OPT_GALLERY_CAMERA =
+            UiOptionSpec.of("GalleryCamera", Keys.PrivacyShieldGalleryCamera, Keys.PrivacyShieldGalleryCameraDesc);
     private static final UiOptionSpec OPT_CAMERA_REAR_LENS =
             UiOptionSpec.of("CameraRearLens", Keys.PrivacyShieldCameraRearLens, Keys.PrivacyShieldCameraRearLensDesc);
     private static final UiOptionSpec OPT_DONT_SHARE_NUMBER =
@@ -88,8 +87,7 @@ public final class PrivacyShieldSheet {
                     OPT_SUPPRESS_SCREENSHOT,
                     OPT_BLOCK_MINI_APP_GEO,
                     OPT_BYPASS_EMULATOR,
-                    OPT_GALLERY_CAMERA_ON_TAP,
-                    OPT_HIDE_CAMERA_TILE,
+                    OPT_GALLERY_CAMERA,
                     OPT_CAMERA_REAR_LENS,
                     OPT_DONT_SHARE_NUMBER,
                     OPT_DONT_NOTIFY_CONTACTS,
@@ -123,8 +121,10 @@ public final class PrivacyShieldSheet {
 
             final UiDesign.PillSwitchView[] masterSwRef = new UiDesign.PillSwitchView[1];
             final LinearLayout[][] pagesRef = new LinearLayout[1][];
+            final Runnable[] syncRearLensRef = new Runnable[1];
             Runnable persistAndRefresh = () -> {
                 PrivacyShieldConfig.save(state);
+                if (syncRearLensRef[0] != null) syncRearLensRef[0].run();
                 ui.applyEnabledAlpha(state.enabled, pagesRef[0]);
                 if (onChanged != null) onChanged.run();
             };
@@ -169,12 +169,36 @@ public final class PrivacyShieldSheet {
             LinearLayout cameraCard = ui.card();
             ui.sectionHeader(cameraCard, Keys.PrivacyShieldCameraSection,
                     Color.rgb(52, 199, 89), UiVectorIcons.ICON_MEDIA);
-            ui.toggle(cameraCard, OPT_GALLERY_CAMERA_ON_TAP,
-                    () -> state.galleryCameraOnTap, v -> { if (v) ensureMasterEnabled.run(); state.galleryCameraOnTap = v; }, persistAndRefresh);
-            ui.toggle(cameraCard, OPT_HIDE_CAMERA_TILE,
-                    () -> state.hideGalleryCameraTile, v -> { if (v) ensureMasterEnabled.run(); state.hideGalleryCameraTile = v; }, persistAndRefresh);
-            ui.toggle(cameraCard, OPT_CAMERA_REAR_LENS,
+            ui.chips(cameraCard, OPT_GALLERY_CAMERA,
+                    Translator.get(Keys.PrivacyShieldGalleryCameraDesc),
+                    new String[]{
+                            Translator.get(Keys.PrivacyShieldGalleryCameraDefault),
+                            Translator.get(Keys.PrivacyShieldGalleryCameraOnTapMode),
+                            Translator.get(Keys.PrivacyShieldGalleryCameraDisabled)
+                    },
+                    () -> PrivacyShieldConfig.sanitizeGalleryCameraMode(state.galleryCameraMode),
+                    idx -> {
+                        int mode = PrivacyShieldConfig.sanitizeGalleryCameraMode(idx);
+                        if (mode != PrivacyShieldConfig.GALLERY_CAMERA_DEFAULT) ensureMasterEnabled.run();
+                        state.galleryCameraMode = mode;
+                        persistAndRefresh.run();
+                    },
+                    null,
+                    true);
+            UiDesign.PillSwitchView rearLensSw = ui.toggle(cameraCard, OPT_CAMERA_REAR_LENS,
                     () -> state.cameraRearLensDefault, v -> { if (v) ensureMasterEnabled.run(); state.cameraRearLensDefault = v; }, persistAndRefresh);
+            final View rearLensRow = rearLensSw.getParent() instanceof View ? (View) rearLensSw.getParent() : null;
+            syncRearLensRef[0] = () -> {
+                boolean camDisabled = PrivacyShieldConfig.sanitizeGalleryCameraMode(state.galleryCameraMode)
+                        == PrivacyShieldConfig.GALLERY_CAMERA_HIDE;
+                String baseDesc = Translator.get(Keys.PrivacyShieldCameraRearLensDesc);
+                String desc = camDisabled
+                        ? (baseDesc + "\n" + Translator.get(Keys.PrivacyShieldCameraRearLensDisabledHint))
+                        : baseDesc;
+                UiSheetComponents.setRowSubtitle(rearLensRow, desc);
+                UiSheetComponents.applyConditionDisabled(rearLensRow, camDisabled);
+            };
+            syncRearLensRef[0].run();
             ui.toggle(cameraCard, OPT_DONT_SHARE_NUMBER,
                     () -> state.dontShareNumberByDefault, v -> { if (v) ensureMasterEnabled.run(); state.dontShareNumberByDefault = v; }, persistAndRefresh);
             ui.toggle(cameraCard, OPT_DONT_NOTIFY_CONTACTS,
@@ -194,26 +218,53 @@ public final class PrivacyShieldSheet {
                     () -> state.disableIncomingSecretChats, v -> { if (v) ensureMasterEnabled.run(); state.disableIncomingSecretChats = v; }, persistAndRefresh);
             tc.pages[1].addView(draftsCard, UiSheetComponents.matchWrap());
 
+            final boolean passcodeConfigured = PrivacyShieldHooks.isTelegramPasscodeConfigured();
+            final String passcodeReason = Translator.get(Keys.PrivacyShieldRequiresPasscode);
+
             LinearLayout safetyCard = ui.card();
             ui.sectionHeader(safetyCard, Keys.PrivacyShieldSafetySection,
                     Color.rgb(235, 110, 90), UiVectorIcons.ICON_DEVICES);
-            ui.toggle(safetyCard, OPT_INSTANT_LOCK,
-                    () -> state.instantPasscodeLock, v -> { if (v) ensureMasterEnabled.run(); state.instantPasscodeLock = v; }, persistAndRefresh);
+            String instantLockDesc = passcodeConfigured
+                    ? Translator.get(OPT_INSTANT_LOCK.descKey)
+                    : (Translator.get(OPT_INSTANT_LOCK.descKey) + "\n" + passcodeReason);
+            UiDesign.PillSwitchView instantLockSw = ui.toggleText(
+                    safetyCard, OPT_INSTANT_LOCK.id,
+                    Translator.get(OPT_INSTANT_LOCK.titleKey), instantLockDesc,
+                    () -> passcodeConfigured && state.instantPasscodeLock,
+                    v -> {
+                        if (!passcodeConfigured) return;
+                        if (v) ensureMasterEnabled.run();
+                        state.instantPasscodeLock = v;
+                    },
+                    persistAndRefresh, true);
+            if (!passcodeConfigured && instantLockSw.getParent() instanceof View) {
+                UiSheetComponents.applyConditionDisabled((View) instantLockSw.getParent(), true);
+            }
             ui.toggle(safetyCard, OPT_RECEIVE_ONLY,
                     () -> state.receiveOnlyMode, v -> { if (v) ensureMasterEnabled.run(); state.receiveOnlyMode = v; }, persistAndRefresh);
 
             final TextView[] duressValueRef = new TextView[1];
-            duressValueRef[0] = ui.value(
+            String duressDesc = passcodeConfigured
+                    ? Translator.get(OPT_DURESS_PIN.descKey)
+                    : (Translator.get(OPT_DURESS_PIN.descKey) + "\n" + passcodeReason);
+            duressValueRef[0] = ui.valueText(
                     safetyCard,
-                    OPT_DURESS_PIN,
-                    formatDuressStatus(state),
-                    () -> showDuressPinDialog(activity, sheet, state, duressValueRef[0], dismissed, duressBusy, () -> {
-                        if (state.duressPinHash != null && !state.duressPinHash.isEmpty()) {
-                            ensureMasterEnabled.run();
-                        }
-                        persistAndRefresh.run();
-                    }),
+                    OPT_DURESS_PIN.id,
+                    Translator.get(OPT_DURESS_PIN.titleKey),
+                    duressDesc,
+                    passcodeConfigured ? formatDuressStatus(state) : Translator.get(Keys.SettingUnavailable),
+                    passcodeConfigured
+                            ? () -> showDuressPinDialog(activity, sheet, state, duressValueRef[0], dismissed, duressBusy, () -> {
+                                if (state.duressPinHash != null && !state.duressPinHash.isEmpty()) {
+                                    ensureMasterEnabled.run();
+                                }
+                                persistAndRefresh.run();
+                            })
+                            : null,
                     true);
+            if (!passcodeConfigured && duressValueRef[0].getParent() instanceof View) {
+                UiSheetComponents.applyConditionDisabled((View) duressValueRef[0].getParent(), true);
+            }
             tc.pages[2].addView(safetyCard, UiSheetComponents.matchWrap());
 
             LinearLayout accountsCard = ui.card();

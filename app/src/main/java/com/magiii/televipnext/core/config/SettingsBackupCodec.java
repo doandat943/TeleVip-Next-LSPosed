@@ -133,7 +133,6 @@ public final class SettingsBackupCodec {
         allow(Keys.UnlockContentSaving, ValueType.BOOLEAN, CAT_CHATS);
         allow(Keys.SecretMediaSave, ValueType.BOOLEAN, CAT_CHATS);
         allow(Keys.KeepDisappearingMedia, ValueType.BOOLEAN, CAT_CHATS);
-        allow(Keys.SecretMediaReportViewedKeepLocal, ValueType.BOOLEAN, CAT_CHATS);
         allow(Keys.EnableSavingStories, ValueType.BOOLEAN, CAT_CHATS);
         allow(Keys.EnableVoiceMessageSaving, ValueType.BOOLEAN, CAT_CHATS);
         allow(Keys.MediaFileSize, ValueType.BOOLEAN, CAT_CHATS);

@@ -76,6 +76,31 @@ public class ConfigItemNativeOverrideTest {
     }
 
     @Test
+    public void unsupportedChildIsDisabledAndExcludedFromExpandableCounts() {
+        ConfigItem supportedEnabled = new ConfigItem(ConfigItem.SWITCH, "SupportedOn", true, null);
+        ConfigItem unsupportedEnabled = new ConfigItem(ConfigItem.SWITCH, "UnsupportedOn", true, null)
+                .supportedWhen(() -> false, Keys.DisablePredictiveBackRequiresAndroid14);
+
+        assertFalse(unsupportedEnabled.isSupported());
+        assertFalse(unsupportedEnabled.isEnable());
+        assertEquals(Keys.DisablePredictiveBackRequiresAndroid14, unsupportedEnabled.getUnsupportedReasonKey());
+
+        ConfigItem parent = new ConfigItem(
+                ConfigItem.EXPANDABLE_SWITCH,
+                "GesturesGroup",
+                Arrays.asList(supportedEnabled, unsupportedEnabled));
+
+        assertEquals(1, parent.getActiveSwitchChildCount());
+        assertEquals(1, parent.getEnabledActiveSwitchChildCount());
+        assertTrue(parent.isEnable());
+
+        supportedEnabled.setEnable(false);
+        parent.syncEnableFromChildren();
+        assertEquals(0, parent.getEnabledActiveSwitchChildCount());
+        assertFalse(parent.isEnable());
+    }
+
+    @Test
     public void registryHasAnyForClientMatchesClientsWithAndWithoutNativeFeatures() {
         ClientManager.Client[] noNativeClients = {
                 ClientManager.Client.Telegram,

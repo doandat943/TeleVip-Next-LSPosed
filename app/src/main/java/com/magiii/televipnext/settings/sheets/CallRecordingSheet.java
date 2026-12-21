@@ -8,6 +8,7 @@ import com.magiii.televipnext.design.components.UiVectorIcons;
 import com.magiii.televipnext.design.uikit.UiDesign;
 import com.magiii.televipnext.design.uikit.UiSheetSchema;
 import com.magiii.televipnext.design.uikit.UiSheetSpec;
+import com.magiii.televipnext.features.connections.callrecord.CallAudioEncoder;
 import com.magiii.televipnext.features.connections.callrecord.CallRecordConfig;
 import com.magiii.televipnext.features.connections.callrecord.CallRecordingStorage;
 
@@ -37,12 +38,27 @@ public final class CallRecordingSheet {
                             false))
             .card(Keys.CallRecordAudioSection, 0xFFFF4D7E, UiVectorIcons.ICON_MEDIA, c -> c
                     .chips("Format", Keys.CallRecordFormat, null,
+                            () -> CallAudioEncoder.isOpusSupported()
+                                    ? null
+                                    : Translator.get(Keys.CallRecordFormatOpusRequiresAndroid10),
                             () -> new String[]{
                                     Translator.get(Keys.CallRecordFormatM4a),
                                     Translator.get(Keys.CallRecordFormatOpus)
                             },
-                            s -> CallRecordConfig.sanitizeFormat(s.format),
-                            (s, idx) -> s.format = CallRecordConfig.sanitizeFormat(idx),
+                            s -> {
+                                int fmt = CallRecordConfig.sanitizeFormat(s.format);
+                                return (fmt == CallRecordConfig.FORMAT_OPUS && !CallAudioEncoder.isOpusSupported())
+                                        ? CallRecordConfig.FORMAT_M4A
+                                        : fmt;
+                            },
+                            (s, idx) -> {
+                                int fmt = CallRecordConfig.sanitizeFormat(idx);
+                                if (fmt == CallRecordConfig.FORMAT_OPUS && !CallAudioEncoder.isOpusSupported()) {
+                                    return;
+                                }
+                                s.format = fmt;
+                            },
+                            idx -> idx != CallRecordConfig.FORMAT_OPUS || CallAudioEncoder.isOpusSupported(),
                             false)
                     .chips("Mix", Keys.CallRecordMix, null,
                             () -> new String[]{

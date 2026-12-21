@@ -25,8 +25,12 @@ public final class SettingsScreenSchema {
 
     public enum Visibility {
         ALWAYS,
-        HIDDEN_CHATS_VISIBLE,
-        BOTTOM_BAR_TABS_SUPPORTED
+        HIDDEN_CHATS_VISIBLE
+    }
+
+    public enum SupportCondition {
+        ALWAYS,
+        BOTTOM_BAR_TABS
     }
 
     public static final class ConfirmSpec {
@@ -59,7 +63,8 @@ public final class SettingsScreenSchema {
         public final String key;
         public final Kind kind;
         public final Visibility visibility;
-        public final String dependsOnKey;
+        public final SupportCondition supportCondition;
+        public final String unsupportedReasonKey;
         public final ConfirmSpec confirmBeforeEnable;
         public final List<String> pickerOptionKeys;
         public final boolean customPickerDialog;
@@ -71,7 +76,8 @@ public final class SettingsScreenSchema {
                 String key,
                 Kind kind,
                 Visibility visibility,
-                String dependsOnKey,
+                SupportCondition supportCondition,
+                String unsupportedReasonKey,
                 ConfirmSpec confirmBeforeEnable,
                 List<String> pickerOptionKeys,
                 boolean customPickerDialog,
@@ -81,7 +87,8 @@ public final class SettingsScreenSchema {
             this.key = key;
             this.kind = kind;
             this.visibility = visibility != null ? visibility : Visibility.ALWAYS;
-            this.dependsOnKey = dependsOnKey;
+            this.supportCondition = supportCondition != null ? supportCondition : SupportCondition.ALWAYS;
+            this.unsupportedReasonKey = unsupportedReasonKey;
             this.confirmBeforeEnable = confirmBeforeEnable;
             this.pickerOptionKeys = pickerOptionKeys != null
                     ? Collections.unmodifiableList(pickerOptionKeys)
@@ -93,46 +100,46 @@ public final class SettingsScreenSchema {
         }
 
         public static RowSpec toggle(String key) {
-            return new RowSpec(key, Kind.SWITCH, Visibility.ALWAYS, null, null, null, false, null, null, 0);
+            return new RowSpec(key, Kind.SWITCH, Visibility.ALWAYS, SupportCondition.ALWAYS, null, null, null, false, null, null, 0);
         }
 
         public static RowSpec group(String key) {
-            return new RowSpec(key, Kind.EXPANDABLE_GROUP, Visibility.ALWAYS, null, null, null, false, null, null, 0);
+            return new RowSpec(key, Kind.EXPANDABLE_GROUP, Visibility.ALWAYS, SupportCondition.ALWAYS, null, null, null, false, null, null, 0);
         }
 
         public static RowSpec picker(String key, String... optionKeys) {
-            return new RowSpec(key, Kind.INLINE_PICKER, Visibility.ALWAYS, null, null,
+            return new RowSpec(key, Kind.INLINE_PICKER, Visibility.ALWAYS, SupportCondition.ALWAYS, null, null,
                     Arrays.asList(optionKeys), false, null, null, 0);
         }
 
         public static RowSpec textInput(String key, String inputHintKey, String defaultBadgeKey, int maxInputLength) {
-            return new RowSpec(key, Kind.TEXT_INPUT, Visibility.ALWAYS, null, null,
+            return new RowSpec(key, Kind.TEXT_INPUT, Visibility.ALWAYS, SupportCondition.ALWAYS, null, null,
                     null, false, inputHintKey, defaultBadgeKey, maxInputLength);
         }
 
         public static RowSpec sheet(String sheetId) {
-            return new RowSpec(sheetId, Kind.SHEET, Visibility.ALWAYS, null, null, null, false, null, null, 0);
+            return new RowSpec(sheetId, Kind.SHEET, Visibility.ALWAYS, SupportCondition.ALWAYS, null, null, null, false, null, null, 0);
         }
 
         public RowSpec visibleWhen(Visibility v) {
-            return new RowSpec(key, kind, v, dependsOnKey, confirmBeforeEnable, pickerOptionKeys,
+            return new RowSpec(key, kind, v, supportCondition, unsupportedReasonKey, confirmBeforeEnable, pickerOptionKeys,
                     customPickerDialog, inputHintKey, defaultBadgeKey, maxInputLength);
         }
 
-        public RowSpec dependsOn(String parentKey) {
-            return new RowSpec(key, kind, visibility, parentKey, confirmBeforeEnable, pickerOptionKeys,
+        public RowSpec supportedWhen(SupportCondition condition, String reasonKey) {
+            return new RowSpec(key, kind, visibility, condition, reasonKey, confirmBeforeEnable, pickerOptionKeys,
                     customPickerDialog, inputHintKey, defaultBadgeKey, maxInputLength);
         }
 
         public RowSpec confirmBeforeEnable(
                 String titleKey, String messageKey, String confirmBtnKey, boolean restartHostAfterConfirm) {
-            return new RowSpec(key, kind, visibility, dependsOnKey,
+            return new RowSpec(key, kind, visibility, supportCondition, unsupportedReasonKey,
                     new ConfirmSpec(titleKey, messageKey, confirmBtnKey, restartHostAfterConfirm),
                     pickerOptionKeys, customPickerDialog, inputHintKey, defaultBadgeKey, maxInputLength);
         }
 
         public RowSpec withCustomPickerDialog() {
-            return new RowSpec(key, kind, visibility, dependsOnKey, confirmBeforeEnable, pickerOptionKeys,
+            return new RowSpec(key, kind, visibility, supportCondition, unsupportedReasonKey, confirmBeforeEnable, pickerOptionKeys,
                     true, inputHintKey, defaultBadgeKey, maxInputLength);
         }
     }
@@ -272,7 +279,8 @@ public final class SettingsScreenSchema {
                                         Keys.BottomTabsDefault, CustomAppTitle.MAX_LENGTH),
                                 RowSpec.sheet(Keys.ChatScreen),
                                 RowSpec.sheet(Keys.ChatList),
-                                RowSpec.sheet(Keys.BottomBarTabs).visibleWhen(Visibility.BOTTOM_BAR_TABS_SUPPORTED),
+                                RowSpec.sheet(Keys.BottomBarTabs)
+                                        .supportedWhen(SupportCondition.BOTTOM_BAR_TABS, Keys.BottomBarTabsUnsupported),
                                 RowSpec.group(Keys.HideFloatingButtons),
                                 RowSpec.group(Keys.HideStories)
                         )),
@@ -392,20 +400,24 @@ public final class SettingsScreenSchema {
     /** Single runtime evaluator for conditional visibility shared by UI rendering and Search. */
     public static boolean isVisible(Visibility visibility) {
         if (visibility == null || visibility == Visibility.ALWAYS) return true;
-        switch (visibility) {
-            case HIDDEN_CHATS_VISIBLE:
-                return !HiddenChatsConfig.isStealthHiddenInSettings();
-            case BOTTOM_BAR_TABS_SUPPORTED:
-                return HideBottomBarTabs.isSupported();
-            default:
-                return true;
+        if (visibility == Visibility.HIDDEN_CHATS_VISIBLE) {
+            return !HiddenChatsConfig.isStealthHiddenInSettings();
         }
+        return true;
+    }
+
+    /** Single runtime evaluator for conditional support (shown grayed-out instead of hidden). */
+    public static boolean isSupported(SupportCondition condition) {
+        if (condition == null || condition == SupportCondition.ALWAYS) return true;
+        if (condition == SupportCondition.BOTTOM_BAR_TABS) {
+            return HideBottomBarTabs.isSupported();
+        }
+        return true;
     }
 
     /** Evaluates whether a sheet ID is currently visible in Settings (shared with Search indexing). */
     public static boolean isSheetVisible(String sheetId) {
         if (Keys.HiddenChats.equals(sheetId)) return isVisible(Visibility.HIDDEN_CHATS_VISIBLE);
-        if (Keys.BottomBarTabs.equals(sheetId)) return isVisible(Visibility.BOTTOM_BAR_TABS_SUPPORTED);
         return true;
     }
 }

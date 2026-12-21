@@ -35,6 +35,8 @@ public final class UiSheetComponents {
     public static final int BUTTON_ACCENT_SOFT = 4;
 
     private static final int TAG_EXPAND_RUNNER = 0x5456_4558;
+    private static final int TAG_CONDITION_DISABLED = 0x5456_C0D1;
+    private static final int TAG_ROW_SUBTITLE = 0x5456_5355;
 
     /**
      * Descriptor for one child toggle inside an {@link ExpandableSwitchGroup}.
@@ -215,11 +217,41 @@ public final class UiSheetComponents {
     }
 
     /**
+     * Marks a row or chip subtree as disabled due to an unmet runtime/device condition.
+     * Subsequent {@link #setGroupInteractive(View, boolean)} calls with {@code true} preserve this
+     * disabled state so toggling a sheet master switch ON never re-enables unmet controls.
+     */
+    public static void applyConditionDisabled(View view, boolean disabled) {
+        if (view == null) return;
+        view.setTag(TAG_CONDITION_DISABLED, disabled ? Boolean.TRUE : null);
+        view.setAlpha(disabled ? 0.45f : 1f);
+        setGroupInteractiveInternal(view, !disabled, true);
+    }
+
+    public static void setRowSubtitle(View row, String subtitle) {
+        if (row == null) return;
+        View sub = row.findViewWithTag(TAG_ROW_SUBTITLE);
+        if (sub instanceof TextView) {
+            TextView tv = (TextView) sub;
+            boolean hasText = subtitle != null && !subtitle.isEmpty();
+            tv.setText(hasText ? subtitle : "");
+            tv.setVisibility(hasText ? View.VISIBLE : View.GONE);
+        }
+    }
+
+    /**
      * Recursively toggles interactivity on a dimmed view subtree so nested switches and
      * sliders ignore touch events while their controlling master switch is OFF.
      */
     public static void setGroupInteractive(View view, boolean enabled) {
+        setGroupInteractiveInternal(view, enabled, false);
+    }
+
+    private static void setGroupInteractiveInternal(View view, boolean enabled, boolean ignoreConditionTag) {
         if (view == null) return;
+        if (enabled && !ignoreConditionTag && Boolean.TRUE.equals(view.getTag(TAG_CONDITION_DISABLED))) {
+            return;
+        }
         if (view instanceof UiDesign.PillSwitchView) {
             ((UiDesign.PillSwitchView) view).setDisabled(!enabled);
             return;
@@ -235,7 +267,7 @@ public final class UiSheetComponents {
         if (view instanceof ViewGroup) {
             ViewGroup vg = (ViewGroup) view;
             for (int i = 0; i < vg.getChildCount(); i++) {
-                setGroupInteractive(vg.getChildAt(i), enabled);
+                setGroupInteractiveInternal(vg.getChildAt(i), enabled, false);
             }
         }
     }
@@ -388,6 +420,7 @@ public final class UiSheetComponents {
 
         if (desc != null && !desc.isEmpty()) {
             TextView subTv = new TextView(ctx);
+            subTv.setTag(TAG_ROW_SUBTITLE);
             subTv.setText(desc);
             subTv.setTextColor(p.textSecondary);
             subTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
@@ -507,6 +540,7 @@ public final class UiSheetComponents {
 
         if (desc != null && !desc.isEmpty()) {
             TextView subTv = new TextView(ctx);
+            subTv.setTag(TAG_ROW_SUBTITLE);
             subTv.setText(desc);
             subTv.setTextColor(p.textSecondary);
             subTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
@@ -756,6 +790,23 @@ public final class UiSheetComponents {
             IntGetter selectedIdxGetter,
             IntSetter onSelected,
             boolean withDivider) {
+        return addChipSelectorRow(ctx, p, mediumTf, rtl, card, label, null, labels,
+                selectedIdxGetter, onSelected, null, withDivider);
+    }
+
+    public static Runnable addChipSelectorRow(
+            Context ctx,
+            UiDesign.Palette p,
+            Typeface mediumTf,
+            boolean rtl,
+            LinearLayout card,
+            String label,
+            String subtitle,
+            String[] labels,
+            IntGetter selectedIdxGetter,
+            IntSetter onSelected,
+            java.util.function.IntPredicate isChipEnabled,
+            boolean withDivider) {
         if (withDivider) {
             card.addView(createDivider(ctx, p));
         }
@@ -774,11 +825,25 @@ public final class UiSheetComponents {
             box.addView(titleTv, matchWrap());
         }
 
+        if (subtitle != null && !subtitle.isEmpty()) {
+            TextView subTv = new TextView(ctx);
+            subTv.setTag(TAG_ROW_SUBTITLE);
+            subTv.setText(subtitle);
+            subTv.setTextColor(p.textSecondary);
+            subTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+            subTv.setLineSpacing(dp(ctx, 1.5f), 1.0f);
+            subTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
+            subTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+            LinearLayout.LayoutParams subLp = matchWrap();
+            subLp.topMargin = dp(ctx, 2);
+            box.addView(subTv, subLp);
+        }
+
         LinearLayout chipRow = new LinearLayout(ctx);
         chipRow.setOrientation(LinearLayout.HORIZONTAL);
         chipRow.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
         LinearLayout.LayoutParams crLp = matchWrap();
-        if (label != null && !label.isEmpty()) {
+        if ((label != null && !label.isEmpty()) || (subtitle != null && !subtitle.isEmpty())) {
             crLp.topMargin = dp(ctx, 8);
         }
 
@@ -787,11 +852,16 @@ public final class UiSheetComponents {
         final Runnable sync = () -> {
             int sel = selectedIdxGetter.get();
             for (int i = 0; i < chips.length; i++) {
-                styleSelectChip(ctx, p, mediumTf, chips[i], i == sel);
+                boolean enabled = isChipEnabled == null || isChipEnabled.test(i);
+                styleSelectChip(ctx, p, mediumTf, chips[i], enabled && i == sel);
+                if (!enabled) {
+                    applyConditionDisabled(chips[i], true);
+                }
             }
         };
         for (int i = 0; i < labels.length; i++) {
             final int idx = i;
+            boolean enabled = isChipEnabled == null || isChipEnabled.test(idx);
             TextView chip = new TextView(ctx);
             chip.setText(labels[i]);
             chip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.8f);
@@ -801,15 +871,19 @@ public final class UiSheetComponents {
             chip.setEllipsize(TextUtils.TruncateAt.END);
             chip.setMinimumHeight(dp(ctx, 40));
             chip.setPadding(dp(ctx, 6), dp(ctx, 9), dp(ctx, 6), dp(ctx, 9));
-            chip.setForeground(UiDesign.createPillRippleOverlay(p.ripple, chipRadius));
-            UiDesign.attachPressScale(chip);
-            chip.setOnClickListener(v -> {
-                if (selectedIdxGetter.get() != idx) {
-                    v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
-                }
-                onSelected.set(idx);
-                sync.run();
-            });
+            if (enabled) {
+                chip.setForeground(UiDesign.createPillRippleOverlay(p.ripple, chipRadius));
+                UiDesign.attachPressScale(chip);
+                chip.setOnClickListener(v -> {
+                    if (selectedIdxGetter.get() != idx) {
+                        v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+                    }
+                    onSelected.set(idx);
+                    sync.run();
+                });
+            } else {
+                applyConditionDisabled(chip, true);
+            }
             chips[i] = chip;
 
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);

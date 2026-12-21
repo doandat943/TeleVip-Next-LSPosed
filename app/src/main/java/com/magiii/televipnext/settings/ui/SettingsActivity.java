@@ -103,7 +103,6 @@ public class SettingsActivity {
     private View atmosphereHeaderDecor;
 
     final Map<String, Runnable> rowUiSyncRunners = new HashMap<>();
-    final Map<String, List<Runnable>> dependentRowSyncRunners = new HashMap<>();
 
     public SettingsActivity(Context context) {
         this.context = context;
@@ -126,7 +125,6 @@ public class SettingsActivity {
                         if (sync != null) {
                             sync.run();
                         }
-                        SettingsRowBuilder.notifyDependentRows(SettingsActivity.this, k);
                     }
                 }
                 updateHeaderRestartIndicator();
@@ -212,7 +210,6 @@ public class SettingsActivity {
         clearTransientFeedback();
         nativeChipController.clear();
         rowUiSyncRunners.clear();
-        dependentRowSyncRunners.clear();
         if (updateListener != null) {
             UpdateManager.removeListener(updateListener);
             updateListener = null;
@@ -385,7 +382,6 @@ public class SettingsActivity {
         headerTopExtraPx = 0;
         atmosphereHeaderDecor = null;
         rowUiSyncRunners.clear();
-        dependentRowSyncRunners.clear();
         for (int i = 0; i < TAB_COUNT; i++) {
             tabScrollViews[i] = null;
             tabContainers[i] = null;

@@ -6,7 +6,7 @@ import com.magiii.televipnext.core.i18n.Keys;
 
 /**
  * Pure-Java configuration store for Clean Tracking Links, ClearURLs custom rules,
- * Redirect Unwrapping, External Browser, No Telegram Auto Sign-In, Safe Link Preview,
+ * Redirect Unwrapping, No Telegram Auto Sign-In, Safe Link Preview,
  * and Social Link Preview Fixer backed by {@link JsonConfigStore}.
  */
 public final class CleanLinksConfig {
@@ -29,7 +29,7 @@ public final class CleanLinksConfig {
             .mirrorEnabled(s -> s.enabled)
             .build();
 
-    public static final int TOTAL_FEATURES = 9;
+    public static final int TOTAL_FEATURES = 8;
 
     public static final class State {
         public boolean enabled = false;
@@ -39,7 +39,6 @@ public final class CleanLinksConfig {
         public boolean safeLinkPreview = true;
         public boolean unwrapRedirects = true;
         public boolean cleanOnPaste = false;
-        public boolean openLinksExternally = false;
         public boolean noTelegramAutoSignIn = false;
         public boolean fixLinkPreviews = false;
         public String linkPreviewRules = LinkPreviewFixer.DEFAULT_RULES;
@@ -53,7 +52,6 @@ public final class CleanLinksConfig {
             s.safeLinkPreview = this.safeLinkPreview;
             s.unwrapRedirects = this.unwrapRedirects;
             s.cleanOnPaste = this.cleanOnPaste;
-            s.openLinksExternally = this.openLinksExternally;
             s.noTelegramAutoSignIn = this.noTelegramAutoSignIn;
             s.fixLinkPreviews = this.fixLinkPreviews;
             s.linkPreviewRules = this.linkPreviewRules != null
@@ -69,7 +67,6 @@ public final class CleanLinksConfig {
             if (safeLinkPreview) n++;
             if (unwrapRedirects) n++;
             if (cleanOnPaste) n++;
-            if (openLinksExternally) n++;
             if (noTelegramAutoSignIn) n++;
             if (fixLinkPreviews) n++;
             return n;

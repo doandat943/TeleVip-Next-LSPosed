@@ -16,7 +16,7 @@ import java.nio.ByteOrder;
  * Hardware {@link MediaCodec} + {@link MediaMuxer} encoder writing {@code .m4a} (AAC-LC)
  * or {@code .ogg} (Opus on Android 10+ when an Opus encoder is available).
  */
-final class CallAudioEncoder implements CallAudioMixer.Sink {
+public final class CallAudioEncoder implements CallAudioMixer.Sink {
 
     private static final int AAC_MONO_BITRATE = 64_000;
     private static final int AAC_STEREO_BITRATE = 96_000;
@@ -35,7 +35,7 @@ final class CallAudioEncoder implements CallAudioMixer.Sink {
     private boolean wrote = false;
     private long framesEncoded = 0L;
 
-    static boolean isOpusSupported() {
+    public static boolean isOpusSupported() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return false;
         try {
             MediaFormat fmt = buildFormat(CallRecordConfig.FORMAT_OPUS, 1);

@@ -1135,6 +1135,9 @@ public final class DiagnosticReportBuilder {
                     }
                 }
             }
+            if (LiquidGlass.isSupported()) {
+                addComplexFeatureSummary(active, null, Keys.LiquidGlass);
+            }
         } catch (Throwable ignored) {}
         activeOut.addAll(active);
         nativeOut.addAll(nativeSet);

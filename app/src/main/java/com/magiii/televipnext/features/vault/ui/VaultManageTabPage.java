@@ -24,6 +24,7 @@ import com.magiii.televipnext.core.i18n.Translator;
 import com.magiii.televipnext.core.logging.Logger;
 import com.magiii.televipnext.design.uikit.UiWrapFlowLayout;
 import com.magiii.televipnext.ui.RestartTrampolineActivity;
+import com.magiii.televipnext.core.utils.BiometricSupport;
 import com.magiii.televipnext.core.utils.DownloadsFileWriter;
 import com.magiii.televipnext.core.utils.MainThread;
 import com.magiii.televipnext.features.vault.VaultBackupCodec;
@@ -219,12 +220,13 @@ final class VaultManageTabPage {
         final UiDesign.PillSwitchView[] secureSwHolder = new UiDesign.PillSwitchView[1];
         final UiValuePickerRow.Handle[] autoLockHandle = new UiValuePickerRow.Handle[1];
 
+        final boolean bioAvailable = BiometricSupport.isAvailable(activity);
         final Runnable[] renderSecurityControls = new Runnable[1];
         renderSecurityControls[0] = () -> {
             VaultLockConfig.State st = VaultLockConfig.load(activity);
             boolean enabled = st.enabled && st.hasPinConfigured();
             if (lockSwHolder[0] != null) lockSwHolder[0].setChecked(enabled, false);
-            if (bioSwHolder[0] != null) bioSwHolder[0].setChecked(st.biometricEnabled, false);
+            if (bioSwHolder[0] != null) bioSwHolder[0].setChecked(bioAvailable && st.biometricEnabled, false);
             if (secureSwHolder[0] != null) secureSwHolder[0].setChecked(st.flagSecureEnabled, false);
             lockDetailsWrap.setVisibility(enabled ? View.VISIBLE : View.GONE);
 
@@ -268,16 +270,24 @@ final class VaultManageTabPage {
                 null,
                 false);
 
-        bioSwHolder[0] = ui.toggle(
-                lockDetailsWrap, VaultSheet.OPT_LOCK_BIOMETRIC,
-                () -> VaultLockConfig.load(activity).biometricEnabled,
+        String bioDesc = bioAvailable
+                ? Translator.get(VaultSheet.OPT_LOCK_BIOMETRIC.descKey)
+                : (Translator.get(VaultSheet.OPT_LOCK_BIOMETRIC.descKey) + "\n" + Translator.get(Keys.BiometricUnavailableReason));
+        bioSwHolder[0] = ui.toggleText(
+                lockDetailsWrap, VaultSheet.OPT_LOCK_BIOMETRIC.id,
+                Translator.get(VaultSheet.OPT_LOCK_BIOMETRIC.titleKey), bioDesc,
+                () -> bioAvailable && VaultLockConfig.load(activity).biometricEnabled,
                 val -> {
+                    if (!bioAvailable) return;
                     VaultLockConfig.State updated = VaultLockConfig.load(activity).copy();
                     updated.biometricEnabled = val;
                     VaultLockConfig.save(activity, updated);
                 },
                 null,
                 true);
+        if (!bioAvailable && bioSwHolder[0].getParent() instanceof View) {
+            UiSheetComponents.applyConditionDisabled((View) bioSwHolder[0].getParent(), true);
+        }
         secureSwHolder[0] = ui.toggle(
                 lockDetailsWrap, VaultSheet.OPT_LOCK_FLAG_SECURE,
                 () -> VaultLockConfig.load(activity).flagSecureEnabled,

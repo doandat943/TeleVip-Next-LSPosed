@@ -262,8 +262,9 @@ public class SettingsSourceOfTruthTest {
                         assertTrue("Missing en.json default badge: " + row.defaultBadgeKey, en.containsKey(row.defaultBadgeKey));
                     }
                 }
-                if (row.dependsOnKey != null) {
-                    assertTrue("Missing en.json dependency key: " + row.dependsOnKey, en.containsKey(row.dependsOnKey));
+                if (row.unsupportedReasonKey != null) {
+                    assertTrue("Missing en.json unsupported reason key: " + row.unsupportedReasonKey,
+                            en.containsKey(row.unsupportedReasonKey));
                 }
                 if (row.confirmBeforeEnable != null) {
                     assertTrue(en.containsKey(row.confirmBeforeEnable.titleKey));

@@ -30,6 +30,8 @@ public class ConfigItem {
     private Supplier<Object> restartSnapshotSupplier;
     private List<ConfigItem> children;
     private NativeFeatureTarget nativeTarget;
+    private BooleanSupplier supportedSupplier;
+    private String unsupportedReasonKey;
 
     public ConfigItem(int type, String key, String value, boolean enable, Runnable runnable) {
         this.type = type;
@@ -148,6 +150,20 @@ public class ConfigItem {
         return this;
     }
 
+    public ConfigItem supportedWhen(BooleanSupplier supportedSupplier, String unsupportedReasonKey) {
+        this.supportedSupplier = supportedSupplier;
+        this.unsupportedReasonKey = unsupportedReasonKey;
+        return this;
+    }
+
+    public boolean isSupported() {
+        return supportedSupplier == null || supportedSupplier.getAsBoolean();
+    }
+
+    public String getUnsupportedReasonKey() {
+        return unsupportedReasonKey;
+    }
+
     public void syncEnableFromChildren() {
         if (children == null || type != EXPANDABLE_SWITCH) return;
         this.enable = getEnabledActiveSwitchChildCount() > 0;
@@ -157,7 +173,7 @@ public class ConfigItem {
         if (children == null) return 0;
         int count = 0;
         for (ConfigItem child : children) {
-            if (child != null && child.getType() == SWITCH) {
+            if (child != null && child.getType() == SWITCH && child.isSupported()) {
                 count++;
             }
         }
@@ -168,7 +184,7 @@ public class ConfigItem {
         if (children == null) return 0;
         int count = 0;
         for (ConfigItem child : children) {
-            if (child != null && child.getType() == SWITCH && child.isEnable()) {
+            if (child != null && child.getType() == SWITCH && child.isSupported() && child.isEnable()) {
                 count++;
             }
         }
@@ -213,6 +229,9 @@ public class ConfigItem {
     }
 
     public boolean isEnable() {
+        if (!isSupported()) {
+            return false;
+        }
         if (activeSupplier != null) {
             return activeSupplier.getAsBoolean();
         }

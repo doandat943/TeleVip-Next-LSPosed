@@ -463,17 +463,27 @@ public final class PrivacyShieldHooks {
         });
     }
 
-    private static void triggerImmediatePasscodeLock() {
+    public static boolean isTelegramPasscodeConfigured() {
         try {
             Class<?> scCls = ClassLoad.getClass(ClassNames.SHARED_CONFIG, Utils.classLoader, false);
-            if (scCls == null) return;
+            if (scCls == null) return false;
             String hashName = Obfuscate.getFieldName("SharedConfig", "passcodeHash");
             Field hashF = ReflectHelper.findFieldIfExists(scCls, hashName);
             if (hashF == null) hashF = ReflectHelper.findFieldIfExists(scCls, "passcodeHash");
-            if (hashF == null) return;
+            if (hashF == null) return false;
             hashF.setAccessible(true);
             Object hashVal = hashF.get(null);
-            if (!(hashVal instanceof String) || ((String) hashVal).isEmpty()) return;
+            return (hashVal instanceof String) && !((String) hashVal).isEmpty();
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    private static void triggerImmediatePasscodeLock() {
+        try {
+            if (!isTelegramPasscodeConfigured()) return;
+            Class<?> scCls = ClassLoad.getClass(ClassNames.SHARED_CONFIG, Utils.classLoader, false);
+            if (scCls == null) return;
 
             String lockedName = Obfuscate.getFieldName("SharedConfig", "appLocked");
             Field lockedF = ReflectHelper.findFieldIfExists(scCls, lockedName);
@@ -517,7 +527,8 @@ public final class PrivacyShieldHooks {
                             CAMERA_TAP_UNLOCKED.remove(param.thisObject);
                         }
                         PrivacyShieldConfig.State cfg = PrivacyShieldConfig.load();
-                        if (cfg.enabled && cfg.cameraRearLensDefault) {
+                        int camMode = PrivacyShieldConfig.sanitizeGalleryCameraMode(cfg.galleryCameraMode);
+                        if (cfg.enabled && cfg.cameraRearLensDefault && camMode != PrivacyShieldConfig.GALLERY_CAMERA_HIDE) {
                             enforceRearCameraPreference();
                         }
                     }
@@ -548,7 +559,8 @@ public final class PrivacyShieldHooks {
                     @Override
                     protected void beforeMethod(MethodHookParam param) {
                         PrivacyShieldConfig.State cfg = PrivacyShieldConfig.load();
-                        if (cfg.enabled && cfg.cameraRearLensDefault) {
+                        int camMode = PrivacyShieldConfig.sanitizeGalleryCameraMode(cfg.galleryCameraMode);
+                        if (cfg.enabled && cfg.cameraRearLensDefault && camMode != PrivacyShieldConfig.GALLERY_CAMERA_HIDE) {
                             enforceRearCameraPreference();
                         }
                         if (param.thisObject != null) {
@@ -572,13 +584,14 @@ public final class PrivacyShieldHooks {
                 protected void beforeMethod(MethodHookParam param) {
                     PrivacyShieldConfig.State cfg = PrivacyShieldConfig.load();
                     if (!cfg.enabled) return;
+                    int camMode = PrivacyShieldConfig.sanitizeGalleryCameraMode(cfg.galleryCameraMode);
                     boolean isExplicitRequest = param.args != null && param.args.length > 0
                             && Boolean.TRUE.equals(param.args[0]);
-                    if (cfg.hideGalleryCameraTile) {
+                    if (camMode == PrivacyShieldConfig.GALLERY_CAMERA_HIDE) {
                         param.setResult(null);
                         return;
                     }
-                    if (cfg.galleryCameraOnTap) {
+                    if (camMode == PrivacyShieldConfig.GALLERY_CAMERA_ON_TAP) {
                         if (isExplicitRequest) {
                             if (param.thisObject != null) {
                                 CAMERA_TAP_UNLOCKED.put(param.thisObject, Boolean.TRUE);

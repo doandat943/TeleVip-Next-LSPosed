@@ -5,7 +5,6 @@ import android.app.Dialog;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
-import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -158,14 +157,6 @@ public final class CleanLinksHooks {
                             if (cleaned != null && !cleaned.equals(urlStr)) {
                                 urlStr = cleaned;
                                 param.args[1] = Uri.parse(cleaned);
-                            }
-                        }
-
-                        if (cfg.openLinksExternally && shouldForceExternalBrowser(urlStr)) {
-                            if (openViaExternalBrowser(browserCls, (Context) param.args[0], urlStr)) {
-                                proceedToOriginal = false;
-                                param.setResult(null);
-                                return;
                             }
                         }
                     } catch (Throwable t) {
@@ -642,71 +633,6 @@ public final class CleanLinksHooks {
     public static boolean isSecretChatDialogId(long dialogId) {
         return (dialogId & 0x4000000000000000L) != 0L
                 && (dialogId & 0x8000000000000000L) == 0L;
-    }
-
-    /**
-     * Returns {@code true} when an HTTP(S) URL is an ordinary external web page (never Telegram
-     * deep links, sign-in OAuth, Fragment, or payment hosts) eligible for external-browser routing.
-     */
-    public static boolean shouldForceExternalBrowser(String url) {
-        if (url == null || url.isEmpty()) return false;
-        int schemeEnd;
-        if (url.regionMatches(true, 0, "https://", 0, 8)) schemeEnd = 8;
-        else if (url.regionMatches(true, 0, "http://", 0, 7)) schemeEnd = 7;
-        else return false;
-        String host = UrlCleaner.extractHost(url, schemeEnd);
-        if (host == null || host.isEmpty()) return false;
-        if (UrlCleaner.matchesDomain(host, "t.me")
-                || UrlCleaner.matchesDomain(host, "telegram.org")
-                || UrlCleaner.matchesDomain(host, "telegram.me")
-                || UrlCleaner.matchesDomain(host, "telegram.dog")
-                || UrlCleaner.matchesDomain(host, "tx.me")
-                || UrlCleaner.matchesDomain(host, "fragment.com")) {
-            return false;
-        }
-        return true;
-    }
-
-    private static boolean openViaExternalBrowser(Class<?> browserCls, Context ctx, String url) {
-        if (ctx == null || url == null || url.isEmpty()) return false;
-        Method m = findExternalBrowserMethod(browserCls);
-        if (m != null) {
-            try {
-                m.setAccessible(true);
-                BYPASS_PREVIEW.set(Boolean.TRUE);
-                m.invoke(null, ctx, url, Boolean.FALSE, null);
-                return true;
-            } catch (Throwable ignored) {
-            } finally {
-                BYPASS_PREVIEW.remove();
-            }
-        }
-        // Fallback when R8 renames/inlines all Browser.openInExternalBrowser overloads
-        try {
-            Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
-            intent.addCategory(Intent.CATEGORY_BROWSABLE);
-            if (!(ctx instanceof Activity)) {
-                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            }
-            ctx.startActivity(intent);
-            return true;
-        } catch (Throwable ignored) {
-            return false;
-        }
-    }
-
-    static Method findExternalBrowserMethod(Class<?> browserCls) {
-        if (browserCls == null) return null;
-        String extName = Obfuscate.getMethodName("Browser", "openInExternalBrowser");
-        String[] candidates = (extName != null && !extName.isEmpty() && !"openInExternalBrowser".equals(extName))
-                ? new String[]{extName, "openInExternalBrowser"}
-                : new String[]{"openInExternalBrowser"};
-        for (String name : candidates) {
-            Method m4 = ReflectHelper.findMethodExactIfExists(
-                    browserCls, name, Context.class, String.class, boolean.class, String.class);
-            if (m4 != null && Modifier.isStatic(m4.getModifiers())) return m4;
-        }
-        return null;
     }
 
     private static List<UrlCleaner.EntityRange> extractEntityRanges(List<?> entities) {

@@ -79,7 +79,12 @@ final class SettingsRowBuilder {
         titleTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
         textCol.addView(titleTv);
 
+        boolean supported = item.isSupported();
         String subtitle = buildSubtitleText(item);
+        if (!supported && item.getUnsupportedReasonKey() != null) {
+            String reason = Translator.get(item.getUnsupportedReasonKey());
+            subtitle = (subtitle != null && !subtitle.isEmpty()) ? (subtitle + "\n" + reason) : reason;
+        }
         if (subtitle != null && !subtitle.isEmpty()) {
             TextView subTv = new TextView(host.context);
             subTv.setText(subtitle);
@@ -93,14 +98,14 @@ final class SettingsRowBuilder {
             subLp.topMargin = host.dp(2.5f);
             textCol.addView(subTv, subLp);
         }
-        if (item.isRestartRequired()) {
+        if (supported && item.isRestartRequired()) {
             attachRestartRequiredBadge(host, textCol, p);
         }
-        if (item.hasNativeEquivalent()) {
+        if (supported && item.hasNativeEquivalent()) {
             host.nativeChipController.attachNativeHintChip(textCol, item, item.getNativeTarget(), p);
         }
 
-        UiDesign.PillSwitchView sw = new UiDesign.PillSwitchView(host.context, item.isEnable(), p);
+        UiDesign.PillSwitchView sw = new UiDesign.PillSwitchView(host.context, supported && item.isEnable(), p);
         LinearLayout.LayoutParams textLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
         LinearLayout.LayoutParams swLp = new LinearLayout.LayoutParams(host.dp(48), host.dp(28));
         if (host.isRtl) {
@@ -114,55 +119,51 @@ final class SettingsRowBuilder {
         }
 
         final String itemKey = item.getKey();
-        if (itemKey != null) {
-            host.rowUiSyncRunners.put(itemKey, () -> {
-                sw.setChecked(item.isEnable(), true);
-                notifyDependentRows(host, itemKey);
-            });
+        if (supported && itemKey != null) {
+            host.rowUiSyncRunners.put(itemKey, () -> sw.setChecked(item.isEnable(), true));
         }
 
-        final String dependsOnKey = spec != null ? spec.dependsOnKey : null;
-        if (dependsOnKey != null) {
-            bindDependentSwitch(host, row, sw, dependsOnKey, () -> {
-                ConfigItem parent = ConfigManager.getItem(dependsOnKey);
-                return parent != null && parent.isEnable();
+        if (!supported) {
+            sw.setDisabled(true);
+            row.setAlpha(0.45f);
+            row.setEnabled(false);
+            row.setClickable(false);
+            row.setBackground(null);
+        } else {
+            final SettingsScreenSchema.ConfirmSpec confirmSpec = spec != null ? spec.confirmBeforeEnable : null;
+            row.setOnClickListener(v -> {
+                if (sw.isDisabled()) return;
+                boolean next = !sw.isChecked();
+                if (confirmSpec != null && next) {
+                    new UiDialog.Builder(host.context)
+                            .setTitle(Translator.get(confirmSpec.titleKey))
+                            .setMessage(Translator.get(confirmSpec.messageKey))
+                            .setPositiveButton(Translator.get(confirmSpec.confirmBtnKey), () -> {
+                                sw.setChecked(true, true);
+                                sw.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+                                item.setEnable(true);
+                                item.run();
+                                if (confirmSpec.restartHostAfterConfirm) {
+                                    RestartTrampolineActivity.restartHost(Utils.getCurrentActivity());
+                                }
+                            })
+                            .setNegativeButton(Translator.get(Keys.Cancel), null)
+                            .show();
+                    return;
+                }
+                sw.setChecked(next, true);
+                sw.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+                item.setEnable(next);
+                DiagnosticLogBuffer.recordBreadcrumbDefault("Toggle", itemKey + "=" + next);
+                item.run();
+                if (next) {
+                    host.nativeChipController.onTeleVipItemEnabled(item);
+                } else {
+                    host.nativeChipController.refreshNativeChipStates();
+                }
+                host.updateHeaderRestartIndicator();
             });
         }
-
-        final SettingsScreenSchema.ConfirmSpec confirmSpec = spec != null ? spec.confirmBeforeEnable : null;
-        row.setOnClickListener(v -> {
-            if (sw.isDisabled()) return;
-            boolean next = !sw.isChecked();
-            if (confirmSpec != null && next) {
-                new UiDialog.Builder(host.context)
-                        .setTitle(Translator.get(confirmSpec.titleKey))
-                        .setMessage(Translator.get(confirmSpec.messageKey))
-                        .setPositiveButton(Translator.get(confirmSpec.confirmBtnKey), () -> {
-                            sw.setChecked(true, true);
-                            sw.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
-                            item.setEnable(true);
-                            item.run();
-                            if (confirmSpec.restartHostAfterConfirm) {
-                                RestartTrampolineActivity.restartHost(Utils.getCurrentActivity());
-                            }
-                        })
-                        .setNegativeButton(Translator.get(Keys.Cancel), null)
-                        .show();
-                return;
-            }
-            sw.setChecked(next, true);
-            sw.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
-            item.setEnable(next);
-            DiagnosticLogBuffer.recordBreadcrumbDefault("Toggle", itemKey + "=" + next);
-            item.run();
-            if (next) {
-                host.nativeChipController.onTeleVipItemEnabled(item);
-            } else {
-                host.nativeChipController.refreshNativeChipStates();
-            }
-            notifyDependentRows(host, itemKey);
-            host.updateHeaderRestartIndicator();
-        });
 
         SettingsDeepLinkHooks.attachCopyLongClick(
                 row, host.context, itemKey, Translator.get(itemKey),
@@ -302,7 +303,7 @@ final class SettingsRowBuilder {
             if (children != null) {
                 for (int i = 0; i < children.size(); i++) {
                     ConfigItem c = children.get(i);
-                    if (c == null || c.getType() != ConfigItem.SWITCH) continue;
+                    if (c == null || c.getType() != ConfigItem.SWITCH || !c.isSupported()) continue;
                     boolean on = c.isEnable();
                     if (on) count++;
                     if (childSwitches[i] != null) childSwitches[i].setChecked(on, true);
@@ -347,7 +348,12 @@ final class SettingsRowBuilder {
                 childTitle.setGravity(host.isRtl ? Gravity.RIGHT : Gravity.LEFT);
                 childTitle.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
                 cTextCol.addView(childTitle);
+                boolean childSupported = child.isSupported();
                 String childSub = buildSubtitleText(child);
+                if (!childSupported && child.getUnsupportedReasonKey() != null) {
+                    String reason = Translator.get(child.getUnsupportedReasonKey());
+                    childSub = (childSub != null && !childSub.isEmpty()) ? (childSub + "\n" + reason) : reason;
+                }
                 if (childSub != null && !childSub.isEmpty()) {
                     TextView childSubTv = new TextView(host.context);
                     childSubTv.setText(childSub);
@@ -361,16 +367,16 @@ final class SettingsRowBuilder {
                     csLp.topMargin = host.dp(2f);
                     cTextCol.addView(childSubTv, csLp);
                 }
-                if (child.isRestartRequired()) {
+                if (childSupported && child.isRestartRequired()) {
                     attachRestartRequiredBadge(host, cTextCol, p);
                 }
-                if (child.hasNativeEquivalent()) {
+                if (childSupported && child.hasNativeEquivalent()) {
                     host.nativeChipController.attachNativeHintChip(cTextCol, child, child.getNativeTarget(), p);
                 }
 
-                UiDesign.PillSwitchView childSw = new UiDesign.PillSwitchView(host.context, child.isEnable(), p);
+                UiDesign.PillSwitchView childSw = new UiDesign.PillSwitchView(host.context, childSupported && child.isEnable(), p);
                 childSwitches[i] = childSw;
-                if (child.getKey() != null) {
+                if (childSupported && child.getKey() != null) {
                     host.rowUiSyncRunners.put(child.getKey(), syncExpandableUi);
                 }
                 LinearLayout.LayoutParams cTextLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
@@ -385,27 +391,35 @@ final class SettingsRowBuilder {
                     childRow.addView(childSw, cSwLp);
                 }
 
-                childRow.setOnClickListener(v -> {
-                    boolean next = !childSw.isChecked();
-                    child.setEnable(next);
-                    DiagnosticLogBuffer.recordBreadcrumbDefault("Toggle", child.getKey() + "=" + next);
-                    syncExpandableUi.run();
-                    childSw.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
-                    child.run();
-                    if (next) {
-                        host.nativeChipController.onTeleVipItemEnabled(child);
-                    } else {
-                        host.nativeChipController.refreshNativeChipStates();
-                    }
-                    host.updateHeaderRestartIndicator();
-                });
+                if (!childSupported) {
+                    childSw.setDisabled(true);
+                    childRow.setAlpha(0.45f);
+                    childRow.setEnabled(false);
+                    childRow.setClickable(false);
+                    childRow.setBackground(null);
+                } else {
+                    childRow.setOnClickListener(v -> {
+                        boolean next = !childSw.isChecked();
+                        child.setEnable(next);
+                        DiagnosticLogBuffer.recordBreadcrumbDefault("Toggle", child.getKey() + "=" + next);
+                        syncExpandableUi.run();
+                        childSw.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+                        child.run();
+                        if (next) {
+                            host.nativeChipController.onTeleVipItemEnabled(child);
+                        } else {
+                            host.nativeChipController.refreshNativeChipStates();
+                        }
+                        host.updateHeaderRestartIndicator();
+                    });
+                }
 
                 SettingsDeepLinkHooks.attachCopyLongClick(
                         childRow, host.context, child.getKey(), Translator.get(child.getKey()),
                         msg -> host.showFloatingToast(msg, 2100L));
                 childrenContainer.addView(childRow);
                 host.searchController.registerSearchEntry(child.getKey(), childRow, Translator.get(child.getKey()),
-                        buildSubtitleText(child), parentItem.getKey(), null);
+                        childSub, parentItem.getKey(), null);
             }
         }
 
@@ -417,7 +431,7 @@ final class SettingsRowBuilder {
             if (children != null) {
                 for (int i = 0; i < children.size(); i++) {
                     ConfigItem c = children.get(i);
-                    if (c.getType() != ConfigItem.SWITCH) continue;
+                    if (c.getType() != ConfigItem.SWITCH || !c.isSupported()) continue;
                     c.setEnable(next);
                     c.run();
                     if (childSwitches[i] != null) childSwitches[i].setChecked(next, true);
@@ -752,8 +766,15 @@ final class SettingsRowBuilder {
         LinearLayout wrapper = createRowWrapper(host, p, hideTopDivider);
         LinearLayout row = createBaseRow(host, p);
         String key = spec.key;
+        boolean supported = spec == null || SettingsScreenSchema.isSupported(spec.supportCondition);
+        String reason = (!supported && spec.unsupportedReasonKey != null)
+                ? Translator.get(spec.unsupportedReasonKey)
+                : null;
         String subtitle = buildSubtitleText(key, item);
-        LinearLayout textCol = buildRowTextColumn(host, key, item, subtitle, p, 2f);
+        if (reason != null && !reason.isEmpty()) {
+            subtitle = (subtitle != null && !subtitle.isEmpty()) ? (subtitle + "\n" + reason) : reason;
+        }
+        LinearLayout textCol = buildRowTextColumn(host, key, supported ? item : null, subtitle, p, 2f);
 
         TextView valTv = new TextView(host.context);
         valTv.setTextColor(p.tokens.accentText);
@@ -767,36 +788,50 @@ final class SettingsRowBuilder {
         pill.setCornerRadius(host.dp(10));
         valTv.setBackground(pill);
         valTv.setPadding(host.dp(10), host.dp(4), host.dp(10), host.dp(4));
-        valTv.setText(SettingsSheetRouter.resolveSummaryLabel(host.context, key));
+        valTv.setText(supported
+                ? SettingsSheetRouter.resolveSummaryLabel(host.context, key)
+                : Translator.get(Keys.SettingUnavailable));
 
         assembleRowWithTrailing(host, row, textCol, valTv);
 
-        final Runnable syncSheetLabel = () ->
-                valTv.setText(SettingsSheetRouter.resolveSummaryLabel(host.context, key));
-        if (key != null) {
-            host.rowUiSyncRunners.put(key, syncSheetLabel);
-        }
+        final Runnable openSheetRunner;
+        if (!supported) {
+            row.setAlpha(0.45f);
+            row.setEnabled(false);
+            row.setClickable(false);
+            row.setBackground(null);
+            final String toastMsg = (reason != null && !reason.isEmpty())
+                    ? reason
+                    : Translator.get(Keys.SettingUnavailable);
+            openSheetRunner = () -> host.showFloatingToast(toastMsg, 2400L);
+        } else {
+            final Runnable syncSheetLabel = () ->
+                    valTv.setText(SettingsSheetRouter.resolveSummaryLabel(host.context, key));
+            if (key != null) {
+                host.rowUiSyncRunners.put(key, syncSheetLabel);
+            }
 
-        final Runnable openSheetRunner = () -> SettingsSheetRouter.openSheet(
-                host.context, key, item, p, new SettingsSheetRouter.HostCallbacks() {
-                    @Override public void onLabelChanged(String newLabel) { valTv.setText(newLabel); }
-                    @Override public void onRestartStateChanged() { host.updateHeaderRestartIndicator(); }
-                    @Override public void onRebuildRequested() {
-                        ConfigManager.load();
-                        host.rebuildUi();
-                    }
-                    @Override public void onDesignChanged() { host.onDesignChanged(); }
-                    @Override public void onShowToast(String message, long durationMs) {
-                        host.showFloatingToast(message, durationMs);
-                    }
-                    @Override public void onNativeItemEnabled(ConfigItem target) {
-                        host.nativeChipController.onTeleVipItemEnabled(target);
-                    }
-                    @Override public void onRefreshNativeChips() {
-                        host.nativeChipController.refreshNativeChipStates();
-                    }
-                });
-        row.setOnClickListener(v -> openSheetRunner.run());
+            openSheetRunner = () -> SettingsSheetRouter.openSheet(
+                    host.context, key, item, p, new SettingsSheetRouter.HostCallbacks() {
+                        @Override public void onLabelChanged(String newLabel) { valTv.setText(newLabel); }
+                        @Override public void onRestartStateChanged() { host.updateHeaderRestartIndicator(); }
+                        @Override public void onRebuildRequested() {
+                            ConfigManager.load();
+                            host.rebuildUi();
+                        }
+                        @Override public void onDesignChanged() { host.onDesignChanged(); }
+                        @Override public void onShowToast(String message, long durationMs) {
+                            host.showFloatingToast(message, durationMs);
+                        }
+                        @Override public void onNativeItemEnabled(ConfigItem target) {
+                            host.nativeChipController.onTeleVipItemEnabled(target);
+                        }
+                        @Override public void onRefreshNativeChips() {
+                            host.nativeChipController.refreshNativeChipStates();
+                        }
+                    });
+            row.setOnClickListener(v -> openSheetRunner.run());
+        }
         host.searchController.registerSheetOpenRunner(key, openSheetRunner);
 
         SettingsDeepLinkHooks.attachCopyLongClick(
@@ -1004,36 +1039,6 @@ final class SettingsRowBuilder {
             }
         });
         return tv;
-    }
-
-    private static void bindDependentSwitch(
-            SettingsActivity host,
-            LinearLayout row,
-            UiDesign.PillSwitchView sw,
-            String parentKey,
-            java.util.function.BooleanSupplier isParentEnabled) {
-        Runnable syncDep = () -> {
-            boolean parentOn = isParentEnabled.getAsBoolean();
-            row.setAlpha(parentOn ? 1f : 0.45f);
-            row.setEnabled(true);
-            row.setClickable(true);
-            row.setLongClickable(true);
-            sw.setDisabled(!parentOn);
-        };
-        syncDep.run();
-        host.dependentRowSyncRunners
-                .computeIfAbsent(parentKey, k -> new ArrayList<>())
-                .add(syncDep);
-    }
-
-    static void notifyDependentRows(SettingsActivity host, String parentKey) {
-        if (parentKey == null) return;
-        List<Runnable> deps = host.dependentRowSyncRunners.get(parentKey);
-        if (deps != null) {
-            for (Runnable r : deps) {
-                r.run();
-            }
-        }
     }
 
     private static void attachRestartRequiredBadge(SettingsActivity host, LinearLayout textCol, UiDesign.Palette p) {

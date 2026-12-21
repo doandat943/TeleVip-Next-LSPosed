@@ -39,7 +39,7 @@ import com.magiii.televipnext.design.uikit.UiSheetSpec;
 import com.magiii.televipnext.design.components.UiVectorIcons;
 /**
  * Bottom sheet for configuring Clean Tracking Links, Redirect Unwrapping, ClearURLs rules file,
- * External Browser, No Auto Sign-In, Safe Link Preview, and Social Link Preview Fixer.
+ * No Auto Sign-In, Safe Link Preview, and Social Link Preview Fixer.
  */
 public final class CleanLinksSheet {
 
@@ -53,8 +53,6 @@ public final class CleanLinksSheet {
             UiOptionSpec.of("Clipboard", Keys.CleanLinksClipboard, Keys.CleanLinksClipboardDesc);
     private static final UiOptionSpec OPT_PASTE =
             UiOptionSpec.of("Paste", Keys.CleanLinksPaste, Keys.CleanLinksPasteDesc);
-    private static final UiOptionSpec OPT_OPEN_EXTERNAL =
-            UiOptionSpec.of("OpenExternal", Keys.CleanLinksOpenExternal, Keys.CleanLinksOpenExternalDesc);
     private static final UiOptionSpec OPT_NO_AUTO_SIGN_IN =
             UiOptionSpec.of("NoAutoSignIn", Keys.CleanLinksNoAutoSignIn, Keys.CleanLinksNoAutoSignInDesc);
     private static final UiOptionSpec OPT_SAFE_PREVIEW =
@@ -75,7 +73,6 @@ public final class CleanLinksSheet {
                     OPT_UNWRAP_REDIRECTS,
                     OPT_CLIPBOARD,
                     OPT_PASTE,
-                    OPT_OPEN_EXTERNAL,
                     OPT_NO_AUTO_SIGN_IN,
                     OPT_SAFE_PREVIEW,
                     OPT_FIX_PREVIEWS,
@@ -153,9 +150,6 @@ public final class CleanLinksSheet {
             ui.sectionHeader(previewsCard, Keys.CleanLinksPreviewsSection,
                     Color.rgb(14, 165, 233), UiVectorIcons.ICON_CONNECTIONS);
 
-            ui.toggle(previewsCard, OPT_OPEN_EXTERNAL,
-                    () -> state.openLinksExternally, v -> { if (v) ensureMasterEnabled.run(); state.openLinksExternally = v; },
-                    persistAndRefresh);
             ui.toggle(previewsCard, OPT_NO_AUTO_SIGN_IN,
                     () -> state.noTelegramAutoSignIn, v -> { if (v) ensureMasterEnabled.run(); state.noTelegramAutoSignIn = v; },
                     persistAndRefresh);

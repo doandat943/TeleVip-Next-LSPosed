@@ -14,7 +14,6 @@ import androidx.annotation.RequiresApi;
 
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
-import com.magiii.televipnext.core.config.ConfigManager;
 import com.magiii.televipnext.core.config.ConfigPreferences;
 import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.logging.DiagnosticLogBuffer;
@@ -304,9 +303,6 @@ public class LiquidGlass {
     }
 
     private static int readRawMode() {
-        if (ConfigManager.liquidGlass != null) {
-            return ConfigManager.liquidGlass.getIntValue();
-        }
         return ConfigPreferences.isInitialized() ? ConfigPreferences.getInt(PREF_MODE) : MODE_DEFAULT;
     }
 
@@ -520,9 +516,7 @@ public class LiquidGlass {
     }
 
     private static void writeRawMode(int mode) {
-        if (ConfigManager.liquidGlass != null) {
-            ConfigManager.liquidGlass.setIntValue(mode);
-        } else if (ConfigPreferences.isInitialized()) {
+        if (ConfigPreferences.isInitialized()) {
             ConfigPreferences.putInt(PREF_MODE, mode);
         }
     }

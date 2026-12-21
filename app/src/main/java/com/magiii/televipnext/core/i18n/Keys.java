@@ -1487,7 +1487,6 @@ public class Keys {
     public static final String SuppressLanguagePopup = "SuppressLanguagePopup";
     public static final String QuietContactsNag = "QuietContactsNag";
     public static final String BypassPlayStoreRestrictions = "BypassPlayStoreRestrictions";
-    public static final String SecretMediaReportViewedKeepLocal = "SecretMediaReportViewedKeepLocal";
     public static final String ShowCallPeerInfo = "ShowCallPeerInfo";
     public static final String CallPeerInfoTitle = "CallPeerInfoTitle";
     public static final String CallPeerInfoCopy = "CallPeerInfoCopy";
@@ -1594,8 +1593,6 @@ public class Keys {
     public static final String CleanLinksUnwrapRedirectsDesc = "CleanLinksUnwrapRedirectsDesc";
     public static final String CleanLinksPaste = "CleanLinksPaste";
     public static final String CleanLinksPasteDesc = "CleanLinksPasteDesc";
-    public static final String CleanLinksOpenExternal = "CleanLinksOpenExternal";
-    public static final String CleanLinksOpenExternalDesc = "CleanLinksOpenExternalDesc";
     public static final String CleanLinksNoAutoSignIn = "CleanLinksNoAutoSignIn";
     public static final String CleanLinksNoAutoSignInDesc = "CleanLinksNoAutoSignInDesc";
     public static final String CleanLinksFixPreviews = "CleanLinksFixPreviews";
@@ -1774,10 +1771,19 @@ public class Keys {
 
     // Camera Guard, Contacts, Emulator, Power-off Accounts & Duress PIN
     public static final String PrivacyShieldCameraSection = "PrivacyShieldCameraSection";
-    public static final String PrivacyShieldGalleryCameraOnTap = "PrivacyShieldGalleryCameraOnTap";
-    public static final String PrivacyShieldGalleryCameraOnTapDesc = "PrivacyShieldGalleryCameraOnTapDesc";
-    public static final String PrivacyShieldHideCameraTile = "PrivacyShieldHideCameraTile";
-    public static final String PrivacyShieldHideCameraTileDesc = "PrivacyShieldHideCameraTileDesc";
+    public static final String PrivacyShieldGalleryCamera = "PrivacyShieldGalleryCamera";
+    public static final String PrivacyShieldGalleryCameraDesc = "PrivacyShieldGalleryCameraDesc";
+    public static final String PrivacyShieldGalleryCameraDefault = "PrivacyShieldGalleryCameraDefault";
+    public static final String PrivacyShieldGalleryCameraOnTapMode = "PrivacyShieldGalleryCameraOnTapMode";
+    public static final String PrivacyShieldGalleryCameraDisabled = "PrivacyShieldGalleryCameraDisabled";
+    public static final String PrivacyShieldCameraRearLensDisabledHint = "PrivacyShieldCameraRearLensDisabledHint";
+    public static final String PrivacyShieldRequiresPasscode = "PrivacyShieldRequiresPasscode";
+    public static final String DisablePredictiveBackRequiresAndroid14 = "DisablePredictiveBackRequiresAndroid14";
+    public static final String BottomBarTabsUnsupported = "BottomBarTabsUnsupported";
+    public static final String LiquidGlassUnsupportedNotice = "LiquidGlassUnsupportedNotice";
+    public static final String CallRecordFormatOpusRequiresAndroid10 = "CallRecordFormatOpusRequiresAndroid10";
+    public static final String BiometricUnavailableReason = "BiometricUnavailableReason";
+    public static final String SettingUnavailable = "SettingUnavailable";
     public static final String PrivacyShieldCameraRearLens = "PrivacyShieldCameraRearLens";
     public static final String PrivacyShieldCameraRearLensDesc = "PrivacyShieldCameraRearLensDesc";
     public static final String PrivacyShieldDontShareNumber = "PrivacyShieldDontShareNumber";

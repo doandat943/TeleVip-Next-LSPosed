@@ -1,18 +1,14 @@
 package com.magiii.televipnext.features.privacy.links;
 
-import android.content.Context;
-
 import com.magiii.televipnext.core.net.SsrfGuard;
 
 import org.junit.Test;
 
-import java.lang.reflect.Method;
 import java.util.Collections;
 import java.util.List;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
 public class CleanLinksTest {
@@ -157,9 +153,9 @@ public class CleanLinksTest {
         CleanLinksConfig.State st = new CleanLinksConfig.State();
         assertEquals("Off", CleanLinksConfig.formatSummaryLabel(st, "On", "Off"));
         st.enabled = true;
-        assertEquals("On (4/9)", CleanLinksConfig.formatSummaryLabel(st, "On", "Off"));
+        assertEquals("On (4/8)", CleanLinksConfig.formatSummaryLabel(st, "On", "Off"));
         st.cleanClipboardCopy = true;
-        assertEquals("On (5/9)", CleanLinksConfig.formatSummaryLabel(st, "On", "Off"));
+        assertEquals("On (5/8)", CleanLinksConfig.formatSummaryLabel(st, "On", "Off"));
 
         CleanLinksConfig.State roundTrip = CleanLinksConfig.parse(CleanLinksConfig.serialize(st));
         assertTrue(roundTrip.enabled);
@@ -204,7 +200,7 @@ public class CleanLinksTest {
     }
 
     @Test
-    public void rewritesSocialLinkPreviewsAndProtectsExternalRouting() {
+    public void rewritesSocialLinkPreviews() {
         List<LinkPreviewFixer.Rule> rules = LinkPreviewFixer.parseRules(LinkPreviewFixer.DEFAULT_RULES);
         assertEquals("https://fixupx.com/elon/status/12345",
                 LinkPreviewFixer.rewriteUrl("https://x.com/elon/status/12345", rules));
@@ -213,23 +209,10 @@ public class CleanLinksTest {
                 LinkPreviewFixer.rewriteUrl("https://x.com/telegram", rules));
         assertEquals("https://kkinstagram.com/reel/AbCd123/",
                 LinkPreviewFixer.rewriteUrl("https://www.instagram.com/reel/AbCd123/", rules));
-
-        // External browser guard preserves Telegram hosts
-        assertTrue(CleanLinksHooks.shouldForceExternalBrowser("https://example.org/news"));
-        assertFalse(CleanLinksHooks.shouldForceExternalBrowser("https://t.me/channel"));
-        assertFalse(CleanLinksHooks.shouldForceExternalBrowser("https://oauth.telegram.org/auth"));
-        assertFalse(CleanLinksHooks.shouldForceExternalBrowser("https://fragment.com/username"));
-    }
-
-    @SuppressWarnings("unused")
-    private static final class FakeR8Browser4Arg {
-        public static boolean openInExternalBrowser(Context ctx, String url, boolean alert, String pkg) {
-            return true;
-        }
     }
 
     @Test
-    public void secretChatDialogIdBitmaskAllowsModern64BitUsersAndFinds4ArgExternalBrowser() {
+    public void secretChatDialogIdBitmaskAllowsModern64BitUsers() {
         // Modern 2021+ Telegram user IDs >= 2^32 MUST NOT be misclassified as secret chats
         assertFalse(CleanLinksHooks.isSecretChatDialogId(5_000_000_000L));
         assertFalse(CleanLinksHooks.isSecretChatDialogId(7_891_234_567L));
@@ -240,11 +223,6 @@ public class CleanLinksTest {
         // Real Telegram encrypted dialog IDs have bit 62 set and sign bit clear
         assertTrue(CleanLinksHooks.isSecretChatDialogId(0x4000000000000000L | 98765L));
         assertFalse(CleanLinksHooks.isSecretChatDialogId(0xC000000000000000L | 98765L));
-
-        // 4-arg Browser.openInExternalBrowser(Context, String, boolean, String) resolution
-        Method m4 = CleanLinksHooks.findExternalBrowserMethod(FakeR8Browser4Arg.class);
-        assertNotNull(m4);
-        assertEquals(4, m4.getParameterCount());
 
         // IN_OPEN_URL_CORE depth stays balanced
         assertEquals(0, CleanLinksHooks.getOpenUrlCoreDepth());

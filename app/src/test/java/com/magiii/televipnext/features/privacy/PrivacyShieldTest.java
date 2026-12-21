@@ -30,8 +30,7 @@ public class PrivacyShieldTest {
         s.blockMiniAppGeolocation = true;
         s.instantPasscodeLock = true;
         s.receiveOnlyMode = true;
-        s.galleryCameraOnTap = true;
-        s.hideGalleryCameraTile = true;
+        s.galleryCameraMode = PrivacyShieldConfig.GALLERY_CAMERA_HIDE;
         s.cameraRearLensDefault = true;
         s.dontShareNumberByDefault = true;
         s.dontNotifyContactsOnJoin = true;
@@ -54,8 +53,7 @@ public class PrivacyShieldTest {
         assertTrue(parsed.blockMiniAppGeolocation);
         assertTrue(parsed.instantPasscodeLock);
         assertTrue(parsed.receiveOnlyMode);
-        assertTrue(parsed.galleryCameraOnTap);
-        assertTrue(parsed.hideGalleryCameraTile);
+        assertEquals(PrivacyShieldConfig.GALLERY_CAMERA_HIDE, parsed.galleryCameraMode);
         assertTrue(parsed.cameraRearLensDefault);
         assertTrue(parsed.dontShareNumberByDefault);
         assertTrue(parsed.dontNotifyContactsOnJoin);
@@ -64,8 +62,31 @@ public class PrivacyShieldTest {
         assertTrue(PrivacyShieldConfig.isAccountPaused(parsed, 1));
         assertTrue(PrivacyShieldConfig.matchesDuressPin(parsed, "9944"));
         assertFalse(PrivacyShieldConfig.matchesDuressPin(parsed, "0000"));
-        assertEquals(18, parsed.activeGuardCount());
-        assertEquals("On (18)", PrivacyShieldConfig.formatSummaryLabel(parsed, "On", "Off"));
+        assertEquals(17, parsed.activeGuardCount());
+        assertEquals("On (17)", PrivacyShieldConfig.formatSummaryLabel(parsed, "On", "Off"));
+    }
+
+    @Test
+    public void deserializesLegacyGalleryCameraBooleansIntoUnifiedMode() {
+        PrivacyShieldConfig.State bothLegacy = PrivacyShieldConfig.deserialize(
+                "{\"galleryCameraOnTap\":true,\"hideGalleryCameraTile\":true}");
+        assertEquals(PrivacyShieldConfig.GALLERY_CAMERA_HIDE, bothLegacy.galleryCameraMode);
+
+        PrivacyShieldConfig.State onTapLegacy = PrivacyShieldConfig.deserialize(
+                "{\"galleryCameraOnTap\":true,\"hideGalleryCameraTile\":false}");
+        assertEquals(PrivacyShieldConfig.GALLERY_CAMERA_ON_TAP, onTapLegacy.galleryCameraMode);
+
+        PrivacyShieldConfig.State defaultLegacy = PrivacyShieldConfig.deserialize(
+                "{\"galleryCameraOnTap\":false,\"hideGalleryCameraTile\":false}");
+        assertEquals(PrivacyShieldConfig.GALLERY_CAMERA_DEFAULT, defaultLegacy.galleryCameraMode);
+
+        PrivacyShieldConfig.State explicitWins = PrivacyShieldConfig.deserialize(
+                "{\"galleryCameraMode\":1,\"hideGalleryCameraTile\":true}");
+        assertEquals(PrivacyShieldConfig.GALLERY_CAMERA_ON_TAP, explicitWins.galleryCameraMode);
+
+        PrivacyShieldConfig.State invalidSanitized = PrivacyShieldConfig.deserialize(
+                "{\"galleryCameraMode\":99}");
+        assertEquals(PrivacyShieldConfig.GALLERY_CAMERA_DEFAULT, invalidSanitized.galleryCameraMode);
     }
 
     @Test

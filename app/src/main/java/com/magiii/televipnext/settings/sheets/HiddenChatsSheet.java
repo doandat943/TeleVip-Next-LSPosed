@@ -36,6 +36,7 @@ import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import com.magiii.televipnext.core.utils.AndroidHelpers;
+import com.magiii.televipnext.core.utils.BiometricSupport;
 import com.magiii.televipnext.core.utils.MainThread;
 import com.magiii.televipnext.core.utils.ModuleStorage;
 import com.magiii.televipnext.design.uikit.UiBottomSheet;
@@ -631,8 +632,20 @@ public final class HiddenChatsSheet {
         ui.sectionHeader(secCard, Keys.HiddenChatsSecuritySection,
                 Color.rgb(139, 107, 255), UiVectorIcons.ICON_GHOST);
 
-        ui.toggle(secCard, OPT_BIOMETRIC,
-                () -> targetState.biometricEnabled, v -> targetState.biometricEnabled = v, onMutated);
+        final boolean bioAvailable = BiometricSupport.isAvailable(ui.activity);
+        String bioDesc = bioAvailable
+                ? Translator.get(OPT_BIOMETRIC.descKey)
+                : (Translator.get(OPT_BIOMETRIC.descKey) + "\n" + Translator.get(Keys.BiometricUnavailableReason));
+        UiDesign.PillSwitchView bioSw = ui.toggleText(secCard, OPT_BIOMETRIC.id,
+                Translator.get(OPT_BIOMETRIC.titleKey), bioDesc,
+                () -> bioAvailable && targetState.biometricEnabled,
+                v -> {
+                    if (bioAvailable) targetState.biometricEnabled = v;
+                },
+                onMutated, true);
+        if (!bioAvailable && bioSw.getParent() instanceof View) {
+            UiSheetComponents.applyConditionDisabled((View) bioSw.getParent(), true);
+        }
 
         String[] notifLabels = {
                 Translator.get(Keys.HiddenChatsNotifSuppress),

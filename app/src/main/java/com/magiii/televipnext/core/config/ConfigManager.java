@@ -96,7 +96,6 @@ import com.magiii.televipnext.features.ui.declutter.HideNewChatButton;
 import com.magiii.televipnext.features.ui.declutter.HidePremiumClutter;
 import com.magiii.televipnext.features.ui.declutter.HideProxySponsor;
 import com.magiii.televipnext.features.ui.declutter.HideSponsoredAds;
-import com.magiii.televipnext.features.ui.theming.LiquidGlass;
 import com.magiii.televipnext.features.ui.peerbadges.PeerBadges;
 import com.magiii.televipnext.features.ui.peerbadges.PeerBadgesConfig;
 import com.magiii.televipnext.core.i18n.Keys;
@@ -166,14 +165,10 @@ public class ConfigManager {
     // Tab 1 — Chats: Media & Saving
     public static volatile ConfigItem keepDisappearingMedia;
     public static volatile ConfigItem secretMediaSave;
-    public static volatile ConfigItem secretMediaReportViewedKeepLocal;
     public static volatile ConfigItem mediaSaving;
     public static volatile ConfigItem unlockContentSaving;
     public static volatile ConfigItem enableSavingStories;
     public static volatile ConfigItem enableVoiceMessageSaving;
-
-    // Tab 2 — Appearance: Liquid Glass
-    public static volatile ConfigItem liquidGlass;
 
     // Tab 2 — Appearance: Display & Profiles
     public static volatile ConfigItem profileInfo;
@@ -405,11 +400,8 @@ public class ConfigManager {
         List<ConfigItem> childrenSecretMedia = new ArrayList<>();
         keepDisappearingMedia = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.KeepDisappearingMedia, ConfigPreferences.getBoolean(Keys.KeepDisappearingMedia), KeepDisappearingMedia::init));
         secretMediaSave = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.SecretMediaSave, ConfigPreferences.getBoolean(Keys.SecretMediaSave), SecretMediaSave::init));
-        secretMediaReportViewedKeepLocal = new ConfigItem(ConfigItem.SWITCH, Keys.SecretMediaReportViewedKeepLocal,
-                ConfigPreferences.getBoolean(Keys.SecretMediaReportViewedKeepLocal), KeepDisappearingMedia::init);
         childrenSecretMedia.add(keepDisappearingMedia);
         childrenSecretMedia.add(secretMediaSave);
-        childrenSecretMedia.add(secretMediaReportViewedKeepLocal);
         built.add(new ConfigItem(ConfigItem.EXPANDABLE_SWITCH, Keys.SecretMedia, childrenSecretMedia));
 
         built.add(ConfigItem.module(Keys.Playback, PlaybackConfig::isEnabled, PlaybackHooks::init));
@@ -451,12 +443,6 @@ public class ConfigManager {
         // =====================================================================
         // APPEARANCE: Liquid Glass & Layout
         // =====================================================================
-        liquidGlass = null;
-        if (LiquidGlass.isSupported()) {
-            liquidGlass = new ConfigItem(ConfigItem.PICKER, Keys.LiquidGlass, false, LiquidGlass::init);
-            built.add(liquidGlass);
-        }
-
         CustomAppTitle.migrateLegacyFromChatListIfNeeded();
         customAppTitle = new ConfigItem(ConfigItem.PICKER, Keys.CustomAppTitle, false,
                 ChatListHooks::refreshLiveDialogsHeaderTitle);
@@ -537,7 +523,8 @@ public class ConfigManager {
         disableNextTopic = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.DisableNextTopic,
                 ConfigPreferences.getBoolean(Keys.DisableNextTopic), DisableNextChannel::init));
         disablePredictiveBack = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.DisablePredictiveBack, true,
-                ConfigPreferences.getBoolean(Keys.DisablePredictiveBack), DisablePredictiveBack::init));
+                ConfigPreferences.getBoolean(Keys.DisablePredictiveBack), DisablePredictiveBack::init)
+                .supportedWhen(DisablePredictiveBack::isSupported, Keys.DisablePredictiveBackRequiresAndroid14));
         disableHapticFeedback = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.DisableHapticFeedback,
                 ConfigPreferences.getBoolean(Keys.DisableHapticFeedback), DisableHapticFeedback::init));
         childrenGestures.add(disableNextChannel);
@@ -651,8 +638,7 @@ public class ConfigManager {
         items = Collections.unmodifiableList(built);
         itemsByKey = buildItemKeyIndex(built,
                 markReadAfterSend, markReadOnReaction, ghostQuickToggle, ghostChatIndicator,
-                showDeletedPrivate, showDeletedGroups, showDeletedChannels,
-                liquidGlass);
+                showDeletedPrivate, showDeletedGroups, showDeletedChannels);
 
         if (!NativeMutualExclusionEngine.isAllowNativeClientFeatures()) {
             try {

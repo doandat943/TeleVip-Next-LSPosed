@@ -159,9 +159,9 @@ public final class DesignStudioSheet {
             final Typeface mediumTf = AndroidHelpers.mediumTypeface();
             final UiDesign.Palette initialPalette = UiDesign.Palette.of(Theme.isLight());
             final boolean glassSupported = LiquidGlass.isSupported();
-            final String[] tabKeys = glassSupported
-                    ? new String[]{Keys.DesignTabStyle, Keys.DesignTabWallpapers, Keys.DesignTabAtmosphere, Keys.DesignTabGlass}
-                    : new String[]{Keys.DesignTabStyle, Keys.DesignTabWallpapers, Keys.DesignTabAtmosphere};
+            final String[] tabKeys = new String[]{
+                    Keys.DesignTabStyle, Keys.DesignTabWallpapers, Keys.DesignTabAtmosphere, Keys.DesignTabGlass
+            };
 
             final UiBottomSheet sheet = UiBottomSheet.create(
                     activity,
@@ -176,9 +176,7 @@ public final class DesignStudioSheet {
                     !activity.isFinishing() && !activity.isDestroyed() && sheet.dialog.isShowing();
 
             final UiBottomSheet.TabController tabs = initialUi.tabs(TAB_STYLE, tabKeys);
-            if (glassSupported) {
-                initialUi.bindTab(TAB_LIQUID_GLASS, Keys.LiquidGlass);
-            }
+            initialUi.bindTab(TAB_LIQUID_GLASS, Keys.LiquidGlass);
 
             final int[] savedMaterialScrollX = {-1};
             final boolean[] tgThemeExpanded = {false};
@@ -206,9 +204,7 @@ public final class DesignStudioSheet {
                 for (int i = 0; i < tabKeys.length; i++) {
                     freshUi.bindTab(i, tabKeys[i]);
                 }
-                if (glassSupported) {
-                    freshUi.bindTab(TAB_LIQUID_GLASS, Keys.LiquidGlass);
-                }
+                freshUi.bindTab(TAB_LIQUID_GLASS, Keys.LiquidGlass);
 
                 populateStyleTab(activity, tabs.pages[TAB_STYLE], fresh, mediumTf, rtl,
                         savedMaterialScrollX, tgThemeExpanded, onDesignChanged, notifyAndRebind, freshUi);
@@ -216,10 +212,8 @@ public final class DesignStudioSheet {
                         fresh, mediumTf, rtl, notifyAndRebind, showSheetToast, isSheetShowing, freshUi);
                 DesignAtmosphereTabBuilder.populateAtmosphereTab(activity, tabs.pages[TAB_ATMOSPHERE],
                         fresh, mediumTf, rtl, tgAtmosphereExpanded, notifyAndRebind, freshUi);
-                if (glassSupported) {
-                    DesignLiquidGlassTabBuilder.populateLiquidGlassTab(activity, tabs.pages[TAB_LIQUID_GLASS],
-                            fresh, mediumTf, rtl, notifyGlass, freshUi);
-                }
+                DesignLiquidGlassTabBuilder.populateLiquidGlassTab(activity, tabs.pages[TAB_LIQUID_GLASS],
+                        fresh, mediumTf, rtl, glassSupported, notifyGlass, freshUi);
 
                 for (int i = 0; i < tabKeys.length; i++) {
                     tabs.restoreScrollY(i, savedScrolls[i]);
@@ -232,10 +226,8 @@ public final class DesignStudioSheet {
                     initialPalette, mediumTf, rtl, notifyAndRebind, showSheetToast, isSheetShowing, initialUi);
             DesignAtmosphereTabBuilder.populateAtmosphereTab(activity, tabs.pages[TAB_ATMOSPHERE],
                     initialPalette, mediumTf, rtl, tgAtmosphereExpanded, notifyAndRebind, initialUi);
-            if (glassSupported) {
-                DesignLiquidGlassTabBuilder.populateLiquidGlassTab(activity, tabs.pages[TAB_LIQUID_GLASS],
-                        initialPalette, mediumTf, rtl, notifyGlass, initialUi);
-            }
+            DesignLiquidGlassTabBuilder.populateLiquidGlassTab(activity, tabs.pages[TAB_LIQUID_GLASS],
+                    initialPalette, mediumTf, rtl, glassSupported, notifyGlass, initialUi);
 
             sheet.dialog.setOnDismissListener(d -> UiFilePicker.clearPendingCallback());
             sheet.present(initialPalette.light);

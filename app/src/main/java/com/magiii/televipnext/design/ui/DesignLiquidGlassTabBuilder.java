@@ -63,9 +63,22 @@ final class DesignLiquidGlassTabBuilder {
             final UiDesign.Palette p,
             final Typeface mediumTf,
             final boolean rtl,
+            final boolean supported,
             final Runnable onGlassChanged,
             final UiSheetScope ui) {
         page.removeAllViews();
+
+        if (!supported) {
+            LinearLayout noticeCard = ui.card();
+            TextView noticeTv = UiSheetComponents.addCardHint(
+                    activity, p, rtl, noticeCard, Translator.get(Keys.LiquidGlassUnsupportedNotice));
+            if (noticeTv.getLayoutParams() instanceof LinearLayout.LayoutParams) {
+                LinearLayout.LayoutParams nlp = (LinearLayout.LayoutParams) noticeTv.getLayoutParams();
+                nlp.topMargin = UiSheetComponents.dp(activity, 12);
+                noticeTv.setLayoutParams(nlp);
+            }
+            page.addView(noticeCard, UiSheetComponents.matchWrap());
+        }
 
         // 1. Live Real-Time Optical Preview Banner
         final FrameLayout previewWrap = new FrameLayout(activity);
@@ -104,8 +117,12 @@ final class DesignLiquidGlassTabBuilder {
                 AndroidHelpers.dp(activity, 10), AndroidHelpers.dp(activity, 8));
         previewWrap.addView(previewBadge, badgeLp);
 
-        page.addView(previewWrap, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, AndroidHelpers.dp(activity, 98)));
+        LinearLayout.LayoutParams previewLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, AndroidHelpers.dp(activity, 98));
+        if (!supported) {
+            previewLp.topMargin = AndroidHelpers.dp(activity, 12);
+        }
+        page.addView(previewWrap, previewLp);
 
         final int[] liveVals = new int[9];
 
@@ -293,7 +310,29 @@ final class DesignLiquidGlassTabBuilder {
         refreshUiState[0] = () -> {
             syncLiveValsFromPrefs(liveVals);
             int mode = liveVals[0];
-            boolean tuningActive = (mode == LiquidGlass.MODE_DEFAULT || mode == LiquidGlass.MODE_ON);
+            boolean tuningActive = supported && (mode == LiquidGlass.MODE_DEFAULT || mode == LiquidGlass.MODE_ON);
+
+            if (!supported) {
+                UiSheetComponents.applyConditionDisabled(previewWrap, true);
+                UiSheetComponents.applyConditionDisabled(modeCard, true);
+                modeGridRow.setInteractive(false);
+                presetGridRow.setInteractive(false);
+                presetGridRow.syncSelection();
+                UiSheetComponents.applyConditionDisabled(coverageCard, true);
+                expandSw.setChecked(false, false);
+                if (headerStyleRow != null) {
+                    headerStyleRow.setInteractive(false);
+                    headerStyleRow.syncSelection();
+                }
+                UiSheetComponents.applyConditionDisabled(translucencyCard, true);
+                UiSheetComponents.applyConditionDisabled(opticsCard, true);
+                for (UiSheetComponents.SliderRow row : sliderRows) {
+                    if (row != null) row.setInteractive(false);
+                }
+                previewBadge.setText(Translator.get(Keys.SettingUnavailable));
+                opticsPreview.updateOptics(liveVals);
+                return;
+            }
 
             modeGridRow.syncSelection();
 

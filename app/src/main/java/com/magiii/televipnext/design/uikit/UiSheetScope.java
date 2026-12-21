@@ -174,9 +174,21 @@ public final class UiSheetScope {
             UiSheetComponents.IntGetter getter,
             UiSheetComponents.IntSetter setter,
             boolean withDivider) {
+        return chips(card, opt, null, labels, getter, setter, null, withDivider);
+    }
+
+    public Runnable chips(
+            LinearLayout card,
+            UiOptionSpec opt,
+            String subtitle,
+            String[] labels,
+            UiSheetComponents.IntGetter getter,
+            UiSheetComponents.IntSetter setter,
+            java.util.function.IntPredicate isChipEnabled,
+            boolean withDivider) {
         String title = Translator.get(opt.titleKey);
         Runnable sync = UiSheetComponents.addChipSelectorRow(
-                activity, palette, mediumTf, rtl, card, title, labels, getter, setter, withDivider);
+                activity, palette, mediumTf, rtl, card, title, subtitle, labels, getter, setter, isChipEnabled, withDivider);
         if (card.getChildCount() > 0) {
             sheet.bindOption(card.getChildAt(card.getChildCount() - 1), opt.id, title);
         }

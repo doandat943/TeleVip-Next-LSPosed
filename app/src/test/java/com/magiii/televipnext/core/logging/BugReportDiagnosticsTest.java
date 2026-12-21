@@ -393,7 +393,6 @@ public class BugReportDiagnosticsTest {
             st.safeLinkPreview = true;
             st.unwrapRedirects = true;
             st.cleanOnPaste = true;
-            st.openLinksExternally = true;
             st.noTelegramAutoSignIn = true;
             st.fixLinkPreviews = true;
             CleanLinksConfig.setStateForTests(st);
@@ -401,7 +400,7 @@ public class BugReportDiagnosticsTest {
             Set<String> active = new LinkedHashSet<>();
             ConfigItem cleanItem = ConfigItem.module(Keys.CleanLinks, CleanLinksConfig::isEnabled, null);
             DiagnosticReportBuilder.addComplexFeatureSummary(active, cleanItem, Keys.CleanLinks);
-            assertTrue(active.contains("CleanLinks (9/9)"));
+            assertTrue(active.contains("CleanLinks (8/8)"));
 
             ConfigItem hidePhoneItem = new ConfigItem(ConfigItem.PICKER, Keys.HidePhone, true, null) {
                 @Override
