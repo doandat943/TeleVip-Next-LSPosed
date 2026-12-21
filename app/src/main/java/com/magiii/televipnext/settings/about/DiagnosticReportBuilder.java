@@ -39,11 +39,9 @@ import com.magiii.televipnext.features.ghost.GhostConfig;
 import com.magiii.televipnext.features.hiddenchats.HiddenChatsConfig;
 import com.magiii.televipnext.features.media.MediaFileSizeConfig;
 import com.magiii.televipnext.features.media.PlaybackConfig;
-import com.magiii.televipnext.features.menus.MenuHubConfig;
 import com.magiii.televipnext.features.messages.autosplit.AutoSplitConfig;
 import com.magiii.televipnext.features.messages.confirm.ConfirmSendingConfig;
 import com.magiii.televipnext.features.messages.forward.ForwardAttributionConfig;
-import com.magiii.televipnext.features.messages.menu.MessageMenuConfig;
 import com.magiii.televipnext.features.messages.time.MessageTimeConfig;
 import com.magiii.televipnext.features.privacy.PrivacyShieldConfig;
 import com.magiii.televipnext.features.privacy.hidephone.HidePhone;
@@ -1264,17 +1262,6 @@ public final class DiagnosticReportBuilder {
                 int count = SpecialContactsSheet.getVisibleSpecialContactsCount();
                 if (count > 0) {
                     active.add(key + " (" + count + ")");
-                }
-            } else if (Keys.ContextMenus.equals(key)) {
-                MenuHubConfig.State hub = MenuHubConfig.load();
-                MessageMenuConfig.State msgMenu = MessageMenuConfig.load();
-                int customCount = MenuHubConfig.countAllCustomizations(hub, msgMenu);
-                boolean customMode = hub != null
-                        && (hub.mainMenuMode != MenuHubConfig.MODE_HUB
-                        || hub.chatMenuMode != MenuHubConfig.MODE_HUB
-                        || hub.messageMenuMode != MenuHubConfig.MODE_HUB);
-                if (customCount > 0 || customMode) {
-                    active.add(key + " (custom=" + customCount + ")");
                 }
             } else if (Keys.AutoReply.equals(key)) {
                 AutoReplyConfig.State st = AutoReplyConfig.load();

@@ -37,7 +37,7 @@ import com.magiii.televipnext.design.components.UiVectorIcons;
 /**
  * Shared native-caliber single-column interactive UI builders for TeleVip Next's Main, Chat,
  * and Message Hubs: real Telegram vector icon resolution inside tinted squircle wells,
- * unmistakable Telegram brand micro-badges, inset hairlines, compact iOS segmented controls,
+ * unmistakable Telegram brand micro-badges, inset hairlines,
  * and ergonomic 1:1 vertical reorder capsules.
  */
 final class MenuHubSheetUi {
@@ -245,197 +245,34 @@ final class MenuHubSheetUi {
                 onToggleEditMode);
     }
 
-    static Runnable addCustomizeControlCard(
+    static Runnable addCustomizeResetCard(
             Activity activity,
             UiBottomSheet sheet,
             UiDesign.Palette p,
             Typeface mediumTf,
             boolean rtl,
-            UiSheetComponents.IntGetter modeGetter,
-            UiSheetComponents.IntSetter modeSetter,
-            java.util.function.BooleanSupplier hasCustomizations,
+            BooleanSupplier hasCustomizations,
             Runnable onReset) {
         LinearLayout card = UiSheetComponents.createCard(activity, p);
-        card.setPadding(
-                UiSheetComponents.dp(activity, 14),
-                UiSheetComponents.dp(activity, 11),
-                UiSheetComponents.dp(activity, 14),
-                UiSheetComponents.dp(activity, 12));
-
-        LinearLayout topRow = new LinearLayout(activity);
-        topRow.setOrientation(LinearLayout.HORIZONTAL);
-        topRow.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
-        topRow.setGravity(Gravity.CENTER_VERTICAL);
-
-        TextView labelTv = new TextView(activity);
-        labelTv.setText(Translator.get(Keys.MenuHubLayoutMode));
-        labelTv.setTextColor(p.textSecondary);
-        labelTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
-        labelTv.setTypeface(mediumTf);
-        labelTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
-        labelTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-        labelTv.setSingleLine(true);
-        labelTv.setEllipsize(TextUtils.TruncateAt.END);
-        LinearLayout.LayoutParams labelLp = new LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-
-        final View resetPill = onReset != null
-                ? buildResetPill(activity, sheet, p, mediumTf, rtl, onReset)
-                : null;
-        final Runnable syncResetPill = () -> {
-            if (resetPill != null) {
-                boolean show = hasCustomizations != null && hasCustomizations.getAsBoolean();
-                resetPill.setVisibility(show ? View.VISIBLE : View.GONE);
-            }
+        UiSheetComponents.addActionRow(
+                activity, p, mediumTf, rtl, card,
+                Translator.get(Keys.MenuHubResetPins),
+                p.tokens.dangerRed,
+                false,
+                () -> {
+                    card.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+                    if (onReset != null) onReset.run();
+                    sheet.showToast(Translator.get(Keys.MenuHubResetDoneToast));
+                });
+        Runnable syncVisibility = () -> {
+            boolean show = hasCustomizations != null && hasCustomizations.getAsBoolean();
+            card.setVisibility(show ? View.VISIBLE : View.GONE);
         };
-
-        if (rtl) {
-            if (resetPill != null) {
-                LinearLayout.LayoutParams rLp = UiSheetComponents.wrapWrap();
-                rLp.rightMargin = UiSheetComponents.dp(activity, 8);
-                topRow.addView(resetPill, rLp);
-            }
-            topRow.addView(labelTv, labelLp);
-        } else {
-            topRow.addView(labelTv, labelLp);
-            if (resetPill != null) {
-                LinearLayout.LayoutParams rLp = UiSheetComponents.wrapWrap();
-                rLp.leftMargin = UiSheetComponents.dp(activity, 8);
-                topRow.addView(resetPill, rLp);
-            }
-        }
-        syncResetPill.run();
-        card.addView(topRow, UiSheetComponents.matchWrap());
-
-        // Sleek 2-segment iOS-style mode selector track
-        String[] modeLabels = {
-                Translator.get(Keys.MenuHubModeHub),
-                Translator.get(Keys.MenuHubModeFlat)
-        };
-        LinearLayout track = new LinearLayout(activity);
-        track.setOrientation(LinearLayout.HORIZONTAL);
-        track.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
-        int trackPad = UiSheetComponents.dp(activity, 3);
-        track.setPadding(trackPad, trackPad, trackPad, trackPad);
-        float trackRadius = UiSheetComponents.dp(activity, 11f);
-        GradientDrawable trackBg = new GradientDrawable();
-        trackBg.setCornerRadius(trackRadius);
-        trackBg.setColor(p.nativeChipBg);
-        trackBg.setStroke(Math.max(1, UiSheetComponents.dp(activity, 0.7f)), p.nativeChipBorder);
-        track.setBackground(trackBg);
-
-        final float segRadius = UiSheetComponents.dp(activity, 8.5f);
-        final TextView[] segments = new TextView[modeLabels.length];
-        final Runnable sync = () -> {
-            int sel = modeGetter.get();
-            for (int i = 0; i < segments.length; i++) {
-                boolean active = (i == sel);
-                if (active) {
-                    GradientDrawable activeBg = new GradientDrawable();
-                    activeBg.setCornerRadius(segRadius);
-                    activeBg.setColor(p.accentBlue);
-                    segments[i].setBackground(activeBg);
-                    segments[i].setTextColor(p.tokens.onAccentText);
-                } else {
-                    segments[i].setBackground(null);
-                    segments[i].setTextColor(p.textSecondary);
-                }
-            }
-        };
-
-        for (int i = 0; i < modeLabels.length; i++) {
-            final int idx = i;
-            TextView seg = new TextView(activity);
-            seg.setText(modeLabels[i]);
-            seg.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.8f);
-            seg.setTypeface(mediumTf);
-            seg.setGravity(Gravity.CENTER);
-            seg.setSingleLine(true);
-            seg.setEllipsize(TextUtils.TruncateAt.END);
-            seg.setForeground(UiDesign.createPillRippleOverlay(p.ripple, segRadius));
-            UiDesign.attachPressScale(seg);
-            seg.setOnClickListener(v -> {
-                int prev = modeGetter.get();
-                if (prev != idx) {
-                    v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
-                }
-                modeSetter.set(idx);
-                sync.run();
-                syncResetPill.run();
-                if (idx == MenuHubConfig.MODE_FLAT && prev != MenuHubConfig.MODE_FLAT) {
-                    sheet.showToast(Translator.get(Keys.MenuHubFlatModeToast));
-                }
-            });
-            segments[i] = seg;
-            LinearLayout.LayoutParams sLp = new LinearLayout.LayoutParams(
-                    0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
-            track.addView(seg, sLp);
-        }
-        sync.run();
-
-        LinearLayout.LayoutParams trackLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, UiSheetComponents.dp(activity, 36));
-        trackLp.topMargin = UiSheetComponents.dp(activity, 8);
-        card.addView(track, trackLp);
-
-        sheet.content.addView(card, UiSheetComponents.matchWrap());
-        return syncResetPill;
-    }
-
-    private static View buildResetPill(
-            Activity activity,
-            UiBottomSheet sheet,
-            UiDesign.Palette p,
-            Typeface mediumTf,
-            boolean rtl,
-            Runnable onReset) {
-        float pillR = UiSheetComponents.dp(activity, 9f);
-        LinearLayout box = new LinearLayout(activity);
-        box.setOrientation(LinearLayout.HORIZONTAL);
-        box.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
-        box.setGravity(Gravity.CENTER_VERTICAL);
-        box.setPadding(
-                UiSheetComponents.dp(activity, 9),
-                UiSheetComponents.dp(activity, 4.5f),
-                UiSheetComponents.dp(activity, 9),
-                UiSheetComponents.dp(activity, 4.5f));
-        GradientDrawable bg = new GradientDrawable();
-        bg.setCornerRadius(pillR);
-        bg.setColor(p.nativeChipBg);
-        bg.setStroke(Math.max(1, UiSheetComponents.dp(activity, 0.7f)), p.nativeChipBorder);
-        box.setBackground(bg);
-        box.setForeground(UiDesign.createPillRippleOverlay(p.ripple, pillR));
-        UiDesign.attachPressScale(box);
-
-        int iconSize = UiSheetComponents.dp(activity, 13);
-        ImageView iv = new ImageView(activity);
-        iv.setImageDrawable(UiVectorIcons.restartIcon(p.textSecondary));
-        iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        LinearLayout.LayoutParams ivLp = new LinearLayout.LayoutParams(iconSize, iconSize);
-
-        TextView tv = new TextView(activity);
-        tv.setText(Translator.get(Keys.MenuHubResetPins));
-        tv.setTextColor(p.textSecondary);
-        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
-        tv.setTypeface(mediumTf);
-        tv.setSingleLine(true);
-
-        if (rtl) {
-            ivLp.leftMargin = UiSheetComponents.dp(activity, 4);
-            box.addView(tv, UiSheetComponents.wrapWrap());
-            box.addView(iv, ivLp);
-        } else {
-            ivLp.rightMargin = UiSheetComponents.dp(activity, 4);
-            box.addView(iv, ivLp);
-            box.addView(tv, UiSheetComponents.wrapWrap());
-        }
-
-        box.setOnClickListener(v -> {
-            v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
-            sheet.showToast(Translator.get(Keys.MenuHubResetDoneToast));
-            onReset.run();
-        });
-        return box;
+        syncVisibility.run();
+        LinearLayout.LayoutParams lp = UiSheetComponents.matchWrap();
+        lp.bottomMargin = UiSheetComponents.dp(activity, 10);
+        sheet.content.addView(card, lp);
+        return syncVisibility;
     }
 
     static LinearLayout createBrandGroupCard(

@@ -194,11 +194,8 @@ public final class MessageMenuConfig {
         }
     }
 
-    public static Set<Integer> resolveOuterPrunedOptionIds(State s, int messageMenuMode) {
+    public static Set<Integer> resolveOuterPrunedOptionIds(State s) {
         if (s == null) return Collections.emptySet();
-        if (MenuHubConfig.clampMode(messageMenuMode) == MenuHubConfig.MODE_FLAT) {
-            return new LinkedHashSet<>(s.hiddenNativeOptionIds);
-        }
         Set<Integer> pruned = new LinkedHashSet<>(s.hiddenNativeOptionIds);
         pruned.addAll(s.unpinnedNativeOptionIds);
         return pruned;
@@ -284,44 +281,22 @@ public final class MessageMenuConfig {
         return cleaned.trim();
     }
 
-    /** Removes hidden native option IDs (plus paired IDs) from parallel popup lists in reverse order. */
-    public static int pruneHiddenNativeOptions(
-            List<?> items, List<Integer> options, List<Integer> icons, Set<Integer> hiddenIds) {
-        return pruneAndCaptureHiddenNativeOptions(items, options, icons, hiddenIds, null, null);
-    }
-
     /**
      * Applies 3-state routing for Telegram native options: captures hidden options into
      * {@code outHidden} and active options (both pinned-outer and unpinned-in-hub) into
-     * {@code outActive}, then prunes outer-menu items according to {@code messageMenuMode}.
+     * {@code outActive}, then prunes hidden and unpinned items from the outer menu.
      */
     public static int applyNativeMenuConfig(
             List<?> items,
             List<Integer> options,
             List<Integer> icons,
             State msgCfg,
-            int messageMenuMode,
             List<CapturedNativeOption> outActive,
             List<CapturedNativeOption> outHidden) {
         Set<Integer> hiddenCaptureIds = msgCfg != null ? msgCfg.hiddenNativeOptionIds : Collections.emptySet();
-        Set<Integer> outerPruneIds = resolveOuterPrunedOptionIds(msgCfg, messageMenuMode);
+        Set<Integer> outerPruneIds = resolveOuterPrunedOptionIds(msgCfg);
         return applyCaptureAndPrune(
                 items, options, icons, hiddenCaptureIds, outerPruneIds, outActive, outHidden);
-    }
-
-    /**
-     * Captures localized labels &amp; option IDs of visible and hidden native items in original menu order,
-     * then removes hidden options (plus paired IDs) from parallel popup lists in reverse order.
-     */
-    public static int pruneAndCaptureHiddenNativeOptions(
-            List<?> items,
-            List<Integer> options,
-            List<Integer> icons,
-            Set<Integer> hiddenIds,
-            List<CapturedNativeOption> outHidden,
-            List<CapturedNativeOption> outVisible) {
-        return applyCaptureAndPrune(
-                items, options, icons, hiddenIds, hiddenIds, outVisible, outHidden);
     }
 
     private static int applyCaptureAndPrune(

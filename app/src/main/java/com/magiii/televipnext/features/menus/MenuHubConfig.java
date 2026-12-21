@@ -4,8 +4,8 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.magiii.televipnext.core.config.JsonConfigStore;
-import com.magiii.televipnext.features.messages.menu.MessageMenuConfig;
 import com.magiii.televipnext.core.i18n.Keys;
+import com.magiii.televipnext.features.messages.menu.MessageMenuConfig;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -22,24 +22,6 @@ import java.util.Set;
  * {@code ChatActivity} overflow menu ({@code ⋮}), and message context menu ({@code fillMessageMenu}).
  */
 public final class MenuHubConfig {
-
-    public static final int MODE_HUB = 0;
-    public static final int MODE_FLAT = 1;
-
-    // -------------------------------------------------------------------------
-    // Group identifiers
-    // -------------------------------------------------------------------------
-
-    public static final String GROUP_MAIN_TOOLS = "main_tools";
-    public static final String GROUP_MAIN_PRIVACY = "main_privacy";
-
-    public static final String GROUP_CHAT_PRIVACY = "chat_privacy";
-    public static final String GROUP_CHAT_NAVIGATION = "chat_nav";
-    public static final String GROUP_CHAT_TOOLS = "chat_tools";
-
-    public static final String GROUP_MSG_SAVE_FORWARD = "msg_save_forward";
-    public static final String GROUP_MSG_AI_FILTER = "msg_ai_filter";
-    public static final String GROUP_MSG_INSPECT = "msg_inspect";
 
     // -------------------------------------------------------------------------
     // 8 Main Menu (Dialogs ⋮) action IDs
@@ -110,24 +92,18 @@ public final class MenuHubConfig {
     public static final class ActionMeta {
         public final String id;
         public final int numericId;
-        public final String group;
         public final boolean defaultPinned;
         public final boolean defaultHidden;
-        public final String titleKey;
 
-        public ActionMeta(
-                String id,
-                int numericId,
-                String group,
-                boolean defaultPinned,
-                boolean defaultHidden,
-                String titleKey) {
+        public ActionMeta(String id, int numericId) {
+            this(id, numericId, false, false);
+        }
+
+        public ActionMeta(String id, int numericId, boolean defaultPinned, boolean defaultHidden) {
             this.id = id;
             this.numericId = numericId;
-            this.group = group;
             this.defaultPinned = defaultPinned;
             this.defaultHidden = defaultHidden;
-            this.titleKey = titleKey;
         }
     }
 
@@ -146,15 +122,15 @@ public final class MenuHubConfig {
     static {
         List<ActionMeta> main = new ArrayList<>();
         // Tools & Quick Access
-        main.add(new ActionMeta(MAIN_TELEVIP_SETTINGS, -89, GROUP_MAIN_TOOLS, false, false, Keys.SettingsTitle));
-        main.add(new ActionMeta(MAIN_PROXY, -87, GROUP_MAIN_TOOLS, false, false, Keys.MenuHubMainProxy));
-        main.add(new ActionMeta(MAIN_BOOKMARKS, -83, GROUP_MAIN_TOOLS, false, false, Keys.Bookmarks));
-        main.add(new ActionMeta(MAIN_VAULT, -84, GROUP_MAIN_TOOLS, false, false, Keys.Vault));
-        main.add(new ActionMeta(MAIN_PROXY_SCRAPER, -82, GROUP_MAIN_TOOLS, false, false, Keys.ProxyScraper));
+        main.add(new ActionMeta(MAIN_TELEVIP_SETTINGS, -89));
+        main.add(new ActionMeta(MAIN_PROXY, -87));
+        main.add(new ActionMeta(MAIN_BOOKMARKS, -83));
+        main.add(new ActionMeta(MAIN_VAULT, -84));
+        main.add(new ActionMeta(MAIN_PROXY_SCRAPER, -82));
         // Privacy & Mode Toggles
-        main.add(new ActionMeta(MAIN_DND, -88, GROUP_MAIN_PRIVACY, false, false, Keys.NotificationGuardDndNow));
-        main.add(new ActionMeta(MAIN_GHOST_MODE, -86, GROUP_MAIN_PRIVACY, false, false, Keys.GhostModeSettings));
-        main.add(new ActionMeta(MAIN_HIDDEN_CHATS, -85, GROUP_MAIN_PRIVACY, false, false, Keys.HiddenChats));
+        main.add(new ActionMeta(MAIN_DND, -88));
+        main.add(new ActionMeta(MAIN_GHOST_MODE, -86));
+        main.add(new ActionMeta(MAIN_HIDDEN_CHATS, -85));
         MAIN_ACTION_META = Collections.unmodifiableList(main);
 
         Map<String, ActionMeta> mainMap = new LinkedHashMap<>();
@@ -168,26 +144,26 @@ public final class MenuHubConfig {
 
         List<ActionMeta> chat = new ArrayList<>();
         // Privacy & Status
-        chat.add(new ActionMeta(CHAT_GHOST_MODE, -124, GROUP_CHAT_PRIVACY, false, false, Keys.GhostModeSettings));
-        chat.add(new ActionMeta(CHAT_MARK_READ, -123, GROUP_CHAT_PRIVACY, false, false, Keys.GhostMarkAsRead));
-        chat.add(new ActionMeta(CHAT_HIDE_CHAT, -126, GROUP_CHAT_PRIVACY, false, false, Keys.HiddenChatsHideAction));
-        chat.add(new ActionMeta(CHAT_FAKE_TYPING, -106, GROUP_CHAT_PRIVACY, false, false, Keys.ChatComposerFakeTyping));
+        chat.add(new ActionMeta(CHAT_GHOST_MODE, -124));
+        chat.add(new ActionMeta(CHAT_MARK_READ, -123));
+        chat.add(new ActionMeta(CHAT_HIDE_CHAT, -126));
+        chat.add(new ActionMeta(CHAT_FAKE_TYPING, -106));
         // Navigation
-        chat.add(new ActionMeta(CHAT_TO_BEGINNING, -117, GROUP_CHAT_NAVIGATION, false, false, Keys.ToTheBeginning));
-        chat.add(new ActionMeta(CHAT_TO_MESSAGE, -118, GROUP_CHAT_NAVIGATION, false, false, Keys.ToTheMessage));
-        chat.add(new ActionMeta(CHAT_MY_MESSAGES, -109, GROUP_CHAT_NAVIGATION, false, false, Keys.ChatComposerMyMessages));
-        chat.add(new ActionMeta(CHAT_SEARCH_BY_SENDER, -104, GROUP_CHAT_NAVIGATION, false, false, Keys.SearchBySenderTitle));
-        chat.add(new ActionMeta(CHAT_LINKED_CHANNEL, -112, GROUP_CHAT_NAVIGATION, false, false, Keys.GoToLinkedChannel));
+        chat.add(new ActionMeta(CHAT_TO_BEGINNING, -117));
+        chat.add(new ActionMeta(CHAT_TO_MESSAGE, -118));
+        chat.add(new ActionMeta(CHAT_MY_MESSAGES, -109));
+        chat.add(new ActionMeta(CHAT_SEARCH_BY_SENDER, -104));
+        chat.add(new ActionMeta(CHAT_LINKED_CHANNEL, -112));
         // Tools & Data
-        chat.add(new ActionMeta(CHAT_AI_CATCHUP, -115, GROUP_CHAT_TOOLS, false, false, Keys.AiCatchupTitle));
-        chat.add(new ActionMeta(CHAT_TRANSLATE_DRAFT, -116, GROUP_CHAT_TOOLS, false, false, Keys.TranslatorChatSheetTitle));
-        chat.add(new ActionMeta(CHAT_BUBBLE_TRANSLATE, -125, GROUP_CHAT_TOOLS, false, false, Keys.BubbleTranslate));
-        chat.add(new ActionMeta(CHAT_BOOKMARKS, -114, GROUP_CHAT_TOOLS, false, false, Keys.Bookmarks));
-        chat.add(new ActionMeta(CHAT_VAULT, -120, GROUP_CHAT_TOOLS, false, false, Keys.Vault));
-        chat.add(new ActionMeta(CHAT_MESSAGE_FILTERS, -119, GROUP_CHAT_TOOLS, false, false, Keys.MessageFilters));
-        chat.add(new ActionMeta(CHAT_EXPORT_HISTORY, -113, GROUP_CHAT_TOOLS, false, false, Keys.ExportChatHistory));
-        chat.add(new ActionMeta(CHAT_WALLPAPER, -105, GROUP_CHAT_TOOLS, false, false, Keys.PerChatWallpaperTitle));
-        chat.add(new ActionMeta(CHAT_DELETE_ALL_FROM_SELF, -103, GROUP_CHAT_TOOLS, false, false, Keys.DeleteAllFromSelf));
+        chat.add(new ActionMeta(CHAT_AI_CATCHUP, -115));
+        chat.add(new ActionMeta(CHAT_TRANSLATE_DRAFT, -116));
+        chat.add(new ActionMeta(CHAT_BUBBLE_TRANSLATE, -125));
+        chat.add(new ActionMeta(CHAT_BOOKMARKS, -114));
+        chat.add(new ActionMeta(CHAT_VAULT, -120));
+        chat.add(new ActionMeta(CHAT_MESSAGE_FILTERS, -119));
+        chat.add(new ActionMeta(CHAT_EXPORT_HISTORY, -113));
+        chat.add(new ActionMeta(CHAT_WALLPAPER, -105));
+        chat.add(new ActionMeta(CHAT_DELETE_ALL_FROM_SELF, -103));
         CHAT_ACTION_META = Collections.unmodifiableList(chat);
 
         Map<String, ActionMeta> chatMap = new LinkedHashMap<>();
@@ -201,33 +177,33 @@ public final class MenuHubConfig {
 
         List<ActionMeta> msg = new ArrayList<>();
         // Save & Forward
-        msg.add(new ActionMeta(MSG_SAVE_TO_SAVED, 8353910, GROUP_MSG_SAVE_FORWARD, false, false, Keys.MsgMenuSaveToSaved));
-        msg.add(new ActionMeta(MSG_FORWARD_NO_QUOTE, 8353911, GROUP_MSG_SAVE_FORWARD, false, false, Keys.MsgMenuForwardNoQuote));
-        msg.add(new ActionMeta(MSG_FORWARD_PLAIN_TEXT, 8353918, GROUP_MSG_SAVE_FORWARD, false, true, Keys.MsgMenuForwardPlainText));
-        msg.add(new ActionMeta(MSG_REPEAT, 8353912, GROUP_MSG_SAVE_FORWARD, false, false, Keys.MsgMenuRepeat));
-        msg.add(new ActionMeta(MSG_COPY_PART, 8353913, GROUP_MSG_SAVE_FORWARD, false, false, Keys.MsgMenuCopyPart));
-        msg.add(new ActionMeta(MSG_REPLY_IN_PRIVATE, 8353914, GROUP_MSG_SAVE_FORWARD, false, true, Keys.MsgMenuReplyInPrivate));
-        msg.add(new ActionMeta(MSG_BOOKMARK, 8353916, GROUP_MSG_SAVE_FORWARD, false, false, Keys.MsgMenuBookmark));
-        msg.add(new ActionMeta(MSG_READING_CHECKPOINT, 8353925, GROUP_MSG_SAVE_FORWARD, false, false, Keys.MsgMenuReadingCheckpoint));
-        msg.add(new ActionMeta(MSG_SAVE_COVER_ART, 8353919, GROUP_MSG_SAVE_FORWARD, false, true, Keys.MsgMenuSaveCoverArt));
+        msg.add(new ActionMeta(MSG_SAVE_TO_SAVED, 8353910, false, false));
+        msg.add(new ActionMeta(MSG_FORWARD_NO_QUOTE, 8353911, false, false));
+        msg.add(new ActionMeta(MSG_FORWARD_PLAIN_TEXT, 8353918, false, true));
+        msg.add(new ActionMeta(MSG_REPEAT, 8353912, false, false));
+        msg.add(new ActionMeta(MSG_COPY_PART, 8353913, false, false));
+        msg.add(new ActionMeta(MSG_REPLY_IN_PRIVATE, 8353914, false, true));
+        msg.add(new ActionMeta(MSG_BOOKMARK, 8353916, false, false));
+        msg.add(new ActionMeta(MSG_READING_CHECKPOINT, 8353925, false, false));
+        msg.add(new ActionMeta(MSG_SAVE_COVER_ART, 8353919, false, true));
         // AI & Filtering
-        msg.add(new ActionMeta(MSG_AI_ACTIONS, 8353904, GROUP_MSG_AI_FILTER, false, false, Keys.AiMessageMenuTitle));
-        msg.add(new ActionMeta(MSG_VOICE_STT, 8353905, GROUP_MSG_AI_FILTER, false, false, Keys.AiVoiceTranscribeMenu));
-        msg.add(new ActionMeta(MSG_FILTER_MESSAGE, 8353901, GROUP_MSG_AI_FILTER, false, false, Keys.FilterMessageAction));
+        msg.add(new ActionMeta(MSG_AI_ACTIONS, 8353904, false, false));
+        msg.add(new ActionMeta(MSG_VOICE_STT, 8353905, false, false));
+        msg.add(new ActionMeta(MSG_FILTER_MESSAGE, 8353901, false, false));
         // Inspect & Manage
-        msg.add(new ActionMeta(MSG_DETAILS, 8353917, GROUP_MSG_INSPECT, false, false, Keys.MsgMenuDetails));
-        msg.add(new ActionMeta(MSG_SEND_READ_HERE, 8353921, GROUP_MSG_INSPECT, false, false, Keys.MsgMenuSendReadHere));
-        msg.add(new ActionMeta(MSG_OUTGOING_READ_TIME, 8353903, GROUP_MSG_INSPECT, true, false, Keys.ShowOutgoingReadTime));
-        msg.add(new ActionMeta(MSG_EDITS_HISTORY, 8353847, GROUP_MSG_INSPECT, true, false, Keys.EditsHistory));
-        msg.add(new ActionMeta(MSG_LOCAL_EDIT, 8353926, GROUP_MSG_INSPECT, false, false, Keys.LocalEditAction));
-        msg.add(new ActionMeta(MSG_DELETED_INFO, 99990, GROUP_MSG_INSPECT, true, false, Keys.DeletedMessageInfo));
-        msg.add(new ActionMeta(MSG_LOCAL_DELETE, 99989, GROUP_MSG_INSPECT, true, false, Keys.DeleteLocally));
-        msg.add(new ActionMeta(MSG_MARK_SECRET_VIEWED, 8353902, GROUP_MSG_INSPECT, true, false, Keys.MarkAsViewed));
-        msg.add(new ActionMeta(MSG_VIEW_LYRICS, 8353922, GROUP_MSG_INSPECT, false, false, Keys.PlaybackViewLyrics));
-        msg.add(new ActionMeta(MSG_DELETE_FROM_CACHE, 8353915, GROUP_MSG_INSPECT, false, false, Keys.MsgMenuDeleteFromCache));
-        msg.add(new ActionMeta(MSG_HIDE_FOR_ME, 8353920, GROUP_MSG_INSPECT, false, true, Keys.MsgMenuHideForMe));
-        msg.add(new ActionMeta(MSG_SEARCH_SENDER, 8353923, GROUP_MSG_INSPECT, false, false, Keys.SearchSenderMessages));
-        msg.add(new ActionMeta(MSG_SENDER_MEDIA, 8353924, GROUP_MSG_INSPECT, false, false, Keys.SearchSenderMedia));
+        msg.add(new ActionMeta(MSG_DETAILS, 8353917, false, false));
+        msg.add(new ActionMeta(MSG_SEND_READ_HERE, 8353921, false, false));
+        msg.add(new ActionMeta(MSG_OUTGOING_READ_TIME, 8353903, true, false));
+        msg.add(new ActionMeta(MSG_EDITS_HISTORY, 8353847, true, false));
+        msg.add(new ActionMeta(MSG_LOCAL_EDIT, 8353926, false, false));
+        msg.add(new ActionMeta(MSG_DELETED_INFO, 99990, true, false));
+        msg.add(new ActionMeta(MSG_LOCAL_DELETE, 99989, true, false));
+        msg.add(new ActionMeta(MSG_MARK_SECRET_VIEWED, 8353902, true, false));
+        msg.add(new ActionMeta(MSG_VIEW_LYRICS, 8353922, false, false));
+        msg.add(new ActionMeta(MSG_DELETE_FROM_CACHE, 8353915, false, false));
+        msg.add(new ActionMeta(MSG_HIDE_FOR_ME, 8353920, false, true));
+        msg.add(new ActionMeta(MSG_SEARCH_SENDER, 8353923, false, false));
+        msg.add(new ActionMeta(MSG_SENDER_MEDIA, 8353924, false, false));
         MESSAGE_ACTION_META = Collections.unmodifiableList(msg);
 
         Map<String, ActionMeta> msgMap = new LinkedHashMap<>();
@@ -244,24 +220,19 @@ public final class MenuHubConfig {
         public final List<String> directIds;
         public final List<String> hubIds;
         public final List<String> hiddenIds;
-        public final boolean showHubEntry;
 
-        public RoutingResult(
-                List<String> directIds,
-                List<String> hubIds,
-                List<String> hiddenIds,
-                boolean showHubEntry) {
+        public RoutingResult(List<String> directIds, List<String> hubIds, List<String> hiddenIds) {
             this.directIds = Collections.unmodifiableList(directIds);
             this.hubIds = Collections.unmodifiableList(hubIds);
             this.hiddenIds = Collections.unmodifiableList(hiddenIds);
-            this.showHubEntry = showHubEntry;
+        }
+
+        public boolean isEmpty() {
+            return directIds.isEmpty() && hubIds.isEmpty() && hiddenIds.isEmpty();
         }
     }
 
     public static final class State {
-        public int mainMenuMode = MODE_HUB;
-        public int chatMenuMode = MODE_HUB;
-        public int messageMenuMode = MODE_HUB;
         public final Set<String> pinnedMainIds = new LinkedHashSet<>();
         public final Set<String> pinnedChatIds = new LinkedHashSet<>();
         public final Map<String, Boolean> messagePinOverrides = new LinkedHashMap<>();
@@ -274,9 +245,6 @@ public final class MenuHubConfig {
 
         public State copy() {
             State c = new State();
-            c.mainMenuMode = this.mainMenuMode;
-            c.chatMenuMode = this.chatMenuMode;
-            c.messageMenuMode = this.messageMenuMode;
             c.pinnedMainIds.addAll(this.pinnedMainIds);
             c.pinnedChatIds.addAll(this.pinnedChatIds);
             c.messagePinOverrides.putAll(this.messagePinOverrides);
@@ -312,15 +280,8 @@ public final class MenuHubConfig {
         STORE.invalidateCache();
     }
 
-    public static int clampMode(int mode) {
-        return mode == MODE_FLAT ? MODE_FLAT : MODE_HUB;
-    }
-
     private static void normalizeState(State s) {
         if (s == null) return;
-        s.mainMenuMode = clampMode(s.mainMenuMode);
-        s.chatMenuMode = clampMode(s.chatMenuMode);
-        s.messageMenuMode = clampMode(s.messageMenuMode);
         s.pinnedMainIds.removeIf(id -> id == null || !MAIN_META_BY_ID.containsKey(id));
         s.pinnedChatIds.removeIf(id -> id == null || !CHAT_META_BY_ID.containsKey(id));
         s.messagePinOverrides.entrySet().removeIf(e ->
@@ -503,12 +464,6 @@ public final class MenuHubConfig {
         }
     }
 
-    public static boolean toggleMainHidden(State s, String id) {
-        boolean next = !isMainHidden(s, id);
-        setMainHidden(s, id, next);
-        return next;
-    }
-
     public static boolean isChatPinned(State s, String id) {
         return s != null && id != null && s.pinnedChatIds.contains(id);
     }
@@ -533,12 +488,6 @@ public final class MenuHubConfig {
         if (hidden) {
             setChatPinned(s, id, false);
         }
-    }
-
-    public static boolean toggleChatHidden(State s, String id) {
-        boolean next = !isChatHidden(s, id);
-        setChatHidden(s, id, next);
-        return next;
     }
 
     public static boolean isMessagePinned(State s, String id) {
@@ -584,23 +533,15 @@ public final class MenuHubConfig {
         }
     }
 
-    public static boolean toggleMessageHidden(State s, String id) {
-        boolean next = !isMessageHidden(s, id);
-        setMessageHidden(s, id, next);
-        return next;
-    }
-
     public static int countMainCustomizations(State s) {
         if (s == null) return 0;
-        return (clampMode(s.mainMenuMode) != MODE_HUB ? 1 : 0)
-                + s.pinnedMainIds.size()
+        return s.pinnedMainIds.size()
                 + s.hiddenMainIds.size()
                 + (!s.mainOrder.isEmpty() ? 1 : 0);
     }
 
     public static void resetMainCustomizations(State s) {
         if (s == null) return;
-        s.mainMenuMode = MODE_HUB;
         s.pinnedMainIds.clear();
         s.hiddenMainIds.clear();
         s.mainOrder.clear();
@@ -608,15 +549,13 @@ public final class MenuHubConfig {
 
     public static int countChatCustomizations(State s) {
         if (s == null) return 0;
-        return (clampMode(s.chatMenuMode) != MODE_HUB ? 1 : 0)
-                + s.pinnedChatIds.size()
+        return s.pinnedChatIds.size()
                 + s.hiddenChatIds.size()
                 + (!s.chatOrder.isEmpty() ? 1 : 0);
     }
 
     public static void resetChatCustomizations(State s) {
         if (s == null) return;
-        s.chatMenuMode = MODE_HUB;
         s.pinnedChatIds.clear();
         s.hiddenChatIds.clear();
         s.chatOrder.clear();
@@ -624,8 +563,7 @@ public final class MenuHubConfig {
 
     public static int countMessageCustomizations(State s, MessageMenuConfig.State msgCfg) {
         int hubCount = s == null ? 0 : (
-                (clampMode(s.messageMenuMode) != MODE_HUB ? 1 : 0)
-                        + s.messagePinOverrides.size()
+                s.messagePinOverrides.size()
                         + s.messageHiddenOverrides.size()
                         + (!s.messageOrder.isEmpty() ? 1 : 0));
         int nativeCount = msgCfg == null ? 0
@@ -637,7 +575,6 @@ public final class MenuHubConfig {
 
     public static void resetMessageCustomizations(State s, MessageMenuConfig.State msgCfg) {
         if (s != null) {
-            s.messageMenuMode = MODE_HUB;
             s.messagePinOverrides.clear();
             s.messageHiddenOverrides.clear();
             s.messageOrder.clear();
@@ -647,28 +584,6 @@ public final class MenuHubConfig {
             msgCfg.unpinnedNativeOptionIds.clear();
             msgCfg.nativeOptionOrder.clear();
         }
-    }
-
-    public static int countAllCustomizations(State s, MessageMenuConfig.State msgCfg) {
-        return countMainCustomizations(s) + countChatCustomizations(s) + countMessageCustomizations(s, msgCfg);
-    }
-
-    public static boolean isCustomized() {
-        State hub = load();
-        MessageMenuConfig.State msgMenu = MessageMenuConfig.load();
-        if (countAllCustomizations(hub, msgMenu) > 0) {
-            return true;
-        }
-        return hub != null
-                && (hub.mainMenuMode != MODE_HUB
-                || hub.chatMenuMode != MODE_HUB
-                || hub.messageMenuMode != MODE_HUB);
-    }
-
-    public static void resetAllCustomizations(State s, MessageMenuConfig.State msgCfg) {
-        resetMainCustomizations(s);
-        resetChatCustomizations(s);
-        resetMessageCustomizations(s, msgCfg);
     }
 
     private static List<String> orderAvailableIds(List<String> fullOrderedIds, List<String> availableIds) {
@@ -687,7 +602,6 @@ public final class MenuHubConfig {
 
     public static RoutingResult resolveMainRouting(State s, List<String> availableIds) {
         State st = s != null ? s : new State();
-        int mode = clampMode(st.mainMenuMode);
         List<String> direct = new ArrayList<>();
         List<String> hub = new ArrayList<>();
         List<String> hidden = new ArrayList<>();
@@ -695,18 +609,17 @@ public final class MenuHubConfig {
             if (id == null) continue;
             if (isMainHidden(st, id)) {
                 hidden.add(id);
-            } else if (mode == MODE_FLAT || isMainPinned(st, id)) {
+            } else if (isMainPinned(st, id)) {
                 direct.add(id);
             } else {
                 hub.add(id);
             }
         }
-        return new RoutingResult(direct, hub, hidden, mode == MODE_HUB && (!hub.isEmpty() || !hidden.isEmpty()));
+        return new RoutingResult(direct, hub, hidden);
     }
 
     public static RoutingResult resolveChatRouting(State s, List<String> availableIds) {
         State st = s != null ? s : new State();
-        int mode = clampMode(st.chatMenuMode);
         List<String> direct = new ArrayList<>();
         List<String> hub = new ArrayList<>();
         List<String> hidden = new ArrayList<>();
@@ -714,23 +627,17 @@ public final class MenuHubConfig {
             if (id == null) continue;
             if (isChatHidden(st, id)) {
                 hidden.add(id);
-            } else if (mode == MODE_FLAT || isChatPinned(st, id)) {
+            } else if (isChatPinned(st, id)) {
                 direct.add(id);
             } else {
                 hub.add(id);
             }
         }
-        return new RoutingResult(direct, hub, hidden, mode == MODE_HUB && (!hub.isEmpty() || !hidden.isEmpty()));
+        return new RoutingResult(direct, hub, hidden);
     }
 
     public static RoutingResult resolveMessageRouting(State s, List<String> availableIds) {
-        return resolveMessageRouting(s, availableIds, false);
-    }
-
-    public static RoutingResult resolveMessageRouting(
-            State s, List<String> availableIds, boolean hasHiddenNative) {
         State st = s != null ? s : new State();
-        int mode = clampMode(st.messageMenuMode);
         List<String> direct = new ArrayList<>();
         List<String> hub = new ArrayList<>();
         List<String> hidden = new ArrayList<>();
@@ -738,48 +645,18 @@ public final class MenuHubConfig {
             if (id == null) continue;
             if (isMessageHidden(st, id)) {
                 hidden.add(id);
-            } else if (mode == MODE_FLAT || isMessagePinned(st, id)) {
+            } else if (isMessagePinned(st, id)) {
                 direct.add(id);
             } else {
                 hub.add(id);
             }
         }
-        return new RoutingResult(
-                direct, hub, hidden,
-                mode == MODE_HUB && (!hub.isEmpty() || !hidden.isEmpty() || hasHiddenNative));
-    }
-
-    public static String formatSummaryLabel(
-            State hubState, MessageMenuConfig.State msgCfg, String hubLabel, String flatLabel) {
-        State s = hubState != null ? hubState : new State();
-        String h = (hubLabel != null && !hubLabel.trim().isEmpty()) ? hubLabel.trim() : "Hub";
-        String f = (flatLabel != null && !flatLabel.trim().isEmpty()) ? flatLabel.trim() : "Flat";
-        boolean mainHub = clampMode(s.mainMenuMode) == MODE_HUB;
-        boolean chatHub = clampMode(s.chatMenuMode) == MODE_HUB;
-        boolean msgHub = clampMode(s.messageMenuMode) == MODE_HUB;
-        String base;
-        if (mainHub && chatHub && msgHub) {
-            base = h;
-        } else if (!mainHub && !chatHub && !msgHub) {
-            base = f;
-        } else {
-            base = h + " / " + f;
-        }
-        int hiddenNative = msgCfg == null ? 0
-                : (msgCfg.hiddenNativeOptionIds.size()
-                        + (msgHub ? msgCfg.unpinnedNativeOptionIds.size() : 0));
-        if (hiddenNative > 0) {
-            return base + " \u00B7 -" + hiddenNative;
-        }
-        return base;
+        return new RoutingResult(direct, hub, hidden);
     }
 
     public static String serialize(State s) {
         State st = s != null ? s : new State();
         JsonObject o = new JsonObject();
-        o.addProperty("mainMenuMode", clampMode(st.mainMenuMode));
-        o.addProperty("chatMenuMode", clampMode(st.chatMenuMode));
-        o.addProperty("messageMenuMode", clampMode(st.messageMenuMode));
 
         o.add("pinnedMainIds", toStringArray(st.pinnedMainIds, MAIN_META_BY_ID));
         o.add("pinnedChatIds", toStringArray(st.pinnedChatIds, CHAT_META_BY_ID));
@@ -834,9 +711,6 @@ public final class MenuHubConfig {
         State s = new State();
         JsonObject o = JsonConfigStore.parseObject(json);
         if (o == null) return s;
-        s.mainMenuMode = clampMode(JsonConfigStore.optInt(o, "mainMenuMode", MODE_HUB));
-        s.chatMenuMode = clampMode(JsonConfigStore.optInt(o, "chatMenuMode", MODE_HUB));
-        s.messageMenuMode = clampMode(JsonConfigStore.optInt(o, "messageMenuMode", MODE_HUB));
 
         readStringArray(o, "pinnedMainIds", id -> setMainPinned(s, id, true));
         readStringArray(o, "pinnedChatIds", id -> setChatPinned(s, id, true));

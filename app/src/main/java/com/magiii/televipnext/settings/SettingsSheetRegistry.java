@@ -18,7 +18,6 @@ import com.magiii.televipnext.settings.sheets.ChatListSheet;
 import com.magiii.televipnext.settings.sheets.ChatScreenSheet;
 import com.magiii.televipnext.settings.sheets.CleanLinksSheet;
 import com.magiii.televipnext.settings.sheets.ConfirmSendingSheet;
-import com.magiii.televipnext.settings.sheets.ContextMenusSheet;
 import com.magiii.televipnext.settings.sheets.CustomFontSheet;
 import com.magiii.televipnext.settings.sheets.DeletedMessagesSheet;
 import com.magiii.televipnext.settings.sheets.ForwardAttributionSheet;
@@ -83,7 +82,6 @@ public final class SettingsSheetRegistry {
                 ChatScreenSheet.SPEC,
                 PeerBadgesSheet.SPEC,
                 CustomFontSheet.SPEC,
-                ContextMenusSheet.SPEC,
                 // Tab 3: Tools & Credits
                 AiSettingsSheet.SPEC,
                 VaultSheet.SPEC,

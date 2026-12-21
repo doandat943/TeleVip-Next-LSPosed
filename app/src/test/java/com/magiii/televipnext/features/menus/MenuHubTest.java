@@ -32,19 +32,20 @@ public class MenuHubTest {
     @Test
     public void serializationRoundTripAndMalformedFallbackWork() {
         MenuHubConfig.State s = new MenuHubConfig.State();
-        s.mainMenuMode = MenuHubConfig.MODE_FLAT;
-        s.chatMenuMode = MenuHubConfig.MODE_FLAT;
-        s.messageMenuMode = MenuHubConfig.MODE_HUB;
         assertTrue(MenuHubConfig.toggleMainPin(s, MenuHubConfig.MAIN_DND));
         assertTrue(MenuHubConfig.toggleChatPin(s, MenuHubConfig.CHAT_MARK_READ));
         assertTrue(MenuHubConfig.toggleMessagePin(s, MenuHubConfig.MSG_AI_ACTIONS));
         // Unpin a default-pinned contextual message action
         assertFalse(MenuHubConfig.toggleMessagePin(s, MenuHubConfig.MSG_DELETED_INFO));
         // Hide a main/chat/message item and unhide a default-hidden message item
-        assertTrue(MenuHubConfig.toggleMainHidden(s, MenuHubConfig.MAIN_PROXY_SCRAPER));
-        assertTrue(MenuHubConfig.toggleChatHidden(s, MenuHubConfig.CHAT_WALLPAPER));
-        assertTrue(MenuHubConfig.toggleMessageHidden(s, MenuHubConfig.MSG_REPEAT));
-        assertFalse(MenuHubConfig.toggleMessageHidden(s, MenuHubConfig.MSG_REPLY_IN_PRIVATE));
+        MenuHubConfig.setMainHidden(s, MenuHubConfig.MAIN_PROXY_SCRAPER, true);
+        MenuHubConfig.setChatHidden(s, MenuHubConfig.CHAT_WALLPAPER, true);
+        MenuHubConfig.setMessageHidden(s, MenuHubConfig.MSG_REPEAT, true);
+        MenuHubConfig.setMessageHidden(s, MenuHubConfig.MSG_REPLY_IN_PRIVATE, false);
+        assertTrue(MenuHubConfig.isMainHidden(s, MenuHubConfig.MAIN_PROXY_SCRAPER));
+        assertTrue(MenuHubConfig.isChatHidden(s, MenuHubConfig.CHAT_WALLPAPER));
+        assertTrue(MenuHubConfig.isMessageHidden(s, MenuHubConfig.MSG_REPEAT));
+        assertFalse(MenuHubConfig.isMessageHidden(s, MenuHubConfig.MSG_REPLY_IN_PRIVATE));
 
         // Reorder items across main, chat, and message menus
         assertTrue(MenuHubConfig.moveMainItem(
@@ -77,9 +78,6 @@ public class MenuHubTest {
         assertFalse(json.contains("messagePlacements"));
 
         MenuHubConfig.State restored = MenuHubConfig.deserialize(json);
-        assertEquals(MenuHubConfig.MODE_FLAT, restored.mainMenuMode);
-        assertEquals(MenuHubConfig.MODE_FLAT, restored.chatMenuMode);
-        assertEquals(MenuHubConfig.MODE_HUB, restored.messageMenuMode);
         assertTrue(MenuHubConfig.isMainPinned(restored, MenuHubConfig.MAIN_DND));
         assertTrue(MenuHubConfig.isChatPinned(restored, MenuHubConfig.CHAT_MARK_READ));
         assertTrue(MenuHubConfig.isMessagePinned(restored, MenuHubConfig.MSG_AI_ACTIONS));
@@ -91,16 +89,21 @@ public class MenuHubTest {
         assertEquals(MenuHubConfig.MAIN_BOOKMARKS, MenuHubConfig.getOrderedMainIds(restored).get(0));
         assertEquals(MenuHubConfig.CHAT_MARK_READ, MenuHubConfig.getOrderedChatIds(restored).get(0));
         assertEquals(MenuHubConfig.MSG_FORWARD_NO_QUOTE, MenuHubConfig.getOrderedMessageIds(restored).get(0));
-        assertEquals(4, MenuHubConfig.countMainCustomizations(restored));
-        assertEquals(4, MenuHubConfig.countChatCustomizations(restored));
+        assertEquals(3, MenuHubConfig.countMainCustomizations(restored));
+        assertEquals(3, MenuHubConfig.countChatCustomizations(restored));
         assertEquals(5, MenuHubConfig.countMessageCustomizations(restored, null));
-        assertEquals(13, MenuHubConfig.countAllCustomizations(restored, null));
+
+        // Legacy JSON containing removed *MenuMode fields still loads pins/hides/order cleanly
+        String legacyJson = json.replaceFirst("\\{", "{\"mainMenuMode\":1,\"chatMenuMode\":1,\"messageMenuMode\":1,");
+        MenuHubConfig.State fromLegacy = MenuHubConfig.deserialize(legacyJson);
+        assertTrue(MenuHubConfig.isMainPinned(fromLegacy, MenuHubConfig.MAIN_DND));
+        assertTrue(MenuHubConfig.isChatHidden(fromLegacy, MenuHubConfig.CHAT_WALLPAPER));
+        assertEquals(MenuHubConfig.MSG_FORWARD_NO_QUOTE, MenuHubConfig.getOrderedMessageIds(fromLegacy).get(0));
 
         MenuHubConfig.State malformed = MenuHubConfig.deserialize("{broken-json");
-        assertEquals(MenuHubConfig.MODE_HUB, malformed.mainMenuMode);
-        assertEquals(MenuHubConfig.MODE_HUB, malformed.chatMenuMode);
-        assertEquals(MenuHubConfig.MODE_HUB, malformed.messageMenuMode);
-        assertEquals(0, MenuHubConfig.countAllCustomizations(malformed, null));
+        assertEquals(0, MenuHubConfig.countMainCustomizations(malformed));
+        assertEquals(0, MenuHubConfig.countChatCustomizations(malformed));
+        assertEquals(0, MenuHubConfig.countMessageCustomizations(malformed, null));
     }
 
     @Test
@@ -146,7 +149,7 @@ public class MenuHubTest {
                 MenuHubConfig.MAIN_PROXY,
                 MenuHubConfig.MAIN_VAULT), MenuHubConfig.resolveMainRouting(s, vis).hubIds);
 
-        // Chat + Message custom order cleared by resetAllCustomizations
+        // Chat + Message custom order cleared by per-hub reset methods
         MenuHubConfig.moveChatItem(
                 s,
                 Arrays.asList(MenuHubConfig.CHAT_GHOST_MODE, MenuHubConfig.CHAT_MARK_READ),
@@ -160,8 +163,12 @@ public class MenuHubTest {
         assertEquals(1, MenuHubConfig.countChatCustomizations(s));
         assertEquals(2, MenuHubConfig.countMessageCustomizations(s, msgCfg));
 
-        MenuHubConfig.resetAllCustomizations(s, msgCfg);
-        assertEquals(0, MenuHubConfig.countAllCustomizations(s, msgCfg));
+        MenuHubConfig.resetMainCustomizations(s);
+        MenuHubConfig.resetChatCustomizations(s);
+        MenuHubConfig.resetMessageCustomizations(s, msgCfg);
+        assertEquals(0, MenuHubConfig.countMainCustomizations(s));
+        assertEquals(0, MenuHubConfig.countChatCustomizations(s));
+        assertEquals(0, MenuHubConfig.countMessageCustomizations(s, msgCfg));
         assertTrue(s.mainOrder.isEmpty());
         assertTrue(s.chatOrder.isEmpty());
         assertTrue(s.messageOrder.isEmpty());
@@ -236,12 +243,16 @@ public class MenuHubTest {
 
         MessageMenuConfig.State msgCfg = new MessageMenuConfig.State();
         msgCfg.hiddenNativeOptionIds.add(23);
-        s.mainMenuMode = MenuHubConfig.MODE_FLAT;
-        assertTrue(MenuHubConfig.countAllCustomizations(s, msgCfg) > 0);
+        assertTrue(MenuHubConfig.countMainCustomizations(s) > 0);
+        assertTrue(MenuHubConfig.countChatCustomizations(s) > 0);
+        assertTrue(MenuHubConfig.countMessageCustomizations(s, msgCfg) > 0);
 
-        MenuHubConfig.resetAllCustomizations(s, msgCfg);
-        assertEquals(0, MenuHubConfig.countAllCustomizations(s, msgCfg));
-        assertEquals(MenuHubConfig.MODE_HUB, s.mainMenuMode);
+        MenuHubConfig.resetMainCustomizations(s);
+        MenuHubConfig.resetChatCustomizations(s);
+        MenuHubConfig.resetMessageCustomizations(s, msgCfg);
+        assertEquals(0, MenuHubConfig.countMainCustomizations(s));
+        assertEquals(0, MenuHubConfig.countChatCustomizations(s));
+        assertEquals(0, MenuHubConfig.countMessageCustomizations(s, msgCfg));
         assertFalse(MenuHubConfig.isMainHidden(s, MenuHubConfig.MAIN_DND));
         assertFalse(MenuHubConfig.isChatHidden(s, MenuHubConfig.CHAT_GHOST_MODE));
         assertFalse(MenuHubConfig.isMessageHidden(s, MenuHubConfig.MSG_AI_ACTIONS));
@@ -250,7 +261,7 @@ public class MenuHubTest {
     }
 
     @Test
-    public void resolveMainRouting_handlesHubPinHideAndFlatModes() {
+    public void resolveMainRouting_keepsHubAccessibleAcrossPinAndHideStates() {
         List<String> avail = Arrays.asList(
                 MenuHubConfig.MAIN_TELEVIP_SETTINGS,
                 MenuHubConfig.MAIN_PROXY,
@@ -262,7 +273,7 @@ public class MenuHubTest {
         assertTrue(rHubAll.directIds.isEmpty());
         assertEquals(avail, rHubAll.hubIds);
         assertTrue(rHubAll.hiddenIds.isEmpty());
-        assertTrue(rHubAll.showHubEntry);
+        assertFalse(rHubAll.isEmpty());
 
         MenuHubConfig.setMainPinned(s, MenuHubConfig.MAIN_DND, true);
         MenuHubConfig.setMainHidden(s, MenuHubConfig.MAIN_PROXY, true);
@@ -272,9 +283,9 @@ public class MenuHubTest {
                 MenuHubConfig.MAIN_TELEVIP_SETTINGS,
                 MenuHubConfig.MAIN_GHOST_MODE), rMixed.hubIds);
         assertEquals(Arrays.asList(MenuHubConfig.MAIN_PROXY), rMixed.hiddenIds);
-        assertTrue(rMixed.showHubEntry);
+        assertFalse(rMixed.isEmpty());
 
-        // Pin all remaining active items while one is hidden -> Hub entry stays accessible for drawer/edit
+        // Pin all remaining active items while one is hidden -> result stays non-empty (Hub accessible)
         MenuHubConfig.setMainPinned(s, MenuHubConfig.MAIN_TELEVIP_SETTINGS, true);
         MenuHubConfig.setMainPinned(s, MenuHubConfig.MAIN_GHOST_MODE, true);
         MenuHubConfig.RoutingResult rPinnedWithHidden = MenuHubConfig.resolveMainRouting(s, avail);
@@ -284,33 +295,23 @@ public class MenuHubTest {
                 MenuHubConfig.MAIN_GHOST_MODE), rPinnedWithHidden.directIds);
         assertTrue(rPinnedWithHidden.hubIds.isEmpty());
         assertEquals(Arrays.asList(MenuHubConfig.MAIN_PROXY), rPinnedWithHidden.hiddenIds);
-        assertTrue(rPinnedWithHidden.showHubEntry);
+        assertFalse(rPinnedWithHidden.isEmpty());
 
-        // Unhiding while all others pinned -> hub empty & hidden empty -> hub entry omitted
+        // Pinning every available item keeps routing non-empty
         MenuHubConfig.setMainHidden(s, MenuHubConfig.MAIN_PROXY, false);
         MenuHubConfig.setMainPinned(s, MenuHubConfig.MAIN_PROXY, true);
         MenuHubConfig.RoutingResult rAllPinned = MenuHubConfig.resolveMainRouting(s, avail);
         assertEquals(avail, rAllPinned.directIds);
         assertTrue(rAllPinned.hubIds.isEmpty());
         assertTrue(rAllPinned.hiddenIds.isEmpty());
-        assertFalse(rAllPinned.showHubEntry);
+        assertFalse(rAllPinned.isEmpty());
 
-        // Flat mode respects hidden items
-        MenuHubConfig.resetMainCustomizations(s);
-        MenuHubConfig.setMainHidden(s, MenuHubConfig.MAIN_PROXY, true);
-        s.mainMenuMode = MenuHubConfig.MODE_FLAT;
-        MenuHubConfig.RoutingResult rFlat = MenuHubConfig.resolveMainRouting(s, avail);
-        assertEquals(Arrays.asList(
-                MenuHubConfig.MAIN_TELEVIP_SETTINGS,
-                MenuHubConfig.MAIN_DND,
-                MenuHubConfig.MAIN_GHOST_MODE), rFlat.directIds);
-        assertTrue(rFlat.hubIds.isEmpty());
-        assertEquals(Arrays.asList(MenuHubConfig.MAIN_PROXY), rFlat.hiddenIds);
-        assertFalse(rFlat.showHubEntry);
+        // Empty available list produces empty routing result
+        assertTrue(MenuHubConfig.resolveMainRouting(s, Arrays.asList()).isEmpty());
     }
 
     @Test
-    public void resolveChatRouting_handlesHubPinHideAndFlatModes() {
+    public void resolveChatRouting_keepsHubAccessibleAcrossPinAndHideStates() {
         List<String> avail = Arrays.asList(
                 MenuHubConfig.CHAT_GHOST_MODE,
                 MenuHubConfig.CHAT_MARK_READ,
@@ -322,7 +323,7 @@ public class MenuHubTest {
         assertTrue(rHubAll.directIds.isEmpty());
         assertEquals(avail, rHubAll.hubIds);
         assertTrue(rHubAll.hiddenIds.isEmpty());
-        assertTrue(rHubAll.showHubEntry);
+        assertFalse(rHubAll.isEmpty());
 
         MenuHubConfig.setChatPinned(s, MenuHubConfig.CHAT_MARK_READ, true);
         MenuHubConfig.setChatHidden(s, MenuHubConfig.CHAT_EXPORT_HISTORY, true);
@@ -332,9 +333,9 @@ public class MenuHubTest {
                 MenuHubConfig.CHAT_GHOST_MODE,
                 MenuHubConfig.CHAT_BOOKMARKS), rMixed.hubIds);
         assertEquals(Arrays.asList(MenuHubConfig.CHAT_EXPORT_HISTORY), rMixed.hiddenIds);
-        assertTrue(rMixed.showHubEntry);
+        assertFalse(rMixed.isEmpty());
 
-        // Hide everything in MODE_HUB -> showHubEntry stays true so user can customize or run from drawer
+        // Hide everything -> routing remains non-empty so user can customize or run from drawer
         MenuHubConfig.setChatHidden(s, MenuHubConfig.CHAT_GHOST_MODE, true);
         MenuHubConfig.setChatHidden(s, MenuHubConfig.CHAT_MARK_READ, true);
         MenuHubConfig.setChatHidden(s, MenuHubConfig.CHAT_BOOKMARKS, true);
@@ -342,18 +343,14 @@ public class MenuHubTest {
         assertTrue(rAllHidden.directIds.isEmpty());
         assertTrue(rAllHidden.hubIds.isEmpty());
         assertEquals(avail, rAllHidden.hiddenIds);
-        assertTrue(rAllHidden.showHubEntry);
+        assertFalse(rAllHidden.isEmpty());
 
-        MenuHubConfig.resetChatCustomizations(s);
-        s.chatMenuMode = MenuHubConfig.MODE_FLAT;
-        MenuHubConfig.RoutingResult rFlat = MenuHubConfig.resolveChatRouting(s, avail);
-        assertEquals(avail, rFlat.directIds);
-        assertTrue(rFlat.hubIds.isEmpty());
-        assertFalse(rFlat.showHubEntry);
+        // Empty available list produces empty routing result
+        assertTrue(MenuHubConfig.resolveChatRouting(s, Arrays.asList()).isEmpty());
     }
 
     @Test
-    public void resolveMessageRouting_handlesDefaultHiddenCustomHideAndHasHiddenNative() {
+    public void resolveMessageRouting_handlesDefaultHiddenCustomHideAndEmptyList() {
         MenuHubConfig.State hub = new MenuHubConfig.State();
         List<String> avail = Arrays.asList(
                 MenuHubConfig.MSG_SAVE_TO_SAVED,
@@ -366,22 +363,21 @@ public class MenuHubTest {
         // Hide Repeat manually, pin Save to Saved
         MenuHubConfig.setMessageHidden(hub, MenuHubConfig.MSG_REPEAT, true);
         MenuHubConfig.setMessagePinned(hub, MenuHubConfig.MSG_SAVE_TO_SAVED, true);
-        MenuHubConfig.RoutingResult rNormal = MenuHubConfig.resolveMessageRouting(hub, avail, false);
+        MenuHubConfig.RoutingResult rNormal = MenuHubConfig.resolveMessageRouting(hub, avail);
         assertEquals(Arrays.asList(MenuHubConfig.MSG_SAVE_TO_SAVED, MenuHubConfig.MSG_DELETED_INFO), rNormal.directIds);
         assertEquals(Arrays.asList(MenuHubConfig.MSG_BOOKMARK, MenuHubConfig.MSG_AI_ACTIONS), rNormal.hubIds);
         assertEquals(Arrays.asList(MenuHubConfig.MSG_REPEAT, MenuHubConfig.MSG_REPLY_IN_PRIVATE), rNormal.hiddenIds);
-        assertTrue(rNormal.showHubEntry);
+        assertFalse(rNormal.isEmpty());
 
-        // Even when zero TeleVip items are in hub or hidden, hasHiddenNative keeps Hub entry accessible
+        // Even when every visible action is pinned, routing remains non-empty
         List<String> pinnedOnly = Arrays.asList(MenuHubConfig.MSG_DELETED_INFO);
-        MenuHubConfig.RoutingResult rNoNativeHidden = MenuHubConfig.resolveMessageRouting(hub, pinnedOnly, false);
-        assertFalse(rNoNativeHidden.showHubEntry);
-        MenuHubConfig.RoutingResult rWithNativeHidden = MenuHubConfig.resolveMessageRouting(hub, pinnedOnly, true);
-        assertTrue(rWithNativeHidden.showHubEntry);
+        MenuHubConfig.RoutingResult rPinnedOnly = MenuHubConfig.resolveMessageRouting(hub, pinnedOnly);
+        assertFalse(rPinnedOnly.isEmpty());
+        assertTrue(MenuHubConfig.resolveMessageRouting(hub, Arrays.asList()).isEmpty());
 
         // Restore Reply in Private -> moves into hubIds
         MenuHubConfig.setMessageHidden(hub, MenuHubConfig.MSG_REPLY_IN_PRIVATE, false);
-        assertTrue(MenuHubConfig.resolveMessageRouting(hub, avail, false).hubIds.contains(MenuHubConfig.MSG_REPLY_IN_PRIVATE));
+        assertTrue(MenuHubConfig.resolveMessageRouting(hub, avail).hubIds.contains(MenuHubConfig.MSG_REPLY_IN_PRIVATE));
 
         // Reset restores defaults across hub and MessageMenuConfig (hidden + unpinned + order)
         MessageMenuConfig.State msgCfg = new MessageMenuConfig.State();
@@ -397,32 +393,6 @@ public class MenuHubTest {
         assertFalse(MenuHubConfig.isMessagePinned(hub, MenuHubConfig.MSG_SAVE_TO_SAVED));
         assertFalse(MenuHubConfig.isMessageHidden(hub, MenuHubConfig.MSG_REPEAT));
         assertTrue(MenuHubConfig.isMessageHidden(hub, MenuHubConfig.MSG_REPLY_IN_PRIVATE));
-    }
-
-    @Test
-    public void formatSummaryLabel_reflectsModesAndHiddenNativeCount() {
-        MenuHubConfig.State hub = new MenuHubConfig.State();
-        MessageMenuConfig.State msgCfg = new MessageMenuConfig.State();
-
-        assertEquals("Hub", MenuHubConfig.formatSummaryLabel(hub, msgCfg, "Hub", "Flat"));
-
-        MessageMenuConfig.toggleNativePin(msgCfg, 3);
-        assertEquals("Hub \u00B7 -1", MenuHubConfig.formatSummaryLabel(hub, msgCfg, "Hub", "Flat"));
-        assertEquals(1, MenuHubConfig.countMessageCustomizations(hub, msgCfg));
-
-        hub.mainMenuMode = MenuHubConfig.MODE_FLAT;
-        assertEquals("Hub / Flat \u00B7 -1", MenuHubConfig.formatSummaryLabel(hub, msgCfg, "Hub", "Flat"));
-
-        hub.chatMenuMode = MenuHubConfig.MODE_FLAT;
-        assertEquals("Hub / Flat \u00B7 -1", MenuHubConfig.formatSummaryLabel(hub, msgCfg, "Hub", "Flat"));
-
-        hub.messageMenuMode = MenuHubConfig.MODE_FLAT;
-        // In Direct List mode, unpinned native items remain in outer menu, so summary only subtracts hidden items
-        assertEquals("Flat", MenuHubConfig.formatSummaryLabel(hub, msgCfg, "Hub", "Flat"));
-
-        msgCfg.hiddenNativeOptionIds.add(23);
-        msgCfg.hiddenNativeOptionIds.add(29);
-        assertEquals("Flat \u00B7 -2", MenuHubConfig.formatSummaryLabel(hub, msgCfg, "Hub", "Flat"));
     }
 
     @Test
@@ -489,7 +459,6 @@ public class MenuHubTest {
         assertTrue(SettingsBackupCodec.getAllSettingsResetKeys().contains(Keys.MenuHubData));
 
         MenuHubConfig.State s = new MenuHubConfig.State();
-        s.chatMenuMode = MenuHubConfig.MODE_FLAT;
         MenuHubConfig.setChatPinned(s, MenuHubConfig.CHAT_VAULT, true);
         String json = MenuHubConfig.serialize(s);
 
@@ -571,7 +540,7 @@ public class MenuHubTest {
         PopupMenuOrdering.OrderPlan plan6 = PopupMenuOrdering.planOrder(noVisibleTeleVip, dividerId, canonical, hubId);
         assertFalse(plan6.showDivider);
 
-        // 7. Flat mode (no Hub entry, only direct items) -> divider shown, direct items ordered canonically
+        // 7. Direct items without Hub entry -> divider shown, direct items ordered canonically
         List<PopupMenuOrdering.LayoutEntry> flatMode = Arrays.asList(
                 new PopupMenuOrdering.LayoutEntry(0, 1, true, false),
                 new PopupMenuOrdering.LayoutEntry(1, -120, true, false),

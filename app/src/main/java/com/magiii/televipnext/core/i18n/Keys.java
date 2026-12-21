@@ -1392,7 +1392,6 @@ public class Keys {
     public static final String DesignGreetingNewYear = "DesignGreetingNewYear";
 
     // Message Context Menu & Bookmarks
-    public static final String ContextMenus = "ContextMenus";
     public static final String MessageMenuData = "MessageMenuData";
     public static final String MessageBookmarksData = "MessageBookmarksData";
     public static final String MsgMenuHideNativeHint = "MsgMenuHideNativeHint";
@@ -1677,7 +1676,6 @@ public class Keys {
     public static final String MsgMenuCoverSavedToast = "MsgMenuCoverSavedToast";
     public static final String MsgMenuCoverNotFoundToast = "MsgMenuCoverNotFoundToast";
     public static final String MsgMenuHideForMe = "MsgMenuHideForMe";
-    public static final String MsgMenuHideForMeDesc = "MsgMenuHideForMeDesc";
     public static final String MsgMenuHiddenForMeToast = "MsgMenuHiddenForMeToast";
     public static final String MsgMenuRestoreHidden = "MsgMenuRestoreHidden";
     public static final String MsgMenuSendReadHere = "MsgMenuSendReadHere";
@@ -1954,12 +1952,8 @@ public class Keys {
     public static final String MenuHubMainProxy = "MenuHubMainProxy";
     public static final String MenuHubTabChat = "MenuHubTabChat";
     public static final String MenuHubTabMessage = "MenuHubTabMessage";
-    public static final String MenuHubLayoutMode = "MenuHubLayoutMode";
-    public static final String MenuHubModeHub = "MenuHubModeHub";
-    public static final String MenuHubModeFlat = "MenuHubModeFlat";
     public static final String MenuHubPlacePin = "MenuHubPlacePin";
     public static final String MenuHubPinned = "MenuHubPinned";
-    public static final String MenuHubInlinePinHint = "MenuHubInlinePinHint";
     public static final String MenuHubResetPins = "MenuHubResetPins";
     public static final String MenuHubSectionTeleVip = "MenuHubSectionTeleVip";
     public static final String MenuHubShowAction = "MenuHubShowAction";
@@ -1969,8 +1963,6 @@ public class Keys {
     public static final String TranslatorBeforeSendRestored = "TranslatorBeforeSendRestored";
     public static final String TranslatorBeforeSendUndo = "TranslatorBeforeSendUndo";
     public static final String MenuHubCustomize = "MenuHubCustomize";
-    public static final String MenuHubSummaryHub = "MenuHubSummaryHub";
-    public static final String MenuHubSummaryFlat = "MenuHubSummaryFlat";
     public static final String MenuHubPinHint = "MenuHubPinHint";
     public static final String MenuHubPinnedToast = "MenuHubPinnedToast";
     public static final String MenuHubUnpinnedToast = "MenuHubUnpinnedToast";
@@ -1978,7 +1970,6 @@ public class Keys {
     public static final String MenuHubHideAction = "MenuHubHideAction";
     public static final String MenuHubHiddenToast = "MenuHubHiddenToast";
     public static final String MenuHubRestoredToast = "MenuHubRestoredToast";
-    public static final String MenuHubFlatModeToast = "MenuHubFlatModeToast";
     public static final String MenuHubResetDoneToast = "MenuHubResetDoneToast";
     public static final String MenuHubAllHiddenHint = "MenuHubAllHiddenHint";
     public static final String MenuHubDisabledSection = "MenuHubDisabledSection";

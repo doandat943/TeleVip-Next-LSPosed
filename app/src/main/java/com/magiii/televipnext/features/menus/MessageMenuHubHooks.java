@@ -125,7 +125,6 @@ public final class MessageMenuHubHooks {
     public static final class MessageMenuAction {
         public final String id;
         public final int optionId;
-        public final String group;
         public final String titleKey;
         public final String[] iconNames;
         public final int vectorIcon;
@@ -138,7 +137,6 @@ public final class MessageMenuHubHooks {
         MessageMenuAction(
                 String id,
                 int optionId,
-                String group,
                 String titleKey,
                 String[] iconNames,
                 int vectorIcon,
@@ -149,7 +147,6 @@ public final class MessageMenuHubHooks {
                 Consumer<MessageMenuContext> executor) {
             this.id = id;
             this.optionId = optionId;
-            this.group = group;
             this.titleKey = titleKey;
             this.iconNames = iconNames;
             this.vectorIcon = vectorIcon;
@@ -179,43 +176,43 @@ public final class MessageMenuHubHooks {
         // 1. Save & Forward (Pack items)
         list.add(packAction(
                 MenuHubConfig.MSG_SAVE_TO_SAVED, MessageMenuHooks.OPTION_SAVE_TO_SAVED,
-                MenuHubConfig.GROUP_MSG_SAVE_FORWARD, Keys.MsgMenuSaveToSaved,
+                Keys.MsgMenuSaveToSaved,
                 new String[]{"msg_saved", "msg_fave", "msg_forward"},
                 UiVectorIcons.ICON_MESSAGES, 0xFF3B82F6, null));
 
         list.add(packAction(
                 MenuHubConfig.MSG_FORWARD_NO_QUOTE, MessageMenuHooks.OPTION_FORWARD_NO_QUOTE,
-                MenuHubConfig.GROUP_MSG_SAVE_FORWARD, Keys.MsgMenuForwardNoQuote,
+                Keys.MsgMenuForwardNoQuote,
                 new String[]{"msg_forward", "msg_share"},
                 UiVectorIcons.ICON_MESSAGES, 0xFF3B82F6, null));
 
         list.add(packAction(
                 MenuHubConfig.MSG_FORWARD_PLAIN_TEXT, MessageMenuHooks.OPTION_FORWARD_PLAIN_TEXT,
-                MenuHubConfig.GROUP_MSG_SAVE_FORWARD, Keys.MsgMenuForwardPlainText,
+                Keys.MsgMenuForwardPlainText,
                 new String[]{"msg_share", "msg_forward", "msg_copy"},
                 UiVectorIcons.ICON_MESSAGES, 0xFF0EA5E9, null));
 
         list.add(packAction(
                 MenuHubConfig.MSG_REPEAT, MessageMenuHooks.OPTION_REPEAT_MESSAGE,
-                MenuHubConfig.GROUP_MSG_SAVE_FORWARD, Keys.MsgMenuRepeat,
+                Keys.MsgMenuRepeat,
                 new String[]{"msg_retry", "msg_forward"},
                 UiVectorIcons.ICON_MESSAGES, 0xFF10B981, null));
 
         list.add(packAction(
                 MenuHubConfig.MSG_COPY_PART, MessageMenuHooks.OPTION_COPY_PART,
-                MenuHubConfig.GROUP_MSG_SAVE_FORWARD, Keys.MsgMenuCopyPart,
+                Keys.MsgMenuCopyPart,
                 new String[]{"msg_copy", "msg_select"},
                 UiVectorIcons.ICON_MESSAGES, 0xFF6366F1, null));
 
         list.add(packAction(
                 MenuHubConfig.MSG_REPLY_IN_PRIVATE, MessageMenuHooks.OPTION_REPLY_IN_PRIVATE,
-                MenuHubConfig.GROUP_MSG_SAVE_FORWARD, Keys.MsgMenuReplyInPrivate,
+                Keys.MsgMenuReplyInPrivate,
                 new String[]{"msg_reply", "msg_message"},
                 UiVectorIcons.ICON_MESSAGES, 0xFF785CF6, null));
 
         list.add(packAction(
                 MenuHubConfig.MSG_BOOKMARK, MessageMenuHooks.OPTION_BOOKMARK_MESSAGE,
-                MenuHubConfig.GROUP_MSG_SAVE_FORWARD, Keys.MsgMenuBookmark,
+                Keys.MsgMenuBookmark,
                 new String[]{"msg_fave", "msg_saved", "msg_pin"},
                 UiVectorIcons.ICON_MESSAGES, 0xFFEC4899,
                 ctx -> Translator.get(
@@ -224,7 +221,7 @@ public final class MessageMenuHubHooks {
 
         list.add(packAction(
                 MenuHubConfig.MSG_READING_CHECKPOINT, MessageMenuHooks.OPTION_READING_CHECKPOINT,
-                MenuHubConfig.GROUP_MSG_SAVE_FORWARD, Keys.MsgMenuReadingCheckpoint,
+                Keys.MsgMenuReadingCheckpoint,
                 new String[]{"msg_saved", "msg_fave", "msg_pin"},
                 UiVectorIcons.ICON_MESSAGES, 0xFF0EA5E9,
                 ctx -> {
@@ -238,14 +235,14 @@ public final class MessageMenuHubHooks {
 
         list.add(packAction(
                 MenuHubConfig.MSG_SAVE_COVER_ART, MessageMenuHooks.OPTION_SAVE_COVER_ART,
-                MenuHubConfig.GROUP_MSG_SAVE_FORWARD, Keys.MsgMenuSaveCoverArt,
+                Keys.MsgMenuSaveCoverArt,
                 new String[]{"msg_gallery", "msg_download"},
                 UiVectorIcons.ICON_MEDIA, 0xFFF59E0B, null));
 
         // 2. AI & Filtering
         list.add(new MessageMenuAction(
                 MenuHubConfig.MSG_AI_ACTIONS, AiMessageMenuHooks.OPTION_AI_ACTIONS,
-                MenuHubConfig.GROUP_MSG_AI_FILTER, Keys.AiMessageMenuTitle,
+                Keys.AiMessageMenuTitle,
                 new String[]{"msg_stars", "msg_summary", "msg_translate"},
                 UiVectorIcons.ICON_SPARKLES, 0xFFA855F7, false,
                 ctx -> AiMessageMenuHooks.isAiMessageAvailable(ctx.rawMsgObj, ctx.account, ctx.dialogId),
@@ -255,7 +252,7 @@ public final class MessageMenuHubHooks {
 
         list.add(new MessageMenuAction(
                 MenuHubConfig.MSG_VOICE_STT, AiVoiceSttHooks.OPTION_VOICE_STT,
-                MenuHubConfig.GROUP_MSG_AI_FILTER, Keys.AiVoiceTranscribeMenu,
+                Keys.AiVoiceTranscribeMenu,
                 new String[]{"msg_transcribe", "msg_voice_unmuted", "msg_info"},
                 UiVectorIcons.ICON_SPARKLES, 0xFF8B6BFF, false,
                 ctx -> AiVoiceSttHooks.isVoiceMessageAvailable(ctx.rawMsgObj, ctx.account, ctx.dialogId),
@@ -265,7 +262,7 @@ public final class MessageMenuHubHooks {
 
         list.add(new MessageMenuAction(
                 MenuHubConfig.MSG_FILTER_MESSAGE, MessageFilterHooks.OPTION_FILTER_MESSAGE,
-                MenuHubConfig.GROUP_MSG_AI_FILTER, Keys.FilterMessageAction,
+                Keys.FilterMessageAction,
                 new String[]{"msg_block", "msg_search", "msg_info"},
                 UiVectorIcons.ICON_MESSAGES, 0xFF14B8A6, false,
                 ctx -> MessageFilterHooks.isFilterMessageAvailable(ctx.rawMsgObj),
@@ -275,19 +272,19 @@ public final class MessageMenuHubHooks {
         // 3. Inspect & Manage
         list.add(packAction(
                 MenuHubConfig.MSG_DETAILS, MessageMenuHooks.OPTION_MESSAGE_DETAILS,
-                MenuHubConfig.GROUP_MSG_INSPECT, Keys.MsgMenuDetails,
+                Keys.MsgMenuDetails,
                 new String[]{"msg_info", "msg_help"},
                 UiVectorIcons.ICON_CODE, 0xFF14B8A6, null));
 
         list.add(packAction(
                 MenuHubConfig.MSG_SEND_READ_HERE, MessageMenuHooks.OPTION_SEND_READ_HERE,
-                MenuHubConfig.GROUP_MSG_INSPECT, Keys.MsgMenuSendReadHere,
+                Keys.MsgMenuSendReadHere,
                 new String[]{"msg_markread", "msg_seen"},
                 UiVectorIcons.ICON_GHOST, 0xFF10B981, null));
 
         list.add(new MessageMenuAction(
                 MenuHubConfig.MSG_OUTGOING_READ_TIME, OutgoingReadTimeHook.OPTION_OUTGOING_READ_TIME,
-                MenuHubConfig.GROUP_MSG_INSPECT, Keys.ShowOutgoingReadTime,
+                Keys.ShowOutgoingReadTime,
                 new String[]{"msg_seen", "msg_markread", "msg_info"},
                 UiVectorIcons.ICON_GHOST, 0xFF10B981, false,
                 ctx -> ctx.readTimeLabel != null && !ctx.readTimeLabel.isEmpty(),
@@ -296,7 +293,7 @@ public final class MessageMenuHubHooks {
 
         list.add(new MessageMenuAction(
                 MenuHubConfig.MSG_EDITS_HISTORY, EditHistory.OPTION_EDIT_HISTORY,
-                MenuHubConfig.GROUP_MSG_INSPECT, Keys.EditsHistory,
+                Keys.EditsHistory,
                 new String[]{"msg_edit", "msg_log", "msg_info"},
                 UiVectorIcons.ICON_VAULT, 0xFFD99B00, false,
                 ctx -> EditHistory.hasEditHistoryForMessage(ctx.rawMsgObj, ctx.account),
@@ -305,7 +302,7 @@ public final class MessageMenuHubHooks {
 
         list.add(new MessageMenuAction(
                 MenuHubConfig.MSG_LOCAL_EDIT, LocalMessageEditHooks.OPTION_LOCAL_EDIT,
-                MenuHubConfig.GROUP_MSG_INSPECT, Keys.LocalEditAction,
+                Keys.LocalEditAction,
                 new String[]{"msg_edit", "msg_info"},
                 UiVectorIcons.ICON_MESSAGES, 0xFFF59E0B, false,
                 ctx -> LocalMessageEditHooks.isAvailableForMessage(ctx.rawMsgObj, ctx.account, ctx.dialogId, ctx.msgId),
@@ -314,7 +311,7 @@ public final class MessageMenuHubHooks {
 
         list.add(new MessageMenuAction(
                 MenuHubConfig.MSG_DELETED_INFO, ShowDeletedMessages.OPTION_DELETED_INFO,
-                MenuHubConfig.GROUP_MSG_INSPECT, Keys.DeletedMessageInfo,
+                Keys.DeletedMessageInfo,
                 new String[]{"msg_info", "msg_log", "msg_help"},
                 UiVectorIcons.ICON_VAULT, 0xFFEF4444, false,
                 ctx -> ShowDeletedMessages.isDeletedMessage(ctx.rawMsgObj),
@@ -323,7 +320,7 @@ public final class MessageMenuHubHooks {
 
         list.add(new MessageMenuAction(
                 MenuHubConfig.MSG_LOCAL_DELETE, ShowDeletedMessages.OPTION_LOCAL_DELETE,
-                MenuHubConfig.GROUP_MSG_INSPECT, Keys.DeleteLocally,
+                Keys.DeleteLocally,
                 new String[]{"msg_delete", "msg_clear"},
                 UiVectorIcons.ICON_VAULT, DANGER_LABEL_COLOR, true,
                 ctx -> ShowDeletedMessages.isDeletedMessage(ctx.rawMsgObj),
@@ -332,7 +329,7 @@ public final class MessageMenuHubHooks {
 
         list.add(new MessageMenuAction(
                 MenuHubConfig.MSG_MARK_SECRET_VIEWED, SecretMediaMarkViewed.OPTION_MARK_SECRET_VIEWED,
-                MenuHubConfig.GROUP_MSG_INSPECT, Keys.MarkAsViewed,
+                Keys.MarkAsViewed,
                 new String[]{"msg_seen", "msg_markread", "msg_info"},
                 UiVectorIcons.ICON_MEDIA, 0xFF8B6BFF, false,
                 ctx -> SecretMediaMarkViewed.isEligibleForMessage(ctx.rawMsgObj, ctx.account),
@@ -341,7 +338,7 @@ public final class MessageMenuHubHooks {
 
         list.add(new MessageMenuAction(
                 MenuHubConfig.MSG_VIEW_LYRICS, PlaybackHooks.OPTION_VIEW_LYRICS,
-                MenuHubConfig.GROUP_MSG_INSPECT, Keys.PlaybackViewLyrics,
+                Keys.PlaybackViewLyrics,
                 new String[]{"msg_media", "msg_info"},
                 UiVectorIcons.ICON_MEDIA, 0xFFFF4D7E, false,
                 ctx -> PlaybackHooks.isLyricsAvailable(ctx.rawMsgObj),
@@ -350,19 +347,19 @@ public final class MessageMenuHubHooks {
 
         list.add(packAction(
                 MenuHubConfig.MSG_DELETE_FROM_CACHE, MessageMenuHooks.OPTION_DELETE_FROM_CACHE,
-                MenuHubConfig.GROUP_MSG_INSPECT, Keys.MsgMenuDeleteFromCache,
+                Keys.MsgMenuDeleteFromCache,
                 new String[]{"msg_clear", "msg_delete"},
                 UiVectorIcons.ICON_MEDIA, 0xFFF59E0B, null));
 
         list.add(packAction(
                 MenuHubConfig.MSG_HIDE_FOR_ME, MessageMenuHooks.OPTION_HIDE_FOR_ME,
-                MenuHubConfig.GROUP_MSG_INSPECT, Keys.MsgMenuHideForMe,
+                Keys.MsgMenuHideForMe,
                 new String[]{"msg_stories_stealth", "msg_block", "msg_delete"},
                 UiVectorIcons.ICON_VAULT, 0xFF6366F1, null));
 
         list.add(new MessageMenuAction(
                 MenuHubConfig.MSG_SEARCH_SENDER, ChatSenderSearchHelper.OPTION_SEARCH_SENDER_MESSAGES,
-                MenuHubConfig.GROUP_MSG_INSPECT, Keys.SearchSenderMessages,
+                Keys.SearchSenderMessages,
                 new String[]{"msg_search", "msg_contacts"},
                 UiVectorIcons.ICON_MESSAGES, 0xFF0EA5E9, false,
                 ctx -> ctx.dialogId < 0L && ctx.senderUserId != 0L,
@@ -371,7 +368,7 @@ public final class MessageMenuHubHooks {
 
         list.add(new MessageMenuAction(
                 MenuHubConfig.MSG_SENDER_MEDIA, ChatSenderSearchHelper.OPTION_SEARCH_SENDER_MEDIA,
-                MenuHubConfig.GROUP_MSG_INSPECT, Keys.SearchSenderMedia,
+                Keys.SearchSenderMedia,
                 new String[]{"msg_photos", "msg_gallery", "msg_media"},
                 UiVectorIcons.ICON_MEDIA, 0xFF06B6D4, false,
                 ctx -> ctx.dialogId < 0L && ctx.senderUserId != 0L,
@@ -393,14 +390,13 @@ public final class MessageMenuHubHooks {
     private static MessageMenuAction packAction(
             String id,
             int optionId,
-            String group,
             String titleKey,
             String[] iconNames,
             int vectorIcon,
             int accentColor,
             Function<MessageMenuContext, String> labelResolver) {
         return new MessageMenuAction(
-                id, optionId, group, titleKey, iconNames, vectorIcon, accentColor, false,
+                id, optionId, titleKey, iconNames, vectorIcon, accentColor, false,
                 ctx -> MessageMenuHooks.isPackActionAvailable(
                         id, ctx.account, ctx.dialogId, ctx.msgId,
                         !TextUtils.isEmpty(ctx.text), ctx.hasMedia, ctx.hasAudioOrVideo,
@@ -500,7 +496,7 @@ public final class MessageMenuHubHooks {
                         List<MessageMenuConfig.CapturedNativeOption> capturedHidden = new ArrayList<>();
                         List<MessageMenuConfig.CapturedNativeOption> capturedVisible = new ArrayList<>();
                         MessageMenuConfig.applyNativeMenuConfig(
-                                items, options, icons, msgCfg, hubCfg.messageMenuMode,
+                                items, options, icons, msgCfg,
                                 capturedVisible, capturedHidden);
                         if (!msgCfg.nativeOptionOrder.isEmpty()) {
                             MessageMenuConfig.reorderNativeOptions(
@@ -526,21 +522,18 @@ public final class MessageMenuHubHooks {
                         lastAccount = account;
 
                         int unpinnedNativeCount = 0;
-                        if (MenuHubConfig.clampMode(hubCfg.messageMenuMode) == MenuHubConfig.MODE_HUB) {
-                            for (MessageMenuConfig.CapturedNativeOption opt : capturedVisible) {
-                                int canonicalId = MessageMenuConfig.canonicalNativeOptionId(opt.optionId);
-                                if (MessageMenuConfig.CUSTOMIZABLE_NATIVE_OPTIONS.containsKey(canonicalId)
-                                        && !MessageMenuConfig.isNativePinned(msgCfg, opt.optionId)) {
-                                    unpinnedNativeCount++;
-                                }
+                        for (MessageMenuConfig.CapturedNativeOption opt : capturedVisible) {
+                            int canonicalId = MessageMenuConfig.canonicalNativeOptionId(opt.optionId);
+                            if (MessageMenuConfig.CUSTOMIZABLE_NATIVE_OPTIONS.containsKey(canonicalId)
+                                    && !MessageMenuConfig.isNativePinned(msgCfg, opt.optionId)) {
+                                unpinnedNativeCount++;
                             }
                         }
 
                         MessageMenuContext ctx = buildContext(
                                 param.thisObject, rawMsgObj, account, dialogId,
                                 capturedHidden, capturedVisible);
-                        MenuHubConfig.RoutingResult routing = resolveRoutingForContext(
-                                hubCfg, ctx, !capturedHidden.isEmpty() || unpinnedNativeCount > 0);
+                        MenuHubConfig.RoutingResult routing = resolveRoutingForContext(hubCfg, ctx);
 
                         boolean hasNativeBefore = !items.isEmpty();
                         boolean attachedDividerMarker = false;
@@ -555,7 +548,8 @@ public final class MessageMenuHubHooks {
                             }
                         }
 
-                        if (routing.showHubEntry && !options.contains(OPTION_MESSAGE_MENU_HUB)) {
+                        if ((!routing.isEmpty() || !capturedHidden.isEmpty() || unpinnedNativeCount > 0)
+                                && !options.contains(OPTION_MESSAGE_MENU_HUB)) {
                             int activeCount = routing.directIds.size() + routing.hubIds.size() + unpinnedNativeCount;
                             int subtextCount = activeCount > 0
                                     ? activeCount
@@ -698,7 +692,7 @@ public final class MessageMenuHubHooks {
     }
 
     private static MenuHubConfig.RoutingResult resolveRoutingForContext(
-            MenuHubConfig.State hubCfg, MessageMenuContext ctx, boolean hasHiddenNative) {
+            MenuHubConfig.State hubCfg, MessageMenuContext ctx) {
         List<String> availableIds = new ArrayList<>();
         for (MessageMenuAction action : resolveOrderedActions(hubCfg)) {
             try {
@@ -707,7 +701,7 @@ public final class MessageMenuHubHooks {
                 }
             } catch (Throwable ignored) {}
         }
-        return MenuHubConfig.resolveMessageRouting(hubCfg, availableIds, hasHiddenNative);
+        return MenuHubConfig.resolveMessageRouting(hubCfg, availableIds);
     }
 
     static List<MessageMenuAction> resolveOrderedActions(MenuHubConfig.State hubCfg) {

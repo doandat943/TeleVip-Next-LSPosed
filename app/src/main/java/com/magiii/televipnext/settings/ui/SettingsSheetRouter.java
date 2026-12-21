@@ -39,14 +39,12 @@ import com.magiii.televipnext.features.media.MediaFileSizeConfig;
 import com.magiii.televipnext.features.media.PlaybackConfig;
 import com.magiii.televipnext.features.media.PlaybackHooks;
 import com.magiii.televipnext.features.media.ShowMediaFileSize;
-import com.magiii.televipnext.features.menus.MenuHubConfig;
 import com.magiii.televipnext.features.messages.autosplit.AutoSplitConfig;
 import com.magiii.televipnext.features.messages.autosplit.AutoSplitHooks;
 import com.magiii.televipnext.features.messages.confirm.ConfirmSendingConfig;
 import com.magiii.televipnext.features.messages.confirm.ConfirmSendingHooks;
 import com.magiii.televipnext.features.messages.forward.ForwardAttributionConfig;
 import com.magiii.televipnext.features.messages.forward.ForwardAsCopyHelper;
-import com.magiii.televipnext.features.messages.menu.MessageMenuConfig;
 import com.magiii.televipnext.features.messages.time.DateTimeFormatHooks;
 import com.magiii.televipnext.features.messages.time.MessageTimeConfig;
 import com.magiii.televipnext.features.messages.time.MessageTimeModifier;
@@ -89,7 +87,6 @@ import com.magiii.televipnext.settings.sheets.DeletedMessagesSheet;
 import com.magiii.televipnext.settings.sheets.GhostModeSheet;
 import com.magiii.televipnext.settings.sheets.HiddenChatsSheet;
 import com.magiii.televipnext.settings.sheets.MediaFileSizeSheet;
-import com.magiii.televipnext.settings.sheets.ContextMenusSheet;
 import com.magiii.televipnext.settings.sheets.MessageTimeFormatSheet;
 import com.magiii.televipnext.settings.sheets.NotificationGuardSheet;
 import com.magiii.televipnext.settings.sheets.PeerBadgesSheet;
@@ -278,15 +275,6 @@ public final class SettingsSheetRouter {
                     cb.onLabelChanged(resolveSummaryLabel(ctx, Keys.AutoSplit));
                     if (AutoSplitConfig.isEnabled()) AutoSplitHooks.init();
                 }));
-
-        reg(m, Keys.ContextMenus,
-                ctx -> MenuHubConfig.formatSummaryLabel(
-                        MenuHubConfig.load(),
-                        MessageMenuConfig.load(),
-                        Translator.get(Keys.MenuHubSummaryHub),
-                        Translator.get(Keys.MenuHubSummaryFlat)),
-                (ctx, item, p, cb) -> ContextMenusSheet.show(
-                        ctx, p, () -> cb.onLabelChanged(resolveSummaryLabel(ctx, Keys.ContextMenus))));
 
         reg(m, Keys.AutoReply,
                 ctx -> AutoReplyConfig.formatSummaryLabel(

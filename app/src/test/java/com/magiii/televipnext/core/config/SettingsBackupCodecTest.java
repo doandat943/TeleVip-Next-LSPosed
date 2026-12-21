@@ -416,7 +416,6 @@ public class SettingsBackupCodecTest {
         src.put(Keys.ClearUrlsCustomRules, "{\"rules\":[\"utm_test\"]}");
         src.put(Keys.TranslatorOutgoingData, "{\"12345\":{\"auto\":true,\"lang\":\"es\"}}");
         src.put(Keys.PauseTeleVipHooks, true);
-        src.put(Keys.ContextMenus, true);
         src.put(Keys.AutoReply, true);
         src.put(Keys.AutoReplyData, "{\"enabled\":true,\"replyText\":\"AFK\",\"excludedChats\":[{\"id\":999,\"title\":\"Boss\"}]}");
 
@@ -434,7 +433,6 @@ public class SettingsBackupCodecTest {
         assertEquals("{\"rules\":[\"utm_test\"]}", parsedSafe.flatSettings.get(Keys.ClearUrlsCustomRules));
         assertNull(parsedSafe.flatSettings.get(Keys.TranslatorOutgoingData));
         assertNull(parsedSafe.flatSettings.get(Keys.PauseTeleVipHooks));
-        assertEquals(Boolean.TRUE, parsedSafe.flatSettings.get(Keys.ContextMenus));
         assertEquals(Boolean.TRUE, parsedSafe.flatSettings.get(Keys.AutoReply));
 
         PrivacyShieldConfig.State exportedSafePs = GSON.fromJson(
@@ -471,7 +469,6 @@ public class SettingsBackupCodecTest {
         assertTrue(SettingsBackupCodec.getAllSettingsResetKeys().contains(Keys.ClearUrlsCustomRules));
         assertTrue(SettingsBackupCodec.getAllSettingsResetKeys().contains(Keys.TranslatorOutgoingData));
         assertTrue(SettingsBackupCodec.getAllSettingsResetKeys().contains(Keys.PauseTeleVipHooks));
-        assertTrue(SettingsBackupCodec.getAllSettingsResetKeys().contains(Keys.ContextMenus));
         assertTrue(SettingsBackupCodec.getAllSettingsResetKeys().contains(Keys.AutoReply));
     }
 

@@ -41,8 +41,8 @@ public class MessageMenuConfigTest {
         List<MessageMenuConfig.CapturedNativeOption> outHidden = new ArrayList<>();
         List<MessageMenuConfig.CapturedNativeOption> outVisible = new ArrayList<>();
 
-        int removed = MessageMenuConfig.pruneAndCaptureHiddenNativeOptions(
-                items, opts, icons, restored.hiddenNativeOptionIds, outHidden, outVisible);
+        int removed = MessageMenuConfig.applyNativeMenuConfig(
+                items, opts, icons, restored, outVisible, outHidden);
         assertEquals(2, removed);
         assertEquals(Arrays.asList(" Reply ", "Translate"), items);
         assertEquals(Arrays.asList(8, 29), opts);
@@ -66,8 +66,8 @@ public class MessageMenuConfigTest {
 
         // Captures visible options even when hiddenIds is empty
         List<MessageMenuConfig.CapturedNativeOption> allVis = new ArrayList<>();
-        assertEquals(0, MessageMenuConfig.pruneAndCaptureHiddenNativeOptions(
-                items, opts, icons, Collections.emptySet(), null, allVis));
+        assertEquals(0, MessageMenuConfig.applyNativeMenuConfig(
+                items, opts, icons, new MessageMenuConfig.State(), allVis, null));
         assertEquals(2, allVis.size());
     }
 
@@ -109,8 +109,9 @@ public class MessageMenuConfigTest {
         List<String> items = new ArrayList<>(Arrays.asList("Unpin", "SaveGal2", "Copy"));
         List<Integer> opts = new ArrayList<>(Arrays.asList(14, 7, 3));
         List<Integer> icons = new ArrayList<>(Arrays.asList(114, 107, 103));
-        Set<Integer> hidden = new LinkedHashSet<>(Arrays.asList(13, 4));
-        int removed = MessageMenuConfig.pruneHiddenNativeOptions(items, opts, icons, hidden);
+        MessageMenuConfig.State pairState = new MessageMenuConfig.State();
+        pairState.hiddenNativeOptionIds.addAll(Arrays.asList(13, 4));
+        int removed = MessageMenuConfig.applyNativeMenuConfig(items, opts, icons, pairState, null, null);
         assertEquals(2, removed);
         assertEquals(Collections.singletonList("Copy"), items);
         assertEquals(Collections.singletonList(3), opts);
@@ -191,7 +192,7 @@ public class MessageMenuConfigTest {
         assertTrue(restored.hiddenNativeOptionIds.contains(23));
         assertTrue(restored.unpinnedNativeOptionIds.contains(3));
 
-        // MODE_HUB prunes both hidden (23) and unpinned (3) from outer menu,
+        // Prunes both hidden (23) and unpinned (3) from outer menu,
         // while capturing active (Reply 8 + Copy 3) into outActive and Report(23) into outHidden
         List<String> hubItems = new ArrayList<>(Arrays.asList("Reply", "Copy", "Report"));
         List<Integer> hubOpts = new ArrayList<>(Arrays.asList(8, 3, 23));
@@ -199,7 +200,7 @@ public class MessageMenuConfigTest {
         List<MessageMenuConfig.CapturedNativeOption> hubActive = new ArrayList<>();
         List<MessageMenuConfig.CapturedNativeOption> hubHidden = new ArrayList<>();
         int hubRemoved = MessageMenuConfig.applyNativeMenuConfig(
-                hubItems, hubOpts, hubIcons, restored, 0 /* MODE_HUB */, hubActive, hubHidden);
+                hubItems, hubOpts, hubIcons, restored, hubActive, hubHidden);
         assertEquals(2, hubRemoved);
         assertEquals(Collections.singletonList("Reply"), hubItems);
         assertEquals(Collections.singletonList(8), hubOpts);
@@ -207,16 +208,6 @@ public class MessageMenuConfigTest {
         assertEquals(3, hubActive.get(1).optionId);
         assertEquals(1, hubHidden.size());
         assertEquals(23, hubHidden.get(0).optionId);
-
-        // MODE_FLAT (Direct List) only prunes hidden (23) and keeps unpinned (3) in outer menu
-        List<String> flatItems = new ArrayList<>(Arrays.asList("Reply", "Copy", "Report"));
-        List<Integer> flatOpts = new ArrayList<>(Arrays.asList(8, 3, 23));
-        List<Integer> flatIcons = new ArrayList<>(Arrays.asList(108, 103, 123));
-        int flatRemoved = MessageMenuConfig.applyNativeMenuConfig(
-                flatItems, flatOpts, flatIcons, restored, 1 /* MODE_FLAT */, null, null);
-        assertEquals(1, flatRemoved);
-        assertEquals(Arrays.asList("Reply", "Copy"), flatItems);
-        assertEquals(Arrays.asList(8, 3), flatOpts);
     }
 
     @Test

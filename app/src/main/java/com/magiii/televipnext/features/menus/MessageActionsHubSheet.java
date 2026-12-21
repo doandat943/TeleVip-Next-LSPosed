@@ -153,13 +153,8 @@ public final class MessageActionsHubSheet {
         final Runnable[] syncReset = new Runnable[1];
 
         if (editMode[0]) {
-            syncReset[0] = MenuHubSheetUi.addCustomizeControlCard(
+            syncReset[0] = MenuHubSheetUi.addCustomizeResetCard(
                     activity, sheet, p, mediumTf, rtl,
-                    () -> hubHolder[0].messageMenuMode,
-                    idx -> {
-                        hubHolder[0].messageMenuMode = idx;
-                        MenuHubConfig.save(hubHolder[0]);
-                    },
                     () -> MenuHubConfig.countMessageCustomizations(hubHolder[0], msgHolder[0]) > 0,
                     () -> {
                         MenuHubConfig.resetMessageCustomizations(hubHolder[0], msgHolder[0]);
@@ -167,7 +162,6 @@ public final class MessageActionsHubSheet {
                         MessageMenuConfig.save(msgHolder[0]);
                         rerender.run();
                     });
-            hasContentAbove = true;
 
             // Card 1: TeleVip Next Items (Active top + inline Hidden zone inside the same card)
             List<MessageMenuHubHooks.MessageMenuAction> allMsg =
@@ -220,7 +214,7 @@ public final class MessageActionsHubSheet {
                             activity, sheet, p, mediumTf, rtl, tvCard,
                             "msg_tv_edit", hiddenTvItems, true, true, expandState);
                 }
-                sheet.content.addView(tvCard, UiSheetComponents.topMarginLp(activity, 10));
+                sheet.content.addView(tvCard, UiSheetComponents.matchWrap());
                 hasContentAbove = true;
             }
 
@@ -500,7 +494,7 @@ public final class MessageActionsHubSheet {
                                     restoreTitle, p.tokens.accentText, false,
                                     () -> new UiDialog.Builder(activity)
                                             .setTitle(restoreTitle)
-                                            .setMessage(Translator.get(Keys.MsgMenuHideForMeDesc))
+                                            .setMessage(Translator.get(Keys.MsgMenuRestoreHiddenConfirm))
                                             .setPositiveButton(Translator.get(Keys.Done), () -> {
                                                 LocalHiddenMessagesStore.clearAll();
                                                 MessageFilterHooks.onLocalHiddenMessagesChanged(ctx != null ? ctx.chatFrag : null);

@@ -288,8 +288,7 @@ public final class SettingsScreenSchema {
                 section(Keys.NavigationShortcutsSettings,
                         Arrays.asList(
                                 RowSpec.group(Keys.DisableGestures),
-                                RowSpec.group(Keys.TopBarShortcuts),
-                                RowSpec.sheet(Keys.ContextMenus)
+                                RowSpec.group(Keys.TopBarShortcuts)
                         ))
         ));
 

@@ -72,7 +72,6 @@ public final class MainMenuHubHooks {
     public static final class MainMenuAction {
         public final String id;
         public final int menuId;
-        public final String group;
         public final String titleKey;
         public final int vectorIcon;
         public final int accentColor;
@@ -86,7 +85,6 @@ public final class MainMenuHubHooks {
         MainMenuAction(
                 String id,
                 int menuId,
-                String group,
                 String titleKey,
                 String[] iconNames,
                 Function<MainMenuContext, String[]> dynamicIconNames,
@@ -98,7 +96,6 @@ public final class MainMenuHubHooks {
                 Consumer<MainMenuContext> executor) {
             this.id = id;
             this.menuId = menuId;
-            this.group = group;
             this.titleKey = titleKey;
             this.iconNames = iconNames;
             this.dynamicIconNames = dynamicIconNames;
@@ -139,7 +136,7 @@ public final class MainMenuHubHooks {
 
         // 1. Tools & Quick Access
         list.add(new MainMenuAction(
-                MenuHubConfig.MAIN_TELEVIP_SETTINGS, -89, MenuHubConfig.GROUP_MAIN_TOOLS, Keys.SettingsTitle,
+                MenuHubConfig.MAIN_TELEVIP_SETTINGS, -89, Keys.SettingsTitle,
                 null,
                 null, UiVectorIcons.ICON_UI, 0xFF3B82F6,
                 ctx -> true,
@@ -152,7 +149,7 @@ public final class MainMenuHubHooks {
                 }));
 
         list.add(new MainMenuAction(
-                MenuHubConfig.MAIN_PROXY, -87, MenuHubConfig.GROUP_MAIN_TOOLS, Keys.MenuHubMainProxy,
+                MenuHubConfig.MAIN_PROXY, -87, Keys.MenuHubMainProxy,
                 new String[]{"msg_shield", "msg_settings", "msg_info"},
                 null, UiVectorIcons.ICON_CONNECTIONS, 0xFF0EA5E9,
                 ctx -> true,
@@ -160,7 +157,7 @@ public final class MainMenuHubHooks {
                 ctx -> AlwaysShowProxy.openProxyList(ctx.dialogsActivityObj)));
 
         list.add(new MainMenuAction(
-                MenuHubConfig.MAIN_BOOKMARKS, -83, MenuHubConfig.GROUP_MAIN_TOOLS, Keys.Bookmarks,
+                MenuHubConfig.MAIN_BOOKMARKS, -83, Keys.Bookmarks,
                 new String[]{"msg_fave", "msg_saved", "msg_pin"},
                 null, UiVectorIcons.ICON_MESSAGES, 0xFFEC4899,
                 ctx -> {
@@ -182,7 +179,7 @@ public final class MainMenuHubHooks {
                 }));
 
         list.add(new MainMenuAction(
-                MenuHubConfig.MAIN_VAULT, -84, MenuHubConfig.GROUP_MAIN_TOOLS, Keys.Vault,
+                MenuHubConfig.MAIN_VAULT, -84, Keys.Vault,
                 new String[]{"msg_archive", "msg_saved", "msg_log", "msg_delete"},
                 null, UiVectorIcons.ICON_VAULT, 0xFFEF4444,
                 ctx -> ShowDeletedMessages.isVaultMenuAvailable(),
@@ -194,7 +191,7 @@ public final class MainMenuHubHooks {
                 }));
 
         list.add(new MainMenuAction(
-                MenuHubConfig.MAIN_PROXY_SCRAPER, -82, MenuHubConfig.GROUP_MAIN_TOOLS, Keys.ProxyScraper,
+                MenuHubConfig.MAIN_PROXY_SCRAPER, -82, Keys.ProxyScraper,
                 new String[]{"msg_download", "msg_link2", "msg_info"},
                 null, UiVectorIcons.ICON_CONNECTIONS, 0xFF10B981,
                 ctx -> ProxyScraperConfig.isEnabled(),
@@ -207,7 +204,7 @@ public final class MainMenuHubHooks {
 
         // 2. Privacy & Mode Toggles
         list.add(new MainMenuAction(
-                MenuHubConfig.MAIN_DND, -88, MenuHubConfig.GROUP_MAIN_PRIVACY, Keys.NotificationGuardDndNow,
+                MenuHubConfig.MAIN_DND, -88, Keys.NotificationGuardDndNow,
                 new String[]{"msg_mute", "notifications_off", "msg_silent"},
                 ctx -> NotificationGuardConfig.isDndActive()
                         ? new String[]{"msg_unmute", "notifications_on", "msg_mute"}
@@ -221,7 +218,7 @@ public final class MainMenuHubHooks {
                 ctx -> NotificationGuardHooks.toggleDndFromMenu()));
 
         list.add(new MainMenuAction(
-                MenuHubConfig.MAIN_GHOST_MODE, -86, MenuHubConfig.GROUP_MAIN_PRIVACY, Keys.GhostModeSettings,
+                MenuHubConfig.MAIN_GHOST_MODE, -86, Keys.GhostModeSettings,
                 new String[]{"msg_stories_stealth", "msg_stories_stealth2", "msg_mask", "msg_secret"},
                 null, UiVectorIcons.ICON_GHOST, 0xFF8B6BFF,
                 ctx -> GhostPolicy.isAnyGhostConfigured(),
@@ -240,7 +237,7 @@ public final class MainMenuHubHooks {
                 }));
 
         list.add(new MainMenuAction(
-                MenuHubConfig.MAIN_HIDDEN_CHATS, -85, MenuHubConfig.GROUP_MAIN_PRIVACY, Keys.HiddenChats,
+                MenuHubConfig.MAIN_HIDDEN_CHATS, -85, Keys.HiddenChats,
                 new String[]{"msg_secret", "msg_archive", "msg_info"},
                 null, UiVectorIcons.ICON_VAULT, 0xFF6366F1,
                 ctx -> HiddenChatsConfig.isEnabled() && !HiddenChatsConfig.isStealthHiddenInSettings(),
@@ -280,11 +277,11 @@ public final class MainMenuHubHooks {
                 availableIds.add(action.id);
             }
 
-            MenuHubConfig.RoutingResult routing =
-                    MenuHubConfig.resolveMainRouting(hubState, availableIds);
-            if (routing.directIds.isEmpty() && !routing.showHubEntry) {
+            if (availableIds.isEmpty()) {
                 return;
             }
+            MenuHubConfig.RoutingResult routing =
+                    MenuHubConfig.resolveMainRouting(hubState, availableIds);
 
             LinearLayout container = PopupMenuStyler.findItemOptionsContainer(itemOptions);
             if (addGapMethod != null && !addGapMethod.isEmpty()
@@ -314,21 +311,19 @@ public final class MainMenuHubHooks {
                 }
             }
 
-            if (routing.showHubEntry) {
-                int activeCount = routing.directIds.size() + routing.hubIds.size();
-                int subtextCount = activeCount > 0 ? activeCount : routing.hiddenIds.size();
-                String subtext = PopupMenuOrdering.formatHubSubtext(
-                        Translator.get(Keys.MenuHubToolsCount), subtextCount, "tools");
-                int hubIcon = resolveActionIcon(new String[]{"msg_list", "msg_settings", "msg_info"});
-                invokeAddIconItem(itemOptions, addIconItemMethod, hubIcon, PopupMenuStyler.HUB_BRAND_TITLE,
-                        () -> MainThread.post(() -> openHubSheet(ctx)));
-                LinearLayout afterContainer = PopupMenuStyler.findItemOptionsContainer(itemOptions);
-                if (afterContainer != null && afterContainer.getChildCount() > 0) {
-                    PopupMenuStyler.decorateHubSubItem(
-                            afterContainer.getChildAt(afterContainer.getChildCount() - 1),
-                            PopupMenuStyler.HUB_BRAND_TITLE,
-                            subtext);
-                }
+            int activeCount = routing.directIds.size() + routing.hubIds.size();
+            int subtextCount = activeCount > 0 ? activeCount : routing.hiddenIds.size();
+            String subtext = PopupMenuOrdering.formatHubSubtext(
+                    Translator.get(Keys.MenuHubToolsCount), subtextCount, "tools");
+            int hubIcon = resolveActionIcon(new String[]{"msg_list", "msg_settings", "msg_info"});
+            invokeAddIconItem(itemOptions, addIconItemMethod, hubIcon, PopupMenuStyler.HUB_BRAND_TITLE,
+                    () -> MainThread.post(() -> openHubSheet(ctx)));
+            LinearLayout afterContainer = PopupMenuStyler.findItemOptionsContainer(itemOptions);
+            if (afterContainer != null && afterContainer.getChildCount() > 0) {
+                PopupMenuStyler.decorateHubSubItem(
+                        afterContainer.getChildAt(afterContainer.getChildCount() - 1),
+                        PopupMenuStyler.HUB_BRAND_TITLE,
+                        subtext);
             }
         } catch (Throwable t) {
             Logger.e(t);
@@ -415,23 +410,16 @@ public final class MainMenuHubHooks {
                     rerender.run();
                 });
 
-        boolean hasContentAbove = false;
         final Runnable[] syncReset = new Runnable[1];
         if (editMode[0]) {
-            syncReset[0] = MenuHubSheetUi.addCustomizeControlCard(
+            syncReset[0] = MenuHubSheetUi.addCustomizeResetCard(
                     activity, sheet, p, mediumTf, rtl,
-                    () -> hubHolder[0].mainMenuMode,
-                    idx -> {
-                        hubHolder[0].mainMenuMode = idx;
-                        MenuHubConfig.save(hubHolder[0]);
-                    },
                     () -> MenuHubConfig.countMainCustomizations(hubHolder[0]) > 0,
                     () -> {
                         MenuHubConfig.resetMainCustomizations(hubHolder[0]);
                         MenuHubConfig.save(hubHolder[0]);
                         rerender.run();
                     });
-            hasContentAbove = true;
         }
 
         List<MainMenuAction> available = resolveAvailableActionsForContext(ctx, hubHolder[0]);
@@ -532,8 +520,7 @@ public final class MainMenuHubHooks {
                     hiddenItems, editMode[0], editMode[0], expandState);
         }
 
-        sheet.content.addView(card,
-                hasContentAbove ? UiSheetComponents.topMarginLp(activity, 10) : UiSheetComponents.matchWrap());
+        sheet.content.addView(card, UiSheetComponents.matchWrap());
 
         if (!editMode[0]) {
             MenuHubSheetUi.addPinHintFooter(activity, sheet, p);

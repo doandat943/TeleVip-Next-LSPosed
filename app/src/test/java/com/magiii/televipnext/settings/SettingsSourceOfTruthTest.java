@@ -40,10 +40,10 @@ public class SettingsSourceOfTruthTest {
     };
 
     @Test
-    public void all33SheetsHaveUniqueCleanIdsAndRoundTripUrls() throws Exception {
+    public void all32SheetsHaveUniqueCleanIdsAndRoundTripUrls() throws Exception {
         Map<String, String> en = loadJsonFile(resolveRepoFile("src/main/assets/lang/en.json"));
         List<UiSheetSpec> sheets = SettingsSheetRegistry.allSheets();
-        assertEquals(33, sheets.size());
+        assertEquals(32, sheets.size());
 
         Set<String> seenIds = new HashSet<>();
         int rowCount = 0;
@@ -67,20 +67,20 @@ public class SettingsSourceOfTruthTest {
             assertFalse("Sheet root should not have optionId: " + url, parsed.hasOption());
         }
 
-        assertEquals(30, rowCount);
+        assertEquals(29, rowCount);
         assertEquals(2, cardCount);
         assertEquals(1, creditsCount);
     }
 
     @Test
-    public void routerBindingsMatchAll33RegistrySheetsOneToOne() {
+    public void routerBindingsMatchAll32RegistrySheetsOneToOne() {
         Set<String> registryIds = new HashSet<>();
         for (UiSheetSpec spec : SettingsSheetRegistry.allSheets()) {
             registryIds.add(spec.id);
         }
         Set<String> routerKeys = SettingsSheetRouter.registeredSheetKeys();
         assertEquals(
-                "SettingsSheetRouter bindings must match all 33 SettingsSheetRegistry IDs 1-to-1",
+                "SettingsSheetRouter bindings must match all 32 SettingsSheetRegistry IDs 1-to-1",
                 registryIds,
                 routerKeys);
     }

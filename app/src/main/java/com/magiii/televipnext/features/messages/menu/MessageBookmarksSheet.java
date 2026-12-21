@@ -43,19 +43,6 @@ public final class MessageBookmarksSheet {
 
     private MessageBookmarksSheet() {}
 
-    public static void show(Context context, int account, long currentDialogId, JumpCallback onJump) {
-        show(context, account, currentDialogId, 0L, onJump, null);
-    }
-
-    public static void show(
-            Context context,
-            int account,
-            long currentDialogId,
-            JumpCallback onJump,
-            Runnable onMutated) {
-        show(context, account, currentDialogId, 0L, onJump, onMutated);
-    }
-
     public static void show(
             Context context,
             int account,
@@ -87,10 +74,12 @@ public final class MessageBookmarksSheet {
                     List<ReadingCheckpoint> chatCps = chatCp != null
                             ? Collections.singletonList(chatCp) : Collections.emptyList();
                     renderTab(activity, p, mediumTf, rtl, sheet, tc.pages[0],
+                            account, false,
                             chatCps,
                             MessageBookmarksStore.getForChat(account, currentDialogId, currentTopicId),
                             sdf, onJump, refreshBoth[0], onMutated);
                     renderTab(activity, p, mediumTf, rtl, sheet, tc.pages[1],
+                            account, true,
                             MessageBookmarksStore.getVisibleCheckpointsForAccount(account),
                             MessageBookmarksStore.getVisibleForAccount(account),
                             sdf, onJump, refreshBoth[0], onMutated);
@@ -99,6 +88,7 @@ public final class MessageBookmarksSheet {
             } else {
                 final Runnable[] refresh = new Runnable[1];
                 refresh[0] = () -> renderTab(activity, p, mediumTf, rtl, sheet, sheet.content,
+                        account, true,
                         MessageBookmarksStore.getVisibleCheckpointsForAccount(account),
                         MessageBookmarksStore.getVisibleForAccount(account),
                         sdf, onJump, refresh[0], onMutated);
@@ -118,6 +108,8 @@ public final class MessageBookmarksSheet {
             boolean rtl,
             UiBottomSheet sheet,
             LinearLayout host,
+            int account,
+            boolean isAllChatsView,
             List<ReadingCheckpoint> checkpoints,
             List<BookmarkEntry> entries,
             SimpleDateFormat sdf,
@@ -220,6 +212,30 @@ public final class MessageBookmarksSheet {
                 card.addView(row, UiSheetComponents.matchWrap());
             }
             host.addView(card, UiSheetComponents.matchWrap());
+        }
+
+        if (isAllChatsView && (hasCheckpoints || hasEntries)) {
+            int totalCount = (checkpoints != null ? checkpoints.size() : 0)
+                    + (entries != null ? entries.size() : 0);
+            LinearLayout clearCard = UiSheetComponents.createCard(activity, p);
+            UiSheetComponents.addActionRow(
+                    activity, p, mediumTf, rtl, clearCard,
+                    Translator.get(Keys.BookmarksClearAll),
+                    p.tokens.dangerRed,
+                    false,
+                    () -> new UiDialog.Builder(activity)
+                            .setTitle(Translator.get(Keys.BookmarksClearAll))
+                            .setMessage(Translator.get(Keys.CommonCountBadge,
+                                    Translator.get(Keys.Bookmarks), totalCount))
+                            .setPositiveButton(Translator.get(Keys.ClearAction), () -> {
+                                MessageBookmarksStore.clearAll();
+                                ReadingCheckpointRenderer.notifyCheckpointChanged(account, 0L, 0L);
+                                if (refresh != null) refresh.run();
+                                if (onMutated != null) onMutated.run();
+                            })
+                            .setNegativeButton(Translator.get(Keys.Cancel), null)
+                            .show());
+            host.addView(clearCard, UiSheetComponents.topMarginLp(activity, 12));
         }
     }
 

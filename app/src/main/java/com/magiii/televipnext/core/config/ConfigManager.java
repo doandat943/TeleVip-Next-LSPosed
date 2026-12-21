@@ -40,7 +40,6 @@ import com.magiii.televipnext.features.media.KeepDisappearingMedia;
 import com.magiii.televipnext.features.media.SecretMediaSave;
 import com.magiii.televipnext.features.media.ShowMediaFileSize;
 import com.magiii.televipnext.features.media.VoiceToMusicHook;
-import com.magiii.televipnext.features.menus.MenuHubConfig;
 import com.magiii.televipnext.features.messages.autosplit.AutoSplitConfig;
 import com.magiii.televipnext.features.messages.autosplit.AutoSplitHooks;
 import com.magiii.televipnext.features.messages.confirm.ConfirmSendingConfig;
@@ -556,8 +555,6 @@ public class ConfigManager {
         childrenTopBarShortcuts.add(alwaysShowDownloads);
         topBarShortcuts = new ConfigItem(ConfigItem.EXPANDABLE_SWITCH, Keys.TopBarShortcuts, childrenTopBarShortcuts);
         built.add(topBarShortcuts);
-
-        built.add(ConfigItem.module(Keys.ContextMenus, MenuHubConfig::isCustomized, null));
 
         // =====================================================================
         // TOOLS: Limits & Local Premium

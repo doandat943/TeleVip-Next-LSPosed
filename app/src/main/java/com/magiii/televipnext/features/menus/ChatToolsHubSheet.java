@@ -89,17 +89,10 @@ public final class ChatToolsHubSheet {
                     rerender.run();
                 });
 
-        boolean hasContentAbove = false;
         final Runnable[] syncReset = new Runnable[1];
         if (editMode[0]) {
-            syncReset[0] = MenuHubSheetUi.addCustomizeControlCard(
+            syncReset[0] = MenuHubSheetUi.addCustomizeResetCard(
                     activity, sheet, p, mediumTf, rtl,
-                    () -> hubHolder[0].chatMenuMode,
-                    idx -> {
-                        hubHolder[0].chatMenuMode = idx;
-                        MenuHubConfig.save(hubHolder[0]);
-                        ChatMenuHubHooks.syncLiveChatMenu(ctx);
-                    },
                     () -> MenuHubConfig.countChatCustomizations(hubHolder[0]) > 0,
                     () -> {
                         MenuHubConfig.resetChatCustomizations(hubHolder[0]);
@@ -107,7 +100,6 @@ public final class ChatToolsHubSheet {
                         ChatMenuHubHooks.syncLiveChatMenu(ctx);
                         rerender.run();
                     });
-            hasContentAbove = true;
         }
 
         List<ChatMenuHubHooks.ChatMenuAction> available = ChatMenuHubHooks.resolveAvailableActionsForContext(ctx);
@@ -215,8 +207,7 @@ public final class ChatToolsHubSheet {
                     hiddenItems, editMode[0], editMode[0], expandState);
         }
 
-        sheet.content.addView(card,
-                hasContentAbove ? UiSheetComponents.topMarginLp(activity, 10) : UiSheetComponents.matchWrap());
+        sheet.content.addView(card, UiSheetComponents.matchWrap());
 
         if (!editMode[0]) {
             MenuHubSheetUi.addPinHintFooter(activity, sheet, p);

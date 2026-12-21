@@ -27,7 +27,6 @@ public class SettingsDeepLinkTest {
         assertEquals("https://t.me/televipnext?setting=ChatScreen", SettingsDeepLink.buildUrl(Keys.ChatScreen));
         assertEquals("https://t.me/televipnext?setting=ChatList", SettingsDeepLink.buildUrl(Keys.ChatList));
         assertEquals("https://t.me/televipnext?setting=ForwardAttribution", SettingsDeepLink.buildUrl(Keys.ForwardAttribution));
-        assertEquals("https://t.me/televipnext?setting=ContextMenus", SettingsDeepLink.buildUrl(Keys.ContextMenus));
         assertEquals("https://t.me/televipnext?setting=SpecialContacts", SettingsDeepLink.buildUrl(Keys.SpecialContacts));
         assertEquals("https://t.me/televipnext?setting=BlockAds", SettingsDeepLink.buildUrl(Keys.BlockAds));
         assertEquals("https://t.me/televipnext?setting=HideStories", SettingsDeepLink.buildUrl(Keys.HideStories));

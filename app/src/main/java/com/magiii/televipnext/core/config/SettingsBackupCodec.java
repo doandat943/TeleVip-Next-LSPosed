@@ -217,7 +217,6 @@ public final class SettingsBackupCodec {
         allow(Keys.MessageTimeFormatData, ValueType.STRING, CAT_APPEARANCE);
         allow(Keys.AlwaysShowProxy, ValueType.BOOLEAN, CAT_APPEARANCE);
         allow(Keys.AlwaysShowDownloads, ValueType.BOOLEAN, CAT_APPEARANCE);
-        allow(Keys.ContextMenus, ValueType.BOOLEAN, CAT_APPEARANCE);
         allow(Keys.MessageMenuData, ValueType.STRING, CAT_APPEARANCE);
         allow(Keys.MenuHubData, ValueType.STRING, CAT_APPEARANCE);
         allow(Keys.LiquidGlass + "Int", ValueType.INT, CAT_APPEARANCE);

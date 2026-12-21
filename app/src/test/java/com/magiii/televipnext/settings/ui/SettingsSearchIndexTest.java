@@ -117,7 +117,6 @@ public class SettingsSearchIndexTest {
                 Keys.DeletedMessages,
                 Keys.ConfirmSending,
                 Keys.AutoSplit,
-                Keys.ContextMenus,
                 Keys.AutoReply,
                 Keys.AutoForward,
                 Keys.NotificationGuard,
