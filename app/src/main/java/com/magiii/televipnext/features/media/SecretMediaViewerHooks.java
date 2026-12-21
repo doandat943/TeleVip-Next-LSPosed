@@ -4,7 +4,6 @@ import android.app.Activity;
 
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
-import com.magiii.televipnext.core.config.ConfigManager;
 import com.magiii.televipnext.xposed.BaseMethodHook;
 import com.magiii.televipnext.core.logging.Logger;
 import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
@@ -36,18 +35,10 @@ public class SecretMediaViewerHooks {
                     @Override
                     protected void beforeMethod(MethodHookParam param) {
                         if (param.args == null || param.args.length < 2 || param.args[0] == null) return;
+                        if (!KeepDisappearingMedia.isEnabled()) return;
 
-                        boolean secretMediaSave = ConfigManager.secretMediaSave != null && ConfigManager.secretMediaSave.isEnable();
-                        boolean preventMedia = KeepDisappearingMedia.isPreventMediaEnabled();
-                        if (preventMedia && !secretMediaSave) {
-                            if (param.args.length >= 3) param.args[2] = null;
-                            if (param.args.length >= 4) param.args[3] = null;
-
-                            prepareSecretMediaForViewing(new MessageObject(param.args[0]), false);
-                        }
-
-                        if (secretMediaSave && param.args[1] != null) {
-                            MessageObject messageObject = new MessageObject(param.args[0]);
+                        MessageObject messageObject = new MessageObject(param.args[0]);
+                        if (param.args[1] != null) {
                             prepareSecretMediaForViewing(messageObject, true);
 
                             PhotoViewer.PhotoViewerProvider provider = new PhotoViewer.PhotoViewerProvider(param.args[1]);
@@ -60,6 +51,10 @@ public class SecretMediaViewerHooks {
                             }
                             pv.openPhoto(messageObject, messageObject.getDialogId(), 0L, 0L, provider, false);
                             param.setResult(null);
+                        } else {
+                            if (param.args.length >= 3) param.args[2] = null;
+                            if (param.args.length >= 4) param.args[3] = null;
+                            prepareSecretMediaForViewing(messageObject, false);
                         }
                     }
                 });
@@ -84,7 +79,7 @@ public class SecretMediaViewerHooks {
             SecretMediaSave.archiveSecretMediaToVaultAsync(account, dialogId, rawMsg, known, ttlSec);
         }
         if (clearTtlNow) {
-            SecretMediaSave.clearSecretTtl(rawMsg, true, true);
+            SecretMediaSave.clearSecretTtl(rawMsg);
         }
     }
 

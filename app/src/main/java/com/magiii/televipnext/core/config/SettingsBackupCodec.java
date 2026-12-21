@@ -130,7 +130,6 @@ public final class SettingsBackupCodec {
         allow("showDeletedColorPresetInt", ValueType.INT, CAT_CHATS);
         allow("showDeletedTtlDaysInt", ValueType.INT, CAT_CHATS);
         allow(Keys.UnlockContentSaving, ValueType.BOOLEAN, CAT_CHATS);
-        allow(Keys.SecretMediaSave, ValueType.BOOLEAN, CAT_CHATS);
         allow(Keys.KeepDisappearingMedia, ValueType.BOOLEAN, CAT_CHATS);
         allow(Keys.EnableSavingStories, ValueType.BOOLEAN, CAT_CHATS);
         allow(Keys.EnableVoiceMessageSaving, ValueType.BOOLEAN, CAT_CHATS);

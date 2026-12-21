@@ -3,12 +3,18 @@ package com.magiii.televipnext.features.media;
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.config.ConfigManager;
+import com.magiii.televipnext.core.reflect.MappedReflect;
+import com.magiii.televipnext.telegram.virtuals.messenger.MessageObject;
+import com.magiii.televipnext.telegram.virtuals.messenger.UserConfig;
+import com.magiii.televipnext.telegram.virtuals.tgnet.TLRPC;
 import com.magiii.televipnext.xposed.BaseMethodHook;
 import com.magiii.televipnext.core.logging.Logger;
 import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
+import com.magiii.televipnext.xposed.HMethod;
 import com.magiii.televipnext.xposed.ReflectHelper;
 import com.magiii.televipnext.xposed.XposedCompat;
 
+import java.io.File;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
@@ -37,7 +43,7 @@ public class KeepDisappearingMedia {
                                 XposedCompat.hookAllMethods(chatActivityClass, readMethod, new BaseMethodHook() {
                                     @Override
                                     protected void beforeMethod(MethodHookParam param) {
-                                        if (isPreventMediaEnabled()
+                                        if (isEnabled()
                                                 && param.args.length == 2 && param.args[1] instanceof Boolean) {
                                             param.setResult(null);
                                         }
@@ -53,7 +59,7 @@ public class KeepDisappearingMedia {
                                     protected void beforeMethod(MethodHookParam param) {
                                         boolean matchArgs = param.args.length == 1
                                                 || (param.args.length == 2 && chatActivityClass.isInstance(param.args[0]));
-                                        if (isPreventMediaEnabled()
+                                        if (isEnabled()
                                                 && matchArgs) {
                                             param.setResult(null);
                                         }
@@ -68,7 +74,7 @@ public class KeepDisappearingMedia {
                                 XposedCompat.hookAllMethods(secretViewerClass, closeMethod, new BaseMethodHook() {
                                     @Override
                                     protected void beforeMethod(MethodHookParam param) {
-                                        if (isPreventMediaEnabled()
+                                        if (isEnabled()
                                                 && param.args.length == 2
                                                 && param.args[0] instanceof Boolean && param.args[1] instanceof Boolean) {
                                             Object thisObject = param.thisObject;
@@ -86,6 +92,8 @@ public class KeepDisappearingMedia {
                                 });
                             }
                         }
+
+                        hookMessagesControllerContentRead();
 
                         isEnable = true;
                         justInitialized = true;
@@ -114,8 +122,65 @@ public class KeepDisappearingMedia {
         }
     }
 
-    public static boolean isPreventMediaEnabled() {
+    public static boolean isEnabled() {
         return ConfigManager.keepDisappearingMedia != null && ConfigManager.keepDisappearingMedia.isEnable();
+    }
+
+    static boolean shouldBlockContentRead(
+            boolean enabled,
+            boolean isOutMessage,
+            boolean hasSecretTtl,
+            boolean trackedSecret,
+            boolean alreadyMarkedViewed) {
+        return enabled && !isOutMessage && !alreadyMarkedViewed && (hasSecretTtl || trackedSecret);
+    }
+
+    private static void hookMessagesControllerContentRead() {
+        Class<?> mcClass = ClassLoad.getClass(ClassNames.MESSAGES_CONTROLLER);
+        Class<?> msgObjClass = ClassLoad.getClass(ClassNames.MESSAGE_OBJECT);
+        if (mcClass == null || msgObjClass == null) return;
+
+        String methodName = Obfuscate.getMethodName("MessagesController", "markMessageContentAsRead");
+        Method target = methodName != null && !methodName.isEmpty()
+                ? ReflectHelper.findMethodExactIfExists(mcClass, methodName, msgObjClass)
+                : null;
+        if (target == null && !"markMessageContentAsRead".equals(methodName)) {
+            target = ReflectHelper.findMethodExactIfExists(mcClass, "markMessageContentAsRead", msgObjClass);
+        }
+        if (target == null || Modifier.isStatic(target.getModifiers()) || target.getReturnType() != void.class) {
+            return;
+        }
+
+        HMethod.hookMethod(target, new BaseMethodHook() {
+            @Override
+            protected void beforeMethod(MethodHookParam param) {
+                if (!isEnabled() || param.args == null || param.args.length != 1 || param.args[0] == null) {
+                    return;
+                }
+                MessageObject messageObject = new MessageObject(param.args[0]);
+                TLRPC.Message message = messageObject.getMessageOwner();
+                if (message == null || message.get_Message() == null) return;
+
+                Object rawMsg = message.get_Message();
+                boolean out = MappedReflect.getBoolean(rawMsg, "TLRPC$Message", "out", false);
+                int account = param.thisObject != null
+                        ? MappedReflect.getInt(param.thisObject, "BaseController", "currentAccount",
+                                UserConfig.getSelectedAccount())
+                        : UserConfig.getSelectedAccount();
+                int msgId = message.getId();
+                long dialogId = messageObject.getDialogId();
+                boolean hasTtl = SecretMediaSave.hasSecretTtl(rawMsg);
+                boolean tracked = SecretMediaMarkViewed.isTrackedSecretMedia(account, dialogId, msgId);
+                boolean alreadyMarked = SecretMediaMarkViewed.isMarkedViewed(account, dialogId, msgId);
+                if (shouldBlockContentRead(isEnabled(), out, hasTtl, tracked, alreadyMarked)) {
+                    int ttlSec = SecretMediaSave.extractSecretTtlSeconds(rawMsg);
+                    File known = SecretMediaSave.rememberCachedFile(account, rawMsg);
+                    SecretMediaMarkViewed.trackSecretMedia(account, dialogId, msgId);
+                    SecretMediaSave.archiveSecretMediaToVaultAsync(account, dialogId, rawMsg, known, ttlSec);
+                    param.setResult(null);
+                }
+            }
+        });
     }
 
     private static boolean hasMethodWithArgCount(Class<?> cls, String name, int argCount) {
@@ -138,7 +203,7 @@ public class KeepDisappearingMedia {
                     XposedCompat.hookAllMethods(msClass, createTaskMethod, new BaseMethodHook() {
                         @Override
                         protected void beforeMethod(MethodHookParam param) {
-                            if (isPreventMediaEnabled()
+                            if (isEnabled()
                                     || SecretMediaMarkViewed.filterProtectedSparseArray(param.args)) {
                                 param.setResult(null);
                             }
@@ -153,7 +218,7 @@ public class KeepDisappearingMedia {
                     XposedCompat.hookAllMethods(msClass, emptyTarget, new BaseMethodHook() {
                         @Override
                         protected void beforeMethod(MethodHookParam param) {
-                            if (isPreventMediaEnabled()
+                            if (isEnabled()
                                     || SecretMediaMarkViewed.filterProtectedMids(param.thisObject, param.args)) {
                                 param.setResult(null);
                             }
@@ -172,7 +237,7 @@ public class KeepDisappearingMedia {
                         @Override
                         protected void beforeMethod(MethodHookParam param) {
                             if (!matchesDiscriminator(param.thisObject, disc)) return;
-                            if (isPreventMediaEnabled()
+                            if (isEnabled()
                                     || SecretMediaMarkViewed.filterProtectedMids(param.thisObject, param.args)) {
                                 param.setResult(null);
                             }

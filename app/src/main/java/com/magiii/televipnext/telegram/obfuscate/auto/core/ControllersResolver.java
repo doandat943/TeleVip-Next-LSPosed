@@ -111,6 +111,7 @@ public final class ControllersResolver {
             msgCtrlDesc = resolveMessagesController(
                     ctx, scanner, baseControllerDesc, msgStorageDesc, chatActDesc,
                     tlObjectDesc, tlEncChatDesc, tgnetObfuscated, deleteParamsHolder);
+            resolveMarkMessageContentAsRead(ctx, scanner, msgCtrlDesc, msgObjDesc);
             resolveFileLoader(ctx, scanner, baseControllerDesc, tlMessageDesc, tlObjectDesc);
 
             MediaResolver.resolveSendMessagesHelper(ctx, scanner, baseControllerDesc);
@@ -689,6 +690,57 @@ public final class ControllersResolver {
             }
         }
         return msgCtrlDesc;
+    }
+
+    private static void resolveMarkMessageContentAsRead(
+            MappingContext ctx, DexScanner scanner, String msgCtrlDesc, String msgObjDesc) {
+        if (msgCtrlDesc == null || msgObjDesc == null) return;
+        String readContentsDesc = ctx.resolvedDescOrRaw(ClassNames.TL_MESSAGES_READ_MESSAGE_CONTENTS);
+        String markReadName = ctx.methodMap.get("MessagesController#markMessageAsRead");
+        DexScanner.MethodInfo bestBoth = null;
+        DexScanner.MethodInfo bestReadContents = null;
+        DexScanner.MethodInfo bestMarkRead = null;
+        for (DexScanner.MethodInfo m : scanner.getMethods(msgCtrlDesc)) {
+            if (m.isStatic || !"V".equals(m.returnDesc)
+                    || m.paramDescs.length != 1 || !msgObjDesc.equals(m.paramDescs[0])) {
+                continue;
+            }
+            if ("markMessageContentAsRead".equals(m.name)) {
+                ctx.addMethod("MessagesController", "markMessageContentAsRead", m.name);
+                return;
+            }
+            boolean callsReadContents = readContentsDesc != null
+                    && !scanner.getCalledMethodsInMethod(msgCtrlDesc, m.name, m.paramDescs, readContentsDesc).isEmpty();
+            boolean hasMinInt = m.containsConstInt(Integer.MIN_VALUE);
+            boolean callsMarkRead = false;
+            if (!callsReadContents && hasMinInt && markReadName != null) {
+                for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
+                        msgCtrlDesc, m.name, m.paramDescs, msgCtrlDesc)) {
+                    if (markReadName.equals(ref.name)) {
+                        callsMarkRead = true;
+                        break;
+                    }
+                }
+            }
+            if (callsReadContents && hasMinInt) {
+                if (bestBoth == null || m.getInsnsSize() < bestBoth.getInsnsSize()) {
+                    bestBoth = m;
+                }
+            } else if (callsReadContents) {
+                if (bestReadContents == null || m.getInsnsSize() < bestReadContents.getInsnsSize()) {
+                    bestReadContents = m;
+                }
+            } else if (hasMinInt && callsMarkRead) {
+                if (bestMarkRead == null || m.getInsnsSize() < bestMarkRead.getInsnsSize()) {
+                    bestMarkRead = m;
+                }
+            }
+        }
+        DexScanner.MethodInfo chosen = bestBoth != null ? bestBoth
+                : (bestReadContents != null ? bestReadContents : bestMarkRead);
+        if (chosen != null) {
+            ctx.addMethod("MessagesController", "markMessageContentAsRead", chosen.name);
+        }
     }
 
     private static void resolveFileLoader(

@@ -434,9 +434,8 @@ public class MenuHubTest {
         for (SettingsScreenSchema.RowSpec row : SettingsScreenSchema.allRows()) {
             validTargets.add(row.key);
         }
-        // Sub-rows inside EXPANDABLE_GROUP rows (MessageMetadata, SecretMedia)
+        // Sub-rows inside EXPANDABLE_GROUP rows (MessageMetadata)
         validTargets.add(Keys.ShowOutgoingReadTime);
-        validTargets.add(Keys.KeepDisappearingMedia);
 
         Map<String, String> expectedMain = new LinkedHashMap<>();
         expectedMain.put(MenuHubConfig.MAIN_VAULT, Keys.DeletedMessages);

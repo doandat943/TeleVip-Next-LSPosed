@@ -363,8 +363,7 @@ public class SecretMediaMarkViewed {
     }
 
     public static boolean isFeatureActive() {
-        return (ConfigManager.keepDisappearingMedia != null && ConfigManager.keepDisappearingMedia.isEnable())
-                || (ConfigManager.secretMediaSave != null && ConfigManager.secretMediaSave.isEnable());
+        return KeepDisappearingMedia.isEnabled();
     }
 
     private static boolean isOutMessage(Object rawMsg) {

@@ -42,51 +42,39 @@ public class SecretMediaSaveTest {
     }
 
     @Test
-    public void clearsBothLegacyTtlAndModernMediaTtlSecondsWhenSaveEnabled() {
+    public void clearsLegacyTtlTimedTtlSecondsAndViewOnceTtl() {
         FakeMessage msg = new FakeMessage();
         msg.ttl = 10;
         msg.media = new FakeMedia();
         msg.media.ttl_seconds = 30;
 
-        assertTrue(SecretMediaSave.clearSecretTtlWithNames(msg, "ttl", "media", "ttl_seconds", true, false));
+        assertTrue(SecretMediaSave.clearSecretTtlWithNames(msg, "ttl", "media", "ttl_seconds"));
         assertEquals(0, msg.ttl);
         assertEquals(0, msg.media.ttl_seconds);
 
         // Modern timed photo: message.ttl == 0, only media.ttl_seconds > 0
         msg.ttl = 0;
         msg.media.ttl_seconds = 15;
-        assertTrue(SecretMediaSave.clearSecretTtlWithNames(msg, "ttl", "media", "ttl_seconds", true, false));
+        assertTrue(SecretMediaSave.clearSecretTtlWithNames(msg, "ttl", "media", "ttl_seconds"));
         assertEquals(0, msg.media.ttl_seconds);
-    }
 
-    @Test
-    public void preventOnlyClearsViewOnceTtlWithoutTouchingTimedCountdown() {
-        FakeMessage timed = new FakeMessage();
-        timed.ttl = 0;
-        timed.media = new FakeMedia();
-        timed.media.ttl_seconds = 10;
-
-        assertFalse(SecretMediaSave.clearSecretTtlWithNames(timed, "ttl", "media", "ttl_seconds", false, true));
-        assertEquals(10, timed.media.ttl_seconds);
-
+        // View-once media: media.ttl_seconds == VIEW_ONCE_TTL
         FakeMessage viewOnce = new FakeMessage();
         viewOnce.ttl = 0;
         viewOnce.media = new FakeMedia();
         viewOnce.media.ttl_seconds = SecretMediaSave.VIEW_ONCE_TTL;
-
-        assertTrue(SecretMediaSave.clearSecretTtlWithNames(viewOnce, "ttl", "media", "ttl_seconds", false, true));
+        assertTrue(SecretMediaSave.clearSecretTtlWithNames(viewOnce, "ttl", "media", "ttl_seconds"));
         assertEquals(0, viewOnce.media.ttl_seconds);
     }
 
     @Test
     public void clearSecretTtlHandlesNullAndZeroSafely() {
-        assertFalse(SecretMediaSave.clearSecretTtlWithNames(null, "ttl", "media", "ttl_seconds", true, true));
+        assertFalse(SecretMediaSave.clearSecretTtlWithNames(null, "ttl", "media", "ttl_seconds"));
 
         FakeMessage clean = new FakeMessage();
         clean.ttl = 0;
         clean.media = null;
-        assertFalse(SecretMediaSave.clearSecretTtlWithNames(clean, "ttl", "media", "ttl_seconds", true, true));
-        assertFalse(SecretMediaSave.clearSecretTtlWithNames(clean, "ttl", "media", "ttl_seconds", false, false));
+        assertFalse(SecretMediaSave.clearSecretTtlWithNames(clean, "ttl", "media", "ttl_seconds"));
     }
 
     @Test
@@ -165,17 +153,12 @@ public class SecretMediaSaveTest {
     }
 
     @Test
-    public void negativeSecretChatMessageIdsAreCachedAndViewOnceTtlClearsOnlyOnSave() {
+    public void negativeSecretChatMessageIdsAreCached() {
         SecretMediaSave.clearCachedSecretPathsForTest();
         File secretFile = new File("/tmp/secret_neg.jpg");
         SecretMediaSave.putCachedSecretPath(0, -42, secretFile);
         assertEquals(secretFile, SecretMediaSave.getCachedSecretPath(0, -42));
         assertNull(SecretMediaSave.getCachedSecretPath(0, 0));
         SecretMediaSave.clearCachedSecretPathsForTest();
-
-        assertFalse(SecretMediaSave.shouldClearViewOnceTtlBeforeOpen(false, true));
-        assertTrue(SecretMediaSave.shouldClearViewOnceTtlBeforeOpen(true, true));
-        assertTrue(SecretMediaSave.shouldClearViewOnceTtlBeforeOpen(true, false));
-        assertFalse(SecretMediaSave.shouldClearViewOnceTtlBeforeOpen(false, false));
     }
 }

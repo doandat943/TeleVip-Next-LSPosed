@@ -17,7 +17,7 @@ public class AlwaysSaveMedia {
 
     static boolean isFeatureEnabled() {
         return (ConfigManager.unlockContentSaving != null && ConfigManager.unlockContentSaving.isEnable())
-                || (ConfigManager.secretMediaSave != null && ConfigManager.secretMediaSave.isEnable());
+                || KeepDisappearingMedia.isEnabled();
     }
 
     public static synchronized void init() {

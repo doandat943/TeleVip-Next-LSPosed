@@ -7,7 +7,6 @@ import android.view.View;
 
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
-import com.magiii.televipnext.core.config.ConfigManager;
 import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.core.utils.MainThread;
 import com.magiii.televipnext.core.utils.ModuleStorage;
@@ -75,7 +74,7 @@ public class SecretMediaSave {
                             BaseMethodHook secretFalseHook = new BaseMethodHook() {
                                 @Override
                                 protected void beforeMethod(MethodHookParam param) {
-                                    if (ConfigManager.secretMediaSave != null && ConfigManager.secretMediaSave.isEnable()) {
+                                    if (KeepDisappearingMedia.isEnabled()) {
                                         param.setResult(false);
                                     }
                                 }
@@ -97,9 +96,7 @@ public class SecretMediaSave {
                                     protected void beforeMethod(MethodHookParam param) {
                                         try {
                                             if (param.args == null || param.args.length < 3 || param.args[0] == null) return;
-                                            boolean saveOn = ConfigManager.secretMediaSave != null && ConfigManager.secretMediaSave.isEnable();
-                                            boolean preventOn = KeepDisappearingMedia.isPreventMediaEnabled();
-                                            if (!saveOn && !preventOn) return;
+                                            if (!KeepDisappearingMedia.isEnabled()) return;
 
                                             ChatMessageCell messageCell = new ChatMessageCell(param.args[0]);
                                             if (messageCell.getChatMessageCell() != null) {
@@ -116,12 +113,10 @@ public class SecretMediaSave {
                                                             SecretMediaMarkViewed.trackSecretMedia(account, dialogId, message.getId());
                                                             archiveSecretMediaToVaultAsync(account, dialogId, rawMsg, known, ttlSec);
                                                         }
-                                                        clearSecretTtl(rawMsg, saveOn, shouldClearViewOnceTtlBeforeOpen(saveOn, preventOn));
+                                                        clearSecretTtl(rawMsg);
                                                     }
                                                 }
-                                                if (saveOn) {
-                                                    bindPhotoViewerToActivity(messageCell);
-                                                }
+                                                bindPhotoViewerToActivity(messageCell);
                                             }
                                         } catch (Throwable e) {
                                             Logger.e(e);
@@ -140,8 +135,6 @@ public class SecretMediaSave {
             if (justInitialized) {
                 // Cross-class hooks run outside INIT_LOCK to prevent lock ordering deadlocks.
                 AlwaysSaveMedia.init();
-                SecretMediaViewerHooks.openMedia();
-                SecretMediaMarkViewed.init();
                 VaultMediaHooks.init();
             }
         } catch (Throwable e) {
@@ -159,9 +152,7 @@ public class SecretMediaSave {
             protected void afterMethod(MethodHookParam param) {
                 try {
                     if (Boolean.TRUE.equals(resolvingSecretPath.get())) return;
-                    boolean saveOn = ConfigManager.secretMediaSave != null && ConfigManager.secretMediaSave.isEnable();
-                    boolean preventOn = KeepDisappearingMedia.isPreventMediaEnabled();
-                    if (!saveOn && !preventOn) return;
+                    if (!KeepDisappearingMedia.isEnabled()) return;
                     if (param.args == null || param.args.length == 0 || param.args[0] == null) return;
 
                     Object result = param.getResult();
@@ -298,10 +289,6 @@ public class SecretMediaSave {
     static File getCachedSecretPath(int account, int msgId) {
         if (msgId == 0) return null;
         return cachedSecretPaths.get(account + ":" + msgId);
-    }
-
-    static boolean shouldClearViewOnceTtlBeforeOpen(boolean saveOn, boolean preventOn) {
-        return saveOn;
     }
 
     static void clearCachedSecretPathsForTest() {
@@ -462,34 +449,28 @@ public class SecretMediaSave {
     }
 
     /**
-     * Clears both legacy {@code TLRPC$Message.ttl} and modern {@code TLRPC$MessageMedia.ttl_seconds}
-     * according to active feature toggles.
+     * Clears both legacy {@code TLRPC$Message.ttl} and modern {@code TLRPC$MessageMedia.ttl_seconds}.
      */
-    public static boolean clearSecretTtl(Object rawMessageOwner, boolean clearAllTimed, boolean clearViewOnce) {
-        if (rawMessageOwner == null || (!clearAllTimed && !clearViewOnce)) return false;
+    public static boolean clearSecretTtl(Object rawMessageOwner) {
+        if (rawMessageOwner == null) return false;
         String ttlField = resolveFieldName("TLRPC$Message", "ttl");
         String mediaField = resolveFieldName("TLRPC$Message", "media");
         String ttlSecField = resolveFieldName("TLRPC$MessageMedia", "ttl_seconds");
-        return clearSecretTtlWithNames(rawMessageOwner, ttlField, mediaField, ttlSecField, clearAllTimed, clearViewOnce);
+        return clearSecretTtlWithNames(rawMessageOwner, ttlField, mediaField, ttlSecField);
     }
 
     static boolean clearSecretTtlWithNames(
             Object rawMessageOwner,
             String ttlFieldName,
             String mediaFieldName,
-            String ttlSecondsFieldName,
-            boolean clearAllTimed,
-            boolean clearViewOnce) {
-        if (rawMessageOwner == null || (!clearAllTimed && !clearViewOnce)) return false;
+            String ttlSecondsFieldName) {
+        if (rawMessageOwner == null) return false;
         boolean changed = false;
         try {
             Field ttlF = findIntField(rawMessageOwner.getClass(), ttlFieldName, "ttl");
-            if (ttlF != null) {
-                int ttl = ttlF.getInt(rawMessageOwner);
-                if ((clearAllTimed && ttl > 0) || (clearViewOnce && ttl == VIEW_ONCE_TTL)) {
-                    ttlF.setInt(rawMessageOwner, 0);
-                    changed = true;
-                }
+            if (ttlF != null && ttlF.getInt(rawMessageOwner) > 0) {
+                ttlF.setInt(rawMessageOwner, 0);
+                changed = true;
             }
         } catch (Throwable ignored) {}
 
@@ -499,12 +480,9 @@ public class SecretMediaSave {
                 Object media = mediaF.get(rawMessageOwner);
                 if (media != null) {
                     Field ttlSecF = findIntField(media.getClass(), ttlSecondsFieldName, "ttl_seconds");
-                    if (ttlSecF != null) {
-                        int ttlSec = ttlSecF.getInt(media);
-                        if ((clearAllTimed && ttlSec > 0) || (clearViewOnce && ttlSec == VIEW_ONCE_TTL)) {
-                            ttlSecF.setInt(media, 0);
-                            changed = true;
-                        }
+                    if (ttlSecF != null && ttlSecF.getInt(media) > 0) {
+                        ttlSecF.setInt(media, 0);
+                        changed = true;
                     }
                 }
             }

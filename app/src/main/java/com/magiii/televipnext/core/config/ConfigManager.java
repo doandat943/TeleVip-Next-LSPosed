@@ -37,7 +37,6 @@ import com.magiii.televipnext.features.media.MediaFileSizeConfig;
 import com.magiii.televipnext.features.media.PlaybackConfig;
 import com.magiii.televipnext.features.media.PlaybackHooks;
 import com.magiii.televipnext.features.media.KeepDisappearingMedia;
-import com.magiii.televipnext.features.media.SecretMediaSave;
 import com.magiii.televipnext.features.media.ShowMediaFileSize;
 import com.magiii.televipnext.features.media.VoiceToMusicHook;
 import com.magiii.televipnext.features.messages.autosplit.AutoSplitConfig;
@@ -164,7 +163,6 @@ public class ConfigManager {
 
     // Tab 1 — Chats: Media & Saving
     public static volatile ConfigItem keepDisappearingMedia;
-    public static volatile ConfigItem secretMediaSave;
     public static volatile ConfigItem mediaSaving;
     public static volatile ConfigItem unlockContentSaving;
     public static volatile ConfigItem enableSavingStories;
@@ -397,12 +395,12 @@ public class ConfigManager {
         mediaSaving = new ConfigItem(ConfigItem.EXPANDABLE_SWITCH, Keys.MediaSaving, childrenMediaSaving);
         built.add(mediaSaving);
 
-        List<ConfigItem> childrenSecretMedia = new ArrayList<>();
-        keepDisappearingMedia = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.KeepDisappearingMedia, ConfigPreferences.getBoolean(Keys.KeepDisappearingMedia), KeepDisappearingMedia::init));
-        secretMediaSave = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.SecretMediaSave, ConfigPreferences.getBoolean(Keys.SecretMediaSave), SecretMediaSave::init));
-        childrenSecretMedia.add(keepDisappearingMedia);
-        childrenSecretMedia.add(secretMediaSave);
-        built.add(new ConfigItem(ConfigItem.EXPANDABLE_SWITCH, Keys.SecretMedia, childrenSecretMedia));
+        keepDisappearingMedia = bindNative(new ConfigItem(
+                ConfigItem.SWITCH,
+                Keys.KeepDisappearingMedia,
+                ConfigPreferences.getBoolean(Keys.KeepDisappearingMedia),
+                KeepDisappearingMedia::init));
+        built.add(keepDisappearingMedia);
 
         built.add(ConfigItem.module(Keys.Playback, PlaybackConfig::isEnabled, PlaybackHooks::init));
 

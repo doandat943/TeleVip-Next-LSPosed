@@ -139,7 +139,6 @@ public class Keys {
     public static final String HidePinnedMessagesDesc = "HidePinnedMessagesDesc";
     public static final String DisableNextChannel = "DisableNextChannel";
     public static final String DisablePredictiveBack = "DisablePredictiveBack";
-    public static final String SecretMediaSave = "SecretMediaSave";
     public static final String MarkAsViewed = "MarkAsViewed";
     public static final String MarkedAsViewed = "MarkedAsViewed";
     public static final String MarkAsViewedFailed = "MarkAsViewedFailed";
@@ -1045,7 +1044,6 @@ public class Keys {
     public static final String BlockAds = "BlockAds";
     public static final String MessageMetadata = "MessageMetadata";
     public static final String MediaSaving = "MediaSaving";
-    public static final String SecretMedia = "SecretMedia";
     public static final String HideStories = "HideStories";
     public static final String HideFloatingButtons = "HideFloatingButtons";
     public static final String ProfileInfo = "ProfileInfo";

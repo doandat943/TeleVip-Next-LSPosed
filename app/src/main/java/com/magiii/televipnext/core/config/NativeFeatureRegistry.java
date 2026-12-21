@@ -1243,9 +1243,6 @@ public final class NativeFeatureRegistry {
                 inuBool("force_no_vibration")));
 
         // Media
-        put(c, Keys.SecretMediaSave, entiny("save-self-destruct-media", antiDel,
-                "entinyGram > Privacy & Freedom > Anti-Deletion",
-                inuBool("save_self_destruct_media")));
         put(c, Keys.KeepDisappearingMedia, entiny("save-view-once-media", antiDel,
                 "entinyGram > Privacy & Freedom > Anti-Deletion",
                 inuBool("save_view_once_media")));

@@ -208,7 +208,7 @@ public final class VaultSheet {
                 initialTab = 0;
             } else if (ConfigManager.editHistory != null && ConfigManager.editHistory.isEnable()) {
                 initialTab = 1;
-            } else if (ConfigManager.secretMediaSave != null && ConfigManager.secretMediaSave.isEnable()) {
+            } else if (com.magiii.televipnext.features.media.KeepDisappearingMedia.isEnabled()) {
                 initialTab = 2;
             } else {
                 initialTab = 0;

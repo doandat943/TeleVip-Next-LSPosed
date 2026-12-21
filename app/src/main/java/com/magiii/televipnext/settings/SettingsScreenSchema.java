@@ -250,7 +250,7 @@ public final class SettingsScreenSchema {
                 section(Keys.MediaSettings,
                         Arrays.asList(
                                 RowSpec.group(Keys.MediaSaving),
-                                RowSpec.group(Keys.SecretMedia),
+                                RowSpec.toggle(Keys.KeepDisappearingMedia),
                                 RowSpec.sheet(Keys.Playback),
                                 RowSpec.sheet(Keys.MediaFileSize),
                                 RowSpec.sheet(Keys.StoragePath)
