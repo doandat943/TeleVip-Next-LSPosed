@@ -38,7 +38,7 @@ public class UiSheetSchemaTest {
                         .value("CustomLabel", Keys.CustomAppTitle, Keys.CustomAppTitleHint,
                                 s -> s.label,
                                 (a, p, s, ensure, persist) -> {})
-                        .independentToggle("Solo", Keys.NotificationGuardDndNow, Keys.NotificationGuardDndNowDesc,
+                        .independentToggle("Solo", Keys.NotificationGuardSilenceNonContacts, Keys.NotificationGuardSilenceNonContactsDesc,
                                 () -> false, v -> {}))
                 .build();
 
@@ -62,7 +62,7 @@ public class UiSheetSchemaTest {
         assertEquals(Keys.CustomAppTitle, spec.options.get(2).titleKey);
 
         assertEquals("Solo", spec.options.get(3).id);
-        assertEquals(Keys.NotificationGuardDndNowDesc, spec.options.get(3).descKey);
+        assertEquals(Keys.NotificationGuardSilenceNonContactsDesc, spec.options.get(3).descKey);
     }
 
     @Test

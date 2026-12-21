@@ -1610,10 +1610,7 @@ public class Keys {
     public static final String NotificationGuardSilenceNonContactsDesc = "NotificationGuardSilenceNonContactsDesc";
     public static final String NotificationGuardIgnoreMutedMentions = "NotificationGuardIgnoreMutedMentions";
     public static final String NotificationGuardIgnoreMutedMentionsDesc = "NotificationGuardIgnoreMutedMentionsDesc";
-    public static final String NotificationGuardDndSection = "NotificationGuardDndSection";
     public static final String NotificationGuardDndNow = "NotificationGuardDndNow";
-    public static final String NotificationGuardDndNowDesc = "NotificationGuardDndNowDesc";
-    public static final String NotificationGuardDndBadge = "NotificationGuardDndBadge";
     public static final String NotificationGuardDndTurnOn = "NotificationGuardDndTurnOn";
     public static final String NotificationGuardDndTurnOff = "NotificationGuardDndTurnOff";
     public static final String NotificationGuardDndToastOn = "NotificationGuardDndToastOn";

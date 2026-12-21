@@ -53,7 +53,7 @@ public class TranslatorI18nStandardsTest {
                     "SettingsTitle", "ProfileTeleVipSection", "LiquidGlass", "LiquidGlassPresetIos",
                     "ExportFormatBoth",
                     "MenuHubTabChat", "StoragePresetAccessible",
-                    "NotificationGuardDndBadge", "TranslatorDeepLUrlHint",
+                    "TranslatorDeepLUrlHint",
                     "TranslatorApiKeyLabel",
                     "HijriMonthMuharram", "HijriMonthSafar", "HijriMonthRabiAlAwal", "HijriMonthRabiAlThani",
                     "HijriMonthJumadaAlAwal", "HijriMonthJumadaAlThani", "HijriMonthRajab", "HijriMonthShaban",

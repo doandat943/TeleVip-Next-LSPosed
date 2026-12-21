@@ -28,7 +28,7 @@ import com.magiii.televipnext.core.utils.MainThread;
  * <ul>
  *     <li>Silences non-contact DM notifications while keeping contacts, bots &amp; login codes audible</li>
  *     <li>Suppresses mention/reply notifications in muted groups and channels</li>
- *     <li>Enforces Do Not Disturb (DND) session suppression controlled from Notification Guard &amp; Main Menu Hub</li>
+ *     <li>Enforces Do Not Disturb (DND) session suppression controlled from Main Menu Hub</li>
  * </ul>
  */
 public final class NotificationGuardHooks {

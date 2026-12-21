@@ -300,8 +300,7 @@ public final class SettingsSheetRouter {
                 ctx -> NotificationGuardConfig.formatSummaryLabel(
                         NotificationGuardConfig.load(),
                         Translator.get(Keys.CopyAttrOn),
-                        Translator.get(Keys.CopyAttrOff),
-                        Translator.get(Keys.NotificationGuardDndBadge)),
+                        Translator.get(Keys.CopyAttrOff)),
                 (ctx, item, p, cb) -> NotificationGuardSheet.show(ctx, p, () -> {
                     cb.onLabelChanged(resolveSummaryLabel(ctx, Keys.NotificationGuard));
                     if (NotificationGuardConfig.isEnabled()) NotificationGuardHooks.init();

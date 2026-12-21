@@ -33,15 +33,15 @@ public class NotificationGuardTest {
         assertFalse(NotificationGuardConfig.shouldSuppressMutedMention(cfg, -100123L, false, true));
         assertFalse(NotificationGuardConfig.shouldSuppressMutedMention(cfg, 999999L, true, true));
 
-        // Round-trip & ephemeral DND summary
+        // Round-trip & summary decoupled from session DND
         NotificationGuardConfig.setDndActive(false);
         String json = NotificationGuardConfig.serialize(cfg);
         NotificationGuardConfig.State parsed = NotificationGuardConfig.deserialize(json);
         assertTrue(parsed.enabled && parsed.silenceNonContacts && parsed.ignoreMentionsInMuted);
-        assertEquals("On (2/2)", NotificationGuardConfig.formatSummaryLabel(parsed, "On", "Off", "DND"));
+        assertEquals("On (2/2)", NotificationGuardConfig.formatSummaryLabel(parsed, "On", "Off"));
         NotificationGuardConfig.setDndActive(true);
         try {
-            assertEquals("DND", NotificationGuardConfig.formatSummaryLabel(parsed, "On", "Off", "DND"));
+            assertEquals("On (2/2)", NotificationGuardConfig.formatSummaryLabel(parsed, "On", "Off"));
         } finally {
             NotificationGuardConfig.setDndActive(false);
         }
