@@ -691,4 +691,27 @@ public class MessageFilterTest {
             assertTrue("Token exceeded max length: " + tok, tok.length() >= 2 && tok.length() <= 24);
         }
     }
+
+    @Test
+    public void needsFeedHooksIncludesLocalHiddenMessagesWithoutEnablingRuntimeFilters() {
+        State disabled = new State();
+        disabled.enabled = false;
+        assertFalse(MessageFilterHooks.isRuntimeActive(disabled));
+        assertFalse(MessageFilterHooks.needsFeedHooks(disabled, 0));
+        assertTrue(MessageFilterHooks.needsFeedHooks(disabled, 1));
+        assertFalse(MessageFilterHooks.isRuntimeActive(disabled));
+
+        State enabledNoWork = new State();
+        enabledNoWork.enabled = true;
+        enabledNoWork.hideBlockedUsers = false;
+        assertFalse(MessageFilterHooks.isRuntimeActive(enabledNoWork));
+        assertFalse(MessageFilterHooks.needsFeedHooks(enabledNoWork, 0));
+        assertTrue(MessageFilterHooks.needsFeedHooks(enabledNoWork, 1));
+
+        State enabledWithWork = new State();
+        enabledWithWork.enabled = true;
+        enabledWithWork.hideBlockedUsers = true;
+        assertTrue(MessageFilterHooks.isRuntimeActive(enabledWithWork));
+        assertTrue(MessageFilterHooks.needsFeedHooks(enabledWithWork, 0));
+    }
 }

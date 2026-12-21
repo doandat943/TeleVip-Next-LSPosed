@@ -16,6 +16,7 @@ import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.features.filters.MessageFilterConfig.State;
 import com.magiii.televipnext.features.filters.MessageFilterEngine.MatchResult;
 import com.magiii.televipnext.features.filters.MessageFilterEngine.MessageSnapshot;
+import com.magiii.televipnext.features.messages.menu.LocalHiddenMessagesStore;
 import com.magiii.televipnext.xposed.HMethod;
 import com.magiii.televipnext.xposed.pipelines.MessageBubblePipeline;
 import com.magiii.televipnext.xposed.pipelines.NotificationsPipeline;
@@ -59,6 +60,7 @@ public final class MessageFilterHooks {
     public static final int OPTION_FILTER_MESSAGE = 8353901;
 
     private static volatile boolean initialized = false;
+    private static volatile boolean feedHooksInstalled = false;
     private static volatile boolean coreRuntimeHooksInstalled = false;
     private static volatile boolean dialogCellHookInstalled = false;
     private static volatile boolean downloadHookInstalled = false;
@@ -128,20 +130,24 @@ public final class MessageFilterHooks {
     private static void syncRuntimeHooks(State st) {
         if (st == null) return;
         boolean runtimeActive = isRuntimeActive(st);
+        boolean needFeed = needsFeedHooks(st, LocalHiddenMessagesStore.count()) && !feedHooksInstalled;
         boolean needCore = runtimeActive && !coreRuntimeHooksInstalled;
         boolean needDialog = runtimeActive && st.maskChatListPreview && !dialogCellHookInstalled;
         boolean needDownload = runtimeActive && st.blockMediaAutoDownload && !downloadHookInstalled;
-        if (needCore || needDialog || needDownload) {
+        if (needFeed || needCore || needDialog || needDownload) {
             synchronized (MessageFilterHooks.class) {
                 try {
+                    if (needsFeedHooks(st, LocalHiddenMessagesStore.count()) && !feedHooksInstalled) {
+                        feedHooksInstalled = true;
+                        MessageFilterFeedController.hookChatActivityFeed();
+                        hookChatActivityMenus();
+                    }
                     if (runtimeActive && !coreRuntimeHooksInstalled) {
                         coreRuntimeHooksInstalled = true;
-                        MessageFilterFeedController.hookChatActivityFeed();
                         hookChatMessageCell();
                         MessageBubblePipeline.registerSideButton(
                                 MessageFilterBubbleRenderer.createRehideSideButtonAction());
                         hookNotificationsController();
-                        hookChatActivityMenus();
                     }
                     if (runtimeActive && st.maskChatListPreview && !dialogCellHookInstalled) {
                         dialogCellHookInstalled = true;
@@ -159,12 +165,24 @@ public final class MessageFilterHooks {
         MessageFilterExtensions.syncHooks(st);
     }
 
+    public static void onLocalHiddenMessagesChanged(Object chatActivity) {
+        init();
+        if (chatActivity != null) {
+            MessageFilterFeedController.registerChatActivity(chatActivity);
+        }
+        refreshVisibleViews();
+    }
+
     public static boolean isFeatureEnabled() {
         return MessageFilterConfig.isEnabled();
     }
 
     static boolean isRuntimeActive(State st) {
         return st != null && st.hasAnyActiveFilterWork();
+    }
+
+    static boolean needsFeedHooks(State st, int localHiddenCount) {
+        return isRuntimeActive(st) || localHiddenCount > 0;
     }
 
     public static boolean hasRevealedMessages() {

@@ -918,7 +918,7 @@ public final class ChatMenuHubHooks {
         if (next.bubbleTranslateEnabled) {
             TranslatorHooks.init();
         }
-        TranslatorHooks.refreshVisibleBubbleCells();
+        TranslatorHooks.refreshVisibleBubbleCells(ctx != null ? ctx.chatActivityObj : null);
         MainThread.post(() -> {
             Activity act = Utils.getCurrentActivity();
             if (act != null && !act.isFinishing()) {

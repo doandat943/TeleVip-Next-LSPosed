@@ -283,8 +283,7 @@ public final class MessageMenuHooks {
                 int msgId = resolveMessageId(rawMsgObj);
                 if (dialogId != 0L && msgId > 0) {
                     LocalHiddenMessagesStore.hide(account, dialogId, msgId);
-                    com.magiii.televipnext.features.filters.MessageFilterHooks.init();
-                    com.magiii.televipnext.features.filters.MessageFilterHooks.refreshVisibleViews();
+                    com.magiii.televipnext.features.filters.MessageFilterHooks.onLocalHiddenMessagesChanged(chatFrag);
                     AndroidHelpers.showToast(act, Translator.get(Keys.MsgMenuHiddenForMeToast));
                 }
                 break;

@@ -6,6 +6,7 @@ import android.content.ContextWrapper;
 import android.graphics.Canvas;
 import android.text.TextUtils;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.Toast;
 
 import com.magiii.televipnext.core.classes.ClassLoad;
@@ -282,6 +283,10 @@ public final class TranslatorHooks {
     }
 
     public static void refreshVisibleBubbleCells() {
+        refreshVisibleBubbleCells(null);
+    }
+
+    public static void refreshVisibleBubbleCells(Object chatActivityObj) {
         MainThread.post(() -> {
             List<View> cells = MessageBubblePipeline.snapshotLiveCells();
             for (View cell : cells) {
@@ -291,7 +296,28 @@ public final class TranslatorHooks {
                     } catch (Throwable ignored) {}
                 }
             }
+            invalidateChatListViewChildren(chatActivityObj);
         });
+    }
+
+    private static void invalidateChatListViewChildren(Object chatActivityObj) {
+        if (chatActivityObj == null) return;
+        try {
+            Object listObj = MappedReflect.getObject(chatActivityObj, "ChatActivity", "chatListView");
+            if (!(listObj instanceof ViewGroup)) return;
+            ViewGroup listView = (ViewGroup) listObj;
+            if (!listView.isAttachedToWindow()) return;
+            for (int i = 0, n = listView.getChildCount(); i < n; i++) {
+                View child = listView.getChildAt(i);
+                if (child != null) {
+                    child.invalidate();
+                }
+            }
+            listView.invalidate();
+            if (listView.getParent() instanceof View) {
+                ((View) listView.getParent()).invalidate();
+            }
+        } catch (Throwable ignored) {}
     }
 
     // -------------------------------------------------------------------------
@@ -2120,8 +2146,17 @@ public final class TranslatorHooks {
                 Object[] callArgs = savedArgs.clone();
                 callArgs[0] = rawMsgObj;
                 setMsg.invoke(cell, callArgs);
-            } else if (setMsg != null && setMsg.getParameterCount() == 6) {
-                setMsg.invoke(cell, rawMsgObj, null, false, false, false, false);
+            } else if (setMsg != null) {
+                Object group = MessageBubblePipeline.getCellMessagesGroup(cell);
+                Class<?>[] pts = setMsg.getParameterTypes();
+                if (group != null && pts.length > 1 && !pts[1].isInstance(group)) {
+                    group = null;
+                }
+                if (pts.length == 6) {
+                    setMsg.invoke(cell, rawMsgObj, group, false, false, false, false);
+                } else if (pts.length == 5) {
+                    setMsg.invoke(cell, rawMsgObj, group, false, false, false);
+                }
             }
             cell.requestLayout();
             cell.invalidate();

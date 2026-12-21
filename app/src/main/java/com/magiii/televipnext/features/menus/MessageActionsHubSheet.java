@@ -503,7 +503,7 @@ public final class MessageActionsHubSheet {
                                             .setMessage(Translator.get(Keys.MsgMenuHideForMeDesc))
                                             .setPositiveButton(Translator.get(Keys.Done), () -> {
                                                 LocalHiddenMessagesStore.clearAll();
-                                                MessageFilterHooks.refreshVisibleViews();
+                                                MessageFilterHooks.onLocalHiddenMessagesChanged(ctx != null ? ctx.chatFrag : null);
                                                 rerender.run();
                                             })
                                             .setNegativeButton(Translator.get(Keys.Cancel), null)

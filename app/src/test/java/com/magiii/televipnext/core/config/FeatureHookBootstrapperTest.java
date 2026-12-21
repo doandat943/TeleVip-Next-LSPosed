@@ -1,6 +1,8 @@
 package com.magiii.televipnext.core.config;
 
 import com.magiii.televipnext.core.i18n.Keys;
+import com.magiii.televipnext.features.filters.MessageFilterConfig;
+import com.magiii.televipnext.features.messages.menu.LocalHiddenMessagesStore;
 
 import org.junit.After;
 import org.junit.Before;
@@ -29,6 +31,7 @@ public class FeatureHookBootstrapperTest {
         savedHideSeen = ConfigManager.hideSeen;
         prefs = new ConfigPreferencesTest.InMemorySharedPreferences();
         ConfigPreferences.setSharedPreferencesForTests(prefs);
+        LocalHiddenMessagesStore.resetForTests();
     }
 
     @After
@@ -36,6 +39,7 @@ public class FeatureHookBootstrapperTest {
         ConfigManager.pauseTeleVipHooks = savedPauseItem;
         ConfigManager.setItemsForTests(savedItems);
         ConfigManager.hideSeen = savedHideSeen;
+        LocalHiddenMessagesStore.resetForTests();
         ConfigPreferences.setSharedPreferencesForTests(null);
     }
 
@@ -121,5 +125,34 @@ public class FeatureHookBootstrapperTest {
         assertEquals(1, sheetOff.get());
         modOff.setEnable(false);
         assertTrue(modOff.isEnable());
+    }
+
+    @Test
+    public void syncToggleableFeaturesBootsLocalHiddenFeedHooksWithoutEnablingMessageFilters() {
+        ConfigManager.pauseTeleVipHooks = new ConfigItem(ConfigItem.SWITCH, Keys.PauseTeleVipHooks, false, null);
+        ConfigManager.setItemsForTests(Collections.emptyList());
+        prefs.data.put(Keys.MessageFilters, false);
+
+        LocalHiddenMessagesStore.setTestStorage(new JsonConfigStore.InMemoryStorage());
+        try {
+            MessageFilterConfig.reloadFromPrefs();
+            assertFalse(MessageFilterConfig.isEnabled());
+
+            FeatureHookBootstrapper.syncToggleableFeatures();
+            assertEquals(0, LocalHiddenMessagesStore.count());
+            int beforeCount = FeatureHookBootstrapper.getHookHealthSnapshot().totalAttempted;
+            assertFalse(FeatureHookBootstrapper.getHookHealthSnapshot().failedTags
+                    .contains("MessageFilterHooks.localHidden"));
+
+            LocalHiddenMessagesStore.hide(0, -100123L, 42);
+            FeatureHookBootstrapper.syncToggleableFeatures();
+            FeatureHookBootstrapper.HookHealthSnapshot after = FeatureHookBootstrapper.getHookHealthSnapshot();
+            assertFalse(MessageFilterConfig.isEnabled());
+            assertEquals(beforeCount + 1, after.totalAttempted);
+            assertFalse(after.failedTags.contains("MessageFilterHooks.localHidden"));
+        } finally {
+            LocalHiddenMessagesStore.resetForTests();
+            MessageFilterConfig.reloadFromPrefs();
+        }
     }
 }

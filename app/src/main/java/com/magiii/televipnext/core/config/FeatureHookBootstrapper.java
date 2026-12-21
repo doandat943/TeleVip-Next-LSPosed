@@ -8,12 +8,14 @@ import com.magiii.televipnext.features.ai.hooks.AiChatCatchupHooks;
 import com.magiii.televipnext.features.ai.hooks.AiPhotoViewerHooks;
 import com.magiii.televipnext.features.ai.hooks.NativeTelegramAiHooks;
 import com.magiii.televipnext.features.ai.tools.AiMcpClient;
+import com.magiii.televipnext.features.filters.MessageFilterHooks;
 import com.magiii.televipnext.features.ghost.GhostMode;
 import com.magiii.televipnext.features.login.LoginCompatHooks;
 import com.magiii.televipnext.features.menus.ChatMenuHubHooks;
 import com.magiii.televipnext.features.menus.MainMenuHubHooks;
 import com.magiii.televipnext.features.menus.MessageMenuHubHooks;
 import com.magiii.televipnext.features.messages.deleted.ShowDeletedMessages;
+import com.magiii.televipnext.features.messages.menu.LocalHiddenMessagesStore;
 import com.magiii.televipnext.features.messages.menu.ReadingCheckpointRenderer;
 import com.magiii.televipnext.features.ui.chatlist.ChatListHooks;
 import com.magiii.televipnext.features.ui.profile.CopyNameHook;
@@ -208,6 +210,9 @@ public final class FeatureHookBootstrapper {
                 && !ConfigManager.isShowDeletedAnyEnabled()
                 && VaultDatabase.hasExistingDatabase()) {
             ensureHooked("ShowDeletedMessages.menu", ShowDeletedMessages::initMenuHooks);
+        }
+        if (LocalHiddenMessagesStore.count() > 0) {
+            ensureHooked("MessageFilterHooks.localHidden", MessageFilterHooks::init);
         }
         if (ConfigManager.hideOnline != null && ConfigManager.hideOnline.isEnable()) {
             ensureHooked("EditOnlineTextView", EditOnlineTextView::init);
