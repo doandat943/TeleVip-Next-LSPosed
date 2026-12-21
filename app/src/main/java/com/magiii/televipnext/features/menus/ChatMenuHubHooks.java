@@ -2,8 +2,11 @@ package com.magiii.televipnext.features.menus;
 
 import android.app.Activity;
 import android.content.Context;
+import android.graphics.drawable.Drawable;
+import android.text.TextUtils;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -47,6 +50,7 @@ import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -73,17 +77,57 @@ public final class ChatMenuHubHooks {
     public static final int ID_CHAT_MENU_HUB = -128;
     public static final int ID_CHAT_MENU_DIVIDER = PopupMenuStyler.ID_TELEVIP_MENU_DIVIDER;
 
+    public static final class CapturedChatNative {
+        public final String id;
+        public final int menuId;
+        public final String label;
+        public final int iconRes;
+        public final String iconName;
+        public final Drawable drawable;
+        public final View view;
+
+        public CapturedChatNative(
+                String id,
+                int menuId,
+                String label,
+                int iconRes,
+                String iconName,
+                Drawable drawable,
+                View view) {
+            this.id = id;
+            this.menuId = menuId;
+            this.label = label != null ? label : "";
+            this.iconRes = iconRes;
+            this.iconName = iconName != null ? iconName : "";
+            this.drawable = drawable;
+            this.view = view;
+        }
+    }
+
     public static final class ChatMenuContext {
         public final Object chatActivityObj;
         public final ChatActivity chat;
         public final int account;
         public final long dialogId;
+        public final List<CapturedChatNative> liveNativeOptions;
 
         public ChatMenuContext(Object chatActivityObj, ChatActivity chat, int account, long dialogId) {
+            this(chatActivityObj, chat, account, dialogId, Collections.emptyList());
+        }
+
+        public ChatMenuContext(
+                Object chatActivityObj,
+                ChatActivity chat,
+                int account,
+                long dialogId,
+                List<CapturedChatNative> liveNativeOptions) {
             this.chatActivityObj = chatActivityObj;
             this.chat = chat;
             this.account = account;
             this.dialogId = dialogId;
+            this.liveNativeOptions = liveNativeOptions != null
+                    ? Collections.unmodifiableList(new ArrayList<>(liveNativeOptions))
+                    : Collections.emptyList();
         }
     }
 
@@ -290,8 +334,8 @@ public final class ChatMenuHubHooks {
                 ctx -> {
                     MenuHubConfig.State cfg = MenuHubConfig.load();
                     long topicId = ctx.chatActivityObj != null ? new ChatActivity(ctx.chatActivityObj).getTopicId() : 0L;
-                    return !MenuHubConfig.isMessageHidden(cfg, MenuHubConfig.MSG_BOOKMARK)
-                            || !MenuHubConfig.isMessageHidden(cfg, MenuHubConfig.MSG_READING_CHECKPOINT)
+                    return !MenuHubConfig.isHidden(cfg, MenuHubConfig.Scope.MESSAGE, MenuHubConfig.MSG_BOOKMARK)
+                            || !MenuHubConfig.isHidden(cfg, MenuHubConfig.Scope.MESSAGE, MenuHubConfig.MSG_READING_CHECKPOINT)
                             || MessageBookmarksStore.countForChat(ctx.account, ctx.dialogId, topicId) > 0;
                 },
                 null,
@@ -354,34 +398,18 @@ public final class ChatMenuHubHooks {
         ACTION_BY_MENU_ID = Collections.unmodifiableMap(byMenuId);
     }
 
-    static List<Integer> resolveOrderedChatMenuIds() {
-        List<String> ordered = MenuHubConfig.getOrderedChatIds(MenuHubConfig.load());
-        List<Integer> ids = new ArrayList<>(ordered.size());
-        for (String id : ordered) {
-            ChatMenuAction action = ACTION_BY_ID.get(id);
-            if (action != null) {
-                ids.add(action.menuId);
-            }
-        }
-        return ids;
-    }
-
-    private static final class LiveSubItemEntry {
-        final Object subItem;
-        String lastLabel;
-        int lastIconRes;
-
-        LiveSubItemEntry(Object subItem, String lastLabel, int lastIconRes) {
-            this.subItem = subItem;
-            this.lastLabel = lastLabel;
-            this.lastIconRes = lastIconRes;
-        }
-    }
-
     private static volatile boolean initialized = false;
     private static final Set<Class<?>> HOOKED_CLICK_CLASSES =
             Collections.synchronizedSet(new HashSet<>());
     private static final Map<Object, WeakReference<Object>> LISTENER_TO_CHAT =
+            Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Map<Object, WeakReference<Object>> CHAT_TO_LISTENER =
+            Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Map<Object, List<CapturedChatNative>> CHAT_LIVE_NATIVES =
+            Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Map<LinearLayout, Set<View>> SUPPRESSED_NATIVE_VIEWS =
+            Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Map<LinearLayout, Boolean> ATTACH_LISTENER_INSTALLED =
             Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<Object, Set<Integer>> CHAT_INJECTED_IDS =
             Collections.synchronizedMap(new WeakHashMap<>());
@@ -394,6 +422,18 @@ public final class ChatMenuHubHooks {
     private static final Set<Class<?>> VIEW_SETTEXT_SCANNED = ConcurrentHashMap.newKeySet();
     private static final ConcurrentHashMap<Class<?>, Method> VIEW_SETICON_METHODS = new ConcurrentHashMap<>();
     private static final Set<Class<?>> VIEW_SETICON_SCANNED = ConcurrentHashMap.newKeySet();
+
+    private static final class LiveSubItemEntry {
+        final Object subItem;
+        String lastLabel;
+        int lastIconRes;
+
+        LiveSubItemEntry(Object subItem, String lastLabel, int lastIconRes) {
+            this.subItem = subItem;
+            this.lastLabel = lastLabel;
+            this.lastIconRes = lastIconRes;
+        }
+    }
 
     private ChatMenuHubHooks() {}
 
@@ -433,13 +473,15 @@ public final class ChatMenuHubHooks {
 
                         ChatMenuContext ctx = new ChatMenuContext(
                                 param.thisObject, chat, chat.getCurrentAccount(), dialogId);
-                        MenuHubConfig.RoutingResult routing = resolveRoutingForContext(ctx);
-                        if (routing.isEmpty()) return;
+                        MenuHubConfig.State hubState = MenuHubConfig.load();
+                        MenuHubConfig.RoutingResult routing = resolveRoutingForContext(
+                                hubState, ctx, Collections.emptyList());
 
                         Set<Integer> injectedIds = new HashSet<>();
                         Map<Integer, LiveSubItemEntry> liveEntries = new LinkedHashMap<>();
 
                         for (String directId : routing.directIds) {
+                            if (MenuHubConfig.isNativeId(directId)) continue;
                             ChatMenuAction action = ACTION_BY_ID.get(directId);
                             if (action == null) continue;
                             int iconRes = resolveActionIcon(action.resolveIconNames(ctx));
@@ -468,12 +510,9 @@ public final class ChatMenuHubHooks {
                         }
 
                         final WeakReference<Object> chatRef = new WeakReference<>(param.thisObject);
-                        PopupMenuStyler.registerActionBarMenu(
+                        PopupMenuStyler.registerUnifiedActionBarMenu(
                                 rawHeader,
-                                ChatMenuHubHooks::resolveOrderedChatMenuIds,
-                                ID_CHAT_MENU_HUB,
-                                () -> refreshLiveSubItemsForChat(chatRef),
-                                () -> resolveHubSubtextForChat(chatRef));
+                                container -> syncUnifiedChatPopup(chatRef, container));
                         Object actionBar = chat.getActionBar();
                         if (actionBar == null) return;
                         String cbField = Obfuscate.getFieldName("ActionBar", "actionBarMenuOnItemClick");
@@ -481,6 +520,7 @@ public final class ChatMenuHubHooks {
                         Object listener = ReflectHelper.getObjectField(actionBar, cbField);
                         if (listener != null) {
                             LISTENER_TO_CHAT.put(listener, new WeakReference<>(param.thisObject));
+                            CHAT_TO_LISTENER.put(param.thisObject, new WeakReference<>(listener));
                             hookOnItemClick(listener.getClass());
                         }
                     } catch (Throwable t) {
@@ -494,24 +534,25 @@ public final class ChatMenuHubHooks {
         }
     }
 
-    private static MenuHubConfig.RoutingResult resolveRoutingForContext(ChatMenuContext ctx) {
-        List<String> availableIds = new ArrayList<>();
+    private static MenuHubConfig.RoutingResult resolveRoutingForContext(
+            MenuHubConfig.State hubState, ChatMenuContext ctx, List<String> liveNativeIds) {
+        List<String> liveIds = new ArrayList<>();
+        if (liveNativeIds != null) {
+            liveIds.addAll(liveNativeIds);
+        }
         for (ChatMenuAction action : ACTIONS) {
             try {
                 if (action.isAvailable.test(ctx)) {
-                    availableIds.add(action.id);
+                    liveIds.add(action.id);
                 }
             } catch (Throwable ignored) {}
         }
-        return MenuHubConfig.resolveChatRouting(MenuHubConfig.load(), availableIds);
+        return MenuHubConfig.resolveRouting(hubState, MenuHubConfig.Scope.CHAT, liveIds, liveNativeIds);
     }
 
     static List<ChatMenuAction> resolveAvailableActionsForContext(ChatMenuContext ctx) {
-        List<String> orderedIds = MenuHubConfig.getOrderedChatIds(MenuHubConfig.load());
-        List<ChatMenuAction> out = new ArrayList<>(orderedIds.size());
-        for (String id : orderedIds) {
-            ChatMenuAction action = ACTION_BY_ID.get(id);
-            if (action == null) continue;
+        List<ChatMenuAction> out = new ArrayList<>();
+        for (ChatMenuAction action : ACTIONS) {
             try {
                 if (action.isAvailable.test(ctx)) {
                     out.add(action);
@@ -521,22 +562,239 @@ public final class ChatMenuHubHooks {
         return out;
     }
 
-    static void syncLiveChatMenu(ChatMenuContext ctx) {
-        ActionBarMenuItem headerItem = syncLiveChatMenuEntries(ctx);
-        if (headerItem != null) {
-            PopupMenuStyler.syncActionBarMenuPopup(headerItem.getActionBarMenuItem());
+    private static void ensureAttachRestoreListener(LinearLayout container) {
+        if (container == null) return;
+        if (Boolean.TRUE.equals(ATTACH_LISTENER_INSTALLED.put(container, Boolean.TRUE))) {
+            return;
+        }
+        container.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+            @Override
+            public void onViewAttachedToWindow(View v) {}
+
+            @Override
+            public void onViewDetachedFromWindow(View v) {
+                restoreSuppressedViews(container);
+            }
+        });
+    }
+
+    private static void restoreSuppressedViews(LinearLayout container) {
+        if (container == null) return;
+        Set<View> suppressed = SUPPRESSED_NATIVE_VIEWS.remove(container);
+        if (suppressed == null || suppressed.isEmpty()) return;
+        for (View v : suppressed) {
+            if (v != null) {
+                v.setVisibility(View.VISIBLE);
+            }
         }
     }
 
-    private static ActionBarMenuItem syncLiveChatMenuEntries(ChatMenuContext ctx) {
+    private static void syncUnifiedChatPopup(WeakReference<Object> chatRef, LinearLayout container) {
+        ChatMenuContext baseCtx = buildChatContextFromRef(chatRef);
+        if (baseCtx == null || container == null) return;
+        try {
+            ensureAttachRestoreListener(container);
+            restoreSuppressedViews(container);
+
+            Context appCtx = container.getContext();
+            List<CapturedChatNative> liveNatives = new ArrayList<>();
+            List<String> liveNativeIds = new ArrayList<>();
+            Map<View, String> nativeViewToId = new HashMap<>();
+            Map<String, MenuHubConfig.KnownNativeMeta> observed = new LinkedHashMap<>();
+
+            int scanCount = container.getChildCount();
+            for (int i = 0; i < scanCount; i++) {
+                View child = container.getChildAt(i);
+                if (child.getVisibility() != View.VISIBLE || PopupMenuStyler.isGapView(child)) continue;
+                Object tag = child.getTag();
+                if (!(tag instanceof Integer)) continue;
+                int menuId = (Integer) tag;
+                if (menuId == ID_CHAT_MENU_HUB
+                        || menuId == ID_CHAT_MENU_DIVIDER
+                        || ACTION_BY_MENU_ID.containsKey(menuId)) {
+                    continue;
+                }
+                String label = PopupMenuStyler.extractSubItemLabel(child);
+                if (TextUtils.isEmpty(label)) continue;
+                String id = MenuHubConfig.nativeChatId(menuId);
+                int iconRes = PopupMenuStyler.extractSubItemIconRes(child);
+                String iconName = PopupMenuStyler.resolveResourceEntryName(appCtx, iconRes);
+                Drawable drawable = PopupMenuStyler.extractSubItemDrawable(child);
+                liveNatives.add(new CapturedChatNative(id, menuId, label, iconRes, iconName, drawable, child));
+                liveNativeIds.add(id);
+                nativeViewToId.put(child, id);
+                observed.put(id, new MenuHubConfig.KnownNativeMeta(label, iconName));
+            }
+
+            CHAT_LIVE_NATIVES.put(baseCtx.chatActivityObj, liveNatives);
+
+            MenuHubConfig.State hubState = MenuHubConfig.load();
+            if (MenuHubConfig.recordKnownNative(hubState, MenuHubConfig.Scope.CHAT, observed)) {
+                MenuHubConfig.save(hubState);
+            }
+
+            ChatMenuContext fullCtx = new ChatMenuContext(
+                    baseCtx.chatActivityObj, baseCtx.chat, baseCtx.account, baseCtx.dialogId, liveNatives);
+            MenuHubConfig.RoutingResult routing = resolveRoutingForContext(hubState, fullCtx, liveNativeIds);
+            Set<String> directSet = new HashSet<>(routing.directIds);
+
+            ActionBarMenuItem headerItem = syncLiveChatMenuEntries(fullCtx, routing);
+            if (headerItem != null && !routing.isEmpty()) {
+                boolean hasDividerChild = false;
+                for (int i = 0; i < container.getChildCount(); i++) {
+                    Object tag = container.getChildAt(i).getTag();
+                    if (tag instanceof Integer && (Integer) tag == ID_CHAT_MENU_DIVIDER) {
+                        hasDividerChild = true;
+                        break;
+                    }
+                }
+                if (!hasDividerChild) {
+                    headerItem.addColoredGap(ID_CHAT_MENU_DIVIDER);
+                }
+            }
+
+            Set<View> suppressed = new HashSet<>();
+            for (CapturedChatNative nat : liveNatives) {
+                if (nat.view != null && !directSet.contains(nat.id)) {
+                    nat.view.setVisibility(View.GONE);
+                    suppressed.add(nat.view);
+                }
+            }
+
+            View dividerView = null;
+            View hubView = null;
+            int count = container.getChildCount();
+            List<PopupMenuOrdering.UnifiedEntry> entries = new ArrayList<>(count);
+            for (int i = 0; i < count; i++) {
+                View child = container.getChildAt(i);
+                boolean vis = child.getVisibility() == View.VISIBLE;
+                Object tag = child.getTag();
+                Integer tagId = tag instanceof Integer ? (Integer) tag : null;
+                if (tagId != null && tagId == ID_CHAT_MENU_DIVIDER) {
+                    dividerView = child;
+                    entries.add(new PopupMenuOrdering.UnifiedEntry(
+                            i, null, PopupMenuOrdering.EntryKind.TELEVIP_DIVIDER, vis));
+                } else if (tagId != null && tagId == ID_CHAT_MENU_HUB) {
+                    hubView = child;
+                    entries.add(new PopupMenuOrdering.UnifiedEntry(
+                            i, null, PopupMenuOrdering.EntryKind.HUB, vis));
+                } else if (nativeViewToId.containsKey(child)) {
+                    entries.add(new PopupMenuOrdering.UnifiedEntry(
+                            i, nativeViewToId.get(child), PopupMenuOrdering.EntryKind.NATIVE_ITEM, vis));
+                } else if (tagId != null && ACTION_BY_MENU_ID.containsKey(tagId)) {
+                    entries.add(new PopupMenuOrdering.UnifiedEntry(
+                            i, ACTION_BY_MENU_ID.get(tagId).id, PopupMenuOrdering.EntryKind.TELEVIP_ITEM, vis));
+                } else if (PopupMenuStyler.isGapView(child)) {
+                    entries.add(new PopupMenuOrdering.UnifiedEntry(
+                            i, null, PopupMenuOrdering.EntryKind.NATIVE_GAP, vis));
+                } else {
+                    entries.add(new PopupMenuOrdering.UnifiedEntry(
+                            i, null, PopupMenuOrdering.EntryKind.FIXED_TOP, vis));
+                }
+            }
+
+            boolean interleaved = MenuHubConfig.hasInterleavedDirectOrder(routing.directIds);
+            PopupMenuOrdering.UnifiedOrderPlan plan = PopupMenuOrdering.planUnifiedOrder(
+                    entries, routing.directIds, interleaved);
+
+            for (Integer gapIdx : plan.hiddenNativeGapIndices) {
+                if (gapIdx >= 0 && gapIdx < count) {
+                    View gapView = container.getChildAt(gapIdx);
+                    gapView.setVisibility(View.GONE);
+                    suppressed.add(gapView);
+                }
+            }
+            if (!suppressed.isEmpty()) {
+                SUPPRESSED_NATIVE_VIEWS.put(container, suppressed);
+            }
+            if (dividerView != null) {
+                dividerView.setVisibility(plan.showDivider ? View.VISIBLE : View.GONE);
+            }
+            if (plan.needsReorder) {
+                PopupMenuStyler.reorderLinearLayoutChildren(container, plan.orderedIndices);
+            }
+            if (hubView != null && !routing.isEmpty()) {
+                String subtext = PopupMenuOrdering.formatHubSubtext(
+                        Translator.get(Keys.MenuHubToolsCount),
+                        MenuHubConfig.resolveHubSubtextCount(routing),
+                        "items");
+                PopupMenuStyler.decorateHubSubItem(hubView, PopupMenuStyler.HUB_BRAND_TITLE, subtext);
+            }
+        } catch (Throwable t) {
+            Logger.e(t);
+        }
+    }
+
+    static void syncLiveChatMenu(ChatMenuContext ctx) {
+        if (ctx == null) return;
+        List<String> liveNativeIds = new ArrayList<>();
+        if (ctx.liveNativeOptions != null) {
+            for (CapturedChatNative nat : ctx.liveNativeOptions) {
+                liveNativeIds.add(nat.id);
+            }
+        }
+        MenuHubConfig.RoutingResult routing = resolveRoutingForContext(
+                MenuHubConfig.load(), ctx, liveNativeIds);
+        syncLiveChatMenuEntries(ctx, routing);
+    }
+
+    static void executeNativeChatOption(ChatMenuContext ctx, CapturedChatNative nat) {
+        if (nat == null) return;
+        try {
+            if (nat.view != null && PopupMenuStyler.hasVisibleRightIcon(nat.view)) {
+                if (invokeActionBarOnItemClick(ctx, nat.menuId)) return;
+                nat.view.performClick();
+                return;
+            }
+            if (nat.view != null && nat.view.performClick()) {
+                return;
+            }
+            invokeActionBarOnItemClick(ctx, nat.menuId);
+        } catch (Throwable t) {
+            Logger.e(t);
+        }
+    }
+
+    private static boolean invokeActionBarOnItemClick(ChatMenuContext ctx, int menuId) {
+        if (ctx == null || ctx.chatActivityObj == null) return false;
+        Object listener = null;
+        WeakReference<Object> ref = CHAT_TO_LISTENER.get(ctx.chatActivityObj);
+        if (ref != null) {
+            listener = ref.get();
+        }
+        if (listener == null && ctx.chat != null) {
+            Object actionBar = ctx.chat.getActionBar();
+            if (actionBar != null) {
+                String cbField = Obfuscate.getFieldName("ActionBar", "actionBarMenuOnItemClick");
+                if (ReflectHelper.findFieldIfExists(actionBar.getClass(), cbField) != null) {
+                    listener = ReflectHelper.getObjectField(actionBar, cbField);
+                }
+            }
+        }
+        if (listener == null) return false;
+        String onItemClickName = Obfuscate.getMethodName("ActionBar$ActionBarMenuOnItemClick", "onItemClick");
+        Method m = ReflectHelper.findMethodInHierarchy(listener.getClass(), onItemClickName, int.class);
+        if (m == null) return false;
+        try {
+            m.setAccessible(true);
+            m.invoke(listener, menuId);
+            return true;
+        } catch (Throwable t) {
+            Logger.e(t);
+            return false;
+        }
+    }
+
+    private static ActionBarMenuItem syncLiveChatMenuEntries(
+            ChatMenuContext ctx, MenuHubConfig.RoutingResult routing) {
         if (ctx == null || ctx.chat == null || ctx.chatActivityObj == null) return null;
         try {
             ActionBarMenuItem headerItem = ctx.chat.getHeaderItem();
             if (headerItem == null || headerItem.getActionBarMenuItem() == null) return null;
 
-            MenuHubConfig.RoutingResult routing = resolveRoutingForContext(ctx);
             Set<Integer> desiredDirectMenuIds = new HashSet<>();
             for (String directId : routing.directIds) {
+                if (MenuHubConfig.isNativeId(directId)) continue;
                 ChatMenuAction a = ACTION_BY_ID.get(directId);
                 if (a != null) {
                     desiredDirectMenuIds.add(a.menuId);
@@ -574,7 +832,10 @@ public final class ChatMenuHubHooks {
                 }
             }
 
-            if (!routing.isEmpty() && !liveEntries.containsKey(ID_CHAT_MENU_HUB)) {
+            LiveSubItemEntry hubEntry = liveEntries.get(ID_CHAT_MENU_HUB);
+            if (hubEntry != null) {
+                setSubItemVisibility(headerItem, ID_CHAT_MENU_HUB, hubEntry.subItem, !routing.isEmpty());
+            } else if (!routing.isEmpty()) {
                 int hubIcon = resolveActionIcon(new String[]{"msg_list", "msg_settings", "msg_info"});
                 Object addedHub = headerItem.addSubItemWithResult(
                         ID_CHAT_MENU_HUB, hubIcon, PopupMenuStyler.HUB_BRAND_TITLE);
@@ -599,25 +860,8 @@ public final class ChatMenuHubHooks {
         return new ChatMenuContext(chatObj, chat, chat.getCurrentAccount(), did);
     }
 
-    private static void refreshLiveSubItemsForChat(WeakReference<Object> chatRef) {
-        ChatMenuContext fresh = buildChatContextFromRef(chatRef);
-        if (fresh != null) {
-            refreshLiveSubItems(fresh);
-        }
-    }
-
-    private static String resolveHubSubtextForChat(WeakReference<Object> chatRef) {
-        ChatMenuContext fresh = buildChatContextFromRef(chatRef);
-        if (fresh == null) return null;
-        MenuHubConfig.RoutingResult routing = resolveRoutingForContext(fresh);
-        int activeCount = routing.directIds.size() + routing.hubIds.size();
-        int count = activeCount > 0 ? activeCount : routing.hiddenIds.size();
-        return PopupMenuOrdering.formatHubSubtext(
-                Translator.get(Keys.MenuHubToolsCount), count, "tools");
-    }
-
     private static void refreshLiveSubItems(ChatMenuContext ctx) {
-        syncLiveChatMenuEntries(ctx);
+        syncLiveChatMenu(ctx);
     }
 
     private static void updateSubItemIcon(LiveSubItemEntry entry, int newIconRes) {
@@ -869,15 +1113,18 @@ public final class ChatMenuHubHooks {
                         ChatActivity chat = new ChatActivity(outerChat);
                         long dialogId = chat.getDialogId();
                         if (dialogId == 0L) return;
+                        List<CapturedChatNative> liveNatives = CHAT_LIVE_NATIVES.get(outerChat);
                         ChatMenuContext ctx = new ChatMenuContext(
-                                outerChat, chat, chat.getCurrentAccount(), dialogId);
+                                outerChat, chat, chat.getCurrentAccount(), dialogId, liveNatives);
 
                         if (id == ID_CHAT_MENU_HUB) {
                             MainThread.post(() -> {
                                 Activity act = Utils.getCurrentActivity();
                                 if (act == null || act.isFinishing()) return;
-                                List<ChatMenuAction> hubActions = resolveAvailableActionsForContext(ctx);
-                                if (hubActions.isEmpty()) return;
+                                if (resolveAvailableActionsForContext(ctx).isEmpty()
+                                        && ctx.liveNativeOptions.isEmpty()) {
+                                    return;
+                                }
                                 ChatToolsHubSheet.show(act, ctx);
                             });
                         } else {

@@ -447,7 +447,7 @@ public final class MessageMenuHooks {
         TextView copyNoLinks = UiSheetComponents.createActionButton(activity, p, mediumTf,
                 Translator.get(Keys.MsgMenuCopyNoLinks), UiSheetComponents.BUTTON_SECONDARY);
         copyNoLinks.setOnClickListener(v -> {
-            AndroidHelpers.copyToClipboard(activity, MessageMenuConfig.stripUrls(fullText));
+            AndroidHelpers.copyToClipboard(activity, stripUrls(fullText));
             AndroidHelpers.showToast(activity, Translator.get(Keys.MsgMenuCopiedToast));
             sheet.dismiss();
         });
@@ -632,6 +632,14 @@ public final class MessageMenuHooks {
             if (!TextUtils.isEmpty(title)) return title;
         } catch (Throwable ignored) {}
         return "Chat " + dialogId;
+    }
+
+    /** Strips HTTP/HTTPS/t.me URLs from text for "Copy Without Links". */
+    public static String stripUrls(String text) {
+        if (text == null || text.isEmpty()) return "";
+        String cleaned = text.replaceAll("(?i)(?:https?://|tg://|www\\.)\\S+", "");
+        cleaned = cleaned.replaceAll("[ \\t]{2,}", " ").replaceAll(" *\\n *", "\n");
+        return cleaned.trim();
     }
 
     private static String formatSize(long bytes) {

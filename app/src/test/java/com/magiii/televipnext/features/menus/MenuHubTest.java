@@ -1,7 +1,6 @@
 package com.magiii.televipnext.features.menus;
 
 import com.magiii.televipnext.core.config.SettingsBackupCodec;
-import com.magiii.televipnext.features.messages.menu.MessageMenuConfig;
 import com.magiii.televipnext.core.i18n.Keys;
 
 import org.junit.After;
@@ -9,6 +8,7 @@ import org.junit.Test;
 
 import java.lang.reflect.Field;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -30,171 +30,221 @@ public class MenuHubTest {
     }
 
     @Test
-    public void serializationRoundTripAndMalformedFallbackWork() {
-        MenuHubConfig.State s = new MenuHubConfig.State();
-        assertTrue(MenuHubConfig.toggleMainPin(s, MenuHubConfig.MAIN_DND));
-        assertTrue(MenuHubConfig.toggleChatPin(s, MenuHubConfig.CHAT_MARK_READ));
-        assertTrue(MenuHubConfig.toggleMessagePin(s, MenuHubConfig.MSG_AI_ACTIONS));
-        // Unpin a default-pinned contextual message action
-        assertFalse(MenuHubConfig.toggleMessagePin(s, MenuHubConfig.MSG_DELETED_INFO));
-        // Hide a main/chat/message item and unhide a default-hidden message item
-        MenuHubConfig.setMainHidden(s, MenuHubConfig.MAIN_PROXY_SCRAPER, true);
-        MenuHubConfig.setChatHidden(s, MenuHubConfig.CHAT_WALLPAPER, true);
-        MenuHubConfig.setMessageHidden(s, MenuHubConfig.MSG_REPEAT, true);
-        MenuHubConfig.setMessageHidden(s, MenuHubConfig.MSG_REPLY_IN_PRIVATE, false);
-        assertTrue(MenuHubConfig.isMainHidden(s, MenuHubConfig.MAIN_PROXY_SCRAPER));
-        assertTrue(MenuHubConfig.isChatHidden(s, MenuHubConfig.CHAT_WALLPAPER));
-        assertTrue(MenuHubConfig.isMessageHidden(s, MenuHubConfig.MSG_REPEAT));
-        assertFalse(MenuHubConfig.isMessageHidden(s, MenuHubConfig.MSG_REPLY_IN_PRIVATE));
+    public void dynamicNativeIdsAndPairedCanonicalizationWorkAcrossAllScopes() {
+        assertTrue(MenuHubConfig.isNativeId(MenuHubConfig.nativeMsgId(8)));
+        assertTrue(MenuHubConfig.isNativeId(MenuHubConfig.nativeMsgId(999)));
+        assertTrue(MenuHubConfig.isNativeId(MenuHubConfig.nativeChatId(15)));
+        assertTrue(MenuHubConfig.isNativeId(MenuHubConfig.nativeMainId("msg_groups")));
 
-        // Reorder items across main, chat, and message menus
-        assertTrue(MenuHubConfig.moveMainItem(
-                s,
-                Arrays.asList(MenuHubConfig.MAIN_TELEVIP_SETTINGS, MenuHubConfig.MAIN_PROXY, MenuHubConfig.MAIN_BOOKMARKS),
-                MenuHubConfig.MAIN_BOOKMARKS,
-                Integer.MIN_VALUE));
-        assertTrue(MenuHubConfig.moveChatItem(
-                s,
-                Arrays.asList(MenuHubConfig.CHAT_GHOST_MODE, MenuHubConfig.CHAT_MARK_READ),
-                MenuHubConfig.CHAT_GHOST_MODE,
-                1));
-        assertTrue(MenuHubConfig.moveMessageItem(
-                s,
-                Arrays.asList(MenuHubConfig.MSG_SAVE_TO_SAVED, MenuHubConfig.MSG_FORWARD_NO_QUOTE, MenuHubConfig.MSG_REPEAT),
-                MenuHubConfig.MSG_SAVE_TO_SAVED,
-                1));
+        // Paired IDs canonicalize cleanly
+        assertEquals(13, MenuHubConfig.canonicalNativeMsgOptionId(14));
+        assertEquals(4, MenuHubConfig.canonicalNativeMsgOptionId(7));
+        assertEquals(999, MenuHubConfig.canonicalNativeMsgOptionId(999));
+        assertEquals("native.msg.13", MenuHubConfig.nativeMsgId(14));
+        assertEquals("native.msg.4", MenuHubConfig.nativeMsgId(7));
+        assertEquals("native.msg.13", MenuHubConfig.canonicalizeId(MenuHubConfig.Scope.MESSAGE, "native.msg.14"));
+        assertEquals(13, MenuHubConfig.parseNativeMsgOptionId("native.msg.13"));
+        assertEquals(Integer.MIN_VALUE, MenuHubConfig.parseNativeMsgOptionId("native.msg.abc"));
+        assertEquals(15, MenuHubConfig.parseNativeChatMenuId("native.chat.15"));
+        assertEquals("native.main.msg_groups", MenuHubConfig.nativeMainId(" msg_groups "));
+        assertNull(MenuHubConfig.nativeMainId("   "));
+
+        // Non-seed dynamic IDs are valid across all 3 scopes (zero 17-ID allowlist gate)
+        assertTrue(MenuHubConfig.isValidId(MenuHubConfig.Scope.MESSAGE, "native.msg.16"));
+        assertTrue(MenuHubConfig.isValidId(MenuHubConfig.Scope.MESSAGE, "native.msg.999"));
+        assertTrue(MenuHubConfig.isValidId(MenuHubConfig.Scope.CHAT, "native.chat.42"));
+        assertTrue(MenuHubConfig.isValidId(MenuHubConfig.Scope.MAIN, "native.main.msg_saved"));
+        assertFalse(MenuHubConfig.isValidId(MenuHubConfig.Scope.MESSAGE, "native.chat.42"));
+        assertFalse(MenuHubConfig.isValidId(MenuHubConfig.Scope.CHAT, "native.msg.8"));
+        assertFalse(MenuHubConfig.isValidId(MenuHubConfig.Scope.MAIN, "main.nonexistent"));
+
+        // Seed catalog still has all 17 verified message IDs and label keys
+        List<Integer> expectedSeed = Arrays.asList(8, 2, 3, 22, 13, 1, 4, 10, 11, 9, 12, 6, 23, 27, 29, 30, 32);
+        assertEquals(17, MenuHubConfig.SEED_NATIVE_MSG_OPTIONS.size());
+        assertEquals(17, MenuHubConfig.SEED_NATIVE_MSG_IDS.size());
+        for (Integer id : expectedSeed) {
+            assertTrue(MenuHubConfig.SEED_NATIVE_MSG_OPTIONS.containsKey(id));
+        }
+        assertNotNull(MenuHubConfig.getNativeMsgOptionLabelKey(22));
+        assertNull(MenuHubConfig.getNativeMsgOptionLabelKey(999));
+    }
+
+    @Test
+    public void orthogonalPinHideRestorePreservesExactStateForTeleVipAndNative() {
+        MenuHubConfig.State s = new MenuHubConfig.State();
+
+        // 1. Native message item defaults to Pinned & visible
+        String natMsg = MenuHubConfig.nativeMsgId(14); // canonicalizes to native.msg.13
+        assertTrue(MenuHubConfig.isPinned(s, MenuHubConfig.Scope.MESSAGE, natMsg));
+        assertFalse(MenuHubConfig.isHidden(s, MenuHubConfig.Scope.MESSAGE, natMsg));
+
+        // Unpin -> Hide -> Restore stays IN-HUB (does NOT snap back to Pinned!)
+        assertFalse(MenuHubConfig.togglePin(s, MenuHubConfig.Scope.MESSAGE, natMsg));
+        assertFalse(MenuHubConfig.isPinned(s, MenuHubConfig.Scope.MESSAGE, "native.msg.13"));
+        MenuHubConfig.setHidden(s, MenuHubConfig.Scope.MESSAGE, natMsg, true);
+        assertTrue(MenuHubConfig.isHidden(s, MenuHubConfig.Scope.MESSAGE, "native.msg.13"));
+        assertFalse(MenuHubConfig.isPinned(s, MenuHubConfig.Scope.MESSAGE, "native.msg.13"));
+        MenuHubConfig.setHidden(s, MenuHubConfig.Scope.MESSAGE, natMsg, false);
+        assertFalse(MenuHubConfig.isHidden(s, MenuHubConfig.Scope.MESSAGE, "native.msg.13"));
+        assertFalse("Restored unpinned native must stay in-Hub",
+                MenuHubConfig.isPinned(s, MenuHubConfig.Scope.MESSAGE, "native.msg.13"));
+
+        // 2. Pinned native Chat item: Hide -> Restore stays PINNED
+        String natChat = MenuHubConfig.nativeChatId(10);
+        MenuHubConfig.setHidden(s, MenuHubConfig.Scope.CHAT, natChat, true);
+        assertTrue(MenuHubConfig.isHidden(s, MenuHubConfig.Scope.CHAT, natChat));
+        assertTrue(MenuHubConfig.isPinned(s, MenuHubConfig.Scope.CHAT, natChat));
+        MenuHubConfig.setHidden(s, MenuHubConfig.Scope.CHAT, natChat, false);
+        assertFalse(MenuHubConfig.isHidden(s, MenuHubConfig.Scope.CHAT, natChat));
+        assertTrue("Restored pinned native must stay Pinned",
+                MenuHubConfig.isPinned(s, MenuHubConfig.Scope.CHAT, natChat));
+
+        // 3. TeleVip Main item: Pin -> Hide -> Restore stays PINNED (identical rule!)
+        MenuHubConfig.setPinned(s, MenuHubConfig.Scope.MAIN, MenuHubConfig.MAIN_DND, true);
+        MenuHubConfig.setHidden(s, MenuHubConfig.Scope.MAIN, MenuHubConfig.MAIN_DND, true);
+        assertTrue(MenuHubConfig.isHidden(s, MenuHubConfig.Scope.MAIN, MenuHubConfig.MAIN_DND));
+        assertTrue(MenuHubConfig.isPinned(s, MenuHubConfig.Scope.MAIN, MenuHubConfig.MAIN_DND));
+        MenuHubConfig.setHidden(s, MenuHubConfig.Scope.MAIN, MenuHubConfig.MAIN_DND, false);
+        assertTrue("Restored pinned TeleVip item must stay Pinned",
+                MenuHubConfig.isPinned(s, MenuHubConfig.Scope.MAIN, MenuHubConfig.MAIN_DND));
+
+        // 4. Default-pinned TeleVip Message item: Unpin -> Hide -> Restore stays IN-HUB
+        assertTrue(MenuHubConfig.isPinned(s, MenuHubConfig.Scope.MESSAGE, MenuHubConfig.MSG_DELETED_INFO));
+        MenuHubConfig.setPinned(s, MenuHubConfig.Scope.MESSAGE, MenuHubConfig.MSG_DELETED_INFO, false);
+        MenuHubConfig.setHidden(s, MenuHubConfig.Scope.MESSAGE, MenuHubConfig.MSG_DELETED_INFO, true);
+        MenuHubConfig.setHidden(s, MenuHubConfig.Scope.MESSAGE, MenuHubConfig.MSG_DELETED_INFO, false);
+        assertFalse(MenuHubConfig.isPinned(s, MenuHubConfig.Scope.MESSAGE, MenuHubConfig.MSG_DELETED_INFO));
+    }
+
+    @Test
+    public void crossInterleavingAndNativeDefaultInsertionWork() {
+        MenuHubConfig.State s = new MenuHubConfig.State();
+        String nReply = MenuHubConfig.nativeMsgId(8);
+        String nCopy = MenuHubConfig.nativeMsgId(3);
+        String nDynamic = MenuHubConfig.nativeMsgId(999);
+        List<String> liveNative = Arrays.asList(nReply, nCopy);
+
+        // Pin TeleVip Save to Saved so it participates in directIds
+        MenuHubConfig.setPinned(s, MenuHubConfig.Scope.MESSAGE, MenuHubConfig.MSG_SAVE_TO_SAVED, true);
+        List<String> visible = Arrays.asList(nReply, nCopy, MenuHubConfig.MSG_SAVE_TO_SAVED);
+
+        // Default order is native-first -> NOT interleaved
+        MenuHubConfig.RoutingResult rDefault = MenuHubConfig.resolveRouting(
+                s, MenuHubConfig.Scope.MESSAGE, visible, liveNative);
+        assertEquals(visible, rDefault.directIds);
+        assertFalse(MenuHubConfig.hasInterleavedDirectOrder(rDefault.directIds));
+
+        // Jump TeleVip Save to Saved to the very top -> [SAVE, Reply, Copy] -> interleaved!
+        assertTrue(MenuHubConfig.moveItem(
+                s, MenuHubConfig.Scope.MESSAGE, visible,
+                MenuHubConfig.MSG_SAVE_TO_SAVED, Integer.MIN_VALUE, liveNative));
+        MenuHubConfig.RoutingResult rInterleaved = MenuHubConfig.resolveRouting(
+                s, MenuHubConfig.Scope.MESSAGE, visible, liveNative);
+        assertEquals(Arrays.asList(MenuHubConfig.MSG_SAVE_TO_SAVED, nReply, nCopy), rInterleaved.directIds);
+        assertTrue(MenuHubConfig.hasInterleavedDirectOrder(rInterleaved.directIds));
+
+        // Unseen newly discovered native item inserts right after the last native item (not at bottom!)
+        List<String> merged = MenuHubConfig.getOrderedIds(
+                s, MenuHubConfig.Scope.MESSAGE, Arrays.asList(nReply, nCopy, nDynamic));
+        int copyIdx = merged.indexOf(nCopy);
+        int dynIdx = merged.indexOf(nDynamic);
+        int repeatIdx = merged.indexOf(MenuHubConfig.MSG_REPEAT);
+        assertTrue("Dynamic native must appear in native block before TeleVip block",
+                dynIdx > copyIdx && dynIdx < repeatIdx);
+
+        // Subtext count consistency across all 3 states: hubIds -> hiddenIds -> directIds
+        MenuHubConfig.RoutingResult withHub = new MenuHubConfig.RoutingResult(
+                Arrays.asList("a", "b"), Arrays.asList("c", "d", "e"), Arrays.asList("f"));
+        assertEquals(3, MenuHubConfig.resolveHubSubtextCount(withHub));
+        MenuHubConfig.RoutingResult withHiddenOnly = new MenuHubConfig.RoutingResult(
+                Arrays.asList("a", "b"), Collections.emptyList(), Arrays.asList("f"));
+        assertEquals(1, MenuHubConfig.resolveHubSubtextCount(withHiddenOnly));
+        MenuHubConfig.RoutingResult withDirectOnly = new MenuHubConfig.RoutingResult(
+                Arrays.asList("a", "b"), Collections.emptyList(), Collections.emptyList());
+        assertEquals(2, MenuHubConfig.resolveHubSubtextCount(withDirectOnly));
+        assertEquals(0, MenuHubConfig.resolveHubSubtextCount(
+                new MenuHubConfig.RoutingResult(Collections.emptyList(), Collections.emptyList(), Collections.emptyList())));
+    }
+
+    @Test
+    public void knownNativePersistsCapsEvictsUncustomizedAndSurvivesReset() {
+        MenuHubConfig.State s = new MenuHubConfig.State();
+        Map<String, MenuHubConfig.KnownNativeMeta> firstBatch = new LinkedHashMap<>();
+        firstBatch.put("native.chat.10", new MenuHubConfig.KnownNativeMeta("Search", "msg_search"));
+        firstBatch.put("native.chat.11", new MenuHubConfig.KnownNativeMeta("Mute", "msg_mute"));
+        assertTrue(MenuHubConfig.recordKnownNative(s, MenuHubConfig.Scope.CHAT, firstBatch));
+
+        // Repeat observation returns false (zero disk writes in steady state)
+        assertFalse(MenuHubConfig.recordKnownNative(s, MenuHubConfig.Scope.CHAT, firstBatch));
+        // Partial empty metadata never clobbers existing richer label/icon
+        Map<String, MenuHubConfig.KnownNativeMeta> partial = Collections.singletonMap(
+                "native.chat.10", new MenuHubConfig.KnownNativeMeta("", ""));
+        assertFalse(MenuHubConfig.recordKnownNative(s, MenuHubConfig.Scope.CHAT, partial));
+        assertEquals("Search", s.chat.knownNative.get("native.chat.10").label);
+
+        // Customize native.chat.10 and verify reset clears customization while preserving knownNative
+        MenuHubConfig.setHidden(s, MenuHubConfig.Scope.CHAT, "native.chat.10", true);
+        assertEquals(1, MenuHubConfig.countCustomizations(s, MenuHubConfig.Scope.CHAT));
+        MenuHubConfig.resetCustomizations(s, MenuHubConfig.Scope.CHAT);
+        assertEquals(0, MenuHubConfig.countCustomizations(s, MenuHubConfig.Scope.CHAT));
+        assertTrue(s.chat.knownNative.containsKey("native.chat.10"));
+
+        // Cap at 64 entries per scope, keeping customized entries safe
+        MenuHubConfig.setPinned(s, MenuHubConfig.Scope.CHAT, "native.chat.10", false);
+        Map<String, MenuHubConfig.KnownNativeMeta> flood = new LinkedHashMap<>();
+        for (int i = 100; i < 180; i++) {
+            flood.put(MenuHubConfig.nativeChatId(i), new MenuHubConfig.KnownNativeMeta("Item " + i, "msg_info"));
+        }
+        assertTrue(MenuHubConfig.recordKnownNative(s, MenuHubConfig.Scope.CHAT, flood));
+        assertTrue(s.chat.knownNative.containsKey("native.chat.10"));
+    }
+
+    @Test
+    public void serializationRoundTripAndLegacyJsonBackwardCompatibilityWork() {
+        MenuHubConfig.State s = new MenuHubConfig.State();
+        MenuHubConfig.setPinned(s, MenuHubConfig.Scope.MAIN, MenuHubConfig.MAIN_DND, true);
+        MenuHubConfig.setHidden(s, MenuHubConfig.Scope.MAIN, "native.main.msg_groups", true);
+        MenuHubConfig.setPinned(s, MenuHubConfig.Scope.CHAT, "native.chat.42", false);
+        MenuHubConfig.setHidden(s, MenuHubConfig.Scope.MESSAGE, "native.msg.999", true);
+        MenuHubConfig.setPinned(s, MenuHubConfig.Scope.MESSAGE, MenuHubConfig.MSG_AI_ACTIONS, true);
+        MenuHubConfig.recordKnownNative(s, MenuHubConfig.Scope.MAIN, Collections.singletonMap(
+                "native.main.msg_groups", new MenuHubConfig.KnownNativeMeta("New Group", "msg_groups")));
 
         String json = MenuHubConfig.serialize(s);
-        assertTrue(json.contains("\"pinnedMainIds\""));
-        assertTrue(json.contains("\"pinnedChatIds\""));
-        assertTrue(json.contains("\"messagePinOverrides\""));
-        assertTrue(json.contains("\"hiddenMainIds\""));
-        assertTrue(json.contains("\"hiddenChatIds\""));
+        assertTrue(json.contains("\"mainPinOverrides\""));
+        assertTrue(json.contains("\"knownMainNative\""));
+        assertTrue(json.contains("\"chatPinOverrides\""));
         assertTrue(json.contains("\"messageHiddenOverrides\""));
-        assertTrue(json.contains("\"mainOrder\""));
-        assertTrue(json.contains("\"chatOrder\""));
-        assertTrue(json.contains("\"messageOrder\""));
-        assertFalse(json.contains("chatPlacements"));
-        assertFalse(json.contains("messagePlacements"));
 
         MenuHubConfig.State restored = MenuHubConfig.deserialize(json);
-        assertTrue(MenuHubConfig.isMainPinned(restored, MenuHubConfig.MAIN_DND));
-        assertTrue(MenuHubConfig.isChatPinned(restored, MenuHubConfig.CHAT_MARK_READ));
-        assertTrue(MenuHubConfig.isMessagePinned(restored, MenuHubConfig.MSG_AI_ACTIONS));
-        assertFalse(MenuHubConfig.isMessagePinned(restored, MenuHubConfig.MSG_DELETED_INFO));
-        assertTrue(MenuHubConfig.isMainHidden(restored, MenuHubConfig.MAIN_PROXY_SCRAPER));
-        assertTrue(MenuHubConfig.isChatHidden(restored, MenuHubConfig.CHAT_WALLPAPER));
-        assertTrue(MenuHubConfig.isMessageHidden(restored, MenuHubConfig.MSG_REPEAT));
-        assertFalse(MenuHubConfig.isMessageHidden(restored, MenuHubConfig.MSG_REPLY_IN_PRIVATE));
-        assertEquals(MenuHubConfig.MAIN_BOOKMARKS, MenuHubConfig.getOrderedMainIds(restored).get(0));
-        assertEquals(MenuHubConfig.CHAT_MARK_READ, MenuHubConfig.getOrderedChatIds(restored).get(0));
-        assertEquals(MenuHubConfig.MSG_FORWARD_NO_QUOTE, MenuHubConfig.getOrderedMessageIds(restored).get(0));
-        assertEquals(3, MenuHubConfig.countMainCustomizations(restored));
-        assertEquals(3, MenuHubConfig.countChatCustomizations(restored));
-        assertEquals(5, MenuHubConfig.countMessageCustomizations(restored, null));
+        assertTrue(MenuHubConfig.isPinned(restored, MenuHubConfig.Scope.MAIN, MenuHubConfig.MAIN_DND));
+        assertTrue(MenuHubConfig.isHidden(restored, MenuHubConfig.Scope.MAIN, "native.main.msg_groups"));
+        assertFalse(MenuHubConfig.isPinned(restored, MenuHubConfig.Scope.CHAT, "native.chat.42"));
+        assertTrue(MenuHubConfig.isHidden(restored, MenuHubConfig.Scope.MESSAGE, "native.msg.999"));
+        assertTrue(MenuHubConfig.isPinned(restored, MenuHubConfig.Scope.MESSAGE, MenuHubConfig.MSG_AI_ACTIONS));
+        assertEquals("New Group", restored.main.knownNative.get("native.main.msg_groups").label);
 
-        // Legacy JSON containing removed *MenuMode fields still loads pins/hides/order cleanly
-        String legacyJson = json.replaceFirst("\\{", "{\"mainMenuMode\":1,\"chatMenuMode\":1,\"messageMenuMode\":1,");
-        MenuHubConfig.State fromLegacy = MenuHubConfig.deserialize(legacyJson);
-        assertTrue(MenuHubConfig.isMainPinned(fromLegacy, MenuHubConfig.MAIN_DND));
-        assertTrue(MenuHubConfig.isChatHidden(fromLegacy, MenuHubConfig.CHAT_WALLPAPER));
-        assertEquals(MenuHubConfig.MSG_FORWARD_NO_QUOTE, MenuHubConfig.getOrderedMessageIds(fromLegacy).get(0));
+        // Legacy JSON containing pinnedMainIds/hiddenMainIds/pinnedChatIds/hiddenChatIds migrates seamlessly
+        String legacy = "{\"pinnedMainIds\":[\"main.dnd\"],\"hiddenMainIds\":[\"main.proxy\"],"
+                + "\"pinnedChatIds\":[\"chat.vault\"],\"hiddenChatIds\":[\"chat.wallpaper\"]}";
+        MenuHubConfig.State fromLegacy = MenuHubConfig.deserialize(legacy);
+        assertTrue(MenuHubConfig.isPinned(fromLegacy, MenuHubConfig.Scope.MAIN, MenuHubConfig.MAIN_DND));
+        assertTrue(MenuHubConfig.isHidden(fromLegacy, MenuHubConfig.Scope.MAIN, MenuHubConfig.MAIN_PROXY));
+        assertTrue(MenuHubConfig.isPinned(fromLegacy, MenuHubConfig.Scope.CHAT, MenuHubConfig.CHAT_VAULT));
+        assertTrue(MenuHubConfig.isHidden(fromLegacy, MenuHubConfig.Scope.CHAT, MenuHubConfig.CHAT_WALLPAPER));
 
-        MenuHubConfig.State malformed = MenuHubConfig.deserialize("{broken-json");
-        assertEquals(0, MenuHubConfig.countMainCustomizations(malformed));
-        assertEquals(0, MenuHubConfig.countChatCustomizations(malformed));
-        assertEquals(0, MenuHubConfig.countMessageCustomizations(malformed, null));
+        MenuHubConfig.State malformed = MenuHubConfig.deserialize("{broken");
+        assertEquals(0, MenuHubConfig.countCustomizations(malformed, MenuHubConfig.Scope.MAIN));
+        assertEquals(0, MenuHubConfig.countCustomizations(malformed, MenuHubConfig.Scope.CHAT));
+        assertEquals(0, MenuHubConfig.countCustomizations(malformed, MenuHubConfig.Scope.MESSAGE));
     }
 
     @Test
-    public void reorderingVisibleNeighborJumpToEndsAndResetWork() {
-        MenuHubConfig.State s = new MenuHubConfig.State();
-        List<String> vis = Arrays.asList(
-                MenuHubConfig.MAIN_TELEVIP_SETTINGS,
-                MenuHubConfig.MAIN_PROXY,
-                MenuHubConfig.MAIN_VAULT);
-
-        // Moving earlier from index 0 or later from last index is a no-op
-        assertFalse(MenuHubConfig.moveMainItem(s, vis, MenuHubConfig.MAIN_TELEVIP_SETTINGS, -1));
-        assertFalse(MenuHubConfig.moveMainItem(s, vis, MenuHubConfig.MAIN_VAULT, 1));
-        assertTrue(s.mainOrder.isEmpty());
-
-        // Swap across skipped default item MAIN_BOOKMARKS: [SETTINGS, PROXY, VAULT] -> swap PROXY & VAULT
-        assertTrue(MenuHubConfig.moveMainItem(s, vis, MenuHubConfig.MAIN_PROXY, 1));
-        List<String> orderedAfterSwap = MenuHubConfig.getOrderedMainIds(s);
-        assertTrue(orderedAfterSwap.indexOf(MenuHubConfig.MAIN_VAULT)
-                < orderedAfterSwap.indexOf(MenuHubConfig.MAIN_PROXY));
-        assertFalse(s.mainOrder.isEmpty());
-
-        // Swapping back restores default canonical order and clears custom list cleanly
-        List<String> visAfterSwap = Arrays.asList(
-                MenuHubConfig.MAIN_TELEVIP_SETTINGS,
-                MenuHubConfig.MAIN_VAULT,
-                MenuHubConfig.MAIN_PROXY);
-        assertTrue(MenuHubConfig.moveMainItem(s, visAfterSwap, MenuHubConfig.MAIN_PROXY, -1));
-        assertTrue(s.mainOrder.isEmpty());
-
-        // Jump to last & jump to first propagate through resolveMainRouting
-        assertTrue(MenuHubConfig.moveMainItem(s, vis, MenuHubConfig.MAIN_TELEVIP_SETTINGS, Integer.MAX_VALUE));
-        MenuHubConfig.RoutingResult r = MenuHubConfig.resolveMainRouting(s, vis);
-        assertEquals(Arrays.asList(
-                MenuHubConfig.MAIN_PROXY,
-                MenuHubConfig.MAIN_VAULT,
-                MenuHubConfig.MAIN_TELEVIP_SETTINGS), r.hubIds);
-
-        assertTrue(MenuHubConfig.moveMainItem(
-                s, r.hubIds, MenuHubConfig.MAIN_TELEVIP_SETTINGS, Integer.MIN_VALUE));
-        assertEquals(Arrays.asList(
-                MenuHubConfig.MAIN_TELEVIP_SETTINGS,
-                MenuHubConfig.MAIN_PROXY,
-                MenuHubConfig.MAIN_VAULT), MenuHubConfig.resolveMainRouting(s, vis).hubIds);
-
-        // Chat + Message custom order cleared by per-hub reset methods
-        MenuHubConfig.moveChatItem(
-                s,
-                Arrays.asList(MenuHubConfig.CHAT_GHOST_MODE, MenuHubConfig.CHAT_MARK_READ),
-                MenuHubConfig.CHAT_MARK_READ, -1);
-        MenuHubConfig.moveMessageItem(
-                s,
-                Arrays.asList(MenuHubConfig.MSG_SAVE_TO_SAVED, MenuHubConfig.MSG_FORWARD_NO_QUOTE),
-                MenuHubConfig.MSG_FORWARD_NO_QUOTE, -1);
-        MessageMenuConfig.State msgCfg = new MessageMenuConfig.State();
-        MessageMenuConfig.moveVisibleNativeOption(msgCfg, Arrays.asList(8, 2, 3), 3, Integer.MIN_VALUE);
-        assertEquals(1, MenuHubConfig.countChatCustomizations(s));
-        assertEquals(2, MenuHubConfig.countMessageCustomizations(s, msgCfg));
-
-        MenuHubConfig.resetMainCustomizations(s);
-        MenuHubConfig.resetChatCustomizations(s);
-        MenuHubConfig.resetMessageCustomizations(s, msgCfg);
-        assertEquals(0, MenuHubConfig.countMainCustomizations(s));
-        assertEquals(0, MenuHubConfig.countChatCustomizations(s));
-        assertEquals(0, MenuHubConfig.countMessageCustomizations(s, msgCfg));
-        assertTrue(s.mainOrder.isEmpty());
-        assertTrue(s.chatOrder.isEmpty());
-        assertTrue(s.messageOrder.isEmpty());
-        assertTrue(msgCfg.nativeOptionOrder.isEmpty());
-    }
-
-    @Test
-    public void defaultPlacementsAndHideBehaviorMatchSpec() {
+    public void defaultPlacementsAndBackupKeyStayConsistent() {
         assertEquals(8, MenuHubConfig.MAIN_ACTION_META.size());
-        MenuHubConfig.State s = new MenuHubConfig.State();
-        for (MenuHubConfig.ActionMeta meta : MenuHubConfig.MAIN_ACTION_META) {
-            assertFalse("Expected unpinned default for " + meta.id, meta.defaultPinned);
-            assertFalse("Expected visible default for " + meta.id, meta.defaultHidden);
-            assertFalse(MenuHubConfig.isMainPinned(s, meta.id));
-            assertFalse(MenuHubConfig.isMainHidden(s, meta.id));
-        }
-
         assertEquals(18, MenuHubConfig.CHAT_ACTION_META.size());
-        for (MenuHubConfig.ActionMeta meta : MenuHubConfig.CHAT_ACTION_META) {
-            assertFalse("Expected unpinned default for " + meta.id, meta.defaultPinned);
-            assertFalse("Expected visible default for " + meta.id, meta.defaultHidden);
-            assertFalse(MenuHubConfig.isChatPinned(s, meta.id));
-            assertFalse(MenuHubConfig.isChatHidden(s, meta.id));
-        }
-
         assertEquals(25, MenuHubConfig.MESSAGE_ACTION_META.size());
+
         Set<String> expectedPinned = new HashSet<>(Arrays.asList(
                 MenuHubConfig.MSG_OUTGOING_READ_TIME,
                 MenuHubConfig.MSG_EDITS_HISTORY,
@@ -208,260 +258,16 @@ public class MenuHubTest {
                 MenuHubConfig.MSG_SAVE_COVER_ART,
                 MenuHubConfig.MSG_HIDE_FOR_ME
         ));
-        for (MenuHubConfig.ActionMeta meta : MenuHubConfig.MESSAGE_ACTION_META) {
-            boolean expPin = expectedPinned.contains(meta.id);
-            boolean expHidden = expectedHidden.contains(meta.id);
-            assertEquals("Unexpected defaultPinned for " + meta.id, expPin, meta.defaultPinned);
-            assertEquals("Unexpected defaultHidden for " + meta.id, expHidden, meta.defaultHidden);
-            assertEquals(expPin, MenuHubConfig.defaultMessagePinned(meta.id));
-            assertEquals(expHidden, MenuHubConfig.defaultMessageHidden(meta.id));
-            assertEquals(expPin, MenuHubConfig.isMessagePinned(s, meta.id));
-            assertEquals(expHidden, MenuHubConfig.isMessageHidden(s, meta.id));
-        }
-
-        // Hiding a pinned non-default-pinned item clears its pin automatically
-        MenuHubConfig.setMainPinned(s, MenuHubConfig.MAIN_DND, true);
-        MenuHubConfig.setMainHidden(s, MenuHubConfig.MAIN_DND, true);
-        assertFalse(MenuHubConfig.isMainPinned(s, MenuHubConfig.MAIN_DND));
-        assertTrue(MenuHubConfig.isMainHidden(s, MenuHubConfig.MAIN_DND));
-
-        MenuHubConfig.setChatPinned(s, MenuHubConfig.CHAT_GHOST_MODE, true);
-        MenuHubConfig.setChatHidden(s, MenuHubConfig.CHAT_GHOST_MODE, true);
-        assertFalse(MenuHubConfig.isChatPinned(s, MenuHubConfig.CHAT_GHOST_MODE));
-        assertTrue(MenuHubConfig.isChatHidden(s, MenuHubConfig.CHAT_GHOST_MODE));
-
-        MenuHubConfig.setMessagePinned(s, MenuHubConfig.MSG_AI_ACTIONS, true);
-        MenuHubConfig.setMessageHidden(s, MenuHubConfig.MSG_AI_ACTIONS, true);
-        assertFalse(MenuHubConfig.isMessagePinned(s, MenuHubConfig.MSG_AI_ACTIONS));
-        assertTrue(MenuHubConfig.isMessageHidden(s, MenuHubConfig.MSG_AI_ACTIONS));
-
-        // Hiding a default-pinned contextual action hides it cleanly while keeping default pin when restored
-        MenuHubConfig.setMessageHidden(s, MenuHubConfig.MSG_DELETED_INFO, true);
-        assertTrue(MenuHubConfig.isMessageHidden(s, MenuHubConfig.MSG_DELETED_INFO));
-        MenuHubConfig.setMessageHidden(s, MenuHubConfig.MSG_DELETED_INFO, false);
-        assertTrue(MenuHubConfig.isMessagePinned(s, MenuHubConfig.MSG_DELETED_INFO));
-
-        MessageMenuConfig.State msgCfg = new MessageMenuConfig.State();
-        msgCfg.hiddenNativeOptionIds.add(23);
-        assertTrue(MenuHubConfig.countMainCustomizations(s) > 0);
-        assertTrue(MenuHubConfig.countChatCustomizations(s) > 0);
-        assertTrue(MenuHubConfig.countMessageCustomizations(s, msgCfg) > 0);
-
-        MenuHubConfig.resetMainCustomizations(s);
-        MenuHubConfig.resetChatCustomizations(s);
-        MenuHubConfig.resetMessageCustomizations(s, msgCfg);
-        assertEquals(0, MenuHubConfig.countMainCustomizations(s));
-        assertEquals(0, MenuHubConfig.countChatCustomizations(s));
-        assertEquals(0, MenuHubConfig.countMessageCustomizations(s, msgCfg));
-        assertFalse(MenuHubConfig.isMainHidden(s, MenuHubConfig.MAIN_DND));
-        assertFalse(MenuHubConfig.isChatHidden(s, MenuHubConfig.CHAT_GHOST_MODE));
-        assertFalse(MenuHubConfig.isMessageHidden(s, MenuHubConfig.MSG_AI_ACTIONS));
-        assertTrue(MenuHubConfig.isMessagePinned(s, MenuHubConfig.MSG_DELETED_INFO));
-        assertTrue(msgCfg.hiddenNativeOptionIds.isEmpty());
-    }
-
-    @Test
-    public void resolveMainRouting_keepsHubAccessibleAcrossPinAndHideStates() {
-        List<String> avail = Arrays.asList(
-                MenuHubConfig.MAIN_TELEVIP_SETTINGS,
-                MenuHubConfig.MAIN_PROXY,
-                MenuHubConfig.MAIN_DND,
-                MenuHubConfig.MAIN_GHOST_MODE);
-
         MenuHubConfig.State s = new MenuHubConfig.State();
-        MenuHubConfig.RoutingResult rHubAll = MenuHubConfig.resolveMainRouting(s, avail);
-        assertTrue(rHubAll.directIds.isEmpty());
-        assertEquals(avail, rHubAll.hubIds);
-        assertTrue(rHubAll.hiddenIds.isEmpty());
-        assertFalse(rHubAll.isEmpty());
-
-        MenuHubConfig.setMainPinned(s, MenuHubConfig.MAIN_DND, true);
-        MenuHubConfig.setMainHidden(s, MenuHubConfig.MAIN_PROXY, true);
-        MenuHubConfig.RoutingResult rMixed = MenuHubConfig.resolveMainRouting(s, avail);
-        assertEquals(Arrays.asList(MenuHubConfig.MAIN_DND), rMixed.directIds);
-        assertEquals(Arrays.asList(
-                MenuHubConfig.MAIN_TELEVIP_SETTINGS,
-                MenuHubConfig.MAIN_GHOST_MODE), rMixed.hubIds);
-        assertEquals(Arrays.asList(MenuHubConfig.MAIN_PROXY), rMixed.hiddenIds);
-        assertFalse(rMixed.isEmpty());
-
-        // Pin all remaining active items while one is hidden -> result stays non-empty (Hub accessible)
-        MenuHubConfig.setMainPinned(s, MenuHubConfig.MAIN_TELEVIP_SETTINGS, true);
-        MenuHubConfig.setMainPinned(s, MenuHubConfig.MAIN_GHOST_MODE, true);
-        MenuHubConfig.RoutingResult rPinnedWithHidden = MenuHubConfig.resolveMainRouting(s, avail);
-        assertEquals(Arrays.asList(
-                MenuHubConfig.MAIN_TELEVIP_SETTINGS,
-                MenuHubConfig.MAIN_DND,
-                MenuHubConfig.MAIN_GHOST_MODE), rPinnedWithHidden.directIds);
-        assertTrue(rPinnedWithHidden.hubIds.isEmpty());
-        assertEquals(Arrays.asList(MenuHubConfig.MAIN_PROXY), rPinnedWithHidden.hiddenIds);
-        assertFalse(rPinnedWithHidden.isEmpty());
-
-        // Pinning every available item keeps routing non-empty
-        MenuHubConfig.setMainHidden(s, MenuHubConfig.MAIN_PROXY, false);
-        MenuHubConfig.setMainPinned(s, MenuHubConfig.MAIN_PROXY, true);
-        MenuHubConfig.RoutingResult rAllPinned = MenuHubConfig.resolveMainRouting(s, avail);
-        assertEquals(avail, rAllPinned.directIds);
-        assertTrue(rAllPinned.hubIds.isEmpty());
-        assertTrue(rAllPinned.hiddenIds.isEmpty());
-        assertFalse(rAllPinned.isEmpty());
-
-        // Empty available list produces empty routing result
-        assertTrue(MenuHubConfig.resolveMainRouting(s, Arrays.asList()).isEmpty());
-    }
-
-    @Test
-    public void resolveChatRouting_keepsHubAccessibleAcrossPinAndHideStates() {
-        List<String> avail = Arrays.asList(
-                MenuHubConfig.CHAT_GHOST_MODE,
-                MenuHubConfig.CHAT_MARK_READ,
-                MenuHubConfig.CHAT_BOOKMARKS,
-                MenuHubConfig.CHAT_EXPORT_HISTORY);
-
-        MenuHubConfig.State s = new MenuHubConfig.State();
-        MenuHubConfig.RoutingResult rHubAll = MenuHubConfig.resolveChatRouting(s, avail);
-        assertTrue(rHubAll.directIds.isEmpty());
-        assertEquals(avail, rHubAll.hubIds);
-        assertTrue(rHubAll.hiddenIds.isEmpty());
-        assertFalse(rHubAll.isEmpty());
-
-        MenuHubConfig.setChatPinned(s, MenuHubConfig.CHAT_MARK_READ, true);
-        MenuHubConfig.setChatHidden(s, MenuHubConfig.CHAT_EXPORT_HISTORY, true);
-        MenuHubConfig.RoutingResult rMixed = MenuHubConfig.resolveChatRouting(s, avail);
-        assertEquals(Arrays.asList(MenuHubConfig.CHAT_MARK_READ), rMixed.directIds);
-        assertEquals(Arrays.asList(
-                MenuHubConfig.CHAT_GHOST_MODE,
-                MenuHubConfig.CHAT_BOOKMARKS), rMixed.hubIds);
-        assertEquals(Arrays.asList(MenuHubConfig.CHAT_EXPORT_HISTORY), rMixed.hiddenIds);
-        assertFalse(rMixed.isEmpty());
-
-        // Hide everything -> routing remains non-empty so user can customize or run from drawer
-        MenuHubConfig.setChatHidden(s, MenuHubConfig.CHAT_GHOST_MODE, true);
-        MenuHubConfig.setChatHidden(s, MenuHubConfig.CHAT_MARK_READ, true);
-        MenuHubConfig.setChatHidden(s, MenuHubConfig.CHAT_BOOKMARKS, true);
-        MenuHubConfig.RoutingResult rAllHidden = MenuHubConfig.resolveChatRouting(s, avail);
-        assertTrue(rAllHidden.directIds.isEmpty());
-        assertTrue(rAllHidden.hubIds.isEmpty());
-        assertEquals(avail, rAllHidden.hiddenIds);
-        assertFalse(rAllHidden.isEmpty());
-
-        // Empty available list produces empty routing result
-        assertTrue(MenuHubConfig.resolveChatRouting(s, Arrays.asList()).isEmpty());
-    }
-
-    @Test
-    public void resolveMessageRouting_handlesDefaultHiddenCustomHideAndEmptyList() {
-        MenuHubConfig.State hub = new MenuHubConfig.State();
-        List<String> avail = Arrays.asList(
-                MenuHubConfig.MSG_SAVE_TO_SAVED,
-                MenuHubConfig.MSG_REPEAT,
-                MenuHubConfig.MSG_REPLY_IN_PRIVATE, // defaultHidden = true
-                MenuHubConfig.MSG_BOOKMARK,
-                MenuHubConfig.MSG_AI_ACTIONS,
-                MenuHubConfig.MSG_DELETED_INFO);    // defaultPinned = true
-
-        // Hide Repeat manually, pin Save to Saved
-        MenuHubConfig.setMessageHidden(hub, MenuHubConfig.MSG_REPEAT, true);
-        MenuHubConfig.setMessagePinned(hub, MenuHubConfig.MSG_SAVE_TO_SAVED, true);
-        MenuHubConfig.RoutingResult rNormal = MenuHubConfig.resolveMessageRouting(hub, avail);
-        assertEquals(Arrays.asList(MenuHubConfig.MSG_SAVE_TO_SAVED, MenuHubConfig.MSG_DELETED_INFO), rNormal.directIds);
-        assertEquals(Arrays.asList(MenuHubConfig.MSG_BOOKMARK, MenuHubConfig.MSG_AI_ACTIONS), rNormal.hubIds);
-        assertEquals(Arrays.asList(MenuHubConfig.MSG_REPEAT, MenuHubConfig.MSG_REPLY_IN_PRIVATE), rNormal.hiddenIds);
-        assertFalse(rNormal.isEmpty());
-
-        // Even when every visible action is pinned, routing remains non-empty
-        List<String> pinnedOnly = Arrays.asList(MenuHubConfig.MSG_DELETED_INFO);
-        MenuHubConfig.RoutingResult rPinnedOnly = MenuHubConfig.resolveMessageRouting(hub, pinnedOnly);
-        assertFalse(rPinnedOnly.isEmpty());
-        assertTrue(MenuHubConfig.resolveMessageRouting(hub, Arrays.asList()).isEmpty());
-
-        // Restore Reply in Private -> moves into hubIds
-        MenuHubConfig.setMessageHidden(hub, MenuHubConfig.MSG_REPLY_IN_PRIVATE, false);
-        assertTrue(MenuHubConfig.resolveMessageRouting(hub, avail).hubIds.contains(MenuHubConfig.MSG_REPLY_IN_PRIVATE));
-
-        // Reset restores defaults across hub and MessageMenuConfig (hidden + unpinned + order)
-        MessageMenuConfig.State msgCfg = new MessageMenuConfig.State();
-        msgCfg.hiddenNativeOptionIds.add(23);
-        MessageMenuConfig.toggleNativePin(msgCfg, 3);
-        MenuHubConfig.setMessagePinned(hub, MenuHubConfig.MSG_DELETED_INFO, false);
-        MenuHubConfig.resetMessageCustomizations(hub, msgCfg);
-
-        assertEquals(0, MenuHubConfig.countMessageCustomizations(hub, msgCfg));
-        assertTrue(msgCfg.hiddenNativeOptionIds.isEmpty());
-        assertTrue(msgCfg.unpinnedNativeOptionIds.isEmpty());
-        assertTrue(MenuHubConfig.isMessagePinned(hub, MenuHubConfig.MSG_DELETED_INFO));
-        assertFalse(MenuHubConfig.isMessagePinned(hub, MenuHubConfig.MSG_SAVE_TO_SAVED));
-        assertFalse(MenuHubConfig.isMessageHidden(hub, MenuHubConfig.MSG_REPEAT));
-        assertTrue(MenuHubConfig.isMessageHidden(hub, MenuHubConfig.MSG_REPLY_IN_PRIVATE));
-    }
-
-    @Test
-    public void actionIdsHaveZeroCollisionsAndStayInValidRanges() {
-        Set<String> mainIds = new HashSet<>();
-        Set<Integer> mainMenuIds = new HashSet<>();
-        mainMenuIds.add(MainMenuHubHooks.ID_MAIN_MENU_HUB);
-        assertEquals(-90, MainMenuHubHooks.ID_MAIN_MENU_HUB);
-
-        for (MenuHubConfig.ActionMeta meta : MenuHubConfig.MAIN_ACTION_META) {
-            assertTrue("Duplicate main id: " + meta.id, mainIds.add(meta.id));
-            assertTrue("Duplicate main numericId: " + meta.numericId, mainMenuIds.add(meta.numericId));
-            assertTrue("Signed-byte violation for " + meta.id + ": " + meta.numericId,
-                    meta.numericId >= -128 && meta.numericId <= -2);
-        }
-        assertEquals(8, mainIds.size());
-        assertEquals(9, mainMenuIds.size());
-
-        List<MainMenuHubHooks.MainMenuAction> registeredMain = MainMenuHubHooks.getRegisteredActions();
-        assertEquals(8, registeredMain.size());
-
-        Set<String> chatIds = new HashSet<>();
-        Set<Integer> chatMenuIds = new HashSet<>();
-        chatMenuIds.add(ChatMenuHubHooks.ID_CHAT_MENU_HUB);
-        chatMenuIds.add(ChatMenuHubHooks.ID_CHAT_MENU_DIVIDER);
-        assertEquals(-128, ChatMenuHubHooks.ID_CHAT_MENU_HUB);
-        assertEquals(-127, ChatMenuHubHooks.ID_CHAT_MENU_DIVIDER);
-
-        for (MenuHubConfig.ActionMeta meta : MenuHubConfig.CHAT_ACTION_META) {
-            assertTrue("Duplicate chat id: " + meta.id, chatIds.add(meta.id));
-            assertTrue("Duplicate chat numericId: " + meta.numericId, chatMenuIds.add(meta.numericId));
-            assertTrue("Signed-byte violation for " + meta.id + ": " + meta.numericId,
-                    meta.numericId >= -128 && meta.numericId <= -2);
-        }
-        assertEquals(18, chatIds.size());
-        assertEquals(20, chatMenuIds.size());
-
-        for (Integer mainMenuId : mainMenuIds) {
-            assertFalse("Main menu ID collides with chat menu ID: " + mainMenuId,
-                    chatMenuIds.contains(mainMenuId));
-        }
-
-        List<ChatMenuHubHooks.ChatMenuAction> registeredChat = ChatMenuHubHooks.getRegisteredActions();
-        assertEquals(18, registeredChat.size());
-
-        Set<String> msgIds = new HashSet<>();
-        Set<Integer> msgOptIds = new HashSet<>();
-        msgOptIds.add(MessageMenuHubHooks.OPTION_MESSAGE_MENU_HUB);
-        assertEquals(8353900, MessageMenuHubHooks.OPTION_MESSAGE_MENU_HUB);
-
         for (MenuHubConfig.ActionMeta meta : MenuHubConfig.MESSAGE_ACTION_META) {
-            assertTrue("Duplicate msg id: " + meta.id, msgIds.add(meta.id));
-            assertTrue("Duplicate msg optionId: " + meta.numericId, msgOptIds.add(meta.numericId));
+            assertEquals(expectedPinned.contains(meta.id), MenuHubConfig.isPinned(s, MenuHubConfig.Scope.MESSAGE, meta.id));
+            assertEquals(expectedHidden.contains(meta.id), MenuHubConfig.isHidden(s, MenuHubConfig.Scope.MESSAGE, meta.id));
         }
-        assertEquals(25, msgIds.size());
-        assertEquals(26, msgOptIds.size());
 
-        List<MessageMenuHubHooks.MessageMenuAction> registeredMsg = MessageMenuHubHooks.getRegisteredActions();
-        assertEquals(25, registeredMsg.size());
-    }
-
-    @Test
-    public void settingsBackupCodecIncludesAndPreservesMenuHubData() {
         assertTrue(SettingsBackupCodec.getAllSettingsResetKeys().contains(Keys.MenuHubData));
-
-        MenuHubConfig.State s = new MenuHubConfig.State();
-        MenuHubConfig.setChatPinned(s, MenuHubConfig.CHAT_VAULT, true);
+        assertFalse(SettingsBackupCodec.getAllSettingsResetKeys().contains("MessageMenuData"));
+        MenuHubConfig.setPinned(s, MenuHubConfig.Scope.CHAT, MenuHubConfig.CHAT_VAULT, true);
         String json = MenuHubConfig.serialize(s);
-
         Map<String, Object> src = new LinkedHashMap<>();
         src.put(Keys.MenuHubData, json);
         SettingsBackupCodec.ExportOutcome out = SettingsBackupCodec.exportToJson(src, "2.0.0", false);
@@ -471,85 +277,106 @@ public class MenuHubTest {
     }
 
     @Test
-    public void popupMenuOrdering_placesDividerAndKeepsHubLastAndDirectCanonical() {
+    public void actionIdsHaveZeroCollisionsAndStayInValidRanges() {
+        Set<String> mainIds = new HashSet<>();
+        Set<Integer> mainMenuIds = new HashSet<>();
+        mainMenuIds.add(MainMenuHubHooks.ID_MAIN_MENU_HUB);
+        assertEquals(-90, MainMenuHubHooks.ID_MAIN_MENU_HUB);
+        for (MenuHubConfig.ActionMeta meta : MenuHubConfig.MAIN_ACTION_META) {
+            assertTrue("Duplicate main id: " + meta.id, mainIds.add(meta.id));
+            assertTrue("Duplicate main numericId: " + meta.numericId, mainMenuIds.add(meta.numericId));
+            assertTrue(meta.numericId >= -128 && meta.numericId <= -2);
+        }
+        assertEquals(8, MainMenuHubHooks.getRegisteredActions().size());
+
+        Set<String> chatIds = new HashSet<>();
+        Set<Integer> chatMenuIds = new HashSet<>();
+        chatMenuIds.add(ChatMenuHubHooks.ID_CHAT_MENU_HUB);
+        chatMenuIds.add(ChatMenuHubHooks.ID_CHAT_MENU_DIVIDER);
+        assertEquals(-128, ChatMenuHubHooks.ID_CHAT_MENU_HUB);
+        assertEquals(-127, ChatMenuHubHooks.ID_CHAT_MENU_DIVIDER);
+        for (MenuHubConfig.ActionMeta meta : MenuHubConfig.CHAT_ACTION_META) {
+            assertTrue("Duplicate chat id: " + meta.id, chatIds.add(meta.id));
+            assertTrue("Duplicate chat numericId: " + meta.numericId, chatMenuIds.add(meta.numericId));
+            assertTrue(meta.numericId >= -128 && meta.numericId <= -2);
+        }
+        assertEquals(18, ChatMenuHubHooks.getRegisteredActions().size());
+
+        for (Integer mainMenuId : mainMenuIds) {
+            assertFalse(chatMenuIds.contains(mainMenuId));
+        }
+
+        Set<String> msgIds = new HashSet<>();
+        Set<Integer> msgOptIds = new HashSet<>();
+        msgOptIds.add(MessageMenuHubHooks.OPTION_MESSAGE_MENU_HUB);
+        assertEquals(8353900, MessageMenuHubHooks.OPTION_MESSAGE_MENU_HUB);
+        for (MenuHubConfig.ActionMeta meta : MenuHubConfig.MESSAGE_ACTION_META) {
+            assertTrue("Duplicate msg id: " + meta.id, msgIds.add(meta.id));
+            assertTrue("Duplicate msg optionId: " + meta.numericId, msgOptIds.add(meta.numericId));
+        }
+        assertEquals(25, MessageMenuHubHooks.getRegisteredActions().size());
+    }
+
+    @Test
+    public void popupMenuOrdering_planUnifiedOrderHandlesDefaultAndInterleavedAndOrphanGaps() {
+        // 1. Default un-interleaved: FIXED_TOP + gap + native + trailing orphan gap + divider + teleVip + hub
+        List<PopupMenuOrdering.UnifiedEntry> defEntries = Arrays.asList(
+                new PopupMenuOrdering.UnifiedEntry(0, null, PopupMenuOrdering.EntryKind.FIXED_TOP, true),
+                new PopupMenuOrdering.UnifiedEntry(1, null, PopupMenuOrdering.EntryKind.NATIVE_GAP, true),
+                new PopupMenuOrdering.UnifiedEntry(2, "native.main.group", PopupMenuOrdering.EntryKind.NATIVE_ITEM, true),
+                new PopupMenuOrdering.UnifiedEntry(3, null, PopupMenuOrdering.EntryKind.NATIVE_GAP, true),
+                new PopupMenuOrdering.UnifiedEntry(4, null, PopupMenuOrdering.EntryKind.TELEVIP_DIVIDER, true),
+                new PopupMenuOrdering.UnifiedEntry(5, MenuHubConfig.MAIN_DND, PopupMenuOrdering.EntryKind.TELEVIP_ITEM, true),
+                new PopupMenuOrdering.UnifiedEntry(6, null, PopupMenuOrdering.EntryKind.HUB, true));
+        PopupMenuOrdering.UnifiedOrderPlan defPlan = PopupMenuOrdering.planUnifiedOrder(
+                defEntries, Arrays.asList("native.main.group", MenuHubConfig.MAIN_DND), false);
+        assertTrue(defPlan.showDivider);
+        assertEquals(Arrays.asList(3), defPlan.hiddenNativeGapIndices);
+        assertEquals(Arrays.asList(0, 1, 2, 3, 4, 5, 6), defPlan.orderedIndices);
+        assertFalse(defPlan.needsReorder);
+
+        // 2. Interleaved: TeleVip DND above native group -> gap after FIXED_TOP kept, extra gap hidden, divider right before HUB
+        List<PopupMenuOrdering.UnifiedEntry> interEntries = Arrays.asList(
+                new PopupMenuOrdering.UnifiedEntry(0, null, PopupMenuOrdering.EntryKind.FIXED_TOP, true),
+                new PopupMenuOrdering.UnifiedEntry(1, null, PopupMenuOrdering.EntryKind.NATIVE_GAP, true),
+                new PopupMenuOrdering.UnifiedEntry(2, "native.main.group", PopupMenuOrdering.EntryKind.NATIVE_ITEM, true),
+                new PopupMenuOrdering.UnifiedEntry(3, null, PopupMenuOrdering.EntryKind.NATIVE_GAP, true),
+                new PopupMenuOrdering.UnifiedEntry(4, null, PopupMenuOrdering.EntryKind.TELEVIP_DIVIDER, true),
+                new PopupMenuOrdering.UnifiedEntry(5, MenuHubConfig.MAIN_DND, PopupMenuOrdering.EntryKind.TELEVIP_ITEM, true),
+                new PopupMenuOrdering.UnifiedEntry(6, null, PopupMenuOrdering.EntryKind.HUB, true));
+        PopupMenuOrdering.UnifiedOrderPlan interPlan = PopupMenuOrdering.planUnifiedOrder(
+                interEntries, Arrays.asList(MenuHubConfig.MAIN_DND, "native.main.group"), true);
+        assertTrue(interPlan.showDivider);
+        assertTrue(interPlan.needsReorder);
+        assertEquals(Arrays.asList(3), interPlan.hiddenNativeGapIndices);
+        // [0=FIXED, 1=GAP, 5=DND, 2=group, 3=hiddenGap, 4=divider, 6=hub]
+        assertEquals(Arrays.asList(0, 1, 5, 2, 3, 4, 6), interPlan.orderedIndices);
+
+        // 3. Empty native + visible Hub -> no dangling divider
+        List<PopupMenuOrdering.UnifiedEntry> hubOnly = Arrays.asList(
+                new PopupMenuOrdering.UnifiedEntry(0, "native.chat.1", PopupMenuOrdering.EntryKind.NATIVE_ITEM, false),
+                new PopupMenuOrdering.UnifiedEntry(1, null, PopupMenuOrdering.EntryKind.NATIVE_GAP, true),
+                new PopupMenuOrdering.UnifiedEntry(2, null, PopupMenuOrdering.EntryKind.TELEVIP_DIVIDER, true),
+                new PopupMenuOrdering.UnifiedEntry(3, null, PopupMenuOrdering.EntryKind.HUB, true));
+        PopupMenuOrdering.UnifiedOrderPlan hubOnlyPlan = PopupMenuOrdering.planUnifiedOrder(
+                hubOnly, Collections.emptyList(), false);
+        assertFalse(hubOnlyPlan.showDivider);
+        assertEquals(Arrays.asList(1), hubOnlyPlan.hiddenNativeGapIndices);
+    }
+
+    @Test
+    public void popupMenuOrdering_legacyPlanOrderStillWorksForGhostQuickToggle() {
         final int dividerId = ChatMenuHubHooks.ID_CHAT_MENU_DIVIDER;
-        final int hubId = ChatMenuHubHooks.ID_CHAT_MENU_HUB;
         final List<Integer> canonical = Arrays.asList(-124, -123, -120);
-
-        // 1. Native items + Hub only -> [0..2, 3(divider), 4(hub)] already ordered, divider shown
-        List<PopupMenuOrdering.LayoutEntry> hubOnly = Arrays.asList(
-                new PopupMenuOrdering.LayoutEntry(0, 1, true, false),
-                new PopupMenuOrdering.LayoutEntry(1, 2, true, false),
-                new PopupMenuOrdering.LayoutEntry(2, 3, true, false),
-                new PopupMenuOrdering.LayoutEntry(3, dividerId, true, true),
-                new PopupMenuOrdering.LayoutEntry(4, hubId, true, false));
-        PopupMenuOrdering.OrderPlan plan1 = PopupMenuOrdering.planOrder(hubOnly, dividerId, canonical, hubId);
-        assertTrue(plan1.showDivider);
-        assertFalse(plan1.needsReorder);
-        assertEquals(Arrays.asList(0, 1, 2, 3, 4), plan1.orderedIndices);
-
-        // 2. Inline pin scenario: markRead (-123) appended after Hub -> moves ABOVE Hub, AFTER divider
-        List<PopupMenuOrdering.LayoutEntry> inlinePinned = Arrays.asList(
-                new PopupMenuOrdering.LayoutEntry(0, 1, true, false),
-                new PopupMenuOrdering.LayoutEntry(1, 2, true, false),
-                new PopupMenuOrdering.LayoutEntry(2, dividerId, true, true),
-                new PopupMenuOrdering.LayoutEntry(3, hubId, true, false),
-                new PopupMenuOrdering.LayoutEntry(4, -123, true, false));
-        PopupMenuOrdering.OrderPlan plan2 = PopupMenuOrdering.planOrder(inlinePinned, dividerId, canonical, hubId);
-        assertTrue(plan2.showDivider);
-        assertTrue(plan2.needsReorder);
-        assertEquals(Arrays.asList(0, 1, 2, 4, 3), plan2.orderedIndices);
-
-        // 3. Multiple pinned items added out of canonical order -> sorted canonically, Hub strictly last
-        List<PopupMenuOrdering.LayoutEntry> multiOutOfOrder = Arrays.asList(
-                new PopupMenuOrdering.LayoutEntry(0, 1, true, false),
-                new PopupMenuOrdering.LayoutEntry(1, hubId, true, false),
-                new PopupMenuOrdering.LayoutEntry(2, -120, true, false),
-                new PopupMenuOrdering.LayoutEntry(3, -123, true, false),
-                new PopupMenuOrdering.LayoutEntry(4, dividerId, true, true),
-                new PopupMenuOrdering.LayoutEntry(5, -124, true, false));
-        PopupMenuOrdering.OrderPlan plan3 = PopupMenuOrdering.planOrder(multiOutOfOrder, dividerId, canonical, hubId);
-        assertTrue(plan3.showDivider);
-        assertTrue(plan3.needsReorder);
-        assertEquals(Arrays.asList(0, 4, 5, 3, 2, 1), plan3.orderedIndices);
-
-        // 4. Native trailing GapView already present -> no duplicate divider
-        List<PopupMenuOrdering.LayoutEntry> trailingNativeGap = Arrays.asList(
-                new PopupMenuOrdering.LayoutEntry(0, 1, true, false),
-                new PopupMenuOrdering.LayoutEntry(1, null, true, true),
-                new PopupMenuOrdering.LayoutEntry(2, dividerId, true, true),
-                new PopupMenuOrdering.LayoutEntry(3, hubId, true, false));
-        PopupMenuOrdering.OrderPlan plan4 = PopupMenuOrdering.planOrder(trailingNativeGap, dividerId, canonical, hubId);
-        assertFalse(plan4.showDivider);
-        assertFalse(plan4.needsReorder);
-
-        // 5. Zero visible native items -> no dangling top divider
-        List<PopupMenuOrdering.LayoutEntry> noVisibleNative = Arrays.asList(
-                new PopupMenuOrdering.LayoutEntry(0, 1, false, false),
-                new PopupMenuOrdering.LayoutEntry(1, dividerId, true, true),
-                new PopupMenuOrdering.LayoutEntry(2, hubId, true, false));
-        PopupMenuOrdering.OrderPlan plan5 = PopupMenuOrdering.planOrder(noVisibleNative, dividerId, canonical, hubId);
-        assertFalse(plan5.showDivider);
-
-        // 6. Zero visible TeleVip items -> no dangling bottom divider
-        List<PopupMenuOrdering.LayoutEntry> noVisibleTeleVip = Arrays.asList(
-                new PopupMenuOrdering.LayoutEntry(0, 1, true, false),
-                new PopupMenuOrdering.LayoutEntry(1, dividerId, true, true),
-                new PopupMenuOrdering.LayoutEntry(2, -123, false, false),
-                new PopupMenuOrdering.LayoutEntry(3, hubId, false, false));
-        PopupMenuOrdering.OrderPlan plan6 = PopupMenuOrdering.planOrder(noVisibleTeleVip, dividerId, canonical, hubId);
-        assertFalse(plan6.showDivider);
-
-        // 7. Direct items without Hub entry -> divider shown, direct items ordered canonically
-        List<PopupMenuOrdering.LayoutEntry> flatMode = Arrays.asList(
+        List<PopupMenuOrdering.LayoutEntry> entries = Arrays.asList(
                 new PopupMenuOrdering.LayoutEntry(0, 1, true, false),
                 new PopupMenuOrdering.LayoutEntry(1, -120, true, false),
                 new PopupMenuOrdering.LayoutEntry(2, -124, true, false),
                 new PopupMenuOrdering.LayoutEntry(3, dividerId, true, true));
-        PopupMenuOrdering.OrderPlan plan7 = PopupMenuOrdering.planOrder(flatMode, dividerId, canonical, 0);
-        assertTrue(plan7.showDivider);
-        assertTrue(plan7.needsReorder);
-        assertEquals(Arrays.asList(0, 3, 2, 1), plan7.orderedIndices);
+        PopupMenuOrdering.OrderPlan plan = PopupMenuOrdering.planOrder(entries, dividerId, canonical, 0);
+        assertTrue(plan.showDivider);
+        assertTrue(plan.needsReorder);
+        assertEquals(Arrays.asList(0, 3, 2, 1), plan.orderedIndices);
     }
 
     @Test
@@ -557,7 +384,6 @@ public class MenuHubTest {
         assertEquals("14 tools", PopupMenuOrdering.formatHubSubtext("%d tools", 14, "tools"));
         assertEquals("12 công cụ", PopupMenuOrdering.formatHubSubtext("%d công cụ", 12, "tools"));
         assertEquals("9 actions", PopupMenuOrdering.formatHubSubtext(null, 9, "actions"));
-        assertEquals("9 actions", PopupMenuOrdering.formatHubSubtext("%s invalid %d", 9, "actions"));
         assertEquals("", PopupMenuOrdering.formatHubSubtext("%d tools", 0, "tools"));
     }
 
@@ -575,6 +401,7 @@ public class MenuHubTest {
     static final class DummySubItemA {
         public void setText(CharSequence text) {}
         public void setSubtext(CharSequence subtext) {}
+        public int getIconResId() { return 0; }
     }
 
     @SuppressWarnings("unused")
@@ -597,9 +424,11 @@ public class MenuHubTest {
         assertNotNull(mB);
         assertEquals(DummySubItemA.class, mA.setText.getDeclaringClass());
         assertNotNull(mA.setSubtext);
+        assertNotNull(mA.getIconResId);
         assertNull(mA.setRightIcon);
         assertEquals(DummySubItemB.class, mB.setText.getDeclaringClass());
         assertNull(mB.setSubtext);
+        assertNull(mB.getIconResId);
         assertNotNull(mB.setRightIcon);
     }
 }

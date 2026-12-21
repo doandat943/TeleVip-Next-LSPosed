@@ -127,6 +127,7 @@ public class HideBottomBarTabs {
 
     private static final ThreadLocal<Boolean> IN_APPLY = new ThreadLocal<>();
     private static final ThreadLocal<Object> CURRENT_OVERFLOW_DIALOGS = new ThreadLocal<>();
+    private static final ThreadLocal<Integer> CAPTURE_CHILD_COUNT_BEFORE = new ThreadLocal<>();
 
     private static String tabsField;
     private static String tabsViewField;
@@ -557,12 +558,45 @@ public class HideBottomBarTabs {
         HMethod.hookMethod(dialogsCls, showOverflowMenuMethod, new BaseMethodHook() {
             @Override
             protected void beforeMethod(MethodHookParam param) {
+                MainMenuHubHooks.beginMainOverflowCapture();
                 CURRENT_OVERFLOW_DIALOGS.set(param.thisObject);
             }
 
             @Override
             protected void afterMethod(MethodHookParam param) {
                 CURRENT_OVERFLOW_DIALOGS.remove();
+                MainMenuHubHooks.drainCapturedMainNativeItems();
+            }
+        });
+
+        HMethod.hookMethod(addIconItemMethodObj, new BaseMethodHook() {
+            @Override
+            protected void beforeMethod(MethodHookParam param) {
+                if (CURRENT_OVERFLOW_DIALOGS.get() == null
+                        || MainMenuHubHooks.isInjectingIntoItemOptions()) {
+                    return;
+                }
+                LinearLayout container = PopupMenuStyler.findItemOptionsContainer(param.thisObject);
+                CAPTURE_CHILD_COUNT_BEFORE.set(container != null ? container.getChildCount() : -1);
+            }
+
+            @Override
+            protected void afterMethod(MethodHookParam param) {
+                Integer before = CAPTURE_CHILD_COUNT_BEFORE.get();
+                CAPTURE_CHILD_COUNT_BEFORE.remove();
+                if (before == null || before < 0
+                        || CURRENT_OVERFLOW_DIALOGS.get() == null
+                        || MainMenuHubHooks.isInjectingIntoItemOptions()) {
+                    return;
+                }
+                LinearLayout container = PopupMenuStyler.findItemOptionsContainer(param.thisObject);
+                if (container == null || container.getChildCount() <= before) return;
+                View added = container.getChildAt(container.getChildCount() - 1);
+                if (param.args == null || param.args.length < 3) return;
+                int iconRes = param.args[0] instanceof Integer ? (Integer) param.args[0] : 0;
+                CharSequence label = param.args[1] instanceof CharSequence ? (CharSequence) param.args[1] : null;
+                Runnable action = param.args[2] instanceof Runnable ? (Runnable) param.args[2] : null;
+                MainMenuHubHooks.recordCapturedMainNativeItem(iconRes, label, added, action);
             }
         });
 
@@ -571,24 +605,28 @@ public class HideBottomBarTabs {
             protected void beforeMethod(MethodHookParam param) {
                 Object dialogs = CURRENT_OVERFLOW_DIALOGS.get();
                 if (dialogs == null) return;
-                CURRENT_OVERFLOW_DIALOGS.remove();
-                Context ctx = Utils.getCurrentActivity();
-                if (BottomBarTabsConfig.load().shouldEnsureSettingsInOverflow()) {
-                    String settingsLabel = resolveSettingsLabel(ctx);
-                    LinearLayout container = PopupMenuStyler.findItemOptionsContainer(param.thisObject);
-                    if (!containerHasSettingsLabel(container, settingsLabel)) {
-                        try {
-                            MainMenuHubHooks.invokeAddIconItem(
-                                    param.thisObject, addIconItemMethodObj,
-                                    TelegramDrawableResolver.getIconSettings(),
-                                    settingsLabel, () -> openSettings(dialogs));
-                        } catch (Throwable t) {
-                            Logger.e(t);
+                try {
+                    Context ctx = Utils.getCurrentActivity();
+                    if (BottomBarTabsConfig.load().shouldEnsureSettingsInOverflow()) {
+                        String settingsLabel = resolveSettingsLabel(ctx);
+                        LinearLayout container = PopupMenuStyler.findItemOptionsContainer(param.thisObject);
+                        if (!containerHasSettingsLabel(container, settingsLabel)) {
+                            try {
+                                MainMenuHubHooks.invokeAddIconItem(
+                                        param.thisObject, addIconItemMethodObj,
+                                        TelegramDrawableResolver.getIconSettings(),
+                                        settingsLabel, () -> openSettings(dialogs));
+                            } catch (Throwable t) {
+                                Logger.e(t);
+                            }
                         }
                     }
+                    MainMenuHubHooks.injectIntoItemOptions(
+                            dialogs, param.thisObject, itemOptionsAddGapMethod, addIconItemMethodObj);
+                } finally {
+                    CURRENT_OVERFLOW_DIALOGS.remove();
+                    CAPTURE_CHILD_COUNT_BEFORE.remove();
                 }
-                MainMenuHubHooks.injectIntoItemOptions(
-                        dialogs, param.thisObject, itemOptionsAddGapMethod, addIconItemMethodObj);
             }
         });
         return true;

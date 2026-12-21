@@ -27,8 +27,11 @@ import com.magiii.televipnext.design.uikit.UiDesign;
 import com.magiii.televipnext.design.uikit.UiSheetComponents;
 import com.magiii.televipnext.telegram.virtuals.actionbar.TelegramDrawableResolver;
 
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import com.magiii.televipnext.design.components.GhostDrawable;
@@ -50,6 +53,7 @@ final class MenuHubSheetUi {
         final String label;
         final String badgeText;
         final int directIconRes;
+        final Drawable directDrawable;
         final String[] iconNames;
         final int fallbackVectorIcon;
         final boolean useBrandGhost;
@@ -72,6 +76,7 @@ final class MenuHubSheetUi {
             this.label = b.label;
             this.badgeText = b.badgeText;
             this.directIconRes = b.directIconRes;
+            this.directDrawable = b.directDrawable;
             this.iconNames = b.iconNames;
             this.fallbackVectorIcon = b.fallbackVectorIcon;
             this.useBrandGhost = b.useBrandGhost;
@@ -100,6 +105,7 @@ final class MenuHubSheetUi {
             private final int accentColor;
             private String badgeText;
             private int directIconRes;
+            private Drawable directDrawable;
             private String[] iconNames;
             private int fallbackVectorIcon;
             private boolean useBrandGhost;
@@ -129,6 +135,11 @@ final class MenuHubSheetUi {
 
             Builder directIcon(int directIconRes) {
                 this.directIconRes = directIconRes;
+                return this;
+            }
+
+            Builder directDrawable(Drawable directDrawable) {
+                this.directDrawable = directDrawable;
                 return this;
             }
 
@@ -583,9 +594,7 @@ final class MenuHubSheetUi {
             ctrlCluster.addView(restorePill, UiSheetComponents.wrapWrap());
             row.setOnClickListener(v -> {
                 v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
-                sheet.showToast(Translator.get(item.isTelegramNative
-                        ? Keys.MenuHubNativeRestoredToast
-                        : Keys.MenuHubRestoredToast));
+                sheet.showToast(Translator.get(Keys.MenuHubRestoredToast));
                 item.onRestore.run();
             });
         } else {
@@ -748,6 +757,16 @@ final class MenuHubSheetUi {
             return GhostDrawable.createMonochromeOutline(sizePx, tintColor);
         }
         int resId = item.directIconRes;
+        if (resId == 0 && item.directDrawable != null && activity != null) {
+            try {
+                Drawable.ConstantState cs = item.directDrawable.getConstantState();
+                if (cs != null) {
+                    Drawable copy = cs.newDrawable(activity.getResources()).mutate();
+                    copy.setTint(tintColor);
+                    return copy;
+                }
+            } catch (Throwable ignored) {}
+        }
         if (resId == 0 && item.iconNames != null && item.iconNames.length > 0) {
             resId = TelegramDrawableResolver.resolveDrawableId(activity, item.iconNames);
         }
@@ -944,9 +963,7 @@ final class MenuHubSheetUi {
         UiDesign.attachPressScale(btn);
         btn.setOnClickListener(v -> {
             v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
-            sheet.showToast(Translator.get(item.isTelegramNative
-                    ? Keys.MenuHubNativeHiddenToast
-                    : Keys.MenuHubHiddenToast));
+            sheet.showToast(Translator.get(Keys.MenuHubHiddenToast));
             item.onHide.run();
         });
         return btn;
@@ -1010,9 +1027,7 @@ final class MenuHubSheetUi {
 
         box.setOnClickListener(v -> {
             v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
-            sheet.showToast(Translator.get(isTg
-                    ? Keys.MenuHubNativeRestoredToast
-                    : Keys.MenuHubRestoredToast));
+            sheet.showToast(Translator.get(Keys.MenuHubRestoredToast));
             item.onRestore.run();
         });
         return box;
@@ -1294,6 +1309,495 @@ final class MenuHubSheetUi {
                 chevron.animate().rotation(expand ? 180f : 0f).setDuration(180).start();
             }
         });
+    }
+
+    static final class UnifiedHubEntry {
+        final String id;
+        final String label;
+        final String badgeText;
+        final int directIconRes;
+        final Drawable directDrawable;
+        final String[] iconNames;
+        final int fallbackVectorIcon;
+        final boolean useBrandGhost;
+        final int accentColor;
+        final boolean danger;
+        final boolean isTelegramNative;
+        final Runnable onClick;
+
+        private UnifiedHubEntry(Builder b) {
+            this.id = b.id;
+            this.label = b.label;
+            this.badgeText = b.badgeText;
+            this.directIconRes = b.directIconRes;
+            this.directDrawable = b.directDrawable;
+            this.iconNames = b.iconNames;
+            this.fallbackVectorIcon = b.fallbackVectorIcon;
+            this.useBrandGhost = b.useBrandGhost;
+            this.accentColor = b.accentColor;
+            this.danger = b.danger;
+            this.isTelegramNative = b.isTelegramNative;
+            this.onClick = b.onClick;
+        }
+
+        static Builder builder(String id, String label, int accentColor) {
+            return new Builder(id, label, accentColor);
+        }
+
+        static final class Builder {
+            private final String id;
+            private final String label;
+            private final int accentColor;
+            private String badgeText;
+            private int directIconRes;
+            private Drawable directDrawable;
+            private String[] iconNames;
+            private int fallbackVectorIcon;
+            private boolean useBrandGhost;
+            private boolean danger;
+            private boolean isTelegramNative;
+            private Runnable onClick;
+
+            private Builder(String id, String label, int accentColor) {
+                this.id = id;
+                this.label = label;
+                this.accentColor = accentColor;
+            }
+
+            Builder badge(String badgeText) {
+                this.badgeText = badgeText;
+                return this;
+            }
+
+            Builder directIcon(int directIconRes) {
+                this.directIconRes = directIconRes;
+                return this;
+            }
+
+            Builder directDrawable(Drawable directDrawable) {
+                this.directDrawable = directDrawable;
+                return this;
+            }
+
+            Builder icons(String[] iconNames, int fallbackVectorIcon) {
+                this.iconNames = iconNames;
+                this.fallbackVectorIcon = fallbackVectorIcon;
+                return this;
+            }
+
+            Builder brandGhost(boolean useBrandGhost) {
+                this.useBrandGhost = useBrandGhost;
+                return this;
+            }
+
+            Builder danger(boolean danger) {
+                this.danger = danger;
+                return this;
+            }
+
+            Builder telegramNative(boolean telegramNative) {
+                this.isTelegramNative = telegramNative;
+                return this;
+            }
+
+            Builder onClick(Runnable onClick) {
+                this.onClick = onClick;
+                return this;
+            }
+
+            UnifiedHubEntry build() {
+                return new UnifiedHubEntry(this);
+            }
+        }
+    }
+
+    private static LinearLayout createPinnedGroupCard(
+            Activity activity,
+            UiDesign.Palette p,
+            Typeface mediumTf,
+            boolean rtl,
+            String title,
+            String countLabel) {
+        LinearLayout card = UiSheetComponents.createCard(activity, p);
+
+        LinearLayout headerRow = new LinearLayout(activity);
+        headerRow.setOrientation(LinearLayout.HORIZONTAL);
+        headerRow.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        headerRow.setGravity(Gravity.CENTER_VERTICAL);
+        headerRow.setPadding(
+                UiSheetComponents.dp(activity, 14),
+                UiSheetComponents.dp(activity, 11),
+                UiSheetComponents.dp(activity, 14),
+                UiSheetComponents.dp(activity, 9));
+
+        ImageView badge = new ImageView(activity);
+        int badgeSize = UiSheetComponents.dp(activity, 20);
+        int badgePad = UiSheetComponents.dp(activity, 3.5f);
+        badge.setPadding(badgePad, badgePad, badgePad, badgePad);
+        badge.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        GradientDrawable badgeBg = new GradientDrawable();
+        badgeBg.setCornerRadius(UiSheetComponents.dp(activity, 5.5f));
+        badgeBg.setColor(p.accentBlue);
+        badge.setBackground(badgeBg);
+        badge.setImageDrawable(UiVectorIcons.pinIcon(p.tokens.onAccentText, true));
+        LinearLayout.LayoutParams badgeLp = new LinearLayout.LayoutParams(badgeSize, badgeSize);
+
+        TextView headerTv = new TextView(activity);
+        headerTv.setText(title);
+        headerTv.setTextColor(p.tokens.accentText);
+        headerTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
+        headerTv.setTypeface(mediumTf);
+        headerTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
+        headerTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+        headerTv.setSingleLine(true);
+        headerTv.setEllipsize(TextUtils.TruncateAt.END);
+        LinearLayout.LayoutParams titleLp = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+
+        TextView countPill = null;
+        if (!TextUtils.isEmpty(countLabel)) {
+            countPill = new TextView(activity);
+            countPill.setText(countLabel);
+            countPill.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
+            countPill.setTypeface(mediumTf);
+            countPill.setTextColor(p.tokens.accentText);
+            countPill.setSingleLine(true);
+            countPill.setPadding(
+                    UiSheetComponents.dp(activity, 8),
+                    UiSheetComponents.dp(activity, 2.5f),
+                    UiSheetComponents.dp(activity, 8),
+                    UiSheetComponents.dp(activity, 2.5f));
+            GradientDrawable cBg = new GradientDrawable();
+            cBg.setCornerRadius(UiSheetComponents.dp(activity, 9));
+            cBg.setColor(p.accentSoft);
+            countPill.setBackground(cBg);
+        }
+
+        if (rtl) {
+            if (countPill != null) {
+                LinearLayout.LayoutParams cLp = UiSheetComponents.wrapWrap();
+                cLp.rightMargin = UiSheetComponents.dp(activity, 8);
+                headerRow.addView(countPill, cLp);
+            }
+            badgeLp.leftMargin = UiSheetComponents.dp(activity, 9);
+            headerRow.addView(headerTv, titleLp);
+            headerRow.addView(badge, badgeLp);
+        } else {
+            badgeLp.rightMargin = UiSheetComponents.dp(activity, 9);
+            headerRow.addView(badge, badgeLp);
+            headerRow.addView(headerTv, titleLp);
+            if (countPill != null) {
+                LinearLayout.LayoutParams cLp = UiSheetComponents.wrapWrap();
+                cLp.leftMargin = UiSheetComponents.dp(activity, 8);
+                headerRow.addView(countPill, cLp);
+            }
+        }
+        card.addView(headerRow, UiSheetComponents.matchWrap());
+        card.addView(createFullHairline(activity, p));
+        return card;
+    }
+
+    /**
+     * Shared unified renderer for Main, Chat, and Message Hubs.
+     * Edit mode renders all items (TeleVip + Telegram native) inside one reorderable card
+     * with inline Hidden restore; Normal mode splits live items into Card 1 (In-Hub) and
+     * Card 2 (Pinned), with inline collapsed Hidden on the last active card.
+     */
+    static void renderUnifiedHubContent(
+            Activity activity,
+            UiBottomSheet sheet,
+            UiDesign.Palette p,
+            Typeface mediumTf,
+            boolean rtl,
+            String normalSubtitle,
+            String editCardTitle,
+            MenuHubConfig.Scope scope,
+            MenuHubConfig.State[] hubHolder,
+            boolean[] editMode,
+            Map<String, Boolean> expandState,
+            boolean isReRender,
+            List<UnifiedHubEntry> normalItems,
+            List<UnifiedHubEntry> editItems,
+            List<String> editLiveNativeIds,
+            Runnable topSlot,
+            Runnable bottomDrawers,
+            Runnable onAfterMutation) {
+        int savedScrollY = isReRender ? sheet.getActiveScrollY() : 0;
+        sheet.content.removeAllViews();
+
+        final Runnable rerender = () -> renderUnifiedHubContent(
+                activity, sheet, p, mediumTf, rtl, normalSubtitle, editCardTitle,
+                scope, hubHolder, editMode, expandState, true,
+                normalItems, editItems, editLiveNativeIds, topSlot, bottomDrawers, onAfterMutation);
+
+        configureEditHeader(
+                sheet, p, normalSubtitle, editMode[0],
+                () -> {
+                    editMode[0] = !editMode[0];
+                    rerender.run();
+                });
+
+        String scopeKey = scope.name().toLowerCase(java.util.Locale.US);
+
+        if (editMode[0]) {
+            final Runnable[] syncReset = new Runnable[1];
+            syncReset[0] = addCustomizeResetCard(
+                    activity, sheet, p, mediumTf, rtl,
+                    () -> MenuHubConfig.countCustomizations(hubHolder[0], scope) > 0,
+                    () -> {
+                        MenuHubConfig.resetCustomizations(hubHolder[0], scope);
+                        MenuHubConfig.save(hubHolder[0]);
+                        if (onAfterMutation != null) onAfterMutation.run();
+                        rerender.run();
+                    });
+
+            List<UnifiedHubEntry> safeEdit = editItems != null ? new ArrayList<>(editItems) : new ArrayList<>();
+            List<String> editOrder = MenuHubConfig.getOrderedIds(hubHolder[0], scope, editLiveNativeIds);
+            safeEdit.sort(java.util.Comparator.comparingInt(e -> {
+                int idx = editOrder.indexOf(e.id);
+                return idx >= 0 ? idx : Integer.MAX_VALUE;
+            }));
+            List<UnifiedHubEntry> active = new ArrayList<>();
+            List<String> visibleIds = new ArrayList<>();
+            List<UnifiedHubEntry> hidden = new ArrayList<>();
+            for (UnifiedHubEntry e : safeEdit) {
+                if (MenuHubConfig.isHidden(hubHolder[0], scope, e.id)) {
+                    hidden.add(e);
+                } else {
+                    active.add(e);
+                    visibleIds.add(e.id);
+                }
+            }
+
+            String countLabel = hidden.isEmpty()
+                    ? String.valueOf(active.size())
+                    : (active.size() + "/" + safeEdit.size());
+            LinearLayout card = createBrandGroupCard(
+                    activity, p, mediumTf, rtl,
+                    editCardTitle, true, 0, 0, countLabel,
+                    Translator.get(Keys.MsgMenuHideNativeHint));
+
+            if (!active.isEmpty()) {
+                List<HubActionItem> rows = new ArrayList<>(active.size());
+                for (int i = 0; i < active.size(); i++) {
+                    final UnifiedHubEntry entry = active.get(i);
+                    rows.add(HubActionItem.builder(entry.label, entry.accentColor)
+                            .badge(entry.badgeText)
+                            .directIcon(entry.directIconRes)
+                            .directDrawable(entry.directDrawable)
+                            .icons(entry.iconNames, entry.fallbackVectorIcon)
+                            .brandGhost(entry.useBrandGhost)
+                            .danger(entry.danger)
+                            .telegramNative(entry.isTelegramNative)
+                            .pinning(
+                                    () -> MenuHubConfig.isPinned(hubHolder[0], scope, entry.id),
+                                    () -> {
+                                        boolean nowPinned = MenuHubConfig.togglePin(hubHolder[0], scope, entry.id);
+                                        MenuHubConfig.save(hubHolder[0]);
+                                        if (onAfterMutation != null) onAfterMutation.run();
+                                        if (syncReset[0] != null) syncReset[0].run();
+                                        return nowPinned;
+                                    })
+                            .onHide(() -> {
+                                MenuHubConfig.setHidden(hubHolder[0], scope, entry.id, true);
+                                MenuHubConfig.save(hubHolder[0]);
+                                if (onAfterMutation != null) onAfterMutation.run();
+                                rerender.run();
+                            })
+                            .reorder(
+                                    i > 0,
+                                    i + 1 < active.size(),
+                                    () -> {
+                                        if (MenuHubConfig.moveItem(hubHolder[0], scope, visibleIds, entry.id, -1, editLiveNativeIds)) {
+                                            MenuHubConfig.save(hubHolder[0]);
+                                            if (onAfterMutation != null) onAfterMutation.run();
+                                            rerender.run();
+                                        }
+                                    },
+                                    () -> {
+                                        if (MenuHubConfig.moveItem(hubHolder[0], scope, visibleIds, entry.id, 1, editLiveNativeIds)) {
+                                            MenuHubConfig.save(hubHolder[0]);
+                                            if (onAfterMutation != null) onAfterMutation.run();
+                                            rerender.run();
+                                        }
+                                    },
+                                    () -> {
+                                        if (MenuHubConfig.moveItem(hubHolder[0], scope, visibleIds, entry.id, Integer.MIN_VALUE, editLiveNativeIds)) {
+                                            MenuHubConfig.save(hubHolder[0]);
+                                            if (onAfterMutation != null) onAfterMutation.run();
+                                            rerender.run();
+                                        }
+                                    },
+                                    () -> {
+                                        if (MenuHubConfig.moveItem(hubHolder[0], scope, visibleIds, entry.id, Integer.MAX_VALUE, editLiveNativeIds)) {
+                                            MenuHubConfig.save(hubHolder[0]);
+                                            if (onAfterMutation != null) onAfterMutation.run();
+                                            rerender.run();
+                                        }
+                                    })
+                            .build());
+                }
+                addActionList(activity, sheet, p, mediumTf, rtl, card, rows, true, false);
+            } else {
+                addInlineCardHint(activity, card, p, rtl, Translator.get(Keys.MenuHubAllHiddenHint));
+            }
+
+            if (!hidden.isEmpty()) {
+                List<HubActionItem> hiddenRows = new ArrayList<>(hidden.size());
+                for (UnifiedHubEntry entry : hidden) {
+                    hiddenRows.add(HubActionItem.builder(entry.label, entry.accentColor)
+                            .badge(entry.badgeText)
+                            .directIcon(entry.directIconRes)
+                            .directDrawable(entry.directDrawable)
+                            .icons(entry.iconNames, entry.fallbackVectorIcon)
+                            .brandGhost(entry.useBrandGhost)
+                            .danger(entry.danger)
+                            .telegramNative(entry.isTelegramNative)
+                            .onRestore(() -> {
+                                MenuHubConfig.setHidden(hubHolder[0], scope, entry.id, false);
+                                MenuHubConfig.save(hubHolder[0]);
+                                if (onAfterMutation != null) onAfterMutation.run();
+                                rerender.run();
+                            })
+                            .build());
+                }
+                addInlineDisabledSection(
+                        activity, sheet, p, mediumTf, rtl, card,
+                        scopeKey + "_edit_hidden", hiddenRows, true, true, expandState);
+            }
+
+            sheet.content.addView(card, UiSheetComponents.matchWrap());
+        } else {
+            int beforeTop = sheet.content.getChildCount();
+            if (topSlot != null) {
+                topSlot.run();
+            }
+            boolean hasContentAbove = sheet.content.getChildCount() > beforeTop;
+
+            List<UnifiedHubEntry> safeNormal = normalItems != null ? normalItems : new ArrayList<>();
+            List<UnifiedHubEntry> inHub = new ArrayList<>();
+            List<UnifiedHubEntry> pinned = new ArrayList<>();
+            List<UnifiedHubEntry> hidden = new ArrayList<>();
+            for (UnifiedHubEntry e : safeNormal) {
+                if (MenuHubConfig.isHidden(hubHolder[0], scope, e.id)) {
+                    hidden.add(e);
+                } else if (MenuHubConfig.isPinned(hubHolder[0], scope, e.id)) {
+                    pinned.add(e);
+                } else {
+                    inHub.add(e);
+                }
+            }
+
+            // Re-sort pinned and inHub using current unified state so toggling pin moves items into exact order
+            List<String> normLiveIds = new ArrayList<>(safeNormal.size());
+            Set<String> normLiveNativeIds = new HashSet<>();
+            for (UnifiedHubEntry e : safeNormal) {
+                normLiveIds.add(e.id);
+                if (e.isTelegramNative) normLiveNativeIds.add(e.id);
+            }
+            List<String> orderedIds = MenuHubConfig.getOrderedIds(
+                    hubHolder[0], scope, new ArrayList<>(normLiveNativeIds));
+            java.util.Comparator<UnifiedHubEntry> byOrder = java.util.Comparator.comparingInt(e -> {
+                int idx = orderedIds.indexOf(e.id);
+                return idx >= 0 ? idx : Integer.MAX_VALUE;
+            });
+            inHub.sort(byOrder);
+            pinned.sort(byOrder);
+            hidden.sort(byOrder);
+
+            LinearLayout lastCard = null;
+            if (!inHub.isEmpty() || pinned.isEmpty()) {
+                LinearLayout hubCard = createBrandGroupCard(
+                        activity, p, mediumTf, rtl,
+                        PopupMenuStyler.HUB_BRAND_TITLE, true, 0, 0,
+                        String.valueOf(inHub.size()), null);
+                if (!inHub.isEmpty()) {
+                    addActionList(activity, sheet, p, mediumTf, rtl, hubCard,
+                            buildNormalUnifiedRows(inHub, scope, hubHolder, onAfterMutation, rerender),
+                            false, false);
+                } else {
+                    addInlineCardHint(activity, hubCard, p, rtl, Translator.get(Keys.MenuHubAllHiddenHint));
+                }
+                sheet.content.addView(hubCard,
+                        hasContentAbove ? UiSheetComponents.topMarginLp(activity, 10) : UiSheetComponents.matchWrap());
+                hasContentAbove = true;
+                lastCard = hubCard;
+            }
+
+            if (!pinned.isEmpty()) {
+                LinearLayout pinnedCard = createPinnedGroupCard(
+                        activity, p, mediumTf, rtl,
+                        Translator.get(Keys.MenuHubPinned),
+                        String.valueOf(pinned.size()));
+                addActionList(activity, sheet, p, mediumTf, rtl, pinnedCard,
+                        buildNormalUnifiedRows(pinned, scope, hubHolder, onAfterMutation, rerender),
+                        false, false);
+                sheet.content.addView(pinnedCard,
+                        hasContentAbove ? UiSheetComponents.topMarginLp(activity, 10) : UiSheetComponents.matchWrap());
+                hasContentAbove = true;
+                lastCard = pinnedCard;
+            }
+
+            if (!hidden.isEmpty() && lastCard != null) {
+                List<HubActionItem> hiddenRows = new ArrayList<>(hidden.size());
+                for (UnifiedHubEntry entry : hidden) {
+                    hiddenRows.add(HubActionItem.builder(entry.label, entry.accentColor)
+                            .badge(entry.badgeText)
+                            .directIcon(entry.directIconRes)
+                            .directDrawable(entry.directDrawable)
+                            .icons(entry.iconNames, entry.fallbackVectorIcon)
+                            .brandGhost(entry.useBrandGhost)
+                            .danger(entry.danger)
+                            .telegramNative(entry.isTelegramNative)
+                            .onClick(entry.onClick)
+                            .build());
+                }
+                addInlineDisabledSection(
+                        activity, sheet, p, mediumTf, rtl, lastCard,
+                        scopeKey + "_normal_hidden", hiddenRows, false, false, expandState);
+            }
+
+            if (bottomDrawers != null) {
+                bottomDrawers.run();
+            }
+
+            addPinHintFooter(activity, sheet, p);
+        }
+
+        if (isReRender) {
+            sheet.setActiveScrollY(savedScrollY);
+        }
+    }
+
+    private static List<HubActionItem> buildNormalUnifiedRows(
+            List<UnifiedHubEntry> entries,
+            MenuHubConfig.Scope scope,
+            MenuHubConfig.State[] hubHolder,
+            Runnable onAfterMutation,
+            Runnable rerender) {
+        List<HubActionItem> rows = new ArrayList<>(entries.size());
+        for (UnifiedHubEntry entry : entries) {
+            rows.add(HubActionItem.builder(entry.label, entry.accentColor)
+                    .badge(entry.badgeText)
+                    .directIcon(entry.directIconRes)
+                    .directDrawable(entry.directDrawable)
+                    .icons(entry.iconNames, entry.fallbackVectorIcon)
+                    .brandGhost(entry.useBrandGhost)
+                    .danger(entry.danger)
+                    .telegramNative(entry.isTelegramNative)
+                    .pinning(
+                            () -> MenuHubConfig.isPinned(hubHolder[0], scope, entry.id),
+                            () -> {
+                                boolean nowPinned = MenuHubConfig.togglePin(hubHolder[0], scope, entry.id);
+                                MenuHubConfig.save(hubHolder[0]);
+                                if (onAfterMutation != null) onAfterMutation.run();
+                                rerender.run();
+                                return nowPinned;
+                            })
+                    .onClick(entry.onClick)
+                    .build());
+        }
+        return rows;
     }
 
     static void addPinHintFooter(

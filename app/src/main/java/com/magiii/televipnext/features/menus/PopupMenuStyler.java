@@ -38,6 +38,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 /**
@@ -70,16 +71,19 @@ public final class PopupMenuStyler {
         final int hubId;
         final Runnable preSyncCallback;
         final Supplier<String> hubSubtextSupplier;
+        final Consumer<LinearLayout> unifiedSyncCallback;
 
         RegisteredMenu(
                 Supplier<List<Integer>> canonicalTeleVipIdsSupplier,
                 int hubId,
                 Runnable preSyncCallback,
-                Supplier<String> hubSubtextSupplier) {
+                Supplier<String> hubSubtextSupplier,
+                Consumer<LinearLayout> unifiedSyncCallback) {
             this.canonicalTeleVipIdsSupplier = canonicalTeleVipIdsSupplier;
             this.hubId = hubId;
             this.preSyncCallback = preSyncCallback;
             this.hubSubtextSupplier = hubSubtextSupplier;
+            this.unifiedSyncCallback = unifiedSyncCallback;
         }
 
         List<Integer> resolveCanonicalIds() {
@@ -115,6 +119,9 @@ public final class PopupMenuStyler {
         final Method setSubtext;
         final Method getSubtextView;
         final Method setItemHeight;
+        final Method getTextView;
+        final Method getImageView;
+        final Method getIconResId;
 
         SubItemMethods(
                 Method setText,
@@ -123,7 +130,10 @@ public final class PopupMenuStyler {
                 Method getRightIcon,
                 Method setSubtext,
                 Method getSubtextView,
-                Method setItemHeight) {
+                Method setItemHeight,
+                Method getTextView,
+                Method getImageView,
+                Method getIconResId) {
             this.setText = setText;
             this.setIcon = setIcon;
             this.setRightIcon = setRightIcon;
@@ -131,6 +141,9 @@ public final class PopupMenuStyler {
             this.setSubtext = setSubtext;
             this.getSubtextView = getSubtextView;
             this.setItemHeight = setItemHeight;
+            this.getTextView = getTextView;
+            this.getImageView = getImageView;
+            this.getIconResId = getIconResId;
         }
     }
 
@@ -285,11 +298,33 @@ public final class PopupMenuStyler {
                 ? hubSubtextSupplier
                 : (existing != null ? existing.hubSubtextSupplier : null);
 
-        RegisteredMenu reg = new RegisteredMenu(resolvedIds, resolvedHubId, resolvedPreSync, resolvedSubtext);
+        RegisteredMenu reg = new RegisteredMenu(resolvedIds, resolvedHubId, resolvedPreSync, resolvedSubtext, null);
         REGISTERED_MENUS.put(rawMenuItem, reg);
         if (findExistingPopupLayout(rawMenuItem) != null) {
             syncActionBarMenuPopupInternal(rawMenuItem, reg);
         }
+    }
+
+    public static void registerUnifiedActionBarMenu(
+            Object rawMenuItem,
+            Consumer<LinearLayout> syncCallback) {
+        if (rawMenuItem == null || syncCallback == null) return;
+        ensureActionBarMenuItemHook();
+        RegisteredMenu reg = new RegisteredMenu(null, 0, null, null, syncCallback);
+        REGISTERED_MENUS.put(rawMenuItem, reg);
+        LinearLayout container = findPopupLinearLayoutFromMenuItem(rawMenuItem);
+        if (container != null) {
+            try {
+                syncCallback.accept(container);
+            } catch (Throwable t) {
+                Logger.e(t);
+            }
+        }
+    }
+
+    static LinearLayout findPopupLinearLayoutFromMenuItem(Object rawMenuItem) {
+        Object popupLayout = findExistingPopupLayout(rawMenuItem);
+        return popupLayout != null ? findPopupLinearLayout(popupLayout) : null;
     }
 
     public static LinearLayout findItemOptionsContainer(Object itemOptions) {
@@ -318,6 +353,13 @@ public final class PopupMenuStyler {
 
     private static void syncActionBarMenuPopupInternal(Object rawMenuItem, RegisteredMenu reg) {
         try {
+            if (reg.unifiedSyncCallback != null) {
+                LinearLayout unifiedContainer = findPopupLinearLayoutFromMenuItem(rawMenuItem);
+                if (unifiedContainer != null) {
+                    reg.unifiedSyncCallback.accept(unifiedContainer);
+                }
+                return;
+            }
             if (reg.preSyncCallback != null) {
                 reg.preSyncCallback.run();
             }
@@ -396,7 +438,7 @@ public final class PopupMenuStyler {
         }
     }
 
-    private static void reorderLinearLayoutChildren(LinearLayout container, List<Integer> orderedIndices) {
+    static void reorderLinearLayoutChildren(LinearLayout container, List<Integer> orderedIndices) {
         int n = container.getChildCount();
         if (orderedIndices.size() != n) return;
         int firstDiff = -1;
@@ -545,8 +587,109 @@ public final class PopupMenuStyler {
                 findMethod(cls, "getRightIcon"),
                 findMethod(cls, "setSubtext", CharSequence.class),
                 findMethod(cls, "getSubtextView"),
-                findMethod(cls, "setItemHeight", int.class)
+                findMethod(cls, "setItemHeight", int.class),
+                findMethod(cls, "getTextView"),
+                findMethod(cls, "getImageView"),
+                findMethod(cls, "getIconResId")
         ));
+    }
+
+    static String extractSubItemLabel(View view) {
+        if (view == null) return "";
+        SubItemMethods m = resolveSubItemMethods(view.getClass());
+        TextView subTv = null;
+        if (m != null && m.getTextView != null) {
+            try {
+                Object tvObj = m.getTextView.invoke(view);
+                if (tvObj instanceof TextView) {
+                    CharSequence cs = ((TextView) tvObj).getText();
+                    if (cs != null && cs.length() > 0) {
+                        return cs.toString().trim();
+                    }
+                }
+            } catch (Throwable ignored) {}
+        }
+        if (m != null && m.getSubtextView != null) {
+            try {
+                Object stObj = m.getSubtextView.invoke(view);
+                if (stObj instanceof TextView) subTv = (TextView) stObj;
+            } catch (Throwable ignored) {}
+        }
+        TextView found = findFirstLabelTextView(view, subTv);
+        if (found != null && found.getText() != null) {
+            return found.getText().toString().trim();
+        }
+        return "";
+    }
+
+    private static TextView findFirstLabelTextView(View view, View skipView) {
+        if (view == null || view == skipView) return null;
+        if (view instanceof TextView) {
+            CharSequence cs = ((TextView) view).getText();
+            if (cs != null && cs.toString().trim().length() > 0) {
+                return (TextView) view;
+            }
+            return null;
+        }
+        if (view instanceof ViewGroup) {
+            ViewGroup vg = (ViewGroup) view;
+            for (int i = 0; i < vg.getChildCount(); i++) {
+                TextView tv = findFirstLabelTextView(vg.getChildAt(i), skipView);
+                if (tv != null) return tv;
+            }
+        }
+        return null;
+    }
+
+    static int extractSubItemIconRes(View view) {
+        if (view == null) return 0;
+        SubItemMethods m = resolveSubItemMethods(view.getClass());
+        if (m != null && m.getIconResId != null) {
+            try {
+                Object res = m.getIconResId.invoke(view);
+                if (res instanceof Integer) return (Integer) res;
+            } catch (Throwable ignored) {}
+        }
+        return 0;
+    }
+
+    static Drawable extractSubItemDrawable(View view) {
+        if (view == null) return null;
+        SubItemMethods m = resolveSubItemMethods(view.getClass());
+        if (m != null && m.getImageView != null) {
+            try {
+                Object iv = m.getImageView.invoke(view);
+                if (iv instanceof ImageView) {
+                    return ((ImageView) iv).getDrawable();
+                }
+            } catch (Throwable ignored) {}
+        }
+        return null;
+    }
+
+    static boolean hasVisibleRightIcon(View view) {
+        if (view == null) return false;
+        SubItemMethods m = resolveSubItemMethods(view.getClass());
+        if (m != null && m.getRightIcon != null) {
+            try {
+                Object ri = m.getRightIcon.invoke(view);
+                if (ri instanceof ImageView) {
+                    ImageView iv = (ImageView) ri;
+                    return iv.getVisibility() == View.VISIBLE && iv.getDrawable() != null;
+                }
+            } catch (Throwable ignored) {}
+        }
+        return false;
+    }
+
+    static String resolveResourceEntryName(Context ctx, int resId) {
+        if (ctx == null || resId == 0) return null;
+        try {
+            String name = ctx.getResources().getResourceEntryName(resId);
+            return (name != null && !name.trim().isEmpty()) ? name.trim() : null;
+        } catch (Throwable ignored) {
+            return null;
+        }
     }
 
     private static Method findMethod(Class<?> cls, String name, Class<?>... params) {
@@ -632,7 +775,7 @@ public final class PopupMenuStyler {
         return cls;
     }
 
-    private static boolean isGapView(View v) {
+    static boolean isGapView(View v) {
         if (v == null) return false;
         Class<?> gapCls = resolveGapViewClass();
         return gapCls != null && gapCls.isInstance(v);

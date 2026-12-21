@@ -5,26 +5,46 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.magiii.televipnext.core.config.JsonConfigStore;
 import com.magiii.televipnext.core.i18n.Keys;
-import com.magiii.televipnext.features.messages.menu.MessageMenuConfig;
 
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
+import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 
 /**
- * Pure-Java configuration store and routing engine for TeleVip Next's unified
- * "Hub + Inline Pin" menu architecture across {@code DialogsActivity} ({@code ⋮}),
- * {@code ChatActivity} overflow menu ({@code ⋮}), and message context menu ({@code fillMessageMenu}).
+ * Pure-Java unified configuration store and routing engine for TeleVip Next's
+ * Main ({@code DialogsActivity ⋮}), Chat ({@code ChatActivity ⋮}), and Message
+ * ({@code fillMessageMenu}) Menu Hubs. Both TeleVip Next items and dynamically discovered
+ * Telegram native items share one orthogonal 3-state model (Pinned / In-Hub / Hidden),
+ * unified ordering (allowing full cross-interleaving), and one persistence store
+ * ({@link Keys#MenuHubData}).
  */
 public final class MenuHubConfig {
 
+    public enum Scope {
+        MAIN,
+        CHAT,
+        MESSAGE
+    }
+
+    public static final String NATIVE_PREFIX = "native.";
+    public static final String NATIVE_MAIN_PREFIX = "native.main.";
+    public static final String NATIVE_CHAT_PREFIX = "native.chat.";
+    public static final String NATIVE_MSG_PREFIX = "native.msg.";
+
+    public static final int MAX_KNOWN_NATIVE_PER_SCOPE = 64;
+
     // -------------------------------------------------------------------------
-    // 8 Main Menu (Dialogs ⋮) action IDs
+    // 8 Main Menu (Dialogs ⋮) TeleVip action IDs
     // -------------------------------------------------------------------------
 
     public static final String MAIN_TELEVIP_SETTINGS = "main.televip_settings";
@@ -37,7 +57,7 @@ public final class MenuHubConfig {
     public static final String MAIN_HIDDEN_CHATS = "main.hidden_chats";
 
     // -------------------------------------------------------------------------
-    // 18 Chat ⋮ overflow action IDs
+    // 18 Chat ⋮ overflow TeleVip action IDs
     // -------------------------------------------------------------------------
 
     public static final String CHAT_GHOST_MODE = "chat.ghost_mode";
@@ -60,7 +80,7 @@ public final class MenuHubConfig {
     public static final String CHAT_DELETE_ALL_FROM_SELF = "chat.delete_all_from_self";
 
     // -------------------------------------------------------------------------
-    // 25 Message context menu action IDs
+    // 25 Message context menu TeleVip action IDs
     // -------------------------------------------------------------------------
 
     public static final String MSG_SAVE_TO_SAVED = "msg.save_to_saved";
@@ -89,6 +109,10 @@ public final class MenuHubConfig {
     public static final String MSG_SEARCH_SENDER = "msg.search_sender";
     public static final String MSG_SENDER_MEDIA = "msg.sender_media";
 
+    /** Seed catalog of 17 verified Telegram message option IDs (NOT an allowlist gate). */
+    public static final Map<Integer, String> SEED_NATIVE_MSG_OPTIONS;
+    public static final List<String> SEED_NATIVE_MSG_IDS;
+
     public static final class ActionMeta {
         public final String id;
         public final int numericId;
@@ -107,6 +131,29 @@ public final class MenuHubConfig {
         }
     }
 
+    public static final class KnownNativeMeta {
+        public final String label;
+        public final String iconName;
+
+        public KnownNativeMeta(String label, String iconName) {
+            this.label = label != null ? label.trim() : "";
+            this.iconName = iconName != null ? iconName.trim() : "";
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) return true;
+            if (!(o instanceof KnownNativeMeta)) return false;
+            KnownNativeMeta that = (KnownNativeMeta) o;
+            return Objects.equals(label, that.label) && Objects.equals(iconName, that.iconName);
+        }
+
+        @Override
+        public int hashCode() {
+            return Objects.hash(label, iconName);
+        }
+    }
+
     public static final List<ActionMeta> MAIN_ACTION_META;
     public static final List<String> MAIN_DEFAULT_ORDER;
     private static final Map<String, ActionMeta> MAIN_META_BY_ID;
@@ -120,14 +167,37 @@ public final class MenuHubConfig {
     private static final Map<String, ActionMeta> MESSAGE_META_BY_ID;
 
     static {
+        Map<Integer, String> seed = new LinkedHashMap<>();
+        seed.put(8, "Reply");
+        seed.put(2, "Forward");
+        seed.put(3, "Copy");
+        seed.put(22, "Copy Link");
+        seed.put(13, "Pin");
+        seed.put(1, "Delete");
+        seed.put(4, "Save to Gallery");
+        seed.put(10, "Save to Downloads");
+        seed.put(11, "Add to GIFs");
+        seed.put(9, "Add to Stickers");
+        seed.put(12, "Edit");
+        seed.put(6, "Share");
+        seed.put(23, "Report");
+        seed.put(27, "View Replies");
+        seed.put(29, "Translate");
+        seed.put(30, "Transcribe");
+        seed.put(32, "View in Topic");
+        SEED_NATIVE_MSG_OPTIONS = Collections.unmodifiableMap(seed);
+        List<String> seedIds = new ArrayList<>(seed.size());
+        for (Integer optId : seed.keySet()) {
+            seedIds.add(nativeMsgId(optId));
+        }
+        SEED_NATIVE_MSG_IDS = Collections.unmodifiableList(seedIds);
+
         List<ActionMeta> main = new ArrayList<>();
-        // Tools & Quick Access
         main.add(new ActionMeta(MAIN_TELEVIP_SETTINGS, -89));
         main.add(new ActionMeta(MAIN_PROXY, -87));
         main.add(new ActionMeta(MAIN_BOOKMARKS, -83));
         main.add(new ActionMeta(MAIN_VAULT, -84));
         main.add(new ActionMeta(MAIN_PROXY_SCRAPER, -82));
-        // Privacy & Mode Toggles
         main.add(new ActionMeta(MAIN_DND, -88));
         main.add(new ActionMeta(MAIN_GHOST_MODE, -86));
         main.add(new ActionMeta(MAIN_HIDDEN_CHATS, -85));
@@ -143,18 +213,15 @@ public final class MenuHubConfig {
         MAIN_DEFAULT_ORDER = Collections.unmodifiableList(mainDefOrder);
 
         List<ActionMeta> chat = new ArrayList<>();
-        // Privacy & Status
         chat.add(new ActionMeta(CHAT_GHOST_MODE, -124));
         chat.add(new ActionMeta(CHAT_MARK_READ, -123));
         chat.add(new ActionMeta(CHAT_HIDE_CHAT, -126));
         chat.add(new ActionMeta(CHAT_FAKE_TYPING, -106));
-        // Navigation
         chat.add(new ActionMeta(CHAT_TO_BEGINNING, -117));
         chat.add(new ActionMeta(CHAT_TO_MESSAGE, -118));
         chat.add(new ActionMeta(CHAT_MY_MESSAGES, -109));
         chat.add(new ActionMeta(CHAT_SEARCH_BY_SENDER, -104));
         chat.add(new ActionMeta(CHAT_LINKED_CHANNEL, -112));
-        // Tools & Data
         chat.add(new ActionMeta(CHAT_AI_CATCHUP, -115));
         chat.add(new ActionMeta(CHAT_TRANSLATE_DRAFT, -116));
         chat.add(new ActionMeta(CHAT_BUBBLE_TRANSLATE, -125));
@@ -176,7 +243,6 @@ public final class MenuHubConfig {
         CHAT_DEFAULT_ORDER = Collections.unmodifiableList(chatDefOrder);
 
         List<ActionMeta> msg = new ArrayList<>();
-        // Save & Forward
         msg.add(new ActionMeta(MSG_SAVE_TO_SAVED, 8353910, false, false));
         msg.add(new ActionMeta(MSG_FORWARD_NO_QUOTE, 8353911, false, false));
         msg.add(new ActionMeta(MSG_FORWARD_PLAIN_TEXT, 8353918, false, true));
@@ -186,11 +252,9 @@ public final class MenuHubConfig {
         msg.add(new ActionMeta(MSG_BOOKMARK, 8353916, false, false));
         msg.add(new ActionMeta(MSG_READING_CHECKPOINT, 8353925, false, false));
         msg.add(new ActionMeta(MSG_SAVE_COVER_ART, 8353919, false, true));
-        // AI & Filtering
         msg.add(new ActionMeta(MSG_AI_ACTIONS, 8353904, false, false));
         msg.add(new ActionMeta(MSG_VOICE_STT, 8353905, false, false));
         msg.add(new ActionMeta(MSG_FILTER_MESSAGE, 8353901, false, false));
-        // Inspect & Manage
         msg.add(new ActionMeta(MSG_DETAILS, 8353917, false, false));
         msg.add(new ActionMeta(MSG_SEND_READ_HERE, 8353921, false, false));
         msg.add(new ActionMeta(MSG_OUTGOING_READ_TIME, 8353903, true, false));
@@ -232,28 +296,41 @@ public final class MenuHubConfig {
         }
     }
 
+    public static final class ScopeState {
+        public final Map<String, Boolean> pinOverrides = new LinkedHashMap<>();
+        public final Map<String, Boolean> hiddenOverrides = new LinkedHashMap<>();
+        public final List<String> order = new ArrayList<>();
+        public final Map<String, KnownNativeMeta> knownNative = new LinkedHashMap<>();
+
+        public ScopeState copy() {
+            ScopeState c = new ScopeState();
+            c.pinOverrides.putAll(this.pinOverrides);
+            c.hiddenOverrides.putAll(this.hiddenOverrides);
+            c.order.addAll(this.order);
+            c.knownNative.putAll(this.knownNative);
+            return c;
+        }
+    }
+
     public static final class State {
-        public final Set<String> pinnedMainIds = new LinkedHashSet<>();
-        public final Set<String> pinnedChatIds = new LinkedHashSet<>();
-        public final Map<String, Boolean> messagePinOverrides = new LinkedHashMap<>();
-        public final Set<String> hiddenMainIds = new LinkedHashSet<>();
-        public final Set<String> hiddenChatIds = new LinkedHashSet<>();
-        public final Map<String, Boolean> messageHiddenOverrides = new LinkedHashMap<>();
-        public final List<String> mainOrder = new ArrayList<>();
-        public final List<String> chatOrder = new ArrayList<>();
-        public final List<String> messageOrder = new ArrayList<>();
+        public final ScopeState main = new ScopeState();
+        public final ScopeState chat = new ScopeState();
+        public final ScopeState message = new ScopeState();
 
         public State copy() {
             State c = new State();
-            c.pinnedMainIds.addAll(this.pinnedMainIds);
-            c.pinnedChatIds.addAll(this.pinnedChatIds);
-            c.messagePinOverrides.putAll(this.messagePinOverrides);
-            c.hiddenMainIds.addAll(this.hiddenMainIds);
-            c.hiddenChatIds.addAll(this.hiddenChatIds);
-            c.messageHiddenOverrides.putAll(this.messageHiddenOverrides);
-            c.mainOrder.addAll(this.mainOrder);
-            c.chatOrder.addAll(this.chatOrder);
-            c.messageOrder.addAll(this.messageOrder);
+            c.main.pinOverrides.putAll(this.main.pinOverrides);
+            c.main.hiddenOverrides.putAll(this.main.hiddenOverrides);
+            c.main.order.addAll(this.main.order);
+            c.main.knownNative.putAll(this.main.knownNative);
+            c.chat.pinOverrides.putAll(this.chat.pinOverrides);
+            c.chat.hiddenOverrides.putAll(this.chat.hiddenOverrides);
+            c.chat.order.addAll(this.chat.order);
+            c.chat.knownNative.putAll(this.chat.knownNative);
+            c.message.pinOverrides.putAll(this.message.pinOverrides);
+            c.message.hiddenOverrides.putAll(this.message.hiddenOverrides);
+            c.message.order.addAll(this.message.order);
+            c.message.knownNative.putAll(this.message.knownNative);
             return c;
         }
     }
@@ -280,336 +357,470 @@ public final class MenuHubConfig {
         STORE.invalidateCache();
     }
 
-    private static void normalizeState(State s) {
-        if (s == null) return;
-        s.pinnedMainIds.removeIf(id -> id == null || !MAIN_META_BY_ID.containsKey(id));
-        s.pinnedChatIds.removeIf(id -> id == null || !CHAT_META_BY_ID.containsKey(id));
-        s.messagePinOverrides.entrySet().removeIf(e ->
-                e.getKey() == null
-                        || !MESSAGE_META_BY_ID.containsKey(e.getKey())
-                        || e.getValue() == null
-                        || e.getValue() == defaultMessagePinned(e.getKey()));
-        s.hiddenMainIds.removeIf(id -> id == null || !MAIN_META_BY_ID.containsKey(id));
-        s.hiddenChatIds.removeIf(id -> id == null || !CHAT_META_BY_ID.containsKey(id));
-        s.messageHiddenOverrides.entrySet().removeIf(e ->
-                e.getKey() == null
-                        || !MESSAGE_META_BY_ID.containsKey(e.getKey())
-                        || e.getValue() == null
-                        || e.getValue() == defaultMessageHidden(e.getKey()));
-        normalizeOrder(s.mainOrder, MAIN_META_BY_ID.keySet(), MAIN_DEFAULT_ORDER);
-        normalizeOrder(s.chatOrder, CHAT_META_BY_ID.keySet(), CHAT_DEFAULT_ORDER);
-        normalizeOrder(s.messageOrder, MESSAGE_META_BY_ID.keySet(), MESSAGE_DEFAULT_ORDER);
+    public static JsonConfigStore<State> getStoreForTests() {
+        return STORE;
     }
 
-    public static <T> List<T> mergeOrder(List<T> customOrder, List<T> defaultOrder) {
-        if (defaultOrder == null) return Collections.emptyList();
-        if (customOrder == null || customOrder.isEmpty()) {
-            return new ArrayList<>(defaultOrder);
-        }
-        Set<T> valid = new LinkedHashSet<>(defaultOrder);
-        LinkedHashSet<T> merged = new LinkedHashSet<>();
-        for (T item : customOrder) {
-            if (item != null && valid.contains(item)) {
-                merged.add(item);
-            }
-        }
-        merged.addAll(defaultOrder);
-        return new ArrayList<>(merged);
+    // -------------------------------------------------------------------------
+    // Native ID helpers & validation
+    // -------------------------------------------------------------------------
+
+    public static boolean isNativeId(String id) {
+        return id != null && id.startsWith(NATIVE_PREFIX);
     }
 
-    public static <T> void normalizeOrder(
-            List<T> orderTarget, Set<T> validIds, List<T> defaultOrder) {
-        if (orderTarget == null || defaultOrder == null) return;
-        if (orderTarget.isEmpty()) return;
-        List<T> filtered = new ArrayList<>();
-        for (T item : orderTarget) {
-            if (item != null && validIds.contains(item)) {
-                filtered.add(item);
+    /** Maps paired Telegram native option IDs (Unpin -> Pin, SaveToGallery2 -> SaveToGallery). */
+    public static int canonicalNativeMsgOptionId(int optionId) {
+        if (optionId == 14) return 13;
+        if (optionId == 7) return 4;
+        return optionId;
+    }
+
+    public static String nativeMsgId(int optionId) {
+        return NATIVE_MSG_PREFIX + canonicalNativeMsgOptionId(optionId);
+    }
+
+    public static int parseNativeMsgOptionId(String id) {
+        if (id == null || !id.startsWith(NATIVE_MSG_PREFIX)) return Integer.MIN_VALUE;
+        return parseSuffixInt(id.substring(NATIVE_MSG_PREFIX.length()));
+    }
+
+    public static String nativeChatId(int menuId) {
+        return NATIVE_CHAT_PREFIX + menuId;
+    }
+
+    public static int parseNativeChatMenuId(String id) {
+        if (id == null || !id.startsWith(NATIVE_CHAT_PREFIX)) return Integer.MIN_VALUE;
+        return parseSuffixInt(id.substring(NATIVE_CHAT_PREFIX.length()));
+    }
+
+    public static String nativeMainId(String suffix) {
+        if (suffix == null) return null;
+        String trimmed = suffix.trim();
+        if (trimmed.isEmpty()) return null;
+        return NATIVE_MAIN_PREFIX + trimmed;
+    }
+
+    private static int parseSuffixInt(String suffix) {
+        if (suffix == null || suffix.isEmpty()) return Integer.MIN_VALUE;
+        try {
+            return Integer.parseInt(suffix);
+        } catch (NumberFormatException ignored) {
+            return Integer.MIN_VALUE;
+        }
+    }
+
+    /** Returns the TeleVip {@link Keys} constant for a seeded native message option ID, or {@code null}. */
+    public static String getNativeMsgOptionLabelKey(int optionId) {
+        switch (canonicalNativeMsgOptionId(optionId)) {
+            case 3: return Keys.CopyAction;
+            case 22: return Keys.MsgMenuOptCopyLink;
+            case 10: return Keys.MsgMenuOptSaveToDownloads;
+            case 11: return Keys.MsgMenuOptAddToGifs;
+            case 9: return Keys.MsgMenuOptAddToStickers;
+            case 12: return Keys.AutoForwardEditRule;
+            case 1: return Keys.AutoForwardDeleteRule;
+            case 6: return Keys.MsgMenuOptShare;
+            case 27: return Keys.MsgMenuOptViewReplies;
+            case 30: return Keys.MsgMenuOptTranscribe;
+            case 32: return Keys.MsgMenuOptViewInTopic;
+            default: return null;
+        }
+    }
+
+    public static ScopeState scopeState(State s, Scope scope) {
+        if (s == null || scope == null) return null;
+        switch (scope) {
+            case MAIN: return s.main;
+            case CHAT: return s.chat;
+            case MESSAGE: return s.message;
+            default: return null;
+        }
+    }
+
+    private static Map<String, ActionMeta> teleVipMetaMap(Scope scope) {
+        if (scope == null) return Collections.emptyMap();
+        switch (scope) {
+            case MAIN: return MAIN_META_BY_ID;
+            case CHAT: return CHAT_META_BY_ID;
+            case MESSAGE: return MESSAGE_META_BY_ID;
+            default: return Collections.emptyMap();
+        }
+    }
+
+    private static List<String> teleVipDefaultOrder(Scope scope) {
+        if (scope == null) return Collections.emptyList();
+        switch (scope) {
+            case MAIN: return MAIN_DEFAULT_ORDER;
+            case CHAT: return CHAT_DEFAULT_ORDER;
+            case MESSAGE: return MESSAGE_DEFAULT_ORDER;
+            default: return Collections.emptyList();
+        }
+    }
+
+    public static String canonicalizeId(Scope scope, String id) {
+        if (scope == null || id == null || id.isEmpty()) return null;
+        if (isNativeId(id)) {
+            switch (scope) {
+                case MESSAGE: {
+                    int optId = parseNativeMsgOptionId(id);
+                    return optId == Integer.MIN_VALUE ? null : nativeMsgId(optId);
+                }
+                case CHAT: {
+                    int menuId = parseNativeChatMenuId(id);
+                    return menuId == Integer.MIN_VALUE ? null : nativeChatId(menuId);
+                }
+                case MAIN: {
+                    if (!id.startsWith(NATIVE_MAIN_PREFIX)) return null;
+                    return nativeMainId(id.substring(NATIVE_MAIN_PREFIX.length()));
+                }
+                default:
+                    return null;
             }
         }
-        List<T> merged = mergeOrder(filtered, defaultOrder);
-        orderTarget.clear();
-        if (!merged.equals(defaultOrder)) {
-            orderTarget.addAll(merged);
+        return teleVipMetaMap(scope).containsKey(id) ? id : null;
+    }
+
+    public static boolean isValidId(Scope scope, String id) {
+        return canonicalizeId(scope, id) != null;
+    }
+
+    // -------------------------------------------------------------------------
+    // Orthogonal 3-state defaults & transitions (identical for TeleVip & native)
+    // -------------------------------------------------------------------------
+
+    public static boolean defaultPinned(Scope scope, String id) {
+        String canon = canonicalizeId(scope, id);
+        if (canon == null) return false;
+        if (isNativeId(canon)) return true;
+        ActionMeta m = teleVipMetaMap(scope).get(canon);
+        return m != null && m.defaultPinned;
+    }
+
+    public static boolean defaultHidden(Scope scope, String id) {
+        String canon = canonicalizeId(scope, id);
+        if (canon == null) return false;
+        if (isNativeId(canon)) return false;
+        ActionMeta m = teleVipMetaMap(scope).get(canon);
+        return m != null && m.defaultHidden;
+    }
+
+    public static boolean isPinned(State s, Scope scope, String id) {
+        String canon = canonicalizeId(scope, id);
+        if (canon == null) return false;
+        ScopeState ss = scopeState(s, scope);
+        if (ss != null && ss.pinOverrides.containsKey(canon)) {
+            Boolean v = ss.pinOverrides.get(canon);
+            if (v != null) return v;
         }
+        return defaultPinned(scope, canon);
+    }
+
+    public static void setPinned(State s, Scope scope, String id, boolean pinned) {
+        ScopeState ss = scopeState(s, scope);
+        String canon = canonicalizeId(scope, id);
+        if (ss == null || canon == null) return;
+        if (pinned == defaultPinned(scope, canon)) {
+            ss.pinOverrides.remove(canon);
+        } else {
+            ss.pinOverrides.put(canon, pinned);
+        }
+    }
+
+    public static boolean togglePin(State s, Scope scope, String id) {
+        boolean next = !isPinned(s, scope, id);
+        setPinned(s, scope, id, next);
+        return next;
+    }
+
+    public static boolean isHidden(State s, Scope scope, String id) {
+        String canon = canonicalizeId(scope, id);
+        if (canon == null) return false;
+        ScopeState ss = scopeState(s, scope);
+        if (ss != null && ss.hiddenOverrides.containsKey(canon)) {
+            Boolean v = ss.hiddenOverrides.get(canon);
+            if (v != null) return v;
+        }
+        return defaultHidden(scope, canon);
     }
 
     /**
-     * Moves {@code targetId} within {@code customOrderTarget} relative to {@code visibleIds}:
-     * {@code delta == -1} swaps with previous visible neighbor, {@code +1} with next,
-     * {@code Integer.MIN_VALUE} jumps before first visible, and {@code Integer.MAX_VALUE} jumps after last visible.
+     * Updates hidden state independently of pin state so restoring any item
+     * (TeleVip or Telegram native) returns it to its exact prior Pinned or In-Hub state.
      */
-    public static <T> boolean moveVisibleItem(
-            List<T> customOrderTarget,
-            List<T> defaultOrder,
-            List<T> visibleIds,
-            T targetId,
-            int delta) {
-        if (customOrderTarget == null || defaultOrder == null
-                || visibleIds == null || visibleIds.size() < 2
-                || targetId == null || delta == 0) {
+    public static void setHidden(State s, Scope scope, String id, boolean hidden) {
+        ScopeState ss = scopeState(s, scope);
+        String canon = canonicalizeId(scope, id);
+        if (ss == null || canon == null) return;
+        if (hidden == defaultHidden(scope, canon)) {
+            ss.hiddenOverrides.remove(canon);
+        } else {
+            ss.hiddenOverrides.put(canon, hidden);
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // Dynamic native discovery metadata
+    // -------------------------------------------------------------------------
+
+    /**
+     * Records observed native items for {@code scope} and returns {@code true} only when
+     * the stored metadata actually changes so steady-state menu opens skip disk writes.
+     */
+    public static boolean recordKnownNative(
+            State s, Scope scope, Map<String, KnownNativeMeta> observed) {
+        ScopeState ss = scopeState(s, scope);
+        if (ss == null || observed == null || observed.isEmpty()) return false;
+        boolean changed = false;
+        Set<String> batchIds = new HashSet<>();
+        for (Map.Entry<String, KnownNativeMeta> e : observed.entrySet()) {
+            String canon = canonicalizeId(scope, e.getKey());
+            if (canon == null || !isNativeId(canon)) continue;
+            batchIds.add(canon);
+            KnownNativeMeta incoming = e.getValue();
+            String newLabel = incoming != null ? incoming.label : "";
+            String newIcon = incoming != null ? incoming.iconName : "";
+            KnownNativeMeta existing = ss.knownNative.get(canon);
+            if (existing != null) {
+                if (newLabel.isEmpty()) newLabel = existing.label;
+                if (newIcon.isEmpty()) newIcon = existing.iconName;
+            }
+            KnownNativeMeta merged = new KnownNativeMeta(newLabel, newIcon);
+            if (!merged.equals(existing)) {
+                ss.knownNative.put(canon, merged);
+                changed = true;
+            }
+        }
+
+        if (ss.knownNative.size() > MAX_KNOWN_NATIVE_PER_SCOPE) {
+            Set<String> orderSet = new HashSet<>(ss.order);
+            Iterator<String> it = ss.knownNative.keySet().iterator();
+            while (ss.knownNative.size() > MAX_KNOWN_NATIVE_PER_SCOPE && it.hasNext()) {
+                String candidate = it.next();
+                if (batchIds.contains(candidate)
+                        || ss.pinOverrides.containsKey(candidate)
+                        || ss.hiddenOverrides.containsKey(candidate)
+                        || orderSet.contains(candidate)) {
+                    continue;
+                }
+                it.remove();
+                changed = true;
+            }
+        }
+        return changed;
+    }
+
+    // -------------------------------------------------------------------------
+    // Unified ordering, cross-interleaving, routing & customization counts
+    // -------------------------------------------------------------------------
+
+    private static List<String> buildDefaultNativeIds(
+            State s, Scope scope, List<String> liveNativeIds) {
+        LinkedHashSet<String> natives = new LinkedHashSet<>();
+        if (scope == Scope.MESSAGE) {
+            natives.addAll(SEED_NATIVE_MSG_IDS);
+        }
+        if (liveNativeIds != null) {
+            for (String raw : liveNativeIds) {
+                String canon = canonicalizeId(scope, raw);
+                if (canon != null && isNativeId(canon)) {
+                    natives.add(canon);
+                }
+            }
+        }
+        ScopeState ss = scopeState(s, scope);
+        if (ss != null) {
+            addNativeIds(scope, ss.knownNative.keySet(), natives);
+            addNativeIds(scope, ss.pinOverrides.keySet(), natives);
+            addNativeIds(scope, ss.hiddenOverrides.keySet(), natives);
+            addNativeIds(scope, ss.order, natives);
+        }
+        return new ArrayList<>(natives);
+    }
+
+    private static void addNativeIds(
+            Scope scope, java.util.Collection<String> source, Set<String> out) {
+        for (String raw : source) {
+            String canon = canonicalizeId(scope, raw);
+            if (canon != null && isNativeId(canon)) {
+                out.add(canon);
+            }
+        }
+    }
+
+    public static List<String> buildDefaultOrder(
+            State s, Scope scope, List<String> liveNativeIds) {
+        List<String> nativeDefaults = buildDefaultNativeIds(s, scope, liveNativeIds);
+        List<String> tvDefaults = teleVipDefaultOrder(scope);
+        List<String> out = new ArrayList<>(nativeDefaults.size() + tvDefaults.size());
+        out.addAll(nativeDefaults);
+        out.addAll(tvDefaults);
+        return out;
+    }
+
+    /**
+     * Merges a user's unified {@code customOrder} with {@code defaultNativeIds} and
+     * {@code defaultTeleVipIds}. Unseen native items are inserted right after the last native
+     * item already present in {@code customOrder} (or index 0 if none), while unseen TeleVip
+     * items are appended at the end.
+     */
+    public static List<String> mergeOrderWithNativeDefaults(
+            List<String> customOrder,
+            List<String> defaultNativeIds,
+            List<String> defaultTeleVipIds) {
+        List<String> natDefs = defaultNativeIds != null ? defaultNativeIds : Collections.emptyList();
+        List<String> tvDefs = defaultTeleVipIds != null ? defaultTeleVipIds : Collections.emptyList();
+        if (customOrder == null || customOrder.isEmpty()) {
+            List<String> def = new ArrayList<>(natDefs.size() + tvDefs.size());
+            def.addAll(natDefs);
+            def.addAll(tvDefs);
+            return def;
+        }
+
+        Set<String> valid = new HashSet<>(natDefs.size() + tvDefs.size());
+        valid.addAll(natDefs);
+        valid.addAll(tvDefs);
+
+        List<String> merged = new ArrayList<>(valid.size());
+        Set<String> seen = new HashSet<>(valid.size());
+        for (String id : customOrder) {
+            if (id != null && valid.contains(id) && seen.add(id)) {
+                merged.add(id);
+            }
+        }
+
+        int lastNativeIdx = -1;
+        for (int i = 0; i < merged.size(); i++) {
+            if (isNativeId(merged.get(i))) {
+                lastNativeIdx = i;
+            }
+        }
+        int insertAt = lastNativeIdx >= 0 ? lastNativeIdx + 1 : 0;
+        for (String natId : natDefs) {
+            if (natId != null && seen.add(natId)) {
+                merged.add(insertAt++, natId);
+            }
+        }
+        for (String tvId : tvDefs) {
+            if (tvId != null && seen.add(tvId)) {
+                merged.add(tvId);
+            }
+        }
+        return merged;
+    }
+
+    public static List<String> getOrderedIds(
+            State s, Scope scope, List<String> liveNativeIds) {
+        ScopeState ss = scopeState(s, scope);
+        List<String> natDefs = buildDefaultNativeIds(s, scope, liveNativeIds);
+        List<String> tvDefs = teleVipDefaultOrder(scope);
+        return mergeOrderWithNativeDefaults(ss != null ? ss.order : null, natDefs, tvDefs);
+    }
+
+    /**
+     * Moves {@code targetId} within {@code scope}'s unified order relative to {@code visibleIds}:
+     * {@code -1} swaps with previous visible neighbor, {@code +1} with next,
+     * {@code Integer.MIN_VALUE} jumps before first visible, and {@code Integer.MAX_VALUE}
+     * jumps after last visible. Clears stored custom order when it matches default order.
+     */
+    public static boolean moveItem(
+            State s,
+            Scope scope,
+            List<String> visibleIds,
+            String targetId,
+            int delta,
+            List<String> liveNativeIds) {
+        ScopeState ss = scopeState(s, scope);
+        String canonTarget = canonicalizeId(scope, targetId);
+        if (ss == null || canonTarget == null || visibleIds == null || visibleIds.size() < 2 || delta == 0) {
             return false;
         }
-        int visIdx = visibleIds.indexOf(targetId);
-        if (visIdx < 0) return false;
+        List<String> normVisible = new ArrayList<>(visibleIds.size());
+        Set<String> seenVis = new HashSet<>(visibleIds.size());
+        for (String raw : visibleIds) {
+            String c = canonicalizeId(scope, raw);
+            if (c != null && seenVis.add(c)) {
+                normVisible.add(c);
+            }
+        }
+        int visIdx = normVisible.indexOf(canonTarget);
+        if (visIdx < 0 || normVisible.size() < 2) return false;
+
         int targetVisIdx;
         if (delta == Integer.MIN_VALUE) {
             targetVisIdx = 0;
         } else if (delta == Integer.MAX_VALUE) {
-            targetVisIdx = visibleIds.size() - 1;
+            targetVisIdx = normVisible.size() - 1;
         } else {
-            targetVisIdx = Math.max(0, Math.min(visibleIds.size() - 1, visIdx + delta));
+            targetVisIdx = Math.max(0, Math.min(normVisible.size() - 1, visIdx + delta));
         }
         if (targetVisIdx == visIdx) return false;
 
-        List<T> full = mergeOrder(customOrderTarget, defaultOrder);
+        List<String> defaultNativeIds = buildDefaultNativeIds(s, scope, liveNativeIds);
+        List<String> defaultTeleVipIds = teleVipDefaultOrder(scope);
+        List<String> defaultOrder = new ArrayList<>(defaultNativeIds.size() + defaultTeleVipIds.size());
+        defaultOrder.addAll(defaultNativeIds);
+        defaultOrder.addAll(defaultTeleVipIds);
+
+        List<String> full = mergeOrderWithNativeDefaults(ss.order, defaultNativeIds, defaultTeleVipIds);
         if (delta == Integer.MIN_VALUE) {
-            T anchor = visibleIds.get(0);
-            full.remove(targetId);
+            String anchor = normVisible.get(0);
+            full.remove(canonTarget);
             int anchorPos = full.indexOf(anchor);
-            full.add(Math.max(0, anchorPos), targetId);
+            full.add(Math.max(0, anchorPos), canonTarget);
         } else if (delta == Integer.MAX_VALUE) {
-            T anchor = visibleIds.get(visibleIds.size() - 1);
-            full.remove(targetId);
+            String anchor = normVisible.get(normVisible.size() - 1);
+            full.remove(canonTarget);
             int anchorPos = full.indexOf(anchor);
-            full.add(anchorPos >= 0 ? anchorPos + 1 : full.size(), targetId);
+            full.add(anchorPos >= 0 ? anchorPos + 1 : full.size(), canonTarget);
         } else {
-            T neighbor = visibleIds.get(targetVisIdx);
-            int posA = full.indexOf(targetId);
+            String neighbor = normVisible.get(targetVisIdx);
+            int posA = full.indexOf(canonTarget);
             int posB = full.indexOf(neighbor);
             if (posA < 0 || posB < 0 || posA == posB) return false;
             Collections.swap(full, posA, posB);
         }
 
-        customOrderTarget.clear();
+        ss.order.clear();
         if (!full.equals(defaultOrder)) {
-            customOrderTarget.addAll(full);
+            ss.order.addAll(full);
         }
         return true;
     }
 
-    public static List<String> getOrderedMainIds(State s) {
-        return mergeOrder(s != null ? s.mainOrder : null, MAIN_DEFAULT_ORDER);
-    }
-
-    public static List<String> getOrderedChatIds(State s) {
-        return mergeOrder(s != null ? s.chatOrder : null, CHAT_DEFAULT_ORDER);
-    }
-
-    public static List<String> getOrderedMessageIds(State s) {
-        return mergeOrder(s != null ? s.messageOrder : null, MESSAGE_DEFAULT_ORDER);
-    }
-
-    public static boolean moveMainItem(
-            State s, List<String> visibleIds, String targetId, int delta) {
-        return s != null && moveVisibleItem(
-                s.mainOrder, MAIN_DEFAULT_ORDER, visibleIds, targetId, delta);
-    }
-
-    public static boolean moveChatItem(
-            State s, List<String> visibleIds, String targetId, int delta) {
-        return s != null && moveVisibleItem(
-                s.chatOrder, CHAT_DEFAULT_ORDER, visibleIds, targetId, delta);
-    }
-
-    public static boolean moveMessageItem(
-            State s, List<String> visibleIds, String targetId, int delta) {
-        return s != null && moveVisibleItem(
-                s.messageOrder, MESSAGE_DEFAULT_ORDER, visibleIds, targetId, delta);
-    }
-
-    public static boolean defaultMessagePinned(String id) {
-        ActionMeta m = MESSAGE_META_BY_ID.get(id);
-        return m != null && m.defaultPinned;
-    }
-
-    public static boolean defaultMessageHidden(String id) {
-        ActionMeta m = MESSAGE_META_BY_ID.get(id);
-        return m != null && m.defaultHidden;
-    }
-
-    private static void setIdInSet(
-            Set<String> target, Map<String, ActionMeta> validMeta, String id, boolean present) {
-        if (target == null || id == null || !validMeta.containsKey(id)) return;
-        if (present) {
-            target.add(id);
-        } else {
-            target.remove(id);
+    public static RoutingResult resolveRouting(
+            State s, Scope scope, List<String> liveIds, List<String> liveNativeIds) {
+        if (liveIds == null || liveIds.isEmpty()) {
+            return new RoutingResult(Collections.emptyList(), Collections.emptyList(), Collections.emptyList());
         }
-    }
-
-    public static boolean isMainPinned(State s, String id) {
-        return s != null && id != null && s.pinnedMainIds.contains(id);
-    }
-
-    public static void setMainPinned(State s, String id, boolean pinned) {
-        if (s != null) setIdInSet(s.pinnedMainIds, MAIN_META_BY_ID, id, pinned);
-    }
-
-    public static boolean toggleMainPin(State s, String id) {
-        boolean next = !isMainPinned(s, id);
-        setMainPinned(s, id, next);
-        return next;
-    }
-
-    public static boolean isMainHidden(State s, String id) {
-        return s != null && id != null && s.hiddenMainIds.contains(id);
-    }
-
-    public static void setMainHidden(State s, String id, boolean hidden) {
-        if (s == null || id == null || !MAIN_META_BY_ID.containsKey(id)) return;
-        setIdInSet(s.hiddenMainIds, MAIN_META_BY_ID, id, hidden);
-        if (hidden) {
-            setMainPinned(s, id, false);
+        State st = s != null ? s : new State();
+        LinkedHashSet<String> normLive = new LinkedHashSet<>();
+        for (String raw : liveIds) {
+            String c = canonicalizeId(scope, raw);
+            if (c != null) {
+                normLive.add(c);
+            }
         }
-    }
-
-    public static boolean isChatPinned(State s, String id) {
-        return s != null && id != null && s.pinnedChatIds.contains(id);
-    }
-
-    public static void setChatPinned(State s, String id, boolean pinned) {
-        if (s != null) setIdInSet(s.pinnedChatIds, CHAT_META_BY_ID, id, pinned);
-    }
-
-    public static boolean toggleChatPin(State s, String id) {
-        boolean next = !isChatPinned(s, id);
-        setChatPinned(s, id, next);
-        return next;
-    }
-
-    public static boolean isChatHidden(State s, String id) {
-        return s != null && id != null && s.hiddenChatIds.contains(id);
-    }
-
-    public static void setChatHidden(State s, String id, boolean hidden) {
-        if (s == null || id == null || !CHAT_META_BY_ID.containsKey(id)) return;
-        setIdInSet(s.hiddenChatIds, CHAT_META_BY_ID, id, hidden);
-        if (hidden) {
-            setChatPinned(s, id, false);
+        if (normLive.isEmpty()) {
+            return new RoutingResult(Collections.emptyList(), Collections.emptyList(), Collections.emptyList());
         }
-    }
-
-    public static boolean isMessagePinned(State s, String id) {
-        if (s != null && id != null && s.messagePinOverrides.containsKey(id)) {
-            Boolean v = s.messagePinOverrides.get(id);
-            if (v != null) return v;
+        List<String> orderedFull = getOrderedIds(st, scope, liveNativeIds);
+        Map<String, Integer> rank = new HashMap<>(orderedFull.size());
+        for (int i = 0; i < orderedFull.size(); i++) {
+            rank.put(orderedFull.get(i), i);
         }
-        return defaultMessagePinned(id);
-    }
-
-    public static void setMessagePinned(State s, String id, boolean pinned) {
-        if (s == null || id == null || !MESSAGE_META_BY_ID.containsKey(id)) return;
-        if (pinned == defaultMessagePinned(id)) {
-            s.messagePinOverrides.remove(id);
-        } else {
-            s.messagePinOverrides.put(id, pinned);
-        }
-    }
-
-    public static boolean toggleMessagePin(State s, String id) {
-        boolean next = !isMessagePinned(s, id);
-        setMessagePinned(s, id, next);
-        return next;
-    }
-
-    public static boolean isMessageHidden(State s, String id) {
-        if (s != null && id != null && s.messageHiddenOverrides.containsKey(id)) {
-            Boolean v = s.messageHiddenOverrides.get(id);
-            if (v != null) return v;
-        }
-        return defaultMessageHidden(id);
-    }
-
-    public static void setMessageHidden(State s, String id, boolean hidden) {
-        if (s == null || id == null || !MESSAGE_META_BY_ID.containsKey(id)) return;
-        if (hidden == defaultMessageHidden(id)) {
-            s.messageHiddenOverrides.remove(id);
-        } else {
-            s.messageHiddenOverrides.put(id, hidden);
-        }
-        if (hidden && !defaultMessagePinned(id)) {
-            setMessagePinned(s, id, false);
-        }
-    }
-
-    public static int countMainCustomizations(State s) {
-        if (s == null) return 0;
-        return s.pinnedMainIds.size()
-                + s.hiddenMainIds.size()
-                + (!s.mainOrder.isEmpty() ? 1 : 0);
-    }
-
-    public static void resetMainCustomizations(State s) {
-        if (s == null) return;
-        s.pinnedMainIds.clear();
-        s.hiddenMainIds.clear();
-        s.mainOrder.clear();
-    }
-
-    public static int countChatCustomizations(State s) {
-        if (s == null) return 0;
-        return s.pinnedChatIds.size()
-                + s.hiddenChatIds.size()
-                + (!s.chatOrder.isEmpty() ? 1 : 0);
-    }
-
-    public static void resetChatCustomizations(State s) {
-        if (s == null) return;
-        s.pinnedChatIds.clear();
-        s.hiddenChatIds.clear();
-        s.chatOrder.clear();
-    }
-
-    public static int countMessageCustomizations(State s, MessageMenuConfig.State msgCfg) {
-        int hubCount = s == null ? 0 : (
-                s.messagePinOverrides.size()
-                        + s.messageHiddenOverrides.size()
-                        + (!s.messageOrder.isEmpty() ? 1 : 0));
-        int nativeCount = msgCfg == null ? 0
-                : (msgCfg.hiddenNativeOptionIds.size()
-                        + msgCfg.unpinnedNativeOptionIds.size()
-                        + (!msgCfg.nativeOptionOrder.isEmpty() ? 1 : 0));
-        return hubCount + nativeCount;
-    }
-
-    public static void resetMessageCustomizations(State s, MessageMenuConfig.State msgCfg) {
-        if (s != null) {
-            s.messagePinOverrides.clear();
-            s.messageHiddenOverrides.clear();
-            s.messageOrder.clear();
-        }
-        if (msgCfg != null) {
-            msgCfg.hiddenNativeOptionIds.clear();
-            msgCfg.unpinnedNativeOptionIds.clear();
-            msgCfg.nativeOptionOrder.clear();
-        }
-    }
-
-    private static List<String> orderAvailableIds(List<String> fullOrderedIds, List<String> availableIds) {
-        if (availableIds == null || availableIds.isEmpty()) return Collections.emptyList();
-        if (fullOrderedIds == null || fullOrderedIds.isEmpty()) return availableIds;
-        Map<String, Integer> rank = new HashMap<>(fullOrderedIds.size());
-        for (int i = 0; i < fullOrderedIds.size(); i++) {
-            rank.put(fullOrderedIds.get(i), i);
-        }
-        List<String> sorted = new ArrayList<>(availableIds);
+        List<String> sorted = new ArrayList<>(normLive);
         sorted.sort((a, b) -> Integer.compare(
                 rank.getOrDefault(a, Integer.MAX_VALUE),
                 rank.getOrDefault(b, Integer.MAX_VALUE)));
-        return sorted;
-    }
 
-    public static RoutingResult resolveMainRouting(State s, List<String> availableIds) {
-        State st = s != null ? s : new State();
         List<String> direct = new ArrayList<>();
         List<String> hub = new ArrayList<>();
         List<String> hidden = new ArrayList<>();
-        for (String id : orderAvailableIds(getOrderedMainIds(st), availableIds)) {
-            if (id == null) continue;
-            if (isMainHidden(st, id)) {
+        for (String id : sorted) {
+            if (isHidden(st, scope, id)) {
                 hidden.add(id);
-            } else if (isMainPinned(st, id)) {
+            } else if (isPinned(st, scope, id)) {
                 direct.add(id);
             } else {
                 hub.add(id);
@@ -618,93 +829,188 @@ public final class MenuHubConfig {
         return new RoutingResult(direct, hub, hidden);
     }
 
-    public static RoutingResult resolveChatRouting(State s, List<String> availableIds) {
-        State st = s != null ? s : new State();
-        List<String> direct = new ArrayList<>();
-        List<String> hub = new ArrayList<>();
-        List<String> hidden = new ArrayList<>();
-        for (String id : orderAvailableIds(getOrderedChatIds(st), availableIds)) {
+    /** Returns {@code true} iff any native item appears after any TeleVip item in {@code directIds}. */
+    public static boolean hasInterleavedDirectOrder(List<String> directIds) {
+        if (directIds == null || directIds.size() < 2) return false;
+        boolean seenTeleVip = false;
+        for (String id : directIds) {
             if (id == null) continue;
-            if (isChatHidden(st, id)) {
-                hidden.add(id);
-            } else if (isChatPinned(st, id)) {
-                direct.add(id);
+            if (isNativeId(id)) {
+                if (seenTeleVip) return true;
             } else {
-                hub.add(id);
+                seenTeleVip = true;
             }
         }
-        return new RoutingResult(direct, hub, hidden);
+        return false;
     }
 
-    public static RoutingResult resolveMessageRouting(State s, List<String> availableIds) {
-        State st = s != null ? s : new State();
-        List<String> direct = new ArrayList<>();
-        List<String> hub = new ArrayList<>();
-        List<String> hidden = new ArrayList<>();
-        for (String id : orderAvailableIds(getOrderedMessageIds(st), availableIds)) {
-            if (id == null) continue;
-            if (isMessageHidden(st, id)) {
-                hidden.add(id);
-            } else if (isMessagePinned(st, id)) {
-                direct.add(id);
-            } else {
-                hub.add(id);
+    /** Consistent Hub badge/subtext count across all 3 menus: in-Hub count, else hidden, else direct. */
+    public static int resolveHubSubtextCount(RoutingResult routing) {
+        if (routing == null || routing.isEmpty()) return 0;
+        if (!routing.hubIds.isEmpty()) return routing.hubIds.size();
+        if (!routing.hiddenIds.isEmpty()) return routing.hiddenIds.size();
+        return routing.directIds.size();
+    }
+
+    public static int countCustomizations(State s, Scope scope) {
+        ScopeState ss = scopeState(s, scope);
+        if (ss == null) return 0;
+        return ss.pinOverrides.size()
+                + ss.hiddenOverrides.size()
+                + (!ss.order.isEmpty() ? 1 : 0);
+    }
+
+    /** Clears user pins, hides, and custom order while preserving discovered {@code knownNative} items. */
+    public static void resetCustomizations(State s, Scope scope) {
+        ScopeState ss = scopeState(s, scope);
+        if (ss == null) return;
+        ss.pinOverrides.clear();
+        ss.hiddenOverrides.clear();
+        ss.order.clear();
+    }
+
+    // -------------------------------------------------------------------------
+    // Normalization & JSON serialization (backward-compatible with legacy keys)
+    // -------------------------------------------------------------------------
+
+    private static void normalizeState(State s) {
+        if (s == null) return;
+        normalizeScope(Scope.MAIN, s.main);
+        normalizeScope(Scope.CHAT, s.chat);
+        normalizeScope(Scope.MESSAGE, s.message);
+    }
+
+    private static void normalizeScope(Scope scope, ScopeState ss) {
+        Map<String, Boolean> cleanPins = new LinkedHashMap<>();
+        for (Map.Entry<String, Boolean> e : ss.pinOverrides.entrySet()) {
+            String canon = canonicalizeId(scope, e.getKey());
+            Boolean val = e.getValue();
+            if (canon != null && val != null && val != defaultPinned(scope, canon)) {
+                cleanPins.put(canon, val);
             }
         }
-        return new RoutingResult(direct, hub, hidden);
+        ss.pinOverrides.clear();
+        ss.pinOverrides.putAll(cleanPins);
+
+        Map<String, Boolean> cleanHidden = new LinkedHashMap<>();
+        for (Map.Entry<String, Boolean> e : ss.hiddenOverrides.entrySet()) {
+            String canon = canonicalizeId(scope, e.getKey());
+            Boolean val = e.getValue();
+            if (canon != null && val != null && val != defaultHidden(scope, canon)) {
+                cleanHidden.put(canon, val);
+            }
+        }
+        ss.hiddenOverrides.clear();
+        ss.hiddenOverrides.putAll(cleanHidden);
+
+        Map<String, KnownNativeMeta> cleanKnown = new LinkedHashMap<>();
+        for (Map.Entry<String, KnownNativeMeta> e : ss.knownNative.entrySet()) {
+            String canon = canonicalizeId(scope, e.getKey());
+            if (canon != null && isNativeId(canon) && e.getValue() != null) {
+                cleanKnown.put(canon, e.getValue());
+            }
+        }
+        ss.knownNative.clear();
+        ss.knownNative.putAll(cleanKnown);
+
+        List<String> cleanOrder = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
+        for (String raw : ss.order) {
+            String canon = canonicalizeId(scope, raw);
+            if (canon != null && seen.add(canon)) {
+                cleanOrder.add(canon);
+            }
+        }
+        ss.order.clear();
+        if (!cleanOrder.isEmpty()) {
+            List<String> tvDefs = teleVipDefaultOrder(scope);
+            LinkedHashSet<String> natDefs = new LinkedHashSet<>();
+            if (scope == Scope.MESSAGE) natDefs.addAll(SEED_NATIVE_MSG_IDS);
+            addNativeIds(scope, ss.knownNative.keySet(), natDefs);
+            addNativeIds(scope, ss.pinOverrides.keySet(), natDefs);
+            addNativeIds(scope, ss.hiddenOverrides.keySet(), natDefs);
+            addNativeIds(scope, cleanOrder, natDefs);
+            List<String> natList = new ArrayList<>(natDefs);
+            List<String> merged = mergeOrderWithNativeDefaults(cleanOrder, natList, tvDefs);
+            List<String> defaultFull = new ArrayList<>(natList.size() + tvDefs.size());
+            defaultFull.addAll(natList);
+            defaultFull.addAll(tvDefs);
+            if (!merged.equals(defaultFull)) {
+                ss.order.addAll(merged);
+            }
+        }
     }
 
     public static String serialize(State s) {
         State st = s != null ? s : new State();
         JsonObject o = new JsonObject();
-
-        o.add("pinnedMainIds", toStringArray(st.pinnedMainIds, MAIN_META_BY_ID));
-        o.add("pinnedChatIds", toStringArray(st.pinnedChatIds, CHAT_META_BY_ID));
-
-        JsonObject msgPinObj = new JsonObject();
-        for (Map.Entry<String, Boolean> e : st.messagePinOverrides.entrySet()) {
-            String key = e.getKey();
-            Boolean val = e.getValue();
-            if (key != null && val != null && MESSAGE_META_BY_ID.containsKey(key) && val != defaultMessagePinned(key)) {
-                msgPinObj.addProperty(key, val);
-            }
-        }
-        o.add("messagePinOverrides", msgPinObj);
-
-        o.add("hiddenMainIds", toStringArray(st.hiddenMainIds, MAIN_META_BY_ID));
-        o.add("hiddenChatIds", toStringArray(st.hiddenChatIds, CHAT_META_BY_ID));
-
-        JsonObject msgHiddenObj = new JsonObject();
-        for (Map.Entry<String, Boolean> e : st.messageHiddenOverrides.entrySet()) {
-            String key = e.getKey();
-            Boolean val = e.getValue();
-            if (key != null && val != null && MESSAGE_META_BY_ID.containsKey(key) && val != defaultMessageHidden(key)) {
-                msgHiddenObj.addProperty(key, val);
-            }
-        }
-        o.add("messageHiddenOverrides", msgHiddenObj);
-        if (!st.mainOrder.isEmpty()) {
-            o.add("mainOrder", toStringArray(st.mainOrder, MAIN_META_BY_ID));
-        }
-        if (!st.chatOrder.isEmpty()) {
-            o.add("chatOrder", toStringArray(st.chatOrder, CHAT_META_BY_ID));
-        }
-        if (!st.messageOrder.isEmpty()) {
-            o.add("messageOrder", toStringArray(st.messageOrder, MESSAGE_META_BY_ID));
-        }
+        serializeScope(o, Scope.MAIN, st.main, "mainPinOverrides", "mainHiddenOverrides", "mainOrder", "knownMainNative");
+        serializeScope(o, Scope.CHAT, st.chat, "chatPinOverrides", "chatHiddenOverrides", "chatOrder", "knownChatNative");
+        serializeScope(o, Scope.MESSAGE, st.message, "messagePinOverrides", "messageHiddenOverrides", "messageOrder", "knownMessageNative");
         return o.toString();
     }
 
-    private static JsonArray toStringArray(java.util.Collection<String> ids, Map<String, ActionMeta> validMeta) {
-        JsonArray arr = new JsonArray();
-        if (ids != null) {
-            for (String id : ids) {
-                if (id != null && validMeta.containsKey(id)) {
-                    arr.add(id);
+    private static void serializeScope(
+            JsonObject out,
+            Scope scope,
+            ScopeState ss,
+            String pinKey,
+            String hiddenKey,
+            String orderKey,
+            String knownKey) {
+        if (!ss.pinOverrides.isEmpty()) {
+            JsonObject pinObj = new JsonObject();
+            for (Map.Entry<String, Boolean> e : ss.pinOverrides.entrySet()) {
+                String canon = canonicalizeId(scope, e.getKey());
+                Boolean val = e.getValue();
+                if (canon != null && val != null && val != defaultPinned(scope, canon)) {
+                    pinObj.addProperty(canon, val);
                 }
             }
+            if (pinObj.size() > 0) {
+                out.add(pinKey, pinObj);
+            }
         }
-        return arr;
+        if (!ss.hiddenOverrides.isEmpty()) {
+            JsonObject hidObj = new JsonObject();
+            for (Map.Entry<String, Boolean> e : ss.hiddenOverrides.entrySet()) {
+                String canon = canonicalizeId(scope, e.getKey());
+                Boolean val = e.getValue();
+                if (canon != null && val != null && val != defaultHidden(scope, canon)) {
+                    hidObj.addProperty(canon, val);
+                }
+            }
+            if (hidObj.size() > 0) {
+                out.add(hiddenKey, hidObj);
+            }
+        }
+        if (!ss.order.isEmpty()) {
+            JsonArray arr = new JsonArray();
+            for (String id : ss.order) {
+                String canon = canonicalizeId(scope, id);
+                if (canon != null) {
+                    arr.add(canon);
+                }
+            }
+            if (arr.size() > 0) {
+                out.add(orderKey, arr);
+            }
+        }
+        if (!ss.knownNative.isEmpty()) {
+            JsonObject knownObj = new JsonObject();
+            for (Map.Entry<String, KnownNativeMeta> e : ss.knownNative.entrySet()) {
+                String canon = canonicalizeId(scope, e.getKey());
+                KnownNativeMeta meta = e.getValue();
+                if (canon == null || !isNativeId(canon) || meta == null) continue;
+                JsonObject entry = new JsonObject();
+                if (!meta.label.isEmpty()) entry.addProperty("l", meta.label);
+                if (!meta.iconName.isEmpty()) entry.addProperty("i", meta.iconName);
+                knownObj.add(canon, entry);
+            }
+            if (knownObj.size() > 0) {
+                out.add(knownKey, knownObj);
+            }
+        }
     }
 
     public static State deserialize(String json) {
@@ -712,25 +1018,49 @@ public final class MenuHubConfig {
         JsonObject o = JsonConfigStore.parseObject(json);
         if (o == null) return s;
 
-        readStringArray(o, "pinnedMainIds", id -> setMainPinned(s, id, true));
-        readStringArray(o, "pinnedChatIds", id -> setChatPinned(s, id, true));
-        readBoolOverrides(o, "messagePinOverrides", (k, v) -> setMessagePinned(s, k, v));
+        // Legacy Main & Chat set keys
+        readStringArray(o, "pinnedMainIds", id -> setPinned(s, Scope.MAIN, id, true));
+        readStringArray(o, "hiddenMainIds", id -> setHidden(s, Scope.MAIN, id, true));
+        readStringArray(o, "pinnedChatIds", id -> setPinned(s, Scope.CHAT, id, true));
+        readStringArray(o, "hiddenChatIds", id -> setHidden(s, Scope.CHAT, id, true));
 
-        readStringArray(o, "hiddenMainIds", id -> setMainHidden(s, id, true));
-        readStringArray(o, "hiddenChatIds", id -> setChatHidden(s, id, true));
-        readBoolOverrides(o, "messageHiddenOverrides", (k, v) -> setMessageHidden(s, k, v));
+        // Unified per-scope maps, orders & knownNative catalogs
+        deserializeScope(o, s, Scope.MAIN, "mainPinOverrides", "mainHiddenOverrides", "mainOrder", "knownMainNative");
+        deserializeScope(o, s, Scope.CHAT, "chatPinOverrides", "chatHiddenOverrides", "chatOrder", "knownChatNative");
+        deserializeScope(o, s, Scope.MESSAGE, "messagePinOverrides", "messageHiddenOverrides", "messageOrder", "knownMessageNative");
 
-        readStringArray(o, "mainOrder", s.mainOrder::add);
-        readStringArray(o, "chatOrder", s.chatOrder::add);
-        readStringArray(o, "messageOrder", s.messageOrder::add);
-        normalizeOrder(s.mainOrder, MAIN_META_BY_ID.keySet(), MAIN_DEFAULT_ORDER);
-        normalizeOrder(s.chatOrder, CHAT_META_BY_ID.keySet(), CHAT_DEFAULT_ORDER);
-        normalizeOrder(s.messageOrder, MESSAGE_META_BY_ID.keySet(), MESSAGE_DEFAULT_ORDER);
+        normalizeState(s);
         return s;
     }
 
+    private static void deserializeScope(
+            JsonObject o,
+            State s,
+            Scope scope,
+            String pinKey,
+            String hiddenKey,
+            String orderKey,
+            String knownKey) {
+        ScopeState ss = scopeState(s, scope);
+        readBoolOverrides(o, pinKey, (k, v) -> setPinned(s, scope, k, v));
+        readBoolOverrides(o, hiddenKey, (k, v) -> setHidden(s, scope, k, v));
+        readStringArray(o, orderKey, ss.order::add);
+        if (o.has(knownKey) && o.get(knownKey).isJsonObject()) {
+            for (Map.Entry<String, JsonElement> e : o.getAsJsonObject(knownKey).entrySet()) {
+                String canon = canonicalizeId(scope, e.getKey());
+                if (canon == null || !isNativeId(canon)) continue;
+                JsonElement el = e.getValue();
+                if (el == null || !el.isJsonObject()) continue;
+                JsonObject obj = el.getAsJsonObject();
+                String label = (obj.has("l") && obj.get("l").isJsonPrimitive()) ? obj.get("l").getAsString() : "";
+                String iconName = (obj.has("i") && obj.get("i").isJsonPrimitive()) ? obj.get("i").getAsString() : "";
+                ss.knownNative.put(canon, new KnownNativeMeta(label, iconName));
+            }
+        }
+    }
+
     private static void readStringArray(
-            JsonObject o, String key, java.util.function.Consumer<String> consumer) {
+            JsonObject o, String key, Consumer<String> consumer) {
         if (!o.has(key) || !o.get(key).isJsonArray()) return;
         for (JsonElement el : o.getAsJsonArray(key)) {
             if (el != null && el.isJsonPrimitive() && el.getAsJsonPrimitive().isString()) {
@@ -740,7 +1070,7 @@ public final class MenuHubConfig {
     }
 
     private static void readBoolOverrides(
-            JsonObject o, String key, java.util.function.BiConsumer<String, Boolean> consumer) {
+            JsonObject o, String key, BiConsumer<String, Boolean> consumer) {
         if (!o.has(key) || !o.get(key).isJsonObject()) return;
         for (Map.Entry<String, JsonElement> e : o.getAsJsonObject(key).entrySet()) {
             JsonElement val = e.getValue();
@@ -748,9 +1078,5 @@ public final class MenuHubConfig {
                 consumer.accept(e.getKey(), val.getAsBoolean());
             }
         }
-    }
-
-    public static JsonConfigStore<State> getStoreForTests() {
-        return STORE;
     }
 }

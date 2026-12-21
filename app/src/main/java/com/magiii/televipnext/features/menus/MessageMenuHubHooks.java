@@ -18,7 +18,6 @@ import com.magiii.televipnext.features.ghost.OutgoingReadTimeHook;
 import com.magiii.televipnext.features.media.PlaybackHooks;
 import com.magiii.televipnext.features.media.SecretMediaMarkViewed;
 import com.magiii.televipnext.features.messages.menu.MessageBookmarksStore;
-import com.magiii.televipnext.features.messages.menu.MessageMenuConfig;
 import com.magiii.televipnext.features.messages.menu.MessageMenuHooks;
 import com.magiii.televipnext.features.messages.edits.EditHistory;
 import com.magiii.televipnext.features.messages.edits.LocalMessageEditHooks;
@@ -58,18 +57,37 @@ public final class MessageMenuHubHooks {
     public static final int OPTION_MESSAGE_MENU_HUB = 8353900;
     private static final int DANGER_LABEL_COLOR = 0xFFE53935;
 
+    public static final class CapturedMessageNative {
+        public final String unifiedId;
+        public final int optionId;
+        public final CharSequence rawLabel;
+        public final String label;
+        public final int iconRes;
+        public final String iconName;
+
+        public CapturedMessageNative(
+                String unifiedId,
+                int optionId,
+                CharSequence rawLabel,
+                String label,
+                int iconRes,
+                String iconName) {
+            this.unifiedId = unifiedId;
+            this.optionId = optionId;
+            this.rawLabel = rawLabel != null ? rawLabel : "";
+            this.label = label != null ? label : "";
+            this.iconRes = iconRes;
+            this.iconName = iconName != null ? iconName : "";
+        }
+    }
+
     private static final class CapturedNativeSnapshot {
         final WeakReference<Object> msgObjRef;
-        final List<MessageMenuConfig.CapturedNativeOption> hiddenNative;
-        final List<MessageMenuConfig.CapturedNativeOption> visibleNative;
+        final List<CapturedMessageNative> liveNativeOptions;
 
-        CapturedNativeSnapshot(
-                Object msgObj,
-                List<MessageMenuConfig.CapturedNativeOption> hiddenNative,
-                List<MessageMenuConfig.CapturedNativeOption> visibleNative) {
+        CapturedNativeSnapshot(Object msgObj, List<CapturedMessageNative> liveNativeOptions) {
             this.msgObjRef = new WeakReference<>(msgObj);
-            this.hiddenNative = Collections.unmodifiableList(new ArrayList<>(hiddenNative));
-            this.visibleNative = Collections.unmodifiableList(new ArrayList<>(visibleNative));
+            this.liveNativeOptions = Collections.unmodifiableList(new ArrayList<>(liveNativeOptions));
         }
     }
 
@@ -85,8 +103,7 @@ public final class MessageMenuHubHooks {
         public final boolean isOutgoing;
         public final long senderUserId;
         public final String readTimeLabel;
-        public final List<MessageMenuConfig.CapturedNativeOption> hiddenNativeOptions;
-        public final List<MessageMenuConfig.CapturedNativeOption> visibleNativeOptions;
+        public final List<CapturedMessageNative> liveNativeOptions;
 
         public MessageMenuContext(
                 Object chatFrag,
@@ -100,8 +117,7 @@ public final class MessageMenuHubHooks {
                 boolean isOutgoing,
                 long senderUserId,
                 String readTimeLabel,
-                List<MessageMenuConfig.CapturedNativeOption> hiddenNativeOptions,
-                List<MessageMenuConfig.CapturedNativeOption> visibleNativeOptions) {
+                List<CapturedMessageNative> liveNativeOptions) {
             this.chatFrag = chatFrag;
             this.rawMsgObj = rawMsgObj;
             this.account = account;
@@ -113,11 +129,8 @@ public final class MessageMenuHubHooks {
             this.isOutgoing = isOutgoing;
             this.senderUserId = senderUserId;
             this.readTimeLabel = readTimeLabel;
-            this.hiddenNativeOptions = hiddenNativeOptions != null
-                    ? Collections.unmodifiableList(hiddenNativeOptions)
-                    : Collections.emptyList();
-            this.visibleNativeOptions = visibleNativeOptions != null
-                    ? Collections.unmodifiableList(visibleNativeOptions)
+            this.liveNativeOptions = liveNativeOptions != null
+                    ? Collections.unmodifiableList(new ArrayList<>(liveNativeOptions))
                     : Collections.emptyList();
         }
     }
@@ -436,7 +449,6 @@ public final class MessageMenuHubHooks {
                 @SuppressWarnings("unchecked")
                 protected void afterMethod(MethodHookParam param) {
                     try {
-                        MessageMenuConfig.State msgCfg = MessageMenuConfig.load();
                         MenuHubConfig.State hubCfg = MenuHubConfig.load();
                         Object rawMsgObj = extractSelectedMessageObject(param);
                         if (rawMsgObj == null) return;
@@ -492,22 +504,40 @@ public final class MessageMenuHubHooks {
                             icons = null;
                         }
 
-                        // Capture live Telegram native options & prune hidden + unpinned items from outer menu
-                        List<MessageMenuConfig.CapturedNativeOption> capturedHidden = new ArrayList<>();
-                        List<MessageMenuConfig.CapturedNativeOption> capturedVisible = new ArrayList<>();
-                        MessageMenuConfig.applyNativeMenuConfig(
-                                items, options, icons, msgCfg,
-                                capturedVisible, capturedHidden);
-                        if (!msgCfg.nativeOptionOrder.isEmpty()) {
-                            MessageMenuConfig.reorderNativeOptions(
-                                    items, options, icons, msgCfg.nativeOptionOrder);
-                            MessageMenuConfig.sortCapturedNativeOptions(
-                                    capturedHidden, msgCfg.nativeOptionOrder);
-                            MessageMenuConfig.sortCapturedNativeOptions(
-                                    capturedVisible, msgCfg.nativeOptionOrder);
+                        // Dynamically capture ALL Telegram native message options (no hardcoded 17-ID allowlist)
+                        Activity appCtx = Utils.getCurrentActivity();
+                        List<CapturedMessageNative> liveNativeOptions = new ArrayList<>();
+                        List<String> liveNativeIds = new ArrayList<>();
+                        Map<String, CapturedMessageNative> liveNativeById = new LinkedHashMap<>();
+                        Map<String, MenuHubConfig.KnownNativeMeta> observed = new LinkedHashMap<>();
+
+                        int n = Math.min(items.size(), options.size());
+                        for (int i = 0; i < n; i++) {
+                            Integer optIdObj = options.get(i);
+                            if (optIdObj == null) continue;
+                            int optId = optIdObj;
+                            if (optId == OPTION_MESSAGE_MENU_HUB || ACTION_BY_OPTION_ID.containsKey(optId)) {
+                                continue;
+                            }
+                            CharSequence rawLabel = items.get(i);
+                            String label = rawLabel != null ? String.valueOf(rawLabel).trim() : "";
+                            int iconRes = (icons != null && i < icons.size() && icons.get(i) != null)
+                                    ? icons.get(i) : 0;
+                            String unifiedId = MenuHubConfig.nativeMsgId(optId);
+                            if (liveNativeById.containsKey(unifiedId)) continue;
+                            String iconName = PopupMenuStyler.resolveResourceEntryName(appCtx, iconRes);
+                            CapturedMessageNative nat = new CapturedMessageNative(
+                                    unifiedId, optId, rawLabel, label, iconRes, iconName);
+                            liveNativeOptions.add(nat);
+                            liveNativeIds.add(unifiedId);
+                            liveNativeById.put(unifiedId, nat);
+                            observed.put(unifiedId, new MenuHubConfig.KnownNativeMeta(label, iconName));
                         }
-                        lastNativeSnapshot = new CapturedNativeSnapshot(
-                                rawMsgObj, capturedHidden, capturedVisible);
+
+                        if (MenuHubConfig.recordKnownNative(hubCfg, MenuHubConfig.Scope.MESSAGE, observed)) {
+                            MenuHubConfig.save(hubCfg);
+                        }
+                        lastNativeSnapshot = new CapturedNativeSnapshot(rawMsgObj, liveNativeOptions);
 
                         ChatActivity chat = new ChatActivity(param.thisObject);
                         int rawAcc = MappedReflect.getInt(param.thisObject, "BaseFragment", "currentAccount", -1);
@@ -521,46 +551,58 @@ public final class MessageMenuHubHooks {
                         lastDialogId = dialogId;
                         lastAccount = account;
 
-                        int unpinnedNativeCount = 0;
-                        for (MessageMenuConfig.CapturedNativeOption opt : capturedVisible) {
-                            int canonicalId = MessageMenuConfig.canonicalNativeOptionId(opt.optionId);
-                            if (MessageMenuConfig.CUSTOMIZABLE_NATIVE_OPTIONS.containsKey(canonicalId)
-                                    && !MessageMenuConfig.isNativePinned(msgCfg, opt.optionId)) {
-                                unpinnedNativeCount++;
-                            }
-                        }
-
                         MessageMenuContext ctx = buildContext(
-                                param.thisObject, rawMsgObj, account, dialogId,
-                                capturedHidden, capturedVisible);
-                        MenuHubConfig.RoutingResult routing = resolveRoutingForContext(hubCfg, ctx);
+                                param.thisObject, rawMsgObj, account, dialogId, liveNativeOptions);
 
-                        boolean hasNativeBefore = !items.isEmpty();
-                        boolean attachedDividerMarker = false;
+                        List<String> liveIds = new ArrayList<>(liveNativeIds);
+                        for (MessageMenuAction action : ACTIONS) {
+                            try {
+                                if (action.isAvailable.test(ctx)) {
+                                    liveIds.add(action.id);
+                                }
+                            } catch (Throwable ignored) {}
+                        }
 
+                        MenuHubConfig.RoutingResult routing = MenuHubConfig.resolveRouting(
+                                hubCfg, MenuHubConfig.Scope.MESSAGE, liveIds, liveNativeIds);
+                        boolean interleaved = MenuHubConfig.hasInterleavedDirectOrder(routing.directIds);
+
+                        items.clear();
+                        options.clear();
+                        if (icons != null) {
+                            icons.clear();
+                        }
+
+                        boolean dividerAttached = false;
                         for (String directId : routing.directIds) {
-                            MessageMenuAction action = ACTION_BY_ID.get(directId);
-                            if (action == null || options.contains(action.optionId)) continue;
-                            boolean attachDivider = hasNativeBefore && !attachedDividerMarker;
-                            appendMenuOption(items, options, icons, action, ctx, attachDivider);
-                            if (attachDivider) {
-                                attachedDividerMarker = true;
+                            if (MenuHubConfig.isNativeId(directId)) {
+                                CapturedMessageNative nat = liveNativeById.get(directId);
+                                if (nat == null) continue;
+                                items.add(nat.rawLabel);
+                                options.add(nat.optionId);
+                                if (icons != null) {
+                                    icons.add(nat.iconRes);
+                                }
+                            } else {
+                                MessageMenuAction action = ACTION_BY_ID.get(directId);
+                                if (action == null) continue;
+                                boolean attachDivider = !interleaved && !items.isEmpty() && !dividerAttached;
+                                appendMenuOption(items, options, icons, action, ctx, attachDivider);
+                                if (attachDivider) {
+                                    dividerAttached = true;
+                                }
                             }
                         }
 
-                        if ((!routing.isEmpty() || !capturedHidden.isEmpty() || unpinnedNativeCount > 0)
-                                && !options.contains(OPTION_MESSAGE_MENU_HUB)) {
-                            int activeCount = routing.directIds.size() + routing.hubIds.size() + unpinnedNativeCount;
-                            int subtextCount = activeCount > 0
-                                    ? activeCount
-                                    : (routing.hiddenIds.size() + capturedHidden.size());
+                        if (!routing.isEmpty()) {
+                            int subtextCount = MenuHubConfig.resolveHubSubtextCount(routing);
                             String subtext = PopupMenuOrdering.formatHubSubtext(
-                                    Translator.get(Keys.MenuHubActionsCount), subtextCount, "actions");
+                                    Translator.get(Keys.MenuHubActionsCount), subtextCount, "items");
                             SpannableString hubLabel = new SpannableString(PopupMenuStyler.HUB_BRAND_TITLE);
                             hubLabel.setSpan(
                                     new PopupMenuStyler.HubItemMarker(subtext),
                                     0, hubLabel.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-                            if (hasNativeBefore && !attachedDividerMarker) {
+                            if (!items.isEmpty() && !dividerAttached) {
                                 hubLabel.setSpan(
                                         new PopupMenuStyler.DividerBeforeMarker(),
                                         0, hubLabel.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
@@ -615,16 +657,14 @@ public final class MessageMenuHubHooks {
                         if (rawMsgObj == null) return;
 
                         CapturedNativeSnapshot snap = lastNativeSnapshot;
-                        List<MessageMenuConfig.CapturedNativeOption> hiddenNative = Collections.emptyList();
-                        List<MessageMenuConfig.CapturedNativeOption> visibleNative = Collections.emptyList();
+                        List<CapturedMessageNative> liveNativeOptions = Collections.emptyList();
                         if (snap != null && snap.msgObjRef.get() == rawMsgObj) {
-                            hiddenNative = snap.hiddenNative;
-                            visibleNative = snap.visibleNative;
+                            liveNativeOptions = snap.liveNativeOptions;
                         }
 
                         // Capture frozen message context synchronously before Telegram clears selectedObject
                         final MessageMenuContext ctx = buildContext(
-                                chatFrag, rawMsgObj, account, dialogId, hiddenNative, visibleNative);
+                                chatFrag, rawMsgObj, account, dialogId, liveNativeOptions);
                         if (opt == OPTION_MESSAGE_MENU_HUB) {
                             MainThread.post(() -> {
                                 Activity act = Utils.getCurrentActivity();
@@ -674,8 +714,7 @@ public final class MessageMenuHubHooks {
             Object rawMsgObj,
             int account,
             long dialogId,
-            List<MessageMenuConfig.CapturedNativeOption> hiddenNativeOptions,
-            List<MessageMenuConfig.CapturedNativeOption> visibleNativeOptions) {
+            List<CapturedMessageNative> liveNativeOptions) {
         int msgId = MessageMenuHooks.resolveMessageId(rawMsgObj);
         String text = com.magiii.televipnext.telegram.virtuals.messenger.MessageObject.extractText(rawMsgObj);
         boolean hasMedia = MessageMenuHooks.hasDownloadableMediaInMemory(rawMsgObj);
@@ -688,38 +727,12 @@ public final class MessageMenuHubHooks {
         return new MessageMenuContext(
                 chatFrag, rawMsgObj, account, dialogId, msgId,
                 text, hasMedia, hasAudioOrVideo, isOutgoing, senderUid, readTimeLabel,
-                hiddenNativeOptions, visibleNativeOptions);
+                liveNativeOptions);
     }
 
-    private static MenuHubConfig.RoutingResult resolveRoutingForContext(
-            MenuHubConfig.State hubCfg, MessageMenuContext ctx) {
-        List<String> availableIds = new ArrayList<>();
-        for (MessageMenuAction action : resolveOrderedActions(hubCfg)) {
-            try {
-                if (action.isAvailable.test(ctx)) {
-                    availableIds.add(action.id);
-                }
-            } catch (Throwable ignored) {}
-        }
-        return MenuHubConfig.resolveMessageRouting(hubCfg, availableIds);
-    }
-
-    static List<MessageMenuAction> resolveOrderedActions(MenuHubConfig.State hubCfg) {
-        List<String> orderedIds = MenuHubConfig.getOrderedMessageIds(hubCfg);
-        List<MessageMenuAction> out = new ArrayList<>(orderedIds.size());
-        for (String id : orderedIds) {
-            MessageMenuAction action = ACTION_BY_ID.get(id);
-            if (action != null) {
-                out.add(action);
-            }
-        }
-        return out;
-    }
-
-    static List<MessageMenuAction> resolveAvailableActionsForContext(
-            MenuHubConfig.State hubCfg, MessageMenuContext ctx) {
+    static List<MessageMenuAction> resolveAvailableActionsForContext(MessageMenuContext ctx) {
         List<MessageMenuAction> out = new ArrayList<>();
-        for (MessageMenuAction action : resolveOrderedActions(hubCfg)) {
+        for (MessageMenuAction action : ACTIONS) {
             try {
                 if (action.isAvailable.test(ctx)) {
                     out.add(action);

@@ -2,28 +2,29 @@ package com.magiii.televipnext.features.menus;
 
 import android.app.Activity;
 import android.graphics.Typeface;
+import android.graphics.drawable.Drawable;
 import android.text.TextUtils;
-import android.widget.LinearLayout;
 
 import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.i18n.Translator;
 import com.magiii.televipnext.core.logging.Logger;
+import com.magiii.televipnext.core.utils.AndroidHelpers;
+import com.magiii.televipnext.design.components.UiVectorIcons;
 import com.magiii.televipnext.design.uikit.UiBottomSheet;
 import com.magiii.televipnext.design.uikit.UiDesign;
-import com.magiii.televipnext.design.uikit.UiSheetComponents;
 import com.magiii.televipnext.telegram.virtuals.actionbar.Theme;
 import com.magiii.televipnext.telegram.virtuals.messenger.LocalDialogCatalog;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 
-import com.magiii.televipnext.core.utils.AndroidHelpers;
 /**
  * Interactive quick-action and in-place customization bottom sheet opened from
- * {@code ChatActivity}'s {@code ⋮} overflow menu, with enabled and disabled items grouped inside
- * the same {@code TeleVip Next Items} section card.
+ * {@code ChatActivity}'s {@code ⋮} overflow menu. Shares {@link MenuHubSheetUi#renderUnifiedHubContent}
+ * so TeleVip Next and dynamically captured Telegram native items behave identically.
  */
 public final class ChatToolsHubSheet {
 
@@ -31,8 +32,8 @@ public final class ChatToolsHubSheet {
 
     public static void show(Activity activity, ChatMenuHubHooks.ChatMenuContext ctx) {
         if (activity == null || activity.isFinishing() || ctx == null) return;
-        List<ChatMenuHubHooks.ChatMenuAction> available = ChatMenuHubHooks.resolveAvailableActionsForContext(ctx);
-        if (available.isEmpty()) return;
+        List<MenuHubSheetUi.UnifiedHubEntry> normalItems = buildNormalEntries(ctx);
+        if (normalItems.isEmpty()) return;
 
         try {
             UiDesign.Palette p = UiDesign.Palette.of(Theme.isLight());
@@ -46,175 +47,114 @@ public final class ChatToolsHubSheet {
             final boolean[] editMode = { false };
             final Map<String, Boolean> expandState = new LinkedHashMap<>();
 
+            List<String> editLiveNativeIds = new ArrayList<>(ctx.liveNativeOptions.size());
+            for (ChatMenuHubHooks.CapturedChatNative nat : ctx.liveNativeOptions) {
+                editLiveNativeIds.add(nat.id);
+            }
+            List<MenuHubSheetUi.UnifiedHubEntry> editItems = buildEditEntries(ctx, hubHolder[0]);
+
             UiBottomSheet sheet = UiBottomSheet.create(
                     activity, p, mediumTf,
                     PopupMenuStyler.HUB_BRAND_TITLE,
                     chatTitle,
                     0.82f, 600);
 
-            renderChatHub(
-                    activity, sheet, p, mediumTf, rtl, chatTitle,
-                    ctx, hubHolder, editMode, expandState, false);
+            MenuHubSheetUi.renderUnifiedHubContent(
+                    activity, sheet, p, mediumTf, rtl,
+                    chatTitle,
+                    Translator.get(Keys.MenuHubTabChat),
+                    MenuHubConfig.Scope.CHAT,
+                    hubHolder, editMode, expandState, false,
+                    normalItems, editItems, editLiveNativeIds,
+                    null, null,
+                    () -> ChatMenuHubHooks.syncLiveChatMenu(ctx));
             sheet.present(p.light);
         } catch (Throwable t) {
             Logger.e(t);
         }
     }
 
-    private static void renderChatHub(
-            Activity activity,
-            UiBottomSheet sheet,
-            UiDesign.Palette p,
-            Typeface mediumTf,
-            boolean rtl,
-            String normalSubtitle,
-            ChatMenuHubHooks.ChatMenuContext ctx,
-            MenuHubConfig.State[] hubHolder,
-            boolean[] editMode,
-            Map<String, Boolean> expandState,
-            boolean isReRender) {
-        int savedScrollY = isReRender ? sheet.getActiveScrollY() : 0;
-        sheet.content.removeAllViews();
+    private static List<MenuHubSheetUi.UnifiedHubEntry> buildNormalEntries(
+            ChatMenuHubHooks.ChatMenuContext ctx) {
+        List<MenuHubSheetUi.UnifiedHubEntry> out = new ArrayList<>();
+        for (ChatMenuHubHooks.CapturedChatNative nat : ctx.liveNativeOptions) {
+            out.add(MenuHubSheetUi.UnifiedHubEntry.builder(
+                            nat.id, nat.label, MenuHubSheetUi.TELEGRAM_BRAND_BLUE)
+                    .directIcon(nat.iconRes)
+                    .directDrawable(nat.drawable)
+                    .icons(resolveNativeIconNames(nat.iconName), UiVectorIcons.ICON_TELEGRAM)
+                    .telegramNative(true)
+                    .onClick(() -> ChatMenuHubHooks.executeNativeChatOption(ctx, nat))
+                    .build());
+        }
+        for (ChatMenuHubHooks.ChatMenuAction action : ChatMenuHubHooks.resolveAvailableActionsForContext(ctx)) {
+            out.add(MenuHubSheetUi.UnifiedHubEntry.builder(
+                            action.id, action.resolveLabel(ctx), action.accentColor)
+                    .danger(action.danger)
+                    .badge(action.resolveBadge(ctx))
+                    .icons(action.resolveIconNames(ctx), action.vectorIcon)
+                    .onClick(() -> action.executor.accept(ctx))
+                    .build());
+        }
+        return out;
+    }
 
-        final Runnable rerender = () -> renderChatHub(
-                activity, sheet, p, mediumTf, rtl, normalSubtitle,
-                ctx, hubHolder, editMode, expandState, true);
-
-        MenuHubSheetUi.configureEditHeader(
-                sheet, p,
-                normalSubtitle,
-                editMode[0],
-                () -> {
-                    editMode[0] = !editMode[0];
-                    rerender.run();
-                });
-
-        final Runnable[] syncReset = new Runnable[1];
-        if (editMode[0]) {
-            syncReset[0] = MenuHubSheetUi.addCustomizeResetCard(
-                    activity, sheet, p, mediumTf, rtl,
-                    () -> MenuHubConfig.countChatCustomizations(hubHolder[0]) > 0,
-                    () -> {
-                        MenuHubConfig.resetChatCustomizations(hubHolder[0]);
-                        MenuHubConfig.save(hubHolder[0]);
-                        ChatMenuHubHooks.syncLiveChatMenu(ctx);
-                        rerender.run();
-                    });
+    private static List<MenuHubSheetUi.UnifiedHubEntry> buildEditEntries(
+            ChatMenuHubHooks.ChatMenuContext ctx, MenuHubConfig.State state) {
+        List<MenuHubSheetUi.UnifiedHubEntry> out = new ArrayList<>();
+        Map<String, ChatMenuHubHooks.CapturedChatNative> liveById = new LinkedHashMap<>();
+        for (ChatMenuHubHooks.CapturedChatNative nat : ctx.liveNativeOptions) {
+            liveById.put(nat.id, nat);
         }
 
-        List<ChatMenuHubHooks.ChatMenuAction> available = ChatMenuHubHooks.resolveAvailableActionsForContext(ctx);
-        List<ChatMenuHubHooks.ChatMenuAction> active = new ArrayList<>();
-        List<String> visibleIds = new ArrayList<>();
-        List<ChatMenuHubHooks.ChatMenuAction> hidden = new ArrayList<>();
-        for (ChatMenuHubHooks.ChatMenuAction action : available) {
-            if (MenuHubConfig.isChatHidden(hubHolder[0], action.id)) {
-                hidden.add(action);
-            } else {
-                active.add(action);
-                visibleIds.add(action.id);
-            }
+        LinkedHashSet<String> allNativeIds = new LinkedHashSet<>(liveById.keySet());
+        allNativeIds.addAll(state.chat.knownNative.keySet());
+        for (String k : state.chat.pinOverrides.keySet()) {
+            if (MenuHubConfig.isNativeId(k)) allNativeIds.add(k);
+        }
+        for (String k : state.chat.hiddenOverrides.keySet()) {
+            if (MenuHubConfig.isNativeId(k)) allNativeIds.add(k);
         }
 
-        String countLabel = hidden.isEmpty()
-                ? String.valueOf(active.size())
-                : (active.size() + "/" + available.size());
-        LinearLayout card = MenuHubSheetUi.createBrandGroupCard(
-                activity, p, mediumTf, rtl,
-                Translator.get(Keys.MenuHubSectionTeleVip),
-                true, 0, 0, countLabel, null);
-
-        if (!active.isEmpty()) {
-            List<MenuHubSheetUi.HubActionItem> actionItems = new ArrayList<>(active.size());
-            for (int i = 0; i < active.size(); i++) {
-                final ChatMenuHubHooks.ChatMenuAction action = active.get(i);
-                actionItems.add(MenuHubSheetUi.HubActionItem.builder(action.resolveLabel(ctx), action.accentColor)
-                        .danger(action.danger)
-                        .badge(action.resolveBadge(ctx))
-                        .icons(action.resolveIconNames(ctx), action.vectorIcon)
-                        .pinning(
-                                () -> MenuHubConfig.isChatPinned(hubHolder[0], action.id),
-                                () -> {
-                                    boolean nowPinned = MenuHubConfig.toggleChatPin(hubHolder[0], action.id);
-                                    MenuHubConfig.save(hubHolder[0]);
-                                    ChatMenuHubHooks.syncLiveChatMenu(ctx);
-                                    if (syncReset[0] != null) syncReset[0].run();
-                                    return nowPinned;
-                                })
-                        .onHide(editMode[0] ? () -> {
-                            MenuHubConfig.setChatHidden(hubHolder[0], action.id, true);
-                            MenuHubConfig.save(hubHolder[0]);
-                            ChatMenuHubHooks.syncLiveChatMenu(ctx);
-                            rerender.run();
-                        } : null)
-                        .reorder(
-                                i > 0,
-                                i + 1 < active.size(),
-                                editMode[0] ? () -> {
-                                    if (MenuHubConfig.moveChatItem(hubHolder[0], visibleIds, action.id, -1)) {
-                                        MenuHubConfig.save(hubHolder[0]);
-                                        ChatMenuHubHooks.syncLiveChatMenu(ctx);
-                                        rerender.run();
-                                    }
-                                } : null,
-                                editMode[0] ? () -> {
-                                    if (MenuHubConfig.moveChatItem(hubHolder[0], visibleIds, action.id, 1)) {
-                                        MenuHubConfig.save(hubHolder[0]);
-                                        ChatMenuHubHooks.syncLiveChatMenu(ctx);
-                                        rerender.run();
-                                    }
-                                } : null,
-                                editMode[0] ? () -> {
-                                    if (MenuHubConfig.moveChatItem(hubHolder[0], visibleIds, action.id, Integer.MIN_VALUE)) {
-                                        MenuHubConfig.save(hubHolder[0]);
-                                        ChatMenuHubHooks.syncLiveChatMenu(ctx);
-                                        rerender.run();
-                                    }
-                                } : null,
-                                editMode[0] ? () -> {
-                                    if (MenuHubConfig.moveChatItem(hubHolder[0], visibleIds, action.id, Integer.MAX_VALUE)) {
-                                        MenuHubConfig.save(hubHolder[0]);
-                                        ChatMenuHubHooks.syncLiveChatMenu(ctx);
-                                        rerender.run();
-                                    }
-                                } : null)
-                        .onClick(() -> action.executor.accept(ctx))
-                        .build());
-            }
-            MenuHubSheetUi.addActionList(activity, sheet, p, mediumTf, rtl, card, actionItems, editMode[0], false);
-        } else {
-            MenuHubSheetUi.addInlineCardHint(activity, card, p, rtl, Translator.get(Keys.MenuHubAllHiddenHint));
+        for (String id : allNativeIds) {
+            ChatMenuHubHooks.CapturedChatNative live = liveById.get(id);
+            MenuHubConfig.KnownNativeMeta meta = state.chat.knownNative.get(id);
+            int menuId = MenuHubConfig.parseNativeChatMenuId(id);
+            String label = live != null && !TextUtils.isEmpty(live.label)
+                    ? live.label
+                    : (meta != null && !TextUtils.isEmpty(meta.label)
+                            ? meta.label
+                            : ("#" + menuId));
+            String iconName = live != null && !TextUtils.isEmpty(live.iconName)
+                    ? live.iconName
+                    : (meta != null ? meta.iconName : "");
+            int iconRes = live != null ? live.iconRes : 0;
+            Drawable drawable = live != null ? live.drawable : null;
+            out.add(MenuHubSheetUi.UnifiedHubEntry.builder(
+                            id, label, MenuHubSheetUi.TELEGRAM_BRAND_BLUE)
+                    .directIcon(iconRes)
+                    .directDrawable(drawable)
+                    .icons(resolveNativeIconNames(iconName), UiVectorIcons.ICON_TELEGRAM)
+                    .telegramNative(true)
+                    .build());
         }
 
-        if (!hidden.isEmpty()) {
-            List<MenuHubSheetUi.HubActionItem> hiddenItems = new ArrayList<>(hidden.size());
-            for (ChatMenuHubHooks.ChatMenuAction action : hidden) {
-                hiddenItems.add(MenuHubSheetUi.HubActionItem.builder(action.resolveLabel(ctx), action.accentColor)
-                        .danger(action.danger)
-                        .badge(action.resolveBadge(ctx))
-                        .icons(action.resolveIconNames(ctx), action.vectorIcon)
-                        .onRestore(editMode[0] ? () -> {
-                            MenuHubConfig.setChatHidden(hubHolder[0], action.id, false);
-                            MenuHubConfig.save(hubHolder[0]);
-                            ChatMenuHubHooks.syncLiveChatMenu(ctx);
-                            rerender.run();
-                        } : null)
-                        .onClick(() -> action.executor.accept(ctx))
-                        .build());
-            }
-            MenuHubSheetUi.addInlineDisabledSection(
-                    activity, sheet, p, mediumTf, rtl, card,
-                    "chat_" + (editMode[0] ? "edit" : "normal"),
-                    hiddenItems, editMode[0], editMode[0], expandState);
+        // Edit mode includes ALL 18 TeleVip actions regardless of isAvailable
+        for (ChatMenuHubHooks.ChatMenuAction action : ChatMenuHubHooks.getRegisteredActions()) {
+            out.add(MenuHubSheetUi.UnifiedHubEntry.builder(
+                            action.id, Translator.get(action.titleKey), action.accentColor)
+                    .danger(action.danger)
+                    .icons(action.resolveIconNames(ctx), action.vectorIcon)
+                    .build());
         }
+        return out;
+    }
 
-        sheet.content.addView(card, UiSheetComponents.matchWrap());
-
-        if (!editMode[0]) {
-            MenuHubSheetUi.addPinHintFooter(activity, sheet, p);
+    private static String[] resolveNativeIconNames(String iconName) {
+        if (!TextUtils.isEmpty(iconName)) {
+            return new String[]{iconName, "msg_info"};
         }
-        if (isReRender) {
-            sheet.setActiveScrollY(savedScrollY);
-        }
+        return new String[]{"msg_info"};
     }
 
     private static String resolveSubtitle(long dialogId) {

@@ -1392,7 +1392,6 @@ public class Keys {
     public static final String DesignGreetingNewYear = "DesignGreetingNewYear";
 
     // Message Context Menu & Bookmarks
-    public static final String MessageMenuData = "MessageMenuData";
     public static final String MessageBookmarksData = "MessageBookmarksData";
     public static final String MsgMenuHideNativeHint = "MsgMenuHideNativeHint";
     public static final String MsgMenuSaveToSaved = "MsgMenuSaveToSaved";
@@ -1955,7 +1954,6 @@ public class Keys {
     public static final String MenuHubPlacePin = "MenuHubPlacePin";
     public static final String MenuHubPinned = "MenuHubPinned";
     public static final String MenuHubResetPins = "MenuHubResetPins";
-    public static final String MenuHubSectionTeleVip = "MenuHubSectionTeleVip";
     public static final String MenuHubShowAction = "MenuHubShowAction";
     public static final String AiQuickPresetsLabel = "AiQuickPresetsLabel";
     public static final String AiStopped = "AiStopped";
@@ -1973,10 +1971,7 @@ public class Keys {
     public static final String MenuHubResetDoneToast = "MenuHubResetDoneToast";
     public static final String MenuHubAllHiddenHint = "MenuHubAllHiddenHint";
     public static final String MenuHubDisabledSection = "MenuHubDisabledSection";
-    public static final String MenuHubDrawerNativeMenu = "MenuHubDrawerNativeMenu";
     public static final String MenuHubDrawerHiddenMessages = "MenuHubDrawerHiddenMessages";
-    public static final String MenuHubNativeHiddenToast = "MenuHubNativeHiddenToast";
-    public static final String MenuHubNativeRestoredToast = "MenuHubNativeRestoredToast";
     public static final String RestartPendingBanner = "RestartPendingBanner";
     public static final String SearchPopularLabel = "SearchPopularLabel";
     public static final String PerChatWallpapersData = "PerChatWallpapersData";
