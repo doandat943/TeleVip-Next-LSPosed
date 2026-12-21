@@ -322,8 +322,8 @@ public class ConfigManager {
                 ConfigPreferences.getBoolean(Keys.HideSponsoredAds), HideSponsoredAds::init));
         hideProxySponsor = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.HideProxySponsor, true,
                 ConfigPreferences.getBoolean(Keys.HideProxySponsor), HideProxySponsor::init));
-        hidePromoBanners = new ConfigItem(ConfigItem.SWITCH, Keys.HidePromoBanners,
-                ConfigPreferences.getBoolean(Keys.HidePromoBanners), HideSponsoredAds::init);
+        hidePromoBanners = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.HidePromoBanners,
+                ConfigPreferences.getBoolean(Keys.HidePromoBanners), HideSponsoredAds::init));
         hideRecommendations = new ConfigItem(ConfigItem.SWITCH, Keys.HideRecommendations,
                 ConfigPreferences.getBoolean(Keys.HideRecommendations), HideSponsoredAds::init);
         hidePremiumClutter = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.HidePremiumClutter,
@@ -443,8 +443,8 @@ public class ConfigManager {
         // =====================================================================
         // APPEARANCE: Liquid Glass & Layout
         // =====================================================================
-        customAppTitle = new ConfigItem(ConfigItem.PICKER, Keys.CustomAppTitle, false,
-                ChatListHooks::refreshLiveDialogsHeaderTitle);
+        customAppTitle = bindNative(new ConfigItem(ConfigItem.PICKER, Keys.CustomAppTitle, false,
+                ChatListHooks::refreshLiveDialogsHeaderTitle));
         built.add(customAppTitle);
 
         built.add(ConfigItem.module(Keys.ChatList, ChatListConfig::isEnabled, ChatListHooks::init));
@@ -550,8 +550,8 @@ public class ConfigManager {
                 ConfigPreferences.getBoolean(Keys.LocalPremium), TelePremium::init));
         unlimitedPinnedChats = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.UnlimitedPinnedChats,
                 ConfigPreferences.getBoolean(Keys.UnlimitedPinnedChats), LocalPinnedChats::init));
-        customDefaultFolder = new ConfigItem(ConfigItem.SWITCH, Keys.CustomDefaultFolder,
-                ConfigPreferences.getBoolean(Keys.CustomDefaultFolder), LocalFolderOrder::init);
+        customDefaultFolder = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.CustomDefaultFolder,
+                ConfigPreferences.getBoolean(Keys.CustomDefaultFolder), LocalFolderOrder::init));
         unlimitedFolders = new ConfigItem(ConfigItem.SWITCH, Keys.UnlimitedFolders,
                 ConfigPreferences.getBoolean(Keys.UnlimitedFolders), LocalUnlimitedFolders::init);
         unlimitedFavedStickers = new ConfigItem(ConfigItem.SWITCH, Keys.UnlimitedFavedStickers,

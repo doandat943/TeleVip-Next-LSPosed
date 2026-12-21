@@ -720,6 +720,11 @@ final class SettingsRowBuilder {
                         item.setStringValue(cleaned);
                         syncValueLabel.run();
                         item.run();
+                        if (!cleaned.isEmpty()) {
+                            host.nativeChipController.onTeleVipItemEnabled(item);
+                        } else {
+                            host.nativeChipController.refreshNativeChipStates();
+                        }
                         host.updateHeaderRestartIndicator();
                     })
                     .setNegativeButton(Translator.get(Keys.Cancel), null);
@@ -728,6 +733,7 @@ final class SettingsRowBuilder {
                     item.setStringValue("");
                     syncValueLabel.run();
                     item.run();
+                    host.nativeChipController.refreshNativeChipStates();
                     host.updateHeaderRestartIndicator();
                 });
             }

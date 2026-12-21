@@ -877,17 +877,60 @@ public final class NativeFeatureRegistry {
                 .nativeConfig(NativeConfigBinding.sharedPrefsBool("mainconfig", "lockPremium", false))
                 .build());
 
+        shared.put(Keys.UnlimitedPinnedChats, NativeFeatureTarget.fragment(forkSettings)
+                .resKeys("SyncPins")
+                .texts("Sync Pinned Dialogs")
+                .hint("Forkgram > Fork Settings")
+                .nativeConfig(NativeConfigBinding.sharedPrefsBool("mainconfig", "syncPins", true).inverted())
+                .build());
+
+        shared.put(Keys.HidePromoBanners, NativeFeatureTarget.fragment(forkSettings)
+                .resKeys("HideInAppHints")
+                .texts("Hide in-app hint banners")
+                .hint("Forkgram > Fork Settings")
+                .nativeConfig(NativeConfigBinding.sharedPrefsBool("mainconfig", "hideInAppHints", false))
+                .build());
+
+        shared.put(Keys.CustomDefaultFolder, NativeFeatureTarget.fragment(forkSettings)
+                .resKeys("DefaultFolder")
+                .texts("Default folder")
+                .hint("Forkgram > Fork Settings")
+                .nativeConfig(NativeConfigBinding.sharedPrefsIntDisable("mainconfig", "defaultFolderId", -1, -1))
+                .build());
+
+        shared.put(Keys.CustomAppTitle, NativeFeatureTarget.fragment(forkSettings)
+                .texts("Custom title")
+                .hint("Forkgram > Fork Settings")
+                .nativeConfig(NativeConfigBinding.sharedPrefsStringClear("mainconfig", "forkCustomTitle"))
+                .build());
+
         NativeFeatureTarget forkUpdateCheck = NativeFeatureTarget.fragment(forkSettings)
                 .resKeys("UpdateCheckInterval")
                 .texts("Update Check Interval")
                 .hint("Forkgram > Fork Settings")
                 .build();
 
+        NativeFeatureTarget modernForkTabs = NativeFeatureTarget.fragment(forkSettings)
+                .resKeys("HideContactsTab", "HideNewsTab")
+                .texts("Hide Contacts tab", "Hide News tab")
+                .hint("Forkgram > Fork Settings")
+                .build();
+
+        NativeFeatureTarget classicForkTabs = NativeFeatureTarget.fragment(forkSettings)
+                .resKeys("ShowBottomTabs", "HideContactsTab", "HideNewsTab")
+                .texts("Show bottom tabs", "Hide Contacts tab", "Hide News tab")
+                .hint("Forkgram > Fork Settings")
+                .build();
+
         Map<String, NativeFeatureTarget> modernFork = new HashMap<>(shared);
         modernFork.put(Keys.HideUpdateApp, forkUpdateCheck);
+        modernFork.put(Keys.BottomBarTabs, modernForkTabs);
+
+        Map<String, NativeFeatureTarget> classicFork = new HashMap<>(shared);
+        classicFork.put(Keys.BottomBarTabs, classicForkTabs);
 
         registerShared(modernFork, ClientManager.Client.forkgram, ClientManager.Client.forkgramBeta);
-        registerShared(shared, ClientManager.Client.ForkgramClassic);
+        registerShared(classicFork, ClientManager.Client.ForkgramClassic);
     }
 
     // =========================================================================

@@ -97,6 +97,10 @@ public final class NativeMutualExclusionEngine {
             return item.getEnabledActiveSwitchChildCount() > 0;
         }
         if (type == ConfigItem.PICKER) {
+            if (Keys.CustomAppTitle.equals(item.getKey())) {
+                String s = item.getStringValue();
+                return s != null && !s.trim().isEmpty();
+            }
             return item.getIntValue() > 0;
         }
         if (type == ConfigItem.MODULE) {
@@ -192,8 +196,14 @@ public final class NativeMutualExclusionEngine {
             return changed;
         }
         if (type == ConfigItem.PICKER) {
-            if (item.getIntValue() <= 0) return false;
-            item.setIntValue(0);
+            if (Keys.CustomAppTitle.equals(item.getKey())) {
+                String s = item.getStringValue();
+                if (s == null || s.trim().isEmpty()) return false;
+                item.setStringValue("");
+            } else {
+                if (item.getIntValue() <= 0) return false;
+                item.setIntValue(0);
+            }
             if (runHooks) {
                 item.run();
                 FeatureHookBootstrapper.refreshLiveUiForKey(item.getKey());

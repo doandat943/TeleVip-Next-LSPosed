@@ -497,4 +497,80 @@ public class ConfigItemNativeOverrideTest {
                     NativeFeatureRegistry.resolve(c, Keys.FilterZalgoText));
         }
     }
+
+    @Test
+    public void forkgramFamilyResolvesVerifiedNativeSettings() {
+        NativeFeatureTarget classicTabs = NativeFeatureRegistry.resolve(
+                ClientManager.Client.ForkgramClassic, Keys.BottomBarTabs);
+        assertNotNull(classicTabs);
+        assertEquals("ShowBottomTabs", classicTabs.rowStringResKeys[0]);
+        assertEquals("HideContactsTab", classicTabs.rowStringResKeys[1]);
+        assertEquals("HideNewsTab", classicTabs.rowStringResKeys[2]);
+        assertNull(classicTabs.nativeConfigBinding);
+
+        for (ClientManager.Client modern : new ClientManager.Client[]{
+                ClientManager.Client.forkgram, ClientManager.Client.forkgramBeta}) {
+            NativeFeatureTarget modernTabs = NativeFeatureRegistry.resolve(modern, Keys.BottomBarTabs);
+            assertNotNull(modernTabs);
+            assertEquals("HideContactsTab", modernTabs.rowStringResKeys[0]);
+            assertEquals("HideNewsTab", modernTabs.rowStringResKeys[1]);
+            assertNull(modernTabs.nativeConfigBinding);
+            assertNotNull(NativeFeatureRegistry.resolve(modern, Keys.HideUpdateApp));
+        }
+        assertNull(NativeFeatureRegistry.resolve(ClientManager.Client.ForkgramClassic, Keys.HideUpdateApp));
+
+        for (ClientManager.Client c : new ClientManager.Client[]{
+                ClientManager.Client.forkgram,
+                ClientManager.Client.forkgramBeta,
+                ClientManager.Client.ForkgramClassic}) {
+            NativeFeatureTarget pins = NativeFeatureRegistry.resolve(c, Keys.UnlimitedPinnedChats);
+            assertNotNull(pins);
+            assertNotNull(pins.nativeConfigBinding);
+            assertEquals("syncPins", pins.nativeConfigBinding.prefKey);
+            assertTrue(pins.nativeConfigBinding.defaultValue);
+            assertTrue(pins.nativeConfigBinding.inverted);
+
+            NativeFeatureTarget banners = NativeFeatureRegistry.resolve(c, Keys.HidePromoBanners);
+            assertNotNull(banners);
+            assertNotNull(banners.nativeConfigBinding);
+            assertEquals("hideInAppHints", banners.nativeConfigBinding.prefKey);
+            assertFalse(banners.nativeConfigBinding.defaultValue);
+
+            NativeFeatureTarget folder = NativeFeatureRegistry.resolve(c, Keys.CustomDefaultFolder);
+            assertNotNull(folder);
+            assertNotNull(folder.nativeConfigBinding);
+            assertEquals("defaultFolderId", folder.nativeConfigBinding.prefKey);
+            assertEquals(-1, folder.nativeConfigBinding.offIntValue);
+
+            NativeFeatureTarget title = NativeFeatureRegistry.resolve(c, Keys.CustomAppTitle);
+            assertNotNull(title);
+            assertNotNull(title.nativeConfigBinding);
+            assertEquals("forkCustomTitle", title.nativeConfigBinding.prefKey);
+            assertEquals(NativeConfigBinding.Kind.SHARED_PREFS_STRING_CLEAR, title.nativeConfigBinding.kind);
+        }
+
+        // String-backed CustomAppTitle picker participates cleanly in mutual exclusion
+        NativeFeatureTarget titleTarget = NativeFeatureRegistry.resolve(
+                ClientManager.Client.ForkgramClassic, Keys.CustomAppTitle);
+        final String[] customTitleVal = {"My Telegram"};
+        ConfigItem titleItem = new ConfigItem(ConfigItem.PICKER, Keys.CustomAppTitle) {
+            @Override
+            public String getStringValue() {
+                return customTitleVal[0];
+            }
+
+            @Override
+            public void setStringValue(String value) {
+                customTitleVal[0] = value;
+            }
+        }.setNativeTarget(titleTarget);
+
+        assertTrue(NativeMutualExclusionEngine.isItemActive(titleItem));
+        ConfigManager.setAllowNativeClientFeatures(false);
+        Set<String> disabled = ConfigManager.reconcileMutualExclusion(
+                Collections.singletonList(titleItem), t -> Boolean.TRUE);
+        assertTrue(disabled.contains(Keys.CustomAppTitle));
+        assertEquals("", customTitleVal[0]);
+        assertFalse(NativeMutualExclusionEngine.isItemActive(titleItem));
+    }
 }
