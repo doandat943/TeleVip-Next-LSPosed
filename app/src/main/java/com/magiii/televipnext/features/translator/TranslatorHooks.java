@@ -844,7 +844,7 @@ public final class TranslatorHooks {
 
             List<String> contextLines = null;
             if (isChatBatch
-                    && TranslatorConfig.PROVIDER_OPENAI.equals(effectiveState.provider)
+                    && TranslatorConfig.PROVIDER_AI.equals(effectiveState.provider)
                     && effectiveState.contextWindow > 0
                     && !PrivacyContext.isExternalAiBlocked(account, dialogId)) {
                 int minId = Integer.MAX_VALUE;
@@ -932,7 +932,7 @@ public final class TranslatorHooks {
 
     private static boolean isLocalTranslationEndpoint(State st) {
         if (st == null) return false;
-        if (TranslatorConfig.PROVIDER_OPENAI.equals(st.provider)) {
+        if (TranslatorConfig.PROVIDER_AI.equals(st.provider)) {
             AiResolvedModel active = TranslatorEngine.resolveTranslationAiModel(st);
             return active != null && active.isLocalEndpoint();
         }
@@ -2005,7 +2005,7 @@ public final class TranslatorHooks {
                             id.account, finalSrcText, finalSrcSpans, effectiveTargetLang, effectiveState, localOnly);
                 } else {
                     List<String> contextLines = null;
-                    if (TranslatorConfig.PROVIDER_OPENAI.equals(effectiveState.provider)
+                    if (TranslatorConfig.PROVIDER_AI.equals(effectiveState.provider)
                             && effectiveState.contextWindow > 0
                             && !PrivacyContext.isExternalAiBlocked(id.account, id.dialogId)) {
                         contextLines = collectRecentContext(
@@ -2198,7 +2198,7 @@ public final class TranslatorHooks {
         State state = TranslatorConfig.getState();
         String targetLangCode = ChatTranslatePrefs.resolveIncomingLang(account, dialogId, state);
         String targetLangName = TranslatorConfig.resolveLanguagePromptName(targetLangCode);
-        String customPrompt = state.openaiPrompt != null ? state.openaiPrompt.trim() : "";
+        String customPrompt = state.aiPrompt != null ? state.aiPrompt.trim() : "";
         Activity activity = resolveActivityForView(cell);
         if (activity == null || activity.isFinishing()) return;
         Object chatFrag = ActiveChatTracker.getChatFragmentForDialog(dialogId);

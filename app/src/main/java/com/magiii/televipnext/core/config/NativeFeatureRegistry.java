@@ -443,7 +443,7 @@ public final class NativeFeatureRegistry {
         put(c, Keys.DisablePredictiveBack, nagramNa(general, "DisablePredictiveBackAnimation",
                 "Disable Predictive Back Animation", "Nagram > General"));
 
-        put(c, Keys.BypassPlayStoreRestrictions, nagramNeko(experimental, "ignoreContentRestrictions",
+        put(c, Keys.BypassClientRestrictions, nagramNeko(experimental, "ignoreContentRestrictions",
                 "Ignore content restrictions", "Nagram > Experimental"));
 
         put(c, Keys.UnlimitedPinnedChats, nagramNeko(experimental, "UnlimitedPinnedDialogs",
@@ -713,7 +713,7 @@ public final class NativeFeatureRegistry {
                         .withStaticCache(NativeMappingKeys.NEKO_DOWNLOAD_SPEED_BOOST))
                 .build());
 
-        put(c, Keys.BypassPlayStoreRestrictions, NativeFeatureTarget.fragment(experimental)
+        put(c, Keys.BypassClientRestrictions, NativeFeatureTarget.fragment(experimental)
                 .nativeScroll(NativeScrollMode.NEKOGRAM_SCROLL_TO_ROW, "contentRestriction")
                 .resKeys("IgnoreContentRestriction")
                 .texts("Ignore content restriction")

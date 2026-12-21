@@ -25,7 +25,7 @@ import java.util.function.Predicate;
  */
 public final class MessageFilterConfig {
 
-    public static final int SCHEMA_VERSION = 2;
+    public static final int SCHEMA_VERSION = 1;
     public static final int MAX_RULES = 500;
     public static final int MAX_SHADOW_BANS = 500;
 

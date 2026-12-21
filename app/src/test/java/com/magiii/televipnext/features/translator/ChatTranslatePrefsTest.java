@@ -37,7 +37,7 @@ public class ChatTranslatePrefsTest {
     @Test
     public void roundTripsFullPerChatOverrideWithProviderAndAiModel() {
         ChatTranslatePrefs.Entry entry = new ChatTranslatePrefs.Entry(
-                "en", "vi", TranslatorConfig.PROVIDER_OPENAI, "prov_1", "gpt-5-mini");
+                "en", "vi", TranslatorConfig.PROVIDER_AI, "prov_1", "gpt-5-mini");
         assertTrue(entry.hasIncomingOrEngineOverride());
         assertEquals(new AiModelRef("prov_1", "gpt-5-mini"), entry.getAiModelRef());
 
@@ -50,7 +50,7 @@ public class ChatTranslatePrefsTest {
         assertNotNull(out);
         assertEquals("en", out.lang);
         assertEquals("vi", out.inLang);
-        assertEquals(TranslatorConfig.PROVIDER_OPENAI, out.provider);
+        assertEquals(TranslatorConfig.PROVIDER_AI, out.provider);
         assertEquals(new AiModelRef("prov_1", "gpt-5-mini"), out.getAiModelRef());
     }
 

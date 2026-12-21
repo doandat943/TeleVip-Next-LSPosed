@@ -621,13 +621,13 @@ public class Keys {
     public static final String TranslatorBingDesc = "TranslatorBingDesc";
     public static final String TranslatorYandexDesc = "TranslatorYandexDesc";
     public static final String TranslatorDeepLDesc = "TranslatorDeepLDesc";
-    public static final String TranslatorOpenAIDesc = "TranslatorOpenAIDesc";
+    public static final String TranslatorAiDesc = "TranslatorAiDesc";
     public static final String TranslatorSectionCredentials = "TranslatorSectionCredentials";
     public static final String TranslatorApiKeyLabel = "TranslatorApiKeyLabel";
     public static final String TranslatorDeepLKeyHint = "TranslatorDeepLKeyHint";
     public static final String TranslatorDeepLUrlLabel = "TranslatorDeepLUrlLabel";
     public static final String TranslatorDeepLUrlHint = "TranslatorDeepLUrlHint";
-    public static final String TranslatorOpenAIPromptLabel = "TranslatorOpenAIPromptLabel";
+    public static final String TranslatorAiPromptLabel = "TranslatorAiPromptLabel";
     public static final String TranslatorSaveConfig = "TranslatorSaveConfig";
     public static final String TranslatorConfigSaved = "TranslatorConfigSaved";
     public static final String TranslatorSectionOptions = "TranslatorSectionOptions";
@@ -814,7 +814,7 @@ public class Keys {
     public static final String ConfirmSendVoice = "ConfirmSendVoice";
     public static final String ConfirmSendRoundVideo = "ConfirmSendRoundVideo";
     public static final String ConfirmSendCall = "ConfirmSendCall";
-    public static final String ConfirmSendPaidReaction = "ConfirmSendPaidReaction";
+    public static final String ConfirmSendReaction = "ConfirmSendReaction";
     public static final String ConfirmSendPaidReactionMessage = "ConfirmSendPaidReactionMessage";
     public static final String ConfirmSendPaidReactionMessageGeneric = "ConfirmSendPaidReactionMessageGeneric";
     public static final String ConfirmSendBotCommand = "ConfirmSendBotCommand";
@@ -1130,7 +1130,6 @@ public class Keys {
 
     public static final String TranslatorAiCoreTitle = "TranslatorAiCoreTitle";
     public static final String TranslatorConfigureAi = "TranslatorConfigureAi";
-    public static final String TranslatorActiveProfile = "TranslatorActiveProfile";
     public static final String TranslatorBilingualMode = "TranslatorBilingualMode";
     public static final String TranslatorBilingualModeDesc = "TranslatorBilingualModeDesc";
     public static final String TranslatorAlwaysShow = "TranslatorAlwaysShow";
@@ -1172,14 +1171,11 @@ public class Keys {
     public static final String AiInsertQuote = "AiInsertQuote";
     public static final String AiFollowUpHint = "AiFollowUpHint";
     public static final String AiSend = "AiSend";
-    public static final String AiContextPreview = "AiContextPreview";
     public static final String AiErrorPrefix = "AiErrorPrefix";
     public static final String AiNotConfiguredTitle = "AiNotConfiguredTitle";
     public static final String AiNotConfiguredDesc = "AiNotConfiguredDesc";
     public static final String AiOpenPlatform = "AiOpenPlatform";
     public static final String AiCitationsLabel = "AiCitationsLabel";
-    public static final String AiMetaTokens = "AiMetaTokens";
-    public static final String AiMetaLatency = "AiMetaLatency";
 
     // AI Action Registry & Message AI Menu
     public static final String AiActionsData = "AiActionsData";
@@ -1289,7 +1285,6 @@ public class Keys {
     public static final String AiToolDiscoveredCount = "AiToolDiscoveredCount";
 
     // Inline Per-Turn Controls & Context Attachment Chips
-    public static final String AiInlineParams = "AiInlineParams";
     public static final String AiSessionParamsTitle = "AiSessionParamsTitle";
     public static final String AiSessionParamsReset = "AiSessionParamsReset";
     public static final String AiContextAttachedTitle = "AiContextAttachedTitle";
@@ -1486,7 +1481,7 @@ public class Keys {
     // Privacy, Restrictions, Burn-After-Reading & Call Info
     public static final String SuppressLanguagePopup = "SuppressLanguagePopup";
     public static final String QuietContactsNag = "QuietContactsNag";
-    public static final String BypassPlayStoreRestrictions = "BypassPlayStoreRestrictions";
+    public static final String BypassClientRestrictions = "BypassClientRestrictions";
     public static final String ShowCallPeerInfo = "ShowCallPeerInfo";
     public static final String CallPeerInfoTitle = "CallPeerInfoTitle";
     public static final String CallPeerInfoCopy = "CallPeerInfoCopy";
@@ -1546,7 +1541,6 @@ public class Keys {
     public static final String ExportFormatHtml = "ExportFormatHtml";
     public static final String ExportFormatJson = "ExportFormatJson";
     public static final String ExportLimitCustom = "ExportLimitCustom";
-    public static final String ExportLimitCustomTitle = "ExportLimitCustomTitle";
     public static final String ExportLimitCustomHint = "ExportLimitCustomHint";
     public static final String ExportTimeRangeLabel = "ExportTimeRangeLabel";
     public static final String ExportTimeRangeAll = "ExportTimeRangeAll";
@@ -1788,8 +1782,8 @@ public class Keys {
     public static final String PrivacyShieldCameraRearLensDesc = "PrivacyShieldCameraRearLensDesc";
     public static final String PrivacyShieldDontShareNumber = "PrivacyShieldDontShareNumber";
     public static final String PrivacyShieldDontShareNumberDesc = "PrivacyShieldDontShareNumberDesc";
-    public static final String PrivacyShieldDontNotifyContacts = "PrivacyShieldDontNotifyContacts";
-    public static final String PrivacyShieldDontNotifyContactsDesc = "PrivacyShieldDontNotifyContactsDesc";
+    public static final String PrivacyShieldBlockContactSync = "PrivacyShieldBlockContactSync";
+    public static final String PrivacyShieldBlockContactSyncDesc = "PrivacyShieldBlockContactSyncDesc";
     public static final String PrivacyShieldBypassEmulator = "PrivacyShieldBypassEmulator";
     public static final String PrivacyShieldBypassEmulatorDesc = "PrivacyShieldBypassEmulatorDesc";
     public static final String PrivacyShieldPowerOffAccounts = "PrivacyShieldPowerOffAccounts";
@@ -1943,8 +1937,6 @@ public class Keys {
     public static final String AiContextFilterAll = "AiContextFilterAll";
     public static final String AiContextFilterSender = "AiContextFilterSender";
     public static final String AiContextCustomCount = "AiContextCustomCount";
-    public static final String AiContextCustomCountValue = "AiContextCustomCountValue";
-    public static final String AiContextCustomCountTitle = "AiContextCustomCountTitle";
     public static final String AiContextCustomCountHint = "AiContextCustomCountHint";
     public static final String AiCatchupSenderFilterLabel = "AiCatchupSenderFilterLabel";
     public static final String AiVoiceAnthropicUnsupported = "AiVoiceAnthropicUnsupported";
@@ -2148,19 +2140,11 @@ public class Keys {
     public static final String DeleteAllFromSelfConfirmTitle = "DeleteAllFromSelfConfirmTitle";
     public static final String DeleteAllFromSelfConfirmBody = "DeleteAllFromSelfConfirmBody";
     public static final String DeleteAllFromSelfConfirmBodyTopic = "DeleteAllFromSelfConfirmBodyTopic";
-    public static final String DeleteAllFromSelfConfirmBodyBefore = "DeleteAllFromSelfConfirmBodyBefore";
-    public static final String DeleteAllFromSelfConfirmBodyBeforeTopic = "DeleteAllFromSelfConfirmBodyBeforeTopic";
     public static final String DeleteAllFromSelfConfirmBodyRange = "DeleteAllFromSelfConfirmBodyRange";
     public static final String DeleteAllFromSelfConfirmBodyRangeTopic = "DeleteAllFromSelfConfirmBodyRangeTopic";
     public static final String DeleteAllFromSelfAdminFast = "DeleteAllFromSelfAdminFast";
     public static final String DeleteAllFromSelfAdminFastDesc = "DeleteAllFromSelfAdminFastDesc";
-    public static final String DeleteAllFromSelfBefore = "DeleteAllFromSelfBefore";
-    public static final String DeleteAllFromSelfBeforeChange = "DeleteAllFromSelfBeforeChange";
     public static final String DeleteAllFromSelfBeforeAll = "DeleteAllFromSelfBeforeAll";
-    public static final String DeleteAllFromSelfBeforeDay = "DeleteAllFromSelfBeforeDay";
-    public static final String DeleteAllFromSelfBeforeWeek = "DeleteAllFromSelfBeforeWeek";
-    public static final String DeleteAllFromSelfBeforeMonth = "DeleteAllFromSelfBeforeMonth";
-    public static final String DeleteAllFromSelfBeforeCustom = "DeleteAllFromSelfBeforeCustom";
     public static final String DeleteAllFromSelfConfirmBtn = "DeleteAllFromSelfConfirmBtn";
     public static final String DeleteAllFromSelfSearching = "DeleteAllFromSelfSearching";
     public static final String DeleteAllFromSelfDeleting = "DeleteAllFromSelfDeleting";

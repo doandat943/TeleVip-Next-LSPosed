@@ -48,7 +48,6 @@ import java.util.Set;
 public final class SettingsBackupCodec {
 
     public static final String FORMAT_ID = "televipnext_settings";
-    public static final String LEGACY_FORMAT_ID = "televip_settings";
     public static final int SCHEMA_VERSION = 1;
     public static final int MAX_JSON_BYTES = 2 * 1024 * 1024;
 
@@ -168,7 +167,7 @@ public final class SettingsBackupCodec {
         allow(Keys.ConfirmSendVoice, ValueType.BOOLEAN, CAT_CHATS);
         allow(Keys.ConfirmSendRoundVideo, ValueType.BOOLEAN, CAT_CHATS);
         allow(Keys.ConfirmSendCall, ValueType.BOOLEAN, CAT_CHATS);
-        allow(Keys.ConfirmSendPaidReaction, ValueType.BOOLEAN, CAT_CHATS);
+        allow(Keys.ConfirmSendReaction, ValueType.BOOLEAN, CAT_CHATS);
         allow(Keys.ConfirmSendBotCommand, ValueType.BOOLEAN, CAT_CHATS);
         allow(Keys.AutoSplit, ValueType.BOOLEAN, CAT_CHATS);
         allow(Keys.AutoSplitData, ValueType.STRING, CAT_CHATS);
@@ -236,7 +235,7 @@ public final class SettingsBackupCodec {
         allow(Keys.UnlimitedFavedStickers, ValueType.BOOLEAN, CAT_TOOLS);
         allow(Keys.UnlimitedFolders, ValueType.BOOLEAN, CAT_TOOLS);
         allow(Keys.UnlimitedPinnedChats, ValueType.BOOLEAN, CAT_TOOLS);
-        allow(Keys.BypassPlayStoreRestrictions, ValueType.BOOLEAN, CAT_TOOLS);
+        allow(Keys.BypassClientRestrictions, ValueType.BOOLEAN, CAT_TOOLS);
         allow(Keys.DownloadSpeed + "Int", ValueType.INT, CAT_TOOLS);
         allow(Keys.UploadSpeed + "Int", ValueType.INT, CAT_TOOLS);
         allow(Keys.SequentialDownloads, ValueType.BOOLEAN, CAT_TOOLS);
@@ -565,10 +564,10 @@ public final class SettingsBackupCodec {
         }
 
         String format = getString(root, "format", "");
-        if ("televipnext_vault".equals(format) || "televip_vault".equals(format)) {
+        if ("televipnext_vault".equals(format)) {
             return ParseResult.invalid(true, false);
         }
-        if (!FORMAT_ID.equals(format) && !LEGACY_FORMAT_ID.equals(format)) {
+        if (!FORMAT_ID.equals(format)) {
             return ParseResult.invalid(false, false);
         }
 
@@ -1144,7 +1143,7 @@ public final class SettingsBackupCodec {
         obj.addProperty("auto_fallback", state.autoFallback);
         obj.addProperty("target_lang_override", state.targetLangOverride);
         obj.addProperty("deepl_custom_url", state.deeplCustomUrl);
-        obj.addProperty("openai_prompt", state.openaiPrompt);
+        obj.addProperty("ai_prompt", state.aiPrompt);
         obj.addProperty("bilingual_mode", state.bilingualMode);
         obj.addProperty("always_show_translate", state.alwaysShowTranslate);
         obj.addProperty("context_window", state.contextWindow);
@@ -1163,23 +1162,17 @@ public final class SettingsBackupCodec {
 
     private static TranslatorConfig.State parsePortableTranslator(JsonObject obj) {
         TranslatorConfig.State s = new TranslatorConfig.State();
-        int ver = getInt(obj, "schema_version", 1);
         s.enabled = getBoolean(obj, "enabled", false);
         s.provider = getString(obj, "provider", TranslatorConfig.PROVIDER_GOOGLE);
         s.autoFallback = getBoolean(obj, "auto_fallback", true);
         s.targetLangOverride = getString(obj, "target_lang_override", "");
         s.deeplCustomUrl = getString(obj, "deepl_custom_url", "");
-        s.openaiPrompt = getString(obj, "openai_prompt", "");
+        s.aiPrompt = getString(obj, "ai_prompt", "");
         s.bilingualMode = getBoolean(obj, "bilingual_mode", false);
         s.alwaysShowTranslate = getBoolean(obj, "always_show_translate", false);
         s.contextWindow = getInt(obj, "context_window", 5);
-        boolean legacyFallbackDefault = (ver < 2 && s.enabled);
-        s.forceGlobalTranslate = getBoolean(obj, "force_global_translate", legacyFallbackDefault);
-        s.showComposeTranslateButton = getBoolean(obj, "show_compose_translate_button", legacyFallbackDefault);
-        if (ver < 2 && !s.enabled) {
-            s.forceGlobalTranslate = false;
-            s.showComposeTranslateButton = false;
-        }
+        s.forceGlobalTranslate = getBoolean(obj, "force_global_translate", false);
+        s.showComposeTranslateButton = getBoolean(obj, "show_compose_translate_button", false);
         s.bubbleTranslateEnabled = getBoolean(obj, "bubble_translate_enabled", false);
         s.bubbleTranslateOutgoing = getBoolean(obj, "bubble_translate_outgoing", false);
         s.bubbleTranslateHoldMs = getInt(obj, "bubble_translate_hold_ms", 450);

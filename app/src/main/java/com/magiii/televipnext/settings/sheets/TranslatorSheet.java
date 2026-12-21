@@ -77,7 +77,7 @@ public final class TranslatorSheet {
     private static final UiOptionSpec OPT_CONFIGURE_AI =
             UiOptionSpec.of("ConfigureAi", Keys.TranslatorConfigureAi);
     private static final UiOptionSpec OPT_AI_PROMPT =
-            UiOptionSpec.of("AiPrompt", Keys.TranslatorOpenAIPromptLabel);
+            UiOptionSpec.of("AiPrompt", Keys.TranslatorAiPromptLabel);
     private static final UiOptionSpec OPT_TARGET_LANG =
             UiOptionSpec.of("TargetLang", Keys.TranslatorTargetLang);
     private static final UiOptionSpec OPT_BILINGUAL_MODE =
@@ -178,7 +178,7 @@ public final class TranslatorSheet {
             final State working = TranslatorConfig.getMutableCopy();
             final EditText[] deeplKeyEtRef = new EditText[1];
             final EditText[] deeplUrlEtRef = new EditText[1];
-            final EditText[] openaiPromptEtRef = new EditText[1];
+            final EditText[] aiPromptEtRef = new EditText[1];
 
             java.util.function.BooleanSupplier captureCredentialEdits = () -> {
                 boolean changed = false;
@@ -190,9 +190,9 @@ public final class TranslatorSheet {
                     String v = deeplUrlEtRef[0].getText().toString().trim();
                     if (!v.equals(working.deeplCustomUrl)) { working.deeplCustomUrl = v; changed = true; }
                 }
-                if (openaiPromptEtRef[0] != null) {
-                    String v = openaiPromptEtRef[0].getText().toString().trim();
-                    if (!v.equals(working.openaiPrompt)) { working.openaiPrompt = v; changed = true; }
+                if (aiPromptEtRef[0] != null) {
+                    String v = aiPromptEtRef[0].getText().toString().trim();
+                    if (!v.equals(working.aiPrompt)) { working.aiPrompt = v; changed = true; }
                 }
                 return changed;
             };
@@ -249,7 +249,7 @@ public final class TranslatorSheet {
 
             Runnable syncContextualState = () -> {
                 if (aiOptionsWrapRef[0] != null) {
-                    boolean showAiOpts = TranslatorConfig.PROVIDER_OPENAI.equals(working.provider)
+                    boolean showAiOpts = TranslatorConfig.PROVIDER_AI.equals(working.provider)
                             || working.bubbleTranslateEnabled;
                     aiOptionsWrapRef[0].setVisibility(showAiOpts ? View.VISIBLE : View.GONE);
                 }
@@ -534,7 +534,7 @@ public final class TranslatorSheet {
                     });
                     body.addView(saveBtn, UiSheetComponents.topMarginLp(activity, 12));
                     credsCard.addView(body, UiSheetComponents.matchWrap());
-                } else if (TranslatorConfig.PROVIDER_OPENAI.equals(st.provider)) {
+                } else if (TranslatorConfig.PROVIDER_AI.equals(st.provider)) {
                     credsCard.setVisibility(View.VISIBLE);
                     credsCard.addView(UiSheetComponents.createSectionHeaderRow(
                             activity, p, mediumTf, Translator.get(Keys.TranslatorAiCoreTitle),
@@ -655,7 +655,7 @@ public final class TranslatorSheet {
             promptSection.setPadding(AndroidHelpers.dp(activity, 14), AndroidHelpers.dp(activity, 12),
                     AndroidHelpers.dp(activity, 14), AndroidHelpers.dp(activity, 14));
             promptSection.addView(makeFieldLabel(activity, p, mediumTf, rtl,
-                    Translator.get(Keys.TranslatorOpenAIPromptLabel)));
+                    Translator.get(Keys.TranslatorAiPromptLabel)));
             EditText promptEt = createInputField(activity, p, rtl,
                     Translator.get(Keys.TranslatorPromptHint), false);
             promptEt.setSingleLine(false);
@@ -667,8 +667,8 @@ public final class TranslatorSheet {
             promptEt.setMaxLines(3);
             promptEt.setGravity(Gravity.TOP | (rtl ? Gravity.RIGHT : Gravity.LEFT));
             promptEt.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-            promptEt.setText(working.openaiPrompt);
-            openaiPromptEtRef[0] = promptEt;
+            promptEt.setText(working.aiPrompt);
+            aiPromptEtRef[0] = promptEt;
             promptSection.addView(promptEt, UiSheetComponents.topMarginLp(activity, 6));
 
             TextView savePromptBtn = UiSheetComponents.createActionButton(
@@ -728,8 +728,8 @@ public final class TranslatorSheet {
                 return Translator.get(Keys.TranslatorYandexDesc);
             case TranslatorConfig.PROVIDER_DEEPL:
                 return Translator.get(Keys.TranslatorDeepLDesc);
-            case TranslatorConfig.PROVIDER_OPENAI:
-                return Translator.get(Keys.TranslatorOpenAIDesc);
+            case TranslatorConfig.PROVIDER_AI:
+                return Translator.get(Keys.TranslatorAiDesc);
             case TranslatorConfig.PROVIDER_GOOGLE:
             default:
                 return Translator.get(Keys.TranslatorGoogleDesc);

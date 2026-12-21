@@ -306,7 +306,7 @@ public final class SettingsScreenSchema {
                 section(Keys.PremiumSettings,
                         Arrays.asList(
                                 RowSpec.group(Keys.LocalPremiumGroup),
-                                RowSpec.toggle(Keys.BypassPlayStoreRestrictions)
+                                RowSpec.toggle(Keys.BypassClientRestrictions)
                         )),
                 section(Keys.ConnectionsSettings,
                         Arrays.asList(

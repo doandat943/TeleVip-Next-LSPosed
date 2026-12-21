@@ -101,17 +101,17 @@ public class SettingsDeepLinkTest {
 
         // tg:// shorthand formats
         assertEquals("HideOnline",
-                SettingsDeepLink.parseTargetKey("tg://televip?setting=HideOnline"));
+                SettingsDeepLink.parseTargetKey("tg://televipnext?setting=HideOnline"));
         assertEquals("HideOnline",
-                SettingsDeepLink.parseTargetKey("tg://televip/HideOnline"));
+                SettingsDeepLink.parseTargetKey("tg://televipnext/HideOnline"));
         assertEquals("HideOnline",
                 SettingsDeepLink.parseTargetKey("tg://televipnext/HideOnline/"));
         assertEquals("HideOnline",
-                SettingsDeepLink.parseTargetKey("tg://settings/televip/HideOnline"));
+                SettingsDeepLink.parseTargetKey("tg://settings/televipnext/HideOnline"));
         assertEquals("HideOnline",
-                SettingsDeepLink.parseTargetKey("tg://settings/televip?setting=HideOnline"));
+                SettingsDeepLink.parseTargetKey("tg://settings/televipnext?setting=HideOnline"));
         assertEquals("PrivacyShield.ReceiveOnly",
-                SettingsDeepLink.parseTargetKey("tg://televip/PrivacyShield.ReceiveOnly"));
+                SettingsDeepLink.parseTargetKey("tg://televipnext/PrivacyShield.ReceiveOnly"));
     }
 
     @Test
@@ -127,6 +127,9 @@ public class SettingsDeepLinkTest {
         assertNull(SettingsDeepLink.parseTargetKey("https://example.com/televipnext?setting=HideOnline"));
         assertNull(SettingsDeepLink.parseTargetKey("tg://resolve?domain=televipnext"));
         assertNull(SettingsDeepLink.parseTargetKey("tg://settings/privacy"));
+        assertNull(SettingsDeepLink.parseTargetKey("tg://televip?setting=HideOnline"));
+        assertNull(SettingsDeepLink.parseTargetKey("tg://televip/HideOnline"));
+        assertNull(SettingsDeepLink.parseTargetKey("tg://settings/televip/HideOnline"));
 
         // Invalid / unsafe keys
         assertNull(SettingsDeepLink.parseTargetKey("https://t.me/televipnext?setting="));

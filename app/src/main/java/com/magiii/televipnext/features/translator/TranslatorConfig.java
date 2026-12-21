@@ -18,14 +18,14 @@ import java.util.Locale;
  */
 public final class TranslatorConfig {
 
-    public static final int SCHEMA_VERSION = 2;
+    public static final int SCHEMA_VERSION = 1;
 
     public static final String PROVIDER_TELEGRAM = "telegram";
     public static final String PROVIDER_GOOGLE = "google";
     public static final String PROVIDER_BING = "bing";
     public static final String PROVIDER_YANDEX = "yandex";
     public static final String PROVIDER_DEEPL = "deepl";
-    public static final String PROVIDER_OPENAI = "openai";
+    public static final String PROVIDER_AI = "ai";
 
     public static final String[] ALL_PROVIDERS = new String[]{
             PROVIDER_TELEGRAM,
@@ -33,7 +33,7 @@ public final class TranslatorConfig {
             PROVIDER_BING,
             PROVIDER_YANDEX,
             PROVIDER_DEEPL,
-            PROVIDER_OPENAI
+            PROVIDER_AI
     };
 
     private static final Gson GSON = new GsonBuilder().disableHtmlEscaping().create();
@@ -66,7 +66,7 @@ public final class TranslatorConfig {
         public String targetLangOverride = "";
         public String deeplApiKey = "";
         public String deeplCustomUrl = "";
-        public String openaiPrompt = "";
+        public String aiPrompt = "";
         public boolean bilingualMode = false;
         public boolean alwaysShowTranslate = false;
         public int contextWindow = 5;
@@ -106,7 +106,7 @@ public final class TranslatorConfig {
             s.targetLangOverride = targetLangOverride;
             s.deeplApiKey = deeplApiKey;
             s.deeplCustomUrl = deeplCustomUrl;
-            s.openaiPrompt = openaiPrompt;
+            s.aiPrompt = aiPrompt;
             s.bilingualMode = bilingualMode;
             s.alwaysShowTranslate = alwaysShowTranslate;
             s.contextWindow = contextWindow;
@@ -126,7 +126,7 @@ public final class TranslatorConfig {
             targetLangOverride = safeTrim(targetLangOverride);
             deeplApiKey = safeTrim(deeplApiKey);
             deeplCustomUrl = safeTrim(deeplCustomUrl);
-            openaiPrompt = safeTrim(openaiPrompt);
+            aiPrompt = safeTrim(aiPrompt);
             if (contextWindow < 0) contextWindow = 0;
             if (contextWindow > 20) contextWindow = 20;
             if (bubbleTranslateHoldMs <= 0) {
@@ -208,7 +208,7 @@ public final class TranslatorConfig {
                 return "Yandex Translate";
             case PROVIDER_DEEPL:
                 return "DeepL / DeepLX";
-            case PROVIDER_OPENAI:
+            case PROVIDER_AI:
                 return "AI Core";
             case PROVIDER_GOOGLE:
             default:
@@ -226,7 +226,7 @@ public final class TranslatorConfig {
                 return "Yandex";
             case PROVIDER_DEEPL:
                 return "DeepL";
-            case PROVIDER_OPENAI:
+            case PROVIDER_AI:
                 return "AI Core";
             case PROVIDER_GOOGLE:
             default:
@@ -306,13 +306,6 @@ public final class TranslatorConfig {
         try {
             State s = GSON.fromJson(rawJson, State.class);
             if (s == null) return null;
-            // Schema v1 -> v2 migration: forceGlobalTranslate and showComposeTranslateButton
-            // previously defaulted to true while gated behind enabled=false; preserve inactive
-            // behavior for users who had Translator disabled before the decoupling.
-            if (s.schemaVersion < 2 && !s.enabled) {
-                s.forceGlobalTranslate = false;
-                s.showComposeTranslateButton = false;
-            }
             if (s.deeplApiKey != null && !s.deeplApiKey.isEmpty()) {
                 String stored = s.deeplApiKey;
                 String unprot = AiKeyStore.unprotectOrKeep(stored);

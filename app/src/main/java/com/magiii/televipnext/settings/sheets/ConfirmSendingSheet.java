@@ -38,9 +38,9 @@ public final class ConfirmSendingSheet {
                     .toggle("Call", Keys.ConfirmSendCall, null,
                             ignored -> ConfirmSendingConfig.getCallEnabled(),
                             (ignored, v) -> ConfirmSendingConfig.setCallEnabled(v))
-                    .toggle("PaidReaction", Keys.ConfirmSendPaidReaction, null,
-                            ignored -> ConfirmSendingConfig.getPaidReactionEnabled(),
-                            (ignored, v) -> ConfirmSendingConfig.setPaidReactionEnabled(v))
+                    .toggle("Reaction", Keys.ConfirmSendReaction, null,
+                            ignored -> ConfirmSendingConfig.getReactionEnabled(),
+                            (ignored, v) -> ConfirmSendingConfig.setReactionEnabled(v))
                     .toggle("BotCommand", Keys.ConfirmSendBotCommand, null,
                             ignored -> ConfirmSendingConfig.getBotCommandEnabled(),
                             (ignored, v) -> ConfirmSendingConfig.setBotCommandEnabled(v)))

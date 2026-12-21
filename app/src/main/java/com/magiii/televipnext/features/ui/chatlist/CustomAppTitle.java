@@ -1,8 +1,6 @@
 package com.magiii.televipnext.features.ui.chatlist;
 
-import com.google.gson.JsonObject;
 import com.magiii.televipnext.core.config.ConfigPreferences;
-import com.magiii.televipnext.core.config.JsonConfigStore;
 import com.magiii.televipnext.core.i18n.Keys;
 
 /**
@@ -12,8 +10,6 @@ import com.magiii.televipnext.core.i18n.Keys;
 public final class CustomAppTitle {
 
     public static final int MAX_LENGTH = 32;
-
-    private static volatile boolean legacyMigrationChecked = false;
 
     private CustomAppTitle() {}
 
@@ -47,58 +43,17 @@ public final class CustomAppTitle {
         return !sanitized.isEmpty() ? sanitized : orig;
     }
 
-    /**
-     * One-shot migration preserving any custom title/emoji previously configured inside
-     * {@link Keys#ChatListData} into the standalone {@link Keys#CustomAppTitle} preference.
-     */
-    public static void migrateLegacyFromChatListIfNeeded() {
-        if (legacyMigrationChecked || !ConfigPreferences.isInitialized()) return;
-        legacyMigrationChecked = true;
-        if (ConfigPreferences.contains(Keys.CustomAppTitle)) return;
-        String legacyJson = ConfigPreferences.getString(Keys.ChatListData);
-        if (legacyJson == null || legacyJson.isEmpty()) return;
-        String migrated = extractLegacyTitleFromChatListJson(legacyJson);
-        if (!migrated.isEmpty()) {
-            ConfigPreferences.putString(Keys.CustomAppTitle, migrated);
-        }
-    }
-
-    static String extractLegacyTitleFromChatListJson(String chatListJson) {
-        JsonObject o = JsonConfigStore.parseObject(chatListJson);
-        if (o == null || !JsonConfigStore.optBool(o, "enabled", false)) {
-            return "";
-        }
-        String legacyTitle = sanitize(JsonConfigStore.optString(o, "customTitle", ""));
-        String legacyEmoji = sanitize(JsonConfigStore.optString(o, "titleEmoji", ""));
-        if (legacyTitle.isEmpty() && legacyEmoji.isEmpty()) {
-            return "";
-        }
-        if (legacyTitle.isEmpty()) {
-            return sanitize("Telegram " + legacyEmoji);
-        }
-        if (legacyEmoji.isEmpty()) {
-            return legacyTitle;
-        }
-        return sanitize(legacyTitle + " " + legacyEmoji);
-    }
-
     public static String get() {
-        migrateLegacyFromChatListIfNeeded();
         if (!ConfigPreferences.isInitialized()) return "";
         return sanitize(ConfigPreferences.getString(Keys.CustomAppTitle));
     }
 
     public static void set(String raw) {
         if (!ConfigPreferences.isInitialized()) return;
-        legacyMigrationChecked = true;
         ConfigPreferences.putString(Keys.CustomAppTitle, sanitize(raw));
     }
 
     public static boolean isCustomized() {
         return !get().isEmpty();
-    }
-
-    static void resetMigrationFlagForTests() {
-        legacyMigrationChecked = false;
     }
 }

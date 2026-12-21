@@ -235,10 +235,10 @@ final class VaultBackupJsonCodec {
         }
 
         String format = getString(root, "format", "");
-        if ("televipnext_settings".equals(format) || "televip_settings".equals(format)) {
+        if ("televipnext_settings".equals(format)) {
             return BackupSummary.invalid(true);
         }
-        if (!VaultBackupCodec.FORMAT_ID.equals(format) && !VaultBackupCodec.LEGACY_FORMAT_ID.equals(format)) {
+        if (!VaultBackupCodec.FORMAT_ID.equals(format)) {
             return BackupSummary.invalid(false);
         }
         ImportBundle parsed = parseFromJson(trimmed, 0, Collections.emptyMap());
@@ -276,7 +276,7 @@ final class VaultBackupJsonCodec {
         }
 
         String format = getString(root, "format", "");
-        if (!VaultBackupCodec.FORMAT_ID.equals(format) && !VaultBackupCodec.LEGACY_FORMAT_ID.equals(format)) {
+        if (!VaultBackupCodec.FORMAT_ID.equals(format)) {
             return ImportBundle.invalid();
         }
         int version = getInt(root, "version", 0);

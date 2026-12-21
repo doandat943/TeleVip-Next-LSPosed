@@ -171,7 +171,7 @@ public final class ReleaseNotesTranslator {
         }
         effective.autoFallback = true;
         effective.targetLangOverride = "";
-        effective.openaiPrompt = "";
+        effective.aiPrompt = "";
         effective.normalize();
         return effective;
     }

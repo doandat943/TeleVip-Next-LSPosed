@@ -58,8 +58,8 @@ public final class PrivacyShieldSheet {
             UiOptionSpec.of("CameraRearLens", Keys.PrivacyShieldCameraRearLens, Keys.PrivacyShieldCameraRearLensDesc);
     private static final UiOptionSpec OPT_DONT_SHARE_NUMBER =
             UiOptionSpec.of("DontShareNumber", Keys.PrivacyShieldDontShareNumber, Keys.PrivacyShieldDontShareNumberDesc);
-    private static final UiOptionSpec OPT_DONT_NOTIFY_CONTACTS =
-            UiOptionSpec.of("DontNotifyContacts", Keys.PrivacyShieldDontNotifyContacts, Keys.PrivacyShieldDontNotifyContactsDesc);
+    private static final UiOptionSpec OPT_BLOCK_CONTACT_SYNC =
+            UiOptionSpec.of("BlockContactSync", Keys.PrivacyShieldBlockContactSync, Keys.PrivacyShieldBlockContactSyncDesc);
     private static final UiOptionSpec OPT_DISABLE_DRAFT_PREVIEWS =
             UiOptionSpec.of("DisableDraftPreviews", Keys.PrivacyShieldDisableDraftPreviews, Keys.PrivacyShieldDisableDraftPreviewsDesc);
     private static final UiOptionSpec OPT_KEEP_DRAFTS_LOCAL =
@@ -90,7 +90,7 @@ public final class PrivacyShieldSheet {
                     OPT_GALLERY_CAMERA,
                     OPT_CAMERA_REAR_LENS,
                     OPT_DONT_SHARE_NUMBER,
-                    OPT_DONT_NOTIFY_CONTACTS,
+                    OPT_BLOCK_CONTACT_SYNC,
                     OPT_DISABLE_DRAFT_PREVIEWS,
                     OPT_KEEP_DRAFTS_LOCAL,
                     OPT_LOCAL_ONLY_SEARCH,
@@ -201,8 +201,8 @@ public final class PrivacyShieldSheet {
             syncRearLensRef[0].run();
             ui.toggle(cameraCard, OPT_DONT_SHARE_NUMBER,
                     () -> state.dontShareNumberByDefault, v -> { if (v) ensureMasterEnabled.run(); state.dontShareNumberByDefault = v; }, persistAndRefresh);
-            ui.toggle(cameraCard, OPT_DONT_NOTIFY_CONTACTS,
-                    () -> state.dontNotifyContactsOnJoin, v -> { if (v) ensureMasterEnabled.run(); state.dontNotifyContactsOnJoin = v; }, persistAndRefresh);
+            ui.toggle(cameraCard, OPT_BLOCK_CONTACT_SYNC,
+                    () -> state.blockContactSync, v -> { if (v) ensureMasterEnabled.run(); state.blockContactSync = v; }, persistAndRefresh);
             tc.pages[0].addView(cameraCard, UiSheetComponents.topMarginLp(activity, 12));
 
             LinearLayout draftsCard = ui.card();

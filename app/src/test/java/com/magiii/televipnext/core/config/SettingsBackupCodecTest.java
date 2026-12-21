@@ -113,7 +113,7 @@ public class SettingsBackupCodecTest {
         // Translator with sensitive API key
         TranslatorConfig.State tr = new TranslatorConfig.State();
         tr.enabled = true;
-        tr.provider = TranslatorConfig.PROVIDER_OPENAI;
+        tr.provider = TranslatorConfig.PROVIDER_AI;
         tr.targetLangOverride = "vi";
         tr.deeplApiKey = "deepl-super-secret-key:fx";
         prefs.put(Keys.Translator, true);
@@ -188,7 +188,7 @@ public class SettingsBackupCodecTest {
 
         assertNotNull(parsed.translator);
         assertTrue(parsed.translator.enabled);
-        assertEquals(TranslatorConfig.PROVIDER_OPENAI, parsed.translator.provider);
+        assertEquals(TranslatorConfig.PROVIDER_AI, parsed.translator.provider);
         assertEquals("", parsed.translator.deeplApiKey);
 
         // Export with includeApiKeys = true preserves keys & marks hasApiKeys
@@ -611,17 +611,19 @@ public class SettingsBackupCodecTest {
     }
 
     @Test
-    public void parseAcceptsLegacyPreV2SettingsFormatIdWhileExportUsesV2FormatId() {
+    public void parseRejectsLegacySettingsFormatIdAndOnlyAcceptsV2FormatId() {
         String legacyJson = "{\"format\":\"televip_settings\",\"version\":1,\"settings\":{\""
                 + Keys.HideTypingText + "\":true}}";
         SettingsBackupCodec.ParseResult parsed = SettingsBackupCodec.parseFromJson(legacyJson);
-        assertTrue("Legacy v1.5.2 televip_settings format must be accepted on import", parsed.validFormat);
-        assertEquals(Boolean.TRUE, parsed.flatSettings.get(Keys.HideTypingText));
+        assertFalse("Legacy televip_settings format must be rejected", parsed.validFormat);
 
         SettingsBackupCodec.ExportOutcome exported = SettingsBackupCodec.exportToJson(
                 Collections.singletonMap(Keys.HideTypingText, Boolean.TRUE), "2.0.0", false);
         assertEquals(SettingsBackupCodec.FORMAT_ID,
                 com.google.gson.JsonParser.parseString(exported.json).getAsJsonObject().get("format").getAsString());
+        SettingsBackupCodec.ParseResult roundTripped = SettingsBackupCodec.parseFromJson(exported.json);
+        assertTrue(roundTripped.validFormat);
+        assertEquals(Boolean.TRUE, roundTripped.flatSettings.get(Keys.HideTypingText));
     }
 
     @Test

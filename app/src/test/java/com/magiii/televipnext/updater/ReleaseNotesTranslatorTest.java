@@ -66,7 +66,7 @@ public class ReleaseNotesTranslatorTest {
     public void buildEffectiveStateDefaultsToGoogleAndEnablesFallback() {
         TranslatorConfig.State disabled = new TranslatorConfig.State();
         disabled.enabled = false;
-        disabled.provider = TranslatorConfig.PROVIDER_OPENAI;
+        disabled.provider = TranslatorConfig.PROVIDER_AI;
         TranslatorConfig.State effDisabled = ReleaseNotesTranslator.buildEffectiveState(disabled);
         assertEquals(TranslatorConfig.PROVIDER_GOOGLE, effDisabled.provider);
         assertTrue(effDisabled.autoFallback);
@@ -74,17 +74,17 @@ public class ReleaseNotesTranslatorTest {
 
         TranslatorConfig.State configured = new TranslatorConfig.State();
         configured.enabled = true;
-        configured.provider = TranslatorConfig.PROVIDER_OPENAI;
+        configured.provider = TranslatorConfig.PROVIDER_AI;
         configured.autoFallback = false;
         configured.targetLangOverride = "vi";
         configured.deeplApiKey = "deepl-test";
-        configured.openaiPrompt = "Reply as a pirate";
+        configured.aiPrompt = "Reply as a pirate";
         TranslatorConfig.State effConfigured = ReleaseNotesTranslator.buildEffectiveState(configured);
-        assertEquals(TranslatorConfig.PROVIDER_OPENAI, effConfigured.provider);
+        assertEquals(TranslatorConfig.PROVIDER_AI, effConfigured.provider);
         assertEquals("deepl-test", effConfigured.deeplApiKey);
         assertTrue(effConfigured.autoFallback);
         assertEquals("", effConfigured.targetLangOverride);
-        assertEquals("", effConfigured.openaiPrompt);
+        assertEquals("", effConfigured.aiPrompt);
     }
 
     @Test

@@ -26,8 +26,8 @@ public final class BypassRestrictionsHook {
     private BypassRestrictionsHook() {}
 
     public static boolean isEnabled() {
-        return ConfigManager.bypassPlayStoreRestrictions != null
-                && ConfigManager.bypassPlayStoreRestrictions.isEnable();
+        return ConfigManager.bypassClientRestrictions != null
+                && ConfigManager.bypassClientRestrictions.isEnable();
     }
 
     public static void init() {

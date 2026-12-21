@@ -85,13 +85,13 @@ public class TargetLanguageCatalogTest {
 
     @Test
     public void promptNamesAndDisplayLabelsWorkDynamicallyForOpenAiAndTranslatorConfig() {
-        assertEquals("Vietnamese", TranslatorEngine.normalizeLangCode(TranslatorConfig.PROVIDER_OPENAI, "vi"));
-        assertEquals("Bulgarian", TranslatorEngine.normalizeLangCode(TranslatorConfig.PROVIDER_OPENAI, "bg"));
-        assertEquals("Polish", TranslatorEngine.normalizeLangCode(TranslatorConfig.PROVIDER_OPENAI, "pl"));
-        assertEquals("Czech", TranslatorEngine.normalizeLangCode(TranslatorConfig.PROVIDER_OPENAI, "cs"));
-        assertEquals("Dutch", TranslatorEngine.normalizeLangCode(TranslatorConfig.PROVIDER_OPENAI, "nl"));
-        assertEquals("Simplified Chinese (zh-CN)", TranslatorEngine.normalizeLangCode(TranslatorConfig.PROVIDER_OPENAI, "zh"));
-        assertEquals("Traditional Chinese (zh-TW)", TranslatorEngine.normalizeLangCode(TranslatorConfig.PROVIDER_OPENAI, "zh-TW"));
+        assertEquals("Vietnamese", TranslatorEngine.normalizeLangCode(TranslatorConfig.PROVIDER_AI, "vi"));
+        assertEquals("Bulgarian", TranslatorEngine.normalizeLangCode(TranslatorConfig.PROVIDER_AI, "bg"));
+        assertEquals("Polish", TranslatorEngine.normalizeLangCode(TranslatorConfig.PROVIDER_AI, "pl"));
+        assertEquals("Czech", TranslatorEngine.normalizeLangCode(TranslatorConfig.PROVIDER_AI, "cs"));
+        assertEquals("Dutch", TranslatorEngine.normalizeLangCode(TranslatorConfig.PROVIDER_AI, "nl"));
+        assertEquals("Simplified Chinese (zh-CN)", TranslatorEngine.normalizeLangCode(TranslatorConfig.PROVIDER_AI, "zh"));
+        assertEquals("Traditional Chinese (zh-TW)", TranslatorEngine.normalizeLangCode(TranslatorConfig.PROVIDER_AI, "zh-TW"));
 
         assertEquals("Auto", TranslatorConfig.getTargetLangLabel("", "Auto"));
         assertEquals("Polski", TranslatorConfig.getTargetLangLabel("pl", "Auto"));

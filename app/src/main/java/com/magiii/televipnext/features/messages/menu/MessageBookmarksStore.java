@@ -371,17 +371,17 @@ public final class MessageBookmarksStore {
             for (JsonElement el : root.getAsJsonArray("entries")) {
                 if (!el.isJsonObject()) continue;
                 JsonObject o = el.getAsJsonObject();
-                int acc = o.has("a") ? JsonConfigStore.optInt(o, "a", 0) : JsonConfigStore.optInt(o, "account", 0);
-                long did = o.has("d") ? JsonConfigStore.optLong(o, "d", 0L) : JsonConfigStore.optLong(o, "dialogId", 0L);
-                long tid = o.has("tp") ? JsonConfigStore.optLong(o, "tp", 0L) : JsonConfigStore.optLong(o, "topicId", 0L);
-                int mid = o.has("m") ? JsonConfigStore.optInt(o, "m", 0) : JsonConfigStore.optInt(o, "messageId", 0);
+                int acc = JsonConfigStore.optInt(o, "a", 0);
+                long did = JsonConfigStore.optLong(o, "d", 0L);
+                long tid = JsonConfigStore.optLong(o, "tp", 0L);
+                int mid = JsonConfigStore.optInt(o, "m", 0);
                 if (did == 0L || mid <= 0) continue;
                 s.entries.add(new BookmarkEntry(
                         acc, did, tid, mid,
-                        o.has("c") ? JsonConfigStore.optString(o, "c", "") : JsonConfigStore.optString(o, "chatTitle", ""),
-                        o.has("s") ? JsonConfigStore.optString(o, "s", "") : JsonConfigStore.optString(o, "senderName", ""),
-                        o.has("t") ? JsonConfigStore.optString(o, "t", "") : JsonConfigStore.optString(o, "snippet", ""),
-                        o.has("ts") ? JsonConfigStore.optLong(o, "ts", 0L) : JsonConfigStore.optLong(o, "savedAtMs", 0L)));
+                        JsonConfigStore.optString(o, "c", ""),
+                        JsonConfigStore.optString(o, "s", ""),
+                        JsonConfigStore.optString(o, "t", ""),
+                        JsonConfigStore.optLong(o, "ts", 0L)));
             }
         }
         if (root.has("checkpoints") && root.get("checkpoints").isJsonArray()) {

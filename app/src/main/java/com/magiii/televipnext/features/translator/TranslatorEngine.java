@@ -423,7 +423,7 @@ public final class TranslatorEngine {
                 int dash = lower.indexOf('-');
                 return (dash > 0 ? lower.substring(0, dash) : lower).toUpperCase(Locale.US);
             }
-            case TranslatorConfig.PROVIDER_OPENAI: {
+            case TranslatorConfig.PROVIDER_AI: {
                 String promptName = TargetLanguageCatalog.resolvePromptName(code);
                 return !promptName.isEmpty() ? promptName : code;
             }
@@ -433,14 +433,14 @@ public final class TranslatorEngine {
     }
 
     static String buildContextFingerprint(State st, List<String> contextLines) {
-        if (st == null || !TranslatorConfig.PROVIDER_OPENAI.equals(st.provider)) {
+        if (st == null || !TranslatorConfig.PROVIDER_AI.equals(st.provider)) {
             return "";
         }
         AiResolvedModel m = resolveTranslationAiModel(st);
         String modelTag = m != null
                 ? m.toRef().toString()
                 : (st.aiModelOverride != null ? st.aiModelOverride.toString() : "");
-        String prompt = st.openaiPrompt != null ? st.openaiPrompt.trim() : "";
+        String prompt = st.aiPrompt != null ? st.aiPrompt.trim() : "";
         StringBuilder sb = new StringBuilder(modelTag).append('|').append(prompt).append('#');
         if (contextLines != null) {
             for (String line : contextLines) {
@@ -485,7 +485,7 @@ public final class TranslatorEngine {
                 return translateYandex(texts, lang);
             case TranslatorConfig.PROVIDER_DEEPL:
                 return translateDeepL(st, texts, lang);
-            case TranslatorConfig.PROVIDER_OPENAI:
+            case TranslatorConfig.PROVIDER_AI:
                 return translateViaAiCore(st, texts, lang, contextLines, localOnly);
             case TranslatorConfig.PROVIDER_GOOGLE:
             default:
@@ -981,7 +981,7 @@ public final class TranslatorEngine {
         if (model == null || !model.isReady()) {
             throw new IOException("No AI model configured in AI Settings");
         }
-        String customPrompt = st.openaiPrompt != null ? st.openaiPrompt.trim() : "";
+        String customPrompt = st.aiPrompt != null ? st.aiPrompt.trim() : "";
 
         if (texts.size() == 1) {
             String tag = AiModelUtil.randomDataTag();

@@ -146,7 +146,7 @@ public class ConfigManager {
     public static volatile ConfigItem hidePromoBanners;
     public static volatile ConfigItem hideRecommendations;
     public static volatile ConfigItem hidePremiumClutter;
-    public static volatile ConfigItem bypassPlayStoreRestrictions;
+    public static volatile ConfigItem bypassClientRestrictions;
 
     // Tab 1 — Chats: Messages
     public static volatile ConfigItem showDeletedPrivate;
@@ -443,7 +443,6 @@ public class ConfigManager {
         // =====================================================================
         // APPEARANCE: Liquid Glass & Layout
         // =====================================================================
-        CustomAppTitle.migrateLegacyFromChatListIfNeeded();
         customAppTitle = new ConfigItem(ConfigItem.PICKER, Keys.CustomAppTitle, false,
                 ChatListHooks::refreshLiveDialogsHeaderTitle);
         built.add(customAppTitle);
@@ -565,9 +564,9 @@ public class ConfigManager {
         localPremiumGroup = new ConfigItem(ConfigItem.EXPANDABLE_SWITCH, Keys.LocalPremiumGroup, childrenLocalPremium);
         built.add(localPremiumGroup);
 
-        bypassPlayStoreRestrictions = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.BypassPlayStoreRestrictions,
-                ConfigPreferences.getBoolean(Keys.BypassPlayStoreRestrictions), BypassRestrictionsHook::init));
-        built.add(bypassPlayStoreRestrictions);
+        bypassClientRestrictions = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.BypassClientRestrictions,
+                ConfigPreferences.getBoolean(Keys.BypassClientRestrictions), BypassRestrictionsHook::init));
+        built.add(bypassClientRestrictions);
 
         // =====================================================================
         // TOOLS: Speed & Network

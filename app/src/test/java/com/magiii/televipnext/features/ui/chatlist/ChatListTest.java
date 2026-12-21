@@ -22,14 +22,6 @@ public class ChatListTest {
         assertTrue(truncated.length() <= CustomAppTitle.MAX_LENGTH);
         assertFalse(Character.isHighSurrogate(truncated.charAt(truncated.length() - 1)));
 
-        // One-shot legacy migration from old ChatListData JSON
-        assertEquals("My TeleVip ⚡", CustomAppTitle.extractLegacyTitleFromChatListJson(
-                "{\"enabled\":true,\"customTitle\":\"My TeleVip\",\"titleEmoji\":\"⚡\"}"));
-        assertEquals("Telegram ✨", CustomAppTitle.extractLegacyTitleFromChatListJson(
-                "{\"enabled\":true,\"customTitle\":\"\",\"titleEmoji\":\"✨\"}"));
-        assertEquals("", CustomAppTitle.extractLegacyTitleFromChatListJson(
-                "{\"enabled\":false,\"customTitle\":\"My TeleVip\",\"titleEmoji\":\"⚡\"}"));
-
         assertTrue(CustomAppTitle.isTransientHeaderTitle("Connecting..."));
         assertTrue(CustomAppTitle.isTransientHeaderTitle("Waiting for network..."));
         assertTrue(CustomAppTitle.isTransientHeaderTitle("Uploading\u2026"));

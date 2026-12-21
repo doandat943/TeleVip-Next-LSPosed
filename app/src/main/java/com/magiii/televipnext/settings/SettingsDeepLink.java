@@ -171,7 +171,7 @@ public final class SettingsDeepLink {
         }
 
         if ("tg".equals(scheme)) {
-            if ("televip".equals(host) || "televipnext".equals(host)) {
+            if ("televipnext".equals(host)) {
                 String fromQuery = extractQueryParam(query, QUERY_PARAM_SETTING);
                 if (fromQuery != null) {
                     return fromQuery;
@@ -183,15 +183,10 @@ public final class SettingsDeepLink {
             }
             if ("settings".equals(host)) {
                 String lowerPath = path.toLowerCase(Locale.ROOT);
-                if ("televip".equals(lowerPath) || "televipnext".equals(lowerPath)) {
+                if ("televipnext".equals(lowerPath)) {
                     return extractQueryParam(query, QUERY_PARAM_SETTING);
                 }
-                if (lowerPath.startsWith("televip/")) {
-                    String sub = path.substring("televip/".length());
-                    if (sub.indexOf('/') < 0) {
-                        return decodePercent(sub);
-                    }
-                } else if (lowerPath.startsWith("televipnext/")) {
+                if (lowerPath.startsWith("televipnext/")) {
                     String sub = path.substring("televipnext/".length());
                     if (sub.indexOf('/') < 0) {
                         return decodePercent(sub);

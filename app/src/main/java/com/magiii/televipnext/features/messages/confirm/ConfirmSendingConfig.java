@@ -37,7 +37,7 @@ public final class ConfirmSendingConfig {
         public final boolean voice;
         public final boolean roundVideo;
         public final boolean call;
-        public final boolean paidReaction;
+        public final boolean reaction;
         public final boolean botCommand;
 
         public Config(
@@ -47,7 +47,7 @@ public final class ConfirmSendingConfig {
                 boolean voice,
                 boolean roundVideo,
                 boolean call,
-                boolean paidReaction,
+                boolean reaction,
                 boolean botCommand) {
             this.enabled = enabled;
             this.sticker = sticker;
@@ -55,7 +55,7 @@ public final class ConfirmSendingConfig {
             this.voice = voice;
             this.roundVideo = roundVideo;
             this.call = call;
-            this.paidReaction = paidReaction;
+            this.reaction = reaction;
             this.botCommand = botCommand;
         }
 
@@ -75,7 +75,7 @@ public final class ConfirmSendingConfig {
                     return call;
                 case KIND_PAID_REACTION:
                 case KIND_REACTION:
-                    return paidReaction;
+                    return reaction;
                 case KIND_BOT_COMMAND:
                     return botCommand;
                 default:
@@ -90,7 +90,7 @@ public final class ConfirmSendingConfig {
             if (voice) count++;
             if (roundVideo) count++;
             if (call) count++;
-            if (paidReaction) count++;
+            if (reaction) count++;
             if (botCommand) count++;
             return count;
         }
@@ -104,7 +104,7 @@ public final class ConfirmSendingConfig {
                 getVoiceEnabled(),
                 getRoundVideoEnabled(),
                 getCallEnabled(),
-                getPaidReactionEnabled(),
+                getReactionEnabled(),
                 getBotCommandEnabled()
         );
     }
@@ -134,8 +134,8 @@ public final class ConfirmSendingConfig {
     public static boolean getCallEnabled() { return getBoolDefaultTrue(Keys.ConfirmSendCall); }
     public static void setCallEnabled(boolean v) { putBool(Keys.ConfirmSendCall, v); }
 
-    public static boolean getPaidReactionEnabled() { return getBoolDefaultTrue(Keys.ConfirmSendPaidReaction); }
-    public static void setPaidReactionEnabled(boolean v) { putBool(Keys.ConfirmSendPaidReaction, v); }
+    public static boolean getReactionEnabled() { return getBoolDefaultTrue(Keys.ConfirmSendReaction); }
+    public static void setReactionEnabled(boolean v) { putBool(Keys.ConfirmSendReaction, v); }
 
     public static boolean getBotCommandEnabled() { return getBoolDefaultTrue(Keys.ConfirmSendBotCommand); }
     public static void setBotCommandEnabled(boolean v) { putBool(Keys.ConfirmSendBotCommand, v); }

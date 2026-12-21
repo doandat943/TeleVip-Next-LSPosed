@@ -226,15 +226,6 @@ public class MenuHubTest {
         assertTrue(MenuHubConfig.isPinned(restored, MenuHubConfig.Scope.MESSAGE, MenuHubConfig.MSG_AI_ACTIONS));
         assertEquals("New Group", restored.main.knownNative.get("native.main.msg_groups").label);
 
-        // Legacy JSON containing pinnedMainIds/hiddenMainIds/pinnedChatIds/hiddenChatIds migrates seamlessly
-        String legacy = "{\"pinnedMainIds\":[\"main.dnd\"],\"hiddenMainIds\":[\"main.proxy\"],"
-                + "\"pinnedChatIds\":[\"chat.vault\"],\"hiddenChatIds\":[\"chat.wallpaper\"]}";
-        MenuHubConfig.State fromLegacy = MenuHubConfig.deserialize(legacy);
-        assertTrue(MenuHubConfig.isPinned(fromLegacy, MenuHubConfig.Scope.MAIN, MenuHubConfig.MAIN_DND));
-        assertTrue(MenuHubConfig.isHidden(fromLegacy, MenuHubConfig.Scope.MAIN, MenuHubConfig.MAIN_PROXY));
-        assertTrue(MenuHubConfig.isPinned(fromLegacy, MenuHubConfig.Scope.CHAT, MenuHubConfig.CHAT_VAULT));
-        assertTrue(MenuHubConfig.isHidden(fromLegacy, MenuHubConfig.Scope.CHAT, MenuHubConfig.CHAT_WALLPAPER));
-
         MenuHubConfig.State malformed = MenuHubConfig.deserialize("{broken");
         assertEquals(0, MenuHubConfig.countCustomizations(malformed, MenuHubConfig.Scope.MAIN));
         assertEquals(0, MenuHubConfig.countCustomizations(malformed, MenuHubConfig.Scope.CHAT));

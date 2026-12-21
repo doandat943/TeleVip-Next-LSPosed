@@ -646,15 +646,20 @@ public class VaultTest {
     }
 
     @Test
-    public void legacyPreV2VaultBackupFormatAndDatabaseOnDowngradeAreSupported() throws Exception {
+    public void vaultBackupFormatAcceptsOnlyV2AndDatabaseSupportsOnDowngrade() throws Exception {
         String legacyVault = "{\"format\":\"televip_vault\",\"version\":1,\"modules\":{}}";
-        assertTrue(VaultBackupCodec.parseFromJson(legacyVault, 0, null).validFormat);
-        assertTrue(VaultBackupCodec.inspectFromStream(
+        assertFalse(VaultBackupCodec.parseFromJson(legacyVault, 0, null).validFormat);
+        assertFalse(VaultBackupCodec.inspectFromStream(
                 new ByteArrayInputStream(legacyVault.getBytes(StandardCharsets.UTF_8))).validFormat);
 
-        String legacySettings = "{\"format\":\"televip_settings\",\"version\":1,\"settings\":{}}";
+        String currentVault = "{\"format\":\"televipnext_vault\",\"version\":1,\"modules\":{}}";
+        assertTrue(VaultBackupCodec.parseFromJson(currentVault, 0, null).validFormat);
+        assertTrue(VaultBackupCodec.inspectFromStream(
+                new ByteArrayInputStream(currentVault.getBytes(StandardCharsets.UTF_8))).validFormat);
+
+        String settingsBackup = "{\"format\":\"televipnext_settings\",\"version\":1,\"settings\":{}}";
         VaultBackupCodec.BackupSummary wrong = VaultBackupCodec.inspectFromStream(
-                new ByteArrayInputStream(legacySettings.getBytes(StandardCharsets.UTF_8)));
+                new ByteArrayInputStream(settingsBackup.getBytes(StandardCharsets.UTF_8)));
         assertFalse(wrong.validFormat);
         assertTrue(wrong.isSettingsBackup);
 

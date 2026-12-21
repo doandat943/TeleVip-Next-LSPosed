@@ -870,7 +870,7 @@ public final class MenuHubConfig {
     }
 
     // -------------------------------------------------------------------------
-    // Normalization & JSON serialization (backward-compatible with legacy keys)
+    // Normalization & JSON serialization
     // -------------------------------------------------------------------------
 
     private static void normalizeState(State s) {
@@ -1017,12 +1017,6 @@ public final class MenuHubConfig {
         State s = new State();
         JsonObject o = JsonConfigStore.parseObject(json);
         if (o == null) return s;
-
-        // Legacy Main & Chat set keys
-        readStringArray(o, "pinnedMainIds", id -> setPinned(s, Scope.MAIN, id, true));
-        readStringArray(o, "hiddenMainIds", id -> setHidden(s, Scope.MAIN, id, true));
-        readStringArray(o, "pinnedChatIds", id -> setPinned(s, Scope.CHAT, id, true));
-        readStringArray(o, "hiddenChatIds", id -> setHidden(s, Scope.CHAT, id, true));
 
         // Unified per-scope maps, orders & knownNative catalogs
         deserializeScope(o, s, Scope.MAIN, "mainPinOverrides", "mainHiddenOverrides", "mainOrder", "knownMainNative");

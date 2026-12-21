@@ -47,12 +47,12 @@ public class TranslatorEngineTest {
     public void configNormalizeAndSummary() {
         State st = new State();
         st.provider = "  DEEPL  ";
-        st.openaiPrompt = "  keep slang  ";
+        st.aiPrompt = "  keep slang  ";
         st.targetLangOverride = " vi ";
         st.normalize();
 
         assertEquals(TranslatorConfig.PROVIDER_DEEPL, st.provider);
-        assertEquals("keep slang", st.openaiPrompt);
+        assertEquals("keep slang", st.aiPrompt);
         assertEquals("vi", st.targetLangOverride);
         assertFalse(st.isEngineActive());
         assertEquals("Off", TranslatorConfig.formatSummaryLabel(st, "Off"));
@@ -91,8 +91,8 @@ public class TranslatorEngineTest {
         assertEquals("PT-BR", TranslatorEngine.normalizeLangCode(TranslatorConfig.PROVIDER_DEEPL, "pt"));
         assertEquals("VI", TranslatorEngine.normalizeLangCode(TranslatorConfig.PROVIDER_DEEPL, "vi"));
 
-        assertEquals("Vietnamese", TranslatorEngine.normalizeLangCode(TranslatorConfig.PROVIDER_OPENAI, "vi"));
-        assertEquals("Simplified Chinese (zh-CN)", TranslatorEngine.normalizeLangCode(TranslatorConfig.PROVIDER_OPENAI, "zh"));
+        assertEquals("Vietnamese", TranslatorEngine.normalizeLangCode(TranslatorConfig.PROVIDER_AI, "vi"));
+        assertEquals("Simplified Chinese (zh-CN)", TranslatorEngine.normalizeLangCode(TranslatorConfig.PROVIDER_AI, "zh"));
     }
 
     @Test
@@ -160,7 +160,7 @@ public class TranslatorEngineTest {
     @Test
     public void skipOnlyBatchReturnsWithoutNetwork() throws Exception {
         State st = new State();
-        st.provider = TranslatorConfig.PROVIDER_OPENAI;
+        st.provider = TranslatorConfig.PROVIDER_AI;
         st.autoFallback = false;
 
         TranslatorEngine.TranslationResponse res = TranslatorEngine.translateBatch(
@@ -268,13 +268,13 @@ public class TranslatorEngineTest {
                 TranslatorHooks.preparePrivacySafeState(0, 0L, google));
 
         State cloudAiNoFallback = new State();
-        cloudAiNoFallback.provider = TranslatorConfig.PROVIDER_OPENAI;
+        cloudAiNoFallback.provider = TranslatorConfig.PROVIDER_AI;
         cloudAiNoFallback.autoFallback = false;
         assertNull("Cloud AI with autoFallback=false MUST fail closed on Secret chat",
                 TranslatorHooks.preparePrivacySafeState(0, secretDialogId, cloudAiNoFallback));
 
         State cloudAiWithFallback = new State();
-        cloudAiWithFallback.provider = TranslatorConfig.PROVIDER_OPENAI;
+        cloudAiWithFallback.provider = TranslatorConfig.PROVIDER_AI;
         cloudAiWithFallback.autoFallback = true;
         assertNull("Cloud AI with autoFallback=true MUST NOT fall back to cloud Google on Secret chat",
                 TranslatorHooks.preparePrivacySafeState(0, secretDialogId, cloudAiWithFallback));
@@ -288,12 +288,12 @@ public class TranslatorEngineTest {
         AiConfig.resetForTests(aiState);
 
         State localReq = new State();
-        localReq.provider = TranslatorConfig.PROVIDER_OPENAI;
+        localReq.provider = TranslatorConfig.PROVIDER_AI;
         localReq.autoFallback = true;
         // Local LLM on Secret chat must disable cloud autoFallback
         State safeLocal = TranslatorHooks.preparePrivacySafeState(0, secretDialogId, localReq);
         assertNotNull(safeLocal);
-        assertEquals(TranslatorConfig.PROVIDER_OPENAI, safeLocal.provider);
+        assertEquals(TranslatorConfig.PROVIDER_AI, safeLocal.provider);
         assertFalse("Local LLM on Secret chat must disable cloud autoFallback", safeLocal.autoFallback);
     }
 
@@ -335,7 +335,7 @@ public class TranslatorEngineTest {
         assertNull(TranslatorHooks.prepareDirectTextPrivacySafeState(
                 0, secretDialogId, false, false, google));
         State localAi = new State();
-        localAi.provider = TranslatorConfig.PROVIDER_OPENAI;
+        localAi.provider = TranslatorConfig.PROVIDER_AI;
         localAi.autoFallback = true;
         State safeLocal = TranslatorHooks.prepareDirectTextPrivacySafeState(
                 0, secretDialogId, false, false, localAi);
@@ -390,26 +390,25 @@ public class TranslatorEngineTest {
         assertTrue(copied.forceGlobalTranslate);
         assertTrue(copied.showComposeTranslateButton);
 
-        // Schema v1 -> v2 migration: disabled v1 state clears legacy default-true flags
-        String legacyDisabled = "{\"schemaVersion\":1,\"enabled\":false,\"provider\":\"google\","
-                + "\"forceGlobalTranslate\":true,\"showComposeTranslateButton\":true,\"unlockChatTranslate\":true}";
-        State migratedOff = TranslatorConfig.parseFromStorageJson(legacyDisabled);
-        assertNotNull(migratedOff);
-        assertEquals(TranslatorConfig.SCHEMA_VERSION, migratedOff.schemaVersion);
-        assertFalse(migratedOff.enabled);
-        assertFalse(migratedOff.forceGlobalTranslate);
-        assertFalse(migratedOff.showComposeTranslateButton);
-
-        // Schema v1 -> v2 migration: enabled v1 state preserves user's active flags
-        String legacyEnabled = "{\"schemaVersion\":1,\"enabled\":true,\"provider\":\"telegram\","
+        // Decoupled flags persist independently of enabled
+        String independentOff = "{\"schemaVersion\":1,\"enabled\":false,\"provider\":\"google\","
                 + "\"forceGlobalTranslate\":true,\"showComposeTranslateButton\":true}";
-        State migratedOn = TranslatorConfig.parseFromStorageJson(legacyEnabled);
-        assertNotNull(migratedOn);
-        assertEquals(TranslatorConfig.SCHEMA_VERSION, migratedOn.schemaVersion);
-        assertTrue(migratedOn.enabled);
-        assertEquals(TranslatorConfig.PROVIDER_TELEGRAM, migratedOn.provider);
-        assertTrue(migratedOn.forceGlobalTranslate);
-        assertTrue(migratedOn.showComposeTranslateButton);
+        State parsedOff = TranslatorConfig.parseFromStorageJson(independentOff);
+        assertNotNull(parsedOff);
+        assertEquals(TranslatorConfig.SCHEMA_VERSION, parsedOff.schemaVersion);
+        assertFalse(parsedOff.enabled);
+        assertTrue(parsedOff.forceGlobalTranslate);
+        assertTrue(parsedOff.showComposeTranslateButton);
+
+        String independentOn = "{\"schemaVersion\":1,\"enabled\":true,\"provider\":\"telegram\","
+                + "\"forceGlobalTranslate\":false,\"showComposeTranslateButton\":true}";
+        State parsedOn = TranslatorConfig.parseFromStorageJson(independentOn);
+        assertNotNull(parsedOn);
+        assertEquals(TranslatorConfig.SCHEMA_VERSION, parsedOn.schemaVersion);
+        assertTrue(parsedOn.enabled);
+        assertEquals(TranslatorConfig.PROVIDER_TELEGRAM, parsedOn.provider);
+        assertFalse(parsedOn.forceGlobalTranslate);
+        assertTrue(parsedOn.showComposeTranslateButton);
     }
 
     @Test
@@ -619,7 +618,7 @@ public class TranslatorEngineTest {
         assertEquals("bg", TranslatorEngine.resolveTargetLang(st, "en", "vi", "en"));
         // Explicit 3rd-language picker choice ("ja") still wins
         assertEquals("ja", TranslatorEngine.resolveTargetLang(st, "ja", "vi", "en"));
-        assertEquals("Bulgarian", TranslatorEngine.normalizeLangCode(TranslatorConfig.PROVIDER_OPENAI, "bg"));
+        assertEquals("Bulgarian", TranslatorEngine.normalizeLangCode(TranslatorConfig.PROVIDER_AI, "bg"));
 
         // 2. isLanguageRestricted does not unrestrict user's own target language unless alwaysShowTranslate=true
         st.forceGlobalTranslate = true;
@@ -746,10 +745,10 @@ public class TranslatorEngineTest {
         AiConfig.resetForTests(aiState);
 
         State globalState = new State();
-        globalState.provider = TranslatorConfig.PROVIDER_OPENAI;
+        globalState.provider = TranslatorConfig.PROVIDER_AI;
 
         State overrideState = new State();
-        overrideState.provider = TranslatorConfig.PROVIDER_OPENAI;
+        overrideState.provider = TranslatorConfig.PROVIDER_AI;
         overrideState.aiModelOverride = new AiModelRef("prov_1", "gpt-4.1");
 
         List<String> ctx = Collections.singletonList("Previous line");

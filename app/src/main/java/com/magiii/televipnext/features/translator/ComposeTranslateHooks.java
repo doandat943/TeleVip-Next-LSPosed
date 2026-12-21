@@ -396,7 +396,7 @@ public final class ComposeTranslateHooks {
                 }
 
                 String effectiveProv = draft.provider.isEmpty() ? globalSt.provider : draft.provider;
-                boolean showAiModel = TranslatorConfig.PROVIDER_OPENAI.equals(effectiveProv);
+                boolean showAiModel = TranslatorConfig.PROVIDER_AI.equals(effectiveProv);
                 aiModelWrap.setVisibility(showAiModel ? View.VISIBLE : View.GONE);
                 AiModelRef ref = draft.getAiModelRef();
                 AiResolvedModel explicit = ref != null ? AiConfig.getState().resolveRef(ref) : null;

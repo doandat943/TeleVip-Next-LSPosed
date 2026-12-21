@@ -168,8 +168,8 @@ public final class PrivacyShieldHooks {
                     return;
                 }
 
-                // Don't notify contacts on join / contact sync upload guard
-                if (cfg.dontNotifyContactsOnJoin
+                // Block contact sync uploads
+                if (cfg.blockContactSync
                         && matches(req, ClassNames.TL_CONTACTS_IMPORT_CONTACTS, "TL_contacts_importContacts")) {
                     BLOCKED_ANALYTICS.incrementAndGet();
                     ctx.cancelVoid();

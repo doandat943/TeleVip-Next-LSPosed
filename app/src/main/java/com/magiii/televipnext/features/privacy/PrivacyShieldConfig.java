@@ -51,7 +51,7 @@ public final class PrivacyShieldConfig {
         public int galleryCameraMode = GALLERY_CAMERA_DEFAULT;
         public boolean cameraRearLensDefault = false;
         public boolean dontShareNumberByDefault = false;
-        public boolean dontNotifyContactsOnJoin = false;
+        public boolean blockContactSync = false;
         public boolean bypassEmulatorCheck = false;
         public int pausedAccountMask = 0;
         public String duressPinHash = "";
@@ -73,7 +73,7 @@ public final class PrivacyShieldConfig {
             c.galleryCameraMode = sanitizeGalleryCameraMode(this.galleryCameraMode);
             c.cameraRearLensDefault = this.cameraRearLensDefault;
             c.dontShareNumberByDefault = this.dontShareNumberByDefault;
-            c.dontNotifyContactsOnJoin = this.dontNotifyContactsOnJoin;
+            c.blockContactSync = this.blockContactSync;
             c.bypassEmulatorCheck = this.bypassEmulatorCheck;
             c.pausedAccountMask = this.pausedAccountMask & 0x0F;
             c.duressPinHash = this.duressPinHash != null ? this.duressPinHash : "";
@@ -96,7 +96,7 @@ public final class PrivacyShieldConfig {
             if (sanitizeGalleryCameraMode(galleryCameraMode) != GALLERY_CAMERA_DEFAULT) n++;
             if (cameraRearLensDefault) n++;
             if (dontShareNumberByDefault) n++;
-            if (dontNotifyContactsOnJoin) n++;
+            if (blockContactSync) n++;
             if (bypassEmulatorCheck) n++;
             if ((pausedAccountMask & 0x0F) != 0) n++;
             if (duressPinHash != null && !duressPinHash.isEmpty()) n++;
@@ -220,7 +220,7 @@ public final class PrivacyShieldConfig {
         o.addProperty("galleryCameraMode", sanitizeGalleryCameraMode(s.galleryCameraMode));
         o.addProperty("cameraRearLensDefault", s.cameraRearLensDefault);
         o.addProperty("dontShareNumberByDefault", s.dontShareNumberByDefault);
-        o.addProperty("dontNotifyContactsOnJoin", s.dontNotifyContactsOnJoin);
+        o.addProperty("blockContactSync", s.blockContactSync);
         o.addProperty("bypassEmulatorCheck", s.bypassEmulatorCheck);
         o.addProperty("pausedAccountMask", s.pausedAccountMask & 0x0F);
         o.addProperty("duressPinHash", s.duressPinHash != null ? s.duressPinHash : "");
@@ -243,19 +243,11 @@ public final class PrivacyShieldConfig {
         s.blockMiniAppGeolocation = JsonConfigStore.optBool(o, "blockMiniAppGeolocation", false);
         s.instantPasscodeLock = JsonConfigStore.optBool(o, "instantPasscodeLock", false);
         s.receiveOnlyMode = JsonConfigStore.optBool(o, "receiveOnlyMode", false);
-        if (o.has("galleryCameraMode")) {
-            s.galleryCameraMode = sanitizeGalleryCameraMode(
-                    JsonConfigStore.optInt(o, "galleryCameraMode", GALLERY_CAMERA_DEFAULT));
-        } else if (JsonConfigStore.optBool(o, "hideGalleryCameraTile", false)) {
-            s.galleryCameraMode = GALLERY_CAMERA_HIDE;
-        } else if (JsonConfigStore.optBool(o, "galleryCameraOnTap", false)) {
-            s.galleryCameraMode = GALLERY_CAMERA_ON_TAP;
-        } else {
-            s.galleryCameraMode = GALLERY_CAMERA_DEFAULT;
-        }
+        s.galleryCameraMode = sanitizeGalleryCameraMode(
+                JsonConfigStore.optInt(o, "galleryCameraMode", GALLERY_CAMERA_DEFAULT));
         s.cameraRearLensDefault = JsonConfigStore.optBool(o, "cameraRearLensDefault", false);
         s.dontShareNumberByDefault = JsonConfigStore.optBool(o, "dontShareNumberByDefault", false);
-        s.dontNotifyContactsOnJoin = JsonConfigStore.optBool(o, "dontNotifyContactsOnJoin", false);
+        s.blockContactSync = JsonConfigStore.optBool(o, "blockContactSync", false);
         s.bypassEmulatorCheck = JsonConfigStore.optBool(o, "bypassEmulatorCheck", false);
         s.pausedAccountMask = JsonConfigStore.optInt(o, "pausedAccountMask", 0) & 0x0F;
         s.duressPinHash = JsonConfigStore.optString(o, "duressPinHash", "");
