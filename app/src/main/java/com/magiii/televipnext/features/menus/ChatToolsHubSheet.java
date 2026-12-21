@@ -33,7 +33,8 @@ public final class ChatToolsHubSheet {
     public static void show(Activity activity, ChatMenuHubHooks.ChatMenuContext ctx) {
         if (activity == null || activity.isFinishing() || ctx == null) return;
         List<MenuHubSheetUi.UnifiedHubEntry> normalItems = buildNormalEntries(ctx);
-        if (normalItems.isEmpty()) return;
+        List<MenuHubSheetUi.UnifiedHubEntry> notEnabledItems = buildNotEnabledEntries(ctx);
+        if (normalItems.isEmpty() && notEnabledItems.isEmpty()) return;
 
         try {
             UiDesign.Palette p = UiDesign.Palette.of(Theme.isLight());
@@ -65,13 +66,35 @@ public final class ChatToolsHubSheet {
                     Translator.get(Keys.MenuHubTabChat),
                     MenuHubConfig.Scope.CHAT,
                     hubHolder, editMode, expandState, false,
-                    normalItems, editItems, editLiveNativeIds,
+                    normalItems, notEnabledItems, editItems, editLiveNativeIds,
                     null, null,
                     () -> ChatMenuHubHooks.syncLiveChatMenu(ctx));
             sheet.present(p.light);
         } catch (Throwable t) {
             Logger.e(t);
         }
+    }
+
+    private static List<MenuHubSheetUi.UnifiedHubEntry> buildNotEnabledEntries(
+            ChatMenuHubHooks.ChatMenuContext ctx) {
+        List<MenuHubSheetUi.UnifiedHubEntry> out = new ArrayList<>();
+        for (ChatMenuHubHooks.ChatMenuAction action : ChatMenuHubHooks.getRegisteredActions()) {
+            if (action.settingKey == null || action.canPromptSettings == null) continue;
+            boolean prompt = false;
+            try {
+                if (!action.isAvailable.test(ctx)) {
+                    prompt = action.canPromptSettings.test(ctx);
+                }
+            } catch (Throwable ignored) {}
+            if (!prompt) continue;
+            out.add(MenuHubSheetUi.UnifiedHubEntry.builder(
+                            action.id, Translator.get(action.titleKey), action.accentColor)
+                    .disabledSettingKey(action.settingKey)
+                    .danger(action.danger)
+                    .icons(action.resolveIconNames(ctx), action.vectorIcon)
+                    .build());
+        }
+        return out;
     }
 
     private static List<MenuHubSheetUi.UnifiedHubEntry> buildNormalEntries(
@@ -143,6 +166,7 @@ public final class ChatToolsHubSheet {
         for (ChatMenuHubHooks.ChatMenuAction action : ChatMenuHubHooks.getRegisteredActions()) {
             out.add(MenuHubSheetUi.UnifiedHubEntry.builder(
                             action.id, Translator.get(action.titleKey), action.accentColor)
+                    .disabledSettingKey(action.resolveDisabledSettingKey())
                     .danger(action.danger)
                     .icons(action.resolveIconNames(ctx), action.vectorIcon)
                     .build());

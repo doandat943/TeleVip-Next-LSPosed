@@ -1385,6 +1385,7 @@
   "MenuHubHiddenToast": "ย้ายไปยังที่ซ่อนไว้แล้ว",
   "MenuHubHideAction": "ซ่อน",
   "MenuHubMainProxy": "พรอกซี",
+  "MenuHubNotEnabled": "ยังไม่เปิดใช้งาน",
   "MenuHubPinHint": "กดค้างที่รายการเพื่อปักหมุด • แตะแถบเลื่อนด้านบนเพื่อปรับแต่งและเรียงลำดับ",
   "MenuHubPinned": "ปักหมุดแล้ว",
   "MenuHubPinnedToast": "ปักหมุดไว้ในเมนูแล้ว",

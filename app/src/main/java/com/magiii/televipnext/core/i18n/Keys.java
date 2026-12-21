@@ -1971,6 +1971,7 @@ public class Keys {
     public static final String MenuHubResetDoneToast = "MenuHubResetDoneToast";
     public static final String MenuHubAllHiddenHint = "MenuHubAllHiddenHint";
     public static final String MenuHubDisabledSection = "MenuHubDisabledSection";
+    public static final String MenuHubNotEnabled = "MenuHubNotEnabled";
     public static final String MenuHubDrawerHiddenMessages = "MenuHubDrawerHiddenMessages";
     public static final String RestartPendingBanner = "RestartPendingBanner";
     public static final String SearchPopularLabel = "SearchPopularLabel";

@@ -1385,6 +1385,7 @@
   "MenuHubHiddenToast": "Yashirilgan bo‘limiga o‘tkazildi",
   "MenuHubHideAction": "Yashirish",
   "MenuHubMainProxy": "Proksi",
+  "MenuHubNotEnabled": "Yoqilmagan",
   "MenuHubPinHint": "Mahkamlash uchun bandni bosib turing • Moslash va tartiblash uchun yuqoridagi slayderlarni bosing",
   "MenuHubPinned": "Qadalgan",
   "MenuHubPinnedToast": "Menyuga qadaldi",

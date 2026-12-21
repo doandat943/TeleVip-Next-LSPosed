@@ -22,9 +22,12 @@ import android.widget.TextView;
 import com.magiii.televipnext.design.tokens.ContrastGuard;
 import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.i18n.Translator;
+import com.magiii.televipnext.core.utils.MainThread;
 import com.magiii.televipnext.design.uikit.UiBottomSheet;
 import com.magiii.televipnext.design.uikit.UiDesign;
 import com.magiii.televipnext.design.uikit.UiSheetComponents;
+import com.magiii.televipnext.settings.SettingsController;
+import com.magiii.televipnext.settings.SettingsManager;
 import com.magiii.televipnext.telegram.virtuals.actionbar.TelegramDrawableResolver;
 
 import java.util.ArrayList;
@@ -49,9 +52,18 @@ final class MenuHubSheetUi {
 
     private MenuHubSheetUi() {}
 
+    static void openSetting(String settingKey) {
+        if (settingKey == null || settingKey.isEmpty()) return;
+        SettingsController controller = SettingsManager.getSettingsController();
+        if (controller != null) {
+            MainThread.post(() -> controller.openSettingByKey(settingKey));
+        }
+    }
+
     static final class HubActionItem {
         final String label;
         final String badgeText;
+        final String disabledSettingKey;
         final int directIconRes;
         final Drawable directDrawable;
         final String[] iconNames;
@@ -75,6 +87,7 @@ final class MenuHubSheetUi {
         private HubActionItem(Builder b) {
             this.label = b.label;
             this.badgeText = b.badgeText;
+            this.disabledSettingKey = b.disabledSettingKey;
             this.directIconRes = b.directIconRes;
             this.directDrawable = b.directDrawable;
             this.iconNames = b.iconNames;
@@ -104,6 +117,7 @@ final class MenuHubSheetUi {
             private final String label;
             private final int accentColor;
             private String badgeText;
+            private String disabledSettingKey;
             private int directIconRes;
             private Drawable directDrawable;
             private String[] iconNames;
@@ -130,6 +144,11 @@ final class MenuHubSheetUi {
 
             Builder badge(String badgeText) {
                 this.badgeText = badgeText;
+                return this;
+            }
+
+            Builder disabledSettingKey(String disabledSettingKey) {
+                this.disabledSettingKey = disabledSettingKey;
                 return this;
             }
 
@@ -504,8 +523,11 @@ final class MenuHubSheetUi {
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
 
         if (!editMode) {
-            TextView pillTv = buildDynamicBadgePill(activity, p, mediumTf, item.badgeText);
-            final ImageView pinIndicator = (item.pinnedGetter != null && item.onTogglePin != null)
+            boolean isSettingsPrompt = !TextUtils.isEmpty(item.disabledSettingKey);
+            TextView pillTv = isSettingsPrompt
+                    ? buildSettingsPromptPill(activity, p, mediumTf)
+                    : buildDynamicBadgePill(activity, p, mediumTf, item.badgeText);
+            final ImageView pinIndicator = (!isSettingsPrompt && item.pinnedGetter != null && item.onTogglePin != null)
                     ? buildNormalPinBadge(activity, p, item.isTelegramNative)
                     : null;
 
@@ -571,7 +593,9 @@ final class MenuHubSheetUi {
             row.setOnClickListener(v -> {
                 v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
                 sheet.dismiss();
-                if (item.onClick != null) {
+                if (!TextUtils.isEmpty(item.disabledSettingKey)) {
+                    openSetting(item.disabledSettingKey);
+                } else if (item.onClick != null) {
                     item.onClick.run();
                 }
             });
@@ -665,6 +689,36 @@ final class MenuHubSheetUi {
             row.setBackground(UiDesign.createRowRipple(p.ripple));
         }
 
+        View titleSlot = titleTv;
+        if (!TextUtils.isEmpty(item.disabledSettingKey)) {
+            LinearLayout titleCol = new LinearLayout(activity);
+            titleCol.setOrientation(LinearLayout.VERTICAL);
+            titleCol.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
+            titleCol.addView(titleTv, UiSheetComponents.matchWrap());
+
+            TextView settingsTag = new TextView(activity);
+            settingsTag.setText(Translator.get(Keys.CopyAttrOff)
+                    + " \u00B7 "
+                    + Translator.get(Keys.BottomTabsSettings)
+                    + " \u203A");
+            settingsTag.setTextColor(p.tokens.accentText);
+            settingsTag.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.2f);
+            settingsTag.setTypeface(mediumTf);
+            settingsTag.setSingleLine(true);
+            settingsTag.setEllipsize(TextUtils.TruncateAt.END);
+            settingsTag.setPadding(0, UiSheetComponents.dp(activity, 2), 0, UiSheetComponents.dp(activity, 1));
+            settingsTag.setBackground(UiDesign.createRowRipple(p.ripple));
+            settingsTag.setOnClickListener(v -> {
+                v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+                sheet.dismiss();
+                openSetting(item.disabledSettingKey);
+            });
+            LinearLayout.LayoutParams tagLp = UiSheetComponents.wrapWrap();
+            tagLp.gravity = rtl ? Gravity.RIGHT : Gravity.LEFT;
+            titleCol.addView(settingsTag, tagLp);
+            titleSlot = titleCol;
+        }
+
         int leadGap = UiSheetComponents.dp(activity, 10);
         int trailGap = UiSheetComponents.dp(activity, 8);
         if (rtl) {
@@ -674,12 +728,12 @@ final class MenuHubSheetUi {
                 row.addView(ctrlCluster, cLp);
             }
             titleLp.rightMargin = leadGap;
-            row.addView(titleTv, titleLp);
+            row.addView(titleSlot, titleLp);
             row.addView(iconWell, iconLp);
         } else {
             row.addView(iconWell, iconLp);
             titleLp.leftMargin = leadGap;
-            row.addView(titleTv, titleLp);
+            row.addView(titleSlot, titleLp);
             if (ctrlCluster.getChildCount() > 0) {
                 LinearLayout.LayoutParams cLp = UiSheetComponents.wrapWrap();
                 cLp.leftMargin = trailGap;
@@ -793,6 +847,26 @@ final class MenuHubSheetUi {
     static int normalizeIconTint(UiDesign.Palette p, int rawTint) {
         int cardBg = ContrastGuard.compositeOver(p.cardFillTop, p.baseBg);
         return ContrastGuard.ensureContrast(rawTint, cardBg, p.light ? 3.2 : 4.0);
+    }
+
+    private static TextView buildSettingsPromptPill(
+            Activity activity, UiDesign.Palette p, Typeface mediumTf) {
+        TextView pillTv = new TextView(activity);
+        pillTv.setText(Translator.get(Keys.BottomTabsSettings) + " \u203A");
+        pillTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.2f);
+        pillTv.setTypeface(mediumTf);
+        pillTv.setTextColor(p.tokens.accentText);
+        pillTv.setSingleLine(true);
+        pillTv.setPadding(
+                UiSheetComponents.dp(activity, 8),
+                UiSheetComponents.dp(activity, 2.5f),
+                UiSheetComponents.dp(activity, 8),
+                UiSheetComponents.dp(activity, 2.5f));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setCornerRadius(UiSheetComponents.dp(activity, 8));
+        bg.setColor(p.accentSoft);
+        pillTv.setBackground(bg);
+        return pillTv;
     }
 
     private static TextView buildDynamicBadgePill(
@@ -1315,6 +1389,7 @@ final class MenuHubSheetUi {
         final String id;
         final String label;
         final String badgeText;
+        final String disabledSettingKey;
         final int directIconRes;
         final Drawable directDrawable;
         final String[] iconNames;
@@ -1329,6 +1404,7 @@ final class MenuHubSheetUi {
             this.id = b.id;
             this.label = b.label;
             this.badgeText = b.badgeText;
+            this.disabledSettingKey = b.disabledSettingKey;
             this.directIconRes = b.directIconRes;
             this.directDrawable = b.directDrawable;
             this.iconNames = b.iconNames;
@@ -1349,6 +1425,7 @@ final class MenuHubSheetUi {
             private final String label;
             private final int accentColor;
             private String badgeText;
+            private String disabledSettingKey;
             private int directIconRes;
             private Drawable directDrawable;
             private String[] iconNames;
@@ -1366,6 +1443,11 @@ final class MenuHubSheetUi {
 
             Builder badge(String badgeText) {
                 this.badgeText = badgeText;
+                return this;
+            }
+
+            Builder disabledSettingKey(String disabledSettingKey) {
+                this.disabledSettingKey = disabledSettingKey;
                 return this;
             }
 
@@ -1517,6 +1599,7 @@ final class MenuHubSheetUi {
             Map<String, Boolean> expandState,
             boolean isReRender,
             List<UnifiedHubEntry> normalItems,
+            List<UnifiedHubEntry> notEnabledItems,
             List<UnifiedHubEntry> editItems,
             List<String> editLiveNativeIds,
             Runnable topSlot,
@@ -1528,7 +1611,7 @@ final class MenuHubSheetUi {
         final Runnable rerender = () -> renderUnifiedHubContent(
                 activity, sheet, p, mediumTf, rtl, normalSubtitle, editCardTitle,
                 scope, hubHolder, editMode, expandState, true,
-                normalItems, editItems, editLiveNativeIds, topSlot, bottomDrawers, onAfterMutation);
+                normalItems, notEnabledItems, editItems, editLiveNativeIds, topSlot, bottomDrawers, onAfterMutation);
 
         configureEditHeader(
                 sheet, p, normalSubtitle, editMode[0],
@@ -1583,6 +1666,7 @@ final class MenuHubSheetUi {
                     final UnifiedHubEntry entry = active.get(i);
                     rows.add(HubActionItem.builder(entry.label, entry.accentColor)
                             .badge(entry.badgeText)
+                            .disabledSettingKey(entry.disabledSettingKey)
                             .directIcon(entry.directIconRes)
                             .directDrawable(entry.directDrawable)
                             .icons(entry.iconNames, entry.fallbackVectorIcon)
@@ -1647,6 +1731,7 @@ final class MenuHubSheetUi {
                 for (UnifiedHubEntry entry : hidden) {
                     hiddenRows.add(HubActionItem.builder(entry.label, entry.accentColor)
                             .badge(entry.badgeText)
+                            .disabledSettingKey(entry.disabledSettingKey)
                             .directIcon(entry.directIconRes)
                             .directDrawable(entry.directDrawable)
                             .icons(entry.iconNames, entry.fallbackVectorIcon)
@@ -1706,7 +1791,8 @@ final class MenuHubSheetUi {
             hidden.sort(byOrder);
 
             LinearLayout lastCard = null;
-            if (!inHub.isEmpty() || pinned.isEmpty()) {
+            boolean hasNotEnabled = notEnabledItems != null && !notEnabledItems.isEmpty();
+            if (!inHub.isEmpty() || (pinned.isEmpty() && (!hidden.isEmpty() || !hasNotEnabled))) {
                 LinearLayout hubCard = createBrandGroupCard(
                         activity, p, mediumTf, rtl,
                         PopupMenuStyler.HUB_BRAND_TITLE, true, 0, 0,
@@ -1743,6 +1829,7 @@ final class MenuHubSheetUi {
                 for (UnifiedHubEntry entry : hidden) {
                     hiddenRows.add(HubActionItem.builder(entry.label, entry.accentColor)
                             .badge(entry.badgeText)
+                            .disabledSettingKey(entry.disabledSettingKey)
                             .directIcon(entry.directIconRes)
                             .directDrawable(entry.directDrawable)
                             .icons(entry.iconNames, entry.fallbackVectorIcon)
@@ -1755,6 +1842,33 @@ final class MenuHubSheetUi {
                 addInlineDisabledSection(
                         activity, sheet, p, mediumTf, rtl, lastCard,
                         scopeKey + "_normal_hidden", hiddenRows, false, false, expandState);
+            }
+
+            if (hasNotEnabled) {
+                List<DrawerSection> notEnabledSections = new ArrayList<>(1);
+                List<HubActionItem> promptRows = new ArrayList<>(notEnabledItems.size());
+                for (UnifiedHubEntry entry : notEnabledItems) {
+                    promptRows.add(HubActionItem.builder(entry.label, entry.accentColor)
+                            .disabledSettingKey(entry.disabledSettingKey)
+                            .directIcon(entry.directIconRes)
+                            .directDrawable(entry.directDrawable)
+                            .icons(entry.iconNames, entry.fallbackVectorIcon)
+                            .brandGhost(entry.useBrandGhost)
+                            .danger(entry.danger)
+                            .build());
+                }
+                notEnabledSections.add(new DrawerSection(
+                        scopeKey + "_not_enabled",
+                        Translator.get(Keys.MenuHubNotEnabled),
+                        null,
+                        false,
+                        p.textMuted,
+                        UiVectorIcons.ICON_UI,
+                        promptRows.size(),
+                        body -> addActionList(activity, sheet, p, mediumTf, rtl, body, promptRows, false, true)));
+                addExpandableDrawersCard(
+                        activity, sheet, p, mediumTf, rtl, notEnabledSections, expandState, false, hasContentAbove);
+                hasContentAbove = true;
             }
 
             if (bottomDrawers != null) {

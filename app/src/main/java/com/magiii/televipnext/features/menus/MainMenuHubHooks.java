@@ -142,6 +142,8 @@ public final class MainMenuHubHooks {
         private final String[] iconNames;
         private final Function<MainMenuContext, String[]> dynamicIconNames;
         public final Predicate<MainMenuContext> isAvailable;
+        public final String settingKey;
+        public final Predicate<MainMenuContext> canPromptSettings;
         private final Function<MainMenuContext, String> labelResolver;
         private final Function<MainMenuContext, String> badgeResolver;
         public final Consumer<MainMenuContext> executor;
@@ -155,6 +157,8 @@ public final class MainMenuHubHooks {
                 int vectorIcon,
                 int accentColor,
                 Predicate<MainMenuContext> isAvailable,
+                String settingKey,
+                Predicate<MainMenuContext> canPromptSettings,
                 Function<MainMenuContext, String> labelResolver,
                 Function<MainMenuContext, String> badgeResolver,
                 Consumer<MainMenuContext> executor) {
@@ -166,9 +170,28 @@ public final class MainMenuHubHooks {
             this.vectorIcon = vectorIcon;
             this.accentColor = accentColor;
             this.isAvailable = isAvailable;
+            this.settingKey = settingKey;
+            this.canPromptSettings = canPromptSettings;
             this.labelResolver = labelResolver;
             this.badgeResolver = badgeResolver;
             this.executor = executor;
+        }
+
+        public String resolveDisabledSettingKey() {
+            if (settingKey == null) return null;
+            if (MenuHubConfig.MAIN_VAULT.equals(id)) {
+                return ShowDeletedMessages.isVaultMenuAvailable() ? null : settingKey;
+            }
+            if (MenuHubConfig.MAIN_PROXY_SCRAPER.equals(id)) {
+                return ProxyScraperConfig.isEnabled() ? null : settingKey;
+            }
+            if (MenuHubConfig.MAIN_GHOST_MODE.equals(id)) {
+                return GhostPolicy.isAnyGhostConfigured() ? null : settingKey;
+            }
+            if (MenuHubConfig.MAIN_HIDDEN_CHATS.equals(id)) {
+                return HiddenChatsConfig.isEnabled() ? null : settingKey;
+            }
+            return null;
         }
 
         public String resolveLabel(MainMenuContext ctx) {
@@ -204,6 +227,7 @@ public final class MainMenuHubHooks {
                 null, UiVectorIcons.ICON_UI, 0xFF3B82F6,
                 ctx -> true,
                 null, null,
+                null, null,
                 ctx -> {
                     SettingsController controller = SettingsManager.getSettingsController();
                     if (controller != null) {
@@ -217,6 +241,7 @@ public final class MainMenuHubHooks {
                 null, UiVectorIcons.ICON_CONNECTIONS, 0xFF0EA5E9,
                 ctx -> true,
                 null, null,
+                null, null,
                 ctx -> AlwaysShowProxy.openProxyList(ctx.dialogsActivityObj)));
 
         list.add(new MainMenuAction(
@@ -229,6 +254,7 @@ public final class MainMenuHubHooks {
                             || !MenuHubConfig.isHidden(cfg, MenuHubConfig.Scope.MESSAGE, MenuHubConfig.MSG_READING_CHECKPOINT)
                             || MessageBookmarksStore.countVisibleForAccount(ctx.account) > 0;
                 },
+                null, null,
                 null,
                 ctx -> {
                     int c = MessageBookmarksStore.countVisibleForAccount(ctx.account);
@@ -246,6 +272,8 @@ public final class MainMenuHubHooks {
                 new String[]{"msg_archive", "msg_saved", "msg_log", "msg_delete"},
                 null, UiVectorIcons.ICON_VAULT, 0xFFEF4444,
                 ctx -> ShowDeletedMessages.isVaultMenuAvailable(),
+                Keys.DeletedMessages,
+                ctx -> !ShowDeletedMessages.isVaultMenuAvailable(),
                 null, null,
                 ctx -> {
                     Activity act = Utils.getCurrentActivity();
@@ -258,6 +286,8 @@ public final class MainMenuHubHooks {
                 new String[]{"msg_download", "msg_link2", "msg_info"},
                 null, UiVectorIcons.ICON_CONNECTIONS, 0xFF10B981,
                 ctx -> ProxyScraperConfig.isEnabled(),
+                Keys.ProxyScraper,
+                ctx -> !ProxyScraperConfig.isEnabled(),
                 null, null,
                 ctx -> {
                     Activity act = Utils.getCurrentActivity();
@@ -273,6 +303,7 @@ public final class MainMenuHubHooks {
                         : new String[]{"msg_mute", "notifications_off", "msg_silent"},
                 UiVectorIcons.ICON_VAULT, 0xFFEF4444,
                 ctx -> true,
+                null, null,
                 ctx -> Translator.get(NotificationGuardConfig.isDndActive()
                         ? Keys.NotificationGuardDndTurnOff
                         : Keys.NotificationGuardDndTurnOn),
@@ -284,6 +315,8 @@ public final class MainMenuHubHooks {
                 new String[]{"msg_stories_stealth", "msg_stories_stealth2", "msg_mask", "msg_secret"},
                 null, UiVectorIcons.ICON_GHOST, 0xFF8B6BFF,
                 ctx -> GhostPolicy.isAnyGhostConfigured(),
+                Keys.GhostMode,
+                ctx -> !GhostPolicy.isAnyGhostConfigured(),
                 null,
                 ctx -> Translator.get(GhostConfig.isMasterPaused() ? Keys.CopyAttrOff : Keys.CopyAttrOn),
                 ctx -> {
@@ -303,6 +336,8 @@ public final class MainMenuHubHooks {
                 new String[]{"msg_secret", "msg_archive", "msg_info"},
                 null, UiVectorIcons.ICON_VAULT, 0xFF6366F1,
                 ctx -> HiddenChatsConfig.isEnabled() && !HiddenChatsConfig.isStealthHiddenInSettings(),
+                Keys.HiddenChats,
+                ctx -> !HiddenChatsConfig.isEnabled(),
                 null, null,
                 ctx -> HiddenChatsHooks.openVaultWithAuth(Utils.getCurrentActivity())));
 
@@ -605,7 +640,8 @@ public final class MainMenuHubHooks {
         final MenuHubConfig.State[] hubHolder = { MenuHubConfig.load() };
 
         List<MenuHubSheetUi.UnifiedHubEntry> normalItems = buildNormalEntries(ctx);
-        if (normalItems.isEmpty()) return;
+        List<MenuHubSheetUi.UnifiedHubEntry> notEnabledItems = buildNotEnabledEntries(ctx);
+        if (normalItems.isEmpty() && notEnabledItems.isEmpty()) return;
 
         List<String> editLiveNativeIds = new ArrayList<>(ctx.liveNativeOptions.size());
         for (CapturedMainNative nat : ctx.liveNativeOptions) {
@@ -632,12 +668,33 @@ public final class MainMenuHubHooks {
                     Translator.get(Keys.MenuHubTabMain),
                     MenuHubConfig.Scope.MAIN,
                     hubHolder, editMode, expandState, false,
-                    normalItems, editItems, editLiveNativeIds,
+                    normalItems, notEnabledItems, editItems, editLiveNativeIds,
                     null, null, null);
             sheet.present(p.light);
         } catch (Throwable t) {
             Logger.e(t);
         }
+    }
+
+    private static List<MenuHubSheetUi.UnifiedHubEntry> buildNotEnabledEntries(MainMenuContext ctx) {
+        List<MenuHubSheetUi.UnifiedHubEntry> out = new ArrayList<>();
+        for (MainMenuAction action : ACTIONS) {
+            if (action.settingKey == null || action.canPromptSettings == null) continue;
+            boolean avail = false;
+            boolean prompt = false;
+            try {
+                avail = action.isAvailable.test(ctx);
+                if (!avail) prompt = action.canPromptSettings.test(ctx);
+            } catch (Throwable ignored) {}
+            if (!prompt) continue;
+            out.add(MenuHubSheetUi.UnifiedHubEntry.builder(
+                            action.id, Translator.get(action.titleKey), action.accentColor)
+                    .disabledSettingKey(action.settingKey)
+                    .icons(action.resolveIconNames(ctx), action.vectorIcon)
+                    .brandGhost(MenuHubConfig.MAIN_TELEVIP_SETTINGS.equals(action.id))
+                    .build());
+        }
+        return out;
     }
 
     private static List<MenuHubSheetUi.UnifiedHubEntry> buildNormalEntries(MainMenuContext ctx) {
@@ -712,6 +769,7 @@ public final class MainMenuHubHooks {
         for (MainMenuAction action : ACTIONS) {
             out.add(MenuHubSheetUi.UnifiedHubEntry.builder(
                             action.id, Translator.get(action.titleKey), action.accentColor)
+                    .disabledSettingKey(action.resolveDisabledSettingKey())
                     .icons(action.resolveIconNames(ctx), action.vectorIcon)
                     .brandGhost(MenuHubConfig.MAIN_TELEVIP_SETTINGS.equals(action.id))
                     .build());

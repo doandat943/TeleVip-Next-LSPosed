@@ -1385,6 +1385,7 @@
   "MenuHubHiddenToast": "Moved to Hidden",
   "MenuHubHideAction": "Hide",
   "MenuHubMainProxy": "Proxy",
+  "MenuHubNotEnabled": "Not Enabled",
   "MenuHubPinHint": "Long-press an item to pin • Tap sliders above to customize & reorder",
   "MenuHubPinned": "Pinned",
   "MenuHubPinnedToast": "Pinned to menu",

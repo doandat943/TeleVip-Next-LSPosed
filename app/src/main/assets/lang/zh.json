@@ -1385,6 +1385,7 @@
   "MenuHubHiddenToast": "已移至已隐藏",
   "MenuHubHideAction": "隐藏",
   "MenuHubMainProxy": "代理",
+  "MenuHubNotEnabled": "未启用",
   "MenuHubPinHint": "长按项目可固定 • 点击顶部滑块可自定义和排序",
   "MenuHubPinned": "已置顶",
   "MenuHubPinnedToast": "已固定到菜单",

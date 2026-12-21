@@ -63,6 +63,7 @@ public final class MessageActionsHubSheet {
             final Map<String, Boolean> expandState = new LinkedHashMap<>();
 
             List<MenuHubSheetUi.UnifiedHubEntry> normalItems = buildNormalEntries(ctx);
+            List<MenuHubSheetUi.UnifiedHubEntry> notEnabledItems = buildNotEnabledEntries(ctx);
             List<String> editLiveNativeIds = new ArrayList<>(ctx.liveNativeOptions.size());
             for (MessageMenuHubHooks.CapturedMessageNative nat : ctx.liveNativeOptions) {
                 editLiveNativeIds.add(nat.unifiedId);
@@ -82,7 +83,7 @@ public final class MessageActionsHubSheet {
                     Translator.get(Keys.MenuHubTabMessage),
                     MenuHubConfig.Scope.MESSAGE,
                     hubHolder, editMode, expandState, true,
-                    normalItems, editItems, editLiveNativeIds,
+                    normalItems, notEnabledItems, editItems, editLiveNativeIds,
                     () -> maybeAddQuickAiStrip(activity, sheet, p, mediumTf, rtl, ctx, hubHolder[0]),
                     () -> maybeAddHiddenMessagesDrawer(activity, sheet, p, mediumTf, rtl, ctx, expandState, rerenderHolder[0]),
                     null);
@@ -93,7 +94,7 @@ public final class MessageActionsHubSheet {
                     Translator.get(Keys.MenuHubTabMessage),
                     MenuHubConfig.Scope.MESSAGE,
                     hubHolder, editMode, expandState, false,
-                    normalItems, editItems, editLiveNativeIds,
+                    normalItems, notEnabledItems, editItems, editLiveNativeIds,
                     () -> maybeAddQuickAiStrip(activity, sheet, p, mediumTf, rtl, ctx, hubHolder[0]),
                     () -> maybeAddHiddenMessagesDrawer(activity, sheet, p, mediumTf, rtl, ctx, expandState, rerenderHolder[0]),
                     null);
@@ -101,6 +102,28 @@ public final class MessageActionsHubSheet {
         } catch (Throwable t) {
             Logger.e(t);
         }
+    }
+
+    private static List<MenuHubSheetUi.UnifiedHubEntry> buildNotEnabledEntries(
+            MessageMenuHubHooks.MessageMenuContext ctx) {
+        List<MenuHubSheetUi.UnifiedHubEntry> out = new ArrayList<>();
+        for (MessageMenuHubHooks.MessageMenuAction action : MessageMenuHubHooks.getRegisteredActions()) {
+            if (action.settingKey == null || action.canPromptSettings == null) continue;
+            boolean prompt = false;
+            try {
+                if (!action.isAvailable.test(ctx)) {
+                    prompt = action.canPromptSettings.test(ctx);
+                }
+            } catch (Throwable ignored) {}
+            if (!prompt) continue;
+            out.add(MenuHubSheetUi.UnifiedHubEntry.builder(
+                            action.id, Translator.get(action.titleKey), action.accentColor)
+                    .disabledSettingKey(action.settingKey)
+                    .icons(action.iconNames, action.vectorIcon)
+                    .danger(action.danger)
+                    .build());
+        }
+        return out;
     }
 
     private static List<MenuHubSheetUi.UnifiedHubEntry> buildNormalEntries(
@@ -171,6 +194,7 @@ public final class MessageActionsHubSheet {
         for (MessageMenuHubHooks.MessageMenuAction action : MessageMenuHubHooks.getRegisteredActions()) {
             out.add(MenuHubSheetUi.UnifiedHubEntry.builder(
                             action.id, Translator.get(action.titleKey), action.accentColor)
+                    .disabledSettingKey(action.resolveDisabledSettingKey())
                     .icons(action.iconNames, action.vectorIcon)
                     .danger(action.danger)
                     .build());

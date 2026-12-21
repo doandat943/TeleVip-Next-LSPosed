@@ -13,6 +13,8 @@ import android.widget.Toast;
 import com.magiii.televipnext.xposed.BaseMethodHook;
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
+import com.magiii.televipnext.core.privacy.PrivacyContext;
+import com.magiii.televipnext.features.ai.core.AiConfig;
 import com.magiii.televipnext.features.ai.hooks.AiChatCatchupHooks;
 import com.magiii.televipnext.features.chats.export.ChatHistoryExporter;
 import com.magiii.televipnext.features.chats.ChatNavigationHelper;
@@ -141,6 +143,8 @@ public final class ChatMenuHubHooks {
         private final String[] iconNames;
         private final Function<ChatMenuContext, String[]> dynamicIconNames;
         public final Predicate<ChatMenuContext> isAvailable;
+        public final String settingKey;
+        public final Predicate<ChatMenuContext> canPromptSettings;
         private final Function<ChatMenuContext, String> labelResolver;
         private final Function<ChatMenuContext, String> badgeResolver;
         public final Consumer<ChatMenuContext> executor;
@@ -154,11 +158,14 @@ public final class ChatMenuHubHooks {
                 int vectorIcon,
                 int accentColor,
                 Predicate<ChatMenuContext> isAvailable,
+                String settingKey,
+                Predicate<ChatMenuContext> canPromptSettings,
                 Function<ChatMenuContext, String> labelResolver,
                 Function<ChatMenuContext, String> badgeResolver,
                 Consumer<ChatMenuContext> executor) {
             this(id, menuId, titleKey, iconNames, dynamicIconNames,
-                    vectorIcon, accentColor, false, isAvailable, labelResolver, badgeResolver, executor);
+                    vectorIcon, accentColor, false, isAvailable, settingKey, canPromptSettings,
+                    labelResolver, badgeResolver, executor);
         }
 
         ChatMenuAction(
@@ -171,6 +178,8 @@ public final class ChatMenuHubHooks {
                 int accentColor,
                 boolean danger,
                 Predicate<ChatMenuContext> isAvailable,
+                String settingKey,
+                Predicate<ChatMenuContext> canPromptSettings,
                 Function<ChatMenuContext, String> labelResolver,
                 Function<ChatMenuContext, String> badgeResolver,
                 Consumer<ChatMenuContext> executor) {
@@ -183,9 +192,32 @@ public final class ChatMenuHubHooks {
             this.accentColor = accentColor;
             this.danger = danger;
             this.isAvailable = isAvailable;
+            this.settingKey = settingKey;
+            this.canPromptSettings = canPromptSettings;
             this.labelResolver = labelResolver;
             this.badgeResolver = badgeResolver;
             this.executor = executor;
+        }
+
+        public String resolveDisabledSettingKey() {
+            if (settingKey == null) return null;
+            switch (id) {
+                case MenuHubConfig.CHAT_GHOST_MODE:
+                case MenuHubConfig.CHAT_MARK_READ:
+                    return GhostPolicy.isAnyGhostConfigured() ? null : settingKey;
+                case MenuHubConfig.CHAT_HIDE_CHAT:
+                    return HiddenChatsConfig.isEnabled() ? null : settingKey;
+                case MenuHubConfig.CHAT_AI_CATCHUP:
+                    return AiConfig.isConfigured() ? null : settingKey;
+                case MenuHubConfig.CHAT_TRANSLATE_DRAFT:
+                    return TranslatorConfig.getState().isEngineActive() ? null : settingKey;
+                case MenuHubConfig.CHAT_VAULT:
+                    return ShowDeletedMessages.isVaultMenuAvailable() ? null : settingKey;
+                case MenuHubConfig.CHAT_MESSAGE_FILTERS:
+                    return MessageFilterHooks.isFeatureEnabled() ? null : settingKey;
+                default:
+                    return null;
+            }
         }
 
         public String resolveLabel(ChatMenuContext ctx) {
@@ -222,6 +254,8 @@ public final class ChatMenuHubHooks {
                 new String[]{"msg_stories_stealth", "msg_stories_stealth2", "msg_mask", "msg_secret", "msg_info"},
                 null, UiVectorIcons.ICON_GHOST, 0xFF8B6BFF,
                 ctx -> GhostPolicy.shouldShowChatMenuControls(ctx.dialogId),
+                Keys.GhostMode,
+                ctx -> ctx.dialogId != 0L && !GhostPolicy.shouldShowChatMenuControls(ctx.dialogId),
                 null,
                 ctx -> GhostChatMenu.resolveHubStatusBadge(ctx.account, ctx.dialogId),
                 ctx -> GhostChatMenu.showPerChatGhostDialog(ctx.account, ctx.dialogId)));
@@ -232,6 +266,7 @@ public final class ChatMenuHubHooks {
                 null, UiVectorIcons.ICON_GHOST, 0xFF10B981,
                 ctx -> GhostPolicy.shouldShowChatMenuControls(ctx.dialogId)
                         && GhostPolicy.shouldHideRead(ctx.account, ctx.dialogId),
+                Keys.HideSeen, null,
                 null, null,
                 ctx -> GhostChatMenu.triggerManualMarkRead(ctx.account, ctx.dialogId)));
 
@@ -243,6 +278,8 @@ public final class ChatMenuHubHooks {
                         : new String[]{"msg_secret", "msg_archive", "msg_info"},
                 UiVectorIcons.ICON_VAULT, 0xFF6366F1,
                 ctx -> HiddenChatsConfig.isEnabled(),
+                Keys.HiddenChats,
+                ctx -> !HiddenChatsConfig.isEnabled(),
                 ctx -> Translator.get(HiddenChatsConfig.isHidden(ctx.account, ctx.dialogId)
                         ? Keys.HiddenChatsUnhideAction : Keys.HiddenChatsHideAction),
                 null,
@@ -253,6 +290,7 @@ public final class ChatMenuHubHooks {
                 new String[]{"msg_edit", "msg_input_attach"},
                 null, UiVectorIcons.ICON_MESSAGES, 0xFFF59E0B,
                 ctx -> ctx.dialogId != 0L,
+                null, null,
                 ctx -> Translator.get(GhostActions.isFakeTypingActive(ctx.account, ctx.dialogId)
                         ? Keys.ChatComposerStopFakeTyping : Keys.ChatComposerStartFakeTyping),
                 ctx -> GhostActions.isFakeTypingActive(ctx.account, ctx.dialogId)
@@ -266,6 +304,7 @@ public final class ChatMenuHubHooks {
                 null, UiVectorIcons.ICON_MESSAGES, 0xFF3B82F6,
                 ctx -> ChatNavigationHelper.isToBeginningSupported(),
                 null, null,
+                null, null,
                 ctx -> ChatNavigationHelper.jumpToBeginning(ctx.chatActivityObj)));
 
         list.add(new ChatMenuAction(
@@ -273,6 +312,7 @@ public final class ChatMenuHubHooks {
                 new String[]{"player_new_order", "msg_go_up", "msg_search"},
                 null, UiVectorIcons.ICON_MESSAGES, 0xFF3B82F6,
                 ctx -> ChatNavigationHelper.isNavigationSupported(),
+                null, null,
                 null, null,
                 ctx -> ChatNavigationHelper.promptJumpToMessage(ctx.chatActivityObj)));
 
@@ -282,6 +322,7 @@ public final class ChatMenuHubHooks {
                 null, UiVectorIcons.ICON_MESSAGES, 0xFF0EA5E9,
                 ctx -> ctx.dialogId < 0L,
                 null, null,
+                null, null,
                 ctx -> ChatComposerHooks.triggerMyMessagesSearch(ctx.chatActivityObj, ctx.account)));
 
         list.add(new ChatMenuAction(
@@ -289,6 +330,7 @@ public final class ChatMenuHubHooks {
                 new String[]{"msg_contacts", "msg_search", "ic_ab_search"},
                 null, UiVectorIcons.ICON_MESSAGES, 0xFF06B6D4,
                 ctx -> ctx.dialogId < 0L,
+                null, null,
                 null, null,
                 ctx -> ChatSenderSearchHelper.showSenderPickerSheet(ctx.chatActivityObj, ctx.account, ctx.dialogId)));
 
@@ -299,6 +341,7 @@ public final class ChatMenuHubHooks {
                 ctx -> ChatNavigationHelper.isLinkedChannelSupported()
                         && ChatNavigationHelper.resolveLinkedChatId(ctx.chatActivityObj, ctx.account, ctx.dialogId) != 0L,
                 null, null,
+                null, null,
                 ctx -> ChatNavigationHelper.openLinkedChannel(ctx.chatActivityObj)));
 
         // 3. Tools & Data
@@ -307,6 +350,9 @@ public final class ChatMenuHubHooks {
                 new String[]{"msg_summary", "msg_stars", "msg_info"},
                 null, UiVectorIcons.ICON_SPARKLES, 0xFFA855F7,
                 ctx -> AiChatCatchupHooks.isCatchupAvailable(ctx.account, ctx.dialogId),
+                Keys.AiSettings,
+                ctx -> ctx.dialogId != 0L && !AiConfig.isConfigured()
+                        && !PrivacyContext.isExternalAiBlocked(ctx.account, ctx.dialogId),
                 null, null,
                 ctx -> AiChatCatchupHooks.openCatchupForChat(ctx.chatActivityObj, ctx.account, ctx.dialogId)));
 
@@ -315,6 +361,8 @@ public final class ChatMenuHubHooks {
                 new String[]{"msg_translate", "msg_language", "msg_edit"},
                 null, UiVectorIcons.ICON_LANGUAGE, 0xFF785CF6,
                 ctx -> ComposeTranslateHooks.isTranslateDraftAvailable(ctx.account, ctx.dialogId),
+                Keys.Translator,
+                ctx -> ctx.dialogId != 0L && !TranslatorConfig.getState().isEngineActive(),
                 null, null,
                 ctx -> ComposeTranslateHooks.openOutgoingTranslateForChat(ctx.chatActivityObj, ctx.account, ctx.dialogId)));
 
@@ -323,6 +371,7 @@ public final class ChatMenuHubHooks {
                 new String[]{"msg_translate", "msg_language"},
                 null, UiVectorIcons.ICON_LANGUAGE, 0xFF0EA5E9,
                 ctx -> ctx.dialogId != 0L,
+                null, null,
                 null,
                 ctx -> Translator.get(TranslatorConfig.isBubbleFeatureActive() ? Keys.CopyAttrOn : Keys.CopyAttrOff),
                 ChatMenuHubHooks::toggleBubbleTranslateFromMenu));
@@ -338,6 +387,7 @@ public final class ChatMenuHubHooks {
                             || !MenuHubConfig.isHidden(cfg, MenuHubConfig.Scope.MESSAGE, MenuHubConfig.MSG_READING_CHECKPOINT)
                             || MessageBookmarksStore.countForChat(ctx.account, ctx.dialogId, topicId) > 0;
                 },
+                null, null,
                 null,
                 ctx -> {
                     long topicId = ctx.chatActivityObj != null ? new ChatActivity(ctx.chatActivityObj).getTopicId() : 0L;
@@ -351,6 +401,8 @@ public final class ChatMenuHubHooks {
                 new String[]{"msg_archive", "msg_saved", "msg_log", "msg_delete"},
                 null, UiVectorIcons.ICON_VAULT, 0xFFEF4444,
                 ctx -> ShowDeletedMessages.isVaultMenuAvailable(),
+                Keys.DeletedMessages,
+                ctx -> !ShowDeletedMessages.isVaultMenuAvailable(),
                 null, null,
                 ctx -> ShowDeletedMessages.openVaultForChat(ctx.chatActivityObj)));
 
@@ -359,6 +411,8 @@ public final class ChatMenuHubHooks {
                 new String[]{"msg_block", "msg_search", "msg_info"},
                 null, UiVectorIcons.ICON_MESSAGES, 0xFF14B8A6,
                 ctx -> MessageFilterHooks.isFeatureEnabled(),
+                Keys.MessageFilters,
+                ctx -> !MessageFilterHooks.isFeatureEnabled(),
                 null, null,
                 ctx -> MessageFilterHooks.openFilterForChat(ctx.chatActivityObj)));
 
@@ -368,6 +422,7 @@ public final class ChatMenuHubHooks {
                 null, UiVectorIcons.ICON_BACKUP, 0xFF3B82F6,
                 ctx -> true,
                 null, null,
+                null, null,
                 ctx -> ChatHistoryExporter.startExportForChat(ctx.chatActivityObj)));
 
         list.add(new ChatMenuAction(
@@ -375,6 +430,7 @@ public final class ChatMenuHubHooks {
                 new String[]{"msg_photos", "msg_theme", "msg_background"},
                 null, UiVectorIcons.ICON_UI, 0xFF8B5CF6,
                 ctx -> ctx.dialogId != 0L,
+                null, null,
                 null,
                 ctx -> PerChatWallpaperSheet.badgeLabelForChat(ctx.account, ctx.dialogId),
                 ctx -> PerChatWallpaperSheet.show(ctx.chatActivityObj, ctx.account, ctx.dialogId)));
@@ -384,6 +440,7 @@ public final class ChatMenuHubHooks {
                 new String[]{"msg_delete", "msg_clear"},
                 null, UiVectorIcons.ICON_VAULT, 0xFFEF4444, true,
                 ctx -> GroupSelfMessageDeleter.isAvailableForChat(ctx.account, ctx.dialogId),
+                null, null,
                 null, null,
                 ctx -> GroupSelfMessageDeleter.promptDeleteAllFromSelf(ctx.chatActivityObj, ctx.account, ctx.dialogId)));
 

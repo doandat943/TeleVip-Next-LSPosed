@@ -2,6 +2,8 @@ package com.magiii.televipnext.features.menus;
 
 import com.magiii.televipnext.core.config.SettingsBackupCodec;
 import com.magiii.televipnext.core.i18n.Keys;
+import com.magiii.televipnext.settings.SettingsDeepLink;
+import com.magiii.televipnext.settings.SettingsScreenSchema;
 
 import org.junit.After;
 import org.junit.Test;
@@ -430,5 +432,96 @@ public class MenuHubTest {
         assertNull(mB.setSubtext);
         assertNull(mB.getIconResId);
         assertNotNull(mB.setRightIcon);
+    }
+
+    @Test
+    public void disabledFeatureSettingKeysNormalizeAndMatchExpectedSchemaTargets() {
+        Set<String> validTargets = new HashSet<>();
+        for (SettingsScreenSchema.EntryCardBlock card : SettingsScreenSchema.allEntryCards()) {
+            validTargets.add(card.sheetId);
+        }
+        for (SettingsScreenSchema.RowSpec row : SettingsScreenSchema.allRows()) {
+            validTargets.add(row.key);
+        }
+        // Sub-rows inside EXPANDABLE_GROUP rows (MessageMetadata, SecretMedia)
+        validTargets.add(Keys.ShowOutgoingReadTime);
+        validTargets.add(Keys.KeepDisappearingMedia);
+
+        Map<String, String> expectedMain = new LinkedHashMap<>();
+        expectedMain.put(MenuHubConfig.MAIN_VAULT, Keys.DeletedMessages);
+        expectedMain.put(MenuHubConfig.MAIN_PROXY_SCRAPER, Keys.ProxyScraper);
+        expectedMain.put(MenuHubConfig.MAIN_GHOST_MODE, Keys.GhostMode);
+        expectedMain.put(MenuHubConfig.MAIN_HIDDEN_CHATS, Keys.HiddenChats);
+
+        Map<String, String> actualMain = new LinkedHashMap<>();
+        for (MainMenuHubHooks.MainMenuAction action : MainMenuHubHooks.getRegisteredActions()) {
+            if (action.settingKey != null) {
+                assertEquals(action.settingKey, SettingsDeepLink.normalizeTargetKey(action.settingKey));
+                assertTrue("Unknown main target: " + action.settingKey, validTargets.contains(action.settingKey));
+                assertNotNull("Main toggle action should prompt in Normal mode: " + action.id, action.canPromptSettings);
+                actualMain.put(action.id, action.settingKey);
+            } else {
+                assertNull("Non-toggle action must not set canPromptSettings: " + action.id, action.canPromptSettings);
+            }
+        }
+        assertEquals(expectedMain, actualMain);
+
+        Map<String, String> expectedChat = new LinkedHashMap<>();
+        expectedChat.put(MenuHubConfig.CHAT_GHOST_MODE, Keys.GhostMode);
+        expectedChat.put(MenuHubConfig.CHAT_MARK_READ, Keys.HideSeen);
+        expectedChat.put(MenuHubConfig.CHAT_HIDE_CHAT, Keys.HiddenChats);
+        expectedChat.put(MenuHubConfig.CHAT_AI_CATCHUP, Keys.AiSettings);
+        expectedChat.put(MenuHubConfig.CHAT_TRANSLATE_DRAFT, Keys.Translator);
+        expectedChat.put(MenuHubConfig.CHAT_VAULT, Keys.DeletedMessages);
+        expectedChat.put(MenuHubConfig.CHAT_MESSAGE_FILTERS, Keys.MessageFilters);
+
+        Set<String> chatEditOnly = Collections.singleton(MenuHubConfig.CHAT_MARK_READ);
+        Map<String, String> actualChat = new LinkedHashMap<>();
+        for (ChatMenuHubHooks.ChatMenuAction action : ChatMenuHubHooks.getRegisteredActions()) {
+            if (action.settingKey != null) {
+                assertEquals(action.settingKey, SettingsDeepLink.normalizeTargetKey(action.settingKey));
+                assertTrue("Unknown chat target: " + action.settingKey, validTargets.contains(action.settingKey));
+                assertEquals(
+                        "Unexpected Normal-mode prompt flag for " + action.id,
+                        !chatEditOnly.contains(action.id),
+                        action.canPromptSettings != null);
+                actualChat.put(action.id, action.settingKey);
+            } else {
+                assertNull("Non-toggle action must not set canPromptSettings: " + action.id, action.canPromptSettings);
+            }
+        }
+        assertEquals(expectedChat, actualChat);
+
+        Map<String, String> expectedMessage = new LinkedHashMap<>();
+        expectedMessage.put(MenuHubConfig.MSG_AI_ACTIONS, Keys.AiSettings);
+        expectedMessage.put(MenuHubConfig.MSG_VOICE_STT, Keys.AiSettings);
+        expectedMessage.put(MenuHubConfig.MSG_FILTER_MESSAGE, Keys.MessageFilters);
+        expectedMessage.put(MenuHubConfig.MSG_SEND_READ_HERE, Keys.HideSeen);
+        expectedMessage.put(MenuHubConfig.MSG_OUTGOING_READ_TIME, Keys.ShowOutgoingReadTime);
+        expectedMessage.put(MenuHubConfig.MSG_EDITS_HISTORY, Keys.EditHistory);
+        expectedMessage.put(MenuHubConfig.MSG_LOCAL_EDIT, Keys.LocalMessageEdit);
+        expectedMessage.put(MenuHubConfig.MSG_DELETED_INFO, Keys.DeletedMessages);
+        expectedMessage.put(MenuHubConfig.MSG_LOCAL_DELETE, Keys.DeletedMessages);
+        expectedMessage.put(MenuHubConfig.MSG_MARK_SECRET_VIEWED, Keys.KeepDisappearingMedia);
+
+        Set<String> messageEditOnly = new HashSet<>(Arrays.asList(
+                MenuHubConfig.MSG_SEND_READ_HERE,
+                MenuHubConfig.MSG_DELETED_INFO,
+                MenuHubConfig.MSG_LOCAL_DELETE));
+        Map<String, String> actualMessage = new LinkedHashMap<>();
+        for (MessageMenuHubHooks.MessageMenuAction action : MessageMenuHubHooks.getRegisteredActions()) {
+            if (action.settingKey != null) {
+                assertEquals(action.settingKey, SettingsDeepLink.normalizeTargetKey(action.settingKey));
+                assertTrue("Unknown message target: " + action.settingKey, validTargets.contains(action.settingKey));
+                assertEquals(
+                        "Unexpected Normal-mode prompt flag for " + action.id,
+                        !messageEditOnly.contains(action.id),
+                        action.canPromptSettings != null);
+                actualMessage.put(action.id, action.settingKey);
+            } else {
+                assertNull("Non-toggle action must not set canPromptSettings: " + action.id, action.canPromptSettings);
+            }
+        }
+        assertEquals(expectedMessage, actualMessage);
     }
 }

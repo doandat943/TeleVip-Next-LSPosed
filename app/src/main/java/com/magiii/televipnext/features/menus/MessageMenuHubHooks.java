@@ -9,19 +9,27 @@ import android.text.style.ForegroundColorSpan;
 import com.magiii.televipnext.xposed.BaseMethodHook;
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
+import com.magiii.televipnext.core.config.ConfigManager;
+import com.magiii.televipnext.core.privacy.PrivacyContext;
 import com.magiii.televipnext.core.reflect.MappedReflect;
+import com.magiii.televipnext.features.ai.core.AiConfig;
 import com.magiii.televipnext.features.ai.hooks.AiMessageMenuHooks;
 import com.magiii.televipnext.features.ai.hooks.AiVoiceSttHooks;
+import com.magiii.televipnext.features.ai.media.AiMediaResolver;
 import com.magiii.televipnext.features.chats.ChatSenderSearchHelper;
 import com.magiii.televipnext.features.filters.MessageFilterHooks;
+import com.magiii.televipnext.features.filters.MessageSnapshotExtractor;
+import com.magiii.televipnext.features.ghost.GhostPolicy;
 import com.magiii.televipnext.features.ghost.OutgoingReadTimeHook;
 import com.magiii.televipnext.features.media.PlaybackHooks;
 import com.magiii.televipnext.features.media.SecretMediaMarkViewed;
+import com.magiii.televipnext.features.media.SecretMediaSave;
 import com.magiii.televipnext.features.messages.menu.MessageBookmarksStore;
 import com.magiii.televipnext.features.messages.menu.MessageMenuHooks;
 import com.magiii.televipnext.features.messages.edits.EditHistory;
 import com.magiii.televipnext.features.messages.edits.LocalMessageEditHooks;
 import com.magiii.televipnext.features.messages.deleted.ShowDeletedMessages;
+import com.magiii.televipnext.telegram.virtuals.messenger.UserConfig;
 import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.i18n.Translator;
 import com.magiii.televipnext.core.logging.Logger;
@@ -144,6 +152,8 @@ public final class MessageMenuHubHooks {
         public final int accentColor;
         public final boolean danger;
         public final Predicate<MessageMenuContext> isAvailable;
+        public final String settingKey;
+        public final Predicate<MessageMenuContext> canPromptSettings;
         private final Function<MessageMenuContext, String> labelResolver;
         public final Consumer<MessageMenuContext> executor;
 
@@ -156,6 +166,8 @@ public final class MessageMenuHubHooks {
                 int accentColor,
                 boolean danger,
                 Predicate<MessageMenuContext> isAvailable,
+                String settingKey,
+                Predicate<MessageMenuContext> canPromptSettings,
                 Function<MessageMenuContext, String> labelResolver,
                 Consumer<MessageMenuContext> executor) {
             this.id = id;
@@ -166,8 +178,37 @@ public final class MessageMenuHubHooks {
             this.accentColor = accentColor;
             this.danger = danger;
             this.isAvailable = isAvailable;
+            this.settingKey = settingKey;
+            this.canPromptSettings = canPromptSettings;
             this.labelResolver = labelResolver;
             this.executor = executor;
+        }
+
+        public String resolveDisabledSettingKey() {
+            if (settingKey == null) return null;
+            switch (id) {
+                case MenuHubConfig.MSG_AI_ACTIONS:
+                case MenuHubConfig.MSG_VOICE_STT:
+                    return AiConfig.isConfigured() ? null : settingKey;
+                case MenuHubConfig.MSG_FILTER_MESSAGE:
+                    return MessageFilterHooks.isFeatureEnabled() ? null : settingKey;
+                case MenuHubConfig.MSG_SEND_READ_HERE:
+                    return GhostPolicy.isAnyGhostConfigured() ? null : settingKey;
+                case MenuHubConfig.MSG_OUTGOING_READ_TIME:
+                    return OutgoingReadTimeHook.isEnabled() ? null : settingKey;
+                case MenuHubConfig.MSG_EDITS_HISTORY:
+                    return (ConfigManager.editHistory != null && ConfigManager.editHistory.isEnable())
+                            ? null : settingKey;
+                case MenuHubConfig.MSG_LOCAL_EDIT:
+                    return LocalMessageEditHooks.isEnabled() ? null : settingKey;
+                case MenuHubConfig.MSG_DELETED_INFO:
+                case MenuHubConfig.MSG_LOCAL_DELETE:
+                    return ShowDeletedMessages.isAnyScopeEnabled() ? null : settingKey;
+                case MenuHubConfig.MSG_MARK_SECRET_VIEWED:
+                    return SecretMediaMarkViewed.isFeatureActive() ? null : settingKey;
+                default:
+                    return null;
+            }
         }
 
         public String resolveLabel(MessageMenuContext ctx) {
@@ -259,6 +300,10 @@ public final class MessageMenuHubHooks {
                 new String[]{"msg_stars", "msg_summary", "msg_translate"},
                 UiVectorIcons.ICON_SPARKLES, 0xFFA855F7, false,
                 ctx -> AiMessageMenuHooks.isAiMessageAvailable(ctx.rawMsgObj, ctx.account, ctx.dialogId),
+                Keys.AiSettings,
+                ctx -> ctx.rawMsgObj != null && !AiConfig.isConfigured()
+                        && !PrivacyContext.isExternalAiBlocked(ctx.account, ctx.dialogId)
+                        && (!TextUtils.isEmpty(ctx.text) || AiMediaResolver.hasInspectableImageMetadata(ctx.rawMsgObj)),
                 null,
                 ctx -> AiMessageMenuHooks.openAiActionsForMessage(
                         ctx.chatFrag, ctx.rawMsgObj, ctx.account, ctx.dialogId)));
@@ -269,6 +314,10 @@ public final class MessageMenuHubHooks {
                 new String[]{"msg_transcribe", "msg_voice_unmuted", "msg_info"},
                 UiVectorIcons.ICON_SPARKLES, 0xFF8B6BFF, false,
                 ctx -> AiVoiceSttHooks.isVoiceMessageAvailable(ctx.rawMsgObj, ctx.account, ctx.dialogId),
+                Keys.AiSettings,
+                ctx -> ctx.rawMsgObj != null && !AiConfig.isConfigured()
+                        && !PrivacyContext.isExternalAiBlocked(ctx.account, ctx.dialogId)
+                        && MessageObject.isVoiceOrRoundVideo(ctx.rawMsgObj),
                 null,
                 ctx -> AiVoiceSttHooks.openVoiceSttForMessage(
                         ctx.chatFrag, ctx.rawMsgObj, ctx.account, ctx.dialogId)));
@@ -279,6 +328,9 @@ public final class MessageMenuHubHooks {
                 new String[]{"msg_block", "msg_search", "msg_info"},
                 UiVectorIcons.ICON_MESSAGES, 0xFF14B8A6, false,
                 ctx -> MessageFilterHooks.isFilterMessageAvailable(ctx.rawMsgObj),
+                Keys.MessageFilters,
+                ctx -> ctx.rawMsgObj != null && !MessageFilterHooks.isFeatureEnabled()
+                        && MessageSnapshotExtractor.fromMessageObject(ctx.rawMsgObj, null) != null,
                 null,
                 ctx -> MessageFilterHooks.openFilterForMessage(ctx.rawMsgObj)));
 
@@ -293,7 +345,7 @@ public final class MessageMenuHubHooks {
                 MenuHubConfig.MSG_SEND_READ_HERE, MessageMenuHooks.OPTION_SEND_READ_HERE,
                 Keys.MsgMenuSendReadHere,
                 new String[]{"msg_markread", "msg_seen"},
-                UiVectorIcons.ICON_GHOST, 0xFF10B981, null));
+                UiVectorIcons.ICON_GHOST, 0xFF10B981, Keys.HideSeen, null));
 
         list.add(new MessageMenuAction(
                 MenuHubConfig.MSG_OUTGOING_READ_TIME, OutgoingReadTimeHook.OPTION_OUTGOING_READ_TIME,
@@ -301,6 +353,17 @@ public final class MessageMenuHubHooks {
                 new String[]{"msg_seen", "msg_markread", "msg_info"},
                 UiVectorIcons.ICON_GHOST, 0xFF10B981, false,
                 ctx -> ctx.readTimeLabel != null && !ctx.readTimeLabel.isEmpty(),
+                Keys.ShowOutgoingReadTime,
+                ctx -> {
+                    if (!ctx.isOutgoing || ctx.dialogId == 0L || ctx.msgId <= 0 || OutgoingReadTimeHook.isEnabled()) {
+                        return false;
+                    }
+                    long selfId = 0L;
+                    try {
+                        selfId = UserConfig.getInstance(ctx.account).getClientUserId();
+                    } catch (Throwable ignored) {}
+                    return selfId == 0L || ctx.dialogId != selfId;
+                },
                 ctx -> ctx.readTimeLabel,
                 ctx -> OutgoingReadTimeHook.openReadTimeDetails(ctx.rawMsgObj, ctx.account, ctx.dialogId)));
 
@@ -310,6 +373,10 @@ public final class MessageMenuHubHooks {
                 new String[]{"msg_edit", "msg_log", "msg_info"},
                 UiVectorIcons.ICON_VAULT, 0xFFD99B00, false,
                 ctx -> EditHistory.hasEditHistoryForMessage(ctx.rawMsgObj, ctx.account),
+                Keys.EditHistory,
+                ctx -> (ConfigManager.editHistory == null || !ConfigManager.editHistory.isEnable())
+                        && ctx.rawMsgObj != null && ctx.msgId > 0
+                        && !ShowDeletedMessages.isDeletedMessage(ctx.rawMsgObj),
                 null,
                 ctx -> EditHistory.openEditHistoryForMessage(ctx.rawMsgObj, ctx.account)));
 
@@ -319,6 +386,11 @@ public final class MessageMenuHubHooks {
                 new String[]{"msg_edit", "msg_info"},
                 UiVectorIcons.ICON_MESSAGES, 0xFFF59E0B, false,
                 ctx -> LocalMessageEditHooks.isAvailableForMessage(ctx.rawMsgObj, ctx.account, ctx.dialogId, ctx.msgId),
+                Keys.LocalMessageEdit,
+                ctx -> !LocalMessageEditHooks.isEnabled()
+                        && ctx.rawMsgObj != null && ctx.dialogId != 0L && ctx.msgId > 0
+                        && !ShowDeletedMessages.isDeletedMessage(ctx.rawMsgObj)
+                        && !TextUtils.isEmpty(ctx.text),
                 null,
                 ctx -> LocalMessageEditHooks.openLocalEditDialog(ctx.chatFrag, ctx.rawMsgObj, ctx.account, ctx.dialogId)));
 
@@ -328,6 +400,7 @@ public final class MessageMenuHubHooks {
                 new String[]{"msg_info", "msg_log", "msg_help"},
                 UiVectorIcons.ICON_VAULT, 0xFFEF4444, false,
                 ctx -> ShowDeletedMessages.isDeletedMessage(ctx.rawMsgObj),
+                Keys.DeletedMessages, null,
                 null,
                 ctx -> ShowDeletedMessages.openDeletedInfoForMessage(ctx.rawMsgObj, ctx.account)));
 
@@ -337,6 +410,7 @@ public final class MessageMenuHubHooks {
                 new String[]{"msg_delete", "msg_clear"},
                 UiVectorIcons.ICON_VAULT, DANGER_LABEL_COLOR, true,
                 ctx -> ShowDeletedMessages.isDeletedMessage(ctx.rawMsgObj),
+                Keys.DeletedMessages, null,
                 null,
                 ctx -> ShowDeletedMessages.deleteMessageLocally(ctx.rawMsgObj, ctx.account)));
 
@@ -346,6 +420,14 @@ public final class MessageMenuHubHooks {
                 new String[]{"msg_seen", "msg_markread", "msg_info"},
                 UiVectorIcons.ICON_MEDIA, 0xFF8B6BFF, false,
                 ctx -> SecretMediaMarkViewed.isEligibleForMessage(ctx.rawMsgObj, ctx.account),
+                Keys.KeepDisappearingMedia,
+                ctx -> {
+                    if (ctx.rawMsgObj == null || SecretMediaMarkViewed.isFeatureActive()) return false;
+                    com.magiii.televipnext.telegram.virtuals.tgnet.TLRPC.Message owner =
+                            new MessageObject(ctx.rawMsgObj).getMessageOwner();
+                    return owner != null && owner.get_Message() != null
+                            && SecretMediaSave.hasSecretTtl(owner.get_Message());
+                },
                 null,
                 ctx -> SecretMediaMarkViewed.executeMarkAsViewed(ctx.rawMsgObj, ctx.account)));
 
@@ -355,6 +437,7 @@ public final class MessageMenuHubHooks {
                 new String[]{"msg_media", "msg_info"},
                 UiVectorIcons.ICON_MEDIA, 0xFFFF4D7E, false,
                 ctx -> PlaybackHooks.isLyricsAvailable(ctx.rawMsgObj),
+                null, null,
                 null,
                 ctx -> PlaybackHooks.openLyricsForMessage(ctx.rawMsgObj)));
 
@@ -376,6 +459,7 @@ public final class MessageMenuHubHooks {
                 new String[]{"msg_search", "msg_contacts"},
                 UiVectorIcons.ICON_MESSAGES, 0xFF0EA5E9, false,
                 ctx -> ctx.dialogId < 0L && ctx.senderUserId != 0L,
+                null, null,
                 null,
                 ctx -> ChatSenderSearchHelper.triggerSearchBySender(ctx.chatFrag, ctx.account, ctx.senderUserId)));
 
@@ -385,6 +469,7 @@ public final class MessageMenuHubHooks {
                 new String[]{"msg_photos", "msg_gallery", "msg_media"},
                 UiVectorIcons.ICON_MEDIA, 0xFF06B6D4, false,
                 ctx -> ctx.dialogId < 0L && ctx.senderUserId != 0L,
+                null, null,
                 null,
                 ctx -> ChatSenderSearchHelper.showSenderMediaSheet(
                         ctx.chatFrag, ctx.account, ctx.dialogId, ctx.senderUserId, null)));
@@ -408,12 +493,25 @@ public final class MessageMenuHubHooks {
             int vectorIcon,
             int accentColor,
             Function<MessageMenuContext, String> labelResolver) {
+        return packAction(id, optionId, titleKey, iconNames, vectorIcon, accentColor, null, labelResolver);
+    }
+
+    private static MessageMenuAction packAction(
+            String id,
+            int optionId,
+            String titleKey,
+            String[] iconNames,
+            int vectorIcon,
+            int accentColor,
+            String settingKey,
+            Function<MessageMenuContext, String> labelResolver) {
         return new MessageMenuAction(
                 id, optionId, titleKey, iconNames, vectorIcon, accentColor, false,
                 ctx -> MessageMenuHooks.isPackActionAvailable(
                         id, ctx.account, ctx.dialogId, ctx.msgId,
                         !TextUtils.isEmpty(ctx.text), ctx.hasMedia, ctx.hasAudioOrVideo,
                         ctx.isOutgoing, ctx.senderUserId),
+                settingKey, null,
                 labelResolver,
                 ctx -> MessageMenuHooks.executePackOption(
                         optionId, ctx.chatFrag, ctx.rawMsgObj, ctx.account, ctx.dialogId));
